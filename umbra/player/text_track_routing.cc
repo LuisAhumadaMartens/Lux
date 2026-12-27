@@ -43,6 +43,7 @@ namespace {
 constexpr std::uint64_t kMpegTsModulus = std::uint64_t{1} << 33;
 constexpr double kMpegTsRate = 90000.0;
 constexpr size_t kMaxCaptionHistory = 4096;
+constexpr size_t kMaxLoggedWebVttWarnings = 16;
 
 class CaptionCueBatch {
  public:
@@ -650,12 +651,32 @@ WebVttOptions MakeWebVttOptions(const TextParseOptions& parse) {
   return options;
 }
 
+void LogWebVttWarnings(std::span<const WebVttWarning> warnings) {
+  const size_t logged = std::min(warnings.size(), kMaxLoggedWebVttWarnings);
+  for (const WebVttWarning& warning : warnings.first(logged)) {
+    if (warning.line == 0) {
+      LUX_LOG(kText, kWarning).Field("reason", warning.reason)
+          << "WebVTT parser warning";
+    } else {
+      LUX_LOG(kText, kWarning)
+              .Field("line", warning.line)
+              .Field("reason", warning.reason)
+          << "WebVTT parser warning";
+    }
+  }
+  if (warnings.size() > logged) {
+    LUX_LOG(kText, kWarning).Field("suppressed", warnings.size() - logged)
+        << "Further WebVTT parser warnings suppressed";
+  }
+}
+
 std::optional<ParsedTextPayload> ParseTextPayload(
     TextFormat format, std::string_view bytes, TextSegmentTiming timing,
     TextTrackWarnings* warnings, const TextParseOptions& parse) {
   ParsedTextPayload payload;
   if (format == TextFormat::kWebVtt) {
     WebVttResult parsed = WebVttParser::Parse(bytes, MakeWebVttOptions(parse));
+    LogWebVttWarnings(parsed.warnings);
     const std::optional<WebVttTimestampMap> map =
         ParseWebVttTimestampMap(bytes);
     if (!MapWebVttCues(parsed.cues, map, timing.start_seconds,
@@ -940,6 +961,7 @@ bool LoadMatroskaWebVttSample(TextTrack& track,
   options.parse_cue_text = stream.codec_string != demux::kWebVttMetadataCodec;
   WebVttResult parsed =
       WebVttParser::ParseMatroskaBlock(header, block, start, end, options);
+  LogWebVttWarnings(parsed.warnings);
   return AddKeyedCues(track, std::move(parsed.cues));
 }
 
@@ -948,6 +970,7 @@ bool LoadMatroskaWebVttSample(TextTrack& track,
 void LoadDashWvttSamples(TextTrack& track,
                          std::span<const penumbra::EncodedSample> samples,
                          DashTextTiming timing, const TextParseOptions& parse) {
+  std::vector<WebVttWarning> warnings;
   for (const penumbra::EncodedSample& sample : samples) {
     const std::optional<DashSampleSpan> span = PlaceDashSample(sample, timing);
     if (!span.has_value()) {
@@ -958,11 +981,15 @@ void LoadDashWvttSamples(TextTrack& track,
     WebVttResult parsed = WebVttParser::ParseWvttSample(
         bytes, span->start / 1e6, (span->start + span->length) / 1e6,
         MakeWebVttOptions(parse));
+    warnings.insert(warnings.end(),
+                    std::make_move_iterator(parsed.warnings.begin()),
+                    std::make_move_iterator(parsed.warnings.end()));
     for (TextCue& cue : parsed.cues) {
       static_cast<void>(
           TextTrackCueIdAllocator::AddKeyedSample(track, std::move(cue)));
     }
   }
+  LogWebVttWarnings(warnings);
 }
 
 bool LoadTextTrackSample(TextTrack& track, const penumbra::StreamInfo& stream,
@@ -994,6 +1021,7 @@ bool LoadTextTrackSample(TextTrack& track, const penumbra::StreamInfo& stream,
   if (stream.codec_string == "wvtt") {
     WebVttResult parsed = WebVttParser::ParseWvttSample(
         bytes, start, end, MakeWebVttOptions(parse));
+    LogWebVttWarnings(parsed.warnings);
     return AddKeyedCues(track, std::move(parsed.cues));
   }
   if (demux::IsWebVttCodec(stream.codec_string)) {

@@ -8,11 +8,20 @@
 #include <variant>
 #include <vector>
 
+#include "umbra/base/error_catalogue.h"
 #include "umbra/theme/layout.h"
 
 namespace umbra::ui {
 
 using Micros = std::int64_t;
+
+struct PlaybackWarned {
+  base::ErrorCode code = base::ErrorCode::kPlayerInternal;
+  base::ErrorSeverity severity = base::ErrorSeverity::kDegraded;
+  bool retryable = false;
+  friend bool operator==(const PlaybackWarned&,
+                         const PlaybackWarned&) = default;
+};
 
 inline constexpr Micros kValueTextIntervalUs = 5'000'000;
 inline constexpr Micros kPlayheadToleranceUs = 150'000;
