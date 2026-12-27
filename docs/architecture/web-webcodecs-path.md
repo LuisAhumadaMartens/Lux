@@ -280,7 +280,7 @@ the median of the last eight intervals. The port answers each tick on the contro
 1. Read the reference player's snapshot: its media time `t` and rate `r`.
 2. Ask the sink to run a frame at `t + interval × r`.
 3. The sink takes the due frame from the queue. With one, it asks the driver to draw it scaled to fit the canvas,
-   honouring the stream's sample aspect ratio. With none, it draws nothing.
+   using the upright display aspect ratio. With none, it draws nothing.
 
 ### `CanvasVideoSink` and `WebCodecsFrameLoop`
 
@@ -293,7 +293,7 @@ control sequence.
 |------|-----------|
 | Target time | The loop reads (media time, rate) from the supplied clock and runs the sink at `t + interval × rate`. A rate at or below zero, or an interval that is zero or not finite, adds nothing. The lead is capped at 250 ms, so a throttled tab cannot pull frames far ahead. A tick without a clock reading or with an unknown media time does nothing. |
 | One frame per tick | `RunFrame` calls `TakeDueFrame` once. With no due frame it draws nothing and the frame on screen stays. |
-| Draw request | The frame's identifier from its `VideoFrameHandle`, and a display size whose width is the frame width times the sample aspect ratio (set with `VideoSink::SetVideoInfo`, which the reference player calls) and whose height is the frame height. An unusable ratio leaves the frame size. |
+| Draw request | The frame's identifier, unturned display size and clockwise rotation. A draw uses the frame's video information when available, or the stream information from `VideoSink::SetVideoInfo`. If neither supplies a display size, the sink scales the frame width by the sample aspect ratio. |
 | Refusal | A frame without opaque storage, or a draw that fails, calls `OnFrameRefused` and counts as a dropped frame. The sink keeps drawing on later ticks. Opaque storage on this output path holds a `VideoFrameHandle` from the WebCodecs decoder. |
 | Frame on screen | The sink holds the newest frame it was given to draw, whether or not the draw succeeded, so one frame is open beyond the queue. A frame that cannot be named does not replace it. |
 | Context restored | The loop passes `OnContextRestored` to the sink, which draws the frame on screen again. A failed redraw is not a dropped frame, because the viewer was never owed a new frame. |
@@ -308,7 +308,8 @@ control sequence.
 | size or device pixel ratio change | the backing store follows the element's box in device pixels before the next draw |
 
 `CanvasPresenter` looks up each frame in the session registry and draws it into a centred rectangle based on the
-requested display size and the fit. Under `contain`, the default, the rectangle is the largest one of the display
+requested display size and the fit. Both rendering paths swap the display axes for 90 and 270 degrees and rotate
+the source within the resulting rectangle. Under `contain`, the default, the rectangle is the largest one of the display
 aspect ratio inside the box. Under `cover` it is the smallest one that covers the box, so it reaches outside the box
 and the viewport or the 2D clip crops it. Under `stretch` it is the box. `CanvasVideoSink::SetDisplaySettings` takes
 `DisplaySettings::fit`, `Canvas::Draw` sends it to the presenter with the operation `setCanvasFit` when it changes,

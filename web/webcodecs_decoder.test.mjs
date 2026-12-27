@@ -1021,6 +1021,7 @@ test("the canvas trampoline draws from its claimed frame registry and stops call
   const callbacks = new Map();
   const ticks = [];
   const draws = [];
+  const transforms = [];
   let nextCallback = 1;
   module._lux_web_canvas_event = (...args) => ticks.push(args);
   codec.api.requestAnimationFrame = (callback) => {
@@ -1034,6 +1035,9 @@ test("the canvas trampoline draws from its claimed frame registry and stops call
     clearRect() {},
     fillRect() {},
     drawImage: (...args) => draws.push(args),
+    save() {},
+    restore() {},
+    transform: (...args) => transforms.push(args),
   };
   const canvas = new EventTarget();
   Object.assign(canvas, {
@@ -1084,6 +1088,9 @@ test("the canvas trampoline draws from its claimed frame registry and stops call
   outputs.invoke(op.setCanvasFit, core, 9);
   assert.equal(outputs.invoke(op.drawCanvas, core, id, 640, 480), true);
   assert.deepEqual(draws.at(-1).slice(1), [80, 0, 480, 360]);
+  assert.equal(outputs.invoke(op.drawCanvas, core, id, 640, 480, 90), true);
+  assert.deepEqual(transforms, [[0, 1, -1, 0, 320, 180]]);
+  assert.deepEqual(draws.at(-1).slice(1), [-180, -135, 360, 270]);
   assert.equal(frame.closes, 0);
 
   const [callbackId, callback] = callbacks.entries().next().value;
