@@ -292,6 +292,7 @@ class PlaybackStateMachine {
   class PortReceiver;
   class SourceReceiver;
   class PressureReceiver;
+  friend class AdaptiveBufferTestAccess;
   friend class PortReceiver;
   friend class SourceReceiver;
 

@@ -88,6 +88,14 @@ The beacon and fetch checks cover the whole run, so a scenario is `passed` only 
 held. The Desktop column under **Ads** links each platform that passed. It needs the same scenarios as the web rows, without
 `remote` and `omid`. The `breaks` scenario covers the VMAP playlists that the desktop window schedules.
 
+## Apple simulator playback evidence
+
+Copy `conformance.json` from each reviewed `apple-results-<device>-latest-none` artefact of the **Apple packages**
+workflow into `tools/compatibility/apple-results/`, one file per simulator. Keep the full report as issued.
+The Apple source cells link to the hosted attempts and count the passing streams for each source.
+These tests check that playback starts and advances. Device acceptance and the other matrix tables need their own
+evidence.
+
 ## Conformance results
 
 `results.py` defines the result format and converts CTest JUnit reports and the web playback reports above into it.

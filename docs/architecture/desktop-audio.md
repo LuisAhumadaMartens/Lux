@@ -142,6 +142,14 @@ A native CoreAudio or PipeWire sink is only a measured contingency (#93) and is 
 | `DeviceModelTest` | The position estimate against a fake device that pulls one period per callback and plays it one period later: within one device buffer period (480 frames) at every step of 200 callbacks, monotonic, held across an underrun, never past the delivered frames. No clock, no SDL. |
 | `DesktopAudioSinkTest` | Argument errors, latency reported and logged at open, a capture through SDL's `disk` driver with a counter signal (no gap or repeat), position against the frames the device consumed, pause and resume through the capture, flush (no pre-seek sample after the first post-seek sample), volume and mute, the `dummy` driver, removal of the active device (reopen, and the `kCapability` error when no replacement opens) and format changes. The removal and format events are injected with `SDL_PushEvent`. |
 
+The disk position test brackets each query with the source frame count and retries if the count changes.
+The query reads the device format under the same SDL device lock that covers the callback and disk write.
+A stable count therefore identifies a completed write even if a callback was in flight when the query began.
+After closing the device, the test checks that the flushed counter PCM contains each observed boundary.
+It excludes startup silence by using the zero-valued counter frame immediately before the first nonzero frame
+as the start of media. It compares each position with its capture boundary within one negotiated device buffer
+in either direction. A fixed clock removes elapsed-time extrapolation from the accelerated disk run.
+
 The sink tests use SDL's drivers at a speed of five times real time and poll with a deadline, so a slow runner
 makes them slower, not flaky. The real-time check proves that Lux's callback code does not allocate; it cannot see
 inside SDL, and it does not detect a lock that a future change adds, which the lock-free `static_assert`s and review

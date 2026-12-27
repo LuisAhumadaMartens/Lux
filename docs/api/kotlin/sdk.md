@@ -1410,6 +1410,11 @@ Reports what an advertising provider run by the host observed.
 
 Current time on the clock of the state machine, in microseconds.
 
+## `core.LuxUi.getSetting`
+
+The effective value of a player setting, for a renderer that reads how the application configured it. It throws once
+the projection is closed.
+
 ## `core.LuxUi.registerControl`
 
 Adds an application control and returns its identifier.

@@ -40,7 +40,13 @@ absl::Status MakeRecoveryExhaustedError(
     context["url"] = failure->url;
     context["http_status"] = absl::StrCat(failure->http_status);
   }
-  return base::MakeError(CodeFor(cause), redactor, std::move(context));
+  const auto detail = base::GetErrorDetail(cause);
+  base::ErrorCode code = CodeFor(cause);
+  if (detail.ok() && detail->has_value() &&
+      detail->value().code == base::ErrorCode::kMediaCorrupt) {
+    code = base::ErrorCode::kMediaCorrupt;
+  }
+  return base::MakeError(code, redactor, std::move(context));
 }
 
 absl::Status MakeManifestLoadError(const base::UrlRedactor& redactor,

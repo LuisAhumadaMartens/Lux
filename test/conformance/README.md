@@ -15,7 +15,7 @@ Third-party works are credited on the generated
 |------|--------|-----------|---------------|
 | `download` | A file fetched from one of its `urls`, tried in order. | `sha256` and `size` are required and checked while downloading and on every cache hit. | Blocking tests, once fetched. |
 | `generated` | A committed FFmpeg `lavfi` script in [`generators/`](generators/). | The output is probed with `ffprobe` against `expected` (codecs, profile and level, dimensions, frame rate, frame count, sample rate, channels, duration). DASH generators write an MPD and its sibling segments; the cache retains the complete generated directory. Encoder versions change the bytes, so no digest is pinned. | Blocking tests, offline. |
-| `remote` | A public HLS or DASH presentation streamed from its publisher. | The `urls` must answer with an HLS playlist or a DASH MPD. Live and moving content has no fixed digest or duration. | The **Probe remote conformance vectors** job only. |
+| `remote` | A public HLS or DASH presentation streamed from its publisher. | The `urls` must answer with an HLS playlist or a DASH MPD. Live and moving content has no fixed digest or duration. | **Apple HLS playback** probes HLS. **Probe remote conformance vectors** probes DASH. |
 
 ## Manifest format
 
@@ -235,8 +235,8 @@ Each entry has an expectation for [`tools/evidence/check.py`](../../tools/eviden
 stream, the presentation time of frame 0 (`first_pts_us`) and, for a ladder, the `rendition` index. The `require`
 list holds only `C0`; a test that plays the clip adds the rules it needs. The video starts at 0 for MP4, WebM
 and DASH. Video starts at 21 333 µs in both the standalone transport stream and the multiplexed HLS transport
-stream ladder, and at 21 354 µs in the multiplexed fragmented MP4 ladder. The separate-audio ladders start
-video at 0 in transport stream and 21 029 µs in fragmented MP4.
+stream ladder, and at 21 354 µs in the multiplexed fragmented MP4 ladder. The separate-audio HLS ladders start
+video at 0 in both containers.
 
 ### Ten-minute playback at half and double speed
 
@@ -283,7 +283,7 @@ One test per addressing scheme runs offline:
 | --- | --- | --- |
 | `conformance.dash_playback.dash-generated-segment-template` | FFmpeg `dash` muxer, one-second segments | `SegmentTemplate` with `$Number$` |
 | `conformance.dash_playback.dash-generated-segment-timeline` | FFmpeg `dash` muxer, 2.1-second segments | `SegmentTemplate` with `$Time$` and `SegmentTimeline` |
-| `conformance.dash_playback.dash-generated-segment-list` | The muxer output rewritten to the on-demand profile | `SegmentList` |
+| `conformance.dash_playback.dash-generated-segment-list` | The muxer output rewritten to the full profile | `SegmentList` |
 | `conformance.dash_playback.dash-generated-segment-base` | One fragmented MP4 file per track with a global `sidx` | `SegmentBase` with `indexRange` and `indexRangeExact` |
 
 The generated presentations are served from a loopback server that answers range requests. The published DASH-IF
@@ -307,6 +307,60 @@ subtitle fragments and bounds the manifest to six seconds. The desktop player
 must complete playback and present video and the authored caption for each
 second at its corresponding media time. The test uses the same network
 opt-in as the other published DASH vectors and requires a desktop display.
+
+## DASH-IF validation
+
+The four generated DASH presentations are checked by the
+[DASH-IF conformance software](https://github.com/Dash-Industry-Forum/DASH-IF-Conformance), release v2.4.1 (commit
+`4f818a06ea10861e33e2f42ec24ce4026e4d938f`). The [`dash_validator`](dash_validator/Dockerfile) image pins that commit,
+the Ubuntu 26.04 base image and the Java 8 runtime by digest. The validator is GPL-3.0 software. It runs only as a test
+tool in the container, and nothing from it is part of Lux. The 3.x releases are not used because their segment checks
+are incomplete.
+
+To reproduce the run on a machine with Docker, from the repository root:
+
+```sh
+docker build --tag lux-dash-validator test/conformance/dash_validator
+mkdir -p build/dash-validator
+docker run --rm --volume "$PWD:/src:ro" --volume "$PWD/build/dash-validator:/out" lux-dash-validator \
+  python3 -I /src/test/conformance/dash_validator/validate.py --output /out
+```
+
+The script generates the fixtures with [`dash_muxer.sh`](generators/dash_muxer.sh) and the FFmpeg of the image
+(8.0.1), serves them over loopback, and exits with a failure on any error. It leaves one JSON report for each fixture
+in `build/dash-validator`. The `DASH-IF validation` workflow runs it when the generator, the script, or the image
+changes.
+
+Every MPD is checked against the DASH schema, XLink resolution, and Schematron rules. Media is checked against the
+profile the MPD declares. The validator's own driver does not fetch `SegmentList` or `SegmentBase` media, so the script
+passes those segments to the validator's `ValidateMP4` checker with the arguments the driver would use. It also fails
+if a generated file was never checked.
+
+| Fixture | Declared profile | Media checks | Result |
+| --- | --- | --- | --- |
+| `dash-generated-segment-template` | `isoff-live:2011` | Initialisation and all four media segments, against the MPD timing | No errors |
+| `dash-generated-segment-timeline` | `isoff-live:2011` | Initialisation and both media segments, against the timeline | No errors |
+| `dash-generated-segment-list` | `full:2011` | Initialisation and all four media segments | No errors |
+| `dash-generated-segment-base` | `isoff-on-demand:2011` | Both files, split at the `Initialization` range, with the `sidx` box inside `@indexRange` | No errors |
+
+For `SegmentBase`, the script also requires `@indexRange` to be exactly the `sidx` box and the `Initialization` range
+to be exactly the `ftyp` and `moov` boxes before it.
+
+All four report these warnings, which come from the boxes FFmpeg writes and do not fail the run:
+
+- `udta` holds a `meta` box;
+- the audio `tkhd` has `alternate_group` 1;
+- the audio `ES_Descriptor` has `ES_ID` 1;
+- the audio sample entry holds a `btrt` box.
+
+The first validation found errors that the generator now avoids:
+
+- AAC priming was hidden by an edit list, so the first audio `sidx` did not describe its segment. The generator now
+  starts the audio timestamps at zero and keeps the priming samples in the timeline.
+- The audio ran past the two-second presentation into a third segment. The generator trims its input to 93 AAC frames,
+  which with the priming frame fill two segments.
+- The `SegmentList` presentation claimed the on-demand profile, which allows one segment per representation. The main
+  profile does not fit either, because FFmpeg leaves `SAP_type` unset in `sidx`. It declares the full profile.
 
 ## Apple HLS examples
 
@@ -344,6 +398,20 @@ ctest --preset release -R '^conformance[.]apple_hls[.]' --output-on-failure
 The `conformance.apple_hls.<id>` tests carry the `conformance`, `network`, and `slow` labels. A full run takes about
 eight minutes. The tests skip with exit status 77 in offline mode or when the master playlist fetch exhausts its
 network retries. Playback failures include the variant and its audio group in the report.
+
+The weekly and manually dispatched [Apple HLS workflow](../../.github/workflows/apple-hls.yml) also plays the
+original TS, fMP4, AVC/HEVC and 16:9 masters from startup to the natural `ended` event. Each run checks the
+expected ten- or thirty-minute duration and confirms that both sinks receive output near the start and end.
+The video sink must also present a change in automatic video quality. The 16:9 alternate audio ends about ten
+seconds before video, so its audio tail check
+allows an eleven-second difference. This master selects its alternate audio before releasing the startup
+video choice to automatic selection. The checker matches rendered audio to its rendition before and after
+a presented video switch. The three advanced masters each offer separate codec-specific audio groups with
+one track per group. The short variant suite exercises those groups independently.
+
+The workflow retains the scenario, player diagnostics, presentation log and JSON result for each master
+under `full/<asset-id>/` in the evidence artefact, including logs from playback failures. Each master has
+a 45-minute limit.
 
 ## Quality switches on published vectors
 
@@ -403,8 +471,10 @@ fails unless the CTest label selection equals `assets.py list --tags`.
   `http.server` fixture, no real network) with PyYAML parity required, and
   generates and verifies every synthetic clip with `LUX_ASSET_OFFLINE=1`,
   then fails unless a second run serves every clip from the cache.
-- **Apple HLS playback** builds the player on Linux and runs the `conformance.apple_hls` tests weekly and on demand.
-- **Probe remote conformance vectors** runs on full CI and probes the remote streams and every download URL, then
+- **Apple HLS playback** runs weekly and on demand outside `ci-ok`. It reports availability for every published
+  HLS entry in the job summary. An independent job builds the player on Linux and runs the
+  `conformance.apple_hls` playback tests.
+- **Probe remote conformance vectors** runs on full CI and probes the remote DASH streams and every download URL, then
   downloads and probes the downloads of up to 16 MiB. A failure reports an outage or link rot and fails `ci-ok`.
 
 ## Evidence tests
@@ -489,7 +559,7 @@ the video track independently. The separate-audio fMP4 ladder uses Constrained B
 320 by 180 for renditions 0 and 1, and High at 640 by 360 for rendition 2. The 0-to-1 transitions
 exercise a profile change at fixed dimensions, and the 1-to-2 transition exercises a resolution
 change within High. The asset check verifies the profiles and dimensions with ffprobe before playback.
-In the separate-audio transport stream, the generator delays the audio input by the encoder's 1024
+In both separate-audio HLS ladders, the generator shifts audio timestamps by the encoder's 1024
 priming samples. The first encoded audio and video packets then both start at zero, whichever playlist
 the player reads first. The original HLS ladders retain multiplexed audio and exercise the player's
 automatic choices in `rendition_records`.
