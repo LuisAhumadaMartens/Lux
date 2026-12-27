@@ -40,6 +40,7 @@ class RecordingPresenter final : public Presenter {
     fit_ = request.fit;
     fill_ = request.fill;
     source_ = request.source;
+    protected_content_ = request.protected_content;
     return absl::OkStatus();
   }
 
@@ -115,6 +116,8 @@ class RecordingPresenter final : public Presenter {
 
   [[nodiscard]] uint64_t LastSource() const { return source_; }
 
+  [[nodiscard]] bool LastProtectedContent() const { return protected_content_; }
+
   [[nodiscard]] Rational ContentFrameRate() const {
     return content_frame_rate_;
   }
@@ -137,6 +140,7 @@ class RecordingPresenter final : public Presenter {
   VideoFit fit_ = VideoFit::kContain;
   VideoFill fill_;
   uint64_t source_ = 0;
+  bool protected_content_ = false;
   FrameSampling frame_sampling_ = FrameSampling::kEveryFrame;
   Rational content_frame_rate_;
   std::vector<DisplayRateMatch> rate_match_modes_;

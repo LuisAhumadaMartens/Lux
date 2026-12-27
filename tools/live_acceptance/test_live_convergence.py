@@ -1,7 +1,10 @@
 import unittest
 
 from live_acceptance import CheckFailed
-from live_convergence import LL_DASH_EDGE_LEAD_MS, SCENARIOS, check_convergence, settings
+from live_convergence import (LL_DASH_EDGE_LEAD_MS, MEDIAMTX_READY_SEGMENTS,
+                              MEDIAMTX_SEGMENT_MS, ORIGINS, SCENARIOS, START_SETTINGS,
+                              check_convergence, check_join, check_partial_edge,
+                              first_variant, published_segments, selected, settings)
 
 SECOND = 1_000_000_000
 
@@ -34,6 +37,16 @@ def frames(join_ns, final_ns, drift_ns=0):
             latency += drift_ns
         samples.append({"presentation_ns": second * SECOND, "latency_ns": latency})
     return samples
+
+
+def joined(latencies_us, first_ms=600):
+    return [{"kind": "live", "elapsed_ms": first_ms + 1000 * index, "live_latency_us": latency}
+            for index, latency in enumerate(latencies_us)]
+
+
+def edges(step_us, count=40, repeat=1):
+    return [{"kind": "live", "seekable_end_us": step_us * index}
+            for index in range(count + 1) for _ in range(repeat)]
 
 
 class ConvergenceTest(unittest.TestCase):
@@ -119,7 +132,8 @@ class ConvergenceTest(unittest.TestCase):
                       self.fails(records=records, samples=late, scenario=behind))
 
     def test_an_edge_measured_latency_has_no_absolute_check(self):
-        for name in ("hls-behind", "hls-ahead"):
+        for name in ("hls-behind", "hls-ahead", "mediamtx-hls-behind", "mediamtx-hls-ahead",
+                     "ll-hls-behind", "ll-hls-ahead"):
             with self.subTest(name=name):
                 self.assertIsNone(SCENARIOS[name].tolerance_ms)
                 self.assertEqual(SCENARIOS[name].edge_lead_ms, 0)
@@ -141,11 +155,118 @@ class ConvergenceTest(unittest.TestCase):
         for name, scenario in SCENARIOS.items():
             with self.subTest(name=name):
                 values = settings(scenario)
-                start = values.get("hls.live.start_offset_ms",
-                                   values.get("dash.live.start_delay_ms"))
+                start = values[START_SETTINGS[scenario.protocol]]
                 self.assertEqual(start, str(scenario.start_ms))
                 self.assertNotEqual(start, values["live.target_latency_ms"])
                 self.assertEqual(scenario.behind, name.endswith("-behind"))
+
+    def test_a_real_origin_start_stays_off_target_at_every_join_phase(self):
+        for name, scenario in SCENARIOS.items():
+            if scenario.server != "mediamtx":
+                continue
+            with self.subTest(name=name):
+                errors = [scenario.start_ms + phase - scenario.target_ms
+                          for phase in (0, MEDIAMTX_SEGMENT_MS)]
+                if not scenario.behind:
+                    errors = [-error for error in errors]
+                self.assertGreaterEqual(min(errors), 1000)
+                self.assertLessEqual(max(errors), 3000)
+
+    def test_a_join_on_the_intended_side_is_read_from_the_first_seconds(self):
+        behind = SCENARIOS["ll-hls-behind"]
+        self.assertEqual(check_join(behind, joined([2_700_000, 3_900_000])), 3_900_000)
+        ahead = SCENARIOS["ll-hls-ahead"]
+        self.assertEqual(check_join(ahead, joined([1_600_000, 3_400_000])), 3_400_000)
+        late = [3_000_000] * 6 + [4_400_000]
+        self.assertEqual(check_join(ahead, joined(late)), 3_000_000)
+
+    def test_a_join_near_the_target_fails(self):
+        for name, latency_us in (("ll-hls-behind", 2_700_000), ("ll-hls-ahead", 4_300_000),
+                                 ("mediamtx-hls-behind", 3_000_000),
+                                 ("mediamtx-hls-ahead", 5_800_000)):
+            with self.subTest(name=name):
+                with self.assertRaisesRegex(CheckFailed, "joined at a live latency"):
+                    check_join(SCENARIOS[name], joined([latency_us] * 3))
+
+    def test_a_join_without_a_latency_fails(self):
+        with self.assertRaisesRegex(CheckFailed, "no live latency"):
+            check_join(SCENARIOS["ll-hls-ahead"], [])
+
+    def test_a_partial_edge_shows_low_latency_playback(self):
+        self.assertEqual(check_partial_edge(edges(1_000_000, repeat=2)), (40, 40))
+
+    def test_an_edge_that_moves_by_whole_segments_fails(self):
+        mostly = edges(1_000_000, count=30)
+        mostly += [{"kind": "live", "seekable_end_us": 30_000_000 + 2_000_000 * index}
+                   for index in range(1, 11)]
+        for name, records in (("regular", edges(2_000_000)), ("fallback", mostly),
+                              ("short run", edges(1_000_000, count=5)), ("empty", [])):
+            with self.subTest(name=name):
+                with self.assertRaisesRegex(CheckFailed, "low-latency HLS was not played"):
+                    check_partial_edge(records)
+
+    def test_only_the_low_latency_scenarios_need_a_partial_edge(self):
+        for name, scenario in SCENARIOS.items():
+            if scenario.server != "mediamtx":
+                continue
+            with self.subTest(name=name):
+                target_us = scenario.target_ms * 1000
+                latency_us = target_us + (1_000_000 if scenario.behind else -1_000_000)
+                records = playback(scenario, 1_030_000 if scenario.behind else 970_000)
+                records[2:3] = [{**sample, "target_latency_us": target_us,
+                                 "live_latency_us": latency_us, "elapsed_ms": 600,
+                                 "t": SECOND}
+                                for sample in edges(2_000_000)]
+                records = [{**record, "elapsed_ms": 90_000, "live_latency_us": target_us}
+                           if record["t"] == 90 * SECOND else record for record in records]
+                behind = frames(7 * SECOND, 6 * SECOND)
+                ahead = frames(4 * SECOND, 5 * SECOND)
+                samples = behind if scenario.behind else ahead
+                if scenario.protocol == "ll-hls":
+                    with self.assertRaisesRegex(CheckFailed, "low-latency HLS was not played"):
+                        check_convergence(scenario, records, samples)
+                else:
+                    result = check_convergence(scenario, records, samples)
+                    self.assertEqual(result["join_live_latency_us"], latency_us)
+
+    def test_low_latency_follows_the_protocol(self):
+        for name, scenario in SCENARIOS.items():
+            with self.subTest(name=name):
+                self.assertEqual(settings(scenario)["live.low_latency.enabled"],
+                                 "true" if scenario.protocol.startswith("ll-") else "false")
+
+    def test_every_protocol_has_an_origin_and_a_start_setting(self):
+        protocols = {scenario.protocol for scenario in SCENARIOS.values()}
+        self.assertEqual(protocols, set(ORIGINS))
+        self.assertEqual(protocols, set(START_SETTINGS))
+
+    def test_the_server_picks_the_scenarios_unless_they_are_named(self):
+        self.assertEqual(selected(None, "loopback"),
+                         ["hls-behind", "hls-ahead", "ll-dash-behind", "ll-dash-ahead"])
+        self.assertEqual(selected(None, "mediamtx"),
+                         ["mediamtx-hls-behind", "mediamtx-hls-ahead", "ll-hls-behind",
+                          "ll-hls-ahead"])
+        self.assertEqual(selected(["ll-hls-ahead"], "loopback"), ["ll-hls-ahead"])
+
+    def test_gap_segments_do_not_count_as_published(self):
+        playlist = "\n".join([
+            "#EXTM3U", "#EXT-X-TARGETDURATION:2", "#EXT-X-GAP", "#EXTINF:2.00000,", "gap.mp4",
+            "#EXTINF:2.00000,", "seg7.mp4", "#EXTINF:2.00000,", "seg8.mp4",
+            "#EXTINF:2.00000,", "#EXT-X-GAP", "gap2.mp4",
+            "#EXT-X-PART:DURATION=0.20000,URI=\"part40.mp4\"", "#EXTINF:2.00000,"])
+        self.assertEqual(published_segments(playlist), 2)
+
+    def test_each_start_has_the_history_it_reaches_back_to(self):
+        for name, scenario in SCENARIOS.items():
+            if scenario.server != "mediamtx":
+                continue
+            with self.subTest(name=name):
+                self.assertGreater(MEDIAMTX_READY_SEGMENTS * 2000, scenario.start_ms)
+
+    def test_the_first_variant_of_a_multivariant_playlist_is_found(self):
+        playlist = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nmain_stream.m3u8?session=a\n"
+        self.assertEqual(first_variant(playlist), "main_stream.m3u8?session=a")
+        self.assertIsNone(first_variant("#EXTM3U\n"))
 
 
 if __name__ == "__main__":

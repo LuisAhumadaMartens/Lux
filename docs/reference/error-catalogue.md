@@ -39,6 +39,7 @@ MediaError numbers are metadata for #96, not a mapping implementation.
 | 6001 | TextInvalid | text | degraded | false | 3 | `InvalidArgument` | Caption data is invalid |
 | 6002 | TextFeatureUnsupported | text | degraded | false | 3 | `Unimplemented` | Caption feature is outside the supported subset |
 | 7001 | AdsUnavailable | ads | degraded | false | 2 | `Unavailable` | Ad source is unavailable |
+| 7002 | AdModelUnavailable | ads | fatal | false | 4 | `FailedPrecondition` | No offered or signalled ad model can be presented |
 | 8001 | SettingsInvalid | player | fatal | false | 4 | `InvalidArgument` | Setting value is invalid |
 | 8002 | PlayerCancelled | player | recoverable | false | 1 | `Cancelled` | Player operation cancelled |
 | 8003 | PlayerInternal | player | fatal | false | 3 | `Internal` | Player invariant failed |

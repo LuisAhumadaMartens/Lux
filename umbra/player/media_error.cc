@@ -9,6 +9,7 @@
 #include "absl/strings/str_cat.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
+#include "umbra/base/url_redactor.h"
 
 namespace umbra::player {
 namespace {
@@ -20,8 +21,19 @@ std::string MessageFor(const base::ErrorDetail& detail) {
     return absl::StrCat("LUX-", absl::Dec(number, absl::kZeroPad4),
                         ": Unknown error");
   }
-  return absl::StrCat("LUX-", absl::Dec(number, absl::kZeroPad4), ": ",
-                      entry->description);
+  std::string message = absl::StrCat("LUX-", absl::Dec(number, absl::kZeroPad4),
+                                     ": ", entry->description);
+  if (detail.code == base::ErrorCode::kPlayerInternal) {
+    for (const char* key : {"source_error", "port_message"}) {
+      const auto found = detail.context.find(key);
+      if (found != detail.context.end() && !found->second.empty()) {
+        absl::StrAppend(&message, ": ",
+                        base::UrlRedactor{}.RedactText(found->second));
+        break;
+      }
+    }
+  }
+  return message;
 }
 
 template <typename Integer>

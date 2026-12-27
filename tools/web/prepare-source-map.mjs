@@ -5,15 +5,12 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const filename = process.argv[2];
 const map = JSON.parse(await readFile(filename, "utf8"));
-const sources = await Promise.all(map.sources.map(async (source, index) => {
-  const path = resolve(dirname(filename), source);
-  const repoPath = relative(root, path);
+map.sources = map.sources.map((source, index) => {
+  const repoPath = relative(root, resolve(dirname(filename), source));
   if (/^(antumbra|penumbra|umbra|web)\//.test(repoPath)) {
-    const name = repoPath.split("/").map(encodeURIComponent).join("/");
-    return { url: `lux://source/${name}`, content: await readFile(path, "utf8") };
+    return `lux://source/${repoPath.split("/").map(encodeURIComponent).join("/")}`;
   }
-  return { url: `lux://external/${index}/${encodeURIComponent(basename(source))}`, content: null };
-}));
-map.sources = sources.map(({ url }) => url);
-map.sourcesContent = sources.map(({ content }) => content);
+  return `lux://external/${index}/${encodeURIComponent(basename(source))}`;
+});
+delete map.sourcesContent;
 await writeFile(filename, JSON.stringify(map));

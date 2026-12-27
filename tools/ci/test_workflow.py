@@ -873,8 +873,15 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn(size_check, pack)
         self.assertLess(pack.index("tools/web/pack-sdk.mjs"), pack.index(size_check))
         self.assertLess(pack.index(size_check), pack.index("LUX_WEB_SDK_TARBALL"))
+        webkit = steps["Install WebKit for the ambient fill check"]
+        self.assertEqual(webkit["if"], "${{ !cancelled() && steps.chromium.outcome == 'success' && "
+                         "(env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.ambient_fill == 'true') }}")
+        ambient = "Test the ambient fill in Chromium and WebKit"
+        self.assertEqual(steps[ambient]["if"], "${{ !cancelled() && steps.ambient_webkit.outcome == 'success' }}")
+        self.assertEqual(steps[ambient]["env"]["LUX_AMBIENT_CADENCE"], "1")
         for name in names[names.index(conformance) + 1:]:
-            self.assertEqual(steps[name]["if"], "env.WASM_CONFORMANCE == 'true'")
+            if name != ambient:
+                self.assertEqual(steps[name]["if"], "env.WASM_CONFORMANCE == 'true'")
 
     def test_pages_workflow_is_called_with_only_the_tokens_it_needs(self):
         jobs = self.workflow["jobs"]
@@ -1985,12 +1992,26 @@ class LiveAcceptanceWorkflowTest(unittest.TestCase):
         self.assertIn("--protocol ll-dash", dash["run"])
         self.assertEqual(dash["if"],
                          self.steps["Measure latency at the desktop HLS video sink"]["if"])
+        chunked = self.steps["Show chunked LL-DASH frames before their segment request ends"]
+        self.assertIn("tools/live_acceptance/live_chunked_dash.py", chunked["run"])
+        self.assertIn("$RUNNER_TEMP/live-acceptance/dash-chunked-early-frames", chunked["run"])
+        self.assertEqual(chunked["if"],
+                         self.steps["Measure latency at the desktop RTMP video sink"]["if"])
         convergence = self.steps[
             "Check that off-target live playback converges on the target latency"]
         self.assertIn("tools/live_acceptance/live_convergence.py", convergence["run"])
         self.assertIn("$RUNNER_TEMP/live-acceptance/convergence", convergence["run"])
         self.assertEqual(convergence["if"],
                          self.steps["Measure latency at the desktop HLS video sink"]["if"])
+        real = self.steps[
+            "Check that off-target live playback converges on the mediamtx HLS origins"]
+        self.assertIn("tools/live_acceptance/live_convergence.py", real["run"])
+        self.assertIn("$RUNNER_TEMP/live-acceptance/convergence-mediamtx", real["run"])
+        self.assertIn("--server mediamtx", real["run"])
+        self.assertIn('--ca-bundle "$RUNNER_TEMP/live-acceptance/servers/tls/server.crt"',
+                      real["run"])
+        self.assertEqual(real["if"],
+                         self.steps["Measure latency at the desktop RTMP video sink"]["if"])
         upload = self.steps["Upload live evidence"]
         self.assertEqual(upload["if"], "always()")
         self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/live-acceptance")

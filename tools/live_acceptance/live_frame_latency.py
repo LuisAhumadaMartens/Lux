@@ -32,6 +32,7 @@ RTP_HEADER_BYTES = 12
 RTMP_LATENCY_URL = "rtmp://127.0.0.1:1935/live/frame-latency"
 SRT_LATENCY_URL = "srt://127.0.0.1:8891?streamid=read:live/frame-latency"
 RTSP_LATENCY_URL = "rtsp://127.0.0.1:8554/live/frame-latency"
+MEDIAMTX_HLS_LATENCY_URL = "http://127.0.0.1:8889/live/frame-latency/index.m3u8"
 LL_HLS_PUBLISH_URL = "rtmp://127.0.0.1:1937/live/frame-latency"
 LL_HLS_LATENCY_URL = "https://127.0.0.1:8890/live/frame-latency/index.m3u8"
 LL_HLS_PLAY_SECONDS = 20
@@ -405,6 +406,13 @@ def wait_for_playlist(url, ca_bundle, stop):
             pass
         stop.wait(0.1)
     raise CheckFailed(f"no playlist at {url} within 20 s")
+
+
+@contextlib.contextmanager
+def mediamtx_hls_origin(directory, _ca_bundle=None):
+    with rtmp_publisher(directory, RTMP_LATENCY_URL) as stop:
+        wait_for_playlist(MEDIAMTX_HLS_LATENCY_URL, None, stop)
+        yield MEDIAMTX_HLS_LATENCY_URL
 
 
 @contextlib.contextmanager

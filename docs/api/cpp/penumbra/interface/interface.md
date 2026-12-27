@@ -25,8 +25,9 @@ Version 35 adds `PlaybackRateSupport` and `PortLimits::playback_rates`.
 Version 37 adds `VideoFill`, `VideoColour` and `DisplaySettings::fill`, the solid fill that a presenter draws where the picture does not, and `FrameSampling` with `VideoSink::GetFrameSampling` and `PlaybackSnapshot::frame_sampling`, the port capability that tells Umbra whether it can read the presented picture back.
 Version 38 adds `VideoFilterStack` and `VideoFill::filter`, the filter stack that an ambient fill applies to its copy of the picture.
 Version 39 adds `VideoFilterEffect` and `VideoFilterStack::effect`, the registered effect that a filter stack names beside its built-in fallback.
-Version 40 adds `PlayerConfig::enqueue_ahead`, the media time that a port handing compressed samples to a platform renderer queues ahead of the render clock.
-Version 41 adds `VideoRotation` and `VideoInfo::rotation`, the quarter turn that a container asks for and a video sink applies when it draws. Desktop decoders carry the configuration of each picture in `DecodedVideoFrame::video_info`.
+Version 40 adds `PlayerConfig::enqueue_ahead`, the media time a port queues ahead of the render clock.
+Version 41 adds `EncodedSample::protected_content`, the mark of a sample in a load that reached Umbra encrypted, which stays set when Umbra decrypts the sample itself, so its pictures stay protected.
+Version 42 adds `VideoRotation` and `VideoInfo::rotation`, the quarter turn that a container asks for and a video sink applies when it draws. Desktop decoders carry the configuration of each picture in `DecodedVideoFrame::video_info`.
 PlayerConfig::api_version, UrlPlayerConfig::api_version and PortLimits::api_version must equal it, and a port rejects a mismatch with
 `kInvalidArgument` instead of guessing a compatible layout. A source-incompatible change, such as a new pure
 virtual method, changed ownership or thread semantics, or a changed enumerator meaning, increments it. There is

@@ -106,9 +106,11 @@ CI installs the tarball in an empty npm project, compiles a strict TypeScript co
 progressive MP4 conformance fixture in Chromium with each engine.
 
 Each packaged engine has a neighbouring `lux_web_bindings.wasm.map`. The Wasm module stores the
-relative URL so developer tools can fetch the map on demand. The map includes Lux source text for
-offline inspection and uses virtual paths for external headers. The SDK's JavaScript modules ship
-as authored.
+relative URL so developer tools can fetch the map on demand. The map retains `sources`, `names` and
+`mappings`. It maps Wasm offsets to source files and lines, using `lux://source/` paths for Lux files and
+`lux://external/` paths for external headers. Both release variants currently emit an empty `names` array.
+The SDK's JavaScript modules ship as authored. Omitting `sourcesContent` keeps the package smaller
+([#2318](https://github.com/LuisAhumadaMartens/Lux/issues/2318)).
 
 After building `lux_web_bindings` with both `wasm-release` and `wasm-threaded`, create the tarball with
 `node tools/web/pack-sdk.mjs build <output directory>`. To rerun the smoke test, install the locked

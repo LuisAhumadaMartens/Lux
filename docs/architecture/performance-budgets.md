@@ -89,14 +89,9 @@ A measurement that is missing fails the check unless `--allow-missing` is given.
 ### Web SDK tarball size
 
 The Wasm CI job checks the compressed `@lux.cat/player` tarball returned by `npm pack` before it runs the
-installed SDK tests. [The Linux x64 main run](https://github.com/LuisAhumadaMartens/Lux/actions/runs/50715052333)
-and [a second hosted build](https://github.com/LuisAhumadaMartens/Lux/actions/runs/50730691125) produced identical
-5,114,385-byte tarballs. The budget allows up to 5,800,000 bytes for the whole package. It was raised from
-5,400,000 bytes for [compiled themes](web-build.md), then to 5,800,000 bytes as a stop-gap when `main` reached
-5,597,714 bytes. Most of the package is the two source maps with the Lux sources that they carry, so it grows with
-the source rather than with what a page downloads.
-[#2318](https://github.com/LuisAhumadaMartens/Lux/issues/2318) drops the embedded sources from the maps and sets the
-limit from the new measurement.
+installed SDK tests. The two source maps retain source paths and line mappings. Omitting their embedded source text
+reduces the package size. The 4,250,000-byte limit allows about 6.1% growth over the 4,005,323-byte
+[Linux x64 CI measurement](https://github.com/LuisAhumadaMartens/Lux/actions/runs/52057380178).
 
 ```sh
 tarball="$(node tools/web/pack-sdk.mjs build build/web-sdk)"
