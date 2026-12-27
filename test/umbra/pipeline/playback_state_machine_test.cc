@@ -49,11 +49,21 @@
 #include "umbra/pipeline/playback_state.h"
 #include "umbra/pipeline/sample_rendition.h"
 #include "umbra/pipeline/sample_source.h"
+#include "umbra/pipeline/sample_store.h"
 #include "umbra/player/media_state.h"
 #include "umbra/player/statistics.h"
 #include "umbra/player/tracks.h"
 
 namespace umbra::pipeline {
+
+class MemoryPressureTestAccess {
+ public:
+  static std::optional<SampleStore::TrackLevel> Level(
+      const PlaybackStateMachine& machine, uint32_t track_id) {
+    return machine.store_.Level(track_id);
+  }
+};
+
 namespace {
 
 using Names = std::vector<std::string>;
@@ -3576,6 +3586,66 @@ TEST_F(MachineTest, MemoryPressureEvictsTheBackBufferAndStopsFetching) {
       port_.SignalMemoryPressure(penumbra::MemoryPressure::kNormal).ok());
   env_.RunUntilIdle();
   EXPECT_GT(RequestsFor(*source_, kVideoTrack), before);
+}
+
+TEST_F(MachineTest, RetainedBytesFitTheBudgetsReducedByCriticalPressure) {
+  constexpr uint64_t kVideoMaxBytes = 400;
+  constexpr uint64_t kAudioMaxBytes = 360;
+  config_.buffer.forward_goal_ms = 4000;
+  config_.buffer.back_goal_ms = 60000;
+  config_.buffer.video_max_bytes = kVideoMaxBytes;
+  config_.buffer.audio_max_bytes = kAudioMaxBytes;
+  Create();
+  PreloadAuto();
+  Load(10000);
+  source_->mark_access_points = true;
+  source_->keyframe_interval_ms = 500;
+  Open();
+  PortState(PlayerState::kReady);
+  StartPlayback();
+  PortState(PlayerState::kPresenting);
+  Grant(kVideoTrack, 35);
+  Grant(kAudioTrack, 35);
+  SetMediaTime(3200);
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  const auto level = [this](uint32_t track) {
+    return MemoryPressureTestAccess::Level(*machine_, track).value();
+  };
+  const SampleStore::TrackLevel video = level(kVideoTrack);
+  const SampleStore::TrackLevel audio = level(kAudioTrack);
+  ASSERT_GT(video.bytes, kVideoMaxBytes / 2);
+  ASSERT_LE(video.bytes, kVideoMaxBytes);
+  ASSERT_GT(audio.bytes, kAudioMaxBytes / 2);
+  ASSERT_LE(audio.bytes, kAudioMaxBytes);
+  ASSERT_EQ(video.buffered_start, MediaTime::Zero());
+  ASSERT_EQ(audio.buffered_start, MediaTime::Zero());
+  source_->Hold();
+  Pull();
+
+  EXPECT_TRUE(
+      port_.SignalMemoryPressure(penumbra::MemoryPressure::kCritical).ok());
+  env_.RunUntilIdle();
+
+  EXPECT_LE(level(kVideoTrack).bytes, kVideoMaxBytes / 2);
+  EXPECT_LE(level(kAudioTrack).bytes, kAudioMaxBytes / 2);
+  EXPECT_EQ(level(kVideoTrack).buffered_start,
+            MediaTime::FromMilliseconds(3000));
+  EXPECT_EQ(level(kAudioTrack).buffered_start,
+            MediaTime::FromMilliseconds(3200));
+  EXPECT_EQ(level(kVideoTrack).buffered_end, video.buffered_end);
+  EXPECT_EQ(level(kAudioTrack).buffered_end, audio.buffered_end);
+
+  const size_t written = Fake()->Samples().size();
+  Grant(kVideoTrack, 10);
+  Grant(kAudioTrack, 10);
+  const std::vector<int64_t> next = {3500, 3600, 3700, 3800, 3900,
+                                     4000, 4100, 4200, 4300, 4400};
+  EXPECT_EQ(WrittenMs(kVideoTrack, written), next);
+  EXPECT_EQ(WrittenMs(kAudioTrack, written), next);
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  const Names events = Pull();
+  EXPECT_EQ(std::ranges::count(events, "waiting"), 0);
+  EXPECT_FALSE(machine_->GetError().has_value());
 }
 
 TEST_F(MachineTest, TheConfiguredBufferSurvivesConstruction) {
