@@ -6,6 +6,7 @@ const screen = get("screen");
 const centre = get("centre");
 const message = get("message");
 const poster = get("poster");
+const theme = get("preview-theme");
 let starting = false;
 
 function report(text) {
@@ -18,6 +19,7 @@ async function attachEngine() {
   const [{ defineLuxPlayer }, { loadEngine }] = await Promise.all([import("lux/player-element"), import("./engine.mjs")]);
   defineLuxPlayer();
   const engine = await loadEngine({ video: player.videoElement });
+  engine.player.setSetting("ui.theme.id", theme.value);
   if (source.outputPath !== null) engine.player.setSetting("engine.output_path", source.outputPath);
   try {
     engine.player.loop = true;
@@ -64,4 +66,6 @@ async function start() {
 }
 
 centre.addEventListener("click", start);
+theme.addEventListener("change", () => player.player?.setSetting("ui.theme.id", theme.value));
 centre.disabled = false;
+theme.disabled = false;
