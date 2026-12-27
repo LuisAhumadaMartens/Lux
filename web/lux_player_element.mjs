@@ -594,6 +594,14 @@ ${GLASS_STYLE}
 .root[data-ad] .controls :is(.progress, .time, .title, [data-chrome]) {
   display: none;
 }
+.frame[data-sized]:not([data-fullscreen]):has(> .root:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"][data-ad="ui"]) {
+  max-height: 100%;
+}
+.frame[data-sized]:not([data-fullscreen]) > .root:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"][data-ad="ui"] {
+  flex-shrink: 1;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+}
 .root:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"][data-ad] .controls {
   grid-area: 2 / 1;
   margin-block-start: var(--lux-target-minimum);
@@ -610,7 +618,8 @@ ${GLASS_STYLE}
   gap: var(--lux-spacing-medium);
   padding: var(--lux-spacing-small) var(--lux-spacing-medium);
   border-radius: var(--lux-radius-medium);
-  background: var(--lux-color-surface-scrim);
+  color: var(--lux-color-text-primary);
+  background: var(--lux-color-surface-base);
   pointer-events: none;
 }
 .root[data-ad] .ad-band {
@@ -2576,7 +2585,11 @@ export class LuxPlayerElement extends HTMLElement {
     else this.#root.style.setProperty("--lux-video-fill", fill);
     this.#root.toggleAttribute("data-pip-suspended", suspended);
     this.#root.toggleAttribute("data-swipe", this.#setting("ui.fullscreen.swipe_gesture") === true);
-    this.#root.toggleAttribute("data-ad", modes.ad.active);
+    if (modes.ad.active) {
+      this.#root.setAttribute("data-ad", modes.ad.owner);
+    } else {
+      this.#root.removeAttribute("data-ad");
+    }
     this.#syncAdInset();
     parts.spinner.hidden = !modes.spinner;
     parts.spinner.setAttribute("aria-busy", String(modes.spinner));

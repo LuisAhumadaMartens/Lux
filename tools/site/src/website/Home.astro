@@ -1,5 +1,7 @@
 ---
 import { readFileSync } from "node:fs";
+import { themeCatalogue } from "../../demo/build.mjs";
+import { repositoryRoot } from "../docs.mjs";
 import { repository, sitePath } from "../site.mjs";
 import Shell from "./Shell.astro";
 import Landscape from "./Landscape.astro";
@@ -11,6 +13,7 @@ const t = translator(lang);
 import { guideFile, guidePath } from "./guides.mjs";
 const root = localeRoot(lang);
 const assets = sitePath;
+const themes = themeCatalogue(repositoryRoot);
 const headline = process.env.LUX_HEADLINE === "lightweight" ? "Open-source lightweight" : "Open-source";
 const guides = [
   ["Web", "web", "Build the web engine and SDK."],
@@ -42,6 +45,11 @@ const guides = [
         </div>
         <p id="message" role="alert" hidden></p>
       </div>
+      <label class="preview-theme">{t("Theme")}
+        <select id="preview-theme" aria-controls="player" disabled>
+          {themes.map(({id, name}) => <option value={id}>{name}</option>)}
+        </select>
+      </label>
     </section>
     <Features lang={lang}/>
     <section id="start" class="wrap">

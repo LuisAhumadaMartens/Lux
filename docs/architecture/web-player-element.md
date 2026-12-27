@@ -531,16 +531,18 @@ session subscribes to it to call `adsManager.resize` with the matching view mode
 
 ### Ad geometry
 
-While `modes.ad.active` is true the root carries `data-ad`. The element measures how far the control bar reaches up from
+While `modes.ad.active` is true the root carries the input owner in `data-ad`. The element measures how far the control bar reaches up from
 the bottom of the root and publishes it as `--lux-ad-controls-inset`, updated by a `ResizeObserver` on the root and the
 control bar. The ad container then ends above that inset plus one touch target, and the ad band fills that touch-target
-strip between the container and the control bar, as ADR-0042 requires. Captions are hidden while `data-ad` is set. The
+strip between the container and the control bar, as ADR-0042 requires. The band uses the theme's primary text and
+base surface so that its countdown stays readable in each scheme. Captions are hidden while `data-ad` is set. The
 inset is removed when the break ends.
 
 The seek bar, the content time, settings, the statistics button and the picture-in-picture button are hidden during a
-break, as [ADR-0042](../adr/0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md) requires. On the mobile
-and TV layouts in the inline presentation, shrinking the ad inside a 16:9 box would leave it a strip, so the band and the
-controls move below that box and the player grows for the length of the break.
+break, as [ADR-0042](../adr/0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md) requires. On inline mobile
+and TV layouts, a break owned by an ad provider reserves a 16:9 ad surface with the band and controls below it. When
+Lux owns the controls in a player with a preferred aspect ratio, the ad surface shares the available height with the
+band and controls so that Skip ad stays inside the player bounds.
 
 The element enters ad mode from the events passed to `reportAdEvent`, which `attachImaAds` calls during a real break. It
 keeps the state of the current break, so a UI rebuilt for a new language direction or factory returns to ad mode. A new
@@ -707,14 +709,14 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   stall, and `currentTime` never goes back. `LUX_THEME_SWITCH_STRICT=1` also requires all 50 frames once and in order
   with none dropped.
 - `tools/site/scripts/player-element-theme-a11y.browser.test.mjs` audits every official theme and every layout of each
-  class on the real `wasm-release` module while it plays a stream with two audio and two subtitle tracks: desktop,
-  phones 360 and 412 CSS pixels wide, and TV. In the dark and light schemes axe finds no violation of any impact
-  while playing, in the settings menu and its submenus, with the statistics shown, in and after pseudo-fullscreen and
-  after a load error. It accepts one finding, `aria-allowed-role` on the inline frame, as
+  class on desktop, phones 360 and 412 CSS pixels wide, and TV. It loads a stream with two audio and two subtitle
+  tracks using the real `wasm-release` module. In the dark and light schemes it runs axe on the main controls, the
+  settings menu and its submenus, statistics, pseudo-fullscreen and the return to inline, a load error, live HLS,
+  and the ad countdown and skippable states. It accepts one finding, `aria-allowed-role` on the inline frame, as
   [Accessibility](#accessibility) explains. Every control and settings entry has a name, is at least `target.minimum`
   wide and high for the density, stays inside the player and is not covered. `Tab` reaches every enabled control and
-  shows a focus outline, and on TV the arrow keys reach every control. Live streams and ad breaks are not part of this
-  audit.
+  shows a focus outline, and on TV the arrow keys reach every control in the standard playback state. The audit
+  also checks the hit target and accessible name of the live badge and the enabled Skip ad button.
 - `web/theme_fonts.test.mjs` (CTest `web_theme_fonts_test`) covers the registration, release and rejection of bundled
   font faces, and the different names that two copies of the module give.
 - `web/timecode.test.mjs` (CTest `web_timecode_test`) covers the digit measurement, the segments and the width of the
