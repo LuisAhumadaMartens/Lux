@@ -987,7 +987,7 @@ export const settingsPanelDescriptors = [
         "description": "End the load with the fatal error `AdModelUnavailable`."
       }
     ],
-    "description": "Controls how a load handles an unsupported ad model under ADR-0086. The player stores this setting but does not yet apply it during playback. The last ad setter still determines the model.",
+    "description": "Controls how a load handles an unsupported ad model under ADR-0086. The first ad breaks or mapping of a load commit it to one model. When that model cannot be presented, play_content plays the content without ads and fail ends the load with AdModelUnavailable. Ad offers are not applied yet.",
     "apply": "next_load",
     "audience": "integrator",
     "stability": "experimental",
