@@ -15,6 +15,7 @@ if (!["chromium", "firefox", "webkit"].includes(browserName)) {
   throw new Error(`Unsupported browser: ${browserName}`);
 }
 const withEngine = siteDirectory !== null && existsSync(join(siteDirectory, "playground/checker/lux_theme_check.wasm"));
+const withDemoEngine = siteDirectory !== null && existsSync(join(siteDirectory, "demo/engine/lux_web_bindings.wasm"));
 const unpolicedRoutes = ["api/cpp/", "conformance/"];
 
 const types = new Map([
@@ -143,6 +144,71 @@ test("the published demo starts and lists themes in each language", { skip }, as
       assert.ok(await themes.locator("option").count() > 1, path);
     }
     assert.deepEqual({ violations, errors }, { violations: [], errors: [] });
+  } finally {
+    await context.close();
+  }
+});
+
+function assertPreviewPolicy(violations, errors) {
+  const unexpected = errors.filter((error) => browserName !== "webkit" ||
+    error !== "/: ResizeObserver loop completed with undelivered notifications.");
+  assert.deepEqual({ violations, errors: unexpected }, { violations: [], errors: [] });
+}
+
+test("the homepage loads its preview engine only after Play", { skip, timeout: 120_000 }, async () => {
+  const { context, page, violations, errors } = await watched();
+  const previewRequests = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (/^\/demo\/(?:engine\.mjs|(?:lux|engine|media)\/)/.test(path)) previewRequests.push(path);
+  });
+  try {
+    for (const [path, label] of [["es/", "Reproducir vista previa"], ["ca/", "Reprodueix la previsualització"], ["", "Play preview"]]) {
+      await page.goto(`${origin}/${path}`, { waitUntil: "networkidle" });
+      const play = page.getByRole("button", { name: label, exact: true });
+      await play.and(page.locator(":enabled")).waitFor();
+      assert.deepEqual(previewRequests, [], path);
+    }
+    await page.getByRole("button", { name: "Play preview", exact: true }).press("Enter");
+    if (withDemoEngine) {
+      await page.locator("#screen.started").waitFor();
+      await page.waitForFunction(() => document.querySelector("#player").currentTime > 0);
+      assert.ok(previewRequests.includes("/demo/engine/lux_web_bindings.wasm"));
+      const media = await page.evaluate(() =>
+        typeof MediaSource !== "function" && typeof ManagedMediaSource === "function" ? "index.m3u8" : "hero.webm");
+      assert.ok(previewRequests.includes(`/demo/media/hero/${media}`));
+      assert.equal(await page.locator("#poster").getAttribute("inert"), "");
+    } else {
+      await page.locator("#message", { hasText: "The Lux engine could not load in this browser." }).waitFor();
+      assert.equal(await page.getByRole("button", { name: "Play preview", exact: true }).isEnabled(), true);
+    }
+    assert.ok(previewRequests.includes("/demo/engine.mjs"));
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test("the homepage offers another Play gesture when the browser blocks the first", { skip: skip || !withDemoEngine }, async () => {
+  const { context, page, violations, errors } = await watched();
+  try {
+    await page.addInitScript(async () => {
+      const { prototype } = await customElements.whenDefined("lux-player");
+      const play = prototype.play;
+      prototype.play = function () {
+        prototype.play = play;
+        return Promise.reject(new DOMException("Playback needs another gesture", "NotAllowedError"));
+      };
+    });
+    await page.goto(`${origin}/`);
+    const play = page.getByRole("button", { name: "Play preview", exact: true });
+    await play.press("Enter");
+    await page.getByRole("alert").filter({ hasText: "Press play again to start the preview." }).waitFor();
+    assert.equal(await play.isEnabled(), true);
+    await play.press("Enter");
+    await page.locator("#screen.started").waitFor();
+    assert.equal(await page.locator("#message").isHidden(), true);
+    assertPreviewPolicy(violations, errors);
   } finally {
     await context.close();
   }

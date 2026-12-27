@@ -158,7 +158,9 @@ The Web MSE conformance workflow ([`web-conformance.yml`](../.github/workflows/w
 WebAssembly engine on macOS and plays the [MSE conformance streams](architecture/web-port.md#tests) in Chromium,
 Google Chrome, Microsoft Edge, Firefox, WebKit, and Safari. The macOS job also runs Safari on iPhone and iPad
 simulators, except when only the threaded parity failure drill is selected. The job logs browser versions and uploads
-Playwright traces or Safari WebDriver screenshots and player state when a stream fails. When a Safari WebDriver session
+Playwright traces or Safari WebDriver screenshots and player state when a stream fails. The pre-click MSE readiness
+check waits for the media element's `canplay` event in the page, with a 15 s deadline measured there. Safari simulator
+command latency therefore does not consume the readiness budget. When a Safari WebDriver session
 stops answering during a stream, the suite starts a new driver and session, logs a warning and plays that stream once
 more. A stream that fails while its session still answers is never repeated. It runs on
 pull requests and pushes to `main` that match the workflow's path filters, nightly at 03:41 UTC, and
