@@ -272,6 +272,12 @@ async function auditAdBreak(tab, variant, where) {
   await reportAdEvent(tab, { type: "adprogress", currentTime: 1.25 });
   await band.getByText("Ad 2 of 2", { exact: true }).waitFor({ state: "visible", ...stateTimeout });
   await countdown.waitFor({ state: "visible", ...stateTimeout });
+  assert.ok(await countdown.evaluate((label) => {
+    const player = globalThis.fixture.element.getBoundingClientRect();
+    const text = label.getBoundingClientRect();
+    return text.top >= player.top - 0.5 && text.bottom <= player.bottom + 0.5
+      && text.left >= player.left - 0.5 && text.right <= player.right + 0.5;
+  }), `${where}: countdown is inside the player`);
   assert.equal(await skipButton.isDisabled(), true, `${where}: skip is unavailable during the countdown`);
   await assertNoViolations(tab, `${where} ad countdown`);
 
