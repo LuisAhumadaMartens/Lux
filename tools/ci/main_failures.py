@@ -4,9 +4,6 @@ import re
 import sys
 import urllib.request
 
-ALIASES = {"gcc-pull-request": ("Linux x64 GCC 15",)}
-
-
 def job_names(text):
     names = {}
     current = None
@@ -60,8 +57,7 @@ def shared_failures(patterns, main_jobs, pr_jobs):
         if not failed or any(job["conclusion"] not in ("success", "skipped", "failure")
                              for job in jobs):
             continue
-        baseline = main_failures.intersection(ALIASES.get(job_id, ()))
-        if baseline or main_failures.issuperset(failed):
+        if main_failures.issuperset(failed):
             shared.append(job_id)
     return sorted(shared)
 

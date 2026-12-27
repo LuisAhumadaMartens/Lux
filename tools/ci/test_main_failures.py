@@ -38,10 +38,13 @@ class MainFailuresTest(unittest.TestCase):
                   self.job("Documentation site / Build and check the site"),
                   self.job("format"),
                   self.job("Linux x64 Clang 21")]
-        main = shared + [self.job("Linux x64 GCC 15")]
-        pr = shared + [self.job("Linux x64 GCC 15 (pull request)")]
-        self.assertEqual(shared_failures(job_patterns(WORKFLOW), main, pr),
-                         ["build", "format", "gcc-pull-request", "site", "tidy", "wasm"])
+        self.assertEqual(shared_failures(job_patterns(WORKFLOW), shared, shared),
+                         ["build", "format", "site", "tidy", "wasm"])
+
+    def test_full_gcc_job_does_not_waive_reduced_gcc_failure(self):
+        main = [self.job("Linux x64 GCC 15")]
+        pr = [self.job("Linux x64 GCC 15 (pull request)")]
+        self.assertEqual(shared_failures(job_patterns(WORKFLOW), main, pr), [])
 
     def test_new_matrix_and_reusable_jobs_remain_blocking(self):
         known = [self.job("Check C++ lint and feature policy (2)"),
@@ -49,6 +52,7 @@ class MainFailuresTest(unittest.TestCase):
         pr = known + [self.job("Check C++ lint and feature policy (1)"),
                       self.job("Documentation site / Build the playback engine")]
         self.assertEqual(shared_failures(job_patterns(WORKFLOW), known, pr), [])
+
     def test_cancelled_reusable_jobs_remain_blocking(self):
         known = [self.job("Documentation site / Build and check the site")]
         pr = known + [self.job("Documentation site / Build the playback engine", "cancelled")]
