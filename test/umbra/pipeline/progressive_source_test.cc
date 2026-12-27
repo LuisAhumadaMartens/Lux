@@ -439,10 +439,48 @@ class ShortResourceTest : public ProgressiveSourceTest {
     return bytes;
   }
 
-  void Play(std::vector<uint8_t> bytes,
-            std::optional<uint64_t> declared_size = std::nullopt) {
+  static std::vector<uint8_t> KeyFrameMp4(size_t* sample_bytes) {
+    demux::test::TrackSpec track;
+    track.samples.resize(10);
+    demux::test::ProgressiveSpec spec;
+    spec.tracks = {track};
+    spec.movie_duration = 10000;
+    *sample_bytes = track.samples.front().size;
+    return demux::test::BuildProgressive(spec).Flatten();
+  }
+
+  static demux::test::BuiltMkv FrontCuesWebm() {
+    demux::test::MkvTrackSpec video;
+    video.number = 1;
+    video.codec = demux::test::MkvTestCodec::kVp9;
+    video.default_duration_ns = 200000000;
+    demux::test::MkvFileSpec spec;
+    spec.duration = 4000;
+    spec.tracks = {video};
+    spec.cues = true;
+    size_t index = 0;
+    for (size_t cluster = 0; cluster < 4; ++cluster) {
+      demux::test::MkvClusterSpec item;
+      item.timestamp = cluster * 1000;
+      for (int16_t tick = 0; tick < 1000; tick += 200) {
+        demux::test::MkvBlockSpec block;
+        block.track = 1;
+        block.relative_ticks = tick;
+        block.key = tick == 0;
+        block.frames = {demux::test::FrameBytes(1, index, 100)};
+        item.blocks.push_back(block);
+        ++index;
+      }
+      spec.clusters.push_back(item);
+    }
+    return demux::test::BuildMkv(spec);
+  }
+
+  void Open(std::vector<uint8_t> bytes,
+            std::optional<uint64_t> declared_size = std::nullopt,
+            bool size_known = true) {
     source_data_ = std::make_shared<source::test::FakeDataSource>(
-        std::move(bytes), true, true, runner_);
+        std::move(bytes), true, size_known, runner_);
     if (declared_size.has_value()) {
       source_data_->DeclareSize(declared_size);
     }
@@ -454,7 +492,48 @@ class ShortResourceTest : public ProgressiveSourceTest {
     ASSERT_TRUE(runner_->PostTask(
         [source = source_.get(), sink = sink_] { source->Open(sink); }));
     Run();
+  }
+
+  void Play(std::vector<uint8_t> bytes,
+            std::optional<uint64_t> declared_size = std::nullopt) {
+    Open(std::move(bytes), declared_size);
     Request(1);
+  }
+
+  static void DamageSampleSize(std::vector<uint8_t>& bytes, size_t sample) {
+    constexpr std::array<uint8_t, 4> kStsz = {'s', 't', 's', 'z'};
+    const auto stsz = std::ranges::search(bytes, kStsz);
+    ASSERT_FALSE(stsz.empty());
+    constexpr std::ptrdiff_t kFirstEntry = 12;
+    *(stsz.end() + kFirstEntry + (static_cast<std::ptrdiff_t>(sample) * 4)) =
+        0x7F;
+  }
+
+  void Prime() {
+    ASSERT_TRUE(sink_->description.has_value());
+    for (const penumbra::StreamConfig& stream : sink_->description->streams) {
+      ASSERT_TRUE(runner_->PostTask(
+          [source = source_.get(), id = stream.info.track_id] {
+            source->RequestSamples(1, id, 1);
+          }));
+      Run();
+    }
+  }
+
+  void ExpectReadsBefore(uint64_t offset) const {
+    for (const source::test::ReadLogEntry& read : source_data_->Log()) {
+      EXPECT_LT(read.offset, offset);
+    }
+  }
+
+  void ExpectPlayableEndWarning() {
+    ASSERT_TRUE(sink_->description.has_value());
+    EXPECT_EQ(sink_->eos, sink_->description->streams.size());
+    EXPECT_EQ(errors_, 1U);
+    ASSERT_TRUE(sink_->error.has_value());
+    EXPECT_EQ(sink_->error->code, base::ErrorCode::kMediaCorrupt);
+    EXPECT_EQ(sink_->error->severity, base::ErrorSeverity::kDegraded);
+    EXPECT_FALSE(source_data_->Closed());
   }
 
   void Request(penumbra::SeekTicket ticket) {
@@ -684,17 +763,162 @@ TEST_F(ShortResourceTest, FailsWhenTheTransferStopsShortOfTheSize) {
   ExpectFatalMediaCorruption();
 }
 
-TEST_F(ShortResourceTest, FailsOnDamageBeforeTheEnd) {
-  std::vector<uint8_t> bytes = Fixture("progressive_faststart.mp4");
-  constexpr std::array<uint8_t, 4> kStsz = {'s', 't', 's', 'z'};
-  const auto stsz = std::ranges::search(bytes, kStsz);
-  ASSERT_FALSE(stsz.empty());
-  constexpr std::ptrdiff_t kFirstEntry = 12;
-  constexpr std::ptrdiff_t kDamagedSample = 10;
-  *(stsz.end() + kFirstEntry + (kDamagedSample * 4)) = 0x7F;
-  Play(std::move(bytes));
+TEST_F(ShortResourceTest, ASeekPastAnUnfoundCutInAnMp4StopsAtThePlayableEnd) {
+  size_t sample_bytes = 0;
+  std::vector<uint8_t> bytes = KeyFrameMp4(&sample_bytes);
+  bytes.resize(bytes.size() - (sample_bytes * 4) - (sample_bytes / 2));
+  const size_t size = bytes.size();
+  Open(std::move(bytes));
   ASSERT_TRUE(sink_->description.has_value());
-  ExpectFatalMediaCorruption();
+  ASSERT_EQ(sink_->description->duration,
+            penumbra::MediaTime::FromMilliseconds(10000));
+  const penumbra::MediaTime cut = penumbra::MediaTime::FromMilliseconds(5000);
+  const SeekPoint point =
+      source_->ResolveSeek(penumbra::MediaTime::FromMilliseconds(9000),
+                           SeekMode::kAccurate, FastSeekSnap::kPrevious);
+  EXPECT_EQ(point.presentation_time, cut);
+  EXPECT_EQ(point.decode_time, cut);
+  SeekTo(2, point.decode_time);
+  ExpectPlayableEndWarning();
+  EXPECT_EQ(sink_->duration, cut);
+  ASSERT_TRUE(sink_->seekable_range.has_value());
+  EXPECT_EQ(sink_->seekable_range->end, cut);
+  EXPECT_EQ(sink_->samples, 1U);
+  ExpectReadsBefore(size);
+}
+
+TEST_F(ShortResourceTest, AnUnresolvedSeekPastAnUnfoundCutAlsoStopsThere) {
+  size_t sample_bytes = 0;
+  std::vector<uint8_t> bytes = KeyFrameMp4(&sample_bytes);
+  bytes.resize(bytes.size() - (sample_bytes * 4) - (sample_bytes / 2));
+  const size_t size = bytes.size();
+  Open(std::move(bytes));
+  ASSERT_TRUE(sink_->description.has_value());
+  SeekTo(2, penumbra::MediaTime::FromMilliseconds(9000));
+  ExpectPlayableEndWarning();
+  EXPECT_EQ(sink_->duration, penumbra::MediaTime::FromMilliseconds(5000));
+  ExpectReadsBefore(size);
+}
+
+TEST_F(ShortResourceTest, ASeekPastAnUnfoundCutOfUnknownSizeStepsBack) {
+  size_t sample_bytes = 0;
+  std::vector<uint8_t> bytes = KeyFrameMp4(&sample_bytes);
+  bytes.resize(bytes.size() - (sample_bytes * 4) - (sample_bytes / 2));
+  Open(std::move(bytes), std::nullopt, false);
+  ASSERT_TRUE(sink_->description.has_value());
+  SeekTo(2, penumbra::MediaTime::FromMilliseconds(9000));
+  ExpectPlayableEndWarning();
+  EXPECT_EQ(sink_->duration, penumbra::MediaTime::FromMilliseconds(5000));
+  EXPECT_EQ(sink_->samples, 1U);
+}
+
+TEST_F(ShortResourceTest, ASeekPastAnUnfoundCutInAWebmStopsAtThePlayableEnd) {
+  const demux::test::BuiltMkv built = FrontCuesWebm();
+  ASSERT_EQ(built.cluster_offsets.size(), 4U);
+  std::vector<uint8_t> bytes = built.bytes;
+  bytes.resize(built.cluster_offsets[2] - 20);
+  const size_t size = bytes.size();
+  Open(std::move(bytes));
+  Prime();
+  const SeekPoint point =
+      source_->ResolveSeek(penumbra::MediaTime::FromMilliseconds(3500),
+                           SeekMode::kAccurate, FastSeekSnap::kPrevious);
+  EXPECT_EQ(point.presentation_time,
+            penumbra::MediaTime::FromMilliseconds(1000));
+  SeekTo(2, point.decode_time);
+  ExpectPlayableEndWarning();
+  EXPECT_GT(sink_->samples, 0U);
+  EXPECT_GT(sink_->duration, penumbra::MediaTime::FromMilliseconds(1000));
+  EXPECT_LT(sink_->duration, penumbra::MediaTime::FromMilliseconds(2000));
+  ExpectReadsBefore(size);
+}
+
+TEST_F(ShortResourceTest, ASeekPastTheEndOfAShortTransportStreamEnds) {
+  std::vector<uint8_t> bytes = CutShort("h264_aac.ts");
+  const size_t size = bytes.size();
+  Open(std::move(bytes));
+  ASSERT_TRUE(sink_->description.has_value());
+  ASSERT_TRUE(sink_->description->duration.is_finite());
+  const SeekPoint point = source_->ResolveSeek(
+      sink_->description->duration + penumbra::TimeDelta::FromSeconds(10),
+      SeekMode::kAccurate, FastSeekSnap::kPrevious);
+  SeekTo(2, point.decode_time);
+  EXPECT_EQ(sink_->eos, sink_->description->streams.size());
+  EXPECT_FALSE(sink_->error.has_value() &&
+               sink_->error->severity == base::ErrorSeverity::kFatal);
+  EXPECT_FALSE(source_data_->Closed());
+  ExpectReadsBefore(size);
+}
+
+TEST_F(ShortResourceTest, DamageBeforeTheEndShortensTheTimelineLikeACut) {
+  std::vector<uint8_t> bytes = Fixture("progressive_faststart.mp4");
+  DamageSampleSize(bytes, 10);
+  Play(std::move(bytes));
+  ExpectPlayableEndWarning();
+  ASSERT_TRUE(sink_->duration.is_finite());
+  EXPECT_GT(sink_->duration, penumbra::MediaTime::Zero());
+  EXPECT_LT(sink_->duration, sink_->description->duration);
+  ASSERT_TRUE(sink_->seekable_range.has_value());
+  EXPECT_EQ(sink_->seekable_range->end, sink_->duration);
+  ASSERT_TRUE(sink_->error.has_value());
+  EXPECT_EQ(sink_->error->context.at("playable_duration_ms"),
+            std::to_string(sink_->duration.InMicroseconds() / 1000));
+  const penumbra::MediaTime cut = sink_->duration;
+  const SeekPoint point =
+      source_->ResolveSeek(sink_->description->duration, SeekMode::kAccurate,
+                           FastSeekSnap::kPrevious);
+  EXPECT_EQ(point.presentation_time, cut);
+  const size_t reads = source_data_->Log().size();
+  const size_t samples = sink_->samples;
+  SeekTo(2, sink_->description->duration);
+  EXPECT_EQ(source_data_->Log().size(), reads);
+  EXPECT_EQ(sink_->samples, samples);
+  EXPECT_EQ(sink_->eos, sink_->description->streams.size() * 2);
+  SeekTo(3, penumbra::MediaTime::Zero());
+  EXPECT_GT(sink_->samples, samples);
+  EXPECT_EQ(sink_->eos, sink_->description->streams.size() * 3);
+  EXPECT_EQ(sink_->duration, cut);
+  EXPECT_EQ(errors_, 1U);
+  EXPECT_FALSE(source_data_->Closed());
+}
+
+TEST_F(ShortResourceTest, ASeekIntoAnUnfoundDamagedTailStopsBeforeIt) {
+  size_t sample_bytes = 0;
+  std::vector<uint8_t> bytes = KeyFrameMp4(&sample_bytes);
+  DamageSampleSize(bytes, 6);
+  Open(std::move(bytes));
+  ASSERT_TRUE(sink_->description.has_value());
+  const penumbra::MediaTime cut = penumbra::MediaTime::FromMilliseconds(6000);
+  SeekTo(2, penumbra::MediaTime::FromMilliseconds(6500));
+  ExpectPlayableEndWarning();
+  EXPECT_EQ(sink_->samples, 1U);
+  EXPECT_EQ(sink_->duration, cut);
+  const size_t reads = source_data_->Log().size();
+  SeekTo(3, penumbra::MediaTime::FromMilliseconds(8000));
+  EXPECT_EQ(source_data_->Log().size(), reads);
+  EXPECT_EQ(sink_->samples, 1U);
+  EXPECT_EQ(sink_->eos, 2U);
+  EXPECT_EQ(errors_, 1U);
+}
+
+TEST_F(ShortResourceTest, DamageFoundAfterPlayingBeyondItEndsTheTimelineThere) {
+  size_t sample_bytes = 0;
+  std::vector<uint8_t> bytes = KeyFrameMp4(&sample_bytes);
+  DamageSampleSize(bytes, 6);
+  Open(std::move(bytes));
+  ASSERT_TRUE(sink_->description.has_value());
+  SeekTo(2, penumbra::MediaTime::FromMilliseconds(8000));
+  EXPECT_EQ(sink_->samples, 2U);
+  EXPECT_EQ(sink_->eos, 1U);
+  EXPECT_EQ(errors_, 0U);
+  SeekTo(3, penumbra::MediaTime::Zero());
+  EXPECT_EQ(sink_->samples, 8U);
+  EXPECT_EQ(sink_->eos, 2U);
+  EXPECT_EQ(errors_, 1U);
+  EXPECT_EQ(sink_->duration, penumbra::MediaTime::FromMilliseconds(6000));
+  ASSERT_TRUE(sink_->seekable_range.has_value());
+  EXPECT_EQ(sink_->seekable_range->end,
+            penumbra::MediaTime::FromMilliseconds(6000));
 }
 
 TEST_F(ProgressiveSourceTest, AFileWithNoSupportedTrackIsAnUnsupportedCodec) {
