@@ -294,6 +294,11 @@ class LuxUiTest {
     }
 
     @Test
+    fun aSectionWithoutTheWarningMemberCarriesNoWarning() {
+        assertEquals(null, ui().modes.value.warning)
+    }
+
+    @Test
     fun onlyChangedSectionsAreReadAgain() {
         val ui = ui()
         bindings.reads.clear()
