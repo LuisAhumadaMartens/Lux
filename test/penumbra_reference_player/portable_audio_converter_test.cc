@@ -29,7 +29,7 @@ constexpr uint64_t kFivePointOneMask = 0x3F;
 constexpr uint64_t kStereoMask = 0x3;
 
 struct Planar {
-  std::vector<std::vector<float>> channels;
+  std::array<std::vector<float>, DecodedAudioBuffer::kMaxPlanes> channels;
 
   [[nodiscard]] DecodedAudioBuffer Buffer(int32_t sample_rate,
                                           MediaTime time) const {
@@ -37,14 +37,13 @@ struct Planar {
     buffer.presentation_time = time;
     buffer.frame_count = static_cast<int32_t>(channels.front().size());
     buffer.sample_rate = sample_rate;
-    buffer.channel_count = static_cast<int32_t>(channels.size());
+    buffer.channel_count = static_cast<int32_t>(std::ranges::count_if(
+        channels, [](const auto& samples) { return !samples.empty(); }));
     buffer.format = SampleFormat::kF32Planar;
-    size_t channel = 0;
-    for (const auto& samples : channels) {
-      buffer.planes.at(channel) =
-          reinterpret_cast<const uint8_t*>(samples.data());
-      ++channel;
-    }
+    std::ranges::transform(
+        channels, buffer.planes.begin(), [](const auto& samples) {
+          return reinterpret_cast<const uint8_t*>(samples.data());
+        });
     return buffer;
   }
 };
@@ -341,7 +340,7 @@ TEST(PortableAudioConverterTest, ResolvesChannelPositions) {
 TEST(PortableAudioConverterTest, InterleavesPlanarAndPassesInterleavedThrough) {
   auto converter = MakeConverter(Config(2));
   ASSERT_NE(converter, nullptr);
-  const Planar planar{{{0.1F, 0.2F, 0.3F}, {-0.1F, -0.2F, -0.3F}}};
+  const Planar planar{{{{0.1F, 0.2F, 0.3F}, {-0.1F, -0.2F, -0.3F}}}};
   auto converted =
       converter->Convert(planar.Buffer(44100, MediaTime::Zero()), kStereoMask);
   ASSERT_TRUE(converted.ok());
@@ -596,7 +595,7 @@ absl::StatusOr<ConvertedAudioBlock> ConvertBlock(
 
 TEST(PortableAudioConverterProviderTest, ConvertsPlanarFloatForAStream) {
   PortableAudioConverterProvider provider;
-  const Planar planar{{{0.2F, 0.4F}, {0.6F, 0.8F}}};
+  const Planar planar{{{{0.2F, 0.4F}, {0.6F, 0.8F}}}};
   auto converted = provider.ConvertAudio(
       AudioStream(1, 2, kStereoMask), planar.Buffer(48000, MediaTime::Zero()));
   ASSERT_TRUE(converted.ok());
@@ -605,7 +604,7 @@ TEST(PortableAudioConverterProviderTest, ConvertsPlanarFloatForAStream) {
 
 TEST(PortableAudioConverterProviderTest, KeepsSurroundWhenTheStreamIsSurround) {
   PortableAudioConverterProvider provider;
-  const Planar planar{{{0.1F}, {0.2F}, {0.3F}, {0.4F}, {0.5F}, {0.6F}}};
+  const Planar planar{{{{0.1F}, {0.2F}, {0.3F}, {0.4F}, {0.5F}, {0.6F}}}};
   auto converted =
       provider.ConvertAudio(AudioStream(1, 6, kFivePointOneMask),
                             planar.Buffer(48000, MediaTime::Zero()));
@@ -677,7 +676,7 @@ TEST(PortableAudioConverterProviderTest, RejectsNonAudioStreams) {
   PortableAudioConverterProvider provider;
   StreamConfig video;
   video.info.format = VideoInfo{};
-  const Planar planar{{{0.0F}, {0.0F}}};
+  const Planar planar{{{{0.0F}, {0.0F}}}};
   EXPECT_FALSE(
       provider.ConvertAudio(video, planar.Buffer(48000, MediaTime::Zero()))
           .ok());
