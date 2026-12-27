@@ -158,7 +158,7 @@ def main():
             sys.stdout.buffer.write(os.fsencode(path) + b"\0")
         return
     files = changed_files()
-    ambient_fill = not AMBIENT_FILL_FILES.isdisjoint(files or [])
+    ambient_fill = not files or not AMBIENT_FILL_FILES.isdisjoint(files)
     desktop_pressure = any(is_desktop_pressure_input(path) for path in files or [])
     if os.environ.get("EVENT") == "push":
         reason = "full run on main"
