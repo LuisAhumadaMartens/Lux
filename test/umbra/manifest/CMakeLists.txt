@@ -28,6 +28,10 @@ gtest_discover_tests(umbra_manifest_unittests
   TEST_PREFIX "umbra_manifest_unittests."
   DISCOVERY_TIMEOUT 60)
 
+if(EMSCRIPTEN)
+  return()
+endif()
+
 add_executable(hls_parser_benchmark hls_parser_benchmark.cc)
 target_link_libraries(hls_parser_benchmark PRIVATE
   umbra::manifest benchmark::benchmark_main)

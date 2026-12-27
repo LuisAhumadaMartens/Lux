@@ -47,6 +47,10 @@ gtest_discover_tests(umbra_demux_unittests
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 300)
 
+if(EMSCRIPTEN)
+  return()
+endif()
+
 add_executable(demux_benchmark
   demux_benchmark.cc
   mp4_builder.cc

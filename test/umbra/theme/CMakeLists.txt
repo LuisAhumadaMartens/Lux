@@ -46,6 +46,10 @@ gtest_discover_tests(umbra_theme_unittests
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 300)
 
+if(EMSCRIPTEN)
+  return()
+endif()
+
 set(_themes_script "${PROJECT_SOURCE_DIR}/test/build/themes/select_themes.cmake")
 foreach(_case default given empty_without_renderer)
   add_test(NAME "lux_themes_selection.${_case}"
