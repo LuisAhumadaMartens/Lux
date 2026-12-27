@@ -1,6 +1,7 @@
 import XCTest
 
 private struct Report: Decodable {
+    let sessionID: UUID
     let state: String
     let readyState: UInt32
     let position: Double
@@ -9,6 +10,8 @@ private struct Report: Decodable {
     let duration: Double
     let audio: String
     let captions: String
+    let video: Bool
+    let usesSampleBuffers: Bool
     let error: String
 }
 
@@ -154,6 +157,33 @@ final class SmokeTests: XCTestCase {
 
         tap(app, "sample.log")
         XCTAssertTrue(element(app, "sample.log.export").waitForExistence(timeout: 10))
+    }
+
+    func testSampleBufferPlaybackContinuesAfterReturningFromHome() async throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone,
+                          "This test requires Home to move Lux fully into the background")
+        let stream = try await startServer()
+        let app = launch(["-lux-url", stream, "-lux-autoplay", "-lux-setting", "playback.path=pipeline"])
+        waitForPlayback(app, "sample-buffer playback before going Home") {
+            $0.state == "playing" && $0.video && $0.usesSampleBuffers && $0.position > 1
+        }
+        let before = try XCTUnwrap(report(in: app))
+
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 2) ||
+                      app.wait(for: .runningBackgroundSuspended, timeout: 8),
+                      "Lux stayed in state \(app.state.rawValue) after pressing Home")
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        XCTAssertTrue(app.staticTexts["sample.report"].waitForExistence(timeout: 10))
+
+        let foreground = try XCTUnwrap(report(in: app))
+        XCTAssertEqual(foreground.sessionID, before.sessionID)
+        let resumePosition = max(before.position, foreground.position)
+        waitForPlayback(app, "the same sample-buffer session to advance after returning from Home") {
+            $0.sessionID == before.sessionID && $0.state == "playing" && $0.video &&
+                $0.usesSampleBuffers && $0.error.isEmpty && $0.position >= resumePosition + 1
+        }
     }
 
     func testFullscreenAndRotationKeepPlaybackCaptionsAndTracks() async throws {
