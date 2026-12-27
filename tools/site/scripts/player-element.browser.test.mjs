@@ -3075,6 +3075,17 @@ for (const [colorScheme, contrast] of [["light", "no-preference"], ["dark", "no-
     const sections = { position: 25_000_000, buffered: [[35_000_000, 65_000_000]] };
     await withPlayer({ colorScheme, contrast }, { sections }, async (page) => {
       await page.locator("lux-player [part=seekbar-buffered]").waitFor({ state: "attached" });
+      await page.evaluate((document) => {
+        globalThis.fixture.element.captionsFactory = () => ({
+          take: () => ({ changed: true, version: 1, showing: 1, cueCount: 1 }),
+          read: () => document,
+        });
+      }, captionDocument);
+      await fixture(page, ({ player }) => {
+        player.tracks = [{ id: "en", kind: 0, label: "English", language: "en", mode: 2 }];
+        player.emit("loadedmetadata");
+      });
+      await page.locator("lux-player [data-caption-cue]").waitFor({ state: "attached" });
       const drawn = await page.evaluate(() => {
         const shadow = document.getElementById("p").shadowRoot;
         const canvas = document.createElement("canvas");
@@ -3101,16 +3112,24 @@ for (const [colorScheme, contrast] of [["light", "no-preference"], ["dark", "no-
           const [one, other] = [first, second].map((colour) => luminance(stacked([colour])));
           return (Math.max(one, other) + 0.05) / (Math.min(one, other) + 0.05);
         };
-        const probe = document.createElement("span");
-        probe.style.color = "var(--lux-on-media-player-captions-text, var(--lux-player-captions-text))";
-        shadow.querySelector("[part=captions]").append(probe);
+        const layer = shadow.querySelector("[part=captions]");
+        const cueText = [...layer.querySelectorAll("[data-caption-cue] span")]
+          .find((node) => node.textContent === "Hello");
+        const behind = [];
+        for (let node = cueText; node !== layer; node = node.parentElement) {
+          behind.unshift(getComputedStyle(node).backgroundColor);
+        }
+        const captions = Math.min(...["#000000", "#ffffff"].map((picture) => between(
+          `rgb(${stacked([picture, ...behind, getComputedStyle(cueText).color]).map((channel) => channel * 255).join(", ")})`,
+          `rgb(${stacked([picture, ...behind]).map((channel) => channel * 255).join(", ")})`,
+        )));
         const colourOf = (selector, property) => getComputedStyle(shadow.querySelector(selector))[property];
         return {
           time: worst(colourOf("[part=time]", "color")),
           adBand: worst(colourOf("[part=ad-band]", "color")),
           error: between(colourOf("[part=error]", "color"), colourOf("[part=error]", "backgroundColor")),
           statistics: worst(colourOf("[part=stats]", "color")),
-          captions: worst(getComputedStyle(probe).color),
+          captions,
           buffered: worst(colourOf("[part=seekbar-buffered]", "backgroundColor")),
           menu: luminance(stacked([colourOf("[part=menu]", "color")])),
         };
