@@ -82,7 +82,8 @@ void DescribeLiveSource(pipeline::test::SourceControl& source) {
       .min_rate = 0.97,
       .max_rate = 1.03,
       .edge_step = penumbra::TimeDelta::FromSeconds(2),
-      .segment_duration = penumbra::TimeDelta::FromSeconds(2)};
+      .segment_duration = penumbra::TimeDelta::FromSeconds(2),
+      .clock_position = std::nullopt};
   source.description.start_position = penumbra::MediaTime::FromSeconds(14);
   source.first_sample_ms = 14000;
 }
@@ -1527,6 +1528,18 @@ TEST_F(PlayerUiAdapterTest, ConfigFollowsTheEffectivePipAutoEnterSetting) {
         player_->settings().Get("ui.pip.auto_enter");
     ASSERT_TRUE(effective.has_value());
     EXPECT_EQ(Config().pip_auto_enter, std::get<bool>(*effective)) << value;
+  }
+}
+
+TEST_F(PlayerUiAdapterTest, ConfigFollowsTheEffectivePipEnabledSetting) {
+  Attach();
+  for (const std::string_view value :
+       {std::string_view("false"), std::string_view("true")}) {
+    SetUser("ui.pip.enabled", value);
+    const std::optional<player::SettingValue> effective =
+        player_->settings().Get("ui.pip.enabled");
+    ASSERT_TRUE(effective.has_value());
+    EXPECT_EQ(Config().pip_enabled, std::get<bool>(*effective)) << value;
   }
 }
 

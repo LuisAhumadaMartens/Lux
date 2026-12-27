@@ -821,6 +821,10 @@ public enum LuxSettings {
         "playback.display.rate_match",
         allowedValues: "one of: off, seamless, always"
     )
+    public static let playbackEnqueueAheadMs = LuxSettingKey<Int>.integer(
+        "playback.enqueue_ahead_ms",
+        allowedValues: "an integer from 100 to 5000"
+    )
     public static let playbackPath = LuxSettingKey<LuxSettings.PlaybackPath>.enumeration(
         "playback.path",
         allowedValues: "one of: auto, pipeline, avplayer"
@@ -1032,6 +1036,10 @@ public enum LuxSettings {
     public static let uiControlsVolumeStep = LuxSettingKey<Double>.number(
         "ui.controls.volume_step",
         allowedValues: "a finite number from 0 to 1"
+    )
+    public static let uiDoubleTapSeekDevices = LuxSettingKey<[String]>.list(
+        "ui.double_tap_seek.devices",
+        allowedValues: "a comma-separated list of: touch, phone, tablet, desktop, tv"
     )
     public static let uiDoubleTapSeekEnabled = LuxSettingKey<Bool>.boolean(
         "ui.double_tap_seek.enabled",

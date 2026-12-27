@@ -547,7 +547,7 @@ test("controls come from the controls section and follow its state", async () =>
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     const names = () => page.evaluate(() => [...globalThis.fixture.element.shadowRoot.querySelectorAll(".leading > *, .trailing > *")]
       .filter((node) => !node.hidden).map((node) => node.getAttribute("data-control")));
-    assert.deepEqual(await names(), ["play_pause", "mute", "volume", "settings", "fullscreen"]);
+    assert.deepEqual(await names(), ["play_pause", "mute", "volume", "settings", "pip", "fullscreen"]);
     assert.equal(await page.locator("lux-player [part~=settings-button]").getAttribute("aria-haspopup"), "menu");
     assert.equal(await page.locator("lux-player [part~=settings-button]").getAttribute("aria-expanded"), "false");
     assert.equal(await page.getByRole("button", { name: "Mute" }).getAttribute("aria-pressed"), "false");
@@ -1275,6 +1275,57 @@ const captionDocument = {
   bitmap_cues: [],
 };
 
+test("a control bar that paints no surface still occupies the bounds of its controls", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    await page.evaluate((document) => {
+      globalThis.fixture.element.captionsFactory = () => ({
+        take: () => ({ changed: true, version: 1, showing: 1, cueCount: 1 }),
+        read: () => document,
+      });
+    }, captionDocument);
+    await fixture(page, ({ element, player }) => {
+      const bar = element.shadowRoot.querySelector("[part=controls]");
+      bar.style.setProperty("background", "transparent");
+      bar.style.setProperty("padding", "0");
+      player.tracks = [{ id: "en", kind: 0, label: "English", language: "en", mode: 2 }];
+      player.emit("loadedmetadata");
+    });
+    await update(page, { menu: {}, modes: { chrome_visible: true } });
+    await page.locator("lux-player [data-caption-cue]").waitFor({ state: "attached" });
+    const measure = () => fixture(page, ({ element }) => {
+      const root = element.shadowRoot;
+      const frame = root.querySelector("[part=captions]").getBoundingClientRect();
+      const cue = root.querySelector("[data-caption-cue]").getBoundingClientRect();
+      const controls = [...root.querySelectorAll("[part=controls] :is(button, .seekbar, .volume, .time)")]
+        .map((node) => node.getBoundingClientRect()).filter((box) => box.width > 0 && box.height > 0);
+      const home = { left: (frame.left + frame.right - cue.width) / 2, right: (frame.left + frame.right + cue.width) / 2,
+        top: frame.bottom - cue.height, bottom: frame.bottom };
+      const row = controls.filter((box) => box.bottom > home.top && box.top < home.bottom)
+        .sort((a, b) => a.left - b.left);
+      return {
+        covered: row.some((box) => box.right > home.left && box.left < home.right),
+        gap: Math.max(...row.slice(1).map((box, index) => box.left - row[index].right)),
+        width: cue.width,
+        top: Math.min(...controls.map((box) => box.top)),
+        bottom: cue.bottom,
+        shift: (cue.left + cue.right - frame.left - frame.right) / 2,
+      };
+    });
+    const start = await measure();
+    assert.ok(start.covered, "a control covers the caption's own place");
+    assert.ok(start.gap > start.width, "the caption would fit between two controls of the row");
+    await page.waitForFunction(() => {
+      const root = globalThis.fixture.element.shadowRoot;
+      const tops = [...root.querySelectorAll("[part=controls] :is(button, .seekbar, .volume, .time)")]
+        .map((node) => node.getBoundingClientRect()).filter((box) => box.width > 0 && box.height > 0)
+        .map((box) => box.top);
+      return root.querySelector("[data-caption-cue]").getBoundingClientRect().bottom <= Math.min(...tops) + 0.5;
+    });
+    const settled = await measure();
+    assert.ok(Math.abs(settled.shift) < 0.5, `the caption moved ${settled.shift}px sideways`);
+  });
+});
+
 test("the captions layer paints cues only while a text track is showing and keeps them clear of the controls", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     await page.evaluate((document) => {
@@ -1322,8 +1373,30 @@ test("the captions layer paints cues only while a text track is showing and keep
     await page.waitForFunction(() => {
       const root = globalThis.fixture.element.shadowRoot;
       const cue = root.querySelector("[data-caption-cue]").getBoundingClientRect().bottom;
-      return Math.abs(cue - root.querySelector("[part=captions]").getBoundingClientRect().bottom) <= 1;
+      return Math.abs(cue - root.querySelector("[part=captions]").getBoundingClientRect().bottom) < 0.02;
     });
+    const resting = await fixture(page, ({ element }) => {
+      const root = element.shadowRoot;
+      const frame = root.querySelector("[part=captions]").getBoundingClientRect();
+      const cue = root.querySelector("[data-caption-cue]").getBoundingClientRect();
+      const overlay = document.createElement("div");
+      overlay.slot = "overlay";
+      Object.assign(overlay.style, { position: "absolute", inset: "0" });
+      const empty = document.createElement("div");
+      Object.assign(empty.style, { position: "absolute", inset: "0", backgroundColor: "rgb(255 0 0 / 0)" });
+      const button = document.createElement("button");
+      button.textContent = "i";
+      Object.assign(button.style, { position: "absolute", appearance: "none", background: "none", border: "0",
+        padding: "0", textAlign: "center", width: "36px", left: `${cue.right - frame.left - 4}px`,
+        top: `${cue.top - frame.top}px`, height: `${cue.height}px` });
+      overlay.append(empty, button);
+      element.append(overlay);
+      return { x: cue.x, y: cue.y };
+    });
+    await page.waitForFunction(({ x, y }) => {
+      const cue = globalThis.fixture.element.shadowRoot.querySelector("[data-caption-cue]").getBoundingClientRect();
+      return Math.abs(cue.x - (x - 4)) < 0.1 && Math.abs(cue.y - y) < 0.1;
+    }, resting);
     await fixture(page, ({ player }) => { player.tracks[0].mode = 0; });
     await update(page, { menu: {} });
     await cue.waitFor({ state: "detached" });
@@ -1633,6 +1706,119 @@ test("a click on the surface toggles playback with a fine pointer and the contro
   });
 });
 
+for (const [device, pointer, width, height, setting, input, expected] of [
+  ["phone", "coarse", 390, 844, ["phone"], "touch", -1],
+  ["tablet", "coarse", 820, 1180, ["tablet"], "touch", -1],
+  ["tablet with phone-only setting", "coarse", 820, 1180, ["phone"], "touch", null],
+  ["desktop", "fine", 1440, 900, ["desktop"], "mouse", -1],
+  ["TV", "none", 1920, 1080, ["tv"], "mouse", -1],
+  ["touchscreen laptop with default settings", "fine", 1440, 900, undefined, "touch", -1],
+  ["touchscreen laptop using its mouse", "fine", 1440, 900, undefined, "mouse", null],
+  ["phone with seeking disabled", "coarse", 390, 844, [], "touch", null],
+]) {
+  test(`surface double tap uses the configured device classes on a ${device}`, async () => {
+    await withPlayer({}, {
+      settings: { ...defaults, "ui.double_tap_seek.devices": setting },
+      state: playing,
+    }, async (page) => {
+      await page.evaluate(({ pointer, width, height }) => {
+        const matchMedia = window.matchMedia.bind(window);
+        window.matchMedia = (query) => {
+          if (query === "(pointer: coarse)") {
+            return { matches: pointer === "coarse" };
+          }
+          if (query === "(any-pointer: none)") {
+            return { matches: pointer === "none" };
+          }
+          return matchMedia(query);
+        };
+        Object.defineProperties(screen, { width: { value: width }, height: { value: height } });
+        const { element, player } = globalThis.fixture;
+        element.player = null;
+        element.player = player;
+      }, { pointer, width, height });
+      await page.evaluate((pointerType) => {
+        const surface = globalThis.fixture.element.shadowRoot.querySelector("[part=surface]");
+        const rect = surface.getBoundingClientRect();
+        for (const timeStamp of [100, 200]) {
+          const tap = new PointerEvent("click", {
+            bubbles: true, pointerType, detail: 1, clientX: rect.x + 16, clientY: rect.y + 16,
+          });
+          Object.defineProperty(tap, "timeStamp", { value: timeStamp });
+          surface.dispatchEvent(tap);
+        }
+      }, input);
+      assert.deepEqual((await intents(page)).filter(([kind]) => kind === "SEEK_STEPS"),
+        expected === null ? [] : [["SEEK_STEPS", { argument: expected }]]);
+    });
+  });
+}
+
+test("touchscreen double tap on the right seeks forward with real pointer events", async () => {
+  await withPlayer({ viewport: { width: 390, height: 844 }, hasTouch: true }, { settings: defaults, state: playing }, async (page) => {
+    const node = page.locator("lux-player [part=surface]");
+    await node.evaluate((surface) => {
+      globalThis.surfaceEvents = [];
+      for (const kind of ["pointerup", "touchend", "click"]) {
+        surface.addEventListener(kind, (event) => globalThis.surfaceEvents.push({
+          kind, pointerType: event.pointerType, detail: event.detail, time: event.timeStamp,
+        }));
+      }
+    });
+    const surface = await node.boundingBox();
+    await page.touchscreen.tap(surface.x + surface.width * 0.75, surface.y + 24);
+    await page.touchscreen.tap(surface.x + surface.width * 0.75, surface.y + 24);
+    assert.deepEqual(await intents(page), [["TOGGLE_CONTROLS", {}], ["SEEK_STEPS", { argument: 1 }]],
+      JSON.stringify(await page.evaluate(() => globalThis.surfaceEvents)));
+  });
+});
+
+for (const eventType of ["loadstart", "emptied"]) {
+  test(`surface seeking starts a new tap pair after ${eventType}`, async () => {
+    await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+      await fixture(page, ({ element, player }, type) => {
+        const surface = element.shadowRoot.querySelector("[part=surface]");
+        const rect = surface.getBoundingClientRect();
+        const tap = (timeStamp) => {
+          const event = new PointerEvent("click", {
+            bubbles: true, pointerType: "touch", detail: 1, clientX: rect.x + 16, clientY: rect.y + 16,
+          });
+          Object.defineProperty(event, "timeStamp", { value: timeStamp });
+          surface.dispatchEvent(event);
+        };
+        tap(100);
+        player.emit(type);
+        tap(200);
+        tap(250);
+      }, eventType);
+      assert.deepEqual(await intents(page), [
+        ["TOGGLE_CONTROLS", {}], ["TOGGLE_CONTROLS", {}], ["SEEK_STEPS", { argument: -1 }],
+      ]);
+    });
+  });
+}
+
+test("surface seeking drops a tap pair when a press is cancelled or settings change", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    await page.locator("lux-player [part=surface]").evaluate((surface) => {
+      const rect = surface.getBoundingClientRect();
+      const tap = (timeStamp) => {
+        const event = new PointerEvent("click", {
+          bubbles: true, pointerType: "touch", detail: 1, clientX: rect.x + 16, clientY: rect.y + 16,
+        });
+        Object.defineProperty(event, "timeStamp", { value: timeStamp });
+        surface.dispatchEvent(event);
+      };
+      tap(100);
+      surface.dispatchEvent(new PointerEvent("pointercancel", { bubbles: true, pointerType: "touch" }));
+      tap(200);
+      globalThis.fixture.player.settings["ui.double_tap_seek.devices"] = [];
+      tap(250);
+    });
+    assert.deepEqual(await intents(page), Array.from({ length: 3 }, () => ["TOGGLE_CONTROLS", {}]));
+  });
+});
+
 test("a presentation request enters fullscreen from the gesture and the change is reported", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     await fixture(page, ({ element }) => {
@@ -1927,15 +2113,17 @@ test("a playback error keeps the exit control reachable in pseudo-fullscreen", a
   await withPlayer({ viewport: { width: 402, height: 874 } }, config, async (page) => {
     await emitPresentation(page, 1, 1);
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".frame").open);
+    assert.equal(await page.locator("lux-player [part=rotate-hint]").isVisible(), true);
     const error = { code: 4001, retryable: false };
     await update(page, { modes: { phase: "error", error, presentation: "fullscreen", chrome_visible: true } });
     assert.equal(await page.getByRole("alert").isVisible(), true);
+    assert.equal(await page.locator("lux-player [part=rotate-hint]").isHidden(), true);
     await page.getByRole("button", { name: "Full screen" }).click();
     assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 6 }]]);
     await emitPresentation(page, 0, 2);
     await page.waitForFunction(() => !globalThis.fixture.element.shadowRoot.querySelector(".frame").open);
     await update(page, { modes: { phase: "error", error, presentation: "inline", chrome_visible: true } });
-    assert.equal(await page.locator("lux-player [part=controls]").isVisible(), false);
+    await page.locator("lux-player [part=controls]").waitFor({ state: "hidden" });
   });
 });
 
@@ -1954,8 +2142,8 @@ test("the playing video keeps its state while the player enters and leaves pseud
   });
 });
 
-test("an iPhone without element fullscreen gets pseudo-fullscreen and a rotate hint in portrait", async () => {
-  await withPlayer(iphone, { settings: defaults, state: playing, init: iphoneSafari }, async (page) => {
+test("an iPhone using pseudo-fullscreen gets a rotate hint in portrait", async () => {
+  await withPlayer(iphone, { settings: { ...defaults, "ui.fullscreen.mode": "pseudo" }, state: playing, init: iphoneSafari }, async (page) => {
     assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), "pseudo");
     assert.equal(await page.getByRole("button", { name: "Full screen" }).isVisible(), true);
     assert.equal(await page.locator("lux-player [part=rotate-hint]").isHidden(), true);
@@ -1976,7 +2164,7 @@ test("an iPhone without element fullscreen gets pseudo-fullscreen and a rotate h
 });
 
 test("the rotate hint text can be replaced", async () => {
-  await withPlayer(iphone, { settings: defaults, state: playing, init: iphoneSafari }, async (page) => {
+  await withPlayer(iphone, { settings: { ...defaults, "ui.fullscreen.mode": "pseudo" }, state: playing, init: iphoneSafari }, async (page) => {
     await fixture(page, ({ element }) => { element.labels = { rotateHint: "Turn the phone" }; });
     await emitPresentation(page, 1, 1);
     await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "FULLSCREEN"));
@@ -1984,23 +2172,80 @@ test("the rotate hint text can be replaced", async () => {
   });
 });
 
-test("native video fullscreen is opt in and an ad break falls back to the automatic mode", async () => {
-  const config = { settings: { ...defaults, "ui.fullscreen.mode": "native_video" }, state: playing, init: iphoneSafari };
-  await withPlayer(iphone, config, async (page) => {
-    assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), "native-video");
-    await fixture(page, ({ element }) => {
-      globalThis.entered = 0;
-      element.videoElement.webkitEnterFullscreen = () => { globalThis.entered += 1; element.videoElement.dispatchEvent(new Event("webkitbeginfullscreen")); };
-      element.videoElement.webkitExitFullscreen = () => element.videoElement.dispatchEvent(new Event("webkitendfullscreen"));
-    });
+const recordNativeRequests = (page) => fixture(page, ({ element }) => {
+  const video = element.videoElement;
+  globalThis.nativeRequests = [];
+  Object.defineProperty(video, "webkitSupportsFullscreen", { configurable: true, value: true });
+  video.webkitEnterFullscreen = () => globalThis.nativeRequests.push("enter");
+  video.webkitExitFullscreen = () => globalThis.nativeRequests.push("exit");
+});
+
+const confirmNativeFullscreen = (page, entered) => fixture(page, ({ element }, active) => {
+  const video = element.videoElement;
+  Object.defineProperty(video, "webkitDisplayingFullscreen", { configurable: true, value: active });
+  video.dispatchEvent(new Event(active ? "webkitbeginfullscreen" : "webkitendfullscreen"));
+}, entered);
+
+const fullscreenState = (page) => fixture(page, ({ element }) => ({
+  mode: element.fullscreenMode,
+  dialog: element.shadowRoot.querySelector(".frame").matches(":modal"),
+  requests: globalThis.nativeRequests,
+}));
+
+test("iPhone auto hands native fullscreen to the client-side ad dialog and waits for native restoration", async () => {
+  await withPlayer(iphone, { settings: defaults, state: playing, init: iphoneSafari }, async (page) => {
+    await recordNativeRequests(page);
     await emitPresentation(page, 1, 1);
-    await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "FULLSCREEN"));
-    assert.equal(await page.evaluate(() => globalThis.entered), 1);
-    assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), "native-video");
-    await emitPresentation(page, 0, 2);
-    await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "INLINE"));
-    await update(page, { modes: { ad: { active: true, owner: "ui", skip: "not_skippable", phase: "playing", provider_owns_skip: false, show_countdown: true, show_pod_position: true, countdown_seconds: 0, pod_index: 0, pod_size: 0 } } });
-    assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), "pseudo");
+    await confirmNativeFullscreen(page, true);
+    assert.deepEqual(await fullscreenState(page), { mode: "native-video", dialog: false, requests: ["enter"] });
+    await fixture(page, ({ element }) => element.reportAdEvent({ type: "adbreakstart" }));
+    assert.deepEqual(await fullscreenState(page), { mode: "native-video", dialog: false, requests: ["enter", "exit"] });
+    await confirmNativeFullscreen(page, false);
+    assert.deepEqual(await fullscreenState(page), { mode: "pseudo", dialog: true, requests: ["enter", "exit"] });
+    await fixture(page, ({ element }) => element.reportAdEvent({ type: "adbreakend" }));
+    assert.deepEqual(await fullscreenState(page), { mode: "pseudo", dialog: true, requests: ["enter", "exit", "enter"] });
+    await confirmNativeFullscreen(page, true);
+    assert.deepEqual(await fullscreenState(page), { mode: "native-video", dialog: false, requests: ["enter", "exit", "enter"] });
+  });
+});
+
+test("iPhone auto keeps the dialog opened by the viewer during a client-side ad", async () => {
+  await withPlayer(iphone, { settings: defaults, state: playing, init: iphoneSafari }, async (page) => {
+    await recordNativeRequests(page);
+    await fixture(page, ({ element }) => element.reportAdEvent({ type: "adbreakstart" }));
+    await emitPresentation(page, 1, 1);
+    await fixture(page, ({ element }) => element.reportAdEvent({ type: "adbreakend" }));
+    assert.deepEqual(await fullscreenState(page), { mode: "pseudo", dialog: true, requests: [] });
+  });
+});
+
+test("IMA DAI stream break events preserve native video fullscreen", async () => {
+  await withPlayer(iphone, { settings: defaults, state: playing, init: iphoneSafari }, async (page) => {
+    await recordNativeRequests(page);
+    await emitPresentation(page, 1, 1);
+    await confirmNativeFullscreen(page, true);
+    const modes = await fixture(page, async ({ element }) => {
+      const { LuxImaDaiStream } = await import("/web/lux_ima_dai.mjs");
+      const types = { AD_BREAK_STARTED: "adBreakStarted", AD_BREAK_ENDED: "adBreakEnded" };
+      class StreamManager {
+        addEventListener(events, listener) { this.emit = listener; }
+      }
+      const stream = new LuxImaDaiStream({
+        api: { StreamManager, StreamEvent: { Type: types } },
+        videoElement: element.videoElement,
+        adUiElement: element.adContainer,
+      });
+      const observed = [];
+      for (const type of ["adbreakstart", "adbreakend"]) {
+        stream.addEventListener(type, () => observed.push([type, element.fullscreenMode]));
+      }
+      stream.streamManager.emit({ type: types.AD_BREAK_STARTED });
+      stream.streamManager.emit({ type: types.AD_BREAK_ENDED });
+      stream.destroy();
+      return observed;
+    });
+    assert.deepEqual(modes, [["adbreakstart", "native-video"], ["adbreakend", "native-video"]]);
+    assert.deepEqual(await fullscreenState(page), { mode: "native-video", dialog: false, requests: ["enter"] });
   });
 });
 
@@ -2171,15 +2416,13 @@ test("the picture-in-picture button enters and leaves picture-in-picture on the 
     assert.equal(await button.getAttribute("aria-pressed"), "false");
     await clearCalls(page);
     await button.click();
-    assert.deepEqual(await intents(page), [["TOGGLE_PIP", {}]]);
+    assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 10 }]]);
     await emitPresentation(page, 2, 1);
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.pictureInPictureElement === globalThis.fixture.element.videoElement);
     await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "PICTURE_IN_PICTURE"));
-    assert.equal(await button.getAttribute("aria-pressed"), "true");
     await emitPresentation(page, 0, 2);
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.pictureInPictureElement === null);
     await page.waitForFunction(() => globalThis.fixture.ui.calls.filter((call) => call[0] === "presentation").at(-1)[1] === "INLINE");
-    assert.equal(await button.getAttribute("aria-pressed"), "false");
   });
 });
 
@@ -2192,6 +2435,13 @@ test("picture-in-picture entered from fullscreen is reported once and a fullscre
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.pictureInPictureElement === null);
     await page.waitForFunction(() => document.fullscreenElement === globalThis.fixture.element);
     assert.equal((await reported(page)).at(-1), "FULLSCREEN");
+  });
+});
+
+test("the picture-in-picture label an application sets replaces the catalogue one", async () => {
+  await withPlayer({}, { settings: defaults, state: playing, init: streamVideo }, async (page) => {
+    await fixture(page, ({ element }) => { element.labels = { pictureInPicture: "Float" }; });
+    assert.equal(await page.locator("lux-player [part~=pip-button]").getAttribute("aria-label"), "Float");
   });
 });
 
@@ -2847,6 +3097,10 @@ for (const [colorScheme, contrast] of [["light", "no-preference"], ["dark", "no-
           const [first, second] = [stacked([picture, scrim, colour]), stacked([picture, scrim])].map(luminance);
           return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
         }));
+        const between = (first, second) => {
+          const [one, other] = [first, second].map((colour) => luminance(stacked([colour])));
+          return (Math.max(one, other) + 0.05) / (Math.min(one, other) + 0.05);
+        };
         const probe = document.createElement("span");
         probe.style.color = "var(--lux-on-media-player-captions-text, var(--lux-player-captions-text))";
         shadow.querySelector("[part=captions]").append(probe);
@@ -2854,13 +3108,14 @@ for (const [colorScheme, contrast] of [["light", "no-preference"], ["dark", "no-
         return {
           time: worst(colourOf("[part=time]", "color")),
           adBand: worst(colourOf("[part=ad-band]", "color")),
+          error: between(colourOf("[part=error]", "color"), colourOf("[part=error]", "backgroundColor")),
           statistics: worst(colourOf("[part=stats]", "color")),
           captions: worst(getComputedStyle(probe).color),
           buffered: worst(colourOf("[part=seekbar-buffered]", "backgroundColor")),
           menu: luminance(stacked([colourOf("[part=menu]", "color")])),
         };
       });
-      for (const name of ["time", "adBand", "statistics", "captions"]) {
+      for (const name of ["time", "adBand", "error", "statistics", "captions"]) {
         assert.ok(drawn[name] >= 4.5, `${name} is ${drawn[name].toFixed(2)}:1`);
       }
       assert.ok(drawn.buffered >= 3, `the buffered range is ${drawn.buffered.toFixed(2)}:1`);

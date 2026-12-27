@@ -64,9 +64,18 @@ struct Track {
   std::deque<Staged> staged;
   std::vector<MediaTime> ahead;
   MediaTime horizon = MediaTime::Unknown();
+  MediaTime released = MediaTime::Unknown();
   TimeDelta last_duration = TimeDelta::Unknown();
 
   [[nodiscard]] uint32_t Id() const { return config.info.track_id; }
+
+  void ReleaseFront() {
+    const MediaTime end = staged.front().end;
+    if (!released.is_finite() || end > released) {
+      released = end;
+    }
+    staged.pop_front();
+  }
 };
 
 struct PreparedWrite {
@@ -101,16 +110,6 @@ absl::StatusOr<MediaTime> StartOf(const EncodedSample& sample) {
         "a sample needs a finite presentation time");
   }
   return *start;
-}
-
-MediaTime EndOf(const EncodedSample& sample, MediaTime start) {
-  const std::optional<TimeDelta> duration =
-      ToTimeDelta(sample.duration, Rounding::kNearest);
-  if (!duration.has_value() || !duration->is_finite() ||
-      *duration <= TimeDelta::Zero()) {
-    return start;
-  }
-  return start + *duration;
 }
 
 TimeDelta DurationOf(const EncodedSample& sample) {
@@ -178,9 +177,17 @@ absl::StatusOr<Staged> Convert(const Track& track, const EncodedSample& sample,
   if (!buffer.ok()) {
     return buffer.status();
   }
-  return Staged{.buffer = *std::move(buffer),
-                .start = *start,
-                .end = EndOf(sample, *start)};
+  MediaTime end = *start;
+  if (track.type == StreamType::kVideo) {
+    const MediaTime presentation_end = PresentationEndOf(buffer->get());
+    if (presentation_end.is_finite() && presentation_end > *start) {
+      end = presentation_end;
+    }
+  } else if (const TimeDelta duration = DurationOf(sample);
+             duration.is_finite()) {
+    end = *start + duration;
+  }
+  return Staged{.buffer = *std::move(buffer), .start = *start, .end = end};
 }
 
 absl::StatusOr<PreparedWrite> PrepareWrite(
@@ -356,11 +363,7 @@ class Core final : public std::enable_shared_from_this<Core> {
     if (const absl::Status status = CheckTransition(ticket); !status.ok()) {
       return status;
     }
-    MediaTime position = session_->Now();
-    if (!position.is_finite()) {
-      position = position_;
-    }
-    Reset(ticket, position);
+    Reset(ticket, Clock());
     return absl::OkStatus();
   }
 
@@ -454,10 +457,7 @@ class Core final : public std::enable_shared_from_this<Core> {
       return absl::FailedPreconditionError("the player is stopped");
     }
     PlaybackSnapshot snapshot;
-    snapshot.media_time = session_->Now();
-    if (!snapshot.media_time.is_finite()) {
-      snapshot.media_time = position_;
-    }
+    snapshot.media_time = Clock();
     if (feed_ != nullptr) {
       const SampleBufferVideoFeedStats& stats = feed_->Stats();
       snapshot.frames.decoded = stats.enqueued - base_.enqueued;
@@ -543,6 +543,7 @@ class Core final : public std::enable_shared_from_this<Core> {
       track.input_ended = false;
       track.wake_armed = false;
       track.horizon = MediaTime::Unknown();
+      track.released = MediaTime::Unknown();
     }
     controller_.Reset();
     session_->Hold(position);
@@ -594,7 +595,7 @@ class Core final : public std::enable_shared_from_this<Core> {
       }
       if (status.code() == absl::StatusCode::kFailedPrecondition) {
         ++corrupted_;
-        track.staged.pop_front();
+        track.ReleaseFront();
         continue;
       }
       if (!status.ok()) {
@@ -605,7 +606,7 @@ class Core final : public std::enable_shared_from_this<Core> {
         ignored_late_ += feed_->Stats().late - late_before;
       }
       track.ahead.push_back(next.end);
-      track.staged.pop_front();
+      track.ReleaseFront();
     }
   }
 
@@ -614,7 +615,7 @@ class Core final : public std::enable_shared_from_this<Core> {
     while (!track.staged.empty()) {
       const Staged& next = track.staged.front();
       if (next.end <= generation_start_) {
-        track.staged.pop_front();
+        track.ReleaseFront();
         continue;
       }
       if (!audio->ReadyForMoreMediaData()) {
@@ -626,7 +627,7 @@ class Core final : public std::enable_shared_from_this<Core> {
         return;
       }
       track.ahead.push_back(next.end);
-      track.staged.pop_front();
+      track.ReleaseFront();
     }
   }
 
@@ -642,9 +643,19 @@ class Core final : public std::enable_shared_from_this<Core> {
     return absl::OkStatus();
   }
 
-  [[nodiscard]] MediaTime Clock() const {
-    const MediaTime now = session_->Now();
-    return now.is_finite() ? now : position_;
+  [[nodiscard]] MediaTime Clock() const { return ClockAt(session_->Now()); }
+
+  [[nodiscard]] MediaTime ClockAt(MediaTime now) const {
+    if (!now.is_finite()) {
+      return position_;
+    }
+    const auto master = controller_.MasterTrack();
+    for (const Track& track : tracks_) {
+      if (track.Id() == master && track.released.is_finite()) {
+        return std::min(now, std::max(position_, track.released));
+      }
+    }
+    return position_;
   }
 
   [[nodiscard]] size_t GrantSize(const Track& track, TimeDelta buffered) const {
@@ -674,9 +685,8 @@ class Core final : public std::enable_shared_from_this<Core> {
     if (running) {
       const double rate = controller_.Rate();
       if (!clock_started_) {
-        const MediaTime at = Clock();
         if (const absl::Status status =
-                session_->Start(at, rate, preserves_pitch_);
+                session_->Start(position_, rate, preserves_pitch_);
             !status.ok()) {
           Fail(status);
           return;
@@ -702,6 +712,24 @@ class Core final : public std::enable_shared_from_this<Core> {
     }
   }
 
+  void Rewind(MediaTime at) {
+    if (session_->Audio() != nullptr) {
+      session_->Audio()->Flush();
+    }
+    session_->Hold(at);
+    position_ = at;
+    clock_started_ = false;
+  }
+
+  MediaTime ClockForPump() {
+    const MediaTime raw_now = session_->Now();
+    const MediaTime now = ClockAt(raw_now);
+    if (clock_started_ && raw_now.is_finite() && raw_now > now) {
+      Rewind(now);
+    }
+    return now;
+  }
+
   void PostUpdate() {
     static_cast<void>(control_->PostTask(
         [weak = weak_from_this()] {
@@ -725,7 +753,7 @@ class Core final : public std::enable_shared_from_this<Core> {
       ApplyClock(false);
       return;
     }
-    MediaTime now = Clock();
+    const MediaTime now = ClockForPump();
     if (feed_ != nullptr) {
       if (const absl::Status status = feed_->Pump(now);
           !status.ok() &&
@@ -745,13 +773,19 @@ class Core final : public std::enable_shared_from_this<Core> {
         return;
       }
     }
-    now = Clock();
+    if (clock_started_) {
+      position_ = Clock();
+    }
     std::vector<StreamOutputLevel> levels;
     levels.reserve(tracks_.size());
     for (Track& track : tracks_) {
-      levels.push_back(LevelOf(track, now));
+      levels.push_back(LevelOf(track, position_));
     }
+    const auto master = controller_.MasterTrack();
     const PresentationDecision decision = controller_.Update(levels);
+    if (clock_started_ && master != controller_.MasterTrack()) {
+      Rewind(position_);
+    }
     for (const StateChanged& event : decision.events) {
       static_cast<void>(Deliver({.ticket = ticket_, .detail = event}));
     }
@@ -817,16 +851,12 @@ class Core final : public std::enable_shared_from_this<Core> {
     if (!clock_started_) {
       return;
     }
-    MediaTime end = MediaTime::Unknown();
-    for (const Track& track : tracks_) {
-      if (!track.input_ended || !track.staged.empty()) {
-        return;
-      }
-      if (track.horizon.is_finite() &&
-          (!end.is_finite() || track.horizon > end)) {
-        end = track.horizon;
-      }
+    const auto master = controller_.MasterTrack();
+    const Track* track = master.has_value() ? Find(*master) : nullptr;
+    if (track == nullptr || !track->input_ended || !track->staged.empty()) {
+      return;
     }
+    const MediaTime end = track->horizon;
     if (!end.is_finite() || end == eos_wake_) {
       return;
     }
@@ -1069,6 +1099,8 @@ bool SampleBufferPlayerChangesInPlace(const StreamInfo& from,
 absl::StatusOr<std::unique_ptr<Player>> CreateSampleBufferPlayer(
     const PlayerConfig& config, std::shared_ptr<PlayerCallbacks> callbacks,
     SampleBufferPlayerDependencies dependencies) {
+  dependencies.options.enqueue_ahead =
+      config.enqueue_ahead.value_or(dependencies.options.enqueue_ahead);
   if (absl::Status status = ValidateConfig(config, callbacks, dependencies);
       !status.ok()) {
     return status;

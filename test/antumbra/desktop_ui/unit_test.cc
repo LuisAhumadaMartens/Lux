@@ -1,6 +1,7 @@
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
+#include <SDL3/SDL_touch.h>
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -11,8 +12,10 @@
 #include <functional>
 #include <limits>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -21,6 +24,7 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "committed_theme.h"
 #include "driver_harness.h"
 #include "fake_system_fonts.h"
 #include "harness.h"
@@ -88,6 +92,30 @@ const TextShaper& Shaper() {
 
 float Advance(const std::string& text) {
   return Shaper().Shape(text, TextDirection::kLeftToRight).advance;
+}
+
+template <typename T>
+bool Contains(const std::vector<umbra::ui::Input>& inputs) {
+  return std::ranges::any_of(inputs, [](const umbra::ui::Input& input) {
+    const auto* intent = std::get_if<umbra::ui::Intent>(&input);
+    return intent != nullptr && std::holds_alternative<T>(*intent);
+  });
+}
+
+std::vector<umbra::ui::Input> Release(InputTranslator& translator,
+                                      SDL_Event& event, const Layout& layout,
+                                      bool chrome_visible,
+                                      std::span<const std::string> devices) {
+  event.type = SDL_EVENT_MOUSE_BUTTON_UP;
+  auto inputs =
+      translator.Translate(event, layout, chrome_visible, false, devices);
+  if (event.button.which == SDL_TOUCH_MOUSEID) {
+    EXPECT_TRUE(inputs.empty());
+    event.type = SDL_EVENT_FINGER_UP;
+    inputs =
+        translator.Translate(event, layout, chrome_visible, false, devices);
+  }
+  return inputs;
 }
 
 TEST(TextShapingTest, ShapesLatinTextIntoOneGlyphPerLetter) {
@@ -808,6 +836,175 @@ TEST(InputTranslatorTest, LetterKeysUseSharedLowercaseBindings) {
       umbra::ui::KeyToIntent(*KeyName(SDLK_M, SDL_KMOD_NONE)).has_value());
 }
 
+TEST(InputTranslatorTest, SeeksOnlyForAnEnabledDoubleClickOnTheVideo) {
+  Layout layout;
+  layout.viewport = Size{640.0F, 360.0F};
+  const auto check = [&](const std::vector<std::string>& devices,
+                         SDL_MouseID device, float first, float second,
+                         int expected_steps) {
+    InputTranslator translator;
+    SDL_Event event{};
+    event.button.button = SDL_BUTTON_LEFT;
+    event.button.which = device;
+    event.button.y = 30.0F;
+    const auto click = [&](float x, std::uint8_t count) {
+      event.button.x = x;
+      event.button.clicks = count;
+      event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+      static_cast<void>(
+          translator.Translate(event, layout, true, false, devices));
+      return Release(translator, event, layout, true, devices);
+    };
+    const auto initial = click(first, 1);
+    const auto result = click(second, 2);
+    ASSERT_EQ(initial.size(), 1U);
+    ASSERT_EQ(result.size(), 1U);
+    const auto& intent = std::get<umbra::ui::Intent>(result.front());
+    if (expected_steps == 0) {
+      EXPECT_FALSE(std::holds_alternative<umbra::ui::SeekSteps>(intent));
+    } else {
+      const auto* seek = std::get_if<umbra::ui::SeekSteps>(&intent);
+      ASSERT_NE(seek, nullptr);
+      EXPECT_EQ(seek->steps, expected_steps);
+    }
+  };
+  check({"touch"}, SDL_TOUCH_MOUSEID, 30.0F, 30.0F, -1);
+  check({"touch"}, 1U, 30.0F, 30.0F, 0);
+  check({"desktop"}, 1U, 480.0F, 480.0F, 1);
+  check({"desktop"}, 1U, 319.0F, 321.0F, 0);
+  check({}, SDL_TOUCH_MOUSEID, 30.0F, 30.0F, 0);
+}
+
+TEST(InputTranslatorTest, SeeksForEveryPairInARunOfTaps) {
+  Layout layout;
+  layout.viewport = Size{640.0F, 360.0F};
+  const std::vector<std::string> devices{"touch"};
+  InputTranslator translator;
+  SDL_Event event{};
+  event.button.button = SDL_BUTTON_LEFT;
+  event.button.which = SDL_TOUCH_MOUSEID;
+  event.button.x = 480.0F;
+  event.button.y = 30.0F;
+  std::vector<bool> sought;
+  for (std::uint8_t count = 1; count <= 4; ++count) {
+    event.button.clicks = count;
+    event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    static_cast<void>(
+        translator.Translate(event, layout, true, false, devices));
+    const auto released = Release(translator, event, layout, true, devices);
+    sought.push_back(Contains<umbra::ui::SeekSteps>(released));
+  }
+  EXPECT_EQ(sought, (std::vector<bool>{false, true, false, true}));
+}
+
+TEST(InputTranslatorTest, TouchMotionDoesNotRevealControlsBeforeThePress) {
+  Layout layout;
+  layout.viewport = Size{640.0F, 360.0F};
+  InputTranslator translator;
+  SDL_Event event{};
+  event.type = SDL_EVENT_MOUSE_MOTION;
+  event.motion.which = SDL_TOUCH_MOUSEID;
+  event.motion.x = 30.0F;
+  event.motion.y = 30.0F;
+  const auto touched = translator.Translate(event, layout, false, false, {});
+  EXPECT_TRUE(touched.empty());
+  event.motion.which = 0;
+  const auto moved = translator.Translate(event, layout, false, false, {});
+  ASSERT_EQ(moved.size(), 1U);
+  const auto* intent = std::get_if<umbra::ui::Intent>(&moved.front());
+  ASSERT_NE(intent, nullptr);
+  EXPECT_TRUE(std::holds_alternative<umbra::ui::PointerActivity>(*intent));
+}
+
+TEST(InputTranslatorTest, SurfacePressKeepsHiddenControlsShown) {
+  Layout layout;
+  layout.viewport = Size{640.0F, 360.0F};
+  const std::vector<std::string> devices{"touch"};
+  const auto tap = [&](bool chrome_visible) {
+    InputTranslator translator;
+    SDL_Event event{};
+    event.button.button = SDL_BUTTON_LEFT;
+    event.button.which = SDL_TOUCH_MOUSEID;
+    event.button.x = 30.0F;
+    event.button.y = 30.0F;
+    event.button.clicks = 1;
+    event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    auto inputs =
+        translator.Translate(event, layout, chrome_visible, false, devices);
+    auto released = Release(translator, event, layout, chrome_visible, devices);
+    inputs.insert(inputs.end(), released.begin(), released.end());
+    return Contains<umbra::ui::ToggleControls>(inputs);
+  };
+  EXPECT_FALSE(tap(false));
+  EXPECT_TRUE(tap(true));
+}
+
+TEST(InputTranslatorTest, CancelledTouchDoesNotCompleteADoubleTap) {
+  Layout layout;
+  layout.viewport = Size{640.0F, 360.0F};
+  const std::vector<std::string> devices{"touch"};
+  InputTranslator translator;
+  SDL_Event event{};
+  event.button.button = SDL_BUTTON_LEFT;
+  event.button.which = SDL_TOUCH_MOUSEID;
+  event.button.x = 480.0F;
+  event.button.y = 30.0F;
+  const auto touch = [&](std::uint8_t count, SDL_EventType end) {
+    event.button.clicks = count;
+    event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    static_cast<void>(
+        translator.Translate(event, layout, true, false, devices));
+    event.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    EXPECT_TRUE(
+        translator.Translate(event, layout, true, false, devices).empty());
+    event.type = end;
+    return translator.Translate(event, layout, true, false, devices);
+  };
+  EXPECT_TRUE(
+      Contains<umbra::ui::ToggleControls>(touch(1, SDL_EVENT_FINGER_UP)));
+  EXPECT_TRUE(touch(2, SDL_EVENT_FINGER_CANCELED).empty());
+  EXPECT_FALSE(Contains<umbra::ui::SeekSteps>(touch(3, SDL_EVENT_FINGER_UP)));
+  EXPECT_TRUE(Contains<umbra::ui::SeekSteps>(touch(4, SDL_EVENT_FINGER_UP)));
+}
+
+TEST(InputTranslatorTest, CancelledTouchDoesNotActivateAControlOrSeek) {
+  Layout layout;
+  layout.viewport = Size{640.0F, 360.0F};
+  ControlLayout play;
+  play.id = umbra::ui::ControlId::kPlayPause;
+  play.hit = Rect{0.0F, 300.0F, 40.0F, 40.0F};
+  ControlLayout seek_bar;
+  seek_bar.id = umbra::ui::ControlId::kSeekBar;
+  seek_bar.hit = Rect{100.0F, 300.0F, 200.0F, 40.0F};
+  seek_bar.track = Rect{100.0F, 318.0F, 200.0F, 4.0F};
+  seek_bar.slider = true;
+  layout.controls = {play, seek_bar};
+  const auto cancel = [&](float x) {
+    InputTranslator translator;
+    SDL_Event event{};
+    event.button.button = SDL_BUTTON_LEFT;
+    event.button.which = SDL_TOUCH_MOUSEID;
+    event.button.x = x;
+    event.button.y = 320.0F;
+    event.button.clicks = 1;
+    event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    static_cast<void>(translator.Translate(event, layout, true));
+    event.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    EXPECT_TRUE(translator.Translate(event, layout, true).empty());
+    event.type = SDL_EVENT_FINGER_CANCELED;
+    auto inputs = translator.Translate(event, layout, true);
+    EXPECT_FALSE(translator.Dragging());
+    EXPECT_EQ(translator.GetInteraction().pressed, std::nullopt);
+    event.type = SDL_EVENT_FINGER_UP;
+    EXPECT_TRUE(translator.Translate(event, layout, true).empty());
+    return inputs;
+  };
+  EXPECT_TRUE(cancel(20.0F).empty());
+  const auto scrubbed = cancel(200.0F);
+  EXPECT_TRUE(Contains<umbra::ui::ScrubCancel>(scrubbed));
+  EXPECT_FALSE(Contains<umbra::ui::ScrubEnd>(scrubbed));
+}
+
 TEST(StringsTest, PseudoLocalesAccentAndExpandButKeepPlaceholders) {
   const std::string accented = PseudoAccent("Error {code}");
   EXPECT_EQ(accented.front(), '[');
@@ -1525,18 +1722,79 @@ class ComposeTest : public LayoutTest {
     return Compose(input);
   }
 
+  DrawList RunSurfaces(const SurfaceStyle& surface, float chrome_alpha = 1) {
+    layout_ = Compute(testing::Playing, Size{480, 270});
+    EXPECT_FALSE(layout_.surfaces.empty());
+    for (const SurfaceArea& area : layout_.surfaces) {
+      style_.surfaces[area.surface] = surface;
+    }
+    FrameInput input;
+    input.view_model = snapshot_.get();
+    input.layout = &layout_;
+    input.style = &style_;
+    input.shaper = &Shaper();
+    input.catalogue = &catalogue_;
+    input.chrome_alpha = chrome_alpha;
+    input.glass_surfaces = glass_surfaces_;
+    return Compose(input);
+  }
+
+  static SurfaceStyle Surface(umbra::theme::SurfaceKind kind,
+                              const Rgba& colour) {
+    SurfaceStyle surface;
+    surface.kind = kind;
+    surface.colour = colour;
+    return surface;
+  }
+
+  static SurfaceStyle Glass() {
+    SurfaceStyle surface;
+    surface.kind = umbra::theme::SurfaceKind::kGlass;
+    surface.tint = Rgba{1, 0, 0, 0.25F};
+    surface.fallback = Rgba{0, 1, 0, 1};
+    surface.blur_radius = 24.0F;
+    surface.filter.operations.at(0) = penumbra::VideoFilterOperation{
+        .kind = penumbra::VideoFilterKind::kSaturate,
+        .amount = 1.5F,
+        .colour = {}};
+    surface.filter.operation_count = 1;
+    return surface;
+  }
+
+  static std::vector<GlassCommand> GlassOf(const DrawList& list) {
+    std::vector<GlassCommand> glass;
+    for (const DrawCommand& command : list.Commands()) {
+      if (const auto* found = std::get_if<GlassCommand>(&command)) {
+        glass.push_back(*found);
+      }
+    }
+    return glass;
+  }
+
+  static std::size_t Fills(const DrawList& list, const Rgba& colour) {
+    std::size_t count = 0;
+    for (const DrawCommand& command : list.Commands()) {
+      const auto* box = std::get_if<RoundedRectCommand>(&command);
+      if (box != nullptr && box->fill == colour) {
+        ++count;
+      }
+    }
+    return count;
+  }
+
   DrawList Captions(const std::vector<umbra::player::TextCue>& cues,
                     std::int64_t media_time_us) {
     return RunCaptions(cues, media_time_us, Size{480, 270});
   }
 
-  DrawList RunCaptions(const std::vector<umbra::player::TextCue>& cues,
-                       std::int64_t media_time_us, Size viewport,
-                       penumbra::CaptionPreferences preferences = {},
-                       Rect video_rect = {}, float chrome_alpha = 0,
-                       CaptionLayoutOptions caption_layout = {},
-                       const CaptionFonts* fonts = nullptr) {
-    layout_ = Compute(testing::Playing, viewport);
+  DrawList RunCaptions(
+      const std::vector<umbra::player::TextCue>& cues,
+      std::int64_t media_time_us, Size viewport,
+      penumbra::CaptionPreferences preferences = {}, Rect video_rect = {},
+      float chrome_alpha = 0, CaptionLayoutOptions caption_layout = {},
+      const CaptionFonts* fonts = nullptr,
+      void (*scenario)(umbra::ui::Harness&) = testing::Playing) {
+    layout_ = Compute(scenario, viewport);
     FrameInput input;
     input.view_model = snapshot_.get();
     input.layout = &layout_;
@@ -1578,8 +1836,72 @@ class ComposeTest : public LayoutTest {
   }
 
   const ThemeAnimator* animator_ = nullptr;
+  bool glass_surfaces_ = false;
   Layout layout_;
 };
+
+TEST_F(ComposeTest, DrawsAGlassSurfaceAsGlassWhereGlassIsOn) {
+  glass_surfaces_ = true;
+  const DrawList list = RunSurfaces(Glass());
+  const std::vector<GlassCommand> glass = GlassOf(list);
+  ASSERT_EQ(glass.size(), layout_.surfaces.size());
+  EXPECT_EQ(glass.front().rect, layout_.surfaces.front().area);
+  EXPECT_EQ(glass.front().filter, Glass().filter);
+  EXPECT_EQ(glass.front().blur_radius, 24.0F);
+  EXPECT_EQ(glass.front().tint, Glass().tint);
+  EXPECT_EQ(glass.front().fallback, Glass().fallback);
+  EXPECT_FLOAT_EQ(glass.front().opacity, 1.0F);
+  EXPECT_EQ(Fills(list, Glass().fallback), 0U);
+}
+
+TEST_F(ComposeTest, PaintsTheFallbackForAGlassSurfaceWhereGlassIsOff) {
+  const DrawList list = RunSurfaces(Glass());
+  EXPECT_TRUE(GlassOf(list).empty());
+  EXPECT_EQ(Fills(list, Glass().fallback), layout_.surfaces.size());
+}
+
+TEST_F(ComposeTest, DrawsNoGlassOnceTheControlsAreHidden) {
+  glass_surfaces_ = true;
+  EXPECT_TRUE(GlassOf(RunSurfaces(Glass(), 0)).empty());
+}
+
+TEST_F(ComposeTest, PaintsSolidAndScrimSurfacesInTheirOwnColour) {
+  const Rgba colour{0, 0, 1, 1};
+  for (const umbra::theme::SurfaceKind kind :
+       {umbra::theme::SurfaceKind::kSolid, umbra::theme::SurfaceKind::kScrim}) {
+    const DrawList list = RunSurfaces(Surface(kind, colour));
+    EXPECT_EQ(Fills(list, colour), layout_.surfaces.size());
+  }
+}
+
+TEST_F(ComposeTest, PaintsNothingForASurfaceOfKindNone) {
+  const std::size_t painted =
+      RunSurfaces(Surface(umbra::theme::SurfaceKind::kSolid, Rgba{0, 0, 1, 1}))
+          .Commands()
+          .size();
+  EXPECT_EQ(RunSurfaces(SurfaceStyle{}).Commands().size(),
+            painted - layout_.surfaces.size());
+}
+
+TEST(SurfaceStyleTest, ReadsTheGlassDockOfAnOfficialTheme) {
+  const std::optional<DesktopTheme> theme = testing::CommittedTheme("edge");
+  ASSERT_TRUE(theme.has_value());
+  const absl::StatusOr<Style> style = StyleOf(*theme->feed);
+  ASSERT_TRUE(style.ok()) << style.status();
+  const auto dock = style->surfaces.find("dock");
+  ASSERT_NE(dock, style->surfaces.end());
+  EXPECT_EQ(dock->second.kind, umbra::theme::SurfaceKind::kGlass);
+  EXPECT_EQ(dock->second.blur_radius, 24.0F);
+  ASSERT_EQ(dock->second.filter.operation_count, 2U);
+  EXPECT_EQ(dock->second.filter.operations.at(0).kind,
+            penumbra::VideoFilterKind::kSaturate);
+  EXPECT_EQ(dock->second.filter.operations.at(1).kind,
+            penumbra::VideoFilterKind::kNoise);
+  EXPECT_GT(dock->second.fallback.alpha, 0.0F);
+  const auto bare = style->surfaces.find("bare");
+  ASSERT_NE(bare, style->surfaces.end());
+  EXPECT_EQ(bare->second.kind, umbra::theme::SurfaceKind::kNone);
+}
 
 umbra::player::TextCue CaptionCue(std::string text) {
   umbra::player::TextCue cue;
@@ -2010,6 +2332,7 @@ TEST_F(ComposeTest, SkipsRegionBackgroundsWithoutARegionRectangle) {
 
 TEST_F(ComposeTest, KeepsTheRegionBackgroundWithItsCueWhenTheControlsMoveIt) {
   auto cue = RegionCue("Region");
+  cue.region_y_percent = 75;
   cue.snap_to_lines = false;
   cue.line_auto = false;
   cue.line = 95;
@@ -3415,15 +3738,136 @@ TEST_F(CaptionControlsTest, VisibleControlsMoveBottomCaptionsAboveTheBand) {
   EXPECT_LT(shown.y, hidden.y);
 }
 
-TEST_F(CaptionControlsTest, HidingTheControlsRestoresTheOriginalPosition) {
+TEST_F(CaptionControlsTest, TheBandRemainsOccupiedUntilItsFadeFinishes) {
   const std::vector cues = {BottomCue("A")};
   const Rect hidden = OnlyBox(cues, 0);
   const Rect shown = OnlyBox(cues, 1);
   const Rect hiding = OnlyBox(cues, 0.5F);
-  EXPECT_GT(hiding.y, shown.y);
-  EXPECT_LT(hiding.y, hidden.y);
+  EXPECT_EQ(hiding, shown);
   EXPECT_EQ(OnlyBox(cues, 0), hidden);
   EXPECT_EQ(OnlyBox(cues, 1), shown);
+}
+
+TEST_F(CaptionControlsTest, CaptionsAvoidVisibleThemedSurfaces) {
+  const std::vector cues{BottomCue("A")};
+  const Rect home = OnlyBox(cues, 0);
+  Layout surface_layout;
+  surface_layout.viewport = kViewport;
+  surface_layout.surfaces.push_back(
+      {.area = home.Inflated(4), .surface = "test", .region = "bottom"});
+  SurfaceStyle& surface = style_.surfaces["test"];
+  FrameInput input;
+  input.view_model = snapshot_.get();
+  input.layout = &surface_layout;
+  input.style = &style_;
+  input.shaper = &Shaper();
+  input.catalogue = &catalogue_;
+  input.chrome_alpha = 1.0F;
+  input.viewport = kViewport;
+  input.captions = &cues;
+  input.media_time_us = 500000;
+  const auto place = [&] {
+    const auto boxes = CaptionBoxes(Compose(input));
+    EXPECT_FALSE(boxes.empty());
+    return boxes.empty() ? Rect{} : boxes.front();
+  };
+
+  EXPECT_EQ(place(), home);
+  surface.kind = umbra::theme::SurfaceKind::kSolid;
+  surface.colour = {0, 0, 0, 1};
+  const Rect moved = place();
+  EXPECT_NE(moved, home);
+  EXPECT_TRUE(moved.Intersected(surface_layout.surfaces.front().area).Empty());
+  surface.colour.alpha = 0;
+  EXPECT_EQ(place(), home);
+
+  surface.kind = umbra::theme::SurfaceKind::kGlass;
+  surface.tint = {0, 0, 0, 0};
+  surface.fallback = {0, 0, 0, 1};
+  EXPECT_EQ(place(), moved);
+  surface.fallback.alpha = 0;
+  EXPECT_EQ(place(), home);
+  input.glass_surfaces = true;
+  EXPECT_EQ(place(), moved);
+}
+
+TEST_F(CaptionControlsTest, AMenuMovesOnlyTheAuthoredCueItCovers) {
+  const Layout menu = Compute(testing::MenuOpened, kViewport);
+  ASSERT_TRUE(menu.menu.has_value());
+  auto cue =
+      PercentLineCue("A", menu.menu->panel.Centre().y * 100 / kViewport.height);
+  cue.position = menu.menu->panel.Centre().x * 100 / kViewport.width;
+  const auto with_menu = [&](const umbra::player::TextCue& caption) {
+    return CaptionBoxes(RunCaptions({caption}, 500000, kViewport, {}, {}, 1, {},
+                                    nullptr, testing::MenuOpened))
+        .front();
+  };
+  const Rect home = OnlyBox({cue}, 1);
+  ASSERT_FALSE(home.Intersected(menu.menu->panel).Empty());
+  EXPECT_TRUE(with_menu(cue).Intersected(menu.menu->panel).Empty());
+  cue.position = 0;
+  cue.position_alignment = "line-left";
+  const Rect clear = OnlyBox({cue}, 1);
+  ASSERT_TRUE(clear.Intersected(menu.menu->panel).Empty());
+  EXPECT_EQ(with_menu(cue), clear);
+}
+
+TEST_F(CaptionControlsTest, ARegionWithoutASurfaceOccupiesTheBoundsOfItsParts) {
+  constexpr Size kWide{960, 540};
+  theme_layout_ = testing::ExampleLayout("harbour", "hybrid");
+  const Layout layout = Compute(testing::LiveBehind, kWide);
+  ASSERT_TRUE(layout.surfaces.empty());
+  std::vector<Rect> parts;
+  for (const ControlLayout& control : layout.controls) {
+    if (control.region == "bottom") {
+      parts.push_back(control.hit);
+    }
+  }
+  if (layout.time_box.has_value() && layout.time_region == "bottom") {
+    parts.push_back(*layout.time_box);
+  }
+  if (layout.secondary_time_box.has_value() &&
+      layout.secondary_time_region == "bottom") {
+    parts.push_back(*layout.secondary_time_box);
+  }
+  ASSERT_GE(parts.size(), 2U);
+  std::ranges::sort(parts, {}, &Rect::x);
+  Rect bounds;
+  Rect gap;
+  for (const Rect& part : parts) {
+    if (!bounds.Empty() && part.x - bounds.Right() > gap.width) {
+      gap = {bounds.Right(), bounds.y, part.x - bounds.Right(), bounds.height};
+    }
+    bounds = bounds.United(part);
+  }
+  ASSERT_GT(gap.width, 0.0F);
+  auto cue = PercentLineCue("A", gap.Centre().y * 100 / kWide.height);
+  cue.position = gap.Centre().x * 100 / kWide.width;
+  const auto box = [&](float alpha) {
+    return CaptionBoxes(RunCaptions({cue}, 500000, kWide, {}, {}, alpha, {},
+                                    nullptr, testing::LiveBehind))
+        .front();
+  };
+  const Rect home = box(0);
+  ASSERT_FALSE(home.Intersected(bounds).Empty());
+  ASSERT_TRUE(std::ranges::all_of(
+      parts, [&](const Rect& part) { return home.Intersected(part).Empty(); }));
+  const Rect shown = box(1);
+  EXPECT_TRUE(shown.Intersected(bounds).Empty());
+  EXPECT_FLOAT_EQ(shown.x, home.x);
+  EXPECT_LT(shown.y, home.y);
+}
+
+TEST_F(CaptionControlsTest, AdjacentFlowCaptionsKeepTheirStackAboveTheBand) {
+  const std::vector cues{BottomCue("First"), BottomCue("Second")};
+  const auto hidden = CaptionBoxes(RunCaptions(cues, 500000, kViewport));
+  const auto shown =
+      CaptionBoxes(RunCaptions(cues, 500000, kViewport, {}, {}, 1));
+  ASSERT_GE(hidden.size(), 2U);
+  ASSERT_GE(shown.size(), 2U);
+  EXPECT_LE(shown[0].Bottom(), layout_.band.y);
+  EXPECT_GE(shown[0].y, shown[1].Bottom());
+  EXPECT_FLOAT_EQ(shown[0].y - shown[1].y, hidden[0].y - hidden[1].y);
 }
 
 TEST_F(CaptionControlsTest, MovingForTheControlsOnlyTranslatesTheGlyphs) {
@@ -4920,6 +5364,272 @@ TEST_F(OverlayBuilderTest, ScalesGeometryByThePixelDensity) {
   EXPECT_FLOAT_EQ(frame->vertices.front().half_width, 50.0F);
   EXPECT_FLOAT_EQ(frame->vertices.front().half_height, 20.0F);
   EXPECT_FLOAT_EQ(frame->vertices.front().radius, 8.0F);
+}
+
+GlassCommand GlassAt(const Rect& rect, float opacity) {
+  GlassCommand glass;
+  glass.rect = rect;
+  glass.opacity = opacity;
+  return glass;
+}
+
+std::span<const penumbra::desktop::OverlayVertex> LayerOf(
+    const penumbra::desktop::OverlayFrame& frame,
+    const penumbra::desktop::OverlayVertexRange& layer) {
+  return frame.vertices.subspan(layer.first_vertex, layer.vertex_count);
+}
+
+void ExpectSameQuad(std::span<const penumbra::desktop::OverlayVertex> actual,
+                    std::span<const penumbra::desktop::OverlayVertex> wanted) {
+  ASSERT_EQ(actual.size(), wanted.size());
+  for (std::size_t index = 0; index < actual.size(); ++index) {
+    SCOPED_TRACE(index);
+    const penumbra::desktop::OverlayVertex& vertex = actual[index];
+    const penumbra::desktop::OverlayVertex& other = wanted[index];
+    EXPECT_FLOAT_EQ(vertex.x, other.x);
+    EXPECT_FLOAT_EQ(vertex.y, other.y);
+    EXPECT_FLOAT_EQ(vertex.red, other.red);
+    EXPECT_FLOAT_EQ(vertex.green, other.green);
+    EXPECT_FLOAT_EQ(vertex.blue, other.blue);
+    EXPECT_FLOAT_EQ(vertex.alpha, other.alpha);
+    EXPECT_FLOAT_EQ(vertex.half_width, other.half_width);
+    EXPECT_FLOAT_EQ(vertex.half_height, other.half_height);
+    EXPECT_FLOAT_EQ(vertex.radius, other.radius);
+    EXPECT_FLOAT_EQ(vertex.local_x, other.local_x);
+    EXPECT_FLOAT_EQ(vertex.local_y, other.local_y);
+    EXPECT_FLOAT_EQ(vertex.kind, other.kind);
+  }
+}
+
+TEST_F(OverlayBuilderTest, PlacesGlassInTargetPixels) {
+  auto builder = MakeBuilder();
+  GlassCommand surface = GlassAt(Rect{10.0F, 20.0F, 40.0F, 10.0F}, 0.5F);
+  surface.blur_radius = 5.0F;
+  surface.tint = Rgba{1, 0, 0, 0.25F};
+  surface.fallback = Rgba{0, 1, 0, 1};
+  DrawList list;
+  list.DrawGlass(surface);
+  list.DrawGlass(GlassAt(Rect{300.0F, 0.0F, 10.0F, 10.0F}, 1.0F));
+  builder->SetDrawList(list);
+  const auto frame = builder->BuildOverlay(Target(2.0F));
+  ASSERT_TRUE(frame.ok());
+  ASSERT_EQ(frame->glass.size(), 1U);
+  const penumbra::desktop::OverlayGlass& glass = frame->glass.front();
+  EXPECT_EQ(glass.box, (penumbra::desktop::PixelRect{20, 40, 80, 20}));
+  EXPECT_EQ(glass.scissor, (penumbra::desktop::PixelRect{0, 0, 200, 100}));
+  EXPECT_FLOAT_EQ(glass.filter.blur_percent, 50.0F);
+  EXPECT_FLOAT_EQ(glass.opacity, 0.5F);
+  EXPECT_TRUE(frame->batches.empty());
+
+  const auto backdrop = LayerOf(*frame, glass.backdrop);
+  ASSERT_EQ(backdrop.size(), 6U);
+  for (const penumbra::desktop::OverlayVertex& vertex : backdrop) {
+    EXPECT_FLOAT_EQ(vertex.kind, 3.0F);
+    EXPECT_FLOAT_EQ(vertex.alpha, 1.0F);
+    EXPECT_TRUE(vertex.x == 20.0F || vertex.x == 100.0F) << vertex.x;
+    EXPECT_TRUE(vertex.y == 40.0F || vertex.y == 60.0F) << vertex.y;
+    EXPECT_FLOAT_EQ(vertex.u, vertex.x == 20.0F ? 0.0F : 1.0F);
+    EXPECT_FLOAT_EQ(vertex.v, vertex.y == 40.0F ? 0.0F : 1.0F);
+  }
+  const auto tint = LayerOf(*frame, glass.tint);
+  ASSERT_EQ(tint.size(), 6U);
+  EXPECT_FLOAT_EQ(tint.front().red, 1.0F);
+  EXPECT_FLOAT_EQ(tint.front().alpha, 0.125F);
+  const auto fallback = LayerOf(*frame, glass.fallback);
+  ASSERT_EQ(fallback.size(), 6U);
+  EXPECT_FLOAT_EQ(fallback.front().green, 1.0F);
+  EXPECT_FLOAT_EQ(fallback.front().alpha, 0.5F);
+  EXPECT_TRUE(
+      penumbra::desktop::ValidateOverlayFrame(*frame, Target(2.0F)).ok());
+}
+
+TEST_F(OverlayBuilderTest, AGlassSurfaceWithoutATintDrawsNoTintLayer) {
+  auto builder = MakeBuilder();
+  GlassCommand surface = GlassAt(Rect{10.0F, 20.0F, 40.0F, 10.0F}, 1.0F);
+  surface.fallback = Rgba{0, 1, 0, 1};
+  DrawList list;
+  list.DrawGlass(surface);
+  builder->SetDrawList(list);
+  const auto frame = builder->BuildOverlay(Target());
+  ASSERT_TRUE(frame.ok());
+  ASSERT_EQ(frame->glass.size(), 1U);
+  EXPECT_TRUE(frame->glass.front().tint.Empty());
+  EXPECT_EQ(frame->glass.front().backdrop.vertex_count, 6U);
+  EXPECT_EQ(frame->glass.front().fallback.vertex_count, 6U);
+  EXPECT_TRUE(penumbra::desktop::ValidateOverlayFrame(*frame, Target()).ok());
+}
+
+TEST_F(OverlayBuilderTest, MovesAndFadesGlassWithItsRegion) {
+  auto builder = MakeBuilder();
+  DrawList list;
+  list.PushMotion(Affine{.a = 1, .b = 0, .c = 0, .d = 1, .e = 5, .f = 10},
+                  0.5F);
+  GlassCommand surface = GlassAt(Rect{10.0F, 10.0F, 40.0F, 20.0F}, 0.5F);
+  surface.fallback = Rgba{0, 1, 0, 1};
+  list.DrawGlass(surface);
+  list.PopMotion();
+  builder->SetDrawList(list);
+  const auto frame = builder->BuildOverlay(Target(2.0F));
+  ASSERT_TRUE(frame.ok());
+  ASSERT_EQ(frame->glass.size(), 1U);
+  EXPECT_EQ(frame->glass.front().box,
+            (penumbra::desktop::PixelRect{30, 40, 80, 40}));
+  EXPECT_FLOAT_EQ(frame->glass.front().opacity, 0.25F);
+  const auto fallback = LayerOf(*frame, frame->glass.front().fallback);
+  ASSERT_EQ(fallback.size(), 6U);
+  EXPECT_FLOAT_EQ(fallback.front().alpha, 0.25F);
+}
+
+TEST_F(OverlayBuilderTest, TurnsGlassWithItsRegionInsteadOfItsBounds) {
+  const float turn = std::numbers::pi_v<float> / 4.0F;
+  const Affine turned{.a = std::cos(turn),
+                      .b = std::sin(turn),
+                      .c = -std::sin(turn),
+                      .d = std::cos(turn),
+                      .e = 60.0F,
+                      .f = 0.0F};
+  const Rect rect{20.0F, 10.0F, 40.0F, 20.0F};
+  auto builder = MakeBuilder();
+  DrawList list;
+  list.PushMotion(turned, 1.0F);
+  GlassCommand surface = GlassAt(rect, 1.0F);
+  surface.fallback = Rgba{0, 1, 0, 1};
+  list.DrawGlass(surface);
+  list.PopMotion();
+  builder->SetDrawList(list);
+  const auto frame = builder->BuildOverlay(Target());
+  ASSERT_TRUE(frame.ok());
+  ASSERT_EQ(frame->glass.size(), 1U);
+  const penumbra::desktop::OverlayGlass& glass = frame->glass.front();
+  const std::array<Point, 4> corners = {
+      turned.Apply(Point{rect.x, rect.y}),
+      turned.Apply(Point{rect.Right(), rect.y}),
+      turned.Apply(Point{rect.x, rect.Bottom()}),
+      turned.Apply(Point{rect.Right(), rect.Bottom()})};
+  float left = corners[0].x;
+  float top = corners[0].y;
+  float right = left;
+  float bottom = top;
+  for (const Point& corner : corners) {
+    left = std::min(left, corner.x);
+    top = std::min(top, corner.y);
+    right = std::max(right, corner.x);
+    bottom = std::max(bottom, corner.y);
+  }
+  EXPECT_EQ(glass.box.x, std::lround(left));
+  EXPECT_EQ(glass.box.y, std::lround(top));
+  EXPECT_EQ(glass.box.x + glass.box.width, std::lround(right));
+  EXPECT_EQ(glass.box.y + glass.box.height, std::lround(bottom));
+
+  const auto backdrop = LayerOf(*frame, glass.backdrop);
+  ASSERT_EQ(backdrop.size(), 6U);
+  constexpr std::array<std::size_t, 6> kCornerOf = {0, 1, 2, 1, 3, 2};
+  for (std::size_t index = 0; index < backdrop.size(); ++index) {
+    SCOPED_TRACE(index);
+    const penumbra::desktop::OverlayVertex& vertex = backdrop[index];
+    const Point& corner = corners.at(kCornerOf.at(index));
+    EXPECT_NEAR(vertex.x, corner.x, 1e-3F);
+    EXPECT_NEAR(vertex.y, corner.y, 1e-3F);
+    EXPECT_NEAR(vertex.u,
+                (corner.x - static_cast<float>(glass.box.x)) /
+                    static_cast<float>(glass.box.width),
+                1e-4F);
+    EXPECT_NEAR(vertex.v,
+                (corner.y - static_cast<float>(glass.box.y)) /
+                    static_cast<float>(glass.box.height),
+                1e-4F);
+  }
+  EXPECT_LT(rect.width * rect.height,
+            static_cast<float>(glass.box.width * glass.box.height));
+  EXPECT_TRUE(penumbra::desktop::ValidateOverlayFrame(*frame, Target()).ok());
+}
+
+TEST_F(OverlayBuilderTest, TheGlassFallbackIsTheBoxThatASolidSurfaceFills) {
+  const float turn = std::numbers::pi_v<float> / 6.0F;
+  const Affine turned{.a = std::cos(turn),
+                      .b = std::sin(turn),
+                      .c = -std::sin(turn),
+                      .d = std::cos(turn),
+                      .e = 40.0F,
+                      .f = 5.0F};
+  const Rect rect{20.0F, 10.0F, 40.0F, 20.0F};
+  const Rgba fallback{1.2F, -0.1F, 0.3F, 0.8F};
+  constexpr float kChromeAlpha = 0.5F;
+  constexpr float kMotionOpacity = 0.75F;
+
+  auto glass_builder = MakeBuilder();
+  DrawList glass_list;
+  glass_list.PushMotion(turned, kMotionOpacity);
+  GlassCommand surface = GlassAt(rect, kChromeAlpha);
+  surface.fallback = fallback;
+  glass_list.DrawGlass(surface);
+  glass_list.PopMotion();
+  glass_builder->SetDrawList(glass_list);
+  const auto glass_frame = glass_builder->BuildOverlay(Target(2.0F));
+  ASSERT_TRUE(glass_frame.ok());
+  ASSERT_EQ(glass_frame->glass.size(), 1U);
+
+  auto solid_builder = MakeBuilder();
+  DrawList solid_list;
+  solid_list.PushMotion(turned, kMotionOpacity);
+  solid_list.FillRoundedRect(rect, 0, Scaled(fallback, kChromeAlpha));
+  solid_list.PopMotion();
+  solid_builder->SetDrawList(solid_list);
+  const auto solid_frame = solid_builder->BuildOverlay(Target(2.0F));
+  ASSERT_TRUE(solid_frame.ok());
+  ASSERT_EQ(solid_frame->batches.size(), 1U);
+
+  const auto layer = LayerOf(*glass_frame, glass_frame->glass.front().fallback);
+  EXPECT_FLOAT_EQ(layer.front().red, 1.2F);
+  EXPECT_FLOAT_EQ(layer.front().green, -0.1F);
+  ExpectSameQuad(layer, solid_frame->vertices.subspan(
+                            solid_frame->batches.front().first_vertex,
+                            solid_frame->batches.front().vertex_count));
+}
+
+TEST_F(OverlayBuilderTest, KeepsGlassLayersOutOfTheBatchesAroundThem) {
+  const Rgba white{1.0F, 1.0F, 1.0F, 1.0F};
+  auto builder = MakeBuilder();
+  DrawList list;
+  list.FillRoundedRect(Rect{0.0F, 0.0F, 10.0F, 10.0F}, 0, white);
+  GlassCommand surface = GlassAt(Rect{10.0F, 20.0F, 40.0F, 10.0F}, 1.0F);
+  surface.tint = Rgba{1, 0, 0, 0.25F};
+  surface.fallback = Rgba{0, 1, 0, 1};
+  list.DrawGlass(surface);
+  list.FillRoundedRect(Rect{50.0F, 50.0F, 10.0F, 10.0F}, 0, white);
+  builder->SetDrawList(list);
+  const auto frame = builder->BuildOverlay(Target());
+  ASSERT_TRUE(frame.ok());
+  ASSERT_EQ(frame->glass.size(), 1U);
+  ASSERT_EQ(frame->batches.size(), 2U);
+  const penumbra::desktop::OverlayGlass& glass = frame->glass.front();
+  EXPECT_EQ(frame->batches[0].first_vertex, 0U);
+  EXPECT_EQ(frame->batches[0].vertex_count, 6U);
+  EXPECT_EQ(glass.backdrop.first_vertex, 6U);
+  EXPECT_EQ(glass.tint.first_vertex, 12U);
+  EXPECT_EQ(glass.fallback.first_vertex, 18U);
+  EXPECT_EQ(frame->batches[1].first_vertex, 24U);
+  EXPECT_EQ(frame->batches[1].vertex_count, 6U);
+  EXPECT_TRUE(penumbra::desktop::ValidateOverlayFrame(*frame, Target()).ok());
+}
+
+TEST_F(OverlayBuilderTest, ClipsGlassLayersToTheClipTheyWereDrawnIn) {
+  auto builder = MakeBuilder();
+  DrawList list;
+  list.PushClip(Rect{0.0F, 0.0F, 30.0F, 100.0F});
+  GlassCommand surface = GlassAt(Rect{10.0F, 20.0F, 40.0F, 10.0F}, 1.0F);
+  surface.fallback = Rgba{0, 1, 0, 1};
+  list.DrawGlass(surface);
+  list.DrawGlass(GlassAt(Rect{40.0F, 20.0F, 40.0F, 10.0F}, 1.0F));
+  list.PopClip();
+  builder->SetDrawList(list);
+  const auto frame = builder->BuildOverlay(Target());
+  ASSERT_TRUE(frame.ok());
+  ASSERT_EQ(frame->glass.size(), 1U);
+  EXPECT_EQ(frame->glass.front().box,
+            (penumbra::desktop::PixelRect{10, 20, 40, 10}));
+  EXPECT_EQ(frame->glass.front().scissor,
+            (penumbra::desktop::PixelRect{0, 0, 30, 100}));
 }
 
 TEST_F(OverlayBuilderTest, SplitsBatchesAtClipsAndDropsEmptyOnes) {

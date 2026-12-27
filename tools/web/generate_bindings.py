@@ -126,7 +126,7 @@ export interface LuxStitchedAdBreak extends LuxAdBreakRules {
   readonly duration: number;
 }
 
-export interface LuxInterstitialAdBreak extends LuxAdBreakRules {
+export interface LuxServerGuidedAdBreak extends LuxAdBreakRules {
   readonly id: string;
   readonly contentStart: number;
   readonly duration: number;
@@ -262,7 +262,7 @@ export interface LuxModule {
   LuxMediaOutputs?: object;
   LuxFrameOutputs?: object;
   readonly _lux_web_mse_operation?: (core: number, operation: number, trackId: number, outcome: number, ranges: number, count: number) => void;
-  readonly _lux_web_mse_element?: (core: number, epoch: number, observedAt: number, currentTime: number, readyState: number, advancing: number, seeking: number, ended: number, totalFrames: number, droppedFrames: number, corruptedFrames: number, displayWidth: number, displayHeight: number, videoHeight: number) => void;
+  readonly _lux_web_mse_element?: (core: number, epoch: number, observedAt: number, currentTime: number, readyState: number, advancing: number, seeking: number, ended: number, totalFrames: number, droppedFrames: number, corruptedFrames: number, displayWidth: number, displayHeight: number, videoHeight: number, seekPending: number) => void;
   readonly _lux_web_mse_buffered?: (core: number, trackId: number, ranges: number, count: number, trimmedEnd: number) => void;
   readonly _lux_web_mse_streaming?: (core: number, streaming: number) => void;
   readonly _lux_web_mse_error?: (core: number, kind: number, message: number) => void;
@@ -382,6 +382,7 @@ export interface LuxModule {
   readonly _lux_ui_dispatch_key?: (ui: bigint, key: number, keySize: number, handled: number) => number;
   readonly _lux_ui_notify_presentation?: (ui: bigint, presentation: number) => number;
   readonly _lux_ui_report_gamut?: (ui: bigint, gamut: number) => number;
+  readonly _lux_ui_report_presentation_available?: (ui: bigint, presentation: number, available: number) => number;
   readonly _lux_ui_report_ad_event?: (ui: bigint, event: number) => number;
   readonly _lux_ui_report_contexts?: (ui: bigint, contexts: number) => number;
   readonly _lux_ui_take_frame?: (ui: bigint, frame: number) => number;

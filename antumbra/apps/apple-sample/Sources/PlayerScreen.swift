@@ -13,7 +13,6 @@ struct PlayerScreen: View {
     @State private var session: PlaybackSession?
     @State private var failure = ""
     @State private var showsStatistics = false
-    @State private var fullscreen = false
 
     @Environment(\.dismiss) private var dismiss
 
@@ -21,15 +20,21 @@ struct PlayerScreen: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let session {
-                LuxVideoView(player: session.player)
-                    .ignoresSafeArea()
-                LuxPlayerControls(model: session.model, icons: icons, density: session.density, remote: session.remote)
-                if showsStatistics, let statistics = session.statistics {
-                    StatisticsOverlay(statistics: statistics)
+                LuxPlayerView(
+                    player: session.player, model: session.model, icons: icons, density: session.density,
+                    remote: session.remote, allowsPictureInPicture: true
+                ) {
+                    ZStack {
+                        if showsStatistics, let statistics = session.statistics {
+                            StatisticsOverlay(statistics: statistics)
+                        }
+                        if options.report {
+                            reportLabel(session)
+                        }
+                    }
+                    .allowsHitTesting(false)
                 }
-                if options.report {
-                    reportLabel(session)
-                }
+                .ignoresSafeArea()
             } else if !failure.isEmpty {
                 Text(failure)
                     .foregroundStyle(.white)
@@ -38,18 +43,27 @@ struct PlayerScreen: View {
         }
         .navigationTitle(entry.title)
         .toolbar {
-            Button("Statistics") {
-                showsStatistics.toggle()
+            ToolbarItem {
+                LuxRoutePickerView()
+                    .frame(width: 44, height: 44)
+                    .accessibilityIdentifier("sample.airplay")
             }
-            .accessibilityIdentifier("sample.statistics")
+            ToolbarItem {
+                statisticsButton
+            }
         }
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(fullscreen ? .hidden : .visible, for: .navigationBar)
-        .statusBarHidden(fullscreen)
         #endif
         .onAppear(perform: open)
         .onDisappear(perform: close)
+    }
+
+    private var statisticsButton: some View {
+        Button("Statistics") {
+            showsStatistics.toggle()
+        }
+        .accessibilityIdentifier("sample.statistics")
     }
 
     private func reportLabel(_ session: PlaybackSession) -> some View {
@@ -60,6 +74,7 @@ struct PlayerScreen: View {
                 .font(.caption2)
                 .foregroundStyle(.white)
                 .lineLimit(3)
+                .luxCaptionObstacle()
                 .accessibilityIdentifier("sample.report")
                 .allowsHitTesting(false)
             Spacer()
@@ -69,12 +84,13 @@ struct PlayerScreen: View {
     private func open() {
         guard session == nil else { return }
         do {
-            let session = try PlaybackSession(stream: entry.id, settings: settings.overrides, log: log)
+            let session = try PlaybackSession(
+                stream: entry.id, title: entry.title, settings: settings.overrides, log: log)
             session.model.effectHandler = { effect in
                 handle(effect)
             }
             self.session = session
-            session.start(entry.url, autoplay: options.autoplay)
+            session.start(entry.url, autoplay: options.autoplay, loop: options.loop)
         } catch {
             failure = "The player could not start: \(error)"
             log.add(failure)
@@ -88,9 +104,6 @@ struct PlayerScreen: View {
 
     private func handle(_ effect: LuxUIEffect) {
         switch effect {
-        case .requestPresentation(let presentation):
-            fullscreen = presentation == .fullscreen
-            session?.model.notifyPresentation(fullscreen ? .fullscreen : .inline)
         case .backToApp:
             dismiss()
         default:

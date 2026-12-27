@@ -6,8 +6,10 @@ import cat.lux.LuxAudioTrackKind
 import cat.lux.LuxBitmapCueFlag
 import cat.lux.LuxEvent
 import cat.lux.LuxEventType
+import cat.lux.LuxStatus
 import cat.lux.LuxTextTrackKind
 import cat.lux.LuxTextTrackMode
+import cat.lux.LuxThemeRegistrationFlag
 import cat.lux.LuxVideoTrackKind
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
@@ -65,6 +67,9 @@ public class LuxPlayer internal constructor(
     public var pauseRequestCount: Long = 0
         private set
 
+    public var loadGeneration: Long = 0
+        private set
+
     internal var ui: LuxUi? = null
 
     internal val nativeHandle: Long
@@ -114,8 +119,7 @@ public class LuxPlayer internal constructor(
         get() = bindings.getSource(live()).text()
         set(value) {
             bindings.setSource(live(), value.utf8())
-            pauseRequestCount++
-            supersedePreparation()
+            onNewLoad()
             refreshWithTracks()
         }
 
@@ -211,8 +215,7 @@ public class LuxPlayer internal constructor(
 
     public fun load() {
         bindings.load(live())
-        pauseRequestCount++
-        supersedePreparation()
+        onNewLoad()
         refreshWithTracks()
     }
 
@@ -298,6 +301,32 @@ public class LuxPlayer internal constructor(
         setAppSetting(key.name, key.encode(value))
 
     public fun resetUserSetting(key: LuxSettingKey<*>): Unit = resetUserSetting(key.name)
+
+    @JvmOverloads
+    public fun registerTheme(
+        bundle: ByteArray,
+        digest: String? = null,
+        allowDowngrade: Boolean = false,
+        allowPublisherChange: Boolean = false,
+    ): LuxThemeReport {
+        var flags = 0U
+        if (allowDowngrade) {
+            flags = flags or LuxThemeRegistrationFlag.AllowDowngrade.value
+        }
+        if (allowPublisherChange) {
+            flags = flags or LuxThemeRegistrationFlag.AllowPublisherChange.value
+        }
+        bindings.registerTheme(live(), bundle, digest?.utf8(), flags.toInt())
+        val report = themeReport
+        ui?.update()
+        return report ?: throw LuxException(LuxStatus.Unsupported.value)
+    }
+
+    public val themeReport: LuxThemeReport?
+        get() =
+            bindings.themeReport(live())
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { LuxThemeDecoder.report(LuxUiJson.parse(it.text())) }
 
     public val audioTracks: List<LuxAudioTrack>
         get() {
@@ -669,7 +698,9 @@ public class LuxPlayer internal constructor(
         }
     }
 
-    private fun supersedePreparation() {
+    private fun onNewLoad() {
+        loadGeneration++
+        pauseRequestCount++
         val pending = preparation ?: return
         preparation = null
         pending.cancel(CancellationException("A new load replaced this one"))

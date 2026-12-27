@@ -114,7 +114,7 @@ typedef struct lux_stitched_ad_break {
   uint8_t restrict_jump;
 } lux_stitched_ad_break;
 
-typedef struct lux_interstitial_ad_break {
+typedef struct lux_server_guided_ad_break {
   uint32_t struct_size;
   uint32_t id_size;
   double content_start;
@@ -127,7 +127,7 @@ typedef struct lux_interstitial_ad_break {
   uint8_t has_skip_control_duration;
   uint8_t restrict_skip;
   uint8_t restrict_jump;
-} lux_interstitial_ad_break;
+} lux_server_guided_ad_break;
 
 typedef struct lux_client_side_ad_break {
   uint32_t struct_size;
@@ -441,7 +441,7 @@ lux_status lux_player_set_stitched_ad_breaks(
     lux_handle player, const lux_stitched_ad_break* breaks, size_t count,
     const char* ids, size_t ids_size, uint8_t* accepted);
 lux_status lux_player_set_server_guided_ad_breaks(
-    lux_handle player, const lux_interstitial_ad_break* breaks, size_t count,
+    lux_handle player, const lux_server_guided_ad_break* breaks, size_t count,
     const char* ids, size_t ids_size, uint8_t* accepted);
 lux_status lux_player_set_client_side_ad_breaks(
     lux_handle player, const lux_client_side_ad_break* breaks, size_t count,
@@ -571,6 +571,9 @@ lux_status lux_ui_dispatch(lux_ui_handle ui, const lux_ui_intent* intent);
 lux_status lux_ui_dispatch_key(lux_ui_handle ui, const char* key,
                                size_t key_size, uint8_t* handled);
 lux_status lux_ui_notify_presentation(lux_ui_handle ui, uint32_t presentation);
+lux_status lux_ui_report_presentation_available(lux_ui_handle ui,
+                                                uint32_t presentation,
+                                                uint32_t available);
 lux_status lux_ui_report_gamut(lux_ui_handle ui, uint32_t gamut);
 lux_status lux_ui_report_contexts(lux_ui_handle ui,
                                   const lux_ui_contexts* contexts);

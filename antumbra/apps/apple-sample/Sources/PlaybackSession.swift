@@ -14,11 +14,12 @@ final class PlaybackSession {
     private(set) var statistics: LuxStatistics?
 
     @ObservationIgnored private let ui: LuxUI
+    @ObservationIgnored private var nowPlaying: LuxNowPlaying?
     @ObservationIgnored private let log: PlaybackLog
     @ObservationIgnored private var events: Task<Void, Never>?
     @ObservationIgnored private var loading: Task<Void, Never>?
 
-    init(stream: String, settings: [String: String], log: PlaybackLog) throws {
+    init(stream: String, title: String, settings: [String: String], log: PlaybackLog) throws {
         let player = try LuxPlayer()
         for (key, value) in settings {
             do {
@@ -41,11 +42,12 @@ final class PlaybackSession {
         self.log = log
         density = presentation.density
         remote = LuxRemoteController(model: model, player: player)
+        nowPlaying = LuxNowPlaying(player: player, metadata: LuxNowPlayingMetadata(title: title))
         report = PlaybackReport(stream: stream)
         report.save()
     }
 
-    func start(_ url: String, autoplay: Bool) {
+    func start(_ url: String, autoplay: Bool, loop: Bool) {
         let stream = player.events
         events = Task { [weak self] in
             for await event in stream {
@@ -55,6 +57,7 @@ final class PlaybackSession {
         log.add("load \(url)")
         loading = Task { [weak self, player] in
             do {
+                try player.setLoop(loop)
                 try await player.load(url)
                 if autoplay {
                     try await player.play()
@@ -72,6 +75,7 @@ final class PlaybackSession {
     func close() {
         events?.cancel()
         loading?.cancel()
+        nowPlaying?.invalidate()
         ui.close()
         do {
             try player.close()

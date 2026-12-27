@@ -417,24 +417,24 @@ Start of the break in seconds on the stream timeline.
 
 Duration of the break in seconds.
 
-## `LuxInterstitialAdBreak`
+## `LuxServerGuidedAdBreak`
 
 One server-guided ad break passed to `setServerGuidedAdBreaks`, which plays in place of or between content, with the
 optional fields of `LuxAdBreakRules`.
 
-## `LuxInterstitialAdBreak.id`
+## `LuxServerGuidedAdBreak.id`
 
 Identifier of the break.
 
-## `LuxInterstitialAdBreak.contentStart`
+## `LuxServerGuidedAdBreak.contentStart`
 
 Content position in seconds where the break starts.
 
-## `LuxInterstitialAdBreak.duration`
+## `LuxServerGuidedAdBreak.duration`
 
 Duration of the ad media in seconds.
 
-## `LuxInterstitialAdBreak.resumeOffset`
+## `LuxServerGuidedAdBreak.resumeOffset`
 
 Seconds of content that the break replaces. When absent, the break replaces its own duration of content, and 0
 inserts it without replacing any.
@@ -1075,11 +1075,13 @@ Whether the playhead is at the live edge. False when the presentation is not liv
 
 ## `LuxPlayer.liveLatency`
 
-Distance in seconds from the playhead to the live edge. `NaN` when the presentation is not live.
+Distance in seconds from the playhead to the live edge. For a DASH stream whose segments can be fetched before they
+are complete, the distance is measured from the synchronised wall clock. `NaN` when the presentation is not live.
 
 ## `LuxPlayer.targetLatency`
 
-Distance in seconds from the live position to the live edge. `NaN` when the presentation is not live. Read-only; the
+Distance in seconds from the live position to the live edge, or to the synchronised wall clock where `liveLatency` is
+measured from it. `NaN` when the presentation is not live. Read-only; the
 `live.target_latency_ms` setting changes it for the next load.
 
 ## `LuxPlayer.contentTime`
