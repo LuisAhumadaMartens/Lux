@@ -1435,7 +1435,7 @@ void ReduceWarning(UiState& next, const Input& input) {
              warned != nullptr && !Is<playback::Idle>(next.playback) &&
              !Is<playback::Error>(next.playback)) {
     next.warning =
-        PlaybackWarning{.code = warned->code, .sequence = next.next_warning++};
+        PlaybackWarning{.detail = *warned, .sequence = next.next_warning++};
   }
 }
 

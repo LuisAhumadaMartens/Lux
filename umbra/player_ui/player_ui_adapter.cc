@@ -376,7 +376,9 @@ PlayerUiAdapter::PlayerUiAdapter(player::Player& player) : player_(player) {
   Forward<player::ErrorEvent>(ui::PlayerSignal::kError);
   subscriptions_.push_back(player_.AddEventListener<player::WarningEvent>(
       [this](const player::WarningEvent& event) {
-        warning_ = event.detail.code;
+        warning_ = ui::PlaybackWarned{.code = event.detail.code,
+                                      .severity = event.detail.severity,
+                                      .retryable = event.detail.retryable};
         Signal(ui::PlayerSignal::kWarning);
       }));
   Forward<player::AudioTrackAddEvent>(ui::PlayerSignal::kTracksChanged);

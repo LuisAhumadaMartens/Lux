@@ -148,9 +148,6 @@ struct PlaybackEnded {};
 struct PlaybackFailed {
   base::ErrorCode code = base::ErrorCode::kPlayerInternal;
 };
-struct PlaybackWarned {
-  base::ErrorCode code = base::ErrorCode::kPlayerInternal;
-};
 struct PlayRejected {};
 struct PresentationChanged {
   PresentationMode mode = PresentationMode::kInline;

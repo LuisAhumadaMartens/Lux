@@ -135,10 +135,12 @@ TEST(SectionJsonTest, ModesCarryAWarningOnlyWhileItStands) {
   EXPECT_EQ(
       SectionToJson(*harness.Snapshot(), Section::kModes).find(R"("warning")"),
       std::string::npos);
-  harness.Send(PlaybackWarned{.code = base::ErrorCode::kCapabilityChanged});
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kSourceReadFailed,
+                              .severity = base::ErrorSeverity::kDegraded,
+                              .retryable = true});
   const std::string json = SectionToJson(*harness.Snapshot(), Section::kModes);
   const std::string expected =
-      R"("warning":{"code":4004,"severity":"degraded","retryable":true,)"
+      R"("warning":{"code":1009,"severity":"degraded","retryable":true,)"
       R"("sequence":)" +
       std::to_string(harness.Snapshot()->modes.warning->sequence) + "}";
   EXPECT_NE(json.find(expected), std::string::npos) << json;

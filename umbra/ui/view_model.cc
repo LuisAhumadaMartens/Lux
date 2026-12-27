@@ -42,12 +42,9 @@ std::optional<WarningNotice> WarningOf(const UiState& state) {
   if (!state.warning) {
     return std::nullopt;
   }
-  const base::ErrorCatalogueEntry* entry = base::FindError(state.warning->code);
-  return WarningNotice{.code = state.warning->code,
-                       .severity = entry == nullptr
-                                       ? base::ErrorSeverity::kDegraded
-                                       : entry->severity,
-                       .retryable = entry != nullptr && entry->retryable,
+  return WarningNotice{.code = state.warning->detail.code,
+                       .severity = state.warning->detail.severity,
+                       .retryable = state.warning->detail.retryable,
                        .sequence = state.warning->sequence};
 }
 

@@ -236,7 +236,9 @@ EngineEvent RandomEvent(Rng& rng) {
                                     : PresentationMode::kPictureInPicture,
           .available = rng.Below(3) != 0};
     case 27:
-      return PlaybackWarned{.code = base::ErrorCode::kDecoderFallback};
+      return PlaybackWarned{.code = base::ErrorCode::kDecoderFallback,
+                            .severity = base::ErrorSeverity::kDegraded,
+                            .retryable = false};
     default:
       return AdBreakEnded{};
   }

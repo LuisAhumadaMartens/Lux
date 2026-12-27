@@ -206,7 +206,7 @@ struct AnimationStart {
 };
 
 struct PlaybackWarning {
-  base::ErrorCode code = base::ErrorCode::kPlayerInternal;
+  PlaybackWarned detail;
   std::uint64_t sequence = 0;
   friend bool operator==(const PlaybackWarning&,
                          const PlaybackWarning&) = default;

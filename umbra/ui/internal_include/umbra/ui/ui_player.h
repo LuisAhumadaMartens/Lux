@@ -53,7 +53,7 @@ struct PlayerSample {
   double rate = 1;
   double resample_ratio = 1;
   std::optional<base::ErrorCode> error;
-  std::optional<base::ErrorCode> warning;
+  std::optional<PlaybackWarned> warning;
   std::optional<PictureGeometry> picture;
 };
 

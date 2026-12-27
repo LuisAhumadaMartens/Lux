@@ -58,8 +58,8 @@ depends on both `umbra::ui` and `umbra::player`. Both are built when `LUX_BUILD_
 rejected as not allowed or not supported raises `kPlayRejected`; an aborted one raises nothing, because the pause
 that aborted it raises `kPause`. `Player` does not expose a resample ratio, so the adapter reports 1. The adapter fills
 the sample's picture from the player's internal accessor, and forwards the `resize` event as `kResize` so that the
-driver samples it when the size changes. It forwards the `warning` event as `kWarning` and keeps the warning's catalogue
-code for the sample until the next `loadstart` or `emptied`.
+driver samples it when the size changes. It forwards the `warning` event as `kWarning` and keeps its code, severity
+and retry flag for the sample until the next `loadstart` or `emptied`.
 
 ### Picture geometry
 
@@ -108,7 +108,7 @@ The driver turns a signal into engine events for the machine.
 | `kProgress` | Changed ranges |
 | `kEnded` | `PlaybackEnded` |
 | `kError` | `PlaybackFailed{code}` |
-| `kWarning` | `PlaybackWarned{code}`, when the sample carries a warning |
+| `kWarning` | `PlaybackWarned`, when the sample carries a warning |
 | `kTracksChanged` | `SetMenu`, when the menu differs |
 | `kPlayRejected` | `PlayRejected` |
 
@@ -127,7 +127,8 @@ sent; an ad's picture is sent again when a new break has cleared its latch). The
 
 A driver can be created over a player in any state. It reads one sample and dispatches, in order: `LoadStarted`
 when a source is set; the media events and ranges; the menu; then `PlaybackFailed` when there is an error, or
-otherwise `PlaybackWarned{code}` when the sample carries a warning, `CanPlay` when playback can start, `PlaybackStarted` when it can start and is not paused, `Seeking` or
+otherwise `PlaybackWarned` when the sample carries a warning, `CanPlay` when playback can start, `PlaybackStarted`
+when it can start and is not paused, `Seeking` or
 `Seeked{position}`, and `PlaybackEnded` when ended. A player that is not paused but cannot play yet shows as
 loading until its `canplay` or `playing` event arrives.
 
@@ -448,7 +449,7 @@ direction) and `video_fit` (`contain`, `cover` or `stretch`, the value of `ui.vi
 booleans. A true value means right to left. A renderer that draws the picture itself applies `video_fit`; the layout
 of captions and controls does not depend on it, because they sit in the player box and not in the cropped picture.
 `warning` is present only while a warning notice stands: `{code, severity, retryable, sequence}`, where
-`severity` is the catalogue severity (`recoverable`, `degraded` or `fatal`) and `sequence` grows by one for every
+`severity` is the severity reported by the warning event (`recoverable`, `degraded` or `fatal`) and `sequence` grows by one for every
 warning, so a renderer can tell a repeated warning from the one it already presented. The notice holds the latest
 warning of the current load. It appears only while a source is loaded and playback has not failed, and a new load, a
 cleared source or a fatal error removes it. Whether and how a warning is shown is left to the renderer and its theme

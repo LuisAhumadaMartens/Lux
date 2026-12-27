@@ -176,7 +176,10 @@ TEST_F(UiDriverTest, AttachReproducesALoadedPausedPlayer) {
 TEST_F(UiDriverTest, APlayerWarningBecomesTheWarningNotice) {
   Create();
   StartPlaying();
-  player_.sample.warning = base::ErrorCode::kDecoderFallback;
+  player_.sample.warning =
+      PlaybackWarned{.code = base::ErrorCode::kDecoderFallback,
+                     .severity = base::ErrorSeverity::kDegraded,
+                     .retryable = false};
   player_.Emit(PlayerSignal::kWarning);
   const auto snapshot = driver_->TakeSnapshot();
   ASSERT_TRUE(snapshot->modes.warning.has_value());
@@ -195,7 +198,10 @@ TEST_F(UiDriverTest, AttachReproducesTheWarningOfAPlayingPlayer) {
   player_.sample.has_source = true;
   player_.sample.can_play = true;
   player_.sample.paused = false;
-  player_.sample.warning = base::ErrorCode::kCapabilityChanged;
+  player_.sample.warning =
+      PlaybackWarned{.code = base::ErrorCode::kCapabilityChanged,
+                     .severity = base::ErrorSeverity::kDegraded,
+                     .retryable = true};
   Create();
   const auto snapshot = driver_->TakeSnapshot();
   ASSERT_TRUE(snapshot->modes.warning.has_value());
@@ -206,7 +212,10 @@ TEST_F(UiDriverTest, AttachReproducesTheWarningOfAPlayingPlayer) {
 TEST_F(UiDriverTest, AttachShowsTheErrorAndNotTheWarningOfAFailedPlayer) {
   player_.sample.has_source = true;
   player_.sample.error = base::ErrorCode::kNetworkTimeout;
-  player_.sample.warning = base::ErrorCode::kCapabilityChanged;
+  player_.sample.warning =
+      PlaybackWarned{.code = base::ErrorCode::kCapabilityChanged,
+                     .severity = base::ErrorSeverity::kDegraded,
+                     .retryable = true};
   Create();
   const auto snapshot = driver_->TakeSnapshot();
   EXPECT_TRUE(snapshot->modes.error.has_value());
