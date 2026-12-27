@@ -414,6 +414,11 @@ lookup, live duration, and a scripted HLS TS segment fetched through the fake
 transport and delivered through `SampleSink`. The discontinuity tests parse
 their playlists with `ParseHlsPlaylist`, so the source sees the presentation
 that the parser builds, and one of them checks that every segment is requested.
+The sliding HLS playback test runs a six-segment MPEG-TS window through the
+playback state machine for 200 window advances on a fake clock. It checks
+audio and video output from the modelled port every 250 ms, rejects stalls and
+errors, and checks that the player reports each new window. The generated
+`hls-live-simulator-generated` asset checks the final playlist snapshot separately.
 Two tests serve an fMP4 segment whose video track starts with an empty edit and
 whose audio track has none, once from a media playlist and once through a
 multivariant playlist, and check that the first video sample keeps its 21 ms delay

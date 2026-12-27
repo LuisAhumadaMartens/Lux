@@ -1336,8 +1336,8 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
     exempt_macos_jobs = frozenset({("ci.yml", "tokens_swift"),
                                   ("web-conformance.yml", "browsers")})
     label_aware_workflows = frozenset({
-        "ad-matrix.yml", "android.yml", "apple-cxx-probe.yml", "apple.yml", "ci.yml", "dependency-scan.yml",
-        "fuzz-continuous.yml", "live-acceptance.yml", "release-themes.yml", "vast-corpus.yml",
+        "ad-matrix.yml", "android.yml", "apple-cxx-probe.yml", "apple.yml", "ci.yml",
+        "dash-validator.yml", "dependency-scan.yml", "fuzz-continuous.yml", "live-acceptance.yml", "release-themes.yml", "vast-corpus.yml",
         "web-conformance.yml"})
     per_commit_workflows = frozenset({"codeql.yml"})
     pull_request_only_workflows = frozenset({"cancel-closed-pr.yml"})

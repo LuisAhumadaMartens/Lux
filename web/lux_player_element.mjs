@@ -1025,7 +1025,7 @@ export class LuxPlayerElement extends HTMLElement {
   #statsExtras = {};
   #labels = { ...DEFAULT_LABELS };
   #configuredLabels = new Set();
-  #reportedPictureInPicture = false;
+  #reportedPresentationAvailability = new Map();
   #statsOn = false;
   #announced = 0;
   #playheadFrame = null;
@@ -1065,10 +1065,12 @@ export class LuxPlayerElement extends HTMLElement {
   #environmentWatch = null;
   #environmentListener = () => {
     this.#reportEnvironment();
+    this.#reportFullscreenAvailability();
     this.#glass?.refresh();
   };
   #frameListener = (event) => this.#applyFrame(event.detail);
   #effectListener = (event) => this.#onEffect(event.detail);
+  #fullscreenModeListener = () => this.#reportFullscreenAvailability();
   #tick = () => {
     this.#playheadFrame = null;
     this.#paintSeek();
@@ -1439,6 +1441,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#rememberAdEvent(event);
     const forwarded = this.#forwardAdEvent(this.#ui, event);
     this.#presentationController.updateAdBreak();
+    this.#reportFullscreenAvailability();
     return forwarded;
   }
 
@@ -1774,7 +1777,7 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     const queries = typeof globalThis.matchMedia === "function"
-      ? CONTEXT_QUERIES.map((query) => globalThis.matchMedia(query))
+      ? [...CONTEXT_QUERIES, "(pointer: coarse)"].map((query) => globalThis.matchMedia(query))
       : [];
     for (const query of queries) {
       query.addEventListener("change", this.#environmentListener);
@@ -1938,19 +1941,21 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     this.#ui = ui;
-    this.#reportedPictureInPicture = false;
+    this.#reportedPresentationAvailability.clear();
     this.#layout = layout;
     this.#uiRtl = rtl;
     this.#sections = {};
     this.#announced = 0;
     ui.addEventListener("frame", this.#frameListener);
     ui.addEventListener("effect", this.#effectListener);
+    ui.addEventListener("fullscreenmodechange", this.#fullscreenModeListener);
     this.#presentationController.attach();
     this.#observeLayout();
     this.#root.setAttribute("data-layout", layout);
     this.#createCaptionLayer();
     this.#restoreControls(ui);
     this.#restoreAdBreak(ui);
+    this.#reportFullscreenAvailability();
     this.#watchEnvironment();
     this.#reportEnvironment();
     this.#applyFrame(ui.takeFrame());
@@ -2171,6 +2176,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#disposeCaptionLayer();
     ui.removeEventListener("frame", this.#frameListener);
     ui.removeEventListener("effect", this.#effectListener);
+    ui.removeEventListener("fullscreenmodechange", this.#fullscreenModeListener);
     this.#presentationController.detach();
     this.#layoutObserver?.disconnect();
     this.#layoutObserver = null;
@@ -2356,6 +2362,9 @@ export class LuxPlayerElement extends HTMLElement {
     seekbar.addEventListener("pointercancel", (event) => this.#onSeekPointerCancel(event));
     seekbar.addEventListener("lostpointercapture", (event) => this.#onSeekPointerCancel(event));
     seek.addEventListener("input", () => this.#send("SEEK_TO_FRACTION", { value: clamp(Number(seek.value), 0, 1) }));
+    for (const event of ["loadedmetadata", "resize"]) {
+      video.addEventListener(event, () => this.#reportFullscreenAvailability());
+    }
     this.#presentationController = new PresentationController({
       host: this,
       frame,
@@ -2567,6 +2576,7 @@ export class LuxPlayerElement extends HTMLElement {
 
   #renderModes() {
     this.#presentationController.updateAdBreak();
+    this.#reportFullscreenAvailability();
     const parts = this.#parts;
     const modes = this.#sections.modes;
     if (modes === undefined || this.#fault !== null) {
@@ -2734,7 +2744,7 @@ export class LuxPlayerElement extends HTMLElement {
   #updateControl(entry, item) {
     const node = entry.node;
     const label = this.#label(item.label_key);
-    node.hidden = !item.visible || (item.name === "fullscreen" && this.#presentationController.fullscreenMode === null);
+    node.hidden = !item.visible;
     node.setAttribute("data-control-id", String(item.control_id));
     const labelled = entry.input ?? node;
     labelled.setAttribute("data-control-id", String(item.control_id));
@@ -3092,12 +3102,6 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     const entry = this.#controlNodes.get(target);
-    if (target === "fullscreen" && this.#presentationController.fullscreenMode === null) {
-      const edge = this.#sections.focus.edges.find(({ id }) => id === target);
-      const horizontal = this.#parts.controls.dir === "rtl" ? edge?.left ?? edge?.right : edge?.right ?? edge?.left;
-      this.#focusSharedControl(horizontal ?? edge?.up);
-      return;
-    }
     if (entry === undefined || entry.node.hidden) {
       return;
     }
@@ -3157,13 +3161,18 @@ export class LuxPlayerElement extends HTMLElement {
     return Promise.resolve(request.call(this, options));
   }
 
-  #reportPictureInPicture(available) {
-    if (this.#ui === null || this.#reportedPictureInPicture === available) {
+  #reportFullscreenAvailability() {
+    this.#reportPresentationAvailability("FULLSCREEN", this.fullscreenMode !== null);
+  }
+
+  #reportPresentationAvailability(mode, available) {
+    const ui = this.#ui;
+    if (ui === null || this.#reportedPresentationAvailability.get(mode) === available) {
       return;
     }
-    this.#reportedPictureInPicture = available;
+    this.#reportedPresentationAvailability.set(mode, available);
     try {
-      this.#ui.reportPresentationAvailable?.("PICTURE_IN_PICTURE", available);
+      ui.reportPresentationAvailable?.(mode, available);
     } catch (error) {
       this.#reportUiError(error);
     }
@@ -3375,34 +3384,6 @@ export class LuxPlayerElement extends HTMLElement {
     return true;
   }
 
-  #focusSharedControl(name) {
-    const control = this.#sections.controls?.items.find((item) => item.name === name && item.focusable);
-    if (control !== undefined) {
-      this.#send("FOCUS_CONTROL", { argument: control.control_id });
-    }
-  }
-
-  #skipUnavailableFullscreen(target, key) {
-    const focus = this.#sections.focus;
-    if (this.#presentationController.fullscreenMode !== null || this.#sections.menu?.open || !focus?.edges) {
-      return false;
-    }
-    if (this.#layout !== "tv" && this.#sections.modes?.ad.active
-      && this.#setting("ads.ui.keyboard_shortcuts_during_ads") !== "all") {
-      return false;
-    }
-    const direction = key.slice("Arrow".length).toLowerCase();
-    const current = target.matches?.(":focus-visible") ? target.getAttribute("data-control") : null;
-    const edge = focus.edges.find(({ id }) => id === (current ?? focus.target));
-    if (edge?.[direction] !== "fullscreen") {
-      return false;
-    }
-    const fullscreen = focus.edges.find(({ id }) => id === "fullscreen");
-    const forward = this.#parts.controls.dir === "rtl" ? "left" : "right";
-    this.#focusSharedControl(fullscreen?.[direction === "down" ? forward : direction]);
-    return true;
-  }
-
   #onKeyUp(event) {
     if (event.key === " " && this.#swallowSpaceKeyUp) {
       this.#swallowSpaceKeyUp = false;
@@ -3463,10 +3444,7 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     const shortcuts = this.#shortcutsEnabled();
-    if (direction !== undefined && (
-      (this.#canNavigateCustomChrome() && this.#onTvChromeArrow(target, key))
-      || ((tv || shortcuts) && this.#skipUnavailableFullscreen(target, key))
-    )) {
+    if (direction !== undefined && this.#canNavigateCustomChrome() && this.#onTvChromeArrow(target, key)) {
       event.preventDefault();
       return;
     }
@@ -3548,7 +3526,8 @@ export class LuxPlayerElement extends HTMLElement {
     this.#root.setAttribute("aria-label", this.#labels.player);
     const presentation = this.#presentationController;
     presentation.refresh();
-    this.#reportPictureInPicture(player !== null && presentation.pictureInPictureAvailable);
+    this.#reportFullscreenAvailability();
+    this.#reportPresentationAvailability("PICTURE_IN_PICTURE", player !== null && presentation.pictureInPictureAvailable);
     parts.statsButton.setAttribute("aria-label", this.#labels.stats);
     parts.statsButton.setAttribute("aria-pressed", String(this.#statsOn));
     this.#setIcon(parts.statsButton.firstChild, CHROME_ICONS.stats);
