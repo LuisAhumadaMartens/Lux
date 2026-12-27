@@ -119,6 +119,7 @@ struct StreamConfig {
 struct SyncSettings {
   int32_t frame_drop_lateness_percent = 100;
   int32_t audio_offset_ms = 0;
+  int64_t keyframe_skip_lag_ms = 500;
 };
 
 enum class DisplayRateMatch : uint8_t {

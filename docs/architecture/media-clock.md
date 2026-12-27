@@ -262,7 +262,12 @@ audio-only and video-only timing, offsets in both directions, a decoder that
 delivers frames late while the sink keeps receiving whole reads, and a seeded
 property test that `currentTime` never decreases across latency changes, pauses,
 resumes and underruns, and silence insertion, trimming and aligned start after
-seeks. The ten-minute MP4, TS and WebM matrix on macOS and Linux
+seeks. `ReferenceKeyframeSkipTest` drives audio and video on the fake clock and
+decoder: a lag 1 microsecond beyond the threshold discards the samples before
+the next keyframe, a lag equal to it decodes every sample, a larger configured
+threshold is honoured and a seek ends a skip; in each case video resumes at the
+keyframe's timestamp while every audio read is filled and the clock advances by
+the elapsed time. The ten-minute MP4, TS and WebM matrix on macOS and Linux
 remains the job of the weekly sync harness.
 
 ## Cadence and frame selection
@@ -286,7 +291,31 @@ it is full. This accounts for frames that were never presented, but does not
 provide backpressure: early frames can still be lost when decoding outruns
 presentation.
 
-These components provide the clock, cadence and late-frame policy. The
-vsync deadline source and the decoder keyframe-skip request remain integration
-points for the full reference-player path. Platform present timing is also needed before desktop
+## Keyframe skip
+
+When the reference player decodes a video frame while its clock runs, it
+measures the lag as the clock time minus the frame's presentation time. A lag
+greater than `SyncSettings::keyframe_skip_lag_ms`, the value of
+`playback.sync.keyframe_skip_lag_ms` (500 ms by default), starts a keyframe skip
+for that track. A lag at or below the threshold leaves the frame to the
+late-frame policy above.
+
+During a skip the player keeps granting video samples but discards every
+encoded sample before the next keyframe instead of writing it to the decoder,
+and counts each one as a dropped frame. The first keyframe, or the first sample
+that carries a configuration change, ends the skip: it and the samples after it
+in the same write reach the decoder, and video resumes at that keyframe. Frames
+already in the decoder when the skip began still arrive and follow the
+late-frame policy, but cannot start another skip, because the lag is checked
+again only from a frame at or after the resumed keyframe. A keyframe that is
+itself more than the threshold behind starts the next skip. The decoder is not
+flushed, since a flush belongs to a seek ticket. A seek or a flush ends a skip
+in progress.
+
+Only video samples are discarded. Audio grants, decoding and sink consumption
+carry on, so the audio clock advances through the catch-up without a gap.
+
+These components provide the clock, cadence, late-frame policy and keyframe
+skip. The vsync deadline source remains an integration point for the full
+reference-player path. Platform present timing is also needed before desktop
 display resampling can be enabled, as ADR-0024 and ADR-0030 specify.
