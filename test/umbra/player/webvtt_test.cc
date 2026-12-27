@@ -303,6 +303,38 @@ TEST(WebVttTest, MatroskaBlockMatchesTheSameCueInAFile) {
   ExpectSameCue(actual.cues.front(), expected.cues.front());
 }
 
+TEST(WebVttTest, WarningsNameTheFirstLineOfTheRejectedBlock) {
+  for (const std::string_view document :
+       {"WEBVTT\n\nbad --> timing\ntext\n\n",
+        "WEBVTT\n\nbad --> timing\ntext\n00:01.000 --> 00:02.000\nkept\n",
+        "WEBVTT\n\nbad --> timing\ntext", "WEBVTT\n\nbad --> timing\n"}) {
+    const WebVttResult result = WebVttParser::Parse(document);
+
+    ASSERT_EQ(result.warnings.size(), 1U) << document;
+    EXPECT_EQ(result.warnings.front().line, 3U) << document;
+  }
+}
+
+TEST(WebVttTest, LimitWarningsNameTheOffendingLine) {
+  WebVttOptions options;
+  options.max_cue_text_bytes = 8;
+  options.max_line_bytes = 40;
+
+  const WebVttResult header = WebVttParser::Parse(
+      "WEBVTT\nheader metadata\n\n00:01.000 --> 00:02.000\nkept\n", options);
+  const WebVttResult block = WebVttParser::Parse(
+      "WEBVTT\n\n00:01.000 --> 00:02.000\n"
+      "a line of thirty characters...\n",
+      options);
+
+  ASSERT_EQ(header.warnings.size(), 1U);
+  EXPECT_EQ(header.warnings.front().reason, "header metadata limit exceeded");
+  EXPECT_EQ(header.warnings.front().line, 2U);
+  ASSERT_FALSE(block.warnings.empty());
+  EXPECT_EQ(block.warnings.front().reason, "block exceeds configured limit");
+  EXPECT_EQ(block.warnings.front().line, 4U);
+}
+
 TEST(WebVttTest, MatroskaBlockAcceptsEveryLineTerminator) {
   for (const std::string_view block :
        {"id\nline:0\na\nb", "id\r\nline:0\r\na\r\nb\r\n",
