@@ -15,7 +15,7 @@ Third-party works are credited on the generated
 |------|--------|-----------|---------------|
 | `download` | A file fetched from one of its `urls`, tried in order. | `sha256` and `size` are required and checked while downloading and on every cache hit. | Blocking tests, once fetched. |
 | `generated` | A committed FFmpeg `lavfi` script in [`generators/`](generators/). | The output is probed with `ffprobe` against `expected` (codecs, profile and level, dimensions, frame rate, frame count, sample rate, channels, duration). DASH generators write an MPD and its sibling segments; the cache retains the complete generated directory. Encoder versions change the bytes, so no digest is pinned. | Blocking tests, offline. |
-| `remote` | A public HLS or DASH presentation streamed from its publisher. | The `urls` must answer with an HLS playlist or a DASH MPD. Live and moving content has no fixed digest or duration. | The **Probe remote conformance vectors** job only. |
+| `remote` | A public HLS or DASH presentation streamed from its publisher. | The `urls` must answer with an HLS playlist or a DASH MPD. Live and moving content has no fixed digest or duration. | **Apple HLS playback** probes HLS. **Probe remote conformance vectors** probes DASH. |
 
 ## Manifest format
 
@@ -345,6 +345,20 @@ The `conformance.apple_hls.<id>` tests carry the `conformance`, `network`, and `
 eight minutes. The tests skip with exit status 77 in offline mode or when the master playlist fetch exhausts its
 network retries. Playback failures include the variant and its audio group in the report.
 
+The weekly and manually dispatched [Apple HLS workflow](../../.github/workflows/apple-hls.yml) also plays the
+original TS, fMP4, AVC/HEVC and 16:9 masters from startup to the natural `ended` event. Each run checks the
+expected ten- or thirty-minute duration and confirms that both sinks receive output near the start and end.
+The video sink must also present a change in automatic video quality. The 16:9 alternate audio ends about ten
+seconds before video, so its audio tail check
+allows an eleven-second difference. This master selects its alternate audio before releasing the startup
+video choice to automatic selection. The checker matches rendered audio to its rendition before and after
+a presented video switch. The three advanced masters each offer separate codec-specific audio groups with
+one track per group. The short variant suite exercises those groups independently.
+
+The workflow retains the scenario, player diagnostics, presentation log and JSON result for each master
+under `full/<asset-id>/` in the evidence artefact, including logs from playback failures. Each master has
+a 45-minute limit.
+
 ## Quality switches on published vectors
 
 The two `quality_switch` cases stream a bounded prefix of each vector in the scheduled Apple HLS and DASH jobs.
@@ -403,8 +417,10 @@ fails unless the CTest label selection equals `assets.py list --tags`.
   `http.server` fixture, no real network) with PyYAML parity required, and
   generates and verifies every synthetic clip with `LUX_ASSET_OFFLINE=1`,
   then fails unless a second run serves every clip from the cache.
-- **Apple HLS playback** builds the player on Linux and runs the `conformance.apple_hls` tests weekly and on demand.
-- **Probe remote conformance vectors** runs on full CI and probes the remote streams and every download URL, then
+- **Apple HLS playback** runs weekly and on demand outside `ci-ok`. It reports availability for every published
+  HLS entry in the job summary. An independent job builds the player on Linux and runs the
+  `conformance.apple_hls` playback tests.
+- **Probe remote conformance vectors** runs on full CI and probes the remote DASH streams and every download URL, then
   downloads and probes the downloads of up to 16 MiB. A failure reports an outage or link rot and fails `ci-ok`.
 
 ## Evidence tests

@@ -13,10 +13,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  availability:
+    name: Probe published HLS streams
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Report availability
+        shell: bash
+        run: |
+          python3 tools/conformance/assets.py probe --kind remote --tags hls \
+            | sed 's/^/- /' | tee -a "$GITHUB_STEP_SUMMARY"
+
   playback:
     name: Play the Apple HLS examples
     runs-on: ubuntu-26.04
-    timeout-minutes: 90
+    timeout-minutes: 270
     env:
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg
       VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,read
@@ -52,11 +67,23 @@ jobs:
       - name: Configure an optimised build
         run: cmake --preset release -DLUX_CONFORMANCE_ASSETS=ON
       - name: Build the command-line player
+        id: build_player
         run: cmake --build --preset release --target lux-cli
       - name: Play every variant of the Apple examples
         env:
           LUX_CONFORMANCE_KEEP: ${{ runner.temp }}/apple-hls-evidence
         run: ctest --preset release -R '^conformance[.]apple_hls[.]' --output-on-failure
+      - name: Play the original masters to the end
+        if: "!cancelled() && steps.build_player.outcome == 'success'"
+        env:
+          LUX_CONFORMANCE_KEEP: ${{ runner.temp }}/apple-hls-evidence
+        run: |
+          status=0
+          for asset in apple-bipbop-advanced-fmp4-hls apple-bipbop-advanced-ts-hls apple-bipbop-advanced-hls apple-bipbop-basic-16x9-hls; do
+            python3 tools/conformance/apple_hls_playback.py build/release/antumbra/apps/lux-cli/lux-cli \
+              "$asset" --full-output "$LUX_CONFORMANCE_KEEP/full/$asset" || status=1
+          done
+          exit "$status"
       - name: Upload the evidence logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

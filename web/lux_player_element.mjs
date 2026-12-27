@@ -1039,6 +1039,7 @@ export class LuxPlayerElement extends HTMLElement {
   #presentationController = null;
   #layoutObserver = null;
   #fitFrame = null;
+  #captionsResized = false;
   #adBreak = null;
   #adFocusReturn = null;
   #menuKey = "";
@@ -1050,6 +1051,7 @@ export class LuxPlayerElement extends HTMLElement {
   #timeCells = null;
   #timeProbe = null;
   #timeObserver = null;
+  #timeFrame = null;
   #themeLayout = null;
   #themeSheet = null;
   #themeFonts = new ThemeFonts();
@@ -1106,14 +1108,28 @@ export class LuxPlayerElement extends HTMLElement {
     this.#syncPlayheadLoop();
     this.#render();
     this.#remeasureTimeCells();
-    this.#timeObserver = new ResizeObserver(() => this.#remeasureTimeCells());
-    this.#timeObserver.observe(this.#timeProbe);
+    this.#timeObserver = new ResizeObserver(() => {
+      if (this.#timeFrame === null) {
+        this.#timeFrame = globalThis.requestAnimationFrame(() => {
+          this.#timeFrame = null;
+          this.#remeasureTimeCells();
+        });
+      }
+    });
+    this.#timeFrame = globalThis.requestAnimationFrame(() => {
+      this.#timeFrame = null;
+      this.#timeObserver.observe(this.#timeProbe);
+    });
   }
 
   disconnectedCallback() {
     this.#connected = false;
     this.#timeObserver?.disconnect();
     this.#timeObserver = null;
+    if (this.#timeFrame !== null) {
+      globalThis.cancelAnimationFrame(this.#timeFrame);
+      this.#timeFrame = null;
+    }
     this.#syncInheritedFontWatch();
     this.#themeFonts.suspend();
     this.#unwatchEnvironment();
@@ -2016,7 +2032,7 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     this.#captionLayer = new CaptionLayer(this.#parts.captions, {
-      source, occupiedRects: () => this.#captionObstacles(), reduceMotion: () => this.#reducesMotion(),
+      source, observeResize: false, occupiedRects: () => this.#captionObstacles(), reduceMotion: () => this.#reducesMotion(),
     });
     this.#syncCaptions();
     this.#syncCaptionMirror();
@@ -2164,6 +2180,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#presentationController.detach();
     this.#layoutObserver?.disconnect();
     this.#layoutObserver = null;
+    this.#captionsResized = false;
     if (this.#fitFrame !== null) {
       globalThis.cancelAnimationFrame?.(this.#fitFrame);
       this.#fitFrame = null;
@@ -2620,15 +2637,20 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     this.#layoutObserver?.disconnect();
-    this.#layoutObserver = new globalThis.ResizeObserver(() => this.#scheduleFit());
-    for (const node of [this, this.#parts.controls, this.#root, this.#parts.time, this.#parts.timeSecondary,
-      this.#parts.statsButton]) {
-      this.#layoutObserver.observe(node);
-    }
+    this.#layoutObserver = new globalThis.ResizeObserver((entries) => {
+      this.#captionsResized ||= entries.some(({ target }) => target === this.#parts.captions);
+      this.#scheduleFit();
+    });
+    this.#fitFrame = globalThis.requestAnimationFrame(() => {
+      this.#fitFrame = null;
+      for (const node of [this, this.#root, this.#parts.controls, this.#parts.captions, this.#parts.time,
+        this.#parts.timeSecondary, this.#parts.statsButton]) {
+        this.#layoutObserver.observe(node);
+      }
+    });
   }
 
   #scheduleFit() {
-    this.#syncAdInset();
     if (this.#fitFrame !== null || typeof globalThis.requestAnimationFrame !== "function") {
       return;
     }
@@ -2637,6 +2659,10 @@ export class LuxPlayerElement extends HTMLElement {
       this.#fitThemeLayout();
       this.#syncAdInset();
       this.#syncCaptions();
+      if (this.#captionsResized) {
+        this.#captionsResized = false;
+        this.#captionLayer?.relayout();
+      }
     });
   }
 
