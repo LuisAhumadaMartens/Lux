@@ -1042,6 +1042,30 @@ test(`${browserName} dismisses settings menus when tabbing to another control`, 
   }
 });
 
+test(`${browserName} attaches TV controls during a host resize notification`, { skip: skipDesktop }, async () => {
+  const { page, failures, close } = await openEngine({ "ui.spatial_navigation": "on" }, "/mse/hls-fmp4.m3u8");
+  try {
+    await ready(page);
+    await fixture(page, async ({ element, player }) => {
+      element.detachPlayer();
+      await new Promise((resolve) => {
+        const observer = new ResizeObserver(() => {
+          observer.disconnect();
+          element.player = player;
+          requestAnimationFrame(() => requestAnimationFrame(resolve));
+        });
+        observer.observe(element);
+      });
+    });
+    await ready(page);
+    assert.equal(await page.locator("lux-player [part=root]").getAttribute("data-layout"), "tv");
+    assert.deepEqual(await fixture(page, ({ errors }) => errors), []);
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
 test(`${browserName} changes RTL bar direction live and follows its physical focus edges`, { skip: skipDesktop }, async () => {
   const { page, failures, close } = await openEngine({ "ui.spatial_navigation": "on" }, "/hls/master.m3u8", undefined, {
     contextOptions: { locale: "ar-EG" },

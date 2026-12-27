@@ -1373,11 +1373,13 @@ test("the captions layer paints cues only while a text track is showing and keep
     const raised = await geometry();
     assert.ok(raised.cue <= raised.controls + 1);
     await update(page, { modes: { chrome_visible: false } });
-    await page.waitForFunction(() => {
+    await fixture(page, ({ element }) => { element.style.width = "480px"; });
+    await page.waitForFunction((previousBottom) => {
       const root = globalThis.fixture.element.shadowRoot;
       const cue = root.querySelector("[data-caption-cue]").getBoundingClientRect().bottom;
-      return Math.abs(cue - root.querySelector("[part=captions]").getBoundingClientRect().bottom) < 0.02;
-    });
+      const frame = root.querySelector("[part=captions]").getBoundingClientRect();
+      return frame.bottom < previousBottom && Math.abs(cue - frame.bottom) < 0.02;
+    }, raised.layer);
     const resting = await fixture(page, ({ element }) => {
       const root = element.shadowRoot;
       const frame = root.querySelector("[part=captions]").getBoundingClientRect();
