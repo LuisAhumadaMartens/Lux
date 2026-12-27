@@ -83,6 +83,15 @@ std::string CapabilityMimeType(const StreamInfo& stream) {
   return absl::StrCat(media_type, "; codecs=\"", stream.codec_string, "\"");
 }
 
+[[nodiscard]] bool BridgesTheGap(const DecodedVideoFrame& held,
+                                 MediaTime next) {
+  if (!held.duration.is_finite() || held.duration <= TimeDelta::Zero()) {
+    return false;
+  }
+  const MediaTime end = held.presentation_time + held.duration;
+  return next >= end && next - end < held.duration;
+}
+
 struct DropTally {
   uint64_t frames_due = 0;
   uint64_t decode_late = 0;
@@ -599,6 +608,7 @@ class PlayerCore final : public Player,
     bool video_info_unsettled = false;
     MediaTime output_end = MediaTime::Unknown();
     MediaTime discard_before = MediaTime::Unknown();
+    std::optional<DecodedVideoFrame> before_target;
     std::optional<DecodedVideoFrame> current_frame;
     MediaTime first_presentation = MediaTime::Unknown();
     bool lead_in_planned = false;
@@ -624,6 +634,7 @@ class PlayerCore final : public Player,
   void OnDecoderEvent(uint32_t track_id, DecoderEvent event);
   static void HandleNeedsData(Track& track, const NeedsData& needs);
   void HandleVideoFrame(Track& track, DecodedVideoFrame frame);
+  void KeepVideoFrame(Track& track, DecodedVideoFrame frame);
   void HandleAudioBuffer(Track& track, const DecodedAudioBuffer& buffer);
   struct AudioSpan {
     MediaTime start = MediaTime::Unknown();
@@ -1249,9 +1260,21 @@ void PlayerCore::HandleVideoFrame(Track& track, DecodedVideoFrame frame) {
                                 : frame.presentation_time;
     if (timed ? end <= track.discard_before
               : frame.presentation_time < track.discard_before) {
+      track.before_target = std::move(frame);
       return;
     }
+    std::optional<DecodedVideoFrame> held =
+        std::exchange(track.before_target, std::nullopt);
+    if (held.has_value() && frame.presentation_time > track.discard_before &&
+        BridgesTheGap(*held, frame.presentation_time)) {
+      held->duration = frame.presentation_time - held->presentation_time;
+      KeepVideoFrame(track, std::move(*held));
+    }
   }
+  KeepVideoFrame(track, std::move(frame));
+}
+
+void PlayerCore::KeepVideoFrame(Track& track, DecodedVideoFrame frame) {
   const TimeDelta duration =
       frame.duration.is_finite() && frame.duration > TimeDelta::Zero()
           ? frame.duration
@@ -1818,6 +1841,7 @@ void PlayerCore::ResetGeneration(SeekTicket ticket, MediaTime position,
     track.output_end = MediaTime::Unknown();
     track.discard_before =
         track.frames != nullptr ? position : MediaTime::Unknown();
+    track.before_target.reset();
     track.current_frame.reset();
     track.first_presentation = MediaTime::Unknown();
     track.lead_in_planned = false;

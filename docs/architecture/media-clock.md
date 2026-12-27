@@ -147,7 +147,9 @@ for a track in the controller's `grantable` set, so the amount of decoded output
   ring (six seconds) waits in a per-track staging list on the control sequence and moves when the sink has made room.
   Nothing ahead of the clock is dropped.
 - **Seek position.** After a seek or flush, video frames before the position are discarded on arrival and do not
-  count towards a level. Audio before the position is trimmed by the continuity plan.
+  count towards a level, except the last of them when a gap shorter than its duration leaves the position between it
+  and the next frame (see [presentation flow](presentation-flow.md)). Audio before the position is trimmed by the
+  continuity plan.
 - **Expiry.** A frame that the clock has passed without a sink pull, by the lateness threshold of
   `playback.sync.frame_drop_lateness_percent` of its duration, is removed by the output poll and counted as dropped.
   A frame without a duration is judged against 100 ms. A sink that never pulls therefore cannot stop playback or the
