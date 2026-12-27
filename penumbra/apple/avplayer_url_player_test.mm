@@ -585,10 +585,12 @@ class AvPlayerInterstitialTest : public AvPlayerUrlPlayerTest {
   }
 
   void Publish() override {
-    server_->Publish("/interstitial.m3u8",
-                     "#EXTM3U\n#EXT-X-VERSION:7\n"
-                     "#EXT-X-STREAM-INF:BANDWIDTH=100000,RESOLUTION=160x90,CODECS=\"avc1.42C00C\"\n"
-                     "primary.m3u8\n");
+    server_->Publish("/interstitial.m3u8", R"(#EXTM3U
+#EXT-X-VERSION:7
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English",DEFAULT=YES,URI="audio_en/index.m3u8"
+#EXT-X-STREAM-INF:BANDWIDTH=100000,CODECS="avc1.42C00C,mp4a.40.2",AUDIO="aud"
+primary.m3u8
+)");
     const std::string asset = server_->BaseUrl() + "/video_high/index.m3u8";
     server_->Publish("/primary.m3u8",
                      "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:2\n"
