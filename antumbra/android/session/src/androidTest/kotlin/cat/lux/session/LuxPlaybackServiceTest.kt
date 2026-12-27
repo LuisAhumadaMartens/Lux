@@ -27,7 +27,6 @@ class LuxPlaybackServiceTest {
     @Before
     fun clear() {
         notifications.cancelAll()
-        TestPlaybackService.services.clear()
         TestPlaybackService.destroyed.clear()
     }
 
@@ -36,7 +35,7 @@ class LuxPlaybackServiceTest {
             val component = ComponentName(context, TestPlaybackService::class.java)
             val controller = connect(context, SessionToken(context, component))
             try {
-                block(TestPlaybackService.services.next(), controller)
+                block(checkNotNull(onMain { TestPlaybackService.running }), controller)
             } finally {
                 onMain { controller.release() }
                 context.stopService(Intent().setComponent(component))
