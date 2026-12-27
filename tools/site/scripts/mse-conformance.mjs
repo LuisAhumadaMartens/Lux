@@ -166,21 +166,39 @@ export function traceMsePlayback() {
   const trace = [];
   globalThis.fixture.mseTrace = trace;
   const start = performance.now();
+  let frames = 0;
+  const countFrame = () => {
+    frames += 1;
+    globalThis.requestAnimationFrame?.(countFrame);
+  };
+  countFrame();
+  const read = (inspect) => {
+    try {
+      return inspect();
+    } catch {
+      return "?";
+    }
+  };
   const record = (origin, type) => {
     trace.push(`${Math.round(performance.now() - start)} ${origin} ${type} ` +
-      `${video.currentTime.toFixed(3)}/${video.readyState}`);
-    if (trace.length > 200) {
+      `media=${read(() => video.currentTime.toFixed(3))}/${read(() => video.readyState)} ` +
+      `player=${read(() => player.readyState)}/${read(() => (player.paused ? "paused" : "playing"))}`);
+    if (trace.length > 300) {
       trace.shift();
     }
   };
   const mediaTypes = [
-    "play", "playing", "pause", "waiting", "stalled", "suspend", "seeking", "seeked", "timeupdate", "durationchange",
-    "progress", "ended", "emptied", "error",
+    "loadstart", "loadedmetadata", "loadeddata", "canplay", "canplaythrough", "play", "playing", "pause", "waiting",
+    "stalled", "suspend", "seeking", "seeked", "ratechange", "timeupdate", "durationchange", "progress", "ended",
+    "emptied", "error",
   ];
   for (const type of mediaTypes) {
     video.addEventListener(type, () => record("media", type));
   }
-  for (const type of ["play", "playing", "pause", "waiting", "timeupdate", "durationchange", "ended", "error"]) {
+  for (const type of [
+    "loadedmetadata", "canplay", "play", "playing", "pause", "waiting", "timeupdate", "durationchange", "ended",
+    "error",
+  ]) {
     player.addEventListener(type, () => record("player", type));
   }
   for (const source of globalThis.mediaSources ?? []) {
@@ -188,6 +206,9 @@ export function traceMsePlayback() {
       source.addEventListener(type, () => record("source", type));
     }
   }
+  const heartbeat = setInterval(() => record("heartbeat", `frames=${frames}`), 1000);
+  heartbeat.unref?.();
+  record("trace", "start");
 }
 
 export function describeMsePlayback() {
@@ -210,9 +231,12 @@ export function describeMsePlayback() {
       buffered: ranges(video.buffered), played: ranges(video.played),
     })),
     player: read(() => ({
-      currentTime: player.currentTime, duration: player.duration, paused: player.paused, ended: player.ended,
-      seeking: player.seeking, error: player.error?.message ?? null,
+      currentTime: player.currentTime, duration: player.duration, readyState: player.readyState,
+      paused: player.paused, ended: player.ended, seeking: player.seeking, error: player.error?.message ?? null,
+      buffered: Array.from(player.buffered, ({ start, end }) => [start, end]),
     })),
+    phase: read(() => element.shadowRoot.querySelector("[part=root]")?.dataset.phase ?? null),
+    visibility: read(() => document.visibilityState),
     sources: (globalThis.mediaSources ?? []).map((source) =>
       read(() => ({ readyState: source.readyState, duration: source.duration }))),
     sourceBuffers: (globalThis.sourceBuffers ?? []).map(({ type, buffer }) =>
@@ -330,8 +354,7 @@ export async function assertMsePlayback(page, { source, height, audio, video = t
     }, undefined, { timeout: 15000 });
   } catch (error) {
     const state = await page.evaluate(describeMsePlayback).catch((failure) => ({ unavailable: failure.message }));
-    error.message += `\nPlayback state at the timeout: ${JSON.stringify(state)}`;
-    throw error;
+    throw new Error(`${error.message}\nPlayback state at the timeout: ${JSON.stringify(state)}`, { cause: error });
   }
   const deviceRequiresMse = await page.evaluate(
     () => typeof MediaSource !== "function" && typeof ManagedMediaSource === "function");
