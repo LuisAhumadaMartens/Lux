@@ -93,6 +93,18 @@ class VerifyPlaybackTest(unittest.TestCase):
         with self.assertRaisesRegex(evidence_playback.HarnessError, "refused a frame"):
             self.verify(playback() + [refused])
 
+    def test_rejects_an_audio_underrun_during_playback(self):
+        underrun = {"t": 1_000_000, "kind": "audio_silence", "ticket": 1, "track": 1,
+                    "pts_us": 1_000_000, "frames": 480, "reason": "underrun"}
+        with self.assertRaisesRegex(evidence_playback.HarnessError, "ran dry"):
+            self.verify(playback() + [underrun])
+
+    def test_accepts_silence_that_is_not_an_underrun_during_playback(self):
+        for silence in ({"t": 1_000_000, "reason": "gap"}, {"t": 5_000_000, "reason": "underrun"}):
+            with self.subTest(silence=silence):
+                self.verify(playback() + [{"kind": "audio_silence", "ticket": 1, "track": 1,
+                                           "frames": 480, **silence}])
+
     def test_rejects_missing_spans_in_either_sink(self):
         for kind in ("audio_rendered", "video_presented"):
             records = [record for record in playback()

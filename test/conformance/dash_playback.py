@@ -37,6 +37,11 @@ def verify_playback(log, end_us, audio_only, boundary_us=None):
     if not audio_only and any(record.get("reason") == "refused"
                               for record in log.of_kind("video_dropped")):
         raise HarnessError("the video sink refused a frame")
+    audio = log.of_kind("audio_rendered")
+    if audio and any(record.get("reason") == "underrun"
+                     and audio[0].time <= record.time <= audio[-1].time
+                     for record in log.of_kind("audio_silence")):
+        raise HarnessError("the audio sink ran dry")
     playing = False
     for event in log.of_kind("media_event", "player_state"):
         name = event.get("event")
