@@ -99,9 +99,9 @@ class ThirtyFpsSource final : public VideoFrameSource {
  public:
   ThirtyFpsSource() {
     for (size_t index = 0; index < frames_.size(); ++index) {
-      frames_[index].presentation_time =
+      frames_.at(index).presentation_time =
           MediaTime::FromMicroseconds(Pts(index));
-      frames_[index].duration =
+      frames_.at(index).duration =
           TimeDelta::FromMicroseconds(Pts(index + 1) - Pts(index));
     }
   }
@@ -114,13 +114,14 @@ class ThirtyFpsSource final : public VideoFrameSource {
     if (!selection.frame_index.has_value()) {
       return std::nullopt;
     }
-    ++taken[next_];
-    return frames_[next_++];
+    ++std::span(taken).subspan(next_).front();
+    return std::span(frames_).subspan(next_++).front();
   }
 
   void ExpireLate(MediaTime time) {
-    while (next_ < frames_.size() &&
-           VideoFrameSelector::IsLate(frames_[next_], time, kLatenessPercent)) {
+    while (
+        next_ < frames_.size() &&
+        VideoFrameSelector::IsLate(frames_.at(next_), time, kLatenessPercent)) {
       ++next_;
       ++expired;
     }
@@ -209,7 +210,7 @@ TEST_F(HeadlessVideoSinkTest, TakesEachThirtyFpsFrameOnceBeforeItExpires) {
   EXPECT_EQ(frames->expired, 0U);
   EXPECT_EQ(frames->DroppedBySelector(), 0U);
   for (size_t index = 0; index < frames->taken.size(); ++index) {
-    EXPECT_EQ(frames->taken[index], 1) << "Frame " << index;
+    EXPECT_EQ(frames->taken.at(index), 1) << "Frame " << index;
   }
 }
 
