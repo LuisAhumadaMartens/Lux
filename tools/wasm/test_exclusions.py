@@ -78,9 +78,18 @@ def umbra_test_files(root):
                   for path in (root / "test/umbra").rglob("*_test.cc"))
 
 
+def parameter_names(directory):
+    return "".join(path.read_text(encoding="utf-8")
+                   for path in sorted(directory.glob("*.cc")))
+
+
 def check(root, entries, built, threaded):
     present = set(umbra_test_files(root))
     whole = set(excluded_files(entries, threaded))
+    owners = {}
+    for file in present:
+        for case in declared_cases((root / file).read_text(encoding="utf-8")):
+            owners.setdefault(case, set()).add(file)
     problems = []
     for file in sorted(present - built - whole):
         problems.append(
@@ -92,9 +101,17 @@ def check(root, entries, built, threaded):
             continue
         declared = declared_cases(path.read_text(encoding="utf-8"))
         for case in sorted(entry.cases):
-            if case.partition("/")[0] in declared:
+            name, _, parameter = case.partition("/")
+            if name not in declared:
+                problems.append(f"{entry.file} has no test case {case}")
                 continue
-            problems.append(f"{entry.file} has no test case {case}")
+            if parameter and f'"{parameter}"' not in parameter_names(path.parent):
+                problems.append(f"{entry.file} has no parameter for {case}")
+            others = owners.get(name, set()) - {entry.file}
+            if others:
+                problems.append(
+                    f"{name} is also declared in {', '.join(sorted(others))}, "
+                    "and the filter would leave it out there too")
         if not entry.applies(threaded):
             continue
         if not entry.cases and entry.file in built:

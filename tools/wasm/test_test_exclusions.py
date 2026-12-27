@@ -82,6 +82,24 @@ class ExclusionTest(unittest.TestCase):
         self.assertIn("neither built for WebAssembly nor listed", errors)
         self.assertIn("has excluded cases but is not built", errors)
 
+    def test_fails_when_a_listed_parameter_is_unknown(self):
+        listing = CASES.replace("One.Threads", "One.Threads/Real")
+        built = ["test/umbra/base/one_test.cc"]
+        status, errors = self.run_check(listing, built)
+        self.assertEqual(status, 1)
+        self.assertIn("has no parameter for One.Threads/Real", errors)
+        (self.file.parent / "names.cc").write_text('return "Real";\n')
+        self.assertEqual(self.run_check(listing, built), (0, ""))
+
+    def test_fails_when_another_file_declares_the_excluded_case(self):
+        other = self.file.parent / "two_test.cc"
+        other.write_text("TEST(One, Threads) {}\n")
+        status, errors = self.run_check(
+            CASES, ["test/umbra/base/one_test.cc",
+                    "test/umbra/base/two_test.cc"])
+        self.assertEqual(status, 1)
+        self.assertIn("is also declared in test/umbra/base/two_test.cc", errors)
+
     def test_single_threaded_entries_leave_threaded_builds_alone(self):
         entries = test_exclusions.parse(CASES)
         self.assertEqual(test_exclusions.case_filter(entries, True), "")

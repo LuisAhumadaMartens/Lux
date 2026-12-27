@@ -1,3 +1,4 @@
+find_package(Python3 3.11 REQUIRED COMPONENTS Interpreter)
 set(_tests "${PROJECT_SOURCE_DIR}/test")
 set(_tool "${PROJECT_SOURCE_DIR}/tools/wasm/test_exclusions.py")
 set(_list "${_tests}/wasm/excluded_tests.toml")
