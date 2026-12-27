@@ -19,6 +19,7 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -84,6 +85,17 @@ class FixtureServer {
   }
 
   [[nodiscard]] std::string BaseUrl() const { return "http://127.0.0.1:" + std::to_string(port_); }
+
+  void Publish(std::string target, std::string body) {
+    const std::scoped_lock lock(mutex_);
+    published_.insert_or_assign(std::move(target), std::move(body));
+  }
+
+  [[nodiscard]] bool WasAskedFor(std::string_view prefix) const {
+    const std::scoped_lock lock(mutex_);
+    return std::ranges::any_of(
+        targets_, [prefix](const std::string& target) { return target.starts_with(prefix); });
+  }
 
  private:
   explicit FixtureServer(std::string root) : root_(std::move(root)) {}
@@ -162,8 +174,17 @@ class FixtureServer {
     const bool head = request.compare(0, first, "HEAD") == 0;
     const std::string target = request.substr(first + 1, second - first - 1);
     std::string body;
-    bool found = target.find("..") == std::string::npos;
-    if (found) {
+    bool published = false;
+    {
+      const std::scoped_lock lock(mutex_);
+      targets_.push_back(target);
+      if (const auto entry = published_.find(target); entry != published_.end()) {
+        body = entry->second;
+        published = true;
+      }
+    }
+    bool found = published || target.find("..") == std::string::npos;
+    if (found && !published) {
       std::ifstream file(root_ + target, std::ios::binary);
       found = file.good();
       if (found) {
@@ -212,8 +233,10 @@ class FixtureServer {
   int port_ = 0;
   std::atomic<bool> stopping_{false};
   std::thread acceptor_;
-  std::mutex mutex_;
+  mutable std::mutex mutex_;
   std::vector<std::thread> workers_;
+  std::map<std::string, std::string> published_;
+  std::vector<std::string> targets_;
 };
 
 class AvPlayerFakePort final : public test::FakePort {
@@ -485,6 +508,7 @@ class AvPlayerUrlPlayerTest : public ::testing::Test {
   void SetUp() override {
     server_ = FixtureServer::Start(LUX_HLS_FIXTURE_DIR);
     ASSERT_NE(server_, nullptr);
+    Publish();
     callbacks_ = std::make_shared<CollectingCallbacks>();
     UrlPlayerConfig config;
     config.url = server_->BaseUrl() + Playlist();
@@ -501,6 +525,7 @@ class AvPlayerUrlPlayerTest : public ::testing::Test {
     }
   }
 
+  virtual void Publish() {}
   [[nodiscard]] virtual std::string Playlist() const { return "/master.m3u8"; }
 
   std::unique_ptr<FixtureServer> server_;
@@ -548,6 +573,71 @@ TEST_F(AvPlayerSubtitleTest, SelectingAndClearingASubtitleTrackReachesThePlatfor
   EXPECT_TRUE(SpinUntil([this] { return Selected() == std::vector<bool>{false, true}; }));
   ASSERT_TRUE(player_->SelectTextTrack("").ok());
   EXPECT_TRUE(SpinUntil([this] { return Selected() == std::vector<bool>{false, false}; }));
+}
+
+class AvPlayerInterstitialTest : public AvPlayerUrlPlayerTest {
+ protected:
+  static std::string Break(const std::string& id, const std::string& start,
+                           const std::string& asset) {
+    return "#EXT-X-DATERANGE:ID=\"" + id +
+           "\",CLASS=\"com.apple.hls.interstitial\",START-DATE=\"2026-01-01T00:00:" + start +
+           "Z\",DURATION=2.0,X-ASSET-URI=\"" + asset + "\",X-RESUME-OFFSET=0\n";
+  }
+
+  void Publish() override {
+    server_->Publish("/interstitial.m3u8",
+                     "#EXTM3U\n#EXT-X-VERSION:7\n"
+                     "#EXT-X-STREAM-INF:BANDWIDTH=100000,RESOLUTION=160x90,CODECS=\"avc1.42C00C\"\n"
+                     "primary.m3u8\n");
+    const std::string asset = server_->BaseUrl() + "/video_high/index.m3u8";
+    server_->Publish("/primary.m3u8",
+                     "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:2\n"
+                     "#EXT-X-PLAYLIST-TYPE:VOD\n"
+                     "#EXT-X-PROGRAM-DATE-TIME:2026-01-01T00:00:00.000Z\n" +
+                         Break("pre-roll", "00.000", asset) + Break("mid-roll", "01.000", asset) +
+                         "#EXT-X-MAP:URI=\"video_low/init.mp4\"\n"
+                         "#EXTINF:2.000000,\nvideo_low/seg_0.m4s\n#EXT-X-ENDLIST\n");
+  }
+
+  [[nodiscard]] std::string Playlist() const override { return "/interstitial.m3u8"; }
+};
+
+TEST_F(AvPlayerInterstitialTest, APlatformPlayerLeftToItselfPresentsTheStreamsBreaks) {
+  NSString* const address =
+      [NSString stringWithUTF8String:(server_->BaseUrl() + Playlist()).c_str()];
+  AVPlayer* const platform = [AVPlayer playerWithURL:[NSURL URLWithString:address]];
+  AVPlayerInterstitialEventMonitor* const monitor =
+      [AVPlayerInterstitialEventMonitor interstitialEventMonitorWithPrimaryPlayer:platform];
+  AVPlayerLayer* const layer = [AVPlayerLayer playerLayerWithPlayer:platform];
+  layer.frame = CGRectMake(0, 0, 160, 90);
+  [platform play];
+
+  EXPECT_TRUE(SpinUntil([this, monitor] {
+    return monitor.events.count == 2 && server_->WasAskedFor("/video_high/");
+  }));
+  [platform pause];
+  layer.player = nil;
+  [platform replaceCurrentItemWithPlayerItem:nil];
+}
+
+TEST_F(AvPlayerInterstitialTest, TheStreamsBreaksAreWithheldToTheEndOfThePrimaryContent) {
+  auto* concrete = dynamic_cast<AvPlayerUrlPlayer*>(player_.get());
+  ASSERT_NE(concrete, nullptr);
+  auto* const layer = (__bridge AVPlayerLayer*)concrete->VideoLayer();
+  AVPlayerInterstitialEventMonitor* const monitor =
+      [AVPlayerInterstitialEventMonitor interstitialEventMonitorWithPrimaryPlayer:layer.player];
+  bool presented = false;
+
+  ASSERT_TRUE(player_->SetPlaybackRate(1.0).ok());
+  ASSERT_TRUE(SpinUntil([this, monitor, &presented] {
+    presented =
+        presented || monitor.currentEvent != nil || monitor.interstitialPlayer.currentItem != nil;
+    return callbacks_->Reached(PlayerState::kEndOfStream);
+  }));
+
+  EXPECT_FALSE(presented);
+  EXPECT_EQ(monitor.events.count, 0U);
+  EXPECT_FALSE(server_->WasAskedFor("/video_high/"));
 }
 
 TEST_F(AvPlayerUrlPlayerTest, MalformedOrUnknownTrackIdentifiersAreNotFound) {
