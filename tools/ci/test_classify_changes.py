@@ -63,7 +63,7 @@ class ClassifyChangesTest(unittest.TestCase):
     def output(self):
         return "".join(line + "\n" for line in self.raw_output().splitlines()
                        if not line.startswith(("site=", "wasm=", "parser_perf=", "gcc=",
-                                               "desktop_pressure=")))
+                                               "desktop_pressure=", "ambient_fill=")))
 
     def decisions(self):
         return dict(line.split("=") for line in self.raw_output().splitlines())
@@ -87,8 +87,23 @@ class ClassifyChangesTest(unittest.TestCase):
         self.compare(self.commit(), "push")
         self.assertEqual(self.decisions(), dict.fromkeys(
             ("cxx", "wasm", "tokens", "cpp_reference", "site", "av_sync", "shaders",
-             "parser_perf", "gcc"), "true") | {"desktop_pressure": "false"})
+             "parser_perf", "gcc"), "true") | {"desktop_pressure": "false", "ambient_fill": "false"})
         self.assertEqual(classify_changes.changed_markdown(), ["README.md"])
+
+    def test_ambient_fill_changes_select_the_browser_checks(self):
+        for path, expected in (("web/ambient_fill.mjs", "true"),
+                               ("tools/site/scripts/ambient-fill-cadence.mjs", "true"),
+                               ("web/wasm-loader.mjs", "false")):
+            with self.subTest(path=path), mock.patch.object(
+                    classify_changes, "changed_files", return_value=[path]):
+                self.assertEqual(self.decisions()["ambient_fill"], expected)
+
+    def test_ambient_fill_runs_on_pull_request_diff_fallback(self):
+        os.environ["EVENT"] = "pull_request"
+        for files in (None, []):
+            with self.subTest(files=files), mock.patch.object(
+                    classify_changes, "changed_files", return_value=files):
+                self.assertEqual(self.decisions()["ambient_fill"], "true")
 
     def test_desktop_pressure_changes_select_the_reader_checks(self):
         for path, expected in (

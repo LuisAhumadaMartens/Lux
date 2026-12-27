@@ -43,6 +43,7 @@ export const settingKinds = Object.freeze({
   "ads.ui.keyboard_shortcuts_during_ads": "enum",
   "ads.ui.show_countdown": "boolean",
   "ads.ui.show_pod_position": "boolean",
+  "ads.unsupported_model": "enum",
   "ads.vast.max_response_bytes": "byte_size",
   "ads.vast.max_wrapper_depth": "integer",
   "ads.vast.request_timeout_ms": "duration",

@@ -38,7 +38,8 @@ function createSink(module, core) {
       snapshot.readyState, snapshot.advancing ? 1 : 0, snapshot.seeking ? 1 : 0,
       snapshot.ended ? 1 : 0, snapshot.totalVideoFrames,
       snapshot.droppedVideoFrames, snapshot.corruptedVideoFrames,
-      snapshot.displayWidth, snapshot.displayHeight, snapshot.videoHeight),
+      snapshot.displayWidth, snapshot.displayHeight, snapshot.videoHeight,
+      snapshot.seekPending ? 1 : 0),
     buffered: (trackId, ranges, trimmedEnd = NaN) => withRanges(
       module, ranges,
       (pointer, count) => module._lux_web_mse_buffered(
@@ -99,8 +100,8 @@ export function createMediaOutputs(module, api = globalThis) {
     isTypeSupported(id, mimeType) {
       return mediaSourceSupports(api, output(id).mediaSource, mimeType);
     },
-    supportsChangeType() {
-      return sourceBufferSupportsChangeType(api);
+    supportsChangeType(id) {
+      return sourceBufferSupportsChangeType(api, output(id).mediaSource);
     },
     preferredOutputPath(id) {
       return output(id).preferredOutputPath;

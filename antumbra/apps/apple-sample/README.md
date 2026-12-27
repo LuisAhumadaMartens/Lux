@@ -57,12 +57,13 @@ The app reads these launch arguments. The conformance runs use them to open a st
 | `-lux-stream <id>` | Open the manifest entry with this ID. |
 | `-lux-url <address>` | Open this address. It takes precedence over `-lux-stream`. |
 | `-lux-autoplay` | Start playback once the stream has loaded. |
+| `-lux-loop` | Repeat the stream when playback reaches the end. |
 | `-lux-setting <key>=<value>` | Set a setting for this launch. May be repeated. |
 | `-lux-report` | Show the playback report on screen. |
 
 The app writes the report to `Documents/lux-result.json` each time it changes, with or without `-lux-report`. It
 holds `stream`, `state` (`loading`, `paused`, `playing`, `ended` or `failed`), `position` and `duration` in seconds,
-the `audio` and `captions` languages, whether a `video` track is selected and `error`. The `seeking` field is true
+the numeric media `readyState`, the `audio` and `captions` languages, whether a `video` track is selected and `error`. The `seeking` field is true
 while a seek is in progress. A launch with `-lux-setting` or `-lux-report` neither reads nor changes the stored
 settings.
 

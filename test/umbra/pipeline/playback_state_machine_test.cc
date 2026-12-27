@@ -1136,7 +1136,83 @@ TEST_F(MachineTest, EncryptedSamplesAreDecryptedBeforeTheyReachThePort) {
   EXPECT_FALSE(Fake()->Samples()[0].encryption.has_value());
   EXPECT_EQ(Fake()->Samples()[0].data.size(), 2);
   EXPECT_EQ(Fake()->Samples()[1].data.size(), 4);
+  EXPECT_TRUE(Fake()->Samples()[0].protected_content);
+  EXPECT_TRUE(Fake()->Samples()[1].protected_content);
   EXPECT_FALSE(machine_->GetError().has_value());
+}
+
+TEST_F(MachineTest, ALoadStaysProtectedFromItsFirstEncryptedSample) {
+  Create();
+  Load();
+  source_->Hold();
+  Open();
+  const auto deliver = [this](std::int64_t pts, bool encrypted) {
+    Do([this, pts, encrypted] {
+      std::vector<penumbra::EncodedSample> samples;
+      samples.push_back(EncryptedVideoSample(pts, 1));
+      if (!encrypted) {
+        samples.back().encryption.reset();
+      }
+      source_->sink->OnSamples(source_->seek_ticket, kVideoTrack,
+                               std::move(samples));
+    });
+    Grant(kVideoTrack, 1);
+  };
+  Do([this] {
+    machine_->SetSampleDecryptor([](penumbra::EncodedSample& sample) {
+      sample.encryption.reset();
+      return absl::OkStatus();
+    });
+  });
+  deliver(0, false);
+  EXPECT_FALSE(machine_->HoldsProtectedSamples());
+  deliver(100, true);
+  EXPECT_TRUE(machine_->HoldsProtectedSamples());
+  deliver(200, false);
+  EXPECT_TRUE(machine_->HoldsProtectedSamples());
+  ASSERT_EQ(Fake()->Samples().size(), 3U);
+  EXPECT_FALSE(Fake()->Samples()[0].protected_content);
+  EXPECT_TRUE(Fake()->Samples()[1].protected_content);
+  EXPECT_TRUE(Fake()->Samples()[2].protected_content);
+  Load();
+  EXPECT_FALSE(machine_->HoldsProtectedSamples());
+}
+
+TEST_F(MachineTest, ARecreatedPlayerIsToldThatTheLoadIsProtected) {
+  Create();
+  Load();
+  source_->Hold();
+  Open();
+  Do([this] {
+    machine_->SetSampleDecryptor([](penumbra::EncodedSample& sample) {
+      sample.encryption.reset();
+      return absl::OkStatus();
+    });
+  });
+  Inject(kAudioTrack, 0, "KKK");
+  Do([this] {
+    std::vector<penumbra::EncodedSample> samples;
+    samples.push_back(EncryptedVideoSample(0, 1));
+    samples.push_back(EncryptedVideoSample(100, 2));
+    samples.back().encryption.reset();
+    samples.push_back(EncryptedVideoSample(200, 3));
+    samples.back().encryption.reset();
+    source_->sink->OnSamples(source_->seek_ticket, kVideoTrack,
+                             std::move(samples));
+  });
+  Grant(kVideoTrack, 1);
+  ASSERT_EQ(WrittenMs(kVideoTrack, 0), (std::vector<int64_t>{0}));
+  SetMediaTime(100);
+  Do([this] { ReportRecreate(Fake()); });
+  ASSERT_EQ(port_.PlayersCreated(), 2);
+  EXPECT_TRUE(source_->seeks.empty());
+  Grant(kVideoTrack, 2);
+  ASSERT_EQ(WrittenMs(kVideoTrack, 0), (std::vector<int64_t>{100, 200}));
+  for (const penumbra::EncodedSample& sample : Fake()->Samples()) {
+    EXPECT_FALSE(sample.encryption.has_value());
+    EXPECT_TRUE(sample.protected_content);
+  }
+  EXPECT_TRUE(machine_->HoldsProtectedSamples());
 }
 
 TEST_F(MachineTest, KeyGateHoldsEncryptedSamplesUntilTheKeyArrives) {
@@ -5601,11 +5677,80 @@ TEST_F(TrackSwitchTest, ATruncatingPortNeverRecallsInsideTheGuard) {
 }
 
 TEST_F(TrackSwitchTest,
-       ATruncationThePortRefusesRecreatesThePlayerAndRefetches) {
+       ASpliceThePortsClockHasPassedMovesToTheNextAccessPoint) {
+  port_.SetTruncationGuard(penumbra::TimeDelta::FromMilliseconds(200));
+  ToPlayingSwitchable();
+  Grant(kAudioTrack, 6);
+  SetMediaTime(300);
+  Fake()->FailNextTruncation(absl::OutOfRangeError("inside the guard"));
+  Fake()->FailNextTruncation(absl::OutOfRangeError("inside the guard"));
+  source_->pending_configuration[kAudioTrack] = AudioRate(44100);
+  ASSERT_TRUE(SelectAudio("a-es"));
+  EXPECT_EQ(port_.PlayersCreated(), 1);
+  EXPECT_TRUE(source_->seeks.empty());
+  ASSERT_EQ(Fake()->Truncations().size(), 1U);
+  EXPECT_EQ(Fake()->Truncations()[0].from, MediaTime::FromMilliseconds(700));
+  const size_t before = Fake()->Samples().size();
+  Grant(kAudioTrack, 3);
+  ASSERT_EQ(WrittenMs(kAudioTrack, before),
+            (std::vector<int64_t>{700, 800, 900}));
+  EXPECT_EQ(SampleRateOf(Written(kAudioTrack, before).front()), 44100);
+  EXPECT_FALSE(machine_->GetError().has_value());
+  EXPECT_TRUE(NoSwitchEvents(Pull()));
+}
+
+TEST_F(TrackSwitchTest, ARefusedSplicePastWhatThePortHoldsNeedsNoTruncation) {
   port_.SetTruncationGuard(penumbra::TimeDelta::FromMilliseconds(200));
   ToPlayingSwitchable();
   SetMediaTime(300);
   Fake()->FailNextTruncation(absl::OutOfRangeError("inside the guard"));
+  source_->pending_configuration[kAudioTrack] = AudioRate(44100);
+  const size_t before = Fake()->Samples().size();
+  ASSERT_TRUE(SelectAudio("a-es"));
+  EXPECT_EQ(port_.PlayersCreated(), 1);
+  EXPECT_TRUE(source_->seeks.empty());
+  EXPECT_TRUE(Fake()->Truncations().empty());
+  Grant(kAudioTrack, 6);
+  const std::vector<int64_t> written = WrittenMs(kAudioTrack, before);
+  ASSERT_FALSE(written.empty());
+  EXPECT_EQ(written.front(), 600);
+  EXPECT_EQ(SampleRateOf(Written(kAudioTrack, before).front()), 44100);
+  EXPECT_FALSE(machine_->GetError().has_value());
+}
+
+TEST_F(TrackSwitchTest, ARefusedSpliceThatRecallsNothingRecreatesThePlayer) {
+  port_.SetTruncationGuard(penumbra::TimeDelta::FromMilliseconds(200));
+  port_.SetDeferredEndReports(true);
+  config_.buffer.forward_goal_ms = 3000;
+  Describe(900);
+  PreloadAuto();
+  Open();
+  Preroll(3);
+  Grant(kAudioTrack, 3);
+  ASSERT_TRUE(Fake()->InputEnded(kAudioTrack));
+  source_->description.duration = MediaTime::FromMilliseconds(1500);
+  SetMediaTime(700);
+  Fake()->FailNextTruncation(absl::OutOfRangeError("inside the guard"));
+  source_->pending_configuration[kAudioTrack] = AudioRate(44100);
+  ASSERT_TRUE(SelectAudio("a-es"));
+  ASSERT_EQ(source_->restarts.size(), 1U);
+  EXPECT_EQ(source_->restarts[0].start, MediaTime::FromMilliseconds(900));
+  ASSERT_EQ(port_.PlayersCreated(), 2);
+  EXPECT_EQ(source_->seeks,
+            (std::vector<MediaTime>{MediaTime::FromMilliseconds(700)}));
+  EXPECT_FALSE(machine_->GetError().has_value());
+  Grant(kAudioTrack, 4);
+  ASSERT_EQ(WrittenMs(kAudioTrack, 0),
+            (std::vector<int64_t>{700, 800, 900, 1000}));
+  EXPECT_EQ(SampleRateOf(Written(kAudioTrack, 0).front()), 44100);
+}
+
+TEST_F(TrackSwitchTest, ATruncationThatFailsRecreatesThePlayerAndRefetches) {
+  port_.SetTruncationGuard(penumbra::TimeDelta::FromMilliseconds(200));
+  ToPlayingSwitchable();
+  SetMediaTime(300);
+  Fake()->FailNextTruncation(
+      absl::FailedPreconditionError("track has reported its end"));
   source_->pending_configuration[kAudioTrack] = AudioRate(44100);
   ASSERT_TRUE(SelectAudio("a-es"));
   ASSERT_EQ(port_.PlayersCreated(), 2);
