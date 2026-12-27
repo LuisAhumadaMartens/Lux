@@ -90,7 +90,7 @@ struct PlayerScreen: View {
                 handle(effect)
             }
             self.session = session
-            session.start(entry.url, autoplay: options.autoplay)
+            session.start(entry.url, autoplay: options.autoplay, loop: options.loop)
         } catch {
             failure = "The player could not start: \(error)"
             log.add(failure)

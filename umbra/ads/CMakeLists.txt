@@ -1,4 +1,5 @@
-add_library(umbra_ad_timeline STATIC ad_clock.cc ad_timeline.cc)
+add_library(umbra_ad_timeline STATIC ad_clock.cc ad_model_selection.cc
+                                      ad_timeline.cc)
 add_library(umbra::ad_timeline ALIAS umbra_ad_timeline)
 set_target_properties(umbra_ad_timeline PROPERTIES
   EXPORT_NAME "umbra::ad_timeline")

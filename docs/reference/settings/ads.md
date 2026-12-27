@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-34 settings in the `ads` namespace. See the [settings reference index](README.md).
+35 settings in the `ads` namespace. See the [settings reference index](README.md).
 
 <a id="ads.beacon.timeout_ms"></a>
 
@@ -549,6 +549,27 @@ Shows the current ad position in its pod.
 | Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
+
+<a id="ads.unsupported_model"></a>
+
+## `ads.unsupported_model`
+
+Controls how a load handles an unsupported ad model under ADR-0086. The player stores this setting but does not yet apply it during playback. The last ad setter still determines the model.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"play_content"` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+| Value | Meaning |
+|-------|---------|
+| `play_content` | Play the content without ads, with the ad model `none`. |
+| `fail` | End the load with the fatal error `AdModelUnavailable`. |
 
 <a id="ads.vast.max_response_bytes"></a>
 

@@ -32,6 +32,7 @@ public enum ErrorCode: Int {
   case textInvalid = 6001
   case textFeatureUnsupported = 6002
   case adsUnavailable = 7001
+  case adModelUnavailable = 7002
   case settingsInvalid = 8001
   case playerCancelled = 8002
   case playerInternal = 8003

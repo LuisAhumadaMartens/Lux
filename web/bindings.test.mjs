@@ -2573,6 +2573,21 @@ test("output path preferences are forwarded only to the player's claimed output"
   second.dispose();
 });
 
+test("the port learns that an iPhone can change type from ManagedSourceBuffer", () => {
+  const changes = class { changeType() {} };
+  const fixed = class {};
+  const supports = (api, mediaSource = "auto") => {
+    const outputs = createMediaOutputs({}, api);
+    outputs.offer({ element: new EventTarget(), mediaSource, preferredOutputPath: 0 });
+    return outputs.supportsChangeType(outputs.claim());
+  };
+  const iphone = { ManagedMediaSource: class {}, ManagedSourceBuffer: changes };
+  const both = { MediaSource: class {}, ManagedMediaSource: class {}, SourceBuffer: changes, ManagedSourceBuffer: fixed };
+  assert.deepEqual(
+    [supports(iphone), supports({ ...iphone, ManagedSourceBuffer: fixed }), supports(both), supports(both, "always")],
+    [true, false, true, false]);
+});
+
 test("ManagedMediaSource requires MSE only when standard MediaSource is absent", () => {
   const standard = { MediaSource: class {} };
   const managed = { ManagedMediaSource: class {} };

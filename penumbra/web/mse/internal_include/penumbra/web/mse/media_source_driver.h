@@ -48,6 +48,7 @@ struct ElementSnapshot {
   ElementReadyState ready_state = ElementReadyState::kHaveNothing;
   bool advancing = false;
   bool seeking = false;
+  bool seek_pending = false;
   bool ended = false;
   uint64_t total_video_frames = 0;
   uint64_t dropped_video_frames = 0;

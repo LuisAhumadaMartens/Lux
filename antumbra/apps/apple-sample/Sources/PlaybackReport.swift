@@ -8,6 +8,7 @@ struct PlaybackReport: Codable, Equatable {
 
     var stream: String
     var state = State.loading
+    var readyState: UInt32 = 0
     var position = 0.0
     var seeking = false
     var scrubPreview: Bool?
@@ -19,6 +20,7 @@ struct PlaybackReport: Codable, Equatable {
 
     @MainActor
     mutating func read(_ player: LuxPlayer) {
+        readyState = (try? player.readyState) ?? 0
         seeking = (try? player.isSeeking) ?? seeking
         position = (try? player.currentTime) ?? position
         let length = (try? player.duration) ?? 0
@@ -31,7 +33,7 @@ struct PlaybackReport: Codable, Equatable {
         }
         if !error.isEmpty {
             state = .failed
-        } else if (try? player.readyState) ?? 0 == 0 {
+        } else if readyState == 0 {
             state = .loading
         } else if (try? player.hasEnded) == true {
             state = .ended
