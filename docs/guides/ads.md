@@ -111,7 +111,7 @@ is tracked in [#2250](https://github.com/LuisAhumadaMartens/Lux/issues/2250).
   selects its MSE output. H.264 video with AAC audio in fragmented MP4 is a suitable starting point. The homepage
   investigation reproduced playback with this format in an emulated ManagedMediaSource-only environment. The
   real-iPhone check is tracked in [#2252](https://github.com/LuisAhumadaMartens/Lux/issues/2252). See
-  [WebKit's Managed Media Source notes](https://webkit.org/blog/14735/#managed-media-source).
+  [WebKit's Managed Media Source notes](https://webkit.org/blog/14735/).
 - **System fullscreen takes over the video.** On iPhone, element fullscreen may be unavailable to the page. Native
   video fullscreen shows Safari's controls, so Lux's styled captions and overlays, including ad Skip and
   click-through, are outside that view. Use the page's fullscreen mode for interactive ads. If you use the system
