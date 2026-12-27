@@ -272,6 +272,7 @@
         "code": 1001,
         "retryable": true
       },
+      "warning": null,
       "chrome_visible": true,
       "ad": {
         "active": false,
