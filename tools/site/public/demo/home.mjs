@@ -5,14 +5,16 @@ const player = get("player");
 const screen = get("screen");
 const centre = get("centre");
 const message = get("message");
-const source = homeSource(import.meta.url);
+const poster = get("poster");
+let starting = false;
 
 function report(text) {
   message.textContent = text;
   message.hidden = false;
 }
 
-async function start() {
+async function attachEngine() {
+  const source = homeSource(import.meta.url);
   const [{ defineLuxPlayer }, { loadEngine }] = await Promise.all([import("lux/player-element"), import("./engine.mjs")]);
   defineLuxPlayer();
   const engine = await loadEngine({ video: player.videoElement });
@@ -26,14 +28,40 @@ async function start() {
     });
   }
   player.attachPlayer(engine.player);
-  centre.disabled = false;
-  centre.onclick = () => {
-    screen.classList.add("started");
-    get("poster").inert = true;
-    if (!player.hasAttribute("src")) player.setAttribute("src", source.url);
-    player.play().catch(error => report(error.message));
-    player.focus();
-  };
+  player.src = source.url;
 }
 
-start().catch(() => report(window.luxText("The Lux engine could not load in this browser.")));
+async function start() {
+  if (starting) return;
+  starting = true;
+  centre.setAttribute("aria-disabled", "true");
+  message.hidden = true;
+  try {
+    if (!player.player) {
+      try {
+        await attachEngine();
+      } catch {
+        report(window.luxText("The Lux engine could not load in this browser."));
+        return;
+      }
+    }
+    try {
+      await player.play();
+    } catch (error) {
+      report(error.name === "NotAllowedError"
+        ? window.luxText("Press play again to start the preview.")
+        : error.message);
+      return;
+    }
+    const focusWasOnPlay = document.activeElement === centre;
+    screen.classList.add("started");
+    poster.inert = true;
+    if (focusWasOnPlay) player.focus();
+  } finally {
+    starting = false;
+    centre.removeAttribute("aria-disabled");
+  }
+}
+
+centre.addEventListener("click", start);
+centre.disabled = false;
