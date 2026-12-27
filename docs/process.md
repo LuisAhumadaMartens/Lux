@@ -81,6 +81,12 @@ Pull requests against any branch run change classification, workflow lint, setti
 conformance manifest checks and `ci-ok`. The changed paths select C++ formatting, the
 three design token checks, documentation prose and the site build.
 
+While Lux is in early development, `ci-ok` can pass when a required pull request job fails at the same
+named steps as its counterpart in the most recent CI run on `main` that concluded with success or failure.
+The check logs which jobs share a failure. A new failed step, matrix job or reusable workflow job still blocks the pull request.
+Cancelled jobs and pushes to `main` stay strict. [#2336](https://github.com/LuisAhumadaMartens/Lux/issues/2336)
+tracks removal of this policy before 1.0.
+
 A pull request that changes a `.cc`, `.h` or `.inc` file (tests and `.in` templates included), a file under
 `cmake/` or `penumbra/desktop/video/shaders/`, or the CI workflow also runs **Linux x64 GCC 15 (pull request)** unless the
 full suite already builds that leg. It builds the `debug` preset and checks that the generated shaders match
