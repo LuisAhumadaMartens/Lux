@@ -4620,6 +4620,39 @@ TEST_F(LayoutTest, TheHybridLayoutSpreadsControlsOverFourRegions) {
   EXPECT_LE(mute->hit.Bottom(), seek->hit.y);
 }
 
+TEST_F(LayoutTest, AShortWindowMovesTheCentreControlsIntoTheBottomRow) {
+  theme_layout_ = testing::ExampleLayout("harbour", "hybrid");
+  const Layout layout = Compute(WithSettings, Size{480, 200});
+  const ControlLayout* play = layout.Find(umbra::ui::ControlId::kPlayPause);
+  const ControlLayout* mute = layout.Find(umbra::ui::ControlId::kMute);
+  const ControlLayout* settings = layout.Find(umbra::ui::ControlId::kSettings);
+  ASSERT_NE(play, nullptr);
+  ASSERT_NE(mute, nullptr);
+  ASSERT_NE(settings, nullptr);
+  EXPECT_FLOAT_EQ(play->hit.y, mute->hit.y);
+  EXPECT_FLOAT_EQ(play->hit.x, style_.medium);
+  EXPECT_LT(settings->hit.Bottom(), play->hit.y);
+  EXPECT_TRUE(layout.InBand(play->hit.Centre()));
+  for (const ControlLayout& left : layout.controls) {
+    for (const ControlLayout& right : layout.controls) {
+      if (left.id != right.id) {
+        EXPECT_TRUE(left.hit.Intersected(right.hit).Empty());
+      }
+    }
+  }
+}
+
+TEST_F(LayoutTest, ATallWindowKeepsTheCentreControlsMidPicture) {
+  theme_layout_ = testing::ExampleLayout("harbour", "hybrid");
+  const Layout layout = Compute(WithSettings, Size{480, 270});
+  const ControlLayout* play = layout.Find(umbra::ui::ControlId::kPlayPause);
+  const ControlLayout* mute = layout.Find(umbra::ui::ControlId::kMute);
+  ASSERT_NE(play, nullptr);
+  ASSERT_NE(mute, nullptr);
+  EXPECT_NEAR(play->hit.Centre().y, 135.0F, 1.0F);
+  EXPECT_LT(play->hit.Bottom(), mute->hit.y);
+}
+
 void SkippableAdInPod(umbra::ui::Harness& harness) {
   harness.Prepare(true);
   harness.Send(umbra::ui::AdBreakStarted{.owner = umbra::ui::AdInputOwner::kUi,
