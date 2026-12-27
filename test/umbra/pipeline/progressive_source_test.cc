@@ -600,8 +600,27 @@ TEST_F(ShortResourceTest, ASeekPastTheCutLandsAtItWithoutReading) {
   EXPECT_EQ(sink_->eos, streams * 3);
   EXPECT_EQ(sink_->duration, cut);
   EXPECT_EQ(errors_, 1U);
-  EXPECT_FALSE(source_->ResolveSeekByScanning(
-      sink_->description->duration, FastSeekSnap::kNearest, [](SeekPoint) {}));
+}
+
+TEST_F(ShortResourceTest, ThePlayableEndIncludesCompleteAlternateSamples) {
+  demux::test::TrackSpec main;
+  main.samples.resize(1);
+  demux::test::TrackSpec alternate;
+  alternate.id = 2;
+  alternate.samples.resize(4);
+  demux::test::ProgressiveSpec spec;
+  spec.tracks = {main, alternate};
+  auto bytes = demux::test::BuildProgressive(spec).Flatten();
+  bytes.resize(bytes.size() - 50);
+  Play(std::move(bytes));
+  ASSERT_EQ(sink_->duration, penumbra::MediaTime::FromMilliseconds(3000));
+  ASSERT_TRUE(runner_->PostTask(
+      [this] { EXPECT_TRUE(source_->SelectAudioTrack("2")); }));
+  Run();
+  const size_t samples = sink_->samples;
+  SeekTo(2, penumbra::MediaTime::FromMilliseconds(2000));
+  EXPECT_GT(sink_->samples, samples);
+  EXPECT_EQ(errors_, 1U);
 }
 
 TEST_F(ShortResourceTest, ATrackRestartCannotLeaveATerminalSeekWaiting) {

@@ -343,24 +343,29 @@ class ProgressiveSource::Impl final
     if (sample.config_change != nullptr) {
       Configure(input, sample.config_change);
     }
+    const auto stated = configurations_.find(input);
     const std::optional<uint32_t> track_id = PipelineTrackFor(input);
     if (!track_id.has_value()) {
+      if (stated != configurations_.end() &&
+          stated->second->type() != penumbra::StreamType::kText) {
+        ObserveEnd(sample, false);
+      }
       return;
     }
     sample.track_id = *track_id;
     if (scan_.has_value()) {
       ObserveScanned(*scan_, sample);
-      ObserveEnd(sample);
+      ObserveEnd(sample, true);
       return;
     }
-    if (!Admit(*track_id, time, sample.key_frame)) {
+    const bool admitted = Admit(*track_id, time, sample.key_frame);
+    ObserveEnd(sample, admitted);
+    if (!admitted) {
       return;
     }
-    if (const auto stated = configurations_.find(input);
-        stated != configurations_.end()) {
+    if (stated != configurations_.end()) {
       sample.config_change = stated->second;
     }
-    ObserveEnd(sample);
     samples_[*track_id].push_back(std::move(sample));
     Deliver(*track_id);
   }
@@ -591,7 +596,8 @@ class ProgressiveSource::Impl final
     }
   }
 
-  void ObserveEnd(const penumbra::EncodedSample& sample) {
+  void ObserveEnd(const penumbra::EncodedSample& sample,
+                  bool count_for_duration) {
     const auto start =
         penumbra::ToMediaTime(sample.pts, penumbra::Rounding::kUp);
     const auto length =
@@ -604,8 +610,10 @@ class ProgressiveSource::Impl final
     if (!end.is_finite()) {
       return;
     }
-    sample_end_ = std::max(sample_end_, end);
-    run_end_ = std::max(run_end_, end);
+    complete_sample_end_ = std::max(complete_sample_end_, end);
+    if (count_for_duration) {
+      sample_end_ = std::max(sample_end_, end);
+    }
   }
 
   void AnnounceEndDuration() {
@@ -737,10 +745,10 @@ class ProgressiveSource::Impl final
       return;
     }
     const bool cut_found = !scan_.has_value() &&
-                           run_end_ > penumbra::MediaTime::Zero() &&
+                           complete_sample_end_ > penumbra::MediaTime::Zero() &&
                            !playable_end_.has_value();
     if (cut_found) {
-      playable_end_ = run_end_;
+      playable_end_ = complete_sample_end_;
     }
     if (!short_reported_ && !scan_.has_value() && sink_ != nullptr) {
       short_reported_ = true;
@@ -891,7 +899,6 @@ class ProgressiveSource::Impl final
     }
     ended_ = false;
     at_playable_end_ = false;
-    run_end_ = penumbra::MediaTime::Zero();
     ClearDelivery();
     return true;
   }
@@ -1134,7 +1141,7 @@ class ProgressiveSource::Impl final
   std::optional<penumbra::MediaTime> playable_end_;
   std::optional<uint64_t> input_end_;
   penumbra::MediaTime sample_end_ = penumbra::MediaTime::Zero();
-  penumbra::MediaTime run_end_ = penumbra::MediaTime::Zero();
+  penumbra::MediaTime complete_sample_end_ = penumbra::MediaTime::Zero();
   bool closed_ = false;
   std::shared_ptr<ProgressiveTextObserver> text_observer_;
   std::shared_ptr<const penumbra::CapabilityProvider> capabilities_;
