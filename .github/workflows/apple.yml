@@ -324,21 +324,45 @@ jobs:
           set -euo pipefail
           python3 tools/apple/sample_app.py prepare
           udid=$(xcrun simctl create "Lux conformance" "$DEVICE_TYPE" "$RUNTIME_ID")
-          trap 'xcrun simctl delete "$udid" || true' EXIT
+          simulators=("$udid")
+          trap 'for simulator in "${simulators[@]}"; do xcrun simctl delete "$simulator" || true; done' EXIT
+          xcrun simctl bootstatus "$udid" -b
           mkdir -p build/apple/results
-          xcodebuild test -project antumbra/apps/apple-sample/LuxSample.xcodeproj -scheme LuxSample \
-            -destination "platform=${{ matrix.platform }},id=$udid" -parallel-testing-enabled NO \
-            ARCHS=arm64 -only-testing:LuxSampleUITests/ConformanceTests \
-            -resultBundlePath "$GITHUB_WORKSPACE/build/apple/results/Conformance.xcresult" \
-            -derivedDataPath "$GITHUB_WORKSPACE/build/apple/DerivedData-Sample" \
-            -test-timeouts-enabled YES -default-test-execution-time-allowance 120 \
-            -maximum-test-execution-time-allowance 180 || echo "::warning::xcodebuild reported failures."
+          run_conformance() {
+            local bundle=$1
+            shift
+            xcodebuild test -project antumbra/apps/apple-sample/LuxSample.xcodeproj -scheme LuxSample \
+              -destination "platform=${{ matrix.platform }},id=$udid" -parallel-testing-enabled NO \
+              ARCHS=arm64 -resultBundlePath "$GITHUB_WORKSPACE/build/apple/results/$bundle" \
+              -derivedDataPath "$GITHUB_WORKSPACE/build/apple/DerivedData-Sample" \
+              -test-timeouts-enabled YES -default-test-execution-time-allowance 120 \
+              -maximum-test-execution-time-allowance 180 "$@" || echo "::warning::xcodebuild reported failures in $bundle."
+          }
+          run_conformance Conformance.xcresult -only-testing:LuxSampleUITests/ConformanceTests
+          retry_tests=$(python3 tools/apple/conformance.py launch-retry-tests \
+            --xcresult build/apple/results/Conformance.xcresult)
+          retry_report=()
+          if [[ -n "$retry_tests" ]]; then
+            echo "::warning::Retrying sample app launch timeouts on a fresh simulator."
+            xcrun simctl shutdown "$udid" || true
+            udid=$(xcrun simctl create "Lux conformance retry" "$DEVICE_TYPE" "$RUNTIME_ID")
+            simulators+=("$udid")
+            xcrun simctl bootstatus "$udid" -b
+            retry_args=()
+            while IFS= read -r test; do
+              retry_args+=("$test")
+            done <<< "$retry_tests"
+            run_conformance ConformanceLaunchRetry.xcresult "${retry_args[@]}"
+            if [[ -d build/apple/results/ConformanceLaunchRetry.xcresult ]]; then
+              retry_report=(--retry-xcresult build/apple/results/ConformanceLaunchRetry.xcresult)
+            fi
+          fi
           python3 tools/apple/conformance.py report \
             --xcresult build/apple/results/Conformance.xcresult \
             --output build/apple/results/conformance.json \
             --commit "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" \
             --toolchain "$(xcodebuild -version | head -n 1)" \
-            --artefact "apple-results-$DEVICE-$RUNTIME-$SANITIZER"
+            --artefact "apple-results-$DEVICE-$RUNTIME-$SANITIZER" ${retry_report[@]+"${retry_report[@]}"}
       - name: Convert XCTest results to JUnit
         if: always()
         run: |
