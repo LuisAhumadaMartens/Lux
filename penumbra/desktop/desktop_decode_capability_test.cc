@@ -29,32 +29,163 @@ struct Fixture {
 };
 
 constexpr auto kFixtures = std::to_array<Fixture>({
-    {"H264High", "h264_high_bframes.mp4", StreamType::kVideo, "video/mp4",
-     "avc1.64000A", true},
-    {"H264Baseline", "h264_baseline.h264", StreamType::kVideo, "",
-     "avc1.42C00A", true},
-    {"HevcMain", "hevc_main_bframes.mp4", StreamType::kVideo, "video/mp4",
-     "hvc1.1.6.L30.90", true},
-    {"HevcMain10", "hevc_main10_bframes.mp4", StreamType::kVideo, "video/mp4",
-     "hvc1.2.4.L30.90", true},
-    {"Vp8", "vp8_vorbis.webm", StreamType::kVideo, "video/webm", "vp8", false},
-    {"Vp9Profile0", "vp9_profile0.webm", StreamType::kVideo, "video/webm",
-     "vp09.00.10.08", false},
-    {"Vp9Profile2", "vp9_profile2.webm", StreamType::kVideo, "video/webm",
-     "vp09.02.10.10", false},
-    {"Av1Main", "av1_main.mp4", StreamType::kVideo, "video/mp4",
-     "av01.0.00M.08", false},
-    {"Av1Main10", "av1_main10.mp4", StreamType::kVideo, "video/mp4",
-     "av01.0.00M.10", false},
-    {"AacLc", "aac_lc.m4a", StreamType::kAudio, "audio/mp4", "mp4a.40.2", true},
-    {"Opus", "opus.ogg", StreamType::kAudio, "audio/ogg", "opus", false},
-    {"Vorbis", "vp8_vorbis.webm", StreamType::kAudio, "video/webm", "vorbis",
-     false},
-    {"Mp3", "mp3.mp3", StreamType::kAudio, "audio/mpeg", "mp3", false},
-    {"Ac3", "ac3.ac3", StreamType::kAudio, "", "ac-3", true},
-    {"Eac3", "eac3.eac3", StreamType::kAudio, "", "ec-3", true},
-    {"Flac", "flac.flac", StreamType::kAudio, "audio/flac", "flac", false},
+    {.name = "H264High",
+     .file = "h264_high_bframes.mp4",
+     .type = StreamType::kVideo,
+     .mime = "video/mp4",
+     .codec = "avc1.64000A",
+     .requires_patent_decoders = true},
+    {.name = "H264Baseline",
+     .file = "h264_baseline.h264",
+     .type = StreamType::kVideo,
+     .mime = "",
+     .codec = "avc1.42C00A",
+     .requires_patent_decoders = true},
+    {.name = "HevcMain",
+     .file = "hevc_main_bframes.mp4",
+     .type = StreamType::kVideo,
+     .mime = "video/mp4",
+     .codec = "hvc1.1.6.L30.90",
+     .requires_patent_decoders = true},
+    {.name = "HevcMain10",
+     .file = "hevc_main10_bframes.mp4",
+     .type = StreamType::kVideo,
+     .mime = "video/mp4",
+     .codec = "hvc1.2.4.L30.90",
+     .requires_patent_decoders = true},
+    {.name = "Vp8",
+     .file = "vp8_vorbis.webm",
+     .type = StreamType::kVideo,
+     .mime = "video/webm",
+     .codec = "vp8",
+     .requires_patent_decoders = false},
+    {.name = "Vp9Profile0",
+     .file = "vp9_profile0.webm",
+     .type = StreamType::kVideo,
+     .mime = "video/webm",
+     .codec = "vp09.00.10.08",
+     .requires_patent_decoders = false},
+    {.name = "Vp9Profile2",
+     .file = "vp9_profile2.webm",
+     .type = StreamType::kVideo,
+     .mime = "video/webm",
+     .codec = "vp09.02.10.10",
+     .requires_patent_decoders = false},
+    {.name = "Av1Main",
+     .file = "av1_main.mp4",
+     .type = StreamType::kVideo,
+     .mime = "video/mp4",
+     .codec = "av01.0.00M.08",
+     .requires_patent_decoders = false},
+    {.name = "Av1Main10",
+     .file = "av1_main10.mp4",
+     .type = StreamType::kVideo,
+     .mime = "video/mp4",
+     .codec = "av01.0.00M.10",
+     .requires_patent_decoders = false},
+    {.name = "AacLc",
+     .file = "aac_lc.m4a",
+     .type = StreamType::kAudio,
+     .mime = "audio/mp4",
+     .codec = "mp4a.40.2",
+     .requires_patent_decoders = true},
+    {.name = "Opus",
+     .file = "opus.ogg",
+     .type = StreamType::kAudio,
+     .mime = "audio/ogg",
+     .codec = "opus",
+     .requires_patent_decoders = false},
+    {.name = "Vorbis",
+     .file = "vp8_vorbis.webm",
+     .type = StreamType::kAudio,
+     .mime = "video/webm",
+     .codec = "vorbis",
+     .requires_patent_decoders = false},
+    {.name = "Mp3",
+     .file = "mp3.mp3",
+     .type = StreamType::kAudio,
+     .mime = "audio/mpeg",
+     .codec = "mp3",
+     .requires_patent_decoders = false},
+    {.name = "Ac3",
+     .file = "ac3.ac3",
+     .type = StreamType::kAudio,
+     .mime = "",
+     .codec = "ac-3",
+     .requires_patent_decoders = true},
+    {.name = "Eac3",
+     .file = "eac3.eac3",
+     .type = StreamType::kAudio,
+     .mime = "",
+     .codec = "ec-3",
+     .requires_patent_decoders = true},
+    {.name = "Flac",
+     .file = "flac.flac",
+     .type = StreamType::kAudio,
+     .mime = "audio/flac",
+     .codec = "flac",
+     .requires_patent_decoders = false},
 });
+
+void ExpectDecodedOutput(const decode_test::DecodeOutput& output,
+                         StreamType type) {
+  EXPECT_FALSE(output.timed_out);
+  ASSERT_TRUE(output.errors.empty()) << output.errors.front().status;
+  EXPECT_TRUE(output.end_of_stream);
+  const bool produced =
+      type == StreamType::kVideo
+          ? !output.video.empty()
+          : std::ranges::any_of(output.audio, [](const auto& buffer) {
+              return buffer.frame_count > 0;
+            });
+  EXPECT_TRUE(produced);
+}
+
+void DecodeThroughEndOfStream(DesktopComponentFactory& factory,
+                              const DecoderCandidate& candidate,
+                              const StreamConfig& config,
+                              const decode_test::ClipStream& clip) {
+  const auto events = std::make_shared<decode_test::EventCollector>();
+  constexpr SeekTicket kTicket = 1;
+  auto decoder = factory.CreateDecoder(candidate, config, kTicket, events);
+  ASSERT_TRUE(decoder.ok()) << decoder.status();
+  const auto output = decode_test::RunDecode({.decoder = decoder->get(),
+                                              .events = events.get(),
+                                              .ticket = kTicket,
+                                              .samples = clip.samples,
+                                              .end_stream = true,
+                                              .stop_after_writes = 0});
+  const auto stopped = (*decoder)->Stop();
+  EXPECT_TRUE(stopped.ok()) << stopped;
+  ExpectDecodedOutput(output, config.info.type());
+}
+
+void SelectAndDecode(const decode_test::ClipStream& clip, OutputMode mode) {
+  DesktopComponentFactory factory;
+  auto available = factory.GetDecoderCandidates(clip.info.type());
+  ASSERT_TRUE(available.ok()) << available.status();
+  SelectionRequest selection;
+  selection.stream.info = clip.info;
+  selection.stream.output_mode = mode;
+  const auto candidates =
+      SelectDecoderCandidates(std::move(*available), selection);
+  ASSERT_FALSE(candidates.empty());
+  ASSERT_EQ(candidates.front().kind, DecoderKind::kBundledSoftware);
+  DecodeThroughEndOfStream(factory, candidates.front(), selection.stream, clip);
+}
+
+void VerifyAdvertisedClip(const decode_test::ClipStream& clip,
+                          std::string_view mime) {
+  CapabilityRequest query;
+  query.stream = clip.info;
+  query.mime_type = mime;
+  const DesktopCapabilityProvider provider(
+      DecodeLimits{}, std::make_shared<SoftwareDecoderProbe>());
+  const auto capability = provider.QueryDecoding(query);
+  ASSERT_TRUE(capability.ok()) << capability.status();
+  ASSERT_TRUE(capability->supported);
+  SelectAndDecode(clip, capability->preferred_output_mode);
+}
 
 class DesktopDecodeCapabilityTest : public ::testing::TestWithParam<Fixture> {};
 
@@ -68,51 +199,8 @@ TEST_P(DesktopDecodeCapabilityTest, AdvertisedStreamDecodesThroughEndOfStream) {
 
   auto clip = decode_test::ReadFirstStream(fixture.file, fixture.type);
   ASSERT_TRUE(clip.ok()) << clip.status();
-  ASSERT_FALSE(clip->samples.empty());
   clip->info.codec_string = fixture.codec;
-  CapabilityRequest query;
-  query.stream = clip->info;
-  query.mime_type = fixture.mime;
-  const DesktopCapabilityProvider provider(
-      DecodeLimits{}, std::make_shared<SoftwareDecoderProbe>());
-  const auto capability = provider.QueryDecoding(query);
-  ASSERT_TRUE(capability.ok()) << capability.status();
-  ASSERT_TRUE(capability->supported);
-
-  DesktopComponentFactory factory;
-  auto available = factory.GetDecoderCandidates(fixture.type);
-  ASSERT_TRUE(available.ok()) << available.status();
-  SelectionRequest selection;
-  selection.stream.info = clip->info;
-  selection.stream.output_mode = capability->preferred_output_mode;
-  const auto candidates =
-      SelectDecoderCandidates(std::move(*available), selection);
-  ASSERT_FALSE(candidates.empty());
-  ASSERT_EQ(candidates.front().kind, DecoderKind::kBundledSoftware);
-
-  const auto events = std::make_shared<decode_test::EventCollector>();
-  constexpr SeekTicket kTicket = 1;
-  auto decoder = factory.CreateDecoder(candidates.front(), selection.stream,
-                                       kTicket, events);
-  ASSERT_TRUE(decoder.ok()) << decoder.status();
-  const auto output = decode_test::RunDecode({.decoder = decoder->get(),
-                                              .events = events.get(),
-                                              .ticket = kTicket,
-                                              .samples = clip->samples,
-                                              .end_stream = true,
-                                              .stop_after_writes = 0});
-  const auto stopped = (*decoder)->Stop();
-  EXPECT_TRUE(stopped.ok()) << stopped;
-  EXPECT_FALSE(output.timed_out);
-  ASSERT_TRUE(output.errors.empty()) << output.errors.front().status;
-  EXPECT_TRUE(output.end_of_stream);
-  if (fixture.type == StreamType::kVideo) {
-    EXPECT_FALSE(output.video.empty());
-  } else {
-    EXPECT_TRUE(std::ranges::any_of(output.audio, [](const auto& buffer) {
-      return buffer.frame_count > 0;
-    }));
-  }
+  VerifyAdvertisedClip(*clip, fixture.mime);
 }
 
 INSTANTIATE_TEST_SUITE_P(Clips, DesktopDecodeCapabilityTest,
