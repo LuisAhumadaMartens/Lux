@@ -18,6 +18,7 @@
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/shared_bytes.h"
+#include "penumbra/interface/stream_info.h"
 #include "penumbra/web/mse/media_source_driver.h"
 #include "penumbra/web/port/web_port.h"
 #include "penumbra/web/webcodecs/output_path.h"
