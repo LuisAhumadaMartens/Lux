@@ -98,6 +98,13 @@ class ClassifyChangesTest(unittest.TestCase):
                     classify_changes, "changed_files", return_value=[path]):
                 self.assertEqual(self.decisions()["ambient_fill"], expected)
 
+    def test_ambient_fill_runs_on_pull_request_diff_fallback(self):
+        os.environ["EVENT"] = "pull_request"
+        for files in (None, []):
+            with self.subTest(files=files), mock.patch.object(
+                    classify_changes, "changed_files", return_value=files):
+                self.assertEqual(self.decisions()["ambient_fill"], "true")
+
     def test_desktop_pressure_changes_select_the_reader_checks(self):
         for path, expected in (
                 ("penumbra/desktop/video/ambient_conditions.cc", "true"),
