@@ -1,3 +1,5 @@
+import { inlineVideoGeometry } from "./ambient_fill.mjs";
+
 export const FullscreenMode = Object.freeze({
   ELEMENT: "element",
   PSEUDO: "pseudo",
@@ -129,6 +131,7 @@ export class PresentationController {
     this.#listen(video, "leavepictureinpicture", () => this.#onPictureInPicture(false));
     this.#listen(video, "webkitbeginfullscreen", () => this.#onNativeVideo(true));
     this.#listen(video, "webkitendfullscreen", () => this.#onNativeVideo(false));
+    this.#listen(video, "lux-mse-rotation", () => this.#onVideoResize());
     this.#listen(video, "resize", () => this.#onVideoResize());
     this.refresh();
   }
@@ -541,8 +544,9 @@ export class PresentationController {
 
   #lockOrientation() {
     const orientation = this.#orientation();
+    const { width, height } = inlineVideoGeometry(this.#video);
     const wanted = this.#phone()
-      ? orientationLockFor(this.#setting("ui.fullscreen.lock_orientation"), this.#video.videoWidth, this.#video.videoHeight)
+      ? orientationLockFor(this.#setting("ui.fullscreen.lock_orientation"), width, height)
       : null;
     if (wanted === null || typeof orientation?.lock !== "function") {
       this.#updateHint();
@@ -583,6 +587,8 @@ export class PresentationController {
   #onVideoResize() {
     if (this.fullscreen && this.#setting("ui.fullscreen.lock_orientation") === "content") {
       this.#lockOrientation();
+    } else if (this.#pseudo) {
+      this.#updateHint();
     }
   }
 
@@ -610,7 +616,8 @@ export class PresentationController {
       return;
     }
     const portrait = this.#portrait?.query.matches === true;
-    const landscapeVideo = this.#video.videoWidth >= this.#video.videoHeight;
+    const { width, height } = inlineVideoGeometry(this.#video);
+    const landscapeVideo = width >= height;
     this.#hint(portrait && landscapeVideo && !this.#orientationLocked);
   }
 

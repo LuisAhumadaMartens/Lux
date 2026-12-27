@@ -200,6 +200,16 @@ export function ambientNoiseTile() {
   return tile;
 }
 
+export function inlineVideoGeometry(video) {
+  const rotation = Number(video.dataset?.luxMseRotation ?? 0);
+  const quarterTurn = rotation === 90 || rotation === 270;
+  return {
+    width: quarterTurn ? video.videoHeight : video.videoWidth,
+    height: quarterTurn ? video.videoWidth : video.videoHeight,
+    rotation,
+  };
+}
+
 export function ambientExposed(box, picture, fit) {
   if (!positive(box.width) || !positive(box.height) || !positive(picture.width) || !positive(picture.height)) {
     return false;
@@ -305,12 +315,17 @@ export class AmbientSchedule {
 const vertexSource = `#version 300 es
 uniform vec4 crop;
 uniform bool flipped;
+uniform int rotation;
 out vec2 position;
 void main() {
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
   gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
   vec2 oriented = flipped ? vec2(corner.x, 1.0 - corner.y) : corner;
-  position = crop.xy + oriented * crop.zw;
+  vec2 upright = crop.xy + oriented * crop.zw;
+  if (rotation == 90) position = vec2(upright.y, 1.0 - upright.x);
+  else if (rotation == 180) position = 1.0 - upright;
+  else if (rotation == 270) position = vec2(1.0 - upright.y, upright.x);
+  else position = upright;
 }`;
 
 const fragmentSource = `#version 300 es
@@ -502,7 +517,7 @@ export class AmbientRenderer {
     return this.#gl !== null;
   }
 
-  sample(slot, source, { working, crop, radius, operations = [], effect = null }) {
+  sample(slot, source, { working, crop, radius, rotation = 0, operations = [], effect = null }) {
     if (!this.available) return false;
     const gl = this.#gl;
     const resources = this.#resources;
@@ -526,7 +541,7 @@ export class AmbientRenderer {
     gl.useProgram(resources.program);
     gl.disable(gl.BLEND);
     let target = this.#scratch(sizes[0], "a");
-    this.#draw(target, resources.upload, { crop: [crop.x, crop.y, crop.width, crop.height] });
+    this.#draw(target, resources.upload, { crop: [crop.x, crop.y, crop.width, crop.height], rotation });
     for (const size of sizes.slice(1)) {
       const next = this.#scratch(size, "a");
       this.#draw(next, target.texture, {});
@@ -618,7 +633,7 @@ export class AmbientRenderer {
       scratchFor: "",
       effects: new Map(),
       uniforms: {
-        crop: uniform("crop"), flipped: uniform("flipped"), direction: uniform("direction"),
+        crop: uniform("crop"), flipped: uniform("flipped"), rotation: uniform("rotation"), direction: uniform("direction"),
         sigma: uniform("sigma"), opacity: uniform("opacity"),
       },
       filterUniforms: {
@@ -705,12 +720,13 @@ export class AmbientRenderer {
     gl.useProgram(this.#resources.program);
   }
 
-  #apply(texture, { crop = [0, 0, 1, 1], flipped = false, direction = [0, 0], sigma = 0, opacity = 1 }) {
+  #apply(texture, { crop = [0, 0, 1, 1], flipped = false, rotation = 0, direction = [0, 0], sigma = 0, opacity = 1 }) {
     const gl = this.#gl;
     const { uniforms } = this.#resources;
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.uniform4f(uniforms.crop, ...crop);
     gl.uniform1i(uniforms.flipped, flipped ? 1 : 0);
+    gl.uniform1i(uniforms.rotation, rotation);
     gl.uniform2f(uniforms.direction, ...direction);
     gl.uniform1f(uniforms.sigma, sigma);
     gl.uniform1f(uniforms.opacity, opacity);
@@ -803,6 +819,10 @@ export class AmbientFill {
     for (const type of ["loadeddata", "seeked", "playing", "resize"]) {
       this.#listen(video, type, () => this.refresh());
     }
+    this.#listen(video, "lux-mse-rotation", () => {
+      this.#schedule.discard();
+      this.#evaluate();
+    });
     this.#listen(video, "seeking", () => this.#settle());
     this.#listen(picture, AMBIENT_FRAME_EVENT, (event) => this.#evaluate(event.detail));
   }
@@ -986,8 +1006,7 @@ export class AmbientFill {
     const ready = video.readyState >= 2 && !video.seeking;
     return {
       image: ready ? video : null,
-      width: video.videoWidth,
-      height: video.videoHeight,
+      ...inlineVideoGeometry(video),
       newFrame: ready && video.currentTime !== this.#mediaTime,
     };
   }
@@ -1017,7 +1036,7 @@ export class AmbientFill {
     const source = this.#source(frame);
     const box = this.#size();
     const picture = source ?? this.#dimensions ?? { width: 0, height: 0 };
-    if (source !== null) this.#dimensions = { width: source.width, height: source.height };
+    if (source !== null) this.#dimensions = { width: source.width, height: source.height, rotation: source.rotation };
     const requested = this.#allowed() && ambientExposed(box, picture, this.#host.fit());
     const plan = this.#schedule.advance({
       requested,
@@ -1064,6 +1083,7 @@ export class AmbientFill {
       const sampled = this.#renderer.sample(plan.sample, image, {
         working: plan.working,
         crop: ambientCrop(box, source ?? this.#dimensions),
+        rotation: (source ?? this.#dimensions).rotation ?? 0,
         radius: ambientBlurRadius(box, plan.working, this.#config.stack.blur),
         operations: this.#config.stack.operations,
         effect: this.#config.effect,
