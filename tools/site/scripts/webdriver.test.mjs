@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
 
+import { waitForMseReadiness } from "./mse-conformance.mjs";
 import {
   ReplaceableSession, WebDriverError, WebDriverPage, WebDriverSession, launchWebDriver, pageErrorScript, waitForWebDriver,
 } from "./webdriver.mjs";
@@ -283,6 +284,57 @@ test("waitForFunction stops at its deadline", async () => {
     now: () => clock,
     sleep: async (milliseconds) => { clock += milliseconds * 10; },
   }), /Timed out after 1000 ms/);
+});
+
+function mseFixture(context) {
+  const video = Object.assign(new EventTarget(), { readyState: 0, error: null });
+  const player = Object.assign(new EventTarget(), { error: null });
+  globalThis.HTMLMediaElement = { HAVE_FUTURE_DATA: 3 };
+  globalThis.fixture = { element: { videoElement: video }, player };
+  context.after(() => {
+    delete globalThis.HTMLMediaElement;
+    delete globalThis.fixture;
+  });
+  return { video, player };
+}
+
+test("MSE readiness waits inside one WebDriver command", async (context) => {
+  const { page } = await open();
+  const { video } = mseFixture(context);
+  const subscribe = video.addEventListener.bind(video);
+  context.mock.method(video, "addEventListener", (type, listener, options) => {
+    subscribe(type, listener, options);
+    if (type === "canplay") {
+      queueMicrotask(() => {
+        video.readyState = 3;
+        video.dispatchEvent(new Event("canplay"));
+      });
+    }
+  });
+  await page.evaluate(waitForMseReadiness, 15000);
+  assert.equal(requests.filter(({ path }) => path.endsWith("/execute/async")).length, 1);
+});
+
+test("MSE readiness observes a player error during the wait", async (context) => {
+  const { player } = mseFixture(context);
+  const waiting = waitForMseReadiness(15000);
+  player.error = new Error("fixture error");
+  player.dispatchEvent(new Event("error"));
+  await waiting;
+});
+
+test("MSE readiness accepts already buffered video", async (context) => {
+  const { video } = mseFixture(context);
+  video.readyState = 3;
+  await waitForMseReadiness(15000);
+});
+
+test("MSE readiness still fails when no media arrives before the page deadline", async (context) => {
+  mseFixture(context);
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  const failed = assert.rejects(waitForMseReadiness(15000), /15000 ms.*readyState=0/);
+  context.mock.timers.tick(15000);
+  await failed;
 });
 
 function fakeDocument(box) {

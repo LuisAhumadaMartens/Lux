@@ -207,14 +207,38 @@ export async function assertOutputLog(page, context, path, reason) {
   context.diagnostic(messages[0]);
 }
 
+export function waitForMseReadiness(timeout) {
+  const { element, player } = globalThis.fixture;
+  const video = element.videoElement;
+  return new Promise((resolve, reject) => {
+    const listeners = new AbortController();
+    const budget = setTimeout(() => {
+      if (!check()) {
+        listeners.abort();
+        reject(new Error(`Timed out after ${timeout} ms waiting for MSE readiness (readyState=${video.readyState})`));
+      }
+    }, timeout);
+    function check() {
+      if (video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA && !video.error && !player.error) {
+        return false;
+      }
+      clearTimeout(budget);
+      listeners.abort();
+      resolve();
+      return true;
+    }
+    const options = { signal: listeners.signal };
+    video.addEventListener("canplay", check, options);
+    video.addEventListener("error", check, options);
+    player.addEventListener("error", check, options);
+    check();
+  });
+}
+
 export async function assertMsePlayback(page, { source, height, audio, video = true, sync, probe, outputReason }, context, {
   click, checkPolicy, onBeforeClick,
 }) {
-  await page.waitForFunction(() => {
-    const { element, player } = globalThis.fixture;
-    const video = element.videoElement;
-    return video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA || video.error || player.error;
-  }, undefined, { timeout: 15000 });
+  await page.evaluate(waitForMseReadiness, 15000);
   const beforeClick = await page.evaluate(() => {
     const { element, player } = globalThis.fixture;
     const video = element.videoElement;
