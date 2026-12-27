@@ -105,10 +105,13 @@ def outcomes(report):
     return found
 
 
-def launch_timeout(outcome):
+def launch_failure(outcome):
     result, message = outcome
-    return (result == "Failed" and message.startswith("Failed to launch <XCUIApplication")
-            and "Timed out while launching application via Xcode." in message)
+    return result == "Failed" and message.startswith("Failed to launch <XCUIApplication")
+
+
+def launch_timeout(outcome):
+    return launch_failure(outcome) and "Timed out while launching application via Xcode." in outcome[1]
 
 
 def launch_retry_tests(streams, results):
@@ -154,9 +157,11 @@ def judge(streams, results, known, device, system, available=reachable):
             if expected is not None and not expected["intermittent"]:
                 problems.append(
                     f"{stream} passes now: remove its known failure (#{expected['issue']})")
-        elif launch_timeout((result, message)):
+        elif launch_failure((result, message)):
             case["status"] = "failed"
-            case["reason"] = "Xcode timed out launching the sample app"
+            case["reason"] = ("Xcode timed out launching the sample app"
+                              if launch_timeout((result, message))
+                              else "Xcode could not launch the sample app")
             problems.append(f"{stream} failed: {case['reason']}")
         elif result == "Failed" and not available(entry["url"]):
             case["status"] = "unavailable"

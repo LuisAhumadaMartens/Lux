@@ -225,6 +225,17 @@ class ReportTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "different simulator model or OS"):
             conformance.apply_launch_retry(self.tree(LAUNCH_TIMEOUT), [], retry)
 
+    def test_retry_launch_failure_blocks_even_when_the_origin_is_unavailable(self):
+        streams = conformance.sample_app.catalogue(ROOT)
+        original = self.tree(LAUNCH_TIMEOUT)
+        retry = self.tree("Failed to launch <XCUIApplicationImpl: 0x1 cat.lux.sample>: crashed")
+        results = conformance.apply_launch_retry(original, streams, retry)
+        cases, problems = conformance.judge(
+            streams, results, [], "iPhone 17", "26.5", available=lambda _: False)
+        self.assertEqual(cases[0]["status"], "failed")
+        self.assertEqual(problems, [
+            f"{streams[0]['id']} failed: Xcode could not launch the sample app"])
+
     def test_the_document_follows_the_shared_result_schema(self):
         cases, _ = judge(results_of(passed(), passed()))
         streams = [{"id": "apple-bipbop-advanced-hls"}, {"id": "akamai-bbb-30fps-dash"}]
