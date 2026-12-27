@@ -5,6 +5,13 @@ to the pipeline's `SampleSource` interface. Manifest probing and parsing happen
 before construction; the source receives the parsed presentation, its final
 manifest URL, the port's HTTP transport and the task runner.
 
+Source routing also supplies the refresh factories and the playlist index
+parser. The pipeline consumes presentation snapshots and segment indexes
+through `umbra::manifest_model`. The reload interfaces carry typed HLS and DASH
+metadata needed for retries and live playback. The parser-backed implementations
+live in `umbra::manifest`, which the target-graph check keeps outside the
+pipeline's link dependencies.
+
 The source selects the first video switching set in the first available
 period. For audio it applies the player's configured preferred-language list
 using RFC 4647 basic filtering and truncation. When the initial HLS video

@@ -53,7 +53,9 @@
 #include "umbra/demux/ts_packet.h"
 #include "umbra/fetch/backoff.h"
 #include "umbra/fetch/fetch_types.h"
+#include "umbra/manifest/dash_live.h"
 #include "umbra/manifest/dash_mpd_parser.h"
+#include "umbra/manifest/hls_live.h"
 #include "umbra/manifest/hls_parser.h"
 #include "umbra/manifest/ids.h"
 #include "umbra/manifest/presentation.h"
@@ -678,6 +680,9 @@ AdaptiveSourceConfig MakeConfig(base::TestTaskEnvironment& environment) {
   presentation.periods.push_back(manifest::Freeze(std::move(period)));
 
   AdaptiveSourceConfig config;
+  config.parse_playlist_index = manifest::ParseHlsMediaPlaylistIndex;
+  config.create_hls_refresher = manifest::HlsMediaPlaylistRefresher::Create;
+  config.create_dash_refresher = manifest::CreateDashMpdRefresher;
   config.presentation =
       std::make_shared<const manifest::Presentation>(std::move(presentation));
   config.manifest_url = "https://cdn.example/manifest.mpd";
