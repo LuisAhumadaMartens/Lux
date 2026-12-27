@@ -468,8 +468,8 @@ void WriteModesSection(JsonWriter& out, const ViewModel& vm) {
   } else {
     out.Null();
   }
+  out.Key("warning");
   if (modes.warning) {
-    out.Key("warning");
     out.Begin('{');
     out.Key("code");
     out.Int(static_cast<std::int64_t>(modes.warning->code));
@@ -480,6 +480,8 @@ void WriteModesSection(JsonWriter& out, const ViewModel& vm) {
     out.Key("sequence");
     out.Int(static_cast<std::int64_t>(modes.warning->sequence));
     out.End('}');
+  } else {
+    out.Null();
   }
   out.Key("chrome_visible");
   out.Bool(modes.chrome_visible);

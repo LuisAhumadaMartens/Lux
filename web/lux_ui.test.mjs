@@ -1004,18 +1004,27 @@ test("the section schemas reject a member the web types do not know", () => {
   assert.throws(() => validateSection("toolbar", {}), RangeError);
 });
 
-test("the modes schema accepts a standing warning and checks its members", () => {
+test("the modes schema takes a null, standing or absent warning and checks its members", () => {
   const viewModel = JSON.parse(readFileSync(new URL("playing.json", goldenDirectory), "utf8")).view_model;
-  assert.equal(viewModel.modes.warning, undefined);
-  const warned = structuredClone(viewModel.modes);
-  warned.warning = { code: 4004, severity: "degraded", retryable: true, sequence: 1 };
-  assert.deepEqual(validateSection("modes", warned), []);
-  const unknown = structuredClone(warned);
+  assert.equal(viewModel.modes.warning, null);
+  assert.deepEqual(validateSection("modes", viewModel.modes), []);
+  const recorded = JSON.parse(readFileSync(new URL("warning.json", goldenDirectory), "utf8")).view_model.modes;
+  assert.deepEqual(recorded.warning, { code: 3001, severity: "degraded", retryable: false, sequence: 1 });
+  assert.equal(recorded.error, null);
+  assert.equal(recorded.phase, "playing");
+  assert.deepEqual(validateSection("modes", recorded), []);
+  const older = structuredClone(viewModel.modes);
+  delete older.warning;
+  assert.deepEqual(validateSection("modes", older), []);
+  const unknown = structuredClone(recorded);
   unknown.warning.severity = "notice";
   assert.equal(validateSection("modes", unknown).length, 1);
-  const extra = structuredClone(warned);
-  extra.warning.message = "Decoder fallback";
+  const extra = structuredClone(recorded);
+  extra.warning.message = "Media data is corrupt";
   assert.deepEqual(validateSection("modes", extra), ["modes.warning.message: unknown member"]);
+  const partial = structuredClone(recorded);
+  delete partial.warning.sequence;
+  assert.deepEqual(validateSection("modes", partial), ["modes.warning.sequence: missing member"]);
 });
 
 test("the menu schema accepts nested nodes with label arguments", () => {

@@ -129,26 +129,26 @@ TEST(SectionJsonTest, ModesReportThePresentationByName) {
             "picture_in_picture");
 }
 
-TEST(SectionJsonTest, ModesCarryAWarningOnlyWhileItStands) {
+TEST(SectionJsonTest, ModesCarryANullWarningUntilOneStands) {
   Harness harness;
   harness.Prepare(true);
-  EXPECT_EQ(
-      SectionToJson(*harness.Snapshot(), Section::kModes).find(R"("warning")"),
-      std::string::npos);
+  EXPECT_NE(SectionToJson(*harness.Snapshot(), Section::kModes)
+                .find(R"("error":null,"warning":null,"chrome_visible")"),
+            std::string::npos);
   harness.Send(PlaybackWarned{.code = base::ErrorCode::kSourceReadFailed,
                               .severity = base::ErrorSeverity::kDegraded,
                               .retryable = true});
   const std::string json = SectionToJson(*harness.Snapshot(), Section::kModes);
   const std::string expected =
-      R"("warning":{"code":1009,"severity":"degraded","retryable":true,)"
-      R"("sequence":)" +
-      std::to_string(harness.Snapshot()->modes.warning->sequence) + "}";
+      R"("error":null,"warning":{"code":1009,"severity":"degraded",)"
+      R"("retryable":true,"sequence":)" +
+      std::to_string(harness.Snapshot()->modes.warning->sequence) +
+      R"(},"chrome_visible")";
   EXPECT_NE(json.find(expected), std::string::npos) << json;
-  EXPECT_NE(json.find(R"("error":null)"), std::string::npos);
   harness.Send(LoadStarted{});
-  EXPECT_EQ(
-      SectionToJson(*harness.Snapshot(), Section::kModes).find(R"("warning")"),
-      std::string::npos);
+  EXPECT_NE(SectionToJson(*harness.Snapshot(), Section::kModes)
+                .find(R"("warning":null)"),
+            std::string::npos);
 }
 
 TEST(SectionJsonTest, SeekBarListsAdMarkersInTimelineOrder) {

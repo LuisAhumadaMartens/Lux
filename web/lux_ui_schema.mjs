@@ -92,12 +92,12 @@ export const sectionSchemas = Object.freeze({
     phase: choice("idle", "loading", "playing", "paused", "buffering", "ended", "error"),
     spinner: boolean,
     error: nullable(object({ code: number, retryable: boolean })),
-    warning: object({
+    warning: nullable(object({
       code: number,
       severity: choice("recoverable", "degraded", "fatal"),
       retryable: boolean,
       sequence: number
-    }),
+    })),
     chrome_visible: boolean,
     ad: object({
       active: boolean,
