@@ -1786,6 +1786,16 @@ jobs:
           TRIPLET: ${{ matrix.triplet }}
           SANITIZER: ${{ matrix.sanitizer }}
         run: python3 tools/ci/verify_sanitizer_instrumentation.py --build-dir "build/${{ matrix.preset }}" --triplet "$TRIPLET" --sanitizer "$SANITIZER"
+      - name: Make FFmpeg available for the local HLS fixture
+        if: matrix.sanitizer == 'address'
+        run: |
+          if ! command -v ffmpeg; then
+            if [ "$RUNNER_OS" = "Linux" ]; then
+              sudo apt-get install -y --no-install-recommends ffmpeg
+            else
+              brew install ffmpeg
+            fi
+          fi
       - name: Test full sanitizer suite
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then

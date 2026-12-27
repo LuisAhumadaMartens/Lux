@@ -39,6 +39,18 @@ foreach(_id IN LISTS LUX_CONFORMANCE_ASSET_IDS)
   endif()
 endforeach()
 
+if((LUX_CONFORMANCE_ASSETS OR LUX_SANITIZER STREQUAL "address")
+    AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
+    AND CMAKE_SYSTEM_NAME MATCHES "^(Linux|Darwin)$")
+  lux_add_test(NAME conformance.desktop_playback.hls-aes128-wrong-key
+    COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/hls_wrong_key_playback.py"
+      "${CMAKE_CURRENT_SOURCE_DIR}/generators/hls_fixtures.sh"
+      "$<TARGET_FILE:lux-cli>"
+    LABELS conformance
+    PROPERTIES TIMEOUT 195)
+endif()
+
 if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
     AND CMAKE_SYSTEM_NAME MATCHES "^(Linux|Darwin)$")
   lux_add_test(NAME conformance.evidence.live_pitch
