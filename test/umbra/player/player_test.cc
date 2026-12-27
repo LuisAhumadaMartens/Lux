@@ -1509,6 +1509,9 @@ TEST_F(PlayerTest, ReplacingAnUnopenedSourceDiscardsItsStartupSeek) {
   Create();
   SetSrc("https://example.test/first.m3u8", 200000);
   Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("ads.seek.play_skipped_breaks", std::string("none"))
+                     .has_value());
     EXPECT_TRUE(
         player_->SetAdTimeMapping(std::make_shared<FixedOffsetMapping>()));
     EXPECT_TRUE(player_->SeekToContentTime(110.0));
