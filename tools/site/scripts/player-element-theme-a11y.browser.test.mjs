@@ -14,15 +14,18 @@ const playwright = process.env.LUX_PLAYWRIGHT_PATH
 const repositoryRoot = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
 const bindingsDirectory = resolve(repositoryRoot, process.env.LUX_WASM_BINDINGS_DIR ?? "build/wasm-release/web");
 const skip = process.env.LUX_TEST_WASM_BINDINGS !== "1" && "needs the wasm-release module; set LUX_TEST_WASM_BINDINGS=1";
+const stateTimeout = { timeout: 15000 };
 
 const types = new Map([
   [".mjs", "text/javascript"], [".css", "text/css"], [".svg", "image/svg+xml"], [".wasm", "application/wasm"],
   [".m3u8", "application/vnd.apple.mpegurl"], [".mp4", "video/mp4"], [".m4s", "video/iso.segment"], [".vtt", "text/vtt"],
 ]);
+const mediaDirectory = resolve(repositoryRoot, "test/fixtures/web/hls_controls");
 const routes = [
   ["/web/", resolve(repositoryRoot, "web")],
   ["/engine/", bindingsDirectory],
-  ["/media/", resolve(repositoryRoot, "test/fixtures/web/hls_controls")],
+  ["/media/", mediaDirectory],
+  ["/live/", mediaDirectory],
 ];
 
 const themeIndex = JSON.parse(readFileSync(resolve(repositoryRoot, "themes/index.json"), "utf8"));
@@ -85,8 +88,12 @@ before(async () => {
           break;
         }
         try {
+          const extension = extname(file);
           const body = await readFile(file);
-          response.writeHead(200, { "content-type": types.get(extname(file)) ?? "application/octet-stream" }).end(body);
+          const payload = prefix === "/live/" && extension === ".m3u8"
+            ? body.toString("utf8").replace(/^#EXT-X-(?:PLAYLIST-TYPE:VOD|ENDLIST)(?:\r?\n|$)/gmu, "")
+            : body;
+          response.writeHead(200, { "content-type": types.get(extension) ?? "application/octet-stream" }).end(payload);
           return;
         } catch {
           break;
@@ -251,6 +258,43 @@ async function assertNoViolations(tab, where) {
   assert.deepEqual(await axeViolations(tab), [], where);
 }
 
+async function reportAdEvent(tab, event) {
+  assert.equal(await tab.evaluate((detail) => globalThis.fixture.element.reportAdEvent(detail), event), true,
+    `the player accepted ${event.type}`);
+}
+
+async function auditAdBreak(tab, variant, where) {
+  const band = tab.locator('lux-player [part="ad-band"]');
+  const skipButton = tab.getByRole("button", { name: "Skip ad", exact: true });
+  const countdown = band.getByText("Skip in 4 seconds", { exact: true });
+  await reportAdEvent(tab, { type: "adbreakstart" });
+  await reportAdEvent(tab, { type: "adstart", podPosition: 1, podSize: 2, skipOffset: 5 });
+  await reportAdEvent(tab, { type: "adprogress", currentTime: 1.25 });
+  await band.getByText("Ad 2 of 2", { exact: true }).waitFor({ state: "visible", ...stateTimeout });
+  await countdown.waitFor({ state: "visible", ...stateTimeout });
+  assert.equal(await skipButton.isDisabled(), true, `${where}: skip is unavailable during the countdown`);
+  await assertNoViolations(tab, `${where} ad countdown`);
+
+  await reportAdEvent(tab, { type: "adskippablestatechange", skippable: true });
+  await countdown.waitFor({ state: "hidden", ...stateTimeout });
+  await skipButton.and(tab.locator("button:enabled")).waitFor({ state: "visible", ...stateTimeout });
+  assertTargets(await inspectTargets(tab, '[data-control="skip_ad"]'), variant.density, `${where} skip ad`);
+  await assertNoViolations(tab, `${where} skippable ad`);
+
+  await reportAdEvent(tab, { type: "adbreakend" });
+  await band.waitFor({ state: "hidden", ...stateTimeout });
+}
+
+async function auditLive(tab, variant, where) {
+  await tab.evaluate(() => {
+    globalThis.fixture.player.src = `${location.origin}/live/master_subtitles.m3u8`;
+  });
+  const badge = tab.locator('lux-player [data-control="live"]');
+  await badge.waitFor({ state: "visible", ...stateTimeout });
+  assertTargets(await inspectTargets(tab, '[data-control="live"]'), variant.density, `${where} live`);
+  await assertNoViolations(tab, `${where} live`);
+}
+
 async function axeViolations(tab) {
   return tab.evaluate(async () => {
     const frame = globalThis.fixture.element.shadowRoot.querySelector(".frame");
@@ -384,6 +428,13 @@ for (const theme of officialThemes) {
           await assertNoViolations(tab, `${where} after pseudo-fullscreen`);
           await failToLoad(tab);
           await assertNoViolations(tab, `${where} load error`);
+        });
+      });
+
+      test(`${where}: live and ad controls pass the audit in the ${scheme} scheme`, { skip }, async () => {
+        await withPlayer(variant, scheme, async (tab) => {
+          await auditAdBreak(tab, variant, where);
+          await auditLive(tab, variant, where);
         });
       });
     }
