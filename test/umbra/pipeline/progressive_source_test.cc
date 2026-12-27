@@ -604,6 +604,49 @@ TEST_F(ShortResourceTest, ASeekPastTheCutLandsAtItWithoutReading) {
       sink_->description->duration, FastSeekSnap::kNearest, [](SeekPoint) {}));
 }
 
+TEST_F(ShortResourceTest, ATrackRestartCannotLeaveATerminalSeekWaiting) {
+  Play(CutShort("progressive_faststart.mp4"));
+  ASSERT_TRUE(sink_->description.has_value());
+  ASSERT_FALSE(sink_->description->streams.empty());
+  const uint32_t track_id = sink_->description->streams.front().info.track_id;
+  const penumbra::MediaTime cut = sink_->duration;
+  const size_t reads = source_data_->Log().size();
+  const size_t first_pass_eos = sink_->eos;
+  ASSERT_TRUE(runner_->PostTask([this, cut, track_id] {
+    source_->Seek(2, cut);
+    EXPECT_FALSE(source_->RestartTrack(
+        2, track_id, {.earliest = penumbra::MediaTime::Zero(), .latest = cut}));
+  }));
+  Run();
+  Request(2);
+  EXPECT_EQ(sink_->eos, first_pass_eos * 2);
+  EXPECT_EQ(source_data_->Log().size(), reads);
+}
+
+TEST_F(ShortResourceTest, ANearestFastSeekSkipsTheMissingKeyFrame) {
+  demux::test::TrackSpec video;
+  video.codec = demux::test::TestCodec::kAvc;
+  for (size_t index = 0; index < 4; ++index) {
+    demux::test::SampleSpec sample;
+    sample.size = 200;
+    sample.duration = 500;
+    sample.sync = index == 0 || index == 3;
+    video.samples.push_back(sample);
+  }
+  demux::test::ProgressiveSpec spec;
+  spec.tracks = {video};
+  const auto file = demux::test::BuildProgressive(spec);
+  auto bytes = file.Flatten();
+  bytes.resize(bytes.size() - 100);
+  Play(std::move(bytes));
+  ASSERT_EQ(sink_->duration, penumbra::MediaTime::FromMilliseconds(1500));
+  const SeekPoint point =
+      source_->ResolveSeek(penumbra::MediaTime::FromMilliseconds(1400),
+                           SeekMode::kFast, FastSeekSnap::kNearest);
+  EXPECT_EQ(point.presentation_time, penumbra::MediaTime::Zero());
+  EXPECT_EQ(point.decode_time, penumbra::MediaTime::Zero());
+}
+
 TEST_F(ShortResourceTest, FailsWhenNoCompleteSampleIsThere) {
   std::vector<uint8_t> bytes = Fixture("progressive_faststart.mp4");
   constexpr std::array<uint8_t, 4> kMdat = {'m', 'd', 'a', 't'};

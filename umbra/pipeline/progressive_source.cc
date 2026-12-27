@@ -490,15 +490,17 @@ class ProgressiveSource::Impl final
 
   bool RestartTrack(penumbra::SeekTicket ticket, uint32_t track_id,
                     const TrackRestart& window) {
-    if (closed_ || demuxer_ == nullptr || seek_map_ == nullptr ||
-        ticket != ticket_ || scan_.has_value() || pending_scan_.has_value() ||
-        pending_seek_.has_value() || !window.earliest.is_finite() ||
+    if (closed_ || at_playable_end_ || demuxer_ == nullptr ||
+        seek_map_ == nullptr || ticket != ticket_ || scan_.has_value() ||
+        pending_scan_.has_value() || pending_seek_.has_value() ||
+        !window.earliest.is_finite() ||
         (track_id != audio_track_id_ && track_id != video_track_id_) ||
         !CanRefetch()) {
       return false;
     }
     const penumbra::MediaTime target = RestartTarget(track_id, window.earliest);
-    if (!seek_map_->SeekPointFor(target).has_value()) {
+    if (PastPlayableEnd(target) ||
+        !seek_map_->SeekPointFor(target).has_value()) {
       return false;
     }
     reads_[track_id] =
@@ -837,14 +839,17 @@ class ProgressiveSource::Impl final
 
   SeekPoint ResolveSeek(penumbra::MediaTime position, SeekMode mode,
                         FastSeekSnap snap) const {
-    if (PastPlayableEnd(position)) {
+    if (playable_end_.has_value() && position >= *playable_end_) {
       return {.presentation_time = *playable_end_,
               .decode_time = *playable_end_};
     }
     if (mode == SeekMode::kFast && seek_map_ != nullptr) {
-      const auto access = seek_map_->VerifiedAccessPointFor(
+      auto access = seek_map_->VerifiedAccessPointFor(
           position, snap == FastSeekSnap::kNearest);
-      if (access.has_value()) {
+      if (access.has_value() && PastPlayableEnd(*access)) {
+        access = seek_map_->VerifiedAccessPointFor(position, false);
+      }
+      if (access.has_value() && !PastPlayableEnd(*access)) {
         return {.presentation_time = *access, .decode_time = *access};
       }
     }
