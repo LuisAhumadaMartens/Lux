@@ -3,8 +3,12 @@
 #include <array>
 #include <cassert>
 #include <cstddef>
+#include <initializer_list>
 #include <string_view>
 #include <utility>
+
+#include "umbra/observability/category.h"
+#include "umbra/observability/trace.h"
 
 namespace umbra::pipeline {
 namespace {
@@ -62,9 +66,7 @@ constexpr auto BuildTable() {
 
 constexpr auto kTable = BuildTable();
 
-}
-
-std::string_view PlaybackStateName(PlaybackState state) {
+constexpr std::string_view StateName(PlaybackState state) {
   switch (state) {
     case PlaybackState::kIdle:
       return "idle";
@@ -90,6 +92,43 @@ std::string_view PlaybackStateName(PlaybackState state) {
   return "unknown";
 }
 
+#if LUX_TRACE_ENABLED
+constexpr auto BuildTransitionNames() {
+  constexpr std::string_view kPrefix = "playback.state ";
+  constexpr size_t kNameCapacity = 40;
+  std::array<std::array<std::array<char, kNameCapacity>, kPlaybackStateCount>,
+             kPlaybackStateCount>
+      names{};
+  for (const auto from : kAllPlaybackStates) {
+    for (const auto to : kAllPlaybackStates) {
+      const auto from_index = static_cast<size_t>(from);
+      const auto to_index = static_cast<size_t>(to);
+      if (!kTable.at(from_index).at(to_index)) {
+        continue;
+      }
+      auto& name = names.at(from_index).at(to_index);
+      size_t offset = 0;
+      for (const auto part :
+           {kPrefix, StateName(from), std::string_view(">"), StateName(to)}) {
+        for (const char character : part) {
+          name.at(offset++) = character;
+        }
+      }
+      name.at(offset) = '\0';
+    }
+  }
+  return names;
+}
+
+constexpr auto kTransitionNames = BuildTransitionNames();
+#endif
+
+}
+
+std::string_view PlaybackStateName(PlaybackState state) {
+  return StateName(state);
+}
+
 bool IsLegalTransition(PlaybackState from, PlaybackState to) {
   return kTable.at(static_cast<size_t>(from)).at(static_cast<size_t>(to));
 }
@@ -101,6 +140,15 @@ void StateTracker::Transition(PlaybackState to) {
   assert(IsLegalTransition(state_, to));
   const StateTransition transition{.from = state_, .to = to};
   state_ = to;
+#if LUX_TRACE_ENABLED
+  if (observability::TraceEnabled(observability::Category::kPlayer)) {
+    const auto& name = kTransitionNames.at(static_cast<size_t>(transition.from))
+                           .at(static_cast<size_t>(transition.to));
+    observability::RecordTrace(observability::Category::kPlayer,
+                               observability::TracePhase::kInstant, name.data(),
+                               0);
+  }
+#endif
   if (observer_) {
     observer_(transition);
   }

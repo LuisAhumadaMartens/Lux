@@ -20,7 +20,7 @@ SPEC.loader.exec_module(integration)
 class CaptureIntegrationTest(unittest.TestCase):
     def invoke(self, rate=None, analyser_result=0, phases=None, container=None,
                first_frame=None, long=False, presenter_frames=1, output_dir=None,
-               captions=False, caption_cues=None, frames=None):
+               captions=False, caption_cues=None, frames=None, platform="linux"):
         commands = []
 
         def run(command, cwd=integration.ROOT):
@@ -64,6 +64,7 @@ class CaptureIntegrationTest(unittest.TestCase):
         if rate is not None:
             arguments.append(rate)
         with (mock.patch.object(sys, "argv", arguments),
+              mock.patch.object(sys, "platform", platform),
               mock.patch.object(integration.shutil, "which", return_value="ffmpeg"),
               mock.patch.object(integration, "run", side_effect=run),
               contextlib.redirect_stderr(io.StringIO())):
@@ -75,9 +76,19 @@ class CaptureIntegrationTest(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertEqual(commands[0][commands[0].index("--duration") + 1], "8")
         self.assertNotIn("--beep-ms", commands[0])
+        self.assertEqual(commands[1][0], str(pathlib.Path("runner").resolve()))
         self.assertNotIn("--rate", commands[1])
         self.assertIn("--enforce", commands[2])
         self.assertNotIn("--require-steady-state", commands[2])
+
+    def test_macos_applies_timing_policy_only_to_the_capture(self):
+        result, commands = self.invoke(platform="darwin")
+        self.assertEqual(result, 0)
+        policy = ["/usr/sbin/taskpolicy", "-a", "-l", "0", "-t", "0"]
+        self.assertEqual(commands[1][:len(policy)], policy)
+        self.assertEqual(commands[1][len(policy)], str(pathlib.Path("runner").resolve()))
+        self.assertEqual(commands[0][0], sys.executable)
+        self.assertEqual(commands[2][0], sys.executable)
 
     def test_captions_require_every_frame_of_the_clip(self):
         every_frame = [{"media_time_ms": index * 40, "luma": 1} for index in range(200)]

@@ -821,6 +821,84 @@ TEST(MediaClockTest, TracksOneHundredPartsPerMillionAudioDrift) {
   EXPECT_NEAR(clock.Now(600'020'000).InMicroseconds(), 600'060'000, 1'000);
 }
 
+TEST(MediaClockTest, TracksAudiblePositionAcrossBurstyReadsAndRouteChanges) {
+  struct AudioBurst {
+    int64_t callback_us;
+    int64_t first_frame_us;
+  };
+  constexpr std::array<AudioBurst, 4> kBursts{{
+      {.callback_us = 0, .first_frame_us = 0},
+      {.callback_us = 13'000, .first_frame_us = 10'000},
+      {.callback_us = 20'000, .first_frame_us = 20'000},
+      {.callback_us = 38'000, .first_frame_us = 40'000},
+  }};
+  constexpr int64_t kBurstCycleUs = 50'000;
+  constexpr int64_t kRouteChangeUs = 30'000'000;
+  constexpr int64_t kSettleUs = 1'000'000;
+  constexpr int64_t kMediaOriginUs = 1'000'000;
+  constexpr int64_t kPartsPerMillion = 1'000'000;
+  constexpr int64_t kShallowRouteUs = 40'000;
+  constexpr int64_t kDeepRouteUs = 75'000;
+
+  for (const int64_t drift_ppm : {-100, 100}) {
+    for (const int64_t initial_route_us : {kShallowRouteUs, kDeepRouteUs}) {
+      SCOPED_TRACE(drift_ppm);
+      SCOPED_TRACE(initial_route_us);
+      const int64_t dac_rate = kPartsPerMillion + drift_ppm;
+      const auto audible_us = [dac_rate](int64_t now_us, int64_t route_us) {
+        return kMediaOriginUs +
+               ((now_us - route_us) * dac_rate / kPartsPerMillion);
+      };
+      MediaClock clock;
+      int64_t previous_us = audible_us(0, initial_route_us);
+      clock.Reset(MediaTime::FromMicroseconds(previous_us), 0);
+      clock.SetRate(1.0, 0);
+      clock.SetPaused(false, 0);
+      TimeDelta previous_latency = TimeDelta::Unknown();
+      for (int64_t now_us = 0; now_us <= 2 * kRouteChangeUs; now_us += 1'000) {
+        const int64_t route_us =
+            now_us < kRouteChangeUs
+                ? initial_route_us
+                : kShallowRouteUs + kDeepRouteUs - initial_route_us;
+        const int64_t cycle_position_us = now_us % kBurstCycleUs;
+        for (const AudioBurst& burst : kBursts) {
+          if (cycle_position_us != burst.callback_us) {
+            continue;
+          }
+          const int64_t frame_us =
+              now_us - cycle_position_us + burst.first_frame_us;
+          const int64_t presented_at_us =
+              route_us + (frame_us * kPartsPerMillion / dac_rate);
+          const AudioClockUpdate update{
+              .media_time =
+                  MediaTime::FromMicroseconds(kMediaOriginUs + frame_us),
+              .output_latency =
+                  TimeDelta::FromMicroseconds(presented_at_us - now_us),
+              .audio_offset = TimeDelta::Zero(),
+              .observed_at_us = now_us,
+          };
+          EXPECT_EQ(clock.SlewForAudioRead(update, now_us, 1.0,
+                                           previous_latency, true),
+                    now_us == kRouteChangeUs)
+              << now_us;
+          EXPECT_FALSE(clock.UpdateAudio(update, now_us, 1.0)) << now_us;
+          previous_latency = update.output_latency;
+          break;
+        }
+
+        const int64_t current_us = clock.Now(now_us).InMicroseconds();
+        EXPECT_GE(current_us, previous_us) << now_us;
+        previous_us = current_us;
+        if (now_us >= kSettleUs &&
+            (now_us < kRouteChangeUs || now_us >= kRouteChangeUs + kSettleUs)) {
+          EXPECT_NEAR(current_us, audible_us(now_us, route_us), 1'000)
+              << now_us;
+        }
+      }
+    }
+  }
+}
+
 TEST(MediaClockTest, HoldsAtTheStartUntilTheFirstSampleIsHeard) {
   for (const double rate : {0.5, 1.0, 2.0}) {
     SCOPED_TRACE(rate);
