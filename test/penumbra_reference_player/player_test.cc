@@ -1694,7 +1694,10 @@ TEST_F(ReferenceAudioPlayerTest, RejectsOutOfRangeSyncSettings) {
         SyncSettings{.frame_drop_lateness_percent = 100,
                      .audio_offset_ms = 10001},
         SyncSettings{.frame_drop_lateness_percent = 100,
-                     .audio_offset_ms = -10001}}) {
+                     .audio_offset_ms = -10001},
+        SyncSettings{.frame_drop_lateness_percent = 100,
+                     .audio_offset_ms = 0,
+                     .keyframe_skip_lag_ms = 0}}) {
     PlayerConfig config;
     config.streams = {AudioConfig()};
     config.sync = sync;
@@ -1798,6 +1801,174 @@ TEST_F(ReferenceAudioPlayerTest,
   Advance(40);
   EXPECT_FALSE(port_.frames->TakeDueFrame(MediaTimeNow()).has_value());
   EXPECT_EQ(DroppedFrames(), 2U);
+  Stop();
+}
+
+class ReferenceKeyframeSkipTest : public ReferenceAudioPlayerTest {
+ protected:
+  struct VideoWrite {
+    int64_t pts_us = 0;
+    bool key_frame = false;
+  };
+
+  void Start() {
+    streams_ = {AudioConfig(), VideoConfig()};
+    Create();
+    ASSERT_NE(port_.frames, nullptr);
+    ASSERT_NE(port_.audio, nullptr);
+    for (int index = 0; index < 8; ++index) {
+      ASSERT_TRUE(TryWriteAudio(next_audio_ms_));
+      next_audio_ms_ += 100;
+    }
+    WriteVideo(0, 2);
+    Advance(100);
+  }
+
+  void Play(int steps) {
+    for (int step = 0; step < steps; ++step) {
+      ASSERT_EQ(ReadFrames(480), 480U);
+      audio_frames_read_ += 480;
+      const MediaTime time = MediaTimeNow();
+      EXPECT_GE(time, previous_);
+      previous_ = time;
+      const auto frame = port_.frames->TakeDueFrame(time);
+      if (frame.has_value()) {
+        presented_.push_back(frame->presentation_time.InMicroseconds());
+      }
+      Advance(10);
+      environment_.FastForwardBy(absl::Milliseconds(10));
+      if (++played_steps_ % 10 == 0) {
+        ASSERT_TRUE(TryWriteAudio(next_audio_ms_));
+        next_audio_ms_ += 100;
+      }
+    }
+  }
+
+  void WriteVideoAt(std::initializer_list<VideoWrite> writes) {
+    std::vector<EncodedSample> samples;
+    const std::array<uint8_t, 5> bytes{0, 0, 1, 0x65, 0x80};
+    for (const VideoWrite& write : writes) {
+      EncodedSample& sample = samples.emplace_back();
+      sample.track_id = kVideoTrack;
+      sample.data = SharedBytes::Copy(bytes);
+      sample.pts = {.value = write.pts_us,
+                    .time_base = Rational::Of(1, 1'000'000)};
+      sample.key_frame = write.key_frame;
+    }
+    Run([&] {
+      EXPECT_TRUE(player_->WriteSamples(kTicket, kVideoTrack, samples).ok());
+    });
+  }
+
+  void WriteLaggingVideo(int64_t lag_us) {
+    clock_at_write_ = MediaTimeNow().InMicroseconds();
+    stale_us_ = clock_at_write_ - lag_us;
+    keyframe_us_ = clock_at_write_ + 300'000;
+    decoded_before_ = DecodedFrames();
+    WriteVideoAt({{.pts_us = stale_us_}, {.pts_us = stale_us_ + 33'333}});
+    WriteVideoAt(
+        {{.pts_us = stale_us_ + 66'666}, {.pts_us = stale_us_ + 100'000}});
+    WriteVideoAt({{.pts_us = stale_us_ + 133'333},
+                  {.pts_us = keyframe_us_, .key_frame = true}});
+  }
+
+  void ExpectVideoResumesAtTheKeyframeWithAudioUninterrupted() {
+    const size_t presented_before = presented_.size();
+    const size_t audio_before = audio_frames_read_;
+    Play(60);
+    EXPECT_EQ(audio_frames_read_ - audio_before, 60U * 480U);
+    EXPECT_NEAR(
+        static_cast<double>(MediaTimeNow().InMicroseconds() - clock_at_write_),
+        600'000.0, 20'000.0);
+    ASSERT_EQ(presented_.size(), presented_before + 1);
+    EXPECT_EQ(presented_.back(), keyframe_us_);
+    EXPECT_EQ(CountEvents(PlayerState::kStarved), 0U);
+  }
+
+  int64_t next_audio_ms_ = 0;
+  int played_steps_ = 0;
+  size_t audio_frames_read_ = 0;
+  MediaTime previous_ = MediaTime::Zero();
+  std::vector<int64_t> presented_;
+  int64_t clock_at_write_ = 0;
+  int64_t stale_us_ = 0;
+  int64_t keyframe_us_ = 0;
+  uint64_t decoded_before_ = 0;
+};
+
+TEST_F(ReferenceKeyframeSkipTest,
+       LagBeyondTheThresholdSkipsVideoToTheNextKeyframe) {
+  Start();
+  Play(80);
+  const uint64_t dropped_before = DroppedFrames();
+  WriteLaggingVideo(500'001);
+  EXPECT_EQ(DecodedFrames(), decoded_before_ + 3);
+  EXPECT_EQ(DroppedFrames(), dropped_before + 3);
+  ExpectVideoResumesAtTheKeyframeWithAudioUninterrupted();
+  Stop();
+}
+
+TEST_F(ReferenceKeyframeSkipTest,
+       LagAtTheThresholdKeepsTheLateFramePolicyAndDecodesEverySample) {
+  Start();
+  Play(80);
+  WriteLaggingVideo(500'000);
+  EXPECT_EQ(DecodedFrames(), decoded_before_ + 6);
+  ExpectVideoResumesAtTheKeyframeWithAudioUninterrupted();
+  Stop();
+}
+
+TEST_F(ReferenceKeyframeSkipTest, TheThresholdFollowsTheSyncSettings) {
+  sync_.keyframe_skip_lag_ms = 1000;
+  Start();
+  Play(80);
+  WriteLaggingVideo(700'000);
+  EXPECT_EQ(DecodedFrames(), decoded_before_ + 6);
+  ExpectVideoResumesAtTheKeyframeWithAudioUninterrupted();
+  Stop();
+}
+
+TEST_F(ReferenceKeyframeSkipTest, EverySkippedSampleLeavesAKeyframeSkipRecord) {
+  auto recorder = std::make_shared<CollectingRecorder>();
+  evidence_ = recorder;
+  Start();
+  Play(80);
+  WriteLaggingVideo(600'000);
+  std::vector<int64_t> skipped;
+  for (const EvidenceRecord& record :
+       recorder->Of({EvidenceKind::kVideoDropped})) {
+    if (record.detail ==
+        static_cast<uint8_t>(VideoDropReason::kSkippedToKeyframe)) {
+      EXPECT_EQ(record.track_id, kVideoTrack);
+      EXPECT_EQ(record.ticket, kTicket);
+      skipped.push_back(record.media_time_us);
+    }
+  }
+  EXPECT_EQ(skipped,
+            (std::vector<int64_t>{stale_us_ + 66'666, stale_us_ + 100'000,
+                                  stale_us_ + 133'333}));
+  Stop();
+}
+
+TEST_F(ReferenceKeyframeSkipTest, ASeekEndsAKeyframeSkip) {
+  Start();
+  Play(80);
+  WriteLaggingVideo(600'000);
+  ASSERT_EQ(DecodedFrames(), decoded_before_ + 3);
+  Run([&] { ASSERT_TRUE(player_->Seek(2, MediaTime::FromSeconds(5)).ok()); });
+  std::vector<EncodedSample> samples(2);
+  const std::array<uint8_t, 5> bytes{0, 0, 1, 0x65, 0x80};
+  for (size_t index = 0; index < samples.size(); ++index) {
+    samples[index].track_id = kVideoTrack;
+    samples[index].data = SharedBytes::Copy(bytes);
+    samples[index].pts = {
+        .value = 5'000'000 + (static_cast<int64_t>(index) * 33'333),
+        .time_base = Rational::Of(1, 1'000'000)};
+  }
+  Run([&] {
+    EXPECT_TRUE(player_->WriteSamples(2, kVideoTrack, samples).ok());
+  });
+  EXPECT_EQ(DecodedFrames(), 2U);
   Stop();
 }
 

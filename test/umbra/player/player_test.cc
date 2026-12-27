@@ -211,6 +211,7 @@ TEST_F(PlayerTest, SyncSettingsApplyOnNextLoad) {
   ASSERT_NE(Fake(), nullptr);
   EXPECT_EQ(Fake()->GetSyncSettings().frame_drop_lateness_percent, 100);
   EXPECT_EQ(Fake()->GetSyncSettings().audio_offset_ms, 0);
+  EXPECT_EQ(Fake()->GetSyncSettings().keyframe_skip_lag_ms, 500);
 
   Do([&] {
     ASSERT_FALSE(
@@ -220,6 +221,10 @@ TEST_F(PlayerTest, SyncSettingsApplyOnNextLoad) {
     ASSERT_FALSE(player_->settings()
                      .Set("playback.sync.audio_offset_ms", std::int64_t{-80})
                      .has_value());
+    ASSERT_FALSE(
+        player_->settings()
+            .Set("playback.sync.keyframe_skip_lag_ms", std::int64_t{750})
+            .has_value());
   });
   EXPECT_EQ(Fake()->GetSyncSettings().audio_offset_ms, 0);
   SetSrc("https://example.test/b.mp4");
@@ -227,6 +232,7 @@ TEST_F(PlayerTest, SyncSettingsApplyOnNextLoad) {
   ASSERT_NE(Fake(), nullptr);
   EXPECT_EQ(Fake()->GetSyncSettings().frame_drop_lateness_percent, 250);
   EXPECT_EQ(Fake()->GetSyncSettings().audio_offset_ms, -80);
+  EXPECT_EQ(Fake()->GetSyncSettings().keyframe_skip_lag_ms, 750);
 }
 
 TEST_F(PlayerTest, DisplayRateMatchingAppliesAtLoadAndWhilePlaying) {

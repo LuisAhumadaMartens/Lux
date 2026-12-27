@@ -302,13 +302,19 @@ is set.
 \struct penumbra::SyncSettings
 Resolved audio and video synchronisation settings that a player applies from creation.
 
-The defaults apply no audio offset and drop a frame once it is a whole frame interval late, which matches ADR-0024.
+The defaults apply no audio offset, drop a frame once it is a whole frame interval late and skip video to the next
+keyframe once it is more than 500 ms behind, which matches ADR-0024.
 
 \var int32_t penumbra::SyncSettings::frame_drop_lateness_percent
 Lateness, as a percentage of the frame interval, beyond which a video frame is dropped; 100 by default.
 
 \var int32_t penumbra::SyncSettings::audio_offset_ms
 User audio offset against video in milliseconds; a positive value delays audio. 0 by default.
+
+\var int64_t penumbra::SyncSettings::keyframe_skip_lag_ms
+Video lag behind the clock, in milliseconds, beyond which video decoding skips to the next keyframe while audio
+plays on; 500 by default, the value of `playback.sync.keyframe_skip_lag_ms`. A lag equal to it follows the late-frame
+policy. A port rejects a value below 1 with `kInvalidArgument`.
 
 \enum penumbra::DisplayRateMatch
 Value of the setting `playback.display.rate_match`.

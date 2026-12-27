@@ -63,6 +63,14 @@ the write of the first marked sample ([frame sampling](#frame-sampling)). The re
 port built on it, and the conformance kit writes a marked sample to every port with a texture output and expects
 `kNone` from then on.
 
+Version 42 (#2362, ADR-0024) adds `SyncSettings::keyframe_skip_lag_ms`, the value of
+`playback.sync.keyframe_skip_lag_ms`. A port that decodes video itself measures the lag of each decoded frame behind
+its clock while playing and, when it exceeds the threshold, discards encoded video samples up to the next keyframe
+while audio and its clock carry on ([keyframe skip](media-clock.md#keyframe-skip)); a lag equal to the threshold
+follows the late-frame policy. The default of 500 ms is the ADR-0024 threshold, and a port rejects a value below 1
+with `kInvalidArgument`. A port that hands samples to a platform renderer leaves catch-up to that renderer and
+ignores the field. The reference player does this for every port built on it.
+
 ## Common call contract
 
 Unless a table overrides it:

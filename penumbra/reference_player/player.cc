@@ -604,6 +604,9 @@ class PlayerCore final : public Player,
     bool lead_in_planned = false;
     MediaTime lead_in_next = MediaTime::Unknown();
     MediaTime lead_in_end = MediaTime::Unknown();
+    bool skipping_to_keyframe = false;
+    MediaTime keyframe_resume = MediaTime::Unknown();
+    uint64_t skipped_frames = 0;
   };
 
   class DecoderReceiver final : public DecoderCallbacks {
@@ -624,6 +627,10 @@ class PlayerCore final : public Player,
   void OnDecoderEvent(uint32_t track_id, DecoderEvent event);
   static void HandleNeedsData(Track& track, const NeedsData& needs);
   void HandleVideoFrame(Track& track, DecodedVideoFrame frame);
+  void CheckKeyframeSkip(Track& track, const DecodedVideoFrame& frame,
+                         MediaTime now) const;
+  [[nodiscard]] size_t SkipToKeyframe(
+      Track& track, std::span<const EncodedSample> samples) const;
   void HandleAudioBuffer(Track& track, const DecodedAudioBuffer& buffer);
   struct AudioSpan {
     MediaTime start = MediaTime::Unknown();
@@ -1268,11 +1275,62 @@ void PlayerCore::HandleVideoFrame(Track& track, DecodedVideoFrame frame) {
   if (!track.current_frame.has_value() || clock_running_) {
     track.current_frame = frame;
   }
-  const bool decode_late =
-      VideoFrameSelector::IsLate(frame, clock_->Now(monotonic_micros_()),
-                                 config_.sync.frame_drop_lateness_percent);
+  const MediaTime now = clock_->Now(monotonic_micros_());
+  CheckKeyframeSkip(track, frame, now);
+  const bool decode_late = VideoFrameSelector::IsLate(
+      frame, now, config_.sync.frame_drop_lateness_percent);
   track.staged_frames.push_back(
       StagedFrame{.frame = std::move(frame), .decode_late = decode_late});
+}
+
+void PlayerCore::CheckKeyframeSkip(Track& track, const DecodedVideoFrame& frame,
+                                   MediaTime now) const {
+  if (!clock_running_ || track.skipping_to_keyframe || !now.is_finite() ||
+      !frame.presentation_time.is_finite()) {
+    return;
+  }
+  if (track.keyframe_resume.is_finite()) {
+    if (frame.presentation_time < track.keyframe_resume) {
+      return;
+    }
+    track.keyframe_resume = MediaTime::Unknown();
+  }
+  if (now - frame.presentation_time >
+      TimeDelta::FromMilliseconds(config_.sync.keyframe_skip_lag_ms)) {
+    track.skipping_to_keyframe = true;
+  }
+}
+
+size_t PlayerCore::SkipToKeyframe(
+    Track& track, std::span<const EncodedSample> samples) const {
+  if (!track.skipping_to_keyframe) {
+    return 0;
+  }
+  const auto resume =
+      std::ranges::find_if(samples, [](const EncodedSample& sample) {
+        return sample.key_frame || sample.config_change != nullptr;
+      });
+  const auto skipped = static_cast<size_t>(resume - samples.begin());
+  track.skipped_frames += skipped;
+  if (config_.evidence != nullptr && skipped > 0) {
+    const MediaTime clock = clock_->Now(monotonic_micros_());
+    for (const EncodedSample& sample : samples.first(skipped)) {
+      config_.evidence->Record(
+          VideoDroppedEvidence(ticket_, track.stream.info.track_id,
+                               VideoDropReason::kSkippedToKeyframe,
+                               ToMediaTime(sample.pts, Rounding::kNearest)
+                                   .value_or(MediaTime::Unknown()),
+                               ToTimeDelta(sample.duration, Rounding::kNearest)
+                                   .value_or(TimeDelta::Unknown()),
+                               clock, std::nullopt));
+    }
+  }
+  if (resume != samples.end()) {
+    track.skipping_to_keyframe = false;
+    track.keyframe_resume = ToMediaTime(resume->pts, Rounding::kNearest)
+                                .value_or(MediaTime::Unknown());
+  }
+  return skipped;
 }
 
 void PlayerCore::HandleAudioBuffer(Track& track,
@@ -1666,13 +1724,21 @@ absl::Status PlayerCore::WriteSamples(SeekTicket ticket, uint32_t track_id,
   if (std::ranges::any_of(samples, &EncodedSample::protected_content)) {
     HoldProtectedSamples();
   }
-  status = track->decoder->WriteSamples(ticket_, samples);
+  const std::span<const EncodedSample> decoded =
+      samples.subspan(SkipToKeyframe(*track, samples));
+  if (decoded.empty()) {
+    track->granted = false;
+    track->needs_data_pending = true;
+    Update();
+    return absl::OkStatus();
+  }
+  status = track->decoder->WriteSamples(ticket_, decoded);
   if (!status.ok()) {
     return status;
   }
   track->granted = false;
   track->grant_max = 0;
-  QueueVideoInfo(*track, samples);
+  QueueVideoInfo(*track, decoded);
   for (const auto& sample : samples) {
     if (sample.config_change != nullptr) {
       track->stream.info = *sample.config_change;
@@ -1819,6 +1885,9 @@ void PlayerCore::ResetGeneration(SeekTicket ticket, MediaTime position,
     track.lead_in_planned = false;
     track.lead_in_next = MediaTime::Unknown();
     track.lead_in_end = MediaTime::Unknown();
+    track.skipping_to_keyframe = false;
+    track.keyframe_resume = MediaTime::Unknown();
+    track.skipped_frames = 0;
     if (track.frames != nullptr) {
       track.frames->Clear(is_seek ? position : MediaTime::Unknown());
     }
@@ -2017,7 +2086,8 @@ absl::StatusOr<PlaybackSnapshot> PlayerCore::GetSnapshot() const {
       overload_height_->load(std::memory_order_relaxed);
   for (const auto& track : tracks_) {
     if (track.frames != nullptr) {
-      result.frames.dropped += track.frames->DroppedFrames();
+      result.frames.dropped +=
+          track.frames->DroppedFrames() + track.skipped_frames;
     }
     if (track.decoder != nullptr) {
       result.frames.corrupted += track.decoder->GetStats().corrupted;
@@ -2121,7 +2191,8 @@ absl::StatusOr<std::unique_ptr<Player>> CreateReferencePlayer(
   }
   if (config.sync.frame_drop_lateness_percent < 0 ||
       config.sync.frame_drop_lateness_percent > kMaxLatenessPercent ||
-      std::abs(config.sync.audio_offset_ms) > kMaxAudioOffsetMs) {
+      std::abs(config.sync.audio_offset_ms) > kMaxAudioOffsetMs ||
+      config.sync.keyframe_skip_lag_ms <= 0) {
     return absl::InvalidArgumentError("invalid synchronisation settings");
   }
   for (size_t i = 0; i < config.streams.size(); ++i) {
