@@ -378,7 +378,22 @@ class WorkflowTest(unittest.TestCase):
             " && matrix.id != 'linux-clang'")
         self.assertEqual(evidence["env"]["LUX_ASSET_OFFLINE"], "1")
         self.assertIn("cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON", evidence["run"])
-        self.assertIn(r"ctest --preset debug -R '^conformance\.evidence\.'", evidence["run"])
+        commands = evidence["run"].replace("\\\n", " ")
+        ctest = next(
+            shlex.split(line) for line in commands.splitlines()
+            if line.startswith("ctest --preset debug ")
+        )
+        selection = re.compile(ctest[ctest.index("-R") + 1])
+        self.assertRegex("conformance.evidence.stamped-h264-aac-mp4.play_through", selection)
+        transport_check = next(
+            shlex.split(line) for line in commands.splitlines()
+            if line.startswith("python3 tools/ci/check_required_ctest_results.py ")
+        )
+        for clip in ("stamped-h264-aac-ts", "stamped-vp9-opus-webm"):
+            for transport in ("http", "https"):
+                name = f"conformance.desktop_playback.{clip}.{transport}"
+                self.assertRegex(name, selection)
+                self.assertIn(name, transport_check)
         required_results = evidence["run"].rsplit('if [ "$RUNNER_OS" = "Linux" ]; then', 1)[1]
         self.assertIn('check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/evidence.xml"',
                       required_results)
