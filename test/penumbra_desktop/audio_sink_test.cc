@@ -52,7 +52,7 @@ constexpr int32_t kRampFrames =
     kRate * AudioRendererConfig{}.ramp_milliseconds / 1000;
 static_assert(kRampFrames > 1);
 constexpr float kMaxTransitionStep =
-    kTransitionSignal / static_cast<float>(kRampFrames) + 1e-6F;
+    (kTransitionSignal / static_cast<float>(kRampFrames)) + 1e-6F;
 
 AudioInfo StereoFloat() {
   AudioInfo info;
@@ -289,7 +289,7 @@ TEST_F(DesktopAudioSinkTest, CapturedPauseAndResumeHaveBoundedSampleSteps) {
   const auto pause_size = std::filesystem::file_size(capture_path_, error);
   ASSERT_FALSE(error) << error.message();
   constexpr size_t kPauseBytes =
-      4 * kBufferFrames * kChannelCount * sizeof(float);
+      4 * static_cast<size_t>(kBufferFrames) * kChannelCount * sizeof(float);
   ASSERT_TRUE(WaitUntil([&] {
     const auto size = std::filesystem::file_size(capture_path_, error);
     return !error && size >= pause_size + kPauseBytes;
