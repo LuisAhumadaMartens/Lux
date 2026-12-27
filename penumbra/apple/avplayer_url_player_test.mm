@@ -579,9 +579,9 @@ class AvPlayerInterstitialTest : public AvPlayerUrlPlayerTest {
  protected:
   static std::string Break(const std::string& id, const std::string& start,
                            const std::string& asset) {
-    return "#EXT-X-DATERANGE:ID=\"" + id +
-           "\",CLASS=\"com.apple.hls.interstitial\",START-DATE=\"2026-01-01T00:00:" + start +
-           "Z\",DURATION=2.0,X-ASSET-URI=\"" + asset + "\",X-RESUME-OFFSET=0\n";
+    return R"(#EXT-X-DATERANGE:ID=")" + id +
+           R"(",CLASS="com.apple.hls.interstitial",START-DATE="2026-01-01T00:00:)" + start +
+           R"(Z",DURATION=2.0,X-ASSET-URI=")" + asset + R"(",X-RESUME-OFFSET=0)" + "\n";
   }
 
   void Publish() override {
@@ -605,7 +605,10 @@ class AvPlayerInterstitialTest : public AvPlayerUrlPlayerTest {
 TEST_F(AvPlayerInterstitialTest, APlatformPlayerLeftToItselfPresentsTheStreamsBreaks) {
   NSString* const address =
       [NSString stringWithUTF8String:(server_->BaseUrl() + Playlist()).c_str()];
-  AVPlayer* const platform = [AVPlayer playerWithURL:[NSURL URLWithString:address]];
+  ASSERT_TRUE(address != nil);
+  NSURL* const url = [NSURL URLWithString:address];
+  ASSERT_TRUE(url != nil);
+  AVPlayer* const platform = [AVPlayer playerWithURL:url];
   AVPlayerInterstitialEventMonitor* const monitor =
       [AVPlayerInterstitialEventMonitor interstitialEventMonitorWithPrimaryPlayer:platform];
   AVPlayerLayer* const layer = [AVPlayerLayer playerLayerWithPlayer:platform];
@@ -624,8 +627,10 @@ TEST_F(AvPlayerInterstitialTest, TheStreamsBreaksAreWithheldToTheEndOfThePrimary
   auto* concrete = dynamic_cast<AvPlayerUrlPlayer*>(player_.get());
   ASSERT_NE(concrete, nullptr);
   auto* const layer = (__bridge AVPlayerLayer*)concrete->VideoLayer();
+  AVPlayer* const provided = layer.player;
+  ASSERT_TRUE(provided != nil);
   AVPlayerInterstitialEventMonitor* const monitor =
-      [AVPlayerInterstitialEventMonitor interstitialEventMonitorWithPrimaryPlayer:layer.player];
+      [AVPlayerInterstitialEventMonitor interstitialEventMonitorWithPrimaryPlayer:provided];
   bool presented = false;
 
   ASSERT_TRUE(player_->SetPlaybackRate(1.0).ok());
