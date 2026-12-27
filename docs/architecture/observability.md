@@ -139,6 +139,7 @@ it.
 | `buffer` | `buffer_ahead_ms` | Counter | Playback state machine, when the buffered time ahead of the playhead changes |
 | `decode` | `frames_decoded` | Counter | Playback state machine, from the port snapshot |
 | `render` | `frames_dropped` | Counter | Playback state machine, from the port snapshot |
+| `text` | `glyph_rasterise` | Instant | Desktop UI glyph atlas, when a caption or interface glyph is missing from the atlas and is rasterised |
 
 Counters are recorded when their value changes, so a quiet counter does not fill the ring. Decode, decrypt,
 present and ad slices, decoder queue depth and the end of the sample flow live inside Penumbra, which may not
