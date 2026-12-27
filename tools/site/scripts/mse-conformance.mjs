@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { decodePng } from "./png-pixels.mjs";
 
 export const progressiveSource = "/progressive.mp4";
 export const hlsFmp4Source = "/mse/hls-fmp4.m3u8";
@@ -267,5 +268,41 @@ export async function assertMsePlayback(page, { source, height, audio, video = t
   }
   if (probe && checkPolicy) {
     await assertOutputPolicy(page, source, probe, context);
+  }
+}
+
+export const rotationCorners = [
+  [180, ["yellow", "blue", "green", "red"]],
+  [90, ["blue", "red", "yellow", "green"]],
+  [270, ["green", "yellow", "red", "blue"]],
+];
+const rotationColours = { red: [255, 0, 0], green: [0, 255, 0], blue: [0, 0, 255], yellow: [255, 255, 0] };
+
+export async function assertUprightMseFrame(page, angle, expected, screenshot) {
+  const mse = await page.evaluate(() => {
+    const { element, player } = globalThis.fixture;
+    const video = element.videoElement;
+    player.pause();
+    element.controls = false;
+    return video.currentSrc.startsWith("blob:") && video.buffered.length > 0;
+  });
+  assert.ok(mse, "the video element must be playing a MediaSource");
+  const deadline = Date.now() + 10000;
+  for (;;) {
+    const image = decodePng(await screenshot());
+    const quarterTurn = angle !== 180;
+    const pictureWidth = Math.min(image.width, image.height * (quarterTurn ? 9 / 16 : 16 / 9));
+    const left = Math.round(image.width / 2 - pictureWidth / 4);
+    const right = image.width - left - 1;
+    const top = Math.round(image.height / 4);
+    const bottom = image.height - top - 1;
+    const samples = [[left, top], [right, top], [left, bottom], [right, bottom]]
+      .map(([x, y]) => image.pixel(x, y).slice(0, 3));
+    const upright = expected.every((name, index) =>
+      rotationColours[name].every((channel, i) => Math.abs(samples[index][i] - channel) < 90));
+    const bars = [image.pixel(10, top), image.pixel(image.width - 11, top)];
+    const pillarboxed = bars.every((pixel) => pixel.slice(0, 3).every((channel) => channel < 50));
+    if (upright && (!quarterTurn || pillarboxed)) break;
+    assert.ok(Date.now() < deadline, JSON.stringify({ angle, expected, samples, bars }));
   }
 }

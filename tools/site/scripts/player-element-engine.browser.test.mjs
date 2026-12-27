@@ -10,8 +10,8 @@ import { promisify } from "node:util";
 
 import { contextOptions as demoContextOptions } from "../demo/profiles.mjs";
 import {
-  assertMsePlayback, assertOutputLog, h264Clips, hlsFmp4Source, loadFixture, mediaSourceSupports, observeMsePlayback,
-  progressiveSource, readPlaybackProfile,
+  assertMsePlayback, assertOutputLog, assertUprightMseFrame, h264Clips, hlsFmp4Source, loadFixture, mediaSourceSupports, observeMsePlayback,
+  progressiveSource, readPlaybackProfile, rotationCorners,
 } from "./mse-conformance.mjs";
 
 const playwright = process.env.LUX_PLAYWRIGHT_PATH
@@ -80,6 +80,7 @@ const routes = [
   ["/switch/", resolve(repositoryRoot, "test/fixtures/web/hls_switch")],
   ["/viewport/", resolve(repositoryRoot, "test/fixtures/web/hls_two_heights")],
   ["/mse/", resolve(repositoryRoot, "test/fixtures/web/mse_conformance")],
+  ["/rotation/", resolve(repositoryRoot, "test/fixtures/web/rotation")],
   ["/progressive/", resolve(repositoryRoot, "test/fixtures/web/progressive")],
   ["/av1.mp4", resolve(repositoryRoot, "test/fixtures/decode/av1_main.mp4")],
   [progressiveSource, resolve(repositoryRoot, "test/umbra/demux/fixtures/progressive_faststart.mp4")],
@@ -2093,6 +2094,28 @@ test("automatic quality stays within the display box and rises when the element 
     await context.close();
   }
 });
+
+const rotationCases = browserName === "webkit" ? [...rotationCorners, [...rotationCorners[0], true]] : rotationCorners;
+for (const [angle, expected, managed] of rotationCases) {
+  const output = managed ? "ManagedMediaSource" : "MSE";
+  test(`${browserName} paints the four corners of a clockwise ${angle} degree ${output} clip upright`, {
+    skip: skipDesktop, timeout: 60000,
+  }, async () => {
+    const init = managed ? () => {
+      delete globalThis.MediaSource;
+      delete globalThis.WebKitMediaSource;
+    } : undefined;
+    const { page, failures, close } = await openEngine({}, `/rotation/clockwise-${angle}.mp4`, init);
+    try {
+      await startPlayback(page, 0.1);
+      const host = page.locator("lux-player");
+      await assertUprightMseFrame(page, angle, expected, () => host.screenshot({ scale: "css", caret: "initial" }));
+      assert.deepEqual(failures, []);
+    } finally {
+      await close();
+    }
+  });
+}
 
 test(`${browserName} sizes the element from the picture in dynamic mode`, { skip: skipDesktop }, async () => {
   const { context, page, failures } = await openEngine({
