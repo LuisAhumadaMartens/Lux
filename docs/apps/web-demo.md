@@ -55,6 +55,10 @@ two encodings, both at `demo/media/hero/`, so that every browser shows the same 
 
 The files are committed, and `tools/site/demo/media/generate_hero.sh` makes them again with FFmpeg.
 
+The homepage **Theme** selector uses the same official catalogue as the demo. A selection made before Play
+applies when the preview starts. Changing it during playback switches the compiled theme on the current player.
+The guide examples link to presets in the same demo.
+
 ## Threading and isolation
 
 GitHub Pages cannot set the `Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy` headers that

@@ -98,7 +98,10 @@ def capture_clip(args, root, output, sample_rate):
     ])
     if result != 0:
         return result
-    invocation = [runner]
+    invocation = []
+    if sys.platform == "darwin":
+        invocation.extend(["/usr/sbin/taskpolicy", "-a", "-l", "0", "-t", "0"])
+    invocation.append(runner)
     if args.captions:
         (root / "captions.vtt").write_text(captions_webvtt(duration), encoding="utf-8")
         invocation += ["--captions", "captions.vtt"]

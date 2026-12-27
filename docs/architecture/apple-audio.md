@@ -129,8 +129,10 @@ cmake --build build/apple --target penumbra_apple_audio_test penumbra_apple_core
 ctest --test-dir build/apple -R 'penumbra_apple_(audio|core_media)'
 ```
 
-`AvAudioSessionBackend` compiles only for iOS and tvOS. It has no automated test, because the simulator tests that
-would exercise it are the job of [#202](https://github.com/LuisAhumadaMartens/Lux/issues/202).
+The Swift package simulator tests play a local AAC clip with session management off. They post interruption
+and route-change notifications and check the public playback events and paused state. The backend spy tests verify
+that an unmanaged session makes no configuration or activation calls. Device A/V sync and HDMI passthrough
+measurement remain separate checks under [#205](https://github.com/LuisAhumadaMartens/Lux/issues/205).
 
 ## Not covered yet
 

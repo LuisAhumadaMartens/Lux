@@ -389,6 +389,12 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
                         if name == PUBLIC_TOKEN_WORKFLOW:
                             text = text.replace(PUBLIC_TOKEN, "")
                         if "github.token" in text:
+                            if (name, job_name, step.get("id")) == ("ci.yml", "ci-ok", "main"):
+                                self.assertEqual(job["permissions"], {"actions": "read", "contents": "read"})
+                                self.assertEqual(step["if"], "github.event_name == 'pull_request'")
+                                self.assertEqual(step["env"], {"GITHUB_TOKEN": PUBLIC_TOKEN})
+                                self.assertNotIn("uses", step)
+                                continue
                             self.assertIn((name, job_name), token_jobs)
                             self.assertEqual(job["if"], token_jobs[(name, job_name)])
 
