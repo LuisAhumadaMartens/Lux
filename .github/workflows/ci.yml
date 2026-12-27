@@ -1466,6 +1466,8 @@ jobs:
           LLVM_PROFILE_FILE: ${{ runner.temp }}/coverage-raw/%m.profraw
           LUX_AD_RESULTS_DIR: ${{ runner.temp }}/reports/ad-results
         run: |
+          ctest --preset debug --show-only=json-v1 -R '^desktop_api_conformance_tests\.' |
+            jq -e '.tests | length > 0' >/dev/null
           if [ "$RUNNER_OS" = "Linux" ]; then
             xvfb-run -a ctest --preset debug --output-junit "$RUNNER_TEMP/reports/junit/debug.xml"
           else
@@ -1547,8 +1549,14 @@ jobs:
             brew install ffmpeg
           fi
           cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON
-          ctest --preset debug -R '^conformance\.evidence\.' --no-tests=error \
+          ctest --preset debug --no-tests=error \
+            -R '^conformance\.(evidence\.|desktop_playback\.(frame-numbered-h264-mp4|stamped-h264-aac-ts|stamped-vp9-opus-webm)\.(file|http|https)$)' \
             --output-junit "$RUNNER_TEMP/reports/junit/evidence.xml"
+          python3 tools/ci/check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/evidence.xml" \
+            conformance.desktop_playback.stamped-h264-aac-ts.http \
+            conformance.desktop_playback.stamped-h264-aac-ts.https \
+            conformance.desktop_playback.stamped-vp9-opus-webm.http \
+            conformance.desktop_playback.stamped-vp9-opus-webm.https
           if [ "$RUNNER_OS" = "Linux" ]; then
             python3 tools/ci/check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/evidence.xml" \
               conformance.evidence.stamped-ladder-separate-hls-fmp4.manual_quality_switch \
