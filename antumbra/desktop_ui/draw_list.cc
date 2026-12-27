@@ -1,5 +1,6 @@
 #include "lux/desktop_ui/draw_list.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -54,6 +55,15 @@ struct Describer {
                         "x",
                         command.image == nullptr ? 0 : command.image->height,
                         " opacity=", command.opacity);
+  }
+  std::string operator()(const GlassCommand& command) const {
+    return absl::StrCat(
+        "glass ", Format(command.rect),
+        " blur=", command.blur_radius.value_or(command.filter.blur_percent),
+        command.blur_radius.has_value() ? "px" : "%",
+        " operations=", static_cast<int>(command.filter.operation_count),
+        " tint=", Format(command.tint), " fallback=", Format(command.fallback),
+        " opacity=", command.opacity);
   }
   std::string operator()(const PushClipCommand& command) const {
     return absl::StrCat("clip ", Format(command.rect));
@@ -150,8 +160,17 @@ void DrawList::DrawImage(const Rect& rect,
       .rect = rect, .image = std::move(image), .opacity = opacity});
 }
 
+void DrawList::DrawGlass(const GlassCommand& glass) {
+  commands_.emplace_back(glass);
+}
+
 void DrawList::PushClip(const Rect& rect) {
   commands_.emplace_back(PushClipCommand{rect});
+}
+
+void DrawList::MoveToBack(std::size_t first) {
+  std::ranges::rotate(commands_,
+                      commands_.begin() + static_cast<std::ptrdiff_t>(first));
 }
 
 void DrawList::PopClip() { commands_.emplace_back(PopClipCommand{}); }
