@@ -36,8 +36,8 @@ H.264 and HEVC samples go to the codec in Annex B form. The decoder converts len
 parameter sets from `avcC` or `hvcC` with Umbra's codec parsers. The AV1 configuration record is passed as it is.
 After a flush or a configuration change, the next H.264 or HEVC key frame carries the parameter sets in band.
 
-A new configuration goes into the running codec when the codec supports adaptive playback, the codec and framing
-are the same, the colour description is unchanged and the size fits the bounds the codec was configured with.
+A running codec can accept a new configuration when it supports adaptive playback and the codec, framing, colour
+description, and rotation all match. The new size must also fit within the codec's configured bounds.
 Otherwise `WriteSamples` returns `kUnimplemented` and the [decoder chain](decoder-chain.md) makes a new decoder. The
 bounds are 1920 by 1080 (1080 by 1920 for portrait) where the codec supports them.
 
@@ -46,6 +46,17 @@ bounds are 1920 by 1080 (1080 by 1920 for portrait) where the codec supports the
 With no window the codec draws into a `Surface` on a detached `SurfaceTexture`, and no buffer is rendered. A change
 of window is `setOutputSurface`. If that fails, the codec is released before the call returns and the decoder reports
 a `PortError` with `kRecreate`. A window that cannot be wrapped leaves none attached.
+
+### Rotation
+
+The port passes the clockwise turn from `VideoInfo::rotation` to
+[`MediaFormat.KEY_ROTATION`](https://developer.android.com/reference/android/media/MediaFormat#KEY_ROTATION).
+`MediaCodec` applies it when rendering into the surface. Codec configuration and adaptive size limits use the
+stored dimensions. When the angle changes, the port recreates the codec so it can configure the new angle.
+
+The app owns view layout. To size a view for the picture, use the upright display dimensions and account for the
+sample aspect ratio, which `MediaCodec` ignores during surface scaling. Umbra computes the upright dimensions.
+Connecting those dimensions to the Kotlin view layout remains follow-up work.
 
 ## Release timing
 
