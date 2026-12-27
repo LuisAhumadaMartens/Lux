@@ -609,6 +609,14 @@ ${GLASS_STYLE}
 .root[data-ad] .controls :is(.progress, .time, .title, [data-chrome]) {
   display: none;
 }
+.frame[data-sized]:not([data-fullscreen]):has(> .root:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"][data-ad="ui"]) {
+  max-height: 100%;
+}
+.frame[data-sized]:not([data-fullscreen]) > .root:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"][data-ad="ui"] {
+  flex-shrink: 1;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+}
 .root:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"][data-ad] .controls {
   grid-area: 2 / 1;
   margin-block-start: var(--lux-target-minimum);
@@ -625,7 +633,8 @@ ${GLASS_STYLE}
   gap: var(--lux-spacing-medium);
   padding: var(--lux-spacing-small) var(--lux-spacing-medium);
   border-radius: var(--lux-radius-medium);
-  background: var(--lux-color-surface-scrim);
+  color: var(--lux-color-text-primary);
+  background: var(--lux-color-surface-base);
   pointer-events: none;
 }
 .root[data-ad] .ad-band {
@@ -1045,6 +1054,7 @@ export class LuxPlayerElement extends HTMLElement {
   #presentationController = null;
   #layoutObserver = null;
   #fitFrame = null;
+  #captionsResized = false;
   #adBreak = null;
   #adFocusReturn = null;
   #menuKey = "";
@@ -1056,6 +1066,7 @@ export class LuxPlayerElement extends HTMLElement {
   #timeCells = null;
   #timeProbe = null;
   #timeObserver = null;
+  #timeFrame = null;
   #themeLayout = null;
   #themeSheet = null;
   #themeFonts = new ThemeFonts();
@@ -1110,14 +1121,28 @@ export class LuxPlayerElement extends HTMLElement {
     this.#syncPlayheadLoop();
     this.#render();
     this.#remeasureTimeCells();
-    this.#timeObserver = new ResizeObserver(() => this.#remeasureTimeCells());
-    this.#timeObserver.observe(this.#timeProbe);
+    this.#timeObserver = new ResizeObserver(() => {
+      if (this.#timeFrame === null) {
+        this.#timeFrame = globalThis.requestAnimationFrame(() => {
+          this.#timeFrame = null;
+          this.#remeasureTimeCells();
+        });
+      }
+    });
+    this.#timeFrame = globalThis.requestAnimationFrame(() => {
+      this.#timeFrame = null;
+      this.#timeObserver.observe(this.#timeProbe);
+    });
   }
 
   disconnectedCallback() {
     this.#connected = false;
     this.#timeObserver?.disconnect();
     this.#timeObserver = null;
+    if (this.#timeFrame !== null) {
+      globalThis.cancelAnimationFrame(this.#timeFrame);
+      this.#timeFrame = null;
+    }
     this.#syncInheritedFontWatch();
     this.#themeFonts.suspend();
     this.#unwatchEnvironment();
@@ -2017,7 +2042,7 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     this.#captionLayer = new CaptionLayer(this.#parts.captions, {
-      source, occupiedRects: () => this.#captionObstacles(), reduceMotion: () => this.#reducesMotion(),
+      source, observeResize: false, occupiedRects: () => this.#captionObstacles(), reduceMotion: () => this.#reducesMotion(),
     });
     this.#syncCaptions();
     this.#syncCaptionMirror();
@@ -2164,6 +2189,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#presentationController.detach();
     this.#layoutObserver?.disconnect();
     this.#layoutObserver = null;
+    this.#captionsResized = false;
     if (this.#fitFrame !== null) {
       globalThis.cancelAnimationFrame?.(this.#fitFrame);
       this.#fitFrame = null;
@@ -2581,7 +2607,11 @@ export class LuxPlayerElement extends HTMLElement {
     else this.#root.style.setProperty("--lux-video-fill", fill);
     this.#root.toggleAttribute("data-pip-suspended", suspended);
     this.#root.toggleAttribute("data-swipe", this.#setting("ui.fullscreen.swipe_gesture") === true);
-    this.#root.toggleAttribute("data-ad", modes.ad.active);
+    if (modes.ad.active) {
+      this.#root.setAttribute("data-ad", modes.ad.owner);
+    } else {
+      this.#root.removeAttribute("data-ad");
+    }
     this.#syncAdInset();
     parts.spinner.hidden = !modes.spinner;
     parts.spinner.setAttribute("aria-busy", String(modes.spinner));
@@ -2612,15 +2642,20 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     this.#layoutObserver?.disconnect();
-    this.#layoutObserver = new globalThis.ResizeObserver(() => this.#scheduleFit());
-    for (const node of [this, this.#parts.controls, this.#root, this.#parts.time, this.#parts.timeSecondary,
-      this.#parts.statsButton]) {
-      this.#layoutObserver.observe(node);
-    }
+    this.#layoutObserver = new globalThis.ResizeObserver((entries) => {
+      this.#captionsResized ||= entries.some(({ target }) => target === this.#parts.captions);
+      this.#scheduleFit();
+    });
+    this.#fitFrame = globalThis.requestAnimationFrame(() => {
+      this.#fitFrame = null;
+      for (const node of [this, this.#root, this.#parts.controls, this.#parts.captions, this.#parts.time,
+        this.#parts.timeSecondary, this.#parts.statsButton]) {
+        this.#layoutObserver.observe(node);
+      }
+    });
   }
 
   #scheduleFit() {
-    this.#syncAdInset();
     if (this.#fitFrame !== null || typeof globalThis.requestAnimationFrame !== "function") {
       return;
     }
@@ -2629,6 +2664,10 @@ export class LuxPlayerElement extends HTMLElement {
       this.#fitThemeLayout();
       this.#syncAdInset();
       this.#syncCaptions();
+      if (this.#captionsResized) {
+        this.#captionsResized = false;
+        this.#captionLayer?.relayout();
+      }
     });
   }
 
