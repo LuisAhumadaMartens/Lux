@@ -882,6 +882,7 @@ class WorkflowTest(unittest.TestCase):
                          "(env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.ambient_fill == 'true') }}")
         self.assertEqual(steps[ambient]["env"]["LUX_AMBIENT_CADENCE"], "1")
         animation = "Test theme animations in Chromium and WebKit"
+        self.assertEqual(steps[animation]["env"]["LUX_THEME_ANIMATION_CADENCE"], "1")
         self.assertEqual(steps[animation]["if"],
                          "${{ !cancelled() && steps.browser_cadence.outcome == 'success' && "
                          "steps.wasm_build.outcome == 'success' && "

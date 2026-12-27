@@ -458,7 +458,10 @@ test("rolls back a partial loop and retries when starting it fails", async () =>
   });
 });
 
-test("animates twelve icons while presenting 1080p60 video", { timeout: 120_000 }, async (context) => {
+const skipCadence = process.env.LUX_THEME_ANIMATION_CADENCE !== "1"
+  && "set LUX_THEME_ANIMATION_CADENCE=1 to time playback with FFmpeg installed";
+
+test("animates twelve icons while presenting 1080p60 video", { skip: skipCadence, timeout: 120_000 }, async (context) => {
   cadenceClip = await encodeClip({ width: 1920, height: 1080, rate: 60, seconds: 6 });
   const layout = Object.fromEntries(Array.from({ length: 12 }, (_, index) => [`item${index}`, index === 0 ? "play" : "line"]));
   const tracks = [

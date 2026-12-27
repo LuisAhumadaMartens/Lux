@@ -555,6 +555,7 @@ jobs:
           (env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.theme_animation == 'true') }}
         working-directory: src/tools/site
         env:
+          LUX_THEME_ANIMATION_CADENCE: "1"
           LUX_TEST_WASM_BINDINGS: "1"
         run: |
           status=0
