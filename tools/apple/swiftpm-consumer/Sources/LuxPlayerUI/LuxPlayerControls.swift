@@ -1,6 +1,6 @@
 import LuxConsumer
 import SwiftUI
-#if os(iOS)
+#if os(iOS) || os(tvOS)
 import UIKit
 #endif
 
@@ -264,7 +264,10 @@ struct LuxUISlider: View {
         .frame(minWidth: target)
         .frame(height: target)
         .disabled(!control.enabled)
-        .modifier(LuxUISliderRemote(remote: remote, focusable: control.isFocusTarget, seeks: control.takesRemoteSeek))
+        .modifier(
+            LuxUISliderRemote(
+                remote: remote, focusable: control.isFocusTarget, seeks: control.takesRemoteSeek,
+                focused: focus.wrappedValue == control.name))
         .modifier(LuxUIFocusBinding(focus: focus, name: control.isFocusTarget ? control.name : nil))
         .accessibilityElement()
         .accessibilityLabel(label)
@@ -461,6 +464,7 @@ struct LuxUISliderRemote: ViewModifier {
     let remote: LuxRemoteController
     let focusable: Bool
     let seeks: Bool
+    let focused: Bool
 
     func body(content: Content) -> some View {
         #if os(tvOS)
@@ -468,6 +472,12 @@ struct LuxUISliderRemote: ViewModifier {
             .focusable(focusable)
             .onMoveCommand(perform: seekCommand)
             .onTapGesture { remote.handle(.select) }
+            .background {
+                if seeks {
+                    LuxUISeekHold(remote: remote, focused: focused)
+                        .accessibilityHidden(true)
+                }
+            }
         #else
         content
         #endif
