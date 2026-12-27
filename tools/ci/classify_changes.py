@@ -30,6 +30,13 @@ AMBIENT_FILL_FILES = frozenset({
     "tools/site/scripts/ambient-fill.browser.test.mjs", "tools/site/scripts/ambient-fill-cadence.mjs",
     "tools/site/scripts/png-pixels.mjs", "tools/site/package.json", "tools/site/pnpm-lock.yaml",
     "test/fixtures/video_filter_vectors.json", "test/fixtures/video_filter_parity.json"})
+THEME_ANIMATION_FILES = frozenset({
+    "web/theme_animator.mjs", "web/theme_motion.mjs",
+    "tools/site/scripts/ambient-fill-cadence.mjs",
+    "tools/site/scripts/theme-animation-drawings.mjs",
+    "tools/site/scripts/theme-animation-harness.mjs",
+    "tools/site/scripts/theme-animation.browser.test.mjs",
+    "test/fixtures/theme_animation_vectors.json"})
 AV_SYNC_FILES = frozenset({
     ".github/workflows/ci.yml",
     ".github/workflows/av-sync-full.yml",
@@ -51,7 +58,8 @@ PARSER_PERF_FILES = frozenset({
     "tools/perf/instruction_count.py"})
 PARSER_PERF_PREFIXES = (
     "cmake/", "errors/", "penumbra/interface/", "penumbra/protocol/", "settings/schema/",
-    "test/umbra/demux/", "test/umbra/manifest/", "test/umbra/text/", "umbra/")
+    "test/umbra/demux/", "test/umbra/manifest/", "test/umbra/text/", "test/umbra/theme/",
+    "themes/", "umbra/")
 GCC_FILES = frozenset({".github/workflows/ci.yml"})
 GCC_PREFIXES = ("cmake/", "penumbra/desktop/video/shaders/")
 GCC_SUFFIXES = (".cc", ".cc.in", ".h", ".h.in", ".inc")
@@ -159,6 +167,7 @@ def main():
         return
     files = changed_files()
     ambient_fill = not files or not AMBIENT_FILL_FILES.isdisjoint(files)
+    theme_animation = not THEME_ANIMATION_FILES.isdisjoint(files or ())
     desktop_pressure = any(is_desktop_pressure_input(path) for path in files or [])
     if os.environ.get("EVENT") == "push":
         reason = "full run on main"
@@ -175,14 +184,10 @@ def main():
         tokens = any(needs_tokens(path) for path in files)
         reference = any(is_reference_input(path) for path in files)
         site = any(is_site_input(path) for path in files)
-        wasm = any(path in {"tools/site/scripts/player-element-engine.browser.test.mjs",
+        wasm = theme_animation or any(path in {"tools/site/scripts/player-element-engine.browser.test.mjs",
                             "tools/site/scripts/player-element-theme.browser.test.mjs",
-                            "tools/site/scripts/theme-animation-drawings.mjs",
-                            "tools/site/scripts/theme-animation-harness.mjs",
-                            "tools/site/scripts/theme-animation.browser.test.mjs",
                             "tools/site/scripts/glass-surface.browser.test.mjs",
                             "tools/site/scripts/player-element-theme-a11y.browser.test.mjs",
-                            "test/fixtures/theme_animation_vectors.json",
                             "tools/site/scripts/mse-browser-fixture.mjs",
                             "tools/site/scripts/mse-playback.browser.test.mjs",
                             "tools/site/scripts/mse-seek-fault.browser.test.mjs",
@@ -230,6 +235,7 @@ def main():
     print(f"site={'true' if site else 'false'}")
     print(f"wasm={'true' if wasm else 'false'}")
     print(f"ambient_fill={'true' if ambient_fill else 'false'}")
+    print(f"theme_animation={'true' if theme_animation else 'false'}")
     print(f"av_sync={'true' if av_sync else 'false'}")
     print(f"shaders={'true' if shaders else 'false'}")
     print(f"parser_perf={'true' if parser_perf else 'false'}")

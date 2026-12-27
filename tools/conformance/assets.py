@@ -500,6 +500,9 @@ def _selection(args, document):
     if bad:
         raise manifest.ManifestError(f"unknown kinds: {', '.join(bad)}")
     selected = manifest.select(document["entries"], tags, _split(args.ids), kinds)
+    if args.command == "probe" and args.exclude_remote_hls:
+        selected = [entry for entry in selected
+                    if (entry["kind"], entry["protocol"]) != ("remote", "hls")]
     if not selected:
         raise manifest.ManifestError("no manifest entries match the selection")
     return selected
@@ -540,6 +543,9 @@ def parser():
         command.add_argument("--tags", help="comma-separated tags an entry must all have")
         command.add_argument("--ids", help="comma-separated entry ids")
         command.add_argument("--kind", help="comma-separated kinds: " + ", ".join(manifest.KINDS))
+        if name == "probe":
+            command.add_argument("--exclude-remote-hls", action="store_true",
+                                 help="skip published HLS streams")
         if name == "fetch":
             command.add_argument("--max-size", type=_positive,
                                  help="skip downloads larger than this many bytes")

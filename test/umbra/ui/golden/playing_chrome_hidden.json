@@ -239,6 +239,7 @@
       "phase": "playing",
       "spinner": false,
       "error": null,
+      "warning": null,
       "chrome_visible": false,
       "ad": {
         "active": false,

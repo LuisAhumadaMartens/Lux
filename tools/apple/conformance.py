@@ -105,6 +105,34 @@ def outcomes(report):
     return found
 
 
+def launch_failure(outcome):
+    result, message = outcome
+    return result == "Failed" and message.startswith("Failed to launch <XCUIApplication")
+
+
+def launch_timeout(outcome):
+    return launch_failure(outcome) and "Timed out while launching application via Xcode." in outcome[1]
+
+
+def launch_retry_tests(streams, results):
+    return [name for name in (test_name(entry["id"]) for entry in streams)
+            if name in results and launch_timeout(results[name])]
+
+
+def apply_launch_retry(tests, streams, retry):
+    original = outcomes(tests)
+    if retry is None:
+        return original
+    device_fields = ("modelName", "osVersion")
+    if any(tests["devices"][0][field] != retry["devices"][0][field] for field in device_fields):
+        raise ValueError("conformance retry used a different simulator model or OS")
+    retried = outcomes(retry)
+    for name in launch_retry_tests(streams, original):
+        if name in retried and retried[name][0] in ("Passed", "Failed"):
+            original[name] = retried[name]
+    return original
+
+
 def reachable(url):
     request = urllib.request.Request(
         url, headers={"Range": "bytes=0-0", "User-Agent": "lux-conformance"})
@@ -129,6 +157,12 @@ def judge(streams, results, known, device, system, available=reachable):
             if expected is not None and not expected["intermittent"]:
                 problems.append(
                     f"{stream} passes now: remove its known failure (#{expected['issue']})")
+        elif launch_failure((result, message)):
+            case["status"] = "failed"
+            case["reason"] = ("Xcode timed out launching the sample app"
+                              if launch_timeout((result, message))
+                              else "Xcode could not launch the sample app")
+            problems.append(f"{stream} failed: {case['reason']}")
         elif result == "Failed" and not available(entry["url"]):
             case["status"] = "unavailable"
             case["reason"] = "the stream could not be fetched from the host"
@@ -209,7 +243,9 @@ def report(args, root=ROOT):
     system = tests["devices"][0]["osVersion"]
     streams = sample_app.catalogue(root)
     known = known_failures(root / KNOWN, {entry["id"] for entry in streams})
-    cases, problems = judge(streams, outcomes(tests), known, device, system)
+    retry = read_report(args.retry_xcresult) if args.retry_xcresult else None
+    cases, problems = judge(
+        streams, apply_launch_retry(tests, streams, retry), known, device, system)
     created = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     result = document(
         cases, streams=streams, device=device, system=system, commit=args.commit,
@@ -218,6 +254,8 @@ def report(args, root=ROOT):
     args.output.parent.mkdir(parents=True, exist_ok=True)
     sample_app.write_json(args.output, result)
     text = summary(result, problems, args.artefact)
+    if retry is not None:
+        text += "\nThe same artefact holds `ConformanceLaunchRetry.xcresult`.\n"
     print(text)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as target:
@@ -231,8 +269,11 @@ def main(argv=None):
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("check")
+    selection = commands.add_parser("launch-retry-tests")
+    selection.add_argument("--xcresult", type=pathlib.Path, required=True)
     run = commands.add_parser("report")
     run.add_argument("--xcresult", type=pathlib.Path, required=True)
+    run.add_argument("--retry-xcresult", type=pathlib.Path)
     run.add_argument("--output", type=pathlib.Path, required=True)
     run.add_argument("--commit", required=True)
     run.add_argument("--run-id", required=True)
@@ -242,6 +283,11 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.command == "report":
         return report(args)
+    if args.command == "launch-retry-tests":
+        tests = launch_retry_tests(sample_app.catalogue(ROOT), outcomes(read_report(args.xcresult)))
+        for name in tests:
+            print(f"-only-testing:LuxSampleUITests/ConformanceTests/{name}")
+        return 0
     problems = check()
     for problem in problems:
         print(problem, file=sys.stderr)

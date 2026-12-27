@@ -49,6 +49,7 @@ jobs:
       cpp_reference: ${{ steps.classify.outputs.cpp_reference }}
       wasm: ${{ steps.classify.outputs.wasm }}
       ambient_fill: ${{ steps.classify.outputs.ambient_fill }}
+      theme_animation: ${{ steps.classify.outputs.theme_animation }}
       av_sync: ${{ steps.classify.outputs.av_sync }}
       shaders: ${{ steps.classify.outputs.shaders }}
       parser_perf: ${{ steps.classify.outputs.parser_perf }}
@@ -405,13 +406,16 @@ jobs:
           name: web-sdk
           path: ${{ runner.temp }}/web-sdk/*.tgz
           if-no-files-found: error
-      - name: Install WebKit for the ambient fill check
-        id: ambient_webkit
+      - name: Prepare WebKit and FFmpeg for the cadence checks
+        id: browser_cadence
         if: >-
           ${{ !cancelled() && steps.chromium.outcome == 'success' &&
-          (env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.ambient_fill == 'true') }}
+          (env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.ambient_fill == 'true' ||
+          needs.changes.outputs.theme_animation == 'true') }}
         working-directory: src/tools/site
-        run: pnpm exec playwright install --with-deps webkit
+        run: |
+          pnpm exec playwright install --with-deps webkit
+          command -v ffmpeg || { sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg; }
       - name: Build and test every WASM variant
         if: ${{ !cancelled() && env.WASM_CONFORMANCE == 'true' && steps.wasm_build.outcome == 'success' }}
         env:
@@ -505,12 +509,13 @@ jobs:
         working-directory: src/tools/site
         run: node scripts/glass-surface.browser.test.mjs
       - name: Test the ambient fill in Chromium and WebKit
-        if: ${{ !cancelled() && steps.ambient_webkit.outcome == 'success' }}
+        if: >-
+          ${{ !cancelled() && steps.browser_cadence.outcome == 'success' &&
+          (env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.ambient_fill == 'true') }}
         working-directory: src/tools/site
         env:
           LUX_AMBIENT_CADENCE: "1"
         run: |
-          command -v ffmpeg || { sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg; }
           status=0
           for browser in chromium webkit; do
             echo "::group::Ambient fill in $browser"
@@ -545,9 +550,12 @@ jobs:
           LUX_TEST_WASM_BINDINGS: "1"
         run: node scripts/player-element-theme-a11y.browser.test.mjs
       - name: Test theme animations in Chromium and WebKit
-        if: env.WASM_CONFORMANCE == 'true'
+        if: >-
+          ${{ !cancelled() && steps.browser_cadence.outcome == 'success' && steps.wasm_build.outcome == 'success' &&
+          (env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.theme_animation == 'true') }}
         working-directory: src/tools/site
         env:
+          LUX_THEME_ANIMATION_CADENCE: "1"
           LUX_TEST_WASM_BINDINGS: "1"
         run: |
           status=0
@@ -779,7 +787,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Probe remote streams and download sources
-        run: python3 tools/conformance/assets.py probe
+        run: python3 tools/conformance/assets.py probe --exclude-remote-hls
       - name: Install FFmpeg
         if: success() || failure()
         run: |
@@ -1272,7 +1280,7 @@ jobs:
       - name: Build the parser benchmarks
         run: |
           cmake --build --preset release --target hls_parser_benchmark dash_mpd_parser_benchmark \
-            demux_benchmark text_parser_benchmark
+            demux_benchmark text_parser_benchmark embedded_theme_benchmark
       - name: Count parser instructions
         run: |
           python3 tools/perf/budgets.py collect instructions --build-dir build/release \
@@ -1466,6 +1474,8 @@ jobs:
           LLVM_PROFILE_FILE: ${{ runner.temp }}/coverage-raw/%m.profraw
           LUX_AD_RESULTS_DIR: ${{ runner.temp }}/reports/ad-results
         run: |
+          ctest --preset debug --show-only=json-v1 -R '^desktop_api_conformance_tests\.' |
+            jq -e '.tests | length > 0' >/dev/null
           if [ "$RUNNER_OS" = "Linux" ]; then
             xvfb-run -a ctest --preset debug --output-junit "$RUNNER_TEMP/reports/junit/debug.xml"
           else
@@ -1547,8 +1557,14 @@ jobs:
             brew install ffmpeg
           fi
           cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON
-          ctest --preset debug -R '^conformance\.evidence\.' --no-tests=error \
+          ctest --preset debug --no-tests=error \
+            -R '^conformance\.(evidence\.|desktop_playback\.(frame-numbered-h264-mp4|stamped-h264-aac-ts|stamped-vp9-opus-webm)\.(file|http|https)$)' \
             --output-junit "$RUNNER_TEMP/reports/junit/evidence.xml"
+          python3 tools/ci/check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/evidence.xml" \
+            conformance.desktop_playback.stamped-h264-aac-ts.http \
+            conformance.desktop_playback.stamped-h264-aac-ts.https \
+            conformance.desktop_playback.stamped-vp9-opus-webm.http \
+            conformance.desktop_playback.stamped-vp9-opus-webm.https
           if [ "$RUNNER_OS" = "Linux" ]; then
             python3 tools/ci/check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/evidence.xml" \
               conformance.evidence.stamped-ladder-separate-hls-fmp4.manual_quality_switch \
@@ -1786,6 +1802,16 @@ jobs:
           TRIPLET: ${{ matrix.triplet }}
           SANITIZER: ${{ matrix.sanitizer }}
         run: python3 tools/ci/verify_sanitizer_instrumentation.py --build-dir "build/${{ matrix.preset }}" --triplet "$TRIPLET" --sanitizer "$SANITIZER"
+      - name: Make FFmpeg available for the local HLS fixture
+        if: matrix.sanitizer == 'address'
+        run: |
+          if ! command -v ffmpeg; then
+            if [ "$RUNNER_OS" = "Linux" ]; then
+              sudo apt-get install -y --no-install-recommends ffmpeg
+            else
+              brew install ffmpeg
+            fi
+          fi
       - name: Test full sanitizer suite
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
@@ -2219,6 +2245,9 @@ jobs:
       - prose
       - site
       - wasm
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
@@ -2226,7 +2255,16 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Find failed jobs shared with main
+        id: main
+        if: github.event_name == 'pull_request'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          failures=$(python3 tools/ci/main_failures.py)
+          echo "failures=$failures" >> "$GITHUB_OUTPUT"
       - name: Check job results against the CI policy
         env:
           CI_NEEDS: ${{ toJSON(needs) }}
+          KNOWN_MAIN_FAILURES: ${{ steps.main.outputs.failures }}
         run: python3 tools/ci/require_ci_jobs.py

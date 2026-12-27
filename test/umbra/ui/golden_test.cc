@@ -114,6 +114,13 @@ void Failed(Harness& harness) {
   harness.Send(PlaybackFailed{.code = base::ErrorCode::kNetworkTimeout});
 }
 
+void Warned(Harness& harness) {
+  Playing(harness);
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kMediaCorrupt,
+                              .severity = base::ErrorSeverity::kDegraded,
+                              .retryable = false});
+}
+
 void MenuOpen(Harness& harness) {
   harness.Send(SetMenu{.root = Menu()});
   harness.Prepare(true);
@@ -374,6 +381,7 @@ const std::vector<Scenario>& Scenarios() {
       {"buffering_spinner", {}, BufferingSpinner},
       {"ended", {}, Ended},
       {"error", {}, Failed},
+      {"warning", {}, Warned},
       {"menu_open", {}, MenuOpen},
       {"submenu_open", {}, SubmenuOpen},
       {"menu_choice", {}, MenuChoiceMade},
@@ -443,7 +451,7 @@ INSTANTIATE_TEST_SUITE_P(Scenarios, GoldenTest,
                          });
 
 TEST(GoldenScenarios, CoverEveryRecordedScenario) {
-  EXPECT_EQ(Scenarios().size(), 41U);
+  EXPECT_EQ(Scenarios().size(), 42U);
 }
 
 }

@@ -1,0 +1,143 @@
+source = "https://github.com/web-platform-tests/wpt/tree/4ad746aa56904f76f7ae069c404c66de1e30564d/webvtt/parsing/cue-text-parsing/dat"
+licence = "3-clause BSD, webvtt_cue_text/LICENSE"
+format = 1
+
+[[file]]
+name = "entities.dat"
+blob = "6522e3f5b8d1b5b28336ca7b27ae0081fc798910"
+cases = 25
+
+[[file]]
+name = "tags.dat"
+blob = "0ef77a09a157ca2c0a0162eb5dec99a0b98d7c23"
+cases = 28
+
+[[file]]
+name = "text.dat"
+blob = "e4129a2ec944e19434784e366bedf719fd92ac09"
+cases = 5
+
+[[file]]
+name = "timestamps.dat"
+blob = "a3aea9af6c22819507e7a20654e850817f07cf06"
+cases = 10
+
+[[file]]
+name = "tree-building.dat"
+blob = "d9b98b7e6ce07081a203d89699a1474002170d02"
+cases = 10
+
+[[excluded]]
+case = "entities.dat:20"
+data = '&ClockwiseContourIntegral;'
+reason = "The full HTML character reference table is not carried, to keep the WebAssembly modules within their size budget. The reference stays as written."
+
+[[excluded]]
+case = "entities.dat:21"
+data = '&nsubE;'
+reason = "The full HTML character reference table is not carried, to keep the WebAssembly modules within their size budget. The reference stays as written."
+
+[[excluded]]
+case = "entities.dat:22"
+data = '&notin;'
+reason = "Lux leaves a name ending with a semicolon as written when it does not carry it, so `&notin;` does not become `&not` followed by `in;`."
+
+[[excluded]]
+case = "entities.dat:25"
+data = '&notit;'
+reason = "HTML decodes the leading `&not`. Lux leaves a name ending with a semicolon as written when it does not carry it, so a reference such as `&notin;` is never split."
+
+[[projected]]
+case = "entities.dat:16"
+data = '&<c'
+reason = "The upstream tree holds an empty span, which has no text and so no run."
+
+[[projected]]
+case = "tags.dat:7"
+data = '<c.'
+reason = "The upstream tree holds an empty span, which has no text and so no run."
+
+[[projected]]
+case = "tags.dat:9"
+data = '<c></>x'
+reason = "The `c` span has no class or annotation, and StyledTextRun records an element only through those, so its run looks like plain text."
+
+[[projected]]
+case = "tags.dat:10"
+data = '<c></c>x'
+reason = "The `c` span has no class or annotation, and StyledTextRun records an element only through those, so its run looks like plain text."
+
+[[projected]]
+case = "tags.dat:11"
+data = '<c>test'
+reason = "The `c` span has no class or annotation, and StyledTextRun records an element only through those, so its run looks like plain text."
+
+[[projected]]
+case = "tags.dat:19"
+data = '<ruby>test'
+reason = "TextCue::ruby_annotation joins the annotation text without the ruby element, the base it belongs to or any styling inside it."
+
+[[projected]]
+case = "tags.dat:20"
+data = 'a<ruby.f g>b<rt.h j>c</rt>d</ruby>e'
+reason = "TextCue::ruby_annotation joins the annotation text without the ruby element, the base it belongs to or any styling inside it."
+
+[[projected]]
+case = "tags.dat:22"
+data = '<v>test'
+reason = "The voice is empty, so the run looks the same as text outside a voice span."
+
+[[projected]]
+case = "timestamps.dat:5"
+data = '<00:00.500'
+reason = "No text follows the timestamp, so there is no run to carry it."
+
+[[projected]]
+case = "timestamps.dat:6"
+data = '<00:00:00.500'
+reason = "No text follows the timestamp, so there is no run to carry it."
+
+[[projected]]
+case = "tree-building.dat:2"
+data = '<ruby>test<rt>test'
+reason = "TextCue::ruby_annotation joins the annotation text without the ruby element, the base it belongs to or any styling inside it."
+
+[[projected]]
+case = "tree-building.dat:3"
+data = '<ruby>test<rt>test</rt>test'
+reason = "TextCue::ruby_annotation joins the annotation text without the ruby element, the base it belongs to or any styling inside it."
+
+[[projected]]
+case = "tree-building.dat:4"
+data = '<ruby>test<rt>test</rt></ruby>test'
+reason = "TextCue::ruby_annotation joins the annotation text without the ruby element, the base it belongs to or any styling inside it."
+
+[[projected]]
+case = "tree-building.dat:5"
+data = '<ruby>test<rt>test</ruby>test'
+reason = "TextCue::ruby_annotation joins the annotation text without the ruby element, the base it belongs to or any styling inside it."
+
+[[projected]]
+case = "tree-building.dat:6"
+data = '<ruby>test<rt><b>test</rt></ruby>test'
+reason = "TextCue::ruby_annotation joins the annotation text without the ruby element, the base it belongs to or any styling inside it."
+
+[[projected]]
+case = "tree-building.dat:7"
+data = '<ruby>test<rt><b>test</ruby>test'
+reason = "TextCue::ruby_annotation joins the annotation text without the ruby element, the base it belongs to or any styling inside it."
+
+[[projected]]
+case = "tree-building.dat:8"
+data = '<ruby>test<rt><b>test</rt></ruby></b>test'
+reason = "TextCue::ruby_annotation joins the annotation text without the ruby element, the base it belongs to or any styling inside it."
+
+[[projected]]
+case = "tree-building.dat:9"
+data = '<ruby>test<rt><b>test</rt></b></ruby>test'
+reason = "TextCue::ruby_annotation joins the annotation text without the ruby element, the base it belongs to or any styling inside it."
+
+[[projected]]
+case = "tree-building.dat:10"
+data = '<ruby>test<rt><b>test</rt></b>test</ruby>test'
+reason = "TextCue::ruby_annotation joins the annotation text without the ruby element, the base it belongs to or any styling inside it."

@@ -1,9 +1,11 @@
 #include "penumbra/desktop/video/headless_video_sink.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -14,6 +16,7 @@
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/task_runner.h"
+#include "penumbra/reference_player/video_frame_selector.h"
 
 namespace penumbra::desktop {
 namespace {
@@ -89,6 +92,58 @@ class RecordingSource final : public VideoFrameSource {
   std::vector<MediaTime> times;
 };
 
+class ThirtyFpsSource final : public VideoFrameSource {
+  static constexpr int kFramesPerSecond = 30;
+  static constexpr int kLatenessPercent = 100;
+
+ public:
+  ThirtyFpsSource() {
+    for (size_t index = 0; index < frames_.size(); ++index) {
+      frames_.at(index).presentation_time =
+          MediaTime::FromMicroseconds(Pts(index));
+      frames_.at(index).duration =
+          TimeDelta::FromMicroseconds(Pts(index + 1) - Pts(index));
+    }
+  }
+
+  std::optional<DecodedVideoFrame> TakeDueFrame(
+      MediaTime time) noexcept override {
+    const VideoFrameSelection selection =
+        selector_.Select(std::span(frames_).subspan(next_), time);
+    next_ += selection.dropped_frames;
+    if (!selection.frame_index.has_value()) {
+      return std::nullopt;
+    }
+    ++std::span(taken).subspan(next_).front();
+    return std::span(frames_).subspan(next_++).front();
+  }
+
+  void ExpireLate(MediaTime time) {
+    while (
+        next_ < frames_.size() &&
+        VideoFrameSelector::IsLate(frames_.at(next_), time, kLatenessPercent)) {
+      ++next_;
+      ++expired;
+    }
+  }
+
+  [[nodiscard]] uint64_t DroppedBySelector() const {
+    return selector_.DroppedFrames();
+  }
+
+  std::array<int, kFramesPerSecond> taken{};
+  size_t expired = 0;
+
+ private:
+  static int64_t Pts(size_t index) {
+    return static_cast<int64_t>(index) * 1'000'000 / kFramesPerSecond;
+  }
+
+  std::array<DecodedVideoFrame, kFramesPerSecond> frames_;
+  VideoFrameSelector selector_{kLatenessPercent};
+  size_t next_ = 0;
+};
+
 class HeadlessVideoSinkTest : public ::testing::Test {
  protected:
   std::unique_ptr<HeadlessVideoSink> MakeSink() {
@@ -139,6 +194,24 @@ TEST_F(HeadlessVideoSinkTest, PollsSixtyTimesASecondAgainstTheClock) {
   }
   EXPECT_EQ(source_->times.size(), 61U);
   EXPECT_EQ(source_->times.back(), MediaTime::FromMilliseconds(600));
+}
+
+TEST_F(HeadlessVideoSinkTest, TakesEachThirtyFpsFrameOnceBeforeItExpires) {
+  auto sink = MakeSink();
+  auto frames = std::make_shared<ThirtyFpsSource>();
+  ASSERT_TRUE(sink->Start(frames).ok());
+  control_->Advance(absl::ZeroDuration());
+  for (int64_t tick = 1; tick <= 60; ++tick) {
+    clock_ = MediaTime::FromMicroseconds(
+        absl::ToInt64Microseconds(HeadlessVideoSink::kPollInterval * tick));
+    control_->Advance(HeadlessVideoSink::kPollInterval);
+    frames->ExpireLate(*clock_);
+  }
+  EXPECT_EQ(frames->expired, 0U);
+  EXPECT_EQ(frames->DroppedBySelector(), 0U);
+  for (size_t index = 0; index < frames->taken.size(); ++index) {
+    EXPECT_EQ(frames->taken.at(index), 1) << "Frame " << index;
+  }
 }
 
 TEST_F(HeadlessVideoSinkTest, ALateWakeUpOffersEveryMissedTickToTheSource) {

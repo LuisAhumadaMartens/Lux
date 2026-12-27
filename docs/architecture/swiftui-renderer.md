@@ -80,6 +80,8 @@ already presented, is answered with `inline`.
   passes `portrait` or `unchanged`.
 - On iPad and Apple TV the orientation never changes. Fullscreen covers the window, so it follows Split View, Slide
   Over and Stage Manager resizing.
+- On iPhone and iPad, visible fullscreen controls defer the bottom system gesture and let the home indicator
+  auto-hide. When the controls hide, the fullscreen controller restores both system defaults.
 - An app may give the view another `LuxUIModel` while it is fullscreen, for example for the next item of a playlist.
   The player stays fullscreen, the new model is told so, and the model it replaces is told that it is inline again.
 - The layers live in their own hosting controller, which is what lets them move. UIKit traits such as the colour
