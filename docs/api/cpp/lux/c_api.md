@@ -1690,7 +1690,9 @@ size rounded up to the record's alignment, so a size without tail padding also w
 header that ends the record after `duration` still works, and then the break has no skip control or restrictions. A
 zero count clears the stitched breaks and preserves the load's ad model. `accepted` receives 1 when the player takes
 the list. Overlapping breaks, non-finite times or a non-empty list for a load committed to another model give 0
-and preserve the previous breaks. Loading a new source clears the breaks.
+and preserve the previous breaks. Before output selection, all three break setters report 1 for valid lists.
+Only lists for the first signalled model can take effect, and only if the output supports it.
+Loading a new source clears the breaks.
 
 Returns `LUX_STATUS_INVALID_ARGUMENT` for a null output, a null array with a non-zero count, an undersized record,
 records of different sizes, a flag other than 0 or 1, identifier sizes that do not add up to `ids_size` or a null
@@ -1704,9 +1706,9 @@ The records and identifiers follow the layout of lux_player_set_stitched_ad_brea
 current time, duration, seekable range and event state report content time, and a seek takes content time
 ([ADR-0048](../../../adr/0048-map-ad-timelines-explicitly-and-split-current-time-by-ad-model.md)). `accepted`
 receives 1 when the player took the list and 0 when it rejected it, for example for a negative or non-finite time or a
-break inside content an earlier one replaces, and then the previous breaks stay. A non-empty list also receives 0
-on a URL player or a load committed to another model. A zero count clears the server-guided breaks and preserves
-the load's ad model. Loading a new source clears the breaks.
+break inside content an earlier one replaces, and then the previous breaks stay. Once the output is selected,
+a non-empty list also receives 0 on a URL player or a load committed to another model. A zero count clears the
+server-guided breaks and preserves the load's ad model. Loading a new source clears the breaks.
 
 Returns `LUX_STATUS_INVALID_ARGUMENT` for a null output, a null array with a non-zero count, an undersized record,
 records of different sizes, a flag other than 0 or 1, identifier sizes that do not add up to `ids_size` or a null buffer with a
@@ -1719,9 +1721,10 @@ Replaces the client-side breaks of the current source, such as the breaks of a V
 The records and identifiers follow the layout of lux_player_set_stitched_ad_breaks(). The breaks appear in
 lux_player_ad_break_at() for seek bar markers, and the current time, duration and seeks are unchanged, because
 client-side ads play outside the content. `accepted` receives 1 when the player took the list and 0 when it rejected
-it, for example for a negative or NaN time, a repeated identifier or a non-empty list on a load committed to another
-model. A refusal preserves the previous breaks. An accepted list ends the reported client-side break. A zero count
-clears the client-side breaks and preserves the load's ad model. Loading a new source clears the breaks.
+it, for example for a negative or NaN time or a repeated identifier. Once the output is selected, a non-empty list
+also receives 0 on a URL player or a load committed to another model. A refusal preserves the previous breaks.
+Applying a list ends the reported client-side break. A zero count clears the client-side breaks and preserves the
+load's ad model. Loading a new source clears the breaks.
 
 Returns `LUX_STATUS_INVALID_ARGUMENT` for a null output, a null array with a non-zero count, an undersized record,
 identifier sizes that do not add up to `ids_size` or a null buffer with a non-zero size. Returns

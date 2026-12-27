@@ -375,9 +375,12 @@ Sets the ad breaks stitched into the current stream.
 
 The breaks are in stream time, from an SSAI provider such as IMA DAI or the app's own cue points, in any order. Returns false, and
 keeps the previous breaks, when a break has a negative or non-finite start or duration, or when two breaks overlap.
-The first breaks or mapping of a load commit it to one ad model ([ADR-0086](../../../../adr/0086-commit-one-ad-model-per-load-from-explicit-offers.md)), so it also returns false, and changes
-nothing, when the load is committed to another model. An empty list clears the breaks without committing. Loading a
-new source clears them too. It is an experimental extension with no HTML counterpart.
+The first non-empty break list or mapping signals the ad model for the load
+([ADR-0086](../../../../adr/0086-commit-one-ad-model-per-load-from-explicit-offers.md)). All three break setters
+return true for valid lists before output selection. Only lists for the first signalled model can take effect, and
+only if the output supports it. A non-empty list returns false when the load is committed to another model.
+An empty list clears the breaks without committing. Loading a new source clears them too. It is an experimental
+extension with no HTML counterpart.
 
 \fn bool umbra::player::Player::SetServerGuidedAdBreaks(const std::vector<ServerGuidedAdBreak>& breaks)
 Sets the server-guided breaks that the current stream plays in place.
@@ -387,9 +390,9 @@ The breaks are in content time, as the interstitials of an HLS playlist place th
 while a break plays
 ([ADR-0048](../../../../adr/0048-map-ad-timelines-explicitly-and-split-current-time-by-ad-model.md)). Returns false,
 and keeps the previous breaks, when a time is negative or not finite, or when a break starts inside the content that
-an earlier one replaces. It also returns false on the URL player, and when the load is committed to another ad model
-([ADR-0086](../../../../adr/0086-commit-one-ad-model-per-load-from-explicit-offers.md)). An empty list clears the breaks without committing, and loading a new source clears them. It is an
-experimental extension with no HTML counterpart.
+an earlier one replaces. Once the output is selected, it also returns false for a non-empty list on the URL player
+or when the load is committed to another ad model. An empty list clears the breaks without committing, and loading
+a new source clears them. It is an experimental extension with no HTML counterpart.
 
 \fn bool umbra::player::Player::SetClientSideAdBreaks(const std::vector<ClientSideAdBreak>& breaks)
 Sets the client-side breaks of the current source, such as the breaks of a VMAP schedule.
@@ -399,10 +402,10 @@ so `currentTime`, `duration`, `seekable` and seeks are unchanged, and the ad int
 content and applies the seek policy itself
 ([ADR-0048](../../../../adr/0048-map-ad-timelines-explicitly-and-split-current-time-by-ad-model.md)). The breaks
 give Player::ad_breaks() for the seek bar markers. Returns false, and keeps the previous breaks, when a time is
-negative or NaN, when two breaks share an identifier, and when the load is committed to another ad model or plays on
-the URL player ([ADR-0086](../../../../adr/0086-commit-one-ad-model-per-load-from-explicit-offers.md)). An empty list clears the breaks without committing. Setting breaks ends the break that
-Player::ReportClientSideAdBreak() reported, and loading a new source clears them. It is an experimental extension with
-no HTML counterpart.
+negative or NaN or when two breaks share an identifier. Once the output is selected, it also returns false for a
+non-empty list on the URL player or when the load is committed to another ad model. An empty list clears the breaks
+without committing. Applying a list ends the break that Player::ReportClientSideAdBreak() reported, and loading a new
+source clears the breaks. It is an experimental extension with no HTML counterpart.
 
 \fn bool umbra::player::Player::ReportClientSideAdBreak(std::string_view id, double time)
 Reports the client-side break that the ad integration plays and the seconds since its start.
