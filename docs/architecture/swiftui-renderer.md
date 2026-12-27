@@ -37,7 +37,9 @@ enter or leave fullscreen or Picture in Picture. The app performs the change, th
 `customAction`, `menuChoice`, `skipAd`, `setCaptionMirroring`, `adClickThrough`, `adPause` and `adResume` follow the same path.
 
 For Picture in Picture the package does the work: `LuxUIModel.connect(_:)` and `perform(_:with:)` join the model to
-`LuxPictureInPicture`, as [Apple system integration](apple-system-integration.md) describes.
+`LuxPictureInPicture`, as [Apple system integration](apple-system-integration.md) describes. `connect(_:)` also tells
+the UI when the system can start Picture in Picture. A host that drives Picture in Picture itself reports this
+with `LuxUIModel.reportPresentationAvailable(_:_:)`, which also takes `.fullscreen`.
 
 ## Taps
 
@@ -52,8 +54,7 @@ they hide.
 `LuxPlayerControls`. The ad slot is a view builder that an app or an ad provider fills, and it stays empty otherwise.
 It takes touches only during an ad break, and during a break the controls drop their full-screen tap and remote
 surfaces, so that no input over the ad reaches Lux
-([ADR-0042](../adr/0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md)). Captions move above the
-control bar while it shows.
+([ADR-0042](../adr/0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md)).
 
 A `requestPresentation` effect for fullscreen or inline is performed by the view, so `effectHandler` does not receive
 it. The view moves the layers into a controller presented over the window and moves them back on the way out, as
@@ -65,8 +66,14 @@ already presented, is answered with `inline`.
 - **Back** in fullscreen, from the Siri Remote or a `backToApp` effect, leaves fullscreen first. The next press
   reaches the app.
 - The VoiceOver escape gesture leaves fullscreen.
-- Picture in Picture requests still reach `effectHandler`. A request to leave it for fullscreen or inline also reaches
-  the app, which has to stop the Picture in Picture controller.
+- With `allowsPictureInPicture`, the view owns a
+  [`LuxPictureInPicture`](apple-system-integration.md#picture-in-picture) for its video layer and carries out the
+  Picture in Picture requests itself, so `effectHandler` does not receive them. That includes a request to leave
+  Picture in Picture for fullscreen or inline. The window closes when the view goes away.
+- Without it, Picture in Picture requests still reach `effectHandler`. A request to leave it for fullscreen or inline
+  also reaches the app, which has to stop its own Picture in Picture controller.
+- While the model is in Picture in Picture, the controls and the captions are hidden, and both return with the
+  previous presentation.
 - On iPhone, fullscreen turns to the `fullscreenOrientation` the app chose, `landscape` by default, through
   `UIWindowScene.requestGeometryUpdate(_:errorHandler:)`, and turns back on the way out. An orientation the app does
   not support is ignored. The player does not know the video's aspect ratio, so an app that plays upright video
@@ -193,7 +200,16 @@ tvOS version, remote generation, and stream ID.
 and leaves shaping and painting to each renderer. `LuxVideoUIView` reads the same caption document as the
 [web caption layer](web-caption-layer.md) through `lux_player_take_caption_frame` and
 `lux_player_read_caption_frame`, and places cues by the same rules: the safe area, line and percentage positions,
-overlap avoidance, scroll-up regions, the viewer's position offset and movement above the controls.
+overlap avoidance, scroll-up regions and the viewer's position offset.
+
+The stage measures each visible control bar, menu, error panel and spinner in the video view's coordinates.
+Apply `luxCaptionObstacle()` to the painted surface of an app badge or decoration in the player's overlay slot.
+The sample app marks the statistics panel and the report label this way. A standalone SwiftUI video view takes
+view-local rectangles with `avoidingCaptionObstacles(_:)` and a UIKit host sets `LuxVideoUIView.captionObstacles`. A cue or region moves only as far as needed
+to clear those rectangles. The display link eases the displacement over 135 ms. A move that no collision forces
+waits 100 ms, so the caption holds its place through a brief dismissal.
+Reduce Motion applies each displacement immediately. The [placement rules](../adr/0087-move-captions-around-visible-ui.md)
+also apply while playback is paused.
 
 The view asks for a frame only while the player has a text track, from a display link capped at 30 Hz that pauses when
 the view leaves its window. A frame is taken only while a caption or subtitle track is showing, and the document is

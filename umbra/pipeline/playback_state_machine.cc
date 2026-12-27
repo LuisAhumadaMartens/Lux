@@ -879,6 +879,11 @@ void PlaybackStateMachine::SetAudioSessionSettings(
   }
 }
 
+void PlaybackStateMachine::SetEnqueueAhead(penumbra::TimeDelta enqueue_ahead) {
+  assert(sequence_.CalledOnValidSequence());
+  enqueue_ahead_ = enqueue_ahead;
+}
+
 void PlaybackStateMachine::SetSampleDecryptor(SampleDecryptor decryptor) {
   assert(sequence_.CalledOnValidSequence());
   decryptor_ = std::move(decryptor);
@@ -913,6 +918,7 @@ void PlaybackStateMachine::FailDecryption(base::ErrorDetail detail) {
 
 void PlaybackStateMachine::BeginLoad() {
   AbortAndReset();
+  holds_protected_samples_ = false;
   can_autoplay_ = true;
   recreate_attempts_ = 0;
   recreated_at_.reset();
@@ -2116,6 +2122,7 @@ absl::Status PlaybackStateMachine::CreatePort() {
   config.sync = sync_settings_;
   config.display = display_settings_;
   config.audio_session = audio_session_settings_;
+  config.enqueue_ahead = enqueue_ahead_;
   config.timeline = CurrentTimeline();
   config.evidence = config_.evidence;
   ++port_generation_;
@@ -3475,9 +3482,23 @@ bool PlaybackStateMachine::AppendReplacement(
     SampleRenditions renditions) {
   RefreshPosition();
   const SwitchPolicy policy = CurrentSwitchPolicy();
-  const absl::StatusOr<SampleStore::Splice> splice =
-      store_.AppendReplacement(track.track_id, std::move(samples),
-                               RecallFloor(position_, policy), renditions);
+  std::optional<absl::Status> truncation;
+  const SampleStore::SpliceGate truncate =
+      [this, &track, &truncation](penumbra::MediaTime at, bool recalled) {
+        if (player_ == nullptr || !(recalled || track.eos_written)) {
+          return true;
+        }
+        absl::Status status =
+            player_->TruncateTrack(ticket_, track.track_id, at);
+        if (recalled && absl::IsOutOfRange(status)) {
+          return false;
+        }
+        truncation = std::move(status);
+        return true;
+      };
+  const absl::StatusOr<SampleStore::Splice> splice = store_.AppendReplacement(
+      track.track_id, std::move(samples), RecallFloor(position_, policy),
+      renditions, truncate);
   if (!splice.ok()) {
     FailFatal(
         MakeDetail(base::ErrorCode::kPlayerInternal,
@@ -3492,14 +3513,12 @@ bool PlaybackStateMachine::AppendReplacement(
   if (splice->recalled && track.type == penumbra::StreamType::kVideo) {
     DropPendingPicturesFrom(splice->at);
   }
-  if (player_ != nullptr && (splice->recalled || track.eos_written)) {
-    const absl::Status status =
-        player_->TruncateTrack(ticket_, track.track_id, splice->at);
+  if (truncation.has_value()) {
     track.grant = 0;
     track.eos_written = false;
     track.refused = nullptr;
-    if (!status.ok()) {
-      HandlePortFailure({.status = status,
+    if (!truncation->ok()) {
+      HandlePortFailure({.status = *truncation,
                          .category = penumbra::PortErrorCategory::kPlatform,
                          .recovery = penumbra::RecoveryHint::kRecreate});
       return false;
@@ -3532,6 +3551,11 @@ bool PlaybackStateMachine::AdoptConfigurations(
 
 bool PlaybackStateMachine::DecryptSamples(
     uint32_t track_id, std::vector<penumbra::EncodedSample>& samples) {
+  for (penumbra::EncodedSample& sample : samples) {
+    holds_protected_samples_ =
+        holds_protected_samples_ || sample.encryption.has_value();
+    sample.protected_content = holds_protected_samples_;
+  }
   if (!decryptor_) {
     return true;
   }

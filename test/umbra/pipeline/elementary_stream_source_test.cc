@@ -233,7 +233,7 @@ TEST_F(ElementaryStreamSourceTest, DescribesVideoForAPortThatOnlyPunchesOut) {
   OpenSource();
   Describe({VideoStream(), AudioStream()});
   ASSERT_TRUE(sink_->description.has_value());
-  EXPECT_EQ(sink_->description->output_mode, penumbra::OutputMode::kPunchOut);
+  EXPECT_FALSE(sink_->description->output_mode.has_value());
   ASSERT_EQ(sink_->description->streams.size(), 2U);
   EXPECT_EQ(sink_->description->streams[0].output_mode,
             penumbra::OutputMode::kPunchOut);

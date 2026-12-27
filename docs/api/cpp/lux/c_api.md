@@ -144,9 +144,10 @@ build without the UI module exports the same functions, and each of them
 returns `LUX_STATUS_UNSUPPORTED`.
 
 A renderer sends input with `lux_ui_dispatch` and `lux_ui_dispatch_key`, and
-reports the platform's presentation mode with `lux_ui_notify_presentation`, the widest colour gamut it shows with
-`lux_ui_report_gamut` and its scheme, contrast, density, motion and dynamic range with `lux_ui_report_contexts`. A host
-whose ad provider it runs itself reports that provider's events with `lux_ui_report_ad_event`. An
+reports the platform's presentation mode with `lux_ui_notify_presentation`, which modes it can enter with
+`lux_ui_report_presentation_available`, the widest colour gamut it shows with `lux_ui_report_gamut` and its scheme,
+contrast, density, motion and dynamic range with `lux_ui_report_contexts`. A host whose ad provider it runs itself
+reports that provider's events with `lux_ui_report_ad_event`. An
 application adds its own controls with `lux_ui_register_control` and changes
 them with `lux_ui_update_control`.
 Output is pulled. `lux_ui_take_frame` pins the latest snapshot,
@@ -1696,7 +1697,7 @@ records of different sizes, a flag other than 0 or 1, identifier sizes that do n
 buffer with a non-zero size. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and
 `LUX_STATUS_WRONG_THREAD` off the owner thread.
 
-\fn lux_status lux_player_set_server_guided_ad_breaks(lux_handle player, const lux_interstitial_ad_break* breaks, size_t count, const char* ids, size_t ids_size, uint8_t* accepted)
+\fn lux_status lux_player_set_server_guided_ad_breaks(lux_handle player, const lux_server_guided_ad_break* breaks, size_t count, const char* ids, size_t ids_size, uint8_t* accepted)
 Replaces the server-guided breaks that the current stream plays in place.
 
 The records and identifiers follow the layout of lux_player_set_stitched_ad_breaks(). While breaks are set, the
@@ -2093,6 +2094,26 @@ Returns `LUX_STATUS_INVALID_ARGUMENT` when `gamut` is not a `LUX_UI_GAMUT_*` val
 Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released UI handle, `LUX_STATUS_WRONG_THREAD` off the player's
 owner thread, and `LUX_STATUS_UNSUPPORTED` in a build without the UI module.
 
+\fn lux_status lux_ui_report_presentation_available(lux_ui_handle ui, uint32_t presentation, uint32_t available)
+Reports whether the host can put the video into one presentation mode.
+
+`presentation` is `LUX_UI_PRESENTATION_FULLSCREEN` or `LUX_UI_PRESENTATION_PICTURE_IN_PICTURE`, and `available` is 1
+or 0. Where `lux_ui_notify_presentation` says which mode the platform is in, this call says which modes it can enter.
+Each mode keeps its own answer, and the answer describes the host and not the media, so it outlives a change of source.
+Report again when the answer changes.
+
+A UI starts with fullscreen available and picture-in-picture unavailable. The `fullscreen` control is hidden while
+fullscreen is unavailable, unless the platform is in fullscreen, where the control stays so that the viewer can leave.
+The `pip` control is shown only while picture-in-picture is available and `ui.pip.enabled` is on, and it is hidden
+during an ad break, so a renderer that never reports it shows no button. The report decides what the built-in controls
+offer and nothing else: an intent the host dispatches itself still raises `LUX_UI_EFFECT_REQUEST_PRESENTATION`, which
+the host answers and then confirms with `lux_ui_notify_presentation`.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` when `presentation` is `LUX_UI_PRESENTATION_INLINE`, which is always available,
+or not a `LUX_UI_PRESENTATION_*` value, and when `available` is neither 0 nor 1. Returns `LUX_STATUS_INVALID_HANDLE` for an
+unknown or released UI handle, `LUX_STATUS_WRONG_THREAD` off the player's owner thread, and `LUX_STATUS_UNSUPPORTED` in
+a build without the UI module.
+
 \fn lux_status lux_ui_report_ad_event(lux_ui_handle ui, const lux_ui_ad_event* event)
 Reports one event of the host's ad provider to the UI.
 
@@ -2151,7 +2172,7 @@ an ad break whatever its own visibility. `control_id` receives the identifier to
 `LUX_UI_INTENT_ACTIVATE_CUSTOM` and the focus intents. Identifiers start at 64 and follow the order of registration.
 
 Texts are UTF-8, and names are compared byte for byte. A name belongs to one control: it cannot be the name of
-another custom control or of a built-in control (`seek_bar`, `play_pause`, `mute`, `volume`, `settings`, `fullscreen`
+another custom control or of a built-in control (`seek_bar`, `play_pause`, `mute`, `volume`, `settings`, `pip`, `fullscreen`
 or `skip_ad`), whether or not that control is hidden by `ui.controls.hidden`. A UI holds at most 64 custom controls,
 so identifiers are 64 to 127. A control cannot be removed; hide it with `lux_ui_update_control`. Controls belong to
 the UI handle, and a UI created later starts with none.
@@ -2476,48 +2497,48 @@ stays open until the break ends.
 \var lux_stitched_ad_break::restrict_jump
 1 when the break plays even when a seek would jump over it, 0 otherwise.
 
-\struct lux_interstitial_ad_break
+\struct lux_server_guided_ad_break
 Caller-owned description of one server-guided break, such as an HLS interstitial that plays in place. Its identifier
 is stored in a separate byte buffer.
 
-\typedef lux_interstitial_ad_break
+\typedef lux_server_guided_ad_break
 The server-guided ad break record structure.
 
-\var lux_interstitial_ad_break::struct_size
-The caller-supplied structure size in bytes, at least `offsetof(lux_interstitial_ad_break, skip_control_offset)`.
+\var lux_server_guided_ad_break::struct_size
+The caller-supplied structure size in bytes, at least `offsetof(lux_server_guided_ad_break, skip_control_offset)`.
 
-\var lux_interstitial_ad_break::id_size
+\var lux_server_guided_ad_break::id_size
 The identifier's size in bytes.
 
-\var lux_interstitial_ad_break::content_start
+\var lux_server_guided_ad_break::content_start
 The content time in seconds at which the break starts.
 
-\var lux_interstitial_ad_break::duration
+\var lux_server_guided_ad_break::duration
 The length in seconds of the ad media the stream plays for the break.
 
-\var lux_interstitial_ad_break::resume_offset
+\var lux_server_guided_ad_break::resume_offset
 How far content moves on while the break plays, in seconds. Read only when `has_resume_offset` is 1.
 
-\var lux_interstitial_ad_break::has_resume_offset
+\var lux_server_guided_ad_break::has_resume_offset
 1 when `resume_offset` is set, 0 when the break replaces its own duration of content. Any other value is invalid.
 
-\var lux_interstitial_ad_break::skip_control_offset
+\var lux_server_guided_ad_break::skip_control_offset
 Seconds into the break at which the skip control opens. Read only when `has_skip_control_offset` is 1.
 
-\var lux_interstitial_ad_break::skip_control_duration
+\var lux_server_guided_ad_break::skip_control_duration
 How many seconds the skip control stays open. Read only when `has_skip_control_duration` is 1; without it the control
 stays open until the break ends.
 
-\var lux_interstitial_ad_break::has_skip_control_offset
+\var lux_server_guided_ad_break::has_skip_control_offset
 1 when the break has a skip control, 0 otherwise. Any other value is invalid.
 
-\var lux_interstitial_ad_break::has_skip_control_duration
+\var lux_server_guided_ad_break::has_skip_control_duration
 1 when `skip_control_duration` is set, 0 otherwise. Any other value is invalid.
 
-\var lux_interstitial_ad_break::restrict_skip
+\var lux_server_guided_ad_break::restrict_skip
 1 when the viewer may not seek forward or play faster than normal speed inside the break, 0 otherwise.
 
-\var lux_interstitial_ad_break::restrict_jump
+\var lux_server_guided_ad_break::restrict_jump
 1 when the break plays even when a seek would jump over it, 0 otherwise.
 
 \struct lux_client_side_ad_break

@@ -1433,6 +1433,7 @@ public final class cat/lux/core/LuxPlayer : java/lang/AutoCloseable {
 	public final fun getEvents ()Lkotlinx/coroutines/flow/SharedFlow;
 	public final fun getListener ()Lcat/lux/core/LuxPlayerListener;
 	public final fun getLiveLatency ()Ljava/lang/Double;
+	public final fun getLoadGeneration ()J
 	public final fun getLoop ()Z
 	public final fun getMuted ()Z
 	public final fun getNetworkState ()I
@@ -1885,6 +1886,7 @@ public final class cat/lux/core/LuxUi : java/lang/AutoCloseable {
 	public final fun reportAdEvent (Lcat/lux/core/LuxUiProviderAdEvent;)V
 	public final fun reportContexts (Lcat/lux/core/LuxUiContexts;)V
 	public final fun reportGamut (Lcat/lux/LuxUiGamut;)V
+	public final fun reportPresentationAvailable (Lcat/lux/LuxUiPresentation;Z)V
 	public final fun send (Lcat/lux/LuxUiIntent;)V
 	public final fun send (Lcat/lux/LuxUiIntent;I)V
 	public final fun send (Lcat/lux/LuxUiIntent;ID)V

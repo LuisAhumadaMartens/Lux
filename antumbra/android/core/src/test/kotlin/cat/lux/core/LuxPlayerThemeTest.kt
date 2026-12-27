@@ -1,6 +1,7 @@
 package cat.lux.core
 
 import cat.lux.LuxStatus
+import com.example.themes.useTheme
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -79,6 +80,21 @@ class LuxPlayerThemeTest {
         val failure = assertThrows(LuxException::class.java) { player.registerTheme(byteArrayOf(1)) }
 
         assertEquals(LuxStatus.Unsupported, failure.status)
+    }
+
+    @Test
+    fun theDesignGuideSampleSelectsOnlyARegisteredTheme() {
+        themes.reportAfterRegistration =
+            """{"applied":false,"diagnostics":[],"id":"","operation":"registration","registered":false}"""
+        assertEquals(false, useTheme(player, byteArrayOf(1))?.registered)
+        assertNull(fixture.bindings.settings["ui.theme.id"])
+
+        themes.reportAfterRegistration =
+            """{"applied":false,"diagnostics":[],"id":"com.example.theme.dusk","operation":"registration",""" +
+                """"registered":true}"""
+        useTheme(player, byteArrayOf(2))
+
+        assertEquals("com.example.theme.dusk", fixture.bindings.settings["ui.theme.id"])
     }
 
     @Test

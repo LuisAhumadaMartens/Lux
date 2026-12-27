@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "gmock/gmock.h"
 #include "gtest/gtest.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
@@ -60,6 +61,26 @@ TEST(MediaErrorTest, MessageStartsWithTheCatalogueCode) {
   EXPECT_EQ(error.code(), MediaErrorCode::kDecode);
   EXPECT_EQ(error.message(), "LUX-3001: Media data is corrupt");
   EXPECT_EQ(error.detail().code, base::ErrorCode::kMediaCorrupt);
+}
+
+TEST(MediaErrorTest, APlayerInvariantIsNamedInTheMessage) {
+  base::ErrorDetail detail;
+  detail.context = {{"port_message", "the media fault at https://a.test/x?t=1"},
+                    {"port_status", "DATA_LOSS"}};
+  const MediaError port(MediaErrorCode::kDecode, detail);
+  EXPECT_THAT(port.message(),
+              ::testing::StartsWith("LUX-8003: Player invariant failed: "
+                                    "the media fault at "));
+  EXPECT_THAT(port.message(), ::testing::Not(::testing::HasSubstr("t=1")));
+
+  detail.context.emplace("source_error", "sample batch exceeds request");
+  const MediaError source(MediaErrorCode::kDecode, detail);
+  EXPECT_EQ(source.message(),
+            "LUX-8003: Player invariant failed: sample batch exceeds request");
+
+  detail.context.clear();
+  const MediaError bare(MediaErrorCode::kDecode, std::move(detail));
+  EXPECT_EQ(bare.message(), "LUX-8003: Player invariant failed");
 }
 
 TEST(MediaErrorTest, CodesMatchTheHtmlNumbers) {

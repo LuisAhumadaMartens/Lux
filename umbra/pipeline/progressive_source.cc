@@ -441,13 +441,15 @@ class ProgressiveSource::Impl final
     if (capabilities_ == nullptr) {
       return false;
     }
-    const auto answer = capabilities_->CanChangeType(
-        {.info = *current->second,
-         .encryption_scheme = std::nullopt,
-         .output_mode = penumbra::OutputMode::kTexture},
-        {.info = *candidate->second,
-         .encryption_scheme = std::nullopt,
-         .output_mode = penumbra::OutputMode::kTexture});
+    const penumbra::OutputMode output_mode =
+        SampleOutputMode(capabilities_.get(), *current->second);
+    const auto answer =
+        capabilities_->CanChangeType({.info = *current->second,
+                                      .encryption_scheme = std::nullopt,
+                                      .output_mode = output_mode},
+                                     {.info = *candidate->second,
+                                      .encryption_scheme = std::nullopt,
+                                      .output_mode = output_mode});
     return answer.ok() && *answer;
   }
 
@@ -556,12 +558,6 @@ class ProgressiveSource::Impl final
     }
     SourceDescription description;
     description.streams = std::move(stream_configs_);
-    if (std::ranges::any_of(
-            description.streams, [](const penumbra::StreamConfig& config) {
-              return config.output_mode == penumbra::OutputMode::kPunchOut;
-            })) {
-      description.output_mode = penumbra::OutputMode::kPunchOut;
-    }
     description.audio_tracks = std::move(audio_tracks_);
     description.video_tracks = std::move(video_tracks_);
     if (seek_map_->Duration().is_finite()) {

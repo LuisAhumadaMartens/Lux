@@ -40,6 +40,7 @@
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/interface/stream_provider.h"
 #include "penumbra/interface/task_runner.h"
+#include "penumbra/reference_player/codec_string.h"
 #include "penumbra/reference_player/player.h"
 #include "penumbra/reference_player/portable_audio_converter.h"
 
@@ -53,12 +54,27 @@ constexpr std::array kAudioCodecs = {CodecId::kAac,  CodecId::kOpus,
                                      CodecId::kFlac, CodecId::kMp3,
                                      CodecId::kAc3,  CodecId::kEac3};
 
+std::span<const CodecId> ImplementedCodecs(StreamType type) {
+  return type == StreamType::kVideo ? std::span<const CodecId>(kVideoCodecs)
+                                    : std::span<const CodecId>(kAudioCodecs);
+}
+
+bool Implements(const StreamInfo& stream) {
+  CodecId codec = stream.codec;
+  if (codec == CodecId::kUnknown) {
+    const std::optional<reference_player::ParsedCodec> parsed =
+        reference_player::ParseCodecString(stream.codec_string);
+    if (parsed.has_value()) {
+      codec = parsed->codec;
+    }
+  }
+  const std::span<const CodecId> codecs = ImplementedCodecs(stream.type());
+  return std::ranges::find(codecs, codec) != codecs.end();
+}
+
 std::optional<CodecId> CodecOfMimeType(StreamType type,
                                        std::string_view mime_type) {
-  const std::span<const CodecId> codecs =
-      type == StreamType::kVideo ? std::span<const CodecId>(kVideoCodecs)
-                                 : std::span<const CodecId>(kAudioCodecs);
-  for (const CodecId codec : codecs) {
+  for (const CodecId codec : ImplementedCodecs(type)) {
     const std::optional<std::string_view> mime = MimeTypeFor(codec);
     if (mime.has_value() && absl::EqualsIgnoreCase(*mime, mime_type)) {
       return codec;
@@ -143,7 +159,6 @@ class AndroidPort final : public Port, public PortableAudioConverterProvider {
   AndroidPort& operator=(const AndroidPort&) = delete;
 
   ~AndroidPort() override {
-    static_cast<void>(dependencies_.transport->Stop());
     if (output_->HasWindow()) {
       static_cast<void>(output_->SetWindow(nullptr));
     }
@@ -182,8 +197,13 @@ class AndroidPort final : public Port, public PortableAudioConverterProvider {
   [[nodiscard]] absl::StatusOr<DecodingCapability> QueryDecoding(
       const CapabilityRequest& request) const override {
     auto answer = capabilities_.QueryDecoding(request);
-    if (answer.ok() && answer->supported &&
-        request.stream.type() == StreamType::kVideo) {
+    if (!answer.ok() || !answer->supported) {
+      return answer;
+    }
+    if (!Implements(request.stream)) {
+      return DecodingCapability{};
+    }
+    if (request.stream.type() == StreamType::kVideo) {
       answer->output_modes = OutputModes{.texture = false, .punch_out = true};
       answer->preferred_output_mode = OutputMode::kPunchOut;
     }

@@ -38,6 +38,9 @@ through the caller's class loader.
 The AAR asks for `ACCESS_NETWORK_STATE`, which lets the transport notice a change of network. An application that
 plays from the network declares `INTERNET` itself.
 
+An embedder can share its HTTP transport with the port and manage its lifetime. The default Android transport shuts
+down when its last owner releases it.
+
 ## Drawing
 
 `LuxPlayer.setVideoSurface` takes the `Surface` of a `SurfaceView` or `TextureView`. Pass `null` before the surface

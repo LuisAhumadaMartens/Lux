@@ -91,6 +91,11 @@ How much to load before playback is asked for, as `preload`.
 
 Whether playback is paused, as `paused`.
 
+## `core.LuxPlayer.loadGeneration`
+
+Identifies the current load on this player. Each source assignment and each call to `load()` advances the count,
+even when the URL stays the same.
+
 ## `core.LuxPlayer.pauseRequestCount`
 
 Counts pause requests, source assignments and reloads. The media session uses this count to avoid
@@ -1384,6 +1389,13 @@ Sends the intent that the shared keyboard map gives a key name, and returns whet
 ## `core.LuxUi.notifyPresentation`
 
 Reports the presentation mode that the platform reached.
+
+## `core.LuxUi.reportPresentationAvailable`
+
+Reports whether the host can enter fullscreen or picture-in-picture. The built-in `pip` control is shown only while
+picture-in-picture is available, and the `fullscreen` control is hidden while fullscreen is unavailable. Fullscreen
+starts available and picture-in-picture does not. Throws `IllegalArgumentException` for inline, which is always
+available.
 
 ## `core.LuxUi.reportGamut`
 

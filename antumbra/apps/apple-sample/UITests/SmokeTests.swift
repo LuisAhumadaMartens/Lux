@@ -85,6 +85,26 @@ final class SmokeTests: XCTestCase {
         XCTAssertFalse(element(app, "lux.menu").exists)
     }
 
+    private func enterPictureInPicture(_ app: XCUIApplication) throws {
+        let button = element(app, "lux.control.pip")
+        guard button.waitForExistence(timeout: 5) else {
+            XCTAssertNotEqual(UIDevice.current.userInterfaceIdiom, .pad, "iPad offers Picture in Picture")
+            return
+        }
+        element(app, "lux.control.seek_bar").coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).tap()
+        waitForPlayback(app, "rewind") { $0.position < 10 }
+        if report(in: app)?.state != "playing" {
+            tap(app, "lux.control.play_pause")
+        }
+        waitForPlayback(app, "playback before Picture in Picture") { $0.state == "playing" && $0.position < 15 }
+        let before = try XCTUnwrap(report(in: app)?.position)
+        let controls = element(app, "lux.control.play_pause")
+        XCTAssertTrue(controls.exists)
+        button.tap()
+        XCTAssertTrue(controls.waitForNonExistence(timeout: 15), "Lux's controls are suspended")
+        waitForPlayback(app, "playback in Picture in Picture") { $0.state == "playing" && $0.position > before + 1 }
+    }
+
     func testCatalogueToPlaybackAndBack() async throws {
         let stream = try await startServer()
         let app = launch(["-lux-setting", "ui.controls.auto_hide_ms=60000"])
@@ -117,8 +137,15 @@ final class SmokeTests: XCTestCase {
         tap(app, "lux.control.play_pause")
         waitForPlayback(app, "captions") { $0.captions == "en" && $0.position > seeked + 1 }
 
+        XCTAssertTrue(element(app, "sample.airplay").exists)
+
         tap(app, "sample.statistics")
         XCTAssertTrue(element(app, "sample.statistics.overlay").waitForExistence(timeout: 10))
+        XCTAssertEqual(report(in: app)?.error, "")
+        tap(app, "sample.statistics")
+        XCTAssertTrue(element(app, "sample.statistics.overlay").waitForNonExistence(timeout: 10))
+
+        try enterPictureInPicture(app)
         XCTAssertEqual(report(in: app)?.error, "")
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -142,7 +169,7 @@ final class SmokeTests: XCTestCase {
         tap(app, "lux.control.play_pause")
         waitForPlayback(app, "playback") { $0.state == "playing" && $0.captions == "en" && $0.audio == "es" }
 
-        let window = app.windows.firstMatch
+        let window = try XCTUnwrap(app.windows.allElementsBoundByIndex.first { !$0.frame.isEmpty })
         let phone = UIDevice.current.userInterfaceIdiom == .phone
         let fullscreen = element(app, "lux.fullscreen")
         XCTAssertFalse(fullscreen.exists)

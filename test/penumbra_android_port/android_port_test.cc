@@ -126,6 +126,9 @@ class RecordingTransport final : public HttpTransport {
       HttpRequest request,
       std::shared_ptr<HttpTransportCallbacks> callbacks) override {
     static_cast<void>(callbacks);
+    if (log_->stops > 0) {
+      return absl::FailedPreconditionError("transport has stopped");
+    }
     log_->urls.push_back(request.url);
     return std::make_unique<IdleHandle>();
   }
@@ -346,6 +349,30 @@ TEST_F(AndroidPortTest, AnswersThatVideoIsPunchedOut) {
   EXPECT_EQ(answer->preferred_output_mode, OutputMode::kPunchOut);
 }
 
+TEST_F(AndroidPortTest, RefusesADecodableCodecThatItCannotPlay) {
+  DecoderDescription vorbis;
+  vorbis.name = "c2.android.vorbis.decoder";
+  vorbis.mime_type = "audio/vorbis";
+  vorbis.maximum_input_channels = 8;
+  probe_->decoders.push_back(vorbis);
+  Create();
+  AudioInfo audio;
+  audio.sample_rate = 48000;
+  audio.channel_count = 2;
+  CapabilityRequest request;
+  request.mime_type = "audio/webm";
+  request.stream.codec = CodecId::kVorbis;
+  request.stream.format = audio;
+  const auto by_codec = port_->QueryDecoding(request);
+  ASSERT_TRUE(by_codec.ok()) << by_codec.status();
+  EXPECT_FALSE(by_codec->supported);
+  request.stream.codec = CodecId::kUnknown;
+  request.stream.codec_string = "vorbis";
+  const auto by_codec_string = port_->QueryDecoding(request);
+  ASSERT_TRUE(by_codec_string.ok()) << by_codec_string.status();
+  EXPECT_FALSE(by_codec_string->supported);
+}
+
 TEST_F(AndroidPortTest, NeedsAControlRunnerBeforeAPlayer) {
   AndroidPortDependencies dependencies;
   Provide(dependencies);
@@ -433,12 +460,18 @@ TEST_F(AndroidPortTest, ReadsHttpThroughTheTransport) {
   EXPECT_THAT(transport_->urls, ElementsAre("https://media.test/clip.mp4"));
 }
 
-TEST_F(AndroidPortTest, StopsTheTransportAndLeavesTheWindowWhenDestroyed) {
+TEST_F(AndroidPortTest, LeavesTheSharedTransportUsableWhenDestroyed) {
   Create();
-  std::string window = "window";
-  ASSERT_TRUE(port_->SetVideoOutput(window.data()).ok());
+  const auto providers = port_->ByteStreamProviders();
+  ASSERT_EQ(providers.size(), 1U);
   port_.reset();
-  EXPECT_EQ(transport_->stops, 1);
+
+  ByteStreamRequest request;
+  request.url = "https://media.test/clip.mp4";
+  auto stream = providers[0]->Open(std::move(request),
+                                   std::make_shared<NullStreamCallbacks>());
+  ASSERT_TRUE(stream.ok()) << stream.status();
+  EXPECT_THAT(transport_->urls, ElementsAre("https://media.test/clip.mp4"));
 }
 
 }

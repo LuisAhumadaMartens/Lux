@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -55,7 +56,8 @@ class DesktopUi {
   DesktopUi(const DesktopUi&) = delete;
   DesktopUi& operator=(const DesktopUi&) = delete;
 
-  bool HandleEvent(const SDL_Event& event);
+  bool HandleEvent(const SDL_Event& event,
+                   std::span<const std::string> seek_devices = {});
   bool Frame(std::int64_t now_us);
   bool Frame() { return Frame(driver_.NowMicros()); }
 
@@ -70,6 +72,7 @@ class DesktopUi {
   absl::Status SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
                         const umbra::theme::Contexts& contexts);
   void SetReducedMotion(bool reduced);
+  void SetGlassSurfaces(bool enabled) { glass_surfaces_ = enabled; }
   absl::Status SetInterfaceFont(std::vector<std::uint8_t> data);
   absl::Status SetSystemFont(std::vector<std::uint8_t> data);
   absl::Status SetSystemFontProvider(
@@ -77,7 +80,8 @@ class DesktopUi {
   void SetCaptionFonts(CaptionFontAttachments attachments);
   void SetCaptionCues(std::vector<umbra::player::TextCue> cues,
                       std::int64_t media_time_us,
-                      std::vector<std::string> languages = {});
+                      std::vector<std::string> languages = {},
+                      std::vector<std::string> tracks = {});
   void SetCaptionBitmaps(
       std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps);
   void SetCaptionPreferences(penumbra::CaptionPreferences preferences);
@@ -120,6 +124,7 @@ class DesktopUi {
   ThemeAnimator animator_;
   std::uint16_t animated_slots_ = 0;
   std::uint16_t reduced_animation_slots_ = 0;
+  bool glass_surfaces_ = false;
   StringCatalogue catalogue_;
   std::shared_ptr<const std::vector<std::uint8_t>> inherited_font_;
   std::shared_ptr<const std::vector<std::uint8_t>> system_font_;
@@ -143,6 +148,8 @@ class DesktopUi {
   std::int64_t caption_media_time_us_ = 0;
   penumbra::CaptionPreferences caption_preferences_;
   CaptionLayoutOptions caption_layout_;
+  std::unique_ptr<CaptionMotions> caption_motions_;
+  std::vector<std::string> caption_tracks_;
   std::unique_ptr<AccessibilityPublisher> accessibility_;
   bool animating_ = false;
 };

@@ -145,9 +145,6 @@ class ElementaryStreamSource::Impl final
           std::make_shared<const penumbra::StreamInfo>(stream);
       const penumbra::OutputMode output_mode =
           SampleOutputMode(options_.capabilities.get(), stream);
-      if (output_mode == penumbra::OutputMode::kPunchOut) {
-        description.output_mode = output_mode;
-      }
       description.streams.push_back({.info = std::move(stream),
                                      .encryption_scheme = std::nullopt,
                                      .output_mode = output_mode});

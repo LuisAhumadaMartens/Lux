@@ -22,14 +22,19 @@ struct PlayerScreen: View {
             if let session {
                 LuxPlayerView(
                     player: session.player, model: session.model, icons: icons, density: session.density,
-                    remote: session.remote)
+                    remote: session.remote, allowsPictureInPicture: true
+                ) {
+                    ZStack {
+                        if showsStatistics, let statistics = session.statistics {
+                            StatisticsOverlay(statistics: statistics)
+                        }
+                        if options.report {
+                            reportLabel(session)
+                        }
+                    }
+                    .allowsHitTesting(false)
+                }
                 .ignoresSafeArea()
-                if showsStatistics, let statistics = session.statistics {
-                    StatisticsOverlay(statistics: statistics)
-                }
-                if options.report {
-                    reportLabel(session)
-                }
             } else if !failure.isEmpty {
                 Text(failure)
                     .foregroundStyle(.white)
@@ -38,16 +43,27 @@ struct PlayerScreen: View {
         }
         .navigationTitle(entry.title)
         .toolbar {
-            Button("Statistics") {
-                showsStatistics.toggle()
+            ToolbarItem {
+                LuxRoutePickerView()
+                    .frame(width: 44, height: 44)
+                    .accessibilityIdentifier("sample.airplay")
             }
-            .accessibilityIdentifier("sample.statistics")
+            ToolbarItem {
+                statisticsButton
+            }
         }
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .onAppear(perform: open)
         .onDisappear(perform: close)
+    }
+
+    private var statisticsButton: some View {
+        Button("Statistics") {
+            showsStatistics.toggle()
+        }
+        .accessibilityIdentifier("sample.statistics")
     }
 
     private func reportLabel(_ session: PlaybackSession) -> some View {
@@ -58,6 +74,7 @@ struct PlayerScreen: View {
                 .font(.caption2)
                 .foregroundStyle(.white)
                 .lineLimit(3)
+                .luxCaptionObstacle()
                 .accessibilityIdentifier("sample.report")
                 .allowsHitTesting(false)
             Spacer()
@@ -67,7 +84,8 @@ struct PlayerScreen: View {
     private func open() {
         guard session == nil else { return }
         do {
-            let session = try PlaybackSession(stream: entry.id, settings: settings.overrides, log: log)
+            let session = try PlaybackSession(
+                stream: entry.id, title: entry.title, settings: settings.overrides, log: log)
             session.model.effectHandler = { effect in
                 handle(effect)
             }
