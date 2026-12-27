@@ -480,8 +480,30 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("conformance-remote", jobs["ci-ok"]["needs"])
         self.assertNotIn("conformance-remote", FOUNDATION_JOBS)
         commands = [step.get("run", "") for step in remote["steps"]]
-        self.assertIn("python3 tools/conformance/assets.py probe", commands)
+        self.assertIn("python3 tools/conformance/assets.py probe --exclude-remote-hls", commands)
         self.assertTrue(any("fetch --kind download" in command for command in commands))
+
+    def test_published_hls_availability_and_playback_run_outside_ci_ok(self):
+        _, workflow = load("apple-hls.yml")
+        self.assertEqual(set(workflow["on"]), {"schedule", "workflow_dispatch"})
+        availability = workflow["jobs"]["availability"]
+        playback = workflow["jobs"]["playback"]
+        self.assertNotIn("needs", playback)
+        self.assertNotIn("continue-on-error", availability)
+        report = next(step for step in availability["steps"] if step["name"] == "Report availability")
+        self.assertEqual(report["shell"], "bash")
+        self.assertNotIn("continue-on-error", report)
+        self.assertIn("python3 tools/conformance/assets.py probe --kind remote --tags hls",
+                      report["run"])
+        self.assertIn('tee -a "$GITHUB_STEP_SUMMARY"', report["run"])
+        self.assertTrue(any("ctest --preset release -R '^conformance[.]apple_hls[.]'" in step.get("run", "")
+                            for step in playback["steps"]))
+        conformance = self.workflow["jobs"]["conformance"]
+        self.assertIn("conformance", self.workflow["jobs"]["ci-ok"]["needs"])
+        generated = next(step for step in conformance["steps"]
+                         if step["name"] == "Generate and verify synthetic clips offline")
+        self.assertEqual(generated["env"]["LUX_ASSET_OFFLINE"], "1")
+        self.assertIn("fetch --tags generated", generated["run"])
 
     def test_licence_inventory_covers_each_supported_native_triplet(self):
         job = self.workflow["jobs"]["licence"]
