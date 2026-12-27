@@ -117,9 +117,10 @@ official themes, and the rest is the code that reads it.
 
 The Brotli limits are back at 826000 bytes, because the web bindings and every library that they link are now built
 without [exception support](#exception-support). On macOS arm64 with Emscripten 6.0.13 this took the single-threaded
-module to 816189 Brotli bytes and the threaded module from 839321 to 818121. The tarball limit stays at 5600000 bytes:
-most of the package is the two source maps and the Lux sources that each of them carries, so it grows with the source
-whatever the modules weigh.
+module to 816189 Brotli bytes and the threaded module from 839321 to 818121. The tarball limit stayed at 5600000 bytes
+while most of the package was the Lux sources that each of the two source maps carried. Since
+[#2318](https://github.com/LuisAhumadaMartens/Lux/issues/2318) the maps leave the sources out, and the limit is
+4250000 bytes, as [the performance budgets](performance-budgets.md#web-sdk-tarball-size) describe.
 
 ## Exception support
 

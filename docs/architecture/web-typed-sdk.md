@@ -107,8 +107,8 @@ progressive MP4 conformance fixture in Chromium with each engine.
 
 Each packaged engine has a neighbouring `lux_web_bindings.wasm.map`. The Wasm module stores the
 relative URL so developer tools can fetch the map on demand. The map keeps `sources`, `names` and
-`mappings`, so stack traces resolve to Lux file names, functions and lines under `lux://source/` paths, with
-virtual paths for external headers. It carries no `sourcesContent`, because the Lux sources are public and made up
+`mappings`, so stack traces and developer tools resolve each Wasm location to a Lux source file and line under a
+`lux://source/` path, with virtual paths for external headers. The release builds write an empty `names` array. It carries no `sourcesContent`, because the Lux sources are public and made up
 most of the package ([#2318](https://github.com/LuisAhumadaMartens/Lux/issues/2318)). The SDK's JavaScript modules
 ship as authored.
 

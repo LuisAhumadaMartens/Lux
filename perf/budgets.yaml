@@ -640,9 +640,9 @@ budgets:
     owner: LuisAhumadaMartens
     gate: ci
     source: artifact-size:web-sdk
-    baseline: 5114385
-    baselined: "2026-12-21"
-    limit: 5800000
+    baseline: 4001700
+    baselined: "2026-12-27"
+    limit: 4250000
     enforced_by: .github/workflows/ci.yml
   - id: size-android-aar
     title: Release AAR of the Android core module, with the native libraries of every ABI
