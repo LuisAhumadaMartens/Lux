@@ -57,6 +57,16 @@ class GeneratorTest(unittest.TestCase):
         self.assertEqual(record["media_error"], 3)
         self.assertEqual(record["canonical"], "Unavailable")
 
+    def test_ad_model_unavailable_code(self):
+        records = generate.load(generate.ROOT / "errors/catalogue.toml")
+        record = next(r for r in records if r["name"] == "AdModelUnavailable")
+        self.assertEqual(record["code"], 7002)
+        self.assertEqual(record["category"], "ads")
+        self.assertEqual(record["severity"], "fatal")
+        self.assertFalse(record["retryable"])
+        self.assertEqual(record["media_error"], 4)
+        self.assertEqual(record["canonical"], "FailedPrecondition")
+
     def test_rejects_invalid_catalogue(self):
         source = (generate.ROOT / "errors/catalogue.toml").read_text()
         for invalid in (

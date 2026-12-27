@@ -223,6 +223,11 @@
       "type": "boolean",
       "url": "reference/settings/ads/#ads.ui.show_pod_position"
     },
+    "ads.unsupported_model": {
+      "default": "play_content",
+      "type": "enum",
+      "url": "reference/settings/ads/#ads.unsupported_model"
+    },
     "ads.vast.max_response_bytes": {
       "default": 1048576,
       "type": "byte_size",
