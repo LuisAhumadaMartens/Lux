@@ -1323,6 +1323,7 @@ void PlayerCore::StageConverted(Track& track, const ConvertedAudioBlock& block,
     return;
   }
   AudioSpan span = fallback;
+  span.sample_rate = track.audio->SampleRate();
   if (block.content_duration > TimeDelta::Zero()) {
     span.start = block.content_start;
     span.duration_us = block.content_duration.InMicroseconds();
@@ -1534,19 +1535,22 @@ absl::Status PlayerCore::InitialiseTrack(StreamConfig& stream) {
     }
     track.video_sink = std::move(*sink);
   } else if (stream.info.type() == StreamType::kAudio) {
-    const auto& audio = std::get<AudioInfo>(stream.info.format);
+    AudioInfo output = std::get<AudioInfo>(stream.info.format);
+    output.sample_format = SampleFormat::kF32;
+    if (audio_converter_ != nullptr) {
+      output.sample_rate =
+          audio_converter_->AudioOutputSampleRate(output.sample_rate);
+    }
     track.audio = std::make_shared<AudioRing>(
-        static_cast<size_t>(std::max(audio.channel_count, 1)),
-        static_cast<size_t>(std::max(audio.sample_rate, 1)) * kRingSeconds,
-        audio.sample_rate, true, monotonic_micros_,
+        static_cast<size_t>(std::max(output.channel_count, 1)),
+        static_cast<size_t>(std::max(output.sample_rate, 1)) * kRingSeconds,
+        output.sample_rate, true, monotonic_micros_,
         AudioRecording{.recorder = config_.evidence,
                        .track_id = stream.info.track_id});
     auto sink = port_.get().CreateAudioSink();
     if (!sink.ok()) {
       return sink.status();
     }
-    AudioInfo output = audio;
-    output.sample_format = SampleFormat::kF32;
     auto status = (*sink)->Start(output, track.audio);
     if (!status.ok()) {
       return status;

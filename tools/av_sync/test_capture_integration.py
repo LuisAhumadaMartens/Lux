@@ -8,6 +8,8 @@ import tempfile
 import unittest
 from unittest import mock
 
+from av_sync import summarise
+
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location(
@@ -18,6 +20,36 @@ SPEC.loader.exec_module(integration)
 
 
 class CaptureIntegrationTest(unittest.TestCase):
+    def test_sample_rate_comparison_detects_shifts_within_absolute_bounds(self):
+        control_events = [
+            {"phase": "steady_state", "capture_time_ms": index * 1000,
+             "offset_ms": 0.0}
+            for index in range(3)
+        ]
+        for shift in (-15.0, -12.0, 0.0, 12.0, 15.0):
+            def capture_clip(_args, _work, artifacts, sample_rate):
+                events = [
+                    {**event, "offset_ms": shift if sample_rate == 44100 else 0.0}
+                    for event in control_events
+                ]
+                report = summarise(events, 1.0, 50)
+                self.assertFalse(report["target_exceeded"])
+                self.assertFalse(report["hard_failure"])
+                (artifacts / "report.json").write_text(json.dumps(report), encoding="utf-8")
+                return 0
+
+            with (self.subTest(shift=shift), tempfile.TemporaryDirectory() as directory,
+                  mock.patch.object(integration, "capture_clip", side_effect=capture_clip)
+                  as capture, contextlib.redirect_stdout(io.StringIO())):
+                root = pathlib.Path(directory)
+                result = integration.compare_sample_rates(None, root, root)
+                comparison = json.loads((root / "comparison.json").read_text(encoding="utf-8"))
+                self.assertEqual([call.args[-1] for call in capture.call_args_list],
+                                 [48000, 44100])
+                self.assertEqual(comparison["offset_difference_ms"], shift)
+                self.assertEqual(comparison["uncertainty_ms"], 12.0)
+                self.assertEqual(result, int(abs(shift) > 12.0))
+
     def invoke(self, rate=None, analyser_result=0, phases=None, container=None,
                first_frame=None, long=False, presenter_frames=1, output_dir=None,
                captions=False, caption_cues=None, frames=None):
