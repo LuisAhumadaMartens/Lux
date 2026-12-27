@@ -111,7 +111,11 @@ class WorkflowTest(unittest.TestCase):
                          set(jobs) - {"ci-ok", "conformance-dashboard", "coverage", "deploy", "demo-smoke",
                                       "duplicate-schedule"})
         step = gate["steps"][-1]
-        self.assertEqual(step["env"], {"CI_NEEDS": "${{ toJSON(needs) }}"})
+        self.assertEqual(step["env"], {"CI_NEEDS": "${{ toJSON(needs) }}",
+                                       "KNOWN_MAIN_FAILURES": "${{ steps.main.outputs.failures }}"})
+        main = gate["steps"][-2]
+        self.assertEqual(main["if"], "github.event_name == 'pull_request'")
+        self.assertEqual(gate["permissions"], {"actions": "read", "contents": "read"})
         self.assertEqual(step["run"], "python3 tools/ci/require_ci_jobs.py")
 
         full = "needs.changes.outputs.full_ci == 'true'"

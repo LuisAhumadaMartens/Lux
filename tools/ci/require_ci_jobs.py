@@ -23,7 +23,7 @@ REDUCED_PULL_REQUEST_JOBS = {
 }
 
 
-def validation_error(needs, event=""):
+def validation_error(needs, event="", known_main_failures=()):
     outputs = needs.get("changes", {}).get("outputs", {})
     for flag in {"full_ci", "desktop_pressure", *PATH_JOBS, *FULL_PATH_JOBS,
                  *REDUCED_PULL_REQUEST_JOBS}:
@@ -49,15 +49,21 @@ def validation_error(needs, event=""):
     for name, required in selected.items():
         expected = "success" if required else "skipped"
         result = needs.get(name, {}).get("result")
-        if result != expected:
-            return f"{name} returned {result}, expected {expected}."
+        if result == expected:
+            continue
+        if (event == "pull_request" and required and result == "failure"
+                and name in known_main_failures):
+            print(f"{name} failed, but it also fails on main; not blocking.")
+            continue
+        return f"{name} returned {result}, expected {expected}."
     return ""
 
 
 def main():
     needs = json.loads(os.environ["CI_NEEDS"])
     event = os.environ.get("GITHUB_EVENT_NAME", "")
-    error = validation_error(needs, event)
+    known = json.loads(os.environ.get("KNOWN_MAIN_FAILURES") or "{}")
+    error = validation_error(needs, event, frozenset(known.get("jobs", ())))
     if error:
         print(error, file=sys.stderr)
         return 1
