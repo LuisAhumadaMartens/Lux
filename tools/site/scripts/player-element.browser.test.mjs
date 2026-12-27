@@ -115,12 +115,15 @@ after(async () => {
   }
 });
 
-async function open(options = {}, { settings = {}, attributes = "src=\"https://media.example/a.m3u8\" controls", state = {}, sections = {}, init = null } = {}) {
+async function open(options = {}, { settings = {}, attributes = "src=\"https://media.example/a.m3u8\" controls", state = {}, sections = {}, init = null, pageErrors = null } = {}) {
   const context = await browser.newContext(options);
   if (init !== null) {
     await context.addInitScript(init);
   }
   const page = await context.newPage();
+  if (pageErrors !== null) {
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+  }
   await page.goto(`${origin}/`);
   await page.evaluate(async ({ settings: initial, attributes: markup, state: patch, sections: overrides }) => {
     const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
@@ -2549,9 +2552,11 @@ test("the player text uses the font of the host page with the default token", as
 });
 
 test("a font resize updates the clock after ResizeObserver delivery", async () => {
+  const errors = [];
   await withPlayer({}, {
     settings: defaults,
     state: playing,
+    pageErrors: errors,
     init: () => {
       const NativeResizeObserver = globalThis.ResizeObserver;
       const clockResize = { deliveries: 0, writes: 0 };
@@ -2577,8 +2582,6 @@ test("a font resize updates the clock after ResizeObserver delivery", async () =
       fontFace("Proportional Clock", "/inter-without-tnum.ttf"),
       'body { font-family: "Tabular Clock", serif; }',
     ].join("\n"));
-    const errors = [];
-    page.on("pageerror", (error) => errors.push(error.message));
     const deliveries = await fixture(page, async ({ element }) => {
       await document.fonts.load('16px "Tabular Clock"');
       await document.fonts.load('16px "Proportional Clock"');
