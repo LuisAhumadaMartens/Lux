@@ -13,6 +13,21 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  availability:
+    name: Probe published HLS streams
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Report availability
+        shell: bash
+        run: |
+          python3 tools/conformance/assets.py probe --kind remote --tags hls \
+            | sed 's/^/- /' | tee -a "$GITHUB_STEP_SUMMARY"
+
   playback:
     name: Play the Apple HLS examples
     runs-on: ubuntu-26.04

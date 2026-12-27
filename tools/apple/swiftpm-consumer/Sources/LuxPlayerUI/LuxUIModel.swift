@@ -111,7 +111,11 @@ public final class LuxUIModel {
             }
         }
         if updated != viewModel {
+            let chromeVisibilityChanged = updated.modes.chromeVisible != viewModel.modes.chromeVisible
             viewModel = updated
+            if chromeVisibilityChanged {
+                presentationHost?.setFullscreenChromeVisible(updated.modes.chromeVisible)
+            }
         }
         drainEffects()
     }
@@ -179,4 +183,9 @@ public final class LuxUIModel {
 protocol LuxPresentationHost: AnyObject {
     var isFullscreen: Bool { get }
     func present(_ presentation: LuxUIPresentation)
+    func setFullscreenChromeVisible(_ visible: Bool)
+}
+
+extension LuxPresentationHost {
+    func setFullscreenChromeVisible(_ visible: Bool) {}
 }
