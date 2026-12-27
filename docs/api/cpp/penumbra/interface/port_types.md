@@ -299,6 +299,34 @@ Encryption scheme of the stream, or empty when it is clear.
 Presentation mode of a video stream; OutputMode::kTexture by default. It equals PlayerConfig::output_mode when that
 is set.
 
+\enum penumbra::SyncMode
+Value of the setting `playback.sync.mode`.
+
+\var penumbra::SyncMode::kAudio
+Media time follows the audio output and the display timing is not used.
+
+\var penumbra::SyncMode::kDisplayResample
+Playback speed is adjusted by a small resample ratio so that the content fits an exact cadence of the measured display
+refresh; audio is resampled by the same ratio.
+
+\enum penumbra::SyncFallbackReason
+Why a player that was asked for display resample is following the audio output instead.
+
+\var penumbra::SyncFallbackReason::kNone
+There is no fallback: display resample is active, or audio master was requested.
+
+\var penumbra::SyncFallbackReason::kNoDisplayTiming
+The video output reports no display timing.
+
+\var penumbra::SyncFallbackReason::kInvalidDisplayTiming
+The video output reports a refresh interval that is unstable or outside 1 to 1000 Hz.
+
+\var penumbra::SyncFallbackReason::kVariableFrameRate
+The content declares no constant frame rate.
+
+\var penumbra::SyncFallbackReason::kNoCadenceWithinLimit
+No cadence of up to five frames fits the refresh within SyncSettings::resample_max_change_percent.
+
 \struct penumbra::SyncSettings
 Resolved audio and video synchronisation settings that a player applies from creation.
 
@@ -315,6 +343,38 @@ User audio offset against video in milliseconds; a positive value delays audio. 
 Video lag behind the clock, in milliseconds, beyond which video decoding skips to the next keyframe while audio
 plays on; 500 by default, the value of `playback.sync.keyframe_skip_lag_ms`. A lag equal to it follows the late-frame
 policy. A port rejects a value below 1 with `kInvalidArgument`.
+
+\var SyncMode penumbra::SyncSettings::mode
+Requested synchronisation mode, the value of `playback.sync.mode`; SyncMode::kAudio by default.
+
+\var double penumbra::SyncSettings::resample_max_change_percent
+Largest speed change, as a percentage, that display resample may apply, the value of
+`playback.sync.resample_max_change_percent`; 1.0 by default. A player refuses a value outside 0 to 100.
+
+\struct penumbra::SyncStatus
+Synchronisation mode that a player is using, reported in its snapshot.
+
+\var SyncMode penumbra::SyncStatus::requested
+Mode that the player was created with.
+
+\var SyncMode penumbra::SyncStatus::active
+Mode in use; SyncMode::kAudio whenever display resample cannot be applied.
+
+\var SyncFallbackReason penumbra::SyncStatus::reason
+Why display resample is not in use; SyncFallbackReason::kNone while it is, or when it was not requested.
+
+\var double penumbra::SyncStatus::resample_ratio
+Ratio applied to the media clock and the audio converter on top of the playback rate; exactly 1 outside display
+resample.
+
+\var uint32_t penumbra::SyncStatus::cadence_frames
+Number of frames in the chosen cadence; zero outside display resample.
+
+\var uint32_t penumbra::SyncStatus::cadence_refreshes
+Number of display refreshes that the chosen cadence spreads its frames over; zero outside display resample.
+
+\fn constexpr bool penumbra::SyncStatus::operator==(const SyncStatus&, const SyncStatus&)
+Compares every field.
 
 \enum penumbra::DisplayRateMatch
 Value of the setting `playback.display.rate_match`.
@@ -805,7 +865,7 @@ never rises afterwards.
 Compares the three values.
 
 \struct penumbra::PlaybackSnapshot
-Media clock, audio latency, frame counters and output conditions of a player at one moment.
+Media clock, audio latency, frame counters, output conditions and synchronisation mode of a player at one moment.
 
 \var MediaTime penumbra::PlaybackSnapshot::media_time
 Current media time; unknown when not available.
@@ -821,3 +881,6 @@ Display size and decode overload of the video output, kept across Seek and Flush
 
 \var FrameSampling penumbra::PlaybackSnapshot::frame_sampling
 Whether the presented picture can be read back for the current load; FrameSampling::kNone by default and for every protected load.
+
+\var SyncStatus penumbra::PlaybackSnapshot::sync
+Synchronisation mode in use and, after a fallback from display resample, its reason.

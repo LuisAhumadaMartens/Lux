@@ -67,8 +67,9 @@ class TestVideoSink final : public VideoSink {
  public:
   explicit TestVideoSink(std::shared_ptr<VideoFrameSource>* source,
                          const DisplayBox* display = nullptr,
-                         VideoSinkLog* log = nullptr)
-      : source_(source), display_(display), log_(log) {}
+                         VideoSinkLog* log = nullptr,
+                         const DisplayTiming* timing = nullptr)
+      : source_(source), display_(display), log_(log), timing_(timing) {}
   void SetVideoInfo(const VideoInfo& info) override {
     if (log_ != nullptr) {
       log_->calls.emplace_back("info");
@@ -106,11 +107,15 @@ class TestVideoSink final : public VideoSink {
   [[nodiscard]] FrameSampling GetFrameSampling() const override {
     return log_ != nullptr ? log_->sampling : FrameSampling::kNone;
   }
+  [[nodiscard]] DisplayTiming GetDisplayTiming() const override {
+    return timing_ != nullptr ? *timing_ : DisplayTiming{};
+  }
 
  private:
   std::shared_ptr<VideoFrameSource>* source_;
   const DisplayBox* display_;
   VideoSinkLog* log_;
+  const DisplayTiming* timing_;
   std::shared_ptr<VideoFrameSource> frames_;
 };
 
@@ -429,8 +434,8 @@ class SyntheticPort final : public Port,
     if (mode != OutputMode::kTexture) {
       return absl::UnimplementedError("unsupported output mode");
     }
-    return std::unique_ptr<VideoSink>(
-        std::make_unique<TestVideoSink>(&frames, &display, &video_sink));
+    return std::unique_ptr<VideoSink>(std::make_unique<TestVideoSink>(
+        &frames, &display, &video_sink, &display_timing));
   }
   absl::StatusOr<std::unique_ptr<AudioSink>> CreateAudioSink() override {
     auto* const slot =
@@ -493,6 +498,10 @@ class SyntheticPort final : public Port,
     audio_rate = rate;
     return absl::OkStatus();
   }
+  absl::Status SetAudioDisplayResampleRatio(double ratio) override {
+    display_resample_ratios.push_back(ratio);
+    return absl::OkStatus();
+  }
   absl::Status SetAudioPreservesPitch(bool preserves_pitch) override {
     static_cast<void>(preserves_pitch);
     return absl::OkStatus();
@@ -539,12 +548,15 @@ class SyntheticPort final : public Port,
   }
   absl::Status Log(LogLevel level, std::string_view redacted_message) override {
     static_cast<void>(level);
-    static_cast<void>(redacted_message);
+    logs.emplace_back(redacted_message);
     return absl::OkStatus();
   }
 
   std::shared_ptr<VideoFrameSource> frames;
   DisplayBox display;
+  DisplayTiming display_timing;
+  std::vector<double> display_resample_ratios;
+  std::vector<std::string> logs;
   VideoSinkLog video_sink;
   absl::Status audio_stop;
   bool can_change_type = false;
@@ -1704,7 +1716,20 @@ TEST_F(ReferenceAudioPlayerTest, RejectsOutOfRangeSyncSettings) {
                      .audio_offset_ms = -10001},
         SyncSettings{.frame_drop_lateness_percent = 100,
                      .audio_offset_ms = 0,
-                     .keyframe_skip_lag_ms = 0}}) {
+                     .keyframe_skip_lag_ms = 0},
+        SyncSettings{.frame_drop_lateness_percent = 100,
+                     .audio_offset_ms = 0,
+                     .mode = SyncMode::kDisplayResample,
+                     .resample_max_change_percent = -0.5},
+        SyncSettings{.frame_drop_lateness_percent = 100,
+                     .audio_offset_ms = 0,
+                     .mode = SyncMode::kDisplayResample,
+                     .resample_max_change_percent = 100.5},
+        SyncSettings{.frame_drop_lateness_percent = 100,
+                     .audio_offset_ms = 0,
+                     .mode = SyncMode::kDisplayResample,
+                     .resample_max_change_percent =
+                         std::numeric_limits<double>::quiet_NaN()}}) {
     PlayerConfig config;
     config.streams = {AudioConfig()};
     config.sync = sync;
@@ -2536,6 +2561,204 @@ TEST_F(ReferenceOutputConditionsTest,
     AdvanceOneWindow();
   }
   EXPECT_EQ(Output().overload_height, 0);
+  Stop();
+}
+
+class ReferenceDisplayResampleTest : public ReferenceVideoSinkSettingsTest {
+ protected:
+  ReferenceDisplayResampleTest() {
+    streams_ = {AudioConfig(), VideoAtFrameRate(Rational::Of(24'000, 1001))};
+    sync_.mode = SyncMode::kDisplayResample;
+    sync_.resample_max_change_percent = 1.0;
+    port_.display_timing = {.refresh_rate = Rational::Of(120, 1),
+                            .stable = true};
+  }
+
+  static StreamConfig VideoAtFrameRate(Rational frame_rate) {
+    StreamConfig config = VideoOfHeight(1080);
+    std::get<VideoInfo>(config.info.format).frame_rate = frame_rate;
+    return config;
+  }
+
+  SyncStatus Sync() {
+    SyncStatus result;
+    Run([&] {
+      auto snapshot = player_->GetSnapshot();
+      ASSERT_TRUE(snapshot.ok()) << snapshot.status();
+      result = snapshot->sync;
+    });
+    return result;
+  }
+
+  void Reevaluate() {
+    Run([&] { EXPECT_TRUE(player_->SetPlaybackRate(1.0).ok()); });
+  }
+
+  [[nodiscard]] double LastRatio() const {
+    return port_.display_resample_ratios.empty()
+               ? 1.0
+               : port_.display_resample_ratios.back();
+  }
+
+  [[nodiscard]] bool LoggedReason(std::string_view reason) const {
+    return std::ranges::any_of(port_.logs, [reason](const std::string& line) {
+      return line.find(reason) != std::string::npos;
+    });
+  }
+
+  void ExpectFallback(SyncFallbackReason reason, std::string_view logged) {
+    const SyncStatus status = Sync();
+    EXPECT_EQ(status.requested, SyncMode::kDisplayResample);
+    EXPECT_EQ(status.active, SyncMode::kAudio);
+    EXPECT_EQ(status.reason, reason);
+    EXPECT_DOUBLE_EQ(status.resample_ratio, 1.0);
+    EXPECT_DOUBLE_EQ(LastRatio(), 1.0);
+    EXPECT_TRUE(LoggedReason(logged)) << logged;
+  }
+
+  void ExpectResampling(double ratio, uint32_t frames, uint32_t refreshes) {
+    const SyncStatus status = Sync();
+    EXPECT_EQ(status.active, SyncMode::kDisplayResample);
+    EXPECT_EQ(status.reason, SyncFallbackReason::kNone);
+    EXPECT_NEAR(status.resample_ratio, ratio, 1e-9);
+    EXPECT_EQ(status.cadence_frames, frames);
+    EXPECT_EQ(status.cadence_refreshes, refreshes);
+    EXPECT_NEAR(LastRatio(), ratio, 1e-9);
+  }
+};
+
+TEST_F(ReferenceDisplayResampleTest,
+       AFittingDisplayResamplesAudioAndTheClockByOneRatio) {
+  Create();
+  ExpectResampling(1.001, 1, 5);
+  EXPECT_DOUBLE_EQ(port_.audio_rate, 1.0);
+  EXPECT_TRUE(LoggedReason("sync mode display_resample"));
+  Stop();
+}
+
+TEST_F(ReferenceDisplayResampleTest,
+       TheClockRunsAtTheRequestedRateTimesTheRatio) {
+  streams_ = {VideoAtFrameRate(Rational::Of(24'000, 1001))};
+  Create();
+  ExpectResampling(1.001, 1, 5);
+  WriteVideo(0, 2);
+  const MediaTime start = MediaTimeNow();
+  Advance(1000);
+  const MediaTime later = MediaTimeNow();
+  EXPECT_NEAR(static_cast<double>((later - start).InMicroseconds()),
+              1'001'000.0, 2.0);
+  EXPECT_DOUBLE_EQ(port_.audio_rate, 1.0);
+  Stop();
+}
+
+TEST_F(ReferenceDisplayResampleTest, AudioModeIgnoresTheDisplayTiming) {
+  sync_.mode = SyncMode::kAudio;
+  Create();
+  const SyncStatus status = Sync();
+  EXPECT_EQ(status.requested, SyncMode::kAudio);
+  EXPECT_EQ(status.active, SyncMode::kAudio);
+  EXPECT_EQ(status.reason, SyncFallbackReason::kNone);
+  EXPECT_DOUBLE_EQ(status.resample_ratio, 1.0);
+  EXPECT_TRUE(port_.display_resample_ratios.empty());
+  EXPECT_TRUE(port_.logs.empty());
+  Stop();
+}
+
+TEST_F(ReferenceDisplayResampleTest, MissingTimingFallsBackToAudioMaster) {
+  port_.display_timing = {};
+  Create();
+  ExpectFallback(SyncFallbackReason::kNoDisplayTiming, "no_display_timing");
+  EXPECT_TRUE(port_.display_resample_ratios.empty());
+  Stop();
+}
+
+TEST_F(ReferenceDisplayResampleTest, UnstableTimingFallsBackToAudioMaster) {
+  port_.display_timing.stable = false;
+  Create();
+  ExpectFallback(SyncFallbackReason::kInvalidDisplayTiming,
+                 "invalid_display_timing");
+  Stop();
+}
+
+TEST_F(ReferenceDisplayResampleTest, AnImplausibleRefreshRateIsInvalid) {
+  port_.display_timing.refresh_rate = Rational::Of(5000, 1);
+  Create();
+  ExpectFallback(SyncFallbackReason::kInvalidDisplayTiming,
+                 "invalid_display_timing");
+  Stop();
+}
+
+TEST_F(ReferenceDisplayResampleTest,
+       VariableRateContentFallsBackToAudioMaster) {
+  streams_ = {AudioConfig(), VideoAtFrameRate(Rational{})};
+  Create();
+  ExpectFallback(SyncFallbackReason::kVariableFrameRate, "variable_frame_rate");
+  Stop();
+}
+
+TEST_F(ReferenceDisplayResampleTest,
+       ACadenceBeyondTheLimitFallsBackToAudioMaster) {
+  streams_ = {AudioConfig(), VideoAtFrameRate(Rational::Of(24, 1))};
+  port_.display_timing.refresh_rate = Rational::Of(59, 1);
+  Create();
+  ExpectFallback(SyncFallbackReason::kNoCadenceWithinLimit,
+                 "no_cadence_within_limit");
+  Stop();
+}
+
+TEST_F(ReferenceDisplayResampleTest, AWiderLimitAcceptsTheSameCadence) {
+  streams_ = {AudioConfig(), VideoAtFrameRate(Rational::Of(24, 1))};
+  port_.display_timing.refresh_rate = Rational::Of(59, 1);
+  sync_.resample_max_change_percent = 2.0;
+  Create();
+  ExpectResampling(59.0 * 2.0 / (5.0 * 24.0), 2, 5);
+  Stop();
+}
+
+TEST_F(ReferenceDisplayResampleTest,
+       ResampleStopsWhenTimingFailsAndResumesWhenItReturns) {
+  Create();
+  ExpectResampling(1.001, 1, 5);
+  port_.display_timing = {};
+  Reevaluate();
+  ExpectFallback(SyncFallbackReason::kNoDisplayTiming, "no_display_timing");
+  port_.display_timing = {.refresh_rate = Rational::Of(120, 1), .stable = true};
+  Reevaluate();
+  ExpectResampling(1.001, 1, 5);
+  ASSERT_EQ(port_.display_resample_ratios.size(), 3U);
+  EXPECT_DOUBLE_EQ(port_.display_resample_ratios[1], 1.0);
+  Stop();
+}
+
+TEST_F(ReferenceDisplayResampleTest, AMoveToAnotherDisplayRestoresResample) {
+  port_.display_timing.refresh_rate = Rational::Of(59, 1);
+  streams_ = {AudioConfig(), VideoAtFrameRate(Rational::Of(24, 1))};
+  Create();
+  ExpectFallback(SyncFallbackReason::kNoCadenceWithinLimit,
+                 "no_cadence_within_limit");
+  port_.display_timing.refresh_rate = Rational::Of(60'000, 1001);
+  Reevaluate();
+  ExpectResampling(1.0 / 1.001, 2, 5);
+  Stop();
+}
+
+TEST_F(ReferenceDisplayResampleTest, RefreshJitterKeepsTheChosenRatio) {
+  Create();
+  ExpectResampling(1.001, 1, 5);
+  port_.display_timing.refresh_rate = Rational::Of(119'995, 1000);
+  Reevaluate();
+  ExpectResampling(1.001, 1, 5);
+  EXPECT_EQ(port_.display_resample_ratios.size(), 1U);
+  Stop();
+}
+
+TEST_F(ReferenceDisplayResampleTest, TheNextUpdatePicksUpNewTiming) {
+  port_.display_timing = {};
+  Create();
+  ExpectFallback(SyncFallbackReason::kNoDisplayTiming, "no_display_timing");
+  port_.display_timing = {.refresh_rate = Rational::Of(120, 1), .stable = true};
+  WriteVideo(0, 1);
+  ExpectResampling(1.001, 1, 5);
   Stop();
 }
 

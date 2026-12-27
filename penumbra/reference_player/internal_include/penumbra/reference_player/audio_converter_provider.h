@@ -50,6 +50,7 @@ class ReferenceAudioConverterProvider {
   }
   virtual absl::Status SetAudioVolume(double volume) = 0;
   virtual absl::Status SetAudioRate(double rate) = 0;
+  virtual absl::Status SetAudioDisplayResampleRatio(double ratio) = 0;
   virtual absl::Status SetAudioPreservesPitch(bool preserves_pitch) = 0;
   virtual absl::Status ConfigureAudioRateRange(double minimum_rate,
                                                double maximum_rate) = 0;

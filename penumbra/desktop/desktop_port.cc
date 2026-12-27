@@ -1320,6 +1320,21 @@ class DesktopPort final : public Port,
     return absl::OkStatus();
   }
 
+  absl::Status SetAudioDisplayResampleRatio(double ratio) override {
+    if (!std::isfinite(ratio) || ratio <= 0.0) {
+      return absl::InvalidArgumentError("Display resample ratio is invalid");
+    }
+    audio_display_resample_ratio_ = ratio;
+    for (auto& [track_id, converter] : audio_converters_) {
+      static_cast<void>(track_id);
+      auto status = converter->SetDisplayResampleRatio(ratio);
+      if (!status.ok()) {
+        return status;
+      }
+    }
+    return absl::OkStatus();
+  }
+
   absl::Status SetAudioPreservesPitch(bool preserves_pitch) override {
     audio_preserves_pitch_ = preserves_pitch;
     for (auto& [track_id, converter] : audio_converters_) {
@@ -1380,6 +1395,11 @@ class DesktopPort final : public Port,
       if (!status.ok()) {
         return status;
       }
+    }
+    status =
+        (*converter)->SetDisplayResampleRatio(audio_display_resample_ratio_);
+    if (!status.ok()) {
+      return status;
     }
     return audio_converters_
         .emplace(stream.info.track_id, std::move(*converter))
@@ -1560,6 +1580,7 @@ class DesktopPort final : public Port,
       audio_converters_;
   double audio_volume_ = 1.0;
   double audio_rate_ = 1.0;
+  double audio_display_resample_ratio_ = 1.0;
   bool audio_preserves_pitch_ = true;
   double minimum_audible_rate_ = 0.25;
   double maximum_audible_rate_ = 4.0;

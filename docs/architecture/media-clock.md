@@ -319,3 +319,52 @@ These components provide the clock, cadence, late-frame policy and keyframe
 skip. The vsync deadline source remains an integration point for the full
 reference-player path. Platform present timing is also needed before desktop
 display resampling can be enabled, as ADR-0024 and ADR-0030 specify.
+
+## Display resample
+
+`playback.sync.mode` set to `display_resample` asks the reference player for
+the opt-in desktop mode of ADR-0024; `playback.sync.resample_max_change_percent`
+limits the speed change, 1 per cent by default. Umbra passes both in
+`SyncSettings`, and the player refuses a limit outside 0 to 100 per cent.
+
+On every update the player reads `VideoSink::GetDisplayTiming` from its video
+output and gives it, with the content frame rate and the playback rate, to
+`DisplayResampleController`. `FitDisplayResample` tries every cadence of one to
+five frames: for each it rounds the number of refreshes those frames would
+cover, and the ratio is the measured refresh rate times the frames, divided by
+the refreshes times the content rate at the playback rate. The smallest speed
+change within the limit wins, and on a tie the cadence with fewer frames. For
+23.976 fps on 120 Hz that is five refreshes per frame and a ratio of 1.001; for
+24 fps on 60 Hz it is five refreshes per two frames and a ratio of exactly 1.
+While a cadence holds, a new measurement that keeps the same cadence and moves
+the ratio by no more than 0.0001 keeps the ratio in use, so refresh jitter
+does not re-anchor the clock or restart the converter's boundary smoothing.
+
+The player gives the chosen ratio to `MediaClock::SetResampleRatio` and,
+through `ReferenceAudioConverterProvider::SetAudioDisplayResampleRatio`, to
+every audio converter, which applies it on top of the time-stretch rate.
+Converters created later take the same ratio. Media time therefore still
+follows the audio clock, now at the playback rate times the ratio, and the
+playback rate the application set stays as it was: the converter's rate and
+the clock's playback rate keep the requested value.
+
+The player returns to audio master, with a ratio of exactly 1, when the sink
+reports no timing (`kNoDisplayTiming`), when the timing is unstable or outside
+1 to 1000 Hz (`kInvalidDisplayTiming`), when the content declares no frame rate
+(`kVariableFrameRate`) or when no cadence fits within the limit
+(`kNoCadenceWithinLimit`). The reason is in `PlaybackSnapshot::sync`, and each
+change of mode, ratio or reason is written to the port log as one line, for
+example `sync mode audio requested display_resample reason
+no_display_timing`. The setting stays as set, so the next update with eligible
+timing, for example after the window moves to a display whose refresh fits,
+restores display resample. A configuration change that reaches presentation
+updates the frame rate the controller uses.
+
+No desktop sink reports measured timing yet: native timing is #379's, so a
+desktop session asked for display resample reports `kNoDisplayTiming` until
+then. The reference-player tests drive the whole path with a fake timing
+source.
+
+These components provide the clock, cadence and late-frame policy. The
+vsync deadline source and the decoder keyframe-skip request remain integration
+points for the full reference-player path.

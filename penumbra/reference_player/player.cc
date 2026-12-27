@@ -49,6 +49,7 @@
 #include "penumbra/reference_player/frame_stamp.h"
 #include "penumbra/reference_player/media_clock.h"
 #include "penumbra/reference_player/presentation_controller.h"
+#include "penumbra/reference_player/video_cadence.h"
 #include "penumbra/reference_player/video_frame_selector.h"
 
 namespace penumbra {
@@ -57,6 +58,7 @@ namespace {
 constexpr int64_t kLatencyChangeThresholdMicros = 1'000;
 constexpr int32_t kMaxLatenessPercent = 1000;
 constexpr int32_t kMaxAudioOffsetMs = 10'000;
+constexpr double kMaxResampleChangePercent = 100.0;
 constexpr int64_t kPollIntervalMilliseconds = 10;
 constexpr int64_t kRingSeconds = 6;
 constexpr int64_t kSinkSilenceMicros = 2'000'000;
@@ -69,6 +71,43 @@ int64_t MonotonicMicros() {
   return std::chrono::duration_cast<std::chrono::microseconds>(
              std::chrono::steady_clock::now().time_since_epoch())
       .count();
+}
+
+std::string_view SyncModeName(SyncMode mode) {
+  switch (mode) {
+    case SyncMode::kAudio:
+      return "audio";
+    case SyncMode::kDisplayResample:
+      return "display_resample";
+  }
+  return "unknown";
+}
+
+std::string_view SyncFallbackReasonName(SyncFallbackReason reason) {
+  switch (reason) {
+    case SyncFallbackReason::kNone:
+      return "none";
+    case SyncFallbackReason::kNoDisplayTiming:
+      return "no_display_timing";
+    case SyncFallbackReason::kInvalidDisplayTiming:
+      return "invalid_display_timing";
+    case SyncFallbackReason::kVariableFrameRate:
+      return "variable_frame_rate";
+    case SyncFallbackReason::kNoCadenceWithinLimit:
+      return "no_cadence_within_limit";
+  }
+  return "unknown";
+}
+
+std::string DescribeSyncStatus(const SyncStatus& status) {
+  if (status.active == SyncMode::kDisplayResample) {
+    return absl::StrCat("sync mode display_resample ratio ",
+                        status.resample_ratio, " cadence ",
+                        status.cadence_refreshes, ":", status.cadence_frames);
+  }
+  return absl::StrCat("sync mode audio requested ",
+                      SyncModeName(status.requested), " reason ",
+                      SyncFallbackReasonName(status.reason));
 }
 
 std::string CapabilityMimeType(const StreamInfo& stream) {
@@ -556,7 +595,9 @@ class PlayerCore final : public Player,
         ticket_(config_.initial_ticket),
         monotonic_micros_(monotonic_micros ? std::move(monotonic_micros)
                                            : MonotonicMicros),
-        options_(std::move(options)) {}
+        options_(std::move(options)),
+        sync_controller_(config_.sync.mode,
+                         config_.sync.resample_max_change_percent) {}
 
   absl::Status Initialise();
   absl::Status WriteSamples(SeekTicket ticket, uint32_t track_id,
@@ -617,6 +658,7 @@ class PlayerCore final : public Player,
     bool skipping_to_keyframe = false;
     MediaTime keyframe_resume = MediaTime::Unknown();
     uint64_t skipped_frames = 0;
+    Rational frame_rate;
   };
 
   class DecoderReceiver final : public DecoderCallbacks {
@@ -670,6 +712,7 @@ class PlayerCore final : public Player,
   void OnOutputConsumed();
   std::function<void()> ConsumptionNotifier();
   void ApplyDecision(PresentationDecision decision, int64_t now_us);
+  void UpdateSyncMode(int64_t now_us);
   static void FeedDropAttribution(Track& track, int64_t now_us);
   void RestartDropWindows() const;
   void SchedulePoll();
@@ -726,6 +769,9 @@ class PlayerCore final : public Player,
   std::shared_ptr<std::atomic<int32_t>> overload_height_ =
       std::make_shared<std::atomic<int32_t>>(0);
   ReferenceAudioConverterProvider* audio_converter_ = nullptr;
+  DisplayResampleController sync_controller_;
+  SyncStatus sync_status_;
+  bool sync_reported_ = false;
 };
 
 absl::Status PlayerCore::Check() const {
@@ -998,6 +1044,7 @@ void PlayerCore::Update() {
   }
   RefreshAudioClock();
   const int64_t now_us = monotonic_micros_();
+  UpdateSyncMode(now_us);
   const MediaTime now = clock_->Now(now_us);
   std::vector<StreamOutputLevel> levels;
   for (auto& track : tracks_) {
@@ -1075,6 +1122,39 @@ void PlayerCore::ApplyDecision(PresentationDecision decision, int64_t now_us) {
   for (auto& track : tracks_) {
     TryGrant(track);
   }
+}
+
+void PlayerCore::UpdateSyncMode(int64_t now_us) {
+  if (config_.sync.mode != SyncMode::kDisplayResample) {
+    return;
+  }
+  const auto video = std::ranges::find_if(
+      tracks_, [](const Track& track) { return track.video_sink != nullptr; });
+  const DisplayTiming timing = video != tracks_.end()
+                                   ? video->video_sink->GetDisplayTiming()
+                                   : DisplayTiming{};
+  const Rational frame_rate =
+      video != tracks_.end() ? video->frame_rate : Rational{};
+  const SyncStatus next = sync_controller_.Evaluate(
+      frame_rate, rate_, timing.refresh_rate, timing.stable);
+  if (sync_reported_ && next == sync_status_) {
+    return;
+  }
+  const bool ratio_changed = next.resample_ratio != sync_status_.resample_ratio;
+  sync_status_ = next;
+  sync_reported_ = true;
+  if (ratio_changed) {
+    if (audio_converter_ != nullptr) {
+      static_cast<void>(
+          audio_converter_->SetAudioDisplayResampleRatio(next.resample_ratio));
+    }
+    clock_->SetResampleRatio(next.resample_ratio, now_us);
+    RecordClock(now_us);
+  }
+  static_cast<void>(port_.get().Log(next.active == SyncMode::kDisplayResample
+                                        ? LogLevel::kInfo
+                                        : LogLevel::kWarning,
+                                    DescribeSyncStatus(next)));
 }
 
 void PlayerCore::RecordClock(int64_t now_us) const {
@@ -1615,6 +1695,7 @@ absl::Status PlayerCore::InitialiseTrack(StreamConfig& stream) {
       return status;
     }
     track.video_sink = std::move(*sink);
+    track.frame_rate = std::get<VideoInfo>(stream.info.format).frame_rate;
   } else if (stream.info.type() == StreamType::kAudio) {
     AudioInfo output = std::get<AudioInfo>(stream.info.format);
     output.sample_format = SampleFormat::kF32;
@@ -1810,6 +1891,7 @@ void PlayerCore::ApplyDueVideoInfo(Track& track, MediaTime now) {
       return;
     }
     track.video_sink->SetVideoInfo(next.info);
+    track.frame_rate = next.info.frame_rate;
     track.pending_video_info.pop_front();
   }
 }
@@ -1983,6 +2065,7 @@ absl::Status PlayerCore::SetPlaybackRate(double rate) {
   const int64_t now_us = monotonic_micros_();
   clock_->SetRate(rate, now_us);
   RecordClock(now_us);
+  UpdateSyncMode(now_us);
   RestartDropWindows();
   if (controller_.has_value()) {
     status = controller_->SetRate(rate);
@@ -2141,6 +2224,7 @@ absl::StatusOr<PlaybackSnapshot> PlayerCore::GetSnapshot() const {
     }
   }
   result.frame_sampling = protected_load ? FrameSampling::kNone : sampling;
+  result.sync = sync_status_;
   return result;
 }
 
@@ -2220,7 +2304,12 @@ absl::StatusOr<std::unique_ptr<Player>> CreateReferencePlayer(
   if (config.sync.frame_drop_lateness_percent < 0 ||
       config.sync.frame_drop_lateness_percent > kMaxLatenessPercent ||
       std::abs(config.sync.audio_offset_ms) > kMaxAudioOffsetMs ||
-      config.sync.keyframe_skip_lag_ms <= 0) {
+      config.sync.keyframe_skip_lag_ms <= 0 ||
+      !std::isfinite(config.sync.resample_max_change_percent) ||
+      config.sync.resample_max_change_percent < 0.0 ||
+      config.sync.resample_max_change_percent > kMaxResampleChangePercent ||
+      (config.sync.mode != SyncMode::kAudio &&
+       config.sync.mode != SyncMode::kDisplayResample)) {
     return absl::InvalidArgumentError("invalid synchronisation settings");
   }
   for (size_t i = 0; i < config.streams.size(); ++i) {

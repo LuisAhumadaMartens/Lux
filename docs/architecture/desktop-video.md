@@ -411,6 +411,9 @@ Wayland surface or expose X11 Present completion events. Consequently the SDL_GP
 On macOS 14 and later a window uses the native Metal presenter, which owns its layer and reports `kPlatform` timing
 from `CAMetalDisplayLink` ([the display link](desktop-presenters.md#the-display-link-in-a-window)). The native hooks
 for Wayland and X11 remain #379 follow-up work; this avoids presenting estimated timestamps as actual display times.
+The reference player applies display resample from `VideoSink::GetDisplayTiming` ([media clock](media-clock.md#display-resample)). `DesktopVideoSink`
+keeps the default, which reports no timing, until #379 feeds it measured refresh timing, so a desktop session asked for display resample
+reports `kNoDisplayTiming` and stays on audio master.
 The frame selection itself and the clock are #90's.
 
 ## Shaders
