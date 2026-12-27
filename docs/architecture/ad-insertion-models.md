@@ -106,5 +106,12 @@ ADR-0086 holds the matrix of which output can present which model. The table bel
 | SSAI | Every output plays a stitched stream as ordinary content. A provider mapping supplies the conversion between stream and content time. Use `SetStitchedAdBreaks()` to supply the break table and the skip and jump restrictions. The web helper for IMA DAI requests the stream; it is not joined to the ad manager yet |
 | SGAI | Lux parses and schedules HLS Interstitials and DASH Alternative MPD `ReplacePresentation` events, and the splicer plays assets in place in its own tests. The player does not feed the schedule to the splicer yet ([#256](https://github.com/LuisAhumadaMartens/Lux/issues/256)), and the `AVPlayer` URL player does not declare interstitials, so Lux plays no server-guided break today. On a forced URL-player load `AVPlayer` can still present a stream's interstitials by itself, outside Lux's clock and ad events, until the port withholds them ([#2302](https://github.com/LuisAhumadaMartens/Lux/issues/2302)) |
 
+The rule that commits one model per load exists as `umbra::ads::SelectAdModel` in the `umbra::ad_timeline` library,
+with the setting `ads.unsupported_model` and the error `AdModelUnavailable` (7002). The function takes the ordered
+candidates, the settings that switch a model off and one support answer per candidate, and returns the model, the
+reason and every abandoned candidate with its cause. The player does not call it yet: offers, the commitment point
+and the report follow in [#2300](https://github.com/LuisAhumadaMartens/Lux/issues/2300), so the last setter still
+decides the model today.
+
 The [ads guide](../guides/ads.md) describes what an integrator can use, and the [ad timeline](ad-timeline.md)
 describes the time mapping.
