@@ -885,8 +885,8 @@ test("unavailable fullscreen respects the desktop ad shortcut policy", async () 
       const modes = ui.section("modes");
       ui.update({ controls, modes: { ...modes, ad: { ...modes.ad, active: true, skip: "available" } }, focus: {
         target: "volume", restore: "volume", edges: [
-          { id: "volume", right: "fullscreen" },
-          { id: "fullscreen", left: "volume", right: "skip_ad" },
+          { id: "volume", right: "skip_ad" },
+          { id: "skip_ad", left: "volume" },
         ],
       } });
     });
