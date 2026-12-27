@@ -174,13 +174,15 @@ class SyntheticDecoder final : public Decoder {
   SyntheticDecoder(StreamConfig stream, SeekTicket ticket,
                    std::shared_ptr<DecoderCallbacks> callbacks,
                    std::shared_ptr<ControlTaskRunner> control, bool stamped,
-                   std::shared_ptr<LiveFrames> live = nullptr)
+                   std::shared_ptr<LiveFrames> live = nullptr,
+                   TimeDelta frame_duration = TimeDelta::FromMilliseconds(33))
       : stream_(std::move(stream)),
         ticket_(ticket),
         callbacks_(std::move(callbacks)),
         control_(std::move(control)),
         stamped_(stamped),
-        live_(std::move(live)) {
+        live_(std::move(live)),
+        frame_duration_(frame_duration) {
     Request();
   }
 
@@ -225,8 +227,9 @@ class SyntheticDecoder final : public Decoder {
       if (sample.track_id != stream_.info.track_id || !time.has_value()) {
         return absl::InvalidArgumentError("invalid synthetic sample");
       }
-      DecodedVideoFrame frame =
-          stamped_ ? StampedFrame(sample, *time) : PlainFrame(*time, live_);
+      DecodedVideoFrame frame = stamped_
+                                    ? StampedFrame(sample, *time)
+                                    : PlainFrame(*time, frame_duration_, live_);
       auto status = callbacks_->OnDecoded(
           {.ticket = ticket_, .detail = std::move(frame)});
       if (!status.ok()) {
@@ -265,7 +268,7 @@ class SyntheticDecoder final : public Decoder {
   }
 
  private:
-  static DecodedVideoFrame PlainFrame(MediaTime time,
+  static DecodedVideoFrame PlainFrame(MediaTime time, TimeDelta duration,
                                       const std::shared_ptr<LiveFrames>& live) {
     std::shared_ptr<const void> owner;
     const std::array<uint8_t, 6>* bytes = nullptr;
@@ -281,7 +284,7 @@ class SyntheticDecoder final : public Decoder {
     }
     DecodedVideoFrame frame;
     frame.presentation_time = time;
-    frame.duration = TimeDelta::FromMilliseconds(33);
+    frame.duration = duration;
     frame.width = 2;
     frame.height = 2;
     frame.format = PixelFormat::kI420;
@@ -346,6 +349,7 @@ class SyntheticDecoder final : public Decoder {
   bool stopped_ = false;
   bool stamped_;
   std::shared_ptr<LiveFrames> live_;
+  TimeDelta frame_duration_;
 };
 
 class SyntheticPort final : public Port,
@@ -416,9 +420,9 @@ class SyntheticPort final : public Port,
       const DecoderCandidate& candidate, StreamConfig config, SeekTicket ticket,
       std::shared_ptr<DecoderCallbacks> callbacks) override {
     static_cast<void>(candidate);
-    return std::unique_ptr<Decoder>(
-        new SyntheticDecoder(std::move(config), ticket, std::move(callbacks),
-                             control_, stamped_frames, live_frames));
+    return std::unique_ptr<Decoder>(new SyntheticDecoder(
+        std::move(config), ticket, std::move(callbacks), control_,
+        stamped_frames, live_frames, video_frame_duration));
   }
   absl::StatusOr<std::unique_ptr<VideoSink>> CreateVideoSink(
       OutputMode mode) override {
@@ -548,6 +552,7 @@ class SyntheticPort final : public Port,
   std::deque<std::shared_ptr<AudioSource>> extra_audio;
   bool stamped_frames = false;
   std::shared_ptr<LiveFrames> live_frames;
+  TimeDelta video_frame_duration = TimeDelta::FromMilliseconds(33);
   bool stretch_audio = false;
   bool hold_back_audio = false;
   std::optional<ConvertedAudioBlock> held_audio;
@@ -963,7 +968,8 @@ class ReferenceAudioPlayerTest : public testing::Test {
     const std::array<uint8_t, 5> bytes{0, 0, 1, 0x65, 0x80};
     sample.track_id = kVideoTrack;
     sample.data = SharedBytes::Copy(bytes);
-    sample.pts = {.value = frame * 3000, .time_base = Rational::Of(1, 90000)};
+    sample.pts = {.value = frame * video_frame_ticks_,
+                  .time_base = Rational::Of(1, 90000)};
     sample.key_frame = true;
     bool written = false;
     Run([&] {
@@ -1110,6 +1116,7 @@ class ReferenceAudioPlayerTest : public testing::Test {
   std::shared_ptr<EvidenceRecorder> evidence_;
   ReferencePlayerOptions options_;
   bool allow_preroll_ = false;
+  int64_t video_frame_ticks_ = 3000;
   std::vector<StreamConfig> streams_ = {AudioConfig()};
   SyncSettings sync_;
   DisplaySettings display_;
@@ -2913,6 +2920,113 @@ TEST_F(ReferenceFrameReleaseTest, AnInvalidLimitIsRejectedWhenTheFlowIsBuilt) {
         options_);
     EXPECT_EQ(result.status().code(), absl::StatusCode::kInvalidArgument);
   });
+}
+
+class ReferenceHeadlessCadenceTest : public ReferenceVideoPlayerTest {
+ protected:
+  static constexpr int64_t kPollsPerSecond = 60;
+  static constexpr int64_t kTicksPerSecond = 90000;
+
+  struct CadenceRun {
+    std::vector<int64_t> taken;
+    std::vector<int64_t> passed_over;
+    std::vector<int64_t> expired;
+    uint64_t dropped = 0;
+  };
+
+  ReferenceHeadlessCadenceTest()
+      : recorder_(std::make_shared<CollectingRecorder>()) {
+    evidence_ = recorder_;
+  }
+
+  CadenceRun PollForASecond(int64_t frames_per_second) {
+    frames_per_second_ = frames_per_second;
+    video_frame_ticks_ = kTicksPerSecond / frames_per_second;
+    port_.video_frame_duration =
+        TimeDelta::FromMicroseconds(1'000'000 / frames_per_second);
+    Create();
+    CadenceRun run;
+    const int64_t total = frames_per_second + 1;
+    int64_t fed = FeedVideo(0, static_cast<int>(total));
+    size_t seen = 0;
+    for (int64_t poll = 0; poll <= kPollsPerSecond; ++poll) {
+      const int64_t poll_us =
+          ((poll * 1'000'000) + (kPollsPerSecond / 2)) / kPollsPerSecond;
+      const int64_t elapsed_us = poll_us - now_us_;
+      now_us_ = poll_us;
+      environment_.FastForwardBy(absl::Microseconds(elapsed_us));
+      const MediaTime now = MediaTimeNow();
+      std::vector<int64_t> presented_outside_a_poll;
+      seen = Collect(seen, run.expired, presented_outside_a_poll);
+      EXPECT_TRUE(presented_outside_a_poll.empty()) << "poll " << poll;
+      const auto frame = port_.frames->TakeDueFrame(now);
+      if (frame.has_value()) {
+        run.taken.push_back(FrameIndex(frame->presentation_time));
+      }
+      std::vector<int64_t> presented;
+      seen = Collect(seen, run.passed_over, presented);
+      EXPECT_EQ(presented, frame.has_value()
+                               ? std::vector<int64_t>{run.taken.back()}
+                               : std::vector<int64_t>{})
+          << "poll " << poll;
+      fed += FeedVideo(fed, static_cast<int>(total - fed));
+    }
+    EXPECT_EQ(fed, total);
+    run.dropped = DroppedFrames();
+    Stop();
+    return run;
+  }
+
+  [[nodiscard]] static std::vector<int64_t> FrameIndices(int64_t first,
+                                                         int64_t last,
+                                                         int64_t step) {
+    std::vector<int64_t> indices;
+    for (int64_t index = first; index <= last; index += step) {
+      indices.push_back(index);
+    }
+    return indices;
+  }
+
+ private:
+  [[nodiscard]] int64_t FrameIndex(MediaTime time) const {
+    return ((time.InMicroseconds() * frames_per_second_) + 500'000) / 1'000'000;
+  }
+
+  size_t Collect(size_t seen, std::vector<int64_t>& dropped,
+                 std::vector<int64_t>& presented) const {
+    const std::vector<EvidenceRecord> records = recorder_->Records();
+    for (size_t index = seen; index < records.size(); ++index) {
+      const EvidenceRecord& record = records[index];
+      if (record.kind == EvidenceKind::kVideoDropped) {
+        dropped.push_back(
+            FrameIndex(MediaTime::FromMicroseconds(record.media_time_us)));
+      } else if (record.kind == EvidenceKind::kVideoPresented) {
+        presented.push_back(
+            FrameIndex(MediaTime::FromMicroseconds(record.media_time_us)));
+      }
+    }
+    return records.size();
+  }
+
+  std::shared_ptr<CollectingRecorder> recorder_;
+  int64_t frames_per_second_ = 0;
+};
+
+TEST_F(ReferenceHeadlessCadenceTest, TakesEverySixtyFpsFrameOnceInOrder) {
+  const CadenceRun run = PollForASecond(60);
+  EXPECT_EQ(run.taken, FrameIndices(0, 60, 1));
+  EXPECT_TRUE(run.passed_over.empty());
+  EXPECT_TRUE(run.expired.empty());
+  EXPECT_EQ(run.dropped, 0U);
+}
+
+TEST_F(ReferenceHeadlessCadenceTest,
+       PassesOverEverySecondFrameAtOneHundredTwentyFps) {
+  const CadenceRun run = PollForASecond(120);
+  EXPECT_EQ(run.taken, FrameIndices(0, 120, 2));
+  EXPECT_EQ(run.passed_over, FrameIndices(1, 119, 2));
+  EXPECT_TRUE(run.expired.empty());
+  EXPECT_EQ(run.dropped, run.passed_over.size());
 }
 
 TEST_F(ReferenceVideoPlayerTest, VideoOnlyContentStarvesWhenItsQueueIsEmpty) {
