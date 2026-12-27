@@ -184,23 +184,36 @@ function sameRotation(left, right) {
 }
 
 function replaceRotationRange(ranges, geometry) {
-  const { start, end, rotation } = geometry;
-  if (!(end > start) || (!rotation && ranges.length === 0)) return ranges;
-  const replacement = { ...geometry };
+  const { start, end } = geometry;
+  if (!(end > start)) return ranges;
+  const replacement = geometry.rotation === undefined ? null : { ...geometry };
   const next = [];
   for (const range of ranges) {
-    if (range.end < replacement.start || range.start > replacement.end) {
+    if (range.end < start || range.start > end) {
       next.push(range);
-    } else if (rotation && sameRotation(range, replacement)) {
+    } else if (replacement && sameRotation(range, replacement)) {
       replacement.start = Math.min(replacement.start, range.start);
       replacement.end = Math.max(replacement.end, range.end);
     } else {
-      if (range.start < start) next.push({ ...range, end: Math.min(range.end, start) });
-      if (range.end > end) next.push({ ...range, start: Math.max(range.start, end) });
+      if (range.start < start) next.push({ ...range, end: start });
+      if (range.end > end) next.push({ ...range, start: end });
     }
   }
-  if (rotation) next.push(replacement);
+  if (replacement) next.push(replacement);
   return next.sort((left, right) => left.start - right.start);
+}
+
+function nearestRotationRange(ranges, time) {
+  let nearest = null;
+  let distance = Infinity;
+  for (const range of ranges) {
+    const away = Math.max(range.start - time, time - range.end, 0);
+    if (away <= distance) {
+      nearest = range;
+      distance = away;
+    }
+  }
+  return nearest;
 }
 
 function rangesOf(buffer) {
@@ -344,7 +357,7 @@ export class MediaSourceController {
   }
 
   remove(operation, trackId, start, end) {
-    this.#run(trackId, operation, (queue) => queue.remove(start, end), { start, end, rotation: 0 });
+    this.#run(trackId, operation, (queue) => queue.remove(start, end), { start, end });
   }
 
   changeType(trackId, mimeType) {
@@ -359,7 +372,6 @@ export class MediaSourceController {
     this.#abandonSeekAhead();
     this.#reset = reset;
     this.#rotations = [];
-    this.#publishRotation(0);
     this.#pendingSeek = null;
     this.#endRequested = false;
     this.#pending = [];
@@ -735,7 +747,7 @@ export class MediaSourceController {
     start(queue).then(
       () => {
         if (geometry && this.#acceptsOperation(epoch) && track.mimeType.startsWith("video/")) {
-          if (geometry.width !== undefined) {
+          if (geometry.rotation !== undefined) {
             this.#initialGeometry ??= geometry;
             this.#uniformGeometry &&= sameRotation(this.#initialGeometry, geometry);
           }
@@ -1076,14 +1088,13 @@ export class MediaSourceController {
 
   #updateRotation() {
     const element = this.#element;
-    const time = element.currentTime;
-    const geometry = this.#rotations.find(({ start, end }) =>
-      time >= start && (time < end || (element.ended && time === end)));
-    if (!geometry) {
+    const geometry = nearestRotationRange(this.#rotations, element.currentTime);
+    if (!geometry) return;
+    const { width, height, rotation } = geometry;
+    if (!rotation) {
       this.#publishRotation(0);
       return;
     }
-    const { width, height, rotation } = geometry;
     const capability = this.#rotationCapability;
     if (capability.honoursMatrix === null && this.#uniformGeometry && this.#hasMetadata &&
         rotation !== 180 && width !== height) {
@@ -1135,7 +1146,9 @@ export class MediaSourceController {
       corruptedVideoFrames: quality?.corruptedVideoFrames ?? 0,
       displayWidth: this.#display.width,
       displayHeight: this.#display.height,
-      videoHeight: Math.max(0, element.videoHeight | 0),
+      videoHeight: Math.max(0, (this.#rotation === 90 || this.#rotation === 270
+        ? element.videoWidth
+        : element.videoHeight) | 0),
     });
   }
 

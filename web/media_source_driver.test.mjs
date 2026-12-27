@@ -2032,6 +2032,56 @@ test("compensates buffered video at the playhead and preserves later rotations a
   assert.equal(rotation(), undefined);
 });
 
+test("a flush keeps the turn of the picture on screen until the next fragment decides it", async () => {
+  const environment = rotationEnvironment();
+  const { element, controller, rotation, turns, append } = environment;
+  const source = opened(environment);
+  const flush = async (epoch, position) => {
+    controller.reset(epoch, position);
+    await tick();
+    for (const buffer of source.buffers) {
+      buffer.ranges = [];
+      buffer.finish();
+    }
+    await tick();
+    assert.equal(element.currentTime, position);
+  };
+  Object.assign(element, { readyState: 2, videoWidth: 32, videoHeight: 16 });
+  element.dispatchEvent(new Event("loadedmetadata"));
+  const picture = { rotation: 90, width: 32, height: 16, start: 0, end: 2 };
+  await append(picture);
+  element.dispatchEvent(new Event("timeupdate"));
+  assert.equal(lastElement(environment).videoHeight, 32);
+  await flush(2, 6);
+  element.dispatchEvent(new Event("timeupdate"));
+  assert.equal(rotation(), "90");
+  await append({ ...picture, start: 6, end: 8 });
+  assert.deepEqual(turns, ["90"]);
+  await flush(3, 0);
+  assert.equal(rotation(), "90");
+  await append({ ...picture, rotation: 0 });
+  assert.deepEqual(turns, ["90", undefined]);
+  element.dispatchEvent(new Event("timeupdate"));
+  assert.equal(lastElement(environment).videoHeight, 16);
+});
+
+test("a playhead outside the buffered picture takes the turn of the nearest fragment", async () => {
+  const environment = rotationEnvironment();
+  const { element, rotation, append } = environment;
+  opened(environment);
+  Object.assign(element, { readyState: 2, videoWidth: 32, videoHeight: 16 });
+  element.dispatchEvent(new Event("loadedmetadata"));
+  const picture = { rotation: 270, width: 32, height: 16, start: 0.5, end: 2 };
+  await append(picture);
+  assert.equal(rotation(), "270");
+  await append({ ...picture, rotation: 0, start: 4, end: 6 });
+  for (const [time, expected] of [[2.5, "270"], [3.5, undefined], [5, undefined], [0, "270"]]) {
+    element.currentTime = time;
+    element.dispatchEvent(new Event("timeupdate"));
+    assert.equal(rotation(), expected);
+  }
+});
+
 test("a browser which exchanged the dimensions needs no compensation on later half turns", async () => {
   const environment = rotationEnvironment();
   const { element, turns, append } = environment;

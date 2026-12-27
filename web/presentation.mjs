@@ -333,7 +333,8 @@ export class PresentationController {
       pseudo: typeof this.#frame.showModal === "function",
       phone: this.#phone(),
       nativeVideo: typeof video.webkitEnterFullscreen === "function",
-      videoPresentable: this.#videoVisible() && video.webkitSupportsFullscreen !== false,
+      videoPresentable: this.#videoVisible() && video.webkitSupportsFullscreen !== false
+        && inlineVideoGeometry(video).rotation === 0,
       adActive: this.#adActive(),
     });
   }

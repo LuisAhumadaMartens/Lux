@@ -384,6 +384,14 @@ test("native video fullscreen is skipped during an ad break", () => {
   assert.equal(t.controller.fullscreenMode, "element");
 });
 
+test("native video fullscreen is skipped while the page still turns the MSE picture", () => {
+  const t = setup({ settings: { "ui.fullscreen.mode": "native_video" } });
+  t.video.dataset = { luxMseRotation: "90" };
+  assert.equal(t.controller.fullscreenMode, "element");
+  delete t.video.dataset.luxMseRotation;
+  assert.equal(t.controller.fullscreenMode, "native-video");
+});
+
 test("the landscape lock is requested on entry and released on exit", async () => {
   const t = setup({ settings: { "ui.fullscreen.lock_orientation": "landscape" } });
   t.controller.attach();

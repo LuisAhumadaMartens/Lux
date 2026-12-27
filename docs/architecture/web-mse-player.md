@@ -169,10 +169,19 @@ is already ended, so a reopening by a removal cannot end the source a second tim
   These observations cover 90, 180 and 270 degrees on macOS. Safari 26.4 on the iPhone simulator also
   needs the inline turn for H.264 on `ManagedMediaSource`.
 
+### Remaining turn
+
 The port sends each video fragment's presentation interval, stored display size and clockwise rotation alongside
 its bytes. This lets the browser driver select the geometry at the playhead, including after a seek across a
 configuration change. A non-square quarter turn reveals whether the browser applied the matrix. A half turn
 or a square picture needs a page-level capability check because the dimensions stay the same.
+
+The driver records the geometry of every buffered video fragment, turned or not. When no fragment covers the
+playhead, it uses the nearest buffered one. This covers a first frame that starts a little after the playhead.
+With no video buffered, as between the flush of a seek and the first fragment at the new position, the driver
+keeps the turn it last published, because the element still shows the earlier picture. The turn is cleared
+when the driver closes. While the driver publishes a quarter turn, its snapshots report the upright height of
+the picture, as they do in a browser that applies the matrix.
 
 On the first ambiguous picture the driver appends a single black 32 × 16 frame to a separate media source
 of the same kind. A 16 × 32 metadata size means the browser applied the quarter turn. The driver shares the
@@ -183,10 +192,19 @@ FFmpeg's `color=size=32x16:rate=1` source with one frame, `-flags +bitexact -ffl
 replace the version-zero track header matrix with the muxer's 90-degree matrix for a height of 16.
 
 The Lux player applies any remaining turn to the video element. For a quarter turn it exchanges the dimensions
-of the element's box before applying the fit. The ambient fill samples the same upright picture. This keeps the
-MSE output selected for the stream and keeps the native element available for Picture in Picture. Inline and
-pseudo-fullscreen playback use the Lux layout. Native video fullscreen, remote playback and Picture in Picture
-use the platform's orientation. Hosts that supply and style their own video element can read the remaining
+of the element's box before applying the fit. The ambient fill samples the same upright picture. Inline, element
+fullscreen and pseudo-fullscreen playback use the Lux layout, so the picture is upright there.
+
+Turning the element was chosen over moving turned streams to the WebCodecs canvas. The stream stays on the
+output that the engine selected for it, with the browser's own audio and video synchronisation. The native
+element also stays available for Picture in Picture and remote playback, which a canvas cannot offer in
+Safari, and a canvas has no native video fullscreen either.
+
+Native video fullscreen, remote playback and Picture in Picture are drawn by the platform and show the stored
+picture. For that reason `auto` and `native_video` do not select native video fullscreen while the element
+carries a remaining turn. A phone without element fullscreen opens the pseudo-fullscreen dialog instead
+([fullscreen modes](web-player-element.md#fullscreen-modes)). A native session that is already open when the
+turn is published stays open. Hosts that supply and style their own video element can read the remaining
 clockwise turn from its `data-lux-mse-rotation` attribute when it receives `lux-mse-rotation`. An absent
 attribute means the element needs no extra turn.
 
