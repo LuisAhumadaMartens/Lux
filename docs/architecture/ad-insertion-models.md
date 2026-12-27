@@ -108,8 +108,10 @@ ADR-0086 holds the matrix of which output can present which model. The table bel
 
 The rule that commits one model per load exists as `umbra::ads::SelectAdModel` in the `umbra::ad_timeline` library,
 with the setting `ads.unsupported_model` and the error `AdModelUnavailable` (7002). The function takes the ordered
-candidates, the settings that switch a model off and one support answer per candidate, and returns the model, the
-reason and every abandoned candidate with its cause. The player does not call it yet: offers, the commitment point
+candidates, the settings that switch a model off and one support answer per candidate. When the list contains
+offers, the function considers only those offers and reports the chosen offer's zero-based position among them.
+Without offers it considers only the first signal. The decision includes the model, the reason and every
+abandoned candidate with its cause. The player does not call it yet: offers, the commitment point
 and the report follow in [#2300](https://github.com/LuisAhumadaMartens/Lux/issues/2300), so the last setter still
 decides the model today.
 

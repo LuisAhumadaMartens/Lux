@@ -554,7 +554,7 @@ Shows the current ad position in its pod.
 
 ## `ads.unsupported_model`
 
-What a load does when no ad model that it was offered or signalled can be presented on its playback path and output, as ADR-0086 decides. The default is `play_content`.
+Controls how a load handles an unsupported ad model under ADR-0086. The player stores this setting but does not yet apply it during playback. The last ad setter still determines the model.
 
 | Field | Value |
 |-------|-------|

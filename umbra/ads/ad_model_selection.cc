@@ -59,15 +59,8 @@ AdModelDecision SelectSignal(const AdModelCandidate& signal,
 
 AdModelDecision SelectAdModel(std::span<const AdModelCandidate> candidates,
                               const AdModelSwitches& switches) {
-  if (candidates.empty()) {
-    return {};
-  }
-  if (candidates.front().kind == AdModelCandidateKind::kSignal) {
-    return SelectSignal(candidates.front(), switches);
-  }
   std::vector<AbandonedAdModel> abandoned;
-  for (std::size_t index = 0; index < candidates.size(); ++index) {
-    const AdModelCandidate& offer = candidates[index];
+  for (const AdModelCandidate& offer : candidates) {
     if (offer.kind != AdModelCandidateKind::kOffer) {
       continue;
     }
@@ -76,13 +69,18 @@ AdModelDecision SelectAdModel(std::span<const AdModelCandidate> candidates,
       continue;
     }
     return {.model = offer.model,
-            .reason = abandoned.empty() && index == 0
-                          ? AdModelReason::kOffered
-                          : AdModelReason::kFallback,
-            .offer_index = index,
+            .reason = abandoned.empty() ? AdModelReason::kOffered
+                                        : AdModelReason::kFallback,
+            .offer_index = abandoned.size(),
             .abandoned = std::move(abandoned)};
   }
-  return Unsupported(std::move(abandoned));
+  if (!abandoned.empty()) {
+    return Unsupported(std::move(abandoned));
+  }
+  if (candidates.empty()) {
+    return {};
+  }
+  return SelectSignal(candidates.front(), switches);
 }
 
 bool AdModelsAreDistinct(std::span<const AdModel> models) {

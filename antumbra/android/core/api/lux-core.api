@@ -1,4 +1,5 @@
 public final class cat/lux/ErrorCode : java/lang/Enum {
+	public static final field AdModelUnavailable Lcat/lux/ErrorCode;
 	public static final field AdsUnavailable Lcat/lux/ErrorCode;
 	public static final field CapabilityChanged Lcat/lux/ErrorCode;
 	public static final field CodecUnsupported Lcat/lux/ErrorCode;
