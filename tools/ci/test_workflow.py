@@ -378,7 +378,22 @@ class WorkflowTest(unittest.TestCase):
             " && matrix.id != 'linux-clang'")
         self.assertEqual(evidence["env"]["LUX_ASSET_OFFLINE"], "1")
         self.assertIn("cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON", evidence["run"])
-        self.assertIn(r"ctest --preset debug -R '^conformance\.evidence\.'", evidence["run"])
+        commands = evidence["run"].replace("\\\n", " ")
+        ctest = next(
+            shlex.split(line) for line in commands.splitlines()
+            if line.startswith("ctest --preset debug ")
+        )
+        selection = re.compile(ctest[ctest.index("-R") + 1])
+        self.assertRegex("conformance.evidence.stamped-h264-aac-mp4.play_through", selection)
+        transport_check = next(
+            shlex.split(line) for line in commands.splitlines()
+            if line.startswith("python3 tools/ci/check_required_ctest_results.py ")
+        )
+        for clip in ("stamped-h264-aac-ts", "stamped-vp9-opus-webm"):
+            for transport in ("http", "https"):
+                name = f"conformance.desktop_playback.{clip}.{transport}"
+                self.assertRegex(name, selection)
+                self.assertIn(name, transport_check)
         required_results = evidence["run"].rsplit('if [ "$RUNNER_OS" = "Linux" ]; then', 1)[1]
         self.assertIn('check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/evidence.xml"',
                       required_results)
@@ -1006,6 +1021,17 @@ class AppleWorkflowTest(unittest.TestCase):
         self.assertEqual(convert["if"], "always()")
         self.assertEqual(upload["if"], "always()")
         self.assertEqual(upload["with"]["if-no-files-found"], "error")
+
+    def test_conformance_summary_links_the_successful_upload_after_a_failed_test(self):
+        steps = self.workflow["jobs"]["simulator"]["steps"]
+        upload = next(step for step in steps if step.get("name") == "Upload XCTest results")
+        link = next(step for step in steps if step.get("name") == "Link the conformance result bundle")
+        self.assertLess(steps.index(upload), steps.index(link))
+        upload_id = upload["id"]
+        url = f"steps.{upload_id}.outputs.artifact-url"
+        self.assertEqual(link["if"],
+                         f"!cancelled() && steps.{upload_id}.outcome == 'success' && {url} != ''")
+        self.assertEqual(link["env"]["XCTEST_ARTIFACT_URL"], "${{ " + url + " }}")
 
     def test_summary_job_checks_every_job_against_the_gate(self):
         jobs = self.workflow["jobs"]
