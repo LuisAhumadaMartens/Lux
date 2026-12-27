@@ -114,7 +114,6 @@ export { cmcdEnabled, defineLuxPlayer, SettingsModel };
   const variants = ["single", "threaded"];
   await t.test("the installed engines reference their own source maps", async () => {
     const source = "umbra/c_api/c_api.cc";
-    const sourceContent = await readFile(join(root, source), "utf8");
     const filename = "lux_web_bindings.wasm.map";
     const mappings = [];
     for (const variant of variants) {
@@ -128,15 +127,11 @@ export { cmcdEnabled, defineLuxPlayer, SettingsModel };
       const map = JSON.parse(await readFile(join(engine, filename), "utf8"));
       assert.equal(map.version, 3);
       assert.ok(map.mappings.length > 0);
-      assert.equal(map.sourcesContent.length, map.sources.length);
-      const index = map.sources.indexOf(`lux://source/${source}`);
-      assert.notEqual(index, -1);
-      assert.equal(map.sourcesContent[index], sourceContent);
-      for (const [sourceIndex, url] of map.sources.entries()) {
+      assert.ok(Array.isArray(map.names));
+      assert.equal(Object.hasOwn(map, "sourcesContent"), false);
+      assert.ok(map.sources.includes(`lux://source/${source}`));
+      for (const url of map.sources) {
         assert.match(url, /^lux:\/\/(source|external)\//);
-        if (url.startsWith("lux://external/")) {
-          assert.equal(map.sourcesContent[sourceIndex], null);
-        }
       }
       mappings.push(map.mappings);
     }

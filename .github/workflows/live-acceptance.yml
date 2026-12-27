@@ -179,6 +179,14 @@ jobs:
           test -n "$lux_cli"
           python3 tools/live_acceptance/live_convergence.py "$lux_cli" \
             "$RUNNER_TEMP/live-acceptance/convergence"
+      - name: Check that off-target live playback converges on the mediamtx HLS origins
+        if: ${{ !cancelled() && steps.live-origins.outcome == 'success' }}
+        run: |
+          lux_cli=$(find build/debug -type f -name lux-cli -perm -u+x | head -n 1)
+          test -n "$lux_cli"
+          python3 tools/live_acceptance/live_convergence.py "$lux_cli" \
+            "$RUNNER_TEMP/live-acceptance/convergence-mediamtx" --server mediamtx \
+            --ca-bundle "$RUNNER_TEMP/live-acceptance/servers/tls/server.crt"
       - name: Upload live evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
