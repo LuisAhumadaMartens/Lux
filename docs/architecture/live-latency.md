@@ -231,12 +231,22 @@ python3 tools/live_acceptance/live_convergence.py \
 | `mediamtx-hls-behind` | mediamtx HLS | 4 s | 6 s | `hls.live.start_offset_ms` |
 | `mediamtx-hls-ahead` | mediamtx HLS | 6 s | 3 s | `hls.live.start_offset_ms` |
 | `ll-hls-behind` | mediamtx LL-HLS | 2.5 s | 4.5 s | `hls.live.start_offset_ms` |
-| `ll-hls-ahead` | mediamtx LL-HLS | 3.5 s | 1.5 s | `hls.live.start_offset_ms` |
+| `ll-hls-ahead` | mediamtx LL-HLS | 4.5 s | 1.5 s | `hls.live.start_offset_ms` |
 
-Both mediamtx origins cut a segment at each keyframe of the two-second GOP, so the start stays at least one segment
-off the target wherever it lands in a segment. Playback starts once the media playlist lists four segments that are
-not `EXT-X-GAP`, so every start has the history it reaches back to. Pass `--ca-bundle` with the certificate of the
-low-latency origin.
+Both mediamtx origins cut a segment at each keyframe of the two-second GOP. Playback starts once the media playlist
+lists four segments that are not `EXT-X-GAP`, so every start has the history it reaches back to. Pass `--ca-bundle`
+with the certificate of the low-latency origin.
+
+`hls.live.start_offset_ms` counts from the last complete segment, while the LL-HLS controller measures from the
+partial edge, which can lead it by up to one segment. The LL-HLS starts therefore leave at least 500 ms between the
+join and the target for any lead from 0 to 2 s, and every mediamtx scenario also checks the first `live_latency_us`
+after `playing` against the target: at least 500 ms past it in a `-behind` scenario and short of it in an `-ahead`
+one.
+
+An explicit target also applies when Lux falls back to regular HLS, so the LL-HLS scenarios play through a recording
+proxy in front of the TLS origin, served with the same certificate. It forwards only the origin's playlist and media
+paths with their `session`, `cookieCheck` and `_HLS_*` parameters, and the scenario needs at least 30 part fetches
+and 10 blocking playlist reloads (`_HLS_msn`) from the same playback.
 
 The LL-DASH target is measured from the clock and its start from the edge, which leads the clock by up to the 1.8 s
 `availabilityTimeOffset` of the origin and trails it by up to 0.2 s. The join latency is therefore 3.5 to 5.5 s in

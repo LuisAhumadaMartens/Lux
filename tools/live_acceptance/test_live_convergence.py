@@ -1,9 +1,10 @@
 import unittest
 
 from live_acceptance import CheckFailed
-from live_convergence import (LL_DASH_EDGE_LEAD_MS, MEDIAMTX_READY_SEGMENTS, ORIGINS, SCENARIOS,
-                              START_SETTINGS, check_convergence, first_variant,
-                              published_segments, selected, settings)
+from live_convergence import (LL_DASH_EDGE_LEAD_MS, MEDIAMTX_READY_SEGMENTS, MIN_ENTRY_OFFSET_MS,
+                              ORIGINS, SCENARIOS, START_SETTINGS, check_convergence,
+                              check_entry, check_low_latency_requests, first_variant,
+                              ll_hls_request, published_segments, selected, settings)
 
 SECOND = 1_000_000_000
 
@@ -196,6 +197,67 @@ class ConvergenceTest(unittest.TestCase):
         playlist = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nmain_stream.m3u8?session=a\n"
         self.assertEqual(first_variant(playlist), "main_stream.m3u8?session=a")
         self.assertIsNone(first_variant("#EXTM3U\n"))
+
+    def test_the_join_stays_off_target_wherever_the_partial_edge_is(self):
+        for name, scenario in SCENARIOS.items():
+            if scenario.server != "mediamtx":
+                continue
+            with self.subTest(name=name):
+                nearest = scenario.start_ms
+                farthest = scenario.start_ms + scenario.entry_lead_ms
+                if scenario.behind:
+                    self.assertGreaterEqual(nearest - scenario.target_ms, MIN_ENTRY_OFFSET_MS)
+                else:
+                    self.assertGreaterEqual(scenario.target_ms - farthest, MIN_ENTRY_OFFSET_MS)
+
+    def test_the_observed_entry_must_be_on_the_intended_side(self):
+        ahead = SCENARIOS["ll-hls-ahead"]
+        def joined(latency_ms):
+            return [media(0, "waiting"), {"kind": "live", "t": 0, "live_latency_us": 1},
+                    media(SECOND, "playing"),
+                    {"kind": "live", "t": SECOND, "live_latency_us": latency_ms * 1000}]
+        self.assertEqual(check_entry(ahead, joined(3000)), 3000)
+        with self.assertRaises(CheckFailed) as raised:
+            check_entry(ahead, joined(4200))
+        self.assertIn("ahead of the 4500 ms target", str(raised.exception))
+        behind = SCENARIOS["ll-hls-behind"]
+        self.assertEqual(check_entry(behind, joined(4600)), 4600)
+        with self.assertRaises(CheckFailed) as raised:
+            check_entry(behind, joined(2700))
+        self.assertIn("behind the 2500 ms target", str(raised.exception))
+
+    def test_ll_hls_needs_parts_and_blocking_reloads_from_the_same_session(self):
+        parts = [{"path": f"/live/frame-latency/a_video1_part{n}.mp4", "status": 200}
+                 for n in range(30)]
+        reloads = [{"path": f"/live/frame-latency/video1_stream.m3u8?_HLS_msn={n}&_HLS_part=0",
+                    "status": 200} for n in range(10)]
+        self.assertEqual(check_low_latency_requests(parts + reloads),
+                         {"part_fetches": 30, "blocking_reloads": 10})
+        regular = [{"path": f"/live/frame-latency/a_video1_seg{n}.mp4", "status": 200}
+                   for n in range(60)]
+        with self.assertRaises(CheckFailed) as raised:
+            check_low_latency_requests(regular + reloads)
+        self.assertIn("0 LL-HLS parts", str(raised.exception))
+        with self.assertRaises(CheckFailed) as raised:
+            check_low_latency_requests(parts)
+        self.assertIn("0 blocking playlist reloads", str(raised.exception))
+        failed = [dict(request, status=404) for request in parts]
+        with self.assertRaises(CheckFailed):
+            check_low_latency_requests(failed + reloads)
+
+    def test_the_proxy_forwards_only_origin_paths_and_playlist_parameters(self):
+        self.assertEqual(ll_hls_request("/live/frame-latency/index.m3u8?cookieCheck=1"),
+                         "/live/frame-latency/index.m3u8?cookieCheck=1")
+        self.assertEqual(
+            ll_hls_request("/live/frame-latency/video1_stream.m3u8?_HLS_msn=11&_HLS_part=0"),
+            "/live/frame-latency/video1_stream.m3u8?_HLS_msn=11&_HLS_part=0")
+        for target in ("/live/frame-latency/../secret.m3u8", "/other/index.m3u8",
+                       "/live/frame-latency/index.m3u8?url=http://elsewhere",
+                       "/live/frame-latency/index.m3u8?_HLS_msn=1%0d%0a",
+                       "http://127.0.0.1:8890/live/frame-latency/index.m3u8",
+                       "/live/frame-latency/a.ts"):
+            with self.subTest(target=target):
+                self.assertIsNone(ll_hls_request(target))
 
 
 if __name__ == "__main__":
