@@ -321,13 +321,15 @@ To reproduce the run on a machine with Docker, from the repository root:
 
 ```sh
 docker build --tag lux-dash-validator test/conformance/dash_validator
-docker run --rm --volume "$PWD:/src:ro" lux-dash-validator \
-  python3 -I /src/test/conformance/dash_validator/validate.py
+mkdir -p build/dash-validator
+docker run --rm --volume "$PWD:/src:ro" --volume "$PWD/build/dash-validator:/out" lux-dash-validator \
+  python3 -I /src/test/conformance/dash_validator/validate.py --output /out
 ```
 
 The script generates the fixtures with [`dash_muxer.sh`](generators/dash_muxer.sh) and the FFmpeg of the image
-(8.0.1), serves them over loopback and exits with a failure on any error. Add `--output <directory>` to keep the JSON
-reports. The `DASH-IF validation` workflow runs it when the generator, the script, or the image changes.
+(8.0.1), serves them over loopback, and exits with a failure on any error. It leaves one JSON report for each fixture
+in `build/dash-validator`. The `DASH-IF validation` workflow runs it when the generator, the script, or the image
+changes.
 
 Every MPD is checked against the DASH schema, XLink resolution, and Schematron rules. Media is checked against the
 profile the MPD declares. The validator's own driver does not fetch `SegmentList` or `SegmentBase` media, so the script
