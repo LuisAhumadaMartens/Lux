@@ -93,7 +93,11 @@ Playback errors are written to stderr. Usage errors return 2; a scenario that di
 
 Builds without the desktop UI package retain headless playback and argument inspection; they reject windowed playback.
 
-With `LUX_CONFORMANCE_ASSETS=ON`, the generated frame-numbered H.264 conformance clip also runs headlessly
-from a file URL and through loopback HTTP and HTTPS. These tests check successful exit; the network tests also
-check media requests. They do not check frame presentation. Run them with
-`ctest --preset debug -R '^conformance\.desktop_playback\.frame-numbered-h264-mp4\.(file|http|https)$' --output-on-failure`.
+With `LUX_CONFORMANCE_ASSETS=ON`, the generated frame-numbered MP4, stamped MPEG-TS and stamped WebM clips
+run headlessly from a file URL and through loopback HTTP and HTTPS. These tests check successful exit at the
+end of playback. The network cases also verify that the server received a request for the selected clip.
+
+```sh
+ctest --preset debug --output-on-failure \
+  -R '^conformance\.desktop_playback\.(frame-numbered-h264-mp4|stamped-h264-aac-ts|stamped-vp9-opus-webm)\.(file|http|https)$'
+```
