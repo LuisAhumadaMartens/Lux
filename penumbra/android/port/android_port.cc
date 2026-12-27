@@ -159,7 +159,6 @@ class AndroidPort final : public Port, public PortableAudioConverterProvider {
   AndroidPort& operator=(const AndroidPort&) = delete;
 
   ~AndroidPort() override {
-    static_cast<void>(dependencies_.transport->Stop());
     if (output_->HasWindow()) {
       static_cast<void>(output_->SetWindow(nullptr));
     }

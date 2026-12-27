@@ -126,6 +126,9 @@ class RecordingTransport final : public HttpTransport {
       HttpRequest request,
       std::shared_ptr<HttpTransportCallbacks> callbacks) override {
     static_cast<void>(callbacks);
+    if (log_->stops > 0) {
+      return absl::FailedPreconditionError("transport has stopped");
+    }
     log_->urls.push_back(request.url);
     return std::make_unique<IdleHandle>();
   }
@@ -457,12 +460,18 @@ TEST_F(AndroidPortTest, ReadsHttpThroughTheTransport) {
   EXPECT_THAT(transport_->urls, ElementsAre("https://media.test/clip.mp4"));
 }
 
-TEST_F(AndroidPortTest, StopsTheTransportAndLeavesTheWindowWhenDestroyed) {
+TEST_F(AndroidPortTest, LeavesTheSharedTransportUsableWhenDestroyed) {
   Create();
-  std::string window = "window";
-  ASSERT_TRUE(port_->SetVideoOutput(window.data()).ok());
+  const auto providers = port_->ByteStreamProviders();
+  ASSERT_EQ(providers.size(), 1U);
   port_.reset();
-  EXPECT_EQ(transport_->stops, 1);
+
+  ByteStreamRequest request;
+  request.url = "https://media.test/clip.mp4";
+  auto stream = providers[0]->Open(std::move(request),
+                                   std::make_shared<NullStreamCallbacks>());
+  ASSERT_TRUE(stream.ok()) << stream.status();
+  EXPECT_THAT(transport_->urls, ElementsAre("https://media.test/clip.mp4"));
 }
 
 }
