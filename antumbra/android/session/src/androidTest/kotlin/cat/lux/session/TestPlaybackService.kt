@@ -11,7 +11,13 @@ class TestPlaybackService : LuxPlaybackService() {
         return LuxMediaSession(this, target, Looper.getMainLooper(), null, "service")
     }
 
+    override fun onDestroy() {
+        super.onDestroy()
+        destroyed.add(this)
+    }
+
     internal companion object {
         val services = LinkedBlockingQueue<TestPlaybackService>()
+        val destroyed = LinkedBlockingQueue<TestPlaybackService>()
     }
 }
