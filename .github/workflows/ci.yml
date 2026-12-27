@@ -1466,6 +1466,8 @@ jobs:
           LLVM_PROFILE_FILE: ${{ runner.temp }}/coverage-raw/%m.profraw
           LUX_AD_RESULTS_DIR: ${{ runner.temp }}/reports/ad-results
         run: |
+          ctest --preset debug --show-only=json-v1 -R '^desktop_api_conformance_tests\.' |
+            jq -e '.tests | length > 0' >/dev/null
           if [ "$RUNNER_OS" = "Linux" ]; then
             xvfb-run -a ctest --preset debug --output-junit "$RUNNER_TEMP/reports/junit/debug.xml"
           else

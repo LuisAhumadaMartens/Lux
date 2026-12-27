@@ -1,9 +1,10 @@
 # API conformance suite
 
 Proves that `umbra::player::Player` behaves like `HTMLMediaElement` for the v1 subset
-([ADR-0023](../../docs/adr/0023-public-api-surface-and-media-error.md), issue #100). It has two halves, both
-deterministic ([ADR-0021](../../docs/adr/0021-testing-strategy.md)): every test runs on the fake port with
-the fake clock, so no test sleeps or reads a real clock.
+([ADR-0023](../../docs/adr/0023-public-api-surface-and-media-error.md), issue #100).
+The WPT-derived cases and trace replays use deterministic fake-port fixtures
+([ADR-0021](../../docs/adr/0021-testing-strategy.md)). The desktop suite runs core media events
+against a local file on the headless desktop port.
 
 ## Layout
 
@@ -35,8 +36,8 @@ cmake --workflow --preset debug
 ctest --preset debug -L api_conformance
 ```
 
-The label `api_conformance` selects the GoogleTest binary and the two index checks; `fake_port` marks the tests that run
-on the fake port. #65 is expected to define the shared label set, which will replace these two plain ctest labels.
+The label `api_conformance` selects both API conformance suites and the index checks. The `fake_port` label
+selects the existing portable suite.
 
 The table in [HTMLMediaElement conformance](../../docs/reference/html-media-element-conformance.md) is generated from
 `umbra/player/conformance.toml`. Its rows name these tests, so the coverage figures at the top of that page come from
@@ -194,8 +195,20 @@ run `python3 tools/apple/ad_timeline_cases.py`, and the `swift_ad_timeline_cases
 
 ## Desktop port
 
-The issue asks for a headless desktop run as well. The public `Player::Create` builds a player on an unavailable port
-factory today, because the desktop port has no player factory yet, so a load fails with `MEDIA_ERR_SRC_NOT_SUPPORTED`.
-The `WptPublicPlayer` tests run the cases that need no media (initial values, the empty-`src` error, rejected setter
-values) against that public player. The full run on the desktop port, including the three `deferred` rows, follows when
-the desktop port can play media.
+The native Linux and macOS CI jobs run `desktop_api_conformance_tests` alongside the fake-port suite.
+The desktop cases use the public player API, the headless desktop port and the generated
+`video_120fps.mp4` fixture. The fixture contains two seconds of video.
+A controlled playback clock lets the tests advance media time without wall-clock sleeps.
+
+| Desktop case | Related fake-port coverage |
+|--------------|----------------------------|
+| `LoadReportsDurationAndReadyStates` | `load-to-canplaythrough.trace` |
+| `PlayAdvancesTimeAndPauseHoldsIt` | `play-then-pause.trace` |
+| `PausedSeekUpdatesTimeBeforeSeeked` | `WptSeekingSeekToCurrentTime.FiresSeekingTimeupdateSeekedInOrder` |
+| `MissingLocalFileReportsPublicMediaError` | `open-failure-rejects-the-pending-play.trace` |
+
+Use the CTest name filter to run the desktop cases on their own.
+
+```sh
+ctest --preset debug -R '^desktop_api_conformance_tests\.' --no-tests=error
+```
