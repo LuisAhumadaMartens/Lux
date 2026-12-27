@@ -640,7 +640,7 @@ budgets:
     owner: LuisAhumadaMartens
     gate: ci
     source: artifact-size:web-sdk
-    baseline: 4001700
+    baseline: 4005323
     baselined: "2026-12-27"
     limit: 4250000
     enforced_by: .github/workflows/ci.yml
