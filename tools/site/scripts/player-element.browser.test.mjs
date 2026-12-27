@@ -1725,10 +1725,10 @@ for (const [device, pointer, width, height, setting, input, expected] of [
         const matchMedia = window.matchMedia.bind(window);
         window.matchMedia = (query) => {
           if (query === "(pointer: coarse)") {
-            return { matches: pointer === "coarse" };
+            return Object.assign(new EventTarget(), { matches: pointer === "coarse" });
           }
           if (query === "(any-pointer: none)") {
-            return { matches: pointer === "none" };
+            return Object.assign(new EventTarget(), { matches: pointer === "none" });
           }
           return matchMedia(query);
         };
