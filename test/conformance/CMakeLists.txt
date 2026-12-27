@@ -40,7 +40,7 @@ foreach(_id IN LISTS LUX_CONFORMANCE_ASSET_IDS)
 endforeach()
 
 if((LUX_CONFORMANCE_ASSETS OR LUX_SANITIZER STREQUAL "address")
-    AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
+    AND LUX_FFMPEG_PATENT_DECODERS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
     AND CMAKE_SYSTEM_NAME MATCHES "^(Linux|Darwin)$")
   lux_add_test(NAME conformance.desktop_playback.hls-aes128-wrong-key
     COMMAND "${Python3_EXECUTABLE}"
