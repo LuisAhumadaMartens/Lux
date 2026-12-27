@@ -2548,6 +2548,57 @@ test("the player text uses the font of the host page with the default token", as
   });
 });
 
+test("a font resize updates the clock after ResizeObserver delivery", async () => {
+  await withPlayer({}, {
+    settings: defaults,
+    state: playing,
+    init: () => {
+      const NativeResizeObserver = globalThis.ResizeObserver;
+      const clockResize = { deliveries: 0, writes: 0 };
+      globalThis.clockResize = clockResize;
+      globalThis.ResizeObserver = class extends NativeResizeObserver {
+        constructor(callback) {
+          super((entries, observer) => {
+            const probe = entries.find(({ target }) => target.matches(".time-probe"));
+            const time = probe?.target.getRootNode().querySelector(".time");
+            const before = time?.firstChild;
+            callback(entries, observer);
+            if (time) {
+              clockResize.deliveries += 1;
+              if (time.firstChild !== before) clockResize.writes += 1;
+            }
+          });
+        }
+      };
+    },
+  }, async (page) => {
+    await useFont(page, [
+      fontFace("Tabular Clock", "/inter.ttf"),
+      fontFace("Proportional Clock", "/inter-without-tnum.ttf"),
+      'body { font-family: "Tabular Clock", serif; }',
+    ].join("\n"));
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const deliveries = await fixture(page, async ({ element }) => {
+      await document.fonts.load('16px "Tabular Clock"');
+      await document.fonts.load('16px "Proportional Clock"');
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      globalThis.clockResize.previous = element.shadowRoot.querySelector(".time").firstChild;
+      const before = globalThis.clockResize.deliveries;
+      document.body.style.fontFamily = '"Proportional Clock", serif';
+      return before;
+    });
+    await page.waitForFunction((before) => {
+      const { clockResize, fixture: { element } } = globalThis;
+      return clockResize.deliveries > before
+        && element.shadowRoot.querySelector(".time").firstChild !== clockResize.previous;
+    }, deliveries);
+    await page.locator("lux-player .time .digit").first().waitFor();
+    assert.equal(await page.evaluate(() => globalThis.clockResize.writes), 0);
+    assert.deepEqual(errors, []);
+  });
+});
+
 for (const [name, url] of [["with", "/inter.ttf"], ["without", "/inter-without-tnum.ttf"]]) {
   test(`the time display keeps its width from 0:00 to 59:59 with a font ${name} tabular figures`, async () => {
     await withPlayer({}, { settings: defaults, state: { ...playing, duration: 3600 }, sections: { duration: 3_600_000_000 } }, async (page) => {

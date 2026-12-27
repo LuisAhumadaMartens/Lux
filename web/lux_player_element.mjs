@@ -1041,6 +1041,7 @@ export class LuxPlayerElement extends HTMLElement {
   #timeCells = null;
   #timeProbe = null;
   #timeObserver = null;
+  #timeFrame = null;
   #themeLayout = null;
   #themeSheet = null;
   #themeFonts = new ThemeFonts();
@@ -1095,7 +1096,14 @@ export class LuxPlayerElement extends HTMLElement {
     this.#syncPlayheadLoop();
     this.#render();
     this.#remeasureTimeCells();
-    this.#timeObserver = new ResizeObserver(() => this.#remeasureTimeCells());
+    this.#timeObserver = new ResizeObserver(() => {
+      if (this.#timeFrame === null) {
+        this.#timeFrame = globalThis.requestAnimationFrame(() => {
+          this.#timeFrame = null;
+          this.#remeasureTimeCells();
+        });
+      }
+    });
     this.#timeObserver.observe(this.#timeProbe);
   }
 
@@ -1103,6 +1111,10 @@ export class LuxPlayerElement extends HTMLElement {
     this.#connected = false;
     this.#timeObserver?.disconnect();
     this.#timeObserver = null;
+    if (this.#timeFrame !== null) {
+      globalThis.cancelAnimationFrame(this.#timeFrame);
+      this.#timeFrame = null;
+    }
     this.#syncInheritedFontWatch();
     this.#themeFonts.suspend();
     this.#unwatchEnvironment();
