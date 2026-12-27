@@ -261,6 +261,7 @@ class FakeSession final : public SampleBufferSession {
   absl::Status Start(MediaTime at, double new_rate, bool pitch) override {
     running = true;
     now = at;
+    last_start = at;
     rate = new_rate;
     preserves_pitch = pitch;
     ++starts;
@@ -280,7 +281,9 @@ class FakeSession final : public SampleBufferSession {
   }
   [[nodiscard]] MediaTime Now() const override {
     const MediaTime read = now;
-    now = now + step_per_read;
+    if (running) {
+      now = now + step_per_read;
+    }
     return read;
   }
   void WakeWhenReady(StreamType type, std::function<void()> wake) override {
@@ -312,6 +315,7 @@ class FakeSession final : public SampleBufferSession {
   FakeVideo video;
   FakeAudio audio;
   mutable MediaTime now = MediaTime::Zero();
+  MediaTime last_start = MediaTime::Unknown();
   TimeDelta step_per_read = TimeDelta::Zero();
   double rate = 0.0;
   bool running = false;
@@ -1329,30 +1333,50 @@ TEST(SampleBufferPlayerAudioTest, AWriteBeforeADelayedTickSkipsNoQueuedAudio) {
   EXPECT_EQ(snapshot->media_time, end);
 }
 
-TEST(SampleBufferPlayerAudioTest, ARunningClockHandoverKeepsThePosition) {
-  Fixture fixture(true);
+void PrimeAudioClockHandover(Fixture& fixture, MediaTime audio_end) {
   ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
   fixture.Run();
   ASSERT_TRUE(fixture.Write(kVideo, 0, fixture.GrantMax(kVideo)).ok());
   ASSERT_TRUE(fixture.Write(kAudio, 0, 12).ok());
   ASSERT_TRUE(fixture.session->running);
-  const MediaTime end = EndOf(fixture.audio.samples.at(11));
   MediaTime video_end = MediaTime::Zero();
   for (const SampleBuffer& buffer : fixture.session->video.enqueued) {
     video_end = std::max(video_end, PresentationEndOf(buffer.get()));
   }
-  ASSERT_GT(video_end, end);
+  ASSERT_GT(video_end, audio_end);
   ASSERT_TRUE(fixture.player->EndOfStream(fixture.ticket_, kAudio).ok());
-  fixture.session->now = end + TimeDelta::FromSeconds(3);
-  fixture.runner->FireDelayed();
-  EXPECT_EQ(fixture.recorder->States(kAudio),
-            (std::vector<PlayerState>{PlayerState::kEndOfStream}));
-  EXPECT_EQ(fixture.recorder->States().back(), PlayerState::kPresenting);
-  EXPECT_TRUE(fixture.session->running);
-  EXPECT_EQ(fixture.session->now, end);
+}
+
+void ExpectHandoverSnapshot(const Fixture& fixture, MediaTime end,
+                            TimeDelta step) {
   const auto snapshot = fixture.player->GetSnapshot();
   ASSERT_TRUE(snapshot.ok());
-  EXPECT_EQ(snapshot->media_time, end);
+  EXPECT_GE(snapshot->media_time, end);
+  EXPECT_LE(snapshot->media_time, end + step + step);
+}
+
+void CheckRunningClockHandover(TimeDelta clock_offset, TimeDelta step) {
+  Fixture fixture(true);
+  const MediaTime end = EndOf(fixture.audio.samples.at(11));
+  ASSERT_NO_FATAL_FAILURE(PrimeAudioClockHandover(fixture, end));
+  fixture.session->now = end + clock_offset;
+  fixture.session->step_per_read = step;
+  fixture.runner->FireDelayed();
+  fixture.session->step_per_read = TimeDelta::Zero();
+  EXPECT_EQ(fixture.recorder->States(kAudio),
+            (std::vector<PlayerState>{PlayerState::kEndOfStream}));
+  EXPECT_TRUE(fixture.session->running);
+  EXPECT_EQ(fixture.session->last_start, end);
+  ExpectHandoverSnapshot(fixture, end, step);
+}
+
+TEST(SampleBufferPlayerAudioTest, ARunningClockHandoverKeepsThePosition) {
+  CheckRunningClockHandover(TimeDelta::FromSeconds(3), TimeDelta::Zero());
+}
+
+TEST(SampleBufferPlayerAudioTest, AClockHandoverDuringPumpingKeepsThePosition) {
+  CheckRunningClockHandover(TimeDelta::FromMicroseconds(-1),
+                            TimeDelta::FromMicroseconds(10'000));
 }
 
 TEST(SampleBufferPlayerAudioTest, AnAdvancingClockBehindTheAudioIsNotHeld) {

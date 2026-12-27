@@ -645,11 +645,6 @@ class Core final : public std::enable_shared_from_this<Core> {
 
   [[nodiscard]] MediaTime Clock() const { return ClockAt(session_->Now()); }
 
-  [[nodiscard]] bool ClockOverran() const {
-    const MediaTime now = session_->Now();
-    return now.is_finite() && now > ClockAt(now);
-  }
-
   [[nodiscard]] MediaTime ClockAt(MediaTime now) const {
     if (!now.is_finite()) {
       return position_;
@@ -690,9 +685,8 @@ class Core final : public std::enable_shared_from_this<Core> {
     if (running) {
       const double rate = controller_.Rate();
       if (!clock_started_) {
-        const MediaTime at = Clock();
         if (const absl::Status status =
-                session_->Start(at, rate, preserves_pitch_);
+                session_->Start(position_, rate, preserves_pitch_);
             !status.ok()) {
           Fail(status);
           return;
@@ -718,11 +712,22 @@ class Core final : public std::enable_shared_from_this<Core> {
     }
   }
 
-  void Rewind() {
+  void Rewind(MediaTime at) {
     if (session_->Audio() != nullptr) {
       session_->Audio()->Flush();
     }
-    ApplyClock(false);
+    session_->Hold(at);
+    position_ = at;
+    clock_started_ = false;
+  }
+
+  MediaTime ClockForPump() {
+    const MediaTime raw_now = session_->Now();
+    const MediaTime now = ClockAt(raw_now);
+    if (clock_started_ && raw_now.is_finite() && raw_now > now) {
+      Rewind(now);
+    }
+    return now;
   }
 
   void PostUpdate() {
@@ -748,10 +753,7 @@ class Core final : public std::enable_shared_from_this<Core> {
       ApplyClock(false);
       return;
     }
-    if (clock_started_ && ClockOverran()) {
-      Rewind();
-    }
-    const MediaTime now = Clock();
+    const MediaTime now = ClockForPump();
     if (feed_ != nullptr) {
       if (const absl::Status status = feed_->Pump(now);
           !status.ok() &&
@@ -771,13 +773,19 @@ class Core final : public std::enable_shared_from_this<Core> {
         return;
       }
     }
-    position_ = Clock();
+    if (clock_started_) {
+      position_ = Clock();
+    }
     std::vector<StreamOutputLevel> levels;
     levels.reserve(tracks_.size());
     for (Track& track : tracks_) {
       levels.push_back(LevelOf(track, position_));
     }
+    const auto master = controller_.MasterTrack();
     const PresentationDecision decision = controller_.Update(levels);
+    if (clock_started_ && master != controller_.MasterTrack()) {
+      Rewind(position_);
+    }
     for (const StateChanged& event : decision.events) {
       static_cast<void>(Deliver({.ticket = ticket_, .detail = event}));
     }

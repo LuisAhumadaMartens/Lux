@@ -111,6 +111,7 @@ player keeps the end of the last sample that left the staging list, and reports 
 the synchroniser past that end, it flushes the audio renderer and holds the synchroniser there before anything else,
 and the controller then decides whether the clock runs again. Samples that were still staged therefore play from the
 held position, and a handover from audio to video starts where the audio ended.
+If audio ends during a pump pass, the player holds at that same position before starting the video clock.
 
 The flush loses nothing, because every sample in the audio renderer ends at or before the held position. It is needed
 because the synchroniser of an audio renderer that kept its queue can return to its old timeline when it starts again,
