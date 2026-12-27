@@ -39,9 +39,11 @@ struct Planar {
     buffer.sample_rate = sample_rate;
     buffer.channel_count = static_cast<int32_t>(channels.size());
     buffer.format = SampleFormat::kF32Planar;
-    for (size_t channel = 0; channel < channels.size(); ++channel) {
+    size_t channel = 0;
+    for (const auto& samples : channels) {
       buffer.planes.at(channel) =
-          reinterpret_cast<const uint8_t*>(channels[channel].data());
+          reinterpret_cast<const uint8_t*>(samples.data());
+      ++channel;
     }
     return buffer;
   }
