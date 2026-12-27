@@ -623,6 +623,9 @@ add_test(NAME conformance_desktop_playback_unittests
 add_test(NAME conformance_dash_playback_unittests
   COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_dash_playback.py")
+add_test(NAME conformance_dash_validator_unittests
+  COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+    -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_dash_validator.py")
 add_test(NAME conformance_remote_quality_switch_unittests
   COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_remote_quality_switch.py")

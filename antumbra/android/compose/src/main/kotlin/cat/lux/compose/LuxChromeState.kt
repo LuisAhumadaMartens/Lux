@@ -14,6 +14,7 @@ import cat.lux.core.LuxUiFocus
 import cat.lux.core.LuxUiMenu
 import cat.lux.core.LuxUiModes
 import cat.lux.core.LuxUiSeekBar
+import cat.lux.settings.LuxSettings
 
 public class LuxChromeState(
     public val controls: State<LuxUiControls>,
@@ -25,7 +26,9 @@ public class LuxChromeState(
     public val nowUs: () -> Long,
     public val send: (intent: LuxUiIntent, argument: Int, value: Double) -> Unit,
     public val dispatchKey: (key: String) -> Boolean,
-)
+) {
+    internal var seekTapPolicy: () -> LuxSeekTapPolicy = { LuxSeekTapPolicy() }
+}
 
 @Composable
 public fun rememberLuxChromeState(ui: LuxUi): LuxChromeState =
@@ -51,6 +54,16 @@ public fun rememberLuxChromeState(ui: LuxUi): LuxChromeState =
                     }
                 },
                 dispatchKey = { name -> !ui.isClosed && ui.dispatchKey(name) },
-            )
+            ).also { state -> state.seekTapPolicy = { readSeekTapPolicy(ui) } }
         }
+    }
+
+private fun readSeekTapPolicy(ui: LuxUi): LuxSeekTapPolicy =
+    if (ui.isClosed) {
+        LuxSeekTapPolicy(enabled = false)
+    } else {
+        LuxSeekTapPolicy(
+            enabled = ui.getSetting(LuxSettings.UI_DOUBLE_TAP_SEEK_ENABLED),
+            devices = ui.getSetting(LuxSettings.UI_DOUBLE_TAP_SEEK_DEVICES),
+        )
     }

@@ -2,7 +2,13 @@ package cat.lux.session
 
 import android.app.Activity
 import android.app.PictureInPictureParams
+import android.content.Context
 import android.content.res.Configuration
+import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
 import androidx.test.platform.app.InstrumentationRegistry
 import cat.lux.core.LuxPlaybackState
 import cat.lux.core.LuxSettingKey
@@ -20,6 +26,30 @@ internal fun <T> onMain(block: () -> T): T {
     InstrumentationRegistry.getInstrumentation().runOnMainSync { outcome = runCatching(block) }
     return outcome!!.getOrThrow()
 }
+
+internal fun connect(context: Context, token: SessionToken): MediaController =
+    MediaController.Builder(context, token)
+        .setApplicationLooper(Looper.getMainLooper())
+        .buildAsync()
+        .get(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+
+internal fun shell(command: String) {
+    val output = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
+    ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }
+}
+
+internal fun leaveTheApplication() = shell("input keyevent KEYCODE_HOME")
+
+internal fun <T : Any> eventually(description: String, probe: () -> T?): T {
+    val deadline = SystemClock.elapsedRealtime() + TimeUnit.SECONDS.toMillis(TIMEOUT_SECONDS)
+    while (true) {
+        probe()?.let { return it }
+        check(SystemClock.elapsedRealtime() < deadline) { "No $description in $TIMEOUT_SECONDS seconds" }
+        SystemClock.sleep(POLL_MILLIS)
+    }
+}
+
+private const val POLL_MILLIS = 50L
 
 internal fun <T : Any> LinkedBlockingQueue<T>.next(): T =
     checkNotNull(poll(TIMEOUT_SECONDS, TimeUnit.SECONDS)) { "Nothing arrived in $TIMEOUT_SECONDS seconds" }
@@ -53,10 +83,21 @@ class TestActivity : Activity() {
         modes.add(isInPictureInPictureMode to newConfig.screenWidthDp.toDouble() / newConfig.screenHeightDp)
     }
 
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        controller?.onUserLeaveHint()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        stops.add(this)
+    }
+
     internal var controller: LuxPictureInPicture? = null
 
     internal companion object {
         val modes = LinkedBlockingQueue<Pair<Boolean, Double>>()
+        val stops = LinkedBlockingQueue<Activity>()
     }
 }
 
