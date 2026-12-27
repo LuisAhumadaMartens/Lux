@@ -117,9 +117,11 @@ official themes, and the rest is the code that reads it.
 
 The Brotli limits are back at 826000 bytes, because the web bindings and every library that they link are now built
 without [exception support](#exception-support). On macOS arm64 with Emscripten 6.0.13 this took the single-threaded
-module to 816189 Brotli bytes and the threaded module from 839321 to 818121. The tarball limit stays at 5600000 bytes:
-most of the package is the two source maps and the Lux sources that each of them carries, so it grows with the source
-whatever the modules weigh.
+module to 816189 Brotli bytes and the threaded module from 839321 to 818121.
+
+The two source maps in the npm tarball retain source paths and line mappings. Removing their embedded source text
+reduced the package size. The Linux x64 Wasm CI job enforces the 4,250,000-byte
+[tarball limit](performance-budgets.md#web-sdk-tarball-size).
 
 ## Exception support
 

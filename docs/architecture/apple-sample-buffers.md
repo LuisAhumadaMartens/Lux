@@ -233,6 +233,10 @@ ctest --preset apple-ios-simulator-tests
 than one booted, pass the identifier of the one to use when configuring, as
 `-DCMAKE_CROSSCOMPILING_EMULATOR="xcrun;simctl;spawn;<identifier>"`.
 
+The sample app's iPhone smoke tests also play a loopback HLS stream through the sample-buffer
+pipeline. They press Home and return to the app, then check that the original playback session advances
+in the foreground.
+
 ## Not covered yet
 
 The `file` scheme, the software fallback for AV1 and the runs on the

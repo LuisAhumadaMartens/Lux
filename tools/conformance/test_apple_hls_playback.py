@@ -208,9 +208,82 @@ class ExitStatus(unittest.TestCase):
         self.assertEqual(self.run_main({}, assets.AssetError("404")), 1)
 
     def test_apple_masters_are_manifest_entries(self):
-        ids = (*apple_hls_playback.APPLE_MASTERS, apple_hls_playback.SWITCH_MASTER)
+        ids = apple_hls_playback.FULL_MASTERS
         entries = manifest.select(manifest.load()["entries"], ids=ids, kinds=("remote",))
         self.assertEqual(sorted(entry["id"] for entry in entries), sorted(ids))
+
+
+class FullPlayback(unittest.TestCase):
+    @staticmethod
+    def log(*, ended=True, switch=True, alternate=True, early_tail=False,
+            end_us=apple_hls_playback.BASIC_DURATION_US):
+        rows = [
+            ("port_attached", {"port_api": 1}),
+            ("media_event", {"event": "playing", "current_time_us": 0}),
+            ("rendition", {"track": 1, "index": 0, "pts_us": 0}),
+            ("video_presented", {"track": 1, "pts_us": 0}),
+            ("audio_rendered", {"track": 2, "pts_us": 0, "duration_us": 20_000}),
+            ("rendition", {"track": 2, "index": 1, "pts_us": 4_000_000}),
+            ("video_presented", {"track": 1, "pts_us": 7_000_000}),
+            ("audio_rendered", {"track": 2, "pts_us": 7_000_000, "duration_us": 20_000}),
+            ("audio_rendered", {"track": 2, "pts_us": 14_900_000, "duration_us": 20_000}),
+            ("video_presented", {"track": 1, "pts_us": 14_900_000}),
+            ("rendition", {"track": 1, "index": int(switch), "pts_us": 15_000_000}),
+            ("video_presented", {"track": 1, "pts_us": 15_000_000}),
+            ("rendition", {"track": 2, "index": int(alternate), "pts_us": 15_000_000}),
+            ("audio_rendered", {"track": 2, "pts_us": 15_000_000, "duration_us": 20_000}),
+            ("audio_rendered", {"track": 2, "pts_us": end_us - 20_000, "duration_us": 20_000}),
+        ]
+        if not early_tail:
+            rows.append(("video_presented", {"track": 1, "pts_us": end_us - 20_000}))
+        if ended:
+            rows.append(("media_event", {"event": "ended", "current_time_us": end_us}))
+        return "\n".join([json.dumps({"kind": "header", "schema": 1, "producer": "test"}),
+                          *(record(kind, time, **fields)
+                            for time, (kind, fields) in enumerate(rows, 1))])
+
+    def verify(self, **options):
+        expectation = evidence.read_expectation(
+            apple_hls_playback.EXPECTATION.read_text(encoding="utf-8"))
+        return apple_hls_playback.check_full_playback(
+            evidence.read_log(self.log(**options)), apple_hls_playback.SWITCH_MASTER,
+            expectation, check.load_checks())
+
+    def test_records_a_rendered_switch_and_natural_end(self):
+        result = self.verify()
+        self.assertEqual(result["ended_us"], apple_hls_playback.BASIC_DURATION_US)
+        self.assertEqual(result["video_switches"],
+                         [{"at_us": 15_000_000, "from": 0, "to": 1, "alternate_audio": [1]}])
+
+    def test_rejects_incomplete_playback_and_unobserved_switches(self):
+        for options, message in (({"ended": False}, "never reaches ended"),
+                                 ({"end_us": 20_000_000}, "outside the expected"),
+                                 ({"end_us": 1_802_000_000}, "outside the expected"),
+                                 ({"switch": False}, "no automatic video rendition change"),
+                                 ({"alternate": False}, "no alternate audio reached"),
+                                 ({"early_tail": True}, "video output stopped")):
+            with self.subTest(options=options), self.assertRaisesRegex(assets.AssetError, message):
+                self.verify(**options)
+
+    def test_keeps_evidence_and_result_after_timeout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = pathlib.Path(directory)
+
+            def time_out(command, **_):
+                self.assertEqual(command[-1], BASE)
+                pathlib.Path(command[command.index("--evidence") + 1]).write_text(self.log())
+                raise apple_hls_playback.subprocess.TimeoutExpired(command, 1)
+
+            with mock.patch.object(apple_hls_playback.subprocess, "run", side_effect=time_out), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                status = apple_hls_playback.play_full_master(
+                    pathlib.Path("lux-cli"), BASE, apple_hls_playback.SWITCH_MASTER, output)
+            self.assertEqual(status, 1)
+            self.assertTrue((output / "play.jsonl").exists())
+            self.assertEqual(json.loads((output / "result.json").read_text())["status"], "failed")
+            steps = json.loads((output / "scenario.json").read_text())["steps"]
+            self.assertEqual(steps[-1]["index"], "auto")
+            self.assertNotIn("quit", [step["do"] for step in steps])
 
 
 class BipBopSwitch(unittest.TestCase):

@@ -63,3 +63,20 @@ gtest_discover_tests(umbra_api_conformance_tests
   TEST_PREFIX "umbra_api_conformance_tests."
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 300 LABELS "api_conformance;fake_port")
+
+if(LUX_PORT STREQUAL "desktop")
+  add_executable(desktop_api_conformance_tests desktop_media_elements_test.cc)
+  target_include_directories(desktop_api_conformance_tests PRIVATE
+    "${PROJECT_SOURCE_DIR}/antumbra/apps/lux-cli")
+  target_compile_definitions(desktop_api_conformance_tests PRIVATE
+    "LUX_DECODE_FIXTURE_DIR=\"${PROJECT_SOURCE_DIR}/test/fixtures/decode\"")
+  target_link_libraries(desktop_api_conformance_tests PRIVATE
+    lux_test::api_conformance penumbra::desktop_port umbra::source
+    GTest::gmock_main)
+  lux_target_options(desktop_api_conformance_tests)
+  lux_disable_exceptions(desktop_api_conformance_tests)
+  gtest_discover_tests(desktop_api_conformance_tests
+    TEST_PREFIX "desktop_api_conformance_tests."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES TIMEOUT 90 LABELS "api_conformance;conformance")
+endif()

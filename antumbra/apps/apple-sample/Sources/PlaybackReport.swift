@@ -7,6 +7,7 @@ struct PlaybackReport: Codable, Equatable {
     }
 
     var stream: String
+    var sessionID = UUID()
     var state = State.loading
     var readyState: UInt32 = 0
     var position = 0.0
@@ -16,6 +17,7 @@ struct PlaybackReport: Codable, Equatable {
     var audio = ""
     var captions = ""
     var video = false
+    var usesSampleBuffers = false
     var error = ""
 
     @MainActor

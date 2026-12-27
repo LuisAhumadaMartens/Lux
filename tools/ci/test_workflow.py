@@ -111,7 +111,11 @@ class WorkflowTest(unittest.TestCase):
                          set(jobs) - {"ci-ok", "conformance-dashboard", "coverage", "deploy", "demo-smoke",
                                       "duplicate-schedule"})
         step = gate["steps"][-1]
-        self.assertEqual(step["env"], {"CI_NEEDS": "${{ toJSON(needs) }}"})
+        self.assertEqual(step["env"], {"CI_NEEDS": "${{ toJSON(needs) }}",
+                                       "KNOWN_MAIN_FAILURES": "${{ steps.main.outputs.failures }}"})
+        main = gate["steps"][-2]
+        self.assertEqual(main["if"], "github.event_name == 'pull_request'")
+        self.assertEqual(gate["permissions"], {"actions": "read", "contents": "read"})
         self.assertEqual(step["run"], "python3 tools/ci/require_ci_jobs.py")
 
         full = "needs.changes.outputs.full_ci == 'true'"
@@ -378,7 +382,22 @@ class WorkflowTest(unittest.TestCase):
             " && matrix.id != 'linux-clang'")
         self.assertEqual(evidence["env"]["LUX_ASSET_OFFLINE"], "1")
         self.assertIn("cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON", evidence["run"])
-        self.assertIn(r"ctest --preset debug -R '^conformance\.evidence\.'", evidence["run"])
+        commands = evidence["run"].replace("\\\n", " ")
+        ctest = next(
+            shlex.split(line) for line in commands.splitlines()
+            if line.startswith("ctest --preset debug ")
+        )
+        selection = re.compile(ctest[ctest.index("-R") + 1])
+        self.assertRegex("conformance.evidence.stamped-h264-aac-mp4.play_through", selection)
+        transport_check = next(
+            shlex.split(line) for line in commands.splitlines()
+            if line.startswith("python3 tools/ci/check_required_ctest_results.py ")
+        )
+        for clip in ("stamped-h264-aac-ts", "stamped-vp9-opus-webm"):
+            for transport in ("http", "https"):
+                name = f"conformance.desktop_playback.{clip}.{transport}"
+                self.assertRegex(name, selection)
+                self.assertIn(name, transport_check)
         required_results = evidence["run"].rsplit('if [ "$RUNNER_OS" = "Linux" ]; then', 1)[1]
         self.assertIn('check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/evidence.xml"',
                       required_results)
@@ -480,8 +499,30 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("conformance-remote", jobs["ci-ok"]["needs"])
         self.assertNotIn("conformance-remote", FOUNDATION_JOBS)
         commands = [step.get("run", "") for step in remote["steps"]]
-        self.assertIn("python3 tools/conformance/assets.py probe", commands)
+        self.assertIn("python3 tools/conformance/assets.py probe --exclude-remote-hls", commands)
         self.assertTrue(any("fetch --kind download" in command for command in commands))
+
+    def test_published_hls_availability_and_playback_run_outside_ci_ok(self):
+        _, workflow = load("apple-hls.yml")
+        self.assertEqual(set(workflow["on"]), {"schedule", "workflow_dispatch"})
+        availability = workflow["jobs"]["availability"]
+        playback = workflow["jobs"]["playback"]
+        self.assertNotIn("needs", playback)
+        self.assertNotIn("continue-on-error", availability)
+        report = next(step for step in availability["steps"] if step["name"] == "Report availability")
+        self.assertEqual(report["shell"], "bash")
+        self.assertNotIn("continue-on-error", report)
+        self.assertIn("python3 tools/conformance/assets.py probe --kind remote --tags hls",
+                      report["run"])
+        self.assertIn('tee -a "$GITHUB_STEP_SUMMARY"', report["run"])
+        self.assertTrue(any("ctest --preset release -R '^conformance[.]apple_hls[.]'" in step.get("run", "")
+                            for step in playback["steps"]))
+        conformance = self.workflow["jobs"]["conformance"]
+        self.assertIn("conformance", self.workflow["jobs"]["ci-ok"]["needs"])
+        generated = next(step for step in conformance["steps"]
+                         if step["name"] == "Generate and verify synthetic clips offline")
+        self.assertEqual(generated["env"]["LUX_ASSET_OFFLINE"], "1")
+        self.assertIn("fetch --tags generated", generated["run"])
 
     def test_licence_inventory_covers_each_supported_native_triplet(self):
         job = self.workflow["jobs"]["licence"]
@@ -873,14 +914,22 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn(size_check, pack)
         self.assertLess(pack.index("tools/web/pack-sdk.mjs"), pack.index(size_check))
         self.assertLess(pack.index(size_check), pack.index("LUX_WEB_SDK_TARBALL"))
-        webkit = steps["Install WebKit for the ambient fill check"]
+        webkit = steps["Prepare WebKit and FFmpeg for the cadence checks"]
         self.assertEqual(webkit["if"], "${{ !cancelled() && steps.chromium.outcome == 'success' && "
-                         "(env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.ambient_fill == 'true') }}")
+                         "(env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.ambient_fill == 'true' || "
+                         "needs.changes.outputs.theme_animation == 'true') }}")
         ambient = "Test the ambient fill in Chromium and WebKit"
-        self.assertEqual(steps[ambient]["if"], "${{ !cancelled() && steps.ambient_webkit.outcome == 'success' }}")
+        self.assertEqual(steps[ambient]["if"], "${{ !cancelled() && steps.browser_cadence.outcome == 'success' && "
+                         "(env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.ambient_fill == 'true') }}")
         self.assertEqual(steps[ambient]["env"]["LUX_AMBIENT_CADENCE"], "1")
+        animation = "Test theme animations in Chromium and WebKit"
+        self.assertEqual(steps[animation]["env"]["LUX_THEME_ANIMATION_CADENCE"], "1")
+        self.assertEqual(steps[animation]["if"],
+                         "${{ !cancelled() && steps.browser_cadence.outcome == 'success' && "
+                         "steps.wasm_build.outcome == 'success' && "
+                         "(env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.theme_animation == 'true') }}")
         for name in names[names.index(conformance) + 1:]:
-            if name != ambient:
+            if name not in (ambient, animation):
                 self.assertEqual(steps[name]["if"], "env.WASM_CONFORMANCE == 'true'")
 
     def test_pages_workflow_is_called_with_only_the_tokens_it_needs(self):
@@ -1006,6 +1055,17 @@ class AppleWorkflowTest(unittest.TestCase):
         self.assertEqual(convert["if"], "always()")
         self.assertEqual(upload["if"], "always()")
         self.assertEqual(upload["with"]["if-no-files-found"], "error")
+
+    def test_conformance_summary_links_the_successful_upload_after_a_failed_test(self):
+        steps = self.workflow["jobs"]["simulator"]["steps"]
+        upload = next(step for step in steps if step.get("name") == "Upload XCTest results")
+        link = next(step for step in steps if step.get("name") == "Link the conformance result bundle")
+        self.assertLess(steps.index(upload), steps.index(link))
+        upload_id = upload["id"]
+        url = f"steps.{upload_id}.outputs.artifact-url"
+        self.assertEqual(link["if"],
+                         f"!cancelled() && steps.{upload_id}.outcome == 'success' && {url} != ''")
+        self.assertEqual(link["env"]["XCTEST_ARTIFACT_URL"], "${{ " + url + " }}")
 
     def test_summary_job_checks_every_job_against_the_gate(self):
         jobs = self.workflow["jobs"]
@@ -2003,6 +2063,15 @@ class LiveAcceptanceWorkflowTest(unittest.TestCase):
         self.assertIn("$RUNNER_TEMP/live-acceptance/convergence", convergence["run"])
         self.assertEqual(convergence["if"],
                          self.steps["Measure latency at the desktop HLS video sink"]["if"])
+        real = self.steps[
+            "Check that off-target live playback converges on the mediamtx HLS origins"]
+        self.assertIn("tools/live_acceptance/live_convergence.py", real["run"])
+        self.assertIn("$RUNNER_TEMP/live-acceptance/convergence-mediamtx", real["run"])
+        self.assertIn("--server mediamtx", real["run"])
+        self.assertIn('--ca-bundle "$RUNNER_TEMP/live-acceptance/servers/tls/server.crt"',
+                      real["run"])
+        self.assertEqual(real["if"],
+                         self.steps["Measure latency at the desktop RTMP video sink"]["if"])
         upload = self.steps["Upload live evidence"]
         self.assertEqual(upload["if"], "always()")
         self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/live-acceptance")
