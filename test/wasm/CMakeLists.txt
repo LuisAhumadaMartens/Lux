@@ -117,6 +117,49 @@ target_link_options(web_fetch_transport_conformance PRIVATE
 set_target_properties(web_fetch_transport_conformance PROPERTIES SUFFIX ".mjs")
 lux_target_options(web_fetch_transport_conformance)
 
+add_executable(web_port_conformance EXCLUDE_FROM_ALL
+  port_conformance.cc
+  "${_conformance}/callback_threading_suite.cc"
+  "${_conformance}/capability_suite.cc"
+  "${_conformance}/clock_suite.cc"
+  "${_conformance}/component_suite.cc"
+  "${_conformance}/conformance_fixture.cc"
+  "${_conformance}/control_runner_adapter.cc"
+  "${_conformance}/error_reporting_suite.cc"
+  "${_conformance}/evidence_suite.cc"
+  "${_conformance}/fallback_demuxer_suite.cc"
+  "${_conformance}/flow_control_suite.cc"
+  "${_conformance}/lifecycle_suite.cc"
+  "${_conformance}/output_suite.cc"
+  "${_conformance}/presentation_suite.cc"
+  "${_conformance}/report.cc"
+  "${_conformance}/seek_ticket_suite.cc"
+  "${_conformance}/stream_provider_suite.cc"
+  "${_conformance}/transport_suite.cc"
+  "${_conformance}/truncation_suite.cc"
+  "${_conformance}/url_player_suite.cc")
+target_include_directories(web_port_conformance PRIVATE
+  "${_conformance}/include")
+target_link_libraries(web_port_conformance PRIVATE
+  penumbra::web_default penumbra::web_http penumbra::web_port
+  umbra::base_test_support umbra::demux umbra::observability umbra::source
+  GTest::gtest)
+target_link_options(web_port_conformance PRIVATE
+  --no-entry
+  -sASYNCIFY
+  -sASYNCIFY_STACK_SIZE=262144
+  -sSTACK_SIZE=1048576
+  -sALLOW_MEMORY_GROWTH=1
+  -sFORCE_FILESYSTEM=1
+  "SHELL:--embed-file ${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures/webm_vp9_opus.webm@/fixtures/webm_vp9_opus.webm"
+  "-sEXPORTED_FUNCTIONS=['_malloc','_free']"
+  "-sEXPORTED_RUNTIME_METHODS=['ccall','FS','addFunction','removeFunction','stringToNewUTF8','UTF8ToString','stringToUTF8','lengthBytesUTF8','HEAPU8','HEAPU32','HEAPU64','HEAPF64']"
+  -sMODULARIZE
+  -sEXPORT_ES6
+  -sNO_EXIT_RUNTIME=1)
+set_target_properties(web_port_conformance PROPERTIES SUFFIX ".mjs")
+lux_target_options(web_port_conformance)
+
 lux_add_test(NAME web_bindings_copy_benchmark
   COMMAND "${LUX_NODE_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/web/bindings.copy-benchmark.mjs"

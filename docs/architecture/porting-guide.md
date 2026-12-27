@@ -200,6 +200,38 @@ passed for that port, and accepts `PORT:SUITE:CASE` to name one case. The fake r
 as skipped, and the modelled fake runs all of it. The modelled fake also runs all of `EvidenceConformance`, and the scripted fake skips it, apart from the case that needs no `kEvidence`.
 An empty or unwritable report path makes the test process fail instead of silently omitting the report.
 
+## Running the kit in a browser
+
+`web_port_conformance` (in `test/wasm/`) links the whole kit against the web port as a WebAssembly module, and
+`tools/site/scripts/port-conformance.browser.test.mjs` runs it in headless Chromium against a real media element,
+canvas, Web Audio context and `fetch`. It runs two port cases, `MediaSource` and `WebCodecs`, which force the matching
+output path. The WebAssembly CI job runs it. Locally, with `EMSDK` set and Playwright's Chromium installed:
+
+```sh
+cmake --preset wasm-debug
+cmake --build --preset wasm-debug --target web_port_conformance
+cd tools/site
+node --test scripts/port-conformance.browser.test.mjs
+```
+
+`LUX_CONFORMANCE_FILTER` takes a GoogleTest filter, `LUX_CONFORMANCE_CONSOLE=1` prints the GoogleTest output while it
+runs, `LUX_CONFORMANCE_REPORT_DIR` receives `MediaSource.json` and `WebCodecs.json` in the report format below, and
+`LUX_WASM_BUILD_DIR` points at a build directory other than `build/wasm-debug`.
+
+Two things differ from a native harness, and another port that shares its thread with a host event loop needs both:
+
+- `PortHarness::YieldToHost` lets the host run its callbacks while the kit waits. The default returns `false`, meaning
+  callbacks arrive on their own. The web harness suspends the module with Asyncify and returns `true`.
+- The harness hands the port a control runner that reports every call as on its sequence, because the browser delivers
+  `requestAnimationFrame`, media element and codec callbacks on the one thread directly.
+
+The script also launches Chromium with autoplay allowed and clicks the page once, so that the audio context may start.
+The web harness offers no clock to advance, no injected errors, no data requests and no decoder fixtures, so the cases
+that need those hooks are skipped.
+
+A case that fails on a port defect is listed by name in the script's `excluded` table with the issue that tracks it.
+The script prints each exclusion, and excluded cases do not appear in the report.
+
 ## Proving the kit detects broken ports
 
 `penumbra_broken_port_conformance_test` instantiates the kit over deliberately broken fake ports, and CTest registers

@@ -424,7 +424,7 @@ jobs:
         run: |
           source "$EMSDK/emsdk_env.sh"
           cmake --workflow --preset wasm-debug
-          cmake --build --preset wasm-debug --target web_fetch_transport_conformance
+          cmake --build --preset wasm-debug --target web_fetch_transport_conformance web_port_conformance
           for preset in wasm-release wasm-threaded; do
             cmake --build --preset "$preset"
             ctest --preset "$preset"
@@ -458,6 +458,19 @@ jobs:
             echo "::endgroup::"
           done
           exit "$status"
+      - name: Run the port conformance kit against the web port in headless Chromium
+        if: env.WASM_CONFORMANCE == 'true'
+        working-directory: src/tools/site
+        env:
+          LUX_CONFORMANCE_REPORT_DIR: ${{ runner.temp }}/port-conformance
+        run: node --test scripts/port-conformance.browser.test.mjs
+      - name: Upload the web port conformance report
+        if: env.WASM_CONFORMANCE == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: web-port-conformance-report
+          path: ${{ runner.temp }}/port-conformance
+          if-no-files-found: ignore
       - name: Test the EME bridge with ClearKey in Chromium, Firefox and WebKit
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src/tools/site

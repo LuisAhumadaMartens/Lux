@@ -37,7 +37,9 @@ TEST_P(CallbackThreadingConformance, EventsAreDeliveredInsideACallbackScope) {
     while (raw->Events().size() < 2U &&
            std::chrono::steady_clock::now() < deadline) {
       Settle();
-      std::this_thread::yield();
+      if (!Harness().YieldToHost()) {
+        std::this_thread::yield();
+      }
     }
   }
   Run([&] {

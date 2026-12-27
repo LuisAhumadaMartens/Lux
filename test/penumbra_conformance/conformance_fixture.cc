@@ -108,6 +108,8 @@ std::string PortCaseName(const ::testing::TestParamInfo<PortCase>& info) {
   return info.param.name;
 }
 
+bool PortHarness::YieldToHost() { return false; }
+
 void PortHarness::AdaptPlayerConfig([[maybe_unused]] PlayerConfig& config) {}
 
 absl::Status PortHarness::RequestData([[maybe_unused]] Player& player,
@@ -404,6 +406,7 @@ void PortConformanceTest::Run(ControlTaskRunner::Task task) {
 void PortConformanceTest::Settle() { environment_.RunUntilIdle(); }
 
 void PortConformanceTest::Pump() {
+  static_cast<void>(harness_->YieldToHost());
   const auto now = std::chrono::steady_clock::now();
   if (Has(Capability::kAsyncGrants)) {
     environment_.FastForwardBy(absl::FromChrono(now - last_pump_));

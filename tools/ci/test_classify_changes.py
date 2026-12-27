@@ -232,7 +232,9 @@ class ClassifyChangesTest(unittest.TestCase):
         for path in ("penumbra/web/fetch_http_transport.cc",
                      "test/penumbra_conformance/transport_suite.cc",
                      "test/penumbra_conformance/include/penumbra_conformance/port_harness.h",
-                     "tools/site/scripts/fetch-transport.browser.test.mjs"):
+                     "test/penumbra_conformance/flow_control_suite.cc",
+                     "tools/site/scripts/fetch-transport.browser.test.mjs",
+                     "tools/site/scripts/port-conformance.browser.test.mjs"):
             with self.subTest(path=path), mock.patch.object(
                     classify_changes, "changed_files", return_value=[path]):
                 self.assertEqual(self.decisions()["wasm"], "true")
