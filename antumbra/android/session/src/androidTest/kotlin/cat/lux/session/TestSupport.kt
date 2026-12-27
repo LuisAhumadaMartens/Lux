@@ -1,7 +1,14 @@
 package cat.lux.session
 
 import android.app.Activity
+import android.app.PictureInPictureParams
+import android.content.Context
 import android.content.res.Configuration
+import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
 import androidx.test.platform.app.InstrumentationRegistry
 import cat.lux.core.LuxPlaybackState
 import cat.lux.core.LuxSettingKey
@@ -20,6 +27,30 @@ internal fun <T> onMain(block: () -> T): T {
     return outcome!!.getOrThrow()
 }
 
+internal fun connect(context: Context, token: SessionToken): MediaController =
+    MediaController.Builder(context, token)
+        .setApplicationLooper(Looper.getMainLooper())
+        .buildAsync()
+        .get(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+
+internal fun shell(command: String) {
+    val output = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
+    ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }
+}
+
+internal fun leaveTheApplication() = shell("input keyevent KEYCODE_HOME")
+
+internal fun <T : Any> eventually(description: String, probe: () -> T?): T {
+    val deadline = SystemClock.elapsedRealtime() + TimeUnit.SECONDS.toMillis(TIMEOUT_SECONDS)
+    while (true) {
+        probe()?.let { return it }
+        check(SystemClock.elapsedRealtime() < deadline) { "No $description in $TIMEOUT_SECONDS seconds" }
+        SystemClock.sleep(POLL_MILLIS)
+    }
+}
+
+private const val POLL_MILLIS = 50L
+
 internal fun <T : Any> LinkedBlockingQueue<T>.next(): T =
     checkNotNull(poll(TIMEOUT_SECONDS, TimeUnit.SECONDS)) { "Nothing arrived in $TIMEOUT_SECONDS seconds" }
 
@@ -30,16 +61,43 @@ internal fun <T : Any> LinkedBlockingQueue<T>.awaitValue(expected: T) {
 }
 
 class TestActivity : Activity() {
+    internal var entryRequests = 0
+        private set
+
+    internal var lastParameters: PictureInPictureParams? = null
+        private set
+
+    override fun setPictureInPictureParams(params: PictureInPictureParams) {
+        super.setPictureInPictureParams(params)
+        lastParameters = params
+    }
+
+    override fun enterPictureInPictureMode(params: PictureInPictureParams): Boolean {
+        entryRequests++
+        return super.enterPictureInPictureMode(params)
+    }
+
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         controller?.onPictureInPictureModeChanged(isInPictureInPictureMode)
         modes.add(isInPictureInPictureMode to newConfig.screenWidthDp.toDouble() / newConfig.screenHeightDp)
     }
 
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        controller?.onUserLeaveHint()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        stops.add(this)
+    }
+
     internal var controller: LuxPictureInPicture? = null
 
     internal companion object {
         val modes = LinkedBlockingQueue<Pair<Boolean, Double>>()
+        val stops = LinkedBlockingQueue<Activity>()
     }
 }
 
@@ -66,6 +124,7 @@ internal class RecordingTarget : SessionTarget {
             LuxTimeline(0.0, 120.0, listOf(LuxTimeRange(0.0, 10.0)), listOf(LuxTimeRange(0.0, 120.0))),
         )
     override val isClosed: Boolean = false
+    override var loadGeneration = 0L
     override var pauseRequestCount = 0L
     val calls = LinkedBlockingQueue<String>()
     val settings =
@@ -92,6 +151,7 @@ internal class RecordingTarget : SessionTarget {
     }
 
     override fun load() {
+        loadGeneration++
         calls.add("load")
     }
 

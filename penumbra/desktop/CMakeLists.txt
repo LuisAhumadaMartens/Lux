@@ -30,6 +30,7 @@ add_library(penumbra_desktop STATIC
   video/ambient_fill.cc
   video/ambient_filter.cc
   video/color_conversion.cc
+  video/glass_backdrop.cc
   video/headless_video_sink.cc
   video/overlay_frame.cc
   video/plane_layout.cc
@@ -468,6 +469,16 @@ if(LUX_BUILD_TESTS)
   lux_target_options(capability_provider_test)
   gtest_discover_tests(capability_provider_test
     TEST_PREFIX "capability_provider_test.")
+
+  add_executable(desktop_decode_capability_test desktop_decode_capability_test.cc)
+  target_compile_definitions(desktop_decode_capability_test PRIVATE
+    "LUX_FFMPEG_PATENT_DECODERS=$<BOOL:${LUX_FFMPEG_PATENT_DECODERS}>")
+  target_link_libraries(desktop_decode_capability_test PRIVATE
+    penumbra_desktop_decode_testing penumbra::desktop_capability
+    penumbra::reference_player GTest::gtest_main)
+  lux_target_options(desktop_decode_capability_test)
+  gtest_discover_tests(desktop_decode_capability_test
+    TEST_PREFIX "desktop_decode_capability_test.")
 
   add_executable(capability_provider_benchmark
     capability_provider_benchmark.cc)

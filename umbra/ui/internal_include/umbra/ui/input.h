@@ -207,7 +207,7 @@ using EngineEvent = std::variant<
     AdCountdownChanged, AdSkipAvailable, AdBreakEnded, LiveEdgeChanged,
     AdMarkersChanged, PictureChanged, CaptionsChanged, FrameLate,
     AnimationEnvironmentChanged, SystemMotionChanged,
-    PresentationAvailabilityChanged>;
+    PresentationAvailabilityChanged, PlaybackWarned>;
 
 struct RegisterControl {
   std::string name;

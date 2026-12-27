@@ -505,6 +505,16 @@ class ValidatorTest(unittest.TestCase):
         self.assertNotIn("playback.stall.timeout_ms", records)
         self.assertNotIn("playback.gap_jump.max_gap_ms", records)
 
+    def test_unsupported_ad_model_policy(self):
+        _, records, _ = validate.validate_documents(
+            validate.read_directory(validate.ROOT / "settings/schema"))
+        policy = records["ads.unsupported_model"]
+        self.assertEqual(policy["type"], "enum")
+        self.assertEqual(policy["default"], "play_content")
+        self.assertEqual(policy["apply"], "next_load")
+        self.assertEqual({entry["value"] for entry in policy["values"]},
+                         {"play_content", "fail"})
+
     def test_ima_settings_contract(self):
         _, records, _ = validate.validate_documents(
             validate.read_directory(validate.ROOT / "settings/schema"))

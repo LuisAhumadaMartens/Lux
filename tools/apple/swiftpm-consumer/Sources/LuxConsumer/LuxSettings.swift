@@ -28,6 +28,11 @@ public enum LuxSettings {
         case all
     }
 
+    public enum AdsUnsupportedModel: String, Sendable, CaseIterable {
+        case playContent = "play_content"
+        case fail
+    }
+
     public enum AudioSessionCategory: String, Sendable, CaseIterable {
         case playback
         case ambient
@@ -404,6 +409,10 @@ public enum LuxSettings {
     public static let adsUiShowPodPosition = LuxSettingKey<Bool>.boolean(
         "ads.ui.show_pod_position",
         allowedValues: "true or false"
+    )
+    public static let adsUnsupportedModel = LuxSettingKey<LuxSettings.AdsUnsupportedModel>.enumeration(
+        "ads.unsupported_model",
+        allowedValues: "one of: play_content, fail"
     )
     public static let adsVastMaxResponseBytes = LuxSettingKey<Int>.integer(
         "ads.vast.max_response_bytes",

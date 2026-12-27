@@ -226,7 +226,8 @@ picture ([ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-an
 "Fill"). `web/ambient_fill.mjs` owns it. The default mode is `solid`, and then nothing is created and nothing runs.
 
 - The copy is a WebGL 2 canvas, the `ambient` part, whose longer side is at most 256 pixels. CSS scales it to the box.
-  Every intermediate texture fits in that working image.
+  Every intermediate texture fits in that working image. A reusable canvas crops and scales larger pictures before
+  the WebGL upload. The blur and filter passes use the resulting texture, including when a paused picture needs a new filter.
 - The canvas has the standard sRGB range, so the copy is never brighter than SDR reference white, also for HDR
   pictures.
 - A new sample is taken at most every 100 ms and cross-fades from the last one over 100 ms. The first sample fades in
@@ -442,14 +443,14 @@ parent level or closes the menu at its root. Closing a menu opened from the keyb
 that had it when the menu opened, normally the settings control. Tab and Shift+Tab dismiss the entire menu and
 continue in the browser's tab order from the settings control.
 On the `tv` layout the arrow keys and Enter still send `NAVIGATE` and `ACTIVATE_FOCUSED`, so a remote works whatever
-the setting says. When fullscreen is unavailable, arrow navigation follows the shared focus edges past its hidden
-button. At the end of the row, focus stays on the current control.
+the setting says. Arrow navigation follows the shared focus edges. At the end of the row, focus stays on the
+current control.
 
 ## Fullscreen and picture-in-picture
 
 `web/presentation.mjs` (`PresentationController`) carries out the machine's `REQUEST_PRESENTATION` effect, which
-reaches the element inside the user's gesture, and reports what the browser did with `notifyPresentation`. ADR-0040
-chooses the modes. The element owns no mode logic of its own.
+reaches the element inside the user's gesture, and reports what the browser did with `notifyPresentation`. [ADR-0088](../adr/0088-prefer-native-video-fullscreen-on-phones-without-element-fullscreen.md)
+chooses the web fullscreen mode. The element owns no mode logic of its own.
 
 ### Fullscreen modes
 
@@ -458,16 +459,18 @@ the browser cannot honour falls back to `auto`.
 
 | Mode (`fullscreenMode`) | Used when | How |
 |-------------------------|-----------|-----|
-| `element` | `auto` and `document.fullscreenEnabled` (or the `webkit` prefix) is true; `element` | `requestFullscreen()` on the `<lux-player>` element, so the controls, captions and ad container stay in the fullscreen subtree |
-| `pseudo` | `auto` where there is no element fullscreen but `<video>` has `webkitEnterFullscreen`, which is iPhone Safari; `pseudo` | The player frame, a `<dialog>` that wraps the player root, opens with `showModal()` and so enters the top layer. The video element is not moved, so playback is not interrupted |
-| `native-video` | `native_video`, never during an ad break | `webkitEnterFullscreen()` on the video. The page's own controls and captions are not visible in this mode |
+| `element` | `auto` and the document enables the matching standard or prefixed element method; `element` | `requestFullscreen()` on the `<lux-player>` element, so the controls, captions and ad container stay in the fullscreen subtree |
+| `pseudo` | With a dialog and no element fullscreen, `auto` uses this mode on phones for canvas output, unavailable native entry, or ads that need page controls. Other devices use it when the video exposes native fullscreen. The explicit preference is `pseudo`. | The player frame, a `<dialog>` that wraps the player root, opens with `showModal()` and so enters the top layer. The video element is not moved, so playback is not interrupted |
+| `native-video` | Visible video on a phone without element fullscreen, or `native_video`, outside a client-side break | `webkitEnterFullscreen()` on the video. The page's own controls and captions are not visible in this mode |
 | `null` | No mode is possible, as on a TV browser with no fullscreen | The fullscreen control is hidden and `requestFullscreen()` rejects with `NotSupportedError` |
 
 `fullscreenMode` reports the active mode while the player is fullscreen, and otherwise the mode the next request
 would use. `requestFullscreen(options)` and `exitFullscreen()` apply the same selection. A `fullscreenchange` event
 bubbles from the element in every mode, including `pseudo` and `native-video`.
+The element reports whether `fullscreenMode` is available through `reportPresentationAvailable("FULLSCREEN", available)`.
+The shared UI uses the report to exclude an unavailable fullscreen control from the controls and focus order.
 
-Pseudo-fullscreen fixes the frame to the viewport with `100dvh` (and `100vh` as the fallback) and pads it with
+Pseudo-fullscreen sizes the frame to `100dvh`, falling back to `100svh` or `100vh`, and pads it with
 `env(safe-area-inset-*)`. The host page needs `viewport-fit=cover` in its viewport meta tag for the insets to be
 non-zero, and the demo sets it. The player locks scrolling on the document element and restores the previous
 `overflow` and `overscroll-behavior` on both axes, including inline declaration priorities. Closing the dialog
@@ -492,9 +495,9 @@ video therefore stays portrait. `unlock()` runs on exit.
 
 Platform limits:
 
-- **iOS Safari and every iOS browser.** `screen.orientation.lock` does not exist, so nothing is locked. The player is
-  in pseudo-fullscreen, and when the device is in portrait with a landscape video the `rotate-hint` part shows the
-  `rotateHint` label until the device turns.
+- **iPhone Safari.** In pseudo-fullscreen, a portrait phone with a landscape video shows the `rotate-hint`
+  part when orientation is unlocked. The hint clears after 3.5 seconds, when the phone turns, or when an error
+  appears. Native video fullscreen uses system controls.
 - **Chrome for Android.** Only a page that is fullscreen may lock the orientation, so the lock follows entry into
   element fullscreen and is dropped on exit. In pseudo-fullscreen the request is refused and the hint shows.
 - **Firefox for Android** and other browsers without the API behave like iOS Safari.
@@ -528,16 +531,18 @@ session subscribes to it to call `adsManager.resize` with the matching view mode
 
 ### Ad geometry
 
-While `modes.ad.active` is true the root carries `data-ad`. The element measures how far the control bar reaches up from
+While `modes.ad.active` is true the root carries the input owner in `data-ad`. The element measures how far the control bar reaches up from
 the bottom of the root and publishes it as `--lux-ad-controls-inset`, updated by a `ResizeObserver` on the root and the
 control bar. The ad container then ends above that inset plus one touch target, and the ad band fills that touch-target
-strip between the container and the control bar, as ADR-0042 requires. Captions are hidden while `data-ad` is set. The
+strip between the container and the control bar, as ADR-0042 requires. The band uses the theme's primary text and
+base surface so that its countdown stays readable in each scheme. Captions are hidden while `data-ad` is set. The
 inset is removed when the break ends.
 
 The seek bar, the content time, settings, the statistics button and the picture-in-picture button are hidden during a
-break, as [ADR-0042](../adr/0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md) requires. On the mobile
-and TV layouts in the inline presentation, shrinking the ad inside a 16:9 box would leave it a strip, so the band and the
-controls move below that box and the player grows for the length of the break.
+break, as [ADR-0042](../adr/0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md) requires. On inline mobile
+and TV layouts, a break owned by an ad provider reserves a 16:9 ad surface with the band and controls below it. When
+Lux owns the controls in a player with a preferred aspect ratio, the ad surface shares the available height with the
+band and controls so that Skip ad stays inside the player bounds.
 
 The element enters ad mode from the events passed to `reportAdEvent`, which `attachImaAds` calls during a real break. It
 keeps the state of the current break, so a UI rebuilt for a new language direction or factory returns to ad mode. A new
@@ -661,9 +666,9 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
 - `web/theme_motion.test.mjs` (CTest `web_theme_motion_test`) checks easing, keyframe values, outlines and the CSS
   written for each property.
 - `tools/site/scripts/theme-animation.browser.test.mjs` samples every primitive at fixed times in Chromium and WebKit
-  under a strict content security policy, against values computed from the resolved form. It also measures twelve
-  icons animating over a redrawn 1920 by 1080 canvas and the cost of the script morph, and plays the Edge theme on
-  the built engine.
+  under a strict content security policy, against values computed from the resolved form. It measures interface and
+  video presentation cadence with twelve animated icons over a 1920 by 1080, 60 fps clip generated by FFmpeg when
+  `LUX_THEME_ANIMATION_CADENCE=1`. It also measures the cost of the script morph and plays the Edge theme on the built engine.
 - `web/ambient_fill.test.mjs` (CTest `web_ambient_fill_test`) covers the working size and blur radius, the reading of
   a filter stack, the sampling and fading schedule, every fallback condition and a protected load between clear ones,
   with a fake clock and a fake renderer. It also covers each result of an effect registration, the parameter slots,
@@ -704,14 +709,14 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   stall, and `currentTime` never goes back. `LUX_THEME_SWITCH_STRICT=1` also requires all 50 frames once and in order
   with none dropped.
 - `tools/site/scripts/player-element-theme-a11y.browser.test.mjs` audits every official theme and every layout of each
-  class on the real `wasm-release` module while it plays a stream with two audio and two subtitle tracks: desktop,
-  phones 360 and 412 CSS pixels wide, and TV. In the dark and light schemes axe finds no violation of any impact
-  while playing, in the settings menu and its submenus, with the statistics shown, in and after pseudo-fullscreen and
-  after a load error. It accepts one finding, `aria-allowed-role` on the inline frame, as
+  class on desktop, phones 360 and 412 CSS pixels wide, and TV. It loads a stream with two audio and two subtitle
+  tracks using the real `wasm-release` module. In the dark and light schemes it runs axe on the main controls, the
+  settings menu and its submenus, statistics, pseudo-fullscreen and the return to inline, a load error, live HLS,
+  and the ad countdown and skippable states. It accepts one finding, `aria-allowed-role` on the inline frame, as
   [Accessibility](#accessibility) explains. Every control and settings entry has a name, is at least `target.minimum`
   wide and high for the density, stays inside the player and is not covered. `Tab` reaches every enabled control and
-  shows a focus outline, and on TV the arrow keys reach every control. Live streams and ad breaks are not part of this
-  audit.
+  shows a focus outline, and on TV the arrow keys reach every control in the standard playback state. The audit
+  also checks the hit target and accessible name of the live badge and the enabled Skip ad button.
 - `web/theme_fonts.test.mjs` (CTest `web_theme_fonts_test`) covers the registration, release and rejection of bundled
   font faces, and the different names that two copies of the module give.
 - `web/timecode.test.mjs` (CTest `web_timecode_test`) covers the digit measurement, the segments and the width of the

@@ -29,7 +29,8 @@ gtest_discover_tests(penumbra_desktop_video_sink_test
 
 add_executable(penumbra_desktop_headless_sink_test headless_video_sink_test.cc)
 target_link_libraries(penumbra_desktop_headless_sink_test PRIVATE
-  penumbra::desktop absl::status absl::time GTest::gtest_main)
+  penumbra::desktop penumbra::reference_player
+  absl::status absl::time GTest::gtest_main)
 lux_target_options(penumbra_desktop_headless_sink_test)
 gtest_discover_tests(penumbra_desktop_headless_sink_test
   TEST_PREFIX "penumbra_desktop_headless_sink_test.")
@@ -177,6 +178,7 @@ add_executable(penumbra_desktop_golden_test
   ambient_effect_golden_test.cc
   ambient_filter_golden_test.cc
   ambient_golden_test.cc
+  glass_golden_test.cc
   gpu_presenter_conformance_test.cc
   offscreen_presenter.cc
   presenter_conformance.cc

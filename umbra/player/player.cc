@@ -1968,11 +1968,11 @@ class Player::Impl {
     return true;
   }
 
-  bool SetServerGuidedAdBreaks(const std::vector<InterstitialAdBreak>& breaks) {
+  bool SetServerGuidedAdBreaks(const std::vector<ServerGuidedAdBreak>& breaks) {
     std::vector<ads::ContentBreak> converted;
     converted.reserve(breaks.size());
     std::map<std::int64_t, BreakRules> restrictions;
-    for (const InterstitialAdBreak& ad_break : breaks) {
+    for (const ServerGuidedAdBreak& ad_break : breaks) {
       const double advance = ad_break.resume_offset.value_or(ad_break.duration);
       if (!std::isfinite(ad_break.content_start) ||
           !std::isfinite(ad_break.duration) || !std::isfinite(advance) ||
@@ -2843,6 +2843,11 @@ class Player::Impl {
 
   std::shared_ptr<penumbra::Port> GetPort() const { return port_; }
 
+  bool ShowsProtectedContent() const {
+    return machine_.HoldsProtectedSamples() ||
+           (ad_machine_ && ad_machine_->HoldsProtectedSamples());
+  }
+
   internal::PlaybackPressure ReadPlaybackPressure() const {
     return {.memory_constrained = machine_.IsMemoryConstrained(),
             .late_video_reports = late_video_reports_};
@@ -3394,6 +3399,10 @@ PlaybackPressure PlayerAccess::ReadPlaybackPressure(Player& player) {
   return player.impl_->ReadPlaybackPressure();
 }
 
+bool PlayerAccess::ShowsProtectedContent(Player& player) {
+  return player.impl_->ShowsProtectedContent();
+}
+
 Subscription PlayerAccess::AddSettingsListener(
     Player& player, std::function<void(std::string_view)> listener) {
   return player.impl_->AddSettingsListener(std::move(listener));
@@ -3453,6 +3462,10 @@ bool RunsOnControlSequence(Player& player) {
 
 PlaybackPressure ReadPlaybackPressure(Player& player) {
   return PlayerAccess::ReadPlaybackPressure(player);
+}
+
+bool ShowsProtectedContent(Player& player) {
+  return PlayerAccess::ShowsProtectedContent(player);
 }
 
 bool PostControlTask(Player& player, std::function<void()> task,
@@ -3547,7 +3560,7 @@ bool Player::SetStitchedAdBreaks(const std::vector<StitchedAdBreak>& breaks) {
 }
 
 bool Player::SetServerGuidedAdBreaks(
-    const std::vector<InterstitialAdBreak>& breaks) {
+    const std::vector<ServerGuidedAdBreak>& breaks) {
   return impl_->SetServerGuidedAdBreaks(breaks);
 }
 

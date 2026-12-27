@@ -58,6 +58,7 @@ enum class ErrorCode : std::uint32_t {
   kTextInvalid = 6001,
   kTextFeatureUnsupported = 6002,
   kAdsUnavailable = 7001,
+  kAdModelUnavailable = 7002,
   kSettingsInvalid = 8001,
   kPlayerCancelled = 8002,
   kPlayerInternal = 8003,
@@ -77,7 +78,7 @@ struct ErrorCatalogueEntry {
   std::string_view description;
 };
 
-inline constexpr std::array<ErrorCatalogueEntry, 39> kErrorCatalogue{{
+inline constexpr std::array<ErrorCatalogueEntry, 40> kErrorCatalogue{{
     {.code = ErrorCode::kNetworkTimeout,
      .name = "NetworkTimeout",
      .category = ErrorCategory::kNetwork,
@@ -343,6 +344,14 @@ inline constexpr std::array<ErrorCatalogueEntry, 39> kErrorCatalogue{{
      .media_error = 2,
      .canonical = "Unavailable",
      .description = "Ad source is unavailable"},
+    {.code = ErrorCode::kAdModelUnavailable,
+     .name = "AdModelUnavailable",
+     .category = ErrorCategory::kAds,
+     .severity = ErrorSeverity::kFatal,
+     .retryable = false,
+     .media_error = 4,
+     .canonical = "FailedPrecondition",
+     .description = "No offered or signalled ad model can be presented"},
     {.code = ErrorCode::kSettingsInvalid,
      .name = "SettingsInvalid",
      .category = ErrorCategory::kPlayer,

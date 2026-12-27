@@ -100,11 +100,22 @@ runs only on the control sequence, and a platform callback only posts a task to 
 | States | `PresentationController` with a video preroll of one sample, an audio preroll of 200 ms and a high watermark of `enqueue_ahead`. The events are those of the reference player. |
 | Grants | Sized from the missing time and the duration of the last sample, at most 30 video or 48 audio samples, and withheld while a full grant waits in the staging list. |
 | Back-pressure | A renderer that is not ready leaves samples in a staging list. A one-shot ready request wakes the player, and only while the list is not empty. |
-| Ticks | Every quarter of `enqueue_ahead` (at least 10 ms) while the clock runs, plus a boundary observer at the last presentation time for the end of the stream. |
+| Ticks | Every quarter of `enqueue_ahead` (at least 10 ms) while the clock runs, plus a boundary observer at the last presentation time of a clock master whose input has ended. |
 | Seeks | A new ticket flushes both renderers and the feed, drops staged samples, grants and wake-ups, and holds the clock at the target. Samples before the target are not shown and not counted as drops. A frame's end is rounded to the microsecond, the precision of a seek position, before the two are compared. |
 | Failures | One `PortError` per generation: `DataLoss` is decode and recreate, `Unavailable` is platform and transient, anything else is output and fatal. A renderer that needs a flush after the background is re-fed without an error. |
 | Resumption | The session reports when a held or flushed video renderer can take data again, and the player updates even when it is paused. A `Stop` removes the observer. |
 | Counters | Enqueued samples are decoded, `DoNotDisplay` samples are dropped, and delta frames before the first key frame are corrupted. |
+
+A delayed tick can let the synchroniser run beyond the samples the renderers have received. For the clock master the
+player keeps the end of the last sample that left the staging list, and reports no position beyond it. When it finds
+the synchroniser past that end, it flushes the audio renderer and holds the synchroniser there before anything else,
+and the controller then decides whether the clock runs again. Samples that were still staged therefore play from the
+held position, and a handover from audio to video starts where the audio ended.
+If audio ends during a pump pass, the player holds at that same position before starting the video clock.
+
+The flush loses nothing, because every sample in the audio renderer ends at or before the held position. It is needed
+because the synchroniser of an audio renderer that kept its queue can return to its old timeline when it starts again,
+which skips the audio after the held position.
 
 `enqueue_ahead` is the media time queued ahead of the clock. Umbra passes `playback.enqueue_ahead_ms` (500 ms by
 default, 100 to 5000 ms) in `PlayerConfig::enqueue_ahead`, and the value applies from the next load. A direct user of
@@ -221,6 +232,10 @@ ctest --preset apple-ios-simulator-tests
 `apple-tvos-simulator-tests` does the same on an Apple TV simulator. The presets target the booted device. With more
 than one booted, pass the identifier of the one to use when configuring, as
 `-DCMAKE_CROSSCOMPILING_EMULATOR="xcrun;simctl;spawn;<identifier>"`.
+
+The sample app's iPhone smoke tests also play a loopback HLS stream through the sample-buffer
+pipeline. They press Home and return to the app, then check that the original playback session advances
+in the foreground.
 
 ## Not covered yet
 
