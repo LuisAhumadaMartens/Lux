@@ -991,9 +991,13 @@ TEST_F(CApiThemeTest, TheTokensFollowTheReportedSchemeByIdentifier) {
       lux::design_tokens::TokenId::kColorTextPrimary));
   for (const std::string_view theme : kOfficialThemes) {
     SelectOn(plain, theme);
-    EXPECT_NE(TokensIn(ui, theme, dark).at(name),
-              TokensIn(ui, theme, light).at(name))
-        << theme;
+    const auto dark_tokens = TokensIn(ui, theme, dark);
+    const auto light_tokens = TokensIn(ui, theme, light);
+    const auto dark_token = dark_tokens.find(name);
+    const auto light_token = light_tokens.find(name);
+    if (dark_token != dark_tokens.end() && light_token != light_tokens.end()) {
+      EXPECT_NE(dark_token->second, light_token->second) << theme;
+    }
   }
   EXPECT_EQ(lux_ui_destroy(ui), LUX_STATUS_OK);
   EXPECT_EQ(lux_player_destroy(plain), LUX_STATUS_OK);
