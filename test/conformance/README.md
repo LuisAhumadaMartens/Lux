@@ -235,8 +235,8 @@ Each entry has an expectation for [`tools/evidence/check.py`](../../tools/eviden
 stream, the presentation time of frame 0 (`first_pts_us`) and, for a ladder, the `rendition` index. The `require`
 list holds only `C0`; a test that plays the clip adds the rules it needs. The video starts at 0 for MP4, WebM
 and DASH. Video starts at 21 333 µs in both the standalone transport stream and the multiplexed HLS transport
-stream ladder, and at 21 354 µs in the multiplexed fragmented MP4 ladder. The separate-audio ladders start
-video at 0 in transport stream and 21 029 µs in fragmented MP4.
+stream ladder, and at 21 354 µs in the multiplexed fragmented MP4 ladder. The separate-audio HLS ladders start
+video at 0 in both containers.
 
 ### Ten-minute playback at half and double speed
 
@@ -489,7 +489,7 @@ the video track independently. The separate-audio fMP4 ladder uses Constrained B
 320 by 180 for renditions 0 and 1, and High at 640 by 360 for rendition 2. The 0-to-1 transitions
 exercise a profile change at fixed dimensions, and the 1-to-2 transition exercises a resolution
 change within High. The asset check verifies the profiles and dimensions with ffprobe before playback.
-In the separate-audio transport stream, the generator delays the audio input by the encoder's 1024
+In both separate-audio HLS ladders, the generator shifts audio timestamps by the encoder's 1024
 priming samples. The first encoded audio and video packets then both start at zero, whichever playlist
 the player reads first. The original HLS ladders retain multiplexed audio and exercise the player's
 automatic choices in `rendition_records`.
