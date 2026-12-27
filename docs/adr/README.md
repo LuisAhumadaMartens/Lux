@@ -92,5 +92,6 @@ Settled decisions. Open questions live in
 | [0084](0084-measure-dash-latency-from-the-clock-when-segments-are-available-early.md) | Measure DASH latency from the clock when segments are available early | Accepted |
 | [0086](0086-commit-one-ad-model-per-load-from-explicit-offers.md) | Commit one ad model per load from explicit offers and report the choice | Accepted |
 | [0087](0087-move-captions-around-visible-ui.md) | Move captions around visible UI | Accepted on merge |
+| [0088](0088-prefer-native-video-fullscreen-on-phones-without-element-fullscreen.md) | Prefer native video fullscreen on phones without element fullscreen | Accepted on merge |
 
 New ADRs start from [0000-template.md](0000-template.md).

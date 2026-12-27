@@ -4,6 +4,7 @@ struct LaunchOptions: Equatable, Sendable {
     var streamID: String?
     var streamURL: String?
     var autoplay = false
+    var loop = false
     var report = false
     var settings: [String: String] = [:]
 
@@ -16,6 +17,7 @@ struct LaunchOptions: Equatable, Sendable {
             case "-lux-stream": streamID = remaining.popFirst()
             case "-lux-url": streamURL = remaining.popFirst()
             case "-lux-autoplay": autoplay = true
+            case "-lux-loop": loop = true
             case "-lux-report": report = true
             case "-lux-setting":
                 let pair = remaining.popFirst()?.split(separator: "=", maxSplits: 1) ?? []

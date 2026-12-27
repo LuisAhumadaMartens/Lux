@@ -41,6 +41,7 @@ func visitEveryLuxSetting(_ visitor: inout some LuxSettingVisitor) throws {
     try visitor.visit(LuxSettings.adsUiKeyboardShortcutsDuringAds)
     try visitor.visit(LuxSettings.adsUiShowCountdown)
     try visitor.visit(LuxSettings.adsUiShowPodPosition)
+    try visitor.visit(LuxSettings.adsUnsupportedModel)
     try visitor.visit(LuxSettings.adsVastMaxResponseBytes)
     try visitor.visit(LuxSettings.adsVastMaxWrapperDepth)
     try visitor.visit(LuxSettings.adsVastRequestTimeoutMs)
@@ -237,4 +238,4 @@ protocol LuxSettingVisitor {
     mutating func visit<Value: Sendable & Equatable>(_ key: LuxSettingKey<Value>) throws
 }
 
-let luxSettingCount = 228
+let luxSettingCount = 229

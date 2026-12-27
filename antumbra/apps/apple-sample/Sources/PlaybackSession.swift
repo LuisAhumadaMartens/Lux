@@ -47,7 +47,7 @@ final class PlaybackSession {
         report.save()
     }
 
-    func start(_ url: String, autoplay: Bool) {
+    func start(_ url: String, autoplay: Bool, loop: Bool) {
         let stream = player.events
         events = Task { [weak self] in
             for await event in stream {
@@ -57,6 +57,7 @@ final class PlaybackSession {
         log.add("load \(url)")
         loading = Task { [weak self, player] in
             do {
+                try player.setLoop(loop)
                 try await player.load(url)
                 if autoplay {
                     try await player.play()
@@ -98,6 +99,7 @@ final class PlaybackSession {
         var updated = report
         updated.read(player)
         statistics = try? player.statistics
+        updated.usesSampleBuffers = statistics?.unstableDebug.playbackPath == .pipeline
         publish(updated)
     }
 
