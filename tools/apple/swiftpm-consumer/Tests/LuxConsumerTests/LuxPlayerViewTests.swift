@@ -107,9 +107,13 @@ final class LuxPresentationRoutingTests: XCTestCase {
 final class LuxPlayerStageTests: XCTestCase {
     @MainActor
     private func makeStage(
-        allowsPictureInPicture: Bool = false, theme: String? = nil, layout: LuxUILayout = .mobile
+        allowsPictureInPicture: Bool = false, theme: String? = nil, layout: LuxUILayout = .mobile,
+        settings: [String: String] = [:]
     ) throws -> (LuxPlayer, LuxUIModel, LuxPlayerStage<AdProbe>) {
         let player = try LuxPlayer()
+        for (key, value) in settings {
+            try player.setSetting(value, for: key)
+        }
         if let theme {
             try player.setSetting(theme, for: "ui.theme.id")
         }
@@ -160,6 +164,22 @@ final class LuxPlayerStageTests: XCTestCase {
             XCTAssertEqual(try video(in: controller.view).pictureInPicture != nil, allowed)
             withExtendedLifetime(player) {}
         }
+    }
+
+    @MainActor
+    func testTheStageShowsTheVideoWithTheFitAndFillSettings() throws {
+        let (player, _, stage) = try makeStage(settings: ["ui.video.fit": "cover", "ui.video.fill.color": "#112233"])
+        let controller = LuxPlayerStageController(rootView: stage)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        settle(controller.view)
+
+        let presentation = try video(in: controller.view).presentation
+        XCTAssertEqual(presentation.fit, .cover)
+        XCTAssertEqual(presentation.fill, LuxUIThemeColor(hex: "#112233"))
+        withExtendedLifetime(player) {}
     }
 
     @MainActor

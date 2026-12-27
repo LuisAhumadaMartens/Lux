@@ -4,11 +4,12 @@ struct LuxUIThemeDrawingView: View {
     let drawing: LuxUIThemeDrawing
     let currentColor: CGColor
     var tokens: LuxUIResolvedTheme = LuxUIResolvedTheme()
+    var overrides = DesignTokens.Overrides()
     var stretches = false
 
     var body: some View {
         Canvas { context, size in
-            LuxUIThemePainter(drawing: drawing, currentColor: currentColor, theme: tokens)
+            LuxUIThemePainter(drawing: drawing, currentColor: currentColor, theme: tokens, overrides: overrides)
                 .paint(in: &context, size: size, stretches: stretches)
         }
         .environment(\.layoutDirection, .leftToRight)
@@ -81,9 +82,11 @@ struct LuxUIThemePainter {
     let drawing: LuxUIThemeDrawing
     let currentColor: CGColor
     let theme: LuxUIResolvedTheme
+    let overrides: DesignTokens.Overrides
 
     private static let maximumDepth = 32
-    private static let spreadPeriods = 8
+    private static let minimumSpreadPeriods = 8
+    private static let maximumSpreadStops = 4096
     private static let maximumClipVisits = 256
 
     private var children: [[Int]] {
@@ -241,8 +244,11 @@ struct LuxUIThemePainter {
     }
 
     private func tokenColor(_ attributes: [String: String]) -> CGColor? {
-        guard let name = attributes["data-token"], let token = theme.tokens[name],
-              case .color(let color) = token.value else { return nil }
+        guard let name = attributes["data-token"] else { return nil }
+        if let override = overrides.color(forToken: name) {
+            return UIColor(override.luxColor).cgColor
+        }
+        guard let token = theme.tokens[name], case .color(let color) = token.value else { return nil }
         return color.cgColor
     }
 
@@ -308,21 +314,39 @@ struct LuxUIThemePainter {
         return full
     }
 
-    private static func spread(_ stops: [Gradient.Stop], method: String?) -> (stops: [Gradient.Stop], periods: Int) {
+    private static func coveringPeriods(
+        _ region: CGRect, focus: CGPoint, centre: CGPoint, inner: Double, outer: Double
+    ) -> Double {
+        let growth = outer - inner - Double(hypot(centre.x - focus.x, centre.y - focus.y))
+        let corners = [
+            CGPoint(x: region.minX, y: region.minY), CGPoint(x: region.maxX, y: region.minY),
+            CGPoint(x: region.minX, y: region.maxY), CGPoint(x: region.maxX, y: region.maxY),
+        ]
+        let farthest = corners.map { Double(hypot($0.x - focus.x, $0.y - focus.y)) }.max() ?? 0
+        guard growth > 0 else { return 0 }
+        return ((farthest - inner) / growth).rounded(.up)
+    }
+
+    private static func spread(
+        _ stops: [Gradient.Stop], method: String?, covering needed: Double
+    ) -> (stops: [Gradient.Stop], periods: Int) {
         guard method == "repeat" || method == "reflect" else {
             return (stops, 1)
         }
         let full = padded(stops)
+        let limit = max(minimumSpreadPeriods, maximumSpreadStops / max(1, full.count))
+        let wanted = needed.isFinite ? needed : Double(limit)
+        let periods = Int(min(max(wanted, Double(minimumSpreadPeriods)), Double(limit)))
         var repeated: [Gradient.Stop] = []
-        for period in 0..<spreadPeriods {
+        for period in 0..<periods {
             let mirrored = method == "reflect" && period % 2 == 1
             for stop in mirrored ? Array(full.reversed()) : full {
                 let location = mirrored ? 1 - stop.location : stop.location
                 repeated.append(Gradient.Stop(
-                    color: stop.color, location: (Double(period) + location) / Double(spreadPeriods)))
+                    color: stop.color, location: (Double(period) + location) / Double(periods)))
             }
         }
-        return (repeated, spreadPeriods)
+        return (repeated, periods)
     }
 
     private func fill(
@@ -378,8 +402,6 @@ struct LuxUIThemePainter {
                     options: options))
             return
         }
-        let (stops, periods) = Self.spread(base, method: method)
-        let reach = CGFloat(periods)
         let diagonal = (Double(view.width * view.width + view.height * view.height) / 2).squareRoot()
         let centre = CGPoint(
             x: length("cx", 0.5, origin: view.minX, extent: view.width),
@@ -389,6 +411,16 @@ struct LuxUIThemePainter {
             x: attributes["fx"] == nil ? Double(centre.x) : length("fx", 0.5, origin: view.minX, extent: view.width),
             y: attributes["fy"] == nil ? Double(centre.y) : length("fy", 0.5, origin: view.minY, extent: view.height))
         let inner = attributes["fr"] == nil ? 0 : length("fr", 0, origin: 0, extent: CGFloat(diagonal))
+        let filled = path.boundingRect
+        let region =
+            objectUnits
+            ? filled.applying(
+                CGAffineTransform(a: box.width, b: 0, c: 0, d: box.height, tx: box.minX, ty: box.minY).inverted())
+            : filled
+        let (stops, periods) = Self.spread(
+            base, method: method,
+            covering: Self.coveringPeriods(region, focus: focus, centre: centre, inner: inner, outer: radius))
+        let reach = CGFloat(periods)
         let end = CGPoint(
             x: focus.x + (centre.x - focus.x) * reach, y: focus.y + (centre.y - focus.y) * reach)
         let outer = inner + (radius - inner) * Double(reach)

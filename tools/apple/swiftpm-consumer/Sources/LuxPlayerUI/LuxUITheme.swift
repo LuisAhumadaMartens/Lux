@@ -4,7 +4,7 @@ import UIKit
 public struct LuxUITheme: Sendable {
     public let context: DesignTokens.Context
     public let tokens: DesignTokens.Tokens
-    private let overrides: DesignTokens.Overrides
+    let overrides: DesignTokens.Overrides
     let resolved: LuxUIResolvedTheme?
     let inheritedFont: String?
 
@@ -47,6 +47,18 @@ public struct LuxUITheme: Sendable {
 
 extension DesignTokens.Color {
     var luxColor: Color { swiftUIColor }
+}
+
+extension DesignTokens.Overrides {
+    static func propertyName(forToken name: String) -> String {
+        let escaped = name.replacingOccurrences(of: "_", with: "_u").replacingOccurrences(of: ".", with: "_s")
+        return "lux_token_" + escaped
+    }
+
+    func color(forToken name: String) -> DesignTokens.Color? {
+        let property = Self.propertyName(forToken: name)
+        return Mirror(reflecting: self).children.first { $0.label == property }?.value as? DesignTokens.Color
+    }
 }
 
 extension LuxUITheme {

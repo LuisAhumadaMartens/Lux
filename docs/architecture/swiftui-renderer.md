@@ -111,7 +111,7 @@ given. It reports Display P3 where the screen has a wide gamut, so the theme's c
 
 | Part of the theme | How the views draw it |
 | --- | --- |
-| Tokens | Colours, spacing, radii, the minimum target size and type sizes. A `DesignTokens.Overrides` value wins over the theme, and the generated `DesignTokens` fill a token the theme lacks. |
+| Tokens | Colours, spacing, radii, the minimum target size and type sizes. A `DesignTokens.Overrides` value wins over the theme, including on a `data-token` paint that names it, and the generated `DesignTokens` fill a token the theme lacks. |
 | Icons | Each shape becomes a SwiftUI `Path` drawn in a `Canvas`, with fill and clip rules, strokes and dashes, gradients, clip paths and `data-token` paints. A custom control whose icon the theme lacks uses `LuxIcons.bundle`, then its label. |
 | Layout | The `top`, `centre`, `bottom` and `edge` regions, each row a horizontal stack. A row wider than the player wraps: the track first, then the time and the buttons in two columns. The ad band sits above the bottom region. |
 | Surfaces | A solid or scrim surface fills its region and a glass surface uses its fallback colour. A decoration is stretched along the top of its region. |
@@ -143,7 +143,8 @@ ZStack {
 `luxPlayerAspectRatio` shapes the player to the [preferred aspect ratio](ui.md#preferred-aspect-ratio) while the
 presentation is inline, and leaves the size to the host in full screen and Picture in Picture. `videoPresentation`
 carries `ui.video.fit` and the solid fill colour, resolving a token reference through the theme. The view sets the
-video layer's gravity and paints the fill behind the picture. Ambient fill shows the solid colour.
+video layer's gravity and paints the fill behind the picture. Ambient fill shows the solid colour. `LuxPlayerView`
+passes `videoPresentation` to its own video view, so the built-in player follows both settings.
 
 Controls scale with Dynamic Type through `ScaledMetric` and keep at least the `target.minimum` token as their hit
 size.

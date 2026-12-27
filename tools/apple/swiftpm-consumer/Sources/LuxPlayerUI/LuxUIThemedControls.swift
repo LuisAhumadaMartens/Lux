@@ -100,7 +100,7 @@ struct LuxUIThemedControls: View {
             if let name = surface?.decoration, let drawing = model.viewModel.theme.decorations[name] {
                 LuxUIThemeDrawingView(
                     drawing: drawing, currentColor: theme.mediaForeground.cgColor ?? CGColor(gray: 1, alpha: 1),
-                    tokens: model.viewModel.theme, stretches: true)
+                    tokens: model.viewModel.theme, overrides: theme.overrides, stretches: true)
                     .frame(height: drawing.viewBox.height)
                     .allowsHitTesting(false)
             }

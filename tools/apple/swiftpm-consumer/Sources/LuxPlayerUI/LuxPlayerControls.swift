@@ -269,7 +269,7 @@ struct LuxUIControlView: View {
         if let drawing = themeIcon {
             LuxUIThemeDrawingView(
                 drawing: drawing, currentColor: foreground.cgColor ?? CGColor(gray: 1, alpha: 1),
-                tokens: theme.resolved ?? LuxUIResolvedTheme())
+                tokens: theme.resolved ?? LuxUIResolvedTheme(), overrides: theme.overrides)
                 .frame(width: minimumTarget * 0.6, height: minimumTarget * 0.6)
         } else if let image = icons?.image(for: control.iconToken) {
             image.renderingMode(.template).resizable().scaledToFit()

@@ -330,13 +330,15 @@ final class LuxThemeSnapshotTests: XCTestCase {
 final class LuxThemeDrawingTests: XCTestCase {
     @MainActor
     private func paint(
-        _ nodes: String, theme: LuxUIResolvedTheme = LuxUIResolvedTheme()
+        _ nodes: String, theme: LuxUIResolvedTheme = LuxUIResolvedTheme(),
+        overrides: DesignTokens.Overrides = DesignTokens.Overrides()
     ) throws -> UIImage {
         let drawing = try JSONDecoder().decode(
             LuxUIThemeDrawing.self, from: Data(#"{"view_box":[0,0,10,10],"nodes":[\#(nodes)]}"#.utf8))
         let white = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
         return try image(
-            LuxUIThemeDrawingView(drawing: drawing, currentColor: white, tokens: theme).background(Color.black),
+            LuxUIThemeDrawingView(drawing: drawing, currentColor: white, tokens: theme, overrides: overrides)
+                .background(Color.black),
             size: CGSize(width: 100, height: 100))
     }
 
@@ -379,6 +381,58 @@ final class LuxThemeDrawingTests: XCTestCase {
         let picture = try paint(shape(square(1, 9), "\"data-token\":\"color.accent.played\""), theme: theme)
 
         XCTAssertTrue(try pixel(picture, 50, 50).isNear(Pixel(red: 255, green: 0, blue: 0), within: 16))
+    }
+
+    @MainActor
+    func testAHostOverrideReplacesATokenPaint() throws {
+        var theme = LuxUIResolvedTheme()
+        theme.tokens["color.accent.played"] = try JSONDecoder().decode(
+            LuxUIThemeToken.self,
+            from: Data(#"{"type":"color","value":{"space":"srgb","red":1,"green":0,"blue":0,"alpha":1}}"#.utf8))
+        let green = DesignTokens.Rgb(red: 0, green: 1, blue: 0)
+        var overrides = DesignTokens.Overrides()
+        overrides.lux_token_color_saccent_splayed = DesignTokens.Color(
+            colorSpace: .srgb, components: green, alpha: 1, srgb: green)
+        let token = "\"data-token\":\"color.accent.played\""
+        let gradient = """
+            {"element":"linearGradient","parent":null,"attributes":{"id":"fill"}},
+            {"element":"stop","parent":0,"attributes":{"offset":"0",\(token)}},
+            {"element":"stop","parent":0,"attributes":{"offset":"1",\(token)}}
+            """
+
+        for nodes in [shape(square(1, 9), token), "\(gradient),\(shape(square(1, 9), "\"fill\":\"url(#fill)\""))"] {
+            let picture = try paint(nodes, theme: theme, overrides: overrides)
+
+            XCTAssertTrue(try pixel(picture, 50, 50).isNear(Pixel(red: 0, green: 255, blue: 0), within: 16), nodes)
+        }
+    }
+
+    func testEveryColourTokenNamesAnOverride() {
+        let properties = Set(Mirror(reflecting: DesignTokens.Overrides()).children.compactMap(\.label))
+
+        for entry in DesignTokens.Tokens().entries {
+            guard case .color = entry.value else { continue }
+            XCTAssertTrue(properties.contains(DesignTokens.Overrides.propertyName(forToken: entry.name)), entry.name)
+        }
+    }
+
+    @MainActor
+    func testShortRadialGradientsRepeatAcrossTheWholeShape() throws {
+        for method in ["repeat", "reflect"] {
+            let gradient = """
+                {"element":"radialGradient","parent":null,"attributes":{"id":"rings","cx":"0","cy":"0.5","r":"0.05","spreadMethod":"\(method)"}},
+                {"element":"stop","parent":0,"attributes":{"offset":"0","stop-opacity":"0","stop-color":"currentColor"}},
+                {"element":"stop","parent":0,"attributes":{"offset":"1","stop-color":"currentColor"}}
+                """
+
+            let picture = try paint("\(gradient),\(shape(square(0, 10), "\"fill\":\"url(#rings)\""))")
+
+            for (near, far) in [(1, 61), (3, 63), (1, 81), (3, 83)] {
+                let expected = try pixel(picture, near, 50).red
+                XCTAssertEqual(try pixel(picture, far, 50).red, expected, accuracy: 24, "\(method) \(far)")
+            }
+            XCTAssertGreaterThan(abs(try pixel(picture, 83, 50).red - (try pixel(picture, 81, 50).red)), 60, method)
+        }
     }
 
     @MainActor
