@@ -32,6 +32,7 @@ namespace {
 
 using ::testing::Contains;
 using ::testing::ElementsAre;
+using ::testing::HasSubstr;
 using ::testing::IsEmpty;
 using ::testing::Not;
 
@@ -1179,6 +1180,7 @@ TEST_F(MsePlayerTest, TheSeekEpochNeedsAPositionNearTheTarget) {
   static_cast<void>(Commands());
 
   old_position.epoch = ticket_;
+  old_position.seek_pending = true;
   old_position.ready_state = ElementReadyState::kHaveEnoughData;
   old_position.advancing = true;
   old_position.ended = true;
@@ -1192,12 +1194,83 @@ TEST_F(MsePlayerTest, TheSeekEpochNeedsAPositionNearTheTarget) {
   ElementSnapshot at_target = source_.Snapshot();
   at_target.ready_state = ElementReadyState::kHaveCurrentData;
   at_target.seeking = true;
+  at_target.seek_pending = true;
   source_.Deliver(at_target);
   EXPECT_THAT(States(), IsEmpty());
   at_target.seeking = false;
+  at_target.seek_pending = false;
   source_.Deliver(at_target);
   EXPECT_THAT(States(), ElementsAre("ready"));
   EXPECT_EQ(Now(), Ms(42000));
+}
+
+TEST_F(MsePlayerTest, AStartPositionDroppedAfterMetadataIsNotAnEviction) {
+  Create({VideoStream()});
+  runner_->RunPending();
+  static_cast<void>(Events());
+  ++ticket_;
+  ASSERT_TRUE(player_->Seek(ticket_, Ms(42000)).ok());
+  runner_->RunPending();
+  static_cast<void>(Events());
+
+  ElementSnapshot snapshot = source_.Snapshot();
+  snapshot.seek_pending = true;
+  snapshot.current_time = Ms(42000);
+  snapshot.ready_state = ElementReadyState::kHaveNothing;
+  snapshot.seeking = false;
+  source_.Deliver(snapshot);
+  snapshot.current_time = Ms(0);
+  snapshot.ready_state = ElementReadyState::kHaveMetadata;
+  source_.Deliver(snapshot);
+  EXPECT_EQ(Now(), Ms(42000));
+
+  Fill(kVideo, 42000, 4000);
+  EXPECT_THAT(Events(), Not(Contains(HasSubstr("error"))));
+  EXPECT_EQ(Now(), Ms(42000));
+}
+
+TEST_F(MsePlayerTest, ABackwardSeekTheElementFallsBackFromKeepsItsTarget) {
+  Create({VideoStream()});
+  Fill(kVideo, 68000, 4000);
+  source_.Notify();
+  static_cast<void>(Events());
+  ++ticket_;
+  ASSERT_TRUE(player_->Seek(ticket_, Ms(50000)).ok());
+  runner_->RunPending();
+  static_cast<void>(Events());
+
+  ElementSnapshot snapshot = source_.Snapshot();
+  snapshot.seek_pending = true;
+  snapshot.current_time = Ms(50000);
+  snapshot.ready_state = ElementReadyState::kHaveMetadata;
+  snapshot.seeking = true;
+  source_.Deliver(snapshot);
+  snapshot.current_time = Ms(69000);
+  snapshot.ready_state = ElementReadyState::kHaveEnoughData;
+  snapshot.seeking = false;
+  source_.Deliver(snapshot);
+  EXPECT_EQ(Now(), Ms(50000));
+  Fill(kVideo, 50000, 4000);
+  EXPECT_THAT(Events(), Not(Contains(HasSubstr("error"))));
+}
+
+TEST_F(MsePlayerTest, PlaybackPastACompletedSeekIsAdmitted) {
+  Create({VideoStream()});
+  Fill(kVideo, 0, 4000);
+  source_.Notify();
+  static_cast<void>(Events());
+  ++ticket_;
+  ASSERT_TRUE(player_->Seek(ticket_, Ms(42000)).ok());
+  runner_->RunPending();
+  static_cast<void>(Events());
+
+  ElementSnapshot snapshot = source_.Snapshot();
+  snapshot.current_time = Ms(42000);
+  snapshot.ready_state = ElementReadyState::kHaveEnoughData;
+  source_.Deliver(snapshot);
+  snapshot.current_time = Ms(47000);
+  source_.Deliver(snapshot);
+  EXPECT_EQ(Now(), Ms(47000));
 }
 
 TEST_F(MsePlayerTest, ASeekClampedToTheEndOfTheMediaIsAdmitted) {
@@ -1215,9 +1288,11 @@ TEST_F(MsePlayerTest, ASeekClampedToTheEndOfTheMediaIsAdmitted) {
 
   ElementSnapshot clamped = source_.Snapshot();
   clamped.current_time = Ms(40000);
+  clamped.seek_pending = true;
   source_.Deliver(clamped);
   EXPECT_EQ(Now(), Ms(42000));
   clamped.ended = true;
+  clamped.seek_pending = false;
   source_.Deliver(clamped);
   EXPECT_EQ(Now(), Ms(40000));
 }

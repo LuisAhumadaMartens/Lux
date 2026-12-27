@@ -1992,12 +1992,26 @@ class LiveAcceptanceWorkflowTest(unittest.TestCase):
         self.assertIn("--protocol ll-dash", dash["run"])
         self.assertEqual(dash["if"],
                          self.steps["Measure latency at the desktop HLS video sink"]["if"])
+        chunked = self.steps["Show chunked LL-DASH frames before their segment request ends"]
+        self.assertIn("tools/live_acceptance/live_chunked_dash.py", chunked["run"])
+        self.assertIn("$RUNNER_TEMP/live-acceptance/dash-chunked-early-frames", chunked["run"])
+        self.assertEqual(chunked["if"],
+                         self.steps["Measure latency at the desktop RTMP video sink"]["if"])
         convergence = self.steps[
             "Check that off-target live playback converges on the target latency"]
         self.assertIn("tools/live_acceptance/live_convergence.py", convergence["run"])
         self.assertIn("$RUNNER_TEMP/live-acceptance/convergence", convergence["run"])
         self.assertEqual(convergence["if"],
                          self.steps["Measure latency at the desktop HLS video sink"]["if"])
+        real = self.steps[
+            "Check that off-target live playback converges on the mediamtx HLS origins"]
+        self.assertIn("tools/live_acceptance/live_convergence.py", real["run"])
+        self.assertIn("$RUNNER_TEMP/live-acceptance/convergence-mediamtx", real["run"])
+        self.assertIn("--server mediamtx", real["run"])
+        self.assertIn('--ca-bundle "$RUNNER_TEMP/live-acceptance/servers/tls/server.crt"',
+                      real["run"])
+        self.assertEqual(real["if"],
+                         self.steps["Measure latency at the desktop RTMP video sink"]["if"])
         upload = self.steps["Upload live evidence"]
         self.assertEqual(upload["if"], "always()")
         self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/live-acceptance")

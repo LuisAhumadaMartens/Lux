@@ -4,10 +4,12 @@ add_executable(umbra_ads_unittests
   vast_macros_test.cc vmap_parser_test.cc vast_tracking_test.cc
   interstitial_schedule_test.cc interstitial_asset_list_test.cc
   interstitial_session_test.cc dash_sgai_session_test.cc
-  ad_timeline_test.cc ad_clock_test.cc timed_metadata_router_test.cc
+  ad_timeline_test.cc ad_clock_test.cc ad_model_selection_test.cc
+  timed_metadata_router_test.cc
   click_through_test.cc)
 target_link_libraries(umbra_ads_unittests PRIVATE
-  umbra::ads umbra::manifest umbra::settings GTest::gtest_main)
+  umbra::ads umbra::ad_timeline umbra::manifest umbra::settings
+  GTest::gtest_main)
 target_link_libraries(umbra_ads_unittests PRIVATE umbra::base_test_support)
 target_include_directories(umbra_ads_unittests PRIVATE
   "${PROJECT_SOURCE_DIR}/umbra/ads/internal_include"

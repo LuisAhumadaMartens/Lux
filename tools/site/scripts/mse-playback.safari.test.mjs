@@ -32,6 +32,7 @@ const browser = simulator === undefined ? "safari" : simulatorBrowsers.get(simul
 const platform = simulator ? "ios-simulator" : process.platform;
 const playButton = ["lux-player", "[data-control=play_pause]"];
 const startAttempts = 3;
+const levelsSource = "/levels/manifest.mpd";
 
 const types = new Map([
   [".mjs", "text/javascript"],
@@ -55,6 +56,7 @@ const routes = [
   ["/web/", resolve(repositoryRoot, "web")],
   ["/engine/single/", bindingsDirectory],
   ["/mse/", resolve(repositoryRoot, "test/fixtures/web/mse_conformance")],
+  ["/levels/", resolve(repositoryRoot, "test/fixtures/web/dash_levels")],
   [progressiveSource, resolve(repositoryRoot, "test/umbra/demux/fixtures/progressive_faststart.mp4")],
   ["/tokens.css", resolve(repositoryRoot, "antumbra/generated/design-tokens.css")],
 ];
@@ -86,7 +88,7 @@ const resultFields = {
   })),
 };
 const failureSchema = evidence.record({
-  source: evidence.oneOf(h264Clips.map(({ source }) => source)),
+  source: evidence.oneOf([...h264Clips.map(({ source }) => source), levelsSource]),
   errorCount: evidence.number,
   playerErrorReported: evidence.boolean,
   videoErrorReported: evidence.boolean,
@@ -339,3 +341,50 @@ for (const clip of h264Clips) {
     });
   });
 }
+
+test("safari keeps playing DASH through a seek that changes the H.264 level", { skip }, async () => {
+  await browserSession.run(async (session) => {
+    const page = new WebDriverPage(session);
+    await page.goto(`${origin}/`);
+    try {
+      await loadFixture(page, { "buffer.forward_goal_ms": 2000 }, levelsSource, 320, "single");
+      await page.waitForFunction(() => globalThis.fixture.element.videoElement.readyState >= 3,
+        undefined, { timeout: 15000 });
+      await (simulator ? page.pressEnter(playButton) : page.clickCentre(playButton));
+      await page.waitForFunction(() => {
+        const video = globalThis.fixture.element.videoElement;
+        return video.currentTime > 0.5 && video.videoHeight === 180;
+      }, undefined, { timeout: 15000 });
+      const sourceBuffers = await page.evaluate(() => {
+        globalThis.fixture.element.style.width = "48px";
+        return globalThis.sourceBuffers.length;
+      });
+      await page.waitForFunction(() => globalThis.fixture.player.getStatistics().displayWidth <= 160,
+        undefined, { timeout: 15000 });
+      await page.evaluate(() => {
+        globalThis.fixture.player.currentTime = 8;
+      });
+      await page.waitForFunction(() => {
+        const { element, errors, player } = globalThis.fixture;
+        const video = element.videoElement;
+        return errors.length > 0 || player.error !== null ||
+          (!video.seeking && video.currentTime > 9 && video.videoHeight === 90);
+      }, undefined, { timeout: 20000 });
+      const result = await page.evaluate(() => {
+        const { element, errors, player } = globalThis.fixture;
+        return {
+          errors,
+          playerError: player.error?.message ?? null,
+          videoError: element.videoElement.error?.message ?? null,
+          videoHeight: element.videoElement.videoHeight,
+          sourceBuffers: globalThis.sourceBuffers.length,
+        };
+      });
+      assert.deepEqual(result, { errors: [], playerError: null, videoError: null, videoHeight: 90, sourceBuffers });
+      assert.deepEqual(await page.pageErrors(), []);
+    } catch (error) {
+      await keepFailureEvidence(page, levelsSource).catch((evidenceError) => console.error(evidenceError));
+      throw error;
+    }
+  });
+});

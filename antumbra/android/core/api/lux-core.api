@@ -1,4 +1,5 @@
 public final class cat/lux/ErrorCode : java/lang/Enum {
+	public static final field AdModelUnavailable Lcat/lux/ErrorCode;
 	public static final field AdsUnavailable Lcat/lux/ErrorCode;
 	public static final field CapabilityChanged Lcat/lux/ErrorCode;
 	public static final field CodecUnsupported Lcat/lux/ErrorCode;
@@ -1433,6 +1434,7 @@ public final class cat/lux/core/LuxPlayer : java/lang/AutoCloseable {
 	public final fun getEvents ()Lkotlinx/coroutines/flow/SharedFlow;
 	public final fun getListener ()Lcat/lux/core/LuxPlayerListener;
 	public final fun getLiveLatency ()Ljava/lang/Double;
+	public final fun getLoadGeneration ()J
 	public final fun getLoop ()Z
 	public final fun getMuted ()Z
 	public final fun getNetworkState ()I
