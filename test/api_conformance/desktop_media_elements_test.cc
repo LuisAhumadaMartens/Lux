@@ -64,8 +64,8 @@ class DesktopMediaElements : public ::testing::Test {
   }
 
   void LoadClip() {
-    const auto url = source::FileUrlFromPath(LUX_PROGRESSIVE_FIXTURE_DIR
-                                             "/video_120fps.mp4");
+    const auto url =
+        source::FileUrlFromPath(LUX_DECODE_FIXTURE_DIR "/vp9_profile0.webm");
     ASSERT_TRUE(url.ok()) << url.status();
     player_->set_src(*url);
     ASSERT_TRUE(PumpUntil([this] {
@@ -160,8 +160,8 @@ TEST_F(DesktopMediaElements, MissingLocalFileReportsPublicMediaError) {
   std::optional<MediaError> reported;
   const auto listener = player_->AddEventListener<ErrorEvent>(
       [&reported](const ErrorEvent& event) { reported = event.error; });
-  const auto url = source::FileUrlFromPath(LUX_PROGRESSIVE_FIXTURE_DIR
-                                           "/missing-desktop-conformance.mp4");
+  const auto url = source::FileUrlFromPath(LUX_DECODE_FIXTURE_DIR
+                                           "/missing-desktop-conformance.webm");
   ASSERT_TRUE(url.ok()) << url.status();
   player_->set_src(*url);
   ASSERT_TRUE(PumpUntil([&reported] { return reported.has_value(); }));

@@ -197,7 +197,7 @@ run `python3 tools/apple/ad_timeline_cases.py`, and the `swift_ad_timeline_cases
 
 The native Linux and macOS CI jobs run `desktop_api_conformance_tests` alongside the fake-port suite.
 The desktop cases use the public player API, the headless desktop port and the generated
-`video_120fps.mp4` fixture. The fixture contains two seconds of video.
+`vp9_profile0.webm` fixture. Its two seconds of video also play in patent-free desktop builds.
 A controlled playback clock lets the tests advance media time without wall-clock sleeps.
 
 | Desktop case | Related fake-port coverage |

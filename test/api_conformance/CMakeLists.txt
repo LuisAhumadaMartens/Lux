@@ -69,7 +69,7 @@ if(LUX_PORT STREQUAL "desktop")
   target_include_directories(desktop_api_conformance_tests PRIVATE
     "${PROJECT_SOURCE_DIR}/antumbra/apps/lux-cli")
   target_compile_definitions(desktop_api_conformance_tests PRIVATE
-    "LUX_PROGRESSIVE_FIXTURE_DIR=\"${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures\"")
+    "LUX_DECODE_FIXTURE_DIR=\"${PROJECT_SOURCE_DIR}/test/fixtures/decode\"")
   target_link_libraries(desktop_api_conformance_tests PRIVATE
     lux_test::api_conformance penumbra::desktop_port umbra::source
     GTest::gmock_main)
