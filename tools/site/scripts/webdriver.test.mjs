@@ -329,6 +329,18 @@ test("MSE readiness accepts already buffered video", async (context) => {
   await waitForMseReadiness(15000);
 });
 
+test("MSE readiness rejects if reading the player state throws during the wait", async (context) => {
+  const { player } = mseFixture(context);
+  const failed = assert.rejects(waitForMseReadiness(15000), /player is closed/);
+  Object.defineProperty(player, "error", {
+    get() {
+      throw new Error("player is closed");
+    },
+  });
+  player.dispatchEvent(new Event("error"));
+  await failed;
+});
+
 test("MSE readiness still fails when no media arrives before the page deadline", async (context) => {
   mseFixture(context);
   context.mock.timers.enable({ apis: ["setTimeout"] });

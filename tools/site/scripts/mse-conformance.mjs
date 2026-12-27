@@ -219,8 +219,15 @@ export function waitForMseReadiness(timeout) {
       }
     }, timeout);
     function check() {
-      if (video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA && !video.error && !player.error) {
-        return false;
+      try {
+        if (video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA && !video.error && !player.error) {
+          return false;
+        }
+      } catch (error) {
+        clearTimeout(budget);
+        listeners.abort();
+        reject(error);
+        return true;
       }
       clearTimeout(budget);
       listeners.abort();
