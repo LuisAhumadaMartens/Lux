@@ -779,7 +779,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Probe remote streams and download sources
-        run: python3 tools/conformance/assets.py probe
+        run: python3 tools/conformance/assets.py probe --exclude-remote-hls
       - name: Install FFmpeg
         if: success() || failure()
         run: |
