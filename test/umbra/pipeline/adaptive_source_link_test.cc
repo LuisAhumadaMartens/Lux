@@ -28,6 +28,7 @@
 #include "umbra/base/tick_clock.h"
 #include "umbra/fetch/backoff.h"
 #include "umbra/pipeline/adaptive_source.h"
+#include "umbra/pipeline/buffer_manager.h"
 #include "umbra/pipeline/cmcd_options.h"
 #include "umbra/pipeline/sample_source.h"
 
@@ -102,6 +103,11 @@ class DiscardingSink final : public SampleSink {
                              : std::nullopt;
   }
 
+  [[nodiscard]] std::optional<BufferManager::Config> EffectiveBufferConfig()
+      override {
+    return buffer;
+  }
+
   void OnOpened(SourceDescription description) override {
     static_cast<void>(description);
   }
@@ -128,6 +134,7 @@ class DiscardingSink final : public SampleSink {
   static constexpr penumbra::SeekTicket kTicket = 3;
 
   std::optional<base::ErrorDetail> error;
+  std::optional<BufferManager::Config> buffer;
 };
 
 std::optional<std::int64_t> MeasuredThroughputKbps(
@@ -263,6 +270,72 @@ TEST(AdaptiveSourceLinkTest, ADownSwitchAppliesToTheNextSegmentRequest) {
     EXPECT_TRUE(rendition == "p2160" || rendition == "p360") << rendition;
   }
   EXPECT_EQ(std::ranges::count(renditions, "p2160"), 1);
+}
+
+BufferManager::Config Stated(std::int64_t forward_goal_ms) {
+  BufferManager::Config config;
+  config.forward_goal_ms = forward_goal_ms;
+  return config;
+}
+
+class UndemandedSource {
+ public:
+  explicit UndemandedSource(const BufferManager::Config& stated) {
+    sink_->buffer = stated;
+    AdaptiveSourceConfig config;
+    config.presentation = MakeLadderPresentation(true);
+    config.manifest_url = "https://cdn.example/manifest.mpd";
+    config.transport = transport_;
+    config.runner = runner_;
+    config.clock = &environment_.clock();
+    config.jitter = std::make_shared<fetch::SeededJitter>(1);
+    config.buffer.forward_goal_ms = 60'000;
+    auto created = AdaptiveSource::Create(std::move(config));
+    EXPECT_TRUE(created.ok()) << created.status();
+    if (created.ok()) {
+      source_ = std::move(*created);
+      runner_->PostTask([this] { source_->Open(sink_); });
+      environment_.RunUntilIdle();
+    }
+  }
+
+  void Settle(int steps) {
+    for (int step = 0; step < steps; ++step) {
+      transport_->Pump();
+      environment_.RunUntilIdle();
+      environment_.FastForwardBy(absl::Seconds(1));
+    }
+  }
+
+  [[nodiscard]] std::size_t Requests() const {
+    return transport_->Requests().size();
+  }
+
+ private:
+  base::TestTaskEnvironment environment_;
+  std::shared_ptr<SharedLinkTransport> transport_ =
+      std::make_shared<SharedLinkTransport>(ReadLadderSegmentFixture(),
+                                            kLinkBitsPerSecond,
+                                            &environment_.clock());
+  std::shared_ptr<base::SequencedTaskRunner> runner_ =
+      environment_.CreateSequencedTaskRunner(base::TaskPriority::kControl);
+  std::shared_ptr<DiscardingSink> sink_ = std::make_shared<DiscardingSink>();
+  std::unique_ptr<AdaptiveSource> source_;
+};
+
+TEST(AdaptiveSourceBufferTest, TheGoalOfTheSinkReplacesTheConfiguredOne) {
+  UndemandedSource source(Stated(5000));
+  source.Settle(12);
+  EXPECT_EQ(source.Requests(), 2U);
+}
+
+TEST(AdaptiveSourceBufferTest, TheByteBudgetOfTheSinkBoundsTheQueue) {
+  BufferManager::Config stated = Stated(60'000);
+  stated.video_max_bytes = 1;
+  stated.audio_max_bytes = 1;
+  UndemandedSource source(stated);
+  source.Settle(12);
+  EXPECT_EQ(source.Requests(), 1U);
 }
 
 }

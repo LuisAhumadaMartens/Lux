@@ -17,6 +17,7 @@
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_provider.h"
 #include "umbra/base/error_detail.h"
+#include "umbra/pipeline/buffer_manager.h"
 #include "umbra/pipeline/live_timeline.h"
 #include "umbra/pipeline/producer_clock.h"
 #include "umbra/pipeline/sample_rendition.h"
@@ -110,6 +111,10 @@ class SampleSink {
   }
   [[nodiscard]] virtual std::optional<AdaptationLimits>
   StartupAdaptationLimits() {
+    return std::nullopt;
+  }
+  [[nodiscard]] virtual std::optional<BufferManager::Config>
+  EffectiveBufferConfig() {
     return std::nullopt;
   }
   virtual void OnOpened(SourceDescription description) = 0;
