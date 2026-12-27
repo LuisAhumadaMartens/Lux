@@ -1,7 +1,9 @@
 import unittest
 
 from live_acceptance import CheckFailed
-from live_convergence import LL_DASH_EDGE_LEAD_MS, SCENARIOS, check_convergence, settings
+from live_convergence import (LL_DASH_EDGE_LEAD_MS, MEDIAMTX_READY_SEGMENTS, ORIGINS, SCENARIOS,
+                              START_SETTINGS, check_convergence, first_variant,
+                              published_segments, selected, settings)
 
 SECOND = 1_000_000_000
 
@@ -119,7 +121,8 @@ class ConvergenceTest(unittest.TestCase):
                       self.fails(records=records, samples=late, scenario=behind))
 
     def test_an_edge_measured_latency_has_no_absolute_check(self):
-        for name in ("hls-behind", "hls-ahead"):
+        for name in ("hls-behind", "hls-ahead", "mediamtx-hls-behind", "mediamtx-hls-ahead",
+                     "ll-hls-behind", "ll-hls-ahead"):
             with self.subTest(name=name):
                 self.assertIsNone(SCENARIOS[name].tolerance_ms)
                 self.assertEqual(SCENARIOS[name].edge_lead_ms, 0)
@@ -141,11 +144,57 @@ class ConvergenceTest(unittest.TestCase):
         for name, scenario in SCENARIOS.items():
             with self.subTest(name=name):
                 values = settings(scenario)
-                start = values.get("hls.live.start_offset_ms",
-                                   values.get("dash.live.start_delay_ms"))
+                start = values[START_SETTINGS[scenario.protocol]]
                 self.assertEqual(start, str(scenario.start_ms))
                 self.assertNotEqual(start, values["live.target_latency_ms"])
                 self.assertEqual(scenario.behind, name.endswith("-behind"))
+
+    def test_a_segment_of_the_real_hls_origin_does_not_bring_the_start_to_the_target(self):
+        segment_ms = {"mediamtx-hls": 2000, "ll-hls": 2000}
+        for name, scenario in SCENARIOS.items():
+            if scenario.server != "mediamtx":
+                continue
+            with self.subTest(name=name):
+                gap = abs(scenario.start_ms - scenario.target_ms)
+                self.assertGreaterEqual(gap, segment_ms[scenario.protocol])
+
+    def test_low_latency_follows_the_protocol(self):
+        for name, scenario in SCENARIOS.items():
+            with self.subTest(name=name):
+                self.assertEqual(settings(scenario)["live.low_latency.enabled"],
+                                 "true" if scenario.protocol.startswith("ll-") else "false")
+
+    def test_every_protocol_has_an_origin_and_a_start_setting(self):
+        protocols = {scenario.protocol for scenario in SCENARIOS.values()}
+        self.assertEqual(protocols, set(ORIGINS))
+        self.assertEqual(protocols, set(START_SETTINGS))
+
+    def test_the_server_picks_the_scenarios_unless_they_are_named(self):
+        self.assertEqual(selected(None, "loopback"),
+                         ["hls-behind", "hls-ahead", "ll-dash-behind", "ll-dash-ahead"])
+        self.assertEqual(selected(None, "mediamtx"),
+                         ["mediamtx-hls-behind", "mediamtx-hls-ahead", "ll-hls-behind",
+                          "ll-hls-ahead"])
+        self.assertEqual(selected(["ll-hls-ahead"], "loopback"), ["ll-hls-ahead"])
+
+    def test_gap_segments_do_not_count_as_published(self):
+        playlist = "\n".join([
+            "#EXTM3U", "#EXT-X-TARGETDURATION:2", "#EXT-X-GAP", "#EXTINF:2.00000,", "gap.mp4",
+            "#EXTINF:2.00000,", "seg7.mp4", "#EXTINF:2.00000,", "seg8.mp4",
+            "#EXT-X-PART:DURATION=0.20000,URI=\"part40.mp4\""])
+        self.assertEqual(published_segments(playlist), 2)
+
+    def test_each_start_has_the_history_it_reaches_back_to(self):
+        for name, scenario in SCENARIOS.items():
+            if scenario.server != "mediamtx":
+                continue
+            with self.subTest(name=name):
+                self.assertGreater(MEDIAMTX_READY_SEGMENTS * 2000, scenario.start_ms)
+
+    def test_the_first_variant_of_a_multivariant_playlist_is_found(self):
+        playlist = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nmain_stream.m3u8?session=a\n"
+        self.assertEqual(first_variant(playlist), "main_stream.m3u8?session=a")
+        self.assertIsNone(first_variant("#EXTM3U\n"))
 
 
 if __name__ == "__main__":

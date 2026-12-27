@@ -145,7 +145,8 @@ serves SRT and RTSP for the frame latency measurement. A second mediamtx
 instance serves low-latency HLS over TLS for the [frame latency measurement](architecture/live-latency.md#tests). For RTMPS the
 script first creates a one-day self-signed certificate for `127.0.0.1` with `openssl`, and the workflow passes it to the
 checker as `--ca-bundle`. The workflow also
-[checks that live playback converges from off target](architecture/live-latency.md#convergence-from-off-target).
+[checks that live playback converges from off target](architecture/live-latency.md#convergence-from-off-target),
+on loopback origins and on both mediamtx HLS origins.
 [`live_acceptance.py`](../tools/live_acceptance/live_acceptance.py) then runs `lux-cli --headless` with a scenario
 and `--evidence` for each case and checks the `live` and `warning` records that the evidence log holds. The RTMP and RTMPS cases have no manifest and so no `live` records; they check the media events and the presented frames instead.
 

@@ -208,12 +208,18 @@ at the software sink. Catch-up tolerance and physical display timing use separat
 ### Convergence from off target
 
 `live_convergence.py` checks the controller against the frame stamps instead of the latency that Lux reports. It starts
-desktop playback behind the target, or too close to the edge, plays with the default rate band for two minutes (HLS)
-or two and a half (LL-DASH), and needs no media server.
+desktop playback behind the target, or too close to the edge, and plays with the default rate band for two minutes
+(HLS) or two and a half (LL-DASH and LL-HLS). The loopback scenarios need no media server. With `--server mediamtx`
+it runs the scenarios of the two mediamtx origins that `serve.sh` starts, a regular HLS origin and a low-latency HLS
+origin over TLS, so playback also converges on a real origin. They are published over RTMP with the same frame
+stamps.
 
 ```sh
 python3 tools/live_acceptance/live_convergence.py \
   build/debug/antumbra/apps/lux-cli/lux-cli /tmp/lux-live-convergence
+python3 tools/live_acceptance/live_convergence.py \
+  build/debug/antumbra/apps/lux-cli/lux-cli /tmp/lux-live-convergence \
+  --server mediamtx --ca-bundle /tmp/lux-live-servers/tls/server.crt
 ```
 
 | Scenario | Origin | Target | Start | Set by |
@@ -222,6 +228,15 @@ python3 tools/live_acceptance/live_convergence.py \
 | `hls-ahead` | HLS | 5 s | 3 s | `hls.live.start_offset_ms` |
 | `ll-dash-behind` | LL-DASH | 3 s | 5.3 s behind the edge | `dash.live.start_delay_ms` |
 | `ll-dash-ahead` | LL-DASH | 4 s | 3.3 s behind the edge | `dash.live.start_delay_ms` |
+| `mediamtx-hls-behind` | mediamtx HLS | 4 s | 6 s | `hls.live.start_offset_ms` |
+| `mediamtx-hls-ahead` | mediamtx HLS | 6 s | 3 s | `hls.live.start_offset_ms` |
+| `ll-hls-behind` | mediamtx LL-HLS | 2.5 s | 4.5 s | `hls.live.start_offset_ms` |
+| `ll-hls-ahead` | mediamtx LL-HLS | 3.5 s | 1.5 s | `hls.live.start_offset_ms` |
+
+Both mediamtx origins cut a segment at each keyframe of the two-second GOP, so the start stays at least one segment
+off the target wherever it lands in a segment. Playback starts once the media playlist lists four segments that are
+not `EXT-X-GAP`, so every start has the history it reaches back to. Pass `--ca-bundle` with the certificate of the
+low-latency origin.
 
 The LL-DASH target is measured from the clock and its start from the edge, which leads the clock by up to the 1.8 s
 `availabilityTimeOffset` of the origin and trails it by up to 0.2 s. The join latency is therefore 3.5 to 5.5 s in
@@ -237,12 +252,12 @@ A scenario passes when all of these hold:
 - the median frame latency of the last two 5 s windows differs by at most 100 ms;
 - in the LL-DASH scenarios, the median frame latency of the last 5 s is within 500 ms of the target.
 
-Pass `--scenario` to run one of them. Each writes the two medians and the time to the last correction to
+Pass `--scenario` to run any of them, whatever `--server` says. Each writes the two medians and the time to the last correction to
 `convergence.json` in the directory that holds its frame stamps and evidence log.
 
 In HLS the frame latency is not the distance that the controller holds at the target, because the edge of a playlist
-trails the encoder by the time to encode and publish a segment. The HLS scenarios therefore check movement and
-stability, not the absolute value. In LL-DASH the controller holds the wall-clock latency, as
+trails the encoder by the time to encode and publish a segment. The HLS and LL-HLS scenarios therefore check
+movement and stability, not the absolute value. In LL-DASH the controller holds the wall-clock latency, as
 [what latency means](#what-latency-means) describes, so the frame latency must settle at the target. The 500 ms
 tolerance covers the 300 ms inside which the controller does not correct, the encoder and the software sink.
 
