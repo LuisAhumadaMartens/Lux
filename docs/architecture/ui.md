@@ -389,6 +389,9 @@ With `lux-cli`, pass a comma-separated list such as `--set ui.double_tap_seek.de
   cancels a scrub. An integrator can opt in to mouse double-clicks with `desktop`.
 - iPhone and iPad use the native phone and tablet idioms. The existing `ui.double_tap_seek.enabled` setting
   can disable their gesture. The Siri Remote has no tap location on the video surface.
+- Android and Google TV classify the device from its configuration and features, as
+  [the Compose renderer](android-compose.md#double-tap-seek) describes, and honour
+  `ui.double_tap_seek.enabled`.
 
 Pointer activity is `PointerActivity`, and `PointerEntered` and `PointerLeft` pin the chrome while the pointer
 is over the controls.

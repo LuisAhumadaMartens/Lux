@@ -163,14 +163,7 @@ public fun LuxPlayerChrome(
                     Modifier
                         .fillMaxSize()
                         .testTag("surface")
-                        .pointerInput(state) {
-                            detectTapGestures {
-                                keyboardNavigation = false
-                                val intent =
-                                    if (state.menu.value.open) LuxUiIntent.Back else LuxUiIntent.ToggleControls
-                                state.send(intent, 0, 0.0)
-                            }
-                        },
+                        .luxSurfaceTaps(state, modes.layout) { keyboardNavigation = false },
             )
             if (!suspended) {
                 if (modes.spinner) {
