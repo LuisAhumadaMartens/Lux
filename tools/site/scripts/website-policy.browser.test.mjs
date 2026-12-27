@@ -211,6 +211,9 @@ test("the homepage loads its preview engine only after Play", { skip, timeout: 1
       await themes.selectOption("cat.lux.theme.classic");
       await edge.waitFor({ state: "detached" });
       assert.equal(await player.evaluate((element, original) => element.player === original, playback), true);
+      const report = await player.evaluate((element) => element.player.getThemeReport());
+      assert.equal(report.id, "cat.lux.theme.classic");
+      assert.equal(report.applied, true);
       await playback.dispose();
     } else {
       await page.locator("#message", { hasText: "The Lux engine could not load in this browser." }).waitFor();
