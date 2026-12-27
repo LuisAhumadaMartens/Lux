@@ -585,7 +585,7 @@ class WebVttParser::Impl {
       result.warnings.push_back({line_number, "line exceeds configured limit"});
       line.clear();
     }
-    ++line_number;
+    const size_t current_line = line_number++;
     if (!signature_read) {
       signature_read = true;
       if (line != "WEBVTT" && !line.starts_with("WEBVTT ") &&
@@ -606,13 +606,14 @@ class WebVttParser::Impl {
         block_lines = 1;
         block_seen_arrow = true;
         block_size = line.size();
+        block_first_line = current_line;
         block.push_back(std::move(line));
       } else if (header_bytes + line.size() <= options.max_cue_text_bytes) {
         header_bytes += line.size();
         result.header_metadata.push_back(std::move(line));
       } else {
         result.warnings.push_back(
-            {line_number, "header metadata limit exceeded"});
+            {current_line, "header metadata limit exceeded"});
       }
       return;
     }
@@ -633,7 +634,7 @@ class WebVttParser::Impl {
         options.max_cue_text_bytes + options.max_line_bytes;
     if (line.size() > max_block_bytes - block_size) {
       result.warnings.push_back(
-          {line_number, "block exceeds configured limit"});
+          {current_line, "block exceeds configured limit"});
       block.clear();
       block_size = 0;
       ignoring_block = true;
@@ -643,6 +644,9 @@ class WebVttParser::Impl {
       return;
     }
     block_size += line.size();
+    if (block.empty()) {
+      block_first_line = current_line;
+    }
     block.push_back(std::move(line));
   }
 
@@ -1000,28 +1004,26 @@ class WebVttParser::Impl {
       id = block[0];
     }
     if (timing_index >= block.size()) {
-      result.warnings.push_back(
-          {line_number - block.size(), "cue has no timestamp"});
+      result.warnings.push_back({block_first_line, "cue has no timestamp"});
       return;
     }
     TextCue cue;
     std::string_view settings;
     if (!ParseCueTiming(block[timing_index], &cue, &settings)) {
-      result.warnings.push_back(
-          {line_number - block.size(), "invalid cue timestamp"});
+      result.warnings.push_back({block_first_line, "invalid cue timestamp"});
       return;
     }
     cue.id = StableHash(id + std::to_string(cue.start_time) +
                         std::to_string(cue_count));
     if (!CompleteCue(settings, JoinBlock(timing_index + 1, '\n'),
-                     line_number - block.size(), &cue)) {
+                     block_first_line, &cue)) {
       return;
     }
     if (callback) {
       callback(std::move(cue));
     } else {
       result.warnings.push_back(
-          {line_number - block.size(), "cue has no output callback"});
+          {block_first_line, "cue has no output callback"});
     }
   }
 
@@ -1053,6 +1055,7 @@ class WebVttParser::Impl {
   size_t block_size = 0;
   size_t header_bytes = 0;
   size_t line_number = 1;
+  size_t block_first_line = 0;
   bool signature_read = false;
   bool header_done = false;
   bool invalid_signature = false;
@@ -1193,7 +1196,11 @@ WebVttResult ParseWvttCue(const WvttCueBox& cue, double start_time,
     document += " " + cue.settings;
   }
   document += "\n" + cue.payload + "\n";
-  return WebVttParser::Parse(document, options);
+  WebVttResult result = WebVttParser::Parse(document, options);
+  for (WebVttWarning& warning : result.warnings) {
+    warning.line = 0;
+  }
+  return result;
 }
 
 void KeyWvttCues(const WvttCueBox& box,
