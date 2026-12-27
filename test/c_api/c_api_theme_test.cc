@@ -5,6 +5,7 @@
 #include <fstream>
 #include <ios>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -18,6 +19,7 @@
 #include "fake_port.h"
 #include "fake_sample_source.h"
 #include "gtest/gtest.h"
+#include "lux/design_tokens/theme_ids.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
@@ -120,6 +122,68 @@ penumbra::StreamConfig VideoStreamConfig() {
   return stream;
 }
 
+constexpr std::array<std::string_view, 3> kOfficialThemes = {
+    kClassic, kEdge, "cat.lux.theme.inline"};
+
+std::string_view TypeName(lux::design_tokens::TokenType type) {
+  using lux::design_tokens::TokenType;
+  switch (type) {
+    case TokenType::kColor:
+      return "color";
+    case TokenType::kDimension:
+      return "dimension";
+    case TokenType::kDuration:
+      return "duration";
+    case TokenType::kNumber:
+      return "number";
+    case TokenType::kFontWeight:
+      return "fontWeight";
+    case TokenType::kFontFamily:
+      return "fontFamily";
+    case TokenType::kCubicBezier:
+      return "cubicBezier";
+    case TokenType::kShadow:
+      return "shadow";
+  }
+  return {};
+}
+
+std::vector<lux_ui_contexts> EveryContext() {
+  std::vector<lux_ui_contexts> every;
+  for (const uint32_t scheme : {LUX_UI_SCHEME_DARK, LUX_UI_SCHEME_LIGHT}) {
+    for (const uint32_t contrast :
+         {LUX_UI_CONTRAST_STANDARD, LUX_UI_CONTRAST_HIGH}) {
+      for (const uint32_t density :
+           {LUX_UI_DENSITY_DESKTOP, LUX_UI_DENSITY_PHONE, LUX_UI_DENSITY_TABLET,
+            LUX_UI_DENSITY_TV}) {
+        for (const uint32_t motion :
+             {LUX_UI_MOTION_FULL, LUX_UI_MOTION_REDUCED}) {
+          for (const uint32_t range :
+               {LUX_UI_DYNAMIC_RANGE_SDR, LUX_UI_DYNAMIC_RANGE_HDR}) {
+            lux_ui_contexts contexts{};
+            contexts.struct_size = sizeof(contexts);
+            contexts.scheme = scheme;
+            contexts.contrast = contrast;
+            contexts.density = density;
+            contexts.motion = motion;
+            contexts.dynamic_range = range;
+            every.push_back(contexts);
+          }
+        }
+      }
+    }
+  }
+  return every;
+}
+
+std::string Describe(std::string_view theme, const lux_ui_contexts& contexts) {
+  return std::string(theme) + " scheme " + std::to_string(contexts.scheme) +
+         " contrast " + std::to_string(contexts.contrast) + " density " +
+         std::to_string(contexts.density) + " motion " +
+         std::to_string(contexts.motion) + " range " +
+         std::to_string(contexts.dynamic_range);
+}
+
 class CApiThemeTest : public ::testing::Test {
  protected:
   void SetUp() override {
@@ -203,6 +267,61 @@ class CApiThemeTest : public ::testing::Test {
     const std::size_t body = text.find("\"schema\"");
     EXPECT_NE(body, std::string::npos);
     return body == std::string::npos ? std::string() : text.substr(body);
+  }
+
+  static lux_ui_handle CreateUiFor(lux_handle player) {
+    lux_ui_config config{};
+    config.struct_size = sizeof(config);
+    config.layout = LUX_UI_LAYOUT_DESKTOP;
+    config.draws_theme_layout = 1;
+    lux_ui_handle ui = 0;
+    EXPECT_EQ(lux_ui_create(player, &config, &ui), LUX_STATUS_OK);
+    return ui;
+  }
+
+  static void SelectOn(lux_handle player, std::string_view id) {
+    constexpr std::string_view kKey = "ui.theme.id";
+    ASSERT_EQ(lux_settings_set_app(player, kKey.data(), kKey.size(), id.data(),
+                                   id.size()),
+              LUX_STATUS_OK)
+        << id;
+  }
+
+  static std::map<std::string, std::string> TokensIn(
+      lux_ui_handle ui, std::string_view theme,
+      const lux_ui_contexts& contexts) {
+    EXPECT_EQ(lux_ui_report_contexts(ui, &contexts), LUX_STATUS_OK);
+    Take(ui);
+    const std::string where = Describe(theme, contexts);
+    EXPECT_EQ(ThemeOf(ui), theme) << where;
+    const Json document = Parsed(Read(ui, LUX_UI_SECTION_THEME_TOKENS));
+    const Json* tokens = document.Find("tokens");
+    EXPECT_NE(tokens, nullptr) << where;
+    std::map<std::string, std::string> values;
+    if (tokens == nullptr) {
+      return values;
+    }
+    for (const lux::design_tokens::TokenId id : lux::design_tokens::kTokenIds) {
+      const std::string name(lux::design_tokens::TokenName(id));
+      const Json* token = tokens->Find(name);
+      if (token == nullptr) {
+        ADD_FAILURE() << name << " is missing for " << where;
+        continue;
+      }
+      EXPECT_EQ(StringOf(token->Find("type")),
+                TypeName(lux::design_tokens::TokenTypeOf(id)))
+          << name << " for " << where;
+      const Json* value = token->Find("value");
+      if (value == nullptr) {
+        ADD_FAILURE() << name << " has no value for " << where;
+        continue;
+      }
+      const absl::StatusOr<std::string> text =
+          umbra::base::SerializeCanonicalJson(*value);
+      EXPECT_TRUE(text.ok()) << name << " for " << where;
+      values[name] = text.value_or(std::string());
+    }
+    return values;
   }
 
   static void ReportLightScheme(lux_ui_handle ui) {
@@ -820,6 +939,63 @@ TEST_F(CApiThemeTest, APlayerOfThisBuildRegistersOnlyWithTheRuntimeLoader) {
     EXPECT_EQ(StringOf(report.Find("operation")), "registration");
     EXPECT_TRUE(Reports(report, "theme.registry.unavailable"));
   }
+  EXPECT_EQ(lux_player_destroy(plain), LUX_STATUS_OK);
+}
+
+TEST_F(CApiThemeTest,
+       EveryTokenOfTheBuildsThemesIsReadByGeneratedIdentifierInEveryContext) {
+  const lux_handle plain = CreatePlayer();
+  const lux_ui_handle ui = CreateUiFor(plain);
+  std::size_t checked = 0;
+  for (const std::string_view theme : kOfficialThemes) {
+    SelectOn(plain, theme);
+    for (const lux_ui_contexts& contexts : EveryContext()) {
+      const std::map<std::string, std::string> values =
+          TokensIn(ui, theme, contexts);
+      EXPECT_EQ(values.size(), lux::design_tokens::kTokenIds.size())
+          << Describe(theme, contexts);
+      checked += values.size();
+    }
+  }
+  EXPECT_EQ(checked, kOfficialThemes.size() * EveryContext().size() *
+                         lux::design_tokens::kTokenIds.size());
+  EXPECT_EQ(lux_ui_destroy(ui), LUX_STATUS_OK);
+  EXPECT_EQ(lux_player_destroy(plain), LUX_STATUS_OK);
+}
+
+TEST_F(CApiThemeTest, TheBuildsThemesGiveTheTokensTheRuntimeResolverGives) {
+  const lux_handle plain = CreatePlayer();
+  const lux_ui_handle built = CreateUiFor(plain);
+  const lux_ui_handle resolved = CreateUi();
+  for (const std::string_view theme : kOfficialThemes) {
+    SelectOn(plain, theme);
+    Select(theme);
+    for (const lux_ui_contexts& contexts : EveryContext()) {
+      EXPECT_EQ(TokensIn(built, theme, contexts),
+                TokensIn(resolved, theme, contexts))
+          << Describe(theme, contexts);
+    }
+  }
+  EXPECT_EQ(lux_ui_destroy(built), LUX_STATUS_OK);
+  EXPECT_EQ(lux_player_destroy(plain), LUX_STATUS_OK);
+}
+
+TEST_F(CApiThemeTest, TheTokensFollowTheReportedSchemeByIdentifier) {
+  const lux_handle plain = CreatePlayer();
+  const lux_ui_handle ui = CreateUiFor(plain);
+  lux_ui_contexts dark{};
+  dark.struct_size = sizeof(dark);
+  lux_ui_contexts light = dark;
+  light.scheme = LUX_UI_SCHEME_LIGHT;
+  const std::string name(lux::design_tokens::TokenName(
+      lux::design_tokens::TokenId::kColorTextPrimary));
+  for (const std::string_view theme : kOfficialThemes) {
+    SelectOn(plain, theme);
+    EXPECT_NE(TokensIn(ui, theme, dark).at(name),
+              TokensIn(ui, theme, light).at(name))
+        << theme;
+  }
+  EXPECT_EQ(lux_ui_destroy(ui), LUX_STATUS_OK);
   EXPECT_EQ(lux_player_destroy(plain), LUX_STATUS_OK);
 }
 
