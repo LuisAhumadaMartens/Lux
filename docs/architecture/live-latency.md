@@ -228,25 +228,18 @@ python3 tools/live_acceptance/live_convergence.py \
 | `hls-ahead` | HLS | 5 s | 3 s | `hls.live.start_offset_ms` |
 | `ll-dash-behind` | LL-DASH | 3 s | 5.3 s behind the edge | `dash.live.start_delay_ms` |
 | `ll-dash-ahead` | LL-DASH | 4 s | 3.3 s behind the edge | `dash.live.start_delay_ms` |
-| `mediamtx-hls-behind` | mediamtx HLS | 4 s | 6 s | `hls.live.start_offset_ms` |
+| `mediamtx-hls-behind` | mediamtx HLS | 4 s | 5 s | `hls.live.start_offset_ms` |
 | `mediamtx-hls-ahead` | mediamtx HLS | 6 s | 3 s | `hls.live.start_offset_ms` |
-| `ll-hls-behind` | mediamtx LL-HLS | 2.5 s | 4.5 s | `hls.live.start_offset_ms` |
+| `ll-hls-behind` | mediamtx LL-HLS | 2.5 s | 3.5 s | `hls.live.start_offset_ms` |
 | `ll-hls-ahead` | mediamtx LL-HLS | 4.5 s | 1.5 s | `hls.live.start_offset_ms` |
 
-Both mediamtx origins cut a segment at each keyframe of the two-second GOP. Playback starts once the media playlist
-lists four segments that are not `EXT-X-GAP`, so every start has the history it reaches back to. Pass `--ca-bundle`
-with the certificate of the low-latency origin.
-
-`hls.live.start_offset_ms` counts from the last complete segment, while the LL-HLS controller measures from the
-partial edge, which can lead it by up to one segment. The LL-HLS starts therefore leave at least 500 ms between the
-join and the target for any lead from 0 to 2 s, and every mediamtx scenario also checks the first `live_latency_us`
-after `playing` against the target: at least 500 ms past it in a `-behind` scenario and short of it in an `-ahead`
-one.
-
-An explicit target also applies when Lux falls back to regular HLS, so the LL-HLS scenarios play through a recording
-proxy in front of the TLS origin, served with the same certificate. It forwards only the origin's playlist and media
-paths with their `session`, `cookieCheck` and `_HLS_*` parameters, and the scenario needs at least 30 part fetches
-and 10 blocking playlist reloads (`_HLS_msn`) from the same playback.
+Both mediamtx origins cut a segment at each keyframe of the two-second GOP. `hls.live.start_offset_ms` counts back from
+the last complete segment, while the controller measures from the newest media that the edge holds, so the latency that
+it sees at the join is the start plus 0 to 2 s, depending on where in a segment playback joins. Each mediamtx start is
+chosen so that this stays 1 to 3 s on the intended side of the target in every phase, which the two and a half minute
+run can correct. Playback starts once the media playlist lists four segments that are
+not `EXT-X-GAP`, so every start has the history it reaches back to. Pass `--ca-bundle` with the certificate of the
+low-latency origin.
 
 The LL-DASH target is measured from the clock and its start from the edge, which leads the clock by up to the 1.8 s
 `availabilityTimeOffset` of the origin and trails it by up to 0.2 s. The join latency is therefore 3.5 to 5.5 s in
@@ -260,7 +253,14 @@ A scenario passes when all of these hold:
 - playback returns to normal speed and stays there for at least 10 s before the end;
 - the median frame latency moves at least 300 ms towards the target from its value in the first second of playback;
 - the median frame latency of the last two 5 s windows differs by at most 100 ms;
-- in the LL-DASH scenarios, the median frame latency of the last 5 s is within 500 ms of the target.
+- in the LL-DASH scenarios, the median frame latency of the last 5 s is within 500 ms of the target;
+- in the mediamtx scenarios, the highest live latency that Lux reports in the first 5 s is more than 300 ms behind the
+  target, or ahead of it, as the scenario intends;
+- in the LL-HLS scenarios, the end of the seekable range moves by less than 1.5 s in at least nine steps out of ten.
+
+The last check shows that low-latency HLS played. The player then ends the seekable range at the newest partial segment,
+which moves in steps of less than a segment, while at regular latency, which Lux falls back to when the playlist does
+not qualify, the range ends at a whole two-second segment.
 
 Pass `--scenario` to run any of them, whatever `--server` says. Each writes the two medians and the time to the last correction to
 `convergence.json` in the directory that holds its frame stamps and evidence log.

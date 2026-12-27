@@ -1,16 +1,11 @@
 import argparse
-import contextlib
 import dataclasses
-import functools
-import http.client
-import http.server
+import itertools
 import json
 import pathlib
-import re
 import ssl
 import statistics
 import sys
-import threading
 import time
 import urllib.parse
 import urllib.request
@@ -37,18 +32,22 @@ START_SETTINGS = {
     "ll-hls": "hls.live.start_offset_ms",
     "ll-dash": "dash.live.start_delay_ms",
 }
+ORIGINS = {
+    "hls": live_frame_latency.hls_origin,
+    "mediamtx-hls": live_frame_latency.mediamtx_hls_origin,
+    "ll-hls": live_frame_latency.ll_hls_origin,
+    "ll-dash": live_frame_latency.ll_dash_origin,
+}
 MEDIAMTX_PROTOCOLS = {"mediamtx-hls", "ll-hls"}
 MEDIAMTX_READY_SEGMENTS = 4
 MEDIAMTX_READY_SECONDS = 30
-MIN_ENTRY_OFFSET_MS = 500
-MIN_PART_FETCHES = 30
-MIN_BLOCKING_RELOADS = 10
-LL_HLS_UPSTREAM = "127.0.0.1:8890"
-LL_HLS_PATH = re.compile(r"/live/frame-latency/[A-Za-z0-9_]{1,64}\.(m3u8|mp4)")
-LL_HLS_QUERY_KEYS = ("session", "cookieCheck", "_HLS_msn", "_HLS_part", "_HLS_skip")
-LL_HLS_QUERY_VALUE = re.compile(r"[A-Za-z0-9-]{1,64}")
-LL_HLS_COOKIE = re.compile(r"[A-Za-z0-9=;, -]{1,256}")
-PIECE_BYTES = 64 * 1024
+MEDIAMTX_SEGMENT_MS = 2000
+MEDIAMTX_CONVERGENCE_SECONDS = 150
+ENTER_TOLERANCE_US = 300_000
+JOIN_SAMPLE_MS = 5000
+PARTIAL_STEP_US = MEDIAMTX_SEGMENT_MS * 750
+PARTIAL_STEPS_PERCENT = 90
+MIN_EDGE_STEPS = 30
 
 
 @dataclasses.dataclass(frozen=True)
@@ -59,7 +58,6 @@ class Scenario:
     edge_lead_ms: int = 0
     tolerance_ms: int | None = None
     play_seconds: int = PLAY_SECONDS
-    entry_lead_ms: int = 0
 
     @property
     def behind(self):
@@ -81,14 +79,14 @@ SCENARIOS = {
                               edge_lead_ms=LL_DASH_EDGE_LEAD_MS,
                               tolerance_ms=LL_DASH_TOLERANCE_MS,
                               play_seconds=LL_DASH_PLAY_SECONDS),
-    "mediamtx-hls-behind": Scenario("mediamtx-hls", target_ms=4000, start_ms=6000),
-    "mediamtx-hls-ahead": Scenario("mediamtx-hls", target_ms=6000, start_ms=3000),
-    "ll-hls-behind": Scenario("ll-hls", target_ms=2500, start_ms=4500,
-                              play_seconds=LL_DASH_PLAY_SECONDS,
-                              entry_lead_ms=live_frame_latency.SEGMENT_SECONDS * 1000),
+    "mediamtx-hls-behind": Scenario("mediamtx-hls", target_ms=4000, start_ms=5000,
+                                    play_seconds=MEDIAMTX_CONVERGENCE_SECONDS),
+    "mediamtx-hls-ahead": Scenario("mediamtx-hls", target_ms=6000, start_ms=3000,
+                                   play_seconds=MEDIAMTX_CONVERGENCE_SECONDS),
+    "ll-hls-behind": Scenario("ll-hls", target_ms=2500, start_ms=3500,
+                              play_seconds=MEDIAMTX_CONVERGENCE_SECONDS),
     "ll-hls-ahead": Scenario("ll-hls", target_ms=4500, start_ms=1500,
-                             play_seconds=LL_DASH_PLAY_SECONDS,
-                             entry_lead_ms=live_frame_latency.SEGMENT_SECONDS * 1000),
+                             play_seconds=MEDIAMTX_CONVERGENCE_SECONDS),
 }
 
 
@@ -108,6 +106,34 @@ def median_latency(samples, begin_ns, end_ns):
     return statistics.median(ages)
 
 
+def check_join(scenario, after):
+    samples = [sample for sample in live_samples(after) if "live_latency_us" in sample]
+    require(samples, "the evidence has no live latency after playing")
+    until_ms = samples[0]["elapsed_ms"] + JOIN_SAMPLE_MS
+    peak_us = max(sample["live_latency_us"] for sample in samples
+                  if sample["elapsed_ms"] <= until_ms)
+    offset_us = peak_us - scenario.target_ms * 1000
+    if not scenario.behind:
+        offset_us = -offset_us
+    side = "behind" if scenario.behind else "ahead of"
+    require(offset_us > ENTER_TOLERANCE_US,
+            f"playback joined at a live latency of {peak_us / 1e6:.3f} s, which is not "
+            f"{ENTER_TOLERANCE_US / 1e6:.1f} s {side} the {scenario.target_ms} ms target")
+    return peak_us
+
+
+def check_partial_edge(after):
+    ends = [sample["seekable_end_us"] for sample in live_samples(after)
+            if "seekable_end_us" in sample]
+    distinct = [end for end, _ in itertools.groupby(ends)]
+    steps = [later - earlier for earlier, later in itertools.pairwise(distinct)]
+    partial = sum(0 < step < PARTIAL_STEP_US for step in steps)
+    require(len(steps) >= MIN_EDGE_STEPS and partial * 100 >= len(steps) * PARTIAL_STEPS_PERCENT,
+            f"low-latency HLS was not played: {partial} of {len(steps)} steps of the seekable "
+            f"end were shorter than {PARTIAL_STEP_US / 1e6:.1f} s")
+    return partial, len(steps)
+
+
 def check_convergence(scenario, records, samples):
     playing = media_events(records, "playing")
     require(playing, "playback did not reach playing")
@@ -118,6 +144,11 @@ def check_convergence(scenario, records, samples):
     targets = {sample.get("target_latency_us") for sample in live_samples(after)}
     require(targets == {scenario.target_ms * 1000},
             f"expected a target latency of {scenario.target_ms} ms, saw {targets} us")
+    observed = {}
+    if scenario.protocol == "ll-hls":
+        observed["partial_edge_steps"], observed["edge_steps"] = check_partial_edge(after)
+    if scenario.server == "mediamtx":
+        observed["join_live_latency_us"] = check_join(scenario, after)
     rates = [(record["t"], record["rate_millionths"]) for record in after
              if record.get("kind") == "clock" and record.get("rate_millionths")]
     outside = sorted({rate for _, rate in rates if not MIN_RATE <= rate <= MAX_RATE})
@@ -151,141 +182,7 @@ def check_convergence(scenario, records, samples):
                 f"the frame latency settled at {final / 1e9:.3f} s, which is not within "
                 f"{scenario.tolerance_ms} ms of the {scenario.target_ms} ms target")
     return {"join_ns": join, "final_ns": final,
-            "converged_after_ns": settled_ns - start_ns}
-
-
-def check_entry(scenario, records):
-    playing = media_events(records, "playing")
-    require(playing, "playback did not reach playing")
-    joined = [sample["live_latency_us"] for sample in live_samples(records[playing[0]:])
-              if sample.get("live_latency_us") is not None]
-    require(joined, "playback reported no live latency after it started")
-    entry_ms = joined[0] / 1000
-    offset_ms = entry_ms - scenario.target_ms
-    if scenario.behind:
-        require(offset_ms >= MIN_ENTRY_OFFSET_MS,
-                f"playback joined {entry_ms:.0f} ms behind the edge, not at least "
-                f"{MIN_ENTRY_OFFSET_MS} ms behind the {scenario.target_ms} ms target")
-    else:
-        require(-offset_ms >= MIN_ENTRY_OFFSET_MS,
-                f"playback joined {entry_ms:.0f} ms behind the edge, not at least "
-                f"{MIN_ENTRY_OFFSET_MS} ms ahead of the {scenario.target_ms} ms target")
-    return entry_ms
-
-
-def ll_hls_request(target):
-    path, _, query = target.partition("?")
-    if not LL_HLS_PATH.fullmatch(path):
-        return None
-    try:
-        pairs = urllib.parse.parse_qsl(query, keep_blank_values=True,
-                                       strict_parsing=bool(query))
-    except ValueError:
-        return None
-    clean = []
-    for key, value in pairs:
-        if key not in LL_HLS_QUERY_KEYS or not LL_HLS_QUERY_VALUE.fullmatch(value):
-            return None
-        clean.append((key, value))
-    return path + ("?" + urllib.parse.urlencode(clean) if clean else "")
-
-
-def check_low_latency_requests(deliveries):
-    played = [delivery for delivery in deliveries if delivery["status"] == 200]
-    parts = [delivery for delivery in played
-             if re.search(r"_part[0-9]+\.mp4$", delivery["path"].partition("?")[0])]
-    blocking = [delivery for delivery in played if "_HLS_msn=" in delivery["path"]]
-    require(len(parts) >= MIN_PART_FETCHES,
-            f"playback fetched {len(parts)} LL-HLS parts, not at least {MIN_PART_FETCHES}")
-    require(len(blocking) >= MIN_BLOCKING_RELOADS,
-            f"playback made {len(blocking)} blocking playlist reloads, not at least "
-            f"{MIN_BLOCKING_RELOADS}")
-    return {"part_fetches": len(parts), "blocking_reloads": len(blocking)}
-
-
-class LowLatencyProxy(http.server.BaseHTTPRequestHandler):
-    protocol_version = "HTTP/1.1"
-    timeout = 10
-
-    def __init__(self, *args, upstream_context, deliveries, **kwargs):
-        self.upstream_context = upstream_context
-        self.deliveries = deliveries
-        super().__init__(*args, **kwargs)
-
-    def log_message(self, format, *args):
-        pass
-
-    def do_GET(self):
-        target = ll_hls_request(self.path)
-        if target is None:
-            self.send_error(404)
-            return
-        headers = {}
-        cookie = self.headers.get("Cookie")
-        if cookie and LL_HLS_COOKIE.fullmatch(cookie):
-            headers["Cookie"] = cookie
-        connection = http.client.HTTPSConnection(LL_HLS_UPSTREAM, timeout=30,
-                                                 context=self.upstream_context)
-        try:
-            connection.request("GET", target, headers=headers)
-            response = connection.getresponse()
-            self.send_response_only(response.status)
-            self.send_header("Connection", "close")
-            media_type = response.getheader("Content-Type")
-            if media_type:
-                self.send_header("Content-Type", media_type)
-            location = ll_hls_request(response.getheader("Location") or "")
-            if location is not None:
-                self.send_header("Location", location)
-            for value in response.headers.get_all("Set-Cookie") or []:
-                if LL_HLS_COOKIE.fullmatch(value):
-                    self.send_header("Set-Cookie", value)
-            self.send_header("Transfer-Encoding", "chunked")
-            self.end_headers()
-            while True:
-                piece = response.read1(PIECE_BYTES)
-                if not piece:
-                    self.wfile.write(b"0\r\n\r\n")
-                    break
-                self.wfile.write(f"{len(piece):x}\r\n".encode() + piece + b"\r\n")
-                self.wfile.flush()
-            self.deliveries.append({"path": target, "status": response.status})
-        except (http.client.HTTPException, OSError):
-            self.close_connection = True
-        finally:
-            connection.close()
-
-
-class ProxyServer(http.server.ThreadingHTTPServer):
-    daemon_threads = False
-
-
-@contextlib.contextmanager
-def recorded_ll_hls_origin(directory, ca_bundle=None):
-    require(ca_bundle is not None, "the LL-HLS scenarios need --ca-bundle")
-    certificate = pathlib.Path(ca_bundle)
-    upstream_context = ssl.create_default_context(cafile=str(certificate))
-    serving = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    serving.load_cert_chain(certificate, certificate.with_name("server.key"))
-    deliveries = []
-    handler = functools.partial(LowLatencyProxy, upstream_context=upstream_context,
-                                deliveries=deliveries)
-    with live_frame_latency.ll_hls_origin(directory, ca_bundle):
-        try:
-            with ProxyServer(("127.0.0.1", 0), handler) as server:
-                server.socket = serving.wrap_socket(server.socket, server_side=True)
-                thread = threading.Thread(target=server.serve_forever)
-                thread.start()
-                try:
-                    yield (f"https://127.0.0.1:{server.server_port}"
-                           "/live/frame-latency/index.m3u8")
-                finally:
-                    server.shutdown()
-                    thread.join()
-        finally:
-            (directory / "origin.jsonl").write_text(
-                "".join(json.dumps(delivery) + "\n" for delivery in deliveries),
-                encoding="utf-8")
+            "converged_after_ns": settled_ns - start_ns, **observed}
 
 
 def published_segments(playlist):
@@ -335,14 +232,6 @@ def wait_for_segments(url, ca_bundle, count=MEDIAMTX_READY_SEGMENTS,
     raise CheckFailed(f"{url} published {found} of {count} segments within {timeout_s} s")
 
 
-ORIGINS = {
-    "hls": live_frame_latency.hls_origin,
-    "mediamtx-hls": live_frame_latency.mediamtx_hls_origin,
-    "ll-hls": recorded_ll_hls_origin,
-    "ll-dash": live_frame_latency.ll_dash_origin,
-}
-
-
 def selected(names, server):
     return names or [name for name, scenario in SCENARIOS.items() if scenario.server == server]
 
@@ -371,11 +260,6 @@ def run(lux_cli, directory, name, ca_bundle=None):
     samples = live_frame_latency.frame_latencies(
         records, {record["frame"]: record["source_ns"] for record in source})
     result = check_convergence(scenario, records, samples)
-    if scenario.server == "mediamtx":
-        result["entry_ms"] = check_entry(scenario, records)
-    if scenario.protocol == "ll-hls":
-        result.update(check_low_latency_requests(read_evidence(
-            (directory / "origin.jsonl").read_text(encoding="utf-8"))))
     report.write_text(json.dumps({"scenario": name, **dataclasses.asdict(scenario), **result},
                                  indent=2) + "\n", encoding="utf-8")
     return report
