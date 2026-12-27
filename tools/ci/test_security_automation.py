@@ -352,7 +352,6 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
                 "needs.fuzz.outputs.findings == 'true'",
             ("cancel-closed-pr.yml", "cancel"): "github.event.action == 'closed'",
             ("ci.yml", "duplicate-schedule"): "github.event_name == 'schedule'",
-            ("ci.yml", "ci-ok"): "always()",
             ("codeql.yml", "duplicate-schedule"): "github.event_name == 'schedule'",
             ("apple.yml", "duplicate-schedule"): "github.event_name == 'schedule'",
             ("android.yml", "duplicate-schedule"): "github.event_name == 'schedule'",
