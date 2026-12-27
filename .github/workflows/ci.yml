@@ -1794,6 +1794,16 @@ jobs:
           TRIPLET: ${{ matrix.triplet }}
           SANITIZER: ${{ matrix.sanitizer }}
         run: python3 tools/ci/verify_sanitizer_instrumentation.py --build-dir "build/${{ matrix.preset }}" --triplet "$TRIPLET" --sanitizer "$SANITIZER"
+      - name: Make FFmpeg available for the local HLS fixture
+        if: matrix.sanitizer == 'address'
+        run: |
+          if ! command -v ffmpeg; then
+            if [ "$RUNNER_OS" = "Linux" ]; then
+              sudo apt-get install -y --no-install-recommends ffmpeg
+            else
+              brew install ffmpeg
+            fi
+          fi
       - name: Test full sanitizer suite
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
@@ -2227,6 +2237,9 @@ jobs:
       - prose
       - site
       - wasm
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
@@ -2234,7 +2247,16 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Find failed jobs shared with main
+        id: main
+        if: github.event_name == 'pull_request'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          failures=$(python3 tools/ci/main_failures.py)
+          echo "failures=$failures" >> "$GITHUB_OUTPUT"
       - name: Check job results against the CI policy
         env:
           CI_NEEDS: ${{ toJSON(needs) }}
+          KNOWN_MAIN_FAILURES: ${{ steps.main.outputs.failures }}
         run: python3 tools/ci/require_ci_jobs.py

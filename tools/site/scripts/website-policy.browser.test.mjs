@@ -149,6 +149,24 @@ test("the published demo starts and lists themes in each language", { skip }, as
   }
 });
 
+test("a guide example uses the compiled themes in the published demo", { skip: skip || !withDemoEngine }, async () => {
+  const { context, page } = await watched();
+  try {
+    await page.route("https://interactive-examples.mdn.mozilla.net/**", (route) => route.abort());
+    await page.goto(`${origin}/guides/web/`);
+    await page.locator("aside .sample").click();
+    assert.equal(new URL(page.url()).searchParams.get("preset"), "flower-progressive");
+    await page.locator("html[data-demo=ready][data-engine=ready]").waitFor();
+    await page.getByRole("combobox", { name: "Theme", exact: true }).selectOption("cat.lux.theme.edge");
+    await page.locator('#player [data-region="edge"]').waitFor({ state: "attached" });
+    const report = await page.locator("#player").evaluate((element) => element.player.getThemeReport());
+    assert.equal(report.id, "cat.lux.theme.edge");
+    assert.equal(report.applied, true);
+  } finally {
+    await context.close();
+  }
+});
+
 function assertPreviewPolicy(violations, errors) {
   const unexpected = errors.filter((error) => browserName !== "webkit" ||
     error !== "/: ResizeObserver loop completed with undelivered notifications.");
@@ -163,12 +181,20 @@ test("the homepage loads its preview engine only after Play", { skip, timeout: 1
     if (/^\/demo\/(?:engine\.mjs|(?:lux|engine|media)\/)/.test(path)) previewRequests.push(path);
   });
   try {
-    for (const [path, label] of [["es/", "Reproducir vista previa"], ["ca/", "Reprodueix la previsualització"], ["", "Play preview"]]) {
+    for (const [path, label, themeLabel] of [
+      ["es/", "Reproducir vista previa", "Diseño"],
+      ["ca/", "Reprodueix la previsualització", "Tema"],
+      ["", "Play preview", "Theme"],
+    ]) {
       await page.goto(`${origin}/${path}`, { waitUntil: "networkidle" });
       const play = page.getByRole("button", { name: label, exact: true });
       await play.and(page.locator(":enabled")).waitFor();
+      await page.getByRole("combobox", { name: themeLabel, exact: true }).and(page.locator(":enabled")).waitFor();
       assert.deepEqual(previewRequests, [], path);
     }
+    const themes = page.getByRole("combobox", { name: "Theme", exact: true });
+    await themes.selectOption("cat.lux.theme.edge");
+    assert.deepEqual(previewRequests, []);
     await page.getByRole("button", { name: "Play preview", exact: true }).press("Enter");
     if (withDemoEngine) {
       await page.locator("#screen.started").waitFor();
@@ -178,6 +204,17 @@ test("the homepage loads its preview engine only after Play", { skip, timeout: 1
         typeof MediaSource !== "function" && typeof ManagedMediaSource === "function" ? "index.m3u8" : "hero.webm");
       assert.ok(previewRequests.includes(`/demo/media/hero/${media}`));
       assert.equal(await page.locator("#poster").getAttribute("inert"), "");
+      const edge = page.locator('#player [data-region="edge"]');
+      await edge.waitFor({ state: "attached" });
+      const player = page.locator("#player");
+      const playback = await player.evaluateHandle((element) => element.player);
+      await themes.selectOption("cat.lux.theme.classic");
+      await edge.waitFor({ state: "detached" });
+      assert.equal(await player.evaluate((element, original) => element.player === original, playback), true);
+      const report = await player.evaluate((element) => element.player.getThemeReport());
+      assert.equal(report.id, "cat.lux.theme.classic");
+      assert.equal(report.applied, true);
+      await playback.dispose();
     } else {
       await page.locator("#message", { hasText: "The Lux engine could not load in this browser." }).waitFor();
       assert.equal(await page.getByRole("button", { name: "Play preview", exact: true }).isEnabled(), true);
