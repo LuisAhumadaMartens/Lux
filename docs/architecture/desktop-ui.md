@@ -602,9 +602,10 @@ gives each layout class its viewport and density. The fake clock drives the UI.
 
 A frame fails when more than 48 pixels differ by more than 24 on any channel, or when the mean channel difference is
 above 0.5. The pixel limit is a count rather than the share used above, because a changed accent colour covers well
-under 0.4 % of a large frame. A change too small to move a channel by more than 24 is not detected. The overlaid
-controls stay dark in both schemes, so the paused `dark` and `light` frames are alike; a `light` frame that differs
-shows that scheme colours have reached the video.
+under 0.4 % of a large frame. A change too small to move a channel by more than 24 is not detected. Controls over the
+video stay dark in both schemes, so the paused `dark` and `light` frames are alike unless a theme puts controls on a
+panel of its own, as the `edge` dock does at desktop and TV sizes. Elsewhere, a `light` frame that differs shows that
+scheme colours have reached the video.
 
 One command rewrites the goldens after an intended change to a theme or to the renderer:
 
