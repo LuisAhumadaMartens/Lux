@@ -6,6 +6,7 @@ import { after, before, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { interpolateShape, shapeOf, valueAt } from "../../../web/theme_motion.mjs";
+import { encodeClip, FRAME_RATE_MARGIN, HELD_FRAME_RATE } from "./ambient-fill-cadence.mjs";
 import { drawings } from "./theme-animation-drawings.mjs";
 
 const playwright = process.env.LUX_PLAYWRIGHT_PATH
@@ -30,11 +31,13 @@ const stylesheet = `.icon, .box { width: 96px; height: 96px; margin: 24px; }
 .icon svg { display: block; width: 100%; height: 100%; }
 lux-player { display: block; width: 800px; height: 450px; }
 #stage { display: flex; flex-wrap: wrap; width: 900px; }
-canvas { position: fixed; inset: 0; width: 960px; height: 540px; z-index: -1; }`;
+#cadence-video { position: fixed; inset: 0; width: 960px; height: 540px; }
+#cadence-video + #stage { position: relative; }`;
 
 let browser;
 let server;
 let origin;
+let cadenceClip;
 
 before(async () => {
   server = createServer(async (request, response) => {
@@ -55,6 +58,13 @@ before(async () => {
     }
     if (path === "/media.mp4") {
       send("video/mp4", await readFile(media));
+      return;
+    }
+    if (path === "/cadence.webm" && cadenceClip) {
+      response.writeHead(200, {
+        "content-type": "video/webm", "content-length": cadenceClip.length,
+        "content-security-policy": contentSecurityPolicy,
+      }).end(cadenceClip);
       return;
     }
     if (path === "/page.css") {
@@ -448,31 +458,50 @@ test("rolls back a partial loop and retries when starting it fails", async () =>
   });
 });
 
-test("animates twelve icons over a 1080p picture without missing frames", async () => {
-  const layout = Object.fromEntries(Array.from({ length: 12 }, (_, index) => [`item${index}`, "line"]));
+test("animates twelve icons while presenting 1080p60 video", { timeout: 120_000 }, async (context) => {
+  cadenceClip = await encodeClip({ width: 1920, height: 1080, rate: 60, seconds: 6 });
+  const layout = Object.fromEntries(Array.from({ length: 12 }, (_, index) => [`item${index}`, index === 0 ? "play" : "line"]));
   const tracks = [
     track("rotate", frames([0, 360]), { target: "items" }),
     track("fill", frames([colour(1, 0, 0), colour(0, 0, 1), colour(1, 0, 0)]), { target: "items" }),
+    track("path", frames(["play", "pause", "play"], curve)),
   ];
-  const morph = track("path", frames(["play", "pause", "play"], curve), { target: "icon" });
-  await withStage({ ...layout, icon: "play" }, async (tab) => {
+  await withStage(layout, async (tab) => {
+    const size = await tab.evaluate(async () => {
+      const video = document.createElement("video");
+      video.id = "cadence-video";
+      video.muted = true;
+      video.playsInline = true;
+      video.loop = true;
+      video.src = "/cadence.webm";
+      document.body.prepend(video);
+      await video.play();
+      await new Promise((presented) => video.requestVideoFrameCallback(presented));
+      return [video.videoWidth, video.videoHeight];
+    });
+    assert.deepEqual(size, [1920, 1080]);
+    await tab.waitForFunction(() => document.getElementById("cadence-video").currentTime >= 0.25);
     const measure = () => tab.evaluate(async () => {
-      const canvas = document.createElement("canvas");
-      canvas.width = 1920;
-      canvas.height = 1080;
-      document.body.append(canvas);
-      const paint = canvas.getContext("2d");
+      const video = document.getElementById("cadence-video");
+      let firstFrame;
+      let lastFrame;
+      let callback;
+      const countFrame = (time, { presentedFrames }) => {
+        lastFrame = { time, presentedFrames };
+        firstFrame ??= lastFrame;
+        callback = video.requestVideoFrameCallback(countFrame);
+      };
+      callback = video.requestVideoFrameCallback(countFrame);
       const intervals = [];
       let previous = null;
+      const end = performance.now() + 1500;
       await new Promise((resolveRun) => {
         const step = (time) => {
-          paint.fillStyle = intervals.length % 2 === 0 ? "#203040" : "#405060";
-          paint.fillRect(0, 0, canvas.width, canvas.height);
           if (previous !== null) {
             intervals.push(time - previous);
           }
           previous = time;
-          if (intervals.length < 90) {
+          if (time < end || intervals.length === 0) {
             requestAnimationFrame(step);
           } else {
             resolveRun();
@@ -480,16 +509,30 @@ test("animates twelve icons over a 1080p picture without missing frames", async 
         };
         requestAnimationFrame(step);
       });
-      canvas.remove();
+      video.cancelVideoFrameCallback(callback);
       intervals.sort((first, second) => first - second);
-      return intervals[Math.floor(intervals.length / 2)];
+      return {
+        medianMs: intervals[Math.floor(intervals.length / 2)],
+        videoRate: firstFrame && lastFrame.time > firstFrame.time
+          ? 1000 * (lastFrame.presentedFrames - firstFrame.presentedFrames) / (lastFrame.time - firstFrame.time)
+          : 0,
+      };
     });
     const idle = await measure();
     await play(tab, "loading", definition(tracks, { loop: true, duration_ms: 1200 }), { loop: true });
-    await play(tab, "playPause", definition([morph], { duration_ms: 2000 }));
-    const median = await measure();
-    console.log(`${browserName}: median frame interval ${median.toFixed(2)} ms, ${idle.toFixed(2)} ms without icons`);
-    assert.ok(median < Math.max(idle, 1000 / 60) + 2, `median frame interval ${median} ms, ${idle} ms without icons`);
+    const animatedIcons = await tab.locator("#stage .icon").evaluateAll((icons) =>
+      icons.filter((icon) => icon.getAnimations({ subtree: true }).length > 0).length);
+    assert.equal(animatedIcons, 12);
+    const animated = await measure();
+    context.diagnostic(`${browserName}: median UI interval ${animated.medianMs.toFixed(2)} ms and `
+      + `${animated.videoRate.toFixed(1)} presented frames/s with animation, `
+      + `${idle.medianMs.toFixed(2)} ms and ${idle.videoRate.toFixed(1)} frames/s without animation`);
+    assert.ok(idle.videoRate >= HELD_FRAME_RATE && idle.medianMs <= 1000 / HELD_FRAME_RATE,
+      "the baseline must sustain 60 Hz drawing and video presentation within tolerance");
+    assert.ok(animated.videoRate >= Math.max(HELD_FRAME_RATE, idle.videoRate - FRAME_RATE_MARGIN),
+      "animation must preserve video presentation cadence");
+    assert.ok(animated.medianMs <= 1000 / HELD_FRAME_RATE,
+      "animation must sustain a 60 Hz median frame interval within tolerance");
   });
 });
 
