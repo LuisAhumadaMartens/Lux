@@ -549,6 +549,61 @@ TEST_F(ShortResourceTest, SeeksPastTheCutToTheEndAndBackToTheStart) {
   EXPECT_FALSE(source_data_->Closed());
 }
 
+TEST_F(ShortResourceTest, TheDurationFollowsThePlayablePartOfEveryContainer) {
+  for (const std::string_view name :
+       {"progressive_faststart.mp4", "webm_vp8_vorbis.webm",
+        "matroska_multi_codec.mkv"}) {
+    SCOPED_TRACE(name);
+    Play(CutShort(std::string(name)));
+    ASSERT_TRUE(sink_->description.has_value());
+    ASSERT_TRUE(sink_->duration.is_finite());
+    EXPECT_GT(sink_->duration, penumbra::MediaTime::Zero());
+    if (sink_->description->duration.is_finite()) {
+      EXPECT_LT(sink_->duration, sink_->description->duration);
+    }
+    if (sink_->seekable_range.has_value()) {
+      EXPECT_EQ(sink_->seekable_range->end, sink_->duration);
+    }
+  }
+}
+
+TEST_F(ShortResourceTest, TheWarningStatesTheOriginalAndPlayableDurations) {
+  Play(CutShort("progressive_faststart.mp4"));
+  ASSERT_TRUE(sink_->description.has_value());
+  ASSERT_TRUE(sink_->error.has_value());
+  const auto& context = sink_->error->context;
+  ASSERT_TRUE(context.contains("original_duration_ms"));
+  ASSERT_TRUE(context.contains("playable_duration_ms"));
+  EXPECT_EQ(
+      context.at("original_duration_ms"),
+      std::to_string(sink_->description->duration.InMicroseconds() / 1000));
+  EXPECT_EQ(context.at("playable_duration_ms"),
+            std::to_string(sink_->duration.InMicroseconds() / 1000));
+}
+
+TEST_F(ShortResourceTest, ASeekPastTheCutLandsAtItWithoutReading) {
+  Play(CutShort("progressive_faststart.mp4"));
+  ASSERT_TRUE(sink_->description.has_value());
+  const penumbra::MediaTime cut = sink_->duration;
+  const size_t streams = sink_->description->streams.size();
+  const SeekPoint point =
+      source_->ResolveSeek(sink_->description->duration, SeekMode::kAccurate,
+                           FastSeekSnap::kPrevious);
+  EXPECT_EQ(point.presentation_time, cut);
+  EXPECT_EQ(point.decode_time, cut);
+  const size_t reads = source_data_->Log().size();
+  const size_t samples = sink_->samples;
+  SeekTo(2, sink_->description->duration);
+  SeekTo(3, cut);
+  EXPECT_EQ(source_data_->Log().size(), reads);
+  EXPECT_EQ(sink_->samples, samples);
+  EXPECT_EQ(sink_->eos, streams * 3);
+  EXPECT_EQ(sink_->duration, cut);
+  EXPECT_EQ(errors_, 1U);
+  EXPECT_FALSE(source_->ResolveSeekByScanning(
+      sink_->description->duration, FastSeekSnap::kNearest, [](SeekPoint) {}));
+}
+
 TEST_F(ShortResourceTest, FailsWhenNoCompleteSampleIsThere) {
   std::vector<uint8_t> bytes = Fixture("progressive_faststart.mp4");
   constexpr std::array<uint8_t, 4> kMdat = {'m', 'd', 'a', 't'};

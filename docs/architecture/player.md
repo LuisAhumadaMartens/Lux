@@ -40,7 +40,12 @@ it is `Unimplemented`, as for a file with no track that Lux can read, and
 A short file, one that ends part way through a box, element or frame, such as an interrupted download, is not fatal
 once a complete sample has been read from it. The source raises one `MediaCorrupt` error with severity `kDegraded`,
 which the application receives as a `warning` event, then ends every track after the complete samples and states the
-end of the last one as the duration. A seek past that point ends at once. The failure stays fatal when no sample is
+end of the last one as the duration. The warning's context gives `original_duration_ms`, the duration that the file
+declares, and `playable_duration_ms`, the end of its complete samples, so that an app can say that the file is
+incomplete. From then on the end of the complete samples is the playable end: the duration and the `seekable` range
+stop there, a later duration from the file's index does not extend them, and a seek at or past it lands on it and ends
+every track without reading or decoding anything beyond it. A seek back before it plays again as usual. The failure
+stays fatal when no sample is
 complete, when the bytes that are damaged come before the end of the input, and when the input stops short of the size
 that the data source reports, which is a broken transfer and not a short file. Packed audio opens only once it has
 read enough frames to estimate a duration, so a short file with fewer frames than that still fails.
