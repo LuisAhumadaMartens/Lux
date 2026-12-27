@@ -2131,7 +2131,20 @@ for (const [angle, expected, managed] of rotationCases) {
     try {
       await startPlayback(page, 0.1);
       const host = page.locator("lux-player");
-      await assertUprightMseFrame(page, angle, expected, () => host.screenshot({ scale: "css", caret: "initial" }));
+      const screenshot = () => host.screenshot({ scale: "css", caret: "initial" });
+      await assertUprightMseFrame(page, angle, expected, screenshot);
+      const turns = await fixture(page, async ({ element, player }) => {
+        const video = element.videoElement;
+        const seen = [video.dataset.luxMseRotation ?? null];
+        video.addEventListener("lux-mse-rotation", () => seen.push(video.dataset.luxMseRotation ?? null));
+        await new Promise((resolve) => {
+          player.addEventListener("seeked", resolve, { once: true });
+          player.currentTime = 2;
+        });
+        return seen;
+      });
+      assert.deepEqual(turns, [browserName === "webkit" ? String(angle) : null]);
+      await assertUprightMseFrame(page, angle, expected, screenshot);
       assert.deepEqual(failures, []);
     } finally {
       await close();
