@@ -1243,6 +1243,11 @@ class DesktopPort final : public Port,
     return absl::OkStatus();
   }
 
+  [[nodiscard]] int32_t AudioOutputSampleRate(
+      int32_t input_sample_rate) const override {
+    return options_.av_sync_output_sample_rate.value_or(input_sample_rate);
+  }
+
   absl::StatusOr<std::vector<float>> ConvertAudio(
       const StreamConfig& stream, const DecodedAudioBuffer& buffer) override {
     auto block = ConvertAudioBlock(stream, buffer);
@@ -1356,7 +1361,7 @@ class DesktopPort final : public Port,
       return found->second.get();
     }
     AudioConversionConfig conversion;
-    conversion.output_sample_rate = format->sample_rate;
+    conversion.output_sample_rate = AudioOutputSampleRate(format->sample_rate);
     conversion.output_channel_count = format->channel_count;
     conversion.output_channel_mask = format->channel_mask;
     conversion.preserves_pitch = audio_preserves_pitch_;

@@ -24,6 +24,10 @@ enum class AudioDrainMode : uint8_t { kEndOfStream, kDiscontinuity };
 class ReferenceAudioConverterProvider {
  public:
   virtual ~ReferenceAudioConverterProvider() = default;
+  [[nodiscard]] virtual int32_t AudioOutputSampleRate(
+      int32_t input_sample_rate) const {
+    return input_sample_rate;
+  }
   virtual absl::StatusOr<std::vector<float>> ConvertAudio(
       const StreamConfig& stream, const DecodedAudioBuffer& buffer) = 0;
   virtual absl::StatusOr<ConvertedAudioBlock> ConvertAudioBlock(

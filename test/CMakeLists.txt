@@ -389,6 +389,14 @@ if(LUX_PORT STREQUAL "desktop")
       "${PROJECT_SOURCE_DIR}/tools/av_sync/av_sync.py"
     LABELS integration
     PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+  lux_add_test(NAME av_sync_capture_integration_sample_rates
+    COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/av_sync/capture_integration.py"
+      --compare-sample-rates
+      "$<TARGET_FILE:av_sync_capture_runner>"
+      "${PROJECT_SOURCE_DIR}/tools/av_sync/av_sync.py"
+    LABELS integration
+    PROPERTIES RUN_SERIAL TRUE SKIP_RETURN_CODE 77 TIMEOUT 90)
   foreach(av_sync_rate 0.5 1.5 2.0)
     lux_add_test(NAME av_sync_capture_integration_rate_${av_sync_rate}
       COMMAND "${Python3_EXECUTABLE}"

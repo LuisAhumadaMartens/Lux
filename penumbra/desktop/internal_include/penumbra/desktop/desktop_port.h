@@ -43,6 +43,7 @@ struct DesktopPortOptions {
   DisplayBox headless_display = DisplayBox{};
   std::shared_ptr<AvSyncCapture> av_sync_capture;
   std::shared_ptr<OverlaySource> av_sync_overlay;
+  std::optional<int32_t> av_sync_output_sample_rate;
   std::string audio_output_device;
   int32_t video_threads = 0;
   bool av1_apply_film_grain = true;
