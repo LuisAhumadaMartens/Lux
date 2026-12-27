@@ -174,7 +174,9 @@ test("the homepage loads its preview engine only after Play", { skip, timeout: 1
       await page.locator("#screen.started").waitFor();
       await page.waitForFunction(() => document.querySelector("#player").currentTime > 0);
       assert.ok(previewRequests.includes("/demo/engine/lux_web_bindings.wasm"));
-      assert.ok(previewRequests.includes("/demo/media/hero/hero.webm"));
+      const media = await page.evaluate(() =>
+        typeof MediaSource !== "function" && typeof ManagedMediaSource === "function" ? "index.m3u8" : "hero.webm");
+      assert.ok(previewRequests.includes(`/demo/media/hero/${media}`));
       assert.equal(await page.locator("#poster").getAttribute("inert"), "");
     } else {
       await page.locator("#message", { hasText: "The Lux engine could not load in this browser." }).waitFor();
