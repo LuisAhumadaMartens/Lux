@@ -292,7 +292,9 @@ export async function assertUprightMseFrame(page, angle, expected, screenshot) {
     const image = decodePng(await screenshot());
     const quarterTurn = angle !== 180;
     const pictureWidth = Math.min(image.width, image.height * (quarterTurn ? 9 / 16 : 16 / 9));
-    const left = Math.round(image.width / 2 - pictureWidth / 4);
+    const edge = (image.width - pictureWidth) / 2;
+    const margin = Math.max(2, Math.round(pictureWidth * 0.05));
+    const left = Math.round(edge) + margin;
     const right = image.width - left - 1;
     const top = Math.round(image.height / 4);
     const bottom = image.height - top - 1;
@@ -300,7 +302,8 @@ export async function assertUprightMseFrame(page, angle, expected, screenshot) {
       .map(([x, y]) => image.pixel(x, y).slice(0, 3));
     const upright = expected.every((name, index) =>
       rotationColours[name].every((channel, i) => Math.abs(samples[index][i] - channel) < 90));
-    const bars = [image.pixel(10, top), image.pixel(image.width - 11, top)];
+    const barX = Math.max(0, Math.round(edge) - margin);
+    const bars = [image.pixel(barX, top), image.pixel(image.width - 1 - barX, top)];
     const pillarboxed = bars.every((pixel) => pixel.slice(0, 3).every((channel) => channel < 50));
     if (upright && (!quarterTurn || pillarboxed)) break;
     assert.ok(Date.now() < deadline, JSON.stringify({ angle, expected, samples, bars }));

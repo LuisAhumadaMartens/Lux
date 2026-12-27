@@ -166,7 +166,8 @@ is already ended, so a reopening by a removal cannot end the source a second tim
   uses the height for translation, a 270-degree turn uses the width and a 180-degree turn uses both.
   The track header and the sample entry keep the size of the stored picture. Chromium 160 and Firefox 162 turn it and report
   the upright size through `videoWidth` and `videoHeight`. WebKit 27.2 draws the stored picture under MSE.
-  These observations cover 90, 180 and 270 degrees on macOS.
+  These observations cover 90, 180 and 270 degrees on macOS. Safari 26.4 on the iPhone simulator also
+  needs the inline turn for H.264 on `ManagedMediaSource`.
 
 The port sends each video fragment's presentation interval, stored display size and clockwise rotation alongside
 its bytes. This lets the browser driver select the geometry at the playhead, including after a seek across a
