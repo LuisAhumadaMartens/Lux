@@ -170,7 +170,7 @@ A provider that owns the mapping implements the public
 table while it has a mapping. The table still gives `ad_breaks()` for the seek
 bar. A break from the provider with a non-finite time, or one that ends before
 it starts, is ignored. Loading a new source clears the mapping, as it clears
-the table. The provider mapping has no binding yet.
+the table. C callers pass their callbacks to `lux_player_set_ad_time_mapping()`.
 
 Server-guided breaks that play in place reach the player through
 `SetServerGuidedAdBreaks()`. Each `ServerGuidedAdBreak` gives its content start,
@@ -315,7 +315,6 @@ not restricted.
 
 The player uses `AdClock` for stitched and server-guided breaks and for provider
 mappings, but it does not yet drive the rest of the ads module.
-The provider mapping has no binding at all.
 The player does not yet feed interstitial schedules to the splicer
 ([interstitial splicing](interstitial-splice.md)) or publish the interstitial
 events, and the second pipeline is not built. That is #256's.

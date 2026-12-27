@@ -1412,12 +1412,15 @@ TEST_F(PlayerTest, StitchedBreaksAnswerUntilTheProviderHasAMapping) {
 TEST_F(PlayerTest, ProviderAdTimeMappingWithoutStitchedBreaks) {
   Create();
   SetSrc("https://example.test/stitched.m3u8", 200000);
-  Open();
   Do([&] {
     ASSERT_FALSE(player_->settings()
                      .Set("ads.seek.play_skipped_breaks", std::string("none"))
                      .has_value());
-    player_->SetAdTimeMapping(std::make_shared<FixedOffsetMapping>());
+    EXPECT_TRUE(
+        player_->SetAdTimeMapping(std::make_shared<FixedOffsetMapping>()));
+  });
+  Open();
+  Do([&] {
     EXPECT_TRUE(player_->set_current_time(140.0));
     EXPECT_DOUBLE_EQ(player_->content_time(), 110.0);
     EXPECT_TRUE(player_->ad_breaks().empty());
@@ -1456,6 +1459,74 @@ TEST_F(PlayerTest, AMappingIsRefusedOnALoadCommittedToAnotherModel) {
     EXPECT_TRUE(player_->SetStitchedAdBreaks(
         {{.id = "table", .start = 10.0, .duration = 5.0}}));
   });
+}
+
+TEST_F(PlayerTest, APendingMappingCanBeClearedWithoutChangingTheFirstSignal) {
+  Create();
+  SetSrc("https://example.test/stitched.m3u8", 200000);
+  auto mapping = std::make_shared<FixedOffsetMapping>();
+  const std::weak_ptr<FixedOffsetMapping> held = mapping;
+  Do([&] {
+    EXPECT_TRUE(player_->SetAdTimeMapping(std::move(mapping)));
+    EXPECT_FALSE(held.expired());
+    EXPECT_TRUE(
+        player_->SetClientSideAdBreaks({{.id = "pre", .content_start = 0.0}}));
+    EXPECT_TRUE(player_->SetAdTimeMapping(nullptr));
+    EXPECT_TRUE(held.expired());
+    EXPECT_TRUE(player_->ad_breaks().empty());
+  });
+  Open();
+  Do([&] {
+    EXPECT_TRUE(player_->ad_breaks().empty());
+    EXPECT_FALSE(
+        player_->SetClientSideAdBreaks({{.id = "pre", .content_start = 0.0}}));
+    EXPECT_TRUE(player_->SetStitchedAdBreaks(
+        {{.id = "table", .start = 10.0, .duration = 5.0}}));
+  });
+}
+
+TEST_F(PlayerTest, ReplacingAnUnopenedSourceDiscardsItsPendingMapping) {
+  Create();
+  SetSrc("https://example.test/first.m3u8");
+  auto mapping = std::make_shared<FixedOffsetMapping>();
+  const std::weak_ptr<FixedOffsetMapping> held = mapping;
+  Do([&] { EXPECT_TRUE(player_->SetAdTimeMapping(std::move(mapping))); });
+  EXPECT_FALSE(held.expired());
+  SetSrc("https://example.test/second.m3u8");
+  EXPECT_TRUE(held.expired());
+  Open();
+  Do([&] {
+    EXPECT_TRUE(
+        player_->SetClientSideAdBreaks({{.id = "pre", .content_start = 0.0}}));
+    EXPECT_FALSE(
+        player_->SetAdTimeMapping(std::make_shared<FixedOffsetMapping>()));
+  });
+}
+
+TEST_F(PlayerTest, AnUnsupportedEarlySignalFailsBeforeRequestingSamples) {
+  Create();
+  Do([&] {
+    ASSERT_FALSE(player_->settings().Set("ads.enabled", false).has_value());
+    ASSERT_FALSE(player_->settings()
+                     .Set("ads.unsupported_model", std::string("fail"))
+                     .has_value());
+  });
+  SetSrc("https://example.test/a.mp4");
+  Do([&] {
+    EXPECT_TRUE(
+        player_->SetClientSideAdBreaks({{.id = "pre", .content_start = 0.0}}));
+    EXPECT_TRUE(player_->SetStitchedAdBreaks(
+        {{.id = "table", .start = 10.0, .duration = 5.0}}));
+    EXPECT_TRUE(player_->ad_breaks().empty());
+    EXPECT_FALSE(player_->error().has_value());
+  });
+  Open();
+  Dispatch();
+  ASSERT_TRUE(player_->error().has_value());
+  EXPECT_EQ(player_->error()->detail().code,
+            base::ErrorCode::kAdModelUnavailable);
+  EXPECT_TRUE(source_->requests.empty());
+  EXPECT_TRUE(player_->ad_breaks().empty());
 }
 
 TEST_F(PlayerTest, ASignalOfADisabledModelCommitsTheLoadToNone) {
@@ -2564,6 +2635,29 @@ TEST_F(PlayerTest, PublicCreateAppliesLogLevelAndTraceCategories) {
   EXPECT_FALSE(logs.empty());
   EXPECT_FALSE(traces.empty());
   EXPECT_EQ(traces.front().category, TraceCategory::kPlayer);
+}
+
+TEST_F(PlayerTest, ReloadFromTheAdCommitmentLogKeepsTheNewLoadUncommitted) {
+  options_.log_sink = [this](const LogRecord& record) {
+    if (record.message == "ad model committed" &&
+        player_->src() == "https://example.test/first.mp4") {
+      player_->set_src("https://example.test/second.mp4");
+    }
+  };
+  Create();
+  SetSrc("https://example.test/first.mp4");
+  Open();
+  Do([this] {
+    player_->SetStitchedAdBreaks(
+        {{.id = "first-load", .start = 0.0, .duration = 1.0}});
+  });
+  ASSERT_EQ(player_->src(), "https://example.test/second.mp4");
+  Open();
+  Do([this] {
+    EXPECT_TRUE(player_->ad_breaks().empty());
+    EXPECT_TRUE(player_->SetClientSideAdBreaks(
+        {{.id = "second-load", .content_start = 0.0}}));
+  });
 }
 
 TEST_F(PlayerTest, ObservabilitySinksArePerPlayer) {

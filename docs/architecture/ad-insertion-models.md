@@ -111,8 +111,10 @@ with the setting `ads.unsupported_model` and the error `AdModelUnavailable` (700
 candidates, the settings that switch a model off and one support answer per candidate. When the list contains
 offers, the function considers only those offers and reports the chosen offer's zero-based position among them.
 Without offers it considers only the first signal. The decision includes the model, the reason and every
-abandoned candidate with its cause. The player calls it with the first breaks or mapping of each load, which
-commit the load to one model: the setters of the other models then return false until the next load. Offers and the
+abandoned candidate with its cause. The first valid non-empty break list or mapping decides the model.
+On the pipeline, setters called before output selection return true for valid input. Their data takes effect only
+if it belongs to the first signalled model and that model is supported. Once the model is committed, setters for
+another model return false until the next load. Empty lists and null mappings still clear their own data. Offers and the
 report of the decision follow in [#2300](https://github.com/LuisAhumadaMartens/Lux/issues/2300).
 
 The [ads guide](../guides/ads.md) describes what an integrator can use, and the [ad timeline](ad-timeline.md)

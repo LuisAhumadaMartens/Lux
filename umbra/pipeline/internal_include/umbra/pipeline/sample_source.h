@@ -112,6 +112,7 @@ class SampleSink {
   StartupAdaptationLimits() {
     return std::nullopt;
   }
+  [[nodiscard]] virtual bool OnOutputSelected() { return true; }
   virtual void OnOpened(SourceDescription description) = 0;
   virtual void OnOpenFailed(base::ErrorDetail detail) = 0;
   virtual void OnTracksChanged(

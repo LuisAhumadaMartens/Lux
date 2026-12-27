@@ -1346,22 +1346,23 @@ Reads the ad break that contains the playhead, or `null` outside a break.
 ## `LuxPlayer.setStitchedAdBreaks`
 
 Replaces the server-stitched ad breaks of the current source. Returns false, and keeps the previous breaks, when the
-player rejects the list, for example for overlapping breaks or non-finite times. An empty list clears the breaks, and
+player rejects the list, for example for overlapping breaks, non-finite times or a load committed to another ad
+model. An empty list clears the stitched breaks, and
 loading a new source clears them too.
 
 ## `LuxPlayer.setServerGuidedAdBreaks`
 
 Replaces the server-guided ad breaks of the current source, given in content time. `currentTime`, `duration`,
 `seekable` and seeks then use content time. Returns false, and keeps the previous breaks, when the player rejects the
-list, for example for overlapping breaks or non-finite times. A non-empty list replaces stitched and client-side
-breaks, an empty list clears the breaks, and loading a new source clears them too.
+list, for example for overlapping breaks or non-finite times. The URL player and loads committed to another ad
+model refuse a non-empty list. An empty list clears the server-guided breaks. Loading a new source clears them too.
 
 ## `LuxPlayer.setClientSideAdBreaks`
 
 Replaces the client-side ad breaks of the current source, given in content time, so `getAdBreaks` lists them for seek
 bar markers. The content clock is unchanged. Returns false, and keeps the previous breaks, for a negative or NaN time
-or a repeated identifier. A non-empty list replaces stitched and server-guided breaks, an empty list clears the
-breaks, and loading a new source clears them too.
+or a repeated identifier. The URL player and loads committed to another ad model refuse a non-empty list.
+An empty list clears the client-side breaks. Loading a new source clears them too.
 
 ## `LuxPlayer.reportClientSideAdBreak`
 
@@ -1378,7 +1379,8 @@ Reports that the playing client-side break has finished, so `getCurrentAdBreak` 
 Sets the time mapping of an ad provider that maps the stream itself, or `null` to remove it. While it reports a
 mapping, its content times and previous break win over the stitched break table for `contentTime`,
 `getCurrentAdBreak` and `currentAdBreakTime`. Loading a new source removes it. An exception that a method throws is
-reported and counts as no answer.
+reported and counts as no answer. A load committed to another ad model ignores a new mapping. The JavaScript
+method currently returns `void`.
 
 ## `LuxPlayer.canSkipAdBreak`
 

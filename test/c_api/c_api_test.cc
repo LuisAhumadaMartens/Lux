@@ -1772,6 +1772,38 @@ TEST_F(CApiTextCueTest, AProviderTimeMappingAnswersContentTimeAndSnapsBack) {
   EXPECT_EQ(state.releases, 2);
 }
 
+TEST_F(CApiTextCueTest, ARefusedMappingIsReleasedBeforeTheCallReturns) {
+  source_->description.streams = {VideoStreamConfig()};
+  source_->description.duration = penumbra::MediaTime::FromSeconds(60);
+  const std::string url = "https://example.test/interstitials.m3u8";
+  ASSERT_EQ(lux_player_set_source(handle_, url.data(), url.size()),
+            LUX_STATUS_OK);
+  source_->CompleteOpen();
+  DrainEventTypes(handle_);
+
+  const auto pre = InterstitialBreak(3, 0.0, 10.0, std::nullopt);
+  uint8_t accepted = 0;
+  ASSERT_EQ(lux_player_set_server_guided_ad_breaks(handle_, &pre, 1, "pre", 3,
+                                                   &accepted),
+            LUX_STATUS_OK);
+  ASSERT_EQ(accepted, 1);
+  ProviderMapping state;
+  lux_ad_time_mapping mapping = ProviderMappingRecord(state);
+  mapping.has_mapping = [](void*) -> uint8_t {
+    ADD_FAILURE() << "The player consulted a refused mapping";
+    return 1;
+  };
+  EXPECT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping), LUX_STATUS_OK);
+  EXPECT_EQ(state.releases, 1);
+  EXPECT_DOUBLE_EQ(ContentTime(handle_), 0.0);
+  EXPECT_EQ(CurrentBreakId(handle_), "pre");
+  EXPECT_EQ(lux_player_set_ad_time_mapping(handle_, nullptr), LUX_STATUS_OK);
+  EXPECT_EQ(CurrentBreakId(handle_), "pre");
+  EXPECT_EQ(lux_player_destroy(handle_), LUX_STATUS_OK);
+  handle_ = 0;
+  EXPECT_EQ(state.releases, 1);
+}
+
 TEST_F(CApiTextCueTest, AdTimeMappingRejectsInvalidRecordsAndThreads) {
   ProviderMapping state;
   lux_ad_time_mapping mapping = ProviderMappingRecord(state);

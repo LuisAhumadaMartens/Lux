@@ -1012,6 +1012,7 @@ class Player::Impl {
               config.on_frames_dropped = [this](std::uint64_t count) {
                 ReportMetric(observability::FramesDropped{count});
               };
+              config.on_output_selected = [this] { OnAdOutputSelected(); };
               config.on_late_video = [this] { ++late_video_reports_; };
               config.on_metric =
                   [this](const observability::MetricsEvent& event) {
@@ -1108,7 +1109,11 @@ class Player::Impl {
   }
 
   void LoadContent() {
-    ++load_generation_;
+    const auto generation = ++load_generation_;
+    const std::weak_ptr<int> alive = alive_;
+    const auto current = [this, alive, generation] {
+      return !alive.expired() && load_generation_ == generation;
+    };
     {
       const std::scoped_lock lock(timed_metadata_->mutex);
       timed_metadata_->generation = load_generation_;
@@ -1120,12 +1125,15 @@ class Player::Impl {
     server_guided_breaks_.clear();
     client_side_breaks_.clear();
     playing_client_side_break_.reset();
-    provider_mapping_.reset();
+    const auto previous_mapping =
+        std::exchange(provider_mapping_, std::nullopt);
     stitched_restrictions_.clear();
     server_guided_restrictions_.clear();
     pending_restrictions_.clear();
     load_path_.reset();
     ad_decision_.reset();
+    waiting_for_ad_output_ = src_set_ && !src_.empty();
+    const auto previous_signals = std::exchange(pending_ad_signals_, {});
     RestoreRestrictedRate();
     machine_.HoldLiveCatchUp(false);
     played_breaks_.clear();
@@ -1133,7 +1141,13 @@ class Player::Impl {
     observed_break_.reset();
     caption_fonts_ = std::make_shared<internal::CaptionFontResources>();
     Log(TraceCategory::kPlayer, LogLevel::kInfo, "load requested");
+    if (!current()) {
+      return;
+    }
     Trace(TraceCategory::kPlayer, "player.load");
+    if (!current()) {
+      return;
+    }
     const auto settings = settings_.impl_->Store().TakeSnapshot();
     machine_.SetDecoderBlocklistOverrides(
         settings.Get(settings::kDecodeBlocklistExtraDecoders),
@@ -1164,32 +1178,82 @@ class Player::Impl {
     ad_switches_ = {.client_side = settings.Get(settings::kAdsEnabled),
                     .server_guided = true};
     if (!src_set_) {
-      ReportPlaybackPath(std::nullopt);
-      machine_.Load(nullptr);
-      url_text_tracks_.Clear();
-      return;
+      if (ReportPlaybackPath(std::nullopt)) {
+        machine_.Load(nullptr);
+      }
+    } else if (!LoadThroughUrlPlayer(settings)) {
+      const auto max_mpd_bytes =
+          static_cast<std::size_t>(settings.Get(settings::kDashMpdMaxBytes));
+      load_path_ = pipeline::PlaybackPathChoice::kPipeline;
+      machine_.Load(
+          [this, max_mpd_bytes] { return ResolveSource(max_mpd_bytes); });
     }
-    if (LoadThroughUrlPlayer(settings)) {
+    if (current()) {
       url_text_tracks_.Clear();
-      return;
     }
-    const auto max_mpd_bytes =
-        static_cast<std::size_t>(settings.Get(settings::kDashMpdMaxBytes));
-    load_path_ = pipeline::PlaybackPathChoice::kPipeline;
-    machine_.Load(
-        [this, max_mpd_bytes] { return ResolveSource(max_mpd_bytes); });
-    url_text_tracks_.Clear();
   }
 
-  bool CommitAdSignal(ads::AdModel model) {
-    if (!load_path_.has_value()) {
+  struct PendingAdSignals {
+    std::optional<ads::AdModel> first;
+    absl::AnyInvocable<void()> breaks;
+    absl::AnyInvocable<void()> mapping;
+  };
+
+  void OnAdOutputSelected() {
+    if (!std::exchange(waiting_for_ad_output_, false)) {
+      return;
+    }
+    PendingAdSignals pending = std::exchange(pending_ad_signals_, {});
+    if (!pending.first.has_value()) {
+      return;
+    }
+    const auto generation = load_generation_;
+    const std::weak_ptr<int> alive = alive_;
+    const auto model = *pending.first;
+    CommitAdSignal(model, [&] {
+      if (pending.breaks) {
+        pending.breaks();
+      }
+      if (!alive.expired() && generation == load_generation_ &&
+          model == ads::AdModel::kStitched && pending.mapping) {
+        pending.mapping();
+      }
+    });
+  }
+
+  enum class AdUpdate { kBreaks, kMapping };
+
+  bool UpdateAdSignal(ads::AdModel model, bool has_signal, AdUpdate kind,
+                      absl::AnyInvocable<void()> apply) {
+    if (waiting_for_ad_output_) {
+      if (has_signal && !pending_ad_signals_.first.has_value()) {
+        pending_ad_signals_.first = model;
+      }
+      if (kind == AdUpdate::kMapping) {
+        const auto previous =
+            std::exchange(pending_ad_signals_.mapping, std::move(apply));
+      } else if (pending_ad_signals_.first == model) {
+        pending_ad_signals_.breaks = std::move(apply);
+      }
       return true;
     }
+    if (!has_signal || !load_path_.has_value()) {
+      apply();
+      return true;
+    }
+    return CommitAdSignal(model, std::move(apply));
+  }
+
+  bool CommitAdSignal(ads::AdModel model, absl::AnyInvocable<void()> apply) {
     if (ad_decision_.has_value()) {
-      return ad_decision_->model == model;
+      if (ad_decision_->model != model) {
+        return false;
+      }
+      apply();
+      return true;
     }
     std::optional<ads::AdModelCause> unsupported;
-    if (*load_path_ == pipeline::PlaybackPathChoice::kUrlPlayer &&
+    if (load_path_ == pipeline::PlaybackPathChoice::kUrlPlayer &&
         (model == ads::AdModel::kServerGuided ||
          model == ads::AdModel::kClientSide)) {
       unsupported = ads::AdModelCause::kPlaybackPath;
@@ -1199,12 +1263,19 @@ class Player::Impl {
                               .kind = ads::AdModelCandidateKind::kSignal,
                               .unsupported = unsupported}};
     ad_decision_ = ads::SelectAdModel(candidates, ad_switches_);
-    ReportAdModelDecision(*ad_decision_);
-    if (ad_decision_->reason == ads::AdModelReason::kUnsupported &&
-        ad_unsupported_fails_) {
+    const bool accepted = ad_decision_->model == model;
+    const auto generation = load_generation_;
+    const std::weak_ptr<int> alive = alive_;
+    if (accepted) {
+      apply();
+    } else if (ad_decision_->reason == ads::AdModelReason::kUnsupported &&
+               ad_unsupported_fails_) {
       machine_.FailPlayback(AdModelUnavailable(*ad_decision_));
     }
-    return ad_decision_->model == model;
+    if (!alive.expired() && generation == load_generation_) {
+      ReportAdModelDecision(*ad_decision_);
+    }
+    return accepted;
   }
 
   static base::ErrorDetail AdModelUnavailable(
@@ -1237,10 +1308,6 @@ class Player::Impl {
     }
     Log(TraceCategory::kAds, LogLevel::kInfo, "ad model committed",
         std::move(fields));
-  }
-
-  [[nodiscard]] bool OnUrlPlayer() const {
-    return load_path_ == pipeline::PlaybackPathChoice::kUrlPlayer;
   }
 
   void ConfigureDecryption(const settings::Snapshot& settings) {
@@ -1278,7 +1345,7 @@ class Player::Impl {
              [this, alive, generation](base::ErrorDetail error) {
                PostDecryptionTask(alive, generation,
                                   [this, error = std::move(error)]() mutable {
-                                    machine_.FailDecryption(std::move(error));
+                                    machine_.FailPlayback(std::move(error));
                                   });
              },
          .key_statuses_changed =
@@ -1341,8 +1408,7 @@ class Player::Impl {
 
   bool LoadThroughUrlPlayer(const settings::Snapshot& snapshot) {
     if (src_.empty()) {
-      ReportPlaybackPath(std::nullopt);
-      return false;
+      return !ReportPlaybackPath(std::nullopt);
     }
     auto* provider = dynamic_cast<penumbra::UrlPlayerProvider*>(factory_.get());
     penumbra::UrlPlayerCapabilities capabilities;
@@ -1362,14 +1428,23 @@ class Player::Impl {
             .capabilities = capabilities,
             .needs = pipeline::PlaybackPathNeeds{}});
     if (const auto* failure = std::get_if<base::ErrorDetail>(&result)) {
+      const auto generation = load_generation_;
+      const std::weak_ptr<int> alive = alive_;
       Log(TraceCategory::kPlayer, LogLevel::kWarning,
           "playback path unavailable");
-      ReportPlaybackPath(std::nullopt);
+      if (alive.expired() || generation != load_generation_ ||
+          !ReportPlaybackPath(std::nullopt)) {
+        return true;
+      }
+      waiting_for_ad_output_ = false;
+      const auto previous_signals = std::exchange(pending_ad_signals_, {});
       machine_.FailLoad(*failure);
       return true;
     }
     const auto& decision = std::get<pipeline::PlaybackPathDecision>(result);
-    ReportPlaybackPath(decision);
+    if (!ReportPlaybackPath(decision)) {
+      return true;
+    }
     load_path_ = decision.path;
     if (decision.path != pipeline::PlaybackPathChoice::kUrlPlayer) {
       return false;
@@ -1383,23 +1458,23 @@ class Player::Impl {
     return true;
   }
 
-  void ReportPlaybackPath(
+  bool ReportPlaybackPath(
       const std::optional<pipeline::PlaybackPathDecision>& decision) {
-    if (!decision.has_value()) {
-      ReportMetric(observability::PlaybackPathDecided{
-          .decided = false,
-          .path = PlaybackPathKind::kPipeline,
-          .reason = PlaybackPathReason::kDefault});
-      return;
-    }
+    const auto generation = load_generation_;
+    const std::weak_ptr<int> alive = alive_;
     ReportMetric(observability::PlaybackPathDecided{
-        .decided = true,
-        .path = ToPlaybackPathKind(decision->path),
-        .reason = ToPlaybackPathReason(decision->reason)});
-    Log(TraceCategory::kPlayer, LogLevel::kInfo, "playback path selected",
-        {{"path", std::string(pipeline::PlaybackPathName(decision->path))},
-         {"reason",
-          std::string(pipeline::PlaybackPathReasonName(decision->reason))}});
+        .decided = decision.has_value(),
+        .path = decision ? ToPlaybackPathKind(decision->path)
+                         : PlaybackPathKind::kPipeline,
+        .reason = decision ? ToPlaybackPathReason(decision->reason)
+                           : PlaybackPathReason::kDefault});
+    if (!alive.expired() && generation == load_generation_ && decision) {
+      Log(TraceCategory::kPlayer, LogLevel::kInfo, "playback path selected",
+          {{"path", std::string(pipeline::PlaybackPathName(decision->path))},
+           {"reason",
+            std::string(pipeline::PlaybackPathReasonName(decision->reason))}});
+    }
+    return !alive.expired() && generation == load_generation_;
   }
 
   static PlaybackPathKind ToPlaybackPathKind(
@@ -2026,20 +2101,21 @@ class Player::Impl {
     if (!ads::AdTimeline::FromStreamBreaks(converted).ok()) {
       return false;
     }
-    if (!converted.empty() && !CommitAdSignal(ads::AdModel::kStitched)) {
-      return false;
-    }
-    const double before = Duration();
-    stitched_breaks_ = std::move(converted);
-    stitched_restrictions_ = std::move(restrictions);
-    if (!stitched_breaks_.empty()) {
-      server_guided_breaks_.clear();
-      server_guided_restrictions_.clear();
-      ClearClientSideBreaks();
-    }
-    ReconcileAdBreakState();
-    NotifyDurationChange(before);
-    return true;
+    return UpdateAdSignal(ads::AdModel::kStitched, !breaks.empty(),
+                          AdUpdate::kBreaks,
+                          [this, converted = std::move(converted),
+                           restrictions = std::move(restrictions)]() mutable {
+                            const double before = Duration();
+                            stitched_breaks_ = std::move(converted);
+                            stitched_restrictions_ = std::move(restrictions);
+                            if (!stitched_breaks_.empty()) {
+                              server_guided_breaks_.clear();
+                              server_guided_restrictions_.clear();
+                              ClearClientSideBreaks();
+                            }
+                            ReconcileAdBreakState();
+                            NotifyDurationChange(before);
+                          });
   }
 
   bool SetServerGuidedAdBreaks(const std::vector<ServerGuidedAdBreak>& breaks) {
@@ -2071,21 +2147,21 @@ class Player::Impl {
     if (!ads::AdTimeline::FromContentBreaks(converted).ok()) {
       return false;
     }
-    if (!converted.empty() &&
-        (!CommitAdSignal(ads::AdModel::kServerGuided) || OnUrlPlayer())) {
-      return false;
-    }
-    const double before = Duration();
-    server_guided_breaks_ = std::move(converted);
-    server_guided_restrictions_ = std::move(restrictions);
-    if (!server_guided_breaks_.empty()) {
-      stitched_breaks_.clear();
-      stitched_restrictions_.clear();
-      ClearClientSideBreaks();
-    }
-    ReconcileAdBreakState();
-    NotifyDurationChange(before);
-    return true;
+    return UpdateAdSignal(
+        ads::AdModel::kServerGuided, !breaks.empty(), AdUpdate::kBreaks,
+        [this, converted = std::move(converted),
+         restrictions = std::move(restrictions)]() mutable {
+          const double before = Duration();
+          server_guided_breaks_ = std::move(converted);
+          server_guided_restrictions_ = std::move(restrictions);
+          if (!server_guided_breaks_.empty()) {
+            stitched_breaks_.clear();
+            stitched_restrictions_.clear();
+            ClearClientSideBreaks();
+          }
+          ReconcileAdBreakState();
+          NotifyDurationChange(before);
+        });
   }
 
   bool SetClientSideAdBreaks(const std::vector<ClientSideAdBreak>& breaks) {
@@ -2096,22 +2172,21 @@ class Player::Impl {
         return false;
       }
     }
-    if (!breaks.empty() && !CommitAdSignal(ads::AdModel::kClientSide)) {
-      return false;
-    }
-    std::vector<ClientSideAdBreak> sorted = breaks;
-    std::ranges::stable_sort(sorted, {}, &ClientSideAdBreak::content_start);
-    const double before = Duration();
-    client_side_breaks_ = std::move(sorted);
-    playing_client_side_break_.reset();
-    if (!client_side_breaks_.empty()) {
-      stitched_breaks_.clear();
-      server_guided_breaks_.clear();
-      stitched_restrictions_.clear();
-      server_guided_restrictions_.clear();
-    }
-    NotifyDurationChange(before);
-    return true;
+    return UpdateAdSignal(ads::AdModel::kClientSide, !breaks.empty(),
+                          AdUpdate::kBreaks, [this, sorted = breaks]() mutable {
+                            std::ranges::stable_sort(
+                                sorted, {}, &ClientSideAdBreak::content_start);
+                            const double before = Duration();
+                            client_side_breaks_ = std::move(sorted);
+                            playing_client_side_break_.reset();
+                            if (!client_side_breaks_.empty()) {
+                              stitched_breaks_.clear();
+                              server_guided_breaks_.clear();
+                              stitched_restrictions_.clear();
+                              server_guided_restrictions_.clear();
+                            }
+                            NotifyDurationChange(before);
+                          });
   }
 
   bool ReportClientSideAdBreak(std::string_view id, double time) {
@@ -2197,15 +2272,16 @@ class Player::Impl {
   }
 
   bool SetAdTimeMapping(std::shared_ptr<const AdTimeMapping> mapping) {
-    if (mapping == nullptr) {
-      provider_mapping_.reset();
-    } else if (!CommitAdSignal(ads::AdModel::kStitched)) {
-      return false;
-    } else {
-      provider_mapping_.emplace(std::move(mapping));
-    }
-    ReconcileAdBreakState();
-    return true;
+    const bool has_mapping = mapping != nullptr;
+    return UpdateAdSignal(
+        ads::AdModel::kStitched, has_mapping, AdUpdate::kMapping,
+        [this, mapping = std::move(mapping)]() mutable {
+          const auto previous = std::exchange(provider_mapping_, std::nullopt);
+          if (mapping != nullptr) {
+            provider_mapping_.emplace(std::move(mapping));
+          }
+          ReconcileAdBreakState();
+        });
   }
 
   AdBreakInfo PublicBreak(const ads::TimelineBreak& ad_break) const {
@@ -3399,9 +3475,11 @@ class Player::Impl {
   };
   std::optional<LinearBreak> linear_break_;
   std::optional<PublicTimeMapping> provider_mapping_;
-  std::optional<pipeline::PlaybackPathChoice> load_path_;
   std::optional<ads::AdModelDecision> ad_decision_;
+  PendingAdSignals pending_ad_signals_;
+  std::optional<pipeline::PlaybackPathChoice> load_path_;
   ads::AdModelSwitches ad_switches_;
+  bool waiting_for_ad_output_ = false;
   bool ad_unsupported_fails_ = false;
   struct Snapback {
     std::vector<ads::TimelineBreak> breaks;

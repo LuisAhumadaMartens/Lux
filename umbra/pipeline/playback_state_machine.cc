@@ -327,6 +327,11 @@ class PlaybackStateMachine::SourceReceiver final : public SampleSink {
     return machine->CurrentAdaptationLimits();
   }
 
+  [[nodiscard]] bool OnOutputSelected() override {
+    PlaybackStateMachine* machine = Live();
+    return machine != nullptr && machine->OutputSelected();
+  }
+
   void OnOpened(SourceDescription description) override {
     if (PlaybackStateMachine* machine = Live()) {
       machine->OnSourceOpened(std::move(description));
@@ -908,18 +913,11 @@ void PlaybackStateMachine::OnDecryptionKeysChanged() {
   Reevaluate();
 }
 
-void PlaybackStateMachine::FailDecryption(base::ErrorDetail detail) {
-  assert(sequence_.CalledOnValidSequence());
-  if (shut_down_) {
-    return;
-  }
-  FailFatal(std::move(detail));
-}
-
 void PlaybackStateMachine::FailPlayback(base::ErrorDetail detail) {
   assert(sequence_.CalledOnValidSequence());
-  if (shut_down_) {
-    return;
+  if (url_source_.has_value() && network_ == NetworkState::kNoSource &&
+      !error_.has_value()) {
+    BeginResourceSelection();
   }
   FailFatal(std::move(detail));
 }
@@ -977,6 +975,7 @@ void PlaybackStateMachine::LoadUrl(UrlSource source) {
   url_source_ = std::move(source);
   ScheduleSelection(
       [](PlaybackStateMachine& machine) { machine.SelectUrlResource(); });
+  static_cast<void>(OutputSelected());
 }
 
 void PlaybackStateMachine::FailLoad(base::ErrorDetail detail) {
@@ -987,9 +986,7 @@ void PlaybackStateMachine::FailLoad(base::ErrorDetail detail) {
   BeginLoad();
   ScheduleSelection(
       [detail = std::move(detail)](PlaybackStateMachine& machine) mutable {
-        machine.events_.SetDeliveryPaused(false);
-        machine.network_ = NetworkState::kLoading;
-        machine.Fire(MediaEventType::kLoadStart);
+        machine.BeginResourceSelection();
         machine.FailFatal(std::move(detail));
       });
 }
@@ -1243,10 +1240,14 @@ void PlaybackStateMachine::AbortAndReset() {
   }
 }
 
-void PlaybackStateMachine::SelectResource(const SourceFactory& resolve_source) {
+void PlaybackStateMachine::BeginResourceSelection() {
   events_.SetDeliveryPaused(false);
   network_ = NetworkState::kLoading;
   Fire(MediaEventType::kLoadStart);
+}
+
+void PlaybackStateMachine::SelectResource(const SourceFactory& resolve_source) {
+  BeginResourceSelection();
   source_ = resolve_source();
   if (source_ == nullptr) {
     FailFatal(MakeDetail(base::ErrorCode::kCodecUnsupported,
@@ -2235,9 +2236,7 @@ bool PlaybackStateMachine::UrlAtLiveEdge() const {
 }
 
 void PlaybackStateMachine::SelectUrlResource() {
-  events_.SetDeliveryPaused(false);
-  network_ = NetworkState::kLoading;
-  Fire(MediaEventType::kLoadStart);
+  BeginResourceSelection();
   if (url_source_.has_value()) {
     std::vector<base::ErrorDetail> gaps = std::move(url_source_->load_gaps);
     url_source_->load_gaps.clear();
@@ -2816,6 +2815,7 @@ std::unique_ptr<PlaybackStateMachine> PlaybackStateMachine::CreateAdPipeline()
   Config config = config_;
   config.observe_memory_pressure = false;
   config.on_transition = {};
+  config.on_output_selected = {};
   config.on_frames_dropped = {};
   config.on_metric = {};
   config.evidence.reset();
@@ -2964,6 +2964,17 @@ void PlaybackStateMachine::OnSourceTracks(
   events_.Wake();
 }
 
+bool PlaybackStateMachine::OutputSelected() {
+  if (!config_.on_output_selected) {
+    return true;
+  }
+  const auto anchor = anchor_;
+  const auto generation = source_generation_;
+  config_.on_output_selected();
+  return anchor->machine != nullptr &&
+         anchor->machine->source_generation_ == generation;
+}
+
 void PlaybackStateMachine::OnSourceOpened(SourceDescription description) {
   assert(sequence_.CalledOnValidSequence());
   if (opened_ || error_.has_value() || network_ != NetworkState::kLoading) {
@@ -3020,6 +3031,9 @@ void PlaybackStateMachine::OnSourceOpened(SourceDescription description) {
   }
   if (!status.ok()) {
     FailFatal(DetailForCreateFailure(status));
+    return;
+  }
+  if (!OutputSelected()) {
     return;
   }
   store_.SetTracks(description_.streams);

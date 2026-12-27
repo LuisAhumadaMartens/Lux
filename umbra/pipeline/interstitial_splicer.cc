@@ -413,6 +413,11 @@ class InterstitialSplicer::Impl::PrimarySink final : public SampleSink {
                ? std::nullopt
                : owner->Upper()->StartupAdaptationLimits();
   }
+  [[nodiscard]] bool OnOutputSelected() override {
+    const std::shared_ptr<Impl> owner = owner_.lock();
+    return owner != nullptr && owner->Upper() != nullptr &&
+           owner->Upper()->OnOutputSelected();
+  }
   void OnOpened(SourceDescription description) override {
     if (const std::shared_ptr<Impl> owner = owner_.lock()) {
       owner->PrimaryOpened(std::move(description));

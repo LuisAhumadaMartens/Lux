@@ -231,6 +231,12 @@ TEST_F(ServerGuidedPlayerTest, ANewLoadCanCommitAnotherModel) {
         {{.id = "stitched", .start = 10.0, .duration = 5.0}}));
     player_->Load();
     EXPECT_TRUE(player_->SetServerGuidedAdBreaks(Breaks()));
+    EXPECT_TRUE(player_->ad_breaks().empty());
+    EXPECT_TRUE(player_->SetStitchedAdBreaks(
+        {{.id = "stitched", .start = 10.0, .duration = 5.0}}));
+  });
+  Open();
+  Do([&] {
     EXPECT_EQ(player_->ad_breaks().size(), 2U);
     EXPECT_FALSE(player_->SetStitchedAdBreaks(
         {{.id = "stitched", .start = 10.0, .duration = 5.0}}));

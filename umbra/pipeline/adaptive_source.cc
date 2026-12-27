@@ -1715,6 +1715,10 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
         return status;
       }
     }
+    const auto sink = sink_;
+    if (!sink->OnOutputSelected()) {
+      return absl::CancelledError("content load ended during output selection");
+    }
     fixed_policy_->Reset(fetch_position);
     if (config_.fetch.cmcd.has_value()) {
       config_.fetch.cmcd->playback_state =

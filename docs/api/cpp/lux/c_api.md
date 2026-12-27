@@ -1688,9 +1688,9 @@ Replaces the server-stitched ad breaks of the current source.
 fields must add up to `ids_size`. Every record must have the same `struct_size`; the distance between records is that
 size rounded up to the record's alignment, so a size without tail padding also works. A caller built against an older
 header that ends the record after `duration` still works, and then the break has no skip control or restrictions. A
-zero count clears the breaks. `accepted` receives 1 when the player took the list
-and 0 when it rejected it, for example for overlapping breaks or non-finite times, and then the previous breaks stay.
-Loading a new source clears the breaks.
+zero count clears the stitched breaks and preserves the load's ad model. `accepted` receives 1 when the player takes
+the list. Overlapping breaks, non-finite times or a non-empty list for a load committed to another model give 0
+and preserve the previous breaks. Loading a new source clears the breaks.
 
 Returns `LUX_STATUS_INVALID_ARGUMENT` for a null output, a null array with a non-zero count, an undersized record,
 records of different sizes, a flag other than 0 or 1, identifier sizes that do not add up to `ids_size` or a null
@@ -1704,8 +1704,9 @@ The records and identifiers follow the layout of lux_player_set_stitched_ad_brea
 current time, duration, seekable range and event state report content time, and a seek takes content time
 ([ADR-0048](../../../adr/0048-map-ad-timelines-explicitly-and-split-current-time-by-ad-model.md)). `accepted`
 receives 1 when the player took the list and 0 when it rejected it, for example for a negative or non-finite time or a
-break inside content an earlier one replaces, and then the previous breaks stay. A zero count clears the breaks.
-Setting breaks of one ad model replaces those of the others, and loading a new source clears them.
+break inside content an earlier one replaces, and then the previous breaks stay. A non-empty list also receives 0
+on a URL player or a load committed to another model. A zero count clears the server-guided breaks and preserves
+the load's ad model. Loading a new source clears the breaks.
 
 Returns `LUX_STATUS_INVALID_ARGUMENT` for a null output, a null array with a non-zero count, an undersized record,
 records of different sizes, a flag other than 0 or 1, identifier sizes that do not add up to `ids_size` or a null buffer with a
@@ -1718,9 +1719,9 @@ Replaces the client-side breaks of the current source, such as the breaks of a V
 The records and identifiers follow the layout of lux_player_set_stitched_ad_breaks(). The breaks appear in
 lux_player_ad_break_at() for seek bar markers, and the current time, duration and seeks are unchanged, because
 client-side ads play outside the content. `accepted` receives 1 when the player took the list and 0 when it rejected
-it, for a negative or NaN time or a repeated identifier, and then the previous breaks stay. A zero count clears the
-breaks. Setting breaks ends the reported break, replaces the breaks of the other ad models, and loading a new source
-clears them.
+it, for example for a negative or NaN time, a repeated identifier or a non-empty list on a load committed to another
+model. A refusal preserves the previous breaks. An accepted list ends the reported client-side break. A zero count
+clears the client-side breaks and preserves the load's ad model. Loading a new source clears the breaks.
 
 Returns `LUX_STATUS_INVALID_ARGUMENT` for a null output, a null array with a non-zero count, an undersized record,
 identifier sizes that do not add up to `ids_size` or a null buffer with a non-zero size. Returns
@@ -1751,6 +1752,11 @@ lux_player_get_content_time(), lux_player_get_current_ad_break() and lux_player_
 player copies the record and calls the functions on the owner thread, during the lux_player_* call that needs them.
 They must not call into the player. Replacing the mapping, removing it, loading a new source or destroying the player
 ends its use, and the player then calls `release`, when it is set, once.
+
+Passing a mapping signals the stitched ad model. When the load has committed to another model, the player keeps
+that model's timeline and calls only the mapping's optional `release` callback, once, before the setter returns.
+The call returns `LUX_STATUS_OK` for both an accepted and a refused mapping. Passing null clears the mapping
+under every model.
 
 Returns `LUX_STATUS_INVALID_ARGUMENT` for an undersized record or a missing function other than `release`, without
 calling `release`. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and

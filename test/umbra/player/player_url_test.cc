@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -619,6 +620,39 @@ TEST_F(PlayerUrlTest, StitchedBreaksPlayOnTheUrlPlayer) {
                                            .resume_offset = std::nullopt}}));
     EXPECT_EQ(player_->ad_breaks().size(), 1U);
   });
+}
+
+TEST_F(PlayerUrlTest, AnEarlyUnsupportedSignalPreventsUrlPlayerCreation) {
+  if (!kHonoured) {
+    GTEST_SKIP() << "playback.path is an Apple setting";
+  }
+  options_.log_sink = [this](const LogRecord& record) {
+    if (record.message == "load requested") {
+      EXPECT_TRUE(player_->SetClientSideAdBreaks(
+          {{.id = "pre", .content_start = 0.0}}));
+    }
+  };
+  Create();
+  Prefer("avplayer");
+  Set("ads.unsupported_model", std::string("fail"));
+  std::vector<std::string> events;
+  Subscription load_start;
+  Subscription error;
+  Do([&] {
+    load_start = player_->AddEventListener<LoadStartEvent>(
+        [&](const LoadStartEvent&) { events.emplace_back("loadstart"); });
+    error = player_->AddEventListener<ErrorEvent>(
+        [&](const ErrorEvent&) { events.emplace_back("error"); });
+  });
+  Load(std::string(kHlsUrl));
+  EXPECT_EQ(port_.UrlPlayers().Created(), 0U);
+  Dispatch();
+  EXPECT_EQ(events, (std::vector<std::string>{"loadstart", "error"}));
+  ASSERT_TRUE(player_->error().has_value());
+  EXPECT_EQ(player_->error()->detail().code,
+            base::ErrorCode::kAdModelUnavailable);
+  EXPECT_EQ(player_->error()->detail().context.at("abandoned"),
+            "client_side:playback_path");
 }
 
 TEST_F(PlayerUrlTest, ServerGuidedBreaksOnTheUrlPlayerFailTheLoadUnderFail) {

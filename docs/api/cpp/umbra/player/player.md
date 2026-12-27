@@ -459,9 +459,14 @@ Sets the time mapping of a provider that maps the stream itself.
 While the mapping reports that it has one, Player::content_time(), Player::current_ad_break() and
 Player::current_ad_break_time() use its answers instead of the breaks set with Player::SetStitchedAdBreaks(), which
 still give Player::ad_breaks() for the seek bar markers. `currentTime` stays stream time. A mapping is the stitched
-signal of [ADR-0086](../../../../adr/0086-commit-one-ad-model-per-load-from-explicit-offers.md): it returns false, and the mapping is neither kept nor consulted, when the load is committed to another
-ad model. Null removes the mapping and returns true under every model. Loading a new source clears it. It is an
-experimental extension with no HTML counterpart.
+signal of [ADR-0086](../../../../adr/0086-commit-one-ad-model-per-load-from-explicit-offers.md).
+While a pipeline source is opening, the setter returns true and the player waits for output selection before using
+the mapping. The first valid signal decides the model. After commitment, this setter returns false for a mapping
+on a load of another model. The player releases its reference without consulting the mapping. Null removes the
+mapping and returns true under every model. Loading a new source clears it.
+
+This experimental member previously returned `void`. Calls that discard the result still compile. Callers that
+store a pointer to this member must use `bool` as its return type.
 
 \fn Subscription umbra::player::Player::AddAdRestrictionListener(std::function<void(const AdRestriction&)> listener)
 Adds a listener that hears when an ad break stops a seek or a rate change.

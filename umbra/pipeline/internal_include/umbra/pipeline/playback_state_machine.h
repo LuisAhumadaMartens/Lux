@@ -91,6 +91,7 @@ class PlaybackStateMachine {
     StateTracker::Observer on_transition;
     std::function<void(uint64_t)> on_frames_dropped;
     std::function<void()> on_late_video;
+    std::function<void()> on_output_selected;
     std::function<void(const observability::MetricsEvent&)> on_metric;
     std::function<AdaptationLimits()> adaptation_limits;
     std::shared_ptr<penumbra::EvidenceRecorder> evidence;
@@ -173,7 +174,6 @@ class PlaybackStateMachine {
   void SetSampleDecryptor(SampleDecryptor decryptor);
   void SetSampleKeyGate(SampleStore::SampleGate gate);
   void OnDecryptionKeysChanged();
-  void FailDecryption(base::ErrorDetail detail);
   void FailPlayback(base::ErrorDetail detail);
   [[nodiscard]] absl::Status SetBufferConfig(BufferManager::Config config);
   [[nodiscard]] BufferManager::Config GetBufferConfig() const;
@@ -301,6 +301,7 @@ class PlaybackStateMachine {
   void Fire(MediaEventType type,
             std::optional<base::ErrorDetail> detail = std::nullopt);
   void BeginLoad();
+  void BeginResourceSelection();
   void ScheduleSelection(std::function<void(PlaybackStateMachine&)> select);
   void SelectUrlResource();
   void OpenUrlPlayer(
@@ -402,6 +403,7 @@ class PlaybackStateMachine {
                                   const SampleStore::TrackLevel& level,
                                   std::int64_t goal_limit);
 
+  [[nodiscard]] bool OutputSelected();
   void OnSourceOpened(SourceDescription description);
   void OnSourceTracks(const std::vector<umbra::player::AudioTrack>& audio,
                       const std::vector<umbra::player::VideoTrack>& video);

@@ -1162,7 +1162,10 @@ tests = [
   "PlayerTest.InvalidProviderBreaksAndTimesAreIgnored",
   "PlayerTest.LoadingANewSourceClearsTheAdTimeMapping",
   "PlayerTest.AMappingIsRefusedOnALoadCommittedToAnotherModel",
+  "PlayerTest.APendingMappingCanBeClearedWithoutChangingTheFirstSignal",
+  "PlayerTest.ReplacingAnUnopenedSourceDiscardsItsPendingMapping",
   "CApiTextCueTest.AProviderTimeMappingAnswersContentTimeAndSnapsBack",
+  "CApiTextCueTest.ARefusedMappingIsReleasedBeforeTheCallReturns",
   "CApiTextCueTest.AdTimeMappingRejectsInvalidRecordsAndThreads",
 ]
 note = "Sets the time mapping of a provider that maps the stream itself, such as the IMA DAI stream manager (D-25, ADR-0048). While it reports a mapping, its content time and previous break win over the stitched break table for contentTime, currentAdBreak and currentAdBreakTime. Returns false, and keeps nothing, on a load committed to another ad model (ADR-0086). Null removes it and returns true, and load clears it. The C ABI and the JavaScript bindings expose it; Swift does not yet."
