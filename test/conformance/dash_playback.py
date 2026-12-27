@@ -1,6 +1,7 @@
 import argparse
 import collections
 import json
+import math
 import os
 import pathlib
 import subprocess
@@ -27,11 +28,26 @@ MAX_OUTPUT_WAIT_NS = 500_000_000
 BOUNDARY_TOLERANCE_US = 1_000
 
 
-def verify_playback(log, start_us, end_us, audio_only):
+def verify_playback(log, end_us, audio_only, boundary_us=None):
     if log.of_kind("lost"):
         raise HarnessError("the playback log lost records")
     events = log.of_kind("media_event")
+    if log.of_kind("seek") or any(event.get("event") == "seeking" for event in events):
+        raise HarnessError("playback sought during a from-start run")
+    if not audio_only and any(record.get("reason") == "refused"
+                              for record in log.of_kind("video_dropped")):
+        raise HarnessError("the video sink refused a frame")
+    playing = False
+    for event in log.of_kind("media_event", "player_state"):
+        name = event.get("event")
+        if name == "error":
+            raise HarnessError("playback reported an error")
+        if playing and (name in ("waiting", "stalled") or event.get("state") == "starved"):
+            raise HarnessError(f"playback reported {name or 'starved'} after playing")
+        if name == "playing":
+            playing = True
     if not any(event.get("event") == "ended"
+               and event.get("current_time_us") is not None
                and abs(event.get("current_time_us") - end_us) <= OUTPUT_TOLERANCE_US
                for event in events):
         raise HarnessError(f"playback did not end at {end_us} µs")
@@ -41,21 +57,26 @@ def verify_playback(log, start_us, end_us, audio_only):
         records = log.of_kind(kind)
         if not records:
             raise HarnessError(f"playback produced no {kind} records")
-        first = min(record.get("pts_us") for record in records)
-        last = max(record.get("pts_us") + record.get("duration_us") for record in records)
-        if abs(first - start_us) > OUTPUT_TOLERANCE_US or abs(last - end_us) > OUTPUT_TOLERANCE_US:
+        check_sink_spans(records, kind)
+        first = records[0].get("pts_us")
+        last = records[-1].get("pts_us") + records[-1].get("duration_us")
+        if abs(first) > OUTPUT_TOLERANCE_US or abs(last - end_us) > OUTPUT_TOLERANCE_US:
             raise HarnessError(
-                f"{kind} covered {first}–{last} µs; expected {start_us}–{end_us} µs")
+                f"{kind} covered {first}–{last} µs; expected 0–{end_us} µs")
+        if boundary_us is not None and not first < boundary_us <= records[-1].get("pts_us"):
+            raise HarnessError(f"{kind} did not present on both sides of {boundary_us} µs")
+        for previous, following in zip(records, records[1:]):
+            next_pts = following.get("pts_us")
+            gap = next_pts - previous.get("pts_us") - previous.get("duration_us")
+            if abs(gap) > BOUNDARY_TOLERANCE_US:
+                raise HarnessError(f"{kind} jumped {gap} µs at {next_pts} µs")
 
 
-def live_boundaries(records, kind):
-    if not records:
-        raise HarnessError(f"live playback produced no {kind} records")
+def check_sink_spans(records, kind):
     for record in records:
         duration = record.get("duration_us")
         if record.get("pts_us") is None or duration is None or duration <= 0:
             raise HarnessError(f"{kind} record lacks a timestamp or positive duration")
-    boundaries = set()
     for previous, following in zip(records, records[1:]):
         before = previous.get("pts_us")
         after = following.get("pts_us")
@@ -64,6 +85,16 @@ def live_boundaries(records, kind):
         wait = following.time - previous.time
         if wait > MAX_OUTPUT_WAIT_NS:
             raise HarnessError(f"{kind} stalled for {wait // 1_000_000} ms at {before} µs")
+
+
+def live_boundaries(records, kind):
+    if not records:
+        raise HarnessError(f"live playback produced no {kind} records")
+    check_sink_spans(records, kind)
+    boundaries = set()
+    for previous, following in zip(records, records[1:]):
+        before = previous.get("pts_us")
+        after = following.get("pts_us")
         boundary = (before // LIVE_PERIOD_US + 1) * LIVE_PERIOD_US
         gap = after - before - previous.get("duration_us")
         if boundary <= after:
@@ -110,9 +141,9 @@ def play(options, source):
                 {"after": {"ms": LIVE_PLAYBACK_MS}, "do": "quit"},
             ]}), encoding="utf-8")
             timeout = LIVE_PLAYER_TIMEOUT_SECONDS
+        elif options.remote:
+            timeout += math.ceil(options.duration)
         command = player_command(options.player, log, scenario, (), source)
-        if options.remote_start is not None:
-            command[-1:-1] = ["--start", str(options.remote_start)]
         try:
             failure = run_player(command, output, timeout)
             if failure:
@@ -122,8 +153,8 @@ def play(options, source):
                 crossed = verify_live_playback(playback_log)
                 print(f"Both sinks crossed {crossed} live DASH period boundaries without a stall")
             else:
-                verify_playback(playback_log, round((options.remote_start or 0) * 1_000_000),
-                                round(options.duration * 1_000_000), options.audio_only)
+                verify_playback(playback_log, round(options.duration * 1_000_000),
+                                options.audio_only, options.boundary_us)
         except (HarnessError, evidence.EvidenceError, OSError):
             if output.is_file():
                 with output.open(encoding="utf-8", errors="replace") as console:
@@ -139,13 +170,18 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--duration", type=float)
     mode.add_argument("--live-periods", action="store_true")
-    parser.add_argument("--remote-start", type=float)
+    parser.add_argument("--remote", action="store_true")
+    parser.add_argument("--boundary-us", type=int)
     parser.add_argument("--audio-only", action="store_true")
     options = parser.parse_args()
-    if options.live_periods and (options.remote_start is not None or options.audio_only):
+    if options.live_periods and (options.remote or options.audio_only or options.boundary_us is not None):
         parser.error("--live-periods uses both sinks and starts at the live position")
+    if options.duration is not None and (not math.isfinite(options.duration) or options.duration <= 0):
+        parser.error("--duration must be a finite positive number")
+    if options.boundary_us is not None and not 0 < options.boundary_us < options.duration * 1_000_000:
+        parser.error("--boundary-us must be inside the presentation")
     try:
-        if options.remote_start is not None or options.live_periods:
+        if options.remote or options.live_periods:
             if os.environ.get("LUX_RUN_REMOTE_DASH_PLAYBACK") != "1":
                 print("Set LUX_RUN_REMOTE_DASH_PLAYBACK=1 to play published DASH vectors")
                 return 77
