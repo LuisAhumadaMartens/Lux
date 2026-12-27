@@ -211,7 +211,7 @@ def run_checker(validator, representation, directory):
 class Handler(http.server.SimpleHTTPRequestHandler):
     requested = None
 
-    def log_message(self, *arguments):
+    def log_message(self, template, *arguments):
         if self.requested is not None:
             self.requested.add(self.path.lstrip("/"))
 
