@@ -38,6 +38,7 @@
 #include "umbra/base/test_support/test_task_environment.h"
 #include "umbra/base/url_redactor.h"
 #include "umbra/observability/metrics.h"
+#include "umbra/observability/trace.h"
 #include "umbra/pipeline/buffer_manager.h"
 #include "umbra/pipeline/interstitial_splicer.h"
 #include "umbra/pipeline/live_timeline.h"
@@ -620,6 +621,42 @@ class RejectingControlRunner final : public penumbra::ControlTaskRunner {
  private:
   std::shared_ptr<penumbra::ControlTaskRunner> delegate_;
 };
+
+#if LUX_TRACE_ENABLED
+TEST_F(MachineTest, TracesStateChangesOnlyWhenPlayerCategoryIsEnabled) {
+  config_.on_transition = {};
+  const auto original_mask = observability::GetTraceCategoryMask();
+  const auto capture = [this](observability::Category category) {
+    observability::SetTraceCategoryMask(observability::CategoryBit(category));
+    observability::ClearTrace();
+    ToPlaying();
+    Do([this] { machine_->Pause(); });
+    Do([this] { machine_->Pause(); });
+    Do([this] { machine_->Load(nullptr); });
+    Destroy();
+    Names names;
+    for (const auto& event : observability::DumpTrace()) {
+      if (std::string_view(event.name).starts_with("playback.state ")) {
+        EXPECT_EQ(event.category, observability::Category::kPlayer);
+        EXPECT_EQ(event.phase, observability::TracePhase::kInstant);
+        names.emplace_back(event.name);
+      }
+    }
+    return names;
+  };
+  const auto enabled = capture(observability::Category::kPlayer);
+  const auto disabled = capture(observability::Category::kDemux);
+  observability::SetTraceCategoryMask(original_mask);
+  observability::ClearTrace();
+  EXPECT_EQ(
+      enabled,
+      Names({"playback.state idle>loading", "playback.state loading>prerolling",
+             "playback.state prerolling>ready", "playback.state ready>playing",
+             "playback.state playing>paused", "playback.state paused>idle",
+             "playback.state idle>loading", "playback.state loading>idle"}));
+  EXPECT_TRUE(disabled.empty());
+}
+#endif
 
 TEST_F(MachineTest, NoSourceResetPostFailureReportsAnError) {
   Do([this] {
