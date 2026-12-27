@@ -94,6 +94,9 @@ source supplies the redundancy and rendition interfaces:
 
 - `RedundancyProvider::SourcesFor(track)` returns the ordered sources of a rendition, the primary first. It also
   receives `PathwayClone` entries from each steering refresh so that the HLS parser can build the cloned pathways.
+- HLS redundant variants that declare no `PATHWAY-ID` each form a pathway by their position among the matching
+  variants: `.` for the first, `..` for the second and so on. Excluding a failed copy therefore leaves the others
+  available, and the exclusion carries over to the copy in the same position of every other rendition.
 - `RenditionControl` excludes and restores renditions and returns the alternative that selection picks.
 - `RecoveryObserver` receives one `RecoveryEvent` per step (retry, resync, failover, exclusion, restoration, steering
   applied, fatal), which feeds the logs and the QoE statistics (#126).

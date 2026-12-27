@@ -53,6 +53,7 @@ add_executable(umbra_player_unittests
   hls_text_refresher_test.cc
   delivery_statistics_player_test.cc
   drm_events_player_test.cc
+  host_failover_player_test.cc
   ass_parser_test.cc
   events_test.cc
   language_preferences_test.cc
@@ -91,6 +92,7 @@ target_include_directories(umbra_player_unittests PRIVATE
   "${PROJECT_SOURCE_DIR}/umbra/text/internal_include")
 target_compile_definitions(umbra_player_unittests PRIVATE
   LUX_ROUTER_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/umbra/manifest/fixtures"
+  LUX_HOST_FAILOVER_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/fixtures/web/hls_switch"
   LUX_ADAPTIVE_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures"
   LUX_PROGRESSIVE_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures"
   LUX_FALLBACK_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/fixtures/fallback_demux"
