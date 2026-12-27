@@ -1398,6 +1398,7 @@ jobs:
       CXX: ${{ matrix.cxx }}
       DEVELOPER_DIR: ${{ matrix.developer_dir }}
       LUX_REQUIRE_GPU: ${{ startsWith(matrix.id, 'linux') && '1' || '' }}
+      LUX_TEST_NATIVE_WINDOWS: ${{ startsWith(matrix.id, 'macos') && '1' || '' }}
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg
       VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,readwrite
       VCPKG_DISABLE_METRICS: "1"
@@ -1719,6 +1720,7 @@ jobs:
       CXX: ${{ matrix.cxx }}
       DEVELOPER_DIR: ${{ matrix.developer_dir }}
       LUX_REQUIRE_GPU: ${{ startsWith(matrix.id, 'linux') && '1' || '' }}
+      LUX_TEST_NATIVE_WINDOWS: ${{ startsWith(matrix.id, 'macos') && '1' || '' }}
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg
       VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,readwrite
       VCPKG_DISABLE_METRICS: "1"
@@ -1971,6 +1973,7 @@ jobs:
       LLVM_SHA256: 16e5709785fef73c854646241c4a92c5cd574318d1b33c63330dd7721903e55c
       TRIPLET: x64-windows-clang
       PYTHONUTF8: "1"
+      LUX_TEST_NATIVE_WINDOWS: "1"
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg
       VCPKG_DISABLE_METRICS: "1"
     defaults:

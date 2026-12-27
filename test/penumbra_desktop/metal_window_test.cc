@@ -290,6 +290,9 @@ class MetalWindowHarness final : public PresenterHarness {
 };
 
 std::unique_ptr<PresenterHarness> MakeWindowHarness() {
+  if (!penumbra::desktop::testing::PrepareTestWindows()) {
+    return nullptr;
+  }
   std::unique_ptr<WindowedMetal> windowed = WindowedMetal::Create();
   if (windowed == nullptr) {
     return nullptr;
@@ -314,6 +317,9 @@ INSTANTIATE_TEST_SUITE_P(MetalWindow, PresenterConformanceTest,
 class MetalWindowTest : public ::testing::Test {
  protected:
   void SetUp() override {
+    if (!penumbra::desktop::testing::PrepareTestWindows()) {
+      GTEST_SKIP() << penumbra::desktop::testing::kNativeWindowsSkipMessage;
+    }
     windowed_ = WindowedMetal::Create();
     if (windowed_ == nullptr) {
       GTEST_SKIP() << "No Metal window";
