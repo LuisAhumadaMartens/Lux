@@ -98,6 +98,9 @@ std::string Describe(const PlayerEvent& event) {
     }
     return name;
   }
+  if (const auto* streaming = std::get_if<StreamingChanged>(&event.detail)) {
+    return streaming->streaming ? "streaming:on" : "streaming:off";
+  }
   const auto& error = std::get<PortError>(event.detail);
   return absl::StrCat("error:", absl::StatusCodeToString(error.status.code()),
                       ":", static_cast<int>(error.category), ":",
@@ -1552,13 +1555,52 @@ TEST_F(MsePlayerTest, StreamingPauseHoldsGrants) {
   Create({VideoStream()});
   static_cast<void>(Events());
   source_.SetStreaming(false);
+  EXPECT_THAT(Events(), ElementsAre("streaming:off"));
   ASSERT_TRUE(Write(kVideo, 0, 1000).ok());
   source_.Settle();
   runner_->RunPending();
   EXPECT_THAT(Events(), IsEmpty());
 
   source_.SetStreaming(true);
-  EXPECT_THAT(Events(), ElementsAre("needs:1:30"));
+  EXPECT_THAT(Events(), ElementsAre("streaming:on", "needs:1:30"));
+}
+
+TEST_F(MsePlayerTest, AnUnchangedStreamingSignalIsNotReportedAgain) {
+  Create({VideoStream()});
+  static_cast<void>(Events());
+  source_.SetStreaming(true);
+  EXPECT_THAT(Events(), IsEmpty());
+
+  source_.SetStreaming(false);
+  source_.SetStreaming(false);
+  EXPECT_THAT(Events(), ElementsAre("streaming:off"));
+}
+
+TEST_F(MsePlayerTest, ASeekWhileStreamingHasEndedGrantsAgain) {
+  Create({VideoStream()});
+  Fill(kVideo, 0, 4000);
+  source_.SetStreaming(false);
+  static_cast<void>(Events());
+
+  ASSERT_TRUE(player_->Seek(++ticket_, Ms(20000)).ok());
+  source_.Settle();
+  runner_->RunPending();
+  EXPECT_THAT(Events(), Contains("needs:1:30"));
+
+  source_.SetStreaming(false);
+  EXPECT_THAT(Events(), ElementsAre("streaming:off"));
+}
+
+TEST_F(MsePlayerTest, AFlushWhileStreamingHasEndedGrantsAgain) {
+  Create({VideoStream()});
+  Fill(kVideo, 0, 4000);
+  source_.SetStreaming(false);
+  static_cast<void>(Events());
+
+  ASSERT_TRUE(player_->Flush(++ticket_).ok());
+  source_.Settle();
+  runner_->RunPending();
+  EXPECT_THAT(Events(), Contains("needs:1:30"));
 }
 
 TEST_F(MsePlayerTest, UserAgentEvictionAheadOfThePlayheadAsksForRecreation) {

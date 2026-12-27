@@ -1537,6 +1537,82 @@ TEST(SegmentFetcherTest, TracesRequestsAndTheInFlightCount) {
   EXPECT_GT(peak, 0);
 }
 
+TEST(SegmentFetcherTest, NoMediaRequestStartsWhileMediaLoadingIsOff) {
+  Fixture fixture;
+  fixture.Create();
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(false); });
+  fixture.Select(
+      StreamKind::kVideo,
+      MakeTrack("v1", StreamKind::kVideo, MakeIndex(IndexOptions().Count(10))));
+  fixture.Settle();
+  EXPECT_TRUE(fixture.transport->Requests().empty());
+
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(true); });
+  fixture.Settle();
+  EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo),
+              ::testing::Not(::testing::IsEmpty()));
+}
+
+TEST(SegmentFetcherTest,
+     RequestsInFlightFinishButNoneFollowsWhileMediaLoadingIsOff) {
+  Fixture fixture;
+  fixture.Create();
+  fixture.Select(StreamKind::kVideo,
+                 MakeTrack("v1", StreamKind::kVideo,
+                           MakeIndex(IndexOptions().Count(10).NoInit())));
+  const size_t started = fixture.transport->Requests().size();
+  ASSERT_GT(started, 0U);
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(false); });
+  fixture.policy->Set(Seconds(40), Seconds(40));
+  fixture.Run([&] { fixture.fetcher->OnBufferChanged(); });
+  fixture.Settle();
+  EXPECT_EQ(fixture.transport->Requests().size(), started);
+  EXPECT_EQ(fixture.InFlight(), 0U);
+  EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo),
+              ::testing::ElementsAre(0));
+
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(true); });
+  fixture.Settle();
+  EXPECT_EQ(fixture.sink->MediaSequences(StreamKind::kVideo).size(), 10U);
+}
+
+TEST(SegmentFetcherTest, ASeekWhileMediaLoadingIsOffIsFetchedWhenItResumes) {
+  Fixture fixture;
+  fixture.Create();
+  fixture.Select(StreamKind::kVideo,
+                 MakeTrack("v1", StreamKind::kVideo,
+                           MakeIndex(IndexOptions().Count(10).NoInit())));
+  fixture.Settle();
+  fixture.sink->events.clear();
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(false); });
+  const size_t before = fixture.transport->Requests().size();
+  fixture.policy->Set(Seconds(40), Seconds(40));
+  fixture.Run([&] { fixture.fetcher->Seek(Seconds(24)); });
+  fixture.Settle();
+  EXPECT_EQ(fixture.transport->Requests().size(), before);
+
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(true); });
+  fixture.Settle();
+  const std::vector<int64_t> sequences =
+      fixture.sink->MediaSequences(StreamKind::kVideo);
+  ASSERT_FALSE(sequences.empty());
+  EXPECT_EQ(sequences.front(), 6);
+}
+
+TEST(SegmentFetcherTest, TheSegmentIndexIsStillFetchedWhileMediaLoadingIsOff) {
+  Fixture fixture;
+  fixture.resolver->index = MakeIndex(IndexOptions().Count(4).NoInit());
+  fixture.Create();
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(false); });
+  fixture.Select(StreamKind::kVideo,
+                 MakeDeferredTrack("v1", "https://cdn.test/v1/media.m3u8"));
+  fixture.Settle();
+  EXPECT_EQ(fixture.sink->Count(Event::Kind::kIndex), 1U);
+  EXPECT_EQ(fixture.transport->Requests().size(), 1U);
+  EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo),
+              ::testing::IsEmpty());
+}
+
 TEST(SegmentFetcherTest, AHoldKeepsASelectionFromRequestingAnything) {
   Fixture fixture;
   fixture.Create();

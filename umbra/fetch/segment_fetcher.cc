@@ -801,6 +801,11 @@ class SegmentFetcher::Impl : public std::enable_shared_from_this<Impl> {
   std::optional<uint64_t> RestartStream(StreamKind kind,
                                         const StreamRestart& restart);
   void OnBufferChanged();
+  void SetMediaLoading(bool enabled);
+  [[nodiscard]] bool AwaitsDemand(const Item& item) const {
+    return !media_loading_ &&
+           (item.kind == ItemKind::kInit || item.kind == ItemKind::kMedia);
+  }
   void Retry(StreamKind kind);
   void AddScheduleHold();
   void ReleaseScheduleHold();
@@ -929,6 +934,7 @@ class SegmentFetcher::Impl : public std::enable_shared_from_this<Impl> {
   bool scheduling_ = false;
   bool dirty_ = false;
   size_t schedule_holds_ = 0;
+  bool media_loading_ = true;
   base::SequenceChecker sequence_;
 };
 
@@ -1201,6 +1207,17 @@ std::optional<uint64_t> SegmentFetcher::Impl::RestartStream(
 void SegmentFetcher::Impl::OnBufferChanged() {
   assert(sequence_.CalledOnValidSequence());
   Schedule();
+}
+
+void SegmentFetcher::Impl::SetMediaLoading(bool enabled) {
+  assert(sequence_.CalledOnValidSequence());
+  if (media_loading_ == enabled) {
+    return;
+  }
+  media_loading_ = enabled;
+  if (enabled) {
+    Schedule();
+  }
 }
 
 void SegmentFetcher::Impl::AddScheduleHold() {
@@ -2130,7 +2147,7 @@ SegmentFetcher::Impl::CollectCandidates() const {
     const LoadWindow window = deps_.policy->WindowFor(kind);
     for (size_t i = 0; i < stream.queue.size(); ++i) {
       const Item& item = stream.queue.at(i);
-      if (item.state != ItemState::kQueued) {
+      if (item.state != ItemState::kQueued || AwaitsDemand(item)) {
         continue;
       }
       Candidate candidate;
@@ -3003,6 +3020,10 @@ std::optional<uint64_t> SegmentFetcher::RestartStream(
 }
 
 void SegmentFetcher::OnBufferChanged() { impl_->OnBufferChanged(); }
+
+void SegmentFetcher::SetMediaLoading(bool enabled) {
+  impl_->SetMediaLoading(enabled);
+}
 
 SegmentFetcher::Hold SegmentFetcher::HoldScheduling() {
   impl_->AddScheduleHold();

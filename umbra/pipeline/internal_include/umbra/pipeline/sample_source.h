@@ -216,6 +216,7 @@ class SampleSource {
   [[nodiscard]] virtual std::optional<absl::Time> TimelineStartDate() const {
     return std::nullopt;
   }
+  virtual void SetMediaLoading(bool enabled) { static_cast<void>(enabled); }
   virtual void Close() = 0;
 };
 

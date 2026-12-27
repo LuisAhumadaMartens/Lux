@@ -244,6 +244,9 @@ class RoutedSource final : public pipeline::SampleSource {
             penumbra::MediaTime decode_position) override {
     impl_->Seek(ticket, decode_position);
   }
+  void SetMediaLoading(bool enabled) override {
+    impl_->SetMediaLoading(enabled);
+  }
   void Close() override { impl_->Close(); }
 
  private:
@@ -1767,6 +1770,12 @@ class RoutedSource final : public pipeline::SampleSource {
                         size_t max_samples) const {
       if (active_ != nullptr) {
         active_->RequestSamples(ticket, track_id, max_samples);
+      }
+    }
+
+    void SetMediaLoading(bool enabled) const {
+      if (active_ != nullptr) {
+        active_->SetMediaLoading(enabled);
       }
     }
 

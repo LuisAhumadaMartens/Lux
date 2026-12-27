@@ -72,10 +72,22 @@ the new codec.
 | `always` | `ManagedMediaSource` present | `ManagedMediaSource` |
 | `always` | `ManagedMediaSource` missing | `MediaSource` |
 
-With `ManagedMediaSource` the controller reports `startstreaming` and `endstreaming` to the player, which stops and
-resumes granting samples, and it forwards `bufferedchange` as a buffered-range update. It sets
+With `ManagedMediaSource` the controller reports `startstreaming` and `endstreaming` to the player, which gates the
+loader as described [below](#the-loader-gate), and it forwards `bufferedchange` as a buffered-range update. It sets
 `disableRemotePlayback`, unless `engine.mse.airplay_alternate_source.enabled` is true and the source URL ends in
 `.m3u8`. In that case the element gets two `<source>` children: the object URL, and the HLS URL for AirPlay.
+
+## The loader gate
+
+`endstreaming` means the browser has buffered enough. The MSE player then stops granting samples and reports
+`StreamingChanged` to Umbra ([loading demand](port-contract.md#loading-demand)), which holds the segment fetcher (HLS
+and DASH) and the progressive demuxer. No new media segment or media byte-range request starts until
+`startstreaming`; requests in flight finish, and live playlists and manifests keep refreshing. Media the element has
+already accepted keeps playing, and no stall is reported.
+
+A seek or flush empties the source buffers, so the browser needs media again whether or not it has said so. The player
+and Umbra both restore demand at that point, and a later `endstreaming` holds the loader again. A source that is not
+playing through `ManagedMediaSource` never sends the signal.
 
 ## The controller
 

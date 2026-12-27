@@ -463,10 +463,13 @@ class Core final : public MediaSourceClient,
   }
 
   void OnStreamingChanged(bool streaming) override {
-    if (stopped_) {
+    if (stopped_ || streaming_ == streaming) {
       return;
     }
     streaming_ = streaming;
+    if (!failed_) {
+      Emit(StreamingChanged{.streaming = streaming});
+    }
     GrantEligible();
   }
 
@@ -1037,6 +1040,7 @@ class Core final : public MediaSourceClient,
   void StartGeneration(SeekTicket ticket, MediaTime position) {
     ticket_ = ticket;
     initial_generation_ = false;
+    streaming_ = true;
     seek_target_ = MediaTime::Unknown();
     anchor_media_ = position;
     anchor_at_ = now_();

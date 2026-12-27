@@ -1771,6 +1771,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       return created.status();
     }
     fetcher_ = std::move(*created);
+    fetcher_->SetMediaLoading(media_loading_);
     fetch_generation_floor_.fill(fetcher_->Seek(fetch_position));
     recovery_target_ = std::make_unique<AdaptiveRecoveryTarget>(
         fetcher_.get(),
@@ -3867,6 +3868,13 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       }
       return true;
     });
+  }
+
+  void SetMediaLoading(bool enabled) {
+    media_loading_ = enabled;
+    if (!closed_ && fetcher_ != nullptr) {
+      fetcher_->SetMediaLoading(enabled);
+    }
   }
 
   void Close() {
@@ -6473,6 +6481,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   std::optional<penumbra::MediaTime> audio_join_;
   bool dash_at_end_ = false;
   bool closed_ = false;
+  bool media_loading_ = true;
   bool playhead_poll_armed_ = false;
 };
 
@@ -6660,6 +6669,13 @@ bool AdaptiveSource::RestartTrack(penumbra::SeekTicket ticket,
 VideoReplacement AdaptiveSource::VideoReplacementBelow(int32_t height) {
   return impl_ == nullptr ? VideoReplacement::kUnavailable
                           : impl_->VideoReplacementBelow(height);
+}
+
+void AdaptiveSource::SetMediaLoading(bool enabled) {
+  const auto impl = impl_;
+  if (impl != nullptr) {
+    impl->SetMediaLoading(enabled);
+  }
 }
 
 void AdaptiveSource::Close() {

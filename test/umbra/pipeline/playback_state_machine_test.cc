@@ -932,6 +932,65 @@ TEST_F(MachineTest, ResumingDeferredOpenArmsStallTimer) {
   EXPECT_EQ(Pull(), (Names{"stalled"}));
 }
 
+TEST_F(MachineTest, TheSourceStopsLoadingWhileThePortHasEndedStreaming) {
+  Create();
+  Load();
+  Open();
+
+  Do([this] { ASSERT_TRUE(Fake()->EmitStreaming(false).ok()); });
+  EXPECT_EQ(source_->media_loading, (std::vector<bool>{false}));
+
+  Do([this] { ASSERT_TRUE(Fake()->EmitStreaming(true).ok()); });
+  EXPECT_EQ(source_->media_loading, (std::vector<bool>{false, true}));
+}
+
+TEST_F(MachineTest, ASeekLetsTheSourceLoadAfterStreamingEnded) {
+  ToBuffered();
+  Do([this] { ASSERT_TRUE(Fake()->EmitStreaming(false).ok()); });
+
+  Seek(2500);
+
+  EXPECT_EQ(source_->media_loading, (std::vector<bool>{false, true}));
+}
+
+TEST_F(MachineTest, ARebuiltPortLetsTheSourceLoadAfterStreamingEnded) {
+  Create();
+  Load();
+  Open();
+  Do([this] { ASSERT_TRUE(Fake()->EmitStreaming(false).ok()); });
+
+  Do([this] {
+    ASSERT_TRUE(
+        Fake()
+            ->ReportError({.status = absl::UnavailableError("lost"),
+                           .category = penumbra::PortErrorCategory::kPlatform,
+                           .recovery = penumbra::RecoveryHint::kRecreate})
+            .ok());
+  });
+
+  EXPECT_EQ(source_->media_loading, (std::vector<bool>{false, true}));
+}
+
+TEST_F(MachineTest, NoStallIsReportedWhileThePortHasEndedStreaming) {
+  Create();
+  Load();
+  source_->Hold();
+  Open();
+  static_cast<void>(Pull());
+  Do([this] { ASSERT_TRUE(Fake()->EmitStreaming(false).ok()); });
+
+  env_.FastForwardBy(
+      absl::Milliseconds(PlaybackStateMachine::kStalledAfterMs * 2));
+  Names events = Pull();
+  EXPECT_EQ(std::ranges::count(events, "stalled"), 0);
+
+  Do([this] { ASSERT_TRUE(Fake()->EmitStreaming(true).ok()); });
+  env_.FastForwardBy(
+      absl::Milliseconds(PlaybackStateMachine::kStalledAfterMs * 2));
+  events = Pull();
+  EXPECT_EQ(std::ranges::count(events, "stalled"), 1);
+}
+
 TEST_F(MachineTest, ProgressTimerOnlyArmsForNewData) {
   const auto gated = std::make_shared<GatedRunner>(control_);
   Do([this, gated] {

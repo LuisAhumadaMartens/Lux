@@ -431,6 +431,35 @@ TEST_F(ProgressiveSourceTest, KeepsTheRequestsOfASeekMadeDuringADelivery) {
   EXPECT_EQ(sink->samples - before_seek, 5U);
 }
 
+TEST_F(ProgressiveSourceTest, DemuxesNothingFurtherWhileMediaLoadingIsOff) {
+  source_data_ = std::make_shared<source::test::FakeDataSource>(
+      Fixture("progressive_faststart.mp4"), true, true, runner_);
+  auto created = ProgressiveSource::Create(source_data_, runner_, redactor_);
+  ASSERT_TRUE(created.ok());
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+  ASSERT_TRUE(
+      runner_->PostTask([raw = source.get(), sink] { raw->Open(sink); }));
+  Run();
+  ASSERT_TRUE(sink->description.has_value());
+  const uint32_t id = sink->description->streams.front().info.track_id;
+
+  ASSERT_TRUE(runner_->PostTask([raw = source.get(), id] {
+    raw->SetMediaLoading(false);
+    raw->RequestSamples(1, id, 1000);
+  }));
+  Run();
+  const size_t held = sink->samples;
+  EXPECT_EQ(sink->eos, 0U);
+
+  ASSERT_TRUE(
+      runner_->PostTask([raw = source.get()] { raw->SetMediaLoading(true); }));
+  Run();
+  EXPECT_GT(sink->samples, held);
+  EXPECT_GT(sink->eos, 0U);
+  EXPECT_FALSE(sink->error.has_value());
+}
+
 class ShortResourceTest : public ProgressiveSourceTest {
  protected:
   static std::vector<uint8_t> CutShort(const std::string& name) {
@@ -1324,6 +1353,14 @@ TEST_F(TransportStreamScanTest, ASeekAfterAScanStillDeliversFromTheKeyFrame) {
   EXPECT_GE(sink_->samples, samples_before_ + 1);
   EXPECT_NE(sink_->first_sample->config_change, nullptr);
   EXPECT_EQ(sink_->unstated, 0U);
+}
+
+TEST_F(TransportStreamScanTest, AScanCompletesWhileMediaLoadingIsOff) {
+  ASSERT_TRUE(runner_->PostTask([this] { source_->SetMediaLoading(false); }));
+
+  Scan(keys_[7], FastSeekSnap::kPrevious);
+
+  EXPECT_TRUE(resolved_.has_value());
 }
 
 TEST_F(TransportStreamScanTest, ASeekCancelsAScanInFlight) {

@@ -112,6 +112,7 @@ class AdaptiveSource final : public SampleSource {
                                       FastSeekSnap snap) const override;
   void Seek(penumbra::SeekTicket ticket,
             penumbra::MediaTime decode_position) override;
+  void SetMediaLoading(bool enabled) override;
   void Close() override;
 
  private:

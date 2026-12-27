@@ -118,6 +118,7 @@ class InterstitialSplicer final : public SampleSource {
   [[nodiscard]] std::optional<absl::Time> DateAt(
       penumbra::MediaTime position) const override;
   [[nodiscard]] std::optional<absl::Time> TimelineStartDate() const override;
+  void SetMediaLoading(bool enabled) override;
   void Close() override;
 
  private:
