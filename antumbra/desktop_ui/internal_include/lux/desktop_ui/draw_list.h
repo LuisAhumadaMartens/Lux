@@ -125,6 +125,7 @@ class DrawList {
   void DrawGlass(const GlassCommand& glass);
   void PushClip(const Rect& rect);
   void PopClip();
+  void MoveToBack(std::size_t first);
 
   [[nodiscard]] const std::vector<DrawCommand>& Commands() const {
     return commands_;
