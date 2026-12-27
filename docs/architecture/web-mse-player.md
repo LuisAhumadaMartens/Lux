@@ -161,10 +161,30 @@ is already ended, so a reopening by a removal cannot end the source a second tim
   the turned picture in view. The muxer rejects tracks whose dimensions exceed 65,535 pixels or whose rotation
   needs a translation above 32,767 pixels, the largest whole number in signed 16.16 format. A 90-degree turn
   uses the height for translation, a 270-degree turn uses the width and a 180-degree turn uses both.
-  The track header and the sample entry keep the size of the stored picture. Whether
-  the picture is then turned depends on the browser: Chromium turns it and reports the upright size as `videoWidth`
-  and `videoHeight`, while WebKit ignores the matrix under MSE and draws the picture as stored (#2306). Firefox has
-  not been measured.
+  The track header and the sample entry keep the size of the stored picture. Chromium 160 and Firefox 162 turn it and report
+  the upright size through `videoWidth` and `videoHeight`. WebKit 27.2 draws the stored picture under MSE.
+  These observations cover 90, 180 and 270 degrees on macOS.
+
+The port sends each video fragment's presentation interval, stored display size and clockwise rotation alongside
+its bytes. This lets the browser driver select the geometry at the playhead, including after a seek across a
+configuration change. A non-square quarter turn reveals whether the browser applied the matrix. A half turn
+or a square picture needs a page-level capability check because the dimensions stay the same.
+
+On the first ambiguous picture the driver appends a single black 32 × 16 frame to a separate media source
+of the same kind. A 16 × 32 metadata size means the browser applied the quarter turn. The driver shares the
+result across players in the same document. The probe clips in `web/media_source_driver.mjs` come from
+FFmpeg's `color=size=32x16:rate=1` source with one frame, `-flags +bitexact -fflags +bitexact` and
+`-movflags +empty_moov+frag_keyframe+default_base_moof+skip_trailer`. The encoders are `libvpx-vp9` and
+`libx264 -profile:v baseline -level:v 1.0 -bsf:v filter_units=remove_types=6`. Before base64 encoding,
+replace the version-zero track header matrix with the muxer's 90-degree matrix for a height of 16.
+
+The Lux player applies any remaining turn to the video element. For a quarter turn it exchanges the dimensions
+of the element's box before applying the fit. The ambient fill samples the same upright picture. This keeps the
+MSE output selected for the stream and keeps the native element available for Picture in Picture. Inline and
+pseudo-fullscreen playback use the Lux layout. Native video fullscreen, remote playback and Picture in Picture
+use the platform's orientation. Hosts that supply and style their own video element can read the remaining
+clockwise turn from its `data-lux-mse-rotation` attribute when it receives `lux-mse-rotation`. An absent
+attribute means the element needs no extra turn.
 
 ## Output conditions
 
