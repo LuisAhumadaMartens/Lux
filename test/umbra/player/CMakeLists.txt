@@ -79,6 +79,7 @@ add_executable(umbra_player_unittests
   text_track_routing_test.cc
   url_text_tracks_test.cc
   webvtt_cue_style_test.cc
+  webvtt_cue_text_test.cc
   webvtt_test.cc
   webvtt_wpt_test.cc
   value_types_test.cc)
@@ -95,7 +96,9 @@ target_compile_definitions(umbra_player_unittests PRIVATE
   LUX_ADAPTIVE_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures"
   LUX_PROGRESSIVE_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures"
   LUX_FALLBACK_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/fixtures/fallback_demux"
-  LUX_MEDIA_ERROR_CODES="${PROJECT_SOURCE_DIR}/test/fixtures/media_error_codes.txt")
+  LUX_MEDIA_ERROR_CODES="${PROJECT_SOURCE_DIR}/test/fixtures/media_error_codes.txt"
+  LUX_WEBVTT_CUE_TEXT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/webvtt_cue_text"
+  LUX_WEBVTT_CUE_TEXT_EXPECTATIONS="${CMAKE_CURRENT_SOURCE_DIR}/webvtt_cue_text_expectations.toml")
 if(LUX_PORT STREQUAL "desktop")
   target_compile_definitions(umbra_player_unittests PRIVATE
     LUX_PLAYER_DESKTOP_E2E=1

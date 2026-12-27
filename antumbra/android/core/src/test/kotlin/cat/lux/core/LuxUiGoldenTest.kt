@@ -31,6 +31,21 @@ class LuxUiGoldenTest {
     }
 
     @Test
+    fun theWarningVectorCarriesTheNoticeAndTheOthersCarryNone() {
+        vectors.forEach { vector ->
+            val model = members(members(LuxUiJson.parse(vector.readText()))["view_model"])
+            assertTrue(vector.name, members(model["modes"]).containsKey("warning"))
+            val expected =
+                if (vector.name == "warning.json") {
+                    LuxUiWarning(code = 3001, severity = LuxUiSeverity.Degraded, retryable = false, sequence = 1)
+                } else {
+                    null
+                }
+            assertEquals(vector.name, expected, LuxUiDecoder.modes(model["modes"]).warning)
+        }
+    }
+
+    @Test
     fun theParserReadsEscapesAndRejectsDamagedText() {
         assertEquals(
             listOf("a\"b\\c\nd\u0001é", -1.5, 2000.0, true, false, null),
@@ -161,6 +176,15 @@ class LuxUiGoldenTest {
             "error" to
                 section.error?.let {
                     mapOf("code" to it.code.toDouble(), "retryable" to it.retryable)
+                },
+            "warning" to
+                section.warning?.let {
+                    mapOf(
+                        "code" to it.code.toDouble(),
+                        "severity" to it.severity.wireName,
+                        "retryable" to it.retryable,
+                        "sequence" to it.sequence.toDouble(),
+                    )
                 },
             "chrome_visible" to section.chromeVisible,
             "ad" to wire(section.ad),

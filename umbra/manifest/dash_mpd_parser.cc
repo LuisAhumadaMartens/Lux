@@ -801,6 +801,18 @@ void ReadVideoTrackFormat(const Node& adaptation, const Node& representation,
   track.format = format;
 }
 
+std::optional<std::int32_t> DeclaredChannelCount(const Node& node) {
+  std::optional<std::int32_t> declared;
+  for (const Node* configuration :
+       Children(node, "AudioChannelConfiguration")) {
+    const std::optional<std::int64_t> count = Integer(*configuration, "value");
+    if (count.has_value() && *count >= 0 && *count <= 255) {
+      declared = static_cast<std::int32_t>(*count);
+    }
+  }
+  return declared;
+}
+
 void ReadTrackFormat(const Node& adaptation, const Node& representation,
                      const SwitchingSet& set, Track& track) {
   if (set.type == penumbra::StreamType::kVideo) {
@@ -811,6 +823,8 @@ void ReadTrackFormat(const Node& adaptation, const Node& representation,
         Integer(representation, "audioSamplingRate")
             .value_or(Integer(adaptation, "audioSamplingRate").value_or(0)));
     format.channels = set.channels;
+    format.channels.channel_count = DeclaredChannelCount(representation)
+                                        .value_or(set.channels.channel_count);
     track.format = format;
   } else {
     track.format = TextTrackFormat{};
@@ -861,13 +875,8 @@ void ReadDescriptors(const Node& node, SwitchingSet& set) {
       set.label = label->text;
     }
   }
-  for (const Node* configuration :
-       Children(node, "AudioChannelConfiguration")) {
-    const std::optional<std::int64_t> count = Integer(*configuration, "value");
-    if (count.has_value() && *count >= 0 && *count <= 255) {
-      set.channels.channel_count = static_cast<std::int32_t>(*count);
-    }
-  }
+  set.channels.channel_count =
+      DeclaredChannelCount(node).value_or(set.channels.channel_count);
 }
 
 int HexDigit(char value) {
