@@ -298,8 +298,9 @@ continuous timed output at the applicable sinks, rejects seeks, playback errors 
 an `ended` event at the expected duration. The two-period case checks that both sinks present before and after
 the period boundary at 250 seconds.
 
-The `debug` preset runs three tests at a time, so the four vectors take about 22 minutes. A machine too busy to keep
-up drops late frames or lets a sink run dry, and either one fails the test.
+The CI step plays the four vectors together, which takes about 11 minutes. To do the same locally, pass
+`--parallel 4` to `ctest`. A machine too busy to keep up drops late frames or lets a sink run dry, and either one
+fails the test.
 
 The same scheduled desktop conformance step plays
 `conformance.dash_playback.dashif-livesim2-testpic-2s-multi-period-live` for just over six minutes.
