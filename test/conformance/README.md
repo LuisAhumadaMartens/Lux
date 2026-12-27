@@ -345,6 +345,20 @@ The `conformance.apple_hls.<id>` tests carry the `conformance`, `network`, and `
 eight minutes. The tests skip with exit status 77 in offline mode or when the master playlist fetch exhausts its
 network retries. Playback failures include the variant and its audio group in the report.
 
+The weekly and manually dispatched [Apple HLS workflow](../../.github/workflows/apple-hls.yml) also plays the
+original TS, fMP4, AVC/HEVC and 16:9 masters from startup to the natural `ended` event. Each run checks the
+expected ten- or thirty-minute duration and confirms that both sinks receive output near the start and end.
+The video sink must also present a change in automatic video quality. The 16:9 alternate audio ends about ten
+seconds before video, so its audio tail check
+allows an eleven-second difference. This master selects its alternate audio before releasing the startup
+video choice to automatic selection. The checker matches rendered audio to its rendition before and after
+a presented video switch. The three advanced masters each offer separate codec-specific audio groups with
+one track per group. The short variant suite exercises those groups independently.
+
+The workflow retains the scenario, player diagnostics, presentation log and JSON result for each master
+under `full/<asset-id>/` in the evidence artefact, including logs from playback failures. Each master has
+a 45-minute limit.
+
 ## Quality switches on published vectors
 
 The two `quality_switch` cases stream a bounded prefix of each vector in the scheduled Apple HLS and DASH jobs.
