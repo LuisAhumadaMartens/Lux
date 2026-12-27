@@ -679,5 +679,28 @@ TEST_F(PlayerUrlTest, ServerGuidedBreaksOnTheUrlPlayerFailTheLoadUnderFail) {
             "server_guided:playback_path");
 }
 
+TEST_F(PlayerUrlTest, AFatalAdSignalCancelsTheDeferredUrlPlayerOpen) {
+  if (!kHonoured) {
+    GTEST_SKIP() << "playback.path is an Apple setting";
+  }
+  Create();
+  Prefer("avplayer");
+  Set("ads.unsupported_model", std::string("fail"));
+  Do([this] { player_->set_preload(Preload::kNone); });
+  Load(std::string(kHlsUrl));
+  ASSERT_EQ(port_.UrlPlayers().Created(), 0U);
+  Do([this] {
+    EXPECT_FALSE(
+        player_->SetClientSideAdBreaks({{.id = "pre", .content_start = 0.0}}));
+    player_->set_preload(Preload::kAuto);
+  });
+  ASSERT_TRUE(player_->error().has_value());
+  EXPECT_EQ(player_->error()->detail().code,
+            base::ErrorCode::kAdModelUnavailable);
+  EXPECT_EQ(port_.UrlPlayers().Created(), 0U);
+  Load(std::string(kHlsUrl));
+  EXPECT_EQ(port_.UrlPlayers().Created(), 1U);
+}
+
 }
 }

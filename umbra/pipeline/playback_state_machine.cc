@@ -329,7 +329,7 @@ class PlaybackStateMachine::SourceReceiver final : public SampleSink {
 
   [[nodiscard]] bool OnOutputSelected() override {
     PlaybackStateMachine* machine = Live();
-    return machine != nullptr && machine->OutputSelected();
+    return machine != nullptr && machine->NotifyOutputSelection(true);
   }
 
   void OnOpened(SourceDescription description) override {
@@ -975,7 +975,7 @@ void PlaybackStateMachine::LoadUrl(UrlSource source) {
   url_source_ = std::move(source);
   ScheduleSelection(
       [](PlaybackStateMachine& machine) { machine.SelectUrlResource(); });
-  static_cast<void>(OutputSelected());
+  static_cast<void>(NotifyOutputSelection(true));
 }
 
 void PlaybackStateMachine::FailLoad(base::ErrorDetail detail) {
@@ -1168,7 +1168,6 @@ void PlaybackStateMachine::AbortAndReset() {
   EndQoeSession();
   events_.DropEvents();
   ResetTimers();
-  deferred_open_ = false;
   RefreshPosition();
   const NetworkState previous = network_;
   const penumbra::MediaTime previous_position = position_;
@@ -2815,7 +2814,7 @@ std::unique_ptr<PlaybackStateMachine> PlaybackStateMachine::CreateAdPipeline()
   Config config = config_;
   config.observe_memory_pressure = false;
   config.on_transition = {};
-  config.on_output_selected = {};
+  config.on_output_selection = {};
   config.on_frames_dropped = {};
   config.on_metric = {};
   config.evidence.reset();
@@ -2917,6 +2916,7 @@ void PlaybackStateMachine::StopPort() {
 }
 
 void PlaybackStateMachine::TearDownPipeline() {
+  deferred_open_ = false;
   pending_description_.reset();
   pending_url_start_.reset();
   resolving_seek_ = false;
@@ -2964,13 +2964,13 @@ void PlaybackStateMachine::OnSourceTracks(
   events_.Wake();
 }
 
-bool PlaybackStateMachine::OutputSelected() {
-  if (!config_.on_output_selected) {
+bool PlaybackStateMachine::NotifyOutputSelection(bool selected) {
+  if (!config_.on_output_selection) {
     return true;
   }
   const auto anchor = anchor_;
   const auto generation = source_generation_;
-  config_.on_output_selected();
+  config_.on_output_selection(selected);
   return anchor->machine != nullptr &&
          anchor->machine->source_generation_ == generation;
 }
@@ -3033,7 +3033,7 @@ void PlaybackStateMachine::OnSourceOpened(SourceDescription description) {
     FailFatal(DetailForCreateFailure(status));
     return;
   }
-  if (!OutputSelected()) {
+  if (!NotifyOutputSelection(true)) {
     return;
   }
   store_.SetTracks(description_.streams);
@@ -4071,6 +4071,9 @@ void PlaybackStateMachine::FailFatal(base::ErrorDetail detail) {
   TearDownPipeline();
   error_ = MediaError{.code = code, .detail = detail};
   network_ = before_metadata ? NetworkState::kNoSource : NetworkState::kIdle;
+  if (!NotifyOutputSelection(false)) {
+    return;
+  }
   Fire(MediaEventType::kError, detail);
   if (std::exchange(at_live_edge_, false)) {
     Fire(MediaEventType::kLiveEdgeChange);

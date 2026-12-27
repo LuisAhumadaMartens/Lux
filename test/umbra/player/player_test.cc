@@ -1503,6 +1503,37 @@ TEST_F(PlayerTest, ReplacingAnUnopenedSourceDiscardsItsPendingMapping) {
   });
 }
 
+TEST_F(PlayerTest, FailingBeforeOutputSelectionReleasesPendingAdSignals) {
+  Create();
+  SetSrc("https://example.test/broken.mp4");
+  auto mapping = std::make_shared<FixedOffsetMapping>();
+  const std::weak_ptr<FixedOffsetMapping> held = mapping;
+  Do([&] {
+    EXPECT_TRUE(player_->SetAdTimeMapping(std::move(mapping)));
+    EXPECT_FALSE(held.expired());
+    source_->FailOpen(test::DetailFor(base::ErrorCode::kNetworkRequestFailed));
+  });
+  ASSERT_TRUE(player_->error().has_value());
+  EXPECT_TRUE(held.expired());
+  Do([&] {
+    EXPECT_FALSE(
+        player_->SetAdTimeMapping(std::make_shared<FixedOffsetMapping>()));
+    EXPECT_TRUE(player_->SetAdTimeMapping(nullptr));
+  });
+  SetSrc("");
+  ASSERT_TRUE(player_->error().has_value());
+  Do([&] {
+    EXPECT_FALSE(
+        player_->SetClientSideAdBreaks({{.id = "pre", .content_start = 0.0}}));
+  });
+  SetSrc("https://example.test/next.mp4");
+  Open();
+  Do([&] {
+    EXPECT_TRUE(
+        player_->SetClientSideAdBreaks({{.id = "pre", .content_start = 0.0}}));
+  });
+}
+
 TEST_F(PlayerTest, AnUnsupportedEarlySignalFailsBeforeRequestingSamples) {
   Create();
   Do([&] {
