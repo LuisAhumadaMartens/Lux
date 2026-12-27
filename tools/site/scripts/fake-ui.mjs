@@ -142,6 +142,20 @@ export class FakeLuxUi extends EventTarget {
   }
 
   reportPresentationAvailable(mode, available) {
+    if (mode === "FULLSCREEN") {
+      const previouslyAvailable = this.fullscreenAvailable ?? true;
+      this.fullscreenAvailable = available;
+      if (previouslyAvailable === available) {
+        return;
+      }
+      const items = this.sections.controls?.items ?? [];
+      const fullscreen = items.find((item) => item.name === "fullscreen");
+      if (fullscreen !== undefined && fullscreen.visible !== available) {
+        Object.assign(fullscreen, { visible: available, enabled: available, focusable: available });
+        this.update({ controls: { items } });
+      }
+      return;
+    }
     if (mode !== "PICTURE_IN_PICTURE") {
       return;
     }
@@ -152,11 +166,14 @@ export class FakeLuxUi extends EventTarget {
     }
   }
 
-  offerPictureInPicture() {
+  applyPresentationAvailability() {
     const available = this.pictureInPictureAvailable === true;
     for (const item of this.sections.controls?.items ?? []) {
       if (item.name === "pip") {
         Object.assign(item, { visible: available, enabled: available, focusable: available });
+      }
+      if (item.name === "fullscreen" && this.fullscreenAvailable === false) {
+        Object.assign(item, { visible: false, enabled: false, focusable: false });
       }
     }
   }
@@ -206,7 +223,7 @@ export class FakeLuxUi extends EventTarget {
       this.sections.size = structuredClone({ ...this.sections.size, ...patch.size });
       this.pendingChanged |= SIZE_CHANGED;
     }
-    this.offerPictureInPicture();
+    this.applyPresentationAvailability();
     this.emitFrame();
   }
 
@@ -220,7 +237,7 @@ export class FakeLuxUi extends EventTarget {
       this.sections.size = structuredClone(sections.size);
       this.pendingChanged |= SIZE_CHANGED;
     }
-    this.offerPictureInPicture();
+    this.applyPresentationAvailability();
     this.emitFrame();
   }
 
