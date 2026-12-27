@@ -37,6 +37,7 @@
 #include "umbra/base/task_runner.h"
 #include "umbra/base/test_support/test_task_environment.h"
 #include "umbra/base/url_redactor.h"
+#include "umbra/observability/category.h"
 #include "umbra/observability/metrics.h"
 #include "umbra/observability/trace.h"
 #include "umbra/pipeline/buffer_manager.h"

@@ -7,6 +7,7 @@
 #include <string_view>
 #include <utility>
 
+#include "umbra/observability/category.h"
 #include "umbra/observability/trace.h"
 
 namespace umbra::pipeline {
