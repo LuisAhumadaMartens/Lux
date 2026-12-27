@@ -311,6 +311,16 @@ final class SmokeTests: XCTestCase {
             }
             XCTAssertTrue(seek.hasFocus)
         }
+
+        for (button, direction): (XCUIRemote.Button, Double) in [(.right, 1), (.left, -1)] {
+            let beforeHold = try XCTUnwrap(report(in: app)?.position)
+            remote.press(button, forDuration: 2)
+            waitForPlayback(app, "held \(button) to seek by at least two steps") {
+                $0.state == "paused" && !$0.seeking && !$0.scrubPreview
+                    && direction * ($0.position - beforeHold) >= 9.75
+            }
+            XCTAssertTrue(seek.hasFocus)
+        }
     }
 
     private func chooseWithRemote(
