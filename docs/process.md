@@ -109,8 +109,11 @@ pull request and ignores labels. Editing a pull request description does not res
 select the full suite. Each workflow except CodeQL lets its active `main` run finish and keeps only the newest push pending. CodeQL
 gives every push to `main` its own group and never cancels it, so every merge commit receives a completed analysis.
 Weekly and manual runs select the full suite and have separate groups for each run. The CI schedule runs on
-Thursdays at 02:13 UTC. A scheduled CI, CodeQL or Apple packages run cancels itself when a push run for the same
-commit is queued or running. CodeQL is the exception to the newest-only queue on `main`: each merge commit has its
+Thursdays at 02:13 UTC. A scheduled CodeQL, Apple packages or Android run cancels itself when a push run for the
+same commit is queued or running. A scheduled CI run never does: the desktop job checks playback evidence, plays
+FFmpeg multicast MPEG-TS and plays the DASH addressing and live period vectors only on scheduled and manual runs, so a
+push run does not cover them. A CI workflow test rejects a duplicate check in any workflow that has work only a
+scheduled run performs. CodeQL is the exception to the newest-only queue on `main`: each merge commit has its
 own group, so every merge gets a completed analysis. See the [CI workflow](../.github/workflows/ci.yml).
 
 The Apple packages workflow ([`apple.yml`](../.github/workflows/apple.yml)) and the dependency security scan

@@ -328,7 +328,7 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
             ("ci.yml", "deploy"), ("pages-deploy.yml", "deploy"),
             ("codeql.yml", "scripts"), ("codeql.yml", "cxx"), ("codeql.yml", "cxx-pull-request"),
             ("fuzz-continuous.yml", "report"), ("scorecard.yml", "analysis"),
-            ("cancel-closed-pr.yml", "cancel"), ("ci.yml", "duplicate-schedule"),
+            ("cancel-closed-pr.yml", "cancel"),
             ("codeql.yml", "duplicate-schedule"), ("apple.yml", "duplicate-schedule"), ("android.yml", "duplicate-schedule"),
             ("release-themes.yml", "publish"), HEALTH_JOB,
         }
@@ -351,7 +351,6 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
                 "always() && github.event_name == 'schedule' && "
                 "needs.fuzz.outputs.findings == 'true'",
             ("cancel-closed-pr.yml", "cancel"): "github.event.action == 'closed'",
-            ("ci.yml", "duplicate-schedule"): "github.event_name == 'schedule'",
             ("codeql.yml", "duplicate-schedule"): "github.event_name == 'schedule'",
             ("apple.yml", "duplicate-schedule"): "github.event_name == 'schedule'",
             ("android.yml", "duplicate-schedule"): "github.event_name == 'schedule'",
