@@ -384,5 +384,67 @@ TEST(WebVttTest, MatroskaBlockReplacesNullCharacters) {
             "b");
 }
 
+std::vector<StyledTextRun> CueRuns(std::string_view cue_text) {
+  const WebVttResult result = WebVttParser::Parse(
+      "WEBVTT\n\n00:00.000 --> 00:01.000\n" + std::string(cue_text) + "\n");
+  EXPECT_EQ(result.cues.size(), 1U);
+  return result.cues.empty() ? std::vector<StyledTextRun>()
+                             : result.cues.front().runs;
+}
+
+std::string PlainText(std::string_view cue_text) {
+  std::string text;
+  for (const StyledTextRun& run : CueRuns(cue_text)) {
+    text += run.text;
+  }
+  return text;
+}
+
+TEST(WebVttCueTextTest, TagsSeparateClassesFromAnnotations) {
+  const auto voice = CueRuns("<v.loud.first  Mary &amp;\t\nJane >hello");
+  ASSERT_EQ(voice.size(), 1U);
+  EXPECT_EQ(voice[0].voice, "Mary & Jane");
+  EXPECT_EQ(voice[0].classes, (std::vector<std::string>{"loud", "first"}));
+
+  const auto language = CueRuns("<lang.quiet\ten-GB>colour</lang>");
+  ASSERT_EQ(language.size(), 1U);
+  EXPECT_EQ(language[0].language, "en-GB");
+  EXPECT_EQ(language[0].classes, (std::vector<std::string>{"quiet"}));
+}
+
+TEST(WebVttCueTextTest, EndTagsCloseOnlyTheInnermostTag) {
+  const auto runs = CueRuns("<b><i>one</b></>two</i>three</b>four");
+  ASSERT_EQ(runs.size(), 4U);
+  EXPECT_TRUE(runs[1].bold);
+  EXPECT_TRUE(runs[1].italic);
+  EXPECT_TRUE(runs[2].bold);
+  EXPECT_FALSE(runs[2].italic);
+  EXPECT_FALSE(runs[3].bold);
+}
+
+TEST(WebVttCueTextTest, TimestampsApplyPastTheTagThatHeldThem) {
+  const auto runs = CueRuns("<00:00.100><c>a <00:00.500>b</c> c");
+  ASSERT_EQ(runs.size(), 3U);
+  EXPECT_EQ(runs[0].timestamp, 0.1);
+  EXPECT_EQ(runs[1].timestamp, 0.5);
+  EXPECT_EQ(runs[2].timestamp, 0.5);
+  EXPECT_TRUE(runs[2].has_timestamp);
+}
+
+TEST(WebVttCueTextTest, AnUnterminatedTagTakesTheRestOfTheCue) {
+  EXPECT_EQ(PlainText("a < b"), "a ");
+  EXPECT_EQ(PlainText("a &lt; b"), "a < b");
+  EXPECT_EQ(PlainText("tail<"), "tail");
+}
+
+TEST(WebVttCueTextTest, NamedReferencesFollowTheCarriedHtmlSet) {
+  EXPECT_EQ(PlainText("&copy 2026 &eacute; &yuml; &REG;"),
+            "\xC2\xA9 2026 \xC3\xA9 \xC3\xBF \xC2\xAE");
+  EXPECT_EQ(PlainText("&nbsp;&times;&divide;"), "\xC2\xA0\xC3\x97\xC3\xB7");
+  EXPECT_EQ(PlainText("&ampersand &quot"), "&ersand \"");
+  EXPECT_EQ(PlainText("&ltimes; &hearts; &lrm &Amp; &#; &#x; &"),
+            "&ltimes; &hearts; &lrm &Amp; &#; &#x; &");
+}
+
 }
 }
