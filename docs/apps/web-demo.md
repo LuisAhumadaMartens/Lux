@@ -33,10 +33,8 @@ The web demo is a static page that runs the Lux engine in the browser. It is pub
   settings panel and a permalink can set `ui.theme.id` and `ui.theme.options` too. The first theme in the index
   is the default, so choosing it removes `ui.theme.id` from the permalink. The themes themselves are compiled
   into the engine, so a demo built without the engine still records the choice but cannot draw it.
-- **Statistics overlay.** The statistics button of the player shows the engine counters, the engine build, the
-  output path that the capability probe selects for a reference H.264 and AAC stream, the output path that the
-  loaded stream plays through (Media Source Extensions, or WebCodecs when the player's canvas is showing), and
-  whether the page is cross-origin isolated.
+- **Statistics overlay.** The statistics button of the player shows the engine counters, the output path the engine
+  chose for the loaded stream and its reason code, the engine build, and whether the page is cross-origin isolated.
 - **Settings.** Every key in the schema appears in the panel. Keys that apply on the next load or on restart are
   held until the engine is restarted.
 

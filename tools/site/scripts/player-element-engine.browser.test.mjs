@@ -1830,6 +1830,36 @@ test(`${browserName} keeps compact inline phone controls reachable by touch`, {
   }
 });
 
+test("the statistics overlay follows the engine's output path and reason", { skip: skipChromium }, async () => {
+  const { page, failures, close } = await openEngine({}, "/hls/master.m3u8");
+  let passed = false;
+  try {
+    const showsOutputPath = (expected) => page.waitForFunction((wanted) => {
+      const terms = [...globalThis.fixture.element.shadowRoot.querySelectorAll("dt")];
+      const term = terms.find((candidate) => candidate.textContent === "Output path");
+      return (term?.nextElementSibling.textContent ?? null) === wanted;
+    }, expected, { timeout: 30000 });
+    const load = (source) => fixture(page, ({ element }, next) => {
+      element.setAttribute("src", new URL(next, location.href).href);
+    }, source);
+
+    await fixture(page, ({ element }) => { element.statsVisible = true; });
+    await showsOutputPath("mse (preferred)");
+    await load("/vp8-vorbis.webm");
+    await showsOutputPath("webcodecs (only_path_that_plays)");
+    await load("/av1.mp4");
+    await showsOutputPath("mse (preferred)");
+    await fixture(page, ({ player }) => { player.src = ""; });
+    await showsOutputPath(null);
+    assert.deepEqual(await fixture(page, ({ player }) => [player.committedOutput, player.committedOutputReason]),
+      [null, null]);
+    assert.deepEqual(failures, []);
+    passed = true;
+  } finally {
+    await close(!passed);
+  }
+});
+
 test("a decode failure shows the error panel with the catalogue string", { skip: skipChromium }, async () => {
   const { context, page, failures } = await openEngine({}, "/vp8-vorbis.webm", () => {
     globalThis.VideoDecoder = undefined;

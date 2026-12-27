@@ -12,7 +12,9 @@ import {
 import { settingKinds } from "./generated/settings.mjs";
 import { useTheme } from "./samples/theme_guide_sample.mjs";
 import { createMediaOutputs, resolveSourceUrl } from "./media_output.mjs";
-import { committedOutputFor, reportOutputCommit } from "./output_commit.mjs";
+import {
+  committedOutputFor, committedOutputReasonFor, reportOutputCommit, reportOutputSelection,
+} from "./output_commit.mjs";
 
 const errorCatalogue = JSON.parse(
   readFileSync(new URL("./generated/error_catalogue.json", import.meta.url), "utf8"));
@@ -2526,6 +2528,53 @@ test("the committed output follows the engine, resets on emptied and stops after
   const bare = LuxPlayer.create(createSettingsModule());
   assert.equal(bare.committedOutput, null);
   bare.dispose();
+});
+
+test("the output reason belongs to the committed path and clears with it", () => {
+  const module = createSettingsModule();
+  const video = new EventTarget();
+  const player = LuxPlayer.create(module, { video });
+  const reasons = [];
+  player.addEventListener("outputcommitted", () => reasons.push(player.committedOutputReason));
+  reportOutputSelection(video, "mse", "preferred");
+  assert.equal(player.committedOutputReason, null);
+  reportOutputCommit(video, "mse");
+  assert.equal(player.committedOutputReason, "preferred");
+  player.dispatchPlayerEvent({ type: "emptied" });
+  assert.equal(player.committedOutputReason, null);
+  reportOutputSelection(video, "webcodecs", "only_path_that_plays");
+  reportOutputCommit(video, "webcodecs");
+  assert.deepEqual(reasons, ["preferred", "only_path_that_plays"]);
+  reportOutputSelection(video, "mse", "preferred");
+  assert.equal(player.committedOutputReason, null);
+  player.dispose();
+  assert.equal(committedOutputFor(video), null);
+  assert.equal(committedOutputReasonFor(video), null);
+  const bare = LuxPlayer.create(createSettingsModule());
+  assert.equal(bare.committedOutputReason, null);
+  bare.dispose();
+});
+
+test("a failed backend leaves no output reason, and emptying drops the pending one", () => {
+  const video = new EventTarget();
+  reportOutputSelection(video, "mse", "preferred");
+  assert.equal(committedOutputReasonFor(video), null);
+  reportOutputCommit(video, null);
+  reportOutputCommit(video, "mse");
+  assert.equal(committedOutputReasonFor(video), null);
+  reportOutputSelection(null, "mse", "preferred");
+  assert.equal(committedOutputReasonFor(null), null);
+});
+
+test("the media output reports the port's selection for its element", () => {
+  const element = new EventTarget();
+  const outputs = createMediaOutputs({}, {});
+  outputs.offer({ element, mediaSource: "auto", preferredOutputPath: 0 });
+  const id = outputs.claim();
+  outputs.reportSelection(id, "mse", "device_requires_mse");
+  outputs.createController(id, 6);
+  assert.equal(committedOutputReasonFor(element), "device_requires_mse");
+  outputs.destroyController(6);
 });
 
 test("creating a media source controller reports the MSE output for its element", () => {

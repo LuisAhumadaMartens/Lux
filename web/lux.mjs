@@ -1,6 +1,8 @@
 import { settingKinds } from "./generated/settings.mjs";
 import { alternateSourceFor, applyMediaOutputSetting, offerMediaOutput, resolveSourceUrl } from "./media_output.mjs";
-import { committedOutputFor, observeOutputCommit, reportOutputCommit } from "./output_commit.mjs";
+import {
+  committedOutputFor, committedOutputReasonFor, observeOutputCommit, reportOutputCommit,
+} from "./output_commit.mjs";
 
 const eventNames = [
   "loadstart", "progress", "suspend", "abort", "error", "emptied", "stalled",
@@ -809,6 +811,10 @@ export class LuxPlayer extends EventTarget {
     return committedOutputFor(this.outputElement);
   }
 
+  get committedOutputReason() {
+    return committedOutputReasonFor(this.outputElement);
+  }
+
   dispatchPlayerEvent(data) {
     if (data.type === "emptied") {
       reportOutputCommit(this.outputElement, null);
@@ -831,6 +837,7 @@ export class LuxPlayer extends EventTarget {
     }
     this.stopObservingOutput?.();
     this.stopObservingOutput = null;
+    reportOutputCommit(this.outputElement, null);
     if (this.fault === null) {
       check(this.module, this.module._lux_player_destroy(this.handle), "player destruction");
     } else {

@@ -289,6 +289,11 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
           Log(LogLevel::kWarning,
               "the preferred web output path cannot play this media"));
     }
+    options_.output->ReportOutputPath(
+        choice->path,
+        choice->reason == OutputPathReason::kCommitted
+            ? CommittedOutputPathReason(PathInputs(config), choice->path)
+            : choice->reason);
     auto player =
         choice->path == OutputPath::kMse
             ? CreateMediaSourcePlayer(std::move(config), std::move(callbacks))
@@ -604,24 +609,30 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
                               .reason = OutputPathReason::kCommitted,
                               .preference_unavailable = preference_unavailable};
     }
-    OutputPathInputs inputs;
-    inputs.preference = options_.output->PreferredOutputPath();
-    inputs.device_requires_mse = options_.output->DeviceRequiresMse();
-    const bool mse_only = options_.frame_output == nullptr;
-    bool media = false;
-    for (const StreamConfig& stream : config.streams) {
-      media = media || stream.info.type() == StreamType::kAudio ||
-              stream.info.type() == StreamType::kVideo;
-      inputs.streams.push_back(
-          DescribeStream(stream, mse_only || MediaSourcePlays(stream.info),
-                         WebCodecsPlays(stream)));
-    }
+    const bool media =
+        std::ranges::any_of(config.streams, [](const StreamConfig& stream) {
+          return stream.info.type() == StreamType::kAudio ||
+                 stream.info.type() == StreamType::kVideo;
+        });
     if (!media) {
       return OutputPathChoice{.path = OutputPath::kMse,
                               .reason = OutputPathReason::kPreferred,
                               .preference_unavailable = false};
     }
-    return SelectOutputPath(inputs);
+    return SelectOutputPath(PathInputs(config));
+  }
+
+  [[nodiscard]] OutputPathInputs PathInputs(const PlayerConfig& config) const {
+    OutputPathInputs inputs;
+    inputs.preference = options_.output->PreferredOutputPath();
+    inputs.device_requires_mse = options_.output->DeviceRequiresMse();
+    const bool mse_only = options_.frame_output == nullptr;
+    for (const StreamConfig& stream : config.streams) {
+      inputs.streams.push_back(
+          DescribeStream(stream, mse_only || MediaSourcePlays(stream.info),
+                         WebCodecsPlays(stream)));
+    }
+    return inputs;
   }
 
   absl::StatusOr<std::unique_ptr<Player>> CreateMediaSourcePlayer(

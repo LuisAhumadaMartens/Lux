@@ -14,7 +14,7 @@ function storage() {
 }
 
 async function boot() {
-  const [{ loadEngine, probeOutputPath }, { startDemo }, presets, themes] = await Promise.all([
+  const [{ loadEngine }, { startDemo }, presets, themes] = await Promise.all([
     import("./engine.mjs"),
     import("./demo.mjs"),
     fetch(new URL("./presets.json", import.meta.url)).then(response => response.json()),
@@ -26,7 +26,7 @@ async function boot() {
   const local = presets.find(p => p.id === "webcodecs-vp8-vorbis");
   local.url = new URL("./media/vp8-vorbis.webm", import.meta.url).href;
   const { engine, selection } = await startDemo({
-    document, location, history, storage: storage(), presets, themes, loadEngine, probeOutputPath,
+    document, location, history, storage: storage(), presets, themes, loadEngine,
   });
   for (const button of get("preset-list").querySelectorAll("button")) {
     const [label, format] = labels[button.dataset.preset] ?? [button.textContent, button.dataset.kind];

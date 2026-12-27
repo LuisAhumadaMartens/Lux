@@ -624,8 +624,10 @@ holds at most 64 custom controls ([custom controls](ui-projection.md#custom-cont
 keeps the registration and returns `null`, and a refusal arrives as a `uierror` event when the next UI is created.
 
 The statistics overlay shows the position, dropped frames, bitrate and rendition switches from `getStatistics()`,
-plus `statsExtras`. It refreshes on `timeupdate` while it is visible. It is the one place that reads playback state
-from the player.
+plus `statsExtras`. Once the player has committed to an output path, an output path row shows `committedOutput` and
+`committedOutputReason`, such as `mse (preferred)`, and the row goes when the source is emptied; the codes are those of
+the [output selection](web-output-selection.md). The overlay refreshes on `timeupdate` while it is visible. It is the
+one place that reads playback state from the player.
 
 ## Accessibility
 

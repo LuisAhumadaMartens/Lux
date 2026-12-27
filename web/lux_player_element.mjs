@@ -37,6 +37,7 @@ export const DEFAULT_LABELS = Object.freeze({
   stateLabel: "State",
   position: "Position",
   droppedFrames: "Dropped frames",
+  outputPath: "Output path",
   bitrate: "Bitrate (kbit/s)",
   switches: "Rendition switches",
   display: "Display",
@@ -3586,6 +3587,11 @@ export class LuxPlayerElement extends HTMLElement {
     if (capHeight !== null) {
       const reason = { display: this.#labels.capDisplay, decode: this.#labels.capDecode, setting: this.#labels.capSetting }[snapshot.renditionCapReason];
       rows.push([this.#labels.cappedAt, reason === undefined ? `${capHeight}p` : `${capHeight}p (${reason})`]);
+    }
+    const outputPath = player?.committedOutput ?? null;
+    if (outputPath !== null) {
+      const reason = player.committedOutputReason ?? null;
+      rows.push([this.#labels.outputPath, reason === null ? outputPath : `${outputPath} (${reason})`]);
     }
     for (const [label, extra] of Object.entries(this.#statsExtras)) {
       rows.push([label, String(extra)]);
