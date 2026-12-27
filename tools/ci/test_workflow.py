@@ -914,14 +914,22 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn(size_check, pack)
         self.assertLess(pack.index("tools/web/pack-sdk.mjs"), pack.index(size_check))
         self.assertLess(pack.index(size_check), pack.index("LUX_WEB_SDK_TARBALL"))
-        webkit = steps["Install WebKit for the ambient fill check"]
+        webkit = steps["Prepare WebKit and FFmpeg for the cadence checks"]
         self.assertEqual(webkit["if"], "${{ !cancelled() && steps.chromium.outcome == 'success' && "
-                         "(env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.ambient_fill == 'true') }}")
+                         "(env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.ambient_fill == 'true' || "
+                         "needs.changes.outputs.theme_animation == 'true') }}")
         ambient = "Test the ambient fill in Chromium and WebKit"
-        self.assertEqual(steps[ambient]["if"], "${{ !cancelled() && steps.ambient_webkit.outcome == 'success' }}")
+        self.assertEqual(steps[ambient]["if"], "${{ !cancelled() && steps.browser_cadence.outcome == 'success' && "
+                         "(env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.ambient_fill == 'true') }}")
         self.assertEqual(steps[ambient]["env"]["LUX_AMBIENT_CADENCE"], "1")
+        animation = "Test theme animations in Chromium and WebKit"
+        self.assertEqual(steps[animation]["env"]["LUX_THEME_ANIMATION_CADENCE"], "1")
+        self.assertEqual(steps[animation]["if"],
+                         "${{ !cancelled() && steps.browser_cadence.outcome == 'success' && "
+                         "steps.wasm_build.outcome == 'success' && "
+                         "(env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.theme_animation == 'true') }}")
         for name in names[names.index(conformance) + 1:]:
-            if name != ambient:
+            if name not in (ambient, animation):
                 self.assertEqual(steps[name]["if"], "env.WASM_CONFORMANCE == 'true'")
 
     def test_pages_workflow_is_called_with_only_the_tokens_it_needs(self):
@@ -1328,8 +1336,8 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
     exempt_macos_jobs = frozenset({("ci.yml", "tokens_swift"),
                                   ("web-conformance.yml", "browsers")})
     label_aware_workflows = frozenset({
-        "ad-matrix.yml", "android.yml", "apple-cxx-probe.yml", "apple.yml", "ci.yml", "dependency-scan.yml",
-        "fuzz-continuous.yml", "live-acceptance.yml", "release-themes.yml", "vast-corpus.yml",
+        "ad-matrix.yml", "android.yml", "apple-cxx-probe.yml", "apple.yml", "ci.yml",
+        "dash-validator.yml", "dependency-scan.yml", "fuzz-continuous.yml", "live-acceptance.yml", "release-themes.yml", "vast-corpus.yml",
         "web-conformance.yml"})
     per_commit_workflows = frozenset({"codeql.yml"})
     pull_request_only_workflows = frozenset({"cancel-closed-pr.yml"})
