@@ -489,6 +489,10 @@ class EvidenceCollector final : public penumbra::EvidenceRecorder {
 
   [[nodiscard]] size_t Count() const { return records_.size(); }
 
+  [[nodiscard]] std::span<const penumbra::EvidenceRecord> Records() const {
+    return records_;
+  }
+
  private:
   std::vector<penumbra::EvidenceRecord> records_;
 };
@@ -1691,14 +1695,14 @@ TEST(AdaptiveSourceTest,
 }
 
 std::string SlidingLivePlaylist(int first_sequence, int count,
-                                const std::string& extra_header = {}) {
-  std::string body = "#EXTM3U\n" + extra_header +
-                     "#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:" +
-                     std::to_string(first_sequence) + "\n";
+                                const std::string& extra_header = {},
+                                int segment_seconds = 4) {
+  std::string body = absl::StrCat(
+      "#EXTM3U\n", extra_header, "#EXT-X-TARGETDURATION:", segment_seconds,
+      "\n#EXT-X-MEDIA-SEQUENCE:", first_sequence, "\n");
   for (int offset = 0; offset < count; ++offset) {
-    body.append("#EXTINF:4,\nsegment");
-    body.append(std::to_string(first_sequence + offset));
-    body.append(".ts\n");
+    absl::StrAppend(&body, "#EXTINF:", segment_seconds, ",\nsegment",
+                    first_sequence + offset, ".ts\n");
   }
   return body;
 }
@@ -12301,6 +12305,12 @@ class RoutingTransport final : public penumbra::HttpTransport {
     resources_.emplace(std::move(url), std::move(bytes));
   }
 
+  void Update(std::string url, std::vector<uint8_t> bytes) {
+    resources_.insert_or_assign(std::move(url), std::move(bytes));
+  }
+
+  void Remove(const std::string& url) { resources_.erase(url); }
+
   absl::StatusOr<std::unique_ptr<penumbra::HttpRequestHandle>> Start(
       penumbra::HttpRequest request,
       std::shared_ptr<penumbra::HttpTransportCallbacks> callbacks) override {
@@ -12360,6 +12370,211 @@ class RoutingTransport final : public penumbra::HttpTransport {
   size_t next_ = 0;
   std::vector<std::string> released_;
 };
+
+class HlsSlidingPlaybackTest : public ::testing::Test {
+ protected:
+  static constexpr int kWindowSegments = 6;
+  static constexpr int kSegmentSeconds = 1;
+  static constexpr absl::Duration kSegment = absl::Seconds(kSegmentSeconds);
+  static constexpr absl::Duration kStep = absl::Milliseconds(250);
+  static constexpr const char* kPlaylistUrl = "https://cdn.example/live.m3u8";
+
+  void SetUp() override {
+    for (int sequence = 0; sequence < kWindowSegments; ++sequence) {
+      AddSegment(sequence);
+    }
+    Publish(0);
+    manifest::HlsParserOptions options;
+    options.base_uri = kPlaylistUrl;
+    auto parsed = manifest::ParseHlsPlaylist(Playlist(0), options);
+    ASSERT_TRUE(parsed.ok()) << parsed.status();
+    auto config = MakeConfig(environment_);
+    config.presentation =
+        std::make_shared<const manifest::Presentation>(std::move(*parsed));
+    config.manifest_url = kPlaylistUrl;
+    config.transport = transport_;
+    config.initial_position = penumbra::MediaTime::FromSeconds(3);
+    runner_ = config.runner;
+    auto source = AdaptiveSource::Create(std::move(config));
+    ASSERT_TRUE(source.ok()) << source.status();
+    auto control = std::make_shared<penumbra::test::RunnerAdapter>(runner_);
+    port_ = std::make_unique<penumbra::test::FakePort>(
+        control, penumbra::test::FakeFaults{}, true);
+    PlaybackStateMachine::Config machine_config;
+    machine_config.clock = &environment_.clock();
+    machine_config.evidence = evidence_;
+    runner_->PostTask([&] {
+      machine_ = std::make_unique<PlaybackStateMachine>(*port_, control,
+                                                        machine_config);
+      machine_->Load([&]() -> std::unique_ptr<SampleSource> {
+        return std::move(*source);
+      });
+      machine_->Play([](const PlayResult&) {});
+    });
+    Serve();
+    ASSERT_NE(port_->LatestPlayer(), nullptr);
+    PumpPort();
+    ASSERT_TRUE(playing_);
+  }
+
+  void TearDown() override {
+    if (machine_ != nullptr) {
+      runner_->PostTask([this] { machine_.reset(); });
+      environment_.RunUntilIdle();
+    }
+  }
+
+  void Slide(int first) {
+    transport_->Remove(SegmentUrl(first - 1));
+    AddSegment(first + kWindowSegments - 1);
+    Publish(first);
+  }
+
+  bool Step(bool output_held = false) {
+    const size_t before = evidence_->Count();
+    PumpPort();
+    if (!output_held) {
+      runner_->PostTask([this] {
+        auto* player = port_->LatestPlayer();
+        ASSERT_NE(player, nullptr);
+        const auto status = player->Advance(kStep);
+        EXPECT_TRUE(status.ok()) << status;
+      });
+      environment_.RunUntilIdle();
+    }
+    environment_.FastForwardBy(kStep);
+    Serve();
+    ObservePlayback();
+    bool audio = false;
+    bool video = false;
+    for (const auto& record : evidence_->Records().subspan(before)) {
+      if (record.kind == penumbra::EvidenceKind::kAudioRendered) {
+        EXPECT_GT(record.duration_us, 0);
+        if (audio_end_ != penumbra::kEvidenceUnknown) {
+          EXPECT_EQ(record.media_time_us, audio_end_);
+        }
+        audio_end_ = record.media_time_us + record.duration_us;
+        audio = true;
+      }
+      if (record.kind == penumbra::EvidenceKind::kVideoPresented) {
+        EXPECT_GT(record.media_time_us, last_video_);
+        last_video_ = record.media_time_us;
+        video = true;
+      }
+    }
+    return audio && video;
+  }
+
+  [[nodiscard]] int Refreshes() const { return refreshes_; }
+
+ private:
+  static std::string SegmentUrl(int sequence) {
+    return absl::StrCat("https://cdn.example/segment", sequence, ".ts");
+  }
+
+  static std::string Playlist(int first) {
+    return SlidingLivePlaylist(first, kWindowSegments, {}, kSegmentSeconds);
+  }
+
+  void AddSegment(int sequence) {
+    demux::test::SyntheticSpec spec;
+    spec.start += static_cast<uint64_t>(sequence) * kSegmentSeconds * 90'000;
+    spec.frames = 25;
+    spec.video_bytes = 32;
+    transport_->Add(
+        SegmentUrl(sequence),
+        demux::test::Flatten(demux::test::BuildSynthetic(spec).packets));
+  }
+
+  void Publish(int first) {
+    const auto body = Playlist(first);
+    transport_->Update(kPlaylistUrl, {body.begin(), body.end()});
+  }
+
+  void Serve() {
+    environment_.RunUntilIdle();
+    while (!transport_->NextUrl().empty()) {
+      transport_->ReleaseNext();
+      environment_.RunUntilIdle();
+    }
+  }
+
+  void PumpPort() {
+    runner_->PostTask([this] {
+      auto* player = port_->LatestPlayer();
+      ASSERT_NE(player, nullptr);
+      for (const auto& stream : player->Config().streams) {
+        const auto status = player->RequestData(stream.info.track_id, 32);
+        EXPECT_TRUE(status.ok() || absl::IsFailedPrecondition(status))
+            << status;
+      }
+    });
+    Serve();
+    ObservePlayback();
+  }
+
+  void ObservePlayback() {
+    runner_->PostTask([this] {
+      for (auto& entry : machine_->Events().Drain()) {
+        if (const auto* event = std::get_if<MediaEvent>(&entry)) {
+          EXPECT_NE(event->type, MediaEventType::kError);
+          EXPECT_NE(event->type, MediaEventType::kStalled);
+          if (playing_) {
+            EXPECT_NE(event->type, MediaEventType::kWaiting);
+          }
+          playing_ |= event->type == MediaEventType::kPlaying;
+        } else if (auto& completion = std::get<PlayCompletion>(entry);
+                   completion.callback) {
+          completion.callback(completion.result);
+        }
+      }
+      EXPECT_FALSE(machine_->GetError().has_value());
+      const auto range = machine_->GetSeekableRange();
+      if (range.has_value() && range->start > window_start_) {
+        EXPECT_EQ(range->start - window_start_,
+                  penumbra::TimeDelta::FromSeconds(kSegmentSeconds));
+        window_start_ = range->start;
+        ++refreshes_;
+      }
+    });
+    environment_.RunUntilIdle();
+  }
+
+  base::TestTaskEnvironment environment_;
+  std::shared_ptr<RoutingTransport> transport_ =
+      std::make_shared<RoutingTransport>();
+  std::shared_ptr<EvidenceCollector> evidence_ =
+      std::make_shared<EvidenceCollector>();
+  std::shared_ptr<base::SequencedTaskRunner> runner_;
+  std::unique_ptr<penumbra::test::FakePort> port_;
+  std::unique_ptr<PlaybackStateMachine> machine_;
+  bool playing_ = false;
+  int refreshes_ = 0;
+  penumbra::MediaTime window_start_ = penumbra::MediaTime::Zero();
+  int64_t audio_end_ = penumbra::kEvidenceUnknown;
+  int64_t last_video_ = penumbra::kEvidenceUnknown;
+};
+
+TEST_F(HlsSlidingPlaybackTest, OutputContinuesThroughTwoHundredRefreshes) {
+  constexpr int kRefreshes = 200;
+  for (int sequence = 1; sequence <= kRefreshes; ++sequence) {
+    for (auto elapsed = absl::ZeroDuration(); elapsed < kSegment;
+         elapsed += kStep) {
+      if (elapsed + kStep == kSegment) {
+        Slide(sequence);
+      }
+      ASSERT_TRUE(Step()) << "sequence " << sequence << ", at " << elapsed;
+    }
+    ASSERT_EQ(Refreshes(), sequence);
+  }
+  EXPECT_TRUE(Step());
+}
+
+TEST_F(HlsSlidingPlaybackTest, DetectsAnInjectedOutputStall) {
+  ASSERT_TRUE(Step());
+  EXPECT_FALSE(Step(true));
+  EXPECT_TRUE(Step());
+}
 
 struct CmafRendition {
   std::vector<uint8_t> init;
