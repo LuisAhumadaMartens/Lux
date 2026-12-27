@@ -8,7 +8,9 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -25,6 +27,7 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "audio_test_support.h"
+#include "penumbra/desktop/audio/audio_renderer.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
@@ -44,6 +47,12 @@ constexpr size_t kChannelCount = 2;
 constexpr size_t kSkipFrames = 2000;
 constexpr size_t kPlateauOffset = 400;
 constexpr size_t kPlateauFrames = 1000;
+constexpr float kTransitionSignal = 0.5F;
+constexpr int32_t kRampFrames =
+    kRate * AudioRendererConfig{}.ramp_milliseconds / 1000;
+static_assert(kRampFrames > 1);
+constexpr float kMaxTransitionStep =
+    kTransitionSignal / static_cast<float>(kRampFrames) + 1e-6F;
 
 AudioInfo StereoFloat() {
   AudioInfo info;
@@ -61,6 +70,22 @@ std::vector<float> ReadCapture(const std::string& path) {
     samples.push_back(value);
   }
   return samples;
+}
+
+::testing::AssertionResult HasBoundedTransition(
+    std::span<const float> samples) {
+  for (size_t index = kChannelCount; index < samples.size(); ++index) {
+    const float step =
+        std::abs(samples[index] - samples[index - kChannelCount]);
+    if (std::isfinite(step) && step <= kMaxTransitionStep) {
+      continue;
+    }
+    return ::testing::AssertionFailure()
+           << "frame " << index / kChannelCount << ", channel "
+           << index % kChannelCount << ": step " << step << " exceeds "
+           << kMaxTransitionStep;
+  }
+  return ::testing::AssertionSuccess();
 }
 
 class DesktopAudioSinkTest : public ::testing::Test {
@@ -252,6 +277,53 @@ TEST_F(DesktopAudioSinkTest, PauseSilencesAndResumeContinuesFromTheSameFrame) {
        index += kChannelCount) {
     ASSERT_EQ(capture[index + kChannelCount] - capture[index], 1.0F);
   }
+}
+
+TEST_F(DesktopAudioSinkTest, CapturedPauseAndResumeHaveBoundedSampleSteps) {
+  source_->SetConstant(kTransitionSignal);
+  StartSink(Options());
+  ASSERT_TRUE(WaitUntil([&] { return source_->FramesRead() > 5000; }));
+  ASSERT_TRUE(sink_->Pause().ok());
+
+  std::error_code error;
+  const auto pause_size = std::filesystem::file_size(capture_path_, error);
+  ASSERT_FALSE(error) << error.message();
+  constexpr size_t kPauseBytes =
+      4 * kBufferFrames * kChannelCount * sizeof(float);
+  ASSERT_TRUE(WaitUntil([&] {
+    const auto size = std::filesystem::file_size(capture_path_, error);
+    return !error && size >= pause_size + kPauseBytes;
+  }));
+
+  const int64_t paused_at = source_->FramesRead();
+  ASSERT_TRUE(sink_->Resume().ok());
+  ASSERT_TRUE(
+      WaitUntil([&] { return source_->FramesRead() > paused_at + 5000; }));
+  ASSERT_TRUE(sink_->Stop().ok());
+
+  const std::vector<float> capture = ReadCapture(capture_path_);
+  ASSERT_EQ(capture.size() % kChannelCount, 0U);
+  const auto first = std::ranges::find(capture, kTransitionSignal);
+  ASSERT_NE(first, capture.end());
+  const auto silence =
+      std::search_n(first, capture.end(), kBufferFrames * kChannels, 0.0F);
+  ASSERT_NE(silence, capture.end());
+  const auto resumed = std::find(silence, capture.end(), kTransitionSignal);
+  ASSERT_NE(resumed, capture.end());
+  ASSERT_EQ((first - capture.begin()) % kChannels, 0);
+  ASSERT_EQ((resumed - capture.begin()) % kChannels, 0);
+
+  const std::span<const float> playing_to_resumed(first, resumed + kChannels);
+  EXPECT_TRUE(HasBoundedTransition(playing_to_resumed));
+}
+
+TEST(DesktopAudioTransitionTest, RejectsAnAbruptGainStepInEitherDirection) {
+  constexpr std::array<float, 4> kPause = {kTransitionSignal, kTransitionSignal,
+                                           0.0F, 0.0F};
+  constexpr std::array<float, 4> kResume = {0.0F, 0.0F, kTransitionSignal,
+                                            kTransitionSignal};
+  EXPECT_FALSE(HasBoundedTransition(kPause));
+  EXPECT_FALSE(HasBoundedTransition(kResume));
 }
 
 TEST_F(DesktopAudioSinkTest, FlushDiscardsPreSeekAudio) {
