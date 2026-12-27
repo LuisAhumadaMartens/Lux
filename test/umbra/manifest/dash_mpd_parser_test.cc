@@ -316,6 +316,7 @@ TEST(DashMpdParserTest, ReadsAudioChannelsFromTheRepresentationOrItsSet) {
   ASSERT_TRUE(result.ok()) << result.status();
   const auto& set = *result->periods.at(0)->switching_sets.at(0);
   std::vector<std::int32_t> counts;
+  counts.reserve(set.tracks.size());
   for (const auto& track : set.tracks) {
     counts.push_back(
         std::get<AudioTrackFormat>(track->format).channels.channel_count);
