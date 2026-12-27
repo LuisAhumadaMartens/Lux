@@ -116,6 +116,12 @@ reach the screen.
 fetch is recorded as `unavailable` instead, and the run still fails if no stream passes. The job summary lists every
 stream and names the artefact that holds `Conformance.xcresult`.
 
+The workflow waits for the simulator to finish booting before running the set. If Xcode times out launching
+the sample app, the workflow runs the affected cases once more on a fresh simulator of the same model and
+OS version. It uploads `ConformanceLaunchRetry.xcresult` alongside the first bundle and uses the new result
+for each retried case that completed. A launch timeout still fails the run if it recurs or no retry result is
+available. The report uses the first result for playback failures.
+
 A known failure is an entry in `tools/apple/conformance_known_failures.json` with the stream ID, the tracking issue,
 the device family (`iPhone` or `iPad`), the major OS version and whether the failure is intermittent. The stream still
 runs and is recorded as failed, but does not fail the job. The job fails once a stream that is not marked intermittent
