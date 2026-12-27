@@ -186,6 +186,11 @@ public class LuxUi internal constructor(
 
     public fun nowUs(): Long = nanoTime() / NANOS_PER_MICRO + clockOffsetUs
 
+    public fun <T : Any> getSetting(key: LuxSettingKey<T>): T {
+        live()
+        return player.getSetting(key)
+    }
+
     @JvmOverloads
     public fun registerControl(
         name: String,
