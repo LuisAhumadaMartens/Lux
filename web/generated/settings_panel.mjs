@@ -967,6 +967,35 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "ads.unsupported_model",
+    "group": "ads",
+    "kind": "enum",
+    "control": "select",
+    "default": "play_content",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "play_content",
+        "description": "Play the content without ads, with the ad model `none`."
+      },
+      {
+        "value": "fail",
+        "description": "End the load with the fatal error `AdModelUnavailable`."
+      }
+    ],
+    "description": "Controls how a load handles an unsupported ad model under ADR-0086. The player stores this setting but does not yet apply it during playback. The last ad setter still determines the model.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "ads.vast.max_response_bytes",
     "group": "ads",
     "kind": "byte_size",
