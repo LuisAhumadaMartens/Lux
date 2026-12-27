@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "fuzz_target.h"
+#include "umbra/player/text_track.h"
 #include "umbra/player/text_track_routing.h"
 #include "umbra/player/webvtt_parser.h"
 
