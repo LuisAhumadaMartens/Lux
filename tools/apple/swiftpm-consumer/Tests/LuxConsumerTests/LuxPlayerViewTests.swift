@@ -390,6 +390,13 @@ final class LuxPlayerStageTests: XCTestCase {
         pump { model.viewModel.modes.presentation == "fullscreen" }
         XCTAssertEqual(model.viewModel.modes.presentation, "fullscreen")
         let presented = try XCTUnwrap(controller.fullscreen)
+        #if os(iOS)
+        XCTAssertTrue(presented.prefersHomeIndicatorAutoHidden)
+        XCTAssertEqual(presented.preferredScreenEdgesDeferringSystemGestures, .bottom)
+        model.send(.hideControls)
+        XCTAssertFalse(presented.prefersHomeIndicatorAutoHidden)
+        XCTAssertEqual(presented.preferredScreenEdgesDeferringSystemGestures, [])
+        #endif
         let (otherPlayer, other, otherStage) = try makeStage()
         controller.stage.rootView = otherStage
         controller.configure(model: other, orientation: .unchanged)
@@ -401,6 +408,16 @@ final class LuxPlayerStageTests: XCTestCase {
         XCTAssertEqual(other.viewModel.modes.presentation, "fullscreen")
         XCTAssertEqual(model.viewModel.modes.presentation, "inline")
         XCTAssertIdentical(controller.fullscreen, presented)
+        #if os(iOS)
+        XCTAssertTrue(presented.prefersHomeIndicatorAutoHidden)
+        XCTAssertEqual(presented.preferredScreenEdgesDeferringSystemGestures, .bottom)
+        other.send(.hideControls)
+        XCTAssertFalse(presented.prefersHomeIndicatorAutoHidden)
+        XCTAssertEqual(presented.preferredScreenEdgesDeferringSystemGestures, [])
+        other.send(.showControls)
+        XCTAssertTrue(presented.prefersHomeIndicatorAutoHidden)
+        XCTAssertEqual(presented.preferredScreenEdgesDeferringSystemGestures, .bottom)
+        #endif
         settle(presented.view)
         assertMeasuresTheControlBar(other)
         other.send(.toggleFullscreen)

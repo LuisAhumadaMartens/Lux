@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import generate
+import results
 
 
 class CompatibilityMatrixTest(unittest.TestCase):
@@ -90,6 +91,8 @@ class WebEvidenceTest(unittest.TestCase):
         self.write(android, "android-chrome.json")
         with patch.object(generate, "WEB_RESULTS", self.directory), patch.object(
             generate, "AD_RESULTS", self.directory / "ads"
+        ), patch.object(
+            generate, "APPLE_RESULTS", self.directory / "apple"
         ):
             outputs = generate.render()
         original = generate.render_document(generate.load())
@@ -174,6 +177,40 @@ class WebEvidenceTest(unittest.TestCase):
                 self.write(self.report() | changes)
                 with self.assertRaisesRegex(generate.MatrixError, message):
                     generate.load_web_evidence(self.directory)
+
+
+class AppleEvidenceTest(unittest.TestCase):
+    def test_links_only_passed_streams_in_the_apple_source_column(self):
+        run = results.run_record("12345", "2")
+        report = {
+            "schema": 1, "suite": "stream", "commit": "abcde" * 8,
+            "created": "2026-12-27T07:00:00Z", "run": run, "versions": {},
+            "platform": generate.APPLE_PLATFORM,
+            "environment": {"device": "iPad mini (A17 Pro)", "os": "26.5"},
+            "cases": [
+                {"id": "conformance.apple_playback.mp4", "status": "passed",
+                 "feature": "Progressive MP4 / fMP4", "evidence": run["url"]},
+                {"id": "conformance.apple_playback.hls", "status": "failed",
+                 "feature": "HLS (TS, fMP4/CMAF)", "evidence": run["url"]},
+                {"id": "conformance.apple_playback.dash", "status": "unavailable",
+                 "feature": "DASH", "evidence": run["url"]},
+            ],
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            (directory / "ipad.json").write_text(json.dumps(report), encoding="utf-8")
+            apple_evidence = generate.load_apple_evidence(directory)
+        self.assertEqual(apple_evidence, {
+            "Progressive MP4 / fMP4": [f"[iPad mini (A17 Pro) simulator 26.5, 1 passed]({run['url']})"],
+        })
+        data = generate.load()
+        original = generate.render_document(data).splitlines()
+        rendered = generate.render_document(data, apple_evidence=apple_evidence).splitlines()
+        changes = [(before, after) for before, after in zip(original, rendered, strict=True) if before != after]
+        self.assertEqual(len(changes), 1)
+        before, after = changes[0]
+        self.assertEqual(before.split("|")[:-2], after.split("|")[:-2])
+        self.assertIn(run["url"], after.split("|")[-2])
 
 
 class AdEvidenceTest(unittest.TestCase):

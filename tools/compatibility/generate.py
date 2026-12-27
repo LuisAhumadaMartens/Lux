@@ -3,6 +3,7 @@ import json
 import pathlib
 import re
 import sys
+from collections import Counter
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 DATA = ROOT / "tools/compatibility/matrix.json"
@@ -10,6 +11,9 @@ DOC = ROOT / "docs/compatibility.md"
 RELEASE = ROOT / "tools/compatibility/release-testing.json"
 WEB_RESULTS = ROOT / "tools/compatibility/web-results"
 AD_RESULTS = ROOT / "tools/compatibility/ad-results"
+APPLE_RESULTS = ROOT / "tools/compatibility/apple-results"
+APPLE_PLATFORM = "iOS, iPadOS, tvOS"
+APPLE_COLUMN = "iOS / iPadOS / tvOS"
 AD_BROWSERS = {
     "chromium": "Playwright Chromium",
     "chrome": "Google Chrome",
@@ -259,7 +263,36 @@ def load_ad_evidence(directory, column="Web"):
     return {row: sorted(row_links) for row, row_links in links.items()}
 
 
-def render_document(data, web_evidence=None, ad_evidence=None, desktop_ad_evidence=None):
+def load_apple_evidence(directory):
+    import results
+
+    try:
+        reports = results.load_results(directory, {APPLE_PLATFORM})
+    except results.ResultError as error:
+        raise MatrixError(str(error)) from error
+    links = {}
+    features = {*results.PROGRESSIVE_FEATURES.values(), *results.PROTOCOL_FEATURES.values()}
+    for report in reports:
+        device = report["environment"].get("device")
+        system = report["environment"].get("os")
+        if (report["suite"] != "stream" or not matches(device, r"(?:iPhone|iPad)[A-Za-z0-9 ()-]*")
+                or not matches(system, r"[0-9]+(?:\.[0-9]+)+")):
+            raise MatrixError(f"{directory}: expected an iPhone or iPad simulator stream report")
+        counts = Counter()
+        for case in report["cases"]:
+            feature = case.get("feature")
+            if not case["id"].startswith("conformance.apple_playback.") or (
+                    feature is not None and feature not in features):
+                raise MatrixError(f"{directory}: invalid Apple playback case {case['id']!r}")
+            if case["status"] == "passed" and feature is not None:
+                counts[feature] += 1
+        for feature, count in counts.items():
+            label = f"{device} simulator {system}, {count} passed"
+            links.setdefault(feature, set()).add(f"[{label}]({report['run']['url']})")
+    return {feature: sorted(row_links) for feature, row_links in links.items()}
+
+
+def render_document(data, web_evidence=None, ad_evidence=None, desktop_ad_evidence=None, apple_evidence=None):
     validate(data)
     evidence = data["evidence"]
     lines = [
@@ -294,6 +327,8 @@ def render_document(data, web_evidence=None, ad_evidence=None, desktop_ad_eviden
                             cell = "<br>".join([cell, *ad_evidence.get(row[0], [])])
                     if column == "Desktop" and table["title"] == "Ads" and desktop_ad_evidence:
                         cell = "<br>".join([cell, *desktop_ad_evidence.get(row[0], [])])
+                    if column == APPLE_COLUMN and table["title"] == "Sources and protocols" and apple_evidence:
+                        cell = "<br>".join([cell, *apple_evidence.get(row[0], [])])
                 cells.append(cell)
             out_rows.append(cells)
         lines.extend([markdown_table(table["columns"], out_rows), ""])
@@ -328,7 +363,7 @@ def render_release(data):
 def render():
     data = load()
     document = render_document(data, load_web_evidence(WEB_RESULTS), load_ad_evidence(AD_RESULTS),
-                               load_ad_evidence(AD_RESULTS, "Desktop"))
+                               load_ad_evidence(AD_RESULTS, "Desktop"), load_apple_evidence(APPLE_RESULTS))
     return {DOC: document, RELEASE: render_release(data)}
 
 
