@@ -99,6 +99,7 @@ final class PlaybackSession {
         var updated = report
         updated.read(player)
         statistics = try? player.statistics
+        updated.usesSampleBuffers = statistics?.unstableDebug.playbackPath == .pipeline
         publish(updated)
     }
 

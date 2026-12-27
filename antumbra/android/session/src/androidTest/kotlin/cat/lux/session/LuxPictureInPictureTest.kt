@@ -151,6 +151,43 @@ class LuxPictureInPictureTest {
     }
 
     @Test
+    fun leavingTheApplicationEntersWithTheAspectRatioWhenAutoEntryIsOn() {
+        withController { _, pictureInPicture ->
+            onMain {
+                target.play()
+                pictureInPicture.aspectRatio = Rational(4, 3)
+            }
+
+            leaveTheApplication()
+
+            val entered = TestActivity.modes.next()
+            assertTrue(entered.first)
+            assertEquals(4.0 / 3.0, entered.second, 0.2)
+            assertTrue(pictureInPicture.isActive.value)
+        }
+    }
+
+    @Test
+    fun leavingTheApplicationStaysOutWhenAutoEntryIsOff() {
+        target.settings[LuxSettings.UI_PIP_AUTO_ENTER.name] = false
+        withController { activity, pictureInPicture ->
+            onMain {
+                target.play()
+                pictureInPicture.refresh()
+            }
+
+            leaveTheApplication()
+
+            TestActivity.stops.awaitValue(activity)
+            onMain {
+                assertFalse(activity.isInPictureInPictureMode)
+                assertEquals(0, activity.entryRequests)
+            }
+            assertTrue(TestActivity.modes.isEmpty())
+        }
+    }
+
+    @Test
     fun theSettingTurnsItOff() {
         target.settings[LuxSettings.UI_PIP_ENABLED.name] = false
         withController { activity, pictureInPicture ->
