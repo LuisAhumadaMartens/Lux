@@ -29,8 +29,9 @@ jobs:
 
 
 class MainFailuresTest(unittest.TestCase):
-    def job(self, name, conclusion="failure"):
-        return {"name": name, "conclusion": conclusion}
+    def job(self, name, conclusion="failure", failed_step="Run tests"):
+        steps = [{"name": failed_step, "conclusion": "failure"}] if failed_step else []
+        return {"name": name, "conclusion": conclusion, "steps": steps}
 
     def test_maps_shared_failures_to_job_ids(self):
         shared = [self.job("WebAssembly builds and loader smoke"),
@@ -57,6 +58,15 @@ class MainFailuresTest(unittest.TestCase):
         known = [self.job("Documentation site / Build and check the site")]
         pr = known + [self.job("Documentation site / Build the playback engine", "cancelled")]
         self.assertEqual(shared_failures(job_patterns(WORKFLOW), known, pr), [])
+
+    def test_new_step_failure_in_the_same_job_remains_blocking(self):
+        main = [self.job("WebAssembly builds and loader smoke")]
+        pr = [self.job("WebAssembly builds and loader smoke", failed_step="Build")]
+        self.assertEqual(shared_failures(job_patterns(WORKFLOW), main, pr), [])
+
+    def test_failure_without_a_failed_step_remains_blocking(self):
+        jobs = [self.job("WebAssembly builds and loader smoke", failed_step=None)]
+        self.assertEqual(shared_failures(job_patterns(WORKFLOW), jobs, jobs), [])
 
     def test_build_and_fuzz_jobs_do_not_overlap(self):
         jobs = [self.job("Linux x64 Clang 21 libFuzzer smoke")]

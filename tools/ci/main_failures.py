@@ -4,6 +4,7 @@ import re
 import sys
 import urllib.request
 
+
 def job_names(text):
     names = {}
     current = None
@@ -48,16 +49,22 @@ def job_patterns(text):
     return jobs
 
 
+def failure_signature(job):
+    return job["name"], tuple(step["name"] for step in job.get("steps", ())
+                              if step["conclusion"] == "failure")
+
+
 def shared_failures(patterns, main_jobs, pr_jobs):
-    main_failures = {job["name"] for job in main_jobs if job["conclusion"] == "failure"}
+    main_failures = {failure_signature(job) for job in main_jobs
+                     if job["conclusion"] == "failure"}
     shared = []
     for job_id, names in patterns.items():
         jobs = [job for job in pr_jobs if any(name.fullmatch(job["name"]) for name in names)]
-        failed = [job["name"] for job in jobs if job["conclusion"] == "failure"]
+        failed = [failure_signature(job) for job in jobs if job["conclusion"] == "failure"]
         if not failed or any(job["conclusion"] not in ("success", "skipped", "failure")
                              for job in jobs):
             continue
-        if main_failures.issuperset(failed):
+        if all(steps for _, steps in failed) and main_failures.issuperset(failed):
             shared.append(job_id)
     return sorted(shared)
 
