@@ -351,9 +351,7 @@ std::shared_ptr<const Period> Freeze(Period period) {
 }
 
 bool Equivalent(const Presentation& a, const Presentation& b) {
-  if (a.type != b.type || a.duration != b.duration || a.hls != b.hls ||
-      a.hls_strict_date_ranges != b.hls_strict_date_ranges ||
-      a.dash_extension != b.dash_extension ||
+  if (a.type != b.type || a.duration != b.duration ||
       a.periods.size() != b.periods.size() ||
       a.ad_breaks.size() != b.ad_breaks.size()) {
     return false;
