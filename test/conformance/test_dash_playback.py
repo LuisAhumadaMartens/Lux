@@ -1,7 +1,12 @@
+import argparse
+import contextlib
+import io
 import json
 import pathlib
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -121,6 +126,50 @@ class VerifyLivePlaybackTest(unittest.TestCase):
     def test_rejects_port_starvation(self):
         with self.assertRaisesRegex(evidence_playback.HarnessError, "reported starved"):
             self.verify(events=[{"t": 999_000_000, "kind": "player_state", "state": "starved"}])
+
+
+class KeptRunTest(unittest.TestCase):
+    def play(self, output, lines):
+        options = argparse.Namespace(
+            output=output, live_periods=False, remote_start=None, duration=1.0,
+            audio_only=True, player="lux-cli")
+
+        def run_player(command, console, timeout):
+            log = pathlib.Path(command[command.index("--evidence") + 1])
+            log.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+            console.write_text("the player output\n", encoding="utf-8")
+            return None
+
+        with mock.patch.object(dash_playback, "run_player", run_player):
+            with contextlib.redirect_stderr(io.StringIO()):
+                dash_playback.play(options, "http://example.invalid/stream.mpd")
+
+    def test_keeps_the_log_and_output_of_a_failed_run(self):
+        header = {"schema": 1, "kind": "header", "producer": "umbra"}
+        with tempfile.TemporaryDirectory() as directory:
+            kept = pathlib.Path(directory) / "dash.stream"
+            with self.assertRaisesRegex(evidence_playback.HarnessError, "did not end"):
+                self.play(kept, [header])
+            self.assertEqual((kept / "lux-cli.log").read_text(encoding="utf-8"),
+                             "the player output\n")
+            self.assertEqual(json.loads((kept / "log.jsonl").read_text(encoding="utf-8")), header)
+
+    def test_replaces_the_files_of_the_previous_run(self):
+        with tempfile.TemporaryDirectory() as directory:
+            kept = pathlib.Path(directory)
+            (kept / "log.jsonl").write_text("stale", encoding="utf-8")
+
+            def fail_without_writing(command, console, timeout):
+                return "lux-cli exited with status 1"
+
+            options = argparse.Namespace(
+                output=kept, live_periods=False, remote_start=None, duration=1.0,
+                audio_only=True, player="lux-cli")
+            with mock.patch.object(dash_playback, "run_player", fail_without_writing):
+                with self.assertRaisesRegex(evidence_playback.HarnessError, "status 1"):
+                    with contextlib.redirect_stderr(io.StringIO()):
+                        dash_playback.play(options, "http://example.invalid/stream.mpd")
+            self.assertFalse((kept / "log.jsonl").exists())
 
 
 if __name__ == "__main__":
