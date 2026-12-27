@@ -578,5 +578,63 @@ TEST_F(PlayerUrlTextTrackTest, ANewLoadRemovesTheStreamsTextTracks) {
   EXPECT_EQ(removals_, 2);
 }
 
+TEST_F(PlayerUrlTest, TheUrlPlayerRefusesServerGuidedAndClientSideBreaks) {
+  if (!kHonoured) {
+    GTEST_SKIP() << "playback.path is an Apple setting";
+  }
+  Create();
+  Prefer("avplayer");
+  Load(std::string(kHlsUrl));
+  ASSERT_EQ(port_.UrlPlayers().Created(), 1U);
+  Do([this] {
+    EXPECT_FALSE(player_->SetServerGuidedAdBreaks(
+        {{.id = "guided", .content_start = 10.0, .duration = 5.0}}));
+    EXPECT_FALSE(
+        player_->SetClientSideAdBreaks({{.id = "pre", .content_start = 0.0}}));
+    EXPECT_FALSE(player_->SetStitchedAdBreaks(
+        {{.id = "table", .start = 10.0, .duration = 5.0}}));
+    EXPECT_TRUE(player_->ad_breaks().empty());
+    EXPECT_FALSE(player_->error().has_value());
+  });
+}
+
+TEST_F(PlayerUrlTest, StitchedBreaksPlayOnTheUrlPlayer) {
+  if (!kHonoured) {
+    GTEST_SKIP() << "playback.path is an Apple setting";
+  }
+  Create();
+  Prefer("avplayer");
+  Load(std::string(kHlsUrl));
+  ASSERT_EQ(port_.UrlPlayers().Created(), 1U);
+  Do([this] {
+    EXPECT_TRUE(player_->SetStitchedAdBreaks(
+        {{.id = "table", .start = 10.0, .duration = 5.0}}));
+    EXPECT_FALSE(player_->SetServerGuidedAdBreaks(
+        {{.id = "guided", .content_start = 10.0, .duration = 5.0}}));
+    EXPECT_EQ(player_->ad_breaks().size(), 1U);
+  });
+}
+
+TEST_F(PlayerUrlTest, ServerGuidedBreaksOnTheUrlPlayerFailTheLoadUnderFail) {
+  if (!kHonoured) {
+    GTEST_SKIP() << "playback.path is an Apple setting";
+  }
+  Create();
+  Prefer("avplayer");
+  Set("ads.unsupported_model", std::string("fail"));
+  Load(std::string(kHlsUrl));
+  ASSERT_EQ(port_.UrlPlayers().Created(), 1U);
+  Do([this] {
+    EXPECT_FALSE(player_->SetServerGuidedAdBreaks(
+        {{.id = "guided", .content_start = 10.0, .duration = 5.0}}));
+  });
+  Dispatch();
+  ASSERT_TRUE(player_->error().has_value());
+  EXPECT_EQ(player_->error()->detail().code,
+            base::ErrorCode::kAdModelUnavailable);
+  EXPECT_EQ(player_->error()->detail().context.at("abandoned"),
+            "server_guided:playback_path");
+}
+
 }
 }

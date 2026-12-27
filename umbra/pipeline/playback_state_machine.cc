@@ -916,6 +916,14 @@ void PlaybackStateMachine::FailDecryption(base::ErrorDetail detail) {
   FailFatal(std::move(detail));
 }
 
+void PlaybackStateMachine::FailPlayback(base::ErrorDetail detail) {
+  assert(sequence_.CalledOnValidSequence());
+  if (shut_down_) {
+    return;
+  }
+  FailFatal(std::move(detail));
+}
+
 void PlaybackStateMachine::BeginLoad() {
   AbortAndReset();
   holds_protected_samples_ = false;

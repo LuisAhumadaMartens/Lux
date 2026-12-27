@@ -1424,6 +1424,73 @@ TEST_F(PlayerTest, ProviderAdTimeMappingWithoutStitchedBreaks) {
   });
 }
 
+TEST_F(PlayerTest, AMappingIsRefusedOnALoadCommittedToAnotherModel) {
+  Create();
+  SetSrc("https://example.test/stitched.m3u8", 200000);
+  Open();
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("ads.seek.play_skipped_breaks", std::string("none"))
+                     .has_value());
+    ASSERT_TRUE(player_->SetServerGuidedAdBreaks(
+        {{.id = "guided", .content_start = 10.0, .duration = 20.0}}));
+    EXPECT_FALSE(
+        player_->SetAdTimeMapping(std::make_shared<FixedOffsetMapping>()));
+    EXPECT_TRUE(player_->set_current_time(5.0));
+    EXPECT_DOUBLE_EQ(player_->content_time(), 5.0);
+    EXPECT_TRUE(player_->SetAdTimeMapping(nullptr));
+  });
+  SetSrc("https://example.test/stitched.m3u8", 200000);
+  Open();
+  Do([&] {
+    EXPECT_TRUE(
+        player_->SetAdTimeMapping(std::make_shared<FixedOffsetMapping>()));
+    EXPECT_FALSE(player_->SetServerGuidedAdBreaks(
+        {{.id = "guided", .content_start = 10.0, .duration = 20.0}}));
+    EXPECT_TRUE(player_->SetStitchedAdBreaks(
+        {{.id = "table", .start = 10.0, .duration = 5.0}}));
+  });
+}
+
+TEST_F(PlayerTest, ASignalOfADisabledModelCommitsTheLoadToNone) {
+  Create();
+  Do([&] {
+    ASSERT_FALSE(player_->settings().Set("ads.enabled", false).has_value());
+  });
+  SetSrc("https://example.test/a.mp4", 200000);
+  Open();
+  Do([&] {
+    EXPECT_FALSE(
+        player_->SetClientSideAdBreaks({{.id = "pre", .content_start = 0.0}}));
+    EXPECT_FALSE(player_->SetStitchedAdBreaks(
+        {{.id = "table", .start = 10.0, .duration = 5.0}}));
+    EXPECT_TRUE(player_->ad_breaks().empty());
+    EXPECT_FALSE(player_->error().has_value());
+  });
+}
+
+TEST_F(PlayerTest, AnUnsupportedFirstSignalFailsTheLoadUnderFail) {
+  Create();
+  Do([&] {
+    ASSERT_FALSE(player_->settings().Set("ads.enabled", false).has_value());
+    ASSERT_FALSE(player_->settings()
+                     .Set("ads.unsupported_model", std::string("fail"))
+                     .has_value());
+  });
+  SetSrc("https://example.test/a.mp4", 200000);
+  Open();
+  Do([&] {
+    EXPECT_FALSE(
+        player_->SetClientSideAdBreaks({{.id = "pre", .content_start = 0.0}}));
+  });
+  Dispatch();
+  ASSERT_TRUE(player_->error().has_value());
+  EXPECT_EQ(player_->error()->detail().code,
+            base::ErrorCode::kAdModelUnavailable);
+  EXPECT_EQ(player_->error()->detail().context.at("abandoned"),
+            "client_side:disabled");
+}
+
 TEST_F(PlayerTest, InvalidProviderBreaksAndTimesAreIgnored) {
   Create();
   SetSrc("https://example.test/stitched.m3u8", 200000);

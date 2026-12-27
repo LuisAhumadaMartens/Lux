@@ -45,6 +45,7 @@
 #include "penumbra/interface/url_player.h"
 #include "penumbra/interface/url_player_types.h"
 #include "umbra/ads/ad_clock.h"
+#include "umbra/ads/ad_model_selection.h"
 #include "umbra/ads/ad_timeline.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
@@ -1123,6 +1124,8 @@ class Player::Impl {
     stitched_restrictions_.clear();
     server_guided_restrictions_.clear();
     pending_restrictions_.clear();
+    load_path_.reset();
+    ad_decision_.reset();
     RestoreRestrictedRate();
     machine_.HoldLiveCatchUp(false);
     played_breaks_.clear();
@@ -1156,6 +1159,10 @@ class Player::Impl {
     machine_.SetEnqueueAhead(penumbra::TimeDelta::FromMilliseconds(
         settings.Get(settings::kPlaybackEnqueueAheadMs)));
     ConfigureDecryption(settings);
+    ad_unsupported_fails_ = settings.Get(settings::kAdsUnsupportedModel) ==
+                            settings::AdsUnsupportedModel::kFail;
+    ad_switches_ = {.client_side = settings.Get(settings::kAdsEnabled),
+                    .server_guided = true};
     if (!src_set_) {
       ReportPlaybackPath(std::nullopt);
       machine_.Load(nullptr);
@@ -1168,9 +1175,72 @@ class Player::Impl {
     }
     const auto max_mpd_bytes =
         static_cast<std::size_t>(settings.Get(settings::kDashMpdMaxBytes));
+    load_path_ = pipeline::PlaybackPathChoice::kPipeline;
     machine_.Load(
         [this, max_mpd_bytes] { return ResolveSource(max_mpd_bytes); });
     url_text_tracks_.Clear();
+  }
+
+  bool CommitAdSignal(ads::AdModel model) {
+    if (!load_path_.has_value()) {
+      return true;
+    }
+    if (ad_decision_.has_value()) {
+      return ad_decision_->model == model;
+    }
+    std::optional<ads::AdModelCause> unsupported;
+    if (*load_path_ == pipeline::PlaybackPathChoice::kUrlPlayer &&
+        (model == ads::AdModel::kServerGuided ||
+         model == ads::AdModel::kClientSide)) {
+      unsupported = ads::AdModelCause::kPlaybackPath;
+    }
+    const std::array candidates = {
+        ads::AdModelCandidate{.model = model,
+                              .kind = ads::AdModelCandidateKind::kSignal,
+                              .unsupported = unsupported}};
+    ad_decision_ = ads::SelectAdModel(candidates, ad_switches_);
+    ReportAdModelDecision(*ad_decision_);
+    if (ad_decision_->reason == ads::AdModelReason::kUnsupported &&
+        ad_unsupported_fails_) {
+      machine_.FailPlayback(AdModelUnavailable(*ad_decision_));
+    }
+    return ad_decision_->model == model;
+  }
+
+  static base::ErrorDetail AdModelUnavailable(
+      const ads::AdModelDecision& decision) {
+    std::string abandoned;
+    for (const ads::AbandonedAdModel& candidate : decision.abandoned) {
+      if (!abandoned.empty()) {
+        abandoned += ',';
+      }
+      absl::StrAppend(&abandoned, ads::AdModelName(candidate.model), ":",
+                      ads::AdModelCauseName(candidate.cause));
+    }
+    return base::ErrorDetail(base::ErrorCode::kAdModelUnavailable,
+                             base::ErrorCategory::kAds,
+                             base::ErrorSeverity::kFatal, false,
+                             {{"abandoned", std::move(abandoned)}}, nullptr);
+  }
+
+  void ReportAdModelDecision(const ads::AdModelDecision& decision) const {
+    std::map<std::string, std::string> fields = {
+        {"model", std::string(ads::AdModelName(decision.model))},
+        {"reason", std::string(ads::AdModelReasonName(decision.reason))}};
+    if (!decision.abandoned.empty()) {
+      fields.emplace(
+          "abandoned_model",
+          std::string(ads::AdModelName(decision.abandoned.front().model)));
+      fields.emplace(
+          "abandoned_cause",
+          std::string(ads::AdModelCauseName(decision.abandoned.front().cause)));
+    }
+    Log(TraceCategory::kAds, LogLevel::kInfo, "ad model committed",
+        std::move(fields));
+  }
+
+  [[nodiscard]] bool OnUrlPlayer() const {
+    return load_path_ == pipeline::PlaybackPathChoice::kUrlPlayer;
   }
 
   void ConfigureDecryption(const settings::Snapshot& settings) {
@@ -1300,6 +1370,7 @@ class Player::Impl {
     }
     const auto& decision = std::get<pipeline::PlaybackPathDecision>(result);
     ReportPlaybackPath(decision);
+    load_path_ = decision.path;
     if (decision.path != pipeline::PlaybackPathChoice::kUrlPlayer) {
       return false;
     }
@@ -1955,6 +2026,9 @@ class Player::Impl {
     if (!ads::AdTimeline::FromStreamBreaks(converted).ok()) {
       return false;
     }
+    if (!converted.empty() && !CommitAdSignal(ads::AdModel::kStitched)) {
+      return false;
+    }
     const double before = Duration();
     stitched_breaks_ = std::move(converted);
     stitched_restrictions_ = std::move(restrictions);
@@ -1997,6 +2071,10 @@ class Player::Impl {
     if (!ads::AdTimeline::FromContentBreaks(converted).ok()) {
       return false;
     }
+    if (!converted.empty() &&
+        (!CommitAdSignal(ads::AdModel::kServerGuided) || OnUrlPlayer())) {
+      return false;
+    }
     const double before = Duration();
     server_guided_breaks_ = std::move(converted);
     server_guided_restrictions_ = std::move(restrictions);
@@ -2017,6 +2095,9 @@ class Player::Impl {
           !ids.insert(ad_break.id).second) {
         return false;
       }
+    }
+    if (!breaks.empty() && !CommitAdSignal(ads::AdModel::kClientSide)) {
+      return false;
     }
     std::vector<ClientSideAdBreak> sorted = breaks;
     std::ranges::stable_sort(sorted, {}, &ClientSideAdBreak::content_start);
@@ -2115,13 +2196,16 @@ class Player::Impl {
     return clock;
   }
 
-  void SetAdTimeMapping(std::shared_ptr<const AdTimeMapping> mapping) {
+  bool SetAdTimeMapping(std::shared_ptr<const AdTimeMapping> mapping) {
     if (mapping == nullptr) {
       provider_mapping_.reset();
+    } else if (!CommitAdSignal(ads::AdModel::kStitched)) {
+      return false;
     } else {
       provider_mapping_.emplace(std::move(mapping));
     }
     ReconcileAdBreakState();
+    return true;
   }
 
   AdBreakInfo PublicBreak(const ads::TimelineBreak& ad_break) const {
@@ -3315,6 +3399,10 @@ class Player::Impl {
   };
   std::optional<LinearBreak> linear_break_;
   std::optional<PublicTimeMapping> provider_mapping_;
+  std::optional<pipeline::PlaybackPathChoice> load_path_;
+  std::optional<ads::AdModelDecision> ad_decision_;
+  ads::AdModelSwitches ad_switches_;
+  bool ad_unsupported_fails_ = false;
   struct Snapback {
     std::vector<ads::TimelineBreak> breaks;
     penumbra::MediaTime resume;
@@ -3591,8 +3679,8 @@ bool Player::CanSkipAdBreak() const {
 
 bool Player::SkipAdBreak() { return impl_->SkipAdBreak(); }
 
-void Player::SetAdTimeMapping(std::shared_ptr<const AdTimeMapping> mapping) {
-  impl_->SetAdTimeMapping(std::move(mapping));
+bool Player::SetAdTimeMapping(std::shared_ptr<const AdTimeMapping> mapping) {
+  return impl_->SetAdTimeMapping(std::move(mapping));
 }
 
 bool Player::is_at_live_edge() const { return impl_->Machine().IsAtLiveEdge(); }

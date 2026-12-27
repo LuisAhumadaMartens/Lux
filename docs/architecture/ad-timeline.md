@@ -179,8 +179,9 @@ turns into a `ContentBreak` (an absent offset replaces the break's own length
 of content, and 0 inserts it). The player builds the table with
 `FromContentBreaks` and an `AdClock` with `kServerGuided`, so `currentTime`,
 `duration`, `seekable` and the state on each event are content time, and a
-seek converts the content target to stream time with `kAfterBreak`. Setting
-breaks of one model replaces those of the other, and the player fires
+seek converts the content target to stream time with `kAfterBreak`. The
+first breaks or mapping of a load commit it to one model (ADR-0086), so the
+setters of the other models then return false, and the player fires
 `durationchange` when the content duration changes. The C ABI exposes it as
 `lux_player_set_server_guided_ad_breaks()` and JavaScript as
 `setServerGuidedAdBreaks()`, and Swift as `setServerGuidedAdBreaks(_:)` with
@@ -194,7 +195,7 @@ through its `ContentController`, pauses and resumes the content and applies the
 seek policy. While it plays a break it calls `ReportClientSideAdBreak()` with
 the break and the time into it, and `EndClientSideAdBreak()` when it finishes,
 so `current_ad_break()` and `current_ad_break_time()` answer for every ad model.
-Setting breaks of one model replaces those of the others. The C ABI exposes
+Once a load has committed to a model, breaks of the others are refused. The C ABI exposes
 the three calls as `lux_player_set_client_side_ad_breaks()`,
 `lux_player_report_client_side_ad_break()` and
 `lux_player_end_client_side_ad_break()`, and JavaScript as

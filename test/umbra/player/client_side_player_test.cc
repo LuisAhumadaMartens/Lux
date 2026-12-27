@@ -37,7 +37,7 @@ constexpr double kPostRoll = std::numeric_limits<double>::infinity();
 
 class ClientSidePlayerTest : public PlayerFixture {
  protected:
-  void Start(const std::string& policy = "none") {
+  void Start(const std::string& policy = "none", bool with_breaks = true) {
     Create();
     SetSrc("https://example.test/content.m3u8", 120000);
     source_->description.seekable_on_resume = true;
@@ -49,7 +49,9 @@ class ClientSidePlayerTest : public PlayerFixture {
       ASSERT_FALSE(player_->settings()
                        .Set("ads.seek.play_skipped_breaks", policy)
                        .has_value());
-      ASSERT_TRUE(player_->SetClientSideAdBreaks(Breaks()));
+      if (with_breaks) {
+        ASSERT_TRUE(player_->SetClientSideAdBreaks(Breaks()));
+      }
     });
   }
 
@@ -702,8 +704,8 @@ TEST_F(ClientSidePlayerTest, SettingBreaksEndsThePlayingBreak) {
   });
 }
 
-TEST_F(ClientSidePlayerTest, ClientSideBreaksReplaceTheOtherModels) {
-  Start();
+TEST_F(ClientSidePlayerTest, ClientSideBreaksAreRefusedOnALoadOfAnotherModel) {
+  Start("none", false);
   Do([&] {
     ASSERT_TRUE(player_->SetServerGuidedAdBreaks({{.id = "guided",
                                                    .content_start = 10.0,
@@ -711,15 +713,32 @@ TEST_F(ClientSidePlayerTest, ClientSideBreaksReplaceTheOtherModels) {
                                                    .resume_offset = 0.0}}));
     ASSERT_EQ(player_->ad_breaks().size(), 1U);
     EXPECT_DOUBLE_EQ(player_->duration(), 100.0);
-    ASSERT_TRUE(player_->SetClientSideAdBreaks(Breaks()));
-    EXPECT_EQ(player_->ad_breaks().size(), 3U);
-    EXPECT_DOUBLE_EQ(player_->duration(), 120.0);
-    ASSERT_TRUE(player_->ReportClientSideAdBreak("mid", 2.0));
-    ASSERT_TRUE(player_->SetStitchedAdBreaks(
+    EXPECT_FALSE(player_->SetClientSideAdBreaks(Breaks()));
+    EXPECT_FALSE(player_->ReportClientSideAdBreak("mid", 2.0));
+    EXPECT_FALSE(player_->SetStitchedAdBreaks(
         {{.id = "stitched", .start = 50.0, .duration = 5.0}}));
     ASSERT_EQ(player_->ad_breaks().size(), 1U);
-    EXPECT_EQ(player_->ad_breaks().front().id, "stitched");
-    EXPECT_FALSE(player_->current_ad_break().has_value());
+    EXPECT_EQ(player_->ad_breaks().front().id, "guided");
+    EXPECT_DOUBLE_EQ(player_->duration(), 100.0);
+  });
+}
+
+TEST_F(ClientSidePlayerTest, AClientSideLoadRefusesTheOtherModels) {
+  Start();
+  Do([&] {
+    ASSERT_TRUE(player_->SetClientSideAdBreaks(Breaks()));
+    EXPECT_EQ(player_->ad_breaks().size(), 3U);
+    EXPECT_FALSE(player_->SetStitchedAdBreaks(
+        {{.id = "stitched", .start = 50.0, .duration = 5.0}}));
+    EXPECT_FALSE(player_->SetServerGuidedAdBreaks({{.id = "guided",
+                                                    .content_start = 10.0,
+                                                    .duration = 20.0,
+                                                    .resume_offset = 0.0}}));
+    EXPECT_EQ(player_->ad_breaks().size(), 3U);
+    EXPECT_TRUE(player_->SetClientSideAdBreaks({}));
+    EXPECT_TRUE(player_->ad_breaks().empty());
+    EXPECT_TRUE(player_->SetClientSideAdBreaks(Breaks()));
+    EXPECT_EQ(player_->ad_breaks().size(), 3U);
   });
 }
 
