@@ -1350,6 +1350,35 @@ test(`${browserName} updates the fullscreen control when its mode setting change
   }
 });
 
+test(`${browserName} updates fullscreen availability when the primary pointer changes`, { skip: skipDesktop }, async () => {
+  const { page, failures, close } = await openEngine({}, "/mse/hls-fmp4.m3u8", disableFullscreen, {
+    contextOptions: { viewport: { width: 500, height: 800 }, screen: { width: 500, height: 800 } },
+    preparePage: (page) => page.addInitScript(() => {
+      const matchMedia = window.matchMedia.bind(window);
+      const pointer = new EventTarget();
+      pointer.matches = false;
+      window.matchMedia = (query) => query === "(pointer: coarse)" ? pointer : matchMedia(query);
+      globalThis.setCoarsePointer = (matches) => {
+        pointer.matches = matches;
+        pointer.dispatchEvent(new Event("change"));
+      };
+    }),
+  });
+  try {
+    await ready(page);
+    const fullscreen = page.locator("lux-player [data-control=fullscreen]");
+    await fullscreen.waitFor({ state: "hidden" });
+    await page.evaluate(() => globalThis.setCoarsePointer(true));
+    assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), "pseudo");
+    await fullscreen.waitFor({ state: "visible", timeout: 5000 });
+    await page.evaluate(() => globalThis.setCoarsePointer(false));
+    await fullscreen.waitFor({ state: "hidden", timeout: 5000 });
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
 test(`${browserName} grows a TV player sized by its ratio to hold its wrapped controls`, { skip: skipDesktop }, async () => {
   const { page, failures, close } = await openEngine({ "ui.spatial_navigation": "on" },
     "/hls/master.m3u8", undefined, { width: 500 });

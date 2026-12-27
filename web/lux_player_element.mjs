@@ -1054,6 +1054,7 @@ export class LuxPlayerElement extends HTMLElement {
   #environmentWatch = null;
   #environmentListener = () => {
     this.#reportEnvironment();
+    this.#reportFullscreenAvailability();
     this.#glass?.refresh();
   };
   #frameListener = (event) => this.#applyFrame(event.detail);
@@ -1751,7 +1752,7 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     const queries = typeof globalThis.matchMedia === "function"
-      ? CONTEXT_QUERIES.map((query) => globalThis.matchMedia(query))
+      ? [...CONTEXT_QUERIES, "(pointer: coarse)"].map((query) => globalThis.matchMedia(query))
       : [];
     for (const query of queries) {
       query.addEventListener("change", this.#environmentListener);
