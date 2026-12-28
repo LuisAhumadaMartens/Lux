@@ -343,8 +343,10 @@ std::optional<MediaTime> AudioRing::TruncateFrom(MediaTime from) noexcept {
   if (!from.is_finite() || head <= tail) {
     return std::nullopt;
   }
-  auto cut = static_cast<int64_t>(head);
-  int64_t end = cut;
+  const auto read = static_cast<int64_t>(tail);
+  const auto written = static_cast<int64_t>(head);
+  int64_t cut = written;
+  int64_t end = written;
   for (uint64_t index = segment_head; index > 0; --index) {
     const Located segment = SegmentAt(index - 1);
     if (!segment.valid || segment.media_us == kUnknownSegmentTime ||
@@ -361,14 +363,14 @@ std::optional<MediaTime> AudioRing::TruncateFrom(MediaTime from) noexcept {
       break;
     }
     cut = segment.start_frame + kept;
-    if (kept > 0 || segment.start_frame <= static_cast<int64_t>(tail)) {
+    if (kept > 0 || segment.start_frame <= read) {
       break;
     }
     end = segment.start_frame;
   }
   const auto reader_margin = static_cast<int64_t>(sample_rate_ / 2);
-  cut = std::max(cut, static_cast<int64_t>(tail) + reader_margin);
-  if (cut >= static_cast<int64_t>(head)) {
+  cut = std::max(cut, read + reader_margin);
+  if (cut >= written) {
     return std::nullopt;
   }
   uint64_t retained = segment_head;

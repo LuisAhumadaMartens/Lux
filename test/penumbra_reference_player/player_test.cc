@@ -252,7 +252,7 @@ class SyntheticDecoder final : public Decoder {
       return absl::FailedPreconditionError("missing end grant");
     }
     granted_ = false;
-    const auto released = Release(0);
+    auto released = Release(0);
     if (!released.ok()) {
       return released;
     }
