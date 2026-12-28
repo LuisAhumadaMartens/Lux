@@ -221,6 +221,7 @@
       "phase": "idle",
       "spinner": false,
       "error": null,
+      "warning": null,
       "chrome_visible": true,
       "ad": {
         "active": false,

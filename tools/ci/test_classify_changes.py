@@ -116,18 +116,19 @@ class ClassifyChangesTest(unittest.TestCase):
                 self.assertEqual(self.decisions()["ambient_fill"], "true")
 
     def test_desktop_pressure_changes_select_the_reader_checks(self):
-        for path, expected in (
-                ("penumbra/desktop/video/ambient_conditions.cc", "true"),
-                ("penumbra/desktop/internal_include/penumbra/desktop/video/ambient_fill.h", "true"),
-                ("test/desktop_pressure/CMakeLists.txt", "true"),
-                ("test/desktop_pressure/ambient_conditions_test.cc", "true"),
-                ("penumbra/desktop/video/ambient_conditions_mac.mm", "false"),
-                ("docs/architecture/desktop-ui.md", "false")):
+        for path, expected, native in (
+                ("penumbra/desktop/video/ambient_conditions.cc", "true", "true"),
+                ("penumbra/desktop/internal_include/penumbra/desktop/video/ambient_fill.h", "true",
+                 "true"),
+                ("test/desktop_pressure/CMakeLists.txt", "true", "true"),
+                ("test/desktop_pressure/ambient_conditions_test.cc", "true", "true"),
+                ("penumbra/desktop/video/ambient_conditions_mac.mm", "false", "true"),
+                ("docs/architecture/desktop-ui.md", "false", "false")):
             with self.subTest(path=path), mock.patch.object(
                     classify_changes, "changed_files", return_value=[path]):
                 decisions = self.decisions()
                 self.assertEqual(decisions["desktop_pressure"], expected)
-                self.assertEqual(decisions["gcc"], expected)
+                self.assertEqual(decisions["gcc"], native)
 
     def test_literal_unicode_and_newline_documentation_paths(self):
         names = [
@@ -182,7 +183,8 @@ class ClassifyChangesTest(unittest.TestCase):
                      "penumbra/desktop/video/shaders/ui.frag.hlsl",
                      "penumbra/desktop/video/shaders/generated/ui.frag.msl",
                      "antumbra/apps/lux-cli/settings_index.h.in", "cmake/LuxTargetOptions.cmake",
-                     ".github/workflows/ci.yml"):
+                     ".github/workflows/ci.yml", "CMakeLists.txt", "test/umbra/CMakeLists.txt",
+                     "CMakePresets.json", "vcpkg.json", "penumbra/apple/player_view.mm"):
             with self.subTest(path=path), mock.patch.object(
                     classify_changes, "changed_files", return_value=[path]):
                 self.assertEqual(self.decisions()["gcc"], "true")
@@ -444,6 +446,8 @@ class ClassifyChangesTest(unittest.TestCase):
                 ("umbra/base/status.h", True),
                 ("penumbra/protocol/flv.cc", True),
                 ("test/umbra/demux/demux_benchmark.cc", True),
+                ("test/umbra/theme/embedded_theme_benchmark.cc", True),
+                ("themes/classic.luxc", True),
                 ("perf/budgets.yaml", True),
                 ("tools/perf/instruction_count.py", True),
                 ("settings/schema/abr.toml", True),

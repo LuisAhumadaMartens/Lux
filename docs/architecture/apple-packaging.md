@@ -75,7 +75,7 @@ full native engine sanitizer coverage. The workflow shares slice build products 
 cache. It restores the vcpkg binary cache but does not save it for the configured events.
 
 Simulators cannot validate hardware decode, Picture in Picture, AirPlay, or FairPlay. Those require the device
-testing in #216. See [Protection for main](../process.md#protection-for-main) for the checks to verify before
+testing in #216. See [Protection for `main` and `staging`](../process.md#protection-for-main-and-staging) for the checks to verify before
 requiring `apple-ok` in the branch ruleset.
 
 The Apple build selects only the manifest's core dependencies: Abseil, SheenBidi and libunibreak. It does not

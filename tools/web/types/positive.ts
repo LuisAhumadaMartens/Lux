@@ -20,7 +20,7 @@ import { defineLuxPlayer } from "../../../web/lux_player_element.mjs";
 import type { LuxPlayerElement } from "../../../web/lux_player_element.mjs";
 import { formatMessage, uiString } from "../../../web/ui_format.mjs";
 import { LuxUi, LuxUiEffect, LuxUiIntent, LuxUiSection, LuxUiSlot } from "../../../web/lux_ui.mjs";
-import type { LuxUiAspectRatio, LuxUiEffectDetail, LuxUiFrame, LuxUiModesSection, LuxUiSectionName, LuxUiSizeSectionData } from "../../../web/lux_ui.mjs";
+import type { LuxUiAspectRatio, LuxUiEffectDetail, LuxUiFrame, LuxUiModesSection, LuxUiSectionName, LuxUiSizeSectionData, LuxUiWarning } from "../../../web/lux_ui.mjs";
 import { LuxCaptions } from "../../../web/lux_captions.mjs";
 import { IMA_DAI_SDK_URL, LuxImaDaiError, LuxImaDaiStream, loadImaDaiSdk } from "../../../web/lux_ima_dai.mjs";
 import type { LuxImaDaiCuePoint, LuxImaDaiLoadedStream, LuxImaDaiSeekPlan } from "../../../web/lux_ima_dai.mjs";
@@ -265,6 +265,11 @@ ui.addEventListener("frame", (event) => {
     void fillMode;
     const fillColor: string | undefined = modes.video_fill_color;
     void fillColor;
+    const warning: LuxUiWarning | null | undefined = modes.warning;
+    const severity: "recoverable" | "degraded" | "fatal" | undefined = warning?.severity;
+    void severity;
+    const presented: number = warning?.sequence ?? 0;
+    void presented;
   }
 });
 const sectionName: LuxUiSectionName = "seek_bar";

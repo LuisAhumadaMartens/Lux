@@ -1,13 +1,10 @@
 package cat.lux.session
 
-import android.content.ComponentName
 import android.content.Context
 import android.os.Looper
 import android.view.KeyEvent
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
-import androidx.media3.session.MediaController
-import androidx.media3.session.SessionToken
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -27,12 +24,6 @@ import org.junit.runner.RunWith
 class LuxMediaSessionTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
-    private fun connect(token: SessionToken): MediaController =
-        MediaController.Builder(context, token)
-            .setApplicationLooper(Looper.getMainLooper())
-            .buildAsync()
-            .get(TIMEOUT_SECONDS, TimeUnit.SECONDS)
-
     private fun awaitPaused(player: LuxPlayer, paused: Boolean) {
         runBlocking {
             withTimeout(TimeUnit.SECONDS.toMillis(TIMEOUT_SECONDS)) {
@@ -47,7 +38,7 @@ class LuxMediaSessionTest {
             val player = onMain { LuxPlayer() }
             val media = onMain { LuxMediaSession(context, player, id = "native") }
             try {
-                val controller = connect(media.session.token)
+                val controller = connect(context, media.session.token)
                 onMain { controller.play() }
                 awaitPaused(player, false)
                 onMain { controller.pause() }
@@ -123,29 +114,6 @@ class LuxMediaSessionTest {
             assertEquals(1.0, target.playbackState.value.volume, 0.0)
         } finally {
             onMain { media.close() }
-        }
-    }
-
-    @Test
-    fun removingTheTaskStopsAServiceWithoutBackgroundPlayback() {
-        ActivityScenario.launch(TestActivity::class.java).use {
-            val token = SessionToken(context, ComponentName(context, TestPlaybackService::class.java))
-            val controller = connect(token)
-            try {
-                val service = TestPlaybackService.services.next()
-                onMain { controller.play() }
-                service.target.calls.awaitValue("play")
-
-                onMain {
-                    service.target.settings[LuxSettings.UI_NOW_PLAYING_ENABLED.name] = false
-                    service.mediaSession?.refresh()
-                    service.onTaskRemoved(null)
-                }
-
-                service.target.calls.awaitValue("pause")
-            } finally {
-                onMain { controller.release() }
-            }
         }
     }
 }
