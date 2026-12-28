@@ -1142,6 +1142,89 @@ TEST_F(WebCodecsPortTest, ARefusedAudibleStartHoldsTheClockUntilOneIsAllowed) {
   EXPECT_EQ(recorder_->Errors().size(), 1U);
 }
 
+TEST_F(WebCodecsPortTest, AudioStillQueuedForOutputIsNotStarvation) {
+  auto player = CreatePlayer({VorbisAudio()}, std::nullopt, true);
+  ASSERT_TRUE(player.ok()) << player.status();
+  const auto codec = Codec(StreamType::kAudio);
+  const auto audio = frame_output_->Audio().front();
+  Run([&] {
+    codec->sink->OnConfigured(codec->configuration);
+    EXPECT_TRUE((*player)->SetPlaybackRate(1.0).ok());
+  });
+  constexpr int kPackets = 16;
+  const std::vector<float> pcm(static_cast<size_t>(kAudioPacketFrames) * 2,
+                               0.25F);
+  for (int i = 0; i < kPackets; ++i) {
+    const int64_t timestamp = i * kPacketMicros;
+    const auto packet = Packet(kAudioTrack, timestamp);
+    Run([&] {
+      ASSERT_TRUE(
+          (*player)
+              ->WriteSamples(kTicket, kAudioTrack, std::span(&packet, 1))
+              .ok());
+    });
+    Run([&] {
+      codec->sink->OnAudioData({
+          .configuration = codec->configuration,
+          .timestamp_us = timestamp,
+          .frame_count = kAudioPacketFrames,
+          .sample_rate = kSampleRate,
+          .channel_count = 2,
+          .planes = pcm,
+      });
+      codec->decode_queue_size = 0;
+      codec->sink->OnDequeue(codec->configuration, 0);
+    });
+  }
+  ASSERT_EQ(recorder_->Count(PlayerState::kPresenting), 1U);
+
+  const auto step = absl::Microseconds(kPacketMicros);
+  const auto demand = [&](int64_t queued) {
+    audio->has_pending_frames = queued > 0;
+    audio->context_time_s = absl::ToDoubleSeconds(clock_);
+    Run([&] {
+      audio->sink->OnDemand({.epoch = 0,
+                             .frames_wanted = kSampleRate,
+                             .frames_queued = queued,
+                             .context_time_s = audio->context_time_s,
+                             .output_delay_s = 0});
+    });
+  };
+  MediaTime position = MediaTime::Zero();
+  const auto advance = [&](absl::Duration elapsed) {
+    clock_ += elapsed;
+    environment_.FastForwardBy(elapsed);
+    Run([&] {
+      const auto snapshot = (*player)->GetSnapshot();
+      ASSERT_TRUE(snapshot.ok()) << snapshot.status();
+      position = snapshot->media_time;
+    });
+  };
+
+  demand(0);
+  ASSERT_EQ(audio->writes.size(), 1U);
+  ASSERT_EQ(audio->writes.back().second.size(), pcm.size() * kPackets);
+  audio->has_pending_frames = true;
+  advance(step);
+  EXPECT_EQ(recorder_->Count(PlayerState::kStarved), 0U);
+
+  const MediaTime queued_position = position;
+  demand(kAudioPacketFrames);
+  advance(step);
+  EXPECT_GT(position, queued_position);
+  EXPECT_EQ(recorder_->Count(PlayerState::kStarved), 0U);
+  EXPECT_EQ(audio->writes.size(), 1U);
+
+  advance(step * kPackets);
+  EXPECT_GE(position, MediaTime::FromMicroseconds(kPackets * kPacketMicros));
+  EXPECT_EQ(recorder_->Count(PlayerState::kStarved), 0U);
+
+  demand(0);
+  advance(step);
+  EXPECT_EQ(recorder_->Count(PlayerState::kStarved), 1U);
+  EXPECT_THAT(recorder_->Errors(), IsEmpty());
+}
+
 TEST_F(WebCodecsPortTest, ASeekAndAFlushDiscardTheWorkletQueue) {
   auto player = CreatePlayer({Vp8Video(), VorbisAudio()});
   ASSERT_TRUE(player.ok()) << player.status();
