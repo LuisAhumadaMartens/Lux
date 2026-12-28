@@ -288,10 +288,19 @@ One test per addressing scheme runs offline:
 
 The generated presentations are served from a loopback server that answers range requests. The published DASH-IF
 vectors `dashif-testvector-segmentbase`, `dashif-testvector-segmenttemplate-number`,
-`dashif-testvector-segmenttimeline` and `dashif-testvector-multi-period` are played for a window of a few seconds
-by tests of the same name. They stream from the publisher, carry the `network` label and skip with exit 77 unless
+`dashif-testvector-segmenttimeline` and `dashif-testvector-multi-period` play from the start to the natural end
+in tests of the same name. They stream from the publisher, carry the `network` label and skip with exit 77 unless
 `LUX_RUN_REMOTE_DASH_PLAYBACK=1` is set. DASH-IF publishes no `SegmentList` vector in the manifest, so the generated
 presentation is the only `SegmentList` check.
+
+The scheduled or manually dispatched Linux job retains one JUnit result per vector. Each VOD test checks
+continuous timed output at the applicable sinks, rejects seeks, playback errors and lost evidence, and requires
+an `ended` event at the expected duration. The two-period case checks that both sinks present before and after
+the period boundary at 250 seconds.
+
+The CI step plays the four vectors together, which takes about 11 minutes. To do the same locally, pass
+`--parallel 4` to `ctest`. A machine too busy to keep up drops late frames or lets a sink run dry, and either one
+fails the test.
 
 The same scheduled desktop conformance step plays
 `conformance.dash_playback.dashif-livesim2-testpic-2s-multi-period-live` for just over six minutes.

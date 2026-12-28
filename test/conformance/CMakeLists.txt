@@ -114,20 +114,20 @@ if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
       PROPERTIES FIXTURES_REQUIRED "conformance.asset.${_id}" TIMEOUT 90)
   endforeach()
 
-  function(lux_add_remote_dash_test id start duration)
+  function(lux_add_remote_dash_test id duration)
     lux_add_test(NAME "conformance.dash_playback.${id}"
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/dash_playback.py"
         "${_assets}" "$<TARGET_FILE:lux-cli>" "${id}"
-        --remote-start "${start}" --duration "${duration}" ${ARGN}
+        --remote --duration "${duration}" ${ARGN}
         --output "${CMAKE_CURRENT_BINARY_DIR}/evidence-runs/dash.${id}"
       LABELS conformance network
-      PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 90)
+      PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 750)
   endfunction()
 
-  lux_add_remote_dash_test(dashif-testvector-segmentbase 645 653.781333 --audio-only)
-  lux_add_remote_dash_test(dashif-testvector-segmenttemplate-number 586 594)
-  lux_add_remote_dash_test(dashif-testvector-segmenttimeline 586 594)
-  lux_add_remote_dash_test(dashif-testvector-multi-period 586 594)
+  lux_add_remote_dash_test(dashif-testvector-segmentbase 653.781333 --audio-only)
+  lux_add_remote_dash_test(dashif-testvector-segmenttemplate-number 594)
+  lux_add_remote_dash_test(dashif-testvector-segmenttimeline 594)
+  lux_add_remote_dash_test(dashif-testvector-multi-period 594 --boundary-us 250000000)
   set(_live_id dashif-livesim2-testpic-2s-multi-period-live)
   lux_add_test(NAME "conformance.dash_playback.${_live_id}"
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/dash_playback.py"
