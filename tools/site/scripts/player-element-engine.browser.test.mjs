@@ -3212,14 +3212,16 @@ test("a flash and beep clip on the WebCodecs path passes the A/V sync analyser w
     assert.deepEqual(failures, []);
     assert.ok(run.frames.length > 0 && run.windows.length > 0 && run.offset !== null, summary);
     if (run.tickRate < minimumTickRate) {
-      t.diagnostic(`display refreshes below ${minimumTickRate} Hz, so late flash frames are dropped by design and the analyser is not enforced ${summary}`);
+      t.diagnostic(summary);
+      t.skip(`analyser not enforced: the display refreshes at ${run.tickRate.toFixed(1)} Hz, below ${minimumTickRate} Hz, `
+        + "where late flash frames are dropped by design");
       return;
     }
     assert.ok(run.clockSpread !== null && run.clockSpread <= maximumClockSpreadMs, summary);
     const directory = await mkdtemp(join(tmpdir(), "lux-webcodecs-av-sync-"));
     try {
       const capture = join(directory, "capture.json");
-      const report = join(directory, "report.json");
+      const report = process.env.LUX_AV_SYNC_REPORT ?? join(directory, "report.json");
       await writeFile(capture, JSON.stringify({
         schema: 1,
         metadata: {
