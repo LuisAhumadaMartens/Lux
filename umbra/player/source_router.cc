@@ -43,7 +43,9 @@
 #include "umbra/demux/fallback_policy.h"
 #include "umbra/fetch/backoff.h"
 #include "umbra/fetch/error_classifier.h"
+#include "umbra/manifest/dash_live.h"
 #include "umbra/manifest/dash_mpd_parser.h"
+#include "umbra/manifest/hls_live.h"
 #include "umbra/manifest/hls_parser.h"
 #include "umbra/manifest/ids.h"
 #include "umbra/manifest/presentation.h"
@@ -1218,6 +1220,9 @@ class RoutedSource final : public pipeline::SampleSource {
         return;
       }
       pipeline::AdaptiveSourceConfig config;
+      config.parse_playlist_index = manifest::ParseHlsMediaPlaylistIndex;
+      config.create_hls_refresher = manifest::HlsMediaPlaylistRefresher::Create;
+      config.create_dash_refresher = manifest::CreateDashMpdRefresher;
       const std::string response_url = data_source_->Info().final_url;
       AddManifestTextTracks(
           *presentation, presentation->hls.has_value() && !response_url.empty()
