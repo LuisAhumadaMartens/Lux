@@ -1,11 +1,15 @@
 #include "umbra/demux/mkv_tracks.h"
 
+#include <absl/status/status.h>
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <string>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/stream_info.h"
@@ -13,6 +17,56 @@
 
 namespace umbra::demux {
 namespace {
+
+constexpr std::array<std::uint8_t, 24> kAlacPrivate{
+    0x00, 0x00, 0x10, 0x00, 0x00, 0x10, 0x28, 0x0A, 0x0E, 0x01, 0x00, 0x00,
+    0x00, 0x00, 0x20, 0x04, 0x00, 0x0B, 0xB8, 0x00, 0x00, 0x00, 0xBB, 0x80,
+};
+
+TEST(MkvTrackConfigTest, NormalisesRawAndWrappedAlacCodecPrivate) {
+  std::vector<std::uint8_t> payload(4, 0);
+  payload.insert(payload.end(), kAlacPrivate.begin(), kAlacPrivate.end());
+  std::vector<std::uint8_t> atom{0, 0, 0, 36, 'a', 'l', 'a', 'c'};
+  atom.insert(atom.end(), payload.begin(), payload.end());
+  const std::vector<std::uint8_t> raw(kAlacPrivate.begin(), kAlacPrivate.end());
+
+  for (const auto& private_data : {raw, payload, atom}) {
+    SCOPED_TRACE(private_data.size());
+    MkvTrack track;
+    track.number = 2;
+    track.type = kTrackTypeAudio;
+    track.codec_id = "A_ALAC";
+    track.codec_private = private_data;
+
+    const auto config =
+        BuildTrackConfig(track, penumbra::Rational::Of(1, 1000));
+
+    ASSERT_TRUE(config.ok()) << config.status();
+    ASSERT_TRUE(config->has_value());
+    const penumbra::StreamInfo& stream = (*config)->stream;
+    EXPECT_EQ(stream.codec, penumbra::CodecId::kAlac);
+    EXPECT_EQ(stream.codec_string, "alac");
+    EXPECT_TRUE(std::ranges::equal(stream.codec_config.span(), payload));
+    const auto* audio = std::get_if<penumbra::AudioInfo>(&stream.format);
+    ASSERT_NE(audio, nullptr);
+    EXPECT_EQ(audio->sample_rate, 48000);
+    EXPECT_EQ(audio->channel_count, 1);
+    EXPECT_EQ(audio->sample_format, penumbra::SampleFormat::kS16);
+  }
+}
+
+TEST(MkvTrackConfigTest, RejectsTruncatedAlacCodecPrivate) {
+  MkvTrack track;
+  track.number = 2;
+  track.type = kTrackTypeAudio;
+  track.codec_id = "A_ALAC";
+  track.codec_private.assign(kAlacPrivate.begin(), kAlacPrivate.end());
+  track.codec_private.pop_back();
+
+  const auto config = BuildTrackConfig(track, penumbra::Rational::Of(1, 1000));
+
+  EXPECT_EQ(config.status().code(), absl::StatusCode::kDataLoss);
+}
 
 TEST(MkvTrackConfigTest, ExposesAssCodecPrivateAsTextTrackConfiguration) {
   MkvTrack track;

@@ -513,6 +513,13 @@ TEST_F(MsePlayerTest, ConfigurationChangeToAnotherTypeChangesTheBufferType) {
   source_.unsupported_types.insert(FakeMimeType(hevc.info));
   EXPECT_EQ(player_->WriteSamples(ticket_, kVideo, samples).code(),
             absl::StatusCode::kUnimplemented);
+  muxers_->MutableState().next_create =
+      absl::InvalidArgumentError("no codec configuration record");
+  EXPECT_EQ(player_->WriteSamples(ticket_, kVideo, samples).code(),
+            absl::StatusCode::kUnimplemented);
+  source_.unsupported_types.clear();
+  EXPECT_EQ(player_->WriteSamples(ticket_, kVideo, samples).code(),
+            absl::StatusCode::kInvalidArgument);
   muxers_->MutableState().next_create = absl::UnimplementedError("no muxer");
   EXPECT_EQ(player_->WriteSamples(ticket_, kVideo, samples).code(),
             absl::StatusCode::kUnimplemented);
@@ -524,7 +531,6 @@ TEST_F(MsePlayerTest, ConfigurationChangeToAnotherTypeChangesTheBufferType) {
   EXPECT_EQ(player_->WriteSamples(ticket_, kVideo, retyped).code(),
             absl::StatusCode::kInvalidArgument);
 
-  source_.unsupported_types.clear();
   EXPECT_TRUE(player_->WriteSamples(ticket_, kVideo, samples).ok());
   EXPECT_THAT(Commands(),
               ElementsAre("change_type:video/mp4; codecs=\"hvc1.1.6.L93.B0\"",
@@ -1700,7 +1706,7 @@ TEST_F(MsePlayerTest, ControlsAreValidatedAndForwarded) {
   EXPECT_EQ(player_->GetCurrentFrame(kVideo).status().code(),
             absl::StatusCode::kInvalidArgument);
   EXPECT_EQ(player_->WriteFragment(ticket_, kVideo, {}).code(),
-            absl::StatusCode::kFailedPrecondition);
+            absl::StatusCode::kInvalidArgument);
   EXPECT_THAT(Commands(), IsEmpty());
 }
 

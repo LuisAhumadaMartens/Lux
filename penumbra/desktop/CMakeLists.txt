@@ -126,6 +126,8 @@ target_link_libraries(penumbra_desktop_fallback
     absl::statusor
     Threads::Threads
   PRIVATE
+    umbra::codec
+    umbra::observability
     absl::strings)
 lux_target_options(penumbra_desktop_fallback)
 install(TARGETS penumbra_desktop_fallback EXPORT LuxTargets
@@ -434,8 +436,9 @@ if(LUX_BUILD_TESTS)
     "LUX_FALLBACK_FIXTURE_DIR=\"${PROJECT_SOURCE_DIR}/test/fixtures/fallback_demux\""
     "LUX_DEMUX_FIXTURE_DIR=\"${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures\"")
   target_link_libraries(ffmpeg_fallback_demuxer_test PRIVATE
-    penumbra::desktop_fallback umbra::demux umbra::settings absl::strings
+    penumbra::desktop_fallback umbra::demux umbra::observability umbra::settings absl::strings
     GTest::gmock GTest::gtest_main)
+  target_include_directories(ffmpeg_fallback_demuxer_test PRIVATE "${PROJECT_SOURCE_DIR}/test")
   lux_target_options(ffmpeg_fallback_demuxer_test)
   gtest_discover_tests(ffmpeg_fallback_demuxer_test
     TEST_PREFIX "ffmpeg_fallback_demuxer_test."

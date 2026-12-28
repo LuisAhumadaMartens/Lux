@@ -237,7 +237,7 @@ not evaluated fails.
 | C0 | The log has a header with a known schema, no `lost` record, and `port_attached` when port records are required. A log whose producer is `web` writes no `port_attached` and is not held to it | | Every run |
 | C1 | In a generation, the stamps of presented frames increase, and presented and dropped frames together cover every frame from the first to the last exactly once. A refused frame counts once, as dropped | Stamps | #104, #99 |
 | C2 | The frame count from the first generation to `ended` equals the expectation, less the allowed drops | Stamps or `pts_us` | #99 |
-| C3 | After an accurate seek, the first presented frame of the new ticket is the frame whose interval contains `target_us`. After a fast seek it is the frame at `resolved_us`, which is a key frame at most one group of pictures from `target_us`. A seek that a later seek replaced before any frame may present none; the last seek of a run must present one. In a log with `seeking` events, frames painted before `seeked` do not count unless none is painted after it, and every frame painted after it must be at or after the target, but for the old frames that `allow.old_frames_after_seeked` admits | Stamps, `seek`, `media_event` | #91 |
+| C3 | After an accurate seek, the first presented frame of the new ticket is the frame whose interval contains `target_us`. After a fast seek it is the frame at `resolved_us`, which is a key frame at most one group of pictures from `target_us`. A seek that a later seek replaced before any frame may present none; the last seek of a run must present one. In a browser log, frames painted before `seeked` do not count, and every frame painted after it must be at or after the target, but for the old frames that `allow.old_frames_after_seeked` admits | Stamps, `seek`, `media_event` | #91 |
 | C4 | Among the records of one kind, of `video_presented` and of `audio_rendered`, the ticket never decreases. No frame or span of a ticket below `K` has a time after the first `player_state` record of ticket `K` | | #91 (no stale frame) |
 | C5 | The presentation time of a frame agrees with its stamp: `pts_us` is the frame index times the frame duration plus the stream's offset, within half a frame | Stamps | #110, #115 |
 | C6 | Each frame was taken while the clock was inside its interval, within the lateness that the expectation allows | `clock_us` | #90 |
@@ -296,10 +296,10 @@ The video rules live in `tools/evidence/rules_video.py` and share the reader of 
   `seeking` media events, which a browser recorder writes, C3 counts only the frames of the ticket painted at or
   after the first `seeked` event between the seek and the next one, because WebKit keeps compositing the old frame
   while it seeks. The first of those frames is checked as above, and after an accurate seek every later one must also
-  be at or after the frame at the target. A seek with no `seeked` before the next seek counts as replaced. When no
-  frame of the ticket is painted after `seeked`, as happens after a paused seek whose target frame is painted just
-  before `seeked`, the frames painted before it count instead, provided the first of them passes the check above;
-  otherwise the seek counts as replaced.
+  be at or after the frame at the target. A seek with no `seeked` before the next seek counts as replaced.
+  In an Umbra log, an accurate seek can paint its target while paused before emitting `seeked`. If the ticket has
+  no frames at or after `seeked`, the frames between the seek and `seeked` count provided the first carries the
+  exact target stamp and the sink accepted it.
   `allow.old_frames_after_seeked` takes up to that many frames off the front of those frames when they continue,
   frame by frame, the last frame presented under an earlier ticket: the frames an engine still held for the old
   position. Every other frame is checked as before, and the message counts the frames that did not count.
@@ -478,8 +478,8 @@ seeks or rate changes is reproducible. `lux-cli --scenario <path>` and the brows
   `position_us` the first `timeupdate` at or beyond that `currentTime`.
 - **Actions.** `play`, `pause`, `seek` (`target_us`, `mode` of `accurate` or `fast`, and `from` of `zero` or
   `seekable_start`), `seek_to_live`, `rate` (`rate`), `select_audio` (`index`), `select_quality` (`index`, or
-  `"auto"`), `theme` (`id`), `wait` and `quit`.
-- `wait` does nothing. It lets one step wait for an event and the next for a time after it, as the random seek
+  `"auto"`), `theme` (`id`) and `quit`.
+- In `lux-cli`, `wait` lets one step wait for an event and the next for a time after it, as the random seek
   scenarios do: each seek waits 100 ms after the `seeked` of the seek before it.
 - A `seek` with `from` set to `seekable_start` adds `target_us` to the start of the first `seekable` range when the
   step runs, so a live scenario can seek into a window that moves; with no seekable range the step fails. `from`
