@@ -335,6 +335,15 @@ class PlaybackStateMachine::SourceReceiver final : public SampleSink {
     return machine->buffer_manager_.EffectiveForwardGoalMs();
   }
 
+  [[nodiscard]] std::optional<std::uint64_t> EffectiveByteBudget(
+      penumbra::StreamType type) override {
+    const PlaybackStateMachine* machine = Live();
+    if (machine == nullptr || machine->shut_down_) {
+      return std::nullopt;
+    }
+    return machine->buffer_manager_.BudgetFor(type);
+  }
+
   void OnOpened(SourceDescription description) override {
     if (PlaybackStateMachine* machine = Live()) {
       machine->OnSourceOpened(std::move(description));
