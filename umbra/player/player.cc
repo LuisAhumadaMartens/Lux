@@ -1234,11 +1234,14 @@ class Player::Impl {
     }
     const std::optional<StartupSeek> seek =
         std::exchange(startup_seek_, std::nullopt);
-    if (!seek.has_value() || machine_.GetError().has_value() ||
+    if (!seek.has_value() ||
         !machine_.DefaultStartPositionSeconds().has_value()) {
       return;
     }
     machine_.ClearDefaultStartPosition();
+    if (machine_.GetError().has_value()) {
+      return;
+    }
     static_cast<void>(seek->content_time ? SeekToContentTime(seek->seconds)
                                          : UserSeek(seek->seconds, seek->fast));
   }

@@ -1557,6 +1557,7 @@ TEST_F(PlayerTest, AStartupSeekIsDroppedWhenTheFirstSignalFailsTheLoad) {
   EXPECT_EQ(player_->error()->detail().code,
             base::ErrorCode::kAdModelUnavailable);
   EXPECT_TRUE(source_->requests.empty());
+  Do([&] { EXPECT_DOUBLE_EQ(player_->current_time(), 0.0); });
   SetSrc("https://example.test/next.mp4", 200000);
   Open();
   Do([&] {
