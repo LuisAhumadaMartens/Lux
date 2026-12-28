@@ -268,7 +268,7 @@ and any number of modifiers.
 | `network` | Needs an external network. Never gates a merge. Remote conformance streams get it automatically |
 | `slow` | Takes long enough that developers may skip it locally. Use it with `integration`, `golden` or `conformance` |
 | `quarantine` | Known flaky; see below |
-| `realtime` | Measures wall-clock timing, so a sanitizer's slowdown makes its result meaningless. The sanitizer presets exclude it; every other build runs it |
+| `realtime` | Measures wall-clock timing, so a sanitizer's slowdown makes its result meaningless. The sanitizer presets and pull request builds exclude it; pushes to `main`, the nightly run and the release checks run it |
 
 | Category label | Meaning |
 |----------------|---------|
