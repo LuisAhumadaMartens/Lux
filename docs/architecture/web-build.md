@@ -315,6 +315,10 @@ browser launch failure. The workflow uploads available results even when a test 
 failures retain Playwright traces with screenshots and DOM snapshots in `mse-desktop-traces` or
 `mse-android-traces`.
 
+When a playback wait times out, the failure message also prints the state of the media element, the Lux
+player, each `MediaSource` and `SourceBuffer`, and a log of their events. A one-second heartbeat in the
+log counts the animation frames, so a gap between heartbeats shows that the page's main thread stalled.
+
 Set `LUX_MSE_RESULT_DIR` with an explicit `LUX_BROWSER` when running
 `tools/site/scripts/player-element-engine.browser.test.mjs` locally to write the same report.
 Reviewed hosted reports supply the fixture links in the [compatibility matrix](../compatibility.md).

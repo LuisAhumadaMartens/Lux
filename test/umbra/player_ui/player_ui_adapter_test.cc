@@ -20,6 +20,7 @@
 #include "penumbra/interface/port_types.h"
 #include "player_fixture.h"
 #include "umbra/base/error_catalogue.h"
+#include "umbra/base/error_detail.h"
 #include "umbra/pipeline/live_timeline.h"
 #include "umbra/player/events.h"
 #include "umbra/player/media_error.h"
@@ -119,6 +120,7 @@ class EventProbe {
     Listen<player::ResizeEvent>(player, "resize", PlayerSignal::kResize);
     Listen<player::EndedEvent>(player, "ended", PlayerSignal::kEnded);
     Listen<player::ErrorEvent>(player, "error", PlayerSignal::kError);
+    Listen<player::WarningEvent>(player, "warning", PlayerSignal::kWarning);
     Listen<player::AudioTrackAddEvent>(player, "audio addtrack",
                                        PlayerSignal::kTracksChanged);
     Listen<player::AudioTrackRemoveEvent>(player, "audio removetrack",
@@ -389,6 +391,42 @@ TEST_F(PlayerUiAdapterSignalTest, ErrorReachesTheObserver) {
         player::test::DetailFor(base::ErrorCode::kNetworkAccessDenied));
   });
   ExpectForwarded("error", PlayerSignal::kError);
+}
+
+TEST_F(PlayerUiAdapterSignalTest, AWarningPreservesTheEventDetails) {
+  Observe();
+  ToPlaying();
+  Settle();
+  EXPECT_FALSE(Sample().warning.has_value());
+  Do([this] {
+    base::ErrorDetail detail =
+        player::test::DetailFor(base::ErrorCode::kSourceReadFailed);
+    detail.severity = base::ErrorSeverity::kDegraded;
+    detail.retryable = true;
+    source_->sink->OnSourceError(detail);
+  });
+  ExpectForwarded("warning", PlayerSignal::kWarning);
+  const auto warning = Sample().warning;
+  ASSERT_TRUE(warning.has_value());
+  EXPECT_EQ(warning->code, base::ErrorCode::kSourceReadFailed);
+  EXPECT_EQ(warning->severity, base::ErrorSeverity::kDegraded);
+  EXPECT_TRUE(warning->retryable);
+  EXPECT_FALSE(Sample().error.has_value());
+}
+
+TEST_F(PlayerUiAdapterSignalTest, ANewLoadForgetsTheWarning) {
+  Observe();
+  ToPlaying();
+  Settle();
+  Do([this] {
+    source_->sink->OnSourceError(
+        player::test::DetailFor(base::ErrorCode::kDecoderFallback));
+  });
+  Dispatch();
+  ASSERT_TRUE(Sample().warning.has_value());
+  Do([this] { player_->Load(); });
+  Dispatch();
+  EXPECT_FALSE(Sample().warning.has_value());
 }
 
 TEST_F(PlayerUiAdapterSignalTest, EmptiedReachesTheObserver) {
