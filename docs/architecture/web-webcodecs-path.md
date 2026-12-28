@@ -342,6 +342,9 @@ queue < low watermark ──demand{frames wanted, frames queued, context time}�
 - The sink can return fewer frames than requested. If the sink writes nothing, the driver posts an empty reply so the
   worklet can ask again on the next render quantum. The worklet plays silence for missing frames and reports the
   total underrun frames for the current epoch with each demand. The reference player observes short ring reads.
+- A short or empty ring read is not starvation while the driver still reports pending frames. The audio queued in the
+  worklet is output that has not run out, so the player keeps presenting and its clock keeps running until a demand
+  finds both the ring and the worklet's queue empty.
 - `Discard` (a seek or flush) empties the worklet's queue and starts a new demand epoch. Samples written for an old
   epoch are dropped by the worklet.
 - While paused, the worklet sends no new demands and fills its output with silence. It keeps queued samples and plays
