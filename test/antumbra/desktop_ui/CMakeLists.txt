@@ -82,6 +82,8 @@ target_compile_definitions(desktop_ui_golden_test PRIVATE
   LUX_UI_LAYOUT_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tools/design/fixtures"
   LUX_UI_CAPTION_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/captions"
   LUX_UI_FONT_COLLECTION="${PROJECT_SOURCE_DIR}/test/fuzz/caption_font_fuzzer/corpus/mixed_collection"
+  LUX_W3C_IMSC_DIR="${PROJECT_SOURCE_DIR}/test/umbra/text/imsc"
+  LUX_W3C_PNG_DIR="${PROJECT_SOURCE_DIR}/test/umbra/text/png"
   LUX_UI_ACTUAL_DIR="${CMAKE_CURRENT_BINARY_DIR}/actual"
   LUX_UI_ANIMATION_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/fixtures/theme_animation")
 target_link_libraries(desktop_ui_golden_test PRIVATE
