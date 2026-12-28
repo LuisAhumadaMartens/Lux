@@ -179,9 +179,11 @@ A damaged or truncated recording can have unreadable bytes inside the segment. W
 header that cannot be valid (an identifier longer than four bytes, a size longer than eight), an element that extends
 beyond its cluster or segment, an unknown size on an element that cannot have one, or an element above its buffering
 limit, it counts a resynchronisation (`MatroskaDemuxerStats::resyncs`), drops the rest of the cluster and scans
-forward for the next four-byte level-one identifier. The scan is bounded to 16 MiB; beyond that the file fails with
-`DataLoss`. Damage before the segment (in the EBML header) fails at once. Errors inside a buffered element, such as
-`Tracks`, are not resynchronised.
+forward for the next four-byte level-one identifier. If the scan reaches the end of input or exceeds 16 MiB, the
+demuxer reports `DataLoss`. It also reports truncation if the input ends at an element boundary inside a cluster
+or segment with bytes still due according to its declared size. The progressive player can then end at the last
+complete sample and issue a warning. Damage before the segment (in the EBML header) fails at once. Errors inside a
+buffered element, such as `Tracks`, are not resynchronised.
 
 ## Not supported
 

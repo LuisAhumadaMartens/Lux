@@ -163,10 +163,7 @@ MatroskaDemuxer::Advance MatroskaDemuxer::AdvanceResync() {
     if (!ended_) {
       return NeedMore(kMaxEbmlIdBytes - window);
     }
-    queue_.Discard(queue_.size());
-    next_element_ = queue_.StartOffset();
-    resyncing_ = false;
-    return FinishStream();
+    return codec::Corrupt("the file ends with unreadable data");
   }
   const std::vector<uint8_t> bytes = queue_.Peek(window);
   size_t found = bytes.size();
@@ -221,6 +218,10 @@ MatroskaDemuxer::Advance MatroskaDemuxer::AdvanceElements() {
     if (probing_element_.has_value()) {
       ResumeCluster();
       return Continue();
+    }
+    if ((in_cluster_ && cluster_end_ != kUnbounded) ||
+        (in_segment_ && segment_end_ != kUnbounded)) {
+      return Truncated();
     }
     return FinishStream();
   }
