@@ -397,6 +397,7 @@ TEST(ImscCorpusTest, CellResolutionDeterminesTheEffectiveFontSize) {
     const auto parsed = ParseTtml(source);
     ASSERT_TRUE(parsed.ok()) << parsed.status();
     ASSERT_EQ(parsed->text_cues.size(), 1U);
+    EXPECT_DOUBLE_EQ(parsed->text_cues.front().font_size_basis_height, 100.0);
     ASSERT_FALSE(parsed->text_cues.front().runs.empty());
     for (const auto& run : parsed->text_cues.front().runs) {
       EXPECT_NEAR(run.font_size, expected, 0.000001);

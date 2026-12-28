@@ -332,8 +332,8 @@ and the [W3C IMSC 1.1 displayAspectRatio vectors](https://github.com/w3c/imsc-te
 
 The [offline inventory](../../test/umbra/text/imsc/inventory.tsv) lists all 321 TTML vectors under
 `imsc1*/ttml` at W3C revision [`b7f88fee`](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224).
-It records 181 compared vectors and 140 exclusions. Each row gives the upstream path, coverage status and
-fixture disposition, followed by the reason for any exclusion. The `retained` disposition identifies 27 excluded
+It records 180 compared vectors and 141 exclusions. Each row gives the upstream path, coverage status and
+fixture disposition, followed by the reason for any exclusion. The `retained` disposition identifies 28 excluded
 vectors whose projections still cover part of the authored behaviour. For example, the aspect-ratio snapshots
 measure document-relative structure and image data. The authored comparison also requires placement in a video frame.
 Five additional rows identify Lux fixtures outside the W3C corpus.

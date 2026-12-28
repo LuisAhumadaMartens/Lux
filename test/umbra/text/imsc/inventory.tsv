@@ -164,7 +164,7 @@ imsc1/ttml/region/mutiple-regions-sequence-001.ttml	compared	projection
 imsc1/ttml/region/nested-region-001.ttml	excluded	none	The parser does not associate a span with its own region.
 imsc1/ttml/region/region-timing.ttml	compared	projection
 imsc1/ttml/showBackground/ShowBackground001.ttml	excluded	none	The projection omits always-visible region background during intervals without text.
-imsc1/ttml/showBackground/ShowBackground002.ttml	compared	projection
+imsc1/ttml/showBackground/ShowBackground002.ttml	excluded	retained	The projection omits region backgrounds during intervals without text, so it cannot distinguish whenActive from always.
 imsc1/ttml/space/space-preserve-001.ttml	compared	projection
 imsc1/ttml/span/Span001.ttml	compared	projection
 imsc1/ttml/span/Span002.ttml	compared	projection
