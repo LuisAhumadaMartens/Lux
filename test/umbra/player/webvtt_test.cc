@@ -260,7 +260,7 @@ TEST(WebVttTest, AppliesTheLineLimitToWvttPayload) {
       Box("vttc", Box("payl", line + 'a')), 1.0, 2.0, options);
   EXPECT_TRUE(rejected.cues.empty());
   ASSERT_EQ(rejected.warnings.size(), 1U);
-  EXPECT_EQ(rejected.warnings.front().message, "line exceeds configured limit");
+  EXPECT_EQ(rejected.warnings.front().reason, "line exceeds configured limit");
 }
 
 TEST(WebVttTest, EmptyWvttSampleProducesNoCue) {
