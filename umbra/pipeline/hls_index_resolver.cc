@@ -5,13 +5,11 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <utility>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "penumbra/interface/shared_bytes.h"
 #include "umbra/fetch/fetch_types.h"
-#include "umbra/manifest/hls_parser.h"
 #include "umbra/manifest/segment_index.h"
 
 namespace umbra::pipeline {
@@ -19,6 +17,8 @@ namespace {
 
 class HlsIndexResolver final : public fetch::IndexResolver {
  public:
+  explicit HlsIndexResolver(PlaylistIndexParser parser) : parser_(parser) {}
+
   absl::StatusOr<std::shared_ptr<const manifest::SegmentIndex>> ParseIndex(
       const manifest::IndexLocation& location, const std::string& url,
       const penumbra::SharedBytes& bytes,
@@ -33,23 +33,18 @@ class HlsIndexResolver final : public fetch::IndexResolver {
     const std::span<const std::uint8_t> data = bytes.span();
     const std::string_view text(reinterpret_cast<const char*>(data.data()),
                                 data.size());
-    auto playlist =
-        manifest::ParseHlsMediaPlaylist(text, {.base_uri = url,
-                                               .query_parameters = {},
-                                               .imported_variables = {},
-                                               .strict = false,
-                                               .warning_sink = {}});
-    if (!playlist.ok()) {
-      return playlist.status();
-    }
-    return std::move(playlist->index);
+    return parser_(text, url);
   }
+
+ private:
+  PlaylistIndexParser parser_;
 };
 
 }
 
-std::shared_ptr<fetch::IndexResolver> CreateHlsIndexResolver() {
-  return std::make_shared<HlsIndexResolver>();
+std::shared_ptr<fetch::IndexResolver> CreateHlsIndexResolver(
+    PlaylistIndexParser parser) {
+  return std::make_shared<HlsIndexResolver>(parser);
 }
 
 }

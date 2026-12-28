@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "penumbra/interface/player.h"
+#include "penumbra/interface/rational.h"
 
 namespace penumbra {
 
@@ -65,6 +66,14 @@ struct DisplayBox {
                                    const DisplayBox&) = default;
 };
 
+struct DisplayTiming {
+  Rational refresh_rate;
+  bool stable = false;
+
+  friend constexpr bool operator==(const DisplayTiming&,
+                                   const DisplayTiming&) = default;
+};
+
 class VideoSink {
  public:
   virtual ~VideoSink() = default;
@@ -80,6 +89,9 @@ class VideoSink {
   }
   [[nodiscard]] virtual FrameSampling GetFrameSampling() const {
     return FrameSampling::kNone;
+  }
+  [[nodiscard]] virtual DisplayTiming GetDisplayTiming() const {
+    return DisplayTiming{};
   }
 };
 
