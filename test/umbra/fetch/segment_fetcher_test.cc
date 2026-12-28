@@ -2684,6 +2684,26 @@ TEST(SegmentFetcherTest, ByteBudgetLimitsTheQueue) {
               ElementsAre(0, 1, 2, 3, 4));
 }
 
+TEST(SegmentFetcherTest, AFullByteBudgetHoldsAlreadyPlannedMedia) {
+  Fixture fixture;
+  fixture.Create();
+  fixture.Select(StreamKind::kVideo,
+                 MakeTrack("v1", StreamKind::kVideo,
+                           MakeIndex(IndexOptions().Count(2).NoInit())));
+  ASSERT_THAT(fixture.Log(), SizeIs(1));
+
+  fixture.policy->windows[0].byte_budget = 0;
+  fixture.Settle();
+  EXPECT_THAT(fixture.Log(), SizeIs(1));
+  EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo), ElementsAre(0));
+
+  fixture.policy->windows[0].byte_budget = 1;
+  fixture.Run([&] { fixture.fetcher->OnBufferChanged(); });
+  fixture.Settle();
+  EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo),
+              ElementsAre(0, 1));
+}
+
 TEST(SegmentFetcherTest, PrefetchBecomesMediaWhenDemandGrows) {
   Fixture fixture;
   FetchConfig config;

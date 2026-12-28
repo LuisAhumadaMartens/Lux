@@ -1900,6 +1900,9 @@ bool SegmentFetcher::Impl::PlanMedia(StreamKind kind, Stream& stream,
   }
   bool changed = false;
   const LoadWindow window = deps_.policy->WindowFor(kind);
+  if (window.byte_budget == 0) {
+    return false;
+  }
   const bool parts = PartsEnabled(kind, stream);
   if (!parts) {
     stream.cursor.reset();
@@ -2130,7 +2133,8 @@ SegmentFetcher::Impl::CollectCandidates() const {
     const LoadWindow window = deps_.policy->WindowFor(kind);
     for (size_t i = 0; i < stream.queue.size(); ++i) {
       const Item& item = stream.queue.at(i);
-      if (item.state != ItemState::kQueued) {
+      if (item.state != ItemState::kQueued ||
+          (item.kind == ItemKind::kMedia && window.byte_budget == 0)) {
         continue;
       }
       Candidate candidate;
