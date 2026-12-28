@@ -51,6 +51,22 @@ current presentation in place, including any restored fullscreen state.
 - The spinner, the error message, and during an ad break the pod position, the countdown and the ad controls.
 - A live region that speaks the announcements of the state machine.
 
+## Caption placement
+
+Pass a `captions` composable to `LuxPlayerView` to draw between the video and the controls. It receives the view’s
+`LuxCaptionLayoutState`. Pass this to `rememberLuxCaptionOffsets` with the measured home rectangles keyed by stable
+cue or region identifiers and the safe rectangle. All rectangles use pixels relative to the chrome viewport.
+Apply each returned pixel offset when drawing its group. Supply the
+caption document’s avoidance preference and the view’s reduced-motion preference. The chrome measures each
+visible surface, including individual items in the transparent ad band, and drops it when it leaves the view.
+A group whose home rectangle touches no visible UI keeps a zero offset. A collision moves a group at once, and
+any other move waits 100 ms, as [ADR-0087](../adr/0087-move-captions-around-visible-ui.md) specifies.
+
+With standalone `LuxPlayerChrome`, create a `LuxCaptionLayoutState` per view and pass it as `captionLayout`.
+A host registers visible badges or decorations in the same Compose layout tree with
+`Modifier.luxCaptionObstacle(layout)`.
+The built-in Compose caption painter is tracked in #192.
+
 ## Tokens
 
 Every colour, size, radius, font size and duration comes from the generated
@@ -73,6 +89,26 @@ Hardware keys, a TV remote and media keys reach the state machine under the key 
 [keyboard map](ui.md), so Android has no shortcut table of its own. The machine owns the focus target; the renderer
 draws a ring around it once a key has been used, and always in the TV layout. A tap on the picture shows or hides the
 controls. While touch exploration, such as TalkBack, is on, the controls are shown again whenever they hide.
+
+### Double-tap seek
+
+A second tap on the same half of the picture seeks one step: back on the left and forward on the right, in every text
+direction. The first tap still shows or hides the controls. The two taps have to be of one kind, finger or pointer,
+within the platform's double-tap time and distance. An open menu, an ad break and an error keep the tap.
+
+`LuxPlayerView`, and a `LuxChromeState` from `rememberLuxChromeState`, read two settings of the player at each tap:
+`ui.double_tap_seek.enabled`, the preference of the viewer, and `ui.double_tap_seek.devices`, the choice of the
+application. A `LuxChromeState` that the application builds itself uses their defaults. A finger matches `touch` on every
+device. The rest of the list matches the device, whatever pointer it uses:
+
+| Class | Device |
+|-------|--------|
+| `tv` | The TV layout of the `LuxUi`, or a television |
+| `desktop` | A device that declares itself a PC, such as a Chromebook, or has no touchscreen |
+| `tablet` | Any other device whose smallest width is at least 600 dp |
+| `phone` | Any other device |
+
+The width is that of the application's window configuration, so a tablet in a narrow split screen counts as a phone.
 
 The system back action closes an open menu. In the TV layout it also hides the controls while they show. Once they
 are hidden, the renderer leaves the action to the application.

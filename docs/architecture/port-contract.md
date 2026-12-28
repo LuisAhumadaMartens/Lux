@@ -18,7 +18,7 @@ installed header. The layering allowlist now checks the installed and internal d
 internal directory permits only standard headers, Abseil and Penumbra interface headers. Abseil links and
 internal include paths are build-only, never exported to installed consumers.
 
-`penumbra::kApiVersion` is **41**. Version 1 was the player, component and platform-hook contract. Version 2
+`penumbra::kApiVersion` is **45**. Version 1 was the player, component and platform-hook contract. Version 2
 (#84, #73, ADR-0026 and ADR-0027) replaced `ComponentFactory::CreateVideoDecoder` and `CreateAudioDecoder` with
 `GetDecoderCandidates` and `CreateDecoder`, added `PlayerConfig.decoder`, and added the HTTP transport and
 stream-provider interfaces below, whose new pure virtual methods on `Port` are source-incompatible.
@@ -54,7 +54,38 @@ of the key, and refuses a value it cannot honour with `kInvalidArgument`, so a v
 fails a load. A port that schedules decoded frames itself ignores the field. The conformance kit creates a player at
 both ends of the range.
 
-Version 41 (#2237) adds `VideoRotation` and `VideoInfo::rotation`, the quarter turn that a container asks for when it stores the picture on its side ([video rotation](#video-rotation)); the field defaults to no rotation, so a stream without one is drawn as before, and `DecodedVideoFrame::video_info` can carry the configuration of the packet that produced the picture.
+Version 41 (#1744) adds `EncodedSample::protected_content`. Umbra sets it on every sample that reached the pipeline
+encrypted, and it stays set when Umbra decrypts the sample itself and writes clear bytes without encryption metadata,
+which is how the desktop port plays ClearKey. Umbra also sets it on every sample it writes after the first encrypted
+one until the next load, so a clear period that follows protected media carries the mark, and so does the first
+sample given to a player that Umbra creates in the middle of a protected load. The field is false by default and a
+port that never reads pictures back ignores it. A port that can read them back treats its player as protected from
+the write of the first marked sample ([frame sampling](#frame-sampling)). The reference player does this for every
+port built on it, and the conformance kit writes a marked sample to every port with a texture output and expects
+`kNone` from then on.
+
+Version 42 (#2238, ADR-0085) adds `CodecId::kPcm` and `CodecId::kAlac`. A `kPcm` sample holds whole frames of interleaved little-endian samples in the format named by `AudioInfo::sample_format`, which is `kU8`, `kS16`, `kS32` or `kF32`; Umbra converts every other stored layout before the sample reaches the port, `codec_config` is empty and the codec string is `pcm-u8`, `pcm-s16`, `pcm-s32` or `pcm-f32`. A `kAlac` stream carries the payload of its `alac` box (four version and flag bytes and the 24-byte `ALACSpecificConfig`) in `codec_config`, and its codec string is `alac`. For `kPcm` the sample format, sample rate and channel count describe the encoded bytes and are part of the decoder configuration: a decoder that cannot follow a `config_change` naming another layout in place answers `kUnimplemented` from `WriteSamples` and is recreated. A port that decodes neither answers `supported = false` from `QueryDecoding`, and the progressive source then leaves the track out with a warning and plays the rest of the file; it decides once, when it opens.
+
+Version 43 (#2362, ADR-0024) adds `SyncSettings::keyframe_skip_lag_ms`, the value of
+`playback.sync.keyframe_skip_lag_ms`. A port that decodes video itself measures the lag of each decoded frame behind
+its clock while playing and, when it exceeds the threshold, discards encoded video samples up to the next keyframe
+while audio and its clock carry on ([keyframe skip](media-clock.md#keyframe-skip)); a lag equal to the threshold
+follows the late-frame policy. The default of 500 ms is the ADR-0024 threshold, and a port rejects a value below 1
+with `kInvalidArgument`. A port that hands samples to a platform renderer leaves catch-up to that renderer and
+ignores the field. The reference player does this for every port built on it.
+
+Version 44 (#2361, ADR-0024) adds `SyncMode`, `SyncFallbackReason`, `SyncSettings::mode`,
+`SyncSettings::resample_max_change_percent`, `SyncStatus`, `PlaybackSnapshot::sync` and, among the reference-player
+components, `DisplayTiming` with `VideoSink::GetDisplayTiming`. Umbra fills the two settings from `playback.sync.mode`
+and `playback.sync.resample_max_change_percent`. A player asked for display resample fits the content frame rate,
+times the playback rate, to the measured refresh rate of its video output and applies one ratio, within the limit, to
+the media clock and the audio converter, while the requested playback rate stays as set. Missing or unstable timing,
+content without a constant frame rate or no cadence within the limit returns it to audio master; the reason is in
+`PlaybackSnapshot::sync` and the port log, and the next eligible timing restores display resample
+([media clock](media-clock.md#display-resample)). The mode defaults to `kAudio` and the timing call reports no timing
+by default, so a port without measured display timing needs no code beyond following the wider structures.
+
+Version 45 (#2237) adds `VideoRotation` and `VideoInfo::rotation`, the quarter turn that a container asks for when it stores the picture on its side ([video rotation](#video-rotation)); the field defaults to no rotation, so a stream without one is drawn as before, and `DecodedVideoFrame::video_info` can carry the configuration of the packet that produced the picture.
 
 ## Common call contract
 
@@ -435,9 +466,16 @@ and a glass surface over the picture need ([ADR-0070](../adr/0070-size-the-playe
 | `kThrottled` | The picture can be read back at a low rate only. No port reports it until a device measurement allows it. |
 | `kNone` | The picture cannot be read back. This is the default, so a port that composites nothing needs no code. |
 
-- A load is protected when any of its streams declares an `encryption_scheme`. The reference player then reports
-  `kNone` whatever its video sink says, from the first protected frame, so no port can make protected pictures
-  sampleable by accident.
+- A load is protected when any of its streams declares an `encryption_scheme`, and from the write of the first
+  sample whose `protected_content` is set. The reference player then reports `kNone` whatever its video sink says
+  and sends its sinks the `kSolid` fill, so no port can make protected pictures sampleable by accident.
+- A stream that Umbra decrypts itself, which is how the desktop port plays ClearKey, reaches the port clear and
+  declares no scheme. Its samples carry `protected_content` instead. The reference player marks the frame queue of
+  every video track in the same `WriteSamples` call, before the sample reaches a decoder, and
+  `VideoFrameSource::HoldsProtectedFrames` answers true from then on for as long as the queue lives: a flush does
+  not clear it, and neither does a `Stop` that fails. A sink that composites reads the mark from the queue it takes
+  its frames from, so the mark belongs to the queued pictures and not to the load that Umbra is on
+  ([protected pictures](desktop-video.md#protected-pictures)).
 - The reference player takes the value from the first video sink, through `VideoSink::GetFrameSampling`. The
   desktop sink answers with `PresenterCapabilities::frame_sampling`, which every presenter sets to `kEveryFrame`
   unless it cannot read back the target. The web canvas sink answers `kEveryFrame`.
@@ -656,9 +694,11 @@ presentation. Direct players are allowed to return `kUnimplemented` from all com
 | `VideoFrameSource::TakeDueFrame` | Platform vsync thread; `noexcept` pull of at most one due frame for the supplied media time. Moves descriptor ownership, never pixels; empty means no frame due. No engine/port calls or task posting; the reference queue takes only its own short mutex, held to move descriptors. Generation filtering belongs to the source/reference player. |
 | `VideoFrameSource::TakeDueFrameAtCurrentTime` | Optional, presentation thread, `noexcept`. A pull with the ownership and return value of `TakeDueFrame`, for a sink that presents at once on a thread of its own. A source with a playback clock samples it while it holds the queue, so the frames and the time belong to the same seek, and ignores the fallback. The reference source reads rate, pause and audio corrections without advancing the published player position. The default forwards the sink's fallback media time to `TakeDueFrame`, so a source and a sink that do not use it need no change, and the contract version stays the same. It is the immediate case of the refresh deadline pull that ADR-0024 assigns to #90. |
 | `VideoFrameSource::TakeDueFrameAhead` | Optional, presentation thread, `noexcept`. `TakeDueFrameAtCurrentTime` for a sink that hands the frame to the platform a lead before it is shown: the source selects for its clock at now plus the lead and does not move the published position. The default ignores the lead. |
+| `VideoFrameSource::HoldsProtectedFrames` | Optional, any thread, `noexcept`, defaulted to false. Whether the frames of this source come from a protected load. The reference queue answers from an atomic and never goes back to false. A sink that can read pictures back asks after it takes the due frame and before it presents it, never before the take, and once more when it stops. The mark is set before the first marked sample reaches a decoder, so the answer that follows a take covers the frame taken, on whatever thread the sink presents. |
 | `VideoFrameSource::OnFrameRefused` | Optional, platform vsync thread, `noexcept`. A sink calls it for a frame that it took with `TakeDueFrame` and then could not present. The reference player's source records the frame as dropped (`refused`) for [playback evidence](playback-evidence.md) and otherwise ignores it. The default does nothing, so a source and a sink that do not record need no change, and the contract version stays the same. |
 | `VideoSink::SetVideoInfo` | Optional, defaulted to nothing. Control; the `VideoInfo` of the stream by value, before `Start` and again when a configuration change reaches presentation ([display settings](#display-settings)). The sink uses the frame rate for display rate matching. A frame with its own configuration supplies its sample aspect ratio and [rotation](#video-rotation). No return value: a sink that cannot use a value ignores it. Has no effect after `Stop`. |
 | `VideoSink::SetDisplaySettings` | Optional, defaulted to nothing. Control; a `DisplaySettings` by value, before `Start` and at every later change. No return value: the sink reports what it could honour with its display state. Has no effect after `Stop`. |
+| `VideoSink::GetDisplayTiming` | Optional, defaulted to no timing. Control; returns a `DisplayTiming` by value: the measured refresh rate of the display the sink presents on, as a rational, and whether that measurement is stable. A zero rate means no timing. The reference player reads it on every update of a session asked for display resample ([media clock](media-clock.md#display-resample)). A sink reports only measured timing, never a nominal mode rate. |
 | `VideoSink::SetBounds` | Control; value bounds/z-order applied in presentation order, nonnegative extent. Same extent errors as Player; composition policy is D-19/D-23. |
 | `VideoSink::GetFrameSampling` | Optional, defaulted to `kNone`. Control; answered from atomics and never blocks. Whether the picture that the sink presents can be read back for the current load ([frame sampling](#frame-sampling)). The reference player copies it into `PlaybackSnapshot::frame_sampling` unless a stream is protected. |
 | `VideoSink::GetDisplayBox` | Optional, defaulted to a zero box, so the contract version stays the same. Control; answered from atomics and never blocks. The box in pixels that the sink's video is fitted into (the drawable or the bounds of `SetBounds`, not the letterboxed rectangle), or zero by zero while unknown. The reference player copies it into `OutputConditions::display_width` and `display_height`. |

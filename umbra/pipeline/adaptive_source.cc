@@ -554,10 +554,16 @@ class FixedLoadPolicy final : public fetch::LoadPolicy {
  public:
   explicit FixedLoadPolicy(BufferManager::Config config) : config_(config) {}
 
+  void SetForwardGoalProvider(
+      std::function<std::optional<std::int64_t>()> provider) {
+    forward_goal_ = std::move(provider);
+  }
+
   [[nodiscard]] fetch::LoadWindow WindowFor(
       fetch::StreamKind kind) const override {
-    auto until = position_ +
-                 penumbra::TimeDelta::FromMilliseconds(config_.forward_goal_ms);
+    const auto goal = forward_goal_ ? forward_goal_() : std::nullopt;
+    auto until = position_ + penumbra::TimeDelta::FromMilliseconds(
+                                 goal.value_or(config_.forward_goal_ms));
     for (const auto& gap : gaps_.at(static_cast<size_t>(kind))) {
       if (until <= gap.start) {
         break;
@@ -622,6 +628,7 @@ class FixedLoadPolicy final : public fetch::LoadPolicy {
   };
   std::optional<int> startup_video_limit_;
   BufferManager::Config config_;
+  std::function<std::optional<std::int64_t>()> forward_goal_;
   penumbra::MediaTime position_ = penumbra::MediaTime::Zero();
   std::array<std::deque<Gap>, fetch::kStreamKindCount> gaps_;
 };
@@ -1157,7 +1164,10 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
 
   absl::Status StartHlsRefresher() {
     const std::weak_ptr<Impl> weak = weak_from_this();
-    auto refresher = manifest::HlsMediaPlaylistRefresher::Create(
+    if (config_.create_hls_refresher == nullptr) {
+      return absl::FailedPreconditionError("HLS playlist refresher is missing");
+    }
+    auto refresher = config_.create_hls_refresher(
         {.presentation = config_.presentation,
          .targets = HlsTargets(),
          .transport = config_.transport,
@@ -1716,6 +1726,12 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       }
     }
     fixed_policy_->Reset(fetch_position);
+    fixed_policy_->SetForwardGoalProvider([weak = weak_from_this()] {
+      const std::shared_ptr<Impl> owner = weak.lock();
+      return owner == nullptr || owner->sink_ == nullptr
+                 ? std::nullopt
+                 : owner->sink_->EffectiveForwardGoalMs();
+    });
     if (config_.fetch.cmcd.has_value()) {
       config_.fetch.cmcd->playback_state =
           [weak = weak_from_this()](fetch::StreamKind kind) {
@@ -1761,8 +1777,10 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       if (config_.presentation->protocol == manifest::Protocol::kDash) {
         dependencies.resolver = CreateDashIndexResolver();
       } else if (config_.presentation->type !=
-                 manifest::PresentationType::kDynamic) {
-        dependencies.resolver = CreateHlsIndexResolver();
+                     manifest::PresentationType::kDynamic &&
+                 config_.parse_playlist_index != nullptr) {
+        dependencies.resolver =
+            CreateHlsIndexResolver(config_.parse_playlist_index);
       }
     }
     auto created =
@@ -2128,7 +2146,11 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       return;
     }
     const std::weak_ptr<Impl> weak = weak_from_this();
-    auto refresher = manifest::DashMpdRefresher::Create(
+    if (config_.create_dash_refresher == nullptr) {
+      Fail(absl::FailedPreconditionError("DASH manifest refresher is missing"));
+      return;
+    }
+    auto refresher = config_.create_dash_refresher(
         {.presentation = dash_refresh_base_ != nullptr ? dash_refresh_base_
                                                        : config_.presentation,
          .manifest_url = config_.manifest_url,
@@ -6362,7 +6384,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   std::shared_ptr<fetch::RecoveryLadder> recovery_;
   std::shared_ptr<fetch::RecoveryTarget> recovery_target_;
   std::unique_ptr<fetch::SteeringClient> steering_client_;
-  std::unique_ptr<manifest::DashMpdRefresher> dash_refresher_;
+  std::unique_ptr<manifest::PresentationRefresher> dash_refresher_;
   std::unique_ptr<manifest::HlsMediaPlaylistRefresher> hls_refresher_;
   std::map<std::string, std::unique_ptr<fetch::ManifestLoadRecovery>>
       hls_playlist_recovery_;
@@ -6660,6 +6682,12 @@ bool AdaptiveSource::RestartTrack(penumbra::SeekTicket ticket,
 VideoReplacement AdaptiveSource::VideoReplacementBelow(int32_t height) {
   return impl_ == nullptr ? VideoReplacement::kUnavailable
                           : impl_->VideoReplacementBelow(height);
+}
+
+void AdaptiveSource::OnOutputConditionsChanged() {
+  if (impl_ != nullptr) {
+    impl_->RequestAutomaticRendition();
+  }
 }
 
 void AdaptiveSource::Close() {

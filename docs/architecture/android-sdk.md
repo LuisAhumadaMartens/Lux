@@ -98,6 +98,7 @@ of the [UI projection](ui-projection.md). It is the Android counterpart of the w
 | `controls`, `menu`, `seekBar`, `focus`, `announcements`, `modes` | One `StateFlow` for each section of the view model |
 | `send(intent, argument, value)`, `dispatchKey(name)` | Input, with the generated `LuxUiIntent` kinds and the shared keyboard map |
 | `effects`, `listener` | Host effects, such as a fullscreen request or a custom control activation, in order |
+| `getSetting(key)` | A setting of the player, for a renderer that reads how the application configured it |
 | `notifyPresentation(mode)` | The presentation mode that the platform reached |
 | `reportPresentationAvailable(mode, available)` | Whether the host can enter fullscreen or picture-in-picture. The `pip` control is shown only after the application reports it available, and the SDK does not report it itself |
 | `registerControl`, `updateControl` | Application controls |

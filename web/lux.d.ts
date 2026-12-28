@@ -116,7 +116,7 @@ export interface LuxStitchedAdBreak extends LuxAdBreakRules {
   readonly duration: number;
 }
 
-export interface LuxInterstitialAdBreak extends LuxAdBreakRules {
+export interface LuxServerGuidedAdBreak extends LuxAdBreakRules {
   readonly id: string;
   readonly contentStart: number;
   readonly duration: number;
@@ -252,7 +252,7 @@ export interface LuxModule {
   LuxMediaOutputs?: object;
   LuxFrameOutputs?: object;
   readonly _lux_web_mse_operation?: (core: number, operation: number, trackId: number, outcome: number, ranges: number, count: number) => void;
-  readonly _lux_web_mse_element?: (core: number, epoch: number, observedAt: number, currentTime: number, readyState: number, advancing: number, seeking: number, ended: number, totalFrames: number, droppedFrames: number, corruptedFrames: number, displayWidth: number, displayHeight: number, videoHeight: number) => void;
+  readonly _lux_web_mse_element?: (core: number, epoch: number, observedAt: number, currentTime: number, readyState: number, advancing: number, seeking: number, ended: number, totalFrames: number, droppedFrames: number, corruptedFrames: number, displayWidth: number, displayHeight: number, videoHeight: number, seekPending: number) => void;
   readonly _lux_web_mse_buffered?: (core: number, trackId: number, ranges: number, count: number, trimmedEnd: number) => void;
   readonly _lux_web_mse_streaming?: (core: number, streaming: number) => void;
   readonly _lux_web_mse_error?: (core: number, kind: number, message: number) => void;
@@ -585,7 +585,7 @@ export class LuxPlayer extends EventTarget {
   getAdBreaks(): readonly LuxAdBreak[];
   getCurrentAdBreak(): LuxAdBreak | null;
   setStitchedAdBreaks(breaks: readonly LuxStitchedAdBreak[]): boolean;
-  setServerGuidedAdBreaks(breaks: readonly LuxInterstitialAdBreak[]): boolean;
+  setServerGuidedAdBreaks(breaks: readonly LuxServerGuidedAdBreak[]): boolean;
   setClientSideAdBreaks(breaks: readonly LuxClientSideAdBreak[]): boolean;
   reportClientSideAdBreak(id: string, time: number): boolean;
   endClientSideAdBreak(): void;

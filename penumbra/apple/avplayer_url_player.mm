@@ -100,6 +100,7 @@ class AvPlayerUrlPlayer::Impl : public std::enable_shared_from_this<Impl> {
         ceiling_(config.video_ceiling) {
     queue_ = dispatch_queue_create("lux.avplayer.url", DISPATCH_QUEUE_SERIAL);
     item_ = [AVPlayerItem playerItemWithURL:url];
+    item_.automaticallyHandlesInterstitialEvents = NO;
     player_ = [AVPlayer playerWithPlayerItem:item_];
     player_.allowsExternalPlayback = NO;
     layer_ = [AVPlayerLayer playerLayerWithPlayer:player_];

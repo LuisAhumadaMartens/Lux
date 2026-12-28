@@ -11,6 +11,7 @@
 #include "absl/status/statusor.h"
 #include "penumbra/desktop/desktop_window_control.h"
 #include "penumbra/desktop/srt_byte_stream_provider.h"
+#include "penumbra/desktop/video/ambient_fill.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/presenter_selection.h"
 #include "penumbra/desktop/video/surface_path.h"
@@ -38,9 +39,11 @@ struct DesktopDeviceProfile {
 struct DesktopPortOptions {
   bool headless = false;
   PresenterPreference presenter_preference = PresenterPreference::kAuto;
+  AmbientFillOptions ambient = {};
   DisplayBox headless_display = DisplayBox{};
   std::shared_ptr<AvSyncCapture> av_sync_capture;
   std::shared_ptr<OverlaySource> av_sync_overlay;
+  std::optional<int32_t> av_sync_output_sample_rate;
   std::string audio_output_device;
   int32_t video_threads = 0;
   bool av1_apply_film_grain = true;

@@ -9,7 +9,7 @@ ad models, what an integrator can use today, the settings and the rules for cont
 
 ## What works today
 
-| Model | State |
+| Integration | State |
 |---|---|
 | IMA DAI on the web | `@lux.cat/player/ima` loads the SDK, requests a stitched stream and maps its events. See [IMA DAI on the web](ima-dai-web.md). The provider adapter and the shared ad timeline are not wired to it yet |
 | IMA client-side ads on the web | `attachImaAds` connects IMA HTML5 to the player on the Media Source Extensions (MSE) output, including ManagedMediaSource. On WebCodecs, the session reports that IMA is unavailable and plays content. See [IMA client-side ads on the web](ima-ads-web.md) |
@@ -25,9 +25,14 @@ and [VAST tracking](../architecture/ads-tracking.md) describe what exists. The C
 
 | Model | Who inserts the ad | `currentTime` | `duration` and `seekable` |
 |---|---|---|---|
-| Client-side (VAST and VMAP) | The player, at a scheduled time | Content time | Content |
-| Server-guided (HLS Interstitials, DASH Alternative MPD) | The player, on the manifest's instruction | Content time | Content |
-| Stitched (IMA DAI and other SSAI) | The server, inside the stream | Presentation time | The stitched stream |
+| Client-side, CSAI (VAST and VMAP) | The player, at a scheduled time | Content time | Content |
+| Server-guided, SGAI (HLS Interstitials, DASH Alternative MPD) | The player, on the manifest's instruction | Content time | Content |
+| Stitched, SSAI (from IMA DAI or any other stitcher) | The server, inside the stream | Presentation time | The stitched stream |
+
+The [ad insertion models](../architecture/ad-insertion-models.md) glossary defines the three models and keeps them
+apart from providers such as IMA DAI and from formats such as HLS Interstitials. A load uses one model.
+[ADR-0086](../adr/0086-commit-one-ad-model-per-load-from-explicit-offers.md) decides how the model is chosen, which
+fallbacks an application can offer and how the choice is reported; that behaviour is not built yet.
 
 [ADR-0048](../adr/0048-map-ad-timelines-explicitly-and-split-current-time-by-ad-model.md) explains the split. For client
 and server-guided ads, `currentTime` stays on the content, so a seek bar keeps its meaning while an ad plays. A stitched
@@ -60,21 +65,54 @@ restricted breaks, including seeks from system controls. Native IMA DAI integrat
 
 ## How the web player chooses fullscreen
 
-With the current `auto` setting, Lux chooses element fullscreen when the browser exposes it. The browser takes
-the entire player fullscreen, including Lux controls, styled captions and the ad container. On an iPhone with no
-element fullscreen, Lux uses pseudo-fullscreen where supported. This fills the browser's available viewport and
-keeps the Lux UI.
+With `auto`, Lux first requests fullscreen for the whole player where the browser supports it. The controls,
+styled captions and ad container stay with the video. On a phone without element fullscreen, Lux tries native
+fullscreen for video content. Safari then shows its system controls. A canvas or a refused native request
+uses a modal dialog that fills the available viewport.
 
-Set [`ui.fullscreen.mode`](../reference/settings/ui.md#ui.fullscreen.mode) to prefer `element`, `pseudo` or
-`native_video`. If the chosen mode is unavailable, Lux uses its automatic selection. Native video fullscreen
-uses Safari's system controls and is unavailable for a new fullscreen request during an active ad break.
+During a client-side IMA break, Lux keeps the ad controls on the page. If the video was in native fullscreen,
+Lux asks Safari to leave it and opens the dialog when the video confirms exit. If Safari still shows native
+video after a second, Lux retries once while the break is active. If Safari keeps the video fullscreen,
+use its exit control to reach the ad controls on the page.
 
-The [planned iPhone update](https://github.com/LuisAhumadaMartens/Lux/issues/2250) changes the automatic order
-to element fullscreen, then native video fullscreen on iPhone, then pseudo-fullscreen. During an IMA HTML5 break
-on iPhone, the planned switch to pseudo-fullscreen keeps Skip, the countdown and click-through available when
-provided. After the break, Lux can return to native fullscreen if Safari permits entry without another tap.
-Otherwise the player stays in pseudo-fullscreen. That issue also tracks verification on the iOS 27.2 simulator
-and a real iPhone.
+At the end of the break, Lux requests native video once for a dialog opened by this switch and keeps the
+dialog until Safari confirms entry. Leaving fullscreen cancels the return. A dialog opened by the viewer
+during the break stays open for content. A stitched stream can stay in native fullscreen across an ad boundary.
+
+Set [`ui.fullscreen.mode`](../reference/settings/ui.md#ui.fullscreen.mode) to `pseudo` to keep Lux controls
+throughout playback. The demo's statistics panel lists the document flags, the element methods and the native
+video method so a device report can identify the available modes.
+
+### iPhone 17 Pro simulator, iOS 27.2
+
+Mobile Safari (runtime build `24B8117`) returned `undefined` for both `document.fullscreenEnabled` and
+`document.webkitFullscreenEnabled`. A non-video element had neither `requestFullscreen` nor
+`webkitRequestFullscreen`. The video exposed `webkitEnterFullscreen`.
+
+Tapping **Full screen** in the demo with its local fragmented MP4 stream raised `webkitbeginfullscreen` and set
+`webkitDisplayingFullscreen` to `true`. In portrait and landscape, a simulated client-side break sent through
+the player API switched to the modal dialog. A landscape recheck recorded the dialog closed during native
+exit and open after `webkitendfullscreen`. Ending the break without a new tap left the dialog open.
+The screenshots show the test pattern in [native fullscreen](../research/ios-fullscreen/content.jpg) and
+[in the dialog during the break](../research/ios-fullscreen/client-break.jpg).
+
+For a separate native HLS check, Safari played a two-second fragmented MP4 playlist to `ended`. An
+`EXT-X-DATERANGE` with class `com.apple.hls.interstitial` scheduled a two-second asset one second into
+the stream. The local server recorded the content playlist and both content segments, with no request for
+the separate `X-ASSET-URI`. Interstitial playback is unconfirmed on this runtime. A physical iPhone check
+is tracked in [#2250](https://github.com/LuisAhumadaMartens/Lux/issues/2250).
+
+## Changing audio tracks and video quality
+
+During adaptive playback, choosing an audio track or a video quality normally takes effect
+about one second of media time ahead of the current position. Lux replaces buffered media for
+the selected track at a suitable boundary. The exact timing depends on the stream and the
+platform. On streams such as HLS with audio and video in the same segments, the change can
+wait until the next segment.
+
+Automatic quality changes, including switching back to **Auto**, apply when Lux requests the
+next segment. Media already buffered plays through. See the
+[track switching architecture](../architecture/track-switching.md) for the timing rules.
 
 ## Safari caveats on iPhone and iPad
 
@@ -85,7 +123,7 @@ and a real iPhone.
   selects its MSE output. H.264 video with AAC audio in fragmented MP4 is a suitable starting point. The homepage
   investigation reproduced playback with this format in an emulated ManagedMediaSource-only environment. The
   real-iPhone check is tracked in [#2252](https://github.com/LuisAhumadaMartens/Lux/issues/2252). See
-  [WebKit's Managed Media Source notes](https://webkit.org/blog/14735/#managed-media-source).
+  [WebKit's Managed Media Source notes](https://webkit.org/blog/14735/).
 - **System fullscreen takes over the video.** On iPhone, element fullscreen may be unavailable to the page. Native
   video fullscreen shows Safari's controls, so Lux's styled captions and overlays, including ad Skip and
   click-through, are outside that view. Use the page's fullscreen mode for interactive ads. If you use the system
@@ -155,7 +193,7 @@ is kept for the length of the schedule.
 
 `ads.enabled` is on by default. When it is false the player does not call a provider.
 `ads.interstitials.enabled` and `ads.dash.alternative_mpd.enabled` switch off the two
-server-guided models on their own; the markers then stay in the metadata and no break is scheduled.
+server-guided formats on their own; the markers then stay in the metadata and no break is scheduled.
 
 ## Settings
 
@@ -249,3 +287,5 @@ create the provider. [Troubleshooting](troubleshooting.md) shows how to record a
 - Interstitial playback, `X-SNAP` and DASH SGAI ([#256](https://github.com/LuisAhumadaMartens/Lux/issues/256) and
   [#249](https://github.com/LuisAhumadaMartens/Lux/issues/249)).
 - IMA on Android, iOS and tvOS, and IMA DAI beyond the web.
+- One committed ad model per load, with explicit fallbacks and a reported reason
+  ([ADR-0086](../adr/0086-commit-one-ad-model-per-load-from-explicit-offers.md)).

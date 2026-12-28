@@ -87,6 +87,7 @@ class PortableAudioConverterProvider : public ReferenceAudioConverterProvider {
                                                  AudioDrainMode mode) override;
   absl::Status SetAudioVolume(double volume) override;
   absl::Status SetAudioRate(double rate) override;
+  absl::Status SetAudioDisplayResampleRatio(double ratio) override;
   absl::Status SetAudioPreservesPitch(bool preserves_pitch) override;
   absl::Status ConfigureAudioRateRange(double minimum_rate,
                                        double maximum_rate) override;
@@ -99,6 +100,7 @@ class PortableAudioConverterProvider : public ReferenceAudioConverterProvider {
   std::map<uint32_t, std::unique_ptr<PortableAudioConverter>> converters_;
   double volume_ = 1.0;
   double rate_ = 1.0;
+  double display_resample_ratio_ = 1.0;
   bool preserves_pitch_ = true;
   double minimum_audible_rate_ = 0.25;
   double maximum_audible_rate_ = 4.0;

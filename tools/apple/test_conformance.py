@@ -20,6 +20,8 @@ STREAMS = [
 ]
 RUN = {"id": "7", "attempt": "1",
        "url": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/7/attempts/1"}
+LAUNCH_TIMEOUT = ("Failed to launch <XCUIApplicationImpl: 0x1 cat.lux.sample> via Xcode: "
+                  "Timed out while launching application via Xcode.")
 
 
 def passed():
@@ -137,6 +139,12 @@ class JudgeTest(unittest.TestCase):
         self.assertEqual(self.statuses(cases), ["unavailable", "passed"])
         self.assertEqual(problems, [])
 
+    def test_a_launch_timeout_fails_even_if_the_origin_is_unavailable(self):
+        cases, problems = judge(results_of(failed(LAUNCH_TIMEOUT), passed()),
+                                [known()], available=False)
+        self.assertEqual(self.statuses(cases), ["failed", "passed"])
+        self.assertEqual(problems, ["one-hls failed: Xcode timed out launching the sample app"])
+
     def test_a_known_failure_is_reported_and_does_not_fail_the_run(self):
         cases, problems = judge(results_of(failed(), passed()), [known()])
         self.assertEqual(self.statuses(cases), ["failed", "passed"])
@@ -163,12 +171,12 @@ class JudgeTest(unittest.TestCase):
 
 
 class ReportTest(unittest.TestCase):
-    def tree(self):
+    def tree(self, message="did | not\nstart"):
         catalogue = conformance.sample_app.catalogue(ROOT)
         nodes = [{"nodeType": "Test Case", "name": conformance.test_name(entry["id"]) + "()",
                   "result": "Passed"} for entry in catalogue]
         nodes[0]["result"] = "Failed"
-        nodes[0]["children"] = [{"nodeType": "Failure Message", "name": "did | not\nstart"}]
+        nodes[0]["children"] = [{"nodeType": "Failure Message", "name": message}]
         return {"devices": [{"modelName": "iPhone 17", "osVersion": "26.5"}],
                 "testNodes": [{"nodeType": "Test Suite", "name": "ConformanceTests",
                                "children": nodes}]}
@@ -182,6 +190,51 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(
             conformance.plain("failed - x did not start: state failed (/a/B.swift:7)"),
             "x did not start: state failed")
+
+    def test_retry_selects_only_catalogue_tests_that_timed_out_launching(self):
+        original = self.tree(LAUNCH_TIMEOUT)
+        nodes = original["testNodes"][0]["children"]
+        nodes[1]["result"] = "Failed"
+        nodes[1]["children"] = [{"nodeType": "Failure Message", "name": "did not start"}]
+        result = conformance.outcomes(original)
+        result["testStream_unknown"] = failed(LAUNCH_TIMEOUT)
+        streams = conformance.sample_app.catalogue(ROOT)
+        self.assertEqual(conformance.launch_retry_tests(streams, result),
+                         [conformance.test_name(streams[0]["id"])])
+
+    def test_retry_replaces_only_launch_timeouts_with_complete_results(self):
+        original = self.tree(LAUNCH_TIMEOUT)
+        retry = self.tree()
+        streams = conformance.sample_app.catalogue(ROOT)
+        first, second = (conformance.test_name(streams[index]["id"]) for index in (0, 1))
+        nodes = retry["testNodes"][0]["children"]
+        nodes[1]["result"] = "Failed"
+        result = conformance.apply_launch_retry(original, streams, retry)
+        self.assertEqual(result[first], failed("did | not start"))
+        self.assertEqual(result[second], passed())
+        nodes[0]["result"] = "Passed"
+        del nodes[0]["children"]
+        self.assertEqual(conformance.apply_launch_retry(original, streams, retry)[first], passed())
+        nodes.pop(0)
+        self.assertEqual(conformance.apply_launch_retry(original, streams, retry)[first],
+                         failed(LAUNCH_TIMEOUT))
+
+    def test_retry_requires_the_same_simulator_model_and_os(self):
+        retry = self.tree()
+        retry["devices"][0]["osVersion"] = "27.2"
+        with self.assertRaisesRegex(ValueError, "different simulator model or OS"):
+            conformance.apply_launch_retry(self.tree(LAUNCH_TIMEOUT), [], retry)
+
+    def test_retry_launch_failure_blocks_even_when_the_origin_is_unavailable(self):
+        streams = conformance.sample_app.catalogue(ROOT)
+        original = self.tree(LAUNCH_TIMEOUT)
+        retry = self.tree("Failed to launch <XCUIApplicationImpl: 0x1 cat.lux.sample>: crashed")
+        results = conformance.apply_launch_retry(original, streams, retry)
+        cases, problems = conformance.judge(
+            streams, results, [], "iPhone 17", "26.5", available=lambda _: False)
+        self.assertEqual(cases[0]["status"], "failed")
+        self.assertEqual(problems, [
+            f"{streams[0]['id']} failed: Xcode could not launch the sample app"])
 
     def test_the_document_follows_the_shared_result_schema(self):
         cases, _ = judge(results_of(passed(), passed()))
@@ -199,7 +252,7 @@ class ReportTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             output = pathlib.Path(directory) / "results/conformance.json"
             args = argparse.Namespace(
-                xcresult=pathlib.Path("Conformance.xcresult"), output=output,
+                xcresult=pathlib.Path("Conformance.xcresult"), retry_xcresult=None, output=output,
                 commit="b" * 40, run_id="7", run_attempt="1", toolchain="Xcode 26.6",
                 artefact="apple-results-iPhone")
             stdout, stderr = io.StringIO(), io.StringIO()

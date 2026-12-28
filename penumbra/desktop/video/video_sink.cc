@@ -82,6 +82,11 @@ FrameSampling DesktopVideoSink::GetFrameSampling() const {
                                : presenter_->Capabilities().frame_sampling;
 }
 
+DisplayTiming DesktopVideoSink::GetDisplayTiming() const {
+  return presenter_ == nullptr ? DisplayTiming{}
+                               : presenter_->MeasuredDisplayTiming();
+}
+
 DisplayBox DesktopVideoSink::GetDisplayBox() const {
   if (presenter_ == nullptr) {
     return DisplayBox{};
@@ -97,6 +102,8 @@ DisplayBox DesktopVideoSink::GetDisplayBox() const {
 }
 
 void DesktopVideoSink::Release() noexcept {
+  protected_content_ = protected_content_ ||
+                       (frames_ != nullptr && frames_->HoldsProtectedFrames());
   frames_.reset();
   auto observer = observer_.lock();
   observer_.reset();
@@ -125,7 +132,9 @@ void DesktopVideoSink::SetDisplaySettings(const DisplaySettings& display) {
   presenter_->SetDisplayRateMatch(display.rate_match);
 }
 
-absl::Status DesktopVideoSink::RunFrame(MediaTime media_time) {
+absl::Status DesktopVideoSink::RunFrame(MediaTime media_time,
+                                        bool protected_content) {
+  protected_content_ = protected_content_ || protected_content;
   if (frames_ == nullptr) {
     return absl::FailedPreconditionError("The video sink is not started");
   }
@@ -135,6 +144,7 @@ absl::Status DesktopVideoSink::RunFrame(MediaTime media_time) {
   }
   const std::optional<DecodedVideoFrame> due =
       frames_->TakeDueFrame(media_time);
+  protected_content_ = protected_content_ || frames_->HoldsProtectedFrames();
   PresentRequest request;
   request.bounds = bounds_;
   request.hdr_output = hdr_output_;
@@ -142,6 +152,7 @@ absl::Status DesktopVideoSink::RunFrame(MediaTime media_time) {
   request.fit = fit_;
   request.fill = fill_;
   request.source = source_;
+  request.protected_content = protected_content_;
   if (!due.has_value()) {
     return presenter_->Present(request);
   }

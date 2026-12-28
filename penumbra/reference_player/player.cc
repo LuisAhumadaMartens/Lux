@@ -49,6 +49,7 @@
 #include "penumbra/reference_player/frame_stamp.h"
 #include "penumbra/reference_player/media_clock.h"
 #include "penumbra/reference_player/presentation_controller.h"
+#include "penumbra/reference_player/video_cadence.h"
 #include "penumbra/reference_player/video_frame_selector.h"
 
 namespace penumbra {
@@ -57,6 +58,7 @@ namespace {
 constexpr int64_t kLatencyChangeThresholdMicros = 1'000;
 constexpr int32_t kMaxLatenessPercent = 1000;
 constexpr int32_t kMaxAudioOffsetMs = 10'000;
+constexpr double kMaxResampleChangePercent = 100.0;
 constexpr int64_t kPollIntervalMilliseconds = 10;
 constexpr int64_t kRingSeconds = 6;
 constexpr int64_t kSinkSilenceMicros = 2'000'000;
@@ -71,6 +73,43 @@ int64_t MonotonicMicros() {
       .count();
 }
 
+std::string_view SyncModeName(SyncMode mode) {
+  switch (mode) {
+    case SyncMode::kAudio:
+      return "audio";
+    case SyncMode::kDisplayResample:
+      return "display_resample";
+  }
+  return "unknown";
+}
+
+std::string_view SyncFallbackReasonName(SyncFallbackReason reason) {
+  switch (reason) {
+    case SyncFallbackReason::kNone:
+      return "none";
+    case SyncFallbackReason::kNoDisplayTiming:
+      return "no_display_timing";
+    case SyncFallbackReason::kInvalidDisplayTiming:
+      return "invalid_display_timing";
+    case SyncFallbackReason::kVariableFrameRate:
+      return "variable_frame_rate";
+    case SyncFallbackReason::kNoCadenceWithinLimit:
+      return "no_cadence_within_limit";
+  }
+  return "unknown";
+}
+
+std::string DescribeSyncStatus(const SyncStatus& status) {
+  if (status.active == SyncMode::kDisplayResample) {
+    return absl::StrCat("sync mode display_resample ratio ",
+                        status.resample_ratio, " cadence ",
+                        status.cadence_refreshes, ":", status.cadence_frames);
+  }
+  return absl::StrCat("sync mode audio requested ",
+                      SyncModeName(status.requested), " reason ",
+                      SyncFallbackReasonName(status.reason));
+}
+
 std::string CapabilityMimeType(const StreamInfo& stream) {
   std::string_view media_type;
   if (stream.type() == StreamType::kVideo) {
@@ -81,6 +120,15 @@ std::string CapabilityMimeType(const StreamInfo& stream) {
     media_type = "audio/mp4";
   }
   return absl::StrCat(media_type, "; codecs=\"", stream.codec_string, "\"");
+}
+
+[[nodiscard]] bool BridgesTheGap(const DecodedVideoFrame& held,
+                                 MediaTime next) {
+  if (!held.duration.is_finite() || held.duration <= TimeDelta::Zero()) {
+    return false;
+  }
+  const MediaTime end = held.presentation_time + held.duration;
+  return next >= end && next - end < held.duration;
 }
 
 struct DropTally {
@@ -257,6 +305,14 @@ class FrameQueue final : public VideoFrameSource {
   [[nodiscard]] uint64_t DroppedFrames() const {
     return dropped_frames_.load(std::memory_order_relaxed) +
            expired_frames_.load(std::memory_order_relaxed);
+  }
+
+  void MarkProtected() noexcept {
+    protected_.store(true, std::memory_order_release);
+  }
+
+  [[nodiscard]] bool HoldsProtectedFrames() const noexcept override {
+    return protected_.load(std::memory_order_acquire);
   }
 
  private:
@@ -516,6 +572,7 @@ class FrameQueue final : public VideoFrameSource {
   Recording recording_;
   std::atomic<uint64_t> dropped_frames_{0};
   std::atomic<uint64_t> expired_frames_{0};
+  std::atomic<bool> protected_{false};
   std::atomic<uint64_t> frames_due_{0};
   std::atomic<uint64_t> decode_late_{0};
   std::atomic<uint64_t> present_late_{0};
@@ -538,7 +595,9 @@ class PlayerCore final : public Player,
         ticket_(config_.initial_ticket),
         monotonic_micros_(monotonic_micros ? std::move(monotonic_micros)
                                            : MonotonicMicros),
-        options_(std::move(options)) {}
+        options_(std::move(options)),
+        sync_controller_(config_.sync.mode,
+                         config_.sync.resample_max_change_percent) {}
 
   absl::Status Initialise();
   absl::Status WriteSamples(SeekTicket ticket, uint32_t track_id,
@@ -590,11 +649,16 @@ class PlayerCore final : public Player,
     bool video_info_unsettled = false;
     MediaTime output_end = MediaTime::Unknown();
     MediaTime discard_before = MediaTime::Unknown();
+    std::optional<DecodedVideoFrame> before_target;
     std::optional<DecodedVideoFrame> current_frame;
     MediaTime first_presentation = MediaTime::Unknown();
     bool lead_in_planned = false;
     MediaTime lead_in_next = MediaTime::Unknown();
     MediaTime lead_in_end = MediaTime::Unknown();
+    bool skipping_to_keyframe = false;
+    MediaTime keyframe_resume = MediaTime::Unknown();
+    uint64_t skipped_frames = 0;
+    Rational frame_rate;
   };
 
   class DecoderReceiver final : public DecoderCallbacks {
@@ -615,6 +679,11 @@ class PlayerCore final : public Player,
   void OnDecoderEvent(uint32_t track_id, DecoderEvent event);
   static void HandleNeedsData(Track& track, const NeedsData& needs);
   void HandleVideoFrame(Track& track, DecodedVideoFrame frame);
+  void KeepVideoFrame(Track& track, DecodedVideoFrame frame);
+  void CheckKeyframeSkip(Track& track, const DecodedVideoFrame& frame,
+                         MediaTime now) const;
+  [[nodiscard]] size_t SkipToKeyframe(
+      Track& track, std::span<const EncodedSample> samples) const;
   void HandleAudioBuffer(Track& track, const DecodedAudioBuffer& buffer);
   struct AudioSpan {
     MediaTime start = MediaTime::Unknown();
@@ -643,6 +712,7 @@ class PlayerCore final : public Player,
   void OnOutputConsumed();
   std::function<void()> ConsumptionNotifier();
   void ApplyDecision(PresentationDecision decision, int64_t now_us);
+  void UpdateSyncMode(int64_t now_us);
   static void FeedDropAttribution(Track& track, int64_t now_us);
   void RestartDropWindows() const;
   void SchedulePoll();
@@ -658,6 +728,7 @@ class PlayerCore final : public Player,
   [[nodiscard]] const Track* AudioMaster() const;
   absl::Status InitialiseTrack(StreamConfig& stream);
   [[nodiscard]] bool HoldsProtectedTrack() const;
+  void HoldProtectedSamples();
   [[nodiscard]] DisplaySettings SinkDisplay(bool joining_protected) const;
   void ApplyDisplaySettings();
   absl::Status InitialiseDecoders();
@@ -682,6 +753,7 @@ class PlayerCore final : public Player,
   MediaTime generation_position_ = MediaTime::Unknown();
   double volume_ = 1.0;
   bool stopped_ = false;
+  bool holds_protected_samples_ = false;
   std::optional<PresentationController> controller_;
   std::vector<uint32_t> grantable_;
   bool clock_running_ = false;
@@ -697,6 +769,9 @@ class PlayerCore final : public Player,
   std::shared_ptr<std::atomic<int32_t>> overload_height_ =
       std::make_shared<std::atomic<int32_t>>(0);
   ReferenceAudioConverterProvider* audio_converter_ = nullptr;
+  DisplayResampleController sync_controller_;
+  SyncStatus sync_status_;
+  bool sync_reported_ = false;
 };
 
 absl::Status PlayerCore::Check() const {
@@ -969,6 +1044,7 @@ void PlayerCore::Update() {
   }
   RefreshAudioClock();
   const int64_t now_us = monotonic_micros_();
+  UpdateSyncMode(now_us);
   const MediaTime now = clock_->Now(now_us);
   std::vector<StreamOutputLevel> levels;
   for (auto& track : tracks_) {
@@ -1046,6 +1122,39 @@ void PlayerCore::ApplyDecision(PresentationDecision decision, int64_t now_us) {
   for (auto& track : tracks_) {
     TryGrant(track);
   }
+}
+
+void PlayerCore::UpdateSyncMode(int64_t now_us) {
+  if (config_.sync.mode != SyncMode::kDisplayResample) {
+    return;
+  }
+  const auto video = std::ranges::find_if(
+      tracks_, [](const Track& track) { return track.video_sink != nullptr; });
+  const DisplayTiming timing = video != tracks_.end()
+                                   ? video->video_sink->GetDisplayTiming()
+                                   : DisplayTiming{};
+  const Rational frame_rate =
+      video != tracks_.end() ? video->frame_rate : Rational{};
+  const SyncStatus next = sync_controller_.Evaluate(
+      frame_rate, rate_, timing.refresh_rate, timing.stable);
+  if (sync_reported_ && next == sync_status_) {
+    return;
+  }
+  const bool ratio_changed = next.resample_ratio != sync_status_.resample_ratio;
+  sync_status_ = next;
+  sync_reported_ = true;
+  if (ratio_changed) {
+    if (audio_converter_ != nullptr) {
+      static_cast<void>(
+          audio_converter_->SetAudioDisplayResampleRatio(next.resample_ratio));
+    }
+    clock_->SetResampleRatio(next.resample_ratio, now_us);
+    RecordClock(now_us);
+  }
+  static_cast<void>(port_.get().Log(next.active == SyncMode::kDisplayResample
+                                        ? LogLevel::kInfo
+                                        : LogLevel::kWarning,
+                                    DescribeSyncStatus(next)));
 }
 
 void PlayerCore::RecordClock(int64_t now_us) const {
@@ -1208,7 +1317,8 @@ void PlayerCore::FeedAudioClock(const Track& master,
       .media_time = record.media_time,
       .output_latency = latency,
       .audio_offset = TimeDelta::FromMilliseconds(config_.sync.audio_offset_ms),
-      .observed_at_us = record.observed_at_us};
+      .observed_at_us = record.observed_at_us,
+      .rate_change_at_us = record.rate_change_at_us};
   if (audio_engaged_ && master.audio_sink != nullptr) {
     clock_->SlewForAudioRead(update, now_us, record.media_rate, audio_latency_,
                              master.audio_sink->OutputLatencyIncludesQueue());
@@ -1238,9 +1348,21 @@ void PlayerCore::HandleVideoFrame(Track& track, DecodedVideoFrame frame) {
                                 : frame.presentation_time;
     if (timed ? end <= track.discard_before
               : frame.presentation_time < track.discard_before) {
+      track.before_target = std::move(frame);
       return;
     }
+    std::optional<DecodedVideoFrame> held =
+        std::exchange(track.before_target, std::nullopt);
+    if (held.has_value() && frame.presentation_time > track.discard_before &&
+        BridgesTheGap(*held, frame.presentation_time)) {
+      held->duration = frame.presentation_time - held->presentation_time;
+      KeepVideoFrame(track, std::move(*held));
+    }
   }
+  KeepVideoFrame(track, std::move(frame));
+}
+
+void PlayerCore::KeepVideoFrame(Track& track, DecodedVideoFrame frame) {
   const TimeDelta duration =
       frame.duration.is_finite() && frame.duration > TimeDelta::Zero()
           ? frame.duration
@@ -1257,11 +1379,62 @@ void PlayerCore::HandleVideoFrame(Track& track, DecodedVideoFrame frame) {
   if (!track.current_frame.has_value() || clock_running_) {
     track.current_frame = frame;
   }
-  const bool decode_late =
-      VideoFrameSelector::IsLate(frame, clock_->Now(monotonic_micros_()),
-                                 config_.sync.frame_drop_lateness_percent);
+  const MediaTime now = clock_->Now(monotonic_micros_());
+  CheckKeyframeSkip(track, frame, now);
+  const bool decode_late = VideoFrameSelector::IsLate(
+      frame, now, config_.sync.frame_drop_lateness_percent);
   track.staged_frames.push_back(
       StagedFrame{.frame = std::move(frame), .decode_late = decode_late});
+}
+
+void PlayerCore::CheckKeyframeSkip(Track& track, const DecodedVideoFrame& frame,
+                                   MediaTime now) const {
+  if (!clock_running_ || track.skipping_to_keyframe || !now.is_finite() ||
+      !frame.presentation_time.is_finite()) {
+    return;
+  }
+  if (track.keyframe_resume.is_finite()) {
+    if (frame.presentation_time < track.keyframe_resume) {
+      return;
+    }
+    track.keyframe_resume = MediaTime::Unknown();
+  }
+  if (now - frame.presentation_time >
+      TimeDelta::FromMilliseconds(config_.sync.keyframe_skip_lag_ms)) {
+    track.skipping_to_keyframe = true;
+  }
+}
+
+size_t PlayerCore::SkipToKeyframe(
+    Track& track, std::span<const EncodedSample> samples) const {
+  if (!track.skipping_to_keyframe) {
+    return 0;
+  }
+  const auto resume =
+      std::ranges::find_if(samples, [](const EncodedSample& sample) {
+        return sample.key_frame || sample.config_change != nullptr;
+      });
+  const auto skipped = static_cast<size_t>(resume - samples.begin());
+  track.skipped_frames += skipped;
+  if (config_.evidence != nullptr && skipped > 0) {
+    const MediaTime clock = clock_->Now(monotonic_micros_());
+    for (const EncodedSample& sample : samples.first(skipped)) {
+      config_.evidence->Record(
+          VideoDroppedEvidence(ticket_, track.stream.info.track_id,
+                               VideoDropReason::kSkippedToKeyframe,
+                               ToMediaTime(sample.pts, Rounding::kNearest)
+                                   .value_or(MediaTime::Unknown()),
+                               ToTimeDelta(sample.duration, Rounding::kNearest)
+                                   .value_or(TimeDelta::Unknown()),
+                               clock, std::nullopt));
+    }
+  }
+  if (resume != samples.end()) {
+    track.skipping_to_keyframe = false;
+    track.keyframe_resume = ToMediaTime(resume->pts, Rounding::kNearest)
+                                .value_or(MediaTime::Unknown());
+  }
+  return skipped;
 }
 
 void PlayerCore::HandleAudioBuffer(Track& track,
@@ -1312,6 +1485,7 @@ void PlayerCore::StageConverted(Track& track, const ConvertedAudioBlock& block,
     return;
   }
   AudioSpan span = fallback;
+  span.sample_rate = track.audio->SampleRate();
   if (block.content_duration > TimeDelta::Zero()) {
     span.start = block.content_start;
     span.duration_us = block.content_duration.InMicroseconds();
@@ -1507,6 +1681,9 @@ absl::Status PlayerCore::InitialiseTrack(StreamConfig& stream) {
                               .monotonic_micros = monotonic_micros_,
                               .track_id = stream.info.track_id,
                               .consumed = ConsumptionNotifier()});
+    if (holds_protected_samples_) {
+      track.frames->MarkProtected();
+    }
     auto sink = port_.get().CreateVideoSink(stream.output_mode);
     if (!sink.ok()) {
       return sink.status();
@@ -1519,20 +1696,24 @@ absl::Status PlayerCore::InitialiseTrack(StreamConfig& stream) {
       return status;
     }
     track.video_sink = std::move(*sink);
+    track.frame_rate = std::get<VideoInfo>(stream.info.format).frame_rate;
   } else if (stream.info.type() == StreamType::kAudio) {
-    const auto& audio = std::get<AudioInfo>(stream.info.format);
+    AudioInfo output = std::get<AudioInfo>(stream.info.format);
+    output.sample_format = SampleFormat::kF32;
+    if (audio_converter_ != nullptr) {
+      output.sample_rate =
+          audio_converter_->AudioOutputSampleRate(output.sample_rate);
+    }
     track.audio = std::make_shared<AudioRing>(
-        static_cast<size_t>(std::max(audio.channel_count, 1)),
-        static_cast<size_t>(std::max(audio.sample_rate, 1)) * kRingSeconds,
-        audio.sample_rate, true, monotonic_micros_,
+        static_cast<size_t>(std::max(output.channel_count, 1)),
+        static_cast<size_t>(std::max(output.sample_rate, 1)) * kRingSeconds,
+        output.sample_rate, true, monotonic_micros_,
         AudioRecording{.recorder = config_.evidence,
                        .track_id = stream.info.track_id});
     auto sink = port_.get().CreateAudioSink();
     if (!sink.ok()) {
       return sink.status();
     }
-    AudioInfo output = audio;
-    output.sample_format = SampleFormat::kF32;
     auto status = (*sink)->Start(output, track.audio);
     if (!status.ok()) {
       return status;
@@ -1649,13 +1830,24 @@ absl::Status PlayerCore::WriteSamples(SeekTicket ticket, uint32_t track_id,
   if (track->decoder == nullptr) {
     return absl::InvalidArgumentError("track has no decoder");
   }
-  status = track->decoder->WriteSamples(ticket_, samples);
+  if (std::ranges::any_of(samples, &EncodedSample::protected_content)) {
+    HoldProtectedSamples();
+  }
+  const std::span<const EncodedSample> decoded =
+      samples.subspan(SkipToKeyframe(*track, samples));
+  if (decoded.empty()) {
+    track->granted = false;
+    track->needs_data_pending = true;
+    Update();
+    return absl::OkStatus();
+  }
+  status = track->decoder->WriteSamples(ticket_, decoded);
   if (!status.ok()) {
     return status;
   }
   track->granted = false;
   track->grant_max = 0;
-  QueueVideoInfo(*track, samples);
+  QueueVideoInfo(*track, decoded);
   for (const auto& sample : samples) {
     if (sample.config_change != nullptr) {
       track->stream.info = *sample.config_change;
@@ -1700,6 +1892,7 @@ void PlayerCore::ApplyDueVideoInfo(Track& track, MediaTime now) {
       return;
     }
     track.video_sink->SetVideoInfo(next.info);
+    track.frame_rate = next.info.frame_rate;
     track.pending_video_info.pop_front();
   }
 }
@@ -1797,11 +1990,15 @@ void PlayerCore::ResetGeneration(SeekTicket ticket, MediaTime position,
     track.output_end = MediaTime::Unknown();
     track.discard_before =
         track.frames != nullptr ? position : MediaTime::Unknown();
+    track.before_target.reset();
     track.current_frame.reset();
     track.first_presentation = MediaTime::Unknown();
     track.lead_in_planned = false;
     track.lead_in_next = MediaTime::Unknown();
     track.lead_in_end = MediaTime::Unknown();
+    track.skipping_to_keyframe = false;
+    track.keyframe_resume = MediaTime::Unknown();
+    track.skipped_frames = 0;
     if (track.frames != nullptr) {
       track.frames->Clear(is_seek ? position : MediaTime::Unknown());
     }
@@ -1869,6 +2066,7 @@ absl::Status PlayerCore::SetPlaybackRate(double rate) {
   const int64_t now_us = monotonic_micros_();
   clock_->SetRate(rate, now_us);
   RecordClock(now_us);
+  UpdateSyncMode(now_us);
   RestartDropWindows();
   if (controller_.has_value()) {
     status = controller_->SetRate(rate);
@@ -1912,9 +2110,23 @@ absl::Status PlayerCore::SetDisplaySettings(const DisplaySettings& display) {
 }
 
 bool PlayerCore::HoldsProtectedTrack() const {
-  return std::ranges::any_of(tracks_, [](const Track& track) {
-    return track.stream.encryption_scheme.has_value();
-  });
+  return holds_protected_samples_ ||
+         std::ranges::any_of(tracks_, [](const Track& track) {
+           return track.stream.encryption_scheme.has_value();
+         });
+}
+
+void PlayerCore::HoldProtectedSamples() {
+  if (holds_protected_samples_) {
+    return;
+  }
+  holds_protected_samples_ = true;
+  for (const Track& track : tracks_) {
+    if (track.frames != nullptr) {
+      track.frames->MarkProtected();
+    }
+  }
+  ApplyDisplaySettings();
 }
 
 DisplaySettings PlayerCore::SinkDisplay(bool joining_protected) const {
@@ -1986,7 +2198,8 @@ absl::StatusOr<PlaybackSnapshot> PlayerCore::GetSnapshot() const {
       overload_height_->load(std::memory_order_relaxed);
   for (const auto& track : tracks_) {
     if (track.frames != nullptr) {
-      result.frames.dropped += track.frames->DroppedFrames();
+      result.frames.dropped +=
+          track.frames->DroppedFrames() + track.skipped_frames;
     }
     if (track.decoder != nullptr) {
       result.frames.corrupted += track.decoder->GetStats().corrupted;
@@ -2012,6 +2225,7 @@ absl::StatusOr<PlaybackSnapshot> PlayerCore::GetSnapshot() const {
     }
   }
   result.frame_sampling = protected_load ? FrameSampling::kNone : sampling;
+  result.sync = sync_status_;
   return result;
 }
 
@@ -2090,7 +2304,13 @@ absl::StatusOr<std::unique_ptr<Player>> CreateReferencePlayer(
   }
   if (config.sync.frame_drop_lateness_percent < 0 ||
       config.sync.frame_drop_lateness_percent > kMaxLatenessPercent ||
-      std::abs(config.sync.audio_offset_ms) > kMaxAudioOffsetMs) {
+      std::abs(config.sync.audio_offset_ms) > kMaxAudioOffsetMs ||
+      config.sync.keyframe_skip_lag_ms <= 0 ||
+      !std::isfinite(config.sync.resample_max_change_percent) ||
+      config.sync.resample_max_change_percent < 0.0 ||
+      config.sync.resample_max_change_percent > kMaxResampleChangePercent ||
+      (config.sync.mode != SyncMode::kAudio &&
+       config.sync.mode != SyncMode::kDisplayResample)) {
     return absl::InvalidArgumentError("invalid synchronisation settings");
   }
   for (size_t i = 0; i < config.streams.size(); ++i) {

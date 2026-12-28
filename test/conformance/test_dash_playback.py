@@ -1,7 +1,12 @@
+import argparse
+import contextlib
+import io
 import json
 import pathlib
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -37,14 +42,14 @@ def playback(first_us=0, end_us=2_000_000, audio_only=False):
 
 
 class VerifyPlaybackTest(unittest.TestCase):
-    def verify(self, records, start_us=0, end_us=2_000_000, audio_only=False):
-        dash_playback.verify_playback(log_of(records), start_us, end_us, audio_only)
+    def verify(self, records, audio_only=False, boundary_us=None):
+        dash_playback.verify_playback(log_of(records), 2_000_000, audio_only, boundary_us)
 
     def test_accepts_playback_covering_the_presentation(self):
         self.verify(playback())
 
-    def test_accepts_playback_of_a_window_inside_a_published_vector(self):
-        self.verify(playback(586_000_000, 594_000_000), 586_000_000, 594_000_000)
+    def test_accepts_continuous_output_across_the_period_boundary(self):
+        self.verify(playback(), boundary_us=1_000_000)
 
     def test_accepts_audio_only_playback_without_video_records(self):
         self.verify(playback(audio_only=True), audio_only=True)
@@ -75,6 +80,56 @@ class VerifyPlaybackTest(unittest.TestCase):
         lost = {"t": 20_000, "kind": "lost", "count": 3}
         with self.assertRaisesRegex(evidence_playback.HarnessError, "lost records"):
             self.verify(playback() + [lost])
+
+    def test_rejects_errors_even_if_ended_is_present(self):
+        error = {"t": 20_000, "kind": "media_event", "event": "error"}
+        with self.assertRaisesRegex(evidence_playback.HarnessError, "reported an error"):
+            self.verify(playback() + [error])
+
+    def test_rejects_a_seek_even_if_the_sinks_cover_the_full_range(self):
+        for record in ({"t": 20_000, "kind": "seek"},
+                       {"t": 20_000, "kind": "media_event", "event": "seeking"}):
+            with self.subTest(record=record):
+                with self.assertRaisesRegex(evidence_playback.HarnessError, "sought"):
+                    self.verify(playback() + [record])
+
+    def test_rejects_a_frame_refused_by_the_video_sink(self):
+        refused = {"t": 20_000, "kind": "video_dropped", "reason": "refused"}
+        with self.assertRaisesRegex(evidence_playback.HarnessError, "refused a frame"):
+            self.verify(playback() + [refused])
+
+    def test_rejects_an_audio_underrun_during_playback(self):
+        underrun = {"t": 1_000_000, "kind": "audio_silence", "ticket": 1, "track": 1,
+                    "pts_us": 1_000_000, "frames": 480, "reason": "underrun"}
+        with self.assertRaisesRegex(evidence_playback.HarnessError, "ran dry"):
+            self.verify(playback() + [underrun])
+
+    def test_accepts_silence_that_is_not_an_underrun_during_playback(self):
+        for silence in ({"t": 1_000_000, "reason": "gap"}, {"t": 5_000_000, "reason": "underrun"}):
+            with self.subTest(silence=silence):
+                self.verify(playback() + [{"kind": "audio_silence", "ticket": 1, "track": 1,
+                                           "frames": 480, **silence}])
+
+    def test_rejects_missing_spans_in_either_sink(self):
+        for kind in ("audio_rendered", "video_presented"):
+            records = [record for record in playback()
+                       if not (record["kind"] == kind and record.get("pts_us") == 1_000_000)]
+            with self.subTest(kind=kind):
+                with self.assertRaisesRegex(evidence_playback.HarnessError, f"{kind} jumped"):
+                    self.verify(records, boundary_us=1_000_000)
+
+    def test_requires_video_on_both_sides_even_within_the_end_tolerance(self):
+        records = [record for record in playback()
+                   if not (record["kind"] == "video_presented" and record.get("pts_us") >= 1_700_000)]
+        with self.assertRaisesRegex(evidence_playback.HarnessError, "video_presented did not present"):
+            self.verify(records, boundary_us=1_700_000)
+
+    def test_rejects_a_wall_clock_freeze_between_contiguous_frames(self):
+        records = playback()
+        last_video_frame = records[-2]
+        last_video_frame["t"] += dash_playback.MAX_OUTPUT_WAIT_NS
+        with self.assertRaisesRegex(evidence_playback.HarnessError, "video_presented stalled"):
+            self.verify(records)
 
 
 class VerifyLivePlaybackTest(unittest.TestCase):
@@ -121,6 +176,55 @@ class VerifyLivePlaybackTest(unittest.TestCase):
     def test_rejects_port_starvation(self):
         with self.assertRaisesRegex(evidence_playback.HarnessError, "reported starved"):
             self.verify(events=[{"t": 999_000_000, "kind": "player_state", "state": "starved"}])
+
+
+class KeptRunTest(unittest.TestCase):
+    def play(self, output, lines):
+        options = argparse.Namespace(
+            output=output, live_periods=False, remote=True, duration=1.0,
+            audio_only=True, boundary_us=None, player="lux-cli")
+
+        def run_player(command, console, timeout):
+            log = pathlib.Path(command[command.index("--evidence") + 1])
+            log.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+            console.write_text("the player output\n", encoding="utf-8")
+            return None
+
+        with mock.patch.object(dash_playback, "run_player", run_player):
+            with contextlib.redirect_stderr(io.StringIO()):
+                dash_playback.play(options, "http://example.invalid/stream.mpd")
+
+    def test_keeps_the_log_and_output_of_a_failed_run(self):
+        header = {"schema": 1, "kind": "header", "producer": "umbra"}
+        with tempfile.TemporaryDirectory() as directory:
+            kept = pathlib.Path(directory) / "dash.stream"
+            with self.assertRaisesRegex(evidence_playback.HarnessError, "did not end"):
+                self.play(kept, [header])
+            self.assertEqual((kept / "lux-cli.log").read_text(encoding="utf-8"),
+                             "the player output\n")
+            self.assertEqual(json.loads((kept / "log.jsonl").read_text(encoding="utf-8")), header)
+
+    def test_replaces_the_files_of_the_previous_run(self):
+        with tempfile.TemporaryDirectory() as directory:
+            kept = pathlib.Path(directory)
+            (kept / "log.jsonl").write_text("stale", encoding="utf-8")
+            (kept / "scenario.json").write_text("stale", encoding="utf-8")
+            (kept / "report.json").write_text("other evidence", encoding="utf-8")
+
+            def fail_without_writing(command, console, timeout):
+                return "lux-cli exited with status 1"
+
+            options = argparse.Namespace(
+                output=kept, live_periods=False, remote=True, duration=1.0,
+                audio_only=True, boundary_us=None, player="lux-cli")
+            with mock.patch.object(dash_playback, "run_player", fail_without_writing):
+                with self.assertRaisesRegex(evidence_playback.HarnessError, "status 1"):
+                    with contextlib.redirect_stderr(io.StringIO()):
+                        dash_playback.play(options, "http://example.invalid/stream.mpd")
+            self.assertFalse((kept / "log.jsonl").exists())
+            self.assertFalse((kept / "scenario.json").exists())
+            self.assertEqual((kept / "report.json").read_text(encoding="utf-8"),
+                             "other evidence")
 
 
 if __name__ == "__main__":

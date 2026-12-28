@@ -113,6 +113,7 @@ class ScenarioRunner {
       case ScenarioAction::kPause:
         player.Pause();
         return true;
+      case ScenarioAction::kWait:
       case ScenarioAction::kQuit:
         return true;
       case ScenarioAction::kSeek: {

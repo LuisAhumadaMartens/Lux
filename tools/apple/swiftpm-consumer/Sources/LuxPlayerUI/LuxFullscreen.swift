@@ -49,6 +49,7 @@ final class LuxPlayerStageController<Content: View>: UIViewController, LuxPresen
         self.model = model
         model.presentationHost = self
         if fullscreen != nil, previous !== model {
+            setFullscreenChromeVisible(model.viewModel.modes.chromeVisible)
             handOverFullscreen(from: previous, to: model)
         }
     }
@@ -66,6 +67,12 @@ final class LuxPlayerStageController<Content: View>: UIViewController, LuxPresen
     func present(_ presentation: LuxUIPresentation) {
         wantsFullscreen = presentation == .fullscreen
         reconcile()
+    }
+
+    func setFullscreenChromeVisible(_ visible: Bool) {
+        #if os(iOS)
+        fullscreen?.chromeVisible = visible
+        #endif
     }
 
     func tearDown() {
@@ -110,6 +117,7 @@ final class LuxPlayerStageController<Content: View>: UIViewController, LuxPresen
             self?.fullscreenWasDismissed()
         }
         fullscreen = controller
+        setFullscreenChromeVisible(model?.viewModel.modes.chromeVisible ?? false)
         transitioning = true
         controller.loadViewIfNeeded()
         adoptStage(into: controller)
@@ -173,6 +181,14 @@ final class LuxFullscreenController: UIViewController {
     var onDismissed: (() -> Void)?
 
     #if os(iOS)
+    var chromeVisible = false {
+        didSet {
+            guard chromeVisible != oldValue else { return }
+            setNeedsUpdateOfHomeIndicatorAutoHidden()
+            setNeedsUpdateOfScreenEdgesDeferringSystemGestures()
+        }
+    }
+
     private var mask: UIInterfaceOrientationMask = .all
     private var appMask: UIInterfaceOrientationMask = .all
     private var previousMask: UIInterfaceOrientationMask?
@@ -218,7 +234,11 @@ final class LuxFullscreenController: UIViewController {
 
     override var prefersStatusBarHidden: Bool { true }
 
-    override var prefersHomeIndicatorAutoHidden: Bool { true }
+    override var prefersHomeIndicatorAutoHidden: Bool { chromeVisible }
+
+    override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge {
+        chromeVisible ? .bottom : []
+    }
 
     static func orientationMask(
         for orientation: LuxFullscreenOrientation, idiom: UIUserInterfaceIdiom, appMask: UIInterfaceOrientationMask
@@ -259,7 +279,7 @@ final class LuxFullscreenController: UIViewController {
 
     private func request(_ orientations: UIInterfaceOrientationMask) {
         setNeedsUpdateOfSupportedInterfaceOrientations()
-        scene?.requestGeometryUpdate(.iOS(interfaceOrientations: orientations)) { _ in }
+        scene?.requestGeometryUpdate(.iOS(interfaceOrientations: orientations), errorHandler: nil)
     }
     #else
     func prepare(for orientation: LuxFullscreenOrientation, in window: UIWindow) {}

@@ -286,6 +286,22 @@ since = "0.1.0"
 description = "Selects how HLS Interstitial assets are played. The default is `in_place`, as ADR-0048 decides; `second_pipeline` falls back to `in_place` on platforms with one decoder."
 
 [[settings]]
+key = "ads.unsupported_model"
+type = "enum"
+default = "play_content"
+values = [
+  { value = "play_content", description = "Play the content without ads, with the ad model `none`." },
+  { value = "fail", description = "End the load with the fatal error `AdModelUnavailable`." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Controls how a load handles an unsupported ad model under ADR-0086. The player stores this setting but does not yet apply it during playback. The last ad setter still determines the model."
+
+[[settings]]
 key = "ads.preload.enabled"
 type = "boolean"
 default = true

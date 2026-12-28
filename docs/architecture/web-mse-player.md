@@ -74,10 +74,13 @@ snapshots with the new epoch. It assigns the requested position first when the p
 has buffered media within half a second of it, and after the removals otherwise
 ([ADR-0058](../adr/0058-seek-the-element-before-clearing-buffers-that-do-not-hold-the-destination.md)). After an early
 assignment it starts the removals only when the element dispatches `seeking`
-([ADR-0081](../adr/0081-empty-the-buffers-of-a-seek-ahead-only-after-the-element-announces-the-seek.md)). Until a snapshot from that epoch is within `gap_tolerance` of the requested position or reaches
-a position the player set itself, the player reports the requested position and uses snapshots only for frame
-counters. For a target beyond a known duration, the player also accepts an `ended` snapshot near that duration.
-A flush keeps the element's position and accepts snapshots from its new epoch immediately.
+([ADR-0081](../adr/0081-empty-the-buffers-of-a-seek-ahead-only-after-the-element-announces-the-seek.md)). The driver
+marks each snapshot while the element has not completed the seek
+([seek completion](web-port.md#the-controller)). While a snapshot is marked, the player uses its position only when it
+is within `gap_tolerance` of the requested position or is one the player set itself. Otherwise it reports the
+requested position and uses the snapshot for frame counters alone. The first unmarked snapshot of the epoch ends the
+seek, wherever it stands. A flush keeps the element's position and accepts snapshots from its new epoch
+immediately.
 
 The player reports `kReady` once every track has settled a media append (or has no more input), the element is not
 seeking and the element holds at least the current frame. Browsers do not agree on the order in which the element
