@@ -786,6 +786,7 @@ void PlayerCore::OnDecoderEvent(uint32_t track_id, DecoderEvent event) {
     HandleAudioBuffer(*track, *audio);
   } else if (const auto* state = std::get_if<StateChanged>(&event.detail)) {
     if (state->state == PlayerState::kEndOfStream) {
+      track->before_target.reset();
       FinishAudio(*track, AudioDrainMode::kEndOfStream);
       track->drained = true;
     }
@@ -1260,7 +1261,9 @@ void PlayerCore::HandleVideoFrame(Track& track, DecodedVideoFrame frame) {
                                 : frame.presentation_time;
     if (timed ? end <= track.discard_before
               : frame.presentation_time < track.discard_before) {
-      track.before_target = std::move(frame);
+      if (!track.first_presentation.is_finite()) {
+        track.before_target = std::move(frame);
+      }
       return;
     }
     std::optional<DecodedVideoFrame> held =
@@ -2109,6 +2112,7 @@ absl::Status PlayerCore::Stop() {
   for (auto& track : tracks_) {
     track.staged_frames.clear();
     track.staged_audio.clear();
+    track.before_target.reset();
     if (track.decoder != nullptr) {
       auto status = track.decoder->Stop();
       if (!status.ok()) {
