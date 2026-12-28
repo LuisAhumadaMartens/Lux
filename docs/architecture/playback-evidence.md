@@ -565,7 +565,9 @@ site, and the site holds what the record needs.
 - **A capture sink is a sink.** It takes frames and reads audio through the same queue and ring, so its run is
   recorded like any other.
 - **`skipped_to_keyframe`** is written by a port that skips ahead when video falls far behind the clock, as ADR-0024
-  describes. The reference player does not skip yet, so it never writes it.
+  describes. The reference player writes one for each encoded sample that its
+  [keyframe skip](media-clock.md#keyframe-skip) discards before the decoder, with the sample's own time and duration
+  and the clock at the write. The sample was never decoded, so the record has no frame stamp.
 - **`video_displayed`** needs a presenter with present feedback. The native Metal presenter of ADR-0050 is the first
   one; the SDL_GPU presenter reports none, and its runs have no such record.
 

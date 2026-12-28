@@ -15,6 +15,7 @@ CANONICAL = ("Cancelled", "Unknown", "InvalidArgument", "DeadlineExceeded",
              "Unauthenticated")
 FIELDS = {"code", "name", "category", "severity", "retryable", "media_error",
           "canonical", "description"}
+OPTIONAL_FIELDS = {"notes"}
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -29,7 +30,8 @@ def load(path):
         raise ValueError("catalogue must not be empty")
     codes, names = set(), set()
     for record in records:
-        if not isinstance(record, dict) or set(record) != FIELDS:
+        if (not isinstance(record, dict) or not FIELDS <= set(record)
+                or not set(record) <= FIELDS | OPTIONAL_FIELDS):
             raise ValueError("error record has missing or unknown fields")
         code, name = record["code"], record["name"]
         category = record["category"]
@@ -50,6 +52,9 @@ def load(path):
         if (not isinstance(text, str) or not text
                 or not re.fullmatch(r"[A-Za-z0-9 ,().'-]+", text)):
             raise ValueError("description must be plain diagnostic text")
+        notes = record.get("notes", "x")
+        if not isinstance(notes, str) or not notes.strip():
+            raise ValueError("notes must be non-empty text")
         codes.add(code)
         names.add(name)
     if set(r["category"] for r in records) != set(CATEGORIES):
@@ -123,6 +128,12 @@ def render(records):
             f'| {r["code"]} | {r["name"]} | {r["category"]} | '
             f'{r["severity"]} | {str(r["retryable"]).lower()} | '
             f'{r["media_error"]} | `{r["canonical"]}` | {r["description"]} |')
+    noted = [r for r in records if "notes" in r]
+    if noted:
+        docs += ["", "## Notes"]
+        for r in noted:
+            docs += ["", f'### {r["code"]} {r["name"]}', "",
+                     r["notes"].strip()]
     sidecar = []
     for r in records:
         retryable = "retryable" if r["retryable"] else "not retryable"

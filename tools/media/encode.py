@@ -66,9 +66,11 @@ def parse_probe(path, data):
     if profile != (*COLOURS[source_range], "tv"):
         if source_range == "sdr":
             raise MediaError(f"{path} needs an SDR master tagged as limited-range BT.709 "
-                             "for primaries, transfer and matrix")
+                             "for primaries, transfer and matrix, "
+                             f"not {'/'.join(str(tag) for tag in profile)}")
         raise MediaError(f"{path} needs an HDR master tagged as limited-range BT.2020 "
-                         "with a non-constant-luminance matrix and PQ or HLG transfer")
+                         "with a non-constant-luminance matrix and PQ or HLG transfer, "
+                         f"not {'/'.join(str(tag) for tag in profile)}")
     return ladder.Master(
         path=str(path), width=width, height=height, fps=fps, seconds=seconds,
         range=source_range, dolby_vision=dolby_vision,

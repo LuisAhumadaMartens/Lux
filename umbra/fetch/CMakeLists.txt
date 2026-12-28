@@ -15,7 +15,7 @@ target_include_directories(umbra_fetch PUBLIC
 target_link_libraries(umbra_fetch
   PUBLIC
     umbra::base
-    umbra::manifest
+    umbra::manifest_model
     penumbra::interface
     "$<BUILD_INTERFACE:absl::any_invocable>"
     "$<BUILD_INTERFACE:absl::time>"

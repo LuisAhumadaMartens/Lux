@@ -109,6 +109,7 @@ if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
     lux_add_test(NAME "conformance.dash_playback.${_id}"
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/dash_playback.py"
         "${_assets}" "$<TARGET_FILE:lux-cli>" "${_id}" --duration 2
+        --output "${CMAKE_CURRENT_BINARY_DIR}/evidence-runs/dash.${_id}"
       LABELS conformance
       PROPERTIES FIXTURES_REQUIRED "conformance.asset.${_id}" TIMEOUT 90)
   endforeach()
@@ -118,6 +119,7 @@ if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/dash_playback.py"
         "${_assets}" "$<TARGET_FILE:lux-cli>" "${id}"
         --remote --duration "${duration}" ${ARGN}
+        --output "${CMAKE_CURRENT_BINARY_DIR}/evidence-runs/dash.${id}"
       LABELS conformance network
       PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 750)
   endfunction()
@@ -130,6 +132,7 @@ if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
   lux_add_test(NAME "conformance.dash_playback.${_live_id}"
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/dash_playback.py"
       "${_assets}" "$<TARGET_FILE:lux-cli>" "${_live_id}" --live-periods
+      --output "${CMAKE_CURRENT_BINARY_DIR}/evidence-runs/dash.${_live_id}"
     LABELS conformance network
     PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 460)
   if(TARGET desktop_ui_golden_test)

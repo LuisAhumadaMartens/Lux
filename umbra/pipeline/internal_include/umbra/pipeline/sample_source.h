@@ -112,6 +112,9 @@ class SampleSink {
   StartupAdaptationLimits() {
     return std::nullopt;
   }
+  [[nodiscard]] virtual std::optional<std::int64_t> EffectiveForwardGoalMs() {
+    return std::nullopt;
+  }
   virtual void OnOpened(SourceDescription description) = 0;
   virtual void OnOpenFailed(base::ErrorDetail detail) = 0;
   virtual void OnTracksChanged(
@@ -202,6 +205,7 @@ class SampleSource {
     static_cast<void>(height);
     return VideoReplacement::kUnavailable;
   }
+  virtual void OnOutputConditionsChanged() {}
   [[nodiscard]] virtual std::string SelectedAudioTrackId() const { return {}; }
   [[nodiscard]] virtual std::string SelectedVideoTrackId() const { return {}; }
   [[nodiscard]] virtual std::optional<penumbra::TransportStatistics>

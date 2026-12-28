@@ -1,5 +1,6 @@
 import argparse
 import collections
+import contextlib
 import json
 import math
 import os
@@ -9,6 +10,8 @@ import sys
 import tempfile
 
 from evidence_playback import (
+    LOG_NAME,
+    PLAYER_OUTPUT_NAME,
     HarnessError,
     LoopbackServer,
     evidence,
@@ -133,14 +136,26 @@ def verify_live_playback(log):
     return crossed
 
 
-def play(options, source):
+@contextlib.contextmanager
+def run_directory(kept):
+    if kept is not None:
+        kept.mkdir(parents=True, exist_ok=True)
+        for name in (LOG_NAME, PLAYER_OUTPUT_NAME, "scenario.json"):
+            (kept / name).unlink(missing_ok=True)
+        yield kept
+        return
     with tempfile.TemporaryDirectory(prefix="lux-dash-") as directory:
-        log = pathlib.Path(directory) / "evidence.jsonl"
-        output = log.with_suffix(".txt")
+        yield pathlib.Path(directory)
+
+
+def play(options, source):
+    with run_directory(options.output) as directory:
+        log = directory / LOG_NAME
+        output = directory / PLAYER_OUTPUT_NAME
         scenario = None
         timeout = PLAYER_TIMEOUT_SECONDS
         if options.live_periods:
-            scenario = pathlib.Path(directory) / "scenario.json"
+            scenario = directory / "scenario.json"
             scenario.write_text(json.dumps({"schema": 1, "steps": [
                 {"after": {"event": "loadedmetadata"}, "do": "play"},
                 {"after": {"ms": LIVE_PLAYBACK_MS}, "do": "quit"},
@@ -164,6 +179,8 @@ def play(options, source):
             if output.is_file():
                 with output.open(encoding="utf-8", errors="replace") as console:
                     sys.stderr.writelines(collections.deque(console, maxlen=40))
+            if options.output is not None:
+                print(f"the log and the player output are in {directory}", file=sys.stderr)
             raise
 
 
@@ -178,6 +195,7 @@ def main():
     parser.add_argument("--remote", action="store_true")
     parser.add_argument("--boundary-us", type=int)
     parser.add_argument("--audio-only", action="store_true")
+    parser.add_argument("--output", type=pathlib.Path)
     options = parser.parse_args()
     if options.live_periods and (options.remote or options.audio_only or options.boundary_us is not None):
         parser.error("--live-periods uses both sinks and starts at the live position")

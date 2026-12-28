@@ -171,6 +171,24 @@ diagnostic when FFmpeg or an SDL GPU backend is unavailable.
 The CI workflows pass `--require-gpu` so GPU availability is a hard requirement
 there; their existing capture runs use the default rate.
 
+`av_sync_capture_integration_sample_rates` plays two MP4 clips at 1.0x with
+identical flash and beep schedules following a one-second lead-in. The lead-in
+lets the presenter draw its first frames before the first marker. The control
+has 48 kHz audio.
+The other clip has 44.1 kHz audio, and the runner's `--output-48khz` option
+sets the desktop converter, audio ring and capture sink to 48 kHz in both
+runs. Each capture must contain all twelve marker pairs and meet the ADR-0024
+bounds, including steady state.
+
+The comparison reports the resampled steady-state median signed offset minus
+the control median. Its uncertainty bound includes one 10 ms RMS detection
+window for the difference between the two onset bins and 1 ms of reported
+calibration uncertainty from each run, for 12 ms in total. A larger shift
+fails the comparison even when both captures individually pass ADR-0024.
+Use `capture_integration.py --compare-sample-rates --output-dir <directory>`
+with the runner and analyser paths to retain both captures, their reports and
+`comparison.json`.
+
 The capture metadata records the cost of the offscreen presenter. It polls the
 player's clock at 2 ms intervals and submits GPU work only when a new frame is
 due. `presenter_iterations` counts the polls that slept.
@@ -191,6 +209,15 @@ average luminance and the upload time, and the RMS level of each render quantum 
 audio sink's worklet sends to the output, with its context frame. The context's output
 timestamp maps context frames to the same clock as the uploads. The test runs the
 analyser with `--enforce`, `--require-steady-state` and `--expected-markers 11`.
+
+A display that refreshes below 50 Hz drops late flash frames by design, so there the test
+is reported as skipped, with the measured rate. Headless Chromium on the hosted macOS
+runners is one such display. The `WebAssembly builds and loader smoke` job runs the test
+on Linux, where headless Chromium refreshes at about 60 Hz. The test runs on pull requests
+and pushes to `main` that change the web port, immediately after Chromium setup. The
+bundle size and package checks follow. The job sets `LUX_AV_SYNC_REPORT` to the path
+for the analyser's report. A missing report fails the job, including when the test is
+skipped or renamed.
 
 The upload time stands for the frame's presentation and the output timestamp for the
 sound heard, so the measurement leaves out display latency and any latency that the

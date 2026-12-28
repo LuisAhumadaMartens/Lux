@@ -3,29 +3,34 @@ import unittest
 from require_android_jobs import validation_error
 
 
-def needs_for(run, results):
+def needs_for(run, results, emulator="true"):
     needs = {name: {"result": result} for name, result in results.items()}
-    needs["gate"]["outputs"] = {"run": run}
+    needs["gate"]["outputs"] = {"run": run, "emulator": emulator}
     return needs
 
 
 RAN = {"gate": "success", "android-aar": "success", "android-smoke": "success",
        "android-test-build": "success", "android-emulator": "success"}
+PULL_REQUEST = {"gate": "success", "android-aar": "success", "android-smoke": "success",
+                "android-test-build": "success", "android-emulator": "skipped"}
 SKIPPED = {"gate": "success", "android-aar": "skipped", "android-smoke": "skipped",
            "android-test-build": "skipped", "android-emulator": "skipped"}
 
 
 class RequireAndroidJobsTest(unittest.TestCase):
     def test_gate_requires_exact_results_for_each_decision(self):
-        for run, expected in (("true", RAN), ("false", SKIPPED)):
-            needs = needs_for(run, expected)
+        for run, emulator, expected in (("true", "true", RAN),
+                                        ("true", "false", PULL_REQUEST),
+                                        ("false", "true", SKIPPED),
+                                        ("false", "false", SKIPPED)):
+            needs = needs_for(run, expected, emulator)
             self.assertEqual(validation_error(needs), "")
             for name, result in expected.items():
                 for other in ("success", "skipped", "failure", "cancelled", ""):
                     if other == result:
                         continue
-                    with self.subTest(run=run, job=name, result=other):
-                        broken = needs_for(run, {**expected, name: other})
+                    with self.subTest(run=run, emulator=emulator, job=name, result=other):
+                        broken = needs_for(run, {**expected, name: other}, emulator)
                         self.assertIn(name, validation_error(broken))
 
     def test_skipped_android_jobs_pass_only_when_the_gate_skipped_them(self):
@@ -40,6 +45,7 @@ class RequireAndroidJobsTest(unittest.TestCase):
 
     def test_invalid_decision_and_unknown_jobs_fail_closed(self):
         self.assertIn("gate decision", validation_error(needs_for("", RAN)))
+        self.assertIn("emulator decision", validation_error(needs_for("true", RAN, "")))
         needs = needs_for("true", RAN)
         needs["extra"] = {"result": "success"}
         self.assertIn("extra", validation_error(needs))
