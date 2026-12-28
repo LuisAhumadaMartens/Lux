@@ -38,6 +38,7 @@
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/player.h"
 #include "penumbra/interface/port_types.h"
+#include "penumbra/interface/rational.h"
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
 #include "test_support.h"
@@ -310,7 +311,7 @@ struct AudioFixture {
   std::string_view decoder;
 };
 
-const std::array<AudioFixture, 7> kAudioFixtures = {{
+const std::array<AudioFixture, 8> kAudioFixtures = {{
     {.file = "aac_lc.m4a", .decoder = "ffmpeg.aac"},
     {.file = "opus.ogg", .decoder = "ffmpeg.opus"},
     {.file = "vp8_vorbis.webm", .decoder = "ffmpeg.vorbis"},
@@ -318,6 +319,7 @@ const std::array<AudioFixture, 7> kAudioFixtures = {{
     {.file = "ac3.ac3", .decoder = "ffmpeg.ac3"},
     {.file = "eac3.eac3", .decoder = "ffmpeg.eac3"},
     {.file = "flac.flac", .decoder = "ffmpeg.flac"},
+    {.file = "alac.m4a", .decoder = "ffmpeg.alac"},
 }};
 
 DesktopDecoderOptions Threads(int32_t threads) {
@@ -374,7 +376,8 @@ TEST(FactoryTest, ListsTheBundledSoftwareCandidatesForEachStreamType) {
   EXPECT_THAT(NamesOf(*audio),
               ::testing::UnorderedElementsAre(
                   "ffmpeg.aac", "ffmpeg.opus", "ffmpeg.mp3float", "ffmpeg.ac3",
-                  "ffmpeg.eac3", "ffmpeg.flac", "ffmpeg.vorbis"));
+                  "ffmpeg.eac3", "ffmpeg.flac", "ffmpeg.vorbis", "ffmpeg.pcm",
+                  "ffmpeg.alac"));
   const auto text = factory.GetDecoderCandidates(StreamType::kText);
   ASSERT_TRUE(text.ok());
   EXPECT_THAT(*text, IsEmpty());
@@ -624,16 +627,29 @@ TEST(VideoPixelLimitTest, RefusesAStreamWhoseContainerUnderstatesTheSize) {
   }
 }
 
-TEST(VideoPixelLimitTest, RefusesAnAv1StreamBeforeFfmpegReadsIt) {
+TEST(VideoPixelLimitTest, RefusesAnAv1StreamBeforeDecoding) {
   const ClipStream stream =
       UnderstatingItsSize(Load("av1_main.mp4", StreamType::kVideo));
   ASSERT_FALSE(stream.info.codec_config.empty());
-  ExpectRefusedAtCreation(
-      DecodeWithPixelLimit(stream, kClipPixels - 1, AV_CODEC_ID_AV1));
+  const bool has_ffmpeg_av1 = avcodec_find_decoder(AV_CODEC_ID_AV1) != nullptr;
+  const auto decode =
+      [has_ffmpeg_av1](
+          const ClipStream& input) -> absl::StatusOr<DecodeOutput> {
+    if (has_ffmpeg_av1) {
+      return DecodeWithPixelLimit(input, kClipPixels - 1, AV_CODEC_ID_AV1);
+    }
+    DesktopDecoderOptions options = Threads(1);
+    options.max_video_pixels = kClipPixels - 1;
+    const Session session("dav1d", input, options);
+    if (!session.Status().ok()) {
+      return session.Status();
+    }
+    return session.Run(input.samples);
+  };
+  ExpectRefusedAtCreation(decode(stream));
   ClipStream unconfigured = stream;
   unconfigured.info.codec_config = {};
-  ExpectRefusedAtItsParameterSets(
-      DecodeWithPixelLimit(unconfigured, kClipPixels - 1, AV_CODEC_ID_AV1));
+  ExpectRefusedAtItsParameterSets(decode(unconfigured));
 }
 
 TEST(VideoPixelLimitTest, RefusesAConfigurationChangeLargerThanTheLimit) {
@@ -1022,6 +1038,281 @@ INSTANTIATE_TEST_SUITE_P(Fixtures, VideoDecodeTest,
                          [](const auto& info) {
                            return FixtureName(info.param.file);
                          });
+
+using PacketConfig = std::pair<MediaTime, VideoRotation>;
+
+constexpr std::array<uint8_t, 1> kVp9ShowSlotZero = {0x88};
+constexpr std::array<int32_t, 3> kShowExistingThreads = {1, 0, 4};
+
+std::shared_ptr<const StreamInfo> Rotated(const StreamInfo& info,
+                                          VideoRotation rotation) {
+  auto changed = std::make_shared<StreamInfo>(info);
+  std::get<VideoInfo>(changed->format).rotation = rotation;
+  return changed;
+}
+
+EncodedSample ShowingSlotZero(const EncodedSample& at,
+                              std::shared_ptr<const StreamInfo> config) {
+  EncodedSample sample = at;
+  sample.data = SharedBytes::Copy(kVp9ShowSlotZero);
+  sample.key_frame = false;
+  sample.config_change = std::move(config);
+  return sample;
+}
+
+PacketConfig Shown(const EncodedSample& sample, VideoRotation rotation) {
+  return {ToMediaTime(sample.pts, Rounding::kNearest)
+              .value_or(MediaTime::Unknown()),
+          rotation};
+}
+
+std::vector<PacketConfig> PacketConfigsOf(const DecodeOutput& output) {
+  std::vector<PacketConfig> configs;
+  for (const DecodedVideoFrame& frame : output.video) {
+    EXPECT_TRUE(frame.video_info.has_value());
+    configs.emplace_back(frame.presentation_time,
+                         frame.video_info.has_value()
+                             ? frame.video_info->rotation
+                             : VideoRotation::kNone);
+  }
+  return configs;
+}
+
+std::vector<SharedBytes> SuperframeParts(const SharedBytes& packet) {
+  const std::span<const uint8_t> bytes(packet.data(), packet.size());
+  if (bytes.empty() || (bytes.back() & 0xE0) != 0xC0) {
+    return {};
+  }
+  const uint8_t marker = bytes.back();
+  const size_t frames = (marker & 0x07U) + 1U;
+  const size_t width = ((marker >> 3U) & 0x03U) + 1U;
+  const size_t index = 2U + (frames * width);
+  if (bytes.size() < index || bytes[bytes.size() - index] != marker) {
+    return {};
+  }
+  const auto sizes = bytes.subspan(bytes.size() - index + 1U, frames * width);
+  std::vector<SharedBytes> parts;
+  size_t offset = 0;
+  for (size_t frame = 0; frame < frames; ++frame) {
+    size_t size = 0;
+    for (size_t byte = 0; byte < width; ++byte) {
+      size |= static_cast<size_t>(sizes[(frame * width) + byte]) << (8U * byte);
+    }
+    if (size > bytes.size() - index - offset) {
+      return {};
+    }
+    parts.push_back(SharedBytes::Copy(bytes.subspan(offset, size)));
+    offset += size;
+  }
+  return parts;
+}
+
+struct DisplayCase {
+  ClipStream stream;
+  std::vector<EncodedSample> samples;
+  std::vector<PacketConfig> expected;
+};
+
+void AppendTail(DisplayCase& test, size_t from, VideoRotation rotation) {
+  const size_t first = test.samples.size();
+  for (size_t i = from; i < test.stream.samples.size(); ++i) {
+    test.samples.push_back(test.stream.samples[i]);
+    test.expected.push_back(Shown(test.stream.samples[i], rotation));
+  }
+  if (first < test.samples.size()) {
+    test.samples[first].config_change = Rotated(test.stream.info, rotation);
+  }
+}
+
+DecodeOutput DecodeDisplayCase(const DisplayCase& test, int32_t threads) {
+  const Session session("ffmpeg.vp9", test.stream, Threads(threads));
+  EXPECT_TRUE(session.Status().ok()) << session.Status();
+  if (!session.Status().ok()) {
+    return {};
+  }
+  DecodeOutput output = session.Run(test.samples);
+  EXPECT_TRUE(output.end_of_stream);
+  EXPECT_THAT(output.errors, IsEmpty());
+  EXPECT_EQ(PacketConfigsOf(output), test.expected);
+  return output;
+}
+
+DisplayCase StoredPictureShownOnce() {
+  DisplayCase test;
+  test.stream = Load("vp9_profile0.webm", StreamType::kVideo);
+  const size_t second_key = decode_test::SecondKeyFrameIndex(test.stream);
+  if (second_key < 2) {
+    return test;
+  }
+  const EncodedSample& key = test.stream.samples[0];
+  EncodedSample shown = ShowingSlotZero(
+      test.stream.samples[1], Rotated(test.stream.info, VideoRotation::k90));
+  shown.duration.value *= 3;
+  test.samples = {key, shown};
+  test.expected = {Shown(key, VideoRotation::kNone),
+                   Shown(shown, VideoRotation::k90)};
+  AppendTail(test, second_key, VideoRotation::k180);
+  return test;
+}
+
+TEST(ShowExistingFrameTest, TakesTheTimeAndConfigurationOfTheDisplayPacket) {
+  const DisplayCase test = StoredPictureShownOnce();
+  ASSERT_GT(test.samples.size(), 2U);
+  const auto shown_for =
+      ToTimeDelta(test.samples[1].duration, Rounding::kNearest);
+  ASSERT_TRUE(shown_for.has_value());
+  const TimeDelta expected_duration = shown_for.value_or(TimeDelta::Unknown());
+  for (const int32_t threads : kShowExistingThreads) {
+    SCOPED_TRACE(threads);
+    const DecodeOutput output = DecodeDisplayCase(test, threads);
+    ASSERT_GE(output.video.size(), 2U);
+    EXPECT_EQ(output.video[1].duration, expected_duration);
+    EXPECT_NE(output.video[0].duration, expected_duration);
+    EXPECT_EQ(decode_test::DigestVideoFrame(output.video[1]),
+              decode_test::DigestVideoFrame(output.video[0]));
+  }
+}
+
+DisplayCase StoredPictureShownAtOneTimestamp() {
+  DisplayCase test;
+  test.stream = Load("vp9_profile0.webm", StreamType::kVideo);
+  const size_t second_key = decode_test::SecondKeyFrameIndex(test.stream);
+  if (second_key < 2) {
+    return test;
+  }
+  const EncodedSample& key = test.stream.samples[0];
+  const StreamInfo& info = test.stream.info;
+  test.samples = {key, ShowingSlotZero(key, Rotated(info, VideoRotation::k90)),
+                  ShowingSlotZero(key, Rotated(info, VideoRotation::k180)),
+                  ShowingSlotZero(key, nullptr)};
+  test.expected = {
+      Shown(key, VideoRotation::kNone), Shown(key, VideoRotation::k90),
+      Shown(key, VideoRotation::k180), Shown(key, VideoRotation::k180)};
+  AppendTail(test, second_key, VideoRotation::k270);
+  return test;
+}
+
+TEST(ShowExistingFrameTest, KeepsPacketsWithARepeatedTimestampApart) {
+  const DisplayCase test = StoredPictureShownAtOneTimestamp();
+  ASSERT_GT(test.samples.size(), 4U);
+  for (const int32_t threads : kShowExistingThreads) {
+    SCOPED_TRACE(threads);
+    const DecodeOutput output = DecodeDisplayCase(test, threads);
+    EXPECT_EQ(output.video.size(), test.expected.size());
+  }
+}
+
+bool PacksAHiddenFrame(const EncodedSample& sample) {
+  return SuperframeParts(sample.data).size() == 2;
+}
+
+struct HiddenFrameCase {
+  DisplayCase display;
+  size_t repeated = 0;
+  size_t packed_later = 0;
+};
+
+HiddenFrameCase HiddenFrameSentAlone() {
+  HiddenFrameCase test;
+  DisplayCase& display = test.display;
+  display.stream = Load("vp9_alt_ref.webm", StreamType::kVideo);
+  const std::vector<EncodedSample>& source = display.stream.samples;
+  const auto packed = std::ranges::find_if(source, PacksAHiddenFrame);
+  if (packed == source.begin() || packed == source.end()) {
+    return test;
+  }
+  const StreamInfo& info = display.stream.info;
+  const std::vector<SharedBytes> parts = SuperframeParts(packed->data);
+  for (auto sample = source.begin(); sample != packed; ++sample) {
+    display.samples.push_back(*sample);
+    display.expected.push_back(Shown(*sample, VideoRotation::kNone));
+  }
+  EncodedSample hidden = *packed;
+  hidden.data = parts[0];
+  hidden.config_change = Rotated(info, VideoRotation::k90);
+  EncodedSample shown = *packed;
+  shown.data = parts[1];
+  shown.config_change = Rotated(info, VideoRotation::k180);
+  display.samples.push_back(hidden);
+  display.samples.push_back(shown);
+  display.samples.push_back(
+      ShowingSlotZero(*packed, Rotated(info, VideoRotation::k270)));
+  display.expected.push_back(Shown(*packed, VideoRotation::k180));
+  test.repeated = display.expected.size();
+  display.expected.push_back(Shown(*packed, VideoRotation::k270));
+  test.packed_later = static_cast<size_t>(
+      std::count_if(packed + 1, source.end(), PacksAHiddenFrame));
+  AppendTail(display, static_cast<size_t>(packed - source.begin()) + 1,
+             VideoRotation::k270);
+  return test;
+}
+
+TEST(ShowExistingFrameTest, HiddenFramesDoNotDisplaceTheDisplayPacket) {
+  const HiddenFrameCase test = HiddenFrameSentAlone();
+  ASSERT_GT(test.repeated, 0U);
+  ASSERT_GT(test.packed_later, 0U);
+  const auto reference = decode_test::ReferenceDecode(test.display.stream);
+  ASSERT_TRUE(reference.ok()) << reference.status();
+  ASSERT_EQ(reference->video.size(), test.display.stream.samples.size());
+  const std::vector<std::string> expected_pictures = Digests(reference->video);
+  for (const int32_t threads : kShowExistingThreads) {
+    SCOPED_TRACE(threads);
+    const DecodeOutput output = DecodeDisplayCase(test.display, threads);
+    std::vector<std::string> pictures = Digests(output.video);
+    ASSERT_GT(pictures.size(), test.repeated);
+    pictures.erase(pictures.begin() +
+                   static_cast<std::ptrdiff_t>(test.repeated));
+    EXPECT_EQ(pictures, expected_pictures);
+  }
+}
+
+struct FlushCase {
+  std::vector<EncodedSample> before;
+  DisplayCase after;
+};
+
+FlushCase StoredPicturesShownAcrossAFlush() {
+  FlushCase test;
+  DisplayCase& after = test.after;
+  after.stream = Load("vp9_profile0.webm", StreamType::kVideo);
+  const std::vector<EncodedSample>& source = after.stream.samples;
+  const size_t second_key = decode_test::SecondKeyFrameIndex(after.stream);
+  if (second_key < 2 || source.size() < second_key + 2) {
+    return test;
+  }
+  const StreamInfo& info = after.stream.info;
+  test.before = {source[0],
+                 ShowingSlotZero(source[1], Rotated(info, VideoRotation::k90))};
+  test.before.insert(test.before.end(), source.begin() + 1,
+                     source.begin() + static_cast<std::ptrdiff_t>(second_key));
+  EncodedSample key = source[second_key];
+  key.config_change = Rotated(info, VideoRotation::k180);
+  const EncodedSample shown = ShowingSlotZero(
+      source[second_key + 1], Rotated(info, VideoRotation::k270));
+  after.samples = {key, shown};
+  after.expected = {Shown(key, VideoRotation::k180),
+                    Shown(shown, VideoRotation::k270)};
+  AppendTail(after, second_key + 1, VideoRotation::k270);
+  return test;
+}
+
+TEST(ShowExistingFrameTest, FlushForgetsThePacketsOfTheEarlierGeneration) {
+  const FlushCase test = StoredPicturesShownAcrossAFlush();
+  ASSERT_FALSE(test.before.empty());
+  for (const int32_t threads : kShowExistingThreads) {
+    SCOPED_TRACE(threads);
+    const Session session("ffmpeg.vp9", test.after.stream, Threads(threads));
+    ASSERT_TRUE(session.Status().ok()) << session.Status();
+    const DecodeOutput stale = session.Run(test.before, 1, false, 1);
+    EXPECT_FALSE(stale.timed_out);
+    ASSERT_TRUE(session.Underlying().Flush(2).ok());
+    const DecodeOutput output = session.Run(test.after.samples, 2);
+    EXPECT_TRUE(output.end_of_stream);
+    EXPECT_THAT(output.errors, IsEmpty());
+    ExpectTickets(output, 2);
+    EXPECT_EQ(PacketConfigsOf(output), test.after.expected);
+  }
+}
 
 class AudioDecodeTest : public ::testing::TestWithParam<AudioFixture> {};
 
@@ -1657,6 +1948,183 @@ TEST(CorruptionDetailTest, AMalformedSampleIsADataLossErrorWithATransientHint) {
   EXPECT_EQ(output.errors.front().recovery, RecoveryHint::kTransient);
   EXPECT_THAT(std::string(output.errors.front().status.message()),
               ::testing::StartsWith("LUX-3001"));
+}
+
+constexpr int32_t kPcmRate = 48000;
+constexpr int32_t kPcmChannels = 2;
+
+size_t PcmSampleBytes(SampleFormat format) {
+  if (format == SampleFormat::kU8) {
+    return 1;
+  }
+  return format == SampleFormat::kS16 ? 2 : 4;
+}
+
+std::string PcmFormatName(SampleFormat format) {
+  if (format == SampleFormat::kU8) {
+    return "U8";
+  }
+  if (format == SampleFormat::kS16) {
+    return "S16";
+  }
+  return format == SampleFormat::kS32 ? "S32" : "F32";
+}
+
+std::vector<uint8_t> PcmPattern(size_t bytes) {
+  std::vector<uint8_t> data(bytes);
+  for (size_t index = 0; index < bytes; ++index) {
+    data[index] = static_cast<uint8_t>((index * 37 + 11) & 0xFF);
+  }
+  return data;
+}
+
+ClipStream PcmClip(SampleFormat format, std::span<const uint8_t> bytes,
+                   size_t frames_per_sample) {
+  const Rational period = Rational::Create(1, kPcmRate).value_or(Rational());
+  ClipStream clip;
+  clip.info.track_id = 1;
+  clip.info.codec = CodecId::kPcm;
+  clip.info.time_base = period;
+  clip.info.format = AudioInfo{.sample_rate = kPcmRate,
+                               .channel_count = kPcmChannels,
+                               .channel_mask = 0x3,
+                               .sample_format = format};
+  const size_t frame_bytes = PcmSampleBytes(format) * kPcmChannels;
+  const size_t step = frames_per_sample * frame_bytes;
+  int64_t frame = 0;
+  for (size_t offset = 0; offset < bytes.size(); offset += step) {
+    const std::span<const uint8_t> block =
+        bytes.subspan(offset, std::min(step, bytes.size() - offset));
+    const auto frames = static_cast<int64_t>(block.size() / frame_bytes);
+    EncodedSample sample;
+    sample.track_id = clip.info.track_id;
+    sample.data = SharedBytes::Copy(block);
+    sample.pts = {.value = frame, .time_base = period};
+    sample.dts = sample.pts;
+    sample.duration = {.value = frames, .time_base = period};
+    sample.key_frame = true;
+    clip.samples.push_back(std::move(sample));
+    frame += frames;
+  }
+  return clip;
+}
+
+std::vector<uint8_t> AllPcm(const std::vector<DecodedAudioBuffer>& audio) {
+  std::vector<uint8_t> all;
+  for (const DecodedAudioBuffer& buffer : audio) {
+    const std::vector<uint8_t> pcm = decode_test::InterleavedPcm(buffer);
+    all.insert(all.end(), pcm.begin(), pcm.end());
+  }
+  return all;
+}
+
+class PcmDecodeTest : public ::testing::TestWithParam<SampleFormat> {};
+
+TEST_P(PcmDecodeTest, DeliversTheSamplesUnchanged) {
+  const SampleFormat format = GetParam();
+  const size_t frame_bytes = PcmSampleBytes(format) * kPcmChannels;
+  const std::vector<uint8_t> input = PcmPattern(2500 * frame_bytes);
+  const ClipStream clip = PcmClip(format, input, 1024);
+  ASSERT_EQ(clip.samples.size(), 3U);
+  const Session session("ffmpeg.pcm", clip);
+  ASSERT_TRUE(session.Status().ok()) << session.Status();
+  const DecodeOutput output = session.Run(clip.samples);
+  EXPECT_FALSE(output.timed_out);
+  EXPECT_TRUE(output.end_of_stream);
+  EXPECT_THAT(output.errors, IsEmpty());
+  ASSERT_FALSE(output.audio.empty());
+  EXPECT_EQ(TotalSamples(output.audio), 2500);
+  EXPECT_EQ(AllPcm(output.audio), input);
+  for (const DecodedAudioBuffer& buffer : output.audio) {
+    EXPECT_EQ(buffer.format, format);
+    EXPECT_EQ(buffer.sample_rate, kPcmRate);
+    EXPECT_EQ(buffer.channel_count, kPcmChannels);
+    EXPECT_EQ(buffer.channel_mask, 0x3U);
+  }
+  EXPECT_EQ(output.audio.front().presentation_time, MediaTime::Zero());
+}
+
+TEST_P(PcmDecodeTest, DropsTheFramesAnEditListTrims) {
+  const SampleFormat format = GetParam();
+  const size_t frame_bytes = PcmSampleBytes(format) * kPcmChannels;
+  const std::vector<uint8_t> input = PcmPattern(300 * frame_bytes);
+  ClipStream clip = PcmClip(format, input, 100);
+  ASSERT_EQ(clip.samples.size(), 3U);
+  const Rational period = clip.info.time_base;
+  clip.samples.front().trim_start = {.value = 10, .time_base = period};
+  clip.samples.back().trim_end = {.value = 20, .time_base = period};
+  const Session session("ffmpeg.pcm", clip);
+  ASSERT_TRUE(session.Status().ok()) << session.Status();
+  const DecodeOutput output = session.Run(clip.samples);
+  EXPECT_THAT(output.errors, IsEmpty());
+  EXPECT_EQ(TotalSamples(output.audio), 270);
+  const std::span<const uint8_t> kept(input);
+  const std::span<const uint8_t> expected =
+      kept.subspan(10 * frame_bytes, 270 * frame_bytes);
+  EXPECT_EQ(AllPcm(output.audio),
+            std::vector<uint8_t>(expected.begin(), expected.end()));
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    CanonicalFormats, PcmDecodeTest,
+    ::testing::Values(SampleFormat::kU8, SampleFormat::kS16, SampleFormat::kS32,
+                      SampleFormat::kF32),
+    [](const auto& info) { return PcmFormatName(info.param); });
+
+TEST(PcmDecoderTest, RefusesALayoutChangeInPlaceWithUnimplemented) {
+  const std::vector<uint8_t> input = PcmPattern(64);
+  const ClipStream clip = PcmClip(SampleFormat::kS16, input, 4);
+  AudioInfo other_format = std::get<AudioInfo>(clip.info.format);
+  other_format.sample_format = SampleFormat::kF32;
+  AudioInfo other_channels = std::get<AudioInfo>(clip.info.format);
+  other_channels.channel_count = 1;
+  AudioInfo other_rate = std::get<AudioInfo>(clip.info.format);
+  other_rate.sample_rate = kPcmRate * 2;
+  for (const AudioInfo& layout : {other_format, other_channels, other_rate}) {
+    const Session session("ffmpeg.pcm", clip);
+    auto change = std::make_shared<StreamInfo>(clip.info);
+    change->format = layout;
+    ExpectChangeRefused(session, clip, change);
+  }
+}
+
+TEST(PcmDecoderTest, RefusesAStreamWithoutAnInterleavedFormat) {
+  for (const SampleFormat format :
+       {SampleFormat::kUnknown, SampleFormat::kS16Planar,
+        SampleFormat::kF32Planar}) {
+    const std::vector<uint8_t> input = PcmPattern(64);
+    const ClipStream clip = PcmClip(format, input, 4);
+    const Session session("ffmpeg.pcm", clip);
+    EXPECT_EQ(session.Status().code(), absl::StatusCode::kInvalidArgument);
+  }
+}
+
+TEST(AlacDecoderTest, AcceptsTheConfigurationAsTheDemuxerCarriesIt) {
+  ClipStream clip = Load("alac.m4a", StreamType::kAudio);
+  const std::span<const uint8_t> carried = clip.info.codec_config.span();
+  const std::vector<uint8_t> stored(carried.begin(), carried.end());
+  const std::span<const uint8_t> atom(stored);
+  ASSERT_EQ(atom.size(), 36U);
+  const auto reference = decode_test::ReferenceDecode(clip);
+  ASSERT_TRUE(reference.ok());
+  for (const std::span<const uint8_t> config :
+       {atom, atom.subspan(8), atom.subspan(12)}) {
+    clip.info.codec_config = SharedBytes::Copy(config);
+    const Session session("ffmpeg.alac", clip);
+    ASSERT_TRUE(session.Status().ok()) << session.Status();
+    const DecodeOutput output = session.Run(clip.samples);
+    EXPECT_THAT(output.errors, IsEmpty());
+    EXPECT_EQ(TotalSamples(output.audio), 48000);
+    EXPECT_EQ(Digests(output.audio), Digests(reference->audio));
+  }
+}
+
+TEST(AlacDecoderTest, RefusesAStreamWithoutAUsableConfiguration) {
+  ClipStream clip = Load("alac.m4a", StreamType::kAudio);
+  clip.info.codec_config = SharedBytes();
+  EXPECT_FALSE(Session("ffmpeg.alac", clip).Status().ok());
+  clip.info.codec_config = SharedBytes::Copy(std::vector<uint8_t>(28, 0));
+  EXPECT_FALSE(Session("ffmpeg.alac", clip).Status().ok());
 }
 
 }

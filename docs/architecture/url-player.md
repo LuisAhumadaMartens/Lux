@@ -141,6 +141,12 @@ and the declared capabilities, so a gap is never decided by the platform's name.
 - The video is presented in a platform layer. There is no texture output and no current frame.
 - Statistics are those of the snapshot. Bandwidth estimates and rendition history are absent.
 - DRM on this path is not designed here. FairPlay arrives with M9 ([ADR-0005](../adr/0005-drm-scope.md)).
+- Umbra does not read the manifest, so it does not see ad markers in the stream.
+  [ADR-0086](../adr/0086-commit-one-ad-model-per-load-from-explicit-offers.md) decides what follows from that: the
+  markers are not an ad signal on this path, and the platform is to present a stream's interstitials only for a
+  load that offers the server-guided model. The `AVPlayer` implementation withholds them from every load. Presenting
+  and reporting them for a load that asks is not built yet
+  ([#2302](https://github.com/LuisAhumadaMartens/Lux/issues/2302)).
 
 ## Build order
 
@@ -181,6 +187,10 @@ over `AVPlayer` and `AVPlayerItem`. It declares HLS and these features: audio an
 interstitials, so `allowsExternalPlayback` stays off until [#365](https://github.com/LuisAhumadaMartens/Lux/issues/365),
 and it allows two players, one more than a hand-off needs. The rate range is 0.5 to 2.
 
+`AVPlayer` schedules the HLS Interstitials of an item by itself unless told not to. The provider turns off
+`automaticallyHandlesInterstitialEvents` on each item before the player receives it, so the primary content plays
+through and no interstitial asset is requested.
+
 The player reads `AVPlayer` by polling every 50 ms on a private serial queue instead of observing it. Every state change
 is then decided in one place, on one queue, whichever thread AVFoundation would notify, and the contract's ordering
 rules hold by construction. The host has to service the main run loop, because AVFoundation loads HLS through it and an item
@@ -220,7 +230,9 @@ view or layer tree belongs to the port that owns the surface.
 
 The `penumbra_apple_url_player_test` target serves the `hls_controls` fixture over loopback HTTP.
 `UrlPlayerConformance` exercises the AVPlayer provider. An integration test injects the provider into Lux's C++
-player and checks the HTML event order from load through playback completion.
+player and checks the HTML event order from load through playback completion. The interstitial tests publish a stream
+with a pre-roll and a mid-roll from the same server. They check that a plain `AVPlayer` schedules both breaks and
+requests the interstitial asset, and that the provider plays the primary content to the end without requesting it.
 
 Run the suite in a macOS debug build configured with `LUX_PORT=apple`, or use the iOS Simulator preset. From the
 repository root, set `SIMULATOR_UDID` to the identifier of a booted iPhone or iPad from `xcrun simctl list devices booted`.

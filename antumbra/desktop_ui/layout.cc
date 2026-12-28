@@ -327,7 +327,7 @@ struct RowPlan {
 
 struct RegionPlan {
   std::vector<RowPlan> rows;
-  bool surface = false;
+  std::string surface;
 };
 
 float Total(const std::vector<Element>& elements, float gap) {
@@ -416,6 +416,9 @@ class Packer {
     PlaceAdBand(bottom.rows.empty() && !edge.rows.empty() ? edge : bottom);
     for (RegionPlan* region : {&top, &centre, &bottom, &edge}) {
       Wrap(*region);
+    }
+    if (!CentreFits(top, centre, bottom, edge)) {
+      FoldIntoBottom(centre, bottom);
     }
     PlaceRegions(top, centre, bottom, edge);
     PlaceContentElements(layout_, *input_, *style_, layout_.band.height);
@@ -537,7 +540,7 @@ class Packer {
       if (region.name != name) {
         continue;
       }
-      plan.surface = !region.surface.empty();
+      plan.surface = region.surface;
       for (const umbra::ui::LayoutRowView& row : region.rows) {
         if (HoldsContent(row)) {
           plan.rows.push_back(PlanRow(row));
@@ -594,9 +597,9 @@ class Packer {
 
   void AddSurface(const RegionPlan& region, const Rect& area,
                   std::string_view name) {
-    if (region.surface && !area.Empty()) {
-      layout_.surfaces.push_back(area);
-      layout_.surface_regions.push_back(name);
+    if (!region.surface.empty() && !area.Empty()) {
+      layout_.surfaces.push_back(
+          SurfaceArea{.area = area, .surface = region.surface, .region = name});
     }
   }
 
@@ -607,6 +610,43 @@ class Packer {
       PlaceRow(row, top, centred, flush);
       top += style_->target;
     }
+  }
+
+  [[nodiscard]] bool CentreFits(const RegionPlan& top, const RegionPlan& centre,
+                                const RegionPlan& bottom,
+                                const RegionPlan& edge) const {
+    if (centre.rows.empty()) {
+      return true;
+    }
+    const float above =
+        top.rows.empty() ? 0.0F : style_->small + RowsHeight(top);
+    const float below =
+        RowsHeight(edge) +
+        (bottom.rows.empty() ? 0.0F : style_->small + RowsHeight(bottom));
+    const float gap = (input_->viewport.height - RowsHeight(centre)) / 2;
+    return gap >= std::max(above, below);
+  }
+
+  void FoldIntoBottom(RegionPlan& centre, RegionPlan& bottom) const {
+    auto row = std::ranges::find_if(bottom.rows, [](const RowPlan& plan) {
+      return !plan.start.empty() || !plan.end.empty();
+    });
+    if (row == bottom.rows.end()) {
+      RowPlan added;
+      added.split = true;
+      row = bottom.rows.insert(bottom.rows.end(), std::move(added));
+    }
+    std::vector<Element> moved;
+    for (const RowPlan& plan : centre.rows) {
+      moved.insert(moved.end(), plan.start.begin(), plan.start.end());
+      if (plan.flex.has_value()) {
+        moved.push_back(*plan.flex);
+      }
+      moved.insert(moved.end(), plan.end.begin(), plan.end.end());
+    }
+    row->start.insert(row->start.begin(), moved.begin(), moved.end());
+    centre.rows.clear();
+    Wrap(bottom);
   }
 
   void PlaceRegions(const RegionPlan& top, const RegionPlan& centre,
@@ -628,10 +668,10 @@ class Packer {
     AddSurface(centre, centre_area, "centre");
     AddSurface(bottom, Rect{0, bottom_y, width, bottom_height}, "bottom");
     AddSurface(edge, Rect{0, height - edge_height, width, edge_height}, "edge");
-    if (view_model_->modes.ad_active && !bottom.surface && !edge.surface &&
-        !layout_.band.Empty()) {
-      layout_.surfaces.push_back(layout_.band);
-      layout_.surface_regions.emplace_back("bottom");
+    if (view_model_->modes.ad_active && bottom.surface.empty() &&
+        edge.surface.empty() && !layout_.band.Empty()) {
+      layout_.surfaces.push_back(
+          SurfaceArea{.area = layout_.band, .surface = {}, .region = "bottom"});
     }
     for (const Rect& area : {top_area, centre_area}) {
       if (!area.Empty()) {

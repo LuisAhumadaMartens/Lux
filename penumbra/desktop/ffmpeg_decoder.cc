@@ -55,6 +55,7 @@ constexpr size_t kVideoGrantSamples = 8;
 constexpr size_t kAudioGrantSamples = 16;
 constexpr int kSkipSamplesSideDataSize = 10;
 constexpr int kMaxSendAttempts = 2;
+constexpr size_t kMaxSentPackets = 256;
 constexpr int64_t kBufferAlignmentSlack = 63;
 
 bool IsVideo(CodecId codec) {
@@ -265,6 +266,16 @@ absl::Status FfmpegDecoder::CheckConfigChange(const StreamInfo& from,
     return absl::UnimplementedError(
         "a codec change needs a new decoder instance");
   }
+  const auto* audio_from = std::get_if<AudioInfo>(&from.format);
+  const auto* audio_to = std::get_if<AudioInfo>(&to.format);
+  if (to.codec == CodecId::kPcm && audio_from != nullptr &&
+      audio_to != nullptr &&
+      (audio_from->sample_format != audio_to->sample_format ||
+       audio_from->sample_rate != audio_to->sample_rate ||
+       audio_from->channel_count != audio_to->channel_count)) {
+    return absl::UnimplementedError(
+        "a PCM layout change needs a new decoder instance");
+  }
   const auto before = FfmpegConfig(from, max_video_pixels_);
   const auto after = FfmpegConfig(to, max_video_pixels_);
   if (!after.ok()) {
@@ -403,20 +414,18 @@ absl::Status FfmpegDecoder::Decode(const EncodedSample& sample) {
     return StatusFromAvError(allocated, "av_new_packet");
   }
   std::memcpy(packet->data, data.data(), data.size());
-  if (const auto* video = std::get_if<VideoInfo>(&info_.format)) {
-    static_assert(std::is_trivially_copyable_v<VideoInfo>);
-    packet->opaque_ref = av_buffer_alloc(sizeof(VideoInfo));
-    if (packet->opaque_ref == nullptr) {
-      return StatusFromAvError(AVERROR(ENOMEM), "av_buffer_alloc");
-    }
-    std::memcpy(packet->opaque_ref->data, video, sizeof(VideoInfo));
-  }
   packet->pts = ToStreamTicks(sample.pts);
   packet->dts = ToStreamTicks(sample.dts);
   const int64_t duration = ToStreamTicks(sample.duration);
   packet->duration = duration == AV_NOPTS_VALUE ? 0 : duration;
   if (sample.key_frame) {
     packet->flags |= AV_PKT_FLAG_KEY;
+  }
+  if (const auto* video = std::get_if<VideoInfo>(&info_.format)) {
+    prepared = TagVideoPacket(*packet, *video);
+    if (!prepared.ok()) {
+      return prepared;
+    }
   }
   prepared = AttachTrim(*packet, sample);
   if (!prepared.ok()) {
@@ -451,10 +460,63 @@ absl::Status FfmpegDecoder::Drain() {
   return ReceiveFrames();
 }
 
+absl::Status FfmpegDecoder::TagVideoPacket(AVPacket& packet,
+                                           const VideoInfo& video) {
+  static_assert(std::is_trivially_copyable_v<VideoPacketRecord>);
+  const VideoPacketRecord record{.serial = next_packet_serial_,
+                                 .pts = packet.pts,
+                                 .duration = packet.duration,
+                                 .video = video};
+  packet.opaque_ref = av_buffer_alloc(sizeof(VideoPacketRecord));
+  if (packet.opaque_ref == nullptr) {
+    return StatusFromAvError(AVERROR(ENOMEM), "av_buffer_alloc");
+  }
+  std::memcpy(packet.opaque_ref->data, &record, sizeof(record));
+  packet.pts = record.serial;
+  ++next_packet_serial_;
+  if (sent_packets_.size() == kMaxSentPackets) {
+    sent_packets_.pop_front();
+  }
+  sent_packets_.push_back(record);
+  return absl::OkStatus();
+}
+
+absl::Status FfmpegDecoder::ResolveDisplayPacket(AVFrame& frame,
+                                                 VideoInfo& video) {
+  if (frame.opaque_ref == nullptr ||
+      frame.opaque_ref->size != sizeof(VideoPacketRecord)) {
+    return DecodeFailedError("missing video packet configuration");
+  }
+  VideoPacketRecord record;
+  std::memcpy(&record, frame.opaque_ref->data, sizeof(record));
+  video = record.video;
+  if (frame.pts == AV_NOPTS_VALUE) {
+    return absl::OkStatus();
+  }
+  if (frame.pts != record.serial) {
+    const auto shown =
+        std::ranges::find(sent_packets_, frame.pts, &VideoPacketRecord::serial);
+    if (shown != sent_packets_.end()) {
+      record = *shown;
+      video = record.video;
+      frame.duration = record.duration;
+    }
+  }
+  while (!sent_packets_.empty() &&
+         sent_packets_.front().serial <= record.serial) {
+    sent_packets_.pop_front();
+  }
+  frame.pts = record.pts;
+  frame.best_effort_timestamp =
+      record.pts != AV_NOPTS_VALUE ? record.pts : frame.pkt_dts;
+  return absl::OkStatus();
+}
+
 void FfmpegDecoder::Reset() {
   if (context_ != nullptr) {
     avcodec_flush_buffers(context_.get());
   }
+  sent_packets_.clear();
   next_audio_time_ = MediaTime::Unknown();
 }
 
@@ -491,12 +553,11 @@ absl::Status FfmpegDecoder::ReceiveFrames() {
 
 absl::Status FfmpegDecoder::Output(AvFramePtr frame) {
   if (type_ == StreamType::kVideo) {
-    if (frame->opaque_ref == nullptr ||
-        frame->opaque_ref->size != sizeof(VideoInfo)) {
-      return DecodeFailedError("missing video packet configuration");
-    }
     VideoInfo video;
-    std::memcpy(&video, frame->opaque_ref->data, sizeof(video));
+    absl::Status resolved = ResolveDisplayPacket(*frame, video);
+    if (!resolved.ok()) {
+      return resolved;
+    }
     auto wrapped =
         frame->format == AV_PIX_FMT_VIDEOTOOLBOX
             ? WrapVideoToolboxFrame(std::move(frame), time_base_,

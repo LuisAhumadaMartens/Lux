@@ -497,23 +497,21 @@ class Core final : public MediaSourceClient,
 
  private:
   void UpdateTimeline(const Timeline& timeline) {
-    duration_ = timeline.duration;
     driver_->SetTimeline(timeline);
   }
 
   bool AdmitPosition(const ElementSnapshot& snapshot) {
-    const MediaTime position = snapshot.current_time;
-    const bool clamped_to_end =
-        snapshot.ended && duration_.is_finite() && seek_target_ > duration_ &&
-        position >= duration_ - options_.gap_tolerance &&
-        position <= duration_ + options_.gap_tolerance;
-    if (seek_target_.is_finite() && position != nudged_to_ && !clamped_to_end &&
-        (position < seek_target_ - options_.gap_tolerance ||
-         position > seek_target_ + options_.gap_tolerance)) {
-      return false;
+    if (!seek_target_.is_finite()) {
+      return true;
     }
-    seek_target_ = MediaTime::Unknown();
-    return true;
+    if (!snapshot.seek_pending) {
+      seek_target_ = MediaTime::Unknown();
+      return true;
+    }
+    const MediaTime position = snapshot.current_time;
+    return position == nudged_to_ ||
+           (position >= seek_target_ - options_.gap_tolerance &&
+            position <= seek_target_ + options_.gap_tolerance);
   }
 
   struct Frames {
@@ -1123,7 +1121,6 @@ class Core final : public MediaSourceClient,
   std::vector<Track> tracks_;
   bool has_video_;
   std::optional<ElementSnapshot> snapshot_;
-  MediaTime duration_ = MediaTime::Unknown();
   MediaTime seek_target_ = MediaTime::Unknown();
   bool initial_generation_ = true;
   Presentation presentation_ = Presentation::kPending;

@@ -15,6 +15,7 @@
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/presentation_timing.h"
 #include "penumbra/desktop/video/video_geometry.h"
+#include "penumbra/interface/components.h"
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
@@ -137,6 +138,7 @@ struct PresenterCapabilities {
 struct PresenterStats {
   uint64_t presented_frames = 0;
   uint64_t dropped_frames = 0;
+  uint64_t picture_samples = 0;
   uint64_t repeated_refreshes = 0;
   uint64_t submitted_refreshes = 0;
   uint64_t shown_refreshes = 0;
@@ -192,6 +194,7 @@ struct PresentRequest {
   VideoFit fit = VideoFit::kContain;
   VideoFill fill = {};
   uint64_t source = 0;
+  bool protected_content = false;
 };
 
 struct RgbaImage {
@@ -215,6 +218,9 @@ class Presenter {
     static_cast<void>(effects);
   }
   [[nodiscard]] virtual RefreshRate CurrentRefreshRate() const = 0;
+  [[nodiscard]] virtual DisplayTiming MeasuredDisplayTiming() const {
+    return DisplayTiming{};
+  }
   [[nodiscard]] virtual PresenterStats Stats() const = 0;
   [[nodiscard]] virtual PresenterCapabilities Capabilities() const = 0;
 };

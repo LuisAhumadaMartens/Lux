@@ -107,13 +107,16 @@ Set `aspectRatio` to the video's ratio and `sourceView` to the view that shows i
 source rectangle. Ratios outside the range Android accepts, 1:2.39 to 2.39:1, are clamped. `ui.pip.enabled` turns
 the feature off and `ui.pip.auto_enter` enters it when the user leaves the application: through the platform's
 automatic entry from Android 12, and through `onUserLeaveHint` before it. A request made while `adBreakActive` is
-true is held and honoured when the break ends
-([ADR-0040](../adr/0040-fullscreen-and-picture-in-picture.md)). The held request is dropped if the source is cleared,
-playback fails or the system enters picture-in-picture on its own. `enter()` returns false when the system refuses,
-for example because the activity has stopped.
+true is held for the current load. When the break ends, the helper requests entry once if the request still stands
+([ADR-0040](../adr/0040-fullscreen-and-picture-in-picture.md)). A source assignment or reload cancels the request,
+even for the same URL. Playback failure or independent entry into picture-in-picture also cancels it.
+Call `cancelPendingEntry()` when the user withdraws the request. Repeated calls are safe, including while the
+activity is already in picture-in-picture. The helper can accept a new request afterwards.
+`enter()` returns false if it cannot hold a request or the system refuses entry, for example after the activity stops.
 
-Settings have no change notification, so call `LuxPictureInPicture.refresh()` after changing `ui.pip.enabled` or
-`ui.pip.auto_enter`.
+After each live change to `ui.pip.enabled` or `ui.pip.auto_enter`, call `LuxPictureInPicture.refresh()` on the
+player looper to update Android's cached parameters. Refreshing with `ui.pip.enabled` off also cancels a held
+request. Turning off automatic entry still allows a manual request.
 
 `isActive` reports the mode. The Compose player view
 [reports it to the headless UI](android-compose.md#picture-in-picture) by itself. Any other renderer hides its controls
@@ -128,5 +131,15 @@ and caption overlay while it is true.
 
 `session/src/test` covers the state mapping, the audio focus policy and the picture-in-picture rules on the JVM.
 `session/src/androidTest` runs on the emulator matrix: a Media3 controller and the platform's media controller
-drive the session, other focus requests interrupt a native player, and an activity enters and leaves
-picture-in-picture. Real Bluetooth devices, phone calls and notification layouts are not exercised.
+drive the session, the media notification's own action and session token play, pause and seek it, other focus
+requests interrupt a native player, and an activity enters and leaves picture-in-picture, both on request and by
+going to the home screen with automatic entry on and off. A `LuxPlaybackService` keeps playing when its task is
+removed only while background playback is enabled. Real Bluetooth devices, phone calls and notification layouts are
+not exercised.
+
+Android 9 keeps a pinned stack for a short while after its activity finishes. Entering picture-in-picture in that
+window is refused, throws from the system server or leaves the window manager unable to destroy later activities,
+including those of the next test suite on the same emulator. On Android 9, each picture-in-picture test ends by waiting
+until `dumpsys window displays` no longer lists a pinned stack. The test that enters and exits also checks, on
+Android 9, that the stack is listed while the activity is in picture-in-picture, so the wait cannot pass unnoticed
+if the output changes.

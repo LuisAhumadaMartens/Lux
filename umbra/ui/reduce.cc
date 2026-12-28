@@ -461,11 +461,16 @@ void ReduceTimeChoice(UiState& next, const UiState& prev,
   }
 }
 
+void AnchorPlayhead(Media& media, Micros position_us, Micros at_us) {
+  media.playhead = Playhead{.position_us = ClampToWindow(media, position_us),
+                            .rate = NominalPlayheadRate(media),
+                            .anchor_us = at_us};
+  media.catch_up_nominal_rate.reset();
+}
+
 void JumpTo(Media& media, Micros position_us, Micros now_us) {
-  const Micros clamped = ClampToWindow(media, position_us);
-  media.playhead = Playhead{
-      .position_us = clamped, .rate = media.playhead.rate, .anchor_us = now_us};
-  media.value_position_us = clamped;
+  AnchorPlayhead(media, position_us, now_us);
+  media.value_position_us = media.playhead.position_us;
 }
 
 void ApplyVolume(Media& media, double volume, Fx& fx) {
@@ -568,22 +573,48 @@ Media ResetMedia(const Media& previous, bool paused, Micros now_us) {
   return media;
 }
 
+void CatchUpPlayhead(Media& media, Micros gap_us, Micros now_us) {
+  const double nominal = NominalPlayheadRate(media);
+  const double slowed =
+      nominal * (1.0 - (static_cast<double>(gap_us) /
+                        static_cast<double>(kPlayheadCatchUpSpanUs)));
+  media.playhead = Playhead{.position_us = ExtrapolatePlayhead(media, now_us),
+                            .rate = slowed,
+                            .anchor_us = now_us};
+  media.catch_up_nominal_rate = nominal;
+}
+
 void ReduceTimeUpdate(Media& media, const View& view,
                       const TimeUpdate& update) {
   if (media.seeking || Is<scrub::Scrubbing>(view.prev->scrub)) {
     return;
   }
-  const Micros at = update.anchor_us > 0 ? update.anchor_us : view.now_us;
+  const Micros now = view.now_us;
+  const Micros at = update.anchor_us > 0 ? update.anchor_us : now;
+  const double nominal = NominalPlayheadRate(media);
+  const auto reported_now = ClampToWindow(
+      media, update.position_us +
+                 static_cast<Micros>(
+                     std::llround(nominal * static_cast<double>(now - at))));
+  const Micros ahead = ExtrapolatePlayhead(media, now) - reported_now;
+  const bool steady =
+      nominal > 0 && ahead > 0 && ahead <= kPlayheadCatchUpLimitUs;
+  if (media.catch_up_nominal_rate && steady) {
+    return;
+  }
   const Micros expected = ExtrapolatePlayhead(media, at);
   const Micros drift = update.position_us > expected
                            ? update.position_us - expected
                            : expected - update.position_us;
-  if (drift > kPlayheadToleranceUs) {
-    const Micros position = ClampToWindow(media, update.position_us);
-    media.playhead = Playhead{
-        .position_us = position, .rate = media.playhead.rate, .anchor_us = at};
-    media.value_position_us = position;
+  if (!media.catch_up_nominal_rate && drift <= kPlayheadToleranceUs) {
+    return;
   }
+  if (steady && update.position_us < expected) {
+    CatchUpPlayhead(media, ahead, now);
+    return;
+  }
+  AnchorPlayhead(media, update.position_us, at);
+  media.value_position_us = ExtrapolatePlayhead(media, now);
 }
 
 std::vector<AdTimelineMarker> NormaliseAdMarkers(
@@ -610,6 +641,12 @@ void ReduceDuration(Media& media, const DurationChanged& changed) {
   media.value_position_us = ClampToWindow(media, media.value_position_us);
 }
 
+void EndCatchUp(Media& media, Micros now_us) {
+  if (media.catch_up_nominal_rate) {
+    AnchorPlayhead(media, ExtrapolatePlayhead(media, now_us), now_us);
+  }
+}
+
 void ReduceMediaEvent(Media& media, const View& view, const Input& input) {
   if (const auto* load = As<LoadStarted>(input)) {
     media = ResetMedia(media, load->paused, view.now_us);
@@ -629,10 +666,12 @@ void ReduceMediaEvent(Media& media, const View& view, const Input& input) {
   } else if (const auto* update = As<TimeUpdate>(input)) {
     ReduceTimeUpdate(media, view, *update);
   } else if (const auto* duration = As<DurationChanged>(input)) {
+    EndCatchUp(media, view.now_us);
     ReduceDuration(media, *duration);
   } else if (const auto* edge = As<LiveEdgeChanged>(input)) {
     media.at_live_edge = edge->at_live_edge;
   } else if (const auto* seekable = As<SeekableChanged>(input)) {
+    EndCatchUp(media, view.now_us);
     media.window_start_us = seekable->start_us;
     media.window_end_us = std::max(seekable->start_us, seekable->end_us);
   } else if (const auto* buffered = As<BufferedChanged>(input)) {
@@ -1316,9 +1355,10 @@ std::optional<ControlId> ReduceAdFocusReturn(const UiState& previous,
 
 void SyncPlayhead(UiState& next, Micros now_us) {
   const double rate = EffectiveRate(next);
-  if (rate == next.media.playhead.rate) {
+  if (rate == NominalPlayheadRate(next.media)) {
     return;
   }
+  next.media.catch_up_nominal_rate.reset();
   next.media.playhead =
       Playhead{.position_us = ExtrapolatePlayhead(next.media, now_us),
                .rate = rate,
@@ -1426,6 +1466,19 @@ void ReduceAnimationState(UiState& next, const Input& input, Fx& fx) {
   }
 }
 
+void ReduceWarning(UiState& next, const Input& input) {
+  if (As<LoadStarted>(input) != nullptr ||
+      As<SourceCleared>(input) != nullptr ||
+      As<PlaybackFailed>(input) != nullptr) {
+    next.warning.reset();
+  } else if (const auto* warned = As<PlaybackWarned>(input);
+             warned != nullptr && !Is<playback::Idle>(next.playback) &&
+             !Is<playback::Error>(next.playback)) {
+    next.warning =
+        PlaybackWarning{.detail = *warned, .sequence = next.next_warning++};
+  }
+}
+
 void EmitActionEffects(const UiState& next, const Input& input, Fx& fx) {
   if (As<PassBack>(input) != nullptr) {
     fx.Emit(BackToApp{});
@@ -1489,6 +1542,7 @@ Step Reduce(const UiState& previous, const UiConfig& config, Micros now_us,
   next.playback = ReducePlayback(previous.playback, view, in, fx);
   next.ad = ReduceAd(previous.ad, in);
   ReducePicture(next, in);
+  ReduceWarning(next, in);
   ReducePresentationAvailability(next, in);
   next.scrub = ReduceScrub(previous.scrub, view, in, fx);
   next.menu =

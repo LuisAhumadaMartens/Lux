@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <span>
 #include <vector>
@@ -19,6 +20,7 @@
 
 struct AVCodec;
 struct AVCodecContext;
+struct AVFrame;
 struct AVPacket;
 
 namespace penumbra::desktop {
@@ -35,6 +37,13 @@ struct FfmpegDecoderOptions {
   int32_t video_threads = 0;
   int64_t max_video_pixels = kDefaultMaxVideoPixels;
   HardwareFrameWrapper hardware_frame_wrapper;
+};
+
+struct VideoPacketRecord {
+  int64_t serial = 0;
+  int64_t pts = 0;
+  int64_t duration = 0;
+  VideoInfo video;
 };
 
 class FfmpegDecoder final : public WorkerDecoder {
@@ -71,6 +80,8 @@ class FfmpegDecoder final : public WorkerDecoder {
   absl::Status AttachTrim(AVPacket& packet, const EncodedSample& sample);
   absl::Status ReceiveFrames();
   absl::Status Output(AvFramePtr frame);
+  absl::Status TagVideoPacket(AVPacket& packet, const VideoInfo& video);
+  absl::Status ResolveDisplayPacket(AVFrame& frame, VideoInfo& video);
   [[nodiscard]] int64_t ToStreamTicks(Timestamp timestamp) const;
   absl::Status OpenHardware(const AVCodec& codec);
   static int RequestBuffer(AVCodecContext* context, AVFrame* frame, int flags);
@@ -86,6 +97,8 @@ class FfmpegDecoder final : public WorkerDecoder {
   HardwareFrameWrapper hardware_frame_wrapper_;
   int64_t max_video_pixels_ = kDefaultMaxVideoPixels;
   bool config_pending_ = false;
+  int64_t next_packet_serial_ = 0;
+  std::deque<VideoPacketRecord> sent_packets_;
   MediaTime next_audio_time_ = MediaTime::Unknown();
 };
 

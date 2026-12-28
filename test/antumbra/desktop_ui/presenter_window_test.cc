@@ -1,7 +1,5 @@
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_events.h>
-#include <SDL3/SDL_hints.h>
-#include <SDL3/SDL_platform.h>
 #include <SDL3/SDL_properties.h>
 #include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_video.h>
@@ -94,7 +92,7 @@ class LinkDriver final : public penumbra::desktop::PresenterObserver {
       const penumbra::desktop::RefreshDeadline& deadline) override {
     static_cast<void>(deadline);
     status = penumbra::desktop::PresentDesktopWindowFrame(
-        *port_, window_, penumbra::MediaTime::Zero());
+        *port_, window_, penumbra::MediaTime::Zero(), false);
     ran = true;
   }
 
@@ -131,8 +129,8 @@ class ClipFrames final : public penumbra::VideoFrameSource {
 class PresenterWindowTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    if (std::string_view(SDL_GetPlatform()) == "Linux") {
-      SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");
+    if (!penumbra::desktop::testing::PrepareTestWindows()) {
+      GTEST_SKIP() << penumbra::desktop::testing::kNativeWindowsSkipMessage;
     }
   }
 
@@ -227,7 +225,7 @@ class PresenterWindowTest : public ::testing::Test {
         presenter->Capabilities().refresh_drive !=
             penumbra::desktop::RefreshDrive::kDisplayLink) {
       return penumbra::desktop::PresentDesktopWindowFrame(
-          *port_, Window(), penumbra::MediaTime::Zero());
+          *port_, Window(), penumbra::MediaTime::Zero(), false);
     }
     if (driver_ == nullptr) {
       SDL_SetWindowAlwaysOnTop(Window(), true);

@@ -91,6 +91,11 @@ How much to load before playback is asked for, as `preload`.
 
 Whether playback is paused, as `paused`.
 
+## `core.LuxPlayer.loadGeneration`
+
+Identifies the current load on this player. Each source assignment and each call to `load()` advances the count,
+even when the URL stays the same.
+
 ## `core.LuxPlayer.pauseRequestCount`
 
 Counts pause requests, source assignments and reloads. The media session uses this count to avoid
@@ -1403,6 +1408,11 @@ Reports what an advertising provider run by the host observed.
 
 Current time on the clock of the state machine, in microseconds.
 
+## `core.LuxUi.getSetting`
+
+The effective value of a player setting, for a renderer that reads how the application configured it. It throws once
+the projection is closed.
+
 ## `core.LuxUi.registerControl`
 
 Adds an application control and returns its identifier.
@@ -1683,6 +1693,22 @@ Paused.
 ## `core.LuxUiAdState.Buffering`
 
 Waiting for data.
+
+## `core.LuxUiSeverity`
+
+How serious a reported problem is.
+
+## `core.LuxUiSeverity.Recoverable`
+
+The player recovers by itself.
+
+## `core.LuxUiSeverity.Degraded`
+
+Playback continues with something lost.
+
+## `core.LuxUiSeverity.Fatal`
+
+The problem is of a kind that stops playback when it is raised as an error.
 
 ## `core.LuxUiVideoFit`
 
@@ -2068,6 +2094,26 @@ The `LUX-` error number.
 
 Whether trying again can help.
 
+## `core.LuxUiWarning`
+
+The warning notice: the latest problem of the current load that did not stop playback.
+
+## `core.LuxUiWarning.code`
+
+The `LUX-` error number.
+
+## `core.LuxUiWarning.severity`
+
+The severity the player reported with the warning, which can differ from the catalogue's severity for the code.
+
+## `core.LuxUiWarning.retryable`
+
+Whether trying again can help.
+
+## `core.LuxUiWarning.sequence`
+
+A number that grows with every warning, so a repeated warning differs from the one already shown.
+
 ## `core.LuxUiAd`
 
 The advertising state.
@@ -2191,3 +2237,7 @@ What fills the bars around the picture.
 ## `core.LuxUiModes.videoFillColor`
 
 Colour of a solid fill, possibly empty.
+
+## `core.LuxUiModes.warning`
+
+The warning to show, or `null` when none stands.

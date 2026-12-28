@@ -238,6 +238,16 @@ penumbra::DisplayRateMatch ToDisplayRateMatch(
   return penumbra::DisplayRateMatch::kSeamless;
 }
 
+penumbra::SyncMode ToSyncMode(settings::PlaybackSyncMode mode) {
+  switch (mode) {
+    case settings::PlaybackSyncMode::kAudio:
+      return penumbra::SyncMode::kAudio;
+    case settings::PlaybackSyncMode::kDisplayResample:
+      return penumbra::SyncMode::kDisplayResample;
+  }
+  return penumbra::SyncMode::kAudio;
+}
+
 penumbra::HdrOutputMode ToHdrOutputMode(settings::VideoHdrMode mode) {
   switch (mode) {
     case settings::VideoHdrMode::kAuto:
@@ -1142,7 +1152,12 @@ class Player::Impl {
         {.frame_drop_lateness_percent = static_cast<std::int32_t>(
              settings.Get(settings::kPlaybackSyncFrameDropLatenessPercent)),
          .audio_offset_ms = static_cast<std::int32_t>(
-             settings.Get(settings::kPlaybackSyncAudioOffsetMs))});
+             settings.Get(settings::kPlaybackSyncAudioOffsetMs)),
+         .keyframe_skip_lag_ms = absl::ToInt64Milliseconds(
+             settings.Get(settings::kPlaybackSyncKeyframeSkipLagMs)),
+         .mode = ToSyncMode(settings.Get(settings::kPlaybackSyncMode)),
+         .resample_max_change_percent =
+             settings.Get(settings::kPlaybackSyncResampleMaxChangePercent)});
     machine_.SetLivePolicy(pipeline::ReadLivePolicy(settings));
     machine_.SetDisplaySettings(
         {.rate_match = ToDisplayRateMatch(
@@ -1968,11 +1983,11 @@ class Player::Impl {
     return true;
   }
 
-  bool SetServerGuidedAdBreaks(const std::vector<InterstitialAdBreak>& breaks) {
+  bool SetServerGuidedAdBreaks(const std::vector<ServerGuidedAdBreak>& breaks) {
     std::vector<ads::ContentBreak> converted;
     converted.reserve(breaks.size());
     std::map<std::int64_t, BreakRules> restrictions;
-    for (const InterstitialAdBreak& ad_break : breaks) {
+    for (const ServerGuidedAdBreak& ad_break : breaks) {
       const double advance = ad_break.resume_offset.value_or(ad_break.duration);
       if (!std::isfinite(ad_break.content_start) ||
           !std::isfinite(ad_break.duration) || !std::isfinite(advance) ||
@@ -2843,6 +2858,11 @@ class Player::Impl {
 
   std::shared_ptr<penumbra::Port> GetPort() const { return port_; }
 
+  bool ShowsProtectedContent() const {
+    return machine_.HoldsProtectedSamples() ||
+           (ad_machine_ && ad_machine_->HoldsProtectedSamples());
+  }
+
   internal::PlaybackPressure ReadPlaybackPressure() const {
     return {.memory_constrained = machine_.IsMemoryConstrained(),
             .late_video_reports = late_video_reports_};
@@ -3394,6 +3414,10 @@ PlaybackPressure PlayerAccess::ReadPlaybackPressure(Player& player) {
   return player.impl_->ReadPlaybackPressure();
 }
 
+bool PlayerAccess::ShowsProtectedContent(Player& player) {
+  return player.impl_->ShowsProtectedContent();
+}
+
 Subscription PlayerAccess::AddSettingsListener(
     Player& player, std::function<void(std::string_view)> listener) {
   return player.impl_->AddSettingsListener(std::move(listener));
@@ -3453,6 +3477,10 @@ bool RunsOnControlSequence(Player& player) {
 
 PlaybackPressure ReadPlaybackPressure(Player& player) {
   return PlayerAccess::ReadPlaybackPressure(player);
+}
+
+bool ShowsProtectedContent(Player& player) {
+  return PlayerAccess::ShowsProtectedContent(player);
 }
 
 bool PostControlTask(Player& player, std::function<void()> task,
@@ -3547,7 +3575,7 @@ bool Player::SetStitchedAdBreaks(const std::vector<StitchedAdBreak>& breaks) {
 }
 
 bool Player::SetServerGuidedAdBreaks(
-    const std::vector<InterstitialAdBreak>& breaks) {
+    const std::vector<ServerGuidedAdBreak>& breaks) {
   return impl_->SetServerGuidedAdBreaks(breaks);
 }
 

@@ -386,6 +386,17 @@ void main() {
   colour = vec4(pixel.rgb * pixel.a, pixel.a);
 }`;
 
+const fadeSource = `#version 300 es
+precision highp float;
+uniform sampler2D under;
+uniform sampler2D over;
+uniform float amount;
+in vec2 position;
+out vec4 colour;
+void main() {
+  colour = mix(texture(under, position), texture(over, position), amount);
+}`;
+
 function compile(gl, type, source) {
   const shader = gl.createShader(type);
   if (!shader) return null;
@@ -479,6 +490,7 @@ export class AmbientRenderer {
   #canvas;
   #gl = null;
   #resources = null;
+  #samplingContext = null;
   #onRestored;
 
   constructor(canvas, onRestored = () => {}) {
@@ -502,57 +514,43 @@ export class AmbientRenderer {
     return this.#gl !== null;
   }
 
-  sample(slot, source, { working, crop, radius, operations = [], effect = null }) {
+  sample(slot, source, options) {
     if (!this.available) return false;
-    const gl = this.#gl;
     const resources = this.#resources;
-    if (source === null) {
-      if (!resources.uploaded) return false;
-    } else {
-      resources.uploaded = false;
-      try {
-        gl.bindTexture(gl.TEXTURE_2D, resources.upload);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
-        if (gl.getError() !== gl.NO_ERROR) return false;
-      } catch {
-        return false;
-      }
-      resources.uploaded = true;
+    if (options.startsSequence && resources.pending !== null) {
+      resources.pending = null;
+      this.#samplingContext = null;
     }
-    const compiled = effect === null ? null : this.#effectProgram(effect.entry);
-    const final = compiled !== null || operations.length > 0;
-    const { sizes, sigma } = ambientBlurPlan(working, compiled !== null && !effect.entry.blur ? { x: 0, y: 0 } : radius);
-    this.#retireScratch(working);
-    gl.useProgram(resources.program);
-    gl.disable(gl.BLEND);
-    let target = this.#scratch(sizes[0], "a");
-    this.#draw(target, resources.upload, { crop: [crop.x, crop.y, crop.width, crop.height] });
-    for (const size of sizes.slice(1)) {
-      const next = this.#scratch(size, "a");
-      this.#draw(next, target.texture, {});
-      target = next;
+    if (!this.#flush()) return false;
+    if (source === null) return resources.uploaded && this.#render(slot, options);
+    resources.uploaded = false;
+    let image;
+    try {
+      image = this.#uploadSource(source, options.working, options.crop);
+    } catch {
+      this.#samplingContext = null;
+      return false;
     }
-    const last = sizes.at(-1);
-    const across = this.#scratch(last, "b");
-    this.#draw(across, target.texture, { sigma: sigma.x, direction: [1 / last.width, 0] });
-    const size = final ? working : last;
-    let held = resources.slots[slot];
-    if (held === null || held.width !== size.width || held.height !== size.height) {
-      this.#release(held);
-      held = createTarget(gl, size.width, size.height);
-      resources.slots[slot] = held;
+    if (!image) return false;
+    if (image !== source) {
+      resources.pending = { slot, options };
+      return true;
     }
-    const blurred = final ? this.#scratch(last, "c") : held;
-    this.#draw(blurred, across.texture, { sigma: sigma.y, direction: [0, 1 / last.height] });
-    if (compiled !== null) this.#effect(held, blurred.texture, compiled, effect.values);
-    else if (operations.length > 0) this.#filter(held, blurred.texture, operations);
-    return gl.getError() === gl.NO_ERROR;
+    return this.#upload(image) && this.#render(slot, options);
   }
 
   composite({ working, under, over, overOpacity }) {
     if (!this.available) return false;
-    const gl = this.#gl;
     const resources = this.#resources;
+    const pending = resources.pending;
+    if (pending !== null && (under === pending.slot || (over === pending.slot && overOpacity > 0)) && !this.#flush()) {
+      return false;
+    }
+    const below = under === null ? null : resources.slots[under];
+    const above = over === null || !(overOpacity > 0) ? null : resources.slots[over];
+    const drawn = `${working.width}x${working.height}:${under}:${over}:${overOpacity}`;
+    if (resources.drawn === drawn && !this.#canvas.hidden) return true;
+    const gl = this.#gl;
     if (this.#canvas.width !== working.width) this.#canvas.width = working.width;
     if (this.#canvas.height !== working.height) this.#canvas.height = working.height;
     gl.useProgram(resources.program);
@@ -561,21 +559,19 @@ export class AmbientRenderer {
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.disable(gl.BLEND);
-    const below = under === null ? null : resources.slots[under];
-    if (below !== null) this.#apply(below.texture, { flipped: true });
-    const above = over === null ? null : resources.slots[over];
-    if (above !== null && overOpacity > 0) {
-      if (below !== null) {
-        gl.enable(gl.BLEND);
-        gl.blendColor(0, 0, 0, overOpacity);
-        gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
-      }
+    if (below !== null && above !== null && overOpacity < 1) {
+      this.#fade(below.texture, above.texture, overOpacity);
+    } else if (above !== null) {
       this.#apply(above.texture, { opacity: below === null ? overOpacity : 1, flipped: true });
+    } else if (below !== null) {
+      this.#apply(below.texture, { flipped: true });
     }
-    return gl.getError() === gl.NO_ERROR;
+    resources.drawn = drawn;
+    return true;
   }
 
   dispose() {
+    this.#samplingContext = null;
     if (!this.#gl) return;
     this.#canvas.removeEventListener("webglcontextlost", this.#lose);
     this.#canvas.removeEventListener("webglcontextrestored", this.#restore);
@@ -588,6 +584,7 @@ export class AmbientRenderer {
       this.#gl.deleteTexture(resources.noise);
       this.#gl.deleteProgram(resources.program);
       this.#gl.deleteProgram(resources.filterProgram);
+      this.#gl.deleteProgram(resources.fadeProgram);
       resources.effects.forEach(({ program }) => this.#gl.deleteProgram(program));
     }
     this.#gl.getExtension("WEBGL_lose_context")?.loseContext();
@@ -599,20 +596,30 @@ export class AmbientRenderer {
     if (gl.isContextLost()) return;
     const program = createProgram(gl, fragmentSource);
     const filterProgram = program ? createProgram(gl, filterSource) : null;
-    if (!filterProgram) {
+    const fadeProgram = filterProgram ? createProgram(gl, fadeSource) : null;
+    if (!fadeProgram) {
       if (program) gl.deleteProgram(program);
+      if (filterProgram) gl.deleteProgram(filterProgram);
       return;
     }
     const uniform = (name) => gl.getUniformLocation(program, name);
     const filterUniform = (name) => gl.getUniformLocation(filterProgram, name);
+    const fadeUniform = (name) => gl.getUniformLocation(fadeProgram, name);
     gl.useProgram(filterProgram);
     gl.uniform1i(filterUniform("noise"), 1);
+    gl.useProgram(fadeProgram);
+    gl.uniform1i(fadeUniform("under"), 0);
+    gl.uniform1i(fadeUniform("over"), 1);
     this.#resources = {
       program,
       filterProgram,
+      fadeProgram,
       noise: createNoise(gl),
       upload: createTexture(gl),
       uploaded: false,
+      uploadCropped: false,
+      pending: null,
+      drawn: null,
       slots: new Array(slotCount).fill(null),
       scratch: new Map(),
       scratchFor: "",
@@ -625,7 +632,112 @@ export class AmbientRenderer {
         crop: filterUniform("crop"), flipped: filterUniform("flipped"), extent: filterUniform("extent"),
         count: filterUniform("count"), operations: filterUniform("operations[0]"), tints: filterUniform("tints[0]"),
       },
+      fadeUniforms: { crop: fadeUniform("crop"), flipped: fadeUniform("flipped"), amount: fadeUniform("amount") },
     };
+  }
+
+  #flush() {
+    const resources = this.#resources;
+    const { pending } = resources;
+    if (pending === null) return true;
+    resources.pending = null;
+    const canvas = this.#samplingContext?.canvas;
+    return canvas !== undefined && this.#upload(canvas) && this.#render(pending.slot, pending.options);
+  }
+
+  #upload(image) {
+    const gl = this.#gl;
+    const resources = this.#resources;
+    try {
+      gl.bindTexture(gl.TEXTURE_2D, resources.upload);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    } catch {
+      this.#samplingContext = null;
+      return false;
+    }
+    resources.uploadCropped = image === this.#samplingContext?.canvas;
+    return true;
+  }
+
+  #render(slot, { working, crop, radius, operations = [], effect = null }) {
+    const gl = this.#gl;
+    const resources = this.#resources;
+    resources.drawn = null;
+    const compiled = effect === null ? null : this.#effectProgram(effect.entry);
+    const final = compiled !== null || operations.length > 0;
+    const { sizes, sigma } = ambientBlurPlan(working, compiled !== null && !effect.entry.blur ? { x: 0, y: 0 } : radius);
+    this.#retireScratch(working);
+    gl.useProgram(resources.program);
+    gl.disable(gl.BLEND);
+    let texture = resources.upload;
+    if (!resources.uploadCropped) {
+      const target = this.#scratch(working, "a");
+      this.#draw(target, texture, { crop: [crop.x, crop.y, crop.width, crop.height] });
+      texture = target.texture;
+    }
+    for (const size of sizes.slice(1)) {
+      const next = this.#scratch(size, "a");
+      this.#draw(next, texture, {});
+      texture = next.texture;
+    }
+    const last = sizes.at(-1);
+    const across = this.#scratch(last, "b");
+    this.#draw(across, texture, { sigma: sigma.x, direction: [1 / last.width, 0] });
+    const size = final ? working : last;
+    let held = resources.slots[slot];
+    if (held === null || held.width !== size.width || held.height !== size.height) {
+      this.#release(held);
+      held = createTarget(gl, size.width, size.height);
+      resources.slots[slot] = held;
+    }
+    const blurred = final ? this.#scratch(last, "c") : held;
+    this.#draw(blurred, across.texture, { sigma: sigma.y, direction: [0, 1 / last.height] });
+    if (compiled !== null) this.#effect(held, blurred.texture, compiled, effect.values);
+    else if (operations.length > 0) this.#filter(held, blurred.texture, operations);
+    resources.uploaded = gl.getError() === gl.NO_ERROR;
+    if (!resources.uploaded) this.#samplingContext = null;
+    return resources.uploaded;
+  }
+
+  #fade(under, over, amount) {
+    const gl = this.#gl;
+    const { fadeProgram, fadeUniforms, program } = this.#resources;
+    gl.useProgram(fadeProgram);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, over);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, under);
+    gl.uniform4f(fadeUniforms.crop, 0, 0, 1, 1);
+    gl.uniform1i(fadeUniforms.flipped, 1);
+    gl.uniform1f(fadeUniforms.amount, amount);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.useProgram(program);
+  }
+
+  #uploadSource(source, working, crop) {
+    const width = source.videoWidth ?? source.displayWidth ?? source.width;
+    const height = source.videoHeight ?? source.displayHeight ?? source.height;
+    if (!(width > working.width || height > working.height) || ArrayBuffer.isView(source.data)) return source;
+    if (!this.#samplingContext) {
+      const canvas = this.#canvas.ownerDocument?.createElement("canvas")
+        ?? new OffscreenCanvas(working.width, working.height);
+      canvas.width = working.width;
+      canvas.height = working.height;
+      this.#samplingContext = canvas.getContext("2d");
+      if (!this.#samplingContext) return null;
+    }
+    const canvas = this.#samplingContext.canvas;
+    if (canvas.width !== working.width) canvas.width = working.width;
+    if (canvas.height !== working.height) canvas.height = working.height;
+    if (this.#samplingContext.isContextLost?.()) {
+      this.#samplingContext = null;
+      return null;
+    }
+    const drawWidth = working.width / crop.width;
+    const drawHeight = working.height / crop.height;
+    this.#samplingContext.clearRect(0, 0, working.width, working.height);
+    this.#samplingContext.drawImage(source, -crop.x * drawWidth, -crop.y * drawHeight, drawWidth, drawHeight);
+    return canvas;
   }
 
   #retireScratch(working) {
@@ -967,7 +1079,7 @@ export class AmbientFill {
     const { stack, reduced, lowMemory } = this.#config;
     return stack !== null && !reduced && !lowMemory && !this.#pressured && !this.#encrypted
       && !this.#video.mediaKeys
-      && !Object.values(mediaQueries).some((query) => this.#environment.matchMedia?.(query).matches === true);
+      && !this.#queries.some(({ list }) => list?.matches === true);
   }
 
   #size() {
@@ -1067,6 +1179,7 @@ export class AmbientFill {
         radius: ambientBlurRadius(box, plan.working, this.#config.stack.blur),
         operations: this.#config.stack.operations,
         effect: this.#config.effect,
+        startsSequence: plan.under === null,
       });
       if (!sampled) {
         this.#schedule.disable();
@@ -1084,12 +1197,12 @@ export class AmbientFill {
       this.#hide();
       return;
     }
-    this.#canvas.hidden = false;
+    if (this.#canvas.hidden) this.#canvas.hidden = false;
     this.#setShown(true);
   }
 
   #hide() {
-    if (this.#canvas !== null) this.#canvas.hidden = true;
+    if (this.#canvas !== null && !this.#canvas.hidden) this.#canvas.hidden = true;
     this.#setShown(false);
   }
 

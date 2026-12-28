@@ -206,9 +206,15 @@ every theme layout:
 - A layout with both `time_primary` and `time_secondary` splits the clock as `ui.time.mode` asks. A layout with only
   one of them shows the whole time text in that item. The `title` item draws nothing yet, because the ViewModel
   carries no title.
-- A region that names a surface is painted with the scrim. The resolved theme does not yet expose surface kinds, so
-  `none`, `solid` and `glass` surfaces are painted the same way
-  ([#1744](https://github.com/LuisAhumadaMartens/Lux/issues/1744)).
+- A region that names a surface is painted as the theme's surface says: `solid` and `scrim` in the surface's colour,
+  `none` not at all and `glass` as [glass](desktop-video.md#glass-surfaces). Glass is off, and the surface takes its
+  solid fallback colour, unless `ui.surface.glass.enabled` is `true`. It also takes it under the low-memory profile or
+  memory pressure and in the high-contrast context. Over a
+  [protected picture](desktop-video.md#protected-pictures) the UI still sends the glass and the presenter draws its
+  fallback, from the first encrypted sample that the player holds. The overlay builder gives each glass surface
+  three quads in the motion of its region, a backdrop, a tint and a fallback, and builds the last two as it builds
+  the box of a solid surface, so the fallback has one shape and one colour whoever chooses it.
+  A region that names no surface the theme defines is painted with the scrim.
 - During an ad break, the rectangle above the band is reserved for provider UI. The layout exposes that rectangle,
   pointer input there is not translated into player input, and its overlap check verifies that each visible control
   stays clear. The ad position and countdown occupy the top row of the band. When that row holds controls, such as in
@@ -226,11 +232,15 @@ every theme layout:
   gives the progress item its own row above them. Next the clock is dropped, and the controls that still do not fit
   wrap onto further rows in their focus order. The space above and below the band shrinks before a row leaves the
   window.
+- The `centre` region stays in the middle only while it clears the `top` rows above it and the band below it. In a
+  shorter window its controls move to the start of the first `bottom` row that holds buttons, which then wraps as any
+  other row, so play/pause stays at the leading end.
 - The official themes are audited in `theme_audit_test.cc`: every desktop layout, on demand, live and in an ad break,
   in each catalogue locale and in windows from 1920 by 1080 down to 320 by 180 and 360 by 640. Keyboard traversal
   reaches every control, each is drawn inside the window at `target.minimum` or larger, has its catalogue string as
-  its accessible name and shows the focus ring. Every settings entry can be reached, and the dark-scheme ring stands
-  out at least 3:1 from the bar over a black picture. Smaller windows are not covered.
+  its accessible name and shows the focus ring. A one-line English caption covers no control while the controls show.
+  Every settings entry can be reached, and the dark-scheme ring stands out at least 3:1 from the bar over a black
+  picture. Smaller windows are not covered.
 - The error panel is centred in the area above the band. Its icon and text are aligned to the start edge, which is the
   right edge in the mirrored pseudo-locale. The title and message wrap at spaces so that every line, and therefore
   the trailing error code, stays inside the panel at narrow viewports. A single word wider than the panel breaks at a
@@ -571,7 +581,8 @@ above 0.5. These numbers are #98's calibration for Metal and lavapipe, not a pro
 are rendered on macOS with Metal. To update them after an intended change, run the test with
 `LUX_UI_GOLDEN_UPDATE=1` and review the files; a failing run writes the actual image next to the build tree under
 `test/antumbra/desktop_ui/actual/`. Like the video tests, the GPU tests skip when no device exists unless
-`LUX_REQUIRE_GPU=1`.
+`LUX_REQUIRE_GPU=1`. The tests that open a native window skip on macOS unless
+`LUX_TEST_NATIVE_WINDOWS=1`, as the [testing guide](../testing.md#tests-that-open-a-window) explains.
 
 ### Ad scenarios
 
@@ -617,24 +628,23 @@ folder. The [compatibility data](../../tools/compatibility/README.md#desktop-ad-
 
 ## Captions and the controls
 
-Caption layout runs in Umbra (`umbra::text::LayoutCaptions`) and the compositor only draws the boxes it returns.
-Two integrator settings shape it, and `RefreshCaptionFrame` reads both on every refresh, so both apply live:
+Umbra lays out each caption in the safe area. The desktop compositor measures the visible UI as it paints the
+frame, then supplies those rectangles to Umbra to resolve the caption's final displacement. Two settings apply live.
 
-- `text.layout.safe_area_percent` (80 to 100, default 100) centres a safe rectangle inside the video area. Cue
-  positions, lines and grid cells are fractions of that rectangle, so a lower value also keeps captions clear of
-  television overscan. The default leaves existing placement unchanged.
-- `text.layout.avoid_controls` (default on) keeps captions above the control band. The compositor passes the layout
-  engine a `controls_top` limit equal to the video area's bottom edge minus the part of the band that overlaps it,
-  scaled by the chrome's fade value. The limit therefore glides with the fade instead of jumping, and it is zero
-  while the chrome is hidden. It moves only what the band would cover:
-  - text cues (WebVTT, SRT, IMSC and the CEA captions) are placed above the limit before overlap avoidance runs, so
-    stacked cues keep their order and spacing;
-  - fixed-position cues (ASS and SSA `\pos`) move one by one, so a sign in the middle of the picture stays where its
-    author put it.
+- `text.layout.safe_area_percent` (80 to 100, default 100) centres a safe rectangle. Text placement, authored
+  regions and grid positions use its dimensions.
+- `text.layout.avoid_controls` (default on) moves an overlapping caption the shortest distance that clears the
+  control regions, menu, ad band, icons, theme decorations and other visible UI. The snapshot includes each
+  element's clipping and animation transform. A visible control occupies its whole target. Each of the `top`,
+  `centre`, `bottom` and `edge` regions is one rectangle: the bounds of its surface, controls and clock text. A
+  caption therefore never settles between two controls of a region or inside the seek bar's target. The caption
+  keeps its authored position when that position is clear. Captions in a region move with their clip and
+  background. Adjacent automatic lines move as a stack.
 
-  A cue that is already above the limit does not move. The position offset preference cannot push the group back
-  into the band while the controls are visible. Moving a cue only changes its box, so the glyph atlas rasterises no
-  new glyph when the controls appear or hide.
+The compositor checks for overlap after applying the viewer's position offset. The caption moves over 135 ms on the
+presentation clock. A collision moves it at once. A move that no collision forces, such as the return when the UI
+hides, waits 100 ms first. Reduced motion applies the target position directly. Pausing playback still allows the
+transition to finish. See [ADR-0087](../adr/0087-move-captions-around-visible-ui.md).
 
 Bitmap cues (the IMSC image profile and any later bitmap subtitle source) take a separate path from text cues.
 `RefreshCaptionFrame` asks each showing caption or subtitle track for `ActiveBitmapCues`, which shares the immutable
@@ -646,7 +656,7 @@ draws them before the text cues:
 - a cue without a region is drawn at its natural size in device pixels, scaled down uniformly to fit the safe area, and
   centred at the bottom of it;
 - the image moves, without scaling, to stay inside the safe rectangle that `text.layout.safe_area_percent` defines, and
-  above the `text.layout.avoid_controls` limit while the controls are visible, but never above the safe rectangle's top;
+  clear of visible UI while `text.layout.avoid_controls` is enabled;
 - the whole group is clipped to the viewport, and a cue outside its start and end time draws nothing.
 
 `UiOverlayBuilder` turns each image command into one quad of kind 3, uploads the premultiplied pixels the first time it

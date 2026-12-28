@@ -113,6 +113,17 @@ class PrepareTest(unittest.TestCase):
             [key for key, value in descriptors.items() if value["secret"]],
             ["network.srt.streamid"])
 
+    def test_the_catalogue_preserves_manifest_mirrors_in_order(self):
+        import manifest
+
+        catalogue = {entry["id"]: entry for entry in sample_app.catalogue()}
+        entries = manifest.load(ROOT / "test/conformance/manifest.yaml", ROOT)["entries"]
+        fixture = next(entry for entry in entries if entry["id"] == "tears-of-steel-720p-h264-mp3-mov")
+        urls = fixture["urls"]
+        self.assertGreater(len(urls), 1)
+        stream = catalogue[fixture["id"]]
+        self.assertEqual([stream["url"], *stream["mirrors"]], urls)
+
     def test_prepare_replaces_the_generated_resources(self):
         with tempfile.TemporaryDirectory() as temporary:
             output = pathlib.Path(temporary) / "Generated"

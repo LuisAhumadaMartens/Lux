@@ -39,9 +39,30 @@ MediaError numbers are metadata for #96, not a mapping implementation.
 | 6001 | TextInvalid | text | degraded | false | 3 | `InvalidArgument` | Caption data is invalid |
 | 6002 | TextFeatureUnsupported | text | degraded | false | 3 | `Unimplemented` | Caption feature is outside the supported subset |
 | 7001 | AdsUnavailable | ads | degraded | false | 2 | `Unavailable` | Ad source is unavailable |
+| 7002 | AdModelUnavailable | ads | fatal | false | 4 | `FailedPrecondition` | No offered or signalled ad model can be presented |
 | 8001 | SettingsInvalid | player | fatal | false | 4 | `InvalidArgument` | Setting value is invalid |
 | 8002 | PlayerCancelled | player | recoverable | false | 1 | `Cancelled` | Player operation cancelled |
 | 8003 | PlayerInternal | player | fatal | false | 3 | `Internal` | Player invariant failed |
 | 8004 | LiveBehindWindow | player | degraded | false | 2 | `OutOfRange` | Playback fell behind the live window |
 | 8005 | PlaybackPathUnavailable | player | fatal | false | 4 | `FailedPrecondition` | Requested playback path cannot play this source |
 | 8006 | UrlPlayerApiGap | player | degraded | false | 4 | `Unimplemented` | Member is not available on the URL-player path |
+
+## Notes
+
+### 3001 MediaCorrupt
+
+A progressive file that stops part way through, or whose tail is damaged,
+raises this code once with severity `degraded` when at least one complete
+sample comes before the cut or the damage. The application receives it as a
+`warning` event and playback ends with `ended`. The context gives
+`playable_duration_ms`, the end of the last complete sample, and, when the
+file states a duration, `original_duration_ms`. The duration and the
+`seekable` range end at the playable end. A seek past the playable end lands
+at the last playable position, and once the cut is known no read goes past it.
+Before the cut is known, a seek whose access point starts past the size that
+the source reports starts from the last access point inside it. When the cut is found only during that seek, the seek
+ends at the last playable position with this warning instead of an error.
+The code stays `fatal` when no sample is complete
+and when a transfer stops short of the size that the source reported. Lux
+does not supply the text shown to the viewer: the theme decides whether and
+how the warning appears.

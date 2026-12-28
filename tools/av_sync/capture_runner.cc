@@ -190,6 +190,7 @@ bool WriteCapture(const std::filesystem::path& path,
 
 struct CaptureArguments {
   bool require_gpu = false;
+  std::optional<int32_t> output_sample_rate;
   double rate = 1.0;
   int32_t timeout_seconds = 30;
   const char* captions = nullptr;
@@ -206,6 +207,10 @@ std::optional<CaptureArguments> ParseArguments(std::span<char*> arguments) {
     const std::string_view argument(arguments[index]);
     if (argument == "--require-gpu" && !result.require_gpu) {
       result.require_gpu = true;
+      ++index;
+    } else if (argument == "--output-48khz" &&
+               !result.output_sample_rate.has_value()) {
+      result.output_sample_rate = 48000;
       ++index;
     } else if (argument == "--rate" && !rate_seen &&
                index + 1 < arguments.size()) {
@@ -240,7 +245,8 @@ std::optional<CaptureArguments> ParseArguments(std::span<char*> arguments) {
   if (arguments.size() - index != 2 ||
       std::string_view(arguments[index]).starts_with("--")) {
     std::cerr << "usage: av_sync_capture_runner [--require-gpu] [--rate "
-                 "<rate>] [--timeout <seconds>] [--captions <file.vtt>] <clip> "
+                 "<rate>] [--timeout <seconds>] [--captions <file.vtt>] "
+                 "[--output-48khz] <clip> "
                  "<capture.json>\n";
     return std::nullopt;
   }
@@ -292,6 +298,7 @@ int RunCapture(int argc, char** argv) {
   penumbra::desktop::DesktopPortOptions port_options;
   port_options.headless = true;
   port_options.av_sync_capture = capture;
+  port_options.av_sync_output_sample_rate = arguments->output_sample_rate;
   size_t caption_cues = 0;
   if (arguments->captions != nullptr) {
     auto overlay = LoadCaptions(arguments->captions, capture, arguments->rate);

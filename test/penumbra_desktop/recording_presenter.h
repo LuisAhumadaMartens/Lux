@@ -1,13 +1,16 @@
 #ifndef TEST_PENUMBRA_DESKTOP_RECORDING_PRESENTER_H_
 #define TEST_PENUMBRA_DESKTOP_RECORDING_PRESENTER_H_
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <utility>
 #include <vector>
 
 #include "absl/status/status.h"
+#include "penumbra/desktop/video/presentation_timing.h"
 #include "penumbra/desktop/video/presenter.h"
+#include "penumbra/interface/components.h"
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
@@ -40,6 +43,7 @@ class RecordingPresenter final : public Presenter {
     fit_ = request.fit;
     fill_ = request.fill;
     source_ = request.source;
+    protected_content_ = request.protected_content;
     return absl::OkStatus();
   }
 
@@ -70,6 +74,14 @@ class RecordingPresenter final : public Presenter {
 
   [[nodiscard]] RefreshRate CurrentRefreshRate() const override {
     return RefreshRate{.hertz = Rational::Of(60, 1)};
+  }
+
+  [[nodiscard]] DisplayTiming MeasuredDisplayTiming() const override {
+    return refresh_intervals_.Timing();
+  }
+
+  void AddRefresh(int64_t target_present_ns) {
+    refresh_intervals_.AddRefresh(target_present_ns);
   }
 
   [[nodiscard]] PresenterStats Stats() const override { return stats_; }
@@ -115,6 +127,8 @@ class RecordingPresenter final : public Presenter {
 
   [[nodiscard]] uint64_t LastSource() const { return source_; }
 
+  [[nodiscard]] bool LastProtectedContent() const { return protected_content_; }
+
   [[nodiscard]] Rational ContentFrameRate() const {
     return content_frame_rate_;
   }
@@ -137,7 +151,9 @@ class RecordingPresenter final : public Presenter {
   VideoFit fit_ = VideoFit::kContain;
   VideoFill fill_;
   uint64_t source_ = 0;
+  bool protected_content_ = false;
   FrameSampling frame_sampling_ = FrameSampling::kEveryFrame;
+  RefreshIntervalEstimator refresh_intervals_;
   Rational content_frame_rate_;
   std::vector<DisplayRateMatch> rate_match_modes_;
 };

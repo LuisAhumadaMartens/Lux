@@ -15,6 +15,7 @@ import cat.lux.LuxUiPresentation
 import cat.lux.LuxUiScheme
 import cat.lux.LuxUiSection
 import cat.lux.LuxUiSlot
+import cat.lux.settings.LuxSettings
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -185,6 +186,21 @@ class LuxUiTest {
     }
 
     @Test
+    fun settingsReadThroughTheUiAreThoseOfThePlayer() {
+        val ui = ui()
+
+        player.setSetting(LuxSettings.UI_DOUBLE_TAP_SEEK_DEVICES, listOf("phone", "desktop"))
+        assertEquals(listOf("phone", "desktop"), ui.getSetting(LuxSettings.UI_DOUBLE_TAP_SEEK_DEVICES))
+        player.setSetting(LuxSettings.UI_DOUBLE_TAP_SEEK_DEVICES, emptyList())
+        assertEquals(emptyList<String>(), ui.getSetting(LuxSettings.UI_DOUBLE_TAP_SEEK_DEVICES))
+
+        ui.close()
+        assertThrows(IllegalStateException::class.java) {
+            ui.getSetting(LuxSettings.UI_DOUBLE_TAP_SEEK_DEVICES)
+        }
+    }
+
+    @Test
     fun creationReadsEverySectionOnce() {
         val ui = ui()
 
@@ -275,6 +291,11 @@ class LuxUiTest {
 
         assertEquals(LuxUiVideoFillMode.Ambient, modes.videoFillMode)
         assertEquals("#102030", modes.videoFillColor)
+    }
+
+    @Test
+    fun aSectionWithoutTheWarningMemberCarriesNoWarning() {
+        assertEquals(null, ui().modes.value.warning)
     }
 
     @Test

@@ -29,7 +29,8 @@ gtest_discover_tests(penumbra_desktop_video_sink_test
 
 add_executable(penumbra_desktop_headless_sink_test headless_video_sink_test.cc)
 target_link_libraries(penumbra_desktop_headless_sink_test PRIVATE
-  penumbra::desktop absl::status absl::time GTest::gtest_main)
+  penumbra::desktop penumbra::reference_player
+  absl::status absl::time GTest::gtest_main)
 lux_target_options(penumbra_desktop_headless_sink_test)
 gtest_discover_tests(penumbra_desktop_headless_sink_test
   TEST_PREFIX "penumbra_desktop_headless_sink_test.")
@@ -177,6 +178,7 @@ add_executable(penumbra_desktop_golden_test
   ambient_effect_golden_test.cc
   ambient_filter_golden_test.cc
   ambient_golden_test.cc
+  glass_golden_test.cc
   gpu_presenter_conformance_test.cc
   offscreen_presenter.cc
   presenter_conformance.cc
@@ -340,6 +342,7 @@ if(APPLE)
   lux_target_options(penumbra_desktop_videotoolbox_session_observer)
 
   add_executable(penumbra_desktop_videotoolbox_test
+    sdl_gpu_interop_probe_test.cc
     videotoolbox_decoder_test.cc
     videotoolbox_window_test.cc
     "${PROJECT_SOURCE_DIR}/test/umbra/demux/mp4_builder.cc"
@@ -355,7 +358,7 @@ if(APPLE)
     penumbra_desktop_decode_testing umbra::demux GTest::gmock GTest::gtest_main
     penumbra_desktop_videotoolbox_session_observer
     "-framework CoreFoundation" "-framework CoreVideo" "-framework CoreMedia"
-    "-framework VideoToolbox")
+    "-framework IOSurface" "-framework VideoToolbox")
   lux_target_options(penumbra_desktop_videotoolbox_test)
   gtest_discover_tests(penumbra_desktop_videotoolbox_test
     TEST_PREFIX "penumbra_desktop_videotoolbox_test."

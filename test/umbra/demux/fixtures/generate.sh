@@ -27,6 +27,13 @@ aac=(-c:a aac -b:a 64k)
   "${x264[@]}" "${aac[@]}" "${bitexact[@]}" -movflags +faststart \
   "$out/progressive_faststart.mp4"
 
+"$ffmpeg" "${quiet[@]}" \
+  -f lavfi -i "testsrc=size=160x90:rate=30:duration=2,format=yuv420p" \
+  -f lavfi -i "$audio_src" \
+  -c:v libx264 -preset veryfast -threads 1 -profile:v baseline -g 30 -bf 0 \
+  "${aac[@]}" "${bitexact[@]}" \
+  -movflags +faststart "$out/progressive_30fps.mp4"
+
 "$ffmpeg" "${quiet[@]}" -f lavfi -i "$video_src" -f lavfi -i "$audio_src" \
   "${x264[@]}" "${aac[@]}" "${bitexact[@]}" \
   -movflags +frag_keyframe+empty_moov+default_base_moof+global_sidx \
