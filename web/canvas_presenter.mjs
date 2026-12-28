@@ -254,7 +254,7 @@ export class CanvasPresenter {
         this.#placed = [fitted.x, bufferHeight - fitted.y - fitted.height, fitted.width, fitted.height];
         this.#paint();
         if (gl.getError() !== gl.NO_ERROR) return false;
-        this.#announce(frame, displayWidth, displayHeight);
+        this.#announce(frame, displayWidth, displayHeight, rotation);
         return true;
       }
       const fitted = place(width, height, uprightWidth, uprightHeight, this.#fit);
@@ -273,7 +273,7 @@ export class CanvasPresenter {
           context.restore();
         }
       }
-      this.#announce(frame, displayWidth, displayHeight);
+      this.#announce(frame, displayWidth, displayHeight, rotation);
       return true;
     } catch {
       return false;
@@ -313,9 +313,9 @@ export class CanvasPresenter {
     this.#context2d.fillRect(0, 0, this.#canvas.width, this.#canvas.height);
   }
 
-  #announce(frame, displayWidth, displayHeight) {
+  #announce(frame, displayWidth, displayHeight, rotation) {
     if (this.#canvas.hasAttribute?.(FRAMES_ATTRIBUTE) !== true) return;
-    this.#canvas.dispatchEvent(new CustomEvent(FRAME_EVENT, { detail: { frame, displayWidth, displayHeight } }));
+    this.#canvas.dispatchEvent(new CustomEvent(FRAME_EVENT, { detail: { frame, displayWidth, displayHeight, rotation } }));
   }
 
   #syncBackingStore() {

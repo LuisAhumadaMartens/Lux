@@ -370,7 +370,9 @@ test("drawn frames are announced only while the canvas asks for them", () => {
   assert.equal(announced.length, 0);
   attributes.add("data-lux-frames");
   assert.equal(presenter.draw(id, 4, 3), true);
-  assert.deepEqual(announced, [{ frame, displayWidth: 4, displayHeight: 3 }]);
+  assert.deepEqual(announced, [{ frame, displayWidth: 4, displayHeight: 3, rotation: 0 }]);
+  assert.equal(presenter.draw(id, 4, 3, 270), true);
+  assert.deepEqual(announced.at(-1), { frame, displayWidth: 4, displayHeight: 3, rotation: 270 });
   presenter.stop();
 });
 

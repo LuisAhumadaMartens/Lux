@@ -5,7 +5,7 @@ import {
   AMBIENT_FRAME_EVENT, AMBIENT_MAX_EFFECT_NAME_LENGTH, AMBIENT_MAX_EFFECT_PARAMETERS, AMBIENT_NOISE_TILE,
   AMBIENT_SETTLE_MS, AmbientFill, AmbientRenderer, AmbientSchedule, ambientBlurPlan, ambientBlurRadius, ambientCrop,
   ambientEffectRegistration, ambientEffectValues, ambientExposed, ambientFilterStack, ambientNoiseTile,
-  ambientWorkingSize,
+  ambientPicture, ambientWorkingSize,
 } from "./ambient_fill.mjs";
 
 const vectors = JSON.parse(await readFile(new URL("../test/fixtures/ambient_fill_vectors.json", import.meta.url)));
@@ -799,6 +799,89 @@ test("the canvas output is sampled from each announced frame", () => {
   assert.equal(harness.renderer.samples.length, 1);
   announce();
   assert.equal(harness.renderer.samples.length, 2);
+});
+
+test("a turned canvas frame is measured and sampled as the upright picture", () => {
+  assert.deepEqual(ambientPicture({ displayWidth: 640, displayHeight: 360 }), { width: 640, height: 360, rotation: 0 });
+  assert.deepEqual(ambientPicture({ displayWidth: 640, displayHeight: 360, rotation: 180 }),
+    { width: 640, height: 360, rotation: 180 });
+  assert.deepEqual(ambientPicture({ displayWidth: 640, displayHeight: 360, rotation: 270 }),
+    { width: 360, height: 640, rotation: 270 });
+  assert.deepEqual(ambientPicture({ displayWidth: 640, displayHeight: 360, rotation: 45 }),
+    { width: 640, height: 360, rotation: 0 });
+  const harness = makeHarness();
+  harness.video.hidden = true;
+  harness.state.playing = true;
+  harness.ambient.setRequested(true);
+  const image = {};
+  const announce = (rotation) => harness.picture.dispatchEvent(new CustomEvent(AMBIENT_FRAME_EVENT, {
+    detail: { frame: image, displayWidth: 640, displayHeight: 360, rotation },
+  }));
+  announce(0);
+  assert.equal(shown(harness), false);
+  assert.equal(harness.renderer.samples.length, 0);
+  announce(90);
+  assert.equal(shown(harness), true);
+  const sample = harness.renderer.samples.at(-1);
+  assert.equal(sample.source, image);
+  assert.equal(sample.rotation, 90);
+  assert.deepEqual(sample.crop, ambientCrop({ width: 640, height: 360 }, { width: 360, height: 640 }));
+});
+
+test("a turned frame is drawn upright into the working image before upload", () => {
+  const { canvas, gl } = makeEffectGl();
+  const renderer = new AmbientRenderer(canvas);
+  const calls = [];
+  const uploads = [];
+  const crops = [];
+  canvas.ownerDocument = { createElement() {
+    const stage = { getContext: () => painter };
+    const painter = {
+      canvas: stage,
+      clearRect() {},
+      save: () => calls.push(["save"]),
+      restore: () => calls.push(["restore"]),
+      transform: (...args) => calls.push(["transform", ...args]),
+      drawImage: (...args) => calls.push(["drawImage", ...args]),
+    };
+    return stage;
+  } };
+  gl.texImage2D = (...args) => {
+    if (args.length === 6) uploads.push(args.at(-1));
+  };
+  gl.uniform4f = (location, ...values) => {
+    if (location.name === "crop") crops.push(values);
+  };
+  const frame = { displayWidth: 16, displayHeight: 9 };
+  const sample = (rotation, working, crop) => {
+    calls.length = 0;
+    crops.length = 0;
+    assert.equal(renderer.sample(0, frame, { working, crop, rotation, radius: { x: 0, y: 0 } }), true);
+    assert.equal(renderer.composite({ working, under: null, over: 0, overOpacity: 1 }), true);
+    assert.deepEqual(crops[0], [0, 0, 1, 1]);
+    assert.deepEqual([uploads.at(-1).width, uploads.at(-1).height], [working.width, working.height]);
+    return calls.slice();
+  };
+  const whole = { x: 0, y: 0, width: 1, height: 1 };
+  assert.deepEqual(sample(90, { width: 90, height: 160 }, whole), [
+    ["save"], ["transform", 0, 1, -1, 0, 45, 80], ["drawImage", frame, -80, -45, 160, 90], ["restore"],
+  ]);
+  assert.deepEqual(sample(270, { width: 90, height: 160 }, whole), [
+    ["save"], ["transform", 0, -1, 1, 0, 45, 80], ["drawImage", frame, -80, -45, 160, 90], ["restore"],
+  ]);
+  assert.deepEqual(sample(180, { width: 160, height: 90 }, whole), [
+    ["save"], ["transform", -1, 0, 0, -1, 80, 45], ["drawImage", frame, -80, -45, 160, 90], ["restore"],
+  ]);
+  assert.deepEqual(sample(90, { width: 90, height: 80 }, { x: 0, y: 0.25, width: 1, height: 0.5 }), [
+    ["save"], ["transform", 0, 1, -1, 0, 45, 40], ["drawImage", frame, -80, -45, 160, 90], ["restore"],
+  ]);
+  const before = uploads.length;
+  calls.length = 0;
+  assert.equal(renderer.sample(0, frame, { working: { width: 160, height: 90 }, crop: whole, rotation: 0,
+    radius: { x: 0, y: 0 } }), true);
+  assert.deepEqual(calls, []);
+  assert.equal(uploads.length, before + 1);
+  assert.equal(uploads.at(-1), frame);
 });
 
 test("a canvas frame that arrives too soon to sample is held until it can be", () => {

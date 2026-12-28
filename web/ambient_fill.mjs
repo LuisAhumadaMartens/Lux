@@ -209,6 +209,22 @@ export function ambientExposed(box, picture, fit) {
   return box.width - picture.width * scale >= 1 || box.height - picture.height * scale >= 1;
 }
 
+const quarterTurns = {
+  90: [0, 1, -1, 0],
+  180: [-1, 0, 0, -1],
+  270: [0, -1, 1, 0],
+};
+
+export function ambientPicture(frame) {
+  const rotation = Object.hasOwn(quarterTurns, frame.rotation) ? frame.rotation : 0;
+  const turned = rotation === 90 || rotation === 270;
+  return {
+    width: turned ? frame.displayHeight : frame.displayWidth,
+    height: turned ? frame.displayWidth : frame.displayHeight,
+    rotation,
+  };
+}
+
 export function ambientCrop(box, picture) {
   const scale = Math.max(box.width / picture.width, box.height / picture.height);
   const width = box.width / (picture.width * scale);
@@ -526,7 +542,7 @@ export class AmbientRenderer {
     resources.uploaded = false;
     let image;
     try {
-      image = this.#uploadSource(source, options.working, options.crop);
+      image = this.#uploadSource(source, options.working, options.crop, options.rotation ?? 0);
     } catch {
       this.#samplingContext = null;
       return false;
@@ -714,10 +730,12 @@ export class AmbientRenderer {
     gl.useProgram(program);
   }
 
-  #uploadSource(source, working, crop) {
+  #uploadSource(source, working, crop, rotation) {
     const width = source.videoWidth ?? source.displayWidth ?? source.width;
     const height = source.videoHeight ?? source.displayHeight ?? source.height;
-    if (!(width > working.width || height > working.height) || ArrayBuffer.isView(source.data)) return source;
+    if (ArrayBuffer.isView(source.data)) return source;
+    const turn = quarterTurns[rotation] ?? null;
+    if (turn === null && !(width > working.width || height > working.height)) return source;
     if (!this.#samplingContext) {
       const canvas = this.#canvas.ownerDocument?.createElement("canvas")
         ?? new OffscreenCanvas(working.width, working.height);
@@ -735,8 +753,24 @@ export class AmbientRenderer {
     }
     const drawWidth = working.width / crop.width;
     const drawHeight = working.height / crop.height;
-    this.#samplingContext.clearRect(0, 0, working.width, working.height);
-    this.#samplingContext.drawImage(source, -crop.x * drawWidth, -crop.y * drawHeight, drawWidth, drawHeight);
+    const context = this.#samplingContext;
+    const x = -crop.x * drawWidth;
+    const y = -crop.y * drawHeight;
+    context.clearRect(0, 0, working.width, working.height);
+    if (turn === null) {
+      context.drawImage(source, x, y, drawWidth, drawHeight);
+      return canvas;
+    }
+    const swapsAxes = turn[0] === 0;
+    const sourceWidth = swapsAxes ? drawHeight : drawWidth;
+    const sourceHeight = swapsAxes ? drawWidth : drawHeight;
+    context.save();
+    try {
+      context.transform(...turn, x + drawWidth / 2, y + drawHeight / 2);
+      context.drawImage(source, -sourceWidth / 2, -sourceHeight / 2, sourceWidth, sourceHeight);
+    } finally {
+      context.restore();
+    }
     return canvas;
   }
 
@@ -1091,7 +1125,7 @@ export class AmbientFill {
 
   #source(frame) {
     if (frame) {
-      return { image: frame.frame, width: frame.displayWidth, height: frame.displayHeight, newFrame: true };
+      return { image: frame.frame, ...ambientPicture(frame), newFrame: true };
     }
     const video = this.#video;
     if (video.hidden) return this.#held === null ? null : { ...this.#held, newFrame: false };
@@ -1162,7 +1196,7 @@ export class AmbientFill {
     if (!frame) return;
     this.#drop();
     const image = frame.frame.clone?.();
-    if (image) this.#held = { image, width: frame.displayWidth, height: frame.displayHeight };
+    if (image) this.#held = { image, ...ambientPicture(frame) };
   }
 
   #drop() {
@@ -1176,6 +1210,7 @@ export class AmbientFill {
       const sampled = this.#renderer.sample(plan.sample, image, {
         working: plan.working,
         crop: ambientCrop(box, source ?? this.#dimensions),
+        rotation: source?.rotation ?? 0,
         radius: ambientBlurRadius(box, plan.working, this.#config.stack.blur),
         operations: this.#config.stack.operations,
         effect: this.#config.effect,
