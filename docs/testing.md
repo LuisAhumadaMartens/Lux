@@ -44,8 +44,8 @@ Some desktop tests need a real window: `DesktopWindow*`, `PresenterWindowTest`, 
 `VideoToolboxWindowTest`, `VastWindowConformance` and `DashStppWindowConformance`. On Linux they use SDL's offscreen
 video driver or a virtual display, so they always run. On macOS a native window would appear on the
 desktop, so these tests skip unless `LUX_TEST_NATIVE_WINDOWS=1` is set, and a default `ctest --preset debug` leaves
-the app you are using in front. With the variable set, the windows are shown in front of other windows without
-activating the test process, but they still cover part of the screen while the tests run:
+the app you are using in front. With the variable set, SDL suppresses activation when showing or raising the
+windows. The tests can cover part of the screen or enter fullscreen:
 
 ```sh
 LUX_TEST_NATIVE_WINDOWS=1 ctest --preset debug -R 'Window' --output-on-failure
