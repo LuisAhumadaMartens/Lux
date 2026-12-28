@@ -6,6 +6,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -307,6 +308,12 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
       return absl::FailedPreconditionError(
           "set a control task runner before creating a player");
     }
+    std::set<uint32_t> tracks;
+    for (const StreamConfig& stream : config.streams) {
+      if (!tracks.insert(stream.info.track_id).second) {
+        return absl::InvalidArgumentError("duplicate track identifier");
+      }
+    }
     auto choice = ChooseOutputPath(config);
     if (!choice.ok()) {
       return choice.status();
@@ -369,7 +376,7 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
     if (options_.output == nullptr || from.info.type() != to.info.type()) {
       return false;
     }
-    if (lease_->held && lease_->path == OutputPath::kWebCodecs) {
+    if (ChangesTypeOnCanvas(from)) {
       return WebCodecsPlays(to);
     }
     if (!IsFragmentedMp4Codec(to.info.codec)) {
@@ -608,6 +615,16 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
     return !stream.encryption_scheme.has_value() &&
            !IsHighDynamicRange(stream.info) &&
            WebCodecsSupport(stream.info) != CodecSupport::kUnsupported;
+  }
+
+  [[nodiscard]] bool ChangesTypeOnCanvas(const StreamConfig& from) const {
+    if (lease_->held) {
+      return lease_->path == OutputPath::kWebCodecs;
+    }
+    return from.output_mode == OutputMode::kTexture &&
+           options_.output->PreferredOutputPath() ==
+               OutputPathPreference::kWebCodecs &&
+           !options_.output->DeviceRequiresMse() && WebCodecsPlays(from);
   }
 
   absl::Status CheckCommittedOutput(const PlayerConfig& config,
