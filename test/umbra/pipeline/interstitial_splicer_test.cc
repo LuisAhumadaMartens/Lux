@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -108,6 +109,9 @@ class Recorder final : public SampleSink {
   void OnSourceError(base::ErrorDetail detail) override {
     static_cast<void>(detail);
     ++errors;
+  }
+  [[nodiscard]] std::optional<std::int64_t> EffectiveForwardGoalMs() override {
+    return 7000;
   }
 
   [[nodiscard]] std::vector<std::int64_t> Times(std::uint32_t track) const {
@@ -275,6 +279,31 @@ TEST_F(SplicerTest, InsertsAnAssetAndShiftsThePrimaryAfterIt) {
   EXPECT_EQ(states[0].presentation_start, MediaTime::FromMilliseconds(1000));
   EXPECT_EQ(states[0].presentation_end, MediaTime::FromMilliseconds(1500));
   EXPECT_EQ(states[0].primary_resume, MediaTime::FromMilliseconds(1000));
+}
+
+TEST_F(SplicerTest, PrimaryAndAssetSourcesReadTheForwardGoalOfThePlayer) {
+  MakePrimary(3000);
+  const std::shared_ptr<test::SourceControl> asset = AddAsset("ad", 500);
+  Build();
+  ASSERT_TRUE(splicer_
+                  ->Expect({.id = "b",
+                            .start = MediaTime::FromMilliseconds(1000),
+                            .resume_offset = penumbra::TimeDelta::Zero(),
+                            .playout_limit = penumbra::TimeDelta::Unknown()})
+                  .ok());
+  ASSERT_TRUE(
+      splicer_
+          ->Resolve("b", {{.uri = "ad",
+                           .declared_duration =
+                               penumbra::TimeDelta::FromMilliseconds(500)}})
+          .ok());
+  Run();
+
+  for (const std::shared_ptr<SampleSink>& sink :
+       {primary_->sink, asset->sink}) {
+    ASSERT_NE(sink, nullptr);
+    EXPECT_EQ(sink->EffectiveForwardGoalMs(), 7000);
+  }
 }
 
 TEST_F(SplicerTest, RewritesTrackIdsAndMarksConfigurationAndDiscontinuity) {

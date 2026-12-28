@@ -494,6 +494,14 @@ class FirstFrameAfterSeekTest(unittest.TestCase):
         self.assertEqual(outcome.message,
                          "2 of 2 seeks presented the frame that they should")
 
+    def test_a_refused_target_before_seeked_does_not_present(self):
+        lines = self.paused_seeks(150, 180)
+        lines.insert(3, dropped(2011, 2, 150, "refused"))
+        outcome = self.check(lines, video={"frames": 300},
+                             allow={"replaced_seeks": 0})
+        self.assertEqual(outcome.status, evidence.FAILED)
+        self.assertIn("1 of 2 seeks were replaced", outcome.message)
+
     def test_a_wrong_frame_painted_only_before_seeked_does_not_present(self):
         outcome = self.check(self.paused_seeks(150, 179),
                              video={"frames": 300},
@@ -521,6 +529,23 @@ class FirstFrameAfterSeekTest(unittest.TestCase):
                              allow={"replaced_seeks": 0})
         self.assertEqual(outcome.status, evidence.FAILED)
         self.assertIn("1 of 2 seeks were replaced", outcome.message)
+
+    def test_a_platform_count_cannot_supply_an_unseen_target_before_seeked(self):
+        target = 1_333_334
+        lines = [presented(1900, 1, 40, counted=10), seek(2000, 2, target),
+                 event(2000, "seeking", target),
+                 presented(2010, 2, 41, counted=12),
+                 event(2020, "seeked", target)]
+        outcome = self.check(lines, video={"frames": 300},
+                             allow={"replaced_seeks": 0})
+        self.assertEqual(outcome.status, evidence.FAILED)
+
+    def test_browser_evidence_does_not_use_the_native_paused_fallback(self):
+        log = read(*self.paused_seeks(150, 180))
+        browser = dataclasses.replace(log, header={**log.header, "producer": "web"})
+        expected = expectation(video={"frames": 300}, allow={"replaced_seeks": 0})
+        outcome = rules_video.first_frame_after_seek(browser, expected)
+        self.assertEqual(outcome.status, evidence.FAILED)
 
     def test_a_frame_past_the_target_before_seeked_does_not_hide_it(self):
         lines = self.browser_seek(
