@@ -1,9 +1,6 @@
 #include "penumbra/apple/sample_buffer_audio_output.h"
 
 #import <AVFoundation/AVFoundation.h>
-#import <CoreMedia/CoreMedia.h>
-#import <Foundation/Foundation.h>
-#import <dispatch/dispatch.h>
 
 #include <atomic>
 #include <chrono>
@@ -22,23 +19,14 @@ class SampleBufferAudioClockTest : public testing::Test {
   void SetUp() override { Synchronizer().delaysRateChangeUntilHasSufficientMediaData = NO; }
 
   [[nodiscard]] bool WaitForRate(double rate) const {
-    AVSampleBufferRenderSynchronizer* const synchronizer = Synchronizer();
-    const dispatch_semaphore_t changed = dispatch_semaphore_create(0);
-    NSNotificationCenter* const center = NSNotificationCenter.defaultCenter;
-    const id observer =
-        [center addObserverForName:(__bridge NSString*)kCMTimebaseNotification_EffectiveRateChanged
-                            object:(__bridge id)synchronizer.timebase
-                             queue:nil
-                        usingBlock:^(NSNotification*) {
-                          if (CMTimebaseGetRate(synchronizer.timebase) == rate) {
-                            dispatch_semaphore_signal(changed);
-                          }
-                        }];
-    const bool reached =
-        output_.Rate() == rate ||
-        dispatch_semaphore_wait(changed, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)) == 0;
-    [center removeObserver:observer];
-    return reached;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (output_.Rate() != rate) {
+      if (std::chrono::steady_clock::now() >= deadline) {
+        return false;
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    return true;
   }
 
   SampleBufferAudioOutput output_;

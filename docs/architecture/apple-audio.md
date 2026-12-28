@@ -46,8 +46,8 @@ The video renderer of #204 attaches to the same synchroniser, which is what keep
 - Pitch preservation selects `AVAudioTimePitchAlgorithmSpectral`; turning it off selects `Varispeed`, so the pitch
   follows the rate. Pitch preservation is on by default, as `HTMLMediaElement.preservesPitch` is.
 - `Rate()` and `CurrentTime()` read the synchroniser's timebase. Apple applies rate and time changes to that
-  timebase asynchronously. The clock tests use its effective rate change notification to wait for the requested
-  rate and allow the test renderer to start without queued audio.
+  timebase asynchronously. The clock tests wait for the requested rate in the timebase and allow the test
+  renderer to start without queued audio.
 - A renderer that fails reports its error through `Status()`, and `Enqueue` returns that status.
 
 ## Audio session
