@@ -341,6 +341,12 @@ if(LUX_BUILD_TESTS)
       ${lux_apple_emulator_arguments}
       --output "${CMAKE_CURRENT_BINARY_DIR}/apple_port_conformance_report.json"
       --port AppleSampleBuffer
+      --port AppleSoftwareVideo
+      --ran AppleSoftwareVideo:LifecycleConformance
+      --ran AppleSoftwareVideo:SeekTicketConformance
+      --ran AppleSoftwareVideo:CapabilityConformance
+      --ran AppleSoftwareVideo:PresentationConformance
+      --ran AppleSoftwareVideo:ErrorReportingConformance
       --ran AppleSampleBuffer:LifecycleConformance
       --ran AppleSampleBuffer:SeekTicketConformance
       --ran AppleSampleBuffer:CapabilityConformance

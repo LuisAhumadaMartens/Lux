@@ -9,7 +9,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <functional>
+#include <iterator>
+#include <limits>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <utility>
@@ -25,6 +29,7 @@
 #include "penumbra/apple/sample_buffer_session.h"
 #include "penumbra/apple/sample_buffer_video_feed.h"
 #include "penumbra/interface/callback_dispatcher.h"
+#include "penumbra/interface/components.h"
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/interface.h"
@@ -51,6 +56,15 @@ struct Staged {
   MediaTime end;
 };
 
+struct SoftwareDecode {
+  std::unique_ptr<Decoder> decoder;
+  std::deque<EncodedSample> pending;
+  MediaTime input_horizon = MediaTime::Unknown();
+  size_t decoder_grant = 0;
+  bool end_sent = false;
+  bool ended = false;
+};
+
 struct Track {
   StreamConfig config;
   StreamType type = StreamType::kVideo;
@@ -66,8 +80,24 @@ struct Track {
   MediaTime horizon = MediaTime::Unknown();
   MediaTime released = MediaTime::Unknown();
   TimeDelta last_duration = TimeDelta::Unknown();
+  std::unique_ptr<SoftwareDecode> software;
 
   [[nodiscard]] uint32_t Id() const { return config.info.track_id; }
+
+  [[nodiscard]] bool OutputEnded() const {
+    const SoftwareDecode* decode = software.get();
+    return decode != nullptr ? decode->ended : input_ended;
+  }
+
+  [[nodiscard]] size_t Backlog() const {
+    const SoftwareDecode* decode = software.get();
+    return decode != nullptr ? decode->pending.size() : staged.size();
+  }
+
+  [[nodiscard]] bool DecoderIsIdle() const {
+    return software->pending.empty() && software->decoder_grant != 0 &&
+           staged.empty() && ahead.empty();
+  }
 
   void ReleaseFront() {
     const MediaTime end = staged.front().end;
@@ -100,6 +130,22 @@ PortError MapFailure(const absl::Status& status) {
   return {.status = status,
           .category = PortErrorCategory::kOutput,
           .recovery = RecoveryHint::kFatal};
+}
+
+PortError MapDecoderFailure(const absl::Status& status) {
+  if (status.code() == absl::StatusCode::kUnimplemented) {
+    return {.status = status,
+            .category = PortErrorCategory::kCapability,
+            .recovery = RecoveryHint::kFatal};
+  }
+  return {.status = status,
+          .category = PortErrorCategory::kDecode,
+          .recovery = RecoveryHint::kRecreate};
+}
+
+Rational PixelAspectRatioOf(const StreamInfo& info) {
+  const auto* video = std::get_if<VideoInfo>(&info.format);
+  return video != nullptr ? video->sample_aspect_ratio : Rational::Of(1, 1);
 }
 
 absl::StatusOr<MediaTime> StartOf(const EncodedSample& sample) {
@@ -221,6 +267,100 @@ absl::StatusOr<PreparedWrite> PrepareWrite(
   return prepared;
 }
 
+struct DecodedOutput {
+  SeekTicket ticket = 0;
+  std::variant<NeedsData, Staged, StateChanged, PortError> detail;
+};
+
+class SoftwareRelay final : public DecoderCallbacks {
+ public:
+  using Sink = std::function<void(DecodedOutput)>;
+
+  SoftwareRelay(std::shared_ptr<ControlTaskRunner> control,
+                Rational pixel_aspect_ratio, Sink sink)
+      : control_(std::move(control)),
+        sink_(std::make_shared<const Sink>(std::move(sink))),
+        pixel_aspect_ratio_(pixel_aspect_ratio) {}
+
+  void SetPixelAspectRatio(Rational ratio) {
+    const std::scoped_lock lock(mutex_);
+    pixel_aspect_ratio_ = ratio;
+  }
+
+  void DiscardBefore(MediaTime position) {
+    discard_before_.store(position.is_finite() ? position.InMicroseconds()
+                                               : kKeepEverything);
+  }
+
+  absl::Status OnDecoded(DecoderEvent event) override {
+    DecodedOutput output{.ticket = event.ticket, .detail = NeedsData{}};
+    if (auto* needs = std::get_if<NeedsData>(&event.detail)) {
+      output.detail = *needs;
+    } else if (auto* state = std::get_if<StateChanged>(&event.detail)) {
+      output.detail = *state;
+    } else if (auto* error = std::get_if<PortError>(&event.detail)) {
+      output.detail = std::move(*error);
+    } else if (auto* frame = std::get_if<DecodedVideoFrame>(&event.detail)) {
+      if (Discarded(*frame)) {
+        return absl::OkStatus();
+      }
+      output.detail = Wrap(*frame);
+    } else {
+      return absl::OkStatus();
+    }
+    return control_->PostTask(
+        [sink = sink_, output = std::move(output)]() mutable {
+          (*sink)(std::move(output));
+        },
+        absl::ZeroDuration());
+  }
+
+ private:
+  static constexpr int64_t kKeepEverything =
+      std::numeric_limits<int64_t>::min();
+
+  static MediaTime EndOf(const DecodedVideoFrame& frame) {
+    if (frame.duration.is_finite() && frame.duration > TimeDelta::Zero()) {
+      return frame.presentation_time + frame.duration;
+    }
+    return frame.presentation_time;
+  }
+
+  [[nodiscard]] bool Discarded(const DecodedVideoFrame& frame) const {
+    const int64_t before = discard_before_.load();
+    if (before == kKeepEverything || !frame.presentation_time.is_finite()) {
+      return false;
+    }
+    return frame.presentation_time.InMicroseconds() < before &&
+           EndOf(frame).InMicroseconds() <= before;
+  }
+
+  std::variant<NeedsData, Staged, StateChanged, PortError> Wrap(
+      const DecodedVideoFrame& frame) {
+    const std::scoped_lock lock(mutex_);
+    absl::StatusOr<SampleBuffer> buffer =
+        samples_.Create(frame, pixel_aspect_ratio_);
+    if (!buffer.ok()) {
+      return PortError{
+          .status = buffer.status(),
+          .category = buffer.status().code() == absl::StatusCode::kUnimplemented
+                          ? PortErrorCategory::kCapability
+                          : PortErrorCategory::kOutput,
+          .recovery = RecoveryHint::kFatal};
+    }
+    return Staged{.buffer = *std::move(buffer),
+                  .start = frame.presentation_time,
+                  .end = EndOf(frame)};
+  }
+
+  std::shared_ptr<ControlTaskRunner> control_;
+  std::shared_ptr<const Sink> sink_;
+  std::atomic<int64_t> discard_before_ = kKeepEverything;
+  std::mutex mutex_;
+  DecodedVideoSampleFactory samples_;
+  Rational pixel_aspect_ratio_;
+};
+
 StreamOutputLevel LevelOf(Track& track, MediaTime now) {
   std::erase_if(track.ahead, [now](MediaTime end) { return end <= now; });
   StreamOutputLevel level;
@@ -230,8 +370,8 @@ StreamOutputLevel LevelOf(Track& track, MediaTime now) {
   if (track.type == StreamType::kVideo) {
     level.units = track.ahead.size() + track.staged.size();
   }
-  level.input_ended = track.input_ended;
-  level.drained = track.input_ended && track.staged.empty();
+  level.input_ended = track.OutputEnded();
+  level.drained = level.input_ended && track.staged.empty();
   return level;
 }
 
@@ -258,7 +398,29 @@ class Core final : public std::enable_shared_from_this<Core> {
     }
   }
 
-  void Open() {
+  absl::Status Open(const SoftwareVideoDecoderFactory& software) {
+    for (Track& track : tracks_) {
+      if (track.type != StreamType::kVideo || !software) {
+        continue;
+      }
+      relay_ = std::make_shared<SoftwareRelay>(
+          control_, PixelAspectRatioOf(track.config.info),
+          [weak = weak_from_this()](DecodedOutput output) {
+            if (auto core = weak.lock()) {
+              core->OnDecoded(std::move(output));
+            }
+          });
+      absl::StatusOr<std::unique_ptr<Decoder>> decoder =
+          software(track.config, ticket_, relay_);
+      if (!decoder.ok()) {
+        return decoder.status();
+      }
+      if (*decoder == nullptr) {
+        return absl::InternalError("the software decoder factory gave none");
+      }
+      track.software = std::make_unique<SoftwareDecode>();
+      track.software->decoder = *std::move(decoder);
+    }
     if (feed_ != nullptr) {
       session_->WatchDecodingResumption(
           [weak = weak_from_this(), control = control_] {
@@ -274,6 +436,7 @@ class Core final : public std::enable_shared_from_this<Core> {
     session_->Hold(MediaTime::Zero());
     position_ = MediaTime::Zero();
     Update();
+    return absl::OkStatus();
   }
 
   absl::Status WriteSamples(SeekTicket ticket, uint32_t track_id,
@@ -298,6 +461,17 @@ class Core final : public std::enable_shared_from_this<Core> {
     }
     if (samples.size() > track->grant_max) {
       return absl::InvalidArgumentError("the write exceeds the grant");
+    }
+    if (track->software != nullptr) {
+      if (const absl::Status status = AcceptForDecoder(*track, samples);
+          !status.ok()) {
+        return status;
+      }
+      track->granted = false;
+      track->grant_max = 0;
+      Update(GrantPolicy::kWithhold);
+      PostUpdate();
+      return absl::OkStatus();
     }
     absl::StatusOr<PreparedWrite> prepared = PrepareWrite(*track, samples);
     if (!prepared.ok()) {
@@ -490,9 +664,44 @@ class Core final : public std::enable_shared_from_this<Core> {
     for (Track& track : tracks_) {
       track.staged.clear();
       track.ahead.clear();
+      if (track.software != nullptr) {
+        track.software->pending.clear();
+        static_cast<void>(track.software->decoder->Stop());
+      }
     }
     callbacks_.reset();
     return absl::OkStatus();
+  }
+
+  void OnDecoded(DecodedOutput output) {
+    if (stopped_ || output.ticket != ticket_) {
+      return;
+    }
+    const auto found = std::ranges::find_if(
+        tracks_, [](const Track& track) { return track.software != nullptr; });
+    if (found == tracks_.end()) {
+      return;
+    }
+    Track& track = *found;
+    if (const auto* needs = std::get_if<NeedsData>(&output.detail)) {
+      track.software->decoder_grant = needs->max_samples;
+    } else if (auto* staged = std::get_if<Staged>(&output.detail)) {
+      if (!track.horizon.is_finite() || staged->end > track.horizon) {
+        track.horizon = staged->end;
+      }
+      track.staged.push_back(std::move(*staged));
+    } else if (const auto* state = std::get_if<StateChanged>(&output.detail)) {
+      if (state->state == PlayerState::kEndOfStream) {
+        track.software->ended = true;
+      }
+    } else if (auto* error = std::get_if<PortError>(&output.detail)) {
+      if (error->recovery == RecoveryHint::kTransient) {
+        ++corrupted_;
+      } else {
+        FailWith(std::move(*error));
+      }
+    }
+    Update();
   }
 
  private:
@@ -535,6 +744,7 @@ class Core final : public std::enable_shared_from_this<Core> {
     if (session_->Audio() != nullptr) {
       session_->Audio()->Flush();
     }
+    absl::Status restarted;
     for (Track& track : tracks_) {
       track.staged.clear();
       track.ahead.clear();
@@ -544,6 +754,15 @@ class Core final : public std::enable_shared_from_this<Core> {
       track.wake_armed = false;
       track.horizon = MediaTime::Unknown();
       track.released = MediaTime::Unknown();
+      if (track.software != nullptr) {
+        track.software->pending.clear();
+        track.software->input_horizon = MediaTime::Unknown();
+        track.software->decoder_grant = 0;
+        track.software->end_sent = false;
+        track.software->ended = false;
+        relay_->DiscardBefore(position);
+        restarted = track.software->decoder->Flush(ticket);
+      }
     }
     controller_.Reset();
     session_->Hold(position);
@@ -556,17 +775,106 @@ class Core final : public std::enable_shared_from_this<Core> {
     tick_armed_ = false;
     ++tick_id_;
     eos_wake_ = MediaTime::Unknown();
+    if (!restarted.ok()) {
+      FailWith(MapDecoderFailure(restarted));
+    }
     Update(GrantPolicy::kWithhold);
     PostUpdate();
   }
 
-  void Fail(const absl::Status& status) {
+  void Fail(const absl::Status& status) { FailWith(MapFailure(status)); }
+
+  void FailWith(PortError error) {
     if (failed_) {
       return;
     }
     failed_ = true;
-    static_cast<void>(
-        Deliver({.ticket = ticket_, .detail = MapFailure(status)}));
+    static_cast<void>(Deliver({.ticket = ticket_, .detail = std::move(error)}));
+  }
+
+  absl::Status AcceptForDecoder(Track& track,
+                                std::span<const EncodedSample> samples) {
+    StreamInfo info = track.config.info;
+    bool changed = false;
+    MediaTime horizon = track.software->input_horizon;
+    for (const EncodedSample& sample : samples) {
+      if (sample.track_id != track.Id()) {
+        return absl::InvalidArgumentError("a sample belongs to another track");
+      }
+      if (sample.encryption.has_value()) {
+        return absl::UnimplementedError(
+            "encrypted samples need the media key path");
+      }
+      if (sample.config_change != nullptr) {
+        if (sample.config_change->type() != track.type) {
+          return absl::InvalidArgumentError(
+              "a configuration change cannot change the stream type");
+        }
+        if (!SampleBufferPlayerChangesInPlace(info, *sample.config_change)) {
+          return absl::UnimplementedError(
+              "the track cannot change codec or audio configuration in place");
+        }
+        info = *sample.config_change;
+        info.track_id = track.Id();
+        changed = true;
+      }
+      if (sample.data.empty()) {
+        return absl::InvalidArgumentError("a sample needs data");
+      }
+      const absl::StatusOr<MediaTime> start = StartOf(sample);
+      if (!start.ok()) {
+        return start.status();
+      }
+      const TimeDelta duration = DurationOf(sample);
+      const MediaTime end = duration.is_finite() ? *start + duration : *start;
+      if (!horizon.is_finite() || end > horizon) {
+        horizon = end;
+      }
+    }
+    track.software->input_horizon = horizon;
+    if (changed) {
+      track.config.info = std::move(info);
+      relay_->SetPixelAspectRatio(PixelAspectRatioOf(track.config.info));
+    }
+    track.software->pending.insert(track.software->pending.end(),
+                                   samples.begin(), samples.end());
+    track.last_duration = DurationOf(samples.back());
+    return absl::OkStatus();
+  }
+
+  void FeedDecoder(Track& track) {
+    SoftwareDecode& software = *track.software;
+    if (software.decoder_grant == 0 || software.end_sent) {
+      return;
+    }
+    absl::Status status;
+    if (software.pending.empty()) {
+      if (!track.input_ended) {
+        return;
+      }
+      software.decoder_grant = 0;
+      software.end_sent = true;
+      status = software.decoder->EndOfStream(ticket_);
+    } else {
+      const size_t held = track.staged.size() + track.ahead.size();
+      if (held >= options_.software_frames_ahead) {
+        return;
+      }
+      const size_t count =
+          std::min({software.decoder_grant, software.pending.size(),
+                    options_.software_frames_ahead - held});
+      const auto last =
+          software.pending.begin() + static_cast<std::ptrdiff_t>(count);
+      const std::vector<EncodedSample> batch(
+          std::make_move_iterator(software.pending.begin()),
+          std::make_move_iterator(last));
+      software.pending.erase(software.pending.begin(), last);
+      software.decoder_grant = 0;
+      status = software.decoder->WriteSamples(ticket_, batch);
+    }
+    if (!status.ok()) {
+      FailWith(MapDecoderFailure(status));
+    }
   }
 
   absl::Status Deliver(PlayerEvent event) {
@@ -658,7 +966,7 @@ class Core final : public std::enable_shared_from_this<Core> {
     return position_;
   }
 
-  [[nodiscard]] size_t GrantSize(const Track& track, TimeDelta buffered) const {
+  [[nodiscard]] static int64_t UnitOf(const Track& track) {
     int64_t unit = track.last_duration.is_finite()
                        ? track.last_duration.InMicroseconds()
                        : 0;
@@ -673,6 +981,27 @@ class Core final : public std::enable_shared_from_this<Core> {
       unit = track.type == StreamType::kVideo ? kFallbackVideoMicroseconds
                                               : kFallbackAudioMicroseconds;
     }
+    return unit;
+  }
+
+  [[nodiscard]] TimeDelta InputAhead(const Track& track,
+                                     TimeDelta buffered) const {
+    if (track.software == nullptr) {
+      return buffered;
+    }
+    const MediaTime horizon = track.software->input_horizon;
+    return horizon.is_finite() && horizon > position_ ? horizon - position_
+                                                      : TimeDelta::Zero();
+  }
+
+  [[nodiscard]] bool WantsInput(const Track& track) const {
+    return track.software == nullptr ||
+           InputAhead(track, TimeDelta::Zero()) < options_.enqueue_ahead ||
+           track.DecoderIsIdle();
+  }
+
+  [[nodiscard]] size_t GrantSize(const Track& track, TimeDelta buffered) const {
+    const int64_t unit = UnitOf(track);
     const int64_t need = std::max(
         options_.enqueue_ahead.InMicroseconds() - buffered.InMicroseconds(),
         unit);
@@ -776,10 +1105,10 @@ class Core final : public std::enable_shared_from_this<Core> {
     if (clock_started_) {
       position_ = Clock();
     }
-    std::vector<StreamOutputLevel> levels;
-    levels.reserve(tracks_.size());
-    for (Track& track : tracks_) {
-      levels.push_back(LevelOf(track, position_));
+    const std::vector<StreamOutputLevel> levels = MeasureAndFeed();
+    if (failed_) {
+      ApplyClock(false);
+      return;
     }
     const auto master = controller_.MasterTrack();
     const PresentationDecision decision = controller_.Update(levels);
@@ -790,22 +1119,41 @@ class Core final : public std::enable_shared_from_this<Core> {
       static_cast<void>(Deliver({.ticket = ticket_, .detail = event}));
     }
     ApplyClock(decision.clock_running);
+    if (policy == GrantPolicy::kIssue) {
+      IssueGrants(decision, levels);
+    }
+    ScheduleWakes();
+  }
+
+  std::vector<StreamOutputLevel> MeasureAndFeed() {
+    std::vector<StreamOutputLevel> levels;
+    levels.reserve(tracks_.size());
+    for (Track& track : tracks_) {
+      levels.push_back(LevelOf(track, position_));
+      if (track.software != nullptr) {
+        FeedDecoder(track);
+      }
+    }
+    return levels;
+  }
+
+  void IssueGrants(const PresentationDecision& decision,
+                   const std::vector<StreamOutputLevel>& levels) {
     for (size_t index = 0; index < tracks_.size(); ++index) {
       Track& track = tracks_[index];
-      if (policy == GrantPolicy::kIssue &&
-          std::ranges::find(decision.grantable, track.Id()) !=
+      if (std::ranges::find(decision.grantable, track.Id()) !=
               decision.grantable.end() &&
           !track.granted && !track.input_ended &&
-          track.staged.size() < track.per_grant) {
+          track.Backlog() < track.per_grant && WantsInput(track)) {
         track.granted = true;
-        track.grant_max = GrantSize(track, levels[index].buffered);
+        track.grant_max =
+            GrantSize(track, InputAhead(track, levels[index].buffered));
         static_cast<void>(
             Deliver({.ticket = ticket_,
                      .detail = NeedsData{.track_id = track.Id(),
                                          .max_samples = track.grant_max}}));
       }
     }
-    ScheduleWakes();
   }
 
   [[nodiscard]] bool HasBacklog(const Track& track) const {
@@ -833,9 +1181,17 @@ class Core final : public std::enable_shared_from_this<Core> {
     if (clock_started_ && !tick_armed_) {
       tick_armed_ = true;
       const uint64_t id = tick_id_;
-      const int64_t interval =
-          std::max(options_.enqueue_ahead.InMicroseconds() / 4,
-                   kMinimumTickMicroseconds);
+      int64_t interval = std::max(options_.enqueue_ahead.InMicroseconds() / 4,
+                                  kMinimumTickMicroseconds);
+      for (const Track& track : tracks_) {
+        if (track.software != nullptr) {
+          const int64_t ahead =
+              static_cast<int64_t>(options_.software_frames_ahead) *
+              UnitOf(track);
+          interval =
+              std::min(interval, std::max(ahead / 4, kMinimumTickMicroseconds));
+        }
+      }
       static_cast<void>(control_->PostTask(
           [weak = weak_from_this(), id] {
             if (auto core = weak.lock()) {
@@ -853,7 +1209,7 @@ class Core final : public std::enable_shared_from_this<Core> {
     }
     const auto master = controller_.MasterTrack();
     const Track* track = master.has_value() ? Find(*master) : nullptr;
-    if (track == nullptr || !track->input_ended || !track->staged.empty()) {
+    if (track == nullptr || !track->OutputEnded() || !track->staged.empty()) {
       return;
     }
     const MediaTime end = track->horizon;
@@ -896,6 +1252,7 @@ class Core final : public std::enable_shared_from_this<Core> {
   std::vector<Track> tracks_;
   PresentationController controller_;
   std::unique_ptr<SampleBufferVideoFeed> feed_;
+  std::shared_ptr<SoftwareRelay> relay_;
   uint64_t feed_ticket_ = 0;
   SampleBufferVideoFeedStats base_;
   uint64_t ignored_late_ = 0;
@@ -1032,7 +1389,8 @@ absl::Status ValidateOptions(const SampleBufferPlayerOptions& options) {
       !options.audio_preroll.is_finite() ||
       options.audio_preroll < TimeDelta::Zero() ||
       options.video_samples_per_grant == 0 ||
-      options.audio_samples_per_grant == 0) {
+      options.audio_samples_per_grant == 0 ||
+      options.software_frames_ahead == 0) {
     return absl::InvalidArgumentError("invalid player options");
   }
   return absl::OkStatus();
@@ -1074,6 +1432,34 @@ absl::Status ValidateConfig(
   return ValidateOptions(dependencies.options);
 }
 
+absl::Status CheckStream(const PlayerConfig& config, const StreamConfig& stream,
+                         const std::vector<Track>& tracks) {
+  const StreamType type = stream.info.type();
+  if (std::ranges::any_of(tracks, [&stream](const Track& track) {
+        return track.Id() == stream.info.track_id;
+      })) {
+    return absl::InvalidArgumentError("duplicate track identifier");
+  }
+  if (type == StreamType::kText) {
+    return absl::UnimplementedError("text streams are rendered by the UI");
+  }
+  if (stream.encryption_scheme.has_value()) {
+    return absl::UnimplementedError(
+        "encrypted streams need the media key path");
+  }
+  if (type == StreamType::kVideo && config.output_mode.has_value() &&
+      stream.output_mode != OutputMode::kPunchOut) {
+    return absl::UnimplementedError(
+        "the sample-buffer player presents video in punch-out mode only");
+  }
+  if (std::ranges::any_of(
+          tracks, [type](const Track& track) { return track.type == type; })) {
+    return absl::UnimplementedError(
+        "one video and one audio stream are supported");
+  }
+  return absl::OkStatus();
+}
+
 }
 
 bool SampleBufferPlayerChangesInPlace(const StreamInfo& from,
@@ -1110,39 +1496,22 @@ absl::StatusOr<std::unique_ptr<Player>> CreateSampleBufferPlayer(
   std::vector<StreamFlowConfig> flow;
   for (const StreamConfig& stream : config.streams) {
     const StreamType type = stream.info.type();
-    if (std::ranges::any_of(tracks, [&stream](const Track& track) {
-          return track.Id() == stream.info.track_id;
-        })) {
-      return absl::InvalidArgumentError("duplicate track identifier");
-    }
-    if (type == StreamType::kText) {
-      return absl::UnimplementedError("text streams are rendered by the UI");
-    }
-    if (stream.encryption_scheme.has_value()) {
-      return absl::UnimplementedError(
-          "encrypted streams need the media key path");
-    }
-    if (type == StreamType::kVideo && config.output_mode.has_value() &&
-        stream.output_mode != OutputMode::kPunchOut) {
-      return absl::UnimplementedError(
-          "the sample-buffer player presents video in punch-out mode only");
-    }
-    if (std::ranges::any_of(tracks, [type](const Track& track) {
-          return track.type == type;
-        })) {
-      return absl::UnimplementedError(
-          "one video and one audio stream are supported");
+    if (absl::Status status = CheckStream(config, stream, tracks);
+        !status.ok()) {
+      return status;
     }
     Track track;
     track.config = stream;
     track.type = type;
     if (type == StreamType::kVideo) {
-      absl::StatusOr<VideoFormatDescription> format =
-          CreateVideoFormatDescription(stream.info);
-      if (!format.ok()) {
-        return format.status();
+      if (!dependencies.software_video_decoder) {
+        absl::StatusOr<VideoFormatDescription> format =
+            CreateVideoFormatDescription(stream.info);
+        if (!format.ok()) {
+          return format.status();
+        }
+        track.video_format = *std::move(format);
       }
-      track.video_format = *std::move(format);
       track.per_grant = options.video_samples_per_grant;
       flow.push_back({.track_id = stream.info.track_id,
                       .type = type,
@@ -1186,11 +1555,16 @@ absl::StatusOr<std::unique_ptr<Player>> CreateSampleBufferPlayer(
   }
   const AudioSessionFactory audio_session =
       std::move(dependencies.audio_session);
+  const SoftwareVideoDecoderFactory software =
+      std::move(dependencies.software_video_decoder);
   auto core = std::make_shared<Core>(
       config.initial_ticket, std::move(callbacks), std::move(dependencies),
       std::move(tracks), *std::move(controller), config.preserves_pitch,
       config);
-  core->Open();
+  if (absl::Status opened = core->Open(software); !opened.ok()) {
+    static_cast<void>(core->Stop());
+    return opened;
+  }
   auto player = std::make_unique<SampleBufferPlayer>(std::move(core));
   player->AttachAudioSession(config.audio_session, audio_session, has_audio);
   return std::unique_ptr<Player>(std::move(player));

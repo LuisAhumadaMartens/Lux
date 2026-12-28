@@ -233,8 +233,10 @@ class ApplePort final : public Port {
                      std::shared_ptr<HttpTransport> transport)
       : options_(std::move(options)),
         transport_(std::move(transport)),
-        capabilities_(
-            std::make_shared<AppleCapabilityProvider>(options_.probe)),
+        capabilities_(std::make_shared<AppleCapabilityProvider>(
+            options_.probe, options_.software_video.factory
+                                ? options_.software_video.codecs
+                                : std::vector<CodecId>{})),
         http_provider_(std::make_shared<HttpByteStreamProvider>(transport_,
                                                                 options_.http)),
         caption_preferences_(options_.caption_display),
@@ -267,9 +269,16 @@ class ApplePort final : public Port {
     }
     bool has_video = false;
     bool has_audio = false;
+    bool software_video = false;
     for (const StreamConfig& stream : config.streams) {
-      has_video = has_video || stream.info.type() == StreamType::kVideo;
       has_audio = has_audio || stream.info.type() == StreamType::kAudio;
+      if (stream.info.type() == StreamType::kVideo) {
+        has_video = true;
+        software_video = software_video ||
+                         capabilities_->SelectVideoPath(
+                             stream.info, config.decoder.prefer_hardware) ==
+                             VideoDecodePath::kSoftware;
+      }
     }
     auto session = options_.session_factory(has_video, has_audio);
     if (!session.ok()) {
@@ -281,7 +290,10 @@ class ApplePort final : public Port {
         .session = *std::move(session),
         .control = control_runner_,
         .options = options_.player_options,
-        .audio_session = LoggedAudioSessionFactory()};
+        .audio_session = LoggedAudioSessionFactory(),
+        .software_video_decoder = software_video
+                                      ? options_.software_video.factory
+                                      : SoftwareVideoDecoderFactory{}};
     auto player = CreateSampleBufferPlayer(config, std::move(callbacks),
                                            std::move(dependencies));
     if (!player.ok()) {
