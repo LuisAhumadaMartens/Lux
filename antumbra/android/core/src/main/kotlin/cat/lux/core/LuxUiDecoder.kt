@@ -107,6 +107,15 @@ internal object LuxUiDecoder {
             videoFit = section.named("video_fit", LuxUiVideoFit.entries) { it.wireName },
             videoFillMode = section.named("video_fill_mode", LuxUiVideoFillMode.entries) { it.wireName },
             videoFillColor = section.text("video_fill_color"),
+            warning =
+                section["warning"]?.members()?.let {
+                    LuxUiWarning(
+                        code = it.int("code"),
+                        severity = it.named("severity", LuxUiSeverity.entries) { severity -> severity.wireName },
+                        retryable = it.flag("retryable"),
+                        sequence = it.long("sequence"),
+                    )
+                },
         )
     }
 

@@ -296,6 +296,7 @@ class PlaybackStateMachine {
   friend class AdaptiveBufferTestAccess;
   friend class PortReceiver;
   friend class SourceReceiver;
+  friend class MemoryPressureTestAccess;
 
   enum class TimerKind : uint8_t { kTimeUpdate, kProgress, kStalled };
   enum class RestartOutcome : uint8_t { kRestarted, kUnnecessary, kRefused };

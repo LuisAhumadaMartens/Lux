@@ -474,7 +474,7 @@ void AddRules(std::string_view selectors, const Declarations& declarations,
   }
 }
 
-bool Matches(const Rule& rule, const StyledTextRun& run) {
+bool Matches(const Rule& rule, const StyledTextRun& run, bool in_class_span) {
   switch (rule.tag) {
     case Tag::kAny:
       break;
@@ -494,7 +494,7 @@ bool Matches(const Rule& rule, const StyledTextRun& run) {
       }
       break;
     case Tag::kClass:
-      if (run.classes.empty()) {
+      if (!in_class_span) {
         return false;
       }
       break;
@@ -553,14 +553,17 @@ WebVttCueStyleSheet::WebVttCueStyleSheet(std::span<const WebVttStyle> styles) {
   });
 }
 
-void WebVttCueStyleSheet::Apply(std::vector<StyledTextRun>& runs) const {
+void WebVttCueStyleSheet::Apply(
+    std::vector<StyledTextRun>& runs,
+    std::span<const std::uint8_t> class_spans) const {
   if (rules_.empty()) {
     return;
   }
   const std::vector<StyledTextRun> original = runs;
   for (std::size_t i = 0; i < runs.size(); ++i) {
     for (const Rule& rule : rules_) {
-      if (Matches(rule, original[i])) {
+      if (Matches(rule, original[i],
+                  i < class_spans.size() && class_spans[i] != 0)) {
         ApplyTo(rule.declarations, &runs[i]);
       }
     }

@@ -1420,6 +1420,44 @@ TEST(SegmentFetcherTest, SeekCancelsInFlightRequests) {
   EXPECT_EQ(fixture.State(StreamKind::kVideo), LoaderState::kIdle);
 }
 
+TEST(SegmentFetcherTest, SeekRequestSequenceMatchesGoldenLog) {
+  Fixture fixture;
+  fixture.Create();
+  fixture.policy->Set(Seconds(4), Seconds(4));
+  fixture.Select(
+      StreamKind::kVideo,
+      MakeTrack("v1", StreamKind::kVideo, MakeIndex(IndexOptions().Count(4))));
+  fixture.Settle();
+  ASSERT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo), ElementsAre(0));
+
+  fixture.policy->Set(Seconds(8), Seconds(8));
+  fixture.Run([&] { fixture.fetcher->OnBufferChanged(); });
+  ASSERT_EQ(fixture.InFlight(), 1U);
+  ASSERT_THAT(fixture.Log(), ElementsAre("init https://cdn.test/v1/init.mp4",
+                                         "media https://cdn.test/v1/seg0.m4s",
+                                         "media https://cdn.test/v1/seg1.m4s"));
+  EXPECT_FALSE(fixture.transport->CancelledRequests().at(2));
+  fixture.sink->events.clear();
+
+  fixture.policy->Set(Seconds(16), Seconds(16));
+  uint64_t generation = 0;
+  fixture.Run([&] { generation = fixture.fetcher->Seek(Seconds(12)); });
+  EXPECT_TRUE(fixture.transport->CancelledRequests().at(2));
+  fixture.Settle();
+
+  EXPECT_THAT(fixture.Log(), ElementsAre("init https://cdn.test/v1/init.mp4",
+                                         "media https://cdn.test/v1/seg0.m4s",
+                                         "media https://cdn.test/v1/seg1.m4s",
+                                         "media https://cdn.test/v1/seg3.m4s"));
+  EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo), ElementsAre(3));
+  ASSERT_EQ(fixture.sink->Count(Event::Kind::kInit), 1U);
+  EXPECT_EQ(fixture.sink->events.front().kind, Event::Kind::kInit);
+  EXPECT_TRUE(fixture.sink->events.front().from_cache);
+  for (const Event& event : fixture.sink->events) {
+    EXPECT_EQ(event.generation, generation);
+  }
+}
+
 std::optional<uint64_t> RestartStream(Fixture& fixture, StreamKind kind,
                                       int64_t earliest, int64_t latest,
                                       RestartAlignment alignment) {
@@ -3966,7 +4004,7 @@ TEST(SegmentFetcherTest, DoesNotCombineIneligibleDashRanges) {
   }
 }
 
-TEST(SegmentFetcherTest, LiveStreamWaitsForNewSegments) {
+TEST(SegmentFetcherTest, LiveRefreshRequestSequenceMatchesGoldenLog) {
   Fixture fixture;
   fixture.Create();
   fixture.policy->Set(Seconds(60), Seconds(60));
@@ -3974,19 +4012,25 @@ TEST(SegmentFetcherTest, LiveStreamWaitsForNewSegments) {
                          MakeIndex(IndexOptions().Count(2).NoInit()));
   fixture.Select(StreamKind::kVideo, first, SwitchMode::kAfterInFlight, true);
   fixture.Settle();
+  ASSERT_THAT(fixture.Log(), ElementsAre("media https://cdn.test/v1/seg0.m4s",
+                                         "media https://cdn.test/v1/seg1.m4s"));
   EXPECT_EQ(fixture.State(StreamKind::kVideo),
             LoaderState::kWaitingForAvailability);
   EXPECT_EQ(fixture.sink->Count(Event::Kind::kEnd), 0U);
+  auto refreshed =
+      MakeTrack("v1", StreamKind::kVideo,
+                MakeIndex(IndexOptions().First(1).Count(3).NoInit()));
   fixture.Run([&] {
-    EXPECT_TRUE(fixture.fetcher
-                    ->UpdateTrack(
-                        StreamKind::kVideo,
-                        MakeTrack("v1", StreamKind::kVideo,
-                                  MakeIndex(IndexOptions().Count(4).NoInit())),
-                        true)
-                    .ok());
+    EXPECT_TRUE(
+        fixture.fetcher
+            ->UpdateTrack(StreamKind::kVideo, std::move(refreshed), true)
+            .ok());
   });
   fixture.Settle();
+  EXPECT_THAT(fixture.Log(), ElementsAre("media https://cdn.test/v1/seg0.m4s",
+                                         "media https://cdn.test/v1/seg1.m4s",
+                                         "media https://cdn.test/v1/seg2.m4s",
+                                         "media https://cdn.test/v1/seg3.m4s"));
   EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo),
               ElementsAre(0, 1, 2, 3));
   EXPECT_EQ(fixture.State(StreamKind::kVideo),
