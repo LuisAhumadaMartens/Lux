@@ -344,7 +344,7 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
     if (options_.output == nullptr || from.info.type() != to.info.type()) {
       return false;
     }
-    if (lease_->held && lease_->path == OutputPath::kWebCodecs) {
+    if (ChangesTypeOnCanvas(from)) {
       return WebCodecsPlays(to);
     }
     if (!IsFragmentedMp4Codec(to.info.codec)) {
@@ -563,6 +563,16 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
            WebCodecsSupport(stream.info) != CodecSupport::kUnsupported;
   }
 
+  [[nodiscard]] bool ChangesTypeOnCanvas(const StreamConfig& from) const {
+    if (lease_->held) {
+      return lease_->path == OutputPath::kWebCodecs;
+    }
+    return options_.output->PreferredOutputPath() ==
+               OutputPathPreference::kWebCodecs &&
+           options_.frame_output != nullptr &&
+           !options_.output->DeviceRequiresMse() && WebCodecsPlays(from);
+  }
+
   absl::Status CheckCommittedOutput(const PlayerConfig& config,
                                     OutputMode output_mode) const {
     const bool canvas = output_mode == OutputMode::kTexture;
@@ -654,6 +664,13 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
     const auto stream_type = [](const StreamConfig& stream) noexcept {
       return stream.info.type();
     };
+    std::vector<uint32_t> tracks;
+    for (const StreamConfig& stream : config.streams) {
+      if (std::ranges::find(tracks, stream.info.track_id) != tracks.end()) {
+        return absl::InvalidArgumentError("duplicate track identifier");
+      }
+      tracks.push_back(stream.info.track_id);
+    }
     if (std::ranges::count(config.streams, StreamType::kVideo, stream_type) >
             1 ||
         std::ranges::count(config.streams, StreamType::kAudio, stream_type) >
