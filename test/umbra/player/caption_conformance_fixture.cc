@@ -27,7 +27,7 @@
 #include "umbra/base/task_runner.h"
 #include "umbra/base/test_support/test_task_environment.h"
 #include "umbra/base/url_redactor.h"
-#include "umbra/manifest/dash_mpd_parser.h"
+#include "umbra/manifest/dash_limits.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/player/source_router.h"
 #include "umbra/player/text_track.h"
@@ -519,6 +519,28 @@ std::map<std::string, std::vector<TextCue>> DecodeMp4WebVtt(
         static_cast<uint32_t>(sample->size()), kMp4FrameMilliseconds, 0, true));
   }
   return TextCuesByLabel(DecodeMp4TextTrack(container, text));
+}
+
+std::vector<TextCue> DecodeMp4WebVttSamples(
+    Container container, std::string_view header, std::string_view source_label,
+    const std::vector<WvttSample>& samples,
+    const std::vector<std::vector<uint8_t>>& more_descriptions) {
+  constexpr uint32_t kTextTrack = 2;
+  demux::test::TrackSpec text;
+  text.id = kTextTrack;
+  text.codec = demux::test::TestCodec::kWvtt;
+  text.sample_entry = demux::test::WvttSampleEntry(header, source_label);
+  text.more_sample_entries = more_descriptions;
+  for (const WvttSample& sample : samples) {
+    if (!more_descriptions.empty()) {
+      text.chunk_descriptions.push_back(sample.description);
+    }
+    text.data_override[text.samples.size()] = sample.data;
+    text.samples.push_back(
+        demux::test::MakeSample(static_cast<uint32_t>(sample.data.size()),
+                                sample.duration_milliseconds, 0, true));
+  }
+  return TextCuesByLabel(DecodeMp4TextTrack(container, text))["wvtt"];
 }
 
 std::vector<TextCue> DecodeHlsWebVtt(std::string_view segment) {
