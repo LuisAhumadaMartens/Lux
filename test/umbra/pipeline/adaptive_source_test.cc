@@ -53,7 +53,9 @@
 #include "umbra/demux/ts_packet.h"
 #include "umbra/fetch/backoff.h"
 #include "umbra/fetch/fetch_types.h"
+#include "umbra/manifest/dash_live.h"
 #include "umbra/manifest/dash_mpd_parser.h"
+#include "umbra/manifest/hls_live.h"
 #include "umbra/manifest/hls_parser.h"
 #include "umbra/manifest/ids.h"
 #include "umbra/manifest/presentation.h"
@@ -692,6 +694,9 @@ AdaptiveSourceConfig MakeConfig(base::TestTaskEnvironment& environment) {
   presentation.periods.push_back(manifest::Freeze(std::move(period)));
 
   AdaptiveSourceConfig config;
+  config.parse_playlist_index = manifest::ParseHlsMediaPlaylistIndex;
+  config.create_hls_refresher = manifest::HlsMediaPlaylistRefresher::Create;
+  config.create_dash_refresher = manifest::CreateDashMpdRefresher;
   config.presentation =
       std::make_shared<const manifest::Presentation>(std::move(presentation));
   config.manifest_url = "https://cdn.example/manifest.mpd";
@@ -14650,6 +14655,77 @@ TEST(AdaptiveSourceStartupTest, SecondVideoRequestWaitsForThePortDisplay) {
             pending.end());
   EXPECT_EQ(std::ranges::find(pending, SwitchMediaUrl("high", 1)),
             pending.end());
+  runner->PostTask([&] { source->Close(); });
+  environment.RunUntilIdle();
+}
+
+TEST(AdaptiveSourceStartupTest,
+     AShrunkDisplaySwitchesDownBeforeTheNextTransfer) {
+  class ResizingSink final : public RecordingSink {
+   public:
+    std::optional<AdaptationLimits> StartupAdaptationLimits() override {
+      return Limits();
+    }
+    std::optional<AdaptationLimits> AdaptationLimitsFor(
+        penumbra::SeekTicket ticket) override {
+      static_cast<void>(ticket);
+      return Limits();
+    }
+    penumbra::OutputConditions output{
+        .display_width = 1920, .display_height = 1080, .overload_height = 0};
+
+   private:
+    [[nodiscard]] AdaptationLimits Limits() const {
+      AdaptationLimits limits;
+      limits.output = output;
+      return limits;
+    }
+  };
+
+  base::TestTaskEnvironment environment;
+  auto config = MakeConfig(environment);
+  auto presentation = manifest::ParseDashMpd(
+      ForcedSwitchManifest({"high", "low"}, kSwitchSegments),
+      config.manifest_url);
+  ASSERT_TRUE(presentation.ok()) << presentation.status();
+  config.presentation =
+      std::make_shared<const manifest::Presentation>(*std::move(presentation));
+  auto transport = std::make_shared<ManualTransport>();
+  LoadSwitchRenditions(*transport);
+  config.transport = transport;
+  config.fetch.link_min_sample_bytes = 1'048'576;
+  StartOnTheFirstRendition(config);
+  const auto runner = config.runner;
+  auto created = AdaptiveSource::Create(std::move(config));
+  ASSERT_TRUE(created.ok()) << created.status();
+  auto source = *std::move(created);
+  auto sink = std::make_shared<ResizingSink>();
+  sink->position = penumbra::MediaTime::Zero();
+  sink->on_open = [&] {
+    source->RequestSamples(1, 1, kSwitchFramesPerSegment);
+  };
+  runner->PostTask([&] { source->Open(sink); });
+  environment.RunUntilIdle();
+
+  ASSERT_EQ(transport->ReleaseNext(), "https://cdn.example/high/init.mp4");
+  environment.RunUntilIdle();
+  ASSERT_EQ(transport->ReleaseNext(), SwitchMediaUrl("high", 0));
+  environment.RunUntilIdle();
+  ASSERT_TRUE(sink->opened);
+  EXPECT_EQ(transport->PendingUrls(),
+            (std::vector<std::string>{SwitchMediaUrl("high", 1)}));
+
+  runner->PostTask([&] {
+    sink->output = {
+        .display_width = 96, .display_height = 54, .overload_height = 0};
+    source->OnOutputConditionsChanged();
+  });
+  environment.RunUntilIdle();
+  EXPECT_EQ(source->SelectedVideoTrackId(), "dash/v/low");
+  EXPECT_EQ(transport->PendingUrls(),
+            (std::vector<std::string>{SwitchMediaUrl("high", 1),
+                                      "https://cdn.example/low/init.mp4"}));
+  EXPECT_FALSE(sink->error.has_value());
   runner->PostTask([&] { source->Close(); });
   environment.RunUntilIdle();
 }

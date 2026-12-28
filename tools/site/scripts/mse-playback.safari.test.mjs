@@ -268,6 +268,8 @@ async function keepFailureEvidence(page, source) {
       playerError: fixture?.player?.error?.message ?? null,
       videoError: video?.error?.message ?? null,
       readyState: video?.readyState ?? null,
+      currentTime: video?.currentTime ?? null,
+      videoHeight: video?.videoHeight ?? null,
       events: fixture?.playbackEvents ?? null,
     };
   }).catch((error) => String(error));

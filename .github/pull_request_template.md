@@ -10,6 +10,7 @@ Resolves #
 
 ## Checklist
 
+- [ ] Targets `staging`; only the promotion pull request targets `main`
 - [ ] Follows the Google C++ Style Guide; clang-format and clang-tidy are clean
 - [ ] Respects the layer rule (no platform headers in Umbra; ports independent)
 - [ ] Tests added (unit; conformance/golden where relevant; fuzz targets for parsers)

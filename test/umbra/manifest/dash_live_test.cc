@@ -26,6 +26,7 @@
 #include "penumbra/interface/stream_info.h"
 #include "umbra/base/task_runner.h"
 #include "umbra/base/test_support/test_task_environment.h"
+#include "umbra/manifest/dash_limits.h"
 #include "umbra/manifest/dash_mpd_parser.h"
 #include "umbra/manifest/presentation.h"
 #include "umbra/manifest/refresh.h"
@@ -1027,7 +1028,7 @@ TEST(DashMpdRefresherTest, RefreshesAtMinimumUpdatePeriodAndEndsOnStaticMpd) {
   auto transport = std::make_shared<FakeHttpTransport>();
   std::optional<DashMpdRefreshUpdate> update;
   std::optional<absl::Status> refresh_error;
-  auto refresher = DashMpdRefresher::Create(
+  auto refresher = CreateDashMpdRefresher(
       {.presentation =
            std::make_shared<const Presentation>(std::move(*initial)),
        .manifest_url = "https://origin.test/root.mpd",
@@ -1201,7 +1202,7 @@ TEST(DashTimeTemplateRefreshTest, RefresherPublishesSlidingWindow) {
   auto transport = std::make_shared<FakeHttpTransport>();
   std::optional<DashMpdRefreshUpdate> update;
   std::optional<absl::Status> error;
-  auto refresher = DashMpdRefresher::Create(
+  auto refresher = CreateDashMpdRefresher(
       {.presentation =
            std::make_shared<const Presentation>(std::move(*initial)),
        .manifest_url = "https://example.test/live.mpd",
@@ -1254,7 +1255,7 @@ TEST(DashTimeTemplateRefreshTest, RefresherAppliesTheLowLatencySetting) {
     auto transport = std::make_shared<FakeHttpTransport>();
     std::optional<DashMpdRefreshUpdate> update;
     std::optional<absl::Status> error;
-    auto refresher = DashMpdRefresher::Create(
+    auto refresher = CreateDashMpdRefresher(
         {.presentation =
              std::make_shared<const Presentation>(std::move(*initial)),
          .manifest_url = "https://example.test/live.mpd",
@@ -1300,7 +1301,7 @@ TEST(DashMpdRefresherTest, QueryRedirectsDoNotPolluteRepeatedRefreshes) {
   auto transport = std::make_shared<FakeHttpTransport>();
   std::optional<DashMpdRefreshUpdate> update;
   std::optional<absl::Status> error;
-  auto refresher = DashMpdRefresher::Create(
+  auto refresher = CreateDashMpdRefresher(
       {.presentation =
            std::make_shared<const Presentation>(std::move(*initial)),
        .manifest_url = "https://origin.test/live.mpd?token=1",
@@ -1351,7 +1352,7 @@ TEST(DashMpdRefresherTest, RefreshRequestsCarryContentId) {
     ASSERT_TRUE(initial.ok()) << initial.status();
     base::TestTaskEnvironment environment;
     auto transport = std::make_shared<FakeHttpTransport>();
-    auto refresher = DashMpdRefresher::Create(
+    auto refresher = CreateDashMpdRefresher(
         {.presentation =
              std::make_shared<const Presentation>(std::move(*initial)),
          .manifest_url = "https://origin.test/live.mpd",
@@ -1387,7 +1388,7 @@ TEST(DashMpdRefresherTest, RefreshRequestsCarryTheConfiguredConnectTimeout) {
   ASSERT_TRUE(initial.ok()) << initial.status();
   base::TestTaskEnvironment environment;
   auto transport = std::make_shared<FakeHttpTransport>();
-  auto refresher = DashMpdRefresher::Create(
+  auto refresher = CreateDashMpdRefresher(
       {.presentation =
            std::make_shared<const Presentation>(std::move(*initial)),
        .manifest_url = "https://origin.test/live.mpd",
@@ -1411,7 +1412,7 @@ TEST(DashMpdRefresherTest, RejectsANonPositiveConnectTimeout) {
   auto initial = ParseDashMpd(SlidingTimelineMpd("$Time$.m4s", 0, 2, 2, 1));
   ASSERT_TRUE(initial.ok()) << initial.status();
   base::TestTaskEnvironment environment;
-  auto refresher = DashMpdRefresher::Create(
+  auto refresher = CreateDashMpdRefresher(
       {.presentation =
            std::make_shared<const Presentation>(std::move(*initial)),
        .manifest_url = "https://origin.test/live.mpd",
@@ -1442,7 +1443,7 @@ TEST(DashMpdRefresherTest, PreservesRelativeBaseUrlIdentityAcrossRedirect) {
   std::optional<absl::Status> error;
   std::string xml = SlidingTimelineMpd("$Time$.m4s", 2, 2, 2, 1);
   xml.insert(xml.find('>') + 1, "<BaseURL>assets/</BaseURL>");
-  auto refresher = DashMpdRefresher::Create(
+  auto refresher = CreateDashMpdRefresher(
       {.presentation =
            std::make_shared<const Presentation>(std::move(*initial)),
        .manifest_url = std::string(origin_url),
@@ -1500,7 +1501,7 @@ TEST(DashMpdRefresherTest, RejectsExistingCmcdAndInvalidSession) {
     auto transport = std::make_shared<FakeHttpTransport>();
     std::optional<absl::Status> error;
     int notifications = 0;
-    auto refresher = DashMpdRefresher::Create(
+    auto refresher = CreateDashMpdRefresher(
         {.presentation =
              std::make_shared<const Presentation>(std::move(*initial)),
          .manifest_url = duplicate ? "https://e.test/live?%43MCD=other"
@@ -1540,7 +1541,7 @@ TEST(DashMpdRefresherTest, AmbiguousRedirectCmcdFailureStopsRefresh) {
   auto transport = std::make_shared<FakeHttpTransport>();
   int notifications = 0;
   std::optional<absl::Status> error;
-  auto refresher = DashMpdRefresher::Create(
+  auto refresher = CreateDashMpdRefresher(
       {.presentation =
            std::make_shared<const Presentation>(std::move(*initial)),
        .manifest_url = "https://origin.test/live.mpd",

@@ -10,6 +10,7 @@
 #include "absl/status/statusor.h"
 #include "lux/desktop_ui/font_face.h"
 #include "lux/desktop_ui/structure.h"
+#include "umbra/observability/trace.h"
 
 namespace lux::desktop_ui {
 namespace {
@@ -91,6 +92,7 @@ absl::StatusOr<AtlasGlyph> GlyphAtlas::Lookup(const FontFace& font,
   if (glyphs_.size() >= kMaxCachedGlyphs) {
     return absl::ResourceExhaustedError("Glyph cache is full");
   }
+  LUX_TRACE_INSTANT(kText, "glyph_rasterise");
   const std::optional<GlyphBitmap> bitmap =
       font.Rasterise(glyph, pixel_size, style);
   if (!bitmap.has_value() || (bitmap->width > 0 && bitmap->height > 0 &&

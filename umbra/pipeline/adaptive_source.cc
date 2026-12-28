@@ -1173,7 +1173,10 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
 
   absl::Status StartHlsRefresher() {
     const std::weak_ptr<Impl> weak = weak_from_this();
-    auto refresher = manifest::HlsMediaPlaylistRefresher::Create(
+    if (config_.create_hls_refresher == nullptr) {
+      return absl::FailedPreconditionError("HLS playlist refresher is missing");
+    }
+    auto refresher = config_.create_hls_refresher(
         {.presentation = config_.presentation,
          .targets = HlsTargets(),
          .transport = config_.transport,
@@ -1777,8 +1780,10 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       if (config_.presentation->protocol == manifest::Protocol::kDash) {
         dependencies.resolver = CreateDashIndexResolver();
       } else if (config_.presentation->type !=
-                 manifest::PresentationType::kDynamic) {
-        dependencies.resolver = CreateHlsIndexResolver();
+                     manifest::PresentationType::kDynamic &&
+                 config_.parse_playlist_index != nullptr) {
+        dependencies.resolver =
+            CreateHlsIndexResolver(config_.parse_playlist_index);
       }
     }
     auto created =
@@ -2144,7 +2149,11 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       return;
     }
     const std::weak_ptr<Impl> weak = weak_from_this();
-    auto refresher = manifest::DashMpdRefresher::Create(
+    if (config_.create_dash_refresher == nullptr) {
+      Fail(absl::FailedPreconditionError("DASH manifest refresher is missing"));
+      return;
+    }
+    auto refresher = config_.create_dash_refresher(
         {.presentation = dash_refresh_base_ != nullptr ? dash_refresh_base_
                                                        : config_.presentation,
          .manifest_url = config_.manifest_url,
@@ -6378,7 +6387,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   std::shared_ptr<fetch::RecoveryLadder> recovery_;
   std::shared_ptr<fetch::RecoveryTarget> recovery_target_;
   std::unique_ptr<fetch::SteeringClient> steering_client_;
-  std::unique_ptr<manifest::DashMpdRefresher> dash_refresher_;
+  std::unique_ptr<manifest::PresentationRefresher> dash_refresher_;
   std::unique_ptr<manifest::HlsMediaPlaylistRefresher> hls_refresher_;
   std::map<std::string, std::unique_ptr<fetch::ManifestLoadRecovery>>
       hls_playlist_recovery_;
@@ -6676,6 +6685,12 @@ bool AdaptiveSource::RestartTrack(penumbra::SeekTicket ticket,
 VideoReplacement AdaptiveSource::VideoReplacementBelow(int32_t height) {
   return impl_ == nullptr ? VideoReplacement::kUnavailable
                           : impl_->VideoReplacementBelow(height);
+}
+
+void AdaptiveSource::OnOutputConditionsChanged() {
+  if (impl_ != nullptr) {
+    impl_->RequestAutomaticRendition();
+  }
 }
 
 void AdaptiveSource::Close() {
