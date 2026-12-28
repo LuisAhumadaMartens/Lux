@@ -231,8 +231,8 @@ view or layer tree belongs to the port that owns the surface.
 The `penumbra_apple_url_player_test` target serves the `hls_controls` fixture over loopback HTTP.
 `UrlPlayerConformance` exercises the AVPlayer provider. An integration test injects the provider into Lux's C++
 player and checks the HTML event order from load through playback completion. The interstitial tests publish a stream
-with a pre-roll and a mid-roll from the same server. They check that a plain `AVPlayer` presents it, and that the
-provider plays the primary content to the end without requesting the interstitial asset.
+with a pre-roll and a mid-roll from the same server. They check that a plain `AVPlayer` schedules both breaks and
+requests the interstitial asset, and that the provider plays the primary content to the end without requesting it.
 
 Run the suite in a macOS debug build configured with `LUX_PORT=apple`, or use the iOS Simulator preset. From the
 repository root, set `SIMULATOR_UDID` to the identifier of a booted iPhone or iPad from `xcrun simctl list devices booted`.

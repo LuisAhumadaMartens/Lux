@@ -604,7 +604,7 @@ primary.m3u8
   [[nodiscard]] std::string Playlist() const override { return "/interstitial.m3u8"; }
 };
 
-TEST_F(AvPlayerInterstitialTest, APlatformPlayerLeftToItselfPresentsTheStreamsBreaks) {
+TEST_F(AvPlayerInterstitialTest, APlainPlatformPlayerSchedulesBreaksAndRequestsTheAsset) {
   NSString* const address =
       [NSString stringWithUTF8String:(server_->BaseUrl() + Playlist()).c_str()];
   ASSERT_TRUE(address != nil);
