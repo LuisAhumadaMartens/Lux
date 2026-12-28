@@ -139,7 +139,7 @@ not exercised.
 
 Android 9 keeps a pinned stack for a short while after its activity finishes. Entering picture-in-picture in that
 window is refused, throws from the system server or leaves the window manager unable to destroy later activities,
-including those of the next test suite on the same emulator. Each picture-in-picture test therefore ends by waiting
+including those of the next test suite on the same emulator. On Android 9, each picture-in-picture test ends by waiting
 until `dumpsys window displays` no longer lists a pinned stack. The test that enters and exits also checks, on
 Android 9, that the stack is listed while the activity is in picture-in-picture, so the wait cannot pass unnoticed
 if the output changes.

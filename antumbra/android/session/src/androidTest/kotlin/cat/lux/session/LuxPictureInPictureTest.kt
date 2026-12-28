@@ -30,7 +30,9 @@ class LuxPictureInPictureTest {
 
     @After
     fun awaitPinnedStackRemoval() {
-        awaitNoPinnedStack()
+        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.P) {
+            awaitNoPinnedStack()
+        }
     }
 
     private fun withController(block: (TestActivity, LuxPictureInPicture) -> Unit) {
