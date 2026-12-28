@@ -36,6 +36,7 @@ jobs:
       parser_perf: ${{ steps.classify.outputs.parser_perf }}
       gcc: ${{ steps.classify.outputs.gcc }}
       desktop_pressure: ${{ steps.classify.outputs.desktop_pressure }}
+      windows_freetype: ${{ steps.classify.outputs.windows_freetype }}
       llvm_major: ${{ steps.llvm.outputs.major }}
     steps:
       - name: Check out
@@ -2016,7 +2017,8 @@ jobs:
     needs: changes
     if: |
       (needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.cxx == 'true') ||
-      needs.changes.outputs.desktop_pressure == 'true'
+      needs.changes.outputs.desktop_pressure == 'true' ||
+      needs.changes.outputs.windows_freetype == 'true'
     runs-on: windows-2025-vs2026
     timeout-minutes: 180
     env:
@@ -2086,7 +2088,7 @@ jobs:
       - name: Bootstrap vcpkg
         run: ../vcpkg/bootstrap-vcpkg.bat -disableMetrics
       - name: Install every manifest feature for the Windows triplet
-        if: needs.changes.outputs.full_ci == 'true'
+        if: needs.changes.outputs.full_ci == 'true' || needs.changes.outputs.windows_freetype == 'true'
         run: |
           ../vcpkg/vcpkg install --triplet="$TRIPLET" \
             --overlay-triplets=cmake/triplets \
@@ -2096,9 +2098,10 @@ jobs:
         if: needs.changes.outputs.full_ci == 'true'
         run: grep -E "^c = .*clang-cl[.]exe" "../vcpkg/buildtrees/dav1d/meson-$TRIPLET-rel.log"
       - name: Configure debug
+        if: needs.changes.outputs.full_ci == 'true' || needs.changes.outputs.desktop_pressure == 'true'
         run: cmake --preset windows-debug
       - name: Build and test the desktop pressure reader
-        if: needs.changes.outputs.full_ci == 'false'
+        if: needs.changes.outputs.full_ci == 'false' && needs.changes.outputs.desktop_pressure == 'true'
         run: |
           cmake --build --preset windows-debug --target desktop_pressure_reader_test
           ctest --preset windows-debug -R '^desktop_pressure_reader_test\.' \

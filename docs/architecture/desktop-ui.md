@@ -37,8 +37,8 @@ platform headers. It is built when
   the video. The presenter owns the `ui` shaders, the pipeline, the vertex buffer and the two atlas textures, as
   [desktop presenters](desktop-presenters.md#the-overlay) describes. A frame that fails validation fails that
   `Present` and draws no overlay. A repository check (`tools/ui/check_literals.py`) rejects any `SDL_gpu` include or
-  `SDL_GPU` type under `antumbra/desktop_ui/`. Caption commands precede the controls in the UI draw list. The
-  developer overlay belongs after the UI.
+  `SDL_GPU` type in the C++ and Objective-C++ sources and headers under `antumbra/desktop_ui/`. Caption commands
+  precede the controls in the UI draw list. The developer overlay belongs after the UI.
 
 ## Draw list
 
