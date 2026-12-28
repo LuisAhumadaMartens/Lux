@@ -1439,16 +1439,23 @@ TEST(MatroskaDemuxerTest, AChildLargerThanItsClusterResynchronisesAtTheNext) {
 }
 
 TEST(MatroskaDemuxerTest, UnreadableTailReportsDamageAfterCompleteSamples) {
-  MkvFileSpec spec = BasicSpec(1);
+  MkvFileSpec spec = BasicSpec(10);
+  spec.duration = 10000;
   spec.unknown_segment_size = true;
-  Bytes bytes = BuildMkv(spec).bytes;
+  BuiltMkv built = BuildMkv(spec);
   const Bytes junk(300, 0x0A);
-  bytes.insert(bytes.end(), junk.begin(), junk.end());
+  built.bytes.insert(built.bytes.end(), junk.begin(), junk.end());
   for (const size_t chunk : {size_t{1}, size_t{41}, kWholeFile}) {
     Session session;
-    EXPECT_EQ(Feed(session, bytes, chunk).code(), absl::StatusCode::kDataLoss);
-    EXPECT_EQ(session.output.samples.size(), 10U);
+    EXPECT_EQ(Feed(session, built.bytes, chunk).code(),
+              absl::StatusCode::kDataLoss);
+    EXPECT_EQ(session.output.samples.size(), 100U);
     EXPECT_EQ(session.demuxer.Stats().resyncs, 1U);
+    ASSERT_NE(session.output.seek_map, nullptr);
+    const auto point = session.output.seek_map->SeekPointFor(
+        penumbra::MediaTime::FromMilliseconds(9500));
+    ASSERT_TRUE(point.has_value());
+    EXPECT_EQ(point->byte_offset, built.cluster_offsets.back());
   }
 }
 
