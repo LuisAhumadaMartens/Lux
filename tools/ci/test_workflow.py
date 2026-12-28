@@ -961,7 +961,12 @@ class WorkflowTest(unittest.TestCase):
 
     def test_web_av_sync_is_enforced_on_web_port_changes_without_full_ci(self):
         steps = {step["name"]: step for step in self.workflow["jobs"]["wasm"]["steps"]}
-        step = steps["Enforce WebCodecs A/V sync in headless Chromium"]
+        name = "Enforce WebCodecs A/V sync in headless Chromium"
+        step = steps[name]
+        names = list(steps)
+        self.assertLess(names.index("Install headless Chromium"), names.index(name))
+        self.assertLess(names.index(name), names.index("Measure and check WASM bundle sizes"))
+        self.assertLess(names.index(name), names.index("Pack and test the installed web SDK"))
         self.assertEqual(step["if"], "${{ !cancelled() && steps.chromium.outcome == 'success' && "
                          "steps.wasm_build.outcome == 'success' && "
                          "needs.changes.outputs.wasm == 'true' }}")

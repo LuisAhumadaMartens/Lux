@@ -213,10 +213,11 @@ analyser with `--enforce`, `--require-steady-state` and `--expected-markers 11`.
 A display that refreshes below 50 Hz drops late flash frames by design, so there the test
 is reported as skipped, with the measured rate. Headless Chromium on the hosted macOS
 runners is one such display. The `WebAssembly builds and loader smoke` job runs the test
-on Linux, where headless Chromium refreshes at about 60 Hz, on pull requests and pushes to
-`main` that touch the web port. It sets `LUX_AV_SYNC_REPORT` to the path for the
-analyser's report and fails if that report is missing, so a skipped or renamed test cannot
-pass the job.
+on Linux, where headless Chromium refreshes at about 60 Hz. The test runs on pull requests
+and pushes to `main` that change the web port, immediately after Chromium setup. The
+bundle size and package checks follow. The job sets `LUX_AV_SYNC_REPORT` to the path
+for the analyser's report. A missing report fails the job, including when the test is
+skipped or renamed.
 
 The upload time stands for the frame's presentation and the output timestamp for the
 sound heard, so the measurement leaves out display latency and any latency that the
