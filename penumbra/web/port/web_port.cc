@@ -301,8 +301,8 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
       return absl::FailedPreconditionError(
           "attach a media element before creating a player");
     }
-    if (lease_->held) {
-      return absl::ResourceExhaustedError("the web port has one media element");
+    if (lease_->held || !canvas_driver_.expired()) {
+      return absl::ResourceExhaustedError("the web video output is in use");
     }
     if (control_runner_ == nullptr) {
       return absl::FailedPreconditionError(
@@ -414,13 +414,18 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
     if (options_.frame_output == nullptr || mode != OutputMode::kTexture) {
       return absl::UnimplementedError("the media element is the video output");
     }
+    if (lease_->held || !canvas_driver_.expired()) {
+      return absl::ResourceExhaustedError("the web video output is in use");
+    }
     auto driver = options_.frame_output->CreateCanvasDriver();
     if (!driver.ok()) {
       return driver.status();
     }
     const auto session = session_.lock();
+    std::shared_ptr<CanvasDriver> canvas(*std::move(driver));
+    canvas_driver_ = canvas;
     auto sink = std::make_unique<CanvasVideoSink>(
-        std::shared_ptr<CanvasDriver>(*std::move(driver)),
+        std::move(canvas),
         session == nullptr ? FreeRunningClock() : MediaClockOf(session));
     if (session != nullptr && session->video.has_value()) {
       sink->SetVideoInfo(*session->video);
@@ -436,13 +441,13 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
     if (!driver.ok()) {
       return driver.status();
     }
-    const auto session = session_.lock();
+    const auto session = lease_->held ? nullptr : session_.lock();
     if (session == nullptr) {
       return std::unique_ptr<AudioSink>(
           std::make_unique<StandaloneAudioSink>(std::make_unique<WebAudioSink>(
               *std::move(driver), LogStandaloneAudioErrors())));
     }
-    const std::weak_ptr<WebCodecsSession> weak = session_;
+    const std::weak_ptr<WebCodecsSession> weak = session;
     auto sink = std::make_unique<WebAudioSink>(
         *std::move(driver), [weak](PortError error) {
           const auto session = weak.lock();
@@ -774,6 +779,7 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
   WebPortOptions options_;
   std::shared_ptr<FragmentMuxerFactory> muxers_;
   std::shared_ptr<Lease> lease_;
+  std::weak_ptr<CanvasDriver> canvas_driver_;
   std::weak_ptr<WebCodecsSession> session_;
   DecoderSettings decoder_settings_;
   std::shared_ptr<HttpByteStreamProvider> http_provider_;
