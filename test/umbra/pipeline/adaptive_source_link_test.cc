@@ -102,6 +102,10 @@ class DiscardingSink final : public SampleSink {
                              : std::nullopt;
   }
 
+  [[nodiscard]] std::optional<std::int64_t> EffectiveForwardGoalMs() override {
+    return forward_goal_ms;
+  }
+
   void OnOpened(SourceDescription description) override {
     static_cast<void>(description);
   }
@@ -128,6 +132,7 @@ class DiscardingSink final : public SampleSink {
   static constexpr penumbra::SeekTicket kTicket = 3;
 
   std::optional<base::ErrorDetail> error;
+  std::optional<std::int64_t> forward_goal_ms;
 };
 
 std::optional<std::int64_t> MeasuredThroughputKbps(
@@ -263,6 +268,41 @@ TEST(AdaptiveSourceLinkTest, ADownSwitchAppliesToTheNextSegmentRequest) {
     EXPECT_TRUE(rendition == "p2160" || rendition == "p360") << rendition;
   }
   EXPECT_EQ(std::ranges::count(renditions, "p2160"), 1);
+}
+
+TEST(AdaptiveSourceBufferTest, TheGoalOfTheSinkReplacesTheConfiguredOne) {
+  base::TestTaskEnvironment environment;
+  const auto transport = std::make_shared<SharedLinkTransport>(
+      ReadLadderSegmentFixture(), kLinkBitsPerSecond, &environment.clock());
+  const auto runner =
+      environment.CreateSequencedTaskRunner(base::TaskPriority::kControl);
+  auto sink = std::make_shared<DiscardingSink>();
+  sink->forward_goal_ms = 5000;
+
+  AdaptiveSourceConfig config;
+  config.presentation = MakeLadderPresentation(true);
+  config.manifest_url = "https://cdn.example/manifest.mpd";
+  config.transport = transport;
+  config.runner = runner;
+  config.clock = &environment.clock();
+  config.jitter = std::make_shared<fetch::SeededJitter>(1);
+  config.buffer.forward_goal_ms = 60'000;
+  auto created = AdaptiveSource::Create(std::move(config));
+  ASSERT_TRUE(created.ok()) << created.status();
+  const std::unique_ptr<AdaptiveSource> source = std::move(*created);
+  runner->PostTask([&] { source->Open(sink); });
+  environment.RunUntilIdle();
+
+  for (int step = 0; step < 12; ++step) {
+    transport->Pump();
+    environment.RunUntilIdle();
+    environment.FastForwardBy(absl::Seconds(1));
+  }
+
+  EXPECT_EQ(transport->Requests().size(), 2U);
+  EXPECT_FALSE(sink->error.has_value());
+  runner->PostTask([&] { source->Close(); });
+  environment.RunUntilIdle();
 }
 
 }

@@ -31,15 +31,19 @@
 #include "gtest/gtest.h"
 #include "mkv_builder.h"
 #include "mp4_builder.h"
+#include "penumbra/interface/components.h"
 #include "penumbra/interface/crypto_provider.h"
+#include "penumbra/interface/decoder_types.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/evidence.h"
 #include "penumbra/interface/http_transport.h"
 #include "penumbra/interface/media_time.h"
+#include "penumbra/interface/player.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
+#include "penumbra/reference_player/player.h"
 #include "ts_builder.h"
 #include "umbra/abr/bandwidth_estimator.h"
 #include "umbra/abr/policy.h"
@@ -47,6 +51,7 @@
 #include "umbra/base/error_detail.h"
 #include "umbra/base/task_runner.h"
 #include "umbra/base/test_support/test_task_environment.h"
+#include "umbra/base/tick_clock.h"
 #include "umbra/base/time_ticks.h"
 #include "umbra/codec/codec_string.h"
 #include "umbra/demux/demuxer.h"
@@ -16311,39 +16316,47 @@ std::vector<uint8_t> WithMovieLanguage(std::vector<uint8_t> init,
   return init;
 }
 
+AdaptiveSourceConfig MultiPeriodConfig(
+    base::TestTaskEnvironment& environment,
+    const std::shared_ptr<RoutingTransport>& transport,
+    const std::vector<PeriodSpec>& periods) {
+  for (const PeriodSpec& period : periods) {
+    CmafRendition rendition = SplitFragmentedMp4(ReadFixture(period.fixture));
+    EXPECT_EQ(rendition.segments.size(), static_cast<size_t>(kPeriodSegments));
+    if (!period.language.empty()) {
+      rendition.init =
+          WithMovieLanguage(std::move(rendition.init), period.language);
+    }
+    const std::string base = "https://cdn.example/" + period.id;
+    transport->Add(base + "/init.mp4", rendition.init);
+    for (size_t segment = 0; segment < rendition.segments.size(); ++segment) {
+      transport->Add(base + "/" + std::to_string(segment) + ".m4s",
+                     rendition.segments.at(segment));
+    }
+  }
+  auto parsed = manifest::ParseDashMpd(MultiPeriodManifest(periods),
+                                       "https://cdn.example/manifest.mpd");
+  EXPECT_TRUE(parsed.ok()) << parsed.status();
+  AdaptiveSourceConfig config = MakeConfig(environment);
+  config.presentation =
+      std::make_shared<const manifest::Presentation>(std::move(parsed).value());
+  config.manifest_url = "https://cdn.example/manifest.mpd";
+  config.transport = transport;
+  config.initial_audio_track.reset();
+  return config;
+}
+
 class MultiPeriodHarness {
  public:
   explicit MultiPeriodHarness(const std::vector<PeriodSpec>& periods)
       : transport_(std::make_shared<RoutingTransport>()) {
-    for (const PeriodSpec& period : periods) {
-      CmafRendition rendition = SplitFragmentedMp4(ReadFixture(period.fixture));
-      EXPECT_EQ(rendition.segments.size(),
-                static_cast<size_t>(kPeriodSegments));
-      if (!period.language.empty()) {
-        rendition.init =
-            WithMovieLanguage(std::move(rendition.init), period.language);
-      }
-      const std::string base = "https://cdn.example/" + period.id;
-      transport_->Add(base + "/init.mp4", rendition.init);
-      for (size_t segment = 0; segment < rendition.segments.size(); ++segment) {
-        transport_->Add(base + "/" + std::to_string(segment) + ".m4s",
-                        rendition.segments.at(segment));
-      }
-    }
-    auto parsed = manifest::ParseDashMpd(MultiPeriodManifest(periods),
-                                         "https://cdn.example/manifest.mpd");
-    EXPECT_TRUE(parsed.ok()) << parsed.status();
-    AdaptiveSourceConfig config = MakeConfig(environment_);
-    config.presentation =
-        std::make_shared<const manifest::Presentation>(std::move(*parsed));
-    config.manifest_url = "https://cdn.example/manifest.mpd";
-    config.transport = transport_;
-    config.initial_audio_track.reset();
+    AdaptiveSourceConfig config =
+        MultiPeriodConfig(environment_, transport_, periods);
     config.evidence = evidence_;
     runner_ = config.runner;
     auto created = AdaptiveSource::Create(std::move(config));
     EXPECT_TRUE(created.ok()) << created.status();
-    source_ = std::move(*created);
+    source_ = std::move(created).value();
     sink_ = std::make_shared<RecordingSink>();
     runner_->PostTask([this] { source_->Open(sink_); });
     environment_.RunUntilIdle();
@@ -16492,29 +16505,50 @@ TEST(AdaptiveSourceTest, NextPeriodInitialisationIsFetchedBeforeItsMedia) {
             harness.Position("https://cdn.example/a/3.m4s"));
 }
 
+constexpr std::string_view kContinuesPeriodA =
+    "<SupplementalProperty "
+    "schemeIdUri='urn:mpeg:dash:period-continuity:2015' value='a'/>";
+
+std::vector<PeriodSpec> CosmeticChangePeriods(bool signalled) {
+  return {{.id = "a",
+           .fixture = "abr_baseline_160x90.mp4",
+           .codecs = "avc1.42c00a",
+           .width = 160,
+           .height = 90,
+           .descriptors = "",
+           .language = "eng"},
+          {.id = "b",
+           .fixture = "abr_baseline_160x90.mp4",
+           .codecs = "avc1.42c00a",
+           .width = 160,
+           .height = 90,
+           .descriptors =
+               signalled ? std::string(kContinuesPeriodA) : std::string(),
+           .language = "spa"}};
+}
+
+std::vector<PeriodSpec> ContinuousCodecChangePeriods() {
+  return {{.id = "a",
+           .fixture = "abr_baseline_160x90.mp4",
+           .codecs = "avc1.42c00a",
+           .width = 160,
+           .height = 90,
+           .descriptors = "",
+           .language = ""},
+          {.id = "b",
+           .fixture = "abr_hevc_160x90.mp4",
+           .codecs = "hvc1.1.6.L30.B0",
+           .width = 160,
+           .height = 90,
+           .descriptors = std::string(kContinuesPeriodA),
+           .language = ""}};
+}
+
 TEST(AdaptiveSourceTest,
      ContinuitySuppressesReconfigurationForCosmeticChanges) {
   for (const bool signalled : {false, true}) {
     SCOPED_TRACE(signalled);
-    MultiPeriodHarness harness(
-        {{.id = "a",
-          .fixture = "abr_baseline_160x90.mp4",
-          .codecs = "avc1.42c00a",
-          .width = 160,
-          .height = 90,
-          .descriptors = "",
-          .language = "eng"},
-         {.id = "b",
-          .fixture = "abr_baseline_160x90.mp4",
-          .codecs = "avc1.42c00a",
-          .width = 160,
-          .height = 90,
-          .descriptors =
-              signalled ? "<SupplementalProperty "
-                          "schemeIdUri='urn:mpeg:dash:period-continuity:2015' "
-                          "value='a'/>"
-                        : "",
-          .language = "spa"}});
+    MultiPeriodHarness harness(CosmeticChangePeriods(signalled));
     harness.PlayToEnd();
     ASSERT_FALSE(harness.sink_->error.has_value());
     EXPECT_EQ(harness.sink_->samples.size(),
@@ -16529,27 +16563,236 @@ TEST(AdaptiveSourceTest,
 }
 
 TEST(AdaptiveSourceTest, ContinuityDoesNotHideACodecChange) {
-  MultiPeriodHarness harness(
-      {{.id = "a",
-        .fixture = "abr_baseline_160x90.mp4",
-        .codecs = "avc1.42c00a",
-        .width = 160,
-        .height = 90,
-        .descriptors = "",
-        .language = ""},
-       {.id = "b",
-        .fixture = "abr_hevc_160x90.mp4",
-        .codecs = "hvc1.1.6.L30.B0",
-        .width = 160,
-        .height = 90,
-        .descriptors = "<SupplementalProperty "
-                       "schemeIdUri='urn:mpeg:dash:period-continuity:2015' "
-                       "value='a'/>",
-        .language = ""}});
+  MultiPeriodHarness harness(ContinuousCodecChangePeriods());
   harness.PlayToEnd();
   ASSERT_FALSE(harness.sink_->error.has_value());
   EXPECT_EQ(harness.ConfigChanges(),
             (std::vector<size_t>{static_cast<size_t>(kPeriodFrames)}));
+}
+
+struct DecoderTrace {
+  void Note(std::string_view call) {
+    calls.push_back(absl::StrCat(call, "@", samples));
+  }
+
+  std::vector<std::string> calls;
+  size_t samples = 0;
+};
+
+std::string DescribeVideo(const penumbra::StreamInfo& info) {
+  const auto* video = std::get_if<penumbra::VideoInfo>(&info.format);
+  if (video == nullptr) {
+    return absl::StrCat(penumbra::CodecName(info.codec), " (non-video)");
+  }
+  return absl::StrCat(penumbra::CodecName(info.codec), " ",
+                      video->display_width, "x", video->display_height);
+}
+
+class TracingDecoder final : public penumbra::Decoder {
+ public:
+  TracingDecoder(std::unique_ptr<penumbra::test::FakeDecoder> decoder,
+                 DecoderTrace& trace, std::set<TracingDecoder*>& live)
+      : decoder_(std::move(decoder)), trace_(trace), live_(live) {
+    live_.insert(this);
+  }
+  TracingDecoder(const TracingDecoder&) = delete;
+  TracingDecoder& operator=(const TracingDecoder&) = delete;
+  ~TracingDecoder() override { live_.erase(this); }
+
+  absl::Status WriteSamples(
+      penumbra::SeekTicket ticket,
+      std::span<const penumbra::EncodedSample> samples) override {
+    for (const penumbra::EncodedSample& sample : samples) {
+      if (sample.config_change != nullptr) {
+        trace_.Note("configure " + DescribeVideo(*sample.config_change));
+      }
+      ++trace_.samples;
+    }
+    const absl::Status status = decoder_->WriteSamples(ticket, samples);
+    EXPECT_TRUE(status.ok()) << status;
+    return status;
+  }
+  absl::Status EndOfStream(penumbra::SeekTicket ticket) override {
+    trace_.Note("end_of_stream");
+    return decoder_->EndOfStream(ticket);
+  }
+  absl::Status Flush(penumbra::SeekTicket ticket) override {
+    trace_.Note("flush");
+    return decoder_->Flush(ticket);
+  }
+  absl::Status Stop() override {
+    trace_.Note("stop");
+    return decoder_->Stop();
+  }
+
+  void RequestData(size_t count) {
+    static_cast<void>(decoder_->RequestData(count));
+  }
+
+ private:
+  std::unique_ptr<penumbra::test::FakeDecoder> decoder_;
+  DecoderTrace& trace_;
+  std::set<TracingDecoder*>& live_;
+};
+
+class DrainingVideoSink final : public penumbra::VideoSink {
+ public:
+  explicit DrainingVideoSink(std::set<DrainingVideoSink*>& live) : live_(live) {
+    live_.insert(this);
+  }
+  DrainingVideoSink(const DrainingVideoSink&) = delete;
+  DrainingVideoSink& operator=(const DrainingVideoSink&) = delete;
+  ~DrainingVideoSink() override { live_.erase(this); }
+
+  absl::Status Start(
+      std::shared_ptr<penumbra::VideoFrameSource> frames) override {
+    return sink_.Start(std::move(frames));
+  }
+  absl::Status SetBounds(penumbra::OutputBounds bounds) override {
+    return sink_.SetBounds(bounds);
+  }
+  absl::Status Stop() override { return sink_.Stop(); }
+
+  void Vsync(penumbra::MediaTime time) { static_cast<void>(sink_.Vsync(time)); }
+
+ private:
+  penumbra::test::FakeVideoSink sink_;
+  std::set<DrainingVideoSink*>& live_;
+};
+
+class DecoderTracePort final : public penumbra::test::FakePort {
+ public:
+  DecoderTracePort(std::shared_ptr<penumbra::test::RunnerAdapter> control,
+                   const base::TickClock& clock)
+      : FakePort(control), control_(std::move(control)), clock_(clock) {}
+
+  absl::StatusOr<std::unique_ptr<penumbra::Player>> CreatePlayer(
+      penumbra::PlayerConfig config,
+      std::shared_ptr<penumbra::PlayerCallbacks> callbacks) override {
+    return penumbra::CreateReferencePlayer(
+        std::move(config), std::move(callbacks), *this, control_, [this] {
+          return absl::ToInt64Microseconds(clock_.NowTicks().SinceOrigin());
+        });
+  }
+  absl::StatusOr<std::unique_ptr<penumbra::Decoder>> CreateDecoder(
+      const penumbra::DecoderCandidate& candidate,
+      penumbra::StreamConfig config, penumbra::SeekTicket ticket,
+      std::shared_ptr<penumbra::DecoderCallbacks> callbacks) override {
+    static_cast<void>(candidate);
+    trace.Note("create " + DescribeVideo(config.info));
+    return std::make_unique<TracingDecoder>(
+        std::make_unique<penumbra::test::FakeDecoder>(std::move(config), ticket,
+                                                      std::move(callbacks)),
+        trace, decoders_);
+  }
+  absl::StatusOr<std::unique_ptr<penumbra::VideoSink>> CreateVideoSink(
+      penumbra::OutputMode mode) override {
+    static_cast<void>(mode);
+    return std::make_unique<DrainingVideoSink>(sinks_);
+  }
+
+  void Drive(penumbra::MediaTime time) {
+    for (DrainingVideoSink* sink : std::set(sinks_)) {
+      sink->Vsync(time);
+    }
+    for (TracingDecoder* decoder : std::set(decoders_)) {
+      if (decoders_.contains(decoder)) {
+        decoder->RequestData(4);
+      }
+    }
+  }
+
+  DecoderTrace trace;
+
+ private:
+  std::shared_ptr<penumbra::test::RunnerAdapter> control_;
+  const base::TickClock& clock_;
+  std::set<TracingDecoder*> decoders_;
+  std::set<DrainingVideoSink*> sinks_;
+};
+
+class DecoderBoundaryHarness {
+ public:
+  explicit DecoderBoundaryHarness(const std::vector<PeriodSpec>& periods)
+      : transport_(std::make_shared<RoutingTransport>()) {
+    AdaptiveSourceConfig config =
+        MultiPeriodConfig(environment_, transport_, periods);
+    runner_ = config.runner;
+    control_ = std::make_shared<penumbra::test::RunnerAdapter>(runner_);
+    port_ = std::make_unique<DecoderTracePort>(control_, environment_.clock());
+    auto created = AdaptiveSource::Create(std::move(config));
+    EXPECT_TRUE(created.ok()) << created.status();
+    source_ = std::move(created).value();
+    runner_->PostTask([this] {
+      machine_ = std::make_unique<PlaybackStateMachine>(
+          *port_, control_, PlaybackStateMachine::Config{});
+      machine_->Load([this]() -> std::unique_ptr<SampleSource> {
+        return std::move(source_);
+      });
+      machine_->Play([](const PlayResult&) {});
+    });
+    environment_.RunUntilIdle();
+  }
+
+  ~DecoderBoundaryHarness() {
+    runner_->PostTask([this] { machine_.reset(); });
+    environment_.RunUntilIdle();
+  }
+
+  DecoderBoundaryHarness(const DecoderBoundaryHarness&) = delete;
+  DecoderBoundaryHarness& operator=(const DecoderBoundaryHarness&) = delete;
+
+  std::vector<std::string> PlayToEnd() {
+    bool ended = false;
+    for (int round = 0; round < 1000 && !ended; ++round) {
+      while (!transport_->NextUrl().empty()) {
+        transport_->ReleaseNext();
+        environment_.RunUntilIdle();
+      }
+      runner_->PostTask([this, &ended] {
+        port_->Drive(machine_->CurrentTime());
+        ended = machine_->IsEnded();
+        EXPECT_FALSE(machine_->GetError().has_value());
+      });
+      environment_.FastForwardBy(absl::Milliseconds(40));
+    }
+    EXPECT_TRUE(ended);
+    return port_->trace.calls;
+  }
+
+ private:
+  base::TestTaskEnvironment environment_;
+  std::shared_ptr<RoutingTransport> transport_;
+  std::shared_ptr<base::SequencedTaskRunner> runner_;
+  std::shared_ptr<penumbra::test::RunnerAdapter> control_;
+  std::unique_ptr<DecoderTracePort> port_;
+  std::unique_ptr<SampleSource> source_;
+  std::unique_ptr<PlaybackStateMachine> machine_;
+};
+
+TEST(AdaptiveSourceTest,
+     SignalledContinuityBoundaryReachesTheDecoderWithoutReconfiguration) {
+  DecoderBoundaryHarness harness(CosmeticChangePeriods(true));
+  EXPECT_EQ(
+      harness.PlayToEnd(),
+      (std::vector<std::string>{"create h264 160x90@0", "end_of_stream@400"}));
+}
+
+TEST(AdaptiveSourceTest,
+     UnsignalledPeriodBoundaryReconfiguresTheDecoderInPlace) {
+  DecoderBoundaryHarness harness(CosmeticChangePeriods(false));
+  EXPECT_EQ(harness.PlayToEnd(),
+            (std::vector<std::string>{"create h264 160x90@0",
+                                      "configure h264 160x90@200",
+                                      "end_of_stream@400"}));
+}
+
+TEST(AdaptiveSourceTest, CodecChangeAtAContinuityBoundaryReplacesTheDecoder) {
+  DecoderBoundaryHarness harness(ContinuousCodecChangePeriods());
+  EXPECT_EQ(harness.PlayToEnd(),
+            (std::vector<std::string>{
+                "create h264 160x90@0", "end_of_stream@200", "stop@200",
+                "create hevc 160x90@200", "flush@200", "end_of_stream@400"}));
 }
 
 struct ContainerSegments {

@@ -614,7 +614,7 @@ void ReduceTimeUpdate(Media& media, const View& view,
     return;
   }
   AnchorPlayhead(media, update.position_us, at);
-  media.value_position_us = media.playhead.position_us;
+  media.value_position_us = ExtrapolatePlayhead(media, now);
 }
 
 std::vector<AdTimelineMarker> NormaliseAdMarkers(

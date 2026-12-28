@@ -63,8 +63,9 @@
         C00000000000000000000043 = { isa = PBXBuildFile; fileRef = C00000000000000000000033; };
         C00000000000000000000044 = { isa = PBXBuildFile; fileRef = C00000000000000000000034; };
         C00000000000000000000045 = { isa = PBXBuildFile; fileRef = C00000000000000000000035; };
+        C00000000000000000000046 = { isa = PBXBuildFile; fileRef = C00000000000000000000031; };
         C00000000000000000000050 = { isa = PBXResourcesBuildPhase; files = (C00000000000000000000041, C00000000000000000000042, C00000000000000000000043, C00000000000000000000044); };
-        C00000000000000000000051 = { isa = PBXResourcesBuildPhase; files = (C00000000000000000000045); };
+        C00000000000000000000051 = { isa = PBXResourcesBuildPhase; files = (C00000000000000000000045, C00000000000000000000046); };
         C00000000000000000000101 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LuxSampleApp.swift; sourceTree = "<group>"; };
         C00000000000000000000102 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchOptions.swift; sourceTree = "<group>"; };
         C00000000000000000000103 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Catalogue.swift; sourceTree = "<group>"; };
