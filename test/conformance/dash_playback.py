@@ -16,7 +16,6 @@ from evidence_playback import (
     LoopbackServer,
     evidence,
     player_command,
-    prepare_directory,
     resolve_clip,
     run_player,
 )
@@ -140,9 +139,10 @@ def verify_live_playback(log):
 @contextlib.contextmanager
 def run_directory(kept):
     if kept is not None:
-        directory = prepare_directory(kept)
-        (directory / "scenario.json").unlink(missing_ok=True)
-        yield directory
+        kept.mkdir(parents=True, exist_ok=True)
+        for name in (LOG_NAME, PLAYER_OUTPUT_NAME, "scenario.json"):
+            (kept / name).unlink(missing_ok=True)
+        yield kept
         return
     with tempfile.TemporaryDirectory(prefix="lux-dash-") as directory:
         yield pathlib.Path(directory)

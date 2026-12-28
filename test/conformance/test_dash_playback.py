@@ -209,6 +209,7 @@ class KeptRunTest(unittest.TestCase):
             kept = pathlib.Path(directory)
             (kept / "log.jsonl").write_text("stale", encoding="utf-8")
             (kept / "scenario.json").write_text("stale", encoding="utf-8")
+            (kept / "report.json").write_text("other evidence", encoding="utf-8")
 
             def fail_without_writing(command, console, timeout):
                 return "lux-cli exited with status 1"
@@ -222,6 +223,8 @@ class KeptRunTest(unittest.TestCase):
                         dash_playback.play(options, "http://example.invalid/stream.mpd")
             self.assertFalse((kept / "log.jsonl").exists())
             self.assertFalse((kept / "scenario.json").exists())
+            self.assertEqual((kept / "report.json").read_text(encoding="utf-8"),
+                             "other evidence")
 
 
 if __name__ == "__main__":
