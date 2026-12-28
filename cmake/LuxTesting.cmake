@@ -2,7 +2,7 @@ include_guard(GLOBAL)
 
 set(LUX_TEST_KINDS
   unit integration conformance golden benchmark fuzz sanitizer_canary)
-set(LUX_TEST_MODIFIERS network slow quarantine)
+set(LUX_TEST_MODIFIERS network slow quarantine realtime)
 set(LUX_TEST_CATEGORIES
   layering cxx_probe conformance_tools design_tokens
   fuzz_replay fuzz_smoke fuzz_canary api_conformance fake_port)

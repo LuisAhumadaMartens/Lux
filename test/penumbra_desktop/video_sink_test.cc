@@ -255,6 +255,21 @@ TEST(DesktopVideoSinkContract, FrameSamplingIsWhatThePresenterDeclares) {
   EXPECT_EQ(fixture.sink.GetFrameSampling(), FrameSampling::kNone);
 }
 
+TEST(DesktopVideoSinkContract, DisplayTimingIsThePresentersMeasurement) {
+  Fixture fixture;
+  VideoSink& sink = fixture.sink;
+  EXPECT_EQ(sink.GetDisplayTiming(), DisplayTiming{});
+  constexpr int64_t kIntervalNs = 8'333'333;
+  for (int64_t refresh = 0; refresh <= 120; ++refresh) {
+    fixture.presenter->AddRefresh(refresh * kIntervalNs);
+  }
+  EXPECT_EQ(
+      sink.GetDisplayTiming(),
+      (DisplayTiming{.refresh_rate = Rational::Of(120, 1), .stable = true}));
+  EXPECT_TRUE(sink.Stop().ok());
+  EXPECT_EQ(sink.GetDisplayTiming(), DisplayTiming{});
+}
+
 TEST(DesktopVideoSinkContract, DisplaySettingsReachThePresenterUntilItStops) {
   Fixture fixture;
   VideoSink& sink = fixture.sink;

@@ -11,7 +11,7 @@ add_executable(umbra_abr_unittests
   policy_test.cc
   rendition_filter_test.cc)
 target_link_libraries(umbra_abr_unittests PRIVATE
-  umbra::abr umbra::base_test_support GTest::gtest_main)
+  umbra::abr umbra::manifest umbra::base_test_support GTest::gtest_main)
 target_compile_definitions(umbra_abr_unittests PRIVATE
   LUX_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 lux_target_options(umbra_abr_unittests)

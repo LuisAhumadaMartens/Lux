@@ -2270,7 +2270,7 @@ export class LuxPlayerElement extends HTMLElement {
     const error = element("div", { part: "error", class: "error", role: "alert", hidden: "" }, [errorTitle, errorMessage]);
     const adBand = element("div", { part: "ad-band", class: "ad-band", hidden: "" });
     const adContainer = element("div", { part: "ad-container", class: "ad-container" });
-    const stats = element("dl", { part: "stats", class: "stats", hidden: "" });
+    const stats = element("dl", { part: "stats", class: "stats", hidden: "", tabindex: "0" });
 
     const time = element("span", { part: "time", class: "time", dir: "ltr" });
     const timeSecondary = element("span", { part: "time time-secondary", class: "time", dir: "ltr" });
@@ -2621,7 +2621,7 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     const focused = this.#root.getRootNode().activeElement;
-    this.#themeLayout.fit(this.#root, this.#parts.controls, this.#visibleHeight());
+    this.#themeLayout.fit(this.#root, this.#parts.controls, () => this.#visibleHeight());
     if (focused !== null && focused !== undefined && focused.isConnected && focused !== this.#root.getRootNode().activeElement) {
       focused.focus({ preventScroll: true });
     }
