@@ -196,6 +196,15 @@ Bytes AacSampleEntryPayload() {
   return entry.Data();
 }
 
+Bytes WvttSampleEntry(std::string_view header, std::string_view source_label) {
+  Writer entry;
+  entry.Zeros(6).U16(1).Add(Box("vttC", Writer().Text(header).Data()));
+  if (!source_label.empty()) {
+    entry.Add(Box("vlab", Writer().Text(source_label).Data()));
+  }
+  return Box("wvtt", entry.Data());
+}
+
 namespace {
 
 Bytes VisualSampleEntryPayload(std::string_view configuration_box,
@@ -256,10 +265,7 @@ Bytes SampleEntry(const TrackSpec& track) {
     return Box("mp4a", QuickTimeAacSampleEntryPayload());
   }
   if (track.codec == TestCodec::kWvtt) {
-    Writer entry;
-    entry.Zeros(6).U16(1).Add(
-        Box("vttC", Writer().Text(track.wvtt_header).Data()));
-    return Box("wvtt", entry.Data());
+    return WvttSampleEntry(track.wvtt_header);
   }
   if (track.codec == TestCodec::kStpp) {
     Writer entry;

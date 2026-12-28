@@ -323,8 +323,8 @@ void DashTextLoader::DeliverMp4(const Request& request,
     }
   }
   std::vector<penumbra::EncodedSample> wvtt;
-  std::string_view wvtt_header;
-  for (const penumbra::EncodedSample& sample : output.samples) {
+  std::map<std::uint32_t, std::shared_ptr<const penumbra::StreamInfo>> configs;
+  for (penumbra::EncodedSample& sample : output.samples) {
     const auto stream = std::ranges::find_if(
         output.streams, [&sample](const penumbra::StreamInfo& candidate) {
           return candidate.track_id == sample.track_id &&
@@ -333,20 +333,24 @@ void DashTextLoader::DeliverMp4(const Request& request,
     if (stream == output.streams.end()) {
       continue;
     }
-    if (stream->codec_string == "stpp") {
+    std::shared_ptr<const penumbra::StreamInfo>& config =
+        configs[sample.track_id];
+    if (sample.config_change != nullptr) {
+      config = sample.config_change;
+    } else if (config == nullptr) {
+      config = std::make_shared<const penumbra::StreamInfo>(*stream);
+    }
+    if (config->codec_string == "stpp") {
       static_cast<void>(LoadDashStppSample(
           *config_.track, sample,
           demuxer.ContainerTimestamp(sample.track_id, sample.pts),
           request.timing, config_.parse));
-    } else if (stream->codec_string == "wvtt") {
-      wvtt_header = std::string_view(
-          reinterpret_cast<const char*>(stream->codec_config.data()),
-          stream->codec_config.size());
+    } else if (config->codec_string == "wvtt") {
+      sample.config_change = config;
       wvtt.push_back(sample);
     }
   }
-  LoadDashWvttSamples(*config_.track, wvtt, request.timing, config_.parse,
-                      wvtt_header);
+  LoadDashWvttSamples(*config_.track, wvtt, request.timing, config_.parse);
 }
 
 bool DashTextLoader::Paused() const {

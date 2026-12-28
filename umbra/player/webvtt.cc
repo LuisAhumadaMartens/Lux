@@ -1230,7 +1230,32 @@ bool ParseCueBox(std::string_view body, WvttCueBox* cue) {
   return true;
 }
 
-void KeyWvttCue(const WvttCueBox& box,
+struct WvttSampleEntry {
+  std::string_view header;
+  std::string_view source_label;
+};
+
+WvttSampleEntry ReadWvttSampleEntry(std::string_view boxes) {
+  WvttSampleEntry entry;
+  size_t offset = 0;
+  while (boxes.size() - offset >= 8) {
+    const uint32_t size = BoxSize(boxes, offset);
+    if (size < 8 || size > boxes.size() - offset) {
+      break;
+    }
+    const std::string_view type = boxes.substr(offset + 4, 4);
+    const std::string_view content = boxes.substr(offset + 8, size - 8);
+    if (type == "vttC") {
+      entry.header = content;
+    } else if (type == "vlab") {
+      entry.source_label = content;
+    }
+    offset += size;
+  }
+  return entry;
+}
+
+void KeyWvttCue(const WvttCueBox& box, uint64_t source_label,
                 std::map<uint64_t, uint32_t>* occurrences, TextCue* cue,
                 std::map<uint64_t, uint64_t>* split_keys) {
   const uint64_t contents =
@@ -1241,8 +1266,9 @@ void KeyWvttCue(const WvttCueBox& box,
   const uint32_t occurrence = (*occurrences)[StableHash(fields)]++;
   cue->id = StableHash(fields + '\n' + std::to_string(occurrence));
   if (!box.source_id.empty()) {
-    split_keys->emplace(
-        cue->id, StableHash(std::to_string(contents) + '\n' + box.source_id));
+    split_keys->emplace(cue->id, StableHash(std::to_string(contents) + '\n' +
+                                            std::to_string(source_label) +
+                                            '\n' + box.source_id));
   }
 }
 
@@ -1333,7 +1359,7 @@ WebVttResult WebVttParser::ParseMatroskaBlock(std::string_view header,
 WebVttResult WebVttParser::ParseWvttSample(std::string_view bytes,
                                            double start_time, double end_time,
                                            WebVttOptions options,
-                                           std::string_view header) {
+                                           std::string_view sample_entry) {
   WebVttResult result;
   if (bytes.size() > kMaximumWvttSampleBytes) {
     result.warnings.push_back({0, "wvtt sample exceeds configured limit"});
@@ -1349,7 +1375,9 @@ WebVttResult WebVttParser::ParseWvttSample(std::string_view bytes,
   bool empty_sample = false;
   WebVttParser parser(options);
   Impl& impl = *parser.impl_;
-  impl.ReadWvttHeader(header);
+  const WvttSampleEntry entry = ReadWvttSampleEntry(sample_entry);
+  impl.ReadWvttHeader(entry.header);
+  const uint64_t source_label = StableHash(entry.source_label);
   std::map<uint64_t, uint32_t> occurrences;
   size_t offset = 0;
   while (offset < bytes.size()) {
@@ -1380,7 +1408,8 @@ WebVttResult WebVttParser::ParseWvttSample(std::string_view bytes,
         if (cue.settings.size() > impl.options.max_line_bytes) {
           result.warnings.push_back({0, "line exceeds configured limit"});
         } else if (impl.CompleteCue(cue.settings, payload, 0, &parsed)) {
-          KeyWvttCue(cue, &occurrences, &parsed, &result.split_keys);
+          KeyWvttCue(cue, source_label, &occurrences, &parsed,
+                     &result.split_keys);
           result.cues.push_back(std::move(parsed));
         }
       }

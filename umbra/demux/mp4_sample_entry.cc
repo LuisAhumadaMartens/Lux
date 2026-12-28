@@ -70,7 +70,6 @@ constexpr uint32_t kQuickTimeMp3 = FourCc('.', 'm', 'p', '3');
 constexpr uint32_t kTx3g = FourCc('t', 'x', '3', 'g');
 constexpr uint32_t kWvtt = FourCc('w', 'v', 't', 't');
 constexpr uint32_t kStpp = FourCc('s', 't', 'p', 'p');
-constexpr uint32_t kVttC = FourCc('v', 't', 't', 'C');
 constexpr uint32_t kOpus = FourCc('O', 'p', 'u', 's');
 constexpr uint32_t kAc3 = FourCc('a', 'c', '-', '3');
 constexpr uint32_t kEc3 = FourCc('e', 'c', '-', '3');
@@ -142,20 +141,6 @@ const ChildBox* FindChild(const std::vector<ChildBox>& children,
     }
   }
   return nullptr;
-}
-
-std::span<const uint8_t> WebVttHeader(std::span<const uint8_t> payload) {
-  constexpr size_t kPlainSampleEntryBytes = 8;
-  if (payload.size() < kPlainSampleEntryBytes) {
-    return {};
-  }
-  const absl::StatusOr<std::vector<ChildBox>> children =
-      SplitChildren(payload.subspan(kPlainSampleEntryBytes), 0);
-  if (!children.ok()) {
-    return {};
-  }
-  const ChildBox* config = FindChild(*children, kVttC);
-  return config == nullptr ? std::span<const uint8_t>{} : config->payload;
 }
 
 absl::StatusOr<VisualEntry> ReadVisualEntry(std::span<const uint8_t> payload) {
@@ -927,8 +912,10 @@ absl::StatusOr<SampleEntryInfo> ParseSampleEntry(
     stream.time_base = context.time_base;
     stream.language = context.language;
     stream.format = penumbra::TextInfo{};
-    if (fourcc == kWvtt) {
-      stream.codec_config = penumbra::SharedBytes::Copy(WebVttHeader(payload));
+    constexpr size_t kPlainSampleEntryBytes = 8;
+    if (fourcc == kWvtt && payload.size() > kPlainSampleEntryBytes) {
+      stream.codec_config =
+          penumbra::SharedBytes::Copy(payload.subspan(kPlainSampleEntryBytes));
     }
     SampleEntryInfo entry;
     entry.stream = std::move(stream);

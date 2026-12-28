@@ -4180,8 +4180,10 @@ class MetadataTimes final : public ProgressiveTextObserver {
   }
   void OnTextSample(penumbra::StreamInfo stream,
                     penumbra::EncodedSample sample) override {
-    static_cast<void>(stream);
     static_cast<void>(sample);
+    text_configs.emplace_back(
+        stream.codec_config.data(),
+        stream.codec_config.data() + stream.codec_config.size());
   }
   void OnMetadataStream(const demux::MetadataStreamInfo& stream) override {
     static_cast<void>(stream);
@@ -4195,6 +4197,7 @@ class MetadataTimes final : public ProgressiveTextObserver {
   }
 
   std::vector<std::int64_t> times_us;
+  std::vector<std::vector<std::uint8_t>> text_configs;
 };
 
 struct Fmp4Playback {
@@ -4207,7 +4210,8 @@ Fmp4Playback PlayHlsFmp4WithEditedVideo(
     std::optional<std::int64_t> late_start_ticks = std::nullopt,
     std::int64_t shared_delay_ms = 0,
     std::shared_ptr<ProgressiveTextObserver> observer = nullptr,
-    int metadata_count = 1) {
+    int metadata_count = 1,
+    std::optional<demux::test::TrackSpec> text = std::nullopt) {
   demux::test::TrackSpec video;
   video.id = 1;
   video.timescale = 30000;
@@ -4234,6 +4238,9 @@ Fmp4Playback PlayHlsFmp4WithEditedVideo(
     spec.tfdt_override[0] = *late_start_ticks;
   }
   spec.tracks = {video, audio};
+  if (text.has_value()) {
+    spec.tracks.push_back(*std::move(text));
+  }
   spec.fragments = 1;
   spec.samples_per_fragment = 8;
   if (observer != nullptr) {
@@ -4345,6 +4352,28 @@ TEST(AdaptiveSourceTest, HlsFmp4MetadataAheadOfTheFirstSampleIsRebasedWithIt) {
       manifest::PresentationType::kStatic, 30000 * 100, 0, observer);
   ASSERT_EQ(played.video.size(), 8U);
   EXPECT_EQ(observer->times_us, std::vector<std::int64_t>{0});
+}
+
+TEST(AdaptiveSourceTest, HlsFmp4TextSamplesFollowAChangedSampleDescription) {
+  demux::test::TrackSpec text;
+  text.id = 3;
+  text.codec = demux::test::TestCodec::kWvtt;
+  text.more_sample_entries = {demux::test::WvttSampleEntry(
+      "WEBVTT\n\nSTYLE\n::cue { color: lime; }\n")};
+  text.tfhd_description = 2;
+  for (size_t index = 0; index < 8; ++index) {
+    text.samples.push_back(demux::test::MakeSample(8, 23, 0, true));
+  }
+  auto observer = std::make_shared<MetadataTimes>();
+
+  PlayHlsFmp4WithEditedVideo(manifest::PresentationType::kStatic, std::nullopt,
+                             0, observer, 1, text);
+
+  ASSERT_EQ(observer->text_configs.size(), 8U);
+  for (const std::vector<std::uint8_t>& config : observer->text_configs) {
+    const std::string bytes(config.begin(), config.end());
+    EXPECT_NE(bytes.find("color: lime"), std::string::npos);
+  }
 }
 
 TEST(AdaptiveSourceTest, HlsFmp4MetadataBeyondTheHoldLimitIsDropped) {

@@ -65,7 +65,7 @@ class WebVttParser {
                                           WebVttOptions options = {});
   [[nodiscard]] static WebVttResult ParseWvttSample(
       std::string_view bytes, double start_time, double end_time,
-      WebVttOptions options = {}, std::string_view header = {});
+      WebVttOptions options = {}, std::string_view sample_entry = {});
   [[nodiscard]] static WebVttResult ParseMatroskaBlock(
       std::string_view header, std::string_view block, double start_time,
       double end_time, WebVttOptions options = {});

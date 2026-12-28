@@ -85,11 +85,13 @@ see [UI projection](../architecture/ui-projection.md).
 ## WebVTT in MP4
 
 A `wvtt` track in an MP4 file or a DASH stream yields the same cues as the WebVTT file it was packaged from: the same
-order, times, text runs and cue settings. The `STYLE` and `REGION` blocks come from the header in the sample entry.
+order, times, text runs and cue settings. The `STYLE` and `REGION` blocks come from the header in the sample entry that
+describes each sample, so a track that changes its sample description takes the new blocks from that sample on.
 
 Samples cannot overlap, so a packager cuts overlapping cues into pieces. Pieces that carry the same source ID (`vsid`)
-and the same identifier, settings and text join back into one cue. Without a source ID, each piece stays a separate
-cue.
+and the same identifier, settings and text join back into one cue. A source ID is only unique within its source, so
+pieces also need the same source label (`vlab`) in their sample entries, or none. Without a source ID, each piece stays
+a separate cue.
 
 `TextCue::id` identifies a cue within its track and depends on the source:
 

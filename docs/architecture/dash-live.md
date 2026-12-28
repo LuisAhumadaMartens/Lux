@@ -295,6 +295,7 @@ Every `vttc` box of a `wvtt` sample becomes its own cue, in box order. This
 holds for DASH and fragmented MP4 alike. Boxes with the same text stay separate
 cues, and reading a sample again, after a seek for instance, adds no duplicate.
 The exception is a cue cut into pieces: boxes in adjoining samples that share a
-`vsid` source ID and have the same identifier, settings and payload become one
-cue, also across segments. The `vttC` header of the initialisation segment
-supplies the `STYLE` and `REGION` blocks.
+`vsid` source ID, come from the same `vlab` source label and have the same
+identifier, settings and payload become one cue, also across segments. The
+`vttC` header of each sample's own sample description supplies its `STYLE` and
+`REGION` blocks.

@@ -1,6 +1,6 @@
 #include <cstddef>
 #include <cstdint>
-#include <span>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -182,13 +182,23 @@ std::vector<TextCue> SidecarCues() {
   return track.cues();
 }
 
-penumbra::StreamInfo WvttStream() {
+penumbra::StreamInfo WvttStream(std::string_view header = kHeader,
+                                std::string_view source_label = {}) {
+  std::vector<Bytes> boxes = {TextBox("vttC", header)};
+  if (!source_label.empty()) {
+    boxes.push_back(TextBox("vlab", source_label));
+  }
   penumbra::StreamInfo stream;
   stream.track_id = 1;
   stream.codec_string = "wvtt";
-  stream.codec_config = penumbra::SharedBytes::Copy(std::span(
-      reinterpret_cast<const std::uint8_t*>(kHeader.data()), kHeader.size()));
+  stream.codec_config = penumbra::SharedBytes::Copy(Concat(boxes));
   return stream;
+}
+
+std::shared_ptr<const penumbra::StreamInfo> Description(
+    std::string_view header = kHeader, std::string_view source_label = {}) {
+  return std::make_shared<const penumbra::StreamInfo>(
+      WvttStream(header, source_label));
 }
 
 penumbra::EncodedSample Sample(const Bytes& data, std::int64_t start,
@@ -277,15 +287,76 @@ TEST(WebVttDashSampleTest, AppliesTheHeaderAndJoinsPiecesAcrossSegments) {
   for (const auto& [start, end] :
        {std::pair{std::int64_t{2000}, std::int64_t{3000}},
         std::pair{std::int64_t{3000}, std::int64_t{4000}}}) {
-    const std::vector<penumbra::EncodedSample> segment = {
-        Sample(box, start, end)};
-    LoadDashWvttSamples(track, segment, timing, {}, kHeader);
+    std::vector<penumbra::EncodedSample> segment = {Sample(box, start, end)};
+    segment.front().config_change = Description();
+    LoadDashWvttSamples(track, segment, timing);
   }
   ExpectSpans(track, {{2.0, 4.0}, {2.0, 4.0}});
   const std::vector<TextCue> cues = track.cues();
   ASSERT_EQ(cues.size(), 2U);
   EXPECT_TRUE(cues[0].runs.front().has_foreground_color);
   EXPECT_TRUE(cues[1].has_region_box);
+}
+
+TEST(WebVttDashSampleTest, KeepsEachSamplesOwnDefinitionsWithinOneBatch) {
+  TextTrack track = EmptyTrack();
+  const DashTextTiming timing{
+      .timeline = {.media_origin = penumbra::MediaTime(),
+                   .presentation_origin = penumbra::MediaTime()},
+      .period_end = penumbra::MediaTime::Infinite()};
+  std::vector<penumbra::EncodedSample> segment = {
+      Sample(CueBox(kRegional), 1000, 2000),
+      Sample(CueBox(kVertical), 2000, 3000)};
+  segment.front().config_change = Description();
+  segment.back().config_change = Description("WEBVTT\n");
+  LoadDashWvttSamples(track, segment, timing);
+  const std::vector<TextCue> cues = track.cues();
+  ASSERT_EQ(cues.size(), 2U);
+  EXPECT_TRUE(cues[0].has_region_box);
+  EXPECT_FALSE(cues[1].has_region_box);
+}
+
+TEST(WebVttSampleDescriptionTest, AppliesTheDescriptionCarriedByASample) {
+  TextTrack track = EmptyTrack();
+  penumbra::EncodedSample sample = Sample(CueBox(kRegional), 1000, 2000);
+  sample.config_change = Description();
+  ASSERT_TRUE(LoadTextTrackSample(track, WvttStream("WEBVTT\n"), sample));
+  ASSERT_EQ(track.cues().size(), 1U);
+  EXPECT_TRUE(track.cues().front().has_region_box);
+}
+
+TEST(WebVttSampleDescriptionTest, KeepsUsingAChangedProgressiveDescription) {
+  AuthoredCue later = kRegional;
+  later.payload = "still regional";
+  const std::vector<TextCue> cues = DecodeMp4WebVttSamples(
+      Container::kProgressiveMp4, "WEBVTT\n",
+      {{.data = CueBox(kRegional), .duration_milliseconds = 1000},
+       {.data = CueBox(kVoiced),
+        .duration_milliseconds = 1000,
+        .description = 2},
+       {.data = CueBox(later),
+        .duration_milliseconds = 1000,
+        .description = 2}},
+      {demux::test::WvttSampleEntry(kHeader)});
+  ASSERT_EQ(cues.size(), 3U);
+  EXPECT_FALSE(cues[0].has_region_box);
+  EXPECT_TRUE(cues[1].runs.front().has_foreground_color);
+  EXPECT_TRUE(cues[2].has_region_box);
+}
+
+TEST(WebVttSplitCueTest, KeepsTheSameSourceIdFromDifferentLabelsApart) {
+  TextTrack track = EmptyTrack();
+  const Bytes piece = CueBox(kLong);
+  const auto load = [&track, &piece](std::string_view label, std::int64_t start,
+                                     std::int64_t end) {
+    EXPECT_TRUE(LoadTextTrackSample(track, WvttStream(kHeader, label),
+                                    Sample(piece, start, end)));
+  };
+  load("urn:source:one", 1000, 2000);
+  load("urn:source:two", 2000, 3000);
+  ExpectSpans(track, {{1.0, 2.0}, {2.0, 3.0}});
+  load("urn:source:two", 3000, 4000);
+  ExpectSpans(track, {{1.0, 2.0}, {2.0, 4.0}});
 }
 
 TEST(WebVttSidecarOrderTest, KeepsAuthoredOrderForCuesThatStartTogether) {

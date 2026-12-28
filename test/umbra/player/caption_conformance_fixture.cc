@@ -523,13 +523,18 @@ std::map<std::string, std::vector<TextCue>> DecodeMp4WebVtt(
 
 std::vector<TextCue> DecodeMp4WebVttSamples(
     Container container, std::string_view header,
-    const std::vector<WvttSample>& samples) {
+    const std::vector<WvttSample>& samples,
+    const std::vector<std::vector<uint8_t>>& more_descriptions) {
   constexpr uint32_t kTextTrack = 2;
   demux::test::TrackSpec text;
   text.id = kTextTrack;
   text.codec = demux::test::TestCodec::kWvtt;
   text.wvtt_header = std::string(header);
+  text.more_sample_entries = more_descriptions;
   for (const WvttSample& sample : samples) {
+    if (!more_descriptions.empty()) {
+      text.chunk_descriptions.push_back(sample.description);
+    }
     text.data_override[text.samples.size()] = sample.data;
     text.samples.push_back(
         demux::test::MakeSample(static_cast<uint32_t>(sample.data.size()),

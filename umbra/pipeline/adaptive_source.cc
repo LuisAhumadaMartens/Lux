@@ -4680,6 +4680,10 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     if (sample.config_change != nullptr) {
       demux_announced_.at(static_cast<size_t>(kind))[demux_track_id] =
           sample.config_change;
+      if (sample.config_change->type() == penumbra::StreamType::kText) {
+        demux_stream_info_.at(static_cast<size_t>(kind))[demux_track_id] =
+            *sample.config_change;
+      }
     }
     if (pending_seek_.has_value() || dash_at_end_) {
       return;
