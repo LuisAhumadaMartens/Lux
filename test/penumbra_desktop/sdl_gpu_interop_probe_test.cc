@@ -92,19 +92,22 @@ class SdlGpuInteropProbeTest : public ::testing::Test {
 };
 
 TEST_F(SdlGpuInteropProbeTest, SdlGpuDeviceExposesNoNativeObjects) {
-  SDL_GPUDevice* const device = SDL_CreateGPUDevice(
-      SDL_GPU_SHADERFORMAT_MSL | SDL_GPU_SHADERFORMAT_METALLIB, false, nullptr);
+  const std::unique_ptr<SDL_GPUDevice, decltype(&SDL_DestroyGPUDevice)> device(
+      SDL_CreateGPUDevice(
+          SDL_GPU_SHADERFORMAT_MSL | SDL_GPU_SHADERFORMAT_METALLIB, false,
+          nullptr),
+      SDL_DestroyGPUDevice);
   if (device == nullptr) {
     Unavailable(absl::UnavailableError(SDL_GetError()));
     return;
   }
-  const std::string driver = SDL_GetGPUDeviceDriver(device);
+  const char* const driver = SDL_GetGPUDeviceDriver(device.get());
+  ASSERT_NE(driver, nullptr);
   std::vector<DeviceProperty> properties;
-  ASSERT_TRUE(SDL_EnumerateProperties(SDL_GetGPUDeviceProperties(device),
+  ASSERT_TRUE(SDL_EnumerateProperties(SDL_GetGPUDeviceProperties(device.get()),
                                       CollectProperty, &properties));
-  SDL_DestroyGPUDevice(device);
 
-  EXPECT_EQ(driver, "metal");
+  EXPECT_STREQ(driver, "metal");
   std::vector<std::string> names;
   names.reserve(properties.size());
   for (const DeviceProperty& property : properties) {
@@ -114,6 +117,8 @@ TEST_F(SdlGpuInteropProbeTest, SdlGpuDeviceExposesNoNativeObjects) {
         << " is not a string: SDL_GPU may now expose a native object, so "
            "ADR-0050's import decision should be revisited";
   }
+  EXPECT_NE(std::ranges::find(names, SDL_PROP_GPU_DEVICE_NAME_STRING),
+            names.end());
   RecordProperty("sdl_version",
                  absl::StrCat(SDL_VERSIONNUM_MAJOR(SDL_GetVersion()), ".",
                               SDL_VERSIONNUM_MINOR(SDL_GetVersion()), ".",
