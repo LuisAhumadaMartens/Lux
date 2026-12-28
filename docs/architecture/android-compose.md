@@ -56,14 +56,13 @@ current presentation in place, including any restored fullscreen state.
 `MediaCodec` stretches the picture over the whole surface, so the surface has to have the shape of the picture.
 `LuxUi.modes` carries that shape as `pictureAspectRatio`, after the sample aspect ratio and the rotation, and
 `videoFit` beside it ([ADR-0090](../adr/0090-publish-the-shape-of-the-picture-for-renderers-that-do-not-draw-it.md)).
-`LuxPlayerView` does not place its surface by them yet (#2284): the surface fills the view. Until it does, an
-application gives the view the shape itself:
+`LuxPlayerView` centres its surface within the player box. `Contain` fits the entire picture inside the box.
+`Cover` fills the box and clips the picture at its edges. `Stretch` fills the box with the whole picture.
+The surface also fills the box while the picture shape is unknown.
 
-```kotlin
-val modes by ui.modes.collectAsState()
-val shape = modes.pictureAspectRatio?.let { it.width.toFloat() / it.height } ?: 16f / 9f
-LuxPlayerView(ui, Modifier.aspectRatio(shape), onSurface = { surface -> attach(surface) })
-```
+The same placement applies inline, in full screen, and in picture-in-picture. A shape change resizes the surface
+without animation. Controls, captions, and tap targets use the player box. Apps that place their own
+surface can use `LuxVideoSurface` and supply its layout modifier directly.
 
 ## Caption placement
 
