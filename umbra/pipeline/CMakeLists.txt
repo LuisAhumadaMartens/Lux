@@ -27,10 +27,6 @@ if(CMAKE_SYSTEM_NAME MATCHES "^(Emscripten|Android|iOS|tvOS)$")
 else()
   target_sources(umbra_pipeline PRIVATE fallback_source.cc)
 endif()
-if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
-  set_property(SOURCE adaptive_source.cc APPEND PROPERTY
-    COMPILE_OPTIONS "$<$<CONFIG:Release>:-Os>")
-endif()
 add_library(umbra::pipeline ALIAS umbra_pipeline)
 set_target_properties(umbra_pipeline PROPERTIES EXPORT_NAME "umbra::pipeline")
 target_include_directories(umbra_pipeline PUBLIC

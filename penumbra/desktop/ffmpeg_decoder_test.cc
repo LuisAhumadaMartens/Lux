@@ -590,6 +590,9 @@ TEST(VideoPixelLimitTest, RefusesAStreamWhoseContainerUnderstatesTheSize) {
 }
 
 TEST(VideoPixelLimitTest, RefusesAnAv1StreamBeforeFfmpegReadsIt) {
+  if (avcodec_find_decoder(AV_CODEC_ID_AV1) == nullptr) {
+    GTEST_SKIP() << "FFmpeg AV1 is built only for VideoToolbox";
+  }
   const ClipStream stream =
       UnderstatingItsSize(Load("av1_main.mp4", StreamType::kVideo));
   ASSERT_FALSE(stream.info.codec_config.empty());

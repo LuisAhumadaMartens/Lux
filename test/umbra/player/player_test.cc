@@ -83,6 +83,12 @@ constexpr bool kReducedMotionSettingApplies = true;
 constexpr bool kReducedMotionSettingApplies = false;
 #endif
 
+#ifdef __APPLE__
+constexpr bool kEnqueueAheadSettingApplies = true;
+#else
+constexpr bool kEnqueueAheadSettingApplies = false;
+#endif
+
 class PlayerTest : public PlayerFixture {};
 
 TEST_F(PlayerTest, PostControlTaskRunsOnTheControlSequenceAfterItsDelay) {
@@ -279,8 +285,9 @@ TEST_F(PlayerTest, TheEnqueueAheadSettingAppliesAtTheNextLoad) {
   SetSrc("https://example.test/b.mp4");
   Open();
   ASSERT_NE(Fake(), nullptr);
-  EXPECT_EQ(Fake()->Config().enqueue_ahead,
-            std::optional(penumbra::TimeDelta::FromMilliseconds(2000)));
+  const auto next_load = penumbra::TimeDelta::FromMilliseconds(
+      kEnqueueAheadSettingApplies ? 2000 : 500);
+  EXPECT_EQ(Fake()->Config().enqueue_ahead, std::optional(next_load));
 }
 
 TEST_F(PlayerTest, HdrDisplaySettingsApplyAtTheNextLoad) {

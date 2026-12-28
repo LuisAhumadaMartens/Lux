@@ -247,19 +247,15 @@ final class SmokeTests: XCTestCase {
     private func waitForAdvance(
         _ app: XCUIApplication, _ description: String, file: StaticString = #filePath, line: UInt = #line
     ) {
-        let bar = element(app, "lux.control.seek_bar")
+        let bar = element(app, "lux.fullscreen").descendants(matching: .any)["lux.control.seek_bar"].firstMatch
         let before = report(in: app)
         guard bar.waitForExistence(timeout: 10), let start = bar.value as? String else {
             XCTFail("\(description): seek bar unavailable, playback \(String(describing: before))", file: file, line: line)
             return
         }
-        let moved = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "value != nil AND value != %@", start), object: bar)
-        if XCTWaiter.wait(for: [moved], timeout: 10) != .completed {
-            let after = report(in: app)
-            XCTFail(
-                "\(description): seek bar stayed at \(start); playback before \(String(describing: before)), " +
-                    "after \(String(describing: after))", file: file, line: line)
+        waitForPlayback(app, "\(description): seek bar to move from \(start)", timeout: 10, file: file, line: line) { _ in
+            guard let current = bar.value as? String else { return false }
+            return current != start
         }
     }
 
@@ -269,7 +265,8 @@ final class SmokeTests: XCTestCase {
         waitForPlayback(app, "metadata") { $0.state == "paused" && $0.duration > 29 }
         tap(app, "lux.control.play_pause")
         waitForPlayback(app, "playback") { $0.state == "playing" }
-        let controls = element(app, "lux.controls")
+        let controls = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "lux.control.")).firstMatch
         guard controls.waitForNonExistence(timeout: 20) else {
             XCTFail("Controls stayed visible during playback: \(String(describing: report(in: app)))")
             return
@@ -277,7 +274,7 @@ final class SmokeTests: XCTestCase {
 
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()
 
-        XCTAssertTrue(controls.waitForExistence(timeout: 10))
+        XCTAssertTrue(element(app, "lux.control.play_pause").waitForExistence(timeout: 10))
     }
 
     func testSettingsComeFromTheSchemaAndRefuseBadValues() {
