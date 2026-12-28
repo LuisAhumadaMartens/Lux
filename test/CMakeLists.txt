@@ -397,6 +397,11 @@ if(LUX_PORT STREQUAL "desktop")
       "${PROJECT_SOURCE_DIR}/tools/av_sync/av_sync.py"
     LABELS integration realtime
     PROPERTIES RUN_SERIAL TRUE SKIP_RETURN_CODE 77 TIMEOUT 90)
+  set(_av_sync_capture_tests
+    av_sync_capture_integration
+    av_sync_capture_integration_ts
+    av_sync_capture_integration_captions
+    av_sync_capture_integration_sample_rates)
   foreach(av_sync_rate 0.5 1.5 2.0)
     lux_add_test(NAME av_sync_capture_integration_rate_${av_sync_rate}
       COMMAND "${Python3_EXECUTABLE}"
@@ -406,18 +411,12 @@ if(LUX_PORT STREQUAL "desktop")
         ${av_sync_rate}
       LABELS integration realtime
       PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+    list(APPEND _av_sync_capture_tests av_sync_capture_integration_rate_${av_sync_rate})
   endforeach()
   if(LUX_SANITIZER STREQUAL "address" AND
       CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DEFINED ENV{LUX_LAVAPIPE_LIBRARY})
-    set_tests_properties(
-      av_sync_capture_integration
-      av_sync_capture_integration_ts
-      av_sync_capture_integration_captions
-      av_sync_capture_integration_rate_0.5
-      av_sync_capture_integration_rate_1.5
-      av_sync_capture_integration_rate_2.0
-      PROPERTIES ENVIRONMENT_MODIFICATION
-        "LD_PRELOAD=path_list_prepend:$ENV{LUX_LAVAPIPE_LIBRARY}")
+    set_tests_properties(${_av_sync_capture_tests} PROPERTIES
+      ENVIRONMENT_MODIFICATION "LD_PRELOAD=path_list_prepend:$ENV{LUX_LAVAPIPE_LIBRARY}")
   endif()
 endif()
 add_subdirectory(penumbra_protocol)
