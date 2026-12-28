@@ -169,6 +169,7 @@ def main():
     ambient_fill = not files or not AMBIENT_FILL_FILES.isdisjoint(files)
     theme_animation = not THEME_ANIMATION_FILES.isdisjoint(files or ())
     desktop_pressure = any(is_desktop_pressure_input(path) for path in files or [])
+    windows_freetype = any(path.startswith("cmake/ports/freetype/") for path in files or [])
     if os.environ.get("EVENT") == "push":
         reason = "full run on main"
         cxx = tokens = reference = site = av_sync = wasm = shaders = parser_perf = gcc = True
@@ -242,6 +243,7 @@ def main():
     print(f"parser_perf={'true' if parser_perf else 'false'}")
     print(f"gcc={'true' if gcc else 'false'}")
     print(f"desktop_pressure={'true' if desktop_pressure else 'false'}")
+    print(f"windows_freetype={'true' if windows_freetype else 'false'}")
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as stream:

@@ -381,6 +381,49 @@ TEST_F(DashTextLoaderTest,
   EXPECT_EQ(Requests("b-2000.m4s"), 1U);
 }
 
+Mp4Text BuildTwoWvttTracks() {
+  const std::string region_header = "WEBVTT\n\nREGION\nid:lower\nwidth:40%\n";
+  demux::test::FragmentedSpec spec;
+  for (const std::string_view text :
+       {std::string_view("described"), std::string_view("plain")}) {
+    const std::string sample =
+        Box("vttc", Box("sttg", "region:lower") + Box("payl", text));
+    demux::test::TrackSpec track;
+    track.id = static_cast<std::uint32_t>(spec.tracks.size() + 1);
+    track.codec = demux::test::TestCodec::kWvtt;
+    track.samples.push_back(demux::test::MakeSample(
+        static_cast<std::uint32_t>(sample.size()), 2000, 0, true));
+    track.data_override[0] = demux::test::Bytes(sample.begin(), sample.end());
+    spec.tracks.push_back(std::move(track));
+  }
+  spec.tracks.front().more_sample_entries = {
+      demux::test::WvttSampleEntry(region_header)};
+  spec.tracks.front().tfhd_description = 2;
+  spec.tfdt_override[0] = 10000;
+  spec.fragments = 1;
+  spec.samples_per_fragment = 1;
+  const auto file = demux::test::BuildFragmented(spec);
+  const std::string bytes(file.bytes.begin(), file.bytes.end());
+  return {.init = bytes.substr(0, file.init_size),
+          .segments = {bytes.substr(file.init_size)}};
+}
+
+TEST_F(DashTextLoaderTest, GivesEachMp4SampleItsOwnEffectiveDescription) {
+  const Mp4Text text = BuildTwoWvttTracks();
+  payloads_[Url("a-init.mp4")] = text.init;
+  payloads_[Url("a-10000.m4s")] = text.segments.at(0);
+  SetMode(TextTrackMode::kShowing);
+
+  Publish(PeriodsMpd());
+
+  std::map<std::string, bool> regions;
+  for (const TextCue& cue : track_->cues()) {
+    regions[cue.runs.front().text] = cue.has_region_box;
+  }
+  EXPECT_EQ(regions, (std::map<std::string, bool>{{"described", true},
+                                                  {"plain", false}}));
+}
+
 TEST_F(DashTextLoaderTest, BoundsMp4CuesByTheConfiguredCueLimit) {
   const Mp4Text first =
       BuildWvtt({std::string(2000, 'a'), "two"}, {10000, 12000});
