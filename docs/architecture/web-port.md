@@ -61,8 +61,8 @@ accepted.
 `CanChangeType` follows the current player. On MSE, it is true for an identical type, and otherwise needs
 `changeType` on the source buffer class and support for the new type. The class is `SourceBuffer` with `MediaSource`,
 and `ManagedSourceBuffer` with `ManagedMediaSource`; an iPhone has only the latter. On WebCodecs, it checks support for
-the new codec. Before there is a player, it follows the WebCodecs rules only when that output is preferred, the device
-allows it and it can decode the current stream; otherwise it follows the MSE rules.
+the new codec. Before there is a player, a texture query follows the WebCodecs rules if WebCodecs is preferred, the
+device allows it and it can decode the current stream. Other queries follow the MSE rules.
 
 A configuration change to a type the source buffer cannot take is `kUnimplemented`, even when the change also lacks
 what a new initialisation segment needs. A player that takes samples answers `WriteFragment` with `kInvalidArgument`,

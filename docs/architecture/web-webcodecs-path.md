@@ -75,8 +75,8 @@ have, fails with `kUnimplemented`. A preference the commitment did not follow is
 `SelectOutputPath` chooses only for a configuration without a commitment, such as a progressive file.
 
 `CanChangeType` answers for the path of the current player: the MSE rules for MSE, and WebCodecs support of the new
-codec for WebCodecs. Without a player, an explicit WebCodecs preference gives the WebCodecs answer for a stream that
-path can play, so the query agrees with the write that follows.
+codec for WebCodecs. Without a player, an explicit WebCodecs preference gives the WebCodecs answer for a supported
+texture stream.
 
 ## Frames
 

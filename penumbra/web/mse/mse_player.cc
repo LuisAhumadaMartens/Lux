@@ -32,7 +32,6 @@
 #include "penumbra/interface/task_runner.h"
 #include "penumbra/web/mse/fragment_muxer.h"
 #include "penumbra/web/mse/media_source_driver.h"
-#include "penumbra/web/mse/mp4_fragment_muxer.h"
 
 namespace penumbra::web {
 namespace {
@@ -574,7 +573,7 @@ class Core final : public MediaSourceClient,
   [[nodiscard]] absl::StatusOr<std::unique_ptr<FragmentMuxer>>
   CreateReplacement(const StreamInfo& stream, const FragmentMuxer& current,
                     bool& change_type) const {
-    const std::string target = Mp4MimeType(stream);
+    const std::string target = muxers_->MimeType(stream);
     if (target != current.MimeType() &&
         (!driver_->SupportsChangeType() || !driver_->IsTypeSupported(target))) {
       return absl::UnimplementedError(

@@ -651,7 +651,9 @@ TEST_F(WebCodecsPortTest, SinksBelongToAWebCodecsPlayer) {
 TEST_F(WebCodecsPortTest, ChangeTypeBeforeAPlayerFollowsThePreferredPath) {
   frame_output_->SetSupport(StreamType::kVideo, "vp09.00.10.08",
                             CodecSupport::kSupported);
-  StreamConfig vp9 = Vp8Video();
+  StreamConfig vp8 = Vp8Video();
+  vp8.output_mode = OutputMode::kTexture;
+  StreamConfig vp9 = vp8;
   vp9.info.codec = CodecId::kVp9;
   vp9.info.codec_string = "vp09.00.10.08";
   StreamConfig av1 = Vp8Video();
@@ -660,17 +662,18 @@ TEST_F(WebCodecsPortTest, ChangeTypeBeforeAPlayerFollowsThePreferredPath) {
   source_.unsupported_types.insert("video/mp4; codecs=\"vp09.00.10.08\"");
 
   output_->preference = OutputPathPreference::kWebCodecs;
-  EXPECT_TRUE(*port_->CanChangeType(Vp8Video(), vp9));
-  EXPECT_FALSE(*port_->CanChangeType(Vp8Video(), av1));
+  EXPECT_TRUE(*port_->CanChangeType(vp8, vp9));
+  EXPECT_FALSE(*port_->CanChangeType(vp8, av1));
+  EXPECT_FALSE(*port_->CanChangeType(Vp8Video(), vp9));
   {
     auto player = CreatePlayer({Vp8Video(), VorbisAudio()});
     ASSERT_TRUE(player.ok()) << player.status();
-    EXPECT_TRUE(*port_->CanChangeType(Vp8Video(), vp9));
-    EXPECT_FALSE(*port_->CanChangeType(Vp8Video(), av1));
+    EXPECT_TRUE(*port_->CanChangeType(vp8, vp9));
+    EXPECT_FALSE(*port_->CanChangeType(vp8, av1));
   }
 
   output_->preference = OutputPathPreference::kMse;
-  EXPECT_FALSE(*port_->CanChangeType(Vp8Video(), vp9));
+  EXPECT_FALSE(*port_->CanChangeType(vp8, vp9));
 }
 
 TEST_F(WebCodecsPortTest, RefusesADuplicateTrack) {
