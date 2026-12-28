@@ -424,14 +424,14 @@ bool internal::TextTrackCueIdAllocator::Add(TextTrack& track, BitmapCue cue,
 
 bool internal::TextTrackCueIdAllocator::AddWithOrigin(
     TextTrack& track, TextCue cue, uint64_t* assigned_id, bool is_subrip_sample,
-    std::optional<uint64_t> sample_key) {
+    std::optional<uint64_t> sample_key, std::optional<uint64_t> split_key) {
   const std::optional<uint64_t> id = AllocateCueId(track);
   if (!id.has_value()) {
     return false;
   }
   cue.id = *id;
-  if (!track.impl_->AddCue(track, {std::move(cue), is_subrip_sample, sample_key,
-                                   std::nullopt})) {
+  if (!track.impl_->AddCue(
+          track, {std::move(cue), is_subrip_sample, sample_key, split_key})) {
     return false;
   }
   if (assigned_id != nullptr) {
@@ -468,28 +468,23 @@ bool internal::TextTrackCueIdAllocator::AddSplitSample(TextTrack& track,
   }
   if (parts.empty()) {
     const uint64_t key = cue.id;
-    uint64_t id = 0;
-    if (!AddWithOrigin(track, std::move(cue), &id, false, key)) {
-      return false;
-    }
-    const auto added = std::ranges::find(track.impl_->text, id, &TextCue::id);
-    if (added != track.impl_->text.end()) {
-      added->split_key = split_key;
-    }
-    return true;
+    return AddWithOrigin(track, std::move(cue), nullptr, false, key, split_key);
   }
+  BeginBatch(track);
   for (const uint64_t part : std::span(parts).subspan(1)) {
     track.RemoveCue(part);
   }
   const auto whole =
       std::ranges::find(track.impl_->text, parts.front(), &TextCue::id);
   if (whole == track.impl_->text.end()) {
+    EndBatch(track);
     return false;
   }
   whole->start_time = start;
   whole->end_time = end;
   track.impl_->SortText();
   track.Update(track.impl_->playhead);
+  EndBatch(track);
   return true;
 }
 
