@@ -1407,7 +1407,8 @@ TEST_F(ProgressiveSeekResolutionTest,
   auto unfiltered = OpenBytes(bytes);
   ASSERT_NE(unfiltered, nullptr);
   ASSERT_TRUE(sink_->error.has_value());
-  EXPECT_EQ(sink_->error->severity, base::ErrorSeverity::kFatal);
+  EXPECT_EQ(sink_->error->code, base::ErrorCode::kMediaCorrupt);
+  EXPECT_EQ(sink_->error->severity, base::ErrorSeverity::kDegraded);
 
   auto warnings = std::make_shared<WarningRecorder>();
   observability::SetSink(warnings);
