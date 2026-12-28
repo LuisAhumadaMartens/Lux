@@ -721,7 +721,7 @@ class PlayerCore final : public Player,
   void RecordState(const StateChanged& state, int64_t now_us) const;
   void RefreshAudioClock() const;
   [[nodiscard]] bool WaitingForAudioStart(const Track* master) const;
-  [[nodiscard]] bool AudioRanDry(const AudioRing& ring) const;
+  [[nodiscard]] bool HasPendingAudio() const;
   void RefreshUnderrunRecording() const;
   void ReleaseAudioClock(int64_t now_us, bool resume) const;
   void FeedAudioClock(const Track& master, const AudioReadRecord& record,
@@ -1028,10 +1028,9 @@ StreamOutputLevel PlayerCore::LevelFor(const Track& track, MediaTime now,
       ++level.units;
     }
   } else if (track.audio != nullptr) {
-    level.underrun = audible && AudioRanDry(*track.audio);
-    if (level.drained && options_.has_pending_audio) {
-      level.units = options_.has_pending_audio() ? 1U : 0U;
-    }
+    const bool pending = (audible || level.drained) && HasPendingAudio();
+    level.units = pending ? 1U : 0U;
+    level.underrun = audible && track.audio->Starved() && !pending;
   }
   if (track.output_end.is_finite() && now.is_finite() &&
       track.output_end > now) {
@@ -1230,9 +1229,8 @@ bool PlayerCore::WaitingForAudioStart(const Track* master) const {
          options_.audio_awaiting_first_demand();
 }
 
-bool PlayerCore::AudioRanDry(const AudioRing& ring) const {
-  return ring.Starved() &&
-         !(options_.has_pending_audio && options_.has_pending_audio());
+bool PlayerCore::HasPendingAudio() const {
+  return options_.has_pending_audio && options_.has_pending_audio();
 }
 
 void PlayerCore::RefreshAudioClock() const {
@@ -1268,7 +1266,7 @@ void PlayerCore::RefreshAudioClock() const {
   if (new_read) {
     audio_record_sequence_ = record.sequence;
     FeedAudioClock(*master, record, now_us);
-  } else if (AudioRanDry(ring) && !audio_stalled_) {
+  } else if (ring.Starved() && !audio_stalled_ && !HasPendingAudio()) {
     clock_->SetPaused(true, now_us);
     audio_stalled_ = true;
     RefreshUnderrunRecording();

@@ -1009,9 +1009,9 @@ TEST_F(WebCodecsPortTest, AudioStillQueuedForOutputIsNotStarvation) {
     });
   };
   MediaTime position = MediaTime::Zero();
-  const auto advance = [&] {
-    clock_ += step;
-    environment_.FastForwardBy(step);
+  const auto advance = [&](absl::Duration elapsed) {
+    clock_ += elapsed;
+    environment_.FastForwardBy(elapsed);
     Run([&] {
       const auto snapshot = (*player)->GetSnapshot();
       ASSERT_TRUE(snapshot.ok()) << snapshot.status();
@@ -1023,18 +1023,22 @@ TEST_F(WebCodecsPortTest, AudioStillQueuedForOutputIsNotStarvation) {
   ASSERT_EQ(audio->writes.size(), 1U);
   ASSERT_EQ(audio->writes.back().second.size(), pcm.size() * kPackets);
   audio->has_pending_frames = true;
-  advance();
+  advance(step);
   EXPECT_EQ(recorder_->Count(PlayerState::kStarved), 0U);
 
   const MediaTime queued_position = position;
   demand(kAudioPacketFrames);
-  advance();
+  advance(step);
   EXPECT_GT(position, queued_position);
   EXPECT_EQ(recorder_->Count(PlayerState::kStarved), 0U);
   EXPECT_EQ(audio->writes.size(), 1U);
 
+  advance(step * kPackets);
+  EXPECT_GE(position, MediaTime::FromMicroseconds(kPackets * kPacketMicros));
+  EXPECT_EQ(recorder_->Count(PlayerState::kStarved), 0U);
+
   demand(0);
-  advance();
+  advance(step);
   EXPECT_EQ(recorder_->Count(PlayerState::kStarved), 1U);
   EXPECT_THAT(recorder_->Errors(), IsEmpty());
 }
