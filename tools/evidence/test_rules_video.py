@@ -494,6 +494,14 @@ class FirstFrameAfterSeekTest(unittest.TestCase):
         self.assertEqual(outcome.message,
                          "2 of 2 seeks presented the frame that they should")
 
+    def test_a_refused_target_before_seeked_does_not_present(self):
+        lines = self.paused_seeks(150, 180)
+        lines.insert(3, dropped(2011, 2, 150, "refused"))
+        outcome = self.check(lines, video={"frames": 300},
+                             allow={"replaced_seeks": 0})
+        self.assertEqual(outcome.status, evidence.FAILED)
+        self.assertIn("1 of 2 seeks were replaced", outcome.message)
+
     def test_a_wrong_frame_painted_only_before_seeked_does_not_present(self):
         outcome = self.check(self.paused_seeks(150, 179),
                              video={"frames": 300},

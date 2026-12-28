@@ -299,7 +299,7 @@ The video rules live in `tools/evidence/rules_video.py` and share the reader of 
   be at or after the frame at the target. A seek with no `seeked` before the next seek counts as replaced.
   In an Umbra log, an accurate seek can paint its target while paused before emitting `seeked`. If the ticket has
   no frames at or after `seeked`, the frames between the seek and `seeked` count provided the first carries the
-  exact target stamp.
+  exact target stamp and the sink accepted it.
   `allow.old_frames_after_seeked` takes up to that many frames off the front of those frames when they continue,
   frame by frame, the last frame presented under an earlier ticket: the frames an engine still held for the old
   position. Every other frame is checked as before, and the message counts the frames that did not count.

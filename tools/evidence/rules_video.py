@@ -290,7 +290,8 @@ def _native_target_before_seeked(video, seek, frames):
     target = seek.get("target_us")
     if seek.get("mode") != ACCURATE or target is None:
         return []
-    painted = _presented_after(frames, seek.ticket, seek.time)
+    painted = [frame for frame in _presented_after(frames, seek.ticket, seek.time)
+               if not frame.was_dropped]
     if not painted:
         return []
     first = painted[0]
