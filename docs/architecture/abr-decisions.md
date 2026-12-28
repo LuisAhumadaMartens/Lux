@@ -27,7 +27,7 @@ SampleSink::AdaptationLimitsFor ─┘     │
 |---|---|---|
 | Link throughput samples | `LinkMeter`, one per `AdaptiveSource` | `AdaptiveSource::OnTransferSample` |
 | Bandwidth estimate | `BandwidthEstimator`, one per `Player`, shared by its loads | `GetEstimate` |
-| Forward depth | The state machine (`buffer.forward_goal_ms`, ADR-0049) | The source's fetch window, `position + forward_goal` |
+| Forward depth | The state machine (`buffer.forward_goal_ms`, ADR-0049) | `SampleSink::EffectiveForwardGoalMs` |
 | Playhead | The port snapshot | `SampleSink::PlaybackPosition` |
 | Caps | The state machine (ADR-0054) | `SampleSink::AdaptationLimitsFor` |
 | The rendition of delivered media | `AdaptiveSource` | `SampleSink::OnMediaDelivered` |
@@ -135,6 +135,11 @@ The source's fetch window for each stream ends at the playhead plus `buffer.forw
 sink's `PlaybackPosition` for the current ticket, or the last position it reported, or the seek target before the
 first report. Across a DASH period gap, the default window skips the time for which that stream has no media.
 The remaining goal applies on the far side of the gap.
+
+The default policy reads the effective forward goal from the sink each time it plans the window. The goal reflects
+the load's settings and any live changes. The low-memory profile and memory pressure can reduce it. The fetcher can
+still request segments it queued before the goal decreased. If the sink supplies no goal, the policy uses the
+source's configured goal.
 
 - **D1.** The fetch frontier is at most one segment beyond the playhead plus the forward goal.
 - **D2.** Each stream has at most one media request in flight (`FetchConfig::max_media_requests_per_stream`,

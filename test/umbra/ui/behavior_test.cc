@@ -474,6 +474,18 @@ TEST(Playhead, AForwardCorrectionWhileCatchingUpMovesAtOnce) {
   EXPECT_EQ(Drawn(harness), 10'700'000);
 }
 
+TEST(Playhead, ADelayedCatchUpReportSamplesTheDrawnPositionForAccessibility) {
+  Harness harness;
+  EnterCatchUp(harness);
+  harness.AdvanceMillis(2250);
+  const Micros before = Drawn(harness);
+  harness.Send(TimeUpdate{.position_us = 11'000'000,
+                          .anchor_us = harness.NowMicros() - 1'000'000});
+  EXPECT_EQ(harness.Snapshot()->seek_bar.playhead.rate, 1.0);
+  EXPECT_GT(Drawn(harness), before);
+  EXPECT_EQ(harness.State().media.value_position_us, Drawn(harness));
+}
+
 TEST(Playhead, ASeekJumpsToTheTargetInOneStep) {
   Harness harness;
   EnterCatchUp(harness);
