@@ -360,10 +360,12 @@ timing, for example after the window moves to a display whose refresh fits,
 restores display resample. A configuration change that reaches presentation
 updates the frame rate the controller uses.
 
-No desktop sink reports measured timing yet: native timing is #379's, so a
-desktop session asked for display resample reports `kNoDisplayTiming` until
-then. The reference-player tests drive the whole path with a fake timing
-source.
+On macOS 14 and later the desktop sink reports the refresh rate the Metal
+presenter measures from `CAMetalDisplayLink`
+([desktop video](desktop-video.md)); on Linux the SDL_GPU presenter has no
+platform timing, so a session asked for display resample reports
+`kNoDisplayTiming` there. The reference-player tests drive the whole path with
+a fake timing source.
 
 These components provide the clock, cadence and late-frame policy. The
 vsync deadline source and the decoder keyframe-skip request remain integration

@@ -15,6 +15,7 @@
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/presentation_timing.h"
 #include "penumbra/desktop/video/video_geometry.h"
+#include "penumbra/interface/components.h"
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
@@ -216,6 +217,9 @@ class Presenter {
     static_cast<void>(effects);
   }
   [[nodiscard]] virtual RefreshRate CurrentRefreshRate() const = 0;
+  [[nodiscard]] virtual DisplayTiming MeasuredDisplayTiming() const {
+    return DisplayTiming{};
+  }
   [[nodiscard]] virtual PresenterStats Stats() const = 0;
   [[nodiscard]] virtual PresenterCapabilities Capabilities() const = 0;
 };
