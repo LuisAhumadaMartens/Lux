@@ -136,3 +136,10 @@ requests interrupt a native player, and an activity enters and leaves picture-in
 going to the home screen with automatic entry on and off. A `LuxPlaybackService` keeps playing when its task is
 removed only while background playback is enabled. Real Bluetooth devices, phone calls and notification layouts are
 not exercised.
+
+Android 9 keeps a pinned stack for a short while after its activity finishes. Entering picture-in-picture in that
+window is refused, throws from the system server or leaves the window manager unable to destroy later activities,
+including those of the next test suite on the same emulator. Each picture-in-picture test therefore ends by waiting
+until `dumpsys window displays` no longer lists a pinned stack. The test that enters and exits also checks, on
+Android 9, that the stack is listed while the activity is in picture-in-picture, so the wait cannot pass unnoticed
+if the output changes.
