@@ -20,6 +20,8 @@ if(LUX_PORT STREQUAL "desktop")
   target_link_libraries(umbra_player_test_support PUBLIC penumbra::desktop_port)
 elseif(LUX_PORT STREQUAL "apple")
   target_link_libraries(umbra_player_test_support PUBLIC penumbra::apple_port)
+elseif(EMSCRIPTEN)
+  target_link_libraries(umbra_player_test_support PUBLIC penumbra::web_default)
 endif()
 lux_target_options(umbra_player_test_support)
 lux_disable_exceptions(umbra_player_test_support)
@@ -49,6 +51,7 @@ add_executable(umbra_player_unittests
   timed_metadata_player_test.cc
   video_output_player_test.cc
   adaptation_limits_player_test.cc
+  buffer_goal_player_test.cc
   can_play_type_test.cc
   hls_text_refresher_test.cc
   delivery_statistics_player_test.cc

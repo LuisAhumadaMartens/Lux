@@ -264,13 +264,36 @@ selects `auto`, `single` or `threaded`; unavailable threading falls back to the 
 `engine.use_worker` defaults to true and can select a main-thread host for restricted webviews.
 
 `wasm-debug` and `wasm-release` are the single-threaded presets; `wasm-threaded` is the threaded preset. Each
-configures a Node.js cross-compiling emulator and runs the Umbra base smoke test through CTest:
+configures a Node.js cross-compiling emulator and runs Umbra's unit tests under Node.js through CTest:
 
 ```sh
 cmake --workflow --preset wasm-debug
 cmake --workflow --preset wasm-release
 cmake --workflow --preset wasm-threaded
 ```
+
+Set `EMSDK_NODE` to the SDK's Node.js before configuring; `emsdk_env.sh` does this.
+Put Python 3.11 or newer on `PATH` so the WebAssembly test configure can read the exclusion list.
+
+#### Which tests run under Node.js
+
+The WebAssembly builds compile the same test targets as the native build, from `test/umbra/`, and link the web port
+where a test needs one. Each test program is one CTest entry, such as `umbra_demux_unittests`, and runs all its cases
+in one Node.js process, so a failure names the failing cases in the output of that entry. Run one program with
+`ctest --preset wasm-debug -R umbra_demux_unittests`, or one case with
+`"$EMSDK_NODE" tools/wasm/run_gtest.mjs build/wasm-debug/test/wasm/umbra/demux/umbra_demux_unittests.js
+--gtest_filter='Suite.Case'`. The test programs use the file system of the host, so they read the same fixtures as the
+native tests. Benchmarks and the Python checks beside the tests run only in native builds. A test that skips itself on
+other platforms, such as one for an Apple setting, also skips itself here.
+
+[`test/wasm/excluded_tests.toml`](test/wasm/excluded_tests.toml) lists every test file and case that a WebAssembly
+build leaves out, with the reason, and with the issue number where the reason is a defect. An entry without `cases`
+leaves out the whole file. `cases` names `Suite.Case`, or `Suite.Case/Parameter` for one instance of a parameterised
+case. `builds = "single-threaded"` limits an entry to `wasm-debug` and `wasm-release`; the usual reason is that the test
+starts a thread. Configuring a WebAssembly build fails when a `test/umbra/**/*_test.cc` file is neither built nor
+listed, or when an entry no longer matches a file or a declared case; a declaration inside a comment or a string does not
+count. The `wasm_test_exclusion_names` test asks the built programs for their test names and fails when a
+`Suite.Case/Parameter` entry names no instance. So a new test either runs on the web or says why not.
 
 The loader selects one artefact before loading it. Its Chromium smoke test serves pages with and without
 COOP/COEP headers and verifies the selected build. It is run with the locked site dependencies and a headless

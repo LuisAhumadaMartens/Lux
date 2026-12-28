@@ -20,6 +20,10 @@ gtest_discover_tests(umbra_abr_unittests
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 300)
 
+if(EMSCRIPTEN)
+  return()
+endif()
+
 add_executable(abr_simulator simulator_main.cc simulator.cc)
 target_link_libraries(abr_simulator PRIVATE umbra::abr umbra::base_test_support)
 lux_target_options(abr_simulator)
