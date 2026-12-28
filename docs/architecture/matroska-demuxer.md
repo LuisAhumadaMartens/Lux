@@ -65,7 +65,7 @@ and trimming are exact. PCM and ALAC use one tick per audio frame.
 | `A_OPUS` | Opus | `CodecPrivate` (the `OpusHead` header) | `ParseOpusHead` |
 | `A_AAC` | AAC | `CodecPrivate` (the `AudioSpecificConfig`) | `ParseAudioSpecificConfig` |
 | `A_FLAC` | FLAC | `CodecPrivate` (`fLaC` and the metadata blocks) | `ParseFlacStreamInfo` |
-| `A_PCM/INT/LIT`, `A_PCM/INT/BIG`, `A_PCM/FLOAT/IEEE` | PCM | empty | The audio element gives the rate, channel count and bit depth |
+| `A_PCM/INT/LIT`, `A_PCM/INT/BIG`, `A_PCM/FLOAT/IEEE` | PCM | empty | The audio element gives the rate, channel count, and bit depth |
 | `A_ALAC` | ALAC | The validated `ALACSpecificConfig` with four zero version and flag bytes prepended | `FindAlacSpecificConfig`, `ParseAlacSpecificConfig` |
 | `A_AC3`, `A_EAC3` | AC-3, E-AC-3 | empty | The audio element gives rate and channels |
 | `A_MPEG/L3`, `A_MPEG/L2` | MP3 | empty | The audio element gives rate and channels |
@@ -95,9 +95,9 @@ use the subtitle or metadata track type.
 
 A track is **skipped and counted** (`MatroskaDemuxerStats::skipped_tracks`) when it is not audio, video or one of
 the text subtitle tracks above, when its codec is not in the table, or when its `ContentEncodings` are not
-supported. A skipped audio or video track logs a `demux` warning with its track number, codec identifier and the
-reason. Broken PCM and ALAC configurations also skip the affected track. Other broken configurations still fail
-the file with `DataLoss`.
+supported. A skipped audio or video track logs a `demux` warning with its track number, codec identifier, and
+reason. Invalid PCM layouts and ALAC codec configurations also cause the demuxer to skip the affected track.
+Other broken configurations still fail the file with `DataLoss`.
 
 | `ContentEncoding` | Behaviour |
 |-------------------|-----------|

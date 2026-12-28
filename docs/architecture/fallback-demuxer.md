@@ -56,7 +56,9 @@ thread per demuxer.
   so `EncryptionInfo` comes only from own parsers.
 - A codec that `CodecId` does not name, such as MPEG-4 Part 2, is reported with `CodecId::kUnknown` for callers
   reading the port directly. Umbra drops the track during playback, and discovery records a warning with its
-  track number, type, codec, and reason. The demuxer also warns and drops lossless tracks with invalid metadata.
+  track number, type, codec, and reason. Invalid lossless metadata at discovery causes the demuxer to warn
+  and drop the affected track. Invalid ALAC configuration changes also drop unrequested tracks. For an
+  already requested track, the demuxer reports the configuration error to the caller.
 - Each track queues at most 1024 packets while another track is being served. A track that was never granted a
   delivery is then discarded, so a video track that Umbra dropped or a second audio track cannot stop playback, and
   a later grant for a discarded track answers with the end of the stream. A
