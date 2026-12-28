@@ -203,6 +203,7 @@ class SampleSource {
     static_cast<void>(height);
     return VideoReplacement::kUnavailable;
   }
+  virtual void OnOutputConditionsChanged() {}
   [[nodiscard]] virtual std::string SelectedAudioTrackId() const { return {}; }
   [[nodiscard]] virtual std::string SelectedVideoTrackId() const { return {}; }
   [[nodiscard]] virtual std::optional<penumbra::TransportStatistics>

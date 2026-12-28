@@ -35,7 +35,7 @@ add_library(umbra::drm_selection ALIAS umbra_drm_selection)
 target_include_directories(umbra_drm_selection PUBLIC
   "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/internal_include>")
 target_link_libraries(umbra_drm_selection
-  PUBLIC umbra::manifest umbra::settings
+  PUBLIC umbra::manifest_model umbra::settings
   PRIVATE umbra::codec absl::strings)
 lux_target_options(umbra_drm_selection)
 lux_disable_exceptions(umbra_drm_selection)

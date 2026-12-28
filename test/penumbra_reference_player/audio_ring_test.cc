@@ -163,6 +163,33 @@ TEST_F(AudioRingTest, ReportsTheMediaRateOfTheFramesHandedOver) {
   EXPECT_NEAR(ring.LatestRead().media_rate, 0.5, 1e-9);
 }
 
+TEST_F(AudioRingTest, DatesARateChangeInsideOneRead) {
+  AudioRing ring = MakeRing();
+  ring.Push(Ramp(480), MediaTime::Zero(), 1e6 / kRate);
+  ring.Push(Ramp(240), MediaTime::FromMilliseconds(10), 0.5 * 1e6 / kRate);
+  ring.Push(Ramp(240), MediaTime::FromMicroseconds(12500), 0.5 * 1e6 / kRate);
+  clock_.now_us = 40000;
+  ReadFrames(ring, 960);
+  const AudioReadRecord record = ring.LatestRead();
+  EXPECT_NEAR(record.media_rate, 0.5, 1e-9);
+  EXPECT_EQ(record.rate_change_at_us, 50000);
+  EXPECT_EQ(record.observed_at_us, 40000);
+  EXPECT_EQ(record.media_time, MediaTime::FromMilliseconds(5));
+  EXPECT_EQ(record.frames, 960);
+}
+
+TEST_F(AudioRingTest, DatesARateChangeAtTheReadWhenNoneFallsInside) {
+  AudioRing ring = MakeRing();
+  ring.Push(Ramp(480), MediaTime::Zero(), 1e6 / kRate);
+  ring.Push(Ramp(480), MediaTime::FromMilliseconds(10), 1e6 / kRate);
+  clock_.now_us = 40000;
+  ReadFrames(ring, 960);
+  const AudioReadRecord record = ring.LatestRead();
+  EXPECT_NEAR(record.media_rate, 1.0, 1e-9);
+  EXPECT_EQ(record.rate_change_at_us, 40000);
+  EXPECT_EQ(record.media_time, MediaTime::Zero());
+}
+
 TEST_F(AudioRingTest, ReportsAnUnknownMediaRateForUnscaledSegments) {
   AudioRing ring = MakeRing();
   ring.Push(Ramp(100), MediaTime::Zero(), 0.0);

@@ -2112,6 +2112,10 @@ VideoReplacement InterstitialSplicer::VideoReplacementBelow(int32_t height) {
   return impl_->Primary().VideoReplacementBelow(height);
 }
 
+void InterstitialSplicer::OnOutputConditionsChanged() {
+  impl_->Primary().OnOutputConditionsChanged();
+}
+
 std::string InterstitialSplicer::SelectedAudioTrackId() const {
   return impl_->Primary().SelectedAudioTrackId();
 }

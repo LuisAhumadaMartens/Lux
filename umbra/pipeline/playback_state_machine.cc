@@ -3457,8 +3457,12 @@ void PlaybackStateMachine::OnSourceRenditionCap(
 
 void PlaybackStateMachine::ObserveOutputConditions(
     const penumbra::OutputConditions& reported) {
-  if (output_conditions_.Observe(reported)) {
-    ReportOutputConditions();
+  if (!output_conditions_.Observe(reported)) {
+    return;
+  }
+  ReportOutputConditions();
+  if (source_ != nullptr) {
+    source_->OnOutputConditionsChanged();
   }
 }
 
