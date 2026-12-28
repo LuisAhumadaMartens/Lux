@@ -262,6 +262,7 @@ cmake --workflow --preset wasm-threaded
 ```
 
 Set `EMSDK_NODE` to the SDK's Node.js before configuring; `emsdk_env.sh` does this.
+Put Python 3.11 or newer on `PATH` so the WebAssembly test configure can read the exclusion list.
 
 #### Which tests run under Node.js
 

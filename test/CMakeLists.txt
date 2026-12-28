@@ -13,11 +13,6 @@ lux_add_test(NAME android_elf_alignment_unit
     -s "${PROJECT_SOURCE_DIR}/tools/android" -p "test_*.py"
   LABELS unit)
 
-lux_add_test(NAME wasm_test_exclusions_unit
-  COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
-    -s "${PROJECT_SOURCE_DIR}/tools/wasm" -p "test_*.py"
-  LABELS unit)
-
 add_test(NAME shared_icons_codegen
   COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/icons/generate.py" --check)
 add_test(NAME shared_icons_golden
@@ -481,6 +476,10 @@ if(LUX_SANITIZER_CANARIES)
     PROPERTIES LABELS sanitizer_canary)
 endif()
 if(Python3_VERSION VERSION_GREATER_EQUAL 3.11)
+  lux_add_test(NAME wasm_test_exclusions_unit
+    COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
+      -s "${PROJECT_SOURCE_DIR}/tools/wasm" -p "test_*.py"
+    LABELS unit)
   add_test(NAME error_catalogue_drift
     COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/errors/generate.py"
       --check)
