@@ -153,6 +153,8 @@ class AssetSink final : public SampleSink {
     std::function<void(const base::ErrorDetail&)> error;
     std::function<std::optional<AdaptationLimits>(penumbra::SeekTicket)> limits;
     std::function<std::optional<std::int64_t>()> forward_goal;
+    std::function<std::optional<std::uint64_t>(penumbra::StreamType)>
+        byte_budget;
   };
 
   explicit AssetSink(Hooks hooks) : hooks_(std::move(hooks)) {}
@@ -163,6 +165,10 @@ class AssetSink final : public SampleSink {
   }
   [[nodiscard]] std::optional<std::int64_t> EffectiveForwardGoalMs() override {
     return hooks_.forward_goal ? hooks_.forward_goal() : std::nullopt;
+  }
+  [[nodiscard]] std::optional<std::uint64_t> EffectiveByteBudget(
+      penumbra::StreamType type) override {
+    return hooks_.byte_budget ? hooks_.byte_budget(type) : std::nullopt;
   }
   void OnOpened(SourceDescription description) override {
     hooks_.opened(description);
@@ -423,6 +429,13 @@ class InterstitialSplicer::Impl::PrimarySink final : public SampleSink {
     return owner == nullptr || owner->Upper() == nullptr
                ? std::nullopt
                : owner->Upper()->EffectiveForwardGoalMs();
+  }
+  [[nodiscard]] std::optional<std::uint64_t> EffectiveByteBudget(
+      penumbra::StreamType type) override {
+    const std::shared_ptr<Impl> owner = owner_.lock();
+    return owner == nullptr || owner->Upper() == nullptr
+               ? std::nullopt
+               : owner->Upper()->EffectiveByteBudget(type);
   }
   void OnOpened(SourceDescription description) override {
     if (const std::shared_ptr<Impl> owner = owner_.lock()) {
@@ -1220,6 +1233,12 @@ void InterstitialSplicer::Impl::ForwardAssetSinkQueries(
     return self == nullptr || self->upper_ == nullptr
                ? std::nullopt
                : self->upper_->EffectiveForwardGoalMs();
+  };
+  hooks.byte_budget = [weak](penumbra::StreamType type) {
+    const std::shared_ptr<Impl> self = weak.lock();
+    return self == nullptr || self->upper_ == nullptr
+               ? std::nullopt
+               : self->upper_->EffectiveByteBudget(type);
   };
 }
 

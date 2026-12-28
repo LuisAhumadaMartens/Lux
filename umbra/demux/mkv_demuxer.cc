@@ -197,10 +197,8 @@ MatroskaDemuxer::Advance MatroskaDemuxer::AdvanceResync() {
     if (!ended_) {
       return NeedMore(kMaxEbmlIdBytes - window);
     }
-    queue_.Discard(queue_.size());
-    next_element_ = queue_.StartOffset();
-    resyncing_ = false;
-    return FinishStream();
+    PublishScannedSeekMap();
+    return codec::Corrupt("the file ends with unreadable data");
   }
   const std::vector<uint8_t> bytes = queue_.Peek(window);
   size_t found = bytes.size();
@@ -256,6 +254,11 @@ MatroskaDemuxer::Advance MatroskaDemuxer::AdvanceElements() {
       ResumeCluster();
       return Continue();
     }
+    if ((in_cluster_ && cluster_end_ != kUnbounded) ||
+        (in_segment_ && segment_end_ != kUnbounded)) {
+      PublishScannedSeekMap();
+      return Truncated();
+    }
     return FinishStream();
   }
   const std::vector<uint8_t> prefix = queue_.Peek(kMaxEbmlHeaderBytes);
@@ -277,15 +280,7 @@ MatroskaDemuxer::Advance MatroskaDemuxer::FinishStream() {
   if (!announced_) {
     return codec::Corrupt("the file has no tracks");
   }
-  if (scan_dirty_) {
-    scan_dirty_ = false;
-    std::vector<SeekPoint> points;
-    points.reserve(scan_points_.size());
-    for (const auto& [key, point] : scan_points_) {
-      points.push_back(point);
-    }
-    EmitSeekMap(std::move(points), false);
-  }
+  PublishScannedSeekMap();
   finished_ = true;
   return Return(StepResult::EndOfStream());
 }
@@ -629,14 +624,21 @@ void MatroskaDemuxer::AddScanPoint(uint64_t ticks, uint64_t offset) {
   scan_dirty_ = true;
   const auto count = static_cast<int64_t>(scan_points_.size());
   if (count <= kScanEmitFirstPoints || count % kScanEmitEveryPoints == 0) {
-    scan_dirty_ = false;
-    std::vector<SeekPoint> points;
-    points.reserve(scan_points_.size());
-    for (const auto& [key, point] : scan_points_) {
-      points.push_back(point);
-    }
-    EmitSeekMap(std::move(points), false);
+    PublishScannedSeekMap();
   }
+}
+
+void MatroskaDemuxer::PublishScannedSeekMap() {
+  if (!scan_dirty_) {
+    return;
+  }
+  scan_dirty_ = false;
+  std::vector<SeekPoint> points;
+  points.reserve(scan_points_.size());
+  for (const auto& [key, point] : scan_points_) {
+    points.push_back(point);
+  }
+  EmitSeekMap(std::move(points), false);
 }
 
 void MatroskaDemuxer::EmitSeekMap(std::vector<SeekPoint> points,
