@@ -60,9 +60,9 @@ PARSER_PERF_PREFIXES = (
     "cmake/", "errors/", "penumbra/interface/", "penumbra/protocol/", "settings/schema/",
     "test/umbra/demux/", "test/umbra/manifest/", "test/umbra/text/", "test/umbra/theme/",
     "themes/", "umbra/")
-GCC_FILES = frozenset({".github/workflows/ci.yml"})
+GCC_FILES = frozenset({".github/workflows/ci.yml", "CMakePresets.json", "vcpkg.json"})
 GCC_PREFIXES = ("cmake/", "penumbra/desktop/video/shaders/")
-GCC_SUFFIXES = (".cc", ".cc.in", ".h", ".h.in", ".inc")
+GCC_SUFFIXES = (".cc", ".cc.in", ".h", ".h.in", ".inc", ".mm", ".m", "CMakeLists.txt")
 ZERO_SHA = "0" * 40
 
 

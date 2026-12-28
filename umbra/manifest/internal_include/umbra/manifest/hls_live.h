@@ -16,6 +16,7 @@
 #include "umbra/base/tick_clock.h"
 #include "umbra/manifest/ids.h"
 #include "umbra/manifest/presentation.h"
+#include "umbra/manifest/refresh.h"
 
 namespace umbra::manifest {
 
@@ -64,27 +65,16 @@ struct HlsMediaPlaylistRefresherConfig {
   std::function<void(HlsMediaPlaylistRefreshUpdate)> on_update;
 };
 
-class HlsMediaPlaylistRefresher {
+class HlsMediaPlaylistRefresher : public PresentationRefresher {
  public:
   static absl::StatusOr<std::unique_ptr<HlsMediaPlaylistRefresher>> Create(
       HlsMediaPlaylistRefresherConfig config);
-  ~HlsMediaPlaylistRefresher();
-  HlsMediaPlaylistRefresher(const HlsMediaPlaylistRefresher&) = delete;
-  HlsMediaPlaylistRefresher& operator=(const HlsMediaPlaylistRefresher&) =
-      delete;
-
-  void Start();
-  void UpdateSelection(std::shared_ptr<const Presentation> presentation,
-                       std::vector<HlsMediaPlaylistTarget> targets);
-  void DeferRetry(const std::string& playlist_uri, absl::Duration delay);
-  [[nodiscard]] std::optional<std::string> TakeRenditionReportRequest(
-      const std::string& playlist_uri);
-  void Stop();
-
- private:
-  class Impl;
-  explicit HlsMediaPlaylistRefresher(std::shared_ptr<Impl> impl);
-  std::shared_ptr<Impl> impl_;
+  virtual void UpdateSelection(std::shared_ptr<const Presentation> presentation,
+                               std::vector<HlsMediaPlaylistTarget> targets) = 0;
+  virtual void DeferRetry(const std::string& playlist_uri,
+                          absl::Duration delay) = 0;
+  [[nodiscard]] virtual std::optional<std::string> TakeRenditionReportRequest(
+      const std::string& playlist_uri) = 0;
 };
 
 }

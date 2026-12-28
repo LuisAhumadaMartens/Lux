@@ -77,9 +77,72 @@ board, the roadmap by milestone, the definitions queue, and work by platform.
 
 ## Continuous integration
 
-Pull requests against any branch run change classification, workflow lint, settings, compatibility and
-conformance manifest checks and `ci-ok`. The changed paths select C++ formatting, the
-three design token checks, documentation prose and the site build.
+### Branches and tiers
+
+Changes reach `main` through an integration branch, `staging`, and CI runs in three tiers so that each check runs
+once at the point where it matters rather than on every pull request.
+
+| Branch | Role | Receives | Required check |
+|--------|------|----------|----------------|
+| `fix/…`, `feature/…`, `task/…` | One change for one issue | Commits | None |
+| `staging` | Integration branch; every pull request targets it | Pull requests that pass tier 1 | `ci-ok` (tier 1) |
+| `main` | Release quality and the default branch | Only the promotion pull request from `staging` | `ci-ok` (tier 2) |
+| `v*` tags | Releases, cut from `main` | Tags | Tier 3 before tagging |
+
+1. **Tier 1, a pull request into `staging`.** Change classification, workflow lint, the CI helper tests,
+   attribution, settings, compatibility and conformance manifest checks always run. The changed paths select the
+   rest: C++ formatting, the design token checks, documentation prose and the site build, the shader check, the
+   parser instruction budgets, the WebAssembly build and reports, and, for native code, a Linux GCC 15 debug build
+   with the unit tests and a macOS debug build. The Apple and Android packaging workflows run for changes to their
+   own paths, without the emulator suites. A web-only change does not build native code, and a documentation-only
+   change runs only the classification, lint and documentation checks. CodeQL analyses every pull request.
+2. **Tier 2, the promotion pull request from `staging` into `main`.** Every check that the `full-ci` label selects
+   runs here, over the combined changes: clang-tidy and the feature policy, the Linux and macOS build matrix, Windows,
+   libFuzzer smoke, the C++ API reference, the licence inventories, the remote conformance probe,
+   the WebAssembly test suites and size comparison, the Apple simulators, the Android packages, the browser and Web
+   MSE conformance, the ad matrix and the live origins. A failure is fixed on `staging` with an ordinary pull
+   request, and the promotion pull request reruns. A pull request into `staging` can still carry `full-ci` to run
+   tier 2 early.
+3. **Tier 3, nightly on `main` and before every release tag.** The sanitizer suites (ASan with UBSan on Linux and
+   macOS, TSan on Linux), continuous fuzzing, the long timing checks (the
+   ambient-fill and theme animation cadence checks, the A/V capture smoke check and the CTest tests labelled
+   `realtime`, which the build matrix leaves out on pull requests), the A/V full matrix, the
+   dependency scans and the Android emulator suites. These also run on each push to `main`, when a workflow
+   triggers on pushes. A failure here does not block a merge: the [main health workflow](../.github/workflows/main-health.yml) opens or
+   reopens the `ci-health` issue, and continuous fuzzing opens one issue for each finding.
+
+No check runs less than before a change reaches `main` or a release; checks run less often and at the tier where
+they catch problems most cheaply.
+
+`ci-ok` is the only required status check on both branches. A pull request into `main` sets the classifier's
+`full_ci` output, so `ci-ok` requires the tier 2 job set; any other pull request without `full-ci` requires the tier
+1 set. A job that the changed paths do not select must report a skip, which `ci-ok` counts as a pass.
+
+**Promotion.** `tools/ci/promotion_pr.py` lists the pull requests merged into `staging` since the last promotion and
+adds a `Closes #N` line for every issue that their descriptions close, because closing keywords act only on the
+default branch. Open or update the promotion pull request with your own `gh` login, so that its CI starts:
+
+```sh
+python3 tools/ci/promotion_pr.py --repo LuisAhumadaMartens/Lux --publish
+```
+
+Without `--publish` the script prints the description. Merge the promotion pull request with a merge commit, never
+a squash or rebase, so that `staging` stays an ancestor of `main` and the next promotion contains only new work.
+
+**Releases.** Before tagging, run the release checks on `main`:
+
+```sh
+gh workflow run release-checks.yml --ref main
+```
+
+[`release-checks.yml`](../.github/workflows/release-checks.yml) starts every tier 3 workflow on the branch named by
+its `ref` input and links them in its summary. Tag the release only when they all pass.
+
+### Pull request checks
+
+Change classification, workflow lint, settings, compatibility and conformance manifest checks and `ci-ok` run on
+every pull request. The changed paths select C++ formatting, the three design token checks, documentation prose
+and the site build.
 
 While Lux is in early development, `ci-ok` can pass when a required pull request job fails at the same
 named steps as its counterpart in the most recent CI run on `main` that concluded with success or failure.
@@ -87,17 +150,18 @@ The check logs which jobs share a failure. A new failed step, matrix job or reus
 Cancelled jobs and pushes to `main` stay strict. [#2336](https://github.com/LuisAhumadaMartens/Lux/issues/2336)
 tracks removal of this policy before 1.0.
 
-A pull request that changes a `.cc`, `.h` or `.inc` file (tests and `.in` templates included), a file under
-`cmake/` or `penumbra/desktop/video/shaders/`, or the CI workflow also runs **Linux x64 GCC 15 (pull request)** unless the
-full suite already builds that leg. It builds the `debug` preset and checks that the generated shaders match
-their sources, without running the test suite. GCC rejects some code that Clang accepts, for example a
+A pull request that changes a `.cc`, `.h`, `.inc`, `.mm` or `.m` file (tests and `.in` templates included), a
+`CMakeLists.txt`, `CMakePresets.json`, `vcpkg.json`, a file under `cmake/` or `penumbra/desktop/video/shaders/`, or
+the CI workflow also runs **Linux x64 GCC 15 (pull request)** and **macOS arm64 Xcode 26.6 (pull request)** unless
+the full suite already builds those legs. The Linux job builds the `debug` preset, checks that the generated
+shaders match their sources and runs the tests labelled `unit`, except `realtime` ones. The macOS job builds the `debug` preset. GCC rejects some code that Clang accepts, for example a
 range-based `for` loop that binds `const std::string&` to string literals: Clang does not report that loop when
 the temporary has a destructor, so local builds also run `tools/ci/check_range_loops.py` (see
 [Contributing](../CONTRIBUTING.md)). When the shader check fails, the `shaders-regenerated` artefact holds the files
 to commit.
 
 Apply `full-ci` to run both native licence
-inventories and the remote conformance probe, and to enable the builds, clang-tidy, sanitizers, libFuzzer,
+inventories and the remote conformance probe, and to enable the builds, clang-tidy, libFuzzer,
 A/V smoke and the C++ API reference for the affected paths.
 
 Changes to the engine or its parser benchmarks also run the [parser instruction budgets](architecture/performance-budgets.md#parser-instruction-counts)
@@ -108,8 +172,8 @@ Opening, reopening or pushing commits to a pull request starts CodeQL, which ana
 pull request and ignores labels. Editing a pull request description does not restart either workflow. Each workflow cancels superseded runs for the same pull request. Pushes to `main` always
 select the full suite. Each workflow except CodeQL lets its active `main` run finish and keeps only the newest push pending. CodeQL
 gives every push to `main` its own group and never cancels it, so every merge commit receives a completed analysis.
-Weekly and manual runs select the full suite and have separate groups for each run. The CI schedule runs on
-Thursdays at 02:13 UTC. A scheduled CI, CodeQL or Apple packages run cancels itself when a push run for the same
+Scheduled and manual runs select the full suite and have separate groups for each run. The CI schedule runs
+nightly at 02:13 UTC. A scheduled CI, CodeQL or Apple packages run cancels itself when a push run for the same
 commit is queued or running. CodeQL is the exception to the newest-only queue on `main`: each merge commit has its
 own group, so every merge gets a completed analysis. See the [CI workflow](../.github/workflows/ci.yml).
 
@@ -128,8 +192,8 @@ Apple packages reports `apple-ok` on each pull request head, including documenta
 The check requires the selected jobs to pass and verifies that Actions skipped the other macOS jobs.
 Adding `full-ci` reruns the check with the simulator matrix. Other labels leave the existing `apple-ok` check
 in place. The scheduled and manual runs and qualifying pushes to `main` select the macOS jobs.
-The dependency scan runs on a pull request only with `full-ci`, and
-workflow edits start it only when they change `dependency-scan.yml`; the daily and weekly schedules remain.
+The dependency scan is a tier 3 workflow: it runs on its daily and weekly schedules, on manual dispatch and from the
+release checks, never on a pull request.
 
 The main health workflow ([`main-health.yml`](../.github/workflows/main-health.yml)) keeps one issue labelled
 `ci-health` in step with `main`. It runs when a main workflow finishes, daily at 05:41 UTC and on manual
@@ -169,14 +233,14 @@ check waits for the media element's `canplay` event in the page, with a 15 s dea
 command latency therefore does not consume the readiness budget. When a Safari WebDriver session
 stops answering during a stream, the suite starts a new driver and session, logs a warning and plays that stream once
 more. A stream that fails while its session still answers is never repeated. It runs on
-pull requests and pushes to `main` that match the workflow's path filters, nightly at 03:41 UTC, and
-on manual dispatch. A Linux job downloads the engine and plays the same streams in Chrome on an
-Android emulator. On pull requests, the Android job also requires the `full-ci` label.
+promotion pull requests, pull requests labelled `full-ci` and pushes to `main` that match the workflow's path
+filters, nightly at 03:41 UTC, and on manual dispatch. A Linux job downloads the engine and plays the same streams
+in Chrome on an Android emulator whenever the desktop job runs.
 
 The Web ad matrix workflow ([`ad-matrix.yml`](../.github/workflows/ad-matrix.yml)) builds the WebAssembly engine on
 Linux and runs the [ad scenarios](guides/ima-ads-web.md#regression-matrix) in Chromium, Google Chrome, Microsoft Edge,
-Firefox and WebKit with the real IMA SDK. It runs on pull requests and pushes to `main` that touch ad or UI code,
-nightly at 04:23 UTC, and on manual dispatch. The nightly run also plays Google's sample ad tag. A manual run can mask
+Firefox and WebKit with the real IMA SDK. It runs on promotion pull requests, pull requests labelled `full-ci` and
+pushes to `main` that touch ad or UI code, nightly at 04:23 UTC, and on manual dispatch. The nightly run also plays Google's sample ad tag. A manual run can mask
 the ad in every scenario to prove that the matrix fails. It uploads the result reports, the compatibility page
 regenerated from them, and traces of failed scenarios. It is not part of `ci-ok`.
 
@@ -196,7 +260,7 @@ calibrated thresholds or real-device/output results remain explicit evidence gap
 | **Validate settings** | Runs the stdlib-only TOML validator, base-revision compatibility checks, validator unit tests and deterministic parser fuzz smoke; always contributes to `ci-ok`. See [`settings/README.md`](../settings/README.md#validation). |
 | **Validate compatibility matrix** | Validates the matrix data, tier rules and evidence for supported cells, runs generator regression tests and checks the generated documentation and release-testing input for drift. See [`tools/compatibility/`](../tools/compatibility/). |
 | **Validate conformance manifest** | Validates the conformance manifest with the stdlib-only checker, rejects a stale attribution page, runs the parser and fetcher unit tests (local HTTP fixture, PyYAML parity required) and generates and verifies the synthetic clips offline; always contributes to `ci-ok`. See [`test/conformance/README.md`](../test/conformance/README.md#continuous-integration). |
-| **A/V synchronisation smoke check** | On labelled pull requests, runs for changes to the analyser, fixtures or CI workflow. One Linux job tests the analyser, generates and probes one short clip per container, captures a short MP4 through the headless desktop player, enforces the measured tolerance and uploads its JSON/SVG report. The change classifier and `ci-ok` require success for relevant changes and accept a skip otherwise. |
+| **A/V synchronisation smoke check** | A tier 3 check: runs on pushes to `main`, nightly and on manual dispatch, never on a pull request. One Linux job tests the analyser, generates and probes one short clip per container, captures a short MP4 through the headless desktop player, enforces the measured tolerance and uploads its JSON/SVG report. The change classifier and `ci-ok` require success for relevant changes and accept a skip otherwise. |
 | **A/V synchronisation full matrix** | In `av-sync-full.yml`, runs weekly with manual dispatch available. Linux and macOS generate and probe ten-minute MP4, MPEG-TS and WebM variants at all required frame and audio rates. Each job enforces the timing tolerance on an eight-second clip and the ten-minute, 25 fps, 48 kHz variant played through the desktop capture sinks. The Linux jobs gate the workflow. The macOS jobs report only (`continue-on-error`), because the hosted virtual machine freezes the presenter for 100 to 650 ms several times in ten minutes, which the harness cannot compensate for. A physical Mac runner would restore the gate. The workflow uploads the JSON and SVG reports each cell produces. See [`test/av_sync/README.md`](../test/av_sync/README.md). |
 | **Playback evidence tests** | On scheduled and manually dispatched runs, the Linux GCC and macOS build jobs play stamped clips headlessly and check each evidence log. The jobs upload the logs and reports. See the [conformance README](../test/conformance/README.md#evidence-tests). |
 | **Apple HLS playback** | In `apple-hls.yml`, runs weekly and on manual dispatch outside `ci-ok`. One job reports availability for published HLS vectors. An independent Linux job builds the headless player, checks 7 s of playback for every variant of the advanced MPEG-TS and fragmented MP4 examples, and retains playback and rendition evidence through the end of four original masters. See [`test/conformance/README.md`](../test/conformance/README.md#apple-hls-examples). |
@@ -214,8 +278,7 @@ calibrated thresholds or real-device/output results remain explicit evidence gap
 | **WebAssembly** | On Linux only, changes to CMake, presets, settings schemas or web loader inputs configure, build and run the `wasm-debug`, `wasm-release` and `wasm-threaded` presets with pinned Emscripten and Node.js, then run the Chromium isolation-aware loader smoke test. |
 | **ci-ok** | Checks the result of every job in `ci.yml` against the event, label and changed paths. |
 
-On labelled pull requests the A/V smoke check follows the classifier's `av_sync` output for changes to
-`tools/av_sync/**`, `test/av_sync/**`, the classifier and the two A/V workflows.
+The A/V smoke check runs on every push to `main`, nightly and on manual dispatch.
 The scheduled/manual full matrix is a separate workflow, so it does not start
 with every pull request or push.
 
@@ -244,9 +307,11 @@ NUL-delimited Git output preserves literal Unicode, tab and newline filenames.
 
 The classifier separately decides whether the **C++ API reference** job runs: for changes to `docs/api/**`, an `include/` directory under `umbra/` or `penumbra/`, `test/consumer/examples/**`, `tools/cpp-reference/**`, `errors/**`, `tools/errors/**` or the CI workflow, and, failing closed, for an empty diff or an event without a comparable base. On a labelled pull request, a change to the sidecars alone skips the C++ matrix but still builds the reference. `ci-ok` requires the job to succeed when it is needed and to be skipped otherwise.
 
-Every pull request builds the WebAssembly release bundles and publishes size and startup reports against its
-base. `ci-ok` requires the job to succeed, including the bundle size gate. On pull requests with `full-ci`, the
-job also runs the Wasm test suites when the fail-closed `wasm` classifier selects the changes. Its inputs include
+A pull request whose changes the fail-closed `wasm` classifier selects builds the WebAssembly release bundles and
+publishes size and startup reports. The promotion pull request and pull requests with `full-ci` always build them,
+compare the size and startup against the base branch and run the Wasm test suites when the classifier selects the
+changes. `ci-ok` requires the job to succeed when it is selected, including the bundle size gate. The ambient-fill
+and theme animation browser tests time playback cadence only outside pull requests. Its inputs include
 CMake files and presets, the vcpkg manifest, Umbra code, the Penumbra interface and web port code, error
 catalogues, settings schemas, Wasm tools, the web loader and its smoke tests, and CI workflow changes. The
 [web build guide](architecture/web-build.md) describes the reports.
@@ -335,12 +400,19 @@ actionlint
 | Vale (`Linux_64-bit` release) | 3.25.1 | SHA-256 `4bf5c5176b682b1da0830f471584d3494f1c2e27ee3029e1ad6f6661d4962182` |
 | Vale Google style (`Google.zip`) | 0.7.1 | SHA-256 `4b67fca1f2a88595b2a578ab98bbf3017a23af677b04f93e862843f3ea1a9a0b` |
 
-### Protection for `main`
+### Protection for `main` and `staging`
 
 Before applying the **Protect main** ruleset to `main`, verify on a test branch that GitHub Actions
 reports `ci-ok` for pull requests, including docs-only changes. When active on `main`, the ruleset
 requires a pull request and a passing `ci-ok` check. It blocks direct pushes, force pushes and branch
-deletion, requires zero approvals and has an empty bypass list.
+deletion, requires zero approvals and has an empty bypass list. It allows only merge commits, so that the
+promotion from `staging` keeps `staging` an ancestor of `main`.
+
+The **Protect staging** ruleset requires a pull request into `staging` and blocks force pushes and branch deletion,
+with every merge method allowed. Until 1.0 it requires no status check, so a pull request merges after its local
+verification while its tier 1 checks still run and report. Tier 2 on the promotion pull request is the gate that
+must pass before anything reaches `main`. The same `ci-ok` context serves both branches: the base branch of the pull
+request selects which tier it checks.
 
 Before adding `apple-ok` to **Protect main**, verify the check on a documentation-only pull request,
 an Umbra-only pull request, and an Apple pull request with a deliberately failing XCTest. After `apple-ok`
