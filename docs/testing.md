@@ -38,6 +38,24 @@ Integration tests join real components, usually over the fake port in `test/penu
 itself, such as the installed consumer and the layering checks. They may be slower than unit tests but remain
 offline and deterministic.
 
+### Tests that open a window
+
+Some desktop tests need a real window: `DesktopWindow*`, `PresenterWindowTest`, `MetalWindow*`,
+`VideoToolboxWindowTest`, `VastWindowConformance` and `DashStppWindowConformance`. On Linux they use SDL's offscreen
+video driver or a virtual display, so they always run. On macOS a native window would appear on the
+desktop, so these tests skip unless `LUX_TEST_NATIVE_WINDOWS=1` is set, and a default `ctest --preset debug` leaves
+the app you are using in front. With the variable set, SDL suppresses activation when showing or raising the
+windows. The tests can cover part of the screen or enter fullscreen:
+
+```sh
+LUX_TEST_NATIVE_WINDOWS=1 ctest --preset debug -R 'Window' --output-on-failure
+```
+
+CI sets the variable on the macOS build and sanitizer jobs, so these tests still run there. A new test that opens a
+window should start with `PrepareTestWindows()` from
+[`gpu_test_environment.h`](../test/penumbra_desktop/gpu_test_environment.h) and skip with `kNativeWindowsSkipMessage`
+when it returns false. `TestWindowsAllowed()` makes the same check without choosing the offscreen driver on Linux.
+
 ## Conformance tests
 
 Three systems provide conformance tests.
@@ -89,6 +107,12 @@ stalls the presenter for up to 650 ms. The workflow uploads the reports those ce
 captures must contain steady-state markers. A separate step per container plays a ten-minute clip at 25 frames per second and 48 kHz through
 the desktop port's offscreen GPU and paced audio sinks. The step allows 15 minutes for playback, requires all 600
 flash and beep pairs, and enforces the same tolerance and steady-state requirement on the whole capture.
+On macOS, the desktop capture integration harness runs the capture process under `taskpolicy -a -l 0 -t 0`, which
+applies the resource policy of an app and the lowest latency and throughput tiers. A process started by a `launchd`
+job of type `Background` otherwise inherits a low priority. Its presents then take several times longer and its
+timers fire late, so on a busy machine both captioned and uncaptioned captures miss presentations. Fixture
+generation and offline analysis keep the caller's policy. A capture runner started by hand needs the same prefix
+to measure presentation cadence.
 The generated 640 × 360 clips use full-frame white flashes as markers. The offscreen GPU renders to a 160 × 90
 target for the luminance check, reducing the number of pixels transferred and scanned per observation by a factor of 16.
 Clip verification compares the reported frame rates with the exact intended rational rate, allowing a relative
@@ -178,7 +202,8 @@ On failure the check reports the time between the first frame and the final piec
 
 ## Sanitizers
 
-CI runs ASan with UBSan and, separately, TSan over the full suite. Build
+CI runs ASan with UBSan and, separately, TSan over the full suite on pushes to `main`, nightly and from the release
+checks; pull requests, including the promotion into `main`, do not run them. Build
 locally with `cmake --workflow --preset asan` or `--preset tsan`. Every suppression needs a linked issue. The
 `sanitizer_canary` tests prove that each sanitizer still reports a known defect; they exist only when
 `LUX_SANITIZER_CANARIES=ON`.
@@ -244,6 +269,7 @@ and any number of modifiers.
 | `network` | Needs an external network. Never gates a merge. Remote conformance streams get it automatically |
 | `slow` | Takes long enough that developers may skip it locally. Use it with `integration`, `golden` or `conformance` |
 | `quarantine` | Known flaky; see below |
+| `realtime` | Measures wall-clock timing, so a sanitizer's slowdown makes its result meaningless. The sanitizer presets and pull request builds exclude it; pushes to `main`, the nightly run and the release checks run it |
 
 | Category label | Meaning |
 |----------------|---------|
@@ -266,6 +292,8 @@ ctest --preset debug -L '^conformance$'
 
 CI verifies on every C++ change that each test has exactly one kind label, that `-L '^unit$'` selects only unit
 tests and that every quarantined test names an issue (`tools/testing/check_test_labels.py`).
+
+The `asan` preset excludes `realtime` tests. The `tsan` preset also excludes `golden` tests, because one of them stops making progress on the software GPU under ThreadSanitizer (#2502); they still run under AddressSanitizer and in every other build.
 
 ### How tests get their labels
 

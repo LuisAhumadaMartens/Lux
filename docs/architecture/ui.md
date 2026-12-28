@@ -312,6 +312,14 @@ while a seek is outstanding and while the user scrubs. A new playhead is publish
 wrong: on a rate change, a seek, a `Seeked`, a state change or a `TimeUpdate` that drifts by more than 150 ms. Steady
 playback publishes nothing per `timeupdate`. The elapsed-time text is formatted by renderers from the playhead.
 
+The bar never steps backwards during steady playback. Media time follows the audio clock and, on WebKit, a coarse
+`currentTime`, so extrapolation at wall-clock speed can run ahead of it. When a `TimeUpdate` puts the media up to 1 s
+behind the drawn position while playing, the reducer re-anchors at the drawn position with a slower rate, chosen so the
+bar meets the reported trajectory within 2 s, and returns to the full rate on the first report at or past the bar.
+The published rate is then below the effective rate, and renderers draw it with the same formula. A larger backward
+difference, a forward correction, a seek, a `Seeked`, a stall, a rate change or a duration or seekable window change
+moves the bar at once, with no animation.
+
 Scrubbing follows the ADR: the thumb follows the pointer from the scrub state in every frame, the engine receives the
 latest position through a non-precise `PlayerSeek` with at most one outstanding (the next goes out on `Seeked`), and
 `ScrubEnd` sends a precise seek.
@@ -389,6 +397,9 @@ With `lux-cli`, pass a comma-separated list such as `--set ui.double_tap_seek.de
   cancels a scrub. An integrator can opt in to mouse double-clicks with `desktop`.
 - iPhone and iPad use the native phone and tablet idioms. The existing `ui.double_tap_seek.enabled` setting
   can disable their gesture. The Siri Remote has no tap location on the video surface.
+- Android and Google TV classify the device from its configuration and features, as
+  [the Compose renderer](android-compose.md#double-tap-seek) describes, and honour
+  `ui.double_tap_seek.enabled`.
 
 Pointer activity is `PointerActivity`, and `PointerEntered` and `PointerLeft` pin the chrome while the pointer
 is over the controls.

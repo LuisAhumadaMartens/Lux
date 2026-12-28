@@ -43,7 +43,7 @@ target_link_libraries(umbra_pipeline
     umbra::demux
     umbra::source
     umbra::fetch
-    umbra::manifest
+    umbra::manifest_model
     umbra::settings
     umbra::abr
     absl::status

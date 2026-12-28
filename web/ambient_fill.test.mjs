@@ -1013,11 +1013,18 @@ test("oversize pictures are cropped to the working size before upload and restyl
   };
   const sample = (source, width, height, crop) => {
     crops.length = 0;
-    return renderer.sample(0, source, { working: { width, height }, crop, radius: { x: 0, y: 0 } });
+    const working = { width, height };
+    return renderer.sample(0, source, { working, crop, radius: { x: 0, y: 0 } })
+      && renderer.composite({ working, under: null, over: 0, overOpacity: 1 });
   };
   const video = { videoWidth: 1920, videoHeight: 1080, width: 800, height: 600 };
   const inset = { x: 0.25, y: 0, width: 0.5, height: 1 };
-  assert.equal(sample(video, 160, 180, inset), true);
+  const working = { width: 160, height: 180 };
+  assert.equal(renderer.sample(0, video, { working, crop: inset, radius: { x: 0, y: 0 } }), true);
+  assert.equal(renderer.composite({ working, under: null, over: 0, overOpacity: 0 }), true);
+  assert.equal(uploads.length, 0);
+  assert.equal(renderer.composite({ working, under: null, over: 0, overOpacity: 1 }), true);
+  assert.equal(uploads.length, 1);
   const [stage] = stages;
   assert.deepEqual(draws, [[video, -80, -0, 320, 180]]);
   assert.deepEqual([stage.width, stage.height], [160, 180]);
@@ -1043,6 +1050,36 @@ test("oversize pictures are cropped to the working size before upload and restyl
   assert.deepEqual(crops[0], [0.25, 0, 0.5, 1]);
 });
 
+test("an unchanged frame draws nothing and a cross-fade is a single draw", () => {
+  const { canvas, state } = makeEffectGl();
+  const renderer = new AmbientRenderer(canvas);
+  const working = { width: 256, height: 144 };
+  const options = { working, crop: { x: 0, y: 0, width: 1, height: 1 }, radius: { x: 0, y: 0 } };
+  assert.equal(renderer.sample(0, {}, options), true);
+  assert.equal(renderer.sample(1, {}, options), true);
+  const fade = [...state.programs].find((program) => program.fragment.includes("mix("));
+  const draws = () => {
+    const drawn = state.calls.filter(([name]) => name === "draw");
+    state.calls.length = 0;
+    return drawn;
+  };
+  draws();
+  const plan = { working, under: 0, over: 1, overOpacity: 0.5 };
+  assert.equal(renderer.composite(plan), true);
+  assert.deepEqual(draws(), [["draw", fade, false]]);
+  assert.equal(renderer.composite({ ...plan }), true);
+  assert.deepEqual(draws(), []);
+  assert.equal(renderer.composite({ ...plan, overOpacity: 1 }), true);
+  assert.equal(draws().length, 1);
+  assert.equal(renderer.sample(1, null, options), true);
+  draws();
+  assert.equal(renderer.composite({ ...plan, overOpacity: 1 }), true);
+  assert.equal(draws().length, 1);
+  canvas.hidden = true;
+  assert.equal(renderer.composite({ ...plan, overOpacity: 1 }), true);
+  assert.equal(draws().length, 1);
+});
+
 test("a failed upload drops its cached sample and releases a tainted sampling canvas", () => {
   const { canvas, gl } = makeEffectGl();
   const renderer = new AmbientRenderer(canvas);
@@ -1055,18 +1092,51 @@ test("a failed upload drops its cached sample and releases a tainted sampling ca
   const video = { videoWidth: 1920, videoHeight: 1080 };
   const options = { working: { width: 256, height: 144 }, crop: { x: 0, y: 0, width: 1, height: 1 },
     radius: { x: 0, y: 0 } };
+  const show = (slot) => renderer.composite({ working: options.working, under: null, over: slot, overOpacity: 1 });
   assert.equal(renderer.sample(0, video, options), true);
+  assert.equal(show(0), true);
   gl.texImage2D = (...args) => {
     if (args.at(-1) === stages[0]) throw new DOMException("canvas is tainted", "SecurityError");
   };
-  assert.equal(renderer.sample(1, video, options), false);
+  assert.equal(renderer.sample(1, video, options), true);
+  assert.equal(show(1), false);
   assert.equal(renderer.sample(1, null, options), false);
   assert.equal(renderer.sample(0, video, options), true);
+  assert.equal(show(0), true);
   assert.equal(stages.length, 2);
   gl.getError = () => 1;
-  assert.equal(renderer.sample(1, video, options), false);
+  assert.equal(renderer.sample(1, video, options), true);
+  assert.equal(show(1), false);
   gl.getError = () => 0;
   assert.equal(renderer.sample(1, null, options), false);
+});
+
+test("a fresh sample sequence discards an obsolete staging canvas", () => {
+  const { canvas, gl } = makeEffectGl();
+  const renderer = new AmbientRenderer(canvas);
+  const stages = [];
+  canvas.ownerDocument = {
+    createElement() {
+      const stage = { getContext: () => ({ canvas: stage, clearRect() {}, drawImage() {} }) };
+      stages.push(stage);
+      return stage;
+    },
+  };
+  const video = { videoWidth: 1920, videoHeight: 1080 };
+  const working = { width: 256, height: 144 };
+  const options = { working, crop: { x: 0, y: 0, width: 1, height: 1 }, radius: { x: 0, y: 0 } };
+  const uploads = [];
+  gl.texImage2D = (...args) => {
+    if (args.length !== 6) return;
+    const image = args.at(-1);
+    if (image === stages[0]) throw new DOMException("canvas is tainted", "SecurityError");
+    uploads.push(image);
+  };
+  assert.equal(renderer.sample(0, video, options), true);
+  assert.equal(renderer.sample(0, video, { ...options, startsSequence: true }), true);
+  assert.equal(renderer.composite({ working, under: null, over: 0, overOpacity: 1 }), true);
+  assert.equal(stages.length, 2);
+  assert.deepEqual(uploads, [stages[1]]);
 });
 
 function sigmas(state) {
