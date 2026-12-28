@@ -76,13 +76,17 @@ TEST_F(BufferGoalPlayerTest, ARaisedGoalAppliesToTheCurrentLoad) {
 }
 
 TEST_F(BufferGoalPlayerTest, ALoweredGoalAppliesToTheCurrentLoad) {
-  Set("buffer.forward_goal_ms", 16'000);
+  Set("buffer.forward_goal_ms", 9000);
   Play();
   Steps(kSettleSteps);
-  ASSERT_EQ(SegmentRequests(), 4U);
+  ASSERT_EQ(SegmentRequests(), 3U);
 
-  Set("buffer.forward_goal_ms", 5000);
-  Do([this] { Fake()->SetMediaTime(penumbra::MediaTime::FromSeconds(8)); });
+  Set("buffer.forward_goal_ms", 4000);
+  Do([this] { Fake()->SetMediaTime(penumbra::MediaTime::FromSeconds(6)); });
+  Steps(kSettleSteps);
+  EXPECT_EQ(SegmentRequests(), 3U);
+
+  Do([this] { Fake()->SetMediaTime(penumbra::MediaTime::FromSeconds(9)); });
   Steps(kSettleSteps);
   EXPECT_EQ(SegmentRequests(), 4U);
 }

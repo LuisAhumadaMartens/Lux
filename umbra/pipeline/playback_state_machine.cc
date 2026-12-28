@@ -327,13 +327,12 @@ class PlaybackStateMachine::SourceReceiver final : public SampleSink {
     return machine->CurrentAdaptationLimits();
   }
 
-  [[nodiscard]] std::optional<BufferManager::Config> EffectiveBufferConfig()
-      override {
+  [[nodiscard]] std::optional<std::int64_t> EffectiveForwardGoalMs() override {
     const PlaybackStateMachine* machine = Live();
     if (machine == nullptr || machine->shut_down_) {
       return std::nullopt;
     }
-    return machine->buffer_manager_.EffectiveConfig();
+    return machine->buffer_manager_.EffectiveForwardGoalMs();
   }
 
   void OnOpened(SourceDescription description) override {
@@ -656,7 +655,6 @@ absl::Status PlaybackStateMachine::SetBufferConfig(
     return absl::InvalidArgumentError("buffer configuration is invalid");
   }
   config_.buffer = config;
-  FillTracks();
   return absl::OkStatus();
 }
 

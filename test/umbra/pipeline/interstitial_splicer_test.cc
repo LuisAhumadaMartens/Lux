@@ -22,7 +22,6 @@
 #include "penumbra/interface/stream_info.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
-#include "umbra/pipeline/buffer_manager.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/player/tracks.h"
 
@@ -111,14 +110,8 @@ class Recorder final : public SampleSink {
     static_cast<void>(detail);
     ++errors;
   }
-  [[nodiscard]] std::optional<BufferManager::Config> EffectiveBufferConfig()
-      override {
-    return BufferManager::Config{.forward_goal_ms = 7000,
-                                 .back_goal_ms = 3000,
-                                 .start_threshold_ms = 500,
-                                 .rebuffer_threshold_ms = 2000,
-                                 .video_max_bytes = 4096,
-                                 .audio_max_bytes = 2048};
+  [[nodiscard]] std::optional<std::int64_t> EffectiveForwardGoalMs() override {
+    return 7000;
   }
 
   [[nodiscard]] std::vector<std::int64_t> Times(std::uint32_t track) const {
@@ -288,7 +281,7 @@ TEST_F(SplicerTest, InsertsAnAssetAndShiftsThePrimaryAfterIt) {
   EXPECT_EQ(states[0].primary_resume, MediaTime::FromMilliseconds(1000));
 }
 
-TEST_F(SplicerTest, PrimaryAndAssetSourcesReadTheBufferConfigOfThePlayer) {
+TEST_F(SplicerTest, PrimaryAndAssetSourcesReadTheForwardGoalOfThePlayer) {
   MakePrimary(3000);
   const std::shared_ptr<test::SourceControl> asset = AddAsset("ad", 500);
   Build();
@@ -309,11 +302,7 @@ TEST_F(SplicerTest, PrimaryAndAssetSourcesReadTheBufferConfigOfThePlayer) {
   for (const std::shared_ptr<SampleSink>& sink :
        {primary_->sink, asset->sink}) {
     ASSERT_NE(sink, nullptr);
-    const std::optional<BufferManager::Config> config =
-        sink->EffectiveBufferConfig();
-    ASSERT_TRUE(config.has_value());
-    EXPECT_EQ(config->forward_goal_ms, 7000);
-    EXPECT_EQ(config->video_max_bytes, 4096U);
+    EXPECT_EQ(sink->EffectiveForwardGoalMs(), 7000);
   }
 }
 
