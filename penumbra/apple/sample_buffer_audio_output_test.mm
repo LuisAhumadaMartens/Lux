@@ -1,5 +1,10 @@
 #include "penumbra/apple/sample_buffer_audio_output.h"
 
+#import <AVFoundation/AVFoundation.h>
+#import <CoreMedia/CoreMedia.h>
+#import <Foundation/Foundation.h>
+#import <dispatch/dispatch.h>
+
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -11,6 +16,38 @@
 
 namespace penumbra::apple {
 namespace {
+
+class SampleBufferAudioClockTest : public testing::Test {
+ protected:
+  void SetUp() override { Synchronizer().delaysRateChangeUntilHasSufficientMediaData = NO; }
+
+  [[nodiscard]] bool WaitForRate(double rate) const {
+    AVSampleBufferRenderSynchronizer* const synchronizer = Synchronizer();
+    const dispatch_semaphore_t changed = dispatch_semaphore_create(0);
+    NSNotificationCenter* const center = NSNotificationCenter.defaultCenter;
+    const id observer =
+        [center addObserverForName:(__bridge NSString*)kCMTimebaseNotification_EffectiveRateChanged
+                            object:(__bridge id)synchronizer.timebase
+                             queue:nil
+                        usingBlock:^(NSNotification*) {
+                          if (CMTimebaseGetRate(synchronizer.timebase) == rate) {
+                            dispatch_semaphore_signal(changed);
+                          }
+                        }];
+    const bool reached =
+        output_.Rate() == rate ||
+        dispatch_semaphore_wait(changed, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC)) == 0;
+    [center removeObserver:observer];
+    return reached;
+  }
+
+  SampleBufferAudioOutput output_;
+
+ private:
+  [[nodiscard]] AVSampleBufferRenderSynchronizer* Synchronizer() const {
+    return (__bridge AVSampleBufferRenderSynchronizer*)output_.Synchronizer();
+  }
+};
 
 TEST(SampleBufferAudioOutputTest, StartsIdleAtFullVolume) {
   const SampleBufferAudioOutput output;
@@ -35,13 +72,13 @@ TEST(SampleBufferAudioOutputTest, VolumeAndMuteMapOntoTheRenderer) {
   EXPECT_FALSE(output.Muted());
 }
 
-TEST(SampleBufferAudioOutputTest, RatesFromHalfToDoubleKeepPitchByDefault) {
-  SampleBufferAudioOutput output;
-  ASSERT_TRUE(output.Play(MediaTime::Zero(), 1.0, true).ok());
+TEST_F(SampleBufferAudioClockTest, RatesFromHalfToDoubleKeepPitchByDefault) {
+  ASSERT_TRUE(output_.Play(MediaTime::Zero(), 1.0, true).ok());
+  ASSERT_TRUE(WaitForRate(1.0));
   for (const double rate : {0.5, 0.75, 1.25, 1.5, 2.0}) {
-    ASSERT_TRUE(output.SetRate(rate, true).ok());
-    EXPECT_FLOAT_EQ(static_cast<float>(output.Rate()), static_cast<float>(rate));
-    EXPECT_TRUE(output.PreservesPitch());
+    ASSERT_TRUE(output_.SetRate(rate, true).ok());
+    ASSERT_TRUE(WaitForRate(rate)) << "Expected " << rate << ", got " << output_.Rate();
+    EXPECT_TRUE(output_.PreservesPitch());
   }
 }
 
@@ -53,28 +90,28 @@ TEST(SampleBufferAudioOutputTest, DisablingPitchPreservationSelectsVarispeed) {
   EXPECT_TRUE(output.PreservesPitch());
 }
 
-TEST(SampleBufferAudioOutputTest, PauseStopsTheSynchroniser) {
-  SampleBufferAudioOutput output;
-  ASSERT_TRUE(output.Play(MediaTime::FromSeconds(2), 1.0, true).ok());
-  EXPECT_EQ(output.Rate(), 1.0);
-  output.Pause();
-  EXPECT_EQ(output.Rate(), 0.0);
+TEST_F(SampleBufferAudioClockTest, PauseStopsTheSynchroniser) {
+  ASSERT_TRUE(output_.Play(MediaTime::FromSeconds(2), 1.0, true).ok());
+  ASSERT_TRUE(WaitForRate(1.0));
+  output_.Pause();
+  EXPECT_TRUE(WaitForRate(0.0));
 }
 
-TEST(SampleBufferAudioOutputTest, PlayStartsFromTheRequestedTime) {
-  SampleBufferAudioOutput output;
-  ASSERT_TRUE(output.Play(MediaTime::FromSeconds(10), 1.0, true).ok());
-  output.Pause();
-  EXPECT_GE(output.CurrentTime(), MediaTime::FromSeconds(10));
-  EXPECT_LT(output.CurrentTime(), MediaTime::FromSeconds(11));
+TEST_F(SampleBufferAudioClockTest, PlayStartsFromTheRequestedTime) {
+  ASSERT_TRUE(output_.Play(MediaTime::FromSeconds(10), 1.0, true).ok());
+  ASSERT_TRUE(WaitForRate(1.0));
+  output_.Pause();
+  ASSERT_TRUE(WaitForRate(0.0));
+  EXPECT_GE(output_.CurrentTime(), MediaTime::FromSeconds(10));
+  EXPECT_LT(output_.CurrentTime(), MediaTime::FromSeconds(11));
 }
 
-TEST(SampleBufferAudioOutputTest, HoldSetsTheTimeWithoutStartingTheClock) {
-  SampleBufferAudioOutput output;
-  ASSERT_TRUE(output.Play(MediaTime::Zero(), 1.0, true).ok());
-  output.Hold(MediaTime::FromSeconds(30));
-  EXPECT_EQ(output.Rate(), 0.0);
-  EXPECT_EQ(output.CurrentTime(), MediaTime::FromSeconds(30));
+TEST_F(SampleBufferAudioClockTest, HoldSetsTheTimeWithoutStartingTheClock) {
+  ASSERT_TRUE(output_.Play(MediaTime::Zero(), 1.0, true).ok());
+  ASSERT_TRUE(WaitForRate(1.0));
+  output_.Hold(MediaTime::FromSeconds(30));
+  ASSERT_TRUE(WaitForRate(0.0));
+  EXPECT_EQ(output_.CurrentTime(), MediaTime::FromSeconds(30));
 }
 
 TEST(SampleBufferAudioOutputTest, NotifiesOnceTheRendererIsReady) {
