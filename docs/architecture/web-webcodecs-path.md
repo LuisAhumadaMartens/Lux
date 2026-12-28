@@ -414,6 +414,19 @@ The browser starts the context during the resume call and reports it as running 
 If worklet setup fails, the driver reports an output error that requires recreating the output. The demo packages
 the worklet at the module-relative URL used by the controller.
 
+### Sinks created without a player
+
+`ComponentFactory::CreateVideoSink(OutputMode::kTexture)` and `CreateAudioSink` return sinks whether or not a
+WebCodecs player exists. A sink created while one exists follows that player. Without one there is no media clock,
+rate or mute state to follow, so:
+
+| Sink | Behaviour |
+|------|-----------|
+| Video | Asks its source for frames against a clock of its own, which reads zero at the first tick after `Start` and runs at a rate of one. |
+| Audio | Resumes its context as soon as `Start` succeeds. A refusal or a failure is logged as `web_audio_sink_failed`, because no player is there to report it. |
+
+A player created later makes its own sinks and does not adopt these.
+
 ### A refused start
 
 The web port declares that it can refuse to start (`PortLimits::may_refuse_start`,
