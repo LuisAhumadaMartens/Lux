@@ -353,7 +353,7 @@ TEST_F(AndroidPortTest, RefusesADecodableCodecThatItCannotPlay) {
   DecoderDescription vorbis;
   vorbis.name = "c2.android.vorbis.decoder";
   vorbis.mime_type = "audio/vorbis";
-  vorbis.maximum_input_channels = 8;
+  vorbis.input_channels = {{.minimum = 1, .maximum = 8}};
   probe_->decoders.push_back(vorbis);
   Create();
   AudioInfo audio;

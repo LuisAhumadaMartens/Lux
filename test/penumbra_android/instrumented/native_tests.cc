@@ -178,7 +178,8 @@ class Outcome final : public HttpTransportCallbacks {
   std::optional<std::string> result_;
 };
 
-std::string Fetch(HttpStackKind kind, std::string url) {
+std::string Fetch(HttpStackKind kind, std::string url,
+                  std::vector<HttpHeader> headers = {}) {
   const std::shared_ptr<HttpTransport> transport = MakeDeviceTransport(kind);
   if (transport == nullptr) {
     return "NO_TRANSPORT";
@@ -186,6 +187,7 @@ std::string Fetch(HttpStackKind kind, std::string url) {
   auto outcome = std::make_shared<Outcome>();
   HttpRequest request;
   request.url = std::move(url);
+  request.headers = std::move(headers);
   request.connect_timeout = absl::Seconds(30);
   auto handle = transport->Start(std::move(request), outcome);
   if (!handle.ok()) {
@@ -246,9 +248,9 @@ std::string AwaitStalled() {
 
 std::vector<HttpStackKind> DeviceStacks() {
   if (android_get_device_api_level() < kHttpEngineApiLevel) {
-    return {HttpStackKind::kUrlConnection};
+    return {HttpStackKind::kOkHttp};
   }
-  return {HttpStackKind::kHttpEngine, HttpStackKind::kUrlConnection};
+  return {HttpStackKind::kHttpEngine, HttpStackKind::kOkHttp};
 }
 
 std::shared_ptr<HttpTransport> MakeDeviceTransport(HttpStackKind kind) {
@@ -330,6 +332,19 @@ Java_cat_lux_penumbra_nettests_NativeTests_fetch(JNIEnv* env, jclass,
       env,
       android_tests::Fetch(static_cast<penumbra::android::HttpStackKind>(stack),
                            android_tests::FromJava(env, url)));
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_cat_lux_penumbra_nettests_NativeTests_fetchWithCookie(JNIEnv* env, jclass,
+                                                           jint stack,
+                                                           jstring url,
+                                                           jstring cookie) {
+  return android_tests::ToJava(
+      env,
+      android_tests::Fetch(
+          static_cast<penumbra::android::HttpStackKind>(stack),
+          android_tests::FromJava(env, url),
+          {{.name = "Cookie", .value = android_tests::FromJava(env, cookie)}}));
 }
 
 extern "C" JNIEXPORT jstring JNICALL
