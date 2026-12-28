@@ -151,6 +151,10 @@ class ThemeSettingsPlayer final : public umbra::player::test::PlayerFixture {
                              umbra::ui::Layout layout) {
     umbra::ui::UiConfig config;
     Create();
+    EXPECT_NE(player_, nullptr);
+    if (player_ == nullptr) {
+      return config;
+    }
     Do([&] {
       EXPECT_TRUE(umbra::player::internal::SettingsAccess::ReplaceTheme(
                       player_->settings(), theme_settings)
@@ -200,10 +204,17 @@ class ThemeMatrixTest : public UiGpuTest {
       const FrameClass& frame, const std::string& scheme,
       const SharedState& state) {
     const JsonValue& size = Member(state.frames, frame.name);
+    const std::int64_t width = Integer(Member(size, "width"));
+    const std::int64_t height = Integer(Member(size, "height"));
+    if (width <= 0 || height <= 0 || !std::in_range<std::int32_t>(width) ||
+        !std::in_range<std::int32_t>(height)) {
+      ADD_FAILURE() << "Invalid viewport dimensions for " << frame.name;
+      return std::nullopt;
+    }
     std::vector<umbra::theme::Diagnostic> diagnostics;
     RigOptions options;
-    options.width = static_cast<std::int32_t>(Integer(Member(size, "width")));
-    options.height = static_cast<std::int32_t>(Integer(Member(size, "height")));
+    options.width = static_cast<std::int32_t>(width);
+    options.height = static_cast<std::int32_t>(height);
     options.config =
         ThemeSettingsPlayer().Config(feed->Settings(), frame.layout);
     options.config.theme_layout =
@@ -230,7 +241,8 @@ class ThemeMatrixTest : public UiGpuTest {
     return testing::GoldenTolerance{
         .exceeding_fraction =
             kThemePixelLimit / (static_cast<double>(image.size.width) *
-                                static_cast<double>(image.size.height))};
+                                static_cast<double>(image.size.height)),
+        .mean = testing::kMeanLimit};
   }
 
   static void ExpectFrames(const FrameClass& frame) {
