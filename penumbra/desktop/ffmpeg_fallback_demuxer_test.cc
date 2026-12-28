@@ -19,6 +19,7 @@
 #include <string_view>
 #include <thread>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "absl/status/status.h"
@@ -36,6 +37,9 @@
 #include "umbra/demux/demuxer.h"
 #include "umbra/demux/fallback_policy.h"
 #include "umbra/demux/mp4_demuxer.h"
+#include "umbra/observability/capturing_sink.h"
+#include "umbra/observability/category.h"
+#include "umbra/observability/log.h"
 #include "umbra/settings/settings_keys.h"
 
 extern "C" {
@@ -45,9 +49,19 @@ extern "C" {
 namespace penumbra::desktop {
 namespace {
 
+using ::testing::AllOf;
+using ::testing::Each;
+using ::testing::ElementsAre;
+using ::testing::Field;
+using ::testing::FieldsAre;
 using ::testing::Ge;
 using ::testing::HasSubstr;
+using ::testing::Property;
+using ::testing::ResultOf;
 using ::testing::SizeIs;
+using ::testing::VariantWith;
+
+namespace observability = umbra::observability;
 
 constexpr std::chrono::seconds kWait{60};
 constexpr size_t kStopAttempts = 1000000;
@@ -325,6 +339,67 @@ bool NonDecreasingDts(const std::vector<EncodedSample>& samples) {
   });
 }
 
+void ExpectSkippedTrack(const observability::CapturingSink& log, int64_t track,
+                        std::string_view type, std::string_view format,
+                        std::string_view reason) {
+  const auto records = log.Records();
+  ASSERT_THAT(records, SizeIs(1));
+  const auto& record = records.front();
+  EXPECT_THAT(record, AllOf(Field(&observability::LogRecord::category,
+                                  observability::Category::kDemux),
+                            Field(&observability::LogRecord::level,
+                                  observability::Level::kWarning),
+                            Field(&observability::LogRecord::message,
+                                  "skipping a track that cannot be played")));
+  EXPECT_THAT(
+      record.fields,
+      ElementsAre(
+          FieldsAre("track", VariantWith<int64_t>(track)),
+          FieldsAre("type", VariantWith<std::string>(std::string(type))),
+          FieldsAre("format", VariantWith<std::string>(std::string(format))),
+          FieldsAre("reason",
+                    VariantWith<std::string>(HasSubstr(std::string(reason))))));
+}
+
+void ExpectPcmFormat(const StreamInfo& stream, SampleFormat format,
+                     std::string_view codec) {
+  EXPECT_THAT(stream,
+              AllOf(Field(&StreamInfo::codec, CodecId::kPcm),
+                    Field(&StreamInfo::codec_string, std::string(codec)),
+                    Field(&StreamInfo::codec_config,
+                          Property(&SharedBytes::empty, true)),
+                    Field(&StreamInfo::format,
+                          VariantWith<AudioInfo>(AllOf(
+                              Field(&AudioInfo::channel_count, 2),
+                              Field(&AudioInfo::sample_rate, 8000),
+                              Field(&AudioInfo::sample_format, format))))));
+}
+
+void ExpectPcmSamples(const std::vector<EncodedSample>& samples,
+                      const std::vector<uint8_t>& frame) {
+  EXPECT_THAT(
+      samples,
+      Each(AllOf(Field(&EncodedSample::key_frame, true),
+                 Field(&EncodedSample::config_change, nullptr),
+                 Field(&EncodedSample::data,
+                       ResultOf(
+                           [width = frame.size()](const SharedBytes& data) {
+                             return data.size() % width;
+                           },
+                           0)))));
+  std::vector<uint8_t> delivered;
+  for (const EncodedSample& sample : samples) {
+    std::ranges::copy(sample.data.span(), std::back_inserter(delivered));
+  }
+  constexpr size_t kFrames = 32;
+  std::vector<uint8_t> expected;
+  expected.reserve(kFrames * frame.size());
+  for (size_t index = 0; index < kFrames; ++index) {
+    std::ranges::copy(frame, std::back_inserter(expected));
+  }
+  EXPECT_EQ(delivered, expected);
+}
+
 TEST(FfmpegFallbackProbeTest, RecognisesTheLongTailContainers) {
   const FfmpegFallbackProvider provider;
   struct Case {
@@ -527,6 +602,8 @@ TEST(FfmpegFallbackOpenTest, ReadsAnMp4ThroughTheMovDemuxer) {
 }
 
 TEST(FfmpegFallbackOpenTest, ReportsACodecWithoutAnIdAsUnknown) {
+  const auto log = std::make_shared<observability::CapturingSink>();
+  const observability::ScopedLogOutput capture(log);
   auto opened =
       Open(std::make_shared<MemorySource>(Fixture("mpeg4_part2.mp4")));
   ASSERT_NE(opened.demuxer, nullptr);
@@ -537,6 +614,89 @@ TEST(FfmpegFallbackOpenTest, ReportsACodecWithoutAnIdAsUnknown) {
   EXPECT_THAT(drained.samples.at(opened.info.streams.front().track_id),
               SizeIs(10));
   StopAndJoin(*opened.demuxer);
+  ExpectSkippedTrack(*log, 0, "video", "mpeg4", "unsupported codec");
+}
+
+TEST(FfmpegFallbackOpenTest, CanonicalisesEachPackedPcmLayoutFromMov) {
+  struct PcmCase {
+    SampleFormat format;
+    std::string_view codec;
+    std::vector<uint8_t> frame;
+  };
+  const PcmCase unsigned_8{
+      .format = SampleFormat::kU8, .codec = "pcm-u8", .frame = {0xc0, 0x60}};
+  const PcmCase signed_16{.format = SampleFormat::kS16,
+                          .codec = "pcm-s16",
+                          .frame = {0x00, 0x40, 0x00, 0xe0}};
+  const PcmCase signed_32{.format = SampleFormat::kS32,
+                          .codec = "pcm-s32",
+                          .frame = {0, 0, 0, 0x40, 0, 0, 0, 0xe0}};
+  const PcmCase float_32{.format = SampleFormat::kF32,
+                         .codec = "pcm-f32",
+                         .frame = {0, 0, 0, 0x3f, 0, 0, 0x80, 0xbe}};
+  const std::array expected{unsigned_8, unsigned_8, signed_16, signed_16,
+                            signed_32,  signed_32,  signed_32, signed_32,
+                            float_32,   float_32,   float_32,  float_32};
+  auto opened = Open(std::make_shared<MemorySource>(Fixture("lossless.mov")));
+  ASSERT_NE(opened.demuxer, nullptr);
+  ASSERT_THAT(opened.info.streams, SizeIs(expected.size() + 1));
+  const Drained drained = Drain(opened, 1, 16);
+  ASSERT_TRUE(drained.error.ok()) << drained.error;
+  for (size_t index = 0; index < expected.size(); ++index) {
+    SCOPED_TRACE(index);
+    const StreamInfo& stream = opened.info.streams.at(index);
+    const PcmCase& layout = expected.at(index);
+    const auto delivered = drained.samples.find(stream.track_id);
+    ASSERT_NE(delivered, drained.samples.end());
+    ExpectPcmFormat(stream, layout.format, layout.codec);
+    ExpectPcmSamples(delivered->second, layout.frame);
+  }
+  StopAndJoin(*opened.demuxer);
+}
+
+TEST(FfmpegFallbackOpenTest, ReportsAlacWithTheFullBoxPayload) {
+  auto opened = Open(std::make_shared<MemorySource>(Fixture("lossless.mov")));
+  ASSERT_NE(opened.demuxer, nullptr);
+  ASSERT_THAT(opened.info.streams, SizeIs(13));
+  const StreamInfo& alac = opened.info.streams.back();
+  ASSERT_EQ(alac.codec, CodecId::kAlac);
+  EXPECT_EQ(alac.codec_string, "alac");
+  ASSERT_THAT(alac.codec_config.span(), SizeIs(28));
+  EXPECT_TRUE(std::ranges::equal(alac.codec_config.span().first(4),
+                                 std::array<uint8_t, 4>{}));
+  const auto* audio = std::get_if<AudioInfo>(&alac.format);
+  ASSERT_NE(audio, nullptr);
+  EXPECT_EQ(audio->channel_count, 2);
+  EXPECT_EQ(audio->sample_rate, 8000);
+  Drained drained;
+  while (DrainTurn(opened, 1, 16, alac.track_id, drained)) {
+  }
+  ASSERT_TRUE(drained.error.ok()) << drained.error;
+  ASSERT_THAT(drained.samples.at(alac.track_id), SizeIs(1));
+  EXPECT_GT(drained.samples.at(alac.track_id).front().data.size(), 0);
+  StopAndJoin(*opened.demuxer);
+}
+
+TEST(FfmpegFallbackOpenTest, InvalidAlacConfigurationLeavesOtherTracks) {
+  constexpr std::array<uint8_t, 8> kAlacBox{0, 0, 0, 36, 'a', 'l', 'a', 'c'};
+  constexpr size_t kCompatibleVersionOffset = 16;
+  auto bytes = Fixture("lossless.mov");
+  const auto box = std::ranges::search(bytes, kAlacBox);
+  ASSERT_FALSE(box.empty());
+  const size_t version = static_cast<size_t>(box.begin() - bytes.begin()) +
+                         kCompatibleVersionOffset;
+  ASSERT_LT(version, bytes.size());
+  bytes.at(version) = 1;
+  const auto log = std::make_shared<observability::CapturingSink>();
+  const observability::ScopedLogOutput capture(log);
+  auto opened = Open(std::make_shared<MemorySource>(std::move(bytes)));
+  ASSERT_NE(opened.demuxer, nullptr);
+  ASSERT_THAT(opened.info.streams, SizeIs(12));
+  const Drained drained = Drain(opened, 1, 16);
+  ASSERT_TRUE(drained.error.ok()) << drained.error;
+  EXPECT_THAT(drained.samples, SizeIs(12));
+  StopAndJoin(*opened.demuxer);
+  ExpectSkippedTrack(*log, 12, "audio", "alac", "compatible version");
 }
 
 std::vector<uint8_t> WithTrackMatrix(std::vector<uint8_t> bytes,

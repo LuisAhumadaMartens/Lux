@@ -185,6 +185,8 @@ absl::StatusOr<MkvAudio> ParseAudio(EbmlBytes payload) {
       if (audio.channels == 0 || audio.channels > kMaxChannels) {
         return codec::Corrupt("audio channel count is out of range");
       }
+    } else if (element.id == kIdBitDepth) {
+      audio.bit_depth = ReadEbmlUnsigned(element.payload).value_or(0);
     }
   }
   return audio;

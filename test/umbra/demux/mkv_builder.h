@@ -79,6 +79,7 @@ struct MkvTrackSpec {
   std::string language;
   std::string codec_id;
   std::optional<uint64_t> track_type;
+  std::optional<uint64_t> bit_depth;
 };
 
 struct MkvFileSpec {
