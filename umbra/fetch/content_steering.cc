@@ -74,7 +74,8 @@ absl::StatusOr<PathwayClone> ParseClone(const base::JsonValue& entry) {
   auto base = StringMember(clone_fields, "BASE-ID", true);
   auto id = StringMember(clone_fields, "ID", true);
   const base::JsonValue* replacement = Member(clone_fields, "URI-REPLACEMENT");
-  if (!base.ok() || !id.ok() || replacement == nullptr ||
+  if (!base.ok() || !id.ok() || id->find('\n') != std::string::npos ||
+      replacement == nullptr ||
       !std::holds_alternative<base::JsonValue::Object>(replacement->value)) {
     return absl::InvalidArgumentError("invalid steering pathway clone");
   }

@@ -893,7 +893,6 @@ class PresentationRecovery final : public fetch::RedundancyProvider,
       const manifest::HlsTrackExtension& primary,
       const std::shared_ptr<const manifest::Track>& primary_track) const {
     std::vector<fetch::RedundantSource> sources;
-    std::vector<std::string> unnamed;
     if (primary_track->type() == penumbra::StreamType::kAudio) {
       sources.push_back({.pathway_id = primary.pathway_id.value_or(""),
                          .track = primary_track,
@@ -901,6 +900,8 @@ class PresentationRecovery final : public fetch::RedundancyProvider,
       AddClones(primary_track, primary, sources);
       return sources;
     }
+    std::vector<std::shared_ptr<const manifest::Track>> variants;
+    UnnamedCopies unnamed;
     for (const auto& period : model_->periods) {
       for (const auto& set : period->switching_sets) {
         for (const auto& track : set->tracks) {
@@ -909,30 +910,44 @@ class PresentationRecovery final : public fetch::RedundancyProvider,
           if (!IsHlsRedundant(primary, *track, extension, *primary_track)) {
             continue;
           }
-          sources.push_back({.pathway_id = extension->pathway_id.has_value()
-                                               ? *extension->pathway_id
-                                               : CopyPathway(unnamed, *track),
-                             .track = track,
-                             .base_url = base_url_,
-                             .cloned = false});
-          AddClones(track, *extension, sources);
+          variants.push_back(track);
+          if (!extension->pathway_id.has_value()) {
+            const auto [host, playlist] = HostAndPlaylist(*track);
+            unnamed[host].insert(playlist);
+          }
         }
       }
+    }
+    for (const auto& track : variants) {
+      const auto& extension =
+          std::get<manifest::HlsTrackExtension>(track->extension);
+      sources.push_back({.pathway_id = extension.pathway_id.has_value()
+                                           ? *extension.pathway_id
+                                           : UnnamedPathway(unnamed, *track),
+                         .track = track,
+                         .base_url = base_url_,
+                         .cloned = false});
+      AddClones(track, extension, sources);
     }
     return sources;
   }
 
-  [[nodiscard]] static std::string CopyPathway(std::vector<std::string>& copies,
-                                               const manifest::Track& track) {
+  using UnnamedCopies = std::map<std::string, std::set<std::string>>;
+
+  [[nodiscard]] static std::pair<std::string, std::string> HostAndPlaylist(
+      const manifest::Track& track) {
     const auto& location = track.segments.Location();
-    const std::string key =
-        location.has_value() ? location->uri : std::string(track.id.Value());
-    auto found = std::ranges::find(copies, key);
-    if (found == copies.end()) {
-      found = copies.insert(found, key);
+    if (!location.has_value()) {
+      const std::string id(track.id.Value());
+      return {id, id};
     }
-    std::string pathway(static_cast<size_t>(found - copies.begin()) + 1, '.');
-    return pathway;
+    return {fetch::RecoveryLadder::OriginOf(location->uri), location->uri};
+  }
+
+  [[nodiscard]] static std::string UnnamedPathway(
+      const UnnamedCopies& copies, const manifest::Track& track) {
+    const auto [host, playlist] = HostAndPlaylist(track);
+    return absl::StrCat("\n", copies.at(host).size() == 1 ? host : playlist);
   }
 
   void AddClones(const std::shared_ptr<const manifest::Track>& track,

@@ -11033,118 +11033,129 @@ TEST(AdaptiveSourceTest, Primary503ContinuesOnRedundantHlsVariant) {
   EXPECT_FALSE(sink->error.has_value());
 }
 
-TEST(AdaptiveSourceTest, Primary503WalksRedundantCopiesWithoutPathwayIds) {
-  base::TestTaskEnvironment environment;
-  AdaptiveSourceConfig config = MakeConfig(environment);
-  manifest::Presentation presentation = *config.presentation;
-  presentation.protocol = manifest::Protocol::kHls;
-  manifest::SwitchingSet set;
-  set.id = manifest::SwitchingSetId("video");
-  set.type = penumbra::StreamType::kVideo;
-  set.tracks.push_back(MakeHlsTrack(
-      "first", "https://primary.example/segment.ts", std::nullopt));
-  set.tracks.push_back(MakeHlsTrack(
-      "second", "https://primary.example/backup.ts", std::nullopt));
-  set.tracks.push_back(MakeHlsTrack(
-      "third", "https://alternative.example/segment.ts", std::nullopt));
-  manifest::Period period;
-  period.id = manifest::PeriodId("period");
-  period.start = penumbra::MediaTime::Zero();
-  period.duration = presentation.duration;
-  period.switching_sets.push_back(manifest::Freeze(std::move(set)));
-  presentation.periods.clear();
-  presentation.periods.push_back(manifest::Freeze(std::move(period)));
-  config.presentation =
-      std::make_shared<const manifest::Presentation>(std::move(presentation));
-  config.recovery.backoff.max_attempts = 0;
+std::shared_ptr<const manifest::Track> MakeUnnamedHlsTrack(
+    std::string id, const std::string& directory,
+    const std::string& stable_variant_id = "stable-variant") {
+  manifest::Track track =
+      *MakeHlsTrack(std::move(id), directory + "segment.ts", std::nullopt);
+  manifest::IndexLocation location;
+  location.uri = directory + "video.m3u8";
+  track.segments = manifest::SegmentIndexProvider::Deferred(std::move(location))
+                       .WithIndex(track.segments.SharedIndex());
+  std::get<manifest::HlsTrackExtension>(track.extension).stable_variant_id =
+      stable_variant_id;
+  return manifest::Freeze(std::move(track));
+}
 
-  auto transport = std::make_shared<RoutedTransport>();
-  transport->primary = std::make_shared<penumbra::test::FakeHttpTransport>();
-  transport->alternative =
-      std::make_shared<penumbra::test::FakeHttpTransport>();
-  penumbra::test::HttpScript failed;
-  failed.status = 503;
-  ASSERT_TRUE(transport->primary->SetScript(std::move(failed)).ok());
-  ASSERT_TRUE(
-      transport->alternative->SetScript(penumbra::test::HttpScript{}).ok());
-  config.transport = transport;
-  auto runner = config.runner;
-  auto created = AdaptiveSource::Create(std::move(config));
-  ASSERT_TRUE(created.ok()) << created.status();
-  auto source = std::move(*created);
-  auto sink = std::make_shared<RecordingSink>();
-  runner->PostTask([&source, sink] { source->Open(sink); });
-  environment.RunUntilIdle();
-  for (int attempt = 0; attempt < 2; ++attempt) {
-    transport->primary->Pump();
+struct FailingPrimarySource {
+  explicit FailingPrimarySource(
+      std::vector<std::shared_ptr<const manifest::Track>> tracks) {
+    AdaptiveSourceConfig config = MakeConfig(environment);
+    manifest::Presentation presentation = *config.presentation;
+    presentation.protocol = manifest::Protocol::kHls;
+    manifest::SwitchingSet set;
+    set.id = manifest::SwitchingSetId("video");
+    set.type = penumbra::StreamType::kVideo;
+    set.tracks = std::move(tracks);
+    manifest::Period period;
+    period.id = manifest::PeriodId("period");
+    period.start = penumbra::MediaTime::Zero();
+    period.duration = presentation.duration;
+    period.switching_sets.push_back(manifest::Freeze(std::move(set)));
+    presentation.periods.clear();
+    presentation.periods.push_back(manifest::Freeze(std::move(period)));
+    config.presentation =
+        std::make_shared<const manifest::Presentation>(std::move(presentation));
+    config.recovery.backoff.max_attempts = 0;
+
+    transport->primary = std::make_shared<penumbra::test::FakeHttpTransport>();
+    transport->alternative =
+        std::make_shared<penumbra::test::FakeHttpTransport>();
+    penumbra::test::HttpScript failed;
+    failed.status = 503;
+    EXPECT_TRUE(transport->primary->SetScript(std::move(failed)).ok());
+    EXPECT_TRUE(
+        transport->alternative->SetScript(penumbra::test::HttpScript{}).ok());
+    config.transport = transport;
+    runner = config.runner;
+    auto created = AdaptiveSource::Create(std::move(config));
+    EXPECT_TRUE(created.ok()) << created.status();
+    source = std::move(*created);
+    runner->PostTask([this] { source->Open(sink); });
     environment.RunUntilIdle();
   }
 
-  EXPECT_EQ(transport->urls, (std::vector<std::string>{
-                                 "https://primary.example/segment.ts",
-                                 "https://primary.example/backup.ts",
-                                 "https://alternative.example/segment.ts"}));
-  EXPECT_FALSE(sink->error.has_value());
+  void FailPrimary(int times) {
+    for (int attempt = 0; attempt < times; ++attempt) {
+      transport->primary->Pump();
+      environment.RunUntilIdle();
+    }
+  }
+
+  base::TestTaskEnvironment environment;
+  std::shared_ptr<RoutedTransport> transport =
+      std::make_shared<RoutedTransport>();
+  std::shared_ptr<RecordingSink> sink = std::make_shared<RecordingSink>();
+  std::shared_ptr<base::SequencedTaskRunner> runner;
+  std::shared_ptr<AdaptiveSource> source;
+};
+
+TEST(AdaptiveSourceTest, Primary503WalksRedundantCopiesWithoutPathwayIds) {
+  FailingPrimarySource fixture(
+      {MakeUnnamedHlsTrack("first", "https://primary.example/a/"),
+       MakeUnnamedHlsTrack("second", "https://primary.example/b/"),
+       MakeUnnamedHlsTrack("third", "https://alternative.example/")});
+  fixture.FailPrimary(2);
+
+  EXPECT_EQ(
+      fixture.transport->urls,
+      (std::vector<std::string>{"https://primary.example/a/segment.ts",
+                                "https://primary.example/b/segment.ts",
+                                "https://alternative.example/segment.ts"}));
+  EXPECT_FALSE(fixture.sink->error.has_value());
 }
 
 TEST(AdaptiveSourceTest, Primary503SkipsACopyOfTheSamePlaylist) {
-  base::TestTaskEnvironment environment;
-  AdaptiveSourceConfig config = MakeConfig(environment);
-  manifest::Presentation presentation = *config.presentation;
-  presentation.protocol = manifest::Protocol::kHls;
-  manifest::SwitchingSet set;
-  set.id = manifest::SwitchingSetId("video");
-  set.type = penumbra::StreamType::kVideo;
-  const auto listed = [](const std::string& id, const std::string& origin) {
-    manifest::Track track =
-        *MakeHlsTrack(id, origin + "segment.ts", std::nullopt);
-    manifest::IndexLocation location;
-    location.uri = origin + "video.m3u8";
-    track.segments =
-        manifest::SegmentIndexProvider::Deferred(std::move(location))
-            .WithIndex(track.segments.SharedIndex());
-    return manifest::Freeze(std::move(track));
-  };
-  set.tracks.push_back(listed("first", "https://primary.example/"));
-  set.tracks.push_back(listed("again", "https://primary.example/"));
-  set.tracks.push_back(listed("backup", "https://alternative.example/"));
-  manifest::Period period;
-  period.id = manifest::PeriodId("period");
-  period.start = penumbra::MediaTime::Zero();
-  period.duration = presentation.duration;
-  period.switching_sets.push_back(manifest::Freeze(std::move(set)));
-  presentation.periods.clear();
-  presentation.periods.push_back(manifest::Freeze(std::move(period)));
-  config.presentation =
-      std::make_shared<const manifest::Presentation>(std::move(presentation));
-  config.recovery.backoff.max_attempts = 0;
+  FailingPrimarySource fixture(
+      {MakeUnnamedHlsTrack("first", "https://primary.example/"),
+       MakeUnnamedHlsTrack("again", "https://primary.example/"),
+       MakeUnnamedHlsTrack("backup", "https://alternative.example/")});
+  fixture.FailPrimary(2);
 
-  auto transport = std::make_shared<RoutedTransport>();
-  transport->primary = std::make_shared<penumbra::test::FakeHttpTransport>();
-  transport->alternative =
-      std::make_shared<penumbra::test::FakeHttpTransport>();
-  penumbra::test::HttpScript failed;
-  failed.status = 503;
-  ASSERT_TRUE(transport->primary->SetScript(std::move(failed)).ok());
-  ASSERT_TRUE(
-      transport->alternative->SetScript(penumbra::test::HttpScript{}).ok());
-  config.transport = transport;
-  auto runner = config.runner;
-  auto created = AdaptiveSource::Create(std::move(config));
-  ASSERT_TRUE(created.ok()) << created.status();
-  auto source = std::move(*created);
-  auto sink = std::make_shared<RecordingSink>();
-  runner->PostTask([&source, sink] { source->Open(sink); });
-  environment.RunUntilIdle();
-  for (int attempt = 0; attempt < 2; ++attempt) {
-    transport->primary->Pump();
-    environment.RunUntilIdle();
-  }
+  EXPECT_EQ(
+      fixture.transport->urls,
+      (std::vector<std::string>{"https://primary.example/segment.ts",
+                                "https://alternative.example/segment.ts"}));
+  EXPECT_FALSE(fixture.sink->error.has_value());
+}
 
-  EXPECT_EQ(transport->urls, (std::vector<std::string>{
-                                 "https://primary.example/segment.ts",
-                                 "https://alternative.example/segment.ts"}));
-  EXPECT_FALSE(sink->error.has_value());
+TEST(AdaptiveSourceTest,
+     FailedHostStaysExcludedInADifferentlyOrderedRendition) {
+  FailingPrimarySource fixture(
+      {MakeUnnamedHlsTrack("low-first", "https://primary.example/low/", "low"),
+       MakeUnnamedHlsTrack("low-second", "https://alternative.example/low/",
+                           "low"),
+       MakeUnnamedHlsTrack("high-first", "https://alternative.example/high/",
+                           "high"),
+       MakeUnnamedHlsTrack("high-second", "https://primary.example/high/",
+                           "high")});
+  fixture.FailPrimary(1);
+  fixture.runner->PostTask([&fixture] {
+    EXPECT_TRUE(fixture.source
+                    ->SelectRendition(fetch::StreamKind::kVideo,
+                                      manifest::TrackId("high-first"))
+                    .ok());
+    fixture.source->Seek(2, penumbra::MediaTime::Zero());
+    fixture.source->RequestSamples(2, 1, std::numeric_limits<size_t>::max());
+  });
+  fixture.environment.RunUntilIdle();
+
+  EXPECT_EQ(fixture.transport->urls,
+            (std::vector<std::string>{
+                "https://primary.example/low/segment.ts",
+                "https://alternative.example/low/segment.ts",
+                "https://alternative.example/high/segment.ts"}));
+  EXPECT_FALSE(fixture.sink->error.has_value());
 }
 
 TEST(AdaptiveSourceTest, HlsAudioSelectionDoesNotSubstituteAnotherLanguage) {

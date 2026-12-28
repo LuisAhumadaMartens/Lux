@@ -27,7 +27,7 @@
 #include "penumbra/interface/shared_bytes.h"
 #include "player_fixture.h"
 #include "umbra/base/url_redactor.h"
-#include "umbra/manifest/dash_mpd_parser.h"
+#include "umbra/manifest/dash_limits.h"
 #include "umbra/player/events.h"
 #include "umbra/player/media_error.h"
 #include "umbra/player/player.h"
@@ -320,6 +320,9 @@ class HostFailoverPlayerTest : public PlayerFixture {
       Turn();
     }
     ASSERT_NE(Fake(), nullptr) << ErrorText();
+    Do([this, &current_time] { current_time = player_->current_time(); });
+    Dispatch();
+    EXPECT_GT(current_time, failure_time);
     PortState(penumbra::PlayerState::kEndOfStream);
     Turn();
 
@@ -373,6 +376,18 @@ TEST_F(HostFailoverPlayerTest, HlsPlaysToTheEndOnTheRedundantVariant) {
                    "https://alternate.example/video_low/index.m3u8" &&
                delivery.status == 200;
       }));
+}
+
+TEST_F(HostFailoverPlayerTest, HlsDeclaredDotPathwayIsNotTheUnnamedPrimary) {
+  std::string multivariant(kHlsMultivariant);
+  constexpr std::string_view kAlternateUri =
+      "\nhttps://alternate.example/video_low/index.m3u8";
+  const std::size_t at = multivariant.find(kAlternateUri);
+  ASSERT_NE(at, std::string::npos);
+  multivariant.insert(at, ",PATHWAY-ID=\".\"");
+  ASSERT_NO_FATAL_FAILURE(
+      Load("https://primary.example/master.m3u8", multivariant));
+  ASSERT_NO_FATAL_FAILURE(ExpectPlaybackSurvivesPrimaryFailure());
 }
 
 TEST_F(HostFailoverPlayerTest, DashPlaysToTheEndOnTheAlternativeBaseUrl) {

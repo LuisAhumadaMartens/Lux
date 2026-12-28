@@ -207,6 +207,7 @@ class RecoveryLadder final
   [[nodiscard]] bool IsPathwayExcluded(const std::string& pathway_id) const;
   [[nodiscard]] std::string CurrentPathway(StreamKind kind) const;
   [[nodiscard]] int Attempts(StreamKind kind) const;
+  [[nodiscard]] static std::string OriginOf(const std::string& url);
 
  private:
   struct StreamState {
@@ -249,7 +250,6 @@ class RecoveryLadder final
                                     const RedundantSource& source) const;
   [[nodiscard]] static std::string PairKey(const std::string& pathway,
                                            const manifest::TrackId& track);
-  [[nodiscard]] static std::string OriginOf(const std::string& url);
   [[nodiscard]] static StreamSelection SelectionFor(
       const StreamState& state, const RedundantSource& source);
   [[nodiscard]] base::TimeTicks Now() const;
