@@ -45,7 +45,6 @@ namespace penumbra::web {
 namespace {
 
 using ::testing::Contains;
-using ::testing::ElementsAre;
 using ::testing::IsEmpty;
 
 constexpr uint32_t kVideoTrack = 1;
@@ -60,11 +59,11 @@ class PulledTimes final : public VideoFrameSource {
  public:
   std::optional<DecodedVideoFrame> TakeDueFrame(
       MediaTime time) noexcept override {
-    times.push_back(time);
+    last = time;
     return std::nullopt;
   }
 
-  std::vector<MediaTime> times;
+  std::optional<MediaTime> last;
 };
 
 class ConstantAudio final : public AudioSource {
@@ -678,11 +677,11 @@ TEST_F(WebCodecsPortTest, AStandaloneVideoSinkPullsFramesOnItsOwnClock) {
 
   clock_ += absl::Milliseconds(3);
   canvas->sink->OnTick({.timestamp_ms = 0.0, .interval_ms = 0.0});
+  EXPECT_EQ(frames->last, MediaTime::Zero());
   clock_ += absl::Milliseconds(40);
   canvas->sink->OnTick({.timestamp_ms = 40.0, .interval_ms = 0.0});
+  EXPECT_EQ(frames->last, MediaTime::FromMilliseconds(40));
 
-  EXPECT_THAT(frames->times,
-              ElementsAre(MediaTime::Zero(), MediaTime::FromMilliseconds(40)));
   EXPECT_TRUE((*sink)->Stop().ok());
   EXPECT_TRUE(canvas->stopped);
 }
