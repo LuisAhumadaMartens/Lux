@@ -1111,6 +1111,34 @@ test("a failed upload drops its cached sample and releases a tainted sampling ca
   assert.equal(renderer.sample(1, null, options), false);
 });
 
+test("a fresh sample sequence discards an obsolete staging canvas", () => {
+  const { canvas, gl } = makeEffectGl();
+  const renderer = new AmbientRenderer(canvas);
+  const stages = [];
+  canvas.ownerDocument = {
+    createElement() {
+      const stage = { getContext: () => ({ canvas: stage, clearRect() {}, drawImage() {} }) };
+      stages.push(stage);
+      return stage;
+    },
+  };
+  const video = { videoWidth: 1920, videoHeight: 1080 };
+  const working = { width: 256, height: 144 };
+  const options = { working, crop: { x: 0, y: 0, width: 1, height: 1 }, radius: { x: 0, y: 0 } };
+  const uploads = [];
+  gl.texImage2D = (...args) => {
+    if (args.length !== 6) return;
+    const image = args.at(-1);
+    if (image === stages[0]) throw new DOMException("canvas is tainted", "SecurityError");
+    uploads.push(image);
+  };
+  assert.equal(renderer.sample(0, video, options), true);
+  assert.equal(renderer.sample(0, video, { ...options, startsSequence: true }), true);
+  assert.equal(renderer.composite({ working, under: null, over: 0, overOpacity: 1 }), true);
+  assert.equal(stages.length, 2);
+  assert.deepEqual(uploads, [stages[1]]);
+});
+
 function sigmas(state) {
   return state.calls.filter(([name, location]) => name === "uniform1f" && location.name === "sigma")
     .map(([, , value]) => value);

@@ -515,8 +515,13 @@ export class AmbientRenderer {
   }
 
   sample(slot, source, options) {
-    if (!this.available || !this.#flush()) return false;
+    if (!this.available) return false;
     const resources = this.#resources;
+    if (options.startsSequence && resources.pending !== null) {
+      resources.pending = null;
+      this.#samplingContext = null;
+    }
+    if (!this.#flush()) return false;
     if (source === null) return resources.uploaded && this.#render(slot, options);
     resources.uploaded = false;
     let image;
@@ -1174,6 +1179,7 @@ export class AmbientFill {
         radius: ambientBlurRadius(box, plan.working, this.#config.stack.blur),
         operations: this.#config.stack.operations,
         effect: this.#config.effect,
+        startsSequence: plan.under === null,
       });
       if (!sampled) {
         this.#schedule.disable();
