@@ -23,6 +23,7 @@ def needs_for(required, full, paths, **flags):
     outputs.update(flags)
     outputs["full_ci"] = full
     outputs.setdefault("desktop_pressure", "false")
+    outputs.setdefault("windows_freetype", "false")
     needs["changes"]["outputs"] = outputs
     return needs
 
@@ -89,7 +90,7 @@ class RequiredJobsTest(unittest.TestCase):
         self.assertIn("av_sync", validation_error(needs, "pull_request"))
 
     def test_invalid_policy_or_classification_fails_closed(self):
-        for flag in ("full_ci", "desktop_pressure", *FLAGS):
+        for flag in ("full_ci", "desktop_pressure", "windows_freetype", *FLAGS):
             for invalid in ("", "yes", None):
                 with self.subTest(flag=flag, invalid=invalid):
                     needs = needs_for(ALWAYS | CHEAP, "false", "true")
@@ -119,14 +120,16 @@ class RequiredJobsTest(unittest.TestCase):
                     needs["windows"]["result"] = result
                     self.assertIn("windows", validation_error(needs, event))
 
-    def test_pressure_reader_requires_windows_on_a_staging_pull_request(self):
-        needs = needs_for(ALWAYS | CHEAP | REDUCED | WASM | {"windows"}, "false", "true",
-                          desktop_pressure="true")
-        self.assertEqual(validation_error(needs, "pull_request"), "")
-        for result in ("failure", "skipped", "cancelled"):
-            with self.subTest(result=result):
-                needs["windows"]["result"] = result
-                self.assertIn("windows", validation_error(needs, "pull_request"))
+    def test_windows_checks_required_for_pressure_reader_and_freetype(self):
+        required = ALWAYS | CHEAP | REDUCED | WASM | {"windows"}
+        for flag in ("desktop_pressure", "windows_freetype"):
+            needs = needs_for(required, "false", "true", **{flag: "true"})
+            with self.subTest(flag=flag):
+                self.assertEqual(validation_error(needs, "pull_request"), "")
+            for result in ("failure", "skipped", "cancelled"):
+                with self.subTest(flag=flag, result=result):
+                    needs["windows"]["result"] = result
+                    self.assertIn("windows", validation_error(needs, "pull_request"))
 
     def test_failure_shared_with_main_does_not_block_a_pull_request(self):
         needs = needs_for(ALWAYS | CHEAP | FULL | WASM, "true", "true")

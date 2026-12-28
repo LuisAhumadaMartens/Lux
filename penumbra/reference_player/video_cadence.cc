@@ -154,7 +154,8 @@ std::optional<DisplayResampleFit> FitDisplayResample(
   for (uint32_t frames = 1; frames <= kMaximumCadenceFrames; ++frames) {
     const double exact = refresh_rate * frames / content_rate;
     const auto refreshes = static_cast<int64_t>(std::llround(exact));
-    if (refreshes <= 0 || refreshes > std::numeric_limits<uint32_t>::max()) {
+    if (refreshes <= 0 ||
+        std::cmp_greater(refreshes, std::numeric_limits<uint32_t>::max())) {
       continue;
     }
     const double ratio = exact / static_cast<double>(refreshes);

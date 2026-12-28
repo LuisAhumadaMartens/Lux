@@ -368,6 +368,11 @@ class RecordingSink : public SampleSink {
     ++starvation_polls;
     return ticket == position_ticket && std::exchange(starved, false);
   }
+  [[nodiscard]] std::optional<std::uint64_t> EffectiveByteBudget(
+      penumbra::StreamType type) override {
+    return type == penumbra::StreamType::kAudio ? audio_byte_budget
+                                                : std::nullopt;
+  }
   void OnOpened(SourceDescription value) override {
     description = std::move(value);
     opened = true;
@@ -454,6 +459,7 @@ class RecordingSink : public SampleSink {
 
   std::vector<Delivery> delivered;
   std::optional<penumbra::MediaTime> position;
+  std::optional<std::uint64_t> audio_byte_budget;
   std::optional<double> rate;
   bool starved = false;
   int starvation_polls = 0;
@@ -4185,8 +4191,10 @@ class MetadataTimes final : public ProgressiveTextObserver {
   }
   void OnTextSample(penumbra::StreamInfo stream,
                     penumbra::EncodedSample sample) override {
-    static_cast<void>(stream);
     static_cast<void>(sample);
+    const std::span<const std::uint8_t> config(stream.codec_config.data(),
+                                               stream.codec_config.size());
+    text_configs.emplace_back(config.begin(), config.end());
   }
   void OnMetadataStream(const demux::MetadataStreamInfo& stream) override {
     static_cast<void>(stream);
@@ -4200,6 +4208,7 @@ class MetadataTimes final : public ProgressiveTextObserver {
   }
 
   std::vector<std::int64_t> times_us;
+  std::vector<std::vector<std::uint8_t>> text_configs;
 };
 
 struct Fmp4Playback {
@@ -4212,7 +4221,8 @@ Fmp4Playback PlayHlsFmp4WithEditedVideo(
     std::optional<std::int64_t> late_start_ticks = std::nullopt,
     std::int64_t shared_delay_ms = 0,
     std::shared_ptr<ProgressiveTextObserver> observer = nullptr,
-    int metadata_count = 1) {
+    int metadata_count = 1,
+    std::optional<demux::test::TrackSpec> text = std::nullopt) {
   demux::test::TrackSpec video;
   video.id = 1;
   video.timescale = 30000;
@@ -4239,6 +4249,9 @@ Fmp4Playback PlayHlsFmp4WithEditedVideo(
     spec.tfdt_override[0] = *late_start_ticks;
   }
   spec.tracks = {video, audio};
+  if (text.has_value()) {
+    spec.tracks.push_back(*std::move(text));
+  }
   spec.fragments = 1;
   spec.samples_per_fragment = 8;
   if (observer != nullptr) {
@@ -4350,6 +4363,28 @@ TEST(AdaptiveSourceTest, HlsFmp4MetadataAheadOfTheFirstSampleIsRebasedWithIt) {
       manifest::PresentationType::kStatic, 30000 * 100, 0, observer);
   ASSERT_EQ(played.video.size(), 8U);
   EXPECT_EQ(observer->times_us, std::vector<std::int64_t>{0});
+}
+
+TEST(AdaptiveSourceTest, HlsFmp4TextSamplesFollowAChangedSampleDescription) {
+  demux::test::TrackSpec text;
+  text.id = 3;
+  text.codec = demux::test::TestCodec::kWvtt;
+  text.more_sample_entries = {demux::test::WvttSampleEntry(
+      "WEBVTT\n\nSTYLE\n::cue { color: lime; }\n")};
+  text.tfhd_description = 2;
+  for (size_t index = 0; index < 8; ++index) {
+    text.samples.push_back(demux::test::MakeSample(8, 23, 0, true));
+  }
+  auto observer = std::make_shared<MetadataTimes>();
+
+  PlayHlsFmp4WithEditedVideo(manifest::PresentationType::kStatic, std::nullopt,
+                             0, observer, 1, text);
+
+  ASSERT_EQ(observer->text_configs.size(), 8U);
+  for (const std::vector<std::uint8_t>& config : observer->text_configs) {
+    const std::string bytes(config.begin(), config.end());
+    EXPECT_NE(bytes.find("color: lime"), std::string::npos);
+  }
 }
 
 TEST(AdaptiveSourceTest, HlsFmp4MetadataBeyondTheHoldLimitIsDropped) {
@@ -4721,6 +4756,30 @@ TEST(AdaptiveSourceTest, HlsTransportStreamDeliversItsMuxedAudioAndEndsIt) {
   EXPECT_GT(video_samples, 0);
   EXPECT_GT(std::ranges::count(fixture.sink->ended_tracks, 1U), 0);
   EXPECT_GT(std::ranges::count(fixture.sink->ended_tracks, 2U), 0);
+  EXPECT_FALSE(fixture.sink->error.has_value());
+  fixture.Close();
+}
+
+TEST(AdaptiveSourceTest, MuxedFetchWaitsForAudioWhileQueuedVideoIsDelivered) {
+  HlsSeekFixture fixture;
+  fixture.sink->audio_byte_budget = 1;
+  ASSERT_NO_FATAL_FAILURE(
+      fixture.Start({0, 1}, {"h264_aac.ts", "h264_aac_rebased.ts"}));
+  const std::vector<std::string> first_url{"https://cdn.example/part0.ts"};
+  ASSERT_EQ(fixture.transport->urls, first_url);
+
+  fixture.Request(1);
+  EXPECT_EQ(std::ranges::count(fixture.sink->sample_track_ids, 1U), 50);
+  EXPECT_EQ(fixture.transport->urls, first_url);
+
+  fixture.RequestTrack(1, 2);
+  EXPECT_EQ(fixture.transport->urls,
+            (std::vector<std::string>{"https://cdn.example/part0.ts",
+                                      "https://cdn.example/part1.ts"}));
+  EXPECT_EQ(std::ranges::count(fixture.sink->sample_track_ids, 1U), 100);
+  EXPECT_GT(std::ranges::count(fixture.sink->sample_track_ids, 2U), 0);
+  EXPECT_TRUE(std::ranges::is_permutation(fixture.sink->ended_tracks,
+                                          std::array{1U, 2U}));
   EXPECT_FALSE(fixture.sink->error.has_value());
   fixture.Close();
 }
@@ -15087,17 +15146,21 @@ TEST(AdaptiveSourceRestartTest, AudioOnlyVariantRoutesOneEmbeddedStream) {
                       writer.Pes(0x102, demux::test::AdtsFrames(3, 64), pes)));
 
   RestartFixture fixture;
+  fixture.sink->audio_byte_budget = 1;
   fixture.transport->Add("https://cdn.example/audio.m3u8",
                          ToBytes("#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXTINF:1,"
-                                 "\naudio.ts\n#EXT-X-ENDLIST\n"));
-  fixture.transport->Add("https://cdn.example/audio.ts", std::move(segment));
+                                 "\naudio.ts\n#EXT-X-DISCONTINUITY\n"
+                                 "#EXTINF:1,\nsecond.ts\n#EXT-X-ENDLIST\n"));
+  fixture.transport->Add("https://cdn.example/audio.ts", segment);
+  fixture.transport->Add("https://cdn.example/second.ts", std::move(segment));
   ASSERT_TRUE(fixture.Open(std::move(*presentation), url));
   ASSERT_TRUE(fixture.ReleaseUntilOpened());
   ASSERT_EQ(fixture.sink->description.audio_tracks.size(), 1U);
   EXPECT_EQ(fixture.sink->description.audio_tracks.front().id,
             manifest::HlsEmbeddedAudioTrackId("g").Value());
-  fixture.Request(2, std::numeric_limits<size_t>::max());
-  fixture.ReleaseAll();
+  EXPECT_TRUE(fixture.transport->NextUrl().empty());
+  fixture.Request(2, 3);
+  EXPECT_EQ(fixture.transport->NextUrl(), "https://cdn.example/second.ts");
   const auto samples = fixture.Take(2);
   ASSERT_EQ(samples.size(), 3U);
   std::vector<uint8_t> delivered;
@@ -15106,6 +15169,10 @@ TEST(AdaptiveSourceRestartTest, AudioOnlyVariantRoutesOneEmbeddedStream) {
     delivered.insert(delivered.end(), bytes.begin(), bytes.end());
   }
   EXPECT_EQ(delivered, first_stream);
+  fixture.Request(2, 3);
+  fixture.ReleaseAll();
+  EXPECT_EQ(fixture.Take(2).size(), 3U);
+  EXPECT_EQ(fixture.sink->ended_tracks, std::vector{2U});
 }
 
 TEST(AdaptiveSourceRestartTest,
