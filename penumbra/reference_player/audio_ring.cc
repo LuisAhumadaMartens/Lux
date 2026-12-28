@@ -21,6 +21,7 @@ namespace {
 
 constexpr int64_t kUnknownSegmentTime = std::numeric_limits<int64_t>::min();
 constexpr int32_t kFadeMilliseconds = 5;
+constexpr double kRateChangeTolerance = 1e-3;
 
 static_assert(std::atomic<int64_t>::is_always_lock_free);
 static_assert(std::atomic<uint64_t>::is_always_lock_free);
@@ -103,10 +104,9 @@ int64_t AudioRing::NowMicros() const noexcept {
 }
 
 AudioRing::Located AudioRing::Locate(int64_t frame) noexcept {
-  Located located;
   const uint64_t segment_head = segment_head_.load(std::memory_order_acquire);
   if (segment_head == 0) {
-    return located;
+    return {};
   }
   const uint64_t oldest =
       segment_head > kSegmentSlots ? segment_head - kSegmentSlots + 1 : 0;
@@ -117,6 +117,13 @@ AudioRing::Located AudioRing::Locate(int64_t frame) noexcept {
     ++index;
   }
   segment_hint_ = index;
+  Located located = SegmentAt(index);
+  located.valid = located.valid && located.start_frame <= frame;
+  return located;
+}
+
+AudioRing::Located AudioRing::SegmentAt(uint64_t index) const noexcept {
+  Located located;
   const Segment& segment = segments_[index % kSegmentSlots];
   located.index = index;
   located.start_frame = segment.start_frame.load(std::memory_order_relaxed);
@@ -126,8 +133,40 @@ AudioRing::Located AudioRing::Locate(int64_t frame) noexcept {
   located.ticket = segment.ticket.load(std::memory_order_relaxed);
   located.silence = segment.silence.load(std::memory_order_relaxed);
   const uint64_t after = segment_head_.load(std::memory_order_acquire);
-  located.valid = after - index < kSegmentSlots && located.start_frame <= frame;
+  located.valid = index < after && after - index < kSegmentSlots;
   return located;
+}
+
+AudioRing::Located AudioRing::LastRateRun(const Located& first,
+                                          int64_t end) const noexcept {
+  Located run = first;
+  if (!first.valid) {
+    return run;
+  }
+  const uint64_t segment_head = segment_head_.load(std::memory_order_acquire);
+  double previous_rate = RateOf(first);
+  for (uint64_t index = first.index + 1; index < segment_head; ++index) {
+    const Located segment = SegmentAt(index);
+    if (!segment.valid || segment.start_frame >= end) {
+      break;
+    }
+    const double rate = RateOf(segment);
+    if (std::fabs(rate - previous_rate) >
+        kRateChangeTolerance * std::max(rate, previous_rate)) {
+      run = segment;
+    }
+    previous_rate = rate;
+  }
+  return run;
+}
+
+double AudioRing::RateOf(const Located& located) const noexcept {
+  if (!located.valid || sample_rate_ <= 0) {
+    return 0.0;
+  }
+  const double rate = located.microseconds_per_frame *
+                      static_cast<double>(sample_rate_) / 1'000'000.0;
+  return std::isfinite(rate) && rate > 0.0 ? rate : 0.0;
 }
 
 MediaTime AudioRing::TimeIn(const Located& located, int64_t frame) noexcept {
@@ -146,16 +185,6 @@ MediaTime AudioRing::TimeIn(const Located& located, int64_t frame) noexcept {
 
 MediaTime AudioRing::MediaTimeAt(int64_t frame) noexcept {
   return TimeIn(Locate(frame), frame);
-}
-
-double AudioRing::MediaRateAt(int64_t frame) noexcept {
-  const Located located = Locate(frame);
-  if (!located.valid || sample_rate_ <= 0) {
-    return 0.0;
-  }
-  const double rate = located.microseconds_per_frame *
-                      static_cast<double>(sample_rate_) / 1'000'000.0;
-  return std::isfinite(rate) && rate > 0.0 ? rate : 0.0;
 }
 
 void AudioRing::RecordRead(int64_t first_frame, size_t count, size_t wanted,
@@ -205,16 +234,18 @@ void AudioRing::RecordRead(int64_t first_frame, size_t count, size_t wanted,
       TimeIn(due, end), static_cast<int64_t>(wanted - count), sample_rate_));
 }
 
-void AudioRing::Publish(MediaTime media_time, int64_t frames,
-                        int64_t observed_at_us, double media_rate) noexcept {
+void AudioRing::Publish(const AudioReadRecord& record) noexcept {
   const uint64_t sequence = record_sequence_.load(std::memory_order_relaxed);
   record_sequence_.store(sequence + 1, std::memory_order_release);
-  record_media_us_.store(media_time.is_finite() ? media_time.InMicroseconds()
-                                                : kUnknownSegmentTime,
+  record_media_us_.store(record.media_time.is_finite()
+                             ? record.media_time.InMicroseconds()
+                             : kUnknownSegmentTime,
                          std::memory_order_release);
-  record_frames_.store(frames, std::memory_order_release);
-  record_observed_us_.store(observed_at_us, std::memory_order_release);
-  record_media_rate_.store(media_rate, std::memory_order_release);
+  record_frames_.store(record.frames, std::memory_order_release);
+  record_observed_us_.store(record.observed_at_us, std::memory_order_release);
+  record_media_rate_.store(record.media_rate, std::memory_order_release);
+  record_rate_change_us_.store(record.rate_change_at_us,
+                               std::memory_order_release);
   record_sequence_.store(sequence + 2, std::memory_order_release);
 }
 
@@ -257,11 +288,31 @@ size_t AudioRing::Read(std::span<uint8_t> destination) noexcept {
       break;
     }
   }
-  const MediaTime media_time = count > 0
-                                   ? MediaTimeAt(static_cast<int64_t>(tail))
-                                   : MediaTime::Unknown();
-  const double media_rate =
-      count > 0 ? MediaRateAt(static_cast<int64_t>(tail)) : 0.0;
+  AudioReadRecord record{.media_time = MediaTime::Unknown(),
+                         .frames = static_cast<int64_t>(count),
+                         .observed_at_us = observed_at_us,
+                         .rate_change_at_us = observed_at_us};
+  if (count > 0) {
+    const auto first_frame = static_cast<int64_t>(tail);
+    const Located first = Locate(first_frame);
+    record.media_time = TimeIn(first, first_frame);
+    record.media_rate = RateOf(first);
+    const Located run =
+        LastRateRun(first, first_frame + static_cast<int64_t>(count));
+    const double run_rate = RateOf(run);
+    if (run.index != first.index && run_rate > 0.0 && record.media_rate > 0.0 &&
+        run.media_us != kUnknownSegmentTime) {
+      const int64_t lead_frames = run.start_frame - first_frame;
+      record.media_time = MediaTime::FromMicroseconds(
+          run.media_us - std::llround(static_cast<double>(lead_frames) *
+                                      run.microseconds_per_frame));
+      record.media_rate = run_rate;
+      record.rate_change_at_us =
+          observed_at_us +
+          std::llround(static_cast<double>(lead_frames) * 1'000'000.0 /
+                       static_cast<double>(sample_rate_));
+    }
+  }
   uint64_t expected = tail;
   if (!tail_.compare_exchange_strong(expected, tail + count,
                                      std::memory_order_acq_rel,
@@ -270,8 +321,7 @@ size_t AudioRing::Read(std::span<uint8_t> destination) noexcept {
   }
   gain_ = gain;
   if (count > 0) {
-    Publish(media_time, static_cast<int64_t>(count), observed_at_us,
-            media_rate);
+    Publish(record);
   }
   if (recording_.recorder != nullptr) {
     RecordRead(static_cast<int64_t>(tail), count, wanted, paused);
@@ -311,6 +361,8 @@ AudioReadRecord AudioRing::LatestRead() const noexcept {
     record.frames = record_frames_.load(std::memory_order_acquire);
     record.observed_at_us = record_observed_us_.load(std::memory_order_acquire);
     record.media_rate = record_media_rate_.load(std::memory_order_acquire);
+    record.rate_change_at_us =
+        record_rate_change_us_.load(std::memory_order_acquire);
     if (before == record_sequence_.load(std::memory_order_acquire)) {
       return record;
     }

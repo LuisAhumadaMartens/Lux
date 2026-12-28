@@ -115,12 +115,15 @@ after(async () => {
   }
 });
 
-async function open(options = {}, { settings = {}, attributes = "src=\"https://media.example/a.m3u8\" controls", state = {}, sections = {}, init = null } = {}) {
+async function open(options = {}, { settings = {}, attributes = "src=\"https://media.example/a.m3u8\" controls", state = {}, sections = {}, init = null, pageErrors = null } = {}) {
   const context = await browser.newContext(options);
   if (init !== null) {
     await context.addInitScript(init);
   }
   const page = await context.newPage();
+  if (pageErrors !== null) {
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+  }
   await page.goto(`${origin}/`);
   await page.evaluate(async ({ settings: initial, attributes: markup, state: patch, sections: overrides }) => {
     const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
@@ -885,8 +888,8 @@ test("unavailable fullscreen respects the desktop ad shortcut policy", async () 
       const modes = ui.section("modes");
       ui.update({ controls, modes: { ...modes, ad: { ...modes.ad, active: true, skip: "available" } }, focus: {
         target: "volume", restore: "volume", edges: [
-          { id: "volume", right: "fullscreen" },
-          { id: "fullscreen", left: "volume", right: "skip_ad" },
+          { id: "volume", right: "skip_ad" },
+          { id: "skip_ad", left: "volume" },
         ],
       } });
     });
@@ -1370,11 +1373,13 @@ test("the captions layer paints cues only while a text track is showing and keep
     const raised = await geometry();
     assert.ok(raised.cue <= raised.controls + 1);
     await update(page, { modes: { chrome_visible: false } });
-    await page.waitForFunction(() => {
+    await fixture(page, ({ element }) => { element.style.width = "480px"; });
+    await page.waitForFunction((previousBottom) => {
       const root = globalThis.fixture.element.shadowRoot;
       const cue = root.querySelector("[data-caption-cue]").getBoundingClientRect().bottom;
-      return Math.abs(cue - root.querySelector("[part=captions]").getBoundingClientRect().bottom) < 0.02;
-    });
+      const frame = root.querySelector("[part=captions]").getBoundingClientRect();
+      return frame.bottom < previousBottom && Math.abs(cue - frame.bottom) < 0.02;
+    }, raised.layer);
     const resting = await fixture(page, ({ element }) => {
       const root = element.shadowRoot;
       const frame = root.querySelector("[part=captions]").getBoundingClientRect();
@@ -1725,10 +1730,10 @@ for (const [device, pointer, width, height, setting, input, expected] of [
         const matchMedia = window.matchMedia.bind(window);
         window.matchMedia = (query) => {
           if (query === "(pointer: coarse)") {
-            return { matches: pointer === "coarse" };
+            return Object.assign(new EventTarget(), { matches: pointer === "coarse" });
           }
           if (query === "(any-pointer: none)") {
-            return { matches: pointer === "none" };
+            return Object.assign(new EventTarget(), { matches: pointer === "none" });
           }
           return matchMedia(query);
         };
@@ -2113,9 +2118,11 @@ test("a playback error keeps the exit control reachable in pseudo-fullscreen", a
   await withPlayer({ viewport: { width: 402, height: 874 } }, config, async (page) => {
     await emitPresentation(page, 1, 1);
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".frame").open);
+    assert.equal(await page.locator("lux-player [part=rotate-hint]").isVisible(), true);
     const error = { code: 4001, retryable: false };
     await update(page, { modes: { phase: "error", error, presentation: "fullscreen", chrome_visible: true } });
     assert.equal(await page.getByRole("alert").isVisible(), true);
+    assert.equal(await page.locator("lux-player [part=rotate-hint]").isHidden(), true);
     await page.getByRole("button", { name: "Full screen" }).click();
     assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 6 }]]);
     await emitPresentation(page, 0, 2);
@@ -2140,8 +2147,8 @@ test("the playing video keeps its state while the player enters and leaves pseud
   });
 });
 
-test("an iPhone without element fullscreen gets pseudo-fullscreen and a rotate hint in portrait", async () => {
-  await withPlayer(iphone, { settings: defaults, state: playing, init: iphoneSafari }, async (page) => {
+test("an iPhone using pseudo-fullscreen gets a rotate hint in portrait", async () => {
+  await withPlayer(iphone, { settings: { ...defaults, "ui.fullscreen.mode": "pseudo" }, state: playing, init: iphoneSafari }, async (page) => {
     assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), "pseudo");
     assert.equal(await page.getByRole("button", { name: "Full screen" }).isVisible(), true);
     assert.equal(await page.locator("lux-player [part=rotate-hint]").isHidden(), true);
@@ -2162,7 +2169,7 @@ test("an iPhone without element fullscreen gets pseudo-fullscreen and a rotate h
 });
 
 test("the rotate hint text can be replaced", async () => {
-  await withPlayer(iphone, { settings: defaults, state: playing, init: iphoneSafari }, async (page) => {
+  await withPlayer(iphone, { settings: { ...defaults, "ui.fullscreen.mode": "pseudo" }, state: playing, init: iphoneSafari }, async (page) => {
     await fixture(page, ({ element }) => { element.labels = { rotateHint: "Turn the phone" }; });
     await emitPresentation(page, 1, 1);
     await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "FULLSCREEN"));
@@ -2170,23 +2177,80 @@ test("the rotate hint text can be replaced", async () => {
   });
 });
 
-test("native video fullscreen is opt in and an ad break falls back to the automatic mode", async () => {
-  const config = { settings: { ...defaults, "ui.fullscreen.mode": "native_video" }, state: playing, init: iphoneSafari };
-  await withPlayer(iphone, config, async (page) => {
-    assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), "native-video");
-    await fixture(page, ({ element }) => {
-      globalThis.entered = 0;
-      element.videoElement.webkitEnterFullscreen = () => { globalThis.entered += 1; element.videoElement.dispatchEvent(new Event("webkitbeginfullscreen")); };
-      element.videoElement.webkitExitFullscreen = () => element.videoElement.dispatchEvent(new Event("webkitendfullscreen"));
-    });
+const recordNativeRequests = (page) => fixture(page, ({ element }) => {
+  const video = element.videoElement;
+  globalThis.nativeRequests = [];
+  Object.defineProperty(video, "webkitSupportsFullscreen", { configurable: true, value: true });
+  video.webkitEnterFullscreen = () => globalThis.nativeRequests.push("enter");
+  video.webkitExitFullscreen = () => globalThis.nativeRequests.push("exit");
+});
+
+const confirmNativeFullscreen = (page, entered) => fixture(page, ({ element }, active) => {
+  const video = element.videoElement;
+  Object.defineProperty(video, "webkitDisplayingFullscreen", { configurable: true, value: active });
+  video.dispatchEvent(new Event(active ? "webkitbeginfullscreen" : "webkitendfullscreen"));
+}, entered);
+
+const fullscreenState = (page) => fixture(page, ({ element }) => ({
+  mode: element.fullscreenMode,
+  dialog: element.shadowRoot.querySelector(".frame").matches(":modal"),
+  requests: globalThis.nativeRequests,
+}));
+
+test("iPhone auto hands native fullscreen to the client-side ad dialog and waits for native restoration", async () => {
+  await withPlayer(iphone, { settings: defaults, state: playing, init: iphoneSafari }, async (page) => {
+    await recordNativeRequests(page);
     await emitPresentation(page, 1, 1);
-    await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "FULLSCREEN"));
-    assert.equal(await page.evaluate(() => globalThis.entered), 1);
-    assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), "native-video");
-    await emitPresentation(page, 0, 2);
-    await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "INLINE"));
-    await update(page, { modes: { ad: { active: true, owner: "ui", skip: "not_skippable", phase: "playing", provider_owns_skip: false, show_countdown: true, show_pod_position: true, countdown_seconds: 0, pod_index: 0, pod_size: 0 } } });
-    assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), "pseudo");
+    await confirmNativeFullscreen(page, true);
+    assert.deepEqual(await fullscreenState(page), { mode: "native-video", dialog: false, requests: ["enter"] });
+    await fixture(page, ({ element }) => element.reportAdEvent({ type: "adbreakstart" }));
+    assert.deepEqual(await fullscreenState(page), { mode: "native-video", dialog: false, requests: ["enter", "exit"] });
+    await confirmNativeFullscreen(page, false);
+    assert.deepEqual(await fullscreenState(page), { mode: "pseudo", dialog: true, requests: ["enter", "exit"] });
+    await fixture(page, ({ element }) => element.reportAdEvent({ type: "adbreakend" }));
+    assert.deepEqual(await fullscreenState(page), { mode: "pseudo", dialog: true, requests: ["enter", "exit", "enter"] });
+    await confirmNativeFullscreen(page, true);
+    assert.deepEqual(await fullscreenState(page), { mode: "native-video", dialog: false, requests: ["enter", "exit", "enter"] });
+  });
+});
+
+test("iPhone auto keeps the dialog opened by the viewer during a client-side ad", async () => {
+  await withPlayer(iphone, { settings: defaults, state: playing, init: iphoneSafari }, async (page) => {
+    await recordNativeRequests(page);
+    await fixture(page, ({ element }) => element.reportAdEvent({ type: "adbreakstart" }));
+    await emitPresentation(page, 1, 1);
+    await fixture(page, ({ element }) => element.reportAdEvent({ type: "adbreakend" }));
+    assert.deepEqual(await fullscreenState(page), { mode: "pseudo", dialog: true, requests: [] });
+  });
+});
+
+test("IMA DAI stream break events preserve native video fullscreen", async () => {
+  await withPlayer(iphone, { settings: defaults, state: playing, init: iphoneSafari }, async (page) => {
+    await recordNativeRequests(page);
+    await emitPresentation(page, 1, 1);
+    await confirmNativeFullscreen(page, true);
+    const modes = await fixture(page, async ({ element }) => {
+      const { LuxImaDaiStream } = await import("/web/lux_ima_dai.mjs");
+      const types = { AD_BREAK_STARTED: "adBreakStarted", AD_BREAK_ENDED: "adBreakEnded" };
+      class StreamManager {
+        addEventListener(events, listener) { this.emit = listener; }
+      }
+      const stream = new LuxImaDaiStream({
+        api: { StreamManager, StreamEvent: { Type: types } },
+        videoElement: element.videoElement,
+        adUiElement: element.adContainer,
+      });
+      const observed = [];
+      for (const type of ["adbreakstart", "adbreakend"]) {
+        stream.addEventListener(type, () => observed.push([type, element.fullscreenMode]));
+      }
+      stream.streamManager.emit({ type: types.AD_BREAK_STARTED });
+      stream.streamManager.emit({ type: types.AD_BREAK_ENDED });
+      stream.destroy();
+      return observed;
+    });
+    assert.deepEqual(modes, [["adbreakstart", "native-video"], ["adbreakend", "native-video"]]);
+    assert.deepEqual(await fullscreenState(page), { mode: "native-video", dialog: false, requests: ["enter"] });
   });
 });
 
@@ -2486,6 +2550,57 @@ test("the player text uses the font of the host page with the default token", as
     assert.equal(families[1], families[0]);
     assert.equal(families[2], families[0]);
     assert.match(families[2], /Host Inter/);
+  });
+});
+
+test("a font resize updates the clock after ResizeObserver delivery", async () => {
+  const errors = [];
+  await withPlayer({}, {
+    settings: defaults,
+    state: playing,
+    pageErrors: errors,
+    init: () => {
+      const NativeResizeObserver = globalThis.ResizeObserver;
+      const clockResize = { deliveries: 0, writes: 0 };
+      globalThis.clockResize = clockResize;
+      globalThis.ResizeObserver = class extends NativeResizeObserver {
+        constructor(callback) {
+          super((entries, observer) => {
+            const probe = entries.find(({ target }) => target.matches(".time-probe"));
+            const time = probe?.target.getRootNode().querySelector(".time");
+            const before = time?.firstChild;
+            callback(entries, observer);
+            if (time) {
+              clockResize.deliveries += 1;
+              if (time.firstChild !== before) clockResize.writes += 1;
+            }
+          });
+        }
+      };
+    },
+  }, async (page) => {
+    await useFont(page, [
+      fontFace("Tabular Clock", "/inter.ttf"),
+      fontFace("Proportional Clock", "/inter-without-tnum.ttf"),
+      'body { font-family: "Tabular Clock", serif; }',
+    ].join("\n"));
+    const deliveries = await fixture(page, async ({ element }) => {
+      await document.fonts.load('16px "Tabular Clock"');
+      await document.fonts.load('16px "Proportional Clock"');
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      globalThis.clockResize.previous = element.shadowRoot.querySelector(".time").firstChild;
+      const before = globalThis.clockResize.deliveries;
+      document.body.style.fontFamily = '"Proportional Clock", serif';
+      return before;
+    });
+    await page.waitForFunction((before) => {
+      const { clockResize, fixture: { element } } = globalThis;
+      return clockResize.deliveries > before
+        && element.shadowRoot.querySelector(".time").firstChild !== clockResize.previous;
+    }, deliveries);
+    await page.locator("lux-player .time .digit").first().waitFor();
+    assert.equal(await page.evaluate(() => globalThis.clockResize.writes), 0);
+    assert.deepEqual(errors, []);
   });
 });
 

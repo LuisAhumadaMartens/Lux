@@ -327,6 +327,14 @@ class PlaybackStateMachine::SourceReceiver final : public SampleSink {
     return machine->CurrentAdaptationLimits();
   }
 
+  [[nodiscard]] std::optional<std::int64_t> EffectiveForwardGoalMs() override {
+    const PlaybackStateMachine* machine = Live();
+    if (machine == nullptr || machine->shut_down_) {
+      return std::nullopt;
+    }
+    return machine->buffer_manager_.EffectiveForwardGoalMs();
+  }
+
   void OnOpened(SourceDescription description) override {
     if (PlaybackStateMachine* machine = Live()) {
       machine->OnSourceOpened(std::move(description));
@@ -3430,8 +3438,12 @@ void PlaybackStateMachine::OnSourceRenditionCap(
 
 void PlaybackStateMachine::ObserveOutputConditions(
     const penumbra::OutputConditions& reported) {
-  if (output_conditions_.Observe(reported)) {
-    ReportOutputConditions();
+  if (!output_conditions_.Observe(reported)) {
+    return;
+  }
+  ReportOutputConditions();
+  if (source_ != nullptr) {
+    source_->OnOutputConditionsChanged();
   }
 }
 

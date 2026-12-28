@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
@@ -41,6 +42,8 @@
 #include "umbra/base/task_runner.h"
 #include "umbra/base/test_support/test_task_environment.h"
 #include "umbra/base/url_redactor.h"
+#include "umbra/observability/category.h"
+#include "umbra/observability/log.h"
 #include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/playback_state_machine.h"
 #include "umbra/pipeline/sample_source.h"
@@ -465,10 +468,48 @@ class ShortResourceTest : public ProgressiveSourceTest {
     return bytes;
   }
 
-  void Play(std::vector<uint8_t> bytes,
-            std::optional<uint64_t> declared_size = std::nullopt) {
+  static std::vector<uint8_t> KeyFrameMp4(size_t* sample_bytes) {
+    demux::test::TrackSpec track;
+    track.samples.resize(10);
+    demux::test::ProgressiveSpec spec;
+    spec.tracks = {track};
+    spec.movie_duration = 10000;
+    *sample_bytes = track.samples.front().size;
+    return demux::test::BuildProgressive(spec).Flatten();
+  }
+
+  static demux::test::BuiltMkv FrontCuesWebm() {
+    demux::test::MkvTrackSpec video;
+    video.number = 1;
+    video.codec = demux::test::MkvTestCodec::kVp9;
+    video.default_duration_ns = 200000000;
+    demux::test::MkvFileSpec spec;
+    spec.duration = 4000;
+    spec.tracks = {video};
+    spec.cues = true;
+    size_t index = 0;
+    for (size_t cluster = 0; cluster < 4; ++cluster) {
+      demux::test::MkvClusterSpec item;
+      item.timestamp = cluster * 1000;
+      for (int16_t tick = 0; tick < 1000; tick += 200) {
+        demux::test::MkvBlockSpec block;
+        block.track = 1;
+        block.relative_ticks = tick;
+        block.key = tick == 0;
+        block.frames = {demux::test::FrameBytes(1, index, 100)};
+        item.blocks.push_back(block);
+        ++index;
+      }
+      spec.clusters.push_back(item);
+    }
+    return demux::test::BuildMkv(spec);
+  }
+
+  void Open(std::vector<uint8_t> bytes,
+            std::optional<uint64_t> declared_size = std::nullopt,
+            bool size_known = true) {
     source_data_ = std::make_shared<source::test::FakeDataSource>(
-        std::move(bytes), true, true, runner_);
+        std::move(bytes), true, size_known, runner_);
     if (declared_size.has_value()) {
       source_data_->DeclareSize(declared_size);
     }
@@ -480,7 +521,48 @@ class ShortResourceTest : public ProgressiveSourceTest {
     ASSERT_TRUE(runner_->PostTask(
         [source = source_.get(), sink = sink_] { source->Open(sink); }));
     Run();
+  }
+
+  void Play(std::vector<uint8_t> bytes,
+            std::optional<uint64_t> declared_size = std::nullopt) {
+    Open(std::move(bytes), declared_size);
     Request(1);
+  }
+
+  static void DamageSampleSize(std::vector<uint8_t>& bytes, size_t sample) {
+    constexpr std::array<uint8_t, 4> kStsz = {'s', 't', 's', 'z'};
+    const auto stsz = std::ranges::search(bytes, kStsz);
+    ASSERT_FALSE(stsz.empty());
+    constexpr std::ptrdiff_t kFirstEntry = 12;
+    *(stsz.end() + kFirstEntry + (static_cast<std::ptrdiff_t>(sample) * 4)) =
+        0x7F;
+  }
+
+  void Prime() {
+    ASSERT_TRUE(sink_->description.has_value());
+    for (const penumbra::StreamConfig& stream : sink_->description->streams) {
+      ASSERT_TRUE(runner_->PostTask(
+          [source = source_.get(), id = stream.info.track_id] {
+            source->RequestSamples(1, id, 1);
+          }));
+      Run();
+    }
+  }
+
+  void ExpectReadsBefore(uint64_t offset) const {
+    for (const source::test::ReadLogEntry& read : source_data_->Log()) {
+      EXPECT_LT(read.offset, offset);
+    }
+  }
+
+  void ExpectPlayableEndWarning() {
+    ASSERT_TRUE(sink_->description.has_value());
+    EXPECT_EQ(sink_->eos, sink_->description->streams.size());
+    EXPECT_EQ(errors_, 1U);
+    ASSERT_TRUE(sink_->error.has_value());
+    EXPECT_EQ(sink_->error->code, base::ErrorCode::kMediaCorrupt);
+    EXPECT_EQ(sink_->error->severity, base::ErrorSeverity::kDegraded);
+    EXPECT_FALSE(source_data_->Closed());
   }
 
   void Request(penumbra::SeekTicket ticket) {
@@ -575,6 +657,123 @@ TEST_F(ShortResourceTest, SeeksPastTheCutToTheEndAndBackToTheStart) {
   EXPECT_FALSE(source_data_->Closed());
 }
 
+TEST_F(ShortResourceTest, TheDurationFollowsThePlayablePartOfEveryContainer) {
+  for (const std::string_view name :
+       {"progressive_faststart.mp4", "webm_vp8_vorbis.webm",
+        "matroska_multi_codec.mkv"}) {
+    SCOPED_TRACE(name);
+    Play(CutShort(std::string(name)));
+    ASSERT_TRUE(sink_->description.has_value());
+    ASSERT_TRUE(sink_->duration.is_finite());
+    EXPECT_GT(sink_->duration, penumbra::MediaTime::Zero());
+    if (sink_->description->duration.is_finite()) {
+      EXPECT_LT(sink_->duration, sink_->description->duration);
+    }
+    if (sink_->seekable_range.has_value()) {
+      EXPECT_EQ(sink_->seekable_range->end, sink_->duration);
+    }
+  }
+}
+
+TEST_F(ShortResourceTest, TheWarningStatesTheOriginalAndPlayableDurations) {
+  Play(CutShort("progressive_faststart.mp4"));
+  ASSERT_TRUE(sink_->description.has_value());
+  ASSERT_TRUE(sink_->error.has_value());
+  const auto& context = sink_->error->context;
+  ASSERT_TRUE(context.contains("original_duration_ms"));
+  ASSERT_TRUE(context.contains("playable_duration_ms"));
+  EXPECT_EQ(
+      context.at("original_duration_ms"),
+      std::to_string(sink_->description->duration.InMicroseconds() / 1000));
+  EXPECT_EQ(context.at("playable_duration_ms"),
+            std::to_string(sink_->duration.InMicroseconds() / 1000));
+}
+
+TEST_F(ShortResourceTest, ASeekPastTheCutLandsAtItWithoutReading) {
+  Play(CutShort("progressive_faststart.mp4"));
+  ASSERT_TRUE(sink_->description.has_value());
+  const penumbra::MediaTime cut = sink_->duration;
+  const size_t streams = sink_->description->streams.size();
+  const SeekPoint point =
+      source_->ResolveSeek(sink_->description->duration, SeekMode::kAccurate,
+                           FastSeekSnap::kPrevious);
+  EXPECT_EQ(point.presentation_time, cut);
+  EXPECT_EQ(point.decode_time, cut);
+  const size_t reads = source_data_->Log().size();
+  const size_t samples = sink_->samples;
+  SeekTo(2, sink_->description->duration);
+  SeekTo(3, cut);
+  EXPECT_EQ(source_data_->Log().size(), reads);
+  EXPECT_EQ(sink_->samples, samples);
+  EXPECT_EQ(sink_->eos, streams * 3);
+  EXPECT_EQ(sink_->duration, cut);
+  EXPECT_EQ(errors_, 1U);
+}
+
+TEST_F(ShortResourceTest, ThePlayableEndIncludesCompleteAlternateSamples) {
+  demux::test::TrackSpec main;
+  main.samples.resize(1);
+  demux::test::TrackSpec alternate;
+  alternate.id = 2;
+  alternate.samples.resize(4);
+  demux::test::ProgressiveSpec spec;
+  spec.tracks = {main, alternate};
+  auto bytes = demux::test::BuildProgressive(spec).Flatten();
+  bytes.resize(bytes.size() - 50);
+  Play(std::move(bytes));
+  ASSERT_EQ(sink_->duration, penumbra::MediaTime::FromMilliseconds(3000));
+  ASSERT_TRUE(runner_->PostTask(
+      [this] { EXPECT_TRUE(source_->SelectAudioTrack("2")); }));
+  Run();
+  const size_t samples = sink_->samples;
+  SeekTo(2, penumbra::MediaTime::FromMilliseconds(2000));
+  EXPECT_GT(sink_->samples, samples);
+  EXPECT_EQ(errors_, 1U);
+}
+
+TEST_F(ShortResourceTest, ATrackRestartCannotLeaveATerminalSeekWaiting) {
+  Play(CutShort("progressive_faststart.mp4"));
+  ASSERT_TRUE(sink_->description.has_value());
+  ASSERT_FALSE(sink_->description->streams.empty());
+  const uint32_t track_id = sink_->description->streams.front().info.track_id;
+  const penumbra::MediaTime cut = sink_->duration;
+  const size_t reads = source_data_->Log().size();
+  const size_t first_pass_eos = sink_->eos;
+  ASSERT_TRUE(runner_->PostTask([this, cut, track_id] {
+    source_->Seek(2, cut);
+    EXPECT_FALSE(source_->RestartTrack(
+        2, track_id, {.earliest = penumbra::MediaTime::Zero(), .latest = cut}));
+  }));
+  Run();
+  Request(2);
+  EXPECT_EQ(sink_->eos, first_pass_eos * 2);
+  EXPECT_EQ(source_data_->Log().size(), reads);
+}
+
+TEST_F(ShortResourceTest, ANearestFastSeekSkipsTheMissingKeyFrame) {
+  demux::test::TrackSpec video;
+  video.codec = demux::test::TestCodec::kAvc;
+  for (size_t index = 0; index < 4; ++index) {
+    demux::test::SampleSpec sample;
+    sample.size = 200;
+    sample.duration = 500;
+    sample.sync = index == 0 || index == 3;
+    video.samples.push_back(sample);
+  }
+  demux::test::ProgressiveSpec spec;
+  spec.tracks = {video};
+  const auto file = demux::test::BuildProgressive(spec);
+  auto bytes = file.Flatten();
+  bytes.resize(bytes.size() - 100);
+  Play(std::move(bytes));
+  ASSERT_EQ(sink_->duration, penumbra::MediaTime::FromMilliseconds(1500));
+  const SeekPoint point =
+      source_->ResolveSeek(penumbra::MediaTime::FromMilliseconds(1400),
+                           SeekMode::kFast, FastSeekSnap::kNearest);
+  EXPECT_EQ(point.presentation_time, penumbra::MediaTime::Zero());
+  EXPECT_EQ(point.decode_time, penumbra::MediaTime::Zero());
+}
+
 TEST_F(ShortResourceTest, FailsWhenNoCompleteSampleIsThere) {
   std::vector<uint8_t> bytes = Fixture("progressive_faststart.mp4");
   constexpr std::array<uint8_t, 4> kMdat = {'m', 'd', 'a', 't'};
@@ -593,17 +792,162 @@ TEST_F(ShortResourceTest, FailsWhenTheTransferStopsShortOfTheSize) {
   ExpectFatalMediaCorruption();
 }
 
-TEST_F(ShortResourceTest, FailsOnDamageBeforeTheEnd) {
-  std::vector<uint8_t> bytes = Fixture("progressive_faststart.mp4");
-  constexpr std::array<uint8_t, 4> kStsz = {'s', 't', 's', 'z'};
-  const auto stsz = std::ranges::search(bytes, kStsz);
-  ASSERT_FALSE(stsz.empty());
-  constexpr std::ptrdiff_t kFirstEntry = 12;
-  constexpr std::ptrdiff_t kDamagedSample = 10;
-  *(stsz.end() + kFirstEntry + (kDamagedSample * 4)) = 0x7F;
-  Play(std::move(bytes));
+TEST_F(ShortResourceTest, ASeekPastAnUnfoundCutInAnMp4StopsAtThePlayableEnd) {
+  size_t sample_bytes = 0;
+  std::vector<uint8_t> bytes = KeyFrameMp4(&sample_bytes);
+  bytes.resize(bytes.size() - (sample_bytes * 4) - (sample_bytes / 2));
+  const size_t size = bytes.size();
+  Open(std::move(bytes));
   ASSERT_TRUE(sink_->description.has_value());
-  ExpectFatalMediaCorruption();
+  ASSERT_EQ(sink_->description->duration,
+            penumbra::MediaTime::FromMilliseconds(10000));
+  const penumbra::MediaTime cut = penumbra::MediaTime::FromMilliseconds(5000);
+  const SeekPoint point =
+      source_->ResolveSeek(penumbra::MediaTime::FromMilliseconds(9000),
+                           SeekMode::kAccurate, FastSeekSnap::kPrevious);
+  EXPECT_EQ(point.presentation_time, cut);
+  EXPECT_EQ(point.decode_time, cut);
+  SeekTo(2, point.decode_time);
+  ExpectPlayableEndWarning();
+  EXPECT_EQ(sink_->duration, cut);
+  ASSERT_TRUE(sink_->seekable_range.has_value());
+  EXPECT_EQ(sink_->seekable_range->end, cut);
+  EXPECT_EQ(sink_->samples, 1U);
+  ExpectReadsBefore(size);
+}
+
+TEST_F(ShortResourceTest, AnUnresolvedSeekPastAnUnfoundCutAlsoStopsThere) {
+  size_t sample_bytes = 0;
+  std::vector<uint8_t> bytes = KeyFrameMp4(&sample_bytes);
+  bytes.resize(bytes.size() - (sample_bytes * 4) - (sample_bytes / 2));
+  const size_t size = bytes.size();
+  Open(std::move(bytes));
+  ASSERT_TRUE(sink_->description.has_value());
+  SeekTo(2, penumbra::MediaTime::FromMilliseconds(9000));
+  ExpectPlayableEndWarning();
+  EXPECT_EQ(sink_->duration, penumbra::MediaTime::FromMilliseconds(5000));
+  ExpectReadsBefore(size);
+}
+
+TEST_F(ShortResourceTest, ASeekPastAnUnfoundCutOfUnknownSizeStepsBack) {
+  size_t sample_bytes = 0;
+  std::vector<uint8_t> bytes = KeyFrameMp4(&sample_bytes);
+  bytes.resize(bytes.size() - (sample_bytes * 4) - (sample_bytes / 2));
+  Open(std::move(bytes), std::nullopt, false);
+  ASSERT_TRUE(sink_->description.has_value());
+  SeekTo(2, penumbra::MediaTime::FromMilliseconds(9000));
+  ExpectPlayableEndWarning();
+  EXPECT_EQ(sink_->duration, penumbra::MediaTime::FromMilliseconds(5000));
+  EXPECT_EQ(sink_->samples, 1U);
+}
+
+TEST_F(ShortResourceTest, ASeekPastAnUnfoundCutInAWebmStopsAtThePlayableEnd) {
+  const demux::test::BuiltMkv built = FrontCuesWebm();
+  ASSERT_EQ(built.cluster_offsets.size(), 4U);
+  std::vector<uint8_t> bytes = built.bytes;
+  bytes.resize(built.cluster_offsets[2] - 20);
+  const size_t size = bytes.size();
+  Open(std::move(bytes));
+  Prime();
+  const SeekPoint point =
+      source_->ResolveSeek(penumbra::MediaTime::FromMilliseconds(3500),
+                           SeekMode::kAccurate, FastSeekSnap::kPrevious);
+  EXPECT_EQ(point.presentation_time,
+            penumbra::MediaTime::FromMilliseconds(1000));
+  SeekTo(2, point.decode_time);
+  ExpectPlayableEndWarning();
+  EXPECT_GT(sink_->samples, 0U);
+  EXPECT_GT(sink_->duration, penumbra::MediaTime::FromMilliseconds(1000));
+  EXPECT_LT(sink_->duration, penumbra::MediaTime::FromMilliseconds(2000));
+  ExpectReadsBefore(size);
+}
+
+TEST_F(ShortResourceTest, ASeekPastTheEndOfAShortTransportStreamEnds) {
+  std::vector<uint8_t> bytes = CutShort("h264_aac.ts");
+  const size_t size = bytes.size();
+  Open(std::move(bytes));
+  ASSERT_TRUE(sink_->description.has_value());
+  ASSERT_TRUE(sink_->description->duration.is_finite());
+  const SeekPoint point = source_->ResolveSeek(
+      sink_->description->duration + penumbra::TimeDelta::FromSeconds(10),
+      SeekMode::kAccurate, FastSeekSnap::kPrevious);
+  SeekTo(2, point.decode_time);
+  EXPECT_EQ(sink_->eos, sink_->description->streams.size());
+  EXPECT_FALSE(sink_->error.has_value() &&
+               sink_->error->severity == base::ErrorSeverity::kFatal);
+  EXPECT_FALSE(source_data_->Closed());
+  ExpectReadsBefore(size);
+}
+
+TEST_F(ShortResourceTest, DamageBeforeTheEndShortensTheTimelineLikeACut) {
+  std::vector<uint8_t> bytes = Fixture("progressive_faststart.mp4");
+  DamageSampleSize(bytes, 10);
+  Play(std::move(bytes));
+  ExpectPlayableEndWarning();
+  ASSERT_TRUE(sink_->duration.is_finite());
+  EXPECT_GT(sink_->duration, penumbra::MediaTime::Zero());
+  EXPECT_LT(sink_->duration, sink_->description->duration);
+  ASSERT_TRUE(sink_->seekable_range.has_value());
+  EXPECT_EQ(sink_->seekable_range->end, sink_->duration);
+  ASSERT_TRUE(sink_->error.has_value());
+  EXPECT_EQ(sink_->error->context.at("playable_duration_ms"),
+            std::to_string(sink_->duration.InMicroseconds() / 1000));
+  const penumbra::MediaTime cut = sink_->duration;
+  const SeekPoint point =
+      source_->ResolveSeek(sink_->description->duration, SeekMode::kAccurate,
+                           FastSeekSnap::kPrevious);
+  EXPECT_EQ(point.presentation_time, cut);
+  const size_t reads = source_data_->Log().size();
+  const size_t samples = sink_->samples;
+  SeekTo(2, sink_->description->duration);
+  EXPECT_EQ(source_data_->Log().size(), reads);
+  EXPECT_EQ(sink_->samples, samples);
+  EXPECT_EQ(sink_->eos, sink_->description->streams.size() * 2);
+  SeekTo(3, penumbra::MediaTime::Zero());
+  EXPECT_GT(sink_->samples, samples);
+  EXPECT_EQ(sink_->eos, sink_->description->streams.size() * 3);
+  EXPECT_EQ(sink_->duration, cut);
+  EXPECT_EQ(errors_, 1U);
+  EXPECT_FALSE(source_data_->Closed());
+}
+
+TEST_F(ShortResourceTest, ASeekIntoAnUnfoundDamagedTailStopsBeforeIt) {
+  size_t sample_bytes = 0;
+  std::vector<uint8_t> bytes = KeyFrameMp4(&sample_bytes);
+  DamageSampleSize(bytes, 6);
+  Open(std::move(bytes));
+  ASSERT_TRUE(sink_->description.has_value());
+  const penumbra::MediaTime cut = penumbra::MediaTime::FromMilliseconds(6000);
+  SeekTo(2, penumbra::MediaTime::FromMilliseconds(6500));
+  ExpectPlayableEndWarning();
+  EXPECT_EQ(sink_->samples, 1U);
+  EXPECT_EQ(sink_->duration, cut);
+  const size_t reads = source_data_->Log().size();
+  SeekTo(3, penumbra::MediaTime::FromMilliseconds(8000));
+  EXPECT_EQ(source_data_->Log().size(), reads);
+  EXPECT_EQ(sink_->samples, 1U);
+  EXPECT_EQ(sink_->eos, 2U);
+  EXPECT_EQ(errors_, 1U);
+}
+
+TEST_F(ShortResourceTest, DamageFoundAfterPlayingBeyondItEndsTheTimelineThere) {
+  size_t sample_bytes = 0;
+  std::vector<uint8_t> bytes = KeyFrameMp4(&sample_bytes);
+  DamageSampleSize(bytes, 6);
+  Open(std::move(bytes));
+  ASSERT_TRUE(sink_->description.has_value());
+  SeekTo(2, penumbra::MediaTime::FromMilliseconds(8000));
+  EXPECT_EQ(sink_->samples, 2U);
+  EXPECT_EQ(sink_->eos, 1U);
+  EXPECT_EQ(errors_, 0U);
+  SeekTo(3, penumbra::MediaTime::Zero());
+  EXPECT_EQ(sink_->samples, 8U);
+  EXPECT_EQ(sink_->eos, 2U);
+  EXPECT_EQ(errors_, 1U);
+  EXPECT_EQ(sink_->duration, penumbra::MediaTime::FromMilliseconds(6000));
+  ASSERT_TRUE(sink_->seekable_range.has_value());
+  EXPECT_EQ(sink_->seekable_range->end,
+            penumbra::MediaTime::FromMilliseconds(6000));
 }
 
 TEST_F(ProgressiveSourceTest, AFileWithNoSupportedTrackIsAnUnsupportedCodec) {
@@ -845,6 +1189,414 @@ class AnsweringCapabilities final : public penumbra::CapabilityProvider {
  private:
   bool supported_;
 };
+
+class RefusingCodec final : public penumbra::CapabilityProvider {
+ public:
+  explicit RefusingCodec(penumbra::CodecId codec) : codec_(codec) {}
+
+  absl::StatusOr<penumbra::DecodingCapability> QueryDecoding(
+      const penumbra::CapabilityRequest& request) const override {
+    penumbra::DecodingCapability capability;
+    capability.supported = request.stream.codec != codec_;
+    return capability;
+  }
+
+  absl::StatusOr<bool> CanChangeType(
+      const penumbra::StreamConfig& from,
+      const penumbra::StreamConfig& to) const override {
+    static_cast<void>(from);
+    static_cast<void>(to);
+    return false;
+  }
+
+ private:
+  penumbra::CodecId codec_;
+};
+
+class CountingRefusal final : public penumbra::CapabilityProvider {
+ public:
+  explicit CountingRefusal(penumbra::CodecId codec) : codec_(codec) {}
+
+  void Allow() { allowed_.store(true); }
+  [[nodiscard]] size_t Queries() const { return queries_.load(); }
+
+  absl::StatusOr<penumbra::DecodingCapability> QueryDecoding(
+      const penumbra::CapabilityRequest& request) const override {
+    queries_.fetch_add(1);
+    penumbra::DecodingCapability capability;
+    capability.supported = allowed_.load() || request.stream.codec != codec_;
+    return capability;
+  }
+
+  absl::StatusOr<bool> CanChangeType(
+      const penumbra::StreamConfig& from,
+      const penumbra::StreamConfig& to) const override {
+    static_cast<void>(from);
+    static_cast<void>(to);
+    return false;
+  }
+
+ private:
+  penumbra::CodecId codec_;
+  std::atomic<bool> allowed_{false};
+  mutable std::atomic<size_t> queries_{0};
+};
+
+class WarningRecorder final : public observability::Sink {
+ public:
+  void Write(const observability::LogRecord& record) override {
+    if (record.level == observability::Level::kWarning) {
+      messages.push_back(record.message);
+    }
+  }
+
+  std::vector<std::string> messages;
+};
+
+TEST_F(ProgressiveSeekResolutionTest, SkipsATrackThePortCannotDecode) {
+  auto warnings = std::make_shared<WarningRecorder>();
+  observability::SetSink(warnings);
+  auto source =
+      OpenBytes(Fixture("h264_aac_rebased.flv"), 1000, true,
+                std::make_shared<RefusingCodec>(penumbra::CodecId::kAac));
+  observability::SetSink(nullptr);
+  ASSERT_NE(source, nullptr);
+  ASSERT_FALSE(sink_->error.has_value());
+  const SourceDescription& description = *sink_->description;
+  ASSERT_EQ(description.streams.size(), 1U);
+  EXPECT_EQ(description.streams[0].info.codec, penumbra::CodecId::kH264);
+  EXPECT_TRUE(description.audio_tracks.empty());
+  ASSERT_EQ(description.video_tracks.size(), 1U);
+  EXPECT_EQ(source->SelectedAudioTrackId(), "");
+  ASSERT_EQ(sink_->delivered.size(), 1U);
+  EXPECT_GT(sink_->delivered.begin()->second, 0U);
+  ASSERT_EQ(warnings->messages.size(), 1U);
+  EXPECT_EQ(warnings->messages[0],
+            "skipping a track this device cannot decode");
+  ASSERT_TRUE(runner_->PostTask([raw = source.get()] { raw->Close(); }));
+  Run();
+}
+
+TEST_F(ProgressiveSeekResolutionTest, SkipsVideoThePortCannotDecode) {
+  auto source =
+      OpenBytes(Fixture("h264_aac_rebased.flv"), 1000, true,
+                std::make_shared<RefusingCodec>(penumbra::CodecId::kH264));
+  ASSERT_NE(source, nullptr);
+  ASSERT_FALSE(sink_->error.has_value());
+  const SourceDescription& description = *sink_->description;
+  ASSERT_EQ(description.streams.size(), 1U);
+  EXPECT_EQ(description.streams[0].info.codec, penumbra::CodecId::kAac);
+  EXPECT_TRUE(description.video_tracks.empty());
+  ASSERT_EQ(description.audio_tracks.size(), 1U);
+  ASSERT_TRUE(runner_->PostTask([raw = source.get()] { raw->Close(); }));
+  Run();
+}
+
+TEST_F(ProgressiveSeekResolutionTest, DecidesWhichTracksToSkipOnceAtOpening) {
+  std::vector<uint8_t> joined = TwoAudio(demux::test::MkvTestCodec::kAc3);
+  const std::vector<uint8_t> again = joined;
+  joined.insert(joined.end(), again.begin(), again.end());
+  auto capabilities =
+      std::make_shared<CountingRefusal>(penumbra::CodecId::kAc3);
+  auto source = OpenBytes(std::move(joined), 0, true, capabilities);
+  ASSERT_NE(source, nullptr);
+  ASSERT_FALSE(sink_->error.has_value());
+  ASSERT_EQ(sink_->description->audio_tracks.size(), 1U);
+  const size_t asked_at_opening = capabilities->Queries();
+  EXPECT_GT(asked_at_opening, 0U);
+  capabilities->Allow();
+  Request(*source, 2, 1000);
+  ASSERT_FALSE(sink_->error.has_value());
+  EXPECT_GT(sink_->history[2].size(), 15U);
+  EXPECT_EQ(capabilities->Queries(), asked_at_opening);
+  EXPECT_FALSE(source->SelectAudioTrack("3"));
+  EXPECT_EQ(source->SelectedAudioTrackId(), "2");
+}
+
+TEST_F(ProgressiveSeekResolutionTest, KeepsEveryTrackWhenThePortDecodesNone) {
+  auto warnings = std::make_shared<WarningRecorder>();
+  observability::SetSink(warnings);
+  auto source = OpenBytes(Fixture("h264_aac_rebased.flv"), 1000, true,
+                          std::make_shared<AnsweringCapabilities>(false));
+  observability::SetSink(nullptr);
+  ASSERT_NE(source, nullptr);
+  ASSERT_FALSE(sink_->error.has_value());
+  EXPECT_EQ(sink_->description->streams.size(), 2U);
+  EXPECT_TRUE(warnings->messages.empty());
+  ASSERT_TRUE(runner_->PostTask([raw = source.get()] { raw->Close(); }));
+  Run();
+}
+
+demux::test::TrackSpec OneChunkOfVideo(size_t count) {
+  demux::test::TrackSpec track;
+  track.id = 1;
+  track.timescale = 30000;
+  track.codec = demux::test::TestCodec::kAvc;
+  track.samples_per_chunk = static_cast<uint32_t>(count);
+  for (size_t index = 0; index < count; ++index) {
+    track.samples.push_back(demux::test::MakeSample(
+        60 + static_cast<uint32_t>(index), 1001, 0, true));
+  }
+  return track;
+}
+
+demux::test::TrackSpec OneChunkOfAudio(size_t count) {
+  demux::test::TrackSpec track;
+  track.id = 2;
+  track.timescale = 44100;
+  track.samples_per_chunk = static_cast<uint32_t>(count);
+  for (size_t index = 0; index < count; ++index) {
+    track.samples.push_back(demux::test::MakeSample(400, 4096, 0, true));
+  }
+  return track;
+}
+
+demux::test::Bytes AlacSampleEntry() {
+  const demux::test::Bytes record = {0,  0, 0x10, 0,   0, 16, 40,   10,
+                                     14, 2, 0,    255, 0, 0,  0x40, 0,
+                                     0,  1, 0x77, 0,   0, 0,  0xAC, 0x44};
+  return demux::test::Box(
+      "alac", demux::test::SoundSampleEntryPayload(
+                  2, 16, 44100, {demux::test::FullBox("alac", 0, 0, record)}));
+}
+
+demux::test::Bytes PcmSampleEntry() {
+  return demux::test::Box(
+      "sowt", demux::test::SoundSampleEntryPayload(2, 16, 44100, {}));
+}
+
+TEST_F(ProgressiveSeekResolutionTest,
+       PlaysTheVideoWhenALosslessTrackCannotBeRead) {
+  for (const demux::test::Bytes& entry :
+       {PcmSampleEntry(), AlacSampleEntry()}) {
+    demux::test::TrackSpec audio = OneChunkOfAudio(8);
+    audio.sample_entry = entry;
+    audio.description_index = 2;
+    demux::test::ProgressiveSpec spec;
+    spec.tracks = {OneChunkOfVideo(6), audio};
+    auto warnings = std::make_shared<WarningRecorder>();
+    observability::SetSink(warnings);
+    auto source = OpenBytes(demux::test::BuildProgressive(spec).Flatten());
+    observability::SetSink(nullptr);
+    ASSERT_NE(source, nullptr);
+    EXPECT_FALSE(sink_->error.has_value());
+    const SourceDescription& description = *sink_->description;
+    ASSERT_EQ(description.streams.size(), 1U);
+    EXPECT_EQ(description.streams[0].info.codec, penumbra::CodecId::kH264);
+    EXPECT_TRUE(description.audio_tracks.empty());
+    EXPECT_EQ(sink_->delivered[1], 6U);
+    EXPECT_EQ(sink_->delivered.size(), 1U);
+    EXPECT_EQ(sink_->eos, 1U);
+    ASSERT_EQ(warnings->messages.size(), 1U);
+    EXPECT_EQ(warnings->messages[0], "skipping a track that cannot be played");
+  }
+}
+
+TEST_F(ProgressiveSeekResolutionTest, NeverReadsALosslessTrackThePortRefuses) {
+  demux::test::TrackSpec audio = OneChunkOfAudio(8);
+  audio.sample_entry = AlacSampleEntry();
+  demux::test::ProgressiveSpec spec;
+  spec.tracks = {OneChunkOfVideo(6), audio};
+  const demux::test::BuiltFile file = demux::test::BuildProgressive(spec);
+  const auto first_audio = std::ranges::find(
+      file.expected, 2U, &demux::test::ExpectedSample::track_id);
+  ASSERT_NE(first_audio, file.expected.end());
+  std::vector<uint8_t> bytes = file.Flatten();
+  ASSERT_LT(first_audio->offset, bytes.size());
+  bytes.resize(first_audio->offset);
+  auto warnings = std::make_shared<WarningRecorder>();
+  observability::SetSink(warnings);
+  auto source =
+      OpenBytes(std::move(bytes), 1000, true,
+                std::make_shared<RefusingCodec>(penumbra::CodecId::kAlac));
+  observability::SetSink(nullptr);
+  ASSERT_NE(source, nullptr);
+  EXPECT_FALSE(sink_->error.has_value());
+  const SourceDescription& description = *sink_->description;
+  ASSERT_EQ(description.streams.size(), 1U);
+  EXPECT_EQ(description.streams[0].info.codec, penumbra::CodecId::kH264);
+  EXPECT_TRUE(description.audio_tracks.empty());
+  EXPECT_EQ(sink_->delivered[1], 6U);
+  EXPECT_EQ(sink_->eos, 1U);
+  ASSERT_EQ(warnings->messages.size(), 1U);
+  EXPECT_EQ(warnings->messages[0],
+            "skipping a track this device cannot decode");
+}
+
+TEST_F(ProgressiveSeekResolutionTest,
+       AFaultInATrackThePortRefusesDoesNotFailTheFile) {
+  demux::test::TrackSpec audio = OneChunkOfAudio(8);
+  audio.description_index = 2;
+  demux::test::ProgressiveSpec spec;
+  spec.tracks = {OneChunkOfVideo(6), audio};
+  std::vector<uint8_t> bytes = demux::test::BuildProgressive(spec).Flatten();
+  auto unfiltered = OpenBytes(bytes);
+  ASSERT_NE(unfiltered, nullptr);
+  ASSERT_TRUE(sink_->error.has_value());
+  EXPECT_EQ(sink_->error->code, base::ErrorCode::kMediaCorrupt);
+  EXPECT_EQ(sink_->error->severity, base::ErrorSeverity::kDegraded);
+
+  auto warnings = std::make_shared<WarningRecorder>();
+  observability::SetSink(warnings);
+  auto source =
+      OpenBytes(std::move(bytes), 1000, true,
+                std::make_shared<RefusingCodec>(penumbra::CodecId::kAac));
+  observability::SetSink(nullptr);
+  ASSERT_NE(source, nullptr);
+  EXPECT_FALSE(sink_->error.has_value());
+  ASSERT_EQ(sink_->description->streams.size(), 1U);
+  EXPECT_EQ(sink_->delivered[1], 6U);
+  EXPECT_EQ(sink_->eos, 1U);
+  ASSERT_EQ(warnings->messages.size(), 1U);
+  EXPECT_EQ(warnings->messages[0],
+            "skipping a track this device cannot decode");
+}
+
+demux::test::TrackSpec PcmAndAacAudio(
+    const std::vector<uint32_t>& chunk_descriptions) {
+  demux::test::TrackSpec track;
+  track.id = 2;
+  track.timescale = 44100;
+  track.sample_entry = PcmSampleEntry();
+  track.more_sample_entries = {
+      demux::test::Box("mp4a", demux::test::AacSampleEntryPayload())};
+  track.samples_per_chunk = 4;
+  track.chunk_descriptions = chunk_descriptions;
+  for (const uint32_t description : chunk_descriptions) {
+    for (size_t index = 0; index < 4; ++index) {
+      track.samples.push_back(
+          description == 1 ? demux::test::MakeSample(400, 100, 0, true)
+                           : demux::test::MakeSample(120, 1024, 0, true));
+    }
+  }
+  return track;
+}
+
+bool EverySampleIs(const std::vector<penumbra::EncodedSample>& samples,
+                   penumbra::CodecId codec) {
+  return std::ranges::all_of(samples,
+                             [codec](const penumbra::EncodedSample& sample) {
+                               return sample.config_change != nullptr &&
+                                      sample.config_change->codec == codec;
+                             });
+}
+
+TEST_F(ProgressiveSeekResolutionTest,
+       KeepsTheAudioThePortDecodesThroughADescriptionChange) {
+  const std::vector<std::vector<uint32_t>> orders = {
+      {1, 1, 2, 2}, {2, 2, 1, 1}, {2, 1, 2, 1}};
+  for (const std::vector<uint32_t>& order : orders) {
+    demux::test::ProgressiveSpec spec;
+    spec.tracks = {OneChunkOfVideo(6), PcmAndAacAudio(order)};
+    auto warnings = std::make_shared<WarningRecorder>();
+    observability::SetSink(warnings);
+    auto source =
+        OpenBytes(demux::test::BuildProgressive(spec).Flatten(), 1000, true,
+                  std::make_shared<RefusingCodec>(penumbra::CodecId::kPcm));
+    observability::SetSink(nullptr);
+    ASSERT_NE(source, nullptr);
+    EXPECT_FALSE(sink_->error.has_value());
+    const SourceDescription& description = *sink_->description;
+    ASSERT_EQ(description.streams.size(), 2U);
+    EXPECT_EQ(description.streams[1].info.codec, penumbra::CodecId::kAac);
+    ASSERT_EQ(description.audio_tracks.size(), 1U);
+    EXPECT_EQ(sink_->delivered[1], 6U);
+    EXPECT_EQ(sink_->delivered[2], 8U);
+    EXPECT_TRUE(EverySampleIs(sink_->history[2], penumbra::CodecId::kAac));
+    EXPECT_EQ(sink_->eos, 2U);
+    ASSERT_EQ(warnings->messages.size(), 1U);
+    EXPECT_EQ(warnings->messages[0],
+              "skipping the samples of a sample description this device "
+              "cannot decode");
+  }
+}
+
+TEST_F(ProgressiveSeekResolutionTest,
+       PlaysTheDescriptionAFragmentedTrackSelects) {
+  struct Case {
+    uint32_t trex;
+    std::optional<uint32_t> tfhd;
+  };
+  const std::vector<Case> cases = {{2, std::nullopt}, {1, 2}};
+  for (const Case& selected : cases) {
+    demux::test::FragmentedSpec spec;
+    const demux::test::TrackSpec video = OneChunkOfVideo(12);
+    demux::test::TrackSpec audio = OneChunkOfAudio(12);
+    audio.sample_entry = PcmSampleEntry();
+    audio.more_sample_entries = {
+        demux::test::Box("mp4a", demux::test::AacSampleEntryPayload())};
+    audio.trex_description = selected.trex;
+    audio.tfhd_description = selected.tfhd;
+    spec.tracks = {video, audio};
+    auto source =
+        OpenBytes(demux::test::BuildFragmented(spec).bytes, 1000, true,
+                  std::make_shared<RefusingCodec>(penumbra::CodecId::kPcm));
+    ASSERT_NE(source, nullptr);
+    EXPECT_FALSE(sink_->error.has_value());
+    const SourceDescription& description = *sink_->description;
+    ASSERT_EQ(description.streams.size(), 2U);
+    EXPECT_EQ(description.streams[1].info.codec, penumbra::CodecId::kAac);
+    ASSERT_EQ(description.audio_tracks.size(), 1U);
+    EXPECT_EQ(sink_->delivered[1], 12U);
+    EXPECT_EQ(sink_->delivered[2], 12U);
+    EXPECT_TRUE(EverySampleIs(sink_->history[2], penumbra::CodecId::kAac));
+  }
+}
+
+class RecordingRequests final : public penumbra::CapabilityProvider {
+ public:
+  absl::StatusOr<penumbra::DecodingCapability> QueryDecoding(
+      const penumbra::CapabilityRequest& request) const override {
+    requests.push_back(request);
+    penumbra::DecodingCapability capability;
+    capability.supported = true;
+    return capability;
+  }
+
+  absl::StatusOr<bool> CanChangeType(
+      const penumbra::StreamConfig& from,
+      const penumbra::StreamConfig& to) const override {
+    static_cast<void>(from);
+    static_cast<void>(to);
+    return false;
+  }
+
+  mutable std::vector<penumbra::CapabilityRequest> requests;
+};
+
+TEST_F(ProgressiveSeekResolutionTest,
+       AsksThePortWithTheCodecsParameterThePlayerSends) {
+  for (const bool mp4 : {true, false}) {
+    demux::test::ProgressiveSpec spec;
+    spec.tracks = {OneChunkOfVideo(6), OneChunkOfAudio(8)};
+    auto capabilities = std::make_shared<RecordingRequests>();
+    auto source = OpenBytes(mp4 ? demux::test::BuildProgressive(spec).Flatten()
+                                : Fixture("h264_aac_rebased.flv"),
+                            1000, true, capabilities);
+    ASSERT_NE(source, nullptr);
+    EXPECT_FALSE(sink_->error.has_value());
+    ASSERT_GE(capabilities->requests.size(), 2U);
+    bool video = false;
+    bool audio = false;
+    for (const penumbra::CapabilityRequest& request : capabilities->requests) {
+      EXPECT_FALSE(request.stream.codec_string.empty());
+      EXPECT_FALSE(request.encryption_scheme.has_value());
+      if (request.stream.type() == penumbra::StreamType::kVideo) {
+        video = true;
+        EXPECT_EQ(request.mime_type,
+                  "video/mp4; codecs=\"" + request.stream.codec_string + "\"");
+      } else {
+        audio = true;
+        EXPECT_EQ(request.mime_type,
+                  "audio/mp4; codecs=\"" + request.stream.codec_string + "\"");
+      }
+    }
+    EXPECT_TRUE(video);
+    EXPECT_TRUE(audio);
+    ASSERT_TRUE(runner_->PostTask([raw = source.get()] { raw->Close(); }));
+    Run();
+  }
+}
 
 class RecordingSwitchCapabilities final : public penumbra::CapabilityProvider {
  public:

@@ -353,6 +353,10 @@ std::shared_ptr<penumbra::CryptoProvider> ThemeCryptoProvider(
 }
 
 PlayerUiAdapter::PlayerUiAdapter(player::Player& player) : player_(player) {
+  subscriptions_.push_back(player_.AddEventListener<player::LoadStartEvent>(
+      [this](const player::LoadStartEvent&) { warning_.reset(); }));
+  subscriptions_.push_back(player_.AddEventListener<player::EmptiedEvent>(
+      [this](const player::EmptiedEvent&) { warning_.reset(); }));
   Forward<player::LoadStartEvent>(ui::PlayerSignal::kLoadStart);
   Forward<player::EmptiedEvent>(ui::PlayerSignal::kEmptied);
   Forward<player::CanPlayEvent>(ui::PlayerSignal::kCanPlay);
@@ -370,6 +374,13 @@ PlayerUiAdapter::PlayerUiAdapter(player::Player& player) : player_(player) {
   Forward<player::ResizeEvent>(ui::PlayerSignal::kResize);
   Forward<player::EndedEvent>(ui::PlayerSignal::kEnded);
   Forward<player::ErrorEvent>(ui::PlayerSignal::kError);
+  subscriptions_.push_back(player_.AddEventListener<player::WarningEvent>(
+      [this](const player::WarningEvent& event) {
+        warning_ = ui::PlaybackWarned{.code = event.detail.code,
+                                      .severity = event.detail.severity,
+                                      .retryable = event.detail.retryable};
+        Signal(ui::PlayerSignal::kWarning);
+      }));
   Forward<player::AudioTrackAddEvent>(ui::PlayerSignal::kTracksChanged);
   Forward<player::AudioTrackRemoveEvent>(ui::PlayerSignal::kTracksChanged);
   Forward<player::AudioTracksChangeEvent>(ui::PlayerSignal::kTracksChanged);
@@ -504,6 +515,7 @@ ui::PlayerSample PlayerUiAdapter::Sample() const {
   if (const std::optional<player::MediaError> error = player_.error()) {
     sample.error = error->detail().code;
   }
+  sample.warning = warning_;
   if (const std::optional<pipeline::PictureInfo> picture =
           player::internal::PlayerAccess::Picture(player_)) {
     sample.picture =

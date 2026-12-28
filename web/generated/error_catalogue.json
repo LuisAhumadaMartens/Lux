@@ -198,6 +198,12 @@
     "mediaError": 2
   },
   {
+    "code": 7002,
+    "name": "AdModelUnavailable",
+    "category": "ads",
+    "mediaError": 4
+  },
+  {
     "code": 8001,
     "name": "SettingsInvalid",
     "category": "player",

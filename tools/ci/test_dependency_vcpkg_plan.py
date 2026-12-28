@@ -94,23 +94,17 @@ class VcpkgPlanTest(unittest.TestCase):
                         self.assertEqual(step["with"]["ref"], baseline, path.name)
         self.assertGreater(checkouts, 0)
 
-    def test_workflow_scans_closures_only_on_labeled_pull_requests(self):
+    def test_workflow_scans_closures_on_a_schedule_or_on_demand(self):
         path = pathlib.Path(__file__).resolve().parents[2] / ".github/workflows/dependency-scan.yml"
         workflow = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
-        pull = workflow["on"]["pull_request"]
-        self.assertIn("labeled", pull["types"])
-        self.assertIn("synchronize", pull["types"])
-        self.assertIn("vcpkg.json", pull["paths"])
-        gate = ("github.event_name != 'pull_request' || "
-                "((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && "
-                "contains(github.event.pull_request.labels.*.name, 'full-ci'))")
+        self.assertEqual(set(workflow["on"]), {"schedule", "workflow_dispatch"})
         self.assertEqual(workflow["permissions"], {"contents": "read"})
         for job_name, job in workflow["jobs"].items():
             expected = {
                 "ghsa-audit": "github.event_name != 'pull_request'",
-                "project-sbom": "${{ !cancelled() && (" + gate + ") }}",
-            }.get(job_name, gate)
-            self.assertEqual(job["if"], expected)
+                "project-sbom": "${{ !cancelled() }}",
+            }.get(job_name)
+            self.assertEqual(job.get("if"), expected)
             for step in job.get("steps", []):
                 self.assertNotIn("secrets.", str(step))
                 self.assertNotIn("actions/cache", step.get("uses", ""))

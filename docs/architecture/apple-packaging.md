@@ -75,7 +75,7 @@ full native engine sanitizer coverage. The workflow shares slice build products 
 cache. It restores the vcpkg binary cache but does not save it for the configured events.
 
 Simulators cannot validate hardware decode, Picture in Picture, AirPlay, or FairPlay. Those require the device
-testing in #216. See [Protection for main](../process.md#protection-for-main) for the checks to verify before
+testing in #216. See [Protection for `main` and `staging`](../process.md#protection-for-main-and-staging) for the checks to verify before
 requiring `apple-ok` in the branch ruleset.
 
 The Apple build selects only the manifest's core dependencies: Abseil, SheenBidi and libunibreak. It does not
@@ -114,7 +114,14 @@ reach the screen.
 [shared result format](../../tools/compatibility/README.md#conformance-results), with the platform
 `iOS, iPadOS, tvOS`. The job fails when a stream fails or does not run. A failed stream that the runner itself cannot
 fetch is recorded as `unavailable` instead, and the run still fails if no stream passes. The job summary lists every
-stream and names the artefact that holds `Conformance.xcresult`.
+stream. When Xcode produces `Conformance.xcresult` and the upload succeeds, the summary links directly to the
+artefact containing the bundle, including when conformance fails.
+
+The workflow waits for the simulator to finish booting before running the set. If Xcode times out launching
+the sample app, the workflow runs the affected cases once more on a fresh simulator of the same model and
+OS version. It uploads `ConformanceLaunchRetry.xcresult` alongside the first bundle and uses the new result
+for each retried case that completed. A launch timeout still fails the run if it recurs or no retry result is
+available. The report uses the first result for playback failures.
 
 A known failure is an entry in `tools/apple/conformance_known_failures.json` with the stream ID, the tracking issue,
 the device family (`iPhone` or `iPad`), the major OS version and whether the failure is intermittent. The stream still

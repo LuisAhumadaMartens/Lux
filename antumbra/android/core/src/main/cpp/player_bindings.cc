@@ -241,6 +241,7 @@ jintArray ErrorCodes(JNIEnv* env, jclass) {
                          LUX_ERROR_TEXT_INVALID,
                          LUX_ERROR_TEXT_FEATURE_UNSUPPORTED,
                          LUX_ERROR_ADS_UNAVAILABLE,
+                         LUX_ERROR_AD_MODEL_UNAVAILABLE,
                          LUX_ERROR_SETTINGS_INVALID,
                          LUX_ERROR_PLAYER_CANCELLED,
                          LUX_ERROR_PLAYER_INTERNAL,

@@ -103,6 +103,9 @@ Catalogue code `LUX-6002`.
 \def LUX_ERROR_ADS_UNAVAILABLE
 Catalogue code `LUX-7001`.
 
+\def LUX_ERROR_AD_MODEL_UNAVAILABLE
+Catalogue code `LUX-7002`.
+
 \def LUX_ERROR_SETTINGS_INVALID
 Catalogue code `LUX-8001`.
 
