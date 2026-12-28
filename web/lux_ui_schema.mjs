@@ -92,6 +92,12 @@ export const sectionSchemas = Object.freeze({
     phase: choice("idle", "loading", "playing", "paused", "buffering", "ended", "error"),
     spinner: boolean,
     error: nullable(object({ code: number, retryable: boolean })),
+    warning: nullable(object({
+      code: number,
+      severity: choice("recoverable", "degraded", "fatal"),
+      retryable: boolean,
+      sequence: number
+    })),
     chrome_visible: boolean,
     ad: object({
       active: boolean,
@@ -118,7 +124,7 @@ export const sectionSchemas = Object.freeze({
     video_fit: choice("contain", "cover", "stretch"),
     video_fill_mode: choice("solid", "ambient"),
     video_fill_color: text
-  }, ["control_bar_rtl", "video_fit", "video_fill_mode", "video_fill_color"])
+  }, ["warning", "control_bar_rtl", "video_fit", "video_fill_mode", "video_fill_color"])
 });
 
 function describe(value) {

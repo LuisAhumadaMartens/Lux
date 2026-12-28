@@ -46,6 +46,19 @@ void CheckModes(const UiState& state, std::vector<std::string>& violations) {
   }
 }
 
+void CheckWarning(const UiState& state, std::vector<std::string>& violations) {
+  if (!state.warning) {
+    return;
+  }
+  if (Is<playback::Idle>(state.playback) ||
+      Is<playback::Error>(state.playback)) {
+    violations.emplace_back("a warning stands without a playing source");
+  }
+  if (state.warning->sequence >= state.next_warning) {
+    violations.emplace_back("the warning sequence is not below the next one");
+  }
+}
+
 void CheckAnimations(const UiState& state,
                      std::vector<std::string>& violations) {
   std::uint64_t last = 0;
@@ -124,6 +137,7 @@ std::vector<std::string> CheckInvariants(const UiState& state,
                                          const UiConfig& config) {
   std::vector<std::string> violations;
   CheckModes(state, violations);
+  CheckWarning(state, violations);
   CheckAnimations(state, violations);
   CheckControls(state, config, violations);
   CheckPip(state, config, violations);

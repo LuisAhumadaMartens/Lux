@@ -356,6 +356,45 @@ budgets:
     baseline: 82425
     baselined: "2026-12-23"
     limit: 164850
+  - id: bench-theme-activation-classic
+    title: Activate the embedded classic theme with its icon atlas at four pixels per unit
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: microbenchmark
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: benchmark:theme_activation_benchmark:ActivateEmbeddedTheme/classic
+    baseline: 1107000
+    baselined: "2026-12-25"
+    limit: 4000000
+  - id: bench-theme-activation-inline
+    title: Activate the embedded inline theme with its icon atlas at four pixels per unit
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: microbenchmark
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: benchmark:theme_activation_benchmark:ActivateEmbeddedTheme/inline
+    baseline: 1088000
+    baselined: "2026-12-25"
+    limit: 4000000
+  - id: bench-theme-activation-edge
+    title: Activate the embedded edge theme with its icon atlas at four pixels per unit
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: microbenchmark
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: benchmark:theme_activation_benchmark:ActivateEmbeddedTheme/edge
+    baseline: 1341000
+    baselined: "2026-12-25"
+    limit: 4000000
   - id: bench-icon-atlas-build
     title: Build the coverage atlas of the default icons at four pixels per unit
     platform: desktop
@@ -933,4 +972,46 @@ budgets:
     baseline: 488151601
     baselined: "2026-12-23"
     limit: 537000000
+    enforced_by: .github/workflows/ci.yml
+  - id: instructions-theme-activation-classic
+    title: Instructions to open the embedded classic theme and rasterise its icons
+    platform: desktop
+    device_class: ci-linux-x64
+    metric: parser-instructions
+    unit: count
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: callgrind:embedded_theme_benchmark:ResolveAndDrawEmbeddedTheme/classic
+    baseline: 26491396
+    baselined: "2026-12-25"
+    limit: 29100000
+    enforced_by: .github/workflows/ci.yml
+  - id: instructions-theme-activation-inline
+    title: Instructions to open the embedded inline theme and rasterise its icons
+    platform: desktop
+    device_class: ci-linux-x64
+    metric: parser-instructions
+    unit: count
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: callgrind:embedded_theme_benchmark:ResolveAndDrawEmbeddedTheme/inline
+    baseline: 26485987
+    baselined: "2026-12-25"
+    limit: 29100000
+    enforced_by: .github/workflows/ci.yml
+  - id: instructions-theme-activation-edge
+    title: Instructions to open the embedded edge theme and rasterise its icons
+    platform: desktop
+    device_class: ci-linux-x64
+    metric: parser-instructions
+    unit: count
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: callgrind:embedded_theme_benchmark:ResolveAndDrawEmbeddedTheme/edge
+    baseline: 27125120
+    baselined: "2026-12-25"
+    limit: 29800000
     enforced_by: .github/workflows/ci.yml
