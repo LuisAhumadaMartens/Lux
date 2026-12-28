@@ -41,8 +41,27 @@ void CheckModes(const UiState& state, std::vector<std::string>& violations) {
                                   !std::isfinite(*state.track_distance_px))) {
     violations.emplace_back("the track distance is negative or not finite");
   }
-  if (state.media.playhead.rate != EffectiveRate(state)) {
+  if (NominalPlayheadRate(state.media) != EffectiveRate(state)) {
     violations.emplace_back("the playhead rate is not the effective rate");
+  }
+  const double rate = state.media.playhead.rate;
+  if (state.media.catch_up_nominal_rate &&
+      (!std::isgreater(rate, 0.0) ||
+       !std::isless(rate, *state.media.catch_up_nominal_rate))) {
+    violations.emplace_back("the catching-up playhead is not slower");
+  }
+}
+
+void CheckWarning(const UiState& state, std::vector<std::string>& violations) {
+  if (!state.warning) {
+    return;
+  }
+  if (Is<playback::Idle>(state.playback) ||
+      Is<playback::Error>(state.playback)) {
+    violations.emplace_back("a warning stands without a playing source");
+  }
+  if (state.warning->sequence >= state.next_warning) {
+    violations.emplace_back("the warning sequence is not below the next one");
   }
 }
 
@@ -124,6 +143,7 @@ std::vector<std::string> CheckInvariants(const UiState& state,
                                          const UiConfig& config) {
   std::vector<std::string> violations;
   CheckModes(state, violations);
+  CheckWarning(state, violations);
   CheckAnimations(state, violations);
   CheckControls(state, config, violations);
   CheckPip(state, config, violations);

@@ -71,9 +71,6 @@ const messages = {
   "Signing a theme": ["Firmar un diseño","Signar un tema"],
   "Player themes": ["Diseños del reproductor","Temes del reproductor"],
   "Theme": ["Diseño","Tema"],
-  "Control style concept": ["Estilo de los controles","Estil dels controls"],
-  "Theme roadmap": ["Próximos diseños","Plans per als temes"],
-  "Player control layout preview": ["Vista previa de los controles","Previsualització dels controls"],
   "Streaming and captions": ["Transmisión y subtítulos","Transmissió i subtítols"],
   "Simulate a change in connection speed.": ["Simula un cambio en la velocidad de conexión.","Simula un canvi en la velocitat de connexió."],
   "Simulated connection": ["Conexión simulada","Connexió simulada"],
@@ -172,6 +169,7 @@ const controls = {
   "Local test · VP8 + tone": ["Prueba local · VP8 y tono","Prova local · VP8 i to"],
   "Ready": ["Motor listo","Motor a punt"],
   "The Lux engine could not load in this browser.": ["No se pudo cargar el motor de Lux en este navegador.","No s’ha pogut carregar el motor de Lux en aquest navegador."],
+  "Press play again to start the preview.": ["Presiona el botón de reproducción de nuevo para iniciar la vista previa.","Torna a prémer el botó de reproducció per iniciar la previsualització."],
   "Could not open the demo.": ["No se pudo abrir la demo.","No s’ha pogut obrir la demo."]
 };
 

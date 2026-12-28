@@ -107,8 +107,8 @@ about 2% above those measurements.
 | Single-threaded | WASM gzip | 1080874 | 1103000 |
 | Threaded | WASM raw | 2819327 | 2876000 |
 | Threaded | WASM gzip | 1080109 | 1103000 |
-| Single-threaded | WASM Brotli | 808437 | 826000 |
-| Threaded | WASM Brotli | 809224 | 826000 |
+| Single-threaded | WASM Brotli | 808437 | 1000000 |
+| Threaded | WASM Brotli | 809224 | 1000000 |
 
 Compiled themes raised both Brotli limits from 826000 to 840000 bytes for a time, and the npm tarball limit from
 5400000 to 5600000 bytes. A compiled theme holds its layouts and a variant for every context that a renderer reports,
@@ -118,6 +118,13 @@ official themes, and the rest is the code that reads it.
 The Brotli limits are back at 826000 bytes, because the web bindings and every library that they link are now built
 without [exception support](#exception-support). On macOS arm64 with Emscripten 6.0.13 this took the single-threaded
 module to 816189 Brotli bytes and the threaded module from 839321 to 818121.
+
+Decision 274 raised both Brotli limits to 840000 bytes again for PCM and Apple Lossless audio in MP4 and QuickTime files
+(#2238). The PCM layout conversion, the ALAC configuration parser and the PCM sample entries in the shared demuxer add
+about 5.4 KB to each module, which took the threaded module over 826000 bytes.
+
+Both Brotli limits are 1000000 bytes for the rest of development, a temporary allowance under decision 267. They
+come back to a measured budget before 1.0 (#2336).
 
 The two source maps in the npm tarball retain source paths and line mappings. Removing their embedded source text
 reduced the package size. The Linux x64 Wasm CI job enforces the 4,250,000-byte
@@ -134,7 +141,7 @@ still hold `throw` expressions. `tools/wasm/size-report.mjs` fails a build whose
 
 The WASM job also publishes `wasm-startup-report`, which measures both bundles in headless Chromium.
 On pull requests, the debug build and conformance suites run when the changed paths select WASM and the
-pull request carries `full-ci`. Each startup sample uses a fresh browser context, a local HTTP server
+pull request targets `main` or carries `full-ci`; only those pull requests compare the bundles with their base. Each startup sample uses a fresh browser context, a local HTTP server
 with caching disabled and an `application/wasm` response. The builds are sampled in alternating order. The
 report records five samples, their median and range for streaming instantiation and for the complete module
 factory call. The latter excludes importing the JavaScript glue and includes the streaming operation.
@@ -314,6 +321,10 @@ A fixture records `passed` after its playback assertions and browser page cleanu
 browser launch failure. The workflow uploads available results even when a test fails. Playback
 failures retain Playwright traces with screenshots and DOM snapshots in `mse-desktop-traces` or
 `mse-android-traces`.
+
+When a playback wait times out, the failure message also prints the state of the media element, the Lux
+player, each `MediaSource` and `SourceBuffer`, and a log of their events. A one-second heartbeat in the
+log counts the animation frames, so a gap between heartbeats shows that the page's main thread stalled.
 
 Set `LUX_MSE_RESULT_DIR` with an explicit `LUX_BROWSER` when running
 `tools/site/scripts/player-element-engine.browser.test.mjs` locally to write the same report.

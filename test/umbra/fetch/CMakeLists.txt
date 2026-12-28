@@ -7,7 +7,7 @@ add_executable(umbra_fetch_unittests
   segment_fetcher_parts_test.cc
   segment_fetcher_test.cc)
 target_link_libraries(umbra_fetch_unittests PRIVATE
-  umbra::fetch lux_test::fake_port umbra::base_test_support
+  umbra::fetch umbra::manifest lux_test::fake_port umbra::base_test_support
   umbra::observability
   GTest::gtest_main)
 target_include_directories(umbra_fetch_unittests PRIVATE

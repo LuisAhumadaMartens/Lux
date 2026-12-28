@@ -1411,8 +1411,10 @@ absl::Status GpuPresenter::RecordGlassSample(
       draw(*ambient.plan.over, ambient.plan.over_opacity);
     }
   }
+  const PictureShape shape =
+      OrientPicture(frame.size, frame.sample_aspect_ratio, frame.rotation);
   const VideoPlacement placement = PlaceGlassSample(
-      PlaceVideoInTarget(frame.size, target.size, request.sample_aspect_ratio,
+      PlaceVideoInTarget(shape.size, target.size, shape.sample_aspect_ratio,
                          request.bounds, request.fit),
       box, working);
   if (placement.visible.width > 0 && placement.visible.height > 0) {

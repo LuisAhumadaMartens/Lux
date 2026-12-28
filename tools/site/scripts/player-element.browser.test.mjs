@@ -115,12 +115,15 @@ after(async () => {
   }
 });
 
-async function open(options = {}, { settings = {}, attributes = "src=\"https://media.example/a.m3u8\" controls", state = {}, sections = {}, init = null } = {}) {
+async function open(options = {}, { settings = {}, attributes = "src=\"https://media.example/a.m3u8\" controls", state = {}, sections = {}, init = null, pageErrors = null } = {}) {
   const context = await browser.newContext(options);
   if (init !== null) {
     await context.addInitScript(init);
   }
   const page = await context.newPage();
+  if (pageErrors !== null) {
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+  }
   await page.goto(`${origin}/`);
   await page.evaluate(async ({ settings: initial, attributes: markup, state: patch, sections: overrides }) => {
     const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
@@ -885,8 +888,8 @@ test("unavailable fullscreen respects the desktop ad shortcut policy", async () 
       const modes = ui.section("modes");
       ui.update({ controls, modes: { ...modes, ad: { ...modes.ad, active: true, skip: "available" } }, focus: {
         target: "volume", restore: "volume", edges: [
-          { id: "volume", right: "fullscreen" },
-          { id: "fullscreen", left: "volume", right: "skip_ad" },
+          { id: "volume", right: "skip_ad" },
+          { id: "skip_ad", left: "volume" },
         ],
       } });
     });
@@ -1370,11 +1373,13 @@ test("the captions layer paints cues only while a text track is showing and keep
     const raised = await geometry();
     assert.ok(raised.cue <= raised.controls + 1);
     await update(page, { modes: { chrome_visible: false } });
-    await page.waitForFunction(() => {
+    await fixture(page, ({ element }) => { element.style.width = "480px"; });
+    await page.waitForFunction((previousBottom) => {
       const root = globalThis.fixture.element.shadowRoot;
       const cue = root.querySelector("[data-caption-cue]").getBoundingClientRect().bottom;
-      return Math.abs(cue - root.querySelector("[part=captions]").getBoundingClientRect().bottom) < 0.02;
-    });
+      const frame = root.querySelector("[part=captions]").getBoundingClientRect();
+      return frame.bottom < previousBottom && Math.abs(cue - frame.bottom) < 0.02;
+    }, raised.layer);
     const resting = await fixture(page, ({ element }) => {
       const root = element.shadowRoot;
       const frame = root.querySelector("[part=captions]").getBoundingClientRect();
@@ -1725,10 +1730,10 @@ for (const [device, pointer, width, height, setting, input, expected] of [
         const matchMedia = window.matchMedia.bind(window);
         window.matchMedia = (query) => {
           if (query === "(pointer: coarse)") {
-            return { matches: pointer === "coarse" };
+            return Object.assign(new EventTarget(), { matches: pointer === "coarse" });
           }
           if (query === "(any-pointer: none)") {
-            return { matches: pointer === "none" };
+            return Object.assign(new EventTarget(), { matches: pointer === "none" });
           }
           return matchMedia(query);
         };
@@ -2545,6 +2550,57 @@ test("the player text uses the font of the host page with the default token", as
     assert.equal(families[1], families[0]);
     assert.equal(families[2], families[0]);
     assert.match(families[2], /Host Inter/);
+  });
+});
+
+test("a font resize updates the clock after ResizeObserver delivery", async () => {
+  const errors = [];
+  await withPlayer({}, {
+    settings: defaults,
+    state: playing,
+    pageErrors: errors,
+    init: () => {
+      const NativeResizeObserver = globalThis.ResizeObserver;
+      const clockResize = { deliveries: 0, writes: 0 };
+      globalThis.clockResize = clockResize;
+      globalThis.ResizeObserver = class extends NativeResizeObserver {
+        constructor(callback) {
+          super((entries, observer) => {
+            const probe = entries.find(({ target }) => target.matches(".time-probe"));
+            const time = probe?.target.getRootNode().querySelector(".time");
+            const before = time?.firstChild;
+            callback(entries, observer);
+            if (time) {
+              clockResize.deliveries += 1;
+              if (time.firstChild !== before) clockResize.writes += 1;
+            }
+          });
+        }
+      };
+    },
+  }, async (page) => {
+    await useFont(page, [
+      fontFace("Tabular Clock", "/inter.ttf"),
+      fontFace("Proportional Clock", "/inter-without-tnum.ttf"),
+      'body { font-family: "Tabular Clock", serif; }',
+    ].join("\n"));
+    const deliveries = await fixture(page, async ({ element }) => {
+      await document.fonts.load('16px "Tabular Clock"');
+      await document.fonts.load('16px "Proportional Clock"');
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      globalThis.clockResize.previous = element.shadowRoot.querySelector(".time").firstChild;
+      const before = globalThis.clockResize.deliveries;
+      document.body.style.fontFamily = '"Proportional Clock", serif';
+      return before;
+    });
+    await page.waitForFunction((before) => {
+      const { clockResize, fixture: { element } } = globalThis;
+      return clockResize.deliveries > before
+        && element.shadowRoot.querySelector(".time").firstChild !== clockResize.previous;
+    }, deliveries);
+    await page.locator("lux-player .time .digit").first().waitFor();
+    assert.equal(await page.evaluate(() => globalThis.clockResize.writes), 0);
+    assert.deepEqual(errors, []);
   });
 });
 

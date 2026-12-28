@@ -838,6 +838,7 @@ class MetalPresenter::Impl {
   void SetWindowLifetime(std::shared_ptr<void> lifetime) { window_lifetime_ = std::move(lifetime); }
   bool HandleEvent(const SDL_Event& event);
   [[nodiscard]] RefreshRate CurrentRefreshRate() const { return refresh_rate_; }
+  [[nodiscard]] DisplayTiming MeasuredDisplayTiming() const { return refresh_intervals_.Timing(); }
   [[nodiscard]] PresenterStats Stats() const;
   [[nodiscard]] PresenterCapabilities Capabilities() const;
 
@@ -1020,6 +1021,7 @@ class MetalPresenter::Impl {
   int64_t last_link_target_ns_ = 0;
   int64_t interval_sum_ns_ = 0;
   int interval_samples_ = 0;
+  RefreshIntervalEstimator refresh_intervals_;
   bool rate_match_effective_ = false;
   bool screen_variable_ = false;
 };
@@ -1288,6 +1290,7 @@ void MetalPresenter::Impl::ApplyRateMatch() {
     return;
   }
   requested_hertz_ = hertz;
+  refresh_intervals_.Reset();
   last_link_target_ns_ = 0;
   interval_sum_ns_ = 0;
   interval_samples_ = 0;
@@ -1468,6 +1471,7 @@ void MetalPresenter::Impl::OnLinkUpdate(CAMetalDisplayLinkUpdate* update) {
     }
     const int64_t target_ns = SecondsToNanoseconds(update.targetPresentationTimestamp);
     NoteLinkInterval(target_ns);
+    refresh_intervals_.AddRefresh(target_ns);
     DeliverFeedback();
     open_drawable_ = update.drawable;
     open_deadline_ = RefreshDeadline{
@@ -1509,6 +1513,7 @@ void MetalPresenter::Impl::RefreshWindowState() {
   const RefreshRate rate = ReadWindowRefreshRate(options_.window);
   if (rate.hertz != refresh_rate_.hertz) {
     refresh_rate_ = rate;
+    refresh_intervals_.Reset();
     if (observer_ != nullptr) {
       observer_->OnRefreshRateChanged(refresh_rate_);
     }
@@ -2112,7 +2117,7 @@ absl::StatusOr<MetalPresenter::Impl::SampleConversion> MetalPresenter::Impl::Con
   const HdrTransfer transfer = ClassifyTransfer(current_->color.transfer);
   if (transfer != HdrTransfer::kSdr) {
     conversion.tone_map =
-        ComputeToneMapParams(transfer, SourceRange(transfer, current_->hdr_static_metadata),
+        ComputeToneMapParams(transfer, SourceRange(transfer, request.hdr_static_metadata),
                              request.tone_mapping, kReferenceWhiteNits);
   }
   return conversion;
@@ -2184,9 +2189,11 @@ absl::Status MetalPresenter::Impl::EncodeGlassSample(
                               ambient.plan.over_opacity, working);
     }
   }
+  const PictureShape shape =
+      OrientPicture(current_->size, current_->sample_aspect_ratio, current_->rotation);
   const VideoPlacement placement =
-      PlaceGlassSample(PlaceVideoInTarget(current_->size, target_pixels_,
-                                          request.sample_aspect_ratio, request.bounds, request.fit),
+      PlaceGlassSample(PlaceVideoInTarget(shape.size, target_pixels_, shape.sample_aspect_ratio,
+                                          request.bounds, request.fit),
                        box, working);
   if (placement.visible.width > 0 && placement.visible.height > 0) {
     DrawVideo(encoder, *current_, conversion->params, conversion->tone_map, placement, working);
@@ -2204,7 +2211,7 @@ std::vector<MetalPresenter::Impl::GlassDraw> MetalPresenter::Impl::PrepareGlass(
     const AmbientDraw& ambient) {
   std::vector<GlassDraw> draws;
   const bool can_sample = !overlay.glass.empty() && current_.has_value() &&
-                          current_source_ == request.source && !request.protected_content &&
+                          current_->source == request.source && !request.protected_content &&
                           !ambient_.SourceProtected() && GlassMaySample(ambient_.Conditions());
   for (size_t index = 0; index < glass_slots_.size(); ++index) {
     GlassSlot& slot = glass_slots_.at(index);
@@ -2725,6 +2732,10 @@ void MetalPresenter::SetAmbientEffects(const AmbientEffects& effects) {
 }
 
 RefreshRate MetalPresenter::CurrentRefreshRate() const { return impl_->CurrentRefreshRate(); }
+
+DisplayTiming MetalPresenter::MeasuredDisplayTiming() const {
+  return impl_->MeasuredDisplayTiming();
+}
 
 PresenterStats MetalPresenter::Stats() const { return impl_->Stats(); }
 

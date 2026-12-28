@@ -122,6 +122,7 @@ lux_add_fuzz_target(
   NAME cea_decoder_fuzzer
   SOURCES cea_decoder_fuzzer/cea_decoder_fuzzer.cc
   CORPUS cea_decoder_fuzzer/corpus
+  DICT cea_decoder_fuzzer/cea_decoder_fuzzer.dict
   LIBRARIES umbra::text)
 
 lux_add_fuzz_target(
@@ -585,7 +586,7 @@ lux_add_fuzz_target(
   SOURCES webvtt_fuzzer/webvtt_fuzzer.cc
   CORPUS webvtt_fuzzer/corpus
   DICT webvtt_fuzzer/webvtt_fuzzer.dict
-  LIBRARIES umbra::player)
+  LIBRARIES umbra::player umbra::manifest)
 
 if(LUX_FUZZ_CANARIES)
   foreach(_kind IN ITEMS crash leak oom timeout)

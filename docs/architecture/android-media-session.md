@@ -131,5 +131,15 @@ and caption overlay while it is true.
 
 `session/src/test` covers the state mapping, the audio focus policy and the picture-in-picture rules on the JVM.
 `session/src/androidTest` runs on the emulator matrix: a Media3 controller and the platform's media controller
-drive the session, other focus requests interrupt a native player, and an activity enters and leaves
-picture-in-picture. Real Bluetooth devices, phone calls and notification layouts are not exercised.
+drive the session, the media notification's own action and session token play, pause and seek it, other focus
+requests interrupt a native player, and an activity enters and leaves picture-in-picture, both on request and by
+going to the home screen with automatic entry on and off. A `LuxPlaybackService` keeps playing when its task is
+removed only while background playback is enabled. Real Bluetooth devices, phone calls and notification layouts are
+not exercised.
+
+Android 9 keeps a pinned stack for a short while after its activity finishes. Entering picture-in-picture in that
+window is refused, throws from the system server or leaves the window manager unable to destroy later activities,
+including those of the next test suite on the same emulator. On Android 9, each picture-in-picture test ends by waiting
+until `dumpsys window displays` no longer lists a pinned stack. The test that enters and exits also checks, on
+Android 9, that the stack is listed while the activity is in picture-in-picture, so the wait cannot pass unnoticed
+if the output changes.

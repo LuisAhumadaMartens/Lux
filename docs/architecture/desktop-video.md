@@ -169,7 +169,8 @@ overwrites it. Both the SDL_GPU and the Metal presenter honour the alpha of the 
 ### Rotation
 
 `DesktopVideoSink` reads the [stream rotation](port-contract.md#video-rotation) from the selected picture. FFmpeg and dav1d
-carry the packet configuration through decoder reordering into `DecodedVideoFrame::video_info`. A refresh may select
+carry the configuration of the packet that displays each picture through decoder reordering into
+`DecodedVideoFrame::video_info` ([display packet](ffmpeg-decoders.md#decoder-behaviour)). A refresh may select
 a picture ahead of the media clock. Its rotation, sample aspect ratio and HDR metadata therefore travel together
 to the presenter. A source that omits the frame configuration uses the stream information supplied to the sink. Both presenters keep the rotation, sample aspect ratio,
 and HDR metadata with the bound planes. If a replacement is delayed or refused, the retained picture keeps its
@@ -432,6 +433,15 @@ Wayland surface or expose X11 Present completion events. Consequently the SDL_GP
 On macOS 14 and later a window uses the native Metal presenter, which owns its layer and reports `kPlatform` timing
 from `CAMetalDisplayLink` ([the display link](desktop-presenters.md#the-display-link-in-a-window)). The native hooks
 for Wayland and X11 remain #379 follow-up work; this avoids presenting estimated timestamps as actual display times.
+The reference player applies display resample from `VideoSink::GetDisplayTiming` ([media clock](media-clock.md#display-resample)).
+`DesktopVideoSink` returns its presenter's `Presenter::MeasuredDisplayTiming`, which defaults to no timing. The Metal window
+presenter measures it with `RefreshIntervalEstimator` from the target present time of each `CAMetalDisplayLink` update: it
+keeps the last 120 intervals, drops gaps over 100 ms (a paused link), takes the mean of the intervals within 2% of the median and
+reports the rate as a rational, rounded to a whole or a 1000/1001 rate only when within 100 parts per million and otherwise kept to
+the microhertz. The measurement is stable once at least 60 intervals, and nine in ten of those kept, agree; it restarts when the
+display's mode rate changes or the presenter requests a different link rate. A session asked for display resample on a Mac with
+macOS 14 or later therefore engages once the link has run for about half a second at 120 Hz, or a second at 60 Hz. The SDL_GPU
+presenter, and so Linux, reports no timing and stays on audio master with `kNoDisplayTiming`.
 The frame selection itself and the clock are #90's.
 
 ## Shaders

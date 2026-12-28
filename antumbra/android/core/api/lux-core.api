@@ -1875,6 +1875,7 @@ public final class cat/lux/core/LuxUi : java/lang/AutoCloseable {
 	public final fun getMenu ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getModes ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getSeekBar ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun getSetting (Lcat/lux/core/LuxSettingKey;)Ljava/lang/Object;
 	public final fun isClosed ()Z
 	public final fun notifyPresentation (Lcat/lux/LuxUiPresentation;)V
 	public final fun nowUs ()J
@@ -2220,14 +2221,15 @@ public final class cat/lux/core/LuxUiMenuNodeKind : java/lang/Enum {
 }
 
 public final class cat/lux/core/LuxUiModes {
-	public fun <init> (JLcat/lux/core/LuxUiPhase;ZLcat/lux/core/LuxUiError;ZLcat/lux/core/LuxUiAd;Lcat/lux/LuxUiPresentation;Lcat/lux/core/LuxUiPictureInPicture;Lcat/lux/LuxUiLayout;ZZLcat/lux/core/LuxUiVideoFit;Lcat/lux/core/LuxUiVideoFillMode;Ljava/lang/String;)V
-	public synthetic fun <init> (JLcat/lux/core/LuxUiPhase;ZLcat/lux/core/LuxUiError;ZLcat/lux/core/LuxUiAd;Lcat/lux/LuxUiPresentation;Lcat/lux/core/LuxUiPictureInPicture;Lcat/lux/LuxUiLayout;ZZLcat/lux/core/LuxUiVideoFit;Lcat/lux/core/LuxUiVideoFillMode;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (JLcat/lux/core/LuxUiPhase;ZLcat/lux/core/LuxUiError;ZLcat/lux/core/LuxUiAd;Lcat/lux/LuxUiPresentation;Lcat/lux/core/LuxUiPictureInPicture;Lcat/lux/LuxUiLayout;ZZLcat/lux/core/LuxUiVideoFit;Lcat/lux/core/LuxUiVideoFillMode;Ljava/lang/String;Lcat/lux/core/LuxUiWarning;)V
+	public synthetic fun <init> (JLcat/lux/core/LuxUiPhase;ZLcat/lux/core/LuxUiError;ZLcat/lux/core/LuxUiAd;Lcat/lux/LuxUiPresentation;Lcat/lux/core/LuxUiPictureInPicture;Lcat/lux/LuxUiLayout;ZZLcat/lux/core/LuxUiVideoFit;Lcat/lux/core/LuxUiVideoFillMode;Ljava/lang/String;Lcat/lux/core/LuxUiWarning;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()J
 	public final fun component10 ()Z
 	public final fun component11 ()Z
 	public final fun component12 ()Lcat/lux/core/LuxUiVideoFit;
 	public final fun component13 ()Lcat/lux/core/LuxUiVideoFillMode;
 	public final fun component14 ()Ljava/lang/String;
+	public final fun component15 ()Lcat/lux/core/LuxUiWarning;
 	public final fun component2 ()Lcat/lux/core/LuxUiPhase;
 	public final fun component3 ()Z
 	public final fun component4 ()Lcat/lux/core/LuxUiError;
@@ -2236,8 +2238,8 @@ public final class cat/lux/core/LuxUiModes {
 	public final fun component7 ()Lcat/lux/LuxUiPresentation;
 	public final fun component8 ()Lcat/lux/core/LuxUiPictureInPicture;
 	public final fun component9 ()Lcat/lux/LuxUiLayout;
-	public final fun copy (JLcat/lux/core/LuxUiPhase;ZLcat/lux/core/LuxUiError;ZLcat/lux/core/LuxUiAd;Lcat/lux/LuxUiPresentation;Lcat/lux/core/LuxUiPictureInPicture;Lcat/lux/LuxUiLayout;ZZLcat/lux/core/LuxUiVideoFit;Lcat/lux/core/LuxUiVideoFillMode;Ljava/lang/String;)Lcat/lux/core/LuxUiModes;
-	public static synthetic fun copy$default (Lcat/lux/core/LuxUiModes;JLcat/lux/core/LuxUiPhase;ZLcat/lux/core/LuxUiError;ZLcat/lux/core/LuxUiAd;Lcat/lux/LuxUiPresentation;Lcat/lux/core/LuxUiPictureInPicture;Lcat/lux/LuxUiLayout;ZZLcat/lux/core/LuxUiVideoFit;Lcat/lux/core/LuxUiVideoFillMode;Ljava/lang/String;ILjava/lang/Object;)Lcat/lux/core/LuxUiModes;
+	public final fun copy (JLcat/lux/core/LuxUiPhase;ZLcat/lux/core/LuxUiError;ZLcat/lux/core/LuxUiAd;Lcat/lux/LuxUiPresentation;Lcat/lux/core/LuxUiPictureInPicture;Lcat/lux/LuxUiLayout;ZZLcat/lux/core/LuxUiVideoFit;Lcat/lux/core/LuxUiVideoFillMode;Ljava/lang/String;Lcat/lux/core/LuxUiWarning;)Lcat/lux/core/LuxUiModes;
+	public static synthetic fun copy$default (Lcat/lux/core/LuxUiModes;JLcat/lux/core/LuxUiPhase;ZLcat/lux/core/LuxUiError;ZLcat/lux/core/LuxUiAd;Lcat/lux/LuxUiPresentation;Lcat/lux/core/LuxUiPictureInPicture;Lcat/lux/LuxUiLayout;ZZLcat/lux/core/LuxUiVideoFit;Lcat/lux/core/LuxUiVideoFillMode;Ljava/lang/String;Lcat/lux/core/LuxUiWarning;ILjava/lang/Object;)Lcat/lux/core/LuxUiModes;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAd ()Lcat/lux/core/LuxUiAd;
 	public final fun getChromeVisible ()Z
@@ -2253,6 +2255,7 @@ public final class cat/lux/core/LuxUiModes {
 	public final fun getVideoFillColor ()Ljava/lang/String;
 	public final fun getVideoFillMode ()Lcat/lux/core/LuxUiVideoFillMode;
 	public final fun getVideoFit ()Lcat/lux/core/LuxUiVideoFit;
+	public final fun getWarning ()Lcat/lux/core/LuxUiWarning;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2407,6 +2410,15 @@ public final class cat/lux/core/LuxUiSeekBar {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class cat/lux/core/LuxUiSeverity : java/lang/Enum {
+	public static final field Degraded Lcat/lux/core/LuxUiSeverity;
+	public static final field Fatal Lcat/lux/core/LuxUiSeverity;
+	public static final field Recoverable Lcat/lux/core/LuxUiSeverity;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcat/lux/core/LuxUiSeverity;
+	public static fun values ()[Lcat/lux/core/LuxUiSeverity;
+}
+
 public final class cat/lux/core/LuxUiSkip : java/lang/Enum {
 	public static final field Available Lcat/lux/core/LuxUiSkip;
 	public static final field NotSkippable Lcat/lux/core/LuxUiSkip;
@@ -2457,6 +2469,23 @@ public final class cat/lux/core/LuxUiVideoFit : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcat/lux/core/LuxUiVideoFit;
 	public static fun values ()[Lcat/lux/core/LuxUiVideoFit;
+}
+
+public final class cat/lux/core/LuxUiWarning {
+	public fun <init> (ILcat/lux/core/LuxUiSeverity;ZJ)V
+	public final fun component1 ()I
+	public final fun component2 ()Lcat/lux/core/LuxUiSeverity;
+	public final fun component3 ()Z
+	public final fun component4 ()J
+	public final fun copy (ILcat/lux/core/LuxUiSeverity;ZJ)Lcat/lux/core/LuxUiWarning;
+	public static synthetic fun copy$default (Lcat/lux/core/LuxUiWarning;ILcat/lux/core/LuxUiSeverity;ZJILjava/lang/Object;)Lcat/lux/core/LuxUiWarning;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()I
+	public final fun getRetryable ()Z
+	public final fun getSequence ()J
+	public final fun getSeverity ()Lcat/lux/core/LuxUiSeverity;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class cat/lux/core/LuxVideoTrack {
