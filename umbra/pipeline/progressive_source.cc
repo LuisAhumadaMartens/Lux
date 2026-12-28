@@ -85,16 +85,6 @@ base::ErrorDetail ErrorFor(const absl::Status& status) {
           nullptr};
 }
 
-std::string CapabilityMimeType(const penumbra::StreamInfo& stream) {
-  std::string_view media_type = "audio/mp4";
-  if (stream.type() == penumbra::StreamType::kVideo) {
-    media_type = "video/mp4";
-  } else if (stream.codec == penumbra::CodecId::kMp3) {
-    media_type = "audio/mpeg";
-  }
-  return absl::StrCat(media_type, "; codecs=\"", stream.codec_string, "\"");
-}
-
 class StreamOutput final : public demux::DemuxerOutput {
  public:
   explicit StreamOutput(
