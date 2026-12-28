@@ -407,6 +407,18 @@ if(LUX_PORT STREQUAL "desktop")
       LABELS integration realtime
       PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
   endforeach()
+  if(LUX_SANITIZER STREQUAL "address" AND
+      CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DEFINED ENV{LUX_LAVAPIPE_LIBRARY})
+    set_tests_properties(
+      av_sync_capture_integration
+      av_sync_capture_integration_ts
+      av_sync_capture_integration_captions
+      av_sync_capture_integration_rate_0.5
+      av_sync_capture_integration_rate_1.5
+      av_sync_capture_integration_rate_2.0
+      PROPERTIES ENVIRONMENT_MODIFICATION
+        "LD_PRELOAD=path_list_prepend:$ENV{LUX_LAVAPIPE_LIBRARY}")
+  endif()
 endif()
 add_subdirectory(penumbra_protocol)
 add_subdirectory(penumbra_reference_player)
