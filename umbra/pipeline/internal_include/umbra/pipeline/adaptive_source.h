@@ -94,6 +94,7 @@ class AdaptiveSource final : public SampleSource {
                                   uint32_t track_id,
                                   const TrackRestart& window) override;
   [[nodiscard]] VideoReplacement VideoReplacementBelow(int32_t height) override;
+  void OnOutputConditionsChanged() override;
   [[nodiscard]] std::string SelectedAudioTrackId() const override;
   [[nodiscard]] std::string SelectedVideoTrackId() const override;
   [[nodiscard]] std::optional<absl::Time> DateAt(
