@@ -575,7 +575,8 @@ class Mp4FragmentMuxer final : public FragmentMuxer {
           const auto ticks =
               Rescale(1, *frame_time, time_base_, Rounding::kNearest);
           if (ticks.has_value() && *ticks > 0 &&
-              *ticks <= std::numeric_limits<uint32_t>::max()) {
+              std::cmp_less_equal(*ticks,
+                                  std::numeric_limits<uint32_t>::max())) {
             return *ticks;
           }
         }
