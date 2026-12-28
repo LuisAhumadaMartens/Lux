@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -27,6 +28,7 @@
 #include "umbra/demux/mkv_elements.h"
 #include "umbra/demux/mkv_seek_map.h"
 #include "umbra/demux/mkv_tracks.h"
+#include "umbra/observability/log.h"
 
 namespace umbra::demux {
 namespace {
@@ -46,6 +48,38 @@ Advance Return(StepResult result) { return std::optional<StepResult>(result); }
 penumbra::Rational NanosecondScaleBase(uint64_t scale) {
   return penumbra::Rational::Create(static_cast<int64_t>(scale), 1000000000)
       .value_or(penumbra::Rational::Of(1, 1000));
+}
+
+std::string_view TrackSkipReason(const MkvTrack& track,
+                                 const absl::Status& status) {
+  if (!status.ok()) {
+    return status.message();
+  }
+  if (track.encrypted) {
+    return "track is encrypted";
+  }
+  return track.unsupported_encoding ? "content encoding is not supported"
+                                    : "codec is not supported";
+}
+
+absl::StatusOr<std::optional<MkvTrackConfig>> BuildPlayableTrack(
+    const MkvTrack& track, penumbra::Rational scale_base) {
+  auto config = BuildTrackConfig(track, scale_base);
+  if (!config.ok() && !IsMkvLosslessAudio(track)) {
+    return config.status();
+  }
+  if (config.ok() && config->has_value()) {
+    return config;
+  }
+  if (track.type == kTrackTypeAudio || track.type == kTrackTypeVideo) {
+    LUX_LOG(kDemux, kWarning)
+            .Field("track", track.number)
+            .Field("type", track.type == kTrackTypeAudio ? "audio" : "video")
+            .Field("format", track.codec_id)
+            .Field("reason", TrackSkipReason(track, config.status()))
+        << "skipping a track that cannot be played";
+  }
+  return std::nullopt;
 }
 
 }
@@ -664,7 +698,7 @@ absl::Status MatroskaDemuxer::Announce() {
   std::string unsupported_codec;
   for (const MkvTrack& raw : raw_tracks_) {
     LUX_ASSIGN_OR_RETURN(std::optional<MkvTrackConfig> config,
-                         BuildTrackConfig(raw, *base));
+                         BuildPlayableTrack(raw, *base));
     if (!config.has_value()) {
       ++skipped;
       if (unsupported_codec.empty() && !raw.codec_id.empty()) {
