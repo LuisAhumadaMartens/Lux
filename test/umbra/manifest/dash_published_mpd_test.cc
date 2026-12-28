@@ -5,7 +5,6 @@
 #include <cstddef>
 #include <fstream>
 #include <iterator>
-#include <memory>
 #include <ostream>
 #include <sstream>
 #include <string>
