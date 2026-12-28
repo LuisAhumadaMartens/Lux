@@ -13,11 +13,12 @@ import time
 import urllib.parse
 import urllib.request
 
-from dash_playback import MAX_OUTPUT_WAIT_NS, check_sink_spans, run_directory
+from dash_playback import check_sink_spans, run_directory
 from evidence_playback import LOG_NAME, PLAYER_OUTPUT_NAME, HarnessError, evidence, player_command, run_player
 from remote_quality_switch import DASH, apple, assets, manifest
 
 STOP_US = 40_000_000
+MAX_SINK_GAP_NS = 200_000_000
 SLOW_FIRST = 6
 FAST_RETURN = 14
 FAST_BPS = 16_000_000
@@ -127,8 +128,8 @@ def check_output(log):
     audio = log.of_kind("audio_rendered")
     for records, kind in ((video, "video_presented"), (audio, "audio_rendered")):
         active = [record for record in records if record.time >= playing_since]
-        check_sink_spans(active, kind)
-        if (not active or active[0].time - playing_since > MAX_OUTPUT_WAIT_NS or
+        check_sink_spans(active, kind, max_wait_ns=MAX_SINK_GAP_NS)
+        if (not active or active[0].time - playing_since > MAX_SINK_GAP_NS or
                 records[0].get("pts_us") is None or abs(records[0].get("pts_us")) > 50_000 or
                 active[-1].get("pts_us") + active[-1].get("duration_us") < STOP_US - 100_000):
             raise HarnessError(f"{kind} did not cover the playback window")
@@ -136,7 +137,10 @@ def check_output(log):
         gap = following.get("pts_us") - previous.get("pts_us") - previous.get("duration_us")
         if abs(gap) > 1:
             raise HarnessError(f"rendered audio jumped {gap} µs at {following.get('pts_us')} µs")
-    if any(audio[0].time <= event.time <= audio[-1].time and event.get("reason") == "underrun"
+    if log.of_kind("audio_skipped"):
+        raise HarnessError("the audio sink skipped frames")
+    output_end = max(audio[-1].time, video[-1].time)
+    if any(playing_since <= event.time <= output_end and event.get("reason") == "underrun"
            for event in log.of_kind("audio_silence")):
         raise HarnessError("the audio sink ran dry")
 

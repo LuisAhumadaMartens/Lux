@@ -3,15 +3,21 @@ import unittest
 
 from dash_automatic_switch import FAST_BPS, FAST_RETURN, SLOW_BPS, SLOW_FIRST, check_output, video_rate
 from evidence_playback import HarnessError
-from evidence_testing import audio, event, presented, read, rendition, silence, state
+from evidence_testing import audio, event, presented, read, rendition, silence, skipped, state
 
 
-def playback(changes=((0, 2), (14, 0), (32, 2)), *, omit=None, repeat=None, audio_gap=False, extra=()):
+def playback(changes=((0, 2), (14, 0), (32, 2)), *, omit=None, repeat=None, audio_gap=False,
+             sink_freeze=False, extra=()):
     video = []
     sound = []
+
+    def sink_time(pts):
+        freeze = 400_000_000 if sink_freeze and pts >= 14_000_000 else 0
+        return 2_000_000_000 + pts * 1000 + freeze
+
     for index in range(960):
         pts = round(index * 1_000_000 / 24)
-        time = pts * 1000 + 2_000_000_000
+        time = sink_time(pts)
         for start, rank in changes:
             if index == start * 24:
                 video.append(rendition(time if index else 0, 1, rank, pts))
@@ -21,7 +27,7 @@ def playback(changes=((0, 2), (14, 0), (32, 2)), *, omit=None, repeat=None, audi
     for index in range(1000):
         pts = index * 40_000
         offset = 100 if audio_gap and index == 350 else 0
-        sound.append(audio(2_000_000_000 + pts * 1000, 1, pts + offset, frames=1920))
+        sound.append(audio(sink_time(pts), 1, pts + offset, frames=1920))
     records = [*video, *sound, event(1_999_999_999, "playing"), *extra]
     records.sort(key=lambda record: json.loads(record)["t"])
     return read(*records)
@@ -54,9 +60,15 @@ class DashAutomaticSwitchTest(unittest.TestCase):
         with self.assertRaisesRegex(HarnessError, "rendered audio jumped"):
             check_output(playback(audio_gap=True))
 
+    def test_rejects_sink_freeze_with_contiguous_timestamps(self):
+        with self.assertRaisesRegex(HarnessError, "stalled"):
+            check_output(playback(sink_freeze=True))
+
     def test_rejects_post_start_wait_starvation_and_underrun(self):
         for record, text in ((event(2_100_000_000, "waiting"), "waiting"),
                              (state(2_100_000_000, 1, "starved"), "starved"),
+                             (silence(1_999_999_999, 1), "audio sink ran dry"),
+                             (skipped(16_000_000_000, 1, pts=14_000_000), "skipped frames"),
                              (silence(16_000_000_000, 1), "audio sink ran dry")):
             with self.subTest(record=record), self.assertRaisesRegex(HarnessError, text):
                 check_output(playback(extra=(record,)))
