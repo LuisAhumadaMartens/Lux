@@ -1243,6 +1243,11 @@ class DesktopPort final : public Port,
     return absl::OkStatus();
   }
 
+  [[nodiscard]] int32_t AudioOutputSampleRate(
+      int32_t input_sample_rate) const override {
+    return options_.av_sync_output_sample_rate.value_or(input_sample_rate);
+  }
+
   absl::StatusOr<std::vector<float>> ConvertAudio(
       const StreamConfig& stream, const DecodedAudioBuffer& buffer) override {
     auto block = ConvertAudioBlock(stream, buffer);
@@ -1315,6 +1320,21 @@ class DesktopPort final : public Port,
     return absl::OkStatus();
   }
 
+  absl::Status SetAudioDisplayResampleRatio(double ratio) override {
+    if (!std::isfinite(ratio) || ratio <= 0.0) {
+      return absl::InvalidArgumentError("Display resample ratio is invalid");
+    }
+    audio_display_resample_ratio_ = ratio;
+    for (auto& [track_id, converter] : audio_converters_) {
+      static_cast<void>(track_id);
+      auto status = converter->SetDisplayResampleRatio(ratio);
+      if (!status.ok()) {
+        return status;
+      }
+    }
+    return absl::OkStatus();
+  }
+
   absl::Status SetAudioPreservesPitch(bool preserves_pitch) override {
     audio_preserves_pitch_ = preserves_pitch;
     for (auto& [track_id, converter] : audio_converters_) {
@@ -1356,7 +1376,7 @@ class DesktopPort final : public Port,
       return found->second.get();
     }
     AudioConversionConfig conversion;
-    conversion.output_sample_rate = format->sample_rate;
+    conversion.output_sample_rate = AudioOutputSampleRate(format->sample_rate);
     conversion.output_channel_count = format->channel_count;
     conversion.output_channel_mask = format->channel_mask;
     conversion.preserves_pitch = audio_preserves_pitch_;
@@ -1375,6 +1395,11 @@ class DesktopPort final : public Port,
       if (!status.ok()) {
         return status;
       }
+    }
+    status =
+        (*converter)->SetDisplayResampleRatio(audio_display_resample_ratio_);
+    if (!status.ok()) {
+      return status;
     }
     return audio_converters_
         .emplace(stream.info.track_id, std::move(*converter))
@@ -1555,6 +1580,7 @@ class DesktopPort final : public Port,
       audio_converters_;
   double audio_volume_ = 1.0;
   double audio_rate_ = 1.0;
+  double audio_display_resample_ratio_ = 1.0;
   bool audio_preserves_pitch_ = true;
   double minimum_audible_rate_ = 0.25;
   double maximum_audible_rate_ = 4.0;

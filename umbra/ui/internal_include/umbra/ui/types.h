@@ -25,6 +25,8 @@ struct PlaybackWarned {
 
 inline constexpr Micros kValueTextIntervalUs = 5'000'000;
 inline constexpr Micros kPlayheadToleranceUs = 150'000;
+inline constexpr Micros kPlayheadCatchUpLimitUs = 1'000'000;
+inline constexpr Micros kPlayheadCatchUpSpanUs = 2'000'000;
 inline constexpr Micros kLateFrameHoldUs = 2'000'000;
 inline constexpr std::size_t kMaxCustomControls = 64;
 inline constexpr std::size_t kMaxPendingAnimations = 32;

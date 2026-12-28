@@ -3,12 +3,14 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <vector>
 
 #include "gtest/gtest.h"
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/media_time.h"
+#include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
 #include "penumbra/reference_player/video_frame_selector.h"
 
@@ -167,4 +169,96 @@ TEST(VideoCadenceEstimatorTest, FasterContentHasNoOneFramePerRefreshCadence) {
 }
 
 }
+TEST(DisplayResampleFitTest, ChoosesTheSmallestSpeedChange) {
+  const auto film = FitDisplayResample(24'000.0 / 1001.0, 120.0, 1.0);
+  ASSERT_TRUE(film.has_value());
+  EXPECT_NEAR(film->ratio, 1.001, 1e-12);
+  EXPECT_EQ(film->frames, 1U);
+  EXPECT_EQ(film->refreshes, 5U);
+
+  const auto exact = FitDisplayResample(24.0, 60.0, 1.0);
+  ASSERT_TRUE(exact.has_value());
+  EXPECT_DOUBLE_EQ(exact->ratio, 1.0);
+  EXPECT_EQ(exact->frames, 2U);
+  EXPECT_EQ(exact->refreshes, 5U);
+
+  const auto pal = FitDisplayResample(25.0, 60.0, 1.0);
+  ASSERT_TRUE(pal.has_value());
+  EXPECT_DOUBLE_EQ(pal->ratio, 1.0);
+  EXPECT_EQ(pal->frames, 5U);
+  EXPECT_EQ(pal->refreshes, 12U);
+}
+
+TEST(DisplayResampleFitTest, RefusesAFitBeyondTheLimit) {
+  EXPECT_FALSE(FitDisplayResample(24.0, 59.0, 1.0).has_value());
+  const auto wider = FitDisplayResample(24.0, 59.0, 2.0);
+  ASSERT_TRUE(wider.has_value());
+  EXPECT_NEAR(wider->ratio, 118.0 / 120.0, 1e-12);
+  EXPECT_FALSE(FitDisplayResample(24'000.0 / 1001.0, 120.0, 0.0).has_value());
+  EXPECT_TRUE(FitDisplayResample(24.0, 120.0, 0.0).has_value());
+}
+
+TEST(DisplayResampleFitTest, RefusesInvalidInput) {
+  EXPECT_FALSE(FitDisplayResample(0.0, 60.0, 1.0).has_value());
+  EXPECT_FALSE(FitDisplayResample(24.0, 0.0, 1.0).has_value());
+  EXPECT_FALSE(FitDisplayResample(24.0, 60.0, -1.0).has_value());
+  EXPECT_FALSE(
+      FitDisplayResample(std::numeric_limits<double>::infinity(), 60.0, 1.0)
+          .has_value());
+}
+
+TEST(DisplayResampleControllerTest, ReportsEachFallbackAndRecovers) {
+  DisplayResampleController controller(SyncMode::kDisplayResample, 1.0);
+  const Rational film = Rational::Of(24'000, 1001);
+  EXPECT_EQ(controller.Evaluate(film, 1.0, Rational{}, true).reason,
+            SyncFallbackReason::kNoDisplayTiming);
+  EXPECT_EQ(controller.Evaluate(film, 1.0, Rational::Of(120, 1), false).reason,
+            SyncFallbackReason::kInvalidDisplayTiming);
+  EXPECT_EQ(
+      controller.Evaluate(Rational{}, 1.0, Rational::Of(120, 1), true).reason,
+      SyncFallbackReason::kVariableFrameRate);
+  EXPECT_EQ(
+      controller.Evaluate(Rational::Of(24, 1), 1.0, Rational::Of(59, 1), true)
+          .reason,
+      SyncFallbackReason::kNoCadenceWithinLimit);
+  EXPECT_EQ(controller.Status().active, SyncMode::kAudio);
+  EXPECT_DOUBLE_EQ(controller.Status().resample_ratio, 1.0);
+  const SyncStatus& active =
+      controller.Evaluate(film, 1.0, Rational::Of(120, 1), true);
+  EXPECT_EQ(active.active, SyncMode::kDisplayResample);
+  EXPECT_EQ(active.reason, SyncFallbackReason::kNone);
+  EXPECT_NEAR(active.resample_ratio, 1.001, 1e-12);
+}
+
+TEST(DisplayResampleControllerTest, HoldsTheRatioAgainstRefreshJitter) {
+  DisplayResampleController controller(SyncMode::kDisplayResample, 1.0);
+  const Rational film = Rational::Of(24'000, 1001);
+  const double first =
+      controller.Evaluate(film, 1.0, Rational::Of(120, 1), true).resample_ratio;
+  EXPECT_DOUBLE_EQ(
+      controller.Evaluate(film, 1.0, Rational::Of(119'995, 1000), true)
+          .resample_ratio,
+      first);
+  EXPECT_NE(controller.Evaluate(film, 1.0, Rational::Of(119'880, 1000), true)
+                .resample_ratio,
+            first);
+}
+
+TEST(DisplayResampleControllerTest, FitsTheContentAtThePlaybackRate) {
+  DisplayResampleController controller(SyncMode::kDisplayResample, 1.0);
+  const SyncStatus& doubled =
+      controller.Evaluate(Rational::Of(24, 1), 2.0, Rational::Of(120, 1), true);
+  EXPECT_EQ(doubled.active, SyncMode::kDisplayResample);
+  EXPECT_DOUBLE_EQ(doubled.resample_ratio, 1.0);
+  EXPECT_EQ(doubled.cadence_refreshes, 5U);
+  EXPECT_EQ(doubled.cadence_frames, 2U);
+}
+
+TEST(DisplayResampleControllerTest, AudioModeNeverResamples) {
+  DisplayResampleController controller(SyncMode::kAudio, 1.0);
+  const SyncStatus& status = controller.Evaluate(
+      Rational::Of(24'000, 1001), 1.0, Rational::Of(120, 1), true);
+  EXPECT_EQ(status, SyncStatus{});
+}
+
 }

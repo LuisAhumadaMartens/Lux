@@ -42,6 +42,7 @@ class DesktopVideoSink final : public VideoSink {
   absl::Status Stop() override;
   [[nodiscard]] DisplayBox GetDisplayBox() const override;
   [[nodiscard]] FrameSampling GetFrameSampling() const override;
+  [[nodiscard]] DisplayTiming GetDisplayTiming() const override;
   void SetVideoInfo(const VideoInfo& info) override;
   void SetDisplaySettings(const DisplaySettings& display) override;
 

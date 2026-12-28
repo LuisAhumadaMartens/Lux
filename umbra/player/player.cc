@@ -238,6 +238,16 @@ penumbra::DisplayRateMatch ToDisplayRateMatch(
   return penumbra::DisplayRateMatch::kSeamless;
 }
 
+penumbra::SyncMode ToSyncMode(settings::PlaybackSyncMode mode) {
+  switch (mode) {
+    case settings::PlaybackSyncMode::kAudio:
+      return penumbra::SyncMode::kAudio;
+    case settings::PlaybackSyncMode::kDisplayResample:
+      return penumbra::SyncMode::kDisplayResample;
+  }
+  return penumbra::SyncMode::kAudio;
+}
+
 penumbra::HdrOutputMode ToHdrOutputMode(settings::VideoHdrMode mode) {
   switch (mode) {
     case settings::VideoHdrMode::kAuto:
@@ -1142,7 +1152,12 @@ class Player::Impl {
         {.frame_drop_lateness_percent = static_cast<std::int32_t>(
              settings.Get(settings::kPlaybackSyncFrameDropLatenessPercent)),
          .audio_offset_ms = static_cast<std::int32_t>(
-             settings.Get(settings::kPlaybackSyncAudioOffsetMs))});
+             settings.Get(settings::kPlaybackSyncAudioOffsetMs)),
+         .keyframe_skip_lag_ms = absl::ToInt64Milliseconds(
+             settings.Get(settings::kPlaybackSyncKeyframeSkipLagMs)),
+         .mode = ToSyncMode(settings.Get(settings::kPlaybackSyncMode)),
+         .resample_max_change_percent =
+             settings.Get(settings::kPlaybackSyncResampleMaxChangePercent)});
     machine_.SetLivePolicy(pipeline::ReadLivePolicy(settings));
     machine_.SetDisplaySettings(
         {.rate_match = ToDisplayRateMatch(

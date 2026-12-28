@@ -21,6 +21,7 @@ struct AudioReadRecord {
   int64_t frames = 0;
   int64_t observed_at_us = 0;
   double media_rate = 0.0;
+  int64_t rate_change_at_us = 0;
 };
 
 struct AudioRecording {
@@ -77,14 +78,16 @@ class AudioRing final : public AudioSource {
 
   [[nodiscard]] int64_t NowMicros() const noexcept;
   [[nodiscard]] Located Locate(int64_t frame) noexcept;
+  [[nodiscard]] Located SegmentAt(uint64_t index) const noexcept;
+  [[nodiscard]] Located LastRateRun(const Located& first,
+                                    int64_t end) const noexcept;
+  [[nodiscard]] double RateOf(const Located& located) const noexcept;
   [[nodiscard]] static MediaTime TimeIn(const Located& located,
                                         int64_t frame) noexcept;
   [[nodiscard]] MediaTime MediaTimeAt(int64_t frame) noexcept;
   void RecordRead(int64_t first_frame, size_t count, size_t wanted,
                   bool paused) noexcept;
-  [[nodiscard]] double MediaRateAt(int64_t frame) noexcept;
-  void Publish(MediaTime media_time, int64_t frames, int64_t observed_at_us,
-               double media_rate) noexcept;
+  void Publish(const AudioReadRecord& record) noexcept;
 
   size_t channels_;
   int32_t sample_rate_;
@@ -109,6 +112,7 @@ class AudioRing final : public AudioSource {
   std::atomic<int64_t> record_frames_{0};
   std::atomic<int64_t> record_observed_us_{0};
   std::atomic<double> record_media_rate_{0.0};
+  std::atomic<int64_t> record_rate_change_us_{0};
 
   uint64_t segment_hint_ = 0;
   float gain_ = 1.0F;
