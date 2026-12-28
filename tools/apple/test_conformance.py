@@ -139,6 +139,15 @@ class JudgeTest(unittest.TestCase):
         self.assertEqual(self.statuses(cases), ["unavailable", "passed"])
         self.assertEqual(problems, [])
 
+    def test_a_reachable_mirror_keeps_a_playback_failure_blocking(self):
+        mirror = "https://mirror.example.test/one.m3u8"
+        streams = [dict(STREAMS[0], mirrors=[mirror]), STREAMS[1]]
+        cases, problems = conformance.judge(
+            streams, results_of(failed(), passed()), [], "iPhone 17", "26.5",
+            available=lambda url: url == mirror)
+        self.assertEqual(self.statuses(cases), ["failed", "passed"])
+        self.assertEqual(problems, ["one-hls failed: did not start"])
+
     def test_a_launch_timeout_fails_even_if_the_origin_is_unavailable(self):
         cases, problems = judge(results_of(failed(LAUNCH_TIMEOUT), passed()),
                                 [known()], available=False)
