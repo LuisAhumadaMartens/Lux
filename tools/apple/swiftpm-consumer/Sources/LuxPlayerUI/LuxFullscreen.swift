@@ -279,7 +279,7 @@ final class LuxFullscreenController: UIViewController {
 
     private func request(_ orientations: UIInterfaceOrientationMask) {
         setNeedsUpdateOfSupportedInterfaceOrientations()
-        scene?.requestGeometryUpdate(.iOS(interfaceOrientations: orientations)) { _ in }
+        scene?.requestGeometryUpdate(.iOS(interfaceOrientations: orientations), errorHandler: nil)
     }
     #else
     func prepare(for orientation: LuxFullscreenOrientation, in window: UIWindow) {}

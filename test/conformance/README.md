@@ -309,6 +309,10 @@ and video timestamps to meet within 1 ms at each of at least five shared boundar
 errors, port starvation, `waiting` or `stalled` events after playback starts, and pauses of more than
 500 ms between consecutive outputs at either sink.
 
+Tests driven by `dash_playback.py` keep the evidence log (`log.jsonl`), the player output (`lux-cli.log`) and, for a live
+run, the scenario in `<build>/test/conformance/evidence-runs/dash.<name>/` after playback. The next run of the same test
+replaces them. The scheduled Linux GCC job uploads that directory in its reports artefact.
+
 The windowed `conformance.dash_playback.dashif-livesim2-testpic-2s-stpp` test
 downloads the first three segments of the [DASH-IF subtitle vector](https://livesim.dashif.org/vod/testpic_2s/Manifest_stpp.mpd)
 to a temporary directory and serves them over loopback. It keeps the original
