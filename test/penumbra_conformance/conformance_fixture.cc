@@ -813,6 +813,7 @@ std::optional<TimeDelta> PortConformanceTest::TruncationGuard() {
 bool PortConformanceTest::CreatePaused(const PresentationFixture& fixture) {
   PlayerConfig config;
   config.streams = {fixture.video, fixture.audio};
+  config.output_mode = fixture.output_mode;
   config.playback_rate = 0;
   config.allow_preroll = true;
   const absl::Status status = Create(std::move(config));

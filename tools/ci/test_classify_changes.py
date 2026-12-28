@@ -241,6 +241,11 @@ class ClassifyChangesTest(unittest.TestCase):
                     classify_changes, "changed_files", return_value=[path]):
                 self.assertEqual(self.decisions()["wasm"], "true")
 
+    def test_wasm_classifier_selects_web_port_conformance_fixture(self):
+        with mock.patch.object(classify_changes, "changed_files", return_value=[
+                "test/umbra/demux/fixtures/webm_vp9_opus.webm"]):
+            self.assertEqual(self.decisions()["wasm"], "true")
+
     def test_wasm_classifier_selects_eme_bridge_inputs(self):
         for path in ("web/eme_bridge.mjs", "tools/site/scripts/eme-bridge.browser.test.mjs"):
             with self.subTest(path=path), mock.patch.object(

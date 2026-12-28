@@ -3,11 +3,13 @@
 #include <emscripten/emscripten.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <ios>
+#include <iostream>
 #include <iterator>
 #include <memory>
 #include <set>
@@ -230,6 +232,8 @@ class BrowserHarness final : public PortHarness {
       return clip.status();
     }
     PresentationFixture fixture;
+    fixture.output_mode =
+        output_path_ == kMsePath ? OutputMode::kPunchOut : OutputMode::kTexture;
     fixture.video.info = clip->video;
     fixture.audio.info = clip->audio;
     if (output_path_ == kWebCodecsPath) {
@@ -321,8 +325,7 @@ std::unique_ptr<PortHarness> MakeHarness(
   options.now = [] { return absl::Milliseconds(emscripten_get_now()); };
   options.log = [](LogLevel level, std::string_view message) {
     if (level >= LogLevel::kWarning) {
-      std::printf("port log: %.*s\n", static_cast<int>(message.size()),
-                  message.data());
+      std::cerr << "port log: " << message << '\n';
     }
   };
   if (options.output == nullptr || options.frame_output == nullptr) {
@@ -334,7 +337,7 @@ std::unique_ptr<PortHarness> MakeHarness(
     ADD_FAILURE() << port.status();
     return nullptr;
   }
-  if (absl::Status status =
+  if (const absl::Status status =
           (*port)->SetControlTaskRunner(std::make_shared<HostRunner>(control));
       !status.ok()) {
     ADD_FAILURE() << status;
@@ -377,12 +380,13 @@ LUX_INSTANTIATE_PORT_CONFORMANCE(Web, Cases());
 extern "C" EMSCRIPTEN_KEEPALIVE int RunPortConformance(const char* filter) {
   std::string program = "web_port_conformance";
   std::string report = "--conformance_report=/conformance.json";
-  char* arguments[] = {program.data(), report.data()};
+  std::array arguments{program.data(), report.data()};
   testing::InitGoogleTest();
   GTEST_FLAG_SET(filter, filter);
   bool report_write_failed = false;
-  penumbra::conformance::InstallReportFromArguments(2, arguments,
-                                                    report_write_failed);
+  penumbra::conformance::InstallReportFromArguments(
+      static_cast<int>(arguments.size()), arguments.data(),
+      report_write_failed);
   const int result = RUN_ALL_TESTS();
   return report_write_failed ? 1 : result;
 }

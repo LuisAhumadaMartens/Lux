@@ -144,6 +144,8 @@ target_link_libraries(web_port_conformance PRIVATE
   penumbra::web_default penumbra::web_http penumbra::web_port
   umbra::base_test_support umbra::demux umbra::observability umbra::source
   GTest::gtest)
+set(_web_port_fixture "${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures/webm_vp9_opus.webm")
+set_property(TARGET web_port_conformance APPEND PROPERTY LINK_DEPENDS "${_web_port_fixture}")
 target_link_options(web_port_conformance PRIVATE
   --no-entry
   -sASYNCIFY
@@ -151,7 +153,7 @@ target_link_options(web_port_conformance PRIVATE
   -sSTACK_SIZE=1048576
   -sALLOW_MEMORY_GROWTH=1
   -sFORCE_FILESYSTEM=1
-  "SHELL:--embed-file ${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures/webm_vp9_opus.webm@/fixtures/webm_vp9_opus.webm"
+  "SHELL:--embed-file ${_web_port_fixture}@/fixtures/webm_vp9_opus.webm"
   "-sEXPORTED_FUNCTIONS=['_malloc','_free']"
   "-sEXPORTED_RUNTIME_METHODS=['ccall','FS','addFunction','removeFunction','stringToNewUTF8','UTF8ToString','stringToUTF8','lengthBytesUTF8','HEAPU8','HEAPU32','HEAPU64','HEAPF64']"
   -sMODULARIZE

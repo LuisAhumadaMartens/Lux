@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { after, before, test } from "node:test";
 import { pathToFileURL } from "node:url";
 
-const playwright = process.env.LUX_PLAYWRIGHT_PATH
-  ? await import(pathToFileURL(resolve(process.env.LUX_PLAYWRIGHT_PATH)))
-  : await import("playwright");
+const enabled = process.env.LUX_TEST_WASM_PORT_CONFORMANCE === "1";
+const reportDirectory = process.env.LUX_CONFORMANCE_REPORT_DIR;
 
 const buildDirectory = new URL(
   `${pathToFileURL(resolve(process.env.LUX_WASM_BUILD_DIR || "../../build/wasm-debug"))}/`);
@@ -40,7 +39,12 @@ function sendFixture(request, response, fixture) {
     .end(fixture.body.subarray(first, last + 1));
 }
 
-before(async () => {
+async function setup() {
+  if (!enabled) return;
+
+  if (reportDirectory) {
+    await Promise.all(paths.map(path => rm(resolve(reportDirectory, `${path}.json`), { force: true })));
+  }
   for (const [extension, type] of [["mjs", "text/javascript"], ["wasm", "application/wasm"]]) {
     const name = `web_port_conformance.${extension}`;
     files.set(`/${name}`, { type, data: await readFile(new URL(`test/wasm/${name}`, buildDirectory)) });
@@ -71,11 +75,14 @@ before(async () => {
     server.listen(0, "127.0.0.1", resolveListen);
   });
   origin = `http://127.0.0.1:${server.address().port}`;
+  const playwright = process.env.LUX_PLAYWRIGHT_PATH
+    ? await import(pathToFileURL(resolve(process.env.LUX_PLAYWRIGHT_PATH)))
+    : await import("playwright");
   browser = await playwright.chromium.launch({
     headless: true,
     args: ["--autoplay-policy=no-user-gesture-required"]
   });
-});
+}
 
 after(async () => {
   await browser?.close();
@@ -176,21 +183,47 @@ function filterFor(path) {
   return names.length ? `Web/*.*/${path}-${names.join(":")}` : `Web/*.*/${path}`;
 }
 
-for (const path of Object.keys(excluded)) {
-  test(`the web port passes the Penumbra conformance kit on the ${path} path`, { timeout: 900000 }, async context => {
-    for (const [name, issue] of excluded[path]) {
-      context.diagnostic(`excluded ${name}: https://github.com/LuisAhumadaMartens/Lux/issues/${issue}`);
+const paths = Object.keys(excluded);
+const options = { skip: !enabled, timeout: 900000 };
+before(setup);
+
+async function check(filter, expectedPaths) {
+  const { status, log, json } = await run(filter);
+  const report = JSON.parse(json);
+  const names = report.ports.map(port => port.name);
+  assert.ok(names.length > 0, log);
+  assert.equal(new Set(names).size, names.length, json);
+  assert.ok(names.every(name => expectedPaths.includes(name)), json);
+  if (expectedPaths.length === 1) {
+    assert.deepEqual(names, expectedPaths, json);
+  }
+  if (reportDirectory) {
+    const directory = resolve(reportDirectory);
+    await mkdir(directory, { recursive: true });
+    for (const port of report.ports) {
+      const result = { ...report, ports: [port] };
+      await writeFile(resolve(directory, `${port.name}.json`), JSON.stringify(result, null, 2) + "\n");
     }
-    const { status, log, json } = await run(process.env.LUX_CONFORMANCE_FILTER || filterFor(path));
-    if (process.env.LUX_CONFORMANCE_REPORT_DIR) {
-      const directory = resolve(process.env.LUX_CONFORMANCE_REPORT_DIR);
-      await mkdir(directory, { recursive: true });
-      await writeFile(resolve(directory, `${path}.json`), json);
-    }
-    assert.equal(status, 0, log);
-    const report = JSON.parse(json);
-    assert.deepEqual(report.ports.map(port => port.name), [path]);
-    assert.ok(report.ports[0].tests.some(entry => entry.result === "passed"), json);
-    assert.deepEqual(report.ports[0].tests.filter(entry => !["passed", "skipped"].includes(entry.result)), []);
+  }
+  assert.equal(status, 0, log);
+  for (const port of report.ports) {
+    assert.ok(port.tests.some(entry => entry.result === "passed"), json);
+    assert.deepEqual(port.tests.filter(entry => !["passed", "skipped"].includes(entry.result)), []);
+  }
+}
+
+const customFilter = process.env.LUX_CONFORMANCE_FILTER;
+if (customFilter) {
+  test("the web port passes the selected Penumbra conformance cases", options, async () => {
+    await check(customFilter, paths);
   });
+} else {
+  for (const path of paths) {
+    test(`the web port passes the Penumbra conformance kit on the ${path} path`, options, async context => {
+      for (const [name, issue] of excluded[path]) {
+        context.diagnostic(`excluded ${name}: https://github.com/LuisAhumadaMartens/Lux/issues/${issue}`);
+      }
+      await check(filterFor(path), [path]);
+    });
+  }
 }

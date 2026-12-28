@@ -119,6 +119,7 @@ struct PresentationFixture {
   MediaTime video_end = MediaTime::Zero();
   MediaTime audio_end = MediaTime::Zero();
   bool steppable_clock = false;
+  std::optional<OutputMode> output_mode = std::nullopt;
 };
 
 struct UrlPlayerFixture {

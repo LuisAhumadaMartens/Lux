@@ -204,7 +204,8 @@ def main():
                                                                "tools/site/scripts/demo.browser",
                                                                "tools/site/demo/"))) and
                    (path in {"CMakeLists.txt", "CMakePresets.json", "vcpkg.json",
-                             ".github/workflows/ci.yml"}
+                             ".github/workflows/ci.yml",
+                             "test/umbra/demux/fixtures/webm_vp9_opus.webm"}
                     or path.startswith(("cmake/", "settings/schema/", "test/wasm/", "tools/wasm/",
                                         "test/penumbra_conformance/",
                                         "tools/site/scripts/port-conformance",

@@ -956,9 +956,17 @@ class WorkflowTest(unittest.TestCase):
                          "${{ !cancelled() && steps.browser_cadence.outcome == 'success' && "
                          "steps.wasm_build.outcome == 'success' && "
                          "(env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.theme_animation == 'true') }}")
+        upload = "Upload the web port conformance report"
         for name in names[names.index(conformance) + 1:]:
-            if name not in (ambient, animation):
+            if name not in (ambient, animation, upload):
                 self.assertEqual(steps[name]["if"], "env.WASM_CONFORMANCE == 'true'")
+
+        kit = "Run the port conformance kit against the web port in headless Chromium"
+        self.assertEqual(names[-3:], ["Build the web port conformance kit", kit, upload])
+        self.assertEqual(steps[kit]["env"]["LUX_TEST_WASM_PORT_CONFORMANCE"], "1")
+        self.assertEqual(steps[upload]["if"],
+                         "${{ !cancelled() && (steps.web_port_conformance.outcome == 'success' || "
+                         "steps.web_port_conformance.outcome == 'failure') }}")
 
     def test_pages_workflow_is_called_with_only_the_tokens_it_needs(self):
         jobs = self.workflow["jobs"]

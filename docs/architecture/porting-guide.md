@@ -204,19 +204,21 @@ An empty or unwritable report path makes the test process fail instead of silent
 
 `web_port_conformance` (in `test/wasm/`) links the whole kit against the web port as a WebAssembly module, and
 `tools/site/scripts/port-conformance.browser.test.mjs` runs it in headless Chromium against a real media element,
-canvas, Web Audio context and `fetch`. It runs two port cases, `MediaSource` and `WebCodecs`, which force the matching
-output path. The WebAssembly CI job runs it. Locally, with `EMSDK` set and Playwright's Chromium installed:
+canvas, Web Audio context and `fetch`. The `MediaSource` and `WebCodecs` cases commit their presentation fixtures
+to the matching output mode. Output negotiation tests use the port's ordinary selection rules. The WebAssembly
+CI job runs the kit. To run it locally, set `EMSDK` and use Playwright's Chromium:
 
 ```sh
 cmake --preset wasm-debug
 cmake --build --preset wasm-debug --target web_port_conformance
 cd tools/site
-node --test scripts/port-conformance.browser.test.mjs
+LUX_TEST_WASM_PORT_CONFORMANCE=1 node --test scripts/port-conformance.browser.test.mjs
 ```
 
-`LUX_CONFORMANCE_FILTER` takes a GoogleTest filter, `LUX_CONFORMANCE_CONSOLE=1` prints the GoogleTest output while it
-runs, `LUX_CONFORMANCE_REPORT_DIR` receives `MediaSource.json` and `WebCodecs.json` in the report format below, and
-`LUX_WASM_BUILD_DIR` points at a build directory other than `build/wasm-debug`.
+`LUX_CONFORMANCE_FILTER` takes a GoogleTest filter such as `Web/PresentationConformance.*/*Source`.
+`LUX_CONFORMANCE_CONSOLE=1` prints the GoogleTest output while it runs. `LUX_CONFORMANCE_REPORT_DIR` receives
+a JSON report for each selected path. The runner clears previous path reports in this directory before a run.
+Use `LUX_WASM_BUILD_DIR` to point at a build directory other than `build/wasm-debug`.
 
 Two things differ from a native harness, and another port that shares its thread with a host event loop needs both:
 
@@ -226,8 +228,8 @@ Two things differ from a native harness, and another port that shares its thread
   `requestAnimationFrame`, media element and codec callbacks on the one thread directly.
 
 The script also launches Chromium with autoplay allowed and clicks the page once, so that the audio context may start.
-The web harness offers no clock to advance, no injected errors, no data requests and no decoder fixtures, so the cases
-that need those hooks are skipped.
+The harness uses the browser clock and asynchronous data grants. Tests that require control of time, injected errors
+or explicit data requests skip those unavailable hooks. Decoder fixture coverage for WebCodecs is tracked in #2423.
 
 A case that fails on a port defect is listed by name in the script's `excluded` table with the issue that tracks it.
 The script prints each exclusion, and excluded cases do not appear in the report.
