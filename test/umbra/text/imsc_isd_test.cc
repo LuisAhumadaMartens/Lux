@@ -264,40 +264,59 @@ std::string ProjectImages(const std::vector<player::BitmapCue>& cues,
   return timeline.str();
 }
 
-class ImscImageIsdTest : public testing::TestWithParam<std::string> {};
+struct ImageVector {
+  std::string name;
+  std::map<std::string, std::string> external;
+};
+
+class ImscImageIsdTest : public testing::TestWithParam<ImageVector> {};
 
 TEST_P(ImscImageIsdTest, MatchesReferenceImageStructure) {
-  const std::string source = ReadFixture(GetParam() + ".ttml");
-  ASSERT_FALSE(source.empty()) << GetParam();
-  const std::string reference = ReadFixture(GetParam() + ".isd");
-  ASSERT_FALSE(reference.empty()) << GetParam();
-  const std::string external =
-      ReadFixture("w3c_altText1.png", LUX_PNG_FIXTURE_DIR);
-  const std::string external_pixels =
-      ReadFixture("w3c_altText1.rgba", LUX_PNG_FIXTURE_DIR);
+  const ImageVector& vector = GetParam();
+  const std::string source = ReadFixture(vector.name + ".ttml");
+  ASSERT_FALSE(source.empty()) << vector.name;
+  const std::string reference = ReadFixture(vector.name + ".isd");
+  ASSERT_FALSE(reference.empty()) << vector.name;
   const std::string embedded_pixels =
       ReadFixture("palette1.rgba", LUX_PNG_FIXTURE_DIR);
-  ASSERT_FALSE(external.empty());
-  ASSERT_FALSE(external_pixels.empty());
   ASSERT_FALSE(embedded_pixels.empty());
   TtmlParserOptions options;
-  options.images["altText1-img.png"] = external;
+  std::map<std::string, std::string> pixels{{"#embedded", embedded_pixels}};
+  for (const auto& [reference_name, fixture] : vector.external) {
+    const std::string png = ReadFixture(fixture + ".png", LUX_PNG_FIXTURE_DIR);
+    const std::string rgba =
+        ReadFixture(fixture + ".rgba", LUX_PNG_FIXTURE_DIR);
+    ASSERT_FALSE(png.empty()) << fixture;
+    ASSERT_FALSE(rgba.empty()) << fixture;
+    options.images[reference_name] = png;
+    pixels[reference_name] = rgba;
+  }
   const auto parsed = ParseTtml(source, options);
   ASSERT_TRUE(parsed.ok()) << parsed.status();
   EXPECT_TRUE(parsed->text_cues.empty());
-  EXPECT_EQ(
-      ProjectImages(parsed->bitmap_cues, {{"altText1-img.png", external_pixels},
-                                          {"#embedded", embedded_pixels}}),
-      reference);
+  EXPECT_EQ(ProjectImages(parsed->bitmap_cues, pixels), reference);
 }
 
-INSTANTIATE_TEST_SUITE_P(Imsc1, ImscImageIsdTest,
-                         testing::Values("altText1", "image-overlap"),
-                         [](const testing::TestParamInfo<std::string>& info) {
-                           std::string name = info.param;
-                           std::ranges::replace(name, '-', '_');
-                           return name;
-                         });
+INSTANTIATE_TEST_SUITE_P(
+    Imsc1, ImscImageIsdTest,
+    testing::Values(
+        ImageVector{"altText1", {{"altText1-img.png", "w3c_altText1"}}},
+        ImageVector{"image-overlap", {{"altText1-img.png", "w3c_altText1"}}},
+        ImageVector{"aspectRatio3",
+                    {{"aspectRatio3-img.png", "w3c_aspectRatio3"}}},
+        ImageVector{"aspectRatio4",
+                    {{"aspectRatio4-img.png", "w3c_aspectRatio4"}}},
+        ImageVector{"aspectRatio6",
+                    {{"aspectRatio6-img.png", "w3c_aspectRatio6"}}},
+        ImageVector{"displayAspectRatio003",
+                    {{"displayAspectRatio003-img.png", "w3c_aspectRatio3"}}},
+        ImageVector{"displayAspectRatio004",
+                    {{"displayAspectRatio004-img.png", "w3c_aspectRatio4"}}}),
+    [](const testing::TestParamInfo<ImageVector>& info) {
+      std::string name = info.param.name;
+      std::ranges::replace(name, '-', '_');
+      return name;
+    });
 
 class ImscIsdTest : public testing::TestWithParam<std::string> {};
 
@@ -370,7 +389,7 @@ INSTANTIATE_TEST_SUITE_P(
         "WritingMode005", "WritingMode006", "WritingMode007", "WritingMode008",
         "WritingMode009", "WritingMode010", "ShowBackground002",
         "LineHeight001", "LineHeight002", "LineHeight003", "LineHeight006",
-        "lineheight-001"),
+        "lineheight-001", "aspectRatio1", "aspectRatio2", "aspectRatio5"),
     [](const testing::TestParamInfo<std::string>& info) {
       std::string name = info.param;
       std::ranges::replace(name, '-', '_');

@@ -272,6 +272,9 @@ class VastWindowConformance : public testing::Test {
     const char* const origin = SDL_getenv("LUX_VAST_TEST_ORIGIN");
     ASSERT_NE(origin, nullptr);
     origin_ = origin;
+    if (!penumbra::desktop::testing::TestWindowsAllowed()) {
+      GTEST_SKIP() << penumbra::desktop::testing::kNativeWindowsSkipMessage;
+    }
     const char* const canary = SDL_getenv("LUX_AD_MATRIX_CANARY");
     mask_the_ad_ = canary != nullptr && std::string_view(canary) == "1";
     content_ = absl::StrCat(origin_, "abr_baseline_160x90.mp4");
