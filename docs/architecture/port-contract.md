@@ -85,7 +85,7 @@ content without a constant frame rate or no cadence within the limit returns it 
 ([media clock](media-clock.md#display-resample)). The mode defaults to `kAudio` and the timing call reports no timing
 by default, so a port without measured display timing needs no code beyond following the wider structures.
 
-Version 45 (#2237) adds `VideoRotation` and `VideoInfo::rotation`, the quarter turn that a container asks for when it stores the picture on its side ([video rotation](#video-rotation)); the field defaults to no rotation, so a stream without one is drawn as before, and `DecodedVideoFrame::video_info` can carry the configuration of the packet that produced the picture.
+Version 45 (#2237) adds `VideoRotation` and `VideoInfo::rotation`, the quarter turn that a container asks for when it stores the picture on its side ([video rotation](#video-rotation)); the field defaults to no rotation, so a stream without one is drawn as before, and `DecodedVideoFrame::video_info` can carry the configuration of the packet that displays the picture.
 
 ## Common call contract
 

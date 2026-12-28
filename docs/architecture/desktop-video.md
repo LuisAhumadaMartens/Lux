@@ -169,7 +169,8 @@ overwrites it. Both the SDL_GPU and the Metal presenter honour the alpha of the 
 ### Rotation
 
 `DesktopVideoSink` reads the [stream rotation](port-contract.md#video-rotation) from the selected picture. FFmpeg and dav1d
-carry the packet configuration through decoder reordering into `DecodedVideoFrame::video_info`. A refresh may select
+carry the configuration of the packet that displays each picture through decoder reordering into
+`DecodedVideoFrame::video_info` ([display packet](ffmpeg-decoders.md#decoder-behaviour)). A refresh may select
 a picture ahead of the media clock. Its rotation, sample aspect ratio and HDR metadata therefore travel together
 to the presenter. A source that omits the frame configuration uses the stream information supplied to the sink. Both presenters keep the rotation, sample aspect ratio,
 and HDR metadata with the bound planes. If a replacement is delayed or refused, the retained picture keeps its
