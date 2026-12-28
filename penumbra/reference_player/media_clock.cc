@@ -183,10 +183,9 @@ std::optional<absl::int128> MediaClock::State::CompensationPredicting(
     return std::nullopt;
   }
   State next = *this;
-  next.Observe(
-      update.media_time.InMicroseconds(), update.observed_at_us,
-      std::isfinite(media_rate) && media_rate > 0.0 ? media_rate : 0.0,
-      update.rate_change_at_us);
+  next.Observe(update.media_time.InMicroseconds(), update.observed_at_us,
+               std::isfinite(media_rate) && media_rate > 0.0 ? media_rate : 0.0,
+               update.rate_change_at_us);
   const int64_t reference_us = std::max(monotonic_us, update.observed_at_us);
   const absl::int128 target =
       absl::int128{update.output_latency.InMicroseconds()} +
