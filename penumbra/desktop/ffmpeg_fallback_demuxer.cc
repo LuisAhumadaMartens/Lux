@@ -355,7 +355,8 @@ absl::Status ConfigureLosslessTrack(const AVCodecParameters& parameters,
     return absl::OkStatus();
   }
   if (parameters.bits_per_coded_sample > 0 &&
-      parameters.bits_per_coded_sample != track.pcm_layout->bits_per_sample) {
+      std::cmp_not_equal(parameters.bits_per_coded_sample,
+                         track.pcm_layout->bits_per_sample)) {
     return absl::InvalidArgumentError("unsupported PCM bit depth");
   }
   const int channels = parameters.ch_layout.nb_channels;
@@ -848,7 +849,7 @@ class Session final : public FallbackDemuxer {
         !track.pcm_layout.has_value()) {
       auto config = SharedBytes::Copy({extradata, extradata_size});
       if (track.info.codec == CodecId::kAlac) {
-        const absl::Status configured = ConfigureAlac(config, track.info);
+        absl::Status configured = ConfigureAlac(config, track.info);
         if (!configured.ok()) {
           {
             const std::scoped_lock lock(mutex_);
