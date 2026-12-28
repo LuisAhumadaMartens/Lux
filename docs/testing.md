@@ -38,6 +38,24 @@ Integration tests join real components, usually over the fake port in `test/penu
 itself, such as the installed consumer and the layering checks. They may be slower than unit tests but remain
 offline and deterministic.
 
+### Tests that open a window
+
+Some desktop tests need a real window: `DesktopWindow*`, `PresenterWindowTest`, `MetalWindow*`,
+`VideoToolboxWindowTest`, `VastWindowConformance` and `DashStppWindowConformance`. On Linux they use SDL's offscreen
+video driver or a virtual display, so they always run. On macOS and Windows a native window would appear on the
+desktop, so these tests skip unless `LUX_TEST_NATIVE_WINDOWS=1` is set, and a default `ctest --preset debug` leaves
+the app you are using in front. With the variable set, the windows are shown in front of other windows without
+activating the test process, but they still cover part of the screen while the tests run:
+
+```sh
+LUX_TEST_NATIVE_WINDOWS=1 ctest --preset debug -R 'Window' --output-on-failure
+```
+
+CI sets the variable on the macOS build and sanitizer jobs and on the Windows job, so these tests still run there. A
+new test that opens a window should start with `PrepareTestWindows()` from
+[`gpu_test_environment.h`](../test/penumbra_desktop/gpu_test_environment.h) and skip with `kNativeWindowsSkipMessage`
+when it returns false. `TestWindowsAllowed()` makes the same check without choosing the offscreen driver on Linux.
+
 ## Conformance tests
 
 Three systems provide conformance tests.
