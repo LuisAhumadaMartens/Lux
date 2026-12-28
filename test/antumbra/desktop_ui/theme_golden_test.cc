@@ -13,6 +13,7 @@
 #include <variant>
 #include <vector>
 
+#include "absl/base/no_destructor.h"
 #include "absl/status/statusor.h"
 #include "driver_harness.h"
 #include "golden_expect.h"
@@ -85,7 +86,7 @@ JsonValue ReadJson(const std::string& path) {
 }
 
 const JsonValue& Member(const JsonValue& object, std::string_view key) {
-  static const JsonValue* const kMissing = new JsonValue();
+  static const absl::NoDestructor<JsonValue> kMissing;
   const JsonValue* found = object.Find(key);
   EXPECT_NE(found, nullptr) << "Missing " << key;
   return found == nullptr ? *kMissing : *found;
@@ -267,7 +268,9 @@ TEST_P(ThemeMatrixTest, FramesForTv) { ExpectFrames(kTv); }
 
 TEST_P(ThemeMatrixTest, OneChangedColourTokenFailsEveryFrameOfItsTheme) {
   const SharedState state = ReadSharedState();
-  const OfficialTheme theme = OfficialThemes().front();
+  const std::vector<OfficialTheme> themes = OfficialThemes();
+  ASSERT_FALSE(themes.empty());
+  const OfficialTheme& theme = themes.front();
   const std::optional<std::string> bundle = testing::ReadFile(
       std::string(LUX_UI_THEME_DIR) + "/" + theme.path + ".lux");
   ASSERT_TRUE(bundle.has_value());
@@ -313,6 +316,9 @@ INSTANTIATE_TEST_SUITE_P(
 
 TEST(ThemeMatrixCoverageTest, GoldensMatchTheOfficialThemesExactly) {
   const SharedState state = ReadSharedState();
+  ASSERT_EQ(state.schemes.size(), 2U);
+  EXPECT_EQ((std::set<std::string>{state.schemes.begin(), state.schemes.end()}),
+            (std::set<std::string>{"dark", "light"}));
   std::vector<umbra::theme::Diagnostic> diagnostics;
   umbra::theme::ThemeLibrary library;
   ASSERT_TRUE(library.AddEmbedded(umbra::theme::EmbeddedThemes(), diagnostics));

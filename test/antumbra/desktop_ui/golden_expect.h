@@ -70,6 +70,7 @@ inline GoldenComparison CompareGolden(
   }
   const std::optional<penumbra::desktop::RgbaImage> expected = FromPng(*bytes);
   if (!expected.has_value() || actual.size != expected->size) {
+    WriteFile(outcome.actual_path, ToPng(actual));
     return outcome;
   }
   outcome.loaded = true;
@@ -106,7 +107,8 @@ inline void ExpectGolden(const std::string& name,
   const GoldenComparison outcome =
       CompareGolden(name, actual, artefact_name, tolerance);
   ASSERT_TRUE(outcome.loaded)
-      << "Unreadable or differently sized " << golden_path;
+      << "Unreadable or differently sized " << golden_path
+      << "; actual image in " << outcome.actual_path;
   EXPECT_TRUE(outcome.within)
       << name << ": max " << outcome.result.max_difference << ", mean "
       << outcome.result.mean_difference << ", exceeding "
