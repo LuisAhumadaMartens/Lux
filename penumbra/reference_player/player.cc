@@ -637,28 +637,28 @@ class PlayerCore final : public Player,
     std::shared_ptr<AudioRing> audio;
     AudioContinuity continuity;
     MediaTime decoded_audio_end = MediaTime::Unknown();
-    bool granted = false;
     size_t grant_max = 0;
-    bool needs_data_pending = false;
-    bool ended = false;
-    bool drained = false;
-    bool eos_notified = false;
     std::deque<StagedFrame> staged_frames;
     std::deque<StagedAudio> staged_audio;
     std::deque<PendingVideoInfo> pending_video_info;
-    bool video_info_unsettled = false;
     MediaTime output_end = MediaTime::Unknown();
     MediaTime discard_before = MediaTime::Unknown();
     std::optional<DecodedVideoFrame> before_target;
     std::optional<DecodedVideoFrame> current_frame;
     MediaTime first_presentation = MediaTime::Unknown();
-    bool lead_in_planned = false;
     MediaTime lead_in_next = MediaTime::Unknown();
     MediaTime lead_in_end = MediaTime::Unknown();
-    bool skipping_to_keyframe = false;
     MediaTime keyframe_resume = MediaTime::Unknown();
     uint64_t skipped_frames = 0;
     Rational frame_rate;
+    bool granted = false;
+    bool needs_data_pending = false;
+    bool ended = false;
+    bool drained = false;
+    bool eos_notified = false;
+    bool video_info_unsettled = false;
+    bool lead_in_planned = false;
+    bool skipping_to_keyframe = false;
   };
 
   class DecoderReceiver final : public DecoderCallbacks {
@@ -1043,6 +1043,7 @@ void PlayerCore::Update() {
   if (stopped_ || !controller_.has_value()) {
     return;
   }
+  PresentationController& controller = *controller_;
   RefreshAudioClock();
   const int64_t now_us = monotonic_micros_();
   UpdateSyncMode(now_us);
@@ -1061,7 +1062,7 @@ void PlayerCore::Update() {
     levels.push_back(LevelFor(track, now, RateIsAudible()));
   }
   RefreshUnderrunRecording();
-  ApplyDecision(controller_->Update(levels), now_us);
+  ApplyDecision(controller.Update(levels), now_us);
   if (clock_running_ ||
       std::ranges::any_of(tracks_, [now_us](const Track& track) {
         return HasStagedOutput(track) ||
