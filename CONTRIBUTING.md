@@ -291,7 +291,9 @@ build leaves out, with the reason, and with the issue number where the reason is
 leaves out the whole file. `cases` names `Suite.Case`, or `Suite.Case/Parameter` for one instance of a parameterised
 case. `builds = "single-threaded"` limits an entry to `wasm-debug` and `wasm-release`; the usual reason is that the test
 starts a thread. Configuring a WebAssembly build fails when a `test/umbra/**/*_test.cc` file is neither built nor
-listed, or when an entry no longer matches a file or a case. So a new test either runs on the web or says why not.
+listed, or when an entry no longer matches a file or a declared case; a declaration inside a comment or a string does not
+count. The `wasm_test_exclusion_names` test asks the built programs for their test names and fails when a
+`Suite.Case/Parameter` entry names no instance. So a new test either runs on the web or says why not.
 
 The loader selects one artefact before loading it. Its Chromium smoke test serves pages with and without
 COOP/COEP headers and verifies the selected build. It is run with the locked site dependencies and a headless

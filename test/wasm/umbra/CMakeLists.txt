@@ -59,3 +59,14 @@ if(NOT _status EQUAL 0)
   message(FATAL_ERROR
     "Every Umbra test must be built for WebAssembly or listed in ${_list}.")
 endif()
+
+get_property(_programs GLOBAL PROPERTY LUX_GTEST_PROGRAMS)
+set(_program_files "")
+foreach(_program IN LISTS _programs)
+  list(APPEND _program_files "$<TARGET_FILE:${_program}>")
+endforeach()
+lux_add_test(NAME wasm_test_exclusion_names
+  COMMAND "${Python3_EXECUTABLE}" -B "${_tool}" names --list "${_list}"
+    ${_threaded} --emulator ${CMAKE_CROSSCOMPILING_EMULATOR}
+    --programs ${_program_files}
+  LABELS unit)

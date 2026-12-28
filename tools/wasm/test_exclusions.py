@@ -1,6 +1,7 @@
 import argparse
 import pathlib
 import re
+import subprocess
 import sys
 import tomllib
 from dataclasses import dataclass
@@ -9,6 +10,15 @@ BUILDS = ("all", "single-threaded")
 KEYS = frozenset({"file", "builds", "reason", "cases", "issue"})
 TEST_PATTERN = re.compile(
     r"\b(?:TEST|TEST_F|TEST_P|TYPED_TEST)\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)")
+LEXEME_PATTERN = re.compile(
+    r'(?P<raw>\b(?:u8|[uUL])?R"(?P<delimiter>[^()\\\s]{0,16})\('
+    r'.*?\)(?P=delimiter)")'
+    r"|(?P<comment>//(?:\\\n|[^\n])*|/\*.*?\*/)"
+    r'|(?P<string>"(?:\\.|[^"\\\n])*")'
+    r"|(?P<word>\b\d(?:'?\w|\.)*|\w+)"
+    r"|(?P<character>'(?:\\.|[^'\\\n])*')",
+    re.DOTALL)
+BLANKS = {"raw": '""', "comment": " ", "string": '""', "character": "' '"}
 
 
 @dataclass(frozen=True)
@@ -50,8 +60,14 @@ def parse(text):
     return entries
 
 
+def code_only(text):
+    return LEXEME_PATTERN.sub(
+        lambda match: BLANKS.get(match.lastgroup, match.group()), text)
+
+
 def declared_cases(text):
-    return {f"{suite}.{name}" for suite, name in TEST_PATTERN.findall(text)}
+    return {f"{suite}.{name}"
+            for suite, name in TEST_PATTERN.findall(code_only(text))}
 
 
 def excluded_files(entries, threaded):
@@ -78,9 +94,36 @@ def umbra_test_files(root):
                   for path in (root / "test/umbra").rglob("*_test.cc"))
 
 
-def parameter_names(directory):
-    return "".join(path.read_text(encoding="utf-8")
-                   for path in sorted(directory.glob("*.cc")))
+def listed_tests(output):
+    names = set()
+    suite = ""
+    for line in output.splitlines():
+        text = line.partition("#")[0].rstrip()
+        if not text.startswith("  "):
+            suite = text if text.endswith(".") else ""
+        elif suite:
+            names.add(suite + text.strip())
+    return names
+
+
+def unknown_instances(entries, threaded, names):
+    return [
+        f"{entry.file} has no test instance {case}"
+        for entry in entries if entry.applies(threaded)
+        for case in entry.cases
+        if "/" in case
+        and not any(name == case or name.endswith("/" + case)
+                    for name in names)]
+
+
+def program_tests(emulator, programs):
+    names = set()
+    for program in programs:
+        listing = subprocess.run(
+            [*emulator, program, "--gtest_list_tests"],
+            check=True, stdout=subprocess.PIPE, encoding="utf-8")
+        names |= listed_tests(listing.stdout)
+    return names
 
 
 def check(root, entries, built, threaded):
@@ -101,12 +144,10 @@ def check(root, entries, built, threaded):
             continue
         declared = declared_cases(path.read_text(encoding="utf-8"))
         for case in sorted(entry.cases):
-            name, _, parameter = case.partition("/")
+            name = case.partition("/")[0]
             if name not in declared:
                 problems.append(f"{entry.file} has no test case {case}")
                 continue
-            if parameter and f'"{parameter}"' not in parameter_names(path.parent):
-                problems.append(f"{entry.file} has no parameter for {case}")
             others = owners.get(name, set()) - {entry.file}
             if others:
                 problems.append(
@@ -125,12 +166,14 @@ def check(root, entries, built, threaded):
 
 def main(arguments=None):
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=("emit", "check"))
+    parser.add_argument("command", choices=("emit", "check", "names"))
     parser.add_argument("--list", required=True, type=pathlib.Path)
     parser.add_argument("--threaded", action="store_true")
     parser.add_argument("--root", type=pathlib.Path)
     parser.add_argument("--built", type=pathlib.Path)
     parser.add_argument("--output", type=pathlib.Path)
+    parser.add_argument("--emulator", nargs="+")
+    parser.add_argument("--programs", nargs="+")
     options = parser.parse_args(arguments)
     try:
         entries = parse(options.list.read_text(encoding="utf-8"))
@@ -144,6 +187,12 @@ def main(arguments=None):
             f'set(LUX_TEST_FILTER "{case_filter(entries, options.threaded)}")\n',
             encoding="utf-8")
         return 0
+    if options.command == "names":
+        names = program_tests(options.emulator, options.programs)
+        problems = unknown_instances(entries, options.threaded, names)
+        for problem in problems:
+            print(problem, file=sys.stderr)
+        return 1 if problems else 0
     root = options.root.resolve()
     built = set()
     for line in options.built.read_text(encoding="utf-8").splitlines():

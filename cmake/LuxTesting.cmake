@@ -181,6 +181,7 @@ function(gtest_discover_tests target)
     add_test(NAME "${target}" COMMAND ${target} ${_filter})
     set_tests_properties("${target}" PROPERTIES
       LABELS "${_completed}" TIMEOUT 1200)
+    set_property(GLOBAL APPEND PROPERTY LUX_GTEST_PROGRAMS "${target}")
     return()
   endif()
   if(ARGC GREATER 1)

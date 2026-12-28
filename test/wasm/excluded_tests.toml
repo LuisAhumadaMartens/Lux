@@ -60,6 +60,7 @@ file = "test/umbra/player/player_test.cc"
 reason = "Writes a setting that the schema does not offer on the web, so the web player ignores it."
 cases = [
   "PlayerTest.DisplayRateMatchingAppliesAtLoadAndWhilePlaying",
+  "PlayerTest.DisplayResampleSettingsApplyOnNextLoad",
   "PlayerTest.HdrDisplaySettingsApplyAtTheNextLoad",
   "PlayerTest.TheEnqueueAheadSettingAppliesAtTheNextLoad",
 ]
