@@ -210,6 +210,9 @@ class RoutedSource final : public pipeline::SampleSource {
       int32_t height) override {
     return impl_->VideoReplacementBelow(height);
   }
+  void OnOutputConditionsChanged() override {
+    impl_->OnOutputConditionsChanged();
+  }
   [[nodiscard]] std::string SelectedAudioTrackId() const override {
     return impl_->SelectedAudioTrackId();
   }
@@ -1799,6 +1802,12 @@ class RoutedSource final : public pipeline::SampleSource {
     pipeline::VideoReplacement VideoReplacementBelow(int32_t height) const {
       return active_ == nullptr ? pipeline::VideoReplacement::kUnavailable
                                 : active_->VideoReplacementBelow(height);
+    }
+
+    void OnOutputConditionsChanged() const {
+      if (active_ != nullptr) {
+        active_->OnOutputConditionsChanged();
+      }
     }
 
     std::string SelectedAudioTrackId() const {

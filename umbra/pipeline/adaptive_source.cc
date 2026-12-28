@@ -6662,6 +6662,12 @@ VideoReplacement AdaptiveSource::VideoReplacementBelow(int32_t height) {
                           : impl_->VideoReplacementBelow(height);
 }
 
+void AdaptiveSource::OnOutputConditionsChanged() {
+  if (impl_ != nullptr) {
+    impl_->RequestAutomaticRendition();
+  }
+}
+
 void AdaptiveSource::Close() {
   if (impl_ != nullptr) {
     impl_->Close();
