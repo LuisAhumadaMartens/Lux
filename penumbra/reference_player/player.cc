@@ -1317,7 +1317,8 @@ void PlayerCore::FeedAudioClock(const Track& master,
       .media_time = record.media_time,
       .output_latency = latency,
       .audio_offset = TimeDelta::FromMilliseconds(config_.sync.audio_offset_ms),
-      .observed_at_us = record.observed_at_us};
+      .observed_at_us = record.observed_at_us,
+      .rate_change_at_us = record.rate_change_at_us};
   if (audio_engaged_ && master.audio_sink != nullptr) {
     clock_->SlewForAudioRead(update, now_us, record.media_rate, audio_latency_,
                              master.audio_sink->OutputLatencyIncludesQueue());
