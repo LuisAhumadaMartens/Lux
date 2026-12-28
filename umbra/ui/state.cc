@@ -95,6 +95,10 @@ Micros ExtrapolatePlayhead(const Media& media, Micros at_us) {
   return ClampToWindow(media, head.position_us + moved);
 }
 
+double NominalPlayheadRate(const Media& media) {
+  return media.catch_up_nominal_rate.value_or(media.playhead.rate);
+}
+
 double EffectiveRate(const UiState& state) {
   const bool moving = IsPlaying(state) && !state.media.seeking &&
                       !Is<scrub::Scrubbing>(state.scrub);

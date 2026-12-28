@@ -178,6 +178,12 @@
     },
     "forbidden": [
       {
+        "id": "pipeline-without-manifest-parsers",
+        "roots": {"names": ["umbra::pipeline"]},
+        "forbidden": {"names": ["umbra::manifest"]},
+        "rationale": "The playback pipeline uses the presentation model. Source routing owns HLS and DASH manifest parsing."
+      },
+      {
         "id": "player-without-font-subsetter",
         "roots": {"patterns": ["umbra::*", "penumbra::*", "lux::*", "lux-cli"]},
         "forbidden": {"names": ["harfbuzz::harfbuzz-subset"], "patterns": ["*harfbuzz-subset*"]},

@@ -59,10 +59,14 @@ TEST(ScenarioParserTest, ParsesEveryActionAndSeekMode) {
         {"do":"rate","rate":0.5},
         {"do":"rate","rate":1e0},
         {"do":"theme","id":"cat.lux.theme.edge"},
-        {"do":"pause"}]})");
+        {"do":"pause"},
+        {"after":{"event":"seeked"},"do":"wait"}]})");
   ASSERT_TRUE(result.error.empty()) << result.error;
   const auto& steps = result.scenario.steps;
-  ASSERT_EQ(steps.size(), 9U);
+  ASSERT_EQ(steps.size(), 10U);
+  EXPECT_EQ(steps[9].action, ScenarioAction::kWait);
+  EXPECT_EQ(steps[9].wait, ScenarioWait::kEvent);
+  EXPECT_EQ(steps[9].event, "seeked");
   EXPECT_EQ(steps[7].action, ScenarioAction::kTheme);
   EXPECT_EQ(steps[7].theme, "cat.lux.theme.edge");
   EXPECT_TRUE(steps[0].fast);
@@ -125,6 +129,9 @@ TEST(ScenarioParserTest, RefusesAnUnknownFieldAndNamesIt) {
   EXPECT_EQ(
       Error(R"({"do":"pause","index":1})"),
       R"(scenario step 1 has the field "index", which does not apply to "pause")");
+  EXPECT_EQ(
+      Error(R"({"do":"wait","target_us":1})"),
+      R"(scenario step 1 has the field "target_us", which does not apply to "wait")");
   const ScenarioParseResult top_level =
       ParseScenario(R"({"schema":1,"steps":[{"do":"play"}],"loop":true})");
   EXPECT_EQ(top_level.error, R"(scenario has an unknown field "loop")");
@@ -358,6 +365,7 @@ TEST(ScenarioActionNameTest, NamesEveryAction) {
   EXPECT_EQ(ScenarioActionName(ScenarioAction::kSelectQuality),
             "select_quality");
   EXPECT_EQ(ScenarioActionName(ScenarioAction::kTheme), "theme");
+  EXPECT_EQ(ScenarioActionName(ScenarioAction::kWait), "wait");
   EXPECT_EQ(ScenarioActionName(ScenarioAction::kQuit), "quit");
 }
 

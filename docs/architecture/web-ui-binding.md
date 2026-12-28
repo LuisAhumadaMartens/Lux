@@ -95,6 +95,8 @@ renderer computes the playhead between frames from `section("seek_bar").playhead
 by hand from the section documents in [UI projection](ui-projection.md#section-documents).
 Menus use `modes.rtl`. Controls and sliders use `modes.control_bar_rtl`, which is absent from older sections
 whose control bars always ran left to right. `modes.video_fit` is absent from older sections too and means `contain`.
+`modes.warning` is `null` or a `LuxUiWarning`; it is absent from older sections, which means `null`, and the element
+does not present it yet (#2322).
 The element sets `data-fit` on its root from it, and the stylesheet gives the `video`, the `canvas` and the poster
 `object-fit` of `contain`, `cover` or `fill` to match. The element also sets the custom property `--lux-video-fill`
 on its root from `modes.video_fill_color`: a token reference becomes the style variable of the token, so

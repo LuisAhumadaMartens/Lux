@@ -21,6 +21,46 @@ Everything here is inside `penumbra/desktop/`. None of it is part of the Penumbr
 SDL_GPU also exposes neither its swapchain layer nor its drawables, so the platform timing sources of #379 cannot
 tell which submission they describe. Both of ADR-0030's triggers for a native presenter therefore hold on macOS.
 
+### Interop probe
+
+`SdlGpuInteropProbeTest` (in `penumbra_desktop_videotoolbox_test`, macOS only, no window) checks both columns of
+the macOS row against the pinned SDL on every run.
+
+| Test | What it shows |
+|------|---------------|
+| `SdlGpuDeviceExposesNoNativeObjects` | An SDL_GPU Metal device created without a window reports one property, `SDL.gpu.device.name`, and it is a string. SDL_GPU hands out no `MTLDevice` and accepts no `MTLTexture`, so a `CVMetalTextureCache` texture cannot become an `SDL_GPUTexture`. The test fails if a later SDL adds a pointer property, which is the signal to revisit ADR-0050. |
+| `DecodedSurfaceIsImportedByMetalAndCopiedForSdlGpu` | Every frame from `videotoolbox.h264`, decoded by a hardware session, is prepared for both offscreen presenters. On Metal the path is `imported`, and both bound textures are views of planes 0 and 1 of the frame's own `IOSurface`, at each plane's size. On SDL_GPU the path is `mapped`: the planes are locked, read by the CPU and uploaded. It records the median time of preparing and presenting a frame on each. |
+
+`LUX_DECODE_SPIKE_FIXTURE` takes an absolute path to an H.264 file. With two-second `testsrc2` clips from `libx264`,
+on an Apple M5 Max under macOS 27.2 with SDL 3.4.18, a debug build, median per frame of three runs:
+
+| Clip | Frames | Metal, imported | SDL_GPU, mapped |
+|------|--------|-----------------|-----------------|
+| 160 x 96, the repository fixture | 24 | 36 us | 43 us |
+| 1920 x 1080, 60 frames per second | 120 | 35 us | 340 us |
+| 3840 x 2160, 30 frames per second | 60 | 33 us | 1,010 us |
+
+The imported cost stays flat from 160 x 96 to 3840 x 2160, while the mapped cost grows with the bytes moved, as in
+[the pooled-buffer measurement](#measured-cost). These are CPU-side times of the present call and do not include GPU
+completion.
+
+### Linux and Windows on paper
+
+Neither was run: this project has no Linux machine with a GPU, and Windows playback waits for the milestone in
+ADR-0031. The rows below are what the published interfaces allow, not results.
+
+| Platform and decoder | Into SDL_GPU 3.4.18 | Native path without a CPU copy | Fallback |
+|----------------------|---------------------|--------------------------------|----------|
+| Linux, VA-API | Fails. `SDL_GPUVulkanOptions` (new in 3.4) can enable `VK_EXT_external_memory_dma_buf` and `VK_EXT_image_drm_format_modifier` on SDL's device, but nothing returns the `VkDevice` or wraps a `VkImage`, so the enabled extensions cannot be used. | `vaExportSurfaceHandle` with `VA_SURFACE_ATTRIB_MEM_TYPE_DRM_PRIME_2` and `VA_EXPORT_SURFACE_SEPARATE_LAYERS` gives one DMA-BUF file descriptor and modifier per plane. A Vulkan presenter imports each as its own image with `VkImportMemoryFdInfoKHR` and `VkImageDrmFormatModifierExplicitCreateInfoEXT`, and samples the two planes as `R8` and `R8G8` (`R16` and `R16G16` for P010). The `kDrmPrime` surface kind already carries these layers. | Map with `vaDeriveImage` or `vaGetImage` and upload: the `mapped` path the sink already takes. |
+| Linux, NVDEC | Fails for the same reason. | NVDEC writes CUDA device memory. Vulkan memory exported to CUDA with `VK_KHR_external_memory_fd` and `cuImportExternalMemory` takes the frame through a device-to-device copy. That is a GPU copy, so the outcome would be "works with a copy", not zero-copy. | Download to system memory and upload. |
+| Windows, D3D11VA | Fails. SDL_GPU on Windows uses Direct3D 12 and exposes neither its `ID3D12Device` nor a way to wrap an `ID3D12Resource`. | FFmpeg's D3D11VA output is a slice of an NV12 or P010 `ID3D11Texture2D` array. A D3D11 presenter on the decoder's device samples it through two shader resource views (`DXGI_FORMAT_R8_UNORM` and `DXGI_FORMAT_R8G8_UNORM`, or the 16-bit pair). A D3D12 presenter can open the texture when it is created with `D3D11_RESOURCE_MISC_SHARED_NTHANDLE`, through `IDXGIResource1::CreateSharedHandle` and `ID3D12Device::OpenSharedHandle`, with a shared fence for synchronisation. | `ID3D11DeviceContext::CopyResource` into a staging texture, map and upload. |
+| Windows, D3D12VA | Fails for the same reason. | The decoder's `ID3D12Resource` can be sampled directly by a D3D12 presenter on the same device, one plane per shader resource view. | Read back and upload. |
+
+The interface failure is the same on every platform, so the recommendation is the one ADR-0050 already made for
+macOS: hardware frames stay on the GPU only through a native presenter that owns its device. On Linux and Windows
+the SDL_GPU presenter stays, hardware decoding stays off by default, and a hardware frame there takes the `mapped`
+path. Linux remains #917 and Windows #2486, which waits for the Windows playback milestone.
+
 ## Pieces
 
 | Header in `penumbra/desktop/video/` | Contents |
@@ -296,7 +336,7 @@ On macOS 14 and later the window presenter creates a `CAMetalDisplayLink` on its
 The desktop window (`antumbra/desktop_ui/desktop_window.cc`) follows `Capabilities().refresh_drive`. With `kBlockingPresent` it presents from `RenderFrame`, as before. With `kDisplayLink` it installs an observer and presents from `OnRefreshDue`:
 
 - `RenderFrame` builds the UI and captions and then sets the demand. It asks for `kContinuous` while the player is playing or the UI is animating. When that stops it asks for `kSingle` once more. Otherwise it asks for `kSingle` only when something changed since the last drawn refresh: an event was handled, the media time moved or the draw list differs. A paused player with a still UI therefore receives no refresh at all.
-- `OnRefreshDue` builds the same frame, then passes the media time at the refresh's target present time to `TakeDueFrame` (the current time plus the lead to the target, limited to 100 ms and scaled by the playback rate, while playing) and presents. `VideoFrameSource` takes a media time only, so the deadline reaches frame selection through that time; display resample ([ADR-0024](../adr/0024-media-clock-and-av-sync.md)) is still to do.
+- `OnRefreshDue` builds the same frame, then passes the media time at the refresh's target present time to `TakeDueFrame` (the current time plus the lead to the target, limited to 100 ms and scaled by the playback rate, while playing) and presents. `VideoFrameSource` takes a media time only, so the deadline reaches frame selection through that time; display resample ([ADR-0024](../adr/0024-media-clock-and-av-sync.md)) is wired into the reference player ([media clock](media-clock.md#display-resample)), and the refresh rate the presenter measures from the link's target present times reaches it through `Presenter::MeasuredDisplayTiming` and `VideoSink::GetDisplayTiming` ([desktop video](desktop-video.md)).
 - The loop never blocks on a present: `PumpEvents` waits at most 8 ms for an event and the link's callbacks run inside that wait.
 
 Both refresh paths skip presentation when SDL reports that the window is hidden, minimised, or occluded.
@@ -420,4 +460,5 @@ The headless capture sink in the port still creates the SDL_GPU presenter, becau
 | `metal_window_test.cc` (in `penumbra_desktop_golden_test`) | macOS only, with a real window and link. The conformance suite on the windowed presenter through a harness that pumps SDL events until the link fires and runs `Present` inside the update; the capabilities; a presenter that is idle receives nothing; a single request opens one refresh and a request made inside a refresh arms the next; continuous demand until it drops, with `refresh_link_running` following it; a ten-second run at the display's rate in which presented times advance in multiples of the refresh interval within one millisecond (of half the interval on a display with variable refresh, which presents on a finer grid) and no refresh is abandoned; the rate-match plan for 24 fps. Tests skip when the display link never fires, and fail instead under `LUX_REQUIRE_GPU=1`. A hidden window is throttled by the system, so the harness keeps its window on top. |
 | Overlay gamut | `penumbra_desktop_tone_mapping_test`: the signed sRGB decode, a Display P3 primary in the extended-linear and HDR10 encodings, and `OverlayGamutFor` for every output. `penumbra_desktop_golden_test`: an offscreen SDL_GPU target offers the display's gamut only while its output is extended-linear or HDR10, and a Display P3 red is read back with its negative channels (extended-linear) or inside the BT.2020 container (HDR10); on macOS an offscreen `BGR10_XR` Metal target keeps and blends the same red, stops at Display P3, and an 8-bit target offers sRGB; a Metal window offers its screen's gamut. `desktop_ui_golden_test`: the renderer draws the Display P3 palette on a wide Metal target and the sRGB palette on the SDL_GPU `SDR` target from the same theme, and a display-link window reports the palette that matches its presenter's offer. |
 | `desktop_ui_golden_test`, `DesktopWindowDisplayLinkTest` | macOS only. The window with the Metal presenter: a still window draws once and then sleeps, an event asks for exactly one more refresh, and playing keeps the link running until it pauses. If playback falls short of 20 refreshes, the test still fails when the link was paused, and skips with the shown and discarded counts when the link was running but the display had neither shown nor discarded another frame for a quiet second. That includes the case where every drawable came back discarded and the link then stopped: the test skips it, with the counts, instead of failing. |
+| `penumbra_desktop_videotoolbox_test`, `SdlGpuInteropProbeTest` | macOS only, no window. The SDL_GPU Metal device exposes no native object, and a hardware-decoded frame is imported by the Metal presenter and mapped for SDL_GPU, with the median time of each. See [Interop probe](#interop-probe). |
 | `penumbra_desktop_core_video_test` | macOS only. `CoreVideoSurface` on NV12 and P010 buffers in both ranges: layout, strides, retain and lock balance in every release order, rejected formats, and the mapped path rendering the same pixels as the CPU frame, with padded rows. |

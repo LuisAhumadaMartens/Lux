@@ -1,0 +1,15 @@
+<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT8S"
+     minBufferTime="PT1S" profiles="urn:mpeg:dash:profile:isoff-live:2011">
+  <Period id="vod" duration="PT8S">
+    <AdaptationSet id="1" mimeType="video/mp4">
+      <Representation id="video" bandwidth="1000000" codecs="avc1.64001f" width="1280" height="720" frameRate="30">
+        <SegmentTemplate timescale="1" initialization="init.mp4" media="segment-$Number$.m4s">
+          <SegmentTimeline>
+            <S t="0" d="3"/>
+            <S d="5"/>
+          </SegmentTimeline>
+        </SegmentTemplate>
+      </Representation>
+    </AdaptationSet>
+  </Period>
+</MPD>
