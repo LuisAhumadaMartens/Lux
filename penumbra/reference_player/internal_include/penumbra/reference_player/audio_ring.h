@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -42,6 +43,7 @@ class AudioRing final : public AudioSource {
               bool silence = false) noexcept;
   size_t Read(std::span<uint8_t> destination) noexcept override;
   void Clear() noexcept;
+  [[nodiscard]] std::optional<MediaTime> TruncateFrom(MediaTime from) noexcept;
   void SetPaused(bool paused) noexcept;
   void SetRecordsUnderruns(bool records) noexcept;
 

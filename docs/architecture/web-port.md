@@ -158,7 +158,9 @@ posts.
 ## Limits
 
 - The port declares a truncation guard (one second) and its player accepts `TruncateTrack`, so a manual track choice
-  replaces buffered media instead of waiting behind it ([MSE player](web-mse-player.md#truncating-a-track)).
+  replaces buffered media instead of waiting behind it ([MSE player](web-mse-player.md#truncating-a-track)). The
+  WebCodecs path truncates too, through the
+  [reference player](track-switching.md#truncation-in-the-reference-player).
 - One engine player for each `<video>` element, and one video and one audio track.
 - No encrypted media (it needs the media key path), no text tracks (the UI renders them) and no live seekable range
   yet.

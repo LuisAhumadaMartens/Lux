@@ -212,6 +212,21 @@ A port that hands samples to a platform buffer holds far more than a port that d
 
 `FakePort::SetTruncationGuard` makes the fake port a truncating port, and `FakePlayer::Truncations` lists the calls.
 
+### Truncation in the reference player
+
+The reference player truncates for a port that declares a guard, which today means the WebCodecs path of the web
+port. It answers `kUnimplemented` for a port that declares none.
+
+A decoder cannot give back single samples, so the player drains the track's decoder and discards every output whose
+presentation time is at or after the position. When the decoder reports its end, the player creates a new one and asks
+for data again. Samples before the position that the decoder still held are presented as usual. It also removes the
+matching frames from its queues. Audio that the output has not read is cut at the position, except for the next half
+second, which a reader on another thread may already be taking. The replacement's overlap with that half second is
+skipped.
+
+The drain works on presentation time, so in an open group of pictures a leading picture that was written after the
+cut point but presents before it is still shown.
+
 The media time moves between the state machine reading it and the port checking the guard. Audio has an access
 point every few tens of milliseconds, so the first one past the recall floor can already be inside the guard when
 the call arrives, above all on a slow machine. The state machine therefore calls `TruncateTrack` before the store

@@ -127,6 +127,15 @@ std::optional<uint32_t> PresentationController::MasterTrack() const {
   return streams_[*index].track_id;
 }
 
+bool PresentationController::Finished(uint32_t track_id) const {
+  for (size_t index = 0; index < streams_.size(); ++index) {
+    if (streams_[index].track_id == track_id) {
+      return finished_[index];
+    }
+  }
+  return false;
+}
+
 bool PresentationController::Full(size_t index,
                                   const StreamOutputLevel& level) const {
   const StreamFlowLimits& limits = streams_[index].limits;

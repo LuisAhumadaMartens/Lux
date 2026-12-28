@@ -8,6 +8,7 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <thread>
 #include <vector>
@@ -649,6 +650,47 @@ TEST_F(AudioRingTest,
     next_us = record.media_time_us + record.duration_us;
   }
   EXPECT_GT(last_ticket, 0U);
+}
+
+TEST_F(AudioRingTest, TruncationDropsFramesFromAMediaTimeOnwards) {
+  AudioRing ring = MakeRing(96000, true);
+  constexpr double kFrameUs = 1'000'000.0 / kRate;
+  ASSERT_EQ(ring.Push(Ramp(48000), MediaTime::Zero(), kFrameUs), 48000U);
+  ASSERT_EQ(ring.Push(Ramp(24000, 7.0F), MediaTime::FromSeconds(1), kFrameUs),
+            24000U);
+  const std::optional<MediaTime> end =
+      ring.TruncateFrom(MediaTime::FromMilliseconds(750));
+  ASSERT_TRUE(end.has_value());
+  EXPECT_EQ(*end, MediaTime::FromMilliseconds(750));
+  EXPECT_EQ(ring.BufferedFrames(), 36000U);
+  ASSERT_EQ(ring.Push(Ramp(100, 3.0F), *end, kFrameUs), 100U);
+  ring.SetPaused(false);
+  static_cast<void>(ReadFrames(ring, 36000));
+  size_t read = 0;
+  static_cast<void>(ReadFrames(ring, 200, &read));
+  EXPECT_EQ(read, 100U);
+  EXPECT_EQ(ring.LatestRead().media_time, MediaTime::FromMilliseconds(750));
+}
+
+TEST_F(AudioRingTest, TruncationKeepsWhatTheReaderMayAlreadyHaveTaken) {
+  AudioRing ring = MakeRing(96000, true);
+  constexpr double kFrameUs = 1'000'000.0 / kRate;
+  ASSERT_EQ(ring.Push(Ramp(48000), MediaTime::Zero(), kFrameUs), 48000U);
+  const std::optional<MediaTime> end =
+      ring.TruncateFrom(MediaTime::FromMilliseconds(100));
+  ASSERT_TRUE(end.has_value());
+  EXPECT_EQ(*end, MediaTime::FromMilliseconds(500));
+  EXPECT_EQ(ring.BufferedFrames(), 24000U);
+}
+
+TEST_F(AudioRingTest, TruncationBeyondTheBufferedMediaDoesNothing) {
+  AudioRing ring = MakeRing(96000, true);
+  constexpr double kFrameUs = 1'000'000.0 / kRate;
+  EXPECT_FALSE(ring.TruncateFrom(MediaTime::Zero()).has_value());
+  ASSERT_EQ(ring.Push(Ramp(48000), MediaTime::Zero(), kFrameUs), 48000U);
+  EXPECT_FALSE(ring.TruncateFrom(MediaTime::FromSeconds(2)).has_value());
+  EXPECT_FALSE(ring.TruncateFrom(MediaTime::Unknown()).has_value());
+  EXPECT_EQ(ring.BufferedFrames(), 48000U);
 }
 
 }

@@ -66,6 +66,7 @@ class PresentationController {
   }
   [[nodiscard]] double Rate() const { return rate_; }
   [[nodiscard]] std::optional<uint32_t> MasterTrack() const;
+  [[nodiscard]] bool Finished(uint32_t track_id) const;
 
  private:
   PresentationController(std::vector<StreamFlowConfig> streams,

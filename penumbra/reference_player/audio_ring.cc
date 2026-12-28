@@ -8,6 +8,7 @@
 #include <cstring>
 #include <functional>
 #include <limits>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -333,6 +334,57 @@ size_t AudioRing::Read(std::span<uint8_t> destination) noexcept {
 void AudioRing::Clear() noexcept {
   tail_.exchange(head_.load(std::memory_order_acquire),
                  std::memory_order_acq_rel);
+}
+
+std::optional<MediaTime> AudioRing::TruncateFrom(MediaTime from) noexcept {
+  const uint64_t head = head_.load(std::memory_order_relaxed);
+  const uint64_t tail = tail_.load(std::memory_order_acquire);
+  const uint64_t segment_head = segment_head_.load(std::memory_order_relaxed);
+  if (!from.is_finite() || head <= tail) {
+    return std::nullopt;
+  }
+  auto cut = static_cast<int64_t>(head);
+  int64_t end = cut;
+  for (uint64_t index = segment_head; index > 0; --index) {
+    const Located segment = SegmentAt(index - 1);
+    if (!segment.valid || segment.media_us == kUnknownSegmentTime ||
+        segment.microseconds_per_frame <= 0.0) {
+      break;
+    }
+    const int64_t before = from.InMicroseconds() - segment.media_us;
+    const int64_t kept =
+        before <= 0
+            ? 0
+            : static_cast<int64_t>(std::ceil(static_cast<double>(before) /
+                                             segment.microseconds_per_frame));
+    if (segment.start_frame + kept >= end) {
+      break;
+    }
+    cut = segment.start_frame + kept;
+    if (kept > 0 || segment.start_frame <= static_cast<int64_t>(tail)) {
+      break;
+    }
+    end = segment.start_frame;
+  }
+  const auto reader_margin = static_cast<int64_t>(sample_rate_ / 2);
+  cut = std::max(cut, static_cast<int64_t>(tail) + reader_margin);
+  if (cut >= static_cast<int64_t>(head)) {
+    return std::nullopt;
+  }
+  uint64_t retained = segment_head;
+  while (retained > 0) {
+    const Located segment = SegmentAt(retained - 1);
+    if (!segment.valid || segment.start_frame < cut) {
+      break;
+    }
+    --retained;
+  }
+  head_.store(static_cast<uint64_t>(cut), std::memory_order_release);
+  segment_head_.store(retained, std::memory_order_release);
+  if (retained == 0) {
+    return MediaTime::Unknown();
+  }
+  return TimeIn(SegmentAt(retained - 1), cut);
 }
 
 void AudioRing::SetPaused(bool paused) noexcept {
