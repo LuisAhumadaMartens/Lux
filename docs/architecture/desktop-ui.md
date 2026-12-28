@@ -584,6 +584,35 @@ are rendered on macOS with Metal. To update them after an intended change, run t
 `LUX_REQUIRE_GPU=1`. The tests that open a native window skip on macOS unless
 `LUX_TEST_NATIVE_WINDOWS=1`, as the [testing guide](../testing.md#tests-that-open-a-window) explains.
 
+### Official theme matrix
+
+`theme_golden_test.cc`, part of `desktop_ui_golden_test`, renders every theme in `themes/index.json` in the
+`desktop`, `mobile` and `tv` layout classes under the `dark` and `light` schemes, on every presenter backend. Each
+frame uses the embedded compiled theme, its default options and its own settings, applied as the desktop window applies
+them. The goldens are `theme_<theme>_<class>_<scheme>.png`; a missing or left-over file fails
+`ThemeMatrixCoverageTest`.
+
+The state is shared by all frames and kept in `test/fixtures/themes/golden_state.json`, so that other renderers can
+draw the same moment: paused halfway through ten minutes, part of it buffered, with one caption showing. The file also
+gives each layout class its viewport and density. The fake clock drives the UI.
+
+A frame fails when more than 48 pixels differ by more than 24 on any channel, or when the mean channel difference is
+above 0.5. The pixel limit is a count rather than the share used above, because a changed accent colour covers well
+under 0.4 % of a large frame. A change too small to move a channel by more than 24 is not detected. The goldens record
+the official themes as they are and say nothing about legibility. In the `light` frames, the caption text and some
+control text are dark on a dark background;
+[#2094](https://github.com/LuisAhumadaMartens/Lux/issues/2094) and
+[#2465](https://github.com/LuisAhumadaMartens/Lux/issues/2465) track that.
+
+One command rewrites the goldens after an intended change to a theme or to the renderer:
+
+```sh
+cmake --build --preset debug --target update_theme_goldens
+```
+
+Review every changed image before committing it. A failing run writes the rendered frame and a `diff-` image next to
+the build tree, and the CI build job uploads both with its reports.
+
 ### Ad scenarios
 
 `conformance.desktop_vast_playback` runs the scenarios of the [web ad matrix](../guides/ima-ads-web.md#regression-matrix)
