@@ -228,7 +228,8 @@ absl::StatusOr<std::vector<std::optional<int64_t>>> FrameDurations(
   const bool missing = std::ranges::any_of(
       durations,
       [](const std::optional<int64_t>& value) { return !value.has_value(); });
-  if (frames.size() == 1 && block_duration.has_value()) {
+  if (frames.size() == 1 && block_duration.has_value() &&
+      (config.alac_frame_length == 0 || missing)) {
     durations[0] = block_duration;
   } else if (missing && block_duration.has_value()) {
     const auto count = static_cast<int64_t>(frames.size());

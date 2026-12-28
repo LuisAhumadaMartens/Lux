@@ -354,6 +354,10 @@ absl::Status ConfigureLosslessTrack(const AVCodecParameters& parameters,
   if (!track.pcm_layout.has_value()) {
     return absl::OkStatus();
   }
+  if (parameters.bits_per_coded_sample > 0 &&
+      parameters.bits_per_coded_sample != track.pcm_layout->bits_per_sample) {
+    return absl::InvalidArgumentError("unsupported PCM bit depth");
+  }
   const int channels = parameters.ch_layout.nb_channels;
   if (channels < 1 || channels > codec::kMaxPcmChannels ||
       parameters.sample_rate <= 0) {
@@ -805,10 +809,12 @@ class Session final : public FallbackDemuxer {
     if (!sample.ok()) {
       return sample.status();
     }
-    if (found->second.pcm_layout.has_value() && sample->data.empty()) {
+    std::optional<EncodedSample>& mapped = *sample;
+    if (!mapped.has_value() ||
+        (found->second.pcm_layout.has_value() && mapped->data.empty())) {
       return absl::OkStatus();
     }
-    found->second.queue.push_back(*std::move(sample));
+    found->second.queue.push_back(*std::move(mapped));
     if (found->second.queue.size() > kMaxQueuedPackets) {
       return DropIfNeverRequested(found->first, found->second);
     }
@@ -828,8 +834,8 @@ class Session final : public FallbackDemuxer {
     return absl::OkStatus();
   }
 
-  static absl::StatusOr<EncodedSample> MapPacket(const AVPacket& packet,
-                                                 TrackState& track) {
+  absl::StatusOr<std::optional<EncodedSample>> MapPacket(const AVPacket& packet,
+                                                         TrackState& track) {
     if (av_packet_get_side_data(&packet, AV_PKT_DATA_ENCRYPTION_INFO,
                                 nullptr) != nullptr) {
       return absl::UnimplementedError("an encrypted packet");
@@ -842,9 +848,22 @@ class Session final : public FallbackDemuxer {
         !track.pcm_layout.has_value()) {
       auto config = SharedBytes::Copy({extradata, extradata_size});
       if (track.info.codec == CodecId::kAlac) {
-        absl::Status configured = ConfigureAlac(config, track.info);
+        const absl::Status configured = ConfigureAlac(config, track.info);
         if (!configured.ok()) {
-          return configured;
+          {
+            const std::scoped_lock lock(mutex_);
+            if (requested_.contains(track.info.track_id)) {
+              return configured;
+            }
+            track.dropped = true;
+            track.queue.clear();
+          }
+          const std::span<AVStream*> streams(format_->streams,
+                                             format_->nb_streams);
+          AVStream& stream = *streams[track.info.track_id];
+          WarnSkippedTrack(stream, configured.message());
+          stream.discard = AVDISCARD_ALL;
+          return std::nullopt;
         }
       } else {
         track.info.codec_config = std::move(config);

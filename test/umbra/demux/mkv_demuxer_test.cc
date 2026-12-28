@@ -1204,7 +1204,7 @@ TEST(MatroskaDemuxerTest, WarnsForUnsupportedAndMalformedLosslessAudio) {
   }
 }
 
-TEST(MatroskaDemuxerTest, DerivesLacedAlacDurationsFromPacketSampleCounts) {
+TEST(MatroskaDemuxerTest, DerivesAlacDurationsFromPacketSampleCounts) {
   MkvTrackSpec audio;
   audio.number = kAudio;
   audio.codec = MkvTestCodec::kAc3;
@@ -1215,8 +1215,14 @@ TEST(MatroskaDemuxerTest, DerivesLacedAlacDurationsFromPacketSampleCounts) {
   block.track = kAudio;
   block.lacing = MkvLacing::kXiph;
   block.frames = {{0, 0, 0}, {0, 0, 0x10, 0, 0, 0x10, 0}};
+  MkvBlockSpec group;
+  group.track = kAudio;
+  group.relative_ticks = 128;
+  group.group = true;
+  group.duration = 85;
+  group.frames = {{0, 0, 0}};
   MkvClusterSpec cluster;
-  cluster.blocks = {block};
+  cluster.blocks = {block, group};
   MkvFileSpec spec;
   spec.doc_type = "matroska";
   spec.tracks = {audio};
@@ -1229,12 +1235,14 @@ TEST(MatroskaDemuxerTest, DerivesLacedAlacDurationsFromPacketSampleCounts) {
   EXPECT_EQ(session.output.streams.front().time_base,
             penumbra::Rational::Of(1, 48000));
   const auto samples = session.output.SamplesOf(kAudio);
-  ASSERT_EQ(samples.size(), 2U);
+  ASSERT_EQ(samples.size(), 3U);
   EXPECT_EQ(samples[0].pts.value, 0);
   EXPECT_EQ(samples[0].duration.value, 4096);
   EXPECT_EQ(samples[1].pts.value, 4096);
   EXPECT_EQ(samples[1].duration.value, 2048);
-  for (size_t index = 0; index < samples.size(); ++index) {
+  EXPECT_EQ(samples[2].pts.value, 6144);
+  EXPECT_EQ(samples[2].duration.value, 4096);
+  for (size_t index = 0; index < block.frames.size(); ++index) {
     EXPECT_TRUE(
         std::ranges::equal(samples[index].data.span(), block.frames[index]));
   }
