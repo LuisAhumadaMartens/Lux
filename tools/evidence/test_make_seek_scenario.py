@@ -104,11 +104,42 @@ class SeekScenarioTest(unittest.TestCase):
             self.assertNotIn("after", step)
         self.assertEqual(steps[-1], {"after": {"ms": 80}, "do": "quit"})
 
+    def test_after_seeked_waits_for_each_seek_then_settles(self):
+        steps = json.loads(
+            generate(
+                "--seed", "7", "--count", "3", "--duration-us", "1000000",
+                "--settle-ms", "100", "--paused", "--after-seeked"))["steps"]
+        self.assertEqual(steps[0]["after"], {"event": "loadedmetadata"})
+        self.assertEqual(steps[0]["do"], "seek")
+        for index in (1, 3, 5):
+            self.assertEqual(
+                steps[index], {"after": {"event": "seeked"}, "do": "wait"})
+        for index in (2, 4):
+            self.assertEqual(steps[index]["after"], {"ms": 100})
+            self.assertEqual(steps[index]["do"], "seek")
+        self.assertEqual(steps[-1], {"after": {"ms": 100}, "do": "quit"})
+        self.assertEqual(len(steps), 7)
+
+    def test_after_seeked_keeps_the_positions_of_the_same_seed(self):
+        settled = json.loads(
+            generate("--seed", "1", "--count", "200", "--duration-us", "9000000",
+                     "--settle-ms", "75", "--paused"))
+        paced = json.loads(
+            generate("--seed", "1", "--count", "200", "--duration-us", "9000000",
+                     "--settle-ms", "100", "--paused", "--after-seeked"))
+        self.assertEqual(
+            [step["target_us"] for step in settled["steps"] if step["do"] == "seek"],
+            [step["target_us"] for step in paced["steps"] if step["do"] == "seek"])
+
     def test_refuses_contradicting_options(self):
         for arguments in (
             ["--seed", "1", "--count", "1", "--duration-us", "10", "--paused"],
             ["--seed", "1", "--count", "1", "--duration-us", "10",
              "--settle-ms", "0"],
+            ["--seed", "1", "--count", "1", "--duration-us", "10",
+             "--after-seeked"],
+            ["--seed", "1", "--count", "1", "--duration-us", "10",
+             "--settle-ms", "80", "--storm", "--after-seeked"],
         ):
             with self.assertRaises(SystemExit), contextlib.redirect_stderr(
                     io.StringIO()):

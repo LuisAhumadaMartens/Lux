@@ -1,8 +1,6 @@
 #include <SDL3/SDL_events.h>
-#include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
-#include <SDL3/SDL_platform.h>
 #include <SDL3/SDL_rect.h>
 #include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_timer.h>
@@ -126,8 +124,8 @@ SDL_Window* OnlyWindow() {
 class DesktopWindowLifetimeTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    if (std::string_view(SDL_GetPlatform()) == "Linux") {
-      SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");
+    if (!penumbra::desktop::testing::PrepareTestWindows()) {
+      GTEST_SKIP() << penumbra::desktop::testing::kNativeWindowsSkipMessage;
     }
     penumbra::desktop::DesktopPortOptions port_options;
     port_options.presenter_preference = preference_;
@@ -957,8 +955,8 @@ class DesktopWindowSeekTest : public umbra::player::test::PlayerFixture {
 
   void SetUpWithCaptionAppearance(
       std::unique_ptr<penumbra::desktop::CaptionAppearanceSource> appearance) {
-    if (std::string_view(SDL_GetPlatform()) == "Linux") {
-      SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");
+    if (!penumbra::desktop::testing::PrepareTestWindows()) {
+      GTEST_SKIP() << penumbra::desktop::testing::kNativeWindowsSkipMessage;
     }
     auto port =
         penumbra::desktop::CreatePort(port_options_, std::move(appearance));

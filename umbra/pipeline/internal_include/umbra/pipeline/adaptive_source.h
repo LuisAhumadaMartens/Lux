@@ -21,10 +21,12 @@
 #include "umbra/base/tick_clock.h"
 #include "umbra/fetch/fetch_types.h"
 #include "umbra/fetch/recovery_ladder.h"
-#include "umbra/manifest/dash_mpd_parser.h"
+#include "umbra/manifest/dash_live.h"
+#include "umbra/manifest/hls_live.h"
 #include "umbra/manifest/presentation.h"
 #include "umbra/pipeline/buffer_manager.h"
 #include "umbra/pipeline/cmcd_options.h"
+#include "umbra/pipeline/hls_index_resolver.h"
 #include "umbra/pipeline/progressive_source.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/settings/store.h"
@@ -47,6 +49,10 @@ struct AdaptiveSourceConfig {
   std::shared_ptr<penumbra::CryptoProvider> crypto;
   std::shared_ptr<base::SequencedTaskRunner> runner;
   std::shared_ptr<fetch::IndexResolver> index_resolver;
+  PlaylistIndexParser parse_playlist_index = nullptr;
+  decltype(&manifest::HlsMediaPlaylistRefresher::Create) create_hls_refresher =
+      nullptr;
+  decltype(&manifest::CreateDashMpdRefresher) create_dash_refresher = nullptr;
   std::shared_ptr<fetch::TransferTimingSink> transfer_timing;
   std::shared_ptr<fetch::LoadPolicy> load_policy;
   std::shared_ptr<const abr::AbrPolicy> abr_policy;
@@ -94,6 +100,7 @@ class AdaptiveSource final : public SampleSource {
                                   uint32_t track_id,
                                   const TrackRestart& window) override;
   [[nodiscard]] VideoReplacement VideoReplacementBelow(int32_t height) override;
+  void OnOutputConditionsChanged() override;
   [[nodiscard]] std::string SelectedAudioTrackId() const override;
   [[nodiscard]] std::string SelectedVideoTrackId() const override;
   [[nodiscard]] std::optional<absl::Time> DateAt(

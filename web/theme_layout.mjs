@@ -171,13 +171,14 @@ export class ThemeLayout {
     }
   }
 
-  fit(root, controls, height) {
+  fit(root, controls, visibleHeight) {
     root.removeAttribute("data-tight");
     if (this.#folded) {
       this.#folded = false;
       this.place(this.#section, this.#nodes);
     }
     this.#wrapRows();
+    const height = visibleHeight();
     if (this.#crowded(height, controls)) {
       this.#folded = true;
       this.place(this.#section, this.#nodes);

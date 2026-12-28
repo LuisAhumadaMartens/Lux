@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
 
-import { waitForMseReadiness } from "./mse-conformance.mjs";
+import { assertMsePlayback, waitForMseReadiness } from "./mse-conformance.mjs";
 import {
   ReplaceableSession, WebDriverError, WebDriverPage, WebDriverSession, launchWebDriver, pageErrorScript, waitForWebDriver,
 } from "./webdriver.mjs";
@@ -347,6 +347,46 @@ test("MSE readiness still fails when no media arrives before the page deadline",
   const failed = assert.rejects(waitForMseReadiness(15000), /15000 ms.*readyState=0/);
   context.mock.timers.tick(15000);
   await failed;
+});
+
+test("an MSE playback timeout reports the element, player and event state", async (context) => {
+  const { video, player } = mseFixture(context);
+  const ranges = { length: 1, start: () => 0, end: () => 2 };
+  Object.assign(video, { muted: false, paused: true, readyState: 3, currentTime: 0, buffered: ranges, played: ranges });
+  Object.assign(player, { buffered: [{ start: 0, end: 2 }], readyState: 1, paused: true });
+  Object.assign(globalThis.fixture, { errors: [], playbackEvents: [] });
+  globalThis.playCalls = [];
+  globalThis.mediaSources = [Object.assign(new EventTarget(), { readyState: "open", duration: 2 })];
+  globalThis.sourceBuffers = [{ type: "audio/mp4", buffer: { updating: false, buffered: ranges } }];
+  context.after(() => {
+    delete globalThis.playCalls;
+    delete globalThis.mediaSources;
+    delete globalThis.sourceBuffers;
+  });
+  const page = {
+    evaluate: async (inspect, argument) => inspect(argument),
+    waitForFunction: async () => {
+      video.dispatchEvent(new Event("waiting"));
+      player.dispatchEvent(new Event("loadedmetadata"));
+      throw new Error("Timeout 15000ms exceeded.");
+    },
+  };
+  await assert.rejects(
+    assertMsePlayback(page, { source: "/audio", video: false, audio: true }, context, { click: async () => {} }),
+    (error) => {
+      const [message, report] = error.message.split("\nPlayback state at the timeout: ");
+      const state = JSON.parse(report);
+      assert.equal(message, "Timeout 15000ms exceeded.");
+      assert.equal(state.media.readyState, 3);
+      assert.deepEqual(state.media.buffered, [[0, 2]]);
+      assert.deepEqual(state.player.buffered, [[0, 2]]);
+      assert.deepEqual(state.sources, [{ readyState: "open", duration: 2 }]);
+      assert.deepEqual(state.sourceBuffers, [{ type: "audio/mp4", updating: false, buffered: [[0, 2]] }]);
+      assert.match(state.trace.join("\n"), /media waiting media=0\.000\/3 player=1\/paused/);
+      assert.match(state.trace.join("\n"), /player loadedmetadata /);
+      assert.equal(error.cause.message, "Timeout 15000ms exceeded.");
+      return true;
+    });
 });
 
 function fakeDocument(box) {

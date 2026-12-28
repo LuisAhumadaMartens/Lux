@@ -42,7 +42,7 @@ target_include_directories(umbra_pipeline_unittests PRIVATE
   "${PROJECT_SOURCE_DIR}/test/umbra/demux"
   "${PROJECT_SOURCE_DIR}/test/umbra/source")
 target_link_libraries(umbra_pipeline_unittests PRIVATE
-  umbra::pipeline lux_test::fake_sample_source lux_test::fake_port
+  umbra::pipeline umbra::manifest lux_test::fake_sample_source lux_test::fake_port
   penumbra::reference_player GTest::gtest_main)
 if(TARGET penumbra::apple_capability)
   target_link_libraries(umbra_pipeline_unittests PRIVATE

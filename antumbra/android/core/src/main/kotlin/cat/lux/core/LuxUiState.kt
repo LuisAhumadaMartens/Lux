@@ -70,6 +70,12 @@ public enum class LuxUiAdState(internal val wireName: String) {
     Buffering("buffering"),
 }
 
+public enum class LuxUiSeverity(internal val wireName: String) {
+    Recoverable("recoverable"),
+    Degraded("degraded"),
+    Fatal("fatal"),
+}
+
 public enum class LuxUiVideoFit(internal val wireName: String) {
     Contain("contain"),
     Cover("cover"),
@@ -182,6 +188,13 @@ public data class LuxUiAnnouncements(val version: Long, val queue: List<LuxUiAnn
 
 public data class LuxUiError(val code: Int, val retryable: Boolean)
 
+public data class LuxUiWarning(
+    val code: Int,
+    val severity: LuxUiSeverity,
+    val retryable: Boolean,
+    val sequence: Long,
+)
+
 public data class LuxUiAd(
     val active: Boolean,
     val owner: LuxUiAdOwner,
@@ -217,4 +230,5 @@ public data class LuxUiModes(
     val videoFit: LuxUiVideoFit,
     val videoFillMode: LuxUiVideoFillMode = LuxUiVideoFillMode.Solid,
     val videoFillColor: String = "",
+    val warning: LuxUiWarning? = null,
 )
