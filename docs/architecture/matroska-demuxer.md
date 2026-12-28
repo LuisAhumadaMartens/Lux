@@ -50,8 +50,8 @@ file entries, duplicate filename, media type or data fields, and unrelated files
 ## Tracks and codecs
 
 Tracks come from `TrackEntry` elements. The stream's `track_id` is the Matroska track number, and the `time_base` is
-`TimestampScale` nanoseconds per tick (1/1000 by default), except for Opus, which uses 1/48000 so that `CodecDelay`,
-packet durations and trimming are exact.
+`TimestampScale` nanoseconds per tick (1/1000 by default). Opus uses 1/48000 so that `CodecDelay`, packet durations
+and trimming are exact. PCM and ALAC use one tick per audio frame.
 
 | `CodecID` | Stream | `codec_config` | Parsed by |
 |-----------|--------|----------------|-----------|
@@ -65,6 +65,8 @@ packet durations and trimming are exact.
 | `A_OPUS` | Opus | `CodecPrivate` (the `OpusHead` header) | `ParseOpusHead` |
 | `A_AAC` | AAC | `CodecPrivate` (the `AudioSpecificConfig`) | `ParseAudioSpecificConfig` |
 | `A_FLAC` | FLAC | `CodecPrivate` (`fLaC` and the metadata blocks) | `ParseFlacStreamInfo` |
+| `A_PCM/INT/LIT`, `A_PCM/INT/BIG`, `A_PCM/FLOAT/IEEE` | PCM | empty | The audio element gives the rate, channel count, and bit depth |
+| `A_ALAC` | ALAC | The validated `ALACSpecificConfig` with four zero version and flag bytes prepended | `FindAlacSpecificConfig`, `ParseAlacSpecificConfig` |
 | `A_AC3`, `A_EAC3` | AC-3, E-AC-3 | empty | The audio element gives rate and channels |
 | `A_MPEG/L3`, `A_MPEG/L2` | MP3 | empty | The audio element gives rate and channels |
 | `S_TEXT/UTF8` | SubRip | empty | Text samples are emitted unchanged for signature-based parsing |
@@ -77,6 +79,12 @@ packet durations and trimming are exact.
 level comes from the picture size. Video dimensions, the sample aspect ratio from `DisplayWidth` and `DisplayHeight`,
 the colour description from `Colour` and the frame rate from `DefaultDuration` fill the `VideoInfo`.
 
+PCM follows the [Matroska codec mappings](https://www.matroska.org/technical/codec_specs.html) for the stored
+layout and [ADR-0085](../adr/0085-carry-pcm-across-the-port-boundary-in-one-layout.md) for the bytes passed to the port.
+The demuxer converts each lace to canonical little-endian PCM after restoring any stripped header. It trims partial
+audio frames, skips empty laces and derives each lace's duration from the number of whole audio frames.
+ALAC lace durations use the sample count in the packet header or the frame length in its codec configuration.
+
 The two WebVTT mappings differ, and the player reads one layout. [Matroska](https://www.matroska.org/technical/subtitles.html)
 keeps only the cue text in the block, with the settings and then the identifier in the `BlockAdditional` whose
 `BlockAddID` is 1, so the demuxer puts the identifier and settings lines in front of the text. A missing or damaged
@@ -87,7 +95,9 @@ use the subtitle or metadata track type.
 
 A track is **skipped and counted** (`MatroskaDemuxerStats::skipped_tracks`) when it is not audio, video or one of
 the text subtitle tracks above, when its codec is not in the table, or when its `ContentEncodings` are not
-supported. A codec in the table with a broken configuration fails the file with `DataLoss`.
+supported. A skipped audio or video track logs a `demux` warning with its track number, codec identifier, and
+reason. Invalid PCM layouts and ALAC codec configurations also cause the demuxer to skip the affected track.
+Other broken configurations still fail the file with `DataLoss`.
 
 | `ContentEncoding` | Behaviour |
 |-------------------|-----------|
