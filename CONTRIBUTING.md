@@ -45,27 +45,38 @@ diff and logs. Never post DRM licence URLs, tokens or ad unit credentials.
   (register new tests with `lux_add_test`) and the flaky-test policy.
 - Commit messages: imperative mood, ≤ 72-character subject, body explains *why*.
 
-### Continuous integration
+### Branches and continuous integration
 
-Pull requests run change classification, workflow lint, settings, compatibility and conformance manifest checks,
-WebAssembly size and startup reporting, and the aggregate check `ci-ok`. The changed paths select C++ formatting,
-design token checks, documentation prose and the site build. A change to a C++ source, header or desktop shader,
-tests included, also runs a debug build with GCC 15 on Linux and the generated shader check.
-Editing the pull request description does not restart CI.
+Open every pull request against `staging`, not `main`. `main` is the default branch and always holds release
+quality; it receives only the promotion pull request from `staging`, and releases are `v*` tags cut from `main`.
+Because closing keywords act only on the default branch, write `Closes #N` in your description as usual: the
+promotion pull request repeats it so that the issue closes when the change reaches `main`.
 
-Apply the `full-ci` label to run the native licence inventories and remote conformance probe. It also enables
-clang-tidy, the platform builds, sanitizers, libFuzzer, WebAssembly conformance, A/V synchronisation, the C++ API reference
-for the affected paths. Every push to `main` selects the full suite and CodeQL analysis, including for
-documentation changes, and every pull request from a branch of this repository runs CodeQL on all its languages. See the [CI job descriptions](docs/process.md#continuous-integration).
+CI runs in three tiers. The [CI tiers](docs/process.md#branches-and-tiers) describe each tier in full.
 
-The Apple packages workflow and the dependency security scan use the scarce macOS runners, so a pull request
-starts their macOS jobs only with the `full-ci` label. The Apple packages workflow also starts them when the
-pull request changes an Apple-specific path: its workflow file, `tools/apple/`, `penumbra/apple/`,
-`antumbra/generated/apple/`, the generated Swift sources, `docs/api/swift/` or the Apple packaging page.
-A pull request that changes only shared engine paths such as `umbra/`, `cmake/` or `penumbra/interface/`
-does not start them by default. Every workflow that runs on pushes or pull requests cancels superseded
-pull request runs, so a new push replaces the previous run. Workflow edits start the dependency scan only
-when they change `dependency-scan.yml`; the scheduled scans still catch new advisories.
+1. **A pull request into `staging`** runs the quick checks for the areas it touches, aiming for 15 to 20 minutes:
+   change classification, workflow lint and the CI helper tests, attribution, settings, compatibility and
+   conformance manifest checks, and, for the changed paths, C++ formatting, design tokens, documentation prose
+   and the site build, the shader check, the parser instruction budgets, the WebAssembly build and reports, and
+   for native code a Linux GCC 15 debug build with the unit tests and a macOS debug build. The Apple and Android
+   packaging workflows run for changes to their own paths. CodeQL analyses every pull request.
+2. **The promotion pull request from `staging` into `main`** runs the full matrix: clang-tidy, the platform
+   builds, Windows, libFuzzer, the C++ API reference, the licence inventories, the WebAssembly
+   suites, the Apple simulators, the Android packages and the browser conformance. Fix a failure on `staging`
+   with an ordinary pull request; the promotion pull request reruns. Apply the `full-ci` label to a pull request
+   into `staging` to run this tier early, for example for a dependency upgrade.
+3. **Nightly on `main` and before every release tag**, continuous fuzzing, the long timing checks (including the `realtime` CTest tests), the A/V
+   full matrix, the dependency scans and the Android emulator suites run. Their failures open an issue instead of
+   blocking a merge.
+
+`ci-ok` is the single required check on both branches and checks the tier that the base branch selects. Editing the
+pull request description does not restart CI. Every workflow that runs on pushes or pull requests cancels
+superseded pull request runs, so a new push replaces the previous run.
+
+To open or update the promotion pull request, run
+`python3 tools/ci/promotion_pr.py --repo LuisAhumadaMartens/Lux --publish` with your own `gh` login, and merge it
+with a merge commit. Before tagging a release, run `gh workflow run release-checks.yml --ref main` and wait for
+every workflow it starts to pass.
 
 ## Building the desktop skeleton
 

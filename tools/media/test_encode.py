@@ -147,12 +147,14 @@ class BuildTest(unittest.TestCase):
     def test_builds_a_small_hdr_clip(self):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
-            master = root / "master.mov"
+            master = root / "master.mkv"
             subprocess.run(
                 ["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
                  "testsrc2=size=128x72:rate=60:duration=2.5", "-f", "lavfi", "-i",
                  "sine=sample_rate=48000:duration=2.5", "-c:v", "prores_ks", "-vf",
                  "setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc:range=tv",
+                 "-color_primaries", "bt2020", "-color_trc", "arib-std-b67",
+                 "-colorspace", "bt2020nc", "-color_range", "tv",
                  "-c:a", "pcm_s16le", "-metadata", "location=+37.8199-122.4783/",
                  str(master)], check=True)
             arguments = ["build", "--clip", "golden-gate", "--master", str(master), "--out",

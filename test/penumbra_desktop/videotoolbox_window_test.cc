@@ -116,6 +116,12 @@ class QueuedFrames final : public VideoFrameSource {
 
 class VideoToolboxWindowTest : public ::testing::Test {
  protected:
+  void SetUp() override {
+    if (!testing::PrepareTestWindows()) {
+      GTEST_SKIP() << testing::kNativeWindowsSkipMessage;
+    }
+  }
+
   void TearDown() override {
     if (observer_.Attached() != nullptr && driver_ != nullptr) {
       observer_.Attached()->SetObserver(nullptr);
