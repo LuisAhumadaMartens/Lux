@@ -2010,7 +2010,6 @@ jobs:
       LLVM_SHA256: 16e5709785fef73c854646241c4a92c5cd574318d1b33c63330dd7721903e55c
       TRIPLET: x64-windows-clang
       PYTHONUTF8: "1"
-      LUX_TEST_NATIVE_WINDOWS: "1"
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg
       VCPKG_DISABLE_METRICS: "1"
     defaults:
