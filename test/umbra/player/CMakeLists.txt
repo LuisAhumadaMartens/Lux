@@ -49,6 +49,7 @@ add_executable(umbra_player_unittests
   timed_metadata_player_test.cc
   video_output_player_test.cc
   adaptation_limits_player_test.cc
+  buffer_goal_player_test.cc
   can_play_type_test.cc
   hls_text_refresher_test.cc
   delivery_statistics_player_test.cc

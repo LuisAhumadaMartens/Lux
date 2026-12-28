@@ -163,7 +163,9 @@ def judge(streams, results, known, device, system, available=reachable):
                               if launch_timeout((result, message))
                               else "Xcode could not launch the sample app")
             problems.append(f"{stream} failed: {case['reason']}")
-        elif result == "Failed" and not available(entry["url"]):
+        elif result == "Failed" and not any(
+            available(url) for url in (entry["url"], *entry.get("mirrors", ()))
+        ):
             case["status"] = "unavailable"
             case["reason"] = "the stream could not be fetched from the host"
         elif result == "Failed":
