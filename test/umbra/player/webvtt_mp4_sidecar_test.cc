@@ -242,11 +242,20 @@ TEST(WebVttSplitCueTest, JoinsPiecesInAnyOrderAndIgnoresRepeats) {
   Load(track, piece, 6000, 7000);
   Load(track, piece, 4000, 5000);
   ExpectSpans(track, {{4.0, 5.0}, {6.0, 7.0}});
+  track.set_mode(TextTrackMode::kHidden);
+  track.Update(6.5);
+  int changes = 0;
+  const auto subscription = track.AddCueChangeListener([&] {
+    ++changes;
+    ExpectSpans(track, {{4.0, 7.0}});
+    EXPECT_EQ(track.ActiveCueCount(), 1U);
+  });
   Load(track, piece, 5000, 6000);
   ExpectSpans(track, {{4.0, 7.0}});
   Load(track, piece, 4000, 5000);
   Load(track, piece, 6000, 7000);
   ExpectSpans(track, {{4.0, 7.0}});
+  EXPECT_EQ(changes, 1);
 }
 
 TEST(WebVttSplitCueTest, KeepsCuesApartWithoutAMatchingSourceId) {
