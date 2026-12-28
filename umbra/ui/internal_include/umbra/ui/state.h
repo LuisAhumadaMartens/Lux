@@ -36,6 +36,7 @@ struct Media {
   double resample_ratio = 1;
   bool seeking = false;
   Playhead playhead;
+  std::optional<double> catch_up_nominal_rate;
   Micros value_position_us = 0;
   std::uint64_t value_timer = 0;
 };
@@ -205,6 +206,13 @@ struct AnimationStart {
                          const AnimationStart&) = default;
 };
 
+struct PlaybackWarning {
+  PlaybackWarned detail;
+  std::uint64_t sequence = 0;
+  friend bool operator==(const PlaybackWarning&,
+                         const PlaybackWarning&) = default;
+};
+
 struct UiState {
   Media media;
   Picture picture;
@@ -222,6 +230,7 @@ struct UiState {
   std::vector<CustomControl> custom;
   std::shared_ptr<const MenuNode> menu_root;
   std::vector<Announcement> announcements;
+  std::optional<PlaybackWarning> warning;
   bool captions = false;
   bool fullscreen_available = true;
   bool pip_available = false;
@@ -231,6 +240,7 @@ struct UiState {
   std::vector<AnimationStart> animations;
   std::uint64_t next_timer = 1;
   std::uint64_t next_announcement = 1;
+  std::uint64_t next_warning = 1;
   std::uint64_t next_animation = 1;
 };
 
@@ -254,6 +264,7 @@ template <class Alternative, class... Ts>
 [[nodiscard]] bool AnimationVisible(const UiState& state);
 [[nodiscard]] bool MotionReduced(const UiState& state, const UiConfig& config);
 [[nodiscard]] Micros ExtrapolatePlayhead(const Media& media, Micros at_us);
+[[nodiscard]] double NominalPlayheadRate(const Media& media);
 [[nodiscard]] Micros ClampToWindow(const Media& media, Micros position_us);
 [[nodiscard]] double EffectiveRate(const UiState& state);
 [[nodiscard]] const std::vector<MenuNode>* MenuItems(

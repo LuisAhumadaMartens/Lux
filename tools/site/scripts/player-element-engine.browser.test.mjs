@@ -1042,6 +1042,30 @@ test(`${browserName} dismisses settings menus when tabbing to another control`, 
   }
 });
 
+test(`${browserName} attaches TV controls during a host resize notification`, { skip: skipDesktop }, async () => {
+  const { page, failures, close } = await openEngine({ "ui.spatial_navigation": "on" }, "/mse/hls-fmp4.m3u8");
+  try {
+    await ready(page);
+    await fixture(page, async ({ element, player }) => {
+      element.detachPlayer();
+      await new Promise((resolve) => {
+        const observer = new ResizeObserver(() => {
+          observer.disconnect();
+          element.player = player;
+          requestAnimationFrame(() => requestAnimationFrame(resolve));
+        });
+        observer.observe(element);
+      });
+    });
+    await ready(page);
+    assert.equal(await page.locator("lux-player [part=root]").getAttribute("data-layout"), "tv");
+    assert.deepEqual(await fixture(page, ({ errors }) => errors), []);
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
 test(`${browserName} changes RTL bar direction live and follows its physical focus edges`, { skip: skipDesktop }, async () => {
   const { page, failures, close } = await openEngine({ "ui.spatial_navigation": "on" }, "/hls/master.m3u8", undefined, {
     contextOptions: { locale: "ar-EG" },
@@ -1242,6 +1266,8 @@ for (const shortcuts of [true, false]) {
     try {
       await ready(page);
       assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), null);
+      assert.equal(await fixture(page, ({ element }) =>
+        element.ui.section("controls").items.find(({ name }) => name === "fullscreen")?.visible), false);
       const root = page.locator("lux-player [part=root]");
       const play = page.getByRole("button", { name: "Play", exact: true });
       const stats = page.getByRole("button", { name: "Statistics" });
@@ -1320,6 +1346,57 @@ test(`${browserName} keeps the theme order of listed controls and moves keyboard
     await page.keyboard.press("ArrowDown");
     await settings.and(focus).waitFor({ timeout: 3000 });
     assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
+test(`${browserName} updates the fullscreen control when its mode setting changes`, { skip: skipDesktop }, async () => {
+  const { page, failures, close } = await openEngine({}, "/mse/hls-fmp4.m3u8", disableFullscreen);
+  try {
+    await ready(page);
+    const fullscreen = page.locator("lux-player [data-control=fullscreen]");
+    await fullscreen.waitFor({ state: "hidden" });
+    await fixture(page, ({ player }) => { player.setAppSetting("ui.fullscreen.mode", "pseudo"); });
+    await fullscreen.waitFor({ state: "visible" });
+    await fixture(page, ({ player }) => { player.setSetting("ui.fullscreen.mode", "element"); });
+    await fullscreen.waitFor({ state: "hidden" });
+    assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), null);
+    await fixture(page, ({ player }) => { player.resetUserSetting("ui.fullscreen.mode"); });
+    await fullscreen.waitFor({ state: "visible" });
+    assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), "pseudo");
+    await fixture(page, ({ player }) => { player.setAppSetting("ui.fullscreen.mode", "element"); });
+    await fullscreen.waitFor({ state: "hidden" });
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
+test(`${browserName} updates fullscreen availability when the primary pointer changes`, { skip: skipDesktop }, async () => {
+  const { page, failures, close } = await openEngine({}, "/mse/hls-fmp4.m3u8", disableFullscreen, {
+    contextOptions: { viewport: { width: 500, height: 800 }, screen: { width: 500, height: 800 } },
+    preparePage: (page) => page.addInitScript(() => {
+      const matchMedia = window.matchMedia.bind(window);
+      const pointer = new EventTarget();
+      pointer.matches = false;
+      window.matchMedia = (query) => query === "(pointer: coarse)" ? pointer : matchMedia(query);
+      globalThis.setCoarsePointer = (matches) => {
+        pointer.matches = matches;
+        pointer.dispatchEvent(new Event("change"));
+      };
+    }),
+  });
+  try {
+    await ready(page);
+    const fullscreen = page.locator("lux-player [data-control=fullscreen]");
+    await fullscreen.waitFor({ state: "hidden" });
+    await page.evaluate(() => globalThis.setCoarsePointer(true));
+    assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), "pseudo");
+    await fullscreen.waitFor({ state: "visible", timeout: 5000 });
+    await page.evaluate(() => globalThis.setCoarsePointer(false));
+    await fullscreen.waitFor({ state: "hidden", timeout: 5000 });
     assert.deepEqual(failures, []);
   } finally {
     await close();

@@ -8,7 +8,9 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -25,6 +27,7 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "audio_test_support.h"
+#include "penumbra/desktop/audio/audio_renderer.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
@@ -32,6 +35,7 @@
 namespace penumbra::desktop {
 namespace {
 
+using testing::ManualClock;
 using testing::RecordingLog;
 using testing::RecordingObserver;
 using testing::ScriptedSource;
@@ -44,6 +48,12 @@ constexpr size_t kChannelCount = 2;
 constexpr size_t kSkipFrames = 2000;
 constexpr size_t kPlateauOffset = 400;
 constexpr size_t kPlateauFrames = 1000;
+constexpr float kTransitionSignal = 0.5F;
+constexpr int32_t kRampFrames =
+    kRate * AudioRendererConfig{}.ramp_milliseconds / 1000;
+static_assert(kRampFrames > 1);
+constexpr float kMaxTransitionStep =
+    (kTransitionSignal / static_cast<float>(kRampFrames)) + 1e-6F;
 
 AudioInfo StereoFloat() {
   AudioInfo info;
@@ -63,13 +73,32 @@ std::vector<float> ReadCapture(const std::string& path) {
   return samples;
 }
 
+::testing::AssertionResult HasBoundedTransition(
+    std::span<const float> samples) {
+  for (size_t index = kChannelCount; index < samples.size(); ++index) {
+    const float step =
+        std::abs(samples[index] - samples[index - kChannelCount]);
+    if (std::isfinite(step) && step <= kMaxTransitionStep) {
+      continue;
+    }
+    return ::testing::AssertionFailure()
+           << "frame " << index / kChannelCount << ", channel "
+           << index % kChannelCount << ": step " << step << " exceeds "
+           << kMaxTransitionStep;
+  }
+  return ::testing::AssertionSuccess();
+}
+
 class DesktopAudioSinkTest : public ::testing::Test {
  protected:
   void SetUp() override {
     capture_path_ =
-        ::testing::TempDir() + "lux_audio_capture_" +
-        ::testing::UnitTest::GetInstance()->current_test_info()->name() +
-        ".raw";
+        (std::filesystem::path(::testing::TempDir()) /
+         ("lux_audio_capture_" +
+          std::to_string(
+              std::chrono::steady_clock::now().time_since_epoch().count()) +
+          ".raw"))
+            .string();
     SDL_SetHint(SDL_HINT_AUDIO_DISK_OUTPUT_FILE, capture_path_.c_str());
     SDL_SetHint(SDL_HINT_AUDIO_DISK_TIMESCALE, "0.2");
     source_ = std::make_shared<ScriptedSource>(kChannels, 4);
@@ -105,6 +134,7 @@ class DesktopAudioSinkTest : public ::testing::Test {
   std::shared_ptr<ScriptedSource> source_;
   std::shared_ptr<RecordingLog> log_;
   std::shared_ptr<RecordingObserver> observer_;
+  ManualClock clock_;
   std::unique_ptr<DesktopAudioSink> sink_;
 };
 
@@ -167,44 +197,87 @@ TEST_F(DesktopAudioSinkTest, ReportsAndLogsOutputLatencyAtOpen) {
 }
 
 TEST_F(DesktopAudioSinkTest, CapturesTheSourceContiguouslyAndTracksPosition) {
+  struct Observation {
+    int64_t completed_media_frames;
+    int64_t played_media_frames;
+  };
+  AudioSinkOptions options = Options();
+  options.clock = &clock_;
   source_->SetMode(ScriptedSource::Mode::kCounter);
-  StartSink(Options());
+  StartSink(std::move(options));
+  const absl::StatusOr<AudioRoute> route = sink_->GetRoute();
+  ASSERT_TRUE(route.ok()) << route.status();
+  ASSERT_EQ(route->driver, "disk");
+  ASSERT_EQ(route->sample_rate, kRate);
+  ASSERT_EQ(route->channel_count, kChannels);
+  ASSERT_GT(route->buffer_frames, 0);
+
+  std::vector<Observation> observations;
   int64_t previous_played = 0;
   for (int round = 0; round < 40; ++round) {
-    const int64_t target = source_->FramesRead() + kBufferFrames;
-    ASSERT_TRUE(WaitUntil([&] { return source_->FramesRead() >= target; }));
-    const absl::StatusOr<AudioPosition> position = sink_->GetPosition();
+    const int64_t target =
+        std::max(source_->FramesRead() + route->buffer_frames,
+                 static_cast<int64_t>(kSkipFrames) + 1);
+    int64_t completed_media_frames = 0;
+    absl::StatusOr<AudioPosition> position;
+    ASSERT_TRUE(WaitUntil([&] {
+      completed_media_frames = source_->FramesRead();
+      if (completed_media_frames < target) {
+        return false;
+      }
+      position = sink_->GetPosition();
+      return completed_media_frames == source_->FramesRead();
+    }));
     ASSERT_TRUE(position.ok()) << position.status();
     EXPECT_GE(position->media_frames_played, previous_played);
     EXPECT_LE(position->media_frames_played, position->media_frames_delivered);
-    EXPECT_LE(position->media_frames_delivered, source_->FramesRead());
+    observations.push_back(
+        {completed_media_frames, position->media_frames_played});
     previous_played = position->media_frames_played;
   }
-  const absl::StatusOr<AudioPosition> last = sink_->GetPosition();
-  ASSERT_TRUE(last.ok());
   ASSERT_TRUE(sink_->Stop().ok());
 
   const std::vector<float> capture = ReadCapture(capture_path_);
-  const int64_t consumed_frames =
-      static_cast<int64_t>(capture.size()) / kChannels;
-  EXPECT_LE(last->media_frames_played, consumed_frames + kBufferFrames);
-  EXPECT_GE(consumed_frames,
-            source_->FramesRead() - (4 * static_cast<int64_t>(kBufferFrames)));
-  size_t first = 0;
-  while (first < capture.size() && capture[first] == 0.0F) {
-    ++first;
+  ASSERT_EQ(capture.size() % kChannelCount, 0U);
+  const size_t total_frames = capture.size() / kChannelCount;
+  size_t first_nonzero = 0;
+  while (first_nonzero < total_frames &&
+         capture[first_nonzero * kChannelCount] == 0.0F) {
+    ++first_nonzero;
   }
-  first += kSkipFrames * kChannelCount;
-  ASSERT_LT(first + 2, capture.size());
-  size_t checked = 0;
-  for (size_t index = first; index + kChannelCount < capture.size();
-       index += kChannelCount) {
-    ASSERT_EQ(capture[index], capture[index + 1]);
-    ASSERT_EQ(capture[index + kChannelCount] - capture[index], 1.0F)
-        << "at frame " << index / kChannelCount;
-    ++checked;
+  ASSERT_GT(first_nonzero, 0U);
+  ASSERT_LT(first_nonzero, total_frames);
+  const size_t first_media_frame = first_nonzero - 1;
+  const size_t first_steady_frame = first_media_frame + kSkipFrames;
+  ASSERT_LT(first_steady_frame, total_frames);
+
+  size_t end_media_frame = total_frames;
+  while (end_media_frame > first_steady_frame &&
+         capture[(end_media_frame - 1) * kChannelCount] == 0.0F) {
+    --end_media_frame;
   }
-  EXPECT_GT(checked, 1000U);
+  for (size_t frame = first_steady_frame; frame < end_media_frame; ++frame) {
+    const size_t sample = frame * kChannelCount;
+    ASSERT_EQ(capture[sample], capture[sample + 1]);
+    ASSERT_EQ(capture[sample], static_cast<float>(frame - first_media_frame))
+        << "at captured frame " << frame;
+  }
+
+  const auto captured_media_frames =
+      static_cast<int64_t>(end_media_frame - first_media_frame);
+  for (const Observation& observation : observations) {
+    ASSERT_LE(observation.completed_media_frames, captured_media_frames);
+    const size_t boundary_frame =
+        first_media_frame +
+        static_cast<size_t>(observation.completed_media_frames - 1);
+    const int64_t captured_at_observation =
+        static_cast<int64_t>(capture[boundary_frame * kChannelCount]) + 1;
+    SCOPED_TRACE(captured_at_observation);
+    EXPECT_GE(observation.played_media_frames,
+              captured_at_observation - route->buffer_frames);
+    EXPECT_LE(observation.played_media_frames,
+              captured_at_observation + route->buffer_frames);
+  }
 }
 
 TEST_F(DesktopAudioSinkTest, PauseSilencesAndResumeContinuesFromTheSameFrame) {
@@ -252,6 +325,53 @@ TEST_F(DesktopAudioSinkTest, PauseSilencesAndResumeContinuesFromTheSameFrame) {
        index += kChannelCount) {
     ASSERT_EQ(capture[index + kChannelCount] - capture[index], 1.0F);
   }
+}
+
+TEST_F(DesktopAudioSinkTest, CapturedPauseAndResumeHaveBoundedSampleSteps) {
+  source_->SetConstant(kTransitionSignal);
+  StartSink(Options());
+  ASSERT_TRUE(WaitUntil([&] { return source_->FramesRead() > 5000; }));
+  ASSERT_TRUE(sink_->Pause().ok());
+
+  std::error_code error;
+  const auto pause_size = std::filesystem::file_size(capture_path_, error);
+  ASSERT_FALSE(error) << error.message();
+  constexpr size_t kPauseBytes =
+      4 * static_cast<size_t>(kBufferFrames) * kChannelCount * sizeof(float);
+  ASSERT_TRUE(WaitUntil([&] {
+    const auto size = std::filesystem::file_size(capture_path_, error);
+    return !error && size >= pause_size + kPauseBytes;
+  }));
+
+  const int64_t paused_at = source_->FramesRead();
+  ASSERT_TRUE(sink_->Resume().ok());
+  ASSERT_TRUE(
+      WaitUntil([&] { return source_->FramesRead() > paused_at + 5000; }));
+  ASSERT_TRUE(sink_->Stop().ok());
+
+  const std::vector<float> capture = ReadCapture(capture_path_);
+  ASSERT_EQ(capture.size() % kChannelCount, 0U);
+  const auto first = std::ranges::find(capture, kTransitionSignal);
+  ASSERT_NE(first, capture.end());
+  const auto silence =
+      std::search_n(first, capture.end(), kBufferFrames * kChannels, 0.0F);
+  ASSERT_NE(silence, capture.end());
+  const auto resumed = std::find(silence, capture.end(), kTransitionSignal);
+  ASSERT_NE(resumed, capture.end());
+  ASSERT_EQ((first - capture.begin()) % kChannels, 0);
+  ASSERT_EQ((resumed - capture.begin()) % kChannels, 0);
+
+  const std::span<const float> playing_to_resumed(first, resumed + kChannels);
+  EXPECT_TRUE(HasBoundedTransition(playing_to_resumed));
+}
+
+TEST(DesktopAudioTransitionTest, RejectsAnAbruptGainStepInEitherDirection) {
+  constexpr std::array<float, 4> kPause = {kTransitionSignal, kTransitionSignal,
+                                           0.0F, 0.0F};
+  constexpr std::array<float, 4> kResume = {0.0F, 0.0F, kTransitionSignal,
+                                            kTransitionSignal};
+  EXPECT_FALSE(HasBoundedTransition(kPause));
+  EXPECT_FALSE(HasBoundedTransition(kResume));
 }
 
 TEST_F(DesktopAudioSinkTest, FlushDiscardsPreSeekAudio) {

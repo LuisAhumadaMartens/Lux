@@ -115,12 +115,15 @@ after(async () => {
   }
 });
 
-async function open(options = {}, { settings = {}, attributes = "src=\"https://media.example/a.m3u8\" controls", state = {}, sections = {}, init = null } = {}) {
+async function open(options = {}, { settings = {}, attributes = "src=\"https://media.example/a.m3u8\" controls", state = {}, sections = {}, init = null, pageErrors = null } = {}) {
   const context = await browser.newContext(options);
   if (init !== null) {
     await context.addInitScript(init);
   }
   const page = await context.newPage();
+  if (pageErrors !== null) {
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+  }
   await page.goto(`${origin}/`);
   await page.evaluate(async ({ settings: initial, attributes: markup, state: patch, sections: overrides }) => {
     const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
@@ -885,8 +888,8 @@ test("unavailable fullscreen respects the desktop ad shortcut policy", async () 
       const modes = ui.section("modes");
       ui.update({ controls, modes: { ...modes, ad: { ...modes.ad, active: true, skip: "available" } }, focus: {
         target: "volume", restore: "volume", edges: [
-          { id: "volume", right: "fullscreen" },
-          { id: "fullscreen", left: "volume", right: "skip_ad" },
+          { id: "volume", right: "skip_ad" },
+          { id: "skip_ad", left: "volume" },
         ],
       } });
     });
@@ -1370,11 +1373,13 @@ test("the captions layer paints cues only while a text track is showing and keep
     const raised = await geometry();
     assert.ok(raised.cue <= raised.controls + 1);
     await update(page, { modes: { chrome_visible: false } });
-    await page.waitForFunction(() => {
+    await fixture(page, ({ element }) => { element.style.width = "480px"; });
+    await page.waitForFunction((previousBottom) => {
       const root = globalThis.fixture.element.shadowRoot;
       const cue = root.querySelector("[data-caption-cue]").getBoundingClientRect().bottom;
-      return Math.abs(cue - root.querySelector("[part=captions]").getBoundingClientRect().bottom) < 0.02;
-    });
+      const frame = root.querySelector("[part=captions]").getBoundingClientRect();
+      return frame.bottom < previousBottom && Math.abs(cue - frame.bottom) < 0.02;
+    }, raised.layer);
     const resting = await fixture(page, ({ element }) => {
       const root = element.shadowRoot;
       const frame = root.querySelector("[part=captions]").getBoundingClientRect();
@@ -1725,10 +1730,10 @@ for (const [device, pointer, width, height, setting, input, expected] of [
         const matchMedia = window.matchMedia.bind(window);
         window.matchMedia = (query) => {
           if (query === "(pointer: coarse)") {
-            return { matches: pointer === "coarse" };
+            return Object.assign(new EventTarget(), { matches: pointer === "coarse" });
           }
           if (query === "(any-pointer: none)") {
-            return { matches: pointer === "none" };
+            return Object.assign(new EventTarget(), { matches: pointer === "none" });
           }
           return matchMedia(query);
         };
@@ -2548,6 +2553,57 @@ test("the player text uses the font of the host page with the default token", as
   });
 });
 
+test("a font resize updates the clock after ResizeObserver delivery", async () => {
+  const errors = [];
+  await withPlayer({}, {
+    settings: defaults,
+    state: playing,
+    pageErrors: errors,
+    init: () => {
+      const NativeResizeObserver = globalThis.ResizeObserver;
+      const clockResize = { deliveries: 0, writes: 0 };
+      globalThis.clockResize = clockResize;
+      globalThis.ResizeObserver = class extends NativeResizeObserver {
+        constructor(callback) {
+          super((entries, observer) => {
+            const probe = entries.find(({ target }) => target.matches(".time-probe"));
+            const time = probe?.target.getRootNode().querySelector(".time");
+            const before = time?.firstChild;
+            callback(entries, observer);
+            if (time) {
+              clockResize.deliveries += 1;
+              if (time.firstChild !== before) clockResize.writes += 1;
+            }
+          });
+        }
+      };
+    },
+  }, async (page) => {
+    await useFont(page, [
+      fontFace("Tabular Clock", "/inter.ttf"),
+      fontFace("Proportional Clock", "/inter-without-tnum.ttf"),
+      'body { font-family: "Tabular Clock", serif; }',
+    ].join("\n"));
+    const deliveries = await fixture(page, async ({ element }) => {
+      await document.fonts.load('16px "Tabular Clock"');
+      await document.fonts.load('16px "Proportional Clock"');
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      globalThis.clockResize.previous = element.shadowRoot.querySelector(".time").firstChild;
+      const before = globalThis.clockResize.deliveries;
+      document.body.style.fontFamily = '"Proportional Clock", serif';
+      return before;
+    });
+    await page.waitForFunction((before) => {
+      const { clockResize, fixture: { element } } = globalThis;
+      return clockResize.deliveries > before
+        && element.shadowRoot.querySelector(".time").firstChild !== clockResize.previous;
+    }, deliveries);
+    await page.locator("lux-player .time .digit").first().waitFor();
+    assert.equal(await page.evaluate(() => globalThis.clockResize.writes), 0);
+    assert.deepEqual(errors, []);
+  });
+});
+
 for (const [name, url] of [["with", "/inter.ttf"], ["without", "/inter-without-tnum.ttf"]]) {
   test(`the time display keeps its width from 0:00 to 59:59 with a font ${name} tabular figures`, async () => {
     await withPlayer({}, { settings: defaults, state: { ...playing, duration: 3600 }, sections: { duration: 3_600_000_000 } }, async (page) => {
@@ -3015,130 +3071,3 @@ test("on the tv layout an unfocused page hands focus to the ad and ArrowUp asks 
     assert.deepEqual(await keys(page), []);
   });
 });
-
-for (const [colorScheme, contrast] of [["light", "no-preference"], ["dark", "no-preference"], ["light", "more"], ["dark", "more"]]) {
-  test(`the off-edge live label is readable on its button fill in the ${colorScheme} scheme with ${contrast} contrast`, async (context) => {
-    if (contrast === "more" && browserName !== "chromium") {
-      context.skip("only Chromium emulates a contrast preference");
-      return;
-    }
-    const sections = { live: true, atLiveEdge: false, position: 95_000_000, duration: 100_000_000 };
-    await withPlayer({ colorScheme, contrast }, { settings: defaults, state: { duration: Number.POSITIVE_INFINITY }, sections }, async (page) => {
-      const badge = page.getByRole("button", { name: "Go to live" });
-      const measure = () => badge.evaluate((node) => {
-        const canvas = document.createElement("canvas");
-        canvas.width = canvas.height = 1;
-        const painter = canvas.getContext("2d", { willReadFrequently: true });
-        const stacked = (colours) => {
-          painter.clearRect(0, 0, 1, 1);
-          for (const colour of colours) {
-            painter.fillStyle = colour;
-            painter.fillRect(0, 0, 1, 1);
-          }
-          return Array.from(painter.getImageData(0, 0, 1, 1).data.slice(0, 3), (channel) => channel / 255);
-        };
-        const luminance = (rgb) => {
-          const [red, green, blue] = rgb.map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
-          return red * 0.2126 + green * 0.7152 + blue * 0.0722;
-        };
-        const root = node.getRootNode();
-        const scrim = getComputedStyle(root.querySelector("[part=controls]")).backgroundColor;
-        const { color, backgroundColor } = getComputedStyle(node);
-        return Math.min(...["#000000", "#ffffff"].map((picture) => {
-          const under = [picture, scrim, backgroundColor];
-          const [first, second] = [stacked([...under, color]), stacked(under)].map(luminance);
-          return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
-        }));
-      });
-      const drawn = { resting: await measure() };
-      await badge.hover();
-      drawn.hovered = await measure();
-      await page.mouse.down();
-      drawn.pressed = await measure();
-      await page.mouse.up();
-      await page.mouse.move(0, 0);
-      await badge.focus();
-      drawn.focused = await measure();
-      const unreadable = Object.entries(drawn).filter(([, ratio]) => ratio < 4.5)
-        .map(([state, ratio]) => `${state} ${ratio.toFixed(2)}:1`);
-      assert.deepEqual(unreadable, []);
-    });
-  });
-}
-
-for (const [colorScheme, contrast] of [["light", "no-preference"], ["dark", "no-preference"], ["light", "more"], ["dark", "more"]]) {
-  test(`what the element draws over the video is readable in the ${colorScheme} scheme with ${contrast} contrast`, async (context) => {
-    if (contrast === "more" && browserName !== "chromium") {
-      context.skip("only Chromium emulates a contrast preference");
-      return;
-    }
-    const sections = { position: 25_000_000, buffered: [[35_000_000, 65_000_000]] };
-    await withPlayer({ colorScheme, contrast }, { sections }, async (page) => {
-      await page.locator("lux-player [part=seekbar-buffered]").waitFor({ state: "attached" });
-      await page.evaluate((document) => {
-        globalThis.fixture.element.captionsFactory = () => ({
-          take: () => ({ changed: true, version: 1, showing: 1, cueCount: 1 }),
-          read: () => document,
-        });
-      }, captionDocument);
-      await fixture(page, ({ player }) => {
-        player.tracks = [{ id: "en", kind: 0, label: "English", language: "en", mode: 2 }];
-        player.emit("loadedmetadata");
-      });
-      await page.locator("lux-player [data-caption-cue]").waitFor({ state: "attached" });
-      const drawn = await page.evaluate(() => {
-        const shadow = document.getElementById("p").shadowRoot;
-        const canvas = document.createElement("canvas");
-        canvas.width = canvas.height = 1;
-        const painter = canvas.getContext("2d", { willReadFrequently: true });
-        const stacked = (colours) => {
-          painter.clearRect(0, 0, 1, 1);
-          for (const colour of colours) {
-            painter.fillStyle = colour;
-            painter.fillRect(0, 0, 1, 1);
-          }
-          return Array.from(painter.getImageData(0, 0, 1, 1).data.slice(0, 3), (channel) => channel / 255);
-        };
-        const luminance = (rgb) => {
-          const [red, green, blue] = rgb.map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
-          return red * 0.2126 + green * 0.7152 + blue * 0.0722;
-        };
-        const scrim = getComputedStyle(shadow.querySelector("[part=controls]")).backgroundColor;
-        const worst = (colour) => Math.min(...["#000000", "#ffffff"].map((picture) => {
-          const [first, second] = [stacked([picture, scrim, colour]), stacked([picture, scrim])].map(luminance);
-          return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
-        }));
-        const between = (first, second) => {
-          const [one, other] = [first, second].map((colour) => luminance(stacked([colour])));
-          return (Math.max(one, other) + 0.05) / (Math.min(one, other) + 0.05);
-        };
-        const layer = shadow.querySelector("[part=captions]");
-        const cueText = [...layer.querySelectorAll("[data-caption-cue] span")]
-          .find((node) => node.textContent === "Hello");
-        const behind = [];
-        for (let node = cueText; node !== layer; node = node.parentElement) {
-          behind.unshift(getComputedStyle(node).backgroundColor);
-        }
-        const captions = Math.min(...["#000000", "#ffffff"].map((picture) => between(
-          `rgb(${stacked([picture, ...behind, getComputedStyle(cueText).color]).map((channel) => channel * 255).join(", ")})`,
-          `rgb(${stacked([picture, ...behind]).map((channel) => channel * 255).join(", ")})`,
-        )));
-        const colourOf = (selector, property) => getComputedStyle(shadow.querySelector(selector))[property];
-        return {
-          time: worst(colourOf("[part=time]", "color")),
-          adBand: worst(colourOf("[part=ad-band]", "color")),
-          error: between(colourOf("[part=error]", "color"), colourOf("[part=error]", "backgroundColor")),
-          statistics: worst(colourOf("[part=stats]", "color")),
-          captions,
-          buffered: worst(colourOf("[part=seekbar-buffered]", "backgroundColor")),
-          menu: luminance(stacked([colourOf("[part=menu]", "color")])),
-        };
-      });
-      for (const name of ["time", "adBand", "error", "statistics", "captions"]) {
-        assert.ok(drawn[name] >= 4.5, `${name} is ${drawn[name].toFixed(2)}:1`);
-      }
-      assert.ok(drawn.buffered >= 3, `the buffered range is ${drawn.buffered.toFixed(2)}:1`);
-      assert.equal(drawn.menu < 0.5, colorScheme === "light", "the menu follows the scheme");
-    });
-  });
-}

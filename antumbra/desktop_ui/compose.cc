@@ -22,7 +22,6 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -1606,8 +1605,6 @@ class Painter {
   explicit Painter(const FrameInput& input)
       : input_(input),
         style_(*input.style),
-        panel_style_(input.panel_style == nullptr ? *input.style
-                                                  : *input.panel_style),
         view_model_(input.view_model),
         layout_(input.layout),
         list_(input.caption_fonts == nullptr
@@ -1644,7 +1641,7 @@ class Painter {
       }
       if (layout_->menu.has_value()) {
         Occupy(layout_->menu->panel);
-        PaintMenu(list_, *layout_->menu, panel_style_, input_.interaction,
+        PaintMenu(list_, *layout_->menu, style_, input_.interaction,
                   input_.chrome_alpha);
       }
     } else {
@@ -1794,17 +1791,13 @@ class Painter {
 
   void PaintRing(const Rect& around, float radius) {
     if (moving_ > 0) {
-      rings_.emplace_back(around, radius, style_.focus_ring);
+      rings_.emplace_back(around, radius);
       return;
     }
-    StrokeRing(around, radius, style_.focus_ring);
-  }
-
-  void StrokeRing(const Rect& around, float radius, const Rgba& colour) {
     const float gap = style_.tight / 2;
-    Occupy(around.Inflated(gap * 2), colour.alpha);
+    Occupy(around.Inflated(gap * 2), style_.focus_ring.alpha);
     list_.StrokeRoundedRect(around.Inflated(gap * 2), radius + (gap * 2), gap,
-                            Scaled(colour, input_.chrome_alpha));
+                            Scaled(style_.focus_ring, input_.chrome_alpha));
   }
 
   void PaintText(const ShapedText& shaped, Point origin, float size,
@@ -2065,22 +2058,8 @@ class Painter {
     return box.value_or(Rect{});
   }
 
-  [[nodiscard]] bool IsPanel(const SurfaceArea& surface) const {
-    const auto found = style_.surfaces.find(surface.surface);
-    return found != style_.surfaces.end() &&
-           (found->second.kind == umbra::theme::SurfaceKind::kSolid ||
-            found->second.kind == umbra::theme::SurfaceKind::kGlass);
-  }
-
   template <typename Paint>
   void InRegion(std::string_view region, Paint paint) {
-    const bool panel =
-        std::ranges::any_of(layout_->surfaces, [&](const SurfaceArea& surface) {
-          return surface.region == region && IsPanel(surface);
-        });
-    if (panel) {
-      std::swap(style_, panel_style_);
-    }
     const std::size_t index = RegionIndex(region);
     Rect* const outer = group_;
     if (index < region_bounds_.size()) {
@@ -2097,9 +2076,6 @@ class Painter {
       }
     }
     group_ = outer;
-    if (panel) {
-      std::swap(style_, panel_style_);
-    }
   }
 
   template <typename Paint>
@@ -2177,26 +2153,20 @@ class Painter {
     for (const Rect& region : region_bounds_) {
       AddOccupied(region);
     }
-    for (const auto& [around, radius, colour] : rings_) {
-      StrokeRing(around, radius, colour);
+    for (const auto& [around, radius] : rings_) {
+      PaintRing(around, radius);
     }
     rings_.clear();
     if (layout_->ad_position.has_value()) {
-      PaintAdText(*layout_->ad_position);
+      const TextBlock& block = *layout_->ad_position;
+      PaintText(block.shaped, block.origin, block.font_size,
+                Scaled(style_.text_primary, input_.chrome_alpha));
     }
     if (layout_->ad_countdown.has_value()) {
-      PaintAdText(*layout_->ad_countdown);
+      const TextBlock& block = *layout_->ad_countdown;
+      PaintText(block.shaped, block.origin, block.font_size,
+                Scaled(style_.text_primary, input_.chrome_alpha));
     }
-  }
-
-  void PaintAdText(const TextBlock& block) {
-    const bool panel =
-        std::ranges::any_of(layout_->surfaces, [&](const SurfaceArea& surface) {
-          return IsPanel(surface) && surface.area.Contains(block.origin);
-        });
-    PaintText(block.shaped, block.origin, block.font_size,
-              Scaled((panel ? panel_style_ : style_).text_primary,
-                     input_.chrome_alpha));
   }
 
   void PaintSeekFeedback() {
@@ -2257,28 +2227,25 @@ class Painter {
 
   void PaintErrorPanel(const ErrorLayout& error) {
     Occupy(error.panel);
-    list_.FillAndStrokeRoundedRect(error.panel, panel_style_.radius_large,
-                                   panel_style_.elevated, 1,
-                                   panel_style_.border);
+    list_.FillAndStrokeRoundedRect(error.panel, style_.radius_large,
+                                   style_.elevated, 1, style_.border);
     list_.PushClip(error.panel);
-    PaintIcon(error.icon, IconId::kError, panel_style_.text_primary, 1,
+    PaintIcon(error.icon, IconId::kError, style_.text_primary, 1,
               input_.animator == nullptr
                   ? std::nullopt
                   : input_.animator->Error(input_.now_us));
     for (const TextBlock& line : error.title) {
-      PaintText(line.shaped, line.origin, line.font_size,
-                panel_style_.text_primary);
+      PaintText(line.shaped, line.origin, line.font_size, style_.text_primary);
     }
     for (const TextBlock& line : error.message) {
       PaintText(line.shaped, line.origin, line.font_size,
-                panel_style_.text_secondary);
+                style_.text_secondary);
     }
     list_.PopClip();
   }
 
   FrameInput input_;
   Style style_;
-  Style panel_style_;
   const umbra::ui::ViewModel* view_model_;
   const Layout* layout_;
   DrawList list_;
@@ -2290,7 +2257,7 @@ class Painter {
   float opacity_ = 1;
   bool collect_occupied_ = false;
   int moving_ = 0;
-  std::vector<std::tuple<Rect, float, Rgba>> rings_;
+  std::vector<std::pair<Rect, float>> rings_;
 };
 
 }

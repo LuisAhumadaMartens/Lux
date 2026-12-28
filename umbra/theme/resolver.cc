@@ -405,11 +405,8 @@ class Resolution {
     const std::string description =
         absl::StrCat(DescribeOptions(options_), ", ",
                      DescribeContexts(selection_->contexts));
-    const bool draws_media =
-        selection_->contexts.scheme == kMediaScheme ||
-        std::ranges::find(data_->schemes, kMediaScheme) == data_->schemes.end();
-    const bool contrast = CheckContrast(*contract_, candidates, description,
-                                        draws_media, *diagnostics_);
+    const bool contrast =
+        CheckContrast(*contract_, candidates, description, *diagnostics_);
     if (!CheckRouteContrast(candidates, tints, description, *diagnostics_) ||
         !contrast) {
       return nullptr;

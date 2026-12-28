@@ -7,15 +7,12 @@ const fontFamilies = Object.freeze({
   cursive: "\"Apple Chancery\", \"Snell Roundhand\", cursive",
 });
 
-const textColour = "var(--lux-on-media-player-captions-text, var(--lux-player-captions-text))";
-const windowColour = "var(--lux-player-captions-window)";
-
 const edgeShadows = Object.freeze({
   none: "none",
-  raised: `1px 1px 0 ${windowColour}, -1px -1px 0 ${textColour}`,
-  depressed: `-1px -1px 0 ${windowColour}, 1px 1px 0 ${textColour}`,
-  uniform: `0 0 3px ${windowColour}, 0 0 3px ${windowColour}, 0 0 3px ${windowColour}`,
-  drop_shadow: `2px 2px 3px ${windowColour}`,
+  raised: "1px 1px 0 var(--lux-player-captions-window), -1px -1px 0 var(--lux-player-captions-text)",
+  depressed: "-1px -1px 0 var(--lux-player-captions-window), 1px 1px 0 var(--lux-player-captions-text)",
+  uniform: "0 0 3px var(--lux-player-captions-window), 0 0 3px var(--lux-player-captions-window), 0 0 3px var(--lux-player-captions-window)",
+  drop_shadow: "2px 2px 3px var(--lux-player-captions-window)",
 });
 
 const maxAvoidanceSteps = 64;
@@ -47,11 +44,11 @@ function resolveRegionColour(preferenceColour, preferenceOpacity, authored) {
   return colourText(rgb, alpha);
 }
 
-function resolveColour(preferenceColour, preferenceOpacity, authorColour, fallback) {
+function resolveColour(preferenceColour, preferenceOpacity, authorColour, token) {
   if (preferenceColour !== null && preferenceColour !== undefined) {
     return colourText(preferenceColour, preferenceOpacity ?? 1);
   }
-  const base = authorColour ?? fallback;
+  const base = authorColour ?? `var(${token})`;
   if (preferenceOpacity === null || preferenceOpacity === undefined) {
     return base;
   }
@@ -504,7 +501,7 @@ export class CaptionLayer {
     if (preferences.window_color !== null && preferences.window_color !== undefined ||
         preferences.window_opacity !== null && preferences.window_opacity !== undefined) {
       style.setProperty("background-color", resolveColour(
-        preferences.window_color, preferences.window_opacity, "transparent", windowColour));
+        preferences.window_color, preferences.window_opacity, "transparent", "--lux-player-captions-window"));
     } else {
       style.removeProperty("background-color");
     }
@@ -592,11 +589,11 @@ export class CaptionLayer {
       }
       style.setProperty("color", resolveColour(
         preferences.text_color, preferences.text_opacity,
-        run.colour === null ? null : runColour(run.colour), textColour));
+        run.colour === null ? null : runColour(run.colour), "--lux-player-captions-text"));
       style.setProperty("background-color", resolveColour(
         preferences.background_color, preferences.background_opacity,
         run.background === null || run.background === undefined ? null : runColour(run.background),
-        windowColour));
+        "--lux-player-captions-window"));
       line.appendChild(span);
     }
     if (ruby !== null && ruby !== undefined) {

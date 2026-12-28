@@ -2,11 +2,8 @@
 #define UMBRA_THEME_CONTEXTS_H_
 
 #include <string>
-#include <string_view>
 
 namespace umbra::theme {
-
-inline constexpr std::string_view kMediaScheme = "dark";
 
 struct Contexts {
   std::string scheme = "dark";

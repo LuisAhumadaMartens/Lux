@@ -428,6 +428,10 @@ class StepReader {
       step->action = ScenarioAction::kPause;
       return true;
     }
+    if (name == "wait") {
+      step->action = ScenarioAction::kWait;
+      return true;
+    }
     if (name == "quit") {
       step->action = ScenarioAction::kQuit;
       return true;
@@ -674,6 +678,8 @@ std::string_view ScenarioActionName(ScenarioAction action) {
       return "select_quality";
     case ScenarioAction::kTheme:
       return "theme";
+    case ScenarioAction::kWait:
+      return "wait";
     case ScenarioAction::kQuit:
       return "quit";
   }

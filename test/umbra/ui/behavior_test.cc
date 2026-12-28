@@ -1,6 +1,8 @@
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <memory>
 #include <optional>
 #include <set>
@@ -211,6 +213,75 @@ TEST(ErrorPanel, ShowsTheCatalogueCodeAndAnnouncesAssertively) {
   EXPECT_TRUE(ChromeShown(harness));
 }
 
+TEST(WarningNotice, CarriesTheCatalogueEntryAndANewSequenceForEachWarning) {
+  Harness harness;
+  harness.Prepare(true);
+  EXPECT_FALSE(harness.Snapshot()->modes.warning.has_value());
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kDecoderFallback,
+                              .severity = base::ErrorSeverity::kDegraded,
+                              .retryable = false});
+  const auto first = harness.Snapshot();
+  ASSERT_TRUE(first->modes.warning.has_value());
+  EXPECT_EQ(first->modes.warning->code, base::ErrorCode::kDecoderFallback);
+  EXPECT_EQ(first->modes.warning->severity, base::ErrorSeverity::kDegraded);
+  EXPECT_FALSE(first->modes.warning->retryable);
+  EXPECT_EQ(first->modes.phase, PlaybackPhase::kPlaying);
+  EXPECT_FALSE(first->modes.error.has_value());
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kDecoderFallback,
+                              .severity = base::ErrorSeverity::kDegraded,
+                              .retryable = false});
+  const auto repeated = harness.Snapshot();
+  ASSERT_TRUE(repeated->modes.warning.has_value());
+  EXPECT_GT(repeated->modes.warning->sequence, first->modes.warning->sequence);
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kCapabilityChanged,
+                              .severity = base::ErrorSeverity::kDegraded,
+                              .retryable = true});
+  const auto changed = harness.Snapshot();
+  ASSERT_TRUE(changed->modes.warning.has_value());
+  EXPECT_EQ(changed->modes.warning->code, base::ErrorCode::kCapabilityChanged);
+  EXPECT_TRUE(changed->modes.warning->retryable);
+}
+
+TEST(WarningNotice, ANewLoadOrAClearedSourceEndsTheNotice) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kDecoderFallback,
+                              .severity = base::ErrorSeverity::kDegraded,
+                              .retryable = false});
+  harness.Send(LoadStarted{});
+  EXPECT_FALSE(harness.Snapshot()->modes.warning.has_value());
+  harness.Prepare(true);
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kDecoderFallback,
+                              .severity = base::ErrorSeverity::kDegraded,
+                              .retryable = false});
+  harness.Send(SourceCleared{});
+  EXPECT_FALSE(harness.Snapshot()->modes.warning.has_value());
+}
+
+TEST(WarningNotice, AFatalErrorReplacesTheNoticeAndLaterWarningsWaitForALoad) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kDecoderFallback,
+                              .severity = base::ErrorSeverity::kDegraded,
+                              .retryable = false});
+  harness.Send(PlaybackFailed{.code = base::ErrorCode::kNetworkTimeout});
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kCapabilityChanged,
+                              .severity = base::ErrorSeverity::kDegraded,
+                              .retryable = true});
+  const auto failed = harness.Snapshot();
+  EXPECT_EQ(failed->modes.phase, PlaybackPhase::kError);
+  EXPECT_TRUE(failed->modes.error.has_value());
+  EXPECT_FALSE(failed->modes.warning.has_value());
+}
+
+TEST(WarningNotice, AWarningWithoutASourceIsIgnored) {
+  Harness harness;
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kDecoderFallback,
+                              .severity = base::ErrorSeverity::kDegraded,
+                              .retryable = false});
+  EXPECT_FALSE(harness.Snapshot()->modes.warning.has_value());
+}
+
 TEST(Scrubbing, PreviewFollowsTheThumbWithOneSeekOutstanding) {
   Harness harness;
   harness.Prepare(true);
@@ -298,6 +369,182 @@ TEST(Playhead, SteadyPlaybackPublishesNothingPerTimeUpdate) {
   const auto corrected = harness.Snapshot();
   EXPECT_EQ(corrected->seek_bar.version, before->seek_bar.version + 1);
   EXPECT_EQ(corrected->seek_bar.playhead.position_us, 11'000'000);
+}
+
+Micros Drawn(Harness& harness) {
+  const Playhead& head = harness.Snapshot()->seek_bar.playhead;
+  return head.position_us +
+         static_cast<Micros>(
+             std::llround(head.rate * static_cast<double>(harness.NowMicros() -
+                                                          head.anchor_us)));
+}
+
+void EnterCatchUp(Harness& harness) {
+  harness.Prepare(true);
+  harness.AdvanceMillis(10'000);
+  harness.Send(TimeUpdate{.position_us = 9'700'000, .anchor_us = 0});
+  ASSERT_LT(harness.Snapshot()->seek_bar.playhead.rate, 1.0);
+  ASSERT_EQ(Drawn(harness), 10'000'000);
+  ASSERT_TRUE(CheckInvariants(harness.State(), UiConfig{}).empty());
+}
+
+TEST(Playhead, ASlowMediaClockNeverStepsTheBarBackwards) {
+  Harness harness;
+  harness.Prepare(true);
+  const Micros start = harness.NowMicros();
+  Micros previous = Drawn(harness);
+  bool slowed = false;
+  for (int report = 0; report < 480; ++report) {
+    for (int step = 0; step < 25; ++step) {
+      harness.AdvanceMillis(10);
+      const Micros drawn = Drawn(harness);
+      ASSERT_GE(drawn, previous) << "report " << report << " step " << step;
+      previous = drawn;
+    }
+    const auto media = static_cast<Micros>(
+        std::llround(0.995 * static_cast<double>(harness.NowMicros() - start)));
+    harness.Send(TimeUpdate{.position_us = media, .anchor_us = 0});
+    const Micros drawn = Drawn(harness);
+    ASSERT_GE(drawn, previous) << "report " << report;
+    previous = drawn;
+    EXPECT_LE(std::abs(drawn - media), kPlayheadToleranceUs + 5'000)
+        << "report " << report;
+    EXPECT_LE(harness.State().media.value_position_us, drawn);
+    slowed = slowed || harness.Snapshot()->seek_bar.playhead.rate < 1.0;
+    ASSERT_TRUE(CheckInvariants(harness.State(), UiConfig{}).empty());
+  }
+  EXPECT_TRUE(slowed);
+}
+
+TEST(Playhead, ASmallBackwardCorrectionMeetsMediaTimeAndThenFollowsIt) {
+  Harness harness;
+  EnterCatchUp(harness);
+  harness.AdvanceMillis(1000);
+  harness.Send(TimeUpdate{.position_us = 10'700'000, .anchor_us = 0});
+  EXPECT_LT(harness.Snapshot()->seek_bar.playhead.rate, 1.0);
+  EXPECT_GT(Drawn(harness), 10'700'000);
+  harness.AdvanceMillis(1250);
+  const Micros before = Drawn(harness);
+  harness.Send(TimeUpdate{.position_us = 11'950'000, .anchor_us = 0});
+  const Playhead head = harness.Snapshot()->seek_bar.playhead;
+  EXPECT_EQ(head.rate, 1.0);
+  EXPECT_EQ(head.position_us, 11'950'000);
+  EXPECT_GE(Drawn(harness), before);
+  EXPECT_EQ(harness.State().media.value_position_us, 11'950'000);
+}
+
+TEST(Playhead, ALateReportSlowsTheBarFromWhereItIsDrawnNow) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.AdvanceMillis(10'000);
+  const Micros now = harness.NowMicros();
+  harness.Send(
+      TimeUpdate{.position_us = 9'600'000, .anchor_us = now - 100'000});
+  EXPECT_LT(harness.Snapshot()->seek_bar.playhead.rate, 1.0);
+  EXPECT_EQ(Drawn(harness), 10'000'000);
+}
+
+TEST(Playhead, ALargeBackwardCorrectionMovesAtOnce) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.AdvanceMillis(10'000);
+  harness.Send(TimeUpdate{.position_us = 8'900'000, .anchor_us = 0});
+  const Playhead head = harness.Snapshot()->seek_bar.playhead;
+  EXPECT_EQ(head.position_us, 8'900'000);
+  EXPECT_EQ(head.rate, 1.0);
+}
+
+TEST(Playhead, ABackwardCorrectionWhilePausedMovesAtOnce) {
+  Harness harness;
+  harness.Prepare(false);
+  harness.Send(Seeked{.position_us = 10'000'000});
+  harness.Send(TimeUpdate{.position_us = 9'700'000, .anchor_us = 0});
+  EXPECT_EQ(Drawn(harness), 9'700'000);
+}
+
+TEST(Playhead, AForwardCorrectionWhileCatchingUpMovesAtOnce) {
+  Harness harness;
+  EnterCatchUp(harness);
+  harness.AdvanceMillis(250);
+  const Micros now = harness.NowMicros();
+  harness.Send(
+      TimeUpdate{.position_us = 10'600'000, .anchor_us = now - 100'000});
+  const Playhead head = harness.Snapshot()->seek_bar.playhead;
+  EXPECT_EQ(head.rate, 1.0);
+  EXPECT_EQ(Drawn(harness), 10'700'000);
+}
+
+TEST(Playhead, ADelayedCatchUpReportSamplesTheDrawnPositionForAccessibility) {
+  Harness harness;
+  EnterCatchUp(harness);
+  harness.AdvanceMillis(2250);
+  const Micros before = Drawn(harness);
+  harness.Send(TimeUpdate{.position_us = 11'000'000,
+                          .anchor_us = harness.NowMicros() - 1'000'000});
+  EXPECT_EQ(harness.Snapshot()->seek_bar.playhead.rate, 1.0);
+  EXPECT_GT(Drawn(harness), before);
+  EXPECT_EQ(harness.State().media.value_position_us, Drawn(harness));
+}
+
+TEST(Playhead, ASeekJumpsToTheTargetInOneStep) {
+  Harness harness;
+  EnterCatchUp(harness);
+  harness.Send(SeekToFraction{.fraction = 0.5});
+  EXPECT_EQ(Drawn(harness), 300'000'000);
+  harness.AdvanceMillis(100);
+  EXPECT_EQ(Drawn(harness), 300'000'000);
+  harness.Send(Seeked{.position_us = 300'000'000});
+  const Playhead head = harness.Snapshot()->seek_bar.playhead;
+  EXPECT_EQ(head.position_us, 300'000'000);
+  EXPECT_EQ(head.rate, 1.0);
+  harness.AdvanceMillis(10);
+  EXPECT_EQ(Drawn(harness), 300'010'000);
+}
+
+TEST(Playhead, ASeekedReportWhileCatchingUpMovesAtOnce) {
+  Harness harness;
+  EnterCatchUp(harness);
+  harness.Send(Seeked{.position_us = 30'000'000});
+  const Playhead head = harness.Snapshot()->seek_bar.playhead;
+  EXPECT_EQ(head.position_us, 30'000'000);
+  EXPECT_EQ(head.rate, 1.0);
+  EXPECT_EQ(harness.State().media.value_position_us, 30'000'000);
+}
+
+TEST(Playhead, AStallWhileCatchingUpStopsAtOnce) {
+  Harness harness;
+  EnterCatchUp(harness);
+  harness.AdvanceMillis(500);
+  const Micros drawn = Drawn(harness);
+  harness.Send(Waiting{});
+  const Playhead head = harness.Snapshot()->seek_bar.playhead;
+  EXPECT_EQ(head.rate, 0.0);
+  EXPECT_EQ(head.position_us, drawn);
+  harness.Send(TimeUpdate{.position_us = 10'100'000, .anchor_us = 0});
+  EXPECT_EQ(Drawn(harness), 10'100'000);
+}
+
+TEST(Playhead, ARateChangeWhileCatchingUpAppliesAtOnce) {
+  Harness harness;
+  EnterCatchUp(harness);
+  harness.AdvanceMillis(500);
+  const Micros drawn = Drawn(harness);
+  harness.Send(RateChanged{.rate = 2.0, .resample_ratio = 1.0});
+  const Playhead head = harness.Snapshot()->seek_bar.playhead;
+  EXPECT_EQ(head.rate, 2.0);
+  EXPECT_EQ(head.position_us, drawn);
+  EXPECT_TRUE(CheckInvariants(harness.State(), UiConfig{}).empty());
+  harness.AdvanceMillis(250);
+  harness.Send(TimeUpdate{.position_us = 11'000'000, .anchor_us = 0});
+  EXPECT_EQ(harness.Snapshot()->seek_bar.playhead.rate, 2.0);
+}
+
+TEST(Playhead, AWindowChangeWhileCatchingUpRestoresTheRate) {
+  Harness harness;
+  EnterCatchUp(harness);
+  harness.Send(DurationChanged{.duration_us = 500'000'000, .live = false});
+  EXPECT_EQ(harness.Snapshot()->seek_bar.playhead.rate, 1.0);
+  EXPECT_EQ(Drawn(harness), 10'000'000);
 }
 
 TEST(Playhead, RateIsThePlaybackRateTimesTheResampleRatio) {

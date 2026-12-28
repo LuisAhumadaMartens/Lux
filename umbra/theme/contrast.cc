@@ -6,7 +6,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include "absl/strings/str_cat.h"
@@ -26,8 +25,6 @@ constexpr double kLargeBoldTextPixels = 18.66;
 constexpr double kBoldWeight = 700;
 constexpr std::string_view kRouteBackground = "color.control.background";
 constexpr Rgba kBlack = {.red = 0, .green = 0, .blue = 0, .alpha = 1};
-constexpr Rgba kWhite = {.red = 1, .green = 1, .blue = 1, .alpha = 1};
-constexpr std::string_view kMediaTextRole = "media_text";
 
 struct Thresholds {
   double error = 0;
@@ -38,7 +35,6 @@ struct PairColours {
   const Candidate* foreground;
   const Candidate* background;
   const Candidate* backdrop;
-  const Rgba* picture;
 };
 
 std::string Fixed(double value, int decimals) {
@@ -97,9 +93,6 @@ std::optional<Thresholds> ThresholdsFor(
   if (pair.role == "graphic") {
     return Thresholds{.error = 3, .warning = std::nullopt};
   }
-  if (pair.role == kMediaTextRole) {
-    return Thresholds{.error = 4.5, .warning = std::nullopt};
-  }
   if (pair.role == "large_text" && QualifiesAsLargeText(pair, tokens)) {
     return Thresholds{.error = 3, .warning = 4.5};
   }
@@ -125,9 +118,7 @@ std::optional<double> RatioIn(const PairColours& colours, Palette palette) {
     return ToExtendedSrgb(candidate.colours.front().at(index), palette);
   };
   Rgba background = extended(*colours.background);
-  if (colours.picture != nullptr) {
-    background = Composite(background, *colours.picture);
-  } else if (IsOpaque(background)) {
+  if (IsOpaque(background)) {
     background = Composite(background, kBlack);
   } else {
     if (colours.backdrop == nullptr) {
@@ -188,7 +179,7 @@ bool ReportPair(const PairColours& colours, const std::string& where,
 
 bool CheckContrast(const Contract& contract,
                    const std::map<std::string, Candidate>& tokens,
-                   const std::string& selection_description, bool draws_media,
+                   const std::string& selection_description,
                    std::vector<Diagnostic>& diagnostics) {
   bool passed = true;
   for (const ContrastPair& pair : contract.contrast_pairs) {
@@ -196,15 +187,12 @@ bool CheckContrast(const Contract& contract,
     if (!thresholds.has_value()) {
       continue;
     }
-    const bool media = pair.role == kMediaTextRole;
-    PairColours colours = {.foreground = Find(tokens, pair.foreground),
-                           .background = Find(tokens, pair.background),
-                           .backdrop = pair.backdrop.empty()
-                                           ? nullptr
-                                           : Find(tokens, pair.backdrop),
-                           .picture = nullptr};
-    if ((media && !draws_media) || !IsColour(colours.foreground) ||
-        !IsColour(colours.background)) {
+    const PairColours colours = {.foreground = Find(tokens, pair.foreground),
+                                 .background = Find(tokens, pair.background),
+                                 .backdrop = pair.backdrop.empty()
+                                                 ? nullptr
+                                                 : Find(tokens, pair.backdrop)};
+    if (!IsColour(colours.foreground) || !IsColour(colours.background)) {
       continue;
     }
     const std::string where =
@@ -212,21 +200,9 @@ bool CheckContrast(const Contract& contract,
             ? absl::StrCat(pair.foreground, " on ", pair.background)
             : absl::StrCat(pair.foreground, " on ", pair.background, " over ",
                            pair.backdrop);
-    if (!media) {
-      passed = ReportPair(colours, where, pair.role, *thresholds,
-                          selection_description, diagnostics) &&
-               passed;
-      continue;
-    }
-    for (const auto& [name, picture] :
-         {std::pair{"a black picture", &kBlack},
-          std::pair{"a white picture", &kWhite}}) {
-      colours.picture = picture;
-      passed =
-          ReportPair(colours, absl::StrCat(where, " over ", name), pair.role,
-                     *thresholds, selection_description, diagnostics) &&
-          passed;
-    }
+    passed = ReportPair(colours, where, pair.role, *thresholds,
+                        selection_description, diagnostics) &&
+             passed;
   }
   return passed;
 }
@@ -243,8 +219,7 @@ bool CheckRouteContrast(const std::map<std::string, Candidate>& tokens,
   for (const RouteTint& tint : tints) {
     const PairColours colours = {.foreground = &tint.colour,
                                  .background = background,
-                                 .backdrop = nullptr,
-                                 .picture = nullptr};
+                                 .backdrop = nullptr};
     passed =
         ReportPair(colours, absl::StrCat(tint.name, " on ", kRouteBackground),
                    "graphic", Thresholds{.error = 3, .warning = std::nullopt},

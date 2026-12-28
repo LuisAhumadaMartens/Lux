@@ -38,6 +38,16 @@ std::optional<ErrorPanel> ErrorOf(const PlaybackRegion& region) {
                     .retryable = entry != nullptr && entry->retryable};
 }
 
+std::optional<WarningNotice> WarningOf(const UiState& state) {
+  if (!state.warning) {
+    return std::nullopt;
+  }
+  return WarningNotice{.code = state.warning->detail.code,
+                       .severity = state.warning->detail.severity,
+                       .retryable = state.warning->detail.retryable,
+                       .sequence = state.warning->sequence};
+}
+
 MenuSection MenuOf(const UiState& state) {
   MenuSection section;
   section.root = state.menu_root;
@@ -92,6 +102,7 @@ ModesSection ModesOf(const UiState& state, const UiConfig& config) {
   section.phase = PhaseOf(state.playback);
   section.spinner = SpinnerVisible(state.playback);
   section.error = ErrorOf(state.playback);
+  section.warning = WarningOf(state);
   section.chrome_visible = ChromeVisible(state);
   if (const auto* adbreak = std::get_if<ad::Break>(&state.ad)) {
     section.ad_active = true;

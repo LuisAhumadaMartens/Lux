@@ -9,8 +9,7 @@ import pathlib
 import re
 import sys
 
-from token_contract import (
-    FONT_WEIGHTS, MEDIA_SCHEME, check_pairs, check_ranges, contrast_threshold, logical_pixels)
+from token_contract import FONT_WEIGHTS, check_pairs, check_ranges, contrast_threshold, logical_pixels
 from color_gamut import (
     COLOR_SPACES,
     MAX_OKLCH_CHROMA,
@@ -437,7 +436,7 @@ def displayed_channels(space, components, form):
     return xyz_to_rgb(to_xyz(space, components))
 
 
-def form_contrast(foreground, background, backdrop, form, picture=None):
+def form_contrast(foreground, background, backdrop, form):
     def displayed(color):
         return {
             "components": displayed_channels(
@@ -447,9 +446,7 @@ def form_contrast(foreground, background, backdrop, form, picture=None):
 
     foreground, background = displayed(foreground), displayed(background)
     backdrop = None if backdrop is None else displayed(backdrop)
-    if picture is not None:
-        background = composite(background, {"components": [picture] * 3})
-    elif background.get("alpha", 1) < 1:
+    if background.get("alpha", 1) < 1:
         if backdrop is None or backdrop.get("alpha", 1) < 1:
             fail("translucent background requires a declared opaque backdrop")
         background = composite(background, backdrop)
@@ -460,23 +457,20 @@ def form_contrast(foreground, background, backdrop, form, picture=None):
     return (max(first, second) + 0.05) / (min(first, second) + 0.05)
 
 
-def contrast_ratio(foreground, background, backdrop=None, picture=None):
+def contrast_ratio(foreground, background, backdrop=None):
     forms = ("native-p3", "native-rec2020", "authored", *WEB_FORMS)
-    return min(form_contrast(foreground, background, backdrop, form, picture) for form in forms)
+    return min(form_contrast(foreground, background, backdrop, form) for form in forms)
 
 
 def check_contrast(values, selection, minimums, pairs):
     for pair in pairs:
         threshold = contrast_threshold(pair, values)
-        media = pair["role"] == "media_text"
-        if threshold is None or (media and selection["scheme"] != MEDIA_SCHEME):
+        if threshold is None:
             continue
         foreground = pair["foreground"]
         background = pair["background"]
         backdrop = values[pair["backdrop"]] if "backdrop" in pair else None
-        ratio = min(
-            contrast_ratio(values[foreground], values[background], backdrop, picture)
-            for picture in ((0, 1) if media else (None,)))
+        ratio = contrast_ratio(values[foreground], values[background], backdrop)
         key = (foreground, background, selection["scheme"], selection["contrast"])
         minimums[key] = min(minimums.get(key, math.inf), ratio)
         if ratio + 1e-9 < threshold:

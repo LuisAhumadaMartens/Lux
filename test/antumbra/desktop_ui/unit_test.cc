@@ -30,6 +30,7 @@
 #include "harness.h"
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
+#include "lux/desktop_ui/caption_motion.h"
 #include "lux/desktop_ui/compose.h"
 #include "lux/desktop_ui/desktop_theme.h"
 #include "lux/desktop_ui/draw_list.h"
@@ -58,7 +59,9 @@
 #include "penumbra/interface/system_fonts.h"
 #include "scenarios.h"
 #include "theme_fixture.h"
+#include "umbra/observability/category.h"
 #include "umbra/observability/log.h"
+#include "umbra/observability/trace.h"
 #include "umbra/player/ass_parser.h"
 #include "umbra/player/text_track.h"
 #include "umbra/player/webvtt_parser.h"
@@ -1091,26 +1094,6 @@ TEST(AnimationTest, ReducedMotionTurnsFadesAndSpinnersOff) {
   EXPECT_FLOAT_EQ(SpinnerPhase(123456, style.spinner_period_us), 0.0F);
 }
 
-TEST(StyleTest, TakingMediaColoursKeepsTheSelectedGeometryAndMotion) {
-  Style selected = testing::ThemeStyle();
-  selected.medium += 1;
-  selected.radius_large += 1;
-  selected.font_body += 1;
-  selected.fade_us += 1;
-  Style media = testing::ThemeStyle();
-  media.text_primary = Rgba(0.25F, 0.5F, 0.75F, 1.0F);
-  media.hover.foreground = media.text_primary;
-
-  const Style style = WithColoursOf(selected, media);
-
-  EXPECT_EQ(style.medium, selected.medium);
-  EXPECT_EQ(style.radius_large, selected.radius_large);
-  EXPECT_EQ(style.font_body, selected.font_body);
-  EXPECT_EQ(style.fade_us, selected.fade_us);
-  EXPECT_EQ(style.text_primary.blue, 0.75F);
-  EXPECT_EQ(style.hover.foreground.blue, 0.75F);
-}
-
 TEST(MotionTest, TheSettingDecidesUnlessItFollowsThePlatform) {
   using umbra::settings::UiMotionReduce;
   EXPECT_TRUE(ReducesMotion(UiMotionReduce::kAlways, false));
@@ -1736,24 +1719,7 @@ class ComposeTest : public LayoutTest {
     input.catalogue = &catalogue_;
     input.chrome_alpha = chrome_alpha;
     input.glass_surfaces = glass_surfaces_;
-    Style selected;
-    if (selected_.has_value()) {
-      selected = *selected_;
-      selected.surfaces = style_.surfaces;
-      input.panel_style = &selected;
-    }
     return Compose(input);
-  }
-
-  static std::size_t Glyphs(const DrawList& list, const Rgba& colour) {
-    std::size_t count = 0;
-    for (const DrawCommand& command : list.Commands()) {
-      const auto* glyph = std::get_if<GlyphCommand>(&command);
-      if (glyph != nullptr && glyph->color == colour) {
-        ++count;
-      }
-    }
-    return count;
   }
 
   static SurfaceStyle Surface(umbra::theme::SurfaceKind kind,
@@ -1854,7 +1820,6 @@ class ComposeTest : public LayoutTest {
 
   const ThemeAnimator* animator_ = nullptr;
   bool glass_surfaces_ = false;
-  std::optional<Style> selected_;
   Layout layout_;
 };
 
@@ -1889,30 +1854,6 @@ TEST_F(ComposeTest, PaintsSolidAndScrimSurfacesInTheirOwnColour) {
        {umbra::theme::SurfaceKind::kSolid, umbra::theme::SurfaceKind::kScrim}) {
     const DrawList list = RunSurfaces(Surface(kind, colour));
     EXPECT_EQ(Fills(list, colour), layout_.surfaces.size());
-  }
-}
-
-TEST_F(ComposeTest, ARegionOnAPanelOfItsOwnDrawsInTheSelectedScheme) {
-  selected_ = style_;
-  selected_->text_primary = Rgba{1, 0, 1, 1};
-  const Rgba colour{0, 0, 1, 1};
-  for (const umbra::theme::SurfaceKind kind :
-       {umbra::theme::SurfaceKind::kSolid, umbra::theme::SurfaceKind::kGlass}) {
-    const DrawList list = RunSurfaces(Surface(kind, colour));
-    EXPECT_GT(Glyphs(list, selected_->text_primary), 0U);
-    EXPECT_EQ(Glyphs(list, style_.text_primary), 0U);
-  }
-}
-
-TEST_F(ComposeTest, ARegionOverTheVideoKeepsTheOnVideoColours) {
-  selected_ = style_;
-  selected_->text_primary = Rgba{1, 0, 1, 1};
-  const Rgba colour{0, 0, 1, 1};
-  for (const umbra::theme::SurfaceKind kind :
-       {umbra::theme::SurfaceKind::kScrim, umbra::theme::SurfaceKind::kNone}) {
-    const DrawList list = RunSurfaces(Surface(kind, colour));
-    EXPECT_GT(Glyphs(list, style_.text_primary), 0U);
-    EXPECT_EQ(Glyphs(list, selected_->text_primary), 0U);
   }
 }
 
@@ -3942,6 +3883,95 @@ TEST_F(CaptionControlsTest, MovingForTheControlsOnlyTranslatesTheGlyphs) {
   }
 }
 
+TEST_F(CaptionControlsTest, MovingForTheControlsRasterisesNoFurtherGlyphs) {
+  if (LUX_TRACE_ENABLED == 0) {
+    GTEST_SKIP() << "Tracing is compiled out";
+  }
+  const std::shared_ptr<const FontFace> face =
+      *FontFace::Create(EmbeddedFontData());
+  const std::shared_ptr<UiOverlayBuilder> builder =
+      *UiOverlayBuilder::Create(face);
+  const std::vector cues = {BottomCue("AB")};
+  const std::vector<umbra::player::TextCue> no_cues;
+  CaptionMotions motions;
+  layout_ = Compute(testing::Playing, kViewport);
+  FrameInput input;
+  input.view_model = snapshot_.get();
+  input.layout = &layout_;
+  input.style = &style_;
+  input.shaper = &Shaper();
+  input.catalogue = &catalogue_;
+  input.viewport = kViewport;
+  input.media_time_us = 500000;
+  input.caption_motions = &motions;
+  const auto draw = [&](const std::vector<umbra::player::TextCue>& captions,
+                        float chrome_alpha) {
+    input.captions = &captions;
+    input.chrome_alpha = chrome_alpha;
+    DrawList list = Compose(input);
+    std::optional<float> baseline;
+    for (const DrawCommand& command : list.Commands()) {
+      if (const auto* glyph = std::get_if<GlyphCommand>(&command)) {
+        baseline = glyph->origin.y;
+        break;
+      }
+    }
+    builder->SetDrawList(std::move(list));
+    EXPECT_TRUE(builder
+                    ->BuildOverlay({.pixels = {.width = 480, .height = 270},
+                                    .pixel_density = 1.0F})
+                    .ok());
+    EXPECT_TRUE(baseline.has_value());
+    return baseline.value_or(0.0F);
+  };
+  const auto rasterisations = [] {
+    return std::ranges::count_if(
+        umbra::observability::DumpTrace(),
+        [](const umbra::observability::TraceEvent& event) {
+          return std::string_view(event.name) == "glyph_rasterise";
+        });
+  };
+  const std::uint32_t previous_mask =
+      umbra::observability::GetTraceCategoryMask();
+  umbra::observability::SetTraceCategoryMask(
+      umbra::observability::CategoryBit(umbra::observability::Category::kText));
+
+  draw(no_cues, 1.0F);
+  umbra::observability::ClearTrace();
+  const float home = draw(cues, 0.0F);
+  EXPECT_EQ(rasterisations(), 2);
+  umbra::observability::ClearTrace();
+
+  constexpr std::int64_t kFrameUs = 16000;
+  constexpr int kFramesPerPhase = 30;
+  std::vector<float> shown;
+  for (int frame = 0; frame < kFramesPerPhase; ++frame) {
+    input.now_us += kFrameUs;
+    shown.push_back(draw(cues, 1.0F));
+  }
+  std::vector<float> returned;
+  for (const float chrome_alpha : {0.75F, 0.5F, 0.25F}) {
+    input.now_us += kFrameUs;
+    EXPECT_FLOAT_EQ(draw(cues, chrome_alpha), shown.back());
+  }
+  for (int frame = 0; frame < kFramesPerPhase; ++frame) {
+    input.now_us += kFrameUs;
+    returned.push_back(draw(cues, 0.0F));
+  }
+  const auto between = [&](float baseline) {
+    return baseline > shown.back() && baseline < home;
+  };
+
+  EXPECT_LT(shown.back(), home);
+  EXPECT_TRUE(std::ranges::any_of(shown, between));
+  EXPECT_TRUE(std::ranges::any_of(returned, between));
+  EXPECT_FLOAT_EQ(returned.back(), home);
+  EXPECT_FALSE(motions.active);
+  EXPECT_EQ(rasterisations(), 0);
+  umbra::observability::SetTraceCategoryMask(previous_mask);
+  umbra::observability::ClearTrace();
+}
+
 TEST_F(CaptionControlsTest, AvoidanceCanBeDisabled) {
   const std::vector cues = {BottomCue("A")};
   const Rect hidden = OnlyBox(cues, 0);
@@ -4680,6 +4710,39 @@ TEST_F(LayoutTest, TheHybridLayoutSpreadsControlsOverFourRegions) {
   EXPECT_GT(settings->hit.x, 240.0F);
   EXPECT_GT(mute->hit.y, play->hit.Bottom());
   EXPECT_LE(mute->hit.Bottom(), seek->hit.y);
+}
+
+TEST_F(LayoutTest, AShortWindowMovesTheCentreControlsIntoTheBottomRow) {
+  theme_layout_ = testing::ExampleLayout("harbour", "hybrid");
+  const Layout layout = Compute(WithSettings, Size{480, 200});
+  const ControlLayout* play = layout.Find(umbra::ui::ControlId::kPlayPause);
+  const ControlLayout* mute = layout.Find(umbra::ui::ControlId::kMute);
+  const ControlLayout* settings = layout.Find(umbra::ui::ControlId::kSettings);
+  ASSERT_NE(play, nullptr);
+  ASSERT_NE(mute, nullptr);
+  ASSERT_NE(settings, nullptr);
+  EXPECT_FLOAT_EQ(play->hit.y, mute->hit.y);
+  EXPECT_FLOAT_EQ(play->hit.x, style_.medium);
+  EXPECT_LT(settings->hit.Bottom(), play->hit.y);
+  EXPECT_TRUE(layout.InBand(play->hit.Centre()));
+  for (const ControlLayout& left : layout.controls) {
+    for (const ControlLayout& right : layout.controls) {
+      if (left.id != right.id) {
+        EXPECT_TRUE(left.hit.Intersected(right.hit).Empty());
+      }
+    }
+  }
+}
+
+TEST_F(LayoutTest, ATallWindowKeepsTheCentreControlsMidPicture) {
+  theme_layout_ = testing::ExampleLayout("harbour", "hybrid");
+  const Layout layout = Compute(WithSettings, Size{480, 270});
+  const ControlLayout* play = layout.Find(umbra::ui::ControlId::kPlayPause);
+  const ControlLayout* mute = layout.Find(umbra::ui::ControlId::kMute);
+  ASSERT_NE(play, nullptr);
+  ASSERT_NE(mute, nullptr);
+  EXPECT_NEAR(play->hit.Centre().y, 135.0F, 1.0F);
+  EXPECT_LT(play->hit.Bottom(), mute->hit.y);
 }
 
 void SkippableAdInPod(umbra::ui::Harness& harness) {

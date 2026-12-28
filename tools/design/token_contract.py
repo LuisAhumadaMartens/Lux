@@ -8,8 +8,7 @@ FONT_WEIGHTS = {
     "ultra-bold": 800, "black": 900, "heavy": 900, "extra-black": 950,
     "ultra-black": 950,
 }
-CONTRAST_ROLES = ("text", "large_text", "graphic", "media_text", "exempt")
-MEDIA_SCHEME = "dark"
+CONTRAST_ROLES = ("text", "large_text", "graphic", "exempt")
 
 
 def check_pairs(pairs, types):
@@ -20,7 +19,7 @@ def check_pairs(pairs, types):
         if not isinstance(pair, dict) or pair.get("role") not in CONTRAST_ROLES:
             raise ValueError(f"contrast pair {pair!r} requires exactly one recognised role")
         fields = {"foreground": "color", "background": "color"}
-        if "backdrop" in pair and pair["role"] != "media_text":
+        if "backdrop" in pair:
             fields["backdrop"] = "color"
         if pair["role"] == "large_text":
             fields.update(fontSize="dimension", fontWeight="fontWeight")

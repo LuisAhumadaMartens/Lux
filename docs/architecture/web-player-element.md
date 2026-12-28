@@ -133,21 +133,6 @@ It also reads the theme sections that the next part describes, and the `layout` 
 The playback error panel uses the selected scheme's primary text and opaque overlay surface.
 In inline playback, the panel hides the control rows, menus, and statistics while it displays an error.
 
-What the element draws over the video stays readable in the light scheme. In that scheme
-[`design-tokens.css`](../../antumbra/generated/design-tokens.css) sets `--lux-on-media-*` properties to the dark
-scheme's values, and the element reads each of them before the token itself, for example
-`var(--lux-on-media-color-text-primary, var(--lux-color-text-primary))`. They cover the text of the control bar, ad band,
-statistics and captions, the time, the buffered range and markers, the seek bar and volume tracks, the spinner, the seek
-feedback, the text of the top and centre regions and the focus ring. The settings menu and the error panel have their own
-opaque surface and follow the scheme. So does a region whose theme surface is a panel of its own colour, such as the
-`edge` dock: a surface of any kind but `scrim` carries `data-panel`, which unsets the properties inside it. In the dark
-scheme the properties are unset, so a page that overrides a token changes what is drawn over the video
-too. In the light scheme a page overrides the `--lux-on-media-*` property.
-
-A button has its own fill, so its label follows the selected scheme with that fill and does not read the
-`--lux-on-media-*` value of the secondary text colour. The live button shows that colour only at rest, while playback is
-behind the live edge. Hovered and pressed, it takes the button foreground of that state.
-
 ## Themes
 
 The machine resolves the theme, as [UI projection](ui-projection.md) describes, and the element draws the result. It
@@ -167,9 +152,6 @@ Custom properties that a page sets on the `lux-player` element outrank the theme
 `:host`. A value the player only inherits, such as one set on `:root`, does not. The `page-tokens` attribute removes
 the theme's properties, so a page that restyles from `:root` with the token stylesheet keeps doing that. Layouts and
 icons still come from the theme.
-
-In the light scheme a theme's own values for the colours listed above are dark, and the `--lux-on-media-*` properties of
-`design-tokens.css` outrank them over the video. A page that shows a theme therefore links that style sheet too.
 
 The element reports the context the theme is resolved for when the UI is created and when it changes. Colour scheme,
 contrast and motion follow the media queries, and the `data-lux-scheme`, `data-lux-theme`, `data-lux-contrast` and
@@ -246,6 +228,8 @@ picture ([ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-an
 - The copy is a WebGL 2 canvas, the `ambient` part, whose longer side is at most 256 pixels. CSS scales it to the box.
   Every intermediate texture fits in that working image. A reusable canvas crops and scales larger pictures before
   the WebGL upload. The blur and filter passes use the resulting texture, including when a paused picture needs a new filter.
+  The renderer crops and scales as it samples, then defers the upload, blur and filter passes until it needs the sample
+  for compositing. A cross-fade takes one draw, and the renderer skips the draw when the image is unchanged.
 - The canvas has the standard sRGB range, so the copy is never brighter than SDR reference white, also for HDR
   pictures.
 - A new sample is taken at most every 100 ms and cross-fades from the last one over 100 ms. The first sample fades in
@@ -461,8 +445,8 @@ parent level or closes the menu at its root. Closing a menu opened from the keyb
 that had it when the menu opened, normally the settings control. Tab and Shift+Tab dismiss the entire menu and
 continue in the browser's tab order from the settings control.
 On the `tv` layout the arrow keys and Enter still send `NAVIGATE` and `ACTIVATE_FOCUSED`, so a remote works whatever
-the setting says. When fullscreen is unavailable, arrow navigation follows the shared focus edges past its hidden
-button. At the end of the row, focus stays on the current control.
+the setting says. Arrow navigation follows the shared focus edges. At the end of the row, focus stays on the
+current control.
 
 ## Fullscreen and picture-in-picture
 
@@ -485,6 +469,8 @@ the browser cannot honour falls back to `auto`.
 `fullscreenMode` reports the active mode while the player is fullscreen, and otherwise the mode the next request
 would use. `requestFullscreen(options)` and `exitFullscreen()` apply the same selection. A `fullscreenchange` event
 bubbles from the element in every mode, including `pseudo` and `native-video`.
+The element reports whether `fullscreenMode` is available through `reportPresentationAvailable("FULLSCREEN", available)`.
+The shared UI uses the report to exclude an unavailable fullscreen control from the controls and focus order.
 
 Pseudo-fullscreen sizes the frame to `100dvh`, falling back to `100svh` or `100vh`, and pads it with
 `env(safe-area-inset-*)`. The host page needs `viewport-fit=cover` in its viewport meta tag for the insets to be
@@ -547,16 +533,18 @@ session subscribes to it to call `adsManager.resize` with the matching view mode
 
 ### Ad geometry
 
-While `modes.ad.active` is true the root carries `data-ad`. The element measures how far the control bar reaches up from
+While `modes.ad.active` is true the root carries the input owner in `data-ad`. The element measures how far the control bar reaches up from
 the bottom of the root and publishes it as `--lux-ad-controls-inset`, updated by a `ResizeObserver` on the root and the
 control bar. The ad container then ends above that inset plus one touch target, and the ad band fills that touch-target
-strip between the container and the control bar, as ADR-0042 requires. Captions are hidden while `data-ad` is set. The
+strip between the container and the control bar, as ADR-0042 requires. The band uses the theme's primary text and
+base surface so that its countdown stays readable in each scheme. Captions are hidden while `data-ad` is set. The
 inset is removed when the break ends.
 
 The seek bar, the content time, settings, the statistics button and the picture-in-picture button are hidden during a
-break, as [ADR-0042](../adr/0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md) requires. On the mobile
-and TV layouts in the inline presentation, shrinking the ad inside a 16:9 box would leave it a strip, so the band and the
-controls move below that box and the player grows for the length of the break.
+break, as [ADR-0042](../adr/0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md) requires. On inline mobile
+and TV layouts, a break owned by an ad provider reserves a 16:9 ad surface with the band and controls below it. When
+Lux owns the controls in a player with a preferred aspect ratio, the ad surface shares the available height with the
+band and controls so that Skip ad stays inside the player bounds.
 
 The element enters ad mode from the events passed to `reportAdEvent`, which `attachImaAds` calls during a real break. It
 keeps the state of the current break, so a UI rebuilt for a new language direction or factory returns to ad mode. A new
@@ -680,9 +668,9 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
 - `web/theme_motion.test.mjs` (CTest `web_theme_motion_test`) checks easing, keyframe values, outlines and the CSS
   written for each property.
 - `tools/site/scripts/theme-animation.browser.test.mjs` samples every primitive at fixed times in Chromium and WebKit
-  under a strict content security policy, against values computed from the resolved form. It also measures twelve
-  icons animating over a redrawn 1920 by 1080 canvas and the cost of the script morph, and plays the Edge theme on
-  the built engine.
+  under a strict content security policy, against values computed from the resolved form. It measures interface and
+  video presentation cadence with twelve animated icons over a 1920 by 1080, 60 fps clip generated by FFmpeg when
+  `LUX_THEME_ANIMATION_CADENCE=1`. It also measures the cost of the script morph and plays the Edge theme on the built engine.
 - `web/ambient_fill.test.mjs` (CTest `web_ambient_fill_test`) covers the working size and blur radius, the reading of
   a filter stack, the sampling and fading schedule, every fallback condition and a protected load between clear ones,
   with a fake clock and a fake renderer. It also covers each result of an effect registration, the parameter slots,
@@ -723,14 +711,14 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   stall, and `currentTime` never goes back. `LUX_THEME_SWITCH_STRICT=1` also requires all 50 frames once and in order
   with none dropped.
 - `tools/site/scripts/player-element-theme-a11y.browser.test.mjs` audits every official theme and every layout of each
-  class on the real `wasm-release` module while it plays a stream with two audio and two subtitle tracks: desktop,
-  phones 360 and 412 CSS pixels wide, and TV. In the dark and light schemes axe finds no violation of any impact
-  while playing, in the settings menu and its submenus, with the statistics shown, in and after pseudo-fullscreen and
-  after a load error. It accepts one finding, `aria-allowed-role` on the inline frame, as
+  class on desktop, phones 360 and 412 CSS pixels wide, and TV. It loads a stream with two audio and two subtitle
+  tracks using the real `wasm-release` module. In the dark and light schemes it runs axe on the main controls, the
+  settings menu and its submenus, statistics, pseudo-fullscreen and the return to inline, a load error, live HLS,
+  and the ad countdown and skippable states. It accepts one finding, `aria-allowed-role` on the inline frame, as
   [Accessibility](#accessibility) explains. Every control and settings entry has a name, is at least `target.minimum`
   wide and high for the density, stays inside the player and is not covered. `Tab` reaches every enabled control and
-  shows a focus outline, and on TV the arrow keys reach every control. Live streams and ad breaks are not part of this
-  audit.
+  shows a focus outline, and on TV the arrow keys reach every control in the standard playback state. The audit
+  also checks the hit target and accessible name of the live badge and the enabled Skip ad button.
 - `web/theme_fonts.test.mjs` (CTest `web_theme_fonts_test`) covers the registration, release and rejection of bundled
   font faces, and the different names that two copies of the module give.
 - `web/timecode.test.mjs` (CTest `web_timecode_test`) covers the digit measurement, the segments and the width of the

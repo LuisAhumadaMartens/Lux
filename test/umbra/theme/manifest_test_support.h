@@ -216,10 +216,9 @@ inline std::string SemanticTokens(
       continue;
     }
     const auto replacement = overrides.find(name);
-    const std::string sample =
-        name == "color.surface.scrim" ? "\"#000000\"" : SampleValue(type);
     Insert(root, name, type,
-           replacement == overrides.end() ? sample : replacement->second);
+           replacement == overrides.end() ? SampleValue(type)
+                                          : replacement->second);
   }
   return Render(root);
 }
