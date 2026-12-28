@@ -228,6 +228,8 @@ picture ([ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-an
 - The copy is a WebGL 2 canvas, the `ambient` part, whose longer side is at most 256 pixels. CSS scales it to the box.
   Every intermediate texture fits in that working image. A reusable canvas crops and scales larger pictures before
   the WebGL upload. The blur and filter passes use the resulting texture, including when a paused picture needs a new filter.
+  The renderer crops and scales as it samples, then defers the upload, blur and filter passes until it needs the sample
+  for compositing. A cross-fade takes one draw, and the renderer skips the draw when the image is unchanged.
 - The canvas has the standard sRGB range, so the copy is never brighter than SDR reference white, also for HDR
   pictures.
 - A new sample is taken at most every 100 ms and cross-fades from the last one over 100 ms. The first sample fades in
@@ -443,8 +445,8 @@ parent level or closes the menu at its root. Closing a menu opened from the keyb
 that had it when the menu opened, normally the settings control. Tab and Shift+Tab dismiss the entire menu and
 continue in the browser's tab order from the settings control.
 On the `tv` layout the arrow keys and Enter still send `NAVIGATE` and `ACTIVATE_FOCUSED`, so a remote works whatever
-the setting says. When fullscreen is unavailable, arrow navigation follows the shared focus edges past its hidden
-button. At the end of the row, focus stays on the current control.
+the setting says. Arrow navigation follows the shared focus edges. At the end of the row, focus stays on the
+current control.
 
 ## Fullscreen and picture-in-picture
 
@@ -467,6 +469,8 @@ the browser cannot honour falls back to `auto`.
 `fullscreenMode` reports the active mode while the player is fullscreen, and otherwise the mode the next request
 would use. `requestFullscreen(options)` and `exitFullscreen()` apply the same selection. A `fullscreenchange` event
 bubbles from the element in every mode, including `pseudo` and `native-video`.
+The element reports whether `fullscreenMode` is available through `reportPresentationAvailable("FULLSCREEN", available)`.
+The shared UI uses the report to exclude an unavailable fullscreen control from the controls and focus order.
 
 Pseudo-fullscreen sizes the frame to `100dvh`, falling back to `100svh` or `100vh`, and pads it with
 `env(safe-area-inset-*)`. The host page needs `viewport-fit=cover` in its viewport meta tag for the insets to be

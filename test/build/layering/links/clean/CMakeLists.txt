@@ -24,4 +24,12 @@ target_link_libraries(umbra_engine INTERFACE umbra::helper)
 target_link_libraries(penumbra_desktop INTERFACE
   SDL3::SDL3 "-framework CoreFoundation")
 
+layering_fixture_library(umbra_manifest_model umbra::manifest_model)
+layering_fixture_library(umbra_manifest umbra::manifest)
+layering_fixture_library(umbra_pipeline umbra::pipeline)
+layering_fixture_library(umbra_player umbra::player)
+target_link_libraries(umbra_manifest INTERFACE umbra::manifest_model)
+target_link_libraries(umbra_pipeline INTERFACE umbra::manifest_model)
+target_link_libraries(umbra_player INTERFACE umbra::pipeline umbra::manifest)
+
 lux_write_link_graph("${CMAKE_BINARY_DIR}/link-graph.tsv")

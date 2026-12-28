@@ -5,6 +5,13 @@ to the pipeline's `SampleSource` interface. Manifest probing and parsing happen
 before construction; the source receives the parsed presentation, its final
 manifest URL, the port's HTTP transport and the task runner.
 
+Source routing also supplies the refresh factories and the playlist index
+parser. The pipeline consumes presentation snapshots and segment indexes
+through `umbra::manifest_model`. The reload interfaces carry typed HLS and DASH
+metadata needed for retries and live playback. The parser-backed implementations
+live in `umbra::manifest`, which the target-graph check keeps outside the
+pipeline's link dependencies.
+
 The source selects the first video switching set in the first available
 period. For audio it applies the player's configured preferred-language list
 using RFC 4647 basic filtering and truncation. When the initial HLS video
@@ -414,6 +421,11 @@ lookup, live duration, and a scripted HLS TS segment fetched through the fake
 transport and delivered through `SampleSink`. The discontinuity tests parse
 their playlists with `ParseHlsPlaylist`, so the source sees the presentation
 that the parser builds, and one of them checks that every segment is requested.
+The sliding HLS playback test runs a six-segment MPEG-TS window through the
+playback state machine for 200 window advances on a fake clock. It checks
+audio and video output from the modelled port every 250 ms, rejects stalls and
+errors, and checks that the player reports each new window. The generated
+`hls-live-simulator-generated` asset checks the final playlist snapshot separately.
 Two tests serve an fMP4 segment whose video track starts with an empty edit and
 whose audio track has none, once from a media playlist and once through a
 multivariant playlist, and check that the first video sample keeps its 21 ms delay
