@@ -20,6 +20,8 @@
 #include "fake_media_source.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "penumbra/interface/components.h"
+#include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/encryption_info.h"
 #include "penumbra/interface/http_transport.h"
@@ -42,6 +44,7 @@
 namespace penumbra::web {
 namespace {
 
+using ::testing::Contains;
 using ::testing::IsEmpty;
 
 constexpr uint32_t kVideoTrack = 1;
@@ -51,6 +54,25 @@ constexpr size_t kOpenFrameBound = 12;
 constexpr int kSampleRate = 48000;
 constexpr int kAudioPacketFrames = 960;
 constexpr int64_t kPacketMicros = 20000;
+
+class PulledTimes final : public VideoFrameSource {
+ public:
+  std::optional<DecodedVideoFrame> TakeDueFrame(
+      MediaTime time) noexcept override {
+    last = time;
+    return std::nullopt;
+  }
+
+  std::optional<MediaTime> last;
+};
+
+class ConstantAudio final : public AudioSource {
+ public:
+  size_t Read(std::span<uint8_t> destination) noexcept override {
+    std::ranges::fill(destination, uint8_t{0});
+    return destination.size();
+  }
+};
 
 class FakeOutput final : public MediaOutput {
  public:
@@ -639,13 +661,173 @@ TEST_F(WebCodecsPortTest, OffersTheWebCodecsDecoderCandidates) {
   EXPECT_THAT(*port_->GetDecoderCandidates(StreamType::kText), IsEmpty());
 }
 
-TEST_F(WebCodecsPortTest, SinksBelongToAWebCodecsPlayer) {
+TEST_F(WebCodecsPortTest, OffersNoPunchOutVideoSink) {
   EXPECT_EQ(port_->CreateVideoSink(OutputMode::kPunchOut).status().code(),
             absl::StatusCode::kUnimplemented);
+}
+
+TEST_F(WebCodecsPortTest, AStandaloneVideoSinkPullsFramesOnItsOwnClock) {
+  auto sink = port_->CreateVideoSink(OutputMode::kTexture);
+  ASSERT_TRUE(sink.ok()) << sink.status();
+  ASSERT_EQ(frame_output_->Canvases().size(), 1U);
+  const auto canvas = frame_output_->Canvases().front();
+  auto frames = std::make_shared<PulledTimes>();
+  clock_ = absl::Seconds(7);
+  ASSERT_TRUE((*sink)->Start(frames).ok());
+
+  clock_ += absl::Milliseconds(3);
+  canvas->sink->OnTick({.timestamp_ms = 0.0, .interval_ms = 0.0});
+  EXPECT_EQ(frames->last, MediaTime::Zero());
+  clock_ += absl::Milliseconds(40);
+  canvas->sink->OnTick({.timestamp_ms = 40.0, .interval_ms = 0.0});
+  EXPECT_EQ(frames->last, MediaTime::FromMilliseconds(40));
+
+  EXPECT_TRUE((*sink)->Stop().ok());
+  EXPECT_TRUE(canvas->stopped);
+}
+
+TEST_F(WebCodecsPortTest, AStandaloneSinkReservesTheSharedVideoOutput) {
+  auto sink = port_->CreateVideoSink(OutputMode::kTexture);
+  ASSERT_TRUE(sink.ok()) << sink.status();
+  ASSERT_EQ(frame_output_->Canvases().size(), 1U);
+  const auto canvas = frame_output_->Canvases().front();
+
   EXPECT_EQ(port_->CreateVideoSink(OutputMode::kTexture).status().code(),
-            absl::StatusCode::kFailedPrecondition);
-  EXPECT_EQ(port_->CreateAudioSink().status().code(),
-            absl::StatusCode::kFailedPrecondition);
+            absl::StatusCode::kResourceExhausted);
+  ASSERT_TRUE((*sink)->Start(std::make_shared<PulledTimes>()).ok());
+  EXPECT_EQ(CreatePlayer({Vp8Video()}, OutputMode::kTexture).status().code(),
+            absl::StatusCode::kResourceExhausted);
+  EXPECT_EQ(CreatePlayer({H264Video()}, OutputMode::kPunchOut).status().code(),
+            absl::StatusCode::kResourceExhausted);
+  EXPECT_EQ(output_->drivers, 0);
+  EXPECT_EQ(frame_output_->Canvases().size(), 1U);
+  EXPECT_FALSE(canvas->stopped);
+
+  ASSERT_TRUE((*sink)->Stop().ok());
+  EXPECT_TRUE(canvas->stopped);
+  auto player = CreatePlayer({H264Video()}, OutputMode::kPunchOut);
+  ASSERT_TRUE(player.ok()) << player.status();
+  EXPECT_EQ(output_->drivers, 1);
+  EXPECT_EQ(port_->CreateVideoSink(OutputMode::kTexture).status().code(),
+            absl::StatusCode::kResourceExhausted);
+  EXPECT_EQ(frame_output_->Canvases().size(), 1U);
+  Run([&] { player->reset(); });
+
+  EXPECT_TRUE(port_->CreateVideoSink(OutputMode::kTexture).ok());
+}
+
+TEST_F(WebCodecsPortTest, ACanvasPlayerKeepsExclusiveUseOfTheSharedOutput) {
+  auto player = CreatePlayer({Vp8Video()}, OutputMode::kTexture);
+  ASSERT_TRUE(player.ok()) << player.status();
+  ASSERT_EQ(frame_output_->Canvases().size(), 1U);
+  const auto canvas = frame_output_->Canvases().front();
+  ASSERT_TRUE(canvas->started);
+
+  EXPECT_EQ(port_->CreateVideoSink(OutputMode::kTexture).status().code(),
+            absl::StatusCode::kResourceExhausted);
+  EXPECT_EQ(frame_output_->Canvases().size(), 1U);
+  EXPECT_FALSE(canvas->stopped);
+
+  Run([&] { player->reset(); });
+  EXPECT_TRUE(canvas->stopped);
+  EXPECT_TRUE(port_->CreateVideoSink(OutputMode::kTexture).ok());
+}
+
+TEST_F(WebCodecsPortTest, AStandaloneAudioSinkPullsSamplesOnceStarted) {
+  auto sink = port_->CreateAudioSink();
+  ASSERT_TRUE(sink.ok()) << sink.status();
+  ASSERT_EQ(frame_output_->Audio().size(), 1U);
+  const auto audio = frame_output_->Audio().front();
+
+  ASSERT_TRUE((*sink)
+                  ->Start({.sample_rate = kSampleRate,
+                           .channel_count = 2,
+                           .sample_format = SampleFormat::kF32},
+                          std::make_shared<ConstantAudio>())
+                  .ok());
+  EXPECT_EQ(audio->resumes, 1U);
+  EXPECT_FALSE(audio->paused);
+  audio->sink->OnDemand(
+      {.epoch = audio->epoch, .frames_wanted = kAudioPacketFrames});
+  ASSERT_EQ(audio->writes.size(), 1U);
+  EXPECT_EQ(audio->writes.front().second.size(),
+            static_cast<size_t>(kAudioPacketFrames) * 2);
+  EXPECT_TRUE((*sink)->Stop().ok());
+  EXPECT_EQ(audio->state, AudioOutputState::kClosed);
+}
+
+TEST_F(WebCodecsPortTest, AStandaloneAudioSinkLeavesThePlayersAudioInControl) {
+  auto player = CreatePlayer({VorbisAudio()});
+  ASSERT_TRUE(player.ok()) << player.status();
+  auto sink = port_->CreateAudioSink();
+  ASSERT_TRUE(sink.ok()) << sink.status();
+  ASSERT_EQ(frame_output_->Audio().size(), 2U);
+  const auto& audio = frame_output_->Audio().front();
+  const auto& standalone = frame_output_->Audio().back();
+  ASSERT_TRUE((*sink)
+                  ->Start({.sample_rate = kSampleRate,
+                           .channel_count = 2,
+                           .sample_format = SampleFormat::kF32},
+                          std::make_shared<ConstantAudio>())
+                  .ok());
+  EXPECT_EQ(standalone->resumes, 1U);
+  EXPECT_TRUE(audio->paused);
+
+  Run([&] { EXPECT_TRUE((*player)->SetPlaybackRate(1.0).ok()); });
+  EXPECT_FALSE(audio->paused);
+  Run([&] { EXPECT_TRUE((*player)->SetPlaybackRate(0.0).ok()); });
+  EXPECT_TRUE(audio->paused);
+  EXPECT_FALSE(standalone->paused);
+
+  sink->reset();
+  Run([&] { EXPECT_TRUE((*player)->SetPlaybackRate(1.0).ok()); });
+  EXPECT_FALSE(audio->paused);
+  Run([&] { player->reset(); });
+}
+
+TEST_F(WebCodecsPortTest, AStandaloneAudioSinkThatCannotStartIsNotResumed) {
+  auto sink = port_->CreateAudioSink();
+  ASSERT_TRUE(sink.ok()) << sink.status();
+  const auto audio = frame_output_->Audio().front();
+
+  EXPECT_EQ((*sink)->Start({}, std::make_shared<ConstantAudio>()).code(),
+            absl::StatusCode::kInvalidArgument);
+  EXPECT_EQ(audio->resumes, 0U);
+}
+
+TEST_F(WebCodecsPortTest, AStandaloneAudioSinkLogsARefusedStart) {
+  auto sink = port_->CreateAudioSink();
+  ASSERT_TRUE(sink.ok()) << sink.status();
+  const auto audio = frame_output_->Audio().front();
+  ASSERT_TRUE((*sink)
+                  ->Start({.sample_rate = kSampleRate,
+                           .channel_count = 2,
+                           .sample_format = SampleFormat::kF32},
+                          std::make_shared<ConstantAudio>())
+                  .ok());
+
+  audio->sink->OnStateChanged(AudioOutputState::kNotAllowed, "needs a gesture");
+
+  EXPECT_THAT(logs_,
+              Contains(std::pair{LogLevel::kError,
+                                 std::string("web_audio_sink_failed "
+                                             "status=PERMISSION_DENIED")}));
+}
+
+TEST_F(WebCodecsPortTest, StandaloneSinksDoNotStandInForAPlayersSinks) {
+  auto video = port_->CreateVideoSink(OutputMode::kTexture);
+  ASSERT_TRUE(video.ok()) << video.status();
+  auto audio = port_->CreateAudioSink();
+  ASSERT_TRUE(audio.ok()) << audio.status();
+  video->reset();
+  audio->reset();
+
+  auto player = CreatePlayer({Vp8Video(), VorbisAudio()});
+
+  ASSERT_TRUE(player.ok()) << player.status();
+  EXPECT_EQ(frame_output_->Canvases().size(), 2U);
+  EXPECT_EQ(frame_output_->Audio().size(), 2U);
+  Run([&] { player->reset(); });
 }
 
 TEST_F(WebCodecsPortTest, ChangeTypeBeforeAPlayerFollowsThePreferredPath) {

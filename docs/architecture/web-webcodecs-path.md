@@ -418,6 +418,21 @@ The browser starts the context during the resume call and reports it as running 
 If worklet setup fails, the driver reports an output error that requires recreating the output. The demo packages
 the worklet at the module-relative URL used by the controller.
 
+### Sinks created without a player
+
+`ComponentFactory::CreateVideoSink(OutputMode::kTexture)` and `CreateAudioSink` can create sinks without a player.
+
+| Sink | Behaviour |
+|------|-----------|
+| Video | Asks its source for frames against a clock of its own, which reads zero at the first tick after `Start` and runs at a rate of one. |
+| Audio | Resumes its context as soon as `Start` succeeds. A refusal or a failure is logged as `web_audio_sink_failed`, because no player is there to report it. |
+
+The port shares one video output between the canvas and the media element. A standalone video sink reserves both
+from creation until it stops or is destroyed. A player reserves both for its lifetime and creates its own sinks
+during setup. Requests for another video sink or player while the output is reserved return `kResourceExhausted`
+before they touch either element. A standalone audio sink can run alongside a player because it has its own
+audio context.
+
 ### A refused start
 
 The web port declares that it can refuse to start (`PortLimits::may_refuse_start`,

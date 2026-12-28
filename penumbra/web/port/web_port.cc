@@ -132,6 +132,31 @@ class SessionAudioSink final : public AudioSink {
   std::shared_ptr<WebCodecsSession> session_;
 };
 
+class StandaloneAudioSink final : public AudioSink {
+ public:
+  explicit StandaloneAudioSink(std::unique_ptr<WebAudioSink> sink)
+      : sink_(std::move(sink)) {}
+
+  absl::Status Start(AudioInfo format,
+                     std::shared_ptr<AudioSource> audio) override {
+    absl::Status started = sink_->Start(format, std::move(audio));
+    if (started.ok()) {
+      sink_->Resume();
+    }
+    return started;
+  }
+  [[nodiscard]] absl::StatusOr<TimeDelta> GetOutputLatency() const override {
+    return sink_->GetOutputLatency();
+  }
+  [[nodiscard]] bool OutputLatencyIncludesQueue() const override {
+    return sink_->OutputLatencyIncludesQueue();
+  }
+  absl::Status Stop() override { return sink_->Stop(); }
+
+ private:
+  std::unique_ptr<WebAudioSink> sink_;
+};
+
 class LeasedPlayer final : public Player {
  public:
   LeasedPlayer(std::unique_ptr<Player> player, std::shared_ptr<Lease> lease,
@@ -276,8 +301,8 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
       return absl::FailedPreconditionError(
           "attach a media element before creating a player");
     }
-    if (lease_->held) {
-      return absl::ResourceExhaustedError("the web port has one media element");
+    if (lease_->held || !canvas_driver_.expired()) {
+      return absl::ResourceExhaustedError("the web video output is in use");
     }
     if (control_runner_ == nullptr) {
       return absl::FailedPreconditionError(
@@ -389,19 +414,20 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
     if (options_.frame_output == nullptr || mode != OutputMode::kTexture) {
       return absl::UnimplementedError("the media element is the video output");
     }
-    const auto session = session_.lock();
-    if (session == nullptr) {
-      return absl::FailedPreconditionError(
-          "a canvas video sink belongs to a WebCodecs player");
+    if (lease_->held || !canvas_driver_.expired()) {
+      return absl::ResourceExhaustedError("the web video output is in use");
     }
     auto driver = options_.frame_output->CreateCanvasDriver();
     if (!driver.ok()) {
       return driver.status();
     }
+    const auto session = session_.lock();
+    std::shared_ptr<CanvasDriver> canvas(*std::move(driver));
+    canvas_driver_ = canvas;
     auto sink = std::make_unique<CanvasVideoSink>(
-        std::shared_ptr<CanvasDriver>(*std::move(driver)),
-        MediaClockOf(session));
-    if (session->video.has_value()) {
+        std::move(canvas),
+        session == nullptr ? FreeRunningClock() : MediaClockOf(session));
+    if (session != nullptr && session->video.has_value()) {
       sink->SetVideoInfo(*session->video);
     }
     return std::unique_ptr<VideoSink>(std::move(sink));
@@ -411,16 +437,17 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
     if (options_.frame_output == nullptr) {
       return absl::UnimplementedError("the media element is the audio output");
     }
-    const auto session = session_.lock();
-    if (session == nullptr) {
-      return absl::FailedPreconditionError(
-          "a web audio sink belongs to a WebCodecs player");
-    }
     auto driver = options_.frame_output->CreateAudioOutputDriver();
     if (!driver.ok()) {
       return driver.status();
     }
-    const std::weak_ptr<WebCodecsSession> weak = session_;
+    const auto session = lease_->held ? nullptr : session_.lock();
+    if (session == nullptr) {
+      return std::unique_ptr<AudioSink>(
+          std::make_unique<StandaloneAudioSink>(std::make_unique<WebAudioSink>(
+              *std::move(driver), LogStandaloneAudioErrors())));
+    }
+    const std::weak_ptr<WebCodecsSession> weak = session;
     auto sink = std::make_unique<WebAudioSink>(
         *std::move(driver), [weak](PortError error) {
           const auto session = weak.lock();
@@ -524,6 +551,31 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
   }
 
  private:
+  [[nodiscard]] MediaClock FreeRunningClock() const {
+    return
+        [now = options_.now, origin = std::optional<absl::Duration>()]() mutable
+            -> std::optional<MediaClockReading> {
+          const absl::Duration current = now();
+          if (!origin.has_value()) {
+            origin = current;
+          }
+          return MediaClockReading{
+              .time = MediaTime::FromMicroseconds(
+                  absl::ToInt64Microseconds(current - *origin)),
+              .rate = 1.0};
+        };
+  }
+
+  [[nodiscard]] AudioErrorCallback LogStandaloneAudioErrors() const {
+    return [log = options_.log](const PortError& error) {
+      if (log) {
+        log(LogLevel::kError,
+            absl::StrCat("web_audio_sink_failed status=",
+                         absl::StatusCodeToString(error.status.code())));
+      }
+    };
+  }
+
   [[nodiscard]] MediaClock MediaClockOf(
       const std::shared_ptr<WebCodecsSession>& s) const {
     const std::weak_ptr<WebCodecsSession> weak = s;
@@ -727,6 +779,7 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
   WebPortOptions options_;
   std::shared_ptr<FragmentMuxerFactory> muxers_;
   std::shared_ptr<Lease> lease_;
+  std::weak_ptr<CanvasDriver> canvas_driver_;
   std::weak_ptr<WebCodecsSession> session_;
   DecoderSettings decoder_settings_;
   std::shared_ptr<HttpByteStreamProvider> http_provider_;
