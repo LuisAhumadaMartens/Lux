@@ -670,6 +670,19 @@ class WorkflowTest(unittest.TestCase):
         self.assertTrue(any("sanitizer_canary" in command
                             for command in commands))
 
+    def test_realtime_tests_run_only_outside_pull_requests(self):
+        job = self.workflow["jobs"]["build"]
+        self.assertEqual(job["env"]["LUX_CTEST_EXCLUDE"],
+                         "${{ github.event_name == 'pull_request' && "
+                         "'^(quarantine|realtime)$' || '^quarantine$' }}")
+        steps = {step["name"]: step for step in job["steps"]}
+        for name in ("Test debug", "Test release"):
+            with self.subTest(step=name):
+                self.assertEqual(steps[name]["run"].count('-LE "$LUX_CTEST_EXCLUDE"'), 2)
+        unit = next(step for step in self.workflow["jobs"]["gcc-pull-request"]["steps"]
+                    if step["name"] == "Run the unit tests")
+        self.assertIn("-LE '^(quarantine|realtime)$'", unit["run"])
+
     def test_linux_window_tests_have_a_display(self):
         for job_name, test_names in (
                 ("build", ("Test debug", "Test release")),

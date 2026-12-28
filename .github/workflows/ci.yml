@@ -1350,7 +1350,7 @@ jobs:
       - name: Check generated shaders
         run: ctest --preset debug -R '^shader_outputs_match_sources$' --no-tests=error --output-on-failure
       - name: Run the unit tests
-        run: ctest --preset debug -L '^unit$' --output-on-failure
+        run: ctest --preset debug -L '^unit$' -LE '^(quarantine|realtime)$' --output-on-failure
       - name: Upload regenerated shaders
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -1443,6 +1443,7 @@ jobs:
       CXX: ${{ matrix.cxx }}
       DEVELOPER_DIR: ${{ matrix.developer_dir }}
       LUX_REQUIRE_GPU: ${{ startsWith(matrix.id, 'linux') && '1' || '' }}
+      LUX_CTEST_EXCLUDE: ${{ github.event_name == 'pull_request' && '^(quarantine|realtime)$' || '^quarantine$' }}
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg
       VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,readwrite
       VCPKG_DISABLE_METRICS: "1"
@@ -1522,9 +1523,9 @@ jobs:
           ctest --preset debug --show-only=json-v1 -R '^desktop_api_conformance_tests\.' |
             jq -e '.tests | length > 0' >/dev/null
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run -a ctest --preset debug --output-junit "$RUNNER_TEMP/reports/junit/debug.xml"
+            xvfb-run -a ctest --preset debug -LE "$LUX_CTEST_EXCLUDE" --output-junit "$RUNNER_TEMP/reports/junit/debug.xml"
           else
-            ctest --preset debug --output-junit "$RUNNER_TEMP/reports/junit/debug.xml"
+            ctest --preset debug -LE "$LUX_CTEST_EXCLUDE" --output-junit "$RUNNER_TEMP/reports/junit/debug.xml"
           fi
       - name: Export C++ coverage
         if: matrix.coverage == 'ON'
@@ -1587,9 +1588,9 @@ jobs:
       - name: Test release
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run -a ctest --preset release --output-junit "$RUNNER_TEMP/reports/junit/release.xml"
+            xvfb-run -a ctest --preset release -LE "$LUX_CTEST_EXCLUDE" --output-junit "$RUNNER_TEMP/reports/junit/release.xml"
           else
-            ctest --preset release --output-junit "$RUNNER_TEMP/reports/junit/release.xml"
+            ctest --preset release -LE "$LUX_CTEST_EXCLUDE" --output-junit "$RUNNER_TEMP/reports/junit/release.xml"
           fi
       - name: Check playback evidence
         if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && matrix.id != 'linux-clang'

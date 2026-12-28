@@ -104,7 +104,8 @@ once at the point where it matters rather than on every pull request.
    request, and the promotion pull request reruns. A pull request into `staging` can still carry `full-ci` to run
    tier 2 early.
 3. **Tier 3, nightly on `main` and before every release tag.** Continuous fuzzing, the long timing checks (the
-   ambient-fill and theme animation cadence checks and the A/V capture smoke check), the A/V full matrix, the
+   ambient-fill and theme animation cadence checks, the A/V capture smoke check and the CTest tests labelled
+   `realtime`, which the build matrix leaves out on pull requests), the A/V full matrix, the
    dependency scans and the Android emulator suites. These also run on each push to `main`, when a workflow
    triggers on pushes. A failure here does not block a merge: the [main health workflow](../.github/workflows/main-health.yml) opens or
    reopens the `ci-health` issue, and continuous fuzzing opens one issue for each finding.
@@ -152,7 +153,7 @@ A pull request that changes a `.cc`, `.h`, `.inc`, `.mm` or `.m` file (tests and
 `CMakeLists.txt`, `CMakePresets.json`, `vcpkg.json`, a file under `cmake/` or `penumbra/desktop/video/shaders/`, or
 the CI workflow also runs **Linux x64 GCC 15 (pull request)** and **macOS arm64 Xcode 26.6 (pull request)** unless
 the full suite already builds those legs. The Linux job builds the `debug` preset, checks that the generated
-shaders match their sources and runs the tests labelled `unit`. The macOS job builds the `debug` preset. GCC rejects some code that Clang accepts, for example a
+shaders match their sources and runs the tests labelled `unit`, except `realtime` ones. The macOS job builds the `debug` preset. GCC rejects some code that Clang accepts, for example a
 range-based `for` loop that binds `const std::string&` to string literals: Clang does not report that loop when
 the temporary has a destructor, so local builds also run `tools/ci/check_range_loops.py` (see
 [Contributing](../CONTRIBUTING.md)). When the shader check fails, the `shaders-regenerated` artefact holds the files

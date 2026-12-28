@@ -65,7 +65,7 @@ CI runs in three tiers. The [CI tiers](docs/process.md#branches-and-tiers) descr
    suites, the Apple simulators, the Android packages and the browser conformance. Fix a failure on `staging`
    with an ordinary pull request; the promotion pull request reruns. Apply the `full-ci` label to a pull request
    into `staging` to run this tier early, for example for a dependency upgrade.
-3. **Nightly on `main` and before every release tag**, continuous fuzzing, the long timing checks, the A/V
+3. **Nightly on `main` and before every release tag**, continuous fuzzing, the long timing checks (including the `realtime` CTest tests), the A/V
    full matrix, the dependency scans and the Android emulator suites run. Their failures open an issue instead of
    blocking a merge.
 
