@@ -181,8 +181,8 @@ class VerifyLivePlaybackTest(unittest.TestCase):
 class KeptRunTest(unittest.TestCase):
     def play(self, output, lines):
         options = argparse.Namespace(
-            output=output, live_periods=False, remote_start=None, duration=1.0,
-            audio_only=True, player="lux-cli")
+            output=output, live_periods=False, remote=True, duration=1.0,
+            audio_only=True, boundary_us=None, player="lux-cli")
 
         def run_player(command, console, timeout):
             log = pathlib.Path(command[command.index("--evidence") + 1])
@@ -208,18 +208,20 @@ class KeptRunTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             kept = pathlib.Path(directory)
             (kept / "log.jsonl").write_text("stale", encoding="utf-8")
+            (kept / "scenario.json").write_text("stale", encoding="utf-8")
 
             def fail_without_writing(command, console, timeout):
                 return "lux-cli exited with status 1"
 
             options = argparse.Namespace(
-                output=kept, live_periods=False, remote_start=None, duration=1.0,
-                audio_only=True, player="lux-cli")
+                output=kept, live_periods=False, remote=True, duration=1.0,
+                audio_only=True, boundary_us=None, player="lux-cli")
             with mock.patch.object(dash_playback, "run_player", fail_without_writing):
                 with self.assertRaisesRegex(evidence_playback.HarnessError, "status 1"):
                     with contextlib.redirect_stderr(io.StringIO()):
                         dash_playback.play(options, "http://example.invalid/stream.mpd")
             self.assertFalse((kept / "log.jsonl").exists())
+            self.assertFalse((kept / "scenario.json").exists())
 
 
 if __name__ == "__main__":

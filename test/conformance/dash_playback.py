@@ -140,7 +140,9 @@ def verify_live_playback(log):
 @contextlib.contextmanager
 def run_directory(kept):
     if kept is not None:
-        yield prepare_directory(kept)
+        directory = prepare_directory(kept)
+        (directory / "scenario.json").unlink(missing_ok=True)
+        yield directory
         return
     with tempfile.TemporaryDirectory(prefix="lux-dash-") as directory:
         yield pathlib.Path(directory)
