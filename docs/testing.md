@@ -202,7 +202,8 @@ On failure the check reports the time between the first frame and the final piec
 
 ## Sanitizers
 
-CI runs ASan with UBSan and, separately, TSan over the full suite. Build
+CI runs ASan with UBSan and, separately, TSan over the full suite on pushes to `main`, nightly and from the release
+checks; pull requests, including the promotion into `main`, do not run them. Build
 locally with `cmake --workflow --preset asan` or `--preset tsan`. Every suppression needs a linked issue. The
 `sanitizer_canary` tests prove that each sanitizer still reports a known defect; they exist only when
 `LUX_SANITIZER_CANARIES=ON`.
@@ -268,6 +269,7 @@ and any number of modifiers.
 | `network` | Needs an external network. Never gates a merge. Remote conformance streams get it automatically |
 | `slow` | Takes long enough that developers may skip it locally. Use it with `integration`, `golden` or `conformance` |
 | `quarantine` | Known flaky; see below |
+| `realtime` | Measures wall-clock timing, so a sanitizer's slowdown makes its result meaningless. The sanitizer presets and pull request builds exclude it; pushes to `main`, the nightly run and the release checks run it |
 
 | Category label | Meaning |
 |----------------|---------|
@@ -290,6 +292,8 @@ ctest --preset debug -L '^conformance$'
 
 CI verifies on every C++ change that each test has exactly one kind label, that `-L '^unit$'` selects only unit
 tests and that every quarantined test names an issue (`tools/testing/check_test_labels.py`).
+
+The `asan` preset excludes `realtime` tests. The `tsan` preset also excludes `golden` tests, because one of them stops making progress on the software GPU under ThreadSanitizer (#2502); they still run under AddressSanitizer and in every other build.
 
 ### How tests get their labels
 

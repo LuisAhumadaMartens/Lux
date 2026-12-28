@@ -171,7 +171,8 @@ Alternative MPD details:
   (unverified).
 - **Player support.** The [dash.js feature table](https://github.com/Dash-Industry-Forum/dash.js/blob/development/docs/site/pages/features/index_features.md)
   lists Server Guided Ad Insertion as "Not supported" in dash.js. livesim2 supports "DASH 6th edition Alternative-MPD
-  Replace events". castLabs has an [overview article](https://castlabs.com/blog/alternative-mpd-events/).
+  Replace events". The [MPEG DASH example for a live ad break](https://github.com/MPEGGroup/DASHSchema/blob/6th-Ed/example_G29-1.mpd)
+  shows a replace event with an ad manifest URI and a finite duration.
 
 ## 5. Stream time vs content time
 
@@ -259,4 +260,4 @@ SGAI and interstitials change the picture:
 - DASH-IF. *livesim2 SCTE-35*. https://github.com/Dash-Industry-Forum/livesim2/blob/main/pkg/scte35/scte35.go
 - DASH-IF. *dash.js feature table*. https://github.com/Dash-Industry-Forum/dash.js/blob/development/docs/site/pages/features/index_features.md
 - Eyevinn. *dash-mpd*. https://github.com/Eyevinn/dash-mpd
-- castLabs. *Alternative MPD events*. https://castlabs.com/blog/alternative-mpd-events/
+- MPEG. *DASH example G.29-1*. https://github.com/MPEGGroup/DASHSchema/blob/6th-Ed/example_G29-1.mpd

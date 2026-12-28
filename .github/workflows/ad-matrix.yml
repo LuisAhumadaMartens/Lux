@@ -78,7 +78,9 @@ concurrency:
 jobs:
   matrix:
     name: Ad UX regression matrix
-    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
+    if: >-
+      (github.event.action != 'labeled' || github.event.label.name == 'full-ci') &&
+      (github.event_name != 'pull_request' || (github.base_ref == 'main' || contains(github.event.pull_request.labels.*.name, 'full-ci')))
     runs-on: ubuntu-26.04
     timeout-minutes: 120
     env:
