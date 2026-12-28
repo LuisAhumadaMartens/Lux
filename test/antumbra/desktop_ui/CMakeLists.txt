@@ -115,12 +115,17 @@ gtest_discover_tests(desktop_ui_golden_test
 
 if(LUX_BUILD_ADS)
   target_sources(desktop_ui_golden_test PRIVATE vast_window_test.cc)
+  set(_vast_environment ${_gpu_environment})
+  if(LUX_SANITIZER STREQUAL "thread")
+    set(_vast_environment ENVIRONMENT_MODIFICATION
+      "TSAN_OPTIONS=string_append::suppressions=${PROJECT_SOURCE_DIR}/test/sanitizers/tsan.supp:ignore_noninstrumented_modules=1")
+  endif()
   lux_add_test(NAME conformance.desktop_vast_playback
     COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/test/conformance/vast_window_playback.py"
       "$<TARGET_FILE:desktop_ui_golden_test>" "${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures"
       "${PROJECT_SOURCE_DIR}/test/fixtures/web/mse_conformance"
     LABELS conformance
-    PROPERTIES ${_gpu_environment} SKIP_RETURN_CODE 77 TIMEOUT 600 RESOURCE_LOCK lux_display_link_window)
+    PROPERTIES ${_vast_environment} SKIP_RETURN_CODE 77 TIMEOUT 600 RESOURCE_LOCK lux_display_link_window)
 endif()
 
 add_test(NAME desktop_ui_literal_lint
