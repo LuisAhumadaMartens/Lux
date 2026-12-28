@@ -37,14 +37,14 @@ def playback(first_us=0, end_us=2_000_000, audio_only=False):
 
 
 class VerifyPlaybackTest(unittest.TestCase):
-    def verify(self, records, start_us=0, end_us=2_000_000, audio_only=False):
-        dash_playback.verify_playback(log_of(records), start_us, end_us, audio_only)
+    def verify(self, records, audio_only=False, boundary_us=None):
+        dash_playback.verify_playback(log_of(records), 2_000_000, audio_only, boundary_us)
 
     def test_accepts_playback_covering_the_presentation(self):
         self.verify(playback())
 
-    def test_accepts_playback_of_a_window_inside_a_published_vector(self):
-        self.verify(playback(586_000_000, 594_000_000), 586_000_000, 594_000_000)
+    def test_accepts_continuous_output_across_the_period_boundary(self):
+        self.verify(playback(), boundary_us=1_000_000)
 
     def test_accepts_audio_only_playback_without_video_records(self):
         self.verify(playback(audio_only=True), audio_only=True)
@@ -75,6 +75,56 @@ class VerifyPlaybackTest(unittest.TestCase):
         lost = {"t": 20_000, "kind": "lost", "count": 3}
         with self.assertRaisesRegex(evidence_playback.HarnessError, "lost records"):
             self.verify(playback() + [lost])
+
+    def test_rejects_errors_even_if_ended_is_present(self):
+        error = {"t": 20_000, "kind": "media_event", "event": "error"}
+        with self.assertRaisesRegex(evidence_playback.HarnessError, "reported an error"):
+            self.verify(playback() + [error])
+
+    def test_rejects_a_seek_even_if_the_sinks_cover_the_full_range(self):
+        for record in ({"t": 20_000, "kind": "seek"},
+                       {"t": 20_000, "kind": "media_event", "event": "seeking"}):
+            with self.subTest(record=record):
+                with self.assertRaisesRegex(evidence_playback.HarnessError, "sought"):
+                    self.verify(playback() + [record])
+
+    def test_rejects_a_frame_refused_by_the_video_sink(self):
+        refused = {"t": 20_000, "kind": "video_dropped", "reason": "refused"}
+        with self.assertRaisesRegex(evidence_playback.HarnessError, "refused a frame"):
+            self.verify(playback() + [refused])
+
+    def test_rejects_an_audio_underrun_during_playback(self):
+        underrun = {"t": 1_000_000, "kind": "audio_silence", "ticket": 1, "track": 1,
+                    "pts_us": 1_000_000, "frames": 480, "reason": "underrun"}
+        with self.assertRaisesRegex(evidence_playback.HarnessError, "ran dry"):
+            self.verify(playback() + [underrun])
+
+    def test_accepts_silence_that_is_not_an_underrun_during_playback(self):
+        for silence in ({"t": 1_000_000, "reason": "gap"}, {"t": 5_000_000, "reason": "underrun"}):
+            with self.subTest(silence=silence):
+                self.verify(playback() + [{"kind": "audio_silence", "ticket": 1, "track": 1,
+                                           "frames": 480, **silence}])
+
+    def test_rejects_missing_spans_in_either_sink(self):
+        for kind in ("audio_rendered", "video_presented"):
+            records = [record for record in playback()
+                       if not (record["kind"] == kind and record.get("pts_us") == 1_000_000)]
+            with self.subTest(kind=kind):
+                with self.assertRaisesRegex(evidence_playback.HarnessError, f"{kind} jumped"):
+                    self.verify(records, boundary_us=1_000_000)
+
+    def test_requires_video_on_both_sides_even_within_the_end_tolerance(self):
+        records = [record for record in playback()
+                   if not (record["kind"] == "video_presented" and record.get("pts_us") >= 1_700_000)]
+        with self.assertRaisesRegex(evidence_playback.HarnessError, "video_presented did not present"):
+            self.verify(records, boundary_us=1_700_000)
+
+    def test_rejects_a_wall_clock_freeze_between_contiguous_frames(self):
+        records = playback()
+        last_video_frame = records[-2]
+        last_video_frame["t"] += dash_playback.MAX_OUTPUT_WAIT_NS
+        with self.assertRaisesRegex(evidence_playback.HarnessError, "video_presented stalled"):
+            self.verify(records)
 
 
 class VerifyLivePlaybackTest(unittest.TestCase):
