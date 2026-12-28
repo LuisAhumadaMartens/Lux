@@ -355,6 +355,9 @@ class ProgressiveSource::Impl final
     EndReplayAfter(time);
     const auto text_stream = text_streams_.find(input);
     if (text_stream != text_streams_.end() && text_observer_ != nullptr) {
+      if (sample.config_change != nullptr) {
+        text_stream->second = *sample.config_change;
+      }
       if (!scan_.has_value() && Admit(input, time, sample.key_frame)) {
         text_observer_->OnTextSample(text_stream->second, std::move(sample));
       }

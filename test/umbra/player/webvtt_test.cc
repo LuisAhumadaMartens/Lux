@@ -248,6 +248,21 @@ TEST(WebVttTest, GivesEveryWvttCueBoxItsOwnStableId) {
   EXPECT_FALSE(ids.contains(later.cues.front().id));
 }
 
+TEST(WebVttTest, AppliesTheLineLimitToWvttPayload) {
+  WebVttOptions options;
+  options.max_line_bytes = 64;
+  const std::string line(64, 'a');
+  const auto allowed = WebVttParser::ParseWvttSample(
+      Box("vttc", Box("payl", line + "\r\n" + line)), 1.0, 2.0, options);
+  EXPECT_EQ(allowed.cues.size(), 1U);
+  EXPECT_TRUE(allowed.warnings.empty());
+  const auto rejected = WebVttParser::ParseWvttSample(
+      Box("vttc", Box("payl", line + 'a')), 1.0, 2.0, options);
+  EXPECT_TRUE(rejected.cues.empty());
+  ASSERT_EQ(rejected.warnings.size(), 1U);
+  EXPECT_EQ(rejected.warnings.front().reason, "line exceeds configured limit");
+}
+
 TEST(WebVttTest, EmptyWvttSampleProducesNoCue) {
   const std::string sample = Box("vtte", "");
   const WebVttResult result = WebVttParser::ParseWvttSample(sample, 1.0, 2.0);
