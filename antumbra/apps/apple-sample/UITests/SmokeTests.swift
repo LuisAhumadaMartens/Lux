@@ -7,6 +7,8 @@ private struct Report: Decodable {
     let position: Double
     let seeking: Bool
     let scrubPreview: Bool
+    let scrubPreviewCount: Int?
+    let lastScrubPreviewPosition: Double?
     let duration: Double
     let audio: String
     let captions: String
@@ -349,12 +351,18 @@ final class SmokeTests: XCTestCase {
         }
 
         for (button, direction): (XCUIRemote.Button, Double) in [(.right, 1), (.left, -1)] {
-            let beforeHold = try XCTUnwrap(report(in: app)?.position)
+            let beforeHold = try XCTUnwrap(report(in: app))
+            let previewCount = try XCTUnwrap(beforeHold.scrubPreviewCount)
             remote.press(button, forDuration: 2)
             waitForPlayback(app, "held \(button) to seek by at least three steps") {
                 $0.state == "paused" && !$0.seeking && !$0.scrubPreview
-                    && direction * ($0.position - beforeHold) >= 5.75
+                    && direction * ($0.position - beforeHold.position) >= 5.75
             }
+            let afterHold = try XCTUnwrap(report(in: app))
+            let preview = try XCTUnwrap(afterHold.lastScrubPreviewPosition)
+            XCTAssertEqual(afterHold.scrubPreviewCount, previewCount + 1)
+            XCTAssertGreaterThanOrEqual(direction * (preview - beforeHold.position), 5.75)
+            XCTAssertEqual(afterHold.position, preview, accuracy: 0.25)
             XCTAssertTrue(seek.hasFocus)
         }
     }

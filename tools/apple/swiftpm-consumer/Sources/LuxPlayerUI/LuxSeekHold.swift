@@ -70,6 +70,10 @@ final class LuxUISeekHoldView: UIView, UIGestureRecognizerDelegate {
         seekBarHasFocus
     }
 
+    func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive press: UIPress) -> Bool {
+        seekBarHasFocus
+    }
+
     func gestureRecognizer(
         _ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
     ) -> Bool {

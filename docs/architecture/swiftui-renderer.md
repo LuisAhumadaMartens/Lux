@@ -175,16 +175,18 @@ presses of Back close Settings, hide the controls, and return to the host. The A
 The Apple sample app's `LuxSample` scheme exercises the remote with a loopback HLS stream on the latest
 Apple TV simulator. It selects Spanish audio and English captions through Settings, then checks that
 playback advances with both tracks selected. A separate case seeks forward and back while paused and
-checks that each preview closes and that focus stays on the seek bar. It also holds each direction
-and checks that the position moves by at least three steps. The sample app test results are
-in `Sample.xcresult`.
+checks that each preview closes and that focus stays on the seek bar. Holding each direction opens
+one preview, advances it by at least three steps and commits at the previewed position. The sample
+app test results are in `Sample.xcresult`.
 
 To repeat the UI test after packaging the tvOS simulator slice, run the following from the repository root.
 
 ```sh
-xcodebuild test -project build/apple/swiftpm-consumer/RemoteTesting/LuxRemote.xcodeproj \
-  -scheme LuxRemote -destination "platform=tvOS Simulator,id=<simulator-udid>" \
-  -parallel-testing-enabled NO ARCHS=arm64
+python3 tools/apple/sample_app.py prepare
+xcodebuild test -project antumbra/apps/apple-sample/LuxSample.xcodeproj \
+  -scheme LuxSample -destination "platform=tvOS Simulator,id=<simulator-udid>" \
+  -parallel-testing-enabled NO ARCHS=arm64 \
+  -only-testing:LuxSampleUITests/SmokeTests/testRemoteSeeksForwardAndBackwardOnLoadedMedia
 ```
 
 ### Checklist for a physical remote
