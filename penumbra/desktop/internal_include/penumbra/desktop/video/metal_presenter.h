@@ -21,6 +21,7 @@
 #include "penumbra/desktop/video/presenter.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/window_presenter.h"
+#include "penumbra/interface/components.h"
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/rational.h"
 
@@ -81,6 +82,7 @@ class MetalPresenter final : public WindowPresenter {
   void SetOverlaySource(std::shared_ptr<OverlaySource> source) override;
   void SetAmbientEffects(const AmbientEffects& effects) override;
   [[nodiscard]] RefreshRate CurrentRefreshRate() const override;
+  [[nodiscard]] DisplayTiming MeasuredDisplayTiming() const override;
   [[nodiscard]] PresenterStats Stats() const override;
   [[nodiscard]] PresenterCapabilities Capabilities() const override;
   bool HandleEvent(const SDL_Event& event) override;

@@ -7,7 +7,7 @@ on:
     branches:
       - main
   schedule:
-    - cron: "13 2 * * 4"
+    - cron: "13 2 * * *"
   workflow_dispatch:
 
 permissions:
@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     outputs:
-      full_ci: ${{ github.event_name != 'pull_request' || ((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && contains(github.event.pull_request.labels.*.name, 'full-ci')) }}
+      full_ci: ${{ github.event_name != 'pull_request' || github.base_ref == 'main' || ((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && contains(github.event.pull_request.labels.*.name, 'full-ci')) }}
       cxx: ${{ steps.classify.outputs.cxx }}
       site: ${{ steps.classify.outputs.site }}
       tokens: ${{ steps.classify.outputs.tokens }}
@@ -208,11 +208,12 @@ jobs:
   wasm:
     name: WebAssembly builds and loader smoke
     needs: changes
-    if: github.event_name == 'pull_request' || (needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.wasm == 'true')
+    if: needs.changes.outputs.wasm == 'true' || (github.event_name == 'pull_request' && needs.changes.outputs.full_ci == 'true')
     runs-on: ubuntu-26.04
     timeout-minutes: 120
     env:
       WASM_CONFORMANCE: ${{ needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.wasm == 'true' }}
+      WASM_COMPARE_BASE: ${{ github.event_name == 'pull_request' && needs.changes.outputs.full_ci == 'true' }}
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg
       VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,readwrite
       VCPKG_DISABLE_METRICS: "1"
@@ -225,7 +226,7 @@ jobs:
           path: src
           persist-credentials: false
       - name: Check out pull request base
-        if: github.event_name == 'pull_request'
+        if: env.WASM_COMPARE_BASE == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.base.sha }}
@@ -281,7 +282,7 @@ jobs:
           done
       - name: Build base WASM release bundles
         id: wasm_base
-        if: github.event_name == 'pull_request'
+        if: env.WASM_COMPARE_BASE == 'true'
         env:
           EMSDK: ${{ runner.temp }}/emsdk
         working-directory: base
@@ -331,12 +332,10 @@ jobs:
           LUX_PLAYGROUND_ENGINE="$PWD/build/wasm-release/web" \
             node --test tools/site/scripts/playground.browser.test.mjs
       - name: Measure WASM startup and HLS playback
-        env:
-          EVENT_NAME: ${{ github.event_name }}
         working-directory: src
         run: |
           base=()
-          if [ "$EVENT_NAME" = pull_request ]; then
+          if [ "$WASM_COMPARE_BASE" = true ]; then
             base+=(../base)
             export LUX_WASM_STARTUP_EXPECT_BASE=1
           fi
@@ -355,12 +354,11 @@ jobs:
           (steps.wasm_base.outcome == 'success' || steps.wasm_base.outcome == 'skipped') }}
         env:
           EMSDK: ${{ runner.temp }}/emsdk
-          EVENT_NAME: ${{ github.event_name }}
         working-directory: src
         run: |
           source "$EMSDK/emsdk_env.sh"
           "$EMSDK_NODE" --test tools/wasm/size-report.test.mjs
-          if [ "$EVENT_NAME" = pull_request ]; then
+          if [ "$WASM_COMPARE_BASE" = true ]; then
             "$EMSDK_NODE" tools/wasm/size-report.mjs build "$RUNNER_TEMP/wasm-size-report" ../base/build
           else
             "$EMSDK_NODE" tools/wasm/size-report.mjs build "$RUNNER_TEMP/wasm-size-report"
@@ -495,7 +493,7 @@ jobs:
           (env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.ambient_fill == 'true') }}
         working-directory: src/tools/site
         env:
-          LUX_AMBIENT_CADENCE: "1"
+          LUX_AMBIENT_CADENCE: ${{ github.event_name != 'pull_request' && '1' || '' }}
         run: |
           status=0
           for browser in chromium webkit; do
@@ -536,7 +534,7 @@ jobs:
           (env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.theme_animation == 'true') }}
         working-directory: src/tools/site
         env:
-          LUX_THEME_ANIMATION_CADENCE: "1"
+          LUX_THEME_ANIMATION_CADENCE: ${{ github.event_name != 'pull_request' && '1' || '' }}
           LUX_TEST_WASM_BINDINGS: "1"
         run: |
           status=0
@@ -691,7 +689,7 @@ jobs:
   av_sync:
     name: A/V synchronisation smoke check
     needs: changes
-    if: needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.av_sync == 'true'
+    if: github.event_name != 'pull_request' && needs.changes.outputs.av_sync == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     env:
@@ -1332,6 +1330,8 @@ jobs:
         run: ctest --preset debug -R '^desktop_pressure_reader_test\.' --no-tests=error
       - name: Check generated shaders
         run: ctest --preset debug -R '^shader_outputs_match_sources$' --no-tests=error --output-on-failure
+      - name: Run the unit tests
+        run: ctest --preset debug -L '^unit$' -LE '^(quarantine|realtime)$' --output-on-failure
       - name: Upload regenerated shaders
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -1339,6 +1339,51 @@ jobs:
           name: shaders-regenerated
           path: src/build/debug/test/penumbra_desktop/shaders-regenerated
           if-no-files-found: ignore
+
+  macos-pull-request:
+    name: macOS arm64 Xcode 26.6 (pull request)
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.full_ci == 'false' && needs.changes.outputs.gcc == 'true'
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      CC: clang
+      CXX: clang++
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,readwrite
+      VCPKG_DISABLE_METRICS: "1"
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - name: Check out Lux
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: src
+          persist-credentials: false
+      - name: Verify the vcpkg baseline
+        run: test "$(jq -r '."builtin-baseline"' vcpkg.json)" = "9a5dfef5d1a0438a7d24856a85bd60f309d355e9"
+      - name: Check out vcpkg at the baseline
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: microsoft/vcpkg
+          ref: 9a5dfef5d1a0438a7d24856a85bd60f309d355e9
+          path: vcpkg
+          persist-credentials: false
+      - name: Bootstrap vcpkg
+        run: ../vcpkg/bootstrap-vcpkg.sh -disableMetrics
+      - name: Restore the vcpkg binary cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ github.workspace }}/vcpkg-cache
+          key: vcpkg-v2-macos-xcode-arm64-osx-9a5dfef5d1a0438a7d24856a85bd60f309d355e9-${{ hashFiles('src/vcpkg.json', 'src/cmake/triplets/**') }}
+          restore-keys: |
+            vcpkg-v2-macos-xcode-arm64-osx-9a5dfef5d1a0438a7d24856a85bd60f309d355e9-
+      - name: Configure debug
+        run: cmake --preset debug
+      - name: Build debug
+        run: cmake --build --preset debug -- -k 0
 
   build:
     name: ${{ matrix.name }}
@@ -1379,6 +1424,8 @@ jobs:
       CXX: ${{ matrix.cxx }}
       DEVELOPER_DIR: ${{ matrix.developer_dir }}
       LUX_REQUIRE_GPU: ${{ startsWith(matrix.id, 'linux') && '1' || '' }}
+      LUX_TEST_NATIVE_WINDOWS: ${{ startsWith(matrix.id, 'macos') && '1' || '' }}
+      LUX_CTEST_EXCLUDE: ${{ github.event_name == 'pull_request' && '^(quarantine|realtime)$' || '^quarantine$' }}
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg
       VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,readwrite
       VCPKG_DISABLE_METRICS: "1"
@@ -1458,9 +1505,9 @@ jobs:
           ctest --preset debug --show-only=json-v1 -R '^desktop_api_conformance_tests\.' |
             jq -e '.tests | length > 0' >/dev/null
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run -a ctest --preset debug --output-junit "$RUNNER_TEMP/reports/junit/debug.xml"
+            xvfb-run -a ctest --preset debug -LE "$LUX_CTEST_EXCLUDE" --output-junit "$RUNNER_TEMP/reports/junit/debug.xml"
           else
-            ctest --preset debug --output-junit "$RUNNER_TEMP/reports/junit/debug.xml"
+            ctest --preset debug -LE "$LUX_CTEST_EXCLUDE" --output-junit "$RUNNER_TEMP/reports/junit/debug.xml"
           fi
       - name: Export C++ coverage
         if: matrix.coverage == 'ON'
@@ -1523,9 +1570,9 @@ jobs:
       - name: Test release
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run -a ctest --preset release --output-junit "$RUNNER_TEMP/reports/junit/release.xml"
+            xvfb-run -a ctest --preset release -LE "$LUX_CTEST_EXCLUDE" --output-junit "$RUNNER_TEMP/reports/junit/release.xml"
           else
-            ctest --preset release --output-junit "$RUNNER_TEMP/reports/junit/release.xml"
+            ctest --preset release -LE "$LUX_CTEST_EXCLUDE" --output-junit "$RUNNER_TEMP/reports/junit/release.xml"
           fi
       - name: Check playback evidence
         if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && matrix.id != 'linux-clang'
@@ -1662,7 +1709,7 @@ jobs:
   sanitizers:
     name: ${{ matrix.name }}
     needs: changes
-    if: needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.cxx == 'true'
+    if: github.event_name != 'pull_request' && needs.changes.outputs.cxx == 'true'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
     strategy:
@@ -1710,6 +1757,7 @@ jobs:
       CXX: ${{ matrix.cxx }}
       DEVELOPER_DIR: ${{ matrix.developer_dir }}
       LUX_REQUIRE_GPU: ${{ startsWith(matrix.id, 'linux') && '1' || '' }}
+      LUX_TEST_NATIVE_WINDOWS: ${{ startsWith(matrix.id, 'macos') && '1' || '' }}
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg
       VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,readwrite
       VCPKG_DISABLE_METRICS: "1"
@@ -1962,6 +2010,7 @@ jobs:
       LLVM_SHA256: 16e5709785fef73c854646241c4a92c5cd574318d1b33c63330dd7721903e55c
       TRIPLET: x64-windows-clang
       PYTHONUTF8: "1"
+      LUX_TEST_NATIVE_WINDOWS: "1"
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg
       VCPKG_DISABLE_METRICS: "1"
     defaults:
@@ -2223,6 +2272,7 @@ jobs:
       - shaders
       - parser-instructions
       - gcc-pull-request
+      - macos-pull-request
       - format
       - tidy
       - sanitizers
