@@ -16310,7 +16310,7 @@ AdaptiveSourceConfig MultiPeriodConfig(
   EXPECT_TRUE(parsed.ok()) << parsed.status();
   AdaptiveSourceConfig config = MakeConfig(environment);
   config.presentation =
-      std::make_shared<const manifest::Presentation>(std::move(*parsed));
+      std::make_shared<const manifest::Presentation>(std::move(parsed).value());
   config.manifest_url = "https://cdn.example/manifest.mpd";
   config.transport = transport;
   config.initial_audio_track.reset();
@@ -16327,7 +16327,7 @@ class MultiPeriodHarness {
     runner_ = config.runner;
     auto created = AdaptiveSource::Create(std::move(config));
     EXPECT_TRUE(created.ok()) << created.status();
-    source_ = std::move(*created);
+    source_ = std::move(created).value();
     sink_ = std::make_shared<RecordingSink>();
     runner_->PostTask([this] { source_->Open(sink_); });
     environment_.RunUntilIdle();
@@ -16551,9 +16551,12 @@ struct DecoderTrace {
 };
 
 std::string DescribeVideo(const penumbra::StreamInfo& info) {
-  const auto& video = std::get<penumbra::VideoInfo>(info.format);
-  return absl::StrCat(info.codec == penumbra::CodecId::kHevc ? "hevc" : "h264",
-                      " ", video.display_width, "x", video.display_height);
+  const auto* video = std::get_if<penumbra::VideoInfo>(&info.format);
+  if (video == nullptr) {
+    return absl::StrCat(penumbra::CodecName(info.codec), " (non-video)");
+  }
+  return absl::StrCat(penumbra::CodecName(info.codec), " ",
+                      video->display_width, "x", video->display_height);
 }
 
 class TracingDecoder final : public penumbra::Decoder {
@@ -16690,7 +16693,7 @@ class DecoderBoundaryHarness {
     port_ = std::make_unique<DecoderTracePort>(control_, environment_.clock());
     auto created = AdaptiveSource::Create(std::move(config));
     EXPECT_TRUE(created.ok()) << created.status();
-    source_ = std::move(*created);
+    source_ = std::move(created).value();
     runner_->PostTask([this] {
       machine_ = std::make_unique<PlaybackStateMachine>(
           *port_, control_, PlaybackStateMachine::Config{});
