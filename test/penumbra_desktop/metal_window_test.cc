@@ -598,6 +598,9 @@ TEST_F(MetalWindowTest, ARateMatchRequestIsReportedOnceTheLinkRunsAtIt) {
 class BackgroundMetalWindowTest : public ::testing::Test {
  protected:
   void SetUp() override {
+    if (!penumbra::desktop::testing::PrepareTestWindows()) {
+      GTEST_SKIP() << penumbra::desktop::testing::kNativeWindowsSkipMessage;
+    }
     SDL_SetHint(SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, "0");
     absl::StatusOr<std::unique_ptr<SdlVideoSession>> session =
         SdlVideoSession::Create(SessionMode::kWindowed);
