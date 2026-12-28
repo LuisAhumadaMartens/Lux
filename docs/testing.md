@@ -42,7 +42,7 @@ offline and deterministic.
 
 Some desktop tests need a real window: `DesktopWindow*`, `PresenterWindowTest`, `MetalWindow*`,
 `VideoToolboxWindowTest`, `VastWindowConformance` and `DashStppWindowConformance`. On Linux they use SDL's offscreen
-video driver or a virtual display, so they always run. On macOS and Windows a native window would appear on the
+video driver or a virtual display, so they always run. On macOS a native window would appear on the
 desktop, so these tests skip unless `LUX_TEST_NATIVE_WINDOWS=1` is set, and a default `ctest --preset debug` leaves
 the app you are using in front. With the variable set, the windows are shown in front of other windows without
 activating the test process, but they still cover part of the screen while the tests run:
@@ -51,8 +51,8 @@ activating the test process, but they still cover part of the screen while the t
 LUX_TEST_NATIVE_WINDOWS=1 ctest --preset debug -R 'Window' --output-on-failure
 ```
 
-CI sets the variable on the macOS build and sanitizer jobs and on the Windows job, so these tests still run there. A
-new test that opens a window should start with `PrepareTestWindows()` from
+CI sets the variable on the macOS build and sanitizer jobs, so these tests still run there. A new test that opens a
+window should start with `PrepareTestWindows()` from
 [`gpu_test_environment.h`](../test/penumbra_desktop/gpu_test_environment.h) and skip with `kNativeWindowsSkipMessage`
 when it returns false. `TestWindowsAllowed()` makes the same check without choosing the offscreen driver on Linux.
 

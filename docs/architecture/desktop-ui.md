@@ -577,7 +577,7 @@ above 0.5. These numbers are #98's calibration for Metal and lavapipe, not a pro
 are rendered on macOS with Metal. To update them after an intended change, run the test with
 `LUX_UI_GOLDEN_UPDATE=1` and review the files; a failing run writes the actual image next to the build tree under
 `test/antumbra/desktop_ui/actual/`. Like the video tests, the GPU tests skip when no device exists unless
-`LUX_REQUIRE_GPU=1`. The tests that open a native window skip on macOS and Windows unless
+`LUX_REQUIRE_GPU=1`. The tests that open a native window skip on macOS unless
 `LUX_TEST_NATIVE_WINDOWS=1`, as the [testing guide](../testing.md#tests-that-open-a-window) explains.
 
 ### Ad scenarios
