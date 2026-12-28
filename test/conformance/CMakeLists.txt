@@ -128,6 +128,12 @@ if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
   lux_add_remote_dash_test(dashif-testvector-segmenttemplate-number 594)
   lux_add_remote_dash_test(dashif-testvector-segmenttimeline 594)
   lux_add_remote_dash_test(dashif-testvector-multi-period 594 --boundary-us 250000000)
+  set(_automatic_id dashif-testvector-segmenttemplate-number.automatic_switch)
+  lux_add_test(NAME "conformance.dash_playback.${_automatic_id}"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/dash_automatic_switch.py"
+      "$<TARGET_FILE:lux-cli>" --output "${CMAKE_CURRENT_BINARY_DIR}/evidence-runs/dash.${_automatic_id}"
+    LABELS conformance network slow
+    PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL TRUE TIMEOUT 120)
   set(_live_id dashif-livesim2-testpic-2s-multi-period-live)
   lux_add_test(NAME "conformance.dash_playback.${_live_id}"
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/dash_playback.py"
@@ -624,6 +630,9 @@ add_test(NAME conformance_desktop_playback_unittests
 add_test(NAME conformance_dash_playback_unittests
   COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_dash_playback.py")
+add_test(NAME conformance_dash_automatic_switch_unittests
+  COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+    -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_dash_automatic_switch.py")
 add_test(NAME conformance_dash_validator_unittests
   COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_dash_validator.py")
@@ -648,6 +657,7 @@ add_test(NAME conformance_tag_labels
 set_tests_properties(
   conformance_manifest_validation conformance_attribution_current
   conformance_tools_unittests conformance_desktop_playback_unittests
-  conformance_dash_playback_unittests conformance_remote_quality_switch_unittests
+  conformance_dash_playback_unittests conformance_dash_automatic_switch_unittests
+  conformance_remote_quality_switch_unittests
   conformance_evidence_playback_unittests conformance_live_pitch_unittests conformance_tag_labels
   PROPERTIES LABELS conformance_tools)
