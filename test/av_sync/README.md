@@ -328,4 +328,5 @@ time-stretching distortion while detecting muted windows and abrupt jumps.
 The report includes late audio reads as a capture scheduling diagnostic.
 Run `capture_integration.py --rate-changes --output-dir <directory>` with
 the runner and analyser paths to retain the capture, the A/V report and
-`rate-changes.json`.
+`rate-changes.json`. The A/V report includes offset statistics and the
+measured settling time for each transition.
