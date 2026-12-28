@@ -149,11 +149,6 @@ async function run(filter) {
 
 const excluded = {
   MediaSource: [
-    ["FlowControlConformance.OneGrantIsConsumedByOneWrite", 2455],
-    ["FlowControlConformance.InvalidWritesDoNotConsumeTheGrant", 2455],
-    ["SeekTicketConformance.StaleWriteIsDiscardedWithoutConsumingTheGrant", 2455],
-    ["SeekTicketConformance.FutureTicketIsRejectedWithoutConsumingTheGrant", 2455],
-    ["SeekTicketConformance.FlushInvalidatesGrantsAndEndOfStream", 2455],
     ["CapabilityConformance.ChangeTypeAgreesWithConfigChangeWrites", 2456],
     ["FlowControlConformance.SamplePlayersRejectFragments", 2456],
     ["FlowControlConformance.TimelineChangesNeverDisturbDelivery", 2457],

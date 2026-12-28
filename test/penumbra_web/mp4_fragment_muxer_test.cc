@@ -595,11 +595,44 @@ TEST(Mp4FragmentMuxerTest, MissingDurationsComeFromTheNextSample) {
   auto media = muxer->MediaSegment(std::vector<EncodedSample>{first, second});
   ASSERT_TRUE(media.ok()) << media.status();
   EXPECT_EQ(media->end, MediaTime::FromMicroseconds(66667));
-  EncodedSample alone = Sample(stream, 0, 0, 0, true, data);
-  alone.duration = {};
-  EXPECT_EQ(
-      muxer->MediaSegment(std::vector<EncodedSample>{alone}).status().code(),
-      absl::StatusCode::kInvalidArgument);
+}
+
+TEST(Mp4FragmentMuxerTest, EstimatesTheDurationOfAnIsolatedVideoFrame) {
+  StreamInfo stream = VideoStream();
+  for (const auto& [rate, duration] :
+       {std::pair{Rational::Of(24, 1), 3750}, std::pair{Rational{}, 3000},
+        std::pair{Rational::Of(1, 1'000'000), 3000}}) {
+    std::get<VideoInfo>(stream.format).frame_rate = rate;
+    auto muxer = MakeMuxer(stream);
+    EncodedSample sample = Sample(stream, 0, 0, 0, true, AnnexB({{0x65}}));
+    sample.duration = {};
+    auto media = muxer->MediaSegment(std::vector<EncodedSample>{sample});
+    ASSERT_TRUE(media.ok()) << media.status();
+    auto init = muxer->InitializationSegment();
+    ASSERT_TRUE(init.ok()) << init.status();
+    Collector output;
+    Demux(Concatenate({*init, media->bytes}), output);
+    ASSERT_EQ(output.samples.size(), 1U);
+    EXPECT_EQ(output.samples[0].duration.value, duration);
+    EXPECT_EQ(media->end, ToMediaTime({.value = duration, .time_base = kTicks},
+                                      Rounding::kNearest));
+  }
+}
+
+TEST(Mp4FragmentMuxerTest, EstimatesTheDurationOfAnIsolatedAudioPacket) {
+  const StreamInfo stream = AudioStream();
+  auto muxer = MakeMuxer(stream);
+  EncodedSample sample = Sample(stream, 0, 0, 0, true, Adts({1, 2, 3}));
+  sample.duration = {};
+  auto media = muxer->MediaSegment(std::vector<EncodedSample>{sample});
+  ASSERT_TRUE(media.ok()) << media.status();
+  auto init = muxer->InitializationSegment();
+  ASSERT_TRUE(init.ok()) << init.status();
+  Collector output;
+  Demux(Concatenate({*init, media->bytes}), output);
+  ASSERT_EQ(output.samples.size(), 1U);
+  EXPECT_EQ(output.samples[0].duration.value, 1058);
+  EXPECT_EQ(media->end, MediaTime::FromMicroseconds(23991));
 }
 
 TEST(Mp4FragmentMuxerTest, RejectsSamplesItCannotCarry) {
