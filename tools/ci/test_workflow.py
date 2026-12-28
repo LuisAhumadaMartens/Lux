@@ -1366,7 +1366,8 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
     workflows = tuple(sorted(path.name for path in WORKFLOWS.glob("*.yml")))
     gating = ("needs.changes.outputs.full_ci == 'true'",
               "needs.gate.outputs.run == 'true'",
-              "contains(github.event.pull_request.labels.*.name, 'full-ci')")
+              "contains(github.event.pull_request.labels.*.name, 'full-ci')",
+              "github.event_name != 'pull_request'")
     exempt_macos_jobs = frozenset({("ci.yml", "tokens_swift"), ("ci.yml", "macos-pull-request")})
     label_aware_workflows = frozenset({
         "ad-matrix.yml", "android.yml", "apple-cxx-probe.yml", "apple.yml", "ci.yml",

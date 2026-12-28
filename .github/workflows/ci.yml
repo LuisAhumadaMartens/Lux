@@ -1718,7 +1718,7 @@ jobs:
   sanitizers:
     name: ${{ matrix.name }}
     needs: changes
-    if: needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.cxx == 'true'
+    if: github.event_name != 'pull_request' && needs.changes.outputs.cxx == 'true'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
     strategy:

@@ -7,9 +7,9 @@ ALWAYS = {"changes", "actionlint", "attribution", "settings", "conformance",
           "compatibility"}
 CHEAP = {"format", "tokens", "tokens_swift", "tokens_validate", "themes_official", "prose",
          "site", "shaders", "parser-instructions"}
-FULL = {"tidy", "build", "sanitizers", "fuzz", "windows", "cpp-reference", "licence",
+FULL = {"tidy", "build", "fuzz", "windows", "cpp-reference", "licence",
         "conformance-remote"}
-SCHEDULED = {"av_sync"}
+SCHEDULED = {"av_sync", "sanitizers"}
 WASM = {"wasm"}
 REDUCED = {"gcc-pull-request", "macos-pull-request"}
 FLAGS = ("cxx", "av_sync", "wasm", "cpp_reference", "tokens", "site", "shaders",

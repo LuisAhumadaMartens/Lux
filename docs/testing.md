@@ -202,7 +202,8 @@ On failure the check reports the time between the first frame and the final piec
 
 ## Sanitizers
 
-CI runs ASan with UBSan and, separately, TSan over the full suite. Build
+CI runs ASan with UBSan and, separately, TSan over the full suite on pushes to `main`, nightly and from the release
+checks; pull requests, including the promotion into `main`, do not run them. Build
 locally with `cmake --workflow --preset asan` or `--preset tsan`. Every suppression needs a linked issue. The
 `sanitizer_canary` tests prove that each sanitizer still reports a known defect; they exist only when
 `LUX_SANITIZER_CANARIES=ON`.

@@ -12,11 +12,12 @@ PATH_JOBS = {
     "parser_perf": ("parser-instructions",),
 }
 FULL_PATH_JOBS = {
-    "cxx": ("tidy", "build", "sanitizers", "fuzz", "windows"),
+    "cxx": ("tidy", "build", "fuzz", "windows"),
     "cpp_reference": ("cpp-reference",),
 }
 SCHEDULED_PATH_JOBS = {
     "av_sync": ("av_sync",),
+    "cxx": ("sanitizers",),
 }
 FULL_JOBS = ("licence", "conformance-remote")
 REDUCED_PULL_REQUEST_JOBS = {

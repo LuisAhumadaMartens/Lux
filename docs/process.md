@@ -98,12 +98,13 @@ once at the point where it matters rather than on every pull request.
    change runs only the classification, lint and documentation checks. CodeQL analyses every pull request.
 2. **Tier 2, the promotion pull request from `staging` into `main`.** Every check that the `full-ci` label selects
    runs here, over the combined changes: clang-tidy and the feature policy, the Linux and macOS build matrix, Windows,
-   the sanitizers, libFuzzer smoke, the C++ API reference, the licence inventories, the remote conformance probe,
+   libFuzzer smoke, the C++ API reference, the licence inventories, the remote conformance probe,
    the WebAssembly test suites and size comparison, the Apple simulators, the Android packages, the browser and Web
    MSE conformance, the ad matrix and the live origins. A failure is fixed on `staging` with an ordinary pull
    request, and the promotion pull request reruns. A pull request into `staging` can still carry `full-ci` to run
    tier 2 early.
-3. **Tier 3, nightly on `main` and before every release tag.** Continuous fuzzing, the long timing checks (the
+3. **Tier 3, nightly on `main` and before every release tag.** The sanitizer suites (ASan with UBSan on Linux and
+   macOS, TSan on Linux), continuous fuzzing, the long timing checks (the
    ambient-fill and theme animation cadence checks, the A/V capture smoke check and the CTest tests labelled
    `realtime`, which the build matrix leaves out on pull requests), the A/V full matrix, the
    dependency scans and the Android emulator suites. These also run on each push to `main`, when a workflow
@@ -160,7 +161,7 @@ the temporary has a destructor, so local builds also run `tools/ci/check_range_l
 to commit.
 
 Apply `full-ci` to run both native licence
-inventories and the remote conformance probe, and to enable the builds, clang-tidy, sanitizers, libFuzzer,
+inventories and the remote conformance probe, and to enable the builds, clang-tidy, libFuzzer,
 A/V smoke and the C++ API reference for the affected paths.
 
 Changes to the engine or its parser benchmarks also run the [parser instruction budgets](architecture/performance-budgets.md#parser-instruction-counts)
@@ -407,9 +408,11 @@ requires a pull request and a passing `ci-ok` check. It blocks direct pushes, fo
 deletion, requires zero approvals and has an empty bypass list. It allows only merge commits, so that the
 promotion from `staging` keeps `staging` an ancestor of `main`.
 
-The **Protect staging** ruleset applies the same rules to `staging`, with `ci-ok` as its only required check and
-every merge method allowed. The same `ci-ok` context serves both rulesets: the base branch of the pull request
-selects which tier it checks.
+The **Protect staging** ruleset requires a pull request into `staging` and blocks force pushes and branch deletion,
+with every merge method allowed. Until 1.0 it requires no status check, so a pull request merges after its local
+verification while its tier 1 checks still run and report. Tier 2 on the promotion pull request is the gate that
+must pass before anything reaches `main`. The same `ci-ok` context serves both branches: the base branch of the pull
+request selects which tier it checks.
 
 Before adding `apple-ok` to **Protect main**, verify the check on a documentation-only pull request,
 an Umbra-only pull request, and an Apple pull request with a deliberately failing XCTest. After `apple-ok`
