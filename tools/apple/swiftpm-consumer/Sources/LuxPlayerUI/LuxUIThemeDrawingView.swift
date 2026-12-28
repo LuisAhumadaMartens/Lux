@@ -87,6 +87,7 @@ struct LuxUIThemePainter {
     private static let maximumDepth = 32
     private static let minimumSpreadPeriods = 8
     private static let maximumSpreadStops = 4096
+    private static let maximumSpreadPeriods = 4096
     private static let maximumClipVisits = 256
 
     private var children: [[Int]] {
@@ -329,14 +330,17 @@ struct LuxUIThemePainter {
 
     private static func spread(
         _ stops: [Gradient.Stop], method: String?, covering needed: Double
-    ) -> (stops: [Gradient.Stop], periods: Int) {
+    ) -> (stops: [Gradient.Stop], periods: Int, passes: Int) {
         guard method == "repeat" || method == "reflect" else {
-            return (stops, 1)
+            return (stops, 1, 1)
         }
         let full = padded(stops)
-        let limit = max(minimumSpreadPeriods, maximumSpreadStops / max(1, full.count))
-        let wanted = needed.isFinite ? needed : Double(limit)
-        let periods = Int(min(max(wanted, Double(minimumSpreadPeriods)), Double(limit)))
+        let fitting = max(minimumSpreadPeriods, maximumSpreadStops / max(1, full.count))
+        let limit = method == "reflect" ? fitting - fitting % 2 : fitting
+        let finite = needed.isFinite ? needed : Double(limit)
+        let wanted = Int(min(max(finite, Double(minimumSpreadPeriods)), Double(maximumSpreadPeriods)))
+        let periods = min(wanted, limit)
+        let passes = (wanted + periods - 1) / periods
         var repeated: [Gradient.Stop] = []
         for period in 0..<periods {
             let mirrored = method == "reflect" && period % 2 == 1
@@ -346,7 +350,7 @@ struct LuxUIThemePainter {
                     color: stop.color, location: (Double(period) + location) / Double(periods)))
             }
         }
-        return (repeated, periods)
+        return (repeated, periods, passes)
     }
 
     private func fill(
@@ -417,13 +421,14 @@ struct LuxUIThemePainter {
             ? filled.applying(
                 CGAffineTransform(a: box.width, b: 0, c: 0, d: box.height, tx: box.minX, ty: box.minY).inverted())
             : filled
-        let (stops, periods) = Self.spread(
+        let (stops, periods, passes) = Self.spread(
             base, method: method,
             covering: Self.coveringPeriods(region, focus: focus, centre: centre, inner: inner, outer: radius))
-        let reach = CGFloat(periods)
-        let end = CGPoint(
-            x: focus.x + (centre.x - focus.x) * reach, y: focus.y + (centre.y - focus.y) * reach)
-        let outer = inner + (radius - inner) * Double(reach)
+        func ring(_ reach: CGFloat) -> (centre: CGPoint, radius: CGFloat, bounds: CGRect) {
+            let middle = CGPoint(x: focus.x + (centre.x - focus.x) * reach, y: focus.y + (centre.y - focus.y) * reach)
+            let width = CGFloat(inner + (radius - inner) * Double(reach))
+            return (middle, width, CGRect(x: middle.x - width, y: middle.y - width, width: 2 * width, height: 2 * width))
+        }
         let colors = stops.map { $0.color.cgColor ?? currentColor }
         let locations = stops.map { CGFloat($0.location) }
         guard let shading = CGGradient(
@@ -431,9 +436,24 @@ struct LuxUIThemePainter {
             locations: locations)
         else { return }
         target.withCGContext { graphics in
-            graphics.drawRadialGradient(
-                shading, startCenter: focus, startRadius: CGFloat(inner), endCenter: end,
-                endRadius: CGFloat(outer), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+            for pass in 0..<passes {
+                let start = ring(CGFloat(pass * periods))
+                let stop = ring(CGFloat((pass + 1) * periods))
+                graphics.saveGState()
+                if pass > 0 {
+                    graphics.addRect(graphics.boundingBoxOfClipPath)
+                    graphics.addEllipse(in: start.bounds)
+                    graphics.clip(using: .evenOdd)
+                }
+                if pass < passes - 1 {
+                    graphics.addEllipse(in: stop.bounds)
+                    graphics.clip()
+                }
+                graphics.drawRadialGradient(
+                    shading, startCenter: start.centre, startRadius: start.radius, endCenter: stop.centre,
+                    endRadius: stop.radius, options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+                graphics.restoreGState()
+            }
         }
     }
 }

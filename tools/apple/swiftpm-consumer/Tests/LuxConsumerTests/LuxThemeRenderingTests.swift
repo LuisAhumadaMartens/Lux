@@ -436,6 +436,31 @@ final class LuxThemeDrawingTests: XCTestCase {
     }
 
     @MainActor
+    func testShortRadialGradientsWithManyStopsReachTheFarEdge() throws {
+        for method in ["repeat", "reflect"] {
+            let stops = (0..<400)
+                .map { index in
+                    let level = Double(index) / 399
+                    return """
+                        {"element":"stop","parent":0,"attributes":{"offset":"\(level)","stop-opacity":"\(level)","stop-color":"currentColor"}}
+                        """
+                }
+                .joined(separator: ",")
+            let gradient = """
+                {"element":"radialGradient","parent":null,"attributes":{"id":"rings","cx":"0","cy":"0.5","r":"0.05","spreadMethod":"\(method)"}},
+                \(stops)
+                """
+
+            let picture = try paint("\(gradient),\(shape(square(0, 10), "\"fill\":\"url(#rings)\""))")
+
+            for (near, far) in [(1, 61), (3, 63), (1, 81), (3, 83)] {
+                let expected = try pixel(picture, near, 50).red
+                XCTAssertEqual(try pixel(picture, far, 50).red, expected, accuracy: 24, "\(method) \(far)")
+            }
+        }
+    }
+
+    @MainActor
     func testLinearGradientsRunAcrossTheShape() throws {
         let gradient = """
             {"element":"linearGradient","parent":null,"attributes":{"id":"fade"}},
