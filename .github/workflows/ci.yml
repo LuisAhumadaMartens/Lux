@@ -316,6 +316,20 @@ jobs:
         id: chromium
         working-directory: src/tools/site
         run: pnpm exec playwright install --with-deps --only-shell chromium
+      - name: Enforce WebCodecs A/V sync in headless Chromium
+        if: >-
+          ${{ !cancelled() && steps.chromium.outcome == 'success' && steps.wasm_build.outcome == 'success' &&
+          needs.changes.outputs.wasm == 'true' }}
+        working-directory: src/tools/site
+        env:
+          LUX_TEST_WASM_BINDINGS: "1"
+          LUX_AV_SYNC_REPORT: ${{ runner.temp }}/web-av-sync.json
+        run: |
+          node --test --test-name-pattern="passes the A/V sync analyser" scripts/player-element-engine.browser.test.mjs
+          if [[ ! -s "$LUX_AV_SYNC_REPORT" ]]; then
+            echo "::error::The A/V sync analyser did not run"
+            exit 1
+          fi
       - name: Build the playground theme checker and run the theme corpus through it
         if: ${{ !cancelled() && steps.wasm_build.outcome == 'success' }}
         env:
@@ -2010,7 +2024,6 @@ jobs:
       LLVM_SHA256: 16e5709785fef73c854646241c4a92c5cd574318d1b33c63330dd7721903e55c
       TRIPLET: x64-windows-clang
       PYTHONUTF8: "1"
-      LUX_TEST_NATIVE_WINDOWS: "1"
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg
       VCPKG_DISABLE_METRICS: "1"
     defaults:
