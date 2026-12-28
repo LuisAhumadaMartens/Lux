@@ -4181,9 +4181,9 @@ class MetadataTimes final : public ProgressiveTextObserver {
   void OnTextSample(penumbra::StreamInfo stream,
                     penumbra::EncodedSample sample) override {
     static_cast<void>(sample);
-    text_configs.emplace_back(
-        stream.codec_config.data(),
-        stream.codec_config.data() + stream.codec_config.size());
+    const std::span<const std::uint8_t> config(stream.codec_config.data(),
+                                               stream.codec_config.size());
+    text_configs.emplace_back(config.begin(), config.end());
   }
   void OnMetadataStream(const demux::MetadataStreamInfo& stream) override {
     static_cast<void>(stream);
