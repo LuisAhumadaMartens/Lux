@@ -253,9 +253,18 @@ final class SmokeTests: XCTestCase {
             XCTFail("\(description): seek bar unavailable, playback \(String(describing: before))", file: file, line: line)
             return
         }
-        waitForPlayback(app, "\(description): seek bar to move from \(start)", timeout: 10, file: file, line: line) { _ in
-            guard let current = bar.value as? String else { return false }
-            return current != start
+        let moved = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in
+                guard bar.exists, let current = bar.value as? String else { return false }
+                return current != start
+            },
+            object: nil
+        )
+        if XCTWaiter.wait(for: [moved], timeout: 10) != .completed {
+            let after = report(in: app)
+            XCTFail(
+                "\(description): seek bar stayed at \(start); playback before \(String(describing: before)), " +
+                    "after \(String(describing: after))", file: file, line: line)
         }
     }
 
