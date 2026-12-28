@@ -30,6 +30,7 @@
 #include "harness.h"
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
+#include "lux/desktop_ui/caption_motion.h"
 #include "lux/desktop_ui/compose.h"
 #include "lux/desktop_ui/desktop_theme.h"
 #include "lux/desktop_ui/draw_list.h"
@@ -58,7 +59,9 @@
 #include "penumbra/interface/system_fonts.h"
 #include "scenarios.h"
 #include "theme_fixture.h"
+#include "umbra/observability/category.h"
 #include "umbra/observability/log.h"
+#include "umbra/observability/trace.h"
 #include "umbra/player/ass_parser.h"
 #include "umbra/player/text_track.h"
 #include "umbra/player/webvtt_parser.h"
@@ -3878,6 +3881,95 @@ TEST_F(CaptionControlsTest, MovingForTheControlsOnlyTranslatesTheGlyphs) {
     EXPECT_FLOAT_EQ(shown[index].origin.x, hidden[index].origin.x);
     EXPECT_FLOAT_EQ(shown[index].origin.y - hidden[index].origin.y, delta);
   }
+}
+
+TEST_F(CaptionControlsTest, MovingForTheControlsRasterisesNoFurtherGlyphs) {
+  if (LUX_TRACE_ENABLED == 0) {
+    GTEST_SKIP() << "Tracing is compiled out";
+  }
+  const std::shared_ptr<const FontFace> face =
+      *FontFace::Create(EmbeddedFontData());
+  const std::shared_ptr<UiOverlayBuilder> builder =
+      *UiOverlayBuilder::Create(face);
+  const std::vector cues = {BottomCue("AB")};
+  const std::vector<umbra::player::TextCue> no_cues;
+  CaptionMotions motions;
+  layout_ = Compute(testing::Playing, kViewport);
+  FrameInput input;
+  input.view_model = snapshot_.get();
+  input.layout = &layout_;
+  input.style = &style_;
+  input.shaper = &Shaper();
+  input.catalogue = &catalogue_;
+  input.viewport = kViewport;
+  input.media_time_us = 500000;
+  input.caption_motions = &motions;
+  const auto draw = [&](const std::vector<umbra::player::TextCue>& captions,
+                        float chrome_alpha) {
+    input.captions = &captions;
+    input.chrome_alpha = chrome_alpha;
+    DrawList list = Compose(input);
+    std::optional<float> baseline;
+    for (const DrawCommand& command : list.Commands()) {
+      if (const auto* glyph = std::get_if<GlyphCommand>(&command)) {
+        baseline = glyph->origin.y;
+        break;
+      }
+    }
+    builder->SetDrawList(std::move(list));
+    EXPECT_TRUE(builder
+                    ->BuildOverlay({.pixels = {.width = 480, .height = 270},
+                                    .pixel_density = 1.0F})
+                    .ok());
+    EXPECT_TRUE(baseline.has_value());
+    return baseline.value_or(0.0F);
+  };
+  const auto rasterisations = [] {
+    return std::ranges::count_if(
+        umbra::observability::DumpTrace(),
+        [](const umbra::observability::TraceEvent& event) {
+          return std::string_view(event.name) == "glyph_rasterise";
+        });
+  };
+  const std::uint32_t previous_mask =
+      umbra::observability::GetTraceCategoryMask();
+  umbra::observability::SetTraceCategoryMask(
+      umbra::observability::CategoryBit(umbra::observability::Category::kText));
+
+  draw(no_cues, 1.0F);
+  umbra::observability::ClearTrace();
+  const float home = draw(cues, 0.0F);
+  EXPECT_EQ(rasterisations(), 2);
+  umbra::observability::ClearTrace();
+
+  constexpr std::int64_t kFrameUs = 16000;
+  constexpr int kFramesPerPhase = 30;
+  std::vector<float> shown;
+  for (int frame = 0; frame < kFramesPerPhase; ++frame) {
+    input.now_us += kFrameUs;
+    shown.push_back(draw(cues, 1.0F));
+  }
+  std::vector<float> returned;
+  for (const float chrome_alpha : {0.75F, 0.5F, 0.25F}) {
+    input.now_us += kFrameUs;
+    EXPECT_FLOAT_EQ(draw(cues, chrome_alpha), shown.back());
+  }
+  for (int frame = 0; frame < kFramesPerPhase; ++frame) {
+    input.now_us += kFrameUs;
+    returned.push_back(draw(cues, 0.0F));
+  }
+  const auto between = [&](float baseline) {
+    return baseline > shown.back() && baseline < home;
+  };
+
+  EXPECT_LT(shown.back(), home);
+  EXPECT_TRUE(std::ranges::any_of(shown, between));
+  EXPECT_TRUE(std::ranges::any_of(returned, between));
+  EXPECT_FLOAT_EQ(returned.back(), home);
+  EXPECT_FALSE(motions.active);
+  EXPECT_EQ(rasterisations(), 0);
+  umbra::observability::SetTraceCategoryMask(previous_mask);
+  umbra::observability::ClearTrace();
 }
 
 TEST_F(CaptionControlsTest, AvoidanceCanBeDisabled) {
