@@ -134,7 +134,7 @@ still hold `throw` expressions. `tools/wasm/size-report.mjs` fails a build whose
 
 The WASM job also publishes `wasm-startup-report`, which measures both bundles in headless Chromium.
 On pull requests, the debug build and conformance suites run when the changed paths select WASM and the
-pull request carries `full-ci`. Each startup sample uses a fresh browser context, a local HTTP server
+pull request targets `main` or carries `full-ci`; only those pull requests compare the bundles with their base. Each startup sample uses a fresh browser context, a local HTTP server
 with caching disabled and an `application/wasm` response. The builds are sampled in alternating order. The
 report records five samples, their median and range for streaming instantiation and for the complete module
 factory call. The latter excludes importing the JavaScript glue and includes the streaming operation.

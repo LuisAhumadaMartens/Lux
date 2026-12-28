@@ -356,15 +356,17 @@ the desktop caption fonts, which need SDL3, FreeType and HarfBuzz, and the SRT s
 
 ## Continuous fuzzing
 
-The [Continuous fuzzing workflow](../../.github/workflows/fuzz-continuous.yml) builds the `fuzz` preset and runs
+The [Continuous fuzzing workflow](../../.github/workflows/fuzz-continuous.yml) is a tier 3 check: it never runs on a
+pull request or a push, so a failure does not block a merge. Pull requests into `main` run the shorter libFuzzer smoke
+job in CI instead. The workflow builds the `fuzz` preset and runs
 [`tools/ci/fuzz_batch.py`](../../tools/ci/fuzz_batch.py) against a corpus kept in the GitHub Actions cache. It does not
 use ClusterFuzzLite, whose container build cannot be rehearsed without Docker; the batch runner reuses the verified
 Linux Clang build instead.
 
 | Trigger | Targets | Time for each target | Effect |
 |---------|---------|----------------------|--------|
-| Pull request or push to `main` that touches parser, fuzz or workflow paths | Targets whose parser modules the change touches, and every target when the harness changes | 120 s | A crash, leak, timeout or out-of-memory fails the job and uploads the reproducer as an artefact |
-| Daily schedule, or manual dispatch | Every target, or the ones named in the dispatch input | 600 s, or the dispatch input | Merges new inputs into the cached corpus, prunes it, reports coverage for each parser module and opens an issue for each new finding |
+| Daily schedule | Every target | 600 s | Merges new inputs into the cached corpus, prunes it, reports coverage for each parser module and opens an issue for each new finding |
+| Manual dispatch, including the [release checks](../../docs/process.md#branches-and-tiers) | Every target, or the ones named in the dispatch input | 600 s, or the dispatch input | Fuzzes and reports as the schedule does; only a run on `main` saves the corpus |
 
 The time for each target is an initial value to calibrate against the runner cost. The job summary lists the executions
 and corpus size of every target and a coverage table: for each parser module, how many of its files the run reached and
@@ -376,10 +378,9 @@ them. Modules with a `fuzz_build_gap` are listed as known gaps instead of failin
 
 [`test/fuzz/seeded`](seeded/proofs.json) holds patches that plant a known bug in a parser, each with the target that must
 find it. [`tools/ci/fuzz_seeded_proof.py`](../../tools/ci/fuzz_seeded_proof.py) applies each patch, selects targets
-from the patched files exactly as a pull request run does, rebuilds them, fuzzes for 120 s from an empty corpus and then
+from the patched files exactly as code-change selection does, rebuilds them, fuzzes for 120 s from an empty corpus and then
 reverts the patch. The job fails when the selection misses the target or the run does not report the expected finding.
-The proof runs on the daily schedule, on manual dispatch and on any change to the paths in
-[`fuzz_seeded_paths.txt`](../../tools/ci/fuzz_seeded_paths.txt). A seeded patch must not need more than a few seconds of
+The proof runs on every run of the workflow. A seeded patch must not need more than a few seconds of
 fuzzing, so that a pass shows that code-change selection and reporting work rather than depending on luck.
 
 `findings.json` gives each finding a `stage`: `fuzz` when libFuzzer reported it while fuzzing, and `prune` when the
