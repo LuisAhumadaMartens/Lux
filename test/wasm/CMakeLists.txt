@@ -27,6 +27,8 @@ lux_add_test(TARGET umbra_wasm_smoke_test
   TEST_PREFIX "umbra_wasm_smoke_test."
   LABELS unit)
 
+add_subdirectory(umbra)
+
 find_program(LUX_NODE_EXECUTABLE NAMES node REQUIRED)
 lux_add_test(NAME web_ui_icon_assets_test
   COMMAND "${LUX_NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/check_web_icon_assets.mjs"

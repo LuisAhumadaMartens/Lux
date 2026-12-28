@@ -116,6 +116,7 @@ inline constexpr uint32_t kIdPrimaries = 0x55BB;
 inline constexpr uint32_t kIdAudio = 0xE1;
 inline constexpr uint32_t kIdSamplingFrequency = 0xB5;
 inline constexpr uint32_t kIdChannels = 0x9F;
+inline constexpr uint32_t kIdBitDepth = 0x6264;
 inline constexpr uint32_t kIdContentEncodings = 0x6D80;
 inline constexpr uint32_t kIdContentEncoding = 0x6240;
 inline constexpr uint32_t kIdContentEncodingScope = 0x5032;
