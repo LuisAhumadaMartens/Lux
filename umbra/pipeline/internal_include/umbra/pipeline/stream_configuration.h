@@ -1,6 +1,8 @@
 #ifndef UMBRA_PIPELINE_STREAM_CONFIGURATION_H_
 #define UMBRA_PIPELINE_STREAM_CONFIGURATION_H_
 
+#include <string>
+
 #include "penumbra/interface/player.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
@@ -13,7 +15,7 @@ namespace umbra::pipeline {
                                                  const penumbra::StreamInfo& b);
 [[nodiscard]] penumbra::OutputMode SampleOutputMode(
     const penumbra::CapabilityProvider* capabilities,
-    const penumbra::StreamInfo& stream);
+    const penumbra::StreamInfo& stream, std::string mime_type = {});
 
 }
 

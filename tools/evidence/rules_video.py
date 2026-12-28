@@ -286,6 +286,13 @@ def _target_painted_before_seeked(video, seek, frames, first):
     return None
 
 
+def _painted_before_seeked(video, seek, frames):
+    painted = _presented_after(frames, seek.ticket, None)
+    if not painted or _check_seek(video, seek, painted[0], frames) is not None:
+        return []
+    return painted
+
+
 def first_frame_after_seek(log, expectation):
     seeks = sorted(log.of_kind("seek"), key=lambda record: record.time)
     if not seeks:
@@ -318,6 +325,9 @@ def first_frame_after_seek(log, expectation):
                               expectation.allow.old_frames_after_seeked)
             counted = counted[old:]
             skipped += old
+        if (not counted and seeked is not None
+                and seeked[seek.line] is not None):
+            counted = _painted_before_seeked(video, seek, frames)
         first = counted[0] if counted else None
         if first is None:
             if position == len(seeks) - 1:

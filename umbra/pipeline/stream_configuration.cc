@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <optional>
+#include <string>
+#include <utility>
 #include <variant>
 
 #include "penumbra/interface/player.h"
@@ -67,14 +69,14 @@ bool ContinuousStreamConfiguration(const penumbra::StreamInfo& a,
 
 penumbra::OutputMode SampleOutputMode(
     const penumbra::CapabilityProvider* capabilities,
-    const penumbra::StreamInfo& stream) {
+    const penumbra::StreamInfo& stream, std::string mime_type) {
   if (capabilities == nullptr ||
       stream.type() != penumbra::StreamType::kVideo) {
     return penumbra::OutputMode::kTexture;
   }
   const auto answer =
       capabilities->QueryDecoding({.stream = stream,
-                                   .mime_type = {},
+                                   .mime_type = std::move(mime_type),
                                    .key_system = {},
                                    .encryption_scheme = std::nullopt,
                                    .hdr_format = {},

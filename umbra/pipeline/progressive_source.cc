@@ -33,6 +33,7 @@
 #include "umbra/base/url_redactor.h"
 #include "umbra/demux/demuxer.h"
 #include "umbra/demux/progressive_demuxer_registry.h"
+#include "umbra/observability/log.h"
 #include "umbra/observability/trace.h"
 #include "umbra/pipeline/open_rejection.h"
 #include "umbra/pipeline/sample_source.h"
@@ -82,6 +83,16 @@ base::ErrorDetail ErrorFor(const absl::Status& status) {
           entry->retryable,
           {{"status", std::string(absl::StatusCodeToString(status.code()))}},
           nullptr};
+}
+
+std::string CapabilityMimeType(const penumbra::StreamInfo& stream) {
+  std::string_view media_type = "audio/mp4";
+  if (stream.type() == penumbra::StreamType::kVideo) {
+    media_type = "video/mp4";
+  } else if (stream.codec == penumbra::CodecId::kMp3) {
+    media_type = "audio/mpeg";
+  }
+  return absl::StrCat(media_type, "; codecs=\"", stream.codec_string, "\"");
 }
 
 class StreamOutput final : public demux::DemuxerOutput {
@@ -217,6 +228,11 @@ class ProgressiveSource::Impl final
       return;
     }
     demuxer_ = std::move(*created);
+    if (capabilities_ != nullptr) {
+      demuxer_->SetStreamAdmission([this](const penumbra::StreamInfo& stream) {
+        return PortDecodes(stream);
+      });
+    }
     demuxer_->SetSourceInfo(data_source_->Info().size,
                             data_source_->Info().seekable);
     if (result->type == source::SourceType::kMp4) {
@@ -235,6 +251,7 @@ class ProgressiveSource::Impl final
       video_track_id_.reset();
       audio_input_.reset();
       video_input_.reset();
+      SkipUndecodable(streams);
     }
     text_streams_.clear();
     if (text_observer_ != nullptr) {
@@ -243,6 +260,9 @@ class ProgressiveSource::Impl final
     for (penumbra::StreamInfo& stream : streams) {
       if (stream.type() == penumbra::StreamType::kText) {
         text_streams_.emplace(stream.track_id, stream);
+        continue;
+      }
+      if (skipped_tracks_.contains(stream.track_id)) {
         continue;
       }
       if (!opened_) {
@@ -287,8 +307,8 @@ class ProgressiveSource::Impl final
     }
     if (first) {
       track_ids_.push_back(stream.track_id);
-      const penumbra::OutputMode output_mode =
-          SampleOutputMode(capabilities_.get(), stream);
+      const penumbra::OutputMode output_mode = SampleOutputMode(
+          capabilities_.get(), stream, CapabilityMimeType(stream));
       stream_configs_.push_back({.info = stream,
                                  .encryption_scheme = std::nullopt,
                                  .output_mode = output_mode});
@@ -339,6 +359,9 @@ class ProgressiveSource::Impl final
       if (!scan_.has_value() && Admit(input, time, sample.key_frame)) {
         text_observer_->OnTextSample(text_stream->second, std::move(sample));
       }
+      return;
+    }
+    if (skipped_tracks_.contains(input)) {
       return;
     }
     if (sample.config_change != nullptr) {
@@ -410,21 +433,48 @@ class ProgressiveSource::Impl final
     return std::nullopt;
   }
 
+  void SkipUndecodable(const std::vector<penumbra::StreamInfo>& streams) {
+    skipped_tracks_.clear();
+    const auto decodable = [this](const penumbra::StreamInfo& stream) {
+      return stream.type() != penumbra::StreamType::kText &&
+             PortDecodes(stream);
+    };
+    const bool any_decodable = std::ranges::any_of(streams, decodable);
+    for (const penumbra::StreamInfo& stream : streams) {
+      if (!any_decodable || stream.type() == penumbra::StreamType::kText ||
+          decodable(stream)) {
+        continue;
+      }
+      skipped_tracks_.insert(stream.track_id);
+      LUX_LOG(kDecode, kWarning)
+              .Field("track", stream.track_id)
+              .Field("type", penumbra::StreamTypeName(stream.type()))
+              .Field("codec", penumbra::CodecName(stream.codec))
+              .Field("codec_string", stream.codec_string)
+          << "skipping a track this device cannot decode";
+    }
+  }
+
+  bool PortDecodes(const penumbra::StreamInfo& stream) const {
+    if (capabilities_ == nullptr) {
+      return true;
+    }
+    penumbra::CapabilityRequest request;
+    request.stream = stream;
+    request.mime_type = CapabilityMimeType(stream);
+    const auto answer = capabilities_->QueryDecoding(request);
+    return !answer.ok() || answer->supported;
+  }
+
   bool Decodes(uint32_t input, uint32_t playing) const {
     const auto candidate = configurations_.find(input);
     const auto current = configurations_.find(playing);
-    if (capabilities_ == nullptr || candidate == configurations_.end() ||
+    if (candidate == configurations_.end() ||
         current == configurations_.end() ||
         candidate->second->codec == current->second->codec) {
       return true;
     }
-    penumbra::CapabilityRequest request;
-    request.stream = *candidate->second;
-    request.mime_type =
-        candidate->second->type() == penumbra::StreamType::kVideo ? "video/mp4"
-                                                                  : "audio/mp4";
-    const auto answer = capabilities_->QueryDecoding(request);
-    return !answer.ok() || answer->supported;
+    return PortDecodes(*candidate->second);
   }
 
   bool CanRefetch() const {
@@ -448,7 +498,8 @@ class ProgressiveSource::Impl final
       return false;
     }
     const penumbra::OutputMode output_mode =
-        SampleOutputMode(capabilities_.get(), *current->second);
+        SampleOutputMode(capabilities_.get(), *current->second,
+                         CapabilityMimeType(*current->second));
     const auto answer =
         capabilities_->CanChangeType({.info = *current->second,
                                       .encryption_scheme = std::nullopt,
@@ -614,6 +665,7 @@ class ProgressiveSource::Impl final
       return;
     }
     complete_sample_end_ = std::max(complete_sample_end_, end);
+    run_end_ = std::max(run_end_.value_or(end), end);
     if (count_for_duration) {
       sample_end_ = std::max(sample_end_, end);
     }
@@ -733,25 +785,29 @@ class ProgressiveSource::Impl final
     });
   }
 
-  [[nodiscard]] bool ResourceEndsShort(const absl::Status& status) const {
-    if (status.code() != absl::StatusCode::kDataLoss || !opened_ ||
-        sample_end_ <= penumbra::MediaTime::Zero() || !input_end_.has_value()) {
+  [[nodiscard]] bool EndsPlayablePart(const absl::Status& status) const {
+    if (status.code() != absl::StatusCode::kDataLoss || !opened_) {
       return false;
     }
     const std::optional<uint64_t> size = data_source_->Info().size;
-    return !size.has_value() || *input_end_ >= *size;
+    return !input_end_.has_value() || !size.has_value() || *input_end_ >= *size;
   }
 
   void StepFailed(const absl::Status& status) {
-    if (!ResourceEndsShort(status)) {
+    if (!EndsPlayablePart(status)) {
       Reject(status);
       return;
     }
-    const bool cut_found = !scan_.has_value() &&
-                           complete_sample_end_ > penumbra::MediaTime::Zero() &&
-                           !playable_end_.has_value();
+    if (!scan_.has_value() && !run_end_.has_value() && StepBack()) {
+      return;
+    }
+    if (!run_end_.has_value() && sample_end_ <= penumbra::MediaTime::Zero()) {
+      Reject(status);
+      return;
+    }
+    const bool cut_found = !scan_.has_value() && !playable_end_.has_value();
     if (cut_found) {
-      playable_end_ = complete_sample_end_;
+      playable_end_ = run_end_.value_or(complete_sample_end_);
     }
     if (!short_reported_ && !scan_.has_value() && sink_ != nullptr) {
       short_reported_ = true;
@@ -848,12 +904,56 @@ class ProgressiveSource::Impl final
     Pump();
   }
 
-  SeekPoint ResolveSeek(penumbra::MediaTime position, SeekMode mode,
+  bool StepBack() {
+    if (run_start_ <= penumbra::MediaTime::Zero() || !CanRefetch()) {
+      return false;
+    }
+    const auto earlier = seek_map_->SeekPointFor(
+        run_start_ - penumbra::TimeDelta::FromMicroseconds(1));
+    if (!earlier.has_value() || earlier->time >= run_start_) {
+      return false;
+    }
+    if (MoveDemuxer(earlier->time)) {
+      Pump();
+    }
+    return true;
+  }
+
+  [[nodiscard]] penumbra::MediaTime ReadablePosition(
+      penumbra::MediaTime position) const {
+    const std::optional<uint64_t> size = data_source_->Info().size;
+    if (playable_end_.has_value() || !size.has_value() ||
+        seek_map_ == nullptr || !position.is_finite()) {
+      return position;
+    }
+    const auto point = seek_map_->SeekPointFor(position);
+    if (!point.has_value() || point->byte_offset < *size) {
+      return position;
+    }
+    int64_t low = 0;
+    int64_t high = std::min(position, point->time).InMicroseconds();
+    std::optional<penumbra::MediaTime> readable;
+    while (low < high) {
+      const int64_t middle = low + ((high - low) / 2);
+      const auto candidate = seek_map_->SeekPointFor(
+          penumbra::MediaTime::FromMicroseconds(middle));
+      if (candidate.has_value() && candidate->byte_offset < *size) {
+        readable = std::min(candidate->time, position);
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    return readable.value_or(position);
+  }
+
+  SeekPoint ResolveSeek(penumbra::MediaTime requested, SeekMode mode,
                         FastSeekSnap snap) const {
-    if (playable_end_.has_value() && position >= *playable_end_) {
+    if (playable_end_.has_value() && requested >= *playable_end_) {
       return {.presentation_time = *playable_end_,
               .decode_time = *playable_end_};
     }
+    const penumbra::MediaTime position = ReadablePosition(requested);
     if (mode == SeekMode::kFast && seek_map_ != nullptr) {
       auto access = seek_map_->VerifiedAccessPointFor(
           position, snap == FastSeekSnap::kNearest);
@@ -951,6 +1051,8 @@ class ProgressiveSource::Impl final
       read_->Cancel();
       read_.reset();
     }
+    run_start_ = point->time;
+    run_end_.reset();
     return true;
   }
 
@@ -1145,10 +1247,13 @@ class ProgressiveSource::Impl final
   std::optional<uint64_t> input_end_;
   penumbra::MediaTime sample_end_ = penumbra::MediaTime::Zero();
   penumbra::MediaTime complete_sample_end_ = penumbra::MediaTime::Zero();
+  penumbra::MediaTime run_start_ = penumbra::MediaTime::Zero();
+  std::optional<penumbra::MediaTime> run_end_;
   bool closed_ = false;
   std::shared_ptr<ProgressiveTextObserver> text_observer_;
   std::shared_ptr<const penumbra::CapabilityProvider> capabilities_;
   std::map<uint32_t, penumbra::StreamInfo> text_streams_;
+  std::set<uint32_t> skipped_tracks_;
 };
 
 absl::StatusOr<std::unique_ptr<ProgressiveSource>> ProgressiveSource::Create(

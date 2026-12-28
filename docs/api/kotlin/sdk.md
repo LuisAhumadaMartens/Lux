@@ -1699,6 +1699,22 @@ Paused.
 
 Waiting for data.
 
+## `core.LuxUiSeverity`
+
+How serious a reported problem is.
+
+## `core.LuxUiSeverity.Recoverable`
+
+The player recovers by itself.
+
+## `core.LuxUiSeverity.Degraded`
+
+Playback continues with something lost.
+
+## `core.LuxUiSeverity.Fatal`
+
+The problem is of a kind that stops playback when it is raised as an error.
+
 ## `core.LuxUiVideoFit`
 
 How the picture fits its box.
@@ -2083,6 +2099,26 @@ The `LUX-` error number.
 
 Whether trying again can help.
 
+## `core.LuxUiWarning`
+
+The warning notice: the latest problem of the current load that did not stop playback.
+
+## `core.LuxUiWarning.code`
+
+The `LUX-` error number.
+
+## `core.LuxUiWarning.severity`
+
+The severity the player reported with the warning, which can differ from the catalogue's severity for the code.
+
+## `core.LuxUiWarning.retryable`
+
+Whether trying again can help.
+
+## `core.LuxUiWarning.sequence`
+
+A number that grows with every warning, so a repeated warning differs from the one already shown.
+
 ## `core.LuxUiAd`
 
 The advertising state.
@@ -2206,3 +2242,7 @@ What fills the bars around the picture.
 ## `core.LuxUiModes.videoFillColor`
 
 Colour of a solid fill, possibly empty.
+
+## `core.LuxUiModes.warning`
+
+The warning to show, or `null` when none stands.
