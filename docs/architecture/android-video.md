@@ -54,9 +54,12 @@ The port passes the clockwise turn from `VideoInfo::rotation` to
 `MediaCodec` applies it when rendering into the surface. Codec configuration and adaptive size limits use the
 stored dimensions. When the angle changes, the port recreates the codec so it can configure the new angle.
 
-The app owns view layout. To size a view for the picture, use the upright display dimensions and account for the
-sample aspect ratio, which `MediaCodec` ignores during surface scaling. Umbra computes the upright dimensions.
-Connecting those dimensions to the Kotlin view layout remains follow-up work.
+The port asks the embedder for no size. `MediaCodec` scales the turned picture to the whole surface and ignores the
+sample aspect ratio, so the view has to have the shape of the upright picture, which is the display width and height
+exchanged for 90 and 270 degrees. Umbra works that shape out ([video rotation](port-contract.md#video-rotation)) and
+the application owns the view ([ADR-0076](../adr/0076-draw-android-video-into-the-application-window.md)). Until
+the shape reaches the Kotlin view (#2284), a view of any other shape shows the picture stretched, as it does for a
+clip that is not rotated.
 
 ## Release timing
 
