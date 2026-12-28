@@ -281,11 +281,21 @@ export interface LuxUiAnnouncementsSection {
 
 export type LuxUiPhase = "idle" | "loading" | "playing" | "paused" | "buffering" | "ended" | "error";
 
+export type LuxUiSeverityName = "recoverable" | "degraded" | "fatal";
+
+export interface LuxUiWarning {
+  readonly code: number;
+  readonly severity: LuxUiSeverityName;
+  readonly retryable: boolean;
+  readonly sequence: number;
+}
+
 export interface LuxUiModesSection {
   readonly version: number;
   readonly phase: LuxUiPhase;
   readonly spinner: boolean;
   readonly error: { readonly code: number; readonly retryable: boolean } | null;
+  readonly warning?: LuxUiWarning | null;
   readonly chrome_visible: boolean;
   readonly ad: {
     readonly active: boolean;

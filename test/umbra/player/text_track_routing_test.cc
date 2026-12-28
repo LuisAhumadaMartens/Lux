@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "absl/strings/escaping.h"
@@ -1092,6 +1093,161 @@ TEST(TextTrackRoutingTest, KeepsEveryCueOfADashWvttSampleInBoxOrder) {
   EXPECT_EQ(CueTexts(track), expected);
   LoadDashWvttSamples(track, samples, timing);
   EXPECT_EQ(CueTexts(track), expected);
+}
+
+namespace {
+
+class WarningCapture {
+ public:
+  [[nodiscard]] std::vector<std::string> Take() {
+    std::vector<std::string> lines;
+    for (const observability::LogRecord& record : sink_->records) {
+      EXPECT_EQ(record.category, observability::Category::kText);
+      EXPECT_EQ(record.level, observability::Level::kWarning);
+      std::string line = record.message;
+      for (const observability::LogField& field : record.fields) {
+        line += " " + field.name + "=";
+        if (const auto* text = std::get_if<std::string>(&field.value)) {
+          line += *text;
+        } else {
+          line += std::to_string(std::get<std::uint64_t>(field.value));
+        }
+      }
+      lines.push_back(std::move(line));
+    }
+    sink_->records.clear();
+    return lines;
+  }
+
+ private:
+  std::shared_ptr<CaptionLogSink> sink_ = std::make_shared<CaptionLogSink>();
+  observability::ScopedLogOutput output_{sink_};
+};
+
+constexpr std::string_view kWebVttWithBadCue =
+    "WEBVTT\n\n"
+    "00:00:01.000 --> 00:00:02.000\nfirst\n\n"
+    "00:00:bad --> 00:00:03.000\nbroken\n\n"
+    "00:00:04.000 --> 00:00:05.000\nlast\n";
+
+std::string TooDeeplyNestedCueText() {
+  std::string text;
+  for (int i = 0; i < 1000; ++i) {
+    text += "<b>";
+  }
+  return text;
+}
+
+}
+
+TEST(TextTrackRoutingTest, LogsWebVttWarningsFromSidecarDocuments) {
+  WarningCapture capture;
+  TextTrack track(TextTrackKind::kSubtitles, "vtt", "en", 65536);
+
+  ASSERT_TRUE(LoadTextTrackPayload(track, kWebVttWithBadCue, "", false));
+
+  EXPECT_EQ(CueTexts(track), (std::vector<std::string>{"first", "last"}));
+  EXPECT_EQ(capture.Take(),
+            (std::vector<std::string>{
+                "WebVTT parser warning line=6 reason=invalid cue timestamp"}));
+}
+
+TEST(TextTrackRoutingTest, LogsWebVttWarningsFromHlsSegments) {
+  WarningCapture capture;
+  TextTrack track(TextTrackKind::kSubtitles, "vtt", "en", 65536);
+
+  ASSERT_TRUE(LoadTextSegmentPayload(track, kWebVttWithBadCue, "", false,
+                                     {.start_seconds = 10.0}));
+
+  EXPECT_EQ(CueTexts(track), (std::vector<std::string>{"first", "last"}));
+  EXPECT_EQ(capture.Take(),
+            (std::vector<std::string>{
+                "WebVTT parser warning line=6 reason=invalid cue timestamp"}));
+}
+
+TEST(TextTrackRoutingTest, LogsNothingForValidWebVtt) {
+  WarningCapture capture;
+  TextTrack track(TextTrackKind::kSubtitles, "vtt", "en", 65536);
+
+  ASSERT_TRUE(LoadTextTrackPayload(
+      track, "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nfirst\n", "", false));
+
+  EXPECT_TRUE(capture.Take().empty());
+}
+
+TEST(TextTrackRoutingTest, LogsWebVttWarningsFromMatroskaBlocks) {
+  WarningCapture capture;
+  TextTrack track(TextTrackKind::kSubtitles, "vtt", "en", 65536);
+  penumbra::StreamInfo stream;
+  stream.codec_string = "webvtt";
+  const auto block = [](std::string_view text) {
+    return TextSample(std::vector<uint8_t>(text.begin(), text.end()));
+  };
+
+  EXPECT_FALSE(LoadTextTrackSample(track, stream, block("no settings line")));
+  ASSERT_TRUE(LoadTextTrackSample(track, stream, block("\n\nkept")));
+
+  EXPECT_EQ(CueTexts(track), (std::vector<std::string>{"kept"}));
+  EXPECT_EQ(capture.Take(),
+            (std::vector<std::string>{
+                "WebVTT parser warning "
+                "reason=block has no identifier and settings lines"}));
+}
+
+TEST(TextTrackRoutingTest, LogsWebVttWarningsFromMp4Samples) {
+  WarningCapture capture;
+  TextTrack track(TextTrackKind::kSubtitles, "wvtt", "en", 65536);
+  penumbra::StreamInfo stream;
+  stream.codec_string = "wvtt";
+  const std::string nested = TooDeeplyNestedCueText();
+
+  ASSERT_TRUE(LoadTextTrackSample(track, stream,
+                                  TextSample(WvttCueSample({nested, "kept"}))));
+
+  EXPECT_EQ(CueTexts(track), (std::vector<std::string>{"kept"}));
+  EXPECT_EQ(capture.Take(),
+            (std::vector<std::string>{"WebVTT parser warning "
+                                      "reason=cue text nesting limit "
+                                      "exceeded"}));
+}
+
+TEST(TextTrackRoutingTest, LogsWebVttWarningsFromDashMp4Samples) {
+  WarningCapture capture;
+  TextTrack track(TextTrackKind::kSubtitles, "wvtt", "en", 65536);
+  const std::string nested = TooDeeplyNestedCueText();
+  const std::vector<penumbra::EncodedSample> samples = {
+      TextSample(WvttCueSample({nested, "kept"}))};
+  DashTextTiming timing;
+  timing.timeline.media_origin = penumbra::MediaTime::FromSeconds(0.0);
+  timing.timeline.presentation_origin = penumbra::MediaTime::FromSeconds(0.0);
+
+  LoadDashWvttSamples(track, samples, timing);
+
+  EXPECT_EQ(CueTexts(track), (std::vector<std::string>{"kept"}));
+  EXPECT_EQ(capture.Take(),
+            (std::vector<std::string>{"WebVTT parser warning "
+                                      "reason=cue text nesting limit "
+                                      "exceeded"}));
+}
+
+TEST(TextTrackRoutingTest, BoundsLoggedWebVttWarningsForEachLoad) {
+  WarningCapture capture;
+  TextTrack track(TextTrackKind::kSubtitles, "vtt", "en", 65536);
+  std::string document = "WEBVTT\n\n";
+  for (int i = 0; i < 20; ++i) {
+    document += "bad --> timing\ntext\n\n";
+  }
+  document += "00:00:01.000 --> 00:00:02.000\nkept\n";
+
+  ASSERT_TRUE(LoadTextTrackPayload(track, document, "", false));
+
+  EXPECT_EQ(CueTexts(track), (std::vector<std::string>{"kept"}));
+  const std::vector<std::string> lines = capture.Take();
+  ASSERT_EQ(lines.size(), 17U);
+  EXPECT_EQ(lines[15],
+            "WebVTT parser warning line=48 reason=invalid cue timestamp");
+  EXPECT_EQ(lines[16],
+            "Further WebVTT parser warnings suppressed suppressed=4");
 }
 
 TEST(TextTrackRoutingTest, BoundsTtmlDocumentsOnEveryPath) {
