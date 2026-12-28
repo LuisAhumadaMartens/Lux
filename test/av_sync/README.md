@@ -171,6 +171,24 @@ diagnostic when FFmpeg or an SDL GPU backend is unavailable.
 The CI workflows pass `--require-gpu` so GPU availability is a hard requirement
 there; their existing capture runs use the default rate.
 
+`av_sync_capture_integration_sample_rates` plays two MP4 clips at 1.0x with
+identical flash and beep schedules following a one-second lead-in. The lead-in
+lets the presenter draw its first frames before the first marker. The control
+has 48 kHz audio.
+The other clip has 44.1 kHz audio, and the runner's `--output-48khz` option
+sets the desktop converter, audio ring and capture sink to 48 kHz in both
+runs. Each capture must contain all twelve marker pairs and meet the ADR-0024
+bounds, including steady state.
+
+The comparison reports the resampled steady-state median signed offset minus
+the control median. Its uncertainty bound includes one 10 ms RMS detection
+window for the difference between the two onset bins and 1 ms of reported
+calibration uncertainty from each run, for 12 ms in total. A larger shift
+fails the comparison even when both captures individually pass ADR-0024.
+Use `capture_integration.py --compare-sample-rates --output-dir <directory>`
+with the runner and analyser paths to retain both captures, their reports and
+`comparison.json`.
+
 The capture metadata records the cost of the offscreen presenter. It polls the
 player's clock at 2 ms intervals and submits GPU work only when a new frame is
 due. `presenter_iterations` counts the polls that slept.

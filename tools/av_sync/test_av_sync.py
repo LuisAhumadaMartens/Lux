@@ -38,6 +38,18 @@ def capture(offset_ms, drift_ppm=0.0, count=120):
 
 
 class AvSyncTest(unittest.TestCase):
+    def test_marker_lead_in_applies_to_audio_and_video(self):
+        with mock.patch.object(generate_clip.subprocess, "run",
+                               return_value=subprocess.CompletedProcess([], 0)) as run:
+            result = generate_clip.main([
+                "capture.mp4", "--container", "mp4", "--fps", "25",
+                "--sample-rate", "44100", "--duration", "13", "--marker-lead-in", "1",
+            ])
+        self.assertEqual(result, 0)
+        inputs = run.call_args.args[0]
+        self.assertTrue(any("enable='gte(t,1)*lt(" in value for value in inputs))
+        self.assertTrue(any("aevalsrc=exprs='if(gte(t\\,1)*lt(" in value for value in inputs))
+
     def test_hls_clip_uses_independent_transport_stream_segments_and_a_vod_playlist(self):
         with mock.patch.object(generate_clip.subprocess, "run",
                                return_value=subprocess.CompletedProcess([], 0)) as run:

@@ -119,7 +119,10 @@ These rules bind the reference player, which implements them (see [media clock](
   `clock_running` says, and forwards a decoder's grant only while the stream is in `grantable`.
 - Decoded output that does not fit the frame queue or the audio ring waits in a staging list on the
   control sequence and moves when the sink has made room. Nothing ahead of the clock is dropped.
-- Frames before the seek position are discarded on arrival and do not count towards a level.
+- Frames before the seek position are discarded on arrival and do not count towards a level. The last of them is
+  held back while the next frame starts after the position: when the gap between the two is shorter than the held
+  frame's duration, as it is in a WebM file whose millisecond timestamps leave 1 ms between frames, the held frame
+  is kept with its duration stretched to the next frame, so it holds the position.
 - The frame queue releases a frame the moment it leaves: when the sink takes it, when a newer due frame passes it
   over, when the clock expires it and when a generation change clears the queue. The scratch list that selection
   uses holds no frame once `TakeDueFrame` returns. The queue guards its slots with a short mutex, because the

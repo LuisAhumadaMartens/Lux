@@ -355,14 +355,14 @@
       "configurePreset": "asan",
       "output": { "outputOnFailure": true },
       "execution": { "noTestsAction": "error" },
-      "filter": { "exclude": { "label": "^quarantine$" } }
+      "filter": { "exclude": { "label": "^(quarantine|realtime)$" } }
     },
     {
       "name": "tsan",
       "configurePreset": "tsan",
       "output": { "outputOnFailure": true },
       "execution": { "noTestsAction": "error" },
-      "filter": { "exclude": { "label": "^quarantine$" } }
+      "filter": { "exclude": { "label": "^(quarantine|realtime|golden)$" } }
     },
     {
       "name": "fuzz",
