@@ -1255,20 +1255,20 @@ WvttSampleEntry ReadWvttSampleEntry(std::string_view boxes) {
   return entry;
 }
 
-void KeyWvttCue(const WvttCueBox& box, uint64_t source_label,
+void KeyWvttCue(const WvttCueBox& box, const std::string& description_key,
                 std::map<uint64_t, uint32_t>* occurrences, TextCue* cue,
                 std::map<uint64_t, uint64_t>* split_keys) {
-  const uint64_t contents =
-      StableHash(box.identifier + '\n' + box.settings + '\n' + box.payload);
+  const uint64_t contents = StableHash(
+      description_key + '\n' + std::to_string(StableHash(box.identifier)) +
+      '\n' + std::to_string(StableHash(box.settings)) + '\n' +
+      std::to_string(StableHash(box.payload)) + '\n' + box.source_id);
   const std::string fields = std::to_string(contents) + '\n' +
                              std::to_string(cue->start_time) + '\n' +
                              std::to_string(cue->end_time);
   const uint32_t occurrence = (*occurrences)[StableHash(fields)]++;
   cue->id = StableHash(fields + '\n' + std::to_string(occurrence));
   if (!box.source_id.empty()) {
-    split_keys->emplace(cue->id, StableHash(std::to_string(contents) + '\n' +
-                                            std::to_string(source_label) +
-                                            '\n' + box.source_id));
+    split_keys->emplace(cue->id, contents);
   }
 }
 
@@ -1296,6 +1296,17 @@ std::string NormalisePayload(std::string_view bytes) {
     text.pop_back();
   }
   return text;
+}
+
+bool HasOverlongLine(std::string_view payload, size_t limit) {
+  while (payload.size() > limit) {
+    const size_t newline = payload.find('\n');
+    if (newline > limit) {
+      return true;
+    }
+    payload.remove_prefix(newline + 1);
+  }
+  return false;
 }
 
 }
@@ -1377,7 +1388,9 @@ WebVttResult WebVttParser::ParseWvttSample(std::string_view bytes,
   Impl& impl = *parser.impl_;
   const WvttSampleEntry entry = ReadWvttSampleEntry(sample_entry);
   impl.ReadWvttHeader(entry.header);
-  const uint64_t source_label = StableHash(entry.source_label);
+  const std::string description_key =
+      std::to_string(StableHash(entry.header)) + '\n' +
+      std::to_string(StableHash(entry.source_label));
   std::map<uint64_t, uint32_t> occurrences;
   size_t offset = 0;
   while (offset < bytes.size()) {
@@ -1405,10 +1418,12 @@ WebVttResult WebVttParser::ParseWvttSample(std::string_view bytes,
         TextCue parsed;
         parsed.start_time = start_time;
         parsed.end_time = end_time;
-        if (cue.settings.size() > impl.options.max_line_bytes) {
+        if (cue.identifier.size() > impl.options.max_line_bytes ||
+            cue.settings.size() > impl.options.max_line_bytes ||
+            HasOverlongLine(payload, impl.options.max_line_bytes)) {
           result.warnings.push_back({0, "line exceeds configured limit"});
         } else if (impl.CompleteCue(cue.settings, payload, 0, &parsed)) {
-          KeyWvttCue(cue, source_label, &occurrences, &parsed,
+          KeyWvttCue(cue, description_key, &occurrences, &parsed,
                      &result.split_keys);
           result.cues.push_back(std::move(parsed));
         }

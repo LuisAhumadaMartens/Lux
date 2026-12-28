@@ -25,6 +25,7 @@ using demux::test::Bytes;
 using demux::test::Concat;
 using demux::test::Writer;
 
+constexpr std::string_view kSourceLabel = "urn:lux:test:captions";
 constexpr std::string_view kHeader =
     "WEBVTT\n"
     "\n"
@@ -37,7 +38,7 @@ constexpr std::string_view kHeader =
     "lines:3\n"
     "regionanchor:0%,100%\n"
     "viewportanchor:10%,90%\n"
-    "scroll:up\n";
+    "scroll:up";
 
 struct AuthoredCue {
   std::string_view identifier;
@@ -82,6 +83,7 @@ constexpr AuthoredCue kOverlapping{.identifier = "overlapping",
 
 std::string Sidecar() {
   std::string document(kHeader);
+  document += '\n';
   for (const AuthoredCue& cue :
        {kStyled, kVoiced, kRegional, kVertical, kLong, kOverlapping}) {
     document += "\n";
@@ -183,7 +185,7 @@ std::vector<TextCue> SidecarCues() {
 }
 
 penumbra::StreamInfo WvttStream(std::string_view header = kHeader,
-                                std::string_view source_label = {}) {
+                                std::string_view source_label = kSourceLabel) {
   std::vector<Bytes> boxes = {TextBox("vttC", header)};
   if (!source_label.empty()) {
     boxes.push_back(TextBox("vlab", source_label));
@@ -196,7 +198,8 @@ penumbra::StreamInfo WvttStream(std::string_view header = kHeader,
 }
 
 std::shared_ptr<const penumbra::StreamInfo> Description(
-    std::string_view header = kHeader, std::string_view source_label = {}) {
+    std::string_view header = kHeader,
+    std::string_view source_label = kSourceLabel) {
   return std::make_shared<const penumbra::StreamInfo>(
       WvttStream(header, source_label));
 }
@@ -306,7 +309,7 @@ TEST(WebVttDashSampleTest, KeepsEachSamplesOwnDefinitionsWithinOneBatch) {
       .period_end = penumbra::MediaTime::Infinite()};
   std::vector<penumbra::EncodedSample> segment = {
       Sample(CueBox(kRegional), 1000, 2000),
-      Sample(CueBox(kVertical), 2000, 3000)};
+      Sample(CueBox(kRegional), 2000, 3000)};
   segment.front().config_change = Description();
   segment.back().config_change = Description("WEBVTT\n");
   LoadDashWvttSamples(track, segment, timing);
@@ -329,7 +332,7 @@ TEST(WebVttSampleDescriptionTest, KeepsUsingAChangedProgressiveDescription) {
   AuthoredCue later = kRegional;
   later.payload = "still regional";
   const std::vector<TextCue> cues = DecodeMp4WebVttSamples(
-      Container::kProgressiveMp4, "WEBVTT\n",
+      Container::kProgressiveMp4, "WEBVTT", kSourceLabel,
       {{.data = CueBox(kRegional), .duration_milliseconds = 1000},
        {.data = CueBox(kVoiced),
         .duration_milliseconds = 1000,
@@ -337,7 +340,7 @@ TEST(WebVttSampleDescriptionTest, KeepsUsingAChangedProgressiveDescription) {
        {.data = CueBox(later),
         .duration_milliseconds = 1000,
         .description = 2}},
-      {demux::test::WvttSampleEntry(kHeader)});
+      {demux::test::WvttSampleEntry(kHeader, kSourceLabel)});
   ASSERT_EQ(cues.size(), 3U);
   EXPECT_FALSE(cues[0].has_region_box);
   EXPECT_TRUE(cues[1].runs.front().has_foreground_color);
@@ -380,7 +383,7 @@ class WebVttMp4SidecarTest : public ::testing::TestWithParam<Container> {};
 TEST_P(WebVttMp4SidecarTest, YieldsTheSameCuesAsTheSidecar) {
   const std::vector<TextCue> sidecar = SidecarCues();
   const std::vector<TextCue> mp4 =
-      DecodeMp4WebVttSamples(GetParam(), kHeader, Samples());
+      DecodeMp4WebVttSamples(GetParam(), kHeader, kSourceLabel, Samples());
   ASSERT_EQ(sidecar.size(), 6U);
   ASSERT_EQ(mp4.size(), sidecar.size());
   ASSERT_EQ(sidecar[1].runs.front().text, "Loud");

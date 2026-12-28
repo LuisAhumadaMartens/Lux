@@ -265,7 +265,7 @@ Bytes SampleEntry(const TrackSpec& track) {
     return Box("mp4a", QuickTimeAacSampleEntryPayload());
   }
   if (track.codec == TestCodec::kWvtt) {
-    return WvttSampleEntry(track.wvtt_header);
+    return WvttSampleEntry("WEBVTT");
   }
   if (track.codec == TestCodec::kStpp) {
     Writer entry;

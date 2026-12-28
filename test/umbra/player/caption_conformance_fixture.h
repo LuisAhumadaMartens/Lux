@@ -32,7 +32,7 @@ std::map<std::string, std::vector<TextCue>> DecodeScriptedCaptions(
 std::map<std::string, std::vector<TextCue>> DecodeMp4WebVtt(
     Container container);
 std::vector<TextCue> DecodeMp4WebVttSamples(
-    Container container, std::string_view header,
+    Container container, std::string_view header, std::string_view source_label,
     const std::vector<WvttSample>& samples,
     const std::vector<std::vector<std::uint8_t>>& more_descriptions = {});
 std::vector<TextCue> DecodeHlsWebVtt(std::string_view segment);

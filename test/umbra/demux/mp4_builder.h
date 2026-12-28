@@ -91,7 +91,6 @@ struct TrackSpec {
   bool stz2 = false;
   std::map<size_t, Bytes> data_override;
   std::vector<Bytes> extra_video_boxes;
-  std::string wvtt_header = "WEBVTT\n";
   Bytes sample_entry;
   uint32_t constant_sample_size = 0;
   bool quicktime_data_handler = false;
