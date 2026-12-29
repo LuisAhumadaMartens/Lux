@@ -7,6 +7,7 @@ import android.app.Instrumentation;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import cat.lux.LuxEventType;
+import cat.lux.testing.LuxMediaServer;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
