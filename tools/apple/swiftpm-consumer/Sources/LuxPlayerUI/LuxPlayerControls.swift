@@ -70,14 +70,13 @@ struct LuxPlayerControlsBody: View {
             }
         }
         .onChange(of: theme.context, initial: true) {
-            model.reportThemeContext(theme.context.uiContexts)
+            reportDisplay()
         }
         .onChange(of: ObjectIdentifier(model)) {
-            model.reportThemeContext(theme.context.uiContexts)
-            reportGamut()
+            reportDisplay()
         }
-        .onChange(of: displayGamut, initial: true) {
-            reportGamut()
+        .onChange(of: displayGamut) {
+            reportDisplay()
         }
         .onChange(of: model.viewModel.announcements.queue.last?.sequence) {
             announceLatest()
@@ -141,8 +140,8 @@ struct LuxPlayerControlsBody: View {
         .modifier(LuxUIRemoteCommands(remote: remote))
     }
 
-    private func reportGamut() {
-        model.report(gamut: displayGamut == .P3 ? .displayP3 : .srgb)
+    private func reportDisplay() {
+        model.reportDisplay(contexts: theme.context.uiContexts, gamut: displayGamut == .P3 ? .displayP3 : .srgb)
     }
 
     private func mirrorFocus() {

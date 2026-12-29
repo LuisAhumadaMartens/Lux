@@ -88,8 +88,8 @@ public final class LuxUIModel {
         drainEffects()
     }
 
-    func reportThemeContext(_ contexts: LuxUIContexts) {
-        try? ui.reportContexts(contexts)
+    func reportDisplay(contexts: LuxUIContexts, gamut: LuxUIGamut) {
+        try? ui.report(contexts: contexts, gamut: gamut)
         drainEffects()
     }
 
