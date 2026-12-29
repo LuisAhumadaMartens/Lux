@@ -864,8 +864,9 @@ Each cue has:
 | `fade_in_us`, `fade_out_us` | Fade durations, 0 when none |
 | `line_height` | 0 for the renderer's normal line height. Otherwise the line pitch in the units of `font_size_basis_height`, which is then not 0, so a renderer scales it as it scales run sizes. TTML cues take it from `tts:lineHeight` |
 | `font_size_basis_height` | 0 when every run `font_size` is in CSS pixels. Otherwise the height of the video rectangle, in the units of `font_size`, so a renderer scales each run size by the height of the video rectangle divided by this value. TTML cues use 100 (percentages of the frame height) |
-| `runs` | The styled runs: `{text, voice, language, classes, bold, italic, underline, font_family, font_size, colour, background}`, where `font_size` is in CSS pixels, or in the cue's `font_size_basis_height` units when that is not 0, or 0 for the default, `colour` is `#rrggbbaa` or `null`, and `background` is the author's `#rrggbbaa` run background or `null` when the author set none |
+| `runs` | The styled runs: `{text, voice, language, classes, bold, italic, underline, font_family, font_size, colour, background}`, where `font_size` is in CSS pixels, or in the cue's `font_size_basis_height` units when that is not 0, or 0 for the default, `colour` is `#rrggbbaa` or `null`, and `background` is the author's `#rrggbbaa` run background or `null` when the author set none. A run with an emphasis mark also has `emphasis`: `{style, symbol, position, colour}`, where `style` is `auto`, `filled` or `open`, `symbol` is `circle`, `dot` or `sesame`, `position` is `outside`, `before` or `after`, and `colour` is `#rrggbbaa`, or `null` for the text colour |
 | `ruby` | The ruby annotation or `null` |
+| `shear` | Present only when not 0: the slant of the block from `tts:shear`, a percentage from -100 to 100 |
 
 For WebVTT, the frame serialises the engine's `TextCue::id`. A sidecar track assigns these IDs in cue read order.
 The [caption guide](../guides/text-and-captions.md#webvtt-in-mp4) lists the ID rules for other WebVTT sources.

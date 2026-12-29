@@ -382,6 +382,66 @@ void WritePreferences(ui::JsonWriter& out,
   out.End('}');
 }
 
+const char* EmphasisStyleName(player::TextEmphasisStyle style) {
+  switch (style) {
+    case player::TextEmphasisStyle::kNone:
+      return "none";
+    case player::TextEmphasisStyle::kAuto:
+      return "auto";
+    case player::TextEmphasisStyle::kFilled:
+      return "filled";
+    case player::TextEmphasisStyle::kOpen:
+      return "open";
+  }
+  return "none";
+}
+
+const char* EmphasisSymbolName(player::TextEmphasisSymbol symbol) {
+  switch (symbol) {
+    case player::TextEmphasisSymbol::kCircle:
+      return "circle";
+    case player::TextEmphasisSymbol::kDot:
+      return "dot";
+    case player::TextEmphasisSymbol::kSesame:
+      return "sesame";
+  }
+  return "circle";
+}
+
+const char* EmphasisPositionName(player::TextEmphasisPosition position) {
+  switch (position) {
+    case player::TextEmphasisPosition::kOutside:
+      return "outside";
+    case player::TextEmphasisPosition::kBefore:
+      return "before";
+    case player::TextEmphasisPosition::kAfter:
+      return "after";
+  }
+  return "outside";
+}
+
+void WriteEmphasis(ui::JsonWriter& out, const player::TextEmphasis& emphasis) {
+  if (emphasis.style == player::TextEmphasisStyle::kNone) {
+    return;
+  }
+  out.Key("emphasis");
+  out.Begin('{');
+  out.Key("style");
+  out.String(EmphasisStyleName(emphasis.style));
+  out.Key("symbol");
+  out.String(EmphasisSymbolName(emphasis.symbol));
+  out.Key("position");
+  out.String(EmphasisPositionName(emphasis.position));
+  out.Key("colour");
+  if (emphasis.has_color) {
+    const std::uint32_t argb = emphasis.color_argb;
+    out.String("#" + Hex(argb & 0xFFFFFFU, 6) + Hex(argb >> 24U, 2));
+  } else {
+    out.Null();
+  }
+  out.End('}');
+}
+
 void WriteRun(ui::JsonWriter& out, const player::StyledTextRun& run) {
   out.Begin('{');
   out.Key("text");
@@ -425,6 +485,7 @@ void WriteRun(ui::JsonWriter& out, const player::StyledTextRun& run) {
   } else {
     out.Null();
   }
+  WriteEmphasis(out, run.emphasis);
   out.End('}');
 }
 
@@ -512,6 +573,10 @@ void WriteCue(ui::JsonWriter& out, const CollectedCue& collected) {
     out.Null();
   } else {
     out.String(cue.ruby_annotation);
+  }
+  if (std::isfinite(cue.shear_percent) && cue.shear_percent != 0.0) {
+    out.Key("shear");
+    out.Double(cue.shear_percent);
   }
   out.End('}');
 }

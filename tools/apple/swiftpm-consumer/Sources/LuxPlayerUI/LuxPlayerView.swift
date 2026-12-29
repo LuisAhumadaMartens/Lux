@@ -12,7 +12,7 @@ public struct LuxPlayerView<AdLayer: View>: UIViewControllerRepresentable {
     private let player: LuxPlayer
     private let model: LuxUIModel
     private let icons: LuxUIIcons?
-    private let density: DesignTokens.Density
+    let density: DesignTokens.Density
     private let overrides: DesignTokens.Overrides
     private let remote: LuxRemoteController?
     private let fullscreenOrientation: LuxFullscreenOrientation
@@ -120,7 +120,8 @@ struct LuxPlayerStage<AdLayer: View>: View {
             Color.black.ignoresSafeArea()
             LuxVideoView(
                 player: player,
-                captionOverrides: overrides
+                captionOverrides: overrides,
+                presentation: model.videoPresentation
             )
             .avoidingCaptionObstacles(occupied.map { $0.offsetBy(dx: -videoBounds.minX, dy: -videoBounds.minY) })
             .presented(

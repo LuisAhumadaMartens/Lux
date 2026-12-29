@@ -9,6 +9,9 @@ export type LuxPreload = 0 | 1 | 2;
 export type LuxAudioTrackKind = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 export type LuxVideoTrackKind = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 export type LuxAssCuePlacement = 0 | 1 | 2;
+export type LuxTextEmphasisStyle = 0 | 1 | 2 | 3;
+export type LuxTextEmphasisSymbol = 0 | 1 | 2;
+export type LuxTextEmphasisPosition = 0 | 1 | 2;
 
 export interface LuxTextCue {
   readonly id: bigint;
@@ -34,6 +37,11 @@ export interface LuxStyledRun {
   readonly backgroundArgb: number;
   readonly hasBackgroundColor: boolean;
   readonly color: string;
+  readonly emphasisStyle?: LuxTextEmphasisStyle;
+  readonly emphasisSymbol?: LuxTextEmphasisSymbol;
+  readonly emphasisPosition?: LuxTextEmphasisPosition;
+  readonly emphasisArgb?: number;
+  readonly hasEmphasisColor?: boolean;
 }
 
 export interface LuxStyledCue {
@@ -60,6 +68,7 @@ export interface LuxStyledCue {
   readonly assPlacement: LuxAssCuePlacement;
   readonly assScriptHeight: number;
   readonly constrainSizeToAnchor: boolean;
+  readonly shearPercent?: number;
 }
 
 export type LuxStyledRunInit = Partial<LuxStyledRun>;
