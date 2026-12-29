@@ -1232,7 +1232,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends nasm autoconf autoconf-archive automake libtool libx11-dev libxext-dev libxrandr-dev libwayland-dev \
-            wayland-protocols libxkbcommon-dev libegl1-mesa-dev
+            wayland-protocols libxkbcommon-dev libegl1-mesa-dev mesa-vulkan-drivers libvulkan1 xvfb xauth
       - name: Bootstrap vcpkg
         run: ../vcpkg/bootstrap-vcpkg.sh -disableMetrics
       - name: Restore the vcpkg binary cache
@@ -1253,6 +1253,20 @@ jobs:
           name: shaders-regenerated
           path: src/build/debug/test/penumbra_desktop/shaders-regenerated
           if-no-files-found: warn
+      - name: Build the desktop renderer tests
+        run: cmake --build --preset debug --target penumbra_desktop_golden_test
+      - name: Check effect coordinates with lavapipe
+        env:
+          LUX_REQUIRE_GPU: "1"
+          SDL_GPU_DRIVER: vulkan
+        run: |
+          VK_DRIVER_FILES="$(dpkg -L mesa-vulkan-drivers | grep -E '/lvp_icd[^/]*[.]json$')"
+          test -f "$VK_DRIVER_FILES"
+          export VK_DRIVER_FILES
+          probe='penumbra_desktop_golden_test.Backends/AmbientEffectGoldenTest.EffectVIncreasesDownThePicture/SdlGpu'
+          report="$RUNNER_TEMP/effect-coordinates.xml"
+          xvfb-run -a ctest --preset debug -R 'AmbientEffectGoldenTest[.]EffectVIncreasesDownThePicture/SdlGpu$' --no-tests=error --output-junit "$report"
+          python3 tools/ci/check_required_ctest_results.py "$report" "$probe"
 
   parser-instructions:
     name: Gate parser instruction counts
@@ -1505,7 +1519,8 @@ jobs:
       run:
         working-directory: src
     steps:
-      - name: Check out Lux
+      - &desktop-checkout
+        name: Check out Lux
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           path: src
@@ -1517,23 +1532,27 @@ jobs:
         run: |
           echo "CC=clang-$LLVM_MAJOR" >> "$GITHUB_ENV"
           echo "CXX=clang++-$LLVM_MAJOR" >> "$GITHUB_ENV"
-      - name: Verify the vcpkg baseline
+      - &desktop-verify-vcpkg
+        name: Verify the vcpkg baseline
         run: test "$(jq -r '."builtin-baseline"' vcpkg.json)" = "9a5dfef5d1a0438a7d24856a85bd60f309d355e9"
-      - name: Check out vcpkg at the baseline
+      - &desktop-checkout-vcpkg
+        name: Check out vcpkg at the baseline
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: microsoft/vcpkg
           ref: 9a5dfef5d1a0438a7d24856a85bd60f309d355e9
           path: vcpkg
           persist-credentials: false
-      - name: Install Linux packages
+      - &desktop-linux-packages
+        name: Install Linux packages
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends nasm autoconf autoconf-archive automake libtool libx11-dev libxext-dev libxrandr-dev libwayland-dev \
             wayland-protocols libxkbcommon-dev libegl1-mesa-dev \
             mesa-vulkan-drivers libvulkan1 xvfb xauth
-      - name: Record the toolchain
+      - &desktop-record-toolchain
+        name: Record the toolchain
         run: |
           mkdir -p "$RUNNER_TEMP/reports/junit"
           {
@@ -1547,9 +1566,11 @@ jobs:
             if [ "$RUNNER_OS" = "Linux" ]; then nasm --version; fi
             echo "runner image ${ImageOS:-unknown} ${ImageVersion:-unknown}"
           } | tee "$RUNNER_TEMP/reports/toolchain.txt"
-      - name: Bootstrap vcpkg
+      - &desktop-bootstrap-vcpkg
+        name: Bootstrap vcpkg
         run: ../vcpkg/bootstrap-vcpkg.sh -disableMetrics
-      - name: Restore the vcpkg binary cache
+      - &desktop-restore-cache
+        name: Restore the vcpkg binary cache
         id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
@@ -1646,67 +1667,6 @@ jobs:
           else
             ctest --preset release -LE "$LUX_CTEST_EXCLUDE" --output-junit "$RUNNER_TEMP/reports/junit/release.xml"
           fi
-      - name: Check playback evidence
-        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && matrix.id != 'linux-clang'
-        env:
-          LUX_ASSET_OFFLINE: "1"
-        run: |
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            sudo apt-get install -y --no-install-recommends ffmpeg
-          elif ! command -v ffmpeg; then
-            brew install ffmpeg
-          fi
-          cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON
-          ctest --preset debug --no-tests=error \
-            -R '^conformance\.(evidence\.|desktop_playback\.(frame-numbered-h264-mp4|stamped-h264-aac-ts|stamped-vp9-opus-webm)\.(file|http|https)$)' \
-            --output-junit "$RUNNER_TEMP/reports/junit/evidence.xml"
-          python3 tools/ci/check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/evidence.xml" \
-            conformance.desktop_playback.stamped-h264-aac-ts.http \
-            conformance.desktop_playback.stamped-h264-aac-ts.https \
-            conformance.desktop_playback.stamped-vp9-opus-webm.http \
-            conformance.desktop_playback.stamped-vp9-opus-webm.https
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            python3 tools/ci/check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/evidence.xml" \
-              conformance.evidence.stamped-ladder-separate-hls-fmp4.manual_quality_switch \
-              conformance.evidence.stamped-ladder-separate-hls-fmp4.manual_quality_switch_near_end \
-              conformance.evidence.stamped-audio-languages-dash.select_audio
-          fi
-      - name: Play FFmpeg multicast MPEG-TS
-        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && matrix.id != 'linux-clang'
-        env:
-          LUX_RUN_FFMPEG_MULTICAST: "1"
-        run: |
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            sudo ip route add 239.255.42.0/24 dev lo src 127.0.0.1
-          else
-            sudo route -n add -net 239.255.42.0/24 -interface lo0
-          fi
-          ctest --preset debug -R '^lux_cli_udp_ffmpeg_multicast$' --no-tests=error \
-            --output-junit "$RUNNER_TEMP/reports/junit/ffmpeg-multicast.xml"
-          python3 tools/ci/check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/ffmpeg-multicast.xml" \
-            lux_cli_udp_ffmpeg_multicast
-      - name: Play full DASH VOD and live period vectors
-        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && matrix.id == 'linux-gcc'
-        env:
-          LUX_ASSET_OFFLINE: "1"
-          LUX_RUN_REMOTE_DASH_PLAYBACK: "1"
-        run: |
-          sudo apt-get install -y --no-install-recommends ffmpeg
-          cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON
-          vod='^conformance\.dash_playback\.dashif-testvector-(segmentbase|segmenttemplate-number|segmenttimeline|multi-period)$'
-          status=0
-          xvfb-run -a ctest --preset debug -R "$vod" --parallel 4 --no-tests=error \
-            --output-junit "$RUNNER_TEMP/reports/junit/dash-vod-playback.xml" || status=$?
-          xvfb-run -a ctest --preset debug -R '^conformance\.dash_playback\.' -E "$vod" --no-tests=error \
-            --output-junit "$RUNNER_TEMP/reports/junit/dash-playback.xml" || status=$?
-          python3 tools/ci/check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/dash-vod-playback.xml" \
-            conformance.dash_playback.dashif-testvector-segmentbase \
-            conformance.dash_playback.dashif-testvector-segmenttemplate-number \
-            conformance.dash_playback.dashif-testvector-segmenttimeline \
-            conformance.dash_playback.dashif-testvector-multi-period
-          python3 tools/ci/check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/dash-playback.xml" \
-            conformance.dash_playback.dashif-testvector-segmenttemplate-number.automatic_switch
-          exit "$status"
       - name: Configure patent-free FFmpeg
         if: matrix.id == 'linux-gcc' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: cmake --preset debug -B build/patent-free -DLUX_FFMPEG_PATENT_DECODERS=OFF
@@ -1779,6 +1739,134 @@ jobs:
           name: coverage-lcov
           path: ${{ runner.temp }}/coverage-lcov
           if-no-files-found: error
+
+  scheduled-playback:
+    name: Scheduled playback (${{ matrix.name }})
+    needs: changes
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.cxx == 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x64 GCC 15
+            id: linux-gcc
+            runner: ubuntu-26.04
+            cc: gcc-15
+            cxx: g++-15
+            triplet: x64-linux
+            developer_dir: ""
+          - name: macOS arm64 Xcode 26.6
+            id: macos-xcode
+            runner: macos-26
+            cc: clang
+            cxx: clang++
+            triplet: arm64-osx
+            developer_dir: /Applications/Xcode_26.6.app/Contents/Developer
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+      DEVELOPER_DIR: ${{ matrix.developer_dir }}
+      LUX_REQUIRE_GPU: ${{ startsWith(matrix.id, 'linux') && '1' || '' }}
+      LUX_TEST_NATIVE_WINDOWS: ${{ startsWith(matrix.id, 'macos') && '1' || '' }}
+      VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,readwrite
+      VCPKG_DISABLE_METRICS: "1"
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - *desktop-checkout
+      - *desktop-verify-vcpkg
+      - *desktop-checkout-vcpkg
+      - *desktop-linux-packages
+      - *desktop-record-toolchain
+      - *desktop-bootstrap-vcpkg
+      - *desktop-restore-cache
+      - name: Install FFmpeg
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          elif ! command -v ffmpeg; then
+            brew install ffmpeg
+          fi
+      - name: Configure playback tests
+        run: cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON
+      - name: Build playback tools
+        id: playback-build
+        run: |
+          targets=(lux-cli)
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            targets+=(desktop_ui_golden_test)
+          fi
+          cmake --build --preset debug --target "${targets[@]}"
+      - name: Check playback evidence
+        if: ${{ !cancelled() && steps.playback-build.outcome == 'success' }}
+        env:
+          LUX_ASSET_OFFLINE: "1"
+        run: |
+          ctest --preset debug --no-tests=error \
+            -R '^conformance\.(evidence\.|desktop_playback\.(frame-numbered-h264-mp4|stamped-h264-aac-ts|stamped-vp9-opus-webm)\.(file|http|https)$)' \
+            --output-junit "$RUNNER_TEMP/reports/junit/evidence.xml"
+          python3 tools/ci/check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/evidence.xml" \
+            conformance.desktop_playback.stamped-h264-aac-ts.http \
+            conformance.desktop_playback.stamped-h264-aac-ts.https \
+            conformance.desktop_playback.stamped-vp9-opus-webm.http \
+            conformance.desktop_playback.stamped-vp9-opus-webm.https
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            python3 tools/ci/check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/evidence.xml" \
+              conformance.evidence.stamped-ladder-separate-hls-fmp4.manual_quality_switch \
+              conformance.evidence.stamped-ladder-separate-hls-fmp4.manual_quality_switch_near_end \
+              conformance.evidence.stamped-audio-languages-dash.select_audio
+          fi
+      - name: Play FFmpeg multicast MPEG-TS
+        if: ${{ !cancelled() && steps.playback-build.outcome == 'success' }}
+        env:
+          LUX_RUN_FFMPEG_MULTICAST: "1"
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            sudo ip route add 239.255.42.0/24 dev lo src 127.0.0.1
+          else
+            sudo route -n add -net 239.255.42.0/24 -interface lo0
+          fi
+          ctest --preset debug -R '^lux_cli_udp_ffmpeg_multicast$' --no-tests=error \
+            --output-junit "$RUNNER_TEMP/reports/junit/ffmpeg-multicast.xml"
+          python3 tools/ci/check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/ffmpeg-multicast.xml" \
+            lux_cli_udp_ffmpeg_multicast
+      - name: Play full DASH VOD and live period vectors
+        if: ${{ !cancelled() && steps.playback-build.outcome == 'success' && matrix.id == 'linux-gcc' }}
+        env:
+          LUX_ASSET_OFFLINE: "1"
+          LUX_RUN_REMOTE_DASH_PLAYBACK: "1"
+        run: |
+          vod='^conformance\.dash_playback\.dashif-testvector-(segmentbase|segmenttemplate-number|segmenttimeline|multi-period)$'
+          status=0
+          xvfb-run -a ctest --preset debug -R "$vod" --parallel 4 --no-tests=error \
+            --output-junit "$RUNNER_TEMP/reports/junit/dash-vod-playback.xml" || status=$?
+          xvfb-run -a ctest --preset debug -R '^conformance\.dash_playback\.' -E "$vod" --no-tests=error \
+            --output-junit "$RUNNER_TEMP/reports/junit/dash-playback.xml" || status=$?
+          python3 tools/ci/check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/dash-vod-playback.xml" \
+            conformance.dash_playback.dashif-testvector-segmentbase \
+            conformance.dash_playback.dashif-testvector-segmenttemplate-number \
+            conformance.dash_playback.dashif-testvector-segmenttimeline \
+            conformance.dash_playback.dashif-testvector-multi-period
+          python3 tools/ci/check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/dash-playback.xml" \
+            conformance.dash_playback.dashif-testvector-segmenttemplate-number.automatic_switch
+          exit "$status"
+      - name: Collect playback evidence
+        if: always()
+        run: |
+          if [ -d build/debug/test/conformance/evidence-runs ]; then
+            cp -R build/debug/test/conformance/evidence-runs "$RUNNER_TEMP/reports/"
+          fi
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: playback-reports-${{ matrix.id }}
+          path: ${{ runner.temp }}/reports
+          if-no-files-found: warn
 
   sanitizers:
     name: ${{ matrix.name }}
@@ -2351,6 +2439,7 @@ jobs:
       - format
       - tidy
       - sanitizers
+      - scheduled-playback
       - fuzz
       - windows
       - tokens

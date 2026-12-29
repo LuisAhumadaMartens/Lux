@@ -178,9 +178,12 @@ select the full suite. Each workflow except CodeQL lets its active `main` run fi
 gives every push to `main` its own group and never cancels it, so every merge commit receives a completed analysis.
 Scheduled and manual runs select the full suite and have separate groups for each run. The CI schedule runs
 nightly at 02:13 UTC. A scheduled CodeQL, Apple packages or Android run cancels itself when a push run for the
-same commit is queued or running. A scheduled CI run never does: the desktop job checks playback evidence, plays
-FFmpeg multicast MPEG-TS and plays the DASH VOD and live period vectors only on scheduled and manual runs, so a
-push run does not cover them. A CI workflow test rejects a duplicate check in any workflow that has work only a
+same commit is queued or running. A scheduled CI run stays queued or running when a push covers the same commit.
+The scheduled playback job checks playback evidence, plays FFmpeg multicast MPEG-TS and, on Linux, plays the DASH
+VOD and live period vectors. It builds the playback tools on Linux and macOS in parallel with the full desktop
+build and test jobs, and publishes JUnit and playback evidence in the `playback-reports-*` artefacts.
+Each applicable check runs after the playback tools build, even if another playback check fails.
+A CI workflow test rejects a duplicate check in any workflow that has work only a
 scheduled run performs. CodeQL is the exception to the newest-only queue on `main`: each merge commit has its
 own group, so every merge gets a completed analysis. See the [CI workflow](../.github/workflows/ci.yml).
 
@@ -262,7 +265,7 @@ calibrated thresholds or real-device/output results remain explicit evidence gap
 | **Check C++ formatting** | Runs the pinned `scripts/format --check` over owned sources and prints diffs on failure. |
 | **Check C++ lint and feature policy** | Builds `debug` with pinned Linux Clang, runs clang-tidy over every owned translation unit with `WarningsAsErrors: '*'`, and enforces the ADR-0013 feature policy. |
 | **Build the C++ API reference** | Installs the pinned Doxygen 1.18.0 (checksum-verified download), proves with fixtures that undocumented and stale symbols fail, builds the reference from the installed headers and the `docs/api/cpp/` sidecars with every warning fatal, and uploads the HTML as the `cpp-api-reference` artefact. See [C++ API reference](../CONTRIBUTING.md#c-api-reference). |
-| **Check compiled shaders** | When a change touches the desktop HLSL sources or their generated outputs, `tools/shaders/` or the `sdl3-shadercross` port, configures `debug` on Linux, runs `shader_outputs_match_sources` alone and uploads the `shaders-regenerated` artefact. It runs with or without `full-ci`. |
+| **Check compiled shaders** | When a change touches the desktop HLSL sources or their generated outputs, `tools/shaders/` or the `sdl3-shadercross` port, configures `debug` on Linux, compares the generated shaders with their sources and uploads the `shaders-regenerated` artefact. It also checks the vertical effect coordinates on SDL GPU with lavapipe. It runs with or without `full-ci`. |
 | **Check AI attribution** | On pull requests, fails when a commit has an assistant author or committer identity, a `Co-Authored-By` trailer naming one, or an attribution footer, or when the pull request title or description carries a footer such as "Generated with Claude Code" or a robot emoji ([`tools/ci/check_ai_attribution.py`](../tools/ci/check_ai_attribution.py)). It reads the pull request text from the event, so after editing a description add a label or push a commit to re-run it. The same job rejects an added line that spells the repository `LuisAhumadaMartens/Lux` with a lower-case `l` ([`tools/ci/check_repository_casing.py`](../tools/ci/check_repository_casing.py)); lines already on the base branch are not read. Always contributes to `ci-ok`. |
 | **Validate settings** | Runs the stdlib-only TOML validator, base-revision compatibility checks, validator unit tests and deterministic parser fuzz smoke; always contributes to `ci-ok`. See [`settings/README.md`](../settings/README.md#validation). |
 | **Validate compatibility matrix** | Validates the matrix data, tier rules and evidence for supported cells, runs generator regression tests and checks the generated documentation and release-testing input for drift. See [`tools/compatibility/`](../tools/compatibility/). |

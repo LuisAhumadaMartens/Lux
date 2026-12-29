@@ -203,6 +203,14 @@ case applies the LL-HLS limits on the target latency and on stalls, and it also 
 were requested before FFmpeg had finished them, so whole-segment loading cannot pass as low latency. The requests are
 kept in `origin.jsonl`.
 
+A separate LL-DASH case measures both one-second chunks in one paced video segment. Each chunk has 30 frames,
+which lets the frame-threaded decoder produce the first frame using samples from the same chunk. The local
+origin delays the end of that HTTP response by four seconds after writing the media payload. The check reads
+the chunk boundaries and decode times from the MP4 boxes. It uses the source frame stamps to find each
+chunk's first frame at the headless desktop sink. Every first frame must arrive after the origin sends
+its chunk and before the HTTP response ends. The Live origins artefact contains `chunks.json` with the
+segment name, byte ranges, media times, and monotonic delivery, presentation, and completion times.
+
 The producer draws a frame ID in the existing complementary luma grid and records the host monotonic time
 immediately before sending the frame to FFmpeg. FFmpeg publishes a sliding HLS transport-stream playlist,
 a continuous MPEG transport stream over UDP or RTP, or an FLV stream over RTMP. Lux reads the stamp from the frame
