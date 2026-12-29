@@ -2347,6 +2347,21 @@ class LiveAcceptanceWorkflowTest(unittest.TestCase):
         self.assertEqual(upload["if"], "always()")
         self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/live-acceptance")
 
+    def test_browser_latency_runs_beside_the_desktop_check_and_keeps_its_readings(self):
+        browser = self.workflow["jobs"]["browser"]
+        self.assertEqual(browser["if"], self.job["if"])
+        steps = {step["name"]: step for step in browser["steps"]}
+        play = steps["Hold the LL-DASH target latency in Chromium"]
+        self.assertEqual(play["env"]["LUX_TEST_LIVE_DASH"], "1")
+        self.assertIn("scripts/live-latency.browser.test.mjs", play["run"])
+        upload = steps["Upload browser latency readings"]
+        self.assertEqual(upload["if"], "always()")
+        self.assertIn(play["env"]["LUX_LIVE_LATENCY_REPORT_DIR"], upload["with"]["path"])
+        for path in ("web/**", "penumbra/web/**",
+                     "tools/site/scripts/live-latency.browser.test.mjs"):
+            self.assertIn(path, self.workflow["on"]["pull_request"]["paths"])
+
+
 
 class ScorecardWorkflowTest(unittest.TestCase):
     @classmethod
