@@ -140,7 +140,9 @@ The parser also keeps the `Resync` elements of a Representation, or of its Adapt
 none, as `DashTrackExtension::resyncs`: the SAP type (0 to 6), the interval `dT` converted with the `timescale` of the
 `SegmentTemplate` or `SegmentBase` and the `marker` flag. The adaptive source uses them to start decoding at the
 closest resync point before the start or seek position, as [live DASH](dash-live.md#resync-points) describes, unless
-`dash.ll.resync.enabled` is false. The resync on large drift is not implemented yet and needs the live timeline of #218.
+`dash.ll.resync.enabled` is false. On excessive drift, the player can also restart decoding from a buffered key
+frame at the latest usable signalled point in the live target segment. Presentation starts at the live target. If
+no signalled point can restart all tracks, the player uses the normal seek-to-live path.
 
 ## Statistics
 
