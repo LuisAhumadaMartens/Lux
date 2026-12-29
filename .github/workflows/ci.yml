@@ -1662,6 +1662,7 @@ jobs:
       - name: Configure release
         run: cmake --preset release
       - name: Build release
+        id: desktop_release
         run: cmake --build --preset release
       - name: Collect the lux-theme host tool
         run: |
@@ -1706,6 +1707,14 @@ jobs:
         run: |
           python3 tools/perf/budgets.py check --gate ci --source install-size \
             --results "$RUNNER_TEMP/reports/linux-install-size.json"
+      - name: Check the desktop theme animation budget
+        if: ${{ !cancelled() && steps.desktop_release.outcome == 'success' && matrix.id == 'macos-xcode' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        shell: bash
+        run: |
+          sysctl -n machdep.cpu.brand_string | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 tools/perf/budgets.py check-benchmark bench-theme-animation-morph \
+            --build-dir build/release --output "$RUNNER_TEMP/reports/theme-animation-budget.json" \
+            2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Collect conformance results
         if: always()
         env:
