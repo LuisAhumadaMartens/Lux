@@ -98,3 +98,7 @@ The `penumbra-network-tests` Gradle module under `test/penumbra_android/instrume
 data-source contract tests, and the cleartext, TLS, proxy and network-change cases on emulators, against a server in
 the test process. The `android-emulator` job runs it. On an image that cannot move to another network, the
 network-change case reports itself as skipped.
+
+The system clears a proxy in the process some time after the setting changes. The proxy case therefore ends only when
+a request to a local server succeeds without the proxy on every stack, so the next case never reaches the stopped
+proxy.
