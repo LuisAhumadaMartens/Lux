@@ -165,7 +165,7 @@ function snapshot(isd, defaultFontSize, animated) {
   const lines = [];
   const images = [];
   for (const region of regions) {
-    const origin = style(region, "origin");
+    const origin = style(region, "position") ?? style(region, "origin");
     const extent = style(region, "extent");
     const rectangle = [origin.w, origin.h, extent.w, extent.h]
       .map((length) => ((length.rw + length.rh) * 100).toFixed(6))
