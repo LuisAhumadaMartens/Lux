@@ -1,6 +1,7 @@
 #include "penumbra/web/webcodecs/webcodecs_decoder.h"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
@@ -41,6 +42,11 @@ constexpr std::string_view kSoftwareCandidate = "webcodecs-software";
 constexpr size_t kMaxTimingEntries = 256;
 constexpr size_t kOpusPreSkipLowByte = 10;
 constexpr size_t kOpusPreSkipHighByte = 11;
+constexpr std::array kVideoCodecs{CodecId::kH264, CodecId::kHevc, CodecId::kVp8,
+                                  CodecId::kVp9, CodecId::kAv1};
+constexpr std::array kAudioCodecs{CodecId::kAac,  CodecId::kMp3,
+                                  CodecId::kOpus, CodecId::kVorbis,
+                                  CodecId::kFlac, CodecId::kUnknown};
 
 using EventDetail = std::variant<NeedsData, DecodedVideoFrame,
                                  DecodedAudioBuffer, StateChanged, PortError>;
@@ -72,14 +78,21 @@ DecoderCandidate MakeCandidate(std::string_view name, DecoderKind kind,
   candidate.kind = kind;
   if (type == StreamType::kVideo) {
     candidate.output = DecoderOutput::kGpuSurface;
-    candidate.codecs = {CodecId::kH264, CodecId::kHevc, CodecId::kVp8,
-                        CodecId::kVp9, CodecId::kAv1};
+    candidate.codecs.assign(kVideoCodecs.begin(), kVideoCodecs.end());
   } else {
     candidate.output = DecoderOutput::kCpuBuffer;
-    candidate.codecs = {CodecId::kAac,    CodecId::kMp3,  CodecId::kOpus,
-                        CodecId::kVorbis, CodecId::kFlac, CodecId::kUnknown};
+    candidate.codecs.assign(kAudioCodecs.begin(), kAudioCodecs.end());
   }
   return candidate;
+}
+
+bool DecodesStreamType(const DecoderCandidate& candidate, StreamType type) {
+  const std::span<const CodecId> codecs =
+      type == StreamType::kVideo ? std::span<const CodecId>(kVideoCodecs)
+                                 : std::span<const CodecId>(kAudioCodecs);
+  return candidate.codecs.empty() ||
+         std::ranges::find_first_of(candidate.codecs, codecs) !=
+             candidate.codecs.end();
 }
 
 std::optional<int64_t> MicrosOf(Timestamp timestamp) {
@@ -768,6 +781,10 @@ absl::StatusOr<std::unique_ptr<Decoder>> CreateWebCodecsDecoder(
   if (!acceleration.has_value()) {
     return absl::InvalidArgumentError(
         absl::StrCat("unknown WebCodecs candidate ", candidate.name));
+  }
+  if (!DecodesStreamType(candidate, type)) {
+    return absl::InvalidArgumentError(absl::StrCat(
+        "the candidate ", candidate.name, " decodes another stream type"));
   }
   if (config.encryption_scheme.has_value()) {
     return absl::UnimplementedError(

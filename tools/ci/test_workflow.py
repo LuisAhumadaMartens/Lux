@@ -110,8 +110,7 @@ class WorkflowTest(unittest.TestCase):
         gate = jobs["ci-ok"]
         self.assertEqual(gate["if"], "always()")
         self.assertEqual(set(gate["needs"]),
-                         set(jobs) - {"ci-ok", "conformance-dashboard", "coverage", "deploy", "demo-smoke",
-                                      "duplicate-schedule"})
+                         set(jobs) - {"ci-ok", "conformance-dashboard", "coverage", "deploy", "demo-smoke"})
         step = gate["steps"][-1]
         self.assertEqual(step["env"], {"CI_NEEDS": "${{ toJSON(needs) }}",
                                        "KNOWN_MAIN_FAILURES": "${{ steps.main.outputs.failures }}"})
@@ -145,7 +144,10 @@ class WorkflowTest(unittest.TestCase):
         pressure = "needs.changes.outputs.desktop_pressure == 'true'"
         self.assertEqual(jobs["changes"]["outputs"]["desktop_pressure"],
                          "${{ steps.classify.outputs.desktop_pressure }}")
-        conditions["windows"] = f"({conditions['windows']}) ||\n{pressure}\n"
+        self.assertEqual(jobs["changes"]["outputs"]["windows_freetype"],
+                         "${{ steps.classify.outputs.windows_freetype }}")
+        freetype = "needs.changes.outputs.windows_freetype == 'true'"
+        conditions["windows"] = f"({conditions['windows']}) ||\n{pressure} ||\n{freetype}\n"
         for flag, names in REDUCED_PULL_REQUEST_JOBS.items():
             self.assertEqual(jobs["changes"]["outputs"][flag],
                              f"${{{{ steps.classify.outputs.{flag} }}}}")
@@ -816,7 +818,8 @@ class WorkflowTest(unittest.TestCase):
         configure = commands.index("cmake --preset windows-debug")
         self.assertLess(install, configure)
         full = "needs.changes.outputs.full_ci == 'true'"
-        self.assertEqual(steps[install]["if"], full)
+        self.assertEqual(steps[install]["if"], f"{full} || needs.changes.outputs.windows_freetype == 'true'")
+        self.assertEqual(steps[configure]["if"], f"{full} || needs.changes.outputs.desktop_pressure == 'true'")
         self.assertEqual(
             [step["run"] for step in steps
              if step.get("if") == full and step.get("run", "").startswith(
@@ -829,7 +832,8 @@ class WorkflowTest(unittest.TestCase):
              '"$RUNNER_TEMP/reports/junit/release.xml"'])
         pressure = next(step for step in steps
                         if step["name"] == "Build and test the desktop pressure reader")
-        self.assertEqual(pressure["if"], "needs.changes.outputs.full_ci == 'false'")
+        self.assertEqual(pressure["if"], "needs.changes.outputs.full_ci == 'false' && "
+                         "needs.changes.outputs.desktop_pressure == 'true'")
         self.assertIn("--target desktop_pressure_reader_test", pressure["run"])
         self.assertIn("ctest --preset windows-debug -R", pressure["run"])
         linux_pressure = next(step for step in jobs["gcc-pull-request"]["steps"]
@@ -963,6 +967,28 @@ class WorkflowTest(unittest.TestCase):
         for name in names[names.index(conformance) + 1:]:
             if name not in (ambient, animation):
                 self.assertEqual(steps[name]["if"], "env.WASM_CONFORMANCE == 'true'")
+
+    def test_web_av_sync_is_enforced_on_web_port_changes_without_full_ci(self):
+        steps = {step["name"]: step for step in self.workflow["jobs"]["wasm"]["steps"]}
+        name = "Enforce WebCodecs A/V sync in headless Chromium"
+        step = steps[name]
+        names = list(steps)
+        self.assertLess(names.index("Install headless Chromium"), names.index(name))
+        self.assertLess(names.index(name), names.index("Measure and check WASM bundle sizes"))
+        self.assertLess(names.index(name), names.index("Pack and test the installed web SDK"))
+        self.assertEqual(step["if"], "${{ !cancelled() && steps.chromium.outcome == 'success' && "
+                         "steps.wasm_build.outcome == 'success' && "
+                         "needs.changes.outputs.wasm == 'true' }}")
+        self.assertNotIn("continue-on-error", step)
+        self.assertEqual(step["env"], {"LUX_TEST_WASM_BINDINGS": "1",
+                                       "LUX_AV_SYNC_REPORT": "${{ runner.temp }}/web-av-sync.json"})
+        script = "tools/site/scripts/player-element-engine.browser.test.mjs"
+        source = (WORKFLOWS.parents[1] / script).read_text(encoding="utf-8")
+        pattern = re.search(r'--test-name-pattern="([^"]+)"', step["run"]).group(1)
+        self.assertEqual(len(re.findall(rf'^test\("[^"]*{re.escape(pattern)}', source, re.MULTILINE)), 1)
+        self.assertIn("process.env.LUX_AV_SYNC_REPORT", source)
+        self.assertIn('if [[ ! -s "$LUX_AV_SYNC_REPORT" ]]; then', step["run"])
+        self.assertIn("exit 1", step["run"])
 
     def test_pages_workflow_is_called_with_only_the_tokens_it_needs(self):
         jobs = self.workflow["jobs"]
@@ -1367,6 +1393,7 @@ class AndroidWorkflowTest(unittest.TestCase):
 
 
 class WorkflowQueuePolicyTest(unittest.TestCase):
+    schedule_only = r"\bschedule\b|!= 'push'"
     workflows = tuple(sorted(path.name for path in WORKFLOWS.glob("*.yml")))
     gating = ("needs.changes.outputs.full_ci == 'true'",
               "needs.gate.outputs.run == 'true'",
@@ -1487,7 +1514,7 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
         self.assertNotIn("github.event.pull_request.head.ref", cancel["run"])
 
     def test_scheduled_runs_skip_commits_a_push_run_already_covers(self):
-        for name in ("ci.yml", "codeql.yml", "apple.yml"):
+        for name in ("android.yml", "apple.yml", "codeql.yml"):
             _, workflow = load(name)
             job = workflow["jobs"]["duplicate-schedule"]
             with self.subTest(workflow=name):
@@ -1502,6 +1529,31 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
                 self.assertEqual(cancel["env"], {"GH_TOKEN": "${{ github.token }}"})
                 for other, other_job in workflow["jobs"].items():
                     self.assertNotIn("duplicate-schedule", other_job.get("needs", []), other)
+
+    def test_a_cancellable_scheduled_run_has_no_work_of_its_own(self):
+        for name, workflow in self.triggered_workflows():
+            jobs = dict(workflow["jobs"])
+            if jobs.pop("duplicate-schedule", None) is None:
+                continue
+            with self.subTest(workflow=name):
+                self.assertNotRegex(json.dumps(workflow.get("env", {})), self.schedule_only)
+            for job_name, job in jobs.items():
+                with self.subTest(workflow=name, job=job_name):
+                    self.assertNotRegex(json.dumps(job), self.schedule_only)
+
+    def test_schedule_only_work_is_recognised(self):
+        for condition in (
+                "github.event_name == 'schedule'",
+                "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && matrix.id != 'x'",
+                "github.event_name != 'push'",
+                "github.event.schedule == '13 2 * * 4'",
+                'if [ "$EVENT_NAME" = schedule ]; then',
+        ):
+            with self.subTest(condition=condition):
+                self.assertRegex(json.dumps({"if": condition}), self.schedule_only)
+        for condition in ("github.event_name != 'pull_request'", "github.event_name == 'push'"):
+            with self.subTest(condition=condition):
+                self.assertNotRegex(json.dumps({"if": condition}), self.schedule_only)
 
     def test_concurrency_groups_are_unique_per_workflow(self):
         prefixes = [workflow["concurrency"]["group"].split("-${{")[0]

@@ -18,25 +18,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  duplicate-schedule:
-    name: Skip a duplicate scheduled run
-    if: github.event_name == 'schedule'
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
-    permissions:
-      actions: write
-      contents: read
-    steps:
-      - name: Check out the script
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          sparse-checkout: tools/ci/cancel_runs.py
-          persist-credentials: false
-      - name: Cancel this run when a push run covers the commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 tools/ci/cancel_runs.py duplicate-schedule
-
   changes:
     name: Classify changes
     runs-on: ubuntu-26.04
@@ -55,6 +36,7 @@ jobs:
       parser_perf: ${{ steps.classify.outputs.parser_perf }}
       gcc: ${{ steps.classify.outputs.gcc }}
       desktop_pressure: ${{ steps.classify.outputs.desktop_pressure }}
+      windows_freetype: ${{ steps.classify.outputs.windows_freetype }}
       llvm_major: ${{ steps.llvm.outputs.major }}
     steps:
       - name: Check out
@@ -335,6 +317,20 @@ jobs:
         id: chromium
         working-directory: src/tools/site
         run: pnpm exec playwright install --with-deps --only-shell chromium
+      - name: Enforce WebCodecs A/V sync in headless Chromium
+        if: >-
+          ${{ !cancelled() && steps.chromium.outcome == 'success' && steps.wasm_build.outcome == 'success' &&
+          needs.changes.outputs.wasm == 'true' }}
+        working-directory: src/tools/site
+        env:
+          LUX_TEST_WASM_BINDINGS: "1"
+          LUX_AV_SYNC_REPORT: ${{ runner.temp }}/web-av-sync.json
+        run: |
+          node --test --test-name-pattern="passes the A/V sync analyser" scripts/player-element-engine.browser.test.mjs
+          if [[ ! -s "$LUX_AV_SYNC_REPORT" ]]; then
+            echo "::error::The A/V sync analyser did not run"
+            exit 1
+          fi
       - name: Build the playground theme checker and run the theme corpus through it
         if: ${{ !cancelled() && steps.wasm_build.outcome == 'success' }}
         env:
@@ -1651,6 +1647,8 @@ jobs:
             conformance.dash_playback.dashif-testvector-segmenttemplate-number \
             conformance.dash_playback.dashif-testvector-segmenttimeline \
             conformance.dash_playback.dashif-testvector-multi-period
+          python3 tools/ci/check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/dash-playback.xml" \
+            conformance.dash_playback.dashif-testvector-segmenttemplate-number.automatic_switch
           exit "$status"
       - name: Configure patent-free FFmpeg
         if: matrix.id == 'linux-gcc' && github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -2021,7 +2019,8 @@ jobs:
     needs: changes
     if: |
       ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.cxx == 'true') ||
-      needs.changes.outputs.desktop_pressure == 'true'
+      needs.changes.outputs.desktop_pressure == 'true' ||
+      needs.changes.outputs.windows_freetype == 'true'
     runs-on: windows-2025-vs2026
     timeout-minutes: 180
     env:
@@ -2029,7 +2028,6 @@ jobs:
       LLVM_SHA256: 16e5709785fef73c854646241c4a92c5cd574318d1b33c63330dd7721903e55c
       TRIPLET: x64-windows-clang
       PYTHONUTF8: "1"
-      LUX_TEST_NATIVE_WINDOWS: "1"
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg
       VCPKG_DISABLE_METRICS: "1"
     defaults:
@@ -2092,7 +2090,7 @@ jobs:
       - name: Bootstrap vcpkg
         run: ../vcpkg/bootstrap-vcpkg.bat -disableMetrics
       - name: Install every manifest feature for the Windows triplet
-        if: needs.changes.outputs.full_ci == 'true'
+        if: needs.changes.outputs.full_ci == 'true' || needs.changes.outputs.windows_freetype == 'true'
         run: |
           ../vcpkg/vcpkg install --triplet="$TRIPLET" \
             --overlay-triplets=cmake/triplets \
@@ -2102,9 +2100,10 @@ jobs:
         if: needs.changes.outputs.full_ci == 'true'
         run: grep -E "^c = .*clang-cl[.]exe" "../vcpkg/buildtrees/dav1d/meson-$TRIPLET-rel.log"
       - name: Configure debug
+        if: needs.changes.outputs.full_ci == 'true' || needs.changes.outputs.desktop_pressure == 'true'
         run: cmake --preset windows-debug
       - name: Build and test the desktop pressure reader
-        if: needs.changes.outputs.full_ci == 'false'
+        if: needs.changes.outputs.full_ci == 'false' && needs.changes.outputs.desktop_pressure == 'true'
         run: |
           cmake --build --preset windows-debug --target desktop_pressure_reader_test
           ctest --preset windows-debug -R '^desktop_pressure_reader_test\.' \

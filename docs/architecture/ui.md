@@ -314,8 +314,9 @@ playback publishes nothing per `timeupdate`. The elapsed-time text is formatted 
 
 The bar never steps backwards during steady playback. Media time follows the audio clock and, on WebKit, a coarse
 `currentTime`, so extrapolation at wall-clock speed can run ahead of it. When a `TimeUpdate` puts the media up to 1 s
-behind the drawn position while playing, the reducer re-anchors at the drawn position with a slower rate, chosen so the
-bar meets the reported trajectory within 2 s, and returns to the full rate on the first report at or past the bar.
+behind the drawn position while playing, the reducer re-anchors at the drawn position with a slower rate. At a steady
+effective rate of 1×, the projected positions meet after 2 s. At other rates, the time is 2 s divided by the effective
+rate. The reducer returns to the full rate on the first report at or past the bar.
 The published rate is then below the effective rate, and renderers draw it with the same formula. A larger backward
 difference, a forward correction, a seek, a `Seeked`, a stall, a rate change or a duration or seekable window change
 moves the bar at once, with no animation.

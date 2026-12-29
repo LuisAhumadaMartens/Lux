@@ -1,6 +1,7 @@
 #include "penumbra/desktop/desktop_port.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -790,6 +791,20 @@ TEST(DesktopPortTest, CaptureClockStartsWhenTheFirstAudioWindowIsRead) {
   EXPECT_EQ(capture.AudioStartMediaTime(100.0), MediaTime::Zero());
   EXPECT_EQ(capture.AudioStartMediaTime(170.0),
             MediaTime::FromMilliseconds(100));
+}
+
+TEST(DesktopPortTest, CaptureProbeMeasuresRightChannelAcrossWindows) {
+  AvSyncCapture capture(1.0, true);
+  const std::array<float, 4> first{1.0F, 0.125F, -1.0F, 0.125F};
+  const std::array<float, 4> second{1.0F, -0.125F, -1.0F, -0.125F};
+  capture.RecordAudio(0, first, 2, 10.0);
+  capture.RecordAudio(2, second, 2, 20.0);
+  const auto audio = capture.Audio();
+  ASSERT_EQ(audio.size(), 2U);
+  EXPECT_EQ(audio.front().frame_count, 2U);
+  EXPECT_DOUBLE_EQ(audio.front().probe_level, 0.125);
+  EXPECT_DOUBLE_EQ(audio.front().probe_max_step, 0);
+  EXPECT_DOUBLE_EQ(audio.back().probe_max_step, 0.25);
 }
 
 TEST(DesktopPortTest, CapturePreciseSleepNeverReturnsBeforeTheDeadline) {

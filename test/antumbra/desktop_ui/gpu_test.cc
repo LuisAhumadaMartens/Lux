@@ -789,6 +789,8 @@ TEST_P(DesktopUiGoldenTest, ShowsCorrectGlyphsAfterTheAtlasResets) {
   const std::shared_ptr<const FontFace> face =
       *FontFace::Create(EmbeddedFontData());
   const std::int64_t baseline = presenter->LiveObjects()();
+  const std::function<std::int64_t()> live = presenter->LiveObjects();
+  const std::function<std::int64_t()> reference_live = reference->LiveObjects();
   {
     const std::shared_ptr<UiOverlayBuilder> small =
         *UiOverlayBuilder::Create(face, 32);
@@ -823,6 +825,10 @@ TEST_P(DesktopUiGoldenTest, ShowsCorrectGlyphsAfterTheAtlasResets) {
   }
   EXPECT_EQ(presenter->LiveObjects()(), baseline);
   EXPECT_EQ(reference->LiveObjects()(), baseline);
+  presenter.reset();
+  reference.reset();
+  EXPECT_EQ(live(), 0);
+  EXPECT_EQ(reference_live(), 0);
 }
 
 DrawList IconGrid() {

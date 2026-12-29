@@ -63,6 +63,7 @@ def catalogue(root=ROOT):
             "id": entry["id"],
             "title": entry["title"],
             "url": url,
+            "mirrors": entry["urls"][1:],
             "tags": tags,
             "attribution": licence.get("attribution", ""),
         })
