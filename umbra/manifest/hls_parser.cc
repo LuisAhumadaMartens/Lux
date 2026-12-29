@@ -687,16 +687,10 @@ class HlsParser {
       return Failure(line_number_, "EXT-X-STREAM-INF",
                      "CODECS must be a quoted string");
     }
-    PlaylistVariant variant;
-    variant.attributes = *parsed;
-    variant.line = line_number_;
-    for (const auto& [name, value] : variant.attributes) {
-      static_cast<void>(value);
-      if (name.starts_with("REQ-")) {
-        variant.ignored = true;
-      }
-    }
-    pending_variant_ = std::move(variant);
+    pending_variant_ = PlaylistVariant{.attributes = *parsed,
+                                       .uri = {},
+                                       .ignored = IsUnplayable(*parsed),
+                                       .line = line_number_};
     return absl::OkStatus();
   }
 
@@ -751,11 +745,10 @@ class HlsParser {
       return Failure(line_number_, "EXT-X-I-FRAME-STREAM-INF",
                      "CODECS must be a quoted string");
     }
-    iframe_variants_.push_back(
-        PlaylistVariant{.attributes = *parsed,
-                        .uri = ResolveChild(*expanded),
-                        .ignored = HasRequiredUnknown(*parsed),
-                        .line = line_number_});
+    iframe_variants_.push_back(PlaylistVariant{.attributes = *parsed,
+                                               .uri = ResolveChild(*expanded),
+                                               .ignored = IsUnplayable(*parsed),
+                                               .line = line_number_});
     return absl::OkStatus();
   }
 
@@ -763,6 +756,18 @@ class HlsParser {
     return std::ranges::any_of(attributes, [](const auto& attribute) {
       return attribute.first.starts_with("REQ-");
     });
+  }
+
+  [[nodiscard]] static bool HasUnrecognisedValue(
+      const AttributeMap& attributes) {
+    const auto range = Get(attributes, "VIDEO-RANGE");
+    const auto hdcp = Get(attributes, "HDCP-LEVEL");
+    return (range && range != "SDR" && range != "PQ" && range != "HLG") ||
+           (hdcp && hdcp != "NONE" && hdcp != "TYPE-0" && hdcp != "TYPE-1");
+  }
+
+  [[nodiscard]] static bool IsUnplayable(const AttributeMap& attributes) {
+    return HasRequiredUnknown(attributes) || HasUnrecognisedValue(attributes);
   }
 
   absl::Status HandleSessionData(std::string_view line) {
@@ -2114,6 +2119,13 @@ class HlsParser {
   }
 
   absl::Status BuildMaster() {
+    if (!variants_.empty() &&
+        std::ranges::all_of(variants_, &PlaylistVariant::ignored)) {
+      return Failure(variants_.front().line, "EXT-X-STREAM-INF",
+                     "no variant can be played: every one has an unknown "
+                     "required attribute or an unrecognised VIDEO-RANGE or "
+                     "HDCP-LEVEL value");
+    }
     result_.type = PresentationType::kDynamic;
     result_.live = LiveInfo{};
     Period period;
@@ -2448,10 +2460,6 @@ class HlsParser {
       return status;
     }
     key.video_range = Get(variant.attributes, "VIDEO-RANGE").value_or("");
-    if (!key.video_range.empty() && key.video_range != "SDR" &&
-        key.video_range != "PQ" && key.video_range != "HLG") {
-      return Failure(variant.line, tag, "invalid VIDEO-RANGE");
-    }
     const auto average_bandwidth = Get(variant.attributes, "AVERAGE-BANDWIDTH");
     if (average_bandwidth) {
       std::int64_t parsed_average = 0;
@@ -2512,14 +2520,6 @@ class HlsParser {
     track.bandwidth_bps = bandwidth;
     SetAllowedAudio(track);
     return std::move(track);
-  }
-
-  [[nodiscard]] static bool HasUnrecognisedValue(
-      const AttributeMap& attributes) {
-    const auto range = Get(attributes, "VIDEO-RANGE");
-    const auto hdcp = Get(attributes, "HDCP-LEVEL");
-    return (range && range != "SDR" && range != "PQ" && range != "HLG") ||
-           (hdcp && hdcp != "NONE" && hdcp != "TYPE-0" && hdcp != "TYPE-1");
   }
 
   static void AssignOrdinal(
@@ -2649,8 +2649,6 @@ class HlsParser {
       extension.hdcp_level = HdcpLevel::kType0;
     } else if (hdcp == "TYPE-1") {
       extension.hdcp_level = HdcpLevel::kType1;
-    } else if (hdcp) {
-      return Failure(line, tag, "invalid HDCP-LEVEL");
     }
     return extension;
   }
@@ -2669,7 +2667,7 @@ class HlsParser {
   absl::Status BuildIframeTracks(Period& period) const {
     std::map<std::string, std::uint32_t, std::less<>> ordinals;
     for (const PlaylistVariant& variant : iframe_variants_) {
-      if (variant.ignored || HasUnrecognisedValue(variant.attributes)) {
+      if (variant.ignored) {
         continue;
       }
       auto description = DescribeStream(variant, "EXT-X-I-FRAME-STREAM-INF");

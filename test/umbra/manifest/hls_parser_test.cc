@@ -163,7 +163,7 @@ TEST(HlsAttributeListTest, RejectsMalformedAttributeSyntax) {
 }
 
 TEST(HlsParserTest, RejectsMalformedValuesForEveryAttributeKind) {
-  constexpr std::array<std::string_view, 7> cases = {
+  constexpr std::array<std::string_view, 6> cases = {
       "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1x,CODECS=\"avc1.64001f\"\n"
       "video.m3u8\n",
       "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\",IV=0x00zz\n",
@@ -172,8 +172,6 @@ TEST(HlsParserTest, RejectsMalformedValuesForEveryAttributeKind) {
       "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000,CODECS=avc1.64001f\n"
       "video.m3u8\n",
       "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000,CODECS=\"avc1.64001f\","
-      "HDCP-LEVEL=TYPE-3\nvideo.m3u8\n",
-      "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000,CODECS=\"avc1.64001f\","
       "RESOLUTION=1920by1080\nvideo.m3u8\n"};
   for (const std::string_view playlist : cases) {
     EXPECT_FALSE(ParseHlsPlaylist(playlist).ok()) << playlist;
@@ -181,15 +179,13 @@ TEST(HlsParserTest, RejectsMalformedValuesForEveryAttributeKind) {
 }
 
 TEST(HlsParserTest, ReportsSourceLineForDeferredVariantErrors) {
-  constexpr std::array<std::string_view, 10> variants = {
+  constexpr std::array<std::string_view, 8> variants = {
       "BANDWIDTH=0",
       "BANDWIDTH=1,CODECS=\"avc1.invalid\"",
       "BANDWIDTH=1,RESOLUTION=0x720",
       "BANDWIDTH=1,FRAME-RATE=0",
-      "BANDWIDTH=1,VIDEO-RANGE=INVALID",
       "BANDWIDTH=1,AVERAGE-BANDWIDTH=0",
       "BANDWIDTH=1,SCORE=invalid",
-      "BANDWIDTH=1,HDCP-LEVEL=invalid",
       "BANDWIDTH=1,SUPPLEMENTAL-CODECS=\"invalid\"",
       "BANDWIDTH=1,SUPPLEMENTAL-CODECS=\"dvh1.08.04/db1p\"",
   };
@@ -965,6 +961,60 @@ TEST(HlsParserTest, IgnoresUnknownTagsAndUnknownRequiredVariant) {
   ASSERT_NE(video, nullptr);
   ASSERT_EQ(video->tracks.size(), 1U);
   EXPECT_EQ(video->tracks[0]->bandwidth_bps, 2000);
+}
+
+TEST(HlsParserTest, LeavesOutVariantsWithUnrecognisedValues) {
+  for (const std::string_view attribute :
+       {"VIDEO-RANGE=HDR", "VIDEO-RANGE=pq", "HDCP-LEVEL=TYPE-2",
+        "HDCP-LEVEL=type-0"}) {
+    const auto parsed = ParseHlsPlaylist(absl::StrCat(
+        "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2000,", attribute,
+        "\nleft-out.m3u8\n"
+        "#EXT-X-STREAM-INF:BANDWIDTH=2000,VIDEO-RANGE=PQ,HDCP-LEVEL=TYPE-1\n"
+        "kept.m3u8\n"));
+    ASSERT_TRUE(parsed.ok()) << attribute << ": " << parsed.status();
+    const SwitchingSet* video =
+        parsed->periods[0]->FindSwitchingSet(HlsVideoSwitchingSetId());
+    ASSERT_NE(video, nullptr) << attribute;
+    ASSERT_EQ(video->tracks.size(), 1U) << attribute;
+    ASSERT_TRUE(video->tracks[0]->segments.Location().has_value()) << attribute;
+    EXPECT_EQ(video->tracks[0]->segments.Location()->uri, "kept.m3u8")
+        << attribute;
+  }
+}
+
+TEST(HlsParserTest, DoesNotValidateTheRestOfALeftOutVariant) {
+  const auto parsed = ParseHlsPlaylist(
+      "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=0,VIDEO-RANGE=HDR\n"
+      "left-out.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2000\nkept.m3u8\n");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  const SwitchingSet* video =
+      parsed->periods[0]->FindSwitchingSet(HlsVideoSwitchingSetId());
+  ASSERT_NE(video, nullptr);
+  EXPECT_EQ(video->tracks.size(), 1U);
+}
+
+TEST(HlsParserTest, RejectsMasterWithEveryVariantLeftOut) {
+  constexpr std::string_view audio =
+      "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"English\","
+      "URI=\"audio.m3u8\"\n";
+  constexpr std::string_view iframes =
+      "#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=90000,URI=\"iframe.m3u8\"\n";
+  for (const std::string_view attribute :
+       {"VIDEO-RANGE=HDR", "HDCP-LEVEL=TYPE-2", "REQ-FOO=YES"}) {
+    for (const std::string_view others : {std::string_view(), audio, iframes}) {
+      const auto parsed = ParseHlsPlaylist(
+          absl::StrCat("#EXTM3U\n", others, "#EXT-X-STREAM-INF:BANDWIDTH=1000,",
+                       attribute, ",AUDIO=\"aud\"\nvideo.m3u8\n"));
+      ASSERT_FALSE(parsed.ok()) << attribute << " " << others;
+      EXPECT_TRUE(absl::StrContains(parsed.status().message(),
+                                    "no variant can be played"))
+          << parsed.status();
+      EXPECT_TRUE(
+          absl::StrContains(parsed.status().message(), "EXT-X-STREAM-INF"))
+          << parsed.status();
+    }
+  }
 }
 
 TEST(HlsParserTest, KeepsRangesKeysGapsAndOnlyInterstitialDateRanges) {

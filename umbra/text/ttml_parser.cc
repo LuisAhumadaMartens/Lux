@@ -2481,6 +2481,7 @@ absl::Status EmitImage(const Node& node, const Timing& timing,
   }
   const PngImage* image = ResolveImage(reference, options, state);
   if (image == nullptr) {
+    document->undecodable_image = true;
     return absl::OkStatus();
   }
   if (document->text_cues.size() + document->bitmap_cues.size() >=
