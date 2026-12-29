@@ -79,10 +79,13 @@ inline uint32_t AudioId(const PresentationFixture& fixture) {
 
 }
 
-#define LUX_PRESENTATION_FIXTURE(name)                               \
+#define LUX_PRESENTATION_FIXTURE(name) \
+  LUX_LOADED_PRESENTATION_FIXTURE(name, LoadPresentationFixture)
+
+#define LUX_LOADED_PRESENTATION_FIXTURE(name, load)                  \
   LUX_PORT_REQUIRE(Capability::kPresentationFixture);                \
   LUX_PORT_REQUIRE_GRANTS();                                         \
-  auto name##_result = Harness().LoadPresentationFixture();          \
+  auto name##_result = Harness().load();                             \
   ASSERT_TRUE(name##_result.ok()) << name##_result.status();         \
   const PresentationFixture& name = *name##_result;                  \
   ASSERT_GT(name.video_samples.size(), name.video_preroll_samples);  \

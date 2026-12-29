@@ -149,11 +149,7 @@ async function run(filter) {
 
 const excluded = {
   MediaSource: [],
-  WebCodecs: [
-    ["TruncationConformance.TruncationReplacesATracksMediaFromAnAccessPoint", 2458],
-    ["TruncationConformance.TruncationReportsNoStateAndLeavesTheOtherTrack", 2458],
-    ["TruncationConformance.TruncationReopensATrackWhoseEndWasNotReported", 2458]
-  ]
+  WebCodecs: []
 };
 
 function filterFor(path, exclusions) {
