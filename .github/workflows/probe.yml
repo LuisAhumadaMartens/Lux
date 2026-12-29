@@ -16,4 +16,4 @@ jobs:
       - run: |
           sysctl -n machdep.cpu.brand_string
           sudo safaridriver --enable
-          node probe/probe.mjs
+          node probe/player.mjs
