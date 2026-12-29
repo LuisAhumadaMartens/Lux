@@ -1,4 +1,4 @@
-import { AudioOutput } from "./audio_output.mjs";
+import { AudioOutput, audioLatencyHints } from "./audio_output.mjs";
 import { CanvasPresenter, videoFits } from "./canvas_presenter.mjs";
 import { reportOutputCommit } from "./output_commit.mjs";
 
@@ -33,7 +33,6 @@ export const FrameOutputOperation = Object.freeze({
   stopCanvas: 14,
   destroyCanvas: 15,
   createAudio: 16,
-  openAudio: 17,
   resumeAudio: 18,
   discardAudio: 19,
   closeAudio: 20,
@@ -805,7 +804,8 @@ export function createFrameOutputs(module, api = globalThis) {
       }));
       return true;
     },
-    openAudio: (core, rate, channels, epoch) => audioOutputs.get(core)?.open(rate, channels, epoch) ?? false,
+    openAudio: (core, rate, channels, epoch, latencyHint, queueMs) => audioOutputs.get(core)?.open(
+      rate, channels, epoch, { latencyHint: audioLatencyHints[latencyHint], queueMs }) ?? false,
     resumeAudio: (core) => audioOutputs.get(core)?.resume() ?? false,
     pauseAudio: (core) => audioOutputs.get(core)?.pause(),
     hasPendingAudioFrames: (core) => audioOutputs.get(core)?.hasPendingFrames ?? false,
@@ -847,7 +847,6 @@ export function createFrameOutputs(module, api = globalThis) {
     [FrameOutputOperation.stopCanvas]: (a) => frameOutputs.stopCanvas(a >>> 0),
     [FrameOutputOperation.destroyCanvas]: (a) => frameOutputs.destroyCanvas(a >>> 0),
     [FrameOutputOperation.createAudio]: (a, b) => frameOutputs.createAudio(a >>> 0, b >>> 0),
-    [FrameOutputOperation.openAudio]: (a, b, c, d) => frameOutputs.openAudio(a >>> 0, b, c, d >>> 0),
     [FrameOutputOperation.resumeAudio]: (a) => frameOutputs.resumeAudio(a >>> 0),
     [FrameOutputOperation.pauseAudio]: (a) => frameOutputs.pauseAudio(a >>> 0),
     [FrameOutputOperation.hasPendingAudioFrames]: (a) => frameOutputs.hasPendingAudioFrames(a >>> 0),
