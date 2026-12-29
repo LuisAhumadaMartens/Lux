@@ -69,10 +69,21 @@ Each available destination runs the package's `LuxConsumer-Package` XCTest schem
 JUnit XML conversion, including on test failure. `tools/apple/xcresult_junit.py` converts the test-results JSON
 from `xcresulttool`; the original bundle remains the authoritative diagnostic artefact. Conversion errors fail
 the job without preventing bundle upload. The upload step fails if XCTest produces no result files.
-The separate iPhone Address Sanitizer and Thread Sanitizer runs instrument the
-Swift test build; the shared release XCFramework is not sanitizer-instrumented, so these runs do not provide
-full native engine sanitizer coverage. The workflow shares slice build products as an artefact, not a persistent build
-cache. It restores the vcpkg binary cache but does not save it for the configured events.
+The separate iPhone Address Sanitizer and Thread Sanitizer runs each link an instrumented iOS Simulator
+XCFramework. The package job checks sanitizer references in the Umbra player, C ABI, and Apple port
+archives before prelinking. Each simulator job checks the selected framework again before building the Swift
+tests and requires `testLifecycleLoop` to pass. The ordinary simulator jobs and the release ZIP use the
+release XCFramework. The job keeps the XCTest result bundle and the build and test log with sanitizer
+diagnostics.
+
+The iOS Simulator Address Sanitizer runtime does not support LeakSanitizer. Its lifecycle test instead
+records the sanitizer allocator's live bytes after 100 warm-up iterations and again after 1,000 create,
+load, and destroy iterations. Each iteration drains its autorelease pool and yields so cancelled tasks can
+retire. The check allows 64 KiB for process-wide allocation variation and fails on growth beyond that amount.
+The result bundle records both measurements. Small leaks and allocations outside the sanitizer's allocator
+can escape this check.
+
+The workflow shares slice build products as artefacts and restores the vcpkg binary cache.
 
 Simulators cannot validate hardware decode, Picture in Picture, AirPlay, or FairPlay. Those require the device
 testing in #216. See [Protection for `main` and `staging`](../process.md#protection-for-main-and-staging) for the checks to verify before
