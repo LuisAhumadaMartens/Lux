@@ -1072,8 +1072,10 @@ PixelRect GpuPresenter::VideoRect() const {
   if (!current_.has_value()) {
     return PixelRect{.x = 0, .y = 0, .width = 0, .height = 0};
   }
+  const PictureShape shape = OrientPicture(
+      current_->size, current_->sample_aspect_ratio, current_->rotation);
   return IntersectPixelRects(
-      PlaceVideoInTarget(current_->size, target_pixels_, sample_aspect_ratio_,
+      PlaceVideoInTarget(shape.size, target_pixels_, shape.sample_aspect_ratio,
                          bounds_, fit_)
           .visible,
       PixelRect{.x = 0,
@@ -1301,8 +1303,10 @@ absl::Status GpuPresenter::RecordAmbientSample(SDL_GPUCommandBuffer* commands,
   if (pass == nullptr) {
     return SdlError("SDL_BeginGPURenderPass (ambient)");
   }
+  const PictureShape shape =
+      OrientPicture(frame.size, frame.sample_aspect_ratio, frame.rotation);
   const VideoPlacement placement = PlaceAmbientSample(
-      frame.size, request.sample_aspect_ratio,
+      shape.size, shape.sample_aspect_ratio,
       PixelSize{.width = ambient.box.width, .height = ambient.box.height},
       working);
   if (placement.visible.width > 0 && placement.visible.height > 0) {
@@ -1320,8 +1324,9 @@ absl::Status GpuPresenter::RecordAmbientSample(SDL_GPUCommandBuffer* commands,
 
 absl::StatusOr<GpuPresenter::SampleSetup> GpuPresenter::PrepareSample(
     const BoundFrame& frame, const PresentRequest& request) {
-  const std::optional<ConversionParams> params = ComputeConversionParams(
-      frame.format, frame.color, frame.size.width, frame.size.height);
+  const std::optional<ConversionParams> params =
+      ComputeConversionParams(frame.format, frame.color, frame.size.width,
+                              frame.size.height, frame.rotation);
   if (!params.has_value()) {
     return absl::InternalError("The frame has no colour conversion");
   }
@@ -1406,8 +1411,10 @@ absl::Status GpuPresenter::RecordGlassSample(
       draw(*ambient.plan.over, ambient.plan.over_opacity);
     }
   }
+  const PictureShape shape =
+      OrientPicture(frame.size, frame.sample_aspect_ratio, frame.rotation);
   const VideoPlacement placement = PlaceGlassSample(
-      PlaceVideoInTarget(frame.size, target.size, request.sample_aspect_ratio,
+      PlaceVideoInTarget(shape.size, target.size, shape.sample_aspect_ratio,
                          request.bounds, request.fit),
       box, working);
   if (placement.visible.width > 0 && placement.visible.height > 0) {
@@ -1485,12 +1492,15 @@ void GpuPresenter::DrawGlass(SDL_GPUCommandBuffer* commands,
 GpuPresenter::AmbientDraw GpuPresenter::PrepareAmbient(
     SDL_GPUCommandBuffer* commands, const TargetSurface& target,
     const PresentRequest& request, bool has_overlay) {
+  AmbientPresentation presentation;
   AmbientBox found;
   if (current_.has_value() && current_->source == request.source) {
-    found = FindAmbientBox(current_->size, request.sample_aspect_ratio,
-                           target.size, request.bounds, request.fit);
+    const PictureShape shape = OrientPicture(
+        current_->size, current_->sample_aspect_ratio, current_->rotation);
+    found = FindAmbientBox(shape.size, shape.sample_aspect_ratio, target.size,
+                           request.bounds, request.fit);
+    presentation.rotation = current_->rotation;
   }
-  AmbientPresentation presentation;
   presentation.requested = request.fill.mode == VideoFillMode::kAmbient;
   presentation.source = request.source;
   presentation.protected_content = request.protected_content;
@@ -1573,16 +1583,19 @@ absl::StatusOr<PixelRect> GpuPresenter::RecordVideoPass(
   VideoPlacement placement;
   if (current_.has_value()) {
     const BoundFrame frame = *current_;
+    const PictureShape shape =
+        OrientPicture(frame.size, frame.sample_aspect_ratio, frame.rotation);
     placement =
-        PlaceVideoInTarget(frame.size, target.size, request.sample_aspect_ratio,
+        PlaceVideoInTarget(shape.size, target.size, shape.sample_aspect_ratio,
                            request.bounds, request.fit);
     placement.visible = IntersectPixelRects(
         placement.visible, PixelRect{.x = 0,
                                      .y = 0,
                                      .width = target.size.width,
                                      .height = target.size.height});
-    const std::optional<ConversionParams> params = ComputeConversionParams(
-        frame.format, frame.color, frame.size.width, frame.size.height);
+    const std::optional<ConversionParams> params =
+        ComputeConversionParams(frame.format, frame.color, frame.size.width,
+                                frame.size.height, frame.rotation);
     const std::optional<ToneMapParams> tone_map =
         ToneMappingFor(target, frame, request.tone_mapping, compose_hdr10);
     const absl::StatusOr<SDL_GPUGraphicsPipeline*> pipeline =
@@ -1688,7 +1701,6 @@ void GpuPresenter::RecordPresented(const PresentRequest& request,
 }
 
 absl::Status GpuPresenter::Present(const PresentRequest& request) {
-  sample_aspect_ratio_ = request.sample_aspect_ratio;
   bounds_ = request.bounds;
   fit_ = request.fit;
   if (request.frame != nullptr) {
@@ -1697,6 +1709,8 @@ absl::Status GpuPresenter::Present(const PresentRequest& request) {
       return status;
     }
     if (request.frame->format == PixelFormat::kOpaque && current_.has_value()) {
+      current_->rotation = request.rotation;
+      current_->sample_aspect_ratio = request.sample_aspect_ratio;
       current_->hdr_static_metadata = request.hdr_static_metadata;
       current_->source = request.source;
     }
@@ -1721,10 +1735,20 @@ absl::Status GpuPresenter::Present(const PresentRequest& request) {
       CountDrop(request);
       return status;
     }
+  }
+  const absl::StatusOr<TargetSurface> target = AcquireTarget(commands);
+  if (!target.ok()) {
+    SDL_CancelGPUCommandBuffer(commands);
+    CountDrop(request);
+    return target.status();
+  }
+  if (upload) {
     BoundFrame bound;
     bound.format = request.frame->format;
     bound.size = planes_.size;
     bound.color = request.frame->color;
+    bound.rotation = request.rotation;
+    bound.sample_aspect_ratio = request.sample_aspect_ratio;
     bound.hdr_static_metadata = request.hdr_static_metadata;
     bound.source = request.source;
     size_t index = 0;
@@ -1733,12 +1757,6 @@ absl::Status GpuPresenter::Present(const PresentRequest& request) {
       ++index;
     }
     current_ = std::move(bound);
-  }
-  const absl::StatusOr<TargetSurface> target = AcquireTarget(commands);
-  if (!target.ok()) {
-    SDL_CancelGPUCommandBuffer(commands);
-    CountDrop(request);
-    return target.status();
   }
   const int64_t acquire_ticks = NowTicks();
   if (target->texture == nullptr) {
