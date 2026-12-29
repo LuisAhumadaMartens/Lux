@@ -59,6 +59,8 @@ function createSink(module, core) {
   };
 }
 
+checkMediaSourceClaims();
+
 export function createMediaOutputs(module, api = globalThis) {
   let pending = null;
   let nextOutput = 1;

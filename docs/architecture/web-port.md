@@ -59,10 +59,14 @@ A browser can accept an AV1 MIME type that it cannot decode. Safari 27.2 on a vi
 stops at `HAVE_METADATA` without an error. The media output therefore asks `decodingInfo` once about a small AV1
 `media-source` configuration when the browser claims the type. Only a `supported: false` answer refuses AV1 for MSE, so
 that the output selection falls back to WebCodecs or treats the track as one no path decodes. A missing or failing
-`decodingInfo` leaves the claim in place. WebCodecs support is not filtered by this answer: a browser can decode AV1
-there in software, and a decoder that fails reports an error. `QueryDecoding` and player creation are synchronous, so
-`loadWasm` waits for the answer before it resolves. A page that instantiates the module itself can start a load before
-the answer arrives, and that load uses the unchecked claim.
+`decodingInfo` leaves the claim in place. The answer does not filter WebCodecs: a browser can decode AV1 there in
+software. When the answer was `supported: false` and a WebCodecs AV1 decoder fails before it has decoded anything, the
+fault is reported as unsupported rather than as corrupt media, so playback ends with `LUX-4001`.
+
+`QueryDecoding` and player creation are synchronous, so the SDK asks as soon as it is imported, and `loadWasm` waits for
+the answer before it resolves. It waits one second at most: a browser that never answers does not hold back playback. A
+page that instantiates the module itself can start a load before the answer arrives, and that load uses the unchecked
+claim.
 
 Browsers disagree on the name of Opus in MP4. The media output asks about `opus` first. When the browser rejects it,
 as WebKit does, it asks about `Opus`, the name of the MP4 sample entry, and gives the source buffer whichever name was

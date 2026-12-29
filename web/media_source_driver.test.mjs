@@ -2248,3 +2248,39 @@ test("the media output refuses AV1 once its claim is refuted", async () => {
   assert.equal(outputs.isTypeSupported(id, 'video/mp4; codecs="avc1.64000b"'), true);
   assert.equal(api.asked.length, 1);
 });
+
+test("a decodingInfo that never answers holds the check for a bounded time only", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  let answer;
+  const api = sourceBrowser(() => new Promise((resolve) => {
+    answer = resolve;
+  }));
+  let settled = false;
+  const check = checkMediaSourceClaims(api).then(() => {
+    settled = true;
+  });
+  context.mock.timers.tick(999);
+  await tick();
+  assert.equal(settled, false);
+  context.mock.timers.tick(1);
+  await check;
+  assert.equal(mediaSourceClaimRefuted(api, av1Type), false);
+  answer({ supported: false });
+  await tick();
+  assert.equal(mediaSourceClaimRefuted(api, av1Type), true);
+});
+
+test("importing the media output asks about the claim before any player exists", async (context) => {
+  const api = sourceBrowser(async () => ({ supported: false }));
+  context.after(() => {
+    delete globalThis.MediaSource;
+    delete globalThis.navigator.mediaCapabilities;
+  });
+  globalThis.MediaSource = api.MediaSource;
+  Object.defineProperty(globalThis.navigator, "mediaCapabilities", {
+    configurable: true,
+    value: api.navigator.mediaCapabilities,
+  });
+  await import("./media_output.mjs?import-probe");
+  assert.equal(api.asked.length, 1);
+});

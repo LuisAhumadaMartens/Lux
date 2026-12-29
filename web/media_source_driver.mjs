@@ -99,6 +99,7 @@ const av1Probe = Object.freeze({
 });
 
 const av1Checks = new WeakMap();
+const claimCheckLimitMs = 1000;
 
 export function checkMediaSourceClaims(api = globalThis) {
   const capabilities = api.navigator?.mediaCapabilities;
@@ -109,12 +110,19 @@ export function checkMediaSourceClaims(api = globalThis) {
   let check = av1Checks.get(capabilities);
   if (check === undefined) {
     check = { refuted: false };
-    check.settled = new Promise((resolve) => resolve(capabilities.decodingInfo(av1Probe))).then(
+    const answered = new Promise((resolve) => resolve(capabilities.decodingInfo(av1Probe))).then(
       (answer) => {
         check.refuted = answer?.supported === false;
       },
       () => {},
     );
+    check.settled = new Promise((resolve) => {
+      const timer = setTimeout(resolve, claimCheckLimitMs);
+      answered.then(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
     av1Checks.set(capabilities, check);
   }
   return check.settled;
