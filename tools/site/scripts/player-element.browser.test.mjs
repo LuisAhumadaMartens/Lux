@@ -1669,6 +1669,58 @@ test("the statistics overlay lists engine statistics and integrator extras", asy
   });
 });
 
+test("the statistics overlay shows the decoding probes the player reports", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const rows = () => fixture(page, ({ element }) => [...element.shadowRoot.querySelectorAll("[part=stats] dt")]
+      .filter((term) => term.textContent.endsWith("decoding"))
+      .map((term) => [term.textContent, term.nextElementSibling.textContent]));
+    const show = (probes) => fixture(page, ({ element, player }, next) => {
+      Object.defineProperty(player, "decodingProbes", { configurable: true, get: () => next });
+      element.statsExtras = {};
+    }, probes);
+    const video = { type: "video", contentType: "video/mp4; codecs=\"avc1.640028\"", supported: true, smooth: true, powerEfficient: false };
+    const aac = { type: "audio", contentType: "audio/mp4; codecs=\"mp4a.40.2\"", supported: true, smooth: true, powerEfficient: true };
+    const eac3 = { type: "audio", contentType: "audio/mp4; codecs=\"ec-3\"", supported: false, smooth: false, powerEfficient: false };
+    await page.getByRole("button", { name: "Statistics" }).click();
+    assert.deepEqual(await rows(), []);
+    await show([video, aac]);
+    assert.deepEqual(await rows(), [
+      ["Video decoding", "supported, smooth, not power efficient"],
+      ["Audio decoding", "supported, smooth, power efficient"],
+    ]);
+    await show([{ ...video, smooth: false, powerEfficient: true }, eac3]);
+    assert.deepEqual(await rows(), [
+      ["Video decoding", "supported, not smooth, power efficient"],
+      ["Audio decoding", "not supported"],
+    ]);
+    await show([video, aac, eac3]);
+    assert.deepEqual(await rows(), [
+      ["Video decoding", "supported, smooth, not power efficient"],
+      ["Audio decoding", "audio/mp4; codecs=\"mp4a.40.2\": supported, smooth, power efficient"],
+      ["Audio decoding", "audio/mp4; codecs=\"ec-3\": not supported"],
+    ]);
+    await show([]);
+    assert.deepEqual(await rows(), []);
+    await fixture(page, ({ element, player }) => {
+      Object.defineProperty(player, "decodingProbes", {
+        configurable: true,
+        get: () => {
+          throw new Error("disposed");
+        },
+      });
+      element.statsExtras = {};
+    });
+    assert.deepEqual(await rows(), []);
+    await fixture(page, ({ element }) => {
+      element.labels = { videoDecoding: "Décodage vidéo", decodingSupported: "pris en charge" };
+    });
+    await show([video]);
+    assert.deepEqual(await fixture(page, ({ element }) => [...element.shadowRoot.querySelectorAll("[part=stats] dt")]
+      .filter((term) => term.textContent === "Décodage vidéo")
+      .map((term) => term.nextElementSibling.textContent)), ["pris en charge, smooth, not power efficient"]);
+  });
+});
+
 test("loading and buffering are spoken the same with reduced motion", async () => {
   await withPlayer({ reducedMotion: "no-preference" }, { settings: defaults, state: playing }, async (page) => {
     await fixture(page, ({ ui }) => {

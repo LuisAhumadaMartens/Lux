@@ -53,7 +53,7 @@ finished. Option 3 was rejected because it leaves the difference unstated.
 **Negative / costs**
 
 - With a Media Source output a video download that falls behind stops the audio, where other ports drop frames.
-- The contract version rises.
+- The contract version rises to 48.
 
 ## References
 
