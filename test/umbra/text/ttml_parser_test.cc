@@ -5,8 +5,10 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "absl/status/status.h"
+#include "absl/status/statusor.h"
 #include "gtest/gtest.h"
 #include "umbra/player/text_track.h"
 
@@ -2229,5 +2231,158 @@ TEST(TtmlParserTest, HalvesRubyTextAndDropsSpaceInsideRubyContainers) {
     }
   }
 }
+
+std::string SpanRegionDocument(std::string_view body,
+                               std::string_view regions =
+                                   "<region xml:id='low' "
+                                   "tts:origin='10% 60%' "
+                                   "tts:extent='80% 20%' "
+                                   "tts:color='red' tts:fontSize='2c'/>"
+                                   "<region xml:id='high' "
+                                   "tts:origin='10% 20%' "
+                                   "tts:extent='60% 20%' "
+                                   "tts:color='blue' tts:fontSize='1c'/>") {
+  return "<tt xmlns='http://www.w3.org/ns/ttml' "
+         "xmlns:tts='http://www.w3.org/ns/ttml#styling'><head><layout>" +
+         std::string(regions) + "</layout></head><body><div>" +
+         std::string(body) + "</div></body></tt>";
+}
+
+std::string CueText(const player::TextCue& cue) {
+  std::string text;
+  for (const auto& run : cue.runs) {
+    text += run.text;
+  }
+  return text;
+}
+
+std::vector<std::pair<std::string, std::string>> RegionTexts(
+    const TtmlDocument& document) {
+  std::vector<std::pair<std::string, std::string>> texts;
+  texts.reserve(document.text_cues.size());
+  for (const player::TextCue& cue : document.text_cues) {
+    texts.emplace_back(cue.region, CueText(cue));
+  }
+  return texts;
+}
+
+using RegionText = std::vector<std::pair<std::string, std::string>>;
+
+TEST(TtmlSpanRegionTest, LaysEachSpanOutInItsRegion) {
+  const auto parsed = ParseTtml(SpanRegionDocument(
+      "<p begin='1s' end='3s'>Dropped <span region='low'>Bottom<br/>line"
+      "</span><br/> <span region='high'>Top</span></p>"));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  EXPECT_EQ(RegionTexts(*parsed),
+            (RegionText{{"low", "Bottom\nline"}, {"high", "Top"}}));
+  const player::TextCue& low = parsed->text_cues[0];
+  const player::TextCue& high = parsed->text_cues[1];
+  EXPECT_DOUBLE_EQ(low.position, 10.0);
+  EXPECT_DOUBLE_EQ(low.line, 60.0);
+  EXPECT_DOUBLE_EQ(low.size, 80.0);
+  EXPECT_DOUBLE_EQ(high.line, 20.0);
+  EXPECT_DOUBLE_EQ(high.size, 60.0);
+  EXPECT_DOUBLE_EQ(low.start_time, 1.0);
+  EXPECT_DOUBLE_EQ(high.end_time, 3.0);
+  EXPECT_NE(low.id, high.id);
+  EXPECT_EQ(low.runs.front().foreground_argb, 0xFFFF0000U);
+  EXPECT_EQ(high.runs.front().foreground_argb, 0xFF0000FFU);
+}
+
+TEST(TtmlSpanRegionTest, ResolvesRelativeSizesAgainstEachSpanRegion) {
+  const auto parsed = ParseTtml(SpanRegionDocument(
+      "<p dur='1s' tts:fontSize='50%'><span region='low'>a</span>"
+      "<span region='high'>b</span></p>"));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 2U);
+  const double row = 100.0 / 15.0;
+  EXPECT_NEAR(parsed->text_cues[0].runs.front().font_size, row, 0.000001);
+  const double half_row = row / 2.0;
+  EXPECT_NEAR(parsed->text_cues[1].runs.front().font_size, half_row, 0.000001);
+}
+
+TEST(TtmlSpanRegionTest, KeepsStylesOfEnclosingSpans) {
+  const auto parsed = ParseTtml(
+      SpanRegionDocument("<p dur='1s'><span tts:fontStyle='italic'>lost "
+                         "<span region='low'>kept</span></span></p>"));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  EXPECT_EQ(RegionTexts(*parsed), (RegionText{{"low", "kept"}}));
+  EXPECT_TRUE(parsed->text_cues.front().runs.front().italic);
+}
+
+TEST(TtmlSpanRegionTest, LeavesOutSpansThatLeaveTheParagraphRegion) {
+  const auto parsed = ParseTtml(SpanRegionDocument(
+      "<p dur='1s' region='low'>Stays <span region='high'>goes "
+      "<span region='low'>too</span></span><span region='low'>here</span>"
+      "</p>"));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  EXPECT_EQ(RegionTexts(*parsed), (RegionText{{"low", "Stays here"}}));
+}
+
+TEST(TtmlSpanRegionTest, LeavesOutUnknownRegionReferences) {
+  const auto parsed = ParseTtml(SpanRegionDocument(
+      "<p dur='1s'>Dropped <span region='nowhere'>unknown</span></p>"
+      "<p begin='1s' dur='1s' region='low'>Kept <span region='nowhere'>"
+      "unknown</span></p>"
+      "<p begin='2s' dur='1s'><span region='nowhere'>unknown</span>"
+      "<span region='high'>known</span></p>"));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  EXPECT_EQ(RegionTexts(*parsed),
+            (RegionText{{"low", "Kept"}, {"high", "known"}}));
+}
+
+TEST(TtmlSpanRegionTest, KeepsTheParagraphWhenNoRegionIsDeclared) {
+  const auto parsed = ParseTtml(SpanRegionDocument(
+      "<p dur='1s'>Kept <span region='nowhere'>unknown</span></p>", ""));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  EXPECT_EQ(RegionTexts(*parsed), (RegionText{{"", "Kept"}}));
+}
+
+TEST(TtmlSpanRegionTest, TimesAndEndsEachRegionByItsOwnSpans) {
+  const auto parsed = ParseTtml(SpanRegionDocument(
+      "<p><span region='low' begin='1s' end='2s'>first</span>"
+      "<span region='high' begin='3s' end='5s'>second</span></p>"));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 2U);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[0].start_time, 1.0);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[0].end_time, 2.0);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[1].start_time, 3.0);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[1].end_time, 5.0);
+}
+
+TEST(TtmlSpanRegionTest, SkipsAHiddenRegionThatHasNoEndOfItsOwn) {
+  const auto parsed = ParseTtml(SpanRegionDocument(
+      "<p><span region='low' begin='1s' end='2s'>shown</span>"
+      "<span region='gone' begin='1s' end='2s'>hidden</span></p>",
+      "<region xml:id='low'/><region xml:id='gone' tts:display='none'/>"));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  EXPECT_EQ(RegionTexts(*parsed), (RegionText{{"low", "shown"}}));
+}
+
+TEST(TtmlSpanRegionTest, StillValidatesContentThatNoRegionShows) {
+  const auto parsed = ParseTtml(SpanRegionDocument(
+      "<p dur='1s'><span region='nowhere' style='missing'>x</span></p>"));
+  EXPECT_FALSE(parsed.ok());
+}
+
+absl::StatusOr<TtmlDocument> ParseOneSpanPerRegion(int count) {
+  std::string regions;
+  std::string spans;
+  for (int index = 0; index < count; ++index) {
+    const std::string id = "r" + std::to_string(index);
+    regions += "<region xml:id='" + id + "'/>";
+    spans += "<span region='" + id + "'>x</span>";
+  }
+  return ParseTtml(
+      SpanRegionDocument("<p dur='1s'>" + spans + "</p>", regions));
+}
+
+TEST(TtmlSpanRegionTest, BoundsTheRegionsTimesElements) {
+  const auto within = ParseOneSpanPerRegion(600);
+  ASSERT_TRUE(within.ok()) << within.status();
+  EXPECT_EQ(within->text_cues.size(), 600U);
+  EXPECT_FALSE(ParseOneSpanPerRegion(700).ok());
+}
+
 }
 }

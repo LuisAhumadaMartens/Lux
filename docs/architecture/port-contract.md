@@ -349,7 +349,7 @@ request as a `VideoRotation`: none, or 90, 180 or 270 degrees clockwise.
 | WebCodecs canvas | Turns the decoded frame in WebGL or Canvas 2D and fits the upright picture after correcting its sample aspect ratio. The backing store follows the display box at the device pixel ratio, and the ambient fill samples the turned frame ([web player element](web-player-element.md)). |
 | Apple sample-buffer output | Turns the display layer at the sample's presentation time. Quarter turns exchange the layer's bounds so aspect fitting uses the upright picture. |
 | Apple AVPlayer URL output | AVFoundation applies the track's preferred transform. |
-| Android (#2284) | Draws the picture as stored while Umbra reports the upright size. |
+| Android | `MediaCodec` turns the picture when rendering into the surface ([Android video](android-video.md#rotation)). |
 
 ## Playback evidence
 
@@ -616,6 +616,11 @@ rendition commits one mode for the load from those answers
 ([ADR-0061](../adr/0061-commit-one-output-mode-per-load-and-filter-every-rendition-against-it.md)) and passes it in
 `PlayerConfig::output_mode`, and in `StreamConfig::output_mode` of the video stream. The port presents every audio and
 video stream of that player through the committed mode. When the mode is unset, the port chooses.
+
+An audio answer lists the output modes of a player in which the audio can play, not a way of its own to carry audio:
+a port that presents video only by punch-out answers punch-out for audio too, so that audio and video share a mode.
+No answer may state a mode, as with a playlist that declares no codecs. `PlayerConfig::output_mode` is then unset,
+`StreamConfig::output_mode` states no choice, and a port with one output mode presents the video through it.
 
 Sample writes share codec configuration, HDR metadata and compressed bytes through #51's ownership types.
 `config_change` is an in-band stream reconfiguration, retaining the same track ID. `CanChangeType` decides whether
@@ -967,7 +972,7 @@ lowercase `Schemes()`.
 | `ByteStreamProvider::Open` | Network; consumes a request: the stripped URL (never user information), a start offset and optional length, an optional `Credential` that Umbra moved out of the URL, the request class and optional extra request headers (Umbra's CMCD header mode for an initial manifest; the field is additive, defaults to none and leaves `kApiVersion` unchanged, and a provider with no network request ignores it), and an optional connect timeout (`ByteStreamRequest::connect_timeout`; zero, the default, leaves the provider's own timeout; the field is additive and leaves `kApiVersion` unchanged, and a provider with no connection ignores it), and optional protocol options (`ByteStreamRequest::options`, key and value pairs named after the `network.*` settings, holding the settings set above the port defaults and the per-source options for the request's scheme; the field is additive, defaults to none and leaves `kApiVersion` unchanged, and a provider ignores keys it does not own). Retains the shared callbacks. An offset on a stream that is not seekable gives `kInvalidArgument`. |
 | `ByteStreamProvider::ListSiblingFileUrls` | Network; optionally enumerates sibling file URLs and reports the result from any platform thread. The default reports `kUnimplemented`; the caller posts results back to its sequence. |
 | `ByteStreamCallbacks::OnOpen` | Any platform thread; first callback. Reports `seekable`, the `size` if known, the content type and the final URL. Live transports are neither seekable nor sized. |
-| `ByteStreamCallbacks::OnData`, `OnEnd`, `OnError` | Any platform thread; each chunk is `SharedBytes` with its arrival time. `OnEnd` and `OnError` are terminal and exclusive. |
+| `ByteStreamCallbacks::OnData`, `OnEnd`, `OnError` | Any platform thread; each chunk is `SharedBytes` with its arrival time. `OnEnd` and `OnError` are terminal and exclusive. A byte stream that fails because the server answered with an HTTP error status keeps that status on the error as the `kHttpStatusPayload` payload, which `WithHttpStatus` sets and `HttpStatusOf` reads: `kNotFound` for `404` and `410`, `kUnavailable` for the others. Umbra copies it into the error context as `http_status`. The payload is additive and leaves `kApiVersion` unchanged, and the conformance kit checks it on the missing-fixture case when the fixture is served over HTTP. |
 | `ElementaryStreamProvider::Open` | Network; the same request rules without a byte offset. The credential carries an RTSP user name and password, and `ElementaryStreamRequest::options` carries the protocol settings as for a byte stream. |
 | `ElementaryStreamCallbacks::OnStreams` | Any platform thread; first callback, with each stream's configuration as `StreamInfo` (#51). |
 | `ElementaryStreamCallbacks::OnSample`, `OnEnd`, `OnError` | Any platform thread; each `EncodedSample` shares its bytes and has an arrival time. Samples join the pipeline where demuxed ones do. |

@@ -1,4 +1,4 @@
-#include "penumbra/apple/http_byte_stream_provider.h"
+#include "penumbra/http_stream/http_byte_stream_provider.h"
 
 #include <array>
 #include <chrono>
@@ -483,6 +483,8 @@ TEST_F(HttpByteStreamProviderTest, MapsHttpErrorsToStatusCodes) {
   ASSERT_EQ(recorder_->errors.size(), 2U);
   EXPECT_EQ(recorder_->errors[0].code(), absl::StatusCode::kNotFound);
   EXPECT_EQ(recorder_->errors[1].code(), absl::StatusCode::kUnavailable);
+  EXPECT_EQ(HttpStatusOf(recorder_->errors[0]), 404);
+  EXPECT_EQ(HttpStatusOf(recorder_->errors[1]), 503);
 }
 
 TEST_F(HttpByteStreamProviderTest, RejectsEncodedResponses) {

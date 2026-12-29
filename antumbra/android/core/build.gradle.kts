@@ -11,12 +11,29 @@ base.archivesName.set("lux-core")
 
 val repositoryRoot = rootDir.resolve("../..").canonicalFile
 val generatedKotlin = layout.buildDirectory.dir("generated/lux/kotlin")
+val networkTestAssets = layout.buildDirectory.dir("generated/lux/network-test-assets")
 
 val syncGeneratedKotlin = tasks.register<Sync>("syncGeneratedKotlin") {
     from(repositoryRoot.resolve("antumbra/generated")) {
         include("Abi.kt", "ErrorCode.kt", "Settings.kt")
     }
     into(generatedKotlin)
+}
+
+val syncNetworkTestAssets = tasks.register<Sync>("syncNetworkTestAssets") {
+    from(repositoryRoot.resolve("test/fixtures/web/mse_conformance")) {
+        include(
+            "hls-fmp4.m3u8",
+            "hls-fmp4-init.mp4",
+            "hls-fmp4-0.m4s",
+            "hls-fmp4-1.m4s",
+            "dash-init-1.mp4",
+            "dash-1-1.m4s",
+            "dash-1-2.m4s",
+            "dash-1-3.m4s",
+        )
+    }
+    into(networkTestAssets)
 }
 
 android {
@@ -37,7 +54,7 @@ android {
                     "-DCMAKE_TOOLCHAIN_FILE=${repositoryRoot.resolve("cmake/toolchains/android-vcpkg.cmake").invariantSeparatorsPath}",
                     "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
                     "-DCMAKE_CXX_SCAN_FOR_MODULES=OFF",
-                    "-DLUX_PORT=none",
+                    "-DLUX_PORT=android",
                     "-DLUX_BUILD_TESTS=OFF",
                     "-DLUX_BUILD_UI=ON",
                     "-DLUX_BUILD_ADS=OFF",
@@ -90,6 +107,14 @@ android {
     sourceSets.named("main") {
         kotlin.directories.add("build/generated/lux/kotlin")
         kotlin.directories.add(repositoryRoot.resolve("penumbra/android/java").path)
+        kotlin.directories.add(repositoryRoot.resolve("penumbra/android/src/main/kotlin").path)
+    }
+
+    sourceSets.named("androidTest") {
+        kotlin.directories.add(rootDir.resolve("test-support").path)
+        assets.directories.add(repositoryRoot.resolve("test/fixtures/decode").path)
+        assets.directories.add(networkTestAssets.get().asFile.path)
+        assets.directories.add(repositoryRoot.resolve("build/android-conformance-assets").path)
     }
 
     publishing {
@@ -178,11 +203,15 @@ tasks.configureEach {
     if (name != syncGeneratedKotlin.name && !name.startsWith("clean")) {
         dependsOn(syncGeneratedKotlin)
     }
+    if (name.startsWith("merge") && name.endsWith("AndroidTestAssets")) {
+        dependsOn(syncNetworkTestAssets)
+    }
 }
 
 dependencies {
     api(libs.kotlinx.coroutines.android)
     api(libs.androidx.lifecycle.common)
+    implementation(libs.okhttp)
     add(abiRuntime.name, libs.asm)
     add(abiRuntime.name, libs.asm.tree)
     add(abiRuntime.name, libs.kotlin.metadata.jvm)

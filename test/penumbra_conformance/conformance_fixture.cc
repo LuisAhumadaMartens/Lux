@@ -120,6 +120,8 @@ absl::Status PortHarness::RequestData([[maybe_unused]] Player& player,
   return absl::UnimplementedError("port has no data request hook");
 }
 
+std::string PortHarness::DescribeOutput() { return {}; }
+
 absl::Status PortHarness::RequestDecoderData([[maybe_unused]] Decoder& decoder,
                                              [[maybe_unused]] size_t count) {
   return absl::UnimplementedError("port has no decoder data request hook");

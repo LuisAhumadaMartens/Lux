@@ -90,9 +90,48 @@ after(async () => {
   await new Promise(resolveClose => server ? server.close(resolveClose) : resolveClose());
 });
 
+function watchAudioWorklet() {
+  const Original = globalThis.AudioWorkletNode;
+  if (!Original) return;
+  let nodes = 0;
+  let latest;
+  globalThis.AudioWorkletNode = class extends Original {
+    constructor(context, name, options) {
+      super(context, name, options);
+      const watched = { context, demands: 0, demand: null, at: 0 };
+      nodes += 1;
+      latest = watched;
+      this.port.addEventListener("message", ({ data }) => {
+        if (data?.type !== "demand") return;
+        watched.demands += 1;
+        watched.demand = data;
+        watched.at = performance.now();
+      });
+    }
+  };
+  globalThis.describeLuxAudio = () => {
+    if (!latest) return "no audio worklet node";
+    const { context, demands, demand, at } = latest;
+    return JSON.stringify({
+      nodes,
+      contextState: context.state,
+      contextTime: context.currentTime,
+      demands,
+      lastDemand: demand && {
+        ageMs: Math.round(performance.now() - at),
+        framesQueued: demand.framesQueued,
+        framesWanted: demand.framesWanted,
+        underrunFrames: demand.underrunFrames,
+        contextTime: demand.contextTime
+      }
+    });
+  };
+}
+
 async function run(filter) {
   const page = await browser.newPage();
   try {
+    await page.addInitScript(watchAudioWorklet);
     await page.goto(origin);
     await page.mouse.click(1, 1);
     await page.exposeFunction("registerHttpFixture", (status, bytes, unreachable, ranged) => {

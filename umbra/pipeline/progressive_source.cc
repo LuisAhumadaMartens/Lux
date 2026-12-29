@@ -85,16 +85,6 @@ base::ErrorDetail ErrorFor(const absl::Status& status) {
           nullptr};
 }
 
-std::string CapabilityMimeType(const penumbra::StreamInfo& stream) {
-  std::string_view media_type = "audio/mp4";
-  if (stream.type() == penumbra::StreamType::kVideo) {
-    media_type = "video/mp4";
-  } else if (stream.codec == penumbra::CodecId::kMp3) {
-    media_type = "audio/mpeg";
-  }
-  return absl::StrCat(media_type, "; codecs=\"", stream.codec_string, "\"");
-}
-
 class StreamOutput final : public demux::DemuxerOutput {
  public:
   explicit StreamOutput(
@@ -307,10 +297,14 @@ class ProgressiveSource::Impl final
     }
     if (first) {
       track_ids_.push_back(stream.track_id);
-      stream_configs_.push_back(
-          {.info = stream,
-           .encryption_scheme = std::nullopt,
-           .output_mode = penumbra::OutputMode::kTexture});
+      const penumbra::OutputMode output_mode =
+          SampleOutputMode(capabilities_.get(), stream);
+      if (stream.type() == penumbra::StreamType::kVideo) {
+        video_output_mode_ = output_mode;
+      }
+      stream_configs_.push_back({.info = stream,
+                                 .encryption_scheme = std::nullopt,
+                                 .output_mode = output_mode});
     }
   }
 
@@ -516,13 +510,17 @@ class ProgressiveSource::Impl final
     if (capabilities_ == nullptr) {
       return false;
     }
-    const auto answer = capabilities_->CanChangeType(
-        {.info = *current->second,
-         .encryption_scheme = std::nullopt,
-         .output_mode = penumbra::OutputMode::kTexture},
-        {.info = *candidate->second,
-         .encryption_scheme = std::nullopt,
-         .output_mode = penumbra::OutputMode::kTexture});
+    const penumbra::OutputMode output_mode =
+        current->second->type() == penumbra::StreamType::kVideo
+            ? video_output_mode_
+            : penumbra::OutputMode::kTexture;
+    const auto answer =
+        capabilities_->CanChangeType({.info = *current->second,
+                                      .encryption_scheme = std::nullopt,
+                                      .output_mode = output_mode},
+                                     {.info = *candidate->second,
+                                      .encryption_scheme = std::nullopt,
+                                      .output_mode = output_mode});
     return answer.ok() && *answer;
   }
 
@@ -1269,6 +1267,7 @@ class ProgressiveSource::Impl final
   std::optional<uint32_t> video_track_id_;
   std::optional<uint32_t> audio_input_;
   std::optional<uint32_t> video_input_;
+  penumbra::OutputMode video_output_mode_ = penumbra::OutputMode::kTexture;
   std::map<uint32_t, TrackRead> reads_;
   std::optional<penumbra::MediaTime> pending_restart_;
   std::optional<penumbra::MediaTime> replay_through_;

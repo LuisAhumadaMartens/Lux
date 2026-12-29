@@ -100,9 +100,11 @@ class ByteStreamAdapter final : public HttpTransportCallbacks {
       terminal_ = true;
       const std::string message =
           absl::StrCat("HTTP byte stream returned ", head.status);
-      return callbacks_->OnError(head.status == 404 || head.status == 410
-                                     ? absl::NotFoundError(message)
-                                     : absl::UnavailableError(message));
+      return callbacks_->OnError(
+          WithHttpStatus(head.status == 404 || head.status == 410
+                             ? absl::NotFoundError(message)
+                             : absl::UnavailableError(message),
+                         head.status));
     }
     if (const std::string* encoding =
             FindHeader(head.headers, "content-encoding");

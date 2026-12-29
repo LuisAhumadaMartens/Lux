@@ -28,6 +28,16 @@ memory. As in HTML, a new source or `load()` discards the events that Lux has no
 the state flows keep their last values.
 
 Java callers, and Kotlin callers that do not use coroutines, set `LuxPlayer.listener` instead.
+The [instrumented Java playback sample](../../antumbra/android/core/src/androidTest/java/cat/lux/core/JavaPlaybackTest.java)
+shows how to create a player on the main looper, set an HTTP source, play it, receive the terminal event and
+close the player. The test waits on the instrumentation thread, leaving the player looper free to deliver events.
+
+Run the sample with an Android emulator connected.
+
+```sh
+cd antumbra/android
+./gradlew :core:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=cat.lux.core.JavaPlaybackTest
+```
 
 Errors have the shape that [the JNI bindings](android-jni.md) describe.
 
@@ -75,6 +85,11 @@ active, and both flows complete when the player closes.
 the player at `onDestroy`. A rotation destroys an
 activity, so keep a player that must survive it in a `ViewModel` and leave the observer out. `LuxPlayer` is also
 `AutoCloseable`.
+
+## Video
+
+`setVideoSurface` gives the player the `Surface` that it draws into, and `null` takes it away. It may be called
+before or after a source is set. The [Android port](android-port.md) says what the port does with it.
 
 ## System media integration
 

@@ -566,7 +566,7 @@ INSTANTIATE_TEST_SUITE_P(
     Android, AndroidSourceTest, ::testing::ValuesIn(DeviceStacks()),
     [](const ::testing::TestParamInfo<HttpStackKind>& info) {
       return info.param == HttpStackKind::kHttpEngine ? "http_engine"
-                                                      : "url_connection";
+                                                      : "okhttp";
     });
 
 }

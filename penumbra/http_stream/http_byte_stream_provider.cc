@@ -1,4 +1,4 @@
-#include "penumbra/apple/http_byte_stream_provider.h"
+#include "penumbra/http_stream/http_byte_stream_provider.h"
 
 #include <algorithm>
 #include <array>
@@ -23,7 +23,7 @@
 #include "penumbra/interface/http_transport.h"
 #include "penumbra/interface/stream_provider.h"
 
-namespace penumbra::apple {
+namespace penumbra {
 namespace {
 
 bool ParseNumber(std::string_view text, uint64_t& number) {
@@ -100,9 +100,11 @@ class ByteStreamAdapter final : public HttpTransportCallbacks {
       terminal_ = true;
       const std::string message =
           absl::StrCat("HTTP byte stream returned ", head.status);
-      return callbacks_->OnError(head.status == 404 || head.status == 410
-                                     ? absl::NotFoundError(message)
-                                     : absl::UnavailableError(message));
+      return callbacks_->OnError(
+          WithHttpStatus(head.status == 404 || head.status == 410
+                             ? absl::NotFoundError(message)
+                             : absl::UnavailableError(message),
+                         head.status));
     }
     if (const std::string* encoding =
             FindHeader(head.headers, "content-encoding");

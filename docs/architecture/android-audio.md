@@ -5,9 +5,8 @@ in asynchronous mode and a `penumbra::AudioSink` over `AudioTrack`.
 [ADR-0044](../adr/0044-use-surfaceview-java-mediacodec-and-audiotrack-on-android.md) makes `AudioTrack` the only sink,
 and [ADR-0024](../adr/0024-media-clock-and-av-sync.md) makes audio the master clock.
 
-No Android player is built from them yet. The [video components](android-video.md) and these two need a component
-factory with the candidate list from `MediaCodecList`, and a port that owns the audio converter for volume, mixing and
-playback rate.
+The [Android port](android-port.md) builds its players from them and the [video components](android-video.md), and
+owns the audio converter for volume, mixing and playback rate.
 
 ## Parts
 
@@ -15,6 +14,7 @@ playback rate.
 |------|------|
 | `DescribeAudioInput` | The MIME type and codec-specific data for a stream |
 | `AndroidAudioDecoder` | Takes samples under the grant, ticket and flush rules of the decoder contract and emits interleaved float buffers |
+| `PcmAudioCodecPlatform` | Stands in for `MediaCodec` on PCM, converting each sample to float |
 | `AndroidAudioSink` | Moves samples from the player's audio source into an `AudioTrack` and reports the output latency |
 | `AudioCodecPlatform`, `AudioTrackPlatform`, `AudioPacer` | What the components need from Android and from a thread, so that they can be tested on any host |
 | `JniAudioPlatform` | The first two over `cat.lux.port.LuxAudioCodec` and `LuxAudioTrack` |
@@ -28,9 +28,18 @@ playback rate.
 | Opus | `audio/opus` | `OpusHead` (rebuilt from `dOps` if needed), the pre-skip and an 80 ms pre-roll in nanoseconds |
 | FLAC | `audio/flac` | `fLaC`, a `STREAMINFO` block header and the block |
 | MP3, AC-3, E-AC-3 | `audio/mpeg`, `audio/ac3`, `audio/eac3` | None |
+| Apple Lossless (ALAC) | `audio/alac` | The 24-byte `ALACSpecificConfig`, without the box header |
+| PCM | None | None |
+
+PCM needs no `MediaCodec`. The port lists its own `lux.pcm` decoder, which converts interleaved unsigned 8-bit,
+signed 16-bit, signed 32-bit and 32-bit float samples to float under the same grant, ticket and flush rules. PCM of up
+to eight channels is reported as supported on every device.
+
+ALAC plays only where the device lists a decoder for `audio/alac`. Elsewhere the capability query reports it as
+unsupported, so the demuxer skips the track with a warning and the picture plays.
 
 Other codecs are refused with `kUnimplemented`, so the [decoder chain](decoder-chain.md) moves to its next candidate.
-A change of sample rate, channel count or configuration inside a stream also returns `kUnimplemented`, and the chain
+A change of sample rate, sample format, channel count or configuration inside a stream also returns `kUnimplemented`, and the chain
 makes a new decoder.
 
 The decoder asks the codec for float output. A codec may still answer with 16-bit samples, which are converted.
