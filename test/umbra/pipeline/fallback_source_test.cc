@@ -257,6 +257,21 @@ TEST_F(FallbackSourceTest, PlaysTheFirstStreamOfEachTypeWithAKnownCodec) {
   EXPECT_FALSE(source_->CanRefetch());
 }
 
+TEST_F(FallbackSourceTest, RotatedTrackUsesCodedWidthWhenDisplaySizeIsAbsent) {
+  Open();
+  penumbra::StreamInfo stream = Video(0, penumbra::CodecId::kTheora);
+  penumbra::VideoInfo format;
+  format.coded_width = 1920;
+  format.coded_height = 1080;
+  format.rotation = penumbra::VideoRotation::k90;
+  stream.format = format;
+  Announce({stream}, penumbra::TimeDelta::FromMilliseconds(4000));
+
+  ASSERT_TRUE(sink_->description.has_value());
+  ASSERT_EQ(sink_->description->video_tracks.size(), 1U);
+  EXPECT_EQ(sink_->description->video_tracks.front().height, 1920);
+}
+
 TEST_F(FallbackSourceTest, KeepsOneGrantPerTrackUntilTheRequestIsFilled) {
   Open();
   Announce({Audio(0, penumbra::CodecId::kOpus)},
