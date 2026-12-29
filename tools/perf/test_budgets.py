@@ -899,6 +899,33 @@ class CommandLineTest(unittest.TestCase):
             results.write_text("[]", encoding="utf-8")
             self.assertEqual(self.run_main("check", "--results", str(results))[0], 2)
 
+    def test_check_benchmark_reports_the_median_and_enforces_its_limit(self):
+        name = "MorphTwelveIcons"
+        budget_id = "bench-theme-animation-morph"
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "measurement.json"
+            arguments = ("check-benchmark", budget_id, "--build-dir", directory,
+                         "--output", str(output))
+            for median, expected_code in ((500000, 0), (500001, 1)):
+                with self.subTest(median=median), mock.patch.object(budgets, "run_benchmark") as run:
+                    run.return_value = {"benchmarks": [
+                        {"name": name, "run_type": "iteration", "cpu_time": value, "time_unit": "ns"}
+                        for value in (400000, median, 900000)
+                    ]}
+                    code, out, err = self.run_main(*arguments)
+                    self.assertEqual(code, expected_code)
+                    self.assertIn(str(median), out if code == 0 else err)
+                    self.assertEqual(budgets.read_values(output), {budget_id: median})
+                    run.assert_called_once()
+                    self.assertEqual(run.call_args.args[1], "theme_animation_benchmark")
+                    self.assertEqual(list(run.call_args.args[2]), [name])
+
+    def test_check_benchmark_rejects_a_non_benchmark_budget(self):
+        code, _, err = self.run_main("check-benchmark", "size-web-npm-tarball",
+                                     "--build-dir", "unused", "--output", "unused.json")
+        self.assertEqual(code, 2)
+        self.assertIn("no measured benchmark budget with a limit", err)
+
     def test_artifact_size_checks_the_web_sdk_tarball(self):
         self.assert_artifact_size_budget("size-web-npm-tarball", "lux.cat-player-1.2.3.tgz")
 

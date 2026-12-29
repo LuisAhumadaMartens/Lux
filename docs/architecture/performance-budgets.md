@@ -212,6 +212,16 @@ On 2026-12-24, with a load average between 30 and 50 on the reference Mac, the m
 microseconds. It took about 630 microseconds before the rasteriser's byte conversion and solid compositing loops could
 be vectorised.
 
+Scheduled and manually dispatched macOS CI applies the same limit to the median CPU time of five Release benchmark
+repetitions. The job summary records the processor and result. The macOS reports artefact includes
+`theme-animation-budget.json`, including when the measured time exceeds the limit. To run this check on its own:
+
+```sh
+cmake --build --preset release --target theme_animation_benchmark
+python3 tools/perf/budgets.py check-benchmark bench-theme-animation-morph \
+  --build-dir build/release --output build/release/theme-animation-budget.json
+```
+
 ### Time to first frame
 
 A `first-frame:<cold|warm>:<fixture>` source measures the interval between the `loadstart` record and the first
