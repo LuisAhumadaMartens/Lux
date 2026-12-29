@@ -54,7 +54,7 @@ test("publishes the playground and its assets beside the demo under a project ba
   assert.match(readFileSync(join(page, "../demo/design-tokens.css"), "utf8"), /--lux-player-/);
 });
 
-test("copies the theme checker module when a build provides one", (t) => {
+test("publishes the theme checker and keeps its symbol map in the build", (t) => {
   const work = mkdtempSync(join(tmpdir(), "lux-playground-checker-"));
   t.after(() => rmSync(work, { recursive: true, force: true }));
   const checker = join(work, "checker");
@@ -62,10 +62,12 @@ test("copies the theme checker module when a build provides one", (t) => {
   for (const name of ["lux_theme_check.mjs", "lux_theme_check.wasm"]) {
     writeFileSync(join(checker, name), name);
   }
+  writeFileSync(join(checker, "lux_theme_check.mjs.symbols"), "0:check_theme\n");
   const playground = join(work, "playground");
   buildPlayground({ output: playground, checker });
 
   for (const name of ["lux_theme_check.mjs", "lux_theme_check.wasm"]) {
     assert.equal(readFileSync(join(playground, "checker", name), "utf8"), name);
   }
+  assert.throws(() => readFileSync(join(playground, "checker", "lux_theme_check.mjs.symbols")), { code: "ENOENT" });
 });
