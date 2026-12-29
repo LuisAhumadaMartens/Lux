@@ -34,10 +34,11 @@ test('generate platform resources from the brand vectors', async t => {
     assert.deepEqual(dimensions(await read('web/apple-touch-icon.png')), [180, 180]);
   });
 
-  await t.test('publish the outlined cat mark as a transparent favicon', async () => {
+  await t.test('export the same adaptive favicon as the site and brand kit', async () => {
     const favicon = await read('web/favicon.svg');
-    const mark = await readFile(new URL('../../../brand/lux-mark-light-outline.svg', import.meta.url));
-    assert.deepEqual(favicon, mark);
+    for (const source of ['../public/favicon.svg', '../public/brand/favicon.svg']) {
+      assert.deepEqual(favicon, await readFile(new URL(source, import.meta.url)));
+    }
     assert.doesNotMatch(favicon.toString('utf8'), /<(?:circle|ellipse|rect)\b/);
   });
 
