@@ -692,6 +692,12 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
 - `web/presentation.test.mjs` (CTest `web_presentation_test`) drives `PresentationController` against a fake document,
   frame and video: mode selection, scroll lock and restore, the orientation lock for each value and for phones and
   other devices, the rotate hint, picture-in-picture and automatic entry, and the one resize event per transition.
+- The Web MSE conformance workflow runs `tools/site/scripts/mse-playback.safari.test.mjs` in Safari on macOS and
+  on the iPad and iPhone simulators. Trusted input opens and closes element fullscreen with the Lux controls and
+  a caption on macOS and iPad. On iPhone the tests check the automatic surface and verify that the explicit
+  pseudo-fullscreen dialog covers the viewport and restores the page's scroll position and styles.
+  A refused transition fails the test with Safari's error when available and the job collects the screenshot
+  and element state.
 - `web/theme_values.test.mjs` (CTest `web_theme_values_test`) covers the colour and token values, the context and
   gamut choice, the clock texts, the growing item of a row and the elements an icon may contain.
 - `tools/site/scripts/player-element-theme.browser.test.mjs` runs the element on the real `wasm-release` module. It
