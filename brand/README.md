@@ -3,7 +3,8 @@
 The maintainer supplied four versions of the same cat geometry. The prism mark is the source
 for the generated app icons. The repository banners and documentation headers use the
 circle-free mark with a dark play triangle on light backgrounds and a white triangle on
-dark backgrounds. The favicon uses the outlined white triangle for both backgrounds.
+dark backgrounds. The [web favicon](../tools/site/public/favicon.svg) uses the same
+triangle colours in a simplified mark for small sizes.
 
 | Source | Use under review | Original bytes | Cleaned bytes |
 | --- | --- | ---: | ---: |
@@ -64,7 +65,7 @@ node tools/site/scripts/generate-brand-icons.mjs --output build/brand-icons
   from `android/res`. Android 13 and later also get the monochrome layer. Use
   `android/play-store-icon.png` for the [Google Play listing](https://developer.android.com/distribute/google-play/resources/icon-design-specifications).
 - **Windows** uses `windows/lux.ico` and **Linux** uses `linux/hicolor` with the outlined mark.
-- **Web** uses the outlined mark favicon, the `apple-touch-icon.png` and the progressive web app manifest in `web/`.
+- **Web** uses the adaptive favicon, `apple-touch-icon.png` and the progressive web app manifest in `web/`.
   The documentation build writes the same files to the site root.
 
 ## Preview the icons
