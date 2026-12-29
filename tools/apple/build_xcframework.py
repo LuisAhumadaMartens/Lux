@@ -295,6 +295,10 @@ def main():
     shutil.copy2(icons / "icon_tokens.json", test_resources)
     shutil.copy2(args.source / "test/fixtures/decode/h264_high_bframes.mp4", test_resources)
     shutil.copy2(args.source / "test/fixtures/apple_theme/square.mp4", test_resources)
+    shutil.copy2(args.source / "test/fixtures/themes/golden_state.json", test_resources)
+    shutil.copy2(args.source / "themes/index.json", test_resources / "official_themes.json")
+    for frame in sorted((args.source / "test/fixtures/apple_theme/golden").glob("*.png")):
+        shutil.copy2(frame, test_resources)
     shutil.copy2(args.source / "test/fixtures/web/mse_conformance/audio-aac.mp4", test_resources)
     for document in sorted((args.source / "test/umbra/player_ui/caption_golden").glob("*.json")):
         shutil.copy2(document, test_resources)

@@ -19,6 +19,9 @@ class ClassifyAppleTest(unittest.TestCase):
                       "antumbra/apps/apple-sample/Sources/PlayerScreen.swift",
                       "test/fixtures/apple_sample/master.m3u8",
                       "test/fixtures/apple_theme/square.mp4",
+                      "test/fixtures/apple_theme/golden/theme_classic_tv_dark.png",
+                      "test/fixtures/themes/golden_state.json", "themes/index.json",
+                      "themes/inline/tokens/color.tokens.json",
                       "test/umbra/player_ui/caption_golden/webvtt_default.json"):
             with self.subTest(path=path):
                 self.assertTrue(is_apple_input(path))

@@ -80,11 +80,12 @@ private func themedModel(
     return (player, LuxUIModel(ui: ui, messages: LuxUIMessages(locale: Locale(identifier: "en"))))
 }
 
-private func seekBarData(position: Int64, duration: Int64 = 600_000_000) -> Data {
-    Data("""
+private func seekBarData(position: Int64, duration: Int64 = 600_000_000, buffered: Int64? = nil) -> Data {
+    let ranges = buffered.map { "[[0,\($0)]]" } ?? "[]"
+    return Data("""
         {"version":1,"playhead":{"position_us":\(position),"rate":0,"anchor_us":0},
          "duration_us":\(duration),"duration_known":true,"live":false,"at_live_edge":false,
-         "window_us":[0,\(duration)],"buffered_us":[],"ad_markers":[],"scrub":null}
+         "window_us":[0,\(duration)],"buffered_us":\(ranges),"ad_markers":[],"scrub":null}
         """.utf8)
 }
 
@@ -326,6 +327,246 @@ final class LuxThemeSnapshotTests: XCTestCase {
         }
     }
 }
+
+#if os(iOS)
+final class LuxThemeGoldenTests: XCTestCase {
+    private struct SharedState: Decodable {
+        struct Frame: Decodable {
+            let width: Int
+            let height: Int
+            let density: String
+        }
+
+        let durationSeconds: Int64
+        let positionSeconds: Int64
+        let bufferedSeconds: Int64
+        let volumePercent: Double
+        let caption: String
+        let schemes: [String]
+        let frames: [String: Frame]
+    }
+
+    private struct ThemeIndex: Decodable {
+        struct Theme: Decodable {
+            let id: String
+            let path: String
+        }
+
+        let themes: [Theme]
+    }
+
+    private struct Raster {
+        let width: Int
+        let height: Int
+        var bytes: [UInt8]
+
+        init(_ image: UIImage) throws {
+            let source = try XCTUnwrap(image.cgImage)
+            width = source.width
+            height = source.height
+            bytes = [UInt8](repeating: 0, count: width * height * 4)
+            let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+            let rowBytes = width * 4
+            try bytes.withUnsafeMutableBytes { storage in
+                let context = try XCTUnwrap(CGContext(
+                    data: storage.baseAddress, width: source.width, height: source.height,
+                    bitsPerComponent: 8, bytesPerRow: rowBytes, space: space,
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                context.draw(source, in: CGRect(x: 0, y: 0, width: source.width, height: source.height))
+            }
+        }
+
+        func difference(from expected: Raster) throws -> (fraction: Double, image: UIImage) {
+            guard width == expected.width, height == expected.height else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            var marked = bytes
+            var count = 0
+            for offset in stride(from: 0, to: bytes.count, by: 4) {
+                let red = abs(Int(bytes[offset]) - Int(expected.bytes[offset]))
+                let green = abs(Int(bytes[offset + 1]) - Int(expected.bytes[offset + 1]))
+                let blue = abs(Int(bytes[offset + 2]) - Int(expected.bytes[offset + 2]))
+                if max(red, green, blue) > 16 {
+                    count += 1
+                    marked[offset] = 255
+                    marked[offset + 1] = 0
+                    marked[offset + 2] = 255
+                } else {
+                    marked[offset] = bytes[offset] / 3
+                    marked[offset + 1] = bytes[offset + 1] / 3
+                    marked[offset + 2] = bytes[offset + 2] / 3
+                }
+            }
+            let provider = try XCTUnwrap(CGDataProvider(data: Data(marked) as CFData))
+            let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+            let result = try XCTUnwrap(CGImage(
+                width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                space: space, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+            return (Double(count) / Double(width * height), UIImage(cgImage: result))
+        }
+    }
+
+    private let tolerance = 0.0015
+
+    private func resource(_ name: String, extension suffix: String) throws -> URL {
+        try XCTUnwrap(Bundle.module.url(forResource: name, withExtension: suffix), name)
+    }
+
+    private func attach(_ picture: UIImage, name: String) throws {
+        let png = try XCTUnwrap(picture.pngData(), name)
+        let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    @MainActor
+    private func caption(_ text: String, size: CGSize, context: DesignTokens.Context) -> UIImage {
+        let topInset: Double = 12
+        let box = LuxCaptionDocument.Box(
+            horizontal: .init(from: "start", anchor: "centre", unit: "percent", offset: 50, extent: 100),
+            vertical: .init(from: "start", anchor: "start", unit: "percent",
+                            offset: 100 * topInset / Double(size.height), extent: nil))
+        let run = LuxCaptionDocument.Run(
+            text: text, bold: false, italic: false, underline: false, fontFamily: nil,
+            fontSize: 0, colour: nil, background: nil)
+        let cue = LuxCaptionDocument.Cue(
+            track: 0, id: "1", region: nil, writingMode: "horizontal", direction: "ltr",
+            textAlign: "centre", placement: "positioned", box: box, fadeInUs: 0, lineHeight: 0,
+            fontSizeBasisHeight: 0, runs: [run], ruby: nil)
+        let captions = LuxCaptionOverlayView(context: context)
+        captions.frame = CGRect(origin: .zero, size: size)
+        captions.contentScaleFactor = 1
+        captions.show(LuxCaptionDocument(
+            version: 1, safeArea: .init(insetPercent: 0), avoidControls: true, preferences: .init(),
+            cues: [cue], regionBackgrounds: [], regionFlows: []))
+        captions.cueView(for: cue.key)?.contentScaleFactor = 1
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.preferredRange = .standard
+        return UIGraphicsImageRenderer(size: size, format: format).image { output in
+            captions.layer.render(in: output.cgContext)
+        }
+    }
+
+    @MainActor
+    func testOfficialThemeGoldens() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let state = try decoder.decode(SharedState.self, from: Data(contentsOf: resource("golden_state", extension: "json")))
+        let index = try decoder.decode(ThemeIndex.self, from: Data(contentsOf: resource("official_themes", extension: "json")))
+        let update = ProcessInfo.processInfo.environment["LUX_UPDATE_THEME_GOLDENS"] == "1"
+        let layouts: [(String, LuxUILayout, DesignTokens.Density, LuxUIContexts.Density)] = [
+            ("desktop", .desktop, .desktop, .desktop),
+            ("mobile", .mobile, .phone, .phone),
+            ("tv", .tv, .tv, .tv),
+        ]
+        XCTAssertEqual(Set(state.frames.keys), Set(layouts.map { $0.0 }))
+        XCTAssertFalse(index.themes.isEmpty)
+        XCTAssertEqual(Set(state.schemes), ["dark", "light"])
+        var changed = Set<String>()
+        var expectedChanges = Set<String>()
+        for (name, layout, density, contextDensity) in layouts {
+            let frame = try XCTUnwrap(state.frames[name])
+            XCTAssertEqual(frame.density, density.rawValue)
+            let size = CGSize(width: frame.width, height: frame.height)
+            for schemeName in state.schemes {
+                let scheme: ColorScheme = schemeName == "dark" ? .dark : .light
+                let context = LuxUITheme.context(
+                    colorScheme: scheme, contrast: .standard, reduceMotion: false, density: density)
+                let subtitles = caption(state.caption, size: size, context: context)
+                for entry in index.themes {
+                    let key = "theme_\(entry.path)_\(name)_\(schemeName)"
+                    let player = try LuxPlayer()
+                    try player.setSetting(entry.id, for: "ui.theme.id")
+                    try player.setVolume(state.volumePercent / 100)
+                    let ui = try LuxUI(player: player, layout: layout)
+                    let model = LuxUIModel(ui: ui, messages: LuxUIMessages(locale: Locale(identifier: "en")))
+                    model.report(contexts: LuxUIContexts(
+                        scheme: scheme == .dark ? .dark : .light, density: contextDensity))
+                    model.send(.showControls)
+                    let paused = LuxUIFrame(changedSections: [.controls, .modes, .seekBar],
+                                            nowMicroseconds: 0, versions: [])
+                    model.apply(paused) { section in
+                        if section == .seekBar {
+                            return seekBarData(position: state.positionSeconds * 1_000_000,
+                                               duration: state.durationSeconds * 1_000_000,
+                                               buffered: state.bufferedSeconds * 1_000_000)
+                        }
+                        let projected = try ui.sectionJSON(section)
+                        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: projected) as? [String: Any])
+                        if section == .controls {
+                            var controls = try XCTUnwrap(object["items"] as? [[String: Any]])
+                            let play = try XCTUnwrap(controls.firstIndex { $0["name"] as? String == "play_pause" })
+                            controls[play]["enabled"] = true
+                            object["items"] = controls
+                        } else {
+                            object["phase"] = "paused"
+                        }
+                        return try JSONSerialization.data(withJSONObject: object)
+                    }
+                    XCTAssertTrue(model.viewModel.layout.active, key)
+                    XCTAssertTrue(model.viewModel.modes.chromeVisible, key)
+                    XCTAssertEqual(model.viewModel.seekBar.fraction, 0.5, key)
+                    XCTAssertEqual(model.viewModel.control(named: "play_pause")?.enabled, true, key)
+                    XCTAssertEqual(model.viewModel.modes.phase, "paused", key)
+                    XCTAssertNotNil(model.viewModel.theme.color(.colorAccentPlayed), key)
+
+                    func render(overrides: DesignTokens.Overrides = .init()) throws -> UIImage {
+                        try image(
+                            ZStack {
+                                Color(red: 95.0 / 255, green: 115.0 / 255, blue: 133.0 / 255)
+                                Image(uiImage: subtitles)
+                                LuxPlayerControls(model: model, density: density, overrides: overrides)
+                            }
+                            .environment(\.colorScheme, scheme)
+                            .environment(\.dynamicTypeSize, .large)
+                            .environment(\.locale, Locale(identifier: "en")),
+                            size: size)
+                    }
+
+                    let actual = try render()
+                    let raster = try Raster(actual)
+                    if update {
+                        try attach(actual, name: key)
+                    } else {
+                        let reference = try resource(key, extension: "png")
+                        let expected = try XCTUnwrap(UIImage(contentsOfFile: reference.path), key)
+                        let expectedRaster = try Raster(expected)
+                        if raster.width != expectedRaster.width || raster.height != expectedRaster.height {
+                            try attach(actual, name: "\(key)-actual")
+                            XCTFail("\(key) has different dimensions")
+                        } else {
+                            let diff = try raster.difference(from: expectedRaster)
+                            if diff.fraction > tolerance {
+                                try attach(actual, name: "\(key)-actual")
+                                try attach(diff.image, name: "\(key)-diff")
+                                XCTFail("\(key) differs in \(diff.fraction * 100)% of pixels")
+                            }
+                        }
+                    }
+
+                    var overrides = DesignTokens.Overrides()
+                    if entry.path == "inline" && scheme == .dark {
+                        let magenta = DesignTokens.Rgb(red: 1, green: 0, blue: 1)
+                        overrides.lux_token_color_saccent_splayed = .init(
+                            colorSpace: .srgb, components: magenta, alpha: 1, srgb: magenta)
+                        expectedChanges.insert(key)
+                    }
+                    let altered = try Raster(render(overrides: overrides))
+                    if try altered.difference(from: raster).fraction > tolerance {
+                        changed.insert(key)
+                    }
+                    withExtendedLifetime(player) {}
+                }
+            }
+        }
+        XCTAssertEqual(expectedChanges.count, layouts.count)
+        XCTAssertEqual(changed, expectedChanges)
+    }
+}
+#endif
 
 final class LuxThemeDrawingTests: XCTestCase {
     @MainActor

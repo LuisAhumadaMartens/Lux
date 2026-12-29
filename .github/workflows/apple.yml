@@ -28,8 +28,11 @@ on:
       - test/conformance/manifest.yaml
       - test/conformance_driver/**
       - test/fixtures/apple_sample/**
+      - test/fixtures/apple_theme/**
+      - test/fixtures/themes/golden_state.json
       - test/penumbra_conformance/**
       - test/umbra/player_ui/caption_golden/**
+      - themes/**
       - umbra/**
       - vcpkg.json
   schedule:

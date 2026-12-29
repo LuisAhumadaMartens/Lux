@@ -8,6 +8,7 @@ APPLE_FILES = frozenset({
     "docs/architecture/apple-packaging.md",
     "perf/budgets.yaml",
     "test/conformance/manifest.yaml",
+    "test/fixtures/themes/golden_state.json",
     "tools/perf/budgets.py",
     "tools/ci/classify_apple.py",
     "tools/ci/require_apple_jobs.py",
@@ -26,6 +27,7 @@ APPLE_PREFIXES = (
     "test/fixtures/apple_theme/",
     "test/penumbra_conformance/",
     "test/umbra/player_ui/caption_golden/",
+    "themes/",
 )
 GENERATED_DIRECTORY = "antumbra/generated/"
 

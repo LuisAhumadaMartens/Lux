@@ -317,6 +317,23 @@ range at the largest accessibility text size. The test attaches the top and bott
 ratio, and `LuxThemePlaybackTests` the dynamic ratio across two items and the fit modes on a real video layer.
 Video layers do not appear in an offscreen snapshot, so the fit test reads the layer's gravity.
 
+`LuxThemeGoldenTests` runs the official theme matrix in the iOS simulator package suite. It reads the same paused
+position, buffered range, volume, caption and viewport sizes as the desktop and web matrices. The engine resolves
+each theme and layout and SwiftUI draws it over a solid picture with a caption from the Apple caption painter.
+The TV layout is rendered at its shared viewport size on iOS. The separate Apple TV tests cover the native remote.
+
+The comparison uses one pixel per point and converts both images to sRGB. It allows a difference greater than
+16 levels in any RGB channel on at most 0.15% of pixels. XCTest attaches the actual image and a marked difference
+when a frame fails. The package job uploads those attachments in `Tests.xcresult`. The test also changes the played
+colour in the Inline dark case and checks that only the three Inline dark frames exceed the same tolerance.
+
+Build the iOS Simulator XCFramework and consumer first. Then regenerate the SwiftUI references with the simulator
+used to record the references, currently iPhone 17 Pro on iOS 26.4.
+
+```sh
+python3 tools/apple/update_theme_goldens.py --destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=26.4'
+```
+
 ## Not yet built
 
 - Theme animations, bundled theme fonts, and glass effects.
