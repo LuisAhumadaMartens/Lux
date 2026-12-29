@@ -252,6 +252,9 @@ class RecoveryLadder final
                                     const RedundantSource& source) const;
   [[nodiscard]] bool HasUsableSibling(const StreamState& state,
                                       const RedundantSource& source) const;
+  [[nodiscard]] std::string ExclusionKey(
+      const StreamState& state, const RedundantSource& source,
+      const Classification& classification) const;
   [[nodiscard]] static std::string PairKey(const RedundantSource& source,
                                            const manifest::TrackId& track);
   [[nodiscard]] static std::string_view PlaylistOf(

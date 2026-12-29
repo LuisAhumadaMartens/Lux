@@ -11141,7 +11141,8 @@ std::shared_ptr<const manifest::Track> MakeUnnamedHlsTrack(
 
 struct FailingPrimarySource {
   explicit FailingPrimarySource(
-      std::vector<std::shared_ptr<const manifest::Track>> tracks) {
+      std::vector<std::shared_ptr<const manifest::Track>> tracks,
+      std::string retry_after = {}) {
     AdaptiveSourceConfig config = MakeConfig(environment);
     manifest::Presentation presentation = *config.presentation;
     presentation.protocol = manifest::Protocol::kHls;
@@ -11165,6 +11166,10 @@ struct FailingPrimarySource {
         std::make_shared<penumbra::test::FakeHttpTransport>();
     penumbra::test::HttpScript failed;
     failed.status = 503;
+    if (!retry_after.empty()) {
+      failed.headers.push_back(
+          {.name = "Retry-After", .value = std::move(retry_after)});
+    }
     EXPECT_TRUE(transport->primary->SetScript(std::move(failed)).ok());
     EXPECT_TRUE(
         transport->alternative->SetScript(penumbra::test::HttpScript{}).ok());
@@ -11218,6 +11223,19 @@ TEST(AdaptiveSourceTest, Primary503SkipsACopyOfTheSamePlaylist) {
       fixture.transport->urls,
       (std::vector<std::string>{"https://primary.example/segment.ts",
                                 "https://alternative.example/segment.ts"}));
+  EXPECT_FALSE(fixture.sink->error.has_value());
+}
+
+TEST(AdaptiveSourceTest, LongRetryAfterKeepsSiblingPlaylistAvailable) {
+  FailingPrimarySource fixture(
+      {MakeUnnamedHlsTrack("first", "https://primary.example/a/"),
+       MakeUnnamedHlsTrack("second", "https://primary.example/b/")},
+      "120");
+  fixture.FailPrimary(1);
+
+  EXPECT_EQ(fixture.transport->urls,
+            (std::vector<std::string>{"https://primary.example/a/segment.ts",
+                                      "https://primary.example/b/segment.ts"}));
   EXPECT_FALSE(fixture.sink->error.has_value());
 }
 

@@ -98,9 +98,10 @@ source supplies the redundancy and rendition interfaces:
   host stays excluded in every rendition, however many playlists each rendition lists on it and in whatever order.
   Within a pathway, each media playlist is a copy of its own. A failure that concerns one playlist excludes only that
   copy. A failure that concerns the whole host also excludes only the failed copy while the rendition still has another
-  usable playlist there, and excludes the host once it has none. Failing over never selects another source that names the
-  failed playlist. These pathway identifiers start with a line break, which a declared `PATHWAY-ID` cannot contain and
-  which the steering parser rejects in a clone ID or a `PATHWAY-PRIORITY` entry, so they never collide.
+  usable playlist there, and excludes the host once it has none. A long `Retry-After` holds the same copy or host that
+  the failure excludes. Failing over never selects another source that names the failed playlist. These pathway
+  identifiers start with a line break, which a declared `PATHWAY-ID` cannot contain and which the steering parser
+  rejects in a clone ID or a `PATHWAY-PRIORITY` entry, so they never collide.
 - `RenditionControl` excludes and restores renditions and returns the alternative that selection picks.
 - `RecoveryObserver` receives one `RecoveryEvent` per step (retry, resync, failover, exclusion, restoration, steering
   applied, fatal), which feeds the logs and the QoE statistics (#126).

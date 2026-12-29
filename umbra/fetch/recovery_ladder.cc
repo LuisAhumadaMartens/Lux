@@ -161,6 +161,14 @@ bool RecoveryLadder::HasUsableSibling(const StreamState& state,
          });
 }
 
+std::string RecoveryLadder::ExclusionKey(
+    const StreamState& state, const RedundantSource& source,
+    const Classification& classification) const {
+  return classification.pathway_wide && !HasUsableSibling(state, source)
+             ? source.pathway_id
+             : PairKey(source, state.rendition);
+}
+
 std::optional<size_t> RecoveryLadder::BestSource(
     const StreamState& state, const std::optional<size_t>& skip) const {
   for (size_t i = 0; i < state.sources.size(); ++i) {
@@ -435,7 +443,9 @@ void RecoveryLadder::Handle(StreamKind kind, uint64_t epoch,
       break;
     case RecoveryAction::kFailover:
       if (classification.pathway_hold.has_value() && !pathway.empty()) {
-        pathways_.HoldUntil(pathway, Now() + *classification.pathway_hold);
+        pathways_.HoldUntil(
+            ExclusionKey(state, state.sources[state.current], classification),
+            Now() + *classification.pathway_hold);
       }
       break;
   }
@@ -463,10 +473,7 @@ void RecoveryLadder::ExcludeSource(StreamKind kind,
     return;
   }
   const RedundantSource& source = state.sources[state.current];
-  const std::string key =
-      classification.pathway_wide && !HasUsableSibling(state, source)
-          ? source.pathway_id
-          : PairKey(source, state.rendition);
+  const std::string key = ExclusionKey(state, source, classification);
   const bool steered =
       config_.content_steering_enabled && !steering_order_.empty();
   pathways_.Exclude(key, Now(), config_.pathway_exclusion, steered);
