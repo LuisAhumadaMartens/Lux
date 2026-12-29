@@ -299,6 +299,9 @@ class ProgressiveSource::Impl final
       track_ids_.push_back(stream.track_id);
       const penumbra::OutputMode output_mode =
           SampleOutputMode(capabilities_.get(), stream);
+      if (stream.type() == penumbra::StreamType::kVideo) {
+        video_output_mode_ = output_mode;
+      }
       stream_configs_.push_back({.info = stream,
                                  .encryption_scheme = std::nullopt,
                                  .output_mode = output_mode});
@@ -491,7 +494,9 @@ class ProgressiveSource::Impl final
       return false;
     }
     const penumbra::OutputMode output_mode =
-        SampleOutputMode(capabilities_.get(), *current->second);
+        current->second->type() == penumbra::StreamType::kVideo
+            ? video_output_mode_
+            : penumbra::OutputMode::kTexture;
     const auto answer =
         capabilities_->CanChangeType({.info = *current->second,
                                       .encryption_scheme = std::nullopt,
@@ -1220,6 +1225,7 @@ class ProgressiveSource::Impl final
   std::optional<uint32_t> video_track_id_;
   std::optional<uint32_t> audio_input_;
   std::optional<uint32_t> video_input_;
+  penumbra::OutputMode video_output_mode_ = penumbra::OutputMode::kTexture;
   std::map<uint32_t, TrackRead> reads_;
   std::optional<penumbra::MediaTime> pending_restart_;
   std::optional<penumbra::MediaTime> replay_through_;

@@ -1667,6 +1667,10 @@ class RecordingSwitchCapabilities final : public penumbra::CapabilityProvider {
   explicit RecordingSwitchCapabilities(penumbra::OutputModes modes)
       : answers_(modes) {}
 
+  void Offer(penumbra::OutputModes modes) {
+    answers_ = test::OutputModeCapabilities(modes);
+  }
+
   absl::StatusOr<penumbra::DecodingCapability> QueryDecoding(
       const penumbra::CapabilityRequest& request) const override {
     return answers_.QueryDecoding(request);
@@ -1702,11 +1706,12 @@ TEST_F(ProgressiveSeekResolutionTest,
       ports = {{test::kPunchOutOnly, penumbra::OutputMode::kPunchOut},
                {test::kEitherOutput, penumbra::OutputMode::kTexture}};
   for (const auto& [offered, mode] : ports) {
-    auto capabilities =
-        std::make_shared<const RecordingSwitchCapabilities>(offered);
+    auto capabilities = std::make_shared<RecordingSwitchCapabilities>(offered);
     auto source =
         OpenBytes(demux::test::BuildMkv(spec).bytes, 1000, false, capabilities);
     ASSERT_NE(source, nullptr);
+    capabilities->Offer(offered.texture ? test::kPunchOutOnly
+                                        : test::kEitherOutput);
 
     EXPECT_TRUE(source->SelectVideoTrack("3"));
 
