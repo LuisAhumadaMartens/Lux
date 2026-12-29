@@ -58,7 +58,10 @@ class MainActivity : ComponentActivity() {
             setHint(R.string.stream_url)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         }
-        presetsButton = button(R.string.presets, ::choosePreset).apply { id = R.id.presets_button }
+        presetsButton = button(R.string.presets, ::choosePreset).apply {
+            id = R.id.presets_button
+            isFocusableInTouchMode = television
+        }
         val buttons = LinearLayout(this).apply {
             addView(button(R.string.play_stream) { play(source.text.toString()) }.apply {
                 id = R.id.play_stream_button

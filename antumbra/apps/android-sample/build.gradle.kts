@@ -46,7 +46,7 @@ android {
 }
 
 tasks.configureEach {
-    if (name.startsWith("merge") && name.endsWith("Assets")) {
+    if (name != syncPresets.name && !name.startsWith("clean")) {
         dependsOn(syncPresets)
     }
 }
