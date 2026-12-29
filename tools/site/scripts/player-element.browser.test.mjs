@@ -805,6 +805,32 @@ test("touch on a fine-pointer laptop scrubs and commits at the release position"
   });
 });
 
+test("touch during a mouse seek leaves mouse hover pinned", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const usingTouch = await fixture(page, ({ element }) => {
+      const root = element.shadowRoot.querySelector(".root");
+      const seekbar = root.querySelector("[part=seekbar]");
+      const { x, y, width, height } = seekbar.getBoundingClientRect();
+      const send = (kind, pointerId, pointerType) => seekbar.dispatchEvent(new PointerEvent(kind, {
+        bubbles: true, composed: true, pointerId, pointerType, isPrimary: true,
+        clientX: x + width / 2, clientY: y + height / 2, button: 0,
+      }));
+      send("pointermove", 11, "mouse");
+      send("pointerdown", 11, "mouse");
+      send("pointerdown", 12, "touch");
+      const touchDuringSeek = root.hasAttribute("data-touch-input");
+      send("pointerup", 12, "touch");
+      send("pointerup", 11, "mouse");
+      return touchDuringSeek;
+    });
+    assert.equal(usingTouch, false);
+    assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SEEK_TO_FRACTION"]);
+    const sent = (await rawIntents(page)).map(([kind]) => kind);
+    assert.ok(sent.includes("POINTER_ENTERED"));
+    assert.ok(!sent.includes("POINTER_LEFT"));
+  });
+});
+
 test("a touch tap on the laptop seek bar emits one immediate seek", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     await fixture(page, ({ element }) => {
@@ -1828,6 +1854,8 @@ for (const [device, pointer, width, height, setting, input, expected] of [
   ["TV", "none", 1920, 1080, ["tv"], "mouse", -1],
   ["touchscreen laptop with default settings", "fine", 1440, 900, undefined, "touch", -1],
   ["touchscreen laptop using its mouse", "fine", 1440, 900, undefined, "mouse", null],
+  ["coarse-primary laptop using its mouse", "hybrid", 1440, 900, ["desktop"], "mouse", -1],
+  ["coarse-primary laptop using touch", "hybrid", 1440, 900, ["tablet"], "touch", -1],
   ["phone with seeking disabled", "coarse", 390, 844, [], "touch", null],
 ]) {
   test(`surface double tap uses the configured device classes on a ${device}`, async () => {
@@ -1839,7 +1867,10 @@ for (const [device, pointer, width, height, setting, input, expected] of [
         const matchMedia = window.matchMedia.bind(window);
         window.matchMedia = (query) => {
           if (query === "(pointer: coarse)") {
-            return Object.assign(new EventTarget(), { matches: pointer === "coarse" });
+            return Object.assign(new EventTarget(), { matches: pointer === "coarse" || pointer === "hybrid" });
+          }
+          if (query === "(any-pointer: fine)") {
+            return Object.assign(new EventTarget(), { matches: pointer === "fine" || pointer === "hybrid" });
           }
           if (query === "(any-pointer: none)") {
             return Object.assign(new EventTarget(), { matches: pointer === "none" });

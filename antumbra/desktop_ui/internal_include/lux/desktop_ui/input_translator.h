@@ -25,6 +25,7 @@ class InputTranslator {
   [[nodiscard]] std::vector<umbra::ui::Input> Translate(
       const SDL_Event& event, const Layout& layout, bool chrome_visible,
       bool fullscreen = false, std::span<const std::string> seek_devices = {});
+  bool SelectMouseForMotion(const SDL_Event& event);
 
   [[nodiscard]] const Interaction& GetInteraction() const {
     return interaction_;

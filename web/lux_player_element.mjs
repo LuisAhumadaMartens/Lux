@@ -1926,7 +1926,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (mode === "on") {
       return "tv";
     }
-    if (matches("(pointer: coarse)")) {
+    if (matches("(pointer: coarse)") && !matches("(any-pointer: fine)")) {
       return "mobile";
     }
     if (mode !== "off" && matches("(any-pointer: none)")) {
@@ -2351,6 +2351,9 @@ export class LuxPlayerElement extends HTMLElement {
     root.addEventListener("keyup", (event) => this.#onKeyUp(event));
     root.addEventListener("focusin", (event) => this.#onFocusIn(event));
     root.addEventListener("pointerdown", (event) => {
+      if (this.#pointer !== null && this.#pointer.id !== event.pointerId) {
+        return;
+      }
       this.#releasedPointerType = "";
       if (event.pointerType === "touch" && event.isPrimary) {
         this.#root.setAttribute("data-touch-input", "");
@@ -2361,7 +2364,9 @@ export class LuxPlayerElement extends HTMLElement {
       }
     }, { capture: true });
     root.addEventListener("pointerup", (event) => {
-      this.#releasedPointerType = event.pointerType;
+      if (this.#pointer === null || this.#pointer.id === event.pointerId) {
+        this.#releasedPointerType = event.pointerType;
+      }
     }, { capture: true });
     root.addEventListener("click", (event) => {
       if (event.detail > 0) {
@@ -3307,9 +3312,10 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     const isTouch = pointerType === "touch";
+    const deviceClass = this.#layout === "desktop" && !isTouch ? "desktop" : this.#surfaceDeviceClass();
     const devices = this.#setting("ui.double_tap_seek.devices");
     if (event.detail > 0 && !this.#sections.modes?.ad.active
-        && (devices.includes(this.#surfaceDeviceClass()) || (isTouch && devices.includes("touch")))) {
+        && (devices.includes(deviceClass) || (isTouch && devices.includes("touch")))) {
       const rect = event.currentTarget.getBoundingClientRect();
       const step = event.clientX < rect.left + rect.width / 2 ? -1 : 1;
       const tap = { step, pointerType, x: event.clientX, y: event.clientY, time: event.timeStamp };

@@ -1325,6 +1325,7 @@ TEST_P(DesktopUiInputTest, TouchTapJumpsThePlayheadAndSelectsTabletDensity) {
       rig_->ui->GetLayout().Find(umbra::ui::ControlId::kSeekBar);
   ASSERT_NE(seek, nullptr);
   const Point point = seek->track.Centre();
+  const Rect desktop_seek_hit = seek->hit;
 
   SDL_Event press = MouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, point.x, point.y);
   press.button.which = SDL_TOUCH_MOUSEID;
@@ -1346,9 +1347,16 @@ TEST_P(DesktopUiInputTest, TouchTapJumpsThePlayheadAndSelectsTabletDensity) {
   EXPECT_EQ(state.media.playhead.rate, 0.0);
   EXPECT_EQ(rig_->ui->Contexts().density, "tablet");
   EXPECT_GT(rig_->ui->CurrentStyle().target, mouse_target);
+  static_cast<void>(rig_->Render());
+  seek = rig_->ui->GetLayout().Find(umbra::ui::ControlId::kSeekBar);
+  ASSERT_NE(seek, nullptr);
+  EXPECT_NE(seek->hit, desktop_seek_hit);
   Send(MouseMotion(point.x, point.y));
   EXPECT_EQ(rig_->ui->Contexts().density, "desktop");
   EXPECT_EQ(rig_->ui->CurrentStyle().target, mouse_target);
+  seek = rig_->ui->GetLayout().Find(umbra::ui::ControlId::kSeekBar);
+  ASSERT_NE(seek, nullptr);
+  EXPECT_EQ(seek->hit, desktop_seek_hit);
 }
 
 TEST_P(DesktopUiInputTest, KeyboardAndPointerAdjustVolume) {

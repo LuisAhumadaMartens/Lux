@@ -112,9 +112,6 @@ void InputTranslator::OnMotion(const SDL_MouseMotionEvent& motion,
   }
   const Point point{motion.x, motion.y};
   const bool touch = motion.which == SDL_TOUCH_MOUSEID;
-  if (!touch && !press_device_.has_value()) {
-    using_touch_ = false;
-  }
   if (!layout.provider_reserved.Empty() &&
       layout.provider_reserved.Contains(point)) {
     interaction_.hover = std::nullopt;
@@ -380,12 +377,21 @@ bool InputTranslator::OnMenuButton(Point point, const Layout& layout,
   return dismiss;
 }
 
+bool InputTranslator::SelectMouseForMotion(const SDL_Event& event) {
+  if (event.type != SDL_EVENT_MOUSE_MOTION || press_device_.has_value() ||
+      EventAs<SDL_MouseMotionEvent>(event).which == SDL_TOUCH_MOUSEID) {
+    return false;
+  }
+  return std::exchange(using_touch_, false);
+}
+
 std::vector<Input> InputTranslator::Translate(
     const SDL_Event& event, const Layout& layout, bool chrome_visible,
     bool fullscreen, std::span<const std::string> seek_devices) {
   std::vector<Input> out;
   switch (event.type) {
     case SDL_EVENT_MOUSE_MOTION:
+      SelectMouseForMotion(event);
       OnMotion(EventAs<SDL_MouseMotionEvent>(event), layout, chrome_visible,
                out);
       break;
