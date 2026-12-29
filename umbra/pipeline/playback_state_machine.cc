@@ -1219,6 +1219,7 @@ void PlaybackStateMachine::AbortAndReset() {
   ReportLiveBounds(std::nullopt);
   ReportTransportStatistics(std::nullopt);
   error_.reset();
+  failed_before_metadata_ = false;
   ready_ = ReadyState::kHaveNothing;
   opened_ = false;
   prerolled_ = false;
@@ -1314,7 +1315,9 @@ bool PlaybackStateMachine::Play(PlayCallback done, PlayAdmission admission) {
     PushCompletion(std::move(done), PlayResultCode::kNotAllowed);
     return false;
   }
-  if (error_.has_value() && error_->code == MediaErrorCode::kSrcNotSupported) {
+  if (error_.has_value() &&
+      (failed_before_metadata_ ||
+       error_->code == MediaErrorCode::kSrcNotSupported)) {
     PushCompletion(std::move(done), PlayResultCode::kNotSupported,
                    error_->detail);
     return false;
@@ -4197,10 +4200,16 @@ void PlaybackStateMachine::FailFatal(base::ErrorDetail detail) {
     EndQoeSession();
   }
   const bool before_metadata = ready_ == ReadyState::kHaveNothing;
-  const MediaErrorCode code = before_metadata ? MediaErrorCode::kSrcNotSupported
-                                              : MediaErrorFor(detail);
+  const auto resource = detail.context.find("resource");
+  const bool manifest_fetch_failure =
+      detail.category == base::ErrorCategory::kNetwork &&
+      resource != detail.context.end() && resource->second == "manifest";
+  const MediaErrorCode code = before_metadata && !manifest_fetch_failure
+                                  ? MediaErrorCode::kSrcNotSupported
+                                  : MediaErrorFor(detail);
   TearDownPipeline();
   error_ = MediaError{.code = code, .detail = detail};
+  failed_before_metadata_ = before_metadata;
   network_ = before_metadata ? NetworkState::kNoSource : NetworkState::kIdle;
   if (!NotifyOutputSelection(false, penumbra::MediaTime::Unknown())) {
     return;
