@@ -427,6 +427,19 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(upload["if"], "always()")
         self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/reports")
 
+    def test_switch_replays_require_all_three_results_and_upload_the_evidence(self):
+        jobs = self.workflow["jobs"]
+        self.assertEqual(jobs["changes"]["outputs"]["switch_replay"], "${{ steps.classify.outputs.switch_replay }}")
+        steps = {step["name"]: step for step in jobs["gcc-pull-request"]["steps"]}
+        replay = steps["Replay the generated adaptive switches"]
+        self.assertIn("needs.changes.outputs.switch_replay == 'true'", replay["if"])
+        for clip in ("stamped-ladder-dash", "stamped-ladder-separate-hls-ts", "stamped-ladder-separate-hls-fmp4"):
+            self.assertIn(f"conformance.evidence.{clip}.switch_every_segment", replay["run"].split())
+        upload = steps["Upload switch replay evidence"]
+        self.assertIn("always()", upload["if"])
+        self.assertEqual(upload["with"]["path"], "src/build/debug/test/conformance/evidence-runs/")
+        self.assertEqual(upload["with"]["if-no-files-found"], "error")
+
     def test_ffmpeg_multicast_playback_must_run_where_ffmpeg_is_installed(self):
         steps = self.workflow["jobs"]["build"]["steps"]
         names = [step.get("name") for step in steps]
