@@ -47,15 +47,23 @@ export async function probeStampedPlayback({
   const deviceRequiresMse = typeof globalThis.MediaSource !== "function" &&
     typeof globalThis.ManagedMediaSource === "function";
   if (!deviceRequiresMse) {
-    const [videoResult, audioResult] = await Promise.all([
-      globalThis.VideoDecoder?.isConfigSupported({
+    const supports = async (decoder, config) => {
+      if (typeof decoder?.isConfigSupported !== "function") return false;
+      try {
+        return (await decoder.isConfigSupported(config)).supported;
+      } catch {
+        return false;
+      }
+    };
+    const supported = await Promise.all([
+      supports(globalThis.VideoDecoder, {
         codec: trackVideo, codedWidth: 192, codedHeight: 128, description: toBytes(videoDescription),
       }),
-      globalThis.AudioDecoder?.isConfigSupported({
+      supports(globalThis.AudioDecoder, {
         codec: audio, sampleRate: 48000, numberOfChannels: 2, description: toBytes(audioDescription),
       }),
     ]);
-    paths.push(["webcodecs", rejects([videoResult?.supported, audioResult?.supported])]);
+    paths.push(["webcodecs", rejects(supported)]);
   }
   const supportedPaths = paths.filter(([, unsupported]) => unsupported.length === 0).map(([path]) => path);
   const unsupportedCodecs = supportedPaths.length === 0 ? [...new Set(paths.flatMap(([, codecs]) => codecs))] : [];
