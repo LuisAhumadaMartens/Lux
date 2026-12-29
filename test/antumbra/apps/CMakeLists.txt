@@ -162,6 +162,13 @@ if(TARGET lux-cli-capture)
       "${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures/h264_aac.ts")
   set_tests_properties(lux_cli_capture_headless PROPERTIES
     LABELS "cli_integration")
+  add_test(NAME lux_cli_clock_offset
+    COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/cli_clock_offset_test.py"
+      "$<TARGET_FILE:lux-cli-capture>" "$<TARGET_FILE:lux-cli>"
+      "${PROJECT_SOURCE_DIR}/test/fixtures/web/hls_two_heights/video_high/init.mp4")
+  set_tests_properties(lux_cli_clock_offset PROPERTIES
+    LABELS "cli_integration" TIMEOUT 120)
 endif()
 
 add_test(NAME lux_cli_settings_metadata

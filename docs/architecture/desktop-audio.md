@@ -124,8 +124,8 @@ each deadline from the total frames rendered. SDL's disk
 driver truncates that period to 21 ms and waits relative to each callback, which can skew a clock-rate measurement.
 
 Recording is not part of `lux-cli`, which links only the public player and desktop UI targets. Builds with tests on
-Linux and macOS also produce `lux-cli-capture` from the same sources. It adds `--capture-pcm` and
-`--capture-video-digests`, which need internal port and player interfaces.
+Linux and macOS also produce `lux-cli-capture` from the same sources. It adds `--capture-pcm`,
+`--capture-video-digests` and `--wall-clock-offset-ms`, which need internal port and player interfaces.
 
 ## Linux backend
 
