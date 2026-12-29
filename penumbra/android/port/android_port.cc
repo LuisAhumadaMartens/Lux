@@ -84,6 +84,14 @@ std::optional<CodecId> CodecOfMimeType(StreamType type,
   return std::nullopt;
 }
 
+void PunchOutVideo(std::vector<StreamConfig>& streams) {
+  for (StreamConfig& stream : streams) {
+    if (stream.info.type() == StreamType::kVideo) {
+      stream.output_mode = OutputMode::kPunchOut;
+    }
+  }
+}
+
 class LeasedPlayer final : public Player {
  public:
   LeasedPlayer(std::unique_ptr<Player> player, std::shared_ptr<int> lease)
@@ -184,6 +192,9 @@ class AndroidPort final : public Port, public PortableAudioConverterProvider {
           "set a control task runner before creating a player");
     }
     ClearAudioConverters();
+    if (!config.output_mode.has_value()) {
+      PunchOutVideo(config.streams);
+    }
     auto player = CreateReferencePlayer(std::move(config), std::move(callbacks),
                                         *this, control_runner_);
     if (!player.ok()) {

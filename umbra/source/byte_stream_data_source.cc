@@ -15,6 +15,7 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/match.h"
+#include "absl/strings/str_cat.h"
 #include "absl/time/time.h"
 #include "penumbra/interface/http_transport.h"
 #include "penumbra/interface/shared_bytes.h"
@@ -559,6 +560,10 @@ absl::Status ByteStreamDataSource::MapError(const absl::Status& error) const {
   std::map<std::string, std::string> context = {
       {"url", request_.url},
       {"status", std::string(absl::StatusCodeToString(error.code()))}};
+  if (const std::optional<int> http_status = penumbra::HttpStatusOf(error);
+      http_status.has_value()) {
+    context.emplace("http_status", absl::StrCat(*http_status));
+  }
   if (error.GetPayload(penumbra::kTlsPostQuantumRequiredPayload).has_value()) {
     return MakeSourceError(base::ErrorCode::kNetworkTlsPostQuantumRequired,
                            absl::StatusCode::kFailedPrecondition,

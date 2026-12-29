@@ -418,6 +418,8 @@ set_tests_properties(lux_cli_unsupported_scheme_exit PROPERTIES
   LABELS "cli_integration")
 
 set(_http_fault_scenarios
+  dash-mpd-404
+  dash-mpd-410
   hls-playlist-404
   hls-playlist-410
   hls-playlist-502

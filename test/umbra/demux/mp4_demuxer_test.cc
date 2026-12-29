@@ -278,6 +278,93 @@ TEST(Mp4DemuxerProgressiveTest, ReadsHdrStaticMetadataAndDolbyVisionConfig) {
   EXPECT_EQ(info.dolby_vision->base_layer_compatibility_id, 4);
 }
 
+TrackSpec TimedAvcTrack(const std::vector<uint32_t>& durations) {
+  TrackSpec video = AvcTrack(kVideoId, durations.size());
+  for (size_t index = 0; index < durations.size(); ++index) {
+    video.samples[index].duration = durations[index];
+  }
+  return video;
+}
+
+penumbra::Rational FrameRateOf(const std::vector<uint32_t>& durations) {
+  ProgressiveSpec spec;
+  spec.tracks = {TimedAvcTrack(durations)};
+  const Parsed parsed(BuildProgressive(spec), 4096);
+  EXPECT_TRUE(parsed.result.status.ok()) << parsed.result.status;
+  if (parsed.output.streams.size() != 1) {
+    ADD_FAILURE() << "expected one stream";
+    return {};
+  }
+  return std::get<penumbra::VideoInfo>(parsed.output.streams.front().format)
+      .frame_rate;
+}
+
+TEST(Mp4DemuxerFrameRateTest, ConstantSampleDurationsGiveTheFrameRate) {
+  EXPECT_EQ(FrameRateOf({500, 500, 500, 500}), penumbra::Rational::Of(60, 1));
+  EXPECT_EQ(FrameRateOf({1001, 1001, 1001}),
+            penumbra::Rational::Of(30000, 1001));
+}
+
+TEST(Mp4DemuxerFrameRateTest, AnOddLastSampleDoesNotHideTheFrameRate) {
+  EXPECT_EQ(FrameRateOf({1250, 1250, 1250, 7}), penumbra::Rational::Of(24, 1));
+}
+
+TEST(Mp4DemuxerFrameRateTest, VariableSampleDurationsGiveNoFrameRate) {
+  EXPECT_EQ(FrameRateOf({1000, 500, 500, 500}), penumbra::Rational());
+  EXPECT_EQ(FrameRateOf({500, 500, 1000, 500}), penumbra::Rational());
+  EXPECT_EQ(FrameRateOf({500, 500, 1000, 1000}), penumbra::Rational());
+  EXPECT_EQ(FrameRateOf({1000, 1001, 1000, 1001}), penumbra::Rational());
+  EXPECT_EQ(FrameRateOf({0, 0, 0}), penumbra::Rational());
+}
+
+TEST(Mp4DemuxerFrameRateTest, ASingleSampleKeepsTheRateOfTheParameterSets) {
+  EXPECT_EQ(FrameRateOf({500}), FrameRateOf({700}));
+}
+
+TEST(Mp4DemuxerFrameRateTest, AFragmentedFileKeepsTheRateOfTheParameterSets) {
+  ProgressiveSpec single;
+  single.tracks = {TimedAvcTrack({500})};
+  const Parsed parameter_sets(BuildProgressive(single), 4096);
+  FragmentedSpec spec;
+  spec.tracks = {TimedAvcTrack({500, 500, 500, 500})};
+  spec.fragments = 1;
+  spec.fragments_in_moov = 1;
+  const Parsed fragmented(
+      BuiltFile{.segments = {{.offset = 0, .bytes = InitSegment(spec)}},
+                .size = InitSegment(spec).size(),
+                .expected = {},
+                .mdat_payload_offset = 0,
+                .moov_offset = 0,
+                .moov_size = 0},
+      4096);
+
+  ASSERT_EQ(parameter_sets.output.streams.size(), 1U);
+  ASSERT_EQ(fragmented.output.streams.size(), 1U);
+  EXPECT_EQ(
+      std::get<penumbra::VideoInfo>(fragmented.output.streams.front().format)
+          .frame_rate,
+      std::get<penumbra::VideoInfo>(
+          parameter_sets.output.streams.front().format)
+          .frame_rate);
+}
+
+TEST(Mp4DemuxerFrameRateTest, TheDeviceIsAskedWithTheFrameRate) {
+  ProgressiveSpec spec;
+  spec.tracks = {TimedAvcTrack({500, 500, 500})};
+  RecordingOutput output;
+  Mp4Demuxer demuxer(output);
+  std::vector<penumbra::Rational> asked;
+  demuxer.SetStreamAdmission([&asked](const penumbra::StreamInfo& stream) {
+    asked.push_back(std::get<penumbra::VideoInfo>(stream.format).frame_rate);
+    return true;
+  });
+  const DriveResult result = Drive(demuxer, BuildProgressive(spec), 4096);
+
+  ASSERT_TRUE(result.status.ok()) << result.status;
+  EXPECT_EQ(asked,
+            std::vector<penumbra::Rational>{penumbra::Rational::Of(60, 1)});
+}
+
 struct RotationCase {
   std::array<int32_t, 4> matrix;
   uint8_t tkhd_version;

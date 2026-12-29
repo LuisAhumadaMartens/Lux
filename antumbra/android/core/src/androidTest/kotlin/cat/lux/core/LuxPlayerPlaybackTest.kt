@@ -60,16 +60,37 @@ class LuxPlayerPlaybackTest {
 
     @Test
     fun playsAnMp4OverHttpIntoASurfaceToTheEnd() {
-        withVideo("h264_high_bframes.mp4", WIDTH, HEIGHT) { player, frames ->
-            awaitOnMain(player, "the end of the video") { it.ended }
-            onMain {
-                assertNull(player.error)
-                assertEquals(VIDEO_SECONDS, player.duration, TOLERANCE_SECONDS)
-                assertEquals(VIDEO_SECONDS, player.currentTime, TOLERANCE_SECONDS)
-            }
-            assertTrue("No frame reached the surface", frames.get() > 0)
-        }
+        withVideo("h264_high_bframes.mp4", WIDTH, HEIGHT, ::playsTheShortVideoToTheEnd)
     }
+
+    @Test
+    fun playsAMuxedHlsMediaPlaylistIntoASurfaceToTheEnd() {
+        withServedVideo(hlsFiles(), "/$HLS_PLAYLIST", WIDTH, HEIGHT, ::playsTheShortVideoToTheEnd)
+    }
+
+    @Test
+    fun playsAMuxedHlsVariantThatDeclaresItsCodecsIntoASurfaceToTheEnd() {
+        val master = "#EXTM3U\n" +
+            "#EXT-X-STREAM-INF:BANDWIDTH=200000,RESOLUTION=160x90," +
+            "CODECS=\"avc1.4d400b,mp4a.40.2\"\n" +
+            "$HLS_PLAYLIST\n"
+        val files = hlsFiles() + ("/master.m3u8" to master.toByteArray())
+        withServedVideo(files, "/master.m3u8", WIDTH, HEIGHT, ::playsTheShortVideoToTheEnd)
+    }
+
+    private fun playsTheShortVideoToTheEnd(player: LuxPlayer, frames: AtomicInteger) {
+        awaitOnMain(player, "the end of the video") { it.ended }
+        onMain {
+            assertNull(player.error)
+            assertEquals(VIDEO_SECONDS, player.duration, TOLERANCE_SECONDS)
+            assertEquals(VIDEO_SECONDS, player.currentTime, TOLERANCE_SECONDS)
+        }
+        assertTrue("No frame reached the surface", frames.get() > 0)
+    }
+
+    private fun hlsFiles(): Map<String, ByteArray> =
+        listOf(HLS_PLAYLIST, "hls-fmp4-init.mp4", "hls-fmp4-0.m4s", "hls-fmp4-1.m4s")
+            .associate { "/$it" to asset(it) }
 
     @Test
     fun seekWhilePlayingReachesTheTargetAndThenTheEnd() {
@@ -119,6 +140,16 @@ class LuxPlayerPlaybackTest {
         height: Int,
         exercise: (LuxPlayer, AtomicInteger) -> Unit,
     ) {
+        withServedVideo(mapOf("/video.mp4" to asset(file)), "/video.mp4", width, height, exercise)
+    }
+
+    private fun withServedVideo(
+        files: Map<String, ByteArray>,
+        path: String,
+        width: Int,
+        height: Int,
+        exercise: (LuxPlayer, AtomicInteger) -> Unit,
+    ) {
         val frames = AtomicInteger()
         val thread = HandlerThread("lux-frames").apply { start() }
         try {
@@ -129,12 +160,12 @@ class LuxPlayerPlaybackTest {
                     },
                     Handler(thread.looper),
                 )
-                LuxMediaServer(mapOf("/video.mp4" to asset(file))).use { server ->
+                LuxMediaServer(files).use { server ->
                     val player = onMain { LuxPlayer() }
                     try {
                         onMain {
                             player.setVideoSurface(reader.surface)
-                            player.source = server.url("/video.mp4")
+                            player.source = server.url(path)
                             player.play()
                         }
                         exercise(player, frames)
@@ -379,6 +410,7 @@ class LuxPlayerPlaybackTest {
         const val HEIGHT = 96
         const val DASH_MANIFEST = "/audio.mpd"
         const val DASH_STALLED_SEGMENT = "/dash-1-2.m4s"
+        const val HLS_PLAYLIST = "hls-fmp4.m3u8"
         const val IMAGES = 4
         const val VIDEO_SECONDS = 2.0
         const val CONFORMANCE_SECONDS = 10.0
