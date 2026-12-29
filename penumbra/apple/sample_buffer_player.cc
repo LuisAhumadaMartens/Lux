@@ -53,6 +53,7 @@ struct Staged {
   SampleBuffer buffer;
   MediaTime start;
   MediaTime end;
+  VideoRotation rotation = VideoRotation::kNone;
 };
 
 struct SoftwareDecode {
@@ -231,7 +232,9 @@ absl::StatusOr<Staged> Convert(const Track& track, const EncodedSample& sample,
     return buffer.status();
   }
   MediaTime end = *start;
+  VideoRotation rotation = VideoRotation::kNone;
   if (track.type == StreamType::kVideo) {
+    rotation = std::get<VideoInfo>(context.info.format).rotation;
     const MediaTime presentation_end = PresentationEndOf(buffer->get());
     if (presentation_end.is_finite() && presentation_end > *start) {
       end = presentation_end;
@@ -240,7 +243,10 @@ absl::StatusOr<Staged> Convert(const Track& track, const EncodedSample& sample,
              duration.is_finite()) {
     end = *start + duration;
   }
-  return Staged{.buffer = *std::move(buffer), .start = *start, .end = end};
+  return Staged{.buffer = *std::move(buffer),
+                .start = *start,
+                .end = end,
+                .rotation = rotation};
 }
 
 absl::StatusOr<PreparedWrite> PrepareWrite(
@@ -290,10 +296,11 @@ class SoftwareRelay final : public DecoderCallbacks {
   using Sink = std::function<void(DecodedOutput)>;
 
   SoftwareRelay(std::shared_ptr<ControlTaskRunner> control, SeekTicket ticket,
-                Rational pixel_aspect_ratio, Sink sink)
+                Rational pixel_aspect_ratio, VideoRotation rotation, Sink sink)
       : control_(std::move(control)),
         sink_(std::make_shared<const Sink>(std::move(sink))),
         pixel_aspect_ratio_(pixel_aspect_ratio),
+        rotation_(rotation),
         ticket_(ticket) {}
 
   void Reset(SeekTicket ticket, MediaTime position) {
@@ -354,12 +361,14 @@ class SoftwareRelay final : public DecoderCallbacks {
     }
     return Staged{.buffer = *std::move(buffer),
                   .start = frame.presentation_time,
-                  .end = EndOf(frame)};
+                  .end = EndOf(frame),
+                  .rotation = rotation_};
   }
 
   std::shared_ptr<ControlTaskRunner> control_;
   std::shared_ptr<const Sink> sink_;
   const Rational pixel_aspect_ratio_;
+  const VideoRotation rotation_;
   std::mutex mutex_;
   DecodedVideoSampleFactory samples_;
   SeekTicket ticket_;
@@ -411,6 +420,7 @@ class Core final : public std::enable_shared_from_this<Core> {
       }
       relay_ = std::make_shared<SoftwareRelay>(
           control_, ticket_, PixelAspectRatioOf(track.config.info),
+          std::get<VideoInfo>(track.config.info.format).rotation,
           [weak = weak_from_this()](DecodedOutput output) {
             if (auto core = weak.lock()) {
               core->OnDecoded(std::move(output));
@@ -781,7 +791,7 @@ class Core final : public std::enable_shared_from_this<Core> {
     failed_ = false;
     tick_armed_ = false;
     ++tick_id_;
-    eos_wake_ = MediaTime::Unknown();
+    boundary_wake_ = MediaTime::Unknown();
     if (!restarted.ok()) {
       FailWith(MapDecoderFailure(restarted));
     }
@@ -820,7 +830,7 @@ class Core final : public std::enable_shared_from_this<Core> {
         }
         if (!SampleBufferPlayerKeepsPictureShape(info, *sample.config_change)) {
           return absl::UnimplementedError(
-              "a new pixel aspect ratio needs a new bundled decoder");
+              "a new picture shape needs a new bundled decoder");
         }
         info = *sample.config_change;
         info.track_id = track.Id();
@@ -904,7 +914,7 @@ class Core final : public std::enable_shared_from_this<Core> {
       const Staged& next = track.staged.front();
       const uint64_t late_before = feed_->Stats().late;
       const absl::Status status =
-          feed_->Enqueue(feed_ticket_, next.buffer.get(), now);
+          feed_->Enqueue(feed_ticket_, next.buffer.get(), now, next.rotation);
       if (status.code() == absl::StatusCode::kResourceExhausted) {
         return;
       }
@@ -1207,32 +1217,55 @@ class Core final : public std::enable_shared_from_this<Core> {
           },
           absl::Microseconds(interval)));
     }
-    ScheduleEndWake();
+    ScheduleBoundaryWake();
   }
 
-  void ScheduleEndWake() {
-    if (!clock_started_) {
-      return;
-    }
+  MediaTime EndWakeTime() {
     const auto master = controller_.MasterTrack();
     const Track* track = master.has_value() ? Find(*master) : nullptr;
     if (track == nullptr || !track->OutputEnded() || !track->staged.empty()) {
+      return MediaTime::Unknown();
+    }
+    return track->horizon;
+  }
+
+  void ScheduleBoundaryWake() {
+    MediaTime next = MediaTime::Unknown();
+    MediaTime rotation = MediaTime::Unknown();
+    if (clock_started_) {
+      next = EndWakeTime();
+      if (feed_ != nullptr) {
+        rotation = feed_->NextRotationTime();
+      }
+      if (rotation.is_finite() && (!next.is_finite() || rotation < next)) {
+        next = rotation;
+      }
+    }
+    if (next == boundary_wake_) {
       return;
     }
-    const MediaTime end = track->horizon;
-    if (!end.is_finite() || end == eos_wake_) {
+    boundary_wake_ = next;
+    if (!next.is_finite()) {
+      session_->WakeAt(next, {});
       return;
     }
-    eos_wake_ = end;
-    session_->WakeAt(end, [weak = weak_from_this(), control = control_] {
+    const auto wake = [weak = weak_from_this(), control = control_,
+                       ticket = ticket_, next] {
       static_cast<void>(control->PostTask(
-          [weak] {
-            if (auto core = weak.lock()) {
+          [weak, ticket, next] {
+            if (auto core = weak.lock(); core != nullptr &&
+                                         core->ticket_ == ticket &&
+                                         core->boundary_wake_ == next) {
+              core->boundary_wake_ = MediaTime::Unknown();
               core->Update();
             }
           },
           absl::ZeroDuration()));
-    });
+    };
+    session_->WakeAt(next, wake);
+    if (rotation == next && Clock() >= next) {
+      wake();
+    }
   }
 
   void OnReadyWake(uint32_t track_id) {
@@ -1277,7 +1310,7 @@ class Core final : public std::enable_shared_from_this<Core> {
   bool stopped_ = false;
   MediaTime position_ = MediaTime::Zero();
   MediaTime generation_start_ = MediaTime::Zero();
-  MediaTime eos_wake_ = MediaTime::Unknown();
+  MediaTime boundary_wake_ = MediaTime::Unknown();
 };
 
 class SessionPlayback final : public PlaybackControl {
@@ -1472,7 +1505,12 @@ absl::Status CheckStream(const PlayerConfig& config, const StreamConfig& stream,
 
 bool SampleBufferPlayerKeepsPictureShape(const StreamInfo& from,
                                          const StreamInfo& to) {
-  return PixelAspectRatioOf(from) == PixelAspectRatioOf(to);
+  const auto rotation_of = [](const StreamInfo& info) {
+    const auto* video = std::get_if<VideoInfo>(&info.format);
+    return video != nullptr ? video->rotation : VideoRotation::kNone;
+  };
+  return PixelAspectRatioOf(from) == PixelAspectRatioOf(to) &&
+         rotation_of(from) == rotation_of(to);
 }
 
 bool SampleBufferPlayerChangesInPlace(const StreamInfo& from,

@@ -1,5 +1,6 @@
 import { settingKinds } from "./generated/settings.mjs";
 import { alternateSourceFor, applyMediaOutputSetting, offerMediaOutput, resolveSourceUrl } from "./media_output.mjs";
+import { capabilityProbesFor, clearCapabilityProbes, observeCapabilityProbes } from "./capability_probes.mjs";
 import {
   committedOutputFor, committedOutputReasonFor, observeOutputCommit, reportOutputCommit,
 } from "./output_commit.mjs";
@@ -747,6 +748,7 @@ export class LuxPlayer extends EventTarget {
     this.mediaOutput = null;
     this.outputElement = null;
     this.stopObservingOutput = null;
+    this.stopObservingProbes = null;
     this.pumpTimer = null;
     this.ui = null;
     this.captions = null;
@@ -815,6 +817,17 @@ export class LuxPlayer extends EventTarget {
     return committedOutputReasonFor(this.outputElement);
   }
 
+  get decodingProbes() {
+    const path = this.committedOutput;
+    if (path === null || this.disposed || this.fault !== null) {
+      return [];
+    }
+    return capabilityProbesFor(this.outputElement, path, {
+      video: this.getVideoTracks().find((track) => track.selected),
+      audio: this.getAudioTracks().find((track) => track.enabled),
+    });
+  }
+
   dispatchPlayerEvent(data) {
     if (data.type === "emptied") {
       reportOutputCommit(this.outputElement, null);
@@ -829,6 +842,9 @@ export class LuxPlayer extends EventTarget {
         this.dispatchEvent(new CustomEvent("outputcommitted", { detail: { type: "outputcommitted", path } }));
       }
     });
+    this.stopObservingProbes = observeCapabilityProbes(element, () => {
+      this.dispatchEvent(new CustomEvent("decodingprobeschange", { detail: { type: "decodingprobeschange" } }));
+    });
   }
 
   dispose() {
@@ -837,7 +853,10 @@ export class LuxPlayer extends EventTarget {
     }
     this.stopObservingOutput?.();
     this.stopObservingOutput = null;
+    this.stopObservingProbes?.();
+    this.stopObservingProbes = null;
     reportOutputCommit(this.outputElement, null);
+    clearCapabilityProbes(this.outputElement);
     if (this.fault === null) {
       check(this.module, this.module._lux_player_destroy(this.handle), "player destruction");
     } else {
@@ -867,6 +886,7 @@ export class LuxPlayer extends EventTarget {
 
   load() {
     this.ensurePump();
+    clearCapabilityProbes(this.outputElement);
     this.call("_lux_player_load", "load");
     this.deferredEvent = null;
   }
@@ -964,6 +984,7 @@ export class LuxPlayer extends EventTarget {
     const url = resolveSourceUrl(source, base);
     const bytes = writeString(this.module, url);
     try {
+      clearCapabilityProbes(this.outputElement);
       this.call("_lux_player_set_source", "set source", bytes.pointer, bytes.size);
       this.deferredEvent = null;
       this.ensurePump();

@@ -11,8 +11,8 @@ import { promisify } from "node:util";
 import { readApiConformanceCases } from "../../../test/wasm/api-conformance-cases.mjs";
 import { contextOptions as demoContextOptions } from "../demo/profiles.mjs";
 import {
-  assertMsePlayback, assertOutputLog, h264Clips, hlsFmp4Source, loadFixture, mediaSourceSupports, observeMsePlayback,
-  progressiveSource, readPlaybackProfile,
+  assertMsePlayback, assertOutputLog, assertUprightMseFrame, h264Clips, hlsFmp4Source, loadFixture, mediaSourceSupports, observeMsePlayback,
+  progressiveSource, readPlaybackProfile, rotationCorners,
 } from "./mse-conformance.mjs";
 import {
   assertStampedPlayback, observeStampedPlayback, probeStampedPlayback, readStampedPlayback, stampedClips,
@@ -93,6 +93,7 @@ const routes = [
   ["/switch/", resolve(repositoryRoot, "test/fixtures/web/hls_switch")],
   ["/viewport/", resolve(repositoryRoot, "test/fixtures/web/hls_two_heights")],
   ["/mse/", resolve(repositoryRoot, "test/fixtures/web/mse_conformance")],
+  ["/rotation/", resolve(repositoryRoot, "test/fixtures/web/rotation")],
   ["/progressive/", resolve(repositoryRoot, "test/fixtures/web/progressive")],
   ["/av1.mp4", resolve(repositoryRoot, "test/fixtures/decode/av1_main.mp4")],
   [progressiveSource, resolve(repositoryRoot, "test/umbra/demux/fixtures/progressive_faststart.mp4")],
@@ -2059,6 +2060,61 @@ test("the statistics overlay follows the engine's output path and reason", { ski
   }
 });
 
+test("the statistics overlay shows the decoding probes of the selected renditions", { skip: skipChromium }, async () => {
+  const { page, failures, close } = await openEngine({}, "/hls/master.m3u8");
+  let passed = false;
+  try {
+    const answer = /^(supported, (not )?smooth, (not )?power efficient|not supported)$/;
+    const rows = () => fixture(page, ({ element }) => [...element.shadowRoot.querySelectorAll("dt")]
+      .filter((term) => term.textContent.endsWith("decoding"))
+      .map((term) => [term.textContent, term.nextElementSibling.textContent]));
+    const showsRows = (labels) => page.waitForFunction((wanted) => {
+      const terms = [...globalThis.fixture.element.shadowRoot.querySelectorAll("dt")]
+        .map((term) => term.textContent)
+        .filter((text) => text.endsWith("decoding"));
+      return JSON.stringify(terms) === JSON.stringify(wanted);
+    }, labels, { timeout: 30000 });
+    const load = (source) => fixture(page, ({ element }, next) => {
+      element.setAttribute("src", new URL(next, location.href).href);
+    }, source);
+    const selected = () => fixture(page, ({ player }) => ({
+      path: player.committedOutput,
+      video: player.videoTracks.find((track) => track.selected) ?? null,
+      audio: player.audioTracks.find((track) => track.enabled) ?? null,
+      probes: player.decodingProbes,
+    }));
+
+    assert.equal(await page.evaluate(() => typeof navigator.mediaCapabilities?.decodingInfo), "function");
+    await fixture(page, ({ element }) => { element.statsVisible = true; });
+    await showsRows(["Video decoding", "Audio decoding"]);
+    const adaptive = await selected();
+    assert.equal(adaptive.path, "mse");
+    assert.deepEqual(adaptive.probes.map(({ type }) => type), ["video", "audio"]);
+    assert.equal(adaptive.probes[0].contentType, `video/mp4; codecs="${adaptive.video.codec}"`);
+    assert.equal(adaptive.probes[0].supported, true);
+    assert.equal(adaptive.probes[1].supported, true);
+    for (const [, text] of await rows()) {
+      assert.match(text, answer);
+    }
+    assert.match((await rows())[0][1], /^supported, /);
+
+    await load("/av1.mp4");
+    await showsRows(["Video decoding"]);
+    const progressive = await selected();
+    assert.equal(progressive.path, "mse");
+    assert.match(progressive.probes[0].contentType, /^video\/mp4; codecs="av01\./);
+    assert.equal(progressive.probes[0].supported, true);
+
+    await fixture(page, ({ player }) => { player.src = ""; });
+    await showsRows([]);
+    assert.deepEqual(await fixture(page, ({ player }) => player.decodingProbes), []);
+    assert.deepEqual(failures, []);
+    passed = true;
+  } finally {
+    await close(!passed);
+  }
+});
+
 test("a decode failure shows the error panel with the catalogue string", { skip: skipChromium }, async () => {
   const { context, page, failures } = await openEngine({}, "/vp8-vorbis.webm", () => {
     globalThis.VideoDecoder = undefined;
@@ -2344,6 +2400,41 @@ test("automatic quality stays within the display box and rises when the element 
     await context.close();
   }
 });
+
+const rotationCases = browserName === "webkit" ? [...rotationCorners, [...rotationCorners[0], true]] : rotationCorners;
+for (const [angle, expected, managed] of rotationCases) {
+  const output = managed ? "ManagedMediaSource" : "MSE";
+  test(`${browserName} paints the four corners of a clockwise ${angle} degree ${output} clip upright`, {
+    skip: skipDesktop, timeout: 60000,
+  }, async () => {
+    const init = managed ? () => {
+      delete globalThis.MediaSource;
+      delete globalThis.WebKitMediaSource;
+    } : undefined;
+    const { page, failures, close } = await openEngine({}, `/rotation/clockwise-${angle}.mp4`, init);
+    try {
+      await startPlayback(page, 0.1);
+      const host = page.locator("lux-player");
+      const screenshot = () => host.screenshot({ scale: "css", caret: "initial" });
+      await assertUprightMseFrame(page, angle, expected, screenshot);
+      const turns = await fixture(page, async ({ element, player }) => {
+        const video = element.videoElement;
+        const seen = [video.dataset.luxMseRotation ?? null];
+        video.addEventListener("lux-mse-rotation", () => seen.push(video.dataset.luxMseRotation ?? null));
+        await new Promise((resolve) => {
+          player.addEventListener("seeked", resolve, { once: true });
+          player.currentTime = 2;
+        });
+        return seen;
+      });
+      assert.deepEqual(turns, [browserName === "webkit" ? String(angle) : null]);
+      await assertUprightMseFrame(page, angle, expected, screenshot);
+      assert.deepEqual(failures, []);
+    } finally {
+      await close();
+    }
+  });
+}
 
 test(`${browserName} sizes the element from the picture in dynamic mode`, { skip: skipDesktop }, async () => {
   const { context, page, failures } = await openEngine({

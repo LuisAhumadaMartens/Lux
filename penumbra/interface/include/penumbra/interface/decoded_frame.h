@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <utility>
 
 #include "penumbra/interface/media_time.h"
@@ -42,7 +43,8 @@ struct DecodedVideoFrame {
         format(std::exchange(other.format, PixelFormat::kUnknown)),
         planes(std::exchange(other.planes, {})),
         color(std::exchange(other.color, {})),
-        storage(std::move(other.storage)) {}
+        storage(std::move(other.storage)),
+        video_info(std::exchange(other.video_info, std::nullopt)) {}
   DecodedVideoFrame& operator=(DecodedVideoFrame&& other) noexcept {
     if (this != &other) {
       *this = std::as_const(other);
@@ -60,6 +62,7 @@ struct DecodedVideoFrame {
   std::array<VideoPlane, kMaxPlanes> planes{};
   ColorSpace color;
   std::shared_ptr<const void> storage;
+  std::optional<VideoInfo> video_info;
 };
 
 struct DecodedAudioBuffer {

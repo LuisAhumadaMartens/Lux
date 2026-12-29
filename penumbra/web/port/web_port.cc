@@ -385,6 +385,16 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
     return capability;
   }
 
+  void ObserveRendition(std::string_view source_track_id,
+                        const CapabilityRequest& request) const override {
+    if (options_.output == nullptr || source_track_id.empty() ||
+        !request.key_system.empty() || request.encryption_scheme.has_value() ||
+        request.stream.type() == StreamType::kText) {
+      return;
+    }
+    options_.output->ProbeDecoding(DescribeProbe(source_track_id, request));
+  }
+
   absl::StatusOr<bool> CanChangeType(const StreamConfig& from,
                                      const StreamConfig& to) const override {
     if (options_.output == nullptr || from.info.type() != to.info.type()) {
@@ -609,6 +619,30 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
           .time = snapshot->media_time,
           .rate = session->AwaitingFirstAudioDemand() ? 0.0 : session->rate};
     };
+  }
+
+  [[nodiscard]] static DecodingProbe DescribeProbe(
+      std::string_view source_track_id, const CapabilityRequest& request) {
+    const StreamInfo& info = request.stream;
+    DecodingProbe probe;
+    probe.track_id = source_track_id;
+    probe.type = info.type();
+    probe.mime_type = Mp4MimeType(info);
+    probe.codec = WebCodecsCodecString(info).value_or(info.codec_string);
+    probe.bitrate = request.bitrate;
+    if (const auto* video = std::get_if<VideoInfo>(&info.format)) {
+      probe.width = video->coded_width;
+      probe.height = video->coded_height;
+      probe.frame_rate =
+          video->frame_rate.is_positive()
+              ? static_cast<double>(video->frame_rate.numerator()) /
+                    static_cast<double>(video->frame_rate.denominator())
+              : kNominalProbeFrameRate;
+    } else if (const auto* audio = std::get_if<AudioInfo>(&info.format)) {
+      probe.channels = audio->channel_count;
+      probe.sample_rate = audio->sample_rate;
+    }
+    return probe;
   }
 
   [[nodiscard]] bool MediaSourcePlays(const StreamInfo& info) const {

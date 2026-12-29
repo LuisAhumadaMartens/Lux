@@ -191,14 +191,24 @@ void DashTextLoader::WatchTrack() {
       });
 }
 
+void DashTextLoader::SetMediaLoading(bool enabled) {
+  if (media_loading_ == enabled) {
+    return;
+  }
+  media_loading_ = enabled;
+  if (enabled) {
+    Pump();
+  }
+}
+
 void DashTextLoader::Pump() {
   if (pumping_) {
     return;
   }
   const auto keep_alive = shared_from_this();
   pumping_ = true;
-  while (!stopped_ && !Paused() && in_flight_ < kMaxConcurrentRequests &&
-         StartNext()) {
+  while (!stopped_ && media_loading_ && !Paused() &&
+         in_flight_ < kMaxConcurrentRequests && StartNext()) {
   }
   pumping_ = false;
 }

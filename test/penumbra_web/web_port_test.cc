@@ -63,8 +63,12 @@ class FakeOutput final : public MediaOutput {
     ++drivers;
     return source_->CreateDriver();
   }
+  void ProbeDecoding(const DecodingProbe& probe) override {
+    probes.push_back(probe);
+  }
 
   int drivers = 0;
+  std::vector<DecodingProbe> probes;
 
  private:
   test::FakeMediaSource* source_;
@@ -137,7 +141,8 @@ StreamConfig VideoConfig(uint32_t id = 1) {
                                  .frame_rate = Rational::Of(30, 1),
                                  .color = {},
                                  .hdr_static_metadata = {},
-                                 .dolby_vision = std::nullopt};
+                                 .dolby_vision = std::nullopt,
+                                 .rotation = VideoRotation::kNone};
   config.output_mode = OutputMode::kTexture;
   return config;
 }
@@ -310,6 +315,78 @@ TEST_F(WebPortTest, ProtectedAndTextStreamsAreNotDecodable) {
   text.stream.codec = CodecId::kH264;
   text.stream.format = TextInfo{};
   EXPECT_FALSE(port_->QueryDecoding(text)->supported);
+}
+
+TEST_F(WebPortTest, ProbesTheDeclaredConfigurationOfASourceTrack) {
+  StreamConfig fast = VideoConfig();
+  std::get<VideoInfo>(fast.info.format).frame_rate = Rational::Of(120, 1);
+  CapabilityRequest video = Request(fast);
+  video.bitrate = 4'000'000;
+  CapabilityRequest audio = Request(AudioConfig());
+  audio.bitrate = 128'000;
+
+  port_->ObserveRendition("v1080", video);
+  port_->ObserveRendition("en", audio);
+
+  const std::vector<DecodingProbe> expected{
+      {.track_id = "v1080",
+       .type = StreamType::kVideo,
+       .mime_type = "video/mp4; codecs=\"avc1.640028\"",
+       .codec = "avc1.640028",
+       .width = 1920,
+       .height = 1080,
+       .bitrate = 4'000'000,
+       .frame_rate = 120.0,
+       .channels = 0,
+       .sample_rate = 0},
+      {.track_id = "en",
+       .type = StreamType::kAudio,
+       .mime_type = "audio/mp4; codecs=\"mp4a.40.2\"",
+       .codec = "mp4a.40.2",
+       .width = 0,
+       .height = 0,
+       .bitrate = 128'000,
+       .frame_rate = 0.0,
+       .channels = 2,
+       .sample_rate = 44100}};
+  EXPECT_EQ(output_->probes, expected);
+}
+
+TEST_F(WebPortTest, ProbesAnUndeclaredFrameRateAtTheNominalRate) {
+  StreamConfig undeclared = VideoConfig();
+  std::get<VideoInfo>(undeclared.info.format).frame_rate = Rational();
+  const CapabilityRequest video = Request(undeclared);
+
+  port_->ObserveRendition("1", video);
+
+  ASSERT_EQ(output_->probes.size(), 1U);
+  EXPECT_EQ(output_->probes.front().frame_rate, kNominalProbeFrameRate);
+  EXPECT_EQ(output_->probes.front().bitrate, 0);
+}
+
+TEST_F(WebPortTest, ProbesOnlyAnnouncedRenditionsItCouldPlay) {
+  EXPECT_TRUE(port_->QueryDecoding(Request(VideoConfig()))->supported);
+  CapabilityRequest keyed = Request(VideoConfig());
+  keyed.key_system = "com.widevine.alpha";
+  port_->ObserveRendition("v1", keyed);
+  CapabilityRequest text;
+  text.stream.codec = CodecId::kH264;
+  text.stream.format = TextInfo{};
+  port_->ObserveRendition("t1", text);
+  port_->ObserveRendition("", Request(VideoConfig()));
+
+  EXPECT_TRUE(output_->probes.empty());
+}
+
+TEST_F(WebPortTest, AnUnsupportedRenditionIsStillProbed) {
+  source_.unsupported_types.insert("video/mp4; codecs=\"avc1.640028\"");
+  const CapabilityRequest video = Request(VideoConfig());
+
+  EXPECT_FALSE(port_->QueryDecoding(video)->supported);
+  port_->ObserveRendition("v1", video);
+
+  ASSERT_EQ(output_->probes.size(), 1U);
+  EXPECT_EQ(output_->probes.front().track_id, "v1");
 }
 
 TEST_F(WebPortTest, WithoutAMediaElementNothingIsDecodable) {

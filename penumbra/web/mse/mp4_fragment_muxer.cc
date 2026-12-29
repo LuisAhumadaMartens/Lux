@@ -93,10 +93,47 @@ Writer Box(std::string_view type, const Writer& payload) {
   return box;
 }
 
-void WriteMatrix(Writer& writer) {
-  constexpr std::array<uint32_t, 9> kIdentity = {
-      0x00010000, 0, 0, 0, 0x00010000, 0, 0, 0, 0x40000000};
-  for (const uint32_t value : kIdentity) {
+std::pair<int32_t, int32_t> TrackDimensions(const VideoInfo& video) {
+  return {video.display_width > 0 ? video.display_width : video.coded_width,
+          video.display_height > 0 ? video.display_height : video.coded_height};
+}
+
+bool FitsTrackHeader(const VideoInfo& video) {
+  constexpr int32_t kMaxDimension = std::numeric_limits<uint16_t>::max();
+  constexpr int32_t kMaxTranslation = std::numeric_limits<int16_t>::max();
+  const auto [width, height] = TrackDimensions(video);
+  const bool translate_width = video.rotation == VideoRotation::k180 ||
+                               video.rotation == VideoRotation::k270;
+  const bool translate_height = video.rotation == VideoRotation::k90 ||
+                                video.rotation == VideoRotation::k180;
+  return width >= 0 && height >= 0 &&
+         width <= (translate_width ? kMaxTranslation : kMaxDimension) &&
+         height <= (translate_height ? kMaxTranslation : kMaxDimension);
+}
+
+void WriteMatrix(Writer& writer, VideoRotation rotation = VideoRotation::kNone,
+                 int32_t width = 0, int32_t height = 0) {
+  constexpr uint32_t kOne = 0x00010000;
+  constexpr uint32_t kMinusOne = 0xFFFF0000;
+  const auto fixed = [](int32_t value) {
+    return static_cast<uint32_t>(value) << 16;
+  };
+  std::array<uint32_t, 9> matrix = {kOne, 0, 0, 0, kOne, 0, 0, 0, 0x40000000};
+  switch (rotation) {
+    case VideoRotation::kNone:
+      break;
+    case VideoRotation::k90:
+      matrix = {0, kOne, 0, kMinusOne, 0, 0, fixed(height), 0, 0x40000000};
+      break;
+    case VideoRotation::k180:
+      matrix = {kMinusOne,     0,         0, 0, kMinusOne, 0, fixed(width),
+                fixed(height), 0x40000000};
+      break;
+    case VideoRotation::k270:
+      matrix = {0, kMinusOne, 0, kOne, 0, 0, 0, fixed(width), 0x40000000};
+      break;
+  }
+  for (const uint32_t value : matrix) {
     writer.U32(value);
   }
 }
@@ -226,10 +263,7 @@ bool HasColour(const ColorSpace& color) {
 
 Writer VisualSampleEntry(const StreamInfo& stream, const VideoInfo& video,
                          const CodecEntry& codec) {
-  const int32_t width =
-      video.display_width > 0 ? video.display_width : video.coded_width;
-  const int32_t height =
-      video.display_height > 0 ? video.display_height : video.coded_height;
+  const auto [width, height] = TrackDimensions(video);
   Writer entry;
   entry.Zeros(6);
   entry.U16(1);
@@ -633,15 +667,13 @@ class Mp4FragmentMuxer final : public FragmentMuxer {
     tkhd.U16(0);
     tkhd.U16(video ? 0 : 0x0100);
     tkhd.U16(0);
-    WriteMatrix(tkhd);
     if (const auto* info = std::get_if<VideoInfo>(&stream_.format)) {
-      const int32_t width =
-          info->display_width > 0 ? info->display_width : info->coded_width;
-      const int32_t height =
-          info->display_height > 0 ? info->display_height : info->coded_height;
+      const auto [width, height] = TrackDimensions(*info);
+      WriteMatrix(tkhd, info->rotation, width, height);
       tkhd.U32(static_cast<uint32_t>(width) << 16);
       tkhd.U32(static_cast<uint32_t>(height) << 16);
     } else {
+      WriteMatrix(tkhd);
       tkhd.U32(0);
       tkhd.U32(0);
     }
@@ -921,6 +953,10 @@ class Mp4FragmentMuxerFactory final : public FragmentMuxerFactory {
          stream.codec == CodecId::kVp9 || stream.codec == CodecId::kAv1)) {
       return absl::InvalidArgumentError(
           "the codec does not match the stream type");
+    }
+    if (video && !FitsTrackHeader(std::get<VideoInfo>(stream.format))) {
+      return absl::InvalidArgumentError(
+          "the track dimensions or rotation translation are out of range");
     }
     uint32_t timescale = kMicrosecondTimescale;
     if (stream.time_base.numerator() == 1 &&

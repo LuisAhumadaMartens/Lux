@@ -305,7 +305,9 @@ Declares where a client-side advertising provider places its breaks. It returns 
 
 ## `core.LuxPlayer.setAdTimeMapping`
 
-Installs the conversion between stream time and content time of a provider, or removes it with `null`.
+Submits a provider's conversion between stream time and content time. A load uses the mapping only
+if it commits to stitched ads. This setter returns `Unit` even when the engine refuses the mapping.
+Pass `null` to clear it under any model.
 
 ## `core.LuxPlayer.reportClientSideAdBreak`
 
@@ -1396,9 +1398,20 @@ available.
 
 Reports the colour gamut of the display, for the theme.
 
+## `core.LuxUi.contexts`
+
+The effective context reported successfully to this UI. Initially it holds the default context for the layout.
+While Compose controls are active, the system animation duration scale supplies the motion value.
+
 ## `core.LuxUi.reportContexts`
 
 Reports the colour scheme, contrast, density, motion and dynamic range of the host, for the theme.
+
+## `core.LuxUi.reportRendererMotion`
+
+Supplies the motion preference of the platform on behalf of one mounted renderer, identified by `renderer`. While a
+renderer supplies a preference, it replaces the motion value of the host's context. Passing null withdraws the
+preference. A closed UI ignores the call. Only Lux renderers opt in to it.
 
 ## `core.LuxUi.reportAdEvent`
 
@@ -2257,3 +2270,8 @@ The horizontal term.
 ## `core.LuxUiAspectRatio.height`
 
 The vertical term.
+
+## `core.renderer.LuxRendererContext`
+
+Marks the hooks that Lux renderers use to supply what they read from the platform. An application reports its own
+context through `core.LuxUi.reportContexts` and does not need to opt in.

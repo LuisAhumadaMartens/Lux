@@ -67,6 +67,13 @@ creates a synchroniser of its own for video-only playback. `DisplayLayer` return
 A failed renderer maps to `DataLoss` for a decode failure, `Unavailable` when the media services were reset or the
 session was interrupted, and `Internal` otherwise.
 
+The display layer turns with the [rotation](port-contract.md#video-rotation) of each submitted picture. The
+feed tracks the rotation in presentation order, and the synchroniser wakes the player at the next rotation
+change. A seek clears the pending changes, and decoder recovery restores the rotation from the re-fed
+samples. The feed skips decode-only preroll when scheduling rotation. For a quarter turn the layer exchanges its
+bounds dimensions around the centre of the host, so aspect fitting and letterboxing follow the upright
+shape. Host resizing keeps the layer centred and the video below the controls.
+
 `SampleBufferVideoFeed` sits between the pipeline and any `SampleBufferVideoRenderer`, so its rules are tested
 against a fake renderer without a decoder:
 
@@ -138,7 +145,7 @@ states and the renderers are the ones described above.
 | Decoder | Created with the stream and the initial ticket when the player is created. A factory that fails, or returns no decoder, fails the creation. The track needs no codec record, because no compressed format description is built. |
 | Writes | Checked as on the system path: another track, an encrypted sample, a sample with no data or no finite presentation time and a change the track cannot apply in place are refused without consuming the grant. Accepted samples wait in a list. |
 | Feeding | The decoder receives waiting samples when it has granted and fewer than `software_frames_ahead` pictures (8 by default) are staged or enqueued ahead of the clock. Its end of stream follows the last waiting sample. |
-| Pictures | The decoder calls back on its worker. A relay attaches the one pixel aspect ratio of the player; a configuration change that names another ratio is refused, so Umbra recreates the player ([ADR-0089](../adr/0089-host-the-bundled-video-decoder-inside-the-apple-sample-buffer-player.md#pictures)). The relay copies the picture into a sample buffer with `DecodedVideoSampleFactory` and posts it to the control sequence, where it joins the staging list. |
+| Pictures | The decoder calls back on its worker. A relay attaches the one pixel aspect ratio and rotation of the player; a configuration change that names another ratio or rotation is refused, so Umbra recreates the player ([ADR-0089](../adr/0089-host-the-bundled-video-decoder-inside-the-apple-sample-buffer-player.md#pictures)). The relay copies the picture into a sample buffer with `DecodedVideoSampleFactory` and posts it to the control sequence, where it joins the staging list. |
 | Grants | Issued while less than `enqueue_ahead` of accepted media lies ahead of the clock, whether it waits, is being decoded or is decoded. An idle decoder with nothing ahead asks for more, so samples that decode to nothing cannot stop playback. |
 | States | The controller counts decoded pictures only, and the input of the track has ended when the decoder reports its end. A video clock master whose decoder falls behind reports `kStarved` and prerolls again. |
 | Ticks | A quarter of the time the picture limit covers, when that is shorter than the tick above. |
@@ -165,7 +172,7 @@ through the C ABI.
 | Display layer | `GetApplePlayerDisplayLayer(player)` returns the `AVSampleBufferDisplayLayer` of a player of this port, or null. The player retains it, so it outlives the session. |
 | Video output | `Port::SetVideoOutput` takes the host `CALayer*` and shows the layer of the current player inside it, as the [port contract](port-contract.md#video-output) describes. |
 | Control runner | The embedder's runner, set with `SetControlTaskRunner`. A port with none creates a serial dispatch queue on demand. A player cannot be created before one exists. |
-| Capabilities | The `AppleCapabilityProvider` answers, except that a supported video stream offers punch-out only, as ADR-0067 requires. `CanChangeType` and the player's write check require the destination to use the same decoder path. A bundled decoder also keeps its codec and its pixel aspect ratio. |
+| Capabilities | The `AppleCapabilityProvider` answers, except that a supported video stream offers punch-out only, as ADR-0067 requires. `CanChangeType` and the player's write check require the destination to use the same decoder path. A bundled decoder also keeps its codec, its pixel aspect ratio and its rotation. |
 | Software video | `ApplePortOptions::software_video` names the codecs a bundled decoder covers and the factory that creates it. `AppleCapabilityProvider::SelectVideoPath` picks the path for each player: the bundled decoder when `decode.prefer_hardware` is `never` and it covers the codec, otherwise the system when it can decode the stream, otherwise the bundled decoder. A stream that only the bundled decoder can play is answered as supported and not power efficient. The option is empty by default, so the port decodes nothing itself. |
 | Components | There are no decoder candidates, and the decoder and sink factories return `Unimplemented`: the renderers are the decoder and the output. |
 | Transport | `UrlSessionHttpTransport`, and an HTTP byte-stream provider on top of it for progressive media. The provider is a copy of the web port's, because ports never depend on each other. |
@@ -250,7 +257,7 @@ Three rules of the contract showed up while the suites were enabled. A write, an
 never makes the next grant usable before it returns: the player withholds grants during the call and issues them from a
 task posted to the control sequence. A change between H.264 and HEVC can be applied in place on the system decoder,
 because an HLS ladder may mix them and the display layer starts a new decompression session for the new format
-description. A change of decoder path, any other change of codec, a new pixel aspect ratio for a bundled decoder, or a
+description. A change of decoder path, any other change of codec, a new pixel aspect ratio or rotation for a bundled decoder, or a
 change of the audio configuration of an AAC track answers `kUnimplemented` without consuming the grant, and
 Umbra [recreates the player](playback-state-machine.md#refused-changes). The port answers
 `kUnimplemented` to the fallback demuxer probe, as every port without the slot does, and `WriteFragment` answers

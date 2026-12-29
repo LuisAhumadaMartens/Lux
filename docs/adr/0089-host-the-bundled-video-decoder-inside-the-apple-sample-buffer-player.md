@@ -74,6 +74,9 @@ that changes it fails with `Unimplemented` and `CanChangeType` answers `false`, 
 accepted play out and creates a new player. The system decoding path changes the ratio in place, because each sample
 buffer there carries its own format description.
 
+The same holds for the [rotation](../architecture/port-contract.md#video-rotation): the player keeps the one its stream
+was opened with, submits every decoded picture with it and refuses a write that changes it.
+
 ### Flow
 
 | Stage | Rule |

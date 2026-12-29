@@ -42,6 +42,8 @@ struct SourceControl {
   std::vector<Request> queued;
   std::vector<Request> requests;
   std::vector<penumbra::MediaTime> seeks;
+  std::vector<bool> media_loading;
+  std::optional<base::ErrorDetail> media_resume_error;
   struct Restart {
     penumbra::SeekTicket ticket = 0;
     uint32_t track_id = 0;
@@ -120,6 +122,7 @@ class FakeSampleSource final : public SampleSource {
   [[nodiscard]] std::optional<absl::Time> DateAt(
       penumbra::MediaTime position) const override;
   [[nodiscard]] std::optional<absl::Time> TimelineStartDate() const override;
+  void SetMediaLoading(bool enabled) override;
   void Close() override;
 
  private:

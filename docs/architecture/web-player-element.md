@@ -467,8 +467,8 @@ the browser cannot honour falls back to `auto`.
 | Mode (`fullscreenMode`) | Used when | How |
 |-------------------------|-----------|-----|
 | `element` | `auto` and the document enables the matching standard or prefixed element method; `element` | `requestFullscreen()` on the `<lux-player>` element, so the controls, captions and ad container stay in the fullscreen subtree |
-| `pseudo` | With a dialog and no element fullscreen, `auto` uses this mode on phones for canvas output, unavailable native entry, or ads that need page controls. Other devices use it when the video exposes native fullscreen. The explicit preference is `pseudo`. | The frame displays the player through a slot in a native `<dialog>`. Calling `showModal()` brings the dialog into the top layer. |
-| `native-video` | Visible video on a phone without element fullscreen, or `native_video`, outside a client-side break | `webkitEnterFullscreen()` on the video. The page's own controls and captions are not visible in this mode |
+| `pseudo` | With a dialog and no element fullscreen, `auto` uses this mode on phones for canvas output, unavailable native entry, ads that need page controls, or a picture that the page turns upright. Other devices use it when the video exposes native fullscreen. The explicit preference is `pseudo`. | The frame displays the player through a slot in a native `<dialog>`. Calling `showModal()` brings the dialog into the top layer. |
+| `native-video` | Visible video on a phone without element fullscreen, or `native_video`, outside a client-side break and while the video element carries no [remaining turn](web-mse-player.md#remaining-turn) | `webkitEnterFullscreen()` on the video. The page's own controls and captions are not visible in this mode |
 | `null` | No mode is possible, as on a TV browser with no fullscreen | The fullscreen control is hidden and `requestFullscreen()` rejects with `NotSupportedError` |
 
 `fullscreenMode` reports the active mode while the player is fullscreen, and otherwise the mode the next request
@@ -635,8 +635,11 @@ keeps the registration and returns `null`, and a refusal arrives as a `uierror` 
 The statistics overlay shows the position, dropped frames, bitrate and rendition switches from `getStatistics()`,
 plus `statsExtras`. Once the player has committed to an output path, an output path row shows `committedOutput` and
 `committedOutputReason`, such as `mse (preferred)`, and the row goes when the source is emptied; the codes are those of
-the [output selection](web-output-selection.md). The overlay refreshes on `timeupdate` while it is visible. It is the
-one place that reads playback state from the player.
+the [output selection](web-output-selection.md). Below it, a video decoding row and an audio decoding row show the
+browser's `decodingInfo` answers for the selected renditions from `decodingProbes`, such as
+`supported, smooth, not power efficient`, and are absent while the player has none
+([capability probes](web-output-selection.md#capability-probes-in-the-shipped-player)). The overlay refreshes on
+`timeupdate` while it is visible. It is the one place that reads playback state from the player.
 
 ## Accessibility
 
