@@ -15,6 +15,7 @@ final class LuxUISpinnerAnimationTests: XCTestCase {
         XCTAssertEqual(rotation.duration, 1)
         XCTAssertEqual(rotation.repeatCount, .infinity)
         XCTAssertFalse(rotation.autoreverses)
+        XCTAssertFalse(rotation.isRemovedOnCompletion)
         XCTAssertEqual(rotation.keyTimes, [0, 1])
         let values = try XCTUnwrap(rotation.values as? [Double])
         XCTAssertEqual(values.first, 0)

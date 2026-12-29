@@ -151,7 +151,7 @@ struct LuxPlayerControlsBody: View {
                     drawing: drawing, currentColor: theme.mediaForeground.cgColor ?? CGColor(gray: 1, alpha: 1),
                     tokens: resolved),
                 animation: playback.spinnerDefinition(
-                    in: model.viewModel.animationDefinitions, reduceMotion: reduceMotion),
+                    in: model.viewModel.animationDefinitions, reduceMotion: theme.context.motion == .reduced),
                 side: theme.targetMinimum)
             .frame(width: theme.targetMinimum, height: theme.targetMinimum)
             .id(loop.slot)

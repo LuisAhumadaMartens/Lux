@@ -143,6 +143,7 @@ struct LuxUISpinnerAnimation: Decodable, Equatable, Sendable {
                 animation.beginTime = time + delayMilliseconds / 1_000
                 animation.repeatCount = .infinity
                 animation.autoreverses = alternate
+                animation.isRemovedOnCompletion = false
                 layer.add(animation, forKey: path)
             }
         }
