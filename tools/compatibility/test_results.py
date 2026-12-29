@@ -146,6 +146,20 @@ class ConverterTest(unittest.TestCase):
         ids = {c["id"] for r in converted for c in r["cases"]}
         self.assertNotIn("umbra_unit.Other", ids)
 
+    def test_collects_apple_codec_results_with_the_hosted_job_link(self):
+        name = "penumbra_apple_core_media_test.CoreMediaAudioTest.AacSamplesDecodeThroughTheFormatDescription"
+        path = self.junit()
+        path.write_text(f'<testsuite><testcase name="{name}"><skipped/></testcase></testsuite>', encoding="utf-8")
+        arguments = dict(commit=COMMIT_A, created="2026-12-13T10:00:00Z", run=run_record(),
+                         platform=generate.APPLE_PLATFORM, environment={}, versions={})
+        report, = results.from_junit(path, **arguments, job_id="6789")
+        self.assertEqual(report["suite"], "port")
+        self.assertEqual(report["cases"], [
+            {"id": name, "status": "skipped", "evidence": f"{generate.WEB_RUNS}/100/job/6789"},
+        ])
+        with self.assertRaisesRegex(results.ResultError, "job id"):
+            results.from_junit(path, **arguments, job_id="0")
+
     def web_report(self, status="passed"):
         return {
             "schema": 1, "browser": "chromium", "platform": "darwin", "version": "131.0", "commit": COMMIT_A,
