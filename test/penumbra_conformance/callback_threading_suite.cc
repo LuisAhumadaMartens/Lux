@@ -26,6 +26,7 @@ TEST_P(CallbackThreadingConformance, EventsAreDeliveredInsideACallbackScope) {
     ASSERT_TRUE(result.ok()) << result.status();
     raw_player = std::move(*result);
   });
+  ASSERT_NE(raw_player, nullptr);
   if (Has(Capability::kDataRequestHook)) {
     Run([&] {
       EXPECT_TRUE(Harness().RequestData(*raw_player, kVideoTrack, 1).ok());
@@ -37,7 +38,9 @@ TEST_P(CallbackThreadingConformance, EventsAreDeliveredInsideACallbackScope) {
     while (raw->Events().size() < 2U &&
            std::chrono::steady_clock::now() < deadline) {
       Settle();
-      std::this_thread::yield();
+      if (!Harness().YieldToHost()) {
+        std::this_thread::yield();
+      }
     }
   }
   Run([&] {
@@ -60,6 +63,7 @@ TEST_P(CallbackThreadingConformance, NoEventIsDeliveredAfterStop) {
     ASSERT_TRUE(result.ok()) << result.status();
     raw_player = std::move(*result);
   });
+  ASSERT_NE(raw_player, nullptr);
   Settle();
   size_t events_at_stop = 0;
   Run([&] {
@@ -70,6 +74,7 @@ TEST_P(CallbackThreadingConformance, NoEventIsDeliveredAfterStop) {
     EXPECT_FALSE(Harness().RequestData(*raw_player, kVideoTrack, 1).ok());
     EXPECT_FALSE(raw_player->EndOfStream(1, kVideoTrack).ok());
   });
+  static_cast<void>(Harness().YieldToHost());
   Settle();
   EXPECT_EQ(raw->Events().size(), events_at_stop);
 }

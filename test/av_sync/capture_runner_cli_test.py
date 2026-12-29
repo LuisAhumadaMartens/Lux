@@ -9,6 +9,20 @@ RUNNER = sys.argv.pop()
 
 
 class CaptureRunnerCliTest(unittest.TestCase):
+    def test_invalid_rate_change_schedules_are_rejected(self):
+        for schedule in (
+            ["--rate-change", "0", "1.05"],
+            ["--rate-change", "6.5", "nan"],
+            ["--rate-change", "6.5", "1.05", "--rate-change", "6", "0.95"],
+        ):
+            with self.subTest(schedule=schedule):
+                result = subprocess.run(
+                    [RUNNER, *schedule, "a", "b"], capture_output=True, text=True,
+                    check=False,
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("rate changes require", result.stderr)
+
     def test_valid_rates_reach_argument_validation(self):
         for rate in ("0.5", "2", ".5", "2.", "5e-1", "2E+0"):
             with self.subTest(rate=rate):

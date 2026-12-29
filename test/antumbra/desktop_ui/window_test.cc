@@ -2331,7 +2331,8 @@ TEST_F(DesktopWindowDisplayLinkTest, AnEventAsksForOneMoreRefresh) {
   EXPECT_LE(Refreshes() - after_event, Events() - events_after);
 }
 
-TEST_F(DesktopWindowDisplayLinkTest, PlayingKeepsTheLinkRunningUntilItPauses) {
+TEST_F(DesktopWindowDisplayLinkTest,
+       RegisteringAnEffectPreservesRefreshDemand) {
   if (!StartLinkDriven()) {
     GTEST_SKIP() << "No display-link presenter";
   }
@@ -2359,6 +2360,23 @@ TEST_F(DesktopWindowDisplayLinkTest, PlayingKeepsTheLinkRunningUntilItPauses) {
   }
   ASSERT_TRUE(Stats().refresh_link_running)
       << DescribeLoop(Refreshes() - before);
+
+  constexpr std::array<std::uint8_t, 4> kCode = {1, 2, 3, 4};
+  const VideoEffect effect{.name = "cat.lux.effect.sample",
+                           .parameters = {},
+                           .blur = false,
+                           .passes = 1,
+                           .spirv = kCode,
+                           .msl = kCode};
+  ASSERT_EQ(window_->RegisterVideoEffect(effect),
+            VideoEffectStatus::kRegistered);
+  const std::uint64_t before_effect = Refreshes();
+  ASSERT_TRUE(Loop(kProgressWaitNs, [this, before_effect] {
+    return !Stats().refresh_link_running || Refreshes() >= before_effect + 2;
+  })) << DescribeLoop(Refreshes() - before_effect);
+  ASSERT_TRUE(Stats().refresh_link_running)
+      << DescribeLoop(Refreshes() - before_effect);
+
   player_->Pause();
   ASSERT_TRUE(player_->paused());
   const std::uint64_t before_pause = Refreshes();
@@ -2371,6 +2389,16 @@ TEST_F(DesktopWindowDisplayLinkTest, PlayingKeepsTheLinkRunningUntilItPauses) {
   const std::uint64_t quiet_refreshes = Refreshes() - paused;
   EXPECT_LE(quiet_refreshes, Events() - paused_events)
       << DescribeLoop(quiet_refreshes);
+
+  ASSERT_TRUE(
+      Loop(kLinkWaitNs, [this] { return !Stats().refresh_link_running; }));
+  const std::uint64_t before_paused_effect = Refreshes();
+  ASSERT_EQ(window_->RegisterVideoEffect(effect),
+            VideoEffectStatus::kRegistered);
+  ASSERT_TRUE(Stats().refresh_link_running);
+  ASSERT_TRUE(Loop(kProgressWaitNs, [this, before_paused_effect] {
+    return Refreshes() > before_paused_effect && !Stats().refresh_link_running;
+  })) << DescribeLoop(Refreshes() - before_paused_effect);
 }
 
 TEST_F(DesktopWindowDisplayLinkTest, AHiddenWindowDrawsNothingUntilItIsShown) {

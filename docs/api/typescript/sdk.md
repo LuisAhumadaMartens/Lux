@@ -725,6 +725,13 @@ Snapshot of the engine error details, when available.
 
 Output path the player committed to: `mse` for Media Source Extensions or `webcodecs` for the WebCodecs decoder.
 
+## `LuxOutputPathReason`
+
+Rule behind the output path of the loaded presentation: `encrypted`, `high_dynamic_range` or `device_requires_mse` when
+only Media Source Extensions may play it, `preferred` when the preferred path plays every stream,
+`only_path_that_plays` when the other path does not, and `committed` when the engine chose the path and none of those
+rules leads to it.
+
 ## `LuxOutputCommittedDetail`
 
 Payload of the `outputcommitted` event.
@@ -1027,6 +1034,10 @@ Creates a player from an initialised Wasm module, optionally attaching an HTML m
 ## `LuxPlayer.committedOutput`
 
 Output path the player committed to for the loaded presentation, or null before it commits.
+
+## `LuxPlayer.committedOutputReason`
+
+Rule behind `committedOutput`, or null before the player commits.
 
 ## `LuxPlayer.addEventListener`
 

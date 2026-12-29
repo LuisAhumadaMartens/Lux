@@ -251,7 +251,7 @@ bool IsInvalidManifestStatus(const absl::Status& status) {
 
 struct PlaylistJobSnapshot {
   std::vector<HlsMediaPlaylistTarget> targets;
-  PresentationType type = PresentationType::kDynamic;
+  std::optional<PresentationType> type;
   std::optional<LiveInfo> live;
   bool refreshed_since_conflict = true;
 };
@@ -518,7 +518,9 @@ absl::StatusOr<RefreshedPresentation> BuildRefreshedPresentation(
           penumbra::TimeDelta::FromMicroseconds(end.InMicroseconds());
       CloseLastPeriod(next, end);
     }
-  } else {
+  } else if (std::ranges::any_of(jobs, [](const PlaylistJobSnapshot& job) {
+               return job.type == PresentationType::kDynamic;
+             })) {
     next.type = PresentationType::kDynamic;
     std::optional<LiveInfo> live = LatestLiveInfo(jobs);
     if (live.has_value()) {
@@ -815,8 +817,7 @@ class HlsMediaPlaylistRefresherHandle::Impl final
     HlsDeliveryState delivery;
     base::TimeTicks due;
     std::optional<LiveInfo> live;
-    PresentationType type = PresentationType::kDynamic;
-    bool has_response = false;
+    std::optional<PresentationType> type;
     bool ended = false;
     std::uint64_t response_serial = 0;
   };
@@ -877,7 +878,7 @@ class HlsMediaPlaylistRefresherHandle::Impl final
     SetJobs(config_.targets);
     if (started_) {
       for (Job& job : jobs_) {
-        if (!job.has_response) {
+        if (!job.type.has_value()) {
           job.due = clock_->NowTicks();
         }
       }
@@ -962,7 +963,6 @@ class HlsMediaPlaylistRefresherHandle::Impl final
           job.due = old->due;
           job.live = old->live;
           job.type = old->type;
-          job.has_response = old->has_response;
           job.ended = old->ended;
           job.response_serial = old->response_serial;
         }
@@ -974,9 +974,8 @@ class HlsMediaPlaylistRefresherHandle::Impl final
             return job.uri == target.uri && SharesTrack(job.targets, {target});
           });
       if (old_target == jobs_.end()) {
-        found->has_response = false;
         found->ended = false;
-        found->type = PresentationType::kDynamic;
+        found->type.reset();
         found->live.reset();
       }
       if (std::ranges::find(found->targets, target) == found->targets.end()) {
@@ -1315,7 +1314,6 @@ class HlsMediaPlaylistRefresherHandle::Impl final
       Schedule();
       return;
     }
-    jobs_[index].has_response = true;
     jobs_[index].response_serial = ++response_serial_;
     if (!parsed.window_pending) {
       conflict_open_ = false;
