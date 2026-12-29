@@ -40,8 +40,9 @@ android {
     }
 
     sourceSets.named("androidTest") {
+        kotlin.directories.add(rootDir.resolve("test-support").path)
+        assets.directories.add(repositoryRoot.resolve("test/fixtures/web/mse_conformance").path)
         assets.directories.add(repositoryRoot.resolve("test/umbra/demux/fixtures").path)
-        kotlin.directories.add(rootDir.resolve("testing/kotlin").path)
     }
 
     publishing {

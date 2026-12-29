@@ -28,12 +28,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import cat.lux.LuxUiEffect
 import cat.lux.LuxUiIntent
-import cat.lux.core.LuxMediaServer
 import cat.lux.core.LuxPlayer
 import cat.lux.core.LuxUi
 import cat.lux.core.LuxUiAspectRatio
 import cat.lux.core.LuxUiEffectListener
 import cat.lux.core.LuxUiVideoFit
+import cat.lux.testing.LuxMediaServer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt

@@ -1,4 +1,4 @@
-package cat.lux.core
+package cat.lux.testing
 
 import java.io.BufferedReader
 import java.io.IOException
