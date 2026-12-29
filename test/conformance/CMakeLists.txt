@@ -444,7 +444,7 @@ if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
     SET ${_manual_switch_settings} REQUIRE ${_manual_switch_rules})
   foreach(_id IN ITEMS stamped-ladder-dash
       stamped-ladder-separate-hls-ts stamped-ladder-separate-hls-fmp4)
-    lux_add_evidence_test(NAME switch_every_segment CLIP "${_id}"
+    lux_add_evidence_test(NAME switch_every_segment CLIP "${_id}" ATTEMPTS 1
       SCENARIO scenarios/switch-at-every-boundary-ladder.json
       STREAM_SEQUENCE 0,1,2,0,1 FRAMES_PER_SEGMENT 60
       SET abr.enabled=false buffer.forward_goal_ms=1000 buffer.start_threshold_ms=250
