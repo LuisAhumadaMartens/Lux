@@ -259,6 +259,30 @@ class LuxUiTest {
     }
 
     @Test
+    fun rendererMotionAppliesBeforeHostContextsReachTheEngine() {
+        val ui = ui()
+        val renderer = Any()
+        val host = LuxUiContexts(
+            scheme = LuxUiScheme.Light,
+            contrast = LuxUiContrast.High,
+            density = LuxUiDensity.Tv,
+            dynamicRange = LuxUiDynamicRange.Hdr,
+        )
+        bindings.calls.clear()
+
+        ui.reportRendererMotion(renderer, LuxUiMotion.Reduced)
+        ui.reportContexts(host)
+        assertEquals(host.copy(motion = LuxUiMotion.Reduced), ui.contexts)
+        ui.reportRendererMotion(renderer, null)
+        assertEquals(host, ui.contexts)
+
+        assertEquals(
+            listOf("contexts 0 0 1 1 0", "contexts 1 1 3 1 1", "contexts 1 1 3 0 1"),
+            bindings.calls,
+        )
+    }
+
+    @Test
     fun aNegativePodOrAClosedUiSendsNoReport() {
         val ui = ui()
         bindings.calls.clear()

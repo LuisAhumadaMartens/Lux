@@ -2,6 +2,7 @@ package cat.lux.compose
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -60,6 +61,29 @@ class LuxMotionTest {
                 compose.runOnIdle { scale.scaleFactor = factor }
                 compose.runOnIdle { assertEquals(host.copy(motion = motion), ui.contexts) }
             }
+        } finally {
+            compose.runOnUiThread {
+                ui.close()
+                player.close()
+            }
+        }
+    }
+
+    @Test
+    fun mountedChromeKeepsSystemMotionWhenTheHostReportsNewContexts() {
+        val player = compose.runOnUiThread { LuxPlayer(headless = true) }
+        val ui = compose.runOnUiThread { LuxUi(player) }
+        var mounted by mutableStateOf(true)
+        val host = LuxUiContexts(scheme = LuxUiScheme.Light, contrast = LuxUiContrast.High)
+        try {
+            compose.setContent { if (mounted) LuxPlayerView(ui) }
+            compose.runOnIdle {
+                assertEquals(LuxUiMotion.Reduced, ui.contexts.motion)
+                ui.reportContexts(host)
+                assertEquals(host.copy(motion = LuxUiMotion.Reduced), ui.contexts)
+                mounted = false
+            }
+            compose.runOnIdle { assertEquals(host, ui.contexts) }
         } finally {
             compose.runOnUiThread {
                 ui.close()

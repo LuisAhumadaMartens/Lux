@@ -52,7 +52,8 @@ current presentation in place, including any restored fullscreen state.
 - A live region that speaks the announcements of the state machine.
 
 The controls report reduced motion to the engine when the system animation duration scale is zero.
-A change to the scale updates the motion preference and preserves the other host contexts.
+While the controls are active, host reports preserve that system motion preference and update the other contexts.
+When the controls leave the composition, the engine uses the host's motion preference again.
 During loading and buffering, TalkBack receives the same indeterminate progress indicator and live region
 messages whether the spinner turns or stays still.
 

@@ -1,7 +1,8 @@
 package cat.lux.compose
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -18,6 +19,8 @@ import cat.lux.core.LuxUiFocus
 import cat.lux.core.LuxUiMenu
 import cat.lux.core.LuxUiModes
 import cat.lux.core.LuxUiSeekBar
+import cat.lux.core.renderer.LuxRendererContext
+import cat.lux.core.renderer.reportMotion
 import cat.lux.settings.LuxSettings
 
 public class LuxChromeState(
@@ -35,14 +38,15 @@ public class LuxChromeState(
 }
 
 @Composable
+@OptIn(LuxRendererContext::class)
 public fun rememberLuxChromeState(ui: LuxUi): LuxChromeState =
     key(ui) {
         val motion = if (prefersReducedMotion()) LuxUiMotion.Reduced else LuxUiMotion.Full
-        LaunchedEffect(ui, motion) {
-            if (!ui.isClosed && motion != ui.contexts.motion) {
-                ui.reportContexts(ui.contexts.copy(motion = motion))
-            }
+        val renderer = remember { Any() }
+        DisposableEffect(ui, renderer) {
+            onDispose { ui.reportMotion(renderer, null) }
         }
+        SideEffect { ui.reportMotion(renderer, motion) }
         val controls = ui.controls.collectAsState()
         val menu = ui.menu.collectAsState()
         val seekBar = ui.seekBar.collectAsState()

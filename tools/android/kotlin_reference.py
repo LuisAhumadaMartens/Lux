@@ -304,7 +304,9 @@ def declarations(text):
 
 
 def source_paths(root):
-    paths = sorted((root / MAIN_SOURCES).rglob("*.kt"))
+    sources = root / MAIN_SOURCES
+    renderer = sources / "cat/lux/core/renderer"
+    paths = sorted(path for path in sources.rglob("*.kt") if renderer not in path.parents)
     paths += [root / name for name in GENERATED_SOURCES]
     return paths
 

@@ -1398,7 +1398,8 @@ Reports the colour gamut of the display, for the theme.
 
 ## `core.LuxUi.contexts`
 
-The last host context reported successfully to this UI. Initially it holds the default context for the layout.
+The effective context reported successfully to this UI. Initially it holds the default context for the layout.
+While Compose controls are active, the system animation duration scale supplies the motion value.
 
 ## `core.LuxUi.reportContexts`
 
