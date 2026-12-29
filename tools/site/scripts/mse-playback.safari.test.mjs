@@ -497,7 +497,8 @@ for (const clip of stampedClips) {
       try {
         await page.goto(`${origin}/`);
         const support = await page.evaluate(probeStampedPlayback, clip);
-        if (support.decodingDenied) {
+        const mustRefuse = support.decodingDenied && !support.deviceRequiresMse;
+        if (mustRefuse) {
           context.diagnostic(`${browser} ${browserVersion} ${clip.format}: decodingInfo denies ${clip.video}, ` +
             "requiring LUX-4001 instead of playback");
         } else if (support.supportedPaths.length === 0) {
@@ -516,15 +517,19 @@ for (const clip of stampedClips) {
             (button && !button.disabled && player.committedOutput !== null);
         });
         const initial = await page.evaluate(readStampedPlayback);
-        if (!support.decodingDenied) {
+        if (!mustRefuse) {
           assert.deepEqual([initial.error, initial.errors], [null, []], JSON.stringify(initial));
         }
         if (initial.error === null) {
-          await (simulator ? page.pressEnter(playButton) : page.clickCentre(playButton));
+          await (simulator ? page.pressEnter(playButton) : page.clickCentre(playButton)).catch(async (error) => {
+            if (!mustRefuse || (await page.evaluate(readStampedPlayback)).error === null) {
+              throw error;
+            }
+          });
         }
         await page.waitForFunction(stampedPlaybackFinished, undefined, { timeout: 30000 });
         const playback = await page.evaluate(readStampedPlayback);
-        if (support.decodingDenied) {
+        if (mustRefuse) {
           assertStampedRefusal(playback);
           assert.deepEqual(await page.pageErrors(), []);
           Object.assign(result, { status: "unsupported", unsupportedCodecs: [clip.video] });

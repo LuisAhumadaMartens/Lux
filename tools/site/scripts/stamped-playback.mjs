@@ -71,7 +71,7 @@ export async function probeStampedPlayback({
   }
   const supportedPaths = paths.filter(([, unsupported]) => unsupported.length === 0).map(([path]) => path);
   const unsupportedCodecs = supportedPaths.length === 0 ? [...new Set(paths.flatMap(([, codecs]) => codecs))] : [];
-  return { supportedPaths, unsupportedCodecs, decodingDenied };
+  return { supportedPaths, unsupportedCodecs, decodingDenied, deviceRequiresMse };
 }
 
 export function observeStampedPlayback() {

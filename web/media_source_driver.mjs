@@ -107,7 +107,7 @@ export function checkMediaSourceClaims(api = globalThis) {
       || !mediaSourceSupports(api, "auto", av1Probe.video.contentType)) {
     return Promise.resolve();
   }
-  let check = av1Checks.get(capabilities);
+  let check = av1Checks.get(api);
   if (check === undefined) {
     check = { refuted: false };
     const answered = new Promise((resolve) => resolve(capabilities.decodingInfo(av1Probe))).then(
@@ -123,15 +123,13 @@ export function checkMediaSourceClaims(api = globalThis) {
         resolve();
       });
     });
-    av1Checks.set(capabilities, check);
+    av1Checks.set(api, check);
   }
   return check.settled;
 }
 
 export function mediaSourceClaimRefuted(api, mimeType) {
-  const capabilities = api.navigator?.mediaCapabilities;
-  return mimeType.includes("av01.")
-    && capabilities !== undefined && av1Checks.get(capabilities)?.refuted === true;
+  return mimeType.includes("av01.") && av1Checks.get(api)?.refuted === true;
 }
 
 const quarterTurnClips = [
