@@ -98,6 +98,26 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(steps[upload]["if"], "always()")
         self.assertEqual(steps[upload]["with"]["path"], "${{ runner.temp }}/reports")
 
+    def test_desktop_theme_activation_checks_all_three_budgets_and_keeps_reports(self):
+        steps = self.workflow["jobs"]["build"]["steps"]
+        names = [step.get("name") for step in steps]
+        index = names.index("Check the desktop theme activation budgets")
+        step = steps[index]
+        self.assertLess(names.index("Build release"), index)
+        self.assertLess(index, names.index("Upload reports"))
+        self.assertEqual(step["if"],
+                         "${{ !cancelled() && steps.desktop_release.outcome == 'success' && "
+                         "matrix.id == 'macos-xcode' && "
+                         "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}")
+        self.assertEqual(step["shell"], "bash")
+        self.assertNotIn("continue-on-error", step)
+        self.assertIn('for theme in classic inline edge; do', step["run"])
+        self.assertIn('check-benchmark "bench-theme-activation-$theme"', step["run"])
+        self.assertIn('--build-dir build/release', step["run"])
+        self.assertIn('--output "$RUNNER_TEMP/reports/theme-activation-$theme-budget.json"', step["run"])
+        self.assertIn('|| status=1', step["run"])
+        self.assertIn('exit "$status"', step["run"])
+
     def test_pull_requests_restore_caches_and_only_main_pushes_save_them(self):
         saver = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
         saves = 0
