@@ -234,7 +234,7 @@ if(TARGET umbra::theme_font_sanitiser)
     NAME theme_font_fuzzer
     SOURCES theme_font_fuzzer/theme_font_fuzzer.cc
     CORPUS theme_font_fuzzer/corpus
-    LIBRARIES umbra::theme_font_sanitiser)
+    LIBRARIES umbra::theme umbra::theme_font_sanitiser)
 endif()
 
 lux_add_fuzz_target(

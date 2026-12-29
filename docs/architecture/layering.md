@@ -69,7 +69,10 @@ evaluated: an include inside `#if` is still checked, which errs on the side of r
 configuration (via `cmake_language(DEFER)`) and writes `<build>/layering/link-graph-<CONFIG>.tsv` with
 `file(GENERATE)`. Each target's `LINK_LIBRARIES` and `INTERFACE_LINK_LIBRARIES` are evaluated with
 `$<TARGET_GENEX_EVAL>`, so `$<LINK_ONLY>`, configuration conditions and private links of static libraries are
-resolved exactly as CMake resolves them. Aliases are mapped back to their targets, and targets are named by their
+resolved in the context of the declaring target. CMake also reports OTS's private compression libraries as
+dependencies of its static consumers. The scope check compares the declared edges with the expanded graph so it
+can attribute those specific libraries to OTS. A direct link to zlib still needs its own permission. The forbidden
+dependency and port checks use the full expanded graph. Aliases are mapped back to their targets, and targets are named by their
 `EXPORT_NAME` (for example `umbra::base`). The graph also records each non-imported target's direct link property
 (`LINK_LIBRARIES`, or `INTERFACE_LINK_LIBRARIES` for interface targets), evaluated with `TARGET_GENEX_EVAL` in
 that target's context. This lets a `direct_only` scope distinguish a target's own dependencies from the
