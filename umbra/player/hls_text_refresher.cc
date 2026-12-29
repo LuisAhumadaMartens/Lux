@@ -176,8 +176,18 @@ void HlsTextRefresher::UpdateTargetDuration(
   }
 }
 
+void HlsTextRefresher::SetMediaLoading(bool enabled) {
+  if (media_loading_ == enabled) {
+    return;
+  }
+  media_loading_ = enabled;
+  if (enabled) {
+    RequestSegments();
+  }
+}
+
 void HlsTextRefresher::RequestSegments() {
-  if (stopped_ || segment_in_flight_) {
+  if (stopped_ || !media_loading_ || segment_in_flight_) {
     return;
   }
   while (next_segment_ < window_.size()) {
