@@ -36,7 +36,13 @@ AD_ROWS = {
 AD_TOUCH_PROFILES = {"iphone", "android"}
 AD_KEYBOARD_SCENARIOS = {"keyboard", "remote", "shortcut"}
 AD_SCENARIOS = {AD_CANARY, *(scenario for scenarios in AD_ROWS.values() for scenario in scenarios)}
+RELEASE_BROWSERS = {
+    ("chrome-previous", "linux"): "Previous Google Chrome on Linux",
+    ("firefox-previous", "linux"): "Previous Firefox on Linux",
+    ("firefox-esr", "linux"): "Firefox ESR on Linux",
+}
 WEB_BROWSERS = {
+    **RELEASE_BROWSERS,
     ("chromium", "darwin"): "Playwright Chromium on macOS",
     ("chrome", "darwin"): "Google Chrome on macOS",
     ("msedge", "darwin"): "Microsoft Edge on macOS",
@@ -63,6 +69,7 @@ STAMPED_WEB_FIXTURES = {
 WEB_FIXTURE_DETAILS = WEB_FIXTURES | {
     source: (label, "Progressive WebM / MKV") for source, (label, _) in STAMPED_WEB_FIXTURES.items()
 }
+RELEASE_WEB_FIXTURES = WEB_FIXTURE_DETAILS | {"/stamped.mp4": ("AV1 progressive MP4", "Progressive MP4 / fMP4")}
 WEB_OUTPUT_PATHS = {"mse": "MSE", "webcodecs": "WebCodecs"}
 WEB_RUNS = "https://github.com/LuisAhumadaMartens/Lux/actions/runs"
 WEB_STATUSES = {"passed": "passed", "failed": "failed", "unsupported": "skipped", "not-run": "unavailable"}
@@ -165,16 +172,31 @@ def matches(value, pattern):
     return isinstance(value, str) and re.fullmatch(pattern, value) is not None
 
 
+def valid_unsupported_codecs(codecs, allowed, status):
+    return (isinstance(codecs, list)
+            and all(isinstance(codec, str) and codec in allowed for codec in codecs)
+            and len(set(codecs)) == len(codecs)
+            and bool(codecs) == (status == "unsupported"))
+
+
+def release_stamped_web_outcome(fixture, path):
+    if "unsupportedCodecs" not in fixture:
+        return None
+    source, status = fixture["source"], fixture["status"]
+    codecs = fixture["unsupportedCodecs"]
+    allowed = {"av01.0.00M.08"} if source == "/stamped.mp4" else STAMPED_WEB_FIXTURES[source][1]
+    if not valid_unsupported_codecs(codecs, allowed, status):
+        raise MatrixError(f"{path}: invalid unsupported codecs for {source}")
+    return f"unsupported ({', '.join(codecs)})" if codecs else None
+
+
 def stamped_web_outcome(fixture, path):
     source, status = fixture["source"], fixture["status"]
     output = fixture.get("outputPath")
     codecs = fixture.get("unsupportedCodecs")
     allowed_codecs = STAMPED_WEB_FIXTURES[source][1]
     if (output is not None and (not isinstance(output, str) or output not in WEB_OUTPUT_PATHS)
-            or not isinstance(codecs, list)
-            or any(not isinstance(codec, str) or codec not in allowed_codecs for codec in codecs)
-            or len(set(codecs)) != len(codecs)
-            or bool(codecs) != (status == "unsupported")
+            or not valid_unsupported_codecs(codecs, allowed_codecs, status)
             or output is not None and status in ("unsupported", "not-run")
             or output is None and status == "passed"):
         raise MatrixError(f"{path}: invalid output path or unsupported codecs for {source}")
@@ -205,33 +227,40 @@ def load_web_evidence(directory):
         fixtures = report.get("fixtures")
         if not isinstance(fixtures, list):
             raise MatrixError(f"{path}: expected a fixtures array")
+        release_browser = browser in RELEASE_BROWSERS
+        details = RELEASE_WEB_FIXTURES if release_browser else WEB_FIXTURE_DETAILS
+        required = RELEASE_WEB_FIXTURES if release_browser else WEB_FIXTURES
         statuses = {}
         outcomes = {}
         for fixture in fixtures:
             source = fixture.get("source") if isinstance(fixture, dict) else None
-            if not isinstance(source, str) or source not in WEB_FIXTURE_DETAILS or source in statuses:
+            if not isinstance(source, str) or source not in details or source in statuses:
                 raise MatrixError(f"{path}: unknown or duplicate fixture {source!r}")
             status = fixture.get("status")
-            if (fixture.get("format") != WEB_FIXTURE_DETAILS[source][0]
+            if (fixture.get("format") != details[source][0]
                     or not isinstance(status, str) or status not in WEB_STATUSES):
                 raise MatrixError(f"{path}: invalid format or status for {source}")
             statuses[source] = status
-            if source in STAMPED_WEB_FIXTURES:
-                outcomes[source] = stamped_web_outcome(fixture, path)
-        missing = WEB_FIXTURES.keys() - statuses.keys()
+            if source not in WEB_FIXTURES:
+                outcome = release_stamped_web_outcome if release_browser else stamped_web_outcome
+                outcomes[source] = outcome(fixture, path)
+        missing = required.keys() - statuses.keys()
         if missing:
             raise MatrixError(f"{path}: missing fixtures: {', '.join(sorted(missing))}")
         version = report.get("version")
-        has_observation = "passed" in statuses.values() or any(statuses[source] == "unsupported" for source in outcomes)
+        has_observation = "passed" in statuses.values() or any(
+            outcome is not None and statuses[source] == "unsupported" for source, outcome in outcomes.items())
         if (version is not None or has_observation) and not matches(version, r"[0-9][A-Za-z0-9.+-]*"):
             raise MatrixError(f"{path}: invalid browser version")
         url = f"{WEB_RUNS}/{report['runId']}/attempts/{report['runAttempt']}"
-        for source, (label, row) in WEB_FIXTURES.items():
+        for source, (label, row) in required.items():
             if statuses[source] == "passed":
+                if source not in WEB_FIXTURES:
+                    label = f"Stamped {label} via WebCodecs"
                 links.setdefault(row, []).append(f"[{label}, {WEB_BROWSERS[browser]} {version}]({url})")
         for source, outcome in outcomes.items():
             if outcome is not None and version is not None:
-                label, row = WEB_FIXTURE_DETAILS[source]
+                label, row = details[source]
                 links.setdefault(row, []).append(f"[{label}, {WEB_BROWSERS[browser]} {version}, {outcome}]({url})")
     return {row: sorted(row_links) for row, row_links in links.items()}
 

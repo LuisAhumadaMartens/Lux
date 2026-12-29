@@ -1711,6 +1711,21 @@ class WebConformanceWorkflowTest(unittest.TestCase):
         self.assertIn("LUX_MSE_TRACE_DIR", workflow["env"])
         self.assertEqual(workflow["on"]["schedule"], [{"cron": "41 3 * * *"}])
 
+    def test_release_browser_job_reuses_the_engine_and_keeps_per_browser_results(self):
+        _, workflow = load("web-conformance.yml")
+        release = workflow["jobs"]["release-browsers"]
+        self.assertEqual(release["needs"], "browsers")
+        self.assertEqual(release["strategy"]["matrix"]["browser"], ["chrome-previous", "firefox-previous", "firefox-esr"])
+        self.assertEqual(release["strategy"]["fail-fast"], "false")
+        for event in ("push", "pull_request"):
+            for path in ("tools/compatibility/browser_releases.py", "tools/site/scripts/stamped-webcodecs.mjs"):
+                self.assertIn(path, workflow["on"][event]["paths"])
+        steps = {step["name"]: step for step in release["steps"]}
+        self.assertEqual(steps["Download the WebAssembly engine"]["with"]["name"], "mse-engine")
+        self.assertNotIn("continue-on-error", steps["Play the conformance streams"])
+        self.assertEqual(steps["Upload playback results"]["if"], "!cancelled()")
+        self.assertEqual(steps["Upload playback failure evidence"]["if"], "failure()")
+
     def test_safari_runs_through_safaridriver_and_keeps_failure_evidence(self):
         _, workflow = load("web-conformance.yml")
         steps = workflow["jobs"]["browsers"]["steps"]
