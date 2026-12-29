@@ -102,6 +102,30 @@ async function findings(page, path) {
   }, { address: path, tags: ruleTags, rules: extraRules });
 }
 
+test("Escape returns keyboard focus to the guide menu or its visible search field", { skip }, async () => {
+  const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
+  try {
+    await page.goto(origin + "/es/guides/web/");
+    const menu = page.locator("#menu");
+    const search = page.locator("#query");
+    await menu.press("Enter");
+    await search.fill("web");
+    await page.locator("#results a").first().press("Escape");
+    assert.equal(await menu.getAttribute("aria-expanded"), "false");
+    assert.equal(await menu.evaluate(button => button.matches(":focus")), true);
+    assert.equal(await search.inputValue(), "");
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.keyboard.press("/");
+    await search.fill("web");
+    await page.keyboard.press("Escape");
+    assert.equal(await search.evaluate(field => field.matches(":focus")), true);
+    assert.equal(await search.inputValue(), "");
+  } finally {
+    await page.close();
+  }
+});
+
 for (const view of views) {
   test(`every website page passes the accessibility audit: ${view.name}`, { skip }, async () => {
     const context = await browser.newContext({
