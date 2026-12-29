@@ -146,6 +146,16 @@ async function desktopIcons(page, root) {
   for (const size of [16, 24, 32, 48, 64, 128, 256, 512]) {
     const data = await png(page, outlinedMark, size);
     await output(root, `linux/hicolor/${size}x${size}/apps/lux.png`, data);
+    if (size === 64) {
+      const rows = [];
+      for (let offset = 0; offset < data.length; offset += 12) {
+        const bytes = data.subarray(offset, offset + 12);
+        const literals = Array.from(bytes, byte => `0x${byte.toString(16).padStart(2, '0')}`);
+        rows.push(`    ${literals.join(', ')},`);
+      }
+      await output(root, 'desktop/window_icon.inc',
+        'constexpr unsigned char kWindowIconPng[] = {\n' + rows.join('\n') + '\n};\n');
+    }
     if (size <= 256) {
       images.push({ size, data });
     }

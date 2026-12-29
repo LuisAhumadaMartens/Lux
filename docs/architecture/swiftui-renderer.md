@@ -159,9 +159,13 @@ in the headless UI and match the D-pad model on Google TV.
   produces the `backToApp` effect that returns control to the host. A pending seek preview is cancelled before any of
   that.
 - Left and right on the focused scrubber step the position by `ui.tv.seek_step_ms` (default 10 s, 1 s to 60 s).
-  Left advances when the bar runs right to left. Holding the button repeats the step from the previewed position.
-  The preview uses the machine's scrub state (`scrubBegin`, `scrubMove`), and the seek commits 700 ms
-  after the last press, or when select or play/pause is pressed. Back cancels it.
+  Left advances when the bar runs right to left. The preview uses the machine's scrub state (`scrubBegin`,
+  `scrubMove`), and the seek commits 700 ms after the last press, or when select or play/pause is pressed. Back
+  cancels it.
+- Holding left or right repeats the step from the previewed position every 250 ms, and the 700 ms starts when
+  the button is released. `onMoveCommand` reports one move for each press, however long it lasts, so a
+  `UILongPressGestureRecognizer` limited to that arrow press detects the hold after 0.4 s. It ignores touches, so a
+  finger resting on the clickpad does not seek.
 - Up and down on the scrubber commit a pending preview and move focus.
 
 The commit delay and the scheduler are injectable, so the tests drive them without sleeping. The package tests
@@ -175,15 +179,18 @@ presses of Back close Settings, hide the controls, and return to the host. The A
 The Apple sample app's `LuxSample` scheme exercises the remote with a loopback HLS stream on the latest
 Apple TV simulator. It selects Spanish audio and English captions through Settings, then checks that
 playback advances with both tracks selected. A separate case seeks forward and back while paused and
-checks that each preview closes and that focus stays on the seek bar. The sample app test results are
-in `Sample.xcresult`.
+checks that each preview closes and that focus stays on the seek bar. Holding each direction opens
+one preview, advances it by at least three steps and commits at the previewed position. The sample
+app test results are in `Sample.xcresult`.
 
 To repeat the UI test after packaging the tvOS simulator slice, run the following from the repository root.
 
 ```sh
-xcodebuild test -project build/apple/swiftpm-consumer/RemoteTesting/LuxRemote.xcodeproj \
-  -scheme LuxRemote -destination "platform=tvOS Simulator,id=<simulator-udid>" \
-  -parallel-testing-enabled NO ARCHS=arm64
+python3 tools/apple/sample_app.py prepare
+xcodebuild test -project antumbra/apps/apple-sample/LuxSample.xcodeproj \
+  -scheme LuxSample -destination "platform=tvOS Simulator,id=<simulator-udid>" \
+  -parallel-testing-enabled NO ARCHS=arm64 \
+  -only-testing:LuxSampleUITests/SmokeTests/testRemoteSeeksForwardAndBackwardOnLoadedMedia
 ```
 
 ### Checklist for a physical remote
