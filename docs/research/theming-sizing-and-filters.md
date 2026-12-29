@@ -220,6 +220,7 @@ machine.
 | Parsing a 64 kB theme document | 0.10 ms in Chromium, 0.04 ms in WebKit | `page.mjs`, mean of 200 parses |
 | Switching a theme on the web | 0.6 ms in Chromium, 0.8 ms to 1.0 ms in WebKit | `page.mjs`: one constructed style sheet replaced with 400 custom properties, then style recomputed for 200 elements; mean of 50 switches |
 | Switching 400 theme properties in the built web player | 0.964 ms to 0.998 ms per switch across six runs | Headless Chromium 161, WebAssembly release on an Apple M5 Max. Each run measures 50 switches and recomputes styles for 200 elements. |
+| Switching between two recent palettes in the built web player | 0.554 ms to 0.624 ms per switch with parsed style sheet reuse, compared with 0.980 ms to 1.118 ms before | Three alternating before-and-after runs in headless Chromium on an Apple M5 Max with the same WebAssembly release. Each run switches 400 properties 50 times and recomputes styles for 200 elements after every switch. |
 | Activating an embedded theme on desktop, with its icon atlas at four pixels per unit | 1.1 ms to 1.4 ms of processor time for `classic`, `inline` and `edge`, within the 4 ms budget | `theme_activation_benchmark`, release build on an Apple M5 Max, 2026-12-25 |
 | Applying a theme under a strict content security policy | Works in both engines | `run.mjs` serves the page with `style-src 'self'` and `img-src 'self'` |
 

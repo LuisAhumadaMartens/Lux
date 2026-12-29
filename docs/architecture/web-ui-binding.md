@@ -114,8 +114,17 @@ the surface, which is what shows where the picture does not cover the box.
 | --- | --- |
 | `web_ui_test` (`web/lux_ui.test.mjs`) | The class against a fake module: creation, argument checks, intent bytes, effect order and text growth, keys, frames and their scheduling, section caching, the clock, both disposal orders, 200 create and dispose cycles, every golden fixture against the section schemas, and negative schema cases |
 | `web_bindings_wasm_test` (`web/bindings.wasm.test.mjs`) | The real wasm module under Node (`wasm-release` for the budget, `wasm-debug` with the scoping below): the first frame with its six view model sections that all match their schema and the size section, effects and presentation, 1,000 scrub moves with no growth of the WASM heap and no JavaScript allocation beyond the engine's own 64-bit handle conversion, 500 create and dispose cycles, and disposing the player first |
+| `web_theme_fonts_wasm_test` | The public player and UI bindings open an embedded OFL face, register the same theme at run time with the sanitiser disabled, and switch back to the embedded bytes. |
 | `web_type_declarations_test` | A consumer of `LuxUi` that must compile and two misuses that must not |
 | `tools/site/scripts/ui-binding.browser.test.mjs` | Fullscreen from the effect listener inside a click and a key press, and scheduled frames in a browser |
+
+The font test uses the packed corpus theme in `test/fixtures/theme_fonts/font.lux`. Its face comes from the
+Noto Sans Hebrew subset in `test/antumbra/desktop_ui/captions` and its licence is in the bundle. To refresh
+the compiled fixture, run this command from the repository root.
+
+```sh
+lux-theme compile -o test/fixtures/theme_fonts/font.luxc test/fixtures/theme_fonts/font.lux
+```
 
 A call that passes a 64-bit handle to WebAssembly allocates a small amount in V8 each time, whatever the binding
 does. The real-module test therefore compares `dispatch` with the same two calls made directly on the player's guarded

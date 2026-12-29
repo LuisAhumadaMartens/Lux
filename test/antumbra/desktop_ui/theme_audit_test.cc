@@ -4,13 +4,10 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
-#include <fstream>
-#include <ios>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <set>
-#include <sstream>
 #include <string>
 #include <utility>
 #include <variant>
@@ -30,11 +27,10 @@
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "scenarios.h"
-#include "umbra/base/json.h"
 #include "umbra/player/text_track.h"
 #include "umbra/theme/colour.h"
+#include "umbra/theme/compiled.h"
 #include "umbra/theme/contexts.h"
-#include "umbra/theme/contract.h"
 #include "umbra/theme/embedded_themes.h"
 #include "umbra/theme/layout.h"
 #include "umbra/theme/library.h"
@@ -114,40 +110,18 @@ constexpr std::array kStates = {State{.name = "on demand", .enter = OnDemand},
 
 std::vector<Audited> DesktopLayouts() {
   std::vector<Audited> audited;
-  std::vector<std::filesystem::path> folders;
-  for (const auto& entry :
-       std::filesystem::directory_iterator(LUX_UI_THEME_DIR)) {
-    if (std::filesystem::exists(entry.path() / "theme.json")) {
-      folders.push_back(entry.path());
-    }
-  }
-  std::ranges::sort(folders);
-  for (const std::filesystem::path& folder : folders) {
-    const std::ifstream file(folder / "theme.json", std::ios::binary);
-    std::ostringstream text;
-    text << file.rdbuf();
-    const auto manifest = umbra::base::ParseJson(
-        text.str(),
-        umbra::base::JsonLimits{.max_nesting = 32, .max_entries = 4096});
-    EXPECT_TRUE(manifest.ok()) << manifest.status();
-    if (!manifest.ok()) {
+  for (const umbra::theme::EmbeddedTheme& entry :
+       umbra::theme::EmbeddedThemes()) {
+    const std::optional<umbra::theme::CompiledTheme> theme =
+        umbra::theme::ReadCompiledTheme(entry.compiled);
+    EXPECT_TRUE(theme.has_value()) << entry.id;
+    if (!theme.has_value()) {
       continue;
     }
-    const auto* object =
-        std::get_if<umbra::base::JsonValue::Object>(&manifest->value);
-    const umbra::base::JsonValue* id = manifest->Find("id");
-    const std::string* name =
-        id == nullptr ? nullptr : std::get_if<std::string>(&id->value);
-    EXPECT_NE(object, nullptr);
-    EXPECT_NE(name, nullptr);
-    if (object == nullptr || name == nullptr) {
-      continue;
-    }
-    const umbra::theme::LayoutSet set =
-        umbra::theme::ReadLayouts(*object, umbra::theme::EmbeddedContract());
-    for (const umbra::theme::ThemeLayout& layout : set.layouts) {
+    for (const umbra::theme::ThemeLayout& layout : theme->layouts.layouts) {
       if (layout.Serves("desktop")) {
-        audited.push_back(Audited{.theme = *name, .layout = layout.name});
+        audited.push_back(
+            Audited{.theme = std::string(theme->id), .layout = layout.name});
       }
     }
   }

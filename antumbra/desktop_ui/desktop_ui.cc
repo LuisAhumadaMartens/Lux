@@ -226,6 +226,21 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
     }
     icons_body_ = icons;
   }
+  const auto& font_body = body(umbra::theme::ThemeSection::kFonts);
+  if (fonts_body_ != font_body ||
+      style_.font_families != style->font_families) {
+    auto stack = ReadThemeFontStack(font_body, style->font_families);
+    if (!stack.ok()) {
+      return stack.status();
+    }
+    if (auto status =
+            ApplyInterfaceFonts(inherited_font_, system_font_, *stack);
+        !status.ok()) {
+      return status;
+    }
+    theme_font_stack_ = *std::move(stack);
+    fonts_body_ = font_body;
+  }
   options_.theme = std::move(theme);
   options_.contexts = contexts;
   theme_id_ = *std::move(id);
@@ -282,9 +297,10 @@ void DesktopUi::SetReducedMotion(bool reduced) {
 
 absl::Status DesktopUi::ApplyInterfaceFonts(
     std::shared_ptr<const std::vector<std::uint8_t>> inherited,
-    std::shared_ptr<const std::vector<std::uint8_t>> system) {
+    std::shared_ptr<const std::vector<std::uint8_t>> system,
+    const ThemeFontStack& stack) {
   absl::StatusOr<InterfaceFonts> fonts =
-      BuildInterfaceFonts(inherited, system, system_fallback_);
+      BuildInterfaceFonts(inherited, system, system_fallback_, stack);
   if (!fonts.ok()) {
     return fonts.status();
   }
@@ -292,8 +308,8 @@ absl::Status DesktopUi::ApplyInterfaceFonts(
   system_font_ = std::move(system);
   shared_face_ = fonts->face;
   shaper_ = fonts->shaper;
-  overlay_->SetInterfaceFaces(fonts->face, fonts->system_face,
-                              system_fallback_);
+  overlay_->SetInterfaceFaces(fonts->face, fonts->system_face, system_fallback_,
+                              std::move(fonts->intermediate_faces));
   return absl::OkStatus();
 }
 
@@ -302,7 +318,7 @@ absl::Status DesktopUi::SetInterfaceFont(std::vector<std::uint8_t> data) {
       data.empty()
           ? nullptr
           : std::make_shared<const std::vector<std::uint8_t>>(std::move(data)),
-      system_font_);
+      system_font_, theme_font_stack_);
 }
 
 absl::Status DesktopUi::SetSystemFont(std::vector<std::uint8_t> data) {
@@ -310,7 +326,8 @@ absl::Status DesktopUi::SetSystemFont(std::vector<std::uint8_t> data) {
       inherited_font_,
       data.empty()
           ? nullptr
-          : std::make_shared<const std::vector<std::uint8_t>>(std::move(data)));
+          : std::make_shared<const std::vector<std::uint8_t>>(std::move(data)),
+      theme_font_stack_);
 }
 
 absl::Status DesktopUi::SetSystemFontProvider(
@@ -323,7 +340,7 @@ absl::Status DesktopUi::SetSystemFontProvider(
       system_font_provider_ == nullptr
           ? nullptr
           : std::make_shared<const SystemFallback>(system_font_provider_);
-  return ApplyInterfaceFonts(inherited_font_, system_font_);
+  return ApplyInterfaceFonts(inherited_font_, system_font_, theme_font_stack_);
 }
 
 void DesktopUi::SetCaptionFonts(CaptionFontAttachments attachments) {
