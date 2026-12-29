@@ -160,14 +160,15 @@ class LuxPlayerViewTest {
             }
             compose.runOnUiThread {
                 player.source = server.url("/video.mp4")
+                player.loop = true
                 player.play()
             }
 
-            compose.waitUntil(TIMEOUT_MILLIS) { compose.runOnUiThread { player.ended } }
+            assertDrawnUpright(player)
 
+            compose.runOnUiThread { player.pause() }
             assertEquals(LuxUiAspectRatio(9, 16), ui.modes.value.pictureAspectRatio)
-            val video = assertSurfaceBounds { box -> IntSize(box.height * 9 / 16, box.height) }
-            assertDrawnUpright(video)
+            assertSurfaceBounds { box -> IntSize(box.height * 9 / 16, box.height) }
 
             compose.runOnUiThread { shown = false }
             compose.waitForIdle()
@@ -178,16 +179,18 @@ class LuxPlayerViewTest {
         }
     }
 
-    private fun assertDrawnUpright(video: SurfaceView) {
+    private fun assertDrawnUpright(player: LuxPlayer) {
         val expected = UPRIGHT_BARS.map { it.second }
         var drawn = emptyList<Int>()
         try {
             compose.waitUntil(TIMEOUT_MILLIS) {
-                drawn = barColours(video)
+                val video = compose.runOnUiThread { composeHost.videoSurfaces().singleOrNull { it.width > 0 } }
+                drawn = video?.let { barColours(it) }.orEmpty()
                 drawn == expected
             }
         } catch (timedOut: ComposeTimeoutException) {
-            assertEquals(expected, drawn)
+            val state = compose.runOnUiThread { "at ${player.currentTime}, error ${player.error?.detail}" }
+            assertEquals(state, expected, drawn)
             throw timedOut
         }
     }
