@@ -230,7 +230,8 @@ A `div` with `smpte:backgroundImage` becomes a `BitmapCue`. The reference is eit
 (or TTML2 `image`) element under `metadata` whose text is Base64 and whose `imageType` is `PNG`, or any other string,
 which the caller resolves through `TtmlParserOptions::images`. Sidecar loading and `stpp` samples supply embedded
 images. A reference that cannot be resolved, an image of another type or encoding, and a PNG that fails to decode
-produce no cue, and the document's text cues are kept. The interval follows the same rules as a paragraph: the `div`
+produce no cue, and the document's text cues are kept. The track then reports one degraded `TextInvalid` warning
+(code 6001) whose context names the track and the `ttml` format. The interval follows the same rules as a paragraph: the `div`
 timing intersected with its region's timing, shifted by the sample offset, and an empty interval produces no cue.
 
 An `stpp` sample may also carry its images as subsamples (ISO/IEC 14496-30): the XML document comes first and the PNG
@@ -246,16 +247,16 @@ before it are kept. The byte limit `TtmlParserOptions::max_document_bytes` appli
 The cue records its region as `region_x_percent`, `region_y_percent`, `region_width_percent` and
 `region_height_percent`, in percentages of the root container. The origin comes from the `div` or its region and is
 `0 0` when neither supplies one. The extent comes from the region and defaults to the whole container, and the
-parser clips both to the container. The desktop renderer draws the bitmap into that rectangle
-([captions and the controls](desktop-ui.md#captions-and-the-controls)); the caption frame projection does not carry the new
-fields.
+parser clips both to the container. The desktop renderer and the web caption layer draw the bitmap into that rectangle
+of the video picture, keeping the image's aspect ratio and centring it
+([captions and the controls](desktop-ui.md#captions-and-the-controls)). The web layer gets the rectangle from the caption
+frame and the pixels from `lux_player_read_caption_bitmap` ([caption projection](ui-projection.md)). The SwiftUI and
+Compose renderers do not draw bitmap cues yet.
 Each document keeps its decoded bitmaps within `max_bitmap_bytes` (64 MiB by default) and counts them against
 `max_cues`.
 
-`umbra/text/png_decoder.cc` is the decoder, and `TtmlParserOptions::png_decoder` can replace it. The Wasm builds link a
-stub in its place, so documents with images keep their text cues and produce no bitmap cues there: the decoder costs
-about 5,000 Brotli bytes, which the Wasm budget cannot absorb, and a browser has its own PNG decoder for the web layer
-to use. The decoder is internal, has no dependencies and implements what the
+`umbra/text/png_decoder.cc` is the decoder, and `TtmlParserOptions::png_decoder` can replace it. Every build links it,
+the Wasm builds included: the parser is synchronous and a browser's PNG decoding is not. The decoder is internal, has no dependencies and implements what the
 IMSC image profile needs: all PNG colour types and bit depths, `PLTE` and `tRNS`, Adam7 interlacing, and its own
 inflate, with CRC and Adler-32 checks. It rejects unknown critical chunks, dimensions above its limits (8192 by
 8192 and 8,388,608 pixels by default), streams that do not fill the image exactly and streams that exceed it, and

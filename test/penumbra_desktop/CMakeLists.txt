@@ -299,7 +299,7 @@ gtest_discover_tests(penumbra_desktop_license_test
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 120)
 
-set(_golden_properties LABELS golden)
+set(_golden_properties LABELS golden TIMEOUT 300)
 if(LUX_SANITIZER STREQUAL "thread")
   list(APPEND _golden_properties ENVIRONMENT_MODIFICATION
     "TSAN_OPTIONS=string_append::suppressions=${PROJECT_SOURCE_DIR}/test/sanitizers/tsan.supp")
