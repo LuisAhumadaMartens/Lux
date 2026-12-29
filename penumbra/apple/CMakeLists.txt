@@ -372,6 +372,53 @@ if(LUX_BUILD_TESTS)
       --ran AppleSampleBuffer:StreamProviderConformance:ByteStreamReportsMissingFixtureOnce)
   set_tests_properties(penumbra_apple_conformance_report PROPERTIES TIMEOUT 300)
 
+  add_executable(penumbra_apple_http_integration_test
+    http_fixture_server.mm
+    http_integration_test.cc
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux/mp4_builder.cc"
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux/test_support.cc")
+  target_include_directories(penumbra_apple_http_integration_test PRIVATE
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux"
+    "${PROJECT_SOURCE_DIR}/test/umbra/fetch")
+  target_link_libraries(penumbra_apple_http_integration_test PRIVATE
+    penumbra::apple_port umbra::source umbra::fetch umbra::manifest
+    umbra::demux umbra::base umbra::base_test_support lux_test::fake_port
+    GTest::gtest_main Threads::Threads absl::status absl::statusor
+    absl::strings absl::time "-framework Foundation" "-framework Network"
+    "-framework Security")
+  lux_target_options(penumbra_apple_http_integration_test)
+  target_compile_options(penumbra_apple_http_integration_test PRIVATE
+    "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+  set(lux_apple_tls_simulator)
+  list(LENGTH CMAKE_CROSSCOMPILING_EMULATOR lux_apple_emulator_length)
+  if(lux_apple_emulator_length EQUAL 4)
+    list(SUBLIST CMAKE_CROSSCOMPILING_EMULATOR 0 3 lux_apple_emulator_launcher)
+    if(lux_apple_emulator_launcher STREQUAL "xcrun;simctl;spawn")
+      list(GET CMAKE_CROSSCOMPILING_EMULATOR 3 lux_apple_tls_simulator)
+    endif()
+  endif()
+  if(lux_apple_tls_simulator)
+    set(lux_apple_tls_fixture_dir "${CMAKE_CURRENT_BINARY_DIR}/tls_fixture")
+    target_compile_definitions(penumbra_apple_http_integration_test PRIVATE
+      "LUX_APPLE_TLS_FIXTURE_DIR=\"${lux_apple_tls_fixture_dir}\"")
+    add_test(NAME penumbra_apple_tls_fixture
+      COMMAND "${Python3_EXECUTABLE}"
+        "${PROJECT_SOURCE_DIR}/tools/apple/tls_fixture.py"
+        --output "${lux_apple_tls_fixture_dir}"
+        --simulator "${lux_apple_tls_simulator}")
+    set_tests_properties(penumbra_apple_tls_fixture PROPERTIES
+      FIXTURES_SETUP lux_apple_tls_fixture TIMEOUT 120)
+    gtest_discover_tests(penumbra_apple_http_integration_test
+      TEST_PREFIX "penumbra_apple_http_integration_test."
+      DISCOVERY_TIMEOUT 60
+      PROPERTIES FIXTURES_REQUIRED lux_apple_tls_fixture TIMEOUT 300)
+  else()
+    gtest_discover_tests(penumbra_apple_http_integration_test
+      TEST_PREFIX "penumbra_apple_http_integration_test."
+      DISCOVERY_TIMEOUT 60
+      PROPERTIES TIMEOUT 300)
+  endif()
+
   add_custom_target(penumbra_apple_tests)
   get_property(lux_apple_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
   foreach(target IN LISTS lux_apple_targets)
