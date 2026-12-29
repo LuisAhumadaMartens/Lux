@@ -1066,13 +1066,17 @@ test("changing a token custom property restyles the player without a reload", as
 test("the minimum target token resizes the play button without a reload", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     const button = page.getByRole("button", { name: "Play" });
-    const height = () => button.evaluate((node) => node.getBoundingClientRect().height);
-    const before = await height();
+    const size = () => button.evaluate((node) => {
+      const { width, height } = node.getBoundingClientRect();
+      return { width, height };
+    });
+    const before = await size();
     await page.evaluate(() => document.documentElement.style.setProperty("--lux-target-minimum", "64px"));
-    assert.equal(await height(), 64);
-    assert.notEqual(before, 64);
+    assert.deepEqual(await size(), { width: 64, height: 64 });
+    assert.notEqual(before.width, 64);
+    assert.notEqual(before.height, 64);
     await page.evaluate(() => document.documentElement.style.removeProperty("--lux-target-minimum"));
-    assert.equal(await height(), before);
+    assert.deepEqual(await size(), before);
   });
 });
 
