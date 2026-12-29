@@ -149,7 +149,6 @@ async function run(filter) {
 
 const excluded = {
   MediaSource: [
-    ["CapabilityConformance.ChangeTypeAgreesWithConfigChangeWrites", 2456],
     ["FlowControlConformance.TimelineChangesNeverDisturbDelivery", 2457],
     ["FlowControlConformance.DisplaySettingsAreAcceptedInEveryState", 2457],
     ["PresentationConformance.VideoWithoutDataDoesNotStarveWhileAudioPlays", 2457]
