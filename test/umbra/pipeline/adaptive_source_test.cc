@@ -870,7 +870,7 @@ std::shared_ptr<const manifest::Presentation> DirectHlsPresentation(
 }
 
 std::shared_ptr<const manifest::Presentation> HlsAudioVideoPresentation(
-    bool alternate) {
+    bool alternate, bool duplicate = false) {
   manifest::Presentation presentation;
   presentation.protocol = manifest::Protocol::kHls;
   presentation.type = manifest::PresentationType::kDynamic;
@@ -898,6 +898,10 @@ std::shared_ptr<const manifest::Presentation> HlsAudioVideoPresentation(
   video.type = penumbra::StreamType::kVideo;
   video.tracks.push_back(deferred(*MakeVideoTrack("ts", 1, "v"),
                                   "https://cdn.example/video.m3u8", "video"));
+  if (duplicate) {
+    video.tracks.push_back(deferred(*MakeVideoTrack("ts", 1, "copy"),
+                                    "https://cdn.example/video.m3u8", "video"));
+  }
   if (alternate) {
     video.tracks.push_back(deferred(*MakeVideoTrack("ts", 1, "alternate"),
                                     "https://cdn.example/alternate.m3u8", "b"));
@@ -922,9 +926,10 @@ class HlsPlaylistFailureTest : public ::testing::Test {
  protected:
   void Start(bool alternate, int status,
              std::vector<penumbra::HttpHeader> headers = {},
-             absl::Duration exclusion = absl::Seconds(300)) {
+             absl::Duration exclusion = absl::Seconds(300),
+             bool duplicate = false) {
     AdaptiveSourceConfig config = MakeConfig(environment);
-    config.presentation = HlsAudioVideoPresentation(alternate);
+    config.presentation = HlsAudioVideoPresentation(alternate, duplicate);
     config.manifest_url = "https://cdn.example/master.m3u8";
     config.jitter = std::make_shared<FixedJitter>();
     config.recovery.pathway_exclusion = exclusion;
@@ -1014,6 +1019,29 @@ TEST_F(HlsPlaylistFailureTest, ServerErrorRetriesWithBackoffThenFails) {
 
 TEST_F(HlsPlaylistFailureTest, VideoFailoverRequestsAlternatePlaylist) {
   Start(true, 404);
+  ASSERT_GT(transport->audio->Pump(), 0U);
+  environment.RunUntilIdle();
+  ASSERT_GT(transport->media->Pump(), 0U);
+  environment.RunUntilIdle();
+  penumbra::test::HttpScript failed;
+  failed.status = 404;
+  ASSERT_TRUE(transport->video->SetScript(std::move(failed)).ok());
+  environment.FastForwardBy(absl::Seconds(4));
+  ASSERT_EQ(transport->video->Requests().size(), 2U);
+  ASSERT_GT(transport->video->Pump(), 0U);
+  environment.RunUntilIdle();
+  ASSERT_EQ(transport->alternative->Requests().size(), 1U)
+      << (sink->error.has_value() ? sink->error->context.at("status_message")
+                                  : "");
+  ASSERT_GT(transport->alternative->Pump(), 0U);
+  environment.RunUntilIdle();
+  EXPECT_FALSE(sink->error.has_value());
+  EXPECT_EQ(transport->video->Requests().size(), 2U);
+}
+
+TEST_F(HlsPlaylistFailureTest,
+       VideoFailoverSkipsADuplicateOfTheFailedPlaylist) {
+  Start(true, 404, {}, absl::Seconds(300), true);
   ASSERT_GT(transport->audio->Pump(), 0U);
   environment.RunUntilIdle();
   ASSERT_GT(transport->media->Pump(), 0U);
@@ -11219,6 +11247,67 @@ TEST(AdaptiveSourceTest,
                 "https://primary.example/low/segment.ts",
                 "https://alternative.example/low/segment.ts",
                 "https://alternative.example/high/segment.ts"}));
+  EXPECT_FALSE(fixture.sink->error.has_value());
+}
+
+TEST(AdaptiveSourceTest, FailedHostStaysExcludedWhenAnotherRenditionRepeatsIt) {
+  FailingPrimarySource fixture(
+      {MakeUnnamedHlsTrack("low-first", "https://primary.example/low/", "low"),
+       MakeUnnamedHlsTrack("low-second", "https://alternative.example/low/",
+                           "low"),
+       MakeUnnamedHlsTrack("high-first", "https://primary.example/high/a/",
+                           "high"),
+       MakeUnnamedHlsTrack("high-second", "https://primary.example/high/b/",
+                           "high"),
+       MakeUnnamedHlsTrack("high-third", "https://alternative.example/high/",
+                           "high")});
+  fixture.FailPrimary(1);
+  fixture.runner->PostTask([&fixture] {
+    EXPECT_TRUE(fixture.source
+                    ->SelectRendition(fetch::StreamKind::kVideo,
+                                      manifest::TrackId("high-first"))
+                    .ok());
+    fixture.source->Seek(2, penumbra::MediaTime::Zero());
+    fixture.source->RequestSamples(2, 1, std::numeric_limits<size_t>::max());
+  });
+  fixture.environment.RunUntilIdle();
+
+  EXPECT_EQ(fixture.transport->urls,
+            (std::vector<std::string>{
+                "https://primary.example/low/segment.ts",
+                "https://alternative.example/low/segment.ts",
+                "https://alternative.example/high/segment.ts"}));
+  EXPECT_FALSE(fixture.sink->error.has_value());
+}
+
+TEST(AdaptiveSourceTest, HostIsExcludedOnceEveryCopyOnItHasFailed) {
+  FailingPrimarySource fixture(
+      {MakeUnnamedHlsTrack("high-first", "https://primary.example/high/a/",
+                           "high"),
+       MakeUnnamedHlsTrack("high-second", "https://primary.example/high/b/",
+                           "high"),
+       MakeUnnamedHlsTrack("high-third", "https://alternative.example/high/",
+                           "high"),
+       MakeUnnamedHlsTrack("low-first", "https://primary.example/low/", "low"),
+       MakeUnnamedHlsTrack("low-second", "https://alternative.example/low/",
+                           "low")});
+  fixture.FailPrimary(2);
+  fixture.runner->PostTask([&fixture] {
+    EXPECT_TRUE(fixture.source
+                    ->SelectRendition(fetch::StreamKind::kVideo,
+                                      manifest::TrackId("low-first"))
+                    .ok());
+    fixture.source->Seek(2, penumbra::MediaTime::Zero());
+    fixture.source->RequestSamples(2, 1, std::numeric_limits<size_t>::max());
+  });
+  fixture.environment.RunUntilIdle();
+
+  EXPECT_EQ(
+      fixture.transport->urls,
+      (std::vector<std::string>{"https://primary.example/high/a/segment.ts",
+                                "https://primary.example/high/b/segment.ts",
+                                "https://alternative.example/high/segment.ts",
+                                "https://alternative.example/low/segment.ts"}));
   EXPECT_FALSE(fixture.sink->error.has_value());
 }
 

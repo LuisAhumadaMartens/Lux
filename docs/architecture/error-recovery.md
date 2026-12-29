@@ -95,10 +95,12 @@ source supplies the redundancy and rendition interfaces:
 - `RedundancyProvider::SourcesFor(track)` returns the ordered sources of a rendition, the primary first. It also
   receives `PathwayClone` entries from each steering refresh so that the HLS parser can build the cloned pathways.
 - HLS redundant variants that declare no `PATHWAY-ID` form pathways by the host of their media playlist, so a failed
-  host stays excluded in every rendition, whatever order each rendition lists its hosts in. Where one rendition has
-  several different playlists on the same host, each of those is a pathway of its own, identified by its full address.
-  Copies that name the same media playlist are one pathway. These identifiers start with a line break, which a declared
-  `PATHWAY-ID` cannot contain and which the steering parser rejects in a clone ID, so they never collide.
+  host stays excluded in every rendition, however many playlists each rendition lists on it and in whatever order.
+  Within a pathway, each media playlist is a copy of its own. A failure that concerns one playlist excludes only that
+  copy. A failure that concerns the whole host also excludes only the failed copy while the rendition still has another
+  usable playlist there, and excludes the host once it has none. Failing over never selects another source that names the
+  failed playlist. These pathway identifiers start with a line break, which a declared `PATHWAY-ID` cannot contain and
+  which the steering parser rejects in a clone ID or a `PATHWAY-PRIORITY` entry, so they never collide.
 - `RenditionControl` excludes and restores renditions and returns the alternative that selection picks.
 - `RecoveryObserver` receives one `RecoveryEvent` per step (retry, resync, failover, exclusion, restoration, steering
   applied, fatal), which feeds the logs and the QoE statistics (#126).

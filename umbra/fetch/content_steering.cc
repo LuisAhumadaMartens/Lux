@@ -58,7 +58,8 @@ absl::Status ParsePriority(const base::JsonValue::Object& object,
   }
   for (const base::JsonValue& entry :
        std::get<base::JsonValue::Array>(priority->value)) {
-    if (!std::holds_alternative<std::string>(entry.value)) {
+    if (!std::holds_alternative<std::string>(entry.value) ||
+        std::get<std::string>(entry.value).find('\n') != std::string::npos) {
       return absl::InvalidArgumentError("invalid steering pathway priority");
     }
     result.pathway_priority.push_back(std::get<std::string>(entry.value));

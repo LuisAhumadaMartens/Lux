@@ -168,6 +168,15 @@ TEST(JsonSteeringParserTest, RejectsALineBreakInACloneId) {
   EXPECT_FALSE(parser.Parse(bytes).ok());
 }
 
+TEST(JsonSteeringParserTest, RejectsALineBreakInAPathwayPriority) {
+  const std::string json =
+      R"({"VERSION":1,"TTL":3,"PATHWAY-PRIORITY":["a","\nhttps://primary.example"]})";
+  const auto bytes = penumbra::SharedBytes::Copy(
+      std::span(reinterpret_cast<const uint8_t*>(json.data()), json.size()));
+  JsonSteeringParser parser;
+  EXPECT_FALSE(parser.Parse(bytes).ok());
+}
+
 TEST(SteeringClientTest, CreateRejectsMissingPiecesAndBadConfig) {
   SteeringClientDependencies dependencies;
   EXPECT_FALSE(
