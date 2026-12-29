@@ -218,7 +218,7 @@ export class PresentationController {
   }
 
   async enterFullscreen(options) {
-    if (this.fullscreen) {
+    if (this.fullscreen || this.#scrollRestore !== null) {
       return;
     }
     let mode = this.#resolve();
@@ -652,6 +652,9 @@ export class PresentationController {
     } catch (error) {
       this.#restoreInlineLayout();
       throw error;
+    }
+    if (this.#scrollRestore === null) {
+      return;
     }
     this.#pseudo = true;
     this.#lockOrientation();

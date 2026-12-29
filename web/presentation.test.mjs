@@ -320,6 +320,24 @@ test("pseudo-fullscreen locks scrolling, opens the frame as a dialog and restore
   assert.equal(t.controller.fullscreen, false);
 });
 
+test("a fullscreen request during focus restoration preserves the scroll state", async () => {
+  const t = setup({ settings: { "ui.fullscreen.mode": "pseudo" } });
+  t.style.setProperty("overflow-y", "scroll");
+  t.controller.attach();
+  await t.controller.enterFullscreen();
+  const close = t.dialog.close.bind(t.dialog);
+  let focusRequest;
+  t.dialog.close = () => {
+    close();
+    focusRequest = t.controller.enterFullscreen();
+  };
+  await t.controller.exitFullscreen();
+  await focusRequest;
+  assert.equal(t.dialog.open, false);
+  assert.equal(t.style.getPropertyValue("overflow-y"), "scroll");
+  assert.deepEqual(t.reports, ["fullscreen", "inline"]);
+});
+
 test("the browser closing the dialog with Escape reports the page as inline", async () => {
   const t = setup({ settings: { "ui.fullscreen.mode": "pseudo" } });
   t.controller.attach();
