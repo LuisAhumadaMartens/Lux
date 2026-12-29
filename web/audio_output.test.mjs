@@ -466,7 +466,7 @@ test("the shared worklet renders interleaved samples through wraparound without 
 
   assert.deepEqual(render(processor, 1), [[0], [0]]);
   assert.equal(processor.port.messages.length, 1);
-  assert.equal(processor.port.messages[0].framesWanted, 100);
+  assert.equal(processor.port.messages[0].framesWanted, 200);
   render(processor, 1);
   assert.equal(processor.port.messages.length, 1);
   deliverDemands();
@@ -480,8 +480,8 @@ test("the shared worklet renders interleaved samples through wraparound without 
   audio.resume();
   deliverControls();
 
-  for (let start = 1; start <= 600; start += 60) {
-    const frames = Array.from({ length: 60 }, (_, index) => start + index);
+  for (let start = 1; start <= 1600; start += 160) {
+    const frames = Array.from({ length: 160 }, (_, index) => start + index);
     assert.deepEqual(render(processor, frames.length), [frames, frames.map((value) => -value)]);
     const request = processor.port.messages[0];
     assert.equal(request.framesQueued, 40);
@@ -489,6 +489,24 @@ test("the shared worklet renders interleaved samples through wraparound without 
     deliverDemands();
     assert.deepEqual(browserPort.messages, []);
   }
+});
+
+test("the shared worklet plays on through a refill that arrives 90 ms late", async (t) => {
+  const { processor, deliverDemands } =
+    await connectSharedAudio(t, (output, { epoch, framesWanted }) => {
+      assert.equal(output.write(epoch, new Float32Array(2 * framesWanted).fill(1)), true);
+    });
+
+  render(processor, 1);
+  deliverDemands();
+  render(processor, 101);
+  assert.equal(processor.port.messages[0].framesQueued, 99);
+  const [late] = render(processor, 90);
+  assert.ok(late.every((value) => value === 1));
+  deliverDemands();
+  const [refilled] = render(processor, 100);
+  assert.ok(refilled.every((value) => value === 1));
+  assert.equal(processor.port.messages[0].underrunFrames, 1);
 });
 
 test("shared discard silences the old epoch and acknowledges empty demands without a reply", async (t) => {
