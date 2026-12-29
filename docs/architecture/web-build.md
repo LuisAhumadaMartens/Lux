@@ -221,7 +221,8 @@ and [#263](https://github.com/LuisAhumadaMartens/Lux/issues/263). The byte limit
 
 The release presets use `-Oz` with SIMD to keep the WebCodecs reference player within the module size
 budgets. Using `-Oz` for the adaptive source reduced the threaded module from 837,608 to 824,616 Brotli
-bytes on macOS arm64 with Emscripten 6.0.13. The JavaScript glue measured 12,555 Brotli bytes in both builds.
+bytes on macOS arm64 with Emscripten 6.0.13. The threaded JavaScript glue measured 12,555 Brotli bytes
+before and after the change.
 
 An earlier build with `-Os` on the adaptive source measured 2,139,541 raw, 891,555 gzip and 699,840 Brotli
 bytes for the single-threaded module on macOS arm64 with Emscripten 6.0.13. The threaded module measured
