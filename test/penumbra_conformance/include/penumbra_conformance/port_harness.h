@@ -59,6 +59,7 @@ enum class Capability {
   kEvidence,
   kVideoOutputDrive,
   kUrlPlayerFixture,
+  kWaitsForEveryStream,
 };
 
 enum class FrameFate { kPresent, kRefuse };

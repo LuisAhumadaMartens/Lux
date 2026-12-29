@@ -1845,7 +1845,7 @@ jobs:
       - name: Build playback tools
         id: playback-build
         run: |
-          targets=(lux-cli)
+          targets=(lux-cli lux-cli-capture)
           if [ "$RUNNER_OS" = "Linux" ]; then
             targets+=(desktop_ui_golden_test)
           fi

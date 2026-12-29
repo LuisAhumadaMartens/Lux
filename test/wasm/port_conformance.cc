@@ -478,7 +478,8 @@ PortCase WebCase(std::string name, int output_path,
 
 const std::vector<PortCase>& Cases() {
   static const std::vector<PortCase> cases = {
-      WebCase("MediaSource", kMsePath, {Capability::kPunchOutOutput}),
+      WebCase("MediaSource", kMsePath,
+              {Capability::kPunchOutOutput, Capability::kWaitsForEveryStream}),
       WebCase(
           "WebCodecs", kWebCodecsPath,
           {Capability::kTextureOutput, Capability::kComponents,

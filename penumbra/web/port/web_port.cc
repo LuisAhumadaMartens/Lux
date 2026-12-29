@@ -90,6 +90,7 @@ struct WebCodecsSession {
   double rate = 1.0;
   std::optional<VideoInfo> video;
   WebAudioSink* audio = nullptr;
+  AudioOutputSettings audio_output;
   bool muted = false;
 
   [[nodiscard]] bool AwaitingFirstAudioDemand() const {
@@ -473,7 +474,8 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
     }
     const std::weak_ptr<WebCodecsSession> weak = session;
     auto sink = std::make_unique<WebAudioSink>(
-        *std::move(driver), [weak](PortError error) {
+        *std::move(driver),
+        [weak](PortError error) {
           const auto session = weak.lock();
           if (session == nullptr || session->callbacks == nullptr) {
             return;
@@ -481,7 +483,8 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
           const CallbackScope scope;
           static_cast<void>(session->callbacks->OnEvent(PlayerEvent{
               .ticket = session->ticket, .detail = std::move(error)}));
-        });
+        },
+        session->audio_output);
     return std::unique_ptr<AudioSink>(
         std::make_unique<SessionAudioSink>(std::move(sink), session));
   }
@@ -788,6 +791,7 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
     session->callbacks = callbacks;
     session->ticket = config.initial_ticket;
     session->rate = config.playback_rate;
+    session->audio_output = config.audio_output;
     for (StreamConfig& stream : config.streams) {
       if (stream.info.type() != StreamType::kVideo) {
         continue;
