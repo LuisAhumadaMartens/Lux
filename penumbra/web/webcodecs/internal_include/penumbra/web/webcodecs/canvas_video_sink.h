@@ -82,13 +82,14 @@ class CanvasVideoSink final : public VideoSink {
  private:
   void Release();
   void RedrawHeldFrame();
+  absl::Status DrawFrame(const DecodedVideoFrame& frame, uint32_t id);
 
   std::shared_ptr<CanvasDriver> driver_;
   MediaClock clock_;
   std::shared_ptr<WebCodecsFrameLoop> loop_;
   std::shared_ptr<VideoFrameSource> frames_;
   std::optional<DecodedVideoFrame> on_screen_;
-  Rational sample_aspect_ratio_ = Rational::Of(1, 1);
+  VideoInfo video_info_;
   VideoFit fit_ = VideoFit::kContain;
   VideoColour fill_;
   uint64_t presented_frames_ = 0;

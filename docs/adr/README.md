@@ -72,7 +72,7 @@ Settled decisions. Open questions live in
 | [0064](0064-hold-play-promises-until-a-port-that-can-refuse-to-start-presents.md) | Hold play promises until a port that can refuse to start presents | Accepted |
 | [0065](0065-draw-learn-more-in-the-ad-band-and-keep-the-click-through-url-with-the-provider.md) | Draw Learn more in the ad band and keep the click-through URL with the provider | Accepted |
 | [0066](0066-compute-rtsp-digest-hashes-through-the-crypto-provider.md) | Compute RTSP Digest hashes through the crypto provider | Accepted |
-| [0067](0067-play-apple-sample-buffers-through-a-port-owned-player-that-reuses-the-presentation-controller.md) | Play Apple sample buffers through a port-owned player that reuses the presentation controller | Accepted |
+| [0067](0067-play-apple-sample-buffers-through-a-port-owned-player-that-reuses-the-presentation-controller.md) | Play Apple sample buffers through a port-owned player that reuses the presentation controller (recovery of the software fallback amended by [0089](0089-host-the-bundled-video-decoder-inside-the-apple-sample-buffer-player.md)) | Accepted |
 | [0068](0068-author-token-colours-in-oklch-and-map-gamuts-in-the-generator.md) | Author token colours in OKLCH and map gamuts in the generator | Accepted |
 | [0069](0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md) | Load every look from a theme folder through one resolver in Umbra | Accepted |
 | [0070](0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md) | Size the player from a preferred aspect ratio and fill the frame through bounded filter stacks (native fit on every platform superseded in part by [0090](0090-publish-the-shape-of-the-picture-for-renderers-that-do-not-draw-it.md)) | Accepted |
@@ -94,6 +94,7 @@ Settled decisions. Open questions live in
 | [0086](0086-commit-one-ad-model-per-load-from-explicit-offers.md) | Commit one ad model per load from explicit offers and report the choice | Accepted |
 | [0087](0087-move-captions-around-visible-ui.md) | Move captions around visible UI | Accepted on merge |
 | [0088](0088-prefer-native-video-fullscreen-on-phones-without-element-fullscreen.md) | Prefer native video fullscreen on phones without element fullscreen | Accepted on merge |
+| [0089](0089-host-the-bundled-video-decoder-inside-the-apple-sample-buffer-player.md) | Host the bundled video decoder inside the Apple sample-buffer player | Accepted on merge |
 | [0090](0090-publish-the-shape-of-the-picture-for-renderers-that-do-not-draw-it.md) | Publish the shape of the picture for renderers that do not draw it | Accepted on merge |
 | [0091](0091-pass-audio-output-settings-in-the-player-config-under-platform-neutral-keys.md) | Pass audio output settings in the player config under platform-neutral keys | Accepted on merge |
 

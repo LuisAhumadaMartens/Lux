@@ -66,6 +66,7 @@ class PresentationController {
   }
   [[nodiscard]] double Rate() const { return rate_; }
   [[nodiscard]] std::optional<uint32_t> MasterTrack() const;
+  [[nodiscard]] bool Reopen(uint32_t track_id);
 
  private:
   PresentationController(std::vector<StreamFlowConfig> streams,
@@ -88,6 +89,7 @@ class PresentationController {
   std::vector<bool> finished_;
   bool allow_preroll_ = false;
   PresentationPhase phase_ = PresentationPhase::kPrerolling;
+  PresentationPhase resume_phase_ = PresentationPhase::kPrerolling;
   double rate_ = 0.0;
 };
 

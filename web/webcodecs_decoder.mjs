@@ -783,7 +783,7 @@ export function createFrameOutputs(module, api = globalThis) {
       return true;
     },
     startCanvas: (core) => presenters.get(core)?.start() ?? false,
-    drawCanvas: (core, frame, width, height) => presenters.get(core)?.draw(frame, width, height) ?? false,
+    drawCanvas: (core, frame, width, height, rotation) => presenters.get(core)?.draw(frame, width, height, rotation) ?? false,
     setCanvasFit: (core, fit) => presenters.get(core)?.setFit(videoFits[fit]),
     setCanvasFill: (core, packed) => presenters.get(core)?.setFill(packed),
     clearCanvas: (core) => presenters.get(core)?.clear(),
@@ -840,7 +840,7 @@ export function createFrameOutputs(module, api = globalThis) {
     [FrameOutputOperation.supportsCodec]: (a, b, c) => frameOutputs.supportsCodec(a, b, module.UTF8ToString(c)),
     [FrameOutputOperation.createCanvas]: (a, b) => frameOutputs.createCanvas(a >>> 0, b >>> 0),
     [FrameOutputOperation.startCanvas]: (a) => frameOutputs.startCanvas(a >>> 0),
-    [FrameOutputOperation.drawCanvas]: (a, b, c, d) => frameOutputs.drawCanvas(a >>> 0, b >>> 0, c, d),
+    [FrameOutputOperation.drawCanvas]: (a, b, c, d, e) => frameOutputs.drawCanvas(a >>> 0, b >>> 0, c, d, e),
     [FrameOutputOperation.setCanvasFit]: (a, b) => frameOutputs.setCanvasFit(a >>> 0, b >>> 0),
     [FrameOutputOperation.setCanvasFill]: (a, b) => frameOutputs.setCanvasFill(a >>> 0, b >>> 0),
     [FrameOutputOperation.clearCanvas]: (a) => frameOutputs.clearCanvas(a >>> 0),
@@ -855,7 +855,7 @@ export function createFrameOutputs(module, api = globalThis) {
     [FrameOutputOperation.destroyAudio]: (a) => frameOutputs.destroyAudio(a >>> 0),
     [FrameOutputOperation.writeAudio]: (a, b, c, d) => frameOutputs.writeAudio(a >>> 0, b >>> 0, c >>> 0, d >>> 0),
   };
-  frameOutputs.invoke = (operation, a, b, c, d) => operations[operation]?.(a, b, c, d) ?? 0;
+  frameOutputs.invoke = (operation, a, b, c, d, e) => operations[operation]?.(a, b, c, d, e) ?? 0;
   return frameOutputs;
 }
 
