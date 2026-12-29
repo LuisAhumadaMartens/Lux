@@ -19,6 +19,7 @@
 #include "penumbra/android/audio_sink.h"
 #include "penumbra/android/capability_provider.h"
 #include "penumbra/android/media_codec_profiles.h"
+#include "penumbra/android/pcm_audio_codec.h"
 #include "penumbra/android/platform_probe.h"
 #include "penumbra/android/thread_audio_pacer.h"
 #include "penumbra/android/thread_codec_sequence.h"
@@ -50,9 +51,9 @@ namespace {
 constexpr std::array kVideoCodecs = {CodecId::kH264, CodecId::kHevc,
                                      CodecId::kVp8, CodecId::kVp9,
                                      CodecId::kAv1};
-constexpr std::array kAudioCodecs = {CodecId::kAac,  CodecId::kOpus,
-                                     CodecId::kFlac, CodecId::kMp3,
-                                     CodecId::kAc3,  CodecId::kEac3};
+constexpr std::array kAudioCodecs = {
+    CodecId::kAac, CodecId::kOpus, CodecId::kFlac, CodecId::kMp3,
+    CodecId::kAc3, CodecId::kEac3, CodecId::kAlac, CodecId::kPcm};
 
 std::span<const CodecId> ImplementedCodecs(StreamType type) {
   return type == StreamType::kVideo ? std::span<const CodecId>(kVideoCodecs)
@@ -249,6 +250,14 @@ class AndroidPort final : public Port, public PortableAudioConverterProvider {
       candidate.codecs.push_back(*codec);
       candidates.push_back(std::move(candidate));
     }
+    if (type == StreamType::kAudio) {
+      DecoderCandidate candidate;
+      candidate.name = kPcmDecoderName;
+      candidate.kind = DecoderKind::kPlatformSoftware;
+      candidate.output = DecoderOutput::kCpuBuffer;
+      candidate.codecs.push_back(CodecId::kPcm);
+      candidates.push_back(std::move(candidate));
+    }
     std::ranges::stable_partition(
         candidates, [](const DecoderCandidate& candidate) {
           return candidate.kind == DecoderKind::kHardware;
@@ -272,9 +281,12 @@ class AndroidPort final : public Port, public PortableAudioConverterProvider {
       return AndroidVideoDecoder::Create(output_, candidate.name, config,
                                          ticket, std::move(callbacks));
     }
-    return AndroidAudioDecoder::Create(
-        *dependencies_.audio_codecs, dependencies_.audio_sequence,
-        candidate.name, config, ticket, std::move(callbacks));
+    AudioCodecPlatform& codecs = config.info.codec == CodecId::kPcm
+                                     ? pcm_codecs_
+                                     : *dependencies_.audio_codecs;
+    return AndroidAudioDecoder::Create(codecs, dependencies_.audio_sequence,
+                                       candidate.name, config, ticket,
+                                       std::move(callbacks));
   }
 
   absl::StatusOr<std::unique_ptr<VideoSink>> CreateVideoSink(
@@ -386,6 +398,7 @@ class AndroidPort final : public Port, public PortableAudioConverterProvider {
   AndroidPortDependencies dependencies_;
   AndroidCapabilityProvider capabilities_;
   std::shared_ptr<AndroidVideoOutput> output_;
+  PcmAudioCodecPlatform pcm_codecs_;
   std::shared_ptr<HttpByteStreamProvider> http_provider_;
   std::shared_ptr<ControlTaskRunner> control_runner_;
   std::shared_ptr<CaptionPreferencesObserver> caption_observer_;

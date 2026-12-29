@@ -59,6 +59,7 @@ run -f lavfi -i "$audio_source" -ac 1 -ar 8000 -c:a libmp3lame -b:a 16k $bitexac
 run -f lavfi -i "$audio_source" -c:a ac3 -b:a 192k $bitexact "$out/ac3.ac3"
 run -f lavfi -i "$audio_source" -c:a eac3 -b:a 192k $bitexact "$out/eac3.eac3"
 run -f lavfi -i "$audio_source" -c:a alac $bitexact "$out/alac.m4a"
+run -f lavfi -i "$audio_source" -c:a pcm_s16le $bitexact "$out/pcm_s16le.mov"
 run -f lavfi -i "$audio_source" -c:a flac $bitexact "$out/flac.flac"
 
 for clip in h264_high_bframes.mp4 h264_baseline.h264 hevc_main_bframes.mp4 \

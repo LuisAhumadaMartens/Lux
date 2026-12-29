@@ -2,6 +2,7 @@ package cat.lux.core
 
 import android.graphics.ImageFormat
 import android.media.ImageReader
+import android.media.MediaCodecList
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
@@ -99,6 +100,52 @@ class LuxPlayerPlaybackTest {
     }
 
     @Test
+    fun playsPcmFromAMovToTheEnd() {
+        LuxMediaServer(mapOf("/pcm.mov" to asset("pcm_s16le.mov"))).use { server ->
+            val player = onMain { LuxPlayer() }
+            try {
+                onMain {
+                    player.source = server.url("/pcm.mov")
+                    player.play()
+                }
+                awaitOnMain(player, "the end of the PCM audio") { it.ended || it.error != null }
+                onMain {
+                    assertNull(player.error)
+                    assertEquals(AUDIO_SECONDS, player.currentTime, TOLERANCE_SECONDS)
+                }
+            } finally {
+                onMain { player.close() }
+            }
+        }
+    }
+
+    @Test
+    fun playsAlacOnlyWhereTheDeviceListsADecoder() {
+        val listed = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { codec ->
+            !codec.isEncoder && codec.supportedTypes.any { it.equals("audio/alac", ignoreCase = true) }
+        }
+        LuxMediaServer(mapOf("/alac.m4a" to asset("alac.m4a"))).use { server ->
+            val player = onMain { LuxPlayer() }
+            try {
+                onMain {
+                    player.source = server.url("/alac.m4a")
+                    player.play()
+                }
+                awaitOnMain(player, "the end of the ALAC audio or an error") { it.ended || it.error != null }
+                onMain {
+                    if (listed) {
+                        assertNull(player.error)
+                    } else {
+                        assertNotNull(player.error)
+                    }
+                }
+            } finally {
+                onMain { player.close() }
+            }
+        }
+    }
+
+    @Test
     fun aMissingFileIsReportedAsAnError() {
         LuxMediaServer(emptyMap()).use { server ->
             val player = onMain { LuxPlayer() }
@@ -117,6 +164,7 @@ class LuxPlayerPlaybackTest {
         const val HEIGHT = 96
         const val IMAGES = 4
         const val VIDEO_SECONDS = 2.0
+        const val AUDIO_SECONDS = 1.0
         const val TOLERANCE_SECONDS = 0.25
         const val TIMEOUT_MILLIS = 30_000L
         const val POLL_MILLIS = 50L
