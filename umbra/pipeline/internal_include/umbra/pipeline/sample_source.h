@@ -112,6 +112,10 @@ class SampleSink {
   StartupAdaptationLimits() {
     return std::nullopt;
   }
+  [[nodiscard]] virtual bool OnOutputSelected(penumbra::MediaTime duration) {
+    static_cast<void>(duration);
+    return true;
+  }
   [[nodiscard]] virtual std::optional<std::int64_t> EffectiveForwardGoalMs() {
     return std::nullopt;
   }
@@ -233,6 +237,7 @@ class SampleSource {
   [[nodiscard]] virtual std::optional<absl::Time> TimelineStartDate() const {
     return std::nullopt;
   }
+  virtual void SetMediaLoading(bool enabled) { static_cast<void>(enabled); }
   virtual void Close() = 0;
 };
 
