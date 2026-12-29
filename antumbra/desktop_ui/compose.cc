@@ -680,6 +680,10 @@ umbra::text::CaptionCueLayout CaptionLayoutOf(
   layout.box_spans_size = cue.constrain_size_to_anchor && !cue.vertical;
   layout.text_alignment = CaptionAlignmentOf(cue.alignment, cue.right_to_left);
   layout.position_percent = CuePositionPercent(cue, layout.alignment);
+  if (cue.size_is_region_extent && cue.position_alignment == "line-left" &&
+      !cue.vertical) {
+    layout.region_extent_percent = layout.size_percent;
+  }
   layout.line_height =
       (context.style->font_caption * context.scale) + (2 * padding);
   if (cue.snap_to_lines) {

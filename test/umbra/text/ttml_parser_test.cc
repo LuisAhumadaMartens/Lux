@@ -658,6 +658,27 @@ TEST(TtmlParserTest, ResolvesParagraphAlignmentIndependentlyOfPosition) {
   EXPECT_EQ(cues[4].position_alignment, "center");
 }
 
+TEST(TtmlParserTest, KeepsPhysicalAlignmentInRightToLeftParagraphs) {
+  const auto parsed = ParseTtml(
+      "<tt><body>"
+      "<p dur='1s' direction='rtl' textAlign='left'>a</p>"
+      "<p dur='1s' direction='rtl' textAlign='right'>b</p>"
+      "<p dur='1s' direction='rtl' textAlign='start'>c</p>"
+      "<p dur='1s' direction='rtl' textAlign='end'>d</p>"
+      "<p dur='1s' textAlign='left'>e</p>"
+      "<p dur='1s' textAlign='right'>f</p>"
+      "</body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 6U);
+  const auto& cues = parsed->text_cues;
+  EXPECT_EQ(cues[0].alignment, "end");
+  EXPECT_EQ(cues[1].alignment, "start");
+  EXPECT_EQ(cues[2].alignment, "start");
+  EXPECT_EQ(cues[3].alignment, "end");
+  EXPECT_EQ(cues[4].alignment, "start");
+  EXPECT_EQ(cues[5].alignment, "end");
+}
+
 TEST(TtmlParserTest, ContentDirectionOverridesRegionDirection) {
   const auto parsed = ParseTtml(
       "<tt><head><layout>"
