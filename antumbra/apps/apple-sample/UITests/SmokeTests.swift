@@ -66,6 +66,18 @@ final class SmokeTests: XCTestCase {
     }
 
     #if os(iOS)
+    private func waitForBackground(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let backgrounded = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in
+                app.state == .runningBackground || app.state == .runningBackgroundSuspended
+            },
+            object: nil
+        )
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [backgrounded], timeout: 10), .completed,
+            "Lux stayed in state \(app.state.rawValue) after pressing Home", file: file, line: line)
+    }
+
     private func element(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
         app.descendants(matching: .any)[identifier].firstMatch
     }
@@ -189,9 +201,7 @@ final class SmokeTests: XCTestCase {
         let before = try XCTUnwrap(report(in: app))
 
         XCUIDevice.shared.press(.home)
-        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 2) ||
-                      app.wait(for: .runningBackgroundSuspended, timeout: 8),
-                      "Lux stayed in state \(app.state.rawValue) after pressing Home")
+        waitForBackground(app)
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
         XCTAssertTrue(app.staticTexts["sample.report"].waitForExistence(timeout: 10))

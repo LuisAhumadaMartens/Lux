@@ -1196,6 +1196,15 @@ class AppleWorkflowTest(unittest.TestCase):
         self.assertNotIn("if", steps[check])
         self.assertNotIn("continue-on-error", steps[check])
 
+    def test_sample_smoke_tests_wait_for_the_fresh_simulator_to_boot(self):
+        steps = self.workflow["jobs"]["simulator"]["steps"]
+        run = next(step["run"] for step in steps if step.get("name") == "Build and test the sample app")
+        create = run.index('udid=$(xcrun simctl create "Lux sample"')
+        boot = run.index('xcrun simctl bootstatus "$udid" -b')
+        test = run.index("xcodebuild test -project antumbra/apps/apple-sample/LuxSample.xcodeproj")
+        self.assertLess(create, boot)
+        self.assertLess(boot, test)
+
     def test_labelling_a_pull_request_starts_the_workflow(self):
         self.assertCountEqual(self.workflow["on"]["pull_request"]["types"],
                               ["opened", "synchronize", "reopened", "labeled"])
