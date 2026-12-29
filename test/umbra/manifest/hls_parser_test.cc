@@ -2853,16 +2853,27 @@ TEST(HlsParserTest, IframeTracksWithEqualAttributesGetDistinctIdentifiers) {
   EXPECT_EQ(TrickPlayTrack(*parsed, 1).id.Value(), "hls/t/90000/640x360////1");
 }
 
+TEST(HlsParserTest, IframeStreamsWithUnrecognisedValuesAreSkipped) {
+  for (const std::string_view attribute :
+       {"VIDEO-RANGE=HDR", "HDCP-LEVEL=TYPE-2"}) {
+    const auto parsed = ParseHlsPlaylist(IframeMaster(absl::StrCat(
+        "BANDWIDTH=90000,URI=\"a.m3u8\",", attribute,
+        "\n#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=90000,URI=\"b.m3u8\"")));
+    ASSERT_TRUE(parsed.ok()) << attribute << ": " << parsed.status();
+    ASSERT_EQ(parsed->periods[0]->trick_play.size(), 1U) << attribute;
+    EXPECT_EQ(TrickPlayTrack(*parsed, 0).id.Value(), "hls/t/90000/0x0////0")
+        << attribute;
+  }
+}
+
 TEST(HlsParserTest, IframeAttributesAreValidatedLikeVariantAttributes) {
-  constexpr std::array<std::pair<std::string_view, std::string_view>, 8> cases =
+  constexpr std::array<std::pair<std::string_view, std::string_view>, 6> cases =
       {{
           {"CODECS=avc1.64001f", "CODECS must be a quoted string"},
           {"CODECS=\",\"", "invalid CODECS"},
           {"RESOLUTION=1920", "invalid RESOLUTION"},
           {"RESOLUTION=0x1080", "invalid RESOLUTION"},
           {"AVERAGE-BANDWIDTH=0", "invalid AVERAGE-BANDWIDTH"},
-          {"VIDEO-RANGE=HDR", "invalid VIDEO-RANGE"},
-          {"HDCP-LEVEL=TYPE-2", "invalid HDCP-LEVEL"},
           {"SCORE=high", "invalid SCORE"},
       }};
   for (const auto& [attribute, message] : cases) {

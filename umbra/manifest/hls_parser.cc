@@ -2514,6 +2514,14 @@ class HlsParser {
     return std::move(track);
   }
 
+  [[nodiscard]] static bool HasUnrecognisedValue(
+      const AttributeMap& attributes) {
+    const auto range = Get(attributes, "VIDEO-RANGE");
+    const auto hdcp = Get(attributes, "HDCP-LEVEL");
+    return (range && range != "SDR" && range != "PQ" && range != "HLG") ||
+           (hdcp && hdcp != "NONE" && hdcp != "TYPE-0" && hdcp != "TYPE-1");
+  }
+
   static void AssignOrdinal(
       HlsVariantKey& key,
       std::map<std::string, std::uint32_t, std::less<>>& ordinals) {
@@ -2661,7 +2669,7 @@ class HlsParser {
   absl::Status BuildIframeTracks(Period& period) const {
     std::map<std::string, std::uint32_t, std::less<>> ordinals;
     for (const PlaylistVariant& variant : iframe_variants_) {
-      if (variant.ignored) {
+      if (variant.ignored || HasUnrecognisedValue(variant.attributes)) {
         continue;
       }
       auto description = DescribeStream(variant, "EXT-X-I-FRAME-STREAM-INF");
