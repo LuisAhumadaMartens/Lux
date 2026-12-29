@@ -51,6 +51,11 @@ current presentation in place, including any restored fullscreen state.
 - The spinner, the error message, and during an ad break the pod position, the countdown and the ad controls.
 - A live region that speaks the announcements of the state machine.
 
+The controls report reduced motion to the engine when the system animation duration scale is zero.
+A change to the scale updates the motion preference and preserves the other host contexts.
+During loading and buffering, TalkBack receives the same indeterminate progress indicator and live region
+messages whether the spinner turns or stays still.
+
 ## Caption placement
 
 Pass a `captions` composable to `LuxPlayerView` to draw between the video and the controls. It receives the view’s

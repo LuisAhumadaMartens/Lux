@@ -1396,6 +1396,10 @@ available.
 
 Reports the colour gamut of the display, for the theme.
 
+## `core.LuxUi.contexts`
+
+The last host context reported successfully to this UI. Initially it holds the default context for the layout.
+
 ## `core.LuxUi.reportContexts`
 
 Reports the colour scheme, contrast, density, motion and dynamic range of the host, for the theme.

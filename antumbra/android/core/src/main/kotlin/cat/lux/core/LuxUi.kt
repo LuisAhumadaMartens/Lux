@@ -76,6 +76,17 @@ public class LuxUi internal constructor(
     private var stale = false
     private val clockOffsetUs: Long
 
+    public var contexts: LuxUiContexts =
+        LuxUiContexts(
+            density =
+                when (layout) {
+                    LuxUiLayout.Desktop -> LuxUiDensity.Desktop
+                    LuxUiLayout.Mobile -> LuxUiDensity.Phone
+                    LuxUiLayout.Tv -> LuxUiDensity.Tv
+                },
+        )
+        private set
+
     public var listener: LuxUiEffectListener? = null
 
     private val mutableControls: MutableStateFlow<LuxUiControls>
@@ -166,6 +177,7 @@ public class LuxUi internal constructor(
             contexts.motion.value.toInt(),
             contexts.dynamicRange.value.toInt(),
         )
+        this.contexts = contexts
         update()
     }
 

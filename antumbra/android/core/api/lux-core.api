@@ -1868,6 +1868,7 @@ public final class cat/lux/core/LuxUi : java/lang/AutoCloseable {
 	public fun close ()V
 	public final fun dispatchKey (Ljava/lang/String;)Z
 	public final fun getAnnouncements ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun getContexts ()Lcat/lux/core/LuxUiContexts;
 	public final fun getControls ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getEffects ()Lkotlinx/coroutines/flow/SharedFlow;
 	public final fun getFocus ()Lkotlinx/coroutines/flow/StateFlow;

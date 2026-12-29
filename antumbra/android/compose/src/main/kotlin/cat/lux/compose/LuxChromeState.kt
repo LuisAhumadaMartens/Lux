@@ -1,12 +1,16 @@
 package cat.lux.compose
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.MotionDurationScale
 import cat.lux.LuxUiIntent
+import cat.lux.LuxUiMotion
 import cat.lux.core.LuxUi
 import cat.lux.core.LuxUiAnnouncements
 import cat.lux.core.LuxUiControls
@@ -33,6 +37,12 @@ public class LuxChromeState(
 @Composable
 public fun rememberLuxChromeState(ui: LuxUi): LuxChromeState =
     key(ui) {
+        val motion = if (prefersReducedMotion()) LuxUiMotion.Reduced else LuxUiMotion.Full
+        LaunchedEffect(ui, motion) {
+            if (!ui.isClosed && motion != ui.contexts.motion) {
+                ui.reportContexts(ui.contexts.copy(motion = motion))
+            }
+        }
         val controls = ui.controls.collectAsState()
         val menu = ui.menu.collectAsState()
         val seekBar = ui.seekBar.collectAsState()
@@ -57,6 +67,12 @@ public fun rememberLuxChromeState(ui: LuxUi): LuxChromeState =
             ).also { state -> state.seekTapPolicy = { readSeekTapPolicy(ui) } }
         }
     }
+
+@Composable
+internal fun prefersReducedMotion(): Boolean {
+    val scale = rememberCoroutineScope().coroutineContext[MotionDurationScale]
+    return scale?.scaleFactor == 0f
+}
 
 private fun readSeekTapPolicy(ui: LuxUi): LuxSeekTapPolicy =
     if (ui.isClosed) {
