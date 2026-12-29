@@ -1,5 +1,5 @@
-#include <stdlib.h>
-
+#include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -71,11 +71,13 @@ class VideoDigestCaptureTest : public testing::Test {
  protected:
   void SetUp() override {
     previous_ = std::filesystem::current_path();
-    std::string pattern =
-        (std::filesystem::temp_directory_path() / "lux-video-digests-XXXXXX")
-            .string();
-    const char* directory = mkdtemp(pattern.data());
-    ASSERT_NE(directory, nullptr);
+    static std::atomic<unsigned> counter{0};
+    const auto time =
+        std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto directory = std::filesystem::temp_directory_path() /
+                           ("lux-video-digests-" + std::to_string(time) + "-" +
+                            std::to_string(counter++));
+    ASSERT_TRUE(std::filesystem::create_directory(directory));
     directory_ = directory;
     std::filesystem::current_path(directory_);
   }
