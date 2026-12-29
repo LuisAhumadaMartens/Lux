@@ -924,6 +924,10 @@ public enum LuxSettings {
         "text.background_opacity_percent",
         allowedValues: "an integer from 0 to 100"
     )
+    public static let textCaptionStyleId = LuxSettingKey<String>.text(
+        "text.caption_style.id",
+        allowedValues: "any string"
+    )
     public static let textCea608DefaultChannel = LuxSettingKey<LuxSettings.TextCea608DefaultChannel>.enumeration(
         "text.cea608.default_channel",
         allowedValues: "one of: cc1, cc2, cc3, cc4"

@@ -355,6 +355,8 @@ public struct LuxUIViewModel: Sendable, Equatable {
     public var layout = LuxUIThemeLayout.empty
     public var progress = LuxUIProgress.empty
     public var size = LuxUISize.empty
+    var animationPlayback = LuxUIAnimationPlayback()
+    var animationDefinitions: [String: LuxUISpinnerAnimation] = [:]
 
     public init() {}
 

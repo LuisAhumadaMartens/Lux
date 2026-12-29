@@ -121,9 +121,7 @@ struct LuxPlayerControlsBody: View {
                 }
             }
             if modes.spinner {
-                ProgressView()
-                    .progressViewStyle(.circular)
-                    .tint(theme.mediaForeground)
+                spinner(theme: theme)
                     .luxCaptionObstacle()
                     .accessibilityIdentifier("lux.spinner")
                     .allowsHitTesting(false)
@@ -142,6 +140,26 @@ struct LuxPlayerControlsBody: View {
 
     private func reportDisplay() {
         model.reportDisplay(contexts: theme.context.uiContexts, gamut: displayGamut == .P3 ? .displayP3 : .srgb)
+    }
+
+    @ViewBuilder
+    private func spinner(theme: LuxUITheme) -> some View {
+        let playback = model.viewModel.animationPlayback
+        if let loop = playback.spinner, let resolved = theme.resolved, let drawing = resolved.icons["spinner"] {
+            LuxUIAnimatedSpinner(
+                drawing: LuxUIThemeDrawingView(
+                    drawing: drawing, currentColor: theme.mediaForeground.cgColor ?? CGColor(gray: 1, alpha: 1),
+                    tokens: resolved),
+                animation: playback.spinnerDefinition(
+                    in: model.viewModel.animationDefinitions, reduceMotion: theme.context.motion == .reduced),
+                side: theme.targetMinimum)
+            .frame(width: theme.targetMinimum, height: theme.targetMinimum)
+            .id(loop.slot)
+        } else {
+            ProgressView()
+                .progressViewStyle(.circular)
+                .tint(theme.mediaForeground)
+        }
     }
 
     private func mirrorFocus() {
