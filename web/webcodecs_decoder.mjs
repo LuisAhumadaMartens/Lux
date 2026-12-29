@@ -341,7 +341,11 @@ export class CodecController {
     if (this.#state === "configured") {
       const number = this.#configuration;
       if (this.#pcm !== null) {
-        this.#defer(number, (sink) => sink.flushed(number));
+        this.#state = "flushing";
+        this.#defer(number, (sink) => {
+          this.#state = "configured";
+          sink.flushed(number);
+        });
       } else {
         this.#startFlush(number);
       }

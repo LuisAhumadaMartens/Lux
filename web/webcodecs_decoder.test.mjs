@@ -677,6 +677,8 @@ test("canonical PCM delivers planar samples without the WebCodecs API", async ()
     assert.equal(controller.decodeQueueSize, 1);
     data.fill(0xff);
     controller.flush();
+    assert.equal(controller.decode({ timestampUs: 2000, data }), DecodeStatus.failedPrecondition);
+    controller.flush();
     await settle();
     assert.deepEqual(sink.events, [
       ["configured", configuration],
