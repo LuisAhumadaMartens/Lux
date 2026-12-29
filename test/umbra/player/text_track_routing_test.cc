@@ -19,6 +19,8 @@
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/stream_info.h"
+#include "umbra/base/error_catalogue.h"
+#include "umbra/base/error_detail.h"
 #include "umbra/observability/category.h"
 #include "umbra/observability/log.h"
 #include "umbra/player/text_limits.h"
