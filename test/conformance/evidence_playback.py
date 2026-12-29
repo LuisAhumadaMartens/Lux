@@ -256,6 +256,8 @@ def run_player(command, output, timeout, *, audio_capture=None):
                        "SDL_AUDIO_FORMAT": "F32LE",
                        "SDL_AUDIO_FREQUENCY": str(rules_audio_switch.SAMPLE_RATE),
                        "SDL_AUDIO_DEVICE_SAMPLE_FRAMES": str(rules_audio_switch.DEVICE_FRAMES)}
+    if sys.platform == "darwin":
+        command = ["/usr/sbin/taskpolicy", "-a", "-l", "0", "-t", "0", *command]
     with open(output, "wb") as sink:
         try:
             result = subprocess.run(
@@ -265,6 +267,11 @@ def run_player(command, output, timeout, *, audio_capture=None):
             return f"lux-cli did not finish within {timeout} seconds"
         except OSError as error:
             raise HarnessError(f"lux-cli cannot be started: {error}") from error
+    if sys.platform == "darwin" and result.returncode == os.EX_NOINPUT:
+        with open(output, "rb") as console:
+            diagnostic = console.readline(512).decode("utf-8", errors="replace").strip()
+        if diagnostic.startswith("taskpolicy: posix_spawn:"):
+            raise HarnessError(f"lux-cli cannot be started: {diagnostic}")
     if result.returncode != 0:
         return describe_exit(result.returncode)
     if audio_capture is not None:

@@ -310,3 +310,18 @@ export function exportOverrides(sources, catalog, edits) {
     unifiedDiff(`${tokenDirectory}/${name}`, sources[key], updated[key])).join("");
   return { files: output, patch, changes };
 }
+
+export function themeFolder(source, overrides, id) {
+  const encoder = new TextEncoder();
+  const manifest = JSON.parse(new TextDecoder().decode(source.get("theme.json")));
+  manifest.id = id;
+  manifest.name = "Playground theme";
+  manifest.version = "0.1.0";
+  manifest.description = "A theme created in the Lux token playground from Classic.";
+  const folder = new Map(source);
+  folder.set("theme.json", encoder.encode(JSON.stringify(manifest, null, 2) + "\n"));
+  for (const { name, text } of overrides.files) {
+    folder.set(`tokens/${name}`, encoder.encode(text));
+  }
+  return folder;
+}

@@ -60,6 +60,11 @@ PARSER_PERF_PREFIXES = (
     "cmake/", "errors/", "penumbra/interface/", "penumbra/protocol/", "settings/schema/",
     "test/umbra/demux/", "test/umbra/manifest/", "test/umbra/text/", "test/umbra/theme/",
     "themes/", "umbra/")
+SWITCH_REPLAY_FILES = frozenset({
+    "test/conformance/CMakeLists.txt", "test/conformance/evidence_playback.py", "test/conformance/manifest.yaml",
+    "test/conformance/generators/stamped.sh", "test/conformance/scenarios/switch-at-every-boundary-ladder.json",
+    "penumbra/desktop/video/headless_video_sink.cc", "penumbra/desktop/audio/paced_audio_sink.cc",
+})
 GCC_FILES = frozenset({".github/workflows/ci.yml", "CMakePresets.json", "vcpkg.json"})
 GCC_PREFIXES = ("cmake/", "penumbra/desktop/video/shaders/")
 GCC_SUFFIXES = (".cc", ".cc.in", ".h", ".h.in", ".inc", ".mm", ".m", "CMakeLists.txt")
@@ -168,6 +173,7 @@ def main():
     files = changed_files()
     ambient_fill = not files or not AMBIENT_FILL_FILES.isdisjoint(files)
     theme_animation = not THEME_ANIMATION_FILES.isdisjoint(files or ())
+    switch_replay = not SWITCH_REPLAY_FILES.isdisjoint(files or ())
     desktop_pressure = any(is_desktop_pressure_input(path) for path in files or [])
     windows_freetype = any(path.startswith("cmake/ports/freetype/") for path in files or [])
     if os.environ.get("EVENT") == "push":
@@ -189,12 +195,18 @@ def main():
                             "tools/site/scripts/player-element-theme.browser.test.mjs",
                             "tools/site/scripts/glass-surface.browser.test.mjs",
                             "tools/site/scripts/player-element-theme-a11y.browser.test.mjs",
+                            "tools/site/scripts/player-element-theme-golden.browser.test.mjs",
+                            "tools/site/scripts/block-font.mjs",
+                            "tools/site/scripts/fake-media-player.mjs",
+                            "tools/site/scripts/fake-ui.mjs",
+                            "test/fixtures/themes/golden_state.json",
                             "tools/site/scripts/mse-browser-fixture.mjs",
                             "tools/site/scripts/mse-playback.browser.test.mjs",
                             "tools/site/scripts/mse-seek-fault.browser.test.mjs",
                             "tools/site/scripts/mse-seek-switch.browser.test.mjs"}
                    or path == "tools/av_sync/av_sync.py"
-                   or path.startswith(("test/fixtures/web/hls_two_heights/",
+                   or path.startswith(("test/web/theme_golden/", "themes/",
+                                       "test/fixtures/web/hls_two_heights/",
                                        "test/fixtures/web/dash_seek/",
                                        "test/fixtures/web/av_sync/"))
                    or (not is_docs_only(path) or path.startswith(("tools/site/scripts/wasm-loader",
@@ -207,7 +219,7 @@ def main():
                    (path in {"CMakeLists.txt", "CMakePresets.json", "vcpkg.json",
                              ".github/workflows/ci.yml"}
                     or path.startswith(("cmake/", "settings/schema/", "test/wasm/", "tools/wasm/",
-                                        "test/umbra/",
+                                        "test/umbra/", "test/api_conformance/traces/", "test/conformance_driver/",
                                         "test/penumbra_conformance/",
                                         "tools/site/scripts/port-conformance",
                                         "tools/web/", "web/", "tools/site/scripts/wasm-loader",
@@ -221,7 +233,7 @@ def main():
         av_sync = any(is_av_sync_input(path) for path in files)
         shaders = any(is_shader_input(path) for path in files)
         parser_perf = any(is_parser_perf_input(path) for path in files)
-        gcc = desktop_pressure or any(is_gcc_input(path) for path in files)
+        gcc = desktop_pressure or switch_replay or any(is_gcc_input(path) for path in files)
         reason = (f"{len(code)} of {len(files)} changed files need the C++ matrix"
                   if cxx else f"all {len(files)} changed files are documentation")
         reason += ("; design-token outputs are checked" if tokens
@@ -241,6 +253,7 @@ def main():
     print(f"shaders={'true' if shaders else 'false'}")
     print(f"parser_perf={'true' if parser_perf else 'false'}")
     print(f"gcc={'true' if gcc else 'false'}")
+    print(f"switch_replay={'true' if switch_replay else 'false'}")
     print(f"desktop_pressure={'true' if desktop_pressure else 'false'}")
     print(f"windows_freetype={'true' if windows_freetype else 'false'}")
     summary = os.environ.get("GITHUB_STEP_SUMMARY")

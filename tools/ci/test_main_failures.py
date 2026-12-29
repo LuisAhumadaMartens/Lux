@@ -87,7 +87,7 @@ class KnownMainFailureTest(unittest.TestCase):
         for name in ("licence", "conformance-remote", "format", "tokens",
                      "tokens_swift", "tokens_validate", "themes_official", "prose",
                      "site", "shaders", "parser-instructions", "tidy", "build",
-                     "sanitizers", "fuzz", "windows", "av_sync", "cpp-reference",
+                     "sanitizers", "scheduled-playback", "fuzz", "windows", "av_sync", "cpp-reference",
                      "gcc-pull-request", "macos-pull-request"):
             needs[name] = {"result": "skipped"}
         needs["wasm"] = {"result": wasm}
