@@ -48,6 +48,7 @@
 #include "penumbra/reference_player/audio_converter_provider.h"
 #include "penumbra/reference_player/frame_stamp.h"
 #include "penumbra/reference_player/player.h"
+#include "penumbra/reference_player/portable_audio_converter.h"
 #include "penumbra/reference_player/presentation_controller.h"
 #include "penumbra_conformance/control_runner_adapter.h"
 #include "umbra/base/task_runner.h"
@@ -181,7 +182,8 @@ class SyntheticDecoder final : public Decoder {
                    std::shared_ptr<ControlTaskRunner> control, bool stamped,
                    std::shared_ptr<LiveFrames> live = nullptr,
                    TimeDelta frame_duration = TimeDelta::FromMilliseconds(33),
-                   size_t held_outputs = 0)
+                   size_t held_outputs = 0,
+                   int32_t audio_frames = kAudioFramesPerSample)
       : stream_(std::move(stream)),
         ticket_(ticket),
         callbacks_(std::move(callbacks)),
@@ -189,7 +191,8 @@ class SyntheticDecoder final : public Decoder {
         stamped_(stamped),
         live_(std::move(live)),
         frame_duration_(frame_duration),
-        held_outputs_(held_outputs) {
+        held_outputs_(held_outputs),
+        audio_frames_(audio_frames) {
     Request();
   }
 
@@ -216,7 +219,7 @@ class SyntheticDecoder final : public Decoder {
         }
         DecodedAudioBuffer buffer;
         buffer.presentation_time = *time;
-        buffer.frame_count = kAudioFramesPerSample;
+        buffer.frame_count = audio_frames_;
         buffer.sample_rate = 48000;
         buffer.channel_count = 2;
         buffer.format = SampleFormat::kF32;
@@ -377,6 +380,7 @@ class SyntheticDecoder final : public Decoder {
   std::shared_ptr<LiveFrames> live_;
   TimeDelta frame_duration_;
   size_t held_outputs_;
+  int32_t audio_frames_;
   std::deque<DecodedVideoFrame> held_;
 };
 
@@ -451,7 +455,8 @@ class SyntheticPort final : public Port,
     ++decoders_created;
     return std::unique_ptr<Decoder>(new SyntheticDecoder(
         std::move(config), ticket, std::move(callbacks), control_,
-        stamped_frames, live_frames, video_frame_duration, held_video_outputs));
+        stamped_frames, live_frames, video_frame_duration, held_video_outputs,
+        audio_frames_per_sample));
   }
   absl::StatusOr<std::unique_ptr<VideoSink>> CreateVideoSink(
       OutputMode mode) override {
@@ -479,6 +484,13 @@ class SyntheticPort final : public Port,
   }
   absl::StatusOr<ConvertedAudioBlock> ConvertAudioBlock(
       const StreamConfig& stream, const DecodedAudioBuffer& buffer) override {
+    if (portable_audio != nullptr) {
+      const std::vector<float> tone(
+          static_cast<size_t>(buffer.frame_count) * 2U, 0.25F);
+      DecodedAudioBuffer filled = buffer;
+      filled.planes.at(0) = reinterpret_cast<const uint8_t*>(tone.data());
+      return portable_audio->ConvertAudioBlock(stream, filled);
+    }
     if (!hold_back_audio) {
       return ReferenceAudioConverterProvider::ConvertAudioBlock(stream, buffer);
     }
@@ -505,8 +517,9 @@ class SyntheticPort final : public Port,
   }
   absl::StatusOr<ConvertedAudioBlock> DrainAudio(const StreamConfig& stream,
                                                  AudioDrainMode mode) override {
-    static_cast<void>(stream);
-    static_cast<void>(mode);
+    if (portable_audio != nullptr) {
+      return portable_audio->DrainAudio(stream, mode);
+    }
     ConvertedAudioBlock block = held_audio.value_or(
         ConvertedAudioBlock{.samples = {},
                             .content_start = MediaTime::Unknown(),
@@ -520,7 +533,8 @@ class SyntheticPort final : public Port,
   }
   absl::Status SetAudioRate(double rate) override {
     audio_rate = rate;
-    return absl::OkStatus();
+    return portable_audio != nullptr ? portable_audio->SetAudioRate(rate)
+                                     : absl::OkStatus();
   }
   absl::Status SetAudioDisplayResampleRatio(double ratio) override {
     display_resample_ratios.push_back(ratio);
@@ -595,6 +609,8 @@ class SyntheticPort final : public Port,
   double audio_rate = 1.0;
   std::optional<TimeDelta> truncation_guard;
   size_t held_video_outputs = 0;
+  int32_t audio_frames_per_sample = kAudioFramesPerSample;
+  std::unique_ptr<PortableAudioConverterProvider> portable_audio;
   size_t decoders_created = 0;
   TimeDelta latency = TimeDelta::FromMilliseconds(25);
 
@@ -1486,6 +1502,52 @@ TEST_F(ReferenceAudioPlayerTest, FillsAGapInTheAudioTimestampsWithSilence) {
   EXPECT_TRUE(AllEqual(left, 14400, left.size(), 0.25F));
   Stop();
 }
+TEST_F(ReferenceAudioPlayerTest, APeriodOverlapIsTrimmedWholeWhileCatchingUp) {
+  constexpr int32_t kBufferFrames = 1024;
+  constexpr int kPeriodBuffers = 16;
+  port_.audio_frames_per_sample = kBufferFrames;
+  port_.portable_audio = std::make_unique<PortableAudioConverterProvider>();
+  auto recorder = std::make_shared<CollectingRecorder>();
+  evidence_ = recorder;
+  Create(1.03);
+  const auto write = [this](int64_t buffer) {
+    EncodedSample sample;
+    const std::array<uint8_t, 3> bytes{1, 2, 3};
+    sample.track_id = kAudioTrack;
+    sample.data = SharedBytes::Copy(bytes);
+    sample.pts = {.value = buffer * kBufferFrames,
+                  .time_base = Rational::Of(1, 48000)};
+    sample.key_frame = true;
+    Run([&] {
+      EXPECT_TRUE(
+          player_->WriteSamples(kTicket, kAudioTrack, {&sample, 1}).ok());
+    });
+  };
+  for (int buffer = 0; buffer < kPeriodBuffers; ++buffer) {
+    write(buffer);
+  }
+  for (int buffer = kPeriodBuffers - 1; buffer < 2 * kPeriodBuffers; ++buffer) {
+    write(buffer);
+  }
+  while (ReadFrames(960) == 960U) {
+  }
+  const std::vector<EvidenceRecord> rendered =
+      recorder->Of({EvidenceKind::kAudioRendered});
+  ASSERT_GE(rendered.size(), 2U);
+  for (size_t index = 1; index < rendered.size(); ++index) {
+    const EvidenceRecord& previous = rendered[index - 1];
+    EXPECT_NEAR(
+        static_cast<double>(rendered[index].media_time_us),
+        static_cast<double>(previous.media_time_us + previous.duration_us),
+        50.0)
+        << "record " << index;
+  }
+  const EvidenceRecord& last = rendered.back();
+  EXPECT_GT(last.media_time_us + last.duration_us,
+            int64_t{kPeriodBuffers} * kBufferFrames * 1'000'000 / 48000);
+  Stop();
+}
+
 TEST_F(ReferenceAudioPlayerTest, ContiguousAudioIsNotPadded) {
   Create();
   WriteAudio(0, 2);
