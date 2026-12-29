@@ -188,7 +188,10 @@ PUBLIC_TYPES = {
     "VideoTrackKind": (["LuxVideoTrackKind"], "Bound."),
 }
 
-HTTP_EXCLUSION = "Excluded until Android networking supplies the HTTP transport (#189)."
+HTTP_EXCLUSION = (
+    "Excluded while the host HTTP transport callbacks have no JNI binding (#182). "
+    "The Android port carries requests on its own transport."
+)
 C_API_EXCLUSIONS = {
     "lux_http_request_fail": HTTP_EXCLUSION,
     "lux_http_request_finish": HTTP_EXCLUSION,

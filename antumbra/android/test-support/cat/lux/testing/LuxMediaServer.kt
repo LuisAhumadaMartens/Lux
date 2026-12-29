@@ -6,10 +6,22 @@ import java.io.OutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
-internal class LuxMediaServer(private val files: Map<String, ByteArray>) : AutoCloseable {
+internal class LuxMediaServer @JvmOverloads constructor(
+    private val files: Map<String, ByteArray>,
+    private val stallFirstGetOf: String? = null,
+) : AutoCloseable {
     private val socket = ServerSocket(0, BACKLOG, InetAddress.getByName(HOST))
+    private val stalled = CountDownLatch(1)
+    private val closing = CountDownLatch(1)
+    private val stalledPathGets = AtomicInteger()
+
+    val stalledPathGetCount: Int
+        get() = stalledPathGets.get()
 
     init {
         thread(isDaemon = true, name = "lux-media-server") {
@@ -26,7 +38,11 @@ internal class LuxMediaServer(private val files: Map<String, ByteArray>) : AutoC
 
     fun url(path: String): String = "http://$HOST:${socket.localPort}$path"
 
+    fun awaitStalledResponse(timeoutMillis: Long): Boolean =
+        stalled.await(timeoutMillis, TimeUnit.MILLISECONDS)
+
     override fun close() {
+        closing.countDown()
         socket.close()
     }
 
@@ -65,6 +81,7 @@ internal class LuxMediaServer(private val files: Map<String, ByteArray>) : AutoC
         var status = "200 OK"
         val type = when {
             start[1].endsWith(".m3u8") -> "application/vnd.apple.mpegurl"
+            start[1].endsWith(".mpd") -> "application/dash+xml"
             start[1].endsWith(".vtt") -> "text/vtt"
             else -> "video/mp4"
         }
@@ -80,9 +97,17 @@ internal class LuxMediaServer(private val files: Map<String, ByteArray>) : AutoC
             headers.add("Content-Range: bytes $first-$last/${body.size}")
         }
         response.head(status, last - first + 1, headers)
-        if (start[0] != "HEAD") {
-            response.write(body, first, last - first + 1)
+        if (start[0] == "HEAD") {
+            return
         }
+        if (start[0] == "GET" && start[1] == stallFirstGetOf &&
+            stalledPathGets.incrementAndGet() == 1
+        ) {
+            stalled.countDown()
+            closing.await()
+            return
+        }
+        response.write(body, first, last - first + 1)
         response.flush()
     }
 
