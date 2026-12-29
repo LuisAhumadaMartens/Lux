@@ -65,8 +65,8 @@ function unsupported(message) {
 
 export class PresentationController {
   #host;
-  #frame;
-  #frameLabelledBy;
+  #dialog;
+  #setPseudoLayout;
   #video;
   #canvas;
   #document;
@@ -102,13 +102,13 @@ export class PresentationController {
   #listeners = [];
 
   constructor({
-    host, frame, frameLabelledBy = null, video, canvas = null, setting, adActive, videoVisible, requestElement, report, emit, intent,
+    host, dialog, setPseudoLayout, video, canvas = null, setting, adActive, videoVisible, requestElement, report, emit, intent,
     hint, phone = () => false,
     document: doc = globalThis.document, window: win = globalThis.window,
   }) {
     this.#host = host;
-    this.#frame = frame;
-    this.#frameLabelledBy = frameLabelledBy;
+    this.#dialog = dialog;
+    this.#setPseudoLayout = setPseudoLayout;
     this.#video = video;
     this.#canvas = canvas;
     this.#document = doc;
@@ -136,7 +136,7 @@ export class PresentationController {
     this.#listen(doc, "fullscreenchange", () => this.#onChange());
     this.#listen(doc, "webkitfullscreenchange", () => this.#onChange());
     this.#listen(doc, "visibilitychange", () => this.#onVisibility());
-    this.#listen(this.#frame, "close", () => this.#onFrameClose());
+    this.#listen(this.#dialog, "close", () => this.#onDialogClose());
     this.#listen(video, "enterpictureinpicture", () => this.#onPictureInPicture(true));
     this.#listen(video, "leavepictureinpicture", () => this.#onPictureInPicture(false));
     this.#listen(video, "webkitbeginfullscreen", () => this.#onNativeVideo(true));
@@ -249,7 +249,7 @@ export class PresentationController {
       try {
         this.#video.webkitEnterFullscreen();
       } catch (error) {
-        if (!this.#phone() || typeof this.#frame.showModal !== "function") {
+        if (!this.#phone() || typeof this.#dialog.showModal !== "function") {
           throw error;
         }
         mode = FullscreenMode.PSEUDO;
@@ -270,7 +270,8 @@ export class PresentationController {
     const token = this.#begin();
     const pseudo = this.#pseudo;
     if (pseudo) {
-      this.#frame.close();
+      this.#leavePseudo();
+      this.#notifyHostFullscreenChange();
     }
     if (this.#nativeVideo) {
       this.#video.webkitExitFullscreen?.();
@@ -327,7 +328,7 @@ export class PresentationController {
     return resolveFullscreenMode({
       preference: this.#setting("ui.fullscreen.mode"),
       element: allowElement && element,
-      pseudo: typeof this.#frame.showModal === "function",
+      pseudo: typeof this.#dialog.showModal === "function",
       phone: this.#phone(),
       nativeVideo: typeof video.webkitEnterFullscreen === "function",
       videoPresentable: this.#videoVisible() && video.webkitSupportsFullscreen !== false,
@@ -561,7 +562,7 @@ export class PresentationController {
 
   #restoreContentFullscreen() {
     this.#adHandoff = null;
-    if (this.#pictureInPicture || !this.#frame.open || !this.#pseudo || this.#resolve() !== FullscreenMode.NATIVE_VIDEO) {
+    if (this.#pictureInPicture || !this.#dialog.open || !this.#pseudo || this.#resolve() !== FullscreenMode.NATIVE_VIDEO) {
       return;
     }
     this.#adHandoff = "restoring-native";
@@ -579,7 +580,7 @@ export class PresentationController {
     this.#nativeVideo = entered;
     if (entered) {
       if (this.#adHandoff === "cancelled-restore"
-          || (this.#adHandoff === "restoring-native" && (!this.#frame.open || this.#pictureInPicture))) {
+          || (this.#adHandoff === "restoring-native" && (!this.#dialog.open || this.#pictureInPicture))) {
         this.#adHandoff = null;
         this.#tryExitNative();
       } else if (this.#adActive()) {
@@ -609,8 +610,8 @@ export class PresentationController {
     }
   }
 
-  #onFrameClose() {
-    if (!this.#pseudo || this.#frame.open) {
+  #onDialogClose() {
+    if (!this.#pseudo || this.#dialog.open) {
       return;
     }
     this.#cancelAdHandoff();
@@ -632,7 +633,6 @@ export class PresentationController {
   }
 
   #enterPseudo() {
-    const frame = this.#frame;
     const { style } = this.#document.documentElement;
     const lock = [
       ["overflow-x", "hidden"],
@@ -646,16 +646,11 @@ export class PresentationController {
     for (const [property, value] of lock) {
       style.setProperty(property, value, "important");
     }
-    frame.setAttribute("data-fullscreen", FullscreenMode.PSEUDO);
-    frame.setAttribute("role", "dialog");
-    frame.setAttribute("aria-modal", "true");
-    if (this.#frameLabelledBy !== null) {
-      frame.setAttribute("aria-labelledby", this.#frameLabelledBy);
-    }
+    this.#setPseudoLayout(true);
     try {
-      frame.showModal();
+      this.#dialog.showModal();
     } catch (error) {
-      this.#restoreFrame();
+      this.#restoreInlineLayout();
       throw error;
     }
     this.#pseudo = true;
@@ -668,20 +663,16 @@ export class PresentationController {
       return;
     }
     this.#pseudo = false;
-    if (this.#frame.open) {
-      this.#frame.close();
+    if (this.#dialog.open) {
+      this.#dialog.close();
     }
-    this.#restoreFrame();
+    this.#restoreInlineLayout();
     this.#unlockOrientation();
     this.#unwatchOrientation();
   }
 
-  #restoreFrame() {
-    const frame = this.#frame;
-    frame.removeAttribute("data-fullscreen");
-    frame.setAttribute("role", "presentation");
-    frame.removeAttribute("aria-modal");
-    frame.removeAttribute("aria-labelledby");
+  #restoreInlineLayout() {
+    this.#setPseudoLayout(false);
     const saved = this.#scrollRestore;
     this.#scrollRestore = null;
     if (saved !== null) {
@@ -800,7 +791,7 @@ export class PresentationController {
       if (token !== this.#transition) {
         return;
       }
-      const box = (this.#pseudo ? this.#frame : this.#host).getBoundingClientRect();
+      const box = (this.#pseudo ? this.#dialog : this.#host).getBoundingClientRect();
       this.#emit("presentationresize", {
         presentation: this.presentation,
         fullscreenMode: this.fullscreen ? this.fullscreenMode : null,
