@@ -2809,4 +2809,18 @@ absl::Status SetHlsPresentationTypeFromMediaPlaylists(
   return absl::OkStatus();
 }
 
+absl::StatusOr<std::shared_ptr<const SegmentIndex>> ParseHlsMediaPlaylistIndex(
+    std::string_view input, std::string_view url) {
+  auto playlist = ParseHlsMediaPlaylist(input, {.base_uri = std::string(url),
+                                                .query_parameters = {},
+                                                .imported_variables = {},
+                                                .strict = false,
+                                                .interstitial_asset = false,
+                                                .warning_sink = {}});
+  if (!playlist.ok()) {
+    return playlist.status();
+  }
+  return std::move(playlist->index);
+}
+
 }

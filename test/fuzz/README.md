@@ -13,7 +13,7 @@ libFuzzer executable that CI runs with a fixed budget on every C++ pull request.
 | `timestamp_token_fuzzer` | RFC 3161 timestamp responses, CMS tokens and encapsulated timestamp information |
 | `clear_key_fuzzer` | The [ClearKey backend](../../docs/architecture/clear-key.md): `keyids` and `cenc` init data, JWK-set licences, and CENC `cenc` and `cbcs` sample layouts with arbitrary IVs, subsamples and patterns decrypted in place |
 | `license_response_fuzzer` | [Licence server](../../docs/architecture/drm-licence-exchange.md) responses and requests: the JSON path that unwraps a base64 licence, with arbitrary paths, nesting, escapes and byte order marks, checked against `ReadJsonString` and the base64 decode; the configured licence request headers and the `Retry-After` value read from them; and the request body template |
-| `codec_config_fuzzer` | Every [codec configuration parser](../../docs/architecture/codec-config.md): `avcC`, SPS, `hvcC`, VPS, `vpcC`, `av1C`, AV1 sequence headers, `AudioSpecificConfig`, `OpusHead`, `dOps`, `dac3`, `dec3`, FLAC, Annex B conversion, emulation-prevention removal and codec strings, checked for round trips and for the error codes |
+| `codec_config_fuzzer` | Every [codec configuration parser](../../docs/architecture/codec-config.md): `avcC`, SPS, `hvcC`, VPS, `vpcC`, `av1C`, AV1 sequence headers, `AudioSpecificConfig`, `OpusHead`, `dOps`, `dac3`, `dec3`, FLAC, ALAC, PCM layout conversion, Annex B conversion, emulation-prevention removal and codec strings, checked for round trips and for the error codes |
 | `picture_guard_fuzzer` | The [picture guard](../../docs/architecture/ffmpeg-decoders.md#picture-guard) in front of the desktop decoders: Annex B and length-prefixed H.264 and HEVC samples, `avcC` and `hvcC` records and AV1 OBUs. Whatever it lets through must split again as Annex B, pass the guard unchanged, hold no start code inside a NAL unit, no HEVC enhancement layer and no SPS that is unreadable or above the limit |
 | `mp4_demuxer_fuzzer` | The [ISO-BMFF demuxer](../../docs/architecture/demuxers.md): progressive and fragmented MP4 files run through `Mp4Demuxer` to the end, followed by seek operations decoded from the fuzz input |
 | `mp4_protection_fuzzer` | The CENC and PIFF protection boxes on their own: `pssh`, `sinf`, `seig` sample groups, `senc` with its entries turned into `EncryptionInfo`, `saiz`, `saio`, auxiliary sample information, and the `pssh` and PlayReady Object readers used for manifests. Seeds are boxes from the Shaka Packager fixtures, plus hand-built PIFF `senc` and PlayReady Object examples |
@@ -356,15 +356,17 @@ the desktop caption fonts, which need SDL3, FreeType and HarfBuzz, and the SRT s
 
 ## Continuous fuzzing
 
-The [Continuous fuzzing workflow](../../.github/workflows/fuzz-continuous.yml) builds the `fuzz` preset and runs
+The [Continuous fuzzing workflow](../../.github/workflows/fuzz-continuous.yml) is a tier 3 check: it never runs on a
+pull request or a push, so a failure does not block a merge. Pull requests into `main` run the shorter libFuzzer smoke
+job in CI instead. The workflow builds the `fuzz` preset and runs
 [`tools/ci/fuzz_batch.py`](../../tools/ci/fuzz_batch.py) against a corpus kept in the GitHub Actions cache. It does not
 use ClusterFuzzLite, whose container build cannot be rehearsed without Docker; the batch runner reuses the verified
 Linux Clang build instead.
 
 | Trigger | Targets | Time for each target | Effect |
 |---------|---------|----------------------|--------|
-| Pull request or push to `main` that touches parser, fuzz or workflow paths | Targets whose parser modules the change touches, and every target when the harness changes | 120 s | A crash, leak, timeout or out-of-memory fails the job and uploads the reproducer as an artefact |
-| Daily schedule, or manual dispatch | Every target, or the ones named in the dispatch input | 600 s, or the dispatch input | Merges new inputs into the cached corpus, prunes it, reports coverage for each parser module and opens an issue for each new finding |
+| Daily schedule | Every target | 600 s | Merges new inputs into the cached corpus, prunes it, reports coverage for each parser module and opens an issue for each new finding |
+| Manual dispatch, including the [release checks](../../docs/process.md#branches-and-tiers) | Every target, or the ones named in the dispatch input | 600 s, or the dispatch input | Fuzzes and reports as the schedule does; only a run on `main` saves the corpus |
 
 The time for each target is an initial value to calibrate against the runner cost. The job summary lists the executions
 and corpus size of every target and a coverage table: for each parser module, how many of its files the run reached and
@@ -376,10 +378,9 @@ them. Modules with a `fuzz_build_gap` are listed as known gaps instead of failin
 
 [`test/fuzz/seeded`](seeded/proofs.json) holds patches that plant a known bug in a parser, each with the target that must
 find it. [`tools/ci/fuzz_seeded_proof.py`](../../tools/ci/fuzz_seeded_proof.py) applies each patch, selects targets
-from the patched files exactly as a pull request run does, rebuilds them, fuzzes for 120 s from an empty corpus and then
+from the patched files exactly as code-change selection does, rebuilds them, fuzzes for 120 s from an empty corpus and then
 reverts the patch. The job fails when the selection misses the target or the run does not report the expected finding.
-The proof runs on the daily schedule, on manual dispatch and on any change to the paths in
-[`fuzz_seeded_paths.txt`](../../tools/ci/fuzz_seeded_paths.txt). A seeded patch must not need more than a few seconds of
+The proof runs on every run of the workflow. A seeded patch must not need more than a few seconds of
 fuzzing, so that a pass shows that code-change selection and reporting work rather than depending on luck.
 
 `findings.json` gives each finding a `stage`: `fuzz` when libFuzzer reported it while fuzzing, and `prune` when the

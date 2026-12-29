@@ -13,6 +13,7 @@
 #include <variant>
 
 #include "antumbra/apps/lux-cli/task_queue.h"
+#include "gpu_test_environment.h"
 #include "lux/desktop_ui/desktop_window.h"
 #include "lux/desktop_ui/desktop_window_access.h"
 #include "lux/desktop_ui/draw_list.h"
@@ -33,6 +34,9 @@ TEST(DashStppWindowConformance, PlaysAuthoredCaptionsAtTheirMediaTimes) {
   const char* const source = SDL_getenv("LUX_DASH_STPP_TEST_URL");
   if (source == nullptr) {
     GTEST_SKIP() << "Run through the DASH stpp conformance test";
+  }
+  if (!penumbra::desktop::testing::TestWindowsAllowed()) {
+    GTEST_SKIP() << penumbra::desktop::testing::kNativeWindowsSkipMessage;
   }
 
   cli::TaskQueue queue;

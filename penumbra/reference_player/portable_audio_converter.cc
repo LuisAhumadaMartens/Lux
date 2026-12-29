@@ -232,6 +232,10 @@ PortableAudioConverterProvider::ConvertAudioBlock(
     if (!status.ok()) {
       return status;
     }
+    status = (*converter)->SetDisplayResampleRatio(display_resample_ratio_);
+    if (!status.ok()) {
+      return status;
+    }
     found =
         converters_.emplace(stream.info.track_id, std::move(*converter)).first;
   }
@@ -275,6 +279,22 @@ absl::Status PortableAudioConverterProvider::SetAudioRate(double rate) {
   for (auto& [track_id, converter] : converters_) {
     static_cast<void>(track_id);
     auto status = converter->SetTimeStretchRatio(rate);
+    if (!status.ok()) {
+      return status;
+    }
+  }
+  return absl::OkStatus();
+}
+
+absl::Status PortableAudioConverterProvider::SetAudioDisplayResampleRatio(
+    double ratio) {
+  if (!std::isfinite(ratio) || ratio <= 0.0) {
+    return absl::InvalidArgumentError("Display resample ratio is invalid");
+  }
+  display_resample_ratio_ = ratio;
+  for (auto& [track_id, converter] : converters_) {
+    static_cast<void>(track_id);
+    auto status = converter->SetDisplayResampleRatio(ratio);
     if (!status.ok()) {
       return status;
     }
