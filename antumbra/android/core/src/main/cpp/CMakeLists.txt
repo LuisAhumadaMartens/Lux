@@ -9,7 +9,8 @@ add_library(lux_android_jni SHARED
   ad_time_mapping_bindings.cc
   signal_bindings.cc
   ui_bindings.cc
-  theme_bindings.cc)
+  theme_bindings.cc
+  http_transport_bindings.cc)
 set_target_properties(lux_android_jni PROPERTIES
   OUTPUT_NAME lux
   CXX_VISIBILITY_PRESET hidden

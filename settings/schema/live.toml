@@ -69,14 +69,14 @@ description = "Upper catch-up rate as a percentage of normal speed. ADR-0046 set
 [[settings]]
 key = "live.low_latency.enabled"
 type = "boolean"
-default = false
+default = true
 unit = ""
 platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
 audience = "integrator"
 stability = "experimental"
 apply = "next_load"
 since = "0.1.0"
-description = "Whether low-latency mode may be used when the server profile qualifies. The provisional default is off; incomplete profiles fall back to standard latency."
+description = "Whether low-latency mode may be used when the manifest qualifies. When false, HLS and DASH presentations play at standard latency whatever hls.ll.enabled and dash.ll.enabled say. When true, each protocol also needs its own key. Incomplete server profiles fall back to standard latency. The default is true."
 
 [[settings]]
 key = "live.dvr.enabled"

@@ -5,6 +5,7 @@
 
 #include "absl/time/time.h"
 #include "penumbra/interface/media_time.h"
+#include "umbra/manifest/hls_low_latency.h"
 #include "umbra/manifest/presentation.h"
 #include "umbra/pipeline/live_timeline.h"
 #include "umbra/settings/store.h"
@@ -13,6 +14,12 @@ namespace umbra::pipeline {
 
 [[nodiscard]] LivePolicy ReadLivePolicy(
     const settings::Snapshot& load_settings);
+
+[[nodiscard]] manifest::HlsLowLatencySwitches ReadHlsLowLatencySwitches(
+    const std::optional<settings::Snapshot>& load_settings);
+
+[[nodiscard]] bool DashLowLatencyEnabled(
+    const std::optional<settings::Snapshot>& load_settings);
 
 [[nodiscard]] penumbra::MediaTime HlsLiveWindowEnd(
     const manifest::LiveInfo& live, bool low_latency);

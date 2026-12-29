@@ -387,6 +387,10 @@ void UiDriver::SyncRanges(const PlayerSample& sample) {
     sent_.seekable = sample.seekable;
     Dispatch(EngineEvent{SeekableChanged{.start_us = sample.seekable->start_us,
                                          .end_us = sample.seekable->end_us}});
+    if (sample.paused) {
+      Dispatch(EngineEvent{TimeUpdate{.position_us = sample.position_us,
+                                      .anchor_us = machine_.NowMicros()}});
+    }
   }
   if (sent_.buffered != sample.buffered) {
     sent_.buffered = sample.buffered;
