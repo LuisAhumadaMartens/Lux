@@ -157,6 +157,27 @@ expose this OpenSSL-specific setting. See the [cryptography
 inventory](../architecture/cryptography.md) for platform versions and other
 algorithms.
 
+### Amendment — OkHttp fallback on Android (#185, 2026-12-28)
+
+On Android and Google TV devices without `HttpEngine`, the transport uses OkHttp. This replaces both
+`HttpURLConnection` and the Cronet from Google Play Services step of the chain below, and reverses the rejection of
+OkHttp as a default. `HttpURLConnection` consults any `java.net.CookieHandler` the application installed for its whole
+process, so media requests could carry stored cookies, against the rule in *Cookies and credentials*. There is no
+switch for one connection, and Lux changes no process-wide state. An OkHttp client with no cookie jar keeps the rule.
+The maintainer chose this on 2026-12-27.
+
+The fallback is therefore no longer free in size. The client is limited to HTTP/1.1, as the stack it replaces was,
+and is configured so that it retries only what *Retries inside transports* allows.
+
+OkHttp, Okio, the Kotlin standard library, `androidx.annotation` and `androidx.startup` are Apache-2.0, which
+[ADR-0014](0014-dependency-and-licensing-policy.md) accepts automatically. OkHttp also carries a compiled copy of the
+Mozilla Public Suffix List, which is MPL-2.0 and so needs this recorded review. Lux accepts it because the file is
+data that Lux ships unmodified as part of the upstream artefact, the licence covers only that file, and its source is
+public at [publicsuffix.org](https://publicsuffix.org/list/public_suffix_list.dat). Lux does not read it: it has no
+cookie jar. An application may drop the asset `PublicSuffixDatabase.list` from its package.
+
+OkHttp stays at the newest release that builds against the SDK's compile SDK.
+
 ### Transport interface
 
 The interface joins the Penumbra port contract, next to the other port interfaces in the non-installed

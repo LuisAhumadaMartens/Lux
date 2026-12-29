@@ -17,6 +17,7 @@ on:
       - docs/architecture/android-packaging.md
       - perf/budgets.yaml
       - penumbra/android/**
+      - penumbra/http_stream/**
       - penumbra/interface/**
       - penumbra/protocol/**
       - penumbra/reference_player/**
@@ -24,6 +25,7 @@ on:
       - test/penumbra_android/**
       - test/penumbra_android_capability/**
       - test/penumbra_android_audio/**
+      - test/penumbra_android_port/**
       - test/penumbra_android_video/**
       - test/penumbra_conformance/**
       - test/penumbra_desktop/http_test_server.*

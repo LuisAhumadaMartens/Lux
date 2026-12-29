@@ -76,6 +76,11 @@ the player at `onDestroy`. A rotation destroys an
 activity, so keep a player that must survive it in a `ViewModel` and leave the observer out. `LuxPlayer` is also
 `AutoCloseable`.
 
+## Video
+
+`setVideoSurface` gives the player the `Surface` that it draws into, and `null` takes it away. It may be called
+before or after a source is set. The [Android port](android-port.md) says what the port does with it.
+
 ## System media integration
 
 The media session, audio focus and picture-in-picture are in the optional `:session` module; see
