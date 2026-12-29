@@ -160,14 +160,15 @@ a number.
 
 ### 2.4 Production measurements
 
-These numbers come from the shipped renderers, not from the spikes. Each is the GPU time that ambient fill adds to one
-60 Hz frame: the 95th percentile with ambient fill less the median with solid fill. A new sample is taken about every
-sixth frame, so the 95th percentile covers the frames that sample and composite.
+These numbers come from the shipped renderers. Each is the added GPU time for one 60 Hz frame, calculated by
+subtracting the median with solid fill from the 95th percentile with the effects enabled. Ambient fill samples
+the picture about every sixth frame, so the tail measurement includes the cost of updating the fill.
 
 | Platform and renderer | Device and date | 1080p box | 2160p box |
 |---|---|---|---|
-| macOS desktop, Metal presenter | Apple M5 Max (32-core GPU), macOS 27.2, 2026-12-24 | 0.14 ms | 0.52 ms |
-| Web, WebGL 2 in Chromium 160 on ANGLE Metal | Apple M5 Max (32-core GPU), macOS 27.2, 2026-12-25 | 0.11 ms | 0.15 ms |
+| macOS desktop, Metal ambient fill | Apple M5 Max (32-core GPU), macOS 27.2, 2026-12-24 | 0.14 ms | 0.52 ms |
+| macOS desktop, Metal filtered ambient fill and glass together | Apple M5 Max (32-core GPU), macOS 27.2, 2026-12-28 | 0.233 ms | 0.769 ms |
+| Web, WebGL 2 ambient fill in Chromium 160 on ANGLE Metal | Apple M5 Max (32-core GPU), macOS 27.2, 2026-12-25 | 0.11 ms | 0.15 ms |
 
 `ambient_gpu_benchmark` plays a 12:5 NV12 picture in a 16:9 box at 60 frames per second for ten seconds with each fill
 and reads the GPU start and end times of every presented command buffer. The median frame took 0.10 ms with solid fill
@@ -176,9 +177,12 @@ Mac was running other work, and its load moved the added time as high as 0.34 ms
 within the 1.7 ms budget. The two sizes are budgets in `perf/budgets.yaml`; see
 [performance budgets](../architecture/performance-budgets.md#ambient-fill-gpu-time).
 
-The measurement covers the pass as the presenter draws it today, into an offscreen target. It does not cover filter
-stacks or blur, which the desktop presenters do not draw yet, a glass backdrop, the system compositor or power. Measure
-again when the presenter starts to draw any of them.
+The combined case runs the same Metal presenter with a dock that overlaps the picture and the lower letterbox.
+The fill and the dock each request a 25% blur and eight colour operations. After discarding 30 settling frames from
+each of five runs with each fill, the solid median and combined tail were 0.099 ms and 0.331 ms at 1080p, and
+0.309 ms and 1.079 ms at 2160p. The system compositor and power remain open measurements. Both sizes meet the
+1.7 ms joint budget in
+[ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md).
 
 The web row comes from `node scripts/ambient-fill-cadence.mjs`, run in `tools/site`. It plays a 12:5 picture at
 60 frames per second through `web/ambient_fill.mjs` for ten seconds and puts a WebGL timer query around the
