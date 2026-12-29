@@ -20,6 +20,7 @@ const playwright = process.env.LUX_PLAYWRIGHT_PATH
   : await import("playwright");
 
 const repositoryRoot = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
+const vp8VorbisFixture = resolve(repositoryRoot, "test/umbra/demux/fixtures/webm_vp8_vorbis.webm");
 const bindingsDirectory = resolve(repositoryRoot, process.env.LUX_WASM_BINDINGS_DIR ?? "build/wasm-release/web");
 const threadedBindingsDirectory = resolve(repositoryRoot,
   process.env.LUX_WASM_THREADED_BINDINGS_DIR ?? "build/wasm-threaded/web");
@@ -84,7 +85,7 @@ const routes = [
   ["/progressive/", resolve(repositoryRoot, "test/fixtures/web/progressive")],
   ["/av1.mp4", resolve(repositoryRoot, "test/fixtures/decode/av1_main.mp4")],
   [progressiveSource, resolve(repositoryRoot, "test/umbra/demux/fixtures/progressive_faststart.mp4")],
-  ["/vp8-vorbis.webm", resolve(repositoryRoot, "test/umbra/demux/fixtures/webm_vp8_vorbis.webm")],
+  ["/vp8-vorbis.webm", vp8VorbisFixture],
   ["/hero/", resolve(repositoryRoot, "tools/site/demo/media/hero")],
   ["/stamped.mp4", resolve(repositoryRoot, "test/fixtures/web/stamped/stamped_av1.mp4")],
   ["/av-sync.webm", resolve(repositoryRoot, "test/fixtures/web/av_sync/flash_beep_vp9_vorbis.webm")],
@@ -2495,6 +2496,49 @@ test("a VP8 and Vorbis WebM file plays to the end on the WebCodecs path and hold
   }
 });
 
+test(`${browserName} automatically selects WebCodecs for VP8 and Vorbis WebM and plays to the end`, {
+  skip: skipDesktop,
+}, async (t) => {
+  const bytes = await readFile(vp8VorbisFixture);
+  const codecPrivateHeader = Buffer.from([0x63, 0xa2, 0x4d, 0xe9]);
+  const codecPrivateElement = bytes.indexOf(codecPrivateHeader);
+  assert.notEqual(codecPrivateElement, -1, "fixture CodecPrivate element");
+  const codecPrivateStart = codecPrivateElement + codecPrivateHeader.length;
+  const codecPrivateSize = 3561;
+  const description = bytes.subarray(codecPrivateStart, codecPrivateStart + codecPrivateSize);
+  assert.equal(description.length, codecPrivateSize);
+  assert.equal(description.toString("ascii", 3, 10), "\x01vorbis");
+
+  const { page, failures, close } = await openEngine({}, "/vp8-vorbis.webm", tapDrawnFrames);
+  try {
+    if (!await webCodecsDecodes(page, {
+      video: "vp8", codedWidth: 160, codedHeight: 90,
+      audio: "vorbis", sampleRate: 44100, numberOfChannels: 1,
+      audioDescription: Array.from(description),
+    })) {
+      assert.notEqual(browserName, "chromium", "Chromium must decode VP8 and Vorbis through WebCodecs");
+      t.skip("WebCodecs cannot decode VP8 or Vorbis");
+      return;
+    }
+    await page.evaluate(trackOpenFrames);
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await page.waitForFunction(() => globalThis.fixture.player.ended, undefined, { timeout: 30000 });
+    const state = await webCodecsState(page);
+    assert.equal(state.canvasShown, true);
+    assert.equal(state.videoHidden, true);
+    assert.ok(state.drawn >= 10, JSON.stringify(state));
+    assert.ok(state.worklets >= 1, JSON.stringify(state));
+    assert.ok(Math.abs(state.time - state.duration) < 0.1, JSON.stringify(state));
+    await assertOutputLog(page, t, "webcodecs", "only_path_that_plays");
+    assert.deepEqual([state.error, state.errors], [null, []]);
+    assert.deepEqual(failures, []);
+  } catch (error) {
+    throw await annotateWithDiagnostics(page, error);
+  } finally {
+    await close();
+  }
+});
+
 test("an MP3 file plays to the end on the WebCodecs path", { skip: skipChromium }, async (t) => {
   const { context, page, failures } = await openWebCodecs("/mse/audio.mp3");
   try {
@@ -2835,14 +2879,20 @@ const stampedWebCodecsClips = [
   },
 ];
 
-const webCodecsDecodes = (page, clip) => page.evaluate(async ({ video, audio }) => {
+const webCodecsDecodes = (page, clip) => page.evaluate(async ({
+  video, codedWidth, codedHeight, audio, sampleRate = 48000, numberOfChannels = 2, audioDescription,
+}) => {
   if (typeof globalThis.VideoDecoder !== "function" || typeof globalThis.AudioDecoder !== "function") {
     return false;
   }
   const answers = await Promise.all([
-    video === undefined ? { supported: true } : VideoDecoder.isConfigSupported({ codec: video }),
+    video === undefined ? { supported: true }
+      : VideoDecoder.isConfigSupported({ codec: video, codedWidth, codedHeight }),
     audio === undefined ? { supported: true }
-      : AudioDecoder.isConfigSupported({ codec: audio, sampleRate: 48000, numberOfChannels: 2 }),
+      : AudioDecoder.isConfigSupported({
+        codec: audio, sampleRate, numberOfChannels,
+        description: audioDescription === undefined ? undefined : Uint8Array.from(audioDescription),
+      }),
   ]);
   return answers.every(({ supported }) => supported);
 }, clip);
