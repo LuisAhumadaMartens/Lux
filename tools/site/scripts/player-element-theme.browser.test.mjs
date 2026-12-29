@@ -642,6 +642,42 @@ test("leaves interface text alone for a theme with no bundled font", { skip }, a
   });
 });
 
+test("recreates a cached token sheet when the element moves to another document", { skip }, async () => {
+  await withPlayer({}, async (tab) => {
+    const seen = await tab.evaluate(async () => {
+      const { element, player } = globalThis.fixture;
+      const { LuxUiThemeSection } = await import("/web/lux_ui.mjs");
+      const ui = player.ui;
+      const section = ui.section.bind(ui);
+      ui.section = (name) => name === "theme_tokens"
+        ? { tokens: { "probe.adoption": { type: "number", value: 17 } } } : section(name);
+      ui.dispatchEvent(new CustomEvent("frame", {
+        detail: { changed: 1 << LuxUiThemeSection.THEME_TOKENS },
+      }));
+
+      const parent = element.parentNode;
+      const frame = document.createElement("iframe");
+      parent.append(frame);
+      const read = () => {
+        const view = element.ownerDocument.defaultView;
+        return {
+          owner: element.shadowRoot.adoptedStyleSheets[1] instanceof view.CSSStyleSheet,
+          value: view.getComputedStyle(element).getPropertyValue("--lux-probe-adoption").trim(),
+        };
+      };
+      const before = read();
+      frame.contentDocument.body.append(element);
+      const inside = read();
+      parent.append(element);
+      const after = read();
+      frame.remove();
+      ui.section = section;
+      return [before, inside, after];
+    });
+    assert.deepEqual(seen, Array(3).fill({ owner: true, value: "17" }));
+  });
+});
+
 const frames = [
   {
     name: "desktop", size: { width: 640, height: 360 }, density: "desktop", settings: {},
