@@ -214,7 +214,8 @@ final class LuxThemeFocusTests: XCTestCase {
     func testTheDefaultLayoutAndDensityFollowThePlatform() throws {
         let television = UIDevice.current.userInterfaceIdiom == .tv
         XCTAssertEqual(LuxUILayout.platformDefault, television ? .tv : .desktop)
-        XCTAssertEqual(DesignTokens.Density.platformDefault, television ? .tv : .phone)
+        let handheld: DesignTokens.Density = UIDevice.current.userInterfaceIdiom == .pad ? .tablet : .phone
+        XCTAssertEqual(DesignTokens.Density.platformDefault, television ? .tv : handheld)
 
         let player = try LuxPlayer()
         let model = LuxUIModel(ui: try LuxUI(player: player))

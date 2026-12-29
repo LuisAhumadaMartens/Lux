@@ -14,12 +14,6 @@ extension LuxUILayout {
     }
 }
 
-extension DesignTokens.Density {
-    public static var platformDefault: DesignTokens.Density {
-        LuxUIPlatform.isTelevision ? .tv : .phone
-    }
-}
-
 struct LuxUIFocusIndicator: ViewModifier {
     let isFocused: Bool
     let theme: LuxUITheme
