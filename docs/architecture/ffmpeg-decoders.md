@@ -196,9 +196,10 @@ Decoded events may therefore arrive on any thread, as the contract allows.
   the native AV1 decoder (the VideoToolbox path) return the stored picture with the `opaque_ref` of the packet that
   coded it and only the timestamps of the packet that shows it. The decoder then takes the time, the duration and the
   configuration from the listed record with that serial. Serials never repeat, so packets that share a timestamp stay
-  apart, and a packet that shows nothing (a hidden VP9 frame) does not shift the others. The list drops every record
-  up to the one just shown, holds at most 256 packets and is emptied by a flush. A packet waits for its picture no
-  longer than the frame threads take, of which there are at most 64. A frame that comes back without a timestamp
+  apart, and a packet that shows nothing (a hidden VP9 frame) does not shift the others. The list keeps the most
+  recent 256 packet records so every picture from the same packet can use its record. A flush empties the list.
+  A packet waits for its picture no longer than the frame threads take, of which there are at most 64.
+  A frame that comes back without a timestamp
   keeps the record it carries. This association lives in Lux, so the FFmpeg overlay carries no decoder patch for it
   (maintainer decision 281). `Dav1dDecoder` attaches the configuration to the data it feeds, and dav1d returns the
   properties of the data that shows a picture.
