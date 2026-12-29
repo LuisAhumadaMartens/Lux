@@ -279,6 +279,33 @@ TEST_F(UiDriverTest, LiveDurationIsReportedAsLive) {
   EXPECT_EQ(snapshot->seek_bar.window_end_us, 70'000'000);
 }
 
+TEST_F(UiDriverTest, APausedLoadPlacesTheSeekBarAtThePlayersPosition) {
+  Create();
+  player_.sample.has_source = true;
+  player_.sample.paused = true;
+  player_.Emit(PlayerSignal::kLoadStart);
+  player_.sample.duration_known = true;
+  player_.sample.live = true;
+  player_.sample.position_us = 24'400'000;
+  player_.sample.seekable = TimeRange{.start_us = 0, .end_us = 29'400'000};
+  player_.Emit(PlayerSignal::kDurationChange);
+  const auto snapshot = driver_->TakeSnapshot();
+  EXPECT_EQ(snapshot->seek_bar.playhead.position_us, 24'400'000);
+  EXPECT_EQ(driver_->State().media.value_position_us, 24'400'000);
+}
+
+TEST_F(UiDriverTest, APlayingPlayersWindowLeavesThePlayheadToTimeUpdates) {
+  Create();
+  StartPlaying();
+  player_.sample.paused = false;
+  player_.sample.duration_known = true;
+  player_.sample.live = true;
+  player_.sample.position_us = 24'400'000;
+  player_.sample.seekable = TimeRange{.start_us = 0, .end_us = 29'400'000};
+  player_.Emit(PlayerSignal::kDurationChange);
+  EXPECT_EQ(driver_->State().media.playhead.position_us, 0);
+}
+
 TEST_F(UiDriverTest, LiveEdgeSignalsMoveTheBadgeAndItsActivationSeeksToLive) {
   player_.sample.has_source = true;
   player_.sample.duration_known = true;
