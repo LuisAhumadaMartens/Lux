@@ -7,7 +7,6 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.HandlerThread
-import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -111,7 +110,7 @@ class LuxPlayerPlaybackTest {
     }
 
     @Test
-    fun resumesHlsPlaybackAfterTheDefaultNetworkChanges() {
+    fun resumesDashAudioAfterTheDefaultNetworkChanges() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val connectivity = checkNotNull(instrumentation.targetContext.getSystemService(ConnectivityManager::class.java))
         val original = connectivity.activeNetwork
@@ -122,41 +121,32 @@ class LuxPlayerPlaybackTest {
             else -> null
         }
         assumeTrue("The device needs a default Wi-Fi or mobile network", radio != null)
-        val segments = listOf(HLS_PLAYLIST, "/hls-fmp4-init.mp4", "/hls-fmp4-0.m4s", HLS_LAST_SEGMENT)
-        LuxMediaServer(segments.associateWith { asset(it.removePrefix("/")) }, HLS_LAST_SEGMENT).use { server ->
-            ImageReader.newInstance(WIDTH, HLS_HEIGHT, ImageFormat.PRIVATE, IMAGES).use { reader ->
-                reader.setOnImageAvailableListener(
-                    { source -> source.acquireLatestImage()?.close() },
-                    Handler(Looper.getMainLooper()),
-                )
-                val player = onMain { LuxPlayer() }
-                try {
-                    val generation = onMain {
-                        player.setVideoSurface(reader.surface)
-                        player.setSetting("buffer.start_threshold_ms", "250")
-                        player.setSetting("network.http.read_timeout_ms", "120000")
-                        player.source = server.url(HLS_PLAYLIST)
-                        player.play()
-                        player.loadGeneration
-                    }
-                    assertTrue("The second media segment was never requested", server.awaitStalledResponse(TIMEOUT_MILLIS))
-                    awaitPlayback(player) { _, timeline -> timeline.currentTime > 0.15 }
-                    assertEquals(1, server.stalledPathGetCount)
-
-                    replaceDefaultNetwork(connectivity, checkNotNull(original), checkNotNull(radio))
-
-                    awaitPlayback(player) { state, _ -> state.ended }
-                    assertTrue("Lux never requested the stalled segment again", server.stalledPathGetCount > 1)
-                    onMain {
-                        assertEquals(generation, player.loadGeneration)
-                        assertEquals(VIDEO_SECONDS, player.currentTime, TOLERANCE_SECONDS)
-                    }
-                } finally {
-                    onMain {
-                        reader.setOnImageAvailableListener(null, null)
-                        player.close()
-                    }
+        val segments = listOf("/dash-init-1.mp4", "/dash-1-1.m4s", DASH_STALLED_SEGMENT, "/dash-1-3.m4s")
+        val files = segments.associateWith { asset(it.removePrefix("/")) } + (DASH_MANIFEST to audioMpd.toByteArray())
+        LuxMediaServer(files, DASH_STALLED_SEGMENT).use { server ->
+            val player = onMain { LuxPlayer() }
+            try {
+                val generation = onMain {
+                    player.setSetting("buffer.start_threshold_ms", "250")
+                    player.setSetting("network.http.read_timeout_ms", "120000")
+                    player.source = server.url(DASH_MANIFEST)
+                    player.play()
+                    player.loadGeneration
                 }
+                awaitPlayback(player) { _, timeline -> timeline.currentTime > 0.15 }
+                assertTrue("The second media segment was never requested", server.awaitStalledResponse(TIMEOUT_MILLIS))
+                assertEquals(1, server.stalledPathGetCount)
+
+                replaceDefaultNetwork(connectivity, checkNotNull(original), checkNotNull(radio))
+
+                awaitPlayback(player) { state, _ -> state.ended }
+                assertTrue("Lux never requested the stalled segment again", server.stalledPathGetCount > 1)
+                onMain {
+                    assertEquals(generation, player.loadGeneration)
+                    assertEquals(2.0, player.currentTime, TOLERANCE_SECONDS)
+                }
+            } finally {
+                onMain { player.close() }
             }
         }
     }
@@ -226,13 +216,32 @@ class LuxPlayerPlaybackTest {
     private companion object {
         const val WIDTH = 160
         const val HEIGHT = 96
-        const val HLS_HEIGHT = 90
-        const val HLS_PLAYLIST = "/hls-fmp4.m3u8"
-        const val HLS_LAST_SEGMENT = "/hls-fmp4-1.m4s"
+        const val DASH_MANIFEST = "/audio.mpd"
+        const val DASH_STALLED_SEGMENT = "/dash-1-2.m4s"
         const val IMAGES = 4
         const val VIDEO_SECONDS = 2.0
         const val TOLERANCE_SECONDS = 0.25
         const val TIMEOUT_MILLIS = 30_000L
         const val POLL_MILLIS = 50L
+        val audioMpd = """
+            <MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static"
+                 profiles="urn:mpeg:dash:profile:isoff-live:2011"
+                 mediaPresentationDuration="PT2S" minBufferTime="PT0.25S">
+              <Period start="PT0S">
+                <AdaptationSet contentType="audio" mimeType="audio/mp4" segmentAlignment="true">
+                  <Representation id="1" codecs="mp4a.40.2" bandwidth="47441" audioSamplingRate="48000">
+                    <SegmentTemplate timescale="48000" initialization="dash-init-1.mp4"
+                                     media="dash-1-${'$'}Number${'$'}.m4s" startNumber="1">
+                      <SegmentTimeline>
+                        <S t="0" d="45056"/>
+                        <S d="48128"/>
+                        <S d="2816"/>
+                      </SegmentTimeline>
+                    </SegmentTemplate>
+                  </Representation>
+                </AdaptationSet>
+              </Period>
+            </MPD>
+        """.trimIndent()
     }
 }

@@ -82,7 +82,7 @@ protocol.
 
 ## Tests
 
-The core Android playback suite holds the final response body of a local fragmented MP4 HLS
+The core Android playback suite holds the second response body of a local audio-only DASH
 stream while the first segment plays. It switches the emulator's default network and checks
 that the same player load requests the held segment again and reaches the end without a
 playback error. The case requires a Wi-Fi or mobile default network that the emulator can
