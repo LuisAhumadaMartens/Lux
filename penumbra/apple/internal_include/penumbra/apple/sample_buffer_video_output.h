@@ -19,6 +19,7 @@ class SampleBufferVideoOutput final : public SampleBufferVideoRenderer {
   ~SampleBufferVideoOutput() override;
 
   void Enqueue(CMSampleBufferRef buffer) override;
+  void SetRotation(VideoRotation rotation) override;
   [[nodiscard]] bool ReadyForMoreMediaData() const override;
   [[nodiscard]] absl::Status Status() const override;
   [[nodiscard]] bool RequiresFlushToResumeDecoding() const override;

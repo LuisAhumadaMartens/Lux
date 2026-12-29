@@ -282,8 +282,7 @@ class ProgressiveSource::Impl final
            .label = {},
            .language = std::move(language),
            .selected = first,
-           .height = format->display_height > 0 ? format->display_height
-                                                : format->coded_height,
+           .height = VideoTrackHeight(*format),
            .bitrate_bps = 0,
            .codec = stream.codec_string});
     } else {

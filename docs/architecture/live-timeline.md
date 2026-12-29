@@ -104,8 +104,12 @@ each load.
 | At the live edge | `IsAtLiveEdge` | The playhead is no further behind the live position than the allowance |
 | Behind the window | `IsBehindLiveWindow` | The playhead is before the start of the seekable range |
 | Recovery | `BehindWindowDestination` | Window start plus one segment, capped at the live position; the live position; or nothing for the `error` policy |
-| Latency | `LiveLatency` | The latency origin minus the playhead |
+| Snapshot latency | `pipeline::LiveLatency` | The latency origin minus the playhead |
 | Smoothed latency | `SmoothedLiveLatency` | The origin plus the time since it moved, capped at one edge step and at `edge` plus one step, minus the playhead |
+
+For DASH with early availability, the public latency uses the same bounded estimate as the controller between
+timeline publications. A frozen clock position would make the latency reading fall as the playhead advances, even
+when playback stays at a constant distance from the origin clock.
 
 The edge step belongs to the allowance because the edge is a step function. A stream that plays at its target is
 behind the live position by up to one step just after the edge advances, and
