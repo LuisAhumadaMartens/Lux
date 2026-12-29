@@ -28,8 +28,9 @@ protocol. macOS takes its icon from the host app's bundle.
 The desktop UI requires SDL 3.4 or later to decode the embedded PNG.
 
 When the mark changes, run the [platform icon exporter](../../brand/README.md#generate-platform-assets) and copy
-`desktop/window_icon.inc` from its output into `antumbra/desktop_ui/generated/`. The include embeds the same
-64 px PNG as the Linux icon set, so the window needs no asset path at runtime.
+`desktop/window_icon.inc` from its output into `antumbra/desktop_ui/brand_assets/generated/`. The shared UI icon
+generator owns `antumbra/desktop_ui/generated/`. The window icon include embeds the same 64 px PNG as the Linux
+icon set, so the window needs no asset path at runtime.
 
 ## Presenter boundary
 
