@@ -76,7 +76,7 @@ jobs:
         env:
           MOZ_LOG: PlatformDecoderModule:5,FFmpegVideo:5,FFmpegAudio:5,AudioStream:5,cubeb:4
         run: >-
-          node --test --test-name-pattern='plays H.264/AAC progressive MP4 through MSE|plays stamped VP9 and Opus in WebM through WebCodecs'
+          timeout --signal=INT 150 node --test
           tools/site/scripts/mse-playback.safari.test.mjs
       - name: Upload playback results
         if: "!cancelled()"
