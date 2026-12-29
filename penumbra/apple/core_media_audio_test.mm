@@ -408,7 +408,8 @@ testing::AssertionResult DecodesAudio(const AudioClip& clip, uint32_t frames_per
     return testing::AssertionFailure() << "AudioConverterNew failed: " << status;
   }
   size_t decoded = 0;
-  float peak = 0.0F;
+  bool finite = true;
+  std::vector<float> peaks(input.mChannelsPerFrame, 0.0F);
   std::vector<float> pcm(size_t{frames_per_packet} * input.mChannelsPerFrame);
   ClipFeed feed = {.samples = &clip.samples, .next = 0, .data = {}, .description = {}};
   UInt32 frames = 0;
@@ -426,7 +427,10 @@ testing::AssertionResult DecodesAudio(const AudioClip& clip, uint32_t frames_per
     }
     decoded += frames;
     for (size_t index = 0; index < size_t{frames} * input.mChannelsPerFrame; ++index) {
-      peak = std::max(peak, std::abs(pcm[index]));
+      const float sample = pcm[index];
+      finite = finite && std::isfinite(sample);
+      float& peak = peaks[index % peaks.size()];
+      peak = std::max(peak, std::abs(sample));
     }
   } while (frames > 0);
   AudioConverterDispose(converter);
@@ -443,8 +447,14 @@ testing::AssertionResult DecodesAudio(const AudioClip& clip, uint32_t frames_per
     return testing::AssertionFailure() << "decoded " << decoded << " frames, expected "
                                        << minimum_frames << " to " << maximum_frames;
   }
-  if (peak <= 0.05F || peak >= 0.5F) {
-    return testing::AssertionFailure() << "decoded peak " << peak << " outside (0.05, 0.5)";
+  if (!finite) {
+    return testing::AssertionFailure() << "decoded PCM contains a non-finite sample";
+  }
+  for (size_t channel = 0; channel < peaks.size(); ++channel) {
+    if (peaks[channel] <= 0.05F || peaks[channel] >= 0.5F) {
+      return testing::AssertionFailure() << "decoded channel " << channel << " peak "
+                                         << peaks[channel] << " outside (0.05, 0.5)";
+    }
   }
   return testing::AssertionSuccess();
 }
