@@ -18,6 +18,7 @@
 #include "umbra/player/port_access.h"
 #include "umbra/player/settings_access.h"
 #include "umbra/player/text_track.h"
+#include "umbra/player/text_track_budget.h"
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
 #include "umbra/text/caption_preferences.h"
@@ -617,7 +618,7 @@ void WriteRegionFlows(ui::JsonWriter& out,
 struct Collected {
   std::size_t showing = 0;
   std::vector<CollectedCue> cues;
-  std::vector<player::BitmapCue> bitmaps;
+  std::vector<CaptionBitmap> bitmaps;
 };
 
 bool CarriesCaptions(const player::TextTrack& track) {
@@ -647,15 +648,16 @@ Collected Collect(player::Player& player, bool ass_enabled) {
         collected.cues.push_back({.track = index, .cue = std::move(cue)});
       }
     }
-    std::vector<player::BitmapCue> bitmaps = track->bitmap_cues();
-    if (!bitmaps.empty() && !have_now) {
+    if (!player::internal::TextTrackBudget::HoldsBitmaps(*track)) {
+      continue;
+    }
+    if (!have_now) {
       now = player.current_time();
       have_now = true;
     }
-    for (player::BitmapCue& bitmap : bitmaps) {
-      if (bitmap.start_time <= now && now < bitmap.end_time &&
-          std::cmp_less(collected.bitmaps.size(), kMaxCues)) {
-        collected.bitmaps.push_back(std::move(bitmap));
+    for (player::SharedBitmapCue& bitmap : track->ActiveBitmapCues(now)) {
+      if (std::cmp_less(collected.bitmaps.size(), kMaxCues)) {
+        collected.bitmaps.push_back({.track = index, .cue = std::move(bitmap)});
       }
     }
   }
@@ -705,10 +707,13 @@ std::string WriteDocument(const Collected& collected,
   WriteRegionFlows(out, collected.cues);
   out.Key("bitmap_cues");
   out.Begin('[');
-  for (const player::BitmapCue& bitmap : collected.bitmaps) {
+  for (const CaptionBitmap& entry : collected.bitmaps) {
+    const player::BitmapCue& bitmap = *entry.cue;
     out.Begin('{');
     out.Key("id");
     out.String(std::to_string(bitmap.id));
+    out.Key("track");
+    out.Int(static_cast<std::int64_t>(entry.track));
     out.Key("start_us");
     out.Int(Micros(bitmap.start_time));
     out.Key("end_us");
@@ -717,6 +722,21 @@ std::string WriteDocument(const Collected& collected,
     out.Int(bitmap.width);
     out.Key("height");
     out.Int(bitmap.height);
+    out.Key("region");
+    if (bitmap.has_region) {
+      out.Begin('{');
+      out.Key("x");
+      out.Double(Clamped(bitmap.region_x_percent, 0.0));
+      out.Key("y");
+      out.Double(Clamped(bitmap.region_y_percent, 0.0));
+      out.Key("width");
+      out.Double(Clamped(bitmap.region_width_percent, kFullPercent));
+      out.Key("height");
+      out.Double(Clamped(bitmap.region_height_percent, kFullPercent));
+      out.End('}');
+    } else {
+      out.Null();
+    }
     out.End('}');
   }
   out.End(']');
@@ -745,10 +765,21 @@ CaptionFrameInfo CaptionFrameProjector::Take() {
     cue_count_ = collected.cues.size();
     showing_ = collected.showing;
   }
+  bitmaps_ = collected.bitmaps;
   return {.version = version_,
           .changed = changed,
           .showing = showing_,
           .cue_count = cue_count_};
+}
+
+player::SharedBitmapCue CaptionFrameProjector::Bitmap(std::size_t track,
+                                                      std::uint64_t id) const {
+  for (const CaptionBitmap& entry : bitmaps_) {
+    if (entry.track == track && entry.cue->id == id) {
+      return entry.cue;
+    }
+  }
+  return nullptr;
 }
 
 }

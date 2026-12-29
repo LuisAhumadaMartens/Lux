@@ -272,8 +272,38 @@ TEST_F(CaptionFrameTest, ActiveBitmapCuesAreListedWithGeometryOnly) {
   ASSERT_TRUE(track->AddBitmapCue(bitmap));
   const CaptionFrameInfo info = Take();
   EXPECT_EQ(info.cue_count, 0U);
-  EXPECT_TRUE(Contains(Json(), R"("width":3,"height":2)"));
+  EXPECT_TRUE(Contains(Json(), R"("width":3,"height":2,"region":null)"));
+  EXPECT_TRUE(Contains(Json(), R"("track":0)"));
   EXPECT_FALSE(Contains(Json(), "rgba"));
+}
+
+TEST_F(CaptionFrameTest, BitmapRegionsAreProjectedAsPercentages) {
+  const auto track = AddTrack();
+  player::BitmapCue bitmap;
+  bitmap.id = 7;
+  bitmap.end_time = 4;
+  bitmap.width = 1;
+  bitmap.height = 1;
+  bitmap.rgba = {1, 2, 3, 4};
+  bitmap.has_region = true;
+  bitmap.region_x_percent = 25;
+  bitmap.region_y_percent = 75;
+  bitmap.region_width_percent = 50;
+  bitmap.region_height_percent = 20;
+  ASSERT_TRUE(track->AddBitmapCue(bitmap));
+  Take();
+  EXPECT_TRUE(
+      Contains(Json(), R"("region":{"x":25,"y":75,"width":50,"height":20})"))
+      << Json();
+  const player::SharedBitmapCue held = projector_->Bitmap(0, 7);
+  ASSERT_NE(held, nullptr);
+  EXPECT_EQ(held->rgba, (std::vector<std::uint8_t>{1, 2, 3, 4}));
+  EXPECT_EQ(projector_->Bitmap(1, 7), nullptr);
+  EXPECT_EQ(projector_->Bitmap(0, 8), nullptr);
+  track->set_mode(player::TextTrackMode::kHidden);
+  Take();
+  EXPECT_EQ(projector_->Bitmap(0, 7), nullptr);
+  EXPECT_EQ(held->width, 1U);
 }
 
 TEST_F(CaptionFrameTest, RunBackgroundsAreProjectedAsHexOrNull) {

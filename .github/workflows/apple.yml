@@ -234,6 +234,8 @@ jobs:
         run: python3 -m unittest discover -s tools/apple -p 'test_simulator_ci.py'
       - name: Check XCTest JUnit conversion
         run: python3 -m unittest discover -s tools/apple -p 'test_xcresult_junit.py'
+      - name: Check the TLS fixture tooling
+        run: python3 -m unittest discover -s tools/apple -p 'test_tls_fixture.py'
       - name: Check that the sample app uses only the public SDK
         run: |
           python3 tools/apple/sample_app.py check

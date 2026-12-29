@@ -97,6 +97,8 @@ export interface LuxCaptionRegionFlow {
 
 export interface LuxCaptionBitmapCue {
   readonly id: string;
+  readonly track: number;
+  readonly region: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | null;
   readonly start_us: number;
   readonly end_us: number;
   readonly width: number;
@@ -118,6 +120,7 @@ export interface LuxCaptionDocument {
 export interface LuxCaptionSource {
   take(): LuxCaptionFrame;
   read(): LuxCaptionDocument;
+  readBitmap?(bitmap: LuxCaptionBitmapCue): Uint8ClampedArray | null;
 }
 
 export declare class LuxCaptions implements LuxCaptionSource {
@@ -126,5 +129,6 @@ export declare class LuxCaptions implements LuxCaptionSource {
   readonly released: boolean;
   take(): LuxCaptionFrame;
   read(): LuxCaptionDocument;
+  readBitmap(bitmap: LuxCaptionBitmapCue): Uint8ClampedArray | null;
   release(): void;
 }

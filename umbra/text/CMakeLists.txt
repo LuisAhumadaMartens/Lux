@@ -39,12 +39,7 @@ lux_disable_exceptions(umbra_text_analysis)
 install(TARGETS umbra_text_analysis EXPORT LuxTargets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 
-if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
-  set(_lux_png_sources png_default_none.cc)
-else()
-  set(_lux_png_sources png_decoder.cc png_default_native.cc)
-endif()
-add_library(umbra_text STATIC ${_lux_png_sources} ttml_parser.cc
+add_library(umbra_text STATIC png_decoder.cc png_default.cc ttml_parser.cc
   ttml_sample.cc)
 add_library(umbra::text ALIAS umbra_text)
 target_include_directories(umbra_text PUBLIC

@@ -238,4 +238,5 @@ The JNI sources call 113 C ABI functions. These are not called.
 | `lux_http_request_respond` | Excluded until Android networking supplies the HTTP transport (#189). |
 | `lux_player_poll_entry` | Superseded by lux_player_poll_entry_with_detail, which the bindings call. |
 | `lux_player_poll_event` | Superseded by lux_player_poll_entry_with_detail, which the bindings call. |
+| `lux_player_read_caption_bitmap` | Excluded until the Compose renderer draws bitmap cues. |
 | `lux_player_set_video_output` | Excluded until the Android Penumbra port can take a Surface (#185). |

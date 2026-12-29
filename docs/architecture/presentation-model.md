@@ -102,8 +102,12 @@ use them.
 An HLS I-frame track comes from `EXT-X-I-FRAME-STREAM-INF`. It carries the declared codecs, resolution, bandwidth,
 average bandwidth, video range, HDCP level, score, pathway and stable variant id, checked as they are for a variant,
 and `HlsTrackExtension::i_frames_only` is set. It has no frame rate and no audio, subtitle or closed-caption group,
-because the tag defines none. A declaration with an unrecognised `VIDEO-RANGE` or `HDCP-LEVEL` value is skipped,
-as HLS requires; any other invalid attribute fails the playlist.
+because the tag defines none.
+
+A variant or I-frame declaration with an unrecognised `VIDEO-RANGE` or `HDCP-LEVEL` value, or with an unknown `REQ-`
+attribute, is skipped without checking its other values; any other invalid attribute fails the playlist. A
+multivariant playlist whose variants are all skipped fails to parse, even when it also lists renditions or I-frame
+playlists.
 
 `ProtectionInfo` holds the encryption scheme (`cenc` or `cbcs`), the DRM system ids, the `InitData` per system, the
 key URI and the default key id. It is typed and per switching set, ready for D-27.
