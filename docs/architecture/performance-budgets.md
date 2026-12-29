@@ -335,12 +335,15 @@ that counter, in nanoseconds. `ambient_gpu_benchmark`, built on macOS only, pres
 60 frames per second through the Metal presenter, once with solid fill and once with ambient fill, and takes the GPU
 time of each command buffer from Metal. The counter is the 95th percentile with ambient fill less the median with solid
 fill, and the run also prints both medians. `AmbientFillGpuTime` measures the unfiltered copy and
-`AmbientFilterGpuTime` the heaviest filter stack a theme can name, a 25% blur with eight operations. The filter runs
-when the copy is sampled, ten times a second, which is one frame in six and therefore inside the 95th percentile. The
-benchmark fails if the fill was never drawn. The limit is the whole GPU
+`AmbientFilterGpuTime` adds a 25% blur and eight colour operations. Ambient filtering runs when the copy is
+sampled, ten times a second, which is one frame in six and therefore inside the 95th percentile.
+`AmbientAndGlassGpuTime` applies the same filter stack to the fill and to a dock that spans three quarters
+of the target width and one sixth of its height. The dock straddles the picture and the lower letterbox,
+so the backdrop samples both. This case measures the joint cost over the solid frame before any overlay
+draws. It checks the presenter's picture sample count to detect a glass fallback. All three cases fail if
+the ambient fill was never drawn. The limit is the whole GPU
 budget of [ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md),
-10% of a 60 Hz frame or 1.7 ms, not a margin above the baseline, because the value rises with other GPU work on a shared
-Mac.
+10% of a 60 Hz frame or 1.7 ms. The measured time rises with other GPU work on a shared Mac.
 
 ```sh
 cmake --preset release
