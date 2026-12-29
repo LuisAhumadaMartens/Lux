@@ -94,7 +94,18 @@ export async function checkPresets(presets, options) {
 async function main() {
   const file = resolve(fileURLToPath(new URL(".", import.meta.url)), "presets.json");
   const demo = new URL(process.env.DEMO_URL || "https://lux.cat/demo/");
-  const results = await checkPresets(JSON.parse(readFileSync(file, "utf8")), { demo, origin: demo.origin });
+  let presets;
+  if (process.env.DEMO_USE_DEPLOYED_PRESETS === "1") {
+    const url = probeAddress(new URL("presets.json", demo));
+    const response = await fetch(url, { signal: AbortSignal.timeout(20000) });
+    if (!response.ok) {
+      throw new Error(`Could not fetch the deployed preset list: HTTP ${response.status}`);
+    }
+    presets = await response.json();
+  } else {
+    presets = JSON.parse(readFileSync(file, "utf8"));
+  }
+  const results = await checkPresets(presets, { demo, origin: demo.origin });
   for (const result of results) {
     console.log(`${result.ok ? "ok" : "FAIL"} ${result.id}${result.problems.length > 0 ? `: ${result.problems.join("; ")}` : ""}`);
   }
