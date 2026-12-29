@@ -461,6 +461,7 @@ class PlaybackStateMachine {
 
   void OnPortEvent(penumbra::PlayerEvent event);
   void OnNeedsData(const penumbra::NeedsData& request);
+  void SetMediaLoading(bool enabled);
   void OnPlaybackRequested(const penumbra::PlaybackRequested& request);
   void OnMemoryPressure(penumbra::MemoryPressure pressure);
   void OnPortState(const penumbra::StateChanged& change);
@@ -580,6 +581,7 @@ class PlaybackStateMachine {
   penumbra::AudioSessionSettings audio_session_settings_;
   penumbra::AudioOutputSettings audio_output_settings_;
   bool port_paused_ = false;
+  bool media_loading_ = true;
   SampleDecryptor decryptor_;
   bool holds_protected_samples_ = false;
   SampleStore::SampleGate key_gate_;

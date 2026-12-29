@@ -696,6 +696,9 @@ bool PlaybackStateMachine::Fetching() const {
   if (url_source_.has_value()) {
     return port_state_ == PortState::kStarved;
   }
+  if (!media_loading_) {
+    return false;
+  }
   return std::ranges::any_of(tracks_, [](const TrackState& track) {
     return track.requested > 0 && !track.eos_written;
   });
@@ -2184,6 +2187,7 @@ absl::Status PlaybackStateMachine::CreatePort() {
   if (!status.ok()) {
     StopPort();
   }
+  SetMediaLoading(true);
   return status;
 }
 
@@ -2642,6 +2646,7 @@ absl::Status PlaybackStateMachine::IssueSeek(
   if (!from_store && source_ != nullptr) {
     source_->Seek(next, point.decode_time);
   }
+  SetMediaLoading(true);
   return absl::OkStatus();
 }
 
@@ -2654,6 +2659,7 @@ absl::Status PlaybackStateMachine::SeekPortToJoin(
   }
   ticket_ = next;
   port_state_ = PortState::kNone;
+  SetMediaLoading(true);
   return player_->Seek(next, position);
 }
 
@@ -2943,6 +2949,7 @@ void PlaybackStateMachine::StopPort() {
           ? std::unique_ptr<penumbra::PlaybackControl>(std::move(url_player_))
           : std::unique_ptr<penumbra::PlaybackControl>(std::move(player_));
   auto dispatcher = std::move(dispatcher_);
+  SetMediaLoading(true);
   if (player->Stop().ok()) {
     dispatcher->Stop();
     return;
@@ -3888,7 +3895,40 @@ void PlaybackStateMachine::OnPortEvent(penumbra::PlayerEvent event) {
   } else if (const auto* request =
                  std::get_if<penumbra::PlaybackRequested>(&event.detail)) {
     OnPlaybackRequested(*request);
+  } else if (const auto* streaming =
+                 std::get_if<penumbra::StreamingChanged>(&event.detail)) {
+    SetMediaLoading(streaming->streaming);
+    UpdateTimers();
   }
+}
+
+void PlaybackStateMachine::SetMediaLoading(bool enabled) {
+  if (media_loading_ == enabled) {
+    return;
+  }
+  media_loading_ = enabled;
+  if (enabled) {
+    data_since_stall_check_ = true;
+  }
+  if (source_ == nullptr) {
+    return;
+  }
+  if (!enabled) {
+    source_->SetMediaLoading(false);
+    return;
+  }
+  control_
+      ->PostTask(
+          [anchor = anchor_, generation = source_generation_] {
+            auto* machine = anchor->machine;
+            if (machine != nullptr &&
+                machine->source_generation_ == generation &&
+                machine->media_loading_ && machine->source_ != nullptr) {
+              machine->source_->SetMediaLoading(true);
+            }
+          },
+          absl::ZeroDuration())
+      .IgnoreError();
 }
 
 void PlaybackStateMachine::OnPlaybackRequested(

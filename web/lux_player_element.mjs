@@ -290,6 +290,7 @@ const STYLE = `
   background: var(--lux-video-fill, var(--lux-player-video-backdrop));
 }
 .surface {
+  container-type: size;
   position: absolute;
   inset: 0;
   z-index: var(--lux-layer-video_surface);
@@ -303,6 +304,20 @@ video, canvas, .poster {
   width: 100%;
   height: 100%;
   object-fit: contain;
+}
+video:is([data-lux-mse-rotation="90"], [data-lux-mse-rotation="270"]) {
+  inset: 50% auto auto 50%;
+  width: 100cqh;
+  height: 100cqw;
+}
+video[data-lux-mse-rotation="90"] {
+  transform: translate(-50%, -50%) matrix(0, 1, -1, 0, 0, 0);
+}
+video[data-lux-mse-rotation="180"] {
+  transform: rotate(180deg);
+}
+video[data-lux-mse-rotation="270"] {
+  transform: translate(-50%, -50%) matrix(0, -1, 1, 0, 0, 0);
 }
 .root[data-fit="cover"] :is(video, canvas, .poster) {
   object-fit: cover;
@@ -616,7 +631,7 @@ ${GLASS_STYLE}
   grid-area: 2 / 1;
   margin-block-start: var(--lux-target-minimum);
 }
-.root:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"][data-ad] :is(video, canvas, .poster, .surface) {
+.root:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"][data-ad] :is(video:where(:not([data-lux-mse-rotation])), canvas, .poster, .surface) {
   height: calc(100% - var(--lux-ad-reserved));
 }
 .ad-band {

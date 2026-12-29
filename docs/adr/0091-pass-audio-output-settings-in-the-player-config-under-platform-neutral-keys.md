@@ -58,7 +58,7 @@ For the queue length on the shared-memory path:
 
 ## Decision
 
-Chosen options: **1, 1 and 1.** The contract version becomes 46.
+Chosen options: **1, 1 and 1.** The contract version becomes 47.
 
 ### The keys
 
