@@ -88,9 +88,28 @@ adaptive source using the Apple capability provider. When the platform probe
 reports no AV1 hardware decoder, the source delivers H.264 samples and excludes
 the AV1 renditions from adaptive bitrate selection.
 
-## Not done
+## Platform capability checks
 
-- A per-device golden table of answers and the tvOS check of `AVDisplayManager` state need an Apple TV and reference
-  devices; the unit tests use fakes, and `SystemPlatformProbe` is tested on the build machine only.
+The Apple port tests on simulators compare the provider's H.264, HEVC, VP9, and AV1 answers with VideoToolbox for
+720p requests without a codec record. They also compare HDR eligibility and maximum output channels with
+AVFoundation. The test derives its expected hardware and output values at run time because they depend on the
+host, simulator runtime, and audio route. Separate fixture tests create decode sessions with codec records.
+
+The first simulator runs on an Apple M5 Max recorded these results. Both the provider and platform APIs agreed.
+
+| Simulator | Runtime | H.264 | HEVC | VP9 | AV1 | HDR eligible | Maximum output channels |
+|-----------|---------|-------|------|-----|-----|--------------|-------------------------|
+| iPhone 17 Pro | iOS 26.4 | Software | Software | Unsupported | Unsupported | No | 2 |
+| iPad Pro 11-inch (M5) | iOS 26.4 | Software | Software | Unsupported | Unsupported | No | 2 |
+| iPhone 18 Pro | iOS 27.2 | Software | Software | Unsupported | Unsupported | No | 2 |
+
+To record a new row, run `penumbra_apple_capability_test` with `--gtest_output=xml:capabilities.xml`. The XML
+properties for `SystemVideoCapabilityTest` and `ProviderOutputCapabilityMatchesPlatform` contain the
+codec and output answers. Record the device model, OS version and, for simulators, the host chip with the report.
+
+## Remaining device checks
+
+- Record capability answers on the reference devices and observe the tvOS `AVDisplayManager` criteria on play and
+  stop on the reference Apple TV.
 - On-device playback with a mixed-codec manifest awaits the Apple port (#204).
 - The passthrough of compressed multichannel audio belongs to the audio path (#205).
