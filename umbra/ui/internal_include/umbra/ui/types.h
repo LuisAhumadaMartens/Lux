@@ -19,6 +19,7 @@ struct PlaybackWarned {
   base::ErrorCode code = base::ErrorCode::kPlayerInternal;
   base::ErrorSeverity severity = base::ErrorSeverity::kDegraded;
   bool retryable = false;
+  std::uint64_t sequence = 0;
   friend bool operator==(const PlaybackWarned&,
                          const PlaybackWarned&) = default;
 };
