@@ -1009,23 +1009,25 @@ final class LuxUIRenderingTests: XCTestCase {
         struct PlayButton: View {
             let control: LuxUIControl
             let model: LuxUIModel
+            let icons: LuxUIIcons
             let theme: LuxUITheme
             @FocusState private var focus: String?
 
             var body: some View {
-                LuxUIControlView(control: control, model: model, icons: nil, theme: theme,
+                LuxUIControlView(control: control, model: model, icons: icons, theme: theme,
                                  remote: LuxRemoteController(target: model), focus: $focus)
             }
         }
 
         let model = try controls()
+        let icons = try XCTUnwrap(LuxUIIcons(bundle: .module))
         updateTransport(model, at: Destination.current, phase: "paused")
         let control = try XCTUnwrap(model.viewModel.controls.items.first { $0.name == "play_pause" })
         let context = LuxUITheme.context(
             colorScheme: .dark, contrast: .standard, reduceMotion: false, density: .phone)
 
         func size(overrides: DesignTokens.Overrides) -> CGSize {
-            let button = PlayButton(control: control, model: model,
+            let button = PlayButton(control: control, model: model, icons: icons,
                                     theme: LuxUITheme(context: context, overrides: overrides))
             let host = UIHostingController(rootView: button.dynamicTypeSize(.large).fixedSize())
             host.safeAreaRegions = []
