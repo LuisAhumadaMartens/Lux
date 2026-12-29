@@ -139,7 +139,7 @@ function freePort() {
 async function startDriver() {
   const port = await freePort();
   const driverProgram = releaseBrowser ? process.env.LUX_RELEASE_DRIVER : "safaridriver";
-  const args = releaseBrowser === "chrome-previous" ? [`--port=${port}`]
+  const args = releaseBrowser === "chrome-previous" ? [`--port=${port}`, "--enable-chrome-logs"]
     : [releaseBrowser ? "--port" : "-p", String(port)];
   return {
     driver: spawn(driverProgram, args, { stdio: ["ignore", "inherit", "inherit"] }),

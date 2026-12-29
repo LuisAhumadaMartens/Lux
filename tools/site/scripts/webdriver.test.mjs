@@ -262,6 +262,19 @@ test("evaluate rejects with the page error", async () => {
   const { page } = await open();
   await assert.rejects(page.evaluate(() => { throw new Error("boom"); }), /boom/);
   await assert.rejects(page.evaluate(async () => { throw new Error("late"); }), /late/);
+  await assert.rejects(page.evaluate(() => {
+    throw Object.assign(new Error("missing fixture"), { stack: "traceMsePlayback@http://127.0.0.1/:6:46" });
+  }), /missing fixture\ntraceMsePlayback/);
+});
+
+test("evaluate reads and writes the page window from a separate script global", async (context) => {
+  const { page } = await open();
+  globalThis.window = { luxFixture: { source: "progressive.mp4" } };
+  context.after(() => { delete globalThis.window; });
+  assert.equal(await page.evaluate(() => globalThis.luxFixture.source), "progressive.mp4");
+  await page.evaluate((events) => { globalThis.luxFixture.events = events; }, ["playing"]);
+  assert.deepEqual(await page.evaluate(() => globalThis.luxFixture.events), ["playing"]);
+  assert.equal(globalThis.luxFixture, undefined);
 });
 
 test("waitForFunction polls until the function is truthy", async () => {

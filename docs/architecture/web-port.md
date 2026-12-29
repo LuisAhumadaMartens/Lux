@@ -221,6 +221,9 @@ posts.
   assertions in `mse-conformance.mjs` with the Playwright test. For desktop Safari, enable automation once with
   `sudo safaridriver --enable`, then run
   `LUX_TEST_WASM_BINDINGS=1 LUX_TEST_SAFARI=1 node --test scripts/mse-playback.safari.test.mjs` in `tools/site`.
+  The historical Linux jobs also use this runner with ChromeDriver and geckodriver. The unpacked Chrome for
+  Testing build uses the Ubuntu runner image's packaged Chrome sandbox helper. ChromeDriver forwards browser
+  diagnostics to the job log so a failure to start records the browser's error.
   Safari has no Playwright trace, so a failing case writes a screenshot to
   `LUX_MSE_TRACE_DIR` as `safari-<fixture>.png` and a summary of the player state as `safari-<fixture>.json`.
   The page source (cut to 64 KiB), the page errors and the player state go to the test log as printable ASCII,
