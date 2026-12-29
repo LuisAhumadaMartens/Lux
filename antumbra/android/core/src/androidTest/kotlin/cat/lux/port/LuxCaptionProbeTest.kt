@@ -6,8 +6,8 @@ import android.view.accessibility.CaptioningManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import cat.lux.LuxTextTrackMode
-import cat.lux.core.LuxMediaServer
 import cat.lux.core.LuxPlayer
+import cat.lux.testing.LuxMediaServer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers

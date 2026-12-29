@@ -1196,6 +1196,15 @@ class AppleWorkflowTest(unittest.TestCase):
         self.assertNotIn("if", steps[check])
         self.assertNotIn("continue-on-error", steps[check])
 
+    def test_sample_smoke_tests_wait_for_the_fresh_simulator_to_boot(self):
+        steps = self.workflow["jobs"]["simulator"]["steps"]
+        run = next(step["run"] for step in steps if step.get("name") == "Build and test the sample app")
+        create = run.index('udid=$(xcrun simctl create "Lux sample"')
+        boot = run.index('xcrun simctl bootstatus "$udid" -b')
+        test = run.index("xcodebuild test -project antumbra/apps/apple-sample/LuxSample.xcodeproj")
+        self.assertLess(create, boot)
+        self.assertLess(boot, test)
+
     def test_labelling_a_pull_request_starts_the_workflow(self):
         self.assertCountEqual(self.workflow["on"]["pull_request"]["types"],
                               ["opened", "synchronize", "reopened", "labeled"])
@@ -2346,6 +2355,21 @@ class LiveAcceptanceWorkflowTest(unittest.TestCase):
         upload = self.steps["Upload live evidence"]
         self.assertEqual(upload["if"], "always()")
         self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/live-acceptance")
+
+    def test_browser_latency_runs_beside_the_desktop_check_and_keeps_its_readings(self):
+        browser = self.workflow["jobs"]["browser"]
+        self.assertEqual(browser["if"], self.job["if"])
+        steps = {step["name"]: step for step in browser["steps"]}
+        play = steps["Hold the LL-DASH target latency in Chromium"]
+        self.assertEqual(play["env"]["LUX_TEST_LIVE_DASH"], "1")
+        self.assertIn("scripts/live-latency.browser.test.mjs", play["run"])
+        upload = steps["Upload browser latency readings"]
+        self.assertEqual(upload["if"], "always()")
+        self.assertIn(play["env"]["LUX_LIVE_LATENCY_REPORT_DIR"], upload["with"]["path"])
+        for path in ("web/**", "penumbra/web/**",
+                     "tools/site/scripts/live-latency.browser.test.mjs"):
+            self.assertIn(path, self.workflow["on"]["pull_request"]["paths"])
+
 
 
 class ScorecardWorkflowTest(unittest.TestCase):

@@ -25,6 +25,33 @@ function isVertical(cue) {
   return cssWritingModes.has(cue.writing_mode);
 }
 
+const emphasisSides = Object.freeze({
+  horizontal: { before: "over left", after: "under left" },
+  vertical_rl: { before: "over right", after: "under left" },
+  vertical_lr: { before: "under left", after: "over right" },
+});
+
+function emphasisPosition(position, writingMode, lineIndex) {
+  const sides = emphasisSides[writingMode] ?? emphasisSides.horizontal;
+  if (position === "outside") {
+    return lineIndex === 0 ? sides.before : sides.after;
+  }
+  return sides[position] ?? sides.before;
+}
+
+function emphasisStyle(emphasis) {
+  return emphasis.style === "auto" ? "filled" : `${emphasis.style} ${emphasis.symbol}`;
+}
+
+function shearTransform(shear, writingMode) {
+  const angle = shear * -0.9;
+  return cssWritingModes.has(writingMode) ? `skewY(${angle}deg)` : `skewX(${angle}deg)`;
+}
+
+function hasOutsideEmphasis(parts) {
+  return parts.some((run) => run.emphasis?.position === "outside");
+}
+
 function colourText(hex, opacity) {
   const red = Number.parseInt(hex.slice(1, 3), 16);
   const green = Number.parseInt(hex.slice(3, 5), 16);
@@ -586,6 +613,11 @@ export class CaptionLayer {
     style.setProperty("white-space", "pre-wrap");
     style.setProperty("overflow-wrap", "anywhere");
     style.setProperty("visibility", "hidden");
+    if (cue.shear !== undefined && cue.shear !== 0) {
+      style.setProperty("transform", shearTransform(cue.shear, cue.writing_mode));
+    } else {
+      style.removeProperty("transform");
+    }
     if (flow === null) {
       style.setProperty("width", "max-content");
       style.removeProperty("transition");
@@ -653,13 +685,15 @@ export class CaptionLayer {
       pool.push(old.node);
       reusable.set(old.signature, pool);
     }
-    for (const parts of splitLines(cue.runs)) {
+    for (const [index, parts] of splitLines(cue.runs).entries()) {
       const basis = cue.font_size_basis_height > 0 ? cue.font_size_basis_height : 0;
       const pitch = basis > 0 && cue.line_height > 0 ? cue.line_height : 0;
-      const signature = lineSignature([parts, preferences, cue.ruby, basis, pitch]);
+      const mode = cue.writing_mode;
+      const place = hasOutsideEmphasis(parts) ? Math.min(index, 1) : 0;
+      const signature = lineSignature([parts, preferences, cue.ruby, basis, pitch, mode, place]);
       let lineNode = reusable.get(signature)?.shift() ?? lineNodes.get(signature)?.shift();
       if (lineNode === undefined) {
-        lineNode = this.buildLine(parts, preferences, cue.ruby, basis, pitch);
+        lineNode = this.buildLine(parts, preferences, cue.ruby, basis, pitch, mode, place);
       }
       node.appendChild(lineNode);
       lines.push({ signature, node: lineNode });
@@ -670,7 +704,7 @@ export class CaptionLayer {
     return { node, signature, lines, cue, flow };
   }
 
-  buildLine(parts, preferences, ruby, basis, pitch) {
+  buildLine(parts, preferences, ruby, basis, pitch, writingMode = "horizontal", lineIndex = 0) {
     const line = this.document.createElement("div");
     line.style.setProperty("display", "block");
     if (pitch > 0) {
@@ -696,6 +730,16 @@ export class CaptionLayer {
       }
       if (run.underline) {
         style.setProperty("text-decoration", "underline");
+      }
+      if (run.emphasis !== undefined && run.emphasis !== null) {
+        const mark = emphasisStyle(run.emphasis);
+        const side = emphasisPosition(run.emphasis.position, writingMode, lineIndex);
+        const colour = run.emphasis.colour === null ? "currentcolor" : runColour(run.emphasis.colour);
+        for (const prefix of ["", "-webkit-"]) {
+          style.setProperty(`${prefix}text-emphasis-style`, mark);
+          style.setProperty(`${prefix}text-emphasis-position`, side);
+          style.setProperty(`${prefix}text-emphasis-color`, colour);
+        }
       }
       if (run.voice !== "") {
         span.setAttribute("data-voice", run.voice);

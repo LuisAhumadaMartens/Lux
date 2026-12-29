@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
+#include <functional>
 #include <ios>
 #include <iterator>
 #include <map>
@@ -190,7 +191,8 @@ class SourceRouterTest : public ::testing::Test {
   ManifestLoad OpenManifest(
       const std::string& manifest, const std::string& url,
       const std::string& scheme, const pipeline::CmcdOptions& options,
-      const std::optional<settings::Snapshot>& snapshot = std::nullopt) {
+      const std::optional<settings::Snapshot>& snapshot = std::nullopt,
+      std::function<absl::Time()> wall_clock = {}) {
     provider_ = std::make_shared<source::test::FakeStreamProvider>(
         std::vector<uint8_t>(manifest.begin(), manifest.end()), true, true,
         4096);
@@ -201,7 +203,8 @@ class SourceRouterTest : public ::testing::Test {
     auto resolver =
         std::make_shared<source::SourceResolver>(registry, redactor_);
     auto create =
-        CreateSourceResolver(resolver, runner_, transport_, redactor_);
+        CreateSourceResolver(resolver, runner_, transport_, redactor_, {}, {},
+                             {}, {}, {}, std::move(wall_clock));
     ManifestLoad load;
     load.source = create(url, nullptr, DefaultTextOptions(), {}, false, options,
                          manifest::kDefaultDashMpdMaxBytes, snapshot);
@@ -1429,6 +1432,51 @@ TEST_F(SourceRouterTest, TheDashLiveStartDelaySettingPlacesTheJoin) {
     ASSERT_FALSE(media.empty());
     EXPECT_EQ(media.front(),
               absl::StrCat("https://example.test/", first_segment));
+    CloseManifest(load);
+  }
+}
+
+TEST_F(SourceRouterTest, TheWallClockPlacesTheDashLiveJoin) {
+  auto load = OpenManifest(LiveMpd(), "https://example.test/live.mpd", "https",
+                           {}, std::nullopt,
+                           [] { return absl::UnixEpoch() + absl::Seconds(9); });
+  const auto& requests = transport_->Requests();
+  const auto first_media = std::ranges::find_if(
+      requests,
+      [](const auto& entry) { return entry->request.url.ends_with(".m4s"); });
+  ASSERT_NE(first_media, requests.end());
+  EXPECT_EQ((*first_media)->request.url, "https://example.test/2.m4s");
+  CloseManifest(load);
+}
+
+TEST_F(SourceRouterTest, DashUtcTimingCorrectsAWallClockThatIsWrong) {
+  for (const absl::Duration error :
+       {absl::Seconds(-30), absl::ZeroDuration(), absl::Seconds(30)}) {
+    SCOPED_TRACE(absl::FormatDuration(error));
+    settings::Store store(settings::GetRegistry(), settings::Platform::kLinux);
+    ASSERT_TRUE(store
+                    .Set(settings::Layer::kIntegrator,
+                         settings::kDashLiveDefaultUtcTimingUrl,
+                         std::string("https://time.example.test/now"))
+                    .ok());
+    auto load = OpenManifest(
+        LiveMpd(), "https://example.test/live.mpd", "https", {},
+        store.TakeSnapshot(),
+        [error] { return absl::UnixEpoch() + absl::Seconds(9) + error; });
+    ASSERT_FALSE(load.sink->error.has_value());
+    ASSERT_EQ(transport_->Requests().size(), 1U);
+    const std::string time = "1970-01-01T00:00:09Z";
+    transport_->Respond(0, 200, {});
+    transport_->Chunk(0, std::vector<uint8_t>(time.begin(), time.end()));
+    transport_->Complete(0, 200, time.size());
+    environment_.RunUntilIdle();
+
+    const auto& requests = transport_->Requests();
+    const auto first_media = std::ranges::find_if(
+        requests,
+        [](const auto& entry) { return entry->request.url.ends_with(".m4s"); });
+    ASSERT_NE(first_media, requests.end());
+    EXPECT_EQ((*first_media)->request.url, "https://example.test/2.m4s");
     CloseManifest(load);
   }
 }

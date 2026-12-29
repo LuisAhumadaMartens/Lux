@@ -40,7 +40,8 @@ struct PlayerDependencies {
 class PlayerAccess {
  public:
   static std::unique_ptr<Player> CreateWithPort(
-      PlayerOptions options, std::unique_ptr<penumbra::Port> port);
+      PlayerOptions options, std::unique_ptr<penumbra::Port> port,
+      std::function<absl::Time()> wall_clock = {});
   static std::unique_ptr<Player> Create(
       PlayerOptions options,
       std::shared_ptr<penumbra::ControlTaskRunner> control,

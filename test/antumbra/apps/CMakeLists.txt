@@ -162,6 +162,13 @@ if(TARGET lux-cli-capture)
       "${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures/h264_aac.ts")
   set_tests_properties(lux_cli_capture_headless PROPERTIES
     LABELS "cli_integration")
+  add_test(NAME lux_cli_clock_offset
+    COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/cli_clock_offset_test.py"
+      "$<TARGET_FILE:lux-cli-capture>" "$<TARGET_FILE:lux-cli>"
+      "${PROJECT_SOURCE_DIR}/test/fixtures/web/hls_two_heights/video_high/init.mp4")
+  set_tests_properties(lux_cli_clock_offset PROPERTIES
+    LABELS "cli_integration" TIMEOUT 120)
 endif()
 
 add_test(NAME lux_cli_settings_metadata
@@ -418,6 +425,7 @@ set(_http_fault_scenarios
   hls-playlist-stalled
   hls-segment-404
   hls-segment-410
+  hls-segment-425
   hls-segment-429-long-retry-after
   hls-segment-429-retry-after
   hls-segment-500

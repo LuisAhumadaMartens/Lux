@@ -6,6 +6,10 @@ on:
     paths:
       - .github/workflows/live-acceptance.yml
       - antumbra/apps/lux-cli/**
+      - penumbra/web/**
+      - tools/site/scripts/live-latency.browser.test.mjs
+      - tools/site/scripts/mse-browser-fixture.mjs
+      - web/**
       - penumbra/desktop/rtmp_byte_stream_provider.cc
       - penumbra/desktop/rtsp_elementary_stream_provider.cc
       - penumbra/desktop/srt_byte_stream_provider.cc
@@ -27,6 +31,10 @@ on:
     paths:
       - .github/workflows/live-acceptance.yml
       - antumbra/apps/lux-cli/**
+      - penumbra/web/**
+      - tools/site/scripts/live-latency.browser.test.mjs
+      - tools/site/scripts/mse-browser-fixture.mjs
+      - web/**
       - penumbra/desktop/rtmp_byte_stream_provider.cc
       - penumbra/desktop/rtsp_elementary_stream_provider.cc
       - penumbra/desktop/srt_byte_stream_provider.cc
@@ -202,4 +210,109 @@ jobs:
         with:
           name: live-acceptance
           path: ${{ runner.temp }}/live-acceptance
+          if-no-files-found: warn
+
+  browser:
+    name: Browser LL-DASH latency
+    if: >-
+      (github.event.action != 'labeled' || github.event.label.name == 'full-ci') &&
+      (github.event_name != 'pull_request' || (github.base_ref == 'main' || contains(github.event.pull_request.labels.*.name, 'full-ci')))
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    env:
+      VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,readwrite
+      VCPKG_DISABLE_METRICS: "1"
+      CMAKE_BUILD_PARALLEL_LEVEL: "3"
+      VCPKG_MAX_CONCURRENCY: "3"
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Read the pinned SDK and vcpkg baseline
+        id: pins
+        run: |
+          emsdk="$(cat cmake/emsdk-version.txt)"
+          [[ "$emsdk" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "emsdk=$emsdk" >> "$GITHUB_OUTPUT"
+          test "$(jq -r '."builtin-baseline"' vcpkg.json)" = "9a5dfef5d1a0438a7d24856a85bd60f309d355e9"
+      - name: Check out vcpkg at the baseline
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: microsoft/vcpkg
+          ref: 9a5dfef5d1a0438a7d24856a85bd60f309d355e9
+          path: vcpkg
+          persist-credentials: false
+      - name: Install FFmpeg and Go
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg golang-go
+      - name: Build livesim2 and mediamtx from pinned modules
+        run: tools/live_acceptance/install_servers.sh "$RUNNER_TEMP/live-servers"
+      - name: Install Emscripten SDK manager
+        env:
+          EMSDK: ${{ runner.temp }}/emsdk
+          EMSDK_MANAGER_COMMIT: 35659964bc2762fffec0d257997fb61475f765b7
+          EMSDK_MANAGER_SHA256: e3ef5e4a46753aecc700ec72f81abda6d0601a262c5afe2669323ce2721a22b8
+        run: |
+          archive="$RUNNER_TEMP/emsdk.tar.gz"
+          curl -fsSL --retry 3 "https://github.com/emscripten-core/emsdk/archive/${EMSDK_MANAGER_COMMIT}.tar.gz" -o "$archive"
+          echo "${EMSDK_MANAGER_SHA256}  $archive" | sha256sum --check --strict
+          mkdir -p "$EMSDK"
+          tar -xzf "$archive" -C "$EMSDK" --strip-components=1
+      - name: Install pinned Emscripten SDK
+        env:
+          EMSDK: ${{ runner.temp }}/emsdk
+        run: |
+          "$EMSDK/emsdk" install "${{ steps.pins.outputs.emsdk }}"
+          "$EMSDK/emsdk" activate "${{ steps.pins.outputs.emsdk }}"
+      - name: Bootstrap vcpkg
+        run: ./vcpkg/bootstrap-vcpkg.sh -disableMetrics
+      - name: Build the WebAssembly bindings
+        env:
+          EMSDK: ${{ runner.temp }}/emsdk
+        run: |
+          source "$EMSDK/emsdk_env.sh"
+          cmake --preset wasm-release
+          cmake --build --preset wasm-release --target lux_web_bindings
+      - name: Install pinned pnpm
+        env:
+          PNPM_VERSION: 12.16.1
+          PNPM_SHA256: 565ff81174a14f6f7bd5d84c1b17e51031a80230d370a1fe24be5d16bd02a825
+        run: |
+          archive="$RUNNER_TEMP/pnpm.tar.gz"
+          curl -sSfL -o "$archive" \
+            "https://github.com/pnpm/pnpm/releases/download/v${PNPM_VERSION}/pnpm-linux-x64.tar.gz"
+          echo "${PNPM_SHA256}  ${archive}" | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/pnpm"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/pnpm"
+          echo "$RUNNER_TEMP/pnpm" >> "$GITHUB_PATH"
+      - name: Set up the site Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: tools/site/.nvmrc
+          package-manager-cache: false
+      - name: Install locked Playwright dependency
+        working-directory: tools/site
+        run: pnpm install --frozen-lockfile
+      - name: Install headless Chromium
+        working-directory: tools/site
+        run: pnpm exec playwright install --with-deps --only-shell chromium
+      - name: Start the live origins
+        run: tools/live_acceptance/serve.sh "$RUNNER_TEMP/live-servers" "$RUNNER_TEMP/browser-latency/servers"
+      - name: Hold the LL-DASH target latency in Chromium
+        working-directory: tools/site
+        env:
+          LUX_TEST_LIVE_DASH: "1"
+          LUX_LIVE_LATENCY_REPORT_DIR: ${{ runner.temp }}/browser-latency
+        run: node --test scripts/live-latency.browser.test.mjs
+      - name: Upload browser latency readings
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: live-acceptance-browser
+          path: |
+            ${{ runner.temp }}/browser-latency/evidence.jsonl
+            ${{ runner.temp }}/browser-latency/servers/*.log
           if-no-files-found: warn
