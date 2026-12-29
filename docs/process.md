@@ -153,10 +153,26 @@ every pull request. The changed paths select C++ formatting, the three design to
 and the site build.
 
 While Lux is in early development, `ci-ok` can pass when a required pull request job fails at the same
-named steps as its counterpart in the most recent CI run on `main` that concluded with success or failure.
+named steps as its counterpart in the most recent push run of CI on `main` that concluded with success or failure.
+Scheduled and manually dispatched runs on `main` do not count as that run.
 The check logs which jobs share a failure. A new failed step, matrix job or reusable workflow job still fails `ci-ok`.
 Cancelled jobs and pushes to `main` stay strict. [#2336](https://github.com/LuisAhumadaMartens/Lux/issues/2336)
 tracks removal of this policy before 1.0.
+
+[`main_failures.py`](../tools/ci/main_failures.py) makes the comparison and waives nothing unless its evidence
+is complete:
+
+- It reads the jobs of the selected attempt of the run on `main` and of the pull request's own attempt.
+  A re-run that starts on `main` during the check cannot change the answer. A listed job from another
+  attempt, or an unfinished job in the attempt on `main`, waives nothing.
+- It reads every page of both job lists and waives nothing when a list is short or changes while it is read.
+- It assigns every job of the pull request run to exactly one job of the workflow file. A job skipped before
+  its matrix expanded keeps its unexpanded name and counts as accounted for. Any other job that no workflow
+  job claims, or that two could claim, waives nothing for the whole run, so a new or renamed matrix job
+  cannot hide behind a shared failure.
+- A failed request to GitHub, a truncated response or a response of an unexpected shape waives nothing.
+
+In each of these cases the step logs the reason and `ci-ok` then judges the run without a waiver.
 
 A pull request that changes a `.cc`, `.h`, `.inc`, `.mm` or `.m` file (tests and `.in` templates included), a
 `CMakeLists.txt`, `CMakePresets.json`, `vcpkg.json`, a file under `cmake/` or `penumbra/desktop/video/shaders/`, or
