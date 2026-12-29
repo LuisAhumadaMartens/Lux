@@ -25,6 +25,8 @@
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/stream_info.h"
+#include "umbra/base/error_catalogue.h"
+#include "umbra/base/error_detail.h"
 #include "umbra/base/json.h"
 #include "umbra/c_api/abi.h"
 #include "umbra/c_api/c_api.h"
@@ -240,6 +242,35 @@ class CApiUiTest : public ::testing::Test {
     }
     ASSERT_TRUE(port_player->EmitState(penumbra::PlayerState::kReady).ok());
     Take(ui);
+  }
+
+  void OpenSource() const {
+    source_->description.streams = {VideoStreamConfig()};
+    source_->description.duration = penumbra::MediaTime::FromSeconds(60);
+    SetSource();
+    ASSERT_NE(source_->sink, nullptr);
+    source_->CompleteOpen();
+  }
+
+  void RaiseSourceError(umbra::base::ErrorCode code,
+                        umbra::base::ErrorSeverity severity,
+                        bool retryable) const {
+    const umbra::base::ErrorCatalogueEntry* entry =
+        umbra::base::FindError(code);
+    ASSERT_NE(entry, nullptr);
+    ASSERT_NE(source_->sink, nullptr);
+    source_->sink->OnSourceError(umbra::base::ErrorDetail(
+        code, entry->category, severity, retryable, {}, nullptr));
+  }
+
+  void DeliverPlayerEvents() const {
+    lux_event event{};
+    event.struct_size = sizeof(event);
+    uint8_t available = 1;
+    while (available != 0) {
+      ASSERT_EQ(lux_player_poll_event(player_handle_, &event, &available),
+                LUX_STATUS_OK);
+    }
   }
 
   [[nodiscard]] double CurrentTime() const {
@@ -659,6 +690,93 @@ TEST_F(CApiUiTest, AUiCreatedOverALoadingPlayerStartsThere) {
   const lux_ui_intent mute = Intent(LUX_UI_INTENT_TOGGLE_MUTE);
   ASSERT_EQ(lux_ui_dispatch(ui, &mute), LUX_STATUS_OK);
   EXPECT_FALSE(player_->muted());
+}
+
+TEST_F(CApiUiTest, AUiCreatedAfterAWarningRestoresTheStandingNotice) {
+  ASSERT_NO_FATAL_FAILURE(OpenSource());
+  ASSERT_NO_FATAL_FAILURE(
+      RaiseSourceError(umbra::base::ErrorCode::kDecoderFallback,
+                       umbra::base::ErrorSeverity::kDegraded, false));
+  ASSERT_NO_FATAL_FAILURE(
+      RaiseSourceError(umbra::base::ErrorCode::kSourceReadFailed,
+                       umbra::base::ErrorSeverity::kDegraded, true));
+  ASSERT_NO_FATAL_FAILURE(DeliverPlayerEvents());
+  const std::string_view notice =
+      R"("warning":{"code":1009,"severity":"degraded",)"
+      R"("retryable":true,"sequence":2})";
+  const lux_ui_handle late = CreateUi();
+  Take(late);
+  const std::string attached = Read(late, LUX_UI_SECTION_MODES);
+  EXPECT_TRUE(Has(attached, notice)) << attached;
+  EXPECT_TRUE(Has(attached, R"("error":null)")) << attached;
+  ASSERT_EQ(lux_ui_destroy(late), LUX_STATUS_OK);
+  const lux_ui_handle again = CreateUi();
+  Take(again);
+  const std::string reattached = Read(again, LUX_UI_SECTION_MODES);
+  EXPECT_TRUE(Has(reattached, notice)) << reattached;
+}
+
+TEST_F(CApiUiTest, AUiRecreatedDuringALoadKeepsTheNoticeItShowed) {
+  const lux_ui_handle first = CreateUi();
+  Take(first);
+  ASSERT_NO_FATAL_FAILURE(OpenSource());
+  ASSERT_NO_FATAL_FAILURE(
+      RaiseSourceError(umbra::base::ErrorCode::kSourceReadFailed,
+                       umbra::base::ErrorSeverity::kDegraded, true));
+  Take(first);
+  const std::string_view notice =
+      R"("warning":{"code":1009,"severity":"degraded",)"
+      R"("retryable":true,"sequence":1})";
+  const std::string shown = Read(first, LUX_UI_SECTION_MODES);
+  EXPECT_TRUE(Has(shown, notice)) << shown;
+  ASSERT_EQ(lux_ui_destroy(first), LUX_STATUS_OK);
+  const lux_ui_handle second = CreateUi();
+  Take(second);
+  const std::string restored = Read(second, LUX_UI_SECTION_MODES);
+  EXPECT_TRUE(Has(restored, notice)) << restored;
+}
+
+TEST_F(CApiUiTest, ALoadAfterAWarningDoesNotInheritTheNotice) {
+  ASSERT_NO_FATAL_FAILURE(OpenSource());
+  ASSERT_NO_FATAL_FAILURE(
+      RaiseSourceError(umbra::base::ErrorCode::kSourceReadFailed,
+                       umbra::base::ErrorSeverity::kDegraded, true));
+  ASSERT_NO_FATAL_FAILURE(DeliverPlayerEvents());
+  ASSERT_NO_FATAL_FAILURE(OpenSource());
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  const std::string loading = Read(ui, LUX_UI_SECTION_MODES);
+  EXPECT_TRUE(Has(loading, R"("warning":null)")) << loading;
+  ASSERT_NO_FATAL_FAILURE(
+      RaiseSourceError(umbra::base::ErrorCode::kDecoderFallback,
+                       umbra::base::ErrorSeverity::kDegraded, false));
+  Take(ui);
+  const std::string warned = Read(ui, LUX_UI_SECTION_MODES);
+  EXPECT_TRUE(Has(warned, R"("retryable":false,"sequence":2})")) << warned;
+  ASSERT_EQ(lux_ui_destroy(ui), LUX_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(OpenSource());
+  ASSERT_NO_FATAL_FAILURE(DeliverPlayerEvents());
+  const lux_ui_handle late = CreateUi();
+  Take(late);
+  const std::string reloaded = Read(late, LUX_UI_SECTION_MODES);
+  EXPECT_TRUE(Has(reloaded, R"("warning":null)")) << reloaded;
+}
+
+TEST_F(CApiUiTest, AUiCreatedAfterAFatalErrorShowsTheErrorAndNoNotice) {
+  ASSERT_NO_FATAL_FAILURE(OpenSource());
+  ASSERT_NO_FATAL_FAILURE(
+      RaiseSourceError(umbra::base::ErrorCode::kSourceReadFailed,
+                       umbra::base::ErrorSeverity::kDegraded, true));
+  ASSERT_NO_FATAL_FAILURE(DeliverPlayerEvents());
+  ASSERT_NO_FATAL_FAILURE(
+      RaiseSourceError(umbra::base::ErrorCode::kNetworkAccessDenied,
+                       umbra::base::ErrorSeverity::kFatal, false));
+  ASSERT_NO_FATAL_FAILURE(DeliverPlayerEvents());
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  const std::string failed = Read(ui, LUX_UI_SECTION_MODES);
+  EXPECT_TRUE(Has(failed, R"("phase":"error")")) << failed;
+  EXPECT_TRUE(Has(failed, R"("warning":null)")) << failed;
 }
 
 TEST_F(CApiUiTest, KeysUseTheSharedMap) {

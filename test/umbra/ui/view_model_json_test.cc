@@ -158,7 +158,8 @@ TEST(SectionJsonTest, ModesCarryANullWarningUntilOneStands) {
             std::string::npos);
   harness.Send(PlaybackWarned{.code = base::ErrorCode::kSourceReadFailed,
                               .severity = base::ErrorSeverity::kDegraded,
-                              .retryable = true});
+                              .retryable = true,
+                              .sequence = 1});
   const std::string json = SectionToJson(*harness.Snapshot(), Section::kModes);
   const std::string expected =
       R"("error":null,"warning":{"code":1009,"severity":"degraded",)"

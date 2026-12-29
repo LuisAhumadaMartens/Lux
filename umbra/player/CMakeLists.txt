@@ -19,6 +19,7 @@ add_library(umbra_player STATIC
   single_byte_encoding.cc
   single_byte_encoding_tables.cc
   srt_parser.cc
+  standing_warning.cc
   ../text/ttml_parser.cc
   ../text/ttml_sample.cc
   text_track_routing.cc

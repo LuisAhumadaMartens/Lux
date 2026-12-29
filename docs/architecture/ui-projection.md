@@ -47,8 +47,8 @@ depends on both `umbra::ui` and `umbra::player`. Both are built when `LUX_BUILD_
 - **State:** `Sample()` returns a `PlayerSample`: whether a source is set, whether playback can start, paused,
   ended, seeking, the position, the duration and whether it is known or live, whether a live presentation is at its live edge, the seekable window, the buffered
   ranges, volume, muted, rate, resample ratio, the catalogue code of the current error, the latest warning of the
-  current load (its catalogue code with the severity and retry flag the event reported) and, when the player reports
-  it, the picture's display size,
+  current load (its catalogue code with the severity and retry flag the event reported, and the sequence number the
+  player gave it) and, when the player reports it, the picture's display size,
   sample aspect ratio, rotation and period number. `Tracks()` returns the
   audio and quality options, the subtitle and caption options (identifier, label, language, kind and whether it
   is showing) and the current playback rate.
@@ -59,8 +59,32 @@ depends on both `umbra::ui` and `umbra::player`. Both are built when `LUX_BUILD_
 rejected as not allowed or not supported raises `kPlayRejected`; an aborted one raises nothing, because the pause
 that aborted it raises `kPause`. `Player` does not expose a resample ratio, so the adapter reports 1. The adapter fills
 the sample's picture from the player's internal accessor, and forwards the `resize` event as `kResize` so that the
-driver samples it when the size changes. It forwards the `warning` event as `kWarning` and keeps its code, severity
-and retry flag for the sample until the next `loadstart` or `emptied`.
+driver samples it when the size changes. It forwards the `warning` event as `kWarning` and holds no warning of its
+own: the sample reads the standing warning from the player.
+
+### Standing warning
+
+The warning notice belongs to the player and not to a UI, so a UI that is created late, or destroyed and created
+again during a load, shows the same notice with the same sequence number as one that was attached all along. The
+public API is unchanged.
+
+- **Owner.** `Player` keeps a `StandingWarningTracker`. As the player delivers each media event to its listeners,
+  the tracker sees it first: `loadstart` opens a load and clears the notice, `emptied` and `error` close the load
+  and clear it, and a `warning` delivered while a load is open becomes the standing warning. A warning delivered
+  while no load is open is dropped and takes no sequence number.
+- **Sequence.** The tracker numbers the warnings it takes from 1 for the lifetime of the player. The count does not
+  start again at a new load, so a number never names two warnings of one player.
+- **Seam.** `internal::PlayerAccess::Warning` returns the standing warning with the event's whole error detail, and
+  `PlayerUiAdapter::Sample` copies the code, severity, retry flag and sequence into the sample. Every adapter over
+  one player therefore reads the same warning.
+- **Timing.** The tracker follows the events as they are delivered, not the player's attributes, so the sample
+  agrees with what a listener of the `warning`, `loadstart`, `emptied` and `error` events has seen. A warning that
+  is still queued when a new load drops the queue never stands. Between a call to `load()` and the delivery of its
+  `loadstart`, the sample still carries the warning of the load before; a UI attached in that gap takes it and
+  drops it when `loadstart` arrives, as a UI attached earlier does.
+- **Machine.** The UI machine keeps no counter. `PlaybackWarned` carries the player's sequence number and the
+  machine stores it as given, so the same warning taken twice, once from the attach sample and once from its
+  signal, changes nothing.
 
 ### Picture geometry
 
@@ -460,8 +484,10 @@ of captions and controls does not depend on it, because they sit in the player b
 `severity` (`recoverable`, `degraded` or `fatal`) and `retryable` are the values the event reported, not the
 catalogue entry of the code, because the two can differ: a file that ends early raises `MediaCorrupt`, which is fatal
 in the catalogue, as a degraded warning. Playback continues whatever the severity says. `sequence` starts at 1 and
-grows by one for every warning the machine takes, so a renderer can tell a repeated warning from the one it already
-presented or dismissed. The notice stands only while a source is loaded and playback has not failed. A new load, a
+grows by one for every warning the player takes, so a renderer can tell a repeated warning from the one it already
+presented or dismissed. The player owns the number, so it survives the UI: a UI created after the warning, or
+created again during the same load, reports the notice with its original sequence, severity and retry flag. The
+notice stands only while a source is loaded and playback has not failed. A new load, a
 cleared source or a fatal error sets it back to `null`, and a warning that arrives without a source or after the
 failure is dropped. The section carries no message: a renderer writes one from the code, as it does for `error`.
 Whether and how a warning is shown is left to the renderer and its theme (#2322). `warning` is absent from sections
