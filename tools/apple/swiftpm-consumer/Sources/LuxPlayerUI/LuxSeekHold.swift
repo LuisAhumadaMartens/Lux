@@ -83,7 +83,7 @@ final class LuxUISeekHoldView: UIView, UIGestureRecognizerDelegate {
     @objc private func holdChanged(_ recognizer: UILongPressGestureRecognizer) {
         switch recognizer.state {
         case .began:
-            if let hold = holds.first(where: { $0.recognizer === recognizer }) {
+            if seekBarHasFocus, let hold = holds.first(where: { $0.recognizer === recognizer }) {
                 remote.beginSeekHold(hold.direction)
             }
         case .ended, .cancelled, .failed:
