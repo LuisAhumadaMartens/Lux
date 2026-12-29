@@ -49,6 +49,7 @@ struct Staged {
   SampleBuffer buffer;
   MediaTime start;
   MediaTime end;
+  VideoRotation rotation = VideoRotation::kNone;
 };
 
 struct Track {
@@ -178,7 +179,9 @@ absl::StatusOr<Staged> Convert(const Track& track, const EncodedSample& sample,
     return buffer.status();
   }
   MediaTime end = *start;
+  VideoRotation rotation = VideoRotation::kNone;
   if (track.type == StreamType::kVideo) {
+    rotation = std::get<VideoInfo>(context.info.format).rotation;
     const MediaTime presentation_end = PresentationEndOf(buffer->get());
     if (presentation_end.is_finite() && presentation_end > *start) {
       end = presentation_end;
@@ -187,7 +190,10 @@ absl::StatusOr<Staged> Convert(const Track& track, const EncodedSample& sample,
              duration.is_finite()) {
     end = *start + duration;
   }
-  return Staged{.buffer = *std::move(buffer), .start = *start, .end = end};
+  return Staged{.buffer = *std::move(buffer),
+                .start = *start,
+                .end = end,
+                .rotation = rotation};
 }
 
 absl::StatusOr<PreparedWrite> PrepareWrite(
@@ -555,7 +561,7 @@ class Core final : public std::enable_shared_from_this<Core> {
     failed_ = false;
     tick_armed_ = false;
     ++tick_id_;
-    eos_wake_ = MediaTime::Unknown();
+    boundary_wake_ = MediaTime::Unknown();
     Update(GrantPolicy::kWithhold);
     PostUpdate();
   }
@@ -589,7 +595,7 @@ class Core final : public std::enable_shared_from_this<Core> {
       const Staged& next = track.staged.front();
       const uint64_t late_before = feed_->Stats().late;
       const absl::Status status =
-          feed_->Enqueue(feed_ticket_, next.buffer.get(), now);
+          feed_->Enqueue(feed_ticket_, next.buffer.get(), now, next.rotation);
       if (status.code() == absl::StatusCode::kResourceExhausted) {
         return;
       }
@@ -844,32 +850,55 @@ class Core final : public std::enable_shared_from_this<Core> {
           },
           absl::Microseconds(interval)));
     }
-    ScheduleEndWake();
+    ScheduleBoundaryWake();
   }
 
-  void ScheduleEndWake() {
-    if (!clock_started_) {
-      return;
-    }
+  MediaTime EndWakeTime() {
     const auto master = controller_.MasterTrack();
     const Track* track = master.has_value() ? Find(*master) : nullptr;
     if (track == nullptr || !track->input_ended || !track->staged.empty()) {
+      return MediaTime::Unknown();
+    }
+    return track->horizon;
+  }
+
+  void ScheduleBoundaryWake() {
+    MediaTime next = MediaTime::Unknown();
+    MediaTime rotation = MediaTime::Unknown();
+    if (clock_started_) {
+      next = EndWakeTime();
+      if (feed_ != nullptr) {
+        rotation = feed_->NextRotationTime();
+      }
+      if (rotation.is_finite() && (!next.is_finite() || rotation < next)) {
+        next = rotation;
+      }
+    }
+    if (next == boundary_wake_) {
       return;
     }
-    const MediaTime end = track->horizon;
-    if (!end.is_finite() || end == eos_wake_) {
+    boundary_wake_ = next;
+    if (!next.is_finite()) {
+      session_->WakeAt(next, {});
       return;
     }
-    eos_wake_ = end;
-    session_->WakeAt(end, [weak = weak_from_this(), control = control_] {
+    const auto wake = [weak = weak_from_this(), control = control_,
+                       ticket = ticket_, next] {
       static_cast<void>(control->PostTask(
-          [weak] {
-            if (auto core = weak.lock()) {
+          [weak, ticket, next] {
+            if (auto core = weak.lock(); core != nullptr &&
+                                         core->ticket_ == ticket &&
+                                         core->boundary_wake_ == next) {
+              core->boundary_wake_ = MediaTime::Unknown();
               core->Update();
             }
           },
           absl::ZeroDuration()));
-    });
+    };
+    session_->WakeAt(next, wake);
+    if (rotation == next && Clock() >= next) {
+      wake();
+    }
   }
 
   void OnReadyWake(uint32_t track_id) {
@@ -912,7 +941,7 @@ class Core final : public std::enable_shared_from_this<Core> {
   bool stopped_ = false;
   MediaTime position_ = MediaTime::Zero();
   MediaTime generation_start_ = MediaTime::Zero();
-  MediaTime eos_wake_ = MediaTime::Unknown();
+  MediaTime boundary_wake_ = MediaTime::Unknown();
 };
 
 class SessionPlayback final : public PlaybackControl {
