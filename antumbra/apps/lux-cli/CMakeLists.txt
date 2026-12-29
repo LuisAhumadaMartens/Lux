@@ -12,8 +12,8 @@ target_include_directories(lux_cli_scenario PUBLIC
 target_link_libraries(lux_cli_scenario PRIVATE absl::strings)
 lux_target_options(lux_cli_scenario)
 
-function(lux_cli_executable name)
-  add_executable(${name} main.cc args.cc)
+function(lux_cli_executable name player_source)
+  add_executable(${name} main.cc args.cc ${player_source})
   target_include_directories(${name} PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
     "${CMAKE_CURRENT_BINARY_DIR}")
@@ -25,10 +25,9 @@ function(lux_cli_executable name)
   lux_target_options(${name})
 endfunction()
 
-lux_cli_executable(lux-cli)
+lux_cli_executable(lux-cli plain_player.cc)
 if(LUX_BUILD_TESTS AND CMAKE_SYSTEM_NAME MATCHES "^(Linux|Darwin)$")
-  lux_cli_executable(lux-cli-capture)
-  target_compile_definitions(lux-cli-capture PRIVATE LUX_CLI_CONFORMANCE=1)
+  lux_cli_executable(lux-cli-capture capture_player.cc)
   target_include_directories(lux-cli-capture PRIVATE "${PROJECT_SOURCE_DIR}")
   target_link_libraries(lux-cli-capture PRIVATE
     penumbra::desktop penumbra::desktop_port umbra::observability umbra::pipeline)
