@@ -618,7 +618,7 @@ struct PlaneBytes {
 
 std::optional<PlaneBytes> ViewOf(const VideoPlane& plane, size_t rows, size_t row_bytes) {
   if (plane.data == nullptr || plane.stride <= 0 || rows == 0 ||
-      static_cast<size_t>(plane.stride) < row_bytes) {
+      std::cmp_less(plane.stride, row_bytes)) {
     return std::nullopt;
   }
   const auto stride = static_cast<size_t>(plane.stride);
@@ -824,7 +824,7 @@ absl::StatusOr<SampleBuffer> DecodedVideoSampleFactory::Create(const DecodedVide
   if (locked != kCVReturnSuccess) {
     return StatusFromOs("CVPixelBufferLockBaseAddress", locked);
   }
-  const absl::Status copied = CopyPixels(frame, *layout, pixels.get());
+  absl::Status copied = CopyPixels(frame, *layout, pixels.get());
   CVPixelBufferUnlockBaseAddress(pixels.get(), 0);
   if (!copied.ok()) {
     return copied;
