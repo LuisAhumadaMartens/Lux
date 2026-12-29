@@ -18,7 +18,7 @@ installed header. The layering allowlist now checks the installed and internal d
 internal directory permits only standard headers, Abseil and Penumbra interface headers. Abseil links and
 internal include paths are build-only, never exported to installed consumers.
 
-`penumbra::kApiVersion` is **46**. Version 1 was the player, component and platform-hook contract. Version 2
+`penumbra::kApiVersion` is **47**. Version 1 was the player, component and platform-hook contract. Version 2
 (#84, #73, ADR-0026 and ADR-0027) replaced `ComponentFactory::CreateVideoDecoder` and `CreateAudioDecoder` with
 `GetDecoderCandidates` and `CreateDecoder`, added `PlayerConfig.decoder`, and added the HTTP transport and
 stream-provider interfaces below, whose new pure virtual methods on `Port` are source-incompatible.
@@ -90,6 +90,14 @@ Version 45 (#2237) adds `VideoRotation` and `VideoInfo::rotation`, the quarter t
 Version 46 (#2443) adds `StreamingChanged`, the `PlayerEvent::detail` alternative with which a port reports that its
 platform changes its media demand ([loading demand](#loading-demand)). Ports send the event when the platform
 provides a demand signal.
+
+Version 47 (#2436, ADR-0036) adds `CapabilityProvider::ObserveRendition`. Umbra calls it with the identifier that the
+public audio and video track lists report and a capability request that describes that track: once for each listed
+rendition of an adaptive presentation when the list is published, again when a DASH period change lists other
+renditions, and once for each stream of a progressive file when it opens. Ad media is never announced, so an announced
+identifier always names content, and the latest announcement of an identifier replaces earlier ones. The call asks
+for no answer and the default does nothing. The web port uses it for its
+[`decodingInfo` probes](web-output-selection.md#capability-probes-in-the-shipped-player).
 
 ## Common call contract
 
@@ -583,6 +591,7 @@ grants. The port must pace grants to prevent duplicate multiplexed appends; Umbr
 | `PlayerFactory::GetLimits` | Control; returns a snapshot, at least one max player and current API version. `truncation_guard` is unset unless every player of the port accepts `TruncateTrack`; when set it is finite and not negative. `playback_rates` has a finite minimum from 0 to 1, a finite maximum of at least 1 and a finite step that is not negative, where 0 means continuous; `SetPlaybackRate` accepts both bounds. A platform failure is non-OK, not a zero limit. |
 | `PlayerFactory::CreatePlayer` | Control; consumes valid distinct stream configs and retains non-null callbacks; returns exclusive player. No callbacks before return. Negotiated modes/version/ticket must be valid; unsupported codec/path, or a committed `output_mode` that cannot present every stream, gives `kUnimplemented`, instance exhaustion gives `kResourceExhausted`. Failed creation retains no callbacks. |
 | `CapabilityProvider::QueryDecoding` | Control; borrows MIME (including codec parameters), stream profile/level via RFC 6381 codec string, geometry/frame rate, bitrate, HDR format, key system and encryption scheme. Returns supported/smooth/power-efficient, every output mode that can present the stream, the preferred per-stream output mode and fragment support. Unknown support is false; a probe failure is non-OK. No allocation of player resources. |
+| `CapabilityProvider::ObserveRendition` | Control; borrows the identifier that the public track lists report and a capability request that describes that listed rendition. Umbra never calls it for ad media. Returns nothing; it must not block, and the default does nothing. |
 | `CapabilityProvider::CanChangeType` | Control; borrows old/new stream descriptions, including encryption and output; returns whether an in-place config-change write is supported. Does not modify either or perform the change. Probe errors are non-OK. |
 | `Player::WriteSamples` | Control; borrows a nonempty same-track span and retains accepted sample descriptors, never copies compressed bytes. Current ticket and one grant required. Validate track/encryption/config-change before consuming grant; errors follow the common contract. Release retained input when consumed, flushed or stopped. |
 | `Player::WriteFragment` | Control; borrows descriptor, retains its SharedBytes after acceptance. Fragment mode and participating requested track required; one selected-track grant is consumed. Reject malformed/unknown/ended tracks with `kInvalidArgument`. |
