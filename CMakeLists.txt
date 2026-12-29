@@ -12,8 +12,15 @@ set(LUX_PORT desktop CACHE STRING
 set_property(CACHE LUX_PORT PROPERTY STRINGS desktop apple none)
 option(LUX_THEME_RUNTIME_LOADER
   "Link the theme parser and validator so a UI can load themes at run time" OFF)
+get_filename_component(_lux_toolchain "${CMAKE_TOOLCHAIN_FILE}" NAME)
+get_filename_component(_lux_chainload_toolchain
+  "${VCPKG_CHAINLOAD_TOOLCHAIN_FILE}" NAME)
 if(LUX_PORT STREQUAL "desktop" OR LUX_FUZZING OR
-   (LUX_THEME_RUNTIME_LOADER AND NOT CMAKE_SYSTEM_NAME STREQUAL "Emscripten"))
+   (LUX_THEME_RUNTIME_LOADER AND
+    NOT CMAKE_SYSTEM_NAME STREQUAL "Emscripten" AND
+    NOT VCPKG_TARGET_TRIPLET MATCHES "-emscripten$" AND
+    NOT _lux_toolchain STREQUAL "Emscripten.cmake" AND
+    NOT _lux_chainload_toolchain STREQUAL "Emscripten.cmake"))
   set(_lux_theme_fonts_default ON)
 else()
   set(_lux_theme_fonts_default OFF)
