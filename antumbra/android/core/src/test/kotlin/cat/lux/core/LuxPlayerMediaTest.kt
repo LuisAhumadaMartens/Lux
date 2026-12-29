@@ -4,6 +4,9 @@ import cat.lux.LuxAssCuePlacement
 import cat.lux.LuxAudioTrackKind
 import cat.lux.LuxStyledCueFlag
 import cat.lux.LuxStyledRunFlag
+import cat.lux.LuxTextEmphasisPosition
+import cat.lux.LuxTextEmphasisStyle
+import cat.lux.LuxTextEmphasisSymbol
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -88,7 +91,15 @@ class LuxPlayerMediaTest {
                             foregroundArgb = 0x80FF0000.toInt(),
                             color = "red",
                         ),
-                        LuxTextRun(text = "world", timestamp = 1.5),
+                        LuxTextRun(
+                            text = "world",
+                            flags = setOf(LuxStyledRunFlag.HasEmphasisColor),
+                            timestamp = 1.5,
+                            emphasisStyle = LuxTextEmphasisStyle.Open,
+                            emphasisSymbol = LuxTextEmphasisSymbol.Sesame,
+                            emphasisPosition = LuxTextEmphasisPosition.After,
+                            emphasisArgb = 0x80123456.toInt(),
+                        ),
                     ),
                 id = 9,
                 flags = setOf(LuxStyledCueFlag.Vertical, LuxStyledCueFlag.RightToLeft),
@@ -104,6 +115,7 @@ class LuxPlayerMediaTest {
                 fadeOutSeconds = 0.3,
                 assPlacement = LuxAssCuePlacement.Aligned,
                 assScriptHeight = 720.0,
+                shearPercent = -16.78842,
             )
 
         assertEquals(cue, LuxCueCodec.decode(LuxCueCodec.encode(cue)))

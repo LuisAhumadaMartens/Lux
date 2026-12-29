@@ -2072,5 +2072,162 @@ TEST(TtmlParserTest, IgnoresCrossAxisFontSizesWithoutAPixelExtent) {
   ASSERT_EQ(parsed->text_cues.size(), 1U);
   EXPECT_DOUBLE_EQ(parsed->text_cues.front().runs.front().font_size, 0.0);
 }
+
+player::TextEmphasis FirstEmphasis(const std::string& value) {
+  const auto parsed =
+      ParseTtml(Namespaced("", "<div><p dur='1s'><span tts:textEmphasis='" +
+                                   value + "'>x</span></p></div>"));
+  EXPECT_TRUE(parsed.ok()) << parsed.status();
+  return parsed.ok() && !parsed->text_cues.empty()
+             ? parsed->text_cues.front().runs.front().emphasis
+             : player::TextEmphasis{};
+}
+
+TEST(TtmlParserTest, ResolvesTextEmphasisDefaults) {
+  using player::TextEmphasisPosition;
+  using player::TextEmphasisStyle;
+  using player::TextEmphasisSymbol;
+  const auto automatic = FirstEmphasis("auto");
+  EXPECT_EQ(automatic.style, TextEmphasisStyle::kAuto);
+  EXPECT_EQ(automatic.position, TextEmphasisPosition::kOutside);
+  EXPECT_FALSE(automatic.has_color);
+  const auto filled = FirstEmphasis("filled");
+  EXPECT_EQ(filled.style, TextEmphasisStyle::kFilled);
+  EXPECT_EQ(filled.symbol, TextEmphasisSymbol::kCircle);
+  const auto sesame = FirstEmphasis("sesame");
+  EXPECT_EQ(sesame.style, TextEmphasisStyle::kFilled);
+  EXPECT_EQ(sesame.symbol, TextEmphasisSymbol::kSesame);
+  const auto all = FirstEmphasis("after  rgb(255, 0, 0) dot open");
+  EXPECT_EQ(all.style, TextEmphasisStyle::kOpen);
+  EXPECT_EQ(all.symbol, TextEmphasisSymbol::kDot);
+  EXPECT_EQ(all.position, TextEmphasisPosition::kAfter);
+  EXPECT_TRUE(all.has_color);
+  EXPECT_EQ(all.color_argb, 0xFFFF0000U);
+  const auto placed = FirstEmphasis("before current");
+  EXPECT_EQ(placed.style, TextEmphasisStyle::kAuto);
+  EXPECT_EQ(placed.position, TextEmphasisPosition::kBefore);
+  EXPECT_FALSE(placed.has_color);
+  EXPECT_EQ(FirstEmphasis("none").style, TextEmphasisStyle::kNone);
+}
+
+TEST(TtmlParserTest, KeepsThePreviousTextEmphasisWhenTheValueIsMalformed) {
+  for (const std::string value :
+       {"", "  ", "bold", "filled open", "dot circle", "before after",
+        "none dot", "auto sesame", "red lime", "current red",
+        "filled &apos;x&apos;", "rgb(1, 2) dot"}) {
+    SCOPED_TRACE(value);
+    const auto parsed = ParseTtml(Namespaced(
+        "<styling><style xml:id='s' tts:textEmphasis='open dot'/></styling>",
+        "<div><p dur='1s'><span style='s' tts:textEmphasis='" + value +
+            "'>x</span></p></div>"));
+    ASSERT_TRUE(parsed.ok()) << parsed.status();
+    const auto emphasis = parsed->text_cues.front().runs.front().emphasis;
+    EXPECT_EQ(emphasis.style, player::TextEmphasisStyle::kOpen);
+    EXPECT_EQ(emphasis.symbol, player::TextEmphasisSymbol::kDot);
+  }
+}
+
+TEST(TtmlParserTest, InheritsTextEmphasisByTheUsualStylePrecedence) {
+  const auto parsed = ParseTtml(Namespaced(
+      "<styling><initial tts:textEmphasis='dot'/>"
+      "<style xml:id='s' tts:textEmphasis='sesame'/></styling>"
+      "<layout><region xml:id='r'/>"
+      "<region xml:id='q' tts:textEmphasis='open'/></layout>",
+      "<div region='r'><p dur='1s'>initial<span tts:textEmphasis='none'>off"
+      "</span></p></div>"
+      "<div region='q'><p dur='1s'>region<span style='s'>referenced</span>"
+      "<span style='s' tts:textEmphasis='circle'>inline</span></p></div>"
+      "<div region='q' tts:textEmphasis='auto'><p "
+      "dur='1s'>division</p></div>"));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 3U);
+  const auto& initial = parsed->text_cues[0].runs;
+  ASSERT_EQ(initial.size(), 2U);
+  EXPECT_EQ(initial[0].emphasis.symbol, player::TextEmphasisSymbol::kDot);
+  EXPECT_EQ(initial[1].emphasis.style, player::TextEmphasisStyle::kNone);
+  const auto& styled = parsed->text_cues[1].runs;
+  ASSERT_EQ(styled.size(), 3U);
+  EXPECT_EQ(styled[0].emphasis.style, player::TextEmphasisStyle::kOpen);
+  EXPECT_EQ(styled[1].emphasis.symbol, player::TextEmphasisSymbol::kSesame);
+  EXPECT_EQ(styled[2].emphasis.symbol, player::TextEmphasisSymbol::kCircle);
+  EXPECT_EQ(parsed->text_cues[2].runs.front().emphasis.style,
+            player::TextEmphasisStyle::kAuto);
+}
+
+TEST(TtmlParserTest, ScalesTheEmphasisColourByRegionOpacity) {
+  const auto parsed = ParseTtml(Namespaced(
+      "<layout><region xml:id='r' tts:opacity='0.5'/></layout>",
+      "<div region='r'><p dur='1s' tts:textEmphasis='dot red'>x</p></div>"));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  EXPECT_EQ(parsed->text_cues.front().runs.front().emphasis.color_argb,
+            0x80FF0000U);
+}
+
+TEST(TtmlParserTest, ResolvesAndClampsShear) {
+  const auto parsed = ParseTtml(Namespaced(
+      "<styling><style xml:id='s' tts:shear='20%'/></styling>"
+      "<layout><region xml:id='r'/>"
+      "<region xml:id='q' tts:shear='-12.5%'/></layout>",
+      "<div region='r'><p dur='1s'>none</p>"
+      "<p dur='1s' style='s'>referenced</p>"
+      "<p dur='1s' style='s' tts:shear='250%'>over</p>"
+      "<p dur='1s' tts:shear='-250%'>under</p>"
+      "<p dur='1s'><span tts:shear='50%'>span</span></p></div>"
+      "<div region='q'><p dur='1s'>region</p>"
+      "<p dur='1s' tts:shear='0%'>off</p></div>"
+      "<div region='r' tts:shear='+16.67%'><p dur='1s'>division</p></div>"));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  const std::array<double, 8> expected = {0.0, 20.0,  100.0, -100.0,
+                                          0.0, -12.5, 0.0,   16.67};
+  ASSERT_EQ(parsed->text_cues.size(), expected.size());
+  for (std::size_t index = 0; index < expected.size(); ++index) {
+    SCOPED_TRACE(index);
+    EXPECT_DOUBLE_EQ(parsed->text_cues[index].shear_percent,
+                     expected.at(index));
+  }
+}
+
+TEST(TtmlParserTest, KeepsThePreviousShearWhenTheValueIsMalformed) {
+  for (const std::string value :
+       {"", "20", "20px", "2em", "%", "abc%", "nan%", "inf%", "20% 30%"}) {
+    SCOPED_TRACE(value);
+    const auto parsed = ParseTtml(Namespaced(
+        "<styling><style xml:id='s' tts:shear='25%'/></styling>",
+        "<div><p dur='1s' style='s' tts:shear='" + value + "'>x</p></div>"));
+    ASSERT_TRUE(parsed.ok()) << parsed.status();
+    EXPECT_DOUBLE_EQ(parsed->text_cues.front().shear_percent, 25.0);
+  }
+}
+
+TEST(TtmlParserTest, HalvesRubyTextAndDropsSpaceInsideRubyContainers) {
+  const auto parsed = ParseTtml(Namespaced(
+      "",
+      "<div><p dur='1s' tts:fontSize='2c'><span tts:ruby='container'> "
+      "<span tts:ruby='baseContainer'> <span tts:ruby='base'>a</span> </span> "
+      "<span tts:ruby='textContainer'> <span tts:ruby='text'>b</span> </span> "
+      "</span> <span tts:ruby='container'><span tts:ruby='base'>c</span> "
+      "<span tts:ruby='text'>d</span></span> <span tts:ruby='container'>"
+      "<span tts:ruby='base'>e</span><span tts:ruby='text' "
+      "tts:fontSize='75%'>f</span></span></p></div>"));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  const player::TextCue& cue = parsed->text_cues.front();
+  std::string text;
+  for (const auto& run : cue.runs) {
+    text += run.text;
+  }
+  EXPECT_EQ(text, "ab cd ef");
+  EXPECT_EQ(cue.ruby_annotation, "bdf");
+  const double full = 2.0 * 100.0 / 15.0;
+  for (const auto& run : cue.runs) {
+    SCOPED_TRACE(run.text);
+    if (run.text.starts_with('b') || run.text.starts_with('d')) {
+      EXPECT_DOUBLE_EQ(run.font_size, full / 2.0);
+    } else if (run.text.starts_with('f')) {
+      EXPECT_DOUBLE_EQ(run.font_size, full * 0.75);
+    } else {
+      EXPECT_DOUBLE_EQ(run.font_size, full);
+    }
+  }
+}
 }
 }
