@@ -580,15 +580,20 @@ final class LuxUIRenderingTests: XCTestCase {
         let player = try LuxPlayer()
         let ui = try LuxUI(player: player, layout: inline.layout)
         let model = LuxUIModel(ui: ui, messages: LuxUIMessages(locale: Locale(identifier: "en")))
+        let showsSpinner = phase == "loading" || phase == "buffering"
+        let errorCode = phase == "error" ? 1006 : nil
         if ["paused", "playing", "ended"].contains(phase) {
             updateTransport(model, at: inline, phase: phase)
         } else {
             let frame = LuxUIFrame(changedSections: [.modes], nowMicroseconds: 0, versions: [])
             model.apply(frame) { _ in
-                modes(at: inline, phase: phase, spinner: phase == "loading" || phase == "buffering",
-                      error: phase == "error" ? #"{"code":1006,"retryable":false}"# : "null")
+                modes(at: inline, phase: phase, spinner: showsSpinner,
+                      error: errorCode.map { #"{"code":\#($0),"retryable":false}"# } ?? "null")
             }
         }
+        XCTAssertEqual(model.viewModel.modes.phase, phase)
+        XCTAssertEqual(model.viewModel.modes.spinner, showsSpinner)
+        XCTAssertEqual(model.viewModel.modes.error?.code, errorCode)
         let stage = LuxPlayerStage(
             player: player, model: model, icons: try XCTUnwrap(LuxUIIcons(bundle: .module)),
             density: inline.density, overrides: DesignTokens.Overrides(), remote: nil, adLayer: EmptyView())
