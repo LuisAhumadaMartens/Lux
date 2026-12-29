@@ -3120,8 +3120,17 @@ absl::Status EmitParagraph(const Node& node, const Timing& timing,
   const bool region_hidden = layout.display_none == true;
   const bool region_writes_right_to_left =
       layout.writing_mode == "rltb" || layout.writing_mode == "rl";
-  const auto cue_origin =
-      origin.has_value() ? styles.ResolveOrigin(*origin) : area.origin;
+  const bool vertical =
+      layout.writing_mode.has_value() && IsVertical(*layout.writing_mode);
+  const bool region_authors_no_origin =
+      selected.declared != nullptr && !origin.has_value() &&
+      !area.style.origin.has_value() && !area.style.position.has_value();
+  std::optional<std::array<double, 2>> cue_origin = area.origin;
+  if (origin.has_value()) {
+    cue_origin = styles.ResolveOrigin(*origin);
+  } else if (region_authors_no_origin && !vertical) {
+    cue_origin = std::array{0.0, 0.0};
+  }
   layout.background.reset();
   const auto display_align = layout.display_align;
   MergeStyle(content_style, &layout);
