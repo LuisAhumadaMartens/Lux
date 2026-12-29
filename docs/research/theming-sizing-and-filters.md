@@ -348,6 +348,16 @@ animating at once; two icons gave the same intervals.
 - A font built as a `FontFace` from bytes in memory loaded and changed the text's width in both engines under
   the same policy, which has no `font-src`.
 
+The production web animator runs a separate twelve-icon cadence check over 1080p60 video in the scheduled
+Chromium and WebKit suites. It records the median UI draw interval, the sustained UI draw rate, and the video
+presentation rate before and during animation. The sustained UI rate counts frame callbacks over the whole
+sample, so repeated missed draws affect the result even when the median interval holds at 60 Hz. The UI and
+video rates must each sustain at least 57 frames per second and lose at most three frames per second from their
+respective baselines.
+
+On an Apple M5 Max with macOS 27.2, both browsers sustained 60.0 UI frames per second with and without
+animation. During animation, Chromium presented 60.0 video frames per second and WebKit presented 59.6.
+
 ### 6.3 Desktop measurement
 
 `theme-animation-spike/morph_spike.swift` does what a renderer without an animation engine must do each frame:
