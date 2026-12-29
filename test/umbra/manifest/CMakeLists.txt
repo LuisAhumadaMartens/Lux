@@ -9,6 +9,7 @@ add_executable(umbra_manifest_unittests
   hls_delivery_test.cc
   hls_live_test.cc
   hls_low_latency_test.cc
+  hls_published_master_test.cc
   hls_refresh_test.cc
   hls_parser_test.cc
   presentation_test.cc
@@ -28,6 +29,10 @@ lux_disable_exceptions(umbra_manifest_unittests)
 gtest_discover_tests(umbra_manifest_unittests
   TEST_PREFIX "umbra_manifest_unittests."
   DISCOVERY_TIMEOUT 60)
+
+if(EMSCRIPTEN)
+  return()
+endif()
 
 add_executable(hls_parser_benchmark hls_parser_benchmark.cc)
 target_link_libraries(hls_parser_benchmark PRIVATE

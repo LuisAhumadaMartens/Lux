@@ -645,7 +645,8 @@ StreamConfig VideoConfig() {
                                  .frame_rate = Rational{},
                                  .color = ColorSpace{},
                                  .hdr_static_metadata = HdrStaticMetadata{},
-                                 .dolby_vision = std::nullopt};
+                                 .dolby_vision = std::nullopt,
+                                 .rotation = VideoRotation::kNone};
   return config;
 }
 
@@ -3257,6 +3258,18 @@ TEST_F(ReferenceFrameReleaseTest, ClearingTheQueueReleasesEveryFrame) {
   Create();
   ASSERT_GE(FeedVideo(0, 100), 8);
   Run([&] { ASSERT_TRUE(player_->Flush(2).ok()); });
+  EXPECT_EQ(Live(), 0);
+  Stop();
+}
+
+TEST_F(ReferenceFrameReleaseTest, DecoderDrainReleasesTheFrameBeforeTheTarget) {
+  Create();
+  Run([&] {
+    ASSERT_TRUE(player_->Seek(2, MediaTime::FromMilliseconds(20100)).ok());
+  });
+  ASSERT_TRUE(TryWriteVideo(600, 2));
+  ASSERT_EQ(Live(), 1);
+  Run([&] { ASSERT_TRUE(player_->EndOfStream(2, kVideoTrack).ok()); });
   EXPECT_EQ(Live(), 0);
   Stop();
 }

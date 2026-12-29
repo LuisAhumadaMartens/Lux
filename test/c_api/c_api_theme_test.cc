@@ -40,6 +40,10 @@
 #include "umbra/theme/embedded_themes.h"
 #include "umbra/theme/store.h"
 #include "umbra/theme/theme_files.h"
+#ifdef LUX_FONT_TEST_ASSETS
+#include "absl/strings/escaping.h"
+#include "umbra/theme/font_sanitiser.h"
+#endif
 
 extern "C" int UseDuskTheme(lux_handle player, const uint8_t* bundle,
                             size_t bundle_size);
@@ -53,15 +57,14 @@ constexpr std::string_view kUrl = "https://example.test/a.mp4";
 constexpr std::string_view kClassic = "cat.lux.theme.classic";
 constexpr std::string_view kEdge = "cat.lux.theme.edge";
 constexpr std::string_view kDusk = "cat.example.theme.dusk";
-constexpr uint32_t kThemeBits = (1U << LUX_UI_SECTION_THEME_PALETTE) |
-                                (1U << LUX_UI_SECTION_THEME_TOKENS) |
-                                (1U << LUX_UI_SECTION_THEME_ICONS) |
-                                (1U << LUX_UI_SECTION_THEME_ANIMATIONS) |
-                                (1U << LUX_UI_SECTION_THEME_SURFACES);
+constexpr uint32_t kThemeBits =
+    (1U << LUX_UI_SECTION_THEME_PALETTE) | (1U << LUX_UI_SECTION_THEME_TOKENS) |
+    (1U << LUX_UI_SECTION_THEME_ICONS) |
+    (1U << LUX_UI_SECTION_THEME_ANIMATIONS) |
+    (1U << LUX_UI_SECTION_THEME_SURFACES) | (1U << LUX_UI_SECTION_THEME_FONTS);
 
-std::string ReadOfficial(std::string_view name) {
-  std::ifstream file(std::string(LUX_OFFICIAL_THEMES) + "/" + std::string(name),
-                     std::ios::binary);
+std::string ReadFile(const std::string& path) {
+  std::ifstream file(path, std::ios::binary);
   return {std::istreambuf_iterator<char>(file),
           std::istreambuf_iterator<char>()};
 }
@@ -75,8 +78,8 @@ void Replace(std::string& text, std::string_view from, std::string_view to,
 
 umbra::theme::ThemeFiles Files(std::string_view id, std::string_view version) {
   std::vector<umbra::theme::Diagnostic> diagnostics;
-  std::optional<umbra::theme::ThemeFiles> files =
-      umbra::theme::UnpackBundle(ReadOfficial("classic.lux"), diagnostics);
+  std::optional<umbra::theme::ThemeFiles> files = umbra::theme::UnpackBundle(
+      ReadFile(LUX_OFFICIAL_THEMES "/classic.lux"), diagnostics);
   EXPECT_TRUE(files.has_value());
   umbra::theme::ThemeFiles theme =
       std::move(files).value_or(umbra::theme::ThemeFiles{});
@@ -377,15 +380,18 @@ class CApiThemeTest : public ::testing::Test {
 
   [[nodiscard]] Json Report() const { return Parsed(ReportText()); }
 
-  static bool Reports(const Json& report, std::string_view rule) {
+  static bool Reports(const Json& report, std::string_view rule,
+                      std::string_view severity = {}) {
     const Json* listed = report.Find("diagnostics");
     const auto* diagnostics =
         listed == nullptr ? nullptr : std::get_if<Json::Array>(&listed->value);
     if (diagnostics == nullptr) {
       return false;
     }
-    return std::ranges::any_of(*diagnostics, [rule](const Json& diagnostic) {
-      return StringOf(diagnostic.Find("rule")) == rule;
+    return std::ranges::any_of(*diagnostics, [&](const Json& diagnostic) {
+      return StringOf(diagnostic.Find("rule")) == rule &&
+             (severity.empty() ||
+              StringOf(diagnostic.Find("severity")) == severity);
     });
   }
 
@@ -663,6 +669,61 @@ TEST_F(CApiThemeTest, ARegisteredThemeIsReportedAndSelectedLive) {
   EXPECT_EQ(StringOf(report.Find("operation")), "selection");
   EXPECT_EQ(BoolOf(report.Find("applied")), true);
 }
+
+#ifdef LUX_FONT_TEST_ASSETS
+TEST_F(CApiThemeTest,
+       RegistrationProjectsOnlyCheckedFontBytesAcrossReplacement) {
+  if (LUX_TEST_THEME_RUNTIME_LOADER != 0) {
+    ASSERT_EQ(lux_player_destroy(player_), LUX_STATUS_OK);
+    player_ = CreatePlayer();
+  }
+  constexpr std::string_view kTheme = "cat.example.font";
+  std::vector<umbra::theme::Diagnostic> diagnostics;
+  auto files = umbra::theme::UnpackBundle(
+      ReadFile(LUX_FONT_TEST_ASSETS "/fixtures/theme_fonts/font.lux"),
+      diagnostics);
+  ASSERT_TRUE(files.has_value())
+      << umbra::theme::testing_support::Describe(diagnostics);
+  std::string& stored = files->at("fonts/face.ttf");
+  stored += "registration-test-padding";
+  const auto sanitiser = umbra::theme::CreateOpenTypeSanitiser();
+  const auto expected =
+      sanitiser->Sanitise(stored, umbra::theme::FontMode::kRuntime);
+  ASSERT_TRUE(expected.ok) << expected.message;
+  ASSERT_NE(expected.bytes, stored);
+
+  ASSERT_TRUE(Register(Pack(*files))) << ReportText();
+  Select(kTheme);
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  const Json section = Parsed(Read(ui, LUX_UI_SECTION_THEME_FONTS));
+  const Json* fonts = section.Find("fonts");
+  ASSERT_NE(fonts, nullptr);
+  const Json* family = fonts->Find("test");
+  ASSERT_NE(family, nullptr);
+  const Json* listed = family->Find("faces");
+  ASSERT_NE(listed, nullptr);
+  const auto* faces = std::get_if<Json::Array>(&listed->value);
+  ASSERT_NE(faces, nullptr);
+  ASSERT_EQ(faces->size(), 1U);
+  EXPECT_EQ(StringOf(faces->front().Find("data")),
+            absl::Base64Escape(expected.bytes));
+
+  stored =
+      ReadFile(LUX_FONT_TEST_ASSETS
+               "/antumbra/desktop_ui/captions/noto_sans_hebrew_subset.ttf");
+  ASSERT_FALSE(stored.empty());
+  ASSERT_TRUE(Register(Pack(*files))) << ReportText();
+  EXPECT_TRUE(Reports(Report(), "theme.font.hinting", "warning"))
+      << ReportText();
+  EXPECT_NE(Take(ui).changed_sections & (1U << LUX_UI_SECTION_THEME_FONTS), 0U);
+  EXPECT_EQ(ThemeOf(ui), kTheme);
+  const Json replacement = Parsed(Read(ui, LUX_UI_SECTION_THEME_FONTS));
+  const Json* remaining = replacement.Find("fonts");
+  ASSERT_NE(remaining, nullptr);
+  EXPECT_EQ(remaining->Find("test"), nullptr);
+}
+#endif
 
 TEST_F(CApiThemeTest, TheDesignGuideSampleRegistersAndSelectsItsTheme) {
   const lux_ui_handle ui = CreateUi();

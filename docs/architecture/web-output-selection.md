@@ -53,6 +53,12 @@ the path they serve for the media element, `LuxPlayer.committedOutput` returns i
 `outputcommitted` fires with `{ path }`. The record clears on `emptied`. The IMA provider uses it to apply
 decision 86, as [ADR-0075](../adr/0075-create-the-web-ima-provider-from-one-attach-call-after-the-output-commits.md) records.
 
+The port also reports the path and a reason code to the page, which `LuxPlayer.committedOutputReason` returns and the
+statistics overlay of `<lux-player>` shows. For a path the port chose itself, the code is the one in the console message.
+The engine commits adaptive streams before it creates the backend, so the console says `committed` for them. The page
+gets the rule that leads to the committed path instead: the port applies the selection rules to the streams of the load,
+and reports `committed` only when they would choose the other path. The record clears with the committed output.
+
 ## Tests and integration
 
 Run the deterministic policy and probe tests with:

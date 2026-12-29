@@ -117,6 +117,25 @@ fixture checks an inline underline reset in the sidecar and in both MP4 layouts.
 exist, be exercised by a test in `caption_golden_test.cc` and be registered, and
 the registered style keys must match the vocabulary.
 
+### Pinned W3C IMSC render cases
+
+The offline SDL GPU and Metal cases use the
+[W3C IMSC1 corpus at `b7f88fee6a181126931a254408440f38d8985224`](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1/ttml)
+already stored under `test/umbra/text/`. The production TTML parser supplies
+the cues and the desktop renderer draws them with the controls hidden. The
+standard caption tolerance below applies to every frame.
+
+| Vector | Checkpoints | Reference |
+| --- | --- | --- |
+| `Origin002` | 0.5 s at 480 × 300 | The black region starts 10% across and 15% down, with the white label left-aligned inside it. The checked-in imscJS 1.1.5 projection supplies the expected origin, extent, and text. Inter supplies the glyphs. |
+| `four-active-regions-001` | 0.5 s at the default viewport | The imscJS projection supplies four regions, each half the frame wide and high, with `start` or `end` text alignment and `before` or `after` block alignment. The committed reference draws the four labels as separate cues anchored by their own edges to the vector's numbers: left or right edge at 0% or 100% of the frame, top or bottom edge at 0% or 100%. These cues carry no region, so the reference does not use the region alignment under test, and the player's frame is compared with it. |
+| `altText1` | 0.5 s, 1 s and 9 s at 320 × 240 | The imscJS projection places the original 160 × 120 bitmap at (80, 60) from 1 s until 9 s. Pasting the independently decoded bitmap at that position on the clear frame reproduces the visible reference pixel for pixel. The first and last checkpoints share the clear reference. |
+
+The remaining pinned text and image vectors have no corpus-derived desktop
+frame comparisons. This includes the timing, writing mode, typography, and
+region styling groups, and the image aspect-ratio cases. The
+[TTML parser tests](ttml-parser.md) document the separate structural coverage.
+
 ### Japanese test font
 
 `noto_sans_jp_subset.ttf` is the Noto Sans JP Regular 2.004 subset served by the

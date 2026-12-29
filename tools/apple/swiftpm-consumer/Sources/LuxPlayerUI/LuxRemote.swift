@@ -24,6 +24,7 @@ public typealias LuxRemoteSchedule =
 public final class LuxRemoteController {
     public static let defaultCommitDelay = Duration.milliseconds(700)
     public static let defaultSeekStepMicroseconds: Int64 = 10_000_000
+    static let seekRepeatInterval = Duration.milliseconds(250)
 
     public static let taskSchedule: LuxRemoteSchedule = { delay, action in
         let task = Task { @MainActor in
@@ -40,6 +41,8 @@ public final class LuxRemoteController {
     private let schedule: LuxRemoteSchedule
     private var cancelCommit: (@MainActor () -> Void)?
     private var previewMicroseconds: Int64?
+    private var cancelRepeat: (@MainActor () -> Void)?
+    private var isHoldingSeek = false
 
     public var isPreviewingSeek: Bool { previewMicroseconds != nil }
 
@@ -108,15 +111,57 @@ public final class LuxRemoteController {
         target.send(.scrubCancel)
     }
 
+    func beginSeekHold(_ direction: LuxUIDirection) {
+        endSeekHold()
+        guard direction == .left || direction == .right else { return }
+        isHoldingSeek = true
+        repeatSeek(direction)
+    }
+
+    func endSeekHold() {
+        guard isHoldingSeek else { return }
+        stopRepeating()
+        if isPreviewingSeek {
+            scheduleCommit()
+        }
+    }
+
+    private func repeatSeek(_ direction: LuxUIDirection) {
+        guard stepPreview(forward: isForward(direction)) else {
+            endSeekHold()
+            return
+        }
+        cancelRepeat = schedule(Self.seekRepeatInterval) { [weak self] in
+            self?.repeatSeek(direction)
+        }
+    }
+
+    private func stopRepeating() {
+        cancelRepeat?()
+        cancelRepeat = nil
+        isHoldingSeek = false
+    }
+
+    private func scheduleCommit() {
+        cancelCommit?()
+        cancelCommit = schedule(commitDelay) { [weak self] in
+            self?.commitSeekPreview()
+        }
+    }
+
+    private func isForward(_ direction: LuxUIDirection) -> Bool {
+        (direction == .right) != target.viewModel.modes.controlBarRightToLeft
+    }
+
     private func finishPreview() {
+        stopRepeating()
         cancelCommit?()
         cancelCommit = nil
         previewMicroseconds = nil
     }
 
     private func move(_ direction: LuxUIDirection) {
-        if direction == .left || direction == .right,
-           stepPreview(forward: (direction == .right) != target.viewModel.modes.controlBarRightToLeft) {
+        if direction == .left || direction == .right, stepPreview(forward: isForward(direction)) {
             return
         }
         commitSeekPreview()
@@ -136,9 +181,11 @@ public final class LuxRemoteController {
         let fraction = Double(next) / Double(duration)
         target.send(previewMicroseconds == nil ? .scrubBegin(fraction: fraction) : .scrubMove(fraction: fraction))
         previewMicroseconds = next
-        cancelCommit?()
-        cancelCommit = schedule(commitDelay) { [weak self] in
-            self?.commitSeekPreview()
+        if isHoldingSeek {
+            cancelCommit?()
+            cancelCommit = nil
+        } else {
+            scheduleCommit()
         }
         return true
     }

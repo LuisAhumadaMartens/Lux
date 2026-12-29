@@ -18,6 +18,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -63,10 +64,6 @@ static_assert(std::ranges::all_of(kErrorCodeMap, [](const ErrorCodeMap& entry) {
 
 constexpr uint32_t kStatisticsBaseSize =
     static_cast<uint32_t>(offsetof(lux_statistics, display_width));
-constexpr std::size_t kStitchedAdBreakBaseSize =
-    offsetof(lux_stitched_ad_break, skip_control_offset);
-constexpr std::size_t kServerGuidedAdBreakBaseSize =
-    offsetof(lux_server_guided_ad_break, skip_control_offset);
 constexpr std::size_t kAdBreakBaseSize =
     offsetof(lux_ad_break, skip_control_offset);
 constexpr std::size_t kMaxPendingAdRestrictions = 64;
@@ -725,42 +722,61 @@ lux_status WriteDate(
   return LUX_STATUS_OK;
 }
 
-template <typename Record>
-lux_status ReadAdBreakRecords(const Record* records, size_t count,
-                              std::size_t base_size,
-                              std::vector<Record>* output) {
-  output->clear();
-  if (count == 0) {
-    return LUX_STATUS_OK;
-  }
-  const std::size_t declared = records->struct_size;
-  if (declared < base_size) {
-    return LUX_STATUS_INVALID_ARGUMENT;
-  }
-  const std::size_t stride =
-      (declared + alignof(Record) - 1) / alignof(Record) * alignof(Record);
-  if (count > std::numeric_limits<std::size_t>::max() / stride) {
-    return LUX_STATUS_INVALID_ARGUMENT;
-  }
-  const std::span<const std::byte> bytes(
-      reinterpret_cast<const std::byte*>(records), count * stride);
-  output->reserve(count);
-  for (size_t index = 0; index < count; ++index) {
-    Record record{};
-    std::memcpy(&record, bytes.subspan(index * stride).data(),
-                std::min(declared, sizeof(Record)));
-    if (record.struct_size != declared || record.has_skip_control_offset > 1 ||
-        record.has_skip_control_duration > 1 || record.restrict_skip > 1 ||
-        record.restrict_jump > 1) {
-      return LUX_STATUS_INVALID_ARGUMENT;
-    }
-    output->push_back(record);
-  }
-  return LUX_STATUS_OK;
-}
-
 std::optional<double> OptionalSeconds(uint8_t present, double seconds) {
   return present != 0 ? std::optional<double>(seconds) : std::nullopt;
+}
+
+template <typename Record, typename Break>
+bool ReadAdBreakRecords(const Record* records, size_t count,
+                        std::string_view ids, std::vector<Break>& output) {
+  if (count == 0) {
+    return ids.empty();
+  }
+  const std::size_t declared = records->struct_size;
+  constexpr std::size_t kPadding = alignof(Record) - 1;
+  if (declared < offsetof(Record, skip_control_offset) ||
+      declared > std::numeric_limits<std::size_t>::max() - kPadding) {
+    return false;
+  }
+  const std::size_t stride = (declared + kPadding) & ~kPadding;
+  if (count > std::numeric_limits<std::size_t>::max() / stride) {
+    return false;
+  }
+  std::span<const std::byte> bytes(reinterpret_cast<const std::byte*>(records),
+                                   count * stride);
+  output.reserve(count);
+  while (!bytes.empty()) {
+    Record record{};
+    std::memcpy(&record, bytes.data(), std::min(declared, sizeof(Record)));
+    if (record.struct_size != declared || record.id_size > ids.size() ||
+        record.has_skip_control_offset > 1 ||
+        record.has_skip_control_duration > 1 || record.restrict_skip > 1 ||
+        record.restrict_jump > 1) {
+      return false;
+    }
+    Break& ad_break = output.emplace_back();
+    if constexpr (std::is_same_v<Record, lux_stitched_ad_break>) {
+      ad_break.start = record.start;
+    } else {
+      if (record.has_resume_offset > 1) {
+        return false;
+      }
+      ad_break.content_start = record.content_start;
+      ad_break.resume_offset =
+          OptionalSeconds(record.has_resume_offset, record.resume_offset);
+    }
+    ad_break.id = ids.substr(0, record.id_size);
+    ad_break.duration = record.duration;
+    ad_break.skip_control_offset = OptionalSeconds(
+        record.has_skip_control_offset, record.skip_control_offset);
+    ad_break.skip_control_duration = OptionalSeconds(
+        record.has_skip_control_duration, record.skip_control_duration);
+    ad_break.restrict_skip = record.restrict_skip != 0;
+    ad_break.restrict_jump = record.restrict_jump != 0;
+    ids.remove_prefix(record.id_size);
+    bytes = bytes.subspan(stride);
+  }
+  return ids.empty();
 }
 
 lux_status WriteAdBreak(const umbra::player::AdBreakInfo& value,
@@ -1540,33 +1556,9 @@ lux_status lux_player_set_stitched_ad_breaks(
       ValidateBytes(ids, ids_size) != 0) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
-  std::vector<lux_stitched_ad_break> records;
-  if (const lux_status status =
-          ReadAdBreakRecords(breaks, count, kStitchedAdBreakBaseSize, &records);
-      status != 0) {
-    return status;
-  }
   std::vector<umbra::player::StitchedAdBreak> converted;
-  converted.reserve(count);
-  size_t offset = 0;
-  for (const lux_stitched_ad_break& record : records) {
-    if (record.id_size > ids_size - offset) {
-      return LUX_STATUS_INVALID_ARGUMENT;
-    }
-    converted.push_back(umbra::player::StitchedAdBreak{
-        .id = std::string(
-            std::string_view(ids, ids_size).substr(offset, record.id_size)),
-        .start = record.start,
-        .duration = record.duration,
-        .skip_control_offset = OptionalSeconds(record.has_skip_control_offset,
-                                               record.skip_control_offset),
-        .skip_control_duration = OptionalSeconds(
-            record.has_skip_control_duration, record.skip_control_duration),
-        .restrict_skip = record.restrict_skip != 0,
-        .restrict_jump = record.restrict_jump != 0});
-    offset += record.id_size;
-  }
-  if (offset != ids_size) {
+  if (!ReadAdBreakRecords(breaks, count, BorrowBytes(ids, ids_size),
+                          converted)) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
   if (const lux_status status = CheckOwner(context); status != 0) {
@@ -1587,35 +1579,9 @@ lux_status lux_player_set_server_guided_ad_breaks(
       ValidateBytes(ids, ids_size) != 0) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
-  std::vector<lux_server_guided_ad_break> records;
-  if (const lux_status status = ReadAdBreakRecords(
-          breaks, count, kServerGuidedAdBreakBaseSize, &records);
-      status != 0) {
-    return status;
-  }
   std::vector<umbra::player::ServerGuidedAdBreak> converted;
-  converted.reserve(count);
-  size_t offset = 0;
-  for (const lux_server_guided_ad_break& record : records) {
-    if (record.id_size > ids_size - offset || record.has_resume_offset > 1) {
-      return LUX_STATUS_INVALID_ARGUMENT;
-    }
-    converted.push_back(umbra::player::ServerGuidedAdBreak{
-        .id = std::string(
-            std::string_view(ids, ids_size).substr(offset, record.id_size)),
-        .content_start = record.content_start,
-        .duration = record.duration,
-        .resume_offset =
-            OptionalSeconds(record.has_resume_offset, record.resume_offset),
-        .skip_control_offset = OptionalSeconds(record.has_skip_control_offset,
-                                               record.skip_control_offset),
-        .skip_control_duration = OptionalSeconds(
-            record.has_skip_control_duration, record.skip_control_duration),
-        .restrict_skip = record.restrict_skip != 0,
-        .restrict_jump = record.restrict_jump != 0});
-    offset += record.id_size;
-  }
-  if (offset != ids_size) {
+  if (!ReadAdBreakRecords(breaks, count, BorrowBytes(ids, ids_size),
+                          converted)) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
   if (const lux_status status = CheckOwner(context); status != 0) {

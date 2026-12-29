@@ -3,7 +3,7 @@ import {
   mediaSourceSupports,
   sourceBufferSupportsChangeType,
 } from "./media_source_driver.mjs";
-import { reportOutputCommit } from "./output_commit.mjs";
+import { reportOutputCommit, reportOutputSelection } from "./output_commit.mjs";
 import { offerFrameOutput } from "./webcodecs_decoder.mjs";
 
 function allocateString(module, value) {
@@ -106,6 +106,9 @@ export function createMediaOutputs(module, api = globalThis) {
     preferredOutputPath(id) {
       return output(id).preferredOutputPath;
     },
+    reportSelection(id, path, reason) {
+      reportOutputSelection(output(id).element, path, reason);
+    },
     deviceRequiresMse() {
       return typeof api.MediaSource !== "function" && typeof api.ManagedMediaSource === "function";
     },
@@ -130,8 +133,8 @@ export function createMediaOutputs(module, api = globalThis) {
     open(core, epoch, timestampOffset) {
       controller(core).open({ epoch, buffers: buffers.get(core), timestampOffset });
     },
-    append: (core, operation, trackId, bytes) =>
-      controller(core).append(operation, trackId, bytes),
+    append: (core, operation, trackId, bytes, geometry) =>
+      controller(core).append(operation, trackId, bytes, geometry),
     remove: (core, operation, trackId, start, end) =>
       controller(core).remove(operation, trackId, start, end),
     changeType: (core, trackId, mimeType) =>

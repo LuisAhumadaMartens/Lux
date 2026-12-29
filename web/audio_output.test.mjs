@@ -391,3 +391,156 @@ test("pausing preserves queued PCM and resume renders the remaining tail once", 
   assert.deepEqual(render(processor, 1), [[0], [0]]);
   audio.close();
 });
+
+async function connectSharedAudio(t, onDemand) {
+  const { api, contexts, nodes, userActivation } = fakeBrowser();
+  api.SharedArrayBuffer = SharedArrayBuffer;
+  api.crossOriginIsolated = true;
+  userActivation.hasBeenActive = true;
+  const audio = new AudioOutput({
+    api,
+    sharedMemory: true,
+    onState() {},
+    onDemand: (request) => onDemand(audio, request),
+  });
+  t.after(() => audio.close());
+  assert.equal(audio.open(1000, 2, 1), true);
+  assert.equal(audio.resume(), false);
+  contexts[0].load.resolve();
+  contexts[0].start.resolve();
+  await tick();
+  const node = nodes[0];
+  assert.ok(node.options.processorOptions.sharedBuffer instanceof SharedArrayBuffer);
+  const processor = new Processor(node.options);
+  const deliverControls = () => {
+    for (const message of node.port.messages.splice(0)) processor.port.receive(message);
+  };
+  const deliverDemands = () => {
+    for (const message of processor.port.messages.splice(0)) node.port.receive(message);
+  };
+  deliverControls();
+  return { audio, browserPort: node.port, processor, deliverControls, deliverDemands };
+}
+
+test("frame output selects shared audio only for an isolated page with a shared Wasm heap", async () => {
+  for (const [isolated, Heap] of [
+    [true, SharedArrayBuffer],
+    [true, ArrayBuffer],
+    [false, SharedArrayBuffer],
+  ]) {
+    const { api, contexts, nodes } = fakeBrowser();
+    api.SharedArrayBuffer = SharedArrayBuffer;
+    api.crossOriginIsolated = isolated;
+    const output = createFrameOutputs({
+      HEAPU8: new Uint8Array(new Heap(128)),
+      _lux_web_audio_demand() {},
+      _lux_web_audio_state() {},
+    }, api);
+    const invoke = (name, ...args) => output.invoke(FrameOutputOperation[name], ...args);
+    const id = invoke("claim");
+    assert.equal(invoke("createAudio", id, 9), true);
+    assert.equal(invoke("openAudio", 9, 1000, 2, 1), true);
+    try {
+      contexts[0].load.resolve();
+      await tick();
+      const { sharedBuffer } = nodes[0].options.processorOptions;
+      assert.equal(sharedBuffer instanceof SharedArrayBuffer, isolated && Heap === SharedArrayBuffer);
+    } finally {
+      invoke("destroyAudio", 9);
+    }
+  }
+});
+
+test("the shared worklet renders interleaved samples through wraparound without replies", async (t) => {
+  let next = 1;
+  const { audio, browserPort, processor, deliverControls, deliverDemands } =
+    await connectSharedAudio(t, (output, { epoch, framesWanted }) => {
+      const samples = new Float32Array(2 * framesWanted);
+      for (let frame = 0; frame < framesWanted; ++frame) {
+        samples[2 * frame] = next;
+        samples[2 * frame + 1] = -next;
+        next += 1;
+      }
+      assert.equal(output.write(epoch, samples), true);
+    });
+
+  assert.deepEqual(render(processor, 1), [[0], [0]]);
+  assert.equal(processor.port.messages.length, 1);
+  assert.equal(processor.port.messages[0].framesWanted, 200);
+  render(processor, 1);
+  assert.equal(processor.port.messages.length, 1);
+  deliverDemands();
+  assert.deepEqual(browserPort.messages, []);
+  assert.equal(audio.hasPendingFrames, true);
+
+  audio.pause();
+  deliverControls();
+  assert.deepEqual(render(processor, 1), [[0], [0]]);
+  assert.deepEqual(processor.port.messages, []);
+  audio.resume();
+  deliverControls();
+
+  for (let start = 1; start <= 1600; start += 160) {
+    const frames = Array.from({ length: 160 }, (_, index) => start + index);
+    assert.deepEqual(render(processor, frames.length), [frames, frames.map((value) => -value)]);
+    const request = processor.port.messages[0];
+    assert.equal(request.framesQueued, 40);
+    assert.equal(request.underrunFrames, 2);
+    deliverDemands();
+    assert.deepEqual(browserPort.messages, []);
+  }
+});
+
+test("the shared worklet plays on through a refill that arrives 90 ms late", async (t) => {
+  const { processor, deliverDemands } =
+    await connectSharedAudio(t, (output, { epoch, framesWanted }) => {
+      assert.equal(output.write(epoch, new Float32Array(2 * framesWanted).fill(1)), true);
+    });
+
+  render(processor, 1);
+  deliverDemands();
+  render(processor, 101);
+  assert.equal(processor.port.messages[0].framesQueued, 99);
+  const [late] = render(processor, 90);
+  assert.ok(late.every((value) => value === 1));
+  deliverDemands();
+  const [refilled] = render(processor, 100);
+  assert.ok(refilled.every((value) => value === 1));
+  assert.equal(processor.port.messages[0].underrunFrames, 1);
+});
+
+test("shared discard silences the old epoch and acknowledges empty demands without a reply", async (t) => {
+  const demands = [];
+  const { audio, browserPort, processor, deliverControls, deliverDemands } =
+    await connectSharedAudio(t, (output, { epoch, underrunFrames }) => {
+      demands.push([epoch, underrunFrames]);
+      if (epoch === 1) assert.equal(output.write(epoch, Float32Array.of(1, 2, 3, 4)), true);
+      if (epoch === 3 && underrunFrames === 2) {
+        assert.equal(output.write(epoch, Float32Array.of(5, 6)), true);
+      }
+    });
+
+  render(processor, 1);
+  deliverDemands();
+  assert.deepEqual(render(processor, 1), [[1], [2]]);
+  assert.equal(processor.port.messages[0].epoch, 1);
+  assert.equal(audio.hasPendingFrames, true);
+
+  audio.discard(2);
+  audio.discard(3);
+  assert.equal(audio.hasPendingFrames, false);
+  assert.equal(audio.write(1, Float32Array.of(9, 9)), true);
+  assert.deepEqual(render(processor, 1), [[0], [0]]);
+  deliverDemands();
+  assert.deepEqual(demands, [[1, 1]]);
+  deliverControls();
+
+  assert.deepEqual(render(processor, 1), [[0], [0]]);
+  deliverDemands();
+  assert.deepEqual(browserPort.messages, []);
+  assert.deepEqual(render(processor, 1), [[0], [0]]);
+  deliverDemands();
+  assert.deepEqual(browserPort.messages, []);
+  assert.deepEqual(demands, [[1, 1], [3, 1], [3, 2]]);
+  assert.deepEqual(render(processor, 1), [[5], [6]]);
+});

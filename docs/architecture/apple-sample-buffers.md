@@ -11,8 +11,8 @@ into Core Media types and nothing else. It owns no renderer, queue or clock, and
 |----------|---------|
 | `CreateVideoFormatDescription` | Builds a `CMVideoFormatDescription` from a video `StreamInfo`. |
 | `CreateVideoSampleBuffer` | Wraps one `EncodedSample` in a ready `CMSampleBuffer`. |
-| `CreateAudioFormatDescription` | Builds a `CMAudioFormatDescription` from an audio `StreamInfo` (AAC, AC-3, E-AC-3). |
-| `CreateAudioSampleBuffer` | Wraps one compressed audio `EncodedSample` as a one-packet `CMSampleBuffer`. |
+| `CreateAudioFormatDescription` | Builds a `CMAudioFormatDescription` from an audio `StreamInfo`. |
+| `CreateAudioSampleBuffer` | Wraps one audio `EncodedSample` as a `CMSampleBuffer` holding one compressed packet or a group of PCM frames. |
 | `ToCoreMediaTime`, `FromCoreMediaTime` | Convert `MediaTime` and `Timestamp` to and from `CMTime`. |
 
 ## Format descriptions
@@ -67,6 +67,13 @@ creates a synchroniser of its own for video-only playback. `DisplayLayer` return
 A failed renderer maps to `DataLoss` for a decode failure, `Unavailable` when the media services were reset or the
 session was interrupted, and `Internal` otherwise.
 
+The display layer turns with the [rotation](port-contract.md#video-rotation) of each submitted picture. The
+feed tracks the rotation in presentation order, and the synchroniser wakes the player at the next rotation
+change. A seek clears the pending changes, and decoder recovery restores the rotation from the re-fed
+samples. The feed skips decode-only preroll when scheduling rotation. For a quarter turn the layer exchanges its
+bounds dimensions around the centre of the host, so aspect fitting and letterboxing follow the upright
+shape. Host resizing keeps the layer centred and the video below the controls.
+
 `SampleBufferVideoFeed` sits between the pipeline and any `SampleBufferVideoRenderer`, so its rules are tested
 against a fake renderer without a decoder:
 
@@ -95,7 +102,7 @@ runs only on the control sequence, and a platform callback only posts a task to 
 
 | Piece | Behaviour |
 |-------|-----------|
-| Streams | One video stream in punch-out mode and one audio stream at most. H.264, HEVC and AV1 video and AAC, AC-3 and E-AC-3 audio, as far as the conversions go. Text streams, fragments, encrypted streams and a committed texture mode with video return `Unimplemented` at creation or write. A committed output mode concerns video, so a player with audio alone accepts `texture`, the mode its audio answers. |
+| Streams | One video stream in punch-out mode and one [audio stream](apple-audio.md#format-descriptions-and-sample-buffers) at most. H.264, HEVC and AV1 video. Text streams, fragments, encrypted streams and a committed texture mode with video return `Unimplemented` at creation or write. A committed output mode concerns video, so a player with audio alone accepts `texture`, the mode its audio answers. |
 | Clock | The synchroniser. `GetSnapshot` reads it, `Seek` and `Flush` set it with `Hold`, and the controller decides when it runs. |
 | States | `PresentationController` with a video preroll of one sample, an audio preroll of 200 ms and a high watermark of `enqueue_ahead`. The events are those of the reference player. |
 | Grants | Sized from the missing time and the duration of the last sample, at most 30 video or 48 audio samples, and withheld while a full grant waits in the staging list. |

@@ -1,6 +1,7 @@
 #ifndef TEST_UMBRA_DEMUX_MP4_BUILDER_H_
 #define TEST_UMBRA_DEMUX_MP4_BUILDER_H_
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -85,7 +86,9 @@ struct TrackSpec {
   bool use_ctts = false;
   uint8_t ctts_version = 0;
   uint8_t elst_version = 0;
+  uint8_t tkhd_version = 0;
   uint32_t samples_per_chunk = 1;
+  std::array<int32_t, 4> display_matrix = {0x00010000, 0, 0, 0x00010000};
   bool co64 = false;
   bool stz2 = false;
   std::map<size_t, Bytes> data_override;
@@ -99,6 +102,9 @@ struct TrackSpec {
   uint32_t trex_description = 1;
   std::optional<uint32_t> tfhd_description;
 };
+
+Bytes WvttSampleEntry(std::string_view header,
+                      std::string_view source_label = {});
 
 struct ExpectedSample {
   uint32_t track_id = 0;

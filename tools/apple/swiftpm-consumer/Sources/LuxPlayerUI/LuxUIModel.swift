@@ -88,6 +88,11 @@ public final class LuxUIModel {
         drainEffects()
     }
 
+    func reportThemeContext(_ contexts: LuxUIContexts) {
+        try? ui.reportContexts(contexts)
+        drainEffects()
+    }
+
     public func nowMicroseconds() -> Int64 {
         (try? ui.nowMicroseconds) ?? 0
     }

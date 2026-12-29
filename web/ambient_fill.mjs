@@ -200,6 +200,16 @@ export function ambientNoiseTile() {
   return tile;
 }
 
+export function inlineVideoGeometry(video) {
+  const rotation = Number(video.dataset?.luxMseRotation ?? 0);
+  const quarterTurn = rotation === 90 || rotation === 270;
+  return {
+    width: quarterTurn ? video.videoHeight : video.videoWidth,
+    height: quarterTurn ? video.videoWidth : video.videoHeight,
+    rotation,
+  };
+}
+
 export function ambientExposed(box, picture, fit) {
   if (!positive(box.width) || !positive(box.height) || !positive(picture.width) || !positive(picture.height)) {
     return false;
@@ -305,12 +315,17 @@ export class AmbientSchedule {
 const vertexSource = `#version 300 es
 uniform vec4 crop;
 uniform bool flipped;
+uniform int rotation;
 out vec2 position;
 void main() {
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
   gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
   vec2 oriented = flipped ? vec2(corner.x, 1.0 - corner.y) : corner;
-  position = crop.xy + oriented * crop.zw;
+  vec2 upright = crop.xy + oriented * crop.zw;
+  if (rotation == 90) position = vec2(upright.y, 1.0 - upright.x);
+  else if (rotation == 180) position = 1.0 - upright;
+  else if (rotation == 270) position = vec2(1.0 - upright.y, upright.x);
+  else position = upright;
 }`;
 
 const fragmentSource = `#version 300 es
@@ -408,11 +423,21 @@ function compile(gl, type, source) {
 }
 
 function effectUniforms(gl, program) {
+  const samplers = new Set([
+    gl.SAMPLER_2D, gl.SAMPLER_3D, gl.SAMPLER_CUBE, gl.SAMPLER_2D_ARRAY,
+    gl.SAMPLER_2D_SHADOW, gl.SAMPLER_CUBE_SHADOW, gl.SAMPLER_2D_ARRAY_SHADOW,
+    gl.INT_SAMPLER_2D, gl.INT_SAMPLER_3D, gl.INT_SAMPLER_CUBE, gl.INT_SAMPLER_2D_ARRAY,
+    gl.UNSIGNED_INT_SAMPLER_2D, gl.UNSIGNED_INT_SAMPLER_3D, gl.UNSIGNED_INT_SAMPLER_CUBE,
+    gl.UNSIGNED_INT_SAMPLER_2D_ARRAY,
+  ]);
   const active = new Map();
   const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS);
   for (let index = 0; index < count; index += 1) {
     const uniform = gl.getActiveUniform(program, index);
-    if (uniform) active.set(uniform.name.replace(/\[0\]$/, ""), uniform);
+    if (!uniform) continue;
+    const name = uniform.name.replace(/\[0\]$/, "");
+    if (name !== "image" && samplers.has(uniform.type)) return null;
+    active.set(name, uniform);
   }
   const typed = (name, type, size) => {
     const uniform = active.get(name);
@@ -526,7 +551,7 @@ export class AmbientRenderer {
     resources.uploaded = false;
     let image;
     try {
-      image = this.#uploadSource(source, options.working, options.crop);
+      image = this.#uploadSource(source, options.working, options.crop, options.rotation ?? 0);
     } catch {
       this.#samplingContext = null;
       return false;
@@ -625,7 +650,7 @@ export class AmbientRenderer {
       scratchFor: "",
       effects: new Map(),
       uniforms: {
-        crop: uniform("crop"), flipped: uniform("flipped"), direction: uniform("direction"),
+        crop: uniform("crop"), flipped: uniform("flipped"), rotation: uniform("rotation"), direction: uniform("direction"),
         sigma: uniform("sigma"), opacity: uniform("opacity"),
       },
       filterUniforms: {
@@ -659,7 +684,7 @@ export class AmbientRenderer {
     return true;
   }
 
-  #render(slot, { working, crop, radius, operations = [], effect = null }) {
+  #render(slot, { working, crop, radius, rotation = 0, operations = [], effect = null }) {
     const gl = this.#gl;
     const resources = this.#resources;
     resources.drawn = null;
@@ -672,7 +697,7 @@ export class AmbientRenderer {
     let texture = resources.upload;
     if (!resources.uploadCropped) {
       const target = this.#scratch(working, "a");
-      this.#draw(target, texture, { crop: [crop.x, crop.y, crop.width, crop.height] });
+      this.#draw(target, texture, { crop: [crop.x, crop.y, crop.width, crop.height], rotation });
       texture = target.texture;
     }
     for (const size of sizes.slice(1)) {
@@ -714,7 +739,7 @@ export class AmbientRenderer {
     gl.useProgram(program);
   }
 
-  #uploadSource(source, working, crop) {
+  #uploadSource(source, working, crop, rotation) {
     const width = source.videoWidth ?? source.displayWidth ?? source.width;
     const height = source.videoHeight ?? source.displayHeight ?? source.height;
     if (!(width > working.width || height > working.height) || ArrayBuffer.isView(source.data)) return source;
@@ -735,8 +760,20 @@ export class AmbientRenderer {
     }
     const drawWidth = working.width / crop.width;
     const drawHeight = working.height / crop.height;
-    this.#samplingContext.clearRect(0, 0, working.width, working.height);
-    this.#samplingContext.drawImage(source, -crop.x * drawWidth, -crop.y * drawHeight, drawWidth, drawHeight);
+    const context = this.#samplingContext;
+    context.clearRect(0, 0, working.width, working.height);
+    if (rotation === 0) {
+      context.drawImage(source, -crop.x * drawWidth, -crop.y * drawHeight, drawWidth, drawHeight);
+    } else {
+      const quarterTurn = rotation === 90 || rotation === 270;
+      const width = quarterTurn ? drawHeight : drawWidth;
+      const height = quarterTurn ? drawWidth : drawHeight;
+      context.save();
+      context.translate((0.5 - crop.x) * drawWidth, (0.5 - crop.y) * drawHeight);
+      context.rotate(rotation * Math.PI / 180);
+      context.drawImage(source, -width / 2, -height / 2, width, height);
+      context.restore();
+    }
     return canvas;
   }
 
@@ -817,12 +854,13 @@ export class AmbientRenderer {
     gl.useProgram(this.#resources.program);
   }
 
-  #apply(texture, { crop = [0, 0, 1, 1], flipped = false, direction = [0, 0], sigma = 0, opacity = 1 }) {
+  #apply(texture, { crop = [0, 0, 1, 1], flipped = false, rotation = 0, direction = [0, 0], sigma = 0, opacity = 1 }) {
     const gl = this.#gl;
     const { uniforms } = this.#resources;
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.uniform4f(uniforms.crop, ...crop);
     gl.uniform1i(uniforms.flipped, flipped ? 1 : 0);
+    gl.uniform1i(uniforms.rotation, rotation);
     gl.uniform2f(uniforms.direction, ...direction);
     gl.uniform1f(uniforms.sigma, sigma);
     gl.uniform1f(uniforms.opacity, opacity);
@@ -915,6 +953,10 @@ export class AmbientFill {
     for (const type of ["loadeddata", "seeked", "playing", "resize"]) {
       this.#listen(video, type, () => this.refresh());
     }
+    this.#listen(video, "lux-mse-rotation", () => {
+      this.#schedule.discard();
+      this.#evaluate();
+    });
     this.#listen(video, "seeking", () => this.#settle());
     this.#listen(picture, AMBIENT_FRAME_EVENT, (event) => this.#evaluate(event.detail));
   }
@@ -1098,8 +1140,7 @@ export class AmbientFill {
     const ready = video.readyState >= 2 && !video.seeking;
     return {
       image: ready ? video : null,
-      width: video.videoWidth,
-      height: video.videoHeight,
+      ...inlineVideoGeometry(video),
       newFrame: ready && video.currentTime !== this.#mediaTime,
     };
   }
@@ -1129,7 +1170,7 @@ export class AmbientFill {
     const source = this.#source(frame);
     const box = this.#size();
     const picture = source ?? this.#dimensions ?? { width: 0, height: 0 };
-    if (source !== null) this.#dimensions = { width: source.width, height: source.height };
+    if (source !== null) this.#dimensions = { width: source.width, height: source.height, rotation: source.rotation };
     const requested = this.#allowed() && ambientExposed(box, picture, this.#host.fit());
     const plan = this.#schedule.advance({
       requested,
@@ -1176,6 +1217,7 @@ export class AmbientFill {
       const sampled = this.#renderer.sample(plan.sample, image, {
         working: plan.working,
         crop: ambientCrop(box, source ?? this.#dimensions),
+        rotation: (source ?? this.#dimensions).rotation ?? 0,
         radius: ambientBlurRadius(box, plan.working, this.#config.stack.blur),
         operations: this.#config.stack.operations,
         effect: this.#config.effect,

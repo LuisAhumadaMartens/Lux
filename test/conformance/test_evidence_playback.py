@@ -116,6 +116,77 @@ def rule_status(report, identifier):
     raise AssertionError(identifier)
 
 
+THEMES = ("first", "second", "first")
+
+
+def themed_log(switches=(10, 20), records=(), tickets=(1,), drops=()):
+    lines = [evidence_testing.HEADER, evidence_testing.attached()]
+    lines.append(evidence_testing.line("theme", 0, theme="first", layout="row"))
+    for frame in range(FRAMES):
+        if frame in drops:
+            lines.append(evidence_testing.dropped(10 + frame, 1, frame))
+            continue
+        for position, theme in zip(switches, THEMES[1:]):
+            if frame == position:
+                lines.append(evidence_testing.line("theme", 0, theme=theme, layout="row"))
+                if position == switches[0]:
+                    lines.extend(records)
+        ticket = tickets[min(frame * len(tickets) // FRAMES, len(tickets) - 1)]
+        lines.append(evidence_testing.presented(10 + frame, ticket, frame))
+    return evidence.read_log("\n".join(lines) + "\n")
+
+
+class ThemeSequenceTest(unittest.TestCase):
+    def mismatch(self, **arguments):
+        return evidence_playback.theme_mismatch(themed_log(**arguments), THEMES)
+
+    def test_switches_between_presented_frames_match(self):
+        self.assertIsNone(self.mismatch())
+
+    def test_a_repeated_record_of_the_drawn_theme_is_one_theme(self):
+        relaid = evidence_testing.line("theme", 0, theme="second", layout="column")
+        self.assertIsNone(self.mismatch(records=(relaid,), switches=(10, FRAMES - 1)))
+
+    def test_a_theme_that_was_never_drawn_fails(self):
+        self.assertIn("drew first, second", self.mismatch(switches=(10, FRAMES)))
+
+    def test_a_switch_before_the_first_frame_fails(self):
+        self.assertIn("second did not happen while frames", self.mismatch(switches=(0, 20)))
+
+    def test_a_second_ticket_fails(self):
+        self.assertIn("more than one ticket", self.mismatch(tickets=(1, 2)))
+
+    def test_a_seek_fails(self):
+        seek = evidence_testing.line("seek", 0, ticket=1, target_us=0, mode="accurate")
+        self.assertIn("seek", self.mismatch(records=(seek,)))
+
+    def test_a_drop_after_a_switch_fails(self):
+        dropped = evidence_testing.line(
+            "video_dropped", 12, ticket=1, track=1, pts_us=0, reason="late")
+        self.assertIn("dropped after", self.mismatch(records=(dropped,)))
+
+    def test_a_drop_before_the_first_frame_passes(self):
+        self.assertIsNone(self.mismatch(drops=(0,)))
+
+    def test_a_drop_before_the_first_switch_during_playback_fails(self):
+        self.assertIn("dropped after playback started", self.mismatch(drops=(8,)))
+
+    def test_a_reload_after_a_switch_fails(self):
+        for event in evidence_playback.RELOAD_EVENTS:
+            with self.subTest(event=event):
+                reload = evidence_testing.event(12, event)
+                self.assertIn(event, self.mismatch(records=(reload,)))
+
+    def test_the_sequence_needs_windowed_playback_and_a_switch(self):
+        workspace = Workspace(self)
+        player = workspace.copying_player(synthetic_log())
+        for extra in (("--theme-sequence", "first,second"),
+                      ("--windowed", "--theme-sequence", "first")):
+            status, _, errors = workspace.play(player, *extra)
+            self.assertEqual(status, 2, extra)
+            self.assertIn("--theme-sequence", errors)
+
+
 class ExpectationTest(unittest.TestCase):
     def test_the_rules_of_the_test_join_the_rules_of_the_clip(self):
         merged = evidence_playback.merge_expectation(
@@ -292,6 +363,17 @@ class PlaybackTest(unittest.TestCase):
             player, "--transport", "http", "--require-http-get", "clip.mp4")
         self.assertEqual((status, errors), (1, ""))
         self.assertIn("missing HTTP GET for clip.mp4", output)
+
+    def test_player_process_uses_application_scheduling_on_macos(self):
+        command = ["lux-cli", "--headless"]
+        for platform, prefix in (("darwin", ["/usr/sbin/taskpolicy", "-a", "-l", "0", "-t", "0"]),
+                                 ("linux", [])):
+            with self.subTest(platform=platform), patch.object(sys, "platform", platform), \
+                    patch.object(evidence_playback.subprocess, "run") as start:
+                start.return_value.returncode = 0
+                result = evidence_playback.run_player(command, self.workspace.directory / "player.log", 30)
+                self.assertIsNone(result)
+                self.assertEqual(start.call_args.args[0], prefix + command)
 
     def test_player_command_defaults_to_headless_software_decoding(self):
         command = evidence_playback.player_command(

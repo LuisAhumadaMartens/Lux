@@ -769,6 +769,11 @@ QueueTotals TotalsOf(const Stream& stream) {
   return totals;
 }
 
+bool FitsMediaByteBudget(uint64_t budget, uint64_t queued, uint64_t estimate) {
+  return budget > 0 &&
+         (queued == 0 || (queued <= budget && estimate <= budget - queued));
+}
+
 }
 
 class SegmentFetcher::Impl : public std::enable_shared_from_this<Impl> {
@@ -801,6 +806,12 @@ class SegmentFetcher::Impl : public std::enable_shared_from_this<Impl> {
   std::optional<uint64_t> RestartStream(StreamKind kind,
                                         const StreamRestart& restart);
   void OnBufferChanged();
+  void SetMediaLoading(bool enabled);
+  [[nodiscard]] bool AwaitsDemand(const Item& item) const {
+    return !media_loading_ &&
+           (item.kind == ItemKind::kInit || item.kind == ItemKind::kMedia ||
+            item.held_index.has_value());
+  }
   void Retry(StreamKind kind);
   void AddScheduleHold();
   void ReleaseScheduleHold();
@@ -869,6 +880,7 @@ class SegmentFetcher::Impl : public std::enable_shared_from_this<Impl> {
   bool QueueSuccessorInit(Stream& stream);
   std::vector<Candidate> CollectCandidates() const;
   void DispatchAll();
+  void DispatchItem(StreamKind kind, Item& item, RequestClass request_class);
   absl::Status StartItem(StreamKind kind, Item& item,
                          RequestClass request_class);
   const manifest::KeyReference* KeyReferenceFor(StreamKind kind,
@@ -929,6 +941,7 @@ class SegmentFetcher::Impl : public std::enable_shared_from_this<Impl> {
   bool scheduling_ = false;
   bool dirty_ = false;
   size_t schedule_holds_ = 0;
+  bool media_loading_ = true;
   base::SequenceChecker sequence_;
 };
 
@@ -1201,6 +1214,17 @@ std::optional<uint64_t> SegmentFetcher::Impl::RestartStream(
 void SegmentFetcher::Impl::OnBufferChanged() {
   assert(sequence_.CalledOnValidSequence());
   Schedule();
+}
+
+void SegmentFetcher::Impl::SetMediaLoading(bool enabled) {
+  assert(sequence_.CalledOnValidSequence());
+  if (media_loading_ == enabled) {
+    return;
+  }
+  media_loading_ = enabled;
+  if (enabled) {
+    Schedule();
+  }
 }
 
 void SegmentFetcher::Impl::AddScheduleHold() {
@@ -1714,7 +1738,7 @@ SegmentFetcher::Impl::PartStep SegmentFetcher::Impl::PlanPart(
     unit.byte_range = part.byte_range;
     unit.key_index = part.key_index;
     const uint64_t estimate = EstimateBytes(*stream.selection.track, unit);
-    if (totals.bytes > 0 && totals.bytes + estimate > window.byte_budget) {
+    if (!FitsMediaByteBudget(window.byte_budget, totals.bytes, estimate)) {
       return PartStep::kBlocked;
     }
     const absl::Status queued = QueueMedia(stream, index, unit, estimate);
@@ -1737,6 +1761,9 @@ SegmentFetcher::Impl::PartStep SegmentFetcher::Impl::PlanPart(
   if (cursor.hint.has_value() || !config_.hls_preload_hints ||
       !view.hint.has_value() || stream.frontier >= window.prefetch_until) {
     return PartStep::kWait;
+  }
+  if (window.byte_budget == 0) {
+    return PartStep::kBlocked;
   }
   const manifest::HlsPreloadHint& hint = *view.hint;
   const std::int64_t start = hint.byte_range_start.value_or(0);
@@ -1879,7 +1906,7 @@ SegmentFetcher::Impl::PartStep SegmentFetcher::Impl::PlanSegment(
     return PartStep::kProgress;
   }
   const uint64_t estimate = EstimateBytes(*stream.selection.track, segment);
-  if (totals.bytes > 0 && totals.bytes + estimate > window.byte_budget) {
+  if (!FitsMediaByteBudget(window.byte_budget, totals.bytes, estimate)) {
     return PartStep::kBlocked;
   }
   const absl::Status queued = QueueMedia(stream, index, segment, estimate);
@@ -2130,7 +2157,8 @@ SegmentFetcher::Impl::CollectCandidates() const {
     const LoadWindow window = deps_.policy->WindowFor(kind);
     for (size_t i = 0; i < stream.queue.size(); ++i) {
       const Item& item = stream.queue.at(i);
-      if (item.state != ItemState::kQueued) {
+      if (item.state != ItemState::kQueued || AwaitsDemand(item) ||
+          (item.kind == ItemKind::kMedia && window.byte_budget == 0)) {
         continue;
       }
       Candidate candidate;
@@ -2168,6 +2196,9 @@ void SegmentFetcher::Impl::DispatchAll() {
       continue;
     }
     Item& item = stream.queue.at(candidate.item);
+    if (AwaitsDemand(item)) {
+      continue;
+    }
     if (item.kind != ItemKind::kKey && !item.required_key_cache_key.empty() &&
         !key_cache_.contains(item.required_key_cache_key)) {
       continue;
@@ -2188,15 +2219,26 @@ void SegmentFetcher::Impl::DispatchAll() {
         !CanStart(candidate.request_class, HostOf(item.url))) {
       continue;
     }
-    const absl::Status started = StartItem(kind, item, candidate.request_class);
-    if (!started.ok()) {
-      if (item.prefetch) {
-        item.state = ItemState::kDone;
-        dirty_ = true;
-      } else {
-        Fail(kind, started);
-      }
-    }
+    DispatchItem(kind, item, candidate.request_class);
+  }
+}
+
+void SegmentFetcher::Impl::DispatchItem(StreamKind kind, Item& item,
+                                        RequestClass request_class) {
+  if (!media_loading_ && item.combined_init_range.has_value()) {
+    item.range = item.location.byte_range;
+    item.combined_init_range.reset();
+    item.cache_key.clear();
+  }
+  const absl::Status started = StartItem(kind, item, request_class);
+  if (started.ok()) {
+    return;
+  }
+  if (item.prefetch) {
+    item.state = ItemState::kDone;
+    dirty_ = true;
+  } else {
+    Fail(kind, started);
   }
 }
 
@@ -3003,6 +3045,10 @@ std::optional<uint64_t> SegmentFetcher::RestartStream(
 }
 
 void SegmentFetcher::OnBufferChanged() { impl_->OnBufferChanged(); }
+
+void SegmentFetcher::SetMediaLoading(bool enabled) {
+  impl_->SetMediaLoading(enabled);
+}
 
 SegmentFetcher::Hold SegmentFetcher::HoldScheduling() {
   impl_->AddScheduleHold();

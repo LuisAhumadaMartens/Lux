@@ -54,6 +54,7 @@ class WorkerDecoder : public Decoder {
 
  private:
   void Run();
+  void DiscardQueuedSamples();
   [[nodiscard]] bool HasWork() const;
   absl::Status Step(std::unique_lock<std::mutex>& lock);
   absl::Status DrainStream();
@@ -69,6 +70,7 @@ class WorkerDecoder : public Decoder {
   std::condition_variable idle_;
   std::deque<EncodedSample> queue_;
   StreamInfo info_;
+  std::shared_ptr<const StreamInfo> discarded_config_;
   SeekTicket ticket_;
   size_t outstanding_grant_ = 0;
   bool grant_pending_ = true;
