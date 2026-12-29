@@ -1125,7 +1125,8 @@ TEST(AdaptiveSourceTest,
      EndingTheLoadAtOutputSelectionPreventsSegmentRequests) {
   class EndingSink final : public RecordingSink {
    public:
-    [[nodiscard]] bool OnOutputSelected() override {
+    [[nodiscard]] bool OnOutputSelected(penumbra::MediaTime duration) override {
+      EXPECT_EQ(duration, penumbra::MediaTime::FromSeconds(12));
       ++selections;
       end_load();
       return false;

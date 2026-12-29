@@ -1028,9 +1028,10 @@ class Player::Impl {
               config.on_frames_dropped = [this](std::uint64_t count) {
                 ReportMetric(observability::FramesDropped{count});
               };
-              config.on_output_selection = [this](bool selected) {
-                OnAdOutputSelection(selected);
-              };
+              config.on_output_selection =
+                  [this](bool selected, penumbra::MediaTime duration) {
+                    OnAdOutputSelection(selected, duration);
+                  };
               config.on_late_video = [this] { ++late_video_reports_; };
               config.on_metric =
                   [this](const observability::MetricsEvent& event) {
@@ -1148,6 +1149,7 @@ class Player::Impl {
     load_path_.reset();
     ad_decision_.reset();
     ad_output_ = src_set_ ? AdOutput::kPending : AdOutput::kReady;
+    ad_output_is_live_ = false;
     const auto previous_signals = std::exchange(pending_ad_signals_, {});
     startup_seek_.reset();
     RestoreRestrictedRate();
@@ -1222,11 +1224,12 @@ class Player::Impl {
 
   enum class AdOutput { kPending, kReady, kFailed };
 
-  void OnAdOutputSelection(bool selected) {
+  void OnAdOutputSelection(bool selected, penumbra::MediaTime duration) {
     if (ad_output_ != AdOutput::kPending) {
       return;
     }
     ad_output_ = selected ? AdOutput::kReady : AdOutput::kFailed;
+    ad_output_is_live_ = duration.is_infinite();
     PendingAdSignals pending = std::exchange(pending_ad_signals_, {});
     if (!selected || !pending.first.has_value()) {
       startup_seek_.reset();
@@ -2287,8 +2290,10 @@ class Player::Impl {
 
   ads::AdTimeline AdTimelineNow() const {
     auto timeline = break_table_.timeline;
+    const auto duration = machine_.GetDuration();
     if (break_table_.model == ads::AdModel::kStitched &&
-        machine_.GetDuration().is_infinite()) {
+        (duration.is_infinite() ||
+         (duration.is_unknown() && ad_output_is_live_))) {
       timeline.UseLiveStreamTime();
     }
     return timeline;
@@ -3517,6 +3522,7 @@ class Player::Impl {
   std::optional<pipeline::PlaybackPathChoice> load_path_;
   ads::AdModelSwitches ad_switches_;
   AdOutput ad_output_ = AdOutput::kReady;
+  bool ad_output_is_live_ = false;
   bool ad_unsupported_fails_ = false;
   struct Snapback {
     std::vector<ads::TimelineBreak> breaks;

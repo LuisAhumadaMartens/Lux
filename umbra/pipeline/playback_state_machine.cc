@@ -327,9 +327,9 @@ class PlaybackStateMachine::SourceReceiver final : public SampleSink {
     return machine->CurrentAdaptationLimits();
   }
 
-  [[nodiscard]] bool OnOutputSelected() override {
+  [[nodiscard]] bool OnOutputSelected(penumbra::MediaTime duration) override {
     PlaybackStateMachine* machine = Live();
-    return machine != nullptr && machine->NotifyOutputSelection(true);
+    return machine != nullptr && machine->NotifyOutputSelection(true, duration);
   }
 
   [[nodiscard]] std::optional<std::int64_t> EffectiveForwardGoalMs() override {
@@ -992,7 +992,8 @@ void PlaybackStateMachine::LoadUrl(UrlSource source) {
   url_source_ = std::move(source);
   ScheduleSelection(
       [](PlaybackStateMachine& machine) { machine.SelectUrlResource(); });
-  static_cast<void>(NotifyOutputSelection(true));
+  static_cast<void>(
+      NotifyOutputSelection(true, penumbra::MediaTime::Unknown()));
 }
 
 void PlaybackStateMachine::FailLoad(base::ErrorDetail detail) {
@@ -3011,13 +3012,14 @@ void PlaybackStateMachine::OnSourceTracks(
   events_.Wake();
 }
 
-bool PlaybackStateMachine::NotifyOutputSelection(bool selected) {
+bool PlaybackStateMachine::NotifyOutputSelection(bool selected,
+                                                 penumbra::MediaTime duration) {
   if (!config_.on_output_selection) {
     return true;
   }
   const auto anchor = anchor_;
   const auto generation = source_generation_;
-  config_.on_output_selection(selected);
+  config_.on_output_selection(selected, duration);
   return anchor->machine != nullptr &&
          anchor->machine->source_generation_ == generation;
 }
@@ -3062,7 +3064,7 @@ void PlaybackStateMachine::OnSourceOpened(SourceDescription description) {
     return;
   }
   source_ticket_ = ticket_;
-  if (!NotifyOutputSelection(true)) {
+  if (!NotifyOutputSelection(true, duration_)) {
     return;
   }
   live_catchup_.following =
@@ -4120,7 +4122,7 @@ void PlaybackStateMachine::FailFatal(base::ErrorDetail detail) {
   TearDownPipeline();
   error_ = MediaError{.code = code, .detail = detail};
   network_ = before_metadata ? NetworkState::kNoSource : NetworkState::kIdle;
-  if (!NotifyOutputSelection(false)) {
+  if (!NotifyOutputSelection(false, penumbra::MediaTime::Unknown())) {
     return;
   }
   Fire(MediaEventType::kError, detail);

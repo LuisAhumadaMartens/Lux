@@ -91,7 +91,8 @@ class PlaybackStateMachine {
     StateTracker::Observer on_transition;
     std::function<void(uint64_t)> on_frames_dropped;
     std::function<void()> on_late_video;
-    std::function<void(bool selected)> on_output_selection;
+    std::function<void(bool selected, penumbra::MediaTime duration)>
+        on_output_selection;
     std::function<void(const observability::MetricsEvent&)> on_metric;
     std::function<AdaptationLimits()> adaptation_limits;
     std::shared_ptr<penumbra::EvidenceRecorder> evidence;
@@ -407,7 +408,8 @@ class PlaybackStateMachine {
                                   const SampleStore::TrackLevel& level,
                                   std::int64_t goal_limit);
 
-  [[nodiscard]] bool NotifyOutputSelection(bool selected);
+  [[nodiscard]] bool NotifyOutputSelection(bool selected,
+                                           penumbra::MediaTime duration);
   void OnSourceOpened(SourceDescription description);
   void OnSourceTracks(const std::vector<umbra::player::AudioTrack>& audio,
                       const std::vector<umbra::player::VideoTrack>& video);

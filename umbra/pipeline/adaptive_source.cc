@@ -1730,7 +1730,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       }
     }
     const auto sink = sink_;
-    if (!sink->OnOutputSelected()) {
+    if (!sink->OnOutputSelected(PresentationDuration())) {
       return absl::CancelledError("content load ended during output selection");
     }
     fixed_policy_->Reset(fetch_position);

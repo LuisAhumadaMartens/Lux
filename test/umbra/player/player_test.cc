@@ -43,6 +43,7 @@
 #include "umbra/observability/metrics.h"
 #include "umbra/observability/trace.h"
 #include "umbra/pipeline/live_timeline.h"
+#include "umbra/pipeline/sample_source.h"
 #include "umbra/player/ad_breaks.h"
 #include "umbra/player/events.h"
 #include "umbra/player/media_error.h"
@@ -1820,6 +1821,28 @@ TEST_F(PlayerTest, StitchedLiveContentTimeIsTheCurrentTime) {
     EXPECT_EQ(live->id, "live");
     EXPECT_DOUBLE_EQ(live->content_start, 10.0);
     EXPECT_DOUBLE_EQ(player_->current_ad_break_time(), 4.0);
+  });
+}
+
+TEST_F(PlayerTest, AStartupStitchedLiveSeekUsesLiveContentTime) {
+  Create();
+  SetSrc("https://example.test/live.m3u8");
+  DescribeLive(*source_);
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("ads.seek.play_skipped_breaks", std::string("none"))
+                     .has_value());
+    ASSERT_TRUE(player_->SetStitchedAdBreaks(
+        {{.id = "live", .start = 5.0, .duration = 2.0}}));
+    ASSERT_TRUE(player_->SeekToContentTime(10.0));
+    ASSERT_TRUE(source_->sink->OnOutputSelected(source_->description.duration));
+    EXPECT_DOUBLE_EQ(player_->current_time(), 10.0);
+  });
+  Open();
+  Do([&] {
+    ASSERT_EQ(Fake()->Seeks().size(), 1U);
+    EXPECT_EQ(Fake()->Seeks().front(), penumbra::MediaTime::FromSeconds(10));
+    EXPECT_DOUBLE_EQ(player_->content_time(), 10.0);
   });
 }
 
