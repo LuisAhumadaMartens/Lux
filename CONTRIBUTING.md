@@ -47,8 +47,8 @@ diff and logs. Never post DRM licence URLs, tokens or ad unit credentials.
 
 ### Branches and continuous integration
 
-Open every pull request against `staging`, not `main`. `main` is the default branch and always holds release
-quality; it receives only the promotion pull request from `staging`, and releases are `v*` tags cut from `main`.
+Open feature, fix, task and documentation pull requests against `staging`. The orchestrator promotes a frozen
+`promote/<name>` snapshot of `staging` into `main`, the default branch, and cuts `v*` release tags from `main`.
 Because closing keywords act only on the default branch, write `Closes #N` in your description as usual: the
 promotion pull request repeats it so that the issue closes when the change reaches `main`.
 
@@ -60,23 +60,22 @@ CI runs in three tiers. The [CI tiers](docs/process.md#branches-and-tiers) descr
    and the site build, the shader check, the parser instruction budgets, the WebAssembly build and reports, and
    for native code a Linux GCC 15 debug build with the unit tests and a macOS debug build. The Apple and Android
    packaging workflows run for changes to their own paths. CodeQL analyses every pull request.
-2. **The promotion pull request from `staging` into `main`** runs the full matrix: clang-tidy, the platform
+2. **The promotion pull request into `main`** runs the full matrix: clang-tidy, the platform
    builds, libFuzzer, the C++ API reference, the licence inventories, the WebAssembly
    suites, the Apple simulators, the Android packages and the browser conformance. Fix a failure on `staging`
-   with an ordinary pull request; the promotion pull request reruns. Apply the `full-ci` label to a pull request
-   into `staging` to run this tier early, for example for a dependency upgrade.
+   with an ordinary pull request. The orchestrator cuts a fresh snapshot that includes the fix. The `full-ci`
+   label runs this tier early on a pull request into `staging`.
 3. **Nightly on `main` and before every release tag**, continuous fuzzing, the long timing checks (including the `realtime` CTest tests), the A/V
    full matrix, the dependency scans and the Android emulator suites run. Their failures open an issue instead of
    blocking a merge.
 
-`ci-ok` is the single required check on both branches and checks the tier that the base branch selects. Editing the
-pull request description does not restart CI. Every workflow that runs on pushes or pull requests cancels
-superseded pull request runs, so a new push replaces the previous run.
+The pull request's base branch determines the tier that `ci-ok` checks. Staging pull requests can merge after
+local verification while tier 1 runs. Promotions require tier 2 to pass. Editing the pull request description
+does not restart CI. Every workflow that runs on pushes or pull requests cancels superseded pull request runs,
+so a new push replaces the previous run.
 
-To open or update the promotion pull request, run
-`python3 tools/ci/promotion_pr.py --repo LuisAhumadaMartens/Lux --publish` with your own `gh` login, and merge it
-with a merge commit. Before tagging a release, run `gh workflow run release-checks.yml --ref main` and wait for
-every workflow it starts to pass.
+The [promotion procedure](docs/process.md#branches-and-tiers) describes how the orchestrator prepares a snapshot
+pull request and verifies a release.
 
 ## Building the desktop skeleton
 
