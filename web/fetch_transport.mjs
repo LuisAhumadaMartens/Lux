@@ -37,9 +37,6 @@ function createFetchTransport(fetchFunction = globalThis.fetch, options = {}) {
     if (request.range && request.range.length === 0) {
       throw new TypeError("invalid byte range");
     }
-    if (!Number.isFinite(request.connectTimeoutMs) || request.connectTimeoutMs <= 0) {
-      throw new TypeError("invalid connect timeout");
-    }
     if (!Number.isInteger(request.maxRedirects) || request.maxRedirects < 0 || request.maxRedirects > 20) {
       throw new TypeError("invalid redirect limit");
     }
@@ -52,7 +49,6 @@ function createFetchTransport(fetchFunction = globalThis.fetch, options = {}) {
       paused: false,
       reader: null,
       resume: null,
-      timeout: null,
       requestStart: performance.now(),
       timing: null,
       responseStart: null,
@@ -106,14 +102,10 @@ function createFetchTransport(fetchFunction = globalThis.fetch, options = {}) {
         }
         init.signal = controller.signal;
         init.redirect = "follow";
-        transfer.timeout = setTimeout(() => controller.abort("connect timeout"), request.connectTimeoutMs);
         transfer.timing = trackResourceTiming(absoluteUrl(url));
         response = await fetchFunction(url, init);
       } catch (error) {
-        if (transfer.cancelled || controller.signal.aborted) {
-          if (!transfer.cancelled && controller.signal.reason === "connect timeout") {
-            fail("DEADLINE_EXCEEDED", "fetch request timed out before response headers");
-          }
+        if (transfer.cancelled) {
           return;
         }
         const diagnostic = !requestHookFinished
@@ -123,9 +115,6 @@ function createFetchTransport(fetchFunction = globalThis.fetch, options = {}) {
           : `network error: ${String(error)}`;
         fail("UNAVAILABLE", diagnostic);
         return;
-      } finally {
-        clearTimeout(transfer.timeout);
-        transfer.timeout = null;
       }
       if (transfer.cancelled) {
         return;
@@ -318,7 +307,7 @@ function start(module, core, identifier, requestPointer, bodyPointer, bodySize) 
       metrics.networkStart ?? -1, metrics.networkEnd ?? -1),
     error: (code, detail) => module._lux_web_http_error(
       core, identifier,
-      code === "DEADLINE_EXCEEDED" ? 1 : code === "FAILED_PRECONDITION" ? 2 : 0,
+      code === "FAILED_PRECONDITION" ? 1 : 0,
       allocateString(module, detail)),
     ended: () => {
       state.handles.delete(key);

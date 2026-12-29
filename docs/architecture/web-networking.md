@@ -16,9 +16,12 @@ Cancellation suppresses completion and error callbacks. `Pause` stops asking
 the reader for another chunk and `Resume` continues it; the browser may already
 have buffered a bounded amount in its stream queue.
 
-Fetch does not expose a connect timeout. The transport applies the request's
-`connect_timeout` as a deadline for receiving response headers, and Umbra's
-network-sequence read timer owns the idle timeout after the response begins.
+Fetch does not expose a connect timeout. Umbra's network-sequence read timer
+allows the sum of the connect and read timeouts for the response to begin.
+During the response, the read timeout bounds gaps in delivery. When the timer
+expires, Umbra cancels the fetch and reports a timeout. This follows
+[ADR-0026](../adr/0026-network-stack-and-http-transport.md).
+
 The browser follows redirects itself and applies its Fetch Standard redirect
 limit; it does not expose per-request redirect-count control. The response's
 final URL remains available for relative URL resolution. HTTPS-to-HTTP
