@@ -4869,6 +4869,18 @@ TEST_F(ReferenceTruncationTest, ReplacesQueuedFramesFromTheCut) {
   Stop();
 }
 
+TEST_F(ReferenceTruncationTest,
+       AsksForTheReplacementWhenTheKeptFramesEndLongBeforeTheCut) {
+  allow_preroll_ = true;
+  Create(0.0);
+  ASSERT_TRUE(TryWriteVideoAt(0));
+  ASSERT_TRUE(TryWriteVideoAt(5000));
+  ASSERT_FALSE(TryWriteVideoAt(5300));
+  ASSERT_TRUE(Truncate(kVideoTrack, 5000).ok());
+  EXPECT_TRUE(TryWriteVideoAt(5000));
+  Stop();
+}
+
 TEST_F(ReferenceTruncationTest, KeepsEarlierFramesStillInsideTheDecoder) {
   port_.held_video_outputs = 3;
   allow_preroll_ = true;
