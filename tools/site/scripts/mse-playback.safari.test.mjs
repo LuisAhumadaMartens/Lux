@@ -43,6 +43,9 @@ const safariBrowser = simulator === undefined ? "safari" : simulatorBrowsers.get
 const browser = releaseBrowser ?? safariBrowser;
 const platform = simulator ? "ios-simulator" : process.platform;
 const playButton = ["lux-player", "[data-control=play_pause]"];
+const fullscreenButton = ["lux-player", "[data-control=fullscreen]"];
+const captionSource = "/captions.vtt";
+const fullscreenModes = ["inline", "element", "native-video", "pseudo"];
 const startAttempts = 3;
 const levelsSource = "/levels/manifest.mpd";
 
@@ -63,6 +66,7 @@ const types = new Map([
   [".mp3", "audio/mpeg"],
   [".ac3", "audio/ac3"],
   [".eac3", "audio/eac3"],
+  [".vtt", "text/vtt"],
 ]);
 const routes = [
   ["/web/", resolve(repositoryRoot, "web")],
@@ -72,6 +76,7 @@ const routes = [
   ["/stamped.mp4", resolve(repositoryRoot, "test/fixtures/web/stamped/stamped_av1.mp4")],
   ["/levels/", resolve(repositoryRoot, "test/fixtures/web/dash_levels")],
   [progressiveSource, resolve(repositoryRoot, "test/umbra/demux/fixtures/progressive_faststart.mp4")],
+  [captionSource, resolve(repositoryRoot, "test/antumbra/desktop_ui/captions/sidecar.vtt")],
   ["/tokens.css", resolve(repositoryRoot, "antumbra/generated/design-tokens.css")],
 ];
 const initScripts = [observeMsePlayback, pageErrorScript];
@@ -514,3 +519,198 @@ test("safari keeps playing DASH through a seek that changes the H.264 level", { 
     }
   });
 });
+
+function fullscreenState() {
+  const { element, fullscreenClicks, fullscreenErrors } = globalThis.fixture;
+  const video = element.videoElement;
+  const root = element.shadowRoot.querySelector(".root");
+  const frame = element.shadowRoot.querySelector(".frame");
+  const cue = element.shadowRoot.querySelector("[data-caption-cue]");
+  const control = root.querySelector("[data-control=fullscreen]");
+  const visible = (node) => Boolean(node?.checkVisibility({
+    opacityProperty: true, visibilityProperty: true,
+  }) && node.getBoundingClientRect().width > 0 && node.getBoundingClientRect().height > 0);
+  const { x, y, width, height } = frame.getBoundingClientRect();
+  const style = document.documentElement.style;
+  return {
+    mode: (document.fullscreenElement ?? document.webkitFullscreenElement) === element ? "element"
+      : video.webkitDisplayingFullscreen ? "native-video" : frame.matches(":modal") ? "pseudo" : "inline",
+    presentation: root.dataset.presentation,
+    fullscreenClicks: fullscreenClicks.slice(),
+    fullscreenErrors: fullscreenErrors.slice(),
+    controlVisible: visible(control),
+    playVisible: visible(root.querySelector("[data-control=play_pause]")),
+    captionVisible: visible(cue) && cue.textContent === "WebVTT sidecar caption",
+    rect: { x, y, width, height },
+    viewport: { width: innerWidth, height: innerHeight },
+    scrollY,
+    scrollStyle: ["overflow-x", "overflow-y", "overscroll-behavior-y"].map((property) => ({
+      value: style.getPropertyValue(property), priority: style.getPropertyPriority(property),
+    })),
+  };
+}
+
+async function keepFullscreenFailure(page, preference, error) {
+  const stem = `${browser}-fullscreen-${preference}`;
+  const state = await page.evaluate(fullscreenState).catch(() => null);
+  console.log(trustedText(JSON.stringify({ scenario: stem, error: String(error), state }), pageSourceLimit));
+  if (!traceOutput) {
+    return;
+  }
+  const dimensions = { width: evidence.number, height: evidence.number };
+  const evidenceWrites = await Promise.allSettled([
+    writeJsonEvidence(traceOutput, stem, state, evidence.record({
+      mode: evidence.oneOf(fullscreenModes),
+      presentation: evidence.oneOf(["inline", "fullscreen"]),
+      fullscreenClicks: evidence.list(evidence.boolean),
+      controlVisible: evidence.boolean,
+      playVisible: evidence.boolean,
+      captionVisible: evidence.boolean,
+      rect: evidence.record({ x: evidence.number, y: evidence.number, ...dimensions }),
+      viewport: evidence.record(dimensions),
+      scrollY: evidence.number,
+    })),
+    page.session.screenshot().then((png) => writePngEvidence(traceOutput, stem, png)),
+  ]);
+  for (const result of evidenceWrites) {
+    if (result.status === "rejected") {
+      console.error(trustedText(String(result.reason)));
+    }
+  }
+}
+
+async function activate(page, control) {
+  await (simulator ? page.pressEnter(control) : page.clickCentre(control));
+}
+
+async function prepareFullscreen(page, preference) {
+  await loadFixture(page, { "ui.fullscreen.mode": preference }, hlsFmp4Source, 640, "single");
+  await page.evaluate(({ captionSource, pseudo }) => {
+    const { element, player } = globalThis.fixture;
+    if (pseudo) {
+      document.body.style.cssText = "margin: 0; padding: 48px 0 1000px";
+      document.documentElement.style.cssText = "overflow-x: clip !important; overflow-y: scroll; overscroll-behavior-y: contain";
+      scrollTo(0, 32);
+    }
+    const url = new URL(captionSource, location.href).href;
+    player.addTextTrackFromUrl(url, 1, "English captions", "en").mode = 2;
+    const clicks = globalThis.fixture.fullscreenClicks = [];
+    const errors = globalThis.fixture.fullscreenErrors = [];
+    element.shadowRoot.addEventListener("click", (event) => {
+      if (event.target.closest?.("[data-control=fullscreen]")) {
+        clicks.push(event.isTrusted);
+      }
+    }, { capture: true });
+    element.addEventListener("uierror", (event) => errors.push(String(event.detail.error)));
+    for (const type of ["fullscreenerror", "webkitfullscreenerror"]) {
+      document.addEventListener(type, (event) => errors.push(event.type), { capture: true });
+    }
+    const requestFullscreen = element.requestFullscreen.bind(element);
+    element.requestFullscreen = (...args) => requestFullscreen(...args).catch((error) => {
+      errors.push(String(error));
+      throw error;
+    });
+    const video = element.videoElement;
+    const enterNative = video.webkitEnterFullscreen;
+    if (typeof enterNative === "function") {
+      video.webkitEnterFullscreen = function (...args) {
+        try {
+          return enterNative.apply(this, args);
+        } catch (error) {
+          errors.push(String(error));
+          throw error;
+        }
+      };
+    }
+  }, { captionSource, pseudo: preference === "pseudo" });
+  await page.waitForFunction(() => globalThis.fixture.element.videoElement.readyState >= 3,
+    undefined, { timeout: 15000 });
+  await activate(page, playButton);
+  await page.waitForFunction(() => {
+    const { element, player } = globalThis.fixture;
+    if (element.videoElement.currentTime < 0.1) {
+      return false;
+    }
+    player.pause();
+    return true;
+  }, undefined, { timeout: 15000 });
+  await page.waitForFunction(() => globalThis.fixture.element.videoElement.paused, undefined, { timeout: 5000 });
+}
+
+for (const preference of simulator === "iPhone" ? ["auto", "pseudo"] : ["auto"]) {
+  test(`${browser} enters and exits ${preference} fullscreen`, { skip }, async (context) => {
+    await browserSession.run(async (session) => {
+      const page = new WebDriverPage(session);
+      await page.goto(`${origin}/`);
+      try {
+        await prepareFullscreen(page, preference);
+        const expected = preference === "pseudo" ? "pseudo" : await page.evaluate((isPhone) => {
+          const video = globalThis.fixture.element.videoElement;
+          const supportsElement = (document.fullscreenEnabled && typeof Element.prototype.requestFullscreen === "function")
+            || (document.webkitFullscreenEnabled && typeof Element.prototype.webkitRequestFullscreen === "function");
+          if (!isPhone || supportsElement) {
+            return "element";
+          }
+          return !video.hidden && typeof video.webkitEnterFullscreen === "function" && video.webkitSupportsFullscreen !== false
+            ? "native-video" : "pseudo";
+        }, simulator === "iPhone");
+        const inline = await page.evaluate(fullscreenState);
+        assert.equal(inline.mode, "inline");
+        assert.equal(inline.controlVisible, true, "Safari exposes no visible fullscreen control");
+        if (preference === "pseudo") {
+          assert.equal(inline.scrollY, 32, "The inline page must be scrolled before fullscreen");
+        }
+        if (expected === "element") {
+          await page.waitForFunction(() => Boolean(globalThis.fixture.element.shadowRoot.querySelector("[data-caption-cue]")),
+            undefined, { timeout: 5000 });
+        }
+        await activate(page, fullscreenButton);
+        await page.waitForFunction(() => {
+          const { element, fullscreenErrors } = globalThis.fixture;
+          return fullscreenErrors.length > 0
+            || element.shadowRoot.querySelector(".root").dataset.presentation === "fullscreen";
+        }, undefined, { timeout: 5000 });
+        const entered = await page.evaluate(fullscreenState);
+        assert.deepEqual(entered.fullscreenErrors, [], "Safari refused fullscreen");
+        assert.equal(entered.mode, expected, "Safari entered an unexpected fullscreen surface");
+        assert.equal(entered.presentation, "fullscreen");
+        assert.deepEqual(entered.fullscreenClicks, [true], "Fullscreen entry needs a trusted activation");
+        if (expected === "element") {
+          assert.equal(entered.controlVisible, true);
+          assert.equal(entered.playVisible, true);
+          assert.equal(entered.captionVisible, true);
+        } else if (expected === "pseudo") {
+          assert.deepEqual(entered.rect, { x: 0, y: 0, ...entered.viewport });
+          assert.equal(entered.controlVisible, true);
+          assert.equal(entered.scrollStyle[1].value, "hidden");
+        }
+        if (expected === "native-video") {
+          await page.evaluate(() => globalThis.fixture.element.exitFullscreen());
+        } else {
+          await activate(page, fullscreenButton);
+        }
+        await page.waitForFunction(() => {
+          const { element, fullscreenErrors } = globalThis.fixture;
+          return fullscreenErrors.length > 0
+            || element.shadowRoot.querySelector(".root").dataset.presentation === "inline";
+        }, undefined, { timeout: 5000 });
+        const exited = await page.evaluate(fullscreenState);
+        assert.deepEqual(exited.fullscreenErrors, [], "Safari refused to leave fullscreen");
+        assert.equal(exited.mode, "inline");
+        assert.equal(exited.presentation, "inline");
+        assert.equal(exited.controlVisible, true);
+        assert.deepEqual(exited.fullscreenClicks, expected === "native-video" ? [true] : [true, true]);
+        if (expected === "pseudo") {
+          assert.deepEqual(exited.rect, inline.rect);
+          assert.deepEqual(exited.scrollStyle, inline.scrollStyle);
+          assert.equal(exited.scrollY, inline.scrollY);
+        }
+        assert.deepEqual(await page.pageErrors(), []);
+        context.diagnostic(`${browser} ${browserVersion}: ${entered.mode} fullscreen restored to inline`);
+      } catch (error) {
+        await keepFullscreenFailure(page, preference, error);
+        throw error;
+      }
+    });
+  });
+}
