@@ -307,8 +307,9 @@ receives the unblurred copy.
 
 The fallback of the stack draws instead whenever the effect cannot: no effect of that name is registered on the
 element, the theme passes a parameter that the registration does not declare, the shader does not compile or link, or
-it declares one of the uniforms above with another type or a longer array. A shader that fails is not compiled again
-until the effect is registered again or the WebGL context is restored.
+it declares one of the uniforms above with another type or a longer array. An active sampler other than `image`
+also selects the fallback. A shader that fails is not compiled again until the effect is registered again or the
+WebGL context is restored.
 
 ```js
 const status = document.querySelector("lux-player").registerVideoEffect({
@@ -692,6 +693,12 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
 - `web/presentation.test.mjs` (CTest `web_presentation_test`) drives `PresentationController` against a fake document,
   frame and video: mode selection, scroll lock and restore, the orientation lock for each value and for phones and
   other devices, the rotate hint, picture-in-picture and automatic entry, and the one resize event per transition.
+- The Web MSE conformance workflow runs `tools/site/scripts/mse-playback.safari.test.mjs` in Safari on macOS and
+  on the iPad and iPhone simulators. Trusted input opens and closes element fullscreen with the Lux controls and
+  a caption on macOS and iPad. On iPhone the tests check the automatic surface and verify that the explicit
+  pseudo-fullscreen dialog covers the viewport and restores the page's scroll position and styles.
+  A refused transition fails the test with Safari's error when available and the job collects the screenshot
+  and element state.
 - `web/theme_values.test.mjs` (CTest `web_theme_values_test`) covers the colour and token values, the context and
   gamut choice, the clock texts, the growing item of a row and the elements an icon may contain.
 - `tools/site/scripts/player-element-theme.browser.test.mjs` runs the element on the real `wasm-release` module. It
@@ -721,6 +728,9 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   also checks the hit target and accessible name of the live badge and the enabled Skip ad button.
 - `web/theme_fonts.test.mjs` (CTest `web_theme_fonts_test`) covers the registration, release and rejection of bundled
   font faces, and the different names that two copies of the module give.
+- `tools/site/scripts/player-element-theme-golden.browser.test.mjs` compares screenshots of every official theme in
+  the desktop, phone and TV frame sizes, dark and light, with the images under `test/web/theme_golden`. See
+  [Theme screenshots](#theme-screenshots).
 - `web/timecode.test.mjs` (CTest `web_timecode_test`) covers the digit measurement, the segments and the width of the
   time with and without cells.
 - `web/swipe_gesture.test.mjs` (CTest `web_swipe_gesture_test`) covers the swipe recogniser: distance, direction,
@@ -797,9 +807,32 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   it unset. The canvas path is tested in `video-fill.browser.test.mjs`.
 - `tools/web/types` compiles a consumer of the declarations.
 
+## Theme screenshots
+
+Each frame runs the element on the real `wasm-release` module, which resolves the theme and its layout. The shared
+fixture `test/fixtures/themes/golden_state.json` pauses playback halfway through a partly buffered stream with one
+caption. A flat colour stands in for the picture.
+
+To keep the geometry comparable across macOS and Linux, a generated font gives the characters fixed metrics, and
+each text run appears as a bar in its own colour. The ARIA snapshots and unit tests cover the strings.
+
+A frame fails when more than 48 pixels differ by more than 24 on any channel, or when the mean channel difference
+exceeds 0.5. A pixel mismatch writes the rendered frame and a `.diff.png` with the differing pixels in red to
+`build/web-theme-golden`, which the CI job uploads. Changing the played seek bar colour in the resolved Inline dark
+scheme must fail all three of its comparisons while the other fifteen comparisons pass.
+
+Build the Wasm bindings, then run the browser test in recording mode after an intended change:
+
+```sh
+cmake --preset wasm-release
+cmake --build --preset wasm-release --target lux_web_bindings
+LUX_UPDATE_GOLDENS=1 LUX_TEST_WASM_BINDINGS=1 node tools/site/scripts/player-element-theme-golden.browser.test.mjs
+```
+
+Review every changed image before committing it.
+
 ## Not yet covered
 
 - Theme animations of a captions button, a seek knob and a time preview, none of which the element draws.
-- Visual snapshots and a style linter for the stylesheet beyond the token test.
 - Document Picture-in-Picture for the WebCodecs path, and real-device checks of pseudo-fullscreen and automatic picture-in-picture.
 - Cue markers from loaded caption tracks.

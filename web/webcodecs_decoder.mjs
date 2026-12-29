@@ -718,6 +718,8 @@ export function createFrameOutputs(module, api = globalThis) {
           || typeof demand !== "function" || typeof state !== "function") return false;
       audioOutputs.set(core, new AudioOutput({
         api,
+        sharedMemory: typeof api.SharedArrayBuffer === "function"
+          && module.HEAPU8?.buffer instanceof api.SharedArrayBuffer,
         onDemand: ({ epoch, framesWanted, framesQueued, contextTime, outputDelay }) =>
           demand(core, epoch, framesWanted, framesQueued, contextTime, outputDelay),
         onState: (value, message) => withString(module, message, (pointer) => state(core, value, pointer)),

@@ -347,6 +347,22 @@ final class LuxUIRenderingTests: XCTestCase {
         return LuxUIModel(ui: ui, messages: LuxUIMessages(locale: Locale(identifier: "en")))
     }
 
+    private func modes(
+        at destination: Destination, phase: String, spinner: Bool = false,
+        error: String = "null", chromeVisible: Bool = true
+    ) -> Data {
+        Data("""
+            {"version":1,"phase":"\(phase)","spinner":\(spinner),"error":\(error),
+             "chrome_visible":\(chromeVisible),
+             "ad":{"active":false,"owner":"ui","skip":"not_skippable","phase":"loading",
+                   "provider_owns_skip":false,"show_countdown":false,"show_pod_position":false,
+                   "countdown_seconds":0,"pod_index":0,"pod_size":0},
+             "presentation":"inline",
+             "pip":{"suspended":false,"held":false,"restore":"inline","captions_mirrored":false},
+             "layout":"\(destination.layout == .tv ? "tv" : "mobile")","rtl":false}
+            """.utf8)
+    }
+
     @MainActor
     func testPlaybackGlyphsKeepTheirOrientationInBothDirections() throws {
         struct ButtonGlyph: View {
@@ -455,16 +471,20 @@ final class LuxUIRenderingTests: XCTestCase {
     func testPlaybackAndScrubSnapshotsOverMediaAtTheLargestAccessibilityTextSize() throws {
         let destination = Destination.current
         let model = try controls(layout: destination.layout)
-        let frame = LuxUIFrame(changedSections: [.controls, .seekBar], nowMicroseconds: 0, versions: [])
+        let frame = LuxUIFrame(changedSections: [.controls, .seekBar, .modes], nowMicroseconds: 0, versions: [])
         let icons = try XCTUnwrap(LuxUIIcons(bundle: .module))
         XCTAssertTrue(icons.contains("icon.play"))
         XCTAssertTrue(icons.contains("icon.pause"))
 
-        func updateTransport(playing: Bool, scrubbing: Bool, labelAction: String? = nil) {
+        func updateTransport(phase: String, scrubbing: Bool = false, labelAction: String? = nil) {
+            let playing = phase == "playing"
             let action = playing ? "pause" : "play"
+            let position = phase == "ended" ? 60_000_000 : 15_000_000
             let scrub = scrubbing ? #"{"fraction":0.75,"position_us":45000000}"# : "null"
             model.apply(frame) { section in
                 switch section {
+                case .modes:
+                    modes(at: destination, phase: phase)
                 case .controls:
                     Data("""
                         {"version":1,"items":[
@@ -478,7 +498,7 @@ final class LuxUIRenderingTests: XCTestCase {
                         """.utf8)
                 default:
                     Data("""
-                        {"version":1,"playhead":{"position_us":15000000,"rate":\(playing ? 1 : 0),"anchor_us":0},
+                        {"version":1,"playhead":{"position_us":\(position),"rate":\(playing ? 1 : 0),"anchor_us":0},
                          "duration_us":60000000,"duration_known":true,"live":false,"at_live_edge":false,
                          "window_us":[0,60000000],"buffered_us":[[0,30000000]],"ad_markers":[],"scrub":\(scrub)}
                         """.utf8)
@@ -493,22 +513,30 @@ final class LuxUIRenderingTests: XCTestCase {
         }
 
         for scheme in [ColorScheme.light, .dark] {
-            updateTransport(playing: false, scrubbing: false)
+            updateTransport(phase: "paused")
+            XCTAssertEqual(model.viewModel.modes.phase, "paused")
             XCTAssertEqual(model.viewModel.control(named: "play_pause")?.iconToken, "icon.play")
             XCTAssertEqual(model.viewModel.seekBar.fraction, 0.25)
             let paused = try capture("paused", scheme: scheme)
 
-            updateTransport(playing: true, scrubbing: false, labelAction: "play")
+            updateTransport(phase: "playing", labelAction: "play")
             let pauseGlyph = try renderPlayback(model, icons: icons, at: destination, scheme: scheme)
             XCTAssertNotEqual(try XCTUnwrap(pauseGlyph.pngData()), paused)
 
-            updateTransport(playing: true, scrubbing: false)
+            updateTransport(phase: "playing")
+            XCTAssertEqual(model.viewModel.modes.phase, "playing")
             XCTAssertEqual(model.viewModel.control(named: "play_pause")?.iconToken, "icon.pause")
             let playing = try capture("playing", scheme: scheme)
 
-            updateTransport(playing: true, scrubbing: true)
+            updateTransport(phase: "playing", scrubbing: true)
             XCTAssertEqual(model.viewModel.seekBar.fraction, 0.75)
             XCTAssertNotEqual(try capture("scrubbing", scheme: scheme), playing)
+
+            updateTransport(phase: "ended")
+            XCTAssertEqual(model.viewModel.modes.phase, "ended")
+            XCTAssertEqual(model.viewModel.control(named: "play_pause")?.iconToken, "icon.play")
+            XCTAssertEqual(model.viewModel.seekBar.fraction, 1)
+            XCTAssertNotEqual(try capture("ended", scheme: scheme), paused)
         }
     }
 
@@ -533,6 +561,7 @@ final class LuxUIRenderingTests: XCTestCase {
         let model = try controls(layout: destination.layout)
         let background = try XCTUnwrap(render(Color.clear, size: destination.size).pngData())
 
+        XCTAssertEqual(model.viewModel.modes.phase, "idle")
         XCTAssertTrue(model.viewModel.modes.chromeVisible)
         let chromeLight = try snapshot(model, at: destination, scheme: .light, name: "controls")
         let chromeDark = try snapshot(model, at: destination, scheme: .dark, name: "controls")
@@ -630,7 +659,7 @@ final class LuxUIRenderingTests: XCTestCase {
     }
 
     @MainActor
-    func testBufferingAndErrorSnapshotsAtTheLargestAccessibilityTextSize() throws {
+    func testLoadingBufferingAndErrorSnapshotsAtTheLargestAccessibilityTextSize() throws {
         let destination = Destination.current
         let model = try controls(layout: destination.layout)
         let frame = LuxUIFrame(changedSections: [.modes], nowMicroseconds: 0, versions: [])
@@ -663,21 +692,28 @@ final class LuxUIRenderingTests: XCTestCase {
 
         func updateModes(phase: String, spinner: Bool, error: String, chromeVisible: Bool = true) {
             model.apply(frame) { _ in
-                Data("""
-                    {"version":1,"phase":"\(phase)","spinner":\(spinner),"error":\(error),
-                     "chrome_visible":\(chromeVisible),
-                     "ad":{"active":false,"owner":"ui","skip":"not_skippable","phase":"loading",
-                           "provider_owns_skip":false,"show_countdown":false,"show_pod_position":false,
-                           "countdown_seconds":0,"pod_index":0,"pod_size":0},
-                     "presentation":"inline",
-                     "pip":{"suspended":false,"held":false,"restore":"inline","captions_mirrored":false},
-                     "layout":"\(destination.layout == .tv ? "tv" : "mobile")","rtl":false}
-                    """.utf8)
+                modes(at: destination, phase: phase, spinner: spinner, error: error, chromeVisible: chromeVisible)
             }
+            XCTAssertEqual(model.viewModel.modes.phase, phase)
         }
 
         let controlsLight = try renderHosted(scheme: .light)
         let controlsDark = try renderHosted(scheme: .dark)
+        let lightEdges = try edgeColumns(controlsLight)
+        let darkEdges = try edgeColumns(controlsDark)
+
+        updateModes(phase: "loading", spinner: false, error: "null")
+        let loadingBeforeDelayLight = try renderHosted(scheme: .light)
+        let loadingBeforeDelayDark = try renderHosted(scheme: .dark)
+        updateModes(phase: "loading", spinner: true, error: "null")
+        XCTAssertTrue(model.viewModel.modes.spinner)
+        let loadingLight = try renderHosted(scheme: .light, name: "loading")
+        let loadingDark = try renderHosted(scheme: .dark, name: "loading")
+        XCTAssertNotEqual(try XCTUnwrap(loadingLight.pngData()), try XCTUnwrap(loadingBeforeDelayLight.pngData()))
+        XCTAssertNotEqual(try XCTUnwrap(loadingDark.pngData()), try XCTUnwrap(loadingBeforeDelayDark.pngData()))
+        XCTAssertEqual(try edgeColumns(loadingLight), try edgeColumns(loadingBeforeDelayLight))
+        XCTAssertEqual(try edgeColumns(loadingDark), try edgeColumns(loadingBeforeDelayDark))
+
         updateModes(phase: "buffering", spinner: true, error: "null")
         XCTAssertTrue(model.viewModel.modes.spinner)
         XCTAssertTrue(model.viewModel.modes.chromeVisible)
@@ -685,8 +721,6 @@ final class LuxUIRenderingTests: XCTestCase {
         let bufferingDark = try renderHosted(scheme: .dark, name: "buffering")
         XCTAssertNotEqual(bufferingLight.pngData(), controlsLight.pngData())
         XCTAssertNotEqual(bufferingDark.pngData(), controlsDark.pngData())
-        let lightEdges = try edgeColumns(controlsLight)
-        let darkEdges = try edgeColumns(controlsDark)
         XCTAssertEqual(try edgeColumns(bufferingLight), lightEdges)
         XCTAssertEqual(try edgeColumns(bufferingDark), darkEdges)
 
