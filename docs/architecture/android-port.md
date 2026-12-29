@@ -18,7 +18,9 @@ decides.
 | `SetVideoOutput` | `AndroidVideoOutput`, which keeps the window for every player the port makes |
 
 The decoder candidates are the device's `MediaCodecList` decoders for H.264, HEVC, VP8, VP9, AV1, AAC, Opus, FLAC,
-MP3, AC-3 and E-AC-3, hardware first. Secure and tunnelled-only decoders are left out until DRM and tunnelling exist.
+MP3, AC-3, E-AC-3 and ALAC, hardware first, and the port's own `lux.pcm` decoder for PCM
+([Android audio](android-audio.md#decoding)). Secure and tunnelled-only decoders are left out until DRM and tunnelling
+exist.
 The reference player's decoder chain orders, falls back and recreates them. Audio is converted by the
 `PortableAudioConverterProvider` of the reference player.
 

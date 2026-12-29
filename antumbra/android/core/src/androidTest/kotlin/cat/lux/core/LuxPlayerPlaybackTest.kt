@@ -2,6 +2,7 @@ package cat.lux.core
 
 import android.graphics.ImageFormat
 import android.media.ImageReader
+import android.media.MediaCodecList
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -179,6 +180,65 @@ class LuxPlayerPlaybackTest {
     }
 
     @Test
+    fun playsAnMp4OverHttpIntoTheReplacementSurfaceToTheEnd() {
+        ImageReader.newInstance(WIDTH, HEIGHT, ImageFormat.PRIVATE, IMAGES).use { previous ->
+            ImageReader.newInstance(WIDTH, HEIGHT, ImageFormat.PRIVATE, IMAGES).use { replacement ->
+                val thread = HandlerThread("lux-frames").apply { start() }
+                try {
+                    playIntoReplacementSurface(previous, replacement, Handler(thread.looper))
+                } finally {
+                    thread.quitSafely()
+                    thread.join()
+                }
+            }
+        }
+    }
+
+    private fun playIntoReplacementSurface(previous: ImageReader, replacement: ImageReader, handler: Handler) {
+        val frameReceived = CountDownLatch(1)
+        replacement.setOnImageAvailableListener(
+            { source -> source.acquireLatestImage()?.use { frameReceived.countDown() } },
+            handler,
+        )
+        LuxMediaServer(mapOf("/video.mp4" to asset("h264_high_bframes.mp4"))).use { server ->
+            val finished = CountDownLatch(1)
+            val player = onMain { LuxPlayer() }
+            try {
+                onMain {
+                    player.listener = LuxPlayerListener { entry ->
+                        if (entry is LuxQueueEntry.Event &&
+                            (entry.event.type == LuxEventType.Ended || entry.event.type == LuxEventType.Error)
+                        ) {
+                            finished.countDown()
+                        }
+                    }
+                    player.setVideoSurface(previous.surface)
+                    player.setVideoSurface(replacement.surface)
+                    player.source = server.url("/video.mp4")
+                    player.play()
+                }
+                assertTrue("Playback did not finish", finished.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
+                onMain {
+                    assertNull(player.error?.message, player.error)
+                    assertTrue(player.ended)
+                    assertEquals(VIDEO_SECONDS, player.duration, TOLERANCE_SECONDS)
+                    assertEquals(VIDEO_SECONDS, player.currentTime, TOLERANCE_SECONDS)
+                }
+                assertTrue(
+                    "No frame reached the replacement surface",
+                    frameReceived.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS),
+                )
+                onMain { player.setVideoSurface(null) }
+                previous.acquireLatestImage().use {
+                    assertNull("A frame reached the old surface", it)
+                }
+            } finally {
+                onMain { player.close() }
+            }
+        }
+    }
+
+    @Test
     fun playsAudioOverHttpToTheEnd() {
         LuxMediaServer(mapOf("/audio.m4a" to asset("aac_lc.m4a"))).use { server ->
             val player = onMain { LuxPlayer() }
@@ -286,6 +346,52 @@ class LuxPlayerPlaybackTest {
     }
 
     @Test
+    fun playsPcmFromAMovToTheEnd() {
+        LuxMediaServer(mapOf("/pcm.mov" to asset("pcm_s16le.mov"))).use { server ->
+            val player = onMain { LuxPlayer() }
+            try {
+                onMain {
+                    player.source = server.url("/pcm.mov")
+                    player.play()
+                }
+                awaitOnMain(player, "the end of the PCM audio") { it.ended || it.error != null }
+                onMain {
+                    assertNull(player.error)
+                    assertEquals(AUDIO_SECONDS, player.currentTime, TOLERANCE_SECONDS)
+                }
+            } finally {
+                onMain { player.close() }
+            }
+        }
+    }
+
+    @Test
+    fun playsAlacOnlyWhereTheDeviceListsADecoder() {
+        val listed = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { codec ->
+            !codec.isEncoder && codec.supportedTypes.any { it.equals("audio/alac", ignoreCase = true) }
+        }
+        LuxMediaServer(mapOf("/alac.m4a" to asset("alac.m4a"))).use { server ->
+            val player = onMain { LuxPlayer() }
+            try {
+                onMain {
+                    player.source = server.url("/alac.m4a")
+                    player.play()
+                }
+                awaitOnMain(player, "the end of the ALAC audio or an error") { it.ended || it.error != null }
+                onMain {
+                    if (listed) {
+                        assertNull(player.error)
+                    } else {
+                        assertNotNull(player.error)
+                    }
+                }
+            } finally {
+                onMain { player.close() }
+            }
+        }
+    }
+
+    @Test
     fun aMissingFileIsReportedAsAnError() {
         LuxMediaServer(emptyMap()).use { server ->
             val player = onMain { LuxPlayer() }
@@ -309,6 +415,7 @@ class LuxPlayerPlaybackTest {
         const val VIDEO_SECONDS = 2.0
         const val CONFORMANCE_SECONDS = 10.0
         const val SEEK_TARGET = 6.0
+        const val AUDIO_SECONDS = 1.0
         const val TOLERANCE_SECONDS = 0.25
         const val TIMEOUT_MILLIS = 30_000L
         const val POLL_MILLIS = 50L

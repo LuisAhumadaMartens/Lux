@@ -29,6 +29,9 @@ A decoder matches a stream when all of the following hold:
 - it is not software-only while `decode.allow_software_decoders` is false;
 - the [decoder blocklist](../reference/decoder-blocklist.md) does not exclude it on this device.
 
+PCM is the exception to the listing rule: the port converts it itself, so up to eight channels are supported with no
+listed decoder.
+
 Protected streams are reported as unsupported until Android DRM lands. An HDR stream also needs a display that
 reports HDR10 for PQ or HLG for HLG.
 
