@@ -317,7 +317,7 @@ request as a `VideoRotation`: none, or 90, 180 or 270 degrees clockwise.
 | Output | What it does with the rotation |
 |--------|--------------------------------|
 | Desktop presenters (SDL_GPU and Metal) | Draw the picture turned, with every fit and with the ambient fill ([desktop video](desktop-video.md#rotation)). |
-| Web MSE | The fragment muxer writes the rotation into the track header matrix. Chromium turns the picture and reports the upright size. WebKit ignores the matrix under MSE and draws the picture as stored (#2306). Firefox has not been measured. |
+| Web MSE | The fragment muxer writes the rotation into the track header matrix. Chromium and Firefox apply the matrix and report the upright size. WebKit presents the stored picture. The Lux player turns it inline and in pseudo-fullscreen. Native video fullscreen and Picture in Picture follow the browser. |
 | Apple sample-buffer output | Turns the display layer at the sample's presentation time. Quarter turns exchange the layer's bounds so aspect fitting uses the upright picture. |
 | Apple AVPlayer URL output | AVFoundation applies the track's preferred transform. |
 | Web WebCodecs canvas (#2283) and Android (#2284) | Draw the picture as stored while Umbra reports the upright size. |

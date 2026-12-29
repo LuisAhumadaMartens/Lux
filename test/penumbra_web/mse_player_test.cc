@@ -499,6 +499,41 @@ TEST_F(MsePlayerTest, ConfigurationChangeStartsANewInitialisationSegment) {
               ElementsAre(BufferedRange{.start = Ms(0), .end = Ms(4000)}));
 }
 
+TEST_F(MsePlayerTest, AssociatesRotationWithItsPresentationInterval) {
+  auto stream = VideoStream();
+  auto& video = std::get<VideoInfo>(stream.info.format);
+  video.coded_width = 160;
+  video.coded_height = 90;
+  video.rotation = VideoRotation::k90;
+  Create({stream});
+  static_cast<void>(Commands());
+
+  video.display_width = 192;
+  video.display_height = 108;
+  video.rotation = VideoRotation::k180;
+  auto samples = Samples(kVideo, 0, 3000, 3);
+  samples[1].config_change = std::make_shared<const StreamInfo>(stream.info);
+  ASSERT_TRUE(player_->WriteSamples(ticket_, kVideo, samples).ok());
+  const auto commands = source_.TakeCommands();
+  ASSERT_EQ(commands.size(), 4U);
+  EXPECT_FALSE(commands[0].geometry.has_value());
+  EXPECT_FALSE(commands[2].geometry.has_value());
+  ASSERT_TRUE(commands[1].geometry.has_value());
+  ASSERT_TRUE(commands[3].geometry.has_value());
+  const auto& first = *commands[1].geometry;
+  EXPECT_EQ(first.rotation, VideoRotation::k90);
+  EXPECT_EQ(first.width, 160);
+  EXPECT_EQ(first.height, 90);
+  EXPECT_EQ(first.start, Ms(0));
+  EXPECT_EQ(first.end, Ms(1000));
+  const auto& second = *commands[3].geometry;
+  EXPECT_EQ(second.rotation, VideoRotation::k180);
+  EXPECT_EQ(second.width, 192);
+  EXPECT_EQ(second.height, 108);
+  EXPECT_EQ(second.start, Ms(1000));
+  EXPECT_EQ(second.end, Ms(3000));
+}
+
 TEST_F(MsePlayerTest, ConfigurationChangeToAnotherTypeChangesTheBufferType) {
   Create({VideoStream()});
   Fill(kVideo, 0, 1000);

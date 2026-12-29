@@ -305,7 +305,9 @@ Declares where a client-side advertising provider places its breaks. It returns 
 
 ## `core.LuxPlayer.setAdTimeMapping`
 
-Installs the conversion between stream time and content time of a provider, or removes it with `null`.
+Submits a provider's conversion between stream time and content time. A load uses the mapping only
+if it commits to stitched ads. This setter returns `Unit` even when the engine refuses the mapping.
+Pass `null` to clear it under any model.
 
 ## `core.LuxPlayer.reportClientSideAdBreak`
 
