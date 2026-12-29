@@ -88,7 +88,7 @@ PLAYER_BINDINGS = {
     "settings": (["LuxPlayer.getSetting", "LuxPlayer.setSetting", "LuxPlayer.setAppSetting", "LuxPlayer.resetUserSetting"], "Bound with string keys and the generated typed keys."),
     "AddEventListener": (["LuxPlayer.events", "LuxPlayer.listener="], "Bound as a SharedFlow and a listener."),
     "DispatchEvents": ([], "The player drains the event queue itself on its application Looper."),
-    "SetVideoOutput": (None, "Excluded until the Android Penumbra port can take a Surface (#185)."),
+    "SetVideoOutput": (["LuxPlayer.setVideoSurface"], "Bound with the Surface that hosts the picture, or null to detach."),
 }
 
 TEXT_TRACK_BINDINGS = {

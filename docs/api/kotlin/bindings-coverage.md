@@ -36,7 +36,7 @@ The report records what an application can call, not what plays on Android today
 | `Player::SetClientSideAdBreaks` | `LuxPlayer.setClientSideAdBreaks` | Bound | Bound. |
 | `Player::SetServerGuidedAdBreaks` | `LuxPlayer.setServerGuidedAdBreaks` | Bound | Bound. |
 | `Player::SetStitchedAdBreaks` | `LuxPlayer.setStitchedAdBreaks` | Bound | Bound. |
-| `Player::SetVideoOutput` | — | Excluded | Excluded until the Android Penumbra port can take a Surface (#185). |
+| `Player::SetVideoOutput` | `LuxPlayer.setVideoSurface` | Bound | Bound with the Surface that hosts the picture, or null to detach. |
 | `Player::SkipAdBreak` | `LuxPlayer.skipAdBreak` | Bound | Bound. |
 | `Player::Statistics` | `LuxPlayer.statistics` | Bound | Bound as a LuxStatistics snapshot. |
 | `Player::ad_breaks` | `LuxPlayer.adBreaks` | Bound | Bound as LuxAdBreak snapshots. |
