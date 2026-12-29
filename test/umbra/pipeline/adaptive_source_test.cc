@@ -3465,7 +3465,8 @@ struct DiscontinuityPlayback {
 DiscontinuityPlayback PlayDiscontinuousHlsSegments(
     const std::vector<std::int64_t>& sequences,
     std::vector<std::vector<uint8_t>> segments,
-    std::optional<penumbra::MediaTime> seek_to = std::nullopt) {
+    std::optional<penumbra::MediaTime> seek_to = std::nullopt,
+    std::optional<penumbra::MediaTime> seek_after_end = std::nullopt) {
   base::TestTaskEnvironment environment;
   AdaptiveSourceConfig config = MakeConfig(environment);
   config.presentation = MakeDiscontinuousHlsPresentation(sequences);
@@ -3489,19 +3490,29 @@ DiscontinuityPlayback PlayDiscontinuousHlsSegments(
   if (seek_to.has_value()) {
     runner->PostTask([&source, seek_to] { source->Seek(2, *seek_to); });
   }
-  const std::uint64_t ticket = seek_to.has_value() ? 2 : 1;
+  std::uint64_t ticket = seek_to.has_value() ? 2 : 1;
   environment.RunUntilIdle();
   transport->Pump();
   environment.RunUntilIdle();
   EXPECT_TRUE(sink->opened);
-  for (int round = 0; round < 8; ++round) {
-    transport->Pump();
-    environment.RunUntilIdle();
-    runner->PostTask([&source, ticket] {
-      source->RequestSamples(ticket, 1, std::numeric_limits<size_t>::max());
-      source->RequestSamples(ticket, 2, std::numeric_limits<size_t>::max());
+  const auto drain = [&] {
+    for (int round = 0; round < 8; ++round) {
+      transport->Pump();
+      environment.RunUntilIdle();
+      runner->PostTask([&source, ticket] {
+        source->RequestSamples(ticket, 1, std::numeric_limits<size_t>::max());
+        source->RequestSamples(ticket, 2, std::numeric_limits<size_t>::max());
+      });
+      environment.RunUntilIdle();
+    }
+  };
+  drain();
+  if (seek_after_end.has_value()) {
+    ticket = 3;
+    runner->PostTask([&source, ticket, seek_after_end] {
+      source->Seek(ticket, *seek_after_end);
     });
-    environment.RunUntilIdle();
+    drain();
   }
   result.requested = transport->urls;
   result.error = sink->error;
@@ -4161,6 +4172,25 @@ TEST(AdaptiveSourceTest, HlsPlaysEveryVideoFrameAcrossChangedTransportPids) {
   for (size_t frame = 0; frame < played.video_dts_ms.size(); ++frame) {
     EXPECT_EQ(played.video_dts_ms[frame], static_cast<int64_t>(frame) * 40);
   }
+}
+
+TEST(AdaptiveSourceTest, HlsPlaysAgainAfterSeekingBackOverChangedPids) {
+  demux::test::SyntheticSpec first;
+  demux::test::SyntheticSpec second = first;
+  second.pmt_pid = 0x1100;
+  second.video_pid = first.audio_pid;
+  second.audio_pid = first.video_pid;
+  const DiscontinuityPlayback played = PlayDiscontinuousHlsSegments(
+      {0, 1},
+      {demux::test::Flatten(demux::test::BuildSynthetic(first).packets),
+       demux::test::Flatten(demux::test::BuildSynthetic(second).packets)},
+      std::nullopt, penumbra::MediaTime::Zero());
+  ASSERT_FALSE(played.error.has_value());
+  EXPECT_TRUE(played.ended);
+  EXPECT_EQ(played.audio_samples, 372U);
+  ASSERT_EQ(played.video_dts_ms.size(), 200U);
+  EXPECT_EQ(played.video_dts_ms[100], 0);
+  EXPECT_EQ(played.video_dts_ms.back(), 3960);
 }
 
 TEST(AdaptiveSourceTest, HlsReportsATransportSegmentWithNoMediaAsAnError) {

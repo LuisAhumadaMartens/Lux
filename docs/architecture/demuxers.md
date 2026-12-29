@@ -419,7 +419,7 @@ reports them when it exists.
 - **PMT changes.** A PMT that lists the same PIDs, stream types and descriptors as before is ignored, so a table that
   repeats every 100 ms costs nothing. A PMT that differs completes the partial PES of each stream, flushes the held
   samples, builds the new stream list, calls `OnStreams` again once every stream has a configuration, and puts a
-  discontinuity and a `config_change` on the next sample of each active stream. Tables are not applied while a
+  discontinuity and a `config_change` on the next sample of each stream in the new list. Tables are not applied while a
   seek is running.
 
 ### Stream types
