@@ -6,6 +6,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <type_traits>
 #include <utility>
@@ -14,6 +15,7 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/cord.h"
 #include "absl/time/time.h"
 #include "fake_network.h"
 #include "fake_port.h"
@@ -132,6 +134,25 @@ class NetworkTest : public ::testing::Test {
   FakePort port_;
   std::shared_ptr<HttpRecorder> recorder_;
 };
+
+TEST(HttpStatusPayloadTest, CarriesTheStatusOnAnError) {
+  const absl::Status error =
+      WithHttpStatus(absl::NotFoundError("HTTP byte stream returned 410"), 410);
+  EXPECT_EQ(error.code(), absl::StatusCode::kNotFound);
+  EXPECT_EQ(HttpStatusOf(error), 410);
+  EXPECT_FALSE(HttpStatusOf(absl::NotFoundError("no such file")).has_value());
+  EXPECT_TRUE(WithHttpStatus(absl::OkStatus(), 404).ok());
+  EXPECT_FALSE(
+      WithHttpStatus(absl::OkStatus(), 404).GetPayload(kHttpStatusPayload));
+}
+
+TEST(HttpStatusPayloadTest, RejectsPayloadsThatAreNotAStatus) {
+  for (const std::string_view text : {"", "abc", "404 ", "99", "600", "-404"}) {
+    absl::Status error = absl::UnavailableError("failed");
+    error.SetPayload(kHttpStatusPayload, absl::Cord(text));
+    EXPECT_FALSE(HttpStatusOf(error).has_value()) << text;
+  }
+}
 
 TEST_F(NetworkTest, PortHandsOutOneTransport) {
   auto first = port_.GetHttpTransport();
