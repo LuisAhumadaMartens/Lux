@@ -27,6 +27,7 @@ on:
       - tools/site/scripts/mse-conformance.mjs
       - tools/site/scripts/mse-playback.safari.test.mjs
       - tools/site/scripts/player-element-engine.browser.test.mjs
+      - tools/site/scripts/stamped-playback.mjs
       - tools/site/scripts/stamped-webcodecs.mjs
       - tools/site/scripts/webdriver.mjs
       - tools/site/scripts/webdriver.test.mjs
@@ -63,6 +64,7 @@ on:
       - tools/site/scripts/mse-conformance.mjs
       - tools/site/scripts/mse-playback.safari.test.mjs
       - tools/site/scripts/player-element-engine.browser.test.mjs
+      - tools/site/scripts/stamped-playback.mjs
       - tools/site/scripts/stamped-webcodecs.mjs
       - tools/site/scripts/webdriver.mjs
       - tools/site/scripts/webdriver.test.mjs

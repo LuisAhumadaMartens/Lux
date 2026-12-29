@@ -129,26 +129,32 @@ def from_web_report(report, created):
     if key not in generate.WEB_BROWSERS:
         raise ResultError(f"unknown browser and platform {key}")
     run = run_record(str(report.get("runId")), str(report.get("runAttempt")))
-    environment = {"os": str(report["platform"]), "browser": str(report["browser"]),
-                   "output_mode": "mse"}
-    if key in generate.RELEASE_BROWSERS:
-        del environment["output_mode"]
+    environment = {"os": str(report["platform"]), "browser": str(report["browser"]), "output_mode": "mse"}
+    release_browser = key in generate.RELEASE_BROWSERS
+    details = generate.RELEASE_WEB_FIXTURES if release_browser else generate.WEB_FIXTURE_DETAILS
     if report.get("version"):
         environment["browser_version"] = str(report["version"])
     cases = []
     for fixture in report.get("fixtures", []):
         source = fixture.get("source")
         status = generate.WEB_STATUSES.get(fixture.get("status"))
-        if source in generate.STAMPED_WEB_FIXTURES and key in generate.RELEASE_BROWSERS:
-            mode, feature = "webcodecs", generate.STAMPED_WEB_FIXTURES[source][1]
-        elif source in generate.WEB_FIXTURES:
-            mode, feature = "mse", generate.WEB_FIXTURES[source][1]
-        else:
-            raise ResultError(f"unknown fixture {source!r}")
-        if status is None:
-            raise ResultError(f"unknown status for {source!r}")
-        cases.append({"id": f"web.{mode}{source.replace('/', '.')}", "status": status, "evidence": run["url"],
-                      "feature": feature})
+        if source not in details or status is None:
+            raise ResultError(f"unknown fixture or status for {source!r}")
+        mode = "mse"
+        reason = None
+        if source not in generate.WEB_FIXTURES:
+            environment.pop("output_mode", None)
+            if release_browser:
+                mode = "webcodecs"
+                reason = generate.release_stamped_web_outcome(fixture, run["url"])
+            else:
+                mode = "auto"
+                reason = generate.stamped_web_outcome(fixture, run["url"])
+        case = {"id": f"web.{mode}{source.replace('/', '.')}",
+                "status": status, "evidence": run["url"], "feature": details[source][1]}
+        if reason is not None:
+            case["reason"] = reason
+        cases.append(case)
     cases.sort(key=lambda entry: entry["id"])
     return {"schema": SCHEMA, "suite": "stream", "commit": report.get("commit"), "created": created,
             "run": run, "versions": {}, "platform": WEB_PLATFORMS[report["platform"]],

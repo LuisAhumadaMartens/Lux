@@ -12,7 +12,11 @@ import {
   assertMsePlayback, assertOutputLog, h264Clips, hlsFmp4Source, loadFixture, mediaSourceSupports, observeMsePlayback, progressiveSource,
   readPlaybackProfile,
 } from "./mse-conformance.mjs";
-import { stampedWebCodecsClips, webCodecsDecodes } from "./stamped-webcodecs.mjs";
+import {
+  assertStampedPlayback, observeStampedPlayback, probeStampedPlayback, readStampedPlayback,
+  stampedClips, stampedPlaybackFinished,
+} from "./stamped-playback.mjs";
+import { stampedWebCodecsClips, unsupportedWebCodecs } from "./stamped-webcodecs.mjs";
 import { ReplaceableSession, WebDriverPage, WebDriverSession, launchWebDriver, pageErrorScript } from "./webdriver.mjs";
 
 const repositoryRoot = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
@@ -76,8 +80,9 @@ const pageHtml = `<!doctype html><html lang="en"><head><meta name="viewport" con
 }</script></head><body><lux-player controls></lux-player></body></html>`;
 
 const results = new Map();
+const stampedResults = new Map();
 const mseResultClips = h264Clips.filter(({ reported = true }) => reported);
-const reportedClips = releaseBrowser ? [...mseResultClips, ...stampedWebCodecsClips] : mseResultClips;
+const reportedStampedClips = releaseBrowser ? stampedWebCodecsClips : stampedClips;
 const playbackProfileSchema = evidence.record({
   source: evidence.constant(hlsFmp4Source),
   firstFrameMs: evidence.number,
@@ -93,19 +98,24 @@ const resultFields = {
   runId: evidence.digits,
   runAttempt: evidence.digits,
   fixtures: evidence.list(evidence.record({
-    source: evidence.oneOf(reportedClips.map(({ source }) => source)),
-    format: evidence.oneOf(reportedClips.map(({ format }) => format)),
+    source: evidence.oneOf([...mseResultClips, ...reportedStampedClips].map(({ source }) => source)),
+    format: evidence.oneOf([...mseResultClips, ...reportedStampedClips].map(({ format }) => format)),
     status: evidence.oneOf(["passed", "failed", "unsupported", "not-run"]),
+    outputPath: evidence.oneOf(["mse", "webcodecs"]),
+    unsupportedCodecs: evidence.list(evidence.oneOf(reportedStampedClips.flatMap(({ video, audio }) => [video, audio].filter(Boolean)))),
   })),
 };
 const failureSchema = evidence.record({
-  source: evidence.oneOf([...h264Clips.map(({ source }) => source), ...stampedWebCodecsClips.map(({ source }) => source), levelsSource]),
+  source: evidence.oneOf([...h264Clips, ...reportedStampedClips].map(({ source }) => source).concat(levelsSource)),
   errorCount: evidence.number,
   playerErrorReported: evidence.boolean,
   videoErrorReported: evidence.boolean,
   readyState: evidence.number,
   eventCount: evidence.number,
   pageSourceLength: evidence.number,
+  outputPath: evidence.oneOf(["mse", "webcodecs"]),
+  currentTime: evidence.number,
+  videoHeight: evidence.number,
 });
 let server;
 let origin;
@@ -274,7 +284,12 @@ after(async () => {
     commit: process.env.GITHUB_SHA ?? null,
     runId: process.env.GITHUB_RUN_ID ?? null,
     runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
-    fixtures: reportedClips.map(({ source, format }) => ({ source, format, status: results.get(source) ?? "not-run" })),
+    fixtures: [
+      ...mseResultClips.map(({ source, format }) => ({ source, format, status: results.get(source) ?? "not-run" })),
+      ...reportedStampedClips.map(({ source, format }) => ({
+        source, format, ...(stampedResults.get(source) ?? { status: "not-run", unsupportedCodecs: [] }),
+      })),
+    ],
     ...(playbackProfile && { playbackProfile }),
   };
   if (resultOutput) {
@@ -304,6 +319,7 @@ async function keepFailureEvidence(page, source) {
       currentTime: video?.currentTime ?? null,
       videoHeight: video?.videoHeight ?? null,
       events: fixture?.playbackEvents ?? null,
+      outputPath: fixture?.player?.committedOutput ?? null,
     };
   }).catch((error) => String(error));
   const observed = typeof state === "object" && state !== null ? state : {};
@@ -318,6 +334,9 @@ async function keepFailureEvidence(page, source) {
     readyState: observed.readyState,
     eventCount: Array.isArray(observed.events) ? observed.events.length : null,
     pageSourceLength: pageSource.length,
+    outputPath: observed.outputPath,
+    currentTime: observed.currentTime,
+    videoHeight: observed.videoHeight,
   }, failureSchema);
 }
 
@@ -326,13 +345,15 @@ for (const clip of releaseBrowser ? mseResultClips : h264Clips) {
     results.set(clip.source, "failed");
     await browserSession.run(async (session) => {
       const page = new WebDriverPage(session);
-      await page.goto(`${origin}/`);
-      if (!(await mediaSourceSupports(page, clip))) {
-        results.set(clip.source, "unsupported");
-        context.skip(`MediaSource does not support ${clip.mseType}`);
-        return;
-      }
       try {
+        await page.goto(`${origin}/`);
+        if (!(await mediaSourceSupports(page, clip))) {
+          const message = `MediaSource does not support ${clip.mseType}`;
+          assert.equal(releaseBrowser, undefined, `${browser} ${browserVersion}: ${message}`);
+          results.set(clip.source, "unsupported");
+          context.skip(message);
+          return;
+        }
         const measurePlayback = Boolean(simulator) && clip.source === hlsFmp4Source;
         const wasm = await loadFixture(page, {}, clip.source, 640, "single", { measurePlayback });
         assert.deepEqual(wasm, { isolated: false, selectedThreaded: false, sharedHeap: false });
@@ -357,14 +378,16 @@ for (const clip of releaseBrowser ? mseResultClips : h264Clips) {
 if (releaseBrowser) {
   for (const clip of stampedWebCodecsClips) {
     test(`${browser} plays stamped ${clip.format} through WebCodecs`, async (context) => {
-      results.set(clip.source, "failed");
+      const result = { status: "failed", unsupportedCodecs: [] };
+      stampedResults.set(clip.source, result);
       await browserSession.run(async (session) => {
         const page = new WebDriverPage(session);
-        await page.goto(`${origin}/`);
         try {
-          if (!await webCodecsDecodes(page, { ...clip, video: clip.video ?? "av01.0.00M.08" })) {
-            results.set(clip.source, "unsupported");
-            context.skip(`WebCodecs does not support ${clip.format}`);
+          await page.goto(`${origin}/`);
+          const unsupportedCodecs = await unsupportedWebCodecs(page, clip);
+          if (unsupportedCodecs.length) {
+            Object.assign(result, { status: "unsupported", unsupportedCodecs });
+            context.skip(`${browser} ${browserVersion} cannot decode ${unsupportedCodecs.join(", ")} through WebCodecs`);
             return;
           }
           await loadFixture(page, { "engine.output_path": "webcodecs" }, clip.source, 640, "single");
@@ -391,7 +414,7 @@ if (releaseBrowser) {
           assert.ok(ended.frameCount > 1 && ended.lastTimestamp >= 1800000, JSON.stringify(ended));
           await assertOutputLog(page, context, "webcodecs", "preferred");
           assert.deepEqual(await page.pageErrors(), []);
-          results.set(clip.source, "passed");
+          result.status = "passed";
         } catch (error) {
           await keepFailureEvidence(page, clip.source).catch((evidenceError) => console.error(evidenceError));
           throw error;
@@ -399,6 +422,50 @@ if (releaseBrowser) {
       });
     });
   }
+}
+
+for (const clip of stampedClips) {
+  test(`safari plays stamped ${clip.format} to the end with automatic output`, { skip: skip || Boolean(releaseBrowser) }, async (context) => {
+    const result = { status: "failed", outputPath: null, unsupportedCodecs: [] };
+    stampedResults.set(clip.source, result);
+    await browserSession.run(async (session) => {
+      const page = new WebDriverPage(session);
+      try {
+        await page.goto(`${origin}/`);
+        const support = await page.evaluate(probeStampedPlayback, clip);
+        if (support.supportedPaths.length === 0) {
+          assert.ok(support.unsupportedCodecs.length > 0, JSON.stringify(support));
+          Object.assign(result, { status: "unsupported", unsupportedCodecs: support.unsupportedCodecs });
+          context.skip(`${browser} ${browserVersion} cannot play ${clip.format}: ${support.unsupportedCodecs.join(", ")}`);
+          return;
+        }
+        await loadFixture(page, {}, clip.source, 640, "single");
+        await page.evaluate(observeStampedPlayback);
+        await page.waitForFunction(() => {
+          const { element, player, errors } = globalThis.fixture;
+          const video = element.videoElement;
+          const button = element.shadowRoot.querySelector("[data-control=play_pause]");
+          return player.error !== null || video.error !== null || errors.length > 0 ||
+            (button && !button.disabled && player.committedOutput !== null);
+        });
+        const initial = await page.evaluate(readStampedPlayback);
+        assert.deepEqual([initial.error, initial.errors], [null, []], JSON.stringify(initial));
+        await (simulator ? page.pressEnter(playButton) : page.clickCentre(playButton));
+        await page.waitForFunction(stampedPlaybackFinished, undefined, { timeout: 30000 });
+        const playback = await page.evaluate(readStampedPlayback);
+        result.outputPath = playback.outputPath;
+        assertStampedPlayback(playback, support);
+        assert.deepEqual(await page.pageErrors(), []);
+        result.status = "passed";
+        context.diagnostic(`${browser} ${browserVersion} ${clip.format}: ${result.outputPath}`);
+      } catch (error) {
+        const state = await page.evaluate(readStampedPlayback).catch(() => null);
+        result.outputPath = state?.outputPath ?? null;
+        await keepFailureEvidence(page, clip.source).catch((evidenceError) => console.error(evidenceError));
+        throw error;
+      }
+    });
+  });
 }
 
 test("safari keeps playing DASH through a seek that changes the H.264 level", { skip: skip || Boolean(releaseBrowser) }, async () => {

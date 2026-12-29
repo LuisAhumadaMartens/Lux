@@ -61,12 +61,16 @@ WEB_FIXTURES = {
     "/mse/matroska.mkv": ("H.264/AAC Matroska remuxed to fMP4", "Progressive WebM / MKV"),
 }
 STAMPED_WEB_FIXTURES = {
-    "/stamped.mp4": ("AV1 progressive MP4", "Progressive MP4 / fMP4"),
-    "/progressive/stamped_vp9_opus.webm": ("VP9 and Opus in WebM", "Progressive WebM / MKV"),
-    "/progressive/stamped_av1_opus.webm": ("AV1 and Opus in WebM", "Progressive WebM / MKV"),
-    "/progressive/stamped_vp9_opus.mkv": ("VP9 and Opus in Matroska", "Progressive WebM / MKV"),
-    "/progressive/stamped_h264_aac.mkv": ("H.264 and AAC in Matroska", "Progressive WebM / MKV"),
+    "/progressive/stamped_vp9_opus.webm": ("VP9 and Opus in WebM", {"vp09.00.10.08", "opus"}),
+    "/progressive/stamped_av1_opus.webm": ("AV1 and Opus in WebM", {"av01.0.00M.08", "opus"}),
+    "/progressive/stamped_vp9_opus.mkv": ("VP9 and Opus in Matroska", {"vp09.00.10.08", "opus"}),
+    "/progressive/stamped_h264_aac.mkv": ("H.264 and AAC in Matroska", {"avc1.64000b", "mp4a.40.2"}),
 }
+WEB_FIXTURE_DETAILS = WEB_FIXTURES | {
+    source: (label, "Progressive WebM / MKV") for source, (label, _) in STAMPED_WEB_FIXTURES.items()
+}
+RELEASE_WEB_FIXTURES = WEB_FIXTURE_DETAILS | {"/stamped.mp4": ("AV1 progressive MP4", "Progressive MP4 / fMP4")}
+WEB_OUTPUT_PATHS = {"mse": "MSE", "webcodecs": "WebCodecs"}
 WEB_RUNS = "https://github.com/LuisAhumadaMartens/Lux/actions/runs"
 WEB_STATUSES = {"passed": "passed", "failed": "failed", "unsupported": "skipped", "not-run": "unavailable"}
 TIER_RULES = {
@@ -168,6 +172,41 @@ def matches(value, pattern):
     return isinstance(value, str) and re.fullmatch(pattern, value) is not None
 
 
+def valid_unsupported_codecs(codecs, allowed, status):
+    return (isinstance(codecs, list)
+            and all(isinstance(codec, str) and codec in allowed for codec in codecs)
+            and len(set(codecs)) == len(codecs)
+            and bool(codecs) == (status == "unsupported"))
+
+
+def release_stamped_web_outcome(fixture, path):
+    if "unsupportedCodecs" not in fixture:
+        return None
+    source, status = fixture["source"], fixture["status"]
+    codecs = fixture["unsupportedCodecs"]
+    allowed = {"av01.0.00M.08"} if source == "/stamped.mp4" else STAMPED_WEB_FIXTURES[source][1]
+    if not valid_unsupported_codecs(codecs, allowed, status):
+        raise MatrixError(f"{path}: invalid unsupported codecs for {source}")
+    return f"unsupported ({', '.join(codecs)})" if codecs else None
+
+
+def stamped_web_outcome(fixture, path):
+    source, status = fixture["source"], fixture["status"]
+    output = fixture.get("outputPath")
+    codecs = fixture.get("unsupportedCodecs")
+    allowed_codecs = STAMPED_WEB_FIXTURES[source][1]
+    if (output is not None and (not isinstance(output, str) or output not in WEB_OUTPUT_PATHS)
+            or not valid_unsupported_codecs(codecs, allowed_codecs, status)
+            or output is not None and status in ("unsupported", "not-run")
+            or output is None and status == "passed"):
+        raise MatrixError(f"{path}: invalid output path or unsupported codecs for {source}")
+    if status == "unsupported":
+        return f"unsupported ({', '.join(codecs)})"
+    if status == "failed":
+        return f"{WEB_OUTPUT_PATHS[output]} failed" if output is not None else "failed before output selection"
+    return WEB_OUTPUT_PATHS.get(output)
+
+
 def load_web_evidence(directory):
     links = {}
     seen = set()
@@ -188,28 +227,41 @@ def load_web_evidence(directory):
         fixtures = report.get("fixtures")
         if not isinstance(fixtures, list):
             raise MatrixError(f"{path}: expected a fixtures array")
-        expected = {**WEB_FIXTURES, **STAMPED_WEB_FIXTURES} if browser in RELEASE_BROWSERS else WEB_FIXTURES
+        release_browser = browser in RELEASE_BROWSERS
+        details = RELEASE_WEB_FIXTURES if release_browser else WEB_FIXTURE_DETAILS
+        required = RELEASE_WEB_FIXTURES if release_browser else WEB_FIXTURES
         statuses = {}
+        outcomes = {}
         for fixture in fixtures:
             source = fixture.get("source") if isinstance(fixture, dict) else None
-            if not isinstance(source, str) or source not in expected or source in statuses:
+            if not isinstance(source, str) or source not in details or source in statuses:
                 raise MatrixError(f"{path}: unknown or duplicate fixture {source!r}")
             status = fixture.get("status")
-            if fixture.get("format") != expected[source][0] or not isinstance(status, str) or status not in WEB_STATUSES:
+            if (fixture.get("format") != details[source][0]
+                    or not isinstance(status, str) or status not in WEB_STATUSES):
                 raise MatrixError(f"{path}: invalid format or status for {source}")
             statuses[source] = status
-        missing = expected.keys() - statuses.keys()
+            if source not in WEB_FIXTURES:
+                outcome = release_stamped_web_outcome if release_browser else stamped_web_outcome
+                outcomes[source] = outcome(fixture, path)
+        missing = required.keys() - statuses.keys()
         if missing:
             raise MatrixError(f"{path}: missing fixtures: {', '.join(sorted(missing))}")
         version = report.get("version")
-        if (version is not None or "passed" in statuses.values()) and not matches(version, r"[0-9][A-Za-z0-9.+-]*"):
+        has_observation = "passed" in statuses.values() or any(
+            outcome is not None and statuses[source] == "unsupported" for source, outcome in outcomes.items())
+        if (version is not None or has_observation) and not matches(version, r"[0-9][A-Za-z0-9.+-]*"):
             raise MatrixError(f"{path}: invalid browser version")
         url = f"{WEB_RUNS}/{report['runId']}/attempts/{report['runAttempt']}"
-        for source, (label, row) in expected.items():
+        for source, (label, row) in required.items():
             if statuses[source] == "passed":
-                if source in STAMPED_WEB_FIXTURES:
+                if source not in WEB_FIXTURES:
                     label = f"Stamped {label} via WebCodecs"
                 links.setdefault(row, []).append(f"[{label}, {WEB_BROWSERS[browser]} {version}]({url})")
+        for source, outcome in outcomes.items():
+            if outcome is not None and version is not None:
+                label, row = details[source]
+                links.setdefault(row, []).append(f"[{label}, {WEB_BROWSERS[browser]} {version}, {outcome}]({url})")
     return {row: sorted(row_links) for row, row_links in links.items()}
 
 

@@ -13,8 +13,12 @@ import {
   assertMsePlayback, assertOutputLog, h264Clips, hlsFmp4Source, loadFixture, mediaSourceSupports, observeMsePlayback,
   progressiveSource, readPlaybackProfile,
 } from "./mse-conformance.mjs";
+import {
+  assertStampedPlayback, observeStampedPlayback, probeStampedPlayback, readStampedPlayback, stampedClips,
+  stampedPlaybackFinished,
+} from "./stamped-playback.mjs";
 
-import { stampedWebCodecsClips, webCodecsDecodes } from "./stamped-webcodecs.mjs";
+import { stampedWebCodecsClips, unsupportedWebCodecs } from "./stamped-webcodecs.mjs";
 
 const playwright = process.env.LUX_PLAYWRIGHT_PATH
   ? await import(pathToFileURL(resolve(process.env.LUX_PLAYWRIGHT_PATH)))
@@ -104,6 +108,7 @@ let browserVersion = null;
 let threadedFixtureRequestRejected = false;
 let threadedFixtureNotFound = false;
 const playbackResults = new Map();
+const stampedResults = new Map();
 let playbackProfile;
 const run = promisify(execFile);
 
@@ -303,7 +308,9 @@ after(async () => {
   }));
   if (resultOutput && !threadedFailureDrill) {
     await writeResult(resultOutput, {
-      ...result, fixtures: fixtureResults(defaultMode), ...(playbackProfile && { playbackProfile }),
+      ...result,
+      fixtures: [...fixtureResults(defaultMode), ...stampedResults.values()],
+      ...(playbackProfile && { playbackProfile }),
     });
   }
   if (parity && parityOutput) {
@@ -337,6 +344,52 @@ async function writeResult(directory, result) {
 function playbackTracePath(mode, source) {
   const label = mode === defaultMode ? browserName : `${browserName}-${mode.name}`;
   return resolve(traceOutput, `${label}-${basename(source)}.zip`);
+}
+
+for (const clip of stampedClips) {
+  test(`${browserName} plays stamped ${clip.format} through automatic output selection`, {
+    skip: skip || !android || failureDrill || threadedFailureDrill,
+  }, async (context) => {
+    const { source, format } = clip;
+    const result = { source, format, status: "failed", outputPath: null, unsupportedCodecs: [] };
+    stampedResults.set(source, result);
+    let tracePath;
+    if (traceOutput) {
+      await mkdir(traceOutput, { recursive: true });
+      tracePath = playbackTracePath(defaultMode, source);
+    }
+    const { page, failures, close } = await openEngine({}, source, undefined, { tracePath });
+    try {
+      const support = await page.evaluate(probeStampedPlayback, clip);
+      if (support.supportedPaths.length === 0) {
+        assert.ok(support.unsupportedCodecs.length > 0, JSON.stringify(support));
+        result.status = "unsupported";
+        result.unsupportedCodecs = support.unsupportedCodecs;
+        context.skip(`${browserName} ${browserVersion ?? "unknown"} cannot play ${format}: ${result.unsupportedCodecs.join(", ")}`);
+        return;
+      }
+      await page.evaluate(observeStampedPlayback);
+      await page.getByRole("button", { name: "Play", exact: true }).tap({ timeout: 15000 });
+      await page.waitForFunction(stampedPlaybackFinished, undefined, { timeout: 30000 });
+      const state = await page.evaluate(readStampedPlayback);
+      result.outputPath = state.outputPath;
+      assertStampedPlayback(state, support);
+      assert.deepEqual(failures, []);
+      result.status = "passed";
+      context.diagnostic(`${browserName} ${browserVersion ?? "unknown"}: ${result.outputPath}`);
+    } catch (error) {
+      const state = await page.evaluate(readStampedPlayback).catch((failure) => ({ unavailable: failure.message }));
+      result.outputPath = state.outputPath ?? null;
+      throw new Error(`${error.message}\n${JSON.stringify({ state, failures })}`, { cause: error });
+    } finally {
+      await close(result.status === "failed").catch((error) => {
+        if (result.status !== "failed") {
+          throw error;
+        }
+        console.error(error);
+      });
+    }
+  });
 }
 
 async function playMseFromClick(clip, context, mode, report) {
@@ -2471,11 +2524,12 @@ test(`${browserName} automatically selects WebCodecs for VP8 and Vorbis WebM and
 
   const { page, failures, close } = await openEngine({}, "/vp8-vorbis.webm", tapDrawnFrames);
   try {
-    if (!await webCodecsDecodes(page, {
+    const unsupported = await unsupportedWebCodecs(page, {
       video: "vp8", codedWidth: 160, codedHeight: 90,
       audio: "vorbis", sampleRate: 44100, numberOfChannels: 1,
       audioDescription: Array.from(description),
-    })) {
+    });
+    if (unsupported.length) {
       assert.notEqual(browserName, "chromium", "Chromium must decode VP8 and Vorbis through WebCodecs");
       t.skip("WebCodecs cannot decode VP8 or Vorbis");
       return;
@@ -2825,10 +2879,11 @@ test(`${browserName} plays a stamped ${clip.format} clip on the WebCodecs path t
 }, async (t) => {
   const { context, page, failures } = await openWebCodecs(clip.source, { evidence: true });
   try {
-    if (!await webCodecsDecodes(page, clip)) {
+    const unsupported = await unsupportedWebCodecs(page, clip);
+    if (unsupported.length) {
       const requiredOn = clip.video === "avc1.64000b" ? brandedChromiumBrowsers : chromiumBrowsers;
-      assert.ok(!requiredOn.includes(browserName), `${browserName} must decode ${clip.format}`);
-      t.skip(`${browserName} does not decode ${clip.format} through WebCodecs`);
+      assert.ok(!requiredOn.includes(browserName), `${browserName} must decode ${clip.format}: ${unsupported.join(", ")}`);
+      t.skip(`${browserName} does not decode ${unsupported.join(", ")} through WebCodecs`);
       return;
     }
     await waitForPlayButton(page);

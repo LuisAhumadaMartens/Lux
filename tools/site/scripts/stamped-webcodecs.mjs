@@ -1,37 +1,33 @@
+import { stampedClips } from "./stamped-playback.mjs";
+
 export const stampedWebCodecsClips = [
-  { format: "AV1 progressive MP4", source: "/stamped.mp4" },
-  {
-    format: "VP9 and Opus in WebM", source: "/progressive/stamped_vp9_opus.webm",
-    video: "vp09.00.10.08", audio: "opus",
-  },
-  {
-    format: "AV1 and Opus in WebM", source: "/progressive/stamped_av1_opus.webm",
-    video: "av01.0.00M.08", audio: "opus",
-  },
-  {
-    format: "VP9 and Opus in Matroska", source: "/progressive/stamped_vp9_opus.mkv",
-    video: "vp09.00.10.08", audio: "opus",
-  },
-  {
-    format: "H.264 and AAC in Matroska", source: "/progressive/stamped_h264_aac.mkv",
-    video: "avc1.64000b", audio: "mp4a.40.2",
-  },
+  { format: "AV1 progressive MP4", source: "/stamped.mp4", video: "av01.0.00M.08" },
+  ...stampedClips,
 ];
 
-export const webCodecsDecodes = (page, clip) => page.evaluate(async ({
-  video, codedWidth, codedHeight, audio, sampleRate = 48000, numberOfChannels = 2, audioDescription,
+export const unsupportedWebCodecs = (page, clip) => page.evaluate(async ({
+  video, trackVideo = video, codedWidth = 192, codedHeight = 128, videoDescription,
+  audio, sampleRate = 48000, numberOfChannels = 2, audioDescription,
 }) => {
-  if (typeof globalThis.VideoDecoder !== "function" || typeof globalThis.AudioDecoder !== "function") {
-    return false;
-  }
+  const bytes = (description) => typeof description === "string"
+    ? Uint8Array.from(description.match(/../g), (byte) => parseInt(byte, 16))
+    : description && Uint8Array.from(description);
+  const supports = async (decoder, config) => {
+    if (typeof decoder?.isConfigSupported !== "function") return false;
+    try {
+      return (await decoder.isConfigSupported(config)).supported;
+    } catch {
+      return false;
+    }
+  };
   const answers = await Promise.all([
-    video === undefined ? { supported: true }
-      : VideoDecoder.isConfigSupported({ codec: video, codedWidth, codedHeight }),
-    audio === undefined ? { supported: true }
-      : AudioDecoder.isConfigSupported({
-        codec: audio, sampleRate, numberOfChannels,
-        description: audioDescription === undefined ? undefined : Uint8Array.from(audioDescription),
+    supports(globalThis.VideoDecoder, {
+      codec: trackVideo, codedWidth, codedHeight, description: bytes(videoDescription),
+    }),
+    audio === undefined ? true
+      : supports(globalThis.AudioDecoder, {
+        codec: audio, sampleRate, numberOfChannels, description: bytes(audioDescription),
       }),
   ]);
-  return answers.every(({ supported }) => supported);
+  return [video, audio].filter((_, index) => !answers[index]);
 }, clip);
