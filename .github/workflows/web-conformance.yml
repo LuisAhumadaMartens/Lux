@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [firefox-previous]
+        browser: [chrome-previous, firefox-previous, firefox-esr]
     env:
       LUX_RELEASE_BROWSER: ${{ matrix.browser }}
       LUX_MSE_RESULT_DIR: ${{ github.workspace }}/mse-results
@@ -44,8 +44,6 @@ jobs:
           pulseaudio --start --exit-idle-time=-1 --load="module-null-sink sink_name=lux"
           pactl set-default-sink lux
           pactl info
-          pactl list short sinks
-          ldconfig -p | grep libavcodec
       - name: Resolve and unpack the browser
         run: |
           version="$(python3 tools/compatibility/browser_releases.py "$LUX_RELEASE_BROWSER")"
@@ -74,10 +72,8 @@ jobs:
             "$version" "$binary" "$driver" >> "$GITHUB_ENV"
       - name: Play the conformance streams
         env:
-          MOZ_LOG: PlatformDecoderModule:5,FFmpegVideo:5,FFmpegAudio:5,AudioStream:5,cubeb:4
-        run: >-
-          timeout --signal=INT 150 node --test
-          tools/site/scripts/mse-playback.safari.test.mjs
+          MOZ_LOG: ${{ matrix.browser != 'chrome-previous' && 'PlatformDecoderModule:4,AudioStream:4,cubeb:4' || '' }}
+        run: node --test tools/site/scripts/mse-playback.safari.test.mjs
       - name: Upload playback results
         if: "!cancelled()"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

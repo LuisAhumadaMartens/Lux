@@ -263,7 +263,8 @@ export async function assertSourceSync(page, { videoStartsLater, audioEndsLater 
 
 export async function assertOutputPolicy(page, source, probe, context) {
   const decisions = await page.evaluate(async ({ src, metadata }) => {
-    const { CapabilitySession, SelectOutputPath } = await import("/web/output_selection.mjs");
+    const importModule = globalThis.luxImportFixtureModule ?? ((url) => import(url));
+    const { CapabilitySession, SelectOutputPath } = await importModule("/web/output_selection.mjs");
     const { element } = globalThis.fixture;
     const streams = globalThis.sourceBuffers.map(({ type: outputMimeType }) => {
       const [kind] = outputMimeType.split("/");
