@@ -387,6 +387,14 @@ render quantum. A later capture on a loaded machine delivered a demand 82.67 ms 
 50 ms left in the ring, and underran by 2,816 frames. Shared memory removes the PCM reply, but the demand still
 crosses the main thread, so both paths keep the same queue.
 
+In headless Chromium 161 on macOS, with the default `playback` category and its 1024-frame device buffer, the AAC
+and Opus clips played without underruns on either path, and each path held 120 ms of its 200 ms at every
+steady-state refill. The audio context clock advances one device buffer at a time, so it showed each demand as
+answered 16 ms after the worklet sent it. With the `interactive` category, a 256-frame device buffer and a queue
+length of 400, the clock showed every demand answered within the render quantum that sent it, and each path held
+202.7 ms of its 400 ms. The browser tests record these depths alongside underruns and count PCM messages to verify
+which transport is active.
+
 ### Latency and the clock
 
 The driver estimates when the demand's context time reaches the device relative to now.
