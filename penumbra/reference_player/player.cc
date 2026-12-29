@@ -610,6 +610,25 @@ class FrameQueue final : public VideoFrameSource {
 constexpr uint64_t kNoWrite = std::numeric_limits<uint64_t>::max();
 constexpr TimeDelta kWrittenRetention = TimeDelta::FromSeconds(5);
 
+struct WrittenSample {
+  MediaTime presentation_time = MediaTime::Unknown();
+  uint64_t write = 0;
+};
+
+MediaTime UnusedTime(const std::map<MediaTime, WrittenSample>& written,
+                     MediaTime time) {
+  TimeDelta step = TimeDelta::FromMicroseconds(1);
+  MediaTime unused = time;
+  while (written.contains(unused)) {
+    if (!(unused + step).is_finite()) {
+      step = -step;
+      unused = time;
+    }
+    unused = unused + step;
+  }
+  return unused;
+}
+
 class PlayerCore final : public Player,
                          public std::enable_shared_from_this<PlayerCore> {
  public:
@@ -683,7 +702,7 @@ class PlayerCore final : public Player,
     MediaTime truncate_from = MediaTime::Unknown();
     uint64_t truncate_write = kNoWrite;
     uint64_t writes = 0;
-    std::map<MediaTime, uint64_t> written;
+    std::map<MediaTime, WrittenSample> written;
     uint64_t skipped_frames = 0;
     Rational frame_rate;
     bool granted = false;
@@ -1914,7 +1933,7 @@ absl::Status PlayerCore::WriteSamples(SeekTicket ticket, uint32_t track_id,
   status = track->decoder->WriteSamples(ticket_, submitted);
   if (!status.ok()) {
     std::erase_if(track->written, [first_write](const auto& write) {
-      return write.second >= first_write;
+      return write.second.write >= first_write;
     });
     return status;
   }
@@ -1948,11 +1967,9 @@ std::span<const EncodedSample> PlayerCore::RecordWrites(
     if (!time.has_value() || !time->is_finite()) {
       continue;
     }
-    MediaTime distinct = *time;
-    while (track.written.contains(distinct)) {
-      distinct = distinct + TimeDelta::FromMicroseconds(1);
-    }
-    track.written.emplace(distinct, track.writes++);
+    const MediaTime distinct = UnusedTime(track.written, *time);
+    track.written.emplace(distinct, WrittenSample{.presentation_time = *time,
+                                                  .write = track.writes++});
     if (distinct == *time) {
       continue;
     }
@@ -2211,9 +2228,10 @@ absl::Status PlayerCore::TruncateTrack(SeekTicket ticket, uint32_t track_id,
   track->truncate_from = track->truncate_from.is_finite()
                              ? std::min(track->truncate_from, from)
                              : from;
-  for (auto write = track->written.lower_bound(from);
-       write != track->written.end(); ++write) {
-    track->truncate_write = std::min(track->truncate_write, write->second);
+  for (const auto& [handed, sample] : track->written) {
+    if (sample.presentation_time >= from) {
+      track->truncate_write = std::min(track->truncate_write, sample.write);
+    }
   }
   DiscardOutputFrom(*track, from);
   if (track->drained) {
@@ -2228,11 +2246,12 @@ bool PlayerCore::Truncated(const Track& track, MediaTime time) {
   if (!time.is_finite() || !track.truncate_from.is_finite()) {
     return false;
   }
-  if (time >= track.truncate_from) {
-    return true;
+  const auto found = track.written.find(time);
+  if (found == track.written.end()) {
+    return time >= track.truncate_from;
   }
-  const auto write = track.written.find(time);
-  return write != track.written.end() && write->second >= track.truncate_write;
+  return found->second.presentation_time >= track.truncate_from ||
+         found->second.write >= track.truncate_write;
 }
 
 void PlayerCore::DiscardOutputFrom(Track& track, MediaTime from) {
@@ -2286,10 +2305,12 @@ void PlayerCore::DiscardAudioFrom(Track& track, MediaTime from) {
       break;
     }
     const size_t frames = block.samples.size() / block.channels;
-    const auto kept = static_cast<size_t>(std::clamp(
-        std::ceil(static_cast<double>((from - block.start).InMicroseconds()) /
-                  block.microseconds_per_frame),
-        0.0, static_cast<double>(frames)));
+    const auto kept = static_cast<size_t>(
+        std::min(AudioRing::FramesBefore(
+                     static_cast<double>(from.InMicroseconds()),
+                     static_cast<double>(block.start.InMicroseconds()),
+                     block.microseconds_per_frame),
+                 static_cast<double>(frames)));
     if (kept == frames) {
       break;
     }
@@ -2321,7 +2342,7 @@ void PlayerCore::ReopenTruncated(Track& track) {
     DiscardAudioFrom(track, track.truncate_from);
   }
   std::erase_if(track.written, [&track](const auto& write) {
-    return write.second >= track.truncate_write;
+    return write.second.write >= track.truncate_write;
   });
   track.truncate_from = MediaTime::Unknown();
   track.truncate_write = kNoWrite;

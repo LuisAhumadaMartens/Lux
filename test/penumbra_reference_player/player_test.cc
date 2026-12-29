@@ -4718,12 +4718,31 @@ class ReferenceTruncationTest : public ReferenceAudioPlayerTest {
   }
 
   [[nodiscard]] bool TryWriteVideoAt(int64_t milliseconds) {
+    return TryWriteVideoStamped(
+        {.value = milliseconds * 90, .time_base = Rational::Of(1, 90000)});
+  }
+
+  [[nodiscard]] bool TryWriteVideoAtMicros(int64_t microseconds) {
+    return TryWriteVideoStamped(
+        {.value = microseconds, .time_base = Rational::Of(1, 1'000'000)});
+  }
+
+  [[nodiscard]] std::optional<int64_t> TakeFrameAtMicros(int64_t microseconds) {
+    const auto frame =
+        port_.frames->TakeDueFrame(MediaTime::FromMicroseconds(microseconds));
+    environment_.RunUntilIdle();
+    if (!frame.has_value()) {
+      return std::nullopt;
+    }
+    return frame->presentation_time.InMicroseconds();
+  }
+
+  [[nodiscard]] bool TryWriteVideoStamped(Timestamp pts) {
     EncodedSample sample;
     const std::array<uint8_t, 5> bytes{0, 0, 1, 0x65, 0x80};
     sample.track_id = kVideoTrack;
     sample.data = SharedBytes::Copy(bytes);
-    sample.pts = {.value = milliseconds * 90,
-                  .time_base = Rational::Of(1, 90000)};
+    sample.pts = pts;
     sample.key_frame = true;
     bool written = false;
     Run([&] {
@@ -4880,6 +4899,51 @@ TEST_F(ReferenceTruncationTest, TellsApartEqualTimesOnEitherSideOfTheCut) {
   EXPECT_EQ(TakeFrameAt(600), 600);
   EXPECT_EQ(TakeFrameAt(900), std::nullopt);
   EXPECT_EQ(DroppedFrames(), 0U);
+  Stop();
+}
+
+TEST_F(ReferenceTruncationTest, CutsVideoOnItsOwnTimeNotTheAdjustedOne) {
+  port_.held_video_outputs = 4;
+  allow_preroll_ = true;
+  Create(0.0);
+  for (const int64_t time : {0, 300'000, 600'000, 600'000}) {
+    ASSERT_TRUE(TryWriteVideoAtMicros(time)) << time;
+  }
+  Run([&] {
+    EXPECT_TRUE(player_
+                    ->TruncateTrack(kTicket, kVideoTrack,
+                                    MediaTime::FromMicroseconds(600'001))
+                    .ok());
+  });
+  port_.held_video_outputs = 0;
+  EXPECT_EQ(TakeFrameAtMicros(0), 0);
+  EXPECT_EQ(TakeFrameAtMicros(300'000), 300'000);
+  EXPECT_EQ(TakeFrameAtMicros(600'000), 600'000);
+  EXPECT_EQ(TakeFrameAtMicros(600'001), 600'001);
+  Stop();
+}
+
+TEST_F(ReferenceTruncationTest, TellsApartRepeatsOfTheLargestFiniteTime) {
+  allow_preroll_ = true;
+  Create(0.0);
+  constexpr int64_t kLargest = std::numeric_limits<int64_t>::max() - 1;
+  for (int repeat = 0; repeat < 4; ++repeat) {
+    ASSERT_TRUE(TryWriteVideoAtMicros(kLargest)) << repeat;
+  }
+  Stop();
+}
+
+TEST_F(ReferenceTruncationTest, CutsStagedAudioAtTheExactFrame) {
+  streams_ = {VideoConfig(), AudioConfig()};
+  allow_preroll_ = true;
+  Create(0.0);
+  ASSERT_TRUE(TryWriteVideoAt(0));
+  ASSERT_EQ(FeedAudio(700, 2), 2);
+  ASSERT_TRUE(Truncate(kAudioTrack, 721).ok());
+  ASSERT_TRUE(TryEnd(kAudioTrack));
+  ASSERT_TRUE(TryEnd(kVideoTrack));
+  Run([&] { EXPECT_TRUE(player_->SetPlaybackRate(1).ok()); });
+  EXPECT_EQ(DrainAudioFrames(), 721U * 48U);
   Stop();
 }
 

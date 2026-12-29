@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -40,10 +41,13 @@ class AudioRing final : public AudioSource {
 
   size_t Push(std::span<const float> samples, MediaTime start,
               double media_microseconds_per_frame, uint64_t ticket = 0,
-              bool silence = false) noexcept;
+              bool silence = false);
   size_t Read(std::span<uint8_t> destination) noexcept override;
   void Clear() noexcept;
   [[nodiscard]] std::optional<MediaTime> TruncateFrom(MediaTime from) noexcept;
+  [[nodiscard]] static double FramesBefore(
+      double boundary_us, double start_us,
+      double microseconds_per_frame) noexcept;
   void SetPaused(bool paused) noexcept;
   void SetRecordsUnderruns(bool records) noexcept;
 
@@ -78,6 +82,12 @@ class AudioRing final : public AudioSource {
     bool valid = false;
   };
 
+  struct Unread {
+    int64_t start_frame = 0;
+    int64_t media_us = 0;
+    double microseconds_per_frame = 0.0;
+  };
+
   struct Copied {
     size_t frames = 0;
     float gain = 0.0F;
@@ -93,6 +103,9 @@ class AudioRing final : public AudioSource {
   [[nodiscard]] double RateOf(const Located& located) const noexcept;
   [[nodiscard]] static MediaTime TimeIn(const Located& located,
                                         int64_t frame) noexcept;
+  [[nodiscard]] static MediaTime TimeAfter(int64_t media_us,
+                                           double microseconds_per_frame,
+                                           int64_t frames) noexcept;
   [[nodiscard]] MediaTime MediaTimeAt(int64_t frame) noexcept;
   [[nodiscard]] AudioReadRecord Describe(int64_t first_frame, size_t count,
                                          int64_t observed_at_us) noexcept;
@@ -108,6 +121,7 @@ class AudioRing final : public AudioSource {
   std::vector<std::atomic<float>> samples_;
   std::vector<Segment> segments_;
   AudioRecording recording_;
+  std::deque<Unread> unread_;
 
   std::atomic<uint64_t> head_{0};
   std::atomic<uint64_t> tail_{0};

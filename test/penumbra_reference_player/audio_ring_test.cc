@@ -684,6 +684,34 @@ TEST_F(AudioRingTest, TruncationCutsUnreadAudioAtTheRequestedTime) {
   EXPECT_EQ(ring.BufferedFrames(), 4800U);
 }
 
+TEST_F(AudioRingTest, TruncationDropsTheFrameStartingExactlyAtTheCut) {
+  AudioRing ring = MakeRing(96000, true);
+  constexpr double kFrameUs = 1'000'000.0 / kRate;
+  ASSERT_EQ(ring.Push(Ramp(480), MediaTime::Zero(), kFrameUs), 480U);
+  constexpr MediaTime kCut = MediaTime::FromMicroseconds(2625);
+  const std::optional<MediaTime> end = ring.TruncateFrom(kCut);
+  ASSERT_TRUE(end.has_value());
+  EXPECT_EQ(*end, kCut);
+  EXPECT_EQ(ring.BufferedFrames(), 126U);
+}
+
+TEST_F(AudioRingTest, TruncationBeforeTheMetadataWindowRemovesLaterAudio) {
+  AudioRing ring = MakeRing(8192, true);
+  constexpr size_t kSegments = AudioRing::kSegmentSlots + 100;
+  for (size_t index = 0; index < kSegments; ++index) {
+    ASSERT_EQ(
+        ring.Push(Ramp(1),
+                  MediaTime::FromMilliseconds(static_cast<int64_t>(index)),
+                  1000.0),
+        1U);
+  }
+  constexpr MediaTime kCut = MediaTime::FromMilliseconds(10);
+  const std::optional<MediaTime> end = ring.TruncateFrom(kCut);
+  ASSERT_TRUE(end.has_value());
+  EXPECT_EQ(*end, kCut);
+  EXPECT_EQ(ring.BufferedFrames(), 10U);
+}
+
 TEST_F(AudioRingTest, TruncationCutsInMediaTimeAtAnotherPlaybackRate) {
   AudioRing ring = MakeRing(96000, true);
   constexpr double kFrameUs = 2'000'000.0 / kRate;

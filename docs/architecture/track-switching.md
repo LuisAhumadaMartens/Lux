@@ -223,15 +223,18 @@ end, the player creates a new one and asks for data again.
 The contract cuts in write order, so in an open group of pictures a leading picture that was written after the first
 sample at or after the position goes too, although it presents before the position. A decoded output carries only its
 presentation time, so the player records the write order of every video sample under that time. A sample that
-repeats a recorded time is handed to the decoder one microsecond later, which keeps every time unique and lets each
-output name the sample it came from. The player discards an output that is at or after the position, or that was
-written at or after the first such sample, from the decoder and from its own queues. Earlier samples that the decoder
-still held are presented as usual.
+repeats a recorded time is handed to the decoder one microsecond later (earlier at the largest finite time), which
+keeps every time unique and lets each output name the sample it came from. The player keeps the sample's own
+presentation time beside the one it handed over, and decides the cut on the former. It discards an output whose own
+time is at or after the position, or that was written at or after the first such sample, from the decoder and from its
+own queues. Earlier samples that the decoder still held are presented as usual.
 
 Audio does not reorder, so its media time order is its write order. The player cuts the audio that the output has not
 read at exactly the position, at any playback rate. The output reads on another thread, so the ring counts
 truncations in its read position: a read that was under way when the cut was made does not commit, and reads again
-up to the new end. Audio that was already read stays, and the replacement's overlap with it is skipped.
+up to the new end. Audio that was already read stays, and the replacement's overlap with it is skipped. The ring's
+lock-free timing data holds a fixed number of segments, so the writing thread keeps its own record of every unread
+segment and cuts from that record, however many segments have been written since.
 
 The media time moves between the state machine reading it and the port checking the guard. Audio has an access
 point every few tens of milliseconds, so the first one past the recall floor can already be inside the guard when
