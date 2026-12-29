@@ -39,10 +39,16 @@ public struct LuxPlayerControls: View {
     }
 
     public var body: some View {
+        if !model.viewModel.modes.pip.suspended {
+            controls
+        }
+    }
+
+    private var controls: some View {
         let theme = theme
         let modes = model.viewModel.modes
         let remote = ownedRemote
-        ZStack {
+        return ZStack {
             if !modes.ad.active {
                 LuxUITouchSurface(model: model)
             }

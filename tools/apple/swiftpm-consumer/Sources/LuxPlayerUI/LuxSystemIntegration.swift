@@ -31,8 +31,10 @@ extension LuxUIModel {
             return true
         }
         guard pictureInPicture.isActive else { return false }
+        let pip = viewModel.modes.pip
+        let restoresFullscreen = presentation == .fullscreen && pip.suspended && pip.restore == "fullscreen"
         pictureInPicture.stop()
-        return presentation == .inline
+        return presentation == .inline || restoresFullscreen
     }
 
     static let pictureInPicturePresentation = "picture_in_picture"
