@@ -261,9 +261,21 @@ inherits from initial values, regions, the body and divisions, so a value on a s
 inherited one. A percentage beyond 100 in either direction counts as 100, as TTML2 asks, and anything that is not one
 percentage leaves the earlier value in effect. `tts:fontShear` and `tts:lineShear` are not read.
 
-Both values reach the C, Kotlin and JavaScript cue records and the [caption frame](ui-projection.md#caption-frames). No
-renderer draws them yet: the desktop, web, Compose and SwiftUI caption views show the same text upright and without marks.
-[#2733](https://github.com/LuisAhumadaMartens/Lux/issues/2733) covers drawing them.
+Both values reach the C, Kotlin and JavaScript cue records and the [caption frame](ui-projection.md#caption-frames).
+The desktop and web renderers draw them as imscJS 1.1.5 does:
+
+- **Marks:** one mark at half the text size is centred on each character of the run, and none on spaces or punctuation.
+  `auto` is a filled circle in horizontal text and a filled sesame in vertical text. The mark takes its own colour, or the
+  text colour when it has none. `before` puts marks above horizontal text, right of a `tbrl` column and left of a `tblr`
+  column, and `after` puts them on the other side. `outside` uses the `before` side on the first line and the `after` side
+  on the lines after it. The desktop renderer counts the lines it wraps; the web caption layer counts lines that the
+  cue's line breaks start, so a line the browser wraps keeps the side of the line it came from.
+- **Shear:** the cue's block slants by 0.9 degrees for each per cent, skewing along the line in horizontal text and along
+  the column in vertical text, about the centre of the block. Region backgrounds stay upright.
+
+The desktop renderer leaves room for the marks beside the line. The web caption layer sets `text-emphasis-style`,
+`text-emphasis-position` and `text-emphasis-color` with and without the `-webkit-` prefix, and a `skewX` or `skewY`
+transform on the cue. The Compose and SwiftUI caption views still show the text upright and without marks.
 
 Ruby text, marked by an inline `tts:ruby` of `text` or `textContainer`, is half the size of the surrounding text unless it
 specifies a `fontSize`, as in imscJS. White space directly inside a ruby `container`, `baseContainer` or `textContainer` is not

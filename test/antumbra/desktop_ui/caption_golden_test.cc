@@ -214,6 +214,30 @@ class CaptionGoldenTest : public UiGpuTest {
     return rig->Render();
   }
 
+  struct W3cCheckpoint {
+    const char* golden;
+    double seconds;
+  };
+
+  static void W3cTextGolden(const char* vector,
+                            std::initializer_list<W3cCheckpoint> checkpoints) {
+    auto track = NewTrack(TextTrackKind::kSubtitles);
+    ASSERT_TRUE(umbra::player::internal::LoadTextTrackPayload(
+        *track, Fixture(std::string(vector) + ".ttml", LUX_W3C_IMSC_DIR), "",
+        false));
+    for (const W3cCheckpoint& checkpoint : checkpoints) {
+      SCOPED_TRACE(checkpoint.golden);
+      auto cues = ActiveAt(*track, checkpoint.seconds);
+      ASSERT_FALSE(cues.empty());
+      const auto frame =
+          RenderWithoutControls(std::move(cues), checkpoint.seconds);
+      if (!frame.has_value()) {
+        return;
+      }
+      testing::ExpectGolden(checkpoint.golden, *frame);
+    }
+  }
+
   static void StyleGolden(const std::string& name,
                           const penumbra::CaptionPreferences& preferences) {
     Golden(name, {PlainCue("Style preference caption")},
@@ -550,6 +574,43 @@ TEST_P(CaptionGoldenTest, W3cImscTextFourRegions) {
   testing::ExpectGolden("caption_w3c_imsc_text_four_regions", *reference);
   testing::ExpectGolden("caption_w3c_imsc_text_four_regions", *actual,
                         "-player");
+}
+
+TEST_P(CaptionGoldenTest, W3cImscTextEmphasis) {
+  W3cTextGolden(
+      "textEmphasis001",
+      {{.golden = "caption_w3c_imsc_text_emphasis_001", .seconds = 0.5}});
+  W3cTextGolden(
+      "textEmphasis002",
+      {{.golden = "caption_w3c_imsc_text_emphasis_002", .seconds = 0.5}});
+  W3cTextGolden(
+      "textEmphasis003",
+      {{.golden = "caption_w3c_imsc_text_emphasis_003", .seconds = 0.5}});
+  W3cTextGolden(
+      "textEmphasis004",
+      {{.golden = "caption_w3c_imsc_text_emphasis_004_at_0s", .seconds = 0.5},
+       {.golden = "caption_w3c_imsc_text_emphasis_004_at_1s", .seconds = 1.5},
+       {.golden = "caption_w3c_imsc_text_emphasis_004_at_2s", .seconds = 2.5},
+       {.golden = "caption_w3c_imsc_text_emphasis_004_at_3s", .seconds = 3.5},
+       {.golden = "caption_w3c_imsc_text_emphasis_004_at_4s", .seconds = 4.5},
+       {.golden = "caption_w3c_imsc_text_emphasis_004_at_5s", .seconds = 5.5},
+       {.golden = "caption_w3c_imsc_text_emphasis_004_at_6s", .seconds = 6.5},
+       {.golden = "caption_w3c_imsc_text_emphasis_004_at_7s", .seconds = 7.5}});
+}
+
+TEST_P(CaptionGoldenTest, W3cImscTextShear) {
+  W3cTextGolden(
+      "shear001",
+      {{.golden = "caption_w3c_imsc_text_shear_001_at_0s", .seconds = 0.5},
+       {.golden = "caption_w3c_imsc_text_shear_001_at_1s", .seconds = 1.5},
+       {.golden = "caption_w3c_imsc_text_shear_001_at_2s", .seconds = 2.5},
+       {.golden = "caption_w3c_imsc_text_shear_001_at_3s", .seconds = 3.5},
+       {.golden = "caption_w3c_imsc_text_shear_001_at_4s", .seconds = 4.5},
+       {.golden = "caption_w3c_imsc_text_shear_001_at_5s", .seconds = 5.5}});
+  W3cTextGolden("shear002", {{.golden = "caption_w3c_imsc_text_shear_002",
+                              .seconds = 0.5}});
+  W3cTextGolden("shear003", {{.golden = "caption_w3c_imsc_text_shear_003",
+                              .seconds = 0.5}});
 }
 
 TEST_P(CaptionGoldenTest, W3cImscImagePlacementAndExpiry) {
