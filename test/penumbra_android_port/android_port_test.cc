@@ -476,6 +476,24 @@ TEST_F(AndroidPortTest, KeepsTheWindowForThePlayersItMakes) {
   EXPECT_EQ(video_->codecs[0]->surface, "placeholder");
 }
 
+TEST_F(AndroidPortTest, PunchesOutVideoWhenNoOutputModeIsCommitted) {
+  Create();
+  StreamConfig video = H264Stream();
+  video.output_mode = OutputMode::kTexture;
+  EXPECT_NE(CreatePlayer({video}), nullptr);
+  EXPECT_EQ(video_->codecs.size(), 1U);
+}
+
+TEST_F(AndroidPortTest, RefusesACommittedTextureOutput) {
+  Create();
+  PlayerConfig config = Config({H264Stream()});
+  config.streams.front().output_mode = OutputMode::kTexture;
+  config.output_mode = OutputMode::kTexture;
+  const auto player = port_->CreatePlayer(
+      std::move(config), std::make_shared<SilentPlayerCallbacks>());
+  EXPECT_EQ(player.status().code(), absl::StatusCode::kUnimplemented);
+}
+
 TEST_F(AndroidPortTest, AllowsOnePlayerAtATime) {
   Create();
   auto first = CreatePlayer({H264Stream()});

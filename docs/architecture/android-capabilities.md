@@ -51,7 +51,8 @@ The probe reports `AudioCapabilities.getInputChannelCountRanges` from API 31, wh
 leave gaps. Before API 31 Android accepts every count from one to `getMaxInputChannelCount`, and the probe reports
 that single range.
 
-A video answer offers punch-out output only. A change of type stays on one decoder only if video keeps its NAL unit
+Every supported answer, for audio as for video, offers punch-out output only, the one output mode of an Android player,
+so that audio and video share a mode. A change of type stays on one decoder only if video keeps its NAL unit
 framing and colour, and AAC keeps its whole configuration.
 
 ## Device quirks

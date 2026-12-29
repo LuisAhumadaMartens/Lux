@@ -12,6 +12,7 @@ base.archivesName.set("lux-core")
 val repositoryRoot = rootDir.resolve("../..").canonicalFile
 val generatedKotlin = layout.buildDirectory.dir("generated/lux/kotlin")
 val captionTestAssets = layout.buildDirectory.dir("generated/lux/caption-test-assets")
+val networkTestAssets = layout.buildDirectory.dir("generated/lux/network-test-assets")
 
 val syncGeneratedKotlin = tasks.register<Sync>("syncGeneratedKotlin") {
     from(repositoryRoot.resolve("antumbra/generated")) {
@@ -25,6 +26,13 @@ val syncCaptionTestAssets = tasks.register<Sync>("syncCaptionTestAssets") {
         include("*.m3u8", "*.m4s", "*.vtt")
     }
     into(captionTestAssets)
+}
+
+val syncNetworkTestAssets = tasks.register<Sync>("syncNetworkTestAssets") {
+    from(repositoryRoot.resolve("test/fixtures/web/mse_conformance")) {
+        include("hls-fmp4.m3u8", "hls-fmp4-init.mp4", "hls-fmp4-0.m4s", "hls-fmp4-1.m4s")
+    }
+    into(networkTestAssets)
 }
 
 android {
@@ -106,6 +114,7 @@ android {
         assets.directories.add(repositoryRoot.resolve("test/fixtures/decode").path)
         assets.directories.add(captionTestAssets.get().asFile.path)
         assets.directories.add(repositoryRoot.resolve("build/android-conformance-assets").path)
+        assets.directories.add(networkTestAssets.get().asFile.path)
     }
 
     publishing {
@@ -196,6 +205,7 @@ tasks.configureEach {
     }
     if (name.startsWith("merge") && name.endsWith("AndroidTestAssets")) {
         dependsOn(syncCaptionTestAssets)
+        dependsOn(syncNetworkTestAssets)
     }
 }
 
