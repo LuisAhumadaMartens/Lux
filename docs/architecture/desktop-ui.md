@@ -387,11 +387,21 @@ needs no conversion.
 | Left button down on a button | Records the press; the release over the same button sends `Activate` |
 | Left button on the seek bar | `ScrubBegin`, then `ScrubMove` on motion and `ScrubEnd` on release |
 | Left button on the volume slider | `SetVolume` on press and on motion |
-| Left click on the video | `TogglePlay` |
+| Left click on the video | `TogglePlay` by default |
+| Touch on the seek bar | The same scrub intents, with the final finger position applied before `ScrubEnd` |
+| Tap on the video | `ToggleControls` on release, or `SeekSteps` for an enabled double tap |
 | Mouse wheel | `VolumeSteps`, or a menu move while the pointer is over the settings panel |
 | Left button on a settings row, released over the same row | `MenuPick`, or `MenuBack` for the back row |
 | Left button on the video or the scrim outside an open settings panel | `OpenMenu`, which closes it, and no `TogglePlay` |
 | Key down | The shared keyboard map (`KeyToIntent`) from the SDL keycode; keys with Ctrl, Alt or Cmd are left to the app |
+
+The first pointer to press owns the gesture until it ends. SDL supplies logical coordinates
+through its touch-generated mouse events and distinguishes a completed touch from cancellation
+with the following finger event. Touch clears mouse hover and leaves the chrome free to hide.
+While the chrome is visible, touch keeps the seek bar awake even in a theme that uses hover.
+After touch release, the renderer selects the theme's tablet density, including its minimum
+target size. Mouse activity restores desktop density. Density changes wait until the gesture
+ends so the layout stays in place while a finger is on a control.
 
 `DesktopUi` sends each input to `UiDriver::Dispatch` and reads snapshots with `UiDriver::TakeSnapshot`. It keeps no
 timers and applies no effects.
