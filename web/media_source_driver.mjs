@@ -46,6 +46,7 @@ const infinitePosition = Number.POSITIVE_INFINITY;
 const bufferedMarginSeconds = 0.5;
 const maximumSeekRetries = 4;
 const mediaSourcePreferences = new Set(["auto", "always", "never"]);
+const picturelessLimitSeconds = 0.5;
 
 export function selectMediaSourceClass(api, preference) {
   if (!mediaSourcePreferences.has(preference)) {
@@ -300,6 +301,8 @@ export class MediaSourceController {
   #uniformGeometry = true;
   #hasMetadata = false;
   #probingRotation = false;
+  #picturelessFrom = null;
+  #pictureRefused = false;
   #sink;
   #options;
   #now;
@@ -1104,6 +1107,7 @@ export class MediaSourceController {
       this.#fail(kind, message);
       return;
     }
+    this.#refuseMissingPicture();
     this.#emitSnapshot();
     this.#settleSeekAhead(event);
     this.#retrySeek();
@@ -1226,6 +1230,21 @@ export class MediaSourceController {
 
   #scheduleSnapshot() {
     queueMicrotask(() => this.#emitSnapshot());
+  }
+
+  #refuseMissingPicture() {
+    const element = this.#element;
+    const hasPicture = element.readyState < 2 || element.videoWidth !== 0 || element.videoHeight !== 0;
+    if (this.#pictureRefused || hasPicture || ![...this.#tracks.values()].some(
+      ({ mimeType }) => mimeType.startsWith("video/") && mimeType.includes("av01."))) {
+      this.#picturelessFrom = null;
+      return;
+    }
+    this.#picturelessFrom = Math.min(this.#picturelessFrom ?? element.currentTime, element.currentTime);
+    if (element.ended === true || element.currentTime - this.#picturelessFrom >= picturelessLimitSeconds) {
+      this.#pictureRefused = true;
+      this.#fail(ElementErrorKind.notSupported, "The browser plays the AV1 track without a picture");
+    }
   }
 
   #fail(kind, message) {

@@ -63,6 +63,13 @@ that the output selection falls back to WebCodecs or treats the track as one no 
 software. When the answer was `supported: false` and a WebCodecs AV1 decoder fails before it has decoded anything, the
 fault is reported as unsupported rather than as corrupt media, so playback ends with `LUX-4001`.
 
+That one answer can miss. It may arrive after a load has chosen its path, and it describes a small configuration rather
+than the stream in hand: Safari on an iPhone simulator has played an AV1 clip to its end over MSE with sound and no
+picture while `decodingInfo` reported the clip unsupported. The Media Source driver therefore also watches the element.
+Where an AV1 video buffer has data to show, `videoWidth` and `videoHeight` are both zero and playback has advanced half a
+second or ended, it reports the stream as unsupported, so playback ends with `LUX-4001`. The wait keeps a picture size
+that arrives late from being taken for a missing decoder.
+
 The Safari conformance test follows the same answer for the stamped AV1 clip. Where `decodingInfo` reports it
 unsupported, the test requires `LUX-4001`, logs that it took this branch and records the clip as unsupported. Everywhere
 else the clip must play to the end.

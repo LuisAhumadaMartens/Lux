@@ -2249,6 +2249,71 @@ test("the media output refuses AV1 once its claim is refuted", async () => {
   assert.equal(api.asked.length, 1);
 });
 
+const playing = (mimeType, state = {}) => {
+  const environment = makeEnvironment();
+  environment.api.MediaSource.isTypeSupported = () => true;
+  environment.controller.open({ ...specs, buffers: [{ trackId: 1, mimeType }, specs.buffers[1]] });
+  environment.sources[0].open();
+  Object.assign(environment.element, { readyState: 4, videoWidth: 0, videoHeight: 0, ...state });
+  return environment;
+};
+
+const observe = async ({ element }, state, type = "timeupdate") => {
+  Object.assign(element, state);
+  element.dispatchEvent(new Event(type));
+  await Promise.resolve();
+};
+
+const errorsOf = ({ events }) => events.filter(([name]) => name === "error").map(([, kind]) => kind);
+
+test("an AV1 track that plays without a picture is reported as unsupported once", async () => {
+  const environment = playing(av1Type);
+  await observe(environment, { currentTime: 10 }, "canplay");
+  await observe(environment, { currentTime: 10.4 });
+  assert.deepEqual(errorsOf(environment), []);
+  await observe(environment, { currentTime: 10.5 });
+  await observe(environment, { currentTime: 11 });
+  assert.deepEqual(errorsOf(environment), [ElementErrorKind.notSupported]);
+});
+
+test("an AV1 track that ends without a picture is reported however short it is", async () => {
+  const environment = playing(av1Type);
+  await observe(environment, { currentTime: 0.2, ended: true }, "ended");
+  assert.deepEqual(errorsOf(environment), [ElementErrorKind.notSupported]);
+});
+
+test("a backward seek restarts the wait for a picture from the earlier position", async () => {
+  const environment = playing(av1Type);
+  await observe(environment, { currentTime: 30 }, "canplay");
+  await observe(environment, { currentTime: 5 }, "seeked");
+  await observe(environment, { currentTime: 5.4 });
+  assert.deepEqual(errorsOf(environment), []);
+  await observe(environment, { currentTime: 5.5 });
+  assert.deepEqual(errorsOf(environment), [ElementErrorKind.notSupported]);
+});
+
+test("a picture, an unready element or another codec is left alone", async () => {
+  for (const [mimeType, state] of [
+    [av1Type, { videoWidth: 192, videoHeight: 128 }],
+    [av1Type, { readyState: 1 }],
+    ['video/mp4; codecs="avc1.64001f"', {}],
+    ['audio/mp4; codecs="mp4a.40.2"', {}],
+  ]) {
+    const environment = playing(mimeType, state);
+    await observe(environment, { currentTime: 0 }, "canplay");
+    await observe(environment, { currentTime: 2, ended: true }, "ended");
+    assert.deepEqual(errorsOf(environment), [], mimeType);
+  }
+});
+
+test("a picture that arrives late clears the wait", async () => {
+  const environment = playing(av1Type);
+  await observe(environment, { currentTime: 0 }, "canplay");
+  await observe(environment, { videoWidth: 192, videoHeight: 128, currentTime: 0.4 }, "resize");
+  await observe(environment, { currentTime: 2 });
+  assert.deepEqual(errorsOf(environment), []);
+});
+
 test("a decodingInfo that never answers holds the check for a bounded time only", async (context) => {
   context.mock.timers.enable({ apis: ["setTimeout"] });
   let answer;

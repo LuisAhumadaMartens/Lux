@@ -520,13 +520,18 @@ for (const clip of stampedClips) {
           assert.deepEqual([initial.error, initial.errors], [null, []], JSON.stringify(initial));
         }
         if (initial.error === null) {
-          await (simulator ? page.pressEnter(playButton) : page.clickCentre(playButton));
+          await (simulator ? page.pressEnter(playButton) : page.clickCentre(playButton)).catch(async (error) => {
+            if (!support.decodingDenied || (await page.evaluate(readStampedPlayback)).error === null) {
+              throw error;
+            }
+          });
         }
         await page.waitForFunction(stampedPlaybackFinished, undefined, { timeout: 30000 });
         const playback = await page.evaluate(readStampedPlayback);
         if (support.decodingDenied) {
           assertStampedRefusal(playback);
           assert.deepEqual(await page.pageErrors(), []);
+          context.diagnostic(`${browser} ${browserVersion} ${clip.format}: refused on ${playback.outputPath}`);
           Object.assign(result, { status: "unsupported", unsupportedCodecs: [clip.video] });
           return;
         }
