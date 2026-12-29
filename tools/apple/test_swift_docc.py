@@ -16,6 +16,15 @@ def entry(path, symbol=True, abstract=False):
     }
 
 
+def symbol(precise, path, kind, **metadata):
+    return {
+        "identifier": {"precise": precise},
+        "pathComponents": path.split("/"),
+        "kind": {"identifier": f"swift.{kind}"},
+        **metadata,
+    }
+
+
 class UndocumentedTest(unittest.TestCase):
     def test_reports_symbols_without_an_abstract(self):
         coverage = [entry("LuxPlayer/play()"), entry("LuxPlayer/pause()", abstract=True)]
@@ -39,21 +48,52 @@ class UndocumentedTest(unittest.TestCase):
 
 
 class InheritedPathsTest(unittest.TestCase):
-    def test_collects_operators_and_symbols_with_inherited_documentation(self):
-        graph = {
-            "symbols": [
-                {"kind": {"identifier": "swift.op"}, "pathComponents": ["LuxEvent", "!=(_:_:)"]},
-                {"kind": {"identifier": "swift.property"}, "pathComponents": ["LuxError", "localizedDescription"], "docComment": {"lines": []}},
-                {"kind": {"identifier": "swift.method"}, "pathComponents": ["LuxPlayer", "play()"]},
-            ]
-        }
+    def inherited(self, symbols):
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
-            (root / "LuxConsumer.symbols.json").write_text(json.dumps(graph), encoding="utf-8")
-            self.assertEqual(
-                swift_docc.inherited_paths(root),
-                {"LuxEvent/!=(_:_:)", "LuxError/localizedDescription"},
-            )
+            (root / "LuxConsumer.symbols.json").write_text(
+                json.dumps({"symbols": symbols}), encoding="utf-8")
+            return swift_docc.inherited_paths(root)
+
+    def test_collects_operators_and_symbols_with_inherited_documentation(self):
+        inherited = self.inherited([
+            symbol("operator", "LuxEvent/!=(_:_:)", "op"),
+            symbol("description", "LuxError/localizedDescription", "property", docComment={"lines": []}),
+            symbol("play", "LuxPlayer/play()", "method"),
+        ])
+        self.assertEqual(inherited, {"LuxEvent/!=(_:_:)", "LuxError/localizedDescription"})
+
+    def test_core_video_attachments_require_synthesised_symbol_identity(self):
+        inherited = self.inherited([
+            symbol(
+                "s:SY9CoreVideoAA30CVAttachmentValueRepresentable03RawD0RpzrlE08makeFromf10AttachmentD0yxSgAA0cfD0VFZ"
+                "::SYNTHESIZED::s:11LuxConsumer0A8SettingsO14AbrLlEstimatorO",
+                "LuxSettings/AbrLlEstimator/makeFromRawAttachmentValue(_:)", "type.method"),
+            symbol(
+                "s:SY9CoreVideoAA30CVAttachmentValueRepresentable03RawD0RpzrlE013rawAttachmentD14RepresentationAA0cfD0Vvp"
+                "::SYNTHESIZED::s:11LuxConsumer0A8SettingsO14AbrLlEstimatorO",
+                "LuxSettings/AbrLlEstimator/rawAttachmentValueRepresentation", "property"),
+            symbol(
+                "s:11LuxConsumer0A6PlayerC32rawAttachmentValueRepresentationSivp",
+                "LuxPlayer/rawAttachmentValueRepresentation", "property"),
+        ])
+        coverage = [
+            entry("LuxSettings/AbrLlEstimator-swift.enum/makeFromRawAttachmentValue(_:)"),
+            entry("LuxSettings/AbrLlEstimator-swift.enum/rawAttachmentValueRepresentation"),
+            entry("LuxPlayer/rawAttachmentValueRepresentation"),
+        ]
+        self.assertEqual(swift_docc.undocumented(coverage, inherited),
+                         ["LuxPlayer/rawAttachmentValueRepresentation"])
+
+    def test_authored_symbol_at_an_inherited_path_still_requires_documentation(self):
+        path = "LuxSettings/AbrLlEstimator/rawAttachmentValueRepresentation"
+        inherited = self.inherited([
+            symbol(
+                "s:SY9CoreVideoAA30CVAttachmentValueRepresentable03RawD0RpzrlE013rawAttachmentD14RepresentationAA0cfD0Vvp"
+                "::SYNTHESIZED::s:11LuxConsumer0A8SettingsO14AbrLlEstimatorO", path, "property"),
+            symbol("authored", path, "property"),
+        ])
+        self.assertEqual(swift_docc.undocumented([entry(path)], inherited), [path])
 
 
 class KindDisambiguationTest(unittest.TestCase):
