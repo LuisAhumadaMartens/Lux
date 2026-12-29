@@ -287,6 +287,21 @@ jobs:
             cmake --preset "$preset"
             cmake --build --preset "$preset" --target lux_web_bindings
           done
+      - name: Replay the web SDK API conformance traces in Node.js
+        env:
+          EMSDK: ${{ runner.temp }}/emsdk
+        working-directory: src
+        run: |
+          source "$EMSDK/emsdk_env.sh"
+          cmake --build --preset wasm-release --target lux_web_conformance_bindings
+          ctest --preset wasm-release -R '^web_api_conformance_wasm_test$' --no-tests=error
+          for preset in wasm-release wasm-threaded; do
+            symbols="build/$preset/web/lux_web_bindings.mjs.symbols"
+            test -s "$symbols"
+            if grep -n 'lux_conformance_driver_' "$symbols"; then
+              exit 1
+            fi
+          done
       - name: Build base WASM release bundles
         id: wasm_base
         if: env.WASM_COMPARE_BASE == 'true'

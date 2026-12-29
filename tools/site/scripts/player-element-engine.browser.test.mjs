@@ -8,6 +8,7 @@ import { after, before, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
+import { readApiConformanceCases } from "../../../test/wasm/api-conformance-cases.mjs";
 import { contextOptions as demoContextOptions } from "../demo/profiles.mjs";
 import {
   assertMsePlayback, assertOutputLog, h264Clips, hlsFmp4Source, loadFixture, mediaSourceSupports, observeMsePlayback,
@@ -101,6 +102,18 @@ const routes = [
   ["/captions.vtt", resolve(repositoryRoot, "test/antumbra/desktop_ui/captions/sidecar.vtt")],
   ["/tokens.css", resolve(repositoryRoot, "antumbra/generated/design-tokens.css")],
 ];
+
+const skipApiConformance = skip || (process.env.LUX_TEST_WEB_API_CONFORMANCE !== "1" &&
+  "needs the test-only API conformance module; set LUX_TEST_WEB_API_CONFORMANCE=1");
+if (!skipApiConformance) {
+  routes.push(
+    ["/test/wasm/api-conformance.mjs", resolve(repositoryRoot, "test/wasm/api-conformance.mjs")],
+    ["/engine/conformance/lux_web_conformance_bindings.mjs",
+      resolve(repositoryRoot, "build/wasm-release/test/wasm/lux_web_conformance_bindings.mjs")],
+    ["/engine/conformance/lux_web_conformance_bindings.wasm",
+      resolve(repositoryRoot, "build/wasm-release/test/wasm/lux_web_conformance_bindings.wasm")],
+  );
+}
 
 let browser;
 let androidDevice;
@@ -223,6 +236,35 @@ after(async () => {
           server.closeAllConnections();
         }),
       ]);
+    }
+  }
+});
+
+test(`${browserName} replays the shared API traces through LuxPlayer`, { skip: skipApiConformance }, async (context) => {
+  const session = androidContext ?? await browser.newContext();
+  let page;
+  try {
+    const traces = await readApiConformanceCases();
+    page = await session.newPage();
+    await page.goto(origin);
+    const replay = await page.evaluateHandle(async () => {
+      const { default: createModule } = await import("/engine/conformance/lux_web_conformance_bindings.mjs");
+      const { replayApiConformance } = await import("/test/wasm/api-conformance.mjs");
+      const module = await createModule();
+      return ({ name, source }) => replayApiConformance(module, name, source);
+    });
+    try {
+      for (const trace of traces) {
+        await context.test(trace.name, () => replay.evaluate((runTrace, input) => runTrace(input), trace));
+      }
+    } finally {
+      await replay.dispose();
+    }
+  } finally {
+    if (android) {
+      await page?.close();
+    } else {
+      await session.close();
     }
   }
 });
