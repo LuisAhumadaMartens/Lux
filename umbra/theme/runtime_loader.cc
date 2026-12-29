@@ -26,13 +26,12 @@ std::unique_ptr<ThemeFeed> LoadThemeBundle(std::string_view bundle,
   if (!files.has_value()) {
     return nullptr;
   }
-  const ThemeFiles kept = *files;
   std::unique_ptr<ThemeResolver> resolver =
       ThemeResolver::Create(*std::move(files), contract, diagnostics);
   if (resolver == nullptr) {
     return nullptr;
   }
-  const ThemeFonts fonts = LoadThemeFonts(kept, sanitiser, diagnostics);
+  const ThemeFonts fonts = resolver->LoadFonts(sanitiser, diagnostics);
   return MakeThemeFeed(std::move(resolver), std::move(selection), diagnostics,
                        fonts);
 }

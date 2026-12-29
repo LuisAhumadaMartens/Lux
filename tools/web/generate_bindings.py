@@ -248,6 +248,14 @@ export interface LuxPlayError extends DOMException {
 
 export type LuxOutputPath = "mse" | "webcodecs";
 
+export type LuxOutputPathReason =
+  | "committed"
+  | "encrypted"
+  | "high_dynamic_range"
+  | "device_requires_mse"
+  | "preferred"
+  | "only_path_that_plays";
+
 export interface LuxOutputCommittedDetail {
   type: "outputcommitted";
   path: LuxOutputPath;

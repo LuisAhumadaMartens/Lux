@@ -51,6 +51,17 @@ if((LUX_CONFORMANCE_ASSETS OR LUX_SANITIZER STREQUAL "address")
     PROPERTIES TIMEOUT 195)
 endif()
 
+if(LUX_CONFORMANCE_ASSETS AND LUX_FFMPEG_PATENT_DECODERS AND TARGET lux-cli
+    AND LUX_PORT STREQUAL "desktop" AND CMAKE_SYSTEM_NAME MATCHES "^(Linux|Darwin)$")
+  lux_add_test(NAME conformance.desktop_playback.hls-aes128-frame-comparison
+    COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/hls_frame_comparison.py"
+      "${_assets}" "$<TARGET_FILE:lux-cli>"
+    LABELS conformance
+    PROPERTIES FIXTURES_REQUIRED "conformance.asset.hls-aes128-frame-comparison-generated"
+      TIMEOUT 300)
+endif()
+
 if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
     AND CMAKE_SYSTEM_NAME MATCHES "^(Linux|Darwin)$")
   lux_add_test(NAME conformance.evidence.live_pitch
@@ -656,6 +667,9 @@ add_test(NAME conformance_remote_quality_switch_unittests
 add_test(NAME conformance_evidence_playback_unittests
   COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_evidence_playback.py")
+add_test(NAME conformance_hls_frame_comparison_unittests
+  COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+    -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_hls_frame_comparison.py")
 add_test(NAME conformance_live_pitch_unittests
   COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_live_pitch.py")
@@ -673,5 +687,6 @@ set_tests_properties(
   conformance_tools_unittests conformance_desktop_playback_unittests
   conformance_dash_playback_unittests conformance_dash_automatic_switch_unittests
   conformance_remote_quality_switch_unittests
-  conformance_evidence_playback_unittests conformance_live_pitch_unittests conformance_tag_labels
+  conformance_evidence_playback_unittests conformance_hls_frame_comparison_unittests
+  conformance_live_pitch_unittests conformance_tag_labels
   PROPERTIES LABELS conformance_tools)
