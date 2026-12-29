@@ -232,8 +232,10 @@ The harness uses the browser clock and asynchronous data grants. Tests that requ
 or explicit data requests skip those unavailable hooks. The WebCodecs harness uses VP9 and Opus fixtures to check
 standalone decoder output and verify that each decoder produces the same output after a flush.
 
-A case that fails on a port defect is listed by name in the script's `excluded` table with the issue that tracks it.
-The script prints each exclusion, and excluded cases do not appear in the report.
+The script's `excluded` table lists each case that fails on a port defect and the issue that tracks it.
+The script prints each exclusion and records its GoogleTest name and issue URL in the report's `browser.exclusions`
+array. The report records the applied GoogleTest filter in `browser.filter`. A custom filter bypasses the default
+exclusions and produces an empty `browser.exclusions` array. The test results list the cases the filter selected.
 
 ## Proving the kit detects broken ports
 
