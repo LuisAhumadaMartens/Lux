@@ -245,7 +245,7 @@ and at double speed it takes about five minutes. Enable the long conformance tes
 
 ```sh
 cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON -DLUX_CONFORMANCE_LONG_TESTS=ON
-cmake --build --preset debug --target lux-cli
+cmake --build --preset debug --target lux-cli-capture
 ctest --preset debug -R '^conformance[.]evidence[.]stamped-h264-aac-10min-mp4[.]'
 ```
 
@@ -480,7 +480,8 @@ segments. OpenSSL encrypts the same clear segments for each playlist:
 | `-sequence-iv` | One key without an `IV`, so each IV is the media sequence number of its segment |
 | `-key-rotation` | A key with an `IV` attribute for two segments, then a second key without one |
 
-The player writes the frames with `--capture-video-digests <file>`, an option that exists only in builds with tests.
+`lux-cli-capture`, the player that only builds with tests produce, writes the frames with
+`--capture-video-digests <file>`.
 The desktop port passes every frame that a video decoder emits to the capture before the frame reaches the output
 queue, so a frame that playback later drops as late is still recorded and the result does not depend on the load of
 the machine. Each line of the file is the presentation time in microseconds, the picture size and the SHA-256 of
@@ -512,7 +513,7 @@ demuxer does not read. A derivation that is wrong for every segment still fails 
 
 ```sh
 cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON
-cmake --build --preset debug --target lux-cli
+cmake --build --preset debug --target lux-cli-capture
 ctest --preset debug -R '^conformance\.desktop_playback\.hls-aes128-frame-comparison$'
 ```
 
@@ -582,7 +583,7 @@ An evidence test plays a stamped clip with `lux-cli --headless --evidence`, chec
 
 ```sh
 cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON
-cmake --build --preset debug --target lux-cli
+cmake --build --preset debug --target lux-cli-capture
 ctest --preset debug -R '^conformance\.evidence\.' --output-on-failure
 ```
 

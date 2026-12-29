@@ -1445,8 +1445,25 @@ TEST_F(MsePlayerTest, EndOfStreamWithoutMediaDrainsAtOnce) {
   EXPECT_TRUE(player_->EndOfStream(ticket_, kAudio).ok());
   EXPECT_THAT(Events(), IsEmpty());
   runner_->RunPending();
-  EXPECT_THAT(Commands(), ElementsAre("end_of_stream"));
+  EXPECT_THAT(Commands(), IsEmpty());
   EXPECT_THAT(Events(), ElementsAre("eos:1", "eos:2", "eos"));
+}
+
+TEST_F(MsePlayerTest, EndOfStreamReachesTheSourceThatOnceHeldMedia) {
+  Create({VideoStream()});
+  Fill(kVideo, 0, 1000);
+  static_cast<void>(Events());
+  ++ticket_;
+  ASSERT_TRUE(player_->Seek(ticket_, Ms(5000)).ok());
+  runner_->RunPending();
+  source_.Settle();
+  static_cast<void>(Events());
+  static_cast<void>(Commands());
+
+  ASSERT_TRUE(player_->EndOfStream(ticket_, kVideo).ok());
+  runner_->RunPending();
+  EXPECT_THAT(Commands(), ElementsAre("end_of_stream"));
+  EXPECT_THAT(Events(), ElementsAre("eos:1", "eos"));
 }
 
 TEST_F(MsePlayerTest, SeekAfterTheEndReopensTheStream) {
