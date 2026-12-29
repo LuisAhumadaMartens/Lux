@@ -32,7 +32,6 @@ Version 43 adds `SyncSettings::keyframe_skip_lag_ms`, the video lag behind the c
 Version 44 adds `SyncMode`, `SyncFallbackReason`, `SyncSettings::mode`, `SyncSettings::resample_max_change_percent`, `SyncStatus` and `PlaybackSnapshot::sync`, with which a player applies opt-in display resample and reports when it falls back to audio master.
 Version 45 adds `VideoRotation` and `VideoInfo::rotation`, the quarter turn that a container asks for and a video sink applies when it draws. Desktop decoders carry the configuration of each picture in `DecodedVideoFrame::video_info`.
 Version 46 adds `StreamingChanged`, the player event with which a port reports that its platform changes its media demand.
-
 Version 47 adds `CapabilityProvider::ObserveRendition`, with which Umbra describes to the port each rendition that the public track lists report.
 PlayerConfig::api_version, UrlPlayerConfig::api_version and PortLimits::api_version must equal it, and a port rejects a mismatch with
 `kInvalidArgument` instead of guessing a compatible layout. A source-incompatible change, such as a new pure
