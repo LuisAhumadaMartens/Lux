@@ -2180,10 +2180,7 @@ const recordResizes = (page) => fixture(page, ({ element }) => {
   element.addEventListener("presentationresize", (event) => globalThis.resizes.push(event.detail));
 });
 const viewportSize = (page) => page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
-const frameBox = (page) => fixture(page, ({ element }) => {
-  const box = element.shadowRoot.querySelector(".frame").getBoundingClientRect();
-  return { x: box.x, y: box.y, width: box.width, height: box.height };
-});
+const fullscreenDialog = (page) => page.locator("lux-player .frame dialog");
 
 test("element fullscreen is the automatic mode in a browser that has the API and raises one resize per transition", async () => {
   await withPlayer({ viewport: { width: 800, height: 600 } }, { settings: defaults, state: playing }, async (page) => {
@@ -2214,23 +2211,29 @@ test("element fullscreen is the automatic mode in a browser that has the API and
 test("pseudo-fullscreen covers the viewport in the top layer, keeps the controls and restores the page on exit", async () => {
   const config = { settings: { ...defaults, "ui.fullscreen.mode": "pseudo" }, state: playing };
   await withPlayer({ viewport: { width: 700, height: 500 } }, config, async (page) => {
+    await page.addStyleTag({ content: "lux-player::part(frame) { --frame-probe: styled; }" });
     await page.evaluate(() => {
       document.documentElement.style.overflow = "scroll";
     });
     assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), "pseudo");
-    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").getAttribute("role")), "presentation");
+    assert.equal(await page.getByRole("dialog").count(), 0);
+    const frameStyled = (node) => getComputedStyle(node).getPropertyValue("--frame-probe").trim();
+    const frame = page.locator("lux-player .frame");
+    assert.equal(await frame.evaluate(frameStyled), "styled");
+    const opener = page.getByRole("button", { name: "Full screen" });
+    await opener.focus();
     await recordResizes(page);
     await emitPresentation(page, 1, 1);
     await page.waitForFunction(() => globalThis.resizes.length === 1);
     assert.deepEqual(await reported(page), ["FULLSCREEN"]);
-    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").open), true);
-    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").matches(":modal")), true);
-    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").getAttribute("role")), "dialog");
+    assert.equal(await fullscreenDialog(page).evaluate((node) => node.matches(":modal")), true);
+    assert.equal(await frame.evaluate(frameStyled), "");
+    assert.equal(await fullscreenDialog(page).evaluate(frameStyled), "styled");
     const label = await fixture(page, ({ element }) => element.shadowRoot.querySelector('[part="root"]').getAttribute("aria-label"));
     assert.ok(label);
     assert.equal(await page.getByRole("dialog", { name: label, exact: true }).count(), 1);
     assert.equal(await page.evaluate(() => document.documentElement.style.overflow), "hidden");
-    assert.deepEqual(await frameBox(page), { x: 0, y: 0, ...(await viewportSize(page)) });
+    assert.deepEqual(await fullscreenDialog(page).boundingBox(), { x: 0, y: 0, ...(await viewportSize(page)) });
     const resize = (await page.evaluate(() => globalThis.resizes))[0];
     assert.deepEqual([resize.presentation, resize.fullscreenMode, resize.width, resize.height], ["fullscreen", "pseudo", 700, 500]);
     const controls = await page.locator("lux-player [part=controls]").boundingBox();
@@ -2239,24 +2242,56 @@ test("pseudo-fullscreen covers the viewport in the top layer, keeps the controls
     assert.equal(await page.evaluate(() => document.fullscreenElement), null);
     await emitPresentation(page, 0, 2);
     await page.waitForFunction(() => globalThis.resizes.length === 2);
-    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").open), false);
+    assert.equal(await fullscreenDialog(page).evaluate((node) => node.open), false);
     assert.equal(await page.evaluate(() => document.documentElement.style.overflow), "scroll");
     assert.equal((await page.evaluate(() => globalThis.resizes))[1].width, 640);
+    assert.equal(await opener.evaluate((button) => button.getRootNode().activeElement === button), true);
     assert.deepEqual(await reported(page), ["FULLSCREEN", "INLINE"]);
-    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").getAttribute("role")), "presentation");
     assert.equal(await page.getByRole("dialog").count(), 0);
   });
 });
 
-test("pseudo-fullscreen ends when the browser closes the dialog on its own", async () => {
-  const config = { settings: { ...defaults, "ui.fullscreen.mode": "pseudo" }, state: playing };
+test("Escape closes the pseudo-fullscreen dialog and restores keyboard focus with player shortcuts off", async () => {
+  const config = { settings: { ...defaults, "ui.fullscreen.mode": "pseudo", "ui.keyboard_shortcuts.enabled": false }, state: playing };
   await withPlayer({ viewport: { width: 700, height: 500 } }, config, async (page) => {
+    await page.evaluate(() => {
+      const button = document.createElement("button");
+      button.id = "opener";
+      button.textContent = "Open player";
+      document.body.prepend(button);
+      button.focus();
+    });
     await emitPresentation(page, 1, 1);
     await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "FULLSCREEN"));
-    await fixture(page, ({ element }) => { element.shadowRoot.querySelector(".frame").close(); });
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => {
+      document.querySelector("#opener").focus();
+      return document.activeElement === globalThis.fixture.element;
+    }), true);
+    await page.keyboard.press("Escape");
     await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "INLINE"));
-    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").open), false);
+    assert.equal(await fullscreenDialog(page).evaluate((node) => node.open), false);
     assert.equal(await page.evaluate(() => document.documentElement.style.overflow), "");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "opener");
+  });
+});
+
+test("closing pseudo-fullscreen returns focus to a host overlay button", async () => {
+  const config = { settings: { ...defaults, "ui.fullscreen.mode": "pseudo" }, state: playing };
+  await withPlayer({ viewport: { width: 700, height: 500 } }, config, async (page) => {
+    await fixture(page, ({ element }) => {
+      const button = document.createElement("button");
+      button.slot = "overlay";
+      button.textContent = "Open fullscreen";
+      element.append(button);
+      button.focus();
+    });
+    await emitPresentation(page, 1, 1);
+    await fullscreenDialog(page).waitFor({ state: "visible" });
+    await emitPresentation(page, 0, 2);
+    await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "INLINE"));
+    assert.equal(await page.getByRole("button", { name: "Open fullscreen" })
+      .evaluate((button) => button.getRootNode().activeElement === button), true);
   });
 });
 
@@ -2264,7 +2299,7 @@ test("a playback error keeps the exit control reachable in pseudo-fullscreen", a
   const config = { settings: { ...defaults, "ui.fullscreen.mode": "pseudo" }, state: playing };
   await withPlayer({ viewport: { width: 402, height: 874 } }, config, async (page) => {
     await emitPresentation(page, 1, 1);
-    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".frame").open);
+    await fullscreenDialog(page).waitFor({ state: "visible" });
     assert.equal(await page.locator("lux-player [part=rotate-hint]").isVisible(), true);
     const error = { code: 4001, retryable: false };
     await update(page, { modes: { phase: "error", error, presentation: "fullscreen", chrome_visible: true } });
@@ -2273,7 +2308,7 @@ test("a playback error keeps the exit control reachable in pseudo-fullscreen", a
     await page.getByRole("button", { name: "Full screen" }).click();
     assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 6 }]]);
     await emitPresentation(page, 0, 2);
-    await page.waitForFunction(() => !globalThis.fixture.element.shadowRoot.querySelector(".frame").open);
+    await fullscreenDialog(page).waitFor({ state: "hidden" });
     await update(page, { modes: { phase: "error", error, presentation: "inline", chrome_visible: true } });
     await page.locator("lux-player [part=controls]").waitFor({ state: "hidden" });
   });
@@ -2301,17 +2336,17 @@ test("an iPhone using pseudo-fullscreen gets a rotate hint in portrait", async (
     assert.equal(await page.locator("lux-player [part=rotate-hint]").isHidden(), true);
     await emitPresentation(page, 1, 1);
     await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "FULLSCREEN"));
-    assert.deepEqual(await frameBox(page), { x: 0, y: 0, width: 390, height: 844 });
+    assert.deepEqual(await fullscreenDialog(page).boundingBox(), { x: 0, y: 0, width: 390, height: 844 });
     assert.equal(await page.locator("lux-player [part=rotate-hint]").isVisible(), true);
     assert.match(await page.locator("lux-player [part=rotate-hint]").textContent(), /Rotate your device/);
     await page.setViewportSize({ width: 844, height: 390 });
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[part=rotate-hint]").hidden);
-    assert.deepEqual(await frameBox(page), { x: 0, y: 0, width: 844, height: 390 });
+    assert.deepEqual(await fullscreenDialog(page).boundingBox(), { x: 0, y: 0, width: 844, height: 390 });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForFunction(() => !globalThis.fixture.element.shadowRoot.querySelector("[part=rotate-hint]").hidden);
     await emitPresentation(page, 0, 2);
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[part=rotate-hint]").hidden);
-    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").open), false);
+    assert.equal(await fullscreenDialog(page).evaluate((node) => node.open), false);
   });
 });
 
@@ -2340,7 +2375,7 @@ const confirmNativeFullscreen = (page, entered) => fixture(page, ({ element }, a
 
 const fullscreenState = (page) => fixture(page, ({ element }) => ({
   mode: element.fullscreenMode,
-  dialog: element.shadowRoot.querySelector(".frame").matches(":modal"),
+  dialog: element.shadowRoot.querySelector(".frame").shadowRoot.querySelector("dialog").matches(":modal"),
   requests: globalThis.nativeRequests,
 }));
 
@@ -2944,7 +2979,7 @@ test("an ad break in iPhone pseudo-fullscreen stays inside the safe area in port
     await emitPresentation(page, 1, 1);
     await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "FULLSCREEN"));
     assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), "pseudo");
-    assert.deepEqual(await frameBox(page), { x: 0, y: 0, width: 390, height: 844 });
+    assert.deepEqual(await fullscreenDialog(page).boundingBox(), { x: 0, y: 0, width: 390, height: 844 });
     await nextFrames(page);
     let box = await rects(page);
     assert.deepEqual([box.root.top, box.root.bottom, box.root.left, box.root.right], [47, 810, 0, 390]);
@@ -2966,7 +3001,7 @@ test("an ad break in iPhone pseudo-fullscreen stays inside the safe area in port
     assert.equal((await lastRefit(page)).fullscreen, true);
     await emitPresentation(page, 0, 2);
     await page.waitForFunction(() => globalThis.refits.at(-1).fullscreen === false);
-    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".frame").open), false);
+    assert.equal(await fullscreenDialog(page).evaluate((node) => node.open), false);
     await page.evaluate(() => globalThis.fixture.session.destroy());
   });
 });
