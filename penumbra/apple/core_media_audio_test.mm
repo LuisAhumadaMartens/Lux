@@ -21,6 +21,7 @@
 #include "penumbra/interface/stream_info.h"
 #include "test_support.h"
 #include "umbra/demux/mp4_demuxer.h"
+#include "umbra/demux/packed_audio_demuxer.h"
 
 namespace penumbra::apple {
 namespace {
@@ -30,13 +31,14 @@ struct AudioClip {
   std::vector<EncodedSample> samples;
 };
 
+template <typename Demuxer = umbra::demux::Mp4Demuxer>
 AudioClip DemuxAudioClip(const std::string& path, std::optional<uint32_t> track_id = std::nullopt) {
   std::ifstream file(path, std::ios::binary);
   EXPECT_TRUE(file.is_open());
   const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(file)),
                                    std::istreambuf_iterator<char>());
   umbra::demux::test::RecordingOutput output;
-  umbra::demux::Mp4Demuxer demuxer(output);
+  Demuxer demuxer(output);
   const auto result = umbra::demux::test::DriveBytes(demuxer, bytes, 4096);
   EXPECT_TRUE(result.status.ok()) << result.status;
   AudioClip clip;
@@ -52,8 +54,9 @@ AudioClip DemuxAudioClip(const std::string& path, std::optional<uint32_t> track_
   return clip;
 }
 
+template <typename Demuxer = umbra::demux::Mp4Demuxer>
 AudioClip LoadAudioClip(const std::string& name) {
-  return DemuxAudioClip(std::string(LUX_DECODE_FIXTURE_DIR) + "/" + name);
+  return DemuxAudioClip<Demuxer>(std::string(LUX_DECODE_FIXTURE_DIR) + "/" + name);
 }
 
 AudioClip LoadAacClip() { return LoadAudioClip("aac_lc.m4a"); }
@@ -389,18 +392,24 @@ TEST_P(CoreMediaMp3Test, SampleBuffersLastOneFrame) {
   }
 }
 
-TEST_P(CoreMediaMp3Test, SamplesDecodeThroughTheFormatDescription) {
-  const Mp3Case& expected = GetParam();
-  const AudioClip clip = LoadAudioClip(expected.file);
+testing::AssertionResult DecodesAudio(const AudioClip& clip, uint32_t frames_per_packet) {
+  if (clip.samples.size() < 3) {
+    return testing::AssertionFailure() << "expected at least three packets";
+  }
   const auto format = CreateAudioFormatDescription(clip.info);
-  ASSERT_TRUE(format.ok()) << format.status();
+  if (!format.ok()) {
+    return testing::AssertionFailure() << format.status();
+  }
   const AudioStreamBasicDescription input = DescriptionOf(format->get());
   const AudioStreamBasicDescription output = FloatOutputFor(input);
   AudioConverterRef converter = nullptr;
-  ASSERT_EQ(AudioConverterNew(&input, &output, &converter), noErr);
+  OSStatus status = AudioConverterNew(&input, &output, &converter);
+  if (status != noErr) {
+    return testing::AssertionFailure() << "AudioConverterNew failed: " << status;
+  }
   size_t decoded = 0;
   float peak = 0.0F;
-  std::vector<float> pcm(size_t{expected.frames_per_packet} * input.mChannelsPerFrame);
+  std::vector<float> pcm(size_t{frames_per_packet} * input.mChannelsPerFrame);
   ClipFeed feed = {.samples = &clip.samples, .next = 0, .data = {}, .description = {}};
   UInt32 frames = 0;
   do {
@@ -409,21 +418,40 @@ TEST_P(CoreMediaMp3Test, SamplesDecodeThroughTheFormatDescription) {
     list.mBuffers[0].mNumberChannels = input.mChannelsPerFrame;
     list.mBuffers[0].mDataByteSize = static_cast<UInt32>(pcm.size() * sizeof(float));
     list.mBuffers[0].mData = pcm.data();
-    frames = expected.frames_per_packet;
-    ASSERT_EQ(AudioConverterFillComplexBuffer(converter, ProvideClipPacket, &feed, &frames, &list,
-                                              nullptr),
-              noErr);
+    frames = frames_per_packet;
+    status = AudioConverterFillComplexBuffer(converter, ProvideClipPacket, &feed, &frames, &list,
+                                             nullptr);
+    if (status != noErr) {
+      break;
+    }
     decoded += frames;
     for (size_t index = 0; index < size_t{frames} * input.mChannelsPerFrame; ++index) {
       peak = std::max(peak, std::abs(pcm[index]));
     }
   } while (frames > 0);
-  EXPECT_EQ(feed.next, clip.samples.size());
   AudioConverterDispose(converter);
-  EXPECT_GE(decoded, (clip.samples.size() - 2) * expected.frames_per_packet);
-  EXPECT_LE(decoded, clip.samples.size() * expected.frames_per_packet);
-  EXPECT_GT(peak, 0.05F);
-  EXPECT_LT(peak, 0.5F);
+  if (status != noErr) {
+    return testing::AssertionFailure() << "AudioConverterFillComplexBuffer failed: " << status;
+  }
+  if (feed.next != clip.samples.size()) {
+    return testing::AssertionFailure()
+           << "consumed " << feed.next << " of " << clip.samples.size() << " packets";
+  }
+  const auto minimum_frames = (clip.samples.size() - 2) * frames_per_packet;
+  const auto maximum_frames = clip.samples.size() * frames_per_packet;
+  if (decoded < minimum_frames || decoded > maximum_frames) {
+    return testing::AssertionFailure() << "decoded " << decoded << " frames, expected "
+                                       << minimum_frames << " to " << maximum_frames;
+  }
+  if (peak <= 0.05F || peak >= 0.5F) {
+    return testing::AssertionFailure() << "decoded peak " << peak << " outside (0.05, 0.5)";
+  }
+  return testing::AssertionSuccess();
+}
+
+TEST_P(CoreMediaMp3Test, SamplesDecodeThroughTheFormatDescription) {
+  const Mp3Case& expected = GetParam();
+  EXPECT_TRUE(DecodesAudio(LoadAudioClip(expected.file), expected.frames_per_packet));
 }
 
 INSTANTIATE_TEST_SUITE_P(Versions, CoreMediaMp3Test,
@@ -522,6 +550,20 @@ void ExpectSurroundFormat(CodecId codec, AudioFormatID format_id) {
 TEST(CoreMediaAudioTest, SurroundCodecsGetFormatDescriptionsWithoutACookie) {
   ExpectSurroundFormat(CodecId::kAc3, kAudioFormatAC3);
   ExpectSurroundFormat(CodecId::kEac3, kAudioFormatEnhancedAC3);
+}
+
+TEST(CoreMediaAudioTest, Ac3SamplesDecodeThroughTheFormatDescription) {
+  const auto clip = LoadAudioClip<umbra::demux::Ac3Demuxer>("ac3.ac3");
+  ASSERT_EQ(clip.info.codec, CodecId::kAc3);
+  ASSERT_EQ(std::get<AudioInfo>(clip.info.format).channel_count, 2);
+  EXPECT_TRUE(DecodesAudio(clip, 1536));
+}
+
+TEST(CoreMediaAudioTest, Eac3SamplesDecodeThroughTheFormatDescription) {
+  const auto clip = LoadAudioClip<umbra::demux::Eac3Demuxer>("eac3.eac3");
+  ASSERT_EQ(clip.info.codec, CodecId::kEac3);
+  ASSERT_EQ(std::get<AudioInfo>(clip.info.format).channel_count, 2);
+  EXPECT_TRUE(DecodesAudio(clip, 1536));
 }
 
 TEST(CoreMediaAudioTest, SurroundSampleBuffersCarryOnePacket) {
