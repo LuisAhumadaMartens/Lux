@@ -19,6 +19,12 @@
     double streamTime(double);
     byte[] previousBreak(double, double[]);
 }
+-keep class cat.lux.core.LuxHttpTransportAdapter {
+    void start(long, int, int, int, byte[], byte[][], byte[], long, long, int, int, long);
+    void cancel(long);
+    void pause(long);
+    void resume(long);
+}
 -keep class cat.lux.core.LuxException {
     <init>(int);
 }
