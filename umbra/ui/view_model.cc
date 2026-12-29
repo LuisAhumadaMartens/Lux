@@ -42,9 +42,9 @@ std::optional<WarningNotice> WarningOf(const UiState& state) {
   if (!state.warning) {
     return std::nullopt;
   }
-  return WarningNotice{.code = state.warning->detail.code,
-                       .severity = state.warning->detail.severity,
-                       .retryable = state.warning->detail.retryable,
+  return WarningNotice{.code = state.warning->code,
+                       .severity = state.warning->severity,
+                       .retryable = state.warning->retryable,
                        .sequence = state.warning->sequence};
 }
 
