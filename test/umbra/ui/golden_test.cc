@@ -118,7 +118,8 @@ void Warned(Harness& harness) {
   Playing(harness);
   harness.Send(PlaybackWarned{.code = base::ErrorCode::kMediaCorrupt,
                               .severity = base::ErrorSeverity::kDegraded,
-                              .retryable = false});
+                              .retryable = false,
+                              .sequence = 1});
 }
 
 void PortraitPicture(Harness& harness) {

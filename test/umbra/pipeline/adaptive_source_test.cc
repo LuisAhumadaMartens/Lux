@@ -14689,16 +14689,20 @@ std::shared_ptr<RoutingTransport> MakeLiveDashTransport(LiveDashKeys keys) {
 TEST(AdaptiveSourceTest,
      EarlyAvailableSegmentsKeepNormalSpeedAtTheTargetLatency) {
   constexpr absl::Duration kStep = absl::Milliseconds(50);
+  constexpr int64_t kInitialClockMs = 10'600;
   const auto transport = MakeLiveDashTransport(LiveDashKeys::kSegmentStart);
   auto parsed = manifest::ParseDashMpd(R"(
     <MPD type="dynamic" availabilityStartTime="1970-01-01T00:00:00Z"
-         publishTime="1970-01-01T00:00:08Z"
-         suggestedPresentationDelay="PT5S">
+         publishTime="1970-01-01T00:00:08Z">
+      <ServiceDescription id="0">
+        <Latency target="5000" min="3750" max="10000"/>
+        <PlaybackRate min="0.96" max="1.04"/>
+      </ServiceDescription>
       <Period id="p" start="PT0S">
         <AdaptationSet id="v" contentType="video" mimeType="video/mp4">
           <Representation id="r" bandwidth="1000000" codecs="avc1.42E01E">
             <SegmentTemplate timescale="1" duration="2"
-                availabilityTimeOffset="1.5"
+                availabilityTimeOffset="1" availabilityTimeComplete="false"
                 initialization="init.mp4" media="$Number$.m4s"/>
           </Representation>
         </AdaptationSet>
@@ -14714,7 +14718,7 @@ TEST(AdaptiveSourceTest,
       std::make_shared<const manifest::Presentation>(std::move(*parsed));
   config.transport = transport;
   config.wall_clock = [&environment, started] {
-    return absl::UnixEpoch() + absl::Milliseconds(10'200) +
+    return absl::UnixEpoch() + absl::Milliseconds(kInitialClockMs) +
            (environment.clock().NowTicks() - started);
   };
   std::size_t known_segments = 0;
@@ -14772,9 +14776,7 @@ TEST(AdaptiveSourceTest,
     EXPECT_EQ(machine->TargetLatency(), penumbra::TimeDelta::FromSeconds(5));
   });
   environment.RunUntilIdle();
-  EXPECT_EQ(position_us, 5'200'000);
-  int64_t latency_ms = 0;
-  int64_t highest_ms = 0;
+  EXPECT_EQ(position_us, 5'600'000);
   for (int step = 0; step < 160; ++step) {
     runner->PostTask([&] {
       const std::vector<double>& rates = port->LatestPlayer()->Rates();
@@ -14791,17 +14793,18 @@ TEST(AdaptiveSourceTest,
     serve();
     runner->PostTask([&] {
       EXPECT_EQ(machine->GetLiveCatchUpRate(), 1.0) << "step " << step;
-      latency_ms = machine->LiveLatency()->InMicroseconds() / 1000;
+      EXPECT_EQ(machine->TargetLatency(), penumbra::TimeDelta::FromSeconds(5))
+          << "step " << step;
+      EXPECT_EQ(machine->LiveLatency(), penumbra::TimeDelta::FromSeconds(5))
+          << "step " << step;
     });
     environment.RunUntilIdle();
-    highest_ms = std::max(highest_ms, latency_ms);
     const int64_t clock_us =
-        absl::ToInt64Microseconds(absl::Milliseconds(10'200) +
+        absl::ToInt64Microseconds(absl::Milliseconds(kInitialClockMs) +
                                   (environment.clock().NowTicks() - started));
     EXPECT_EQ(clock_us - position_us, 5'000'000) << "step " << step;
   }
   EXPECT_GE(known_segments, joined_segments + 3);
-  EXPECT_LE(highest_ms, 5000);
   EXPECT_FALSE(machine->GetError().has_value());
   runner->PostTask([&] { machine.reset(); });
   environment.RunUntilIdle();
