@@ -165,6 +165,7 @@ class PortHarness {
   virtual absl::StatusOr<std::string> LoadElementaryStreamErrorFixture();
   virtual size_t StepElementaryStream(size_t max_events);
   virtual absl::StatusOr<PresentationFixture> LoadPresentationFixture();
+  virtual absl::StatusOr<PresentationFixture> LoadTruncationFixture();
   virtual absl::StatusOr<UrlPlayerFixture> LoadUrlPlayerFixture();
   virtual absl::Status AdvanceUrlPlayback(UrlPlayer& player,
                                           absl::Duration elapsed);
