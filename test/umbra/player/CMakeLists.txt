@@ -71,6 +71,7 @@ add_executable(umbra_player_unittests
   player_url_test.cc
   single_byte_encoding_test.cc
   srt_parser_test.cc
+  standing_warning_test.cc
   caption_conformance_test.cc
   dash_text_loader_test.cc
   source_router_capabilities_test.cc
