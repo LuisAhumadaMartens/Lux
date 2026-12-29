@@ -384,12 +384,12 @@ npm install --prefix "$reference_dir" --ignore-scripts imsc@1.1.5
 node test/umbra/text/imsc/generate_isd.cjs "$reference_dir/node_modules/imsc"
 ```
 
-Seven vectors, `BasicTiming011`, `BasicTiming012`, `BeginEnd002`, `FixedBeginEnd002`, `Paragraph002` and
-`unicode-non-bmp-character`, and `nested-region-001`, have paragraphs that never end. The reference keeps them on screen for ever. The tests
+Seven vectors, `BasicTiming011`, `BasicTiming012`, `BeginEnd002`, `FixedBeginEnd002`, `Paragraph002`,
+`nested-region-001` and `unicode-non-bmp-character`, have paragraphs that never end. The reference keeps them on screen for ever. The tests
 parse them with an implicit end of 3600 seconds and compare the timeline up to that end, and check that the parser
 rejects them without one. `ShowBackground001` is excluded because its region background has to stay visible while the region has no
 text. Vectors that rely on `set` animation (`DocumentExample825`, `MediaParTiming002` and
-`MediaSeqTiming007`) are not part of the corpus because the parser does not support it.
+`MediaSeqTiming007`) are not part of the corpus because the parser does not support `set`.
 
 The `padding` vectors that use `em` (`Padding006`) are not part of the corpus: imscJS converts an `em` length with its height-relative font size on both axes, which gives the wrong width. `TtmlParserTest.ScalesEmPaddingByTheRegionFontSizeAndAspectRatio` covers `em` with hand-computed values.
 
