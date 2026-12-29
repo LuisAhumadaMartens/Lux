@@ -134,7 +134,7 @@ public `Lux.apiVersion()` entry point, so an app that shrinks with R8 still reso
 |-----|----------------|
 | `gate` | Decides from the changed paths whether the Android jobs run; `main`, the schedule and the `full-ci` label always run them |
 | `android-aar` | `./gradlew assembleRelease` for every module and ABI, the layer dependency check on the link graph of each ABI, the alignment check and its negative case, the Kotlin unit tests and public API check, and an upload of the AARs and the sample APK |
-| `android-smoke` | Installs the R8-minified sample app on a 16 KB page-size emulator and waits for it to log the C API version from `liblux.so` |
+| `android-smoke` | Installs the R8-minified sample app on a 16 KB page-size emulator, checks the C API version reported by `liblux.so` and looks for the playback and preset controls |
 | `android-test-build` | Cross-compiles the native Umbra tests for x86_64 with the pinned NDK and builds the instrumented test packages of `:core` and `:compose`, then uploads them as the emulator inputs |
 | `android-emulator` | Runs the native and instrumented tests on every image in the matrix below, and publishes logcat, a screenshot and the test reports when a leg fails. A tier 3 job: it runs on pushes to `main`, on the schedule and on manual dispatch, never on a pull request |
 | `android-ok` | Summarises the results against the gate, so a skipped job passes only when the gate skipped it |
@@ -246,3 +246,18 @@ The job runs the Kotlin unit tests and the API check before this limit, so an ov
 - JNI bindings for the UI theme sections; see [Android JNI bindings](android-jni.md).
 - Code in `:compose` and `:ima`.
 - Publishing to Maven Central.
+
+## Android and Google TV reference sample
+
+The `:sample:assembleRelease` task builds an APK for phones, tablets, and Google TV. Install it and open **Lux sample** from
+the launcher. On Google TV the same activity selects the TV layout, and you can navigate the sample controls with the
+remote. Enter a stream URL or choose **Presets**. The app packages the [web demo catalogue](../apps/web-demo.md) directly,
+including the hosted marker streams.
+
+**Settings** lists the keys from the generated Kotlin settings catalogue. Select a key to see its current value, enter a
+new value, or reset it. **Statistics** reads a snapshot from the player. The host uses the [Compose renderer](android-compose.md)
+and public Kotlin SDK calls to load streams, attach the video surface, and handle fullscreen. The Android tooling tests
+enforce the sample's SDK import boundary, and the packaging workflow launches the release APK.
+
+For local media and subtitles from Android's document picker, the SDK first needs to accept the returned document URIs.
+[Issue #196](https://github.com/LuisAhumadaMartens/Lux/issues/196) tracks the native IMA provider.

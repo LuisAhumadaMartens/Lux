@@ -222,20 +222,16 @@ Track events carry the track identifier and DRM session events the session as JS
 | `TraceRecord` | — | Excluded | Excluded because the C ABI does not carry engine traces. |
 | `TraceSink` | — | Excluded | Excluded because the C ABI does not carry engine traces. |
 | `UnstableDebugStatistics` | `LuxStatistics` | Bound | Bound with the members the C ABI carries. |
-| `VideoOutputResult` | — | Excluded | Excluded until the Android Penumbra port can take a Surface (#185). |
+| `VideoOutputResult` | `LuxPlayer.setVideoSurface` | Bound | Bound as success or the LuxStatus of the thrown LuxException. |
 | `VideoTrack` | `LuxVideoTrack` | Bound | Bound. |
 | `VideoTrackKind` | `LuxVideoTrackKind` | Bound | Bound. |
 
 ## C ABI functions
 
-The JNI sources call 121 C ABI functions. These are not called.
+The JNI sources call 125 C ABI functions. These are not called.
 
 | C ABI function | Reason |
 |---|---|
-| `lux_http_request_fail` | Excluded while the host HTTP transport callbacks have no JNI binding (#182). The Android port carries requests on its own transport. |
-| `lux_http_request_finish` | Excluded while the host HTTP transport callbacks have no JNI binding (#182). The Android port carries requests on its own transport. |
-| `lux_http_request_receive` | Excluded while the host HTTP transport callbacks have no JNI binding (#182). The Android port carries requests on its own transport. |
-| `lux_http_request_respond` | Excluded while the host HTTP transport callbacks have no JNI binding (#182). The Android port carries requests on its own transport. |
 | `lux_player_poll_entry` | Superseded by lux_player_poll_entry_with_detail, which the bindings call. |
 | `lux_player_poll_event` | Superseded by lux_player_poll_entry_with_detail, which the bindings call. |
 | `lux_player_read_caption_bitmap` | Excluded until the Compose renderer draws bitmap cues. |

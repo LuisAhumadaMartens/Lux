@@ -34,13 +34,15 @@ public class LuxPlayer internal constructor(
     private val scheduler: LuxScheduler,
     headless: Boolean,
     private val pumpIntervalMillis: Long,
+    httpTransport: LuxHttpTransport? = null,
 ) : AutoCloseable {
     @JvmOverloads
     public constructor(
         looper: Looper = Looper.getMainLooper(),
         headless: Boolean = false,
         pumpIntervalMillis: Long = DEFAULT_PUMP_INTERVAL_MILLIS,
-    ) : this(NativeBindings, LooperScheduler(looper), headless, pumpIntervalMillis)
+        httpTransport: LuxHttpTransport? = null,
+    ) : this(NativeBindings, LooperScheduler(looper), headless, pumpIntervalMillis, httpTransport)
 
     private val wakeScheduled = AtomicBoolean(false)
     private val entryLongs = LongArray(ENTRY_LONG_COUNT)
@@ -96,7 +98,7 @@ public class LuxPlayer internal constructor(
     init {
         require(pumpIntervalMillis > 0) { "pumpIntervalMillis must be positive" }
         check(scheduler.isCurrent()) { "A LuxPlayer must be created on its looper thread" }
-        handle = bindings.create({ wake() }, headless)
+        handle = bindings.create({ wake() }, headless, httpTransport?.let { LuxHttpTransportAdapter(it) })
         scheduler.postDelayed(pumpRunnable, pumpIntervalMillis)
     }
 

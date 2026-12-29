@@ -29,6 +29,7 @@ ANDROID_FILES = frozenset({
     "tools/layering/allowlist.json",
     "tools/layering/check_layering.py",
     "tools/perf/budgets.py",
+    "tools/site/demo/presets.json",
     "vcpkg.json",
 })
 ANDROID_PREFIXES = (

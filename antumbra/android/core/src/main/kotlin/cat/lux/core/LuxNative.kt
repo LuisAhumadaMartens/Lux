@@ -13,7 +13,26 @@ internal object LuxNative {
     @JvmStatic external fun statusCodes(): IntArray
     @JvmStatic external fun errorCodes(): IntArray
 
-    @JvmStatic external fun create(listener: Runnable, headless: Boolean): Long
+    @JvmStatic external fun create(
+        listener: Runnable,
+        headless: Boolean,
+        transport: LuxHttpTransportAdapter?,
+    ): Long
+
+    @JvmStatic external fun httpRespond(
+        request: Long,
+        status: Int,
+        protocol: Int,
+        buffered: Boolean,
+        finalUrl: ByteArray,
+        headers: Array<ByteArray>,
+    ): Int
+
+    @JvmStatic external fun httpReceive(request: Long, data: ByteArray, offset: Int, length: Int): Int
+
+    @JvmStatic external fun httpFinish(request: Long): Int
+
+    @JvmStatic external fun httpFail(request: Long, failure: Int): Int
     @JvmStatic external fun destroy(handle: Long)
     @JvmStatic external fun setVideoSurface(handle: Long, surface: Surface?)
 

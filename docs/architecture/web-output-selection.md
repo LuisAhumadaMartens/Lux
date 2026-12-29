@@ -79,9 +79,22 @@ repeat those of the content. Questions that only filter or compare renditions, s
 
 For each announcement, the web port hands a description of the stream to its media
 output: the track, the fMP4 MIME type it would append, the WebCodecs codec string, the coded size, the bitrate, the
-frame rate, and the channel count and sample rate of audio. A stream whose source declares no frame rate is described
-at a nominal 30 frames per second, because `decodingInfo` requires one. The port does not wait for anything. Protected
-and text streams, which the port does not play, start no probe.
+frame rate, and the channel count and sample rate of audio. The port does not wait for anything. Protected and text
+streams, which the port does not play, start no probe.
+
+The frame rate of a rendition comes from its source:
+
+- HLS and DASH presentations use `FRAME-RATE` and `@frameRate`.
+- An MP4 file without movie fragments uses its sample table. Every sample but the last must have the same duration.
+  A file with variable sample durations declares no frame rate, whatever its parameter sets say.
+- Matroska and WebM use the default duration of the track.
+- An MPEG-TS, FLV, or fragmented MP4 file uses the timing information of the H.264 or HEVC parameter sets, when those
+  carry it. So does an MP4 file whose video track holds a single sample.
+
+A rendition with no frame rate is described at a nominal 30 frames per second, because `decodingInfo` requires one.
+That covers HLS variants and DASH representations that leave the attribute out, MP4 files with variable sample
+durations, Matroska and WebM tracks without a default duration, and MPEG-TS, FLV, and fragmented MP4 files without
+timing information.
 
 In the page, `createMediaOutputs` keeps one `CapabilitySession` for the Wasm module, which is the session of
 ADR-0036. It probes each distinct stream once, however many tracks, loads or players describe it. Each media element

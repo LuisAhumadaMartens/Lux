@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -236,6 +237,22 @@ class CaptionGoldenTest : public UiGpuTest {
       }
       testing::ExpectGolden(checkpoint.golden, *frame);
     }
+  }
+
+  static void ExpectW3cTextFrame(const std::string& name,
+                                 const std::vector<TextCue>& reference,
+                                 const std::vector<TextCue>& player,
+                                 double seconds) {
+    ASSERT_FALSE(reference.empty()) << name;
+    ASSERT_FALSE(player.empty()) << name;
+    const auto expected = RenderWithoutControls(reference, seconds);
+    if (!expected.has_value()) {
+      return;
+    }
+    const auto actual = RenderWithoutControls(player, seconds);
+    ASSERT_TRUE(actual.has_value());
+    testing::ExpectGolden(name, *expected);
+    testing::ExpectGolden(name, *actual, "-player");
   }
 
   static void StyleGolden(const std::string& name,
@@ -613,6 +630,160 @@ TEST_P(CaptionGoldenTest, W3cImscTextShear) {
                               .seconds = 0.5}});
 }
 
+constexpr std::string_view kTtmlOpen =
+    R"(<tt xmlns="http://www.w3.org/ns/ttml" )"
+    R"(xmlns:tts="http://www.w3.org/ns/ttml#styling" xml:lang="en">)";
+constexpr std::string_view kTtmlClose = "</tt>";
+
+std::vector<TextCue> W3cCuesAt(const std::string& document, double seconds) {
+  auto track = NewTrack(TextTrackKind::kSubtitles);
+  EXPECT_TRUE(umbra::player::internal::LoadTextTrackPayload(*track, document,
+                                                            "", false));
+  return ActiveAt(*track, seconds);
+}
+
+std::vector<TextCue> W3cVectorAt(const std::string& vector, double seconds) {
+  return W3cCuesAt(Fixture(vector + ".ttml", LUX_W3C_IMSC_DIR), seconds);
+}
+
+std::string W3cBody(std::string_view body) {
+  return std::string(kTtmlOpen) + "<body><div>" + std::string(body) +
+         "</div></body>" + std::string(kTtmlClose);
+}
+
+umbra::player::StyledTextRun W3cRun(std::string text) {
+  umbra::player::StyledTextRun run;
+  run.text = std::move(text);
+  return run;
+}
+
+TextCue W3cRegionCue(std::vector<std::string> lines, double start, double end) {
+  TextCue cue;
+  cue.start_time = start;
+  cue.end_time = end;
+  for (std::string& line : lines) {
+    if (!cue.runs.empty()) {
+      cue.runs.push_back(W3cRun("\n"));
+    }
+    cue.runs.push_back(W3cRun(std::move(line)));
+  }
+  cue.region = "r1";
+  cue.alignment = "start";
+  cue.position = 0;
+  cue.position_alignment = "line-left";
+  cue.size = 100;
+  cue.line = 0;
+  cue.line_alignment = "start";
+  cue.line_auto = false;
+  cue.snap_to_lines = false;
+  cue.size_is_region_extent = true;
+  cue.has_region_box = true;
+  return cue;
+}
+
+TEST_P(CaptionGoldenTest, W3cImscTextTimeContainment) {
+  constexpr std::string_view kFirst =
+      "This first sentence persists for 5 seconds.";
+  constexpr std::string_view kSecond =
+      "This second sentence persists for 10 seconds";
+  constexpr double kBothSeconds = 4.5;
+  constexpr double kSecondSeconds = 5.5;
+  const std::string reference =
+      W3cBody(R"(<p begin="0s" end="5s">)" + std::string(kFirst) + " " +
+              std::string(kSecond) + R"(</p><p begin="5s" end="10s">)" +
+              std::string(kSecond) + "</p>");
+  ExpectW3cTextFrame("caption_w3c_imsc_text_time_containment_at_4_5s",
+                     W3cCuesAt(reference, kBothSeconds),
+                     W3cVectorAt("BasicTimeContainment001", kBothSeconds),
+                     kBothSeconds);
+  ExpectW3cTextFrame("caption_w3c_imsc_text_time_containment_at_5_5s",
+                     W3cCuesAt(reference, kSecondSeconds),
+                     W3cVectorAt("BasicTimeContainment001", kSecondSeconds),
+                     kSecondSeconds);
+}
+
+TEST_P(CaptionGoldenTest, W3cImscTextLineHeightNormal) {
+  constexpr double kFrameSeconds = 0.5;
+  const std::string reference =
+      W3cBody(R"(<p begin="0s" end="10s">The line height of this <br/>)"
+              "two-row caption is normal.</p>");
+  ExpectW3cTextFrame("caption_w3c_imsc_text_line_height_normal",
+                     W3cCuesAt(reference, kFrameSeconds),
+                     W3cVectorAt("LineHeight001", kFrameSeconds),
+                     kFrameSeconds);
+}
+
+TEST_P(CaptionGoldenTest, W3cImscTextDecorationNone) {
+  constexpr double kFrameSeconds = 0.5;
+  const std::string reference =
+      W3cBody(R"(<p begin="0s" end="10s">This text has no decoration.</p>)");
+  ExpectW3cTextFrame("caption_w3c_imsc_text_decoration_none",
+                     W3cCuesAt(reference, kFrameSeconds),
+                     W3cVectorAt("TextDecoration001", kFrameSeconds),
+                     kFrameSeconds);
+}
+
+TEST_P(CaptionGoldenTest, W3cImscTextDisplayAlignBefore) {
+  constexpr double kFrameSeconds = 0.5;
+  constexpr std::uint32_t kBlack = 0xFF000000;
+  TextCue expected = W3cRegionCue(
+      {"This text is aligned with", "the before edge of the region."}, 0, 10);
+  expected.has_region_background = true;
+  expected.region_background_argb = kBlack;
+  ExpectW3cTextFrame("caption_w3c_imsc_text_display_align_before", {expected},
+                     W3cVectorAt("DisplayAlign001", kFrameSeconds),
+                     kFrameSeconds);
+}
+
+TEST_P(CaptionGoldenTest, W3cImscTextWritingModeRightToLeft) {
+  constexpr double kFrameSeconds = 0.5;
+  constexpr std::uint32_t kBlack = 0xFF000000;
+  constexpr std::uint32_t kWhite = 0xFFFFFFFF;
+  TextCue expected = W3cRegionCue(
+      {"This text is displayed right to left", ",and top to bottom"}, 0, 5);
+  expected.alignment = "right";
+  expected.has_region_background = true;
+  expected.region_background_argb = kBlack;
+  for (auto& run : expected.runs) {
+    run.foreground_argb = kWhite;
+    run.has_foreground_color = true;
+  }
+  ExpectW3cTextFrame("caption_w3c_imsc_text_writing_mode_rltb", {expected},
+                     W3cVectorAt("WritingMode002", kFrameSeconds),
+                     kFrameSeconds);
+}
+
+TEST_P(CaptionGoldenTest, W3cImscTextRegionPadding) {
+  constexpr double kFrameSeconds = 0.5;
+  constexpr double kRootWidth = 320;
+  constexpr double kRootHeight = 240;
+  constexpr double kRegionWidth = 200;
+  constexpr double kRegionHeight = 100;
+  constexpr double kPadding = 20;
+  constexpr double kCellRows = 15;
+  constexpr double kRegionFontScale = 0.7;
+  constexpr double kPercent = 100;
+  constexpr std::uint32_t kBlue = 0xFF0000FF;
+  constexpr std::uint32_t kGreen = 0xFF008000;
+  TextCue expected =
+      W3cRegionCue({"All the edges are padded", "by 20 pixels."}, 0, 10);
+  expected.position = kPadding / kRootWidth * kPercent;
+  expected.line = kPadding / kRootHeight * kPercent;
+  expected.size = (kRegionWidth - (2 * kPadding)) / kRootWidth * kPercent;
+  expected.font_size_basis_height = kPercent;
+  expected.has_region_background = true;
+  expected.region_background_argb = kBlue;
+  expected.region_width_percent = kRegionWidth / kRootWidth * kPercent;
+  expected.region_height_percent = kRegionHeight / kRootHeight * kPercent;
+  for (auto& run : expected.runs) {
+    run.font_size = kRegionFontScale * kPercent / kCellRows;
+    run.background_argb = kGreen;
+    run.has_background_color = true;
+  }
+  ExpectW3cTextFrame("caption_w3c_imsc_text_region_padding", {expected},
+                     W3cVectorAt("Padding001", kFrameSeconds), kFrameSeconds);
+}
+
 TEST_P(CaptionGoldenTest, W3cImscImagePlacementAndExpiry) {
   const std::string document = Fixture("altText1.ttml", LUX_W3C_IMSC_DIR);
   umbra::text::TtmlParserOptions options;
@@ -660,6 +831,182 @@ TEST_P(CaptionGoldenTest, W3cImscImagePlacementAndExpiry) {
       {}, static_cast<std::int64_t>(kEndSeconds * kMicrosPerSecond));
   testing::ExpectGolden("caption_w3c_imsc_image_clear", rig->Render(),
                         "-expired");
+}
+
+struct AspectVector {
+  const char* name;
+  const char* picture;
+  double aspect;
+  std::int32_t width;
+  std::int32_t height;
+};
+
+struct PictureRect {
+  double x = 0;
+  double y = 0;
+  double width = 0;
+  double height = 0;
+};
+
+PictureRect RootContainerIn(double viewport_width, double viewport_height,
+                            double aspect) {
+  if (aspect <= 0) {
+    return {.x = 0, .y = 0, .width = viewport_width, .height = viewport_height};
+  }
+  double width = viewport_height * aspect;
+  double height = viewport_height;
+  if (width > viewport_width) {
+    width = viewport_width;
+    height = viewport_width / aspect;
+  }
+  return {.x = (viewport_width - width) / 2,
+          .y = (viewport_height - height) / 2,
+          .width = width,
+          .height = height};
+}
+
+std::uint8_t BilinearChannel(const std::string& rgba, std::int32_t width,
+                             std::int32_t height, double x, double y,
+                             std::size_t channel) {
+  const auto clamp = [](double value, std::int32_t size) {
+    return std::clamp(static_cast<std::int32_t>(std::floor(value)), 0,
+                      size - 1);
+  };
+  const std::int32_t left = clamp(x, width);
+  const std::int32_t top = clamp(y, height);
+  const std::int32_t right = std::min(left + 1, width - 1);
+  const std::int32_t bottom = std::min(top + 1, height - 1);
+  const double across = std::clamp(x - std::floor(x), 0.0, 1.0);
+  const double down = std::clamp(y - std::floor(y), 0.0, 1.0);
+  const auto at = [&](std::int32_t column, std::int32_t row) {
+    return static_cast<double>(
+        static_cast<std::uint8_t>(rgba[((static_cast<std::size_t>(row) *
+                                         static_cast<std::size_t>(width)) +
+                                        static_cast<std::size_t>(column)) *
+                                           4 +
+                                       channel]));
+  };
+  const double upper =
+      (at(left, top) * (1 - across)) + (at(right, top) * across);
+  const double lower =
+      (at(left, bottom) * (1 - across)) + (at(right, bottom) * across);
+  return static_cast<std::uint8_t>(
+      std::lround((upper * (1 - down)) + (lower * down)));
+}
+
+penumbra::desktop::RgbaImage PaintPicture(penumbra::desktop::RgbaImage frame,
+                                          const std::string& rgba,
+                                          std::int32_t picture_width,
+                                          std::int32_t picture_height,
+                                          const PictureRect& target) {
+  const auto first_column = static_cast<std::int32_t>(std::lround(target.x));
+  const auto first_row = static_cast<std::int32_t>(std::lround(target.y));
+  const auto columns = static_cast<std::int32_t>(std::lround(target.width));
+  const auto rows = static_cast<std::int32_t>(std::lround(target.height));
+  const double scale_x = static_cast<double>(picture_width) / target.width;
+  const double scale_y = static_cast<double>(picture_height) / target.height;
+  for (std::int32_t row = 0; row < rows; ++row) {
+    for (std::int32_t column = 0; column < columns; ++column) {
+      const double source_x = ((column + 0.5) * scale_x) - 0.5;
+      const double source_y = ((row + 0.5) * scale_y) - 0.5;
+      const std::size_t index =
+          ((static_cast<std::size_t>(first_row + row) *
+            static_cast<std::size_t>(frame.size.width)) +
+           static_cast<std::size_t>(first_column + column)) *
+          4;
+      for (std::size_t channel = 0; channel < 3; ++channel) {
+        frame.pixels.at(index + channel) = BilinearChannel(
+            rgba, picture_width, picture_height, source_x, source_y, channel);
+      }
+    }
+  }
+  return frame;
+}
+
+void ExpectFrameMatches(const std::string& name,
+                        const penumbra::desktop::RgbaImage& actual,
+                        const penumbra::desktop::RgbaImage& expected) {
+  ASSERT_EQ(actual.size.width, expected.size.width);
+  ASSERT_EQ(actual.size.height, expected.size.height);
+  const testing::Comparison result =
+      testing::Compare(actual, expected, testing::kPerPixelThreshold);
+  const bool within =
+      result.exceeding_fraction <= testing::kExceedingFractionLimit &&
+      result.mean_difference <= testing::kMeanLimit;
+  if (!within) {
+    testing::WriteFile(testing::ActualPath(name), testing::ToPng(actual));
+    testing::WriteFile(testing::ActualPath(name + "-expected"),
+                       testing::ToPng(expected));
+    testing::WriteFile(testing::DiffPath(name),
+                       testing::ToPng(testing::DiffImage(actual, expected)));
+  }
+  EXPECT_TRUE(within) << name << ": max " << result.max_difference << ", mean "
+                      << result.mean_difference << ", exceeding "
+                      << result.exceeding_fraction << "; actual image in "
+                      << testing::ActualPath(name);
+}
+
+TEST_P(CaptionGoldenTest, W3cImscImageAspectRatioPlacement) {
+  constexpr std::array<AspectVector, 5> kVectors{{
+      {"aspectRatio3", "w3c_aspectRatio3", 4.0 / 3.0, 320, 120},
+      {"aspectRatio4", "w3c_aspectRatio4", 16.0 / 9.0, 320, 90},
+      {"aspectRatio6", "w3c_aspectRatio6", 0.0, 320, 120},
+      {"displayAspectRatio003", "w3c_aspectRatio3", 4.0 / 3.0, 320, 120},
+      {"displayAspectRatio004", "w3c_aspectRatio4", 16.0 / 9.0, 320, 90},
+  }};
+  constexpr double kClearSeconds = 0.5;
+  constexpr double kShownSeconds = 1.0;
+  constexpr std::int64_t kMicrosPerSecond = 1'000'000;
+  constexpr std::int64_t kControlsHideMillis = 3500;
+  for (const AspectVector& vector : kVectors) {
+    SCOPED_TRACE(vector.name);
+    const std::string name(vector.name);
+    const std::string document = Fixture(name + ".ttml", LUX_W3C_IMSC_DIR);
+    umbra::text::TtmlParserOptions options;
+    options.images.emplace(
+        name + "-img.png",
+        Fixture(std::string(vector.picture) + ".png", LUX_W3C_PNG_DIR));
+    auto parsed = umbra::text::ParseTtml(document, options);
+    ASSERT_TRUE(parsed.ok()) << parsed.status();
+    ASSERT_EQ(parsed->bitmap_cues.size(), 1U);
+    const std::int32_t picture_width =
+        static_cast<std::int32_t>(parsed->bitmap_cues.front().width);
+    const std::int32_t picture_height =
+        static_cast<std::int32_t>(parsed->bitmap_cues.front().height);
+    auto track = NewTrack(TextTrackKind::kSubtitles);
+    ASSERT_TRUE(track->AddBitmapCue(std::move(parsed->bitmap_cues.front())));
+
+    testing::RigOptions viewport;
+    viewport.width = vector.width;
+    viewport.height = vector.height;
+    auto rig = MakeRig(viewport);
+    if (rig == nullptr) {
+      return;
+    }
+    testing::Playing(rig->harness);
+    rig->harness.AdvanceMillis(kControlsHideMillis);
+    rig->ui->SetCaptionBitmaps({});
+    rig->ui->SetCaptionCues(
+        {}, static_cast<std::int64_t>(kClearSeconds * kMicrosPerSecond));
+    const penumbra::desktop::RgbaImage clear = rig->Render();
+    auto active = track->ActiveBitmapCues(kShownSeconds);
+    ASSERT_EQ(active.size(), 1U);
+    rig->ui->SetCaptionBitmaps(std::move(active));
+    rig->ui->SetCaptionCues(
+        {}, static_cast<std::int64_t>(kShownSeconds * kMicrosPerSecond));
+    const penumbra::desktop::RgbaImage actual = rig->Render();
+
+    const std::string rgba =
+        Fixture(std::string(vector.picture) + ".rgba", LUX_W3C_PNG_DIR);
+    ASSERT_EQ(rgba.size(), static_cast<std::size_t>(picture_width) *
+                               static_cast<std::size_t>(picture_height) * 4);
+    const PictureRect root =
+        RootContainerIn(static_cast<double>(clear.size.width),
+                        static_cast<double>(clear.size.height), vector.aspect);
+    ExpectFrameMatches(
+        "caption_w3c_imsc_" + name, actual,
+        PaintPicture(clear, rgba, picture_width, picture_height, root));
+  }
 }
 
 TEST_P(CaptionGoldenTest, ImscImageFromMp4) {

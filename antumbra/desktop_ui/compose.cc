@@ -1850,19 +1850,25 @@ Rect FitInside(const Rect& region, float aspect) {
               region.y + ((region.height - height) / 2), width, height};
 }
 
+Rect RootContainerOf(const umbra::player::BitmapCue& cue, const Rect& area) {
+  const double aspect = cue.root_aspect_ratio;
+  if (!std::isfinite(aspect) || aspect <= 0 || area.Empty()) {
+    return area;
+  }
+  return FitInside(area, static_cast<float>(aspect));
+}
+
 Rect BitmapRegionOf(const umbra::player::BitmapCue& cue, const Rect& area,
                     const Rect& safe, float density) {
-  const float aspect =
-      static_cast<float>(cue.width) / static_cast<float>(cue.height);
   if (cue.has_region) {
     const auto fraction = [](double percent) {
       return static_cast<float>(percent / static_cast<double>(std::centi::den));
     };
-    const Rect region{area.x + (area.width * fraction(cue.region_x_percent)),
-                      area.y + (area.height * fraction(cue.region_y_percent)),
-                      area.width * fraction(cue.region_width_percent),
-                      area.height * fraction(cue.region_height_percent)};
-    return region.Empty() ? region : FitInside(region, aspect);
+    const Rect root = RootContainerOf(cue, area);
+    return Rect{root.x + (root.width * fraction(cue.region_x_percent)),
+                root.y + (root.height * fraction(cue.region_y_percent)),
+                root.width * fraction(cue.region_width_percent),
+                root.height * fraction(cue.region_height_percent)};
   }
   const float natural_width = static_cast<float>(cue.width) / density;
   const float natural_height = static_cast<float>(cue.height) / density;

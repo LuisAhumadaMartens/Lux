@@ -61,6 +61,21 @@ The positions change when a new source replaces the tracks. `setTextTrackMode`, 
 and `addCue` and `addBitmapCue` return `null` when the track rejects the cue. `cues` lists styled cues only.
 `addTextTrackFromUrl` throws with `LuxStatus.Unsupported` while the port has no HTTP transport.
 
+## An application's own HTTP stack
+
+Pass a `LuxHttpTransport` to the constructor to carry every request of one player through the application's stack,
+for example to add authentication, certificate pinning or a cache.
+
+```kotlin
+val player = LuxPlayer(httpTransport = { request, exchange -> myStack.start(request, exchange) })
+```
+
+`start` returns a `LuxHttpTask` that the player cancels, pauses and resumes. The application answers through the
+`LuxHttpExchange` from any thread: `respond`, `receive` for each part of the body, then `finish`, or `fail`.
+The transport replaces the stack of the port, so the application takes over what
+[the networking page](android-networking.md) describes, including certificate checks, proxies, cookies and
+redirects. See [the JNI bindings](android-jni.md#host-http-transport) for the rules at the boundary.
+
 ## Ad breaks, timed metadata and captions
 
 The `set…AdBreaks` calls, `reportClientSideAdBreak`, `endClientSideAdBreak`, `adBreaks`, `currentAdBreak`,

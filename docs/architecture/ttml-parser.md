@@ -221,8 +221,10 @@ region's block edges. It is a region property, resolved through the region's sty
 value on a paragraph or other content element is ignored. For `after` the parser anchors the cue's block end to the
 bottom of the region (the region's origin plus its block extent, at most 100%), and for `center` it anchors the block
 centre to the region's middle, using `line_alignment` `end` or `center` with line snapping off. The inline position is the
-region's origin, or `0` when there is none, so a region with only a `displayAlign` is anchored to the frame. The
-default `before` keeps the start anchor at the origin. The paragraph's own `tts:origin` replaces the region origin but
+region's origin, or `0` when there is none, so a region with only a `displayAlign` is anchored to the frame. For the
+default `before`, a horizontal cue in an authored region starts at the region's origin, or at the frame's top left when
+neither the region nor the paragraph authors an origin. A cue with no region, in a region that is not declared, or with an
+origin the parser cannot resolve keeps the player's default placement at the bottom. The paragraph's own `tts:origin` replaces the region origin but
 the region's extent still applies. The parser applies `displayAlign` only to horizontal cues. Both caption renderers
 honour the resulting block anchor.
 [`tts:padding`](https://www.w3.org/TR/ttml1/#style-attribute-padding) insets the cue's content box inside the region. It is a
@@ -330,11 +332,14 @@ before it are kept. The byte limit `TtmlParserOptions::max_document_bytes` appli
 The cue records its region as `region_x_percent`, `region_y_percent`, `region_width_percent` and
 `region_height_percent`, in percentages of the root container. The origin comes from the `div` or its region and is
 `0 0` when neither supplies one. The extent comes from the region and defaults to the whole container, and the
-parser clips both to the container. The desktop renderer and the web caption layer draw the bitmap into that rectangle
-of the video picture, keeping the image's aspect ratio and centring it
-([captions and the controls](desktop-ui.md#captions-and-the-controls)). The web layer gets the rectangle from the caption
-frame and the pixels from `lux_player_read_caption_bitmap` ([caption projection](ui-projection.md)). The SwiftUI and
-Compose renderers do not draw bitmap cues yet.
+parser clips both to the container. The cue also carries `root_aspect_ratio`, the ratio that the root's
+`ttp:displayAspectRatio` gives, or else its `ittp:aspectRatio`, both as two positive integers, and `0` when neither is
+valid. The desktop renderer fits a root container of that ratio inside the video picture, centred, or uses the whole
+picture when the ratio is `0`, and stretches the bitmap to fill its rectangle of that container, as imscJS 1.1.5 does
+([captions and the controls](desktop-ui.md#captions-and-the-controls)). The web caption layer still draws the bitmap into
+the rectangle of the whole video picture, keeping the image's aspect ratio and centring it, until #2772. It gets the
+rectangle from the caption frame and the pixels from `lux_player_read_caption_bitmap` ([caption projection](ui-projection.md)).
+The SwiftUI and Compose renderers do not draw bitmap cues yet (#2773, #2774).
 Each document keeps its decoded bitmaps within `max_bitmap_bytes` (64 MiB by default) and counts them against
 `max_cues`.
 

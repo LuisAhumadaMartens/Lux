@@ -15,8 +15,8 @@ import {
   progressiveSource, readPlaybackProfile, rotationCorners,
 } from "./mse-conformance.mjs";
 import {
-  assertStampedPlayback, observeStampedPlayback, probeStampedPlayback, readStampedPlayback, stampedClips,
-  stampedPlaybackFinished,
+  assertStampedPlayback, assertStampedRefusal, observeStampedPlayback, probeStampedPlayback, readStampedPlayback,
+  stampedClips, stampedPlaybackFinished,
 } from "./stamped-playback.mjs";
 
 import { stampedWebCodecsClips, unsupportedWebCodecs } from "./stamped-webcodecs.mjs";
@@ -394,6 +394,59 @@ async function writeResult(directory, result) {
 function playbackTracePath(mode, source) {
   const label = mode === defaultMode ? browserName : `${browserName}-${mode.name}`;
   return resolve(traceOutput, `${label}-${basename(source)}.zip`);
+}
+
+function denyAv1Decoding(decoder) {
+  const capabilities = navigator.mediaCapabilities;
+  const decodingInfo = capabilities.decodingInfo.bind(capabilities);
+  capabilities.decodingInfo = (configuration) => configuration.video?.contentType.includes("av01.")
+    ? Promise.resolve({ supported: false, smooth: false, powerEfficient: false })
+    : decodingInfo(configuration);
+  globalThis.VideoDecoder = class extends EventTarget {
+    static isConfigSupported(config) {
+      return Promise.resolve({ supported: decoder !== "declines", config });
+    }
+
+    decodeQueueSize = 0;
+
+    constructor({ error }) {
+      super();
+      this.error = error;
+    }
+
+    configure() {}
+
+    decode() {
+      queueMicrotask(() => this.error(new DOMException("no decoder", "EncodingError")));
+    }
+
+    flush() {
+      return new Promise(() => {});
+    }
+
+    reset() {}
+
+    close() {}
+  };
+}
+
+for (const decoder of ["declines", "fails"]) {
+  test(`Chromium ends the stamped AV1 clip with LUX-4001 when decodingInfo denies it and WebCodecs ${decoder}`,
+    { skip: skipChromium }, async () => {
+      const clip = stampedClips.find(({ video }) => video.startsWith("av01."));
+      const { page, failures, close } = await openEngine({}, clip.source, undefined, {
+        preparePage: (target) => target.addInitScript(denyAv1Decoding, decoder),
+      });
+      try {
+        const support = await page.evaluate(probeStampedPlayback, clip);
+        assert.equal(support.decodingDenied, true, JSON.stringify(support));
+        await page.waitForFunction(stampedPlaybackFinished, undefined, { timeout: 30000 });
+        assertStampedRefusal(await page.evaluate(readStampedPlayback));
+        assert.deepEqual(failures, []);
+      } finally {
+        await close();
+      }
+    });
 }
 
 for (const clip of stampedClips) {

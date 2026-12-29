@@ -154,6 +154,58 @@ void WarnRefused(const TrackDef& def, uint32_t format,
                         "device cannot decode");
 }
 
+std::optional<penumbra::Rational> SampleTableFrameRate(const TrackDef& def) {
+  uint32_t delta = 0;
+  uint64_t samples = 0;
+  bool odd_sample_seen = false;
+  for (const SttsEntry& run : def.table.stts) {
+    if (run.count == 0) {
+      continue;
+    }
+    if (odd_sample_seen) {
+      return penumbra::Rational();
+    }
+    if (samples == 0) {
+      delta = run.delta;
+    } else if (run.delta != delta) {
+      if (run.count != 1) {
+        return penumbra::Rational();
+      }
+      odd_sample_seen = true;
+    }
+    samples += run.count;
+  }
+  if (samples < 2) {
+    return std::nullopt;
+  }
+  if (delta == 0) {
+    return penumbra::Rational();
+  }
+  return penumbra::Rational::Create(def.timescale, delta)
+      .value_or(penumbra::Rational());
+}
+
+void ApplySampleTableFrameRates(Movie& movie) {
+  if (movie.has_mvex) {
+    return;
+  }
+  for (TrackDef& def : movie.tracks) {
+    const std::optional<penumbra::Rational> rate = SampleTableFrameRate(def);
+    if (!rate.has_value()) {
+      continue;
+    }
+    for (SampleEntryInfo& entry : def.entries) {
+      if (!entry.stream.has_value()) {
+        continue;
+      }
+      if (auto* video =
+              std::get_if<penumbra::VideoInfo>(&entry.stream->format)) {
+        video->frame_rate = *rate;
+      }
+    }
+  }
+}
+
 bool RefusedByDevice(const TrackDef& def) {
   return std::ranges::any_of(def.entries, &SampleEntryInfo::refused_by_device);
 }
@@ -717,6 +769,7 @@ void Mp4Demuxer::RefuseUndecodable(Movie& movie) {
 }
 
 absl::Status Mp4Demuxer::BuildTracks(Movie movie) {
+  ApplySampleTableFrameRates(movie);
   RefuseUndecodable(movie);
   std::vector<Track> built;
   std::vector<std::optional<int64_t>> expected(movie.tracks.size());

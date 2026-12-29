@@ -1957,6 +1957,43 @@ std::vector<std::string_view> StyleReferences(const Node& node) {
   return references;
 }
 
+std::optional<double> ParseAspectRatio(std::string_view value) {
+  std::array<std::uint32_t, 2> parts{};
+  std::size_t position = 0;
+  for (std::uint32_t& part : parts) {
+    const std::size_t start = position;
+    while (position < value.size() && IsXmlSpace(value[position])) {
+      ++position;
+    }
+    if (&part != parts.data() && position == start) {
+      return std::nullopt;
+    }
+    const char* first = value.data() + position;
+    const char* last = value.data() + value.size();
+    const auto [end, error] = std::from_chars(first, last, part);
+    if (error != std::errc() || end == first || part == 0) {
+      return std::nullopt;
+    }
+    position += static_cast<std::size_t>(end - first);
+  }
+  while (position < value.size() && IsXmlSpace(value[position])) {
+    ++position;
+  }
+  if (position != value.size()) {
+    return std::nullopt;
+  }
+  return static_cast<double>(parts[0]) / static_cast<double>(parts[1]);
+}
+
+std::optional<double> RootAspectRatio(const Node& root) {
+  if (const auto display =
+          ParseAspectRatio(Attribute(root, "displayAspectRatio"));
+      display.has_value()) {
+    return display;
+  }
+  return ParseAspectRatio(Attribute(root, "aspectRatio"));
+}
+
 std::array<double, 2> ParseCellResolution(std::string_view value) {
   constexpr std::array kDefault{kDefaultCellColumns, kDefaultCellRows};
   std::array<std::uint64_t, 2> parts{};
@@ -3083,8 +3120,17 @@ absl::Status EmitParagraph(const Node& node, const Timing& timing,
   const bool region_hidden = layout.display_none == true;
   const bool region_writes_right_to_left =
       layout.writing_mode == "rltb" || layout.writing_mode == "rl";
-  const auto cue_origin =
-      origin.has_value() ? styles.ResolveOrigin(*origin) : area.origin;
+  const bool vertical =
+      layout.writing_mode.has_value() && IsVertical(*layout.writing_mode);
+  const bool region_authors_no_origin =
+      selected.declared != nullptr && !origin.has_value() &&
+      !area.style.origin.has_value() && !area.style.position.has_value();
+  std::optional<std::array<double, 2>> cue_origin = area.origin;
+  if (origin.has_value()) {
+    cue_origin = styles.ResolveOrigin(*origin);
+  } else if (region_authors_no_origin && !vertical) {
+    cue_origin = std::array{0.0, 0.0};
+  }
   layout.background.reset();
   const auto display_align = layout.display_align;
   MergeStyle(content_style, &layout);
@@ -3416,6 +3462,11 @@ absl::StatusOr<TtmlDocument> ParseTtml(std::string_view document,
                 {}, regions, true);
   if (!status.ok()) {
     return status;
+  }
+  if (const auto aspect = RootAspectRatio(*root); aspect.has_value()) {
+    for (player::BitmapCue& cue : result.bitmap_cues) {
+      cue.root_aspect_ratio = *aspect;
+    }
   }
   return result;
 }

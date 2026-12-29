@@ -5,8 +5,15 @@ import android.os.ParcelFileDescriptor
 import android.view.accessibility.CaptioningManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import cat.lux.LuxTextTrackMode
+import cat.lux.core.LuxPlayer
+import cat.lux.testing.LuxMediaServer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -30,6 +37,7 @@ private object CaptionNative {
 }
 
 private const val CALLBACK_TIMEOUT_SECONDS = 10L
+private const val PREPARE_TIMEOUT_MILLIS = 30_000L
 
 private val CAPTION_SETTINGS =
     listOf(
@@ -113,6 +121,39 @@ class LuxCaptionProbeTest {
                     "window=0,255,0,1;edge=4;",
                 CaptionNative.read(handle),
             )
+        }
+    }
+
+    @Test
+    fun initialCaptionSelectionFollowsTheSystemOnlyWhenRequested() {
+        val assets = instrumentation.context.assets
+        val files =
+            listOf(
+                "master.m3u8", "english.m3u8", "english.m4s", "spanish.m3u8",
+                "spanish.m4s", "video.m3u8", "video.m4s", "captions.m3u8", "captions.vtt",
+            ).associate { name -> "/$name" to assets.open(name).use { it.readBytes() } }
+
+        LuxMediaServer(files).use { server ->
+            fun initialMode(follow: Boolean): LuxTextTrackMode =
+                runBlocking {
+                    withTimeout(PREPARE_TIMEOUT_MILLIS) {
+                        withContext(Dispatchers.Main) {
+                            LuxPlayer().use { player ->
+                                player.setAppSetting("text.follow_system_preference", follow.toString())
+                                player.setAppSetting("text.auto_select", "preferred_language")
+                                player.setSetting("tracks.audio.preferred_languages", "en")
+                                player.prepare(server.url("/master.m3u8"))
+                                player.textTracks.single().mode
+                            }
+                        }
+                    }
+                }
+
+            put("accessibility_captioning_enabled", "1")
+            assertEquals(LuxTextTrackMode.Disabled, initialMode(follow = false))
+            assertEquals(LuxTextTrackMode.Showing, initialMode(follow = true))
+            put("accessibility_captioning_enabled", "0")
+            assertEquals(LuxTextTrackMode.Disabled, initialMode(follow = true))
         }
     }
 
