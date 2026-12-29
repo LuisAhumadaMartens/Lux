@@ -61,7 +61,7 @@ CI runs in three tiers. The [CI tiers](docs/process.md#branches-and-tiers) descr
    for native code a Linux GCC 15 debug build with the unit tests and a macOS debug build. The Apple and Android
    packaging workflows run for changes to their own paths. CodeQL analyses every pull request.
 2. **The promotion pull request from `staging` into `main`** runs the full matrix: clang-tidy, the platform
-   builds, Windows, libFuzzer, the C++ API reference, the licence inventories, the WebAssembly
+   builds, libFuzzer, the C++ API reference, the licence inventories, the WebAssembly
    suites, the Apple simulators, the Android packages and the browser conformance. Fix a failure on `staging`
    with an ordinary pull request; the promotion pull request reruns. Apply the `full-ci` label to a pull request
    into `staging` to run this tier early, for example for a dependency upgrade.

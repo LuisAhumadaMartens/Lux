@@ -10,7 +10,8 @@ import yaml
 from require_android_jobs import ALWAYS_JOBS as ANDROID_ALWAYS_JOBS, ANDROID_JOBS, EMULATOR_JOBS
 from require_apple_jobs import ALWAYS_JOBS, MACOS_JOBS
 from require_ci_jobs import (FOUNDATION_JOBS, FULL_JOBS, FULL_PATH_JOBS, PATH_JOBS,
-                             REDUCED_PULL_REQUEST_JOBS, SCHEDULED_PATH_JOBS)
+                             NIGHTLY_PATH_JOBS, REDUCED_PULL_REQUEST_JOBS,
+                             SCHEDULED_PATH_JOBS)
 
 
 WORKFLOWS = pathlib.Path(__file__).resolve().parents[2] / ".github/workflows"
@@ -129,7 +130,10 @@ class WorkflowTest(unittest.TestCase):
         conditions = dict.fromkeys(FOUNDATION_JOBS)
         conditions.update(dict.fromkeys(FULL_JOBS, full))
         for flags, prefix in ((PATH_JOBS, ""), (FULL_PATH_JOBS, full + " && "),
-                              (SCHEDULED_PATH_JOBS, "github.event_name != 'pull_request' && ")):
+                              (SCHEDULED_PATH_JOBS, "github.event_name != 'pull_request' && "),
+                              (NIGHTLY_PATH_JOBS,
+                               "(github.event_name == 'schedule' || "
+                               "github.event_name == 'workflow_dispatch') && ")):
             for flag, names in flags.items():
                 self.assertEqual(jobs["changes"]["outputs"][flag],
                                  f"${{{{ steps.classify.outputs.{flag} }}}}")
