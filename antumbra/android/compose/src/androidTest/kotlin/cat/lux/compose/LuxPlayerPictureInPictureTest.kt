@@ -7,7 +7,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -18,6 +21,7 @@ import cat.lux.core.LuxPlayer
 import cat.lux.core.LuxUi
 import cat.lux.core.LuxUiEffectListener
 import cat.lux.core.LuxUiHostEffect
+import cat.lux.settings.LuxSettings
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -73,6 +77,37 @@ class LuxPlayerPictureInPictureTest {
                 effects.map { it.kind to it.enabled },
             )
         }
+    }
+
+    @Test
+    fun theCaptionsStayInThePictureInPictureWindow() {
+        showWithCaptions()
+        compose.onNodeWithTag(CAPTIONS).assertExists()
+
+        pictureInPicture(true)
+
+        compose.onNodeWithTag(CAPTIONS).assertExists()
+        compose.onNodeWithTag("mute").assertDoesNotExist()
+
+        pictureInPicture(false)
+
+        compose.onAllNodesWithTag(CAPTIONS).assertCountEquals(1)
+        compose.onNodeWithTag("mute").assertExists()
+    }
+
+    @Test
+    fun theCaptionsLeaveThePictureInPictureWindowWhenMirroringIsOff() {
+        compose.runOnUiThread { player.setSetting(LuxSettings.UI_PIP_MIRROR_CAPTIONS, false) }
+        showWithCaptions()
+
+        pictureInPicture(true)
+
+        compose.onNodeWithTag(CAPTIONS).assertDoesNotExist()
+
+        pictureInPicture(false)
+
+        compose.onNodeWithTag(CAPTIONS).assertExists()
+        compose.runOnIdle { assertEquals(emptyList<LuxUiHostEffect>(), effects) }
     }
 
     @Test
@@ -156,6 +191,15 @@ class LuxPlayerPictureInPictureTest {
         compose.waitForIdle()
     }
 
+    private fun showWithCaptions() {
+        compose.setContent {
+            Box(modifier = Modifier.size(360.dp, 400.dp)) {
+                LuxPlayerView(ui, captions = { Box(Modifier.size(10.dp).testTag(CAPTIONS)) })
+            }
+        }
+        compose.waitForIdle()
+    }
+
     private fun pictureInPicture(active: Boolean, forwardBeforeSuper: Boolean? = null) {
         compose.runOnUiThread { dispatchPictureInPicture(active, forwardBeforeSuper) }
         compose.waitForIdle()
@@ -173,4 +217,8 @@ class LuxPlayerPictureInPictureTest {
     }
 
     private fun presentation(): LuxUiPresentation = compose.runOnIdle { ui.modes.value.presentation }
+
+    private companion object {
+        const val CAPTIONS = "captions"
+    }
 }
