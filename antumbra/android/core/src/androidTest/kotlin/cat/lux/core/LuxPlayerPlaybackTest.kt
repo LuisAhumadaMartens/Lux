@@ -85,7 +85,7 @@ class LuxPlayerPlaybackTest {
                 }
                 assertTrue("Playback did not finish", finished.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
                 onMain {
-                    assertNull(player.error?.detail, player.error)
+                    assertNull(player.error?.message, player.error)
                     assertTrue(player.ended)
                     assertEquals(VIDEO_SECONDS, player.duration, TOLERANCE_SECONDS)
                     assertEquals(VIDEO_SECONDS, player.currentTime, TOLERANCE_SECONDS)
