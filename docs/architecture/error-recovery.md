@@ -127,7 +127,9 @@ which fails over only when another source exists and otherwise keeps the stream 
 
 A fatal network result is `LUX-1003` (`MEDIA_ERR_NETWORK`), or `LUX-1002` when the last cause was `401` or `403`.
 When the fetcher reports corrupt media, such as an encrypted HLS segment that fails decryption, the terminal
-`MediaError.detail` keeps `LUX-3001`. A failure before metadata is available uses `MEDIA_ERR_SRC_NOT_SUPPORTED`.
+`MediaError.detail` keeps `LUX-3001`. A failure before metadata is available uses `MEDIA_ERR_SRC_NOT_SUPPORTED`,
+except when the first request for an HLS playlist or DASH MPD fails with an HTTP error status: that failure is
+`MEDIA_ERR_NETWORK`, and a `404` or `410` there is `LUX-1003` with `resource` set to `manifest`.
 The context holds the redacted `url`, the `http_status`, the number of `attempts` and the canonical `cause`.
 `ManifestLoadRecovery` applies the same classification to the manifest load: a `4xx` is fatal at once, and timeouts and
 `5xx` retry with the same backoff and then fail with the same error, with the manifest URL and status in its detail.

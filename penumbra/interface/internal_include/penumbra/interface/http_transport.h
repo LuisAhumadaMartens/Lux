@@ -1,14 +1,18 @@
 #ifndef PENUMBRA_INTERFACE_HTTP_TRANSPORT_H_
 #define PENUMBRA_INTERFACE_HTTP_TRANSPORT_H_
 
+#include <charconv>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <system_error>
 #include <vector>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/cord.h"
 #include "absl/time/time.h"
 #include "penumbra/interface/shared_bytes.h"
 
@@ -22,6 +26,33 @@ enum class TlsPostQuantumMode { kPrefer, kOff, kRequire };
 
 inline constexpr std::string_view kTlsPostQuantumRequiredPayload =
     "type.lux.cat/network/tls-post-quantum-required";
+
+inline constexpr std::string_view kHttpStatusPayload =
+    "type.lux.cat/network/http-status";
+
+inline absl::Status WithHttpStatus(absl::Status error, int status) {
+  if (!error.ok()) {
+    error.SetPayload(kHttpStatusPayload, absl::Cord(std::to_string(status)));
+  }
+  return error;
+}
+
+inline std::optional<int> HttpStatusOf(const absl::Status& error) {
+  const std::optional<absl::Cord> payload =
+      error.GetPayload(kHttpStatusPayload);
+  if (!payload.has_value()) {
+    return std::nullopt;
+  }
+  const std::string text(*payload);
+  int status = 0;
+  const char* const last = std::to_address(text.end());
+  const auto [end, code] =
+      std::from_chars(std::to_address(text.begin()), last, status);
+  if (code != std::errc() || end != last || status < 100 || status > 599) {
+    return std::nullopt;
+  }
+  return status;
+}
 
 struct HttpHeader {
   std::string name;
