@@ -1403,6 +1403,9 @@ std::optional<penumbra::TimeDelta> PlaybackStateMachine::LiveLatency() {
   }
   const LiveTimeline timeline = *live_;
   RefreshPosition();
+  if (timeline.clock_position.has_value() && config_.clock != nullptr) {
+    return EstimateLiveLatency(timeline);
+  }
   return pipeline::LiveLatency(timeline, position_);
 }
 
@@ -3233,14 +3236,17 @@ void PlaybackStateMachine::ApplyLiveCatchUpRate(double rate) {
   SyncPortRateOrFail();
 }
 
-std::int64_t PlaybackStateMachine::LiveLatencyMs(
+penumbra::TimeDelta PlaybackStateMachine::EstimateLiveLatency(
     const LiveTimeline& timeline) const {
   const penumbra::TimeDelta since_origin =
       penumbra::TimeDelta::FromMicroseconds(absl::ToInt64Microseconds(
           config_.clock->NowTicks() - live_catchup_.origin_seen_at));
-  return SmoothedLiveLatency(timeline, position_, since_origin)
-             .InMicroseconds() /
-         1000;
+  return SmoothedLiveLatency(timeline, position_, since_origin);
+}
+
+std::int64_t PlaybackStateMachine::LiveLatencyMs(
+    const LiveTimeline& timeline) const {
+  return EstimateLiveLatency(timeline).InMicroseconds() / 1000;
 }
 
 void PlaybackStateMachine::ReportTransportStatistics() {

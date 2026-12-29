@@ -81,7 +81,7 @@ keep their form and read the origin where they read the edge as a measure of now
 | Rule | With a clock position |
 |---|---|
 | Live position | The origin minus `target_latency`, never before `window_start` and never past `edge` |
-| `liveLatency` | The origin minus the playhead |
+| `liveLatency` | The same bounded estimate as the controller sample |
 | `targetLatency` | The origin minus the live position |
 | Controller sample | The origin plus the time since it last moved, capped at one edge step and at `edge` plus one step, minus the playhead |
 | At the live edge, the range without DVR, the recovery destinations | Unchanged, through the live position |
