@@ -1123,6 +1123,41 @@ TEST(InputTranslatorTest, CancelledTouchDoesNotActivateAControlOrSeek) {
   EXPECT_FALSE(Contains<umbra::ui::ScrubEnd>(scrubbed));
 }
 
+TEST(InputTranslatorTest, RemovingTheMouseCancelsOnlyItsOwnScrub) {
+  Layout layout;
+  ControlLayout seek;
+  seek.id = umbra::ui::ControlId::kSeekBar;
+  seek.hit = Rect{100.0F, 300.0F, 200.0F, 40.0F};
+  seek.track = Rect{100.0F, 318.0F, 200.0F, 4.0F};
+  seek.slider = true;
+  layout.controls = {seek};
+
+  InputTranslator translator;
+  SDL_Event button{};
+  button.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+  button.button.button = SDL_BUTTON_LEFT;
+  button.button.which = 1;
+  button.button.x = 150.0F;
+  button.button.y = 320.0F;
+  EXPECT_TRUE(Contains<umbra::ui::ScrubBegin>(
+      translator.Translate(button, layout, true)));
+
+  SDL_Event removed{};
+  removed.type = SDL_EVENT_MOUSE_REMOVED;
+  removed.mdevice.which = 2;
+  EXPECT_TRUE(translator.Translate(removed, layout, true).empty());
+  EXPECT_TRUE(translator.Dragging());
+
+  removed.mdevice.which = 1;
+  EXPECT_TRUE(Contains<umbra::ui::ScrubCancel>(
+      translator.Translate(removed, layout, true)));
+  EXPECT_FALSE(translator.Dragging());
+
+  button.button.which = 3;
+  EXPECT_TRUE(Contains<umbra::ui::ScrubBegin>(
+      translator.Translate(button, layout, true)));
+}
+
 TEST(StringsTest, PseudoLocalesAccentAndExpandButKeepPlaceholders) {
   const std::string accented = PseudoAccent("Error {code}");
   EXPECT_EQ(accented.front(), '[');

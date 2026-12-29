@@ -420,6 +420,11 @@ std::vector<Input> InputTranslator::Translate(
     case SDL_EVENT_MOUSE_WHEEL:
       OnWheel(EventAs<SDL_MouseWheelEvent>(event), layout, out);
       break;
+    case SDL_EVENT_MOUSE_REMOVED:
+      if (press_device_ != EventAs<SDL_MouseDeviceEvent>(event).which) {
+        break;
+      }
+      [[fallthrough]];
     case SDL_EVENT_WINDOW_FOCUS_LOST:
       interaction_.hover.reset();
       interaction_.menu_row.reset();
