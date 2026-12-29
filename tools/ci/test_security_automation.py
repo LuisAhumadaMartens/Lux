@@ -113,7 +113,9 @@ class CodeqlWorkflowTest(unittest.TestCase):
         self.assertLess(build, analyze)
         self.assertEqual(
             job["steps"][configure]["run"],
-            'cmake --preset debug -B "$LUX_CODEQL_BUILD_DIR" -DLUX_BUILD_UI=ON -DCMAKE_CXX_SCAN_FOR_MODULES=OFF')
+            'cmake --preset debug -B "$LUX_CODEQL_BUILD_DIR" '
+            '-DLUX_BUILD_UI=ON -DCMAKE_CXX_SCAN_FOR_MODULES=OFF '
+            '-DCMAKE_C_FLAGS_DEBUG=-g0 -DCMAKE_CXX_FLAGS_DEBUG=-g0')
         self.assertEqual(job["steps"][build]["run"],
                          'cmake --build "$LUX_CODEQL_BUILD_DIR"')
 
