@@ -1856,9 +1856,10 @@ jobs:
           LUX_ASSET_OFFLINE: "1"
         run: |
           ctest --preset debug --no-tests=error \
-            -R '^conformance\.(evidence\.|desktop_playback\.(frame-numbered-h264-mp4|stamped-h264-aac-ts|stamped-vp9-opus-webm)\.(file|http|https)$)' \
+            -R '^conformance\.(evidence\.|desktop_playback\.(hls-aes128-frame-comparison$|(frame-numbered-h264-mp4|stamped-h264-aac-ts|stamped-vp9-opus-webm)\.(file|http|https)$))' \
             --output-junit "$RUNNER_TEMP/reports/junit/evidence.xml"
           python3 tools/ci/check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/evidence.xml" \
+            conformance.desktop_playback.hls-aes128-frame-comparison \
             conformance.desktop_playback.stamped-h264-aac-ts.http \
             conformance.desktop_playback.stamped-h264-aac-ts.https \
             conformance.desktop_playback.stamped-vp9-opus-webm.http \
