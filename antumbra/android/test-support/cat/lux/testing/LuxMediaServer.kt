@@ -1,4 +1,4 @@
-package cat.lux.core
+package cat.lux.testing
 
 import java.io.BufferedReader
 import java.io.IOException
@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
-internal class LuxMediaServer(
+internal class LuxMediaServer @JvmOverloads constructor(
     private val files: Map<String, ByteArray>,
     private val stallFirstGetOf: String? = null,
 ) : AutoCloseable {

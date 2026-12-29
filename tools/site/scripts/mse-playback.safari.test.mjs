@@ -201,7 +201,7 @@ async function openSession() {
     }
   } catch (error) {
     await session?.end({ signal: AbortSignal.timeout(10000) }).catch(() => {});
-    if (firefoxRelease) {
+    if (firefoxRelease && driver) {
       stopFirefoxDriver(driver);
     } else {
       driver?.kill();

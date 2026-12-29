@@ -40,6 +40,7 @@ struct CodecSetup {
   std::string mime;
   int32_t width = 0;
   int32_t height = 0;
+  int32_t rotation_degrees = 0;
   std::vector<std::vector<uint8_t>> codec_specific_data;
 };
 
