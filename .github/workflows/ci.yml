@@ -1255,7 +1255,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends nasm autoconf autoconf-archive automake libtool libx11-dev libxext-dev libxrandr-dev libwayland-dev \
-            wayland-protocols libxkbcommon-dev libegl1-mesa-dev
+            wayland-protocols libxkbcommon-dev libegl1-mesa-dev mesa-vulkan-drivers libvulkan1 xvfb xauth
       - name: Bootstrap vcpkg
         run: ../vcpkg/bootstrap-vcpkg.sh -disableMetrics
       - name: Restore the vcpkg binary cache
@@ -1276,6 +1276,20 @@ jobs:
           name: shaders-regenerated
           path: src/build/debug/test/penumbra_desktop/shaders-regenerated
           if-no-files-found: warn
+      - name: Build the desktop renderer tests
+        run: cmake --build --preset debug --target penumbra_desktop_golden_test
+      - name: Check effect coordinates with lavapipe
+        env:
+          LUX_REQUIRE_GPU: "1"
+          SDL_GPU_DRIVER: vulkan
+        run: |
+          VK_DRIVER_FILES="$(dpkg -L mesa-vulkan-drivers | grep -E '/lvp_icd[^/]*[.]json$')"
+          test -f "$VK_DRIVER_FILES"
+          export VK_DRIVER_FILES
+          probe='penumbra_desktop_golden_test.Backends/AmbientEffectGoldenTest.EffectVIncreasesDownThePicture/SdlGpu'
+          report="$RUNNER_TEMP/effect-coordinates.xml"
+          xvfb-run -a ctest --preset debug -R 'AmbientEffectGoldenTest[.]EffectVIncreasesDownThePicture/SdlGpu$' --no-tests=error --output-junit "$report"
+          python3 tools/ci/check_required_ctest_results.py "$report" "$probe"
 
   parser-instructions:
     name: Gate parser instruction counts
