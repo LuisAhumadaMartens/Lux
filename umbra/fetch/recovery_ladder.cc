@@ -443,9 +443,10 @@ void RecoveryLadder::Handle(StreamKind kind, uint64_t epoch,
       break;
     case RecoveryAction::kFailover:
       if (classification.pathway_hold.has_value() && !pathway.empty()) {
-        pathways_.HoldUntil(
-            ExclusionKey(state, state.sources[state.current], classification),
-            Now() + *classification.pathway_hold);
+        const RedundantSource& source = state.sources[state.current];
+        const std::string key =
+            source.copy_id.empty() ? pathway : PairKey(source, state.rendition);
+        pathways_.HoldUntil(key, Now() + *classification.pathway_hold);
       }
       break;
   }
