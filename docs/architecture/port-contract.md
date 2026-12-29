@@ -18,7 +18,7 @@ installed header. The layering allowlist now checks the installed and internal d
 internal directory permits only standard headers, Abseil and Penumbra interface headers. Abseil links and
 internal include paths are build-only, never exported to installed consumers.
 
-`penumbra::kApiVersion` is **44**. Version 1 was the player, component and platform-hook contract. Version 2
+`penumbra::kApiVersion` is **45**. Version 1 was the player, component and platform-hook contract. Version 2
 (#84, #73, ADR-0026 and ADR-0027) replaced `ComponentFactory::CreateVideoDecoder` and `CreateAudioDecoder` with
 `GetDecoderCandidates` and `CreateDecoder`, added `PlayerConfig.decoder`, and added the HTTP transport and
 stream-provider interfaces below, whose new pure virtual methods on `Port` are source-incompatible.
@@ -83,6 +83,14 @@ content without a constant frame rate or no cadence within the limit returns it 
 `PlaybackSnapshot::sync` and the port log, and the next eligible timing restores display resample
 ([media clock](media-clock.md#display-resample)). The mode defaults to `kAudio` and the timing call reports no timing
 by default, so a port without measured display timing needs no code beyond following the wider structures.
+
+Version 45 (#2436, ADR-0036) adds `CapabilityRequest::source_track_id`. Umbra fills it with the identifier that the
+public audio and video track lists report for the track a request describes, when it filters the renditions of an
+adaptive presentation and when it checks the streams of a progressive file. It stays empty for a request that is not
+about a loaded track, such as `canPlayType` or the choice of an ad media file. The field does not change an answer. A
+port may use it to label what it learns about a track on the side, as the web port does with its
+[`decodingInfo` probes](web-output-selection.md#capability-probes-in-the-shipped-player). A port that does not needs
+no code beyond following the wider structure.
 
 ## Common call contract
 
@@ -526,7 +534,7 @@ grants. The port must pace grants to prevent duplicate multiplexed appends; Umbr
 |------|----------------------------------------|
 | `PlayerFactory::GetLimits` | Control; returns a snapshot, at least one max player and current API version. `truncation_guard` is unset unless every player of the port accepts `TruncateTrack`; when set it is finite and not negative. `playback_rates` has a finite minimum from 0 to 1, a finite maximum of at least 1 and a finite step that is not negative, where 0 means continuous; `SetPlaybackRate` accepts both bounds. A platform failure is non-OK, not a zero limit. |
 | `PlayerFactory::CreatePlayer` | Control; consumes valid distinct stream configs and retains non-null callbacks; returns exclusive player. No callbacks before return. Negotiated modes/version/ticket must be valid; unsupported codec/path, or a committed `output_mode` that cannot present every stream, gives `kUnimplemented`, instance exhaustion gives `kResourceExhausted`. Failed creation retains no callbacks. |
-| `CapabilityProvider::QueryDecoding` | Control; borrows MIME (including codec parameters), stream profile/level via RFC 6381 codec string, geometry/frame rate, bitrate, HDR format, key system and encryption scheme. Returns supported/smooth/power-efficient, every output mode that can present the stream, the preferred per-stream output mode and fragment support. Unknown support is false; a probe failure is non-OK. No allocation of player resources. |
+| `CapabilityProvider::QueryDecoding` | Control; borrows MIME (including codec parameters), stream profile/level via RFC 6381 codec string, geometry/frame rate, bitrate, HDR format, key system, encryption scheme and the source track identifier when the request describes a loaded track. Returns supported/smooth/power-efficient, every output mode that can present the stream, the preferred per-stream output mode and fragment support. Unknown support is false; a probe failure is non-OK. No allocation of player resources. |
 | `CapabilityProvider::CanChangeType` | Control; borrows old/new stream descriptions, including encryption and output; returns whether an in-place config-change write is supported. Does not modify either or perform the change. Probe errors are non-OK. |
 | `Player::WriteSamples` | Control; borrows a nonempty same-track span and retains accepted sample descriptors, never copies compressed bytes. Current ticket and one grant required. Validate track/encryption/config-change before consuming grant; errors follow the common contract. Release retained input when consumed, flushed or stopped. |
 | `Player::WriteFragment` | Control; borrows descriptor, retains its SharedBytes after acceptance. Fragment mode and participating requested track required; one selected-track grant is consumed. Reject malformed/unknown/ended tracks with `kInvalidArgument`. |

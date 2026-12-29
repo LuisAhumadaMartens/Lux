@@ -361,6 +361,9 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
         request.stream.type() == StreamType::kText) {
       return capability;
     }
+    if (!request.source_track_id.empty()) {
+      options_.output->ProbeDecoding(DescribeProbe(request));
+    }
     const CodecSupport canvas = options_.output->DeviceRequiresMse() ||
                                         !request.hdr_format.empty() ||
                                         IsHighDynamicRange(request.stream)
@@ -609,6 +612,30 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
           .time = snapshot->media_time,
           .rate = session->AwaitingFirstAudioDemand() ? 0.0 : session->rate};
     };
+  }
+
+  [[nodiscard]] static DecodingProbe DescribeProbe(
+      const CapabilityRequest& request) {
+    const StreamInfo& info = request.stream;
+    DecodingProbe probe;
+    probe.track_id = request.source_track_id;
+    probe.type = info.type();
+    probe.mime_type = Mp4MimeType(info);
+    probe.codec = WebCodecsCodecString(info).value_or(info.codec_string);
+    probe.bitrate = request.bitrate;
+    if (const auto* video = std::get_if<VideoInfo>(&info.format)) {
+      probe.width = video->coded_width;
+      probe.height = video->coded_height;
+      probe.frame_rate =
+          video->frame_rate.is_positive()
+              ? static_cast<double>(video->frame_rate.numerator()) /
+                    static_cast<double>(video->frame_rate.denominator())
+              : kNominalProbeFrameRate;
+    } else if (const auto* audio = std::get_if<AudioInfo>(&info.format)) {
+      probe.channels = audio->channel_count;
+      probe.sample_rate = audio->sample_rate;
+    }
+    return probe;
   }
 
   [[nodiscard]] bool MediaSourcePlays(const StreamInfo& info) const {

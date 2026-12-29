@@ -122,6 +122,7 @@ penumbra::CapabilityRequest MakeCapabilityRequest(
   penumbra::CapabilityRequest request;
   request.mime_type = MimeType(track);
   request.bitrate = track.bandwidth_bps.value_or(0);
+  request.source_track_id = track.id.Value();
   penumbra::VideoInfo video;
   if (const auto* format =
           std::get_if<manifest::VideoTrackFormat>(&track.format)) {
@@ -154,6 +155,7 @@ penumbra::CapabilityRequest MakeAudioCapabilityRequest(
     const manifest::Track& track, const codec::CodecDescription& codec) {
   penumbra::CapabilityRequest request;
   request.mime_type = "audio/mp4";
+  request.source_track_id = track.id.Value();
   penumbra::AudioInfo audio;
   if (const auto* format =
           std::get_if<manifest::AudioTrackFormat>(&track.format)) {

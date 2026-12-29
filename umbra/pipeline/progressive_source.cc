@@ -464,6 +464,7 @@ class ProgressiveSource::Impl final
     penumbra::CapabilityRequest request;
     request.stream = stream;
     request.mime_type = CapabilityMimeType(stream);
+    request.source_track_id = std::to_string(stream.track_id);
     const auto answer = capabilities_->QueryDecoding(request);
     return !answer.ok() || answer->supported;
   }

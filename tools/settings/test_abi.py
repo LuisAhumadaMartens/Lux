@@ -293,7 +293,8 @@ class AbiGeneratorTest(unittest.TestCase):
         bindings = json.loads(
             (ROOT / "web/bindings.json").read_text(encoding="utf-8"))
         self.assertEqual(names, bindings["events"][:len(names)])
-        self.assertEqual(bindings["events"][len(names):], ["outputcommitted"])
+        self.assertEqual(bindings["events"][len(names):],
+                         ["outputcommitted", "decodingprobeschange"])
 
     def test_reference_shows_the_detail_only_where_an_event_has_one(self):
         source = copy.deepcopy(self.source)

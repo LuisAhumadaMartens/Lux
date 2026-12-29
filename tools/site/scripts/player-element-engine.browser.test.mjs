@@ -2059,6 +2059,61 @@ test("the statistics overlay follows the engine's output path and reason", { ski
   }
 });
 
+test("the statistics overlay shows the decoding probes of the selected renditions", { skip: skipChromium }, async () => {
+  const { page, failures, close } = await openEngine({}, "/hls/master.m3u8");
+  let passed = false;
+  try {
+    const answer = /^(supported, (not )?smooth, (not )?power efficient|not supported)$/;
+    const rows = () => fixture(page, ({ element }) => [...element.shadowRoot.querySelectorAll("dt")]
+      .filter((term) => term.textContent.endsWith("decoding"))
+      .map((term) => [term.textContent, term.nextElementSibling.textContent]));
+    const showsRows = (labels) => page.waitForFunction((wanted) => {
+      const terms = [...globalThis.fixture.element.shadowRoot.querySelectorAll("dt")]
+        .map((term) => term.textContent)
+        .filter((text) => text.endsWith("decoding"));
+      return JSON.stringify(terms) === JSON.stringify(wanted);
+    }, labels, { timeout: 30000 });
+    const load = (source) => fixture(page, ({ element }, next) => {
+      element.setAttribute("src", new URL(next, location.href).href);
+    }, source);
+    const selected = () => fixture(page, ({ player }) => ({
+      path: player.committedOutput,
+      video: player.videoTracks.find((track) => track.selected) ?? null,
+      audio: player.audioTracks.find((track) => track.enabled) ?? null,
+      probes: player.decodingProbes,
+    }));
+
+    assert.equal(await page.evaluate(() => typeof navigator.mediaCapabilities?.decodingInfo), "function");
+    await fixture(page, ({ element }) => { element.statsVisible = true; });
+    await showsRows(["Video decoding", "Audio decoding"]);
+    const adaptive = await selected();
+    assert.equal(adaptive.path, "mse");
+    assert.deepEqual(adaptive.probes.map(({ type }) => type), ["video", "audio"]);
+    assert.equal(adaptive.probes[0].contentType, `video/mp4; codecs="${adaptive.video.codec}"`);
+    assert.equal(adaptive.probes[0].supported, true);
+    assert.equal(adaptive.probes[1].supported, true);
+    for (const [, text] of await rows()) {
+      assert.match(text, answer);
+    }
+    assert.match((await rows())[0][1], /^supported, /);
+
+    await load("/av1.mp4");
+    await showsRows(["Video decoding"]);
+    const progressive = await selected();
+    assert.equal(progressive.path, "mse");
+    assert.match(progressive.probes[0].contentType, /^video\/mp4; codecs="av01\./);
+    assert.equal(progressive.probes[0].supported, true);
+
+    await fixture(page, ({ player }) => { player.src = ""; });
+    await showsRows([]);
+    assert.deepEqual(await fixture(page, ({ player }) => player.decodingProbes), []);
+    assert.deepEqual(failures, []);
+    passed = true;
+  } finally {
+    await close(!passed);
+  }
+});
+
 test("a decode failure shows the error panel with the catalogue string", { skip: skipChromium }, async () => {
   const { context, page, failures } = await openEngine({}, "/vp8-vorbis.webm", () => {
     globalThis.VideoDecoder = undefined;

@@ -1619,6 +1619,8 @@ TEST_F(ProgressiveSeekResolutionTest,
     for (const penumbra::CapabilityRequest& request : capabilities->requests) {
       EXPECT_FALSE(request.stream.codec_string.empty());
       EXPECT_FALSE(request.encryption_scheme.has_value());
+      EXPECT_EQ(request.source_track_id,
+                std::to_string(request.stream.track_id));
       if (request.stream.type() == penumbra::StreamType::kVideo) {
         video = true;
         EXPECT_EQ(request.mime_type,

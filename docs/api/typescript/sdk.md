@@ -732,6 +732,31 @@ only Media Source Extensions may play it, `preferred` when the preferred path pl
 `only_path_that_plays` when the other path does not, and `committed` when the engine chose the path and none of those
 rules leads to it.
 
+## `LuxDecodingProbe`
+
+Answer of the browser's `MediaCapabilities.decodingInfo` for one stream of a selected track, on the output path the
+player committed to.
+
+## `LuxDecodingProbe.type`
+
+Whether the stream is `audio` or `video`.
+
+## `LuxDecodingProbe.contentType`
+
+MIME type with codec parameters that the browser was asked about.
+
+## `LuxDecodingProbe.supported`
+
+Whether the browser can play the stream on the committed output path.
+
+## `LuxDecodingProbe.smooth`
+
+Whether the browser expects to play the stream without dropping frames.
+
+## `LuxDecodingProbe.powerEfficient`
+
+Whether the browser expects to decode the stream power-efficiently.
+
 ## `LuxOutputCommittedDetail`
 
 Payload of the `outputcommitted` event.
@@ -743,6 +768,14 @@ Always `outputcommitted`.
 ## `LuxOutputCommittedDetail.path`
 
 Output path the player committed to for the loaded presentation.
+
+## `LuxDecodingProbesChangeDetail`
+
+Payload of the `decodingprobeschange` event.
+
+## `LuxDecodingProbesChangeDetail.type`
+
+Always `decodingprobeschange`.
 
 ## `LuxPlayerCreateOptions`
 
@@ -1023,6 +1056,11 @@ Event names accepted by the player and the payload type associated with each nam
 
 Raised once the player commits to an output path for the loaded presentation. The payload names the path.
 
+## `LuxPlayerEventMap.decodingprobeschange`
+
+Raised when the browser answers a decoding probe for a track of the loaded presentation, so `decodingProbes` may have
+changed.
+
 ## `LuxPlayer`
 
 Playback controller shaped like an HTML media element. Dispose the controller when the application finishes with it.
@@ -1038,6 +1076,12 @@ Output path the player committed to for the loaded presentation, or null before 
 ## `LuxPlayer.committedOutputReason`
 
 Rule behind `committedOutput`, or null before the player commits.
+
+## `LuxPlayer.decodingProbes`
+
+Answers of the browser's `MediaCapabilities.decodingInfo` for the selected video track and the enabled audio track of
+the loaded presentation, on the committed output path. The list is empty before the player commits, while a probe is
+pending, after a probe fails and in a browser without `decodingInfo`.
 
 ## `LuxPlayer.addEventListener`
 
