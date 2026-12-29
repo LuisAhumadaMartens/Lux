@@ -46,7 +46,8 @@ DrawRequest MakeDrawRequest(uint32_t frame, int32_t width, int32_t height,
                       .display_width = width,
                       .display_height = height,
                       .fit = fit,
-                      .fill = fill};
+                      .fill = fill,
+                      .rotation = VideoRotation::kNone};
   if (width <= 0 || height <= 0 || !sample_aspect_ratio.is_positive() ||
       sample_aspect_ratio.numerator() > kMaxSampleAspectTerm ||
       sample_aspect_ratio.denominator() > kMaxSampleAspectTerm) {
@@ -147,9 +148,21 @@ void CanvasVideoSink::Release() {
 }
 
 void CanvasVideoSink::SetVideoInfo(const VideoInfo& info) {
-  sample_aspect_ratio_ = info.sample_aspect_ratio.is_positive()
-                             ? info.sample_aspect_ratio
-                             : Rational::Of(1, 1);
+  video_info_ = info;
+}
+
+absl::Status CanvasVideoSink::DrawFrame(const DecodedVideoFrame& frame,
+                                        uint32_t id) {
+  const VideoInfo& info = frame.video_info ? *frame.video_info : video_info_;
+  const bool has_display_size =
+      info.display_width > 0 && info.display_height > 0;
+  DrawRequest request = MakeDrawRequest(
+      id, has_display_size ? info.display_width : frame.width,
+      has_display_size ? info.display_height : frame.height,
+      has_display_size ? Rational::Of(1, 1) : info.sample_aspect_ratio, fit_,
+      fill_);
+  request.rotation = info.rotation;
+  return driver_->Draw(request);
 }
 
 absl::Status CanvasVideoSink::RunFrame(MediaTime media_time) {
@@ -167,9 +180,10 @@ absl::Status CanvasVideoSink::RunFrame(MediaTime media_time) {
     return absl::InvalidArgumentError(
         "The canvas draws only frames named by the frame output");
   }
-  const absl::Status drawn =
-      driver_->Draw(MakeDrawRequest(handle->Frame(), due->width, due->height,
-                                    sample_aspect_ratio_, fit_, fill_));
+  if (!due->video_info.has_value()) {
+    due->video_info = video_info_;
+  }
+  const absl::Status drawn = DrawFrame(*due, handle->Frame());
   if (!drawn.ok()) {
     ++refused_frames_;
     frames_->OnFrameRefused(*due);
@@ -190,9 +204,7 @@ void CanvasVideoSink::RedrawHeldFrame() {
   if (handle == nullptr) {
     return;
   }
-  static_cast<void>(driver_->Draw(
-      MakeDrawRequest(handle->Frame(), on_screen_->width, on_screen_->height,
-                      sample_aspect_ratio_, fit_, fill_)));
+  static_cast<void>(DrawFrame(*on_screen_, handle->Frame()));
 }
 
 void CanvasVideoSink::SetDisplaySettings(const DisplaySettings& display) {

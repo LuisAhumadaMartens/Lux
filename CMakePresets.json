@@ -362,7 +362,7 @@
       "configurePreset": "tsan",
       "output": { "outputOnFailure": true },
       "execution": { "noTestsAction": "error" },
-      "filter": { "exclude": { "label": "^(quarantine|realtime|golden)$" } }
+      "filter": { "exclude": { "label": "^(quarantine|realtime)$" } }
     },
     {
       "name": "fuzz",

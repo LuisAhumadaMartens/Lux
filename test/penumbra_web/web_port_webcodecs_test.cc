@@ -281,12 +281,13 @@ class WebCodecsPortTest : public ::testing::Test {
   absl::StatusOr<std::unique_ptr<Player>> CreatePlayer(
       std::vector<StreamConfig> streams,
       std::optional<OutputMode> output_mode = std::nullopt,
-      bool allow_preroll = false) {
+      bool allow_preroll = false, AudioOutputSettings audio_output = {}) {
     PlayerConfig config;
     config.streams = std::move(streams);
     config.output_mode = output_mode;
     config.initial_ticket = kTicket;
     config.allow_preroll = allow_preroll;
+    config.audio_output = audio_output;
     absl::StatusOr<std::unique_ptr<Player>> result =
         absl::InternalError("the creation task did not run");
     Run([&] { result = port_->CreatePlayer(config, recorder_); });
@@ -358,7 +359,43 @@ TEST_F(WebCodecsPortTest, BuildsTheReferencePlayerForVp8AndVorbis) {
   ASSERT_TRUE(frame_output_->Audio()[0]->format.has_value());
   EXPECT_EQ(frame_output_->Audio()[0]->format->sample_rate, kSampleRate);
   EXPECT_EQ(frame_output_->Audio()[0]->format->channel_count, 2);
+  EXPECT_EQ(frame_output_->Audio()[0]->format->latency_hint,
+            AudioLatencyHint::kPlayback);
+  EXPECT_EQ(frame_output_->Audio()[0]->format->queue_ms, 200);
   EXPECT_THAT(recorder_->Errors(), IsEmpty());
+}
+
+TEST_F(WebCodecsPortTest, OpensTheAudioOutputWithThePlayerAudioSettings) {
+  auto player = CreatePlayer(
+      {Vp8Video(), VorbisAudio()}, std::nullopt, false,
+      {.latency_hint = AudioLatencyHint::kInteractive, .queue_ms = 80});
+  ASSERT_TRUE(player.ok()) << player.status();
+  ASSERT_EQ(frame_output_->Audio().size(), 1U);
+  ASSERT_TRUE(frame_output_->Audio()[0]->format.has_value());
+  EXPECT_EQ(frame_output_->Audio()[0]->format->latency_hint,
+            AudioLatencyHint::kInteractive);
+  EXPECT_EQ(frame_output_->Audio()[0]->format->queue_ms, 80);
+}
+
+TEST_F(WebCodecsPortTest, EachPlayerOpensTheAudioOutputWithItsOwnSettings) {
+  {
+    auto first = CreatePlayer(
+        {Vp8Video(), VorbisAudio()}, std::nullopt, false,
+        {.latency_hint = AudioLatencyHint::kBalanced, .queue_ms = 500});
+    ASSERT_TRUE(first.ok()) << first.status();
+    ASSERT_EQ(frame_output_->Audio().size(), 1U);
+    ASSERT_TRUE(frame_output_->Audio()[0]->format.has_value());
+    EXPECT_EQ(frame_output_->Audio()[0]->format->latency_hint,
+              AudioLatencyHint::kBalanced);
+    EXPECT_EQ(frame_output_->Audio()[0]->format->queue_ms, 500);
+  }
+  auto second = CreatePlayer({Vp8Video(), VorbisAudio()});
+  ASSERT_TRUE(second.ok()) << second.status();
+  ASSERT_EQ(frame_output_->Audio().size(), 2U);
+  ASSERT_TRUE(frame_output_->Audio()[1]->format.has_value());
+  EXPECT_EQ(frame_output_->Audio()[1]->format->latency_hint,
+            AudioLatencyHint::kPlayback);
+  EXPECT_EQ(frame_output_->Audio()[1]->format->queue_ms, 200);
 }
 
 TEST_F(WebCodecsPortTest, WebCodecsPreferenceBuildsTheReferencePlayerForH264) {

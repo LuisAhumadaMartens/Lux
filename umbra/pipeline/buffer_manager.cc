@@ -84,6 +84,12 @@ std::int64_t BufferManager::EffectiveForwardGoalMs() const {
   return config_.forward_goal_ms;
 }
 
+std::int64_t BufferManager::ResumeGoalMs() const {
+  return std::min(
+      EffectiveForwardGoalMs(),
+      std::max(config_.start_threshold_ms, config_.rebuffer_threshold_ms));
+}
+
 std::uint64_t BufferManager::BudgetFor(penumbra::StreamType type) const {
   const std::uint64_t configured = type == penumbra::StreamType::kAudio
                                        ? config_.audio_max_bytes

@@ -78,6 +78,24 @@ TEST(ArgumentsTest, FullscreenNeedsAWindow) {
   EXPECT_EQ(result.error, "--fullscreen cannot be combined with --headless");
 }
 
+TEST(ArgumentsTest, ParsesTheCapturePaths) {
+  const ParseResult result =
+      ParseArguments({"--headless", "--capture-pcm", "audio.pcm",
+                      "--capture-video-digests", "frames.txt", "movie.mkv"});
+  EXPECT_EQ(result.error, "");
+  EXPECT_EQ(result.options.pcm_capture_path, "audio.pcm");
+  EXPECT_EQ(result.options.video_digest_capture_path, "frames.txt");
+}
+
+TEST(ArgumentsTest, CapturesNeedAHeadlessRun) {
+  EXPECT_EQ(ParseArguments({"--capture-pcm", "audio.pcm", "movie.mkv"}).error,
+            "--capture-pcm requires --headless");
+  EXPECT_EQ(
+      ParseArguments({"--capture-video-digests", "frames.txt", "movie.mkv"})
+          .error,
+      "--capture-video-digests requires --headless");
+}
+
 TEST(ArgumentsTest, RejectsMissingSource) {
   const ParseResult result = ParseArguments({"--headless"});
   EXPECT_EQ(result.error, "a URL or path is required");

@@ -640,6 +640,32 @@ Whether playback pauses when the previous output device disappears; true by defa
 \fn constexpr bool penumbra::AudioSessionSettings::operator==(const AudioSessionSettings&, const AudioSessionSettings&)
 Compares every field.
 
+\enum penumbra::AudioLatencyHint
+Value of the setting `audio.output.latency_hint`: the latency category a port asks its audio device for.
+
+\var penumbra::AudioLatencyHint::kInteractive
+The lowest output latency the device offers, at the cost of more wake-ups.
+
+\var penumbra::AudioLatencyHint::kBalanced
+A balance of output latency against power use.
+
+\var penumbra::AudioLatencyHint::kPlayback
+Uninterrupted playback and low power use before output latency.
+
+\struct penumbra::AudioOutputSettings
+Resolved audio output settings that a player opens its audio output with. They are fixed for the life of the player;
+a port whose output takes neither value ignores them.
+
+\var AudioLatencyHint penumbra::AudioOutputSettings::latency_hint
+Latency category that the port asks the audio device for; AudioLatencyHint::kPlayback by default.
+
+\var int32_t penumbra::AudioOutputSettings::queue_ms
+Length in milliseconds of the queue of decoded audio that the port keeps ahead of the device, from
+`audio.output.queue_ms`; 200 by default. A port holds the value to the range its output supports.
+
+\fn constexpr bool penumbra::AudioOutputSettings::operator==(const AudioOutputSettings&, const AudioOutputSettings&)
+Compares every field.
+
 \struct penumbra::TimeRange
 A span of presentation time with a start and an end.
 
@@ -707,6 +733,9 @@ port accepts every value from 100 ms to 5 s, the range of the key, and refuses o
 \var AudioSessionSettings penumbra::PlayerConfig::audio_session
 Resolved audio session settings when the player is created. Later changes to the two live fields arrive through
 `PlaybackControl::SetAudioSessionSettings`.
+
+\var AudioOutputSettings penumbra::PlayerConfig::audio_output
+Resolved audio output settings when the player is created. They do not change on an open player.
 
 \var bool penumbra::PlayerConfig::allow_preroll
 Whether Umbra may request decoded samples before playback becomes active.

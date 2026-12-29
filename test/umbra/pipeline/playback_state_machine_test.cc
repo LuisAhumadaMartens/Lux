@@ -47,6 +47,7 @@
 #include "umbra/pipeline/memory_profile.h"
 #include "umbra/pipeline/picture_info.h"
 #include "umbra/pipeline/playback_state.h"
+#include "umbra/pipeline/sample_ledger.h"
 #include "umbra/pipeline/sample_rendition.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/pipeline/sample_store.h"
@@ -1277,6 +1278,29 @@ TEST_F(MachineTest, EncryptedSamplesAreDecryptedBeforeTheyReachThePort) {
   EXPECT_FALSE(machine_->GetError().has_value());
 }
 
+TEST_F(MachineTest, DecryptedCopiesStayInTheLedgerUntilThePortReleasesThem) {
+  Create();
+  Load();
+  source_->ledger = std::make_shared<SampleLedger>();
+  source_->Hold();
+  Open();
+  Do([this] {
+    machine_->SetSampleDecryptor([](penumbra::EncodedSample& sample) {
+      sample.data = penumbra::SharedBytes::Adopt({9, 9});
+      sample.encryption.reset();
+      return absl::OkStatus();
+    });
+    std::vector<penumbra::EncodedSample> samples;
+    samples.push_back(EncryptedVideoSample(0, 1));
+    source_->sink->OnSamples(source_->seek_ticket, kVideoTrack,
+                             std::move(samples));
+  });
+  Grant(kVideoTrack, 3);
+  EXPECT_EQ(source_->ledger->Bytes(penumbra::StreamType::kVideo), 2U);
+  Do([this] { static_cast<void>(Fake()->TakeSamples()); });
+  EXPECT_EQ(source_->ledger->Bytes(penumbra::StreamType::kVideo), 0U);
+}
+
 TEST_F(MachineTest, ALoadStaysProtectedFromItsFirstEncryptedSample) {
   Create();
   Load();
@@ -1714,6 +1738,28 @@ TEST_F(MachineTest, ThePlayerIsCreatedWithTheAudioSessionSettings) {
   EXPECT_FALSE(Fake()->Config().audio_session.resume_after_interruption);
   EXPECT_FALSE(Fake()->Config().audio_session.pause_on_route_loss);
   EXPECT_TRUE(Fake()->AudioSessionUpdates().empty());
+}
+
+TEST_F(MachineTest, ThePlayerIsCreatedWithTheDefaultAudioOutputSettings) {
+  ToReady();
+  EXPECT_EQ(Fake()->Config().audio_output, penumbra::AudioOutputSettings{});
+  EXPECT_EQ(Fake()->Config().audio_output.latency_hint,
+            penumbra::AudioLatencyHint::kPlayback);
+  EXPECT_EQ(Fake()->Config().audio_output.queue_ms, 200);
+}
+
+TEST_F(MachineTest, ThePlayerIsCreatedWithTheAudioOutputSettings) {
+  Create();
+  Do([this] {
+    machine_->SetAudioOutputSettings(
+        {.latency_hint = penumbra::AudioLatencyHint::kInteractive,
+         .queue_ms = 80});
+  });
+  Load();
+  Open();
+  EXPECT_EQ(Fake()->Config().audio_output.latency_hint,
+            penumbra::AudioLatencyHint::kInteractive);
+  EXPECT_EQ(Fake()->Config().audio_output.queue_ms, 80);
 }
 
 TEST_F(MachineTest, ThePlayerIsCreatedWithTheEnqueueAhead) {
@@ -2665,6 +2711,20 @@ TEST_F(MachineTest, LoopRestartsInsteadOfEnding) {
   EXPECT_FALSE(machine_->IsPaused());
   EXPECT_EQ(machine_->GetState(), S::kSeeking);
   EXPECT_EQ(Fake()->Seeks().back(), MediaTime::Zero());
+}
+
+TEST_F(MachineTest, AnExhaustedSourceLedgerEvictsTheBackBuffer) {
+  config_.buffer.video_max_bytes = 4096;
+  ToBuffered();
+  source_->ledger = std::make_shared<SampleLedger>();
+  const penumbra::SharedBytes held = source_->ledger->Charge(
+      penumbra::StreamType::kVideo,
+      penumbra::SharedBytes::Adopt(std::vector<uint8_t>(4096)));
+  SetMediaTime(700);
+  Tick();
+  Seek(200);
+  EXPECT_EQ(source_->seeks,
+            (std::vector<MediaTime>{MediaTime::FromMilliseconds(200)}));
 }
 
 TEST_F(MachineTest, SeekBackwardInsideTheBackBufferNeedsNoSourceSeek) {
