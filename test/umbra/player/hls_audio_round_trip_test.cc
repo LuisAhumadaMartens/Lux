@@ -505,6 +505,8 @@ TEST_F(HlsAudioRoundTripTest,
                 worst_media_us,
                 (frame->presentation_time - *last_frame).InMicroseconds());
             worst_wall = std::max(worst_wall, wall - last_wall);
+          } else {
+            EXPECT_LE(frame->presentation_time.InMicroseconds(), 500'000);
           }
           last_frame = frame->presentation_time;
           last_wall = wall;
