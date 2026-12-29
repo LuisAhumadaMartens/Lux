@@ -113,7 +113,9 @@ class CodeqlWorkflowTest(unittest.TestCase):
         self.assertLess(build, analyze)
         self.assertEqual(
             job["steps"][configure]["run"],
-            'cmake --preset debug -B "$LUX_CODEQL_BUILD_DIR" -DLUX_BUILD_UI=ON -DCMAKE_CXX_SCAN_FOR_MODULES=OFF')
+            'cmake --preset debug -B "$LUX_CODEQL_BUILD_DIR" '
+            '-DLUX_BUILD_UI=ON -DCMAKE_CXX_SCAN_FOR_MODULES=OFF '
+            '-DCMAKE_C_FLAGS_DEBUG=-g0 -DCMAKE_CXX_FLAGS_DEBUG=-g0')
         self.assertEqual(job["steps"][build]["run"],
                          'cmake --build "$LUX_CODEQL_BUILD_DIR"')
 
@@ -227,12 +229,9 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
                                  "${{ github.event_name == 'pull_request' }}")
                 self.assertEqual(triggers["push"]["branches"], ["main"])
 
-    def test_dependency_scan_ignores_unrelated_workflow_edits(self):
+    def test_dependency_scan_runs_only_on_a_schedule_or_on_demand(self):
         triggers = load(".github/workflows/dependency-scan.yml")["on"]
-        for event in ("pull_request", "push"):
-            with self.subTest(event=event):
-                self.assertNotIn(".github/workflows/**", triggers[event]["paths"])
-                self.assertIn(".github/workflows/dependency-scan.yml", triggers[event]["paths"])
+        self.assertEqual(set(triggers), {"schedule", "workflow_dispatch"})
         self.assertTrue(triggers["schedule"])
 
     def test_checkout_refs_never_come_from_step_outputs_or_pull_request_heads(self):
@@ -328,9 +327,9 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
             ("ci.yml", "deploy"), ("pages-deploy.yml", "deploy"),
             ("codeql.yml", "scripts"), ("codeql.yml", "cxx"), ("codeql.yml", "cxx-pull-request"),
             ("fuzz-continuous.yml", "report"), ("scorecard.yml", "analysis"),
-            ("cancel-closed-pr.yml", "cancel"), ("ci.yml", "duplicate-schedule"),
+            ("cancel-closed-pr.yml", "cancel"),
             ("codeql.yml", "duplicate-schedule"), ("apple.yml", "duplicate-schedule"), ("android.yml", "duplicate-schedule"),
-            ("release-themes.yml", "publish"), HEALTH_JOB,
+            ("release-themes.yml", "publish"), ("release-checks.yml", "dispatch"), HEALTH_JOB,
         }
         token_jobs = {
             HEALTH_JOB: "github.ref == 'refs/heads/main'",
@@ -351,11 +350,11 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
                 "always() && github.event_name == 'schedule' && "
                 "needs.fuzz.outputs.findings == 'true'",
             ("cancel-closed-pr.yml", "cancel"): "github.event.action == 'closed'",
-            ("ci.yml", "duplicate-schedule"): "github.event_name == 'schedule'",
             ("codeql.yml", "duplicate-schedule"): "github.event_name == 'schedule'",
             ("apple.yml", "duplicate-schedule"): "github.event_name == 'schedule'",
             ("android.yml", "duplicate-schedule"): "github.event_name == 'schedule'",
             ("release-themes.yml", "publish"): "github.event_name == 'release'",
+            ("release-checks.yml", "dispatch"): "github.ref == 'refs/heads/main'",
         }
         secret_jobs = {
             ("ci.yml", "coverage"):
@@ -400,8 +399,7 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
 
 
 CORPUS_SAVE = ("fuzz-continuous.yml", "Save the grown corpus")
-CORPUS_CONDITION = ("always() && steps.plan.outputs.mode == 'batch' && "
-                    "github.ref == 'refs/heads/main'")
+CORPUS_CONDITION = "always() && github.ref == 'refs/heads/main'"
 
 
 def load_manifest_baseline():

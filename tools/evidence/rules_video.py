@@ -286,6 +286,21 @@ def _target_painted_before_seeked(video, seek, frames, first):
     return None
 
 
+def _native_target_before_seeked(video, seek, frames):
+    target = seek.get("target_us")
+    if seek.get("mode") != ACCURATE or target is None:
+        return []
+    painted = [frame for frame in _presented_after(frames, seek.ticket, seek.time)
+               if not frame.was_dropped]
+    if not painted:
+        return []
+    first = painted[0]
+    if (first.stamp is None
+            or first.index != _expected_index(video, first.stream, target)):
+        return []
+    return painted
+
+
 def first_frame_after_seek(log, expectation):
     seeks = sorted(log.of_kind("seek"), key=lambda record: record.time)
     if not seeks:
@@ -312,12 +327,18 @@ def first_frame_after_seek(log, expectation):
             counted = _presented_after(frames, seek.ticket, None)
         elif seeked[seek.line] is None:
             counted = []
+        elif log.header.get("producer") == "umbra" and seek.get("mode") == FAST:
+            counted = [frame for frame in _presented_after(
+                frames, seek.ticket, seek.time) if not frame.was_dropped]
         else:
             counted = _presented_after(frames, seek.ticket, seeked[seek.line])
-            old = _old_frames(frames, seek, counted,
-                              expectation.allow.old_frames_after_seeked)
-            counted = counted[old:]
-            skipped += old
+            if counted:
+                old = _old_frames(frames, seek, counted,
+                                  expectation.allow.old_frames_after_seeked)
+                counted = counted[old:]
+                skipped += old
+            elif log.header.get("producer") == "umbra":
+                counted = _native_target_before_seeked(video, seek, frames)
         first = counted[0] if counted else None
         if first is None:
             if position == len(seeks) - 1:

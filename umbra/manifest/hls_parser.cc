@@ -24,6 +24,7 @@
 #include "absl/strings/match.h"
 #include "absl/strings/numbers.h"
 #include "absl/strings/str_cat.h"
+#include "absl/strings/str_join.h"
 #include "absl/time/time.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/rational.h"
@@ -184,6 +185,20 @@ std::string_view Trim(std::string_view value) {
     value.remove_suffix(1);
   }
   return value;
+}
+
+std::vector<std::string> SplitCharacteristics(std::string_view list) {
+  std::vector<std::string> values;
+  std::size_t begin = 0;
+  while (begin <= list.size()) {
+    const std::size_t end = std::min(list.find(',', begin), list.size());
+    const std::string_view value = Trim(list.substr(begin, end - begin));
+    if (!value.empty()) {
+      values.emplace_back(value);
+    }
+    begin = end + 1;
+  }
+  return values;
 }
 
 absl::Status Failure(std::size_t line, std::string_view tag,
@@ -709,20 +724,8 @@ class HlsParser {
       record.is_default = IsYes(*parsed, "DEFAULT");
       record.autoselect = IsYes(*parsed, "AUTOSELECT");
       record.forced = IsYes(*parsed, "FORCED");
-      const auto characteristics = Get(*parsed, "CHARACTERISTICS");
-      if (characteristics) {
-        std::size_t begin = 0;
-        while (begin < characteristics->size()) {
-          const std::size_t end = characteristics->find(',', begin);
-          record.characteristics.push_back(characteristics->substr(
-              begin,
-              end == std::string::npos ? std::string::npos : end - begin));
-          if (end == std::string::npos) {
-            break;
-          }
-          begin = end + 1;
-        }
-      }
+      record.characteristics =
+          SplitCharacteristics(Get(*parsed, "CHARACTERISTICS").value_or(""));
       hls_.renditions.push_back(std::move(record));
       has_hls_metadata_ = true;
     }
@@ -2241,13 +2244,14 @@ class HlsParser {
   void AddRenditionSet(Period& period, const PlaylistRendition& rendition,
                        RenditionType kind, std::string_view group,
                        std::string_view name) {
+    std::vector<std::string> characteristics = SplitCharacteristics(
+        Get(rendition.attributes, "CHARACTERISTICS").value_or(""));
     HlsRenditionKey const key{
         .type = kind,
         .group_id = std::string(group),
         .name = std::string(name),
         .language = Get(rendition.attributes, "LANGUAGE").value_or(""),
-        .characteristics =
-            Get(rendition.attributes, "CHARACTERISTICS").value_or("")};
+        .characteristics = absl::StrJoin(characteristics, ",")};
     SwitchingSet set;
     set.id = HlsRenditionSwitchingSetId(key);
     set.type = kind == RenditionType::kAudio ? penumbra::StreamType::kAudio
@@ -2257,15 +2261,13 @@ class HlsParser {
     set.is_default = IsYes(rendition.attributes, "DEFAULT");
     set.autoselect = IsYes(rendition.attributes, "AUTOSELECT");
     set.forced = IsYes(rendition.attributes, "FORCED");
-    const std::string characteristics =
-        Get(rendition.attributes, "CHARACTERISTICS").value_or("");
     AddRoles(set, characteristics);
     const auto channel_value = Get(rendition.attributes, "CHANNELS");
     if (!SetChannels(set, channel_value)) {
       return;
     }
-    Track track = BuildRenditionTrack(key, rendition, set.type, characteristics,
-                                      channel_value);
+    Track track = BuildRenditionTrack(
+        key, rendition, set.type, std::move(characteristics), channel_value);
     const auto uri = Get(rendition.attributes, "URI");
     if (uri) {
       const auto expanded = Expand(*uri, variables_);
@@ -2317,22 +2319,13 @@ class HlsParser {
     *existing = Freeze(std::move(combined));
   }
 
-  static void AddRoles(SwitchingSet& set, std::string_view characteristics) {
-    std::size_t begin = 0;
-    while (begin < characteristics.size()) {
-      const std::size_t end = characteristics.find(',', begin);
-      const std::string_view value = characteristics.substr(
-          begin,
-          end == std::string_view::npos ? std::string_view::npos : end - begin);
+  static void AddRoles(SwitchingSet& set,
+                       std::span<const std::string> characteristics) {
+    for (const std::string& value : characteristics) {
       const Role role = RoleForCharacteristic(value);
-      if (!value.empty() &&
-          std::ranges::find(set.roles, role) == set.roles.end()) {
+      if (std::ranges::find(set.roles, role) == set.roles.end()) {
         set.roles.push_back(role);
       }
-      if (end == std::string_view::npos) {
-        return;
-      }
-      begin = end + 1;
     }
   }
 
@@ -2356,7 +2349,7 @@ class HlsParser {
 
   static Track BuildRenditionTrack(
       const HlsRenditionKey& key, const PlaylistRendition& rendition,
-      penumbra::StreamType type, std::string_view characteristics,
+      penumbra::StreamType type, std::vector<std::string> characteristics,
       const std::optional<std::string>& channel_value) {
     Track track;
     track.id = HlsRenditionTrackId(key);
@@ -2370,17 +2363,7 @@ class HlsParser {
     extension->associated_language =
         Get(rendition.attributes, "ASSOC-LANGUAGE");
     extension->in_stream_id = Get(rendition.attributes, "INSTREAM-ID");
-    std::size_t begin = 0;
-    while (begin < characteristics.size()) {
-      const std::size_t end = characteristics.find(',', begin);
-      extension->characteristics.emplace_back(characteristics.substr(
-          begin, end == std::string_view::npos ? std::string_view::npos
-                                               : end - begin));
-      if (end == std::string_view::npos) {
-        break;
-      }
-      begin = end + 1;
-    }
+    extension->characteristics = std::move(characteristics);
     if (channel_value) {
       extension->channels.push_back(*channel_value);
     }
@@ -2807,6 +2790,20 @@ absl::Status SetHlsPresentationTypeFromMediaPlaylists(
     master.live = LiveInfo{};
   }
   return absl::OkStatus();
+}
+
+absl::StatusOr<std::shared_ptr<const SegmentIndex>> ParseHlsMediaPlaylistIndex(
+    std::string_view input, std::string_view url) {
+  auto playlist = ParseHlsMediaPlaylist(input, {.base_uri = std::string(url),
+                                                .query_parameters = {},
+                                                .imported_variables = {},
+                                                .strict = false,
+                                                .interstitial_asset = false,
+                                                .warning_sink = {}});
+  if (!playlist.ok()) {
+    return playlist.status();
+  }
+  return std::move(playlist->index);
 }
 
 }

@@ -43,7 +43,9 @@
 #include "umbra/demux/fallback_policy.h"
 #include "umbra/fetch/backoff.h"
 #include "umbra/fetch/error_classifier.h"
+#include "umbra/manifest/dash_live.h"
 #include "umbra/manifest/dash_mpd_parser.h"
+#include "umbra/manifest/hls_live.h"
 #include "umbra/manifest/hls_parser.h"
 #include "umbra/manifest/ids.h"
 #include "umbra/manifest/presentation.h"
@@ -210,6 +212,9 @@ class RoutedSource final : public pipeline::SampleSource {
       int32_t height) override {
     return impl_->VideoReplacementBelow(height);
   }
+  void OnOutputConditionsChanged() override {
+    impl_->OnOutputConditionsChanged();
+  }
   [[nodiscard]] std::string SelectedAudioTrackId() const override {
     return impl_->SelectedAudioTrackId();
   }
@@ -231,6 +236,11 @@ class RoutedSource final : public pipeline::SampleSource {
       penumbra::MediaTime position, pipeline::SeekMode mode,
       pipeline::FastSeekSnap snap) const override {
     return impl_->ResolveSeek(position, mode, snap);
+  }
+  [[nodiscard]] std::optional<penumbra::MediaTime> LiveResyncPoint(
+      penumbra::MediaTime position,
+      penumbra::MediaTime latest_key_frame) const override {
+    return impl_->LiveResyncPoint(position, latest_key_frame);
   }
   [[nodiscard]] bool ScansForAccessPoints() const override {
     return impl_->ScansForAccessPoints();
@@ -1215,6 +1225,9 @@ class RoutedSource final : public pipeline::SampleSource {
         return;
       }
       pipeline::AdaptiveSourceConfig config;
+      config.parse_playlist_index = manifest::ParseHlsMediaPlaylistIndex;
+      config.create_hls_refresher = manifest::HlsMediaPlaylistRefresher::Create;
+      config.create_dash_refresher = manifest::CreateDashMpdRefresher;
       const std::string response_url = data_source_->Info().final_url;
       AddManifestTextTracks(
           *presentation, presentation->hls.has_value() && !response_url.empty()
@@ -1801,6 +1814,12 @@ class RoutedSource final : public pipeline::SampleSource {
                                 : active_->VideoReplacementBelow(height);
     }
 
+    void OnOutputConditionsChanged() const {
+      if (active_ != nullptr) {
+        active_->OnOutputConditionsChanged();
+      }
+    }
+
     std::string SelectedAudioTrackId() const {
       return active_ == nullptr ? std::string{}
                                 : active_->SelectedAudioTrackId();
@@ -1832,6 +1851,14 @@ class RoutedSource final : public pipeline::SampleSource {
         return active_->ResolveSeek(position, mode, snap);
       }
       return {.presentation_time = position, .decode_time = position};
+    }
+
+    std::optional<penumbra::MediaTime> LiveResyncPoint(
+        penumbra::MediaTime position,
+        penumbra::MediaTime latest_key_frame) const {
+      return active_ == nullptr
+                 ? std::nullopt
+                 : active_->LiveResyncPoint(position, latest_key_frame);
     }
 
     bool ScansForAccessPoints() const {

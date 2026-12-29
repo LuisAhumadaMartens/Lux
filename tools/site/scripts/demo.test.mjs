@@ -506,8 +506,11 @@ test("checkPresets validates the list before it touches the network", async () =
 
 test("bundled calibration presets resolve beside the demo and need no same-origin CORS header", async () => {
   const demo = new URL("https://preview.example/subtree/demo/");
-  for (const [id, name] of [["av-markers", "index"], ["av-markers-switch", "switch"]]) {
+  for (const [id, name] of [
+    ["av-markers", "index"], ["av-markers-ts", "ts/index"], ["av-markers-switch", "switch"],
+  ]) {
     const preset = findPreset(presets, id);
+    assert.equal(preset.outputPath, "mse");
     const result = await checkPreset(preset, {
       demo, origin: demo.origin, fetchFunction: async (href) => {
         assert.equal(href, `${demo.href}media/av-markers/${name}.m3u8`);

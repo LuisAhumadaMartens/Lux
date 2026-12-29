@@ -56,17 +56,8 @@ class Style {
   }
 }
 
-class Frame extends EventTarget {
+class Dialog extends EventTarget {
   open = false;
-  attributes = new Map();
-
-  setAttribute(name, value) {
-    this.attributes.set(name, value);
-  }
-
-  removeAttribute(name) {
-    this.attributes.delete(name);
-  }
 
   showModal() {
     if (this.open) {
@@ -157,8 +148,9 @@ function setup({ prefixed = false, settings = {}, doc = {}, orientation = {}, po
   const host = new EventTarget();
   host.isConnected = true;
   host.getBoundingClientRect = () => ({ width: 640, height: 360 });
-  const frame = new Frame();
-  frame.getBoundingClientRect = () => ({ width: 1024, height: 768 });
+  const dialog = new Dialog();
+  const layouts = [];
+  dialog.getBoundingClientRect = () => ({ width: 1024, height: 768 });
   const video = new Video();
   const style = new Style();
   const document = Object.assign(new EventTarget(), {
@@ -240,8 +232,8 @@ function setup({ prefixed = false, settings = {}, doc = {}, orientation = {}, po
   const hints = [];
   const controller = new PresentationController({
     host,
-    frame,
-    frameLabelledBy: "root",
+    dialog,
+    setPseudoLayout: (active) => layouts.push(active),
     video,
     canvas,
     setting: (key) => settings[key],
@@ -269,7 +261,7 @@ function setup({ prefixed = false, settings = {}, doc = {}, orientation = {}, po
     ad = active;
     controller.updateAdBreak();
   };
-  return { controller, host, frame, video, style, document, win, windows, locks, handlers, queries, reports, events, intents, hints, flush, timers, setAd };
+  return { controller, host, dialog, layouts, video, style, document, win, windows, locks, handlers, queries, reports, events, intents, hints, flush, timers, setAd };
 }
 
 test("element fullscreen is reported, resized once and left through the document", async () => {
@@ -307,11 +299,8 @@ test("pseudo-fullscreen locks scrolling, opens the frame as a dialog and restore
   t.controller.attach();
   await t.controller.enterFullscreen();
   t.flush();
-  assert.equal(t.frame.open, true);
-  assert.equal(t.frame.attributes.get("data-fullscreen"), "pseudo");
-  assert.equal(t.frame.attributes.get("role"), "dialog");
-  assert.equal(t.frame.attributes.get("aria-modal"), "true");
-  assert.equal(t.frame.attributes.get("aria-labelledby"), "root");
+  assert.equal(t.dialog.open, true);
+  assert.deepEqual(t.layouts, [true]);
   assert.equal(t.style.getPropertyValue("overflow-y"), "hidden");
   assert.equal(t.style.getPropertyValue("overscroll-behavior-x"), "none");
   assert.equal(t.controller.fullscreenMode, "pseudo");
@@ -320,10 +309,8 @@ test("pseudo-fullscreen locks scrolling, opens the frame as a dialog and restore
   await t.controller.exitFullscreen();
   await Promise.resolve();
   t.flush();
-  assert.equal(t.frame.open, false);
-  assert.equal(t.frame.attributes.has("data-fullscreen"), false);
-  assert.equal(t.frame.attributes.get("role"), "presentation");
-  assert.equal(t.frame.attributes.has("aria-labelledby"), false);
+  assert.equal(t.dialog.open, false);
+  assert.deepEqual(t.layouts, [true, false]);
   assert.equal(t.style.getPropertyValue("overflow-y"), "scroll");
   assert.equal(t.style.getPropertyPriority("overflow-y"), "important");
   assert.equal(t.style.getPropertyValue("overscroll-behavior-x"), "contain");
@@ -333,11 +320,29 @@ test("pseudo-fullscreen locks scrolling, opens the frame as a dialog and restore
   assert.equal(t.controller.fullscreen, false);
 });
 
+test("a fullscreen request during focus restoration preserves the scroll state", async () => {
+  const t = setup({ settings: { "ui.fullscreen.mode": "pseudo" } });
+  t.style.setProperty("overflow-y", "scroll");
+  t.controller.attach();
+  await t.controller.enterFullscreen();
+  const close = t.dialog.close.bind(t.dialog);
+  let focusRequest;
+  t.dialog.close = () => {
+    close();
+    focusRequest = t.controller.enterFullscreen();
+  };
+  await t.controller.exitFullscreen();
+  await focusRequest;
+  assert.equal(t.dialog.open, false);
+  assert.equal(t.style.getPropertyValue("overflow-y"), "scroll");
+  assert.deepEqual(t.reports, ["fullscreen", "inline"]);
+});
+
 test("the browser closing the dialog with Escape reports the page as inline", async () => {
   const t = setup({ settings: { "ui.fullscreen.mode": "pseudo" } });
   t.controller.attach();
   await t.controller.enterFullscreen();
-  t.frame.close();
+  t.dialog.close();
   await Promise.resolve();
   t.flush();
   assert.equal(t.style.declarations.size, 0);
@@ -346,19 +351,20 @@ test("the browser closing the dialog with Escape reports the page as inline", as
 
 test("a dialog that cannot open restores the page and rejects", async () => {
   const t = setup({ settings: { "ui.fullscreen.mode": "pseudo" } });
-  t.frame.showModal = () => {
+  t.dialog.showModal = () => {
     throw new DOMException("detached", "InvalidStateError");
   };
   t.style.setProperty("overflow-x", "auto");
   t.controller.attach();
   await assert.rejects(t.controller.enterFullscreen(), { name: "InvalidStateError" });
+  assert.deepEqual(t.layouts, [true, false]);
   assert.equal(t.style.getPropertyValue("overflow-x"), "auto");
   assert.equal(t.controller.fullscreen, false);
 });
 
 test("a request with no available mode rejects", async () => {
   const t = setup({ doc: { fullscreenEnabled: false } });
-  t.frame.showModal = undefined;
+  t.dialog.showModal = undefined;
   t.video.webkitEnterFullscreen = undefined;
   t.controller.attach();
   assert.equal(t.controller.fullscreenMode, null);
@@ -561,7 +567,7 @@ test("release leaves pseudo-fullscreen and drops the scroll lock", async () => {
   t.controller.attach();
   await t.controller.enterFullscreen();
   t.controller.release();
-  assert.equal(t.frame.open, false);
+  assert.equal(t.dialog.open, false);
   assert.equal(t.style.declarations.size, 0);
   assert.equal(t.reports.at(-1), "inline");
   assert.equal(t.video.autoPictureInPicture, false);
@@ -863,17 +869,17 @@ test("an active native session hands off to the ad dialog, then restores on nati
   assert.equal(t.controller.fullscreenMode, "native-video");
   t.setAd(true);
   assert.equal(t.controller.fullscreenMode, "pseudo");
-  assert.equal(t.frame.open, true);
+  assert.equal(t.dialog.open, true);
   let attempts = 0;
   t.video.webkitEnterFullscreen = () => { attempts += 1; };
   t.setAd(false);
   t.setAd(false);
   assert.equal(attempts, 1);
-  assert.equal(t.frame.open, true);
+  assert.equal(t.dialog.open, true);
   t.video.dispatchEvent(new Event("webkitbeginfullscreen"));
   await Promise.resolve();
   assert.equal(t.controller.fullscreenMode, "native-video");
-  assert.equal(t.frame.open, false);
+  assert.equal(t.dialog.open, false);
   assert.deepEqual(t.reports, ["fullscreen"]);
   assert.deepEqual(modes, ["native-video", "pseudo", "native-video"]);
   t.flush();
@@ -893,7 +899,7 @@ test("a break ending before native exit confirmation waits, then keeps the dialo
   t.video.dispatchEvent(new Event("webkitendfullscreen"));
   assert.equal(attempts, 1);
   assert.equal(t.controller.fullscreenMode, "pseudo");
-  assert.equal(t.frame.open, true);
+  assert.equal(t.dialog.open, true);
 });
 
 test("a dialog opened by the viewer during a break stays open for content", async () => {
@@ -903,7 +909,7 @@ test("a dialog opened by the viewer during a break stays open for content", asyn
   await t.controller.enterFullscreen();
   t.setAd(false);
   assert.equal(t.controller.fullscreenMode, "pseudo");
-  assert.equal(t.frame.open, true);
+  assert.equal(t.dialog.open, true);
 });
 
 test("native exit retries once during the break and waits for confirmation before opening the dialog", async () => {
@@ -922,7 +928,7 @@ test("native exit retries once during the break and waits for confirmation befor
   t.setAd(true);
   assert.equal(attempts, 1);
   assert.equal(t.controller.fullscreenMode, "native-video");
-  assert.equal(t.frame.open, false);
+  assert.equal(t.dialog.open, false);
   t.timers.keys().next().value();
   assert.equal(attempts, 2);
   t.timers.keys().next().value();
@@ -942,7 +948,7 @@ test("an ignored native exit releases the handoff and lets a later break try aga
   t.timers.keys().next().value();
   t.timers.keys().next().value();
   assert.equal(t.timers.size, 0);
-  assert.equal(t.frame.open, false);
+  assert.equal(t.dialog.open, false);
   t.setAd(false);
   assert.equal(t.controller.fullscreenMode, "native-video");
   t.video.webkitExitFullscreen = exit;
@@ -955,7 +961,7 @@ test("closing the ad dialog and reopening it cancels the original native session
   t.controller.attach();
   await t.controller.enterFullscreen();
   t.setAd(true);
-  t.frame.close();
+  t.dialog.close();
   await Promise.resolve();
   await t.controller.enterFullscreen();
   t.setAd(false);
@@ -971,7 +977,7 @@ test("switching to picture-in-picture during a native exit cancels the ad dialog
   await t.controller.enterPictureInPicture();
   t.video.dispatchEvent(new Event("webkitendfullscreen"));
   t.setAd(false);
-  assert.equal(t.frame.open, false);
+  assert.equal(t.dialog.open, false);
   assert.equal(t.controller.presentation, "picture_in_picture");
   assert.equal(t.timers.size, 0);
 });
@@ -985,7 +991,7 @@ test("teardown during a delayed native exit cancels the retry and the ad dialog"
   t.controller.release();
   assert.equal(t.timers.size, 0);
   t.video.dispatchEvent(new Event("webkitendfullscreen"));
-  assert.equal(t.frame.open, false);
+  assert.equal(t.dialog.open, false);
   assert.equal(t.controller.presentation, "inline");
 });
 

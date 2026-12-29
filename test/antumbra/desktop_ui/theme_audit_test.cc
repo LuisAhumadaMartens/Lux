@@ -4,13 +4,10 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
-#include <fstream>
-#include <ios>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <set>
-#include <sstream>
 #include <string>
 #include <utility>
 #include <variant>
@@ -30,10 +27,10 @@
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "scenarios.h"
-#include "umbra/base/json.h"
+#include "umbra/player/text_track.h"
 #include "umbra/theme/colour.h"
+#include "umbra/theme/compiled.h"
 #include "umbra/theme/contexts.h"
-#include "umbra/theme/contract.h"
 #include "umbra/theme/embedded_themes.h"
 #include "umbra/theme/layout.h"
 #include "umbra/theme/library.h"
@@ -113,40 +110,18 @@ constexpr std::array kStates = {State{.name = "on demand", .enter = OnDemand},
 
 std::vector<Audited> DesktopLayouts() {
   std::vector<Audited> audited;
-  std::vector<std::filesystem::path> folders;
-  for (const auto& entry :
-       std::filesystem::directory_iterator(LUX_UI_THEME_DIR)) {
-    if (std::filesystem::exists(entry.path() / "theme.json")) {
-      folders.push_back(entry.path());
-    }
-  }
-  std::ranges::sort(folders);
-  for (const std::filesystem::path& folder : folders) {
-    const std::ifstream file(folder / "theme.json", std::ios::binary);
-    std::ostringstream text;
-    text << file.rdbuf();
-    const auto manifest = umbra::base::ParseJson(
-        text.str(),
-        umbra::base::JsonLimits{.max_nesting = 32, .max_entries = 4096});
-    EXPECT_TRUE(manifest.ok()) << manifest.status();
-    if (!manifest.ok()) {
+  for (const umbra::theme::EmbeddedTheme& entry :
+       umbra::theme::EmbeddedThemes()) {
+    const std::optional<umbra::theme::CompiledTheme> theme =
+        umbra::theme::ReadCompiledTheme(entry.compiled);
+    EXPECT_TRUE(theme.has_value()) << entry.id;
+    if (!theme.has_value()) {
       continue;
     }
-    const auto* object =
-        std::get_if<umbra::base::JsonValue::Object>(&manifest->value);
-    const umbra::base::JsonValue* id = manifest->Find("id");
-    const std::string* name =
-        id == nullptr ? nullptr : std::get_if<std::string>(&id->value);
-    EXPECT_NE(object, nullptr);
-    EXPECT_NE(name, nullptr);
-    if (object == nullptr || name == nullptr) {
-      continue;
-    }
-    const umbra::theme::LayoutSet set =
-        umbra::theme::ReadLayouts(*object, umbra::theme::EmbeddedContract());
-    for (const umbra::theme::ThemeLayout& layout : set.layouts) {
+    for (const umbra::theme::ThemeLayout& layout : theme->layouts.layouts) {
       if (layout.Serves("desktop")) {
-        audited.push_back(Audited{.theme = *name, .layout = layout.name});
+        audited.push_back(
+            Audited{.theme = std::string(theme->id), .layout = layout.name});
       }
     }
   }
@@ -296,6 +271,50 @@ class ThemeAuditTest : public ::testing::Test {
     }
   }
 
+  std::vector<Rect> Boxes(const Layout& layout,
+                          const std::vector<umbra::player::TextCue>& cues) {
+    FrameInput input;
+    input.view_model = snapshot_.get();
+    input.layout = &layout;
+    input.style = &style_;
+    input.shaper = shaper_.get();
+    input.catalogue = &catalogue_;
+    input.chrome_alpha = 1.0F;
+    input.viewport = layout.viewport;
+    input.captions = &cues;
+    input.media_time_us = 500000;
+    std::vector<Rect> boxes;
+    const DrawList painted = Compose(input);
+    for (const DrawCommand& command : painted.Commands()) {
+      if (const auto* box = std::get_if<RoundedRectCommand>(&command)) {
+        boxes.push_back(box->rect);
+      }
+    }
+    return boxes;
+  }
+
+  void ExpectCaptionClearOfControls(Size window, const std::string& text) {
+    const Layout layout = Place(window);
+    umbra::player::TextCue cue;
+    cue.start_time = 0;
+    cue.end_time = 1;
+    umbra::player::StyledTextRun run;
+    run.text = text;
+    cue.runs.push_back(std::move(run));
+    std::vector<Rect> added = Boxes(layout, {cue});
+    for (const Rect& box : Boxes(layout, {})) {
+      const auto match = std::ranges::find(added, box);
+      if (match != added.end()) {
+        added.erase(match);
+      }
+    }
+    ASSERT_EQ(added.size(), 1U);
+    for (const ControlLayout& control : layout.controls) {
+      SCOPED_TRACE(static_cast<int>(control.id));
+      EXPECT_TRUE(added.front().Intersected(control.hit).Empty());
+    }
+  }
+
   void ExpectNames(Size window) {
     const Layout layout = Place(window);
     const AccessibilityTree tree = Tree(layout);
@@ -428,6 +447,20 @@ TEST_F(ThemeAuditTest, TabReachesEveryControlAndEachOneIsAFullSizeTarget) {
       Enter(state, locale);
       ExpectTraversalReachesEveryControl();
       ExpectFullSizeTargets(window);
+    }
+  }
+}
+
+TEST_F(ThemeAuditTest, ACaptionNeverCoversAControlWhileTheControlsShow) {
+  for (const Audited& audited : DesktopLayouts()) {
+    Open(audited);
+    for (const State& state : kStates) {
+      for (const Size window : kWindows) {
+        SCOPED_TRACE(Where(audited, state, window, Locale::kEnglish));
+        Enter(state, Locale::kEnglish);
+        ExpectCaptionClearOfControls(window,
+                                     "Captions stay on over the picture");
+      }
     }
   }
 }

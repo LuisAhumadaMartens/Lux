@@ -371,7 +371,7 @@ if(LUX_PORT STREQUAL "desktop")
       "${CMAKE_CURRENT_SOURCE_DIR}/av_sync/capture_integration.py"
       "$<TARGET_FILE:av_sync_capture_runner>"
       "${PROJECT_SOURCE_DIR}/tools/av_sync/av_sync.py"
-    LABELS integration
+    LABELS integration realtime
     PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
   lux_add_test(NAME av_sync_capture_integration_ts
     COMMAND "${Python3_EXECUTABLE}"
@@ -379,7 +379,7 @@ if(LUX_PORT STREQUAL "desktop")
       --container ts
       "$<TARGET_FILE:av_sync_capture_runner>"
       "${PROJECT_SOURCE_DIR}/tools/av_sync/av_sync.py"
-    LABELS integration
+    LABELS integration realtime
     PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
   lux_add_test(NAME av_sync_capture_integration_captions
     COMMAND "${Python3_EXECUTABLE}"
@@ -387,8 +387,30 @@ if(LUX_PORT STREQUAL "desktop")
       --captions
       "$<TARGET_FILE:av_sync_capture_runner>"
       "${PROJECT_SOURCE_DIR}/tools/av_sync/av_sync.py"
-    LABELS integration
+    LABELS integration realtime
     PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
+  lux_add_test(NAME av_sync_capture_integration_sample_rates
+    COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/av_sync/capture_integration.py"
+      --compare-sample-rates
+      "$<TARGET_FILE:av_sync_capture_runner>"
+      "${PROJECT_SOURCE_DIR}/tools/av_sync/av_sync.py"
+    LABELS integration realtime
+    PROPERTIES RUN_SERIAL TRUE SKIP_RETURN_CODE 77 TIMEOUT 90)
+  lux_add_test(NAME av_sync_capture_integration_rate_changes
+    COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/av_sync/capture_integration.py"
+      --rate-changes
+      "$<TARGET_FILE:av_sync_capture_runner>"
+      "${PROJECT_SOURCE_DIR}/tools/av_sync/av_sync.py"
+    LABELS integration realtime
+    PROPERTIES RUN_SERIAL TRUE SKIP_RETURN_CODE 77 TIMEOUT 60)
+  set(_av_sync_capture_tests
+    av_sync_capture_integration
+    av_sync_capture_integration_ts
+    av_sync_capture_integration_captions
+    av_sync_capture_integration_sample_rates
+    av_sync_capture_integration_rate_changes)
   foreach(av_sync_rate 0.5 1.5 2.0)
     lux_add_test(NAME av_sync_capture_integration_rate_${av_sync_rate}
       COMMAND "${Python3_EXECUTABLE}"
@@ -396,9 +418,15 @@ if(LUX_PORT STREQUAL "desktop")
         "$<TARGET_FILE:av_sync_capture_runner>"
         "${PROJECT_SOURCE_DIR}/tools/av_sync/av_sync.py"
         ${av_sync_rate}
-      LABELS integration
+      LABELS integration realtime
       PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+    list(APPEND _av_sync_capture_tests av_sync_capture_integration_rate_${av_sync_rate})
   endforeach()
+  if(LUX_SANITIZER STREQUAL "address" AND
+      CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DEFINED ENV{LUX_LAVAPIPE_LIBRARY})
+    set_tests_properties(${_av_sync_capture_tests} PROPERTIES
+      ENVIRONMENT_MODIFICATION "LD_PRELOAD=path_list_prepend:$ENV{LUX_LAVAPIPE_LIBRARY}")
+  endif()
 endif()
 add_subdirectory(penumbra_protocol)
 add_subdirectory(penumbra_reference_player)
@@ -476,6 +504,10 @@ if(LUX_SANITIZER_CANARIES)
     PROPERTIES LABELS sanitizer_canary)
 endif()
 if(Python3_VERSION VERSION_GREATER_EQUAL 3.11)
+  lux_add_test(NAME wasm_test_exclusions_unit
+    COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
+      -s "${PROJECT_SOURCE_DIR}/tools/wasm" -p "test_*.py"
+    LABELS unit)
   add_test(NAME error_catalogue_drift
     COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/errors/generate.py"
       --check)

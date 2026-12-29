@@ -2698,7 +2698,7 @@ export const settingsPanelDescriptors = [
     "unit": "ms",
     "format": "",
     "values": [],
-    "description": "Time the transport waits for a connection, including the TLS handshake, before it fails the request with a timeout. The transport enforces it because only the stack observes connection setup. Default 10 s follows ADR-0026 and #75.",
+    "description": "Time the transport waits for a connection, including the TLS handshake, before it fails the request with a timeout. The transport enforces it because only the stack observes connection setup. URLSession cannot, so on Apple platforms it only widens the wait for the first byte, which is this value plus network.http.read_timeout_ms. Default 10 s follows ADR-0026 and #75.",
     "apply": "next_load",
     "audience": "integrator",
     "stability": "experimental",

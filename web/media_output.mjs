@@ -3,7 +3,7 @@ import {
   mediaSourceSupports,
   sourceBufferSupportsChangeType,
 } from "./media_source_driver.mjs";
-import { reportOutputCommit } from "./output_commit.mjs";
+import { reportOutputCommit, reportOutputSelection } from "./output_commit.mjs";
 import { offerFrameOutput } from "./webcodecs_decoder.mjs";
 
 function allocateString(module, value) {
@@ -105,6 +105,9 @@ export function createMediaOutputs(module, api = globalThis) {
     },
     preferredOutputPath(id) {
       return output(id).preferredOutputPath;
+    },
+    reportSelection(id, path, reason) {
+      reportOutputSelection(output(id).element, path, reason);
     },
     deviceRequiresMse() {
       return typeof api.MediaSource !== "function" && typeof api.ManagedMediaSource === "function";

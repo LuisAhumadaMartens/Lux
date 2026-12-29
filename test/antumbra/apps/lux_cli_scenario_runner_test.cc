@@ -229,6 +229,29 @@ TEST(ScenarioRunnerTest, ADelayCountsFromThePreviousStepOnTheClock) {
   EXPECT_EQ(harness.player.calls, (std::vector<std::string>{"play", "pause"}));
 }
 
+TEST(ScenarioRunnerTest, AWaitCallsNothingAndTheNextDelayCountsFromIt) {
+  Harness harness(R"({"do":"seek","target_us":1000000},)"
+                  R"({"after":{"event":"seeked"},"do":"wait"},)"
+                  R"({"after":{"ms":100},"do":"seek","target_us":2000000})");
+  harness.runner.Advance(harness.player);
+  EXPECT_EQ(harness.player.calls.size(), 1U);
+  harness.now = milliseconds(500);
+  harness.runner.Advance(harness.player);
+  EXPECT_EQ(harness.player.calls.size(), 1U);
+  harness.runner.Notify("seeked", 1.0);
+  harness.runner.Advance(harness.player);
+  EXPECT_EQ(harness.player.calls.size(), 1U);
+  EXPECT_EQ(harness.runner.StepsRun(), 2U);
+  EXPECT_EQ(harness.wakes.back(), milliseconds(100));
+  harness.now = milliseconds(599);
+  harness.runner.Advance(harness.player);
+  EXPECT_EQ(harness.player.calls.size(), 1U);
+  harness.now = milliseconds(600);
+  harness.runner.Advance(harness.player);
+  EXPECT_EQ(harness.player.calls.size(), 2U);
+  EXPECT_TRUE(harness.runner.Finished());
+}
+
 TEST(ScenarioRunnerTest, ADelayCountsFromTheStartOfTheRunnerForTheFirstStep) {
   Harness harness(R"({"after":{"ms":50},"do":"play"})");
   harness.now = milliseconds(40);

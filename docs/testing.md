@@ -38,6 +38,24 @@ Integration tests join real components, usually over the fake port in `test/penu
 itself, such as the installed consumer and the layering checks. They may be slower than unit tests but remain
 offline and deterministic.
 
+### Tests that open a window
+
+Some desktop tests need a real window: `DesktopWindow*`, `PresenterWindowTest`, `MetalWindow*`,
+`VideoToolboxWindowTest`, `VastWindowConformance` and `DashStppWindowConformance`. On Linux they use SDL's offscreen
+video driver or a virtual display, so they always run. On macOS a native window would appear on the
+desktop, so these tests skip unless `LUX_TEST_NATIVE_WINDOWS=1` is set, and a default `ctest --preset debug` leaves
+the app you are using in front. With the variable set, SDL suppresses activation when showing or raising the
+windows. The tests can cover part of the screen or enter fullscreen:
+
+```sh
+LUX_TEST_NATIVE_WINDOWS=1 ctest --preset debug -R 'Window' --output-on-failure
+```
+
+CI sets the variable on the macOS build and sanitizer jobs, so these tests still run there. A new test that opens a
+window should start with `PrepareTestWindows()` from
+[`gpu_test_environment.h`](../test/penumbra_desktop/gpu_test_environment.h) and skip with `kNativeWindowsSkipMessage`
+when it returns false. `TestWindowsAllowed()` makes the same check without choosing the offscreen driver on Linux.
+
 ## Conformance tests
 
 Three systems provide conformance tests.
@@ -127,6 +145,24 @@ regression fails it. [Desktop video output](architecture/desktop-video.md#tests)
 Metal and lavapipe. Document how to update a reference next to the test that owns it. Label these tests `golden`
 and keep large reference media out of the repository; reference it by URL or generate it with a committed script.
 
+### Published manifest models
+
+The manifest parsers are also compared with reviewed models of published streams. Each fixture in
+[`test/umbra/manifest/fixtures/published/`](../test/umbra/manifest/fixtures/published/README.md) is named after its
+entry in the [conformance manifest](../test/conformance/manifest.yaml) and has a `.golden` file holding the expected
+presentation model. The tests read local files only.
+
+- DASH fixtures are unmodified MPD snapshots, stored because their licence permits it.
+- HLS fixtures are metadata records written for Lux from the master playlists of the Apple example streams. Those
+  streams are not redistributable, so the playlists themselves are not stored. A record keeps each rendition,
+  variant and I-frame stream declaration and replaces every media playlist address with a placeholder.
+
+Every `remote` HLS entry with the `master-playlist` tag needs a record and a model.
+`python3 tools/conformance/assets.py validate` fails when either file is missing or empty, and when a record matches
+no entry. `hls_published_master_test.cc` compares every record in the directory, so
+`ctest --preset debug -R PublishedHlsMaster` covers a new entry as soon as its two files exist. The fixture README
+records where each record came from and how to refresh it.
+
 ## Fuzzing
 
 Every parser of untrusted input has a libFuzzer target registered with `lux_add_fuzz_target`. The helper builds
@@ -184,7 +220,8 @@ On failure the check reports the time between the first frame and the final piec
 
 ## Sanitizers
 
-CI runs ASan with UBSan and, separately, TSan over the full suite. Build
+CI runs ASan with UBSan and, separately, TSan over the full suite on pushes to `main`, nightly and from the release
+checks; pull requests, including the promotion into `main`, do not run them. Build
 locally with `cmake --workflow --preset asan` or `--preset tsan`. Every suppression needs a linked issue. The
 `sanitizer_canary` tests prove that each sanitizer still reports a known defect; they exist only when
 `LUX_SANITIZER_CANARIES=ON`.
@@ -250,6 +287,7 @@ and any number of modifiers.
 | `network` | Needs an external network. Never gates a merge. Remote conformance streams get it automatically |
 | `slow` | Takes long enough that developers may skip it locally. Use it with `integration`, `golden` or `conformance` |
 | `quarantine` | Known flaky; see below |
+| `realtime` | Measures wall-clock timing, so a sanitizer's slowdown makes its result meaningless. The sanitizer presets and pull request builds exclude it; pushes to `main`, the nightly run and the release checks run it |
 
 | Category label | Meaning |
 |----------------|---------|
@@ -272,6 +310,8 @@ ctest --preset debug -L '^conformance$'
 
 CI verifies on every C++ change that each test has exactly one kind label, that `-L '^unit$'` selects only unit
 tests and that every quarantined test names an issue (`tools/testing/check_test_labels.py`).
+
+The `asan` preset excludes `realtime` tests. The `tsan` preset also excludes `golden` tests, because one of them stops making progress on the software GPU under ThreadSanitizer (#2502); they still run under AddressSanitizer and in every other build.
 
 ### How tests get their labels
 

@@ -274,6 +274,22 @@ it `new_period` when the period number differs from the last one it sent.
 A new latch changes the section once, so its `version` is the renderer's cue for one transition of
 `motion.duration.medium`, or an immediate change under reduced motion.
 
+### Picture ratio
+
+The latches answer what shape the box prefers. A renderer that hands a surface to a decoder also has to know what
+shape the picture has, because the decoder stretches the picture over whatever surface it is given
+([ADR-0090](../adr/0090-publish-the-shape-of-the-picture-for-renderers-that-do-not-draw-it.md)). The state keeps
+that ratio beside the latches, as `Picture::shown`, and the **modes** section publishes it as
+`picture_aspect_ratio`.
+
+- Every `PictureChanged` with a usable size sets it, in `fixed` and in `dynamic` mode, inside and outside an ad
+  break. The latch rules do not apply.
+- A ratio within 1% of the one already shown keeps the one shown, so the rungs of one ladder publish one ratio and
+  the section does not change.
+- The bounds do not clamp it and `active` does not gate it.
+- `LoadStarted` and `SourceCleared` empty it. After an ad break it holds the ad's ratio until the driver sends
+  the content picture again, on the first time update.
+
 The player reports the picture through an internal accessor, described in [Picture
 geometry](ui-projection.md#picture-geometry). It reports the display size with the sample aspect ratio already applied,
 so the adapter sends a sample aspect ratio of 1:1, and no rotation, because no demuxer or URL player reports one yet. A
@@ -311,6 +327,15 @@ The rate is the playback rate times the resample ratio of ADR-0024. It is zero w
 while a seek is outstanding and while the user scrubs. A new playhead is published only when extrapolation would go
 wrong: on a rate change, a seek, a `Seeked`, a state change or a `TimeUpdate` that drifts by more than 150 ms. Steady
 playback publishes nothing per `timeupdate`. The elapsed-time text is formatted by renderers from the playhead.
+
+The bar never steps backwards during steady playback. Media time follows the audio clock and, on WebKit, a coarse
+`currentTime`, so extrapolation at wall-clock speed can run ahead of it. When a `TimeUpdate` puts the media up to 1 s
+behind the drawn position while playing, the reducer re-anchors at the drawn position with a slower rate. At a steady
+effective rate of 1×, the projected positions meet after 2 s. At other rates, the time is 2 s divided by the effective
+rate. The reducer returns to the full rate on the first report at or past the bar.
+The published rate is then below the effective rate, and renderers draw it with the same formula. A larger backward
+difference, a forward correction, a seek, a `Seeked`, a stall, a rate change or a duration or seekable window change
+moves the bar at once, with no animation.
 
 Scrubbing follows the ADR: the thumb follows the pointer from the scrub state in every frame, the engine receives the
 latest position through a non-precise `PlayerSeek` with at most one outstanding (the next goes out on `Seeked`), and
@@ -655,7 +680,7 @@ serialiser are listed in [UI projection](ui-projection.md#tests).
   playhead, frame coalescing, section versions, announcements, menus, ad mode, focus, custom controls, the keyboard
   map and presentation. `animation_test.cc` covers each animation slot's trigger and direction, the give-way
   conditions, hidden controls and a theme with no animations.
-- **Golden tests** replay a scripted scenario of intents, engine events and clock advances for each of 40 states and
+- **Golden tests** replay a scripted scenario of intents, engine events and clock advances for each of 43 states and
   compare the effects and the final snapshot, as JSON, with `test/umbra/ui/golden/<scenario>.json`. A missing golden
   is written and the test fails, so review and commit the new file. To change one on purpose, delete it and rerun.
   The `view_model` object is written by the production serialiser in `umbra/ui/view_model_json.h`, one member per

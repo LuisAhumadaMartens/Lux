@@ -5035,6 +5035,25 @@ TEST_F(MachineTest, AdaptationLimitsCarryThePortOutputConditions) {
   });
 }
 
+TEST_F(MachineTest, AChangedDisplayAsksTheSourceToReconsiderItsRendition) {
+  ToBuffered();
+  const auto sink = source_->sink;
+  const auto ticket = source_->seek_ticket;
+  Do([&] {
+    const size_t before = source_->output_condition_changes;
+    Fake()->SetOutputConditions(
+        {.display_width = 1280, .display_height = 720, .overload_height = 0});
+    ASSERT_TRUE(sink->AdaptationLimitsFor(ticket).has_value());
+    EXPECT_EQ(source_->output_condition_changes, before + 1);
+    ASSERT_TRUE(sink->AdaptationLimitsFor(ticket).has_value());
+    EXPECT_EQ(source_->output_condition_changes, before + 1);
+    Fake()->SetOutputConditions(
+        {.display_width = 96, .display_height = 54, .overload_height = 0});
+    ASSERT_TRUE(sink->AdaptationLimitsFor(ticket).has_value());
+    EXPECT_EQ(source_->output_condition_changes, before + 2);
+  });
+}
+
 TEST_F(MachineTest, MemoryPressureCapsTheAdaptationLimits) {
   ToBuffered();
   const auto sink = source_->sink;

@@ -19,6 +19,10 @@ import model
 BUNDLE_IDENTIFIER = "cat.lux.LuxConsumer"
 REFERENCE_PREFIX = f"doc://{BUNDLE_IDENTIFIER}/documentation/{swift_package.MODULE}/"
 CATALOGUE = pathlib.Path("Sources") / swift_package.MODULE / f"{swift_package.MODULE}.docc"
+CORE_VIDEO_ATTACHMENT_MEMBERS = {
+    "s:SY9CoreVideoAA30CVAttachmentValueRepresentable03RawD0RpzrlE08makeFromf10AttachmentD0yxSgAA0cfD0VFZ",
+    "s:SY9CoreVideoAA30CVAttachmentValueRepresentable03RawD0RpzrlE013rawAttachmentD14RepresentationAA0cfD0Vvp",
+}
 
 
 def extract_symbol_graph(consumer, slice_name, output):
@@ -37,12 +41,21 @@ def extract_symbol_graph(consumer, slice_name, output):
 
 def inherited_paths(symbol_graph_directory):
     paths = set()
+    attachment_paths = set()
+    other_paths = set()
     for graph in symbol_graph_directory.glob(f"{swift_package.MODULE}*.symbols.json"):
         for symbol in json.loads(graph.read_text(encoding="utf-8"))["symbols"]:
+            path = "/".join(symbol["pathComponents"])
             kind = symbol["kind"]["identifier"].rsplit(".", 1)[-1]
+            identifier = symbol["identifier"]["precise"]
+            origin, _, receiver = identifier.partition("::SYNTHESIZED::")
+            if receiver and origin in CORE_VIDEO_ATTACHMENT_MEMBERS:
+                attachment_paths.add(path)
+                continue
+            other_paths.add(path)
             if kind == "op" or symbol.get("docComment") is not None:
-                paths.add("/".join(symbol["pathComponents"]))
-    return paths
+                paths.add(path)
+    return paths | (attachment_paths - other_paths)
 
 
 def without_kind_disambiguation(path):

@@ -143,6 +143,10 @@ std::string FakeMimeType(const StreamInfo& stream) {
   return std::string(container) + "; codecs=\"" + stream.codec_string + "\"";
 }
 
+std::string FakeFragmentMuxerFactory::MimeType(const StreamInfo& stream) const {
+  return FakeMimeType(stream);
+}
+
 absl::StatusOr<std::unique_ptr<FragmentMuxer>> FakeFragmentMuxerFactory::Create(
     const FragmentMuxerConfig& config) {
   if (absl::Status status =
@@ -154,8 +158,7 @@ absl::StatusOr<std::unique_ptr<FragmentMuxer>> FakeFragmentMuxerFactory::Create(
     return absl::UnimplementedError("unknown codec");
   }
   state_->created.push_back(config);
-  return std::make_unique<FakeFragmentMuxer>(FakeMimeType(config.stream),
-                                             state_);
+  return std::make_unique<FakeFragmentMuxer>(MimeType(config.stream), state_);
 }
 
 class FakeMediaSource::Driver final : public MediaSourceDriver {

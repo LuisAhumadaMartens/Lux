@@ -82,6 +82,11 @@ FrameSampling DesktopVideoSink::GetFrameSampling() const {
                                : presenter_->Capabilities().frame_sampling;
 }
 
+DisplayTiming DesktopVideoSink::GetDisplayTiming() const {
+  return presenter_ == nullptr ? DisplayTiming{}
+                               : presenter_->MeasuredDisplayTiming();
+}
+
 DisplayBox DesktopVideoSink::GetDisplayBox() const {
   if (presenter_ == nullptr) {
     return DisplayBox{};

@@ -307,7 +307,7 @@ INSTANTIATE_TEST_SUITE_P(Backends, AmbientGoldenTest,
 constexpr uint8_t kBt2020Code = 9;
 constexpr uint8_t kPqCode = 16;
 
-TestFrame MakeBrightPqFrame() {
+TestFrame MakeBrightPqFrame(uint16_t luma = 940) {
   ColorSpace color;
   color.primaries = kBt2020Code;
   color.matrix = kBt2020Code;
@@ -315,7 +315,7 @@ TestFrame MakeBrightPqFrame() {
   TestFrame frame(PixelFormat::kP010, kFrameWidth, kFrameHeight, color);
   for (int32_t y = 0; y < kFrameHeight; ++y) {
     for (int32_t x = 0; x < kFrameWidth; ++x) {
-      frame.SetLuma(x, y, 940);
+      frame.SetLuma(x, y, luma);
     }
   }
   for (int32_t y = 0; y < frame.Layout().chroma_height; ++y) {
@@ -324,6 +324,34 @@ TestFrame MakeBrightPqFrame() {
     }
   }
   return frame;
+}
+
+TEST_P(AmbientGoldenTest, ResamplingARetainedHdrFrameKeepsItsSourceRange) {
+  const TestFrame frame = MakeBrightPqFrame(720);
+  PresentRequest request;
+  request.frame = &frame.Frame();
+  request.source = 1;
+  request.fill = {.mode = VideoFillMode::kAmbient, .colour = kFill};
+  request.hdr_static_metadata.max_content_light_level = 4000;
+  ASSERT_TRUE(presenter_->Get().Present(request).ok());
+  request.frame = nullptr;
+  Advance(kAmbientFadeInNs);
+  ASSERT_TRUE(presenter_->Get().Present(request).ok());
+  const Pixel expected = Letterbox();
+  EXPECT_NE(expected.green, static_cast<int>(kFill.green));
+
+  request.frame = &frame.Frame();
+  request.source = 2;
+  request.fill.mode = VideoFillMode::kSolid;
+  ASSERT_TRUE(presenter_->Get().Present(request).ok());
+  request.frame = nullptr;
+  request.hdr_static_metadata = {};
+  request.fill.mode = VideoFillMode::kAmbient;
+  ASSERT_TRUE(presenter_->Get().Present(request).ok());
+  Advance(kAmbientFadeInNs);
+  ASSERT_TRUE(presenter_->Get().Present(request).ok());
+  ExpectNear(Letterbox(), expected.red, expected.green, expected.blue,
+             "resampled HDR frame");
 }
 
 class AmbientHdrTest : public GpuTest {

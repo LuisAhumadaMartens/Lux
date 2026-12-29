@@ -36,6 +36,7 @@ struct Media {
   double resample_ratio = 1;
   bool seeking = false;
   Playhead playhead;
+  std::optional<double> catch_up_nominal_rate;
   Micros value_position_us = 0;
   std::uint64_t value_timer = 0;
 };
@@ -170,6 +171,7 @@ struct Announcement {
 struct Picture {
   std::optional<AspectRatio> content;
   std::optional<AspectRatio> ad;
+  std::optional<AspectRatio> shown;
   bool ad_stale = false;
   friend bool operator==(const Picture&, const Picture&) = default;
 };
@@ -263,6 +265,7 @@ template <class Alternative, class... Ts>
 [[nodiscard]] bool AnimationVisible(const UiState& state);
 [[nodiscard]] bool MotionReduced(const UiState& state, const UiConfig& config);
 [[nodiscard]] Micros ExtrapolatePlayhead(const Media& media, Micros at_us);
+[[nodiscard]] double NominalPlayheadRate(const Media& media);
 [[nodiscard]] Micros ClampToWindow(const Media& media, Micros position_us);
 [[nodiscard]] double EffectiveRate(const UiState& state);
 [[nodiscard]] const std::vector<MenuNode>* MenuItems(

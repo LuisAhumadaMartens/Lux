@@ -50,6 +50,12 @@ EM_JS(int, MediaOutputPreferredPath, (int output),
 EM_JS(int, MediaOutputDeviceRequiresMse, (int output),
       { return Module.LuxMediaOutputs.deviceRequiresMse(output) ? 1 : 0; });
 
+EM_JS(void, ReportMediaOutputPath,
+      (int output, const char* path, const char* reason), {
+        Module.LuxMediaOutputs.reportSelection(output, UTF8ToString(path),
+                                               UTF8ToString(reason));
+      });
+
 EM_JS(void, CreateMediaSourceController, (int output, uintptr_t core),
       { Module.LuxMediaOutputs.createController(output, core); });
 
@@ -276,6 +282,11 @@ class Output final : public MediaOutput {
 
   std::unique_ptr<MediaSourceDriver> CreateDriver() override {
     return std::make_unique<Driver>(output_, SupportsChangeType());
+  }
+
+  void ReportOutputPath(OutputPath path, OutputPathReason reason) override {
+    ReportMediaOutputPath(output_, std::string(OutputPathName(path)).c_str(),
+                          std::string(OutputPathReasonName(reason)).c_str());
   }
 
  private:

@@ -1,6 +1,6 @@
 # FFmpeg decoders
 
-The desktop port decodes H.264, HEVC, VP8, VP9, Theora, AAC, Vorbis, Opus, MP3, AC-3, E-AC-3 and FLAC with FFmpeg's native libavcodec
+The desktop port decodes H.264, HEVC, VP8, VP9, Theora, AAC, Vorbis, Opus, MP3, AC-3, E-AC-3, FLAC, ALAC and linear PCM with FFmpeg's native libavcodec
 decoders (#85). The code is in `penumbra/desktop/` (target `penumbra::desktop_decode`, not installed). It follows the
 decoder chain contract of [decoder chain](decoder-chain.md), the decoder selection rules of
 [ADR-0029](../adr/0029-decoder-selection-and-fallback.md) and the licensing rules of
@@ -27,7 +27,7 @@ pinned FFmpeg port and narrows its configuration:
 
 | Kind | Components |
 |------|------------|
-| Decoders | `h264`, `hevc`, `vp8`, `vp9`, `theora`, `vp3` (Theora dependency), `aac`, `vorbis`, `opus`, `mp3float`, `ac3`, `eac3`, `flac` |
+| Decoders | `h264`, `hevc`, `vp8`, `vp9`, `theora`, `vp3` (Theora dependency), `aac`, `vorbis`, `opus`, `mp3float`, `ac3`, `eac3`, `flac`, `alac`, `pcm_u8`, `pcm_s16le`, `pcm_s32le`, `pcm_f32le` |
 | Parsers | `h264`, `hevc`, `vp8`, `vp9`, `vp3`, `av1`, `aac`, `opus`, `mpegaudio`, `ac3`, `flac` |
 | Demuxers | `mov` (MP4 and M4A), `matroska` (Matroska and WebM), `ogg`, `avi`, `flv`, `mpegts`, `flac`, `mp3`, `ac3`, `eac3`, `aac`, `ivf`, `h264`, `hevc` |
 | Bitstream filters | `vp9_superframe_split`, which configure selects for the VP9 decoder |
@@ -57,7 +57,7 @@ ADR-0014 asks #85 to define a build option that removes the decoders covered by 
 libavcodec, not merely unselected at runtime. The `ac3` parser is intentionally not marked `patent`: it remains as a
 non-patent dependency of the enabled `ac3` and `eac3` demuxers, even though their decoders are omitted. Set the CMake
 option `LUX_FFMPEG_PATENT_DECODERS=OFF` to select the vcpkg `patent-free-ffmpeg` feature and omit the marked
-components. The result is a desktop port that decodes VP8, VP9, Theora, Vorbis, Opus, MP3 and FLAC only. The capability
+components. The result is a desktop port that decodes VP8, VP9, Theora, Vorbis, Opus, MP3, FLAC, ALAC and PCM only. The capability
 provider reports the missing decoders as unsupported through its probe, so `canPlayType()` stays truthful. The main
 Linux GCC CI job builds this variant and checks its component list and licence; pull requests do not build it. The
 option is not a patent-clearance guarantee.
@@ -73,7 +73,11 @@ that accompany a distributed binary are packaged by #273; until then no FFmpeg b
 `DesktopComponentFactory` implements `ComponentFactory`. `GetDecoderCandidates` returns one candidate per decoder that
 the build contains (asked of FFmpeg through `DecoderProbe`), named `ffmpeg.<decoder>`: `ffmpeg.h264`, `ffmpeg.hevc`,
 `ffmpeg.vp8`, `ffmpeg.vp9`, `ffmpeg.theora`, `ffmpeg.aac`, `ffmpeg.vorbis`, `ffmpeg.opus`, `ffmpeg.mp3float`,
-`ffmpeg.ac3`, `ffmpeg.eac3` and `ffmpeg.flac`. Each has
+`ffmpeg.ac3`, `ffmpeg.eac3`, `ffmpeg.flac`, `ffmpeg.alac` and `ffmpeg.pcm`. The PCM candidate opens `pcm_u8`,
+`pcm_s16le`, `pcm_s32le` or `pcm_f32le` to match the stream's `AudioInfo::sample_format`, and `CreateDecoder` fails
+with `kInvalidArgument` for a PCM stream in any other format. A configuration change that names another sample
+format, sample rate or channel count is refused in place with `kUnimplemented`, so the decoder is recreated for the
+new layout. Each has
 `kind = kBundledSoftware`, `output = kCpuBuffer`, `secure = false`, its one codec and no size limit. Text streams have
 no candidates. `CreateDecoder` fails with `kNotFound` for an unknown candidate, `kInvalidArgument` for a codec the
 candidate does not decode, a missing callback or a thread count outside 0 to 64, and `kFailedPrecondition` for an
@@ -180,6 +184,25 @@ Decoded events may therefore arrive on any thread, as the contract allows.
 - **Send and receive.** Each sample goes to `avcodec_send_packet`, and every available frame comes back through
   `avcodec_receive_frame`. `EAGAIN` and `EOF` end a receive loop, and a send that answers `EAGAIN` is retried after the
   frames are taken.
+- **Display packet.** Every decoded picture carries the presentation time, the duration and the `VideoInfo` of the
+  packet that displays it (`DecodedVideoFrame::video_info`), so a configuration change such as a
+  [rotation](port-contract.md#video-rotation) applies from the sample that carries it. `FfmpegDecoder` gives each video
+  packet a serial number in place of its presentation timestamp and keeps the real timestamp, the duration and the
+  configuration in a record of its own. The record travels with the packet as `opaque_ref`
+  (`AV_CODEC_FLAG_COPY_OPAQUE`) and is also held in a list of the packets sent since the last flush. libavcodec only
+  passes the timestamp of a video packet through, so the serial comes back on the frame across reordering and frame
+  threading. A frame whose serial is that of the record it carries was coded in that packet. A frame with another
+  serial is a stored picture that a later packet shows again: for a `show_existing_frame` packet, the VP9 decoder and
+  the native AV1 decoder (the VideoToolbox path) return the stored picture with the `opaque_ref` of the packet that
+  coded it and only the timestamps of the packet that shows it. The decoder then takes the time, the duration and the
+  configuration from the listed record with that serial. Serials never repeat, so packets that share a timestamp stay
+  apart, and a packet that shows nothing (a hidden VP9 frame) does not shift the others. The list keeps the most
+  recent 256 packet records so every picture from the same packet can use its record. A flush empties the list.
+  A packet waits for its picture no longer than the frame threads take, of which there are at most 64.
+  A frame that comes back without a timestamp
+  keeps the record it carries. This association lives in Lux, so the FFmpeg overlay carries no decoder patch for it
+  (maintainer decision 281). `Dav1dDecoder` attaches the configuration to the data it feeds, and dav1d returns the
+  properties of the data that shows a picture.
 - **Threads.** Video uses frame and slice threading with `decode.video.threads` threads, where 0 lets FFmpeg choose
   (`DesktopDecoderOptions::video_threads`; the settings key arrives with #327). Audio decoders run single threaded.
 - **Frame size.** A coded picture may hold at most `DesktopDecoderOptions::max_video_pixels` luma samples, and neither
@@ -236,8 +259,9 @@ framing the stream declares. A stream without a configuration needs none. AAC pa
 unchanged, and ADTS AAC headers are removed before decode. Vorbis and Theora pass their validated Matroska
 Xiph-laced headers unchanged. Opus accepts an `OpusHead` or a `dOps` payload, which `umbra::codec::ParseDOps`
 validates and the port rewrites as an `OpusHead`. FLAC accepts a 34-byte STREAMINFO, a `dfLa` payload or the `fLaC`
-header that Matroska carries, validated by `umbra::codec`, and passes the STREAMINFO block on. VP8, VP9, AC-3,
-E-AC-3 and MP3 need none.
+header that Matroska carries, validated by `umbra::codec`, and passes the STREAMINFO block on. ALAC accepts a 24-byte `ALACSpecificConfig`, an `alac` box payload or a whole
+`alac` box, validated by `umbra::codec`, and passes libavcodec the 36-byte box it expects. VP8, VP9, AC-3, E-AC-3,
+MP3 and PCM need none.
 
 ### Picture guard
 
@@ -313,7 +337,16 @@ blocking tests need no tool and no network). It covers:
 - B-frame reordering, presentation times, durations and the frame sizes and formats;
 - audio equal to an in-process reference decode with the same libavcodec, the FLAC output equal to the MD5 inside its
   STREAMINFO, and priming trimmed;
+- ALAC equal to the reference decode for each form of its configuration, and PCM in each of the four layouts equal
+  to its input byte for byte, with the frames an edit list trims removed;
 - flush with a new ticket, with no stale frame and the same frames as a reference decode of the tail;
+- the display packet of a VP9 `show_existing_frame` packet for one, automatic and four threads: its time, duration
+  and configuration on a picture equal to the stored one, three packets that repeat the timestamp of the key frame,
+  a hidden frame sent as a packet of its own (the first superframe of `vp9_alt_ref.webm`, a two-pass clip with three
+  alternate reference frames, split in the test) with the pictures still equal to a reference decode, and a flush
+  between two generations of such packets. `penumbra_desktop_reconfiguration_test` sends the same kind of packet
+  through the decoder chain to `ffmpeg.vp9`, to `dav1d` and, where the Mac decodes AV1 in hardware, to
+  `videotoolbox.av1`;
 - the grant rules, configuration changes, the unsupported 4:2:2 stream and the factory's candidates and errors;
 - corruption: 24 seeded mutations (bit flips, truncation, zero fill of one to four samples) per clip for nine decoders
   (single threaded, because FFmpeg's own frame threading reports a data race under ThreadSanitizer on corrupt H.264 input),

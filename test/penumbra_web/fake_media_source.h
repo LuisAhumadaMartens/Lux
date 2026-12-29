@@ -46,6 +46,7 @@ class FakeFragmentMuxerFactory final : public FragmentMuxerFactory {
 
   [[nodiscard]] absl::StatusOr<std::unique_ptr<FragmentMuxer>> Create(
       const FragmentMuxerConfig& config) override;
+  [[nodiscard]] std::string MimeType(const StreamInfo& stream) const override;
   [[nodiscard]] State& MutableState() { return *state_; }
 
  private:

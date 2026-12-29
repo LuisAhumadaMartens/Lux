@@ -111,9 +111,13 @@ inherits from content ancestors. Without a direction on the content, the paragra
 A region with `rltb` or `rl` writing mode defaults to right-to-left. Other nonempty direction values fall back to
 `ltr`. Individual runs cannot represent direction changes within a paragraph.
 Paragraph alignment follows the same precedence. It inherits from the content ancestors, falls back to the region
-and defaults to `start`. The parser maps
-`left` to `start` and `right` to `end` as imscJS does. Paragraph alignment applies within the cue box
-independently of its position anchor. See [TTML1 text alignment](https://www.w3.org/TR/ttml1/#style-attribute-textAlign).
+and defaults to `start`. The values `left` and
+`right` name physical edges, so the parser stores them as `start` or `end` according to the paragraph's direction:
+`left` is `start` in a left-to-right paragraph and `end` in a right-to-left one. Paragraph alignment applies within the cue box
+independently of its position anchor. For a horizontal cue with an origin, or one placed by `displayAlign` or
+padding, the desktop renderer aligns the text within the region's inline extent, limited to the space between the
+origin and the frame's end edge. A region without an extent reaches that edge. Collision avoidance still uses the
+painted text box. A cue with none of these keeps its default placement. See [TTML1 text alignment](https://www.w3.org/TR/ttml1/#style-attribute-textAlign).
 [`tts:visibility`](https://www.w3.org/TR/ttml1/#style-attribute-visibility) follows the same precedence. It inherits from
 the content ancestors and falls back to the region, and `visible` on a descendant overrides `hidden` above it. Hidden text
 is dropped from the cue after whitespace collapsing, so it neither shows nor leaves a gap that a viewer could see, but
@@ -279,9 +283,9 @@ resets, explicit line breaks, horizontal and vertical writing modes supplied by 
 pixel and percentage origins and extents, timed region activation, paragraph display suppression, foreground
 colour syntax and inheritance, background colours on spans, paragraphs, divisions and the body, font sizes in cells, percentages, `em` and pixels (including chains through the body and division and non-default cell resolutions), font family lists and generic families, paragraph alignment, text visibility, and resets of inherited region font styles.
 
-The upstream inputs under `test/umbra/text/imsc` are
+Most upstream text inputs under `test/umbra/text/imsc` are
 [W3C IMSC1 vectors](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1/ttml)
-from the `backgroundColor`, `br`, `color`, `direction`, `display`, `displayAlign`, `div`, `document`, `extent`, `fontFamily`, `fontSize`, `fontStyle`, `fontWeight`, `misc`,
+from the `aspectRatio`, `backgroundColor`, `br`, `color`, `direction`, `display`, `displayAlign`, `div`, `document`, `extent`, `fontFamily`, `fontSize`, `fontStyle`, `fontWeight`, `misc`,
 `opacity`, `origin`, `p`, `padding`, `region`, `space`, `span`, `structure`, `styling`, `textAlign`, `textDecoration`, `timing`, `tt`,
 `visibility` and `writingMode` directories. The adjacent W3C licence and original notices accompany the fixtures. The vectors whose
 headers carry Apache 2.0 notices keep them. The
@@ -319,4 +323,27 @@ The test identifies each Lux bitmap by its decoded RGBA bytes. The W3C `altText1
 externally supplied PNG and confirms that its alternative text stays out of the cue timeline. Lux's
 `image-overlap` vector checks an embedded PNG and an external PNG in overlapping regions, including the interval
 when both are visible and the boundaries set by the shorter region timing.
-[W3C IMSC1 altText vector](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1/ttml/altText)
+The W3C `aspectRatio3`, `aspectRatio4` and `aspectRatio6` vectors, and the IMSC 1.1 `displayAspectRatio003` and
+`displayAspectRatio004` vectors, check images that fill a root container with pixel dimensions. The vectors cover
+both the presence and absence of an aspect ratio parameter. Their PNG files are under `test/umbra/text/png`, and the two IMSC 1.1 vectors reuse the
+`aspectRatio3` and `aspectRatio4` pictures, which are the same files upstream.
+The upstream sources are the
+[W3C IMSC1 altText vector](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1/ttml/altText),
+the [W3C IMSC1 aspectRatio vectors](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1/ttml/aspectRatio),
+and the [W3C IMSC 1.1 displayAspectRatio vectors](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224/imsc1_1/ttml/displayAspectRatio).
+
+### Corpus inventory
+
+The [offline inventory](../../test/umbra/text/imsc/inventory.tsv) lists all 321 TTML vectors under
+`imsc1*/ttml` at W3C revision [`b7f88fee`](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224).
+It records 180 compared vectors and 141 exclusions. Each row gives the upstream path, coverage status and
+fixture disposition, followed by the reason for any exclusion. The `retained` disposition identifies 28 excluded
+vectors whose projections still cover part of the authored behaviour. For example, the aspect-ratio snapshots
+measure document-relative structure and image data. The authored comparison also requires placement in a video frame.
+Five additional rows identify Lux fixtures outside the W3C corpus.
+
+The two cell-resolution fixtures compare the cue timelines and separately assert the effective default font size in
+frame-height percentages. The foreign-header fixture checks that header metadata leaves the styled text intact.
+The IMSC 1.2 `region-extent` fixture compares equivalent extents from direct declarations, style references, and
+a region child style. The offline suite checks that each projection or retained fixture has both its TTML
+input and imscJS snapshot, and that every checked-in pair appears in the inventory.

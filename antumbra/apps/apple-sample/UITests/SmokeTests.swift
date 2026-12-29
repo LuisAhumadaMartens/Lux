@@ -2,11 +2,14 @@ import XCTest
 
 private struct Report: Decodable {
     let sessionID: UUID
+    let stream: String
     let state: String
     let readyState: UInt32
     let position: Double
     let seeking: Bool
     let scrubPreview: Bool
+    let scrubPreviewCount: Int?
+    let lastScrubPreviewPosition: Double?
     let duration: Double
     let audio: String
     let captions: String
@@ -28,9 +31,12 @@ final class SmokeTests: XCTestCase {
         return try await server.start() + "/master.m3u8"
     }
 
-    private func launch(_ arguments: [String]) -> XCUIApplication {
+    private func launch(_ arguments: [String], catalogueFixture: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-lux-report"] + arguments
+        if let catalogueFixture {
+            app.launchEnvironment["LUX_SAMPLE_CATALOGUE_FIXTURE_URL"] = catalogueFixture
+        }
         app.launch()
         return app
     }
@@ -111,14 +117,14 @@ final class SmokeTests: XCTestCase {
 
     func testCatalogueToPlaybackAndBack() async throws {
         let stream = try await startServer()
-        let app = launch(["-lux-setting", "ui.controls.auto_hide_ms=60000"])
+        let app = launch(["-lux-setting", "ui.controls.auto_hide_ms=60000"], catalogueFixture: stream)
 
-        let address = app.textFields["sample.address"]
-        XCTAssertTrue(address.waitForExistence(timeout: 30))
-        address.tap()
-        address.typeText(stream)
-        tap(app, "sample.open")
-        waitForPlayback(app, "metadata") { $0.state == "paused" && $0.duration > 29 }
+        let fixture = element(app, "sample.entry.ui-smoke-fixture")
+        XCTAssertTrue(fixture.waitForExistence(timeout: 10))
+        fixture.tap()
+        waitForPlayback(app, "catalogue fixture metadata") {
+            $0.stream == "ui-smoke-fixture" && $0.state == "paused" && $0.duration > 29
+        }
 
         tap(app, "lux.control.play_pause")
         waitForPlayback(app, "playback") { $0.state == "playing" && $0.position > 1 }
@@ -153,10 +159,23 @@ final class SmokeTests: XCTestCase {
         XCTAssertEqual(report(in: app)?.error, "")
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(address.waitForExistence(timeout: 10))
+        XCTAssertTrue(fixture.waitForExistence(timeout: 10))
 
         tap(app, "sample.log")
         XCTAssertTrue(element(app, "sample.log.export").waitForExistence(timeout: 10))
+    }
+
+    func testOpensATypedAddress() async throws {
+        let stream = try await startServer()
+        let app = launch([])
+        let address = app.textFields["sample.address"]
+        XCTAssertTrue(address.waitForExistence(timeout: 10))
+        address.tap()
+        address.typeText(stream)
+        tap(app, "sample.open")
+        waitForPlayback(app, "typed address metadata") {
+            $0.stream == stream && $0.state == "paused" && $0.duration > 29
+        }
     }
 
     func testSampleBufferPlaybackContinuesAfterReturningFromHome() async throws {
@@ -247,14 +266,19 @@ final class SmokeTests: XCTestCase {
     private func waitForAdvance(
         _ app: XCUIApplication, _ description: String, file: StaticString = #filePath, line: UInt = #line
     ) {
-        let bar = element(app, "lux.control.seek_bar")
+        let bar = element(app, "lux.fullscreen").descendants(matching: .any)["lux.control.seek_bar"].firstMatch
         let before = report(in: app)
         guard bar.waitForExistence(timeout: 10), let start = bar.value as? String else {
             XCTFail("\(description): seek bar unavailable, playback \(String(describing: before))", file: file, line: line)
             return
         }
         let moved = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "value != nil AND value != %@", start), object: bar)
+            predicate: NSPredicate { _, _ in
+                guard bar.exists, let current = bar.value as? String else { return false }
+                return current != start
+            },
+            object: nil
+        )
         if XCTWaiter.wait(for: [moved], timeout: 10) != .completed {
             let after = report(in: app)
             XCTFail(
@@ -269,7 +293,8 @@ final class SmokeTests: XCTestCase {
         waitForPlayback(app, "metadata") { $0.state == "paused" && $0.duration > 29 }
         tap(app, "lux.control.play_pause")
         waitForPlayback(app, "playback") { $0.state == "playing" }
-        let controls = element(app, "lux.controls")
+        let controls = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "lux.control.")).firstMatch
         guard controls.waitForNonExistence(timeout: 20) else {
             XCTFail("Controls stayed visible during playback: \(String(describing: report(in: app)))")
             return
@@ -277,7 +302,7 @@ final class SmokeTests: XCTestCase {
 
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()
 
-        XCTAssertTrue(controls.waitForExistence(timeout: 10))
+        XCTAssertTrue(element(app, "lux.control.play_pause").waitForExistence(timeout: 10))
     }
 
     func testSettingsComeFromTheSchemaAndRefuseBadValues() {
@@ -320,7 +345,7 @@ final class SmokeTests: XCTestCase {
     func testRemoteSeeksForwardAndBackwardOnLoadedMedia() async throws {
         let stream = try await startServer()
         let app = launch(["-lux-url", stream, "-lux-setting", "ui.controls.auto_hide_ms=60000",
-                          "-lux-setting", "ui.tv.seek_step_ms=5000"])
+                          "-lux-setting", "ui.tv.seek_step_ms=2000"])
         waitForPlayback(app, "metadata") { $0.state == "paused" && $0.duration > 29 }
         let start = try XCTUnwrap(report(in: app)?.position)
 
@@ -334,11 +359,27 @@ final class SmokeTests: XCTestCase {
         }
         XCTAssertTrue(seek.wait(for: \.hasFocus, toEqual: true, timeout: 5))
 
-        for (button, offset): (XCUIRemote.Button, Double) in [(.right, 5), (.right, 10), (.left, 5)] {
+        for (button, offset): (XCUIRemote.Button, Double) in [(.right, 2), (.right, 4), (.left, 2)] {
             remote.press(button)
             waitForPlayback(app, "seek to \(start + offset) seconds") {
                 $0.state == "paused" && !$0.seeking && !$0.scrubPreview && abs($0.position - start - offset) < 0.25
             }
+            XCTAssertTrue(seek.hasFocus)
+        }
+
+        for (button, direction): (XCUIRemote.Button, Double) in [(.right, 1), (.left, -1)] {
+            let beforeHold = try XCTUnwrap(report(in: app))
+            let previewCount = try XCTUnwrap(beforeHold.scrubPreviewCount)
+            remote.press(button, forDuration: 2)
+            waitForPlayback(app, "held \(button) to seek by at least three steps") {
+                $0.state == "paused" && !$0.seeking && !$0.scrubPreview
+                    && direction * ($0.position - beforeHold.position) >= 5.75
+            }
+            let afterHold = try XCTUnwrap(report(in: app))
+            let preview = try XCTUnwrap(afterHold.lastScrubPreviewPosition)
+            XCTAssertEqual(afterHold.scrubPreviewCount, previewCount + 1)
+            XCTAssertGreaterThanOrEqual(direction * (preview - beforeHold.position), 5.75)
+            XCTAssertEqual(afterHold.position, preview, accuracy: 0.25)
             XCTAssertTrue(seek.hasFocus)
         }
     }

@@ -75,7 +75,7 @@ Settled decisions. Open questions live in
 | [0067](0067-play-apple-sample-buffers-through-a-port-owned-player-that-reuses-the-presentation-controller.md) | Play Apple sample buffers through a port-owned player that reuses the presentation controller | Accepted |
 | [0068](0068-author-token-colours-in-oklch-and-map-gamuts-in-the-generator.md) | Author token colours in OKLCH and map gamuts in the generator | Accepted |
 | [0069](0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md) | Load every look from a theme folder through one resolver in Umbra | Accepted |
-| [0070](0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md) | Size the player from a preferred aspect ratio and fill the frame through bounded filter stacks | Accepted |
+| [0070](0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md) | Size the player from a preferred aspect ratio and fill the frame through bounded filter stacks (native fit on every platform superseded in part by [0090](0090-publish-the-shape-of-the-picture-for-renderers-that-do-not-draw-it.md)) | Accepted |
 | [0071](0071-replay-the-api-conformance-traces-through-each-sdk-with-a-test-only-c-driver.md) | Replay the API conformance traces through each SDK with a test-only C driver | Accepted |
 | [0072](0072-hand-one-output-between-the-content-and-a-creative-state-machine.md) | Hand one output between the content and a creative state machine | Accepted |
 | [0073](0073-route-ad-band-playback-to-the-provider.md) | Route ad band playback to the provider | Proposed |
@@ -90,8 +90,10 @@ Settled decisions. Open questions live in
 | [0082](0082-composite-the-desktop-overlay-in-extended-srgb-and-let-each-target-offer-its-gamut.md) | Composite the desktop overlay in extended sRGB and let each target offer its gamut | Accepted on merge |
 | [0083](0083-register-native-video-effects-per-renderer-and-draw-them-as-the-final-pass.md) | Register native video effects per renderer and draw them as the final pass | Accepted |
 | [0084](0084-measure-dash-latency-from-the-clock-when-segments-are-available-early.md) | Measure DASH latency from the clock when segments are available early | Accepted |
+| [0085](0085-carry-pcm-across-the-port-boundary-in-one-layout.md) | Carry PCM across the port boundary in one layout, and skip a track the device cannot decode | Accepted on merge |
 | [0086](0086-commit-one-ad-model-per-load-from-explicit-offers.md) | Commit one ad model per load from explicit offers and report the choice | Accepted |
 | [0087](0087-move-captions-around-visible-ui.md) | Move captions around visible UI | Accepted on merge |
 | [0088](0088-prefer-native-video-fullscreen-on-phones-without-element-fullscreen.md) | Prefer native video fullscreen on phones without element fullscreen | Accepted on merge |
+| [0090](0090-publish-the-shape-of-the-picture-for-renderers-that-do-not-draw-it.md) | Publish the shape of the picture for renderers that do not draw it | Accepted on merge |
 
 New ADRs start from [0000-template.md](0000-template.md).

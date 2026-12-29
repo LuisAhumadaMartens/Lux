@@ -1,9 +1,11 @@
 #include "lux/desktop_ui/desktop_window.h"
 
 #include <SDL3/SDL_events.h>
+#include <SDL3/SDL_iostream.h>
 #include <SDL3/SDL_locale.h>
 #include <SDL3/SDL_misc.h>
 #include <SDL3/SDL_stdinc.h>
+#include <SDL3/SDL_surface.h>
 #include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_video.h>
 
@@ -78,6 +80,25 @@
 
 namespace lux::desktop_ui {
 namespace {
+
+#include "generated/window_icon.inc"
+
+void SetWindowIcon(SDL_Window* window) {
+  const char* driver = SDL_GetCurrentVideoDriver();
+  if (driver == nullptr || std::string_view(driver) == "cocoa") {
+    return;
+  }
+  const std::span png(kWindowIconPng);
+  SDL_IOStream* stream = SDL_IOFromConstMem(png.data(), png.size_bytes());
+  if (stream == nullptr) {
+    return;
+  }
+  SDL_Surface* icon = SDL_LoadPNG_IO(stream, true);
+  if (icon != nullptr) {
+    SDL_SetWindowIcon(window, icon);
+    SDL_DestroySurface(icon);
+  }
+}
 
 bool SystemRightToLeft() {
   int count = 0;
@@ -430,7 +451,9 @@ class DesktopWindow::Impl final
     const VideoEffectStatus status = video_effects_.Register(effect);
     if (status == VideoEffectStatus::kRegistered && presenter_ != nullptr) {
       presenter_->SetAmbientEffects(video_effects_.Effects());
-      presenter_->RequestRefresh(penumbra::desktop::RefreshDemand::kSingle);
+      if (!requested_continuous_) {
+        presenter_->RequestRefresh(penumbra::desktop::RefreshDemand::kSingle);
+      }
     }
     return status;
   }
@@ -968,9 +991,13 @@ class DesktopWindow::Impl final
                            player_.settings())
                            .Get(umbra::settings::kUiDoubleTapSeekDevices);
       }
+      const std::string density = ui_->Contexts().density;
       static_cast<void>(ui_->HandleEvent(event, seek_devices));
       if (alive.Expired()) {
         return false;
+      }
+      if (ui_->Contexts().density != density) {
+        ShareTheme();
       }
       DrainHostEffects();
       if (alive.Expired()) {
@@ -1150,6 +1177,7 @@ std::unique_ptr<DesktopWindow> DesktopWindow::CreateWithClock(
   if (!window.ok()) {
     return nullptr;
   }
+  SetWindowIcon((*window)->get());
   if (options.fullscreen && !SDL_SetWindowFullscreen((*window)->get(), true)) {
     return nullptr;
   }

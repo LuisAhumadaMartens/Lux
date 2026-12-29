@@ -127,9 +127,12 @@ The steps for the track, all on the control sequence:
    appended first, a new muxer is created for a configuration change, and `ChangeType` is called when the MIME type
    differs.
 
-Removing a range reopens a `MediaSource` that had ended, as appending does, so the end of stream is signalled again
-when the replacement has been written. `web/media_source_driver.mjs` drops an end request that arrives while the source
-is already ended, so a reopening by a removal cannot end the source a second time.
+Removing a range reopens a `MediaSource` that had ended, as appending does. After truncation, the player signals
+the end of stream again when the replacement has been written. `web/media_source_driver.mjs` consumes an end
+request that arrives while the media source is already ended.
+
+Back-buffer eviction also reopens the media source. If all tracks have ended, the player signals the end again
+after all removals settle so the browser can finish playback.
 
 ## Fragmented MP4 muxer
 
@@ -147,8 +150,10 @@ is already ended, so a reopening by a removal cannot end the source a second tim
   a CRC), and the frame length must equal the sample size.
 - **Timing.** The track timescale is the stream time base when that is `1/N`, and microseconds otherwise.
   Decode durations are the distance to the next decode timestamp, so the decode timeline reproduces the input
-  exactly; the last sample uses its own duration, or the previous one. Composition offsets are signed (`trun`
-  version 1). A decode timestamp that goes backwards inside one segment is an error.
+  exactly. The last sample uses its own duration or the preceding positive duration. With neither available, the
+  muxer estimates one frame from the declared video rate, falling back to 30 frames per second for video or 24 ms
+  for audio. The estimate is rounded to the track timescale and spans at least one tick. Composition offsets are
+  signed (`trun` version 1). A decode timestamp that goes backwards inside one segment is an error.
 - **Discontinuities.** A sample flagged `discontinuity` starts a new `moof` with its own `tfdt` inside the same
   `MuxedSegment`. The reported range is the hull of the fragments, so a gap that the browser does not buffer is not
   visible in the range.
