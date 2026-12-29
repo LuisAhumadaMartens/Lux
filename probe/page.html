@@ -1,0 +1,68 @@
+<!doctype html><html><head><meta charset="utf-8"><title>probe</title></head><body>
+<script>
+const codecs = { av1: "av01.0.00M.08", vp9: "vp09.00.10.08", h264: "avc1.64000b", opus: "opus" };
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+async function support(name) {
+  const codec = codecs[name];
+  const audio = name === "opus";
+  const type = `${audio ? "audio" : "video"}/mp4; codecs="${codec}"`;
+  const out = {
+    mse: globalThis.MediaSource?.isTypeSupported(type) ?? null,
+    managed: globalThis.ManagedMediaSource?.isTypeSupported(type) ?? null,
+    canPlayType: document.createElement("video").canPlayType(type),
+  };
+  if (!audio) {
+    for (const kind of ["media-source", "file"]) {
+      out[kind] = await navigator.mediaCapabilities.decodingInfo({
+        type: kind, video: { contentType: type, width: 192, height: 128, framerate: 25, bitrate: 296216 },
+      }).then((r) => [r.supported, r.smooth, r.powerEfficient], (e) => e.name);
+    }
+    out.webcodecs = typeof VideoDecoder === "function"
+      ? await VideoDecoder.isConfigSupported({ codec, codedWidth: 192, codedHeight: 128 }).then((r) => r.supported, (e) => e.name)
+      : null;
+  }
+  return out;
+}
+function state(video) {
+  return { time: video.currentTime, ready: video.readyState, ended: video.ended,
+    frames: video.getVideoPlaybackQuality().totalVideoFrames, error: video.error?.message ?? null };
+}
+async function play(video) {
+  video.muted = true;
+  video.playsInline = true;
+  document.body.append(video);
+  const started = await Promise.race([video.play().then(() => "played", (e) => e.name), pause(8000).then(() => "pending")]);
+  await Promise.race([new Promise((done) => video.addEventListener("ended", done, { once: true })), pause(6000)]);
+  const out = { started, ...state(video) };
+  video.remove();
+  return out;
+}
+async function mse(name) {
+  const audio = name === "opus";
+  const bytes = await (await fetch(`/${name}.mp4`)).arrayBuffer();
+  const source = new MediaSource();
+  const video = document.createElement("video");
+  video.src = URL.createObjectURL(source);
+  source.addEventListener("sourceopen", () => {
+    const buffer = source.addSourceBuffer(`${audio ? "audio" : "video"}/mp4; codecs="${codecs[name]}"`);
+    buffer.addEventListener("updateend", () => source.endOfStream(), { once: true });
+    buffer.appendBuffer(bytes);
+  }, { once: true });
+  return play(video);
+}
+async function native(url) {
+  const video = document.createElement("video");
+  video.src = url;
+  return play(video);
+}
+globalThis.run = async (step) => {
+  const [kind, name] = step.split(":");
+  try {
+    if (kind === "support") return await support(name);
+    if (kind === "mse") return await mse(name);
+    return await native(`/${name}.mp4`);
+  } catch (error) {
+    return { thrown: String(error) };
+  }
+};
+</script></body></html>
