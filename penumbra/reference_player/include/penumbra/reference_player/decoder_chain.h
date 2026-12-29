@@ -92,6 +92,8 @@ class DecoderChain final : public Decoder {
   absl::Status Flush(SeekTicket ticket) override;
   absl::Status Stop() override;
 
+  absl::Status Drain(SeekTicket ticket);
+  absl::Status Restart(SeekTicket ticket);
   absl::Status SwitchToNextCandidate();
   void RecordFrameDue(TimeDelta now);
   void RecordDroppedFrame(DropCause cause, TimeDelta now);

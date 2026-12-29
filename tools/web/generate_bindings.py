@@ -5,7 +5,10 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-EVENT_DETAILS = {"outputcommitted": "LuxOutputCommittedDetail"}
+EVENT_DETAILS = {
+    "outputcommitted": "LuxOutputCommittedDetail",
+    "decodingprobeschange": "LuxDecodingProbesChangeDetail",
+}
 SPEC = ROOT / "web/bindings.json"
 OUTPUT = ROOT / "web/lux.d.ts"
 HEADER = """import type { LuxSettingKey, LuxSettingValues } from "./generated/settings.mjs";
@@ -256,9 +259,21 @@ export type LuxOutputPathReason =
   | "preferred"
   | "only_path_that_plays";
 
+export interface LuxDecodingProbe {
+  readonly type: "audio" | "video";
+  readonly contentType: string;
+  readonly supported: boolean;
+  readonly smooth: boolean;
+  readonly powerEfficient: boolean;
+}
+
 export interface LuxOutputCommittedDetail {
   type: "outputcommitted";
   path: LuxOutputPath;
+}
+
+export interface LuxDecodingProbesChangeDetail {
+  type: "decodingprobeschange";
 }
 
 export interface LuxPlayerCreateOptions {
