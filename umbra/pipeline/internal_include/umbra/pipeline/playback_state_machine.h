@@ -579,7 +579,6 @@ class PlaybackStateMachine {
   bool preserves_pitch_ = true;
   penumbra::DisplaySettings display_settings_;
   penumbra::AudioSessionSettings audio_session_settings_;
-  penumbra::AudioOutputSettings audio_output_settings_;
   bool port_paused_ = false;
   bool media_loading_ = true;
   SampleDecryptor decryptor_;
@@ -595,6 +594,7 @@ class PlaybackStateMachine {
   bool at_live_edge_ = false;
   bool live_join_unstarted_ = false;
   int recreate_attempts_ = 0;
+  penumbra::AudioOutputSettings audio_output_settings_;
   std::optional<penumbra::MediaTime> recreated_at_;
   penumbra::MediaTime position_ = penumbra::MediaTime::Zero();
   penumbra::MediaTime duration_ = penumbra::MediaTime::Unknown();
