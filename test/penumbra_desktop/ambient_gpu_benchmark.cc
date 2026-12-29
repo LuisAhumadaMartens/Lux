@@ -15,6 +15,7 @@
 
 #include "absl/status/statusor.h"
 #include "core_video_buffers.h"
+#include "overlay_quads.h"
 #include "penumbra/desktop/video/ambient_fill.h"
 #include "penumbra/desktop/video/color_conversion.h"
 #include "penumbra/desktop/video/metal_presenter.h"
@@ -64,9 +65,14 @@ VideoFilterStack HeaviestStack() {
   return stack;
 }
 
-bool IsSolidFill(const RgbaImage& image) {
-  return image.pixels.at(0) == kFill.red && image.pixels.at(1) == kFill.green &&
-         image.pixels.at(2) == kFill.blue;
+bool HasFillColourAt(const RgbaImage& image, int32_t x, int32_t y) {
+  const size_t offset =
+      (static_cast<size_t>(y) * static_cast<size_t>(image.size.width) +
+       static_cast<size_t>(x)) *
+      4;
+  return image.pixels.at(offset) == kFill.red &&
+         image.pixels.at(offset + 1) == kFill.green &&
+         image.pixels.at(offset + 2) == kFill.blue;
 }
 
 class Playback {
@@ -106,7 +112,8 @@ class Playback {
   int64_t shown_ = 0;
 };
 
-void MeasureAmbient(benchmark::State& state, const VideoFilterStack& filter) {
+void MeasureAmbient(benchmark::State& state, const VideoFilterStack& filter,
+                    bool with_glass = false) {
   const auto height = static_cast<int32_t>(state.range(0));
   const int32_t width = height * 16 / 9;
   const int32_t picture_height = width * 5 / 12;
@@ -123,6 +130,19 @@ void MeasureAmbient(benchmark::State& state, const VideoFilterStack& filter) {
   const std::unique_ptr<MetalPresenter> presenter = *std::move(created);
   presenter->SetContentFrameRate(
       Rational::Create(kFramesPerSecond, 1).value_or(Rational()));
+  std::shared_ptr<testing::GlassOverlay> overlay;
+  if (with_glass) {
+    overlay = std::make_shared<testing::GlassOverlay>();
+    overlay->surfaces.push_back({.box = {.x = width / 8,
+                                         .y = height * 3 / 4,
+                                         .width = width * 3 / 4,
+                                         .height = height / 6},
+                                 .filter = filter,
+                                 .tint = {0.0F, 0.0F, 0.0F, 0.2F},
+                                 .fallback = {1.0F, 0.0F, 1.0F, 1.0F},
+                                 .opacity = 1.0F,
+                                 .turned_degrees = 0.0F});
+  }
 
   ColorSpace color;
   color.matrix = 1;
@@ -143,15 +163,35 @@ void MeasureAmbient(benchmark::State& state, const VideoFilterStack& filter) {
   std::vector<int64_t> ambient;
   for (auto _ : state) {
     static_cast<void>(_);
-    if (!playback.Play(VideoFillMode::kSolid, {}, solid) ||
-        !playback.Play(VideoFillMode::kAmbient, filter, ambient)) {
+    if (with_glass) {
+      presenter->SetOverlaySource(nullptr);
+    }
+    if (!playback.Play(VideoFillMode::kSolid, {}, solid)) {
+      state.SkipWithError("Present failed");
+      return;
+    }
+    if (with_glass) {
+      presenter->SetOverlaySource(overlay);
+    }
+    const uint64_t prior_samples = presenter->Stats().picture_samples;
+    if (!playback.Play(VideoFillMode::kAmbient, filter, ambient)) {
       state.SkipWithError("Present failed");
       return;
     }
     const absl::StatusOr<RgbaImage> shown = presenter->ReadbackTarget();
-    if (!shown.ok() || IsSolidFill(*shown)) {
+    if (!shown.ok() || HasFillColourAt(*shown, 0, 0)) {
       state.SkipWithError("The ambient fill was not drawn");
       return;
+    }
+    if (with_glass) {
+      const PixelRect& dock = overlay->surfaces.front().box;
+      if (presenter->Stats().picture_samples - prior_samples <
+              kFramesPerBlock ||
+          HasFillColourAt(*shown, dock.x + (dock.width / 2),
+                          dock.y + (dock.height / 2))) {
+        state.SkipWithError("The glass backdrop did not sample the picture");
+        return;
+      }
     }
   }
 
@@ -171,6 +211,10 @@ void AmbientFilterGpuTime(benchmark::State& state) {
   MeasureAmbient(state, HeaviestStack());
 }
 
+void AmbientAndGlassGpuTime(benchmark::State& state) {
+  MeasureAmbient(state, HeaviestStack(), true);
+}
+
 BENCHMARK(AmbientFillGpuTime)
     ->ArgName("height")
     ->Arg(1080)
@@ -179,6 +223,13 @@ BENCHMARK(AmbientFillGpuTime)
     ->Unit(benchmark::kMillisecond);
 
 BENCHMARK(AmbientFilterGpuTime)
+    ->ArgName("height")
+    ->Arg(1080)
+    ->Arg(2160)
+    ->Iterations(kRounds)
+    ->Unit(benchmark::kMillisecond);
+
+BENCHMARK(AmbientAndGlassGpuTime)
     ->ArgName("height")
     ->Arg(1080)
     ->Arg(2160)

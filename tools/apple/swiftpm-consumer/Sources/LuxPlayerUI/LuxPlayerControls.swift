@@ -1,6 +1,6 @@
 import LuxConsumer
 import SwiftUI
-#if os(iOS)
+#if os(iOS) || os(tvOS)
 import UIKit
 #endif
 
@@ -39,10 +39,39 @@ public struct LuxPlayerControls: View {
     }
 
     public var body: some View {
+        let modes = model.viewModel.modes
+        ZStack {
+            if !modes.pip.suspended {
+                controls
+            }
+        }
+        .onChange(of: model.viewModel.announcements.queue.last?.sequence) {
+            announceLatest()
+        }
+        .onChange(of: model.viewModel.focus.target) {
+            if focused != model.viewModel.focus.target {
+                focused = model.viewModel.focus.target
+            }
+        }
+        .onChange(of: focused) {
+            mirrorFocus()
+        }
+        .onChange(of: modes.chromeVisible) {
+            if modes.chromeVisible {
+                if let target = model.viewModel.focus.target {
+                    focused = target
+                } else {
+                    model.send(.focusChrome)
+                }
+            }
+        }
+    }
+
+    private var controls: some View {
         let theme = theme
         let modes = model.viewModel.modes
         let remote = ownedRemote
-        ZStack {
+        return ZStack {
             if !modes.ad.active {
                 LuxUITouchSurface(model: model)
             }
@@ -75,22 +104,6 @@ public struct LuxPlayerControls: View {
         }
         .environment(\.layoutDirection, modes.rtl ? .rightToLeft : .leftToRight)
         .modifier(LuxUIRemoteCommands(remote: remote))
-        .onChange(of: model.viewModel.announcements.queue.last?.sequence) {
-            announceLatest()
-        }
-        .onChange(of: model.viewModel.focus.target) {
-            if focused != model.viewModel.focus.target {
-                focused = model.viewModel.focus.target
-            }
-        }
-        .onChange(of: focused) {
-            mirrorFocus()
-        }
-        .onChange(of: modes.chromeVisible) {
-            if modes.chromeVisible, model.viewModel.focus.target == nil {
-                model.send(.focusChrome)
-            }
-        }
     }
 
     private func mirrorFocus() {
@@ -264,7 +277,10 @@ struct LuxUISlider: View {
         .frame(minWidth: target)
         .frame(height: target)
         .disabled(!control.enabled)
-        .modifier(LuxUISliderRemote(remote: remote, focusable: control.isFocusTarget, seeks: control.takesRemoteSeek))
+        .modifier(
+            LuxUISliderRemote(
+                remote: remote, focusable: control.isFocusTarget, seeks: control.takesRemoteSeek,
+                focused: focus.wrappedValue == control.name))
         .modifier(LuxUIFocusBinding(focus: focus, name: control.isFocusTarget ? control.name : nil))
         .accessibilityElement()
         .accessibilityLabel(label)
@@ -461,6 +477,7 @@ struct LuxUISliderRemote: ViewModifier {
     let remote: LuxRemoteController
     let focusable: Bool
     let seeks: Bool
+    let focused: Bool
 
     func body(content: Content) -> some View {
         #if os(tvOS)
@@ -468,6 +485,12 @@ struct LuxUISliderRemote: ViewModifier {
             .focusable(focusable)
             .onMoveCommand(perform: seekCommand)
             .onTapGesture { remote.handle(.select) }
+            .background {
+                if seeks {
+                    LuxUISeekHold(remote: remote, focused: focused)
+                        .accessibilityHidden(true)
+                }
+            }
         #else
         content
         #endif

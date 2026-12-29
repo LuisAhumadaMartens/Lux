@@ -227,6 +227,9 @@ Bytes TrackEntry(const MkvTrackSpec& track) {
     Writer audio;
     audio.Add(FloatElement(kIdSamplingFrequency, 48000.0));
     audio.Add(UintElement(kIdChannels, track.channels));
+    if (track.bit_depth.has_value()) {
+      audio.Add(UintElement(kIdBitDepth, *track.bit_depth));
+    }
     writer.Add(Element(kIdAudio, audio.Data()));
   }
   writer.Add(ContentEncodings(track));

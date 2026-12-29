@@ -167,6 +167,27 @@ TEST(WebCodecsCodecStringTest, HasNoStringForCodecsTheBrowserDoesNotDecode) {
             std::nullopt);
 }
 
+TEST(WebCodecsCodecStringTest, CanonicalPcmUsesTheSampleFormat) {
+  StreamInfo info = Audio(CodecId::kPcm, "pcm-s16", {});
+  std::get<AudioInfo>(info.format).sample_format = SampleFormat::kS32;
+  EXPECT_EQ(WebCodecsCodecString(info), "pcm-s32");
+  std::get<AudioInfo>(info.format).sample_format = SampleFormat::kF32Planar;
+  EXPECT_EQ(WebCodecsCodecString(info), std::nullopt);
+}
+
+TEST(WebCodecsCodecStringTest, RefusesCanonicalPcmWithAnUnusableLayout) {
+  StreamInfo info = Audio(CodecId::kPcm, "pcm-s16", {1});
+  auto& audio = std::get<AudioInfo>(info.format);
+  audio.sample_format = SampleFormat::kS16;
+  EXPECT_EQ(WebCodecsCodecString(info), std::nullopt);
+  info.codec_config = {};
+  audio.channel_count = 9;
+  EXPECT_EQ(WebCodecsCodecString(info), std::nullopt);
+  audio.channel_count = 2;
+  audio.sample_rate = 0;
+  EXPECT_EQ(WebCodecsCodecString(info), std::nullopt);
+}
+
 TEST(MakeCodecConfigurationTest, CarriesTheVideoSizesAndAcceleration) {
   auto configuration =
       MakeCodecConfiguration(Video(CodecId::kH264, "avc1.640028", kAvcC),

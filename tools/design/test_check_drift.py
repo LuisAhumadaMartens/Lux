@@ -1,3 +1,4 @@
+import json
 import pathlib
 import tempfile
 import unittest
@@ -48,6 +49,22 @@ class DriftCheckTest(unittest.TestCase):
             path.read_text(encoding="utf-8").replace("Primary player surface.", "Edited."),
             encoding="utf-8")
         self.assertIn("regenerate them with", check_drift.check(self.root))
+
+    def test_phone_target_size_change_requires_all_renderer_outputs(self):
+        source = self.root / "themes/classic/tokens"
+        path = source / "density-phone.tokens.json"
+        tokens = json.loads(path.read_text(encoding="utf-8"))
+        tokens["target"]["size"]["minimum"]["$value"]["value"] = 64
+        path.write_text(json.dumps(tokens), encoding="utf-8")
+
+        message = check_drift.check(self.root)
+        for relative in (token_model.CSS_PATH, token_model.KOTLIN_PATH, token_model.SWIFT_PATH):
+            with self.subTest(output=relative):
+                self.assertIn(f"diff --git a/{relative} b/{relative}", message)
+
+        for relative, content in generate_tokens.render(token_model.load(source)).items():
+            (self.root / relative).write_text(content, encoding="utf-8")
+        self.assertEqual(check_drift.check(self.root), "")
 
     def test_working_tree_is_not_modified(self):
         path = self.root / self.outputs[0]

@@ -58,8 +58,8 @@ entries:
     title: Tears of Steel, 1280x534 H.264 and MP3 in QuickTime
     kind: download
     urls:
-      - https://ftp.nluug.nl/pub/graphics/blender/demo/movies/ToS/tears_of_steel_720p.mov
       - https://ftp.halifax.rwth-aachen.de/blender/demo/movies/ToS/tears_of_steel_720p.mov
+      - https://ftp.nluug.nl/pub/graphics/blender/demo/movies/ToS/tears_of_steel_720p.mov
     sha256: "efa9062d9cdb7a338e40ad530dfdf234806743f29ae6a1a136b97ece4e588e8f"
     size: 372178639
     file: tears_of_steel_720p.mov
@@ -513,6 +513,35 @@ entries:
           codec: avc1.42c01e
           width: 320
           height: 180
+        - type: audio
+          codec: mp4a.40.2
+          sample_rate: 48000
+          channels: 1
+  - id: hls-aes128-frame-comparison-generated
+    title: Generated clear and AES-128 encrypted HLS transport stream pairs
+    kind: generated
+    generator: test/conformance/generators/hls_fixtures.sh
+    file: hls-aes128-frame-comparison.m3u8
+    provenance: Synthetic H.264 and AAC media encoded once by the committed FFmpeg script, then encrypted with OpenSSL into playlists with an explicit IV, sequence-derived IVs and a key rotation.
+    licence:
+      url: https://www.apache.org/licenses/LICENSE-2.0
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
+      spdx: Apache-2.0
+    redistributable: true
+    protocol: hls
+    container: hls
+    codecs: [avc1.42c01e, mp4a.40.2]
+    tags: [hls, ts, h264, aac, aes-128, media-playlist, generated]
+    platforms: [linux, macos]
+    expected:
+      outcome: plays
+      tracks:
+        - type: video
+          codec: avc1.42c01e
+          width: 320
+          height: 180
+          frame_rate: 24
+          frames: 96
         - type: audio
           codec: mp4a.40.2
           sample_rate: 48000
@@ -1659,6 +1688,21 @@ text_golden_cases:
     format: imsc-image
     source: sidecar
     golden: caption_imsc_image.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-origin
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_origin.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-image
+    format: imsc-image
+    source: sidecar
+    golden: caption_w3c_imsc_image.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-image-clear
+    format: imsc-image
+    source: sidecar
+    golden: caption_w3c_imsc_image_clear.png
     style_keys: []
   - id: text-golden-imsc-image-mp4
     format: imsc-image

@@ -28,6 +28,7 @@ add_library(umbra_theme_runtime STATIC
   diagnostics.cc
   embedded_store.cc
   feed.cc
+  font_order.cc
   layout_model.cc
   library.cc
   options.cc
@@ -92,8 +93,6 @@ add_library(umbra_theme STATIC
   folder.cc
   icon_resolve.cc
   layout.cc
-  font_order.cc
-  font_sfnt.cc
   font_spdx.cc
   manifest.cc
   manifest_animation.cc
@@ -126,11 +125,13 @@ target_link_libraries(umbra_theme
 lux_target_options(umbra_theme)
 lux_disable_exceptions(umbra_theme)
 if(TARGET ots::ots)
-  add_library(umbra_theme_font_sanitiser STATIC font_sanitiser.cc)
+  add_library(umbra_theme_font_sanitiser STATIC font_sanitiser.cc font_sfnt.cc)
+  set_target_properties(umbra_theme_font_sanitiser PROPERTIES
+    EXPORT_NAME "umbra::theme_font_sanitiser")
   add_library(umbra::theme_font_sanitiser ALIAS umbra_theme_font_sanitiser)
   target_link_libraries(umbra_theme_font_sanitiser
     PUBLIC
-      umbra::theme
+      umbra::theme_runtime
     PRIVATE
       ots::ots
       absl::strings)
@@ -138,6 +139,15 @@ if(TARGET ots::ots)
   lux_disable_exceptions(umbra_theme_font_sanitiser)
   set_source_files_properties(font_sanitiser.cc PROPERTIES
     COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:GNU>:-Wno-array-bounds>")
+endif()
+
+if(LUX_THEME_FONTS)
+  set_property(SOURCE registry.cc APPEND PROPERTY COMPILE_DEFINITIONS LUX_THEME_FONTS=1)
+  target_link_libraries(umbra_theme PRIVATE umbra::theme_font_sanitiser)
+  if(LUX_THEME_RUNTIME_LOADER)
+    install(TARGETS umbra_theme_font_sanitiser EXPORT LuxTargets
+      ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+  endif()
 endif()
 
 if(LUX_THEME_RUNTIME_LOADER)
