@@ -85,7 +85,7 @@ once at the point where it matters rather than on every pull request.
 | Branch | Role | Receives | Required check |
 |--------|------|----------|----------------|
 | `fix/…`, `feature/…`, `task/…` | One change for one issue | Commits | None |
-| `staging` | Integration branch; every pull request targets it | Pull requests that pass tier 1 | `ci-ok` (tier 1) |
+| `staging` | Integration branch for feature, fix, task and documentation work | Locally verified pull requests | None until 1.0 |
 | `promote/…` | Frozen snapshot of `staging` | Created at the commit selected for promotion | None |
 | `main` | Release quality and the default branch | Only the promotion pull request from a snapshot | `ci-ok` (tier 2) |
 | `v*` tags | Releases, cut from `main` | Tags | Tier 3 before tagging |
@@ -116,7 +116,7 @@ once at the point where it matters rather than on every pull request.
 No check runs less than before a change reaches `main` or a release; checks run less often and at the tier where
 they catch problems most cheaply.
 
-Integrators require `ci-ok` on both branches. A pull request into `main` sets the classifier's
+A pull request into `main` sets the classifier's
 `full_ci` output, so `ci-ok` requires the tier 2 job set; any other pull request without `full-ci` requires the tier
 1 set. A job that the changed paths do not select must report a skip, which `ci-ok` counts as a pass.
 
@@ -416,8 +416,9 @@ deletion, requires zero approvals and has an empty bypass list. It allows only m
 promoted snapshot remains an ancestor of `main`.
 
 The **Protect staging** ruleset requires a pull request into `staging` and blocks force pushes and branch deletion,
-with every merge method allowed. Integrators verify tier 1 `ci-ok` before merging. The **Protect main** ruleset
-enforces tier 2 `ci-ok` for promotions. The pull request's base branch selects the tier for the check.
+with every merge method allowed. Until 1.0 it requires no status check, so a pull request merges after its local
+verification while its tier 1 checks still run and report. The **Protect main** ruleset enforces tier 2 `ci-ok`
+for promotions. The pull request's base branch selects the tier for the check.
 
 Before adding `apple-ok` to **Protect main**, verify the check on a documentation-only pull request,
 an Umbra-only pull request, and an Apple pull request with a deliberately failing XCTest. After `apple-ok`
