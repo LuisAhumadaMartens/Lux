@@ -3256,7 +3256,8 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #onPointerMove(event) {
-    if (event.pointerType !== "mouse" && event.pointerType !== "pen") {
+    if ((event.pointerType !== "mouse" && event.pointerType !== "pen")
+        || (this.#pointer !== null && this.#pointer.id !== event.pointerId)) {
       return;
     }
     if (this.#pointer === null && event.buttons === 0) {
@@ -3274,7 +3275,9 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #onChromePointerBoundary(event, entering) {
-    if ((event.pointerType === "mouse" || event.pointerType === "pen") && !this.#root.hasAttribute("data-touch-input")) {
+    if ((event.pointerType === "mouse" || event.pointerType === "pen")
+        && (this.#pointer === null || this.#pointer.id === event.pointerId)
+        && !this.#root.hasAttribute("data-touch-input")) {
       this.#pinPointer(entering || this.#isOverChrome(event.relatedTarget));
     }
   }
@@ -3301,6 +3304,9 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #onSurfaceClick(event) {
+    if (this.#pointer !== null) {
+      return;
+    }
     const previous = this.#surfaceTap;
     const pointerType = this.#clickPointerType(event);
     this.#surfaceTap = null;
@@ -3333,7 +3339,8 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #onSurfacePointerDown(event) {
-    if (this.#setting("ui.fullscreen.swipe_gesture") !== true || this.#sections.menu?.open === true) {
+    if (this.#pointer !== null || this.#setting("ui.fullscreen.swipe_gesture") !== true
+        || this.#sections.menu?.open === true) {
       this.#swipe.cancel();
       return;
     }
@@ -3342,7 +3349,7 @@ export class LuxPlayerElement extends HTMLElement {
 
   #onSurfacePointerUp(event) {
     const direction = this.#swipe.end(event);
-    if (direction === null || this.#ui === null) {
+    if (direction === null || this.#ui === null || this.#pointer !== null) {
       return;
     }
     const presentation = this.#presentationController.presentation;
