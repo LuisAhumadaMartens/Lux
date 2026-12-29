@@ -40,7 +40,6 @@ function request(extra = {}) {
     range: null,
     body: null,
     includeCredentials: false,
-    connectTimeoutMs: 1000,
     maxRedirects: 20,
     priority: "normal",
     ...extra
