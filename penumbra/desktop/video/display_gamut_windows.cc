@@ -1,5 +1,6 @@
 #include "penumbra/desktop/video/display_gamut_windows.h"
 
+#include <dxgi1_6.h>
 #include <windows.h>
 #include <wrl/client.h>
 
@@ -12,7 +13,9 @@ using Microsoft::WRL::ComPtr;
 
 std::optional<DXGI_OUTPUT_DESC1> DescribeOutput(HMONITOR monitor) {
   ComPtr<IDXGIFactory1> factory;
-  if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) {
+  if (FAILED(CreateDXGIFactory1(
+          IID_IDXGIFactory1,
+          reinterpret_cast<void**>(factory.GetAddressOf())))) {
     return std::nullopt;
   }
   ComPtr<IDXGIAdapter1> adapter;

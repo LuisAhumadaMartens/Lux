@@ -7,6 +7,7 @@
 #include "penumbra/desktop/video/overlay_frame.h"
 
 #ifdef _WIN32
+#include <dxgi1_6.h>
 #include <windows.h>
 
 #include "penumbra/desktop/video/display_gamut_windows.h"

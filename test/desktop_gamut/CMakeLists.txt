@@ -7,7 +7,7 @@ if(WIN32)
   target_include_directories(desktop_display_gamut_test PRIVATE
     "${PROJECT_SOURCE_DIR}/penumbra/desktop/internal_include")
   target_link_libraries(desktop_display_gamut_test PRIVATE
-    penumbra::interface dxgi)
+    penumbra::interface dxgi dxguid)
 else()
   target_link_libraries(desktop_display_gamut_test PRIVATE
     penumbra::desktop_port)

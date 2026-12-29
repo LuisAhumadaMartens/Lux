@@ -1,10 +1,10 @@
 #ifndef PENUMBRA_DESKTOP_VIDEO_DISPLAY_GAMUT_WINDOWS_H_
 #define PENUMBRA_DESKTOP_VIDEO_DISPLAY_GAMUT_WINDOWS_H_
 
-#include <dxgi1_6.h>
-
 #include "penumbra/desktop/video/display_gamut.h"
 #include "penumbra/desktop/video/overlay_frame.h"
+
+struct DXGI_OUTPUT_DESC1;
 
 namespace penumbra::desktop {
 
