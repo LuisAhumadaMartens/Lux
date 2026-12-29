@@ -988,6 +988,16 @@ TEST(InputTranslatorTest, TouchScrubTracksTheFingerThroughRelease) {
 
   motion.motion.x = 230.0F;
   EXPECT_TRUE(translator.Translate(motion, layout, true).empty());
+  motion.motion.x = 250.0F;
+  const auto last_touch = translator.Translate(motion, layout, true);
+  ASSERT_EQ(last_touch.size(), 1U);
+  EXPECT_EQ(std::get<umbra::ui::ScrubMove>(
+                std::get<umbra::ui::Intent>(last_touch.front()))
+                .fraction,
+            0.75);
+  motion.motion.which = 1;
+  motion.motion.x = 200.0F;
+  EXPECT_TRUE(translator.Translate(motion, layout, true).empty());
 
   button.type = SDL_EVENT_MOUSE_BUTTON_UP;
   button.button.x = 200.0F;
