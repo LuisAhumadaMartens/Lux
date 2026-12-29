@@ -58,8 +58,8 @@ entries:
     title: Tears of Steel, 1280x534 H.264 and MP3 in QuickTime
     kind: download
     urls:
-      - https://ftp.nluug.nl/pub/graphics/blender/demo/movies/ToS/tears_of_steel_720p.mov
       - https://ftp.halifax.rwth-aachen.de/blender/demo/movies/ToS/tears_of_steel_720p.mov
+      - https://ftp.nluug.nl/pub/graphics/blender/demo/movies/ToS/tears_of_steel_720p.mov
     sha256: "efa9062d9cdb7a338e40ad530dfdf234806743f29ae6a1a136b97ece4e588e8f"
     size: 372178639
     file: tears_of_steel_720p.mov
