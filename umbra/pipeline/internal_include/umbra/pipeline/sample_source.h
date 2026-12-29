@@ -25,7 +25,7 @@
 
 namespace umbra::pipeline {
 
-enum class SeekMode : uint8_t { kAccurate, kFast };
+enum class SeekMode : uint8_t { kAccurate, kFast, kLiveRecovery };
 
 enum class FastSeekSnap : uint8_t { kPrevious, kNearest };
 
@@ -112,6 +112,10 @@ class SampleSink {
   StartupAdaptationLimits() {
     return std::nullopt;
   }
+  [[nodiscard]] virtual bool OnOutputSelected(penumbra::MediaTime duration) {
+    static_cast<void>(duration);
+    return true;
+  }
   [[nodiscard]] virtual std::optional<std::int64_t> EffectiveForwardGoalMs() {
     return std::nullopt;
   }
@@ -177,6 +181,13 @@ class SampleSource {
   [[nodiscard]] virtual SeekPoint ResolveSeek(penumbra::MediaTime position,
                                               SeekMode mode,
                                               FastSeekSnap snap) const = 0;
+  [[nodiscard]] virtual std::optional<penumbra::MediaTime> LiveResyncPoint(
+      penumbra::MediaTime position,
+      penumbra::MediaTime latest_key_frame) const {
+    static_cast<void>(position);
+    static_cast<void>(latest_key_frame);
+    return std::nullopt;
+  }
   [[nodiscard]] virtual bool ScansForAccessPoints() const { return false; }
   [[nodiscard]] virtual bool ResolveSeekByScanning(
       penumbra::MediaTime position, FastSeekSnap snap,
@@ -226,6 +237,7 @@ class SampleSource {
   [[nodiscard]] virtual std::optional<absl::Time> TimelineStartDate() const {
     return std::nullopt;
   }
+  virtual void SetMediaLoading(bool enabled) { static_cast<void>(enabled); }
   virtual void Close() = 0;
 };
 

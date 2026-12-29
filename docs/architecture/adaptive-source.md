@@ -361,6 +361,15 @@ When adjacent segments overlap in presentation time, video samples before the
 previous segment end are discarded and audio samples are trimmed at that
 boundary. A discontinuity starts a new overlap range.
 
+HLS MPEG-TS segments can reuse PAT version numbers across independently muxed
+discontinuity sequences. The demuxer reads the first PAT of each segment as a
+fresh table, while retaining the current stream mapping for input that relies
+on previously read tables. The pipeline keeps its logical audio and video
+track IDs when the demuxer announces new elementary stream PIDs. An MPEG-TS
+media segment that finishes without any demuxed samples raises a source error.
+For Low-Latency HLS, the source checks after processing the fetched parts of
+the parent segment.
+
 An HLS stream may reset its media timestamps at `EXT-X-DISCONTINUITY`, and the
 two sides of the tag may use unrelated timestamp bases. The source keeps the
 discontinuity sequence of the first segment that it fetches, from either kind,

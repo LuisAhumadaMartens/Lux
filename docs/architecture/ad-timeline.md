@@ -152,10 +152,9 @@ a seek bar needs for its markers.
 
 The player has these for stitched streams today. The app, or an SSAI provider such as IMA DAI,
 passes the breaks in stream time with `SetStitchedAdBreaks()`, and loading a new
-source clears them. `currentTime` stays stream time, as the table above gives
-for stitched streams. When the duration is infinite the player builds the table
-with `FromLiveStreamBreaks`. The C ABI, JavaScript and Swift bindings expose
-them.
+source clears them. `currentTime` stays stream time. When the duration is
+infinite, each break's content start and resume match its stream start and end.
+The C ABI, JavaScript and Swift bindings expose these breaks.
 
 `SeekToContentTime()`, `seekToContentTime` in JavaScript and Swift, seeks back
 to a stored content time. It maps the time to stream time with the same clock,
@@ -170,7 +169,7 @@ A provider that owns the mapping implements the public
 table while it has a mapping. The table still gives `ad_breaks()` for the seek
 bar. A break from the provider with a non-finite time, or one that ends before
 it starts, is ignored. Loading a new source clears the mapping, as it clears
-the table. The provider mapping has no binding yet.
+the table. C callers pass their callbacks to `lux_player_set_ad_time_mapping()`.
 
 Server-guided breaks that play in place reach the player through
 `SetServerGuidedAdBreaks()`. Each `ServerGuidedAdBreak` gives its content start,
@@ -179,9 +178,37 @@ turns into a `ContentBreak` (an absent offset replaces the break's own length
 of content, and 0 inserts it). The player builds the table with
 `FromContentBreaks` and an `AdClock` with `kServerGuided`, so `currentTime`,
 `duration`, `seekable` and the state on each event are content time, and a
-seek converts the content target to stream time with `kAfterBreak`. Setting
-breaks of one model replaces those of the other, and the player fires
-`durationchange` when the content duration changes. The C ABI exposes it as
+seek converts the content target to stream time with `kAfterBreak`. The player
+fires `durationchange` when the content duration changes.
+
+A load commits to one ad model (ADR-0086). While the load is still waiting for
+its output, valid break lists and mappings return true provisionally, and the
+player holds them. If the load fails while waiting, the player releases those
+submissions, and from then until the next load a non-empty list or a non-null
+mapping returns false. Once the output is ready, the first non-empty list or
+non-null mapping decides the load. If its model can be presented there, the
+load commits to it. If it cannot, for example a client-side list with
+`ads.enabled` off, or a server-guided or client-side list on a platform URL
+player, the outcome follows `ads.unsupported_model`: under `play_content`, the
+default, the load commits to no ads and plays its content, and under `fail` it
+ends with `AdModelUnavailable`. In both cases the held data is dropped. After
+the commitment, a non-empty list or mapping of any model other than the
+committed one returns false, which includes every model once the load has
+committed to no ads. An empty list or null mapping always clears its own data
+and returns true.
+
+A seek made while the load is waiting for its output is held in the same way.
+The player keeps what the caller asked for, a `currentTime` or a content time,
+and `currentTime` reads back that value. Once the first signal has been
+decided, the player resolves the request through the selected clock and its
+restrictions before the source starts, exactly as a seek made after the
+commitment would be: a content time maps through the provider mapping or the
+break table, crossed breaks follow `ads.seek.play_skipped_breaks`, a break
+that restricts jumping plays first, and a break that restricts skipping at
+the start refuses the seek and reports the restriction. The order of the seek
+and the signal within that period does not matter, and the last seek wins.
+Loading another source discards the held seek with the held signals.
+The C ABI exposes the server-guided setter as
 `lux_player_set_server_guided_ad_breaks()` and JavaScript as
 `setServerGuidedAdBreaks()`, and Swift as `setServerGuidedAdBreaks(_:)` with
 `LuxServerGuidedAdBreak` values.
@@ -194,7 +221,7 @@ through its `ContentController`, pauses and resumes the content and applies the
 seek policy. While it plays a break it calls `ReportClientSideAdBreak()` with
 the break and the time into it, and `EndClientSideAdBreak()` when it finishes,
 so `current_ad_break()` and `current_ad_break_time()` answer for every ad model.
-Setting breaks of one model replaces those of the others. The C ABI exposes
+After commitment, a non-empty client-side list requires the client-side model. The C ABI exposes
 the three calls as `lux_player_set_client_side_ad_breaks()`,
 `lux_player_report_client_side_ad_break()` and
 `lux_player_end_client_side_ad_break()`, and JavaScript as
@@ -314,7 +341,6 @@ not restricted.
 
 The player uses `AdClock` for stitched and server-guided breaks and for provider
 mappings, but it does not yet drive the rest of the ads module.
-The provider mapping has no binding at all.
 The player does not yet feed interstitial schedules to the splicer
 ([interstitial splicing](interstitial-splice.md)) or publish the interstitial
 events, and the second pipeline is not built. That is #256's.

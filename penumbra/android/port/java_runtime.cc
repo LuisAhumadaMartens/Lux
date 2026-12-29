@@ -7,12 +7,15 @@
 namespace penumbra::android {
 namespace {
 
-std::atomic<JavaVM*> g_java_vm{nullptr};
+std::atomic<JavaVM*>& JavaVmSlot() {
+  static std::atomic<JavaVM*> slot{nullptr};
+  return slot;
+}
 
 }
 
-void InstallJavaVm(JavaVM* vm) { g_java_vm.store(vm); }
+void InstallJavaVm(JavaVM* vm) { JavaVmSlot().store(vm); }
 
-JavaVM* InstalledJavaVm() { return g_java_vm.load(); }
+JavaVM* InstalledJavaVm() { return JavaVmSlot().load(); }
 
 }

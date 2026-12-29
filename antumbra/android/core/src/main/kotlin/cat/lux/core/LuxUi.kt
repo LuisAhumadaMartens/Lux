@@ -15,6 +15,7 @@ import cat.lux.LuxUiScheme
 import cat.lux.LuxUiSection
 import cat.lux.LuxUiSlot
 import cat.lux.LuxUiTriState
+import cat.lux.core.renderer.LuxRendererContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -75,6 +76,20 @@ public class LuxUi internal constructor(
     private var updating = false
     private var stale = false
     private val clockOffsetUs: Long
+
+    public var contexts: LuxUiContexts =
+        LuxUiContexts(
+            density =
+                when (layout) {
+                    LuxUiLayout.Desktop -> LuxUiDensity.Desktop
+                    LuxUiLayout.Mobile -> LuxUiDensity.Phone
+                    LuxUiLayout.Tv -> LuxUiDensity.Tv
+                },
+        )
+        private set
+
+    private var hostContexts = contexts
+    private val rendererMotions = linkedMapOf<Any, LuxUiMotion>()
 
     public var listener: LuxUiEffectListener? = null
 
@@ -158,6 +173,31 @@ public class LuxUi internal constructor(
     }
 
     public fun reportContexts(contexts: LuxUiContexts) {
+        applyContexts(contexts.withRendererMotion())
+        hostContexts = contexts
+        update()
+    }
+
+    @LuxRendererContext
+    @JvmSynthetic
+    public fun reportRendererMotion(renderer: Any, motion: LuxUiMotion?) {
+        if (isClosed) return
+        if (motion == null) {
+            rendererMotions.remove(renderer)
+        } else {
+            rendererMotions[renderer] = motion
+        }
+        val effective = hostContexts.withRendererMotion()
+        if (contexts != effective) {
+            applyContexts(effective)
+            update()
+        }
+    }
+
+    private fun LuxUiContexts.withRendererMotion(): LuxUiContexts =
+        rendererMotions.values.lastOrNull()?.let { copy(motion = it) } ?: this
+
+    private fun applyContexts(contexts: LuxUiContexts) {
         bindings.reportContexts(
             live(),
             contexts.scheme.value.toInt(),
@@ -166,7 +206,7 @@ public class LuxUi internal constructor(
             contexts.motion.value.toInt(),
             contexts.dynamicRange.value.toInt(),
         )
-        update()
+        this.contexts = contexts
     }
 
     public fun reportAdEvent(event: LuxUiProviderAdEvent) {
@@ -226,6 +266,7 @@ public class LuxUi internal constructor(
 
     internal fun release() {
         handle = 0
+        rendererMotions.clear()
         listener = null
         if (player.ui === this) {
             player.ui = null

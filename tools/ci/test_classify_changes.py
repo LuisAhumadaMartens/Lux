@@ -64,7 +64,7 @@ class ClassifyChangesTest(unittest.TestCase):
         return "".join(line + "\n" for line in self.raw_output().splitlines()
                        if not line.startswith(("site=", "wasm=", "parser_perf=", "gcc=",
                                                "desktop_pressure=", "ambient_fill=", "theme_animation=",
-                                               "windows_freetype=")))
+                                               "windows_freetype=", "switch_replay=")))
 
     def decisions(self):
         return dict(line.split("=") for line in self.raw_output().splitlines())
@@ -89,8 +89,18 @@ class ClassifyChangesTest(unittest.TestCase):
         self.assertEqual(self.decisions(), dict.fromkeys(
             ("cxx", "wasm", "tokens", "cpp_reference", "site", "av_sync", "shaders",
              "parser_perf", "gcc"), "true")
-            | dict.fromkeys(("desktop_pressure", "ambient_fill", "theme_animation", "windows_freetype"), "false"))
+            | dict.fromkeys(("desktop_pressure", "ambient_fill", "theme_animation", "windows_freetype", "switch_replay"), "false"))
         self.assertEqual(classify_changes.changed_markdown(), ["README.md"])
+
+    def test_switch_replay_inputs_select_the_native_build(self):
+        for path, expected in (("test/conformance/evidence_playback.py", "true"),
+                               ("test/conformance/generators/stamped.sh", "true"),
+                               ("test/conformance/manifest.yaml", "true"),
+                               ("test/conformance/README.md", "false")):
+            with self.subTest(path=path), mock.patch.object(
+                    classify_changes, "changed_files", return_value=[path]):
+                decisions = self.decisions()
+                self.assertEqual((decisions["switch_replay"], decisions["gcc"]), (expected, expected))
 
     def test_freetype_overlay_changes_select_the_windows_install(self):
         for path, expected in (("cmake/ports/freetype/portfile.cmake", "true"),
@@ -103,6 +113,7 @@ class ClassifyChangesTest(unittest.TestCase):
 
     def test_ambient_fill_changes_select_the_browser_checks(self):
         for path, expected in (("web/ambient_fill.mjs", "true"),
+                               ("web/glass_surface.mjs", "true"),
                                ("tools/site/scripts/ambient-fill-cadence.mjs", "true"),
                                ("web/wasm-loader.mjs", "false")):
             with self.subTest(path=path), mock.patch.object(
@@ -253,10 +264,17 @@ class ClassifyChangesTest(unittest.TestCase):
         for path in ("penumbra/web/fetch_http_transport.cc",
                      "test/penumbra_conformance/transport_suite.cc",
                      "test/penumbra_conformance/include/penumbra_conformance/port_harness.h",
-                     "tools/site/scripts/fetch-transport.browser.test.mjs"):
+                     "test/penumbra_conformance/flow_control_suite.cc",
+                     "tools/site/scripts/fetch-transport.browser.test.mjs",
+                     "tools/site/scripts/port-conformance.browser.test.mjs"):
             with self.subTest(path=path), mock.patch.object(
                     classify_changes, "changed_files", return_value=[path]):
                 self.assertEqual(self.decisions()["wasm"], "true")
+
+    def test_wasm_classifier_selects_web_port_conformance_fixture(self):
+        with mock.patch.object(classify_changes, "changed_files", return_value=[
+                "test/umbra/demux/fixtures/webm_vp9_opus.webm"]):
+            self.assertEqual(self.decisions()["wasm"], "true")
 
     def test_wasm_classifier_selects_eme_bridge_inputs(self):
         for path in ("web/eme_bridge.mjs", "tools/site/scripts/eme-bridge.browser.test.mjs"):

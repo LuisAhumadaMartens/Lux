@@ -536,7 +536,8 @@ jbyteArray PollEntry(JNIEnv* env, jclass, jlong handle, jlongArray longs,
   return NewBytes(env, detail.data(), detail.size());
 }
 
-void SetVideoSurface(JNIEnv* env, jclass, jlong handle, jobject surface) {
+void SetVideoSurface(JNIEnv* env, jclass type, jlong handle, jobject surface) {
+  static_cast<void>(type);
   ANativeWindow* window = nullptr;
   if (surface != nullptr) {
     window = ANativeWindow_fromSurface(env, surface);

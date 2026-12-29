@@ -629,6 +629,36 @@ final class LuxPictureInPictureTests: XCTestCase {
         pictureInPicture.invalidate()
     }
 
+    func testRestoringFullscreenWaitsForTheSystemWindowToClose() throws {
+        let player = try LuxPlayer()
+        defer { try? player.close() }
+        let model = LuxUIModel(ui: try LuxUI(player: player))
+        let harness = harness()
+        let adapter = harness.pictureInPicture()
+        defer { adapter.invalidate() }
+        let host = FullscreenHost()
+        host.isFullscreen = true
+        model.presentationHost = host
+        model.attach(adapter)
+        model.notifyPresentation(.fullscreen)
+
+        let window = try XCTUnwrap(harness.windows.first)
+        window.owner.windowDidChange(active: true)
+        XCTAssertTrue(model.viewModel.modes.pip.suspended)
+        XCTAssertEqual(model.viewModel.modes.pip.restore, "fullscreen")
+
+        model.send(.exitPictureInPicture)
+        XCTAssertEqual(window.stops, 1)
+        XCTAssertTrue(host.requests.isEmpty)
+        XCTAssertFalse(model.viewModel.modes.chromeVisible)
+
+        window.owner.windowDidChange(active: false)
+        XCTAssertEqual(host.requests, [.fullscreen])
+        XCTAssertEqual(model.viewModel.modes.presentation, "fullscreen")
+        XCTAssertFalse(model.viewModel.modes.pip.suspended)
+        XCTAssertTrue(model.viewModel.modes.chromeVisible)
+    }
+
     func testAModelSwapDuringPictureInPictureMovesThePresentation() async throws {
         let player = try LuxPlayer()
         defer { try? player.close() }

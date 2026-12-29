@@ -150,8 +150,10 @@ after all removals settle so the browser can finish playback.
   a CRC), and the frame length must equal the sample size.
 - **Timing.** The track timescale is the stream time base when that is `1/N`, and microseconds otherwise.
   Decode durations are the distance to the next decode timestamp, so the decode timeline reproduces the input
-  exactly; the last sample uses its own duration, or the previous one. Composition offsets are signed (`trun`
-  version 1). A decode timestamp that goes backwards inside one segment is an error.
+  exactly. The last sample uses its own duration or the preceding positive duration. With neither available, the
+  muxer estimates one frame from the declared video rate, falling back to 30 frames per second for video or 24 ms
+  for audio. The estimate is rounded to the track timescale and spans at least one tick. Composition offsets are
+  signed (`trun` version 1). A decode timestamp that goes backwards inside one segment is an error.
 - **Discontinuities.** A sample flagged `discontinuity` starts a new `moof` with its own `tfdt` inside the same
   `MuxedSegment`. The reported range is the hull of the fragments, so a gap that the browser does not buffer is not
   visible in the range.
@@ -163,6 +165,53 @@ after all removals settle so the browser can finish playback.
 - **Not carried.** Encrypted samples (`Unimplemented`), HDR mastering and light-level boxes, Dolby Vision
   configuration and audio trimming (`trim_start`, `trim_end`). Colour is written as an `nclx` `colr` box and a
   non-square pixel aspect ratio as `pasp`.
+- **Rotation.** `VideoInfo::rotation` is written as the matrix of the track header, with the translation that keeps
+  the turned picture in view. The muxer rejects tracks whose dimensions exceed 65,535 pixels or whose rotation
+  needs a translation above 32,767 pixels, the largest whole number in signed 16.16 format. A 90-degree turn
+  uses the height for translation, a 270-degree turn uses the width and a 180-degree turn uses both.
+  The track header and the sample entry keep the size of the stored picture. Chromium 160 and Firefox 162 turn it and report
+  the upright size through `videoWidth` and `videoHeight`. WebKit 27.2 draws the stored picture under MSE.
+  These observations cover 90, 180 and 270 degrees on macOS. Safari 26.4 on the iPhone simulator also
+  needs the inline turn for H.264 on `ManagedMediaSource`.
+
+### Remaining turn
+
+The port sends each video fragment's presentation interval, stored display size and clockwise rotation alongside
+its bytes. This lets the browser driver select the geometry at the playhead, including after a seek across a
+configuration change. A non-square quarter turn reveals whether the browser applied the matrix. A half turn
+or a square picture needs a page-level capability check because the dimensions stay the same.
+
+The driver records the geometry of every buffered video fragment, turned or not. When no fragment covers the
+playhead, it uses the nearest buffered one. This covers a first frame that starts a little after the playhead.
+With no video buffered, as between the flush of a seek and the first fragment at the new position, the driver
+keeps the turn it last published, because the element still shows the earlier picture. The turn is cleared
+when the driver closes. While the driver publishes a quarter turn, its snapshots report the upright height of
+the picture, as they do in a browser that applies the matrix.
+
+On the first ambiguous picture the driver appends a single black 32 × 16 frame to a separate media source
+of the same kind. A 16 × 32 metadata size means the browser applied the quarter turn. The driver shares the
+result across players in the same document. The probe clips in `web/media_source_driver.mjs` come from
+FFmpeg's `color=size=32x16:rate=1` source with one frame, `-flags +bitexact -fflags +bitexact` and
+`-movflags +empty_moov+frag_keyframe+default_base_moof+skip_trailer`. The encoders are `libvpx-vp9` and
+`libx264 -profile:v baseline -level:v 1.0 -bsf:v filter_units=remove_types=6`. Before base64 encoding,
+replace the version-zero track header matrix with the muxer's 90-degree matrix for a height of 16.
+
+The Lux player applies any remaining turn to the video element. For a quarter turn it exchanges the dimensions
+of the element's box before applying the fit. The ambient fill samples the same upright picture. Inline, element
+fullscreen and pseudo-fullscreen playback use the Lux layout, so the picture is upright there.
+
+Turning the element was chosen over moving turned streams to the WebCodecs canvas. The stream stays on the
+output that the engine selected for it, with the browser's own audio and video synchronisation. The native
+element also stays available for Picture in Picture and remote playback, which a canvas cannot offer in
+Safari, and a canvas has no native video fullscreen either.
+
+Native video fullscreen, remote playback and Picture in Picture are drawn by the platform and show the stored
+picture. For that reason `auto` and `native_video` do not select native video fullscreen while the element
+carries a remaining turn. A phone without element fullscreen opens the pseudo-fullscreen dialog instead
+([fullscreen modes](web-player-element.md#fullscreen-modes)). A native session that is already open when the
+turn is published stays open. Hosts that supply and style their own video element can read the remaining
+clockwise turn from its `data-lux-mse-rotation` attribute when it receives `lux-mse-rotation`. An absent
+attribute means the element needs no extra turn.
 
 ## Output conditions
 

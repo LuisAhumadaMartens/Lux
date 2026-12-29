@@ -676,6 +676,8 @@ void TsDemuxer::OnPmt(const ts::Pmt& pmt) {
     FlushCaptions(old);
   }
   for (Stream& stream : next) {
+    stream.discontinuity_pending = changed;
+    stream.config_change_pending = changed;
     for (Stream& old : streams_) {
       if (old.pmt.pid == stream.pmt.pid && old.kind == stream.kind) {
         const ts::PmtStream replacement = stream.pmt;
@@ -1485,6 +1487,7 @@ absl::StatusOr<uint64_t> TsDemuxer::Seek(const SeekPoint& point) {
 
 void TsDemuxer::Reset(uint64_t offset) {
   failure_ = absl::OkStatus();
+  pat_version_.reset();
   seek_request_.reset();
   mode_ = Mode::kStream;
   pending_.clear();

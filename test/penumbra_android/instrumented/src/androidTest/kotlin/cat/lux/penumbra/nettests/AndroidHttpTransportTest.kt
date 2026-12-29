@@ -122,6 +122,19 @@ class AndroidHttpTransportTest {
     }
 
     @Test
+    fun aRequestLostOnAReusedConnectionIsNotSentAgainByOkHttp() {
+        val requests = AtomicInteger()
+        ScriptedServer {
+            if (requests.getAndIncrement() == 1) null else "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\ndone"
+        }.use { server ->
+            val (first, second) = NativeTests.fetchTwice(OKHTTP, server.url("/")).split('\n', limit = 2)
+            assertEquals("200 done", first)
+            assertTrue(second, second.startsWith("UNAVAILABLE "))
+            assertEquals(2, server.cookies().size)
+        }
+    }
+
+    @Test
     fun anUntrustedCertificateIsATlsFailureOnEveryStack() {
         untrustedServer().use { server ->
             thread(isDaemon = true) { acceptUntilClosed(server) }
@@ -237,7 +250,7 @@ private class RecordingCookieHandler : CookieHandler() {
     }
 }
 
-private class ScriptedServer(private val answer: (String) -> String) : Closeable {
+private class ScriptedServer(private val answer: (String) -> String?) : Closeable {
     private val socket = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
     private val received = Collections.synchronizedList(ArrayList<String?>())
 
@@ -263,21 +276,24 @@ private class ScriptedServer(private val answer: (String) -> String) : Closeable
 
     private fun serve(connection: Socket) {
         val lines = connection.getInputStream().bufferedReader(Charsets.ISO_8859_1)
-        val target = lines.readLine()?.split(' ')?.getOrNull(1) ?: return
-        var cookie: String? = null
-        while (true) {
-            val line = lines.readLine() ?: return
-            if (line.isEmpty()) {
-                break
+        do {
+            val target = lines.readLine()?.split(' ')?.getOrNull(1) ?: return
+            var cookie: String? = null
+            while (true) {
+                val line = lines.readLine() ?: return
+                if (line.isEmpty()) {
+                    break
+                }
+                if (line.startsWith("Cookie:", ignoreCase = true)) {
+                    cookie = line.substringAfter(':').trim()
+                }
             }
-            if (line.startsWith("Cookie:", ignoreCase = true)) {
-                cookie = line.substringAfter(':').trim()
+            received.add(cookie)
+            val reply = answer(target) ?: return
+            connection.getOutputStream().apply {
+                write(reply.toByteArray(Charsets.ISO_8859_1))
+                flush()
             }
-        }
-        received.add(cookie)
-        connection.getOutputStream().apply {
-            write(answer(target).toByteArray(Charsets.ISO_8859_1))
-            flush()
-        }
+        } while ("Connection: close" !in reply)
     }
 }

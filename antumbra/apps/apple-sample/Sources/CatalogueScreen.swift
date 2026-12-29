@@ -5,11 +5,18 @@ struct CatalogueScreen: View {
     let settings: SettingsStore
     let log: PlaybackLog
 
-    private let entries = Catalogue.bundled()
+    private let entries: [CatalogueEntry]
 
     @State private var path: [CatalogueEntry] = []
     @State private var address = ""
     @State private var launched = false
+
+    init(options: LaunchOptions, settings: SettingsStore, log: PlaybackLog) {
+        self.options = options
+        self.settings = settings
+        self.log = log
+        entries = Catalogue.entries(reporting: options.report)
+    }
 
     var body: some View {
         NavigationStack(path: $path) {

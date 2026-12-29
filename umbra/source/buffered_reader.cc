@@ -127,6 +127,17 @@ void BufferedReader::DeliverAvailableBytes() {
   Pump();
 }
 
+void BufferedReader::SetFetchingEnabled(bool enabled) {
+  assert(sequence_.CalledOnValidSequence());
+  if (fetching_enabled_ == enabled) {
+    return;
+  }
+  fetching_enabled_ = enabled;
+  if (enabled && pending_.has_value() && !pending_->request->Cancelled()) {
+    Pump();
+  }
+}
+
 void BufferedReader::HoldForRewind(size_t max_bytes) {
   assert(sequence_.CalledOnValidSequence());
   if (closed_ || source_->Info().seekable) {
@@ -190,7 +201,8 @@ void BufferedReader::Pump() {
 }
 
 void BufferedReader::MaybeFetch() {
-  if (closed_ || fetch_ != nullptr || !deferred_error_.ok()) {
+  if (closed_ || !fetching_enabled_ || fetch_ != nullptr ||
+      !deferred_error_.ok()) {
     return;
   }
   const std::optional<uint64_t> end_of_source = EndOfSource();

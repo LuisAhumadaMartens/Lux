@@ -101,6 +101,27 @@ class ManifestTest(unittest.TestCase):
         self.assertTrue(text.endswith("video/hevc-pq-2160p60/index.m3u8\n"))
         self.assertNotIn("AUDIO=", manifests.hls_master([track()], []))
 
+    def test_alternate_audio(self):
+        music = dataclasses.replace(track("aac-music", "audio"), label="Music", default=True)
+        natural = dataclasses.replace(track("aac-natural-sound", "audio"), label="Natural sound",
+                                      language="zxx", sizes=(1000, 1000, 1000))
+        text = manifests.hls_master([track()], [music, natural])
+        self.assertIn('NAME="Music",DEFAULT=YES,AUTOSELECT=YES,CHANNELS="2",'
+                      'URI="audio/aac-music/index.m3u8"', text)
+        self.assertIn('NAME="Natural sound",LANGUAGE="zxx",DEFAULT=NO', text)
+        self.assertIn('CODECS="hvc1.2.4.L153.90,mp4a.40.2"', text)
+        self.assertIn("BANDWIDTH=32000000,", text)
+        self.assertEqual(text.count("DEFAULT=YES"), 1)
+        names = {"d": "urn:mpeg:dash:schema:mpd:2011"}
+        root = ElementTree.fromstring(manifests.dash_mpd([track()], [music, natural]))
+        sets = root.findall("d:Period/d:AdaptationSet[@contentType='audio']", names)
+        self.assertEqual([item.get("id") for item in sets], ["2", "3"])
+        self.assertEqual([item.findtext("d:Label", namespaces=names) for item in sets],
+                         ["Music", "Natural sound"])
+        self.assertEqual([item.find("d:Role", names).get("value") for item in sets],
+                         ["main", "alternate"])
+        self.assertEqual([item.get("lang") for item in sets], [None, "zxx"])
+
     def test_dash_manifest(self):
         text = manifests.dash_mpd(
             [track(), track("av1-sdr-2160p60", colour_range="sdr", codec="av1")],

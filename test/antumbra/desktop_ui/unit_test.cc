@@ -114,9 +114,12 @@ std::vector<umbra::ui::Input> Release(InputTranslator& translator,
       translator.Translate(event, layout, chrome_visible, false, devices);
   if (event.button.which == SDL_TOUCH_MOUSEID) {
     EXPECT_TRUE(inputs.empty());
-    event.type = SDL_EVENT_FINGER_UP;
+    SDL_Event released{};
+    released.type = SDL_EVENT_FINGER_UP;
+    released.tfinger.x = event.button.x / layout.viewport.width;
+    released.tfinger.y = event.button.y / layout.viewport.height;
     inputs =
-        translator.Translate(event, layout, chrome_visible, false, devices);
+        translator.Translate(released, layout, chrome_visible, false, devices);
   }
   return inputs;
 }
@@ -919,11 +922,10 @@ TEST(InputTranslatorTest, TouchMotionDoesNotRevealControlsBeforeThePress) {
   EXPECT_TRUE(std::holds_alternative<umbra::ui::PointerActivity>(*intent));
 }
 
-TEST(InputTranslatorTest, SurfacePressKeepsHiddenControlsShown) {
+TEST(InputTranslatorTest, SurfaceTapTogglesControlsOnlyOnFingerUp) {
   Layout layout;
   layout.viewport = Size{640.0F, 360.0F};
-  const std::vector<std::string> devices{"touch"};
-  const auto tap = [&](bool chrome_visible) {
+  for (const bool chrome_visible : {false, true}) {
     InputTranslator translator;
     SDL_Event event{};
     event.button.button = SDL_BUTTON_LEFT;
@@ -932,14 +934,124 @@ TEST(InputTranslatorTest, SurfacePressKeepsHiddenControlsShown) {
     event.button.y = 30.0F;
     event.button.clicks = 1;
     event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
-    auto inputs =
-        translator.Translate(event, layout, chrome_visible, false, devices);
-    auto released = Release(translator, event, layout, chrome_visible, devices);
-    inputs.insert(inputs.end(), released.begin(), released.end());
-    return Contains<umbra::ui::ToggleControls>(inputs);
+    EXPECT_TRUE(translator.Translate(event, layout, chrome_visible).empty());
+    const auto released =
+        Release(translator, event, layout, chrome_visible, {});
+    ASSERT_EQ(released.size(), 1U);
+    EXPECT_TRUE(Contains<umbra::ui::ToggleControls>(released));
+    EXPECT_TRUE(translator.UsingTouch());
+  }
+}
+
+TEST(InputTranslatorTest, TouchScrubTracksTheFingerThroughRelease) {
+  Layout layout;
+  layout.viewport = Size{640.0F, 360.0F};
+  layout.provider_reserved = Rect{220.0F, 260.0F, 20.0F, 40.0F};
+  ControlLayout seek;
+  seek.id = umbra::ui::ControlId::kSeekBar;
+  seek.hit = Rect{100.0F, 300.0F, 200.0F, 40.0F};
+  seek.track = Rect{100.0F, 318.0F, 200.0F, 4.0F};
+  seek.slider = true;
+  layout.controls = {seek};
+
+  InputTranslator translator;
+  SDL_Event button{};
+  button.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+  button.button.button = SDL_BUTTON_LEFT;
+  button.button.which = SDL_TOUCH_MOUSEID;
+  button.button.x = 150.0F;
+  button.button.y = 320.0F;
+
+  const auto pressed = translator.Translate(button, layout, true);
+  ASSERT_EQ(pressed.size(), 1U);
+  EXPECT_EQ(std::get<umbra::ui::ScrubBegin>(
+                std::get<umbra::ui::Intent>(pressed.front()))
+                .fraction,
+            0.25);
+  EXPECT_TRUE(translator.Dragging());
+
+  SDL_Event motion{};
+  motion.type = SDL_EVENT_MOUSE_MOTION;
+  motion.motion.which = 1;
+  motion.motion.x = 100.0F;
+  motion.motion.y = 320.0F;
+  EXPECT_TRUE(translator.Translate(motion, layout, true).empty());
+  motion.motion.which = SDL_TOUCH_MOUSEID;
+  motion.motion.x = 200.0F;
+  motion.motion.y = 280.0F;
+  const auto moved = translator.Translate(motion, layout, true);
+  ASSERT_EQ(moved.size(), 1U);
+  EXPECT_EQ(
+      std::get<umbra::ui::ScrubMove>(std::get<umbra::ui::Intent>(moved.front()))
+          .fraction,
+      0.5);
+
+  motion.motion.x = 230.0F;
+  EXPECT_TRUE(translator.Translate(motion, layout, true).empty());
+  motion.motion.x = 250.0F;
+  const auto last_touch = translator.Translate(motion, layout, true);
+  ASSERT_EQ(last_touch.size(), 1U);
+  EXPECT_EQ(std::get<umbra::ui::ScrubMove>(
+                std::get<umbra::ui::Intent>(last_touch.front()))
+                .fraction,
+            0.75);
+  motion.motion.which = 1;
+  motion.motion.x = 200.0F;
+  EXPECT_TRUE(translator.Translate(motion, layout, true).empty());
+
+  button.type = SDL_EVENT_MOUSE_BUTTON_UP;
+  button.button.x = 200.0F;
+  EXPECT_TRUE(translator.Translate(button, layout, true).empty());
+  SDL_Event finger{};
+  finger.type = SDL_EVENT_FINGER_UP;
+  finger.tfinger.x = 250.0F / layout.viewport.width;
+  finger.tfinger.y = 280.0F / layout.viewport.height;
+  const auto released = translator.Translate(finger, layout, true);
+  ASSERT_EQ(released.size(), 2U);
+  EXPECT_EQ(std::get<umbra::ui::ScrubMove>(
+                std::get<umbra::ui::Intent>(released.front()))
+                .fraction,
+            0.75);
+  EXPECT_TRUE(Contains<umbra::ui::ScrubEnd>(released));
+  EXPECT_FALSE(translator.Dragging());
+  EXPECT_FALSE(translator.GetInteraction().hover.has_value());
+}
+
+TEST(InputTranslatorTest, MouseHoverAndTouchActivationCanAlternate) {
+  Layout layout;
+  layout.viewport = Size{640.0F, 360.0F};
+  ControlLayout play;
+  play.id = umbra::ui::ControlId::kPlayPause;
+  play.hit = Rect{0.0F, 300.0F, 40.0F, 40.0F};
+  layout.controls = {play};
+  InputTranslator translator;
+  SDL_Event button{};
+  button.button.button = SDL_BUTTON_LEFT;
+  button.button.which = SDL_TOUCH_MOUSEID;
+  button.button.x = 20.0F;
+  button.button.y = 320.0F;
+  const auto touch = [&] {
+    button.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    static_cast<void>(translator.Translate(button, layout, true));
+    EXPECT_FALSE(translator.GetInteraction().hover.has_value());
+    const auto inputs = Release(translator, button, layout, true, {});
+    ASSERT_EQ(inputs.size(), 1U);
+    EXPECT_TRUE(Contains<umbra::ui::Activate>(inputs));
+    EXPECT_TRUE(translator.UsingTouch());
+    EXPECT_FALSE(translator.GetInteraction().pressed.has_value());
   };
-  EXPECT_FALSE(tap(false));
-  EXPECT_TRUE(tap(true));
+  touch();
+
+  SDL_Event mouse{};
+  mouse.type = SDL_EVENT_MOUSE_MOTION;
+  mouse.motion.which = 1;
+  mouse.motion.x = 20.0F;
+  mouse.motion.y = 320.0F;
+  EXPECT_TRUE(Contains<umbra::ui::PointerActivity>(
+      translator.Translate(mouse, layout, true)));
+  EXPECT_FALSE(translator.UsingTouch());
+  EXPECT_EQ(translator.GetInteraction().hover, play.id);
+  touch();
 }
 
 TEST(InputTranslatorTest, CancelledTouchDoesNotCompleteADoubleTap) {
@@ -960,8 +1072,11 @@ TEST(InputTranslatorTest, CancelledTouchDoesNotCompleteADoubleTap) {
     event.type = SDL_EVENT_MOUSE_BUTTON_UP;
     EXPECT_TRUE(
         translator.Translate(event, layout, true, false, devices).empty());
-    event.type = end;
-    return translator.Translate(event, layout, true, false, devices);
+    SDL_Event released{};
+    released.type = end;
+    released.tfinger.x = event.button.x / layout.viewport.width;
+    released.tfinger.y = event.button.y / layout.viewport.height;
+    return translator.Translate(released, layout, true, false, devices);
   };
   EXPECT_TRUE(
       Contains<umbra::ui::ToggleControls>(touch(1, SDL_EVENT_FINGER_UP)));
@@ -1006,6 +1121,41 @@ TEST(InputTranslatorTest, CancelledTouchDoesNotActivateAControlOrSeek) {
   const auto scrubbed = cancel(200.0F);
   EXPECT_TRUE(Contains<umbra::ui::ScrubCancel>(scrubbed));
   EXPECT_FALSE(Contains<umbra::ui::ScrubEnd>(scrubbed));
+}
+
+TEST(InputTranslatorTest, RemovingTheMouseCancelsOnlyItsOwnScrub) {
+  Layout layout;
+  ControlLayout seek;
+  seek.id = umbra::ui::ControlId::kSeekBar;
+  seek.hit = Rect{100.0F, 300.0F, 200.0F, 40.0F};
+  seek.track = Rect{100.0F, 318.0F, 200.0F, 4.0F};
+  seek.slider = true;
+  layout.controls = {seek};
+
+  InputTranslator translator;
+  SDL_Event button{};
+  button.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+  button.button.button = SDL_BUTTON_LEFT;
+  button.button.which = 1;
+  button.button.x = 150.0F;
+  button.button.y = 320.0F;
+  EXPECT_TRUE(Contains<umbra::ui::ScrubBegin>(
+      translator.Translate(button, layout, true)));
+
+  SDL_Event removed{};
+  removed.type = SDL_EVENT_MOUSE_REMOVED;
+  removed.mdevice.which = 2;
+  EXPECT_TRUE(translator.Translate(removed, layout, true).empty());
+  EXPECT_TRUE(translator.Dragging());
+
+  removed.mdevice.which = 1;
+  EXPECT_TRUE(Contains<umbra::ui::ScrubCancel>(
+      translator.Translate(removed, layout, true)));
+  EXPECT_FALSE(translator.Dragging());
+
+  button.button.which = 3;
+  EXPECT_TRUE(Contains<umbra::ui::ScrubBegin>(
+      translator.Translate(button, layout, true)));
 }
 
 TEST(StringsTest, PseudoLocalesAccentAndExpandButKeepPlaceholders) {
@@ -1690,7 +1840,8 @@ TEST_F(LayoutTest, HitTestAndSliderFractions) {
 class ComposeTest : public LayoutTest {
  protected:
   DrawList Run(void (*scenario)(umbra::ui::Harness&), float chrome_alpha,
-               std::int64_t now_us = 0, Locale locale = Locale::kEnglish) {
+               std::int64_t now_us = 0, Locale locale = Locale::kEnglish,
+               bool touch_input = false) {
     const Layout layout = Compute(scenario, Size{480, 270}, {}, locale);
     layout_ = layout;
     FrameInput input;
@@ -1701,6 +1852,7 @@ class ComposeTest : public LayoutTest {
     input.catalogue = &catalogue_;
     input.now_us = now_us;
     input.chrome_alpha = chrome_alpha;
+    input.touch_input = touch_input;
     input.animator = animator_;
     return Compose(input);
   }
@@ -5003,6 +5155,17 @@ TEST_F(ProgressTrackTest, AnAwakeTrackShowsEveryPart) {
       Parts(list),
       (TrackParts{
           .track = true, .buffered = true, .played = true, .knob = true}));
+}
+
+TEST_F(ProgressTrackTest, TouchShowsTheTrackWithoutHoverWhenChromeIsVisible) {
+  Configure(umbra::ui::ProgressRest::kHidden, umbra::ui::ProgressKnob::kAwake,
+            umbra::ui::ProgressWake::kHover, umbra::ui::IdleMode::kProgress);
+  EXPECT_FALSE(Parts(Run(testing::Playing, 1.0F)).track);
+  EXPECT_TRUE(
+      Parts(Run(testing::Playing, 1.0F, 0, Locale::kEnglish, true)).knob);
+  EXPECT_FALSE(
+      Parts(Run(PlayingWithHiddenControls, 0, 0, Locale::kEnglish, true))
+          .track);
 }
 
 TEST_F(ProgressTrackTest, TheKnobSettingDecidesTheKnob) {

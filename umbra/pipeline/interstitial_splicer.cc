@@ -253,6 +253,7 @@ class InterstitialSplicer::Impl : public std::enable_shared_from_this<Impl> {
   bool RestartTrack(penumbra::SeekTicket ticket, std::uint32_t track_id,
                     const TrackRestart& window);
   std::optional<absl::Time> DateAt(penumbra::MediaTime position) const;
+  void SetMediaLoading(bool enabled);
   void Close();
 
   absl::Status Expect(SpliceBreak spliced);
@@ -374,6 +375,7 @@ class InterstitialSplicer::Impl : public std::enable_shared_from_this<Impl> {
   SourceDescription description_;
   bool opened_ = false;
   bool closed_ = false;
+  bool media_loading_ = true;
   bool pumping_ = false;
   bool repump_ = false;
   std::uint64_t generation_ = 1;
@@ -424,6 +426,12 @@ class InterstitialSplicer::Impl::PrimarySink final : public SampleSink {
                ? std::nullopt
                : owner->Upper()->StartupAdaptationLimits();
   }
+  [[nodiscard]] bool OnOutputSelected(penumbra::MediaTime duration) override {
+    const std::shared_ptr<Impl> owner = owner_.lock();
+    return owner != nullptr && owner->Upper() != nullptr &&
+           owner->Upper()->OnOutputSelected(duration);
+  }
+
   [[nodiscard]] std::optional<std::int64_t> EffectiveForwardGoalMs() override {
     const std::shared_ptr<Impl> owner = owner_.lock();
     return owner == nullptr || owner->Upper() == nullptr
@@ -1306,6 +1314,7 @@ void InterstitialSplicer::Impl::OpenAsset(BreakData& spliced,
   };
   ForwardAssetSinkQueries(hooks);
   asset.sink = std::make_shared<AssetSink>(std::move(hooks));
+  asset.source->SetMediaLoading(media_loading_);
   asset.source->Open(asset.sink);
 }
 
@@ -2051,6 +2060,21 @@ std::optional<absl::Time> InterstitialSplicer::Impl::DateAt(
       position.InMicroseconds() - located.shift_us));
 }
 
+void InterstitialSplicer::Impl::SetMediaLoading(bool enabled) {
+  if (closed_) {
+    return;
+  }
+  media_loading_ = enabled;
+  primary_source_->SetMediaLoading(enabled);
+  for (const auto& item : breaks_) {
+    for (const Asset& asset : item->assets) {
+      if (asset.source != nullptr) {
+        asset.source->SetMediaLoading(enabled);
+      }
+    }
+  }
+}
+
 void InterstitialSplicer::Impl::Close() {
   if (closed_) {
     return;
@@ -2173,6 +2197,11 @@ std::optional<absl::Time> InterstitialSplicer::DateAt(
 
 std::optional<absl::Time> InterstitialSplicer::TimelineStartDate() const {
   return impl_->Primary().TimelineStartDate();
+}
+
+void InterstitialSplicer::SetMediaLoading(bool enabled) {
+  const auto impl = impl_;
+  impl->SetMediaLoading(enabled);
 }
 
 void InterstitialSplicer::Close() { impl_->Close(); }
