@@ -252,6 +252,7 @@ class ProgressiveSource::Impl final
       audio_input_.reset();
       video_input_.reset();
       SkipUndecodable(streams);
+      AnnounceStreams(streams);
     }
     text_streams_.clear();
     if (text_observer_ != nullptr) {
@@ -292,8 +293,7 @@ class ProgressiveSource::Impl final
            .label = {},
            .language = std::move(language),
            .selected = first,
-           .height = format->display_height > 0 ? format->display_height
-                                                : format->coded_height,
+           .height = VideoTrackHeight(*format),
            .bitrate_bps = 0,
            .codec = stream.codec_string});
     } else {
@@ -457,15 +457,31 @@ class ProgressiveSource::Impl final
     }
   }
 
+  [[nodiscard]] static penumbra::CapabilityRequest StreamRequest(
+      const penumbra::StreamInfo& stream) {
+    penumbra::CapabilityRequest request;
+    request.stream = stream;
+    request.mime_type = CapabilityMimeType(stream);
+    return request;
+  }
+
+  void AnnounceStreams(const std::vector<penumbra::StreamInfo>& streams) const {
+    if (capabilities_ == nullptr) {
+      return;
+    }
+    for (const penumbra::StreamInfo& stream : streams) {
+      if (stream.type() != penumbra::StreamType::kText) {
+        capabilities_->ObserveRendition(std::to_string(stream.track_id),
+                                        StreamRequest(stream));
+      }
+    }
+  }
+
   bool PortDecodes(const penumbra::StreamInfo& stream) const {
     if (capabilities_ == nullptr) {
       return true;
     }
-    penumbra::CapabilityRequest request;
-    request.stream = stream;
-    request.mime_type = CapabilityMimeType(stream);
-    request.source_track_id = std::to_string(stream.track_id);
-    const auto answer = capabilities_->QueryDecoding(request);
+    const auto answer = capabilities_->QueryDecoding(StreamRequest(stream));
     return !answer.ok() || answer->supported;
   }
 

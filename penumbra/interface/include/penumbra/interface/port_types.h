@@ -340,7 +340,6 @@ struct CapabilityRequest {
   std::optional<EncryptionScheme> encryption_scheme;
   std::string hdr_format;
   int64_t bitrate = 0;
-  std::string source_track_id;
 };
 
 struct DecodingCapability {

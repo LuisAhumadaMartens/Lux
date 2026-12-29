@@ -773,10 +773,6 @@ HDR format, or empty for none.
 \var int64_t penumbra::CapabilityRequest::bitrate
 Bitrate in bits per second.
 
-\var std::string penumbra::CapabilityRequest::source_track_id
-Identifier of the loaded source track the request describes, as the public track lists report it, or empty when the
-request is not about a track of the loaded presentation.
-
 \struct penumbra::DecodingCapability
 Answer to a CapabilityRequest.
 

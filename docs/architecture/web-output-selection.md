@@ -68,22 +68,25 @@ shows the answers for the selected ones in the statistics overlay of `<lux-playe
 They do not change the output path or the renditions that adaptive bitrate selection may use, which still follow the
 synchronous answers of the port ([ADR-0057](../adr/0057-play-the-webcodecs-path-through-the-reference-player.md)).
 
-Umbra already asks the port about every stream of a load. It asks `QueryDecoding` once for each video rendition and
-each audio codec of an adaptive presentation, with the frame rate and bitrate that the manifest declares, and once for
-each stream of a progressive file. Each of those requests names its track in `CapabilityRequest::source_track_id`, with
-the identifier that `LuxPlayer.videoTracks` and `LuxPlayer.audioTracks` report
-([port contract](port-contract.md), version 45). Requests that are not about a loaded track, such as `canPlayType`,
-carry no identifier and start no probe.
+Umbra announces the renditions that the public track lists report, with
+`CapabilityProvider::ObserveRendition` ([port contract](port-contract.md), version 46). Each announcement carries the
+identifier that `LuxPlayer.videoTracks` and `LuxPlayer.audioTracks` report and a description of the rendition with the
+frame rate and bitrate that the source declares. An adaptive presentation announces every listed video and audio
+rendition when it publishes the list, so both languages of a presentation are described before the reader selects
+either. A DASH presentation lists one period at a time and announces again when the listed period changes. A progressive
+file announces each of its streams when it opens. Ad media is never announced, although its track identifiers can
+repeat those of the content. Questions that only filter or compare renditions, such as `canPlayType`, announce nothing.
 
-The web port answers as before and, for a request that names a track, hands a description of the stream to its media
+For each announcement, the web port hands a description of the stream to its media
 output: the track, the fMP4 MIME type it would append, the WebCodecs codec string, the coded size, the bitrate, the
 frame rate, and the channel count and sample rate of audio. A stream whose source declares no frame rate is described
-at a nominal 30 frames per second, because `decodingInfo` requires one. The port does not wait for anything. Requests
-for protected or text streams, which the port does not play, start no probe.
+at a nominal 30 frames per second, because `decodingInfo` requires one. The port does not wait for anything. Protected
+and text streams, which the port does not play, start no probe.
 
 In the page, `createMediaOutputs` keeps one `CapabilitySession` for the Wasm module, which is the session of
 ADR-0036. It probes each distinct stream once, however many tracks, loads or players describe it. Each media element
-has a record of the streams described for its current load, by track. `LuxPlayer` clears the record when a load
+has a record of the latest description of each track of its current load, so a period that reuses a track identifier
+replaces the earlier description. `LuxPlayer` clears the record when a load
 starts, in `load()` and when `src` is set, before the engine is called, so an answer for an earlier load can never
 appear in a later one.
 
@@ -97,10 +100,6 @@ track lists, and returns the answers for the committed output path:
 - When the presentation has no audio track of its own, the audio that is muxed into the selected video track.
 - Nothing before the player commits, while a probe is pending, after a probe fails and in a browser without
   `decodingInfo`.
-
-A source inside one load, such as an interstitial, may reuse a track identifier of the main presentation. The record
-then holds both streams under that identifier, and the height and bitrate of the selected video track pick between
-them. Audio tracks carry neither, so every audio stream recorded under the identifier is listed.
 
 `decodingprobeschange` fires on the player when the browser answers a probe of the current load, and the overlay
 redraws on it. The overlay shows one row for each answer, labelled video decoding or audio decoding, such as

@@ -40,6 +40,7 @@
 #include "umbra/base/task_runner.h"
 #include "umbra/base/test_support/test_task_environment.h"
 #include "umbra/base/url_redactor.h"
+#include "umbra/demux/ebml.h"
 #include "umbra/observability/category.h"
 #include "umbra/observability/log.h"
 #include "umbra/pipeline/media_events.h"
@@ -1599,7 +1600,15 @@ class RecordingRequests final : public penumbra::CapabilityProvider {
     return false;
   }
 
+  void ObserveRendition(
+      std::string_view source_track_id,
+      const penumbra::CapabilityRequest& request) const override {
+    EXPECT_EQ(source_track_id, std::to_string(request.stream.track_id));
+    announced.push_back(request.stream.type());
+  }
+
   mutable std::vector<penumbra::CapabilityRequest> requests;
+  mutable std::vector<penumbra::StreamType> announced;
 };
 
 TEST_F(ProgressiveSeekResolutionTest,
@@ -1619,8 +1628,6 @@ TEST_F(ProgressiveSeekResolutionTest,
     for (const penumbra::CapabilityRequest& request : capabilities->requests) {
       EXPECT_FALSE(request.stream.codec_string.empty());
       EXPECT_FALSE(request.encryption_scheme.has_value());
-      EXPECT_EQ(request.source_track_id,
-                std::to_string(request.stream.track_id));
       if (request.stream.type() == penumbra::StreamType::kVideo) {
         video = true;
         EXPECT_EQ(request.mime_type,
@@ -1633,6 +1640,10 @@ TEST_F(ProgressiveSeekResolutionTest,
     }
     EXPECT_TRUE(video);
     EXPECT_TRUE(audio);
+    std::ranges::sort(capabilities->announced);
+    EXPECT_EQ(capabilities->announced,
+              (std::vector<penumbra::StreamType>{
+                  penumbra::StreamType::kVideo, penumbra::StreamType::kAudio}));
     ASSERT_TRUE(runner_->PostTask([raw = source.get()] { raw->Close(); }));
     Run();
   }
@@ -1679,6 +1690,20 @@ TEST_F(ProgressiveSeekResolutionTest, ALateStartingFlvCountsFromPositionZero) {
   ASSERT_TRUE(pts.has_value());
   EXPECT_GE(*pts, Millis(800));
   EXPECT_LE(*pts, Millis(1500));
+}
+
+TEST_F(ProgressiveSeekResolutionTest, ARotatedTrackListsItsUprightHeight) {
+  auto video = Video();
+  video.projection =
+      demux::test::FloatElement(demux::kIdProjectionPoseRoll, -90.0);
+  auto source =
+      OpenBytes(demux::test::BuildMkv(Webm({video, Opus()}, true)).bytes);
+  ASSERT_NE(source, nullptr);
+  ASSERT_FALSE(sink_->error.has_value());
+
+  const SourceDescription& description = *sink_->description;
+  ASSERT_EQ(description.video_tracks.size(), 1U);
+  EXPECT_EQ(description.video_tracks[0].height, 160);
 }
 
 TEST_F(ProgressiveSeekResolutionTest, ListsTheTracksAndPlaysTheFirstOfEach) {

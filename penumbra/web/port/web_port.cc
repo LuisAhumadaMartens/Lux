@@ -361,9 +361,6 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
         request.stream.type() == StreamType::kText) {
       return capability;
     }
-    if (!request.source_track_id.empty()) {
-      options_.output->ProbeDecoding(DescribeProbe(request));
-    }
     const CodecSupport canvas = options_.output->DeviceRequiresMse() ||
                                         !request.hdr_format.empty() ||
                                         IsHighDynamicRange(request.stream)
@@ -386,6 +383,16 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
       capability.smooth = true;
     }
     return capability;
+  }
+
+  void ObserveRendition(std::string_view source_track_id,
+                        const CapabilityRequest& request) const override {
+    if (options_.output == nullptr || source_track_id.empty() ||
+        !request.key_system.empty() || request.encryption_scheme.has_value() ||
+        request.stream.type() == StreamType::kText) {
+      return;
+    }
+    options_.output->ProbeDecoding(DescribeProbe(source_track_id, request));
   }
 
   absl::StatusOr<bool> CanChangeType(const StreamConfig& from,
@@ -615,10 +622,10 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
   }
 
   [[nodiscard]] static DecodingProbe DescribeProbe(
-      const CapabilityRequest& request) {
+      std::string_view source_track_id, const CapabilityRequest& request) {
     const StreamInfo& info = request.stream;
     DecodingProbe probe;
-    probe.track_id = request.source_track_id;
+    probe.track_id = source_track_id;
     probe.type = info.type();
     probe.mime_type = Mp4MimeType(info);
     probe.codec = WebCodecsCodecString(info).value_or(info.codec_string);

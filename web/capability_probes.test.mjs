@@ -156,24 +156,46 @@ test("audio muxed into the selected video track answers for a presentation witho
   );
 });
 
-test("two streams reported under one track identifier are told apart by the selected track", async () => {
+test("the latest description of a reused track identifier replaces the earlier one", async () => {
   const element = {};
-  const session = new CapabilitySession(answering());
-  reportCapabilityProbe(element, session, "0", video());
-  reportCapabilityProbe(element, session, "0", video({
-    codec: "avc1.64001f", mimeType: "video/mp4; codecs=\"avc1.64001f\"", width: 1280, height: 720, bitrate: 2500000,
-  }));
+  const api = answering();
+  const session = new CapabilitySession(api);
+  const firstPeriod = video();
+  const secondPeriod = video({ codec: "avc1.64001f", mimeType: "video/mp4; codecs=\"avc1.64001f\"", frameRate: 60 });
+  const contentTypes = () => capabilityProbesFor(element, "mse", selected("0", "1")).map(({ contentType }) => contentType);
+  reportCapabilityProbe(element, session, "0", firstPeriod);
+  reportCapabilityProbe(element, session, "1", audio());
   await settled();
-  assert.deepEqual(
-    capabilityProbesFor(element, "mse", { video: { id: "0", height: 720, bitrateBps: 2500000 } })
-      .map(({ contentType }) => contentType),
-    ["video/mp4; codecs=\"avc1.64001f\""],
-  );
-  assert.deepEqual(
-    capabilityProbesFor(element, "mse", { video: { id: "0", height: 480, bitrateBps: 1 } })
-      .map(({ contentType }) => contentType),
-    ["video/mp4; codecs=\"avc1.640028\"", "video/mp4; codecs=\"avc1.64001f\""],
-  );
+  reportCapabilityProbe(element, session, "0", secondPeriod);
+  reportCapabilityProbe(element, session, "1", audio({ codec: "opus", mimeType: "audio/mp4; codecs=\"opus\"" }));
+  await settled();
+  assert.deepEqual(contentTypes(), ["video/mp4; codecs=\"avc1.64001f\"", "audio/mp4; codecs=\"opus\""]);
+  const calls = api.calls.length;
+  reportCapabilityProbe(element, session, "0", firstPeriod);
+  reportCapabilityProbe(element, session, "1", audio());
+  await settled();
+  assert.deepEqual(contentTypes(), ["video/mp4; codecs=\"avc1.640028\"", "audio/mp4; codecs=\"mp4a.40.2\""]);
+  assert.equal(api.calls.length, calls);
+});
+
+test("an answer for a replaced description does not come back", async () => {
+  const element = {};
+  let release = () => {};
+  const held = new Promise((resolve) => {
+    release = resolve;
+  });
+  let changes = 0;
+  const stop = observeCapabilityProbes(element, () => {
+    changes += 1;
+  });
+  reportCapabilityProbe(element, { Probe: () => held }, "0", video());
+  await settled();
+  reportCapabilityProbe(element, { Probe: () => new Promise(() => {}) }, "0", video({ frameRate: 60 }));
+  release({ decodingInfo: { mse: { supported: true, smooth: true, powerEfficient: true }, file: null } });
+  await settled();
+  assert.equal(changes, 0);
+  assert.deepEqual(capabilityProbesFor(element, "mse", selected("0")), []);
+  stop();
 });
 
 test("a browser without decodingInfo has no answers", async () => {

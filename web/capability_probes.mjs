@@ -138,23 +138,18 @@ export function reportCapabilityProbe(element, session, trackId, stream) {
     records.set(element, tracks);
   }
   const track = `${stream.type}:${trackId}`;
-  let probes = tracks.get(track);
-  if (probes === undefined) {
-    probes = new Map();
-    tracks.set(track, probes);
-  }
   const key = stableKey(stream);
-  if (probes.has(key)) {
+  if (tracks.get(track)?.key === key) {
     return;
   }
-  const entry = { stream, result: null };
-  probes.set(key, entry);
+  const entry = { key, stream, result: null };
+  tracks.set(track, entry);
   Promise.resolve()
     .then(() => session.Probe(stream))
     .then((result) => {
       entry.result = result;
       const answers = result?.decodingInfo;
-      if (records.get(element)?.get(track)?.get(key) !== entry || (!answers?.mse && !answers?.file)) {
+      if (records.get(element)?.get(track) !== entry || (!answers?.mse && !answers?.file)) {
         return;
       }
       for (const listener of [...(observers.get(element) ?? [])]) {
@@ -196,29 +191,23 @@ export function capabilityProbesFor(element, path, selected = {}) {
     }
     return answers?.file?.supported === true ? answers.file : null;
   };
-  const probesOf = (type, track) => typeof track?.id === "string" && track.id !== ""
-    ? [...(tracks.get(`${type}:${track.id}`)?.values() ?? [])]
-    : [];
-  const video = probesOf("video", selected.video);
-  const declared = video.filter(({ stream }) => stream.height === selected.video.height
-    && stream.bitrate === selected.video.bitrateBps);
-  const audio = probesOf("audio", selected.audio);
+  const probeOf = (type, track) => typeof track?.id === "string" && track.id !== ""
+    ? tracks.get(`${type}:${track.id}`)
+    : undefined;
   const answers = [];
-  for (const [type, probes] of [
-    ["video", declared.length > 0 ? declared : video],
-    ["audio", audio.length > 0 ? audio : probesOf("audio", selected.video)],
+  for (const [type, probe] of [
+    ["video", probeOf("video", selected.video)],
+    ["audio", probeOf("audio", selected.audio) ?? probeOf("audio", selected.video)],
   ]) {
-    for (const { stream, result } of probes) {
-      const answer = answerFor(result);
-      if (answer !== null) {
-        answers.push(Object.freeze({
-          type,
-          contentType: stream.mimeType,
-          supported: answer.supported,
-          smooth: answer.smooth,
-          powerEfficient: answer.powerEfficient,
-        }));
-      }
+    const answer = answerFor(probe?.result);
+    if (answer !== null) {
+      answers.push(Object.freeze({
+        type,
+        contentType: probe.stream.mimeType,
+        supported: answer.supported,
+        smooth: answer.smooth,
+        powerEfficient: answer.powerEfficient,
+      }));
     }
   }
   return answers;

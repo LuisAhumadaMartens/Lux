@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <deque>
 #include <map>
 #include <memory>
@@ -61,6 +62,7 @@ constexpr int kIoBufferSize = 32768;
 constexpr size_t kMaxQueuedPackets = 1024;
 constexpr size_t kSkipSamplesMinimumSize = 8;
 constexpr uint8_t kUnspecifiedColor = 2;
+constexpr size_t kDisplayMatrixTerms = 9;
 
 namespace codec = umbra::codec;
 
@@ -227,6 +229,19 @@ bool IsEncrypted(const AVStream& stream) {
                                  AV_PKT_DATA_ENCRYPTION_INIT_INFO) != nullptr;
 }
 
+VideoRotation RotationOf(const AVCodecParameters& parameters) {
+  const AVPacketSideData* side = av_packet_side_data_get(
+      parameters.coded_side_data, parameters.nb_coded_side_data,
+      AV_PKT_DATA_DISPLAYMATRIX);
+  std::array<int32_t, kDisplayMatrixTerms> matrix{};
+  if (side == nullptr || side->data == nullptr || side->size < sizeof(matrix)) {
+    return VideoRotation::kNone;
+  }
+  std::memcpy(matrix.data(), side->data, sizeof(matrix));
+  return VideoRotationFromDisplayMatrix(matrix[0], matrix[1], matrix[3],
+                                        matrix[4]);
+}
+
 StreamInfo InfoOf(const AVStream& stream) {
   const AVCodecParameters& parameters = *stream.codecpar;
   StreamInfo info;
@@ -262,6 +277,7 @@ StreamInfo InfoOf(const AVStream& stream) {
                    .matrix = ColorValue(parameters.color_space),
                    .full_range = parameters.color_range == AVCOL_RANGE_JPEG,
                    .chroma_siting = ChromaSiting::kUnspecified};
+    video.rotation = RotationOf(parameters);
     info.format = video;
   } else {
     AudioInfo audio;

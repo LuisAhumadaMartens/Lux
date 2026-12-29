@@ -120,6 +120,35 @@ base::ErrorDetail ErrorFor(const absl::Status& status) {
           nullptr};
 }
 
+class SilentCapabilityProvider final : public penumbra::CapabilityProvider {
+ public:
+  explicit SilentCapabilityProvider(
+      std::shared_ptr<const penumbra::CapabilityProvider> provider)
+      : provider_(std::move(provider)) {}
+
+  [[nodiscard]] absl::StatusOr<penumbra::DecodingCapability> QueryDecoding(
+      const penumbra::CapabilityRequest& request) const override {
+    return provider_->QueryDecoding(request);
+  }
+
+  [[nodiscard]] absl::StatusOr<bool> CanChangeType(
+      const penumbra::StreamConfig& from,
+      const penumbra::StreamConfig& to) const override {
+    return provider_->CanChangeType(from, to);
+  }
+
+ private:
+  std::shared_ptr<const penumbra::CapabilityProvider> provider_;
+};
+
+std::shared_ptr<const penumbra::CapabilityProvider> UnannouncedCapabilities(
+    std::shared_ptr<const penumbra::CapabilityProvider> provider) {
+  if (provider == nullptr) {
+    return nullptr;
+  }
+  return std::make_shared<SilentCapabilityProvider>(std::move(provider));
+}
+
 class RejectedSource final : public pipeline::SampleSource {
  public:
   explicit RejectedSource(base::ErrorDetail detail)
@@ -2160,10 +2189,13 @@ SourceResolverCallback CreateSourceResolver(
     if (!result.ok()) {
       return std::make_unique<RejectedSource>(ErrorFor(result.status()));
     }
+    const bool resolves_ad_media = text_tracks == nullptr;
     return std::make_unique<RoutedSource>(
         std::move(*result), text_tracks, std::move(text_options),
         text_track_loader, runner, transport, redactor, preferred_languages,
-        prefer_descriptions, cmcd, max_mpd_bytes, load_settings, capabilities,
+        prefer_descriptions, cmcd, max_mpd_bytes, load_settings,
+        resolves_ad_media ? UnannouncedCapabilities(capabilities)
+                          : capabilities,
         bandwidth_estimator, crypto, fallback);
   };
 }

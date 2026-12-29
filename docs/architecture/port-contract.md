@@ -18,7 +18,7 @@ installed header. The layering allowlist now checks the installed and internal d
 internal directory permits only standard headers, Abseil and Penumbra interface headers. Abseil links and
 internal include paths are build-only, never exported to installed consumers.
 
-`penumbra::kApiVersion` is **45**. Version 1 was the player, component and platform-hook contract. Version 2
+`penumbra::kApiVersion` is **46**. Version 1 was the player, component and platform-hook contract. Version 2
 (#84, #73, ADR-0026 and ADR-0027) replaced `ComponentFactory::CreateVideoDecoder` and `CreateAudioDecoder` with
 `GetDecoderCandidates` and `CreateDecoder`, added `PlayerConfig.decoder`, and added the HTTP transport and
 stream-provider interfaces below, whose new pure virtual methods on `Port` are source-incompatible.
@@ -42,6 +42,7 @@ Version 37 (#1743, ADR-0070) adds `VideoFill`, `VideoColour` and `DisplaySetting
 Version 38 (#1744, ADR-0070) adds `VideoFilterKind`, `VideoFilterOperation`, `VideoFilterStack` and `VideoFill::filter`, the filter stack an ambient fill applies to its copy of the picture ([filter stacks](#filter-stacks)); the stack is empty by default, so a presenter without the ambient pass needs no code.
 
 Version 39 (#1747, ADR-0083) adds `VideoFilterEffect`, `VideoFilterEffectParameter` and `VideoFilterStack::effect`, the registered effect that a stack names beside its built-in fallback ([filter stacks](#filter-stacks)); the name is empty by default and the built-in members are unchanged, so a presenter that draws no effects needs no code beyond following the wider structure.
+
 Reject a mismatch with `kInvalidArgument`; never guess a compatible layout. A source-incompatible change (including a new pure virtual method, changed ownership/thread semantics or changed enum meaning) increments the integer. Additive optional value fields may keep the version only when their defaults preserve old behaviour. Enum values cannot be reused or silently reinterpreted. There is no
 stable binary ABI: core and ports rebuild together with one toolchain. An out-of-tree installed port contract
 requires a separately reviewed packaging/ABI decision.
@@ -84,13 +85,15 @@ content without a constant frame rate or no cadence within the limit returns it 
 ([media clock](media-clock.md#display-resample)). The mode defaults to `kAudio` and the timing call reports no timing
 by default, so a port without measured display timing needs no code beyond following the wider structures.
 
-Version 45 (#2436, ADR-0036) adds `CapabilityRequest::source_track_id`. Umbra fills it with the identifier that the
-public audio and video track lists report for the track a request describes, when it filters the renditions of an
-adaptive presentation and when it checks the streams of a progressive file. It stays empty for a request that is not
-about a loaded track, such as `canPlayType` or the choice of an ad media file. The field does not change an answer. A
-port may use it to label what it learns about a track on the side, as the web port does with its
-[`decodingInfo` probes](web-output-selection.md#capability-probes-in-the-shipped-player). A port that does not needs
-no code beyond following the wider structure.
+Version 45 (#2237) adds `VideoRotation` and `VideoInfo::rotation`, the quarter turn that a container asks for when it stores the picture on its side ([video rotation](#video-rotation)); the field defaults to no rotation, so a stream without one is drawn as before, and `DecodedVideoFrame::video_info` can carry the configuration of the packet that displays the picture.
+
+Version 46 (#2436, ADR-0036) adds `CapabilityProvider::ObserveRendition`. Umbra calls it with the identifier that the
+public audio and video track lists report and a capability request that describes that track: once for each listed
+rendition of an adaptive presentation when the list is published, again when a DASH period change lists other
+renditions, and once for each stream of a progressive file when it opens. Ad media is never announced, so an announced
+identifier always names content, and the latest announcement of an identifier replaces earlier ones. The call asks
+for no answer and the default does nothing. The web port uses it for its
+[`decodingInfo` probes](web-output-selection.md#capability-probes-in-the-shipped-player).
 
 ## Common call contract
 
@@ -274,6 +277,41 @@ tree on the control sequence, so a host that belongs to a view needs a control s
 A sink that must hand a frame to the platform before the vsync that shows it calls
 `VideoFrameSource::TakeDueFrameAhead` with the time until that vsync. The reference player then selects for its clock
 at that time, without moving the clock. A source that does not override it returns the frame due now.
+
+### Video rotation
+
+A container can store the picture turned and ask the player to turn it back. A phone held upright records samples
+1920 wide and 1080 high and writes a rotation of 90 degrees in the track header. `VideoInfo::rotation` carries that
+request as a `VideoRotation`: none, or 90, 180 or 270 degrees clockwise.
+
+- **Frames stay as decoded.** `coded_width`, `coded_height`, `display_width`, `display_height` and
+  `sample_aspect_ratio` describe the picture as the decoder produces it, before the rotation. A decoder
+  configuration, a capability query and a remuxed track header therefore read the same values whether or not the
+  stream is rotated.
+- **The sink turns the picture.** It places the upright shape, which has the display width and height exchanged for
+  90 and 270 degrees, and draws the frame turned clockwise: the top edge of the frame lies on the right after 90
+  degrees, at the bottom after 180 and on the left after 270. Desktop decoders attach the packet configuration to each picture
+  in `DecodedVideoFrame::video_info`. This makes a rotation change effective on the sample that carries it,
+  including when the sink selects a frame ahead of the media clock. A sink that
+  repeats a retained frame keeps its rotation until it replaces that frame.
+- **Umbra reports the upright size.** `UprightWidth` and `UprightHeight` give it. The playback state machine uses
+  them for the picture size that the user interface lays out and that `resize` announces, and for the height of a
+  video track.
+- **Only quarter turns are carried.** `VideoRotationFromDisplayMatrix` reads the rotation from the first two rows
+  of an ISO BMFF or QuickTime display matrix, whatever its scale. A mirrored or sheared matrix, or one turned by
+  another angle, gives no rotation, and the picture is then drawn as stored.
+
+| Source | Where the rotation comes from |
+|--------|-------------------------------|
+| MP4 and QuickTime | The matrix of the track header (`tkhd`), in Umbra's demuxer and in the FFmpeg fallback demuxer. |
+| Matroska and WebM | `ProjectionPoseRoll` of a rectangular `Projection` with no yaw and no pitch. The roll turns the picture anticlockwise, so a roll of -90 is a rotation of 90 degrees. |
+| MPEG-TS, FLV and elementary streams | None: these carry no rotation. |
+
+| Output | What it does with the rotation |
+|--------|--------------------------------|
+| Desktop presenters (SDL_GPU and Metal) | Draw the picture turned, with every fit and with the ambient fill ([desktop video](desktop-video.md#rotation)). |
+| Web MSE | The fragment muxer writes the rotation into the track header matrix. Chromium turns the picture and reports the upright size. WebKit ignores the matrix under MSE and draws the picture as stored (#2306). Firefox has not been measured. |
+| Web WebCodecs canvas (#2283), Android (#2284) and Apple sample-buffer (#2285) sinks | Do not turn the picture yet. They draw it as stored while Umbra reports the upright size. |
 
 ## Playback evidence
 
@@ -466,7 +504,8 @@ The reference player passes both the policy and the stream to the video sink, wh
 - `VideoSink::SetDisplaySettings` receives `PlayerConfig::display` before `Start`, and every later value at once.
 - `VideoSink::SetVideoInfo` receives the `VideoInfo` of the stream before `Start`. After a configuration change
   it receives the new `VideoInfo` when the media clock reaches the presentation time of the sample that carried
-  the change, so frames still queued in the old configuration keep its frame rate and sample aspect ratio. A seek
+  the change. Desktop display rate matching follows this notification. Per-picture geometry and HDR metadata
+  come from the selected frame, including during the refresh lead. A seek
   or a flush discards a change that playback never reached; the sink then receives the configuration in force
   with the first samples of the new generation.
 - The frame rate may be unknown (not positive). The desktop presenter then makes no rate-match request and says
@@ -534,7 +573,8 @@ grants. The port must pace grants to prevent duplicate multiplexed appends; Umbr
 |------|----------------------------------------|
 | `PlayerFactory::GetLimits` | Control; returns a snapshot, at least one max player and current API version. `truncation_guard` is unset unless every player of the port accepts `TruncateTrack`; when set it is finite and not negative. `playback_rates` has a finite minimum from 0 to 1, a finite maximum of at least 1 and a finite step that is not negative, where 0 means continuous; `SetPlaybackRate` accepts both bounds. A platform failure is non-OK, not a zero limit. |
 | `PlayerFactory::CreatePlayer` | Control; consumes valid distinct stream configs and retains non-null callbacks; returns exclusive player. No callbacks before return. Negotiated modes/version/ticket must be valid; unsupported codec/path, or a committed `output_mode` that cannot present every stream, gives `kUnimplemented`, instance exhaustion gives `kResourceExhausted`. Failed creation retains no callbacks. |
-| `CapabilityProvider::QueryDecoding` | Control; borrows MIME (including codec parameters), stream profile/level via RFC 6381 codec string, geometry/frame rate, bitrate, HDR format, key system, encryption scheme and the source track identifier when the request describes a loaded track. Returns supported/smooth/power-efficient, every output mode that can present the stream, the preferred per-stream output mode and fragment support. Unknown support is false; a probe failure is non-OK. No allocation of player resources. |
+| `CapabilityProvider::QueryDecoding` | Control; borrows MIME (including codec parameters), stream profile/level via RFC 6381 codec string, geometry/frame rate, bitrate, HDR format, key system and encryption scheme. Returns supported/smooth/power-efficient, every output mode that can present the stream, the preferred per-stream output mode and fragment support. Unknown support is false; a probe failure is non-OK. No allocation of player resources. |
+| `CapabilityProvider::ObserveRendition` | Control; borrows the identifier that the public track lists report and a capability request that describes that listed rendition. Umbra never calls it for ad media. Returns nothing; it must not block, and the default does nothing. |
 | `CapabilityProvider::CanChangeType` | Control; borrows old/new stream descriptions, including encryption and output; returns whether an in-place config-change write is supported. Does not modify either or perform the change. Probe errors are non-OK. |
 | `Player::WriteSamples` | Control; borrows a nonempty same-track span and retains accepted sample descriptors, never copies compressed bytes. Current ticket and one grant required. Validate track/encryption/config-change before consuming grant; errors follow the common contract. Release retained input when consumed, flushed or stopped. |
 | `Player::WriteFragment` | Control; borrows descriptor, retains its SharedBytes after acceptance. Fragment mode and participating requested track required; one selected-track grant is consumed. Reject malformed/unknown/ended tracks with `kInvalidArgument`. |
@@ -665,7 +705,7 @@ presentation. Direct players are allowed to return `kUnimplemented` from all com
 | `VideoFrameSource::TakeDueFrameAhead` | Optional, presentation thread, `noexcept`. `TakeDueFrameAtCurrentTime` for a sink that hands the frame to the platform a lead before it is shown: the source selects for its clock at now plus the lead and does not move the published position. The default ignores the lead. |
 | `VideoFrameSource::HoldsProtectedFrames` | Optional, any thread, `noexcept`, defaulted to false. Whether the frames of this source come from a protected load. The reference queue answers from an atomic and never goes back to false. A sink that can read pictures back asks after it takes the due frame and before it presents it, never before the take, and once more when it stops. The mark is set before the first marked sample reaches a decoder, so the answer that follows a take covers the frame taken, on whatever thread the sink presents. |
 | `VideoFrameSource::OnFrameRefused` | Optional, platform vsync thread, `noexcept`. A sink calls it for a frame that it took with `TakeDueFrame` and then could not present. The reference player's source records the frame as dropped (`refused`) for [playback evidence](playback-evidence.md) and otherwise ignores it. The default does nothing, so a source and a sink that do not record need no change, and the contract version stays the same. |
-| `VideoSink::SetVideoInfo` | Optional, defaulted to nothing. Control; the `VideoInfo` of the stream by value, before `Start` and again when a configuration change reaches presentation ([display settings](#display-settings)). The sink uses the frame rate for display rate matching and the sample aspect ratio for its geometry. No return value: a sink that cannot use a value ignores it. Has no effect after `Stop`. |
+| `VideoSink::SetVideoInfo` | Optional, defaulted to nothing. Control; the `VideoInfo` of the stream by value, before `Start` and again when a configuration change reaches presentation ([display settings](#display-settings)). The sink uses the frame rate for display rate matching. A frame with its own configuration supplies its sample aspect ratio and [rotation](#video-rotation). No return value: a sink that cannot use a value ignores it. Has no effect after `Stop`. |
 | `VideoSink::SetDisplaySettings` | Optional, defaulted to nothing. Control; a `DisplaySettings` by value, before `Start` and at every later change. No return value: the sink reports what it could honour with its display state. Has no effect after `Stop`. |
 | `VideoSink::GetDisplayTiming` | Optional, defaulted to no timing. Control; returns a `DisplayTiming` by value: the measured refresh rate of the display the sink presents on, as a rational, and whether that measurement is stable. A zero rate means no timing. The reference player reads it on every update of a session asked for display resample ([media clock](media-clock.md#display-resample)). A sink reports only measured timing, never a nominal mode rate. |
 | `VideoSink::SetBounds` | Control; value bounds/z-order applied in presentation order, nonnegative extent. Same extent errors as Player; composition policy is D-19/D-23. |

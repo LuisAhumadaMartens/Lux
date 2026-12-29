@@ -141,7 +141,8 @@ StreamConfig VideoConfig(uint32_t id = 1) {
                                  .frame_rate = Rational::Of(30, 1),
                                  .color = {},
                                  .hdr_static_metadata = {},
-                                 .dolby_vision = std::nullopt};
+                                 .dolby_vision = std::nullopt,
+                                 .rotation = VideoRotation::kNone};
   config.output_mode = OutputMode::kTexture;
   return config;
 }
@@ -321,13 +322,11 @@ TEST_F(WebPortTest, ProbesTheDeclaredConfigurationOfASourceTrack) {
   std::get<VideoInfo>(fast.info.format).frame_rate = Rational::Of(120, 1);
   CapabilityRequest video = Request(fast);
   video.bitrate = 4'000'000;
-  video.source_track_id = "v1080";
   CapabilityRequest audio = Request(AudioConfig());
   audio.bitrate = 128'000;
-  audio.source_track_id = "en";
 
-  EXPECT_TRUE(port_->QueryDecoding(video)->supported);
-  EXPECT_TRUE(port_->QueryDecoding(audio)->supported);
+  port_->ObserveRendition("v1080", video);
+  port_->ObserveRendition("en", audio);
 
   const std::vector<DecodingProbe> expected{
       {.track_id = "v1080",
@@ -357,36 +356,34 @@ TEST_F(WebPortTest, ProbesAnUndeclaredFrameRateAtTheNominalRate) {
   StreamConfig undeclared = VideoConfig();
   std::get<VideoInfo>(undeclared.info.format).frame_rate = Rational();
   CapabilityRequest video = Request(undeclared);
-  video.source_track_id = "1";
 
-  EXPECT_TRUE(port_->QueryDecoding(video)->supported);
+  port_->ObserveRendition("1", video);
 
   ASSERT_EQ(output_->probes.size(), 1U);
   EXPECT_EQ(output_->probes.front().frame_rate, kNominalProbeFrameRate);
   EXPECT_EQ(output_->probes.front().bitrate, 0);
 }
 
-TEST_F(WebPortTest, ProbesOnlyRequestsAboutASourceTrackItCouldPlay) {
+TEST_F(WebPortTest, ProbesOnlyAnnouncedRenditionsItCouldPlay) {
   EXPECT_TRUE(port_->QueryDecoding(Request(VideoConfig()))->supported);
   CapabilityRequest keyed = Request(VideoConfig());
   keyed.key_system = "com.widevine.alpha";
-  keyed.source_track_id = "v1";
-  EXPECT_FALSE(port_->QueryDecoding(keyed)->supported);
+  port_->ObserveRendition("v1", keyed);
   CapabilityRequest text;
   text.stream.codec = CodecId::kH264;
   text.stream.format = TextInfo{};
-  text.source_track_id = "t1";
-  EXPECT_FALSE(port_->QueryDecoding(text)->supported);
+  port_->ObserveRendition("t1", text);
+  port_->ObserveRendition("", Request(VideoConfig()));
 
   EXPECT_TRUE(output_->probes.empty());
 }
 
-TEST_F(WebPortTest, AnUnsupportedSourceTrackIsStillProbed) {
+TEST_F(WebPortTest, AnUnsupportedRenditionIsStillProbed) {
   source_.unsupported_types.insert("video/mp4; codecs=\"avc1.640028\"");
-  CapabilityRequest video = Request(VideoConfig());
-  video.source_track_id = "v1";
+  const CapabilityRequest video = Request(VideoConfig());
 
   EXPECT_FALSE(port_->QueryDecoding(video)->supported);
+  port_->ObserveRendition("v1", video);
 
   ASSERT_EQ(output_->probes.size(), 1U);
   EXPECT_EQ(output_->probes.front().track_id, "v1");

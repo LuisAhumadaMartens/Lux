@@ -84,8 +84,16 @@ class FakeCapabilityProvider : public penumbra::CapabilityProvider {
     return false;
   }
 
+  void ObserveRendition(
+      std::string_view source_track_id,
+      const penumbra::CapabilityRequest& request) const override {
+    announced.emplace_back(source_track_id, request);
+  }
+
   penumbra::OutputMode h264_output_mode = penumbra::OutputMode::kTexture;
   mutable std::vector<penumbra::CapabilityRequest> requests;
+  mutable std::vector<std::pair<std::string, penumbra::CapabilityRequest>>
+      announced;
 };
 
 class HdrCapabilityProvider : public penumbra::CapabilityProvider {
@@ -537,7 +545,6 @@ TEST(RenditionFilterTest, CapabilityAnswersCarryOutputModesAndMuxedAudio) {
   EXPECT_EQ(request.stream.codec, penumbra::CodecId::kVorbis);
   EXPECT_EQ(request.stream.type(), penumbra::StreamType::kAudio);
   EXPECT_EQ(request.bitrate, 128'000);
-  EXPECT_EQ(request.source_track_id, "audio");
   const auto& format = std::get<penumbra::AudioInfo>(request.stream.format);
   EXPECT_EQ(format.sample_rate, 48'000);
   EXPECT_EQ(format.channel_count, 2);
@@ -702,30 +709,24 @@ TEST(RenditionFilterTest, CapabilityQueryCarriesCodecResolutionAndFrameRate) {
   EXPECT_EQ(video.coded_height, 1080);
   EXPECT_EQ(video.frame_rate, penumbra::Rational::Of(120, 1));
   EXPECT_EQ(provider.requests.front().bitrate, 4'000'000);
-  EXPECT_EQ(provider.requests.front().source_track_id, "video");
 }
 
-TEST(RenditionFilterTest, CapabilityQueriesNameTheSourceTrack) {
+TEST(RenditionFilterTest, AnAnnouncementDescribesVideoAndMuxedAudio) {
   auto muxed = MakeTrack("muxed", 360, 500'000);
   muxed.codecs.emplace_back(codec::VorbisCodec{});
-  const auto plain = MakeTrack("plain", 720, 1'500'000);
-  const std::vector<const manifest::Track*> tracks{&muxed, &plain};
-  OutputCapabilityProvider provider;
-  provider.answers[penumbra::CodecId::kH264] = {
-      .modes = kEitherOutput, .preferred = penumbra::OutputMode::kPunchOut};
-  provider.answers[penumbra::CodecId::kVorbis] = {
-      .modes = kCanvasOnly, .preferred = penumbra::OutputMode::kTexture};
+  FakeCapabilityProvider provider;
 
-  const auto answers = QueryRenditionCapabilities(tracks, provider);
+  AnnounceRendition(muxed, provider);
 
-  ASSERT_TRUE(answers.ok()) << answers.status();
-  ASSERT_EQ(provider.requests.size(), 3);
-  EXPECT_EQ(provider.requests[0].stream.type(), penumbra::StreamType::kVideo);
-  EXPECT_EQ(provider.requests[0].source_track_id, "muxed");
-  EXPECT_EQ(provider.requests[1].stream.type(), penumbra::StreamType::kAudio);
-  EXPECT_EQ(provider.requests[1].source_track_id, "muxed");
-  EXPECT_EQ(provider.requests[2].stream.type(), penumbra::StreamType::kVideo);
-  EXPECT_EQ(provider.requests[2].source_track_id, "plain");
+  EXPECT_TRUE(provider.requests.empty());
+  ASSERT_EQ(provider.announced.size(), 2U);
+  EXPECT_EQ(provider.announced[0].first, "muxed");
+  EXPECT_EQ(provider.announced[0].second.stream.type(),
+            penumbra::StreamType::kVideo);
+  EXPECT_EQ(provider.announced[0].second.bitrate, 500'000);
+  EXPECT_EQ(provider.announced[1].first, "muxed");
+  EXPECT_EQ(provider.announced[1].second.stream.codec,
+            penumbra::CodecId::kVorbis);
 }
 
 TEST(RenditionFilterTest, SdrOnlyPortFiltersPqAndHlgRenditions) {
