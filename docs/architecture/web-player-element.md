@@ -64,8 +64,8 @@ The element chooses the layout when it creates the UI.
 The layout decides what the arrow keys mean inside the machine: on `desktop` and `mobile` they seek and change the
 volume while nothing is focused; on `tv` they wake the controls and move focus. The `ui.*` settings are read by the
 machine when the UI is created, so a change to them reaches a running element only when it is attached again.
-On a touchscreen laptop, completing a touch gesture gives the controls the mobile layout and the theme's tablet
-density. Mouse or pen input restores the desktop layout. The keyboard mapping stays the same.
+On a touchscreen laptop, completing a touch gesture applies mobile control styling and the theme's tablet density.
+Mouse or pen input restores desktop styling. The keyboard mapping stays the same.
 
 On `mobile` and `tv`, the control bar wraps so the buttons and sliders fit inside the player. The inline player
 grows in height when the wrapped controls need more space. The mobile player leaves an exposed area of the
@@ -157,8 +157,9 @@ icons still come from the theme.
 
 The element reports the context the theme is resolved for when the UI is created and when it changes. Colour scheme,
 contrast and motion follow the media queries, and the `data-lux-scheme`, `data-lux-theme`, `data-lux-contrast` and
-`data-lux-motion` attributes on the element or on `:root` outrank them. Density is `desktop` unless
-`data-lux-density` says otherwise, and dynamic range is standard unless `data-lux-dynamic-range` is `hdr`. The gamut
+`data-lux-motion` attributes on the element or on `:root` outrank them. Density follows the device and input. A
+laptop uses `tablet` after touch and `desktop` after mouse or pen input. The `data-lux-density` attribute on the
+element or on `:root` takes precedence. Dynamic range is standard unless `data-lux-dynamic-range` is `hdr`. The gamut
 is the widest that the screen matches and `CSS.supports` accepts, so colours arrive as `rgb()`,
 `color(display-p3 …)` or `color(rec2020 …)`.
 

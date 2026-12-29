@@ -111,17 +111,18 @@ void InputTranslator::OnMotion(const SDL_MouseMotionEvent& motion,
     return;
   }
   const Point point{motion.x, motion.y};
-  if (motion.which == SDL_TOUCH_MOUSEID) {
-    MoveDrag(point, layout, out);
-    return;
-  }
-  if (!press_device_.has_value()) {
+  const bool touch = motion.which == SDL_TOUCH_MOUSEID;
+  if (!touch && !press_device_.has_value()) {
     using_touch_ = false;
   }
   if (!layout.provider_reserved.Empty() &&
       layout.provider_reserved.Contains(point)) {
     interaction_.hover = std::nullopt;
     Leave(out);
+    return;
+  }
+  if (touch) {
+    MoveDrag(point, layout, out);
     return;
   }
   out.emplace_back(umbra::ui::Intent{umbra::ui::PointerActivity{}});

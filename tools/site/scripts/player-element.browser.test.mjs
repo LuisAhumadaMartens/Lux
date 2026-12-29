@@ -854,7 +854,7 @@ test("touch and fine pointers switch laptop chrome and clear stale hover", async
       const desktop = await mode();
       tap(surface, "touch");
       const firstTouch = await mode();
-      send(play, "pointermove", "pen");
+      tap(play, "pen");
       const pen = await mode();
       tap(surface, "mouse");
       tap(play, "touch");
@@ -869,11 +869,12 @@ test("touch and fine pointers switch laptop chrome and clear stale hover", async
       lastTouch: ["mobile", 52],
     });
     assert.deepEqual(await intents(page), [
-      ["TOGGLE_CONTROLS", {}], ["TOGGLE_PLAY", {}], ["ACTIVATE", { argument: 1 }],
+      ["TOGGLE_CONTROLS", {}], ["ACTIVATE", { argument: 1 }],
+      ["TOGGLE_PLAY", {}], ["ACTIVATE", { argument: 1 }],
     ]);
     assert.deepEqual((await rawIntents(page)).map(([kind]) => kind).filter((kind) => kind !== "POINTER_ACTIVITY"), [
       "POINTER_ENTERED", "POINTER_LEFT", "TOGGLE_CONTROLS",
-      "POINTER_ENTERED", "TOGGLE_PLAY", "POINTER_LEFT", "ACTIVATE",
+      "ACTIVATE", "POINTER_ENTERED", "TOGGLE_PLAY", "POINTER_LEFT", "ACTIVATE",
     ]);
   });
 });

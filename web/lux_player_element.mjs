@@ -2365,7 +2365,12 @@ export class LuxPlayerElement extends HTMLElement {
     }, { capture: true });
     root.addEventListener("click", (event) => {
       if (event.detail > 0) {
-        this.#usePointer(this.#clickPointerType(event));
+        const type = this.#clickPointerType(event);
+        const wasTouch = root.hasAttribute("data-touch-input");
+        this.#usePointer(type);
+        if (wasTouch && !root.hasAttribute("data-touch-input")) {
+          this.#pinPointer(this.#isOverChrome(event.target));
+        }
       }
       this.#releasedPointerType = "";
     });

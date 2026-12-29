@@ -946,6 +946,7 @@ TEST(InputTranslatorTest, SurfaceTapTogglesControlsOnlyOnFingerUp) {
 TEST(InputTranslatorTest, TouchScrubTracksTheFingerThroughRelease) {
   Layout layout;
   layout.viewport = Size{640.0F, 360.0F};
+  layout.provider_reserved = Rect{220.0F, 260.0F, 20.0F, 40.0F};
   ControlLayout seek;
   seek.id = umbra::ui::ControlId::kSeekBar;
   seek.hit = Rect{100.0F, 300.0F, 200.0F, 40.0F};
@@ -984,6 +985,9 @@ TEST(InputTranslatorTest, TouchScrubTracksTheFingerThroughRelease) {
       std::get<umbra::ui::ScrubMove>(std::get<umbra::ui::Intent>(moved.front()))
           .fraction,
       0.5);
+
+  motion.motion.x = 230.0F;
+  EXPECT_TRUE(translator.Translate(motion, layout, true).empty());
 
   button.type = SDL_EVENT_MOUSE_BUTTON_UP;
   button.button.x = 200.0F;
