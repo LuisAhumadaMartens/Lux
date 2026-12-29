@@ -15,6 +15,7 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/str_cat.h"
 #include "absl/time/time.h"
 #include "fake_frame_output.h"
 #include "fake_media_source.h"
@@ -91,7 +92,12 @@ class FakeOutput final : public MediaOutput {
     return preference;
   }
   [[nodiscard]] bool DeviceRequiresMse() const override { return requires_mse; }
+  void ReportOutputPath(OutputPath path, OutputPathReason reason) override {
+    reports.push_back(
+        absl::StrCat(OutputPathName(path), " ", OutputPathReasonName(reason)));
+  }
 
+  std::vector<std::string> reports;
   int drivers = 0;
   OutputPathPreference preference = OutputPathPreference::kAuto;
   bool requires_mse = false;
@@ -606,6 +612,61 @@ TEST_F(WebCodecsPortTest, BuildsThePlayerForTheCommittedOutput) {
   EXPECT_EQ(frame_output_->Codecs().size(), 2U);
   EXPECT_TRUE(LoggedSelection("web_output_selected path=mse reason=committed"));
   EXPECT_TRUE(HasWarning());
+}
+
+TEST_F(WebCodecsPortTest, ReportsThePathItSelectsAndTheRuleBehindIt) {
+  frame_output_->SetSupport(StreamType::kVideo, "vp8",
+                            CodecSupport::kSupported);
+  frame_output_->SetSupport(StreamType::kAudio, "vorbis",
+                            CodecSupport::kSupported);
+
+  {
+    auto element = CreatePlayer({H264Video(), AacAudio()});
+    ASSERT_TRUE(element.ok()) << element.status();
+  }
+  auto canvas = CreatePlayer({Vp8Video(), VorbisAudio()});
+  ASSERT_TRUE(canvas.ok()) << canvas.status();
+
+  EXPECT_THAT(output_->reports,
+              ::testing::ElementsAre("mse preferred",
+                                     "webcodecs only_path_that_plays"));
+}
+
+TEST_F(WebCodecsPortTest, ReportsTheRuleBehindACommittedPath) {
+  frame_output_->SetSupport(StreamType::kVideo, "avc1.640028",
+                            CodecSupport::kSupported);
+  frame_output_->SetSupport(StreamType::kAudio, "mp4a.40.2",
+                            CodecSupport::kSupported);
+  frame_output_->SetSupport(StreamType::kVideo, "vp8",
+                            CodecSupport::kSupported);
+  frame_output_->SetSupport(StreamType::kAudio, "vorbis",
+                            CodecSupport::kSupported);
+  const auto load = [this](std::vector<StreamConfig> streams, OutputMode mode) {
+    auto player = CreatePlayer(std::move(streams), mode);
+    EXPECT_TRUE(player.ok()) << player.status();
+  };
+
+  load({H264Video(), AacAudio()}, OutputMode::kPunchOut);
+  load({Vp8Video(), VorbisAudio()}, OutputMode::kTexture);
+  load({H264Video(), AacAudio()}, OutputMode::kTexture);
+  output_->preference = OutputPathPreference::kWebCodecs;
+  load({H264Video(), AacAudio()}, OutputMode::kTexture);
+  output_->requires_mse = true;
+  load({H264Video(), AacAudio()}, OutputMode::kPunchOut);
+
+  EXPECT_THAT(
+      output_->reports,
+      ::testing::ElementsAre("mse preferred", "webcodecs only_path_that_plays",
+                             "webcodecs committed", "webcodecs preferred",
+                             "mse device_requires_mse"));
+}
+
+TEST_F(WebCodecsPortTest, ReportsNoPathForALoadThatHasNone) {
+  frame_output_->SetSupport(StreamType::kAudio, "vorbis",
+                            CodecSupport::kUnsupported);
+  EXPECT_FALSE(CreatePlayer({Vp8Video(), VorbisAudio()}).ok());
+
+  EXPECT_THAT(output_->reports, ::testing::IsEmpty());
 }
 
 TEST_F(WebCodecsPortTest, RefusesACommittedOutputThatCannotPlayAStream) {
