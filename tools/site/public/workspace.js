@@ -4,12 +4,13 @@ const byId = id => document.getElementById(id);
 
 function docs() {
   const menu = byId("menu");
+  const chapters = byId("chapters");
   const search = byId("query");
   const results = byId("results");
   const entries = Array.from(byId("entries").content.querySelectorAll("a"));
   const expand = open => menu.setAttribute("aria-expanded", String(open));
   menu.onclick = () => expand(menu.getAttribute("aria-expanded") !== "true");
-  byId("chapters").addEventListener("click", event => {
+  chapters.addEventListener("click", event => {
     if (event.target.closest("a")) expand(false);
   });
   search.oninput = () => {
@@ -26,10 +27,17 @@ function docs() {
       expand(true);
       search.focus();
     }
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && (chapters.contains(event.target) || event.target === menu)) {
+      const menuVisible = menu.getClientRects().length > 0;
+      if (!menuVisible && event.target !== search && !results.contains(event.target)) return;
+      event.preventDefault();
       search.value = "";
       search.oninput();
-      search.blur();
+      if (menuVisible) {
+        menu.focus();
+      } else {
+        search.focus();
+      }
       expand(false);
     }
     if (event.key === "Enter" && event.target === search && search.value.trim()) results.querySelector("a")?.click();

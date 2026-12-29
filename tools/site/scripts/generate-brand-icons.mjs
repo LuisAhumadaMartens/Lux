@@ -225,7 +225,7 @@ async function main() {
       await androidIcons(page, root);
       await desktopIcons(page, root);
       await webIcons(page, join(root, 'web'));
-      await output(root, 'web/favicon.svg', outlinedMark);
+      await cp(new URL('../public/favicon.svg', import.meta.url), join(root, 'web/favicon.svg'));
     }
   });
 }
