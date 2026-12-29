@@ -168,6 +168,7 @@ func visitEveryLuxSetting(_ visitor: inout some LuxSettingVisitor) throws {
     try visitor.visit(LuxSettings.textAutoSelect)
     try visitor.visit(LuxSettings.textBackgroundColour)
     try visitor.visit(LuxSettings.textBackgroundOpacityPercent)
+    try visitor.visit(LuxSettings.textCaptionStyleId)
     try visitor.visit(LuxSettings.textCea608DefaultChannel)
     try visitor.visit(LuxSettings.textCea708PreferOver608)
     try visitor.visit(LuxSettings.textCharsetAutoDetect)
@@ -238,4 +239,4 @@ protocol LuxSettingVisitor {
     mutating func visit<Value: Sendable & Equatable>(_ key: LuxSettingKey<Value>) throws
 }
 
-let luxSettingCount = 229
+let luxSettingCount = 230

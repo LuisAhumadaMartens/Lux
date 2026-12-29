@@ -150,6 +150,11 @@ if(LUX_NODE_EXECUTABLE)
     LABELS benchmark)
 endif()
 
+lux_add_test(NAME caption_style_contract
+  COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/design/check_caption_styles.py"
+  LABELS unit)
+
 lux_add_test(NAME web_bindings_codegen_test
   COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/web/generate_bindings.py" --check

@@ -96,12 +96,27 @@ export interface LuxCaptionBitmapCue {
   readonly height: number;
 }
 
+export interface LuxCaptionStyle {
+  readonly id: string | null;
+  readonly text: string;
+  readonly edge_style: "none" | "raised" | "depressed" | "uniform" | "drop_shadow" | null;
+  readonly outline: { readonly colour: string; readonly width: number } | null;
+  readonly shadow: { readonly colour: string; readonly x: number; readonly y: number } | null;
+  readonly background: { readonly colour: string; readonly padding: number; readonly radius: number };
+  readonly window: string;
+  readonly font_family:
+    | "default" | "monospace_serif" | "proportional_serif" | "monospace_sans"
+    | "proportional_sans" | "casual" | "cursive" | "small_caps";
+  readonly font_size_scale: number;
+}
+
 export interface LuxCaptionDocument {
   readonly version: number;
   readonly showing: number;
   readonly safe_area: { readonly inset_percent: number };
   readonly avoid_controls: boolean;
   readonly preferences: LuxCaptionPreferences;
+  readonly style: LuxCaptionStyle;
   readonly cues: readonly LuxCaptionCue[];
   readonly region_backgrounds: readonly LuxCaptionRegionBackground[];
   readonly region_flows: readonly LuxCaptionRegionFlow[];

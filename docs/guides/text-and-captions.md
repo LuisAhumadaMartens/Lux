@@ -122,6 +122,13 @@ its key and platform field. Colours are `#RRGGBB` strings.
 
 The [accessibility guide](accessibility.md) puts these preferences next to the other things a viewer may need.
 
+## Attach a caption style
+
+A [caption style](../reference/caption-styles.md) sets the look of captions that carry no styling of their own: the
+text colour, the edge and the box. It is a JSON file apart from the player theme, selected with
+`text.caption_style.id`. The viewer's preferences above and the author's styling both come before it, so a style
+never removes either.
+
 ## How captions are drawn
 
 Each renderer draws the laid-out cues in its own surface, so the look matches the platform:

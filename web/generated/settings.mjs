@@ -157,6 +157,7 @@ export const settingKinds = Object.freeze({
   "text.auto_select": "enum",
   "text.background_colour": "string",
   "text.background_opacity_percent": "integer",
+  "text.caption_style.id": "string",
   "text.cea608.default_channel": "enum",
   "text.cea708.prefer_over_608": "boolean",
   "text.charset.auto_detect": "boolean",
