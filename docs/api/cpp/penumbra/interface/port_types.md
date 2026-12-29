@@ -161,6 +161,38 @@ Green channel.
 \var penumbra::CaptionColor::blue
 Blue channel.
 
+\struct penumbra::CaptionDefaults
+Caption appearance values the viewer chose on the device that the platform does not require in place of the
+author's styling. Umbra applies them beneath author styling and beneath an attached caption style. Opacity values are
+finite fractions from zero to one.
+
+\var penumbra::CaptionDefaults::font_family
+Default caption font family.
+
+\var penumbra::CaptionDefaults::font_size_scale
+Default caption font scale relative to the platform's normal size.
+
+\var penumbra::CaptionDefaults::text_color
+Default caption foreground colour.
+
+\var penumbra::CaptionDefaults::text_opacity
+Default caption foreground opacity.
+
+\var penumbra::CaptionDefaults::background_color
+Default caption background colour.
+
+\var penumbra::CaptionDefaults::background_opacity
+Default caption background opacity.
+
+\var penumbra::CaptionDefaults::window_color
+Default caption window colour.
+
+\var penumbra::CaptionDefaults::window_opacity
+Default caption window opacity.
+
+\var penumbra::CaptionDefaults::edge_style
+Default caption text edge effect.
+
 \struct penumbra::CaptionPreferences
 Current platform caption preferences. Opacity values are finite fractions from zero to one, and position offset is a
 percentage of the caption safe area.
@@ -197,6 +229,9 @@ Preferred caption text edge effect.
 
 \var penumbra::CaptionPreferences::position_offset_percent
 Preferred vertical position offset in percent.
+
+\var penumbra::CaptionPreferences::defaults
+Values the viewer chose that the platform does not require. A value is never both here and in the fields above.
 
 \struct penumbra::AudioPreferences
 Current platform audio track preferences, consulted when a source loads.

@@ -121,6 +121,7 @@ penumbra::CaptionPreferences ResolveCaptionPreferences(
       .position_offset_percent =
           Resolve(settings, settings::kTextPositionOffsetPercent,
                   platform.position_offset_percent, use_platform, position),
+      .defaults = {},
   };
 }
 

@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-27 settings in the `text` namespace. See the [settings reference index](README.md).
+28 settings in the `text` namespace. See the [settings reference index](README.md).
 
 <a id="text.ass.enabled"></a>
 
@@ -77,6 +77,22 @@ Preferred caption background opacity from transparent to opaque. The default is 
 | Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
 | Mutability | Live |
 | Audience | End user |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="text.caption_style.id"></a>
+
+## `text.caption_style.id`
+
+Attaches the caption style with this identifier, either one the build bundles or one registered with the player. An empty value attaches none, so captions follow the device's caption preferences. An identifier the player does not hold attaches none until it is registered.
+
+| Field | Value |
+|-------|-------|
+| Type | `string` |
+| Default | `""` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
 

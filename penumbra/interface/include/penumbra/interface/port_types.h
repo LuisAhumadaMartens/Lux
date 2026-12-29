@@ -76,6 +76,18 @@ struct CaptionColor {
   std::uint8_t blue = 0;
 };
 
+struct CaptionDefaults {
+  std::optional<CaptionFontFamily> font_family;
+  std::optional<double> font_size_scale;
+  std::optional<CaptionColor> text_color;
+  std::optional<double> text_opacity;
+  std::optional<CaptionColor> background_color;
+  std::optional<double> background_opacity;
+  std::optional<CaptionColor> window_color;
+  std::optional<double> window_opacity;
+  std::optional<CaptionEdgeStyle> edge_style;
+};
+
 struct CaptionPreferences {
   std::optional<bool> enabled;
   std::optional<CaptionFontFamily> font_family;
@@ -88,6 +100,7 @@ struct CaptionPreferences {
   std::optional<double> window_opacity;
   std::optional<CaptionEdgeStyle> edge_style;
   std::optional<std::int32_t> position_offset_percent;
+  CaptionDefaults defaults;
 };
 
 struct AudioPreferences {
