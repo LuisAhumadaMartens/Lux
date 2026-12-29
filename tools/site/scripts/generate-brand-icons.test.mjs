@@ -57,6 +57,14 @@ test('generate platform resources from the brand vectors', async t => {
     }
   });
 
+  await t.test('embed the 64 px desktop icon PNG in the C++ source data', async () => {
+    const source = await read('desktop/window_icon.inc');
+    const bytes = Buffer.from([...source.toString().matchAll(/0x([a-f0-9]{2})/g)]
+      .map(match => Number.parseInt(match[1], 16)));
+    assert.deepEqual(bytes, await read('linux/hicolor/64x64/apps/lux.png'));
+    assert.deepEqual(dimensions(bytes), [64, 64]);
+  });
+
   await t.test('generate a 32-bit Google Play listing icon within the size limit', async () => {
     const icon = await read('android/play-store-icon.png');
     assert.deepEqual(dimensions(icon), [512, 512]);
