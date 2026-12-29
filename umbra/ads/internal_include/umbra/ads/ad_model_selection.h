@@ -67,6 +67,10 @@ struct AdModelDecision {
                          const AdModelDecision&) = default;
 };
 
+[[nodiscard]] AdModelDecision SelectAdSignal(
+    AdModel model, std::optional<AdModelCause> unsupported,
+    const AdModelSwitches& switches);
+
 [[nodiscard]] AdModelDecision SelectAdModel(
     std::span<const AdModelCandidate> candidates,
     const AdModelSwitches& switches);
