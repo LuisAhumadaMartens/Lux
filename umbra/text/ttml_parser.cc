@@ -656,9 +656,9 @@ std::optional<double> ParseTime(std::string_view value,
   return ParseOffsetTime(value, frame_rate, tick_rate);
 }
 
-std::string Attribute(const Node& node, std::string_view name) {
+std::string_view Attribute(const Node& node, std::string_view name) {
   const auto found = node.attributes.find(name);
-  return found == node.attributes.end() ? std::string() : found->second;
+  return found == node.attributes.end() ? std::string_view() : found->second;
 }
 
 enum class LengthUnit { kPercent, kPixel, kRootWidth, kRootHeight };
@@ -890,7 +890,7 @@ struct Timing {
 absl::StatusOr<double> ParseTickRate(const Node& root, double frame_rate,
                                      double sub_frame_rate,
                                      bool has_frame_rate) {
-  const std::string tick_rate_value = Attribute(root, "tickRate");
+  const std::string_view tick_rate_value = Attribute(root, "tickRate");
   if (!tick_rate_value.empty()) {
     const auto parsed = Number(tick_rate_value);
     if (!parsed.has_value() || *parsed <= 0.0) {
@@ -908,7 +908,7 @@ absl::StatusOr<double> ParseTickRate(const Node& root, double frame_rate,
 absl::StatusOr<Timing> ParseTimingParameters(const Node& root) {
   Timing timing;
   double frame_rate = 30.0;
-  const std::string frame_rate_value = Attribute(root, "frameRate");
+  const std::string_view frame_rate_value = Attribute(root, "frameRate");
   if (!frame_rate_value.empty()) {
     const auto parsed = Number(frame_rate_value);
     if (!parsed.has_value() || *parsed <= 0.0) {
@@ -917,7 +917,7 @@ absl::StatusOr<Timing> ParseTimingParameters(const Node& root) {
     frame_rate = *parsed;
   }
   timing.nominal_frame_rate = frame_rate;
-  const std::string sub_frame_rate = Attribute(root, "subFrameRate");
+  const std::string_view sub_frame_rate = Attribute(root, "subFrameRate");
   if (!sub_frame_rate.empty()) {
     std::uint64_t parsed_rate = 0;
     const char* const first = std::to_address(sub_frame_rate.begin());
@@ -928,7 +928,7 @@ absl::StatusOr<Timing> ParseTimingParameters(const Node& root) {
     }
     timing.sub_frame_rate = static_cast<double>(parsed_rate);
   }
-  const std::string multiplier = Attribute(root, "frameRateMultiplier");
+  const std::string_view multiplier = Attribute(root, "frameRateMultiplier");
   if (!multiplier.empty()) {
     const auto parsed = ParseFrameRateMultiplier(multiplier);
     if (!parsed.has_value()) {
@@ -952,7 +952,7 @@ absl::StatusOr<Timing> ParseTimingParameters(const Node& root) {
 
 bool ResolveTiming(const Node& node, const Timing& parent, Timing* result) {
   *result = parent;
-  const std::string begin = Attribute(node, "begin");
+  const std::string_view begin = Attribute(node, "begin");
   if (!begin.empty()) {
     const auto offset =
         ParseTime(begin, parent.nominal_frame_rate, parent.frame_rate,
@@ -965,8 +965,8 @@ bool ResolveTiming(const Node& node, const Timing& parent, Timing* result) {
       return false;
     }
   }
-  const std::string end = Attribute(node, "end");
-  const std::string dur = Attribute(node, "dur");
+  const std::string_view end = Attribute(node, "end");
+  const std::string_view dur = Attribute(node, "dur");
   if (!end.empty()) {
     const auto offset =
         ParseTime(end, parent.nominal_frame_rate, parent.frame_rate,
@@ -1010,7 +1010,7 @@ bool HasText(const Node& node) {
 
 std::optional<double> ParseOffset(const Node& node, std::string_view name,
                                   const Timing& parameters) {
-  const std::string value = Attribute(node, name);
+  const std::string_view value = Attribute(node, name);
   if (value.empty()) {
     return std::nullopt;
   }
@@ -1791,7 +1791,7 @@ void ApplyPaddingAttribute(const Node& node, RunStyle* style) {
 }
 
 void ApplyLineHeightAttribute(const Node& node, RunStyle* style) {
-  const std::string value = Attribute(node, "lineHeight");
+  const std::string_view value = Attribute(node, "lineHeight");
   if (absl::StripAsciiWhitespace(value) == "normal") {
     style->line_height_spec =
         FontSizeSpec{.value = 0.0, .unit = FontSizeUnit::kCell};
@@ -1819,7 +1819,27 @@ void ApplyGeometryAttributes(const Node& node, RunStyle* style) {
   }
 }
 
+constexpr std::array<std::string_view, 21> kInlineStyleAttributes = {
+    "backgroundColor", "color",          "direction",    "display",
+    "displayAlign",    "extent",         "fontFamily",   "fontSize",
+    "fontStyle",       "fontWeight",     "lineHeight",   "opacity",
+    "origin",          "padding",        "position",     "shear",
+    "textAlign",       "textDecoration", "textEmphasis", "visibility",
+    "writingMode"};
+
+static_assert(std::ranges::is_sorted(kInlineStyleAttributes));
+
+bool HasInlineStyleAttribute(const Node& node) {
+  return std::ranges::any_of(node.attributes, [](const auto& attribute) {
+    return std::ranges::binary_search(kInlineStyleAttributes,
+                                      std::string_view(attribute.first));
+  });
+}
+
 void ApplyInlineStyle(const Node& node, RunStyle* style) {
+  if (!HasInlineStyleAttribute(node)) {
+    return;
+  }
   ApplyDisplayAlignAttribute(node, style);
   ApplyLineHeightAttribute(node, style);
   ApplyPaddingAttribute(node, style);
@@ -1831,7 +1851,7 @@ void ApplyInlineStyle(const Node& node, RunStyle* style) {
       style->text_align = parsed;
     }
   }
-  const std::string direction = Attribute(node, "direction");
+  const std::string_view direction = Attribute(node, "direction");
   if (!direction.empty()) {
     style->right_to_left = direction == "rtl";
   }
@@ -1849,7 +1869,7 @@ void ApplyInlineStyle(const Node& node, RunStyle* style) {
       weight.has_value()) {
     style->bold = weight;
   }
-  const std::string font_style = Attribute(node, "fontStyle");
+  const std::string_view font_style = Attribute(node, "fontStyle");
   if (font_style == "italic" || font_style == "oblique" ||
       font_style == "normal") {
     style->italic = font_style != "normal";
@@ -1869,7 +1889,7 @@ void ApplyInlineStyle(const Node& node, RunStyle* style) {
       size.has_value()) {
     style->font_size_spec = size;
   }
-  const std::string decoration = Attribute(node, "textDecoration");
+  const std::string_view decoration = Attribute(node, "textDecoration");
   std::string_view remaining = decoration;
   while (!remaining.empty()) {
     const std::size_t start = remaining.find_first_not_of(" \t\r\n");
@@ -2525,7 +2545,7 @@ void FindSpanRegions(const Node& node, std::string_view paragraph_region,
 }
 
 bool IsRubyContainer(const Node& node) {
-  const std::string ruby = Attribute(node, "ruby");
+  const std::string_view ruby = Attribute(node, "ruby");
   return ruby == "container" || ruby == "baseContainer" ||
          ruby == "textContainer";
 }
@@ -2541,7 +2561,7 @@ void ShrinkRubyText(const Node& parent, const Node& child,
   if (resolved.font_size.has_value()) {
     return;
   }
-  const std::string ruby = Attribute(child, "ruby");
+  const std::string_view ruby = Attribute(child, "ruby");
   const bool starts_ruby_text =
       ruby == "textContainer" ||
       (ruby == "text" && Attribute(parent, "ruby") != "textContainer");
@@ -2754,7 +2774,7 @@ void IndexEmbeddedImages(const Node& root, EmitState* state) {
     const auto [node, in_metadata] = nodes.back();
     nodes.pop_back();
     if (in_metadata && LocalName(node->name) == "image") {
-      const std::string id = Attribute(*node, "id");
+      const std::string_view id = Attribute(*node, "id");
       if (!id.empty()) {
         state->embedded_images.emplace(id, node);
       }
@@ -2771,7 +2791,7 @@ std::optional<PngImage> DecodeEmbeddedImage(const Node& node,
   if (!absl::EqualsIgnoreCase(Attribute(node, "imageType"), "png")) {
     return std::nullopt;
   }
-  const std::string encoding = Attribute(node, "encoding");
+  const std::string_view encoding = Attribute(node, "encoding");
   if (!encoding.empty() && !absl::EqualsIgnoreCase(encoding, "base64")) {
     return std::nullopt;
   }
@@ -3120,7 +3140,7 @@ absl::Status EmitImage(const Node& node, const Timing& timing,
                        const std::optional<std::string_view>& origin,
                        const RegionMap& regions) {
   const bool element = LocalName(node.name) == "image";
-  const std::string reference =
+  const std::string_view reference =
       Attribute(node, element ? "src" : "backgroundImage");
   if (reference.empty() ||
       (timing.end.has_value() && *timing.end < timing.begin)) {
@@ -3153,7 +3173,8 @@ absl::Status EmitImage(const Node& node, const Timing& timing,
   if (begin >= *end) {
     return absl::OkStatus();
   }
-  const std::string type = element ? Attribute(node, "type") : std::string();
+  const std::string_view type =
+      element ? Attribute(node, "type") : std::string_view();
   const PngImage* image =
       type.empty() || absl::EqualsIgnoreCase(type, "image/png")
           ? ResolveImage(reference, options, state)
@@ -3366,7 +3387,7 @@ absl::StatusOr<TtmlDocument> ParseTtml(std::string_view document,
   if (!timing.ok()) {
     return timing.status();
   }
-  const std::string time_base = Attribute(*root, "timeBase");
+  const std::string_view time_base = Attribute(*root, "timeBase");
   if (!time_base.empty() && time_base != "media" && time_base != "clock") {
     return Invalid("unsupported TTML time base");
   }
