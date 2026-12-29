@@ -629,6 +629,7 @@ class ProgressiveSource::Impl final
           .start = penumbra::MediaTime::Zero(), .end = description.duration};
     }
     opened_ = true;
+    UpdateReadDemand();
     duration_announced_ = description.duration.is_finite();
     sink_->OnOpened(std::move(description));
   }
@@ -730,7 +731,7 @@ class ProgressiveSource::Impl final
       return;
     }
     const auto keep_alive = shared_from_this();
-    if (opened_ && !HasGrant() && !scan_.has_value()) {
+    if (AwaitsDemand()) {
       return;
     }
     for (size_t count = 0; count < 10000; ++count) {
@@ -771,7 +772,7 @@ class ProgressiveSource::Impl final
           End();
           return;
       }
-      if (opened_ && !HasGrant() && !scan_.has_value()) {
+      if (AwaitsDemand()) {
         return;
       }
     }
@@ -781,6 +782,26 @@ class ProgressiveSource::Impl final
         self->Pump();
       }
     });
+  }
+
+  [[nodiscard]] bool AwaitsDemand() const {
+    return opened_ && !scan_.has_value() && (!media_loading_ || !HasGrant());
+  }
+
+  void SetMediaLoading(bool enabled) {
+    if (media_loading_ == enabled) {
+      return;
+    }
+    media_loading_ = enabled;
+    UpdateReadDemand();
+    if (enabled) {
+      Pump();
+    }
+  }
+
+  void UpdateReadDemand() {
+    reader_->SetFetchingEnabled(!opened_ || media_loading_ ||
+                                (scan_.has_value() && !scan_->complete));
   }
 
   [[nodiscard]] bool EndsPlayablePart(const absl::Status& status) const {
@@ -994,6 +1015,7 @@ class ProgressiveSource::Impl final
   bool Reposition(penumbra::MediaTime position) {
     ++scan_generation_;
     scan_.reset();
+    UpdateReadDemand();
     output_->SuppressTimedMetadata(false);
     if (!MoveDemuxer(position)) {
       return false;
@@ -1016,6 +1038,7 @@ class ProgressiveSource::Impl final
   void EndAtPlayableEnd(penumbra::SeekTicket ticket) {
     ++scan_generation_;
     scan_.reset();
+    UpdateReadDemand();
     output_->SuppressTimedMetadata(false);
     if (read_ != nullptr) {
       read_->Cancel();
@@ -1094,6 +1117,7 @@ class ProgressiveSource::Impl final
     }
     output_->SuppressTimedMetadata(true);
     scan_ = std::move(scan);
+    UpdateReadDemand();
     Pump();
   }
 
@@ -1117,6 +1141,7 @@ class ProgressiveSource::Impl final
   }
 
   void FinishScan() {
+    UpdateReadDemand();
     if (!scan_.has_value()) {
       return;
     }
@@ -1253,6 +1278,7 @@ class ProgressiveSource::Impl final
   penumbra::MediaTime run_start_ = penumbra::MediaTime::Zero();
   std::optional<penumbra::MediaTime> run_end_;
   bool closed_ = false;
+  bool media_loading_ = true;
   std::shared_ptr<ProgressiveTextObserver> text_observer_;
   std::shared_ptr<const penumbra::CapabilityProvider> capabilities_;
   std::map<uint32_t, penumbra::StreamInfo> text_streams_;
@@ -1336,6 +1362,9 @@ std::string ProgressiveSource::SelectedAudioTrackId() const {
 }
 std::string ProgressiveSource::SelectedVideoTrackId() const {
   return impl_->SelectedVideoTrackId();
+}
+void ProgressiveSource::SetMediaLoading(bool enabled) {
+  impl_->SetMediaLoading(enabled);
 }
 void ProgressiveSource::Close() { impl_->Close(); }
 

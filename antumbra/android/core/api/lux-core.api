@@ -1868,6 +1868,7 @@ public final class cat/lux/core/LuxUi : java/lang/AutoCloseable {
 	public fun close ()V
 	public final fun dispatchKey (Ljava/lang/String;)Z
 	public final fun getAnnouncements ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun getContexts ()Lcat/lux/core/LuxUiContexts;
 	public final fun getControls ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getEffects ()Lkotlinx/coroutines/flow/SharedFlow;
 	public final fun getFocus ()Lkotlinx/coroutines/flow/StateFlow;
@@ -1888,6 +1889,7 @@ public final class cat/lux/core/LuxUi : java/lang/AutoCloseable {
 	public final fun reportContexts (Lcat/lux/core/LuxUiContexts;)V
 	public final fun reportGamut (Lcat/lux/LuxUiGamut;)V
 	public final fun reportPresentationAvailable (Lcat/lux/LuxUiPresentation;Z)V
+	public final synthetic fun reportRendererMotion (Ljava/lang/Object;Lcat/lux/LuxUiMotion;)V
 	public final fun send (Lcat/lux/LuxUiIntent;)V
 	public final fun send (Lcat/lux/LuxUiIntent;I)V
 	public final fun send (Lcat/lux/LuxUiIntent;ID)V
@@ -2526,5 +2528,8 @@ public final class cat/lux/core/LuxVideoTrack {
 	public final fun getSelected ()Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface annotation class cat/lux/core/renderer/LuxRendererContext : java/lang/annotation/Annotation {
 }
 

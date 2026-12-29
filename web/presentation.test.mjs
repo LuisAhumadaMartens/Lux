@@ -390,6 +390,14 @@ test("native video fullscreen is skipped during an ad break", () => {
   assert.equal(t.controller.fullscreenMode, "element");
 });
 
+test("native video fullscreen is skipped while the page still turns the MSE picture", () => {
+  const t = setup({ settings: { "ui.fullscreen.mode": "native_video" } });
+  t.video.dataset = { luxMseRotation: "90" };
+  assert.equal(t.controller.fullscreenMode, "element");
+  delete t.video.dataset.luxMseRotation;
+  assert.equal(t.controller.fullscreenMode, "native-video");
+});
+
 test("the landscape lock is requested on entry and released on exit", async () => {
   const t = setup({ settings: { "ui.fullscreen.lock_orientation": "landscape" } });
   t.controller.attach();
@@ -419,6 +427,21 @@ test("the lock follows the video shape under the content setting", async () => {
   forced.controller.attach();
   await forced.controller.enterFullscreen();
   assert.deepEqual(forced.locks, [["lock", "landscape"]]);
+});
+
+test("pseudo-fullscreen uses the compensated MSE shape for its lock and rotate hint", async () => {
+  const settings = { "ui.fullscreen.mode": "pseudo", "ui.fullscreen.lock_orientation": "content" };
+  const t = setup({ settings, portrait: true, orientation: { reject: true } });
+  t.video.dataset = { luxMseRotation: "90" };
+  t.controller.attach();
+  await t.controller.enterFullscreen();
+  assert.deepEqual(t.locks, [["lock", "portrait"]]);
+  assert.equal(t.hints.at(-1), false);
+  delete t.video.dataset.luxMseRotation;
+  t.video.dispatchEvent(new Event("lux-mse-rotation"));
+  await Promise.resolve();
+  assert.deepEqual(t.locks.at(-1), ["lock", "landscape"]);
+  assert.equal(t.hints.at(-1), true);
 });
 
 test("a video that changes shape in fullscreen relocks under the content setting only", async () => {

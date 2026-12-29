@@ -681,6 +681,16 @@ absl::Status FakePlayer::EmitState(PlayerState state,
        .detail = StateChanged{.state = state, .track_id = track_id}});
 }
 
+absl::Status FakePlayer::EmitStreaming(bool streaming) {
+  auto status = CheckRunning();
+  if (!status.ok()) {
+    return status;
+  }
+  CallbackScope const scope;
+  return callbacks_->OnEvent(
+      {.ticket = ticket_, .detail = StreamingChanged{.streaming = streaming}});
+}
+
 void FakePlayer::RecordEvidence(const EvidenceRecord& record) const {
   if (recorder_ != nullptr) {
     recorder_->Record(record);
