@@ -84,6 +84,7 @@
 #include "umbra/pipeline/live_timeline.h"
 #include "umbra/pipeline/live_timeline_builder.h"
 #include "umbra/pipeline/producer_clock.h"
+#include "umbra/pipeline/sample_ledger.h"
 #include "umbra/pipeline/sample_rendition.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/pipeline/stream_configuration.h"
@@ -3547,6 +3548,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     return static_cast<size_t>(next - samples.begin());
   }
 
+  std::shared_ptr<SampleLedger> Ledger() const { return ledger_; }
+
   bool RestartTrack(penumbra::SeekTicket ticket, uint32_t track_id,
                     const TrackRestart& window) {
     if (closed_ || sink_ == nullptr || fetcher_ == nullptr || !opened_ ||
@@ -4636,6 +4639,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     RememberListedPeriod();
     AppendPublishedTracks(description);
     std::vector<std::string> signature = TrackListSignature(description);
+    AnnounceListedRenditions(signature);
     if (signature == announced_tracks_) {
       return;
     }
@@ -5042,6 +5046,10 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     }
     ++queue.queued_samples;
     NoteRendition(kind, sample.track_id, queue);
+    sample.data =
+        ledger_->Charge(&queue == &audio_queue_ ? penumbra::StreamType::kAudio
+                                                : penumbra::StreamType::kVideo,
+                        std::move(sample.data));
     queue.bytes += sample.data.size();
     queue.samples.push_back(std::move(sample));
   }
@@ -5883,15 +5891,35 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
 
   [[nodiscard]] std::uint64_t AvailableByteBudget(
       fetch::StreamKind kind) const {
-    const auto audio_budget = ByteBudget(penumbra::StreamType::kAudio);
     if (kind == fetch::StreamKind::kAudio || video_kind_audio_only_) {
-      return audio_budget - std::min(audio_budget, audio_queue_.bytes);
+      return ByteHeadroom(penumbra::StreamType::kAudio, audio_queue_);
     }
-    if (muxed_audio_ && audio_queue_.bytes >= audio_budget) {
+    if (muxed_audio_ &&
+        ByteHeadroom(penumbra::StreamType::kAudio, audio_queue_) == 0) {
       return 0;
     }
-    const auto video_budget = ByteBudget(penumbra::StreamType::kVideo);
-    return video_budget - std::min(video_budget, video_queue_.bytes);
+    return ByteHeadroom(penumbra::StreamType::kVideo, video_queue_);
+  }
+
+  [[nodiscard]] std::uint64_t ByteHeadroom(penumbra::StreamType type,
+                                           const Queue& queue) const {
+    const std::uint64_t budget = ByteBudget(type);
+    const std::uint64_t held = ledger_->Bytes(type);
+    if (held < budget) {
+      return budget - held;
+    }
+    return queue.samples.empty() && BelowResumeGoal(queue) ? 1 : 0;
+  }
+
+  [[nodiscard]] bool BelowResumeGoal(const Queue& queue) const {
+    const auto goal =
+        sink_ == nullptr ? std::nullopt : sink_->EffectiveResumeGoalMs();
+    return ContiguousBufferMs(queue,
+                              reported_position_.value_or(active_position_)) <
+           goal.value_or(
+               std::min(config_.buffer.forward_goal_ms,
+                        std::max(config_.buffer.start_threshold_ms,
+                                 config_.buffer.rebuffer_threshold_ms)));
   }
 
   uint32_t PipelineTrack(fetch::StreamKind kind) const {
@@ -6123,23 +6151,50 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     return false;
   }
 
-  void AppendPublishedTracks(SourceDescription& description) const {
+  template <typename Visit>
+  void VisitListedSets(Visit visit) const {
     for (const auto& period : config_.presentation->periods) {
       if (config_.presentation->protocol == manifest::Protocol::kDash &&
           period.get() != ActiveDashPeriod()) {
         continue;
       }
       for (const auto& set : period->switching_sets) {
-        if (set->type == penumbra::StreamType::kAudio) {
-          AppendAudioTracks(*set, description);
-        } else if (set->type == penumbra::StreamType::kVideo) {
-          AppendVideoTracks(*set, description);
+        if (set->type == penumbra::StreamType::kAudio ||
+            set->type == penumbra::StreamType::kVideo) {
+          visit(*set);
         }
       }
       if (!period->switching_sets.empty()) {
         break;
       }
     }
+  }
+
+  void AppendPublishedTracks(SourceDescription& description) const {
+    VisitListedSets([&](const manifest::SwitchingSet& set) {
+      if (set.type == penumbra::StreamType::kAudio) {
+        AppendAudioTracks(set, description);
+      } else {
+        AppendVideoTracks(set, description);
+      }
+    });
+  }
+
+  void AnnounceListedRenditions(const std::vector<std::string>& signature) {
+    if (config_.capabilities == nullptr ||
+        (described_period_ == listed_period_ &&
+         described_tracks_ == signature)) {
+      return;
+    }
+    described_period_ = listed_period_;
+    described_tracks_ = signature;
+    VisitListedSets([this](const manifest::SwitchingSet& set) {
+      for (const auto& track : set.tracks) {
+        if (track != nullptr) {
+          abr::AnnounceRendition(*track, *config_.capabilities);
+        }
+      }
+    });
   }
 
   [[nodiscard]] bool WantsMuxedAudio() const {
@@ -6281,6 +6336,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     const auto hold = fetcher_->HoldScheduling();
     const auto epoch = seek_epoch_;
     std::vector<std::string> signature = TrackListSignature(description);
+    AnnounceListedRenditions(signature);
     if (std::exchange(tracks_announced_, true) &&
         config_.presentation->protocol == manifest::Protocol::kDash &&
         signature != announced_tracks_) {
@@ -6576,6 +6632,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   std::vector<manifest::Role> audio_roles_;
   std::optional<manifest::SwitchingSetId> audio_set_id_;
   std::optional<manifest::PeriodId> listed_period_;
+  std::optional<manifest::PeriodId> described_period_;
+  std::vector<std::string> described_tracks_;
   std::array<std::optional<ListedSelection>, 2> listed_selection_;
   std::shared_ptr<abr::BandwidthEstimator> bandwidth_estimator_;
   std::shared_ptr<const abr::AbrPolicy> abr_policy_;
@@ -6630,6 +6688,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   std::optional<uint32_t> muxed_demux_id_;
   std::shared_ptr<const penumbra::StreamInfo> muxed_announcement_;
   std::shared_ptr<const penumbra::StreamInfo> muxed_config_;
+  const std::shared_ptr<SampleLedger> ledger_ =
+      std::make_shared<SampleLedger>();
   std::deque<penumbra::EncodedSample> retained_muxed_audio_;
   std::uint64_t retained_muxed_bytes_ = 0;
   std::optional<penumbra::MediaTime> audio_join_;
@@ -6818,6 +6878,10 @@ void AdaptiveSource::Seek(penumbra::SeekTicket ticket,
 
 size_t AdaptiveSource::QueuedVideoContinuation() const {
   return impl_ == nullptr ? 0 : impl_->QueuedVideoContinuation();
+}
+
+std::shared_ptr<SampleLedger> AdaptiveSource::Ledger() const {
+  return impl_ == nullptr ? nullptr : impl_->Ledger();
 }
 
 bool AdaptiveSource::RestartTrack(penumbra::SeekTicket ticket,

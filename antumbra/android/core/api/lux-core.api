@@ -670,6 +670,7 @@ public final class cat/lux/LuxStyledCueFlag : java/lang/Enum {
 public final class cat/lux/LuxStyledRunFlag : java/lang/Enum {
 	public static final field Bold Lcat/lux/LuxStyledRunFlag;
 	public static final field HasBackgroundColor Lcat/lux/LuxStyledRunFlag;
+	public static final field HasEmphasisColor Lcat/lux/LuxStyledRunFlag;
 	public static final field HasForegroundColor Lcat/lux/LuxStyledRunFlag;
 	public static final field HasTimestamp Lcat/lux/LuxStyledRunFlag;
 	public static final field Italic Lcat/lux/LuxStyledRunFlag;
@@ -695,6 +696,37 @@ public final class cat/lux/LuxSuspendEvent : cat/lux/LuxEvent {
 	public fun getType ()Lcat/lux/LuxEventType;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class cat/lux/LuxTextEmphasisPosition : java/lang/Enum {
+	public static final field After Lcat/lux/LuxTextEmphasisPosition;
+	public static final field Before Lcat/lux/LuxTextEmphasisPosition;
+	public static final field Outside Lcat/lux/LuxTextEmphasisPosition;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getValue-pVg5ArA ()I
+	public static fun valueOf (Ljava/lang/String;)Lcat/lux/LuxTextEmphasisPosition;
+	public static fun values ()[Lcat/lux/LuxTextEmphasisPosition;
+}
+
+public final class cat/lux/LuxTextEmphasisStyle : java/lang/Enum {
+	public static final field Auto Lcat/lux/LuxTextEmphasisStyle;
+	public static final field Filled Lcat/lux/LuxTextEmphasisStyle;
+	public static final field None Lcat/lux/LuxTextEmphasisStyle;
+	public static final field Open Lcat/lux/LuxTextEmphasisStyle;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getValue-pVg5ArA ()I
+	public static fun valueOf (Ljava/lang/String;)Lcat/lux/LuxTextEmphasisStyle;
+	public static fun values ()[Lcat/lux/LuxTextEmphasisStyle;
+}
+
+public final class cat/lux/LuxTextEmphasisSymbol : java/lang/Enum {
+	public static final field Circle Lcat/lux/LuxTextEmphasisSymbol;
+	public static final field Dot Lcat/lux/LuxTextEmphasisSymbol;
+	public static final field Sesame Lcat/lux/LuxTextEmphasisSymbol;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getValue-pVg5ArA ()I
+	public static fun valueOf (Ljava/lang/String;)Lcat/lux/LuxTextEmphasisSymbol;
+	public static fun values ()[Lcat/lux/LuxTextEmphasisSymbol;
 }
 
 public final class cat/lux/LuxTextTrackAddEvent : cat/lux/LuxEvent {
@@ -1644,8 +1676,8 @@ public final class cat/lux/core/LuxStitchedAdBreak {
 }
 
 public final class cat/lux/core/LuxTextCue {
-	public fun <init> (DDLjava/util/List;Ljava/lang/Long;Ljava/util/Set;DDDLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DDLcat/lux/LuxAssCuePlacement;D)V
-	public synthetic fun <init> (DDLjava/util/List;Ljava/lang/Long;Ljava/util/Set;DDDLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DDLcat/lux/LuxAssCuePlacement;DILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (DDLjava/util/List;Ljava/lang/Long;Ljava/util/Set;DDDLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DDLcat/lux/LuxAssCuePlacement;DD)V
+	public synthetic fun <init> (DDLjava/util/List;Ljava/lang/Long;Ljava/util/Set;DDDLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DDLcat/lux/LuxAssCuePlacement;DDILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()D
 	public final fun component10 ()Ljava/lang/String;
 	public final fun component11 ()Ljava/lang/String;
@@ -1655,6 +1687,7 @@ public final class cat/lux/core/LuxTextCue {
 	public final fun component15 ()D
 	public final fun component16 ()Lcat/lux/LuxAssCuePlacement;
 	public final fun component17 ()D
+	public final fun component18 ()D
 	public final fun component2 ()D
 	public final fun component3 ()Ljava/util/List;
 	public final fun component4 ()Ljava/lang/Long;
@@ -1663,8 +1696,8 @@ public final class cat/lux/core/LuxTextCue {
 	public final fun component7 ()D
 	public final fun component8 ()D
 	public final fun component9 ()Ljava/lang/String;
-	public final fun copy (DDLjava/util/List;Ljava/lang/Long;Ljava/util/Set;DDDLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DDLcat/lux/LuxAssCuePlacement;D)Lcat/lux/core/LuxTextCue;
-	public static synthetic fun copy$default (Lcat/lux/core/LuxTextCue;DDLjava/util/List;Ljava/lang/Long;Ljava/util/Set;DDDLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DDLcat/lux/LuxAssCuePlacement;DILjava/lang/Object;)Lcat/lux/core/LuxTextCue;
+	public final fun copy (DDLjava/util/List;Ljava/lang/Long;Ljava/util/Set;DDDLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DDLcat/lux/LuxAssCuePlacement;DD)Lcat/lux/core/LuxTextCue;
+	public static synthetic fun copy$default (Lcat/lux/core/LuxTextCue;DDLjava/util/List;Ljava/lang/Long;Ljava/util/Set;DDDLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DDLcat/lux/LuxAssCuePlacement;DDILjava/lang/Object;)Lcat/lux/core/LuxTextCue;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAlignment ()Ljava/lang/String;
 	public final fun getAssPlacement ()Lcat/lux/LuxAssCuePlacement;
@@ -1681,6 +1714,7 @@ public final class cat/lux/core/LuxTextCue {
 	public final fun getRegion ()Ljava/lang/String;
 	public final fun getRubyAnnotation ()Ljava/lang/String;
 	public final fun getRuns ()Ljava/util/List;
+	public final fun getShearPercent ()D
 	public final fun getSize ()D
 	public final fun getStartTime ()D
 	public fun hashCode ()I
@@ -1688,11 +1722,15 @@ public final class cat/lux/core/LuxTextCue {
 }
 
 public final class cat/lux/core/LuxTextRun {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/Set;DLjava/lang/String;DIILjava/lang/String;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/Set;DLjava/lang/String;DIILjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/Set;DLjava/lang/String;DIILjava/lang/String;Lcat/lux/LuxTextEmphasisStyle;Lcat/lux/LuxTextEmphasisSymbol;Lcat/lux/LuxTextEmphasisPosition;I)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/Set;DLjava/lang/String;DIILjava/lang/String;Lcat/lux/LuxTextEmphasisStyle;Lcat/lux/LuxTextEmphasisSymbol;Lcat/lux/LuxTextEmphasisPosition;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component10 ()I
 	public final fun component11 ()Ljava/lang/String;
+	public final fun component12 ()Lcat/lux/LuxTextEmphasisStyle;
+	public final fun component13 ()Lcat/lux/LuxTextEmphasisSymbol;
+	public final fun component14 ()Lcat/lux/LuxTextEmphasisPosition;
+	public final fun component15 ()I
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
 	public final fun component4 ()Ljava/util/List;
@@ -1701,12 +1739,16 @@ public final class cat/lux/core/LuxTextRun {
 	public final fun component7 ()Ljava/lang/String;
 	public final fun component8 ()D
 	public final fun component9 ()I
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/Set;DLjava/lang/String;DIILjava/lang/String;)Lcat/lux/core/LuxTextRun;
-	public static synthetic fun copy$default (Lcat/lux/core/LuxTextRun;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/Set;DLjava/lang/String;DIILjava/lang/String;ILjava/lang/Object;)Lcat/lux/core/LuxTextRun;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/Set;DLjava/lang/String;DIILjava/lang/String;Lcat/lux/LuxTextEmphasisStyle;Lcat/lux/LuxTextEmphasisSymbol;Lcat/lux/LuxTextEmphasisPosition;I)Lcat/lux/core/LuxTextRun;
+	public static synthetic fun copy$default (Lcat/lux/core/LuxTextRun;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/Set;DLjava/lang/String;DIILjava/lang/String;Lcat/lux/LuxTextEmphasisStyle;Lcat/lux/LuxTextEmphasisSymbol;Lcat/lux/LuxTextEmphasisPosition;IILjava/lang/Object;)Lcat/lux/core/LuxTextRun;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBackgroundArgb ()I
 	public final fun getClasses ()Ljava/util/List;
 	public final fun getColor ()Ljava/lang/String;
+	public final fun getEmphasisArgb ()I
+	public final fun getEmphasisPosition ()Lcat/lux/LuxTextEmphasisPosition;
+	public final fun getEmphasisStyle ()Lcat/lux/LuxTextEmphasisStyle;
+	public final fun getEmphasisSymbol ()Lcat/lux/LuxTextEmphasisSymbol;
 	public final fun getFlags ()Ljava/util/Set;
 	public final fun getFontFamily ()Ljava/lang/String;
 	public final fun getFontSize ()D

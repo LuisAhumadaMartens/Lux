@@ -282,5 +282,4 @@ python3 tools/av_sync/av_sync.py analyse capture.json --enforce --require-steady
   normalised.
 - The iPhone device check. The [web port tests](web-port.md#tests) cover progressive MP4, HLS TS, HLS fMP4 and DASH
   in desktop Chromium, Firefox and WebKit, and in Chrome on an Android emulator.
-- Picture and sound capture against the [ADR-0024 tolerance](../adr/0024-media-clock-and-av-sync.md#sync-tolerance-and-measurement),
-  and the `MediaCapabilities.decodingInfo` probe results in stats.
+- Picture and sound capture against the [ADR-0024 tolerance](../adr/0024-media-clock-and-av-sync.md#sync-tolerance-and-measurement).

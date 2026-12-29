@@ -340,6 +340,14 @@ class PlaybackStateMachine::SourceReceiver final : public SampleSink {
     return machine->buffer_manager_.EffectiveForwardGoalMs();
   }
 
+  [[nodiscard]] std::optional<std::int64_t> EffectiveResumeGoalMs() override {
+    const PlaybackStateMachine* machine = Live();
+    if (machine == nullptr || machine->shut_down_) {
+      return std::nullopt;
+    }
+    return machine->buffer_manager_.ResumeGoalMs();
+  }
+
   [[nodiscard]] std::optional<std::uint64_t> EffectiveByteBudget(
       penumbra::StreamType type) override {
     const PlaybackStateMachine* machine = Live();
@@ -902,6 +910,12 @@ void PlaybackStateMachine::SetAudioSessionSettings(
   if (Control() != nullptr) {
     static_cast<void>(Control()->SetAudioSessionSettings(settings));
   }
+}
+
+void PlaybackStateMachine::SetAudioOutputSettings(
+    const penumbra::AudioOutputSettings& settings) {
+  assert(sequence_.CalledOnValidSequence());
+  audio_output_settings_ = settings;
 }
 
 void PlaybackStateMachine::SetEnqueueAhead(penumbra::TimeDelta enqueue_ahead) {
@@ -2162,6 +2176,7 @@ absl::Status PlaybackStateMachine::CreatePort() {
   config.sync = sync_settings_;
   config.display = display_settings_;
   config.audio_session = audio_session_settings_;
+  config.audio_output = audio_output_settings_;
   config.enqueue_ahead = enqueue_ahead_;
   config.timeline = CurrentTimeline();
   config.evidence = config_.evidence;
@@ -3646,12 +3661,19 @@ bool PlaybackStateMachine::DecryptSamples(
   if (!decryptor_) {
     return true;
   }
+  const auto ledger = source_ == nullptr ? nullptr : source_->Ledger();
+  const TrackState* track = FindTrack(track_id);
   for (penumbra::EncodedSample& sample : samples) {
     if (!sample.encryption.has_value()) {
       continue;
     }
+    const std::uint8_t* stored = sample.data.data();
     const absl::Status status = decryptor_(sample);
     if (status.ok()) {
+      if (ledger != nullptr && track != nullptr &&
+          sample.data.data() != stored) {
+        sample.data = ledger->Charge(track->type, std::move(sample.data));
+      }
       continue;
     }
     const bool configuration =
@@ -3994,6 +4016,17 @@ std::int64_t PlaybackStateMachine::FillGoalLimitMs() const {
 
 void PlaybackStateMachine::EvictBehindPlayhead() {
   static_cast<void>(store_.EvictBefore(buffer_manager_.BackCutoff(position_)));
+  const auto ledger = source_ == nullptr ? nullptr : source_->Ledger();
+  if (ledger == nullptr) {
+    return;
+  }
+  const auto exhausted = [&](penumbra::StreamType type) {
+    return !buffer_manager_.WithinBudget(type, ledger->Bytes(type));
+  };
+  if (exhausted(penumbra::StreamType::kVideo) ||
+      exhausted(penumbra::StreamType::kAudio)) {
+    static_cast<void>(store_.EvictBefore(position_));
+  }
 }
 
 bool PlaybackStateMachine::WantsSamples(const TrackState& track,

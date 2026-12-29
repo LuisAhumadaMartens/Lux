@@ -4,6 +4,7 @@ import type {
   LuxAdTimeMapping,
   LuxMappedAdBreak,
   LuxAudioTrack,
+  LuxDecodingProbe,
   LuxEventData,
   LuxPlayer,
   LuxPlayerEventMap,
@@ -398,6 +399,19 @@ void committed;
 player.addEventListener("outputcommitted", (event) => {
   const path: "mse" | "webcodecs" = event.detail.path;
   void path;
+});
+const decodingProbes: readonly LuxDecodingProbe[] = player.decodingProbes;
+for (const probe of decodingProbes) {
+  const probedType: "audio" | "video" = probe.type;
+  const probedContentType: string = probe.contentType;
+  const probeAnswer: [boolean, boolean, boolean] = [probe.supported, probe.smooth, probe.powerEfficient];
+  void probedType;
+  void probedContentType;
+  void probeAnswer;
+}
+player.addEventListener("decodingprobeschange", (event) => {
+  const changed: "decodingprobeschange" = event.detail.type;
+  void changed;
 });
 const adContainerElement: HTMLElement = element.adContainer;
 void adContainerElement;

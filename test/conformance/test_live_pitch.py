@@ -1,7 +1,8 @@
 import math
 import unittest
+import urllib.request
 
-from live_pitch import TONE_HZ, check_pitch
+from live_pitch import FINAL_SEGMENT_RELOAD, TONE_HZ, ToneOrigin, check_pitch
 from rules_audio_switch import DEVICE_FRAMES, FRAME, SAMPLE_RATE
 
 
@@ -42,9 +43,33 @@ class LivePitchTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "expected 440 Hz"):
             check_pitch(self.spans, capture(TONE_HZ, TONE_HZ * 1.03))
 
+    def test_names_the_underrun_behind_a_misaligned_capture(self):
+        records = [*self.spans,
+                   {"kind": "audio_silence", "pts_us": 6_000_000}]
+        with self.assertRaisesRegex(ValueError, r"underran at \[6000000\] us"):
+            check_pitch(records, capture(TONE_HZ, TONE_HZ, TONE_HZ))
+
     def test_rejects_unity_only_playback(self):
         with self.assertRaisesRegex(ValueError, "only 0 quarter-second windows"):
             check_pitch([self.playing, span(1_000_000)], capture(TONE_HZ))
+
+class ToneOriginTest(unittest.TestCase):
+    def test_releases_the_final_segment_on_a_counted_reload(self):
+        with ToneOrigin([bytes(188)] * 4) as origin:
+            def fetch(path):
+                with urllib.request.urlopen(origin.url(path), timeout=10) as reply:
+                    return reply.read().decode("latin-1")
+
+            for _ in range(FINAL_SEGMENT_RELOAD):
+                self.assertNotIn("seg.3.ts", fetch("/index.m3u8"))
+            fetch("/seg.0.ts")
+            for _ in range(FINAL_SEGMENT_RELOAD - 1):
+                playlist = fetch("/index.m3u8")
+                self.assertIn("seg.2.ts", playlist)
+                self.assertNotIn("seg.3.ts", playlist)
+            playlist = fetch("/index.m3u8")
+            self.assertIn("seg.3.ts", playlist)
+            self.assertIn("#EXT-X-ENDLIST", playlist)
 
 
 if __name__ == "__main__":

@@ -401,7 +401,10 @@ class WebCodecsDecoder final : public Decoder {
 
   [[nodiscard]] bool OutputMetadataChanged(const StreamInfo& next) const {
     if (const auto* video = std::get_if<VideoInfo>(&info_.format)) {
-      return video->color != std::get<VideoInfo>(next.format).color;
+      const auto& next_video = std::get<VideoInfo>(next.format);
+      return video->color != next_video.color ||
+             video->rotation != next_video.rotation ||
+             video->sample_aspect_ratio != next_video.sample_aspect_ratio;
     }
     return std::get<AudioInfo>(info_.format).channel_mask !=
            std::get<AudioInfo>(next.format).channel_mask;
@@ -605,6 +608,7 @@ class WebCodecsDecoder final : public Decoder {
     decoded.format = PixelFormat::kOpaque;
     if (const auto* video = std::get_if<VideoInfo>(&info_.format)) {
       decoded.color = video->color;
+      decoded.video_info = *video;
     }
     decoded.storage = std::move(storage);
     has_output_ = true;

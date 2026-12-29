@@ -311,7 +311,10 @@ ctest --preset debug -L '^conformance$'
 CI verifies on every C++ change that each test has exactly one kind label, that `-L '^unit$'` selects only unit
 tests and that every quarantined test names an issue (`tools/testing/check_test_labels.py`).
 
-The `asan` preset excludes `realtime` tests. The `tsan` preset also excludes `golden` tests, because one of them stops making progress on the software GPU under ThreadSanitizer (#2502); they still run under AddressSanitizer and in every other build.
+The `asan` and `tsan` presets exclude `realtime` tests. Both run the `golden` tests, on Linux through the software GPU.
+The desktop renderer's golden tests have a 300-second limit each, so one that stops making progress fails by name
+instead of using up the job. The [sanitizer test notes](../test/README.md) cover the ThreadSanitizer suppressions they
+need.
 
 ### How tests get their labels
 

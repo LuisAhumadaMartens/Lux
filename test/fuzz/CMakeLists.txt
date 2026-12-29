@@ -549,6 +549,13 @@ lux_add_fuzz_target(
   LIBRARIES umbra::text)
 
 lux_add_fuzz_target(
+  NAME caption_style_fuzzer
+  SOURCES caption_style_fuzzer/caption_style_fuzzer.cc
+  CORPUS caption_style_fuzzer/corpus
+  DICT caption_style_fuzzer/caption_style_fuzzer.dict
+  LIBRARIES umbra::caption_style umbra::settings)
+
+lux_add_fuzz_target(
   NAME ttml_parser_fuzzer
   SOURCES ttml_parser_fuzzer/ttml_parser_fuzzer.cc
   CORPUS ttml_parser_fuzzer/corpus

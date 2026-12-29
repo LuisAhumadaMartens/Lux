@@ -219,6 +219,18 @@ export function ambientExposed(box, picture, fit) {
   return box.width - picture.width * scale >= 1 || box.height - picture.height * scale >= 1;
 }
 
+const quarterTurns = new Set([90, 180, 270]);
+
+export function ambientPicture(frame) {
+  const rotation = quarterTurns.has(frame.rotation) ? frame.rotation : 0;
+  const turned = rotation === 90 || rotation === 270;
+  return {
+    width: turned ? frame.displayHeight : frame.displayWidth,
+    height: turned ? frame.displayWidth : frame.displayHeight,
+    rotation,
+  };
+}
+
 export function ambientCrop(box, picture) {
   const scale = Math.max(box.width / picture.width, box.height / picture.height);
   const width = box.width / (picture.width * scale);
@@ -1133,7 +1145,7 @@ export class AmbientFill {
 
   #source(frame) {
     if (frame) {
-      return { image: frame.frame, width: frame.displayWidth, height: frame.displayHeight, newFrame: true };
+      return { image: frame.frame, ...ambientPicture(frame), newFrame: true };
     }
     const video = this.#video;
     if (video.hidden) return this.#held === null ? null : { ...this.#held, newFrame: false };
@@ -1203,7 +1215,7 @@ export class AmbientFill {
     if (!frame) return;
     this.#drop();
     const image = frame.frame.clone?.();
-    if (image) this.#held = { image, width: frame.displayWidth, height: frame.displayHeight };
+    if (image) this.#held = { image, ...ambientPicture(frame) };
   }
 
   #drop() {

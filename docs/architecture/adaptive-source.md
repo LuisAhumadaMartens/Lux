@@ -25,7 +25,8 @@ selected tracks to `SegmentFetcher`, which resolves
 relative segment URLs, fetches initialisation and media segments, observes byte
 budgets and keeps delivery ordered. Its default load policy uses the supplied
 buffer forward goal and audio/video byte limits; an embedder may supply a
-`LoadPolicy` that also accounts for current port budgets and buffered samples.
+`LoadPolicy` that also accounts for current port budgets and buffered samples. The default policy counts the samples
+that the queue, the store and the port hold against [one budget](buffering.md#one-budget-for-adaptive-playback).
 When a DASH manifest declares no base URL, relative segment references use the
 manifest URL, including when recovery is enabled. Static and dynamic manifests
 resolve relative base URLs against the URL the MPD was fetched from, after

@@ -65,13 +65,13 @@ track id=hls/v/1256754/768x432/30.000//hvc1.2.4.L123.B0,ec-3/0 playlist="child-2
 track id=hls/v/932269/640x360/30.000//hvc1.2.4.L123.B0,ec-3/0 playlist="child-30.m3u8" bandwidth=932269 average_bandwidth=859838 codecs=hvc1.2.4.L123.B0,ec-3 size=640x360 frame_rate=30/1 audio_group="a3" subtitle_group="sub1" closed_captions_group="cc" allowed_audio=hls/audio/English/en-US/
 track id=hls/v/579426/480x270/30.000//hvc1.2.4.L123.B0,ec-3/0 playlist="child-31.m3u8" bandwidth=579426 average_bandwidth=552728 codecs=hvc1.2.4.L123.B0,ec-3 size=480x270 frame_rate=30/1 audio_group="a3" subtitle_group="sub1" closed_captions_group="cc" allowed_audio=hls/audio/English/en-US/
 track id=hls/v/371212/416x234/30.000//hvc1.2.4.L123.B0,ec-3/0 playlist="child-32.m3u8" bandwidth=371212 average_bandwidth=345440 codecs=hvc1.2.4.L123.B0,ec-3 size=416x234 frame_rate=30/1 audio_group="a3" subtitle_group="sub1" closed_captions_group="cc" allowed_audio=hls/audio/English/en-US/
-trick_play id=hls/t/1015727/0x0///avc1.640028/0 playlist="child-5.m3u8" bandwidth=1015727
-trick_play id=hls/t/760174/0x0///avc1.64001f/0 playlist="child-6.m3u8" bandwidth=760174
-trick_play id=hls/t/520162/0x0///avc1.64001f/0 playlist="child-7.m3u8" bandwidth=520162
-trick_play id=hls/t/186651/0x0///avc1.64001f/0 playlist="child-8.m3u8" bandwidth=186651
-trick_play id=hls/t/95410/0x0///avc1.64001f/0 playlist="child-9.m3u8" bandwidth=95410
-trick_play id=hls/t/328352/0x0///hvc1.2.4.L123.B0/0 playlist="child-19.m3u8" bandwidth=328352
-trick_play id=hls/t/226274/0x0///hvc1.2.4.L123.B0/0 playlist="child-20.m3u8" bandwidth=226274
-trick_play id=hls/t/159037/0x0///hvc1.2.4.L123.B0/0 playlist="child-21.m3u8" bandwidth=159037
-trick_play id=hls/t/92800/0x0///hvc1.2.4.L123.B0/0 playlist="child-22.m3u8" bandwidth=92800
-trick_play id=hls/t/51760/0x0///hvc1.2.4.L123.B0/0 playlist="child-23.m3u8" bandwidth=51760
+trick_play id=hls/t/1015727/1920x1080///avc1.640028/0 playlist="child-5.m3u8" bandwidth=1015727 average_bandwidth=928091 codecs=avc1.640028 size=1920x1080 i_frames_only=yes
+trick_play id=hls/t/760174/1280x720///avc1.64001f/0 playlist="child-6.m3u8" bandwidth=760174 average_bandwidth=731514 codecs=avc1.64001f size=1280x720 i_frames_only=yes
+trick_play id=hls/t/520162/960x540///avc1.64001f/0 playlist="child-7.m3u8" bandwidth=520162 average_bandwidth=509153 codecs=avc1.64001f size=960x540 i_frames_only=yes
+trick_play id=hls/t/186651/640x360///avc1.64001f/0 playlist="child-8.m3u8" bandwidth=186651 average_bandwidth=176942 codecs=avc1.64001f size=640x360 i_frames_only=yes
+trick_play id=hls/t/95410/480x270///avc1.64001f/0 playlist="child-9.m3u8" bandwidth=95410 average_bandwidth=90796 codecs=avc1.64001f size=480x270 i_frames_only=yes
+trick_play id=hls/t/328352/1920x1080///hvc1.2.4.L123.B0/0 playlist="child-19.m3u8" bandwidth=328352 average_bandwidth=287207 codecs=hvc1.2.4.L123.B0 size=1920x1080 i_frames_only=yes
+trick_play id=hls/t/226274/1280x720///hvc1.2.4.L123.B0/0 playlist="child-20.m3u8" bandwidth=226274 average_bandwidth=216605 codecs=hvc1.2.4.L123.B0 size=1280x720 i_frames_only=yes
+trick_play id=hls/t/159037/960x540///hvc1.2.4.L123.B0/0 playlist="child-21.m3u8" bandwidth=159037 average_bandwidth=154000 codecs=hvc1.2.4.L123.B0 size=960x540 i_frames_only=yes
+trick_play id=hls/t/92800/640x360///hvc1.2.4.L123.B0/0 playlist="child-22.m3u8" bandwidth=92800 average_bandwidth=90882 codecs=hvc1.2.4.L123.B0 size=640x360 i_frames_only=yes
+trick_play id=hls/t/51760/480x270///hvc1.2.4.L123.B0/0 playlist="child-23.m3u8" bandwidth=51760 average_bandwidth=50569 codecs=hvc1.2.4.L123.B0 size=480x270 i_frames_only=yes

@@ -2254,6 +2254,19 @@ Returns `LUX_STATUS_INVALID_ARGUMENT` when `frame` is null or `struct_size` is t
 `LUX_STATUS_INVALID_HANDLE` for an unknown player, `LUX_STATUS_WRONG_THREAD` off the player's owner thread, and
 `LUX_STATUS_UNSUPPORTED` in a build without the UI module, in which case the outputs are zeroed.
 
+\fn lux_status lux_player_read_caption_bitmap(lux_handle player, size_t track, uint64_t id, uint8_t* rgba, size_t* rgba_size)
+Copies the pixels of one bitmap cue of the pinned caption document.
+
+`track` and `id` are the values of one entry of the document's `bitmap_cues`. The pixels are straight-alpha RGBA, four
+bytes per pixel in rows from the top, so the size is `width * height * 4`. The caller passes the capacity in
+`*rgba_size`, with a null buffer only when the capacity is 0. When the capacity is too small the call writes the needed
+size and returns `LUX_STATUS_BUFFER_TOO_SMALL`.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` when `rgba_size` is null, when `rgba` is null with a non-zero capacity, or when
+the last taken document holds no such bitmap. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown player,
+`LUX_STATUS_WRONG_THREAD` off the player's owner thread, and `LUX_STATUS_UNSUPPORTED` in a build without the UI module,
+in which case `*rgba_size` is 0.
+
 \fn lux_status lux_player_read_caption_frame(lux_handle player, char* json, size_t* json_size)
 Copies the pinned caption document as one JSON object without a terminator.
 
@@ -2397,6 +2410,9 @@ Styled run flag: `lux_styled_run::foreground_argb` is set.
 \def LUX_STYLED_RUN_HAS_BACKGROUND_COLOR
 Styled run flag: `lux_styled_run::background_argb` is set; a transparent background counts.
 
+\def LUX_STYLED_RUN_HAS_EMPHASIS_COLOR
+Styled run flag: `lux_styled_run::emphasis_argb` is set; otherwise the emphasis mark takes the text colour.
+
 \def LUX_BITMAP_CUE_HAS_REGION
 Bitmap cue flag: the region fields place the bitmap.
 
@@ -2411,6 +2427,36 @@ The cue uses ASS alignment placement.
 
 \def LUX_ASS_CUE_PLACEMENT_POSITIONED
 The cue uses ASS absolute positioning.
+
+\def LUX_TEXT_EMPHASIS_STYLE_NONE
+The run carries no emphasis mark.
+
+\def LUX_TEXT_EMPHASIS_STYLE_AUTO
+The renderer chooses the mark from the writing mode.
+
+\def LUX_TEXT_EMPHASIS_STYLE_FILLED
+A filled emphasis mark.
+
+\def LUX_TEXT_EMPHASIS_STYLE_OPEN
+An open emphasis mark.
+
+\def LUX_TEXT_EMPHASIS_SYMBOL_CIRCLE
+A circle emphasis mark.
+
+\def LUX_TEXT_EMPHASIS_SYMBOL_DOT
+A dot emphasis mark.
+
+\def LUX_TEXT_EMPHASIS_SYMBOL_SESAME
+A sesame emphasis mark.
+
+\def LUX_TEXT_EMPHASIS_POSITION_OUTSIDE
+The mark sits on the outer side of the text block.
+
+\def LUX_TEXT_EMPHASIS_POSITION_BEFORE
+The mark sits before the line in block order.
+
+\def LUX_TEXT_EMPHASIS_POSITION_AFTER
+The mark sits after the line in block order.
 
 \struct lux_audio_track
 Caller-owned description of one audio track.
@@ -2729,6 +2775,19 @@ The background colour as ARGB, used when the background flag is set.
 \var lux_styled_run::reserved
 Reserved. It must be zero on input and is written as zero.
 
+\var lux_styled_run::emphasis_style
+One of the `LUX_TEXT_EMPHASIS_STYLE_*` values. This and the three members after it were appended. A caller whose
+`lux_styled_cue::run_struct_size` ends before them reads no emphasis and adds runs without any.
+
+\var lux_styled_run::emphasis_symbol
+One of the `LUX_TEXT_EMPHASIS_SYMBOL_*` values.
+
+\var lux_styled_run::emphasis_position
+One of the `LUX_TEXT_EMPHASIS_POSITION_*` values.
+
+\var lux_styled_run::emphasis_argb
+The emphasis mark's colour as ARGB, used when the emphasis colour flag is set.
+
 \struct lux_styled_cue
 The fixed part of a styled text cue.
 
@@ -2792,6 +2851,10 @@ The line alignment's size in bytes.
 \var lux_styled_cue::ruby_annotation_size
 The ruby annotation's size in bytes.
 
+\var lux_styled_cue::shear_percent
+Slant of the cue's block as a percentage from -100 to 100, or 0. It is read and written only when `struct_size`
+covers it, so a caller built before it was appended keeps working.
+
 \struct lux_bitmap_cue
 The fixed part of a bitmap cue. Its pixels are passed beside it.
 
@@ -2847,8 +2910,11 @@ buffer is too small it returns `LUX_STATUS_BUFFER_TOO_SMALL` and writes neither 
 `run_struct_size` and the bytes of each run record beyond `sizeof(lux_styled_run)` unchanged, and never sets the
 assign flag.
 
+A structure that ends before `shear_percent`, or a run stride that ends before `emphasis_style`, is accepted from a
+caller built before those members existed; they are then left unwritten.
+
 Returns `LUX_STATUS_INVALID_ARGUMENT` for a null or undersized structure, a null size pointer, a null buffer with a
-non-zero capacity, a run stride below `sizeof(lux_styled_run)` or an index past the end, and
+non-zero capacity, a run stride that ends before `emphasis_style` or an index past the end, and
 `LUX_STATUS_UNSUPPORTED` when a string of the cue is too large for its size field. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner
 thread.
 
@@ -2860,7 +2926,8 @@ cue's identifier, or 0 when the cue was refused. With `LUX_STYLED_CUE_ASSIGN_ID`
 The caller keeps ownership of every buffer.
 
 Returns `LUX_STATUS_INVALID_ARGUMENT`, without changing the track or the outputs, when a required pointer is null, a
-structure size or the run stride is too small, a flag or the placement is unknown, or the sizes in the record do not
+structure size or the run stride is too small, a flag, the placement or an emphasis value is unknown, the shear is
+not a finite value from -100 to 100, or the sizes in the record do not
 account for exactly `data_size` bytes. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner
 thread.
 

@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-11 settings in the `audio` namespace. See the [settings reference index](README.md).
+13 settings in the `audio` namespace. See the [settings reference index](README.md).
 
 <a id="audio.downmix.mode"></a>
 
@@ -72,6 +72,46 @@ Name of the audio output device that the desktop audio sink opens, as SDL report
 | Platforms | Linux, macOS |
 | Mutability | Restart |
 | Audience | End user |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+<a id="audio.output.latency_hint"></a>
+
+## `audio.output.latency_hint`
+
+Latency category that the audio output asks the platform for. On the web it is the `latencyHint` of the `AudioContext` that plays audio on the WebCodecs path; the MediaSource path leaves audio to the media element, where the key has no effect. Lux measures the output delay it gets and keeps audio and video in step whatever the value. The default is playback.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"playback"` |
+| Platforms | Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+| Value | Meaning |
+|-------|---------|
+| `interactive` | Ask for the lowest output latency the device offers, at the cost of more wake-ups. |
+| `balanced` | Balance output latency against power use. |
+| `playback` | Prefer uninterrupted playback and low power use over output latency. |
+
+<a id="audio.output.queue_ms"></a>
+
+## `audio.output.queue_ms`
+
+Length of the queue of decoded audio that the output keeps ahead of the device. On the web it sizes the queue of the `AudioWorklet` on the WebCodecs path: the worklet fills the queue to this length and asks for more while half of it and one device buffer are still queued. The queue never holds less than two device buffers, whose size the latency hint decides. A longer queue rides out a busier main thread; a shorter one makes volume and rate changes audible sooner. The default is 200.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `200` |
+| Range | `50` to `2000` |
+| Unit | `ms` |
+| Platforms | Web |
+| Mutability | Next load |
+| Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
 

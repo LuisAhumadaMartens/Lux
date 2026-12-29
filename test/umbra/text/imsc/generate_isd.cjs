@@ -71,6 +71,17 @@ function scaleAlpha(argb, opacity) {
   return (((Math.round((argb >>> 24) * opacity) << 24) | (argb & 0xffffff)) >>> 0);
 }
 
+function emphasisOf(element, opacity) {
+  const emphasis = style(element, "textEmphasis");
+  if (typeof emphasis !== "object" || emphasis === null || emphasis.style === "none") {
+    return "";
+  }
+  const colour = Array.isArray(emphasis.color)
+    ? ` ${scaleAlpha(argbOf(emphasis.color), opacity).toString(16).padStart(8, "0")}`
+    : "";
+  return ` emphasis ${emphasis.style} ${emphasis.symbol} ${emphasis.position}${colour}`;
+}
+
 function regionOpacity(region, animated) {
   if (animated) {
     return 1;
@@ -108,7 +119,8 @@ function appendRuns(element, runs, backdrop, defaultFontSize, opacity) {
     const fontSize = style(element, "fontSize");
     const sizeText = (fontSize.rh * 100).toFixed(6);
     const size = sizeText === defaultFontSize ? "" : ` size ${sizeText}`;
-    const key = `text ${flags}${argb === "ffffffff" ? "" : ` ${argb}`}${background}${size}${font}`;
+    const emphasis = emphasisOf(element, opacity);
+    const key = `text ${flags}${argb === "ffffffff" ? "" : ` ${argb}`}${background}${size}${font}${emphasis}`;
     if (runs.at(-1)?.key === key) {
       runs.at(-1).text += element.text;
     } else {
@@ -165,7 +177,7 @@ function snapshot(isd, defaultFontSize, animated) {
   const lines = [];
   const images = [];
   for (const region of regions) {
-    const origin = style(region, "origin");
+    const origin = style(region, "position") ?? style(region, "origin");
     const extent = style(region, "extent");
     const rectangle = [origin.w, origin.h, extent.w, extent.h]
       .map((length) => ((length.rw + length.rh) * 100).toFixed(6))
@@ -186,6 +198,10 @@ function snapshot(isd, defaultFontSize, animated) {
       const lineHeight = style(paragraph, "lineHeight");
       if (lineHeight !== "normal") {
         lines.push(`line-height ${(lineHeight.rh * 100).toFixed(6)}\n`);
+      }
+      const shear = style(paragraph, "shear");
+      if (Number.isFinite(shear) && shear !== 0) {
+        lines.push(`shear ${shear.toFixed(6)}\n`);
       }
       const fill = scaleAlpha(argbOf(style(region, "backgroundColor")), regionOpacity(region, animated));
       if (fill >>> 24 !== 0 && style(region, "visibility") !== "hidden") {

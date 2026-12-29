@@ -182,6 +182,10 @@ typedef struct lux_styled_run {
   uint32_t class_count;
   uint32_t background_argb;
   uint32_t reserved;
+  uint32_t emphasis_style;
+  uint32_t emphasis_symbol;
+  uint32_t emphasis_position;
+  uint32_t emphasis_argb;
 } lux_styled_run;
 
 typedef struct lux_styled_cue {
@@ -204,6 +208,7 @@ typedef struct lux_styled_cue {
   uint32_t position_alignment_size;
   uint32_t line_alignment_size;
   uint32_t ruby_annotation_size;
+  double shear_percent;
 } lux_styled_cue;
 
 typedef struct lux_bitmap_cue {
@@ -605,6 +610,9 @@ lux_status lux_player_take_caption_frame(lux_handle player,
                                          lux_caption_frame* frame);
 lux_status lux_player_read_caption_frame(lux_handle player, char* json,
                                          size_t* json_size);
+lux_status lux_player_read_caption_bitmap(lux_handle player, size_t track,
+                                          uint64_t id, uint8_t* rgba,
+                                          size_t* rgba_size);
 
 #ifdef __cplusplus
 }
