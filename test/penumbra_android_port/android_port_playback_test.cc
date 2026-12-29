@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstddef>
@@ -9,6 +10,7 @@
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <ostream>
 #include <span>
 #include <string>
 #include <string_view>
@@ -23,6 +25,7 @@
 #include "gtest/gtest.h"
 #include "penumbra/android/android_port.h"
 #include "penumbra/android/audio_platform.h"
+#include "penumbra/android/caption_settings.h"
 #include "penumbra/android/platform_probe.h"
 #include "penumbra/android/video_sink.h"
 #include "penumbra/interface/http_transport.h"
@@ -31,6 +34,8 @@
 #include "umbra/player/media_state.h"
 #include "umbra/player/player.h"
 #include "umbra/player/player_access.h"
+#include "umbra/player/settings.h"
+#include "umbra/player/text_track.h"
 
 namespace penumbra::android {
 namespace {
@@ -44,6 +49,7 @@ constexpr std::string_view kVariantBody =
     "#EXT-X-STREAM-INF:BANDWIDTH=200000,RESOLUTION=160x90,"
     "CODECS=\"avc1.4d400b,mp4a.40.2\"\n"
     "hls-fmp4.m3u8\n";
+constexpr std::string_view kSubtitledManifest = "master.m3u8";
 constexpr int kRounds = 200;
 
 class PlaybackProbe final : public PlatformProbe {
@@ -88,6 +94,19 @@ class PlaybackProbe final : public PlatformProbe {
   }
 };
 
+class SystemCaptionSettings final : public CaptionSettingsSource {
+ public:
+  [[nodiscard]] absl::StatusOr<CaptionSettings> Read() const override {
+    return settings;
+  }
+
+  void SetChangeListener(std::function<void()> listener) override {
+    static_cast<void>(listener);
+  }
+
+  CaptionSettings settings;
+};
+
 class FixtureHandle final : public HttpRequestHandle {
  public:
   void Cancel() override {}
@@ -100,8 +119,9 @@ class FixtureTransport final : public HttpTransport {
   absl::StatusOr<std::unique_ptr<HttpRequestHandle>> Start(
       HttpRequest request,
       std::shared_ptr<HttpTransportCallbacks> callbacks) override {
-    pending_.push_back(
-        {.url = std::move(request.url), .callbacks = std::move(callbacks)});
+    pending_.push_back({.url = std::move(request.url),
+                        .range = request.range,
+                        .callbacks = std::move(callbacks)});
     return std::make_unique<FixtureHandle>();
   }
 
@@ -114,10 +134,25 @@ class FixtureTransport final : public HttpTransport {
     const Pending next = std::move(pending_.front());
     pending_.pop_front();
     std::vector<uint8_t> body = Read(next.url);
-    const uint64_t size = body.size();
+    const uint64_t total = body.size();
     HttpResponseHead head;
-    head.status = size == 0 ? 404 : 200;
+    head.status = total == 0 ? 404 : 200;
     head.final_url = next.url;
+    if (next.range.has_value() && next.range->offset < total) {
+      const uint64_t available = total - next.range->offset;
+      const uint64_t length =
+          std::min(next.range->length.value_or(available), available);
+      const auto begin =
+          body.begin() + static_cast<std::ptrdiff_t>(next.range->offset);
+      body = {begin, begin + static_cast<std::ptrdiff_t>(length)};
+      head.status = 206;
+      head.headers.push_back(
+          {.name = "Content-Range",
+           .value = "bytes " + std::to_string(next.range->offset) + "-" +
+                    std::to_string(next.range->offset + length - 1) + "/" +
+                    std::to_string(total)});
+    }
+    const uint64_t size = body.size();
     head.headers.push_back(
         {.name = "Content-Length", .value = std::to_string(size)});
     static_cast<void>(next.callbacks->OnResponse(head));
@@ -133,6 +168,7 @@ class FixtureTransport final : public HttpTransport {
  private:
   struct Pending {
     std::string url;
+    std::optional<ByteRange> range;
     std::shared_ptr<HttpTransportCallbacks> callbacks;
   };
 
@@ -153,10 +189,16 @@ class FixtureTransport final : public HttpTransport {
   }
 
   static std::string ReadText(const std::string& name) {
-    std::ifstream file(std::string(LUX_WEB_HLS_FIXTURE_DIR) + "/" + name,
-                       std::ios::binary);
-    return {std::istreambuf_iterator<char>(file),
-            std::istreambuf_iterator<char>()};
+    for (const std::string_view directory :
+         {std::string_view(LUX_WEB_HLS_FIXTURE_DIR),
+          std::string_view(LUX_APPLE_SAMPLE_FIXTURE_DIR)}) {
+      std::ifstream file(std::string(directory) + "/" + name, std::ios::binary);
+      if (file) {
+        return {std::istreambuf_iterator<char>(file),
+                std::istreambuf_iterator<char>()};
+      }
+    }
+    return {};
   }
 
   std::deque<Pending> pending_;
@@ -182,6 +224,7 @@ class AndroidPortPlaybackTest : public ::testing::Test {
         std::make_shared<FakeAudioCodecPlatform>(audio_);
     dependencies.audio_tracks = std::make_shared<FakeTrackPlatform>(tracks_);
     dependencies.transport = transport_;
+    dependencies.caption_settings = captions_;
     dependencies.vsync = [] {
       return absl::StatusOr<std::unique_ptr<VsyncSource>>(
           std::make_unique<StoppedVsync>());
@@ -236,6 +279,10 @@ class AndroidPortPlaybackTest : public ::testing::Test {
     player_->SetVideoOutput(window_.data());
     player_->set_src(std::string(kOrigin) + std::string(name));
     player_->Play([](const auto& result) { static_cast<void>(result); });
+    Run();
+  }
+
+  void Run() {
     for (int32_t round = 0; round < kRounds; ++round) {
       Drain();
       transport_->ServeOne();
@@ -250,6 +297,8 @@ class AndroidPortPlaybackTest : public ::testing::Test {
       std::make_shared<AudioCodecScript>();
   std::shared_ptr<TrackScript> tracks_ = std::make_shared<TrackScript>();
   std::shared_ptr<PacerState> pacer_ = std::make_shared<PacerState>();
+  std::shared_ptr<SystemCaptionSettings> captions_ =
+      std::make_shared<SystemCaptionSettings>();
   std::shared_ptr<FixtureTransport> transport_ =
       std::make_shared<FixtureTransport>();
   std::shared_ptr<FakeSequence> sequence_ = std::make_shared<FakeSequence>();
@@ -285,6 +334,60 @@ INSTANTIATE_TEST_SUITE_P(
     [](const ::testing::TestParamInfo<std::string_view>& info) {
       return info.param == kMediaPlaylist ? "WithoutDeclaredCodecs"
                                           : "WithDeclaredCodecs";
+    });
+
+struct CaptionCase {
+  std::string_view name;
+  bool system_enabled;
+  bool follow_system;
+  umbra::player::TextTrackMode mode;
+};
+
+void PrintTo(const CaptionCase& value, std::ostream* stream) {
+  *stream << value.name;
+}
+
+class AndroidPortCaptionSelectionTest
+    : public AndroidPortPlaybackTest,
+      public ::testing::WithParamInterface<CaptionCase> {};
+
+TEST_P(AndroidPortCaptionSelectionTest, FollowsTheSystemOnlyWhenRequested) {
+  captions_->settings.enabled = GetParam().system_enabled;
+  umbra::player::Settings& settings = player_->settings();
+  ASSERT_FALSE(
+      settings.Set("text.follow_system_preference", GetParam().follow_system));
+  ASSERT_FALSE(
+      settings.Set("text.auto_select", std::string("preferred_language")));
+  ASSERT_FALSE(settings.Set("tracks.audio.preferred_languages",
+                            std::vector<std::string>{"en"}));
+
+  player_->set_src(std::string(kOrigin) + std::string(kSubtitledManifest));
+  Run();
+
+  const auto error = player_->error();
+  ASSERT_FALSE(error.has_value()) << error->message();
+  EXPECT_GE(player_->ready_state(), umbra::player::ReadyState::kHaveMetadata);
+  ASSERT_EQ(player_->text_tracks().length(), 1U);
+  EXPECT_EQ(player_->text_tracks().item(0)->mode(), GetParam().mode);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Preferences, AndroidPortCaptionSelectionTest,
+    ::testing::Values(
+        CaptionCase{.name = "SystemOnWithoutTheOptIn",
+                    .system_enabled = true,
+                    .follow_system = false,
+                    .mode = umbra::player::TextTrackMode::kDisabled},
+        CaptionCase{.name = "SystemOnWithTheOptIn",
+                    .system_enabled = true,
+                    .follow_system = true,
+                    .mode = umbra::player::TextTrackMode::kShowing},
+        CaptionCase{.name = "SystemOffWithTheOptIn",
+                    .system_enabled = false,
+                    .follow_system = true,
+                    .mode = umbra::player::TextTrackMode::kDisabled}),
+    [](const ::testing::TestParamInfo<CaptionCase>& info) {
+      return std::string(info.param.name);
     });
 
 TEST_F(AndroidPortPlaybackTest, FeedsTheAudioDecoderOfAnAudioOnlyManifest) {
