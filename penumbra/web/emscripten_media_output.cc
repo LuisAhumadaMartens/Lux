@@ -56,6 +56,17 @@ EM_JS(void, ReportMediaOutputPath,
                                                UTF8ToString(reason));
       });
 
+EM_JS(void, ProbeMediaOutputDecoding,
+      (int output, const char* track, int video, const char* mime_type,
+       const char* codec, int width, int height, double bitrate,
+       double frame_rate, int channels, int sample_rate),
+      {
+        Module.LuxMediaOutputs.probe(
+            output, UTF8ToString(track), video != 0, UTF8ToString(mime_type),
+            UTF8ToString(codec), width, height, bitrate, frame_rate, channels,
+            sample_rate);
+      });
+
 EM_JS(void, CreateMediaSourceController, (int output, uintptr_t core),
       { Module.LuxMediaOutputs.createController(output, core); });
 
@@ -287,6 +298,15 @@ class Output final : public MediaOutput {
   void ReportOutputPath(OutputPath path, OutputPathReason reason) override {
     ReportMediaOutputPath(output_, std::string(OutputPathName(path)).c_str(),
                           std::string(OutputPathReasonName(reason)).c_str());
+  }
+
+  void ProbeDecoding(const DecodingProbe& probe) override {
+    ProbeMediaOutputDecoding(
+        output_, probe.track_id.c_str(),
+        probe.type == StreamType::kVideo ? 1 : 0, probe.mime_type.c_str(),
+        probe.codec.c_str(), probe.width, probe.height,
+        static_cast<double>(probe.bitrate), probe.frame_rate, probe.channels,
+        probe.sample_rate);
   }
 
  private:

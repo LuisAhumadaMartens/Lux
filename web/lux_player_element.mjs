@@ -24,7 +24,7 @@ export const FORWARDED_EVENTS = Object.freeze([
   "durationchange", "timeupdate", "play", "pause", "ratechange", "resize", "volumechange", "warning",
   "liveedgechange", "audiotrackadd", "audiotrackremove", "audiotrackschange", "videotrackadd",
   "videotrackremove", "videotrackschange", "texttrackadd", "texttrackremove", "texttrackschange",
-  "keystatuschange", "drmsessionupdate", "outputcommitted",
+  "keystatuschange", "drmsessionupdate", "outputcommitted", "decodingprobeschange",
 ]);
 
 export const PLAYBACK_RATES = Object.freeze([0.5, 0.75, 1, 1.25, 1.5, 2]);
@@ -38,6 +38,14 @@ export const DEFAULT_LABELS = Object.freeze({
   position: "Position",
   droppedFrames: "Dropped frames",
   outputPath: "Output path",
+  videoDecoding: "Video decoding",
+  audioDecoding: "Audio decoding",
+  decodingSupported: "supported",
+  decodingNotSupported: "not supported",
+  decodingSmooth: "smooth",
+  decodingNotSmooth: "not smooth",
+  decodingPowerEfficient: "power efficient",
+  decodingNotPowerEfficient: "not power efficient",
   bitrate: "Bitrate (kbit/s)",
   switches: "Rendition switches",
   display: "Display",
@@ -3819,6 +3827,26 @@ export class LuxPlayerElement extends HTMLElement {
     if (outputPath !== null) {
       const reason = player.committedOutputReason ?? null;
       rows.push([this.#labels.outputPath, reason === null ? outputPath : `${outputPath} (${reason})`]);
+    }
+    let probes = [];
+    try {
+      probes = [...(player?.decodingProbes ?? [])];
+    } catch {
+      probes = [];
+    }
+    for (const probe of probes) {
+      const answer = probe.supported
+        ? [
+          this.#labels.decodingSupported,
+          probe.smooth ? this.#labels.decodingSmooth : this.#labels.decodingNotSmooth,
+          probe.powerEfficient ? this.#labels.decodingPowerEfficient : this.#labels.decodingNotPowerEfficient,
+        ].join(", ")
+        : this.#labels.decodingNotSupported;
+      const several = probes.filter((other) => other.type === probe.type).length > 1;
+      rows.push([
+        probe.type === "audio" ? this.#labels.audioDecoding : this.#labels.videoDecoding,
+        several ? `${probe.contentType}: ${answer}` : answer,
+      ]);
     }
     for (const [label, extra] of Object.entries(this.#statsExtras)) {
       rows.push([label, String(extra)]);
