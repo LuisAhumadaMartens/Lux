@@ -3,8 +3,8 @@
   "browser": "android-chrome",
   "version": "133.0.6943.137",
   "platform": "android",
-  "commit": "9fe4514a4a8659304ee8e363a29f185664851b7a",
-  "runId": "50810656473",
+  "commit": "c63af152f0c244898e4bfa19d88a292df391d40a",
+  "runId": "52569317361",
   "runAttempt": "1",
   "fixtures": [
     {
@@ -31,6 +31,40 @@
       "source": "/mse/matroska.mkv",
       "format": "H.264/AAC Matroska remuxed to fMP4",
       "status": "passed"
+    },
+    {
+      "source": "/progressive/stamped_vp9_opus.webm",
+      "format": "VP9 and Opus in WebM",
+      "status": "passed",
+      "outputPath": "mse",
+      "unsupportedCodecs": []
+    },
+    {
+      "source": "/progressive/stamped_av1_opus.webm",
+      "format": "AV1 and Opus in WebM",
+      "status": "passed",
+      "outputPath": "mse",
+      "unsupportedCodecs": []
+    },
+    {
+      "source": "/progressive/stamped_vp9_opus.mkv",
+      "format": "VP9 and Opus in Matroska",
+      "status": "passed",
+      "outputPath": "mse",
+      "unsupportedCodecs": []
+    },
+    {
+      "source": "/progressive/stamped_h264_aac.mkv",
+      "format": "H.264 and AAC in Matroska",
+      "status": "passed",
+      "outputPath": "mse",
+      "unsupportedCodecs": []
     }
-  ]
+  ],
+  "playbackProfile": {
+    "source": "/mse/hls-fmp4.m3u8",
+    "firstFrameMs": 1447.700000000003,
+    "initialWasmHeapBytes": 67108864,
+    "peakWasmHeapBytes": 67108864
+  }
 }

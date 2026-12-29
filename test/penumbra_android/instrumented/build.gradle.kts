@@ -61,6 +61,7 @@ androidComponents {
 }
 
 dependencies {
+    implementation(libs.okhttp)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.junit)

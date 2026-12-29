@@ -349,7 +349,7 @@ request as a `VideoRotation`: none, or 90, 180 or 270 degrees clockwise.
 | WebCodecs canvas | Turns the decoded frame in WebGL or Canvas 2D and fits the upright picture after correcting its sample aspect ratio. The backing store follows the display box at the device pixel ratio, and the ambient fill samples the turned frame ([web player element](web-player-element.md)). |
 | Apple sample-buffer output | Turns the display layer at the sample's presentation time. Quarter turns exchange the layer's bounds so aspect fitting uses the upright picture. |
 | Apple AVPlayer URL output | AVFoundation applies the track's preferred transform. |
-| Android (#2284) | Draws the picture as stored while Umbra reports the upright size. |
+| Android | `MediaCodec` turns the picture when rendering into the surface ([Android video](android-video.md#rotation)). |
 
 ## Playback evidence
 

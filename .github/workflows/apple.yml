@@ -24,6 +24,7 @@ on:
       - tools/ci/classify_apple.py
       - tools/ci/require_apple_jobs.py
       - penumbra/apple/**
+      - penumbra/http_stream/**
       - penumbra/interface/**
       - test/api_conformance/ad_timelines/**
       - test/api_conformance/traces/**
@@ -356,6 +357,7 @@ jobs:
           python3 tools/apple/sample_app.py prepare
           udid=$(xcrun simctl create "Lux sample" "$DEVICE_TYPE" "$RUNTIME_ID")
           trap 'xcrun simctl delete "$udid" || true' EXIT
+          xcrun simctl bootstatus "$udid" -b
           xcodebuild test -project antumbra/apps/apple-sample/LuxSample.xcodeproj -scheme LuxSample \
             -destination "platform=${{ matrix.platform }},id=$udid" -parallel-testing-enabled NO \
             ARCHS=arm64 -skip-testing:LuxSampleUITests/ConformanceTests \
