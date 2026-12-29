@@ -1,6 +1,6 @@
 [
   {
-    "AllowedOrigins": ["*"],
+    "AllowedOrigins": ["https://lux.cat", "https://www.lux.cat"],
     "AllowedMethods": ["GET", "HEAD"],
     "AllowedHeaders": ["range"],
     "ExposeHeaders": ["accept-ranges", "content-length", "content-range", "etag"],

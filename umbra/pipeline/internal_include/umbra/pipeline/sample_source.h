@@ -19,13 +19,14 @@
 #include "umbra/base/error_detail.h"
 #include "umbra/pipeline/live_timeline.h"
 #include "umbra/pipeline/producer_clock.h"
+#include "umbra/pipeline/sample_ledger.h"
 #include "umbra/pipeline/sample_rendition.h"
 #include "umbra/player/statistics.h"
 #include "umbra/player/tracks.h"
 
 namespace umbra::pipeline {
 
-enum class SeekMode : uint8_t { kAccurate, kFast };
+enum class SeekMode : uint8_t { kAccurate, kFast, kLiveRecovery };
 
 enum class FastSeekSnap : uint8_t { kPrevious, kNearest };
 
@@ -112,7 +113,21 @@ class SampleSink {
   StartupAdaptationLimits() {
     return std::nullopt;
   }
+  [[nodiscard]] virtual bool OnOutputSelected(penumbra::MediaTime duration) {
+    static_cast<void>(duration);
+    return true;
+  }
   [[nodiscard]] virtual std::optional<std::int64_t> EffectiveForwardGoalMs() {
+    return std::nullopt;
+  }
+
+  [[nodiscard]] virtual std::optional<std::int64_t> EffectiveResumeGoalMs() {
+    return std::nullopt;
+  }
+
+  [[nodiscard]] virtual std::optional<std::uint64_t> EffectiveByteBudget(
+      penumbra::StreamType type) {
+    static_cast<void>(type);
     return std::nullopt;
   }
   virtual void OnOpened(SourceDescription description) = 0;
@@ -171,6 +186,13 @@ class SampleSource {
   [[nodiscard]] virtual SeekPoint ResolveSeek(penumbra::MediaTime position,
                                               SeekMode mode,
                                               FastSeekSnap snap) const = 0;
+  [[nodiscard]] virtual std::optional<penumbra::MediaTime> LiveResyncPoint(
+      penumbra::MediaTime position,
+      penumbra::MediaTime latest_key_frame) const {
+    static_cast<void>(position);
+    static_cast<void>(latest_key_frame);
+    return std::nullopt;
+  }
   [[nodiscard]] virtual bool ScansForAccessPoints() const { return false; }
   [[nodiscard]] virtual bool ResolveSeekByScanning(
       penumbra::MediaTime position, FastSeekSnap snap,
@@ -192,6 +214,9 @@ class SampleSource {
   }
   [[nodiscard]] virtual bool ClearVideoTrackSelection() { return false; }
   [[nodiscard]] virtual size_t QueuedVideoContinuation() const { return 0; }
+  [[nodiscard]] virtual std::shared_ptr<SampleLedger> Ledger() const {
+    return nullptr;
+  }
   [[nodiscard]] virtual bool CanRefetch() const { return true; }
   [[nodiscard]] virtual bool RestartTrack(penumbra::SeekTicket ticket,
                                           uint32_t track_id,
@@ -220,6 +245,7 @@ class SampleSource {
   [[nodiscard]] virtual std::optional<absl::Time> TimelineStartDate() const {
     return std::nullopt;
   }
+  virtual void SetMediaLoading(bool enabled) { static_cast<void>(enabled); }
   virtual void Close() = 0;
 };
 

@@ -227,10 +227,10 @@ TEST(GetWebCodecsCandidatesTest, AudioHasOneCandidateWhateverTheSetting) {
     ASSERT_EQ(audio.size(), 1U);
     EXPECT_EQ(audio[0].name, "webcodecs");
     EXPECT_EQ(audio[0].output, DecoderOutput::kCpuBuffer);
-    EXPECT_EQ(audio[0].codecs,
-              (std::vector<CodecId>{CodecId::kAac, CodecId::kMp3,
-                                    CodecId::kOpus, CodecId::kVorbis,
-                                    CodecId::kFlac, CodecId::kUnknown}));
+    EXPECT_EQ(audio[0].codecs, (std::vector<CodecId>{
+                                   CodecId::kAac, CodecId::kMp3, CodecId::kOpus,
+                                   CodecId::kVorbis, CodecId::kFlac,
+                                   CodecId::kPcm, CodecId::kUnknown}));
   }
 }
 
@@ -306,6 +306,32 @@ TEST(CreateWebCodecsDecoderTest, RefusesACodecTheBrowserReportsUnsupported) {
                                         std::make_shared<RecordingCallbacks>());
   EXPECT_EQ(created.status().code(), absl::StatusCode::kUnimplemented);
   EXPECT_TRUE(output->Codecs().empty());
+}
+
+TEST(CreateWebCodecsDecoderTest, RefusesACandidateForAnotherStreamType) {
+  auto output = std::make_shared<test::FakeFrameOutput>();
+  output->SetSupport(StreamType::kVideo, "avc1.640028",
+                     CodecSupport::kSupported);
+  output->SetSupport(StreamType::kAudio, "mp4a.40.2", CodecSupport::kSupported);
+  const auto video = GetWebCodecsCandidates(StreamType::kVideo, {});
+  const auto audio = GetWebCodecsCandidates(StreamType::kAudio, {});
+  ASSERT_FALSE(video.empty());
+  ASSERT_FALSE(audio.empty());
+  const auto create = [&](const DecoderCandidate& candidate,
+                          const StreamInfo& stream) {
+    return CreateWebCodecsDecoder(output, candidate, ConfigOf(stream),
+                                  kFirstTicket,
+                                  std::make_shared<RecordingCallbacks>())
+        .status()
+        .code();
+  };
+  EXPECT_EQ(create(video.front(), AudioStream()),
+            absl::StatusCode::kInvalidArgument);
+  EXPECT_EQ(create(audio.front(), VideoStream()),
+            absl::StatusCode::kInvalidArgument);
+  EXPECT_TRUE(output->Codecs().empty());
+  EXPECT_EQ(create(video.front(), VideoStream()), absl::StatusCode::kOk);
+  EXPECT_EQ(create(audio.front(), AudioStream()), absl::StatusCode::kOk);
 }
 
 TEST(CreateWebCodecsDecoderTest, ProbesACodecWhoseSupportIsUnknown) {
@@ -984,7 +1010,11 @@ TEST(WebCodecsDecoderTest, BoundsTheTimeMapWhenOutputsNeverMatch) {
 }
 
 TEST(WebCodecsDecoderTest, VideoOutputsAreOpaqueFramesWithTheDisplaySize) {
-  const Harness harness;
+  StreamInfo stream = VideoStream();
+  auto& video = std::get<VideoInfo>(stream.format);
+  video.rotation = VideoRotation::k270;
+  video.sample_aspect_ratio = Rational::Of(4, 3);
+  const Harness harness(stream);
   harness.Configured();
   ASSERT_TRUE(harness.Write({Sample(kVideoTrack, 0, true)}).ok());
   VideoFrameOutput output;
@@ -1003,6 +1033,9 @@ TEST(WebCodecsDecoderTest, VideoOutputsAreOpaqueFramesWithTheDisplaySize) {
   EXPECT_EQ(frames[0]->width, 1280);
   EXPECT_EQ(frames[0]->height, 720);
   EXPECT_EQ(frames[0]->color.primaries, 1);
+  ASSERT_TRUE(frames[0]->video_info.has_value());
+  EXPECT_EQ(frames[0]->video_info->rotation, VideoRotation::k270);
+  EXPECT_EQ(frames[0]->video_info->sample_aspect_ratio, Rational::Of(4, 3));
   EXPECT_EQ(frames[0]->planes[0].data, nullptr);
   const VideoFrameHandle* handle = FrameHandleOf(*frames[0]);
   ASSERT_NE(handle, nullptr);
@@ -1330,6 +1363,11 @@ TEST(WebCodecsDecoderTest, AChangedConfigurationAsksForARecreate) {
   StreamInfo new_colour = VideoStream();
   std::get<VideoInfo>(new_colour.format).color.primaries = 9;
   changed.config_change = std::make_shared<const StreamInfo>(new_colour);
+  EXPECT_EQ(harness.Write({changed}).code(), absl::StatusCode::kUnimplemented);
+
+  StreamInfo turned = VideoStream();
+  std::get<VideoInfo>(turned.format).rotation = VideoRotation::k90;
+  changed.config_change = std::make_shared<const StreamInfo>(turned);
   EXPECT_EQ(harness.Write({changed}).code(), absl::StatusCode::kUnimplemented);
 
   StreamInfo other_codec = VideoStream();

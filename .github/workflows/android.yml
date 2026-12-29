@@ -257,7 +257,9 @@ jobs:
 
       - name: Run the Kotlin SDK unit tests
         working-directory: antumbra/android
-        run: ./gradlew --no-daemon --stacktrace :core:testDebugUnitTest :session:testDebugUnitTest
+        run: >-
+          ./gradlew --no-daemon --stacktrace
+          :core:testDebugUnitTest :compose:testDebugUnitTest :session:testDebugUnitTest
 
       - name: Check the public Kotlin API against the committed baseline
         working-directory: antumbra/android
@@ -599,6 +601,10 @@ jobs:
           adb shell getprop ro.build.version.sdk
           adb shell getprop ro.product.cpu.abi
 
+      - name: Stop the Android 9 animation threads running at the same time
+        if: matrix.name == 'phone-api28'
+        run: python3 tools/android/emulator_tests.py serialise-animation-threads
+
       - name: Check the page size
         id: page-size
         env:
@@ -614,12 +620,28 @@ jobs:
             --report-directory reports/native
 
       - name: Run the instrumented tests
+        id: core-tests
         if: "!cancelled() && steps.page-size.outcome == 'success'"
         run: |
           python3 tools/android/emulator_tests.py instrumented \
             --apk inputs/lux-core-debug-androidTest.apk \
             --runner cat.lux.core.test/androidx.test.runner.AndroidJUnitRunner \
             --report-directory reports/instrumented
+
+      - name: Report cached capability query latency
+        if: "!cancelled() && steps.core-tests.outcome == 'success'"
+        shell: bash
+        run: |
+          mean_nanos="$(
+            adb logcat -d -v raw 'LuxCapability:I' '*:S' |
+              sed -n 's/^cached query mean \([0-9][0-9]*\) ns$/\1/p' |
+              tail -n 1
+          )"
+          if [[ -z "$mean_nanos" ]]; then
+            echo "The cached capability query test did not log a latency." >&2
+            exit 1
+          fi
+          printf 'Cached capability query mean: %s ns\n' "$mean_nanos" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Run the media session instrumented tests
         if: "!cancelled() && steps.page-size.outcome == 'success'"

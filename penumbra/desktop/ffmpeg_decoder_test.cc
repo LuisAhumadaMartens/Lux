@@ -11,6 +11,7 @@
 #include <iterator>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -1170,6 +1171,31 @@ TEST(ShowExistingFrameTest, TakesTheTimeAndConfigurationOfTheDisplayPacket) {
     EXPECT_NE(output.video[0].duration, expected_duration);
     EXPECT_EQ(decode_test::DigestVideoFrame(output.video[1]),
               decode_test::DigestVideoFrame(output.video[0]));
+  }
+}
+
+TEST(ShowExistingFrameTest, KeepsTheConfigurationForEveryPictureInAPacket) {
+  DisplayCase test = StoredPictureShownOnce();
+  ASSERT_GT(test.samples.size(), 2U);
+  constexpr uint8_t kTwoOneByteFrames = 0xC1;
+  constexpr std::array<uint8_t, 6> kTwoShowingFrames = {
+      kVp9ShowSlotZero.front(),
+      kVp9ShowSlotZero.front(),
+      kTwoOneByteFrames,
+      1,
+      1,
+      kTwoOneByteFrames};
+  test.samples[1].data = SharedBytes::Copy(kTwoShowingFrames);
+  test.expected.insert(test.expected.begin() + 2, test.expected[1]);
+  const auto duration =
+      ToTimeDelta(test.samples[1].duration, Rounding::kNearest);
+  ASSERT_TRUE(duration.has_value());
+  for (const int32_t threads : kShowExistingThreads) {
+    SCOPED_TRACE(threads);
+    const DecodeOutput output = DecodeDisplayCase(test, threads);
+    ASSERT_GE(output.video.size(), 3U);
+    EXPECT_EQ(std::optional(output.video[1].duration), duration);
+    EXPECT_EQ(std::optional(output.video[2].duration), duration);
   }
 }
 

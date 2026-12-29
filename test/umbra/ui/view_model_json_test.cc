@@ -129,6 +129,27 @@ TEST(SectionJsonTest, ModesReportThePresentationByName) {
             "picture_in_picture");
 }
 
+TEST(SectionJsonTest, ModesCarryANullPictureRatioUntilAPictureIsKnown) {
+  Harness harness;
+  harness.Prepare(true);
+  EXPECT_TRUE(SectionToJson(*harness.Snapshot(), Section::kModes)
+                  .ends_with(R"(,"picture_aspect_ratio":null})"));
+  harness.Send(
+      PictureChanged{.geometry = PictureGeometry{.display_width = 1080,
+                                                 .display_height = 1920,
+                                                 .sar_width = 1,
+                                                 .sar_height = 1,
+                                                 .rotation_degrees = 0,
+                                                 .period = 1},
+                     .new_period = true});
+  EXPECT_TRUE(
+      SectionToJson(*harness.Snapshot(), Section::kModes)
+          .ends_with(R"(,"picture_aspect_ratio":{"width":9,"height":16}})"));
+  harness.Send(SourceCleared{});
+  EXPECT_TRUE(SectionToJson(*harness.Snapshot(), Section::kModes)
+                  .ends_with(R"(,"picture_aspect_ratio":null})"));
+}
+
 TEST(SectionJsonTest, ModesCarryANullWarningUntilOneStands) {
   Harness harness;
   harness.Prepare(true);
@@ -137,7 +158,8 @@ TEST(SectionJsonTest, ModesCarryANullWarningUntilOneStands) {
             std::string::npos);
   harness.Send(PlaybackWarned{.code = base::ErrorCode::kSourceReadFailed,
                               .severity = base::ErrorSeverity::kDegraded,
-                              .retryable = true});
+                              .retryable = true,
+                              .sequence = 1});
   const std::string json = SectionToJson(*harness.Snapshot(), Section::kModes);
   const std::string expected =
       R"("error":null,"warning":{"code":1009,"severity":"degraded",)"

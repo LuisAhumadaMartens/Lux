@@ -18,6 +18,8 @@
 #include "absl/status/status.h"
 #include "absl/strings/str_cat.h"
 #include "penumbra/apple/core_media_convert.h"
+#include "penumbra/apple/video_output.h"
+#include "penumbra/interface/stream_info.h"
 
 namespace penumbra::apple {
 namespace {
@@ -102,6 +104,10 @@ SampleBufferVideoOutput::~SampleBufferVideoOutput() = default;
 
 void SampleBufferVideoOutput::Enqueue(CMSampleBufferRef buffer) {
   [impl_->layer.sampleBufferRenderer enqueueSampleBuffer:buffer];
+}
+
+void SampleBufferVideoOutput::SetRotation(VideoRotation rotation) {
+  SetVideoLayerRotation(DisplayLayer(), rotation);
 }
 
 bool SampleBufferVideoOutput::ReadyForMoreMediaData() const {

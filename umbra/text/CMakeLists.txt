@@ -22,6 +22,36 @@ lux_disable_exceptions(umbra_caption_preferences)
 install(TARGETS umbra_caption_preferences EXPORT LuxTargets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 
+set(LUX_CAPTION_STYLE_DEFAULT_FILE
+  "${PROJECT_SOURCE_DIR}/captions/default.json")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${LUX_CAPTION_STYLE_DEFAULT_FILE}")
+file(READ "${LUX_CAPTION_STYLE_DEFAULT_FILE}" LUX_CAPTION_STYLE_DEFAULT_HEX HEX)
+string(LENGTH "${LUX_CAPTION_STYLE_DEFAULT_HEX}" _caption_style_hex_length)
+math(EXPR LUX_CAPTION_STYLE_DEFAULT_SIZE "${_caption_style_hex_length} / 2")
+string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," LUX_CAPTION_STYLE_DEFAULT_BYTES
+  "${LUX_CAPTION_STYLE_DEFAULT_HEX}")
+configure_file(caption_style_default.cc.in
+  "${CMAKE_CURRENT_BINARY_DIR}/caption_style_default.cc" @ONLY)
+
+add_library(umbra_caption_style STATIC
+  caption_appearance.cc
+  caption_style.cc
+  caption_style_store.cc
+  "${CMAKE_CURRENT_BINARY_DIR}/caption_style_default.cc")
+add_library(umbra::caption_style ALIAS umbra_caption_style)
+set_target_properties(umbra_caption_style PROPERTIES
+  EXPORT_NAME "umbra::caption_style")
+target_include_directories(umbra_caption_style PUBLIC
+  "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/internal_include>")
+target_link_libraries(umbra_caption_style
+  PUBLIC umbra::settings penumbra::interface
+  PRIVATE umbra::base)
+lux_target_options(umbra_caption_style)
+lux_disable_exceptions(umbra_caption_style)
+install(TARGETS umbra_caption_style EXPORT LuxTargets
+  ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+
 add_library(umbra_text_analysis STATIC
   layout.cc
   vertical_orientation.cc
@@ -39,12 +69,7 @@ lux_disable_exceptions(umbra_text_analysis)
 install(TARGETS umbra_text_analysis EXPORT LuxTargets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 
-if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
-  set(_lux_png_sources png_default_none.cc)
-else()
-  set(_lux_png_sources png_decoder.cc png_default_native.cc)
-endif()
-add_library(umbra_text STATIC ${_lux_png_sources} ttml_parser.cc
+add_library(umbra_text STATIC png_decoder.cc png_default.cc ttml_parser.cc
   ttml_sample.cc)
 add_library(umbra::text ALIAS umbra_text)
 target_include_directories(umbra_text PUBLIC

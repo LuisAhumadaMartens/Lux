@@ -37,6 +37,10 @@ if(LUX_NODE_EXECUTABLE)
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
       "${PROJECT_SOURCE_DIR}/web/output_selection.test.mjs"
     LABELS unit)
+  lux_add_test(NAME web_capability_probes_test
+    COMMAND "${LUX_NODE_EXECUTABLE}" --test
+      "${PROJECT_SOURCE_DIR}/web/capability_probes.test.mjs"
+    LABELS unit)
   lux_add_test(NAME web_bindings_test
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
       "${PROJECT_SOURCE_DIR}/web/bindings.test.mjs"
@@ -145,6 +149,11 @@ if(LUX_NODE_EXECUTABLE)
       "${PROJECT_SOURCE_DIR}/web/bindings.copy-benchmark.mjs"
     LABELS benchmark)
 endif()
+
+lux_add_test(NAME caption_style_contract
+  COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/design/check_caption_styles.py"
+  LABELS unit)
 
 lux_add_test(NAME web_bindings_codegen_test
   COMMAND "${Python3_EXECUTABLE}"
@@ -349,6 +358,9 @@ add_subdirectory(penumbra_interface)
 if(WIN32 OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND LUX_PORT STREQUAL "desktop"))
   add_subdirectory(desktop_pressure)
 endif()
+if(WIN32 OR LUX_PORT STREQUAL "desktop")
+  add_subdirectory(desktop_gamut)
+endif()
 if(LUX_PORT STREQUAL "desktop")
   add_subdirectory(penumbra_desktop)
 
@@ -397,11 +409,20 @@ if(LUX_PORT STREQUAL "desktop")
       "${PROJECT_SOURCE_DIR}/tools/av_sync/av_sync.py"
     LABELS integration realtime
     PROPERTIES RUN_SERIAL TRUE SKIP_RETURN_CODE 77 TIMEOUT 90)
+  lux_add_test(NAME av_sync_capture_integration_rate_changes
+    COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/av_sync/capture_integration.py"
+      --rate-changes
+      "$<TARGET_FILE:av_sync_capture_runner>"
+      "${PROJECT_SOURCE_DIR}/tools/av_sync/av_sync.py"
+    LABELS integration realtime
+    PROPERTIES RUN_SERIAL TRUE SKIP_RETURN_CODE 77 TIMEOUT 60)
   set(_av_sync_capture_tests
     av_sync_capture_integration
     av_sync_capture_integration_ts
     av_sync_capture_integration_captions
-    av_sync_capture_integration_sample_rates)
+    av_sync_capture_integration_sample_rates
+    av_sync_capture_integration_rate_changes)
   foreach(av_sync_rate 0.5 1.5 2.0)
     lux_add_test(NAME av_sync_capture_integration_rate_${av_sync_rate}
       COMMAND "${Python3_EXECUTABLE}"

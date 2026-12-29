@@ -2117,7 +2117,7 @@ absl::StatusOr<MetalPresenter::Impl::SampleConversion> MetalPresenter::Impl::Con
   const HdrTransfer transfer = ClassifyTransfer(current_->color.transfer);
   if (transfer != HdrTransfer::kSdr) {
     conversion.tone_map =
-        ComputeToneMapParams(transfer, SourceRange(transfer, request.hdr_static_metadata),
+        ComputeToneMapParams(transfer, SourceRange(transfer, current_->hdr_static_metadata),
                              request.tone_mapping, kReferenceWhiteNits);
   }
   return conversion;

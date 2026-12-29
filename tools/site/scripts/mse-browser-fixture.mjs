@@ -113,6 +113,7 @@ export const fixtures = {
 const sources = [
   "audio_output",
   "canvas_presenter",
+  "capability_probes",
   "evidence",
   "frame_stamp",
   "lux",
@@ -201,7 +202,7 @@ export async function createFixtureServer({ addFiles } = {}) {
   files.set("/", { body: Buffer.from("<!doctype html><title>mse</title>"), type: "text/html" });
   await addFiles?.(files);
   const requests = [];
-  const server = createServer((request, response) => {
+  const server = createServer(async (request, response) => {
     const entry = files.get(request.url?.split("?")[0] ?? "");
     if (!entry) {
       response.writeHead(404).end();
@@ -209,6 +210,21 @@ export async function createFixtureServer({ addFiles } = {}) {
     }
     const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? "");
     requests.push({ url: request.url, range: request.headers.range ?? null });
+    if (entry.hangBeforeHeaders) {
+      return;
+    }
+    if (entry.headerDelayMs !== undefined) {
+      await new Promise((resolveDelay) => {
+        const timer = setTimeout(resolveDelay, entry.headerDelayMs);
+        response.once("close", () => {
+          clearTimeout(timer);
+          resolveDelay();
+        });
+      });
+      if (response.destroyed) {
+        return;
+      }
+    }
     const headers = {
       "content-type": entry.type,
       "access-control-allow-origin": "*",

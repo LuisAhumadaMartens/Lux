@@ -755,6 +755,24 @@ class HttpByteStreamProvider final : public ByteStreamProvider {
   bool allow_https_downgrade_;
 };
 
+class VideoCaptureCallbacks final : public DecoderCallbacks {
+ public:
+  VideoCaptureCallbacks(std::shared_ptr<DecoderCallbacks> next,
+                        std::function<void(const DecodedVideoFrame&)> capture)
+      : next_(std::move(next)), capture_(std::move(capture)) {}
+
+  absl::Status OnDecoded(DecoderEvent event) override {
+    if (const auto* frame = std::get_if<DecodedVideoFrame>(&event.detail)) {
+      capture_(*frame);
+    }
+    return next_->OnDecoded(std::move(event));
+  }
+
+ private:
+  std::shared_ptr<DecoderCallbacks> next_;
+  std::function<void(const DecodedVideoFrame&)> capture_;
+};
+
 class DecodeReport {
  public:
   void SetHardwareOffered(bool offered) {
@@ -1063,6 +1081,10 @@ class DesktopPort final : public Port,
       std::shared_ptr<DecoderCallbacks> callbacks) override {
     const PortCallScope scope;
     const bool video = config.info.type() == StreamType::kVideo;
+    if (video && callbacks != nullptr && options_.decoded_video_capture) {
+      callbacks = std::make_shared<VideoCaptureCallbacks>(
+          std::move(callbacks), options_.decoded_video_capture);
+    }
     auto decoder = components_.CreateDecoder(candidate, std::move(config),
                                              ticket, std::move(callbacks));
     if (video && decoder.ok()) {

@@ -1,0 +1,7 @@
+presentation type=dynamic periods=1 hls=absent
+set id=hls/video type=video
+track id=hls/v/232370/0x0///mp4a.40.2,%20avc1.4d4015/0 playlist="child-1.m3u8" bandwidth=232370 codecs=mp4a.40.2,avc1.4d4015
+track id=hls/v/649879/0x0///mp4a.40.2,%20avc1.4d401e/0 playlist="child-2.m3u8" bandwidth=649879 codecs=mp4a.40.2,avc1.4d401e
+track id=hls/v/991714/0x0///mp4a.40.2,%20avc1.4d401e/0 playlist="child-3.m3u8" bandwidth=991714 codecs=mp4a.40.2,avc1.4d401e
+track id=hls/v/1927833/0x0///mp4a.40.2,%20avc1.4d401f/0 playlist="child-4.m3u8" bandwidth=1927833 codecs=mp4a.40.2,avc1.4d401f
+track id=hls/v/41457/0x0///mp4a.40.2/0 playlist="child-5.m3u8" bandwidth=41457 codecs=mp4a.40.2

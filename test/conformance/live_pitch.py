@@ -17,14 +17,22 @@ TONE_HZ = 440
 CATCH_UP_RATE_MILLIONTHS = 1_030_000
 WINDOWS_PER_SECOND = 4
 WINDOW_FRAMES = SAMPLE_RATE // WINDOWS_PER_SECOND
+FINAL_SEGMENT_RELOAD = 4
 
 
 class ToneOrigin(LowLatencyOrigin):
-    def media_body(self, path):
-        body = super().media_body(path)
-        if body is not None and self._pacer is None:
-            self.start_pacing(1.0)
-        return body
+    def __init__(self, segments):
+        super().__init__(segments, history_segments=0, can_skip=False,
+                         can_block_reload=False)
+        self.publish(self.total_parts() - self.parts_per_segment)
+        self._reloads = 0
+
+    def render_playlist(self, *args, **kwargs):
+        if self.media_requests():
+            self._reloads += 1
+            if self._reloads == FINAL_SEGMENT_RELOAD:
+                self.publish(self.parts_per_segment)
+        return super().render_playlist(*args, **kwargs)
 
 
 def catch_up_windows(spans, capture):
@@ -51,7 +59,15 @@ def check_pitch(records, capture):
                for record in records):
         raise ValueError("the player never started a live presentation")
     spans = [record for record in records if record["kind"] == "audio_rendered"]
-    windows = list(catch_up_windows(spans, capture))
+    try:
+        windows = list(catch_up_windows(spans, capture))
+    except ValueError as error:
+        underruns = [record["pts_us"] for record in records
+                     if record["kind"] == "audio_silence"]
+        if not underruns:
+            raise
+        raise ValueError(f"{error}; playback underran at {underruns} us, and the "
+                         "silence it played belongs to no rendered span") from error
     if len(windows) < 2:
         rates = sorted({record.get("rate_millionths") for record in records
                         if record["kind"] == "clock" and "rate_millionths" in record})
@@ -63,6 +79,7 @@ def check_pitch(records, capture):
 
 
 def run(assets, player, directory):
+    directory = directory.resolve()
     playlist = resolve_clip(assets, CLIP)
     segments = [(playlist.parent / line).read_bytes()
                 for line in playlist.read_text().splitlines()
@@ -72,9 +89,7 @@ def run(assets, player, directory):
     capture = directory / AUDIO_CAPTURE_NAME
     settings = ["hls.live.start_offset_ms=5500", "live.target_latency_ms=3000",
                 "live.low_latency.enabled=false"]
-    with ToneOrigin(segments, history_segments=0, can_skip=False,
-                    can_block_reload=False) as origin:
-        origin.publish(3 * origin.parts_per_segment)
+    with ToneOrigin(segments) as origin:
         command = player_command(player, evidence, None, settings, origin.url())
         failure = run_player(command, output, 30, audio_capture=capture)
     if failure:

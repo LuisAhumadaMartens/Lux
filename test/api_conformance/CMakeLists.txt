@@ -41,13 +41,15 @@ add_executable(umbra_api_conformance_tests
   ad_timeline_conformance_test.cc
   drm_trace_test.cc
   event_trace_test.cc
+  live_timeline_conformance_test.cc
   wpt_media_elements_test.cc)
 target_compile_definitions(umbra_api_conformance_tests PRIVATE
   "LUX_TRACE_DIRECTORY=\"${CMAKE_CURRENT_SOURCE_DIR}/traces\""
-  "LUX_DRM_TRACE_DIRECTORY=\"${CMAKE_CURRENT_SOURCE_DIR}/drm_traces\"")
+  "LUX_DRM_TRACE_DIRECTORY=\"${CMAKE_CURRENT_SOURCE_DIR}/drm_traces\""
+  "LUX_LIVE_FIXTURE_DIR=\"${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures\"")
 target_link_libraries(umbra_api_conformance_tests PRIVATE
   lux_test::api_conformance lux_test::api_conformance_drm
-  lux_test::api_conformance_ad_timeline GTest::gtest_main)
+  lux_test::api_conformance_ad_timeline umbra::manifest GTest::gtest_main)
 if(LUX_PORT STREQUAL "desktop")
   target_compile_definitions(umbra_api_conformance_tests PRIVATE
     LUX_API_CONFORMANCE_DEFAULT_PORT=1)

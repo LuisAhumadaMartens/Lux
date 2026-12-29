@@ -93,6 +93,9 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data,
   CheckTimestampMapping(input, expected.cues);
   static_cast<void>(
       umbra::player::WebVttParser::ParseWvttSample(input, 0.0, 1.0));
+  static_cast<void>(umbra::player::WebVttParser::ParseWvttSample(
+      input.substr(input.size() / 2), 0.0, 1.0, {},
+      input.substr(0, input.size() / 2)));
   static_cast<void>(umbra::player::WebVttParser::ParseMatroskaBlock(
       input.substr(0, input.size() / 2), input.substr(input.size() / 2), 0.0,
       1.0));

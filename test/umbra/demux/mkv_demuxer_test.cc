@@ -1522,15 +1522,47 @@ TEST(MatroskaDemuxerTest, AChildLargerThanItsClusterResynchronisesAtTheNext) {
   EXPECT_EQ(video.back().pts.value, 2800);
 }
 
-TEST(MatroskaDemuxerTest, UnreadableDataWithoutAnyLaterElementEndsTheStream) {
+TEST(MatroskaDemuxerTest, UnreadableTailReportsDamageAfterCompleteSamples) {
+  MkvFileSpec spec = BasicSpec(10);
+  spec.duration = 10000;
+  spec.unknown_segment_size = true;
+  BuiltMkv built = BuildMkv(spec);
+  const Bytes junk(300, 0x0A);
+  built.bytes.insert(built.bytes.end(), junk.begin(), junk.end());
+  for (const size_t chunk : {size_t{1}, size_t{41}, kWholeFile}) {
+    Session session;
+    EXPECT_EQ(Feed(session, built.bytes, chunk).code(),
+              absl::StatusCode::kDataLoss);
+    EXPECT_EQ(session.output.samples.size(), 100U);
+    EXPECT_EQ(session.demuxer.Stats().resyncs, 1U);
+    ASSERT_NE(session.output.seek_map, nullptr);
+    const auto point = session.output.seek_map->SeekPointFor(
+        penumbra::MediaTime::FromMilliseconds(9500));
+    ASSERT_TRUE(point.has_value());
+    EXPECT_EQ(point->byte_offset, built.cluster_offsets.back());
+  }
+}
+
+TEST(MatroskaDemuxerTest, AFiniteSegmentCutAtAClusterBoundaryReportsDamage) {
+  MkvFileSpec spec = BasicSpec(2);
+  spec.cues = true;
+  spec.cues_at_end = true;
+  BuiltMkv built = BuildMkv(spec);
+  built.bytes.resize(built.cluster_offsets[1]);
+  Session session;
+  EXPECT_EQ(Feed(session, built.bytes, 41).code(), absl::StatusCode::kDataLoss);
+  EXPECT_EQ(session.output.samples.size(), 10U);
+}
+
+TEST(MatroskaDemuxerTest, AFiniteClusterCutAtABlockBoundaryReportsDamage) {
   MkvFileSpec spec = BasicSpec(1);
   spec.unknown_segment_size = true;
   Bytes bytes = BuildMkv(spec).bytes;
-  const Bytes junk(300, 0x0A);
-  bytes.insert(bytes.end(), junk.begin(), junk.end());
+  bytes.resize(bytes.size() -
+               SimpleBlockElement(spec.clusters[0].blocks.back()).size());
   Session session;
-  ASSERT_TRUE(Feed(session, bytes, 41).ok());
-  EXPECT_EQ(session.output.samples.size(), 10U);
+  EXPECT_EQ(Feed(session, bytes, 41).code(), absl::StatusCode::kDataLoss);
+  EXPECT_EQ(session.output.samples.size(), 9U);
 }
 
 TEST(MatroskaDemuxerTest, EveryTruncationYieldsSamplesOrDataLoss) {

@@ -5,7 +5,7 @@ import {
   AMBIENT_FRAME_EVENT, AMBIENT_MAX_EFFECT_NAME_LENGTH, AMBIENT_MAX_EFFECT_PARAMETERS, AMBIENT_NOISE_TILE,
   AMBIENT_SETTLE_MS, AmbientFill, AmbientRenderer, AmbientSchedule, ambientBlurPlan, ambientBlurRadius, ambientCrop,
   ambientEffectRegistration, ambientEffectValues, ambientExposed, ambientFilterStack, ambientNoiseTile,
-  ambientWorkingSize,
+  ambientPicture, ambientWorkingSize,
 } from "./ambient_fill.mjs";
 
 const vectors = JSON.parse(await readFile(new URL("../test/fixtures/ambient_fill_vectors.json", import.meta.url)));
@@ -432,6 +432,22 @@ test("a requested fill goes behind the picture and samples the working image in 
   assert.equal(renderer.composites[0].overOpacity, 0);
 });
 
+test("an MSE rotation change crops the upright picture and resamples the paused frame", () => {
+  const { ambient, video, renderer } = makeHarness();
+  video.dataset = {};
+  ambient.setRequested(true);
+  for (const rotation of [90, 180, 270, 0]) {
+    video.dataset.luxMseRotation = String(rotation);
+    video.dispatchEvent(new Event("lux-mse-rotation"));
+    const sample = renderer.samples.at(-1);
+    assert.equal(sample.rotation, rotation);
+    const quarterTurn = rotation === 90 || rotation === 270;
+    const picture = quarterTurn ? { width: 480, height: 640 } : { width: 640, height: 480 };
+    assert.deepEqual(sample.crop, ambientCrop({ width: 640, height: 360 }, picture));
+  }
+  assert.equal(renderer.samples.length, 5);
+});
+
 test("a paused picture finishes its fade and then stops asking for frames", () => {
   const harness = makeHarness();
   harness.ambient.setRequested(true);
@@ -801,6 +817,85 @@ test("the canvas output is sampled from each announced frame", () => {
   assert.equal(harness.renderer.samples.length, 2);
 });
 
+test("a turned canvas frame is measured and sampled as the upright picture", () => {
+  assert.deepEqual(ambientPicture({ displayWidth: 640, displayHeight: 360 }), { width: 640, height: 360, rotation: 0 });
+  assert.deepEqual(ambientPicture({ displayWidth: 640, displayHeight: 360, rotation: 180 }),
+    { width: 640, height: 360, rotation: 180 });
+  assert.deepEqual(ambientPicture({ displayWidth: 640, displayHeight: 360, rotation: 270 }),
+    { width: 360, height: 640, rotation: 270 });
+  assert.deepEqual(ambientPicture({ displayWidth: 640, displayHeight: 360, rotation: 45 }),
+    { width: 640, height: 360, rotation: 0 });
+  const harness = makeHarness();
+  harness.video.hidden = true;
+  harness.state.playing = true;
+  harness.ambient.setRequested(true);
+  const image = {};
+  const announce = (rotation) => harness.picture.dispatchEvent(new CustomEvent(AMBIENT_FRAME_EVENT, {
+    detail: { frame: image, displayWidth: 640, displayHeight: 360, rotation },
+  }));
+  announce(0);
+  assert.equal(shown(harness), false);
+  assert.equal(harness.renderer.samples.length, 0);
+  announce(90);
+  assert.equal(shown(harness), true);
+  const sample = harness.renderer.samples.at(-1);
+  assert.equal(sample.source, image);
+  assert.equal(sample.rotation, 90);
+  assert.deepEqual(sample.crop, ambientCrop({ width: 640, height: 360 }, { width: 360, height: 640 }));
+});
+
+test("a turned frame reaches the fill upright whether or not it is shrunk first", () => {
+  const { canvas, gl } = makeEffectGl();
+  const renderer = new AmbientRenderer(canvas);
+  const calls = [];
+  const uploads = [];
+  const rotations = [];
+  canvas.ownerDocument = { createElement() {
+    const stage = { getContext: () => painter };
+    const painter = {
+      canvas: stage,
+      clearRect() {},
+      save: () => calls.push(["save"]),
+      restore: () => calls.push(["restore"]),
+      translate: (...args) => calls.push(["translate", ...args]),
+      rotate: (angle) => calls.push(["rotate", Math.round(angle * 180 / Math.PI)]),
+      drawImage: (...args) => calls.push(["drawImage", ...args]),
+    };
+    return stage;
+  } };
+  gl.texImage2D = (...args) => {
+    if (args.length === 6) uploads.push(args.at(-1));
+  };
+  gl.uniform1i = (location, value) => {
+    if (location.name === "rotation" && value !== 0) rotations.push(value);
+  };
+  const whole = { x: 0, y: 0, width: 1, height: 1 };
+  const sample = (frame, rotation, working, crop) => {
+    calls.length = 0;
+    rotations.length = 0;
+    assert.equal(renderer.sample(0, frame, { working, crop, rotation, radius: { x: 0, y: 0 } }), true);
+    assert.equal(renderer.composite({ working, under: null, over: 0, overOpacity: 1 }), true);
+    return calls.slice();
+  };
+  const large = { displayWidth: 1920, displayHeight: 1080 };
+  for (const [rotation, working, x, y] of [
+    [90, { width: 90, height: 160 }, 45, 80],
+    [270, { width: 90, height: 160 }, 45, 80],
+  ]) {
+    assert.deepEqual(sample(large, rotation, working, whole), [
+      ["save"], ["translate", x, y], ["rotate", rotation], ["drawImage", large, -80, -45, 160, 90], ["restore"],
+    ]);
+    assert.deepEqual([uploads.at(-1).width, uploads.at(-1).height], [working.width, working.height]);
+    assert.deepEqual(rotations, []);
+  }
+  const small = { displayWidth: 16, displayHeight: 9 };
+  for (const rotation of [90, 180, 270]) {
+    assert.deepEqual(sample(small, rotation, { width: 90, height: 160 }, whole), []);
+    assert.equal(uploads.at(-1), small);
+    assert.deepEqual(rotations, [rotation]);
+  }
+});
+
 test("a canvas frame that arrives too soon to sample is held until it can be", () => {
   const harness = makeHarness();
   harness.video.hidden = true;
@@ -926,7 +1021,8 @@ function makeEffectGl({ compiles = () => true, uniforms = () => [] } = {}) {
   const constants = {
     NO_ERROR: 0, FRAGMENT_SHADER: 1, VERTEX_SHADER: 2, COMPILE_STATUS: 3, LINK_STATUS: 4, ACTIVE_UNIFORMS: 5,
     SAMPLER_2D: 6, FLOAT_VEC2: 7, FLOAT_VEC4: 8, FLOAT: 9, BLEND: 10, SRC_ALPHA: 11, ZERO: 12, ONE: 13,
-    FRAMEBUFFER: 14, TEXTURE_2D: 15,
+    FRAMEBUFFER: 14, TEXTURE_2D: 15, SAMPLER_CUBE: 16, SAMPLER_2D_ARRAY_SHADOW: 17, INT_SAMPLER_3D: 18,
+    UNSIGNED_INT_SAMPLER_2D: 19,
   };
   const state = { programs: new Set(), calls: [], targets: [], bound: null, program: null, blend: false };
   const record = (name) => (...values) => state.calls.push([name, ...values]);
@@ -1194,6 +1290,10 @@ test("an effect whose shader does not build, or declares the uniforms differentl
     { uniforms: (fragment) => (fragment === glowFragment ? [{ name: "parameters[0]", type: 8, size: 5 }] : []) },
     { uniforms: (fragment) => (fragment === glowFragment ? [{ name: "extent", type: 8, size: 1 }] : []) },
     { uniforms: (fragment) => (fragment === glowFragment ? [{ name: "image", type: 7, size: 1 }] : []) },
+    ...[6, 16, 17, 18, 19].map((type) => ({
+      uniforms: (fragment) => (fragment === glowFragment
+        ? [{ name: "image", type: 6, size: 1 }, { name: "extra[0]", type, size: 2 }] : []),
+    })),
   ];
   for (const [index, options] of cases.entries()) {
     const { canvas, state } = makeEffectGl(options);
