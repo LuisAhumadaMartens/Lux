@@ -119,10 +119,13 @@ def rule_status(report, identifier):
 THEMES = ("first", "second", "first")
 
 
-def themed_log(switches=(10, 20), records=(), tickets=(1,)):
+def themed_log(switches=(10, 20), records=(), tickets=(1,), drops=()):
     lines = [evidence_testing.HEADER, evidence_testing.attached()]
     lines.append(evidence_testing.line("theme", 0, theme="first", layout="row"))
     for frame in range(FRAMES):
+        if frame in drops:
+            lines.append(evidence_testing.dropped(10 + frame, 1, frame))
+            continue
         for position, theme in zip(switches, THEMES[1:]):
             if frame == position:
                 lines.append(evidence_testing.line("theme", 0, theme=theme, layout="row"))
@@ -162,12 +165,11 @@ class ThemeSequenceTest(unittest.TestCase):
             "video_dropped", 12, ticket=1, track=1, pts_us=0, reason="late")
         self.assertIn("dropped after", self.mismatch(records=(dropped,)))
 
-    def test_a_drop_before_the_first_switch_passes(self):
-        log = themed_log()
-        dropped = evidence.read_log(evidence_testing.HEADER + "\n" + evidence_testing.line(
-            "video_dropped", 1, ticket=1, track=1, pts_us=0, reason="late") + "\n").records
-        early = evidence.Log(log.header, (dropped[0], *log.records))
-        self.assertIsNone(evidence_playback.theme_mismatch(early, THEMES))
+    def test_a_drop_before_the_first_frame_passes(self):
+        self.assertIsNone(self.mismatch(drops=(0,)))
+
+    def test_a_drop_before_the_first_switch_during_playback_fails(self):
+        self.assertIn("dropped after playback started", self.mismatch(drops=(8,)))
 
     def test_a_reload_after_a_switch_fails(self):
         for event in evidence_playback.RELOAD_EVENTS:

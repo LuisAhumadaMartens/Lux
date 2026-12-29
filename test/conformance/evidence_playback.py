@@ -374,8 +374,11 @@ def theme_mismatch(log, sequence):
         return "a theme switch restarted the pipeline: frames carry more than one ticket"
     if log.of_kind("seek"):
         return "a theme switch made the player seek"
-    if any(record.line > switches[1] for record in log.of_kind("video_dropped")):
-        return "a frame was dropped after a theme switch"
+    for record in log.of_kind("video_dropped"):
+        if record.line > switches[1]:
+            return "a frame was dropped after a theme switch"
+        if record.line > frames[0].line:
+            return "a frame was dropped after playback started"
     for record in log.of_kind("media_event"):
         event = record.get("event")
         if event in RELOAD_EVENTS and switches[1] < record.line < frames[-1].line:

@@ -367,7 +367,7 @@ if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
   if(LUX_BUILD_UI)
     lux_add_evidence_test(NAME windowed_plain CLIP stamped-ladder-hls-ts PLAIN_MANIFEST
       WINDOWED REQUIRE ${_windowed_plain_rules} ALLOW "${_windowed_plain_drop_allowance}")
-    if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
+    if(CMAKE_BUILD_TYPE MATCHES "^(Release|RelWithDebInfo|MinSizeRel)$")
       lux_add_evidence_test(NAME theme_switch CLIP stamped-h264-aac-mp4 WINDOWED
         SCENARIO scenarios/theme-switch.json SET decode.prefer_hardware=never
         THEME_SEQUENCE

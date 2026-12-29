@@ -566,8 +566,9 @@ lux_add_evidence_test(NAME play_through CLIP stamped-h264-aac-mp4
   The run fails unless the window drew exactly those themes, switched while frames were being presented, kept one
   port ticket and never sought. After the first switch it also fails on a dropped frame, or on an `emptied`,
   `loadstart`, `seeking`, `pause`, `ratechange` or `error` event. The `theme_switch` case also requires C1 and C11 and
-  decodes in software so that stamps are readable. Its two-frame drop allowance covers only the skips at startup.
-  It is registered for optimised builds: an unoptimised build spends more than a frame interval loading a theme.
+  decodes in software so that stamps are readable. Its two-frame allowance applies before the first presented frame.
+  It is registered for optimised single-configuration builds. An unoptimised build spends more than a frame
+  interval loading a theme.
   Run it with `LUX_RUN_WINDOWED_CONFORMANCE=1 ctest --preset release -R theme_switch`.
 - `DISPLAY_SIZE` passes the headless viewport dimensions to `lux-cli --display-size`.
 - `CLOCK_RATE_MILLIONTHS` gives C13 the expected playback rate for a fixed-rate run. The half-speed and
