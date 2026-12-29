@@ -5,6 +5,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -29,6 +31,50 @@ inline std::vector<PlayerState> WholePlayer(
     }
   }
   return states;
+}
+
+inline std::string_view StateName(PlayerState state) {
+  switch (state) {
+    case PlayerState::kReady:
+      return "kReady";
+    case PlayerState::kPresenting:
+      return "kPresenting";
+    case PlayerState::kEndOfStream:
+      return "kEndOfStream";
+    case PlayerState::kStarved:
+      return "kStarved";
+  }
+  return "unknown";
+}
+
+inline std::string DescribePlayback(
+    const std::vector<PlayerState>& states,
+    const std::optional<PlaybackSnapshot>& snapshot, std::string_view output) {
+  std::string description = "states:";
+  for (const PlayerState state : states) {
+    description.append(" ").append(StateName(state));
+  }
+  if (!snapshot.has_value()) {
+    description.append("; no snapshot");
+  } else {
+    description.append("; media_time_us: ")
+        .append(snapshot->media_time.is_finite()
+                    ? std::to_string(snapshot->media_time.InMicroseconds())
+                    : "unknown")
+        .append("; audio_latency_us: ")
+        .append(snapshot->audio_output_latency.is_finite()
+                    ? std::to_string(
+                          snapshot->audio_output_latency.InMicroseconds())
+                    : "unknown")
+        .append("; frames decoded: ")
+        .append(std::to_string(snapshot->frames.decoded))
+        .append(", dropped: ")
+        .append(std::to_string(snapshot->frames.dropped));
+  }
+  if (!output.empty()) {
+    description.append("; output: ").append(output);
+  }
+  return description;
 }
 
 inline size_t CountState(const std::vector<PlayerState>& states,

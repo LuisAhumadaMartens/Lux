@@ -81,6 +81,7 @@ class AndroidHttpTransportTest {
         } finally {
             shell("settings put global http_proxy :0")
             NativeTests.stopServer()
+            awaitDirectRequests()
         }
     }
 
@@ -189,6 +190,17 @@ class AndroidHttpTransportTest {
         while (System.getProperty("http.proxyPort") != port) {
             assertTrue("the proxy never reached the app", SystemClock.elapsedRealtime() < deadline)
             SystemClock.sleep(100)
+        }
+    }
+
+    private fun awaitDirectRequests() {
+        val deadline = SystemClock.elapsedRealtime() + PROXY_WAIT_MILLIS
+        ScriptedServer { response("200 OK", "direct") }.use { server ->
+            val url = server.url("/direct")
+            while (stacks.any { NativeTests.fetch(it, url) != "200 direct" }) {
+                assertTrue("the proxy never left the app", SystemClock.elapsedRealtime() < deadline)
+                SystemClock.sleep(100)
+            }
         }
     }
 

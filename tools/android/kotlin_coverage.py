@@ -88,7 +88,7 @@ PLAYER_BINDINGS = {
     "settings": (["LuxPlayer.getSetting", "LuxPlayer.setSetting", "LuxPlayer.setAppSetting", "LuxPlayer.resetUserSetting"], "Bound with string keys and the generated typed keys."),
     "AddEventListener": (["LuxPlayer.events", "LuxPlayer.listener="], "Bound as a SharedFlow and a listener."),
     "DispatchEvents": ([], "The player drains the event queue itself on its application Looper."),
-    "SetVideoOutput": (None, "Excluded until the Android Penumbra port can take a Surface (#185)."),
+    "SetVideoOutput": (["LuxPlayer.setVideoSurface"], "Bound with the Surface that hosts the picture, or null to detach."),
 }
 
 TEXT_TRACK_BINDINGS = {
@@ -188,7 +188,10 @@ PUBLIC_TYPES = {
     "VideoTrackKind": (["LuxVideoTrackKind"], "Bound."),
 }
 
-HTTP_EXCLUSION = "Excluded until Android networking supplies the HTTP transport (#189)."
+HTTP_EXCLUSION = (
+    "Excluded while the host HTTP transport callbacks have no JNI binding (#182). "
+    "The Android port carries requests on its own transport."
+)
 C_API_EXCLUSIONS = {
     "lux_http_request_fail": HTTP_EXCLUSION,
     "lux_http_request_finish": HTTP_EXCLUSION,
