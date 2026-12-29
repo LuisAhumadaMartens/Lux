@@ -200,7 +200,8 @@ class RoutedSource final : public pipeline::SampleSource {
                std::shared_ptr<const penumbra::CapabilityProvider> capabilities,
                std::shared_ptr<abr::BandwidthEstimator> bandwidth_estimator,
                std::shared_ptr<penumbra::CryptoProvider> crypto,
-               std::shared_ptr<pipeline::FallbackSlot> fallback)
+               std::shared_ptr<pipeline::FallbackSlot> fallback,
+               std::function<absl::Time()> wall_clock)
       : impl_(std::make_shared<Impl>(
             std::move(resolved), text_tracks, std::move(text_options),
             std::move(text_track_loader), std::move(runner),
@@ -208,7 +209,7 @@ class RoutedSource final : public pipeline::SampleSource {
             std::move(preferred_languages), prefer_descriptions,
             std::move(cmcd), max_mpd_bytes, std::move(load_settings),
             std::move(capabilities), std::move(bandwidth_estimator),
-            std::move(crypto), std::move(fallback))) {}
+            std::move(crypto), std::move(fallback), std::move(wall_clock))) {}
 
   ~RoutedSource() override { Close(); }
   RoutedSource(const RoutedSource&) = delete;
@@ -310,7 +311,8 @@ class RoutedSource final : public pipeline::SampleSource {
          std::shared_ptr<const penumbra::CapabilityProvider> capabilities,
          std::shared_ptr<abr::BandwidthEstimator> bandwidth_estimator,
          std::shared_ptr<penumbra::CryptoProvider> crypto,
-         std::shared_ptr<pipeline::FallbackSlot> fallback)
+         std::shared_ptr<pipeline::FallbackSlot> fallback,
+         std::function<absl::Time()> wall_clock)
         : resolved_(std::move(resolved)),
           text_tracks_(text_tracks),
           text_options_(std::move(text_options)),
@@ -329,6 +331,7 @@ class RoutedSource final : public pipeline::SampleSource {
           bandwidth_estimator_(std::move(bandwidth_estimator)),
           crypto_(std::move(crypto)),
           fallback_(std::move(fallback)),
+          wall_clock_(std::move(wall_clock)),
           fallback_policy_(load_settings_.has_value()
                                ? load_settings_->Get(settings::kDemuxFfmpegMode)
                                : settings::DemuxFfmpegMode::kFallback,
@@ -1282,6 +1285,7 @@ class RoutedSource final : public pipeline::SampleSource {
       config.cmcd = cmcd_;
       config.cmcd_session_id = cmcd_session_id_;
       config.max_mpd_bytes = max_mpd_bytes_;
+      config.wall_clock = wall_clock_;
       UseLoadSettings(config);
       config.capabilities = capabilities_;
       config.bandwidth_estimator = bandwidth_estimator_;
@@ -1977,9 +1981,30 @@ class RoutedSource final : public pipeline::SampleSource {
       return generation;
     }
 
+    [[nodiscard]] base::ErrorDetail OpenFailureFor(
+        const absl::Status& status) const {
+      base::ErrorDetail detail = ErrorFor(status);
+      if (detail.category != base::ErrorCategory::kNetwork ||
+          !detail.context.contains("http_status") ||
+          !ManifestFormatFromExtension().has_value()) {
+        return detail;
+      }
+      detail.context.insert_or_assign("resource", "manifest");
+      if (detail.code != base::ErrorCode::kSourceNotFound) {
+        return detail;
+      }
+      const base::ErrorCatalogueEntry* entry =
+          base::FindError(base::ErrorCode::kNetworkRequestFailed);
+      assert(entry != nullptr);
+      detail.code = entry->code;
+      detail.severity = entry->severity;
+      detail.retryable = entry->retryable;
+      return detail;
+    }
+
     void Fail(const absl::Status& status) {
       if (!closed_ && sink_ != nullptr) {
-        sink_->OnOpenFailed(ErrorFor(status));
+        sink_->OnOpenFailed(OpenFailureFor(status));
       }
       Close();
     }
@@ -2069,6 +2094,7 @@ class RoutedSource final : public pipeline::SampleSource {
     std::unique_ptr<source::SourceTypeDetector> detector_;
     std::unique_ptr<pipeline::SampleSource> active_;
     std::shared_ptr<pipeline::FallbackSlot> fallback_;
+    std::function<absl::Time()> wall_clock_;
     demux::FallbackPolicy fallback_policy_;
     std::optional<std::pair<absl::Status, base::ErrorDetail>> own_rejection_;
     bool slot_rejected_ = false;
@@ -2216,7 +2242,8 @@ SourceResolverCallback CreateSourceResolver(
     std::shared_ptr<const penumbra::CapabilityProvider> capabilities,
     std::shared_ptr<abr::BandwidthEstimator> bandwidth_estimator,
     std::shared_ptr<penumbra::CryptoProvider> crypto,
-    std::shared_ptr<pipeline::FallbackSlot> fallback) {
+    std::shared_ptr<pipeline::FallbackSlot> fallback,
+    std::function<absl::Time()> wall_clock) {
   if (bandwidth_estimator == nullptr) {
     bandwidth_estimator = abr::CreateBandwidthEstimator();
   }
@@ -2225,7 +2252,8 @@ SourceResolverCallback CreateSourceResolver(
           text_track_loader = std::move(text_track_loader),
           capabilities = std::move(capabilities),
           bandwidth_estimator = std::move(bandwidth_estimator),
-          crypto = std::move(crypto), fallback = std::move(fallback)](
+          crypto = std::move(crypto), fallback = std::move(fallback),
+          wall_clock = std::move(wall_clock)](
              std::string_view url, TextTrackList* text_tracks,
              TextTrackRoutingOptions text_options,
              const std::vector<std::string>& preferred_languages,
@@ -2244,7 +2272,7 @@ SourceResolverCallback CreateSourceResolver(
         prefer_descriptions, cmcd, max_mpd_bytes, load_settings,
         resolves_ad_media ? UnannouncedCapabilities(capabilities)
                           : capabilities,
-        bandwidth_estimator, crypto, fallback);
+        bandwidth_estimator, crypto, fallback, wall_clock);
   };
 }
 
