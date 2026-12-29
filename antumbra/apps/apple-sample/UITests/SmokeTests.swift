@@ -2,6 +2,7 @@ import XCTest
 
 private struct Report: Decodable {
     let sessionID: UUID
+    let stream: String
     let state: String
     let readyState: UInt32
     let position: Double
@@ -28,9 +29,12 @@ final class SmokeTests: XCTestCase {
         return try await server.start() + "/master.m3u8"
     }
 
-    private func launch(_ arguments: [String]) -> XCUIApplication {
+    private func launch(_ arguments: [String], catalogueFixture: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-lux-report"] + arguments
+        if let catalogueFixture {
+            app.launchEnvironment["LUX_SAMPLE_CATALOGUE_FIXTURE_URL"] = catalogueFixture
+        }
         app.launch()
         return app
     }
@@ -111,14 +115,14 @@ final class SmokeTests: XCTestCase {
 
     func testCatalogueToPlaybackAndBack() async throws {
         let stream = try await startServer()
-        let app = launch(["-lux-setting", "ui.controls.auto_hide_ms=60000"])
+        let app = launch(["-lux-setting", "ui.controls.auto_hide_ms=60000"], catalogueFixture: stream)
 
-        let address = app.textFields["sample.address"]
-        XCTAssertTrue(address.waitForExistence(timeout: 30))
-        address.tap()
-        address.typeText(stream)
-        tap(app, "sample.open")
-        waitForPlayback(app, "metadata") { $0.state == "paused" && $0.duration > 29 }
+        let fixture = element(app, "sample.entry.ui-smoke-fixture")
+        XCTAssertTrue(fixture.waitForExistence(timeout: 10))
+        fixture.tap()
+        waitForPlayback(app, "catalogue fixture metadata") {
+            $0.stream == "ui-smoke-fixture" && $0.state == "paused" && $0.duration > 29
+        }
 
         tap(app, "lux.control.play_pause")
         waitForPlayback(app, "playback") { $0.state == "playing" && $0.position > 1 }
@@ -153,10 +157,23 @@ final class SmokeTests: XCTestCase {
         XCTAssertEqual(report(in: app)?.error, "")
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(address.waitForExistence(timeout: 10))
+        XCTAssertTrue(fixture.waitForExistence(timeout: 10))
 
         tap(app, "sample.log")
         XCTAssertTrue(element(app, "sample.log.export").waitForExistence(timeout: 10))
+    }
+
+    func testOpensATypedAddress() async throws {
+        let stream = try await startServer()
+        let app = launch([])
+        let address = app.textFields["sample.address"]
+        XCTAssertTrue(address.waitForExistence(timeout: 10))
+        address.tap()
+        address.typeText(stream)
+        tap(app, "sample.open")
+        waitForPlayback(app, "typed address metadata") {
+            $0.stream == stream && $0.state == "paused" && $0.duration > 29
+        }
     }
 
     func testSampleBufferPlaybackContinuesAfterReturningFromHome() async throws {
