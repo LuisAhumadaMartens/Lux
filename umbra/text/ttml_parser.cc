@@ -1428,11 +1428,12 @@ std::string_view NextStyleToken(std::string_view* remaining) {
 template <typename Value, std::size_t kCount>
 std::optional<Value> NamedValue(
     std::string_view token, const std::array<std::string_view, kCount>& names) {
-  const auto* const found = std::ranges::find(names, token);
-  if (found == names.end()) {
+  const auto index = static_cast<std::size_t>(
+      std::distance(names.begin(), std::ranges::find(names, token)));
+  if (index == names.size()) {
     return std::nullopt;
   }
-  return static_cast<Value>(std::distance(names.begin(), found));
+  return static_cast<Value>(index);
 }
 
 template <typename Value>
