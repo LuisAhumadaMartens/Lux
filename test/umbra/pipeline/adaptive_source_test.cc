@@ -14406,23 +14406,26 @@ void AddSwitchMedia(ManualTransport& transport, std::string_view rendition,
                 {playlist.begin(), playlist.end()});
 }
 
-TEST(AdaptiveSourceTest,
-     EarlyAvailableSegmentsKeepNormalSpeedAtTheTargetLatency) {
+constexpr std::size_t kLiveDashFramesPerSegment = 4;
+
+std::shared_ptr<RoutingTransport> MakeLiveDashTransport(bool inner_key_frames) {
   constexpr std::size_t kSegments = 16;
-  constexpr std::size_t kFramesPerSegment = 4;
-  constexpr absl::Duration kStep = absl::Milliseconds(50);
   demux::test::TrackSpec video;
   video.id = 1;
   video.timescale = 1000;
   video.codec = demux::test::TestCodec::kAvc;
-  for (std::size_t index = 0; index < kSegments * kFramesPerSegment; ++index) {
+  for (std::size_t index = 0; index < kSegments * kLiveDashFramesPerSegment;
+       ++index) {
+    const std::size_t frame = index % kLiveDashFramesPerSegment;
     video.samples.push_back(
-        demux::test::MakeSample(200, 500, 0, index % kFramesPerSegment == 0));
+        demux::test::MakeSample(200, 500, 0, inner_key_frames || frame == 0));
   }
   demux::test::FragmentedSpec spec;
   spec.tracks = {std::move(video)};
-  spec.fragments = kSegments;
-  spec.samples_per_fragment = kFramesPerSegment;
+  const std::size_t chunks_per_segment =
+      inner_key_frames ? kLiveDashFramesPerSegment : 1;
+  spec.fragments = kSegments * chunks_per_segment;
+  spec.samples_per_fragment = kLiveDashFramesPerSegment / chunks_per_segment;
   const auto file = demux::test::BuildFragmented(spec);
   const auto at = [&file](uint64_t offset) {
     return file.bytes.begin() + static_cast<std::ptrdiff_t>(offset);
@@ -14433,10 +14436,18 @@ TEST(AdaptiveSourceTest,
   for (std::size_t segment = 0; segment < kSegments; ++segment) {
     transport->Add(
         absl::StrCat("https://cdn.example/", segment + 1, ".m4s"),
-        {at(file.fragment_offsets.at(segment)),
-         segment + 1 < kSegments ? at(file.fragment_offsets.at(segment + 1))
-                                 : file.bytes.end()});
+        {at(file.fragment_offsets.at(segment * chunks_per_segment)),
+         segment + 1 < kSegments
+             ? at(file.fragment_offsets.at((segment + 1) * chunks_per_segment))
+             : file.bytes.end()});
   }
+  return transport;
+}
+
+TEST(AdaptiveSourceTest,
+     EarlyAvailableSegmentsKeepNormalSpeedAtTheTargetLatency) {
+  constexpr absl::Duration kStep = absl::Milliseconds(50);
+  const auto transport = MakeLiveDashTransport(false);
   auto parsed = manifest::ParseDashMpd(R"(
     <MPD type="dynamic" availabilityStartTime="1970-01-01T00:00:00Z"
          publishTime="1970-01-01T00:00:08Z"
@@ -14531,7 +14542,7 @@ TEST(AdaptiveSourceTest,
       port->LatestPlayer()->SetMediaTime(
           penumbra::MediaTime::FromMicroseconds(position_us));
       static_cast<void>(
-          port->LatestPlayer()->RequestData(1, kFramesPerSegment));
+          port->LatestPlayer()->RequestData(1, kLiveDashFramesPerSegment));
     });
     environment.RunUntilIdle();
     environment.FastForwardBy(kStep);
@@ -14553,6 +14564,131 @@ TEST(AdaptiveSourceTest,
   runner->PostTask([&] { machine.reset(); });
   environment.RunUntilIdle();
 }
+
+enum class DriftResync { kBuffered, kDisabled, kMissingKeyFrame };
+
+class AdaptiveSourceDriftResyncTest
+    : public testing::TestWithParam<DriftResync> {};
+
+TEST_P(AdaptiveSourceDriftResyncTest, RecoversFromLargeDrift) {
+  base::TestTaskEnvironment environment;
+  const base::TimeTicks started = environment.clock().NowTicks();
+  const auto transport =
+      MakeLiveDashTransport(GetParam() != DriftResync::kMissingKeyFrame);
+  auto parsed = manifest::ParseDashMpd(R"(
+    <MPD type="dynamic" availabilityStartTime="1970-01-01T00:00:00Z"
+         publishTime="1970-01-01T00:00:08Z"
+         suggestedPresentationDelay="PT5S">
+      <ServiceDescription>
+        <Latency target="5000" min="3000" max="6000"/>
+      </ServiceDescription>
+      <Period id="p" start="PT0S">
+        <AdaptationSet id="v" contentType="video" mimeType="video/mp4">
+          <Representation id="r" bandwidth="1000000" codecs="avc1.42E01E">
+            <SegmentTemplate timescale="1000" duration="2000"
+                availabilityTimeOffset="1.5" availabilityTimeComplete="false"
+                initialization="init.mp4" media="$Number$.m4s"/>
+            <Resync type="1" dT="1000"/>
+            <Resync type="2" dT="800"/>
+          </Representation>
+        </AdaptationSet>
+      </Period>
+    </MPD>)",
+                                       "https://cdn.example/manifest.mpd");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  settings::Store store(settings::GetRegistry(), settings::Platform::kLinux);
+  ASSERT_TRUE(store
+                  .Set(settings::Layer::kIntegrator,
+                       settings::kDashLlResyncEnabled,
+                       GetParam() != DriftResync::kDisabled)
+                  .ok());
+  auto config = MakeConfig(environment);
+  config.settings = store.TakeSnapshot();
+  config.presentation =
+      std::make_shared<const manifest::Presentation>(std::move(*parsed));
+  config.transport = transport;
+  config.wall_clock = [&environment, started] {
+    return absl::UnixEpoch() + absl::Milliseconds(10'200) +
+           (environment.clock().NowTicks() - started);
+  };
+  const auto runner = config.runner;
+  const auto control = std::make_shared<penumbra::test::RunnerAdapter>(runner);
+  penumbra::test::FakePort port(control);
+  auto created = AdaptiveSource::Create(std::move(config));
+  ASSERT_TRUE(created.ok()) << created.status();
+  PlaybackStateMachine::Config machine_config;
+  machine_config.clock = &environment.clock();
+  std::unique_ptr<PlaybackStateMachine> machine;
+  const auto serve = [&] {
+    environment.RunUntilIdle();
+    while (!transport->NextUrl().empty()) {
+      transport->ReleaseNext();
+      environment.RunUntilIdle();
+    }
+  };
+  runner->PostTask([&] {
+    machine =
+        std::make_unique<PlaybackStateMachine>(port, control, machine_config);
+    machine->Load(
+        [&]() -> std::unique_ptr<SampleSource> { return std::move(*created); });
+  });
+  serve();
+  auto* const player = port.LatestPlayer();
+  ASSERT_NE(player, nullptr);
+  runner->PostTask([&] {
+    EXPECT_TRUE(player->EmitState(penumbra::PlayerState::kReady).ok());
+    machine->Play([](const PlayResult&) {});
+  });
+  serve();
+  runner->PostTask([&] {
+    EXPECT_TRUE(player->EmitState(penumbra::PlayerState::kPresenting).ok());
+    machine->HoldLiveCatchUp(true);
+    EXPECT_TRUE(player->RequestData(1, 16).ok());
+    player->SetMediaTime(penumbra::MediaTime::FromMilliseconds(5200));
+  });
+  serve();
+  const auto seeks_before = player->Seeks().size();
+  constexpr std::string_view kTargetSegment = "https://cdn.example/3.m4s";
+  EXPECT_EQ(std::ranges::count(transport->Released(), kTargetSegment), 1);
+  environment.FastForwardBy(absl::Milliseconds(1500));
+  runner->PostTask([&] { machine->HoldLiveCatchUp(false); });
+  environment.FastForwardBy(absl::Milliseconds(250));
+  serve();
+  EXPECT_EQ(player->Seeks().size(), seeks_before + 1);
+  if (player->Seeks().size() > seeks_before) {
+    EXPECT_EQ(player->Seeks().back(),
+              penumbra::MediaTime::FromMilliseconds(5550));
+  }
+  runner->PostTask([&] { EXPECT_TRUE(player->RequestData(1, 1).ok()); });
+  serve();
+  EXPECT_FALSE(player->Samples().empty());
+  if (!player->Samples().empty()) {
+    const auto first_pts = PtsMilliseconds(player->Samples().front());
+    switch (GetParam()) {
+      case DriftResync::kBuffered:
+        EXPECT_EQ(first_pts, 5000);
+        break;
+      case DriftResync::kDisabled:
+        EXPECT_EQ(first_pts, 5500);
+        break;
+      case DriftResync::kMissingKeyFrame:
+        EXPECT_EQ(first_pts, 4000);
+        break;
+    }
+    EXPECT_TRUE(player->Samples().front().key_frame);
+  }
+  EXPECT_EQ(std::ranges::count(transport->Released(), kTargetSegment), 1);
+  runner->PostTask([&] {
+    EXPECT_FALSE(machine->GetError().has_value());
+    machine.reset();
+  });
+  environment.RunUntilIdle();
+}
+
+INSTANTIATE_TEST_SUITE_P(Availability, AdaptiveSourceDriftResyncTest,
+                         testing::Values(DriftResync::kBuffered,
+                                         DriftResync::kDisabled,
+                                         DriftResync::kMissingKeyFrame));
 
 TEST(AdaptiveSourceStartupTest, SecondVideoRequestWaitsForThePortDisplay) {
   class ViewportSink final : public RecordingSink {

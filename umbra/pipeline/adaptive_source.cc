@@ -3353,6 +3353,31 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     return {.presentation_time = presentation, .decode_time = decode};
   }
 
+  std::optional<penumbra::MediaTime> LiveResyncPoint(
+      penumbra::MediaTime position) const {
+    if (config_.presentation->protocol != manifest::Protocol::kDash ||
+        config_.presentation->type != manifest::PresentationType::kDynamic ||
+        !LowLatencyEnabled() || video_track_ == nullptr) {
+      return std::nullopt;
+    }
+    const manifest::SegmentIndex* index = video_track_->segments.Index();
+    constexpr fetch::StreamKind kVideo = fetch::StreamKind::kVideo;
+    const auto& resolved = resolved_indexes_.at(static_cast<size_t>(kVideo));
+    if (index == nullptr && resolved.has_value() &&
+        CachedIndexMatches(kVideo, video_track_, *video_track_,
+                           config_.manifest_url)) {
+      index = resolved->provider.Index();
+    }
+    if (index == nullptr) {
+      return std::nullopt;
+    }
+    const auto segment = index->FindByTime(position);
+    return segment.has_value()
+               ? SegmentResyncPoint(video_track_.get(),
+                                    index->StartOf(*segment), position)
+               : std::nullopt;
+  }
+
   bool SegmentsAreIndependent(
       const std::shared_ptr<const manifest::Track>& video) const {
     if (video == nullptr) {
@@ -4822,19 +4847,11 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       return;
     }
     const penumbra::MediaTime target = *joined;
-    const auto* extension =
-        track == nullptr
-            ? nullptr
-            : std::get_if<manifest::DashTrackExtension>(&track->extension);
-    if (extension == nullptr || extension->resyncs.empty() ||
-        target < segment.start || target >= segment.End() ||
-        (config_.settings.has_value() &&
-         !config_.settings->Get(settings::kDashLlResyncEnabled))) {
+    if (target < segment.start || target >= segment.End()) {
       return;
     }
-    const std::optional<penumbra::MediaTime> point =
-        manifest::DashResyncPoint(*extension, segment.start, target);
-    if (point.has_value()) {
+    if (const auto point = SegmentResyncPoint(track, segment.start, target);
+        point.has_value()) {
       queue.resync = ResyncHold{.point = *point,
                                 .position = target,
                                 .kind = kind,
@@ -4842,6 +4859,21 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
                                 .announced = nullptr,
                                 .samples = {}};
     }
+  }
+
+  std::optional<penumbra::MediaTime> SegmentResyncPoint(
+      const manifest::Track* track, penumbra::MediaTime start,
+      penumbra::MediaTime target) const {
+    const auto* extension =
+        track == nullptr
+            ? nullptr
+            : std::get_if<manifest::DashTrackExtension>(&track->extension);
+    if (extension == nullptr || extension->resyncs.empty() ||
+        (config_.settings.has_value() &&
+         !config_.settings->Get(settings::kDashLlResyncEnabled))) {
+      return std::nullopt;
+    }
+    return manifest::DashResyncPoint(*extension, start, target);
   }
 
   bool HoldForResync(
@@ -6699,6 +6731,11 @@ SeekPoint AdaptiveSource::ResolveSeek(penumbra::MediaTime position,
   return impl_ == nullptr
              ? SeekPoint{.presentation_time = position, .decode_time = position}
              : impl_->Resolve(position, mode, snap);
+}
+
+std::optional<penumbra::MediaTime> AdaptiveSource::LiveResyncPoint(
+    penumbra::MediaTime position) const {
+  return impl_ == nullptr ? std::nullopt : impl_->LiveResyncPoint(position);
 }
 
 void AdaptiveSource::Seek(penumbra::SeekTicket ticket,

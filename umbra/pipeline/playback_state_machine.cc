@@ -2547,6 +2547,27 @@ void PlaybackStateMachine::CompleteSeekResolution(penumbra::MediaTime target,
   Reevaluate();
 }
 
+bool PlaybackStateMachine::RewindForSeek(const SeekPoint& point,
+                                         SeekMode mode) {
+  if (source_ == nullptr ||
+      (std::ranges::any_of(tracks_, &TrackState::unspliced_selection) &&
+       source_->CanRefetch())) {
+    return false;
+  }
+  if (mode == SeekMode::kLiveRecovery) {
+    const auto resync = source_->LiveResyncPoint(point.presentation_time);
+    const auto frame =
+        resync.has_value()
+            ? store_.VideoAccessPointInRange(*resync, point.presentation_time)
+            : std::nullopt;
+    if (frame.has_value() && store_.Rewind(*frame)) {
+      return true;
+    }
+  }
+  return store_.Covers(point.presentation_time) &&
+         store_.Rewind(point.decode_time);
+}
+
 absl::Status PlaybackStateMachine::IssueSeek(
     penumbra::MediaTime position, SeekMode mode,
     std::optional<SeekPoint> resolved) {
@@ -2564,20 +2585,16 @@ absl::Status PlaybackStateMachine::IssueSeek(
   if (resolved.has_value()) {
     point = *resolved;
   } else if (source_ != nullptr) {
-    point = source_->ResolveSeek(position, mode, config_.fast_seek_snap);
+    point = source_->ResolveSeek(
+        position, mode == SeekMode::kLiveRecovery ? SeekMode::kAccurate : mode,
+        config_.fast_seek_snap);
   }
   if (!point.presentation_time.is_finite() || !point.decode_time.is_finite() ||
       point.decode_time > point.presentation_time) {
     return absl::InternalError("source returned an invalid seek point");
   }
+  const bool from_store = RewindForSeek(point, mode);
   position_ = point.presentation_time;
-  const bool store_outdated =
-      source_ != nullptr &&
-      std::ranges::any_of(tracks_, &TrackState::unspliced_selection) &&
-      source_->CanRefetch();
-  const bool from_store = source_ != nullptr && !store_outdated &&
-                          store_.Covers(point.presentation_time) &&
-                          store_.Rewind(point.decode_time);
   port_state_ = PortState::kNone;
   rebuffering_ = false;
   FlushDroppedFrames();
@@ -3337,7 +3354,7 @@ void PlaybackStateMachine::UpdateLiveCatchUp() {
     case LiveLatencyAction::kSeekToLive:
       live_catchup_.rate = 1.0;
       live_catchup_.controller->OnSeek();
-      RunSeek(LivePosition(timeline));
+      RunSeek(LivePosition(timeline), SeekMode::kLiveRecovery);
       break;
   }
 }

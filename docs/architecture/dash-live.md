@@ -228,10 +228,13 @@ position:
   means that the declaration did not hold for this segment. The source queues
   the held samples in order and carries on, so a wrong `Resync` costs nothing.
 
-Only the first video segment after a start or a seek is affected, and only when
-the track declares a usable point before the position. The setting
-`dash.ll.resync.enabled` (default on) turns the behaviour off for one load.
-The held samples never exceed the part of the segment before the position.
+The source only holds samples in the first video segment after a start or
+seek. On excessive live drift, the player checks the segment that contains
+the live target for the same signalled point. If a buffered key frame
+matches and all tracks can restart there, it decodes from that frame and
+reuses the existing fetch. Presentation starts at the live target. If
+the point is unavailable, the player uses the normal seek path.
+The setting `dash.ll.resync.enabled` (default on) controls both uses.
 
 ## Producer reference times
 

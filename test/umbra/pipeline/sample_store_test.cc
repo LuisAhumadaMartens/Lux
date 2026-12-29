@@ -363,6 +363,20 @@ TEST_F(SampleStoreTest,
   EXPECT_EQ(on_key->after, MediaTime::FromMilliseconds(3000));
 }
 
+TEST_F(SampleStoreTest, ARangeCanStartBeforeTheFirstBufferedAccessPoint) {
+  ASSERT_TRUE(store_.Append(kVideo, Gop(kVideo, 1000)).ok());
+  ASSERT_TRUE(store_.Append(kVideo, Gop(kVideo, 2000)).ok());
+  ASSERT_TRUE(
+      store_.Append(kAudio, {Sample(kAudio, 1000, 2000, 10, true)}).ok());
+  EXPECT_EQ(store_.VideoAccessPointInRange(MediaTime::FromMilliseconds(900),
+                                           MediaTime::FromMilliseconds(2200)),
+            MediaTime::FromMilliseconds(1000));
+  EXPECT_FALSE(store_
+                   .VideoAccessPointInRange(MediaTime::FromMilliseconds(900),
+                                            MediaTime::FromMilliseconds(999))
+                   .has_value());
+}
+
 TEST_F(SampleStoreTest, RetainedAccessPointsRoundUpToTheFirstPresentableTime) {
   auto fractional = Sample(kVideo, 0, 40, 10, true);
   fractional.pts = {.value = 1, .time_base = penumbra::Rational::Of(1, 90000)};

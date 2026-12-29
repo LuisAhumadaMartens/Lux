@@ -237,6 +237,10 @@ class RoutedSource final : public pipeline::SampleSource {
       pipeline::FastSeekSnap snap) const override {
     return impl_->ResolveSeek(position, mode, snap);
   }
+  [[nodiscard]] std::optional<penumbra::MediaTime> LiveResyncPoint(
+      penumbra::MediaTime position) const override {
+    return impl_->LiveResyncPoint(position);
+  }
   [[nodiscard]] bool ScansForAccessPoints() const override {
     return impl_->ScansForAccessPoints();
   }
@@ -1846,6 +1850,12 @@ class RoutedSource final : public pipeline::SampleSource {
         return active_->ResolveSeek(position, mode, snap);
       }
       return {.presentation_time = position, .decode_time = position};
+    }
+
+    std::optional<penumbra::MediaTime> LiveResyncPoint(
+        penumbra::MediaTime position) const {
+      return active_ == nullptr ? std::nullopt
+                                : active_->LiveResyncPoint(position);
     }
 
     bool ScansForAccessPoints() const {

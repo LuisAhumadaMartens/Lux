@@ -25,7 +25,7 @@
 
 namespace umbra::pipeline {
 
-enum class SeekMode : uint8_t { kAccurate, kFast };
+enum class SeekMode : uint8_t { kAccurate, kFast, kLiveRecovery };
 
 enum class FastSeekSnap : uint8_t { kPrevious, kNearest };
 
@@ -177,6 +177,11 @@ class SampleSource {
   [[nodiscard]] virtual SeekPoint ResolveSeek(penumbra::MediaTime position,
                                               SeekMode mode,
                                               FastSeekSnap snap) const = 0;
+  [[nodiscard]] virtual std::optional<penumbra::MediaTime> LiveResyncPoint(
+      penumbra::MediaTime position) const {
+    static_cast<void>(position);
+    return std::nullopt;
+  }
   [[nodiscard]] virtual bool ScansForAccessPoints() const { return false; }
   [[nodiscard]] virtual bool ResolveSeekByScanning(
       penumbra::MediaTime position, FastSeekSnap snap,

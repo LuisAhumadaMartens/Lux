@@ -614,6 +614,27 @@ std::optional<SampleStore::AccessPoints> SampleStore::VideoAccessPointsAround(
   return points;
 }
 
+std::optional<penumbra::MediaTime> SampleStore::VideoAccessPointInRange(
+    penumbra::MediaTime earliest, penumbra::MediaTime latest) const {
+  const auto video =
+      std::ranges::find(tracks_, penumbra::StreamType::kVideo, &Track::type);
+  if (video == tracks_.end() || !earliest.is_finite() || !latest.is_finite()) {
+    return std::nullopt;
+  }
+  std::optional<penumbra::MediaTime> first;
+  for (const Entry& entry : video->entries) {
+    const auto time = AccessPointTime(entry.sample);
+    if (time.has_value() && *time >= earliest && *time <= latest &&
+        (!first.has_value() || *time < *first) &&
+        (!video->rewind_floor.is_finite() ||
+         entry.start >= video->rewind_floor) &&
+        Covers(*time)) {
+      first = time;
+    }
+  }
+  return first;
+}
+
 std::shared_ptr<const penumbra::StreamInfo> SampleStore::NextConfiguration(
     std::uint32_t track_id) const {
   const auto track = std::ranges::find(tracks_, track_id, &Track::track_id);

@@ -102,6 +102,8 @@ class SampleStore {
       std::uint32_t track_id) const;
   [[nodiscard]] std::optional<AccessPoints> VideoAccessPointsAround(
       penumbra::MediaTime position) const;
+  [[nodiscard]] std::optional<penumbra::MediaTime> VideoAccessPointInRange(
+      penumbra::MediaTime earliest, penumbra::MediaTime latest) const;
 
  private:
   struct Entry {
