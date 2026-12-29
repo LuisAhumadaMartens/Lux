@@ -13946,6 +13946,15 @@ class ManualTransport final : public penumbra::HttpTransport {
     return delivered_;
   }
 
+  [[nodiscard]] std::vector<std::string> RequestedUrls() const {
+    std::vector<std::string> urls;
+    urls.reserve(entries_.size());
+    for (const auto& entry : entries_) {
+      urls.push_back(entry->url);
+    }
+    return urls;
+  }
+
   std::string ReleaseNextWithout(std::string_view held) {
     for (const auto& entry : entries_) {
       if (!entry->released && !entry->cancelled &&
@@ -15607,42 +15616,92 @@ TEST(AdaptiveSourceRestartTest,
 
 TEST(AdaptiveSourceRestartTest,
      TheOtherTrackKeepsItsRequestsSamplesAndConfiguration) {
-  AudioRestartFixture audio;
-  ASSERT_TRUE(audio.Ready());
-  ASSERT_TRUE(audio.Open());
-  ASSERT_TRUE(audio.PlayFirstSegments());
-  ASSERT_TRUE(audio.fixture.ReleaseUntil([&] {
-    return audio.fixture.transport->NextUrl().ends_with("a-en/1.m4s");
-  }));
-  audio.ForgetSamples();
+  const auto play = [](AudioRestartFixture& audio, bool restart_audio) {
+    SCOPED_TRACE(restart_audio ? "audio restart" : "baseline");
+    ASSERT_TRUE(audio.Ready());
+    ASSERT_TRUE(audio.Open());
+    ASSERT_TRUE(audio.PlayFirstSegments());
+    ASSERT_TRUE(audio.fixture.ReleaseUntil([&] {
+      return audio.fixture.transport->NextUrl().ends_with("a-en/1.m4s");
+    }));
+    ASSERT_EQ(audio.fixture.Take(kAudioPipelineTrackId).size(),
+              kAudioFramesPerSegment);
 
-  ASSERT_TRUE(audio.fixture.SelectAudio("dash/a-es/a-es"));
-  ASSERT_TRUE(audio.fixture.Restart(kAudioPipelineTrackId, 3000, 7000));
-  audio.fixture.Request(kVideoPipelineTrackId, 3 * kSwitchFramesPerSegment);
-  audio.fixture.Request(kAudioPipelineTrackId, 3 * kAudioFramesPerSegment);
-  audio.fixture.ReleaseAll();
+    if (restart_audio) {
+      ASSERT_TRUE(audio.fixture.SelectAudio("dash/a-es/a-es"));
+      ASSERT_TRUE(audio.fixture.Restart(kAudioPipelineTrackId, 3000, 7000));
+    }
+    audio.fixture.Request(kVideoPipelineTrackId, 3 * kSwitchFramesPerSegment);
+    audio.fixture.Request(kAudioPipelineTrackId, 3 * kAudioFramesPerSegment);
+    audio.fixture.ReleaseAll();
 
+    const auto samples = audio.fixture.Take(kAudioPipelineTrackId);
+    ASSERT_EQ(samples.size(), 3 * kAudioFramesPerSegment);
+    audio.ExpectAudio(samples, kAudioFramesPerSegment, restart_audio ? 1 : 0);
+    EXPECT_TRUE(std::ranges::is_permutation(
+        audio.fixture.sink->ended_tracks,
+        std::array{kVideoPipelineTrackId, kAudioPipelineTrackId}));
+    EXPECT_FALSE(audio.fixture.sink->error.has_value());
+  };
+
+  AudioRestartFixture baseline;
+  ASSERT_NO_FATAL_FAILURE(play(baseline, false));
+  AudioRestartFixture restarted;
+  ASSERT_NO_FATAL_FAILURE(play(restarted, true));
+
+  const auto video_requests = [](const AudioRestartFixture& audio) {
+    auto urls = audio.fixture.transport->RequestedUrls();
+    std::erase_if(urls, [](std::string_view url) {
+      return url.find("/a-en/") != std::string_view::npos ||
+             url.find("/a-es/") != std::string_view::npos;
+    });
+    return urls;
+  };
+  const auto baseline_requests = video_requests(baseline);
   EXPECT_EQ(
-      audio.fixture.DeliveredMatching("/low/"),
+      baseline_requests,
       (std::vector<std::string>{
           "https://cdn.example/low/init.mp4", "https://cdn.example/low/0.m4s",
           "https://cdn.example/low/1.m4s", "https://cdn.example/low/2.m4s",
           "https://cdn.example/low/3.m4s"}));
-  const std::vector<penumbra::EncodedSample> samples =
-      audio.fixture.Take(kVideoPipelineTrackId);
-  ASSERT_EQ(samples.size(), 3 * kSwitchFramesPerSegment);
+  EXPECT_EQ(video_requests(restarted), baseline_requests);
+  EXPECT_EQ(restarted.fixture.transport->Cancelled(),
+            (std::vector<std::string>{"https://cdn.example/a-en/1.m4s"}));
+  EXPECT_EQ(
+      restarted.fixture.DeliveredMatching("/a-es/"),
+      (std::vector<std::string>{
+          "https://cdn.example/a-es/init.mp4", "https://cdn.example/a-es/1.m4s",
+          "https://cdn.example/a-es/2.m4s", "https://cdn.example/a-es/3.m4s"}));
+
+  const auto baseline_samples = baseline.fixture.Take(kVideoPipelineTrackId);
+  const auto samples = restarted.fixture.Take(kVideoPipelineTrackId);
+  ASSERT_EQ(baseline_samples.size(), kSwitchSegments * kSwitchFramesPerSegment);
+  ASSERT_EQ(samples.size(), baseline_samples.size());
+  ExpectRestartedVideo(baseline_samples, baseline.video.front(), 0);
   for (size_t index = 0; index < samples.size(); ++index) {
     SCOPED_TRACE(index);
-    const size_t frame = kSwitchFramesPerSegment + index;
-    const GoldenPacket& expected = audio.video.front().golden.at(frame);
-    EXPECT_EQ(
-        samples.at(index).pts,
-        (penumbra::Timestamp{.value = expected.pts,
-                             .time_base = penumbra::Rational::Of(1, 12800)}));
-    EXPECT_EQ(samples.at(index).data.size(), expected.size);
-    EXPECT_NE(samples.at(index).config_change, nullptr);
+    const auto& expected = baseline_samples.at(index);
+    const auto& sample = samples.at(index);
+    EXPECT_EQ(sample.track_id, expected.track_id);
+    EXPECT_TRUE(std::ranges::equal(sample.data.span(), expected.data.span()));
+    EXPECT_EQ(sample.pts, expected.pts);
+    EXPECT_EQ(sample.dts, expected.dts);
+    EXPECT_EQ(sample.duration, expected.duration);
+    EXPECT_EQ(sample.trim_start, expected.trim_start);
+    EXPECT_EQ(sample.trim_end, expected.trim_end);
+    EXPECT_EQ(sample.key_frame, expected.key_frame);
+    EXPECT_EQ(sample.discontinuity, expected.discontinuity);
+    ASSERT_NE(sample.config_change, nullptr);
+    ASSERT_NE(expected.config_change, nullptr);
+    EXPECT_EQ(sample.config_change->track_id, expected.config_change->track_id);
+    EXPECT_TRUE(SameStreamConfiguration(*sample.config_change,
+                                        *expected.config_change));
+    if (index != 0) {
+      EXPECT_EQ(sample.config_change != samples.at(index - 1).config_change,
+                expected.config_change !=
+                    baseline_samples.at(index - 1).config_change);
+    }
   }
-  EXPECT_EQ(audio.fixture.sink->ended_tracks.size(), 2U);
 }
 
 TEST(AdaptiveSourceRestartTest,
