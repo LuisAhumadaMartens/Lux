@@ -3,13 +3,6 @@ name: Apple C++ probes
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
-    paths:
-      - .github/workflows/apple-cxx-probe.yml
-      - cmake/LuxToolchain.cmake
-      - docs/cpp-features.md
-      - tools/apple/check_cxx_probe.py
-      - tools/apple/test_check_cxx_probe.py
-      - tools/cxx-probe/**
   push:
     branches: [main]
     paths:

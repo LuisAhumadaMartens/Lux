@@ -328,31 +328,52 @@ change.
 
 ## Audio
 
+The canvas path plays canonical PCM from MP4 and QuickTime files. It takes unsigned 8-bit, signed 16-bit,
+signed 32-bit and 32-bit floating-point samples from the demuxer and converts whole interleaved frames to the
+same planar float buffers used by the Web Audio sink. PCM needs an AudioContext and AudioWorklet, even on
+a browser without an AudioDecoder. The MediaSource muxer cannot carry PCM.
+
+The web port reports ALAC as unsupported. Chromium, Firefox and WebKit refused `alac` in
+`AudioDecoder.isConfigSupported` when tested with the 48 kHz stereo ALAC fixture. When another track can play,
+the demuxer skips the unsupported track and logs a warning. A device that requires MediaSource also skips PCM
+when another track can play.
+
 ### The demand protocol
 
 ```text
 worklet                                   main thread (control sequence)
 queue < low watermark ──demand{frames wanted, frames queued, context time}──▶
                                           WebAudioSink reads the AudioRing (records the read time)
-              ◀──samples{interleaved f32, transferred}──                     AudioOutputDriver.Write
+              ◀──interleaved f32 in shared memory or a sample message──      AudioOutputDriver.Write
 ```
 
-- The worklet keeps at most one demand outstanding. Its low watermark is 100 ms and it asks for enough to reach
-  200 ms. Both are constants of the worklet until measurement on devices (#143) says otherwise.
-- The sink can return fewer frames than requested. If the sink writes nothing, the driver posts an empty reply so the
-  worklet can ask again on the next render quantum. The worklet plays silence for missing frames and reports the
-  total underrun frames for the current epoch with each demand. The reference player observes short ring reads.
+- The cross-origin isolated threaded engine uses a `SharedArrayBuffer` for PCM. The producer publishes its write
+  position after copying samples and the worklet publishes its read position after rendering them. Each render quantum
+  reads directly from the ring. A low-watermark message still wakes the engine to refill the ring and report clock data.
+- The worklet keeps at most one demand outstanding. The shared ring refills below 50 ms and targets 100 ms.
+  The `MessagePort` path refills below 100 ms and targets 200 ms to allow for reply delivery.
+- The sink can return fewer frames than requested. An atomic acknowledgement or an empty message completes a demand
+  even when the sink writes no frames, so the worklet can ask again on the next render quantum. It plays silence for
+  missing frames and reports the total underrun frames for the current epoch with each demand. The reference player
+  observes short ring reads.
 - A short or empty ring read is not starvation while the driver still reports pending frames. The audio queued in the
   worklet is output that has not run out, so the player keeps presenting and its clock keeps running until a demand
   finds both the ring and the worklet's queue empty.
-- `Discard` (a seek or flush) empties the worklet's queue and starts a new demand epoch. Samples written for an old
-  epoch are dropped by the worklet.
+- `Discard` (a seek or flush) empties the worklet's queue and starts a new demand epoch. For the shared path the
+  driver invalidates the old ring and sends a new one, so a render in progress cannot consume slots from the new epoch.
 - While paused, the worklet sends no new demands and fills its output with silence. It keeps queued samples and plays
-  them in order on resume. The main thread acknowledges an outstanding demand with an empty reply while paused.
-- The driver tracks queued PCM from demand reports and writes. At end of stream, the reference player waits for the
-  worklet to report an empty queue before emitting the end event.
+  them in order on resume. The main thread acknowledges an outstanding demand while paused without writing PCM.
+- The driver reads queue depth from the shared positions or tracks it from demand reports and writes on the message
+  path. At end of stream the reference player waits for the worklet's queue to drain before emitting the end event.
 - The worklet timestamps each demand at the end of the render quantum, when its reported queue depth applies.
-  The driver copies samples out of module memory before transferring the backing buffer to the worklet.
+  The driver copies samples out of module memory into the shared ring or a transferable buffer.
+
+In headless Chromium on macOS the AAC and Opus clips played without steady-state underruns on either path.
+The shared path held 49.3 ms at each steady-state refill and demand delivery took at most one 2.7 ms render
+quantum as measured by the audio context clock. The 50 ms watermark leaves room for scheduling jitter, with a
+100 ms target that limits the amount of queued audio. The existing message path held 98.7 ms at refill with a
+200 ms target. The browser tests record these depths alongside underruns and count PCM messages to verify which
+transport is active.
 
 ### Latency and the clock
 
@@ -531,7 +552,7 @@ adding up over successive device buffers.
 
 - Encrypted media, HDR, native Picture-in-Picture, AirPlay and the IMA SDK, as ADR-0036 says.
 - Muted autoplay without a user gesture at the port, until #1073 wires the sink's muted state and drain to the element.
-- The `SharedArrayBuffer` audio ring and the engine in a worker (#143).
+- The engine in a worker (#143).
 
 ## Work items
 

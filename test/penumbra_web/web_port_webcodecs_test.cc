@@ -493,6 +493,32 @@ TEST_F(WebCodecsPortTest, ReportsTheDecodingPathOfEachStream) {
   EXPECT_FALSE(vp8->accepts_fragments);
 }
 
+TEST_F(WebCodecsPortTest, RoutesCanonicalPcmToWebAudioAndRefusesAlac) {
+  StreamConfig audio = AacAudio();
+  audio.info.codec = CodecId::kPcm;
+  audio.info.codec_string = "pcm-s16";
+  audio.info.codec_config = {};
+  audio.info.aac_framing = AacFraming::kUnspecified;
+  std::get<AudioInfo>(audio.info.format).sample_format = SampleFormat::kS16;
+  frame_output_->SetSupport(StreamType::kAudio, "pcm-s16",
+                            CodecSupport::kSupported);
+
+  const auto pcm = port_->QueryDecoding(Request(audio));
+  ASSERT_TRUE(pcm.ok());
+  EXPECT_TRUE(pcm->supported);
+  EXPECT_TRUE(pcm->output_modes.texture);
+  EXPECT_FALSE(pcm->output_modes.punch_out);
+  output_->requires_mse = true;
+  EXPECT_FALSE(port_->QueryDecoding(Request(audio))->supported);
+  output_->requires_mse = false;
+
+  audio.info.codec = CodecId::kAlac;
+  audio.info.codec_string = "alac";
+  const auto alac = port_->QueryDecoding(Request(audio));
+  ASSERT_TRUE(alac.ok());
+  EXPECT_FALSE(alac->supported);
+}
+
 StreamConfig Vp9Video(uint32_t id = kVideoTrack) {
   StreamConfig config = Vp8Video(id);
   config.info.codec = CodecId::kVp9;

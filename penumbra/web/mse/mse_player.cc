@@ -773,6 +773,7 @@ class Core final : public MediaSourceClient,
     const uint64_t id = next_operation_++;
     track.operations.push_back({.id = id, .append = false, .segment = {}});
     track.removing = true;
+    end_signalled_ = false;
     driver_->Remove(id, track.id, start, end);
   }
 

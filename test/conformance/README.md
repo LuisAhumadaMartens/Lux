@@ -561,6 +561,15 @@ lux_add_evidence_test(NAME play_through CLIP stamped-h264-aac-mp4
   Use `*` to accept any stamped stream in a segment.
   Where the expectation maps a stream to a rendition, video rendition records in that segment must agree.
   `FRAMES_PER_SEGMENT` gives the number of frames in each segment.
+- `THEME_SEQUENCE` is a comma-separated list of theme identifiers for a `WINDOWED` run: the theme the window
+  starts with, then each theme a [`theme` step](../../docs/architecture/playback-evidence.md#scenario) switches to.
+  The run fails unless the window drew exactly those themes, switched while frames were being presented, kept one
+  port ticket and never sought. After the first switch it also fails on a dropped frame, or on an `emptied`,
+  `loadstart`, `seeking`, `pause`, `ratechange` or `error` event. The `theme_switch` case also requires C1 and C11 and
+  decodes in software so that stamps are readable. Its two-frame allowance applies before the first presented frame.
+  It is registered for optimised single-configuration builds. An unoptimised build spends more than a frame
+  interval loading a theme.
+  Run it with `LUX_RUN_WINDOWED_CONFORMANCE=1 ctest --preset release -R theme_switch`.
 - `DISPLAY_SIZE` passes the headless viewport dimensions to `lux-cli --display-size`.
 - `CLOCK_RATE_MILLIONTHS` gives C13 the expected playback rate for a fixed-rate run. The half-speed and
   double-speed scenarios set the rate before play. C13 checks the running clock reports that rate and measures
@@ -582,6 +591,13 @@ The [switch scenario](scenarios/switch-at-every-boundary-ladder.json) cycles thr
 three qualities of the stamped DASH and separate-audio HLS ladders while each segment plays. The
 `switch_every_segment` tests require C0, C1, C2, C5, C11 and C14. Playback must reach the end with all
 300 frames presented and zero drops. Each stamp must match the expected stream for its 60-frame segment.
+The three cases run once each. When a pull request changes the switch scenario, fixture catalogue,
+fixture generator or playback harness, the Linux desktop job saves the player output, evidence logs
+and checker reports in the `adaptive-switch-evidence` artefact.
+On macOS the evidence harness starts the player with `taskpolicy -a -l 0 -t 0`, the same resource
+policy used for the desktop A/V capture. A background worker can otherwise delay the headless video
+poll while the media clock advances. Frames that miss their presentation window appear as late drops.
+Fixture generation, the loopback server and the checker keep their caller's scheduling policy.
 Both HLS containers use the same scenario and share an AAC audio rendition, so the player can restart
 the video track independently. The separate-audio fMP4 ladder uses Constrained Baseline and High at
 320 by 180 for renditions 0 and 1, and High at 640 by 360 for rendition 2. The 0-to-1 transitions

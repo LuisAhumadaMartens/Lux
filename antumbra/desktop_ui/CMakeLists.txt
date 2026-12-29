@@ -1,4 +1,4 @@
-find_package(SDL3 CONFIG REQUIRED)
+find_package(SDL3 3.4 CONFIG REQUIRED)
 find_package(Freetype REQUIRED)
 find_package(harfbuzz CONFIG REQUIRED)
 find_package(PkgConfig REQUIRED)

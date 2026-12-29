@@ -451,9 +451,12 @@ test("leaves the page's root tokens in charge with page-tokens", { skip }, async
       const kept = read();
       element.removeAttribute("page-tokens");
       const themed = read();
-      return { kept, themed: themed === kept };
+      element.setAttribute("page-tokens", "");
+      const restored = read();
+      element.removeAttribute("page-tokens");
+      return { kept, themed: themed !== kept, restored, reused: read() === themed };
     });
-    assert.deepEqual(accent, { kept: "rgb(4, 5, 6)", themed: false });
+    assert.deepEqual(accent, { kept: "rgb(4, 5, 6)", themed: true, restored: "rgb(4, 5, 6)", reused: true });
   });
 });
 
@@ -659,6 +662,42 @@ test("leaves interface text alone for a theme with no bundled font", { skip }, a
   });
 });
 
+test("recreates a cached token sheet when the element moves to another document", { skip }, async () => {
+  await withPlayer({}, async (tab) => {
+    const seen = await tab.evaluate(async () => {
+      const { element, player } = globalThis.fixture;
+      const { LuxUiThemeSection } = await import("/web/lux_ui.mjs");
+      const ui = player.ui;
+      const section = ui.section.bind(ui);
+      ui.section = (name) => name === "theme_tokens"
+        ? { tokens: { "probe.adoption": { type: "number", value: 17 } } } : section(name);
+      ui.dispatchEvent(new CustomEvent("frame", {
+        detail: { changed: 1 << LuxUiThemeSection.THEME_TOKENS },
+      }));
+
+      const parent = element.parentNode;
+      const frame = document.createElement("iframe");
+      parent.append(frame);
+      const read = () => {
+        const view = element.ownerDocument.defaultView;
+        return {
+          owner: element.shadowRoot.adoptedStyleSheets[1] instanceof view.CSSStyleSheet,
+          value: view.getComputedStyle(element).getPropertyValue("--lux-probe-adoption").trim(),
+        };
+      };
+      const before = read();
+      frame.contentDocument.body.append(element);
+      const inside = read();
+      parent.append(element);
+      const after = read();
+      frame.remove();
+      ui.section = section;
+      return [before, inside, after];
+    });
+    assert.deepEqual(seen, Array(3).fill({ owner: true, value: "17" }));
+  });
+});
+
 const frames = [
   {
     name: "desktop", size: { width: 640, height: 360 }, density: "desktop", settings: {},
@@ -851,6 +890,63 @@ test("follows a live theme switch while idle without rebuilding the controls", {
         play: element.shadowRoot.querySelector('[data-control="play_pause"]') === globalThis.kept.play,
       };
     }), { ui: true, play: true });
+  });
+});
+
+test("replaces theme declarations without interpreting values as CSS declarations", { skip }, async () => {
+  await withPlayer({ path: "/strict" }, async (tab) => {
+    const frames = await tab.evaluate(async () => {
+      const { element, player } = globalThis.fixture;
+      const { LuxUiThemeSection } = await import("/web/lux_ui.mjs");
+      const ui = player.ui;
+      const section = ui.section.bind(ui);
+      const frame = { changed: 1 << LuxUiThemeSection.THEME_TOKENS };
+      const replaceSync = CSSStyleSheet.prototype.replaceSync;
+      let batchWrites = 0;
+      CSSStyleSheet.prototype.replaceSync = function (text) {
+        batchWrites += 1;
+        replaceSync.call(this, text);
+      };
+      const apply = (tokens) => {
+        batchWrites = 0;
+        ui.section = (name) => (name === "theme_tokens" ? { tokens } : section(name));
+        ui.dispatchEvent(new CustomEvent("frame", { detail: frame }));
+        const style = getComputedStyle(element);
+        return {
+          old: style.getPropertyValue("--lux-probe-old").trim(),
+          current: style.getPropertyValue("--lux-probe-current").trim(),
+          fallback: style.getPropertyValue("--lux-probe-fallback").trim(),
+          opacity: style.opacity,
+          batchWrites,
+        };
+      };
+      const frames = [
+        apply({ "probe.old": { type: "number", value: 1 } }),
+        apply({
+          "probe.old": { type: "number", value: "2; opacity: 0" },
+          "probe.current": { type: "number", value: 3 },
+          "probe.fallback": { type: "number", value: 5 },
+        }),
+        apply({ "probe.current": { type: "number", value: 4 } }),
+        apply({ "probe.old": { type: "number", value: 1 } }),
+        apply({ "probe.current": { type: "number", value: 6 } }),
+        apply({ "probe.old": { type: "number", value: 1 } }),
+        apply({ "probe.current": { type: "number", value: 4 } }),
+      ];
+      ui.section = section;
+      CSSStyleSheet.prototype.replaceSync = replaceSync;
+      return frames;
+    });
+    assert.deepEqual(frames, [
+      { old: "1", current: "", fallback: "", opacity: "1", batchWrites: 1 },
+      { old: "", current: "3", fallback: "5", opacity: "1", batchWrites: 0 },
+      { old: "", current: "4", fallback: "", opacity: "1", batchWrites: 1 },
+      { old: "1", current: "", fallback: "", opacity: "1", batchWrites: 0 },
+      { old: "", current: "6", fallback: "", opacity: "1", batchWrites: 1 },
+      { old: "1", current: "", fallback: "", opacity: "1", batchWrites: 0 },
+      { old: "", current: "4", fallback: "", opacity: "1", batchWrites: 1 },
+    ]);
+    assert.deepEqual(await tab.evaluate(() => globalThis.violations), []);
   });
 });
 

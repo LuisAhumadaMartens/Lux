@@ -1,13 +1,16 @@
 import json
 import pathlib
+import re
 import shutil
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import sample_app
+import tv_icons
 
 ROOT = sample_app.ROOT
 
@@ -137,8 +140,87 @@ class PrepareTest(unittest.TestCase):
             self.assertTrue(json.loads((output / "settings.json").read_text("utf-8")))
             self.assertTrue((output / "LuxIcons.xcassets/Contents.json").is_file())
             self.assertTrue((output / "icon_tokens.json").is_file())
+            self.assertTrue((output / "TVIcons.xcassets" /
+                             f"{tv_icons.BRAND_ASSETS}.brandassets/Contents.json").is_file())
             self.assertTrue((output / "Fixtures/master.m3u8").is_file())
             self.assertFalse((output / "Fixtures/generate.sh").exists())
+
+
+SVG = "{http://www.w3.org/2000/svg}"
+
+
+def read_json(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def shapes(element):
+    return [polygon.attrib for polygon in element.iter(f"{SVG}polygon")]
+
+
+class TvIconsTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.output = pathlib.Path(temporary.name)
+        tv_icons.main(["--output", str(self.output)])
+        self.brand = self.output / f"{tv_icons.BRAND_ASSETS}.brandassets"
+        self.assets = read_json(self.brand / "Contents.json")["assets"]
+        self.mark = shapes(xml.etree.ElementTree.parse(ROOT / tv_icons.MARK).getroot())
+
+    def artwork(self, image_set, size):
+        images = read_json(image_set / "Contents.json")["images"]
+        self.assertEqual(images, [{"filename": "image.svg", "idiom": "tv"}])
+        svg = xml.etree.ElementTree.parse(image_set / "image.svg").getroot()
+        width, height = size.split("x")
+        self.assertEqual((svg.get("width"), svg.get("height"), svg.get("viewBox")),
+                         (width, height, f"0 0 {width} {height}"))
+        return svg
+
+    def assert_plate(self, svg):
+        self.assertEqual(svg[0].tag, f"{SVG}rect")
+        self.assertEqual((svg[0].get("width"), svg[0].get("height"), svg[0].get("fill")),
+                         (svg.get("width"), svg.get("height"), tv_icons.PLATE))
+
+    def test_the_catalogue_holds_both_icon_sizes_and_top_shelf_images(self):
+        self.assertEqual(
+            [(asset["role"], asset["size"]) for asset in self.assets],
+            [("primary-app-icon", "400x240"), ("primary-app-icon", "1280x768"),
+             ("top-shelf-image", "1920x720"), ("top-shelf-image-wide", "2320x720")])
+        for contents in self.output.rglob("Contents.json"):
+            self.assertEqual(read_json(contents)["info"], tv_icons.INFO)
+
+    def test_each_icon_keeps_the_mark_in_front_of_an_opaque_backplate(self):
+        for asset in self.assets[:2]:
+            stack = self.brand / asset["filename"]
+            layers = [layer["filename"]
+                      for layer in read_json(stack / "Contents.json")["layers"]]
+            self.assertEqual(layers, ["Foreground.imagestacklayer",
+                                      "Background.imagestacklayer"])
+            front, back = (self.artwork(stack / layer / "Content.imageset", asset["size"])
+                           for layer in layers)
+            self.assertEqual(shapes(front), self.mark)
+            self.assertFalse(list(front.iter(f"{SVG}rect")))
+            self.assert_plate(back)
+            self.assertFalse(shapes(back))
+
+    def test_each_top_shelf_image_is_the_mark_on_an_opaque_backplate(self):
+        for asset in self.assets[2:]:
+            svg = self.artwork(self.brand / asset["filename"], asset["size"])
+            self.assert_plate(svg)
+            self.assertEqual(shapes(svg), self.mark)
+
+    def test_the_sample_app_compiles_the_catalogue_for_apple_tv_only(self):
+        project = (ROOT / sample_app.APP / "LuxSample.xcodeproj/project.pbxproj").read_text(
+            encoding="utf-8")
+        self.assertIn('"ASSETCATALOG_COMPILER_APPICON_NAME[sdk=appletv*]" = '
+                      f'"{tv_icons.BRAND_ASSETS}";', project)
+        reference = re.search(r"(\w+) = \{ isa = PBXFileReference;[^}]*path = TVIcons\.xcassets;",
+                              project)
+        build_file = re.search(r"(\w+) = \{ isa = PBXBuildFile; fileRef = "
+                               rf"{reference.group(1)}; platformFilters = \(tvos, \); \}};", project)
+        resources = re.findall(r"isa = PBXResourcesBuildPhase; files = \(([^)]*)\)", project)
+        self.assertEqual(
+            sum(build_file.group(1) in files.split(", ") for files in resources), 1)
 
 
 class FixtureTest(unittest.TestCase):
