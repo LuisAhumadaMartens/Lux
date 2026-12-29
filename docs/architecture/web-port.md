@@ -225,6 +225,7 @@ posts.
   Chrome for Testing at `/opt/google/chrome` on its dedicated runner so Ubuntu's existing Chrome profile
   lets Chrome start with its sandbox enabled. ChromeDriver forwards startup diagnostics to the job log.
   Stock Firefox loads the runner's FFmpeg codec library and plays audio through a virtual PulseAudio sink.
+  Each Firefox fixture opens a fresh WebDriver session to isolate decoder and audio state.
   Safari has no Playwright trace, so a failing case writes a screenshot to
   `LUX_MSE_TRACE_DIR` as `safari-<fixture>.png` and a summary of the player state as `safari-<fixture>.json`.
   The page source (cut to 64 KiB), the page errors and the player state go to the test log as printable ASCII,
