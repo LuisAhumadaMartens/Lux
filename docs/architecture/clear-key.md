@@ -68,6 +68,18 @@ or 5006 `DrmLicenseRequestFailed`. A licence that lacks the requested key fails 
 and a stream naming more than 256 key IDs with `kDrmConfigurationUnsupported`. Only the first failure is reported.
 Keys set in `drm.clearkey.keys` take precedence, so no request is made when that setting holds keys.
 
+## Diagnostics and crash reports
+
+Keys stay out of what the player reports, whether they come from the setting or from a licence reply. That covers the
+log and trace sinks, the engine log, the trace buffer, playback evidence, the port's output on standard error, media
+errors, warnings, DRM events and the errors that refused settings return. Errors name a refused key by its position in
+the list, never by its value.
+
+Lux has no crash-reporting integration: it installs no crash handler and sends no report anywhere. What a host can
+attach to its own report is what the player hands it, listed above. This does not reach the host's memory. The settings
+store holds the text of `drm.clearkey.keys` while the player lives, so a crash reporter that captures process memory can
+capture those keys. Use a licence server, not the setting, wherever that matters.
+
 ## Tests
 
 - `test/umbra/drm/clear_key_test.cc` checks the formats, the session lifecycle and the counter, pattern and IV rules
@@ -84,6 +96,10 @@ Keys set in `drm.clearkey.keys` take precedence, so no request is made when that
 - `test/penumbra_desktop/clear_key_decryption_test.cc` decrypts the `cenc_video.mp4`, `cbcs_video.mp4` and
   `cbcs_audio.m4a` fixtures with the fixture key. The `cenc` and `cbcs` videos come from the same source, so their
   decrypted samples must match byte for byte, including the clear lead of the `cbcs` file.
+- `test/penumbra_desktop/clear_key_redaction_test.cc` plays the `cenc` and `cbcs` videos in the desktop player, with
+  the key in the setting and then from a licence server on the loopback interface, and checks that both decode to the
+  same frames. It searches everything the player reported for the key as raw bytes, hexadecimal and base64, including
+  after refused settings and refused licence replies. It is built when the patent-covered FFmpeg decoders are.
 
 ## Not yet done
 
