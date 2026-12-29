@@ -328,6 +328,16 @@ change.
 
 ## Audio
 
+The canvas path plays canonical PCM from MP4 and QuickTime files. It takes unsigned 8-bit, signed 16-bit,
+signed 32-bit and 32-bit floating-point samples from the demuxer and converts whole interleaved frames to the
+same planar float buffers used by the Web Audio sink. PCM needs an AudioContext and AudioWorklet, even on
+a browser without an AudioDecoder. The MediaSource muxer cannot carry PCM.
+
+The web port reports ALAC as unsupported. Chromium, Firefox and WebKit refused `alac` in
+`AudioDecoder.isConfigSupported` when tested with the 48 kHz stereo ALAC fixture. When another track can play,
+the demuxer skips the unsupported track and logs a warning. A device that requires MediaSource also skips PCM
+when another track can play.
+
 ### The demand protocol
 
 ```text
