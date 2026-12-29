@@ -8,9 +8,10 @@ import unittest
 import yaml
 
 from require_android_jobs import ALWAYS_JOBS as ANDROID_ALWAYS_JOBS, ANDROID_JOBS, EMULATOR_JOBS
-from require_apple_jobs import ALWAYS_JOBS, MACOS_JOBS
+from require_apple_jobs import GATED_JOBS
 from require_ci_jobs import (FOUNDATION_JOBS, FULL_JOBS, FULL_PATH_JOBS, PATH_JOBS,
-                             REDUCED_PULL_REQUEST_JOBS, SCHEDULED_PATH_JOBS)
+                             NIGHTLY_PATH_JOBS, REDUCED_PULL_REQUEST_JOBS,
+                             SCHEDULED_PATH_JOBS)
 
 
 WORKFLOWS = pathlib.Path(__file__).resolve().parents[2] / ".github/workflows"
@@ -77,6 +78,46 @@ class WorkflowTest(unittest.TestCase):
         self.assertLess(check, upload)
         self.assertEqual(steps[upload]["with"]["path"], "${{ runner.temp }}/reports")
 
+    def test_desktop_theme_animation_budget_uses_scheduled_macos_release_reports(self):
+        steps = self.workflow["jobs"]["build"]["steps"]
+        names = [step.get("name") for step in steps]
+        check = names.index("Check the desktop theme animation budget")
+        upload = names.index("Upload reports")
+        build = names.index("Build release")
+        self.assertEqual(steps[build]["id"], "desktop_release")
+        self.assertLess(build, check)
+        self.assertLess(check, upload)
+        self.assertEqual(steps[check]["if"],
+                         "${{ !cancelled() && steps.desktop_release.outcome == 'success' && "
+                         "matrix.id == 'macos-xcode' && "
+                         "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}")
+        self.assertEqual(steps[check]["shell"], "bash")
+        self.assertNotIn("continue-on-error", steps[check])
+        self.assertIn("check-benchmark bench-theme-animation-morph", steps[check]["run"])
+        self.assertIn('--output "$RUNNER_TEMP/reports/theme-animation-budget.json"', steps[check]["run"])
+        self.assertEqual(steps[upload]["if"], "always()")
+        self.assertEqual(steps[upload]["with"]["path"], "${{ runner.temp }}/reports")
+
+    def test_desktop_theme_activation_checks_all_three_budgets_and_keeps_reports(self):
+        steps = self.workflow["jobs"]["build"]["steps"]
+        names = [step.get("name") for step in steps]
+        index = names.index("Check the desktop theme activation budgets")
+        step = steps[index]
+        self.assertLess(names.index("Build release"), index)
+        self.assertLess(index, names.index("Upload reports"))
+        self.assertEqual(step["if"],
+                         "${{ !cancelled() && steps.desktop_release.outcome == 'success' && "
+                         "matrix.id == 'macos-xcode' && "
+                         "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}")
+        self.assertEqual(step["shell"], "bash")
+        self.assertNotIn("continue-on-error", step)
+        self.assertIn('for theme in classic inline edge; do', step["run"])
+        self.assertIn('check-benchmark "bench-theme-activation-$theme"', step["run"])
+        self.assertIn('--build-dir build/release', step["run"])
+        self.assertIn('--output "$RUNNER_TEMP/reports/theme-activation-$theme-budget.json"', step["run"])
+        self.assertIn('|| status=1', step["run"])
+        self.assertIn('exit "$status"', step["run"])
+
     def test_pull_requests_restore_caches_and_only_main_pushes_save_them(self):
         saver = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
         saves = 0
@@ -128,7 +169,10 @@ class WorkflowTest(unittest.TestCase):
         conditions = dict.fromkeys(FOUNDATION_JOBS)
         conditions.update(dict.fromkeys(FULL_JOBS, full))
         for flags, prefix in ((PATH_JOBS, ""), (FULL_PATH_JOBS, full + " && "),
-                              (SCHEDULED_PATH_JOBS, "github.event_name != 'pull_request' && ")):
+                              (SCHEDULED_PATH_JOBS, "github.event_name != 'pull_request' && "),
+                              (NIGHTLY_PATH_JOBS,
+                               "(github.event_name == 'schedule' || "
+                               "github.event_name == 'workflow_dispatch') && ")):
             for flag, names in flags.items():
                 self.assertEqual(jobs["changes"]["outputs"][flag],
                                  f"${{{{ steps.classify.outputs.{flag} }}}}")
@@ -140,7 +184,10 @@ class WorkflowTest(unittest.TestCase):
         pressure = "needs.changes.outputs.desktop_pressure == 'true'"
         self.assertEqual(jobs["changes"]["outputs"]["desktop_pressure"],
                          "${{ steps.classify.outputs.desktop_pressure }}")
-        conditions["windows"] = f"({conditions['windows']}) ||\n{pressure}\n"
+        self.assertEqual(jobs["changes"]["outputs"]["windows_freetype"],
+                         "${{ steps.classify.outputs.windows_freetype }}")
+        freetype = "needs.changes.outputs.windows_freetype == 'true'"
+        conditions["windows"] = f"({conditions['windows']}) ||\n{pressure} ||\n{freetype}\n"
         for flag, names in REDUCED_PULL_REQUEST_JOBS.items():
             self.assertEqual(jobs["changes"]["outputs"][flag],
                              f"${{{{ steps.classify.outputs.{flag} }}}}")
@@ -377,15 +424,52 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("matrix.rate", upload["with"]["name"])
         self.assertIn("${{ runner.temp }}/av-sync/rate", upload["with"]["path"].splitlines())
 
-    def test_evidence_playback_is_schedule_and_dispatch_only(self):
-        steps = self.workflow["jobs"]["build"]["steps"]
+    def test_scheduled_playback_checks_have_a_separate_focused_build(self):
+        jobs = self.workflow["jobs"]
+        playback = jobs["scheduled-playback"]
+        full_build = jobs["build"]
+        self.assertEqual(playback["needs"], "changes")
+        platforms = playback["strategy"]["matrix"]["include"]
+        self.assertEqual([entry["id"] for entry in platforms], ["linux-gcc", "macos-xcode"])
+        full_platforms = {
+            entry["id"]: {key: value for key, value in entry.items() if key != "coverage"}
+            for entry in full_build["strategy"]["matrix"]["include"]}
+        for entry in platforms:
+            self.assertEqual(entry, full_platforms[entry["id"]])
+        steps = playback["steps"]
+        names = [step.get("name") for step in steps]
+        build_index = names.index("Build playback tools")
+        build = steps[build_index]
+        self.assertEqual(build["id"], "playback-build")
+        install = names.index("Install FFmpeg")
+        configure = names.index("Configure playback tests")
+        self.assertLess(install, configure)
+        self.assertLess(configure, build_index)
+        self.assertIn("sudo apt-get install -y --no-install-recommends ffmpeg", steps[install]["run"])
+        self.assertIn("brew install ffmpeg", steps[install]["run"])
+        self.assertEqual(steps[configure]["run"], "cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON")
+        self.assertIn("targets=(lux-cli)", build["run"])
+        self.assertIn("targets+=(desktop_ui_golden_test)", build["run"])
+        self.assertIn('cmake --build --preset debug --target "${targets[@]}"', build["run"])
+        full_build_names = {step.get("name") for step in full_build["steps"]}
+        self.assertTrue({"Build debug", "Test debug", "Build release", "Test release"} <= full_build_names)
+        self.assertTrue({"Build debug", "Test debug", "Build release", "Test release"}.isdisjoint(names))
+        condition = "!cancelled() && steps.playback-build.outcome == 'success'"
+        for name, matrix_condition in (
+                ("Check playback evidence", ""),
+                ("Play FFmpeg multicast MPEG-TS", ""),
+                ("Play full DASH VOD and live period vectors", " && matrix.id == 'linux-gcc'")):
+            with self.subTest(step=name):
+                index = names.index(name)
+                self.assertLess(build_index, index)
+                self.assertNotIn(name, full_build_names)
+                self.assertEqual(steps[index]["if"], f"${{{{ {condition}{matrix_condition} }}}}")
+                self.assertFalse(steps[index].get("continue-on-error", False))
+
+    def test_evidence_playback_checks_required_results(self):
+        steps = self.workflow["jobs"]["scheduled-playback"]["steps"]
         evidence = next(step for step in steps if step["name"] == "Check playback evidence")
-        self.assertEqual(
-            evidence["if"],
-            "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')"
-            " && matrix.id != 'linux-clang'")
         self.assertEqual(evidence["env"]["LUX_ASSET_OFFLINE"], "1")
-        self.assertIn("cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON", evidence["run"])
         commands = evidence["run"].replace("\\\n", " ")
         ctest = next(
             shlex.split(line) for line in commands.splitlines()
@@ -411,29 +495,39 @@ class WorkflowTest(unittest.TestCase):
             "stamped-audio-languages-dash.select_audio",
         ):
             self.assertIn(f"conformance.evidence.{name}", required_results.split())
-        summary = next(step for step in steps if step["name"] == "Summarize")
-        self.assertEqual(summary["if"], "always()")
+        collect = next(step for step in steps if step["name"] == "Collect playback evidence")
+        self.assertEqual(collect["if"], "always()")
         self.assertIn(
             'cp -R build/debug/test/conformance/evidence-runs "$RUNNER_TEMP/reports/"',
-            summary["run"])
+            collect["run"])
         upload = next(step for step in steps if step["name"] == "Upload reports")
         self.assertEqual(upload["if"], "always()")
+        self.assertEqual(upload["with"]["name"], "playback-reports-${{ matrix.id }}")
         self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/reports")
 
-    def test_ffmpeg_multicast_playback_must_run_where_ffmpeg_is_installed(self):
-        steps = self.workflow["jobs"]["build"]["steps"]
-        names = [step.get("name") for step in steps]
-        installed = names.index("Check playback evidence")
-        played = names.index("Play FFmpeg multicast MPEG-TS")
-        self.assertLess(installed, played)
-        self.assertEqual(steps[played]["if"], steps[installed]["if"])
-        self.assertEqual(steps[played]["env"]["LUX_RUN_FFMPEG_MULTICAST"], "1")
-        self.assertIn("sudo ip route add 239.255.42.0/24 dev lo src 127.0.0.1\n", steps[played]["run"])
-        self.assertIn("sudo route -n add -net 239.255.42.0/24 -interface lo0\n", steps[played]["run"])
+    def test_switch_replays_require_all_three_results_and_upload_the_evidence(self):
+        jobs = self.workflow["jobs"]
+        self.assertEqual(jobs["changes"]["outputs"]["switch_replay"], "${{ steps.classify.outputs.switch_replay }}")
+        steps = {step["name"]: step for step in jobs["gcc-pull-request"]["steps"]}
+        replay = steps["Replay the generated adaptive switches"]
+        self.assertIn("needs.changes.outputs.switch_replay == 'true'", replay["if"])
+        for clip in ("stamped-ladder-dash", "stamped-ladder-separate-hls-ts", "stamped-ladder-separate-hls-fmp4"):
+            self.assertIn(f"conformance.evidence.{clip}.switch_every_segment", replay["run"].split())
+        upload = steps["Upload switch replay evidence"]
+        self.assertIn("always()", upload["if"])
+        self.assertEqual(upload["with"]["path"], "src/build/debug/test/conformance/evidence-runs/")
+        self.assertEqual(upload["with"]["if-no-files-found"], "error")
+
+    def test_ffmpeg_multicast_playback_sets_the_route_and_checks_results(self):
+        steps = self.workflow["jobs"]["scheduled-playback"]["steps"]
+        playback = next(step for step in steps if step["name"] == "Play FFmpeg multicast MPEG-TS")
+        self.assertEqual(playback["env"]["LUX_RUN_FFMPEG_MULTICAST"], "1")
+        self.assertIn("sudo ip route add 239.255.42.0/24 dev lo src 127.0.0.1\n", playback["run"])
+        self.assertIn("sudo route -n add -net 239.255.42.0/24 -interface lo0\n", playback["run"])
         self.assertIn(r"ctest --preset debug -R '^lux_cli_udp_ffmpeg_multicast$' --no-tests=error",
-                      steps[played]["run"])
+                      playback["run"])
         self.assertIn('check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/ffmpeg-multicast.xml"',
-                      steps[played]["run"])
+                      playback["run"])
 
     def test_only_the_pinned_clang_build_is_instrumented_for_coverage(self):
         build = self.workflow["jobs"]["build"]
@@ -511,6 +605,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(set(workflow["on"]), {"schedule", "workflow_dispatch"})
         availability = workflow["jobs"]["availability"]
         playback = workflow["jobs"]["playback"]
+        self.assertEqual({job["runs-on"] for job in workflow["jobs"].values()}, {"ubuntu-26.04"})
         self.assertNotIn("needs", playback)
         self.assertNotIn("continue-on-error", availability)
         report = next(step for step in availability["steps"] if step["name"] == "Report availability")
@@ -811,7 +906,8 @@ class WorkflowTest(unittest.TestCase):
         configure = commands.index("cmake --preset windows-debug")
         self.assertLess(install, configure)
         full = "needs.changes.outputs.full_ci == 'true'"
-        self.assertEqual(steps[install]["if"], full)
+        self.assertEqual(steps[install]["if"], f"{full} || needs.changes.outputs.windows_freetype == 'true'")
+        self.assertEqual(steps[configure]["if"], f"{full} || needs.changes.outputs.desktop_pressure == 'true'")
         self.assertEqual(
             [step["run"] for step in steps
              if step.get("if") == full and step.get("run", "").startswith(
@@ -824,7 +920,8 @@ class WorkflowTest(unittest.TestCase):
              '"$RUNNER_TEMP/reports/junit/release.xml"'])
         pressure = next(step for step in steps
                         if step["name"] == "Build and test the desktop pressure reader")
-        self.assertEqual(pressure["if"], "needs.changes.outputs.full_ci == 'false'")
+        self.assertEqual(pressure["if"], "needs.changes.outputs.full_ci == 'false' && "
+                         "needs.changes.outputs.desktop_pressure == 'true'")
         self.assertIn("--target desktop_pressure_reader_test", pressure["run"])
         self.assertIn("ctest --preset windows-debug -R", pressure["run"])
         linux_pressure = next(step for step in jobs["gcc-pull-request"]["steps"]
@@ -923,10 +1020,20 @@ class WorkflowTest(unittest.TestCase):
                          "${{ !cancelled() && env.WASM_CONFORMANCE == 'true' && "
                          "steps.wasm_build.outcome == 'success' }}")
         names = list(steps)
+        api_replay = "Replay the web SDK API conformance traces in Node.js"
+        self.assertLess(names.index("Build current WASM release bundles"), names.index(api_replay))
+        self.assertNotIn("if", steps[api_replay])
+        self.assertEqual(steps[api_replay]["working-directory"], "src")
+        self.assertIn("--target lux_web_conformance_bindings", steps[api_replay]["run"])
+        self.assertIn("ctest --preset wasm-release -R '^web_api_conformance_wasm_test$' --no-tests=error",
+                      steps[api_replay]["run"])
+        self.assertIn("for preset in wasm-release wasm-threaded;", steps[api_replay]["run"])
+        self.assertIn("grep -n 'lux_conformance_driver_'", steps[api_replay]["run"])
         self.assertLess(names.index("Publish WASM startup report"), names.index(conformance))
         self.assertLess(names.index("Publish WASM size report"), names.index(conformance))
         sdk_steps = (
             "Install the locked TypeScript compiler",
+            "Check the typed SDK declarations",
             "Pack and test the installed web SDK",
             "Upload the tested web SDK tarball",
             conformance,
@@ -934,6 +1041,10 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(list(map(names.index, sdk_steps)), sorted(map(names.index, sdk_steps)))
         for name in sdk_steps[:-1]:
             self.assertNotIn("if", steps[name])
+        type_check = "Check the typed SDK declarations"
+        self.assertLess(names.index(type_check), names.index("Build current WASM release bundles"))
+        self.assertEqual(steps[type_check]["working-directory"], "src/tools/web/types")
+        self.assertEqual(steps[type_check]["run"], "node --test check.test.mjs")
         pack = steps["Pack and test the installed web SDK"]["run"]
         size_check = 'python3 tools/perf/budgets.py check-artifact-size size-web-npm-tarball "$tarball"'
         self.assertIn(size_check, pack)
@@ -948,6 +1059,12 @@ class WorkflowTest(unittest.TestCase):
                          "(env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.ambient_fill == 'true') }}")
         self.assertEqual(steps[ambient]["env"]["LUX_AMBIENT_CADENCE"],
                          "${{ github.event_name != 'pull_request' && '1' || '' }}")
+        themed_player = steps["Test the themed player element on the built engine in headless Chromium"]
+        self.assertEqual(themed_player["env"]["LUX_THEME_SWITCH_STRICT"],
+                         "${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') "
+                         "&& '1' || '' }}")
+        self.assertEqual(themed_player["env"]["LUX_TEST_WASM_BINDINGS"], "1")
+        self.assertNotIn("continue-on-error", themed_player)
         animation = "Test theme animations in Chromium and WebKit"
         self.assertEqual(steps[animation]["env"]["LUX_THEME_ANIMATION_CADENCE"],
                          "${{ github.event_name != 'pull_request' && '1' || '' }}")
@@ -955,9 +1072,17 @@ class WorkflowTest(unittest.TestCase):
                          "${{ !cancelled() && steps.browser_cadence.outcome == 'success' && "
                          "steps.wasm_build.outcome == 'success' && "
                          "(env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.theme_animation == 'true') }}")
+        upload = "Upload the web port conformance report"
         for name in names[names.index(conformance) + 1:]:
-            if name not in (ambient, animation):
+            if name not in (ambient, animation, upload):
                 self.assertEqual(steps[name]["if"], "env.WASM_CONFORMANCE == 'true'")
+
+        kit = "Run the port conformance kit against the web port in headless Chromium"
+        self.assertEqual(names[-3:], ["Build the web port conformance kit", kit, upload])
+        self.assertEqual(steps[kit]["env"]["LUX_TEST_WASM_PORT_CONFORMANCE"], "1")
+        self.assertEqual(steps[upload]["if"],
+                         "${{ !cancelled() && (steps.web_port_conformance.outcome == 'success' || "
+                         "steps.web_port_conformance.outcome == 'failure') }}")
 
     def test_web_av_sync_is_enforced_on_web_port_changes_without_full_ci(self):
         steps = {step["name"]: step for step in self.workflow["jobs"]["wasm"]["steps"]}
@@ -972,11 +1097,15 @@ class WorkflowTest(unittest.TestCase):
                          "needs.changes.outputs.wasm == 'true' }}")
         self.assertNotIn("continue-on-error", step)
         self.assertEqual(step["env"], {"LUX_TEST_WASM_BINDINGS": "1",
+                                       "LUX_AUDIO_WASM_PARITY": "1",
                                        "LUX_AV_SYNC_REPORT": "${{ runner.temp }}/web-av-sync.json"})
         script = "tools/site/scripts/player-element-engine.browser.test.mjs"
         source = (WORKFLOWS.parents[1] / script).read_text(encoding="utf-8")
         pattern = re.search(r'--test-name-pattern="([^"]+)"', step["run"]).group(1)
-        self.assertEqual(len(re.findall(rf'^test\("[^"]*{re.escape(pattern)}', source, re.MULTILINE)), 1)
+        self.assertEqual(pattern.split("|"), ["without an audio underrun", "keeps its pitch",
+                                              "passes the A/V sync analyser"])
+        for case in pattern.split("|"):
+            self.assertEqual(source.count(case), 1)
         self.assertIn("process.env.LUX_AV_SYNC_REPORT", source)
         self.assertIn('if [[ ! -s "$LUX_AV_SYNC_REPORT" ]]; then', step["run"])
         self.assertIn("exit 1", step["run"])
@@ -1060,29 +1189,41 @@ class AppleWorkflowTest(unittest.TestCase):
             "github.event_name == 'push' && github.ref == 'refs/heads/main' "
             "&& steps.cache.outputs.cache-hit != 'true'")
 
-    def test_gate_selects_macos_jobs_for_main_label_and_apple_paths(self):
+    def test_gate_uses_the_tier_classifier(self):
         gate = self.workflow["jobs"]["gate"]
         self.assertEqual(gate["runs-on"], "ubuntu-26.04")
-        self.assertEqual(
-            gate["outputs"]["run"],
-            "${{ github.event_name != 'pull_request' || "
-            "(github.base_ref == 'main' || contains(github.event.pull_request.labels.*.name, 'full-ci')) || "
-            "steps.classify.outputs.apple == 'true' }}")
+        self.assertEqual(gate["outputs"]["run"], "${{ steps.classify.outputs.run }}")
         classify = next(step for step in gate["steps"] if step.get("id") == "classify")
         self.assertEqual(classify["run"],
                          'python3 tools/ci/classify_apple.py >> "$GITHUB_OUTPUT"')
-        self.assertEqual(classify["env"]["EVENT"], "${{ github.event_name }}")
+        self.assertEqual(classify["env"], {
+            "EVENT": "${{ github.event_name }}",
+            "BASE_REF": "${{ github.base_ref }}",
+            "PR_LABELS": "${{ toJSON(github.event.pull_request.labels.*.name) }}",
+        })
         checkout = gate["steps"][0]
-        self.assertEqual(checkout["with"]["fetch-depth"], "0")
+        self.assertEqual(checkout["with"]["sparse-checkout"], "tools/ci/classify_apple.py")
+        self.assertEqual(checkout["with"]["sparse-checkout-cone-mode"], "false")
 
-    def test_macos_jobs_wait_for_the_gate(self):
+    def test_packaging_jobs_wait_for_the_gate(self):
         jobs = self.workflow["jobs"]
-        for name in ("apple-xcframework", "simulator", "port-tests"):
+        for name in GATED_JOBS:
             with self.subTest(job=name):
-                self.assertEqual(jobs[name]["runs-on"], "macos-26")
+                runner = "ubuntu-26.04" if name == "simulator-matrix" else "macos-26"
+                self.assertEqual(jobs[name]["runs-on"], runner)
                 self.assertEqual(jobs[name]["if"], "needs.gate.outputs.run == 'true'")
                 self.assertIn("gate", jobs[name]["needs"])
-        self.assertEqual(jobs["simulator-matrix"]["runs-on"], "ubuntu-26.04")
+
+    def test_cpp_probes_use_the_tier_for_every_pull_request(self):
+        _, workflow = load("apple-cxx-probe.yml")
+        self.assertEqual(workflow["on"]["pull_request"], self.workflow["on"]["pull_request"])
+        self.assertEqual(set(workflow["on"]), {"pull_request", "push", "schedule", "workflow_dispatch"})
+        self.assertEqual(workflow["on"]["push"]["branches"], ["main"])
+        probe = workflow["jobs"]["probe"]
+        self.assertEqual(probe["if"],
+                         f"github.event_name != 'pull_request' || (({self.label_event}) && "
+                         "(github.base_ref == 'main' || "
+                         "contains(github.event.pull_request.labels.*.name, 'full-ci')))")
 
     def test_port_tests_run_on_both_simulator_platforms(self):
         steps = self.workflow["jobs"]["port-tests"]["steps"]
@@ -1124,12 +1265,11 @@ class AppleWorkflowTest(unittest.TestCase):
         step = summary["steps"][-1]
         self.assertEqual(step["env"], {"APPLE_NEEDS": "${{ toJSON(needs) }}"})
         self.assertEqual(step["run"], "python3 tools/ci/require_apple_jobs.py")
-        self.assertEqual(set(ALWAYS_JOBS + MACOS_JOBS), set(jobs) - {"apple-ok", "duplicate-schedule"})
+        self.assertEqual(set(GATED_JOBS) | {"gate"}, set(jobs) - {"apple-ok", "duplicate-schedule"})
 
     def test_unrelated_label_cannot_publish_a_skipped_apple_ok(self):
         jobs = self.workflow["jobs"]
         self.assertEqual(jobs["gate"]["if"], self.label_event)
-        self.assertEqual(jobs["simulator-matrix"]["if"], self.label_event)
         self.assertEqual(
             jobs["apple-ok"]["name"],
             f"${{{{ ({self.label_event}) && 'apple-ok' || 'Apple check unchanged' }}}}")
@@ -1389,6 +1529,7 @@ class WorkflowQueuePolicyTest(unittest.TestCase):
     gating = ("needs.changes.outputs.full_ci == 'true'",
               "needs.gate.outputs.run == 'true'",
               "contains(github.event.pull_request.labels.*.name, 'full-ci')",
+              "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && ",
               "github.event_name != 'pull_request'")
     exempt_macos_jobs = frozenset({("ci.yml", "tokens_swift"), ("ci.yml", "macos-pull-request")})
     label_aware_workflows = frozenset({
@@ -1692,6 +1833,21 @@ class WebConformanceWorkflowTest(unittest.TestCase):
         self.assertEqual(trace_upload["with"]["path"], "${{ env.LUX_MSE_TRACE_DIR }}")
         self.assertIn("LUX_MSE_TRACE_DIR", workflow["env"])
         self.assertEqual(workflow["on"]["schedule"], [{"cron": "41 3 * * *"}])
+
+    def test_release_browser_job_reuses_the_engine_and_keeps_per_browser_results(self):
+        _, workflow = load("web-conformance.yml")
+        release = workflow["jobs"]["release-browsers"]
+        self.assertEqual(release["needs"], "browsers")
+        self.assertEqual(release["strategy"]["matrix"]["browser"], ["chrome-previous", "firefox-previous", "firefox-esr"])
+        self.assertEqual(release["strategy"]["fail-fast"], "false")
+        for event in ("push", "pull_request"):
+            for path in ("tools/compatibility/browser_releases.py", "tools/site/scripts/stamped-webcodecs.mjs"):
+                self.assertIn(path, workflow["on"][event]["paths"])
+        steps = {step["name"]: step for step in release["steps"]}
+        self.assertEqual(steps["Download the WebAssembly engine"]["with"]["name"], "mse-engine")
+        self.assertNotIn("continue-on-error", steps["Play the conformance streams"])
+        self.assertEqual(steps["Upload playback results"]["if"], "!cancelled()")
+        self.assertEqual(steps["Upload playback failure evidence"]["if"], "failure()")
 
     def test_safari_runs_through_safaridriver_and_keeps_failure_evidence(self):
         _, workflow = load("web-conformance.yml")

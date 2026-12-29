@@ -102,6 +102,10 @@ class SampleStore {
       std::uint32_t track_id) const;
   [[nodiscard]] std::optional<AccessPoints> VideoAccessPointsAround(
       penumbra::MediaTime position) const;
+  enum class AccessPointOrder { kEarliest, kLatest };
+  [[nodiscard]] std::optional<penumbra::MediaTime> VideoAccessPointInRange(
+      penumbra::MediaTime earliest, penumbra::MediaTime latest,
+      AccessPointOrder order = AccessPointOrder::kEarliest) const;
 
  private:
   struct Entry {

@@ -1,0 +1,5 @@
+trace,rebuffer_ratio,bitrate_efficiency,switches_per_minute,max_rebuffer_ratio,min_bitrate_efficiency,max_switches_per_minute
+step_drop,0.000449797591084,0.464876543,2,0.000832639468,0.418388889,2.2
+oscillation,0,0.327425474,6,0.000832639468,0.294682927,6.6
+ramp,0,0.0925786165,0.5,0.000832639468,0.092,0.55
+outage,0.126484975542,0.558271605,4,0.142857142858,0.502444445,4.4

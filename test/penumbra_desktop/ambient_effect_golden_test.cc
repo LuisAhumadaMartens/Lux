@@ -8,10 +8,12 @@
 #include <vector>
 
 #include "absl/status/statusor.h"
+#include "gpu_test_environment.h"
 #include "offscreen_presenter.h"
 #include "penumbra/desktop/video/ambient_fill.h"
 #include "penumbra/desktop/video/ambient_filter.h"
 #include "penumbra/desktop/video/presenter.h"
+#include "penumbra/desktop/video/shader_blobs.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/media_time.h"
@@ -21,6 +23,9 @@
 #include "test_frames.h"
 
 namespace penumbra::desktop {
+
+const ShaderBinaries& VideoEffectCoordinatesFragmentShader();
+
 namespace {
 
 using testing::CreateOffscreenPresenter;
@@ -119,6 +124,7 @@ class AmbientEffectGoldenTest
     options.ambient.clock_ns = [this] { return now_ns_; };
     presenter_ = CreateOffscreenPresenter(GetParam(), options);
     if (presenter_ == nullptr) {
+      ASSERT_FALSE(testing::GpuRequired()) << "The presenter is required";
       GTEST_SKIP() << "The presenter is unavailable";
     }
   }
@@ -267,6 +273,26 @@ TEST_P(AmbientEffectGoldenTest, EffectCoordinatesStartAtTheTopOfThePicture) {
   EXPECT_NEAR(output.pixels.at(Offset(size, 4, 0) + 1), 2, 2);
   EXPECT_NEAR(output.pixels.at(Offset(size, 4, 32) + 1), 130, 2);
   EXPECT_NEAR(output.pixels.at(Offset(size, 4, 63) + 1), 254, 2);
+}
+
+TEST_P(AmbientEffectGoldenTest, EffectVIncreasesDownThePicture) {
+  const PixelSize size = testing::Size(8, 64);
+  const RgbaImage input = Uniform(size, {.red = 200, .green = 0, .blue = 0});
+  const ShaderBinaries& binaries = VideoEffectCoordinatesFragmentShader();
+  auto effect = std::make_shared<AmbientEffect>();
+  effect->name = "cat.lux.effect.coordinates";
+  effect->spirv.assign(binaries.spirv.begin(), binaries.spirv.end());
+  effect->msl.assign(binaries.msl.begin(), binaries.msl.end());
+  VideoFilterStack stack;
+  stack.effect.name = effect->name;
+
+  const RgbaImage output =
+      Filter(input, {EffectPass(effect, stack, kRaw, size)});
+  ASSERT_EQ(output.size, size);
+  EXPECT_NEAR(output.pixels.at(Offset(size, 4, 32)), 200, 2);
+  EXPECT_NEAR(output.pixels.at(Offset(size, 4, 0) + 1), 2, 2);
+  EXPECT_NEAR(output.pixels.at(Offset(size, 4, 32) + 1), 129, 2);
+  EXPECT_NEAR(output.pixels.at(Offset(size, 4, 63) + 1), 253, 2);
 }
 
 TEST_P(AmbientEffectGoldenTest, TheEffectReadsTheBlurOnlyWhenItAsksForIt) {
