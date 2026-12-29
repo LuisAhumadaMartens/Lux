@@ -14,6 +14,7 @@
 #include "absl/time/time.h"
 #include "fake_stream_provider.h"
 #include "gtest/gtest.h"
+#include "penumbra/interface/http_transport.h"
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_provider.h"
 #include "umbra/base/error_catalogue.h"
@@ -180,6 +181,22 @@ TEST_F(ByteStreamDataSourceTest, OpenFailureReachesTheCallbackOnce) {
   ASSERT_FALSE(open_result_->ok());
   EXPECT_EQ(open_result_->status().code(), absl::StatusCode::kNotFound);
   EXPECT_EQ(CodeOf(open_result_->status()), base::ErrorCode::kSourceNotFound);
+  const auto detail = base::GetErrorDetail(open_result_->status());
+  ASSERT_TRUE(detail.ok() && detail->has_value());
+  EXPECT_FALSE((*detail)->context.contains("http_status"));
+}
+
+TEST_F(ByteStreamDataSourceTest, KeepsThePortsHttpStatusInTheDetail) {
+  provider_ = std::make_shared<FakeStreamProvider>(Pattern(10), true, true, 10);
+  provider_->FailOpenWith(penumbra::WithHttpStatus(
+      absl::NotFoundError("HTTP byte stream returned 410"), 410));
+  Open();
+  ASSERT_TRUE(open_result_.has_value());
+  ASSERT_FALSE(open_result_->ok());
+  EXPECT_EQ(CodeOf(open_result_->status()), base::ErrorCode::kSourceNotFound);
+  const auto detail = base::GetErrorDetail(open_result_->status());
+  ASSERT_TRUE(detail.ok() && detail->has_value());
+  EXPECT_EQ((*detail)->context.at("http_status"), "410");
 }
 
 TEST_F(ByteStreamDataSourceTest, ProviderRejectionIsReportedAsAnError) {
