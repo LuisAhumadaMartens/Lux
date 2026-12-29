@@ -88,6 +88,7 @@
 #include "umbra/player/settings.h"
 #include "umbra/player/settings_access.h"
 #include "umbra/player/source_router.h"
+#include "umbra/player/standing_warning.h"
 #include "umbra/player/statistics.h"
 #include "umbra/player/text_limits.h"
 #include "umbra/player/text_track.h"
@@ -2482,6 +2483,7 @@ class Player::Impl {
               event.state.current_time.InMicroseconds()));
         }
         ToElementClock(event.state);
+        warnings_.Observe(event);
         Deliver(event, *registry, alive);
       }
     }
@@ -2854,6 +2856,10 @@ class Player::Impl {
 
   std::optional<pipeline::PictureInfo> Picture() {
     return ad_machine_ ? ad_machine_->Picture() : machine_.Picture();
+  }
+
+  std::optional<internal::StandingWarning> Warning() const {
+    return warnings_.Standing();
   }
 
   std::shared_ptr<penumbra::Port> GetPort() const { return port_; }
@@ -3344,6 +3350,7 @@ class Player::Impl {
   std::optional<Snapback> snapback_;
   std::optional<ads::TimelineBreak> observed_break_;
   std::shared_ptr<Registry> registry_ = std::make_shared<Registry>();
+  internal::StandingWarningTracker warnings_;
   std::shared_ptr<SettingsListeners> settings_listeners_ =
       std::make_shared<SettingsListeners>();
   std::shared_ptr<TimedMetadataQueue> timed_metadata_ =
@@ -3400,6 +3407,10 @@ std::shared_ptr<penumbra::Port> PlayerAccess::GetPort(Player& player) {
 
 std::optional<pipeline::PictureInfo> PlayerAccess::Picture(Player& player) {
   return player.impl_->Picture();
+}
+
+std::optional<StandingWarning> PlayerAccess::Warning(Player& player) {
+  return player.impl_->Warning();
 }
 
 penumbra::MediaTime PlayerAccess::PresentationTime(Player& player) {
