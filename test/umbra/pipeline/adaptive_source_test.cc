@@ -17024,7 +17024,84 @@ TEST(AdaptiveSourceTest, OverhangingSegmentDoesNotSkipTheNextPeriodStart) {
   EXPECT_EQ(std::ranges::count_if(times, [](int64_t t) { return t < 1000000; }),
             23);
   EXPECT_EQ(std::ranges::count_if(times, [](int64_t t) { return t > 1000000; }),
-            50);
+            51);
+  EXPECT_EQ(std::ranges::count_if(
+                times, [](int64_t t) { return t >= 1000000 && t < 1080000; }),
+            2);
+}
+
+std::vector<int64_t> PeriodHandoverTimes(bool successor_listed_first,
+                                         int64_t successor_origin_ms) {
+  constexpr int64_t kPeriodEndMs = 1900;
+  TimedHarness harness;
+  const auto base = *harness.config.presentation;
+  const auto first = MakeTimedTrack("video", penumbra::StreamType::kVideo, 0,
+                                    {{0, 2000, Cdn("p0-0.m4s")}});
+  const auto second =
+      MakeTimedTrack("video", penumbra::StreamType::kVideo, successor_origin_ms,
+                     {{kPeriodEndMs, 2000, Cdn("p1-0.m4s")}});
+  const auto opening = MakeTimedPeriod("p0", 0, kPeriodEndMs, {{first}});
+  const auto both = MakeTimedPresentation(
+      base, {opening, MakeTimedPeriod("p1", kPeriodEndMs, 2000, {{second}})},
+      true);
+  const absl::Time now = absl::UnixEpoch() + absl::Seconds(20);
+  constexpr int64_t kStartDelayMs = 19500;
+  if (successor_listed_first) {
+    harness.Start(both, now, kStartDelayMs);
+  } else {
+    harness.Start(MakeTimedPresentation(base, {opening}, true), now,
+                  kStartDelayMs);
+    harness.Drain(4);
+    EXPECT_GE(TimedHarness::IndexOf(harness.Urls(), Cdn("p0-0.m4s")), 0);
+    harness.Update(both);
+  }
+  harness.Drain(12);
+  EXPECT_GE(TimedHarness::IndexOf(harness.Urls(), Cdn("p1-0.m4s")), 0);
+  EXPECT_FALSE(harness.sink->error.has_value());
+  std::vector<int64_t> times = SamplePresentationMicroseconds(*harness.sink);
+  std::ranges::sort(times);
+  return times;
+}
+
+TEST(AdaptiveSourceTest,
+     FramesPastThePeriodEndFillTheGapBeforeTheNextPeriodInEitherOrder) {
+  constexpr int64_t kPeriodEndUs = 1900000;
+  constexpr int64_t kSuccessorOriginMs = 2000;
+  const std::vector<int64_t> listed_first =
+      PeriodHandoverTimes(true, kSuccessorOriginMs);
+  const std::vector<int64_t> listed_later =
+      PeriodHandoverTimes(false, kSuccessorOriginMs);
+  EXPECT_EQ(listed_first, listed_later);
+  constexpr int64_t kFrameUs = 40000;
+  for (const std::vector<int64_t>* times : {&listed_first, &listed_later}) {
+    EXPECT_EQ(std::ranges::adjacent_find(*times,
+                                         [](int64_t before, int64_t after) {
+                                           return after - before != kFrameUs;
+                                         }),
+              times->end());
+    EXPECT_TRUE(std::ranges::any_of(*times, [](int64_t time) {
+      return time >= kPeriodEndUs && time < kSuccessorOriginMs * 1000;
+    }));
+    EXPECT_TRUE(std::ranges::any_of(*times, [](int64_t time) {
+      return time >= kSuccessorOriginMs * 1000;
+    }));
+  }
+}
+
+TEST(AdaptiveSourceTest,
+     FramesPastThePeriodEndThatOverlapTheNextPeriodAreTrimmed) {
+  constexpr int64_t kSuccessorOriginMs = 1900;
+  constexpr int64_t kKeptUs = 1960000;
+  constexpr int64_t kSuccessorFirstUs = 1980000;
+  constexpr std::array<int64_t, 2> kOverlappingUs = {2000000, 2040000};
+  const std::vector<int64_t> times =
+      PeriodHandoverTimes(true, kSuccessorOriginMs);
+  EXPECT_EQ(std::ranges::adjacent_find(times), times.end());
+  EXPECT_EQ(std::ranges::count(times, kKeptUs), 1);
+  EXPECT_EQ(std::ranges::count(times, kSuccessorFirstUs), 1);
+  for (const int64_t overlapping : kOverlappingUs) {
+    EXPECT_EQ(std::ranges::count(times, overlapping), 0) << overlapping;
+  }
 }
 
 TEST(AdaptiveSourceTest, ExhaustedSuccessorPeriodsAreSkippedWithoutStalling) {

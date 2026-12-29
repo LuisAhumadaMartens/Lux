@@ -427,8 +427,9 @@ TEST_F(AndroidCapabilityProviderTest, FiltersAudioByChannelCount) {
 
   EXPECT_TRUE(capability.supported);
   EXPECT_TRUE(capability.smooth);
-  EXPECT_EQ(capability.preferred_output_mode, OutputMode::kTexture);
-  EXPECT_FALSE(capability.output_modes.punch_out);
+  EXPECT_EQ(capability.preferred_output_mode, OutputMode::kPunchOut);
+  EXPECT_TRUE(capability.output_modes.punch_out);
+  EXPECT_FALSE(capability.output_modes.texture);
   EXPECT_FALSE(Query(provider, Audio("mp4a.40.2", 16)).supported);
 }
 

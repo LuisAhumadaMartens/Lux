@@ -4406,6 +4406,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
             : FindTrack(track_id);
     queue.segment_end = segment.End();
     queue.clip_end = penumbra::MediaTime::Unknown();
+    queue.overhang_open = false;
     if (media_track == selected_track && media_track != nullptr) {
       const PeriodBounds bounds =
           TrackPeriodBounds(*config_.presentation, media_track, std::nullopt);
@@ -4480,6 +4481,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
 
   void EndStream(fetch::StreamKind kind) {
     Queue& queue = QueueFor(kind);
+    queue.overhang.clear();
+    queue.overhang_open = false;
     queue.ended = true;
     Deliver(PipelineTrack(kind), queue);
     if (muxed_audio_ && kind == fetch::StreamKind::kVideo && !closed_) {
@@ -4863,10 +4866,15 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
         ContainerTimestamp(kind, demux_track_id, sample.dts), true);
     ReleaseTimedMetadata(kind);
     bool trimmed = false;
+    bool overhang = false;
     if (timeline.has_value()) {
       MapTimestamp(sample.pts, *timeline);
       MapTimestamp(sample.dts, *timeline);
-      trimmed = !TrimOverlap(type, muxed ? video_queue_ : queue, sample);
+      overhang = type == penumbra::StreamType::kVideo && !muxed &&
+                 !queue.resync.has_value() &&
+                 (queue.overhang_open || PastClipEnd(queue, sample));
+      trimmed =
+          !overhang && !TrimOverlap(type, muxed ? video_queue_ : queue, sample);
     }
     if (type == penumbra::StreamType::kVideo &&
         !AcceptVideoSample(queue, sample, trimmed)) {
@@ -4895,8 +4903,46 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     if (type == penumbra::StreamType::kAudio) {
       audio_join_.reset();
     }
+    if (overhang) {
+      queue.overhang_open = true;
+      queue.overhang.push_back(std::move(sample));
+      return;
+    }
+    ReleaseOverhang(queue, kind, sample);
     Enqueue(queue, std::move(sample), kind);
     Deliver(id, queue);
+  }
+
+  static bool PastClipEnd(const Queue& queue,
+                          const penumbra::EncodedSample& sample) {
+    if (!queue.clip_end.is_finite() || !sample.pts.is_known()) {
+      return false;
+    }
+    const std::optional<penumbra::MediaTime> time =
+        penumbra::ToMediaTime(sample.pts, penumbra::Rounding::kNearest);
+    return time.has_value() && *time >= queue.clip_end;
+  }
+
+  void ReleaseOverhang(Queue& queue, std::optional<fetch::StreamKind> kind,
+                       const penumbra::EncodedSample& successor) {
+    if (queue.overhang.empty()) {
+      return;
+    }
+    const std::optional<penumbra::MediaTime> successor_time =
+        successor.pts.is_known()
+            ? penumbra::ToMediaTime(successor.pts, penumbra::Rounding::kNearest)
+            : std::nullopt;
+    std::vector<penumbra::EncodedSample> held = std::move(queue.overhang);
+    queue.overhang.clear();
+    for (penumbra::EncodedSample& sample : held) {
+      const std::optional<penumbra::MediaTime> time =
+          penumbra::ToMediaTime(sample.pts, penumbra::Rounding::kNearest);
+      if (!successor_time.has_value() || !time.has_value() ||
+          *time >= *successor_time) {
+        continue;
+      }
+      Enqueue(queue, std::move(sample), kind);
+    }
   }
 
   void BeginResync(fetch::StreamKind kind, Queue& queue,
@@ -5379,6 +5425,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     penumbra::MediaTime segment_end = penumbra::MediaTime::Unknown();
     penumbra::MediaTime overlap_cutoff = penumbra::MediaTime::Unknown();
     penumbra::MediaTime clip_end = penumbra::MediaTime::Unknown();
+    std::vector<penumbra::EncodedSample> overhang;
+    bool overhang_open = false;
     std::int64_t discontinuity_sequence = 0;
     std::optional<manifest::TrackId> segment_track;
     std::deque<RenditionRun> runs;
@@ -6529,6 +6577,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     queue.segment_end = penumbra::MediaTime::Unknown();
     queue.overlap_cutoff = penumbra::MediaTime::Unknown();
     queue.clip_end = penumbra::MediaTime::Unknown();
+    queue.overhang.clear();
+    queue.overhang_open = false;
     queue.has_segment = false;
     queue.segment_track.reset();
     queue.runs.clear();

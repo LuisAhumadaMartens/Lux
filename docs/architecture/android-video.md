@@ -56,9 +56,13 @@ stored dimensions. When the angle changes, the port recreates the codec so it ca
 The port asks the embedder for no size. `MediaCodec` scales the turned picture to the whole surface and ignores the
 sample aspect ratio, so the view has to have the shape of the upright picture, which is the display width and height
 exchanged for 90 and 270 degrees. Umbra works that shape out ([video rotation](port-contract.md#video-rotation)) and
-the application owns the view ([ADR-0076](../adr/0076-draw-android-video-into-the-application-window.md)). Until
-the shape reaches the Kotlin view (#2284), a view of any other shape shows the picture stretched, as it does for a
-clip that is not rotated.
+the application owns the view ([ADR-0076](../adr/0076-draw-android-video-into-the-application-window.md)).
+`LuxPlayerView` places its surface by the shape that `LuxUi.modes` publishes
+([picture shape](android-compose.md#picture-shape)). A view that the application lays out itself has to take that shape,
+or the picture is stretched, as it is for a clip that is not rotated.
+
+An emulator test plays a clip that asks for 270 degrees through `LuxPlayerView`, and reads the surface back to check
+that it is 9:16 and drawn upright.
 
 ## Release timing
 

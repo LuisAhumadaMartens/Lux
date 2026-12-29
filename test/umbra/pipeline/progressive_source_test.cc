@@ -1671,10 +1671,15 @@ class RecordingRequests final : public penumbra::CapabilityProvider {
       const penumbra::CapabilityRequest& request) const override {
     EXPECT_EQ(source_track_id, std::to_string(request.stream.track_id));
     announced.push_back(request.stream.type());
+    if (const auto* video =
+            std::get_if<penumbra::VideoInfo>(&request.stream.format)) {
+      announced_frame_rates.push_back(video->frame_rate);
+    }
   }
 
   mutable std::vector<penumbra::CapabilityRequest> requests;
   mutable std::vector<penumbra::StreamType> announced;
+  mutable std::vector<penumbra::Rational> announced_frame_rates;
 };
 
 TEST_F(ProgressiveSeekResolutionTest,
@@ -1713,6 +1718,31 @@ TEST_F(ProgressiveSeekResolutionTest,
     ASSERT_TRUE(runner_->PostTask([raw = source.get()] { raw->Close(); }));
     Run();
   }
+}
+
+TEST_F(ProgressiveSeekResolutionTest,
+       DescribesAnMp4RenditionWithTheFrameRateOfItsSampleTable) {
+  demux::test::ProgressiveSpec spec;
+  demux::test::TrackSpec video = OneChunkOfVideo(6);
+  for (demux::test::SampleSpec& sample : video.samples) {
+    sample.duration = 500;
+  }
+  spec.tracks = {video};
+  auto capabilities = std::make_shared<RecordingRequests>();
+  auto source = OpenBytes(demux::test::BuildProgressive(spec).Flatten(), 1000,
+                          true, capabilities);
+  ASSERT_NE(source, nullptr);
+  EXPECT_FALSE(sink_->error.has_value());
+
+  EXPECT_EQ(capabilities->announced_frame_rates,
+            std::vector<penumbra::Rational>{penumbra::Rational::Of(60, 1)});
+  ASSERT_FALSE(capabilities->requests.empty());
+  for (const penumbra::CapabilityRequest& request : capabilities->requests) {
+    EXPECT_EQ(std::get<penumbra::VideoInfo>(request.stream.format).frame_rate,
+              penumbra::Rational::Of(60, 1));
+  }
+  ASSERT_TRUE(runner_->PostTask([raw = source.get()] { raw->Close(); }));
+  Run();
 }
 
 class RecordingSwitchCapabilities final : public penumbra::CapabilityProvider {
