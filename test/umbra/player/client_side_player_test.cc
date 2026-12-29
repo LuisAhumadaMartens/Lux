@@ -23,6 +23,7 @@
 #include "umbra/player/ad_breaks.h"
 #include "umbra/player/events.h"
 #include "umbra/player/linear_ad_playback.h"
+#include "umbra/player/media_state.h"
 #include "umbra/player/play_result.h"
 #include "umbra/player/player.h"
 #include "umbra/player/port_access.h"

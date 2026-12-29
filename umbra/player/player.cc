@@ -2945,12 +2945,15 @@ class Player::Impl {
         ad_play_denied_ = true;
       }
     }
-    const int error = LinearAdError(*ad_machine_);
+    int error = LinearAdError(*ad_machine_);
+    if (error == 0 && ad_play_denied_) {
+      error = 405;
+    }
     return internal::LinearAdPlayback{
         .position = ad_machine_->CurrentTime() - penumbra::MediaTime::Zero(),
         .paused = ad_machine_->IsPaused() && !ad_machine_->IsEnded(),
         .complete = ad_machine_->IsEnded(),
-        .vast_error = error != 0 ? error : (ad_play_denied_ ? 405 : 0),
+        .vast_error = error,
         .duration = ad_machine_->GetDuration(),
         .ready_state = ad_machine_->GetReadyState()};
   }
