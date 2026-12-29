@@ -31,6 +31,7 @@
 #include "umbra/theme/options.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/theme/theme_fonts.h"
 #include "umbra/theme/video_filter.h"
 
 namespace umbra::theme {
@@ -983,6 +984,12 @@ std::unique_ptr<ThemeResolver> ThemeResolver::Create(
 std::shared_ptr<const ResolvedTheme> ThemeResolver::Resolve(
     const Selection& selection, std::vector<Diagnostic>& diagnostics) const {
   return Resolution(*data_, selection, diagnostics).Run();
+}
+
+ThemeFonts ThemeResolver::LoadFonts(
+    const FontSanitiser* sanitiser,
+    std::vector<Diagnostic>& diagnostics) const {
+  return LoadThemeFonts(data_->files, sanitiser, diagnostics);
 }
 
 const LayoutSet& ThemeResolver::Layouts() const { return data_->layouts; }

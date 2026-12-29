@@ -10,7 +10,10 @@ option(LUX_COVERAGE
 set(LUX_PORT desktop CACHE STRING
   "Selected Penumbra port: desktop, apple, or none for the portable core only")
 set_property(CACHE LUX_PORT PROPERTY STRINGS desktop apple none)
-if(LUX_PORT STREQUAL "desktop" OR LUX_FUZZING)
+option(LUX_THEME_RUNTIME_LOADER
+  "Link the theme parser and validator so a UI can load themes at run time" OFF)
+if(LUX_PORT STREQUAL "desktop" OR LUX_FUZZING OR
+   (LUX_THEME_RUNTIME_LOADER AND NOT CMAKE_SYSTEM_NAME STREQUAL "Emscripten"))
   set(_lux_theme_fonts_default ON)
 else()
   set(_lux_theme_fonts_default OFF)
@@ -63,8 +66,6 @@ endif()
 option(LUX_WARNINGS_AS_ERRORS "Treat Lux warnings as errors" ${_lux_ci})
 option(LUX_BUILD_UI "Build the opt-in headless UI module skeleton" OFF)
 option(LUX_BUILD_ADS "Build the opt-in ad scheduling module" OFF)
-option(LUX_THEME_RUNTIME_LOADER
-  "Link the theme parser and validator so a UI can load themes at run time" OFF)
 set(LUX_SANITIZER none CACHE STRING "Sanitizer: none, address (with UBSan), or thread")
 set_property(CACHE LUX_SANITIZER PROPERTY STRINGS none address thread)
 option(LUX_SANITIZER_CANARIES

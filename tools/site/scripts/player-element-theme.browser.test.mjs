@@ -531,6 +531,26 @@ test("draws interface text in a bundled font under a policy with no font-src", {
   });
 });
 
+test("replaces a compiled font with inherited text for a runtime bundle without a sanitiser", {
+  skip: skip || process.env.LUX_TEST_FONT_FIXTURE !== "1",
+}, async () => {
+  const bundle = await readFile(resolve(repositoryRoot, "test/fixtures/theme_fonts/font.lux"), "utf8");
+  await withPlayer({ path: "/fontless" }, async (tab) => {
+    await tab.waitForFunction(() => [...document.fonts].some((face) => face.family.includes("lux-theme-font-") && face.status === "loaded"));
+    const embedded = await fontState(tab);
+    assert.deepEqual(embedded.faces, ["loaded"]);
+    assert.match(embedded.time, /lux-theme-font-/);
+    const report = await tab.evaluate((text) => globalThis.fixture.player.registerTheme(
+      new TextEncoder().encode(text), { allowPublisherChange: true }), bundle);
+    assert.equal(report.registered && report.applied, true, JSON.stringify(report));
+    assert.ok(report.diagnostics.some(({ severity, rule }) => severity === "warning" && rule === "font_sanitiser_unavailable"));
+    await tab.waitForFunction(() => ![...document.fonts].some((face) => face.family.includes("lux-theme-font-")));
+    const runtime = await fontState(tab);
+    assert.deepEqual(runtime.faces, []);
+    assert.equal(runtime.time, runtime.host);
+  });
+});
+
 test("falls back to the page font when the browser cannot read a bundled font", { skip }, async () => {
   const font = Buffer.from("not a font").toString("base64");
   await withPlayer({ path: "/fontless", font }, async (tab) => {
