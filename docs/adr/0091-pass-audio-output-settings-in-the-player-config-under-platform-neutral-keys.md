@@ -72,7 +72,7 @@ For the refill mark:
 
 ## Decision
 
-Chosen options: **1, 1, 1 and 1.** The contract version becomes 47.
+Chosen options: **1, 1, 1 and 1.** The contract version becomes 48.
 
 ### The keys
 

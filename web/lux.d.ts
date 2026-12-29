@@ -246,9 +246,21 @@ export type LuxOutputPathReason =
   | "preferred"
   | "only_path_that_plays";
 
+export interface LuxDecodingProbe {
+  readonly type: "audio" | "video";
+  readonly contentType: string;
+  readonly supported: boolean;
+  readonly smooth: boolean;
+  readonly powerEfficient: boolean;
+}
+
 export interface LuxOutputCommittedDetail {
   type: "outputcommitted";
   path: LuxOutputPath;
+}
+
+export interface LuxDecodingProbesChangeDetail {
+  type: "decodingprobeschange";
 }
 
 export interface LuxPlayerCreateOptions {
@@ -499,6 +511,7 @@ export interface LuxPlayerEventMap {
   keystatuschange: CustomEvent<LuxEventData<"keystatuschange">>;
   drmsessionupdate: CustomEvent<LuxEventData<"drmsessionupdate">>;
   outputcommitted: CustomEvent<LuxOutputCommittedDetail>;
+  decodingprobeschange: CustomEvent<LuxDecodingProbesChangeDetail>;
 }
 
 export class LuxPlayer extends EventTarget {
@@ -510,6 +523,7 @@ export class LuxPlayer extends EventTarget {
   static create(module: LuxModule, options?: LuxPlayerCreateOptions): LuxPlayer;
   get committedOutput(): LuxOutputPath | null;
   get committedOutputReason(): LuxOutputPathReason | null;
+  get decodingProbes(): readonly LuxDecodingProbe[];
   get src(): string;
   set src(source: string);
   get currentTime(): number;
