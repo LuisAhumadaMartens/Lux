@@ -64,7 +64,7 @@ class ClassifyChangesTest(unittest.TestCase):
         return "".join(line + "\n" for line in self.raw_output().splitlines()
                        if not line.startswith(("site=", "wasm=", "parser_perf=", "gcc=",
                                                "desktop_pressure=", "ambient_fill=", "theme_animation=",
-                                               "windows_freetype=")))
+                                               "windows_freetype=", "switch_replay=")))
 
     def decisions(self):
         return dict(line.split("=") for line in self.raw_output().splitlines())
@@ -89,8 +89,18 @@ class ClassifyChangesTest(unittest.TestCase):
         self.assertEqual(self.decisions(), dict.fromkeys(
             ("cxx", "wasm", "tokens", "cpp_reference", "site", "av_sync", "shaders",
              "parser_perf", "gcc"), "true")
-            | dict.fromkeys(("desktop_pressure", "ambient_fill", "theme_animation", "windows_freetype"), "false"))
+            | dict.fromkeys(("desktop_pressure", "ambient_fill", "theme_animation", "windows_freetype", "switch_replay"), "false"))
         self.assertEqual(classify_changes.changed_markdown(), ["README.md"])
+
+    def test_switch_replay_inputs_select_the_native_build(self):
+        for path, expected in (("test/conformance/evidence_playback.py", "true"),
+                               ("test/conformance/generators/stamped.sh", "true"),
+                               ("test/conformance/manifest.yaml", "true"),
+                               ("test/conformance/README.md", "false")):
+            with self.subTest(path=path), mock.patch.object(
+                    classify_changes, "changed_files", return_value=[path]):
+                decisions = self.decisions()
+                self.assertEqual((decisions["switch_replay"], decisions["gcc"]), (expected, expected))
 
     def test_freetype_overlay_changes_select_the_windows_install(self):
         for path, expected in (("cmake/ports/freetype/portfile.cmake", "true"),

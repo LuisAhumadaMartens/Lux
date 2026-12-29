@@ -104,8 +104,17 @@ held. The Desktop column under **Ads** links each platform that passed. It needs
 Copy `conformance.json` from each reviewed `apple-results-<device>-latest-none` artefact of the **Apple packages**
 workflow into `tools/compatibility/apple-results/`, one file per simulator. Keep the full report as issued.
 The Apple source cells link to the hosted attempts and count the passing streams for each source.
-These tests check that playback starts and advances. Device acceptance and the other matrix tables need their own
-evidence.
+These tests check that playback starts and advances.
+
+For the Apple codec cells, download `apple-port-test-results` from the reviewed attempt. Use
+`dashboard.py collect` with each of `ios-port-tests.xml` and `tvos-port-tests.xml`. Set the platform to
+`iOS, iPadOS, tvOS` and pass `--env output_mode=simulator` and the port test job's `--job-id`. Take the device model, OS, and toolchain from the
+corresponding job step. Replace `apple-results/ios-port.json` and `apple-results/tvos-port.json` with the
+collected reports, including failures and skips, then regenerate the matrix.
+
+Each link names the profiles whose fixture tests all passed on that simulator. The video tests exercise the
+sample-buffer player through end of playback. The audio tests decode compressed samples to PCM. In the combined
+FLAC and MP3 row, the MP3 link covers the three MPEG versions named.
 
 ## Conformance results
 
