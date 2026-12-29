@@ -228,7 +228,7 @@ Track events carry the track identifier and DRM session events the session as JS
 
 ## C ABI functions
 
-The JNI sources call 113 C ABI functions. These are not called.
+The JNI sources call 114 C ABI functions. These are not called.
 
 | C ABI function | Reason |
 |---|---|
@@ -239,4 +239,3 @@ The JNI sources call 113 C ABI functions. These are not called.
 | `lux_player_poll_entry` | Superseded by lux_player_poll_entry_with_detail, which the bindings call. |
 | `lux_player_poll_event` | Superseded by lux_player_poll_entry_with_detail, which the bindings call. |
 | `lux_player_read_caption_bitmap` | Excluded until the Compose renderer draws bitmap cues. |
-| `lux_player_set_video_output` | Excluded until the Android Penumbra port can take a Surface (#185). |

@@ -16,7 +16,7 @@ import {
   assertStampedPlayback, observeStampedPlayback, probeStampedPlayback, readStampedPlayback,
   stampedClips, stampedPlaybackFinished,
 } from "./stamped-playback.mjs";
-import { stampedWebCodecsClips, unsupportedWebCodecs } from "./stamped-webcodecs.mjs";
+import { probeWebCodecs, stampedWebCodecsClips } from "./stamped-webcodecs.mjs";
 import { ReplaceableSession, WebDriverPage, WebDriverSession, launchWebDriver, pageErrorScript } from "./webdriver.mjs";
 
 const repositoryRoot = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
@@ -32,6 +32,7 @@ const releaseBrowsers = new Map([
   ["firefox-previous", "firefox"],
   ["firefox-esr", "firefox"],
 ]);
+const firefoxRelease = releaseBrowsers.get(releaseBrowser) === "firefox";
 const skip = releaseBrowser === undefined && process.env.LUX_TEST_SAFARI !== "1" && "needs Safari automation; set LUX_TEST_SAFARI=1";
 const simulator = process.env.LUX_SAFARI_SIMULATOR;
 const simulatorUdid = process.env.LUX_SAFARI_SIMULATOR_UDID;
@@ -81,7 +82,10 @@ const routes = [
 const initScripts = [observeMsePlayback, pageErrorScript];
 const pageHtml = `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>engine</title><link rel="stylesheet" href="/tokens.css"><script>${
   initScripts.map((script) => `(${script.toString()})();`).join("\n")
-}</script></head><body><lux-player controls></lux-player></body></html>`;
+}
+globalThis.luxImportFixtureModule = (url) => import(url);
+globalThis.luxProbeWebCodecs = ${probeWebCodecs};
+</script></head><body><lux-player controls></lux-player></body></html>`;
 
 const results = new Map();
 const stampedResults = new Map();
@@ -140,16 +144,26 @@ function freePort() {
 async function startDriver() {
   const port = await freePort();
   const driverProgram = releaseBrowser ? process.env.LUX_RELEASE_DRIVER : "safaridriver";
-  const args = releaseBrowser === "chrome-previous" ? [`--port=${port}`]
+  const args = releaseBrowser === "chrome-previous" ? [`--port=${port}`, "--enable-chrome-logs"]
     : [releaseBrowser ? "--port" : "-p", String(port)];
   return {
-    driver: spawn(driverProgram, args, { stdio: ["ignore", "inherit", "inherit"] }),
+    driver: spawn(driverProgram, args, { detached: firefoxRelease, stdio: ["ignore", "inherit", "inherit"] }),
     endpoint: `http://127.0.0.1:${port}`,
   };
 }
 
 function reportRetry(step) {
   return (attempt, error) => console.log(`${browser} ${step} attempt ${attempt} of ${startAttempts} failed: ${error.message}`);
+}
+
+function stopFirefoxDriver(driver) {
+  try {
+    process.kill(-driver.pid, "SIGKILL");
+  } catch (error) {
+    if (error.code !== "ESRCH") {
+      throw error;
+    }
+  }
 }
 
 async function openSession() {
@@ -174,7 +188,11 @@ async function openSession() {
       timeouts: { script: 60000 },
       ...(simulator && { platformName: "iOS", "safari:useSimulator": true, "safari:deviceType": simulator }),
       ...(simulatorUdid && { "safari:deviceUDID": simulatorUdid }),
-    }, { attempts: startAttempts, onRetry: reportRetry("session") });
+    }, {
+      attempts: startAttempts,
+      onRetry: reportRetry("session"),
+      commandTimeout: firefoxRelease ? 25000 : undefined,
+    });
     if (releaseBrowser) {
       assert.equal(session.browserVersion?.replace(/esr$/, ""), expected.replace(/esr$/, ""));
     }
@@ -183,12 +201,16 @@ async function openSession() {
     }
   } catch (error) {
     await session?.end({ signal: AbortSignal.timeout(10000) }).catch(() => {});
-    driver?.kill();
+    if (firefoxRelease && driver) {
+      stopFirefoxDriver(driver);
+    } else {
+      driver?.kill();
+    }
     throw error;
   }
   browserVersion = session.browserVersion;
   console.log(`${browser} ${browserVersion}`);
-  return { session, driver };
+  return { session, driver, stopDriver: firefoxRelease ? () => stopFirefoxDriver(driver) : undefined };
 }
 
 function warnSessionLost(attempt, error) {
@@ -197,6 +219,16 @@ function warnSessionLost(attempt, error) {
 }
 
 const browserSession = new ReplaceableSession(openSession, { onLost: warnSessionLost });
+
+async function runBrowserFixture(task) {
+  try {
+    return await browserSession.run(task);
+  } finally {
+    if (firefoxRelease) {
+      await browserSession.close();
+    }
+  }
+}
 
 function serve(request, response) {
   const path = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
@@ -374,7 +406,7 @@ for (const [angle, expected] of rotationCorners) {
 for (const clip of releaseBrowser ? mseResultClips : h264Clips) {
   test(`${browser} plays ${clip.format} through MSE from a trusted click`, { skip }, async (context) => {
     results.set(clip.source, "failed");
-    await browserSession.run(async (session) => {
+    await runBrowserFixture(async (session) => {
       const page = new WebDriverPage(session);
       try {
         await page.goto(`${origin}/`);
@@ -411,11 +443,11 @@ if (releaseBrowser) {
     test(`${browser} plays stamped ${clip.format} through WebCodecs`, async (context) => {
       const result = { status: "failed", unsupportedCodecs: [] };
       stampedResults.set(clip.source, result);
-      await browserSession.run(async (session) => {
+      await runBrowserFixture(async (session) => {
         const page = new WebDriverPage(session);
         try {
           await page.goto(`${origin}/`);
-          const unsupportedCodecs = await unsupportedWebCodecs(page, clip);
+          const unsupportedCodecs = await page.evaluate((clip) => globalThis.luxProbeWebCodecs(clip), clip);
           if (unsupportedCodecs.length) {
             Object.assign(result, { status: "unsupported", unsupportedCodecs });
             context.skip(`${browser} ${browserVersion} cannot decode ${unsupportedCodecs.join(", ")} through WebCodecs`);
@@ -434,7 +466,8 @@ if (releaseBrowser) {
             const { element, player } = globalThis.fixture;
             const play = element.shadowRoot.querySelector("[data-control=play_pause]");
             if (player.error) throw new Error(player.error.message);
-            return play && !play.disabled;
+            const rect = play?.getBoundingClientRect();
+            return rect?.width > 0 && rect.height > 0 && !play.disabled;
           });
           await page.clickCentre(playButton);
           const ended = await page.waitForFunction(() => {
@@ -682,7 +715,7 @@ async function prepareFullscreen(page, preference) {
 
 for (const preference of simulator === "iPhone" ? ["auto", "pseudo"] : ["auto"]) {
   test(`${browser} enters and exits ${preference} fullscreen`, { skip }, async (context) => {
-    await browserSession.run(async (session) => {
+    await runBrowserFixture(async (session) => {
       const page = new WebDriverPage(session);
       await page.goto(`${origin}/`);
       try {

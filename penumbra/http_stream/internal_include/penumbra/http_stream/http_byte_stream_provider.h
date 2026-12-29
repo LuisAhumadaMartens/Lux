@@ -1,5 +1,5 @@
-#ifndef PENUMBRA_APPLE_HTTP_BYTE_STREAM_PROVIDER_H_
-#define PENUMBRA_APPLE_HTTP_BYTE_STREAM_PROVIDER_H_
+#ifndef PENUMBRA_HTTP_STREAM_HTTP_BYTE_STREAM_PROVIDER_H_
+#define PENUMBRA_HTTP_STREAM_HTTP_BYTE_STREAM_PROVIDER_H_
 
 #include <cstdint>
 #include <memory>
@@ -13,7 +13,7 @@
 #include "penumbra/interface/http_transport.h"
 #include "penumbra/interface/stream_provider.h"
 
-namespace penumbra::apple {
+namespace penumbra {
 
 struct ContentRange {
   uint64_t first = 0;

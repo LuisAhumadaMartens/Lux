@@ -85,6 +85,16 @@ async function open() {
   return { session, page: new WebDriverPage(session) };
 }
 
+test("a WebDriver command uses its configured deadline", async (context) => {
+  const session = await WebDriverSession.create(endpoint, { browserName: "firefox" }, { commandTimeout: 25000 });
+  const timeout = new DOMException("driver stopped answering", "TimeoutError");
+  context.mock.method(AbortSignal, "timeout", (milliseconds) => {
+    assert.equal(milliseconds, 25000);
+    return AbortSignal.abort(timeout);
+  });
+  await assert.rejects(session.navigate("http://127.0.0.1/"), { name: "TimeoutError" });
+});
+
 test("driver readiness retries HTTP failures and successful replies that report busy", async () => {
   statusReplies = [
     [503, { error: "unavailable" }],
@@ -262,6 +272,19 @@ test("evaluate rejects with the page error", async () => {
   const { page } = await open();
   await assert.rejects(page.evaluate(() => { throw new Error("boom"); }), /boom/);
   await assert.rejects(page.evaluate(async () => { throw new Error("late"); }), /late/);
+  await assert.rejects(page.evaluate(() => {
+    throw Object.assign(new Error("missing fixture"), { stack: "traceMsePlayback@http://127.0.0.1/:6:46" });
+  }), /missing fixture\ntraceMsePlayback/);
+});
+
+test("evaluate reads and writes the page window from a separate script global", async (context) => {
+  const { page } = await open();
+  globalThis.window = { luxFixture: { source: "progressive.mp4" } };
+  context.after(() => { delete globalThis.window; });
+  assert.equal(await page.evaluate(() => globalThis.luxFixture.source), "progressive.mp4");
+  await page.evaluate((events) => { globalThis.luxFixture.events = events; }, ["playing"]);
+  assert.deepEqual(await page.evaluate(() => globalThis.luxFixture.events), ["playing"]);
+  assert.equal(globalThis.luxFixture, undefined);
 });
 
 test("waitForFunction polls until the function is truthy", async () => {
@@ -542,6 +565,17 @@ test("a replaceable session opens once and keeps its session for later tasks", a
   await sessions.close();
   assert.equal(ended(), 1);
   assert.deepEqual(opened[0].driver.signals, [undefined]);
+});
+
+test("closing a replaceable session invokes its process cleanup after ending the session", async () => {
+  const calls = [];
+  const sessions = new ReplaceableSession(async () => ({
+    session: { end: async () => { calls.push("end"); } },
+    stopDriver: () => { calls.push("stop"); },
+  }));
+  await sessions.start();
+  await sessions.close();
+  assert.deepEqual(calls, ["end", "stop"]);
 });
 
 test("a failure on a session that still responds is not repeated", async () => {

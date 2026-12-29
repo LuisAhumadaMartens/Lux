@@ -7,9 +7,10 @@ export const hlsFmp4Source = "/mse/hls-fmp4.m3u8";
 export async function loadFixture(page, settings, source, width, threading, { measurePlayback = false } = {}) {
   return page.evaluate(async ({ values, src, size, threading, measurePlayback }) => {
     const start = performance.now();
-    const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
-    const { LuxPlayer } = await import("/web/lux.mjs");
-    const { loadWasm } = await import("/web/wasm-loader.mjs");
+    const importModule = globalThis.luxImportFixtureModule ?? ((url) => import(url));
+    const { defineLuxPlayer } = await importModule("/web/lux_player_element.mjs");
+    const { LuxPlayer } = await importModule("/web/lux.mjs");
+    const { loadWasm } = await importModule("/web/wasm-loader.mjs");
     const element = document.querySelector("lux-player");
     element.setAttribute("src", new URL(src, location.href).href);
     element.style.display = "block";
@@ -23,13 +24,13 @@ export async function loadFixture(page, settings, source, width, threading, { me
       },
       settings: { threading },
       instantiate: async (url, variant) => {
-        const { default: create } = await import(url);
+        const { default: create } = await importModule(url);
         return { module: await create(), variant };
       },
     });
     const outputLogs = [];
-    const info = console.info.bind(console);
-    console.info = (...args) => {
+    const info = globalThis.console.info.bind(globalThis.console);
+    globalThis.console.info = (...args) => {
       if (typeof args[0] === "string" && args[0].startsWith("web_output_selected ")) {
         outputLogs.push(args[0]);
       }
@@ -283,7 +284,8 @@ export async function assertSourceSync(page, { videoStartsLater, audioEndsLater 
 
 export async function assertOutputPolicy(page, source, probe, context) {
   const decisions = await page.evaluate(async ({ src, metadata }) => {
-    const { CapabilitySession, SelectOutputPath } = await import("/web/output_selection.mjs");
+    const importModule = globalThis.luxImportFixtureModule ?? ((url) => import(url));
+    const { CapabilitySession, SelectOutputPath } = await importModule("/web/output_selection.mjs");
     const { element } = globalThis.fixture;
     const streams = globalThis.sourceBuffers.map(({ type: outputMimeType }) => {
       const [kind] = outputMimeType.split("/");

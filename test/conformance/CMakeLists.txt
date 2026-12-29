@@ -167,6 +167,24 @@ if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
       --output "${CMAKE_CURRENT_BINARY_DIR}/evidence-runs/dash.${_live_id}"
     LABELS conformance network
     PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 460)
+  if(TARGET lux-cli-capture)
+    foreach(_id IN ITEMS dashif-livesim2-testpic-2s-live
+        dashif-livesim2-segtimeline-1-testpic-2s-live)
+      foreach(_clock IN ITEMS on-time:0 fast:30000 slow:-30000)
+        string(REPLACE ":" ";" _clock "${_clock}")
+        list(GET _clock 0 _clock_name)
+        list(GET _clock 1 _clock_offset_ms)
+        set(_name "${_id}.clock-${_clock_name}")
+        lux_add_test(NAME "conformance.dash_playback.${_name}"
+          COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/dash_playback.py"
+            "${_assets}" "$<TARGET_FILE:lux-cli-capture>" "${_id}" --live-refresh
+            --clock-offset-ms "${_clock_offset_ms}"
+            --output "${CMAKE_CURRENT_BINARY_DIR}/evidence-runs/dash.${_name}"
+          LABELS conformance network
+          PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 150)
+      endforeach()
+    endforeach()
+  endif()
   if(TARGET desktop_ui_golden_test)
     lux_add_test(NAME conformance.dash_playback.dashif-livesim2-testpic-2s-stpp
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/dash_stpp_playback.py"

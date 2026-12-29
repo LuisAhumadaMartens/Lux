@@ -273,6 +273,8 @@ SCENARIOS = {scenario.name: scenario for scenario in (
              {SEGMENT_ONE: [status(503), status(503)]}, {SEGMENT_ONE: 3}),
     recovers("hls-segment-500", write_hls,
              {SEGMENT_THREE: [status(500)]}, {SEGMENT_THREE: 2}),
+    recovers("hls-segment-425", write_hls,
+             {SEGMENT_ONE: [status(425), status(425)]}, {SEGMENT_ONE: 3}),
     Scenario("hls-segment-429-retry-after", write_hls,
              {SEGMENT_ONE: [status(429, retry_after=1)]}, ROOMY_RETRY,
              least={SEGMENT_ONE: 2}),
