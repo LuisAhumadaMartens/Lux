@@ -19,6 +19,10 @@ class PlainPlayerCreator final : public PlayerCreator {
       return "this player cannot capture; run lux-cli-capture from a build "
              "with tests";
     }
+    if (options.wall_clock_offset_ms) {
+      return "this player cannot offset its clock; run lux-cli-capture from a "
+             "build with tests";
+    }
     return {};
   }
 
