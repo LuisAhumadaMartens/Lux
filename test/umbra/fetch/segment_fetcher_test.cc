@@ -1616,8 +1616,9 @@ TEST(SegmentFetcherTest, ReportsKeyFetchesWithoutTheKeyOrUrlSecrets) {
   EXPECT_THAT(names, Contains("key_requested"));
   EXPECT_THAT(names, Contains("key_received"));
 
-  if (LUX_LOG_FLOOR_LEVEL >
-      static_cast<int>(umbra::observability::Level::kDebug)) {
+  constexpr int kDebugLevel =
+      static_cast<int>(umbra::observability::Level::kDebug);
+  if (LUX_LOG_FLOOR_LEVEL > kDebugLevel) {
     return;
   }
   std::vector<std::string> messages;
