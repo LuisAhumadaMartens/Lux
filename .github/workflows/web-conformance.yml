@@ -36,6 +36,13 @@ jobs:
         with:
           node-version-file: tools/site/.nvmrc
           package-manager-cache: false
+      - name: Prepare Firefox media playback
+        if: matrix.browser != 'chrome-previous'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libavcodec60 pulseaudio pulseaudio-utils
+          pulseaudio --start --exit-idle-time=-1 --load="module-null-sink sink_name=lux"
+          pactl set-default-sink lux
       - name: Resolve and unpack the browser
         run: |
           version="$(python3 tools/compatibility/browser_releases.py "$LUX_RELEASE_BROWSER")"
