@@ -414,6 +414,8 @@ class PlaybackStateMachine {
   void OnSourceProducerReference(const ProducerReference& reference);
   void EvaluateLive();
   void UpdateLiveCatchUp();
+  [[nodiscard]] penumbra::TimeDelta EstimateLiveLatency(
+      const LiveTimeline& timeline) const;
   [[nodiscard]] std::int64_t LiveLatencyMs(const LiveTimeline& timeline) const;
   void ReportLiveBounds(const std::optional<LiveTimeline>& timeline);
   void ReportTransportStatistics();
@@ -458,6 +460,7 @@ class PlaybackStateMachine {
 
   void OnPortEvent(penumbra::PlayerEvent event);
   void OnNeedsData(const penumbra::NeedsData& request);
+  void SetMediaLoading(bool enabled);
   void OnPlaybackRequested(const penumbra::PlaybackRequested& request);
   void OnMemoryPressure(penumbra::MemoryPressure pressure);
   void OnPortState(const penumbra::StateChanged& change);
@@ -576,6 +579,7 @@ class PlaybackStateMachine {
   penumbra::DisplaySettings display_settings_;
   penumbra::AudioSessionSettings audio_session_settings_;
   bool port_paused_ = false;
+  bool media_loading_ = true;
   SampleDecryptor decryptor_;
   bool holds_protected_samples_ = false;
   SampleStore::SampleGate key_gate_;

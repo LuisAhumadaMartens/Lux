@@ -784,7 +784,8 @@ class PresentationRecovery final : public fetch::RedundancyProvider,
     return {{.pathway_id = base_url_,
              .track = primary,
              .base_url = base_url_,
-             .cloned = false}};
+             .cloned = false,
+             .copy_id = {}}};
   }
 
   void OnPathwayClones(
@@ -907,7 +908,9 @@ class PresentationRecovery final : public fetch::RedundancyProvider,
     if (primary_track->type() == penumbra::StreamType::kAudio) {
       sources.push_back({.pathway_id = primary.pathway_id.value_or(""),
                          .track = primary_track,
-                         .base_url = base_url_});
+                         .base_url = base_url_,
+                         .cloned = false,
+                         .copy_id = {}});
       AddClones(primary_track, primary, sources);
       return sources;
     }
@@ -919,15 +922,33 @@ class PresentationRecovery final : public fetch::RedundancyProvider,
           if (!IsHlsRedundant(primary, *track, extension, *primary_track)) {
             continue;
           }
-          sources.push_back({.pathway_id = extension->pathway_id.value_or(""),
-                             .track = track,
-                             .base_url = base_url_,
-                             .cloned = false});
+          if (extension->pathway_id.has_value()) {
+            sources.push_back({.pathway_id = *extension->pathway_id,
+                               .track = track,
+                               .base_url = base_url_,
+                               .cloned = false,
+                               .copy_id = {}});
+          } else {
+            sources.push_back(UnnamedSource(track));
+          }
           AddClones(track, *extension, sources);
         }
       }
     }
     return sources;
+  }
+
+  [[nodiscard]] fetch::RedundantSource UnnamedSource(
+      const std::shared_ptr<const manifest::Track>& track) const {
+    const auto& location = track->segments.Location();
+    const std::string playlist =
+        location.has_value() ? location->uri : std::string(track->id.Value());
+    return {.pathway_id =
+                absl::StrCat("\n", fetch::RecoveryLadder::OriginOf(playlist)),
+            .track = track,
+            .base_url = base_url_,
+            .cloned = false,
+            .copy_id = playlist};
   }
 
   void AddClones(const std::shared_ptr<const manifest::Track>& track,
@@ -942,7 +963,8 @@ class PresentationRecovery final : public fetch::RedundancyProvider,
         sources.push_back({.pathway_id = clone.id,
                            .track = std::move(cloned),
                            .base_url = base_url_,
-                           .cloned = true});
+                           .cloned = true,
+                           .copy_id = {}});
       }
     }
   }
@@ -956,7 +978,8 @@ class PresentationRecovery final : public fetch::RedundancyProvider,
       sources.push_back({.pathway_id = std::move(pathway.id),
                          .track = track,
                          .base_url = std::move(pathway.base_url),
-                         .cloned = false});
+                         .cloned = false,
+                         .copy_id = {}});
     }
     return sources;
   }
@@ -1799,6 +1822,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       return created.status();
     }
     fetcher_ = std::move(*created);
+    fetcher_->SetMediaLoading(media_loading_);
     fetch_generation_floor_.fill(fetcher_->Seek(fetch_position));
     recovery_target_ = std::make_unique<AdaptiveRecoveryTarget>(
         fetcher_.get(),
@@ -3926,6 +3950,13 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       }
       return true;
     });
+  }
+
+  void SetMediaLoading(bool enabled) {
+    media_loading_ = enabled;
+    if (const auto fetcher = fetcher_; !closed_ && fetcher != nullptr) {
+      fetcher->SetMediaLoading(enabled);
+    }
   }
 
   void Close() {
@@ -6569,6 +6600,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   std::optional<penumbra::MediaTime> audio_join_;
   bool dash_at_end_ = false;
   bool closed_ = false;
+  bool media_loading_ = true;
   bool playhead_poll_armed_ = false;
 };
 
@@ -6762,6 +6794,13 @@ bool AdaptiveSource::RestartTrack(penumbra::SeekTicket ticket,
 VideoReplacement AdaptiveSource::VideoReplacementBelow(int32_t height) {
   return impl_ == nullptr ? VideoReplacement::kUnavailable
                           : impl_->VideoReplacementBelow(height);
+}
+
+void AdaptiveSource::SetMediaLoading(bool enabled) {
+  const auto impl = impl_;
+  if (impl != nullptr) {
+    impl->SetMediaLoading(enabled);
+  }
 }
 
 void AdaptiveSource::OnOutputConditionsChanged() {
