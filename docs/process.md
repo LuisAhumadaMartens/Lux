@@ -97,13 +97,14 @@ once at the point where it matters rather than on every pull request.
    own paths, without the emulator suites. A web-only change does not build native code, and a documentation-only
    change runs only the classification, lint and documentation checks. CodeQL analyses every pull request.
 2. **Tier 2, the promotion pull request from `staging` into `main`.** Every check that the `full-ci` label selects
-   runs here, over the combined changes: clang-tidy and the feature policy, the Linux and macOS build matrix, Windows,
+   runs here, over the combined changes: clang-tidy and the feature policy, the Linux and macOS build matrix,
    libFuzzer smoke, the C++ API reference, the licence inventories, the remote conformance probe,
    the WebAssembly test suites and size comparison, the Apple simulators, the Android packages, the browser and Web
    MSE conformance, the ad matrix and the live origins. A failure is fixed on `staging` with an ordinary pull
    request, and the promotion pull request reruns. A pull request into `staging` can still carry `full-ci` to run
    tier 2 early.
-3. **Tier 3, nightly on `main` and before every release tag.** The sanitizer suites (ASan with UBSan on Linux and
+3. **Tier 3, nightly on `main` and before every release tag.** The Windows engine build (nightly and manual runs
+   only until the Windows work in M11; it still runs on any pull request that touches the Windows pressure reader), the sanitizer suites (ASan with UBSan on Linux and
    macOS, TSan on Linux), continuous fuzzing, the long timing checks (the
    ambient-fill and theme animation cadence checks, the A/V capture smoke check and the CTest tests labelled
    `realtime`, which the build matrix leaves out on pull requests), the A/V full matrix, the

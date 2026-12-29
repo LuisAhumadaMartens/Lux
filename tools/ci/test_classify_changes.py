@@ -63,7 +63,8 @@ class ClassifyChangesTest(unittest.TestCase):
     def output(self):
         return "".join(line + "\n" for line in self.raw_output().splitlines()
                        if not line.startswith(("site=", "wasm=", "parser_perf=", "gcc=",
-                                               "desktop_pressure=", "ambient_fill=", "theme_animation=")))
+                                               "desktop_pressure=", "ambient_fill=", "theme_animation=",
+                                               "windows_freetype=")))
 
     def decisions(self):
         return dict(line.split("=") for line in self.raw_output().splitlines())
@@ -88,8 +89,17 @@ class ClassifyChangesTest(unittest.TestCase):
         self.assertEqual(self.decisions(), dict.fromkeys(
             ("cxx", "wasm", "tokens", "cpp_reference", "site", "av_sync", "shaders",
              "parser_perf", "gcc"), "true")
-            | dict.fromkeys(("desktop_pressure", "ambient_fill", "theme_animation"), "false"))
+            | dict.fromkeys(("desktop_pressure", "ambient_fill", "theme_animation", "windows_freetype"), "false"))
         self.assertEqual(classify_changes.changed_markdown(), ["README.md"])
+
+    def test_freetype_overlay_changes_select_the_windows_install(self):
+        for path, expected in (("cmake/ports/freetype/portfile.cmake", "true"),
+                               ("cmake/ports/freetype/vcpkg.json", "true"),
+                               ("cmake/ports/freetype/fix-exports.patch", "true"),
+                               ("cmake/ports/harfbuzz/portfile.cmake", "false")):
+            with self.subTest(path=path), mock.patch.object(
+                    classify_changes, "changed_files", return_value=[path]):
+                self.assertEqual(self.decisions()["windows_freetype"], expected)
 
     def test_ambient_fill_changes_select_the_browser_checks(self):
         for path, expected in (("web/ambient_fill.mjs", "true"),
@@ -206,6 +216,7 @@ class ClassifyChangesTest(unittest.TestCase):
                      "test/wasm/CMakeLists.txt", "web/wasm-loader.mjs", "tools/wasm/size-report.mjs",
                      "settings/schema/engine.toml", "tools/site/scripts/wasm-loader.test.mjs",
                      "tools/web/types/positive.ts", "umbra/base/example.cc",
+                     "test/umbra/base/example_test.cc",
                      "penumbra/interface/example.h", "vcpkg.json"):
             with self.subTest(path=path):
                 self.write(path)

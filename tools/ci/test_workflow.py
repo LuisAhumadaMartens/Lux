@@ -10,7 +10,8 @@ import yaml
 from require_android_jobs import ALWAYS_JOBS as ANDROID_ALWAYS_JOBS, ANDROID_JOBS, EMULATOR_JOBS
 from require_apple_jobs import ALWAYS_JOBS, MACOS_JOBS
 from require_ci_jobs import (FOUNDATION_JOBS, FULL_JOBS, FULL_PATH_JOBS, PATH_JOBS,
-                             REDUCED_PULL_REQUEST_JOBS, SCHEDULED_PATH_JOBS)
+                             NIGHTLY_PATH_JOBS, REDUCED_PULL_REQUEST_JOBS,
+                             SCHEDULED_PATH_JOBS)
 
 
 WORKFLOWS = pathlib.Path(__file__).resolve().parents[2] / ".github/workflows"
@@ -128,7 +129,10 @@ class WorkflowTest(unittest.TestCase):
         conditions = dict.fromkeys(FOUNDATION_JOBS)
         conditions.update(dict.fromkeys(FULL_JOBS, full))
         for flags, prefix in ((PATH_JOBS, ""), (FULL_PATH_JOBS, full + " && "),
-                              (SCHEDULED_PATH_JOBS, "github.event_name != 'pull_request' && ")):
+                              (SCHEDULED_PATH_JOBS, "github.event_name != 'pull_request' && "),
+                              (NIGHTLY_PATH_JOBS,
+                               "(github.event_name == 'schedule' || "
+                               "github.event_name == 'workflow_dispatch') && ")):
             for flag, names in flags.items():
                 self.assertEqual(jobs["changes"]["outputs"][flag],
                                  f"${{{{ steps.classify.outputs.{flag} }}}}")
@@ -140,7 +144,10 @@ class WorkflowTest(unittest.TestCase):
         pressure = "needs.changes.outputs.desktop_pressure == 'true'"
         self.assertEqual(jobs["changes"]["outputs"]["desktop_pressure"],
                          "${{ steps.classify.outputs.desktop_pressure }}")
-        conditions["windows"] = f"({conditions['windows']}) ||\n{pressure}\n"
+        self.assertEqual(jobs["changes"]["outputs"]["windows_freetype"],
+                         "${{ steps.classify.outputs.windows_freetype }}")
+        freetype = "needs.changes.outputs.windows_freetype == 'true'"
+        conditions["windows"] = f"({conditions['windows']}) ||\n{pressure} ||\n{freetype}\n"
         for flag, names in REDUCED_PULL_REQUEST_JOBS.items():
             self.assertEqual(jobs["changes"]["outputs"][flag],
                              f"${{{{ steps.classify.outputs.{flag} }}}}")
@@ -811,7 +818,8 @@ class WorkflowTest(unittest.TestCase):
         configure = commands.index("cmake --preset windows-debug")
         self.assertLess(install, configure)
         full = "needs.changes.outputs.full_ci == 'true'"
-        self.assertEqual(steps[install]["if"], full)
+        self.assertEqual(steps[install]["if"], f"{full} || needs.changes.outputs.windows_freetype == 'true'")
+        self.assertEqual(steps[configure]["if"], f"{full} || needs.changes.outputs.desktop_pressure == 'true'")
         self.assertEqual(
             [step["run"] for step in steps
              if step.get("if") == full and step.get("run", "").startswith(
@@ -824,7 +832,8 @@ class WorkflowTest(unittest.TestCase):
              '"$RUNNER_TEMP/reports/junit/release.xml"'])
         pressure = next(step for step in steps
                         if step["name"] == "Build and test the desktop pressure reader")
-        self.assertEqual(pressure["if"], "needs.changes.outputs.full_ci == 'false'")
+        self.assertEqual(pressure["if"], "needs.changes.outputs.full_ci == 'false' && "
+                         "needs.changes.outputs.desktop_pressure == 'true'")
         self.assertIn("--target desktop_pressure_reader_test", pressure["run"])
         self.assertIn("ctest --preset windows-debug -R", pressure["run"])
         linux_pressure = next(step for step in jobs["gcc-pull-request"]["steps"]
