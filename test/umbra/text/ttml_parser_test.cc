@@ -1525,6 +1525,31 @@ TEST(TtmlParserTest, AnchorsTheBlockToTheRegionsDisplayAlign) {
   EXPECT_DOUBLE_EQ(cues[7].position, 0);
 }
 
+TEST(TtmlParserTest, AnchorsRegionCuesWithoutAnOriginToTheRegionsBeforeEdge) {
+  const auto parsed = ParseTtml(
+      "<tt><head><layout>"
+      "<region xml:id='full' tts:extent='100% 100%'/>"
+      "<region xml:id='before' tts:extent='80% 30%' tts:displayAlign='before'/>"
+      "</layout></head><body><div>"
+      "<p dur='1s' region='full'>full</p>"
+      "<p dur='1s' region='before'>before</p>"
+      "<p dur='1s'>unplaced</p>"
+      "</div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 3U);
+  for (std::size_t index = 0; index < 2; ++index) {
+    const auto& cue = parsed->text_cues[index];
+    EXPECT_FALSE(cue.snap_to_lines) << index;
+    EXPECT_EQ(cue.line_alignment, "start") << index;
+    EXPECT_EQ(cue.position_alignment, "line-left") << index;
+    EXPECT_DOUBLE_EQ(cue.line, 0) << index;
+    EXPECT_DOUBLE_EQ(cue.position, 0) << index;
+  }
+  EXPECT_DOUBLE_EQ(parsed->text_cues[1].size, 80);
+  EXPECT_TRUE(parsed->text_cues[2].snap_to_lines);
+  EXPECT_EQ(parsed->text_cues[2].position_alignment, "center");
+}
+
 TEST(TtmlParserTest, RequiresPositivePixelExtentForPixelOrigins) {
   for (const std::string_view extent :
        {"auto", "400px 0px", "-400px 200px", "400px 100%", "400px 200px 1px"}) {

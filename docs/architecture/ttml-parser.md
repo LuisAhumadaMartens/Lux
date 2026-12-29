@@ -210,8 +210,10 @@ region's block edges. It is a region property, resolved through the region's sty
 value on a paragraph or other content element is ignored. For `after` the parser anchors the cue's block end to the
 bottom of the region (the region's origin plus its block extent, at most 100%), and for `center` it anchors the block
 centre to the region's middle, using `line_alignment` `end` or `center` with line snapping off. The inline position is the
-region's origin, or `0` when there is none, so a region with only a `displayAlign` is anchored to the frame. The
-default `before` keeps the start anchor at the origin. The paragraph's own `tts:origin` replaces the region origin but
+region's origin, or `0` when there is none, so a region with only a `displayAlign` is anchored to the frame. For the
+default `before`, a horizontal cue in an authored region starts at the region's origin, or at the frame's top left when
+neither the region nor the paragraph authors an origin. A cue with no region, in a region that is not declared, or with an
+origin the parser cannot resolve keeps the player's default placement at the bottom. The paragraph's own `tts:origin` replaces the region origin but
 the region's extent still applies. The parser applies `displayAlign` only to horizontal cues. Both caption renderers
 honour the resulting block anchor.
 [`tts:padding`](https://www.w3.org/TR/ttml1/#style-attribute-padding) insets the cue's content box inside the region. It is a
