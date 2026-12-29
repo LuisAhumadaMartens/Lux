@@ -36,7 +36,13 @@ AD_ROWS = {
 AD_TOUCH_PROFILES = {"iphone", "android"}
 AD_KEYBOARD_SCENARIOS = {"keyboard", "remote", "shortcut"}
 AD_SCENARIOS = {AD_CANARY, *(scenario for scenarios in AD_ROWS.values() for scenario in scenarios)}
+RELEASE_BROWSERS = {
+    ("chrome-previous", "linux"): "Previous Google Chrome on Linux",
+    ("firefox-previous", "linux"): "Previous Firefox on Linux",
+    ("firefox-esr", "linux"): "Firefox ESR on Linux",
+}
 WEB_BROWSERS = {
+    **RELEASE_BROWSERS,
     ("chromium", "darwin"): "Playwright Chromium on macOS",
     ("chrome", "darwin"): "Google Chrome on macOS",
     ("msedge", "darwin"): "Microsoft Edge on macOS",
@@ -53,6 +59,13 @@ WEB_FIXTURES = {
     "/mse/hls-fmp4.m3u8": ("H.264/AAC HLS fMP4", "HLS (TS, fMP4/CMAF)"),
     "/mse/dash.mpd": ("H.264/AAC DASH", "DASH"),
     "/mse/matroska.mkv": ("H.264/AAC Matroska remuxed to fMP4", "Progressive WebM / MKV"),
+}
+STAMPED_WEB_FIXTURES = {
+    "/stamped.mp4": ("AV1 progressive MP4", "Progressive MP4 / fMP4"),
+    "/progressive/stamped_vp9_opus.webm": ("VP9 and Opus in WebM", "Progressive WebM / MKV"),
+    "/progressive/stamped_av1_opus.webm": ("AV1 and Opus in WebM", "Progressive WebM / MKV"),
+    "/progressive/stamped_vp9_opus.mkv": ("VP9 and Opus in Matroska", "Progressive WebM / MKV"),
+    "/progressive/stamped_h264_aac.mkv": ("H.264 and AAC in Matroska", "Progressive WebM / MKV"),
 }
 WEB_RUNS = "https://github.com/LuisAhumadaMartens/Lux/actions/runs"
 WEB_STATUSES = {"passed": "passed", "failed": "failed", "unsupported": "skipped", "not-run": "unavailable"}
@@ -175,24 +188,27 @@ def load_web_evidence(directory):
         fixtures = report.get("fixtures")
         if not isinstance(fixtures, list):
             raise MatrixError(f"{path}: expected a fixtures array")
+        expected = {**WEB_FIXTURES, **STAMPED_WEB_FIXTURES} if browser in RELEASE_BROWSERS else WEB_FIXTURES
         statuses = {}
         for fixture in fixtures:
             source = fixture.get("source") if isinstance(fixture, dict) else None
-            if not isinstance(source, str) or source not in WEB_FIXTURES or source in statuses:
+            if not isinstance(source, str) or source not in expected or source in statuses:
                 raise MatrixError(f"{path}: unknown or duplicate fixture {source!r}")
             status = fixture.get("status")
-            if fixture.get("format") != WEB_FIXTURES[source][0] or not isinstance(status, str) or status not in WEB_STATUSES:
+            if fixture.get("format") != expected[source][0] or not isinstance(status, str) or status not in WEB_STATUSES:
                 raise MatrixError(f"{path}: invalid format or status for {source}")
             statuses[source] = status
-        missing = WEB_FIXTURES.keys() - statuses.keys()
+        missing = expected.keys() - statuses.keys()
         if missing:
             raise MatrixError(f"{path}: missing fixtures: {', '.join(sorted(missing))}")
         version = report.get("version")
         if (version is not None or "passed" in statuses.values()) and not matches(version, r"[0-9][A-Za-z0-9.+-]*"):
             raise MatrixError(f"{path}: invalid browser version")
         url = f"{WEB_RUNS}/{report['runId']}/attempts/{report['runAttempt']}"
-        for source, (label, row) in WEB_FIXTURES.items():
+        for source, (label, row) in expected.items():
             if statuses[source] == "passed":
+                if source in STAMPED_WEB_FIXTURES:
+                    label = f"Stamped {label} via WebCodecs"
                 links.setdefault(row, []).append(f"[{label}, {WEB_BROWSERS[browser]} {version}]({url})")
     return {row: sorted(row_links) for row, row_links in links.items()}
 

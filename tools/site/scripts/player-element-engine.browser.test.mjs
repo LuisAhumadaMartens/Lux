@@ -14,6 +14,8 @@ import {
   progressiveSource, readPlaybackProfile,
 } from "./mse-conformance.mjs";
 
+import { stampedWebCodecsClips, webCodecsDecodes } from "./stamped-webcodecs.mjs";
+
 const playwright = process.env.LUX_PLAYWRIGHT_PATH
   ? await import(pathToFileURL(resolve(process.env.LUX_PLAYWRIGHT_PATH)))
   : await import("playwright");
@@ -2817,44 +2819,6 @@ const untilInPage = `(predicate, label, timeout = 20000) => new Promise((resolve
 
 const chromiumBrowsers = ["chromium", "chrome", "msedge"];
 const brandedChromiumBrowsers = ["chrome", "msedge"];
-const stampedWebCodecsClips = [
-  { format: "AV1 progressive MP4", source: "/stamped.mp4", requiredOn: chromiumBrowsers },
-  {
-    format: "VP9 and Opus in WebM", source: "/progressive/stamped_vp9_opus.webm",
-    video: "vp09.00.10.08", audio: "opus", requiredOn: chromiumBrowsers,
-  },
-  {
-    format: "AV1 and Opus in WebM", source: "/progressive/stamped_av1_opus.webm",
-    video: "av01.0.00M.08", audio: "opus", requiredOn: chromiumBrowsers,
-  },
-  {
-    format: "VP9 and Opus in Matroska", source: "/progressive/stamped_vp9_opus.mkv",
-    video: "vp09.00.10.08", audio: "opus", requiredOn: chromiumBrowsers,
-  },
-  {
-    format: "H.264 and AAC in Matroska", source: "/progressive/stamped_h264_aac.mkv",
-    video: "avc1.64000b", audio: "mp4a.40.2", requiredOn: brandedChromiumBrowsers,
-  },
-];
-
-const webCodecsDecodes = (page, clip) => page.evaluate(async ({
-  video, codedWidth, codedHeight, audio, sampleRate = 48000, numberOfChannels = 2, audioDescription,
-}) => {
-  if (typeof globalThis.VideoDecoder !== "function" || typeof globalThis.AudioDecoder !== "function") {
-    return false;
-  }
-  const answers = await Promise.all([
-    video === undefined ? { supported: true }
-      : VideoDecoder.isConfigSupported({ codec: video, codedWidth, codedHeight }),
-    audio === undefined ? { supported: true }
-      : AudioDecoder.isConfigSupported({
-        codec: audio, sampleRate, numberOfChannels,
-        description: audioDescription === undefined ? undefined : Uint8Array.from(audioDescription),
-      }),
-  ]);
-  return answers.every(({ supported }) => supported);
-}, clip);
-
 for (const clip of stampedWebCodecsClips) {
 test(`${browserName} plays a stamped ${clip.format} clip on the WebCodecs path through two seeks`, {
   skip: skipDesktop,
@@ -2862,7 +2826,8 @@ test(`${browserName} plays a stamped ${clip.format} clip on the WebCodecs path t
   const { context, page, failures } = await openWebCodecs(clip.source, { evidence: true });
   try {
     if (!await webCodecsDecodes(page, clip)) {
-      assert.ok(!clip.requiredOn.includes(browserName), `${browserName} must decode ${clip.format}`);
+      const requiredOn = clip.video === "avc1.64000b" ? brandedChromiumBrowsers : chromiumBrowsers;
+      assert.ok(!requiredOn.includes(browserName), `${browserName} must decode ${clip.format}`);
       t.skip(`${browserName} does not decode ${clip.format} through WebCodecs`);
       return;
     }

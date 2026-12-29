@@ -44,10 +44,16 @@ from the hosted workflow and check the run, attempt, and tested commit before co
 report for that browser when reviewing a newer result, including when playback has failed.
 
 Run `python3 tools/compatibility/generate.py` and include the generated matrix in the same pull request. The Web
-column under **Sources and protocols** links each passing H.264/AAC MSE fixture to the exact workflow attempt.
+column under **Sources and protocols** links passing MSE and WebCodecs fixtures to the exact workflow attempt.
 Only passing fixtures supply evidence. Each link names the browser, its version, and the test platform. The macOS
 job's `mse-desktop-results` artefact includes one `safaridriver` report each for desktop Safari and the iPhone and
 iPad simulators. Playwright's WebKit build keeps its own file.
+The nightly workflow and relevant pushes to main also run the previous stable Chrome and Firefox major releases
+and current Firefox ESR on Linux. The jobs resolve releases from vendor metadata and report the version opened by
+WebDriver. Find the reports in `mse-chrome-previous-results`, `mse-firefox-previous-results` and
+`mse-firefox-esr-results`. Each report covers the five H.264/AAC MSE fixtures and the stamped AV1 MP4, WebM
+and Matroska fixtures. The report records unsupported WebCodecs configurations for individual clips by name.
+
 Support floors and release-test candidates come from `matrix.json`.
 
 The hosted simulator step launches Safari after each device boots and then starts its WebDriver suite. Hosted
