@@ -66,6 +66,7 @@
 #include "umbra/ui/types.h"
 #ifdef LUX_TEST_THEME_FONTS
 #include "umbra/theme/store.h"
+#include "umbra/theme/theme_files.h"
 #endif
 
 namespace lux::desktop_ui {

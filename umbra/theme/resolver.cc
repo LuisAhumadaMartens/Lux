@@ -26,6 +26,7 @@
 #include "umbra/theme/contexts.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/default_icons.h"
+#include "umbra/theme/font_sanitiser.h"
 #include "umbra/theme/layout.h"
 #include "umbra/theme/manifest.h"
 #include "umbra/theme/options.h"

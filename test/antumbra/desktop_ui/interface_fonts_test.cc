@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <fstream>
 #include <ios>
@@ -11,6 +12,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "absl/status/statusor.h"
@@ -24,9 +26,12 @@
 #include "lux/desktop_ui/text_shaper.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/video_geometry.h"
+#include "umbra/theme/colour.h"
 #include "umbra/theme/compiled.h"
+#include "umbra/theme/feed.h"
 #include "umbra/theme/font_sanitiser.h"
 #include "umbra/theme/projection.h"
+#include "umbra/theme/theme_files.h"
 #include "woff2_encoder.h"
 #ifdef LUX_TEST_THEME_FONTS
 #include "umbra/theme/bundle.h"
