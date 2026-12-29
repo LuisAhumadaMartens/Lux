@@ -95,6 +95,7 @@ android {
 
     sourceSets.named("androidTest") {
         assets.directories.add(repositoryRoot.resolve("test/fixtures/decode").path)
+        assets.directories.add(repositoryRoot.resolve("build/android-conformance-assets").path)
     }
 
     publishing {

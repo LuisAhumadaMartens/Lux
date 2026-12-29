@@ -65,3 +65,22 @@ source, progressive files included, and asks the port to punch the video out int
 `antumbra/android/core/src/androidTest` play an MP4 and an M4A file over HTTP on each emulator of the
 [Android packages workflow](android-packaging.md), count the frames that reach an application surface and check that a
 missing file is reported.
+
+The emulator suite also uses the [conformance catalogue](../../test/conformance/README.md)
+to generate the frame-numbered H.264 clip. The Kotlin player seeks during playback, delivers
+more frames to the surface and reports end of stream. The test checks the order of its seeking,
+seeked, and ended events.
+
+Each emulator publishes the core instrumentation results as
+`android-emulator-<leg>-core-results`. Its JSON file records the overall outcome and the
+individual test results.
+
+To stage the clip locally before building the core instrumentation APK, run from the repository
+root with FFmpeg on the path.
+
+```sh
+python3 tools/conformance/assets.py fetch --ids frame-numbered-h264-mp4
+clip="$(python3 tools/conformance/assets.py path --ids frame-numbered-h264-mp4)"
+mkdir -p build/android-conformance-assets/conformance
+cp "$clip" build/android-conformance-assets/conformance/frame_numbered.mp4
+```

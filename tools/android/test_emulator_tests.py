@@ -1,5 +1,6 @@
 import contextlib
 import io
+import json
 import pathlib
 import struct
 import subprocess
@@ -191,11 +192,18 @@ class InstrumentedRunTest(unittest.TestCase):
                                  root / "reports")
             self.assertEqual((root / "reports" / "instrument.log").read_text(),
                              adb.instrument_output)
-            return code, output
+            report = json.loads((root / "reports" / "instrument.json").read_text())
+            return code, output, report
 
     def test_passing_run_installs_the_test_package_first(self):
         adb = FakeAdb(instrument_output=INSTRUMENTATION_OK)
-        self.assertEqual(self.run_instrumented(adb)[0], 0)
+        code, _, report = self.run_instrumented(adb)
+        self.assertEqual(code, 0)
+        self.assertEqual(report, {
+            "schema": 1,
+            "outcome": "passed",
+            "cases": [{"name": "cat.lux.core.LuxLibraryTest.loadsLibrary", "outcome": "passed"}],
+        })
         self.assertEqual(adb.calls[0][:3], ("install", "-t", "-r"))
 
     def test_check_jni_is_enabled_before_the_tests_start(self):
@@ -209,7 +217,9 @@ class InstrumentedRunTest(unittest.TestCase):
         for output in (INSTRUMENTATION_FAILED, INSTRUMENTATION_CRASHED, ""):
             with self.subTest(output=output[:40]):
                 adb = FakeAdb(instrument_output=output)
-                self.assertEqual(self.run_instrumented(adb)[0], 1)
+                code, _, report = self.run_instrumented(adb)
+                self.assertEqual(code, 1)
+                self.assertEqual(report["outcome"], "failed")
 
     def test_nonzero_adb_exit_fails_an_otherwise_clean_run(self):
         adb = FakeAdb(instrument_output=INSTRUMENTATION_OK, instrument_code=1)

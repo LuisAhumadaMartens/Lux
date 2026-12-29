@@ -1,5 +1,6 @@
 import argparse
 import dataclasses
+import json
 import pathlib
 import re
 import struct
@@ -254,7 +255,14 @@ def instrument(adb, before, apk, runner, report_directory):
     (report_directory / "instrument.log").write_text(output)
     results, crashed = parse_instrumentation(output)
     failed = summarise("instrumented", results)
-    if results and not failed and not crashed and code == 0:
+    passed = bool(results) and not failed and not crashed and code == 0
+    report = {
+        "schema": 1,
+        "outcome": PASSED if passed else FAILED,
+        "cases": [dataclasses.asdict(result) for result in results],
+    }
+    (report_directory / "instrument.json").write_text(json.dumps(report, indent=2) + "\n")
+    if passed:
         return 0
     if not failed and adb.lost(before, output):
         raise DeviceLost(f"the device was lost during the instrumented tests (exit {code})")
