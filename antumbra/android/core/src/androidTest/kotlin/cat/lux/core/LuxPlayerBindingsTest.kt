@@ -129,7 +129,7 @@ class LuxPlayerBindingsTest {
 
     @Test
     fun nativeStatusesBecomeExceptions() {
-        val handle = onMain { LuxNative.create({}, false) }
+        val handle = onMain { LuxNative.create({}, false, null) }
         expectStatus(LuxStatus.WrongThread) { LuxNative.getVolume(handle) }
         onMain {
             expectStatus(LuxStatus.InvalidArgument) { LuxNative.timeRange(handle, 0, 5) }
@@ -143,7 +143,7 @@ class LuxPlayerBindingsTest {
     fun videoSurfaceBindingRejectsWrongThreadAndDestroyedHandle() {
         ImageReader.newInstance(16, 16, ImageFormat.PRIVATE, 2).use { reader ->
             val surface = reader.surface
-            val handle = onMain { LuxNative.create({}, false) }
+            val handle = onMain { LuxNative.create({}, false, null) }
             try {
                 expectStatus(LuxStatus.WrongThread) { LuxNative.setVideoSurface(handle, surface) }
             } finally {

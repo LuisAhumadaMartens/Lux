@@ -32,14 +32,18 @@ export async function probeStampedPlayback({
   const toBytes = (hex) => hex === undefined ? undefined : Uint8Array.from(hex.match(/../g), (byte) => parseInt(byte, 16));
   const rejects = (supported) => [!supported[0] && video, !supported[1] && audio].filter(Boolean);
   const videoType = `video/mp4; codecs="${trackVideo}"`;
-  let mseVideo = mediaSourceSupports(globalThis, "auto", videoType);
-  if (mseVideo && typeof navigator.mediaCapabilities?.decodingInfo === "function") {
+  const claimed = mediaSourceSupports(globalThis, "auto", videoType);
+  const av1 = video.startsWith("av01.");
+  let decodingSupported;
+  if ((claimed || av1) && typeof navigator.mediaCapabilities?.decodingInfo === "function") {
     const result = await navigator.mediaCapabilities.decodingInfo({
       type: "media-source",
       video: { contentType: videoType, width: 192, height: 128, framerate: 25, bitrate: videoBitrate },
     }).catch(() => null);
-    mseVideo = result?.supported ?? mseVideo;
+    decodingSupported = result?.supported;
   }
+  const mseVideo = claimed && (decodingSupported ?? true);
+  const decodingDenied = av1 && decodingSupported === false;
   const paths = [["mse", rejects([
     mseVideo,
     mediaSourceSupports(globalThis, "auto", `audio/mp4; codecs="${audio}"`),
@@ -67,7 +71,7 @@ export async function probeStampedPlayback({
   }
   const supportedPaths = paths.filter(([, unsupported]) => unsupported.length === 0).map(([path]) => path);
   const unsupportedCodecs = supportedPaths.length === 0 ? [...new Set(paths.flatMap(([, codecs]) => codecs))] : [];
-  return { supportedPaths, unsupportedCodecs };
+  return { supportedPaths, unsupportedCodecs, decodingDenied };
 }
 
 export function observeStampedPlayback() {
@@ -123,4 +127,9 @@ export function assertStampedPlayback(state, { supportedPaths }) {
   } else {
     assert.ok(state.canvasShown && state.canvasFrames > 0, detail);
   }
+}
+
+export function assertStampedRefusal(state) {
+  assert.deepEqual([state.error, state.errors, state.ended],
+    ["LUX-4001: Codec is unsupported", [], false], JSON.stringify(state));
 }
