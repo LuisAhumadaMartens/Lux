@@ -164,7 +164,8 @@ is complete:
 
 - It reads the jobs of the selected attempt of the run on `main` and of the pull request's own attempt.
   A re-run that starts on `main` during the check cannot change the answer. A listed job from another
-  attempt, or an unfinished job in the attempt on `main`, waives nothing.
+  attempt, or an unfinished job in the attempt on `main`, waives nothing. A pull request re-run must list
+  the same jobs as its first attempt so a failed matrix job left over from an earlier attempt still blocks.
 - It reads every page of both job lists and waives nothing when a list is short or changes while it is read.
 - It assigns every job of the pull request run to exactly one job of the workflow file. A job skipped before
   its matrix expanded keeps its unexpanded name and counts as accounted for. Any other job that no workflow

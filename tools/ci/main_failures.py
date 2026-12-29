@@ -4,10 +4,13 @@ import os
 import re
 import sys
 import urllib.request
+from collections import Counter
 
 AGGREGATE_JOB = "ci-ok"
 BASELINE_BRANCH = "main"
 BASELINE_EVENT = "push"
+CONCLUSIONS = ("action_required", "cancelled", "failure", "neutral", "skipped", "stale",
+               "startup_failure", "success", "timed_out")
 SETTLED = ("success", "failure")
 PAGE_SIZE = 100
 WORKFLOW = ".github/workflows/ci.yml"
@@ -38,26 +41,26 @@ def job_names(text):
     return names
 
 
-def name_pattern(name):
+def name_pattern(name, reusable):
     pattern = re.escape(name)
     for expression, value in (
             ("${{ needs.changes.outputs.llvm_major }}", r"[0-9]+"),
             ("${{ matrix.shard }}", r"[0-9]+"),
             ("${{ matrix.name }}", r"[^)]+")):
         pattern = pattern.replace(re.escape(expression), value)
-    return re.compile(pattern + r"(?: / .+)?")
+    suffix = r"(?: / .+)?" if reusable else ""
+    return re.compile(pattern + suffix)
 
 
-def job_patterns(text):
+def job_patterns(text, names):
     jobs = {}
-    for job_id, name in job_names(text).items():
-        if name == "${{ matrix.name }}":
-            section = text.partition(f"\n  {job_id}:\n")[2]
-            section = re.split(r"\n  [A-Za-z0-9_-]+:", section, maxsplit=1)[0]
-            names = re.findall(r"(?m)^          - name: (.+)$", section)
-        else:
-            names = (name,)
-        jobs[job_id] = tuple(map(name_pattern, names))
+    for job_id, name in names.items():
+        section = text.partition(f"\n  {job_id}:\n")[2]
+        section = re.split(r"\n  [A-Za-z0-9_-]+:", section, maxsplit=1)[0]
+        reusable = re.search(r"(?m)^    uses: ", section) is not None
+        variants = (re.findall(r"(?m)^          - name: (.+)$", section)
+                    if name == "${{ matrix.name }}" else (name,))
+        jobs[job_id] = tuple(name_pattern(variant, reusable) for variant in variants)
     return jobs
 
 
@@ -74,7 +77,7 @@ def unexpanded_names(text):
 
 
 def job_members(text, jobs):
-    patterns = job_patterns(text)
+    patterns = job_patterns(text, job_names(text))
     unexpanded = unexpanded_names(text)
     members = {job_id: [] for job_id in patterns}
     unplaced = []
@@ -127,17 +130,28 @@ def field(record, name, kind):
     return value
 
 
+def conclusion(record, unfinished=False):
+    if unfinished and "conclusion" in record and record["conclusion"] is None:
+        return None
+    value = field(record, "conclusion", str)
+    if value not in CONCLUSIONS:
+        raise EvidenceError(f"The response has an unrecognised conclusion {value!r}")
+    return value
+
+
 def job_record(job, run_id, attempt):
     if field(job, "run_id", int) != run_id or field(job, "run_attempt", int) != attempt:
         raise EvidenceError(f"A listed job is not part of attempt {attempt} of run {run_id}")
-    steps = job.get("steps")
+    status = field(job, "status", str)
     return {
         "id": field(job, "id", int),
         "name": field(job, "name", str),
-        "status": field(job, "status", str),
-        "conclusion": job.get("conclusion"),
-        "steps": [{"name": field(step, "name", str), "conclusion": step.get("conclusion")}
-                  for step in ([] if steps is None else field(job, "steps", list))],
+        "status": status,
+        "conclusion": (conclusion(job) if status == "completed"
+                       else field(job, "conclusion", type(None))),
+        "steps": [{"name": field(step, "name", str),
+                   "conclusion": conclusion(step, unfinished=status != "completed")}
+                  for step in field(job, "steps", list)],
     }
 
 
@@ -152,12 +166,16 @@ def attempt_jobs(fetch, base, run_id, attempt):
         if total not in (None, count):
             raise EvidenceError(f"The job list of run {run_id} changed while it was read")
         total = count
-        for job in field(result, "jobs", list):
+        page_jobs = field(result, "jobs", list)
+        remaining = total - (page - 1) * PAGE_SIZE
+        if len(page_jobs) != min(PAGE_SIZE, remaining):
+            raise EvidenceError(f"The job list of attempt {attempt} of run {run_id} is incomplete")
+        for job in page_jobs:
             record = job_record(job, run_id, attempt)
+            if record["id"] in jobs:
+                raise EvidenceError(f"The job list of run {run_id} repeats job {record['id']}")
             jobs[record["id"]] = record
         page += 1
-    if len(jobs) != total:
-        raise EvidenceError(f"The job list of attempt {attempt} of run {run_id} is incomplete")
     return list(jobs.values())
 
 
@@ -168,7 +186,7 @@ def baseline_attempt(fetch, base):
         if (field(run, "head_branch", str) != BASELINE_BRANCH
                 or field(run, "event", str) != BASELINE_EVENT):
             raise EvidenceError("The run list holds a run that is not a push to main")
-        if field(run, "status", str) == "completed" and run.get("conclusion") in SETTLED:
+        if field(run, "status", str) == "completed" and conclusion(run) in SETTLED:
             return field(run, "id", int), field(run, "run_attempt", int)
     return None
 
@@ -182,7 +200,12 @@ def comparison(text, base, run_id, attempt, fetch):
         raise EvidenceError("The selected attempt on main still has unfinished jobs")
     known = []
     if any(job["conclusion"] == "failure" for job in main_jobs):
-        known = shared_failures(text, main_jobs, attempt_jobs(fetch, base, run_id, attempt))
+        pr_jobs = attempt_jobs(fetch, base, run_id, attempt)
+        known = shared_failures(text, main_jobs, pr_jobs)
+        if known and attempt > 1:
+            first_jobs = attempt_jobs(fetch, base, run_id, 1)
+            if Counter(job["name"] for job in first_jobs) != Counter(job["name"] for job in pr_jobs):
+                raise EvidenceError("The pull request rerun did not list the original set of jobs")
     return {"run": baseline[0], "attempt": baseline[1], "jobs": known}
 
 

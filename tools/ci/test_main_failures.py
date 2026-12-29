@@ -63,6 +63,19 @@ class MainFailuresTest(unittest.TestCase):
         with self.assertRaises(EvidenceError):
             shared_failures(workflow, jobs, jobs)
 
+    def test_a_non_reusable_job_cannot_own_a_nested_job(self):
+        shared = [self.job("WebAssembly builds and loader smoke")]
+        pr = shared + [self.job("WebAssembly builds and loader smoke / Other")]
+        with self.assertRaisesRegex(EvidenceError, "Other"):
+            shared_failures(WORKFLOW, shared, pr)
+
+    def test_skipped_matrices_can_share_an_unexpanded_name(self):
+        workflow = WORKFLOW.replace("  ci-ok:",
+                                    "  other:\n    name: ${{ matrix.name }}\n  ci-ok:")
+        shared = [self.job("WebAssembly builds and loader smoke")]
+        skipped = [self.job("matrix.name", "skipped", None)] * 2
+        self.assertEqual(shared_failures(workflow, shared, shared + skipped), ["wasm"])
+
     def test_skipped_jobs_keep_their_unexpanded_names(self):
         shared = [self.job("WebAssembly builds and loader smoke")]
         skipped = [self.job(name, "skipped", None) for name in (
@@ -158,10 +171,13 @@ class EvidenceTest(unittest.TestCase):
         with open(self.workflow, "w", encoding="utf-8") as handle:
             handle.write(WORKFLOW)
 
-    def github(self, main_jobs=None, pr_jobs=None, runs=None):
+    def github(self, main_jobs=None, pr_jobs=None, runs=None, first_jobs=None):
         wasm = "WebAssembly builds and loader smoke"
         return FakeGitHub([listed_run()] if runs is None else runs, {
             (7, 2): [listed_job(1, wasm, 7, 2)] if main_jobs is None else main_jobs,
+            (9, 1): [listed_job(4, wasm, 9, 1),
+                     listed_job(5, "ci-ok", 9, 1, "success")]
+            if first_jobs is None else first_jobs,
             (9, 3): [listed_job(2, wasm, 9, 3),
                      listed_job(3, "ci-ok", 9, 3, None, "in_progress")]
             if pr_jobs is None else pr_jobs})
@@ -180,7 +196,24 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual(github.urls, [
             BASE + "/workflows/ci.yml/runs?branch=main&event=push&status=completed&per_page=20",
             BASE + "/runs/7/attempts/2/jobs?per_page=100&page=1",
-            BASE + "/runs/9/attempts/3/jobs?per_page=100&page=1"])
+            BASE + "/runs/9/attempts/3/jobs?per_page=100&page=1",
+            BASE + "/runs/9/attempts/1/jobs?per_page=100&page=1"])
+
+    def test_a_partial_rerun_cannot_waive_an_unobserved_matrix_failure(self):
+        shared_name = "Check C++ lint and feature policy (1)"
+        first_jobs = [listed_job(6, shared_name, 9, 1),
+                      listed_job(7, "Check C++ lint and feature policy (2)", 9, 1),
+                      listed_job(8, "ci-ok", 9, 1)]
+        main_jobs = [listed_job(1, shared_name, 7, 2)]
+        pr_jobs = [listed_job(2, shared_name, 9, 3),
+                   listed_job(3, "ci-ok", 9, 3, None, "in_progress")]
+        self.assert_nothing_waived(self.github(main_jobs, pr_jobs, first_jobs=first_jobs),
+                                  "did not list the original set of jobs")
+
+    def test_a_missing_step_conclusion_cannot_hide_a_failure(self):
+        job = listed_job(2, "WebAssembly builds and loader smoke", 9, 3)
+        job["steps"].append({"name": "Run extra tests"})
+        self.assert_nothing_waived(self.github(pr_jobs=[job]), "no usable conclusion")
 
     def test_a_job_of_a_newer_main_attempt_waives_nothing(self):
         jobs = [listed_job(1, "WebAssembly builds and loader smoke", 7, 3)]
@@ -233,8 +266,8 @@ class EvidenceTest(unittest.TestCase):
                 ("incomplete", [{"total_count": 2, "jobs": jobs[:1]}]),
                 ("incomplete", [{"total_count": 101, "jobs": jobs},
                                 {"total_count": 101, "jobs": []}]),
-                ("incomplete", [{"total_count": 101, "jobs": jobs},
-                                {"total_count": 101, "jobs": jobs[:1]}]),
+                ("repeats job", [{"total_count": 101, "jobs": jobs},
+                                 {"total_count": 101, "jobs": jobs[:1]}]),
                 ("changed", [{"total_count": 101, "jobs": jobs},
                              {"total_count": 100, "jobs": []}])):
             with self.subTest(responses[-1]["total_count"], jobs=len(responses[-1]["jobs"])):
@@ -252,6 +285,13 @@ class EvidenceTest(unittest.TestCase):
                 "no name": {"total_count": 1, "jobs": [{**job, "name": None}]},
                 "boolean id": {"total_count": 1, "jobs": [{**job, "id": True}]},
                 "steps": {"total_count": 1, "jobs": [{**job, "steps": "Run tests"}]},
+                "null steps": {"total_count": 1, "jobs": [{**job, "steps": None}]},
+                "null completed conclusion": {
+                    "total_count": 1, "jobs": [{**job, "conclusion": None}]},
+                "unknown conclusion": {
+                    "total_count": 1, "jobs": [{**job, "conclusion": "unknown"}]},
+                "unfinished failure": {
+                    "total_count": 1, "jobs": [{**job, "status": "in_progress"}]},
                 "step": {"total_count": 1, "jobs": [{**job, "steps": ["Run tests"]}]},
                 "job": {"total_count": 1, "jobs": ["wasm"]}}.items():
             with self.subTest(name), self.assertRaises(EvidenceError):
