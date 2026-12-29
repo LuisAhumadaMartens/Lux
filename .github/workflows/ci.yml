@@ -1715,6 +1715,19 @@ jobs:
           python3 tools/perf/budgets.py check-benchmark bench-theme-animation-morph \
             --build-dir build/release --output "$RUNNER_TEMP/reports/theme-animation-budget.json" \
             2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Check the desktop theme activation budgets
+        if: ${{ !cancelled() && steps.desktop_release.outcome == 'success' && matrix.id == 'macos-xcode' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/reports"
+          sysctl -n machdep.cpu.brand_string | tee -a "$GITHUB_STEP_SUMMARY"
+          status=0
+          for theme in classic inline edge; do
+            python3 tools/perf/budgets.py check-benchmark "bench-theme-activation-$theme" \
+              --build-dir build/release --output "$RUNNER_TEMP/reports/theme-activation-$theme-budget.json" \
+              2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || status=1
+          done
+          exit "$status"
       - name: Collect conformance results
         if: always()
         env:
