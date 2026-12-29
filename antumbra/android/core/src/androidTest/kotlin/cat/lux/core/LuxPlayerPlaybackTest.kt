@@ -148,6 +148,65 @@ class LuxPlayerPlaybackTest {
     }
 
     @Test
+    fun playsAnMp4OverHttpIntoTheReplacementSurfaceToTheEnd() {
+        ImageReader.newInstance(WIDTH, HEIGHT, ImageFormat.PRIVATE, IMAGES).use { previous ->
+            ImageReader.newInstance(WIDTH, HEIGHT, ImageFormat.PRIVATE, IMAGES).use { replacement ->
+                val thread = HandlerThread("lux-frames").apply { start() }
+                try {
+                    playIntoReplacementSurface(previous, replacement, Handler(thread.looper))
+                } finally {
+                    thread.quitSafely()
+                    thread.join()
+                }
+            }
+        }
+    }
+
+    private fun playIntoReplacementSurface(previous: ImageReader, replacement: ImageReader, handler: Handler) {
+        val frameReceived = CountDownLatch(1)
+        replacement.setOnImageAvailableListener(
+            { source -> source.acquireLatestImage()?.use { frameReceived.countDown() } },
+            handler,
+        )
+        LuxMediaServer(mapOf("/video.mp4" to asset("h264_high_bframes.mp4"))).use { server ->
+            val finished = CountDownLatch(1)
+            val player = onMain { LuxPlayer() }
+            try {
+                onMain {
+                    player.listener = LuxPlayerListener { entry ->
+                        if (entry is LuxQueueEntry.Event &&
+                            (entry.event.type == LuxEventType.Ended || entry.event.type == LuxEventType.Error)
+                        ) {
+                            finished.countDown()
+                        }
+                    }
+                    player.setVideoSurface(previous.surface)
+                    player.setVideoSurface(replacement.surface)
+                    player.source = server.url("/video.mp4")
+                    player.play()
+                }
+                assertTrue("Playback did not finish", finished.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
+                onMain {
+                    assertNull(player.error?.message, player.error)
+                    assertTrue(player.ended)
+                    assertEquals(VIDEO_SECONDS, player.duration, TOLERANCE_SECONDS)
+                    assertEquals(VIDEO_SECONDS, player.currentTime, TOLERANCE_SECONDS)
+                }
+                assertTrue(
+                    "No frame reached the replacement surface",
+                    frameReceived.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS),
+                )
+                onMain { player.setVideoSurface(null) }
+                previous.acquireLatestImage().use {
+                    assertNull("A frame reached the old surface", it)
+                }
+            } finally {
+                onMain { player.close() }
+            }
+        }
+    }
+
+    @Test
     fun playsAudioOverHttpToTheEnd() {
         LuxMediaServer(mapOf("/audio.m4a" to asset("aac_lc.m4a"))).use { server ->
             val player = onMain { LuxPlayer() }
