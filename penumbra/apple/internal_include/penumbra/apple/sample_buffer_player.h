@@ -42,6 +42,9 @@ struct SampleBufferPlayerDependencies {
   std::function<bool(const StreamInfo&)> accepts_video_configuration = nullptr;
 };
 
+[[nodiscard]] bool SampleBufferPlayerKeepsPictureShape(const StreamInfo& from,
+                                                       const StreamInfo& to);
+
 [[nodiscard]] bool SampleBufferPlayerChangesInPlace(const StreamInfo& from,
                                                     const StreamInfo& to);
 

@@ -911,6 +911,25 @@ TEST(ApplePortSoftwareVideoTest, RefusesInPlaceChangesAcrossDecoderPaths) {
   }
 }
 
+TEST(ApplePortSoftwareVideoTest,
+     RefusesAnInPlaceShapeChangeOnlyForTheBundledDecoder) {
+  SoftwareHarness harness;
+  const PlayerConfig av1 = SoftwareHarness::Config("av1_main.mp4");
+  const PlayerConfig h264 = SoftwareHarness::Config("h264_high_bframes.mp4");
+  for (const PlayerConfig* config : {&av1, &h264}) {
+    const StreamConfig& from = config->streams.front();
+    StreamConfig wide = from;
+    std::get<VideoInfo>(wide.info.format).sample_aspect_ratio =
+        Rational::Of(2, 1);
+    const bool system = config == &h264;
+    EXPECT_EQ(ChangesInPlace(*harness.port, from, wide), system);
+    const auto player = harness.port->CreatePlayer(*config, harness.recorder);
+    ASSERT_TRUE(player.ok()) << player.status();
+    EXPECT_EQ(ChangesInPlace(*harness.port, from, wide), system);
+    EXPECT_TRUE(ChangesInPlace(*harness.port, from, from));
+  }
+}
+
 TEST(ApplePortSoftwareVideoTest, UsesTheLivePlayersHardwarePreference) {
   SoftwareHarness harness(CodecId::kHevc);
   const PlayerConfig h264 = SoftwareHarness::Config("h264_high_bframes.mp4");

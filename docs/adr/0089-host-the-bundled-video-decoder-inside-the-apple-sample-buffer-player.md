@@ -68,6 +68,12 @@ and 10-bit samples move to the high bits. The buffer carries the colour primarie
 aspect ratio, and the sample buffer carries the presentation time and duration of the picture. It has no `NotSync`
 attachment, so each picture is a sync sample.
 
+A decoded picture does not say which input configuration produced it, and presentation order can differ from the
+order of the input. The bundled decoder therefore keeps one pixel aspect ratio for the life of the player. A write
+that changes it fails with `Unimplemented` and `CanChangeType` answers `false`, so Umbra lets the pictures already
+accepted play out and creates a new player. The system decoding path changes the ratio in place, because each sample
+buffer there carries its own format description.
+
 ### Flow
 
 | Stage | Rule |

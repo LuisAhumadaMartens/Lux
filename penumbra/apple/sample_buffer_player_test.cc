@@ -2420,32 +2420,15 @@ TEST(SampleBufferPlayerSoftwareTest, DecodedFramesReachTheRendererAsPictures) {
   EXPECT_EQ(snapshot->frames.dropped, 0U);
 }
 
-TEST(SampleBufferPlayerSoftwareTest,
-     DelayedPicturesKeepTheAspectRatioOfTheirInputConfiguration) {
-  const SoftwareFixture fixture;
-  auto wide = std::make_shared<StreamInfo>(SoftwareStream());
-  std::get<VideoInfo>(wide->format).sample_aspect_ratio = Rational::Of(2, 1);
-  auto square = std::make_shared<StreamInfo>(SoftwareStream());
-  std::vector<EncodedSample> first = {Access(0), Access(1)};
-  first.back().config_change = wide;
-  const std::vector<EncodedSample> next = {Access(2)};
-  std::vector<EncodedSample> last = {Access(3)};
-  last.front().config_change = square;
-  ASSERT_TRUE(fixture.player->WriteSamples(fixture.ticket, kVideo, first).ok());
-  fixture.Run();
-  fixture.Grant(2);
-  ASSERT_TRUE(fixture.player->WriteSamples(fixture.ticket, kVideo, next).ok());
-  fixture.Run();
-  fixture.Grant(1);
-  ASSERT_TRUE(fixture.player->WriteSamples(fixture.ticket, kVideo, last).ok());
-  fixture.Run();
-  fixture.Grant(1);
-  ASSERT_EQ(fixture.probe->Written(), 4U);
+std::shared_ptr<const StreamInfo> ShapedStream(Rational shape) {
+  auto info = std::make_shared<StreamInfo>(SoftwareStream());
+  std::get<VideoInfo>(info->format).sample_aspect_ratio = shape;
+  return info;
+}
 
-  fixture.Emit(0, 4);
-
+void ExpectSquarePictures(const SoftwareFixture& fixture, size_t count) {
   const auto& enqueued = fixture.session->video.enqueued;
-  ASSERT_EQ(enqueued.size(), 4U);
+  ASSERT_EQ(enqueued.size(), count);
   for (size_t index = 0; index < enqueued.size(); ++index) {
     SCOPED_TRACE(index);
     CVImageBufferRef image =
@@ -2453,21 +2436,44 @@ TEST(SampleBufferPlayerSoftwareTest,
     ASSERT_NE(image, nullptr);
     const auto aspect = CoreFoundationOwned<CFTypeRef>(CVBufferCopyAttachment(
         image, kCVImageBufferPixelAspectRatioKey, nullptr));
-    if (index == 0 || index == 3) {
-      EXPECT_EQ(aspect.get(), nullptr);
-      continue;
-    }
-    ASSERT_NE(aspect.get(), nullptr);
-    ASSERT_EQ(CFGetTypeID(aspect.get()), CFDictionaryGetTypeID());
-    const auto* const ratio = static_cast<CFDictionaryRef>(aspect.get());
-    const auto* const horizontal =
-        static_cast<CFNumberRef>(CFDictionaryGetValue(
-            ratio, kCVImageBufferPixelAspectRatioHorizontalSpacingKey));
-    ASSERT_NE(horizontal, nullptr);
-    int spacing = 0;
-    ASSERT_NE(CFNumberGetValue(horizontal, kCFNumberIntType, &spacing), 0);
-    EXPECT_EQ(spacing, 2);
+    EXPECT_EQ(aspect.get(), nullptr);
   }
+}
+
+TEST(SampleBufferPlayerSoftwareTest, RefusesANewPictureShapeAndKeepsTheGrant) {
+  const SoftwareFixture fixture;
+  std::vector<EncodedSample> samples = {Access(0), Access(1)};
+  samples.back().config_change = ShapedStream(Rational::Of(2, 1));
+  EXPECT_EQ(
+      fixture.player->WriteSamples(fixture.ticket, kVideo, samples).code(),
+      absl::StatusCode::kUnimplemented);
+  samples.back().config_change = ShapedStream(Rational::Of(1, 1));
+  ASSERT_TRUE(
+      fixture.player->WriteSamples(fixture.ticket, kVideo, samples).ok());
+  fixture.Run();
+  fixture.Grant(2);
+  fixture.Emit(0, 2);
+  ExpectSquarePictures(fixture, 2);
+}
+
+TEST(SampleBufferPlayerSoftwareTest,
+     ReorderedPicturesNeverTakeAShapeThatWasRefused) {
+  const SoftwareFixture fixture;
+  std::vector<EncodedSample> reordered = {Access(1), Access(0)};
+  reordered.front().dts = reordered.back().pts;
+  reordered.front().key_frame = true;
+  reordered.back().dts = reordered.front().pts;
+  reordered.back().config_change = ShapedStream(Rational::Of(2, 1));
+  EXPECT_EQ(
+      fixture.player->WriteSamples(fixture.ticket, kVideo, reordered).code(),
+      absl::StatusCode::kUnimplemented);
+  reordered.back().config_change = nullptr;
+  ASSERT_TRUE(
+      fixture.player->WriteSamples(fixture.ticket, kVideo, reordered).ok());
+  fixture.Run();
+  fixture.Grant(2);
+  fixture.Emit(0, 2);
+  ExpectSquarePictures(fixture, 2);
 }
 
 TEST(SampleBufferPlayerSoftwareTest, TheDecoderIsFedWithinTheFrameLimit) {

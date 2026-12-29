@@ -378,15 +378,18 @@ class ApplePort final : public Port {
       return true;
     }
     const auto lease = lease_.lock();
-    if (lease && lease->video_track_id == from.info.track_id) {
-      return CanKeepVideoPath(*capabilities_, *lease, to.info);
+    const PlayerLease selection =
+        lease && lease->video_track_id == from.info.track_id
+            ? *lease
+            : PlayerLease{.video_track_id = from.info.track_id,
+                          .hardware_preference = HardwarePreference::kAuto,
+                          .video_path = capabilities_->SelectVideoPath(
+                              from.info, HardwarePreference::kAuto),
+                          .video_codec = from.info.codec};
+    if (selection.video_path == VideoDecodePath::kSoftware &&
+        !SampleBufferPlayerKeepsPictureShape(from.info, to.info)) {
+      return false;
     }
-    const PlayerLease selection{
-        .video_track_id = from.info.track_id,
-        .hardware_preference = HardwarePreference::kAuto,
-        .video_path = capabilities_->SelectVideoPath(from.info,
-                                                     HardwarePreference::kAuto),
-        .video_codec = from.info.codec};
     return CanKeepVideoPath(*capabilities_, selection, to.info);
   }
 

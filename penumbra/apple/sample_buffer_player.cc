@@ -11,7 +11,6 @@
 #include <deque>
 #include <functional>
 #include <iterator>
-#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -294,32 +293,13 @@ class SoftwareRelay final : public DecoderCallbacks {
                 Rational pixel_aspect_ratio, Sink sink)
       : control_(std::move(control)),
         sink_(std::make_shared<const Sink>(std::move(sink))),
-        ticket_(ticket),
-        initial_ratio_(pixel_aspect_ratio),
-        submitted_ratio_(pixel_aspect_ratio) {}
-
-  void PrepareWrite(std::span<const EncodedSample> samples) {
-    const std::scoped_lock lock(mutex_);
-    for (const EncodedSample& sample : samples) {
-      if (sample.config_change == nullptr) {
-        continue;
-      }
-      const Rational ratio = PixelAspectRatioOf(*sample.config_change);
-      if (ratio != submitted_ratio_) {
-        const absl::StatusOr<MediaTime> start = StartOf(sample);
-        assert(start.ok());
-        aspect_changes_.insert_or_assign(start->InMicroseconds(), ratio);
-        submitted_ratio_ = ratio;
-      }
-    }
-  }
+        pixel_aspect_ratio_(pixel_aspect_ratio),
+        ticket_(ticket) {}
 
   void Reset(SeekTicket ticket, MediaTime position) {
     const std::scoped_lock lock(mutex_);
     ticket_ = ticket;
     discard_before_ = position;
-    initial_ratio_ = submitted_ratio_;
-    aspect_changes_.clear();
   }
 
   absl::Status OnDecoded(DecoderEvent event) override {
@@ -362,15 +342,8 @@ class SoftwareRelay final : public DecoderCallbacks {
 
   std::variant<NeedsData, Staged, StateChanged, PortError> Wrap(
       const DecodedVideoFrame& frame) {
-    Rational ratio = initial_ratio_;
-    if (frame.presentation_time.is_finite()) {
-      const auto change =
-          aspect_changes_.upper_bound(frame.presentation_time.InMicroseconds());
-      if (change != aspect_changes_.begin()) {
-        ratio = std::prev(change)->second;
-      }
-    }
-    absl::StatusOr<SampleBuffer> buffer = samples_.Create(frame, ratio);
+    absl::StatusOr<SampleBuffer> buffer =
+        samples_.Create(frame, pixel_aspect_ratio_);
     if (!buffer.ok()) {
       return PortError{
           .status = buffer.status(),
@@ -386,13 +359,11 @@ class SoftwareRelay final : public DecoderCallbacks {
 
   std::shared_ptr<ControlTaskRunner> control_;
   std::shared_ptr<const Sink> sink_;
+  const Rational pixel_aspect_ratio_;
   std::mutex mutex_;
   DecodedVideoSampleFactory samples_;
   SeekTicket ticket_;
   MediaTime discard_before_ = MediaTime::Unknown();
-  Rational initial_ratio_;
-  Rational submitted_ratio_;
-  std::map<int64_t, Rational> aspect_changes_;
 };
 
 StreamOutputLevel LevelOf(Track& track, MediaTime now) {
@@ -847,6 +818,10 @@ class Core final : public std::enable_shared_from_this<Core> {
             !status.ok()) {
           return status;
         }
+        if (!SampleBufferPlayerKeepsPictureShape(info, *sample.config_change)) {
+          return absl::UnimplementedError(
+              "a new pixel aspect ratio needs a new bundled decoder");
+        }
         info = *sample.config_change;
         info.track_id = track.Id();
         changed = true;
@@ -902,7 +877,6 @@ class Core final : public std::enable_shared_from_this<Core> {
           std::make_move_iterator(last));
       software.pending.erase(software.pending.begin(), last);
       software.decoder_grant = 0;
-      relay_->PrepareWrite(batch);
       status = software.decoder->WriteSamples(ticket_, batch);
     }
     if (!status.ok()) {
@@ -1494,6 +1468,11 @@ absl::Status CheckStream(const PlayerConfig& config, const StreamConfig& stream,
   return absl::OkStatus();
 }
 
+}
+
+bool SampleBufferPlayerKeepsPictureShape(const StreamInfo& from,
+                                         const StreamInfo& to) {
+  return PixelAspectRatioOf(from) == PixelAspectRatioOf(to);
 }
 
 bool SampleBufferPlayerChangesInPlace(const StreamInfo& from,
