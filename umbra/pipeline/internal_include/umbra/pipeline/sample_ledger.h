@@ -6,8 +6,8 @@
 #include <memory>
 #include <utility>
 
-#include "penumbra/interface/port_types.h"
 #include "penumbra/interface/shared_bytes.h"
+#include "penumbra/interface/stream_info.h"
 
 namespace umbra::pipeline {
 
@@ -40,9 +40,9 @@ class SampleLedger : public std::enable_shared_from_this<SampleLedger> {
     Held(Held&&) = delete;
     Held& operator=(Held&&) = delete;
 
-    const std::shared_ptr<SampleLedger> ledger;
-    const penumbra::StreamType type;
-    const penumbra::SharedBytes bytes;
+    std::shared_ptr<SampleLedger> ledger;
+    penumbra::StreamType type;
+    penumbra::SharedBytes bytes;
   };
 
   [[nodiscard]] std::atomic<std::uint64_t>& Counter(penumbra::StreamType type) {

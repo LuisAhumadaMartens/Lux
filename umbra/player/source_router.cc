@@ -57,6 +57,7 @@
 #include "umbra/pipeline/fallback_source.h"
 #include "umbra/pipeline/open_rejection.h"
 #include "umbra/pipeline/progressive_source.h"
+#include "umbra/pipeline/sample_ledger.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/player/dash_text_loader.h"
 #include "umbra/player/hls_text_refresher.h"

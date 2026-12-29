@@ -18,6 +18,7 @@
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/interface/stream_provider.h"
 #include "umbra/base/error_detail.h"
+#include "umbra/pipeline/sample_ledger.h"
 #include "umbra/pipeline/sample_source.h"
 
 namespace umbra::pipeline::test {

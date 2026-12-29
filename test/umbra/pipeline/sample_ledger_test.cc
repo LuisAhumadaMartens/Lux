@@ -6,8 +6,8 @@
 #include <vector>
 
 #include "gtest/gtest.h"
-#include "penumbra/interface/port_types.h"
 #include "penumbra/interface/shared_bytes.h"
+#include "penumbra/interface/stream_info.h"
 
 namespace umbra::pipeline {
 namespace {
@@ -23,7 +23,7 @@ TEST(SampleLedgerTest, CountsSharedBytesOnceUntilTheLastHolderReleasesThem) {
   std::optional<SharedBytes> slice = queued->Slice(1, 2);
   EXPECT_EQ(ledger->Bytes(StreamType::kVideo), 4U);
   ASSERT_TRUE(slice.has_value());
-  EXPECT_EQ(slice->data()[0], 2);
+  EXPECT_EQ(slice->span().front(), 2);
 
   queued.reset();
   at_port.reset();

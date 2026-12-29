@@ -47,6 +47,7 @@
 #include "umbra/pipeline/memory_profile.h"
 #include "umbra/pipeline/picture_info.h"
 #include "umbra/pipeline/playback_state.h"
+#include "umbra/pipeline/sample_ledger.h"
 #include "umbra/pipeline/sample_rendition.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/pipeline/sample_store.h"
