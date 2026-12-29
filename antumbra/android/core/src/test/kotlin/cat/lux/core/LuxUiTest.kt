@@ -15,6 +15,7 @@ import cat.lux.LuxUiPresentation
 import cat.lux.LuxUiScheme
 import cat.lux.LuxUiSection
 import cat.lux.LuxUiSlot
+import cat.lux.core.renderer.LuxRendererContext
 import cat.lux.settings.LuxSettings
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -261,6 +262,7 @@ class LuxUiTest {
     }
 
     @Test
+    @OptIn(LuxRendererContext::class)
     fun rendererMotionAppliesBeforeHostContextsReachTheEngine() {
         val ui = ui()
         val renderer = Any()

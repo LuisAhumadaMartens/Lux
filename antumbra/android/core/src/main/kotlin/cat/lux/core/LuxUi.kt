@@ -15,6 +15,7 @@ import cat.lux.LuxUiScheme
 import cat.lux.LuxUiSection
 import cat.lux.LuxUiSlot
 import cat.lux.LuxUiTriState
+import cat.lux.core.renderer.LuxRendererContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -177,7 +178,9 @@ public class LuxUi internal constructor(
         update()
     }
 
-    internal fun reportRendererMotion(renderer: Any, motion: LuxUiMotion?) {
+    @LuxRendererContext
+    @JvmSynthetic
+    public fun reportRendererMotion(renderer: Any, motion: LuxUiMotion?) {
         if (isClosed) return
         if (motion == null) {
             rendererMotions.remove(renderer)

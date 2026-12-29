@@ -20,7 +20,6 @@ import cat.lux.core.LuxUiMenu
 import cat.lux.core.LuxUiModes
 import cat.lux.core.LuxUiSeekBar
 import cat.lux.core.renderer.LuxRendererContext
-import cat.lux.core.renderer.reportMotion
 import cat.lux.settings.LuxSettings
 
 public class LuxChromeState(
@@ -44,9 +43,9 @@ public fun rememberLuxChromeState(ui: LuxUi): LuxChromeState =
         val motion = if (prefersReducedMotion()) LuxUiMotion.Reduced else LuxUiMotion.Full
         val renderer = remember { Any() }
         DisposableEffect(ui, renderer) {
-            onDispose { ui.reportMotion(renderer, null) }
+            onDispose { ui.reportRendererMotion(renderer, null) }
         }
-        SideEffect { ui.reportMotion(renderer, motion) }
+        SideEffect { ui.reportRendererMotion(renderer, motion) }
         val controls = ui.controls.collectAsState()
         val menu = ui.menu.collectAsState()
         val seekBar = ui.seekBar.collectAsState()
