@@ -75,7 +75,8 @@ class MainFailuresTest(unittest.TestCase):
 
 class KnownMainFailureTest(unittest.TestCase):
     def needs(self, wasm):
-        flags = {"full_ci": "false", "desktop_pressure": "false", "cxx": "false",
+        flags = {"full_ci": "false", "desktop_pressure": "false",
+                 "windows_freetype": "false", "cxx": "false",
                  "tokens": "false", "site": "false", "shaders": "false",
                  "parser_perf": "false", "av_sync": "false", "wasm": "true",
                  "cpp_reference": "false", "gcc": "false"}

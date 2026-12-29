@@ -169,6 +169,7 @@ def main():
     ambient_fill = not files or not AMBIENT_FILL_FILES.isdisjoint(files)
     theme_animation = not THEME_ANIMATION_FILES.isdisjoint(files or ())
     desktop_pressure = any(is_desktop_pressure_input(path) for path in files or [])
+    windows_freetype = any(path.startswith("cmake/ports/freetype/") for path in files or [])
     if os.environ.get("EVENT") == "push":
         reason = "full run on main"
         cxx = tokens = reference = site = av_sync = wasm = shaders = parser_perf = gcc = True
@@ -188,12 +189,18 @@ def main():
                             "tools/site/scripts/player-element-theme.browser.test.mjs",
                             "tools/site/scripts/glass-surface.browser.test.mjs",
                             "tools/site/scripts/player-element-theme-a11y.browser.test.mjs",
+                            "tools/site/scripts/player-element-theme-golden.browser.test.mjs",
+                            "tools/site/scripts/block-font.mjs",
+                            "tools/site/scripts/fake-media-player.mjs",
+                            "tools/site/scripts/fake-ui.mjs",
+                            "test/fixtures/themes/golden_state.json",
                             "tools/site/scripts/mse-browser-fixture.mjs",
                             "tools/site/scripts/mse-playback.browser.test.mjs",
                             "tools/site/scripts/mse-seek-fault.browser.test.mjs",
                             "tools/site/scripts/mse-seek-switch.browser.test.mjs"}
                    or path == "tools/av_sync/av_sync.py"
-                   or path.startswith(("test/fixtures/web/hls_two_heights/",
+                   or path.startswith(("test/web/theme_golden/", "themes/",
+                                       "test/fixtures/web/hls_two_heights/",
                                        "test/fixtures/web/dash_seek/",
                                        "test/fixtures/web/av_sync/"))
                    or (not is_docs_only(path) or path.startswith(("tools/site/scripts/wasm-loader",
@@ -208,6 +215,7 @@ def main():
                              "test/penumbra_conformance/conformance_fixture.cc",
                              "test/penumbra_conformance/control_runner_adapter.cc"}
                     or path.startswith(("cmake/", "settings/schema/", "test/wasm/", "tools/wasm/",
+                                        "test/umbra/", "test/api_conformance/traces/", "test/conformance_driver/",
                                         "test/penumbra_conformance/include/",
                                         "tools/web/", "web/", "tools/site/scripts/wasm-loader",
                                         "tools/site/scripts/wasm-startup-report", "umbra/",
@@ -241,6 +249,7 @@ def main():
     print(f"parser_perf={'true' if parser_perf else 'false'}")
     print(f"gcc={'true' if gcc else 'false'}")
     print(f"desktop_pressure={'true' if desktop_pressure else 'false'}")
+    print(f"windows_freetype={'true' if windows_freetype else 'false'}")
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as stream:

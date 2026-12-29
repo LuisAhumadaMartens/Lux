@@ -80,7 +80,7 @@ def verify_playback(log, end_us, audio_only, boundary_us=None):
                 raise HarnessError(f"{kind} jumped {gap} µs at {next_pts} µs")
 
 
-def check_sink_spans(records, kind):
+def check_sink_spans(records, kind, *, max_wait_ns=MAX_OUTPUT_WAIT_NS):
     for record in records:
         duration = record.get("duration_us")
         if record.get("pts_us") is None or duration is None or duration <= 0:
@@ -91,7 +91,7 @@ def check_sink_spans(records, kind):
         if after <= before:
             raise HarnessError(f"{kind} timestamps did not advance at {after} µs")
         wait = following.time - previous.time
-        if wait > MAX_OUTPUT_WAIT_NS:
+        if wait > max_wait_ns:
             raise HarnessError(f"{kind} stalled for {wait // 1_000_000} ms at {before} µs")
 
 

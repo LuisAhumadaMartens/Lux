@@ -10,7 +10,8 @@ import yaml
 from require_android_jobs import ALWAYS_JOBS as ANDROID_ALWAYS_JOBS, ANDROID_JOBS, EMULATOR_JOBS
 from require_apple_jobs import ALWAYS_JOBS, MACOS_JOBS
 from require_ci_jobs import (FOUNDATION_JOBS, FULL_JOBS, FULL_PATH_JOBS, PATH_JOBS,
-                             REDUCED_PULL_REQUEST_JOBS, SCHEDULED_PATH_JOBS)
+                             NIGHTLY_PATH_JOBS, REDUCED_PULL_REQUEST_JOBS,
+                             SCHEDULED_PATH_JOBS)
 
 
 WORKFLOWS = pathlib.Path(__file__).resolve().parents[2] / ".github/workflows"
@@ -128,7 +129,10 @@ class WorkflowTest(unittest.TestCase):
         conditions = dict.fromkeys(FOUNDATION_JOBS)
         conditions.update(dict.fromkeys(FULL_JOBS, full))
         for flags, prefix in ((PATH_JOBS, ""), (FULL_PATH_JOBS, full + " && "),
-                              (SCHEDULED_PATH_JOBS, "github.event_name != 'pull_request' && ")):
+                              (SCHEDULED_PATH_JOBS, "github.event_name != 'pull_request' && "),
+                              (NIGHTLY_PATH_JOBS,
+                               "(github.event_name == 'schedule' || "
+                               "github.event_name == 'workflow_dispatch') && ")):
             for flag, names in flags.items():
                 self.assertEqual(jobs["changes"]["outputs"][flag],
                                  f"${{{{ steps.classify.outputs.{flag} }}}}")
@@ -140,7 +144,10 @@ class WorkflowTest(unittest.TestCase):
         pressure = "needs.changes.outputs.desktop_pressure == 'true'"
         self.assertEqual(jobs["changes"]["outputs"]["desktop_pressure"],
                          "${{ steps.classify.outputs.desktop_pressure }}")
-        conditions["windows"] = f"({conditions['windows']}) ||\n{pressure}\n"
+        self.assertEqual(jobs["changes"]["outputs"]["windows_freetype"],
+                         "${{ steps.classify.outputs.windows_freetype }}")
+        freetype = "needs.changes.outputs.windows_freetype == 'true'"
+        conditions["windows"] = f"({conditions['windows']}) ||\n{pressure} ||\n{freetype}\n"
         for flag, names in REDUCED_PULL_REQUEST_JOBS.items():
             self.assertEqual(jobs["changes"]["outputs"][flag],
                              f"${{{{ steps.classify.outputs.{flag} }}}}")
@@ -811,7 +818,8 @@ class WorkflowTest(unittest.TestCase):
         configure = commands.index("cmake --preset windows-debug")
         self.assertLess(install, configure)
         full = "needs.changes.outputs.full_ci == 'true'"
-        self.assertEqual(steps[install]["if"], full)
+        self.assertEqual(steps[install]["if"], f"{full} || needs.changes.outputs.windows_freetype == 'true'")
+        self.assertEqual(steps[configure]["if"], f"{full} || needs.changes.outputs.desktop_pressure == 'true'")
         self.assertEqual(
             [step["run"] for step in steps
              if step.get("if") == full and step.get("run", "").startswith(
@@ -824,7 +832,8 @@ class WorkflowTest(unittest.TestCase):
              '"$RUNNER_TEMP/reports/junit/release.xml"'])
         pressure = next(step for step in steps
                         if step["name"] == "Build and test the desktop pressure reader")
-        self.assertEqual(pressure["if"], "needs.changes.outputs.full_ci == 'false'")
+        self.assertEqual(pressure["if"], "needs.changes.outputs.full_ci == 'false' && "
+                         "needs.changes.outputs.desktop_pressure == 'true'")
         self.assertIn("--target desktop_pressure_reader_test", pressure["run"])
         self.assertIn("ctest --preset windows-debug -R", pressure["run"])
         linux_pressure = next(step for step in jobs["gcc-pull-request"]["steps"]
@@ -923,10 +932,20 @@ class WorkflowTest(unittest.TestCase):
                          "${{ !cancelled() && env.WASM_CONFORMANCE == 'true' && "
                          "steps.wasm_build.outcome == 'success' }}")
         names = list(steps)
+        api_replay = "Replay the web SDK API conformance traces in Node.js"
+        self.assertLess(names.index("Build current WASM release bundles"), names.index(api_replay))
+        self.assertNotIn("if", steps[api_replay])
+        self.assertEqual(steps[api_replay]["working-directory"], "src")
+        self.assertIn("--target lux_web_conformance_bindings", steps[api_replay]["run"])
+        self.assertIn("ctest --preset wasm-release -R '^web_api_conformance_wasm_test$' --no-tests=error",
+                      steps[api_replay]["run"])
+        self.assertIn("for preset in wasm-release wasm-threaded;", steps[api_replay]["run"])
+        self.assertIn("grep -n 'lux_conformance_driver_'", steps[api_replay]["run"])
         self.assertLess(names.index("Publish WASM startup report"), names.index(conformance))
         self.assertLess(names.index("Publish WASM size report"), names.index(conformance))
         sdk_steps = (
             "Install the locked TypeScript compiler",
+            "Check the typed SDK declarations",
             "Pack and test the installed web SDK",
             "Upload the tested web SDK tarball",
             conformance,
@@ -934,6 +953,10 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(list(map(names.index, sdk_steps)), sorted(map(names.index, sdk_steps)))
         for name in sdk_steps[:-1]:
             self.assertNotIn("if", steps[name])
+        type_check = "Check the typed SDK declarations"
+        self.assertLess(names.index(type_check), names.index("Build current WASM release bundles"))
+        self.assertEqual(steps[type_check]["working-directory"], "src/tools/web/types")
+        self.assertEqual(steps[type_check]["run"], "node --test check.test.mjs")
         pack = steps["Pack and test the installed web SDK"]["run"]
         size_check = 'python3 tools/perf/budgets.py check-artifact-size size-web-npm-tarball "$tarball"'
         self.assertIn(size_check, pack)
@@ -972,11 +995,15 @@ class WorkflowTest(unittest.TestCase):
                          "needs.changes.outputs.wasm == 'true' }}")
         self.assertNotIn("continue-on-error", step)
         self.assertEqual(step["env"], {"LUX_TEST_WASM_BINDINGS": "1",
+                                       "LUX_AUDIO_WASM_PARITY": "1",
                                        "LUX_AV_SYNC_REPORT": "${{ runner.temp }}/web-av-sync.json"})
         script = "tools/site/scripts/player-element-engine.browser.test.mjs"
         source = (WORKFLOWS.parents[1] / script).read_text(encoding="utf-8")
         pattern = re.search(r'--test-name-pattern="([^"]+)"', step["run"]).group(1)
-        self.assertEqual(len(re.findall(rf'^test\("[^"]*{re.escape(pattern)}', source, re.MULTILINE)), 1)
+        self.assertEqual(pattern.split("|"), ["without an audio underrun", "keeps its pitch",
+                                              "passes the A/V sync analyser"])
+        for case in pattern.split("|"):
+            self.assertEqual(source.count(case), 1)
         self.assertIn("process.env.LUX_AV_SYNC_REPORT", source)
         self.assertIn('if [[ ! -s "$LUX_AV_SYNC_REPORT" ]]; then', step["run"])
         self.assertIn("exit 1", step["run"])
@@ -1692,6 +1719,21 @@ class WebConformanceWorkflowTest(unittest.TestCase):
         self.assertEqual(trace_upload["with"]["path"], "${{ env.LUX_MSE_TRACE_DIR }}")
         self.assertIn("LUX_MSE_TRACE_DIR", workflow["env"])
         self.assertEqual(workflow["on"]["schedule"], [{"cron": "41 3 * * *"}])
+
+    def test_release_browser_job_reuses_the_engine_and_keeps_per_browser_results(self):
+        _, workflow = load("web-conformance.yml")
+        release = workflow["jobs"]["release-browsers"]
+        self.assertEqual(release["needs"], "browsers")
+        self.assertEqual(release["strategy"]["matrix"]["browser"], ["chrome-previous", "firefox-previous", "firefox-esr"])
+        self.assertEqual(release["strategy"]["fail-fast"], "false")
+        for event in ("push", "pull_request"):
+            for path in ("tools/compatibility/browser_releases.py", "tools/site/scripts/stamped-webcodecs.mjs"):
+                self.assertIn(path, workflow["on"][event]["paths"])
+        steps = {step["name"]: step for step in release["steps"]}
+        self.assertEqual(steps["Download the WebAssembly engine"]["with"]["name"], "mse-engine")
+        self.assertNotIn("continue-on-error", steps["Play the conformance streams"])
+        self.assertEqual(steps["Upload playback results"]["if"], "!cancelled()")
+        self.assertEqual(steps["Upload playback failure evidence"]["if"], "failure()")
 
     def test_safari_runs_through_safaridriver_and_keeps_failure_evidence(self):
         _, workflow = load("web-conformance.yml")

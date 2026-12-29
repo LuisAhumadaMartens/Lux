@@ -36,6 +36,7 @@ jobs:
       parser_perf: ${{ steps.classify.outputs.parser_perf }}
       gcc: ${{ steps.classify.outputs.gcc }}
       desktop_pressure: ${{ steps.classify.outputs.desktop_pressure }}
+      windows_freetype: ${{ steps.classify.outputs.windows_freetype }}
       llvm_major: ${{ steps.llvm.outputs.major }}
     steps:
       - name: Check out
@@ -266,6 +267,12 @@ jobs:
           "$EMSDK/emsdk" activate "${{ steps.pins.outputs.emsdk }}"
           echo "$EMSDK/upstream/emscripten" >> "$GITHUB_PATH"
           echo "$EMSDK/node/24.19.0_64bit/bin" >> "$GITHUB_PATH"
+      - name: Install the locked TypeScript compiler
+        working-directory: src/tools/web/types
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check the typed SDK declarations
+        working-directory: src/tools/web/types
+        run: node --test check.test.mjs
       - name: Bootstrap vcpkg
         run: ../vcpkg/bootstrap-vcpkg.sh -disableMetrics
         working-directory: src
@@ -279,6 +286,21 @@ jobs:
           for preset in wasm-release wasm-threaded; do
             cmake --preset "$preset"
             cmake --build --preset "$preset" --target lux_web_bindings
+          done
+      - name: Replay the web SDK API conformance traces in Node.js
+        env:
+          EMSDK: ${{ runner.temp }}/emsdk
+        working-directory: src
+        run: |
+          source "$EMSDK/emsdk_env.sh"
+          cmake --build --preset wasm-release --target lux_web_conformance_bindings
+          ctest --preset wasm-release -R '^web_api_conformance_wasm_test$' --no-tests=error
+          for preset in wasm-release wasm-threaded; do
+            symbols="build/$preset/web/lux_web_bindings.mjs.symbols"
+            test -s "$symbols"
+            if grep -n 'lux_conformance_driver_' "$symbols"; then
+              exit 1
+            fi
           done
       - name: Build base WASM release bundles
         id: wasm_base
@@ -323,9 +345,10 @@ jobs:
         working-directory: src/tools/site
         env:
           LUX_TEST_WASM_BINDINGS: "1"
+          LUX_AUDIO_WASM_PARITY: "1"
           LUX_AV_SYNC_REPORT: ${{ runner.temp }}/web-av-sync.json
         run: |
-          node --test --test-name-pattern="passes the A/V sync analyser" scripts/player-element-engine.browser.test.mjs
+          node --test --test-name-pattern="without an audio underrun|keeps its pitch|passes the A/V sync analyser" scripts/player-element-engine.browser.test.mjs
           if [[ ! -s "$LUX_AV_SYNC_REPORT" ]]; then
             echo "::error::The A/V sync analyser did not run"
             exit 1
@@ -345,6 +368,23 @@ jobs:
         run: |
           LUX_PLAYGROUND_ENGINE="$PWD/build/wasm-release/web" \
             node --test tools/site/scripts/playground.browser.test.mjs
+      - name: Compare the screenshots of every official theme in headless Chromium
+        id: theme_screenshots
+        if: >-
+          ${{ !cancelled() && steps.chromium.outcome == 'success' && steps.wasm_build.outcome == 'success' &&
+          needs.changes.outputs.wasm == 'true' }}
+        working-directory: src/tools/site
+        env:
+          LUX_TEST_WASM_BINDINGS: "1"
+        run: node scripts/player-element-theme-golden.browser.test.mjs
+      - name: Upload the differing theme screenshots
+        if: ${{ !cancelled() && steps.theme_screenshots.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: web-theme-screenshots
+          path: src/build/web-theme-golden
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Measure WASM startup and HLS playback
         working-directory: src
         run: |
@@ -384,9 +424,6 @@ jobs:
           name: wasm-size-report
           path: ${{ runner.temp }}/wasm-size-report
           if-no-files-found: warn
-      - name: Install the locked TypeScript compiler
-        working-directory: src/tools/web/types
-        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Pack and test the installed web SDK
         working-directory: src
         run: |
@@ -580,10 +617,6 @@ jobs:
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src/tools/site
         run: node scripts/wasm-loader.test.mjs
-      - name: Check the typed SDK declarations
-        if: env.WASM_CONFORMANCE == 'true'
-        working-directory: src/tools/web/types
-        run: node --test check.test.mjs
       - name: Test the bindings generator
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src
@@ -1646,6 +1679,8 @@ jobs:
             conformance.dash_playback.dashif-testvector-segmenttemplate-number \
             conformance.dash_playback.dashif-testvector-segmenttimeline \
             conformance.dash_playback.dashif-testvector-multi-period
+          python3 tools/ci/check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/dash-playback.xml" \
+            conformance.dash_playback.dashif-testvector-segmenttemplate-number.automatic_switch
           exit "$status"
       - name: Configure patent-free FFmpeg
         if: matrix.id == 'linux-gcc' && github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -2015,8 +2050,9 @@ jobs:
     name: Windows x64 clang-cl 22 MSVC STL
     needs: changes
     if: |
-      (needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.cxx == 'true') ||
-      needs.changes.outputs.desktop_pressure == 'true'
+      ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.cxx == 'true') ||
+      needs.changes.outputs.desktop_pressure == 'true' ||
+      needs.changes.outputs.windows_freetype == 'true'
     runs-on: windows-2025-vs2026
     timeout-minutes: 180
     env:
@@ -2086,7 +2122,7 @@ jobs:
       - name: Bootstrap vcpkg
         run: ../vcpkg/bootstrap-vcpkg.bat -disableMetrics
       - name: Install every manifest feature for the Windows triplet
-        if: needs.changes.outputs.full_ci == 'true'
+        if: needs.changes.outputs.full_ci == 'true' || needs.changes.outputs.windows_freetype == 'true'
         run: |
           ../vcpkg/vcpkg install --triplet="$TRIPLET" \
             --overlay-triplets=cmake/triplets \
@@ -2096,9 +2132,10 @@ jobs:
         if: needs.changes.outputs.full_ci == 'true'
         run: grep -E "^c = .*clang-cl[.]exe" "../vcpkg/buildtrees/dav1d/meson-$TRIPLET-rel.log"
       - name: Configure debug
+        if: needs.changes.outputs.full_ci == 'true' || needs.changes.outputs.desktop_pressure == 'true'
         run: cmake --preset windows-debug
       - name: Build and test the desktop pressure reader
-        if: needs.changes.outputs.full_ci == 'false'
+        if: needs.changes.outputs.full_ci == 'false' && needs.changes.outputs.desktop_pressure == 'true'
         run: |
           cmake --build --preset windows-debug --target desktop_pressure_reader_test
           ctest --preset windows-debug -R '^desktop_pressure_reader_test\.' \

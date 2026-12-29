@@ -20,6 +20,19 @@ SPEC.loader.exec_module(integration)
 
 
 class CaptureIntegrationTest(unittest.TestCase):
+    def test_continuity_detects_muted_samples_and_a_jump(self):
+        windows = [
+            {"capture_ms": index * 10, "frame_count": 480,
+             "probe_level": 0.071, "probe_max_step": 0.013}
+            for index in range(3)
+        ]
+        self.assertTrue(integration.continuity_passes(integration.probe_limits(windows, 48000)))
+        for changes in ({"probe_level": 0.0}, {"probe_max_step": 0.2}):
+            with self.subTest(changes=changes):
+                damaged = [windows[0], {**windows[1], **changes}, windows[2]]
+                self.assertFalse(integration.continuity_passes(
+                    integration.probe_limits(damaged, 48000)))
+
     def test_sample_rate_comparison_detects_shifts_within_absolute_bounds(self):
         control_events = [
             {"phase": "steady_state", "capture_time_ms": index * 1000,

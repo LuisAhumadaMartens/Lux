@@ -9,6 +9,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import cat.lux.settings.LuxSettings
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -25,6 +26,13 @@ class LuxPictureInPictureTest {
     @Before
     fun clear() {
         TestActivity.modes.clear()
+    }
+
+    @After
+    fun awaitPinnedStackRemoval() {
+        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.P) {
+            awaitNoPinnedStack()
+        }
     }
 
     private fun withController(block: (TestActivity, LuxPictureInPicture) -> Unit) {
@@ -59,6 +67,9 @@ class LuxPictureInPictureTest {
             assertTrue(entered.first)
             assertEquals(4.0 / 3.0, entered.second, 0.2)
             assertTrue(pictureInPicture.isActive.value)
+            if (Build.VERSION.SDK_INT == Build.VERSION_CODES.P) {
+                assertTrue(hasPinnedStack())
+            }
 
             context.startActivity(
                 Intent(context, TestActivity::class.java)
