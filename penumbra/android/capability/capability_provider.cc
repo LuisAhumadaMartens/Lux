@@ -426,12 +426,8 @@ absl::StatusOr<DecodingCapability> AndroidCapabilityProvider::EvaluateLocked(
   capability.smooth = best.smooth;
   capability.power_efficient = best.decoder->hardware_accelerated ||
                                request.stream.type() == StreamType::kAudio;
-  if (request.stream.type() == StreamType::kVideo) {
-    capability.output_modes.punch_out = true;
-    capability.preferred_output_mode = OutputMode::kPunchOut;
-  } else {
-    capability.output_modes.texture = true;
-  }
+  capability.output_modes.punch_out = true;
+  capability.preferred_output_mode = OutputMode::kPunchOut;
   capability.accepts_fragments = false;
   return capability;
 }
