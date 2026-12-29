@@ -1769,6 +1769,32 @@ TEST_F(PlayerUiDriverTest, SettingASourceShowsLoading) {
   EXPECT_GT(frames_requested_, 0);
 }
 
+TEST_F(PlayerUiDriverTest, AWarningDeliveredDuringLoadStartStands) {
+  Create();
+  ASSERT_NE(player_, nullptr);
+  player::Subscription subscription;
+  Do([&] {
+    subscription = player_->AddEventListener<player::LoadStartEvent>(
+        [this](const player::LoadStartEvent&) {
+          ASSERT_NE(source_->sink, nullptr);
+          source_->sink->OnSourceError(
+              player::test::DetailFor(base::ErrorCode::kDecoderFallback));
+          player_->DispatchEvents();
+        });
+    adapter_ = std::make_unique<PlayerUiAdapter>(*player_);
+  });
+  CreateDriver();
+  Load();
+  Dispatch();
+  Do([&] { subscription = {}; });
+  const auto warning = Sample().warning;
+  ASSERT_TRUE(warning.has_value());
+  const auto snapshot = driver_->TakeSnapshot();
+  ASSERT_TRUE(snapshot->modes.warning.has_value());
+  EXPECT_EQ(snapshot->modes.warning->code, warning->code);
+  EXPECT_EQ(snapshot->modes.warning->sequence, warning->sequence);
+}
+
 TEST_F(PlayerUiDriverTest, APrerolledPlayerShowsPausedWithItsDuration) {
   Drive();
   ToPrerolled();
