@@ -617,6 +617,11 @@ rendition commits one mode for the load from those answers
 `PlayerConfig::output_mode`, and in `StreamConfig::output_mode` of the video stream. The port presents every audio and
 video stream of that player through the committed mode. When the mode is unset, the port chooses.
 
+An audio answer lists the output modes of a player in which the audio can play, not a way of its own to carry audio:
+a port that presents video only by punch-out answers punch-out for audio too, so that audio and video share a mode.
+No answer may state a mode, as with a playlist that declares no codecs. `PlayerConfig::output_mode` is then unset,
+`StreamConfig::output_mode` states no choice, and a port with one output mode presents the video through it.
+
 Sample writes share codec configuration, HDR metadata and compressed bytes through #51's ownership types.
 `config_change` is an in-band stream reconfiguration, retaining the same track ID. `CanChangeType` decides whether
 that change can happen without recreating the player. Unsupported changes fail with `kUnimplemented` and do

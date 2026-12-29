@@ -145,10 +145,13 @@ The bindings for tracks, cues, ad breaks and timed metadata keep more of the cor
 [built for size](android-packaging.md#build-settings) they measured
 [3,197,224 bytes](https://github.com/LuisAhumadaMartens/Lux/actions/runs/51512394442), against 3,543,249 bytes
 without.
-The limit is now temporarily 5,000,000 bytes: `main` measured 3,484,010 bytes once the JNI bindings, the compiled
+The limit was then raised to 5,000,000 bytes: `main` measured 3,484,010 bytes once the JNI bindings, the compiled
 themes and the Android UI bindings landed, and the Android Penumbra port
 ([#2055](https://github.com/LuisAhumadaMartens/Lux/pull/2055)) measured 4,881,789 bytes.
-[#2120](https://github.com/LuisAhumadaMartens/Lux/issues/2120) tracks bringing the library back under 3,400,000 bytes.
+Later builds with that port measured
+[5,073,959 bytes](https://github.com/LuisAhumadaMartens/Lux/actions/jobs/162812625605), so the limit is now
+temporarily 6,000,000 bytes. [#2797](https://github.com/LuisAhumadaMartens/Lux/issues/2797) tracks measuring and
+shrinking the library before 1.0.
 
 ```sh
 python3 tools/perf/budgets.py check-artifact-size size-android-aar \

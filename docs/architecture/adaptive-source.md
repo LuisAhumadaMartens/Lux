@@ -280,10 +280,18 @@ successor that is already exhausted advances again from its own state. The
 selection carries the period start, and the fetcher restarts that stream at
 the boundary instead of at the end of the last outgoing segment. Selecting a
 track whose identifier repeats from the previous period is a handover, not an
-in-period update, so the initialisation data is delivered again. Outgoing
-samples at or after the period end are dropped when a later period follows, and
-the overlap trim of the next period is measured against the clipped end, so a
-segment that overhangs the boundary neither skips nor duplicates media. The
+in-period update, so the initialisation data is delivered again. When a later
+period follows, outgoing audio at or after the period end is dropped. Outgoing
+video at or after the period end, and the rest of that segment in decode order,
+is held until the next period's first video sample arrives. Held samples
+presented before that sample are delivered, and those at or after it are
+dropped. So when the next period's first frame starts after its period start,
+as with a composition offset and no edit list, the outgoing frames fill the
+gap, and the result no longer depends on whether a refresh listed the next
+period before the outgoing segment began. A seek or the end of the stream
+discards held samples. The overlap trim of the next period is measured against
+the clipped end, so a segment that overhangs the boundary neither skips nor
+duplicates media. The
 default fetch window measures playable time across a period boundary. Once
 the window reaches beyond the outgoing stream's last segment, it skips the
 gap to the incoming period and spends the remaining forward goal there.

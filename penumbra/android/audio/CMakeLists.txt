@@ -2,6 +2,7 @@ add_library(penumbra_android_audio STATIC
   audio_codec_input.cc
   audio_decoder.cc
   audio_sink.cc
+  pcm_audio_codec.cc
   thread_audio_pacer.cc)
 add_library(penumbra::android_audio ALIAS penumbra_android_audio)
 target_include_directories(penumbra_android_audio PUBLIC

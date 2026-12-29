@@ -138,6 +138,7 @@ class PortHarness {
   virtual ~PortHarness() = default;
   virtual Port& UnderTest() = 0;
   virtual bool YieldToHost();
+  virtual std::string DescribeOutput();
   virtual void AdaptPlayerConfig(PlayerConfig& config);
   virtual absl::Status RequestData(Player& player, uint32_t track_id,
                                    size_t max_samples);
