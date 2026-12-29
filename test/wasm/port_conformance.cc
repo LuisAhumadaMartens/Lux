@@ -18,6 +18,7 @@
 #include <utility>
 #include <vector>
 
+#include "absl/cleanup/cleanup.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/time/time.h"
@@ -384,6 +385,7 @@ std::unique_ptr<PortHarness> MakeHarness(
     return nullptr;
   }
   OfferOutputs(output_path);
+  absl::Cleanup release_outputs = [] { ReleaseOutputs(); };
   web::WebPortOptions options;
   options.output = web::ClaimEmscriptenMediaOutput();
   options.frame_output = web::ClaimEmscriptenFrameOutput();
@@ -409,7 +411,10 @@ std::unique_ptr<PortHarness> MakeHarness(
     ADD_FAILURE() << status;
     return nullptr;
   }
-  return std::make_unique<BrowserHarness>(std::move(*port), output_path);
+  auto harness =
+      std::make_unique<BrowserHarness>(std::move(*port), output_path);
+  std::move(release_outputs).Cancel();
+  return harness;
 }
 
 PortCase WebCase(std::string name, int output_path,
