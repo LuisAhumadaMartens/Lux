@@ -69,19 +69,20 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     outputs:
-      run: ${{ github.event_name != 'pull_request' || (github.base_ref == 'main' || contains(github.event.pull_request.labels.*.name, 'full-ci')) || steps.classify.outputs.apple == 'true' }}
+      run: ${{ steps.classify.outputs.run }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 0
+          sparse-checkout: tools/ci/classify_apple.py
+          sparse-checkout-cone-mode: false
           persist-credentials: false
-      - name: Classify changed paths
+      - name: Select jobs for the CI tier
         id: classify
         env:
           EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.base_ref }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
         run: python3 tools/ci/classify_apple.py >> "$GITHUB_OUTPUT"
 
   apple-xcframework:
@@ -220,7 +221,8 @@ jobs:
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
   simulator-matrix:
-    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -536,6 +538,8 @@ jobs:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          sparse-checkout: tools/ci/require_apple_jobs.py
+          sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Check job results against the Apple policy
         env:
