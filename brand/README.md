@@ -60,7 +60,11 @@ node tools/site/scripts/generate-brand-icons.mjs --output build/brand-icons
   keep the other assets in its catalogue. Generate into a fresh output directory to
   avoid retaining the earlier iOS and macOS catalogues alongside the package.
 - **tvOS** uses separate front and back parallax layers, plus standard and wide top-shelf images
-  in `tvos/Assets.xcassets`. Select `App Icon & Top Shelf Image` as the asset set name.
+  in `tvos/Assets.xcassets`. Every image is an SVG, which Xcode rasterises at each scale. Select
+  `App Icon & Top Shelf Image` as the asset set name. The catalogue comes from
+  [`tools/apple/tv_icons.py`](../tools/apple/tv_icons.py), so generating it also needs Python 3.
+  The Swift sample app draws the same catalogue when it
+  [prepares its resources](../antumbra/apps/apple-sample/README.md#build-and-run).
 - **Android** uses `@mipmap/ic_launcher` with a colour foreground and a dark background
   from `android/res`. Android 13 and later also get the monochrome layer. Use
   `android/play-store-icon.png` for the [Google Play listing](https://developer.android.com/distribute/google-play/resources/icon-design-specifications).

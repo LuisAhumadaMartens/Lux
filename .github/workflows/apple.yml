@@ -12,6 +12,8 @@ on:
       - antumbra/apps/apple-sample/**
       - antumbra/generated/apple/**
       - antumbra/generated/*.swift
+      - brand/AppIcon.icon/**
+      - brand/lux-mark.svg
       - cmake/**
       - design/icons/icons.json
       - docs/architecture/apple-packaging.md
@@ -359,6 +361,24 @@ jobs:
           xcrun xcresulttool get test-results summary --path "$GITHUB_WORKSPACE/build/apple/results/Sample.xcresult" |
             python3 -c 'import json, sys; data = json.load(sys.stdin); print("Passed sample tests:", data["passedTests"]); sys.exit(0 if data["passedTests"] > 0 and data["failedTests"] == 0 else 1)'
           cd build/apple/DerivedData-Sample/Build/Products
+          if [[ "$DEVICE" == iPhone || "$DEVICE" == iPad ]]; then
+            icon_key=CFBundleIcons
+            if [[ "$DEVICE" == iPad ]]; then
+              icon_key='CFBundleIcons~ipad'
+            fi
+            if [[ "$(plutil -extract "$icon_key.CFBundlePrimaryIcon.CFBundleIconName" raw -o - Debug-iphonesimulator/LuxSample.app/Info.plist)" != AppIcon ]]; then
+              echo "::error::The Lux sample is missing its primary app icon for $DEVICE."
+              exit 1
+            fi
+          elif [[ "$DEVICE" == "Apple TV" ]]; then
+            plist=Debug-appletvsimulator/LuxSample.app/Info.plist
+            if [[ "$(plutil -extract CFBundleIcons.CFBundlePrimaryIcon raw -o - "$plist")" != "App Icon" ||
+                  "$(plutil -extract TVTopShelfImage.TVTopShelfPrimaryImage raw -o - "$plist")" != top-shelf-image ||
+                  "$(plutil -extract TVTopShelfImage.TVTopShelfPrimaryImageWide raw -o - "$plist")" != top-shelf-image-wide ]]; then
+              echo "::error::The Lux sample is missing its app icon or top shelf image for $DEVICE."
+              exit 1
+            fi
+          fi
           ditto -c -k --keepParent Debug-*simulator/LuxSample.app "$GITHUB_WORKSPACE/build/apple/results/LuxSample.app.zip"
       - name: Upload the sample app
         if: matrix.sanitizer == 'none' && matrix.runtime == 'latest'

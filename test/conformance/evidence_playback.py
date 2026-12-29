@@ -25,6 +25,7 @@ SOFTWARE_DECODING = "decode.prefer_hardware=never"
 FAULTS = ("drop-frame", "duplicate-frame", "audio-gap")
 FAULT_AFTER_FRAMES = 20
 AUDIO_GAP_US = 100_000
+RELOAD_EVENTS = ("emptied", "loadstart", "seeking", "pause", "ratechange", "error")
 LOG_NAME = "log.jsonl"
 EXPECTATION_NAME = "expect.json"
 REPORT_NAME = "report.json"
@@ -352,6 +353,39 @@ def stream_mismatch(log, sequence, segment_frames, streams):
     return None
 
 
+def theme_mismatch(log, sequence):
+    drawn = []
+    switches = []
+    for record in log.of_kind("theme"):
+        theme = record.get("theme")
+        if not drawn or theme != drawn[-1]:
+            drawn.append(theme)
+            switches.append(record.line)
+    if drawn != list(sequence):
+        return (f"expected the themes {', '.join(sequence)}, "
+                f"drew {', '.join(map(str, drawn)) or 'none'}")
+    frames = log.of_kind("video_presented")
+    if not frames:
+        return "no frame was presented"
+    for theme, line in zip(drawn[1:], switches[1:]):
+        if not frames[0].line < line < frames[-1].line:
+            return f"the switch to {theme} did not happen while frames were presented"
+    if len({record.ticket for record in frames}) != 1:
+        return "a theme switch restarted the pipeline: frames carry more than one ticket"
+    if log.of_kind("seek"):
+        return "a theme switch made the player seek"
+    for record in log.of_kind("video_dropped"):
+        if record.line > switches[1]:
+            return "a frame was dropped after a theme switch"
+        if record.line > frames[0].line:
+            return "a frame was dropped after playback started"
+    for record in log.of_kind("media_event"):
+        event = record.get("event")
+        if event in RELOAD_EVENTS and switches[1] < record.line < frames[-1].line:
+            return f"the element fired {event} after a theme switch"
+    return None
+
+
 def rendition_mismatch(log, sequence, segment_frames, video):
     duration = segment_frames * video.frame_duration_us
     windows = []
@@ -373,7 +407,7 @@ def rendition_mismatch(log, sequence, segment_frames, video):
 
 
 def run_checker(directory, expectation, failure, expected_seeks=(), mode=None,
-                stream_sequence=(), frames_per_segment=0):
+                stream_sequence=(), frames_per_segment=0, theme_sequence=()):
     if failure is not None:
         results = evidence.unreadable(f"the run did not complete: {failure}")
     else:
@@ -390,6 +424,8 @@ def run_checker(directory, expectation, failure, expected_seeks=(), mode=None,
                 if mismatch is None and expectation.video is not None:
                     mismatch = rendition_mismatch(
                         log, stream_sequence, frames_per_segment, expectation.video)
+            if mismatch is None and theme_sequence:
+                mismatch = theme_mismatch(log, theme_sequence)
             capture = directory / AUDIO_CAPTURE_NAME if expectation.audio_switch else None
             results = (evidence.unreadable(mismatch) if mismatch else evidence.evaluate(
                 log, expectation, check.load_checks(audio_capture=capture)))
@@ -419,7 +455,8 @@ def play_once(options, directory, expectation, media, server, expected_seeks):
             failure = f"missing HTTP GET for {', '.join(missing)}"
     return run_checker(directory, expectation, failure,
                        expected_seeks, options.check_seeks,
-                       options.stream_sequence, options.frames_per_segment)
+                       options.stream_sequence, options.frames_per_segment,
+                       options.theme_sequence)
 
 
 def keep_attempt(directory, number):
@@ -469,6 +506,11 @@ def run(options):
         raise HarnessError("--check-seeks needs a playback run")
     if options.stream_sequence is not None and options.from_run:
         raise HarnessError("--stream-sequence needs a playback run")
+    if options.theme_sequence is not None:
+        if options.from_run or not options.windowed:
+            raise HarnessError("--theme-sequence needs a windowed playback run")
+        if len(options.theme_sequence) < 2:
+            raise HarnessError("--theme-sequence needs the first theme and at least one switch")
     if options.video_switch_max_us is not None and options.from_run:
         raise HarnessError("--video-switch-max-us needs a playback run")
     if options.windowed and options.from_run:
@@ -571,6 +613,7 @@ def parse(arguments):
     parser.add_argument("--stream-sequence")
     parser.add_argument("--frames-per-segment", type=int)
     parser.add_argument("--video-switch-max-us", type=int)
+    parser.add_argument("--theme-sequence")
     parser.add_argument("--set", action="append", default=[])
     parser.add_argument("--scenario", type=pathlib.Path)
     parser.add_argument("--transport", choices=("file", "http", "http-plain"), default="file")
@@ -581,6 +624,8 @@ def parse(arguments):
     parser.add_argument("--fault", choices=FAULTS)
     parser.add_argument("--expect-failed", default="")
     options = parser.parse_args(arguments)
+    if options.theme_sequence is not None:
+        options.theme_sequence = split_rules(options.theme_sequence)
     if options.display_size is not None and (options.windowed or options.from_run):
         parser.error("--display-size needs headless playback")
     if options.stream_sequence is not None:

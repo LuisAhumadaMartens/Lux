@@ -13,6 +13,8 @@ struct PlaybackReport: Codable, Equatable {
     var position = 0.0
     var seeking = false
     var scrubPreview: Bool?
+    var scrubPreviewCount: Int?
+    var lastScrubPreviewPosition: Double?
     var duration = 0.0
     var audio = ""
     var captions = ""

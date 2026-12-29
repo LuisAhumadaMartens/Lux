@@ -113,6 +113,7 @@ class ClassifyChangesTest(unittest.TestCase):
 
     def test_ambient_fill_changes_select_the_browser_checks(self):
         for path, expected in (("web/ambient_fill.mjs", "true"),
+                               ("web/glass_surface.mjs", "true"),
                                ("tools/site/scripts/ambient-fill-cadence.mjs", "true"),
                                ("web/wasm-loader.mjs", "false")):
             with self.subTest(path=path), mock.patch.object(

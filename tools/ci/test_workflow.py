@@ -486,6 +486,11 @@ class WorkflowTest(unittest.TestCase):
                 name = f"conformance.desktop_playback.{clip}.{transport}"
                 self.assertRegex(name, selection)
                 self.assertIn(name, transport_check)
+        frame_comparison = "conformance.desktop_playback.hls-aes128-frame-comparison"
+        self.assertRegex(frame_comparison, selection)
+        self.assertNotRegex(f"{frame_comparison}-unittests", selection)
+        self.assertNotRegex("conformance.desktop_playback.hls-aes128-wrong-key", selection)
+        self.assertIn(frame_comparison, transport_check)
         required_results = evidence["run"].rsplit('if [ "$RUNNER_OS" = "Linux" ]; then', 1)[1]
         self.assertIn('check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/evidence.xml"',
                       required_results)

@@ -633,8 +633,10 @@ holds at most 64 custom controls ([custom controls](ui-projection.md#custom-cont
 keeps the registration and returns `null`, and a refusal arrives as a `uierror` event when the next UI is created.
 
 The statistics overlay shows the position, dropped frames, bitrate and rendition switches from `getStatistics()`,
-plus `statsExtras`. It refreshes on `timeupdate` while it is visible. It is the one place that reads playback state
-from the player.
+plus `statsExtras`. Once the player has committed to an output path, an output path row shows `committedOutput` and
+`committedOutputReason`, such as `mse (preferred)`, and the row goes when the source is emptied; the codes are those of
+the [output selection](web-output-selection.md). The overlay refreshes on `timeupdate` while it is visible. It is the
+one place that reads playback state from the player.
 
 ## Accessibility
 
@@ -710,11 +712,13 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   glass dock blurs the picture and turns solid for high contrast, reduced transparency and protected media. It
   checks that controls fit at desktop, phone and TV sizes and that the centre controls move as the player resizes.
   It also switches an idle player between every ordered pair of official themes, compares each result with a newly
-  loaded player, and times a switch of 400 properties with 200 elements. The element replaces the adopted token rule
-  in one write when the values fit its restricted declaration syntax. Values such as quoted font families use the
-  individual CSS property setters. A strict content security policy case checks that each update clears old
-  properties and prevents a token value from adding CSS declarations. The limit is 8 ms on a shared runner, and
-  `LUX_THEME_SWITCH_STRICT=1` applies the budget of 1 ms on a reference machine. For bundled fonts it
+  loaded player, and times a switch of 400 properties with 200 elements. Each player retains two parsed token
+  style sheets for recent palettes whose values fit the restricted declaration syntax and which use no bundled
+  fonts. Returning to those declarations reuses the style sheet, including when a new UI frame carries the values.
+  Values such as quoted font families use individual CSS property setters. A strict content security policy case
+  checks style sheet reuse and eviction, removal of old properties, and isolation of token values.
+  The limit is 8 ms on a shared runner, and `LUX_THEME_SWITCH_STRICT=1` applies the 1 ms reference-machine budget.
+  For bundled fonts the test
   replaces the `theme_fonts` section with a real font and checks, under `default-src 'none'`, that Chromium draws
   the time with it. It changes a later family of the page font, which leaves the probe's size alone, and moves the
   element into an inline frame's document and back.

@@ -37,6 +37,31 @@ shows signed current-minus-baseline byte deltas, and each variant in `sizes.json
 alongside the existing `sizes` and `functions`. Both builds use the same compression settings. Only the current
 build supplies function symbols and is checked against the budgets.
 
+To measure a build option, use the same source revision and toolchain for both builds. For example, this
+compares the runtime theme loader with the default compiled theme store in both player variants. Run it
+in a separate checkout because both preset build directories finish with the runtime loader enabled.
+
+```sh
+(
+  set -e
+  for preset in wasm-release wasm-threaded; do
+    cmake --preset "$preset" -DLUX_THEME_RUNTIME_LOADER=OFF -DLUX_THEME_FONTS=OFF
+    cmake --build --preset "$preset" --target lux_web_bindings
+    mkdir -p "build/theme-size-baseline/$preset/web"
+    cp "build/$preset/web/lux_web_bindings.wasm" "build/$preset/web/lux_web_bindings.mjs" \
+      "build/theme-size-baseline/$preset/web/"
+    cmake --preset "$preset" -DLUX_THEME_RUNTIME_LOADER=ON -DLUX_THEME_FONTS=OFF
+    cmake --build --preset "$preset" --target lux_web_bindings
+  done
+  cmake --build --preset wasm-release --target lux_theme_check
+  "$EMSDK_NODE" tools/wasm/size-report.mjs build build/theme-size-report build/theme-size-baseline
+)
+```
+
+The player deltas capture data and inlined code as part of the full cost of changing the store.
+If the candidate exceeds a budget, the command exits with status 1 after writing the measurements and failures
+to `build/theme-size-report/sizes.md`.
+
 On every pull request, the WASM job checks out the target base SHA separately and builds both release variants
 using the same installed SDK and vcpkg toolchain as the current checkout. Other events produce the original
 standalone report. Comparison requires the base revision to support those presets and produce the same artefacts;
