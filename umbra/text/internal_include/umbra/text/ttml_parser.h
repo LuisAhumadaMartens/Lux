@@ -30,6 +30,7 @@ struct TtmlParserOptions {
 struct TtmlDocument {
   std::vector<player::TextCue> text_cues;
   std::vector<player::BitmapCue> bitmap_cues;
+  bool undecodable_image = false;
 };
 
 [[nodiscard]] absl::StatusOr<TtmlDocument> ParseTtml(

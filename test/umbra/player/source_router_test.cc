@@ -2389,6 +2389,29 @@ TEST_F(HlsSubtitleClockTest, PlacesMappedCuesOnTheRebasedMediaClock) {
   Close();
 }
 
+TEST_F(HlsSubtitleClockTest, ReportsUndecodableTtmlImagesOncePerTrack) {
+  const std::string document =
+      "<tt xmlns='http://www.w3.org/ns/ttml' "
+      "xmlns:smpte='http://www.smpte-ra.org/schemas/2052-1/2010/smpte-tt'>"
+      "<body><div begin='1s' end='3s' smpte:backgroundImage='missing.png'/>"
+      "</body></tt>";
+  Publish(2, true);
+  texts_["fake://example.test/s0.vtt"] = document;
+  texts_["fake://example.test/s1.vtt"] = document;
+  Open();
+  ASSERT_NO_FATAL_FAILURE(Serve());
+  ASSERT_EQ(tracks_.length(), 1U);
+  tracks_.item(0)->set_mode(TextTrackMode::kShowing);
+  ASSERT_NO_FATAL_FAILURE(PlayFromStart());
+
+  EXPECT_EQ(Loads("s1.vtt"), 1U);
+  ASSERT_TRUE(sink_->error.has_value());
+  EXPECT_EQ(sink_->error->code, base::ErrorCode::kTextInvalid);
+  EXPECT_EQ(sink_->error->context.at("format"), "ttml");
+  EXPECT_EQ(sink_->error_count, 1);
+  Close();
+}
+
 TEST_F(HlsSubtitleClockTest, ReloadsALivePlaylistUntilItEnds) {
   Publish(2, false);
   texts_["fake://example.test/s0.vtt"] =
