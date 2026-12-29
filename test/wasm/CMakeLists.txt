@@ -27,7 +27,22 @@ lux_add_test(TARGET umbra_wasm_smoke_test
   TEST_PREFIX "umbra_wasm_smoke_test."
   LABELS unit)
 
+add_subdirectory(umbra)
+
 find_program(LUX_NODE_EXECUTABLE NAMES node REQUIRED)
+
+if(NOT CMAKE_CXX_FLAGS MATCHES "-pthread")
+  add_subdirectory(../conformance_driver conformance_driver)
+  lux_add_web_bindings(lux_web_conformance_bindings
+    "'_lux_conformance_driver_create','_lux_conformance_driver_attach','_lux_conformance_driver_step','_lux_conformance_driver_destroy'")
+  target_link_libraries(lux_web_conformance_bindings PRIVATE lux_test::conformance_driver)
+  lux_add_test(NAME web_api_conformance_wasm_test
+    COMMAND "${LUX_NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/api-conformance.test.mjs"
+    LABELS integration api_conformance)
+  set_tests_properties(web_api_conformance_wasm_test PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+endif()
+
 lux_add_test(NAME web_ui_icon_assets_test
   COMMAND "${LUX_NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/check_web_icon_assets.mjs"
     "${PROJECT_SOURCE_DIR}/design/icons/icons.json"

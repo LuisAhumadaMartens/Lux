@@ -355,6 +355,9 @@ class ProgressiveSource::Impl final
     EndReplayAfter(time);
     const auto text_stream = text_streams_.find(input);
     if (text_stream != text_streams_.end() && text_observer_ != nullptr) {
+      if (sample.config_change != nullptr) {
+        text_stream->second = *sample.config_change;
+      }
       if (!scan_.has_value() && Admit(input, time, sample.key_frame)) {
         text_observer_->OnTextSample(text_stream->second, std::move(sample));
       }
@@ -1035,6 +1038,11 @@ class ProgressiveSource::Impl final
   bool MoveDemuxer(penumbra::MediaTime position) {
     const auto point = seek_map_->SeekPointFor(position);
     if (!point.has_value()) {
+      if (data_source_->Info().seekable && !ended_ && !run_end_.has_value() &&
+          complete_sample_end_ == penumbra::MediaTime::Zero() &&
+          run_start_ == penumbra::MediaTime::Zero()) {
+        return true;
+      }
       Fail(absl::OutOfRangeError("the source cannot seek to this position"));
       return false;
     }
