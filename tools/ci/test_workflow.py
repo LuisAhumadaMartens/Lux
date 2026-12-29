@@ -936,6 +936,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertLess(names.index("Publish WASM size report"), names.index(conformance))
         sdk_steps = (
             "Install the locked TypeScript compiler",
+            "Check the typed SDK declarations",
             "Pack and test the installed web SDK",
             "Upload the tested web SDK tarball",
             conformance,
@@ -943,6 +944,10 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(list(map(names.index, sdk_steps)), sorted(map(names.index, sdk_steps)))
         for name in sdk_steps[:-1]:
             self.assertNotIn("if", steps[name])
+        type_check = "Check the typed SDK declarations"
+        self.assertLess(names.index(type_check), names.index("Build current WASM release bundles"))
+        self.assertEqual(steps[type_check]["working-directory"], "src/tools/web/types")
+        self.assertEqual(steps[type_check]["run"], "node --test check.test.mjs")
         pack = steps["Pack and test the installed web SDK"]["run"]
         size_check = 'python3 tools/perf/budgets.py check-artifact-size size-web-npm-tarball "$tarball"'
         self.assertIn(size_check, pack)
@@ -981,11 +986,15 @@ class WorkflowTest(unittest.TestCase):
                          "needs.changes.outputs.wasm == 'true' }}")
         self.assertNotIn("continue-on-error", step)
         self.assertEqual(step["env"], {"LUX_TEST_WASM_BINDINGS": "1",
+                                       "LUX_AUDIO_WASM_PARITY": "1",
                                        "LUX_AV_SYNC_REPORT": "${{ runner.temp }}/web-av-sync.json"})
         script = "tools/site/scripts/player-element-engine.browser.test.mjs"
         source = (WORKFLOWS.parents[1] / script).read_text(encoding="utf-8")
         pattern = re.search(r'--test-name-pattern="([^"]+)"', step["run"]).group(1)
-        self.assertEqual(len(re.findall(rf'^test\("[^"]*{re.escape(pattern)}', source, re.MULTILINE)), 1)
+        self.assertEqual(pattern.split("|"), ["without an audio underrun", "keeps its pitch",
+                                              "passes the A/V sync analyser"])
+        for case in pattern.split("|"):
+            self.assertEqual(source.count(case), 1)
         self.assertIn("process.env.LUX_AV_SYNC_REPORT", source)
         self.assertIn('if [[ ! -s "$LUX_AV_SYNC_REPORT" ]]; then', step["run"])
         self.assertIn("exit 1", step["run"])
@@ -1701,6 +1710,21 @@ class WebConformanceWorkflowTest(unittest.TestCase):
         self.assertEqual(trace_upload["with"]["path"], "${{ env.LUX_MSE_TRACE_DIR }}")
         self.assertIn("LUX_MSE_TRACE_DIR", workflow["env"])
         self.assertEqual(workflow["on"]["schedule"], [{"cron": "41 3 * * *"}])
+
+    def test_release_browser_job_reuses_the_engine_and_keeps_per_browser_results(self):
+        _, workflow = load("web-conformance.yml")
+        release = workflow["jobs"]["release-browsers"]
+        self.assertEqual(release["needs"], "browsers")
+        self.assertEqual(release["strategy"]["matrix"]["browser"], ["chrome-previous", "firefox-previous", "firefox-esr"])
+        self.assertEqual(release["strategy"]["fail-fast"], "false")
+        for event in ("push", "pull_request"):
+            for path in ("tools/compatibility/browser_releases.py", "tools/site/scripts/stamped-webcodecs.mjs"):
+                self.assertIn(path, workflow["on"][event]["paths"])
+        steps = {step["name"]: step for step in release["steps"]}
+        self.assertEqual(steps["Download the WebAssembly engine"]["with"]["name"], "mse-engine")
+        self.assertNotIn("continue-on-error", steps["Play the conformance streams"])
+        self.assertEqual(steps["Upload playback results"]["if"], "!cancelled()")
+        self.assertEqual(steps["Upload playback failure evidence"]["if"], "failure()")
 
     def test_safari_runs_through_safaridriver_and_keeps_failure_evidence(self):
         _, workflow = load("web-conformance.yml")

@@ -1468,6 +1468,37 @@ TEST_F(MsePlayerTest, BackBufferIsEvictedAtARandomAccessPoint) {
   EXPECT_THAT(Commands(), IsEmpty());
 }
 
+TEST_F(MsePlayerTest, EndOfStreamIsResignalledAfterBackBufferEviction) {
+  options_.back_buffer_goal = TimeDelta::FromSeconds(10);
+  options_.eviction_step = TimeDelta::FromSeconds(2);
+  Create();
+  for (int64_t start = 0; start < 24000; start += 6000) {
+    Fill(kVideo, start, 6000);
+    Fill(kAudio, start, 6000);
+  }
+  static_cast<void>(Commands());
+  ASSERT_TRUE(player_->EndOfStream(ticket_, kVideo).ok());
+  ASSERT_TRUE(player_->EndOfStream(ticket_, kAudio).ok());
+  runner_->RunPending();
+  EXPECT_THAT(Commands(), ElementsAre("end_of_stream"));
+
+  ASSERT_TRUE(player_->SetPlaybackRate(1.0).ok());
+  source_.Notify();
+  static_cast<void>(Commands());
+  source_.Play(absl::Seconds(17));
+  source_.Notify();
+  EXPECT_THAT(Commands(), ElementsAre("remove:1:0-6000", "remove:2:0-7000"));
+
+  ASSERT_EQ(source_.Settle(1), 1U);
+  EXPECT_THAT(Commands(), IsEmpty());
+  ASSERT_EQ(source_.Settle(1), 1U);
+  EXPECT_THAT(Commands(), ElementsAre("end_of_stream"));
+
+  source_.Play(absl::Seconds(7));
+  source_.Notify();
+  EXPECT_THAT(Events(), Contains("eos"));
+}
+
 TEST_F(MsePlayerTest, QuotaFailureEvictsBehindThePlayheadAndRetriesInOrder) {
   options_.back_buffer_goal = TimeDelta::FromSeconds(30);
   options_.max_unsettled_segments = 3;

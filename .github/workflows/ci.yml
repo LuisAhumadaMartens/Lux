@@ -267,6 +267,12 @@ jobs:
           "$EMSDK/emsdk" activate "${{ steps.pins.outputs.emsdk }}"
           echo "$EMSDK/upstream/emscripten" >> "$GITHUB_PATH"
           echo "$EMSDK/node/24.19.0_64bit/bin" >> "$GITHUB_PATH"
+      - name: Install the locked TypeScript compiler
+        working-directory: src/tools/web/types
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check the typed SDK declarations
+        working-directory: src/tools/web/types
+        run: node --test check.test.mjs
       - name: Bootstrap vcpkg
         run: ../vcpkg/bootstrap-vcpkg.sh -disableMetrics
         working-directory: src
@@ -324,9 +330,10 @@ jobs:
         working-directory: src/tools/site
         env:
           LUX_TEST_WASM_BINDINGS: "1"
+          LUX_AUDIO_WASM_PARITY: "1"
           LUX_AV_SYNC_REPORT: ${{ runner.temp }}/web-av-sync.json
         run: |
-          node --test --test-name-pattern="passes the A/V sync analyser" scripts/player-element-engine.browser.test.mjs
+          node --test --test-name-pattern="without an audio underrun|keeps its pitch|passes the A/V sync analyser" scripts/player-element-engine.browser.test.mjs
           if [[ ! -s "$LUX_AV_SYNC_REPORT" ]]; then
             echo "::error::The A/V sync analyser did not run"
             exit 1
@@ -385,9 +392,6 @@ jobs:
           name: wasm-size-report
           path: ${{ runner.temp }}/wasm-size-report
           if-no-files-found: warn
-      - name: Install the locked TypeScript compiler
-        working-directory: src/tools/web/types
-        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Pack and test the installed web SDK
         working-directory: src
         run: |
@@ -581,10 +585,6 @@ jobs:
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src/tools/site
         run: node scripts/wasm-loader.test.mjs
-      - name: Check the typed SDK declarations
-        if: env.WASM_CONFORMANCE == 'true'
-        working-directory: src/tools/web/types
-        run: node --test check.test.mjs
       - name: Test the bindings generator
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src
