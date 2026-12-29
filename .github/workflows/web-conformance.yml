@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [firefox-esr]
+        browser: [firefox-previous]
     env:
       LUX_RELEASE_BROWSER: ${{ matrix.browser }}
       LUX_MSE_RESULT_DIR: ${{ github.workspace }}/mse-results
