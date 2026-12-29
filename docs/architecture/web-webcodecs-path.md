@@ -75,7 +75,8 @@ have, fails with `kUnimplemented`. A preference the commitment did not follow is
 `SelectOutputPath` chooses only for a configuration without a commitment, such as a progressive file.
 
 `CanChangeType` answers for the path of the current player: the MSE rules for MSE, and WebCodecs support of the new
-codec for WebCodecs.
+codec for WebCodecs. Without a player, an explicit WebCodecs preference gives the WebCodecs answer for a supported
+texture stream.
 
 ## Frames
 
@@ -341,6 +342,9 @@ queue < low watermark ──demand{frames wanted, frames queued, context time}�
 - The sink can return fewer frames than requested. If the sink writes nothing, the driver posts an empty reply so the
   worklet can ask again on the next render quantum. The worklet plays silence for missing frames and reports the
   total underrun frames for the current epoch with each demand. The reference player observes short ring reads.
+- A short or empty ring read is not starvation while the driver still reports pending frames. The audio queued in the
+  worklet is output that has not run out, so the player keeps presenting and its clock keeps running until a demand
+  finds both the ring and the worklet's queue empty.
 - `Discard` (a seek or flush) empties the worklet's queue and starts a new demand epoch. Samples written for an old
   epoch are dropped by the worklet.
 - While paused, the worklet sends no new demands and fills its output with silence. It keeps queued samples and plays
@@ -413,6 +417,21 @@ the worklet on playback rate changes.
 The browser starts the context during the resume call and reports it as running once the worklet node connects.
 If worklet setup fails, the driver reports an output error that requires recreating the output. The demo packages
 the worklet at the module-relative URL used by the controller.
+
+### Sinks created without a player
+
+`ComponentFactory::CreateVideoSink(OutputMode::kTexture)` and `CreateAudioSink` can create sinks without a player.
+
+| Sink | Behaviour |
+|------|-----------|
+| Video | Asks its source for frames against a clock of its own, which reads zero at the first tick after `Start` and runs at a rate of one. |
+| Audio | Resumes its context as soon as `Start` succeeds. A refusal or a failure is logged as `web_audio_sink_failed`, because no player is there to report it. |
+
+The port shares one video output between the canvas and the media element. A standalone video sink reserves both
+from creation until it stops or is destroyed. A player reserves both for its lifetime and creates its own sinks
+during setup. Requests for another video sink or player while the output is reserved return `kResourceExhausted`
+before they touch either element. A standalone audio sink can run alongside a player because it has its own
+audio context.
 
 ### A refused start
 

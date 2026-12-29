@@ -13,12 +13,19 @@ import {
   assertMsePlayback, assertOutputLog, h264Clips, hlsFmp4Source, loadFixture, mediaSourceSupports, observeMsePlayback,
   progressiveSource, readPlaybackProfile,
 } from "./mse-conformance.mjs";
+import {
+  assertStampedPlayback, observeStampedPlayback, probeStampedPlayback, readStampedPlayback, stampedClips,
+  stampedPlaybackFinished,
+} from "./stamped-playback.mjs";
+
+import { stampedWebCodecsClips, unsupportedWebCodecs } from "./stamped-webcodecs.mjs";
 
 const playwright = process.env.LUX_PLAYWRIGHT_PATH
   ? await import(pathToFileURL(resolve(process.env.LUX_PLAYWRIGHT_PATH)))
   : await import("playwright");
 
 const repositoryRoot = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
+const vp8VorbisFixture = resolve(repositoryRoot, "test/umbra/demux/fixtures/webm_vp8_vorbis.webm");
 const bindingsDirectory = resolve(repositoryRoot, process.env.LUX_WASM_BINDINGS_DIR ?? "build/wasm-release/web");
 const threadedBindingsDirectory = resolve(repositoryRoot,
   process.env.LUX_WASM_THREADED_BINDINGS_DIR ?? "build/wasm-threaded/web");
@@ -83,7 +90,7 @@ const routes = [
   ["/progressive/", resolve(repositoryRoot, "test/fixtures/web/progressive")],
   ["/av1.mp4", resolve(repositoryRoot, "test/fixtures/decode/av1_main.mp4")],
   [progressiveSource, resolve(repositoryRoot, "test/umbra/demux/fixtures/progressive_faststart.mp4")],
-  ["/vp8-vorbis.webm", resolve(repositoryRoot, "test/umbra/demux/fixtures/webm_vp8_vorbis.webm")],
+  ["/vp8-vorbis.webm", vp8VorbisFixture],
   ["/hero/", resolve(repositoryRoot, "tools/site/demo/media/hero")],
   ["/stamped.mp4", resolve(repositoryRoot, "test/fixtures/web/stamped/stamped_av1.mp4")],
   ["/av-sync.webm", resolve(repositoryRoot, "test/fixtures/web/av_sync/flash_beep_vp9_vorbis.webm")],
@@ -101,6 +108,7 @@ let browserVersion = null;
 let threadedFixtureRequestRejected = false;
 let threadedFixtureNotFound = false;
 const playbackResults = new Map();
+const stampedResults = new Map();
 let playbackProfile;
 const run = promisify(execFile);
 
@@ -300,7 +308,9 @@ after(async () => {
   }));
   if (resultOutput && !threadedFailureDrill) {
     await writeResult(resultOutput, {
-      ...result, fixtures: fixtureResults(defaultMode), ...(playbackProfile && { playbackProfile }),
+      ...result,
+      fixtures: [...fixtureResults(defaultMode), ...stampedResults.values()],
+      ...(playbackProfile && { playbackProfile }),
     });
   }
   if (parity && parityOutput) {
@@ -334,6 +344,52 @@ async function writeResult(directory, result) {
 function playbackTracePath(mode, source) {
   const label = mode === defaultMode ? browserName : `${browserName}-${mode.name}`;
   return resolve(traceOutput, `${label}-${basename(source)}.zip`);
+}
+
+for (const clip of stampedClips) {
+  test(`${browserName} plays stamped ${clip.format} through automatic output selection`, {
+    skip: skip || !android || failureDrill || threadedFailureDrill,
+  }, async (context) => {
+    const { source, format } = clip;
+    const result = { source, format, status: "failed", outputPath: null, unsupportedCodecs: [] };
+    stampedResults.set(source, result);
+    let tracePath;
+    if (traceOutput) {
+      await mkdir(traceOutput, { recursive: true });
+      tracePath = playbackTracePath(defaultMode, source);
+    }
+    const { page, failures, close } = await openEngine({}, source, undefined, { tracePath });
+    try {
+      const support = await page.evaluate(probeStampedPlayback, clip);
+      if (support.supportedPaths.length === 0) {
+        assert.ok(support.unsupportedCodecs.length > 0, JSON.stringify(support));
+        result.status = "unsupported";
+        result.unsupportedCodecs = support.unsupportedCodecs;
+        context.skip(`${browserName} ${browserVersion ?? "unknown"} cannot play ${format}: ${result.unsupportedCodecs.join(", ")}`);
+        return;
+      }
+      await page.evaluate(observeStampedPlayback);
+      await page.getByRole("button", { name: "Play", exact: true }).tap({ timeout: 15000 });
+      await page.waitForFunction(stampedPlaybackFinished, undefined, { timeout: 30000 });
+      const state = await page.evaluate(readStampedPlayback);
+      result.outputPath = state.outputPath;
+      assertStampedPlayback(state, support);
+      assert.deepEqual(failures, []);
+      result.status = "passed";
+      context.diagnostic(`${browserName} ${browserVersion ?? "unknown"}: ${result.outputPath}`);
+    } catch (error) {
+      const state = await page.evaluate(readStampedPlayback).catch((failure) => ({ unavailable: failure.message }));
+      result.outputPath = state.outputPath ?? null;
+      throw new Error(`${error.message}\n${JSON.stringify({ state, failures })}`, { cause: error });
+    } finally {
+      await close(result.status === "failed").catch((error) => {
+        if (result.status !== "failed") {
+          throw error;
+        }
+        console.error(error);
+      });
+    }
+  });
 }
 
 async function playMseFromClick(clip, context, mode, report) {
@@ -2453,6 +2509,50 @@ test("a VP8 and Vorbis WebM file plays to the end on the WebCodecs path and hold
   }
 });
 
+test(`${browserName} automatically selects WebCodecs for VP8 and Vorbis WebM and plays to the end`, {
+  skip: skipDesktop,
+}, async (t) => {
+  const bytes = await readFile(vp8VorbisFixture);
+  const codecPrivateHeader = Buffer.from([0x63, 0xa2, 0x4d, 0xe9]);
+  const codecPrivateElement = bytes.indexOf(codecPrivateHeader);
+  assert.notEqual(codecPrivateElement, -1, "fixture CodecPrivate element");
+  const codecPrivateStart = codecPrivateElement + codecPrivateHeader.length;
+  const codecPrivateSize = 3561;
+  const description = bytes.subarray(codecPrivateStart, codecPrivateStart + codecPrivateSize);
+  assert.equal(description.length, codecPrivateSize);
+  assert.equal(description.toString("ascii", 3, 10), "\x01vorbis");
+
+  const { page, failures, close } = await openEngine({}, "/vp8-vorbis.webm", tapDrawnFrames);
+  try {
+    const unsupported = await unsupportedWebCodecs(page, {
+      video: "vp8", codedWidth: 160, codedHeight: 90,
+      audio: "vorbis", sampleRate: 44100, numberOfChannels: 1,
+      audioDescription: Array.from(description),
+    });
+    if (unsupported.length) {
+      assert.notEqual(browserName, "chromium", "Chromium must decode VP8 and Vorbis through WebCodecs");
+      t.skip("WebCodecs cannot decode VP8 or Vorbis");
+      return;
+    }
+    await page.evaluate(trackOpenFrames);
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await page.waitForFunction(() => globalThis.fixture.player.ended, undefined, { timeout: 30000 });
+    const state = await webCodecsState(page);
+    assert.equal(state.canvasShown, true);
+    assert.equal(state.videoHidden, true);
+    assert.ok(state.drawn >= 10, JSON.stringify(state));
+    assert.ok(state.worklets >= 1, JSON.stringify(state));
+    assert.ok(Math.abs(state.time - state.duration) < 0.1, JSON.stringify(state));
+    await assertOutputLog(page, t, "webcodecs", "only_path_that_plays");
+    assert.deepEqual([state.error, state.errors], [null, []]);
+    assert.deepEqual(failures, []);
+  } catch (error) {
+    throw await annotateWithDiagnostics(page, error);
+  } finally {
+    await close();
+  }
+});
+
 test("an MP3 file plays to the end on the WebCodecs path", { skip: skipChromium }, async (t) => {
   const { context, page, failures } = await openWebCodecs("/mse/audio.mp3");
   try {
@@ -2773,47 +2873,17 @@ const untilInPage = `(predicate, label, timeout = 20000) => new Promise((resolve
 
 const chromiumBrowsers = ["chromium", "chrome", "msedge"];
 const brandedChromiumBrowsers = ["chrome", "msedge"];
-const stampedWebCodecsClips = [
-  { format: "AV1 progressive MP4", source: "/stamped.mp4", requiredOn: chromiumBrowsers },
-  {
-    format: "VP9 and Opus in WebM", source: "/progressive/stamped_vp9_opus.webm",
-    video: "vp09.00.10.08", audio: "opus", requiredOn: chromiumBrowsers,
-  },
-  {
-    format: "AV1 and Opus in WebM", source: "/progressive/stamped_av1_opus.webm",
-    video: "av01.0.00M.08", audio: "opus", requiredOn: chromiumBrowsers,
-  },
-  {
-    format: "VP9 and Opus in Matroska", source: "/progressive/stamped_vp9_opus.mkv",
-    video: "vp09.00.10.08", audio: "opus", requiredOn: chromiumBrowsers,
-  },
-  {
-    format: "H.264 and AAC in Matroska", source: "/progressive/stamped_h264_aac.mkv",
-    video: "avc1.64000b", audio: "mp4a.40.2", requiredOn: brandedChromiumBrowsers,
-  },
-];
-
-const webCodecsDecodes = (page, clip) => page.evaluate(async ({ video, audio }) => {
-  if (typeof globalThis.VideoDecoder !== "function" || typeof globalThis.AudioDecoder !== "function") {
-    return false;
-  }
-  const answers = await Promise.all([
-    video === undefined ? { supported: true } : VideoDecoder.isConfigSupported({ codec: video }),
-    audio === undefined ? { supported: true }
-      : AudioDecoder.isConfigSupported({ codec: audio, sampleRate: 48000, numberOfChannels: 2 }),
-  ]);
-  return answers.every(({ supported }) => supported);
-}, clip);
-
 for (const clip of stampedWebCodecsClips) {
 test(`${browserName} plays a stamped ${clip.format} clip on the WebCodecs path through two seeks`, {
   skip: skipDesktop,
 }, async (t) => {
   const { context, page, failures } = await openWebCodecs(clip.source, { evidence: true });
   try {
-    if (!await webCodecsDecodes(page, clip)) {
-      assert.ok(!clip.requiredOn.includes(browserName), `${browserName} must decode ${clip.format}`);
-      t.skip(`${browserName} does not decode ${clip.format} through WebCodecs`);
+    const unsupported = await unsupportedWebCodecs(page, clip);
+    if (unsupported.length) {
+      const requiredOn = clip.video === "avc1.64000b" ? brandedChromiumBrowsers : chromiumBrowsers;
+      assert.ok(!requiredOn.includes(browserName), `${browserName} must decode ${clip.format}: ${unsupported.join(", ")}`);
+      t.skip(`${browserName} does not decode ${unsupported.join(", ")} through WebCodecs`);
       return;
     }
     await waitForPlayButton(page);
@@ -3212,14 +3282,16 @@ test("a flash and beep clip on the WebCodecs path passes the A/V sync analyser w
     assert.deepEqual(failures, []);
     assert.ok(run.frames.length > 0 && run.windows.length > 0 && run.offset !== null, summary);
     if (run.tickRate < minimumTickRate) {
-      t.diagnostic(`display refreshes below ${minimumTickRate} Hz, so late flash frames are dropped by design and the analyser is not enforced ${summary}`);
+      t.diagnostic(summary);
+      t.skip(`analyser not enforced: the display refreshes at ${run.tickRate.toFixed(1)} Hz, below ${minimumTickRate} Hz, `
+        + "where late flash frames are dropped by design");
       return;
     }
     assert.ok(run.clockSpread !== null && run.clockSpread <= maximumClockSpreadMs, summary);
     const directory = await mkdtemp(join(tmpdir(), "lux-webcodecs-av-sync-"));
     try {
       const capture = join(directory, "capture.json");
-      const report = join(directory, "report.json");
+      const report = process.env.LUX_AV_SYNC_REPORT ?? join(directory, "report.json");
       await writeFile(capture, JSON.stringify({
         schema: 1,
         metadata: {

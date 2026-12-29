@@ -32,6 +32,10 @@ gtest_discover_tests(umbra_observability_unittests
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 300)
 
+if(EMSCRIPTEN)
+  return()
+endif()
+
 add_test(NAME evidence_checker_unit
   COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${PROJECT_SOURCE_DIR}/tools/evidence" -p "test_*.py")

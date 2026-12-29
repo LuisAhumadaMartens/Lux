@@ -33,12 +33,21 @@ internal fun connect(context: Context, token: SessionToken): MediaController =
         .buildAsync()
         .get(TIMEOUT_SECONDS, TimeUnit.SECONDS)
 
-internal fun shell(command: String) {
+internal fun shell(command: String): String {
     val output = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
-    ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }
+    return ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes().decodeToString() }
 }
 
-internal fun leaveTheApplication() = shell("input keyevent KEYCODE_HOME")
+internal fun leaveTheApplication() {
+    shell("input keyevent KEYCODE_HOME")
+}
+
+internal fun hasPinnedStack(): Boolean =
+    shell("dumpsys window displays").lineSequence().any { it.trimStart().startsWith("pinnedStack=") }
+
+internal fun awaitNoPinnedStack() {
+    eventually("display free of a pinned stack") { Unit.takeUnless { hasPinnedStack() } }
+}
 
 internal fun <T : Any> eventually(description: String, probe: () -> T?): T {
     val deadline = SystemClock.elapsedRealtime() + TimeUnit.SECONDS.toMillis(TIMEOUT_SECONDS)

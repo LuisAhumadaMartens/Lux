@@ -30,8 +30,10 @@ void SleepUntilPrecisely(std::chrono::steady_clock::time_point deadline) {
   }
 }
 
-AvSyncCapture::AvSyncCapture(double playback_rate)
-    : start_(std::chrono::steady_clock::now()), playback_rate_(playback_rate) {}
+AvSyncCapture::AvSyncCapture(double playback_rate, bool measure_audio_probe)
+    : start_(std::chrono::steady_clock::now()),
+      playback_rate_(playback_rate),
+      measure_audio_probe_(measure_audio_probe) {}
 
 MediaTime AvSyncCapture::PlaybackMediaTime(
     std::chrono::microseconds elapsed) const {
@@ -89,7 +91,7 @@ void AvSyncCapture::RecordVideo(MediaTime media_time,
 void AvSyncCapture::RecordAudio(int64_t sample_position,
                                 std::span<const float> samples,
                                 int32_t channels, double capture_ms) {
-  if (samples.empty() || channels <= 0) {
+  if (channels <= 0 || samples.size() < static_cast<size_t>(channels)) {
     return;
   }
   double sum = 0;
@@ -103,9 +105,27 @@ void AvSyncCapture::RecordAudio(int64_t sample_position,
     first_audio_capture_us_.store(std::llround(capture_ms * 1000.0),
                                   std::memory_order_release);
   }
-  audio_.push_back({.sample_position = sample_position,
-                    .capture_ms = capture_ms,
-                    .level = level});
+  const size_t frame_count = samples.size() / static_cast<size_t>(channels);
+  double probe_power = 0;
+  double probe_max_step = 0;
+  if (measure_audio_probe_ && channels == 2) {
+    for (size_t index = 1; index < samples.size(); index += 2) {
+      const double sample = samples[index];
+      probe_power += sample * sample;
+      if (previous_probe_sample_.has_value()) {
+        probe_max_step = std::max(probe_max_step,
+                                  std::abs(sample - *previous_probe_sample_));
+      }
+      previous_probe_sample_ = sample;
+    }
+  }
+  audio_.push_back(
+      {.sample_position = sample_position,
+       .capture_ms = capture_ms,
+       .level = level,
+       .frame_count = frame_count,
+       .probe_level = std::sqrt(probe_power / static_cast<double>(frame_count)),
+       .probe_max_step = probe_max_step});
 }
 
 void AvSyncCapture::RecordPresenterIteration(double oversleep_ms) {

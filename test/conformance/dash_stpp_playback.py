@@ -38,6 +38,9 @@ def main(test_binary):
     if os.environ.get("LUX_RUN_REMOTE_DASH_PLAYBACK") != "1":
         print("Set LUX_RUN_REMOTE_DASH_PLAYBACK=1 to play published DASH vectors")
         return 77
+    if sys.platform == "darwin" and os.environ.get("LUX_TEST_NATIVE_WINDOWS") != "1":
+        print("Set LUX_TEST_NATIVE_WINDOWS=1 to run the DASH native window test")
+        return 77
     with tempfile.TemporaryDirectory(prefix="lux-dash-stpp-") as temp:
         directory = pathlib.Path(temp)
         stage_clip(directory)

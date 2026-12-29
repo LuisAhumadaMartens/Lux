@@ -449,6 +449,21 @@ requires a calibrated measurement at the physical outputs for D-02 acceptance.
 LUX_RUN_REMOTE_DASH_PLAYBACK=1 ctest --preset release -R '[.]quality_switch$' --output-on-failure
 ```
 
+The DASH-IF Number ladder also has an `automatic_switch` case. Its loopback relay streams the published
+MPD and segments unchanged, limits video transfers to 2.35 Mbit/s for segments 6 through 13, and uses
+a 16 Mbit/s limit before and after. The player makes its own decisions with ABR enabled. The test matches
+presented video frames to their renditions and requires the highest rung at startup, the lowest rung
+during the slow phase, and a return to the highest rung after recovery. It checks every video timestamp,
+continuous rendered audio, and playback without waits or starvation after startup. Each sink must deliver
+its first output within 200 ms of entering playback and leave at most 200 ms between outputs.
+
+The scheduled DASH job requires this case to pass and retains the presentation log, player diagnostics,
+and per-request transfer log under `evidence-runs/dash.dashif-testvector-segmenttemplate-number.automatic_switch`.
+
+```sh
+LUX_RUN_REMOTE_DASH_PLAYBACK=1 ctest --preset debug -R '[.]automatic_switch$' --output-on-failure
+```
+
 ## CTest labels
 
 Every entry is registered as the CTest test `conformance.asset.<id>`, labelled
