@@ -211,5 +211,121 @@ TEST(TtmlImageTest, BoundsCueCountAndBitmapBytes) {
   EXPECT_TRUE(ParseTtml(document, byte_limit).ok());
 }
 
+std::string ElementDocument(std::string_view div_attributes,
+                            std::string_view image_attributes,
+                            std::string_view layout_attributes = "") {
+  return "<tt xmlns='http://www.w3.org/ns/ttml' "
+         "xmlns:tts='http://www.w3.org/ns/ttml#styling' "
+         "tts:extent='320px 240px'><head><layout>"
+         "<region xml:id='r1' tts:origin='80px 60px' "
+         "tts:extent='160px 120px' " +
+         std::string(layout_attributes) + "/></layout></head><body><div " +
+         std::string(div_attributes) + "><image " +
+         std::string(image_attributes) + "/></div></body></tt>";
+}
+
+TtmlParserOptions OptionsWithSidecar() {
+  TtmlParserOptions options;
+  options.png_decoder = &TwoPixelDecoder;
+  options.images["picture.png"] = "pixels";
+  return options;
+}
+
+TEST(TtmlImageElementTest, EmitsTheImageIntoItsRegionWithTheDivisionTiming) {
+  const auto parsed =
+      ParseTtml(ElementDocument("begin='1s' end='4s' region='r1'",
+                                "src='picture.png' type='image/png'"),
+                OptionsWithSidecar());
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  EXPECT_TRUE(parsed->text_cues.empty());
+  EXPECT_FALSE(parsed->undecodable_image);
+  ASSERT_EQ(parsed->bitmap_cues.size(), 1U);
+  const player::BitmapCue& cue = parsed->bitmap_cues.front();
+  EXPECT_DOUBLE_EQ(cue.start_time, 1.0);
+  EXPECT_DOUBLE_EQ(cue.end_time, 4.0);
+  EXPECT_EQ(cue.width, 2U);
+  EXPECT_TRUE(cue.has_region);
+  EXPECT_DOUBLE_EQ(cue.region_x_percent, 25.0);
+  EXPECT_DOUBLE_EQ(cue.region_y_percent, 25.0);
+  EXPECT_DOUBLE_EQ(cue.region_width_percent, 50.0);
+  EXPECT_DOUBLE_EQ(cue.region_height_percent, 50.0);
+}
+
+TEST(TtmlImageElementTest, ResolvesItsOwnTimingAndRegion) {
+  const auto parsed = ParseTtml(
+      ElementDocument("begin='1s' end='9s'",
+                      "src='picture.png' begin='1s' dur='2s' region='r1'"),
+      OptionsWithSidecar());
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->bitmap_cues.size(), 1U);
+  const player::BitmapCue& cue = parsed->bitmap_cues.front();
+  EXPECT_DOUBLE_EQ(cue.start_time, 2.0);
+  EXPECT_DOUBLE_EQ(cue.end_time, 4.0);
+  EXPECT_DOUBLE_EQ(cue.region_x_percent, 25.0);
+}
+
+TEST(TtmlImageElementTest, EndsWithTheSampleWhenNothingElseEndsIt) {
+  TtmlParserOptions options = OptionsWithSidecar();
+  const std::string document =
+      ElementDocument("begin='1s'", "src='picture.png'");
+  EXPECT_FALSE(ParseTtml(document, options).ok());
+  options.implicit_end = 5.0;
+  const auto parsed = ParseTtml(document, options);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->bitmap_cues.size(), 1U);
+  EXPECT_DOUBLE_EQ(parsed->bitmap_cues.front().start_time, 1.0);
+  EXPECT_DOUBLE_EQ(parsed->bitmap_cues.front().end_time, 5.0);
+}
+
+TEST(TtmlImageElementTest, TakesAnEmbeddedImageByReference) {
+  std::string document = EmbeddedDocument("dur='2s' region='r1'");
+  document.replace(document.find("region='r1'/>"), 13,
+                   "region='r1'><image src='#img1'/></div>");
+  const auto parsed = ParseTtml(document);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->bitmap_cues.size(), 1U);
+  EXPECT_EQ(parsed->bitmap_cues.front().width, 16U);
+}
+
+TEST(TtmlImageElementTest, WarnsAboutMissingAndUnsupportedImages) {
+  for (const std::string_view image_attributes :
+       {std::string_view("src='missing.png'"),
+        std::string_view("src='#missing'"),
+        std::string_view("src='picture.png' type='image/jpeg'")}) {
+    const auto parsed =
+        ParseTtml(ElementDocument("dur='2s' region='r1'", image_attributes),
+                  OptionsWithSidecar());
+    ASSERT_TRUE(parsed.ok()) << parsed.status();
+    EXPECT_TRUE(parsed->bitmap_cues.empty()) << image_attributes;
+    EXPECT_TRUE(parsed->undecodable_image) << image_attributes;
+  }
+}
+
+TEST(TtmlImageElementTest, IgnoresHiddenAndSourcelessImages) {
+  for (const std::string& document :
+       {ElementDocument("dur='2s' region='r1'",
+                        "src='picture.png' tts:display='none'"),
+        ElementDocument("dur='2s' region='r1' tts:display='none'",
+                        "src='picture.png'"),
+        ElementDocument("dur='2s' region='r1'", "src='picture.png'",
+                        "tts:display='none'"),
+        ElementDocument("dur='2s' region='r1'", "type='image/png'")}) {
+    const auto parsed = ParseTtml(document, OptionsWithSidecar());
+    ASSERT_TRUE(parsed.ok()) << parsed.status();
+    EXPECT_TRUE(parsed->bitmap_cues.empty()) << document;
+    EXPECT_FALSE(parsed->undecodable_image) << document;
+  }
+}
+
+TEST(TtmlImageElementTest, CountsAgainstTheCueAndBitmapLimits) {
+  TtmlParserOptions options = OptionsWithSidecar();
+  const std::string document =
+      ElementDocument("dur='2s' region='r1'", "src='picture.png'");
+  options.max_bitmap_bytes = 7;
+  EXPECT_FALSE(ParseTtml(document, options).ok());
+  options.max_bitmap_bytes = 8;
+  EXPECT_TRUE(ParseTtml(document, options).ok());
+}
+
 }
 }

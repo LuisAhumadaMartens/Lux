@@ -160,8 +160,19 @@ The same style precedence applies to static [`tts:display`](https://www.w3.org/T
 paragraphs and spans assigned to a hidden region. An explicit `auto` can override a style reference on the same element.
 A hidden ancestor still suppresses its descendants. The parser removes hidden spans before collapsing whitespace
 and continues to validate timing and style references.
-Language and paragraph region references inherit from content ancestors. Laying out spans in separate visible regions
-and representing the complete IMSC style tree remain open.
+Language and paragraph region references inherit from content ancestors. Representing the complete IMSC style tree
+remains open.
+
+A span or line break may name a region of its own. The parser then lays the paragraph out as
+[imscJS 1.1.5](https://github.com/sandflow/imscJS/tree/1.1.5) does, once for each region. A region receives the text
+and line breaks that belong to it, together with the styles of the spans that enclose them. Text that belongs to no
+region is left out, so in a paragraph without a region its own text does not appear and each region that its spans
+name gets a cue with that region's placement, styles and timing. Inside a paragraph that already has a region, a span
+that names a different one is left out with everything it contains. A reference to a region that the layout does not
+declare leaves the span out. In a document whose layout declares no region, such a paragraph keeps its own text and
+drops the spans that name one. The number of regions multiplied by the number of elements in the paragraph and its
+ancestors is at most 400,000. A paragraph whose spans name no region other than its own is one cue in the way
+described below.
 A paragraph is one cue unless its spans or line breaks have their own timing. Each time a span starts or stops
 inside the paragraph, the parser starts a new cue with the text that is active over that interval, so a paragraph of
 timed words becomes one cue for each step. These cues share the paragraph's region and placement, keep its alignment and
@@ -283,9 +294,12 @@ removes it at paragraph and explicit line boundaries, while `preserve` retains i
 
 ## Image profile
 
-A `div` with `smpte:backgroundImage` becomes a `BitmapCue`. The reference is either `#id`, which names a `smpte:image`
-(or TTML2 `image`) element under `metadata` whose text is Base64 and whose `imageType` is `PNG`, or any other string,
-which the caller resolves through `TtmlParserOptions::images`. Sidecar loading and `stpp` samples supply embedded
+A `div` with `smpte:backgroundImage` and a TTML2 `image` element with `src` in the body each become a `BitmapCue`.
+The reference is either `#id`, which names a `smpte:image` (or TTML2 `image`) element under `metadata` whose text is
+Base64 and whose `imageType` is `PNG`, or any other string, which the caller resolves through
+`TtmlParserOptions::images`. An `image` element with a `type` other than `image/png` counts as an image of another
+type. It has its own `begin`, `end`, `dur` and `region`; without `end` or `dur` it lasts as long as its parent, or in
+a `seq` container not at all, like an untimed span. Sidecar loading and `stpp` samples supply embedded
 images. A reference that cannot be resolved, an image of another type or encoding, and a PNG that fails to decode
 produce no cue, and the document's text cues are kept. The track then reports one degraded `TextInvalid` warning
 (code 6001) whose context names the track and the `ttml` format. The interval follows the same rules as a paragraph: the `div`
@@ -370,13 +384,12 @@ npm install --prefix "$reference_dir" --ignore-scripts imsc@1.1.5
 node test/umbra/text/imsc/generate_isd.cjs "$reference_dir/node_modules/imsc"
 ```
 
-Six vectors, `BasicTiming011`, `BasicTiming012`, `BeginEnd002`, `FixedBeginEnd002`, `Paragraph002` and
-`unicode-non-bmp-character`, have paragraphs that never end. The reference keeps them on screen for ever. The tests
+Seven vectors, `BasicTiming011`, `BasicTiming012`, `BeginEnd002`, `FixedBeginEnd002`, `Paragraph002`,
+`nested-region-001` and `unicode-non-bmp-character`, have paragraphs that never end. The reference keeps them on screen for ever. The tests
 parse them with an implicit end of 3600 seconds and compare the timeline up to that end, and check that the parser
 rejects them without one. `ShowBackground001` is excluded because its region background has to stay visible while the region has no
 text. Vectors that rely on `set` animation (`DocumentExample825`, `MediaParTiming002` and
-`MediaSeqTiming007`) and on regions assigned to spans (`nested-region-001`) are not part of the corpus because the
-parser supports neither.
+`MediaSeqTiming007`) are not part of the corpus because the parser does not support `set`.
 
 The `padding` vectors that use `em` (`Padding006`) are not part of the corpus: imscJS converts an `em` length with its height-relative font size on both axes, which gives the wrong width. `TtmlParserTest.ScalesEmPaddingByTheRegionFontSizeAndAspectRatio` covers `em` with hand-computed values.
 
@@ -387,7 +400,8 @@ Full IMSC structure, `set` animation, the block direction of vertical `tts:displ
 
 The image snapshots from the same generator record the active image references and their root-relative rectangles.
 The test identifies each Lux bitmap by its decoded RGBA bytes. The W3C `altText1` vector checks an
-externally supplied PNG and confirms that its alternative text stays out of the cue timeline. Lux's
+externally supplied PNG and confirms that its alternative text stays out of the cue timeline. The IMSC 1.1
+`image001` vector does the same for a TTML2 `image` element with `src`. Lux's
 `image-overlap` vector checks an embedded PNG and an external PNG in overlapping regions, including the interval
 when both are visible and the boundaries set by the shorter region timing.
 The W3C `aspectRatio3`, `aspectRatio4` and `aspectRatio6` vectors, and the IMSC 1.1 `displayAspectRatio003` and
@@ -403,7 +417,7 @@ and the [W3C IMSC 1.1 displayAspectRatio vectors](https://github.com/w3c/imsc-te
 
 The [offline inventory](../../test/umbra/text/imsc/inventory.tsv) lists all 321 TTML vectors under
 `imsc1*/ttml` at W3C revision [`b7f88fee`](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224).
-It records 197 compared vectors and 124 exclusions. Each row gives the upstream path, coverage status and
+It records 199 compared vectors and 122 exclusions. Each row gives the upstream path, coverage status and
 fixture disposition, followed by the reason for any exclusion. The `retained` disposition identifies 29 excluded
 vectors whose projections still cover part of the authored behaviour. For example, the aspect-ratio snapshots
 measure document-relative structure and image data. The authored comparison also requires placement in a video frame.

@@ -13,6 +13,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -1087,7 +1088,7 @@ absl::Status ResolveContainment(Node* node, const Timing& parameters,
     return Invalid("invalid TTML timing expression");
   }
   const bool leaf =
-      name == "br" ||
+      name == "br" || (name == "image" && !Attribute(*node, "src").empty()) ||
       (name == "span" && std::ranges::all_of(node->children, IsMetadata) &&
        HasText(*node));
   double implicit_end = node->begin;
@@ -2497,13 +2498,50 @@ bool IsVerticalGrowingRight(std::string_view mode) {
   return mode == "tblr" || mode == "tb-lr";
 }
 
-bool HasHiddenRegion(const Node& node, const RegionMap& regions) {
-  const auto reference = node.attributes.find("region");
-  if (reference == node.attributes.end()) {
-    return false;
+struct RegionScope {
+  std::string_view target;
+  std::string_view associated;
+  bool filtered = false;
+
+  [[nodiscard]] bool Keeps() const { return !filtered || associated == target; }
+
+  [[nodiscard]] bool Enters() const { return associated.empty() || Keeps(); }
+
+  [[nodiscard]] RegionScope Child(const Node& child) const {
+    RegionScope scope = *this;
+    if (const auto reference = child.attributes.find("region");
+        reference != child.attributes.end() && !reference->second.empty()) {
+      scope.associated = reference->second;
+    }
+    return scope;
   }
-  const auto region = regions.find(reference->second);
-  return region != regions.end() && region->second.style.display_none == true;
+};
+
+struct SpanRegions {
+  std::vector<std::string_view> declared;
+  std::set<std::string_view> seen;
+  std::size_t elements = 0;
+  bool foreign = false;
+};
+
+void FindSpanRegions(const Node& node, std::string_view paragraph_region,
+                     const RegionMap& regions, SpanRegions* found) {
+  for (const Node& child : node.children) {
+    if (IsMetadata(child)) {
+      continue;
+    }
+    ++found->elements;
+    if (const auto reference = child.attributes.find("region");
+        reference != child.attributes.end() && !reference->second.empty() &&
+        reference->second != paragraph_region) {
+      found->foreign = true;
+      if (regions.contains(reference->second) &&
+          found->seen.insert(reference->second).second) {
+        found->declared.emplace_back(reference->second);
+      }
+    }
+    FindSpanRegions(child, paragraph_region, regions, found);
+  }
 }
 
 bool IsRubyContainer(const Node& node) {
@@ -2542,13 +2580,13 @@ void ApplyLanguage(const Node& node, player::StyledTextRun* style) {
 }
 
 absl::Status CollectText(const Node& node, std::vector<TextFragment>* fragments,
-                         const StyleResolver& styles, const RegionMap& regions,
+                         const StyleResolver& styles, const RegionScope& scope,
                          player::StyledTextRun style, bool preserve,
                          bool ruby_text, bool hidden, double begin,
                          double end) {
   preserve = PreserveSpace(node, preserve);
   for (std::size_t index = 0; index < node.text_segments.size(); ++index) {
-    if (fragments != nullptr && !node.sequential &&
+    if (fragments != nullptr && !node.sequential && scope.Keeps() &&
         IsContentText(node, node.text_segments[index])) {
       style.text = node.text_segments[index];
       fragments->push_back(
@@ -2572,8 +2610,9 @@ absl::Status CollectText(const Node& node, std::vector<TextFragment>* fragments,
     ApplyRunStyle(resolved, &child_style);
     ShrinkRubyText(node, child, resolved, style.font_size, styles.CellRows(),
                    &child_style);
+    const RegionScope child_scope = scope.Child(child);
     if (name == "br") {
-      if (fragments != nullptr && !node.sequential) {
+      if (fragments != nullptr && !node.sequential && child_scope.Keeps()) {
         child_style.text = "\n";
         fragments->push_back({std::move(child_style), true, ruby_text, true,
                               std::max(begin, child.begin),
@@ -2583,11 +2622,11 @@ absl::Status CollectText(const Node& node, std::vector<TextFragment>* fragments,
       continue;
     }
     ApplyLanguage(child, &child_style);
-    const bool hides_span = name == "span" && (resolved.display_none == true ||
-                                               HasHiddenRegion(child, regions));
+    const bool omits_span = name == "span" && (resolved.display_none == true ||
+                                               !child_scope.Enters());
     status =
-        CollectText(child, hides_span ? nullptr : fragments, styles, regions,
-                    std::move(child_style), preserve,
+        CollectText(child, omits_span ? nullptr : fragments, styles,
+                    child_scope, std::move(child_style), preserve,
                     ruby_text || Attribute(child, "ruby") == "text",
                     resolved.hidden.value_or(hidden),
                     std::max(begin, child.begin), std::min(end, child.end));
@@ -2726,6 +2765,7 @@ struct EmitState {
   std::size_t bitmap_bytes = 0;
   std::map<std::string, const Node*, std::less<>> embedded_images;
   std::map<std::string, std::optional<PngImage>, std::less<>> decoded_images;
+  std::vector<const Node*> ancestors;
 };
 
 void IndexEmbeddedImages(const Node& root, EmitState* state) {
@@ -2994,11 +3034,33 @@ RegionPaint ResolveRegionPaint(const Region& region, bool declared) {
   return paint;
 }
 
+absl::Status CheckHiddenParagraph(const Node& node,
+                                  const ParagraphWindow& window,
+                                  const std::optional<double>& end,
+                                  const StyleResolver& styles,
+                                  const RegionScope& scope,
+                                  player::StyledTextRun style, bool preserve,
+                                  bool hidden) {
+  if (!scope.filtered) {
+    if (!end.has_value()) {
+      return Invalid("TTML paragraph has no resolved end time");
+    }
+    if (window.Skips(*end)) {
+      return absl::OkStatus();
+    }
+    if (!window.IsFinite(*end)) {
+      return Invalid("invalid TTML timing expression");
+    }
+  }
+  return CollectText(node, nullptr, styles, scope, std::move(style), preserve,
+                     false, hidden, node.begin, node.end);
+}
+
 absl::Status EmitParagraph(const Node& node, const Timing& timing,
                            TtmlDocument* document,
                            const TtmlParserOptions& options,
                            const StyleResolver& styles, EmitState* state,
-                           const std::string& region,
+                           const RegionScope& scope,
                            const std::string& language, bool preserve,
                            const RunStyle& content_style,
                            const std::optional<std::string_view>& origin,
@@ -3008,7 +3070,7 @@ absl::Status EmitParagraph(const Node& node, const Timing& timing,
   }
   double begin = timing.begin;
   auto end = timing.end.has_value() ? timing.end : options.implicit_end;
-  const SelectedRegion selected = SelectRegion(styles, regions, region);
+  const SelectedRegion selected = SelectRegion(styles, regions, scope.target);
   const Region& area = selected.Area();
   RunStyle layout = area.style;
   const std::array extent = area.extent.value_or(std::array{100.0, 100.0});
@@ -3035,33 +3097,27 @@ absl::Status EmitParagraph(const Node& node, const Timing& timing,
       .sample_time_offset = options.sample_time_offset,
       .clipped = selected.declared != nullptr || !timing.end.has_value()};
   if (!shown) {
-    if (!end.has_value()) {
-      return Invalid("TTML paragraph has no resolved end time");
-    }
-    if (window.Skips(*end)) {
-      return absl::OkStatus();
-    }
-    if (!window.IsFinite(*end)) {
-      return Invalid("invalid TTML timing expression");
-    }
-    return CollectText(node, nullptr, styles, regions, std::move(style),
-                       preserve, false, hidden, node.begin, node.end);
+    return CheckHiddenParagraph(node, window, end, styles, scope,
+                                std::move(style), preserve, hidden);
   }
-  player::TextCue cue =
-      MakeCue(region, layout, extent, region_writes_right_to_left, cue_origin,
-              display_align, area.padding);
+  player::TextCue cue = MakeCue(std::string(scope.target), layout, extent,
+                                region_writes_right_to_left, cue_origin,
+                                display_align, area.padding);
   ApplyRegionPaint(region_paint, &cue);
   ApplyLineHeight(styles, layout.line_height_spec, style.font_size, &cue);
   style.language = language;
   std::vector<TextFragment> fragments;
   absl::Status status =
-      CollectText(node, &fragments, styles, regions, std::move(style), preserve,
+      CollectText(node, &fragments, styles, scope, std::move(style), preserve,
                   false, hidden, node.begin, node.end);
   if (!status.ok()) {
     return status;
   }
   ApplyRegionOpacity(region_opacity, &fragments);
   if (!end.has_value()) {
+    if (scope.filtered && std::ranges::none_of(fragments, CarriesContent)) {
+      return absl::OkStatus();
+    }
     end = ContentEnd(fragments);
     if (!end.has_value()) {
       return Invalid("TTML paragraph has no resolved end time");
@@ -3083,7 +3139,9 @@ absl::Status EmitImage(const Node& node, const Timing& timing,
                        const std::string& region,
                        const std::optional<std::string_view>& origin,
                        const RegionMap& regions) {
-  const std::string_view reference = Attribute(node, "backgroundImage");
+  const bool element = LocalName(node.name) == "image";
+  const std::string_view reference =
+      Attribute(node, element ? "src" : "backgroundImage");
   if (reference.empty() ||
       (timing.end.has_value() && *timing.end < timing.begin)) {
     return absl::OkStatus();
@@ -3115,7 +3173,12 @@ absl::Status EmitImage(const Node& node, const Timing& timing,
   if (begin >= *end) {
     return absl::OkStatus();
   }
-  const PngImage* image = ResolveImage(reference, options, state);
+  const std::string_view type =
+      element ? Attribute(node, "type") : std::string_view();
+  const PngImage* image =
+      type.empty() || absl::EqualsIgnoreCase(type, "image/png")
+          ? ResolveImage(reference, options, state)
+          : nullptr;
   if (image == nullptr) {
     document->undecodable_image = true;
     return absl::OkStatus();
@@ -3152,11 +3215,88 @@ bool HidesContent(std::string_view name, const RunStyle& style) {
   return style.display_none == true && IsContentElement(name);
 }
 
+bool CarriesImage(const Node& node, std::string_view name,
+                  const RunStyle& style) {
+  return name == "div" ||
+         (name == "image" && node.timed && style.display_none != true);
+}
+
+absl::Status InheritStyle(const Node& node, const StyleResolver& styles,
+                          const RegionMap& regions, std::string_view region,
+                          RunStyle* content_style, RunStyle* resolved) {
+  absl::Status status = styles.Resolve(node, resolved);
+  if (!status.ok()) {
+    return status;
+  }
+  styles.ResolveFontSize(
+      resolved,
+      InheritedFontSize(styles, regions, region, *content_style).value_or(0.0));
+  const auto backdrop = content_style->background;
+  MergeStyle(*resolved, content_style);
+  content_style->background =
+      CompositeBackground(resolved->background, backdrop);
+  return absl::OkStatus();
+}
+
+absl::Status EmitByRegion(const Node& node, const Timing& timing,
+                          TtmlDocument* document,
+                          const TtmlParserOptions& options,
+                          const StyleResolver& styles, EmitState* state,
+                          const std::string& region,
+                          const std::string& language, bool preserve,
+                          const RunStyle& content_style,
+                          const std::optional<std::string_view>& origin,
+                          const RegionMap& regions, bool visible) {
+  SpanRegions spans;
+  FindSpanRegions(node, region, regions, &spans);
+  if (!spans.foreign) {
+    return EmitParagraph(node, timing, document, options, styles, state,
+                         {.target = region, .associated = region}, language,
+                         preserve, content_style, origin, regions, visible);
+  }
+  std::vector<std::string_view> targets = std::move(spans.declared);
+  if (!region.empty() || regions.empty()) {
+    targets.assign(1, region);
+  }
+  if (targets.empty()) {
+    return CollectText(node, nullptr, styles, {}, {}, preserve, false, false,
+                       node.begin, node.end);
+  }
+  if (targets.size() * (spans.elements + state->ancestors.size() + 1) >
+      kMaxSliceWork) {
+    return Invalid("TTML paragraph regions are too complex");
+  }
+  for (const std::string_view target : targets) {
+    RunStyle inherited;
+    RunStyle own;
+    for (const Node* ancestor : state->ancestors) {
+      RunStyle resolved;
+      absl::Status status = InheritStyle(*ancestor, styles, regions, target,
+                                         &inherited, &resolved);
+      if (!status.ok()) {
+        return status;
+      }
+    }
+    absl::Status status =
+        InheritStyle(node, styles, regions, target, &inherited, &own);
+    if (status.ok()) {
+      status = EmitParagraph(
+          node, timing, document, options, styles, state,
+          {.target = target, .associated = region, .filtered = true}, language,
+          preserve, inherited, own.origin, regions, visible);
+    }
+    if (!status.ok()) {
+      return status;
+    }
+  }
+  return absl::OkStatus();
+}
+
 absl::Status Walk(const Node& node, const Timing& parent,
                   TtmlDocument* document, const TtmlParserOptions& options,
                   const StyleResolver& styles, EmitState* state,
                   std::string region, std::string language, bool preserve,
-                  RunStyle content_style, const RegionMap& regions,
+                  const RunStyle& content_style, const RegionMap& regions,
                   bool visible) {
   if (IsMetadata(node)) {
     return absl::OkStatus();
@@ -3187,37 +3327,35 @@ absl::Status Walk(const Node& node, const Timing& parent,
   }
   preserve = PreserveSpace(node, preserve);
   RunStyle resolved;
-  absl::Status style_status = styles.Resolve(node, &resolved);
+  RunStyle inherited = content_style;
+  absl::Status style_status =
+      InheritStyle(node, styles, regions, region, &inherited, &resolved);
   if (!style_status.ok()) {
     return style_status;
   }
   visible = visible && !HidesContent(name, resolved);
-  styles.ResolveFontSize(
-      &resolved,
-      InheritedFontSize(styles, regions, region, content_style).value_or(0.0));
-  const auto backdrop = content_style.background;
-  MergeStyle(resolved, &content_style);
-  content_style.background = CompositeBackground(resolved.background, backdrop);
   if (name == "p") {
-    return EmitParagraph(node, timing, document, options, styles, state, region,
-                         language, preserve, content_style, resolved.origin,
-                         regions, visible);
+    return EmitByRegion(node, timing, document, options, styles, state, region,
+                        language, preserve, inherited, resolved.origin, regions,
+                        visible);
   }
-  if (name == "div" && visible) {
+  if (visible && CarriesImage(node, name, resolved)) {
     absl::Status status = EmitImage(node, timing, document, options, styles,
                                     state, region, resolved.origin, regions);
     if (!status.ok()) {
       return status;
     }
   }
+  state->ancestors.push_back(&node);
   for (const Node& child : node.children) {
     absl::Status status =
         Walk(child, timing, document, options, styles, state, region, language,
-             preserve, content_style, regions, visible);
+             preserve, inherited, regions, visible);
     if (!status.ok()) {
       return status;
     }
   }
+  state->ancestors.pop_back();
   return absl::OkStatus();
 }
 
