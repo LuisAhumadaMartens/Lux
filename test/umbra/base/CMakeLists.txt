@@ -25,6 +25,10 @@ gtest_discover_tests(umbra_base_unittests
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 300)
 
+if(EMSCRIPTEN)
+  return()
+endif()
+
 add_executable(task_runner_benchmark task_runner_benchmark.cc)
 target_link_libraries(task_runner_benchmark PRIVATE
   umbra::base_test_support benchmark::benchmark_main)

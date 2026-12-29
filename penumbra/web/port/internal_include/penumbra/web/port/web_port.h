@@ -5,9 +5,11 @@
 #include <memory>
 #include <string_view>
 
+#include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/time/time.h"
 #include "penumbra/interface/http_transport.h"
+#include "penumbra/interface/player.h"
 #include "penumbra/interface/port.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/task_runner.h"
@@ -52,6 +54,8 @@ struct WebPortOptions {
 
 [[nodiscard]] absl::StatusOr<std::unique_ptr<Port>> CreateWebPort(
     WebPortOptions options);
+
+absl::Status InjectPlayerErrorForTesting(Player& player, PortError error);
 
 }
 

@@ -163,7 +163,11 @@ bool WaitForByteTerminal(ByteRecorder& recorder, PortHarness& harness,
     if (harness.StepByteStream(1) != 0) {
       continue;
     }
-    if (stepped || !recorder.WaitForChange(record.events.size(), deadline)) {
+    if (stepped) {
+      return false;
+    }
+    if (!harness.YieldToHost() &&
+        !recorder.WaitForChange(record.events.size(), deadline)) {
       return false;
     }
   }
@@ -259,7 +263,8 @@ bool WaitForElementaryTerminal(ElementaryRecorder& recorder,
       if (harness.StepElementaryStream(1) == 0) {
         return false;
       }
-    } else if (!recorder.WaitForChange(record.events.size(), deadline)) {
+    } else if (!harness.YieldToHost() &&
+               !recorder.WaitForChange(record.events.size(), deadline)) {
       return false;
     }
   }

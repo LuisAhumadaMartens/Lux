@@ -46,6 +46,10 @@ gtest_discover_tests(umbra_theme_unittests
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 300)
 
+if(EMSCRIPTEN)
+  return()
+endif()
+
 if(LUX_BUILD_UI)
   add_executable(embedded_theme_benchmark embedded_theme_benchmark.cc)
   target_link_libraries(embedded_theme_benchmark PRIVATE

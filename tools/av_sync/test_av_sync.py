@@ -38,6 +38,27 @@ def capture(offset_ms, drift_ppm=0.0, count=120):
 
 
 class AvSyncTest(unittest.TestCase):
+    def test_each_rate_change_reports_its_own_settling_time(self):
+        observations = capture(10, count=12)
+        observations["metadata"]["rate_changes"] = [
+            {"capture_ms": 500, "rate": 1.05},
+            {"capture_ms": 6500, "rate": 0.95},
+        ]
+        for index in (*range(1, 6), *range(7, 12)):
+            observations["events"][index]["phase"] = "after_rate_change"
+        observations["events"][1]["audio_audible_ms"] -= 20
+        with tempfile.TemporaryDirectory() as directory:
+            source = pathlib.Path(directory) / "capture.json"
+            report = pathlib.Path(directory) / "report.json"
+            source.write_text(json.dumps(observations), encoding="utf-8")
+            with mock.patch("sys.stdout"):
+                self.assertEqual(av_sync.main([
+                    "analyse", str(source), "--json", str(report), "--enforce",
+                ]), 0)
+            transitions = json.loads(report.read_text(encoding="utf-8"))["rate_changes"]
+        self.assertEqual([entry["settle_time_ms"] for entry in transitions], [1510, 510])
+        self.assertEqual([entry["count"] for entry in transitions], [5, 5])
+
     def test_marker_lead_in_applies_to_audio_and_video(self):
         with mock.patch.object(generate_clip.subprocess, "run",
                                return_value=subprocess.CompletedProcess([], 0)) as run:

@@ -32,7 +32,7 @@ inline bool NativeWindowsOptedIn() {
 }
 
 inline bool TestWindowsAllowed() {
-  if (std::string_view(SDL_GetPlatform()) == "Linux") {
+  if (std::string_view(SDL_GetPlatform()) != "macOS") {
     return true;
   }
   if (!NativeWindowsOptedIn()) {

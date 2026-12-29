@@ -22,6 +22,7 @@ struct Options {
   std::optional<std::string> log_level;
   std::optional<std::string> trace_categories;
   std::optional<std::string> evidence_path;
+  std::optional<std::string> pcm_capture_path;
   std::optional<std::string> scenario_path;
   std::optional<DisplaySize> display_size;
   bool headless = false;

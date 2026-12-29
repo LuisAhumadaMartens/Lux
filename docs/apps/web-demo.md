@@ -149,10 +149,17 @@ The URL fragment stores the preview's CSS values.
 
 ### Export
 
-Every valid edit also appears in the **Export** section as a patch against the shipped files in
+After editing a token, choose **Download theme folder (ZIP)** in the **Export** section. Extract the ZIP to get
+the edited tokens, the other Classic assets and a manifest with a fresh theme identifier. Select the extracted
+folder in **Check a theme**, or run `lux-theme check playground-theme` and
+`lux-theme pack playground-theme -o playground-theme.lux` to check and package it.
+
+Each export starts at version `0.1.0` with the name **Playground theme**. To publish later versions of the same
+theme, keep the identifier from its first manifest and increase the version.
+
+The same edits are available as a patch against the shipped files in
 `themes/classic/tokens/`. Apply it from the repository root with `git apply`, regenerate the outputs with
-`python3 tools/design/generate_tokens.py` and run `python3 tools/design/check_tokens.py`. The page also
-offers the changed token files for download.
+`python3 tools/design/generate_tokens.py` and run `python3 tools/design/check_tokens.py`.
 
 The export keeps the tier rules that the token validator enforces. Semantic tokens alias primitives and
 component tokens alias semantic tokens, so each edit adds a primitive under a `playground` group:
@@ -171,7 +178,7 @@ instead of a patch.
 An `oklch()` edit is exported as a DTCG OKLCH colour without a `hex` member; a hexadecimal edit is exported as
 sRGB with one.
 
-The playground exports source patches. The runtime theme format is defined by
+The folder format is defined by
 [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md).
 
 ### Theme checker

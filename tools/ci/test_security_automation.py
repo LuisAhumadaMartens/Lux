@@ -113,7 +113,9 @@ class CodeqlWorkflowTest(unittest.TestCase):
         self.assertLess(build, analyze)
         self.assertEqual(
             job["steps"][configure]["run"],
-            'cmake --preset debug -B "$LUX_CODEQL_BUILD_DIR" -DLUX_BUILD_UI=ON -DCMAKE_CXX_SCAN_FOR_MODULES=OFF')
+            'cmake --preset debug -B "$LUX_CODEQL_BUILD_DIR" '
+            '-DLUX_BUILD_UI=ON -DCMAKE_CXX_SCAN_FOR_MODULES=OFF '
+            '-DCMAKE_C_FLAGS_DEBUG=-g0 -DCMAKE_CXX_FLAGS_DEBUG=-g0')
         self.assertEqual(job["steps"][build]["run"],
                          'cmake --build "$LUX_CODEQL_BUILD_DIR"')
 
@@ -325,7 +327,7 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
             ("ci.yml", "deploy"), ("pages-deploy.yml", "deploy"),
             ("codeql.yml", "scripts"), ("codeql.yml", "cxx"), ("codeql.yml", "cxx-pull-request"),
             ("fuzz-continuous.yml", "report"), ("scorecard.yml", "analysis"),
-            ("cancel-closed-pr.yml", "cancel"), ("ci.yml", "duplicate-schedule"),
+            ("cancel-closed-pr.yml", "cancel"),
             ("codeql.yml", "duplicate-schedule"), ("apple.yml", "duplicate-schedule"), ("android.yml", "duplicate-schedule"),
             ("release-themes.yml", "publish"), ("release-checks.yml", "dispatch"), HEALTH_JOB,
         }
@@ -348,7 +350,6 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
                 "always() && github.event_name == 'schedule' && "
                 "needs.fuzz.outputs.findings == 'true'",
             ("cancel-closed-pr.yml", "cancel"): "github.event.action == 'closed'",
-            ("ci.yml", "duplicate-schedule"): "github.event_name == 'schedule'",
             ("codeql.yml", "duplicate-schedule"): "github.event_name == 'schedule'",
             ("apple.yml", "duplicate-schedule"): "github.event_name == 'schedule'",
             ("android.yml", "duplicate-schedule"): "github.event_name == 'schedule'",

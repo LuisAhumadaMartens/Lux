@@ -5,7 +5,8 @@ depends only on the public `LuxConsumer` and `LuxPlayerUI` products and holds no
 as [ADR-0012](../../../docs/adr/0012-repository-topology-and-packaging.md) requires. It is not a product and is not
 published to the App Store.
 
-**Package and product names may change before 1.0.0.**
+**Package and product names may change before 1.0.0.** The first package publication is at 1.0.0.
+See the [package publication policy](../../../docs/adr/0041-releases-and-package-publication.md#before-100).
 
 ## What it does
 
@@ -30,7 +31,7 @@ cmake --preset apple-xcframework -DLUX_APPLE_SLICES="ios-simulator-arm64;tvos-si
 cmake --build --preset apple-xcframework
 ```
 
-Then generate the catalogue, the settings descriptors, the icons and the test stream. Python 3.11 or newer is
+Then generate the catalogue, the settings descriptors, the icons, the Apple TV artwork and the test stream. Python 3.11 or newer is
 needed. The output goes to `Generated/`, which is not committed, so run this again after a change to any of its
 sources.
 
@@ -40,6 +41,13 @@ python3 tools/apple/sample_app.py prepare
 
 Open `LuxSample.xcodeproj`, choose the `LuxSample` scheme and a simulator, and run. A device build also needs your
 own signing team and the device slices.
+
+Xcode compiles the shared [Icon Composer artwork](../../../brand/AppIcon.icon/icon.json) into the iPhone and
+iPad app, including the fallback icons for earlier iOS and iPadOS versions.
+
+The Apple TV app takes its layered icon and both top shelf images from `Generated/TVIcons.xcassets`, which
+`sample_app.py prepare` draws from the [Lux mark](../../../brand/lux-mark.svg). The mark sits in front of an opaque
+backplate, so the two layers move apart when the icon has focus.
 
 ## Play a local stream
 
