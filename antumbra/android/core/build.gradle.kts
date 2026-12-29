@@ -22,7 +22,16 @@ val syncGeneratedKotlin = tasks.register<Sync>("syncGeneratedKotlin") {
 
 val syncNetworkTestAssets = tasks.register<Sync>("syncNetworkTestAssets") {
     from(repositoryRoot.resolve("test/fixtures/web/mse_conformance")) {
-        include("hls-fmp4.m3u8", "hls-fmp4-init.mp4", "hls-fmp4-0.m4s", "hls-fmp4-1.m4s")
+        include(
+            "hls-fmp4.m3u8",
+            "hls-fmp4-init.mp4",
+            "hls-fmp4-0.m4s",
+            "hls-fmp4-1.m4s",
+            "dash-init-1.mp4",
+            "dash-1-1.m4s",
+            "dash-1-2.m4s",
+            "dash-1-3.m4s",
+        )
     }
     into(networkTestAssets)
 }
@@ -104,8 +113,8 @@ android {
     sourceSets.named("androidTest") {
         kotlin.directories.add(rootDir.resolve("test-support").path)
         assets.directories.add(repositoryRoot.resolve("test/fixtures/decode").path)
-        assets.directories.add(repositoryRoot.resolve("build/android-conformance-assets").path)
         assets.directories.add(networkTestAssets.get().asFile.path)
+        assets.directories.add(repositoryRoot.resolve("build/android-conformance-assets").path)
     }
 
     publishing {
