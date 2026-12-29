@@ -18,6 +18,7 @@
 #include "penumbra/android/audio_platform.h"
 #include "penumbra/android/audio_sink.h"
 #include "penumbra/android/capability_provider.h"
+#include "penumbra/android/caption_preference_provider.h"
 #include "penumbra/android/media_codec_profiles.h"
 #include "penumbra/android/platform_probe.h"
 #include "penumbra/android/thread_audio_pacer.h"
@@ -153,7 +154,12 @@ class AndroidPort final : public Port, public PortableAudioConverterProvider {
         output_(std::make_shared<AndroidVideoOutput>(
             dependencies_.video_codecs, dependencies_.video_sequence)),
         http_provider_(std::make_shared<HttpByteStreamProvider>(
-            dependencies_.transport, HttpByteStreamOptions{})) {}
+            dependencies_.transport, HttpByteStreamOptions{})) {
+    if (dependencies_.caption_settings != nullptr) {
+      caption_preferences_ = std::make_unique<AndroidCaptionPreferenceProvider>(
+          std::move(dependencies_.caption_settings));
+    }
+  }
 
   AndroidPort(const AndroidPort&) = delete;
   AndroidPort& operator=(const AndroidPort&) = delete;
@@ -357,12 +363,18 @@ class AndroidPort final : public Port, public PortableAudioConverterProvider {
 
   [[nodiscard]] absl::StatusOr<CaptionPreferences> GetCaptionPreferences()
       const override {
+    if (caption_preferences_ != nullptr) {
+      return caption_preferences_->GetCaptionPreferences();
+    }
     return CaptionPreferences{};
   }
 
   absl::Status SetCaptionPreferencesObserver(
       std::shared_ptr<CaptionPreferencesObserver> observer) override {
-    caption_observer_ = std::move(observer);
+    if (caption_preferences_ != nullptr) {
+      return caption_preferences_->SetCaptionPreferencesObserver(
+          std::move(observer));
+    }
     return absl::OkStatus();
   }
 
@@ -388,7 +400,7 @@ class AndroidPort final : public Port, public PortableAudioConverterProvider {
   std::shared_ptr<AndroidVideoOutput> output_;
   std::shared_ptr<HttpByteStreamProvider> http_provider_;
   std::shared_ptr<ControlTaskRunner> control_runner_;
-  std::shared_ptr<CaptionPreferencesObserver> caption_observer_;
+  std::unique_ptr<AndroidCaptionPreferenceProvider> caption_preferences_;
   std::shared_ptr<MemoryPressureObserver> memory_pressure_observer_;
   std::weak_ptr<int> active_player_;
 };

@@ -11,12 +11,20 @@ base.archivesName.set("lux-core")
 
 val repositoryRoot = rootDir.resolve("../..").canonicalFile
 val generatedKotlin = layout.buildDirectory.dir("generated/lux/kotlin")
+val captionTestAssets = layout.buildDirectory.dir("generated/lux/caption-test-assets")
 
 val syncGeneratedKotlin = tasks.register<Sync>("syncGeneratedKotlin") {
     from(repositoryRoot.resolve("antumbra/generated")) {
         include("Abi.kt", "ErrorCode.kt", "Settings.kt")
     }
     into(generatedKotlin)
+}
+
+val syncCaptionTestAssets = tasks.register<Sync>("syncCaptionTestAssets") {
+    from(repositoryRoot.resolve("test/fixtures/apple_sample")) {
+        include("*.m3u8", "*.m4s", "*.vtt")
+    }
+    into(captionTestAssets)
 }
 
 android {
@@ -95,6 +103,7 @@ android {
 
     sourceSets.named("androidTest") {
         assets.directories.add(repositoryRoot.resolve("test/fixtures/decode").path)
+        assets.directories.add(captionTestAssets.get().asFile.path)
     }
 
     publishing {
@@ -182,6 +191,9 @@ dokka {
 tasks.configureEach {
     if (name != syncGeneratedKotlin.name && !name.startsWith("clean")) {
         dependsOn(syncGeneratedKotlin)
+    }
+    if (name.startsWith("merge") && name.endsWith("AndroidTestAssets")) {
+        dependsOn(syncCaptionTestAssets)
     }
 }
 

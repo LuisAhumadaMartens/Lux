@@ -18,6 +18,7 @@
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 #include "penumbra/android/audio_platform.h"
+#include "penumbra/android/caption_settings.h"
 #include "penumbra/android/platform_probe.h"
 #include "penumbra/android/video_sink.h"
 #include "penumbra/interface/decoder_types.h"
@@ -63,6 +64,26 @@ class QueueRunner final : public ControlTaskRunner {
 
  private:
   std::deque<Task> tasks_;
+};
+
+class FakeCaptionSettings final : public CaptionSettingsSource {
+ public:
+  [[nodiscard]] absl::StatusOr<CaptionSettings> Read() const override {
+    return settings;
+  }
+
+  void SetChangeListener(std::function<void()> callback) override {
+    listener = std::move(callback);
+  }
+
+  CaptionSettings settings;
+  std::function<void()> listener;
+};
+
+class MockCaptionObserver : public CaptionPreferencesObserver {
+ public:
+  MOCK_METHOD(void, OnCaptionPreferencesChanged, (const CaptionPreferences&),
+              (override));
 };
 
 class ListedProbe final : public PlatformProbe {
@@ -241,9 +262,11 @@ class AndroidPortTest : public ::testing::Test {
     };
   }
 
-  void Create() {
+  void Create(
+      std::shared_ptr<CaptionSettingsSource> caption_settings = nullptr) {
     AndroidPortDependencies dependencies;
     Provide(dependencies);
+    dependencies.caption_settings = std::move(caption_settings);
     auto port = CreateAndroidPort(std::move(dependencies));
     ASSERT_TRUE(port.ok()) << port.status();
     port_ = *std::move(port);
@@ -277,6 +300,43 @@ class AndroidPortTest : public ::testing::Test {
   std::shared_ptr<bool> vsync_running_ = std::make_shared<bool>(false);
   std::unique_ptr<Port> port_;
 };
+
+TEST_F(AndroidPortTest, ReadsAndObservesSystemCaptionPreferences) {
+  auto source = std::make_shared<FakeCaptionSettings>();
+  source->settings.enabled = true;
+  source->settings.font_scale = 1.5F;
+  ASSERT_NO_FATAL_FAILURE(Create(source));
+
+  const auto initial = port_->GetCaptionPreferences();
+  ASSERT_TRUE(initial.ok()) << initial.status();
+  EXPECT_EQ(initial->enabled, true);
+  EXPECT_EQ(initial->font_size_scale, 1.5);
+
+  auto observer = std::make_shared<testing::StrictMock<MockCaptionObserver>>();
+  ASSERT_TRUE(port_->SetCaptionPreferencesObserver(observer).ok());
+  EXPECT_CALL(*observer, OnCaptionPreferencesChanged(testing::_))
+      .WillOnce([](const CaptionPreferences& preferences) {
+        EXPECT_FALSE(preferences.enabled.has_value());
+        EXPECT_FALSE(preferences.font_size_scale.has_value());
+      });
+  ASSERT_TRUE(source->listener);
+  source->settings.enabled = false;
+  source->listener();
+
+  ASSERT_TRUE(port_->SetCaptionPreferencesObserver(nullptr).ok());
+  source->listener();
+  port_.reset();
+  EXPECT_FALSE(source->listener);
+}
+
+TEST_F(AndroidPortTest, MissingCaptionServiceLeavesPreferencesUnset) {
+  ASSERT_NO_FATAL_FAILURE(Create());
+
+  const auto preferences = port_->GetCaptionPreferences();
+  ASSERT_TRUE(preferences.ok()) << preferences.status();
+  EXPECT_FALSE(preferences->enabled.has_value());
+  EXPECT_TRUE(port_->SetCaptionPreferencesObserver(nullptr).ok());
+}
 
 TEST_F(AndroidPortTest, RefusesMissingPlatformObjects) {
   EXPECT_EQ(CreateAndroidPort({}).status().code(),

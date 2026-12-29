@@ -17,6 +17,7 @@
 #include "penumbra/android/android_port.h"
 #include "penumbra/android/java_runtime.h"
 #include "penumbra/android/jni_audio_platform.h"
+#include "penumbra/android/jni_caption_settings_source.h"
 #include "penumbra/android/jni_http_stack.h"
 #include "penumbra/android/jni_platform_probe.h"
 #include "penumbra/android/jni_support.h"
@@ -97,6 +98,24 @@ absl::StatusOr<std::shared_ptr<android::PlatformProbe>> CreateProbe(
   return std::shared_ptr<android::PlatformProbe>(*std::move(created));
 }
 
+absl::StatusOr<std::shared_ptr<android::JniCaptionSettingsSource>>
+CreateCaptionSource(JNIEnv* env, jobject context) {
+  jclass type = env->FindClass("cat/lux/port/LuxCaptionProbe");
+  if (android::jni::Threw(env) || type == nullptr) {
+    return absl::UnavailableError("the caption probe is not available");
+  }
+  const jmethodID constructor =
+      env->GetMethodID(type, "<init>", "(Landroid/content/Context;)V");
+  if (android::jni::Threw(env) || constructor == nullptr) {
+    return absl::UnavailableError("the caption probe does not match");
+  }
+  jobject probe = env->NewObject(type, constructor, context);
+  if (android::jni::Threw(env) || probe == nullptr) {
+    return absl::UnavailableError("cannot create the caption probe");
+  }
+  return android::JniCaptionSettingsSource::Create(env, probe);
+}
+
 absl::StatusOr<std::unique_ptr<Port>> CreateSystemPort(
     JNIEnv* env, std::shared_ptr<HttpTransport> transport) {
   auto context = ApplicationContext(env);
@@ -129,6 +148,12 @@ absl::StatusOr<std::unique_ptr<Port>> CreateSystemPort(
   }
   android::AndroidPortDependencies dependencies;
   dependencies.probe = *std::move(probe);
+  if (auto captions = CreateCaptionSource(env, *context); captions.ok()) {
+    dependencies.caption_settings = *std::move(captions);
+  } else {
+    WriteLog(LogLevel::kWarning,
+             "the system caption preference is unavailable");
+  }
   dependencies.video_codecs = *video;
   dependencies.audio_codecs = *audio;
   dependencies.audio_tracks = *audio;

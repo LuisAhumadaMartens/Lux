@@ -63,7 +63,12 @@ internal class LuxMediaServer(private val files: Map<String, ByteArray>) : AutoC
         var first = 0
         var last = body.size - 1
         var status = "200 OK"
-        val headers = mutableListOf("Accept-Ranges: bytes", "Content-Type: video/mp4")
+        val type = when {
+            start[1].endsWith(".m3u8") -> "application/vnd.apple.mpegurl"
+            start[1].endsWith(".vtt") -> "text/vtt"
+            else -> "video/mp4"
+        }
+        val headers = mutableListOf("Accept-Ranges: bytes", "Content-Type: $type")
         if (range != null) {
             first = range.groupValues[1].toInt()
             range.groupValues[2].toIntOrNull()?.let { last = minOf(it, last) }
