@@ -28,7 +28,7 @@ export async function encodeClip({ width, height, rate, seconds }) {
   }
 }
 
-export function frameRateShortfalls(solid, filled) {
+export function frameRateShortfalls(solid, filled, { requireGlass = false } = {}) {
   const shortfalls = [];
   for (const rate of ["animationRate", "videoRate"]) {
     const needed = Math.min(HELD_FRAME_RATE, solid[rate] - FRAME_RATE_MARGIN);
@@ -40,10 +40,11 @@ export function frameRateShortfalls(solid, filled) {
     shortfalls.push(`dropped ${filled.dropped} against ${solid.dropped}`);
   }
   if (!filled.shown) shortfalls.push("the ambient copy was not shown");
+  if (requireGlass && !filled.glassShown) shortfalls.push("the glass backdrop was not drawn");
   return shortfalls;
 }
 
-async function playInPage({ filled, filter, filters, warmupMs, measureMs, timed }) {
+async function playInPage({ filled, filter, filters, glass, warmupMs, measureMs, timed }) {
   const { AmbientFill, AmbientRenderer } = await import("/ambient_fill.mjs");
   const delay = (ms) => new Promise((done) => setTimeout(done, ms));
   const stage = document.getElementById("stage");
@@ -95,7 +96,32 @@ async function playInPage({ filled, filter, filters, warmupMs, measureMs, timed 
     fit: () => "contain",
   }, environment);
   ambient.setRequested(filled);
+  let glassSurfaces;
+  const dock = document.getElementById("dock");
+  if (dock !== null) {
+    const { GlassSurfaces, glassRecipe } = await import("/glass_surface.mjs");
+    glassSurfaces = new GlassSurfaces({
+      video,
+      setting: (key) => key === "ui.surface.glass.enabled" ? glass : undefined,
+      highContrast: () => false,
+    });
+    dock.hidden = false;
+    glassSurfaces.show([{
+      node: dock,
+      fallback: "rgb(24 24 24)",
+      recipe: glassRecipe({ kind: "glass", filter }, filters),
+    }]);
+  }
+  const glassDrawn = () => {
+    const layer = dock?.querySelector(".glass");
+    if (!glassSurfaces?.drawn || !layer) return false;
+    const style = getComputedStyle(layer);
+    const backdrop = style.getPropertyValue("backdrop-filter") || style.getPropertyValue("-webkit-backdrop-filter");
+    return backdrop.includes("blur(");
+  };
   await delay(warmupMs);
+  const ambientAtStart = ambient.shown;
+  const glassAtStart = glassDrawn();
 
   let presentedFirst = null;
   let presentedLast = null;
@@ -128,7 +154,8 @@ async function playInPage({ filled, filter, filters, warmupMs, measureMs, timed 
   });
   measuring = false;
   const dropped = video.getVideoPlaybackQuality().droppedVideoFrames - droppedBefore;
-  const shown = ambient.shown;
+  const shown = ambientAtStart && ambient.shown;
+  const glassShown = glassAtStart && glassDrawn();
 
   const perFrame = new Map();
   for (let attempt = 0; attempt < 100 && work.length > 0; attempt += 1) {
@@ -155,6 +182,7 @@ async function playInPage({ filled, filter, filters, warmupMs, measureMs, timed 
     return { median: percentile(values, 0.5), p95: percentile(values, 0.95) };
   };
   ambient.dispose();
+  glassSurfaces?.suspend();
   const probe = document.createElement("canvas").getContext("webgl2");
   const names = probe?.getExtension("WEBGL_debug_renderer_info");
   const videoSeconds = (presentedLastAt - presentedFirstAt) / 1000;
@@ -166,6 +194,7 @@ async function playInPage({ filled, filter, filters, warmupMs, measureMs, timed 
     intervalP95Ms: percentile(intervals, 0.95),
     dropped,
     shown,
+    glassShown,
     measuredFrames: perFrame.size,
     disjoint,
     gpu: spread("gpuMs"),
@@ -175,7 +204,7 @@ async function playInPage({ filled, filter, filters, warmupMs, measureMs, timed 
 
 export function playWithFill(page, options) {
   return page.evaluate(playInPage, {
-    filled: false, filter: "", filters: {}, warmupMs: 2000, measureMs: 5000, timed: false, ...options,
+    filled: false, filter: "", filters: {}, glass: false, warmupMs: 2000, measureMs: 5000, timed: false, ...options,
   });
 }
 

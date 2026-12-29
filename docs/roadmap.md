@@ -17,9 +17,8 @@ flowchart LR
 
 ## Where things stand
 
-M0 is complete. M1 to M5 are partly built and none is closed: the desktop port, `lux-cli`, software decoding, the
-demuxers, HLS and DASH parsing and segment playback, the text parsers, the VAST parser and ad scheduling, and the
-web bindings exist, and the exit criteria below are still open. Work on M6 to M11 is ongoing. The
+M0 and M1 are complete. M2 to M5 are partly built. HLS and DASH parsing and segment playback, text parsers,
+VAST parsing and ad scheduling, and the web bindings are available. Work on M6 to M11 is ongoing. The
 [README](../README.md#what-works-today) records what was run and observed on `main`, area by area, and the
 [milestones](https://github.com/LuisAhumadaMartens/Lux/milestones) show open and closed issues.
 
@@ -36,11 +35,14 @@ The skeleton every later milestone builds on.
 
 ## M1 · First Light
 
-Play a local or HTTP file on desktop, correctly.
+Complete. All 126 issues in [First Light](https://github.com/LuisAhumadaMartens/Lux/milestone/2) are closed.
+Desktop playback reached `main` through [#2518](https://github.com/LuisAhumadaMartens/Lux/pull/2518) and
+[#2653](https://github.com/LuisAhumadaMartens/Lux/pull/2653).
 
 - `lux-cli <url>` plays progressive MP4, MPEG-TS and WebM/MKV over `file://` and `http(s)://`.
 - Software decode of H.264, HEVC, VP9, AV1, AAC, Opus, AC-3, FLAC and MP3.
-- A/V sync stays within the D-02 tolerance over a 10-minute conformance clip; seeking is frame-accurate.
+- Offscreen A/V synchronisation checks use the D-02 tolerance over 10-minute conformance clips. Stamped MP4,
+  MPEG-TS and WebM tests verify frame-accurate seeking.
 - The HTMLMediaElement-shaped API (`play`, `pause`, `currentTime`, `duration`, `readyState`, events, `MediaError`)
   passes its conformance tests.
 - A minimal desktop UI renders from the headless UI state machine and design tokens.
@@ -133,6 +135,8 @@ Client-side ads that never break the player.
 ## M11 · Quality & 1.0
 
 - HDR10 and HLG output where the platform supports it.
+- Calibrated A/V synchronisation measurements on built-in or wired desktop audio output
+  ([#90](https://github.com/LuisAhumadaMartens/Lux/issues/90)).
 - Performance budgets enforced in CI: time-to-first-frame, memory on 1 GB-class devices, dropped frames.
 - Perfetto tracing; continuous fuzzing of every parser; full conformance suite green on every platform.
 - Accessibility audit of every UI renderer; documentation complete; release artefacts per D-34.

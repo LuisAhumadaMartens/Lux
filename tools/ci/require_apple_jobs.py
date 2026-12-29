@@ -2,16 +2,15 @@ import json
 import os
 import sys
 
-ALWAYS_JOBS = ("gate", "simulator-matrix")
-MACOS_JOBS = ("apple-xcframework", "simulator", "port-tests")
+GATED_JOBS = ("apple-xcframework", "simulator-matrix", "simulator", "port-tests")
 
 
 def validation_error(needs):
     run = needs.get("gate", {}).get("outputs", {}).get("run")
     if run not in ("true", "false"):
         return "Missing or invalid Apple gate decision."
-    selected = dict.fromkeys(ALWAYS_JOBS, True)
-    selected.update(dict.fromkeys(MACOS_JOBS, run == "true"))
+    selected = dict.fromkeys(GATED_JOBS, run == "true")
+    selected["gate"] = True
     for name in needs.keys() - selected.keys():
         return f"Missing Apple policy for {name}."
     for name, required in selected.items():
@@ -27,7 +26,7 @@ def main():
     if error:
         print(error, file=sys.stderr)
         return 1
-    print("Apple job results match the event, label and changed paths.")
+    print("Apple job results match the selected CI tier.")
     return 0
 
 

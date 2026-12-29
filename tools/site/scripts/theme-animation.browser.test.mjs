@@ -513,9 +513,11 @@ test("animates twelve icons while presenting 1080p60 video", { skip: skipCadence
         requestAnimationFrame(step);
       });
       video.cancelVideoFrameCallback(callback);
+      const elapsedMs = intervals.reduce((total, interval) => total + interval, 0);
       intervals.sort((first, second) => first - second);
       return {
         medianMs: intervals[Math.floor(intervals.length / 2)],
+        animationRate: elapsedMs > 0 ? 1000 * intervals.length / elapsedMs : 0,
         videoRate: firstFrame && lastFrame.time > firstFrame.time
           ? 1000 * (lastFrame.presentedFrames - firstFrame.presentedFrames) / (lastFrame.time - firstFrame.time)
           : 0,
@@ -527,15 +529,19 @@ test("animates twelve icons while presenting 1080p60 video", { skip: skipCadence
       icons.filter((icon) => icon.getAnimations({ subtree: true }).length > 0).length);
     assert.equal(animatedIcons, 12);
     const animated = await measure();
-    context.diagnostic(`${browserName}: median UI interval ${animated.medianMs.toFixed(2)} ms and `
-      + `${animated.videoRate.toFixed(1)} presented frames/s with animation, `
-      + `${idle.medianMs.toFixed(2)} ms and ${idle.videoRate.toFixed(1)} frames/s without animation`);
-    assert.ok(idle.videoRate >= HELD_FRAME_RATE && idle.medianMs <= 1000 / HELD_FRAME_RATE,
+    context.diagnostic(`${browserName}: with animation, UI ${animated.animationRate.toFixed(1)} frames/s `
+      + `(median ${animated.medianMs.toFixed(2)} ms), video ${animated.videoRate.toFixed(1)} frames/s; `
+      + `without animation, UI ${idle.animationRate.toFixed(1)} frames/s `
+      + `(median ${idle.medianMs.toFixed(2)} ms), video ${idle.videoRate.toFixed(1)} frames/s`);
+    assert.ok(idle.videoRate >= HELD_FRAME_RATE && idle.animationRate >= HELD_FRAME_RATE
+      && idle.medianMs <= 1000 / HELD_FRAME_RATE,
       "the baseline must sustain 60 Hz drawing and video presentation within tolerance");
     assert.ok(animated.videoRate >= Math.max(HELD_FRAME_RATE, idle.videoRate - FRAME_RATE_MARGIN),
       "animation must preserve video presentation cadence");
     assert.ok(animated.medianMs <= 1000 / HELD_FRAME_RATE,
       "animation must sustain a 60 Hz median frame interval within tolerance");
+    assert.ok(animated.animationRate >= Math.max(HELD_FRAME_RATE, idle.animationRate - FRAME_RATE_MARGIN),
+      "animation must preserve the baseline UI draw rate across the sample");
   });
 });
 

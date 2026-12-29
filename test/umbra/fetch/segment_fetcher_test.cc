@@ -619,7 +619,7 @@ TEST(SegmentFetcherTest, HlsTrailingGapsReachEndWithoutRequests) {
   EXPECT_EQ(fixture.sink->Count(Event::Kind::kEnd), 1U);
 }
 
-TEST(SegmentFetcherTest, AllGapHlsPlaylistReachesEndWithoutRequests) {
+TEST(SegmentFetcherTest, AllGapHlsPlaylistReachesEndWithFullByteBudget) {
   const auto playlist = manifest::ParseHlsPlaylist(
       "#EXTM3U\n#EXT-X-TARGETDURATION:4\n"
       "#EXT-X-GAP\n#EXTINF:4,\nhttps://cdn.test/gap.ts\n"
@@ -630,6 +630,7 @@ TEST(SegmentFetcherTest, AllGapHlsPlaylistReachesEndWithoutRequests) {
   ASSERT_TRUE(index.is_resolved());
   Fixture fixture;
   fixture.policy->Set(Seconds(0), Seconds(0));
+  fixture.policy->windows[0].byte_budget = 0;
   fixture.Create();
   fixture.Select(StreamKind::kVideo,
                  MakeTrack("v1", StreamKind::kVideo, index.SharedIndex()));
@@ -2682,6 +2683,26 @@ TEST(SegmentFetcherTest, ByteBudgetLimitsTheQueue) {
   EXPECT_LE(maximum, 2U);
   EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo),
               ElementsAre(0, 1, 2, 3, 4));
+}
+
+TEST(SegmentFetcherTest, AFullByteBudgetHoldsAlreadyPlannedMedia) {
+  Fixture fixture;
+  fixture.Create();
+  fixture.Select(StreamKind::kVideo,
+                 MakeTrack("v1", StreamKind::kVideo,
+                           MakeIndex(IndexOptions().Count(2).NoInit())));
+  ASSERT_THAT(fixture.Log(), SizeIs(1));
+
+  fixture.policy->windows[0].byte_budget = 0;
+  fixture.Settle();
+  EXPECT_THAT(fixture.Log(), SizeIs(1));
+  EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo), ElementsAre(0));
+
+  fixture.policy->windows[0].byte_budget = 1;
+  fixture.Run([&] { fixture.fetcher->OnBufferChanged(); });
+  fixture.Settle();
+  EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo),
+              ElementsAre(0, 1));
 }
 
 TEST(SegmentFetcherTest, PrefetchBecomesMediaWhenDemandGrows) {
