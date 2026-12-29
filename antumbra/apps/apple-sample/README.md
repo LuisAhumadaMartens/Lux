@@ -31,7 +31,7 @@ cmake --preset apple-xcframework -DLUX_APPLE_SLICES="ios-simulator-arm64;tvos-si
 cmake --build --preset apple-xcframework
 ```
 
-Then generate the catalogue, the settings descriptors, the icons and the test stream. Python 3.11 or newer is
+Then generate the catalogue, the settings descriptors, the icons, the Apple TV artwork and the test stream. Python 3.11 or newer is
 needed. The output goes to `Generated/`, which is not committed, so run this again after a change to any of its
 sources.
 
@@ -44,6 +44,10 @@ own signing team and the device slices.
 
 Xcode compiles the shared [Icon Composer artwork](../../../brand/AppIcon.icon/icon.json) into the iPhone and
 iPad app, including the fallback icons for earlier iOS and iPadOS versions.
+
+The Apple TV app takes its layered icon and both top shelf images from `Generated/TVIcons.xcassets`, which
+`sample_app.py prepare` draws from the [Lux mark](../../../brand/lux-mark.svg). The mark sits in front of an opaque
+backplate, so the two layers move apart when the icon has focus.
 
 ## Play a local stream
 

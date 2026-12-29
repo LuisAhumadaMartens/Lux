@@ -87,7 +87,7 @@ once at the point where it matters rather than on every pull request.
 | `fix/…`, `feature/…`, `task/…` | One change for one issue | Commits | None |
 | `staging` | Integration branch for feature, fix, task and documentation work | Locally verified pull requests | None until 1.0 |
 | `promote/…` | Frozen snapshot of `staging` | Created at the commit selected for promotion | None |
-| `main` | Release quality and the default branch | Only the promotion pull request from a snapshot | `ci-ok` (tier 2) |
+| `main` | Release quality and the default branch | Only the promotion pull request from a snapshot | None until 1.0; `ci-ok` reports tier 2 |
 | `v*` tags | Releases, cut from `main` | Tags | Tier 3 before tagging |
 
 1. **Tier 1, a pull request into `staging`.** Change classification, workflow lint, the CI helper tests,
@@ -134,6 +134,9 @@ pending on `main`. It repeats their closing references so that issues close when
 branch. Omitting `--publish` prints the description. For a preview of current `staging`, omit `--head` as well.
 The orchestrator uses a merge commit to keep the verified snapshot in `main`'s ancestry.
 
+Until 1.0, the pre-release merge policy lets the orchestrator merge a promotion pull request without waiting for
+`ci-ok`. Tier 2 still runs; fix its failures forward on `staging`.
+
 **Releases.** Before tagging, run the release checks on `main`:
 
 ```sh
@@ -151,7 +154,7 @@ and the site build.
 
 While Lux is in early development, `ci-ok` can pass when a required pull request job fails at the same
 named steps as its counterpart in the most recent CI run on `main` that concluded with success or failure.
-The check logs which jobs share a failure. A new failed step, matrix job or reusable workflow job still blocks the pull request.
+The check logs which jobs share a failure. A new failed step, matrix job or reusable workflow job still fails `ci-ok`.
 Cancelled jobs and pushes to `main` stay strict. [#2336](https://github.com/LuisAhumadaMartens/Lux/issues/2336)
 tracks removal of this policy before 1.0.
 
@@ -409,16 +412,16 @@ actionlint
 
 ### Protection for `main` and `staging`
 
-Before applying the **Protect main** ruleset to `main`, verify on a test branch that GitHub Actions
-reports `ci-ok` for pull requests, including docs-only changes. When active on `main`, the ruleset
-requires a pull request and a passing `ci-ok` check. It blocks direct pushes, force pushes and branch
+The **Protect main** ruleset requires a pull request into `main`. It blocks direct pushes, force pushes and branch
 deletion, requires zero approvals and has an empty bypass list. It allows only merge commits, so that each
-promoted snapshot remains an ancestor of `main`.
+promoted snapshot remains an ancestor of `main`. Until 1.0 it requires no status check. Before restoring the
+`ci-ok` requirement, verify on a test branch that GitHub Actions reports `ci-ok` for pull requests, including
+docs-only changes.
 
 The **Protect staging** ruleset requires a pull request into `staging` and blocks force pushes and branch deletion,
 with every merge method allowed. Until 1.0 it requires no status check, so a pull request merges after its local
-verification while its tier 1 checks still run and report. The **Protect main** ruleset enforces tier 2 `ci-ok`
-for promotions. The pull request's base branch selects the tier for the check.
+verification while its tier 1 checks still run and report. The pull request's base branch selects the tier for
+`ci-ok`.
 
 Before adding `apple-ok` to **Protect main**, verify the check on an ordinary staging pull request,
 a promotion pull request, and a `full-ci` pull request with a deliberately failing XCTest. After `apple-ok`
