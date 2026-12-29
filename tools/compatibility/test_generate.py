@@ -123,6 +123,46 @@ class WebEvidenceTest(unittest.TestCase):
         self.assertIn("Safari on macOS 26.1", links["Progressive MP4 / fMP4"][0])
         self.assertNotIn("Playwright", links["Progressive MP4 / fMP4"][0])
 
+    def test_release_browser_links_only_passed_stamped_fixtures(self):
+        report = self.report()
+        report.update(browser="firefox-esr", platform="linux", version="153.9.0")
+        report["fixtures"].extend(
+            {"source": source, "format": format_name, "status": "passed" if source.endswith(".webm") else "unsupported"}
+            for source, (format_name, _) in generate.RELEASE_WEB_FIXTURES.items() if source not in generate.WEB_FIXTURES
+        )
+        self.write(report, "firefox-esr.json")
+        links = generate.load_web_evidence(self.directory)
+        stamped = [link for link in links["Progressive WebM / MKV"] if "WebCodecs" in link]
+        self.assertEqual(len(stamped), 2)
+        for link in stamped:
+            self.assertIn("via WebCodecs, Firefox ESR on Linux 153.9.0", link)
+        converted = results.from_web_report(report, "2026-12-28T00:00:00Z")
+        self.assertEqual(converted["platform"], "Web, desktop")
+        self.assertNotIn("output_mode", converted["environment"])
+        self.assertEqual(sum(case["id"].startswith("web.webcodecs") for case in converted["cases"]), 5)
+
+        av1_mp4 = next(fixture for fixture in report["fixtures"] if fixture["source"] == "/stamped.mp4")
+        av1_mp4["unsupportedCodecs"] = ["av01.0.00M.08"]
+        self.write(report, "firefox-esr.json")
+        links = generate.load_web_evidence(self.directory)
+        self.assertTrue(any("unsupported (av01.0.00M.08)" in link for link in links["Progressive MP4 / fMP4"]))
+        converted = results.from_web_report(report, "2026-12-28T00:00:00Z")
+        skipped = next(case for case in converted["cases"] if case["id"] == "web.webcodecs.stamped.mp4")
+        self.assertEqual((skipped["status"], skipped["reason"]), ("skipped", "unsupported (av01.0.00M.08)"))
+
+        for invalid in ([], ["opus"], ["av01.0.00M.08", "av01.0.00M.08"]):
+            with self.subTest(invalid=invalid):
+                av1_mp4["unsupportedCodecs"] = invalid
+                self.write(report, "firefox-esr.json")
+                with self.assertRaisesRegex(generate.MatrixError, "invalid unsupported codecs"):
+                    generate.load_web_evidence(self.directory)
+        av1_mp4.pop("unsupportedCodecs")
+
+        report["fixtures"].pop()
+        self.write(report, "firefox-esr.json")
+        with self.assertRaisesRegex(generate.MatrixError, "missing fixtures"):
+            generate.load_web_evidence(self.directory)
+
     def test_rejects_safari_on_another_platform(self):
         report = self.report()
         report.update(browser="safari", platform="ios")
