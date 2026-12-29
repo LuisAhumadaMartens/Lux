@@ -83,6 +83,7 @@ const types = new Map([
   [".ac3", "audio/ac3"],
   [".eac3", "audio/eac3"],
   [".vtt", "text/vtt"],
+  [".ttml", "application/ttml+xml"],
 ]);
 const routes = [
   ["/web/", resolve(repositoryRoot, "web")],
@@ -102,6 +103,7 @@ const routes = [
   ["/stamped.mp4", resolve(repositoryRoot, "test/fixtures/web/stamped/stamped_av1.mp4")],
   ["/av-sync.webm", resolve(repositoryRoot, "test/fixtures/web/av_sync/flash_beep_vp9_vorbis.webm")],
   ["/captions.vtt", resolve(repositoryRoot, "test/antumbra/desktop_ui/captions/sidecar.vtt")],
+  ["/image_cue.ttml", resolve(repositoryRoot, "test/fixtures/web/captions/image_cue.ttml")],
   ["/tokens.css", resolve(repositoryRoot, "antumbra/generated/design-tokens.css")],
 ];
 
@@ -504,6 +506,71 @@ async function openSettings(page) {
   await page.locator("lux-player [data-control=settings]").click();
   await page.getByRole("menu").waitFor();
 }
+
+test(`${browserName} draws an IMSC image cue in its region of the video picture`, { skip: skipDesktop }, async () => {
+  const { page, failures, close } = await openEngine({}, "/mse/hls-fmp4.m3u8");
+  try {
+    await ready(page);
+    await page.evaluate(() => {
+      const { player } = globalThis.fixture;
+      player.setSetting("text.layout.avoid_controls", false);
+      const track = player.addTextTrackFromUrl(new URL("/image_cue.ttml", location.href).href, 1, "English images", "en");
+      try {
+        track.mode = 2;
+      } finally {
+        track.dispose();
+      }
+    });
+    const image = page.locator("lux-player canvas[data-caption-bitmap]");
+    await image.waitFor();
+    await page.waitForFunction(() => globalThis.fixture.element.videoElement.videoWidth > 0);
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot
+      .querySelector("canvas[data-caption-bitmap]").style.visibility === "visible");
+    const painted = await image.evaluate((canvas) => {
+      const video = globalThis.fixture.element.videoElement;
+      const box = video.getBoundingClientRect();
+      const scale = Math.min(box.width / video.videoWidth, box.height / video.videoHeight);
+      const picture = {
+        width: video.videoWidth * scale,
+        height: video.videoHeight * scale,
+        left: box.left + (box.width - video.videoWidth * scale) / 2,
+        top: box.top + (box.height - video.videoHeight * scale) / 2,
+      };
+      const rect = canvas.getBoundingClientRect();
+      const context = canvas.getContext("2d");
+      return {
+        size: [canvas.width, canvas.height],
+        pixels: [[0, 0], [7, 1]].map(([x, y]) => [...context.getImageData(x, y, 1, 1).data]),
+        rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+        picture,
+      };
+    });
+    assert.deepEqual(painted.size, [8, 2]);
+    assert.deepEqual(painted.pixels, [[255, 0, 0, 255], [0, 0, 255, 255]]);
+    const { picture, rect } = painted;
+    const region = {
+      left: picture.left + picture.width * 0.25,
+      top: picture.top + picture.height * 0.5,
+      width: picture.width * 0.5,
+      height: picture.height * 0.2,
+    };
+    const width = Math.min(region.width, region.height * 4);
+    const expected = {
+      left: region.left + (region.width - width) / 2,
+      top: region.top + (region.height - width / 4) / 2,
+      width,
+      height: width / 4,
+    };
+    for (const side of ["left", "top", "width", "height"]) {
+      assert.ok(Math.abs(rect[side] - expected[side]) <= 1.5,
+        `${side}: ${rect[side]} against ${expected[side]}`);
+    }
+    assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
 
 test(`${browserName} paints the controls and captions in element fullscreen`, { skip: skipDesktop }, async () => {
   const { page, failures, close } = await openEngine({}, "/mse/hls-fmp4.m3u8");
@@ -2785,6 +2852,14 @@ function tapAudioOutput() {
   globalThis.audioDemands = [];
   globalThis.audioAnalysers = [];
   globalThis.audioTransports = [];
+  globalThis.audioContextOptions = [];
+  const AudioContextConstructor = globalThis.AudioContext;
+  globalThis.AudioContext = class extends AudioContextConstructor {
+    constructor(options) {
+      super(options);
+      globalThis.audioContextOptions.push({ ...options });
+    }
+  };
   const AudioWorkletNodeConstructor = globalThis.AudioWorkletNode;
   globalThis.AudioWorkletNode = class extends AudioWorkletNodeConstructor {
     constructor(context, name, options) {
@@ -2845,8 +2920,8 @@ function tapAudioOutput() {
   };
 }
 
-async function openWebCodecsAudio(source, mode) {
-  const opened = await openEngine(webCodecsSettings, source, tapDrawnFrames, {
+async function openWebCodecsAudio(source, mode, settings = {}) {
+  const opened = await openEngine({ ...webCodecsSettings, ...settings }, source, tapDrawnFrames, {
     preparePage: (page) => page.addInitScript(tapAudioOutput),
     mode,
   });
@@ -2927,6 +3002,7 @@ const audioQueueWhilePlaying = (page) => page.evaluate(() => {
       max: Math.max(...playing.map(({ queuedMs }) => queuedMs)),
     },
     transports: globalThis.audioTransports,
+    latencyHints: globalThis.audioContextOptions.map(({ latencyHint }) => latencyHint),
   };
 });
 
@@ -2955,6 +3031,36 @@ for (const { codec, source, mode } of audioWasmModes.flatMap((mode) => audioFixt
       assert.equal(queue.transports.length, 1, summary);
       assert.equal(queue.transports[0].shared, mode.threaded, summary);
       assert.equal(queue.transports[0].pcmMessages === 0, mode.threaded, summary);
+      assert.deepEqual(queue.latencyHints, ["playback"], summary);
+      assert.deepEqual(queue.queueTargetsMs, [200], summary);
+      assert.deepEqual([state.error, state.errors], [null, []]);
+      assert.deepEqual(failures, []);
+    } finally {
+      await context.close();
+    }
+  });
+}
+
+for (const mode of audioWasmModes) {
+  test(`the audio output settings reach the AudioContext and the worklet on the WebCodecs path${audioModeSuffix(mode)}`, {
+    skip: skipChromium,
+  }, async (t) => {
+    const { context, page, failures } = await openWebCodecsAudio("/mse/audio-opus.webm", mode, {
+      "audio.output.latency_hint": "interactive",
+      "audio.output.queue_ms": 400,
+    });
+    try {
+      await page.getByRole("button", { name: "Play", exact: true }).click();
+      await page.waitForFunction(() => globalThis.fixture.player.ended, undefined, { timeout: 30000 });
+      const state = await webCodecsState(page);
+      const queue = await audioQueueWhilePlaying(page);
+      const summary = JSON.stringify(queue);
+      t.diagnostic(summary);
+      assert.deepEqual(queue.latencyHints, ["interactive"], summary);
+      assert.deepEqual(queue.queueTargetsMs, [400], summary);
+      assert.ok(queue.demands >= 2, summary);
+      assert.equal(queue.underrunFrames, 0, summary);
+      assert.ok(Math.abs(state.time - state.duration) < 0.1, JSON.stringify(state));
       assert.deepEqual([state.error, state.errors], [null, []]);
       assert.deepEqual(failures, []);
     } finally {

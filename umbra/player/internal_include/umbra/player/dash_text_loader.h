@@ -36,6 +36,7 @@ struct DashTextLoaderConfig {
   std::size_t max_payload_bytes = 0;
   TextParseOptions parse;
   std::function<void(const std::string&, TextSegmentTiming)> deliver;
+  std::function<void(const TextTrackWarnings&)> warn;
 };
 
 class DashTextLoader final

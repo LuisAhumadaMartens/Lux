@@ -263,6 +263,16 @@
       "type": "string",
       "url": "reference/settings/audio/#audio.output.device"
     },
+    "audio.output.latency_hint": {
+      "default": "playback",
+      "type": "enum",
+      "url": "reference/settings/audio/#audio.output.latency_hint"
+    },
+    "audio.output.queue_ms": {
+      "default": 200,
+      "type": "integer",
+      "url": "reference/settings/audio/#audio.output.queue_ms"
+    },
     "audio.pause_on_route_loss": {
       "default": true,
       "type": "boolean",

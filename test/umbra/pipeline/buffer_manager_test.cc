@@ -84,6 +84,23 @@ TEST(BufferManagerTest, ByteBudgetsAreKeptPerMediaType) {
                                 MediaTime::Zero(), 300, kNoLimit));
 }
 
+TEST(BufferManagerTest, TheResumeGoalIsTheLargerThresholdWithinTheGoal) {
+  BufferManager::Config config;
+  config.forward_goal_ms = 20000;
+  config.start_threshold_ms = 1000;
+  config.rebuffer_threshold_ms = 4000;
+  BufferManager manager(config);
+  EXPECT_EQ(manager.ResumeGoalMs(), 4000);
+
+  config.start_threshold_ms = 6000;
+  ASSERT_TRUE(manager.SetConfig(config));
+  EXPECT_EQ(manager.ResumeGoalMs(), 6000);
+
+  config.forward_goal_ms = 2000;
+  ASSERT_TRUE(manager.SetConfig(config));
+  EXPECT_EQ(manager.ResumeGoalMs(), 2000);
+}
+
 TEST(BufferManagerTest, PressureReducesBudgetAndForwardGoal) {
   BufferManager::Config config;
   config.forward_goal_ms = 20000;

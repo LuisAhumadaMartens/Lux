@@ -147,6 +147,17 @@ lux_status lux_player_read_caption_frame([[maybe_unused]] lux_handle player,
   return LUX_STATUS_UNSUPPORTED;
 }
 
+lux_status lux_player_read_caption_bitmap([[maybe_unused]] lux_handle player,
+                                          [[maybe_unused]] size_t track,
+                                          [[maybe_unused]] uint64_t id,
+                                          [[maybe_unused]] uint8_t* rgba,
+                                          size_t* rgba_size) {
+  if (rgba_size != nullptr) {
+    *rgba_size = 0;
+  }
+  return LUX_STATUS_UNSUPPORTED;
+}
+
 lux_status lux_theme_register(
     [[maybe_unused]] lux_handle player,
     [[maybe_unused]] const lux_theme_registration* registration,
