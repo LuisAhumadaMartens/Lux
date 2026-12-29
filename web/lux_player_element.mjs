@@ -164,6 +164,30 @@ const SCRUB_THRESHOLD_PX = 3;
 const ACTIVITY_INTERVAL_MS = 100;
 const SEEK_PAGE_STEPS = 6;
 
+const DIALOG_STYLE = `
+dialog[open] {
+  position: fixed;
+  margin: 0;
+  border: 0;
+  max-width: none;
+  max-height: none;
+  color: inherit;
+  font: inherit;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100svh;
+  height: 100dvh;
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--lux-color-surface-base);
+  overflow: hidden;
+}
+dialog::backdrop {
+  background: var(--lux-color-surface-base);
+}
+`;
+
 const STYLE = `
 :host {
   display: block;
@@ -192,25 +216,10 @@ const STYLE = `
   background: transparent;
   overflow: visible;
 }
-.frame[data-fullscreen="pseudo"] {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-  height: 100svh;
-  height: 100dvh;
-  box-sizing: border-box;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-  background: var(--lux-color-surface-base);
-  overflow: hidden;
-}
 :host(:is(:fullscreen, :-webkit-full-screen)) {
   box-sizing: border-box;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   background: var(--lux-player-video-backdrop);
-}
-.frame::backdrop {
-  background: var(--lux-color-surface-base);
 }
 .frame[data-fullscreen="pseudo"] .root {
   aspect-ratio: auto;
@@ -1601,6 +1610,7 @@ export class LuxPlayerElement extends HTMLElement {
   #adoptStyles() {
     this.#themeSheet = adoptedSheet(this.ownerDocument, ":host {}");
     this.#sizeSheet = adoptedSheet(this.ownerDocument, this.#sizeRule);
+    this.#frame.shadowRoot.adoptedStyleSheets = [adoptedSheet(this.ownerDocument, DIALOG_STYLE)];
     this.shadowRoot.adoptedStyleSheets = [
       adoptedSheet(this.ownerDocument, STYLE), this.#themeSheet, this.#sizeSheet,
     ];
@@ -2266,7 +2276,6 @@ export class LuxPlayerElement extends HTMLElement {
 
   #build() {
     const shadow = this.attachShadow({ mode: "open" });
-    this.#adoptStyles();
     const video = element("video", { part: "video", playsinline: "", "webkit-playsinline": "", disablepictureinpicture: "" });
     video.playsInline = true;
     video.controls = false;
@@ -2318,10 +2327,13 @@ export class LuxPlayerElement extends HTMLElement {
       surface, captions, overlay, spinnerIcon, error, adBand, stats, rotateHint, topRegions, centreRegions, controls, menu,
       adContainer, politeLive, assertiveLive,
     ]);
-    const frame = element("dialog", { part: "frame", class: "frame", role: "presentation" }, [root]);
+    const frame = element("div", { part: "frame", class: "frame" }, [root]);
+    const dialog = element("dialog", { part: "frame" }, [element("slot", { name: "fullscreen" })]);
+    frame.attachShadow({ mode: "open" }).append(element("slot"), dialog);
     shadow.append(frame);
     this.#root = root;
     this.#frame = frame;
+    this.#adoptStyles();
     this.#timeProbe = element("span", { class: "time-probe", "aria-hidden": "true" },
       [..."0123456789"].map((digit) => element("span", {}, [digit])));
     this.#inheritedFontProbe = element("span", { class: "inherited-probe", "aria-hidden": "true" }, ["mmmmmmmmlli0123456789"]);
@@ -2332,7 +2344,7 @@ export class LuxPlayerElement extends HTMLElement {
     });
     root.append(this.#timeProbe, this.#inheritedFontProbe);
     this.#parts = {
-      video, canvas, poster, captions, overlaySlot, spinner: spinnerIcon, error, errorTitle, errorMessage, adBand, adContainer, stats, statsButton,
+      dialog, video, canvas, poster, captions, overlaySlot, spinner: spinnerIcon, error, errorTitle, errorMessage, adBand, adContainer, stats, statsButton,
       rotateHint, buffered, played, markers, seek, seekbar, track, controls, menu, menuList, politeLive,
       assertiveLive, bar, progress, leading, trailing, time, timeSecondary, custom, spacer, topRegions, centreRegions,
     };
@@ -2377,10 +2389,29 @@ export class LuxPlayerElement extends HTMLElement {
     for (const event of ["loadedmetadata", "resize"]) {
       video.addEventListener(event, () => this.#reportFullscreenAvailability());
     }
+    let inlineFocus = null;
     this.#presentationController = new PresentationController({
       host: this,
-      frame,
-      frameLabelledBy: root.id,
+      dialog,
+      setPseudoLayout: (active) => {
+        if (active) {
+          const pageFocus = this.getRootNode().activeElement;
+          inlineFocus = shadow.activeElement ?? (this.contains(pageFocus) ? pageFocus : null);
+          frame.removeAttribute("part");
+          frame.setAttribute("exportparts", "frame");
+          frame.setAttribute("data-fullscreen", "pseudo");
+          root.slot = "fullscreen";
+        } else {
+          root.removeAttribute("slot");
+          frame.removeAttribute("data-fullscreen");
+          frame.removeAttribute("exportparts");
+          frame.setAttribute("part", "frame");
+          if (inlineFocus?.isConnected && (this.matches(":focus-within") || this.#pageHasNoFocus())) {
+            inlineFocus.focus({ preventScroll: true });
+          }
+          inlineFocus = null;
+        }
+      },
       video,
       canvas,
       setting: (key) => this.#setting(key),
@@ -3536,6 +3567,7 @@ export class LuxPlayerElement extends HTMLElement {
     }
     parts.controls.setAttribute("aria-label", this.#labels.player);
     this.#root.setAttribute("aria-label", this.#labels.player);
+    parts.dialog.setAttribute("aria-label", this.#labels.player);
     const presentation = this.#presentationController;
     presentation.refresh();
     this.#reportFullscreenAvailability();

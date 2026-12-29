@@ -78,7 +78,7 @@ before(async () => {
     const path = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
     if (path === "/") {
       response.writeHead(200, { "content-type": "text/html" }).end(
-        "<!doctype html><html lang=\"en\"><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>theme accessibility</title><link rel=\"icon\" href=\"/web/generated/icons/play.svg\"><style>body { margin: 0; }</style></head><body><main><lux-player controls></lux-player></main></body></html>");
+        "<!doctype html><html lang=\"en\"><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>theme accessibility</title><link rel=\"icon\" href=\"/web/generated/icons/play.svg\"><style>body { margin: 0; }</style></head><body><main><lux-player controls></lux-player><h1>Theme accessibility</h1></main></body></html>");
       return;
     }
     for (const [prefix, target] of routes) {
@@ -236,14 +236,12 @@ async function enterPseudoFullscreen(tab) {
     globalThis.fixture.player.setSetting("ui.fullscreen.mode", "pseudo");
     return globalThis.fixture.element.requestFullscreen();
   });
-  await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".frame").matches(":modal"),
-    null, { timeout: 5000 });
+  await tab.locator("lux-player dialog:modal").waitFor({ state: "visible", timeout: 5000 });
 }
 
 async function leaveFullscreen(tab) {
   await tab.evaluate(() => globalThis.fixture.element.exitFullscreen());
-  await tab.waitForFunction(() => !globalThis.fixture.element.shadowRoot.querySelector(".frame").open,
-    null, { timeout: 5000 });
+  await tab.locator("lux-player dialog").waitFor({ state: "hidden", timeout: 5000 });
 }
 
 async function failToLoad(tab) {
@@ -303,15 +301,9 @@ async function auditLive(tab, variant, where) {
 
 async function axeViolations(tab) {
   return tab.evaluate(async () => {
-    const frame = globalThis.fixture.element.shadowRoot.querySelector(".frame");
-    const accepted = (rule, node) => rule === "aria-allowed-role" && node.element === frame
-      && frame.getAttribute("role") === "presentation";
-    const { violations } = await globalThis.axe.run(document, { resultTypes: ["violations"], elementRef: true });
-    return violations.flatMap((violation) => {
-      const nodes = violation.nodes.filter((node) => !accepted(violation.id, node));
-      return nodes.length === 0 ? []
-        : [`${violation.id} (${violation.impact}): ${nodes.map((node) => node.target.join(" ")).join(", ")}`];
-    });
+    const { violations } = await globalThis.axe.run(document, { resultTypes: ["violations"] });
+    return violations.map(({ id, impact, nodes }) =>
+      `${id} (${impact}): ${nodes.map((node) => node.target.join(" ")).join(", ")}`);
   });
 }
 
@@ -387,6 +379,20 @@ async function reachedByArrows(tab) {
   }
   return [...controls].sort();
 }
+
+test("axe inspects the playback controls projected into the modal dialog", { skip }, async () => {
+  await withPlayer(variants(officialThemes[0])[0], "dark", async (tab) => {
+    await enterPseudoFullscreen(tab);
+    assert.ok(await tab.evaluate(async () => {
+      const button = globalThis.fixture.element.shadowRoot.querySelector('[data-control="play_pause"]');
+      button.removeAttribute("aria-label");
+      button.removeAttribute("title");
+      button.replaceChildren();
+      const { violations } = await globalThis.axe.run(document, { resultTypes: ["violations"], elementRef: true });
+      return violations.some(({ id, nodes }) => id === "button-name" && nodes.some(({ element }) => element === button));
+    }), "axe reports the unnamed play button inside the open dialog");
+  });
+});
 
 for (const theme of officialThemes) {
   for (const variant of variants(theme)) {

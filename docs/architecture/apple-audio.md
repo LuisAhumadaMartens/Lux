@@ -124,7 +124,9 @@ the requests and `IsPlaying` of the player, and `penumbra_apple_port_test` cover
 and the raw values of the interruption and route-change enumerations are literals on macOS, where `AVAudioSession`
 does not exist. On iOS and tvOS the same file uses the SDK constants and `static_assert`s that the literals match,
 so a drift fails the build of those slices. `penumbra_apple_core_media_test` checks the audio conversions. It
-compares PCM frames with the demuxed QuickTime bytes and decodes AAC and ALAC in `AudioConverter`.
+compares PCM frames with the demuxed QuickTime bytes and decodes AAC, MP3 and ALAC in `AudioConverter`.
+The stereo AC-3 and E-AC-3 cases demux the packed audio fixtures, decode them using the port's format
+descriptions, and check the decoded frame count and signal level.
 
 Build and run them on macOS with:
 
