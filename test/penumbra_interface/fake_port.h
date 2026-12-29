@@ -164,6 +164,10 @@ class FakePlayer final : public Player {
   size_t StopCalls() const { return stop_calls_; }
   size_t FlushCalls() const { return flush_calls_; }
   const std::vector<EncodedSample>& Samples() const { return samples_; }
+  std::vector<EncodedSample> TakeSamples() {
+    return std::exchange(samples_, {});
+  }
+  void DiscardSamplesBefore(MediaTime cutoff);
   const std::vector<MediaFragment>& Fragments() const { return fragments_; }
 
  private:
