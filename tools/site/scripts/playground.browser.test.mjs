@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rename, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join, resolve, sep } from "node:path";
@@ -323,10 +323,12 @@ test("the shared checker accepts the downloaded theme and rejects a contrast-bre
     assert.match(await status.innerText(), /playground-theme is accepted/, await results.innerText());
 
     await page.getByLabel("color.text.primary", { exact: true }).fill("#101010");
-    const invalid = await downloadTheme(page, await mkdtemp(join(directory, "invalid-export-")));
+    const invalidExport = await mkdtemp(join(directory, "invalid-export-"));
+    const invalid = join(invalidExport, "contrast-breaking-theme");
+    await rename(await downloadTheme(page, invalidExport), invalid);
     await input.setInputFiles(invalid);
-    await status.filter({ hasText: /playground-theme (is|could not be)/ }).waitFor();
-    assert.match(await status.innerText(), /playground-theme is rejected/, await results.innerText());
+    await status.filter({ hasText: /contrast-breaking-theme (is|could not be)/ }).waitFor();
+    assert.match(await status.innerText(), /contrast-breaking-theme is rejected/, await results.innerText());
     assert.match(await results.innerText(), /error \[theme\.contrast\.(error|warning)\]/);
   } finally {
     await page.close();

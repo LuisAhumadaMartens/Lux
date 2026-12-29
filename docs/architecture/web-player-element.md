@@ -307,8 +307,9 @@ receives the unblurred copy.
 
 The fallback of the stack draws instead whenever the effect cannot: no effect of that name is registered on the
 element, the theme passes a parameter that the registration does not declare, the shader does not compile or link, or
-it declares one of the uniforms above with another type or a longer array. A shader that fails is not compiled again
-until the effect is registered again or the WebGL context is restored.
+it declares one of the uniforms above with another type or a longer array. An active sampler other than `image`
+also selects the fallback. A shader that fails is not compiled again until the effect is registered again or the
+WebGL context is restored.
 
 ```js
 const status = document.querySelector("lux-player").registerVideoEffect({
