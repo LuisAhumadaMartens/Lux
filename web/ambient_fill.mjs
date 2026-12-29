@@ -408,11 +408,21 @@ function compile(gl, type, source) {
 }
 
 function effectUniforms(gl, program) {
+  const samplers = new Set([
+    gl.SAMPLER_2D, gl.SAMPLER_3D, gl.SAMPLER_CUBE, gl.SAMPLER_2D_ARRAY,
+    gl.SAMPLER_2D_SHADOW, gl.SAMPLER_CUBE_SHADOW, gl.SAMPLER_2D_ARRAY_SHADOW,
+    gl.INT_SAMPLER_2D, gl.INT_SAMPLER_3D, gl.INT_SAMPLER_CUBE, gl.INT_SAMPLER_2D_ARRAY,
+    gl.UNSIGNED_INT_SAMPLER_2D, gl.UNSIGNED_INT_SAMPLER_3D, gl.UNSIGNED_INT_SAMPLER_CUBE,
+    gl.UNSIGNED_INT_SAMPLER_2D_ARRAY,
+  ]);
   const active = new Map();
   const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS);
   for (let index = 0; index < count; index += 1) {
     const uniform = gl.getActiveUniform(program, index);
-    if (uniform) active.set(uniform.name.replace(/\[0\]$/, ""), uniform);
+    if (!uniform) continue;
+    const name = uniform.name.replace(/\[0\]$/, "");
+    if (name !== "image" && samplers.has(uniform.type)) return null;
+    active.set(name, uniform);
   }
   const typed = (name, type, size) => {
     const uniform = active.get(name);

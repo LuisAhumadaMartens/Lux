@@ -4,6 +4,8 @@ import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 
+const LARGEST_FUNCTION_COUNT = 30;
+
 export function measure(data) {
   return {
     raw: data.length,
@@ -37,7 +39,7 @@ export function exceptionWrappers(symbolMap) {
     ([, name]) => name);
 }
 
-export function largestFunctions(metrics, symbolMap, limit = 30) {
+function functionMetrics(metrics, symbolMap) {
   const indices = new Map(Array.from(metrics.matchAll(/^(\d+):(.+)$/gm),
     ([, index, label]) => [label, Number(index)]));
   const symbols = new Map(Array.from(symbolMap.matchAll(/^(\d+):(.+)$/gm),
@@ -54,7 +56,27 @@ export function largestFunctions(metrics, symbolMap, limit = 30) {
   }
   if (functions.length === 0) throw new Error("wasm-opt returned no function metrics");
   if (symbols.size === 0) throw new Error("WASM symbol map is empty");
-  return functions.sort((a, b) => b.bytes - a.bytes || a.index - b.index).slice(0, limit);
+  return functions.sort((a, b) => b.bytes - a.bytes || a.index - b.index);
+}
+
+export function largestFunctions(metrics, symbolMap, limit = LARGEST_FUNCTION_COUNT) {
+  return functionMetrics(metrics, symbolMap).slice(0, limit);
+}
+
+function themeRuntimeSize(functions) {
+  const themeFunctions = functions.filter(({ name }) => name.startsWith("umbra::theme::"));
+  return {
+    functionCount: themeFunctions.length,
+    codeBytes: themeFunctions.reduce((sum, { bytes }) => sum + bytes, 0),
+  };
+}
+
+function readFunctionMetrics(base, wasmOpt) {
+  const symbolMap = readFileSync(`${base}.mjs.symbols`, "utf8");
+  const metrics = execFileSync(wasmOpt,
+    ["--all-features", "--print-function-map", "--func-metrics", `${base}.wasm`, "-o", "/dev/null"],
+    { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  return { symbolMap, functions: functionMetrics(metrics, symbolMap) };
 }
 
 export function report(buildRoot, outputDir, budgets, wasmOpt, baselineRoot) {
@@ -90,12 +112,9 @@ export function report(buildRoot, outputDir, budgets, wasmOpt, baselineRoot) {
         );
       }
     }
-    const symbolMap = readFileSync(`${base}.mjs.symbols`, "utf8");
-    const metrics = execFileSync(wasmOpt,
-      ["--all-features", "--print-function-map", "--func-metrics", `${base}.wasm`, "-o", "/dev/null"],
-      { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-    const functions = largestFunctions(metrics, symbolMap);
-    results[variant] = { sizes, functions };
+    const { symbolMap, functions: measuredFunctions } = readFunctionMetrics(base, wasmOpt);
+    const functions = measuredFunctions.slice(0, LARGEST_FUNCTION_COUNT);
+    results[variant] = { sizes, functions, themeRuntime: themeRuntimeSize(measuredFunctions) };
     if (baselineRoot) Object.assign(results[variant], { baseline, delta });
     failures.push(...checkBudget(variant, sizes, budgets[variant]));
     const wrappers = exceptionWrappers(symbolMap);
@@ -114,6 +133,26 @@ export function report(buildRoot, outputDir, budgets, wasmOpt, baselineRoot) {
   }
   if (baselineRoot) lines.push("", "Deltas are current minus baseline bytes.", "");
   lines.push("", "The function lists rank functions by code bytes and use indices for unnamed functions.", "");
+  const checker = join(buildRoot, "wasm-release", "web", "lux_theme_check");
+  results.themeChecker = {
+    sizes: {
+      wasm: measure(readFileSync(`${checker}.wasm`)),
+      mjs: measure(readFileSync(`${checker}.mjs`)),
+    },
+    themeRuntime: themeRuntimeSize(readFunctionMetrics(checker, wasmOpt).functions),
+  };
+  lines.push("## Named theme code", "", "| Build | Named functions | Function code bytes |", "|---|---:|---:|");
+  for (const [variant, { themeRuntime }] of Object.entries(results)) {
+    const label = variant === "themeChecker" ? "Playground theme checker" : variant;
+    lines.push(`| ${label} | ${themeRuntime.functionCount} | ${themeRuntime.codeBytes} |`);
+  }
+  lines.push("", "Counts named `umbra::theme::` function bodies, excluding data and code inlined outside those symbols.", "");
+  lines.push("## Playground theme checker", "",
+    "| Artefact | Raw bytes | Gzip bytes | Brotli bytes |", "|---|---:|---:|---:|");
+  for (const [artifact, size] of Object.entries(results.themeChecker.sizes)) {
+    lines.push(`| ${artifact} | ${size.raw} | ${size.gzip} | ${size.brotli} |`);
+  }
+  lines.push("", "The playground loads this module separately from the budgeted player bundles.", "");
   if (failures.length) lines.push("## Budget failures", "", ...failures.map((failure) => `- ${failure}`), "");
   writeFileSync(join(outputDir, "sizes.json"), JSON.stringify(results, null, 2) + "\n");
   writeFileSync(join(outputDir, "sizes.md"), lines.join("\n"));

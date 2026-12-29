@@ -54,8 +54,8 @@ current presentation in place, including any restored fullscreen state.
 ## Picture shape
 
 `MediaCodec` stretches the picture over the whole surface, so the surface has to have the shape of the picture.
-`LuxUi.modes` carries that shape as `pictureAspectRatio`, after the sample aspect ratio and the rotation, and
-`videoFit` beside it ([ADR-0090](../adr/0090-publish-the-shape-of-the-picture-for-renderers-that-do-not-draw-it.md)).
+`LuxUi.modes` carries the shape the player reports as `pictureAspectRatio`, with `videoFit` beside it
+([ADR-0090](../adr/0090-publish-the-shape-of-the-picture-for-renderers-that-do-not-draw-it.md)).
 `LuxPlayerView` centres its surface within the player box. `Contain` fits the entire picture inside the box.
 `Cover` fills the box and clips the picture at its edges. `Stretch` fills the box with the whole picture.
 The surface also fills the box while the picture shape is unknown.

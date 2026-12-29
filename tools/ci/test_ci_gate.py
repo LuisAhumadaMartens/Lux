@@ -7,9 +7,10 @@ ALWAYS = {"changes", "actionlint", "attribution", "settings", "conformance",
           "compatibility"}
 CHEAP = {"format", "tokens", "tokens_swift", "tokens_validate", "themes_official", "prose",
          "site", "shaders", "parser-instructions"}
-FULL = {"tidy", "build", "fuzz", "windows", "cpp-reference", "licence",
+FULL = {"tidy", "build", "fuzz", "cpp-reference", "licence",
         "conformance-remote"}
 SCHEDULED = {"av_sync", "sanitizers"}
+NIGHTLY = {"scheduled-playback", "windows"}
 WASM = {"wasm"}
 REDUCED = {"gcc-pull-request", "macos-pull-request"}
 FLAGS = ("cxx", "av_sync", "wasm", "cpp_reference", "tokens", "site", "shaders",
@@ -18,7 +19,7 @@ FLAGS = ("cxx", "av_sync", "wasm", "cpp_reference", "tokens", "site", "shaders",
 
 def needs_for(required, full, paths, **flags):
     needs = {name: {"result": "success" if name in required else "skipped"}
-             for name in ALWAYS | CHEAP | FULL | SCHEDULED | WASM | REDUCED}
+             for name in ALWAYS | CHEAP | FULL | SCHEDULED | NIGHTLY | WASM | REDUCED}
     outputs = {flag: paths for flag in FLAGS}
     outputs.update(flags)
     outputs["full_ci"] = full
@@ -37,7 +38,8 @@ SCENARIOS = (
     ("promotion, documentation only", "pull_request", "true", "false",
      ALWAYS | WASM | {"licence", "conformance-remote"}),
     ("main push", "push", "true", "true", ALWAYS | CHEAP | FULL | WASM | SCHEDULED),
-    ("nightly", "schedule", "true", "true", ALWAYS | CHEAP | FULL | WASM | SCHEDULED),
+    ("nightly", "schedule", "true", "true",
+     ALWAYS | CHEAP | FULL | WASM | SCHEDULED | NIGHTLY),
 )
 
 
@@ -109,16 +111,22 @@ class RequiredJobsTest(unittest.TestCase):
         needs["new-job"] = {"result": "failure"}
         self.assertIn("new-job", validation_error(needs, "pull_request"))
 
-    def test_windows_failure_fails_every_full_event(self):
-        for event in ("push", "pull_request", "schedule"):
+    def test_nightly_jobs_run_only_on_nightly_events(self):
+        for event in ("push", "pull_request", "schedule", "workflow_dispatch"):
             required = ALWAYS | CHEAP | FULL | WASM
             if event != "pull_request":
                 required |= SCHEDULED
+            if event in ("schedule", "workflow_dispatch"):
+                required |= NIGHTLY
             needs = needs_for(required, "true", "true")
-            for result in ("failure", "skipped", "cancelled", ""):
-                with self.subTest(event=event, result=result):
-                    needs["windows"]["result"] = result
-                    self.assertIn("windows", validation_error(needs, event))
+            with self.subTest(event=event):
+                self.assertEqual(validation_error(needs, event), "")
+            for job in NIGHTLY:
+                for result in ("failure", "cancelled"):
+                    with self.subTest(event=event, job=job, result=result):
+                        needs[job]["result"] = result
+                        self.assertIn(job, validation_error(needs, event))
+                needs[job]["result"] = "success" if job in required else "skipped"
 
     def test_windows_checks_required_for_pressure_reader_and_freetype(self):
         required = ALWAYS | CHEAP | REDUCED | WASM | {"windows"}

@@ -473,8 +473,8 @@ picture in the DOM resolves a token reference through its own style variables, a
 resolves the same value for the native presenters. A renderer without an ambient pass shows the solid colour for both
 modes.
 
-`picture_aspect_ratio` is `null` or `{"width": w, "height": h}`, two positive integers in lowest terms: the display
-aspect ratio of the picture the player reports, after the sample aspect ratio and the rotation
+`picture_aspect_ratio` is `null` or `{"width": w, "height": h}`, two positive integers in lowest terms. It gives
+the display aspect ratio from the geometry the player reports
 ([ADR-0090](../adr/0090-publish-the-shape-of-the-picture-for-renderers-that-do-not-draw-it.md)). It follows the
 picture through a rendition switch, an ad and a new period, and neither the sizing mode nor the dynamic bounds nor
 the presentation affect it, so it can differ from the preferred ratio of the [size section](#size-section). A ratio
@@ -817,6 +817,9 @@ Each cue has:
 | `font_size_basis_height` | 0 when every run `font_size` is in CSS pixels. Otherwise the height of the video rectangle, in the units of `font_size`, so a renderer scales each run size by the height of the video rectangle divided by this value. TTML cues use 100 (percentages of the frame height) |
 | `runs` | The styled runs: `{text, voice, language, classes, bold, italic, underline, font_family, font_size, colour, background}`, where `font_size` is in CSS pixels, or in the cue's `font_size_basis_height` units when that is not 0, or 0 for the default, `colour` is `#rrggbbaa` or `null`, and `background` is the author's `#rrggbbaa` run background or `null` when the author set none |
 | `ruby` | The ruby annotation or `null` |
+
+For WebVTT, the frame serialises the engine's `TextCue::id`. A sidecar track assigns these IDs in cue read order.
+The [caption guide](../guides/text-and-captions.md#webvtt-in-mp4) lists the ID rules for other WebVTT sources.
 
 An axis placement is `{from, anchor, unit, offset, extent}`. The box edge or point named by `anchor` (`start`,
 `centre` or `end`) sits `offset` from the `from` edge (`start` or `end`) of the safe rectangle, in `unit`

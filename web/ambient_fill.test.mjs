@@ -926,7 +926,8 @@ function makeEffectGl({ compiles = () => true, uniforms = () => [] } = {}) {
   const constants = {
     NO_ERROR: 0, FRAGMENT_SHADER: 1, VERTEX_SHADER: 2, COMPILE_STATUS: 3, LINK_STATUS: 4, ACTIVE_UNIFORMS: 5,
     SAMPLER_2D: 6, FLOAT_VEC2: 7, FLOAT_VEC4: 8, FLOAT: 9, BLEND: 10, SRC_ALPHA: 11, ZERO: 12, ONE: 13,
-    FRAMEBUFFER: 14, TEXTURE_2D: 15,
+    FRAMEBUFFER: 14, TEXTURE_2D: 15, SAMPLER_CUBE: 16, SAMPLER_2D_ARRAY_SHADOW: 17, INT_SAMPLER_3D: 18,
+    UNSIGNED_INT_SAMPLER_2D: 19,
   };
   const state = { programs: new Set(), calls: [], targets: [], bound: null, program: null, blend: false };
   const record = (name) => (...values) => state.calls.push([name, ...values]);
@@ -1194,6 +1195,10 @@ test("an effect whose shader does not build, or declares the uniforms differentl
     { uniforms: (fragment) => (fragment === glowFragment ? [{ name: "parameters[0]", type: 8, size: 5 }] : []) },
     { uniforms: (fragment) => (fragment === glowFragment ? [{ name: "extent", type: 8, size: 1 }] : []) },
     { uniforms: (fragment) => (fragment === glowFragment ? [{ name: "image", type: 7, size: 1 }] : []) },
+    ...[6, 16, 17, 18, 19].map((type) => ({
+      uniforms: (fragment) => (fragment === glowFragment
+        ? [{ name: "image", type: 6, size: 1 }, { name: "extra[0]", type, size: 2 }] : []),
+    })),
   ];
   for (const [index, options] of cases.entries()) {
     const { canvas, state } = makeEffectGl(options);

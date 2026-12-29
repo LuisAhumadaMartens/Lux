@@ -1,7 +1,10 @@
 #include "lux/desktop_ui/interface_fonts.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
+#include <ranges>
 #include <span>
 #include <utility>
 #include <vector>
@@ -53,7 +56,8 @@ absl::StatusOr<Opened> Open(
 absl::StatusOr<InterfaceFonts> BuildInterfaceFonts(
     const std::shared_ptr<const std::vector<std::uint8_t>>& inherited,
     const std::shared_ptr<const std::vector<std::uint8_t>>& system,
-    std::shared_ptr<const SystemFallback> fallback) {
+    std::shared_ptr<const SystemFallback> fallback,
+    const ThemeFontStack& stack) {
   InterfaceFonts fonts;
   absl::StatusOr<Opened> system_font =
       Open(system == nullptr ? EmbeddedFontData()
@@ -64,18 +68,35 @@ absl::StatusOr<InterfaceFonts> BuildInterfaceFonts(
   }
   system_font->shaper->SetSystemFallback(std::move(fallback));
   fonts.system_face = system_font->face;
-  if (inherited == nullptr) {
-    fonts.face = system_font->face;
-    fonts.shaper = system_font->shaper;
-    return fonts;
+  fonts.face = system_font->face;
+  fonts.shaper = system_font->shaper;
+  std::optional<Opened> inherited_font;
+  if (inherited != nullptr) {
+    auto opened = Open(*inherited, inherited);
+    if (!opened.ok()) {
+      return opened.status();
+    }
+    inherited_font = *std::move(opened);
   }
-  absl::StatusOr<Opened> inherited_font = Open(*inherited, inherited);
-  if (!inherited_font.ok()) {
-    return inherited_font.status();
+  for (const auto& bytes : std::views::reverse(stack)) {
+    std::optional<Opened> opened;
+    if (bytes == nullptr) {
+      opened = std::exchange(inherited_font, std::nullopt);
+    } else if (auto bundled = Open(*bytes, bytes); bundled.ok()) {
+      opened = *std::move(bundled);
+    }
+    if (!opened) {
+      continue;
+    }
+    std::size_t id = kSystemFaceId;
+    if (fonts.face != fonts.system_face) {
+      fonts.intermediate_faces.push_back(fonts.face);
+      id -= fonts.intermediate_faces.size();
+    }
+    opened->shaper->SetFallback(fonts.shaper, id);
+    fonts.face = std::move(opened->face);
+    fonts.shaper = std::move(opened->shaper);
   }
-  inherited_font->shaper->SetFallback(system_font->shaper, kSystemFaceId);
-  fonts.face = inherited_font->face;
-  fonts.shaper = inherited_font->shaper;
   return fonts;
 }
 

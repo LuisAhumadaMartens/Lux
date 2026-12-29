@@ -185,3 +185,31 @@ after each segment.
 
 These runs model bandwidth, the estimator and the policy only. They keep the three-second buffer fixed in the policy
 snapshot and do not model the live latency controller, so they do not replace measurement against a live origin.
+
+### LL-HLS quality and stall baseline
+
+`LowLatencyHlsBaselineTest` runs the burst estimator and default ABR policy
+through the full 120 seconds of each committed trace. The last timestamp marks
+the end of the replay, so the ramp includes its 5 Mbps phase. To read the
+per-trace JSON reports, run this after building `umbra_abr_unittests`.
+
+```sh
+ctest --preset debug -V -R LowLatencyHlsBaselineTest
+```
+
+The report uses the D-11 metrics. Rebuffer ratio divides stall time by media
+duration plus stall time. Bitrate efficiency divides the time-weighted selected
+rendition bitrate by the same trace-weighted throughput the ordinary simulator
+uses. Switch rate counts changes between adjacent segments per minute of media
+and excludes the initial rendition selection. The model starts at its target
+live latency, so startup delay is zero and the initial live offset does not
+count as a stall.
+
+`test/umbra/abr/ll_hls_baseline.csv` records the measured values and provisional
+limits for this synthetic model. Step drop, oscillation, and ramp retain a
+100 ms stall allowance. The outage has no throughput for 20 seconds and must
+cause between 15 and 20 seconds of stalls. The quality floor allows a 10%
+decrease from the measured bitrate efficiency on three traces. The ramp has
+a tighter floor of 0.092 to catch a replay that never leaves the lowest
+rendition. The switch-rate ceilings allow up to a 10% increase from the
+measured rates. The checks use the existing D-11 evaluator.

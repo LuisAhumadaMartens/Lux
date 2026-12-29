@@ -47,8 +47,9 @@ latches of the preferred aspect ratio, so nothing a renderer reads carries the s
 Chosen option: **A**.
 
 The `modes` section gains `picture_aspect_ratio`, which is `null` or `{"width": w, "height": h}`, two positive
-integers in lowest terms. It is the display aspect ratio of the picture that the player reports, after the sample
-aspect ratio and the rotation.
+integers in lowest terms. It is the display aspect ratio derived from the picture geometry that the player reports.
+The player already accounts for the sample aspect ratio. Container rotation needs the display geometry support
+tracked in [#2282](https://github.com/LuisAhumadaMartens/Lux/pull/2282).
 
 - **It follows the picture.** Every reported change sets it: a rendition of another shape, an ad creative, a new
   period. It is not latched, the dynamic bounds do not limit it, and the sizing mode and the presentation do not
@@ -77,7 +78,8 @@ ADR stands.
 
 ## Consequences
 
-- The `modes` version rises when the shape of the picture changes. The `size` section and its version do not.
+- The `modes` version rises when the published picture shape changes. The `size` version still follows the preferred
+  ratio and can rise when a new load or period resets the latch.
 - The shared UI vectors, the web schema and the Kotlin decoder gain the member. Older sections lack it, and a
   reader then takes `null`.
 - `LuxPlayerView` has to place its `SurfaceView` by the table. Until then an application sizes the view from
