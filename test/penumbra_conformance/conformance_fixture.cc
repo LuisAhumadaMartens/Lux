@@ -96,6 +96,8 @@ std::string CapabilityName(Capability capability) {
       return "video-output-drive";
     case Capability::kUrlPlayerFixture:
       return "url-player-fixture";
+    case Capability::kWaitsForEveryStream:
+      return "waits-for-every-stream";
   }
   return "unknown";
 }
