@@ -3,8 +3,10 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <iostream>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "low_latency_simulator.h"
@@ -130,6 +132,60 @@ TEST_P(LowLatencySimulationTest,
   EXPECT_LE(run.segments.back().latency_ms,
             run.target_latency_ms + (3 * kLatencyToleranceMs));
   EXPECT_LE(HighestAfter(run, kStepMs + 10000), 2U);
+}
+
+TEST(LowLatencyHlsBaselineTest, ReportsQualityAndStallsForEveryTrace) {
+  const std::filesystem::path directory =
+      std::filesystem::path(LUX_SOURCE_DIR) / "test/umbra/abr";
+  const std::vector<Baseline> baselines =
+      ReadBaseline(directory / "ll_hls_baseline.csv");
+  ASSERT_EQ(baselines.size(), 4U);
+  for (const char* name : {"step_drop", "oscillation", "ramp", "outage"}) {
+    SCOPED_TRACE(name);
+    const auto baseline =
+        std::ranges::find(baselines, name, &Baseline::trace_name);
+    ASSERT_NE(baseline, baselines.end());
+    const Trace trace =
+        ReadTrace(directory / "traces" / (std::string(name) + ".csv"));
+    const Result result =
+        RunLowLatencyHlsBaseline(trace, LowLatencyEstimation::kBurst);
+    std::cout << RenderJson(result, 6);
+    const Evaluation evaluation = Evaluate(result, *baseline);
+    EXPECT_TRUE(evaluation.passed) << RenderEvaluationMarkdown(evaluation);
+    if (result.trace_name == "outage") {
+      EXPECT_GE(result.metrics.rebuffer_ms, 15000);
+    }
+  }
+}
+
+TEST(LowLatencyHlsBaselineTest, RejectsQualityAndStallRegressions) {
+  const std::filesystem::path directory =
+      std::filesystem::path(LUX_SOURCE_DIR) / "test/umbra/abr";
+  const std::vector<Baseline> baselines =
+      ReadBaseline(directory / "ll_hls_baseline.csv");
+  const auto step_baseline =
+      std::ranges::find(baselines, "step_drop", &Baseline::trace_name);
+  ASSERT_NE(step_baseline, baselines.end());
+  const Result poor_quality =
+      RunLowLatencyHlsBaseline(ReadTrace(directory / "traces/step_drop.csv"),
+                               LowLatencyEstimation::kRequest);
+  EXPECT_LT(poor_quality.metrics.bitrate_efficiency,
+            step_baseline->thresholds.min_bitrate_efficiency);
+  EXPECT_FALSE(Evaluate(poor_quality, *step_baseline).passed);
+
+  const auto outage_baseline =
+      std::ranges::find(baselines, "outage", &Baseline::trace_name);
+  ASSERT_NE(outage_baseline, baselines.end());
+  Trace outage = ReadTrace(directory / "traces/outage.csv");
+  const auto recovery =
+      std::ranges::find(outage.points, 50000, &TracePoint::time_ms);
+  ASSERT_NE(recovery, outage.points.end());
+  recovery->time_ms += 5000;
+  const Result extra_stalls =
+      RunLowLatencyHlsBaseline(outage, LowLatencyEstimation::kBurst);
+  EXPECT_GT(extra_stalls.metrics.rebuffer_ratio,
+            outage_baseline->thresholds.max_rebuffer_ratio);
+  EXPECT_FALSE(Evaluate(extra_stalls, *outage_baseline).passed);
 }
 
 TEST_P(LowLatencySimulationTest, TheCommittedTracesStayWithinTheLatencyLimits) {
