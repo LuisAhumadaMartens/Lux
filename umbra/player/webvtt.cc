@@ -728,6 +728,21 @@ class WebVttParser::Impl {
     finished = true;
   }
 
+  void ReadWvttHeader(std::string_view header) {
+    if (header.size() >
+        std::max(options.max_cue_text_bytes, options.max_line_bytes)) {
+      result.warnings.push_back({0, "wvtt header exceeds configured limit"});
+      return;
+    }
+    if (header.empty()) {
+      return;
+    }
+    for (char const byte : header) {
+      AddByte(byte, callback);
+    }
+    Close();
+  }
+
   [[nodiscard]] bool CompleteCue(std::string_view settings,
                                  const std::string& text, size_t line,
                                  TextCue* cue) {
@@ -1184,6 +1199,7 @@ struct WvttCueBox {
   std::string payload;
   std::string settings;
   std::string identifier;
+  std::string source_id;
   bool has_payload = false;
 };
 
@@ -1206,76 +1222,53 @@ bool ParseCueBox(std::string_view body, WvttCueBox* cue) {
       cue->settings.assign(content);
     } else if (type == "iden") {
       cue->identifier.assign(content);
+    } else if (type == "vsid") {
+      cue->source_id.assign(content);
     }
     offset += size;
   }
   return true;
 }
 
-std::string TwoDigits(uint64_t value) {
-  std::string text = std::to_string(value);
-  if (text.size() < 2) {
-    text.insert(text.begin(), '0');
+struct WvttSampleEntry {
+  std::string_view header;
+  std::string_view source_label;
+};
+
+WvttSampleEntry ReadWvttSampleEntry(std::string_view boxes) {
+  WvttSampleEntry entry;
+  size_t offset = 0;
+  while (boxes.size() - offset >= 8) {
+    const uint32_t size = BoxSize(boxes, offset);
+    if (size < 8 || size > boxes.size() - offset) {
+      break;
+    }
+    const std::string_view type = boxes.substr(offset + 4, 4);
+    const std::string_view content = boxes.substr(offset + 8, size - 8);
+    if (type == "vttC") {
+      entry.header = content;
+    } else if (type == "vlab") {
+      entry.source_label = content;
+    }
+    offset += size;
   }
-  return text;
+  return entry;
 }
 
-std::string ThreeDigits(uint64_t value) {
-  std::string text = std::to_string(value);
-  while (text.size() < 3) {
-    text.insert(text.begin(), '0');
-  }
-  return text;
-}
-
-std::string FormatTimestamp(double seconds) {
-  const auto millis = static_cast<uint64_t>(seconds * 1000.0);
-  const uint64_t hours = millis / 3600000;
-  const uint64_t minutes = (millis / 60000) % 60;
-  const uint64_t whole_seconds = (millis / 1000) % 60;
-  const uint64_t remainder = millis % 1000;
-  return TwoDigits(hours) + ":" + TwoDigits(minutes) + ":" +
-         TwoDigits(whole_seconds) + "." + ThreeDigits(remainder);
-}
-
-void MergeParsed(WebVttResult parsed, WebVttResult* output) {
-  output->cues.insert(output->cues.end(),
-                      std::make_move_iterator(parsed.cues.begin()),
-                      std::make_move_iterator(parsed.cues.end()));
-  output->warnings.insert(output->warnings.end(),
-                          std::make_move_iterator(parsed.warnings.begin()),
-                          std::make_move_iterator(parsed.warnings.end()));
-}
-
-WebVttResult ParseWvttCue(const WvttCueBox& cue, double start_time,
-                          double end_time, WebVttOptions options) {
-  std::string document = "WEBVTT\n\n";
-  if (!cue.identifier.empty()) {
-    document += cue.identifier + "\n";
-  }
-  document += FormatTimestamp(start_time) + " --> " + FormatTimestamp(end_time);
-  if (!cue.settings.empty()) {
-    document += " " + cue.settings;
-  }
-  document += "\n" + cue.payload + "\n";
-  WebVttResult result = WebVttParser::Parse(document, options);
-  for (WebVttWarning& warning : result.warnings) {
-    warning.line = 0;
-  }
-  return result;
-}
-
-void KeyWvttCues(const WvttCueBox& box,
-                 std::map<uint64_t, uint32_t>* occurrences,
-                 std::vector<TextCue>* cues) {
-  const uint64_t contents =
-      StableHash(box.identifier + '\n' + box.settings + '\n' + box.payload);
-  for (TextCue& cue : *cues) {
-    const std::string fields = std::to_string(contents) + '\n' +
-                               std::to_string(cue.start_time) + '\n' +
-                               std::to_string(cue.end_time);
-    const uint32_t occurrence = (*occurrences)[StableHash(fields)]++;
-    cue.id = StableHash(fields + '\n' + std::to_string(occurrence));
+void KeyWvttCue(const WvttCueBox& box, const std::string& description_key,
+                std::map<uint64_t, uint32_t>* occurrences, TextCue* cue,
+                std::map<uint64_t, uint64_t>* split_keys) {
+  const uint64_t contents = StableHash(
+      description_key + '\n' + std::to_string(StableHash(box.identifier)) +
+      '\n' + std::to_string(StableHash(box.settings)) + '\n' +
+      std::to_string(StableHash(box.payload)) + '\n' + box.source_id);
+  const std::string fields = std::to_string(contents) + '\n' +
+                             std::to_string(cue->start_time) + '\n' +
+                             std::to_string(cue->end_time);
+  const uint32_t occurrence = (*occurrences)[StableHash(fields)]++;
+  cue->id = StableHash(fields + '\n' + std::to_string(occurrence));
+  if (!box.source_id.empty()) {
+    split_keys->emplace(cue->id, contents);
   }
 }
 
@@ -1295,6 +1288,25 @@ std::string NormaliseBlockText(std::string_view bytes) {
     }
   }
   return text;
+}
+
+std::string NormalisePayload(std::string_view bytes) {
+  std::string text = NormaliseBlockText(bytes);
+  while (text.ends_with('\n')) {
+    text.pop_back();
+  }
+  return text;
+}
+
+bool HasOverlongLine(std::string_view payload, size_t limit) {
+  while (payload.size() > limit) {
+    const size_t newline = payload.find('\n');
+    if (newline > limit) {
+      return true;
+    }
+    payload.remove_prefix(newline + 1);
+  }
+  return false;
 }
 
 }
@@ -1357,7 +1369,8 @@ WebVttResult WebVttParser::ParseMatroskaBlock(std::string_view header,
 
 WebVttResult WebVttParser::ParseWvttSample(std::string_view bytes,
                                            double start_time, double end_time,
-                                           WebVttOptions options) {
+                                           WebVttOptions options,
+                                           std::string_view sample_entry) {
   WebVttResult result;
   if (bytes.size() > kMaximumWvttSampleBytes) {
     result.warnings.push_back({0, "wvtt sample exceeds configured limit"});
@@ -1371,6 +1384,13 @@ WebVttResult WebVttParser::ParseWvttSample(std::string_view bytes,
     return result;
   }
   bool empty_sample = false;
+  WebVttParser parser(options);
+  Impl& impl = *parser.impl_;
+  const WvttSampleEntry entry = ReadWvttSampleEntry(sample_entry);
+  impl.ReadWvttHeader(entry.header);
+  const std::string description_key =
+      std::to_string(StableHash(entry.header)) + '\n' +
+      std::to_string(StableHash(entry.source_label));
   std::map<uint64_t, uint32_t> occurrences;
   size_t offset = 0;
   while (offset < bytes.size()) {
@@ -1394,15 +1414,27 @@ WebVttResult WebVttParser::ParseWvttSample(std::string_view bytes,
       if (!ParseCueBox(body, &cue)) {
         result.warnings.push_back({0, "invalid child box in vttc"});
       } else if (cue.has_payload) {
-        WebVttResult parsed = ParseWvttCue(cue, start_time, end_time, options);
-        KeyWvttCues(cue, &occurrences, &parsed.cues);
-        MergeParsed(std::move(parsed), &result);
+        const std::string payload = NormalisePayload(cue.payload);
+        TextCue parsed;
+        parsed.start_time = start_time;
+        parsed.end_time = end_time;
+        if (cue.identifier.size() > impl.options.max_line_bytes ||
+            cue.settings.size() > impl.options.max_line_bytes ||
+            HasOverlongLine(payload, impl.options.max_line_bytes)) {
+          result.warnings.push_back({0, "line exceeds configured limit"});
+        } else if (impl.CompleteCue(cue.settings, payload, 0, &parsed)) {
+          KeyWvttCue(cue, description_key, &occurrences, &parsed,
+                     &result.split_keys);
+          result.cues.push_back(std::move(parsed));
+        }
       }
     }
     offset += size;
   }
+  std::ranges::move(impl.result.warnings, std::back_inserter(result.warnings));
   if (empty_sample) {
     result.cues.clear();
+    result.split_keys.clear();
   }
   return result;
 }

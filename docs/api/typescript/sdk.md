@@ -725,6 +725,13 @@ Snapshot of the engine error details, when available.
 
 Output path the player committed to: `mse` for Media Source Extensions or `webcodecs` for the WebCodecs decoder.
 
+## `LuxOutputPathReason`
+
+Rule behind the output path of the loaded presentation: `encrypted`, `high_dynamic_range` or `device_requires_mse` when
+only Media Source Extensions may play it, `preferred` when the preferred path plays every stream,
+`only_path_that_plays` when the other path does not, and `committed` when the engine chose the path and none of those
+rules leads to it.
+
 ## `LuxOutputCommittedDetail`
 
 Payload of the `outputcommitted` event.
@@ -1027,6 +1034,10 @@ Creates a player from an initialised Wasm module, optionally attaching an HTML m
 ## `LuxPlayer.committedOutput`
 
 Output path the player committed to for the loaded presentation, or null before it commits.
+
+## `LuxPlayer.committedOutputReason`
+
+Rule behind `committedOutput`, or null before the player commits.
 
 ## `LuxPlayer.addEventListener`
 
@@ -1346,22 +1357,26 @@ Reads the ad break that contains the playhead, or `null` outside a break.
 ## `LuxPlayer.setStitchedAdBreaks`
 
 Replaces the server-stitched ad breaks of the current source. Returns false, and keeps the previous breaks, when the
-player rejects the list, for example for overlapping breaks or non-finite times. An empty list clears the breaks, and
-loading a new source clears them too.
+player rejects the list, for example for overlapping breaks, non-finite times or a load committed to another ad
+model. Before output selection, all three break setters return true for valid lists. Only lists for the first
+signalled model can take effect, and only if the output supports it. An empty list clears the stitched breaks,
+and loading a new source clears them too.
 
 ## `LuxPlayer.setServerGuidedAdBreaks`
 
 Replaces the server-guided ad breaks of the current source, given in content time. `currentTime`, `duration`,
 `seekable` and seeks then use content time. Returns false, and keeps the previous breaks, when the player rejects the
-list, for example for overlapping breaks or non-finite times. A non-empty list replaces stitched and client-side
-breaks, an empty list clears the breaks, and loading a new source clears them too.
+list, for example for overlapping breaks or non-finite times. Once the output is selected, the URL player and
+loads committed to another ad model refuse a non-empty list. An empty list clears the server-guided breaks.
+Loading a new source clears them too.
 
 ## `LuxPlayer.setClientSideAdBreaks`
 
 Replaces the client-side ad breaks of the current source, given in content time, so `getAdBreaks` lists them for seek
 bar markers. The content clock is unchanged. Returns false, and keeps the previous breaks, for a negative or NaN time
-or a repeated identifier. A non-empty list replaces stitched and server-guided breaks, an empty list clears the
-breaks, and loading a new source clears them too.
+or a repeated identifier. Once the output is selected, the URL player and loads committed to another ad model refuse
+a non-empty list.
+An empty list clears the client-side breaks. Loading a new source clears them too.
 
 ## `LuxPlayer.reportClientSideAdBreak`
 
@@ -1378,7 +1393,8 @@ Reports that the playing client-side break has finished, so `getCurrentAdBreak` 
 Sets the time mapping of an ad provider that maps the stream itself, or `null` to remove it. While it reports a
 mapping, its content times and previous break win over the stitched break table for `contentTime`,
 `getCurrentAdBreak` and `currentAdBreakTime`. Loading a new source removes it. An exception that a method throws is
-reported and counts as no answer.
+reported and counts as no answer. A load committed to another ad model ignores a new mapping. The JavaScript
+method currently returns `void`.
 
 ## `LuxPlayer.canSkipAdBreak`
 

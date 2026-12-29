@@ -942,6 +942,94 @@ TEST_F(MachineTest, ResumingDeferredOpenArmsStallTimer) {
   EXPECT_EQ(Pull(), (Names{"stalled"}));
 }
 
+TEST_F(MachineTest, TheSourceStopsLoadingWhileThePortHasEndedStreaming) {
+  Create();
+  Load();
+  Open();
+
+  Do([this] { ASSERT_TRUE(Fake()->EmitStreaming(false).ok()); });
+  EXPECT_EQ(source_->media_loading, (std::vector<bool>{false}));
+
+  Do([this] { ASSERT_TRUE(Fake()->EmitStreaming(true).ok()); });
+  EXPECT_EQ(source_->media_loading, (std::vector<bool>{false, true}));
+}
+
+TEST_F(MachineTest, ASeekLetsTheSourceLoadAfterStreamingEnded) {
+  ToBuffered();
+  Do([this] { ASSERT_TRUE(Fake()->EmitStreaming(false).ok()); });
+
+  Seek(2500);
+
+  EXPECT_EQ(source_->media_loading, (std::vector<bool>{false, true}));
+}
+
+TEST_F(MachineTest, ARebuiltPortLetsTheSourceLoadAfterStreamingEnded) {
+  Create();
+  Load();
+  Open();
+  Do([this] { ASSERT_TRUE(Fake()->EmitStreaming(false).ok()); });
+
+  Do([this] {
+    ASSERT_TRUE(
+        Fake()
+            ->ReportError({.status = absl::UnavailableError("lost"),
+                           .category = penumbra::PortErrorCategory::kPlatform,
+                           .recovery = penumbra::RecoveryHint::kRecreate})
+            .ok());
+  });
+
+  EXPECT_EQ(source_->media_loading, (std::vector<bool>{false, true}));
+}
+
+TEST_F(MachineTest, ASourceFailureWhenLoadingResumesCanCloseTheRebuiltPort) {
+  Create();
+  Load();
+  Open();
+  Do([this] { ASSERT_TRUE(Fake()->EmitStreaming(false).ok()); });
+  source_->media_resume_error =
+      base::ErrorDetail{base::ErrorCode::kNetworkUrlInvalid,
+                        base::ErrorCategory::kNetwork,
+                        base::ErrorSeverity::kFatal,
+                        false,
+                        {},
+                        nullptr};
+
+  Do([this] {
+    ASSERT_TRUE(
+        Fake()
+            ->ReportError({.status = absl::UnavailableError("lost"),
+                           .category = penumbra::PortErrorCategory::kPlatform,
+                           .recovery = penumbra::RecoveryHint::kRecreate})
+            .ok());
+  });
+
+  EXPECT_EQ(source_->media_loading, (std::vector<bool>{false, true}));
+  EXPECT_TRUE(source_->closed);
+  ASSERT_TRUE(machine_->GetError().has_value());
+  EXPECT_EQ(machine_->GetError()->detail.code,
+            base::ErrorCode::kNetworkUrlInvalid);
+}
+
+TEST_F(MachineTest, NoStallIsReportedWhileThePortHasEndedStreaming) {
+  Create();
+  Load();
+  source_->Hold();
+  Open();
+  static_cast<void>(Pull());
+  Do([this] { ASSERT_TRUE(Fake()->EmitStreaming(false).ok()); });
+
+  env_.FastForwardBy(
+      absl::Milliseconds(PlaybackStateMachine::kStalledAfterMs * 2));
+  Names events = Pull();
+  EXPECT_EQ(std::ranges::count(events, "stalled"), 0);
+
+  Do([this] { ASSERT_TRUE(Fake()->EmitStreaming(true).ok()); });
+  env_.FastForwardBy(
+      absl::Milliseconds(PlaybackStateMachine::kStalledAfterMs * 2));
+  events = Pull();
+  EXPECT_EQ(std::ranges::count(events, "stalled"), 1);
+}
+
 TEST_F(MachineTest, ProgressTimerOnlyArmsForNewData) {
   const auto gated = std::make_shared<GatedRunner>(control_);
   Do([this, gated] {
@@ -1302,12 +1390,12 @@ TEST_F(MachineTest, LicenceFailuresAreFatal) {
   Load();
   Open();
   Do([this] {
-    machine_->FailDecryption({base::ErrorCode::kDrmLicenseDenied,
-                              base::ErrorCategory::kDrm,
-                              base::ErrorSeverity::kFatal,
-                              false,
-                              {{"reason", "denied"}},
-                              nullptr});
+    machine_->FailPlayback({base::ErrorCode::kDrmLicenseDenied,
+                            base::ErrorCategory::kDrm,
+                            base::ErrorSeverity::kFatal,
+                            false,
+                            {{"reason", "denied"}},
+                            nullptr});
   });
   ASSERT_TRUE(machine_->GetError().has_value());
   EXPECT_EQ(machine_->GetError()->detail.code,
@@ -2799,6 +2887,51 @@ TEST_F(MachineTest, ABufferedSeekRestoresThePictureOfTheReadAheadSamples) {
   EXPECT_EQ(current,
             (pipeline::PictureInfo{
                 .display_width = 640, .display_height = 360, .period = 0}));
+}
+
+TEST_F(MachineTest, ARotatedPictureIsReportedUpright) {
+  Create();
+  Load();
+  source_->Hold();
+  Open();
+  penumbra::StreamInfo turned_info = VideoStream().info;
+  std::get<penumbra::VideoInfo>(turned_info.format).rotation =
+      penumbra::VideoRotation::k90;
+  Inject(kVideoTrack, 0, "KKK", nullptr);
+  Inject(kAudioTrack, 0, "KKK", nullptr);
+  Inject(kVideoTrack, 300, "KKK", nullptr,
+         std::make_shared<const penumbra::StreamInfo>(turned_info));
+  Inject(kAudioTrack, 300, "KKK", nullptr);
+  Feed(2);
+  PortState(PlayerState::kReady);
+  Pull();
+
+  const auto picture = [this] {
+    std::optional<pipeline::PictureInfo> current;
+    Do([this, &current] { current = machine_->Picture(); });
+    return current;
+  };
+  SetMediaTime(200);
+  EXPECT_EQ(picture(),
+            (pipeline::PictureInfo{
+                .display_width = 640, .display_height = 360, .period = 0}));
+  EXPECT_EQ(std::ranges::count(Pull(), "resize"), 0);
+  SetMediaTime(300);
+  EXPECT_EQ(picture(),
+            (pipeline::PictureInfo{
+                .display_width = 360, .display_height = 640, .period = 0}));
+  EXPECT_EQ(std::ranges::count(Pull(), "resize"), 1);
+
+  Seek(100);
+  EXPECT_TRUE(source_->seeks.empty());
+  EXPECT_EQ(picture(),
+            (pipeline::PictureInfo{
+                .display_width = 640, .display_height = 360, .period = 0}));
+  Seek(400);
+  EXPECT_TRUE(source_->seeks.empty());
+  EXPECT_EQ(picture(),
+            (pipeline::PictureInfo{
+                .display_width = 360, .display_height = 640, .period = 0}));
 }
 
 TEST_F(MachineTest, ASeekOutsideTheStoredRangeSeeksTheSourceWithOneTicket) {

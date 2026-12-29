@@ -25,14 +25,14 @@ def closed_issues(body, repository):
     return [int(number) for number in closing_pattern(repository).findall(text)]
 
 
-def promotion_body(pulls, repository):
+def promotion_body(pulls, repository, head="staging"):
     pulls = sorted(pulls, key=lambda pull: pull["number"])
     own = {pull["number"] for pull in pulls}
     issues = sorted({issue for pull in pulls
                      for issue in closed_issues(pull.get("body"), repository)
                      if issue not in own})
-    lines = ["Promotes `staging` to `main`. The full matrix runs on this pull request;",
-             "fix any failure on `staging` and this pull request reruns.", ""]
+    lines = [f"Promotes `{head}` to `main`. The full matrix runs on this pull request.",
+             "Fix any failure on `staging` and cut a new promotion snapshot.", ""]
     if pulls:
         lines.append(f"## Pull requests ({len(pulls)})")
         lines.append("")
@@ -56,13 +56,22 @@ def run(command):
 
 
 def pending_commits(remote, base, head):
-    run(["git", "fetch", "--quiet", remote, base, head])
+    branches = list(dict.fromkeys([base, head, "staging"]))
+    run(["git", "fetch", "--quiet", remote, *branches])
+    if head.startswith("promote/"):
+        try:
+            run(["git", "merge-base", "--is-ancestor", f"{remote}/{head}",
+                 f"{remote}/staging"])
+        except subprocess.CalledProcessError as error:
+            if error.returncode != 1:
+                raise
+            raise ValueError(f"{head} is not a snapshot of staging.") from error
     return run(["git", "rev-list", f"{remote}/{base}..{remote}/{head}"]).split()
 
 
-def merged_pulls(repository, head, limit):
+def merged_pulls(repository, limit):
     return json.loads(run([
-        "gh", "pr", "list", "--repo", repository, "--base", head, "--state", "merged",
+        "gh", "pr", "list", "--repo", repository, "--base", "staging", "--state", "merged",
         "--limit", str(limit), "--json", "number,title,body,mergeCommit"]))
 
 
@@ -92,18 +101,24 @@ def main(argv=None):
     parser.add_argument("--repo", required=True, help="owner/name")
     parser.add_argument("--remote", default="origin")
     parser.add_argument("--base", default="main")
-    parser.add_argument("--head", default="staging")
+    parser.add_argument("--head", default="staging",
+                        help="promotion snapshot (promote/<name>) or staging for a preview")
     parser.add_argument("--limit", type=int, default=1000)
     parser.add_argument("--publish", action="store_true",
                         help="open the promotion pull request, or update its body")
     args = parser.parse_args(argv)
-    commits = pending_commits(args.remote, args.base, args.head)
-    pulls = promoted_pulls(merged_pulls(args.repo, args.head, args.limit), commits)
-    body = promotion_body(pulls, args.repo)
+    if args.publish and (args.base != "main" or not re.fullmatch(r"promote/.+", args.head)):
+        parser.error("--publish requires --base main and --head promote/<name>")
+    try:
+        commits = pending_commits(args.remote, args.base, args.head)
+    except ValueError as error:
+        parser.error(str(error))
+    if args.publish and not commits:
+        print(f"{args.head} has nothing to promote.", file=sys.stderr)
+        return 1
+    pulls = promoted_pulls(merged_pulls(args.repo, args.limit), commits)
+    body = promotion_body(pulls, args.repo, args.head)
     if args.publish:
-        if not commits:
-            print(f"{args.head} has nothing to promote.", file=sys.stderr)
-            return 1
         print(publish(args.repo, args.base, args.head, body))
     else:
         sys.stdout.write(body)

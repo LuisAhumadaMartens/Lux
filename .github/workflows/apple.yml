@@ -12,6 +12,8 @@ on:
       - antumbra/apps/apple-sample/**
       - antumbra/generated/apple/**
       - antumbra/generated/*.swift
+      - brand/AppIcon.icon/**
+      - brand/lux-mark.svg
       - cmake/**
       - design/icons/icons.json
       - docs/architecture/apple-packaging.md
@@ -70,19 +72,20 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     outputs:
-      run: ${{ github.event_name != 'pull_request' || (github.base_ref == 'main' || contains(github.event.pull_request.labels.*.name, 'full-ci')) || steps.classify.outputs.apple == 'true' }}
+      run: ${{ steps.classify.outputs.run }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 0
+          sparse-checkout: tools/ci/classify_apple.py
+          sparse-checkout-cone-mode: false
           persist-credentials: false
-      - name: Classify changed paths
+      - name: Select jobs for the CI tier
         id: classify
         env:
           EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.base_ref }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
         run: python3 tools/ci/classify_apple.py >> "$GITHUB_OUTPUT"
 
   apple-xcframework:
@@ -194,6 +197,25 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+      - name: Build instrumented iOS Simulator slices
+        run: |
+          set -euo pipefail
+          for sanitizer in address thread; do
+            python3 tools/apple/build_xcframework.py --source "$PWD" --build-root "$PWD/build/apple" \
+              --vcpkg-root "$VCPKG_ROOT" --slices ios-simulator-arm64 --sanitizer "$sanitizer"
+            tar -cf "build/apple/$sanitizer.tar" -C "build/apple/$sanitizer" Lux.xcframework
+          done
+
+      - name: Share instrumented simulator slices
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: apple-simulator-sanitizers
+          path: |
+            build/apple/address.tar
+            build/apple/thread.tar
+          retention-days: 7
+          if-no-files-found: error
+
       - name: Save the vcpkg binary cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -202,7 +224,8 @@ jobs:
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
   simulator-matrix:
-    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -245,6 +268,27 @@ jobs:
           path: build/apple
       - name: Unpack consumer
         run: mkdir -p build/apple/swiftpm-consumer && tar -xf build/apple/consumer.tar -C build/apple/swiftpm-consumer
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: matrix.sanitizer != 'none'
+        with:
+          name: apple-simulator-sanitizers
+          path: build/apple
+      - name: Select and verify the instrumented engine
+        if: matrix.sanitizer != 'none'
+        run: |
+          set -euo pipefail
+          mkdir -p build/apple/results
+          frameworks=build/apple/swiftpm-consumer/Frameworks
+          mv "$frameworks/Lux.xcframework" build/apple/release-Lux.xcframework
+          tar -xf "build/apple/$SANITIZER.tar" -C "$frameworks"
+          case "$SANITIZER" in
+            address) prefix=___asan_ ;;
+            thread) prefix=___tsan_ ;;
+            *) exit 1 ;;
+          esac
+          xcrun nm -u -j "$frameworks/Lux.xcframework/ios-arm64-simulator/Lux.framework/Lux" |
+            grep "^$prefix" > build/apple/results/native-sanitizer-symbols.txt
+          head -n 5 build/apple/results/native-sanitizer-symbols.txt
       - name: Select runtime and device
         id: select
         run: python3 tools/apple/simulator_ci.py select "$DEVICE" "$RUNTIME" >> "$GITHUB_OUTPUT"
@@ -258,9 +302,12 @@ jobs:
           trap 'xcrun simctl delete "$udid" || true' EXIT
           args=(-scheme LuxConsumer-Package)
           if [[ "$SANITIZER" == address ]]; then
-            args+=(-enableAddressSanitizer YES)
+            args+=(-enableAddressSanitizer YES -parallel-testing-enabled NO)
+            export TEST_RUNNER_LUX_CHECK_LIFECYCLE_HEAP=1
+            export TEST_RUNNER_ASAN_OPTIONS=halt_on_error=1
           elif [[ "$SANITIZER" == thread ]]; then
-            args+=(-enableThreadSanitizer YES)
+            args+=(-enableThreadSanitizer YES -parallel-testing-enabled NO)
+            export TEST_RUNNER_TSAN_OPTIONS=halt_on_error=1
           fi
           mkdir -p "$GITHUB_WORKSPACE/build/apple/results"
           cd build/apple/swiftpm-consumer
@@ -269,7 +316,17 @@ jobs:
             -derivedDataPath "$GITHUB_WORKSPACE/build/apple/DerivedData" \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 120 \
             -maximum-test-execution-time-allowance 180 \
-            "${args[@]}"
+            "${args[@]}" 2>&1 | tee "$GITHUB_WORKSPACE/build/apple/results/xcodebuild.log"
+          if [[ "$SANITIZER" != none ]]; then
+            log="$GITHUB_WORKSPACE/build/apple/results/xcodebuild.log"
+            if grep -E '(ERROR: (Address|Leak)Sanitizer|WARNING: ThreadSanitizer|runtime error:)' "$log"; then
+              exit 1
+            fi
+            grep -E "Test Case '.*testLifecycleLoop.*' passed" "$log"
+          fi
+          if [[ "$SANITIZER" == address ]]; then
+            grep 'Lux lifecycle heap: ' "$GITHUB_WORKSPACE/build/apple/results/xcodebuild.log"
+          fi
           xcrun xcresulttool get test-results summary --path "$GITHUB_WORKSPACE/build/apple/results/Tests.xcresult" |
             python3 -c 'import json, sys; data = json.load(sys.stdin); print("Passed tests:", data["passedTests"]); sys.exit(0 if data["passedTests"] > 0 and data["failedTests"] == 0 else 1)'
           if [[ "$SANITIZER" == none ]]; then
@@ -305,6 +362,24 @@ jobs:
           xcrun xcresulttool get test-results summary --path "$GITHUB_WORKSPACE/build/apple/results/Sample.xcresult" |
             python3 -c 'import json, sys; data = json.load(sys.stdin); print("Passed sample tests:", data["passedTests"]); sys.exit(0 if data["passedTests"] > 0 and data["failedTests"] == 0 else 1)'
           cd build/apple/DerivedData-Sample/Build/Products
+          if [[ "$DEVICE" == iPhone || "$DEVICE" == iPad ]]; then
+            icon_key=CFBundleIcons
+            if [[ "$DEVICE" == iPad ]]; then
+              icon_key='CFBundleIcons~ipad'
+            fi
+            if [[ "$(plutil -extract "$icon_key.CFBundlePrimaryIcon.CFBundleIconName" raw -o - Debug-iphonesimulator/LuxSample.app/Info.plist)" != AppIcon ]]; then
+              echo "::error::The Lux sample is missing its primary app icon for $DEVICE."
+              exit 1
+            fi
+          elif [[ "$DEVICE" == "Apple TV" ]]; then
+            plist=Debug-appletvsimulator/LuxSample.app/Info.plist
+            if [[ "$(plutil -extract CFBundleIcons.CFBundlePrimaryIcon raw -o - "$plist")" != "App Icon" ||
+                  "$(plutil -extract TVTopShelfImage.TVTopShelfPrimaryImage raw -o - "$plist")" != top-shelf-image ||
+                  "$(plutil -extract TVTopShelfImage.TVTopShelfPrimaryImageWide raw -o - "$plist")" != top-shelf-image-wide ]]; then
+              echo "::error::The Lux sample is missing its app icon or top shelf image for $DEVICE."
+              exit 1
+            fi
+          fi
           ditto -c -k --keepParent Debug-*simulator/LuxSample.app "$GITHUB_WORKSPACE/build/apple/results/LuxSample.app.zip"
       - name: Upload the sample app
         if: matrix.sanitizer == 'none' && matrix.runtime == 'latest'
@@ -386,6 +461,8 @@ jobs:
           name: apple-results-${{ matrix.device }}-${{ matrix.runtime }}-${{ matrix.sanitizer }}
           path: |
             build/apple/results/*.xcresult
+            build/apple/results/xcodebuild.log
+            build/apple/results/native-sanitizer-symbols.txt
             build/apple/results/junit.xml
             build/apple/results/sample-junit.xml
             build/apple/results/conformance.json
@@ -482,6 +559,8 @@ jobs:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          sparse-checkout: tools/ci/require_apple_jobs.py
+          sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Check job results against the Apple policy
         env:

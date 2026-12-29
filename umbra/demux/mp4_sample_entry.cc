@@ -394,8 +394,9 @@ SampleEntryInfo MakeEntry(
   }
   stream.time_base = context.time_base;
   stream.language = context.language;
-  if (std::holds_alternative<penumbra::VideoInfo>(format)) {
-    stream.format = std::get<penumbra::VideoInfo>(format);
+  if (auto* video = std::get_if<penumbra::VideoInfo>(&format)) {
+    video->rotation = context.rotation;
+    stream.format = *video;
   } else {
     stream.format = std::get<penumbra::AudioInfo>(format);
   }
@@ -912,6 +913,11 @@ absl::StatusOr<SampleEntryInfo> ParseSampleEntry(
     stream.time_base = context.time_base;
     stream.language = context.language;
     stream.format = penumbra::TextInfo{};
+    constexpr size_t kPlainSampleEntryBytes = 8;
+    if (fourcc == kWvtt && payload.size() > kPlainSampleEntryBytes) {
+      stream.codec_config =
+          penumbra::SharedBytes::Copy(payload.subspan(kPlainSampleEntryBytes));
+    }
     SampleEntryInfo entry;
     entry.stream = std::move(stream);
     return entry;

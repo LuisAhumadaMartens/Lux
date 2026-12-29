@@ -42,6 +42,72 @@ for (const browserType of [firefox, webkit]) {
   });
 }
 
+test("loads media when response headers arrive after the connect timeout", {
+  skip, timeout: 20000,
+}, async () => {
+  const result = await loadTimedFixture({ headerDelayMs: 1500 });
+  assert.equal(result.error, null, JSON.stringify(result));
+  assert.ok(Math.abs(result.duration - fixtures["/clip.mp4"].duration) < 0.1, JSON.stringify(result));
+});
+
+test("reports Umbra's network timeout when an origin never sends headers", {
+  skip, timeout: 20000,
+}, async () => {
+  const result = await loadTimedFixture({ hangBeforeHeaders: true });
+  assert.match(result.error?.message ?? "", /\bLUX-1001\b/, JSON.stringify(result));
+  assert.ok(result.elapsed >= 4000, JSON.stringify(result));
+  assert.equal(result.requestCount, 1);
+});
+
+async function loadTimedFixture(timing) {
+  const path = "/timed.mp4";
+  const { server, origin, requests } = await createFixtureServer({
+    addFiles(files) {
+      files.set(path, { ...files.get("/clip.mp4"), ...timing });
+    },
+  });
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    const page = await browser.newPage();
+    const crashed = page.waitForEvent("pageerror", { timeout: 0 }).then((error) => { throw error; });
+    await page.goto(origin);
+    const result = await Promise.race([crashed, page.evaluate(async (fixturePath) => {
+      const { LuxPlayer } = await import("/lux.mjs");
+      const { default: createModule } = await import("/lux_web_bindings.mjs");
+      const video = document.createElement("video");
+      document.body.append(video);
+      const player = LuxPlayer.create(await createModule(), { video });
+      try {
+        player.setSetting("network.http.connect_timeout_ms", 1000);
+        player.setSetting("network.http.read_timeout_ms", 3000);
+        player.setSetting("network.retry.max_attempts", 0);
+        const start = performance.now();
+        const outcome = new Promise((resolve) => {
+          player.addEventListener("loadedmetadata", () => resolve(null), { once: true });
+          player.addEventListener("error", (event) => {
+            const { code, message } = event.detail.error;
+            resolve({ code, message });
+          }, { once: true });
+        });
+        player.src = new URL(fixturePath, location.href).href;
+        player.load();
+        const error = await outcome;
+        return { error, duration: player.duration, elapsed: performance.now() - start };
+      } finally {
+        player.dispose();
+      }
+    }, path)]);
+    const requestCount = requests.filter(({ url }) => url === path).length;
+    assert.ok(requestCount > 0);
+    return { ...result, requestCount };
+  } finally {
+    await browser?.close();
+    server.closeAllConnections();
+    await new Promise((resolveClose, reject) => server.close((error) => error ? reject(error) : resolveClose()));
+  }
+}
+
 const heldMarginSeconds = 0.5;
 
 async function seekThroughDash(browserType) {

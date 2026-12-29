@@ -1,6 +1,6 @@
 import LuxConsumer
 import SwiftUI
-#if os(iOS)
+#if os(iOS) || os(tvOS)
 import UIKit
 #endif
 
@@ -11,7 +11,6 @@ public struct LuxPlayerControls: View {
     private let density: DesignTokens.Density
 
     @State private var ownedRemote: LuxRemoteController
-    @FocusState private var focused: String?
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -20,7 +19,7 @@ public struct LuxPlayerControls: View {
     public init(
         model: LuxUIModel,
         icons: LuxUIIcons? = nil,
-        density: DesignTokens.Density = .phone,
+        density: DesignTokens.Density = .platformDefault,
         overrides: DesignTokens.Overrides = DesignTokens.Overrides(),
         remote: LuxRemoteController? = nil
     ) {
@@ -39,10 +38,57 @@ public struct LuxPlayerControls: View {
     }
 
     public var body: some View {
-        let theme = theme
+        LuxPlayerControlsBody(model: model, icons: icons, theme: theme, remote: ownedRemote)
+    }
+}
+
+struct LuxPlayerControlsBody: View {
+    let model: LuxUIModel
+    let icons: LuxUIIcons?
+    let theme: LuxUITheme
+    let remote: LuxRemoteController
+    var postAnnouncement: (AttributedString) -> Void = { AccessibilityNotification.Announcement($0).post() }
+
+    @FocusState private var focused: String?
+
+    var body: some View {
         let modes = model.viewModel.modes
-        let remote = ownedRemote
         ZStack {
+            if !modes.pip.suspended {
+                controls
+            }
+        }
+        .onChange(of: theme.context, initial: true) {
+            model.reportThemeContext(theme.context.uiContexts)
+        }
+        .onChange(of: ObjectIdentifier(model)) {
+            model.reportThemeContext(theme.context.uiContexts)
+        }
+        .onChange(of: model.viewModel.announcements.queue.last?.sequence) {
+            announceLatest()
+        }
+        .onChange(of: model.viewModel.focus.target) {
+            if focused != model.viewModel.focus.target {
+                focused = model.viewModel.focus.target
+            }
+        }
+        .onChange(of: focused) {
+            mirrorFocus()
+        }
+        .onChange(of: modes.chromeVisible) {
+            if modes.chromeVisible {
+                if let target = model.viewModel.focus.target {
+                    focused = target
+                } else {
+                    model.send(.focusChrome)
+                }
+            }
+        }
+    }
+
+    private var controls: some View {
+        let modes = model.viewModel.modes
+        return ZStack {
             if !modes.ad.active {
                 LuxUITouchSurface(model: model)
             }
@@ -75,22 +121,6 @@ public struct LuxPlayerControls: View {
         }
         .environment(\.layoutDirection, modes.rtl ? .rightToLeft : .leftToRight)
         .modifier(LuxUIRemoteCommands(remote: remote))
-        .onChange(of: model.viewModel.announcements.queue.last?.sequence) {
-            announceLatest()
-        }
-        .onChange(of: model.viewModel.focus.target) {
-            if focused != model.viewModel.focus.target {
-                focused = model.viewModel.focus.target
-            }
-        }
-        .onChange(of: focused) {
-            mirrorFocus()
-        }
-        .onChange(of: modes.chromeVisible) {
-            if modes.chromeVisible, model.viewModel.focus.target == nil {
-                model.send(.focusChrome)
-            }
-        }
     }
 
     private func mirrorFocus() {
@@ -105,7 +135,7 @@ public struct LuxPlayerControls: View {
         let text = model.messages.string(for: latest.key, args: latest.args)
         var announcement = AttributedString(text)
         announcement.accessibilitySpeechAnnouncementPriority = latest.politeness == "assertive" ? .high : .default
-        AccessibilityNotification.Announcement(announcement).post()
+        postAnnouncement(announcement)
     }
 }
 
@@ -264,7 +294,10 @@ struct LuxUISlider: View {
         .frame(minWidth: target)
         .frame(height: target)
         .disabled(!control.enabled)
-        .modifier(LuxUISliderRemote(remote: remote, focusable: control.isFocusTarget, seeks: control.takesRemoteSeek))
+        .modifier(
+            LuxUISliderRemote(
+                remote: remote, focusable: control.isFocusTarget, seeks: control.takesRemoteSeek,
+                focused: focus.wrappedValue == control.name))
         .modifier(LuxUIFocusBinding(focus: focus, name: control.isFocusTarget ? control.name : nil))
         .accessibilityElement()
         .accessibilityLabel(label)
@@ -461,6 +494,7 @@ struct LuxUISliderRemote: ViewModifier {
     let remote: LuxRemoteController
     let focusable: Bool
     let seeks: Bool
+    let focused: Bool
 
     func body(content: Content) -> some View {
         #if os(tvOS)
@@ -468,6 +502,12 @@ struct LuxUISliderRemote: ViewModifier {
             .focusable(focusable)
             .onMoveCommand(perform: seekCommand)
             .onTapGesture { remote.handle(.select) }
+            .background {
+                if seeks {
+                    LuxUISeekHold(remote: remote, focused: focused)
+                        .accessibilityHidden(true)
+                }
+            }
         #else
         content
         #endif

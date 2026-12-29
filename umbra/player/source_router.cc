@@ -237,6 +237,11 @@ class RoutedSource final : public pipeline::SampleSource {
       pipeline::FastSeekSnap snap) const override {
     return impl_->ResolveSeek(position, mode, snap);
   }
+  [[nodiscard]] std::optional<penumbra::MediaTime> LiveResyncPoint(
+      penumbra::MediaTime position,
+      penumbra::MediaTime latest_key_frame) const override {
+    return impl_->LiveResyncPoint(position, latest_key_frame);
+  }
   [[nodiscard]] bool ScansForAccessPoints() const override {
     return impl_->ScansForAccessPoints();
   }
@@ -248,6 +253,10 @@ class RoutedSource final : public pipeline::SampleSource {
   void Seek(penumbra::SeekTicket ticket,
             penumbra::MediaTime decode_position) override {
     impl_->Seek(ticket, decode_position);
+  }
+  void SetMediaLoading(bool enabled) override {
+    const auto impl = impl_;
+    impl->SetMediaLoading(enabled);
   }
   void Close() override { impl_->Close(); }
 
@@ -334,8 +343,7 @@ class RoutedSource final : public pipeline::SampleSource {
         Fail(created.status());
         return;
       }
-      active_ = std::move(*created);
-      active_->Open(sink_);
+      OpenChild(std::move(*created));
     }
 
     void StartOpen() {
@@ -689,10 +697,9 @@ class RoutedSource final : public pipeline::SampleSource {
         };
       }
       auto shared_reader = HandOverReader();
-      active_ =
-          fallback_->CreateSource(data_source_, std::move(shared_reader),
-                                  FallbackNameHint(), std::move(on_rejected));
-      active_->Open(sink_);
+      OpenChild(fallback_->CreateSource(data_source_, std::move(shared_reader),
+                                        FallbackNameHint(),
+                                        std::move(on_rejected)));
     }
 
     void OpenProgressive() {
@@ -720,8 +727,7 @@ class RoutedSource final : public pipeline::SampleSource {
               return true;
             });
       }
-      active_ = std::move(*created);
-      active_->Open(sink_);
+      OpenChild(std::move(*created));
     }
 
     void OnFontAttachments(std::vector<penumbra::SharedBytes> fonts) override {
@@ -1265,8 +1271,7 @@ class RoutedSource final : public pipeline::SampleSource {
         return;
       }
       adaptive_ = created->get();
-      active_ = std::move(*created);
-      active_->Open(sink_);
+      OpenChild(std::move(*created));
       StartImmediateHlsSubtitles();
     }
 
@@ -1524,7 +1529,7 @@ class RoutedSource final : public pipeline::SampleSource {
     std::shared_ptr<DashTextLoader> CreateDashLoader(
         const std::shared_ptr<TextTrack>& track) {
       const std::weak_ptr<Impl> weak = shared_from_this();
-      return std::make_shared<DashTextLoader>(DashTextLoaderConfig{
+      auto loader = std::make_shared<DashTextLoader>(DashTextLoaderConfig{
           .track = track,
           .runner = runner_,
           .load = text_track_loader_,
@@ -1536,6 +1541,8 @@ class RoutedSource final : public pipeline::SampleSource {
               self->DeliverTextSegment(*track, payload, timing);
             }
           }});
+      loader->SetMediaLoading(media_loading_);
+      return loader;
     }
 
     void UseLoadSettings(pipeline::AdaptiveSourceConfig& config) const {
@@ -1761,6 +1768,7 @@ class RoutedSource final : public pipeline::SampleSource {
                     }
                   }});
       hls_text_refreshers_.push_back(refresher);
+      refresher->SetMediaLoading(media_loading_);
       refresher->Start(directed_url);
     }
 
@@ -1778,6 +1786,30 @@ class RoutedSource final : public pipeline::SampleSource {
                         size_t max_samples) const {
       if (active_ != nullptr) {
         active_->RequestSamples(ticket, track_id, max_samples);
+      }
+    }
+
+    void OpenChild(std::unique_ptr<pipeline::SampleSource> child) {
+      active_ = std::move(child);
+      active_->SetMediaLoading(media_loading_);
+      active_->Open(sink_);
+    }
+
+    void SetMediaLoading(bool enabled) {
+      media_loading_ = enabled;
+      if (active_ != nullptr) {
+        active_->SetMediaLoading(enabled);
+      }
+      if (closed_) {
+        return;
+      }
+      for (const auto& rendition : dash_text_) {
+        if (rendition.loader != nullptr) {
+          rendition.loader->SetMediaLoading(enabled);
+        }
+      }
+      for (const auto& refresher : hls_text_refreshers_) {
+        refresher->SetMediaLoading(enabled);
       }
     }
 
@@ -1849,6 +1881,14 @@ class RoutedSource final : public pipeline::SampleSource {
         return active_->ResolveSeek(position, mode, snap);
       }
       return {.presentation_time = position, .decode_time = position};
+    }
+
+    std::optional<penumbra::MediaTime> LiveResyncPoint(
+        penumbra::MediaTime position,
+        penumbra::MediaTime latest_key_frame) const {
+      return active_ == nullptr
+                 ? std::nullopt
+                 : active_->LiveResyncPoint(position, latest_key_frame);
     }
 
     bool ScansForAccessPoints() const {
@@ -2011,6 +2051,7 @@ class RoutedSource final : public pipeline::SampleSource {
     std::map<uint64_t, std::shared_ptr<TextTrack>> caption_service_tracks_;
     std::optional<source::SourceType> manifest_type_;
     bool closed_ = false;
+    bool media_loading_ = true;
   };
 
   std::shared_ptr<Impl> impl_;

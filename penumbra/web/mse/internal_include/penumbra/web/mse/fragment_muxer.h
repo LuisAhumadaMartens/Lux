@@ -38,6 +38,8 @@ class FragmentMuxer {
 class FragmentMuxerFactory {
  public:
   virtual ~FragmentMuxerFactory() = default;
+  [[nodiscard]] virtual std::string MimeType(
+      const StreamInfo& stream) const = 0;
   [[nodiscard]] virtual absl::StatusOr<std::unique_ptr<FragmentMuxer>> Create(
       const FragmentMuxerConfig& config) = 0;
 };

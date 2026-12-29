@@ -227,6 +227,12 @@ absl::Status FakePlayer::WriteSamples(SeekTicket ticket, uint32_t track_id,
   return absl::OkStatus();
 }
 
+void FakePlayer::DiscardSamplesBefore(MediaTime cutoff) {
+  std::erase_if(samples_, [cutoff](const EncodedSample& sample) {
+    return ToMediaTime(sample.pts, Rounding::kNearest) < cutoff;
+  });
+}
+
 absl::Status FakePlayer::WriteFragment(SeekTicket ticket,
                                        uint32_t requested_track,
                                        const MediaFragment& fragment) {
@@ -673,6 +679,16 @@ absl::Status FakePlayer::EmitState(PlayerState state,
   return callbacks_->OnEvent(
       {.ticket = ticket_,
        .detail = StateChanged{.state = state, .track_id = track_id}});
+}
+
+absl::Status FakePlayer::EmitStreaming(bool streaming) {
+  auto status = CheckRunning();
+  if (!status.ok()) {
+    return status;
+  }
+  CallbackScope const scope;
+  return callbacks_->OnEvent(
+      {.ticket = ticket_, .detail = StreamingChanged{.streaming = streaming}});
 }
 
 void FakePlayer::RecordEvidence(const EvidenceRecord& record) const {

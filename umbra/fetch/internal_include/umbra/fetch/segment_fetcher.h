@@ -95,6 +95,7 @@ class SegmentFetcher {
   [[nodiscard]] std::optional<uint64_t> RestartStream(
       StreamKind kind, const StreamRestart& restart);
   void OnBufferChanged();
+  void SetMediaLoading(bool enabled);
   void Retry(StreamKind kind);
   [[nodiscard]] Hold HoldScheduling();
 

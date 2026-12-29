@@ -44,6 +44,7 @@ class BufferedReader {
   void Close();
   void Release();
   void DeliverAvailableBytes();
+  void SetFetchingEnabled(bool enabled);
   void HoldForRewind(size_t max_bytes);
 
   [[nodiscard]] const DataSourceInfo& Info() const;
@@ -86,6 +87,7 @@ class BufferedReader {
   absl::Status deferred_error_;
   bool closed_ = false;
   bool deliver_available_ = false;
+  bool fetching_enabled_ = true;
   base::SequenceChecker sequence_;
 };
 

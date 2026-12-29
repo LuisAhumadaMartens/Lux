@@ -222,11 +222,17 @@ Bytes TrackEntry(const MkvTrackSpec& track) {
     if (!track.colour.empty()) {
       video.Add(Element(kIdColour, track.colour));
     }
+    if (!track.projection.empty()) {
+      video.Add(Element(kIdProjection, track.projection));
+    }
     writer.Add(Element(kIdVideo, video.Data()));
   } else if (TrackType(track.codec) == 2) {
     Writer audio;
     audio.Add(FloatElement(kIdSamplingFrequency, 48000.0));
     audio.Add(UintElement(kIdChannels, track.channels));
+    if (track.bit_depth.has_value()) {
+      audio.Add(UintElement(kIdBitDepth, *track.bit_depth));
+    }
     writer.Add(Element(kIdAudio, audio.Data()));
   }
   writer.Add(ContentEncodings(track));

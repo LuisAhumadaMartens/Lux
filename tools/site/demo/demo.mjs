@@ -45,7 +45,6 @@ export async function startDemo({
   presets,
   themes,
   loadEngine,
-  probeOutputPath,
 }) {
   defineLuxPlayer();
   const part = (id) => document.getElementById(id);
@@ -135,18 +134,6 @@ export async function startDemo({
     } finally {
       track?.dispose();
     }
-  }
-
-  function outputPathInUse() {
-    if (!engine || player.getAttribute("src") === null) {
-      return "none";
-    }
-    return player.canvasElement.hidden ? "Media Source Extensions" : "WebCodecs";
-  }
-
-  function showOutputPathInUse() {
-    extras["Output path in use"] = outputPathInUse();
-    updateStats();
   }
 
   function chooseSource(href, presetId, announce, subtitle = null) {
@@ -298,22 +285,8 @@ export async function startDemo({
     engineStatus.setAttribute("data-state", "ready");
     document.documentElement.setAttribute("data-engine", "ready");
     extras["WASM variant"] = engine.label;
-    extras["Output path in use"] = "none";
-    for (const type of ["loadeddata", "playing", "emptied"]) {
-      engine.player.addEventListener(type, showOutputPathInUse);
-    }
     extras.Isolation = globalThis.crossOriginIsolated === true ? "cross-origin isolated" : "not isolated";
     updateStats();
-    probeOutputPath({ preferredPath: model.get("engine.output_path") }).then(
-      (result) => {
-        extras["Output path"] = `${result.path} (${result.reason})`;
-        updateStats();
-      },
-      () => {
-        extras["Output path"] = "unknown";
-        updateStats();
-      },
-    );
   }
 
   if (requested.preset !== null) {

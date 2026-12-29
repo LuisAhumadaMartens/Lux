@@ -987,7 +987,7 @@ export const settingsPanelDescriptors = [
         "description": "End the load with the fatal error `AdModelUnavailable`."
       }
     ],
-    "description": "Controls how a load handles an unsupported ad model under ADR-0086. The player stores this setting but does not yet apply it during playback. The last ad setter still determines the model.",
+    "description": "Controls how a load handles an unsupported ad model under ADR-0086. The first ad breaks or mapping of a load commit it to one model. When that model cannot be presented, play_content plays the content without ads and fail ends the load with AdModelUnavailable. Ad offers are not applied yet.",
     "apply": "next_load",
     "audience": "integrator",
     "stability": "experimental",
@@ -2698,7 +2698,7 @@ export const settingsPanelDescriptors = [
     "unit": "ms",
     "format": "",
     "values": [],
-    "description": "Time the transport waits for a connection, including the TLS handshake, before it fails the request with a timeout. The transport enforces it because only the stack observes connection setup. Default 10 s follows ADR-0026 and #75.",
+    "description": "Time the transport waits for a connection, including the TLS handshake, before it fails the request with a timeout. The transport enforces it because only the stack observes connection setup. URLSession cannot, so on Apple platforms it only widens the wait for the first byte, which is this value plus network.http.read_timeout_ms. Default 10 s follows ADR-0026 and #75.",
     "apply": "next_load",
     "audience": "integrator",
     "stability": "experimental",
