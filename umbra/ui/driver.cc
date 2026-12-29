@@ -104,15 +104,20 @@ void UiDriver::PopHostEffect() {
 
 void UiDriver::OnPlayerSignal(PlayerSignal signal) {
   switch (signal) {
-    case PlayerSignal::kLoadStart:
+    case PlayerSignal::kLoadStart: {
       manual_quality_id_.clear();
       last_text_id_.clear();
       captions_sent_ = false;
       has_sent_ = false;
       Dispatch(EngineEvent{LoadStarted{.paused = player_.Sample().paused}});
-      SyncMedia(player_.Sample());
+      const PlayerSample sample = player_.Sample();
+      SyncMedia(sample);
+      if (sample.warning) {
+        Dispatch(EngineEvent{*sample.warning});
+      }
       RefreshMenu();
       break;
+    }
     case PlayerSignal::kEmptied:
       manual_quality_id_.clear();
       last_text_id_.clear();

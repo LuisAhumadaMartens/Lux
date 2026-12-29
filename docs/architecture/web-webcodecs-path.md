@@ -548,6 +548,12 @@ adding up over successive device buffers.
 | A muted play without user activation advances the clock at rate 1 and draws frames; an unmute and a later gesture play sound with no jump at the switch | `MutedAutoplayTest`; `WebAudioSinkTest`; the browser muted autoplay test, once #1073 wires the port |
 | Audio and video take the same path | `OutputPathTest`; `WebPortTest` |
 
+The flash and beep meter sends one batch per 16 render quanta and flushes the final partial batch.
+It uses each quantum's sample position to measure audio onsets independently of message delivery.
+On captures at 50 Hz or faster, the test reports the D-02 result even if the engine clock fails its
+5 ms spread check. Its diagnostics include the output timestamp spread, the engine clock spread
+against the monotonic clock, worklet underruns, and demand delivery delay.
+
 ## Not on this path
 
 - Encrypted media, HDR, native Picture-in-Picture, AirPlay and the IMA SDK, as ADR-0036 says.
