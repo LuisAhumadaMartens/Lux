@@ -200,6 +200,16 @@ function warnSessionLost(attempt, error) {
 
 const browserSession = new ReplaceableSession(openSession, { onLost: warnSessionLost });
 
+async function runBrowserFixture(task) {
+  try {
+    return await browserSession.run(task);
+  } finally {
+    if (releaseBrowsers.get(releaseBrowser) === "firefox") {
+      await browserSession.close();
+    }
+  }
+}
+
 function serve(request, response) {
   const path = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
   if (path === progressiveSource && failureDrill) {
@@ -349,7 +359,7 @@ async function keepFailureEvidence(page, source) {
 for (const clip of releaseBrowser ? mseResultClips : h264Clips) {
   test(`${browser} plays ${clip.format} through MSE from a trusted click`, { skip }, async (context) => {
     results.set(clip.source, "failed");
-    await browserSession.run(async (session) => {
+    await runBrowserFixture(async (session) => {
       const page = new WebDriverPage(session);
       try {
         await page.goto(`${origin}/`);
@@ -386,7 +396,7 @@ if (releaseBrowser) {
     test(`${browser} plays stamped ${clip.format} through WebCodecs`, async (context) => {
       const result = { status: "failed", unsupportedCodecs: [] };
       stampedResults.set(clip.source, result);
-      await browserSession.run(async (session) => {
+      await runBrowserFixture(async (session) => {
         const page = new WebDriverPage(session);
         try {
           await page.goto(`${origin}/`);
@@ -657,7 +667,7 @@ async function prepareFullscreen(page, preference) {
 
 for (const preference of simulator === "iPhone" ? ["auto", "pseudo"] : ["auto"]) {
   test(`${browser} enters and exits ${preference} fullscreen`, { skip }, async (context) => {
-    await browserSession.run(async (session) => {
+    await runBrowserFixture(async (session) => {
       const page = new WebDriverPage(session);
       await page.goto(`${origin}/`);
       try {
