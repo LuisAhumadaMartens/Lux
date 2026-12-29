@@ -1335,7 +1335,7 @@ TEST(HlsLowLatencyRefreshTest, PublishesTheOpenSegmentAndTheProfileInputs) {
   ASSERT_NE(index->OpenSegment(), nullptr);
   EXPECT_EQ(index->OpenSegment()->segment.sequence_number, 4);
   EXPECT_EQ(index->OpenSegment()->segment.hls_parts.size(), 2U);
-  const HlsLowLatencyDecision refused = DecideHlsLowLatency(first, true);
+  const HlsLowLatencyDecision refused = DecideHlsLowLatency(first, {});
   EXPECT_FALSE(refused.low_latency);
   EXPECT_NE(refused.reason.find("HTTP/2 or HTTP/3"), std::string::npos)
       << refused.reason;
@@ -1343,7 +1343,7 @@ TEST(HlsLowLatencyRefreshTest, PublishesTheOpenSegmentAndTheProfileInputs) {
   EXPECT_EQ(second.hls->playlist_protocol, penumbra::HttpProtocol::kHttp2);
   EXPECT_EQ(second.live->window_end, test_data::Seconds(16));
   EXPECT_EQ(second.live->partial_window_end, test_data::Seconds(19));
-  EXPECT_NE(DecideHlsLowLatency(second, true).reason, refused.reason);
+  EXPECT_NE(DecideHlsLowLatency(second, {}).reason, refused.reason);
   harness.Finish();
 }
 

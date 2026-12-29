@@ -2216,6 +2216,21 @@ test("an AV1 claim that decodingInfo denies is refuted", async () => {
   assert.deepEqual(api.asked.map(({ type }) => type), ["media-source"]);
 });
 
+test("a refuted AV1 claim outlives the mediaCapabilities object that answered it", async () => {
+  const api = sourceBrowser(async () => ({ supported: false }));
+  const { mediaCapabilities } = api.navigator;
+  api.navigator = {
+    get mediaCapabilities() {
+      return { ...mediaCapabilities };
+    },
+  };
+  await checkMediaSourceClaims(api);
+  assert.equal(mediaSourceClaimRefuted(api, av1Type), true);
+  await checkMediaSourceClaims(api);
+  assert.equal(mediaSourceClaimRefuted(api, av1Type), true);
+  assert.equal(api.asked.length, 1);
+});
+
 test("an AV1 claim stands when decodingInfo confirms it or cannot answer", async () => {
   for (const decodingInfo of [
     async () => ({ supported: true }),

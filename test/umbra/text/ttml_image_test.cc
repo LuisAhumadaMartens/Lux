@@ -103,6 +103,45 @@ TEST(TtmlImageTest, UsesTheFullRootWhenNoRegionApplies) {
   EXPECT_DOUBLE_EQ(cue.region_height_percent, 100.0);
 }
 
+double RootAspectRatioOf(std::string_view root_attributes) {
+  std::string document =
+      EmbeddedDocument("dur='2s' smpte:backgroundImage='#img1'");
+  const std::string marker = "tts:extent='320px 240px'";
+  document.replace(document.find(marker), marker.size(),
+                   marker + " " + std::string(root_attributes));
+  const auto parsed = ParseTtml(document);
+  EXPECT_TRUE(parsed.ok()) << parsed.status();
+  if (!parsed.ok() || parsed->bitmap_cues.size() != 1) {
+    return -1;
+  }
+  return parsed->bitmap_cues.front().root_aspect_ratio;
+}
+
+TEST(TtmlImageTest, CarriesTheRootAspectRatio) {
+  constexpr std::string_view kParameters =
+      "xmlns:ittp='http://www.w3.org/ns/ttml/profile/imsc1#parameter' "
+      "xmlns:ttp='http://www.w3.org/ns/ttml#parameter' ";
+  EXPECT_DOUBLE_EQ(RootAspectRatioOf(""), 0);
+  EXPECT_DOUBLE_EQ(
+      RootAspectRatioOf(std::string(kParameters) + "ittp:aspectRatio='4 3'"),
+      4.0 / 3.0);
+  EXPECT_DOUBLE_EQ(RootAspectRatioOf(std::string(kParameters) +
+                                     "ttp:displayAspectRatio=' 16  9 '"),
+                   16.0 / 9.0);
+  EXPECT_DOUBLE_EQ(
+      RootAspectRatioOf(std::string(kParameters) +
+                        "ttp:displayAspectRatio='16 9' ittp:aspectRatio='4 3'"),
+      16.0 / 9.0);
+  for (const std::string_view malformed :
+       {"4", "0 3", "4 0", "4 3 2", "-4 3", "4.5 3", "43", "4 3x"}) {
+    EXPECT_DOUBLE_EQ(
+        RootAspectRatioOf(std::string(kParameters) + "ittp:aspectRatio='" +
+                          std::string(malformed) + "'"),
+        0)
+        << malformed;
+  }
+}
+
 TEST(TtmlImageTest, ResolvesExternalReferencesFromTheOptions) {
   const std::string document =
       "<tt xmlns='http://www.w3.org/ns/ttml' "

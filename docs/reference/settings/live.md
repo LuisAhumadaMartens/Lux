@@ -105,12 +105,12 @@ Whether the seekable range of a live presentation spans the whole DVR window. Wh
 
 ## `live.low_latency.enabled`
 
-Whether low-latency mode may be used when the server profile qualifies. The provisional default is off; incomplete profiles fall back to standard latency.
+Whether low-latency mode may be used when the manifest qualifies. When false, HLS and DASH presentations play at standard latency whatever hls.ll.enabled and dash.ll.enabled say. When true, each protocol also needs its own key. Incomplete server profiles fall back to standard latency. The default is true.
 
 | Field | Value |
 |-------|-------|
 | Type | `boolean` |
-| Default | `false` |
+| Default | `true` |
 | Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
 | Mutability | Next load |
 | Audience | Integrator |
