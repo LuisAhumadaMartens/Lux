@@ -26,6 +26,7 @@
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/media_time.h"
+#include "penumbra/interface/player.h"
 #include "penumbra/interface/port.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
@@ -218,6 +219,10 @@ class BrowserHarness final : public PortHarness {
   }
 
   Port& UnderTest() override { return *port_; }
+
+  absl::Status InjectError(Player& player, const PortError& error) override {
+    return web::InjectPlayerErrorForTesting(player, error);
+  }
 
   bool YieldToHost() override {
     emscripten_sleep(1);
@@ -437,10 +442,11 @@ PortCase WebCase(std::string name, int output_path,
 const std::vector<PortCase>& Cases() {
   static const std::vector<PortCase> cases = {
       WebCase("MediaSource", kMsePath, {Capability::kPunchOutOutput}),
-      WebCase("WebCodecs", kWebCodecsPath,
-              {Capability::kTextureOutput, Capability::kComponents,
-               Capability::kDecoderVideoFixture,
-               Capability::kDecoderAudioFixture, Capability::kEvidence})};
+      WebCase(
+          "WebCodecs", kWebCodecsPath,
+          {Capability::kTextureOutput, Capability::kComponents,
+           Capability::kDecoderVideoFixture, Capability::kDecoderAudioFixture,
+           Capability::kEvidence, Capability::kErrorInjection})};
   return cases;
 }
 
