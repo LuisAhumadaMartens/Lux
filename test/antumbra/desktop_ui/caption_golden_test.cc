@@ -880,10 +880,10 @@ std::uint8_t BilinearChannel(const std::string& rgba, std::int32_t width,
   const double down = std::clamp(y - std::floor(y), 0.0, 1.0);
   const auto at = [&](std::int32_t column, std::int32_t row) {
     return static_cast<double>(
-        static_cast<std::uint8_t>(rgba[((static_cast<std::size_t>(row) *
-                                         static_cast<std::size_t>(width)) +
-                                        static_cast<std::size_t>(column)) *
-                                           4 +
+        static_cast<std::uint8_t>(rgba[(((static_cast<std::size_t>(row) *
+                                          static_cast<std::size_t>(width)) +
+                                         static_cast<std::size_t>(column)) *
+                                        4) +
                                        channel]));
   };
   const double upper =
@@ -948,11 +948,31 @@ void ExpectFrameMatches(const std::string& name,
 
 TEST_P(CaptionGoldenTest, W3cImscImageAspectRatioPlacement) {
   constexpr std::array<AspectVector, 5> kVectors{{
-      {"aspectRatio3", "w3c_aspectRatio3", 4.0 / 3.0, 320, 120},
-      {"aspectRatio4", "w3c_aspectRatio4", 16.0 / 9.0, 320, 90},
-      {"aspectRatio6", "w3c_aspectRatio6", 0.0, 320, 120},
-      {"displayAspectRatio003", "w3c_aspectRatio3", 4.0 / 3.0, 320, 120},
-      {"displayAspectRatio004", "w3c_aspectRatio4", 16.0 / 9.0, 320, 90},
+      {.name = "aspectRatio3",
+       .picture = "w3c_aspectRatio3",
+       .aspect = 4.0 / 3.0,
+       .width = 320,
+       .height = 120},
+      {.name = "aspectRatio4",
+       .picture = "w3c_aspectRatio4",
+       .aspect = 16.0 / 9.0,
+       .width = 320,
+       .height = 90},
+      {.name = "aspectRatio6",
+       .picture = "w3c_aspectRatio6",
+       .aspect = 0.0,
+       .width = 320,
+       .height = 120},
+      {.name = "displayAspectRatio003",
+       .picture = "w3c_aspectRatio3",
+       .aspect = 4.0 / 3.0,
+       .width = 320,
+       .height = 120},
+      {.name = "displayAspectRatio004",
+       .picture = "w3c_aspectRatio4",
+       .aspect = 16.0 / 9.0,
+       .width = 320,
+       .height = 90},
   }};
   constexpr double kClearSeconds = 0.5;
   constexpr double kShownSeconds = 1.0;
@@ -969,9 +989,9 @@ TEST_P(CaptionGoldenTest, W3cImscImageAspectRatioPlacement) {
     auto parsed = umbra::text::ParseTtml(document, options);
     ASSERT_TRUE(parsed.ok()) << parsed.status();
     ASSERT_EQ(parsed->bitmap_cues.size(), 1U);
-    const std::int32_t picture_width =
+    const auto picture_width =
         static_cast<std::int32_t>(parsed->bitmap_cues.front().width);
-    const std::int32_t picture_height =
+    const auto picture_height =
         static_cast<std::int32_t>(parsed->bitmap_cues.front().height);
     auto track = NewTrack(TextTrackKind::kSubtitles);
     ASSERT_TRUE(track->AddBitmapCue(std::move(parsed->bitmap_cues.front())));
