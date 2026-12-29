@@ -29,7 +29,7 @@
 #include "umbra/base/task_runner.h"
 #include "umbra/base/test_support/test_task_environment.h"
 #include "umbra/base/url_redactor.h"
-#include "umbra/manifest/dash_mpd_parser.h"
+#include "umbra/manifest/dash_limits.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/player/media_error.h"
 #include "umbra/player/media_state.h"

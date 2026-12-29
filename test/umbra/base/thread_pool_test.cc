@@ -231,6 +231,7 @@ TEST(ThreadPoolTest, RejectsNullHandlesAndJoinsStartedWorkers) {
   EXPECT_TRUE(factory.exited);
 }
 
+#if GTEST_HAS_DEATH_TEST
 TEST(ThreadPoolDeathTest, DirectConstructionRejectsNullHandles) {
   EXPECT_DEATH(
       {
@@ -239,6 +240,7 @@ TEST(ThreadPoolDeathTest, DirectConstructionRejectsNullHandles) {
       },
       "ThreadFactory returned a null worker handle");
 }
+#endif
 
 TEST(ThreadPoolTest, FallibleCreationStartsWorkers) {
   auto pool = ThreadPool::Create({.max_workers = 1});

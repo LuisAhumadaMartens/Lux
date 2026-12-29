@@ -8,6 +8,10 @@ private struct Sample: Decodable {
 }
 
 extension Sample {
+    var networkTimedOut: Bool {
+        error.contains("LUX-1001:")
+    }
+
     var summary: String {
         "state \(state), position \(position), video \(video), error \(error.isEmpty ? "none" : error)"
     }
@@ -15,6 +19,11 @@ extension Sample {
 
 private enum Kind {
     case video, audioOnly
+}
+
+private struct ConformanceStream: Decodable {
+    let id: String
+    let mirrors: [String]
 }
 
 @MainActor
@@ -34,30 +43,52 @@ final class ConformanceTests: XCTestCase {
         app.launchArguments = ["-lux-report", "-lux-autoplay", "-lux-stream", stream]
         app.launch()
 
-        let started = wait(app, timeout: Self.startTimeout) {
+        let isPlaying: (Sample) -> Bool = {
             $0.state == "playing" && (kind == .audioOnly || $0.video)
         }
+        var started = wait(app, timeout: Self.startTimeout, until: isPlaying)
+        if started.last?.networkTimedOut == true {
+            do {
+                let catalogue = try XCTUnwrap(Bundle(for: Self.self).url(
+                    forResource: "catalogue", withExtension: "json"))
+                let streams = try JSONDecoder().decode([ConformanceStream].self, from: Data(contentsOf: catalogue))
+                let entry = try XCTUnwrap(streams.first { $0.id == stream })
+                for mirror in entry.mirrors {
+                    XCTContext.runActivity(named: "Try \(mirror) after the network timeout") { _ in
+                        app.terminate()
+                        app.launchArguments = ["-lux-report", "-lux-autoplay", "-lux-url", mirror]
+                        app.launch()
+                        started = wait(app, timeout: Self.startTimeout, until: isPlaying)
+                    }
+                    if started.last?.networkTimedOut != true {
+                        break
+                    }
+                }
+            } catch {
+                return fail(app, "\(stream) could not read the mirror list: \(error)", file: file, line: line)
+            }
+        }
         guard let start = started.met else {
-            return fail(app, "\(stream) did not start: \(started.last)", file: file, line: line)
+            return fail(app, "\(stream) did not start: \(started.last?.summary ?? "no report")", file: file, line: line)
         }
         let finished = wait(app, timeout: Self.playTimeout) {
             $0.position >= start.position + Self.playedSeconds
         }
         guard finished.met != nil else {
-            return fail(app, "\(stream) did not keep playing: \(finished.last)", file: file, line: line)
+            return fail(app, "\(stream) did not keep playing: \(finished.last?.summary ?? "no report")", file: file, line: line)
         }
     }
 
     private func wait(
         _ app: XCUIApplication, timeout: TimeInterval, until condition: (Sample) -> Bool
-    ) -> (met: Sample?, last: String) {
+    ) -> (met: Sample?, last: Sample?) {
         let deadline = Date(timeIntervalSinceNow: timeout)
-        var last = "no report"
+        var last: Sample?
         repeat {
             let label = app.staticTexts["sample.report"]
             if label.exists {
                 if let sample = try? JSONDecoder().decode(Sample.self, from: Data(label.label.utf8)) {
-                    last = sample.summary
+                    last = sample
                     if !sample.error.isEmpty {
                         return (nil, last)
                     }

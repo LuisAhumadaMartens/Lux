@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { readFile, readdir } from "node:fs/promises";
 import { createServer } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -6,8 +7,10 @@ import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 
 import { buildDemo, repositoryRoot, themeCatalogue } from "../demo/build.mjs";
+import { checkPreset } from "../demo/check-presets.mjs";
 import { contextOptions } from "../demo/profiles.mjs";
 import { runSmoke } from "../demo/smoke.mjs";
 
@@ -21,7 +24,8 @@ if (!["chromium", "firefox", "webkit"].includes(browserName)) {
 const withWasm = process.env.LUX_TEST_WASM_BINDINGS === "1";
 const withGuideThemes = withWasm && process.env.LUX_TEST_GUIDE_THEMES === "1";
 const themes = themeCatalogue();
-const presetCount = JSON.parse(await readFile(new URL("../demo/presets.json", import.meta.url), "utf8")).length;
+const demoPresets = JSON.parse(await readFile(new URL("../demo/presets.json", import.meta.url), "utf8"));
+const presetCount = demoPresets.length;
 
 const types = new Map([
   [".html", "text/html"],
@@ -30,6 +34,8 @@ const types = new Map([
   [".json", "application/json"],
   [".svg", "image/svg+xml"],
   [".wasm", "application/wasm"],
+  [".m3u8", "application/vnd.apple.mpegurl"],
+  [".ts", "video/mp2t"],
 ]);
 const fakePlayer = fileURLToPath(new URL("./fake-media-player.mjs", import.meta.url));
 const clipFile = fileURLToPath(new URL("../../../test/umbra/demux/fixtures/webm_vp9_opus.webm", import.meta.url));
@@ -448,6 +454,50 @@ test("an A/V marker permalink loads media from the demo's origin", async () => {
       ["src", `${origin}/demo/media/av-markers/switch.m3u8`],
       ["play"],
     ]);
+  });
+});
+
+test("the MPEG-TS A/V marker preset plays to the end through MSE", {
+  skip: !withWasm || !["chromium", "webkit"].includes(browserName),
+  timeout: 180000,
+}, async () => {
+  await promisify(execFile)("python3", [
+    join(repositoryRoot, "tools/av_sync/generate_demo.py"),
+    join(output, "demo/media/av-markers"),
+  ], { timeout: 60000 });
+  const preset = demoPresets.find(({ id }) => id === "av-markers-ts");
+  assert.ok(preset);
+  assert.deepEqual(await checkPreset(preset, { origin }), { id: preset.id, ok: true, problems: [] });
+  await withDemo("", { engine: "real" }, async ({ page }) => {
+    await page.locator('button[data-preset="av-markers-ts"]').click();
+    const playlist = `${origin}/demo/media/av-markers/ts/index.m3u8`;
+    assert.equal(await page.locator("lux-player").getAttribute("src"), playlist);
+    await page.waitForFunction(() => {
+      const { player, videoElement } = document.querySelector("lux-player");
+      return player.error || (videoElement.videoWidth > 0 && videoElement.currentTime > 0);
+    });
+    const playback = await page.locator("lux-player").evaluate((element) => ({
+      error: element.player.error?.message ?? null,
+      onMediaSource: element.videoElement.currentSrc.startsWith("blob:") && element.canvasElement.hidden,
+    }));
+    assert.deepEqual(playback, { error: null, onMediaSource: true });
+    const endState = () => page.locator("lux-player").evaluate(({ player, videoElement }) => ({
+      ended: player.ended,
+      error: player.error?.message ?? null,
+      time: player.currentTime,
+      duration: player.duration,
+      videoEnded: videoElement.ended,
+      videoTime: videoElement.currentTime,
+    }));
+    await page.waitForFunction(() => {
+      const { player } = document.querySelector("lux-player");
+      return player.ended || player.error;
+    }, undefined, { timeout: 90000 }).catch(async (error) => {
+      throw new Error(`${error.message}\n${JSON.stringify(await endState())}`, { cause: error });
+    });
+    const end = await endState();
+    assert.deepEqual([end.ended, end.videoEnded, end.error], [true, true, null], JSON.stringify(end));
+    assert.ok(Math.abs(end.time - 60) < 0.25, JSON.stringify(end));
   });
 });
 

@@ -686,6 +686,20 @@ test("an effect that asks for a second pass, lacks a theme parameter or does not
   }
 });
 
+test("an active cube sampler beside the image sampler draws the fallback", async () => {
+  await withPage(async (page) => {
+    await startEffect(page);
+    assert.equal(await register(page, swap), "registered");
+    await settledSides(page, swapped, "supported image sampler");
+
+    const fragment = swapFragment
+      .replace("uniform sampler2D image;", "uniform sampler2D image;\nuniform samplerCube extra;")
+      .replace("texture(image, position)", "texture(image, position) + texture(extra, vec3(position, 1.0))");
+    assert.equal(await register(page, { ...swap, fragment }), "registered");
+    await settledSides(page, dimmed, "unsupported cube sampler fallback");
+  });
+});
+
 test("an effect samples the picture after the leading blur only when it asks for it", async () => {
   const middle = [[8, 80], [8, 100]];
   await withPage(async (page) => {
