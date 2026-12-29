@@ -246,8 +246,8 @@ TEST_F(MseLoaderGateTest, NoSegmentRequestStartsWhileStreamingHasEnded) {
   ASSERT_GT(Position(), MediaTime::Zero());
 
   SetStreaming(false);
-  Run(2);
   const std::size_t requests = Requests();
+  Run(2);
   const MediaTime ended_at = Position();
   Run(24);
   EXPECT_EQ(Requests(), requests);

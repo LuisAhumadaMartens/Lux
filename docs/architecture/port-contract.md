@@ -18,7 +18,7 @@ installed header. The layering allowlist now checks the installed and internal d
 internal directory permits only standard headers, Abseil and Penumbra interface headers. Abseil links and
 internal include paths are build-only, never exported to installed consumers.
 
-`penumbra::kApiVersion` is **42**. Version 1 was the player, component and platform-hook contract. Version 2
+`penumbra::kApiVersion` is **45**. Version 1 was the player, component and platform-hook contract. Version 2
 (#84, #73, ADR-0026 and ADR-0027) replaced `ComponentFactory::CreateVideoDecoder` and `CreateAudioDecoder` with
 `GetDecoderCandidates` and `CreateDecoder`, added `PlayerConfig.decoder`, and added the HTTP transport and
 stream-provider interfaces below, whose new pure virtual methods on `Port` are source-incompatible.
@@ -63,9 +63,30 @@ the write of the first marked sample ([frame sampling](#frame-sampling)). The re
 port built on it, and the conformance kit writes a marked sample to every port with a texture output and expects
 `kNone` from then on.
 
-Version 42 (#2443) adds `StreamingChanged`, the `PlayerEvent::detail` alternative with which a port reports that its
-platform has stopped, or started again, asking for media ([loading demand](#loading-demand)). A port without such a
-signal never sends it and needs no code.
+Version 42 (#2238, ADR-0085) adds `CodecId::kPcm` and `CodecId::kAlac`. A `kPcm` sample holds whole frames of interleaved little-endian samples in the format named by `AudioInfo::sample_format`, which is `kU8`, `kS16`, `kS32` or `kF32`; Umbra converts every other stored layout before the sample reaches the port, `codec_config` is empty and the codec string is `pcm-u8`, `pcm-s16`, `pcm-s32` or `pcm-f32`. A `kAlac` stream carries the payload of its `alac` box (four version and flag bytes and the 24-byte `ALACSpecificConfig`) in `codec_config`, and its codec string is `alac`. For `kPcm` the sample format, sample rate and channel count describe the encoded bytes and are part of the decoder configuration: a decoder that cannot follow a `config_change` naming another layout in place answers `kUnimplemented` from `WriteSamples` and is recreated. A port that decodes neither answers `supported = false` from `QueryDecoding`, and the progressive source then leaves the track out with a warning and plays the rest of the file; it decides once, when it opens.
+
+Version 43 (#2362, ADR-0024) adds `SyncSettings::keyframe_skip_lag_ms`, the value of
+`playback.sync.keyframe_skip_lag_ms`. A port that decodes video itself measures the lag of each decoded frame behind
+its clock while playing and, when it exceeds the threshold, discards encoded video samples up to the next keyframe
+while audio and its clock carry on ([keyframe skip](media-clock.md#keyframe-skip)); a lag equal to the threshold
+follows the late-frame policy. The default of 500 ms is the ADR-0024 threshold, and a port rejects a value below 1
+with `kInvalidArgument`. A port that hands samples to a platform renderer leaves catch-up to that renderer and
+ignores the field. The reference player does this for every port built on it.
+
+Version 44 (#2361, ADR-0024) adds `SyncMode`, `SyncFallbackReason`, `SyncSettings::mode`,
+`SyncSettings::resample_max_change_percent`, `SyncStatus`, `PlaybackSnapshot::sync` and, among the reference-player
+components, `DisplayTiming` with `VideoSink::GetDisplayTiming`. Umbra fills the two settings from `playback.sync.mode`
+and `playback.sync.resample_max_change_percent`. A player asked for display resample fits the content frame rate,
+times the playback rate, to the measured refresh rate of its video output and applies one ratio, within the limit, to
+the media clock and the audio converter, while the requested playback rate stays as set. Missing or unstable timing,
+content without a constant frame rate or no cadence within the limit returns it to audio master; the reason is in
+`PlaybackSnapshot::sync` and the port log, and the next eligible timing restores display resample
+([media clock](media-clock.md#display-resample)). The mode defaults to `kAudio` and the timing call reports no timing
+by default, so a port without measured display timing needs no code beyond following the wider structures.
+
+Version 45 (#2443) adds `StreamingChanged`, the `PlayerEvent::detail` alternative with which a port reports that its
+platform changes its media demand ([loading demand](#loading-demand)). Ports send the event when the platform
+provides a demand signal.
 
 ## Common call contract
 
@@ -183,14 +204,14 @@ threads may only call `OnEvent` or read `GetDeliveryStatus`. Do not shut down th
 
 ### Loading demand
 
-A platform that can tell an application to stop buffering, such as `ManagedMediaSource`, reports it with
-`StreamingChanged{streaming}`, carrying the current ticket. A new player starts with demand, and so does every
-generation that `Seek` or `Flush` begins, so a port need not report that. It sends the event only when demand changes.
+Ports that receive platform buffering signals, such as those from `ManagedMediaSource`, report changes with
+`StreamingChanged{streaming}` and the current ticket. Players start with demand at creation and after each `Seek`
+or `Flush`. Ports report only changes within a generation.
 
-While `streaming` is false, Umbra starts no new media or initialisation segment request and demuxes no further from a
-progressive resource. Requests already in flight may finish, and playlists, manifests, segment indexes and keys are
-still fetched. A seek restores demand, so it completes. The port does not grant `NeedsData` while demand has ended,
-so it resumes its grants when demand returns or a new generation starts.
+While demand is paused, Umbra holds new media and initialisation segment requests, including subtitle segments.
+It also holds new progressive demux work. Requests already in flight may finish. Umbra continues to fetch playlists,
+manifests, segment indexes, and keys. The port resumes granting `NeedsData` when demand returns or a new generation
+starts.
 
 ## Presentation states
 
@@ -653,6 +674,7 @@ presentation. Direct players are allowed to return `kUnimplemented` from all com
 | `VideoFrameSource::OnFrameRefused` | Optional, platform vsync thread, `noexcept`. A sink calls it for a frame that it took with `TakeDueFrame` and then could not present. The reference player's source records the frame as dropped (`refused`) for [playback evidence](playback-evidence.md) and otherwise ignores it. The default does nothing, so a source and a sink that do not record need no change, and the contract version stays the same. |
 | `VideoSink::SetVideoInfo` | Optional, defaulted to nothing. Control; the `VideoInfo` of the stream by value, before `Start` and again when a configuration change reaches presentation ([display settings](#display-settings)). The sink uses the frame rate for display rate matching and the sample aspect ratio for its geometry. No return value: a sink that cannot use a value ignores it. Has no effect after `Stop`. |
 | `VideoSink::SetDisplaySettings` | Optional, defaulted to nothing. Control; a `DisplaySettings` by value, before `Start` and at every later change. No return value: the sink reports what it could honour with its display state. Has no effect after `Stop`. |
+| `VideoSink::GetDisplayTiming` | Optional, defaulted to no timing. Control; returns a `DisplayTiming` by value: the measured refresh rate of the display the sink presents on, as a rational, and whether that measurement is stable. A zero rate means no timing. The reference player reads it on every update of a session asked for display resample ([media clock](media-clock.md#display-resample)). A sink reports only measured timing, never a nominal mode rate. |
 | `VideoSink::SetBounds` | Control; value bounds/z-order applied in presentation order, nonnegative extent. Same extent errors as Player; composition policy is D-19/D-23. |
 | `VideoSink::GetFrameSampling` | Optional, defaulted to `kNone`. Control; answered from atomics and never blocks. Whether the picture that the sink presents can be read back for the current load ([frame sampling](#frame-sampling)). The reference player copies it into `PlaybackSnapshot::frame_sampling` unless a stream is protected. |
 | `VideoSink::GetDisplayBox` | Optional, defaulted to a zero box, so the contract version stays the same. Control; answered from atomics and never blocks. The box in pixels that the sink's video is fitted into (the drawable or the bounds of `SetBounds`, not the letterboxed rectangle), or zero by zero while unknown. The reference player copies it into `OutputConditions::display_width` and `display_height`. |
@@ -782,7 +804,8 @@ cannot observe is absent (`std::optional`) or, for `coarse_timing`, flagged, nev
 Transports keep **no retry or policy state**. The one allowed replay is a transparent resend of a request that
 failed on a reused keep-alive connection before any response byte, which is not an attempt. Request filters,
 CMCD, retries, failover and the idle-read timeout stay in Umbra; only the connect timeout, which only the stack
-can observe, travels in the request. Transports follow redirects themselves up to `max_redirects`, refuse an
+can observe, travels in the request. A stack that cannot observe connection setup, as URLSession cannot,
+ignores it, and the idle-read timeout covers it ([ADR-0026](../adr/0026-network-stack-and-http-transport.md)). Transports follow redirects themselves up to `max_redirects`, refuse an
 HTTPS to HTTP redirect unless `allow_https_downgrade` is set, and report the final URL. `RedirectPolicy` defaults
 to 20 redirects, the Fetch Standard's limit and the `network.http.max_redirects` default, and to no downgrade. Native transports store no cookie, credential or response. `include_credentials` is the web opt-in.
 

@@ -37,8 +37,8 @@ platform headers. It is built when
   the video. The presenter owns the `ui` shaders, the pipeline, the vertex buffer and the two atlas textures, as
   [desktop presenters](desktop-presenters.md#the-overlay) describes. A frame that fails validation fails that
   `Present` and draws no overlay. A repository check (`tools/ui/check_literals.py`) rejects any `SDL_gpu` include or
-  `SDL_GPU` type under `antumbra/desktop_ui/`. Caption commands precede the controls in the UI draw list. The
-  developer overlay belongs after the UI.
+  `SDL_GPU` type in the C++ and Objective-C++ sources and headers under `antumbra/desktop_ui/`. Caption commands
+  precede the controls in the UI draw list. The developer overlay belongs after the UI.
 
 ## Draw list
 
@@ -232,11 +232,15 @@ every theme layout:
   gives the progress item its own row above them. Next the clock is dropped, and the controls that still do not fit
   wrap onto further rows in their focus order. The space above and below the band shrinks before a row leaves the
   window.
+- The `centre` region stays in the middle only while it clears the `top` rows above it and the band below it. In a
+  shorter window its controls move to the start of the first `bottom` row that holds buttons, which then wraps as any
+  other row, so play/pause stays at the leading end.
 - The official themes are audited in `theme_audit_test.cc`: every desktop layout, on demand, live and in an ad break,
   in each catalogue locale and in windows from 1920 by 1080 down to 320 by 180 and 360 by 640. Keyboard traversal
   reaches every control, each is drawn inside the window at `target.minimum` or larger, has its catalogue string as
-  its accessible name and shows the focus ring. Every settings entry can be reached, and the dark-scheme ring stands
-  out at least 3:1 from the bar over a black picture. Smaller windows are not covered.
+  its accessible name and shows the focus ring. A one-line English caption covers no control while the controls show.
+  Every settings entry can be reached, and the dark-scheme ring stands out at least 3:1 from the bar over a black
+  picture. Smaller windows are not covered.
 - The error panel is centred in the area above the band. Its icon and text are aligned to the start edge, which is the
   right edge in the mirrored pseudo-locale. The title and message wrap at spaces so that every line, and therefore
   the trailing error code, stays inside the panel at narrow viewports. A single word wider than the panel breaks at a
@@ -577,7 +581,37 @@ above 0.5. These numbers are #98's calibration for Metal and lavapipe, not a pro
 are rendered on macOS with Metal. To update them after an intended change, run the test with
 `LUX_UI_GOLDEN_UPDATE=1` and review the files; a failing run writes the actual image next to the build tree under
 `test/antumbra/desktop_ui/actual/`. Like the video tests, the GPU tests skip when no device exists unless
-`LUX_REQUIRE_GPU=1`.
+`LUX_REQUIRE_GPU=1`. The tests that open a native window skip on macOS unless
+`LUX_TEST_NATIVE_WINDOWS=1`, as the [testing guide](../testing.md#tests-that-open-a-window) explains.
+
+### Official theme matrix
+
+`theme_golden_test.cc`, part of `desktop_ui_golden_test`, renders every theme in `themes/index.json` in the
+`desktop`, `mobile` and `tv` layout classes under the `dark` and `light` schemes, on every presenter backend. Each
+frame uses the embedded compiled theme, its default options and its own settings, applied as the desktop window applies
+them. The goldens are `theme_<theme>_<class>_<scheme>.png`; a missing or left-over file fails
+`ThemeMatrixCoverageTest`.
+
+The state is shared by all frames and kept in `test/fixtures/themes/golden_state.json`, so that other renderers can
+draw the same moment: paused halfway through ten minutes, part of it buffered, with one caption showing. The file also
+gives each layout class its viewport and density. The fake clock drives the UI.
+
+A frame fails when more than 48 pixels differ by more than 24 on any channel, or when the mean channel difference is
+above 0.5. The pixel limit is a count rather than the share used above, because a changed accent colour covers well
+under 0.4 % of a large frame. A change too small to move a channel by more than 24 is not detected. The goldens record
+the official themes as they are and say nothing about legibility. In the `light` frames, the caption text and some
+control text are dark on a dark background;
+[#2094](https://github.com/LuisAhumadaMartens/Lux/issues/2094) and
+[#2465](https://github.com/LuisAhumadaMartens/Lux/issues/2465) track that.
+
+One command rewrites the goldens after an intended change to a theme or to the renderer:
+
+```sh
+cmake --build --preset debug --target update_theme_goldens
+```
+
+Review every changed image before committing it. A failing run writes the rendered frame and a `diff-` image next to
+the build tree, and the CI build job uploads both with its reports.
 
 ### Ad scenarios
 

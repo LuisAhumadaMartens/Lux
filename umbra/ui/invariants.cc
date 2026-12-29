@@ -41,8 +41,14 @@ void CheckModes(const UiState& state, std::vector<std::string>& violations) {
                                   !std::isfinite(*state.track_distance_px))) {
     violations.emplace_back("the track distance is negative or not finite");
   }
-  if (state.media.playhead.rate != EffectiveRate(state)) {
+  if (NominalPlayheadRate(state.media) != EffectiveRate(state)) {
     violations.emplace_back("the playhead rate is not the effective rate");
+  }
+  const double rate = state.media.playhead.rate;
+  if (state.media.catch_up_nominal_rate &&
+      (!std::isgreater(rate, 0.0) ||
+       !std::isless(rate, *state.media.catch_up_nominal_rate))) {
+    violations.emplace_back("the catching-up playhead is not slower");
   }
 }
 

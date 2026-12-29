@@ -288,10 +288,19 @@ One test per addressing scheme runs offline:
 
 The generated presentations are served from a loopback server that answers range requests. The published DASH-IF
 vectors `dashif-testvector-segmentbase`, `dashif-testvector-segmenttemplate-number`,
-`dashif-testvector-segmenttimeline` and `dashif-testvector-multi-period` are played for a window of a few seconds
-by tests of the same name. They stream from the publisher, carry the `network` label and skip with exit 77 unless
+`dashif-testvector-segmenttimeline` and `dashif-testvector-multi-period` play from the start to the natural end
+in tests of the same name. They stream from the publisher, carry the `network` label and skip with exit 77 unless
 `LUX_RUN_REMOTE_DASH_PLAYBACK=1` is set. DASH-IF publishes no `SegmentList` vector in the manifest, so the generated
 presentation is the only `SegmentList` check.
+
+The scheduled or manually dispatched Linux job retains one JUnit result per vector. Each VOD test checks
+continuous timed output at the applicable sinks, rejects seeks, playback errors and lost evidence, and requires
+an `ended` event at the expected duration. The two-period case checks that both sinks present before and after
+the period boundary at 250 seconds.
+
+The CI step plays the four vectors together, which takes about 11 minutes. To do the same locally, pass
+`--parallel 4` to `ctest`. A machine too busy to keep up drops late frames or lets a sink run dry, and either one
+fails the test.
 
 The same scheduled desktop conformance step plays
 `conformance.dash_playback.dashif-livesim2-testpic-2s-multi-period-live` for just over six minutes.
@@ -299,6 +308,10 @@ This stream puts its period boundaries on whole minutes of the presentation time
 and video timestamps to meet within 1 ms at each of at least five shared boundaries. It also rejects playback
 errors, port starvation, `waiting` or `stalled` events after playback starts, and pauses of more than
 500 ms between consecutive outputs at either sink.
+
+Tests driven by `dash_playback.py` keep the evidence log (`log.jsonl`), the player output (`lux-cli.log`) and, for a live
+run, the scenario in `<build>/test/conformance/evidence-runs/dash.<name>/` after playback. The next run of the same test
+replaces them. The scheduled Linux GCC job uploads that directory in its reports artefact.
 
 The windowed `conformance.dash_playback.dashif-livesim2-testpic-2s-stpp` test
 downloads the first three segments of the [DASH-IF subtitle vector](https://livesim.dashif.org/vod/testpic_2s/Manifest_stpp.mpd)
@@ -436,6 +449,21 @@ requires a calibrated measurement at the physical outputs for D-02 acceptance.
 LUX_RUN_REMOTE_DASH_PLAYBACK=1 ctest --preset release -R '[.]quality_switch$' --output-on-failure
 ```
 
+The DASH-IF Number ladder also has an `automatic_switch` case. Its loopback relay streams the published
+MPD and segments unchanged, limits video transfers to 2.35 Mbit/s for segments 6 through 13, and uses
+a 16 Mbit/s limit before and after. The player makes its own decisions with ABR enabled. The test matches
+presented video frames to their renditions and requires the highest rung at startup, the lowest rung
+during the slow phase, and a return to the highest rung after recovery. It checks every video timestamp,
+continuous rendered audio, and playback without waits or starvation after startup. Each sink must deliver
+its first output within 200 ms of entering playback and leave at most 200 ms between outputs.
+
+The scheduled DASH job requires this case to pass and retains the presentation log, player diagnostics,
+and per-request transfer log under `evidence-runs/dash.dashif-testvector-segmenttemplate-number.automatic_switch`.
+
+```sh
+LUX_RUN_REMOTE_DASH_PLAYBACK=1 ctest --preset debug -R '[.]automatic_switch$' --output-on-failure
+```
+
 ## CTest labels
 
 Every entry is registered as the CTest test `conformance.asset.<id>`, labelled
@@ -533,6 +561,15 @@ lux_add_evidence_test(NAME play_through CLIP stamped-h264-aac-mp4
   Use `*` to accept any stamped stream in a segment.
   Where the expectation maps a stream to a rendition, video rendition records in that segment must agree.
   `FRAMES_PER_SEGMENT` gives the number of frames in each segment.
+- `THEME_SEQUENCE` is a comma-separated list of theme identifiers for a `WINDOWED` run: the theme the window
+  starts with, then each theme a [`theme` step](../../docs/architecture/playback-evidence.md#scenario) switches to.
+  The run fails unless the window drew exactly those themes, switched while frames were being presented, kept one
+  port ticket and never sought. After the first switch it also fails on a dropped frame, or on an `emptied`,
+  `loadstart`, `seeking`, `pause`, `ratechange` or `error` event. The `theme_switch` case also requires C1 and C11 and
+  decodes in software so that stamps are readable. Its two-frame allowance applies before the first presented frame.
+  It is registered for optimised single-configuration builds. An unoptimised build spends more than a frame
+  interval loading a theme.
+  Run it with `LUX_RUN_WINDOWED_CONFORMANCE=1 ctest --preset release -R theme_switch`.
 - `DISPLAY_SIZE` passes the headless viewport dimensions to `lux-cli --display-size`.
 - `CLOCK_RATE_MILLIONTHS` gives C13 the expected playback rate for a fixed-rate run. The half-speed and
   double-speed scenarios set the rate before play. C13 checks the running clock reports that rate and measures
@@ -554,6 +591,13 @@ The [switch scenario](scenarios/switch-at-every-boundary-ladder.json) cycles thr
 three qualities of the stamped DASH and separate-audio HLS ladders while each segment plays. The
 `switch_every_segment` tests require C0, C1, C2, C5, C11 and C14. Playback must reach the end with all
 300 frames presented and zero drops. Each stamp must match the expected stream for its 60-frame segment.
+The three cases run once each. When a pull request changes the switch scenario, fixture catalogue,
+fixture generator or playback harness, the Linux desktop job saves the player output, evidence logs
+and checker reports in the `adaptive-switch-evidence` artefact.
+On macOS the evidence harness starts the player with `taskpolicy -a -l 0 -t 0`, the same resource
+policy used for the desktop A/V capture. A background worker can otherwise delay the headless video
+poll while the media clock advances. Frames that miss their presentation window appear as late drops.
+Fixture generation, the loopback server and the checker keep their caller's scheduling policy.
 Both HLS containers use the same scenario and share an AAC audio rendition, so the player can restart
 the video track independently. The separate-audio fMP4 ladder uses Constrained Baseline and High at
 320 by 180 for renditions 0 and 1, and High at 640 by 360 for rendition 2. The 0-to-1 transitions

@@ -56,7 +56,9 @@ concurrency:
 jobs:
   live:
     name: Live origins
-    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
+    if: >-
+      (github.event.action != 'labeled' || github.event.label.name == 'full-ci') &&
+      (github.event_name != 'pull_request' || (github.base_ref == 'main' || contains(github.event.pull_request.labels.*.name, 'full-ci')))
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     env:
@@ -172,6 +174,13 @@ jobs:
           test -n "$lux_cli"
           python3 tools/live_acceptance/live_chunked_dash.py "$lux_cli" \
             "$RUNNER_TEMP/live-acceptance/dash-chunked-early-frames"
+      - name: Check presentation of each chunk in a paced LL-DASH segment
+        if: ${{ !cancelled() && steps.build-cli.outcome == 'success' }}
+        run: |
+          lux_cli=$(find build/debug -type f -name lux-cli -perm -u+x | head -n 1)
+          test -n "$lux_cli"
+          python3 tools/live_acceptance/live_frame_latency.py "$lux_cli" \
+            "$RUNNER_TEMP/live-acceptance/ll-dash-chunks" --protocol ll-dash --check-dash-chunks
       - name: Check that off-target live playback converges on the target latency
         if: ${{ !cancelled() && steps.build-cli.outcome == 'success' }}
         run: |

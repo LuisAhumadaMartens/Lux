@@ -118,9 +118,28 @@ class TaskQueue final {
   uint64_t next_order_ = 0;
 };
 
+struct RateChange {
+  double media_seconds = 0;
+  double rate = 1;
+  double capture_ms = 0;
+};
+
+void WriteRateChanges(std::ostream& output,
+                      std::span<const RateChange> changes) {
+  output << ",\n    \"rate_changes\": [";
+  std::string_view separator;
+  for (const auto& change : changes) {
+    output << separator << R"({"media_seconds": )" << change.media_seconds
+           << R"(, "rate": )" << change.rate << R"(, "capture_ms": )"
+           << change.capture_ms << "}";
+    separator = ", ";
+  }
+  output << "]";
+}
+
 bool WriteCapture(const std::filesystem::path& path,
                   const penumbra::desktop::AvSyncCapture& capture, double rate,
-                  size_t caption_cues) {
+                  size_t caption_cues, std::span<const RateChange> changes) {
   const auto video = capture.Video();
   const auto audio = capture.Audio();
   const auto timing = capture.PresenterTiming();
@@ -154,7 +173,11 @@ bool WriteCapture(const std::filesystem::path& path,
     "presenter_cost_p95_ms": )"
          << timing.present_cost_p95_ms << R"(,
     "presenter_cost_max_ms": )"
-         << timing.present_cost_max_ms << R"(
+         << timing.present_cost_max_ms;
+  if (!changes.empty()) {
+    WriteRateChanges(output, changes);
+  }
+  output << R"(
   },
   "calibration": {"offset_ms": 0.0, "uncertainty_ms": 1.0},
   "frames": [
@@ -179,7 +202,13 @@ bool WriteCapture(const std::filesystem::path& path,
     const auto& window = audio[index];
     output << R"(      {"sample_position": )" << window.sample_position
            << R"(, "capture_ms": )" << window.capture_ms << R"(, "level": )"
-           << window.level << "}" << (index + 1 == audio.size() ? "\n" : ",\n");
+           << window.level;
+    if (!changes.empty()) {
+      output << R"(, "frame_count": )" << window.frame_count
+             << R"(, "probe_level": )" << window.probe_level
+             << R"(, "probe_max_step": )" << window.probe_max_step;
+    }
+    output << "}" << (index + 1 == audio.size() ? "\n" : ",\n");
   }
   output << R"(    ]
   }
@@ -190,15 +219,39 @@ bool WriteCapture(const std::filesystem::path& path,
 
 struct CaptureArguments {
   bool require_gpu = false;
+  std::optional<int32_t> output_sample_rate;
   double rate = 1.0;
+  std::vector<RateChange> rate_changes;
   int32_t timeout_seconds = 30;
   const char* captions = nullptr;
   const char* clip = nullptr;
   const char* output = nullptr;
 };
 
-std::optional<CaptureArguments> ParseArguments(std::span<char*> arguments) {
-  CaptureArguments result;
+bool AppendRateChange(std::vector<RateChange>& changes, std::string_view media,
+                      std::string_view rate) {
+  RateChange change;
+  if (!ParsePlaybackRate(media, change.media_seconds) ||
+      !ParsePlaybackRate(rate, change.rate) ||
+      (!changes.empty() &&
+       changes.back().media_seconds >= change.media_seconds)) {
+    std::cerr << "rate changes require increasing positive media times and "
+                 "positive rates\n";
+    return false;
+  }
+  changes.push_back(change);
+  return true;
+}
+
+bool ParseTimeout(std::string_view value, int32_t& timeout_seconds) {
+  return !value.empty() &&
+         value.find_first_not_of("0123456789") == std::string_view::npos &&
+         absl::SimpleAtoi(value, &timeout_seconds) && timeout_seconds >= 1 &&
+         timeout_seconds <= kMaxTimeout;
+}
+
+std::optional<size_t> ReadCaptureOptions(std::span<char*> arguments,
+                                         CaptureArguments& result) {
   size_t index = 1;
   bool rate_seen = false;
   bool timeout_seen = false;
@@ -206,6 +259,10 @@ std::optional<CaptureArguments> ParseArguments(std::span<char*> arguments) {
     const std::string_view argument(arguments[index]);
     if (argument == "--require-gpu" && !result.require_gpu) {
       result.require_gpu = true;
+      ++index;
+    } else if (argument == "--output-48khz" &&
+               !result.output_sample_rate.has_value()) {
+      result.output_sample_rate = 48000;
       ++index;
     } else if (argument == "--rate" && !rate_seen &&
                index + 1 < arguments.size()) {
@@ -216,18 +273,19 @@ std::optional<CaptureArguments> ParseArguments(std::span<char*> arguments) {
       }
       rate_seen = true;
       index += 2;
+    } else if (argument == "--rate-change" && index + 2 < arguments.size()) {
+      if (!AppendRateChange(result.rate_changes, arguments[index + 1],
+                            arguments[index + 2])) {
+        return std::nullopt;
+      }
+      index += 3;
     } else if (argument == "--captions" && result.captions == nullptr &&
                index + 1 < arguments.size()) {
       result.captions = arguments[index + 1];
       index += 2;
     } else if (argument == "--timeout" && !timeout_seen &&
                index + 1 < arguments.size()) {
-      const std::string_view value(arguments[index + 1]);
-      const bool digits_only =
-          !value.empty() &&
-          value.find_first_not_of("0123456789") == std::string_view::npos;
-      if (!digits_only || !absl::SimpleAtoi(value, &result.timeout_seconds) ||
-          result.timeout_seconds < 1 || result.timeout_seconds > kMaxTimeout) {
+      if (!ParseTimeout(arguments[index + 1], result.timeout_seconds)) {
         std::cerr << "invalid timeout\n";
         return std::nullopt;
       }
@@ -237,16 +295,69 @@ std::optional<CaptureArguments> ParseArguments(std::span<char*> arguments) {
       break;
     }
   }
-  if (arguments.size() - index != 2 ||
-      std::string_view(arguments[index]).starts_with("--")) {
-    std::cerr << "usage: av_sync_capture_runner [--require-gpu] [--rate "
-                 "<rate>] [--timeout <seconds>] [--captions <file.vtt>] <clip> "
-                 "<capture.json>\n";
+  return index;
+}
+
+std::optional<CaptureArguments> ParseArguments(std::span<char*> arguments) {
+  CaptureArguments result;
+  const auto index = ReadCaptureOptions(arguments, result);
+  if (!index.has_value()) {
     return std::nullopt;
   }
-  result.clip = arguments[index];
-  result.output = arguments[index + 1];
+  if (arguments.size() - *index != 2 ||
+      std::string_view(arguments[*index]).starts_with("--")) {
+    std::cerr
+        << "usage: av_sync_capture_runner [--require-gpu] [--rate "
+           "<rate>] [--timeout <seconds>] [--captions <file.vtt>] "
+           "[--output-48khz] [--rate-change <media-seconds> <rate>] <clip> "
+           "<capture.json>\n";
+    return std::nullopt;
+  }
+  result.clip = arguments[*index];
+  result.output = arguments[*index + 1];
   return result;
+}
+
+bool ApplyDueRateChange(umbra::player::Player& player,
+                        const penumbra::desktop::AvSyncCapture& capture,
+                        std::span<RateChange>& pending) {
+  if (pending.empty() ||
+      player.current_time() < pending.front().media_seconds) {
+    return true;
+  }
+  auto& change = pending.front();
+  if (!player.set_playback_rate(change.rate) ||
+      player.playback_rate() != change.rate) {
+    std::cerr << "player rejected scheduled playback rate\n";
+    return false;
+  }
+  change.capture_ms = capture.CaptureTimeMilliseconds();
+  pending = pending.subspan(1);
+  return true;
+}
+
+bool PlayAndCapture(umbra::player::Player& player, TaskQueue& tasks,
+                    const penumbra::desktop::AvSyncCapture& capture,
+                    std::span<RateChange> pending,
+                    std::chrono::seconds timeout) {
+  player.Play([](const umbra::player::PlayResult&) {});
+  const auto deadline = std::chrono::steady_clock::now() + timeout;
+  while (!player.ended() && !player.error().has_value() &&
+         std::chrono::steady_clock::now() < deadline) {
+    while (std::chrono::steady_clock::now() < deadline && tasks.RunReady()) {
+    }
+    player.DispatchEvents();
+    if (!ApplyDueRateChange(player, capture, pending)) {
+      return false;
+    }
+    tasks.Wait();
+  }
+  player.DispatchEvents();
+  if (player.ended() && !pending.empty()) {
+    std::cerr << "playback ended before all scheduled rate changes\n";
+    return false;
+  }
+  return true;
 }
 
 std::optional<std::shared_ptr<lux::tools::CaptionOverlay>> LoadCaptions(
@@ -269,7 +380,7 @@ std::optional<std::shared_ptr<lux::tools::CaptionOverlay>> LoadCaptions(
 }
 
 int RunCapture(int argc, char** argv) {
-  const auto arguments =
+  auto arguments =
       ParseArguments(std::span<char*>(argv, static_cast<size_t>(argc)));
   if (!arguments.has_value()) {
     return 2;
@@ -287,11 +398,12 @@ int RunCapture(int argc, char** argv) {
   options.runs_on_sequence = [main_thread] {
     return std::this_thread::get_id() == main_thread;
   };
-  auto capture =
-      std::make_shared<penumbra::desktop::AvSyncCapture>(arguments->rate);
+  auto capture = std::make_shared<penumbra::desktop::AvSyncCapture>(
+      arguments->rate, !arguments->rate_changes.empty());
   penumbra::desktop::DesktopPortOptions port_options;
   port_options.headless = true;
   port_options.av_sync_capture = capture;
+  port_options.av_sync_output_sample_rate = arguments->output_sample_rate;
   size_t caption_cues = 0;
   if (arguments->captions != nullptr) {
     auto overlay = LoadCaptions(arguments->captions, capture, arguments->rate);
@@ -319,20 +431,10 @@ int RunCapture(int argc, char** argv) {
     std::cerr << "player rejected playback rate\n";
     return 1;
   }
-  player->Play([](const umbra::player::PlayResult&) {});
-  const auto deadline = std::chrono::steady_clock::now() +
-                        std::chrono::seconds(arguments->timeout_seconds);
-  while (!player->ended() && !player->error().has_value() &&
-         std::chrono::steady_clock::now() < deadline) {
-    while (std::chrono::steady_clock::now() < deadline) {
-      if (!tasks.RunReady()) {
-        break;
-      }
-    }
-    player->DispatchEvents();
-    tasks.Wait();
+  if (!PlayAndCapture(*player, tasks, *capture, arguments->rate_changes,
+                      std::chrono::seconds(arguments->timeout_seconds))) {
+    return 1;
   }
-  player->DispatchEvents();
   if (player->error().has_value()) {
     const std::string capture_failure = capture->Failure();
     if (!capture_failure.empty()) {
@@ -356,7 +458,8 @@ int RunCapture(int argc, char** argv) {
     return 1;
   }
   player.reset();
-  if (!WriteCapture(capture_path, *capture, arguments->rate, caption_cues)) {
+  if (!WriteCapture(capture_path, *capture, arguments->rate, caption_cues,
+                    arguments->rate_changes)) {
     std::cerr << "capture did not contain video and audio observations\n";
     return 1;
   }

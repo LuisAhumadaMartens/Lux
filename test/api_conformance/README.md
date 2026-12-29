@@ -23,6 +23,7 @@ against a local file on the headless desktop port.
 | `ad_timelines/*.timeline` | Break layouts as data, with the break table and the content time after a seek that every platform reports for them (#248). |
 | `ad_timeline_fixture.h`, `ad_timeline_fixture.cc`, `ad_timeline_fixture.mjs` | The timeline parser in C++ and in JavaScript. |
 | `ad_timeline_conformance_test.cc` | `AdTimelineConformance`: replays every timeline on the C++ player. |
+| `live_timeline_conformance_test.cc` | Runs the same sliding window and seek-to-live assertions for HLS and DASH against the public player with scripted HTTP responses and virtual time. |
 
 `umbra_api_conformance` (alias `lux_test::api_conformance`) is the reusable library: the trace format, the comparator
 and the harness. The SDK suites (#153, #191, #209) read the same `traces/` files and the same `wpt-index.md`, and drive
@@ -153,11 +154,21 @@ events, and a suite leaves them out. A suite that reads the C ABI's entry queue 
 in the sequence. An SDK whose `play()` is an asynchronous result of the language compares the events and the play
 results of each step separately, for the reason given for EME promises above.
 
-Two suites exist. `lux_conformance_driver_test` replays every trace through the bare C ABI on every pull request, and
+`lux_conformance_driver_test` replays every trace through the bare C ABI on every pull request and
 tests the driver itself. The Swift wrapper's `testSharedEventTracesReplayThroughTheSwiftAPI` replays them on the iOS
 and tvOS simulators. The Swift cases are generated into `EventTraceCases.swift`, because the Apple test run has no
 checkout to read the files from: after changing a trace, run `python3 tools/apple/event_trace_cases.py`, and the
 `swift_event_trace_cases` test fails until you do.
+
+The web SDK suite discovers the same trace files at test time. It runs through `LuxPlayer` under Node.js
+and in the Playwright browsers and Android Chrome in Web MSE conformance. A single-threaded test
+module, `lux_web_conformance_bindings`, links the driver. Use the `wasm-release` preset for a local Node.js replay.
+
+```sh
+cmake --preset wasm-release
+cmake --build --preset wasm-release --target lux_web_conformance_bindings lux_web_bindings
+ctest --preset wasm-release -R '^web_api_conformance_wasm_test$'
+```
 
 ## Ad timelines
 

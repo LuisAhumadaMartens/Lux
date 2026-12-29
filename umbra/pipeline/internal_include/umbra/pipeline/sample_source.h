@@ -25,7 +25,7 @@
 
 namespace umbra::pipeline {
 
-enum class SeekMode : uint8_t { kAccurate, kFast };
+enum class SeekMode : uint8_t { kAccurate, kFast, kLiveRecovery };
 
 enum class FastSeekSnap : uint8_t { kPrevious, kNearest };
 
@@ -112,6 +112,15 @@ class SampleSink {
   StartupAdaptationLimits() {
     return std::nullopt;
   }
+  [[nodiscard]] virtual std::optional<std::int64_t> EffectiveForwardGoalMs() {
+    return std::nullopt;
+  }
+
+  [[nodiscard]] virtual std::optional<std::uint64_t> EffectiveByteBudget(
+      penumbra::StreamType type) {
+    static_cast<void>(type);
+    return std::nullopt;
+  }
   virtual void OnOpened(SourceDescription description) = 0;
   virtual void OnOpenFailed(base::ErrorDetail detail) = 0;
   virtual void OnTracksChanged(
@@ -168,6 +177,13 @@ class SampleSource {
   [[nodiscard]] virtual SeekPoint ResolveSeek(penumbra::MediaTime position,
                                               SeekMode mode,
                                               FastSeekSnap snap) const = 0;
+  [[nodiscard]] virtual std::optional<penumbra::MediaTime> LiveResyncPoint(
+      penumbra::MediaTime position,
+      penumbra::MediaTime latest_key_frame) const {
+    static_cast<void>(position);
+    static_cast<void>(latest_key_frame);
+    return std::nullopt;
+  }
   [[nodiscard]] virtual bool ScansForAccessPoints() const { return false; }
   [[nodiscard]] virtual bool ResolveSeekByScanning(
       penumbra::MediaTime position, FastSeekSnap snap,
@@ -202,6 +218,7 @@ class SampleSource {
     static_cast<void>(height);
     return VideoReplacement::kUnavailable;
   }
+  virtual void OnOutputConditionsChanged() {}
   [[nodiscard]] virtual std::string SelectedAudioTrackId() const { return {}; }
   [[nodiscard]] virtual std::string SelectedVideoTrackId() const { return {}; }
   [[nodiscard]] virtual std::optional<penumbra::TransportStatistics>

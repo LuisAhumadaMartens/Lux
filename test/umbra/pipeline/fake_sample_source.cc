@@ -275,6 +275,10 @@ VideoReplacement FakeSampleSource::VideoReplacementBelow(int32_t height) {
                                           : control_->video_replacement;
 }
 
+void FakeSampleSource::OnOutputConditionsChanged() {
+  ++control_->output_condition_changes;
+}
+
 std::string FakeSampleSource::SelectedAudioTrackId() const {
   const auto selected = std::ranges::find_if(
       control_->description.audio_tracks,

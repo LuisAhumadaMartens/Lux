@@ -769,6 +769,11 @@ QueueTotals TotalsOf(const Stream& stream) {
   return totals;
 }
 
+bool FitsMediaByteBudget(uint64_t budget, uint64_t queued, uint64_t estimate) {
+  return budget > 0 &&
+         (queued == 0 || (queued <= budget && estimate <= budget - queued));
+}
+
 }
 
 class SegmentFetcher::Impl : public std::enable_shared_from_this<Impl> {
@@ -804,7 +809,8 @@ class SegmentFetcher::Impl : public std::enable_shared_from_this<Impl> {
   void SetMediaLoading(bool enabled);
   [[nodiscard]] bool AwaitsDemand(const Item& item) const {
     return !media_loading_ &&
-           (item.kind == ItemKind::kInit || item.kind == ItemKind::kMedia);
+           (item.kind == ItemKind::kInit || item.kind == ItemKind::kMedia ||
+            item.held_index.has_value());
   }
   void Retry(StreamKind kind);
   void AddScheduleHold();
@@ -1731,7 +1737,7 @@ SegmentFetcher::Impl::PartStep SegmentFetcher::Impl::PlanPart(
     unit.byte_range = part.byte_range;
     unit.key_index = part.key_index;
     const uint64_t estimate = EstimateBytes(*stream.selection.track, unit);
-    if (totals.bytes > 0 && totals.bytes + estimate > window.byte_budget) {
+    if (!FitsMediaByteBudget(window.byte_budget, totals.bytes, estimate)) {
       return PartStep::kBlocked;
     }
     const absl::Status queued = QueueMedia(stream, index, unit, estimate);
@@ -1754,6 +1760,9 @@ SegmentFetcher::Impl::PartStep SegmentFetcher::Impl::PlanPart(
   if (cursor.hint.has_value() || !config_.hls_preload_hints ||
       !view.hint.has_value() || stream.frontier >= window.prefetch_until) {
     return PartStep::kWait;
+  }
+  if (window.byte_budget == 0) {
+    return PartStep::kBlocked;
   }
   const manifest::HlsPreloadHint& hint = *view.hint;
   const std::int64_t start = hint.byte_range_start.value_or(0);
@@ -1896,7 +1905,7 @@ SegmentFetcher::Impl::PartStep SegmentFetcher::Impl::PlanSegment(
     return PartStep::kProgress;
   }
   const uint64_t estimate = EstimateBytes(*stream.selection.track, segment);
-  if (totals.bytes > 0 && totals.bytes + estimate > window.byte_budget) {
+  if (!FitsMediaByteBudget(window.byte_budget, totals.bytes, estimate)) {
     return PartStep::kBlocked;
   }
   const absl::Status queued = QueueMedia(stream, index, segment, estimate);
@@ -2147,7 +2156,8 @@ SegmentFetcher::Impl::CollectCandidates() const {
     const LoadWindow window = deps_.policy->WindowFor(kind);
     for (size_t i = 0; i < stream.queue.size(); ++i) {
       const Item& item = stream.queue.at(i);
-      if (item.state != ItemState::kQueued || AwaitsDemand(item)) {
+      if (item.state != ItemState::kQueued || AwaitsDemand(item) ||
+          (item.kind == ItemKind::kMedia && window.byte_budget == 0)) {
         continue;
       }
       Candidate candidate;

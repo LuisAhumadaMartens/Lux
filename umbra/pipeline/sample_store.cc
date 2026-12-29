@@ -3,8 +3,10 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <utility>
 #include <variant>
@@ -612,6 +614,49 @@ std::optional<SampleStore::AccessPoints> SampleStore::VideoAccessPointsAround(
     return std::nullopt;
   }
   return points;
+}
+
+std::optional<penumbra::MediaTime> SampleStore::VideoAccessPointInRange(
+    penumbra::MediaTime earliest, penumbra::MediaTime latest,
+    AccessPointOrder order) const {
+  if (earliest.is_unknown() || !Covers(latest)) {
+    return std::nullopt;
+  }
+  const auto covers_target = [latest](const Track& track) {
+    return !track.replacing &&
+           ((track.ended && latest == track.buffered_end) ||
+            std::ranges::any_of(track.entries, [latest](const Entry& entry) {
+              return entry.start.is_finite() && entry.start <= latest &&
+                     (entry.start == latest ||
+                      (entry.end.is_finite() && latest < entry.end));
+            }));
+  };
+  if (!std::ranges::all_of(tracks_, covers_target)) {
+    return std::nullopt;
+  }
+  const auto video =
+      std::ranges::find(tracks_, penumbra::StreamType::kVideo, &Track::type);
+  if (video == tracks_.end()) {
+    return std::nullopt;
+  }
+  const auto find = [&](const auto& entries, auto precedes) {
+    std::optional<penumbra::MediaTime> best;
+    for (const Entry& entry : entries) {
+      const auto time = AccessPointTime(entry.sample);
+      if (time.has_value() && *time >= earliest && *time <= latest &&
+          (!best.has_value() || precedes(*time, *best)) && Covers(*time) &&
+          std::ranges::all_of(tracks_, [&time](const Track& track) {
+            return RestartIndex(track, *time).has_value();
+          })) {
+        best = time;
+      }
+    }
+    return best;
+  };
+  return order == AccessPointOrder::kEarliest
+             ? find(video->entries, std::ranges::less{})
+             : find(video->entries | std::views::reverse,
+                    std::ranges::greater{});
 }
 
 std::shared_ptr<const penumbra::StreamInfo> SampleStore::NextConfiguration(

@@ -12,7 +12,7 @@ def needs_for(run, results):
 RAN = {"gate": "success", "simulator-matrix": "success",
        "apple-xcframework": "success", "simulator": "success",
        "port-tests": "success"}
-SKIPPED = {"gate": "success", "simulator-matrix": "success",
+SKIPPED = {"gate": "success", "simulator-matrix": "skipped",
            "apple-xcframework": "skipped", "simulator": "skipped",
            "port-tests": "skipped"}
 

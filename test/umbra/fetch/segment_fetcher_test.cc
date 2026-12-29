@@ -619,7 +619,7 @@ TEST(SegmentFetcherTest, HlsTrailingGapsReachEndWithoutRequests) {
   EXPECT_EQ(fixture.sink->Count(Event::Kind::kEnd), 1U);
 }
 
-TEST(SegmentFetcherTest, AllGapHlsPlaylistReachesEndWithoutRequests) {
+TEST(SegmentFetcherTest, AllGapHlsPlaylistReachesEndWithFullByteBudget) {
   const auto playlist = manifest::ParseHlsPlaylist(
       "#EXTM3U\n#EXT-X-TARGETDURATION:4\n"
       "#EXT-X-GAP\n#EXTINF:4,\nhttps://cdn.test/gap.ts\n"
@@ -630,6 +630,7 @@ TEST(SegmentFetcherTest, AllGapHlsPlaylistReachesEndWithoutRequests) {
   ASSERT_TRUE(index.is_resolved());
   Fixture fixture;
   fixture.policy->Set(Seconds(0), Seconds(0));
+  fixture.policy->windows[0].byte_budget = 0;
   fixture.Create();
   fixture.Select(StreamKind::kVideo,
                  MakeTrack("v1", StreamKind::kVideo, index.SharedIndex()));
@@ -2760,6 +2761,26 @@ TEST(SegmentFetcherTest, ByteBudgetLimitsTheQueue) {
               ElementsAre(0, 1, 2, 3, 4));
 }
 
+TEST(SegmentFetcherTest, AFullByteBudgetHoldsAlreadyPlannedMedia) {
+  Fixture fixture;
+  fixture.Create();
+  fixture.Select(StreamKind::kVideo,
+                 MakeTrack("v1", StreamKind::kVideo,
+                           MakeIndex(IndexOptions().Count(2).NoInit())));
+  ASSERT_THAT(fixture.Log(), SizeIs(1));
+
+  fixture.policy->windows[0].byte_budget = 0;
+  fixture.Settle();
+  EXPECT_THAT(fixture.Log(), SizeIs(1));
+  EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo), ElementsAre(0));
+
+  fixture.policy->windows[0].byte_budget = 1;
+  fixture.Run([&] { fixture.fetcher->OnBufferChanged(); });
+  fixture.Settle();
+  EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo),
+              ElementsAre(0, 1));
+}
+
 TEST(SegmentFetcherTest, PrefetchBecomesMediaWhenDemandGrows) {
   Fixture fixture;
   FetchConfig config;
@@ -3604,6 +3625,24 @@ TEST(SegmentFetcherTest, FetchesAFarInitializationBeforeResolvingTheIndex) {
       fixture.transport->Requests(), [](const auto& request) {
         return request.request_class == penumbra::RequestClass::kInit;
       }));
+}
+
+TEST(SegmentFetcherTest, HoldsSplitIndexInitializationWhileLoadingIsOff) {
+  Fixture fixture;
+  SelectSplitIndex(fixture);
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(false); });
+  Step(fixture, RangeScript(3, 8));
+  EXPECT_THAT(fixture.transport->Requests(), SizeIs(1));
+  EXPECT_TRUE(fixture.resolver->urls.empty());
+
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(true); });
+  const auto requests = fixture.transport->Requests();
+  ASSERT_THAT(requests, SizeIs(2));
+  ASSERT_TRUE(requests[1].range.has_value());
+  EXPECT_EQ(requests[1].range->offset, 0);
+  EXPECT_EQ(requests[1].range->length, 8);
+  Step(fixture, BodyScript());
+  EXPECT_THAT(fixture.resolver->urls, ElementsAre(kSplitUrl));
 }
 
 TEST(SegmentFetcherTest, FailsTheStreamWhenTheIndexInitializationFails) {

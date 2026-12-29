@@ -172,7 +172,8 @@ include("${PROJECT_SOURCE_DIR}/cmake/LuxShaderBlobs.cmake")
 set(_sample_effect_source "${CMAKE_CURRENT_BINARY_DIR}/sample_effect_blobs.cc")
 lux_generate_shader_blobs("${_sample_effect_source}"
   "${PROJECT_SOURCE_DIR}/penumbra/desktop/video/shaders/generated"
-  sample_effect.frag:SampleEffectFragmentShader)
+  sample_effect.frag:SampleEffectFragmentShader
+  video_effect_coordinates.frag:VideoEffectCoordinatesFragmentShader)
 
 add_executable(penumbra_desktop_golden_test
   ambient_effect_golden_test.cc
@@ -342,6 +343,7 @@ if(APPLE)
   lux_target_options(penumbra_desktop_videotoolbox_session_observer)
 
   add_executable(penumbra_desktop_videotoolbox_test
+    sdl_gpu_interop_probe_test.cc
     videotoolbox_decoder_test.cc
     videotoolbox_window_test.cc
     "${PROJECT_SOURCE_DIR}/test/umbra/demux/mp4_builder.cc"
@@ -357,7 +359,7 @@ if(APPLE)
     penumbra_desktop_decode_testing umbra::demux GTest::gmock GTest::gtest_main
     penumbra_desktop_videotoolbox_session_observer
     "-framework CoreFoundation" "-framework CoreVideo" "-framework CoreMedia"
-    "-framework VideoToolbox")
+    "-framework IOSurface" "-framework VideoToolbox")
   lux_target_options(penumbra_desktop_videotoolbox_test)
   gtest_discover_tests(penumbra_desktop_videotoolbox_test
     TEST_PREFIX "penumbra_desktop_videotoolbox_test."

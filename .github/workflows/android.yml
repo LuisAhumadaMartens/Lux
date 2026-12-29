@@ -81,7 +81,8 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     outputs:
-      run: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') || steps.classify.outputs.android == 'true' }}
+      run: ${{ github.event_name != 'pull_request' || (github.base_ref == 'main' || contains(github.event.pull_request.labels.*.name, 'full-ci')) || steps.classify.outputs.android == 'true' }}
+      emulator: ${{ github.event_name != 'pull_request' }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -523,7 +524,7 @@ jobs:
   android-emulator:
     name: Emulator ${{ matrix.name }}
     needs: [gate, android-test-build]
-    if: needs.gate.outputs.run == 'true'
+    if: needs.gate.outputs.run == 'true' && needs.gate.outputs.emulator == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     strategy:
@@ -613,12 +614,28 @@ jobs:
             --report-directory reports/native
 
       - name: Run the instrumented tests
+        id: core-tests
         if: "!cancelled() && steps.page-size.outcome == 'success'"
         run: |
           python3 tools/android/emulator_tests.py instrumented \
             --apk inputs/lux-core-debug-androidTest.apk \
             --runner cat.lux.core.test/androidx.test.runner.AndroidJUnitRunner \
             --report-directory reports/instrumented
+
+      - name: Report cached capability query latency
+        if: "!cancelled() && steps.core-tests.outcome == 'success'"
+        shell: bash
+        run: |
+          mean_nanos="$(
+            adb logcat -d -v raw 'LuxCapability:I' '*:S' |
+              sed -n 's/^cached query mean \([0-9][0-9]*\) ns$/\1/p' |
+              tail -n 1
+          )"
+          if [[ -z "$mean_nanos" ]]; then
+            echo "The cached capability query test did not log a latency." >&2
+            exit 1
+          fi
+          printf 'Cached capability query mean: %s ns\n' "$mean_nanos" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Run the media session instrumented tests
         if: "!cancelled() && steps.page-size.outcome == 'success'"

@@ -89,6 +89,28 @@ APIs:
 - audio, across codecs, channel counts and sample rates, against `isFormatSupported`;
 - HDR streams, display modes, HDR types and audio outputs against `Display` and `AudioManager`.
 
-Sizes are rounded up to the decoder's alignment on both sides. `LuxCapabilityProbeTest` checks the decoder list and the
-device identity, simulates an output change and fails if the mean cached query, including the JNI call, takes 1 ms or
-more. Both run on emulators only; agreement on reference devices is not yet measured.
+Both paths round sizes up to the decoder's alignment. `LuxCapabilityProbeTest` checks the decoder list and device
+identity and simulates an output change. It times 1,000 cached queries through the Java Native Interface (JNI) and
+fails if the mean reaches the provisional limit of 1 ms. Each emulator job writes the mean in nanoseconds to its
+summary.
+
+All eight tests passed on each of the six emulator configurations in the
+[Android packages run at `4e4f1944`](https://github.com/LuisAhumadaMartens/Lux/actions/runs/52268806762).
+Agreement and timings on physical reference devices still need measurement.
+
+### Run on a reference device
+
+On a host set up for [Android packaging](android-packaging.md), build the core test package for the device's
+architecture. For an arm64 phone or TV, run the following from `antumbra/android`.
+
+```sh
+./gradlew -Plux.abis=arm64-v8a :core:assembleDebugAndroidTest
+adb -s SERIAL install -t -r core/build/outputs/apk/androidTest/debug/lux-core-debug-androidTest.apk
+adb -s SERIAL shell am instrument -w -e class \
+  cat.lux.port.LuxCapabilityAgreementTest,cat.lux.port.LuxCapabilityProbeTest \
+  cat.lux.core.test/androidx.test.runner.AndroidJUnitRunner
+adb -s SERIAL logcat -d -v raw 'LuxCapability:I' '*:S'
+```
+
+Replace `SERIAL` with the reference device's serial from `adb devices`. Record the eight test results, device model,
+Android version, build revision and the most recent cached query mean.

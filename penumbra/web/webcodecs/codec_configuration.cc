@@ -18,6 +18,7 @@
 #include "absl/strings/ascii.h"
 #include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
+#include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/web/webcodecs/frame_output.h"
 
@@ -159,13 +160,22 @@ std::optional<std::string> PcmString(const StreamInfo& info) {
   if (audio == nullptr) {
     return std::nullopt;
   }
+  if (info.codec == CodecId::kPcm &&
+      (!info.codec_config.empty() || audio->sample_rate <= 0 ||
+       audio->channel_count <= 0 ||
+       std::cmp_greater(audio->channel_count,
+                        DecodedAudioBuffer::kMaxPlanes))) {
+    return std::nullopt;
+  }
   constexpr std::array<std::string_view, 5> kNames = {
       "pcm-u8", "pcm-s16", "pcm-s24", "pcm-s32", "pcm-f32"};
-  if (std::ranges::find(kNames, info.codec_string) != kNames.end()) {
-    return info.codec_string;
-  }
-  if (info.codec_string != "pcm") {
-    return std::nullopt;
+  if (info.codec != CodecId::kPcm) {
+    if (std::ranges::find(kNames, info.codec_string) != kNames.end()) {
+      return info.codec_string;
+    }
+    if (info.codec_string != "pcm") {
+      return std::nullopt;
+    }
   }
   switch (audio->sample_format) {
     case SampleFormat::kU8:
@@ -324,11 +334,13 @@ std::optional<std::string> WebCodecsCodecString(const StreamInfo& info) {
       return "vorbis";
     case CodecId::kFlac:
       return "flac";
+    case CodecId::kPcm:
     case CodecId::kUnknown:
       return PcmString(info);
     case CodecId::kAc3:
     case CodecId::kEac3:
     case CodecId::kTheora:
+    case CodecId::kAlac:
       return std::nullopt;
   }
   return std::nullopt;

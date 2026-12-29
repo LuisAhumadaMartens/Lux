@@ -477,6 +477,76 @@ class FirstFrameAfterSeekTest(unittest.TestCase):
         outcome = self.check(lines, video={"frames": 300})
         self.assertEqual(outcome.status, evidence.PASSED)
 
+    def paused_seeks(self, first, second, seeked=True):
+        lines = [seek(2000, 2, 5_000_000), event(2000, "seeking", 5_000_000),
+                 presented(2010, 2, first)]
+        if seeked:
+            lines.append(event(2020, "seeked", 5_000_000))
+        return lines + [
+            seek(3000, 3, 6_000_000), event(3000, "seeking", 6_000_000),
+            presented(3010, 3, second), event(3020, "seeked", 6_000_000)]
+
+    def test_the_target_painted_only_before_seeked_presents(self):
+        outcome = self.check(self.paused_seeks(150, 180),
+                             video={"frames": 300},
+                             allow={"replaced_seeks": 0})
+        self.assertEqual(outcome.status, evidence.PASSED)
+        self.assertEqual(outcome.message,
+                         "2 of 2 seeks presented the frame that they should")
+
+    def test_a_refused_target_before_seeked_does_not_present(self):
+        lines = self.paused_seeks(150, 180)
+        lines.insert(3, dropped(2011, 2, 150, "refused"))
+        outcome = self.check(lines, video={"frames": 300},
+                             allow={"replaced_seeks": 0})
+        self.assertEqual(outcome.status, evidence.FAILED)
+        self.assertIn("1 of 2 seeks were replaced", outcome.message)
+
+    def test_a_wrong_frame_painted_only_before_seeked_does_not_present(self):
+        outcome = self.check(self.paused_seeks(150, 179),
+                             video={"frames": 300},
+                             allow={"replaced_seeks": 0})
+        self.assertEqual(outcome.status, evidence.FAILED)
+        self.assertIn("the last seek, of ticket 3, presented no frame",
+                      outcome.message)
+        outcome = self.check(self.paused_seeks(149, 180),
+                             video={"frames": 300},
+                             allow={"replaced_seeks": 0})
+        self.assertEqual(outcome.status, evidence.FAILED)
+        self.assertIn("1 of 2 seeks were replaced", outcome.message)
+
+    def test_frames_painted_before_seeked_are_all_checked(self):
+        lines = self.paused_seeks(150, 180)
+        lines.insert(3, presented(2015, 2, 120))
+        outcome = self.check(lines, video={"frames": 300},
+                             allow={"replaced_seeks": 0})
+        self.assertEqual(outcome.status, evidence.FAILED)
+        self.assertIn("frame 120 was presented", outcome.message)
+
+    def test_a_seek_without_seeked_is_replaced_though_it_painted(self):
+        outcome = self.check(self.paused_seeks(150, 180, seeked=False),
+                             video={"frames": 300},
+                             allow={"replaced_seeks": 0})
+        self.assertEqual(outcome.status, evidence.FAILED)
+        self.assertIn("1 of 2 seeks were replaced", outcome.message)
+
+    def test_a_platform_count_cannot_supply_an_unseen_target_before_seeked(self):
+        target = 1_333_334
+        lines = [presented(1900, 1, 40, counted=10), seek(2000, 2, target),
+                 event(2000, "seeking", target),
+                 presented(2010, 2, 41, counted=12),
+                 event(2020, "seeked", target)]
+        outcome = self.check(lines, video={"frames": 300},
+                             allow={"replaced_seeks": 0})
+        self.assertEqual(outcome.status, evidence.FAILED)
+
+    def test_browser_evidence_does_not_use_the_native_paused_fallback(self):
+        log = read(*self.paused_seeks(150, 180))
+        browser = dataclasses.replace(log, header={**log.header, "producer": "web"})
+        expected = expectation(video={"frames": 300}, allow={"replaced_seeks": 0})
+        outcome = rules_video.first_frame_after_seek(browser, expected)
+        self.assertEqual(outcome.status, evidence.FAILED)
+
     def test_a_frame_past_the_target_before_seeked_does_not_hide_it(self):
         lines = self.browser_seek(
             presented(2005, 2, 151, counted=11),
@@ -687,6 +757,53 @@ class FirstFrameAfterSeekTest(unittest.TestCase):
         video = {"frames": 300, "key_frame_interval": 30}
         lines = self.after(2, 120, 4_500_000, "fast", 4_000_000)
         self.assertEqual(self.check(lines, video=video).status, evidence.PASSED)
+
+    def test_a_native_fast_seek_can_present_before_seeked(self):
+        video = {"frames": 300, "key_frame_interval": 30}
+        for resolved, frame, problem in (
+                (4_000_000, 120, None),
+                (4_000_000, 121, "the frame at that position is 120"),
+                (4_040_000, 121, "not a key frame"),
+                (2_000_000, 60, "more than one group of pictures")):
+            with self.subTest(resolved=resolved, frame=frame):
+                lines = [
+                    seek(2000, 2, 4_500_000, "fast", resolved),
+                    event(2000, "seeking", 4_500_000),
+                    presented(2010, 2, frame),
+                    event(2020, "seeked", resolved),
+                ]
+                outcome = self.check(lines, video=video)
+                if problem is None:
+                    self.assertEqual(outcome.status, evidence.PASSED)
+                    self.assertIn("1 of 1 seeks presented", outcome.message)
+                else:
+                    self.assertEqual(outcome.status, evidence.FAILED)
+                    self.assertIn(problem, outcome.message)
+
+    def test_a_later_key_frame_cannot_hide_the_first_native_fast_seek_frame(self):
+        lines = [
+            seek(2000, 2, 4_500_000, "fast", 4_000_000),
+            event(2000, "seeking", 4_500_000),
+            presented(2010, 2, 121),
+            event(2020, "seeked", 4_000_000),
+            presented(2030, 2, 120),
+        ]
+        outcome = self.check(lines, video={"frames": 300, "key_frame_interval": 30})
+        self.assertEqual(outcome.status, evidence.FAILED)
+        self.assertIn("the first frame is 121", outcome.message)
+
+    def test_a_browser_fast_seek_requires_a_frame_at_or_after_seeked(self):
+        log = read(
+            seek(2000, 2, 4_500_000, "fast", 4_000_000),
+            event(2000, "seeking", 4_500_000),
+            presented(2010, 2, 120),
+            event(2020, "seeked", 4_000_000),
+        )
+        browser = dataclasses.replace(log, header={**log.header, "producer": "web"})
+        expected = expectation(video={"frames": 300, "key_frame_interval": 30})
+        outcome = rules_video.first_frame_after_seek(browser, expected)
+        self.assertEqual(outcome.status, evidence.FAILED)
+        self.assertIn("the last seek, of ticket 2, presented no frame", outcome.message)
 
     def test_a_fast_seek_to_another_frame_than_resolved_fails(self):
         video = {"frames": 300, "key_frame_interval": 30}
