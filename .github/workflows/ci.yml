@@ -572,6 +572,7 @@ jobs:
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src/tools/site
         env:
+          LUX_THEME_SWITCH_STRICT: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '1' || '' }}
           LUX_TEST_WASM_BINDINGS: "1"
         run: node scripts/player-element-theme.browser.test.mjs
       - name: Audit the accessibility of every official theme in headless Chromium
@@ -635,6 +636,29 @@ jobs:
           cmake --preset wasm-debug -DLUX_THEME_RUNTIME_LOADER=ON
           cmake --build --preset wasm-debug --target lux_web_bindings
           node --test --test-name-pattern='animation guide example' tools/site/scripts/demo.browser.test.mjs
+      - name: Build the web port conformance kit
+        if: env.WASM_CONFORMANCE == 'true'
+        working-directory: src
+        env:
+          EMSDK: ${{ runner.temp }}/emsdk
+        run: |
+          source "$EMSDK/emsdk_env.sh"
+          cmake --build --preset wasm-debug --target web_port_conformance
+      - name: Run the port conformance kit against the web port in headless Chromium
+        if: env.WASM_CONFORMANCE == 'true'
+        id: web_port_conformance
+        working-directory: src/tools/site
+        env:
+          LUX_TEST_WASM_PORT_CONFORMANCE: "1"
+          LUX_CONFORMANCE_REPORT_DIR: ${{ runner.temp }}/port-conformance
+        run: node --test scripts/port-conformance.browser.test.mjs
+      - name: Upload the web port conformance report
+        if: ${{ !cancelled() && (steps.web_port_conformance.outcome == 'success' || steps.web_port_conformance.outcome == 'failure') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: web-port-conformance-report
+          path: ${{ runner.temp }}/port-conformance
+          if-no-files-found: ignore
 
   settings:
     name: Validate settings
@@ -1638,6 +1662,7 @@ jobs:
       - name: Configure release
         run: cmake --preset release
       - name: Build release
+        id: desktop_release
         run: cmake --build --preset release
       - name: Collect the lux-theme host tool
         run: |
@@ -1682,6 +1707,14 @@ jobs:
         run: |
           python3 tools/perf/budgets.py check --gate ci --source install-size \
             --results "$RUNNER_TEMP/reports/linux-install-size.json"
+      - name: Check the desktop theme animation budget
+        if: ${{ !cancelled() && steps.desktop_release.outcome == 'success' && matrix.id == 'macos-xcode' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        shell: bash
+        run: |
+          sysctl -n machdep.cpu.brand_string | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 tools/perf/budgets.py check-benchmark bench-theme-animation-morph \
+            --build-dir build/release --output "$RUNNER_TEMP/reports/theme-animation-budget.json" \
+            2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Collect conformance results
         if: always()
         env:

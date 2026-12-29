@@ -177,6 +177,15 @@ instruction count. It opens each embedded theme, decodes its animations and rast
 atlas size, without the desktop port. It is part of the [parser instruction job](#parser-instruction-counts), which
 therefore also runs when a theme changes.
 
+### Web theme switching
+
+[ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md) budgets 1 ms to
+apply 400 theme properties. The themed-player browser test uses the built engine and measures 50 switches
+between two colour palettes, including style recomputation for 200 elements after each switch. Scheduled and
+manually dispatched CI runs enforce the 1 ms mean in headless Chromium. Other runs use the existing 8 ms
+smoke threshold. Set `LUX_THEME_SWITCH_STRICT=1` when running the themed-player suite locally to check the
+same budget.
+
 ### Icon atlas
 
 The two limits come from the desktop budgets of
@@ -202,6 +211,16 @@ is posed and rasterised again. `MoveTwelveIcons` scales the icons without raster
 On 2026-12-24, with a load average between 30 and 50 on the reference Mac, the morphing frame took 452 to 455
 microseconds. It took about 630 microseconds before the rasteriser's byte conversion and solid compositing loops could
 be vectorised.
+
+Scheduled and manually dispatched macOS CI applies the same limit to the median CPU time of five Release benchmark
+repetitions. The job summary records the processor and result. The macOS reports artefact includes
+`theme-animation-budget.json`, including when the measured time exceeds the limit. To run this check on its own:
+
+```sh
+cmake --build --preset release --target theme_animation_benchmark
+python3 tools/perf/budgets.py check-benchmark bench-theme-animation-morph \
+  --build-dir build/release --output build/release/theme-animation-budget.json
+```
 
 ### Time to first frame
 

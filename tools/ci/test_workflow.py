@@ -78,6 +78,26 @@ class WorkflowTest(unittest.TestCase):
         self.assertLess(check, upload)
         self.assertEqual(steps[upload]["with"]["path"], "${{ runner.temp }}/reports")
 
+    def test_desktop_theme_animation_budget_uses_scheduled_macos_release_reports(self):
+        steps = self.workflow["jobs"]["build"]["steps"]
+        names = [step.get("name") for step in steps]
+        check = names.index("Check the desktop theme animation budget")
+        upload = names.index("Upload reports")
+        build = names.index("Build release")
+        self.assertEqual(steps[build]["id"], "desktop_release")
+        self.assertLess(build, check)
+        self.assertLess(check, upload)
+        self.assertEqual(steps[check]["if"],
+                         "${{ !cancelled() && steps.desktop_release.outcome == 'success' && "
+                         "matrix.id == 'macos-xcode' && "
+                         "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}")
+        self.assertEqual(steps[check]["shell"], "bash")
+        self.assertNotIn("continue-on-error", steps[check])
+        self.assertIn("check-benchmark bench-theme-animation-morph", steps[check]["run"])
+        self.assertIn('--output "$RUNNER_TEMP/reports/theme-animation-budget.json"', steps[check]["run"])
+        self.assertEqual(steps[upload]["if"], "always()")
+        self.assertEqual(steps[upload]["with"]["path"], "${{ runner.temp }}/reports")
+
     def test_pull_requests_restore_caches_and_only_main_pushes_save_them(self):
         saver = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
         saves = 0
@@ -1018,6 +1038,12 @@ class WorkflowTest(unittest.TestCase):
                          "(env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.ambient_fill == 'true') }}")
         self.assertEqual(steps[ambient]["env"]["LUX_AMBIENT_CADENCE"],
                          "${{ github.event_name != 'pull_request' && '1' || '' }}")
+        themed_player = steps["Test the themed player element on the built engine in headless Chromium"]
+        self.assertEqual(themed_player["env"]["LUX_THEME_SWITCH_STRICT"],
+                         "${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') "
+                         "&& '1' || '' }}")
+        self.assertEqual(themed_player["env"]["LUX_TEST_WASM_BINDINGS"], "1")
+        self.assertNotIn("continue-on-error", themed_player)
         animation = "Test theme animations in Chromium and WebKit"
         self.assertEqual(steps[animation]["env"]["LUX_THEME_ANIMATION_CADENCE"],
                          "${{ github.event_name != 'pull_request' && '1' || '' }}")
@@ -1025,9 +1051,17 @@ class WorkflowTest(unittest.TestCase):
                          "${{ !cancelled() && steps.browser_cadence.outcome == 'success' && "
                          "steps.wasm_build.outcome == 'success' && "
                          "(env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.theme_animation == 'true') }}")
+        upload = "Upload the web port conformance report"
         for name in names[names.index(conformance) + 1:]:
-            if name not in (ambient, animation):
+            if name not in (ambient, animation, upload):
                 self.assertEqual(steps[name]["if"], "env.WASM_CONFORMANCE == 'true'")
+
+        kit = "Run the port conformance kit against the web port in headless Chromium"
+        self.assertEqual(names[-3:], ["Build the web port conformance kit", kit, upload])
+        self.assertEqual(steps[kit]["env"]["LUX_TEST_WASM_PORT_CONFORMANCE"], "1")
+        self.assertEqual(steps[upload]["if"],
+                         "${{ !cancelled() && (steps.web_port_conformance.outcome == 'success' || "
+                         "steps.web_port_conformance.outcome == 'failure') }}")
 
     def test_web_av_sync_is_enforced_on_web_port_changes_without_full_ci(self):
         steps = {step["name"]: step for step in self.workflow["jobs"]["wasm"]["steps"]}
