@@ -42,9 +42,9 @@ std::optional<WarningNotice> WarningOf(const UiState& state) {
   if (!state.warning) {
     return std::nullopt;
   }
-  return WarningNotice{.code = state.warning->detail.code,
-                       .severity = state.warning->detail.severity,
-                       .retryable = state.warning->detail.retryable,
+  return WarningNotice{.code = state.warning->code,
+                       .severity = state.warning->severity,
+                       .retryable = state.warning->retryable,
                        .sequence = state.warning->sequence};
 }
 
@@ -131,6 +131,7 @@ ModesSection ModesOf(const UiState& state, const UiConfig& config) {
   section.video_fit = config.video_fit;
   section.video_fill_mode = config.video_fill_mode;
   section.video_fill_color = config.video_fill_color;
+  section.picture_aspect_ratio = state.picture.shown;
   return section;
 }
 

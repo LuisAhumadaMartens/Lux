@@ -1,6 +1,7 @@
 #include "umbra/pipeline/stream_configuration.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -21,7 +22,7 @@ bool SameVideoInfo(const penumbra::VideoInfo& a, const penumbra::VideoInfo& b) {
          a.sample_aspect_ratio == b.sample_aspect_ratio &&
          a.frame_rate == b.frame_rate && a.color == b.color &&
          a.hdr_static_metadata == b.hdr_static_metadata &&
-         a.dolby_vision == b.dolby_vision;
+         a.dolby_vision == b.dolby_vision && a.rotation == b.rotation;
 }
 
 bool SameAudioInfo(const penumbra::AudioInfo& a, const penumbra::AudioInfo& b) {
@@ -29,6 +30,15 @@ bool SameAudioInfo(const penumbra::AudioInfo& a, const penumbra::AudioInfo& b) {
          a.channel_mask == b.channel_mask && a.sample_format == b.sample_format;
 }
 
+}
+
+std::int32_t VideoTrackHeight(const penumbra::VideoInfo& format) {
+  const std::int32_t height = penumbra::UprightHeight(format);
+  if (height > 0) {
+    return height;
+  }
+  return penumbra::SwapsAxes(format.rotation) ? format.coded_width
+                                              : format.coded_height;
 }
 
 bool SameStreamConfiguration(const penumbra::StreamInfo& a,

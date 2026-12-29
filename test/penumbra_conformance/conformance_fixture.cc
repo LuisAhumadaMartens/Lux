@@ -96,6 +96,8 @@ std::string CapabilityName(Capability capability) {
       return "video-output-drive";
     case Capability::kUrlPlayerFixture:
       return "url-player-fixture";
+    case Capability::kWaitsForEveryStream:
+      return "waits-for-every-stream";
   }
   return "unknown";
 }
@@ -107,6 +109,8 @@ void PrintTo(const PortCase& port_case, std::ostream* out) {
 std::string PortCaseName(const ::testing::TestParamInfo<PortCase>& info) {
   return info.param.name;
 }
+
+bool PortHarness::YieldToHost() { return false; }
 
 void PortHarness::AdaptPlayerConfig([[maybe_unused]] PlayerConfig& config) {}
 
@@ -206,6 +210,10 @@ size_t PortHarness::StepElementaryStream([[maybe_unused]] size_t max_events) {
 
 absl::StatusOr<PresentationFixture> PortHarness::LoadPresentationFixture() {
   return absl::UnimplementedError("port has no presentation fixture");
+}
+
+absl::StatusOr<PresentationFixture> PortHarness::LoadTruncationFixture() {
+  return LoadPresentationFixture();
 }
 
 absl::StatusOr<UrlPlayerFixture> PortHarness::LoadUrlPlayerFixture() {
@@ -404,6 +412,7 @@ void PortConformanceTest::Run(ControlTaskRunner::Task task) {
 void PortConformanceTest::Settle() { environment_.RunUntilIdle(); }
 
 void PortConformanceTest::Pump() {
+  static_cast<void>(harness_->YieldToHost());
   const auto now = std::chrono::steady_clock::now();
   if (Has(Capability::kAsyncGrants)) {
     environment_.FastForwardBy(absl::FromChrono(now - last_pump_));
@@ -810,6 +819,7 @@ std::optional<TimeDelta> PortConformanceTest::TruncationGuard() {
 bool PortConformanceTest::CreatePaused(const PresentationFixture& fixture) {
   PlayerConfig config;
   config.streams = {fixture.video, fixture.audio};
+  config.output_mode = fixture.output_mode;
   config.playback_rate = 0;
   config.allow_preroll = true;
   const absl::Status status = Create(std::move(config));

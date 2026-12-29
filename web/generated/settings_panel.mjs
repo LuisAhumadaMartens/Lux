@@ -987,7 +987,7 @@ export const settingsPanelDescriptors = [
         "description": "End the load with the fatal error `AdModelUnavailable`."
       }
     ],
-    "description": "Controls how a load handles an unsupported ad model under ADR-0086. The player stores this setting but does not yet apply it during playback. The last ad setter still determines the model.",
+    "description": "Controls how a load handles an unsupported ad model under ADR-0086. The first ad breaks or mapping of a load commit it to one model. When that model cannot be presented, play_content plays the content without ads and fail ends the load with AdModelUnavailable. Ad offers are not applied yet.",
     "apply": "next_load",
     "audience": "integrator",
     "stability": "experimental",
@@ -1048,6 +1048,59 @@ export const settingsPanelDescriptors = [
     "format": "",
     "values": [],
     "description": "Time allowed for each VAST wrapper request.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
+    "key": "audio.output.latency_hint",
+    "group": "audio",
+    "kind": "enum",
+    "control": "select",
+    "default": "playback",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "interactive",
+        "description": "Ask for the lowest output latency the device offers, at the cost of more wake-ups."
+      },
+      {
+        "value": "balanced",
+        "description": "Balance output latency against power use."
+      },
+      {
+        "value": "playback",
+        "description": "Prefer uninterrupted playback and low power use over output latency."
+      }
+    ],
+    "description": "Latency category that the audio output asks the platform for. On the web it is the `latencyHint` of the `AudioContext` that plays audio on the WebCodecs path; the MediaSource path leaves audio to the media element, where the key has no effect. Lux measures the output delay it gets and keeps audio and video in step whatever the value. The default is playback.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
+    "key": "audio.output.queue_ms",
+    "group": "audio",
+    "kind": "integer",
+    "control": "slider",
+    "default": 200,
+    "minimum": 50,
+    "maximum": 2000,
+    "rangeMessage": "audio.output.queue_ms must be between 50 and 2000 ms.",
+    "unit": "ms",
+    "format": "",
+    "values": [],
+    "description": "Length of the queue of decoded audio that the output keeps ahead of the device. On the web it sizes the queue of the `AudioWorklet` on the WebCodecs path: the worklet fills the queue to this length and asks for more while half of it and one device buffer are still queued. The queue never holds less than two device buffers, whose size the latency hint decides. A longer queue rides out a busier main thread; a shorter one makes volume and rate changes audible sooner. The default is 200.",
     "apply": "next_load",
     "audience": "integrator",
     "stability": "experimental",
@@ -2698,7 +2751,7 @@ export const settingsPanelDescriptors = [
     "unit": "ms",
     "format": "",
     "values": [],
-    "description": "Time the transport waits for a connection, including the TLS handshake, before it fails the request with a timeout. The transport enforces it because only the stack observes connection setup. Default 10 s follows ADR-0026 and #75.",
+    "description": "Time the transport waits for a connection, including the TLS handshake, before it fails the request with a timeout. The transport enforces it because only the stack observes connection setup. URLSession cannot, so on Apple platforms it only widens the wait for the first byte, which is this value plus network.http.read_timeout_ms. Default 10 s follows ADR-0026 and #75.",
     "apply": "next_load",
     "audience": "integrator",
     "stability": "experimental",
@@ -3573,6 +3626,26 @@ export const settingsPanelDescriptors = [
     "description": "Preferred caption background opacity from transparent to opaque. The default is unset so author styling applies.",
     "apply": "live",
     "audience": "end_user",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
+    "key": "text.caption_style.id",
+    "group": "text",
+    "kind": "string",
+    "control": "text",
+    "default": "",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Attaches the caption style with this identifier, either one the build bundles or one registered with the player. An empty value attaches none, so captions follow the device's caption preferences. An identifier the player does not hold attaches none until it is registered.",
+    "apply": "live",
+    "audience": "integrator",
     "stability": "experimental",
     "since": "0.1.0",
     "deprecated": false,
@@ -5291,7 +5364,7 @@ export const settingsPanelDescriptors = [
         "description": "Distort the picture to the box."
       }
     ],
-    "description": "How the picture sits in the player box. Captions and controls are laid out in the box, so cover never pushes a caption out of view. A theme sets it with the manifest member fit. Apple and Android apply it once their presenters land.",
+    "description": "How the picture sits in the player box. Captions and controls are laid out in the box, so cover never pushes a caption out of view. A theme sets it with the manifest member fit. The SwiftUI renderer applies it on Apple platforms. Android applies it once its presenter lands.",
     "apply": "live",
     "audience": "end_user",
     "stability": "experimental",

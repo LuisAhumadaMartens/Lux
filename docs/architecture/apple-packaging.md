@@ -153,6 +153,13 @@ python3 tools/apple/conformance.py report --xcresult build/apple/results/Conform
 
 The streams are hosted by third parties, so the run needs the network.
 
+The sample app's `SmokeTests` serve a fixture over loopback. On iPhone and iPad the test runner inserts a
+simulator-only row and opens it from the catalogue. The flow plays the fixture and seeks. It changes audio
+and caption tracks before returning to the catalogue. On iPad it also enters Picture in Picture before
+leaving the player. A separate test opens the fixture through the address field.
+CI waits for each fresh simulator to finish booting before it starts these tests, so that they do not compete with
+first-boot work such as data migration.
+
 ## Exported symbols
 
 `build_xcframework.py` joins each slice with `ld -r` into a single relocatable object before archiving it. Only two

@@ -44,7 +44,21 @@ enum class Presentation : uint8_t {
   kEnded
 };
 
+std::optional<VideoFragmentGeometry> GeometryOf(const StreamInfo& stream) {
+  const auto* video = std::get_if<VideoInfo>(&stream.format);
+  if (video == nullptr) {
+    return std::nullopt;
+  }
+  return VideoFragmentGeometry{
+      .rotation = video->rotation,
+      .width =
+          video->display_width > 0 ? video->display_width : video->coded_width,
+      .height = video->display_height > 0 ? video->display_height
+                                          : video->coded_height};
+}
+
 struct Segment {
+  std::optional<VideoFragmentGeometry> geometry;
   SharedBytes bytes;
   MediaTime start = MediaTime::Unknown();
   MediaTime end = MediaTime::Unknown();
@@ -61,6 +75,7 @@ struct Operation {
 };
 
 struct Track {
+  std::optional<VideoFragmentGeometry> geometry;
   uint32_t id = 0;
   StreamType type = StreamType::kVideo;
   size_t max_samples = 0;
@@ -184,6 +199,7 @@ class Core final : public MediaSourceClient,
       if (run.initialization.has_value()) {
         Submit(*track, std::move(*run.initialization));
       }
+      track->geometry = run.media.geometry;
       Submit(*track, std::move(run.media));
     }
     track->needs_initialization = false;
@@ -463,10 +479,13 @@ class Core final : public MediaSourceClient,
   }
 
   void OnStreamingChanged(bool streaming) override {
-    if (stopped_) {
+    if (stopped_ || streaming_ == streaming) {
       return;
     }
     streaming_ = streaming;
+    if (!failed_) {
+      Emit(StreamingChanged{.streaming = streaming});
+    }
     GrantEligible();
   }
 
@@ -594,6 +613,7 @@ class Core final : public MediaSourceClient,
   [[nodiscard]] absl::StatusOr<std::vector<PreparedRun>> Prepare(
       const Track& track, std::span<const EncodedSample> samples) const {
     std::vector<PreparedRun> runs;
+    auto geometry = track.geometry;
     FragmentMuxer* muxer = track.muxer.get();
     bool needs_initialization = track.needs_initialization;
     size_t begin = 0;
@@ -611,6 +631,7 @@ class Core final : public MediaSourceClient,
         }
         run.muxer = *std::move(created);
         muxer = run.muxer.get();
+        geometry = GeometryOf(*samples[begin].config_change);
         needs_initialization = true;
       }
       if (needs_initialization) {
@@ -631,6 +652,11 @@ class Core final : public MediaSourceClient,
       run.media.start = media->start;
       run.media.end = media->end;
       run.media.random_access_points = std::move(media->random_access_points);
+      if (geometry.has_value()) {
+        geometry->start = media->start;
+        geometry->end = media->end;
+        run.media.geometry = geometry;
+      }
       run.media.media = true;
       runs.push_back(std::move(run));
       begin = end;
@@ -648,7 +674,8 @@ class Core final : public MediaSourceClient,
     const std::optional<MediaTime> trim_from = segment.trim_from;
     track.operations.push_back(
         {.id = id, .append = true, .segment = std::move(segment)});
-    driver_->Append(id, track.id, std::move(bytes));
+    driver_->Append(id, track.id, std::move(bytes),
+                    track.operations.back().segment.geometry);
     if (trim_from.has_value()) {
       Remove(track, *trim_from, MediaTime::Infinite());
     }
@@ -720,6 +747,7 @@ class Core final : public MediaSourceClient,
           return;
         }
         track.appended = true;
+        has_media_ = true;
         track.quota_reported = false;
         if (segment.end.is_finite() && (!track.settled_end.is_finite() ||
                                         segment.end > track.settled_end)) {
@@ -913,7 +941,9 @@ class Core final : public MediaSourceClient,
       }
     }
     end_signalled_ = true;
-    driver_->EndOfStream();
+    if (has_media_) {
+      driver_->EndOfStream();
+    }
   }
 
   bool EvaluateEnd() {
@@ -1037,6 +1067,7 @@ class Core final : public MediaSourceClient,
   void StartGeneration(SeekTicket ticket, MediaTime position) {
     ticket_ = ticket;
     initial_generation_ = false;
+    streaming_ = true;
     seek_target_ = MediaTime::Unknown();
     anchor_media_ = position;
     anchor_at_ = now_();
@@ -1141,6 +1172,7 @@ class Core final : public MediaSourceClient,
   uint64_t next_operation_ = 1;
   bool streaming_ = true;
   bool end_signalled_ = false;
+  bool has_media_ = false;
   bool service_scheduled_ = false;
   bool failed_ = false;
   bool stopped_ = false;
@@ -1308,6 +1340,7 @@ absl::StatusOr<std::unique_ptr<Player>> CreateMsePlayer(
           "the media source does not support the stream type");
     }
     Track track;
+    track.geometry = GeometryOf(stream.info);
     track.id = id;
     track.type = type;
     track.max_samples = type == StreamType::kVideo

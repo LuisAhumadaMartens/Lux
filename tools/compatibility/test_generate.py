@@ -307,7 +307,7 @@ class AppleEvidenceTest(unittest.TestCase):
         path = directory / "port.json"
         path.write_text(json.dumps(report), encoding="utf-8")
         links = generate.load_apple_evidence(directory)
-        self.assertEqual(set(links), {"H.264 / AVC", "AAC", "FLAC, MP3"})
+        self.assertEqual(set(links), {"H.264 / AVC", "AAC", "AC-3 / E-AC-3", "FLAC, MP3"})
         document = generate.render_document(generate.load(), apple_evidence=links)
         matching = [line.split("|") for line in document.splitlines() if url in line]
         self.assertEqual({row[1].strip() for row in matching}, set(links))
@@ -315,6 +315,11 @@ class AppleEvidenceTest(unittest.TestCase):
             self.assertNotIn(url, "|".join(row[:-2]))
             self.assertIn("Apple TV 4K simulator 26.5", row[-2])
         self.assertIn("MP3 (MPEG-1, 2, and 2.5)", links["FLAC, MP3"][0])
+        self.assertIn("AC-3 and E-AC-3 stereo", links["AC-3 / E-AC-3"][0])
+        surround_case = next(case for case in report["cases"] if ".Eac3Samples" in case["id"])
+        surround_case["status"] = "failed"
+        path.write_text(json.dumps(report), encoding="utf-8")
+        self.assertNotIn("AC-3 / E-AC-3", generate.load_apple_evidence(directory))
         report["cases"][0]["evidence"] = f"{generate.WEB_RUNS}/12345/job/6790"
         path.write_text(json.dumps(report), encoding="utf-8")
         with self.assertRaisesRegex(generate.MatrixError, "one port test job"):

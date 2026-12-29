@@ -19,6 +19,8 @@
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/stream_info.h"
+#include "umbra/base/error_catalogue.h"
+#include "umbra/base/error_detail.h"
 #include "umbra/observability/category.h"
 #include "umbra/observability/log.h"
 #include "umbra/player/text_limits.h"
@@ -861,6 +863,45 @@ TEST(TextTrackRoutingTest, RoutesTtmlImageCuesIntoTheBitmapList) {
   EXPECT_EQ(bitmaps.front().height, 1U);
   EXPECT_DOUBLE_EQ(bitmaps.front().start_time, 1.0);
   EXPECT_TRUE(bitmaps.front().has_region);
+}
+
+constexpr std::string_view kUndecodableImageDocument =
+    "<tt xmlns='http://www.w3.org/ns/ttml' "
+    "xmlns:smpte='http://www.smpte-ra.org/schemas/2052-1/2010/smpte-tt'>"
+    "<head><metadata><smpte:image xml:id='i' imageType='PNG' "
+    "encoding='Base64'>bm90IGEgcG5n</smpte:image></metadata></head><body>"
+    "<div begin='1s' end='3s' smpte:backgroundImage='#i'/>"
+    "<div><p begin='0s' end='2s'>Caption</p></div></body></tt>";
+
+TEST(TextTrackRoutingTest, ReportsAnImageThatCannotBeDecoded) {
+  TextTrack track(TextTrackKind::kSubtitles, "English", "en", 65536);
+  TextTrackWarnings warnings;
+  ASSERT_TRUE(LoadTextTrackPayload(track, kUndecodableImageDocument,
+                                   "windows-1252", true, 0.0, &warnings));
+  EXPECT_EQ(track.cues().size(), 1U);
+  EXPECT_TRUE(track.bitmap_cues().empty());
+  EXPECT_TRUE(warnings.undecodable_image);
+  EXPECT_FALSE(warnings.out_of_subset);
+  const std::vector<base::ErrorDetail> details =
+      TextTrackWarningDetails(track, warnings);
+  ASSERT_EQ(details.size(), 1U);
+  EXPECT_EQ(details.front().code, base::ErrorCode::kTextInvalid);
+  EXPECT_EQ(details.front().severity, base::ErrorSeverity::kDegraded);
+  EXPECT_EQ(details.front().context.at("track"), track.id());
+  EXPECT_EQ(details.front().context.at("format"), "ttml");
+}
+
+TEST(TextTrackRoutingTest, ReportsAnUndecodableImageInAnMp4TtmlSample) {
+  TextTrack track(TextTrackKind::kSubtitles, "English", "en", 65536);
+  penumbra::StreamInfo stream;
+  stream.codec_string = "stpp";
+  TextTrackWarnings warnings;
+  ASSERT_TRUE(LoadTextTrackSample(track, stream,
+                                  TextSample({kUndecodableImageDocument.begin(),
+                                              kUndecodableImageDocument.end()}),
+                                  0.0, &warnings));
+  EXPECT_TRUE(warnings.undecodable_image);
+  EXPECT_TRUE(track.bitmap_cues().empty());
 }
 
 TEST(TextTrackRoutingTest, MapsTimestampAcrossPtsRollover) {

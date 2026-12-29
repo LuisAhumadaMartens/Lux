@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -91,6 +92,7 @@ struct ProjectedRun {
   std::string size;
   std::string text;
   bool line_break;
+  std::string emphasis;
 };
 
 std::string FormatPercent(double value) {
@@ -149,6 +151,27 @@ void WriteHex(std::uint32_t value, std::ostream& output) {
          << std::setfill(' ');
 }
 
+std::string ProjectedEmphasis(const player::TextEmphasis& emphasis) {
+  constexpr std::array<std::string_view, 4> kStyles = {"none", "auto", "filled",
+                                                       "open"};
+  constexpr std::array<std::string_view, 3> kSymbols = {"circle", "dot",
+                                                        "sesame"};
+  constexpr std::array<std::string_view, 3> kPositions = {"outside", "before",
+                                                          "after"};
+  if (emphasis.style == player::TextEmphasisStyle::kNone) {
+    return {};
+  }
+  std::ostringstream projected;
+  projected << kStyles.at(static_cast<std::size_t>(emphasis.style)) << ' '
+            << kSymbols.at(static_cast<std::size_t>(emphasis.symbol)) << ' '
+            << kPositions.at(static_cast<std::size_t>(emphasis.position));
+  if (emphasis.has_color) {
+    projected << ' ';
+    WriteHex(emphasis.color_argb, projected);
+  }
+  return projected.str();
+}
+
 void WriteProjectedRun(const ProjectedRun& run, std::ostream& output) {
   constexpr std::uint32_t kOpaqueWhite = 0xFFFFFFFFU;
   if (run.line_break) {
@@ -170,6 +193,9 @@ void WriteProjectedRun(const ProjectedRun& run, std::ostream& output) {
   if (!run.font.empty()) {
     output << " font " << std::quoted(run.font);
   }
+  if (!run.emphasis.empty()) {
+    output << " emphasis " << run.emphasis;
+  }
   output << ' ' << std::quoted(run.text) << '\n';
 }
 
@@ -182,7 +208,7 @@ void WriteRuns(const std::vector<player::StyledTextRun>& runs,
   for (const auto& run : runs) {
     if (run.text == "\n") {
       TrimLineEnd(&projected);
-      projected.push_back({"", kOpaqueWhite, 0U, "", "", "", true});
+      projected.push_back({"", kOpaqueWhite, 0U, "", "", "", true, ""});
       continue;
     }
     const std::string flags{run.bold ? 'b' : '-', run.italic ? 'i' : '-',
@@ -193,14 +219,16 @@ void WriteRuns(const std::vector<player::StyledTextRun>& runs,
     const std::string font =
         run.font_family == kDefaultFont ? std::string() : run.font_family;
     const std::string size = ProjectedSize(run, default_size);
+    const std::string emphasis = ProjectedEmphasis(run.emphasis);
     if (!projected.empty() && !projected.back().line_break &&
         projected.back().flags == flags && projected.back().colour == colour &&
         projected.back().background == background &&
-        projected.back().font == font && projected.back().size == size) {
+        projected.back().font == font && projected.back().size == size &&
+        projected.back().emphasis == emphasis) {
       projected.back().text += run.text;
     } else {
       projected.push_back(
-          {flags, colour, background, font, size, run.text, false});
+          {flags, colour, background, font, size, run.text, false, emphasis});
     }
   }
   TrimLineEnd(&projected);
@@ -218,6 +246,10 @@ void WriteParagraph(const player::TextCue& cue, const std::string& default_size,
   if (cue.line_height > 0.0) {
     output << "line-height " << std::fixed << std::setprecision(6)
            << cue.line_height << '\n';
+  }
+  if (cue.shear_percent != 0.0) {
+    output << "shear " << std::fixed << std::setprecision(6)
+           << cue.shear_percent << '\n';
   }
   if (cue.has_region_background) {
     output << "region-background ";
@@ -365,7 +397,8 @@ INSTANTIATE_TEST_SUITE_P(
         ImageVector{"displayAspectRatio003",
                     {{"displayAspectRatio003-img.png", "w3c_aspectRatio3"}}},
         ImageVector{"displayAspectRatio004",
-                    {{"displayAspectRatio004-img.png", "w3c_aspectRatio4"}}}),
+                    {{"displayAspectRatio004-img.png", "w3c_aspectRatio4"}}},
+        ImageVector{"image001", {{"image001-img.png", "w3c_image001"}}}),
     [](const testing::TestParamInfo<ImageVector>& info) {
       std::string name = info.param.name;
       std::ranges::replace(name, '-', '_');
@@ -465,12 +498,51 @@ INSTANTIATE_TEST_SUITE_P(
         "LineHeight001", "LineHeight002", "LineHeight003", "LineHeight006",
         "lineheight-001", "aspectRatio1", "aspectRatio2", "aspectRatio5",
         "cellresolution-001", "initial-value-cellresolution-001",
-        "foreign-namespace-in-header-001", "region-extent"),
+        "foreign-namespace-in-header-001", "region-extent", "Foreign001",
+        "foreign-namespace-in-p-001", "initial001", "initial002",
+        "lengthRootContainerRelative001", "lengthRootContainerRelative002",
+        "lengthRootContainerRelative003", "lengthRootContainerRelative004",
+        "position001", "position002", "shear001", "shear002", "shear003",
+        "textEmphasis001", "textEmphasis002", "textEmphasis003",
+        "textEmphasis004"),
     [](const testing::TestParamInfo<std::string>& info) {
       std::string name = info.param;
       std::ranges::replace(name, '-', '_');
       return name;
     });
+
+TEST(ImscCorpusTest, CrossAxisPositionOffsetsKeepTheResolvableAxis) {
+  const std::string source = ReadFixture("position003.ttml");
+  ASSERT_FALSE(source.empty());
+  std::string expected = ReadFixture("position003.isd");
+  const auto replace_region = [&expected](const std::string& region,
+                                          const std::string& imscjs,
+                                          const std::string& resolved) {
+    const std::string head =
+        "paragraph \"" + region + "\" h ltr\nalign center\n";
+    const std::size_t found = expected.find(head + imscjs);
+    ASSERT_NE(found, std::string::npos) << region;
+    expected.replace(found + head.size(), imscjs.size(), resolved);
+  };
+  replace_region("r6",
+                 "region-background ff000000 25.000000 40.000000 60.000000 "
+                 "20.000000\norigin 25.000000 50.000000\n",
+                 "region-background ff000000 0.000000 40.000000 60.000000 "
+                 "20.000000\norigin 0.000000 50.000000\n");
+  replace_region("r19",
+                 "region-background ff000000 0.000000 25.000000 60.000000 "
+                 "20.000000\norigin 0.000000 35.000000\n",
+                 "region-background ff000000 0.000000 0.000000 60.000000 "
+                 "20.000000\norigin 0.000000 10.000000\n");
+  replace_region("r23",
+                 "region-background ff000000 40.000000 25.000000 60.000000 "
+                 "20.000000\norigin 40.000000 35.000000\n",
+                 "region-background ff000000 40.000000 0.000000 60.000000 "
+                 "20.000000\norigin 40.000000 10.000000\n");
+  const auto parsed = ParseTtml(source);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  EXPECT_EQ(ProjectCues(parsed->text_cues, source), expected);
+}
 
 constexpr double kOpenEnd = 3600.0;
 
@@ -502,7 +574,7 @@ TEST_P(ImscOpenEndIsdTest, IsRejectedWithoutAnImplicitEnd) {
 INSTANTIATE_TEST_SUITE_P(W3cImsc1OpenEnd, ImscOpenEndIsdTest,
                          testing::Values("BasicTiming011", "BasicTiming012",
                                          "BeginEnd002", "FixedBeginEnd002",
-                                         "Paragraph002",
+                                         "Paragraph002", "nested-region-001",
                                          "unicode-non-bmp-character"),
                          [](const testing::TestParamInfo<std::string>& info) {
                            std::string name = info.param;

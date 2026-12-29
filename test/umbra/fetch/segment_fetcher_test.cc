@@ -9,12 +9,14 @@
 #include <span>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
 #include "absl/time/time.h"
+#include "capturing_sink.h"
 #include "fake_network.h"
 #include "fetch_test_support.h"
 #include "gmock/gmock.h"
@@ -33,6 +35,7 @@
 #include "umbra/manifest/segment.h"
 #include "umbra/manifest/segment_index.h"
 #include "umbra/observability/category.h"
+#include "umbra/observability/log.h"
 #include "umbra/observability/trace.h"
 
 namespace umbra::fetch::test {
@@ -1137,6 +1140,51 @@ TEST(SegmentFetcherTest, SharedKeyUriIsFetchedOnceAcrossStreams) {
   EXPECT_EQ(crypto->ivs[1][15], 2U);
 }
 
+TEST(SegmentFetcherTest, SharedKeyUriIsFetchedOnceAcrossVideoVariantSwitch) {
+  Fixture fixture;
+  auto crypto = std::make_shared<PassThroughCryptoProvider>();
+  ASSERT_TRUE(fixture.transport->SetScript(EncryptedBodyScript()).ok());
+  fixture.Run([&fixture, &crypto] {
+    FetcherDependencies dependencies;
+    dependencies.transport = fixture.transport;
+    dependencies.crypto = crypto;
+    dependencies.runner = fixture.runner;
+    dependencies.sink = fixture.sink;
+    dependencies.policy = fixture.policy;
+    dependencies.timing = fixture.timing;
+    dependencies.resolver = fixture.resolver;
+    auto created =
+        SegmentFetcher::Create(std::move(dependencies), FetchConfig{});
+    ASSERT_TRUE(created.ok()) << created.status();
+    fixture.fetcher = *std::move(created);
+  });
+
+  fixture.Select(StreamKind::kVideo,
+                 MakeTrack("low", StreamKind::kVideo,
+                           MakeEncryptedIndex(1, "low"), 1'000'000),
+                 SwitchMode::kAfterInFlight, true);
+  fixture.Settle();
+  ASSERT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo), ElementsAre(1));
+
+  fixture.Select(StreamKind::kVideo,
+                 MakeTrack("high", StreamKind::kVideo,
+                           MakeEncryptedIndex(2, "high"), 2'000'000),
+                 SwitchMode::kAfterInFlight, true);
+  fixture.Settle();
+  EXPECT_THAT(fixture.sink->errors, IsEmpty());
+  EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo),
+              ElementsAre(1, 2));
+  EXPECT_THAT(
+      fixture.sink->media_uris,
+      ElementsAre("https://cdn.test/low.m4s", "https://cdn.test/high.m4s"));
+  ASSERT_THAT(crypto->keys, SizeIs(2));
+  EXPECT_THAT(crypto->keys, Each(Eq(std::vector<std::uint8_t>(16, 7))));
+  EXPECT_EQ(std::ranges::count(fixture.transport->Requests(),
+                               "https://cdn.test/shared.key",
+                               &penumbra::HttpRequest::url),
+            1);
+}
+
 void ExpectKeyPlaybackCmcd(const penumbra::HttpRequest& request, int mode,
                            bool dynamic, const std::string& key_url) {
   const bool key = request.request_class == penumbra::RequestClass::kManifest;
@@ -1536,6 +1584,139 @@ TEST(SegmentFetcherTest, TracesRequestsAndTheInFlightCount) {
   EXPECT_GT(started, 0);
   EXPECT_GT(completed, 0);
   EXPECT_GT(peak, 0);
+}
+
+TEST(SegmentFetcherTest, ReportsKeyFetchesWithoutTheKeyOrUrlSecrets) {
+  auto records = std::make_shared<umbra::observability::CapturingSink>();
+  const umbra::observability::ScopedLogOutput output(
+      records, {.level = umbra::observability::Level::kVerbose,
+                .categories = umbra::observability::kAllCategories});
+  umbra::observability::ClearTrace();
+  umbra::observability::SetTraceCategoryMask(
+      umbra::observability::CategoryBit(umbra::observability::Category::kNet));
+  Fixture fixture;
+  ASSERT_TRUE(fixture.transport->SetScript(EncryptedBodyScript()).ok());
+  fixture.Create();
+  fixture.Select(
+      StreamKind::kVideo,
+      MakeTrack("video", StreamKind::kVideo,
+                MakeEncryptedIndex(3, "video",
+                                   "https://cdn.test/shared.key?token=hunter2",
+                                   manifest::KeyMethod::kSampleAesCtr)));
+  fixture.Settle();
+  const auto events = umbra::observability::DumpTrace();
+  umbra::observability::SetTraceCategoryMask(0);
+  umbra::observability::ClearTrace();
+
+  std::vector<std::string> names;
+  names.reserve(events.size());
+  for (const auto& event : events) {
+    names.emplace_back(event.name);
+  }
+  EXPECT_THAT(names, Contains("key_requested"));
+  EXPECT_THAT(names, Contains("key_received"));
+
+  constexpr int kDebugLevel =
+      static_cast<int>(umbra::observability::Level::kDebug);
+  if (LUX_LOG_FLOOR_LEVEL > kDebugLevel) {
+    return;
+  }
+  std::vector<std::string> messages;
+  std::string fields;
+  for (const auto& record : records->Records()) {
+    if (!record.message.starts_with("segment key")) {
+      continue;
+    }
+    messages.push_back(record.message);
+    for (const auto& field : record.fields) {
+      if (const auto* text = std::get_if<std::string>(&field.value)) {
+        absl::StrAppend(&fields, field.name, "=", *text, " ");
+      } else if (const auto* count = std::get_if<std::uint64_t>(&field.value)) {
+        absl::StrAppend(&fields, field.name, "=", *count, " ");
+      }
+    }
+  }
+  EXPECT_THAT(messages,
+              ElementsAre("segment key requested", "segment key received"));
+  EXPECT_THAT(fields, ::testing::HasSubstr("bytes=16"));
+  EXPECT_THAT(fields, ::testing::HasSubstr("url=https://cdn.test"));
+  EXPECT_THAT(fields, Not(::testing::HasSubstr("hunter2")));
+}
+
+TEST(SegmentFetcherTest, NoMediaRequestStartsWhileMediaLoadingIsOff) {
+  Fixture fixture;
+  fixture.Create();
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(false); });
+  fixture.Select(
+      StreamKind::kVideo,
+      MakeTrack("v1", StreamKind::kVideo, MakeIndex(IndexOptions().Count(10))));
+  fixture.Settle();
+  EXPECT_TRUE(fixture.transport->Requests().empty());
+
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(true); });
+  fixture.Settle();
+  EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo),
+              ::testing::Not(::testing::IsEmpty()));
+}
+
+TEST(SegmentFetcherTest,
+     RequestsInFlightFinishButNoneFollowsWhileMediaLoadingIsOff) {
+  Fixture fixture;
+  fixture.Create();
+  fixture.Select(StreamKind::kVideo,
+                 MakeTrack("v1", StreamKind::kVideo,
+                           MakeIndex(IndexOptions().Count(10).NoInit())));
+  const size_t started = fixture.transport->Requests().size();
+  ASSERT_GT(started, 0U);
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(false); });
+  fixture.policy->Set(Seconds(40), Seconds(40));
+  fixture.Run([&] { fixture.fetcher->OnBufferChanged(); });
+  fixture.Settle();
+  EXPECT_EQ(fixture.transport->Requests().size(), started);
+  EXPECT_EQ(fixture.InFlight(), 0U);
+  EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo),
+              ::testing::ElementsAre(0));
+
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(true); });
+  fixture.Settle();
+  EXPECT_EQ(fixture.sink->MediaSequences(StreamKind::kVideo).size(), 10U);
+}
+
+TEST(SegmentFetcherTest, ASeekWhileMediaLoadingIsOffIsFetchedWhenItResumes) {
+  Fixture fixture;
+  fixture.Create();
+  fixture.Select(StreamKind::kVideo,
+                 MakeTrack("v1", StreamKind::kVideo,
+                           MakeIndex(IndexOptions().Count(10).NoInit())));
+  fixture.Settle();
+  fixture.sink->events.clear();
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(false); });
+  const size_t before = fixture.transport->Requests().size();
+  fixture.policy->Set(Seconds(40), Seconds(40));
+  fixture.Run([&] { fixture.fetcher->Seek(Seconds(24)); });
+  fixture.Settle();
+  EXPECT_EQ(fixture.transport->Requests().size(), before);
+
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(true); });
+  fixture.Settle();
+  const std::vector<int64_t> sequences =
+      fixture.sink->MediaSequences(StreamKind::kVideo);
+  ASSERT_FALSE(sequences.empty());
+  EXPECT_EQ(sequences.front(), 6);
+}
+
+TEST(SegmentFetcherTest, TheSegmentIndexIsStillFetchedWhileMediaLoadingIsOff) {
+  Fixture fixture;
+  fixture.resolver->index = MakeIndex(IndexOptions().Count(4).NoInit());
+  fixture.Create();
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(false); });
+  fixture.Select(StreamKind::kVideo,
+                 MakeDeferredTrack("v1", "https://cdn.test/v1/media.m3u8"));
+  fixture.Settle();
+  EXPECT_EQ(fixture.sink->Count(Event::Kind::kIndex), 1U);
+  EXPECT_EQ(fixture.transport->Requests().size(), 1U);
+  EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo),
+              ::testing::IsEmpty());
 }
 
 TEST(SegmentFetcherTest, AHoldKeepsASelectionFromRequestingAnything) {
@@ -2634,6 +2815,33 @@ TEST(SegmentFetcherTest, HttpErrorStopsTheStreamUntilRetry) {
               ElementsAre(0, 1, 2, 3, 4));
 }
 
+TEST(SegmentFetcherTest, TooEarlyIsTransientForAMediaSegment) {
+  Fixture fixture;
+  penumbra::test::HttpScript failing = BodyScript();
+  failing.status = 425;
+  ASSERT_TRUE(fixture.transport->SetScript(failing).ok());
+  fixture.Create();
+  fixture.Select(
+      StreamKind::kVideo,
+      MakeTrack("v1", StreamKind::kVideo, MakeIndex(IndexOptions().NoInit())));
+  fixture.Settle();
+  ASSERT_THAT(fixture.sink->events, SizeIs(1));
+  EXPECT_EQ(fixture.sink->events[0].code, absl::StatusCode::kUnavailable);
+}
+
+TEST(SegmentFetcherTest, TooEarlyIsNotTransientForAnInitSegment) {
+  Fixture fixture;
+  penumbra::test::HttpScript failing = BodyScript();
+  failing.status = 425;
+  ASSERT_TRUE(fixture.transport->SetScript(failing).ok());
+  fixture.Create();
+  fixture.Select(StreamKind::kVideo, MakeTrack("v1", StreamKind::kVideo,
+                                               MakeIndex(IndexOptions())));
+  fixture.Settle();
+  ASSERT_THAT(fixture.sink->events, SizeIs(1));
+  EXPECT_EQ(fixture.sink->events[0].code, absl::StatusCode::kInvalidArgument);
+}
+
 TEST(SegmentFetcherTest, TransportErrorFailsOnlyThatStream) {
   Fixture fixture;
   penumbra::test::HttpScript failing = BodyScript();
@@ -3474,12 +3682,13 @@ penumbra::test::HttpScript RangeScript(std::uint8_t value, size_t size,
   return script;
 }
 
-manifest::IndexLocation SplitIndexLocation() {
+manifest::IndexLocation SplitIndexLocation(
+    std::int64_t index_offset = kFarIndexOffset) {
   manifest::IndexLocation location;
   location.source = manifest::IndexLocation::Source::kDashSegmentIndexBox;
   location.uri = kSplitUrl;
   location.byte_range =
-      manifest::ByteRange{.offset = kFarIndexOffset, .length = 4};
+      manifest::ByteRange{.offset = index_offset, .length = 4};
   location.init_section = manifest::InitSection{
       .uri = kSplitUrl,
       .byte_range = manifest::ByteRange{.offset = 0, .length = 8},
@@ -3549,6 +3758,57 @@ TEST(SegmentFetcherTest, FetchesAFarInitializationBeforeResolvingTheIndex) {
       fixture.transport->Requests(), [](const auto& request) {
         return request.request_class == penumbra::RequestClass::kInit;
       }));
+}
+
+TEST(SegmentFetcherTest, HoldsSplitIndexInitializationWhileLoadingIsOff) {
+  Fixture fixture;
+  SelectSplitIndex(fixture);
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(false); });
+  Step(fixture, RangeScript(3, 8));
+  EXPECT_THAT(fixture.transport->Requests(), SizeIs(1));
+  EXPECT_TRUE(fixture.resolver->urls.empty());
+
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(true); });
+  const auto requests = fixture.transport->Requests();
+  ASSERT_THAT(requests, SizeIs(2));
+  ASSERT_TRUE(requests[1].range.has_value());
+  EXPECT_EQ(requests[1].range->offset, 0);
+  EXPECT_EQ(requests[1].range->length, 8);
+  Step(fixture, BodyScript());
+  EXPECT_THAT(fixture.resolver->urls, ElementsAre(kSplitUrl));
+}
+
+TEST(SegmentFetcherTest, RequestsOnlyContiguousIndexWhileLoadingIsOff) {
+  Fixture fixture;
+  const auto location = SplitIndexLocation(8);
+  manifest::Track track = *MakeDeferredTrack("v1", kSplitUrl);
+  track.segments = manifest::SegmentIndexProvider::Deferred(location);
+  manifest::ExplicitSegmentIndexParameters parameters;
+  auto index = manifest::ExplicitSegmentIndex::Create(std::move(parameters));
+  ASSERT_TRUE(index.ok()) << index.status();
+  fixture.resolver->index = *index;
+  fixture.resolver->needs_init = true;
+  ASSERT_TRUE(fixture.transport->SetScript(RangeScript(7, 4)).ok());
+  fixture.Create();
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(false); });
+  fixture.Select(StreamKind::kVideo, manifest::Freeze(std::move(track)));
+  auto requests = fixture.transport->Requests();
+  ASSERT_THAT(requests, SizeIs(1));
+  ASSERT_TRUE(requests[0].range.has_value());
+  EXPECT_EQ(requests[0].range->offset, 8);
+  EXPECT_EQ(requests[0].range->length, 4);
+  Step(fixture, RangeScript(3, 8));
+  EXPECT_THAT(fixture.transport->Requests(), SizeIs(1));
+  EXPECT_TRUE(fixture.resolver->urls.empty());
+
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(true); });
+  requests = fixture.transport->Requests();
+  ASSERT_THAT(requests, SizeIs(2));
+  ASSERT_TRUE(requests[1].range.has_value());
+  EXPECT_EQ(requests[1].range->offset, 0);
+  EXPECT_EQ(requests[1].range->length, 8);
+  Step(fixture, BodyScript());
+  EXPECT_THAT(fixture.resolver->urls, ElementsAre(kSplitUrl));
 }
 
 TEST(SegmentFetcherTest, FailsTheStreamWhenTheIndexInitializationFails) {

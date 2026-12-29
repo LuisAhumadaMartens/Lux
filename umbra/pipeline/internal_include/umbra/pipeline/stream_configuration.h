@@ -1,6 +1,7 @@
 #ifndef UMBRA_PIPELINE_STREAM_CONFIGURATION_H_
 #define UMBRA_PIPELINE_STREAM_CONFIGURATION_H_
 
+#include <cstdint>
 #include <string>
 
 #include "penumbra/interface/player.h"
@@ -9,6 +10,7 @@
 
 namespace umbra::pipeline {
 
+[[nodiscard]] std::int32_t VideoTrackHeight(const penumbra::VideoInfo& format);
 [[nodiscard]] bool SameStreamConfiguration(const penumbra::StreamInfo& a,
                                            const penumbra::StreamInfo& b);
 [[nodiscard]] bool ContinuousStreamConfiguration(const penumbra::StreamInfo& a,

@@ -24,7 +24,7 @@ using AudioErrorCallback = std::function<void(PortError error)>;
 class WebAudioSink final : public AudioSink {
  public:
   WebAudioSink(std::unique_ptr<AudioOutputDriver> driver,
-               AudioErrorCallback on_error);
+               AudioErrorCallback on_error, AudioOutputSettings settings = {});
   WebAudioSink(const WebAudioSink&) = delete;
   WebAudioSink& operator=(const WebAudioSink&) = delete;
   ~WebAudioSink() override;
@@ -57,6 +57,7 @@ class WebAudioSink final : public AudioSink {
 
   std::unique_ptr<AudioOutputDriver> driver_;
   AudioErrorCallback on_error_;
+  AudioOutputSettings settings_;
   std::shared_ptr<DemandHandler> handler_;
   std::shared_ptr<AudioSource> source_;
   AudioInfo format_;
