@@ -661,7 +661,8 @@ jobs:
           mkdir -p reports
           adb install inputs/android-sample-debug.apk
           trap 'adb shell am force-stop cat.lux.sample' EXIT
-          activity="$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN +            -c android.intent.category.LEANBACK_LAUNCHER -p cat.lux.sample | tail -1 | tr -d '\r')"
+          activity="$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN \
+            -c android.intent.category.LEANBACK_LAUNCHER -p cat.lux.sample | tail -1 | tr -d '\r')"
           test "$activity" = "cat.lux.sample/.MainActivity"
           adb shell am start -W -n "$activity"
           adb shell uiautomator dump /data/local/tmp/lux-sample.xml
