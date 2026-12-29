@@ -1042,6 +1042,7 @@ void PlayerCore::Update() {
   if (stopped_ || !controller_.has_value()) {
     return;
   }
+  PresentationController& controller = *controller_;
   RefreshAudioClock();
   const int64_t now_us = monotonic_micros_();
   UpdateSyncMode(now_us);
@@ -1060,7 +1061,7 @@ void PlayerCore::Update() {
     levels.push_back(LevelFor(track, now, RateIsAudible()));
   }
   RefreshUnderrunRecording();
-  ApplyDecision(controller_.value().Update(levels), now_us);
+  ApplyDecision(controller.Update(levels), now_us);
   if (clock_running_ ||
       std::ranges::any_of(tracks_, [now_us](const Track& track) {
         return HasStagedOutput(track) ||
