@@ -227,6 +227,12 @@ absl::Status FakePlayer::WriteSamples(SeekTicket ticket, uint32_t track_id,
   return absl::OkStatus();
 }
 
+void FakePlayer::DiscardSamplesBefore(MediaTime cutoff) {
+  std::erase_if(samples_, [cutoff](const EncodedSample& sample) {
+    return ToMediaTime(sample.pts, Rounding::kNearest) < cutoff;
+  });
+}
+
 absl::Status FakePlayer::WriteFragment(SeekTicket ticket,
                                        uint32_t requested_track,
                                        const MediaFragment& fragment) {
