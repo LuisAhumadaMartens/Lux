@@ -61,6 +61,14 @@ TEST(DisplayGamutTest, IgnoresTheOrderOfThePrimaries) {
             OverlayGamut::kDisplayP3);
 }
 
+TEST(DisplayGamutTest, AcceptsFloatRoundedPrimariesOnTheChromaticityBoundary) {
+  EXPECT_EQ(ClassifyDisplayPrimaries({.red = {.x = static_cast<double>(0.683F),
+                                              .y = static_cast<double>(0.317F)},
+                                      .green = kDisplayP3.green,
+                                      .blue = kDisplayP3.blue}),
+            OverlayGamut::kDisplayP3);
+}
+
 TEST(DisplayGamutTest, TreatsUnusablePrimariesAsSrgb) {
   constexpr double kNan = std::numeric_limits<double>::quiet_NaN();
   constexpr double kInfinity = std::numeric_limits<double>::infinity();

@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <vector>
 
 #include "penumbra/desktop/video/overlay_frame.h"
@@ -19,9 +20,12 @@ constexpr Gamut kRec2020 = {Chromaticity{.x = 0.708, .y = 0.292},
                             Chromaticity{.x = 0.170, .y = 0.797},
                             Chromaticity{.x = 0.131, .y = 0.046}};
 constexpr double kMinimumCoverage = 0.9;
+constexpr double kFloatRoundingTolerance =
+    std::numeric_limits<float>::epsilon();
 
 bool IsChromaticity(const Chromaticity& value) {
-  return value.x >= 0 && value.y >= 0 && value.x + value.y <= 1;
+  return value.x >= 0 && value.y >= 0 &&
+         value.x + value.y <= 1 + kFloatRoundingTolerance;
 }
 
 double Cross(const Chromaticity& from, const Chromaticity& to,
