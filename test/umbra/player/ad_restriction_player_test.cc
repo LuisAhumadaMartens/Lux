@@ -215,6 +215,62 @@ TEST_F(AdRestrictionPlayerTest, AJumpRestrictedBreakPlaysWhenThePolicySkipsIt) {
   EXPECT_EQ(SeekSeconds(), (std::vector<int64_t>{20, 80}));
 }
 
+TEST_F(AdRestrictionPlayerTest, AStartupSeekPlaysAJumpRestrictedBreakFirst) {
+  Create();
+  SetSrc("https://example.test/stitched.m3u8", 120000);
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("ads.seek.play_skipped_breaks", std::string("none"))
+                     .has_value());
+    ASSERT_TRUE(player_->SetStitchedAdBreaks({{.id = "a",
+                                               .start = 20.0,
+                                               .duration = 10.0,
+                                               .restrict_skip = false,
+                                               .restrict_jump = true},
+                                              {.id = "b",
+                                               .start = 50.0,
+                                               .duration = 10.0,
+                                               .restrict_skip = false,
+                                               .restrict_jump = false}}));
+    EXPECT_TRUE(player_->set_current_time(80.0));
+    EXPECT_DOUBLE_EQ(player_->current_time(), 80.0);
+  });
+  Open();
+  EXPECT_DOUBLE_EQ(Now(), 20.0);
+  EXPECT_EQ(SeekSeconds(), (std::vector<int64_t>{20}));
+  StartPlayback();
+  FinishSeek();
+  PlayTo(30);
+  EXPECT_DOUBLE_EQ(Now(), 80.0);
+  EXPECT_EQ(SeekSeconds(), (std::vector<int64_t>{20, 80}));
+}
+
+TEST_F(AdRestrictionPlayerTest,
+       AStartupSeekOutOfASkipRestrictedPrerollIsRefusedAtSelection) {
+  Create();
+  SetSrc("https://example.test/stitched.m3u8", 120000);
+  Do([&] {
+    subscription_ = player_->AddAdRestrictionListener(
+        [this](const AdRestriction& restriction) {
+          received_.push_back(restriction);
+        });
+    ASSERT_TRUE(player_->SetStitchedAdBreaks({{.id = "pre",
+                                               .start = 0.0,
+                                               .duration = 10.0,
+                                               .restrict_skip = true,
+                                               .restrict_jump = false}}));
+    EXPECT_TRUE(player_->set_current_time(50.0));
+  });
+  Open();
+  EXPECT_DOUBLE_EQ(Now(), 0.0);
+  EXPECT_TRUE(SeekSeconds().empty());
+  Dispatch();
+  ASSERT_EQ(received_.size(), 1U);
+  EXPECT_EQ(received_.front().kind, AdRestrictionKind::kSeek);
+  EXPECT_EQ(received_.front().break_id, "pre");
+  EXPECT_DOUBLE_EQ(received_.front().requested, 50.0);
+}
+
 TEST_F(AdRestrictionPlayerTest, TheLastPolicyAlsoPlaysEarlierJumpRestrictions) {
   StartStitched({{.id = "a",
                   .start = 20.0,
