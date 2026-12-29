@@ -4,9 +4,10 @@ plugins {
 
 base.archivesName.set("android-sample")
 
+val generatedPresets = layout.buildDirectory.dir("generated/sample/assets")
 val syncPresets = tasks.register<Sync>("syncPresets") {
     from(rootDir.resolve("../../tools/site/demo/presets.json"))
-    into(layout.buildDirectory.dir("generated/sample/assets"))
+    into(generatedPresets)
 }
 
 android {
@@ -36,11 +37,17 @@ android {
     }
 
     sourceSets.named("main") {
-        assets.srcDir(syncPresets)
+        assets.srcDir(generatedPresets.get().asFile)
     }
 
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+    }
+}
+
+tasks.configureEach {
+    if (name.startsWith("merge") && name.endsWith("Assets")) {
+        dependsOn(syncPresets)
     }
 }
 
