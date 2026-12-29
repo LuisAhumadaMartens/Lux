@@ -39,8 +39,8 @@ function render(processor, frames) {
 
 const settings = Object.freeze({ latencyHint: "playback", queueMs: 200 });
 
-function worklet(epoch = 1, queueFrames = 200) {
-  const processor = new Processor({ processorOptions: { channelCount: 2, epoch, queueFrames } });
+function worklet(epoch = 1, queueFrames = 200, deviceFrames = 0) {
+  const processor = new Processor({ processorOptions: { channelCount: 2, epoch, queueFrames, deviceFrames } });
   processor.port.receive({ type: "resume" });
   return processor;
 }
@@ -65,6 +65,32 @@ test("the worklet sizes its queue and its refill mark from the queue length it i
   );
   supply(processor, Array(200).fill(1));
   assert.deepEqual(render(processor, 81), [[...Array(80).fill(1), 0], [...Array(80).fill(1), 0]]);
+});
+
+test("the worklet asks while half of its queue and one device buffer are still queued", () => {
+  const processor = worklet(1, 200, 30);
+  render(processor, 1);
+  processor.port.messages.length = 0;
+  supply(processor, Array(400).fill(1));
+  render(processor, 70);
+  assert.deepEqual(processor.port.messages, []);
+  render(processor, 1);
+  assert.deepEqual(
+    processor.port.messages.map(({ framesWanted, framesQueued }) => [framesWanted, framesQueued]),
+    [[71, 129]],
+  );
+});
+
+test("a device buffer longer than half of the queue makes the worklet ask after every render", () => {
+  const processor = worklet(1, 200, 150);
+  render(processor, 1);
+  processor.port.messages.length = 0;
+  supply(processor, Array(400).fill(1));
+  render(processor, 1);
+  assert.deepEqual(
+    processor.port.messages.map(({ framesWanted, framesQueued }) => [framesWanted, framesQueued]),
+    [[1, 199]],
+  );
 });
 
 test("the worklet refills below 100 ms and waits for a single outstanding demand", () => {
@@ -192,9 +218,49 @@ test("the audio context takes the latency hint and the worklet the queue length 
     assert.deepEqual(contexts[0].options, { sampleRate, latencyHint });
     contexts[0].load.resolve();
     await tick();
-    assert.deepEqual(nodes[0].options.processorOptions, { channelCount: 2, epoch: 1, queueFrames });
+    assert.deepEqual(nodes[0].options.processorOptions, {
+      channelCount: 2, epoch: 1, queueFrames, deviceFrames: Math.round(0.012 * sampleRate),
+    });
     audio.close();
   }
+});
+
+test("the queue holds two device buffers when the queue length asks for less", async () => {
+  for (const [baseLatency, queueFrames, deviceFrames] of [
+    [0.1, 9600, 4800],
+    [0.02, 3840, 960],
+    [undefined, 3840, 0],
+    [Number.NaN, 3840, 0],
+    [-1, 3840, 0],
+  ]) {
+    const { api, contexts, nodes } = fakeBrowser();
+    const audio = new AudioOutput({ api, onState() {} });
+    const AudioContext = api.AudioContext;
+    api.AudioContext = class extends AudioContext {
+      baseLatency = baseLatency;
+    };
+    assert.equal(audio.open(48_000, 2, 1, { latencyHint: "playback", queueMs: 80 }), true);
+    contexts[0].load.resolve();
+    await tick();
+    assert.deepEqual(nodes[0].options.processorOptions, { channelCount: 2, epoch: 1, queueFrames, deviceFrames });
+    audio.close();
+  }
+});
+
+test("an audio output that cannot allocate its shared ring closes the context it opened", () => {
+  const { api, contexts } = fakeBrowser();
+  api.crossOriginIsolated = true;
+  api.SharedArrayBuffer = class {
+    constructor() {
+      throw new RangeError("out of memory");
+    }
+  };
+  const audio = new AudioOutput({ api, sharedMemory: true, onState() {} });
+  assert.equal(audio.open(48_000, 2, 1, settings), false);
+  assert.equal(contexts.length, 1);
+  assert.equal(contexts[0].closed, true);
+  assert.equal(audio.open(48_000, 2, 1, settings), false);
+  assert.equal(contexts.length, 2);
 });
 
 test("an audio output refuses a queue length that holds no whole frame", () => {
@@ -246,7 +312,9 @@ test("activation denies synchronously and resume starts before the worklet loads
   await tick();
   assert.deepEqual(events, [[AudioOutputState.running, ""]]);
   assert.equal(nodes[0].name, "lux-audio-output");
-  assert.deepEqual(nodes[0].options.processorOptions, { channelCount: 2, epoch: 8, queueFrames: 9600 });
+  assert.deepEqual(nodes[0].options.processorOptions, {
+    channelCount: 2, epoch: 8, queueFrames: 9600, deviceFrames: 576,
+  });
   assert.equal(nodes[0].destination, contexts[0].destination);
   assert.equal(audio.contextTime, 2);
   audio.resume();
@@ -600,12 +668,12 @@ test("the shared ring holds half of the queue length and keeps its size across a
   render(processor, 1);
   assert.equal(processor.port.messages[0].framesWanted, 250);
   deliverDemands();
-  render(processor, 125);
+  render(processor, 113);
   assert.deepEqual(processor.port.messages, []);
   render(processor, 1);
   assert.deepEqual(
     processor.port.messages.map(({ framesWanted, framesQueued }) => [framesWanted, framesQueued]),
-    [[126, 124]],
+    [[114, 136]],
   );
 
   audio.discard(2);

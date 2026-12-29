@@ -24,6 +24,11 @@ Adding them raises three questions that the existing decisions answer only in pa
 3. **What the queue length means on the two transfer paths.** The message path and the shared-memory path hold
    different amounts of audio on purpose, and both figures come from measurement
    ([Web WebCodecs path](../architecture/web-webcodecs-path.md#the-demand-protocol)).
+4. **What the latency hint does to the queue.** The hint decides how much audio the browser takes from the worklet
+   at once. With `interactive`, Chromium 161 on macOS takes 256 frames at 48 kHz; with `playback` it takes 1024, or
+   21.3 ms. The worklet then drains in bursts, and a refill mark that is a fixed share of the queue leaves the main
+   thread less time: on the shared ring, which asked at 50 ms, the time to answer fell from 49 ms to 42.7 ms, and a
+   loaded machine underran.
 
 ## Decision drivers
 
@@ -32,6 +37,7 @@ Adding them raises three questions that the existing decisions answer only in pa
 - The defaults keep the measured queue depths of both transfer paths.
 - The contract change is additive and costs the other ports nothing.
 - No second route for values that cannot change during a load.
+- The default hint must not cost the queue its margin against a busy main thread.
 
 ## Considered options
 
@@ -56,9 +62,17 @@ For the queue length on the shared-memory path:
    default without a measurement that asks for it.
 3. **Two keys.** An integrator would tune a transfer detail that the engine picks by itself.
 
+For the refill mark:
+
+1. **Half of the queue plus one device buffer, and a queue of at least two device buffers.**
+2. **Half of the queue, as before.** The margin shrinks by up to one device buffer with every hint but
+   `interactive`, and a queue shorter than a device buffer underruns on every callback.
+3. **Keep `interactive` as the default.** #149 and #2439 ask for `playback`, which wakes the audio thread a quarter
+   as often.
+
 ## Decision
 
-Chosen options: **1, 1 and 1.** The contract version becomes 47.
+Chosen options: **1, 1, 1 and 1.** The contract version becomes 47.
 
 ### The keys
 
@@ -89,11 +103,20 @@ MediaSource path has no `AudioContext`, so it ignores both values.
 
 ### The queue length on the two paths
 
-The worklet fills its queue to the length of the key and asks for more below half of it. On a cross-origin isolated
-page with the threaded engine, the engine writes into a ring the worklet reads directly, so a refill waits for no
-reply message; that ring holds half of the length of the key, and the worklet asks below a quarter of it. At the
-default the two paths therefore keep the depths that were measured for them: 200 ms with a refill below 100 ms, and
-100 ms with a refill below 50 ms.
+The worklet fills its queue to the length of the key. On a cross-origin isolated page with the threaded engine, the
+engine writes into a ring the worklet reads directly, so a refill waits for no reply message; that ring holds half
+of the length of the key. At the default the two paths therefore keep the depths that were measured for them,
+200 ms and 100 ms.
+
+### The refill mark
+
+The driver reads the size of the device buffer from `AudioContext.baseLatency` once the context exists. The worklet
+asks for more while half of its queue and one device buffer are still queued, so half of the queue is left when the
+device has finished the buffer during which the worklet asked, whatever the hint. The mark never exceeds the queue.
+The driver also raises a queue that would hold less than two device buffers to that size, because a shorter queue
+runs dry on every callback. A browser that reports no base latency gets the mark at half of the queue.
+
+With the default hint on Chromium 161 on macOS the message path asks at 121.3 ms and the shared ring at 71.3 ms.
 
 ## Consequences
 
@@ -103,6 +126,10 @@ default the two paths therefore keep the depths that were measured for them: 200
   ports need no code.
 - Good, because a later Android or desktop output can take the same keys by adding its platform to them.
 - Good, because both transfer paths keep their measured defaults.
+- Good, because the main thread has at least as long to answer a demand with `playback` as it had with
+  `interactive`.
+- Bad, because the refill mark now depends on a value the browser reports, so two browsers refill at different
+  depths.
 - Bad, because `kApiVersion` changes and every port is rebuilt against it.
 - Bad, because the value of `audio.output.queue_ms` is not the queued duration on the shared-memory path. The
   reference states the factor.
@@ -133,6 +160,11 @@ default the two paths therefore keep the depths that were measured for them: 200
 
 - Good, because one key scales both paths and neither default moves.
 - Bad, because the factor has to be documented.
+
+**A refill mark that counts the device buffer (chosen).**
+
+- Good, because the margin holds for every hint and every device buffer the browser picks.
+- Bad, because refills are smaller and more frequent with a large device buffer.
 
 ## References
 

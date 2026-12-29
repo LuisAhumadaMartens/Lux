@@ -13,12 +13,12 @@ class LuxAudioOutputProcessor extends AudioWorkletProcessor {
   #underrunFrames = 0;
   #paused = true;
 
-  constructor({ processorOptions: { channelCount, epoch = 0, queueFrames, sharedBuffer } }) {
+  constructor({ processorOptions: { channelCount, epoch = 0, queueFrames, deviceFrames, sharedBuffer } }) {
     super();
     this.#channelCount = channelCount;
     this.#epoch = epoch;
     this.#targetFrames = queueFrames;
-    this.#lowWatermark = Math.ceil(queueFrames / 2);
+    this.#lowWatermark = Math.min(queueFrames, Math.ceil(queueFrames / 2) + deviceFrames);
     if (sharedBuffer) {
       this.#ring = new SharedAudioRing(sharedBuffer, channelCount);
       this.#queue = this.#ring.samples;

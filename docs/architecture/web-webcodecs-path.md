@@ -358,10 +358,14 @@ queue < low watermark ──demand{frames wanted, frames queued, context time}�
   category does not move the sound against the picture.
 - The worklet keeps at most one demand outstanding. The `audio.output.queue_ms` setting sizes its queue
   ([ADR-0091](../adr/0091-pass-audio-output-settings-in-the-player-config-under-platform-neutral-keys.md)): the
-  `MessagePort` path targets the length of the setting and refills below half of it, to allow for reply delivery, and
-  the shared ring targets half of the setting and refills below a quarter of it. At the default of 200 the
-  `MessagePort` path refills below 100 ms and targets 200 ms, and the shared ring refills below 50 ms and targets
-  100 ms. The sink holds the length to the range of the setting, 50 to 2000.
+  `MessagePort` path targets the length of the setting, to allow for reply delivery, and the shared ring targets half
+  of it: 200 ms and 100 ms at the default. The sink holds the length to the range of the setting, 50 to 2000, and the
+  driver raises a queue that would hold less than two device buffers to that size.
+- The worklet asks for more while half of its queue and one device buffer are still queued. The device buffer is the
+  audio the browser takes at once, which the driver reads from `AudioContext.baseLatency`: 1024 frames at 48 kHz
+  with the `playback` category in Chromium 161 on macOS, and 256 with `interactive`. The worklet renders that buffer
+  in one burst, so a mark at half of the queue alone would leave the main thread up to one device buffer less time to
+  answer. With the default category the `MessagePort` path asks at 121.3 ms and the shared ring at 71.3 ms.
 - The sink can return fewer frames than requested. An atomic acknowledgement or an empty message completes a demand
   even when the sink writes no frames, so the worklet can ask again on the next render quantum. It plays silence for
   missing frames and reports the total underrun frames for the current epoch with each demand. The reference player
@@ -378,12 +382,16 @@ queue < low watermark ──demand{frames wanted, frames queued, context time}�
 - The worklet timestamps each demand at the end of the render quantum, when its reported queue depth applies.
   The driver copies samples out of module memory into the shared ring or a transferable buffer.
 
-In headless Chromium on macOS the AAC and Opus clips played without steady-state underruns on either path.
-The shared path held 49.3 ms at each steady-state refill and demand delivery took at most one 2.7 ms render
-quantum as measured by the audio context clock. The 50 ms watermark leaves room for scheduling jitter, with a
-100 ms target that limits the amount of queued audio. The existing message path held 98.7 ms at refill with a
-200 ms target. The browser tests record these depths alongside underruns and count PCM messages to verify which
-transport is active.
+In headless Chromium 161 on macOS, with the default `playback` category and its 1024-frame device buffer, the AAC
+and Opus clips played without steady-state underruns on either path. The shared path held 70.7 ms at each
+steady-state refill, with a 100 ms target that limits the amount of queued audio, and the message path held 120 ms
+with a 200 ms target. The audio context clock advances one device buffer at a time, so it showed each demand as
+answered 16 to 18.7 ms after the worklet sent it. With the `interactive` category, a 256-frame device buffer and a
+queue length of 400, the clock showed every demand answered within the render quantum that sent it; the shared path
+held 104 ms of its 200 ms and the message path 202.7 ms of its 400 ms. Before the mark counted the device buffer the
+paths held 49.3 ms and 98.7 ms at the default, which left the shared path 42.7 ms of main-thread time with the
+`playback` category. The browser tests record these depths alongside underruns and count PCM messages to verify
+which transport is active.
 
 ### Latency and the clock
 
