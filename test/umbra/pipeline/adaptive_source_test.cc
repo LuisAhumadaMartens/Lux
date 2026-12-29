@@ -14618,6 +14618,7 @@ class ManualTransport final : public penumbra::HttpTransport {
 constexpr size_t kBufferSegments = 6;
 constexpr int64_t kBufferSegmentMs = 1000;
 constexpr int64_t kBufferForwardMs = 1500;
+constexpr int64_t kLongBufferForwardMs = 6000;
 
 struct BufferFixtureTrack {
   std::string_view name;
@@ -14747,7 +14748,7 @@ class AdaptiveBufferTest : public ::testing::TestWithParam<bool> {
     source_config.presentation =
         std::make_shared<const manifest::Presentation>(*std::move(parsed));
     BufferManager::Config buffer;
-    buffer.forward_goal_ms = kBufferForwardMs;
+    buffer.forward_goal_ms = forward_goal_ms_;
     buffer.back_goal_ms = 0;
     buffer.start_threshold_ms = 100;
     buffer.rebuffer_threshold_ms = 100;
@@ -14809,7 +14810,7 @@ class AdaptiveBufferTest : public ::testing::TestWithParam<bool> {
         EXPECT_EQ(url, absl::StrCat(BufferTrackUrl(track), segment, ".m4s"));
         const int64_t start_ms =
             static_cast<int64_t>(segment) * kBufferSegmentMs;
-        EXPECT_LT(start_ms - playhead_ms, kBufferForwardMs);
+        EXPECT_LT(start_ms - playhead_ms, forward_goal_ms_);
         EXPECT_EQ(std::ranges::count_if(transport_->PendingUrls(),
                                         [&](const std::string& pending) {
                                           return pending.starts_with(
@@ -14850,6 +14851,23 @@ class AdaptiveBufferTest : public ::testing::TestWithParam<bool> {
     });
   }
 
+  void ReleaseConsumed(int64_t playhead_ms) {
+    Do([&] {
+      penumbra::test::FakePlayer* player = port_.LatestPlayer();
+      const auto cutoff = penumbra::MediaTime::FromMilliseconds(playhead_ms);
+      for (const penumbra::EncodedSample& sample : player->Samples()) {
+        const auto pts =
+            penumbra::ToMediaTime(sample.pts, penumbra::Rounding::kNearest);
+        if (pts < cutoff) {
+          consumed_.push_back({.track_id = sample.track_id,
+                               .pts = pts,
+                               .size = sample.data.size()});
+        }
+      }
+      player->DiscardSamplesBefore(cutoff);
+    });
+  }
+
   void Advance(int64_t playhead_ms) {
     Do([&] {
       port_.LatestPlayer()->SetMediaTime(
@@ -14859,6 +14877,29 @@ class AdaptiveBufferTest : public ::testing::TestWithParam<bool> {
         absl::Milliseconds(PlaybackStateMachine::kMaxTimeUpdateIntervalMs));
   }
 
+  void PlayFromReady() {
+    Do([&] {
+      ASSERT_TRUE(
+          port_.LatestPlayer()->EmitState(penumbra::PlayerState::kReady).ok());
+      machine_->Play([](const PlayResult&) {});
+    });
+    Do([&] {
+      ASSERT_TRUE(port_.LatestPlayer()
+                      ->EmitState(penumbra::PlayerState::kPresenting)
+                      .ok());
+    });
+  }
+
+  void RunAllocationBound(int64_t forward_goal_ms);
+
+  struct ConsumedSample {
+    uint32_t track_id;
+    std::optional<penumbra::MediaTime> pts;
+    size_t size;
+  };
+  std::vector<ConsumedSample> consumed_;
+
+  int64_t forward_goal_ms_ = kBufferForwardMs;
   base::TestTaskEnvironment environment_;
   std::shared_ptr<base::SequencedTaskRunner> runner_ =
       environment_.CreateSequencedTaskRunner(base::TaskPriority::kControl);
@@ -14914,6 +14955,7 @@ TEST_P(AdaptiveBufferTest,
     SCOPED_TRACE(segment);
     const int64_t playhead_ms =
         static_cast<int64_t>(segment) * kBufferSegmentMs;
+    ReleaseConsumed(playhead_ms);
     Advance(playhead_ms);
     ASSERT_NO_FATAL_FAILURE(Serve(playhead_ms));
     const size_t expected = std::min(kBufferSegments, segment + 2);
@@ -14933,15 +14975,14 @@ TEST_P(AdaptiveBufferTest,
     }
     EXPECT_TRUE(machine_->IsEnded());
   });
+  ReleaseConsumed(kBufferSegments * kBufferSegmentMs);
   for (const BufferFixtureTrack& track : kBufferTracks) {
     int64_t next_pts_ms = 0;
-    for (const penumbra::EncodedSample& sample :
-         port_.LatestPlayer()->Samples()) {
+    for (const ConsumedSample& sample : consumed_) {
       if (sample.track_id == track.pipeline_id) {
-        EXPECT_EQ(
-            penumbra::ToMediaTime(sample.pts, penumbra::Rounding::kNearest),
-            penumbra::MediaTime::FromMilliseconds(next_pts_ms));
-        EXPECT_EQ(sample.data.size(), track.sample_bytes);
+        EXPECT_EQ(sample.pts,
+                  penumbra::MediaTime::FromMilliseconds(next_pts_ms));
+        EXPECT_EQ(sample.size, track.sample_bytes);
         next_pts_ms += kBufferSegmentMs;
       }
     }
@@ -14949,20 +14990,12 @@ TEST_P(AdaptiveBufferTest,
   }
 }
 
-TEST_P(AdaptiveBufferTest, BoundsLiveSampleBackingAllocations) {
+void AdaptiveBufferTest::RunAllocationBound(int64_t forward_goal_ms) {
+  forward_goal_ms_ = forward_goal_ms;
   ASSERT_NO_FATAL_FAILURE(Open(true));
   ASSERT_NO_FATAL_FAILURE(Serve(0));
   ASSERT_NE(port_.LatestPlayer(), nullptr);
-  Do([&] {
-    ASSERT_TRUE(
-        port_.LatestPlayer()->EmitState(penumbra::PlayerState::kReady).ok());
-    machine_->Play([](const PlayResult&) {});
-  });
-  Do([&] {
-    ASSERT_TRUE(port_.LatestPlayer()
-                    ->EmitState(penumbra::PlayerState::kPresenting)
-                    .ok());
-  });
+  ASSERT_NO_FATAL_FAILURE(PlayFromReady());
 
   for (size_t segment = 0; segment + 1 < kBufferSegments; ++segment) {
     SCOPED_TRACE(segment);
@@ -15011,6 +15044,45 @@ TEST_P(AdaptiveBufferTest, BoundsLiveSampleBackingAllocations) {
   for (const auto& totals : allocations_) {
     EXPECT_EQ(totals->live, 0U);
   }
+}
+
+TEST_P(AdaptiveBufferTest, BoundsLiveSampleBackingAllocations) {
+  RunAllocationBound(kBufferForwardMs);
+}
+
+TEST_P(AdaptiveBufferTest, BoundsLiveSampleBackingWithALongForwardGoal) {
+  RunAllocationBound(kLongBufferForwardMs);
+}
+
+TEST_P(AdaptiveBufferTest,
+       CountsSamplesThePortKeepsAndStillFeedsAStarvingPort) {
+  forward_goal_ms_ = kLongBufferForwardMs;
+  ASSERT_NO_FATAL_FAILURE(Open(true));
+  ASSERT_NO_FATAL_FAILURE(Serve(0));
+  ASSERT_NE(port_.LatestPlayer(), nullptr);
+  ASSERT_NO_FATAL_FAILURE(PlayFromReady());
+  Drain();
+  ASSERT_NO_FATAL_FAILURE(Advance(500));
+  ASSERT_NO_FATAL_FAILURE(Serve(500));
+  EXPECT_EQ(downloaded_, (std::array<size_t, 2>{2, 2}));
+  EXPECT_TRUE(transport_->PendingUrls().empty());
+
+  Drain();
+  ASSERT_NO_FATAL_FAILURE(Advance(2000));
+  ASSERT_NO_FATAL_FAILURE(Serve(2000));
+  EXPECT_EQ(downloaded_, (std::array<size_t, 2>{3, 3}));
+  EXPECT_TRUE(transport_->PendingUrls().empty());
+
+  Drain();
+  Do([&] {
+    port_.LatestPlayer()->DiscardSamplesBefore(
+        penumbra::MediaTime::FromMilliseconds(3000));
+  });
+  ASSERT_NO_FATAL_FAILURE(Advance(2500));
+  ASSERT_NO_FATAL_FAILURE(Serve(2500));
+  EXPECT_EQ(downloaded_, (std::array<size_t, 2>{4, 4}));
+  EXPECT_TRUE(transport_->PendingUrls().empty());
+  EXPECT_FALSE(machine_->GetError().has_value());
 }
 
 INSTANTIATE_TEST_SUITE_P(Protocols, AdaptiveBufferTest, ::testing::Bool(),
