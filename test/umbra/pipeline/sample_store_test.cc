@@ -388,6 +388,16 @@ TEST_F(SampleStoreTest, ARangeRequiresAllTracksToCoverTheTarget) {
                    .VideoAccessPointInRange(MediaTime::FromMilliseconds(1000),
                                             MediaTime::FromMilliseconds(1600))
                    .has_value());
+  ASSERT_TRUE(
+      store_.Append(kAudio, {Sample(kAudio, 1750, 250, 10, true)}).ok());
+  EXPECT_TRUE(store_.Covers(MediaTime::FromMilliseconds(1600)));
+  EXPECT_FALSE(store_
+                   .VideoAccessPointInRange(MediaTime::FromMilliseconds(1000),
+                                            MediaTime::FromMilliseconds(1600))
+                   .has_value());
+  EXPECT_EQ(store_.VideoAccessPointInRange(MediaTime::FromMilliseconds(1000),
+                                           MediaTime::FromMilliseconds(1800)),
+            MediaTime::FromMilliseconds(1000));
 }
 
 TEST_F(SampleStoreTest, ARangeSkipsKeysBeforeAnAudioReplacement) {

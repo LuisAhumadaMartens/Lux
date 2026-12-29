@@ -619,8 +619,19 @@ std::optional<SampleStore::AccessPoints> SampleStore::VideoAccessPointsAround(
 std::optional<penumbra::MediaTime> SampleStore::VideoAccessPointInRange(
     penumbra::MediaTime earliest, penumbra::MediaTime latest,
     AccessPointOrder order) const {
-  if (earliest.is_unknown() || !Covers(latest) ||
-      std::ranges::any_of(tracks_, &Track::replacing)) {
+  if (earliest.is_unknown() || !Covers(latest)) {
+    return std::nullopt;
+  }
+  const auto covers_target = [latest](const Track& track) {
+    return !track.replacing &&
+           ((track.ended && latest == track.buffered_end) ||
+            std::ranges::any_of(track.entries, [latest](const Entry& entry) {
+              return entry.start.is_finite() && entry.start <= latest &&
+                     (entry.start == latest ||
+                      (entry.end.is_finite() && latest < entry.end));
+            }));
+  };
+  if (!std::ranges::all_of(tracks_, covers_target)) {
     return std::nullopt;
   }
   const auto video =
