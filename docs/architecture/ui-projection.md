@@ -814,7 +814,8 @@ the sections.
 | `showing` | As in the frame |
 | `safe_area` | `{inset_percent}`: the inset of the safe rectangle on every side, `(100 − text.layout.safe_area_percent) / 2`. Cue boxes are placed in this rectangle |
 | `avoid_controls` | The `text.layout.avoid_controls` setting |
-| `preferences` | The resolved style, below |
+| `preferences` | The values that replace the author's, below |
+| `style` | The base look of a caption that carries no styling, below |
 | `cues` | The showing text cues of every showing track, in track order and then cue order |
 | `region_backgrounds` | The background of every region that has showing cues and an authored background, one per track and region, each `{track, region, x, y, width, height, colour}`: the region rectangle in percent of the safe rectangle, clipped to it, and `colour` as `#rrggbbaa` with the region's opacity applied. A renderer paints each one beneath every cue, so cues of one region never stack their backgrounds. It follows the first cue of its region when the renderer moves that cue, and the viewer's window colour or opacity preference replaces it |
 | `region_flows` | The WebVTT regions that have showing cues, one per track and region, each `{track, region, x, y, width, height, scroll}`: the region rectangle in percent of the safe rectangle, clipped to it, and `scroll` true for `scroll:up`. A renderer lays the cues that name the region out inside the rectangle instead of using their own placement: each cue is as wide as the region, cues stack from the bottom edge in the order of `cues`, and the overflow is clipped. When `scroll` is true the older cues move up over 0.433 seconds as a newer one starts, as the WebVTT rendering rules ask. A cue whose region is not listed keeps its own placement |
@@ -826,6 +827,27 @@ the fields that are not `null`: `enabled`, `font_family` (`default`, `monospace_
 `monospace_sans`, `proportional_sans`, `casual`, `cursive` or `small_caps`), `font_size_scale`, `text_color`
 and `background_color` and `window_color` (`#rrggbb`), `text_opacity`, `background_opacity` and `window_opacity`
 (0 to 1), `edge_style` (`none`, `raised`, `depressed`, `uniform` or `drop_shadow`) and `position_offset_percent`.
+
+`style` is the result of `ResolveCaptionAppearance`
+([ADR-0093](../adr/0093-attach-caption-styles-apart-from-themes-and-resolve-them-beneath-author-styling.md)): for
+each field the [caption style](../reference/caption-styles.md) selected by `text.caption_style.id`, else the device's
+caption default, else the bundled style. Every member is present, so a renderer draws a field from `preferences`
+when that member is not `null`, else from the cue when the author styled it, else from `style`.
+
+| Member | Value |
+| --- | --- |
+| `id` | The identifier of the attached caption style, or `null` when none is attached |
+| `text` | The text colour as `#rrggbbaa` |
+| `edge_style` | `none`, `raised`, `depressed`, `uniform` or `drop_shadow` when the edge is the device's default, else `null` |
+| `outline` | `{colour, width}` with `width` in em of the caption font size, or `null`. Always `null` beside an `edge_style` |
+| `shadow` | `{colour, x, y}` with the offsets in em, right and down, or `null`. Always `null` beside an `edge_style` |
+| `background` | `{colour, padding, radius}`: the box behind the text of a cue, with `padding` and `radius` in em |
+| `window` | The window colour as `#rrggbbaa`; transparent unless the device has a default |
+| `font_family` | One of the family names of `preferences`; `default` unless the device has a default |
+| `font_size_scale` | The device's default scale, or 1 |
+
+The desktop renderer, the web layer and the Apple renderer still take these values from the theme's tokens; each
+moves to `style` in its own change.
 
 Each cue has:
 
@@ -842,8 +864,9 @@ Each cue has:
 | `fade_in_us`, `fade_out_us` | Fade durations, 0 when none |
 | `line_height` | 0 for the renderer's normal line height. Otherwise the line pitch in the units of `font_size_basis_height`, which is then not 0, so a renderer scales it as it scales run sizes. TTML cues take it from `tts:lineHeight` |
 | `font_size_basis_height` | 0 when every run `font_size` is in CSS pixels. Otherwise the height of the video rectangle, in the units of `font_size`, so a renderer scales each run size by the height of the video rectangle divided by this value. TTML cues use 100 (percentages of the frame height) |
-| `runs` | The styled runs: `{text, voice, language, classes, bold, italic, underline, font_family, font_size, colour, background}`, where `font_size` is in CSS pixels, or in the cue's `font_size_basis_height` units when that is not 0, or 0 for the default, `colour` is `#rrggbbaa` or `null`, and `background` is the author's `#rrggbbaa` run background or `null` when the author set none |
+| `runs` | The styled runs: `{text, voice, language, classes, bold, italic, underline, font_family, font_size, colour, background}`, where `font_size` is in CSS pixels, or in the cue's `font_size_basis_height` units when that is not 0, or 0 for the default, `colour` is `#rrggbbaa` or `null`, and `background` is the author's `#rrggbbaa` run background or `null` when the author set none. A run with an emphasis mark also has `emphasis`: `{style, symbol, position, colour}`, where `style` is `auto`, `filled` or `open`, `symbol` is `circle`, `dot` or `sesame`, `position` is `outside`, `before` or `after`, and `colour` is `#rrggbbaa`, or `null` for the text colour |
 | `ruby` | The ruby annotation or `null` |
+| `shear` | Present only when not 0: the slant of the block from `tts:shear`, a percentage from -100 to 100 |
 
 For WebVTT, the frame serialises the engine's `TextCue::id`. A sidecar track assigns these IDs in cue read order.
 The [caption guide](../guides/text-and-captions.md#webvtt-in-mp4) lists the ID rules for other WebVTT sources.

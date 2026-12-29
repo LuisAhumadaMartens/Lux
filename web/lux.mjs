@@ -26,8 +26,8 @@ const faultMediaErrorCode = 3;
 const audioTrackSize = 24;
 const themeRegistrationSize = 24;
 const videoTrackSize = 40;
-const styledRunSize = 56;
-const styledCueSize = 112;
+const styledRunSize = 72;
+const styledCueSize = 120;
 const bitmapCueSize = 72;
 const stitchedAdBreakSize = 48;
 const interstitialAdBreakSize = 64;
@@ -305,12 +305,17 @@ function encodeStyledCue(cue) {
     return {
       flags: flagBits([
         run.hasTimestamp ?? false, run.bold ?? false, run.italic ?? false,
-        run.underline ?? false, run.hasForegroundColor ?? false, run.hasBackgroundColor ?? false
+        run.underline ?? false, run.hasForegroundColor ?? false, run.hasBackgroundColor ?? false,
+        run.hasEmphasisColor ?? false
       ]),
       foregroundArgb: run.foregroundArgb ?? 0xffffffff,
       backgroundArgb: run.backgroundArgb ?? 0,
       timestamp: run.timestamp ?? 0,
       fontSize: run.fontSize ?? 0,
+      emphasis: [
+        run.emphasisStyle ?? 0, run.emphasisSymbol ?? 0, run.emphasisPosition ?? 0,
+        run.emphasisArgb ?? 0
+      ],
       sizes: [...texts.map((text) => text.length), classes.length]
     };
   });
@@ -326,6 +331,7 @@ function encodeStyledCue(cue) {
       cue.fadeInSeconds ?? 0, cue.fadeOutSeconds ?? 0, cue.assScriptHeight ?? 0
     ],
     assPlacement: cue.assPlacement ?? 0,
+    shearPercent: cue.shearPercent ?? 0,
     sizes,
     records,
     chunks,
@@ -343,6 +349,7 @@ function writeStyledCue(module, encoded, cuePointer, runsPointer, dataPointer) {
   view.setUint32(cuePointer + 84, styledRunSize, true);
   view.setUint32(cuePointer + 88, encoded.records.length, true);
   encoded.sizes.forEach((size, index) => view.setUint32(cuePointer + 92 + (index * 4), size, true));
+  view.setFloat64(cuePointer + 112, encoded.shearPercent, true);
   encoded.records.forEach((record, index) => {
     const run = runsPointer + (index * styledRunSize);
     view.setUint32(run, record.flags, true);
@@ -352,6 +359,7 @@ function writeStyledCue(module, encoded, cuePointer, runsPointer, dataPointer) {
     record.sizes.forEach((size, field) => view.setUint32(run + 24 + (field * 4), size, true));
     view.setUint32(run + 48, record.backgroundArgb, true);
     view.setUint32(run + 52, 0, true);
+    record.emphasis.forEach((value, field) => view.setUint32(run + 56 + (field * 4), value, true));
   });
   let offset = dataPointer;
   for (const chunk of encoded.chunks) {
@@ -391,7 +399,12 @@ function readStyledCue(module, cuePointer, runsPointer, dataPointer) {
       hasForegroundColor: (runFlags & 16) !== 0,
       backgroundArgb: view.getUint32(run + 48, true),
       hasBackgroundColor: (runFlags & 32) !== 0,
-      color: fields[4]
+      color: fields[4],
+      emphasisStyle: view.getUint32(run + 56, true),
+      emphasisSymbol: view.getUint32(run + 60, true),
+      emphasisPosition: view.getUint32(run + 64, true),
+      emphasisArgb: view.getUint32(run + 68, true),
+      hasEmphasisColor: (runFlags & 64) !== 0
     }));
   }
   return Object.freeze({
@@ -417,7 +430,8 @@ function readStyledCue(module, cuePointer, runsPointer, dataPointer) {
     rubyAnnotation: texts[4],
     assPlacement: view.getUint32(cuePointer + 80, true),
     assScriptHeight: view.getFloat64(cuePointer + 72, true),
-    constrainSizeToAnchor: (flags & 32) !== 0
+    constrainSizeToAnchor: (flags & 32) !== 0,
+    shearPercent: view.getFloat64(cuePointer + 112, true)
   });
 }
 

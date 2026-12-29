@@ -1043,6 +1043,11 @@
       "type": "integer",
       "url": "reference/settings/text/#text.background_opacity_percent"
     },
+    "text.caption_style.id": {
+      "default": "",
+      "type": "string",
+      "url": "reference/settings/text/#text.caption_style.id"
+    },
     "text.cea608.default_channel": {
       "default": "cc1",
       "type": "enum",

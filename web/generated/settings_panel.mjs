@@ -3632,6 +3632,26 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "text.caption_style.id",
+    "group": "text",
+    "kind": "string",
+    "control": "text",
+    "default": "",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Attaches the caption style with this identifier, either one the build bundles or one registered with the player. An empty value attaches none, so captions follow the device's caption preferences. An identifier the player does not hold attaches none until it is registered.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "text.cea608.default_channel",
     "group": "text",
     "kind": "enum",
@@ -5344,7 +5364,7 @@ export const settingsPanelDescriptors = [
         "description": "Distort the picture to the box."
       }
     ],
-    "description": "How the picture sits in the player box. Captions and controls are laid out in the box, so cover never pushes a caption out of view. A theme sets it with the manifest member fit. Apple and Android apply it once their presenters land.",
+    "description": "How the picture sits in the player box. Captions and controls are laid out in the box, so cover never pushes a caption out of view. A theme sets it with the manifest member fit. The SwiftUI renderer applies it on Apple platforms. Android applies it once its presenter lands.",
     "apply": "live",
     "audience": "end_user",
     "stability": "experimental",

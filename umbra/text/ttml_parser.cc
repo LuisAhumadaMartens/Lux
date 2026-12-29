@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <memory>
@@ -1253,6 +1254,8 @@ struct RunStyle {
   std::optional<PaddingSpec> padding;
   std::optional<double> opacity;
   std::optional<FontSizeSpec> line_height_spec;
+  std::optional<player::TextEmphasis> emphasis;
+  std::optional<double> shear_percent;
 };
 
 void MergeStyle(const RunStyle& source, RunStyle* target) {
@@ -1315,6 +1318,12 @@ void MergeStyle(const RunStyle& source, RunStyle* target) {
   }
   if (source.line_height_spec.has_value()) {
     target->line_height_spec = source.line_height_spec;
+  }
+  if (source.emphasis.has_value()) {
+    target->emphasis = source.emphasis;
+  }
+  if (source.shear_percent.has_value()) {
+    target->shear_percent = source.shear_percent;
   }
 }
 
@@ -1393,6 +1402,145 @@ std::optional<std::uint32_t> ParseColour(std::string_view value) {
     }
   }
   return std::nullopt;
+}
+
+std::string_view NextStyleToken(std::string_view* remaining) {
+  std::size_t start = 0;
+  while (start < remaining->size() && IsXmlSpace((*remaining)[start])) {
+    ++start;
+  }
+  std::size_t end = start;
+  int depth = 0;
+  while (end < remaining->size() &&
+         (depth > 0 || !IsXmlSpace((*remaining)[end]))) {
+    if ((*remaining)[end] == '(') {
+      ++depth;
+    } else if ((*remaining)[end] == ')') {
+      --depth;
+    }
+    ++end;
+  }
+  const std::string_view token = remaining->substr(start, end - start);
+  remaining->remove_prefix(end);
+  return token;
+}
+
+template <typename Value, std::size_t kCount>
+std::optional<Value> NamedValue(
+    std::string_view token, const std::array<std::string_view, kCount>& names) {
+  const auto index = static_cast<std::size_t>(
+      std::distance(names.begin(), std::ranges::find(names, token)));
+  if (index == names.size()) {
+    return std::nullopt;
+  }
+  return static_cast<Value>(index);
+}
+
+template <typename Value>
+bool SetOnce(std::optional<Value>* target, Value value) {
+  if (target->has_value()) {
+    return false;
+  }
+  *target = value;
+  return true;
+}
+
+struct EmphasisTokens {
+  std::optional<player::TextEmphasisStyle> style;
+  std::optional<player::TextEmphasisSymbol> symbol;
+  std::optional<player::TextEmphasisPosition> position;
+  std::optional<std::uint32_t> colour;
+  bool current_colour = false;
+
+  bool Take(std::string_view token) {
+    constexpr std::array<std::string_view, 4> kStyles = {"none", "auto",
+                                                         "filled", "open"};
+    constexpr std::array<std::string_view, 3> kSymbols = {"circle", "dot",
+                                                          "sesame"};
+    constexpr std::array<std::string_view, 3> kPositions = {"outside", "before",
+                                                            "after"};
+    if (const auto value =
+            NamedValue<player::TextEmphasisStyle>(token, kStyles);
+        value.has_value()) {
+      return SetOnce(&style, *value);
+    }
+    if (const auto value =
+            NamedValue<player::TextEmphasisSymbol>(token, kSymbols);
+        value.has_value()) {
+      return SetOnce(&symbol, *value);
+    }
+    if (const auto value =
+            NamedValue<player::TextEmphasisPosition>(token, kPositions);
+        value.has_value()) {
+      return SetOnce(&position, *value);
+    }
+    return TakeColour(token);
+  }
+
+  bool TakeColour(std::string_view token) {
+    if (colour.has_value() || current_colour) {
+      return false;
+    }
+    if (token == "current") {
+      current_colour = true;
+      return true;
+    }
+    colour = ParseColour(token);
+    return colour.has_value();
+  }
+
+  [[nodiscard]] std::optional<player::TextEmphasis> Resolve() const {
+    const bool shapeless = style == player::TextEmphasisStyle::kNone ||
+                           style == player::TextEmphasisStyle::kAuto;
+    if (shapeless && symbol.has_value()) {
+      return std::nullopt;
+    }
+    player::TextEmphasis emphasis;
+    emphasis.style =
+        style.value_or(symbol.has_value() ? player::TextEmphasisStyle::kFilled
+                                          : player::TextEmphasisStyle::kAuto);
+    emphasis.symbol = symbol.value_or(player::TextEmphasisSymbol::kCircle);
+    emphasis.position =
+        position.value_or(player::TextEmphasisPosition::kOutside);
+    emphasis.color_argb = colour.value_or(0U);
+    emphasis.has_color = colour.has_value();
+    return emphasis;
+  }
+};
+
+std::optional<player::TextEmphasis> ParseTextEmphasis(std::string_view value) {
+  EmphasisTokens tokens;
+  std::string_view remaining = value;
+  std::string_view token = NextStyleToken(&remaining);
+  if (token.empty()) {
+    return std::nullopt;
+  }
+  for (; !token.empty(); token = NextStyleToken(&remaining)) {
+    if (!tokens.Take(token)) {
+      return std::nullopt;
+    }
+  }
+  return tokens.Resolve();
+}
+
+std::optional<double> ParseShear(std::string_view value) {
+  constexpr double kMaxShearPercent = 100.0;
+  const auto length = ParseLength(absl::StripAsciiWhitespace(value));
+  if (!length.has_value() || length->unit != LengthUnit::kPercent) {
+    return std::nullopt;
+  }
+  return std::clamp(length->value, -kMaxShearPercent, kMaxShearPercent);
+}
+
+void ApplyEmphasisAndShearAttributes(const Node& node, RunStyle* style) {
+  if (const auto emphasis = ParseTextEmphasis(Attribute(node, "textEmphasis"));
+      emphasis.has_value()) {
+    style->emphasis = emphasis;
+  }
+  if (const auto shear = ParseShear(Attribute(node, "shear"));
+      shear.has_value()) {
+    style->shear_percent = shear;
+  }
 }
 
 std::uint32_t CompositeOver(std::uint32_t top, std::uint32_t bottom) {
@@ -1715,6 +1863,7 @@ void ApplyInlineStyle(const Node& node, RunStyle* style) {
   ApplyBackgroundAttribute(node, style);
   ApplyOpacityAttribute(node, style);
   ApplyFontFamilyAttribute(node, style);
+  ApplyEmphasisAndShearAttributes(node, style);
   if (const auto size = ParseFontSize(Attribute(node, "fontSize"));
       size.has_value()) {
     style->font_size_spec = size;
@@ -1761,6 +1910,7 @@ void ApplyRunStyle(const RunStyle& resolved, player::StyledTextRun* style) {
   if (resolved.font_size.has_value()) {
     style->font_size = *resolved.font_size;
   }
+  style->emphasis = resolved.emphasis.value_or(style->emphasis);
 }
 
 std::vector<std::string_view> StyleReferences(const Node& node) {
@@ -2336,6 +2486,41 @@ bool HasHiddenRegion(const Node& node, const RegionMap& regions) {
   return region != regions.end() && region->second.style.display_none == true;
 }
 
+bool IsRubyContainer(const Node& node) {
+  const std::string ruby = Attribute(node, "ruby");
+  return ruby == "container" || ruby == "baseContainer" ||
+         ruby == "textContainer";
+}
+
+bool IsContentText(const Node& node, std::string_view segment) {
+  return !segment.empty() &&
+         !(IsRubyContainer(node) && std::ranges::all_of(segment, IsXmlSpace));
+}
+
+void ShrinkRubyText(const Node& parent, const Node& child,
+                    const RunStyle& resolved, double parent_size,
+                    double cell_rows, player::StyledTextRun* style) {
+  if (resolved.font_size.has_value()) {
+    return;
+  }
+  const std::string ruby = Attribute(child, "ruby");
+  const bool starts_ruby_text =
+      ruby == "textContainer" ||
+      (ruby == "text" && Attribute(parent, "ruby") != "textContainer");
+  if (!starts_ruby_text) {
+    return;
+  }
+  style->font_size =
+      (parent_size > 0.0 ? parent_size : 100.0 / cell_rows) / 2.0;
+}
+
+void ApplyLanguage(const Node& node, player::StyledTextRun* style) {
+  if (const auto language = node.attributes.find("lang");
+      language != node.attributes.end()) {
+    style->language = language->second;
+  }
+}
+
 absl::Status CollectText(const Node& node, std::vector<TextFragment>* fragments,
                          const StyleResolver& styles, const RegionMap& regions,
                          player::StyledTextRun style, bool preserve,
@@ -2344,7 +2529,7 @@ absl::Status CollectText(const Node& node, std::vector<TextFragment>* fragments,
   preserve = PreserveSpace(node, preserve);
   for (std::size_t index = 0; index < node.text_segments.size(); ++index) {
     if (fragments != nullptr && !node.sequential &&
-        !node.text_segments[index].empty()) {
+        IsContentText(node, node.text_segments[index])) {
       style.text = node.text_segments[index];
       fragments->push_back(
           {style, preserve, ruby_text, false, begin, end, hidden});
@@ -2365,6 +2550,8 @@ absl::Status CollectText(const Node& node, std::vector<TextFragment>* fragments,
     styles.ResolveFontSize(&resolved, style.font_size);
     player::StyledTextRun child_style = style;
     ApplyRunStyle(resolved, &child_style);
+    ShrinkRubyText(node, child, resolved, style.font_size, styles.CellRows(),
+                   &child_style);
     if (name == "br") {
       if (fragments != nullptr && !node.sequential) {
         child_style.text = "\n";
@@ -2375,10 +2562,7 @@ absl::Status CollectText(const Node& node, std::vector<TextFragment>* fragments,
       }
       continue;
     }
-    if (const auto language = child.attributes.find("lang");
-        language != child.attributes.end()) {
-      child_style.language = language->second;
-    }
+    ApplyLanguage(child, &child_style);
     const bool hides_span = name == "span" && (resolved.display_none == true ||
                                                HasHiddenRegion(child, regions));
     status =
@@ -2688,6 +2872,7 @@ player::TextCue MakeCue(const std::string& region, const RunStyle& layout,
   cue.alignment =
       LogicalTextAlign(layout.text_align.value_or("start"), cue.right_to_left);
   cue.position_alignment = "center";
+  cue.shear_percent = layout.shear_percent.value_or(0.0);
   ApplyCueOrigin(origin, &cue);
   ApplyRegionBox(origin, display_align, extent, padding, &cue);
   return cue;
@@ -2758,6 +2943,9 @@ void ApplyRegionOpacity(double opacity, std::vector<TextFragment>* fragments) {
     run.foreground_argb = ScaleAlpha(
         run.has_foreground_color ? run.foreground_argb : kOpaqueWhite, opacity);
     run.has_foreground_color = true;
+    if (run.emphasis.has_color) {
+      run.emphasis.color_argb = ScaleAlpha(run.emphasis.color_argb, opacity);
+    }
     if (run.has_background_color) {
       run.background_argb = ScaleAlpha(run.background_argb, opacity);
     }

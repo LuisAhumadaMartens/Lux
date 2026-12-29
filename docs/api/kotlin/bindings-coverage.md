@@ -204,6 +204,10 @@ Track events carry the track identifier and DRM session events the session as JS
 | `StyledTextRun` | `LuxTextRun` | Bound | Bound. |
 | `Subscription` | `LuxPlayer.events`, `LuxPlayer.listener` | Bound | Flow collection and the listener property own event observation. |
 | `TextCue` | `LuxTextCue` | Bound | Bound. |
+| `TextEmphasis` | `LuxTextRun` | Bound | Bound as the emphasis properties of LuxTextRun. |
+| `TextEmphasisPosition` | `LuxTextEmphasisPosition` | Bound | Bound. |
+| `TextEmphasisStyle` | `LuxTextEmphasisStyle` | Bound | Bound. |
+| `TextEmphasisSymbol` | `LuxTextEmphasisSymbol` | Bound | Bound. |
 | `TextTrack` | `LuxTextTrack` | Bound | Bound as snapshots; the player holds the operations. |
 | `TextTrackKind` | `LuxTextTrackKind` | Bound | Bound. |
 | `TextTrackList` | `LuxPlayer.textTracks` | Bound | Bound as a list. |
