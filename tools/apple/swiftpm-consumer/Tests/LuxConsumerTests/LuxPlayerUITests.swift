@@ -743,7 +743,7 @@ final class LuxUIRenderingTests: XCTestCase {
         }
         let pixels = try XCTUnwrap(image.cgImage)
         let picture = try XCTUnwrap(pixels.cropping(
-            to: CGRect(x: pixels.width / 2, y: pixels.height / 8, width: 1, height: 1)))
+            to: CGRect(x: 2, y: pixels.height / 8, width: 1, height: 1)))
         var colour = [UInt8](repeating: 0, count: 4)
         try colour.withUnsafeMutableBytes { buffer in
             let context = try XCTUnwrap(CGContext(
