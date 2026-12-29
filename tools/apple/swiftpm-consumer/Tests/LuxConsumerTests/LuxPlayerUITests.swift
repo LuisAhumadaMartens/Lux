@@ -886,4 +886,41 @@ final class LuxUIRenderingTests: XCTestCase {
             LuxPlayerControls(model: model, overrides: overrides), size: CGSize(width: 390, height: 220))
         XCTAssertNotEqual(base.pngData(), restyled.pngData())
     }
+
+    @MainActor
+    func testTheMinimumTargetTokenResizesThePlayButton() throws {
+        struct PlayButton: View {
+            let control: LuxUIControl
+            let model: LuxUIModel
+            let theme: LuxUITheme
+            @FocusState private var focus: String?
+
+            var body: some View {
+                LuxUIControlView(control: control, model: model, icons: nil, theme: theme,
+                                 remote: LuxRemoteController(target: model), focus: $focus)
+            }
+        }
+
+        let model = try controls()
+        updateTransport(model, at: Destination.current, phase: "paused")
+        let control = try XCTUnwrap(model.viewModel.controls.items.first { $0.name == "play_pause" })
+        let context = LuxUITheme.context(
+            colorScheme: .dark, contrast: .standard, reduceMotion: false, density: .phone)
+
+        func size(overrides: DesignTokens.Overrides) -> CGSize {
+            let button = PlayButton(control: control, model: model,
+                                    theme: LuxUITheme(context: context, overrides: overrides))
+            let host = UIHostingController(rootView: button.dynamicTypeSize(.large).fixedSize())
+            host.safeAreaRegions = []
+            let available = CGSize(width: 160, height: 160)
+            let window = stageWindow(host, size: available, scheme: .dark)
+            defer { window.isHidden = true }
+            return host.sizeThatFits(in: available)
+        }
+
+        var overrides = DesignTokens.Overrides()
+        overrides.lux_token_target_sminimum = 64
+        XCTAssertEqual(size(overrides: overrides), CGSize(width: 64, height: 64))
+        XCTAssertEqual(size(overrides: DesignTokens.Overrides()), CGSize(width: 48, height: 48))
+    }
 }
