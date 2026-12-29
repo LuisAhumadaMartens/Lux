@@ -11,6 +11,7 @@ base.archivesName.set("lux-core")
 
 val repositoryRoot = rootDir.resolve("../..").canonicalFile
 val generatedKotlin = layout.buildDirectory.dir("generated/lux/kotlin")
+val captionTestAssets = layout.buildDirectory.dir("generated/lux/caption-test-assets")
 val networkTestAssets = layout.buildDirectory.dir("generated/lux/network-test-assets")
 
 val syncGeneratedKotlin = tasks.register<Sync>("syncGeneratedKotlin") {
@@ -18,6 +19,13 @@ val syncGeneratedKotlin = tasks.register<Sync>("syncGeneratedKotlin") {
         include("Abi.kt", "ErrorCode.kt", "Settings.kt")
     }
     into(generatedKotlin)
+}
+
+val syncCaptionTestAssets = tasks.register<Sync>("syncCaptionTestAssets") {
+    from(repositoryRoot.resolve("test/fixtures/apple_sample")) {
+        include("*.m3u8", "*.m4s", "*.vtt")
+    }
+    into(captionTestAssets)
 }
 
 val syncNetworkTestAssets = tasks.register<Sync>("syncNetworkTestAssets") {
@@ -113,6 +121,7 @@ android {
     sourceSets.named("androidTest") {
         kotlin.directories.add(rootDir.resolve("test-support").path)
         assets.directories.add(repositoryRoot.resolve("test/fixtures/decode").path)
+        assets.directories.add(captionTestAssets.get().asFile.path)
         assets.directories.add(networkTestAssets.get().asFile.path)
         assets.directories.add(repositoryRoot.resolve("build/android-conformance-assets").path)
     }
@@ -204,6 +213,7 @@ tasks.configureEach {
         dependsOn(syncGeneratedKotlin)
     }
     if (name.startsWith("merge") && name.endsWith("AndroidTestAssets")) {
+        dependsOn(syncCaptionTestAssets)
         dependsOn(syncNetworkTestAssets)
     }
 }

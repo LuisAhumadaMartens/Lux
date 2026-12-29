@@ -183,20 +183,12 @@ PUBLIC_TYPES = {
     "TraceRecord": (None, "Excluded because the C ABI does not carry engine traces."),
     "TraceSink": (None, "Excluded because the C ABI does not carry engine traces."),
     "UnstableDebugStatistics": (["LuxStatistics"], "Bound with the members the C ABI carries."),
-    "VideoOutputResult": (None, "Excluded until the Android Penumbra port can take a Surface (#185)."),
+    "VideoOutputResult": (["LuxPlayer.setVideoSurface"], "Bound as success or the LuxStatus of the thrown LuxException."),
     "VideoTrack": (["LuxVideoTrack"], "Bound."),
     "VideoTrackKind": (["LuxVideoTrackKind"], "Bound."),
 }
 
-HTTP_EXCLUSION = (
-    "Excluded while the host HTTP transport callbacks have no JNI binding (#182). "
-    "The Android port carries requests on its own transport."
-)
 C_API_EXCLUSIONS = {
-    "lux_http_request_fail": HTTP_EXCLUSION,
-    "lux_http_request_finish": HTTP_EXCLUSION,
-    "lux_http_request_receive": HTTP_EXCLUSION,
-    "lux_http_request_respond": HTTP_EXCLUSION,
     "lux_player_poll_entry": "Superseded by lux_player_poll_entry_with_detail, which the bindings call.",
     "lux_player_poll_event": "Superseded by lux_player_poll_entry_with_detail, which the bindings call.",
     "lux_player_read_caption_bitmap": "Excluded until the Compose renderer draws bitmap cues.",

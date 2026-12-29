@@ -16,8 +16,11 @@
 
 namespace penumbra::android {
 
+class CaptionSettingsSource;
+
 struct AndroidPortDependencies {
   std::shared_ptr<PlatformProbe> probe;
+  std::shared_ptr<CaptionSettingsSource> caption_settings;
   std::shared_ptr<CodecPlatform> video_codecs;
   std::shared_ptr<AudioCodecPlatform> audio_codecs;
   std::shared_ptr<AudioTrackPlatform> audio_tracks;

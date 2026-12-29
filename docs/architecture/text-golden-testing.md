@@ -130,6 +130,11 @@ standard caption tolerance below applies to every frame.
 | `Origin002` | 0.5 s at 480 × 300 | The black region starts 10% across and 15% down, with the white label left-aligned inside it. The checked-in imscJS 1.1.5 projection supplies the expected origin, extent, and text. Inter supplies the glyphs. |
 | `four-active-regions-001` | 0.5 s at the default viewport | The imscJS projection supplies four regions, each half the frame wide and high, with `start` or `end` text alignment and `before` or `after` block alignment. The committed reference draws the four labels as separate cues anchored by their own edges to the vector's numbers: left or right edge at 0% or 100% of the frame, top or bottom edge at 0% or 100%. These cues carry no region, so the reference does not use the region alignment under test, and the player's frame is compared with it. |
 | `altText1` | 0.5 s, 1 s and 9 s at 320 × 240 | The imscJS projection places the original 160 × 120 bitmap at (80, 60) from 1 s until 9 s. Pasting the independently decoded bitmap at that position on the clear frame reproduces the visible reference pixel for pixel. The first and last checkpoints share the clear reference. |
+| `aspectRatio3` | 0.5 s and 1 s at 320 × 120 | The root is 160 × 120 with `ittp:aspectRatio="4 3"`, so imscJS 1.1.5 fits a 160 × 120 root container centred in the frame, at (80, 0). The one region fills the root, and the original `aspectRatio3-img.png` is drawn at its own size on the clear frame. |
+| `aspectRatio4` | 0.5 s and 1 s at 320 × 90 | The root is 160 × 90 with `ittp:aspectRatio="16 9"`, so the root container is 160 × 90 at (80, 0), and the original `aspectRatio4-img.png` is drawn there at its own size. |
+| `aspectRatio6` | 0.5 s and 1 s at 320 × 120 | The root is 160 × 120 with no aspect ratio, so imscJS fills the frame with the root container, and the region's background image is stretched to 320 × 120. The reference scales the original `aspectRatio6-img.png` to the whole frame with bilinear sampling. |
+| `displayAspectRatio003` | 0.5 s and 1 s at 320 × 120 | IMSC 1.1 `ttp:displayAspectRatio="4 3"` on a 160 × 120 root. The reference is built as for `aspectRatio3`, with the same original image. |
+| `displayAspectRatio004` | 0.5 s and 1 s at 320 × 90 | IMSC 1.1 `ttp:displayAspectRatio="16 9"` on a 160 × 90 root. The reference is built as for `aspectRatio4`, with the same original image. |
 | `BasicTimeContainment001` | 4.5 s and 5.5 s at the default viewport | The two `par` spans last 5 s and 10 s. The reference is a document with no time containment: one paragraph from 0 s to 5 s holding both sentences joined by a space, and one from 5 s to 10 s holding the second sentence. Each checkpoint has its own reference on either side of the change. |
 | `WritingMode002` | 0.5 s at the default viewport | The region fills the frame with a black background and `rltb` text. The reference is a hand-built left-to-right cue in the same full-frame region, right-aligned, with the lines in their visual order, so the comma of the second line stands at its left. It is anchored to the region's top left because the default `displayAlign` is `before`. |
 | `LineHeight001` | 0.5 s at the default viewport | The reference is the same two-line paragraph with no `tts:lineHeight`, because `normal` is the initial value. |
@@ -154,7 +159,7 @@ frame, where imscJS draws it at the top of the root container, so the
 keep that default and check only the property under test.
 
 The remaining pinned text and image vectors have no corpus-derived desktop
-frame comparisons. This includes the image aspect-ratio cases. The
+frame comparisons. The
 [TTML parser tests](ttml-parser.md) document the separate structural coverage.
 
 ### Japanese test font
