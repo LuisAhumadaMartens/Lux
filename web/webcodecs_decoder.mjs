@@ -60,6 +60,16 @@ export const StreamKind = Object.freeze({
 const hardwarePreferences = ["no-preference", "prefer-hardware", "prefer-software"];
 const maximumFrameIdentifier = 0xffffffff;
 
+const pcmFormats = new Map([
+  ["pcm-u8", { bytes: 1, read: (view, offset) => (view.getUint8(offset) - 128) / 128 }],
+  ["pcm-s16", { bytes: 2, read: (view, offset) => view.getInt16(offset, true) / 32768 }],
+  ["pcm-s32", { bytes: 4, read: (view, offset) => view.getInt32(offset, true) / 2147483648 }],
+  ["pcm-f32", { bytes: 4, read: (view, offset) => {
+    const sample = view.getFloat32(offset, true);
+    return Number.isFinite(sample) ? sample : 0;
+  } }],
+]);
+
 function closeQuietly(resource) {
   try {
     resource?.close();
@@ -160,6 +170,9 @@ export class CodecSupportRegistry {
     if (name === null || typeof codec !== "string" || codec === "") {
       return CodecSupport.unknown;
     }
+    if (kind === StreamKind.audio && pcmFormats.has(codec)) {
+      return CodecSupport.supported;
+    }
     const decoder = name === "video" ? this.#api.VideoDecoder : this.#api.AudioDecoder;
     if (typeof decoder?.isConfigSupported !== "function") {
       return CodecSupport.unsupported;
@@ -230,6 +243,7 @@ export class CodecController {
   #configuration = 0;
   #state = "unconfigured";
   #decoder = null;
+  #pcm = null;
   #held = [];
   #flushRequested = false;
 
@@ -250,13 +264,30 @@ export class CodecController {
   }
 
   get decodeQueueSize() {
-    return this.#held.length + (this.#decoder?.decodeQueueSize ?? 0);
+    return this.#pcm?.pending ?? (this.#held.length + (this.#decoder?.decodeQueueSize ?? 0));
   }
 
   configure(input) {
     const Decoder = decoderConstructor(this.#api, this.#kind);
     const config = buildConfiguration(this.#kind, input);
-    if (this.#closed || typeof Decoder?.isConfigSupported !== "function" || config === null) {
+    if (this.#closed || config === null) {
+      return 0;
+    }
+    const pcm = this.#kind === StreamKind.audio ? pcmFormats.get(config.codec) : undefined;
+    if (pcm !== undefined) {
+      if (this.#memory === null || !Number.isSafeInteger(config.sampleRate)
+          || !Number.isInteger(config.numberOfChannels) || config.numberOfChannels > 8
+          || config.description !== undefined) {
+        return 0;
+      }
+      this.#discard();
+      this.#pcm = { ...pcm, sampleRate: config.sampleRate, channels: config.numberOfChannels, pending: 0 };
+      this.#state = "configured";
+      const number = this.#configuration;
+      this.#defer(number, (sink) => sink.configured(number));
+      return number;
+    }
+    if (typeof Decoder?.isConfigSupported !== "function") {
       return 0;
     }
     this.#discard();
@@ -272,6 +303,9 @@ export class CodecController {
   decode({ timestampUs, durationUs = null, key, data }) {
     if (this.#closed || (this.#state !== "probing" && this.#state !== "configured")) {
       return DecodeStatus.failedPrecondition;
+    }
+    if (this.#pcm !== null) {
+      return this.#decodePcm(timestampUs, data);
     }
     const Chunk = chunkConstructor(this.#api, this.#kind);
     let chunk;
@@ -305,7 +339,12 @@ export class CodecController {
       return;
     }
     if (this.#state === "configured") {
-      this.#startFlush(this.#configuration);
+      const number = this.#configuration;
+      if (this.#pcm !== null) {
+        this.#defer(number, (sink) => sink.flushed(number));
+      } else {
+        this.#startFlush(number);
+      }
     }
   }
 
@@ -329,6 +368,7 @@ export class CodecController {
   #discard() {
     const decoder = this.#decoder;
     this.#decoder = null;
+    this.#pcm = null;
     this.#held = [];
     this.#flushRequested = false;
     this.#configuration++;
@@ -470,39 +510,74 @@ export class CodecController {
       closeQuietly(data);
       return;
     }
-    let allocation = null;
     try {
-      allocation = this.#memory.allocateFloats(frames * channels);
-      if (allocation === null || allocation.pointer === 0) {
-        throw new Error("out of memory");
-      }
+      this.#emitAudio(number, data.timestamp, data.sampleRate, channels, frames,
+        (samples, plane) => data.copyTo(samples, { planeIndex: plane, format: "f32-planar" }));
+    } catch (error) {
+      this.#fail(number, CodecFault.internal, error?.message);
+    } finally {
+      closeQuietly(data);
+    }
+  }
+
+  #decodePcm(timestampUs, data) {
+    const pcm = this.#pcm;
+    const { bytes, read, sampleRate, channels } = pcm;
+    const frameBytes = bytes * channels;
+    if (!Number.isSafeInteger(timestampUs) || !(data instanceof Uint8Array)
+        || data.byteLength === 0 || data.byteLength % frameBytes !== 0) {
+      return DecodeStatus.invalidArgument;
+    }
+    const frames = data.byteLength / frameBytes;
+    const number = this.#configuration;
+    try {
+      const copy = data.slice();
+      const view = new DataView(copy.buffer, copy.byteOffset, copy.byteLength);
+      this.#emitAudio(number, timestampUs, sampleRate, channels, frames,
+        (samples, plane) => {
+          for (let frame = 0; frame < frames; frame++) {
+            samples[frame] = read(view, frame * frameBytes + plane * bytes);
+          }
+        }, () => {
+          pcm.pending--;
+          this.#dequeued(number);
+        });
+      pcm.pending++;
+      return DecodeStatus.ok;
+    } catch (error) {
+      this.#fail(number, CodecFault.internal, error?.message);
+      return DecodeStatus.internal;
+    }
+  }
+
+  #emitAudio(number, timestampUs, sampleRate, channels, frames, copyPlane, delivered = null) {
+    const allocation = this.#memory.allocateFloats(frames * channels);
+    if (!allocation?.pointer) {
+      throw new Error("out of memory");
+    }
+    const release = () => this.#memory.release(allocation.pointer);
+    try {
       for (let plane = 0; plane < channels; plane++) {
-        data.copyTo(allocation.floats.subarray(plane * frames, (plane + 1) * frames),
-          { planeIndex: plane, format: "f32-planar" });
+        copyPlane(allocation.floats.subarray(plane * frames, (plane + 1) * frames), plane);
       }
     } catch (error) {
-      if (allocation?.pointer) {
-        this.#memory.release(allocation.pointer);
-      }
-      closeQuietly(data);
-      this.#fail(number, CodecFault.internal, error?.message);
-      return;
+      release();
+      throw error;
     }
     const info = {
-      timestampUs: data.timestamp,
+      timestampUs,
       frameCount: frames,
-      sampleRate: data.sampleRate,
+      sampleRate,
       channelCount: channels,
       pointer: allocation.pointer,
       planes: allocation.floats,
     };
-    closeQuietly(data);
-    const release = () => this.#memory.release(allocation.pointer);
     this.#defer(number, (sink) => {
       try {
         sink.audioData(number, info);
       } finally {
         release();
+        delivered?.();
       }
     }, release);
   }
@@ -621,7 +696,7 @@ export function createFrameOutputs(module, api = globalThis) {
     claim() {
       const { canvas, video } = pending ?? {};
       pending = null;
-      if (!hasWebCodecs(api)) {
+      if (!hasWebCodecs(api) && !canUseAudio) {
         return 0;
       }
       const id = nextOutput++;
