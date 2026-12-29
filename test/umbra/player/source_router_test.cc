@@ -1439,8 +1439,13 @@ TEST_F(SourceRouterTest, ResolvesLiveResyncThroughTheRoutedSource) {
   auto load = OpenManifest(mpd, "https://example.test/live.mpd", "https", {});
   ASSERT_TRUE(runner_->PostTask([source = load.source.get()] {
     EXPECT_EQ(
-        source->LiveResyncPoint(penumbra::MediaTime::FromMilliseconds(5500)),
+        source->LiveResyncPoint(penumbra::MediaTime::FromMilliseconds(5500),
+                                penumbra::MediaTime::FromMilliseconds(5250)),
         penumbra::MediaTime::FromSeconds(5));
+    EXPECT_EQ(
+        source->LiveResyncPoint(penumbra::MediaTime::FromMilliseconds(5500),
+                                penumbra::MediaTime::FromMilliseconds(3900)),
+        std::nullopt);
   }));
   environment_.RunUntilIdle();
   CloseManifest(load);

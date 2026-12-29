@@ -178,8 +178,10 @@ class SampleSource {
                                               SeekMode mode,
                                               FastSeekSnap snap) const = 0;
   [[nodiscard]] virtual std::optional<penumbra::MediaTime> LiveResyncPoint(
-      penumbra::MediaTime position) const {
+      penumbra::MediaTime position,
+      penumbra::MediaTime latest_key_frame) const {
     static_cast<void>(position);
+    static_cast<void>(latest_key_frame);
     return std::nullopt;
   }
   [[nodiscard]] virtual bool ScansForAccessPoints() const { return false; }

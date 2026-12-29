@@ -2555,7 +2555,13 @@ bool PlaybackStateMachine::RewindForSeek(const SeekPoint& point,
     return false;
   }
   if (mode == SeekMode::kLiveRecovery) {
-    const auto resync = source_->LiveResyncPoint(point.presentation_time);
+    const auto latest_key_frame = store_.VideoAccessPointInRange(
+        penumbra::MediaTime::NegativeInfinite(), point.presentation_time,
+        SampleStore::AccessPointOrder::kLatest);
+    const auto resync = latest_key_frame.has_value()
+                            ? source_->LiveResyncPoint(point.presentation_time,
+                                                       *latest_key_frame)
+                            : std::nullopt;
     const auto frame =
         resync.has_value()
             ? store_.VideoAccessPointInRange(*resync, point.presentation_time)

@@ -14408,24 +14408,31 @@ void AddSwitchMedia(ManualTransport& transport, std::string_view rendition,
 
 constexpr std::size_t kLiveDashFramesPerSegment = 4;
 
-std::shared_ptr<RoutingTransport> MakeLiveDashTransport(bool inner_key_frames) {
+enum class LiveDashKeys { kSegmentStart, kEveryChunk, kMissingLateKeys };
+
+std::shared_ptr<RoutingTransport> MakeLiveDashTransport(LiveDashKeys keys) {
   constexpr std::size_t kSegments = 16;
   demux::test::TrackSpec video;
   video.id = 1;
   video.timescale = 1000;
   video.codec = demux::test::TestCodec::kAvc;
-  for (std::size_t index = 0; index < kSegments * kLiveDashFramesPerSegment;
-       ++index) {
-    const std::size_t frame = index % kLiveDashFramesPerSegment;
+  const bool fine_chunks = keys == LiveDashKeys::kMissingLateKeys;
+  const std::size_t frames_per_segment =
+      fine_chunks ? 2 * kLiveDashFramesPerSegment : kLiveDashFramesPerSegment;
+  const uint32_t frame_duration = fine_chunks ? 250 : 500;
+  for (std::size_t index = 0; index < kSegments * frames_per_segment; ++index) {
+    const std::size_t frame = index % frames_per_segment;
+    const bool key = frame == 0 || keys == LiveDashKeys::kEveryChunk ||
+                     (fine_chunks && frame < frames_per_segment - 2);
     video.samples.push_back(
-        demux::test::MakeSample(200, 500, 0, inner_key_frames || frame == 0));
+        demux::test::MakeSample(200, frame_duration, 0, key));
   }
   demux::test::FragmentedSpec spec;
   spec.tracks = {std::move(video)};
   const std::size_t chunks_per_segment =
-      inner_key_frames ? kLiveDashFramesPerSegment : 1;
+      keys == LiveDashKeys::kSegmentStart ? 1 : frames_per_segment;
   spec.fragments = kSegments * chunks_per_segment;
-  spec.samples_per_fragment = kLiveDashFramesPerSegment / chunks_per_segment;
+  spec.samples_per_fragment = frames_per_segment / chunks_per_segment;
   const auto file = demux::test::BuildFragmented(spec);
   const auto at = [&file](uint64_t offset) {
     return file.bytes.begin() + static_cast<std::ptrdiff_t>(offset);
@@ -14447,7 +14454,7 @@ std::shared_ptr<RoutingTransport> MakeLiveDashTransport(bool inner_key_frames) {
 TEST(AdaptiveSourceTest,
      EarlyAvailableSegmentsKeepNormalSpeedAtTheTargetLatency) {
   constexpr absl::Duration kStep = absl::Milliseconds(50);
-  const auto transport = MakeLiveDashTransport(false);
+  const auto transport = MakeLiveDashTransport(LiveDashKeys::kSegmentStart);
   auto parsed = manifest::ParseDashMpd(R"(
     <MPD type="dynamic" availabilityStartTime="1970-01-01T00:00:00Z"
          publishTime="1970-01-01T00:00:08Z"
@@ -14565,7 +14572,12 @@ TEST(AdaptiveSourceTest,
   environment.RunUntilIdle();
 }
 
-enum class DriftResync { kBuffered, kDisabled, kMissingKeyFrame };
+enum class DriftResync {
+  kBuffered,
+  kEarlierBuffered,
+  kDisabled,
+  kMissingKeyFrame
+};
 
 class AdaptiveSourceDriftResyncTest
     : public testing::TestWithParam<DriftResync> {};
@@ -14573,9 +14585,15 @@ class AdaptiveSourceDriftResyncTest
 TEST_P(AdaptiveSourceDriftResyncTest, RecoversFromLargeDrift) {
   base::TestTaskEnvironment environment;
   const base::TimeTicks started = environment.clock().NowTicks();
-  const auto transport =
-      MakeLiveDashTransport(GetParam() != DriftResync::kMissingKeyFrame);
-  auto parsed = manifest::ParseDashMpd(R"(
+  const bool earlier = GetParam() == DriftResync::kEarlierBuffered;
+  auto keys = LiveDashKeys::kEveryChunk;
+  if (earlier) {
+    keys = LiveDashKeys::kMissingLateKeys;
+  } else if (GetParam() == DriftResync::kMissingKeyFrame) {
+    keys = LiveDashKeys::kSegmentStart;
+  }
+  const auto transport = MakeLiveDashTransport(keys);
+  std::string mpd = R"(
     <MPD type="dynamic" availabilityStartTime="1970-01-01T00:00:00Z"
          publishTime="1970-01-01T00:00:08Z"
          suggestedPresentationDelay="PT5S">
@@ -14593,8 +14611,12 @@ TEST_P(AdaptiveSourceDriftResyncTest, RecoversFromLargeDrift) {
           </Representation>
         </AdaptationSet>
       </Period>
-    </MPD>)",
-                                       "https://cdn.example/manifest.mpd");
+    </MPD>)";
+  if (earlier) {
+    mpd.insert(mpd.find("</Representation>"),
+               R"(<Resync type="1" dT="1500"/>)");
+  }
+  auto parsed = manifest::ParseDashMpd(mpd, "https://cdn.example/manifest.mpd");
   ASSERT_TRUE(parsed.ok()) << parsed.status();
   settings::Store store(settings::GetRegistry(), settings::Platform::kLinux);
   ASSERT_TRUE(store
@@ -14666,6 +14688,7 @@ TEST_P(AdaptiveSourceDriftResyncTest, RecoversFromLargeDrift) {
     const auto first_pts = PtsMilliseconds(player->Samples().front());
     switch (GetParam()) {
       case DriftResync::kBuffered:
+      case DriftResync::kEarlierBuffered:
         EXPECT_EQ(first_pts, 5000);
         break;
       case DriftResync::kDisabled:
@@ -14687,6 +14710,7 @@ TEST_P(AdaptiveSourceDriftResyncTest, RecoversFromLargeDrift) {
 
 INSTANTIATE_TEST_SUITE_P(Availability, AdaptiveSourceDriftResyncTest,
                          testing::Values(DriftResync::kBuffered,
+                                         DriftResync::kEarlierBuffered,
                                          DriftResync::kDisabled,
                                          DriftResync::kMissingKeyFrame));
 

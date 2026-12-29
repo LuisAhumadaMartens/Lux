@@ -118,7 +118,8 @@ class AdaptiveSource final : public SampleSource {
                                       SeekMode mode,
                                       FastSeekSnap snap) const override;
   [[nodiscard]] std::optional<penumbra::MediaTime> LiveResyncPoint(
-      penumbra::MediaTime position) const override;
+      penumbra::MediaTime position,
+      penumbra::MediaTime latest_key_frame) const override;
   void Seek(penumbra::SeekTicket ticket,
             penumbra::MediaTime decode_position) override;
   void Close() override;

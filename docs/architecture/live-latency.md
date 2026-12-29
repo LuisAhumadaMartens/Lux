@@ -141,8 +141,8 @@ none, as `DashTrackExtension::resyncs`: the SAP type (0 to 6), the interval `dT`
 `SegmentTemplate` or `SegmentBase` and the `marker` flag. The adaptive source uses them to start decoding at the
 closest resync point before the start or seek position, as [live DASH](dash-live.md#resync-points) describes, unless
 `dash.ll.resync.enabled` is false. On excessive drift, the player can also restart decoding from a buffered key
-frame at the signalled point in the live target segment. Presentation starts at the live target. If the player
-cannot restart all tracks from the point, it uses the normal seek-to-live path.
+frame at the latest usable signalled point in the live target segment. Presentation starts at the live target. If
+no signalled point can restart all tracks, the player uses the normal seek-to-live path.
 
 ## Statistics
 

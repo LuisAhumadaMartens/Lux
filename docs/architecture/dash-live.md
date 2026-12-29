@@ -230,10 +230,12 @@ position:
 
 The source only holds samples in the first video segment after a start or
 seek. On excessive live drift, the player checks the segment that contains
-the live target for the same signalled point. If a buffered key frame
-matches and all tracks can restart there, it decodes from that frame and
-reuses the existing fetch. Presentation starts at the live target. If
-the point is unavailable, the player uses the normal seek path.
+the live target for the latest signalled point with a usable buffered key
+frame. It limits the search to declarations at or before the latest
+buffered key frame from which all tracks can restart. It then decodes from
+the first usable key frame at or after the chosen point and reuses the
+existing fetch. Presentation starts at the live target. If there is no
+usable point, the player uses the normal seek path.
 The setting `dash.ll.resync.enabled` (default on) controls both uses.
 
 ## Producer reference times

@@ -3354,7 +3354,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   }
 
   std::optional<penumbra::MediaTime> LiveResyncPoint(
-      penumbra::MediaTime position) const {
+      penumbra::MediaTime position,
+      penumbra::MediaTime latest_key_frame) const {
     if (config_.presentation->protocol != manifest::Protocol::kDash ||
         config_.presentation->type != manifest::PresentationType::kDynamic ||
         !LowLatencyEnabled() || video_track_ == nullptr) {
@@ -3374,7 +3375,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     const auto segment = index->FindByTime(position);
     return segment.has_value()
                ? SegmentResyncPoint(video_track_.get(),
-                                    index->StartOf(*segment), position)
+                                    index->StartOf(*segment),
+                                    std::min(position, latest_key_frame))
                : std::nullopt;
   }
 
@@ -6734,8 +6736,9 @@ SeekPoint AdaptiveSource::ResolveSeek(penumbra::MediaTime position,
 }
 
 std::optional<penumbra::MediaTime> AdaptiveSource::LiveResyncPoint(
-    penumbra::MediaTime position) const {
-  return impl_ == nullptr ? std::nullopt : impl_->LiveResyncPoint(position);
+    penumbra::MediaTime position, penumbra::MediaTime latest_key_frame) const {
+  return impl_ == nullptr ? std::nullopt
+                          : impl_->LiveResyncPoint(position, latest_key_frame);
 }
 
 void AdaptiveSource::Seek(penumbra::SeekTicket ticket,
