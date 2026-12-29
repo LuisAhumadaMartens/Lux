@@ -2532,3 +2532,7 @@ public final class cat/lux/core/LuxVideoTrack {
 public abstract interface annotation class cat/lux/core/renderer/LuxRendererContext : java/lang/annotation/Annotation {
 }
 
+public final class cat/lux/core/renderer/LuxRendererContextKt {
+	public static final synthetic fun reportMotion (Lcat/lux/core/LuxUi;Ljava/lang/Object;Lcat/lux/LuxUiMotion;)V
+}
+
