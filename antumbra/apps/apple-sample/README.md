@@ -42,6 +42,9 @@ python3 tools/apple/sample_app.py prepare
 Open `LuxSample.xcodeproj`, choose the `LuxSample` scheme and a simulator, and run. A device build also needs your
 own signing team and the device slices.
 
+Xcode compiles the shared [Icon Composer artwork](../../../brand/AppIcon.icon/icon.json) into the iPhone and
+iPad app, including the fallback icons for earlier iOS and iPadOS versions.
+
 ## Play a local stream
 
 Type or paste the address on the first screen. The app allows plain HTTP on the local network. The simulator shares
