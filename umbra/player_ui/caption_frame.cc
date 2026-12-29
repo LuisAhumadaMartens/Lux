@@ -22,6 +22,7 @@
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
 #include "umbra/text/caption_preferences.h"
+#include "umbra/text/caption_style.h"
 #include "umbra/ui/view_model_json.h"
 
 namespace umbra::player_ui {
@@ -274,6 +275,74 @@ void WriteColour(ui::JsonWriter& out, std::string_view key,
   } else {
     out.Null();
   }
+}
+
+std::string RgbaText(const text::CaptionRgba& colour) {
+  constexpr std::uint32_t kRedShift = 16;
+  constexpr std::uint32_t kGreenShift = 8;
+  const std::uint32_t rgb =
+      (static_cast<std::uint32_t>(colour.red) << kRedShift) |
+      (static_cast<std::uint32_t>(colour.green) << kGreenShift) |
+      static_cast<std::uint32_t>(colour.blue);
+  return "#" + Hex(rgb, 6) + Hex(colour.alpha, 2);
+}
+
+void WriteStyle(ui::JsonWriter& out, const text::CaptionAppearance& style) {
+  out.Begin('{');
+  out.Key("id");
+  if (style.style_id.empty()) {
+    out.Null();
+  } else {
+    out.String(style.style_id);
+  }
+  out.Key("text");
+  out.String(RgbaText(style.text));
+  out.Key("edge_style");
+  if (style.edge_style.has_value()) {
+    out.String(EdgeName(*style.edge_style));
+  } else {
+    out.Null();
+  }
+  out.Key("outline");
+  if (style.outline.has_value()) {
+    out.Begin('{');
+    out.Key("colour");
+    out.String(RgbaText(style.outline->colour));
+    out.Key("width");
+    out.Double(style.outline->width);
+    out.End('}');
+  } else {
+    out.Null();
+  }
+  out.Key("shadow");
+  if (style.shadow.has_value()) {
+    out.Begin('{');
+    out.Key("colour");
+    out.String(RgbaText(style.shadow->colour));
+    out.Key("x");
+    out.Double(style.shadow->x);
+    out.Key("y");
+    out.Double(style.shadow->y);
+    out.End('}');
+  } else {
+    out.Null();
+  }
+  out.Key("background");
+  out.Begin('{');
+  out.Key("colour");
+  out.String(RgbaText(style.background));
+  out.Key("padding");
+  out.Double(style.background_padding);
+  out.Key("radius");
+  out.Double(style.background_radius);
+  out.End('}');
+  out.Key("window");
+  out.String(RgbaText(style.window));
+  out.Key("font_family");
+  out.String(FontFamilyName(style.font_family));
+  out.Key("font_size_scale");
+  out.Double(style.font_size_scale);
+  out.End('}');
 }
 
 void WritePreferences(ui::JsonWriter& out,
@@ -677,6 +746,7 @@ penumbra::CaptionPreferences PlatformPreferences(player::Player& player) {
 std::string WriteDocument(const Collected& collected,
                           const settings::Snapshot& settings,
                           const penumbra::CaptionPreferences& preferences,
+                          const text::CaptionAppearance& style,
                           std::uint64_t version) {
   ui::JsonWriter out(ui::JsonStyle::kCompact);
   out.Begin('{');
@@ -695,6 +765,8 @@ std::string WriteDocument(const Collected& collected,
   out.Bool(settings.Get(settings::kTextLayoutAvoidControls));
   out.Key("preferences");
   WritePreferences(out, preferences);
+  out.Key("style");
+  WriteStyle(out, style);
   out.Key("cues");
   out.Begin('[');
   for (const CollectedCue& cue : collected.cues) {
@@ -747,21 +819,28 @@ std::string WriteDocument(const Collected& collected,
 }
 
 CaptionFrameProjector::CaptionFrameProjector(player::Player& player)
-    : player_(&player) {}
+    : player_(&player),
+      caption_styles_(std::make_unique<text::CaptionStyleStore>()) {}
+
+CaptionFrameProjector::~CaptionFrameProjector() = default;
 
 CaptionFrameInfo CaptionFrameProjector::Take() {
   const settings::Snapshot settings =
       player::internal::SettingsAccess::Snapshot(player_->settings());
   const Collected collected =
       Collect(*player_, settings.Get(settings::kTextAssEnabled));
+  const penumbra::CaptionPreferences platform = PlatformPreferences(*player_);
   const penumbra::CaptionPreferences preferences =
-      text::ResolveCaptionPreferences(settings, PlatformPreferences(*player_));
-  std::string fingerprint = WriteDocument(collected, settings, preferences, 0);
+      text::ResolveCaptionPreferences(settings, platform);
+  const text::CaptionAppearance style = text::ResolveCaptionAppearance(
+      settings, *caption_styles_, platform.defaults);
+  std::string fingerprint =
+      WriteDocument(collected, settings, preferences, style, 0);
   const bool changed = version_ == 0 || fingerprint != fingerprint_;
   if (changed) {
     ++version_;
     fingerprint_ = std::move(fingerprint);
-    json_ = WriteDocument(collected, settings, preferences, version_);
+    json_ = WriteDocument(collected, settings, preferences, style, version_);
     cue_count_ = collected.cues.size();
     showing_ = collected.showing;
   }
