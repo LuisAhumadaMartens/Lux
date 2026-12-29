@@ -1137,6 +1137,51 @@ TEST(SegmentFetcherTest, SharedKeyUriIsFetchedOnceAcrossStreams) {
   EXPECT_EQ(crypto->ivs[1][15], 2U);
 }
 
+TEST(SegmentFetcherTest, SharedKeyUriIsFetchedOnceAcrossVideoVariantSwitch) {
+  Fixture fixture;
+  auto crypto = std::make_shared<PassThroughCryptoProvider>();
+  ASSERT_TRUE(fixture.transport->SetScript(EncryptedBodyScript()).ok());
+  fixture.Run([&fixture, &crypto] {
+    FetcherDependencies dependencies;
+    dependencies.transport = fixture.transport;
+    dependencies.crypto = crypto;
+    dependencies.runner = fixture.runner;
+    dependencies.sink = fixture.sink;
+    dependencies.policy = fixture.policy;
+    dependencies.timing = fixture.timing;
+    dependencies.resolver = fixture.resolver;
+    auto created =
+        SegmentFetcher::Create(std::move(dependencies), FetchConfig{});
+    ASSERT_TRUE(created.ok()) << created.status();
+    fixture.fetcher = *std::move(created);
+  });
+
+  fixture.Select(StreamKind::kVideo,
+                 MakeTrack("low", StreamKind::kVideo,
+                           MakeEncryptedIndex(1, "low"), 1'000'000),
+                 SwitchMode::kAfterInFlight, true);
+  fixture.Settle();
+  ASSERT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo), ElementsAre(1));
+
+  fixture.Select(StreamKind::kVideo,
+                 MakeTrack("high", StreamKind::kVideo,
+                           MakeEncryptedIndex(2, "high"), 2'000'000),
+                 SwitchMode::kAfterInFlight, true);
+  fixture.Settle();
+  EXPECT_THAT(fixture.sink->errors, IsEmpty());
+  EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo),
+              ElementsAre(1, 2));
+  EXPECT_THAT(
+      fixture.sink->media_uris,
+      ElementsAre("https://cdn.test/low.m4s", "https://cdn.test/high.m4s"));
+  ASSERT_THAT(crypto->keys, SizeIs(2));
+  EXPECT_THAT(crypto->keys, Each(Eq(std::vector<std::uint8_t>(16, 7))));
+  EXPECT_EQ(std::ranges::count(fixture.transport->Requests(),
+                               "https://cdn.test/shared.key",
+                               &penumbra::HttpRequest::url),
+            1);
+}
+
 void ExpectKeyPlaybackCmcd(const penumbra::HttpRequest& request, int mode,
                            bool dynamic, const std::string& key_url) {
   const bool key = request.request_class == penumbra::RequestClass::kManifest;

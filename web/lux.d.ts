@@ -238,6 +238,14 @@ export interface LuxPlayError extends DOMException {
 
 export type LuxOutputPath = "mse" | "webcodecs";
 
+export type LuxOutputPathReason =
+  | "committed"
+  | "encrypted"
+  | "high_dynamic_range"
+  | "device_requires_mse"
+  | "preferred"
+  | "only_path_that_plays";
+
 export interface LuxOutputCommittedDetail {
   type: "outputcommitted";
   path: LuxOutputPath;
@@ -501,6 +509,7 @@ export class LuxPlayer extends EventTarget {
   removeEventListener<K extends keyof LuxPlayerEventMap>(type: K, listener: ((this: LuxPlayer, event: LuxPlayerEventMap[K]) => void) | { handleEvent(event: LuxPlayerEventMap[K]): void } | null, options?: boolean | EventListenerOptions): void;
   static create(module: LuxModule, options?: LuxPlayerCreateOptions): LuxPlayer;
   get committedOutput(): LuxOutputPath | null;
+  get committedOutputReason(): LuxOutputPathReason | null;
   get src(): string;
   set src(source: string);
   get currentTime(): number;

@@ -64,6 +64,9 @@ struct OutputPathChoice {
 [[nodiscard]] absl::StatusOr<OutputPathChoice> SelectOutputPath(
     const OutputPathInputs& inputs);
 
+[[nodiscard]] OutputPathReason CommittedOutputPathReason(
+    const OutputPathInputs& inputs, OutputPath committed);
+
 }
 
 #endif
