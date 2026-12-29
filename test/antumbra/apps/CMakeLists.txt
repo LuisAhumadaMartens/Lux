@@ -99,6 +99,20 @@ lux_target_options(lux_cli_seek_latency_recorder_test)
 gtest_discover_tests(lux_cli_seek_latency_recorder_test
   TEST_PREFIX "lux_cli_seek_latency_recorder_test.")
 
+if(CMAKE_SYSTEM_NAME MATCHES "^(Linux|Darwin)$")
+  add_executable(lux_cli_video_digest_capture_test
+    lux_cli_video_digest_capture_test.cc)
+  target_include_directories(lux_cli_video_digest_capture_test PRIVATE
+    "${PROJECT_SOURCE_DIR}"
+    "${PROJECT_SOURCE_DIR}/antumbra/apps/lux-cli")
+  target_link_libraries(lux_cli_video_digest_capture_test PRIVATE
+    GTest::gtest_main penumbra::desktop penumbra::desktop_port
+    penumbra::desktop_crypto)
+  lux_target_options(lux_cli_video_digest_capture_test)
+  gtest_discover_tests(lux_cli_video_digest_capture_test
+    TEST_PREFIX "lux_cli_video_digest_capture_test.")
+endif()
+
 if(LUX_BUILD_UI)
   add_executable(lux_cli_no_ui
     "${PROJECT_SOURCE_DIR}/antumbra/apps/lux-cli/main.cc"

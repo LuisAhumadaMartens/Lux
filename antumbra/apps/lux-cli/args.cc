@@ -233,6 +233,7 @@ enum class OptionKind {
   kCaBundle,
   kEvidence,
   kCapturePcm,
+  kCaptureVideoDigests,
   kScenario,
   kDisplaySize,
   kSource,
@@ -270,6 +271,9 @@ OptionKind Classify(std::string_view argument) {
   if (argument == "--capture-pcm") {
     return OptionKind::kCapturePcm;
   }
+  if (argument == "--capture-video-digests") {
+    return OptionKind::kCaptureVideoDigests;
+  }
 #endif
   if (argument == "--scenario") {
     return OptionKind::kScenario;
@@ -287,8 +291,9 @@ bool RequiresValue(OptionKind kind) {
   return kind == OptionKind::kSet || kind == OptionKind::kStart ||
          kind == OptionKind::kLogLevel || kind == OptionKind::kTrace ||
          kind == OptionKind::kCaBundle || kind == OptionKind::kEvidence ||
-         kind == OptionKind::kCapturePcm || kind == OptionKind::kScenario ||
-         kind == OptionKind::kDisplaySize;
+         kind == OptionKind::kCapturePcm ||
+         kind == OptionKind::kCaptureVideoDigests ||
+         kind == OptionKind::kScenario || kind == OptionKind::kDisplaySize;
 }
 
 std::optional<std::string> NextValue(const std::vector<std::string>& args,
@@ -396,6 +401,13 @@ bool ApplyOption(OptionKind kind, std::string value, Options* options,
       }
       options->pcm_capture_path = std::move(value);
       break;
+    case OptionKind::kCaptureVideoDigests:
+      if (value.empty()) {
+        *error = "--capture-video-digests requires a non-empty path";
+        return false;
+      }
+      options->video_digest_capture_path = std::move(value);
+      break;
     case OptionKind::kScenario:
       if (value.empty()) {
         *error = "--scenario requires a non-empty path";
@@ -420,6 +432,9 @@ bool ApplyOption(OptionKind kind, std::string value, Options* options,
 std::string CheckOptionCombinations(const Options& options) {
   if (options.pcm_capture_path.has_value() && !options.headless) {
     return "--capture-pcm requires --headless";
+  }
+  if (options.video_digest_capture_path.has_value() && !options.headless) {
+    return "--capture-video-digests requires --headless";
   }
   if (options.fullscreen && options.headless) {
     return "--fullscreen cannot be combined with --headless";
