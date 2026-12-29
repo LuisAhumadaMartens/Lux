@@ -149,6 +149,41 @@ TEST(LiveTimelineTest, DisablingLowLatencyTargetsTheHoldBack) {
   EXPECT_EQ(timeline->target_latency, TimeDelta::FromSeconds(12));
 }
 
+TEST(LiveTimelineTest, DisablingLiveLowLatencyTargetsTheHlsHoldBack) {
+  const settings::Snapshot regular = SnapshotWith([](settings::Store& store) {
+    EXPECT_TRUE(store
+                    .Set(settings::Layer::kIntegrator,
+                         settings::kLiveLowLatencyEnabled, false)
+                    .ok());
+  });
+  const std::optional<LiveTimeline> timeline =
+      HlsLiveTimeline(LowLatencyHls(), regular);
+  ASSERT_TRUE(timeline.has_value());
+  EXPECT_EQ(timeline->target_latency, TimeDelta::FromSeconds(12));
+}
+
+TEST(LiveTimelineTest, DashLowLatencyNeedsBothSwitches) {
+  EXPECT_TRUE(DashLowLatencyEnabled(std::nullopt));
+  EXPECT_TRUE(DashLowLatencyEnabled(Defaults()));
+  for (const bool live : {true, false}) {
+    for (const bool dash : {true, false}) {
+      SCOPED_TRACE(testing::Message() << live << " " << dash);
+      const settings::Snapshot snapshot =
+          SnapshotWith([live, dash](settings::Store& store) {
+            EXPECT_TRUE(store
+                            .Set(settings::Layer::kIntegrator,
+                                 settings::kLiveLowLatencyEnabled, live)
+                            .ok());
+            EXPECT_TRUE(store
+                            .Set(settings::Layer::kIntegrator,
+                                 settings::kDashLlEnabled, dash)
+                            .ok());
+          });
+      EXPECT_EQ(DashLowLatencyEnabled(snapshot), live && dash);
+    }
+  }
+}
+
 TEST(LiveTimelineTest, AFailedServerProfileTargetsTheHoldBack) {
   manifest::Presentation presentation = LowLatencyHls();
   presentation.hls->can_block_reload = false;

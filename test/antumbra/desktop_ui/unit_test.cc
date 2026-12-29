@@ -2944,17 +2944,31 @@ std::vector<ImageCommand> ImagesOf(const DrawList& list) {
   return images;
 }
 
-TEST_F(ComposeTest, ScalesABitmapCueIntoItsRegionKeepingTheAspectRatio) {
+TEST_F(ComposeTest, StretchesABitmapCueToFillItsRegion) {
   const std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps = {
       TestBitmap(160, 48, true, 25, 62, 50, 20)};
   const DrawList list = RunBitmaps(bitmaps, 500000, Size{480, 270});
   const auto images = ImagesOf(list);
   ASSERT_EQ(images.size(), 1U);
+  EXPECT_NEAR(images[0].rect.x, 120.0F, 0.01F);
+  EXPECT_NEAR(images[0].rect.y, 167.4F, 0.01F);
+  EXPECT_NEAR(images[0].rect.width, 240.0F, 0.01F);
+  EXPECT_NEAR(images[0].rect.height, 54.0F, 0.01F);
+  EXPECT_EQ(images[0].image, bitmaps[0]);
+}
+
+TEST_F(ComposeTest, PlacesABitmapRegionInTheRootFittedToItsAspectRatio) {
+  auto cue = std::make_shared<umbra::player::BitmapCue>(
+      *TestBitmap(160, 48, true, 25, 62, 50, 20));
+  cue->root_aspect_ratio = 4.0 / 3.0;
+  const std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps = {
+      cue};
+  const auto images = ImagesOf(RunBitmaps(bitmaps, 500000, Size{480, 270}));
+  ASSERT_EQ(images.size(), 1U);
   EXPECT_NEAR(images[0].rect.x, 150.0F, 0.01F);
   EXPECT_NEAR(images[0].rect.y, 167.4F, 0.01F);
   EXPECT_NEAR(images[0].rect.width, 180.0F, 0.01F);
   EXPECT_NEAR(images[0].rect.height, 54.0F, 0.01F);
-  EXPECT_EQ(images[0].image, bitmaps[0]);
 }
 
 TEST_F(ComposeTest, PlacesARegionlessBitmapCueAtTheBottomCentre) {

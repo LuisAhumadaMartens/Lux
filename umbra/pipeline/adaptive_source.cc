@@ -1210,9 +1210,9 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
              !config_.settings.has_value() ||
              config_.settings->Get(settings::kHlsLiveStalePlaylistFailover),
          .blocking_reload =
-             !config_.settings.has_value() ||
-             (config_.settings->Get(settings::kHlsLlBlockingReload) &&
-              config_.settings->Get(settings::kHlsLlEnabled)),
+             ReadHlsLowLatencySwitches(config_.settings).Enabled() &&
+             (!config_.settings.has_value() ||
+              config_.settings->Get(settings::kHlsLlBlockingReload)),
          .delta_updates = !config_.settings.has_value() ||
                           config_.settings->Get(settings::kHlsLlDeltaUpdates),
          .use_rendition_reports =
@@ -1288,12 +1288,11 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       return false;
     }
     if (low_latency_presentation_ != config_.presentation) {
-      const bool enabled = !config_.settings.has_value() ||
-                           config_.settings->Get(settings::kHlsLlEnabled);
       low_latency_presentation_ = config_.presentation;
-      low_latency_ =
-          manifest::DecideHlsLowLatency(*config_.presentation, enabled)
-              .low_latency;
+      low_latency_ = manifest::DecideHlsLowLatency(
+                         *config_.presentation,
+                         ReadHlsLowLatencySwitches(config_.settings))
+                         .low_latency;
     }
     return low_latency_;
   }
@@ -1308,10 +1307,9 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     if (config_.presentation->protocol != manifest::Protocol::kHls) {
       return;
     }
-    const bool enabled = !config_.settings.has_value() ||
-                         config_.settings->Get(settings::kHlsLlEnabled);
     const manifest::HlsLowLatencyDecision decision =
-        manifest::DecideHlsLowLatency(*config_.presentation, enabled);
+        manifest::DecideHlsLowLatency(
+            *config_.presentation, ReadHlsLowLatencySwitches(config_.settings));
     if (decision.reason == logged_low_latency_reason_) {
       return;
     }
@@ -2177,11 +2175,6 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     PublishDashPresentation();
   }
 
-  [[nodiscard]] bool LowLatencyEnabled() const {
-    return !config_.settings.has_value() ||
-           config_.settings->Get(settings::kDashLlEnabled);
-  }
-
   void StartDashRefresher() {
     if (closed_ ||
         config_.presentation->type != manifest::PresentationType::kDynamic ||
@@ -2200,7 +2193,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
          .transport = config_.transport,
          .runner = config_.runner,
          .max_mpd_bytes = config_.max_mpd_bytes,
-         .low_latency = LowLatencyEnabled(),
+         .low_latency = DashLowLatencyEnabled(config_.settings),
          .connect_timeout = config_.fetch.connect_timeout,
          .cmcd = config_.fetch.cmcd.has_value()
                      ? std::make_optional(manifest::DashRefreshCmcd{
@@ -3391,7 +3384,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       penumbra::MediaTime latest_key_frame) const {
     if (config_.presentation->protocol != manifest::Protocol::kDash ||
         config_.presentation->type != manifest::PresentationType::kDynamic ||
-        !LowLatencyEnabled() || video_track_ == nullptr) {
+        !DashLowLatencyEnabled(config_.settings) || video_track_ == nullptr) {
       return std::nullopt;
     }
     const manifest::SegmentIndex* index = video_track_->segments.Index();

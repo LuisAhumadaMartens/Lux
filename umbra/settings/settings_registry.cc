@@ -4940,7 +4940,7 @@ constexpr std::array<SettingInfo, 284> kSettings{
             .max_double = 0.0,
             .allowed = "",
             .string_format = "",
-            .default_boolean = false,
+            .default_boolean = true,
             .default_integer = 0,
             .default_double = 0.0,
             .default_string = "",
