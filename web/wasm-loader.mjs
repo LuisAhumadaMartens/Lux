@@ -1,3 +1,5 @@
+import { checkMediaSourceClaims } from "./media_source_driver.mjs";
+
 export function selectWasmVariant({
   crossOriginIsolated = typeof globalThis !== "undefined"
     && globalThis.crossOriginIsolated === true,
@@ -30,5 +32,6 @@ export async function loadWasm({
     threading: settings.threading ?? "auto",
     useWorker: settings.useWorker ?? true,
   });
-  return instantiate(artifacts[variant.asset], variant);
+  const [loaded] = await Promise.all([instantiate(artifacts[variant.asset], variant), checkMediaSourceClaims()]);
+  return loaded;
 }
