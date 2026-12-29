@@ -1,13 +1,19 @@
 # Web build size checks
 
-The WASM job builds both `wasm-release` and `wasm-threaded` and publishes `wasm-size-report`. It measures the
-production `lux_web_bindings.wasm` and its generated JavaScript glue, not the GoogleTest smoke binary. The report
-includes raw, gzip and Brotli bytes, and the 30 largest functions by binary bytes as reported by Binaryen
+The WASM job builds both `wasm-release` and `wasm-threaded` and publishes `wasm-size-report`. The bundle size
+budget covers the production `lux_web_bindings.wasm` and its generated JavaScript glue. The report includes
+raw, gzip and Brotli bytes, and the 30 largest functions by binary bytes as reported by Binaryen
 `wasm-opt --func-metrics`. The release link emits an Emscripten `lux_web_bindings.mjs.symbols` sidecar for each
 variant. The report uses Binaryen's function map to match each code size to the compiled symbol at the same
 WebAssembly function index, including when the module imports functions. The published artefact includes
 tab-separated size and symbol lists and records the function indices in `sizes.json`. The sidecars stay in
 the build directory, and the shipped modules remain stripped.
+
+The release checker emits its own symbol map. For each module, `themeRuntime` in `sizes.json` adds the code
+bytes of every function whose symbol starts with `umbra::theme::`. Embedded theme data and work inlined into
+other functions contribute to the whole-bundle totals. The `themeChecker` entry measures the complete
+`lux_theme_check.wasm` and its loader, including their dependencies. The playground loads this separate module
+to validate and resolve source theme folders. Only the player bundles are subject to `size-budgets.json`.
 
 Both release builds use the pinned Emscripten SDK's Terser to shorten local names in the linked JavaScript.
 Function and class names remain available in stack traces. Object property names stay intact across the
@@ -17,6 +23,7 @@ boundary between the generated module and its callers. The release builds compil
 To reproduce the size check, source the Emscripten environment, configure and build both presets, then run:
 
 ```sh
+cmake --build --preset wasm-release --target lux_theme_check
 node --test tools/wasm/size-report.test.mjs
 node tools/wasm/size-report.mjs build build/wasm-size-report
 node tools/wasm/size-report.mjs build build/wasm-size-report ../base/build
@@ -29,6 +36,31 @@ baseline build root with the same artefact layout; missing baseline artefacts fa
 shows signed current-minus-baseline byte deltas, and each variant in `sizes.json` adds `baseline` and `delta` objects
 alongside the existing `sizes` and `functions`. Both builds use the same compression settings. Only the current
 build supplies function symbols and is checked against the budgets.
+
+To measure a build option, use the same source revision and toolchain for both builds. For example, this
+compares the runtime theme loader with the default compiled theme store in both player variants. Run it
+in a separate checkout because both preset build directories finish with the runtime loader enabled.
+
+```sh
+(
+  set -e
+  for preset in wasm-release wasm-threaded; do
+    cmake --preset "$preset" -DLUX_THEME_RUNTIME_LOADER=OFF -DLUX_THEME_FONTS=OFF
+    cmake --build --preset "$preset" --target lux_web_bindings
+    mkdir -p "build/theme-size-baseline/$preset/web"
+    cp "build/$preset/web/lux_web_bindings.wasm" "build/$preset/web/lux_web_bindings.mjs" \
+      "build/theme-size-baseline/$preset/web/"
+    cmake --preset "$preset" -DLUX_THEME_RUNTIME_LOADER=ON -DLUX_THEME_FONTS=OFF
+    cmake --build --preset "$preset" --target lux_web_bindings
+  done
+  cmake --build --preset wasm-release --target lux_theme_check
+  "$EMSDK_NODE" tools/wasm/size-report.mjs build build/theme-size-report build/theme-size-baseline
+)
+```
+
+The player deltas capture data and inlined code as part of the full cost of changing the store.
+If the candidate exceeds a budget, the command exits with status 1 after writing the measurements and failures
+to `build/theme-size-report/sizes.md`.
 
 On every pull request, the WASM job checks out the target base SHA separately and builds both release variants
 using the same installed SDK and vcpkg toolchain as the current checkout. Other events produce the original
@@ -220,11 +252,13 @@ and [#263](https://github.com/LuisAhumadaMartens/Lux/issues/263). The byte limit
 ## Release optimisation experiments
 
 The release presets use `-Oz` with SIMD to keep the WebCodecs reference player within the module size
-budgets. Both compile `umbra/pipeline/adaptive_source.cc` with `-Os`. With the player wired in, the
-single-threaded bundle measured 2,139,541 raw, 891,555 gzip and 699,840 Brotli bytes on macOS arm64 with
-Emscripten 6.0.13, and the threaded bundle 2,159,503, 895,092 and 703,386. The JavaScript glue measured 35,439 and
-47,917 raw bytes. Every limit keeps the value it had for the `-O3` build. The module limits can be rebased about 2%
-above the first Linux runner measurement of the `-Oz` build.
+budgets. Using `-Oz` for the adaptive source reduced the threaded module from 837,608 to 824,616 Brotli
+bytes on macOS arm64 with Emscripten 6.0.13. The threaded JavaScript glue measured 12,555 Brotli bytes
+before and after the change.
+
+An earlier build with `-Os` on the adaptive source measured 2,139,541 raw, 891,555 gzip and 699,840 Brotli
+bytes for the single-threaded module on macOS arm64 with Emscripten 6.0.13. The threaded module measured
+2,159,503, 895,092 and 703,386 bytes. The JavaScript glue measured 35,439 and 47,917 raw bytes respectively.
 
 Release links also pass `-sBINARYEN_EXTRA_PASSES=--converge`, which repeats Binaryen's passes until the
 module stops shrinking. It changes link time only. Measured on macOS arm64 with Emscripten 6.0.13 at commit

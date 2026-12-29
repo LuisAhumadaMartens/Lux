@@ -90,8 +90,10 @@ as `if (player.canPlayType(type))`, behaves as before.
 
 `tools/web/types` holds a consumer that must compile and one fixture per misuse that must not compile. The test
 `check.test.mjs` runs the pinned TypeScript compiler on each fixture and requires exactly one diagnostic of the
-expected code in that fixture. Run `npm ci --ignore-scripts` in that directory first; without it the compiler tests
-are skipped. The CI web job runs them when `web/`, `tools/web/` or the settings schema change.
+expected code in that fixture. Run `npm ci --ignore-scripts` in that directory first to enable the compiler tests.
+The same test command rejects explicit `any` types in `web/lux.d.ts` and reports their file, line, and
+column. The CI web job runs these checks on staging and promotion pull requests when `web/`, `tools/web/` or the
+settings schema change.
 
 ## Installed package
 

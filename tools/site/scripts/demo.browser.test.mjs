@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { readFile, readdir } from "node:fs/promises";
 import { createServer } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -6,8 +7,10 @@ import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 
 import { buildDemo, repositoryRoot, themeCatalogue } from "../demo/build.mjs";
+import { checkPreset } from "../demo/check-presets.mjs";
 import { contextOptions } from "../demo/profiles.mjs";
 import { runSmoke } from "../demo/smoke.mjs";
 
@@ -21,7 +24,8 @@ if (!["chromium", "firefox", "webkit"].includes(browserName)) {
 const withWasm = process.env.LUX_TEST_WASM_BINDINGS === "1";
 const withGuideThemes = withWasm && process.env.LUX_TEST_GUIDE_THEMES === "1";
 const themes = themeCatalogue();
-const presetCount = JSON.parse(await readFile(new URL("../demo/presets.json", import.meta.url), "utf8")).length;
+const demoPresets = JSON.parse(await readFile(new URL("../demo/presets.json", import.meta.url), "utf8"));
+const presetCount = demoPresets.length;
 
 const types = new Map([
   [".html", "text/html"],
@@ -30,6 +34,8 @@ const types = new Map([
   [".json", "application/json"],
   [".svg", "image/svg+xml"],
   [".wasm", "application/wasm"],
+  [".m3u8", "application/vnd.apple.mpegurl"],
+  [".ts", "video/mp2t"],
 ]);
 const fakePlayer = fileURLToPath(new URL("./fake-media-player.mjs", import.meta.url));
 const clipFile = fileURLToPath(new URL("../../../test/umbra/demux/fixtures/webm_vp9_opus.webm", import.meta.url));
@@ -77,7 +83,6 @@ globalThis.demo = await startDemo({
   presets,
   themes,
   loadEngine: async () => ({ player, label: "single-threaded" }),
-  probeOutputPath: async () => ({ path: "mse", reason: "mse_supports_rendition" }),
 });
 `;
 
@@ -451,6 +456,50 @@ test("an A/V marker permalink loads media from the demo's origin", async () => {
   });
 });
 
+test("the MPEG-TS A/V marker preset plays to the end through MSE", {
+  skip: !withWasm || !["chromium", "webkit"].includes(browserName),
+  timeout: 180000,
+}, async () => {
+  await promisify(execFile)("python3", [
+    join(repositoryRoot, "tools/av_sync/generate_demo.py"),
+    join(output, "demo/media/av-markers"),
+  ], { timeout: 60000 });
+  const preset = demoPresets.find(({ id }) => id === "av-markers-ts");
+  assert.ok(preset);
+  assert.deepEqual(await checkPreset(preset, { origin }), { id: preset.id, ok: true, problems: [] });
+  await withDemo("", { engine: "real" }, async ({ page }) => {
+    await page.locator('button[data-preset="av-markers-ts"]').click();
+    const playlist = `${origin}/demo/media/av-markers/ts/index.m3u8`;
+    assert.equal(await page.locator("lux-player").getAttribute("src"), playlist);
+    await page.waitForFunction(() => {
+      const { player, videoElement } = document.querySelector("lux-player");
+      return player.error || (videoElement.videoWidth > 0 && videoElement.currentTime > 0);
+    });
+    const playback = await page.locator("lux-player").evaluate((element) => ({
+      error: element.player.error?.message ?? null,
+      onMediaSource: element.videoElement.currentSrc.startsWith("blob:") && element.canvasElement.hidden,
+    }));
+    assert.deepEqual(playback, { error: null, onMediaSource: true });
+    const endState = () => page.locator("lux-player").evaluate(({ player, videoElement }) => ({
+      ended: player.ended,
+      error: player.error?.message ?? null,
+      time: player.currentTime,
+      duration: player.duration,
+      videoEnded: videoElement.ended,
+      videoTime: videoElement.currentTime,
+    }));
+    await page.waitForFunction(() => {
+      const { player } = document.querySelector("lux-player");
+      return player.ended || player.error;
+    }, undefined, { timeout: 90000 }).catch(async (error) => {
+      throw new Error(`${error.message}\n${JSON.stringify(await endState())}`, { cause: error });
+    });
+    const end = await endState();
+    assert.deepEqual([end.ended, end.videoEnded, end.error], [true, true, null], JSON.stringify(end));
+    assert.ok(Math.abs(end.time - 60) < 0.25, JSON.stringify(end));
+  });
+});
+
 test("an unknown preset and an invalid source in a permalink are reported", async () => {
   await withDemo("?preset=nothing", {}, async ({ page }) => {
     assert.match(await page.locator("#message").innerText(), /no preset called nothing/);
@@ -475,7 +524,7 @@ test("changing a setting updates the permalink and keeps the stream", async () =
   });
 });
 
-test("the statistics overlay shows the output path, the WASM variant and isolation", async () => {
+test("the statistics overlay shows the WASM variant and isolation", async () => {
   await withDemo("", {}, async ({ page }) => {
     await page.evaluate(() => { document.getElementById("player").statsVisible = true; });
     await page.waitForFunction(() => document.getElementById("player").shadowRoot.querySelector("dd") !== null);
@@ -487,7 +536,7 @@ test("the statistics overlay shows the output path, the WASM variant and isolati
       }
       return result;
     });
-    assert.equal(rows["Output path"], "mse (mse_supports_rendition)");
+    assert.equal(rows["Output path"], undefined);
     assert.equal(rows["WASM variant"], "single-threaded");
     assert.equal(rows.Isolation, "not isolated");
     const methods = await page.evaluate(() => [
@@ -535,29 +584,24 @@ test("the WebCodecs preset forces its output path for its own load and the next 
   });
 });
 
-test("the statistics overlay names the output path in use and follows the canvas", async () => {
+test("the statistics overlay takes the output path from the engine alone", async () => {
   await withDemo("", {}, async ({ page }) => {
-    const row = () => page.evaluate(() => {
-      const stats = document.getElementById("player").shadowRoot.querySelectorAll("dt, dd");
-      for (let index = 0; index < stats.length; index += 2) {
-        if (stats[index].textContent === "Output path in use") {
-          return stats[index + 1].textContent;
-        }
-      }
-      return null;
+    const rows = () => page.evaluate(() => {
+      const stats = document.getElementById("player").shadowRoot.querySelectorAll("dt");
+      return [...stats].filter((term) => term.textContent.startsWith("Output path"))
+        .map((term) => [term.textContent, term.nextElementSibling.textContent]);
     });
     await page.evaluate(() => { document.getElementById("player").statsVisible = true; });
     await page.waitForFunction(() => document.getElementById("player").shadowRoot.querySelector("dd") !== null);
-    assert.equal(await row(), "none");
+    assert.deepEqual(await rows(), []);
     await page.locator('button[data-preset="flower-progressive"]').click();
-    await page.evaluate(() => globalThis.fixture.player.dispatchEvent(new CustomEvent("loadeddata")));
-    await page.waitForFunction(() => globalThis.fixture.player.calls.length > 0);
-    assert.equal(await row(), "Media Source Extensions");
     await page.evaluate(() => {
-      document.getElementById("player").canvasElement.hidden = false;
-      globalThis.fixture.player.dispatchEvent(new CustomEvent("loadeddata"));
+      const { player } = globalThis.fixture;
+      player.committedOutput = "webcodecs";
+      player.committedOutputReason = "only_path_that_plays";
+      player.dispatchEvent(new CustomEvent("outputcommitted"));
     });
-    assert.equal(await row(), "WebCodecs");
+    assert.deepEqual(await rows(), [["Output path", "webcodecs (only_path_that_plays)"]]);
   });
 });
 

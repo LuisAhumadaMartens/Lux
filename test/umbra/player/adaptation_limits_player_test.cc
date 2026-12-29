@@ -33,6 +33,7 @@
 #include "umbra/pipeline/adaptive_source.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/player/player.h"
+#include "umbra/player/statistics.h"
 
 namespace umbra::player::test {
 namespace {
@@ -105,6 +106,36 @@ TEST_F(AdaptationLimitsPlayerTest, TheDisplayCapCanBeSwitchedOffBeforeTheLoad) {
   SetOutput(1280, 720, 0);
   Steps(6);
   ExpectOnly(Settled(0), "p2160");
+}
+
+TEST_F(AdaptationLimitsPlayerTest,
+       TurningTheDisplayCapOffDuringPlaybackAllowsAnAutomaticUpswitch) {
+  transport_ =
+      std::make_shared<pipeline::test::LadderTransport>(SegmentBody(), 2);
+  Start();
+  SetOutput(1280, 720, 0);
+  StartPlayback();
+  PortState(penumbra::PlayerState::kPresenting);
+  ASSERT_FALSE(player_->paused());
+  const penumbra::SeekTicket ticket = Fake()->Ticket();
+  Steps(6);
+  ExpectOnly(Settled(kUncappedRequests), "p720");
+
+  const std::size_t requests_before = Renditions().size();
+  const auto switches_before =
+      player_->Statistics().rendition_switch_count.value;
+  ASSERT_TRUE(switches_before.has_value());
+  Do([this] {
+    ASSERT_FALSE(player_->settings().Set("abr.cap_to_viewport", false));
+  });
+  Step();
+  ExpectOnly(Settled(requests_before), "p2160");
+  Step();
+  EXPECT_EQ(player_->Statistics().rendition_switch_count.value,
+            *switches_before + 1);
+  EXPECT_FALSE(player_->paused());
+  ASSERT_EQ(port_.PlayersCreated(), 1);
+  EXPECT_EQ(Fake()->Ticket(), ticket);
 }
 
 TEST_F(AdaptationLimitsPlayerTest,

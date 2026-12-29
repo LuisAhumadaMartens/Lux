@@ -2243,3 +2243,19 @@ Colour of a solid fill, possibly empty.
 ## `core.LuxUiModes.warning`
 
 The warning to show, or `null` when none stands.
+
+## `core.LuxUiModes.pictureAspectRatio`
+
+Shape of the picture on screen, or `null` before the first picture of a source.
+
+## `core.LuxUiAspectRatio`
+
+An aspect ratio as two positive whole numbers in lowest terms.
+
+## `core.LuxUiAspectRatio.width`
+
+The horizontal term.
+
+## `core.LuxUiAspectRatio.height`
+
+The vertical term.

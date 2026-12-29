@@ -64,6 +64,10 @@
 #include "umbra/ui/input.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
+#ifdef LUX_TEST_THEME_FONTS
+#include "umbra/theme/store.h"
+#include "umbra/theme/theme_files.h"
+#endif
 
 namespace lux::desktop_ui {
 namespace {
@@ -143,6 +147,38 @@ std::size_t GlyphsOfFace(const DrawList& list, std::size_t face_id) {
   }
   return count;
 }
+
+#ifdef LUX_TEST_THEME_FONTS
+TEST_P(DesktopUiGoldenTest, SwitchingToARegisteredThemeInstallsItsFontStack) {
+  auto rig = MakeRig(Options());
+  if (rig == nullptr) {
+    return;
+  }
+  std::ifstream file(LUX_TEST_THEME_FONTS, std::ios::binary);
+  const std::string bundle{std::istreambuf_iterator<char>(file),
+                           std::istreambuf_iterator<char>()};
+  auto store = umbra::theme::MakeRuntimeThemeStore({}, nullptr);
+  umbra::theme::RegistrationRequest request;
+  request.bundle = bundle;
+  std::vector<umbra::theme::Diagnostic> diagnostics;
+  umbra::theme::RegisteredTheme registered;
+  ASSERT_TRUE(store->Register(request, registered, diagnostics));
+  umbra::theme::ThemeSelection selection;
+  selection.id = registered.id;
+  auto feed = store->Open(selection, diagnostics);
+  ASSERT_NE(feed, nullptr);
+
+  testing::Playing(rig->harness);
+  rig->Render();
+  EXPECT_EQ(GlyphsOfFace(rig->ui->GetDrawList(), kSystemFaceId), 0U);
+  ASSERT_TRUE(rig->ui->SetTheme(std::move(feed), {}).ok());
+  rig->Render();
+  EXPECT_GT(GlyphsOfFace(rig->ui->GetDrawList(), kSystemFaceId), 0U);
+  ASSERT_TRUE(rig->ui->SetTheme(testing::DefaultTheme().feed, {}).ok());
+  rig->Render();
+  EXPECT_EQ(GlyphsOfFace(rig->ui->GetDrawList(), kSystemFaceId), 0U);
+}
+#endif
 
 TEST_P(DesktopUiGoldenTest,
        AnInterfaceFontReplacesTheBundledFontOnTheNextFrame) {
@@ -789,6 +825,8 @@ TEST_P(DesktopUiGoldenTest, ShowsCorrectGlyphsAfterTheAtlasResets) {
   const std::shared_ptr<const FontFace> face =
       *FontFace::Create(EmbeddedFontData());
   const std::int64_t baseline = presenter->LiveObjects()();
+  const std::function<std::int64_t()> live = presenter->LiveObjects();
+  const std::function<std::int64_t()> reference_live = reference->LiveObjects();
   {
     const std::shared_ptr<UiOverlayBuilder> small =
         *UiOverlayBuilder::Create(face, 32);
@@ -823,6 +861,10 @@ TEST_P(DesktopUiGoldenTest, ShowsCorrectGlyphsAfterTheAtlasResets) {
   }
   EXPECT_EQ(presenter->LiveObjects()(), baseline);
   EXPECT_EQ(reference->LiveObjects()(), baseline);
+  presenter.reset();
+  reference.reset();
+  EXPECT_EQ(live(), 0);
+  EXPECT_EQ(reference_live(), 0);
 }
 
 DrawList IconGrid() {

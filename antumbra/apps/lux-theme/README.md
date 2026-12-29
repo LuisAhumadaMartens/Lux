@@ -1,5 +1,8 @@
 # lux-theme
 
+**Package and product names may change before 1.0.0.** The first package publication is at 1.0.0.
+See the [package publication policy](../../../docs/adr/0041-releases-and-package-publication.md#before-100).
+
 `lux-theme` is the command-line tool that theme authors and build systems run. It is built from `umbra::theme`, so it applies exactly the checks that the player applies when it registers a theme ([ADR-0069](../../../docs/adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md)).
 
 ```sh

@@ -145,6 +145,18 @@ source's configured goal.
 - **D2.** Each stream has at most one media request in flight (`FetchConfig::max_media_requests_per_stream`,
   default 1).
 
+The default policy also reads the state machine's effective audio and video byte limits. Each limit reflects
+the current settings, device profile, port budget, and memory pressure. When the sink supplies no limit, the
+source uses its own configuration. The source counts encoded payload bytes waiting for delivery, separately from
+the state machine's sample store. An audio-only rendition uses the audio limit even when it occupies the video
+fetch slot.
+
+When either delivery queue for a muxed rendition reaches its limit, the fetcher waits before starting another
+shared media request. The video queue can still deliver samples. Audio grants drain the audio queue and let shared
+fetching resume without discarding audio. Requests already in flight can finish, and below the limit the fetcher
+can admit one segment whose estimated size would exceed the remaining room. The source also prunes the alternate
+audio cache against the effective audio limit.
+
 ## Delivery reports
 
 `SampleSink::OnMediaDelivered(ticket, track_id, DeliveredMedia)` reports each segment when its first sample reaches

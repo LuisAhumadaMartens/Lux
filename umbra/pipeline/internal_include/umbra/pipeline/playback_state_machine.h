@@ -383,6 +383,7 @@ class PlaybackStateMachine {
   absl::Status IssueSeek(penumbra::MediaTime position,
                          SeekMode mode = SeekMode::kAccurate,
                          std::optional<SeekPoint> resolved = std::nullopt);
+  bool RewindForSeek(const SeekPoint& point, SeekMode mode);
   bool BeginSeekResolution(penumbra::MediaTime target, SeekMode mode,
                            std::optional<SeekPoint>& resolved);
   void CompleteSeekResolution(penumbra::MediaTime target, SeekPoint point);

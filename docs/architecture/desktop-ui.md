@@ -37,8 +37,8 @@ platform headers. It is built when
   the video. The presenter owns the `ui` shaders, the pipeline, the vertex buffer and the two atlas textures, as
   [desktop presenters](desktop-presenters.md#the-overlay) describes. A frame that fails validation fails that
   `Present` and draws no overlay. A repository check (`tools/ui/check_literals.py`) rejects any `SDL_gpu` include or
-  `SDL_GPU` type under `antumbra/desktop_ui/`. Caption commands precede the controls in the UI draw list. The
-  developer overlay belongs after the UI.
+  `SDL_GPU` type in the C++ and Objective-C++ sources and headers under `antumbra/desktop_ui/`. Caption commands
+  precede the controls in the UI draw list. The developer overlay belongs after the UI.
 
 ## Draw list
 
@@ -67,22 +67,21 @@ ASS and SSA captions can use fonts attached to the playing Matroska file. The sh
 The system interface font is Inter Regular 4.1 under the SIL Open Font License, embedded at build time by
 `cmake/LuxEmbedBlob.cmake`. All three weight tokens use the one regular file; a variable font is a follow-up.
 
-Interface text resolves its font in the order of [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md): the
-inherited font, then the system font. An application registers its own font with `DesktopUi::SetInterfaceFont`,
-which takes the file bytes, replaces the bundled font as the first choice and returns an error, keeping the current
-fonts, when the file cannot be read. An empty vector removes it. `DesktopUi::SetSystemFont` replaces the system font
-in the same way, so a port can supply a platform font; the embedded Inter is the system font until it does. Both take
-effect on the next frame and reset the glyph atlas.
+The desktop renderer reads the `typography.font_family.ui` token and the checked faces from the theme feed.
+For each bundled family in the token it chooses the face closest to regular text. It opens the face in memory
+with HarfBuzz and FreeType. Packed WOFF2 faces expand to sfnt within the 1 MiB limit before shaping.
 
-A character the first font lacks is shaped by the next one. `TextShaper::SetFallback` chains the shapers, and the
-glyphs of the fallback carry the face id `kSystemFaceId`, which the overlay builder rasterises with the system face. Chrome text, menus and
-captions all draw through this path, so an Arabic caption title renders even when the application's font has no Arabic.
+The `inherit` entry uses the font the app registers with `DesktopUi::SetInterfaceFont`. The `system` entry uses
+Inter until the port supplies a replacement with `DesktopUi::SetSystemFont`. Passing an empty vector removes the
+app's choice. Changing the font stack resets the glyph atlas and takes effect on the next frame.
+
+A character missing from one face falls through to the next. Each shaped glyph carries the identity of its face,
+so the overlay rasterises it from the same bytes the shaper used. This applies to chrome text, menus and captions.
 
 Timecodes always request the `tnum` feature. `TextShaper::ShapeClock` then sets every digit in a cell as wide as the
 widest digit of the font, centred, so a font without tabular figures still gives the clock the same width from `0:00`
 to `9:59` and from `10:00` to `59:59`. The layout reserves the clock width with the same call. When the first font has
-no digits the cell comes from the system font. The theme's own `fontFamily` token is not read by the desktop renderer
-yet; that arrives with the renderer work of the theming programme, which also adds bundled theme fonts.
+no digits the cell comes from the next face in the stack that supplies them.
 
 Caption runs that ask for bold or italic text draw with a synthetic style when the face that shapes them has no such
 style. This applies to the bundled font and to an attached face whose style flags differ from the request. The
@@ -583,6 +582,35 @@ are rendered on macOS with Metal. To update them after an intended change, run t
 `test/antumbra/desktop_ui/actual/`. Like the video tests, the GPU tests skip when no device exists unless
 `LUX_REQUIRE_GPU=1`. The tests that open a native window skip on macOS unless
 `LUX_TEST_NATIVE_WINDOWS=1`, as the [testing guide](../testing.md#tests-that-open-a-window) explains.
+
+### Official theme matrix
+
+`theme_golden_test.cc`, part of `desktop_ui_golden_test`, renders every theme in `themes/index.json` in the
+`desktop`, `mobile` and `tv` layout classes under the `dark` and `light` schemes, on every presenter backend. Each
+frame uses the embedded compiled theme, its default options and its own settings, applied as the desktop window applies
+them. The goldens are `theme_<theme>_<class>_<scheme>.png`; a missing or left-over file fails
+`ThemeMatrixCoverageTest`.
+
+The state is shared by all frames and kept in `test/fixtures/themes/golden_state.json`, so that other renderers can
+draw the same moment: paused halfway through ten minutes, part of it buffered, with one caption showing. The file also
+gives each layout class its viewport and density. The fake clock drives the UI.
+
+A frame fails when more than 48 pixels differ by more than 24 on any channel, or when the mean channel difference is
+above 0.5. The pixel limit is a count rather than the share used above, because a changed accent colour covers well
+under 0.4 % of a large frame. A change too small to move a channel by more than 24 is not detected. The goldens record
+the official themes as they are and say nothing about legibility. In the `light` frames, the caption text and some
+control text are dark on a dark background;
+[#2094](https://github.com/LuisAhumadaMartens/Lux/issues/2094) and
+[#2465](https://github.com/LuisAhumadaMartens/Lux/issues/2465) track that.
+
+One command rewrites the goldens after an intended change to a theme or to the renderer:
+
+```sh
+cmake --build --preset debug --target update_theme_goldens
+```
+
+Review every changed image before committing it. A failing run writes the rendered frame and a `diff-` image next to
+the build tree, and the CI build job uploads both with its reports.
 
 ### Ad scenarios
 

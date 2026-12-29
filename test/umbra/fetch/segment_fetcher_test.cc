@@ -619,7 +619,7 @@ TEST(SegmentFetcherTest, HlsTrailingGapsReachEndWithoutRequests) {
   EXPECT_EQ(fixture.sink->Count(Event::Kind::kEnd), 1U);
 }
 
-TEST(SegmentFetcherTest, AllGapHlsPlaylistReachesEndWithoutRequests) {
+TEST(SegmentFetcherTest, AllGapHlsPlaylistReachesEndWithFullByteBudget) {
   const auto playlist = manifest::ParseHlsPlaylist(
       "#EXTM3U\n#EXT-X-TARGETDURATION:4\n"
       "#EXT-X-GAP\n#EXTINF:4,\nhttps://cdn.test/gap.ts\n"
@@ -630,6 +630,7 @@ TEST(SegmentFetcherTest, AllGapHlsPlaylistReachesEndWithoutRequests) {
   ASSERT_TRUE(index.is_resolved());
   Fixture fixture;
   fixture.policy->Set(Seconds(0), Seconds(0));
+  fixture.policy->windows[0].byte_budget = 0;
   fixture.Create();
   fixture.Select(StreamKind::kVideo,
                  MakeTrack("v1", StreamKind::kVideo, index.SharedIndex()));
@@ -1134,6 +1135,51 @@ TEST(SegmentFetcherTest, SharedKeyUriIsFetchedOnceAcrossStreams) {
   EXPECT_EQ(crypto->ivs[0].size(), 16U);
   EXPECT_EQ(crypto->ivs[0][15], 1U);
   EXPECT_EQ(crypto->ivs[1][15], 2U);
+}
+
+TEST(SegmentFetcherTest, SharedKeyUriIsFetchedOnceAcrossVideoVariantSwitch) {
+  Fixture fixture;
+  auto crypto = std::make_shared<PassThroughCryptoProvider>();
+  ASSERT_TRUE(fixture.transport->SetScript(EncryptedBodyScript()).ok());
+  fixture.Run([&fixture, &crypto] {
+    FetcherDependencies dependencies;
+    dependencies.transport = fixture.transport;
+    dependencies.crypto = crypto;
+    dependencies.runner = fixture.runner;
+    dependencies.sink = fixture.sink;
+    dependencies.policy = fixture.policy;
+    dependencies.timing = fixture.timing;
+    dependencies.resolver = fixture.resolver;
+    auto created =
+        SegmentFetcher::Create(std::move(dependencies), FetchConfig{});
+    ASSERT_TRUE(created.ok()) << created.status();
+    fixture.fetcher = *std::move(created);
+  });
+
+  fixture.Select(StreamKind::kVideo,
+                 MakeTrack("low", StreamKind::kVideo,
+                           MakeEncryptedIndex(1, "low"), 1'000'000),
+                 SwitchMode::kAfterInFlight, true);
+  fixture.Settle();
+  ASSERT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo), ElementsAre(1));
+
+  fixture.Select(StreamKind::kVideo,
+                 MakeTrack("high", StreamKind::kVideo,
+                           MakeEncryptedIndex(2, "high"), 2'000'000),
+                 SwitchMode::kAfterInFlight, true);
+  fixture.Settle();
+  EXPECT_THAT(fixture.sink->errors, IsEmpty());
+  EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo),
+              ElementsAre(1, 2));
+  EXPECT_THAT(
+      fixture.sink->media_uris,
+      ElementsAre("https://cdn.test/low.m4s", "https://cdn.test/high.m4s"));
+  ASSERT_THAT(crypto->keys, SizeIs(2));
+  EXPECT_THAT(crypto->keys, Each(Eq(std::vector<std::uint8_t>(16, 7))));
+  EXPECT_EQ(std::ranges::count(fixture.transport->Requests(),
+                               "https://cdn.test/shared.key",
+                               &penumbra::HttpRequest::url),
+            1);
 }
 
 void ExpectKeyPlaybackCmcd(const penumbra::HttpRequest& request, int mode,
@@ -2682,6 +2728,26 @@ TEST(SegmentFetcherTest, ByteBudgetLimitsTheQueue) {
   EXPECT_LE(maximum, 2U);
   EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo),
               ElementsAre(0, 1, 2, 3, 4));
+}
+
+TEST(SegmentFetcherTest, AFullByteBudgetHoldsAlreadyPlannedMedia) {
+  Fixture fixture;
+  fixture.Create();
+  fixture.Select(StreamKind::kVideo,
+                 MakeTrack("v1", StreamKind::kVideo,
+                           MakeIndex(IndexOptions().Count(2).NoInit())));
+  ASSERT_THAT(fixture.Log(), SizeIs(1));
+
+  fixture.policy->windows[0].byte_budget = 0;
+  fixture.Settle();
+  EXPECT_THAT(fixture.Log(), SizeIs(1));
+  EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo), ElementsAre(0));
+
+  fixture.policy->windows[0].byte_budget = 1;
+  fixture.Run([&] { fixture.fetcher->OnBufferChanged(); });
+  fixture.Settle();
+  EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo),
+              ElementsAre(0, 1));
 }
 
 TEST(SegmentFetcherTest, PrefetchBecomesMediaWhenDemandGrows) {

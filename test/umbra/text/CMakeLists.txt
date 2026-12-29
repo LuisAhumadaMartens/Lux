@@ -8,6 +8,10 @@ lux_target_options(umbra_text_unittests)
 gtest_discover_tests(umbra_text_unittests
   TEST_PREFIX "umbra_text_unittests.")
 
+if(EMSCRIPTEN)
+  return()
+endif()
+
 add_executable(text_parser_benchmark text_parser_benchmark.cc)
 target_link_libraries(text_parser_benchmark PRIVATE
   umbra::text benchmark::benchmark_main)

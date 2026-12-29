@@ -26,6 +26,9 @@ struct AvSyncAudioObservation {
   int64_t sample_position = 0;
   double capture_ms = 0;
   double level = 0;
+  size_t frame_count = 0;
+  double probe_level = 0;
+  double probe_max_step = 0;
 };
 
 struct AvSyncPresenterTiming {
@@ -41,7 +44,8 @@ void SleepUntilPrecisely(std::chrono::steady_clock::time_point deadline);
 
 class AvSyncCapture final {
  public:
-  explicit AvSyncCapture(double playback_rate = 1.0);
+  explicit AvSyncCapture(double playback_rate = 1.0,
+                         bool measure_audio_probe = false);
 
   void RecordVideo(MediaTime media_time, std::span<const uint8_t> rgba,
                    int32_t width, int32_t height, double present_ms);
@@ -68,10 +72,12 @@ class AvSyncCapture final {
 
   std::chrono::steady_clock::time_point start_;
   double playback_rate_;
+  bool measure_audio_probe_;
   std::atomic<int64_t> first_audio_capture_us_{kNoAudioCapture};
   mutable std::mutex mutex_;
   std::vector<AvSyncVideoObservation> video_;
   std::vector<AvSyncAudioObservation> audio_;
+  std::optional<double> previous_probe_sample_;
   int32_t sample_rate_ = 0;
   std::string failure_;
   mutable std::mutex timing_mutex_;

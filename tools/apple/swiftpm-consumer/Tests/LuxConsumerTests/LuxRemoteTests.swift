@@ -1,5 +1,5 @@
 import LuxConsumer
-import LuxPlayerUI
+@testable import LuxPlayerUI
 import XCTest
 
 private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
@@ -50,7 +50,7 @@ private final class FakeRemoteTarget: LuxRemoteTarget {
 
 @MainActor
 private final class ManualScheduler {
-    private var pending: [Int: @MainActor () -> Void] = [:]
+    private var pending: [Int: (delay: Duration, action: @MainActor () -> Void)] = [:]
     private var next = 0
     private(set) var delays: [Duration] = []
 
@@ -61,15 +61,17 @@ private final class ManualScheduler {
             let id = next
             next += 1
             delays.append(delay)
-            pending[id] = action
+            pending[id] = (delay, action)
             return { [self] in pending[id] = nil }
         }
     }
 
+    var pendingDelays: [Duration] { pending.values.map(\.delay) }
+
     func fire() {
-        let actions = pending.values
+        let entries = pending.values
         pending.removeAll()
-        for action in actions { action() }
+        for entry in entries { entry.action() }
     }
 }
 
@@ -104,6 +106,62 @@ final class LuxRemoteControllerTests: XCTestCase {
         XCTAssertEqual(target.sent.last, .scrubEnd)
         XCTAssertFalse(controller.isPreviewingSeek)
         XCTAssertEqual(scheduler.delays, Array(repeating: .milliseconds(500), count: 3))
+    }
+
+    func testAHeldButtonRepeatsTheStepAndCommitsOnlyAfterRelease() throws {
+        let (target, scheduler, controller) = try make()
+        controller.beginSeekHold(.right)
+        XCTAssertEqual(scheduler.pendingDelays, [.milliseconds(250)])
+        scheduler.fire()
+        scheduler.fire()
+        XCTAssertEqual(
+            target.sent, [.scrubBegin(fraction: 0.6), .scrubMove(fraction: 0.7), .scrubMove(fraction: 0.8)])
+        XCTAssertTrue(controller.isPreviewingSeek)
+        controller.endSeekHold()
+        XCTAssertEqual(scheduler.pendingDelays, [.milliseconds(500)])
+        scheduler.fire()
+        XCTAssertEqual(target.sent.last, .scrubEnd)
+        XCTAssertEqual(target.sent.count, 4)
+        XCTAssertFalse(controller.isPreviewingSeek)
+        XCTAssertEqual(scheduler.pendingCount, 0)
+    }
+
+    func testAHoldContinuesFromThePressThatStartedItAndKeepsThePreviewOpen() throws {
+        let (target, scheduler, controller) = try make()
+        controller.handle(.move(.left))
+        controller.beginSeekHold(.left)
+        XCTAssertEqual(target.sent, [.scrubBegin(fraction: 0.4), .scrubMove(fraction: 0.3)])
+        XCTAssertEqual(scheduler.pendingDelays, [.milliseconds(250)])
+    }
+
+    func testBackDuringAHoldCancelsThePreviewAndStopsRepeating() throws {
+        let (target, scheduler, controller) = try make()
+        controller.beginSeekHold(.right)
+        controller.handle(.exit)
+        controller.endSeekHold()
+        XCTAssertEqual(target.sent, [.scrubBegin(fraction: 0.6), .scrubCancel])
+        XCTAssertEqual(scheduler.pendingCount, 0)
+    }
+
+    func testAHoldStopsAndCommitsWhenTheScrubberLosesFocus() throws {
+        let (target, scheduler, controller) = try make()
+        controller.beginSeekHold(.right)
+        try target.showSeekBar(focused: false)
+        scheduler.fire()
+        XCTAssertEqual(scheduler.pendingDelays, [.milliseconds(500)])
+        scheduler.fire()
+        XCTAssertEqual(target.sent, [.scrubBegin(fraction: 0.6), .scrubEnd])
+        XCTAssertEqual(scheduler.pendingCount, 0)
+    }
+
+    func testAHoldOutsideTheScrubberDoesNothing() throws {
+        let (target, scheduler, controller) = try make()
+        controller.beginSeekHold(.up)
+        try target.showSeekBar(focused: false)
+        controller.beginSeekHold(.right)
+        controller.endSeekHold()
+        XCTAssertEqual(target.sent, [])
+        XCTAssertEqual(scheduler.pendingCount, 0)
     }
 
     func testRemoteSeekFollowsTheControlBarDirectionInBothRightToLeftModes() throws {
