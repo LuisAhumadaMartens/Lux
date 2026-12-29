@@ -986,11 +986,15 @@ class WorkflowTest(unittest.TestCase):
                          "needs.changes.outputs.wasm == 'true' }}")
         self.assertNotIn("continue-on-error", step)
         self.assertEqual(step["env"], {"LUX_TEST_WASM_BINDINGS": "1",
+                                       "LUX_AUDIO_WASM_PARITY": "1",
                                        "LUX_AV_SYNC_REPORT": "${{ runner.temp }}/web-av-sync.json"})
         script = "tools/site/scripts/player-element-engine.browser.test.mjs"
         source = (WORKFLOWS.parents[1] / script).read_text(encoding="utf-8")
         pattern = re.search(r'--test-name-pattern="([^"]+)"', step["run"]).group(1)
-        self.assertEqual(len(re.findall(rf'^test\("[^"]*{re.escape(pattern)}', source, re.MULTILINE)), 1)
+        self.assertEqual(pattern.split("|"), ["without an audio underrun", "keeps its pitch",
+                                              "passes the A/V sync analyser"])
+        for case in pattern.split("|"):
+            self.assertEqual(source.count(case), 1)
         self.assertIn("process.env.LUX_AV_SYNC_REPORT", source)
         self.assertIn('if [[ ! -s "$LUX_AV_SYNC_REPORT" ]]; then', step["run"])
         self.assertIn("exit 1", step["run"])
