@@ -255,7 +255,8 @@ class RoutedSource final : public pipeline::SampleSource {
     impl_->Seek(ticket, decode_position);
   }
   void SetMediaLoading(bool enabled) override {
-    impl_->SetMediaLoading(enabled);
+    const auto impl = impl_;
+    impl->SetMediaLoading(enabled);
   }
   void Close() override { impl_->Close(); }
 
@@ -1795,6 +1796,9 @@ class RoutedSource final : public pipeline::SampleSource {
       media_loading_ = enabled;
       if (active_ != nullptr) {
         active_->SetMediaLoading(enabled);
+      }
+      if (closed_) {
+        return;
       }
       for (const auto& rendition : dash_text_) {
         if (rendition.loader != nullptr) {

@@ -981,6 +981,35 @@ TEST_F(MachineTest, ARebuiltPortLetsTheSourceLoadAfterStreamingEnded) {
   EXPECT_EQ(source_->media_loading, (std::vector<bool>{false, true}));
 }
 
+TEST_F(MachineTest, ASourceFailureWhenLoadingResumesCanCloseTheRebuiltPort) {
+  Create();
+  Load();
+  Open();
+  Do([this] { ASSERT_TRUE(Fake()->EmitStreaming(false).ok()); });
+  source_->media_resume_error =
+      base::ErrorDetail{base::ErrorCode::kNetworkUrlInvalid,
+                        base::ErrorCategory::kNetwork,
+                        base::ErrorSeverity::kFatal,
+                        false,
+                        {},
+                        nullptr};
+
+  Do([this] {
+    ASSERT_TRUE(
+        Fake()
+            ->ReportError({.status = absl::UnavailableError("lost"),
+                           .category = penumbra::PortErrorCategory::kPlatform,
+                           .recovery = penumbra::RecoveryHint::kRecreate})
+            .ok());
+  });
+
+  EXPECT_EQ(source_->media_loading, (std::vector<bool>{false, true}));
+  EXPECT_TRUE(source_->closed);
+  ASSERT_TRUE(machine_->GetError().has_value());
+  EXPECT_EQ(machine_->GetError()->detail.code,
+            base::ErrorCode::kNetworkUrlInvalid);
+}
+
 TEST_F(MachineTest, NoStallIsReportedWhileThePortHasEndedStreaming) {
   Create();
   Load();

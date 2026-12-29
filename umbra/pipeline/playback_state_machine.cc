@@ -3896,9 +3896,25 @@ void PlaybackStateMachine::SetMediaLoading(bool enabled) {
   if (enabled) {
     data_since_stall_check_ = true;
   }
-  if (source_ != nullptr) {
-    source_->SetMediaLoading(enabled);
+  if (source_ == nullptr) {
+    return;
   }
+  if (!enabled) {
+    source_->SetMediaLoading(false);
+    return;
+  }
+  control_
+      ->PostTask(
+          [anchor = anchor_, generation = source_generation_] {
+            auto* machine = anchor->machine;
+            if (machine != nullptr &&
+                machine->source_generation_ == generation &&
+                machine->media_loading_ && machine->source_ != nullptr) {
+              machine->source_->SetMediaLoading(true);
+            }
+          },
+          absl::ZeroDuration())
+      .IgnoreError();
 }
 
 void PlaybackStateMachine::OnPlaybackRequested(

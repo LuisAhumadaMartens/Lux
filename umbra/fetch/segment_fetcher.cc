@@ -2195,6 +2195,9 @@ void SegmentFetcher::Impl::DispatchAll() {
       continue;
     }
     Item& item = stream.queue.at(candidate.item);
+    if (AwaitsDemand(item)) {
+      continue;
+    }
     if (item.kind != ItemKind::kKey && !item.required_key_cache_key.empty() &&
         !key_cache_.contains(item.required_key_cache_key)) {
       continue;
@@ -2214,6 +2217,11 @@ void SegmentFetcher::Impl::DispatchAll() {
     if (!MediaSlotFree(kind, candidate.request_class) ||
         !CanStart(candidate.request_class, HostOf(item.url))) {
       continue;
+    }
+    if (!media_loading_ && item.combined_init_range.has_value()) {
+      item.range = item.location.byte_range;
+      item.combined_init_range.reset();
+      item.cache_key.clear();
     }
     const absl::Status started = StartItem(kind, item, candidate.request_class);
     if (!started.ok()) {

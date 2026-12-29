@@ -3595,12 +3595,13 @@ penumbra::test::HttpScript RangeScript(std::uint8_t value, size_t size,
   return script;
 }
 
-manifest::IndexLocation SplitIndexLocation() {
+manifest::IndexLocation SplitIndexLocation(
+    std::int64_t index_offset = kFarIndexOffset) {
   manifest::IndexLocation location;
   location.source = manifest::IndexLocation::Source::kDashSegmentIndexBox;
   location.uri = kSplitUrl;
   location.byte_range =
-      manifest::ByteRange{.offset = kFarIndexOffset, .length = 4};
+      manifest::ByteRange{.offset = index_offset, .length = 4};
   location.init_section = manifest::InitSection{
       .uri = kSplitUrl,
       .byte_range = manifest::ByteRange{.offset = 0, .length = 8},
@@ -3682,6 +3683,39 @@ TEST(SegmentFetcherTest, HoldsSplitIndexInitializationWhileLoadingIsOff) {
 
   fixture.Run([&] { fixture.fetcher->SetMediaLoading(true); });
   const auto requests = fixture.transport->Requests();
+  ASSERT_THAT(requests, SizeIs(2));
+  ASSERT_TRUE(requests[1].range.has_value());
+  EXPECT_EQ(requests[1].range->offset, 0);
+  EXPECT_EQ(requests[1].range->length, 8);
+  Step(fixture, BodyScript());
+  EXPECT_THAT(fixture.resolver->urls, ElementsAre(kSplitUrl));
+}
+
+TEST(SegmentFetcherTest, RequestsOnlyContiguousIndexWhileLoadingIsOff) {
+  Fixture fixture;
+  const auto location = SplitIndexLocation(8);
+  manifest::Track track = *MakeDeferredTrack("v1", kSplitUrl);
+  track.segments = manifest::SegmentIndexProvider::Deferred(location);
+  manifest::ExplicitSegmentIndexParameters parameters;
+  auto index = manifest::ExplicitSegmentIndex::Create(std::move(parameters));
+  ASSERT_TRUE(index.ok()) << index.status();
+  fixture.resolver->index = *index;
+  fixture.resolver->needs_init = true;
+  ASSERT_TRUE(fixture.transport->SetScript(RangeScript(7, 4)).ok());
+  fixture.Create();
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(false); });
+  fixture.Select(StreamKind::kVideo, manifest::Freeze(std::move(track)));
+  auto requests = fixture.transport->Requests();
+  ASSERT_THAT(requests, SizeIs(1));
+  ASSERT_TRUE(requests[0].range.has_value());
+  EXPECT_EQ(requests[0].range->offset, 8);
+  EXPECT_EQ(requests[0].range->length, 4);
+  Step(fixture, RangeScript(3, 8));
+  EXPECT_THAT(fixture.transport->Requests(), SizeIs(1));
+  EXPECT_TRUE(fixture.resolver->urls.empty());
+
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(true); });
+  requests = fixture.transport->Requests();
   ASSERT_THAT(requests, SizeIs(2));
   ASSERT_TRUE(requests[1].range.has_value());
   EXPECT_EQ(requests[1].range->offset, 0);

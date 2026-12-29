@@ -3931,8 +3931,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
 
   void SetMediaLoading(bool enabled) {
     media_loading_ = enabled;
-    if (!closed_ && fetcher_ != nullptr) {
-      fetcher_->SetMediaLoading(enabled);
+    if (const auto fetcher = fetcher_; !closed_ && fetcher != nullptr) {
+      fetcher->SetMediaLoading(enabled);
     }
   }
 

@@ -43,6 +43,7 @@ struct SourceControl {
   std::vector<Request> requests;
   std::vector<penumbra::MediaTime> seeks;
   std::vector<bool> media_loading;
+  std::optional<base::ErrorDetail> media_resume_error;
   struct Restart {
     penumbra::SeekTicket ticket = 0;
     uint32_t track_id = 0;
