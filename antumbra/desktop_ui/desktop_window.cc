@@ -81,7 +81,7 @@
 namespace lux::desktop_ui {
 namespace {
 
-#include "generated/window_icon.inc"
+#include "brand_assets/generated/window_icon.inc"
 
 void SetWindowIcon(SDL_Window* window) {
   const char* driver = SDL_GetCurrentVideoDriver();

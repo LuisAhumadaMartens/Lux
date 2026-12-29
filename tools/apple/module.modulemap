@@ -7,6 +7,7 @@ framework module Lux {
   link framework "AVFoundation"
   link framework "AVKit"
   link framework "CoreFoundation"
+  link framework "CoreGraphics"
   link framework "CoreMedia"
   link framework "CoreVideo"
   link framework "Foundation"

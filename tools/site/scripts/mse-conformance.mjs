@@ -143,7 +143,20 @@ export function observeMsePlayback() {
     if (!globalThis.mediaSources.includes(this)) {
       globalThis.mediaSources.push(this);
     }
-    globalThis.sourceBuffers.push({ type, buffer });
+    const appends = { count: 0, bytes: 0, recent: [] };
+    const appendBuffer = buffer.appendBuffer;
+    buffer.appendBuffer = function (data) {
+      appendBuffer.call(this, data);
+      const entry = [Math.round(performance.now()), data.byteLength, null];
+      appends.count += 1;
+      appends.bytes += data.byteLength;
+      appends.recent.push(entry);
+      if (appends.recent.length > 64) {
+        appends.recent.shift();
+      }
+      this.addEventListener("updateend", () => { entry[2] = Math.round(performance.now()) - entry[0]; }, { once: true });
+    };
+    globalThis.sourceBuffers.push({ type, buffer, appends });
     return buffer;
   };
 
@@ -167,6 +180,7 @@ export function traceMsePlayback() {
   const trace = [];
   globalThis.fixture.mseTrace = trace;
   const start = performance.now();
+  globalThis.fixture.mseTraceStart = start;
   let frames = 0;
   const countFrame = () => {
     frames += 1;
@@ -213,7 +227,7 @@ export function traceMsePlayback() {
 }
 
 export function describeMsePlayback() {
-  const { element, player, errors, playbackEvents, mseTrace } = globalThis.fixture;
+  const { element, player, errors, playbackEvents, mseTrace, mseTraceStart } = globalThis.fixture;
   const video = element.videoElement;
   const ranges = (value) =>
     Array.from({ length: value.length }, (_, index) => [value.start(index), value.end(index)]);
@@ -240,8 +254,14 @@ export function describeMsePlayback() {
     visibility: read(() => document.visibilityState),
     sources: (globalThis.mediaSources ?? []).map((source) =>
       read(() => ({ readyState: source.readyState, duration: source.duration }))),
-    sourceBuffers: (globalThis.sourceBuffers ?? []).map(({ type, buffer }) =>
-      read(() => ({ type, updating: buffer.updating, buffered: ranges(buffer.buffered) }))),
+    sourceBuffers: (globalThis.sourceBuffers ?? []).map(({ type, buffer, appends }) =>
+      read(() => ({
+        type, updating: buffer.updating, buffered: ranges(buffer.buffered),
+        appends: appends && {
+          ...appends,
+          recent: appends.recent.map(([at, bytes, took]) => [at - Math.round(mseTraceStart), bytes, took]),
+        },
+      }))),
     playbackEvents,
     playCalls: globalThis.playCalls,
     errors,
