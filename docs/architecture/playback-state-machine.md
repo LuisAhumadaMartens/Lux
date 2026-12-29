@@ -249,9 +249,10 @@ has the transition table.
 
 Before every request the back buffer is trimmed: `SampleStore::EvictBefore` removes read samples older than
 `buffer.back_goal_ms` behind the playhead, keeping the keyframe that a restart needs, and removes everything behind
-the playhead when the byte budget is exhausted or a memory pressure signal is active. Unread samples are never
-evicted. Memory pressure also lowers the forward goal and the byte budgets, which stops fetching without removing
-media ahead of the playhead.
+the playhead when the byte budget is exhausted or a memory pressure signal is active. For an adaptive source the
+budget also counts the samples its queue and the port still hold
+([one budget](buffering.md#one-budget-for-adaptive-playback)). Unread samples are never evicted. Memory pressure also
+lowers the forward goal and the byte budgets, which stops fetching without removing media ahead of the playhead.
 
 ### Overload replacement
 

@@ -57,6 +57,7 @@
 #include "umbra/pipeline/fallback_source.h"
 #include "umbra/pipeline/open_rejection.h"
 #include "umbra/pipeline/progressive_source.h"
+#include "umbra/pipeline/sample_ledger.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/player/dash_text_loader.h"
 #include "umbra/player/hls_text_refresher.h"
@@ -230,6 +231,10 @@ class RoutedSource final : public pipeline::SampleSource {
   }
   [[nodiscard]] size_t QueuedVideoContinuation() const override {
     return impl_->QueuedVideoContinuation();
+  }
+  [[nodiscard]] std::shared_ptr<pipeline::SampleLedger> Ledger()
+      const override {
+    return impl_->Ledger();
   }
   [[nodiscard]] bool CanRefetch() const override { return impl_->CanRefetch(); }
   [[nodiscard]] bool RestartTrack(
@@ -1864,6 +1869,10 @@ class RoutedSource final : public pipeline::SampleSource {
 
     size_t QueuedVideoContinuation() const {
       return active_ == nullptr ? 0 : active_->QueuedVideoContinuation();
+    }
+
+    std::shared_ptr<pipeline::SampleLedger> Ledger() const {
+      return active_ == nullptr ? nullptr : active_->Ledger();
     }
 
     bool CanRefetch() const {

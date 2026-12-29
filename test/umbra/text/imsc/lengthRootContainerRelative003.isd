@@ -1,0 +1,22 @@
+at 0.000000
+paragraph "r1" h ltr
+align start
+line-height 7.000000
+region-background ff000000 0.000000 0.000000 50.000000 100.000000
+inline-size 50.000000
+text --- size 5.000000 "lineHeight=\"7rh\""
+break
+text --- size 5.000000 "lineHeight=\"7rh\""
+break
+text --- size 5.000000 "lineHeight=\"7rh\""
+paragraph "r1" h ltr
+align start
+line-height 14.000000
+region-background ff000000 0.000000 0.000000 50.000000 100.000000
+inline-size 50.000000
+text --- size 5.000000 "lineHeight=\"14rh\""
+break
+text --- size 5.000000 "lineHeight=\"14rh\""
+break
+text --- size 5.000000 "lineHeight=\"14rh\""
+at 1.000000

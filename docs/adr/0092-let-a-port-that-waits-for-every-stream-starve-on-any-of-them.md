@@ -1,4 +1,4 @@
-# 0091 — Let a port whose platform waits for every stream starve on any of them
+# 0092 — Let a port whose platform waits for every stream starve on any of them
 
 - **Status:** Accepted on merge
 - **Date:** 2026-12-29

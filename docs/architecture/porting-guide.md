@@ -77,7 +77,7 @@ A port provides one `PortHarness` and one `PortCase`, then instantiates the suit
    to write nothing to a recorder it was given.
    `kWaitsForEveryStream` says that the port's platform player advances no further than it chooses past a stream
    without media, as a media element does with a Media Source
-   ([ADR-0091](../adr/0091-let-a-port-that-waits-for-every-stream-starve-on-any-of-them.md)). It is a limit, not a
+   ([ADR-0092](../adr/0092-let-a-port-that-waits-for-every-stream-starve-on-any-of-them.md)). It is a limit, not a
    feature: claim it only when the port does not own its clock.
 
 2. Describe the port with a `PortCase`: a `name` (letters, digits and underscores; it becomes the GoogleTest

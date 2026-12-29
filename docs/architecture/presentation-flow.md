@@ -156,7 +156,7 @@ Extensions: `canplay` after a seek or a start is `kReady`, `playing` is `kPresen
 `kStarved` and `ended` is the track-less `kEndOfStream`. Such a port grants whenever its buffer has room, so the
 sample store drains into the platform buffer and the platform's quota is the high watermark. The element can wait on a
 stream that is not the clock master, which the contract allows such a port
-([ADR-0091](../adr/0091-let-a-port-that-waits-for-every-stream-starve-on-any-of-them.md)). A Media Source that never
+([ADR-0092](../adr/0092-let-a-port-that-waits-for-every-stream-starve-on-any-of-them.md)). A Media Source that never
 took any media is not told to end: the port reports the end of each stream itself.
 
 ## Sample store and ready state

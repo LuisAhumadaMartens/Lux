@@ -10,7 +10,7 @@ The same keys are available to tools as `index.json` in this directory.
 |-----------|----------|------------|
 | [abr](abr.md) | 13 | 0 |
 | [ads](ads.md) | 35 | 0 |
-| [audio](audio.md) | 11 | 0 |
+| [audio](audio.md) | 13 | 0 |
 | [buffer](buffer.md) | 6 | 0 |
 | [dash](dash.md) | 7 | 0 |
 | [decode](decode.md) | 16 | 0 |

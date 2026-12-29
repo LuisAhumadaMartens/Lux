@@ -465,12 +465,49 @@ INSTANTIATE_TEST_SUITE_P(
         "LineHeight001", "LineHeight002", "LineHeight003", "LineHeight006",
         "lineheight-001", "aspectRatio1", "aspectRatio2", "aspectRatio5",
         "cellresolution-001", "initial-value-cellresolution-001",
-        "foreign-namespace-in-header-001", "region-extent"),
+        "foreign-namespace-in-header-001", "region-extent", "Foreign001",
+        "foreign-namespace-in-p-001", "initial001", "initial002",
+        "lengthRootContainerRelative001", "lengthRootContainerRelative002",
+        "lengthRootContainerRelative003", "lengthRootContainerRelative004",
+        "position001", "position002"),
     [](const testing::TestParamInfo<std::string>& info) {
       std::string name = info.param;
       std::ranges::replace(name, '-', '_');
       return name;
     });
+
+TEST(ImscCorpusTest, CrossAxisPositionOffsetsKeepTheResolvableAxis) {
+  const std::string source = ReadFixture("position003.ttml");
+  ASSERT_FALSE(source.empty());
+  std::string expected = ReadFixture("position003.isd");
+  const auto replace_region = [&expected](const std::string& region,
+                                          const std::string& imscjs,
+                                          const std::string& resolved) {
+    const std::string head =
+        "paragraph \"" + region + "\" h ltr\nalign center\n";
+    const std::size_t found = expected.find(head + imscjs);
+    ASSERT_NE(found, std::string::npos) << region;
+    expected.replace(found + head.size(), imscjs.size(), resolved);
+  };
+  replace_region("r6",
+                 "region-background ff000000 25.000000 40.000000 60.000000 "
+                 "20.000000\norigin 25.000000 50.000000\n",
+                 "region-background ff000000 0.000000 40.000000 60.000000 "
+                 "20.000000\norigin 0.000000 50.000000\n");
+  replace_region("r19",
+                 "region-background ff000000 0.000000 25.000000 60.000000 "
+                 "20.000000\norigin 0.000000 35.000000\n",
+                 "region-background ff000000 0.000000 0.000000 60.000000 "
+                 "20.000000\norigin 0.000000 10.000000\n");
+  replace_region("r23",
+                 "region-background ff000000 40.000000 25.000000 60.000000 "
+                 "20.000000\norigin 40.000000 35.000000\n",
+                 "region-background ff000000 40.000000 0.000000 60.000000 "
+                 "20.000000\norigin 40.000000 10.000000\n");
+  const auto parsed = ParseTtml(source);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  EXPECT_EQ(ProjectCues(parsed->text_cues, source), expected);
+}
 
 constexpr double kOpenEnd = 3600.0;
 
