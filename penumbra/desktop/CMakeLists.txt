@@ -30,6 +30,7 @@ add_library(penumbra_desktop STATIC
   video/ambient_fill.cc
   video/ambient_filter.cc
   video/color_conversion.cc
+  video/display_gamut.cc
   video/glass_backdrop.cc
   video/headless_video_sink.cc
   video/overlay_frame.cc
@@ -56,6 +57,10 @@ target_link_libraries(penumbra_desktop
     absl::strings)
 target_include_directories(penumbra_desktop SYSTEM PRIVATE ${FFMPEG_INCLUDE_DIRS})
 target_link_directories(penumbra_desktop PRIVATE ${FFMPEG_LIBRARY_DIRS})
+if(WIN32)
+  target_sources(penumbra_desktop PRIVATE video/display_gamut_windows.cc)
+  target_link_libraries(penumbra_desktop PRIVATE dxgi dxguid)
+endif()
 lux_target_options(penumbra_desktop)
 
 add_library(penumbra_desktop_crypto STATIC openssl_crypto_provider.cc)

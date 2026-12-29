@@ -9,12 +9,14 @@
 #include <span>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
 #include "absl/time/time.h"
+#include "capturing_sink.h"
 #include "fake_network.h"
 #include "fetch_test_support.h"
 #include "gmock/gmock.h"
@@ -33,6 +35,7 @@
 #include "umbra/manifest/segment.h"
 #include "umbra/manifest/segment_index.h"
 #include "umbra/observability/category.h"
+#include "umbra/observability/log.h"
 #include "umbra/observability/trace.h"
 
 namespace umbra::fetch::test {
@@ -1581,6 +1584,63 @@ TEST(SegmentFetcherTest, TracesRequestsAndTheInFlightCount) {
   EXPECT_GT(started, 0);
   EXPECT_GT(completed, 0);
   EXPECT_GT(peak, 0);
+}
+
+TEST(SegmentFetcherTest, ReportsKeyFetchesWithoutTheKeyOrUrlSecrets) {
+  auto records = std::make_shared<umbra::observability::CapturingSink>();
+  const umbra::observability::ScopedLogOutput output(
+      records, {.level = umbra::observability::Level::kVerbose,
+                .categories = umbra::observability::kAllCategories});
+  umbra::observability::ClearTrace();
+  umbra::observability::SetTraceCategoryMask(
+      umbra::observability::CategoryBit(umbra::observability::Category::kNet));
+  Fixture fixture;
+  ASSERT_TRUE(fixture.transport->SetScript(EncryptedBodyScript()).ok());
+  fixture.Create();
+  fixture.Select(
+      StreamKind::kVideo,
+      MakeTrack("video", StreamKind::kVideo,
+                MakeEncryptedIndex(3, "video",
+                                   "https://cdn.test/shared.key?token=hunter2",
+                                   manifest::KeyMethod::kSampleAesCtr)));
+  fixture.Settle();
+  const auto events = umbra::observability::DumpTrace();
+  umbra::observability::SetTraceCategoryMask(0);
+  umbra::observability::ClearTrace();
+
+  std::vector<std::string> names;
+  names.reserve(events.size());
+  for (const auto& event : events) {
+    names.emplace_back(event.name);
+  }
+  EXPECT_THAT(names, Contains("key_requested"));
+  EXPECT_THAT(names, Contains("key_received"));
+
+  constexpr int kDebugLevel =
+      static_cast<int>(umbra::observability::Level::kDebug);
+  if (LUX_LOG_FLOOR_LEVEL > kDebugLevel) {
+    return;
+  }
+  std::vector<std::string> messages;
+  std::string fields;
+  for (const auto& record : records->Records()) {
+    if (!record.message.starts_with("segment key")) {
+      continue;
+    }
+    messages.push_back(record.message);
+    for (const auto& field : record.fields) {
+      if (const auto* text = std::get_if<std::string>(&field.value)) {
+        absl::StrAppend(&fields, field.name, "=", *text, " ");
+      } else if (const auto* count = std::get_if<std::uint64_t>(&field.value)) {
+        absl::StrAppend(&fields, field.name, "=", *count, " ");
+      }
+    }
+  }
+  EXPECT_THAT(messages,
+              ElementsAre("segment key requested", "segment key received"));
+  EXPECT_THAT(fields, ::testing::HasSubstr("bytes=16"));
+  EXPECT_THAT(fields, ::testing::HasSubstr("url=https://cdn.test"));
+  EXPECT_THAT(fields, Not(::testing::HasSubstr("hunter2")));
 }
 
 TEST(SegmentFetcherTest, NoMediaRequestStartsWhileMediaLoadingIsOff) {

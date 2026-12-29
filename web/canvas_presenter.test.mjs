@@ -5,7 +5,7 @@ import { FrameRegistry } from "./webcodecs_decoder.mjs";
 
 function makeGl() {
   const allocations = { programs: [], textures: [] };
-  const calls = { clear: [], clearColor: [], drawArrays: [], texImage2D: [], viewport: [] };
+  const calls = { clear: [], clearColor: [], drawArrays: [], texImage2D: [], uniformMatrix2fv: [], viewport: [] };
   const gl = {
     CLAMP_TO_EDGE: 0x812f,
     COLOR_BUFFER_BIT: 0x4000,
@@ -77,10 +77,14 @@ function makeHarness({ webgl = true } = {}) {
   const { gl, allocations, calls } = makeGl();
   const drawn2d = [];
   const filled2d = [];
+  const transforms = [];
   const contexts = [];
   const context2d = {
     drawImage: (...args) => drawn2d.push(args),
     clearRect() {},
+    save() {},
+    restore() {},
+    transform: (...args) => transforms.push(args),
     fillRect(...args) {
       filled2d.push([this.fillStyle, ...args]);
     },
@@ -155,6 +159,7 @@ function makeHarness({ webgl = true } = {}) {
     presenter,
     registry,
     ticks,
+    transforms,
     get restores() {
       return restores;
     },
@@ -228,6 +233,48 @@ test("WebGL places a 4:3 and a 21:9 picture in a 16:9 box for each fit", () => {
     stretch: [[0, 0, 320, 180], [0, 0, 320, 180]],
   });
   presenter.stop();
+});
+
+test("quarter turns use the upright aspect for WebGL placement and 2D drawing", () => {
+  const gl = makeHarness();
+  const canvas2d = makeHarness({ webgl: false });
+  const frame = {};
+  const glId = gl.registry.add(frame);
+  const canvas2dId = canvas2d.registry.add(frame);
+  assert.equal(gl.presenter.start(), true);
+  assert.equal(canvas2d.presenter.start(), true);
+
+  const cases = [
+    [0, [1, 0, 0, 1], [0, 60, 640, 360], [0, 60, 640, 360]],
+    [90, [0, 1, -1, 0], [185, 0, 270, 480], [-240, -135, 480, 270]],
+    [180, [-1, 0, 0, -1], [0, 60, 640, 360], [-320, -180, 640, 360]],
+    [270, [0, -1, 1, 0], [185, 0, 270, 480], [-240, -135, 480, 270]],
+  ];
+  for (const [rotation, matrix, viewport, drawn] of cases) {
+    assert.equal(gl.presenter.draw(glId, 16, 9, rotation), true);
+    assert.deepEqual(gl.calls.uniformMatrix2fv.at(-1).slice(1), [false, matrix]);
+    assert.deepEqual(gl.calls.viewport.at(-1), viewport);
+    assert.equal(canvas2d.presenter.draw(canvas2dId, 16, 9, rotation), true);
+    assert.deepEqual(canvas2d.drawn2d.at(-1), [frame, ...drawn]);
+    if (rotation !== 0) {
+      assert.deepEqual(canvas2d.transforms.at(-1), [...matrix, 320, 240]);
+    }
+  }
+
+  gl.presenter.setFit("cover");
+  assert.equal(gl.presenter.draw(glId, 16, 9, 90), true);
+  assert.deepEqual(gl.calls.viewport.at(-1), [0, -329, 640, 1138]);
+  gl.presenter.setFit("stretch");
+  assert.equal(gl.presenter.draw(glId, 16, 9, 90), true);
+  assert.deepEqual(gl.calls.viewport.at(-1), [0, 0, 640, 480]);
+
+  gl.resize(270, 480);
+  gl.presenter.setFit("contain");
+  assert.equal(gl.presenter.draw(glId, 16, 9, 90), true);
+  assert.deepEqual([gl.canvas.width, gl.canvas.height], [540, 960]);
+  assert.deepEqual(gl.calls.viewport.at(-1), [0, 0, 540, 960]);
+  gl.presenter.stop();
+  canvas2d.presenter.stop();
 });
 
 test("the 2D fallback places a picture for each fit and an unknown fit means contain", () => {
@@ -323,7 +370,9 @@ test("drawn frames are announced only while the canvas asks for them", () => {
   assert.equal(announced.length, 0);
   attributes.add("data-lux-frames");
   assert.equal(presenter.draw(id, 4, 3), true);
-  assert.deepEqual(announced, [{ frame, displayWidth: 4, displayHeight: 3 }]);
+  assert.deepEqual(announced, [{ frame, displayWidth: 4, displayHeight: 3, rotation: 0 }]);
+  assert.equal(presenter.draw(id, 4, 3, 270), true);
+  assert.deepEqual(announced.at(-1), { frame, displayWidth: 4, displayHeight: 3, rotation: 270 });
   presenter.stop();
 });
 
@@ -431,3 +480,17 @@ test("a texture upload error refuses the frame and later draws can recover", () 
   assert.equal(calls.drawArrays.length, 1);
   presenter.stop();
 });
+
+for (const webgl of [true, false]) {
+  test(`the canvas records the upright size of the picture it drew with ${webgl ? "WebGL" : "a 2D context"}`, () => {
+    const { presenter, canvas, registry } = makeHarness({ webgl });
+    presenter.start();
+    const frame = registry.add({ close() {} });
+    assert.equal(presenter.draw(frame, 160, 90), true);
+    assert.deepEqual(canvas.luxPicture, { width: 160, height: 90 });
+    assert.equal(presenter.draw(frame, 160, 90, 90), true);
+    assert.deepEqual(canvas.luxPicture, { width: 90, height: 160 });
+    assert.equal(presenter.draw(frame, 160, 90, 180), true);
+    assert.deepEqual(canvas.luxPicture, { width: 160, height: 90 });
+  });
+}

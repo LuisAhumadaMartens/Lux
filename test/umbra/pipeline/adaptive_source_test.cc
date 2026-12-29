@@ -12734,6 +12734,120 @@ TEST(AdaptiveSourceTest, DashTransitionsKeepTheSelectedAudioLanguage) {
   source->Close();
 }
 
+class AnnouncementRecorder final : public penumbra::CapabilityProvider {
+ public:
+  [[nodiscard]] absl::StatusOr<penumbra::DecodingCapability> QueryDecoding(
+      const penumbra::CapabilityRequest& request) const override {
+    static_cast<void>(request);
+    return penumbra::DecodingCapability{
+        .supported = true,
+        .smooth = true,
+        .power_efficient = true,
+        .preferred_output_mode = penumbra::OutputMode::kTexture,
+        .accepts_fragments = false};
+  }
+
+  [[nodiscard]] absl::StatusOr<bool> CanChangeType(
+      const penumbra::StreamConfig& from,
+      const penumbra::StreamConfig& to) const override {
+    static_cast<void>(from);
+    static_cast<void>(to);
+    return false;
+  }
+
+  void ObserveRendition(
+      std::string_view source_track_id,
+      const penumbra::CapabilityRequest& request) const override {
+    const auto* video =
+        std::get_if<penumbra::VideoInfo>(&request.stream.format);
+    announced.push_back(
+        absl::StrCat(source_track_id, video == nullptr ? " audio " : " video ",
+                     video == nullptr ? 0 : video->coded_height));
+  }
+
+  mutable std::vector<std::string> announced;
+};
+
+TEST(AdaptiveSourceTest, AnnouncesAReusedTrackIdAgainForTheNextDashPeriod) {
+  base::TestTaskEnvironment environment;
+  AdaptiveSourceConfig config = MakeTwoPeriodVideoConfig(environment);
+  manifest::Presentation presentation = *config.presentation;
+  manifest::Period second = *presentation.periods.back();
+  manifest::SwitchingSet video = *second.switching_sets.front();
+  manifest::Track track = *video.tracks.front();
+  std::get<manifest::VideoTrackFormat>(track.format).height = 1440;
+  video.tracks.front() = manifest::Freeze(std::move(track));
+  second.switching_sets.front() = manifest::Freeze(std::move(video));
+  presentation.periods.back() = manifest::Freeze(std::move(second));
+  const int32_t first_height =
+      std::get<manifest::VideoTrackFormat>(presentation.periods.front()
+                                               ->switching_sets.front()
+                                               ->tracks.front()
+                                               ->format)
+          .height;
+  config.presentation =
+      std::make_shared<const manifest::Presentation>(std::move(presentation));
+  const auto capabilities = std::make_shared<AnnouncementRecorder>();
+  config.capabilities = capabilities;
+  auto transport = std::make_shared<penumbra::test::FakeHttpTransport>();
+  ASSERT_TRUE(transport->SetScript(RepeatingFixtureScript()).ok());
+  config.transport = transport;
+  const auto runner = config.runner;
+  auto created = AdaptiveSource::Create(std::move(config));
+  ASSERT_TRUE(created.ok()) << created.status();
+  auto source = std::move(*created);
+  const auto sink = std::make_shared<RecordingSink>();
+  runner->PostTask([&source, sink] { source->Open(sink); });
+  environment.RunUntilIdle();
+  DrainAndRequest(environment, *transport, runner, *source, *sink, 12);
+  EXPECT_EQ(
+      capabilities->announced,
+      (std::vector<std::string>{absl::StrCat("video video ", first_height),
+                                "video video 1440"}));
+  EXPECT_FALSE(sink->error.has_value());
+  source->Close();
+}
+
+TEST(AdaptiveSourceTest, AnnouncesEveryAudioLanguageWhenTheLoadOpens) {
+  base::TestTaskEnvironment environment;
+  AdaptiveSourceConfig config = MakeConfig(environment);
+  manifest::Presentation presentation = *config.presentation;
+  manifest::Period period = *presentation.periods.front();
+  for (const std::string language : {"en", "es"}) {
+    manifest::Track track = *MakeAudioTrack("audio-" + language);
+    track.codecs = {codec::VorbisCodec{}};
+    manifest::SwitchingSet audio;
+    audio.id = manifest::SwitchingSetId("audio-" + language);
+    audio.type = penumbra::StreamType::kAudio;
+    audio.language = language;
+    audio.roles = {manifest::Role::kMain};
+    audio.tracks.push_back(manifest::Freeze(std::move(track)));
+    period.switching_sets.push_back(manifest::Freeze(std::move(audio)));
+  }
+  presentation.periods.front() = manifest::Freeze(std::move(period));
+  config.presentation =
+      std::make_shared<const manifest::Presentation>(std::move(presentation));
+  const auto capabilities = std::make_shared<AnnouncementRecorder>();
+  config.capabilities = capabilities;
+  auto transport = std::make_shared<penumbra::test::FakeHttpTransport>();
+  ASSERT_TRUE(transport->SetScript(RepeatingFixtureScript()).ok());
+  config.transport = transport;
+  const auto runner = config.runner;
+  auto created = AdaptiveSource::Create(std::move(config));
+  ASSERT_TRUE(created.ok()) << created.status();
+  auto source = std::move(*created);
+  const auto sink = std::make_shared<RecordingSink>();
+  runner->PostTask([&source, sink] { source->Open(sink); });
+  environment.RunUntilIdle();
+  DrainAndRequest(environment, *transport, runner, *source, *sink, 12);
+  ASSERT_TRUE(sink->opened);
+  ASSERT_EQ(capabilities->announced.size(), 3U);
+  EXPECT_TRUE(capabilities->announced[0].starts_with("video video "));
+  EXPECT_EQ(capabilities->announced[1], "audio-en audio 0");
+  EXPECT_EQ(capabilities->announced[2], "audio-es audio 0");
+  source->Close();
+}
+
 TEST(AdaptiveSourceTest, LiveDashWaitsForTheNextPeriodBeforeEnding) {
   base::TestTaskEnvironment environment;
   AdaptiveSourceConfig config = MakeTwoPeriodVideoConfig(environment);
@@ -14504,6 +14618,7 @@ class ManualTransport final : public penumbra::HttpTransport {
 constexpr size_t kBufferSegments = 6;
 constexpr int64_t kBufferSegmentMs = 1000;
 constexpr int64_t kBufferForwardMs = 1500;
+constexpr int64_t kLongBufferForwardMs = 6000;
 
 struct BufferFixtureTrack {
   std::string_view name;
@@ -14633,7 +14748,7 @@ class AdaptiveBufferTest : public ::testing::TestWithParam<bool> {
     source_config.presentation =
         std::make_shared<const manifest::Presentation>(*std::move(parsed));
     BufferManager::Config buffer;
-    buffer.forward_goal_ms = kBufferForwardMs;
+    buffer.forward_goal_ms = forward_goal_ms_;
     buffer.back_goal_ms = 0;
     buffer.start_threshold_ms = 100;
     buffer.rebuffer_threshold_ms = 100;
@@ -14695,7 +14810,7 @@ class AdaptiveBufferTest : public ::testing::TestWithParam<bool> {
         EXPECT_EQ(url, absl::StrCat(BufferTrackUrl(track), segment, ".m4s"));
         const int64_t start_ms =
             static_cast<int64_t>(segment) * kBufferSegmentMs;
-        EXPECT_LT(start_ms - playhead_ms, kBufferForwardMs);
+        EXPECT_LT(start_ms - playhead_ms, forward_goal_ms_);
         EXPECT_EQ(std::ranges::count_if(transport_->PendingUrls(),
                                         [&](const std::string& pending) {
                                           return pending.starts_with(
@@ -14736,6 +14851,23 @@ class AdaptiveBufferTest : public ::testing::TestWithParam<bool> {
     });
   }
 
+  void ReleaseConsumed(int64_t playhead_ms) {
+    Do([&] {
+      penumbra::test::FakePlayer* player = port_.LatestPlayer();
+      const auto cutoff = penumbra::MediaTime::FromMilliseconds(playhead_ms);
+      for (const penumbra::EncodedSample& sample : player->Samples()) {
+        const auto pts =
+            penumbra::ToMediaTime(sample.pts, penumbra::Rounding::kNearest);
+        if (pts < cutoff) {
+          consumed_.push_back({.track_id = sample.track_id,
+                               .pts = pts,
+                               .size = sample.data.size()});
+        }
+      }
+      player->DiscardSamplesBefore(cutoff);
+    });
+  }
+
   void Advance(int64_t playhead_ms) {
     Do([&] {
       port_.LatestPlayer()->SetMediaTime(
@@ -14745,6 +14877,29 @@ class AdaptiveBufferTest : public ::testing::TestWithParam<bool> {
         absl::Milliseconds(PlaybackStateMachine::kMaxTimeUpdateIntervalMs));
   }
 
+  void PlayFromReady() {
+    Do([&] {
+      ASSERT_TRUE(
+          port_.LatestPlayer()->EmitState(penumbra::PlayerState::kReady).ok());
+      machine_->Play([](const PlayResult&) {});
+    });
+    Do([&] {
+      ASSERT_TRUE(port_.LatestPlayer()
+                      ->EmitState(penumbra::PlayerState::kPresenting)
+                      .ok());
+    });
+  }
+
+  void RunAllocationBound(int64_t forward_goal_ms);
+
+  struct ConsumedSample {
+    uint32_t track_id;
+    std::optional<penumbra::MediaTime> pts;
+    size_t size;
+  };
+  std::vector<ConsumedSample> consumed_;
+
+  int64_t forward_goal_ms_ = kBufferForwardMs;
   base::TestTaskEnvironment environment_;
   std::shared_ptr<base::SequencedTaskRunner> runner_ =
       environment_.CreateSequencedTaskRunner(base::TaskPriority::kControl);
@@ -14800,6 +14955,7 @@ TEST_P(AdaptiveBufferTest,
     SCOPED_TRACE(segment);
     const int64_t playhead_ms =
         static_cast<int64_t>(segment) * kBufferSegmentMs;
+    ReleaseConsumed(playhead_ms);
     Advance(playhead_ms);
     ASSERT_NO_FATAL_FAILURE(Serve(playhead_ms));
     const size_t expected = std::min(kBufferSegments, segment + 2);
@@ -14819,15 +14975,14 @@ TEST_P(AdaptiveBufferTest,
     }
     EXPECT_TRUE(machine_->IsEnded());
   });
+  ReleaseConsumed(kBufferSegments * kBufferSegmentMs);
   for (const BufferFixtureTrack& track : kBufferTracks) {
     int64_t next_pts_ms = 0;
-    for (const penumbra::EncodedSample& sample :
-         port_.LatestPlayer()->Samples()) {
+    for (const ConsumedSample& sample : consumed_) {
       if (sample.track_id == track.pipeline_id) {
-        EXPECT_EQ(
-            penumbra::ToMediaTime(sample.pts, penumbra::Rounding::kNearest),
-            penumbra::MediaTime::FromMilliseconds(next_pts_ms));
-        EXPECT_EQ(sample.data.size(), track.sample_bytes);
+        EXPECT_EQ(sample.pts,
+                  penumbra::MediaTime::FromMilliseconds(next_pts_ms));
+        EXPECT_EQ(sample.size, track.sample_bytes);
         next_pts_ms += kBufferSegmentMs;
       }
     }
@@ -14835,20 +14990,12 @@ TEST_P(AdaptiveBufferTest,
   }
 }
 
-TEST_P(AdaptiveBufferTest, BoundsLiveSampleBackingAllocations) {
+void AdaptiveBufferTest::RunAllocationBound(int64_t forward_goal_ms) {
+  forward_goal_ms_ = forward_goal_ms;
   ASSERT_NO_FATAL_FAILURE(Open(true));
   ASSERT_NO_FATAL_FAILURE(Serve(0));
   ASSERT_NE(port_.LatestPlayer(), nullptr);
-  Do([&] {
-    ASSERT_TRUE(
-        port_.LatestPlayer()->EmitState(penumbra::PlayerState::kReady).ok());
-    machine_->Play([](const PlayResult&) {});
-  });
-  Do([&] {
-    ASSERT_TRUE(port_.LatestPlayer()
-                    ->EmitState(penumbra::PlayerState::kPresenting)
-                    .ok());
-  });
+  ASSERT_NO_FATAL_FAILURE(PlayFromReady());
 
   for (size_t segment = 0; segment + 1 < kBufferSegments; ++segment) {
     SCOPED_TRACE(segment);
@@ -14897,6 +15044,45 @@ TEST_P(AdaptiveBufferTest, BoundsLiveSampleBackingAllocations) {
   for (const auto& totals : allocations_) {
     EXPECT_EQ(totals->live, 0U);
   }
+}
+
+TEST_P(AdaptiveBufferTest, BoundsLiveSampleBackingAllocations) {
+  RunAllocationBound(kBufferForwardMs);
+}
+
+TEST_P(AdaptiveBufferTest, BoundsLiveSampleBackingWithALongForwardGoal) {
+  RunAllocationBound(kLongBufferForwardMs);
+}
+
+TEST_P(AdaptiveBufferTest,
+       CountsSamplesThePortKeepsAndStillFeedsAStarvingPort) {
+  forward_goal_ms_ = kLongBufferForwardMs;
+  ASSERT_NO_FATAL_FAILURE(Open(true));
+  ASSERT_NO_FATAL_FAILURE(Serve(0));
+  ASSERT_NE(port_.LatestPlayer(), nullptr);
+  ASSERT_NO_FATAL_FAILURE(PlayFromReady());
+  Drain();
+  ASSERT_NO_FATAL_FAILURE(Advance(500));
+  ASSERT_NO_FATAL_FAILURE(Serve(500));
+  EXPECT_EQ(downloaded_, (std::array<size_t, 2>{2, 2}));
+  EXPECT_TRUE(transport_->PendingUrls().empty());
+
+  Drain();
+  ASSERT_NO_FATAL_FAILURE(Advance(2000));
+  ASSERT_NO_FATAL_FAILURE(Serve(2000));
+  EXPECT_EQ(downloaded_, (std::array<size_t, 2>{3, 3}));
+  EXPECT_TRUE(transport_->PendingUrls().empty());
+
+  Drain();
+  Do([&] {
+    port_.LatestPlayer()->DiscardSamplesBefore(
+        penumbra::MediaTime::FromMilliseconds(3000));
+  });
+  ASSERT_NO_FATAL_FAILURE(Advance(2500));
+  ASSERT_NO_FATAL_FAILURE(Serve(2500));
+  EXPECT_EQ(downloaded_, (std::array<size_t, 2>{4, 4}));
+  EXPECT_TRUE(transport_->PendingUrls().empty());
+  EXPECT_FALSE(machine_->GetError().has_value());
 }
 
 INSTANTIATE_TEST_SUITE_P(Protocols, AdaptiveBufferTest, ::testing::Bool(),

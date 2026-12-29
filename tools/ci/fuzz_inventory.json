@@ -402,6 +402,17 @@
         ]
       },
       {
+      "name": "Caption styles",
+      "sources": [
+        "umbra/text/caption_appearance.cc",
+        "umbra/text/caption_style.cc",
+        "umbra/text/caption_style_store.cc"
+      ],
+      "targets": [
+        "caption_style_fuzzer"
+      ]
+    },
+    {
       "name": "Theme manifests and token files",
       "sources": [
         "umbra/base/json.cc",

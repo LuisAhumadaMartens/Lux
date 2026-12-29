@@ -174,7 +174,9 @@ posts.
 ## Limits
 
 - The port declares a truncation guard (one second) and its player accepts `TruncateTrack`, so a manual track choice
-  replaces buffered media instead of waiting behind it ([MSE player](web-mse-player.md#truncating-a-track)).
+  replaces buffered media instead of waiting behind it ([MSE player](web-mse-player.md#truncating-a-track)). The
+  WebCodecs path truncates too, through the
+  [reference player](track-switching.md#truncation-in-the-reference-player).
 - One engine player for each `<video>` element, and one video and one audio track.
 - No encrypted media (it needs the media key path), no text tracks (the UI renders them) and no live seekable range
   yet.
@@ -231,6 +233,11 @@ posts.
   assertions in `mse-conformance.mjs` with the Playwright test. For desktop Safari, enable automation once with
   `sudo safaridriver --enable`, then run
   `LUX_TEST_WASM_BINDINGS=1 LUX_TEST_SAFARI=1 node --test scripts/mse-playback.safari.test.mjs` in `tools/site`.
+  The historical Linux jobs also use this runner with ChromeDriver and geckodriver. The Chrome job installs
+  Chrome for Testing at `/opt/google/chrome` on its dedicated runner so Ubuntu's existing Chrome profile
+  lets Chrome start with its sandbox enabled. ChromeDriver forwards startup diagnostics to the job log.
+  Stock Firefox loads the runner's FFmpeg codec library and plays audio through a virtual PulseAudio sink.
+  Each Firefox fixture opens a fresh WebDriver session to isolate decoder and audio state.
   Safari has no Playwright trace, so a failing case writes a screenshot to
   `LUX_MSE_TRACE_DIR` as `safari-<fixture>.png` and a summary of the player state as `safari-<fixture>.json`.
   The page source (cut to 64 KiB), the page errors and the player state go to the test log as printable ASCII,

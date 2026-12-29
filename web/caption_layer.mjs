@@ -190,6 +190,50 @@ function updateMotion(group, target, area, obstacles, now, instant) {
 }
 
 const frameHeightVariable = "--lux-caption-frame-height";
+const fullPercent = 100;
+
+function bitmapKey(bitmap) {
+  return `${bitmap.track}:${bitmap.id}:${bitmap.start_us}:${bitmap.width}x${bitmap.height}`;
+}
+
+function defaultPaintPixels(canvas, pixels, width, height) {
+  const context = canvas.getContext("2d");
+  const Image = canvas.ownerDocument.defaultView?.ImageData ?? globalThis.ImageData;
+  if (context === null || Image === undefined) return false;
+  context.putImageData(new Image(pixels, width, height), 0, 0);
+  return true;
+}
+
+export function placeBitmap(bitmap, picture, safe, density) {
+  const aspect = bitmap.width / bitmap.height;
+  let rect;
+  if (bitmap.region !== null && bitmap.region !== undefined) {
+    const region = {
+      x: picture.x + picture.width * bitmap.region.x / fullPercent,
+      y: picture.y + picture.height * bitmap.region.y / fullPercent,
+      width: picture.width * bitmap.region.width / fullPercent,
+      height: picture.height * bitmap.region.height / fullPercent,
+    };
+    if (!(region.width > 0 && region.height > 0)) return null;
+    let width = region.width;
+    let height = width / aspect;
+    if (height > region.height) {
+      height = region.height;
+      width = height * aspect;
+    }
+    rect = { x: region.x + (region.width - width) / 2, y: region.y + (region.height - height) / 2, width, height };
+  } else {
+    const naturalWidth = bitmap.width / density;
+    const naturalHeight = bitmap.height / density;
+    const scale = Math.min(1, safe.width / naturalWidth, safe.height / naturalHeight);
+    const width = naturalWidth * scale;
+    const height = naturalHeight * scale;
+    rect = { x: safe.x + (safe.width - width) / 2, y: safe.y + safe.height - height, width, height };
+  }
+  rect.x = Math.min(Math.max(rect.x, safe.x), Math.max(safe.x, safe.x + safe.width - rect.width));
+  rect.y = Math.min(Math.max(rect.y, safe.y), Math.max(safe.y, safe.y + safe.height - rect.height));
+  return rect;
+}
 
 function defaultMeasure(node) {
   const style = node.ownerDocument.defaultView.getComputedStyle(node);
@@ -209,6 +253,10 @@ export class CaptionLayer {
       height: container.clientHeight,
     }));
     this.lineHeightOverride = options.lineHeight ?? null;
+    this.pictureRect = options.pictureRect ?? null;
+    this.pixelDensity = options.pixelDensity ??
+      (() => this.document.defaultView?.devicePixelRatio ?? 1);
+    this.paintPixels = options.paintPixels ?? defaultPaintPixels;
     this.requestFrame = options.requestFrame ??
       (typeof globalThis.requestAnimationFrame === "function"
         ? (callback) => globalThis.requestAnimationFrame(callback)
@@ -228,8 +276,17 @@ export class CaptionLayer {
     this.regionLayer.style.setProperty("position", "absolute");
     this.regionLayer.style.setProperty("pointer-events", "none");
     this.regionLayer.style.setProperty("box-sizing", "border-box");
+    this.bitmapLayer = this.document.createElement("div");
+    this.bitmapLayer.setAttribute("data-caption-bitmaps", "");
+    this.bitmapLayer.style.setProperty("position", "absolute");
+    this.bitmapLayer.style.setProperty("inset", "0");
+    this.bitmapLayer.style.setProperty("overflow", "hidden");
+    this.bitmapLayer.style.setProperty("pointer-events", "none");
     container.appendChild(this.regionLayer);
+    container.appendChild(this.bitmapLayer);
     container.appendChild(this.safe);
+    this.bitmaps = new Map();
+    this.paintedPicture = null;
     this.cues = new Map();
     this.regions = new Map();
     this.painted = null;
@@ -308,6 +365,10 @@ export class CaptionLayer {
         return;
       }
     }
+    if (this.bitmaps.size > 0 && this.paintedPicture !== JSON.stringify(this.picture())) {
+      this.relayout();
+      return;
+    }
     this.updateAvoidance();
   }
 
@@ -335,6 +396,11 @@ export class CaptionLayer {
       node.remove();
     }
     this.regions.clear();
+    for (const entry of this.bitmaps.values()) {
+      entry.node.remove();
+    }
+    this.bitmaps.clear();
+    this.paintedPicture = null;
     this.groups.clear();
     this.moving = false;
     this.obstacles = null;
@@ -388,6 +454,7 @@ export class CaptionLayer {
     }
     this.cues = next;
     this.paintRegions(preferences.enabled === false ? [] : document.region_backgrounds ?? [], preferences);
+    this.paintBitmaps(preferences.enabled === false ? [] : document.bitmap_cues ?? []);
     let previous = null;
     for (const entry of next.values()) {
       if (previous === null) {
@@ -433,6 +500,71 @@ export class CaptionLayer {
       previousNode = node;
     }
     this.regions = next;
+  }
+
+  paintBitmaps(bitmaps) {
+    const next = new Map();
+    for (const bitmap of bitmaps) {
+      const key = bitmapKey(bitmap);
+      const node = this.bitmaps.get(key)?.node ?? this.buildBitmap(bitmap);
+      if (node === null) continue;
+      next.set(key, { bitmap, node });
+    }
+    for (const [key, entry] of this.bitmaps) {
+      if (!next.has(key)) entry.node.remove();
+    }
+    this.bitmaps = next;
+  }
+
+  buildBitmap(bitmap) {
+    const pixels = this.source?.readBitmap?.(bitmap) ?? null;
+    if (pixels === null) return null;
+    const node = this.document.createElement("canvas");
+    node.width = bitmap.width;
+    node.height = bitmap.height;
+    node.setAttribute("data-caption-bitmap", bitmap.id);
+    node.style.setProperty("position", "absolute");
+    if (!this.paintPixels(node, pixels, bitmap.width, bitmap.height)) return null;
+    this.bitmapLayer.appendChild(node);
+    return node;
+  }
+
+  picture() {
+    const { width, height } = this.size();
+    return this.pictureRect?.() ?? { x: 0, y: 0, width, height };
+  }
+
+  layoutBitmaps(groupFor, base, inset) {
+    const picture = this.picture();
+    this.paintedPicture = JSON.stringify(picture);
+    if (this.bitmaps.size === 0) return;
+    const { width, height } = this.size();
+    const left = Math.max(picture.x, 0);
+    const top = Math.max(picture.y, 0);
+    const visible = {
+      width: Math.max(0, Math.min(picture.x + picture.width, width) - left),
+      height: Math.max(0, Math.min(picture.y + picture.height, height) - top),
+    };
+    const safe = {
+      x: left + visible.width * inset,
+      y: top + visible.height * inset,
+      width: visible.width * (1 - 2 * inset),
+      height: visible.height * (1 - 2 * inset),
+    };
+    for (const [key, { bitmap, node }] of this.bitmaps) {
+      const rect = safe.width > 0 && safe.height > 0
+        ? placeBitmap(bitmap, picture, safe, this.pixelDensity())
+        : null;
+      node.style.setProperty("visibility", rect === null ? "hidden" : "visible");
+      if (rect === null) continue;
+      node.style.setProperty("left", `${rect.x}px`);
+      node.style.setProperty("top", `${rect.y}px`);
+      node.style.setProperty("width", `${rect.width}px`);
+      node.style.setProperty("height", `${rect.height}px`);
+      const group = groupFor(`bitmap:${key}`);
+      addBounds(group, { x: rect.x - base.x, y: rect.y - base.y, width: rect.width, height: rect.height });
+      group.nodes.push(node);
+    }
   }
 
   buildCue(cue, preferences, signature, existing, lineNodes, flow) {
@@ -722,6 +854,7 @@ export class CaptionLayer {
         width: area.width * bg.width / 100, height: area.height * bg.height / 100 });
       group.nodes.push(node);
     }
+    this.layoutBitmaps(groupFor, this.avoidanceArea, inset);
     for (const [key, group] of groups) {
       const previous = this.groups.get(key);
       if (key.startsWith("flow:") && previous && !group.nodes.some((node) => previous.nodes.includes(node))) {
@@ -912,6 +1045,7 @@ export class CaptionLayer {
     this.disposed = true;
     this.resizeObserver?.disconnect();
     this.regionLayer.remove();
+    this.bitmapLayer.remove();
     this.safe.remove();
     this.source = null;
   }

@@ -1,9 +1,11 @@
 const vertexSource = `#version 300 es
+uniform mat2 pictureRotation;
 out vec2 texturePosition;
 void main() {
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
   gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
-  texturePosition = vec2(corner.x, 1.0 - corner.y);
+  vec2 upright = vec2(corner.x, 1.0 - corner.y);
+  texturePosition = (upright - 0.5) * pictureRotation + 0.5;
 }`;
 
 const fragmentSource = `#version 300 es
@@ -50,7 +52,7 @@ function createResources(gl) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  return { program, texture };
+  return { program, texture, rotation: gl.getUniformLocation(program, "pictureRotation") };
 }
 
 export const videoFits = Object.freeze(["contain", "cover", "stretch"]);
@@ -59,6 +61,13 @@ const FRAME_EVENT = "luxframedrawn";
 const FRAMES_ATTRIBUTE = "data-lux-frames";
 const BACKDROP_ATTRIBUTE = "data-lux-backdrop";
 const BACKDROP_EVENT = "luxbackdropchange";
+
+const rotations = {
+  0: [1, 0, 0, 1],
+  90: [0, 1, -1, 0],
+  180: [-1, 0, 0, -1],
+  270: [0, -1, 1, 0],
+};
 
 function place(width, height, displayWidth, displayHeight, mode) {
   if (mode === "stretch") return { x: 0, y: 0, width, height };
@@ -217,13 +226,18 @@ export class CanvasPresenter {
     return this.#fill;
   }
 
-  draw(frameId, displayWidth, displayHeight) {
+  draw(frameId, displayWidth, displayHeight, rotation = 0) {
     if (!this.#running || !Number.isFinite(displayWidth) || displayWidth <= 0
         || !Number.isFinite(displayHeight) || displayHeight <= 0) return false;
     const frame = this.#frameRegistry.get(frameId);
     if (!frame) return false;
     const { width, height } = this.#syncBackingStore();
     if (width === 0 || height === 0) return false;
+    if (!Object.hasOwn(rotations, rotation)) return false;
+    const transform = rotations[rotation];
+    const swapsAxes = transform[0] === 0;
+    const uprightWidth = swapsAxes ? displayHeight : displayWidth;
+    const uprightHeight = swapsAxes ? displayWidth : displayHeight;
     const gl = this.#gl;
     try {
       if (gl) {
@@ -235,17 +249,31 @@ export class CanvasPresenter {
         gl.bindTexture(gl.TEXTURE_2D, this.#resources.texture);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame);
         if (gl.getError() !== gl.NO_ERROR) return false;
-        const fitted = place(bufferWidth, bufferHeight, displayWidth, displayHeight, this.#fit);
+        gl.uniformMatrix2fv(this.#resources.rotation, false, transform);
+        const fitted = place(bufferWidth, bufferHeight, uprightWidth, uprightHeight, this.#fit);
         this.#placed = [fitted.x, bufferHeight - fitted.y - fitted.height, fitted.width, fitted.height];
         this.#paint();
         if (gl.getError() !== gl.NO_ERROR) return false;
-        this.#announce(frame, displayWidth, displayHeight);
+        this.#announce(frame, displayWidth, displayHeight, rotation);
         return true;
       }
-      const fitted = place(width, height, displayWidth, displayHeight, this.#fit);
+      const fitted = place(width, height, uprightWidth, uprightHeight, this.#fit);
       this.#erase();
-      this.#context2d.drawImage(frame, fitted.x, fitted.y, fitted.width, fitted.height);
-      this.#announce(frame, displayWidth, displayHeight);
+      const context = this.#context2d;
+      if (rotation === 0) {
+        context.drawImage(frame, fitted.x, fitted.y, fitted.width, fitted.height);
+      } else {
+        const sourceWidth = swapsAxes ? fitted.height : fitted.width;
+        const sourceHeight = swapsAxes ? fitted.width : fitted.height;
+        context.save();
+        try {
+          context.transform(...transform, fitted.x + fitted.width / 2, fitted.y + fitted.height / 2);
+          context.drawImage(frame, -sourceWidth / 2, -sourceHeight / 2, sourceWidth, sourceHeight);
+        } finally {
+          context.restore();
+        }
+      }
+      this.#announce(frame, displayWidth, displayHeight, rotation);
       return true;
     } catch {
       return false;
@@ -285,9 +313,13 @@ export class CanvasPresenter {
     this.#context2d.fillRect(0, 0, this.#canvas.width, this.#canvas.height);
   }
 
-  #announce(frame, displayWidth, displayHeight) {
+  #announce(frame, displayWidth, displayHeight, rotation) {
+    const quarterTurn = rotation === 90 || rotation === 270;
+    this.#canvas.luxPicture = quarterTurn
+      ? { width: displayHeight, height: displayWidth }
+      : { width: displayWidth, height: displayHeight };
     if (this.#canvas.hasAttribute?.(FRAMES_ATTRIBUTE) !== true) return;
-    this.#canvas.dispatchEvent(new CustomEvent(FRAME_EVENT, { detail: { frame, displayWidth, displayHeight } }));
+    this.#canvas.dispatchEvent(new CustomEvent(FRAME_EVENT, { detail: { frame, displayWidth, displayHeight, rotation } }));
   }
 
   #syncBackingStore() {

@@ -747,6 +747,7 @@ class Core final : public MediaSourceClient,
           return;
         }
         track.appended = true;
+        has_media_ = true;
         track.quota_reported = false;
         if (segment.end.is_finite() && (!track.settled_end.is_finite() ||
                                         segment.end > track.settled_end)) {
@@ -940,7 +941,9 @@ class Core final : public MediaSourceClient,
       }
     }
     end_signalled_ = true;
-    driver_->EndOfStream();
+    if (has_media_) {
+      driver_->EndOfStream();
+    }
   }
 
   bool EvaluateEnd() {
@@ -1169,6 +1172,7 @@ class Core final : public MediaSourceClient,
   uint64_t next_operation_ = 1;
   bool streaming_ = true;
   bool end_signalled_ = false;
+  bool has_media_ = false;
   bool service_scheduled_ = false;
   bool failed_ = false;
   bool stopped_ = false;

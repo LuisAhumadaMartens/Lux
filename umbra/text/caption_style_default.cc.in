@@ -1,0 +1,19 @@
+#include <array>
+#include <string_view>
+
+#include "umbra/text/caption_style.h"
+
+namespace umbra::text {
+namespace {
+
+constexpr std::array<unsigned char, @LUX_CAPTION_STYLE_DEFAULT_SIZE@>
+    kDefaultCaptionStyleJson = {@LUX_CAPTION_STYLE_DEFAULT_BYTES@};
+
+}
+
+std::string_view BundledCaptionStyleJson() {
+  return {reinterpret_cast<const char*>(kDefaultCaptionStyleJson.data()),
+          kDefaultCaptionStyleJson.size()};
+}
+
+}

@@ -35,9 +35,9 @@ track id=hls/v/3318665/1280x720/60.000//avc1.640020,ec-3/0 playlist="child-5.m3u
 track id=hls/v/1326366/768x432/30.000//avc1.64001e,ec-3/0 playlist="child-6.m3u8" bandwidth=1326366 average_bandwidth=1322303 codecs=avc1.64001e,ec-3 size=768x432 frame_rate=30/1 audio_group="aud3" subtitle_group="sub1" closed_captions_group="cc1" allowed_audio=hls/audio/English/en/
 track id=hls/v/951619/640x360/30.000//avc1.64001e,ec-3/0 playlist="child-7.m3u8" bandwidth=951619 average_bandwidth=944099 codecs=avc1.64001e,ec-3 size=640x360 frame_rate=30/1 audio_group="aud3" subtitle_group="sub1" closed_captions_group="cc1" allowed_audio=hls/audio/English/en/
 track id=hls/v/582387/480x270/30.000//avc1.640015,ec-3/0 playlist="child-8.m3u8" bandwidth=582387 average_bandwidth=570616 codecs=avc1.640015,ec-3 size=480x270 frame_rate=30/1 audio_group="aud3" subtitle_group="sub1" closed_captions_group="cc1" allowed_audio=hls/audio/English/en/
-trick_play id=hls/t/186522/0x0///avc1.64002a/0 playlist="child-9.m3u8" bandwidth=186522
-trick_play id=hls/t/133856/0x0///avc1.640020/0 playlist="child-10.m3u8" bandwidth=133856
-trick_play id=hls/t/98136/0x0///avc1.640020/0 playlist="child-11.m3u8" bandwidth=98136
-trick_play id=hls/t/76704/0x0///avc1.64001e/0 playlist="child-12.m3u8" bandwidth=76704
-trick_play id=hls/t/64078/0x0///avc1.64001e/0 playlist="child-13.m3u8" bandwidth=64078
-trick_play id=hls/t/38728/0x0///avc1.640015/0 playlist="child-14.m3u8" bandwidth=38728
+trick_play id=hls/t/186522/1920x1080///avc1.64002a/0 playlist="child-9.m3u8" bandwidth=186522 average_bandwidth=182077 codecs=avc1.64002a size=1920x1080 i_frames_only=yes
+trick_play id=hls/t/133856/1280x720///avc1.640020/0 playlist="child-10.m3u8" bandwidth=133856 average_bandwidth=129936 codecs=avc1.640020 size=1280x720 i_frames_only=yes
+trick_play id=hls/t/98136/960x540///avc1.640020/0 playlist="child-11.m3u8" bandwidth=98136 average_bandwidth=94286 codecs=avc1.640020 size=960x540 i_frames_only=yes
+trick_play id=hls/t/76704/768x432///avc1.64001e/0 playlist="child-12.m3u8" bandwidth=76704 average_bandwidth=74767 codecs=avc1.64001e size=768x432 i_frames_only=yes
+trick_play id=hls/t/64078/640x360///avc1.64001e/0 playlist="child-13.m3u8" bandwidth=64078 average_bandwidth=62251 codecs=avc1.64001e size=640x360 i_frames_only=yes
+trick_play id=hls/t/38728/480x270///avc1.640015/0 playlist="child-14.m3u8" bandwidth=38728 average_bandwidth=37866 codecs=avc1.640015 size=480x270 i_frames_only=yes

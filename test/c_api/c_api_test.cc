@@ -2840,6 +2840,7 @@ umbra::player::TextCue RichCue() {
   cue.ass_placement = umbra::player::AssCuePlacement::kPositioned;
   cue.ass_script_height = 288.0;
   cue.constrain_size_to_anchor = true;
+  cue.shear_percent = -16.78842;
   umbra::player::StyledTextRun first;
   first.text = std::string("Hé\0llo", 7);
   first.voice = "Ada";
@@ -2856,6 +2857,11 @@ umbra::player::TextCue RichCue() {
   first.background_argb = 0x40102030U;
   first.has_background_color = true;
   first.color = "#ff0001";
+  first.emphasis.style = umbra::player::TextEmphasisStyle::kOpen;
+  first.emphasis.symbol = umbra::player::TextEmphasisSymbol::kSesame;
+  first.emphasis.position = umbra::player::TextEmphasisPosition::kAfter;
+  first.emphasis.color_argb = 0x80123456U;
+  first.emphasis.has_color = true;
   umbra::player::StyledTextRun second;
   second.italic = true;
   umbra::player::StyledTextRun third;
@@ -2889,6 +2895,7 @@ EncodedCue EncodeForTest(const umbra::player::TextCue& cue) {
   output.cue.fade_out_seconds = cue.fade_out_seconds;
   output.cue.ass_script_height = cue.ass_script_height;
   output.cue.ass_placement = static_cast<uint32_t>(cue.ass_placement);
+  output.cue.shear_percent = cue.shear_percent;
   output.cue.run_count = static_cast<uint32_t>(cue.runs.size());
   output.cue.region_size = static_cast<uint32_t>(cue.region.size());
   output.cue.alignment_size = static_cast<uint32_t>(cue.alignment.size());
@@ -2911,7 +2918,12 @@ EncodedCue EncodeForTest(const umbra::player::TextCue& cue) {
         (run.italic ? LUX_STYLED_RUN_ITALIC : 0) |
         (run.underline ? LUX_STYLED_RUN_UNDERLINE : 0) |
         (run.has_foreground_color ? LUX_STYLED_RUN_HAS_FOREGROUND_COLOR : 0) |
-        (run.has_background_color ? LUX_STYLED_RUN_HAS_BACKGROUND_COLOR : 0);
+        (run.has_background_color ? LUX_STYLED_RUN_HAS_BACKGROUND_COLOR : 0) |
+        (run.emphasis.has_color ? LUX_STYLED_RUN_HAS_EMPHASIS_COLOR : 0);
+    record.emphasis_style = static_cast<uint32_t>(run.emphasis.style);
+    record.emphasis_symbol = static_cast<uint32_t>(run.emphasis.symbol);
+    record.emphasis_position = static_cast<uint32_t>(run.emphasis.position);
+    record.emphasis_argb = run.emphasis.color_argb;
     record.foreground_argb = run.foreground_argb;
     record.background_argb = run.background_argb;
     record.timestamp = run.timestamp;
@@ -2953,6 +2965,11 @@ void ExpectSameRun(const umbra::player::StyledTextRun& actual,
   EXPECT_EQ(actual.background_argb, expected.background_argb);
   EXPECT_EQ(actual.has_background_color, expected.has_background_color);
   EXPECT_EQ(actual.color, expected.color);
+  EXPECT_EQ(actual.emphasis.style, expected.emphasis.style);
+  EXPECT_EQ(actual.emphasis.symbol, expected.emphasis.symbol);
+  EXPECT_EQ(actual.emphasis.position, expected.emphasis.position);
+  EXPECT_EQ(actual.emphasis.color_argb, expected.emphasis.color_argb);
+  EXPECT_EQ(actual.emphasis.has_color, expected.emphasis.has_color);
 }
 
 void ExpectSameCue(const umbra::player::TextCue& actual,
@@ -2979,6 +2996,7 @@ void ExpectSameCue(const umbra::player::TextCue& actual,
   EXPECT_EQ(actual.ass_placement, expected.ass_placement);
   EXPECT_EQ(actual.ass_script_height, expected.ass_script_height);
   EXPECT_EQ(actual.constrain_size_to_anchor, expected.constrain_size_to_anchor);
+  EXPECT_EQ(actual.shear_percent, expected.shear_percent);
   ASSERT_EQ(actual.runs.size(), expected.runs.size());
   for (size_t index = 0; index < expected.runs.size(); ++index) {
     ExpectSameRun(actual.runs[index], expected.runs[index]);
@@ -3096,6 +3114,10 @@ TEST_F(CApiTextCueTest, StyledCueRecordsRoundTripEveryNativeField) {
     EXPECT_EQ(actual.class_count, expected.class_count);
     EXPECT_EQ(actual.background_argb, expected.background_argb);
     EXPECT_EQ(actual.reserved, 0U);
+    EXPECT_EQ(actual.emphasis_style, expected.emphasis_style);
+    EXPECT_EQ(actual.emphasis_symbol, expected.emphasis_symbol);
+    EXPECT_EQ(actual.emphasis_position, expected.emphasis_position);
+    EXPECT_EQ(actual.emphasis_argb, expected.emphasis_argb);
     EXPECT_EQ(runs[index].trailing, 0x1122334455667788U);
   }
   EXPECT_EQ(runs.back().run.text_size, 0U);
@@ -3113,6 +3135,58 @@ TEST_F(CApiTextCueTest, StyledCueRecordsRoundTripEveryNativeField) {
   ASSERT_NE(copied, nullptr);
   ASSERT_EQ(copied->CueCount(), 1U);
   ExpectSameCue(*copied->CueAt(0), rich);
+}
+
+TEST_F(CApiTextCueTest, CallersBuiltBeforeEmphasisAndShearKeepTheirRecords) {
+  constexpr size_t kOldCueSize = offsetof(lux_styled_cue, shear_percent);
+  constexpr size_t kOldRunSize = offsetof(lux_styled_run, emphasis_style);
+  umbra::player::TextCue rich = RichCue();
+  const EncodedCue input = EncodeForTest(rich);
+  std::vector<uint8_t> old_runs(kOldRunSize * input.runs.size());
+  for (size_t index = 0; index < input.runs.size(); ++index) {
+    lux_styled_run run = input.runs[index];
+    run.flags &= ~static_cast<uint32_t>(LUX_STYLED_RUN_HAS_EMPHASIS_COLOR);
+    std::memcpy(&old_runs[kOldRunSize * index], &run, kOldRunSize);
+  }
+  lux_styled_cue old_cue = input.cue;
+  old_cue.struct_size = kOldCueSize;
+  old_cue.run_struct_size = kOldRunSize;
+  uint8_t added = 0;
+  ASSERT_EQ(lux_text_track_add_cue(
+                track_, &old_cue,
+                reinterpret_cast<const lux_styled_run*>(old_runs.data()),
+                input.data.data(), input.data.size(), nullptr, &added),
+            LUX_STATUS_OK);
+  ASSERT_EQ(added, 1);
+  rich.shear_percent = 0.0;
+  for (umbra::player::StyledTextRun& run : rich.runs) {
+    run.emphasis = {};
+  }
+  ASSERT_EQ(text_track_->CueCount(), 1U);
+  ExpectSameCue(*text_track_->CueAt(0), rich);
+
+  text_track_->RemoveCue(rich.id);
+  const umbra::player::TextCue full = RichCue();
+  ASSERT_TRUE(text_track_->AddCue(full));
+  lux_styled_cue header{};
+  header.struct_size = kOldCueSize;
+  header.run_struct_size = kOldRunSize;
+  header.shear_percent = 12.5;
+  std::vector<uint8_t> runs((kOldRunSize * full.runs.size()) + 1, 0xEE);
+  std::vector<uint8_t> data(input.data.size());
+  size_t run_count = full.runs.size();
+  size_t data_size = data.size();
+  ASSERT_EQ(
+      lux_text_track_cue_at(track_, 0, &header,
+                            reinterpret_cast<lux_styled_run*>(runs.data()),
+                            &run_count, data.data(), &data_size),
+      LUX_STATUS_OK);
+  EXPECT_EQ(header.shear_percent, 12.5);
+  EXPECT_EQ(runs.back(), 0xEE);
+  lux_styled_run first{};
+  std::memcpy(&first, runs.data(), kOldRunSize);
+  EXPECT_EQ(first.flags & LUX_STYLED_RUN_HAS_EMPHASIS_COLOR, 0U);
+  EXPECT_EQ(first.text_size, input.runs[0].text_size);
 }
 
 TEST_F(CApiTextCueTest, AddedCuesBecomeActiveAndAreRemovedByIdentifier) {
@@ -3347,11 +3421,27 @@ TEST_F(CApiTextCueTest, CueRecordsRejectMalformedInput) {
   padded.data.push_back(0);
   EXPECT_EQ(add(padded, padded.data.size()), LUX_STATUS_INVALID_ARGUMENT);
   EncodedCue changed = valid;
-  changed.cue.struct_size = sizeof(lux_styled_cue) - 1;
+  changed.cue.struct_size = offsetof(lux_styled_cue, shear_percent) - 1;
   EXPECT_EQ(add(changed, changed.data.size()), LUX_STATUS_INVALID_ARGUMENT);
   changed = valid;
-  changed.cue.run_struct_size = sizeof(lux_styled_run) - 1;
+  changed.cue.run_struct_size = offsetof(lux_styled_run, emphasis_style) - 1;
   EXPECT_EQ(add(changed, changed.data.size()), LUX_STATUS_INVALID_ARGUMENT);
+  changed = valid;
+  changed.runs[0].emphasis_style = LUX_TEXT_EMPHASIS_STYLE_OPEN + 1;
+  EXPECT_EQ(add(changed, changed.data.size()), LUX_STATUS_INVALID_ARGUMENT);
+  changed = valid;
+  changed.runs[0].emphasis_symbol = LUX_TEXT_EMPHASIS_SYMBOL_SESAME + 1;
+  EXPECT_EQ(add(changed, changed.data.size()), LUX_STATUS_INVALID_ARGUMENT);
+  changed = valid;
+  changed.runs[0].emphasis_position = LUX_TEXT_EMPHASIS_POSITION_AFTER + 1;
+  EXPECT_EQ(add(changed, changed.data.size()), LUX_STATUS_INVALID_ARGUMENT);
+  for (const double shear :
+       {100.5, -100.5, std::numeric_limits<double>::infinity(),
+        std::numeric_limits<double>::quiet_NaN()}) {
+    changed = valid;
+    changed.cue.shear_percent = shear;
+    EXPECT_EQ(add(changed, changed.data.size()), LUX_STATUS_INVALID_ARGUMENT);
+  }
   changed = valid;
   changed.runs[0].reserved = 1;
   EXPECT_EQ(add(changed, changed.data.size()), LUX_STATUS_INVALID_ARGUMENT);
@@ -3468,7 +3558,7 @@ TEST_F(CApiTextCueTest, CueReadsRejectInvalidOutputsHandlesAndThreads) {
   EXPECT_EQ(lux_text_track_cue_at(track_, 0, &header, runs.data(), &run_count,
                                   nullptr, &data_size),
             LUX_STATUS_INVALID_ARGUMENT);
-  header.struct_size = sizeof(header) - 1;
+  header.struct_size = offsetof(lux_styled_cue, shear_percent) - 1;
   EXPECT_EQ(lux_text_track_cue_at(track_, 0, &header, runs.data(), &run_count,
                                   data.data(), &data_size),
             LUX_STATUS_INVALID_ARGUMENT);
