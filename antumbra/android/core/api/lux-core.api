@@ -2529,3 +2529,6 @@ public final class cat/lux/core/LuxVideoTrack {
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface annotation class cat/lux/core/renderer/LuxRendererContext : java/lang/annotation/Annotation {
+}
+

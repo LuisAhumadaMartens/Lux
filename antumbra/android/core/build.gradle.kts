@@ -113,7 +113,6 @@ val apiBuild = tasks.register<KotlinApiBuildTask>("apiBuild") {
     runtimeClasspath.from(abiRuntime)
     ignoredPackages.add("cat.lux.settings")
     ignoredPackages.add("cat.lux.port")
-    ignoredPackages.add("cat.lux.core.renderer")
 }
 
 val apiCheck = tasks.register<KotlinApiCompareTask>("apiCheck") {

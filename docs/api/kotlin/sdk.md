@@ -2262,3 +2262,14 @@ The horizontal term.
 ## `core.LuxUiAspectRatio.height`
 
 The vertical term.
+
+## `core.renderer.LuxRendererContext`
+
+Marks the hooks that Lux renderers use to supply what they read from the platform. An application reports its own
+context through `core.LuxUi.reportContexts` and does not need to opt in.
+
+## `core.renderer.reportMotion`
+
+Supplies the motion preference of the platform on behalf of one mounted renderer, identified by `renderer`. While a
+renderer supplies a preference, it replaces the motion value of the host's context. Passing null withdraws the
+preference. A closed UI ignores the call.
