@@ -130,6 +130,12 @@ standard caption tolerance below applies to every frame.
 | `Origin002` | 0.5 s at 480 × 300 | The black region starts 10% across and 15% down, with the white label left-aligned inside it. The checked-in imscJS 1.1.5 projection supplies the expected origin, extent, and text. Inter supplies the glyphs. |
 | `four-active-regions-001` | 0.5 s at the default viewport | The imscJS projection supplies four regions, each half the frame wide and high, with `start` or `end` text alignment and `before` or `after` block alignment. The committed reference draws the four labels as separate cues anchored by their own edges to the vector's numbers: left or right edge at 0% or 100% of the frame, top or bottom edge at 0% or 100%. These cues carry no region, so the reference does not use the region alignment under test, and the player's frame is compared with it. |
 | `altText1` | 0.5 s, 1 s and 9 s at 320 × 240 | The imscJS projection places the original 160 × 120 bitmap at (80, 60) from 1 s until 9 s. Pasting the independently decoded bitmap at that position on the clear frame reproduces the visible reference pixel for pixel. The first and last checkpoints share the clear reference. |
+| `BasicTimeContainment001` | 4.5 s and 5.5 s at the default viewport | The two `par` spans last 5 s and 10 s. The reference is a document with no time containment: one paragraph from 0 s to 5 s holding both sentences joined by a space, and one from 5 s to 10 s holding the second sentence. Each checkpoint has its own reference on either side of the change. |
+| `WritingMode002` | 0.5 s at the default viewport | The region fills the frame with a black background and `rltb` text. The reference is a hand-built left-to-right cue in the same full-frame region, right-aligned, with the lines in their visual order, so the comma of the second line stands at its left. It is anchored to the region's top left because the default `displayAlign` is `before`. |
+| `LineHeight001` | 0.5 s at the default viewport | The reference is the same two-line paragraph with no `tts:lineHeight`, because `normal` is the initial value. |
+| `TextDecoration001` | 0.5 s at the default viewport | The reference is the same paragraph with no `tts:textDecoration`, because `none` is the initial value. |
+| `DisplayAlign001` | 0.5 s at the default viewport | The region fills the frame with a black background and `displayAlign="before"`. The reference is a hand-built cue in that region whose block start is placed at 0% with line snapping off, so it does not use `displayAlign`. |
+| `Padding001` | 0.5 s at the default viewport | The root is 320 × 240 and the blue region is 200 × 100 with 20 px padding and a 70% font size. The reference is a hand-built cue at 6.25% across and 8.33% down, 50% wide, in a region 62.5% wide and 41.67% high, with the green span background and a font size of 70% of one cell (4.67% of the root height), all worked out from the vector's pixel values without padding. |
 | `textEmphasis001` to `textEmphasis003` | 0.5 s at the default viewport | Reviewed renderer frames. The checked-in imscJS projections give each run's mark style, symbol and position. Every marked character, and no space, carries its mark, filled or open, as a circle, dot or sesame; `outside` marks sit above the first line and below the second, or right of the first column and left of the second in `tbrl`. The bundled fonts have no glyphs for these vectors' Japanese text, so the base characters draw as boxes. |
 | `textEmphasis004` | 0.5 s to 7.5 s, once a second | Reviewed renderer frames, one for each of the vector's eight paragraphs. `before` marks are right of a `tbrl` column, left of a `tblr` column and above horizontal text; `after` marks are on the other side. Only the word in the marked span carries marks. |
 | `shear001` to `shear003` | 0.5 s, and once a second to 5.5 s for `shear001` | Reviewed renderer frames. Each paragraph slants by 0.9 degrees for each per cent of `tts:shear`, as imscJS draws it: horizontal text leans right for a positive value and vertical text slants along its column. Text upright in the projection stays upright. |
@@ -137,9 +143,18 @@ standard caption tolerance below applies to every frame.
 The emphasis and shear frames are not derived independently of the renderer: they were checked by eye against the
 projection before they were committed, and a change to how marks or shear are drawn needs them reviewed again.
 
+`DisplayAlign001` and `WritingMode002` showed that a horizontal cue in an
+authored region with no origin, no padding and the default `before` alignment
+was placed like an unpositioned WebVTT cue, at the bottom of the frame. The
+parser now anchors such a cue to the top left of the frame, which is the
+region's default origin, as the [TTML parser guide](ttml-parser.md) describes. A cue
+with no region still uses the player's default placement at the bottom of the
+frame, where imscJS draws it at the top of the root container, so the
+`BasicTimeContainment001`, `LineHeight001` and `TextDecoration001` references
+keep that default and check only the property under test.
+
 The remaining pinned text and image vectors have no corpus-derived desktop
-frame comparisons. This includes the timing, writing mode, typography, and
-region styling groups, and the image aspect-ratio cases. The
+frame comparisons. This includes the image aspect-ratio cases. The
 [TTML parser tests](ttml-parser.md) document the separate structural coverage.
 
 ### Japanese test font

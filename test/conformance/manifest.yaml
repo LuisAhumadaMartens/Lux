@@ -1699,6 +1699,41 @@ text_golden_cases:
     source: sidecar
     golden: caption_w3c_imsc_text_four_regions.png
     style_keys: []
+  - id: text-golden-w3c-imsc-text-time-containment-at-4-5s
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_time_containment_at_4_5s.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-time-containment-at-5-5s
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_time_containment_at_5_5s.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-line-height-normal
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_line_height_normal.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-decoration-none
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_decoration_none.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-display-align-before
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_display_align_before.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-writing-mode-rltb
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_writing_mode_rltb.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-region-padding
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_region_padding.png
+    style_keys: []
   - id: text-golden-w3c-imsc-text-emphasis-001
     format: imsc-text
     source: sidecar
