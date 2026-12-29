@@ -11,6 +11,7 @@
 #include "umbra/c_api/abi.h"
 #include "umbra/c_api/c_api.h"
 #include "umbra/c_api/player_bridge.h"
+#include "umbra/player/text_track.h"
 #include "umbra/player_ui/caption_frame.h"
 
 namespace {
@@ -114,6 +115,34 @@ lux_status lux_player_read_caption_frame(lux_handle player, char* json,
     return LUX_STATUS_BUFFER_TOO_SMALL;
   }
   std::ranges::copy(text, json);
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_read_caption_bitmap(lux_handle player, size_t track,
+                                          uint64_t id, uint8_t* rgba,
+                                          size_t* rgba_size) {
+  umbra::c_api::internal::PlayerBridge bridge;
+  if (const lux_status status =
+          umbra::c_api::internal::AcquirePlayer(player, &bridge);
+      status != LUX_STATUS_OK) {
+    return status;
+  }
+  if (rgba_size == nullptr || (rgba == nullptr && *rgba_size != 0)) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  const std::shared_ptr<umbra::player_ui::CaptionFrameProjector> projector =
+      FindProjector(player);
+  const umbra::player::SharedBitmapCue bitmap =
+      projector == nullptr ? nullptr : projector->Bitmap(track, id);
+  if (bitmap == nullptr) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  const std::size_t capacity = *rgba_size;
+  *rgba_size = bitmap->rgba.size();
+  if (rgba == nullptr || capacity < bitmap->rgba.size()) {
+    return LUX_STATUS_BUFFER_TOO_SMALL;
+  }
+  std::ranges::copy(bitmap->rgba, rgba);
   return LUX_STATUS_OK;
 }
 }

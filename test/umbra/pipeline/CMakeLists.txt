@@ -27,6 +27,7 @@ add_executable(umbra_pipeline_unittests
   playback_state_machine_url_test.cc
   playback_state_test.cc
   progressive_source_test.cc
+  sample_ledger_test.cc
   sample_store_splice_test.cc
   sample_store_test.cc
   track_switch_test.cc

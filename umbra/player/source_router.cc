@@ -57,6 +57,7 @@
 #include "umbra/pipeline/fallback_source.h"
 #include "umbra/pipeline/open_rejection.h"
 #include "umbra/pipeline/progressive_source.h"
+#include "umbra/pipeline/sample_ledger.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/player/dash_text_loader.h"
 #include "umbra/player/hls_text_refresher.h"
@@ -230,6 +231,10 @@ class RoutedSource final : public pipeline::SampleSource {
   }
   [[nodiscard]] size_t QueuedVideoContinuation() const override {
     return impl_->QueuedVideoContinuation();
+  }
+  [[nodiscard]] std::shared_ptr<pipeline::SampleLedger> Ledger()
+      const override {
+    return impl_->Ledger();
   }
   [[nodiscard]] bool CanRefetch() const override { return impl_->CanRefetch(); }
   [[nodiscard]] bool RestartTrack(
@@ -1030,11 +1035,15 @@ class RoutedSource final : public pipeline::SampleSource {
 
     void ReportTextWarnings(const TextTrack& track,
                             const TextTrackWarnings& warnings) {
-      if (closed_ || sink_ == nullptr || !warnings.out_of_subset ||
-          !warned_text_tracks_.insert(track.id()).second) {
+      if (closed_ || sink_ == nullptr) {
         return;
       }
-      sink_->OnSourceError(TextFeatureUnsupportedDetail(track));
+      for (const base::ErrorDetail& detail :
+           TextTrackWarningDetails(track, warnings)) {
+        if (warned_text_tracks_.emplace(track.id(), detail.code).second) {
+          sink_->OnSourceError(detail);
+        }
+      }
     }
 
     void AddSiblingTrack(const std::string& sibling,
@@ -1561,12 +1570,19 @@ class RoutedSource final : public pipeline::SampleSource {
           .load = text_track_loader_,
           .max_payload_bytes = text_options_.max_payload_bytes,
           .parse = text_options_.parse,
-          .deliver = [weak, track](const std::string& payload,
-                                   TextSegmentTiming timing) {
-            if (const auto self = weak.lock(); self && !self->closed_) {
-              self->DeliverTextSegment(*track, payload, timing);
-            }
-          }});
+          .deliver =
+              [weak, track](const std::string& payload,
+                            TextSegmentTiming timing) {
+                if (const auto self = weak.lock(); self && !self->closed_) {
+                  self->DeliverTextSegment(*track, payload, timing);
+                }
+              },
+          .warn =
+              [weak, track](const TextTrackWarnings& warnings) {
+                if (const auto self = weak.lock(); self && !self->closed_) {
+                  self->ReportTextWarnings(*track, warnings);
+                }
+              }});
       loader->SetMediaLoading(media_loading_);
       return loader;
     }
@@ -1855,6 +1871,10 @@ class RoutedSource final : public pipeline::SampleSource {
       return active_ == nullptr ? 0 : active_->QueuedVideoContinuation();
     }
 
+    std::shared_ptr<pipeline::SampleLedger> Ledger() const {
+      return active_ == nullptr ? nullptr : active_->Ledger();
+    }
+
     bool CanRefetch() const {
       return active_ == nullptr || active_->CanRefetch();
     }
@@ -2065,7 +2085,7 @@ class RoutedSource final : public pipeline::SampleSource {
     pipeline::HlsRenditionReportRequest hls_subtitle_request_;
     bool hls_subtitles_ready_ = false;
     std::map<uint32_t, std::shared_ptr<TextTrack>> inband_tracks_;
-    std::set<std::string> warned_text_tracks_;
+    std::set<std::pair<std::string, base::ErrorCode>> warned_text_tracks_;
     std::map<uint32_t, std::string> source_languages_;
     std::map<uint32_t, uint32_t> caption_streams_;
     std::map<uint32_t, demux::MetadataStreamInfo> metadata_streams_;

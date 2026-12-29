@@ -764,6 +764,16 @@ class WorkflowTest(unittest.TestCase):
         steps = {step["name"]: step for step in sanitizer["steps"]}
         self.assertNotIn("Test macOS sanitizer window tests", steps)
         self.assertNotIn(" -E ", steps["Test full sanitizer suite"]["run"])
+        presets = json.loads((WORKFLOWS.parents[1] / "CMakePresets.json").read_text(encoding="utf-8"))
+        excluded = {preset["name"]: preset["filter"]["exclude"]["label"]
+                    for preset in presets["testPresets"]
+                    if preset["name"] in ("asan", "tsan")}
+        self.assertEqual(sorted(excluded), ["asan", "tsan"])
+        for label in excluded.values():
+            self.assertIsNone(re.search(label, "golden"))
+        suppressions = (WORKFLOWS.parents[1] / "test/sanitizers/tsan.supp").read_text(
+            encoding="utf-8").splitlines()
+        self.assertIn("called_from_lib:libLLVM", suppressions)
         self.assertTrue(any("verify_sanitizer_instrumentation.py" in command
                             for command in commands))
         self.assertTrue(any("sanitizer_canary" in command

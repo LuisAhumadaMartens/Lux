@@ -321,6 +321,25 @@ penumbra::AudioSessionSettings ReadAudioSessionSettings(
   return result;
 }
 
+penumbra::AudioOutputSettings ReadAudioOutputSettings(
+    const settings::Snapshot& snapshot) {
+  penumbra::AudioOutputSettings result;
+  switch (snapshot.Get(settings::kAudioOutputLatencyHint)) {
+    case settings::AudioOutputLatencyHint::kInteractive:
+      result.latency_hint = penumbra::AudioLatencyHint::kInteractive;
+      break;
+    case settings::AudioOutputLatencyHint::kBalanced:
+      result.latency_hint = penumbra::AudioLatencyHint::kBalanced;
+      break;
+    case settings::AudioOutputLatencyHint::kPlayback:
+      result.latency_hint = penumbra::AudioLatencyHint::kPlayback;
+      break;
+  }
+  result.queue_ms =
+      static_cast<std::int32_t>(snapshot.Get(settings::kAudioOutputQueueMs));
+  return result;
+}
+
 struct Listener {
   EventType type = EventType::kLoadStart;
   std::function<void(const std::any&)> callback;
@@ -1194,6 +1213,7 @@ class Player::Impl {
          .fit = ToVideoFit(settings.Get(settings::kUiVideoFit)),
          .fill = ReadVideoFill(settings)});
     machine_.SetAudioSessionSettings(ReadAudioSessionSettings(settings));
+    machine_.SetAudioOutputSettings(ReadAudioOutputSettings(settings));
     machine_.SetEnqueueAhead(penumbra::TimeDelta::FromMilliseconds(
         settings.Get(settings::kPlaybackEnqueueAheadMs)));
     ConfigureDecryption(settings);
@@ -2611,11 +2631,12 @@ class Player::Impl {
                   tracks_.Remove(track->id());
                   return;
                 }
-                if (warnings.out_of_subset) {
+                for (base::ErrorDetail& detail :
+                     internal::TextTrackWarningDetails(*track, warnings)) {
                   machine_.Events().Push(pipeline::MediaEvent{
                       .type = pipeline::MediaEventType::kWarning,
                       .state = machine_.Snapshot(),
-                      .detail = internal::TextFeatureUnsupportedDetail(*track),
+                      .detail = std::move(detail),
                       .track_id = std::string(),
                       .drm_session = std::nullopt});
                 }

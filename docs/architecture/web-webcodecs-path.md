@@ -257,9 +257,10 @@ claim returns no `FrameOutput` and the port can play only through MSE.
 ### The boundary
 
 To keep the loader small, the C++ side calls JavaScript through one trampoline with an operation number and four
-unsigned arguments (`FrameOutputOperation` covers frame registry, codec and canvas operations), and two typed calls for the operations
-that carry more data: configuring a codec (the codec string, the description bytes and the dimensions are read from
-module memory) and decoding a chunk. A `Codec` registers a numeric controller identifier and keeps the frame output
+unsigned arguments (`FrameOutputOperation` covers frame registry, codec, canvas and audio operations), and three
+typed calls for the operations that carry more data: configuring a codec (the codec string, the description bytes and
+the dimensions are read from module memory), decoding a chunk, and opening the audio output (the sample rate, the
+channel count, the demand epoch, the latency category and the queue length). A `Codec` registers a numeric controller identifier and keeps the frame output
 alive until it closes. Callbacks come back through
 one export, `lux_web_codec_event(core, event, configuration, a … h, payload)`, where the event is configured, video
 frame, audio data, dequeue, flushed or fault. The `a … h` arguments carry the event's numbers and `payload` points to
@@ -351,8 +352,21 @@ queue < low watermark ──demand{frames wanted, frames queued, context time}�
 - The cross-origin isolated threaded engine uses a `SharedArrayBuffer` for PCM. The producer publishes its write
   position after copying samples and the worklet publishes its read position after rendering them. Each render quantum
   reads directly from the ring. A low-watermark message still wakes the engine to refill the ring and report clock data.
-- The worklet keeps at most one demand outstanding. Both paths refill below 100 ms and target 200 ms. The queue
-  has to outlast a demand that waits for a busy main thread.
+- The driver opens the `AudioContext` at the sample rate of the stream with the latency category of the
+  `audio.output.latency_hint` setting, `playback` by default. Both settings arrive in
+  `PlayerConfig::audio_output` and hold for the life of the player. The category changes the size of the device
+  buffer and with it the delay the browser reports; the clock reads that delay from the output timestamp, so the
+  category does not move the sound against the picture.
+- The worklet keeps at most one demand outstanding. The `audio.output.queue_ms` setting sizes its queue on both
+  paths ([ADR-0091](../adr/0091-pass-audio-output-settings-in-the-player-config-under-platform-neutral-keys.md)),
+  200 ms by default. The queue has to outlast a demand that waits for a busy main thread. The sink holds the length
+  to the range of the setting, 50 to 2000, and the driver raises a queue that would hold less than two device
+  buffers to that size.
+- The worklet asks for more while half of its queue and one device buffer are still queued. The device buffer is the
+  audio the browser takes at once, which the driver reads from `AudioContext.baseLatency`: 1024 frames at 48 kHz
+  with the `playback` category in Chromium 161 on macOS, and 256 with `interactive`. The worklet renders that buffer
+  in one burst, so a mark at half of the queue alone would leave the main thread up to one device buffer less time to
+  answer. With the default settings both paths ask at 121.3 ms.
 - The sink can return fewer frames than requested. An atomic acknowledgement or an empty message completes a demand
   even when the sink writes no frames, so the worklet can ask again on the next render quantum. It plays silence for
   missing frames and reports the total underrun frames for the current epoch with each demand. The reference player
@@ -372,8 +386,15 @@ queue < low watermark ──demand{frames wanted, frames queued, context time}�
 The shared ring first targeted 100 ms, because demands in headless Chromium on macOS arrived within one 2.7 ms
 render quantum. A later capture on a loaded machine delivered a demand 82.67 ms after it was posted, past the
 50 ms left in the ring, and underran by 2,816 frames. Shared memory removes the PCM reply, but the demand still
-crosses the main thread, so both paths keep the same queue. The browser tests record the queue depth alongside
-underruns and count PCM messages to verify which transport is active.
+crosses the main thread, so both paths keep the same queue.
+
+In headless Chromium 161 on macOS, with the default `playback` category and its 1024-frame device buffer, the AAC
+and Opus clips played without underruns on either path, and each path held 120 ms of its 200 ms at every
+steady-state refill. The audio context clock advances one device buffer at a time, so it showed each demand as
+answered 16 ms after the worklet sent it. With the `interactive` category, a 256-frame device buffer and a queue
+length of 400, the clock showed every demand answered within the render quantum that sent it, and each path held
+202.7 ms of its 400 ms. The browser tests record these depths alongside underruns and count PCM messages to verify
+which transport is active.
 
 ### Latency and the clock
 

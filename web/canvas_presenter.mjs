@@ -314,6 +314,10 @@ export class CanvasPresenter {
   }
 
   #announce(frame, displayWidth, displayHeight, rotation) {
+    const quarterTurn = rotation === 90 || rotation === 270;
+    this.#canvas.luxPicture = quarterTurn
+      ? { width: displayHeight, height: displayWidth }
+      : { width: displayWidth, height: displayHeight };
     if (this.#canvas.hasAttribute?.(FRAMES_ATTRIBUTE) !== true) return;
     this.#canvas.dispatchEvent(new CustomEvent(FRAME_EVENT, { detail: { frame, displayWidth, displayHeight, rotation } }));
   }

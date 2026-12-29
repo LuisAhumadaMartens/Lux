@@ -56,6 +56,9 @@ absl::Status ErrorFrom(NSError* error) {
   if (error.domain == NSURLErrorDomain && error.code == NSURLErrorTimedOut) {
     return absl::DeadlineExceededError(message);
   }
+  if (error.domain == NSURLErrorDomain && error.code == NSURLErrorHTTPTooManyRedirects) {
+    return absl::FailedPreconditionError("too many redirects");
+  }
   if (error.domain == NSURLErrorDomain &&
       (error.code == NSURLErrorServerCertificateUntrusted ||
        error.code == NSURLErrorServerCertificateHasBadDate ||
@@ -178,7 +181,7 @@ class UrlSessionHttpTransport::Core
     const auto transfer = Find(task.taskIdentifier);
     const auto http_response = (NSHTTPURLResponse*)response;
     if (transfer == nullptr || transfer->cancelled.load() || transfer->terminal.load() ||
-        transfer->response_seen) {
+        transfer->response_seen || transfer->redirect_error.has_value()) {
       return;
     }
     transfer->response_seen = true;
@@ -206,7 +209,7 @@ class UrlSessionHttpTransport::Core
   void Data(NSURLSessionDataTask* task, NSData* data) {
     const auto transfer = Find(task.taskIdentifier);
     if (transfer == nullptr || transfer->cancelled.load() || transfer->terminal.load() ||
-        data.length == 0) {
+        transfer->redirect_error.has_value() || data.length == 0) {
       return;
     }
     const absl::Duration arrival_time = Now();
