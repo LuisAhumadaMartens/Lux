@@ -43,8 +43,9 @@ value is unsupported, and audio streams never carry an HDR format. HDR output it
 
 ## Audio
 
-AAC, MP3, AC-3, E-AC-3, FLAC and Opus are supported. Vorbis and Theora have no Core Audio decoder. The channel count of
-a stream does not affect the answer, because Core Audio downmixes. `QueryOutput` reports the route's maximum channel
+The provider reports support for AAC, MP3, AC-3, E-AC-3, FLAC, Opus, canonical PCM, and ALAC. Vorbis and Theora have
+no Core Audio decoder. The channel count of a stream does not affect the answer, because Core Audio downmixes.
+`QueryOutput` reports the route's maximum channel
 count (`AVAudioSession.maximumOutputNumberOfChannels` on iOS and tvOS; zero on macOS, where the value is unknown) and
 HDR eligibility, so the host can decide between passthrough and decoding.
 
