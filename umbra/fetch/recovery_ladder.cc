@@ -82,8 +82,10 @@ std::string RecoveryLadder::OriginOf(const std::string& url) {
 
 std::string RecoveryLadder::PairKey(const RedundantSource& source,
                                     const manifest::TrackId& track) {
-  return absl::StrCat(source.pathway_id, "\n", source.copy_id, "\n",
-                      track.Value());
+  if (!source.copy_id.empty()) {
+    return absl::StrCat(source.pathway_id, "\n", source.copy_id);
+  }
+  return absl::StrCat(source.pathway_id, "\n", track.Value());
 }
 
 std::string_view RecoveryLadder::PlaylistOf(const RedundantSource& source) {
