@@ -114,6 +114,10 @@ Controls scale with Dynamic Type through `ScaledMetric` and keep at least the `t
 size. Icons come from `LuxIcons.bundle` through `LuxUIIcons`; without the bundle a control falls back to its text
 label, so a missing bundle degrades the look and never the function.
 
+The web, Compose and SwiftUI renderer tests each set `target.minimum` to 64 and check the size of the play
+button. The design token drift test changes the phone density value from 48 to 64 in a temporary copy and
+checks that the CSS, Kotlin and Swift outputs all need regeneration.
+
 ## Messages
 
 Text never crosses the C ABI. The view model carries catalogue keys and arguments, and `LuxUIMessages` formats them

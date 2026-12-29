@@ -34,6 +34,8 @@ constexpr uint32_t kDependentSampleFlags = 0x01010000;
 constexpr size_t kAdtsHeaderSize = 7;
 constexpr size_t kAdtsCrcSize = 2;
 constexpr uint32_t kMicrosecondTimescale = 1'000'000;
+constexpr Rational kDefaultVideoFrameTime = Rational::Of(1, 30);
+constexpr Rational kDefaultAudioPacketTime = Rational::Of(24, 1'000);
 
 using Bytes = std::vector<uint8_t>;
 
@@ -539,8 +541,8 @@ class Mp4FragmentMuxer final : public FragmentMuxer {
   }
 
  private:
-  [[nodiscard]] static absl::Status ResolveDurations(
-      std::vector<Prepared>& prepared) {
+  [[nodiscard]] absl::Status ResolveDurations(
+      std::vector<Prepared>& prepared) const {
     for (size_t i = 0; i < prepared.size(); ++i) {
       const bool has_next =
           i + 1 < prepared.size() && !prepared[i + 1].discontinuity;
@@ -552,13 +554,36 @@ class Mp4FragmentMuxer final : public FragmentMuxer {
         }
         prepared[i].duration = delta;
       } else if (prepared[i].duration < 0) {
-        if (i == 0 || prepared[i - 1].duration < 0) {
-          return absl::InvalidArgumentError("sample durations are unknown");
+        if (i > 0 && prepared[i - 1].duration > 0) {
+          prepared[i].duration = prepared[i - 1].duration;
+        } else {
+          prepared[i].duration = EstimateDuration();
         }
-        prepared[i].duration = prepared[i - 1].duration;
       }
     }
     return absl::OkStatus();
+  }
+
+  [[nodiscard]] int64_t EstimateDuration() const {
+    Rational nominal = kDefaultAudioPacketTime;
+    if (const auto* video = std::get_if<VideoInfo>(&stream_.format)) {
+      nominal = kDefaultVideoFrameTime;
+      if (video->frame_rate.is_positive()) {
+        const auto frame_time = Rational::Create(
+            video->frame_rate.denominator(), video->frame_rate.numerator());
+        if (frame_time.has_value()) {
+          const auto ticks =
+              Rescale(1, *frame_time, time_base_, Rounding::kNearest);
+          if (ticks.has_value() &&
+              std::cmp_less_equal(*ticks,
+                                  std::numeric_limits<uint32_t>::max())) {
+            return std::max<int64_t>(*ticks, 1);
+          }
+        }
+      }
+    }
+    return std::max<int64_t>(
+        1, Rescale(1, nominal, time_base_, Rounding::kNearest).value_or(1));
   }
 
   [[nodiscard]] Writer Movie() const {

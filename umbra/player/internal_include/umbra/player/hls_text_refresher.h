@@ -58,7 +58,7 @@ class HlsTextRefresher final
   bool SlideWindow();
   void UpdateTargetDuration(const manifest::Presentation& playlist);
   void RequestSegments();
-  void OnSegment(const manifest::Segment& segment,
+  void OnSegment(const manifest::Segment& segment, std::uint64_t sequence_epoch,
                  absl::StatusOr<std::string> payload);
   [[nodiscard]] bool Deliver(const Fetched& fetched) const;
   void DeliverWaiting();
@@ -72,9 +72,12 @@ class HlsTextRefresher final
   std::set<std::int64_t> requested_;
   std::map<std::int64_t, Fetched> waiting_;
   std::optional<std::int64_t> last_sequence_;
+  std::size_t next_segment_ = 0;
+  std::uint64_t sequence_epoch_ = 0;
   absl::Duration target_duration_ = absl::Seconds(2);
   int failures_ = 0;
   bool dynamic_ = false;
+  bool segment_in_flight_ = false;
   bool retry_armed_ = false;
   bool placement_pending_ = false;
   bool dormant_ = false;

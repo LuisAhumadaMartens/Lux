@@ -227,10 +227,10 @@ TEST(GetWebCodecsCandidatesTest, AudioHasOneCandidateWhateverTheSetting) {
     ASSERT_EQ(audio.size(), 1U);
     EXPECT_EQ(audio[0].name, "webcodecs");
     EXPECT_EQ(audio[0].output, DecoderOutput::kCpuBuffer);
-    EXPECT_EQ(audio[0].codecs,
-              (std::vector<CodecId>{CodecId::kAac, CodecId::kMp3,
-                                    CodecId::kOpus, CodecId::kVorbis,
-                                    CodecId::kFlac, CodecId::kUnknown}));
+    EXPECT_EQ(audio[0].codecs, (std::vector<CodecId>{
+                                   CodecId::kAac, CodecId::kMp3, CodecId::kOpus,
+                                   CodecId::kVorbis, CodecId::kFlac,
+                                   CodecId::kPcm, CodecId::kUnknown}));
   }
 }
 

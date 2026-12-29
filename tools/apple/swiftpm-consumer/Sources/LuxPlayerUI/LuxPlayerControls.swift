@@ -39,10 +39,39 @@ public struct LuxPlayerControls: View {
     }
 
     public var body: some View {
+        let modes = model.viewModel.modes
+        ZStack {
+            if !modes.pip.suspended {
+                controls
+            }
+        }
+        .onChange(of: model.viewModel.announcements.queue.last?.sequence) {
+            announceLatest()
+        }
+        .onChange(of: model.viewModel.focus.target) {
+            if focused != model.viewModel.focus.target {
+                focused = model.viewModel.focus.target
+            }
+        }
+        .onChange(of: focused) {
+            mirrorFocus()
+        }
+        .onChange(of: modes.chromeVisible) {
+            if modes.chromeVisible {
+                if let target = model.viewModel.focus.target {
+                    focused = target
+                } else {
+                    model.send(.focusChrome)
+                }
+            }
+        }
+    }
+
+    private var controls: some View {
         let theme = theme
         let modes = model.viewModel.modes
         let remote = ownedRemote
-        ZStack {
+        return ZStack {
             if !modes.ad.active {
                 LuxUITouchSurface(model: model)
             }
@@ -75,22 +104,6 @@ public struct LuxPlayerControls: View {
         }
         .environment(\.layoutDirection, modes.rtl ? .rightToLeft : .leftToRight)
         .modifier(LuxUIRemoteCommands(remote: remote))
-        .onChange(of: model.viewModel.announcements.queue.last?.sequence) {
-            announceLatest()
-        }
-        .onChange(of: model.viewModel.focus.target) {
-            if focused != model.viewModel.focus.target {
-                focused = model.viewModel.focus.target
-            }
-        }
-        .onChange(of: focused) {
-            mirrorFocus()
-        }
-        .onChange(of: modes.chromeVisible) {
-            if modes.chromeVisible, model.viewModel.focus.target == nil {
-                model.send(.focusChrome)
-            }
-        }
     }
 
     private func mirrorFocus() {

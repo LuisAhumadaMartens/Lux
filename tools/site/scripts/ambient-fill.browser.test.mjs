@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { GLASS_STYLE } from "../../../web/glass_surface.mjs";
 import { encodeClip, frameRateShortfalls, playWithFill } from "./ambient-fill-cadence.mjs";
 import { decodePng } from "./png-pixels.mjs";
 
@@ -16,15 +17,18 @@ if (!["chromium", "firefox", "webkit"].includes(browserName)) {
 }
 
 const repositoryRoot = fileURLToPath(new URL("../../../", import.meta.url));
-const modules = new Set(["/ambient_fill.mjs", "/canvas_presenter.mjs"]);
+const modules = new Set(["/ambient_fill.mjs", "/canvas_presenter.mjs", "/glass_surface.mjs", "/theme_values.mjs"]);
 const fillColour = [0, 0, 255];
 const stylesheet = `html,body{margin:0;background:#fff}
 #stage{position:relative;width:320px;height:180px;background:rgb(0,0,255)}
 #surface{position:absolute;inset:0}
-#surface>video,#picture{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}`;
+#surface>video,#picture{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#stage #dock{position:absolute;left:12.5%;bottom:2%;width:75%;height:22%}
+${GLASS_STYLE}`;
 const markup = "<!doctype html><html lang=\"en\"><head><title>ambient</title>" +
   "<link rel=\"stylesheet\" href=\"/page.css\"></head><body><div id=\"stage\"><div id=\"surface\">" +
-  "<video muted playsinline hidden></video><canvas id=\"picture\"></canvas></div></div></body></html>";
+  "<video muted playsinline hidden></video><canvas id=\"picture\"></canvas></div>" +
+  "<div id=\"dock\" class=\"region\" data-region=\"bottom\" hidden></div></div></body></html>";
 
 let browser;
 let server;
@@ -259,23 +263,29 @@ test("a theme blur stack softens the copy", async () => {
 const timed = process.env.LUX_AMBIENT_CADENCE === "1"
   ? {} : { skip: "set LUX_AMBIENT_CADENCE=1 to time playback, with ffmpeg installed and nothing else running" };
 
-test("the ambient fill holds 60 frames per second over 1080p60", timed, async (context) => {
+test("ambient fill and glass hold playback cadence over 1080p60", timed, async (context) => {
   clip = await encodeClip({ width: 1920, height: 1080, rate: 60, seconds: 10 });
   const filters = { soft: { operations: [{ op: "blur", radius_percent: 25 }] } };
   const viewport = { width: 1280, height: 800 };
   let shortfalls = [];
   for (let round = 1; round <= 3; round += 1) {
     const results = {};
-    for (const [name, filled] of [["solid", false], ["ambient", true]]) {
+    for (const [name, filled, glass] of [
+      ["solid", false, false], ["ambient", true, false], ["ambient and glass", true, true],
+    ]) {
       await withPage(async (page) => {
-        results[name] = await playWithFill(page, { filled, filter: "soft", filters });
+        results[name] = await playWithFill(page, { filled, filter: "soft", filters, glass });
       }, viewport);
       const { animationRate, videoRate, intervalP95Ms, dropped, renderer } = results[name];
       context.diagnostic(`${browserName} on ${renderer}, round ${round} ${name}: ` +
         `${animationRate.toFixed(1)} animation frames/s, ` +
         `${videoRate.toFixed(1)} video frames/s, p95 interval ${intervalP95Ms.toFixed(1)} ms, ${dropped} dropped`);
     }
-    shortfalls = frameRateShortfalls(results.solid, results.ambient);
+    shortfalls = [
+      ...frameRateShortfalls(results.solid, results.ambient).map((message) => `ambient: ${message}`),
+      ...frameRateShortfalls(results.solid, results["ambient and glass"], { requireGlass: true })
+        .map((message) => `ambient and glass: ${message}`),
+    ];
     if (shortfalls.length === 0) return;
   }
   assert.deepEqual(shortfalls, []);

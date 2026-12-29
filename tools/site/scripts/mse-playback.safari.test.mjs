@@ -523,16 +523,17 @@ function fullscreenState(caption) {
   const video = element.videoElement;
   const root = element.shadowRoot.querySelector(".root");
   const frame = element.shadowRoot.querySelector(".frame");
+  const dialog = frame.shadowRoot.querySelector("dialog");
   const cue = element.shadowRoot.querySelector("[data-caption-cue]");
   const control = root.querySelector("[data-control=fullscreen]");
   const visible = (node) => Boolean(node?.checkVisibility({
     opacityProperty: true, visibilityProperty: true,
   }) && node.getBoundingClientRect().width > 0 && node.getBoundingClientRect().height > 0);
-  const { x, y, width, height } = frame.getBoundingClientRect();
+  const { x, y, width, height } = (dialog.open ? dialog : frame).getBoundingClientRect();
   const style = document.documentElement.style;
   return {
     mode: (document.fullscreenElement ?? document.webkitFullscreenElement) === element ? "element"
-      : video.webkitDisplayingFullscreen ? "native-video" : frame.matches(":modal") ? "pseudo" : "inline",
+      : video.webkitDisplayingFullscreen ? "native-video" : dialog.matches(":modal") ? "pseudo" : "inline",
     presentation: root.dataset.presentation,
     fullscreenClicks: fullscreenClicks.slice(),
     fullscreenErrors: fullscreenErrors.slice(),

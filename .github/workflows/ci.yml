@@ -572,6 +572,7 @@ jobs:
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src/tools/site
         env:
+          LUX_THEME_SWITCH_STRICT: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '1' || '' }}
           LUX_TEST_WASM_BINDINGS: "1"
         run: node scripts/player-element-theme.browser.test.mjs
       - name: Audit the accessibility of every official theme in headless Chromium
@@ -635,6 +636,29 @@ jobs:
           cmake --preset wasm-debug -DLUX_THEME_RUNTIME_LOADER=ON
           cmake --build --preset wasm-debug --target lux_web_bindings
           node --test --test-name-pattern='animation guide example' tools/site/scripts/demo.browser.test.mjs
+      - name: Build the web port conformance kit
+        if: env.WASM_CONFORMANCE == 'true'
+        working-directory: src
+        env:
+          EMSDK: ${{ runner.temp }}/emsdk
+        run: |
+          source "$EMSDK/emsdk_env.sh"
+          cmake --build --preset wasm-debug --target web_port_conformance
+      - name: Run the port conformance kit against the web port in headless Chromium
+        if: env.WASM_CONFORMANCE == 'true'
+        id: web_port_conformance
+        working-directory: src/tools/site
+        env:
+          LUX_TEST_WASM_PORT_CONFORMANCE: "1"
+          LUX_CONFORMANCE_REPORT_DIR: ${{ runner.temp }}/port-conformance
+        run: node --test scripts/port-conformance.browser.test.mjs
+      - name: Upload the web port conformance report
+        if: ${{ !cancelled() && (steps.web_port_conformance.outcome == 'success' || steps.web_port_conformance.outcome == 'failure') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: web-port-conformance-report
+          path: ${{ runner.temp }}/port-conformance
+          if-no-files-found: ignore
 
   settings:
     name: Validate settings
@@ -1232,7 +1256,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends nasm autoconf autoconf-archive automake libtool libx11-dev libxext-dev libxrandr-dev libwayland-dev \
-            wayland-protocols libxkbcommon-dev libegl1-mesa-dev
+            wayland-protocols libxkbcommon-dev libegl1-mesa-dev mesa-vulkan-drivers libvulkan1 xvfb xauth
       - name: Bootstrap vcpkg
         run: ../vcpkg/bootstrap-vcpkg.sh -disableMetrics
       - name: Restore the vcpkg binary cache
@@ -1253,6 +1277,20 @@ jobs:
           name: shaders-regenerated
           path: src/build/debug/test/penumbra_desktop/shaders-regenerated
           if-no-files-found: warn
+      - name: Build the desktop renderer tests
+        run: cmake --build --preset debug --target penumbra_desktop_golden_test
+      - name: Check effect coordinates with lavapipe
+        env:
+          LUX_REQUIRE_GPU: "1"
+          SDL_GPU_DRIVER: vulkan
+        run: |
+          VK_DRIVER_FILES="$(dpkg -L mesa-vulkan-drivers | grep -E '/lvp_icd[^/]*[.]json$')"
+          test -f "$VK_DRIVER_FILES"
+          export VK_DRIVER_FILES
+          probe='penumbra_desktop_golden_test.Backends/AmbientEffectGoldenTest.EffectVIncreasesDownThePicture/SdlGpu'
+          report="$RUNNER_TEMP/effect-coordinates.xml"
+          xvfb-run -a ctest --preset debug -R 'AmbientEffectGoldenTest[.]EffectVIncreasesDownThePicture/SdlGpu$' --no-tests=error --output-junit "$report"
+          python3 tools/ci/check_required_ctest_results.py "$report" "$probe"
 
   parser-instructions:
     name: Gate parser instruction counts
@@ -1624,6 +1662,7 @@ jobs:
       - name: Configure release
         run: cmake --preset release
       - name: Build release
+        id: desktop_release
         run: cmake --build --preset release
       - name: Collect the lux-theme host tool
         run: |
@@ -1668,6 +1707,27 @@ jobs:
         run: |
           python3 tools/perf/budgets.py check --gate ci --source install-size \
             --results "$RUNNER_TEMP/reports/linux-install-size.json"
+      - name: Check the desktop theme animation budget
+        if: ${{ !cancelled() && steps.desktop_release.outcome == 'success' && matrix.id == 'macos-xcode' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        shell: bash
+        run: |
+          sysctl -n machdep.cpu.brand_string | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 tools/perf/budgets.py check-benchmark bench-theme-animation-morph \
+            --build-dir build/release --output "$RUNNER_TEMP/reports/theme-animation-budget.json" \
+            2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Check the desktop theme activation budgets
+        if: ${{ !cancelled() && steps.desktop_release.outcome == 'success' && matrix.id == 'macos-xcode' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/reports"
+          sysctl -n machdep.cpu.brand_string | tee -a "$GITHUB_STEP_SUMMARY"
+          status=0
+          for theme in classic inline edge; do
+            python3 tools/perf/budgets.py check-benchmark "bench-theme-activation-$theme" \
+              --build-dir build/release --output "$RUNNER_TEMP/reports/theme-activation-$theme-budget.json" \
+              2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || status=1
+          done
+          exit "$status"
       - name: Collect conformance results
         if: always()
         env:

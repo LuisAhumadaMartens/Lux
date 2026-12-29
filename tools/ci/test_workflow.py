@@ -8,7 +8,7 @@ import unittest
 import yaml
 
 from require_android_jobs import ALWAYS_JOBS as ANDROID_ALWAYS_JOBS, ANDROID_JOBS, EMULATOR_JOBS
-from require_apple_jobs import ALWAYS_JOBS, MACOS_JOBS
+from require_apple_jobs import GATED_JOBS
 from require_ci_jobs import (FOUNDATION_JOBS, FULL_JOBS, FULL_PATH_JOBS, PATH_JOBS,
                              NIGHTLY_PATH_JOBS, REDUCED_PULL_REQUEST_JOBS,
                              SCHEDULED_PATH_JOBS)
@@ -77,6 +77,46 @@ class WorkflowTest(unittest.TestCase):
         upload = names.index("Upload reports")
         self.assertLess(check, upload)
         self.assertEqual(steps[upload]["with"]["path"], "${{ runner.temp }}/reports")
+
+    def test_desktop_theme_animation_budget_uses_scheduled_macos_release_reports(self):
+        steps = self.workflow["jobs"]["build"]["steps"]
+        names = [step.get("name") for step in steps]
+        check = names.index("Check the desktop theme animation budget")
+        upload = names.index("Upload reports")
+        build = names.index("Build release")
+        self.assertEqual(steps[build]["id"], "desktop_release")
+        self.assertLess(build, check)
+        self.assertLess(check, upload)
+        self.assertEqual(steps[check]["if"],
+                         "${{ !cancelled() && steps.desktop_release.outcome == 'success' && "
+                         "matrix.id == 'macos-xcode' && "
+                         "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}")
+        self.assertEqual(steps[check]["shell"], "bash")
+        self.assertNotIn("continue-on-error", steps[check])
+        self.assertIn("check-benchmark bench-theme-animation-morph", steps[check]["run"])
+        self.assertIn('--output "$RUNNER_TEMP/reports/theme-animation-budget.json"', steps[check]["run"])
+        self.assertEqual(steps[upload]["if"], "always()")
+        self.assertEqual(steps[upload]["with"]["path"], "${{ runner.temp }}/reports")
+
+    def test_desktop_theme_activation_checks_all_three_budgets_and_keeps_reports(self):
+        steps = self.workflow["jobs"]["build"]["steps"]
+        names = [step.get("name") for step in steps]
+        index = names.index("Check the desktop theme activation budgets")
+        step = steps[index]
+        self.assertLess(names.index("Build release"), index)
+        self.assertLess(index, names.index("Upload reports"))
+        self.assertEqual(step["if"],
+                         "${{ !cancelled() && steps.desktop_release.outcome == 'success' && "
+                         "matrix.id == 'macos-xcode' && "
+                         "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}")
+        self.assertEqual(step["shell"], "bash")
+        self.assertNotIn("continue-on-error", step)
+        self.assertIn('for theme in classic inline edge; do', step["run"])
+        self.assertIn('check-benchmark "bench-theme-activation-$theme"', step["run"])
+        self.assertIn('--build-dir build/release', step["run"])
+        self.assertIn('--output "$RUNNER_TEMP/reports/theme-activation-$theme-budget.json"', step["run"])
+        self.assertIn('|| status=1', step["run"])
+        self.assertIn('exit "$status"', step["run"])
 
     def test_pull_requests_restore_caches_and_only_main_pushes_save_them(self):
         saver = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
@@ -565,6 +605,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(set(workflow["on"]), {"schedule", "workflow_dispatch"})
         availability = workflow["jobs"]["availability"]
         playback = workflow["jobs"]["playback"]
+        self.assertEqual({job["runs-on"] for job in workflow["jobs"].values()}, {"ubuntu-26.04"})
         self.assertNotIn("needs", playback)
         self.assertNotIn("continue-on-error", availability)
         report = next(step for step in availability["steps"] if step["name"] == "Report availability")
@@ -1018,6 +1059,12 @@ class WorkflowTest(unittest.TestCase):
                          "(env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.ambient_fill == 'true') }}")
         self.assertEqual(steps[ambient]["env"]["LUX_AMBIENT_CADENCE"],
                          "${{ github.event_name != 'pull_request' && '1' || '' }}")
+        themed_player = steps["Test the themed player element on the built engine in headless Chromium"]
+        self.assertEqual(themed_player["env"]["LUX_THEME_SWITCH_STRICT"],
+                         "${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') "
+                         "&& '1' || '' }}")
+        self.assertEqual(themed_player["env"]["LUX_TEST_WASM_BINDINGS"], "1")
+        self.assertNotIn("continue-on-error", themed_player)
         animation = "Test theme animations in Chromium and WebKit"
         self.assertEqual(steps[animation]["env"]["LUX_THEME_ANIMATION_CADENCE"],
                          "${{ github.event_name != 'pull_request' && '1' || '' }}")
@@ -1025,9 +1072,17 @@ class WorkflowTest(unittest.TestCase):
                          "${{ !cancelled() && steps.browser_cadence.outcome == 'success' && "
                          "steps.wasm_build.outcome == 'success' && "
                          "(env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.theme_animation == 'true') }}")
+        upload = "Upload the web port conformance report"
         for name in names[names.index(conformance) + 1:]:
-            if name not in (ambient, animation):
+            if name not in (ambient, animation, upload):
                 self.assertEqual(steps[name]["if"], "env.WASM_CONFORMANCE == 'true'")
+
+        kit = "Run the port conformance kit against the web port in headless Chromium"
+        self.assertEqual(names[-3:], ["Build the web port conformance kit", kit, upload])
+        self.assertEqual(steps[kit]["env"]["LUX_TEST_WASM_PORT_CONFORMANCE"], "1")
+        self.assertEqual(steps[upload]["if"],
+                         "${{ !cancelled() && (steps.web_port_conformance.outcome == 'success' || "
+                         "steps.web_port_conformance.outcome == 'failure') }}")
 
     def test_web_av_sync_is_enforced_on_web_port_changes_without_full_ci(self):
         steps = {step["name"]: step for step in self.workflow["jobs"]["wasm"]["steps"]}
@@ -1134,29 +1189,41 @@ class AppleWorkflowTest(unittest.TestCase):
             "github.event_name == 'push' && github.ref == 'refs/heads/main' "
             "&& steps.cache.outputs.cache-hit != 'true'")
 
-    def test_gate_selects_macos_jobs_for_main_label_and_apple_paths(self):
+    def test_gate_uses_the_tier_classifier(self):
         gate = self.workflow["jobs"]["gate"]
         self.assertEqual(gate["runs-on"], "ubuntu-26.04")
-        self.assertEqual(
-            gate["outputs"]["run"],
-            "${{ github.event_name != 'pull_request' || "
-            "(github.base_ref == 'main' || contains(github.event.pull_request.labels.*.name, 'full-ci')) || "
-            "steps.classify.outputs.apple == 'true' }}")
+        self.assertEqual(gate["outputs"]["run"], "${{ steps.classify.outputs.run }}")
         classify = next(step for step in gate["steps"] if step.get("id") == "classify")
         self.assertEqual(classify["run"],
                          'python3 tools/ci/classify_apple.py >> "$GITHUB_OUTPUT"')
-        self.assertEqual(classify["env"]["EVENT"], "${{ github.event_name }}")
+        self.assertEqual(classify["env"], {
+            "EVENT": "${{ github.event_name }}",
+            "BASE_REF": "${{ github.base_ref }}",
+            "PR_LABELS": "${{ toJSON(github.event.pull_request.labels.*.name) }}",
+        })
         checkout = gate["steps"][0]
-        self.assertEqual(checkout["with"]["fetch-depth"], "0")
+        self.assertEqual(checkout["with"]["sparse-checkout"], "tools/ci/classify_apple.py")
+        self.assertEqual(checkout["with"]["sparse-checkout-cone-mode"], "false")
 
-    def test_macos_jobs_wait_for_the_gate(self):
+    def test_packaging_jobs_wait_for_the_gate(self):
         jobs = self.workflow["jobs"]
-        for name in ("apple-xcframework", "simulator", "port-tests"):
+        for name in GATED_JOBS:
             with self.subTest(job=name):
-                self.assertEqual(jobs[name]["runs-on"], "macos-26")
+                runner = "ubuntu-26.04" if name == "simulator-matrix" else "macos-26"
+                self.assertEqual(jobs[name]["runs-on"], runner)
                 self.assertEqual(jobs[name]["if"], "needs.gate.outputs.run == 'true'")
                 self.assertIn("gate", jobs[name]["needs"])
-        self.assertEqual(jobs["simulator-matrix"]["runs-on"], "ubuntu-26.04")
+
+    def test_cpp_probes_use_the_tier_for_every_pull_request(self):
+        _, workflow = load("apple-cxx-probe.yml")
+        self.assertEqual(workflow["on"]["pull_request"], self.workflow["on"]["pull_request"])
+        self.assertEqual(set(workflow["on"]), {"pull_request", "push", "schedule", "workflow_dispatch"})
+        self.assertEqual(workflow["on"]["push"]["branches"], ["main"])
+        probe = workflow["jobs"]["probe"]
+        self.assertEqual(probe["if"],
+                         f"github.event_name != 'pull_request' || (({self.label_event}) && "
+                         "(github.base_ref == 'main' || "
+                         "contains(github.event.pull_request.labels.*.name, 'full-ci')))")
 
     def test_port_tests_run_on_both_simulator_platforms(self):
         steps = self.workflow["jobs"]["port-tests"]["steps"]
@@ -1198,12 +1265,11 @@ class AppleWorkflowTest(unittest.TestCase):
         step = summary["steps"][-1]
         self.assertEqual(step["env"], {"APPLE_NEEDS": "${{ toJSON(needs) }}"})
         self.assertEqual(step["run"], "python3 tools/ci/require_apple_jobs.py")
-        self.assertEqual(set(ALWAYS_JOBS + MACOS_JOBS), set(jobs) - {"apple-ok", "duplicate-schedule"})
+        self.assertEqual(set(GATED_JOBS) | {"gate"}, set(jobs) - {"apple-ok", "duplicate-schedule"})
 
     def test_unrelated_label_cannot_publish_a_skipped_apple_ok(self):
         jobs = self.workflow["jobs"]
         self.assertEqual(jobs["gate"]["if"], self.label_event)
-        self.assertEqual(jobs["simulator-matrix"]["if"], self.label_event)
         self.assertEqual(
             jobs["apple-ok"]["name"],
             f"${{{{ ({self.label_event}) && 'apple-ok' || 'Apple check unchanged' }}}}")

@@ -58,8 +58,9 @@ CI runs in three tiers. The [CI tiers](docs/process.md#branches-and-tiers) descr
    change classification, workflow lint and the CI helper tests, attribution, settings, compatibility and
    conformance manifest checks, and, for the changed paths, C++ formatting, design tokens, documentation prose
    and the site build, the shader check, the parser instruction budgets, the WebAssembly build and reports, and
-   for native code a Linux GCC 15 debug build with the unit tests and a macOS debug build. The Apple and Android
-   packaging workflows run for changes to their own paths. CodeQL analyses every pull request.
+   for native code a Linux GCC 15 debug build with the unit tests and a macOS debug build. Android packaging
+   runs for changes to its own paths. Apple packaging and simulator jobs run in tier 2.
+   CodeQL analyses every pull request.
 2. **The promotion pull request into `main`** runs the full matrix: clang-tidy, the platform
    builds, libFuzzer, the C++ API reference, the licence inventories, the WebAssembly
    suites, the Apple simulators, the Android packages and the browser conformance. Fix a failure on `staging`
@@ -69,10 +70,11 @@ CI runs in three tiers. The [CI tiers](docs/process.md#branches-and-tiers) descr
    full matrix, the dependency scans and the Android emulator suites run. Their failures open an issue instead of
    blocking a merge.
 
-The pull request's base branch determines the tier that `ci-ok` checks. Staging pull requests can merge after
-local verification while tier 1 runs. Promotions require tier 2 to pass. Editing the pull request description
-does not restart CI. Every workflow that runs on pushes or pull requests cancels superseded pull request runs,
-so a new push replaces the previous run.
+The pull request's base branch determines the tier that `ci-ok` checks. Until 1.0, neither branch requires it:
+staging pull requests can merge after local verification while tier 1 runs, and a promotion can merge before tier 2
+finishes, with failures fixed forward on `staging`. Editing the pull request description does not restart CI. Every
+workflow that runs on pushes or pull requests cancels superseded pull request runs, so a new push replaces the
+previous run.
 
 The [promotion procedure](docs/process.md#branches-and-tiers) describes how the orchestrator prepares a snapshot
 pull request and verifies a release.

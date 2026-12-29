@@ -561,6 +561,15 @@ lux_add_evidence_test(NAME play_through CLIP stamped-h264-aac-mp4
   Use `*` to accept any stamped stream in a segment.
   Where the expectation maps a stream to a rendition, video rendition records in that segment must agree.
   `FRAMES_PER_SEGMENT` gives the number of frames in each segment.
+- `THEME_SEQUENCE` is a comma-separated list of theme identifiers for a `WINDOWED` run: the theme the window
+  starts with, then each theme a [`theme` step](../../docs/architecture/playback-evidence.md#scenario) switches to.
+  The run fails unless the window drew exactly those themes, switched while frames were being presented, kept one
+  port ticket and never sought. After the first switch it also fails on a dropped frame, or on an `emptied`,
+  `loadstart`, `seeking`, `pause`, `ratechange` or `error` event. The `theme_switch` case also requires C1 and C11 and
+  decodes in software so that stamps are readable. Its two-frame allowance applies before the first presented frame.
+  It is registered for optimised single-configuration builds. An unoptimised build spends more than a frame
+  interval loading a theme.
+  Run it with `LUX_RUN_WINDOWED_CONFORMANCE=1 ctest --preset release -R theme_switch`.
 - `DISPLAY_SIZE` passes the headless viewport dimensions to `lux-cli --display-size`.
 - `CLOCK_RATE_MILLIONTHS` gives C13 the expected playback rate for a fixed-rate run. The half-speed and
   double-speed scenarios set the rate before play. C13 checks the running clock reports that rate and measures

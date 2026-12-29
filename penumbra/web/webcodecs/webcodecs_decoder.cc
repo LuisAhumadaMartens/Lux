@@ -44,9 +44,9 @@ constexpr size_t kOpusPreSkipLowByte = 10;
 constexpr size_t kOpusPreSkipHighByte = 11;
 constexpr std::array kVideoCodecs{CodecId::kH264, CodecId::kHevc, CodecId::kVp8,
                                   CodecId::kVp9, CodecId::kAv1};
-constexpr std::array kAudioCodecs{CodecId::kAac,  CodecId::kMp3,
-                                  CodecId::kOpus, CodecId::kVorbis,
-                                  CodecId::kFlac, CodecId::kUnknown};
+constexpr std::array kAudioCodecs{
+    CodecId::kAac,  CodecId::kMp3, CodecId::kOpus,   CodecId::kVorbis,
+    CodecId::kFlac, CodecId::kPcm, CodecId::kUnknown};
 
 using EventDetail = std::variant<NeedsData, DecodedVideoFrame,
                                  DecodedAudioBuffer, StateChanged, PortError>;

@@ -72,6 +72,7 @@ const types = new Map([
   [".wasm", "application/wasm"],
   [".m3u8", "application/vnd.apple.mpegurl"],
   [".mp4", "video/mp4"],
+  [".mov", "video/quicktime"],
   [".m4s", "video/iso.segment"],
   [".mpd", "application/dash+xml"],
   [".ts", "video/mp2t"],
@@ -545,6 +546,49 @@ test(`${browserName} paints the controls and captions in element fullscreen`, { 
   }
 });
 
+test(`${browserName} keeps playback and the host overlay active through pseudo-fullscreen`, { skip: skipDesktop }, async () => {
+  const { page, failures, close } = await openEngine({ "ui.fullscreen.mode": "pseudo" }, "/switch/master.m3u8");
+  try {
+    await ready(page);
+    await startPlayback(page, 0.1);
+    await fixture(page, ({ element }) => {
+      const video = element.videoElement;
+      const overlay = document.createElement("button");
+      overlay.slot = "overlay";
+      overlay.textContent = "Host overlay";
+      element.append(overlay);
+      const probe = globalThis.fullscreenProbe = { video, slot: overlay.assignedSlot, overlay, clicks: 0, emptied: 0, removed: 0 };
+      new MutationObserver((records) => {
+        for (const { removedNodes } of records) {
+          if ([...removedNodes].some((node) => node.contains(video))) probe.removed += 1;
+        }
+      }).observe(element.shadowRoot, { childList: true, subtree: true });
+      overlay.addEventListener("click", () => { probe.clicks += 1; });
+      video.addEventListener("emptied", () => { probe.emptied += 1; });
+    });
+    for (const [presentation, clicks] of [["fullscreen", 1], ["inline", 2]]) {
+      await page.locator("lux-player [data-control=fullscreen]").click();
+      await page.waitForFunction((mode) => globalThis.fixture.element.shadowRoot.querySelector(".root").dataset.presentation === mode,
+        presentation);
+      const time = await fixture(page, ({ element }) => element.videoElement.currentTime);
+      await page.getByRole("button", { name: "Host overlay" }).click();
+      await page.waitForFunction((time) => globalThis.fullscreenProbe.video.currentTime > time, time);
+      assert.deepEqual(await fixture(page, ({ element }) => {
+        const { video, overlay, slot, clicks, emptied, removed } = globalThis.fullscreenProbe;
+        return {
+          sameVideo: element.videoElement === video && video.isConnected,
+          assigned: slot !== null && overlay.assignedSlot === slot,
+          playing: !video.paused && !video.ended,
+          clicks, emptied, removed,
+        };
+      }), { sameVideo: true, assigned: true, playing: true, clicks, emptied: 0, removed: 0 });
+    }
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
 test("iPhone WebKit pseudo-fullscreen respects safe areas and restores the host page", {
   skip: skip || (browserName !== "webkit" && "WebKit iPhone emulation"),
 }, async () => {
@@ -560,7 +604,7 @@ test("iPhone WebKit pseudo-fullscreen respects safe areas and restores the host 
     const insets = { top: 47, right: 13, bottom: 34, left: 21 };
     await page.evaluate((insets) => {
       const { element } = globalThis.fixture;
-      const [sheet] = element.shadowRoot.adoptedStyleSheets;
+      const [sheet] = element.shadowRoot.querySelector(".frame").shadowRoot.adoptedStyleSheets;
       sheet.replaceSync([...sheet.cssRules].map((rule) => rule.cssText).join("\n")
         .replace(/env\(safe-area-inset-(top|right|bottom|left)\)/g, (_, side) => `${insets[side]}px`));
       document.body.style.cssText = "margin: 0; padding: 400px 0 1000px";
@@ -569,7 +613,7 @@ test("iPhone WebKit pseudo-fullscreen respects safe areas and restores the host 
       window.scrollTo(0, 280);
     }, insets);
     await page.waitForFunction(() => window.scrollY === 280);
-    const frame = page.locator("lux-player .frame");
+    const dialog = page.locator("lux-player .frame dialog");
     const root = page.locator("lux-player .root");
     const fullscreen = page.locator("lux-player [data-control=fullscreen]");
     const scrollStyles = () => page.evaluate(() => {
@@ -584,8 +628,8 @@ test("iPhone WebKit pseudo-fullscreen respects safe areas and restores the host 
     assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), "pseudo");
     await fullscreen.tap();
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".root").dataset.presentation === "fullscreen");
-    assert.equal(await frame.evaluate((node) => node.matches(":modal")), true);
-    assert.deepEqual(await frame.boundingBox(), { x: 0, y: 0, width, height });
+    assert.equal(await dialog.evaluate((node) => node.matches(":modal")), true);
+    assert.deepEqual(await dialog.boundingBox(), { x: 0, y: 0, width, height });
     const safeBox = {
       x: insets.left, y: insets.top,
       width: width - insets.left - insets.right, height: height - insets.top - insets.bottom,
@@ -601,7 +645,7 @@ test("iPhone WebKit pseudo-fullscreen respects safe areas and restores the host 
 
     await fullscreen.tap();
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".root").dataset.presentation === "inline");
-    assert.equal(await frame.evaluate((node) => node.open), false);
+    assert.equal(await dialog.evaluate((node) => node.open), false);
     assert.equal(await page.evaluate(() => window.scrollY), 280);
     assert.deepEqual(await root.boundingBox(), inlineBox);
     assert.deepEqual(await scrollStyles(), inlineStyles);
@@ -2688,6 +2732,59 @@ async function openWebCodecsAudio(source, mode) {
   await opened.page.evaluate(trackOpenFrames);
   return opened;
 }
+
+test(`${browserName} plays MOV PCM through Web Audio and skips unsupported ALAC`, {
+  skip: skipDesktop,
+}, async (t) => {
+  const { page, failures, close } = await openEngine({}, "/mse/lossless-audio.mov", tapDrawnFrames, {
+    preparePage: async (page) => {
+      await page.addInitScript(tapAudioOutput);
+      await page.addInitScript(() => { globalThis.AudioDecoder = undefined; });
+    },
+  });
+  try {
+    const unsupported = await unsupportedWebCodecs(page, {
+      video: "avc1.4d400b", codedWidth: 160, codedHeight: 90,
+    });
+    if (unsupported.length) {
+      assert.notEqual(browserName, "chromium", "Chromium must decode the MOV video");
+      t.skip("WebCodecs cannot decode H.264 Main");
+      return;
+    }
+    const capabilities = await fixture(page, ({ player }) => ({
+      pcm: player.canPlayType('audio/mp4; codecs="pcm-s16"'),
+      alac: player.canPlayType('audio/mp4; codecs="alac"'),
+    }));
+    assert.notEqual(capabilities.pcm, "");
+    assert.equal(capabilities.alac, "");
+    await page.evaluate(trackOpenFrames);
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    const output = await page.waitForFunction(() => {
+      const measured = globalThis.dominantFrequency();
+      if (measured?.level > -60 && Math.abs(measured.frequency - 440) < 15) {
+        return { tone: measured };
+      }
+      return globalThis.fixture.player.ended ? { tone: null } : false;
+    }, undefined, { timeout: 10000 });
+    const { tone } = await output.jsonValue();
+    await output.dispose();
+    assert.ok(tone, "No 440 Hz PCM tone reached the audio output");
+    t.diagnostic(JSON.stringify(tone));
+    await page.waitForFunction(() => globalThis.fixture.player.ended, undefined, { timeout: 30000 });
+    const state = await webCodecsState(page);
+    assert.equal(state.canvasShown, true, JSON.stringify(state));
+    assert.ok(state.drawn >= 5, JSON.stringify(state));
+    assert.ok(Math.abs(state.time - state.duration) < 0.1, JSON.stringify(state));
+    assert.deepEqual(await fixture(page, ({ player }) => player.audioTracks.map(({ enabled }) => enabled)), [true]);
+    await assertOutputLog(page, t, "webcodecs", "only_path_that_plays");
+    assert.deepEqual([state.error, state.errors], [null, []]);
+    assert.deepEqual(failures, []);
+  } catch (error) {
+    throw await annotateWithDiagnostics(page, error);
+  } finally {
+    await close();
+  }
+});
 
 const audioQueueWhilePlaying = (page) => page.evaluate(() => {
   const { player } = globalThis.fixture;
