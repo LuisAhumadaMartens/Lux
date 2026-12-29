@@ -44,7 +44,8 @@ RefreshRate ReadWindowRefreshRate(SDL_Window* window) {
 OverlayGamut ReadWindowDisplayGamut(SDL_Window* window) {
 #ifdef __APPLE__
   return window == nullptr ? OverlayGamut::kSrgb : ReadCocoaWindowGamut(window);
-#elif defined(_WIN32)
+#else
+#ifdef _WIN32
   if (window == nullptr) {
     return OverlayGamut::kSrgb;
   }
@@ -54,6 +55,7 @@ OverlayGamut ReadWindowDisplayGamut(SDL_Window* window) {
 #else
   static_cast<void>(window);
   return OverlayGamut::kSrgb;
+#endif
 #endif
 }
 
