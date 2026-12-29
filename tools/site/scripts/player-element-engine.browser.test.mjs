@@ -2453,6 +2453,37 @@ test("a VP8 and Vorbis WebM file plays to the end on the WebCodecs path and hold
   }
 });
 
+test(`${browserName} automatically selects WebCodecs for VP8 and Vorbis WebM and plays to the end`, {
+  skip: skipDesktop,
+}, async (t) => {
+  const { page, failures, close } = await openEngine({}, "/vp8-vorbis.webm", tapDrawnFrames);
+  try {
+    if (!await webCodecsDecodes(page, {
+      video: "vp8", audio: "vorbis", sampleRate: 44100, numberOfChannels: 1,
+    })) {
+      assert.notEqual(browserName, "chromium", "Chromium must decode VP8 and Vorbis through WebCodecs");
+      t.skip("WebCodecs cannot decode VP8 or Vorbis");
+      return;
+    }
+    await page.evaluate(trackOpenFrames);
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await page.waitForFunction(() => globalThis.fixture.player.ended, undefined, { timeout: 30000 });
+    const state = await webCodecsState(page);
+    assert.equal(state.canvasShown, true);
+    assert.equal(state.videoHidden, true);
+    assert.ok(state.drawn >= 10, JSON.stringify(state));
+    assert.ok(state.worklets >= 1, JSON.stringify(state));
+    assert.ok(Math.abs(state.time - state.duration) < 0.1, JSON.stringify(state));
+    await assertOutputLog(page, t, "webcodecs", "only_path_that_plays");
+    assert.deepEqual([state.error, state.errors], [null, []]);
+    assert.deepEqual(failures, []);
+  } catch (error) {
+    throw await annotateWithDiagnostics(page, error);
+  } finally {
+    await close();
+  }
+});
+
 test("an MP3 file plays to the end on the WebCodecs path", { skip: skipChromium }, async (t) => {
   const { context, page, failures } = await openWebCodecs("/mse/audio.mp3");
   try {
@@ -2793,14 +2824,16 @@ const stampedWebCodecsClips = [
   },
 ];
 
-const webCodecsDecodes = (page, clip) => page.evaluate(async ({ video, audio }) => {
+const webCodecsDecodes = (page, clip) => page.evaluate(async ({
+  video, audio, sampleRate = 48000, numberOfChannels = 2,
+}) => {
   if (typeof globalThis.VideoDecoder !== "function" || typeof globalThis.AudioDecoder !== "function") {
     return false;
   }
   const answers = await Promise.all([
     video === undefined ? { supported: true } : VideoDecoder.isConfigSupported({ codec: video }),
     audio === undefined ? { supported: true }
-      : AudioDecoder.isConfigSupported({ codec: audio, sampleRate: 48000, numberOfChannels: 2 }),
+      : AudioDecoder.isConfigSupported({ codec: audio, sampleRate, numberOfChannels }),
   ]);
   return answers.every(({ supported }) => supported);
 }, clip);
