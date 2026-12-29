@@ -445,12 +445,13 @@ class HttpByteStreamCallbacks final : public HttpTransportCallbacks {
     }
     if (head.status < 200 || head.status >= 300) {
       terminal_ = true;
-      if (head.status == 404 || head.status == 410) {
-        return callbacks_->OnError(absl::NotFoundError(
-            absl::StrCat("HTTP byte stream returned ", head.status)));
-      }
-      return callbacks_->OnError(absl::UnavailableError(
-          absl::StrCat("HTTP byte stream returned ", head.status)));
+      const std::string message =
+          absl::StrCat("HTTP byte stream returned ", head.status);
+      return callbacks_->OnError(
+          WithHttpStatus(head.status == 404 || head.status == 410
+                             ? absl::NotFoundError(message)
+                             : absl::UnavailableError(message),
+                         head.status));
     }
     for (const HttpHeader& header : head.headers) {
       if (EqualAsciiInsensitive(header.name, "content-encoding") &&

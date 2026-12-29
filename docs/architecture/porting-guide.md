@@ -211,7 +211,9 @@ An empty or unwritable report path makes the test process fail instead of silent
 `tools/site/scripts/port-conformance.browser.test.mjs` runs it in headless Chromium against a real media element,
 canvas, Web Audio context and `fetch`. The `MediaSource` and `WebCodecs` cases commit their presentation fixtures
 to the matching output mode. Output negotiation tests use the port's ordinary selection rules. The WebAssembly
-CI job runs the kit. To run it locally, set `EMSDK` and use Playwright's Chromium:
+CI job runs the kit and uploads its reports, including when another check earlier in that job has failed, as long
+as the release bundles built and Chromium was installed. To run it locally, set `EMSDK` and use Playwright's
+Chromium:
 
 ```sh
 cmake --preset wasm-debug

@@ -1,5 +1,6 @@
 #include "penumbra/android/android_port.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -20,6 +21,7 @@
 #include "penumbra/android/audio_platform.h"
 #include "penumbra/android/platform_probe.h"
 #include "penumbra/android/video_sink.h"
+#include "penumbra/interface/components.h"
 #include "penumbra/interface/decoder_types.h"
 #include "penumbra/interface/encryption_info.h"
 #include "penumbra/interface/http_transport.h"
@@ -162,6 +164,14 @@ class IdleVsync final : public VsyncSource {
 class SilentPlayerCallbacks final : public PlayerCallbacks {
  public:
   absl::Status OnEvent(PlayerEvent event) override {
+    static_cast<void>(event);
+    return absl::OkStatus();
+  }
+};
+
+class IgnoringDecoderCallbacks final : public DecoderCallbacks {
+ public:
+  absl::Status OnDecoded(DecoderEvent event) override {
     static_cast<void>(event);
     return absl::OkStatus();
   }
@@ -319,9 +329,11 @@ TEST_F(AndroidPortTest, ListsTheDeviceDecodersHardwareFirst) {
 
   const auto audio = port_->GetDecoderCandidates(StreamType::kAudio);
   ASSERT_TRUE(audio.ok()) << audio.status();
-  ASSERT_EQ(audio->size(), 1U);
+  ASSERT_EQ(audio->size(), 2U);
   EXPECT_EQ((*audio)[0].name, "c2.android.aac.decoder");
   EXPECT_EQ((*audio)[0].output, DecoderOutput::kCpuBuffer);
+  EXPECT_EQ((*audio)[1].name, "lux.pcm");
+  EXPECT_EQ((*audio)[1].codecs, std::vector<CodecId>{CodecId::kPcm});
 
   const auto text = port_->GetDecoderCandidates(StreamType::kText);
   ASSERT_TRUE(text.ok());
@@ -373,6 +385,62 @@ TEST_F(AndroidPortTest, RefusesADecodableCodecThatItCannotPlay) {
   EXPECT_FALSE(by_codec_string->supported);
 }
 
+TEST_F(AndroidPortTest, PlaysPcmWithoutADeviceDecoder) {
+  Create();
+  CapabilityRequest request;
+  request.mime_type = "video/mp4";
+  request.stream.codec_string = "pcm-s16";
+  request.stream.format = AudioInfo{.sample_rate = 48000,
+                                    .channel_count = 2,
+                                    .channel_mask = 0,
+                                    .sample_format = SampleFormat::kS16};
+  const auto capability = port_->QueryDecoding(request);
+  ASSERT_TRUE(capability.ok()) << capability.status();
+  EXPECT_TRUE(capability->supported);
+
+  const auto candidates = port_->GetDecoderCandidates(StreamType::kAudio);
+  ASSERT_TRUE(candidates.ok()) << candidates.status();
+  const DecoderCandidate& pcm = candidates->back();
+  StreamConfig config = AacStream();
+  config.info.codec = CodecId::kPcm;
+  config.info.codec_config = SharedBytes();
+  std::get<AudioInfo>(config.info.format).sample_format = SampleFormat::kS16;
+  const auto decoder = port_->CreateDecoder(
+      pcm, config, 1, std::make_shared<IgnoringDecoderCallbacks>());
+  ASSERT_TRUE(decoder.ok()) << decoder.status();
+  EXPECT_EQ(audio_->created, 0);
+}
+
+TEST_F(AndroidPortTest, PlaysAlacOnlyWhereTheDeviceListsADecoder) {
+  Create();
+  CapabilityRequest request;
+  request.mime_type = "audio/mp4";
+  request.stream.codec = CodecId::kAlac;
+  request.stream.format = AudioInfo{.sample_rate = 48000,
+                                    .channel_count = 2,
+                                    .channel_mask = 0,
+                                    .sample_format = SampleFormat::kUnknown};
+  const auto without = port_->QueryDecoding(request);
+  ASSERT_TRUE(without.ok()) << without.status();
+  EXPECT_FALSE(without->supported);
+
+  DecoderDescription alac;
+  alac.name = "c2.vendor.alac.decoder";
+  alac.mime_type = "audio/alac";
+  alac.input_channels = {{.minimum = 1, .maximum = 8}};
+  probe_->decoders.push_back(alac);
+  port_.reset();
+  Create();
+  const auto with = port_->QueryDecoding(request);
+  ASSERT_TRUE(with.ok()) << with.status();
+  EXPECT_TRUE(with->supported);
+  const auto candidates = port_->GetDecoderCandidates(StreamType::kAudio);
+  ASSERT_TRUE(candidates.ok()) << candidates.status();
+  EXPECT_TRUE(std::ranges::any_of(*candidates, [](const auto& candidate) {
+    return candidate.name == "c2.vendor.alac.decoder";
+  }));
+}
+
 TEST_F(AndroidPortTest, NeedsAControlRunnerBeforeAPlayer) {
   AndroidPortDependencies dependencies;
   Provide(dependencies);
@@ -414,6 +482,24 @@ TEST_F(AndroidPortTest, KeepsTheWindowForThePlayersItMakes) {
   ASSERT_TRUE(port_->SetVideoOutput(nullptr).ok());
   Drain();
   EXPECT_EQ(video_->codecs[0]->surface, "placeholder");
+}
+
+TEST_F(AndroidPortTest, PunchesOutVideoWhenNoOutputModeIsCommitted) {
+  Create();
+  StreamConfig video = H264Stream();
+  video.output_mode = OutputMode::kTexture;
+  EXPECT_NE(CreatePlayer({video}), nullptr);
+  EXPECT_EQ(video_->codecs.size(), 1U);
+}
+
+TEST_F(AndroidPortTest, RefusesACommittedTextureOutput) {
+  Create();
+  PlayerConfig config = Config({H264Stream()});
+  config.streams.front().output_mode = OutputMode::kTexture;
+  config.output_mode = OutputMode::kTexture;
+  const auto player = port_->CreatePlayer(
+      std::move(config), std::make_shared<SilentPlayerCallbacks>());
+  EXPECT_EQ(player.status().code(), absl::StatusCode::kUnimplemented);
 }
 
 TEST_F(AndroidPortTest, AllowsOnePlayerAtATime) {

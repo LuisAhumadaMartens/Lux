@@ -1093,13 +1093,22 @@ class WorkflowTest(unittest.TestCase):
                          "${{ !cancelled() && steps.browser_cadence.outcome == 'success' && "
                          "steps.wasm_build.outcome == 'success' && "
                          "(env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.theme_animation == 'true') }}")
+        kit_build = "Build the web port conformance kit"
+        kit = "Run the port conformance kit against the web port in headless Chromium"
         upload = "Upload the web port conformance report"
         for name in names[names.index(conformance) + 1:]:
-            if name not in (ambient, animation, upload):
+            if name not in (ambient, animation, kit_build, kit, upload):
                 self.assertEqual(steps[name]["if"], "env.WASM_CONFORMANCE == 'true'")
 
-        kit = "Run the port conformance kit against the web port in headless Chromium"
-        self.assertEqual(names[-3:], ["Build the web port conformance kit", kit, upload])
+        self.assertEqual(names[-3:], [kit_build, kit, upload])
+        self.assertEqual(steps[kit_build]["if"],
+                         "${{ !cancelled() && env.WASM_CONFORMANCE == 'true' && "
+                         "steps.wasm_build.outcome == 'success' && steps.chromium.outcome == 'success' }}")
+        self.assertEqual(steps[kit_build]["id"], "web_port_conformance_build")
+        self.assertIn("cmake --preset wasm-debug\n", steps[kit_build]["run"])
+        self.assertEqual(steps[kit]["if"],
+                         "${{ !cancelled() && steps.web_port_conformance_build.outcome == 'success' }}")
+        self.assertNotIn("continue-on-error", steps[kit])
         self.assertEqual(steps[kit]["env"]["LUX_TEST_WASM_PORT_CONFORMANCE"], "1")
         self.assertEqual(steps[upload]["if"],
                          "${{ !cancelled() && (steps.web_port_conformance.outcome == 'success' || "
