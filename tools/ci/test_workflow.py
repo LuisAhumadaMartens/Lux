@@ -932,6 +932,15 @@ class WorkflowTest(unittest.TestCase):
                          "${{ !cancelled() && env.WASM_CONFORMANCE == 'true' && "
                          "steps.wasm_build.outcome == 'success' }}")
         names = list(steps)
+        api_replay = "Replay the web SDK API conformance traces in Node.js"
+        self.assertLess(names.index("Build current WASM release bundles"), names.index(api_replay))
+        self.assertNotIn("if", steps[api_replay])
+        self.assertEqual(steps[api_replay]["working-directory"], "src")
+        self.assertIn("--target lux_web_conformance_bindings", steps[api_replay]["run"])
+        self.assertIn("ctest --preset wasm-release -R '^web_api_conformance_wasm_test$' --no-tests=error",
+                      steps[api_replay]["run"])
+        self.assertIn("for preset in wasm-release wasm-threaded;", steps[api_replay]["run"])
+        self.assertIn("grep -n 'lux_conformance_driver_'", steps[api_replay]["run"])
         self.assertLess(names.index("Publish WASM startup report"), names.index(conformance))
         self.assertLess(names.index("Publish WASM size report"), names.index(conformance))
         sdk_steps = (
