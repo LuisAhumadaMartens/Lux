@@ -82,16 +82,12 @@ struct Transfer {
   NSURLSessionDataTask* task = nil;
   std::atomic<bool> cancelled = false;
   std::atomic<bool> terminal = false;
-  std::atomic<bool> paused = false;
-  std::atomic<bool> resumed = false;
   bool response_delivered = false;
   bool response_seen = false;
   int redirect_count = 0;
   int redirect_limit = 0;
   bool allow_downgrade = false;
   uint64_t body_bytes = 0;
-  absl::Duration connect_timeout = absl::ZeroDuration();
-  absl::Duration connect_deadline = absl::ZeroDuration();
   absl::Duration request_start = absl::ZeroDuration();
   absl::Duration response_start = absl::ZeroDuration();
   std::string requested_url;
@@ -174,49 +170,9 @@ class UrlSessionHttpTransport::Core
     [transfer->task cancel];
   }
 
-  static void Pause(const std::shared_ptr<Transfer>& transfer) {
-    transfer->paused.store(true);
-    [transfer->task suspend];
-  }
+  static void Pause(const std::shared_ptr<Transfer>& transfer) { [transfer->task suspend]; }
 
-  static void Resume(const std::shared_ptr<Transfer>& transfer) {
-    transfer->resumed.store(true);
-    transfer->paused.store(false);
-    [transfer->task resume];
-  }
-
-  void ScheduleConnectCheck(const std::shared_ptr<Transfer>& transfer, absl::Duration delay) {
-    const std::weak_ptr<Core> weak_core = weak_from_this();
-    const std::weak_ptr<Transfer> weak_transfer = transfer;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, absl::ToInt64Nanoseconds(delay)),
-                   dispatch_queue_, ^{
-                     const std::shared_ptr<Core> core = weak_core.lock();
-                     const std::shared_ptr<Transfer> pending = weak_transfer.lock();
-                     if (core != nullptr && pending != nullptr) {
-                       core->CheckConnectDeadline(pending);
-                     }
-                   });
-  }
-
-  void CheckConnectDeadline(const std::shared_ptr<Transfer>& transfer) {
-    if (transfer->response_seen || transfer->cancelled.load() || transfer->terminal.load()) {
-      return;
-    }
-    const absl::Duration now = Now();
-    const bool resumed = transfer->resumed.exchange(false);
-    if (transfer->paused.load() || resumed) {
-      transfer->connect_deadline = now + transfer->connect_timeout;
-    }
-    if (now < transfer->connect_deadline) {
-      ScheduleConnectCheck(transfer, transfer->connect_deadline - now);
-      return;
-    }
-    transfer->terminal.store(true);
-    [transfer->task cancel];
-    static_cast<void>(
-        transfer->callbacks->OnError(absl::DeadlineExceededError("URLSession connect timed out")));
-    Erase(transfer->task.taskIdentifier);
-  }
+  static void Resume(const std::shared_ptr<Transfer>& transfer) { [transfer->task resume]; }
 
   void Response(NSURLSessionDataTask* task, NSURLResponse* response) {
     const auto transfer = Find(task.taskIdentifier);
@@ -310,7 +266,6 @@ class UrlSessionHttpTransport::Core
       completion(nil);
       return;
     }
-    transfer->connect_deadline = Now() + transfer->connect_timeout;
     completion(request);
   }
 
@@ -525,9 +480,6 @@ absl::StatusOr<std::unique_ptr<HttpRequestHandle>> UrlSessionHttpTransport::Core
   auto transfer = std::make_shared<Transfer>();
   transfer->callbacks = std::move(callbacks);
   transfer->request_start = Now();
-  transfer->connect_timeout =
-      std::min(request.connect_timeout, absl::Seconds(kNoIdleTimeoutSeconds));
-  transfer->connect_deadline = transfer->request_start + transfer->connect_timeout;
   transfer->requested_url = request.url;
   transfer->redirect_limit = request.redirects.max_redirects;
   transfer->allow_downgrade = request.redirects.allow_https_downgrade;
@@ -581,7 +533,6 @@ absl::StatusOr<std::unique_ptr<HttpRequestHandle>> UrlSessionHttpTransport::Core
     transfer->task = [session_ dataTaskWithRequest:native_request];
     transfers_.emplace(transfer->task.taskIdentifier, transfer);
   }
-  ScheduleConnectCheck(transfer, transfer->connect_timeout);
   [transfer->task resume];
   return std::unique_ptr<HttpRequestHandle>(
       new UrlSessionRequestHandle(shared_from_this(), std::move(transfer)));
