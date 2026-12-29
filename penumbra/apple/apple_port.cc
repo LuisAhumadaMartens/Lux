@@ -152,10 +152,27 @@ class LayerHandle {
   CFTypeRef layer_;
 };
 
+struct PlayerLease {
+  std::optional<uint32_t> video_track_id;
+  HardwarePreference hardware_preference = HardwarePreference::kAuto;
+  VideoDecodePath video_path = VideoDecodePath::kSystem;
+  CodecId video_codec = CodecId::kUnknown;
+};
+
+bool CanKeepVideoPath(const AppleCapabilityProvider& capabilities,
+                      const PlayerLease& selection, const StreamInfo& next) {
+  const VideoDecodePath next_path =
+      capabilities.SelectVideoPath(next, selection.hardware_preference);
+  return next_path != VideoDecodePath::kNone &&
+         selection.video_path == next_path &&
+         (next_path == VideoDecodePath::kSystem ||
+          selection.video_codec == next.codec);
+}
+
 class LeasedPlayer final : public Player {
  public:
-  LeasedPlayer(std::unique_ptr<Player> player, std::shared_ptr<int> lease,
-               CFTypeRef layer)
+  LeasedPlayer(std::unique_ptr<Player> player,
+               std::shared_ptr<const PlayerLease> lease, CFTypeRef layer)
       : player_(std::move(player)), lease_(std::move(lease)), layer_(layer) {}
 
   LeasedPlayer(const LeasedPlayer&) = delete;
@@ -223,7 +240,7 @@ class LeasedPlayer final : public Player {
 
  private:
   std::unique_ptr<Player> player_;
-  std::shared_ptr<int> lease_;
+  std::shared_ptr<const PlayerLease> lease_;
   LayerHandle layer_;
 };
 
@@ -267,20 +284,25 @@ class ApplePort final : public Port {
       return absl::FailedPreconditionError(
           "set a control task runner before creating a player");
     }
-    bool has_video = false;
     bool has_audio = false;
-    bool software_video = false;
+    PlayerLease selection{.video_track_id = std::nullopt,
+                          .hardware_preference = config.decoder.prefer_hardware,
+                          .video_path = VideoDecodePath::kSystem,
+                          .video_codec = CodecId::kUnknown};
     for (const StreamConfig& stream : config.streams) {
       has_audio = has_audio || stream.info.type() == StreamType::kAudio;
       if (stream.info.type() == StreamType::kVideo) {
-        has_video = true;
-        software_video = software_video ||
-                         capabilities_->SelectVideoPath(
-                             stream.info, config.decoder.prefer_hardware) ==
-                             VideoDecodePath::kSoftware;
+        selection.video_track_id = stream.info.track_id;
+        selection.video_codec = stream.info.codec;
+        if (capabilities_->SelectVideoPath(stream.info,
+                                           selection.hardware_preference) ==
+            VideoDecodePath::kSoftware) {
+          selection.video_path = VideoDecodePath::kSoftware;
+        }
       }
     }
-    auto session = options_.session_factory(has_video, has_audio);
+    auto session = options_.session_factory(
+        selection.video_track_id.has_value(), has_audio);
     if (!session.ok()) {
       return session.status();
     }
@@ -291,15 +313,25 @@ class ApplePort final : public Port {
         .control = control_runner_,
         .options = options_.player_options,
         .audio_session = LoggedAudioSessionFactory(),
-        .software_video_decoder = software_video
-                                      ? options_.software_video.factory
-                                      : SoftwareVideoDecoderFactory{}};
+        .software_video_decoder =
+            selection.video_path == VideoDecodePath::kSoftware
+                ? options_.software_video.factory
+                : SoftwareVideoDecoderFactory{},
+        .accepts_video_configuration = {}};
+    if (selection.video_track_id.has_value() &&
+        options_.software_video.factory &&
+        !options_.software_video.codecs.empty()) {
+      dependencies.accepts_video_configuration =
+          [capabilities = capabilities_, selection](const StreamInfo& next) {
+            return CanKeepVideoPath(*capabilities, selection, next);
+          };
+    }
     auto player = CreateSampleBufferPlayer(config, std::move(callbacks),
                                            std::move(dependencies));
     if (!player.ok()) {
       return player.status();
     }
-    auto lease = std::make_shared<int>(0);
+    auto lease = std::make_shared<const PlayerLease>(selection);
     lease_ = lease;
     return std::unique_ptr<Player>(std::make_unique<LeasedPlayer>(
         *std::move(player), std::move(lease), probe.Get()));
@@ -338,7 +370,24 @@ class ApplePort final : public Port {
     if (!capability.ok()) {
       return capability.status();
     }
-    return capability->supported;
+    if (!capability->supported) {
+      return false;
+    }
+    if (!options_.software_video.factory ||
+        options_.software_video.codecs.empty()) {
+      return true;
+    }
+    const auto lease = lease_.lock();
+    if (lease && lease->video_track_id == from.info.track_id) {
+      return CanKeepVideoPath(*capabilities_, *lease, to.info);
+    }
+    const PlayerLease selection{
+        .video_track_id = from.info.track_id,
+        .hardware_preference = HardwarePreference::kAuto,
+        .video_path = capabilities_->SelectVideoPath(from.info,
+                                                     HardwarePreference::kAuto),
+        .video_codec = from.info.codec};
+    return CanKeepVideoPath(*capabilities_, selection, to.info);
   }
 
   absl::StatusOr<std::vector<DecoderCandidate>> GetDecoderCandidates(
@@ -507,7 +556,7 @@ class ApplePort final : public Port {
   std::shared_ptr<AppleCapabilityProvider> capabilities_;
   std::shared_ptr<HttpByteStreamProvider> http_provider_;
   std::shared_ptr<ControlTaskRunner> control_runner_;
-  std::weak_ptr<int> lease_;
+  std::weak_ptr<const PlayerLease> lease_;
   AppleCaptionPreferences caption_preferences_;
   VideoOutput video_output_;
   std::shared_ptr<MemoryPressureObserver> memory_pressure_observer_;

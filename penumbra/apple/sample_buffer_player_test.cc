@@ -5,6 +5,8 @@
 #include <CoreFoundation/CFDictionary.h>
 #include <CoreFoundation/CFNumber.h>
 #include <CoreMedia/CMSampleBuffer.h>
+#include <CoreVideo/CVBuffer.h>
+#include <CoreVideo/CVImageBuffer.h>
 
 #include <algorithm>
 #include <chrono>
@@ -2416,6 +2418,56 @@ TEST(SampleBufferPlayerSoftwareTest, DecodedFramesReachTheRendererAsPictures) {
   ASSERT_TRUE(snapshot.ok());
   EXPECT_EQ(snapshot->frames.decoded, 3U);
   EXPECT_EQ(snapshot->frames.dropped, 0U);
+}
+
+TEST(SampleBufferPlayerSoftwareTest,
+     DelayedPicturesKeepTheAspectRatioOfTheirInputConfiguration) {
+  const SoftwareFixture fixture;
+  auto wide = std::make_shared<StreamInfo>(SoftwareStream());
+  std::get<VideoInfo>(wide->format).sample_aspect_ratio = Rational::Of(2, 1);
+  auto square = std::make_shared<StreamInfo>(SoftwareStream());
+  std::vector<EncodedSample> first = {Access(0), Access(1)};
+  first.back().config_change = wide;
+  const std::vector<EncodedSample> next = {Access(2)};
+  std::vector<EncodedSample> last = {Access(3)};
+  last.front().config_change = square;
+  ASSERT_TRUE(fixture.player->WriteSamples(fixture.ticket, kVideo, first).ok());
+  fixture.Run();
+  fixture.Grant(2);
+  ASSERT_TRUE(fixture.player->WriteSamples(fixture.ticket, kVideo, next).ok());
+  fixture.Run();
+  fixture.Grant(1);
+  ASSERT_TRUE(fixture.player->WriteSamples(fixture.ticket, kVideo, last).ok());
+  fixture.Run();
+  fixture.Grant(1);
+  ASSERT_EQ(fixture.probe->Written(), 4U);
+
+  fixture.Emit(0, 4);
+
+  const auto& enqueued = fixture.session->video.enqueued;
+  ASSERT_EQ(enqueued.size(), 4U);
+  for (size_t index = 0; index < enqueued.size(); ++index) {
+    SCOPED_TRACE(index);
+    CVImageBufferRef image =
+        CMSampleBufferGetImageBuffer(enqueued[index].get());
+    ASSERT_NE(image, nullptr);
+    const auto aspect = CoreFoundationOwned<CFTypeRef>(CVBufferCopyAttachment(
+        image, kCVImageBufferPixelAspectRatioKey, nullptr));
+    if (index == 0 || index == 3) {
+      EXPECT_EQ(aspect.get(), nullptr);
+      continue;
+    }
+    ASSERT_NE(aspect.get(), nullptr);
+    ASSERT_EQ(CFGetTypeID(aspect.get()), CFDictionaryGetTypeID());
+    const auto* const ratio = static_cast<CFDictionaryRef>(aspect.get());
+    const auto* const horizontal =
+        static_cast<CFNumberRef>(CFDictionaryGetValue(
+            ratio, kCVImageBufferPixelAspectRatioHorizontalSpacingKey));
+    ASSERT_NE(horizontal, nullptr);
+    int spacing = 0;
+    ASSERT_NE(CFNumberGetValue(horizontal, kCFNumberIntType, &spacing), 0);
+    EXPECT_EQ(spacing, 2);
+  }
 }
 
 TEST(SampleBufferPlayerSoftwareTest, TheDecoderIsFedWithinTheFrameLimit) {

@@ -11,7 +11,7 @@
 #include <deque>
 #include <functional>
 #include <iterator>
-#include <limits>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -176,17 +176,25 @@ struct WriteContext {
   CMAudioFormatDescriptionRef audio_format = nullptr;
 };
 
-absl::Status ChangeConfiguration(const Track& track, const StreamInfo& next,
-                                 WriteContext& context,
-                                 PreparedWrite& prepared) {
+absl::Status CheckConfigurationChange(
+    const Track& track, const StreamInfo& current, const StreamInfo& next,
+    const std::function<bool(const StreamInfo&)>& accepts_video) {
   if (next.type() != track.type) {
     return absl::InvalidArgumentError(
         "a configuration change cannot change the stream type");
   }
-  if (!SampleBufferPlayerChangesInPlace(context.info, next)) {
+  if (!SampleBufferPlayerChangesInPlace(current, next) ||
+      (track.type == StreamType::kVideo && accepts_video &&
+       !accepts_video(next))) {
     return absl::UnimplementedError(
-        "the track cannot change codec or audio configuration in place");
+        "the track cannot apply this configuration in place");
   }
+  return absl::OkStatus();
+}
+
+absl::Status ChangeConfiguration(const Track& track, const StreamInfo& next,
+                                 WriteContext& context,
+                                 PreparedWrite& prepared) {
   context.info = next;
   context.info.track_id = track.Id();
   if (track.type == StreamType::kVideo) {
@@ -237,7 +245,8 @@ absl::StatusOr<Staged> Convert(const Track& track, const EncodedSample& sample,
 }
 
 absl::StatusOr<PreparedWrite> PrepareWrite(
-    const Track& track, std::span<const EncodedSample> samples) {
+    const Track& track, std::span<const EncodedSample> samples,
+    const std::function<bool(const StreamInfo&)>& accepts_video) {
   PreparedWrite prepared;
   WriteContext context{.info = track.config.info,
                        .video_format = track.video_format.get(),
@@ -251,6 +260,11 @@ absl::StatusOr<PreparedWrite> PrepareWrite(
           "encrypted samples need the media key path");
     }
     if (sample.config_change != nullptr) {
+      if (absl::Status status = CheckConfigurationChange(
+              track, context.info, *sample.config_change, accepts_video);
+          !status.ok()) {
+        return status;
+      }
       if (absl::Status changed = ChangeConfiguration(
               track, *sample.config_change, context, prepared);
           !changed.ok()) {
@@ -276,20 +290,36 @@ class SoftwareRelay final : public DecoderCallbacks {
  public:
   using Sink = std::function<void(DecodedOutput)>;
 
-  SoftwareRelay(std::shared_ptr<ControlTaskRunner> control,
+  SoftwareRelay(std::shared_ptr<ControlTaskRunner> control, SeekTicket ticket,
                 Rational pixel_aspect_ratio, Sink sink)
       : control_(std::move(control)),
         sink_(std::make_shared<const Sink>(std::move(sink))),
-        pixel_aspect_ratio_(pixel_aspect_ratio) {}
+        ticket_(ticket),
+        initial_ratio_(pixel_aspect_ratio),
+        submitted_ratio_(pixel_aspect_ratio) {}
 
-  void SetPixelAspectRatio(Rational ratio) {
+  void PrepareWrite(std::span<const EncodedSample> samples) {
     const std::scoped_lock lock(mutex_);
-    pixel_aspect_ratio_ = ratio;
+    for (const EncodedSample& sample : samples) {
+      if (sample.config_change == nullptr) {
+        continue;
+      }
+      const Rational ratio = PixelAspectRatioOf(*sample.config_change);
+      if (ratio != submitted_ratio_) {
+        const absl::StatusOr<MediaTime> start = StartOf(sample);
+        assert(start.ok());
+        aspect_changes_.insert_or_assign(start->InMicroseconds(), ratio);
+        submitted_ratio_ = ratio;
+      }
+    }
   }
 
-  void DiscardBefore(MediaTime position) {
-    discard_before_.store(position.is_finite() ? position.InMicroseconds()
-                                               : kKeepEverything);
+  void Reset(SeekTicket ticket, MediaTime position) {
+    const std::scoped_lock lock(mutex_);
+    ticket_ = ticket;
+    discard_before_ = position;
+    initial_ratio_ = submitted_ratio_;
+    aspect_changes_.clear();
   }
 
   absl::Status OnDecoded(DecoderEvent event) override {
@@ -301,7 +331,8 @@ class SoftwareRelay final : public DecoderCallbacks {
     } else if (auto* error = std::get_if<PortError>(&event.detail)) {
       output.detail = std::move(*error);
     } else if (auto* frame = std::get_if<DecodedVideoFrame>(&event.detail)) {
-      if (Discarded(*frame)) {
+      const std::scoped_lock lock(mutex_);
+      if (event.ticket != ticket_ || Discarded(*frame)) {
         return absl::OkStatus();
       }
       output.detail = Wrap(*frame);
@@ -316,9 +347,6 @@ class SoftwareRelay final : public DecoderCallbacks {
   }
 
  private:
-  static constexpr int64_t kKeepEverything =
-      std::numeric_limits<int64_t>::min();
-
   static MediaTime EndOf(const DecodedVideoFrame& frame) {
     if (frame.duration.is_finite() && frame.duration > TimeDelta::Zero()) {
       return frame.presentation_time + frame.duration;
@@ -327,19 +355,22 @@ class SoftwareRelay final : public DecoderCallbacks {
   }
 
   [[nodiscard]] bool Discarded(const DecodedVideoFrame& frame) const {
-    const int64_t before = discard_before_.load();
-    if (before == kKeepEverything || !frame.presentation_time.is_finite()) {
-      return false;
-    }
-    return frame.presentation_time.InMicroseconds() < before &&
-           EndOf(frame).InMicroseconds() <= before;
+    return discard_before_.is_finite() && frame.presentation_time.is_finite() &&
+           frame.presentation_time < discard_before_ &&
+           EndOf(frame) <= discard_before_;
   }
 
   std::variant<NeedsData, Staged, StateChanged, PortError> Wrap(
       const DecodedVideoFrame& frame) {
-    const std::scoped_lock lock(mutex_);
-    absl::StatusOr<SampleBuffer> buffer =
-        samples_.Create(frame, pixel_aspect_ratio_);
+    Rational ratio = initial_ratio_;
+    if (frame.presentation_time.is_finite()) {
+      const auto change =
+          aspect_changes_.upper_bound(frame.presentation_time.InMicroseconds());
+      if (change != aspect_changes_.begin()) {
+        ratio = std::prev(change)->second;
+      }
+    }
+    absl::StatusOr<SampleBuffer> buffer = samples_.Create(frame, ratio);
     if (!buffer.ok()) {
       return PortError{
           .status = buffer.status(),
@@ -355,10 +386,13 @@ class SoftwareRelay final : public DecoderCallbacks {
 
   std::shared_ptr<ControlTaskRunner> control_;
   std::shared_ptr<const Sink> sink_;
-  std::atomic<int64_t> discard_before_ = kKeepEverything;
   std::mutex mutex_;
   DecodedVideoSampleFactory samples_;
-  Rational pixel_aspect_ratio_;
+  SeekTicket ticket_;
+  MediaTime discard_before_ = MediaTime::Unknown();
+  Rational initial_ratio_;
+  Rational submitted_ratio_;
+  std::map<int64_t, Rational> aspect_changes_;
 };
 
 StreamOutputLevel LevelOf(Track& track, MediaTime now) {
@@ -386,6 +420,7 @@ class Core final : public std::enable_shared_from_this<Core> {
         session_(std::move(dependencies.session)),
         control_(std::move(dependencies.control)),
         options_(dependencies.options),
+        accepts_video_(std::move(dependencies.accepts_video_configuration)),
         tracks_(std::move(tracks)),
         controller_(std::move(controller)),
         preserves_pitch_(preserves_pitch),
@@ -404,7 +439,7 @@ class Core final : public std::enable_shared_from_this<Core> {
         continue;
       }
       relay_ = std::make_shared<SoftwareRelay>(
-          control_, PixelAspectRatioOf(track.config.info),
+          control_, ticket_, PixelAspectRatioOf(track.config.info),
           [weak = weak_from_this()](DecodedOutput output) {
             if (auto core = weak.lock()) {
               core->OnDecoded(std::move(output));
@@ -473,7 +508,8 @@ class Core final : public std::enable_shared_from_this<Core> {
       PostUpdate();
       return absl::OkStatus();
     }
-    absl::StatusOr<PreparedWrite> prepared = PrepareWrite(*track, samples);
+    absl::StatusOr<PreparedWrite> prepared =
+        PrepareWrite(*track, samples, accepts_video_);
     if (!prepared.ok()) {
       return prepared.status();
     }
@@ -760,7 +796,7 @@ class Core final : public std::enable_shared_from_this<Core> {
         track.software->decoder_grant = 0;
         track.software->end_sent = false;
         track.software->ended = false;
-        relay_->DiscardBefore(position);
+        relay_->Reset(ticket, position);
         restarted = track.software->decoder->Flush(ticket);
       }
     }
@@ -806,13 +842,10 @@ class Core final : public std::enable_shared_from_this<Core> {
             "encrypted samples need the media key path");
       }
       if (sample.config_change != nullptr) {
-        if (sample.config_change->type() != track.type) {
-          return absl::InvalidArgumentError(
-              "a configuration change cannot change the stream type");
-        }
-        if (!SampleBufferPlayerChangesInPlace(info, *sample.config_change)) {
-          return absl::UnimplementedError(
-              "the track cannot change codec or audio configuration in place");
+        if (const absl::Status status = CheckConfigurationChange(
+                track, info, *sample.config_change, accepts_video_);
+            !status.ok()) {
+          return status;
         }
         info = *sample.config_change;
         info.track_id = track.Id();
@@ -834,7 +867,6 @@ class Core final : public std::enable_shared_from_this<Core> {
     track.software->input_horizon = horizon;
     if (changed) {
       track.config.info = std::move(info);
-      relay_->SetPixelAspectRatio(PixelAspectRatioOf(track.config.info));
     }
     track.software->pending.insert(track.software->pending.end(),
                                    samples.begin(), samples.end());
@@ -870,6 +902,7 @@ class Core final : public std::enable_shared_from_this<Core> {
           std::make_move_iterator(last));
       software.pending.erase(software.pending.begin(), last);
       software.decoder_grant = 0;
+      relay_->PrepareWrite(batch);
       status = software.decoder->WriteSamples(ticket_, batch);
     }
     if (!status.ok()) {
@@ -1249,6 +1282,7 @@ class Core final : public std::enable_shared_from_this<Core> {
   std::unique_ptr<SampleBufferSession> session_;
   std::shared_ptr<ControlTaskRunner> control_;
   SampleBufferPlayerOptions options_;
+  std::function<bool(const StreamInfo&)> accepts_video_;
   std::vector<Track> tracks_;
   PresentationController controller_;
   std::unique_ptr<SampleBufferVideoFeed> feed_;

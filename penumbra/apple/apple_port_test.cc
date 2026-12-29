@@ -39,6 +39,8 @@
 #include "penumbra/interface/player.h"
 #include "penumbra/interface/port.h"
 #include "penumbra/interface/port_types.h"
+#include "penumbra/interface/rational.h"
+#include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/interface/task_runner.h"
 #include "penumbra/interface/url_player.h"
@@ -451,15 +453,15 @@ TEST(ApplePortTest, StopsObservingOutputChangesWithThePort) {
   harness.changed();
 }
 
-bool ChangesInPlace(Harness& harness, const StreamConfig& from,
+bool ChangesInPlace(const Port& port, const StreamConfig& from,
                     const StreamConfig& to) {
-  const auto change = harness.port->CanChangeType(from, to);
+  const auto change = port.CanChangeType(from, to);
   EXPECT_TRUE(change.ok()) << change.status();
   return change.ok() && *change;
 }
 
 TEST(ApplePortTest, ChangesPunchOutVideoBetweenH264AndHevcInPlace) {
-  Harness harness;
+  const Harness harness;
   const StreamConfig h264{
       .info = LoadStream("h264_high_bframes.mp4", StreamType::kVideo, kVideo),
       .encryption_scheme = std::nullopt,
@@ -468,18 +470,18 @@ TEST(ApplePortTest, ChangesPunchOutVideoBetweenH264AndHevcInPlace) {
       .info = LoadStream("hevc_main_bframes.mp4", StreamType::kVideo, kVideo),
       .encryption_scheme = std::nullopt,
       .output_mode = OutputMode::kPunchOut};
-  EXPECT_TRUE(ChangesInPlace(harness, h264, h264));
-  EXPECT_TRUE(ChangesInPlace(harness, h264, hevc));
-  EXPECT_TRUE(ChangesInPlace(harness, hevc, h264));
+  EXPECT_TRUE(ChangesInPlace(*harness.port, h264, h264));
+  EXPECT_TRUE(ChangesInPlace(*harness.port, h264, hevc));
+  EXPECT_TRUE(ChangesInPlace(*harness.port, hevc, h264));
   StreamConfig unrecorded = hevc;
   unrecorded.info.codec_config = {};
   StreamConfig encrypted = hevc;
   encrypted.encryption_scheme = EncryptionScheme::kCbcs;
   StreamConfig other = hevc;
   other.info.codec = CodecId::kAv1;
-  EXPECT_FALSE(ChangesInPlace(harness, h264, unrecorded));
-  EXPECT_FALSE(ChangesInPlace(harness, h264, encrypted));
-  EXPECT_FALSE(ChangesInPlace(harness, h264, other));
+  EXPECT_FALSE(ChangesInPlace(*harness.port, h264, unrecorded));
+  EXPECT_FALSE(ChangesInPlace(*harness.port, h264, encrypted));
+  EXPECT_FALSE(ChangesInPlace(*harness.port, h264, other));
 }
 
 TEST(ApplePortTest, ChangesTheTypeOfAudioLikeTheCapabilityProvider) {
@@ -775,13 +777,16 @@ class SelectableProbe final : public PlatformProbe {
   }
   [[nodiscard]] DecodeSessionKind ProbeDecodeSession(
       const StreamInfo& stream) const override {
-    static_cast<void>(stream);
+    if (stream.codec == CodecId::kHevc && !hevc_available) {
+      return DecodeSessionKind::kNone;
+    }
     return DecodeSessionKind::kUnknown;
   }
   [[nodiscard]] int32_t MaximumOutputChannels() const override { return 2; }
   [[nodiscard]] bool EligibleForHdrPlayback() const override { return false; }
 
   bool av1_hardware = false;
+  bool hevc_available = true;
 };
 
 class IdleDecoder final : public Decoder {
@@ -804,13 +809,13 @@ class IdleDecoder final : public Decoder {
 };
 
 struct SoftwareHarness {
-  explicit SoftwareHarness(bool bundled = true) {
+  explicit SoftwareHarness(std::optional<CodecId> bundled = CodecId::kAv1) {
     ApplePortOptions options;
     options.probe = probe;
     options.transport = std::make_shared<FakeTransport>();
-    if (bundled) {
+    if (bundled.has_value()) {
       options.software_video = {
-          .codecs = {CodecId::kAv1},
+          .codecs = {*bundled},
           .factory = [this](const StreamConfig& config, SeekTicket ticket,
                             const std::shared_ptr<DecoderCallbacks>& callbacks)
               -> absl::StatusOr<std::unique_ptr<Decoder>> {
@@ -865,7 +870,7 @@ TEST(ApplePortSoftwareVideoTest, AnswersForTheBundledDecoder) {
   EXPECT_EQ(answer->preferred_output_mode, OutputMode::kPunchOut);
   EXPECT_FALSE(answer->output_modes.texture);
   EXPECT_TRUE(answer->output_modes.punch_out);
-  const SoftwareHarness plain(false);
+  const SoftwareHarness plain(std::nullopt);
   const auto refused = plain.port->QueryDecoding(request);
   ASSERT_TRUE(refused.ok());
   EXPECT_FALSE(refused->supported);
@@ -878,6 +883,85 @@ TEST(ApplePortSoftwareVideoTest, DecodesWhatTheSystemCannot) {
   ASSERT_TRUE(
       harness.Creates(SoftwareHarness::Config("h264_high_bframes.mp4")));
   EXPECT_THAT(harness.decoded, ElementsAre(CodecId::kAv1));
+}
+
+TEST(ApplePortSoftwareVideoTest, RefusesInPlaceChangesAcrossDecoderPaths) {
+  SoftwareHarness harness(CodecId::kHevc);
+  harness.probe->hevc_available = false;
+  const PlayerConfig h264 = SoftwareHarness::Config("h264_high_bframes.mp4");
+  const PlayerConfig hevc = SoftwareHarness::Config("hevc_main_bframes.mp4");
+  const StreamConfig& from = h264.streams.front();
+  const StreamConfig& to = hevc.streams.front();
+  EXPECT_FALSE(ChangesInPlace(*harness.port, from, to));
+  EXPECT_FALSE(ChangesInPlace(*harness.port, to, from));
+  {
+    const auto player = harness.port->CreatePlayer(h264, harness.recorder);
+    ASSERT_TRUE(player.ok()) << player.status();
+    EXPECT_THAT(harness.decoded, IsEmpty());
+    EXPECT_FALSE(ChangesInPlace(*harness.port, from, to));
+  }
+  {
+    const auto player = harness.port->CreatePlayer(hevc, harness.recorder);
+    ASSERT_TRUE(player.ok()) << player.status();
+    EXPECT_THAT(harness.decoded, ElementsAre(CodecId::kHevc));
+    EXPECT_FALSE(ChangesInPlace(*harness.port, to, from));
+    EXPECT_TRUE(ChangesInPlace(*harness.port, to, to));
+    harness.probe->hevc_available = true;
+    EXPECT_FALSE(ChangesInPlace(*harness.port, to, from));
+  }
+}
+
+TEST(ApplePortSoftwareVideoTest, UsesTheLivePlayersHardwarePreference) {
+  SoftwareHarness harness(CodecId::kHevc);
+  const PlayerConfig h264 = SoftwareHarness::Config("h264_high_bframes.mp4");
+  PlayerConfig hevc = SoftwareHarness::Config("hevc_main_bframes.mp4");
+  hevc.decoder.prefer_hardware = HardwarePreference::kNever;
+  const StreamConfig& from = hevc.streams.front();
+  const StreamConfig& to = h264.streams.front();
+  EXPECT_TRUE(ChangesInPlace(*harness.port, from, to));
+  {
+    const auto player = harness.port->CreatePlayer(hevc, harness.recorder);
+    ASSERT_TRUE(player.ok()) << player.status();
+    EXPECT_THAT(harness.decoded, ElementsAre(CodecId::kHevc));
+    EXPECT_FALSE(ChangesInPlace(*harness.port, from, to));
+    EXPECT_TRUE(ChangesInPlace(*harness.port, from, from));
+  }
+  EXPECT_TRUE(ChangesInPlace(*harness.port, from, to));
+}
+
+void ExpectRefusedCrossPathWrite(const SoftwareHarness& harness,
+                                 const PlayerConfig& source,
+                                 const PlayerConfig& target) {
+  const auto player = harness.port->CreatePlayer(source, harness.recorder);
+  ASSERT_TRUE(player.ok()) << player.status();
+  ASSERT_TRUE((*player)->SetPlaybackRate(1.0).ok());
+  EncodedSample sample;
+  sample.track_id = kVideo;
+  sample.config_change =
+      std::make_shared<const StreamInfo>(target.streams.front().info);
+  sample.data = sample.config_change->codec == CodecId::kHevc
+                    ? SharedBytes::Adopt({0, 0, 0, 2, 0x26, 0x01})
+                    : SharedBytes::Adopt({0, 0, 0, 1, 0x65});
+  sample.pts = {.value = 0, .time_base = Rational::Of(1, 30)};
+  sample.dts = sample.pts;
+  sample.duration = {.value = 1, .time_base = Rational::Of(1, 30)};
+  sample.key_frame = true;
+  EXPECT_EQ((*player)
+                ->WriteSamples(source.initial_ticket, kVideo,
+                               std::span<const EncodedSample>(&sample, 1))
+                .code(),
+            absl::StatusCode::kUnimplemented);
+  EXPECT_TRUE((*player)->EndOfStream(source.initial_ticket, kVideo).ok());
+}
+
+TEST(ApplePortSoftwareVideoTest,
+     RefusesCrossPathWritesWithoutConsumingTheGrant) {
+  const SoftwareHarness harness(CodecId::kHevc);
+  harness.probe->hevc_available = false;
+  const PlayerConfig h264 = SoftwareHarness::Config("h264_high_bframes.mp4");
+  const PlayerConfig hevc = SoftwareHarness::Config("hevc_main_bframes.mp4");
+  ExpectRefusedCrossPathWrite(harness, h264, hevc);
+  ExpectRefusedCrossPathWrite(harness, hevc, h264);
 }
 
 TEST(ApplePortSoftwareVideoTest, LeavesAStreamTheSystemDecodesToTheSystem) {

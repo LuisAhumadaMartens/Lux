@@ -39,6 +39,7 @@ struct SampleBufferPlayerDependencies {
   SampleBufferPlayerOptions options;
   AudioSessionFactory audio_session;
   SoftwareVideoDecoderFactory software_video_decoder;
+  std::function<bool(const StreamInfo&)> accepts_video_configuration = nullptr;
 };
 
 [[nodiscard]] bool SampleBufferPlayerChangesInPlace(const StreamInfo& from,
