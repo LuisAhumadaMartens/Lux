@@ -11,6 +11,7 @@
 #include <iterator>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -1193,8 +1194,8 @@ TEST(ShowExistingFrameTest, KeepsTheConfigurationForEveryPictureInAPacket) {
     SCOPED_TRACE(threads);
     const DecodeOutput output = DecodeDisplayCase(test, threads);
     ASSERT_GE(output.video.size(), 3U);
-    EXPECT_EQ(output.video[1].duration, *duration);
-    EXPECT_EQ(output.video[2].duration, *duration);
+    EXPECT_EQ(std::optional(output.video[1].duration), duration);
+    EXPECT_EQ(std::optional(output.video[2].duration), duration);
   }
 }
 
