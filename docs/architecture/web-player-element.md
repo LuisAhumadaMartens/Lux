@@ -239,7 +239,9 @@ picture ([ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-an
   from the fill colour over 200 ms. A paused picture is not sampled again.
 - On the native and MSE paths the source is the `<video>` element. On the WebCodecs path it is each decoded frame,
   which the canvas presenter announces with a `luxframedrawn` event, and the presenter leaves the area around the
-  picture transparent while the copy shows.
+  picture transparent while the copy shows. The event carries the frame, its display size as decoded and its
+  clockwise [rotation](port-contract.md#video-rotation). For a quarter turn the fill measures the upright picture and
+  turns the frame as it draws the working image, so the copy lies the same way round as the picture.
 - The pass is skipped when the picture covers the box.
 - The `ui.video.fill.filter` stack is applied in the working image: first a `blur` with `radius_percent`, then every
   other operation in list order in one final pass, with the rules of the
