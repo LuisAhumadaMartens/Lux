@@ -207,7 +207,7 @@ origin delays the end of that HTTP response by four seconds after writing the me
 the chunk boundaries and decode times from the MP4 boxes. It uses the source frame stamps to find each
 chunk's first frame at the headless desktop sink. Every first frame must arrive after the origin sends
 its chunk and before the HTTP response ends. The Live origins artefact contains `chunks.json` with the
-segment name, byte ranges, media times and monotonic delivery, presentation and completion times.
+segment name, byte ranges, media times, and monotonic delivery, presentation, and completion times.
 
 The producer draws a frame ID in the existing complementary luma grid and records the host monotonic time
 immediately before sending the frame to FFmpeg. FFmpeg publishes a sliding HLS transport-stream playlist,

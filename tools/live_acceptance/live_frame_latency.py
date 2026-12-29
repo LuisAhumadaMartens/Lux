@@ -253,17 +253,17 @@ class LowLatencyDashHandler(MediaHandler):
         with source:
             in_progress = path.name != name
             delivery = {"segment": name, "in_progress": in_progress}
-            self.deliveries.append(delivery)
-            self.send_response(200)
-            self.send_header("Content-Type", "video/iso.segment")
-            self.send_header("Transfer-Encoding", "chunked")
-            self.end_headers()
-            pieces = growing_file(source, path, self.stop) if in_progress else [source.read()]
             recorder = None
             if self.measure_chunks and name == LL_DASH_MEASURED_SEGMENT:
                 delivery["chunks"] = []
                 recorder = ChunkRecorder(delivery["chunks"])
+            self.deliveries.append(delivery)
             try:
+                self.send_response(200)
+                self.send_header("Content-Type", "video/iso.segment")
+                self.send_header("Transfer-Encoding", "chunked")
+                self.end_headers()
+                pieces = growing_file(source, path, self.stop) if in_progress else [source.read()]
                 for piece in pieces:
                     sent_ns = clock_ns() if recorder else None
                     self.wfile.write(f"{len(piece):x}\r\n".encode() + piece + b"\r\n")
