@@ -124,6 +124,14 @@ as the widest digit, and the readout reserves the width of its longest text, so 
 The readout sits on the theme's button background, which the contract checks for contrast, because nothing checks
 text against a scrim.
 
+### Loading and buffering animation
+
+When the engine publishes a loading or buffering loop, SwiftUI draws the theme's spinner icon and uses Core
+Animation for whole-icon opacity, translation, and centred rotation and scale. The layer uses the resolved keyframe
+offsets and timing curves, including sampled spring segments. It preserves the pass duration, delay, and alternating
+direction. The engine selects the reduced variant and signals when to show the still icon, including under playback
+pressure. Loading and buffering announcements follow the playback state.
+
 ### Fonts
 
 The theme's `typography.font_family.ui` list is read in order. `inherit` is the font the host names with
@@ -321,7 +329,7 @@ Video layers do not appear in an offscreen snapshot, so the fit test reads the l
 
 ## Not yet built
 
-- Theme animations, bundled theme fonts, and glass effects.
+- Theme transitions, animated icon parts and paints, bundled theme fonts, and glass effects.
 - The resting, hover and proximity looks of the progress track, chapters, thumbnails, and the idle track.
 - Choosing the fullscreen orientation from the video's aspect ratio, which the C ABI does not report.
 - Bitmap cues, the viewer's caption font and caption mirroring for Picture in Picture.

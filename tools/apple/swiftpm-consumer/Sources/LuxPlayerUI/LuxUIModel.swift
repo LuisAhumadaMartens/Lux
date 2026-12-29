@@ -134,7 +134,15 @@ public final class LuxUIModel {
                 updated.progress = (try? decoder.decode(LuxUIProgress.self, from: data)) ?? updated.progress
             case .size:
                 updated.size = (try? decoder.decode(LuxUISize.self, from: data)) ?? updated.size
-            case .themePalette, .themeAnimations, .themeFonts, .animation:
+            case .animation:
+                if let playback = try? decoder.decode(LuxUIAnimationPlayback.self, from: data) {
+                    updated.animationPlayback = playback
+                }
+            case .themeAnimations:
+                if let definitions = try? decoder.decode(LuxUIAnimationDefinitions.self, from: data) {
+                    updated.animationDefinitions = definitions.animations
+                }
+            case .themePalette, .themeFonts:
                 break
             }
         }

@@ -86,9 +86,7 @@ public struct LuxPlayerControls: View {
                 }
             }
             if modes.spinner {
-                ProgressView()
-                    .progressViewStyle(.circular)
-                    .tint(theme.mediaForeground)
+                spinner(theme: theme)
                     .luxCaptionObstacle()
                     .accessibilityIdentifier("lux.spinner")
                     .allowsHitTesting(false)
@@ -124,6 +122,26 @@ public struct LuxPlayerControls: View {
             if modes.chromeVisible, model.viewModel.focus.target == nil {
                 model.send(.focusChrome)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func spinner(theme: LuxUITheme) -> some View {
+        let playback = model.viewModel.animationPlayback
+        if let loop = playback.spinner, let resolved = theme.resolved, let drawing = resolved.icons["spinner"] {
+            LuxUIAnimatedSpinner(
+                drawing: LuxUIThemeDrawingView(
+                    drawing: drawing, currentColor: theme.mediaForeground.cgColor ?? CGColor(gray: 1, alpha: 1),
+                    tokens: resolved),
+                animation: playback.spinnerDefinition(
+                    in: model.viewModel.animationDefinitions, reduceMotion: reduceMotion),
+                side: theme.targetMinimum)
+            .frame(width: theme.targetMinimum, height: theme.targetMinimum)
+            .id(loop.slot)
+        } else {
+            ProgressView()
+                .progressViewStyle(.circular)
+                .tint(theme.mediaForeground)
         }
     }
 
