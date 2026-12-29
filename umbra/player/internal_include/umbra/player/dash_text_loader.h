@@ -49,6 +49,7 @@ class DashTextLoader final
   void Update(const std::vector<DashTextSource>& sources,
               std::string_view manifest_url, bool live);
   void Stop();
+  void SetMediaLoading(bool enabled);
 
  private:
   struct Request {
@@ -90,6 +91,7 @@ class DashTextLoader final
   bool live_ = false;
   bool pumping_ = false;
   bool stopped_ = false;
+  bool media_loading_ = true;
 };
 
 }
