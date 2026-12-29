@@ -936,6 +936,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertLess(names.index("Publish WASM size report"), names.index(conformance))
         sdk_steps = (
             "Install the locked TypeScript compiler",
+            "Check the typed SDK declarations",
             "Pack and test the installed web SDK",
             "Upload the tested web SDK tarball",
             conformance,
@@ -943,6 +944,10 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(list(map(names.index, sdk_steps)), sorted(map(names.index, sdk_steps)))
         for name in sdk_steps[:-1]:
             self.assertNotIn("if", steps[name])
+        type_check = "Check the typed SDK declarations"
+        self.assertLess(names.index(type_check), names.index("Build current WASM release bundles"))
+        self.assertEqual(steps[type_check]["working-directory"], "src/tools/web/types")
+        self.assertEqual(steps[type_check]["run"], "node --test check.test.mjs")
         pack = steps["Pack and test the installed web SDK"]["run"]
         size_check = 'python3 tools/perf/budgets.py check-artifact-size size-web-npm-tarball "$tarball"'
         self.assertIn(size_check, pack)

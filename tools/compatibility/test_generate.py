@@ -152,6 +152,43 @@ class WebEvidenceTest(unittest.TestCase):
         self.write(report)
         self.assertEqual(generate.load_web_evidence(self.directory), {})
 
+    def test_links_stamped_results_with_observed_paths_and_unsupported_codecs(self):
+        report = self.report()
+        report.update(browser="safari-iphone-simulator", platform="ios-simulator", version="26.4")
+        outcomes = [
+            ("passed", "webcodecs", []),
+            ("unsupported", None, ["av01.0.00M.08"]),
+            ("failed", "webcodecs", []),
+            ("passed", "mse", []),
+        ]
+        for (source, (label, _)), (status, output, codecs) in zip(
+                generate.STAMPED_WEB_FIXTURES.items(), outcomes, strict=True):
+            report["fixtures"].append({"source": source, "format": label, "status": status,
+                                       "outputPath": output, "unsupportedCodecs": codecs})
+        self.write(report)
+        links = generate.load_web_evidence(self.directory)["Progressive WebM / MKV"]
+        self.assertEqual(len(links), 5)
+        for outcome in ("WebCodecs", "unsupported (av01.0.00M.08)", "WebCodecs failed", "MSE"):
+            with self.subTest(outcome=outcome):
+                self.assertTrue(any(f"Safari on the iPhone simulator 26.4, {outcome}]" in link for link in links))
+
+    def test_rejects_stamped_results_without_matching_capability_details(self):
+        source, (label, _) = next(iter(generate.STAMPED_WEB_FIXTURES.items()))
+        for status, output, codecs in (
+                ("passed", None, []),
+                ("passed", "unknown", []),
+                ("unsupported", None, []),
+                ("unsupported", None, ["av01.0.00M.08"]),
+                ("unsupported", "mse", ["opus"]),
+                ("passed", "mse", ["opus"])):
+            with self.subTest(status=status, output=output, codecs=codecs):
+                report = self.report()
+                report["fixtures"].append({"source": source, "format": label, "status": status,
+                                           "outputPath": output, "unsupportedCodecs": codecs})
+                self.write(report)
+                with self.assertRaisesRegex(generate.MatrixError, "invalid output path or unsupported codecs"):
+                    generate.load_web_evidence(self.directory)
+
     def test_rejects_multiple_reports_for_one_configuration(self):
         self.write(self.report())
         self.write(self.report(), "old-webkit.json")
