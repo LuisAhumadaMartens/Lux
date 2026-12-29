@@ -6,6 +6,7 @@
 #include <functional>
 #include <memory>
 #include <string_view>
+#include <vector>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
@@ -30,8 +31,14 @@ using ApplePortLog = std::function<void(LogLevel, std::string_view)>;
 using OutputChangeObserverFactory =
     std::function<std::shared_ptr<void>(std::function<void()> changed)>;
 
+struct SoftwareVideoDecoding {
+  std::vector<CodecId> codecs;
+  SoftwareVideoDecoderFactory factory;
+};
+
 struct ApplePortOptions {
   SampleBufferSessionFactory session_factory;
+  SoftwareVideoDecoding software_video;
   AudioSessionFactory audio_session_factory;
   std::shared_ptr<HttpTransport> transport;
   std::shared_ptr<const PlatformProbe> probe;
