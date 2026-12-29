@@ -38,6 +38,12 @@ For DASH presentation evidence, use an `ffprobe` with the DASH demuxer when conf
 
 `--display-size <width>x<height>` gives a headless run a display of that many pixels, so that the player reports it as the video area in `PlaybackSnapshot::output` and rendition selection is capped as it would be in a window of that size ([adaptation limits](../architecture/adaptation-limits.md)). Both values must be positive integers, and the option requires `--headless`. Without it a headless run reports an unknown display and selection is not capped by display size. A windowed run reports its own drawable size.
 
+`--wall-clock-offset-ms <n>` sets the clock that live DASH playback reads `n` milliseconds ahead of the host
+clock, or behind it for a negative value, within one day either way. The host clock is unchanged. It exists for
+conformance runs of clients whose clocks are wrong, requires `--headless`, and works only in the
+`lux-cli-capture` binary of builds with tests; `lux-cli` rejects it. An MPD with `UTCTiming` corrects the
+difference.
+
 `--ca-bundle <path>` selects a PEM CA bundle for this player's HTTPS requests, replacing the default trust bundle. On macOS it bypasses SecTrust and the Keychain trust store. Certificate chain and hostname verification remain enabled. This creation-time transport option is not a runtime setting and has no effect on file or HTTP sources.
 
 The HTTPS integration test generates a short-lived localhost-only certificate with the `openssl` command, checks that
