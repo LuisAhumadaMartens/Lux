@@ -1646,7 +1646,8 @@ jobs:
           else
             ctest --preset release -LE "$LUX_CTEST_EXCLUDE" --output-junit "$RUNNER_TEMP/reports/junit/release.xml"
           fi
-      - name: Check playback evidence
+      - name: Prepare scheduled playback checks
+        id: playback-setup
         if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && matrix.id != 'linux-clang'
         env:
           LUX_ASSET_OFFLINE: "1"
@@ -1657,6 +1658,11 @@ jobs:
             brew install ffmpeg
           fi
           cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON
+      - name: Check playback evidence
+        if: ${{ !cancelled() && steps.playback-setup.outcome == 'success' }}
+        env:
+          LUX_ASSET_OFFLINE: "1"
+        run: |
           ctest --preset debug --no-tests=error \
             -R '^conformance\.(evidence\.|desktop_playback\.(frame-numbered-h264-mp4|stamped-h264-aac-ts|stamped-vp9-opus-webm)\.(file|http|https)$)' \
             --output-junit "$RUNNER_TEMP/reports/junit/evidence.xml"
@@ -1672,7 +1678,7 @@ jobs:
               conformance.evidence.stamped-audio-languages-dash.select_audio
           fi
       - name: Play FFmpeg multicast MPEG-TS
-        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && matrix.id != 'linux-clang'
+        if: ${{ !cancelled() && steps.playback-setup.outcome == 'success' }}
         env:
           LUX_RUN_FFMPEG_MULTICAST: "1"
         run: |
@@ -1686,13 +1692,11 @@ jobs:
           python3 tools/ci/check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/ffmpeg-multicast.xml" \
             lux_cli_udp_ffmpeg_multicast
       - name: Play full DASH VOD and live period vectors
-        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && matrix.id == 'linux-gcc'
+        if: ${{ !cancelled() && steps.playback-setup.outcome == 'success' && matrix.id == 'linux-gcc' }}
         env:
           LUX_ASSET_OFFLINE: "1"
           LUX_RUN_REMOTE_DASH_PLAYBACK: "1"
         run: |
-          sudo apt-get install -y --no-install-recommends ffmpeg
-          cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON
           vod='^conformance\.dash_playback\.dashif-testvector-(segmentbase|segmenttemplate-number|segmenttimeline|multi-period)$'
           status=0
           xvfb-run -a ctest --preset debug -R "$vod" --parallel 4 --no-tests=error \
