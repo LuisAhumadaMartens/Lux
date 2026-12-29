@@ -418,6 +418,7 @@ set(_http_fault_scenarios
   hls-playlist-stalled
   hls-segment-404
   hls-segment-410
+  hls-segment-425
   hls-segment-429-long-retry-after
   hls-segment-429-retry-after
   hls-segment-500

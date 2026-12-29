@@ -2755,6 +2755,33 @@ TEST(SegmentFetcherTest, HttpErrorStopsTheStreamUntilRetry) {
               ElementsAre(0, 1, 2, 3, 4));
 }
 
+TEST(SegmentFetcherTest, TooEarlyIsTransientForAMediaSegment) {
+  Fixture fixture;
+  penumbra::test::HttpScript failing = BodyScript();
+  failing.status = 425;
+  ASSERT_TRUE(fixture.transport->SetScript(failing).ok());
+  fixture.Create();
+  fixture.Select(
+      StreamKind::kVideo,
+      MakeTrack("v1", StreamKind::kVideo, MakeIndex(IndexOptions().NoInit())));
+  fixture.Settle();
+  ASSERT_THAT(fixture.sink->events, SizeIs(1));
+  EXPECT_EQ(fixture.sink->events[0].code, absl::StatusCode::kUnavailable);
+}
+
+TEST(SegmentFetcherTest, TooEarlyIsNotTransientForAnInitSegment) {
+  Fixture fixture;
+  penumbra::test::HttpScript failing = BodyScript();
+  failing.status = 425;
+  ASSERT_TRUE(fixture.transport->SetScript(failing).ok());
+  fixture.Create();
+  fixture.Select(StreamKind::kVideo, MakeTrack("v1", StreamKind::kVideo,
+                                               MakeIndex(IndexOptions())));
+  fixture.Settle();
+  ASSERT_THAT(fixture.sink->events, SizeIs(1));
+  EXPECT_EQ(fixture.sink->events[0].code, absl::StatusCode::kInvalidArgument);
+}
+
 TEST(SegmentFetcherTest, TransportErrorFailsOnlyThatStream) {
   Fixture fixture;
   penumbra::test::HttpScript failing = BodyScript();
