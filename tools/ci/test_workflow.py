@@ -384,15 +384,34 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("matrix.rate", upload["with"]["name"])
         self.assertIn("${{ runner.temp }}/av-sync/rate", upload["with"]["path"].splitlines())
 
-    def test_evidence_playback_is_schedule_and_dispatch_only(self):
+    def test_scheduled_playback_checks_run_independently_after_setup(self):
         steps = self.workflow["jobs"]["build"]["steps"]
-        evidence = next(step for step in steps if step["name"] == "Check playback evidence")
+        names = [step.get("name") for step in steps]
+        setup_index = names.index("Prepare scheduled playback checks")
+        setup = steps[setup_index]
+        self.assertEqual(setup["id"], "playback-setup")
         self.assertEqual(
-            evidence["if"],
+            setup["if"],
             "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')"
             " && matrix.id != 'linux-clang'")
+        self.assertIn("cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON", setup["run"])
+        self.assertIn("sudo apt-get install -y --no-install-recommends ffmpeg", setup["run"])
+        self.assertIn("brew install ffmpeg", setup["run"])
+        condition = "!cancelled() && steps.playback-setup.outcome == 'success'"
+        for name, matrix_condition in (
+                ("Check playback evidence", ""),
+                ("Play FFmpeg multicast MPEG-TS", ""),
+                ("Play full DASH VOD and live period vectors", " && matrix.id == 'linux-gcc'")):
+            with self.subTest(step=name):
+                index = names.index(name)
+                self.assertLess(setup_index, index)
+                self.assertEqual(steps[index]["if"], f"${{{{ {condition}{matrix_condition} }}}}")
+                self.assertFalse(steps[index].get("continue-on-error", False))
+
+    def test_evidence_playback_checks_required_results(self):
+        steps = self.workflow["jobs"]["build"]["steps"]
+        evidence = next(step for step in steps if step["name"] == "Check playback evidence")
         self.assertEqual(evidence["env"]["LUX_ASSET_OFFLINE"], "1")
-        self.assertIn("cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON", evidence["run"])
         commands = evidence["run"].replace("\\\n", " ")
         ctest = next(
             shlex.split(line) for line in commands.splitlines()
@@ -440,20 +459,16 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(upload["with"]["path"], "src/build/debug/test/conformance/evidence-runs/")
         self.assertEqual(upload["with"]["if-no-files-found"], "error")
 
-    def test_ffmpeg_multicast_playback_must_run_where_ffmpeg_is_installed(self):
+    def test_ffmpeg_multicast_playback_sets_the_route_and_checks_results(self):
         steps = self.workflow["jobs"]["build"]["steps"]
-        names = [step.get("name") for step in steps]
-        installed = names.index("Check playback evidence")
-        played = names.index("Play FFmpeg multicast MPEG-TS")
-        self.assertLess(installed, played)
-        self.assertEqual(steps[played]["if"], steps[installed]["if"])
-        self.assertEqual(steps[played]["env"]["LUX_RUN_FFMPEG_MULTICAST"], "1")
-        self.assertIn("sudo ip route add 239.255.42.0/24 dev lo src 127.0.0.1\n", steps[played]["run"])
-        self.assertIn("sudo route -n add -net 239.255.42.0/24 -interface lo0\n", steps[played]["run"])
+        playback = next(step for step in steps if step["name"] == "Play FFmpeg multicast MPEG-TS")
+        self.assertEqual(playback["env"]["LUX_RUN_FFMPEG_MULTICAST"], "1")
+        self.assertIn("sudo ip route add 239.255.42.0/24 dev lo src 127.0.0.1\n", playback["run"])
+        self.assertIn("sudo route -n add -net 239.255.42.0/24 -interface lo0\n", playback["run"])
         self.assertIn(r"ctest --preset debug -R '^lux_cli_udp_ffmpeg_multicast$' --no-tests=error",
-                      steps[played]["run"])
+                      playback["run"])
         self.assertIn('check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/ffmpeg-multicast.xml"',
-                      steps[played]["run"])
+                      playback["run"])
 
     def test_only_the_pinned_clang_build_is_instrumented_for_coverage(self):
         build = self.workflow["jobs"]["build"]
