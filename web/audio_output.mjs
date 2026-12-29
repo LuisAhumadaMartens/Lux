@@ -6,6 +6,8 @@ export const AudioOutputState = Object.freeze({
   failed: 4,
 });
 
+export const audioLatencyHints = Object.freeze(["interactive", "balanced", "playback"]);
+
 const readIndex = 0;
 const writeIndex = 1;
 const suppliedIndex = 2;
@@ -13,8 +15,7 @@ const discardedIndex = 3;
 const headerSize = 4;
 
 export class SharedAudioRing {
-  static allocate(Buffer, sampleRate, channels) {
-    const targetFrames = Math.ceil(sampleRate / 10);
+  static allocate(Buffer, targetFrames, channels) {
     return new Buffer((headerSize + (targetFrames + 1) * channels) * Float32Array.BYTES_PER_ELEMENT);
   }
 
@@ -100,22 +101,32 @@ export class AudioOutput {
     return session?.ring ? session.ring.framesQueued > 0 : session?.hasPendingFrames ?? false;
   }
 
-  open(sampleRate, channelCount, epoch) {
+  open(sampleRate, channelCount, epoch, { latencyHint, queueMs }) {
     if (this.#session) return false;
+    const requestedFrames = Math.ceil(sampleRate * queueMs / 1000);
+    if (!Number.isSafeInteger(requestedFrames) || requestedFrames <= 0) return false;
     let context;
+    try {
+      context = new this.#api.AudioContext({ sampleRate, latencyHint });
+    } catch {
+      return false;
+    }
+    const deviceFrames = Math.round(latency(context.baseLatency) * sampleRate);
+    const queueFrames = Math.max(requestedFrames, 2 * deviceFrames);
     let sharedBuffer;
     try {
       if (this.#sharedMemory) {
-        sharedBuffer = SharedAudioRing.allocate(this.#api.SharedArrayBuffer, sampleRate, channelCount);
+        sharedBuffer = SharedAudioRing.allocate(this.#api.SharedArrayBuffer, queueFrames, channelCount);
       }
-      context = new this.#api.AudioContext({ sampleRate });
     } catch {
+      void context.close().catch(() => {});
       return false;
     }
     const session = {
       context,
       channelCount,
-      sampleRate,
+      queueFrames,
+      deviceFrames,
       epoch,
       sharedBuffer,
       ring: sharedBuffer ? new SharedAudioRing(sharedBuffer, channelCount) : null,
@@ -137,7 +148,12 @@ export class AudioOutput {
       const workletUrl = new URL("./audio_output.worklet.mjs", import.meta.url);
       await session.context.audioWorklet.addModule(workletUrl);
       if (this.#session !== session) return false;
-      const processorOptions = { channelCount: session.channelCount, epoch: session.epoch };
+      const processorOptions = {
+        channelCount: session.channelCount,
+        epoch: session.epoch,
+        queueFrames: session.queueFrames,
+        deviceFrames: session.deviceFrames,
+      };
       if (session.ring) processorOptions.sharedBuffer = session.sharedBuffer;
       const node = new this.#api.AudioWorkletNode(session.context, "lux-audio-output", {
         numberOfInputs: 0,
@@ -251,7 +267,7 @@ export class AudioOutput {
     if (!session) return;
     if (session.ring) {
       const sharedBuffer = SharedAudioRing.allocate(this.#api.SharedArrayBuffer,
-        session.sampleRate, session.channelCount);
+        session.queueFrames, session.channelCount);
       session.ring.discard();
       session.sharedBuffer = sharedBuffer;
       session.ring = new SharedAudioRing(sharedBuffer, session.channelCount);

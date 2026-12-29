@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "absl/status/statusor.h"
+#include "absl/time/time.h"
 #include "penumbra/interface/crypto_provider.h"
 #include "penumbra/interface/http_transport.h"
 #include "penumbra/interface/player.h"
@@ -81,7 +82,8 @@ SourceResolverCallback CreateSourceResolver(
     std::shared_ptr<const penumbra::CapabilityProvider> capabilities = {},
     std::shared_ptr<abr::BandwidthEstimator> bandwidth_estimator = {},
     std::shared_ptr<penumbra::CryptoProvider> crypto = {},
-    std::shared_ptr<pipeline::FallbackSlot> fallback = {});
+    std::shared_ptr<pipeline::FallbackSlot> fallback = {},
+    std::function<absl::Time()> wall_clock = {});
 TextTrackUrlLoader CreateTextTrackUrlLoader(
     std::shared_ptr<const source::SourceResolver> resolver,
     std::shared_ptr<base::SequencedTaskRunner> runner,

@@ -19,6 +19,7 @@
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/shared_bytes.h"
+#include "penumbra/interface/stream_info.h"
 #include "penumbra/web/mse/media_source_driver.h"
 #include "penumbra/web/port/web_port.h"
 #include "penumbra/web/webcodecs/output_path.h"
@@ -49,6 +50,23 @@ EM_JS(int, MediaOutputPreferredPath, (int output),
 EM_JS(int, MediaOutputDeviceRequiresMse, (int output),
       { return Module.LuxMediaOutputs.deviceRequiresMse(output) ? 1 : 0; });
 
+EM_JS(void, ReportMediaOutputPath,
+      (int output, const char* path, const char* reason), {
+        Module.LuxMediaOutputs.reportSelection(output, UTF8ToString(path),
+                                               UTF8ToString(reason));
+      });
+
+EM_JS(void, ProbeMediaOutputDecoding,
+      (int output, const char* track, int video, const char* mime_type,
+       const char* codec, int width, int height, double bitrate,
+       double frame_rate, int channels, int sample_rate),
+      {
+        Module.LuxMediaOutputs.probe(
+            output, UTF8ToString(track), video != 0, UTF8ToString(mime_type),
+            UTF8ToString(codec), width, height, bitrate, frame_rate, channels,
+            sample_rate);
+      });
+
 EM_JS(void, CreateMediaSourceController, (int output, uintptr_t core),
       { Module.LuxMediaOutputs.createController(output, core); });
 
@@ -72,10 +90,12 @@ EM_JS(void, SetMediaSourceTimeline,
 
 EM_JS(void, AppendMediaSource,
       (uintptr_t core, double operation, uint32_t track_id, const uint8_t* data,
-       size_t size),
+       size_t size, int rotation, int width, int height, double start,
+       double end),
       {
-        Module.LuxMediaOutputs.append(core, operation, track_id,
-                                      HEAPU8.slice(data, data + size));
+        Module.LuxMediaOutputs.append(
+            core, operation, track_id, HEAPU8.slice(data, data + size),
+            rotation < 0 ? null : {rotation, width, height, start, end});
       });
 
 EM_JS(void, RemoveMediaSource,
@@ -170,11 +190,16 @@ class Driver final : public MediaSourceDriver {
                            range.has_value() ? ToSeconds(range->end) : 0.0);
   }
 
-  void Append(uint64_t operation, uint32_t track_id,
-              SharedBytes bytes) override {
+  void Append(uint64_t operation, uint32_t track_id, SharedBytes bytes,
+              std::optional<VideoFragmentGeometry> geometry) override {
     const auto span = bytes.span();
-    AppendMediaSource(Core(), static_cast<double>(operation), track_id,
-                      span.data(), span.size());
+    const auto video = geometry.value_or(VideoFragmentGeometry{});
+    AppendMediaSource(
+        Core(), static_cast<double>(operation), track_id, span.data(),
+        span.size(),
+        geometry.has_value() ? VideoRotationDegrees(video.rotation) : -1,
+        video.width, video.height, ToSeconds(video.start),
+        ToSeconds(video.end));
   }
 
   void Remove(uint64_t operation, uint32_t track_id, MediaTime start,
@@ -268,6 +293,20 @@ class Output final : public MediaOutput {
 
   std::unique_ptr<MediaSourceDriver> CreateDriver() override {
     return std::make_unique<Driver>(output_, SupportsChangeType());
+  }
+
+  void ReportOutputPath(OutputPath path, OutputPathReason reason) override {
+    ReportMediaOutputPath(output_, std::string(OutputPathName(path)).c_str(),
+                          std::string(OutputPathReasonName(reason)).c_str());
+  }
+
+  void ProbeDecoding(const DecodingProbe& probe) override {
+    ProbeMediaOutputDecoding(
+        output_, probe.track_id.c_str(),
+        probe.type == StreamType::kVideo ? 1 : 0, probe.mime_type.c_str(),
+        probe.codec.c_str(), probe.width, probe.height,
+        static_cast<double>(probe.bitrate), probe.frame_rate, probe.channels,
+        probe.sample_rate);
   }
 
  private:

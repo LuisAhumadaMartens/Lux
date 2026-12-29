@@ -72,6 +72,7 @@ class ProgressiveSource final : public SampleSource {
                                   const TrackRestart& window) override;
   [[nodiscard]] std::string SelectedAudioTrackId() const override;
   [[nodiscard]] std::string SelectedVideoTrackId() const override;
+  void SetMediaLoading(bool enabled) override;
   void Close() override;
 
  private:

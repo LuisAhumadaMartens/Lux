@@ -238,7 +238,8 @@ EngineEvent RandomEvent(Rng& rng) {
     case 27:
       return PlaybackWarned{.code = base::ErrorCode::kDecoderFallback,
                             .severity = base::ErrorSeverity::kDegraded,
-                            .retryable = false};
+                            .retryable = false,
+                            .sequence = rng.Below(4) + 1};
     default:
       return AdBreakEnded{};
   }

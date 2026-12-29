@@ -1057,3 +1057,102 @@ test("the layer holds no literal colours", () => {
     assert.ok(tokens.includes(`${name}:`), `${name} is not a generated token`);
   }
 });
+
+function bitmapCue(overrides = {}) {
+  return {
+    track: 0, id: "1", start_us: 0, end_us: 5_000_000, width: 100, height: 50,
+    region: { x: 10, y: 60, width: 80, height: 30 }, ...overrides,
+  };
+}
+
+function bitmapHarness(options = {}) {
+  const reads = [];
+  const painted = [];
+  const source = {
+    readBitmap(bitmap) {
+      reads.push(bitmap.id);
+      return bitmap.id === "gone" ? null : new Uint8ClampedArray(bitmap.width * bitmap.height * 4);
+    },
+  };
+  const harness = makeLayer({
+    layer: {
+      source,
+      pixelDensity: () => 2,
+      paintPixels: (canvas, pixels, width, height) => {
+        painted.push({ canvas, width, height });
+        return true;
+      },
+      ...options,
+    },
+  });
+  return { ...harness, reads, painted };
+}
+
+function canvasRects(layer) {
+  return layer.bitmapLayer.children.map((node) => Object.fromEntries(["left", "top", "width", "height"]
+    .map((name) => [name, Number.parseFloat(node.style.getPropertyValue(name))])));
+}
+
+test("a bitmap cue is drawn once, fitted and centred in its region of the picture", () => {
+  const { layer, reads, painted } = bitmapHarness();
+  const document = documentOf([], { bitmap_cues: [bitmapCue()] });
+  layer.paint(document);
+  assert.deepEqual(canvasRects(layer), [{ left: 350, top: 300, width: 300, height: 150 }]);
+  assert.equal(painted[0].canvas.width, 100);
+  assert.equal(painted[0].canvas.height, 50);
+  assert.equal(painted[0].canvas.style.getPropertyValue("visibility"), "visible");
+  layer.paint(document);
+  assert.deepEqual(reads, ["1"]);
+  layer.paint(documentOf([]));
+  assert.deepEqual(layer.bitmapLayer.children, []);
+});
+
+test("a region is measured against the video picture, not the player box", () => {
+  const { layer } = bitmapHarness({ pictureRect: () => ({ x: 100, y: 0, width: 800, height: 500 }) });
+  layer.paint(documentOf([], { bitmap_cues: [bitmapCue({ region: { x: 0, y: 0, width: 50, height: 100 } })] }));
+  assert.deepEqual(canvasRects(layer), [{ left: 100, top: 150, width: 400, height: 200 }]);
+});
+
+test("a bitmap without a region keeps its natural size at the bottom of the safe area", () => {
+  const { layer } = bitmapHarness();
+  layer.paint(documentOf([], { safe_area: { inset_percent: 10 }, bitmap_cues: [bitmapCue({ region: null })] }));
+  assert.deepEqual(canvasRects(layer), [{ left: 475, top: 425, width: 50, height: 25 }]);
+});
+
+test("a bitmap moves into the visible safe area when the picture overflows the box", () => {
+  const { layer } = bitmapHarness({ pictureRect: () => ({ x: -500, y: 0, width: 2000, height: 500 }) });
+  layer.paint(documentOf([], { bitmap_cues: [bitmapCue({ region: { x: 0, y: 0, width: 20, height: 40 } })] }));
+  assert.deepEqual(canvasRects(layer), [{ left: 0, top: 0, width: 400, height: 200 }]);
+});
+
+test("bitmaps follow a change of the picture between document versions", () => {
+  let picture = { x: 0, y: 0, width: 1000, height: 500 };
+  const { layer } = bitmapHarness({ pictureRect: () => picture });
+  const document = documentOf([], { bitmap_cues: [bitmapCue()] });
+  layer.setSource({ ...layer.source, take: () => ({ version: 1 }), read: () => document });
+  layer.refresh();
+  assert.equal(canvasRects(layer)[0].width, 300);
+  picture = { x: 0, y: 0, width: 500, height: 250 };
+  layer.refresh();
+  assert.deepEqual(canvasRects(layer), [{ left: 175, top: 150, width: 150, height: 75 }]);
+});
+
+test("a bitmap clears the controls when caption avoidance is on", () => {
+  const { layer } = bitmapHarness({ occupiedRects: () => [{ x: 0, y: 400, width: 1000, height: 100 }] });
+  layer.paint(documentOf([], { bitmap_cues: [bitmapCue()] }));
+  assert.equal(layer.bitmapLayer.children[0].style.getPropertyValue("translate"), "0px -50px");
+});
+
+test("disabled captions, unreadable pixels and disposal leave no bitmap behind", () => {
+  const { layer, container } = bitmapHarness();
+  layer.paint(documentOf([], { bitmap_cues: [bitmapCue({ id: "gone" })] }));
+  assert.deepEqual(layer.bitmapLayer.children, []);
+  layer.paint(documentOf([], { bitmap_cues: [bitmapCue()] }));
+  assert.equal(layer.bitmapLayer.children.length, 1);
+  layer.paint(documentOf([], {
+    bitmap_cues: [bitmapCue()], preferences: { ...noPreferences, enabled: false },
+  }));
+  assert.deepEqual(layer.bitmapLayer.children, []);
+  layer.dispose();
+  assert.deepEqual(container.children, []);
+});

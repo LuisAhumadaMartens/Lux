@@ -155,6 +155,40 @@ TEST_F(AndroidDecoderChainTest, UsesTheNextCodecWhenOneCannotBeConfigured) {
   EXPECT_EQ(chain_->GetStats().fallbacks, 1U);
 }
 
+TEST_F(AndroidDecoderChainTest, RecreatesTheCodecWhenRotationChanges) {
+  Create();
+  ASSERT_EQ(platform_->codecs.size(), 1U);
+  auto first = platform_->codecs[0]->listener.lock();
+  ASSERT_NE(first, nullptr);
+  first->OnInputAvailable(0, 0);
+  Drain();
+
+  StreamInfo rotated = H264Info(640, 360);
+  std::get<VideoInfo>(rotated.format).rotation = VideoRotation::k270;
+  EncodedSample changed = Sample(1, true);
+  changed.config_change = std::make_shared<const StreamInfo>(rotated);
+  ASSERT_TRUE(chain_->WriteSamples(1, {&changed, 1}).ok());
+  Drain();
+  ASSERT_EQ(platform_->codecs[0]->inputs.size(), 1U);
+  EXPECT_TRUE(platform_->codecs[0]->inputs[0].end_of_stream);
+  first->OnOutputAvailable(0, {.index = 1,
+                               .presentation_us = 0,
+                               .has_picture = false,
+                               .end_of_stream = true});
+  Drain();
+
+  ASSERT_EQ(platform_->codecs.size(), 2U);
+  EXPECT_TRUE(platform_->codecs[0]->destroyed);
+  EXPECT_EQ(platform_->codecs[1]->setup.rotation_degrees, 270);
+  auto second = platform_->codecs[1]->listener.lock();
+  ASSERT_NE(second, nullptr);
+  second->OnInputAvailable(0, 0);
+  Drain();
+  ASSERT_EQ(platform_->codecs[1]->inputs.size(), 1U);
+  EXPECT_EQ(platform_->codecs[1]->inputs[0].presentation_us, kFrameUs);
+  EXPECT_TRUE(callbacks_->All<PortError>().empty());
+}
+
 TEST_F(AndroidDecoderChainTest, RefeedsTheNextCodecAfterAnEarlyCodecError) {
   Create();
   ASSERT_EQ(callbacks_->All<NeedsData>().size(), 1U);

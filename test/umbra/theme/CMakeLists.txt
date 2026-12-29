@@ -46,6 +46,24 @@ gtest_discover_tests(umbra_theme_unittests
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 300)
 
+if(TARGET umbra::theme_font_sanitiser)
+  target_link_libraries(umbra_theme_unittests PRIVATE umbra::theme_font_sanitiser)
+  add_executable(umbra_theme_font_sanitiser_tests font_sanitiser_test.cc)
+  target_compile_definitions(umbra_theme_font_sanitiser_tests PRIVATE
+    LUX_TEST_FONT_DIR="${PROJECT_SOURCE_DIR}/test/antumbra/desktop_ui/captions")
+  target_link_libraries(umbra_theme_font_sanitiser_tests PRIVATE
+    umbra::theme umbra::theme_font_sanitiser GTest::gtest_main)
+  lux_target_options(umbra_theme_font_sanitiser_tests)
+  lux_disable_exceptions(umbra_theme_font_sanitiser_tests)
+  gtest_discover_tests(umbra_theme_font_sanitiser_tests
+    TEST_PREFIX "umbra_theme_font_sanitiser_tests."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES TIMEOUT 300)
+else()
+  target_sources(umbra_theme_unittests PRIVATE
+    "${PROJECT_SOURCE_DIR}/umbra/theme/font_sfnt.cc")
+endif()
+
 if(EMSCRIPTEN)
   return()
 endif()
@@ -102,20 +120,6 @@ if(LUX_THEME_TOOL OR (LUX_PORT STREQUAL "desktop"
   lux_disable_exceptions(umbra_embedded_themes_unittests)
   gtest_discover_tests(umbra_embedded_themes_unittests
     TEST_PREFIX "umbra_embedded_themes_unittests."
-    DISCOVERY_TIMEOUT 60
-    PROPERTIES TIMEOUT 300)
-endif()
-
-if(TARGET umbra::theme_font_sanitiser)
-  add_executable(umbra_theme_font_sanitiser_tests font_sanitiser_test.cc)
-  target_compile_definitions(umbra_theme_font_sanitiser_tests PRIVATE
-    LUX_TEST_FONT_DIR="${PROJECT_SOURCE_DIR}/test/antumbra/desktop_ui/captions")
-  target_link_libraries(umbra_theme_font_sanitiser_tests PRIVATE
-    umbra::theme_font_sanitiser GTest::gtest_main)
-  lux_target_options(umbra_theme_font_sanitiser_tests)
-  lux_disable_exceptions(umbra_theme_font_sanitiser_tests)
-  gtest_discover_tests(umbra_theme_font_sanitiser_tests
-    TEST_PREFIX "umbra_theme_font_sanitiser_tests."
     DISCOVERY_TIMEOUT 60
     PROPERTIES TIMEOUT 300)
 endif()

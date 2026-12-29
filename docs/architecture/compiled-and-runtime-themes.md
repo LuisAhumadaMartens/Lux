@@ -69,6 +69,10 @@ each `id`. It is an object of its owner, with no process-wide state, and it is u
    contrast error in any of them refuses the theme.
 4. The identity rules of ADR-0069 are applied. A registered bundle is replaced by an equal or higher version. A lower
    one needs an explicit downgrade. Precedence is that of Semantic Versioning 2.0.0.
+5. With `LUX_THEME_FONTS`, the registry checks each declared font with the OpenType Sanitizer and keeps the
+   rewritten faces for feeds opened from that registration. A rejected family gives a warning and the theme still
+   loads. Without the sanitiser, each declared family gives the warning `font_sanitiser_unavailable` and the feed
+   has no bundled faces. Embedded themes use the faces checked and stored at build time.
 
 A theme that the build embeds counts as another publisher than any registered bundle, so a bundle with its `id` needs an
 explicit change of publisher. A compiled theme records no version, so none is compared with it. A registered theme is

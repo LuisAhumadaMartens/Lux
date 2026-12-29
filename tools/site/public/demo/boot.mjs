@@ -1,5 +1,9 @@
 const get = id => document.getElementById(id);
 const labels = {
+  "golden-gate-hls": ["Golden Gate · 4K HDR", "HLS"],
+  "golden-gate-dash": ["Golden Gate · 4K HDR", "DASH"],
+  "chile-hls": ["Chile · HDR", "HLS"],
+  "chile-dash": ["Chile · HDR", "DASH"],
   "apple-bipbop-fmp4": ["Bip-bop · fMP4", "HLS"],
   "apple-bipbop-ts": ["Bip-bop · MPEG-TS", "HLS"],
   "big-buck-bunny-dash": ["Big Buck Bunny", "DASH"],
@@ -14,7 +18,7 @@ function storage() {
 }
 
 async function boot() {
-  const [{ loadEngine, probeOutputPath }, { startDemo }, presets, themes] = await Promise.all([
+  const [{ loadEngine }, { startDemo }, presets, themes] = await Promise.all([
     import("./engine.mjs"),
     import("./demo.mjs"),
     fetch(new URL("./presets.json", import.meta.url)).then(response => response.json()),
@@ -26,11 +30,14 @@ async function boot() {
   const local = presets.find(p => p.id === "webcodecs-vp8-vorbis");
   local.url = new URL("./media/vp8-vorbis.webm", import.meta.url).href;
   const { engine, selection } = await startDemo({
-    document, location, history, storage: storage(), presets, themes, loadEngine, probeOutputPath,
+    document, location, history, storage: storage(), presets, themes, loadEngine,
   });
+  let initialTitle;
   for (const button of get("preset-list").querySelectorAll("button")) {
-    const [label, format] = labels[button.dataset.preset] ?? [button.textContent, button.dataset.kind];
-    button.title = button.textContent;
+    const title = window.luxText(button.textContent);
+    const [label, format] = labels[button.dataset.preset] ?? [title, button.dataset.kind.toUpperCase()];
+    if (button.dataset.preset === selection.preset) initialTitle = label+" · "+format;
+    button.title = title;
     button.textContent = label;
     const tag = document.createElement("span");
     tag.textContent = format;
@@ -48,10 +55,9 @@ async function boot() {
   const player = get("player");
   const poster = get("poster");
   const active = selection.preset;
-  if (active && labels[active]) {
-    const title = labels[active].join(" · ");
-    poster.querySelector("span").textContent = title;
-    get("centre").setAttribute("aria-label", window.luxText("Play")+" "+title);
+  if (initialTitle) {
+    poster.querySelector("span").textContent = initialTitle;
+    get("centre").setAttribute("aria-label", window.luxText("Play")+" "+initialTitle);
     if (!player.player?.error) poster.classList.add("initial");
   }
   const dismiss = () => poster.classList.remove("initial");

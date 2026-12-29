@@ -13,6 +13,7 @@
 
 #include "absl/status/status.h"
 #include "gtest/gtest.h"
+#include "penumbra/interface/decoder_types.h"
 #include "penumbra/interface/encryption_info.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
@@ -215,8 +216,9 @@ TEST(AppleCapabilityProviderTest, AudioCodecsAreSupportedWithAnyChannelCount) {
   auto probe = std::make_shared<FakeProbe>();
   probe->channels = 2;
   const AppleCapabilityProvider provider(probe);
-  for (const CodecId codec : {CodecId::kAac, CodecId::kMp3, CodecId::kAc3,
-                              CodecId::kEac3, CodecId::kFlac, CodecId::kOpus}) {
+  for (const CodecId codec :
+       {CodecId::kAac, CodecId::kMp3, CodecId::kAc3, CodecId::kEac3,
+        CodecId::kFlac, CodecId::kOpus, CodecId::kPcm, CodecId::kAlac}) {
     const DecodingCapability capability = Query(provider, Audio(codec, "", 8));
     EXPECT_TRUE(capability.supported) << static_cast<int>(codec);
     EXPECT_TRUE(capability.smooth);
@@ -446,6 +448,99 @@ TEST(AppleCapabilityProviderTest, AacConfigChangeNeedsIdenticalConfig) {
   const AppleCapabilityProvider provider(std::make_shared<FakeProbe>());
   EXPECT_TRUE(*provider.CanChangeType(AacConfig(0x12), AacConfig(0x12)));
   EXPECT_FALSE(*provider.CanChangeType(AacConfig(0x12), AacConfig(0x13)));
+}
+
+TEST(AppleCapabilityProviderTest,
+     ABundledDecoderSupportsAv1WithoutHardwareButNotEfficiently) {
+  auto probe = std::make_shared<FakeProbe>();
+  probe->hardware.erase(CodecId::kAv1);
+  probe->hardware.erase(CodecId::kVp9);
+  const AppleCapabilityProvider provider(probe, {CodecId::kAv1});
+  const DecodingCapability small =
+      Query(provider, Video(CodecId::kAv1, "av01.0.08M.08", 1920, 1080, 30));
+  EXPECT_TRUE(small.supported);
+  EXPECT_TRUE(small.smooth);
+  EXPECT_FALSE(small.power_efficient);
+  const DecodingCapability large =
+      Query(provider, Video(CodecId::kAv1, "av01.0.13M.10", 3840, 2160, 60));
+  EXPECT_TRUE(large.supported);
+  EXPECT_FALSE(large.smooth);
+  EXPECT_FALSE(
+      Query(provider, Video(CodecId::kAv1, "av01.1.08M.08")).supported);
+  EXPECT_FALSE(
+      Query(provider, Video(CodecId::kVp9, "vp09.00.10.08")).supported);
+}
+
+TEST(AppleCapabilityProviderTest, ABundledDecoderCoversAFailedSystemSession) {
+  auto probe = std::make_shared<FakeProbe>();
+  probe->sessions[CodecId::kAv1] = DecodeSessionKind::kNone;
+  const AppleCapabilityProvider provider(probe, {CodecId::kAv1});
+  const DecodingCapability capability =
+      Query(provider, Video(CodecId::kAv1, "av01.0.08M.08"));
+  EXPECT_TRUE(capability.supported);
+  EXPECT_FALSE(capability.power_efficient);
+}
+
+TEST(AppleCapabilityProviderTest, HardwareStaysEfficientBesideABundledDecoder) {
+  const AppleCapabilityProvider provider(std::make_shared<FakeProbe>(),
+                                         {CodecId::kAv1});
+  const DecodingCapability capability =
+      Query(provider, Video(CodecId::kAv1, "av01.0.13M.10", 3840, 2160, 60));
+  EXPECT_TRUE(capability.supported);
+  EXPECT_TRUE(capability.smooth);
+  EXPECT_TRUE(capability.power_efficient);
+}
+
+TEST(AppleCapabilityProviderTest, TheSystemDecodesWhatItCanUnlessToldNotTo) {
+  const AppleCapabilityProvider provider(std::make_shared<FakeProbe>(),
+                                         {CodecId::kAv1});
+  const StreamInfo av1 = Video(CodecId::kAv1, "av01.0.08M.08").stream;
+  const StreamInfo h264 = Video(CodecId::kH264, "avc1.64001f").stream;
+  EXPECT_EQ(provider.SelectVideoPath(av1, HardwarePreference::kAuto),
+            VideoDecodePath::kSystem);
+  EXPECT_EQ(provider.SelectVideoPath(av1, HardwarePreference::kAlways),
+            VideoDecodePath::kSystem);
+  EXPECT_EQ(provider.SelectVideoPath(av1, HardwarePreference::kNever),
+            VideoDecodePath::kSoftware);
+  EXPECT_EQ(provider.SelectVideoPath(h264, HardwarePreference::kNever),
+            VideoDecodePath::kSystem);
+}
+
+TEST(AppleCapabilityProviderTest, TheBundledDecoderTakesWhatTheSystemCannot) {
+  auto probe = std::make_shared<FakeProbe>();
+  probe->hardware.erase(CodecId::kAv1);
+  probe->hardware.erase(CodecId::kVp9);
+  const AppleCapabilityProvider bundled(probe, {CodecId::kAv1});
+  const AppleCapabilityProvider plain(probe);
+  const StreamInfo av1 = Video(CodecId::kAv1, "av01.0.08M.08").stream;
+  EXPECT_EQ(bundled.SelectVideoPath(av1, HardwarePreference::kAuto),
+            VideoDecodePath::kSoftware);
+  EXPECT_EQ(bundled.SelectVideoPath(av1, HardwarePreference::kAlways),
+            VideoDecodePath::kSoftware);
+  EXPECT_EQ(plain.SelectVideoPath(av1, HardwarePreference::kAuto),
+            VideoDecodePath::kNone);
+  EXPECT_EQ(plain.SelectVideoPath(av1, HardwarePreference::kNever),
+            VideoDecodePath::kNone);
+  EXPECT_EQ(
+      bundled.SelectVideoPath(Video(CodecId::kVp9, "vp09.00.10.08").stream,
+                              HardwarePreference::kAuto),
+      VideoDecodePath::kNone);
+  EXPECT_EQ(
+      bundled.SelectVideoPath(Video(CodecId::kAv1, "av01.1.08M.08").stream,
+                              HardwarePreference::kNever),
+      VideoDecodePath::kNone);
+  EXPECT_EQ(
+      bundled.SelectVideoPath(Video(CodecId::kH264, "av01.0.08M.08").stream,
+                              HardwarePreference::kAuto),
+      VideoDecodePath::kNone);
+  StreamInfo bare;
+  bare.codec = CodecId::kAv1;
+  bare.format = VideoInfo{};
+  EXPECT_EQ(bundled.SelectVideoPath(bare, HardwarePreference::kAuto),
+            VideoDecodePath::kSoftware);
+  probe->sessions[CodecId::kAv1] = DecodeSessionKind::kHardware;
+  EXPECT_EQ(bundled.SelectVideoPath(av1, HardwarePreference::kAuto),
+            VideoDecodePath::kSystem);
 }
 
 }

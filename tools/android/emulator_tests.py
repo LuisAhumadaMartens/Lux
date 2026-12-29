@@ -15,6 +15,10 @@ FAILED = "failed"
 SKIPPED = "skipped"
 AUXV_END = 0
 AUXV_PAGE_SIZE = 6
+ANIMATION_CPU_MASK = "1"
+ANIMATION_POLICY = "SCHED_FIFO"
+ANIMATION_PRIORITY = "1"
+ANIMATION_THREADS = ("android.anim", "android.display")
 DEVICE_LOST_STATUS = 3
 GTEST_FAILURE = re.compile(r"^\[  FAILED  \] ", re.MULTILINE)
 PROBE_TIMEOUT_SECONDS = 30
@@ -178,6 +182,43 @@ def check_page_size(adb, expected):
     return 0
 
 
+def thread_ids(listing, names):
+    found = {}
+    for line in listing.splitlines():
+        identifier, _, name = line.strip().partition(" ")
+        if name in names:
+            found[name] = identifier
+    missing = [name for name in names if name not in found]
+    if missing:
+        raise RuntimeError(f"system_server has no thread named {', '.join(missing)}")
+    return found
+
+
+def serialise_animation_threads(adb, recover):
+    adb.require("root")
+    recover()
+    try:
+        server = adb.require("shell", "pidof", "system_server").strip()
+        listing = adb.require(
+            "shell", f'for t in /proc/{server}/task/*; do echo "${{t##*/}} $(cat $t/comm)"; done')
+        for name, identifier in thread_ids(listing, ANIMATION_THREADS).items():
+            take_turns(adb, name, identifier)
+    finally:
+        adb.require("unroot")
+        recover()
+    return 0
+
+
+def take_turns(adb, name, identifier):
+    adb.require("shell", "taskset", "-p", ANIMATION_CPU_MASK, identifier)
+    adb.require("shell", "chrt", "-f", "-p", identifier, ANIMATION_PRIORITY)
+    affinity = adb.require("shell", "taskset", "-p", identifier).strip()
+    policy = adb.require("shell", "chrt", "-p", identifier).strip()
+    print(f"{name}: {affinity}; {policy}")
+    if affinity.split()[-1:] != [ANIMATION_CPU_MASK] or ANIMATION_POLICY not in policy:
+        raise RuntimeError(f"{name} can still run alongside the other animation thread")
+
+
 def summarise(label, results):
     failed = [result for result in results if result.outcome == FAILED]
     for result in results:
@@ -288,6 +329,7 @@ def parse_arguments(argv):
     instrumented.add_argument("--report-directory", type=pathlib.Path, required=True)
     page_size = commands.add_parser("page-size")
     page_size.add_argument("--expected", type=int, required=True)
+    commands.add_parser("serialise-animation-threads")
     ready = commands.add_parser("wait-ready")
     ready.add_argument("--timeout", type=int, default=RECOVERY_TIMEOUT_SECONDS)
     ready.add_argument("--settle", type=int, default=SETTLE_SECONDS)
@@ -313,6 +355,8 @@ def main(argv=None, adb=None, clock=time.monotonic, sleep=time.sleep):
         if arguments.command == "wait-ready":
             wait_until_ready(adb, arguments.timeout, arguments.settle, clock, sleep)
             return 0
+        if arguments.command == "serialise-animation-threads":
+            return serialise_animation_threads(adb, recover)
         return with_recovery(
             arguments.command, lambda: run_command(adb, arguments), recover)
     except DeviceLost as error:

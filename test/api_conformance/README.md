@@ -23,6 +23,7 @@ against a local file on the headless desktop port.
 | `ad_timelines/*.timeline` | Break layouts as data, with the break table and the content time after a seek that every platform reports for them (#248). |
 | `ad_timeline_fixture.h`, `ad_timeline_fixture.cc`, `ad_timeline_fixture.mjs` | The timeline parser in C++ and in JavaScript. |
 | `ad_timeline_conformance_test.cc` | `AdTimelineConformance`: replays every timeline on the C++ player. |
+| `live_timeline_conformance_test.cc` | Runs the same sliding window and seek-to-live assertions for HLS and DASH against the public player with scripted HTTP responses and virtual time. |
 
 `umbra_api_conformance` (alias `lux_test::api_conformance`) is the reusable library: the trace format, the comparator
 and the harness. The SDK suites (#153, #191, #209) read the same `traces/` files and the same `wpt-index.md`, and drive

@@ -107,10 +107,17 @@ final class LuxPresentationRoutingTests: XCTestCase {
 final class LuxPlayerStageTests: XCTestCase {
     @MainActor
     private func makeStage(
-        allowsPictureInPicture: Bool = false
+        allowsPictureInPicture: Bool = false, theme: String? = nil, layout: LuxUILayout = .mobile,
+        settings: [String: String] = [:]
     ) throws -> (LuxPlayer, LuxUIModel, LuxPlayerStage<AdProbe>) {
         let player = try LuxPlayer()
-        let ui = try LuxUI(player: player, layout: .mobile)
+        for (key, value) in settings {
+            try player.setSetting(value, for: key)
+        }
+        if let theme {
+            try player.setSetting(theme, for: "ui.theme.id")
+        }
+        let ui = try LuxUI(player: player, layout: layout)
         let model = LuxUIModel(ui: ui, messages: LuxUIMessages(locale: Locale(identifier: "en")))
         model.send(.showControls)
         let stage = LuxPlayerStage(
@@ -157,6 +164,22 @@ final class LuxPlayerStageTests: XCTestCase {
             XCTAssertEqual(try video(in: controller.view).pictureInPicture != nil, allowed)
             withExtendedLifetime(player) {}
         }
+    }
+
+    @MainActor
+    func testTheStageShowsTheVideoWithTheFitAndFillSettings() throws {
+        let (player, _, stage) = try makeStage(settings: ["ui.video.fit": "cover", "ui.video.fill.color": "#112233"])
+        let controller = LuxPlayerStageController(rootView: stage)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        settle(controller.view)
+
+        let presentation = try video(in: controller.view).presentation
+        XCTAssertEqual(presentation.fit, .cover)
+        XCTAssertEqual(presentation.fill, LuxUIThemeColor(hex: "#112233"))
+        withExtendedLifetime(player) {}
     }
 
     @MainActor
@@ -211,6 +234,44 @@ final class LuxPlayerStageTests: XCTestCase {
     }
 
     @MainActor
+    func testEveryThemedRegionKeepsCaptionsClear() throws {
+        let (player, model, stage) = try makeStage(theme: "cat.lux.theme.edge")
+        let controller = LuxPlayerStageController(rootView: stage)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        settle(controller.view)
+        let view = try video(in: controller.view)
+        assertMeasuresTheControlBar(model)
+        XCTAssertNotNil(model.viewModel.layout.region("centre"))
+        let middle = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        XCTAssertTrue(view.captionObstacles.contains { $0.contains(middle) })
+        XCTAssertTrue(view.captionObstacles.contains { abs($0.height - model.controlBarHeight) < 1 })
+        model.send(.hideControls)
+        settle(controller.view)
+        XCTAssertEqual(view.captionObstacles, [])
+        withExtendedLifetime(player) {}
+    }
+
+    @MainActor
+    func testAThemedRegionThatDrawsNothingLeavesCaptionsAlone() throws {
+        let (player, model, stage) = try makeStage(layout: .tv)
+        let controller = LuxPlayerStageController(rootView: stage)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 844, height: 390))
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        settle(controller.view)
+        let view = try video(in: controller.view)
+        assertMeasuresTheControlBar(model)
+        XCTAssertNotNil(model.viewModel.layout.region("top"))
+        XCTAssertFalse(view.captionObstacles.isEmpty)
+        XCTAssertTrue(view.captionObstacles.allSatisfy { $0.minY > view.bounds.midY })
+        withExtendedLifetime(player) {}
+    }
+
+    @MainActor
     func testResizingForMultitaskingKeepsTheVideoViewAndFillsThePlayer() throws {
         let (player, _, stage) = try makeStage()
         let controller = LuxPlayerStageController(rootView: stage)
@@ -256,6 +317,19 @@ final class LuxPlayerStageTests: XCTestCase {
         XCTAssertTrue(ad.isDescendant(of: fullscreen.view))
         XCTAssertFalse(inline.isDescendant(of: controller.view))
         XCTAssertIdentical(controller.stage.parent, fullscreen)
+        model.notifyPresentation(.fullscreen)
+        model.notifyPresentation(.pictureInPicture)
+        settle(fullscreen.view)
+        XCTAssertTrue(inline.captionsSuspended)
+        XCTAssertEqual(model.controlBarHeight, 0)
+
+        model.notifyPresentation(.inline)
+        settle(fullscreen.view)
+        XCTAssertEqual(model.viewModel.modes.presentation, "fullscreen")
+        XCTAssertFalse(inline.captionsSuspended)
+        assertMeasuresTheControlBar(model)
+        XCTAssertIdentical(try video(in: fullscreen.view), inline)
+        XCTAssertTrue(ad.isDescendant(of: fullscreen.view))
         controller.adoptStage(into: controller)
         settle(controller.view)
         XCTAssertIdentical(try video(in: controller.view), inline)

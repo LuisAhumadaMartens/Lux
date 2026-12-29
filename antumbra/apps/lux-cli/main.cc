@@ -25,6 +25,7 @@
 #include "lux/cli/args.h"
 #include "lux/cli/scenario.h"
 #include "playback_loop.h"
+#include "player_creator.h"
 #include "progress_recorder.h"
 #include "scenario_events.h"
 #include "scenario_runner.h"
@@ -368,6 +369,14 @@ int Run(const lux::cli::Options& options) {
     return 2;
   }
 #endif
+  const std::string source_url = ResolveSource(options.source);
+  const std::unique_ptr<lux::cli::PlayerCreator> creator =
+      lux::cli::MakePlayerCreator();
+  const std::string capture_error = creator->CheckPaths(options, source_url);
+  if (!capture_error.empty()) {
+    std::cerr << capture_error << '\n';
+    return 2;
+  }
   if (options.headless) {
     lux::cli::CatchInterrupts();
   }
@@ -407,7 +416,7 @@ int Run(const lux::cli::Options& options) {
   };
   player_options.on_events_available = [&queue] { queue.Post([] {}, {}); };
   player_options.evidence_sink = evidence.Sink();
-  player = umbra::player::Player::Create(std::move(player_options));
+  player = creator->Create(std::move(player_options), options);
   if (!player) {
     std::cerr << "could not create player\n";
     return 1;
@@ -482,7 +491,7 @@ int Run(const lux::cli::Options& options) {
   scenario.Attach(*player, queue);
   LiveEvidence live_evidence;
   live_evidence.Attach(*player, evidence);
-  player->set_src(ResolveSource(options.source));
+  player->set_src(source_url);
   player->Load();
 #ifdef LUX_CLI_DESKTOP_UI
   const int exit_code = RunPlayback(*player, queue, options, scenario.Runner(),
@@ -506,6 +515,9 @@ int Run(const lux::cli::Options& options) {
   live_evidence.Detach();
   scenario.Detach();
   player.reset();
+  if (!creator->Finish()) {
+    return 1;
+  }
 #ifdef LUX_CLI_DESKTOP_UI
   desktop_window.reset();
 #endif
