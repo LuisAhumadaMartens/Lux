@@ -15,18 +15,20 @@ export class WebDriverSession {
   #endpoint;
   #id;
   #capabilities;
+  #commandTimeout;
 
-  constructor(endpoint, id, capabilities) {
+  constructor(endpoint, id, capabilities, commandTimeout) {
     this.#endpoint = endpoint;
     this.#id = id;
     this.#capabilities = capabilities;
+    this.#commandTimeout = commandTimeout;
   }
 
-  static async create(endpoint, alwaysMatch, { attempts = 1, onRetry } = {}) {
+  static async create(endpoint, alwaysMatch, { attempts = 1, onRetry, commandTimeout } = {}) {
     for (let attempt = 1; ; attempt += 1) {
       try {
         const response = await request(endpoint, "POST", "/session", { capabilities: { alwaysMatch } });
-        return new WebDriverSession(endpoint, response.sessionId, response.capabilities ?? {});
+        return new WebDriverSession(endpoint, response.sessionId, response.capabilities ?? {}, commandTimeout);
       } catch (error) {
         if (attempt >= attempts || error?.code !== "session not created") {
           throw error;
@@ -49,7 +51,8 @@ export class WebDriverSession {
   }
 
   command(method, path, body) {
-    return request(this.#endpoint, method, `/session/${this.#id}${path}`, body);
+    const signal = this.#commandTimeout === undefined ? undefined : AbortSignal.timeout(this.#commandTimeout);
+    return request(this.#endpoint, method, `/session/${this.#id}${path}`, body, signal);
   }
 
   navigate(url) {
@@ -147,7 +150,11 @@ export class ReplaceableSession {
     } catch (error) {
       console.log(`WebDriver session did not end cleanly: ${error.code ?? error.name}`);
     } finally {
-      current.driver?.kill();
+      if (current.stopDriver) {
+        current.stopDriver();
+      } else {
+        current.driver?.kill();
+      }
     }
   }
 }

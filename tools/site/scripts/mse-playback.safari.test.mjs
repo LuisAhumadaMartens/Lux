@@ -32,6 +32,7 @@ const releaseBrowsers = new Map([
   ["firefox-previous", "firefox"],
   ["firefox-esr", "firefox"],
 ]);
+const firefoxRelease = releaseBrowsers.get(releaseBrowser) === "firefox";
 const skip = releaseBrowser === undefined && process.env.LUX_TEST_SAFARI !== "1" && "needs Safari automation; set LUX_TEST_SAFARI=1";
 const simulator = process.env.LUX_SAFARI_SIMULATOR;
 const simulatorUdid = process.env.LUX_SAFARI_SIMULATOR_UDID;
@@ -145,13 +146,23 @@ async function startDriver() {
   const args = releaseBrowser === "chrome-previous" ? [`--port=${port}`, "--enable-chrome-logs"]
     : [releaseBrowser ? "--port" : "-p", String(port)];
   return {
-    driver: spawn(driverProgram, args, { stdio: ["ignore", "inherit", "inherit"] }),
+    driver: spawn(driverProgram, args, { detached: firefoxRelease, stdio: ["ignore", "inherit", "inherit"] }),
     endpoint: `http://127.0.0.1:${port}`,
   };
 }
 
 function reportRetry(step) {
   return (attempt, error) => console.log(`${browser} ${step} attempt ${attempt} of ${startAttempts} failed: ${error.message}`);
+}
+
+function stopFirefoxDriver(driver) {
+  try {
+    process.kill(-driver.pid, "SIGKILL");
+  } catch (error) {
+    if (error.code !== "ESRCH") {
+      throw error;
+    }
+  }
 }
 
 async function openSession() {
@@ -176,7 +187,11 @@ async function openSession() {
       timeouts: { script: 60000 },
       ...(simulator && { platformName: "iOS", "safari:useSimulator": true, "safari:deviceType": simulator }),
       ...(simulatorUdid && { "safari:deviceUDID": simulatorUdid }),
-    }, { attempts: startAttempts, onRetry: reportRetry("session") });
+    }, {
+      attempts: startAttempts,
+      onRetry: reportRetry("session"),
+      commandTimeout: firefoxRelease ? 25000 : undefined,
+    });
     if (releaseBrowser) {
       assert.equal(session.browserVersion?.replace(/esr$/, ""), expected.replace(/esr$/, ""));
     }
@@ -185,12 +200,16 @@ async function openSession() {
     }
   } catch (error) {
     await session?.end({ signal: AbortSignal.timeout(10000) }).catch(() => {});
-    driver?.kill();
+    if (firefoxRelease) {
+      stopFirefoxDriver(driver);
+    } else {
+      driver?.kill();
+    }
     throw error;
   }
   browserVersion = session.browserVersion;
   console.log(`${browser} ${browserVersion}`);
-  return { session, driver };
+  return { session, driver, stopDriver: firefoxRelease ? () => stopFirefoxDriver(driver) : undefined };
 }
 
 function warnSessionLost(attempt, error) {
@@ -204,7 +223,7 @@ async function runBrowserFixture(task) {
   try {
     return await browserSession.run(task);
   } finally {
-    if (releaseBrowsers.get(releaseBrowser) === "firefox") {
+    if (firefoxRelease) {
       await browserSession.close();
     }
   }
