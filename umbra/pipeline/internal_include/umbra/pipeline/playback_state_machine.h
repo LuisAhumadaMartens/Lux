@@ -171,6 +171,7 @@ class PlaybackStateMachine {
   void SetSyncSettings(const penumbra::SyncSettings& sync);
   void SetDisplaySettings(const penumbra::DisplaySettings& display);
   void SetAudioSessionSettings(const penumbra::AudioSessionSettings& settings);
+  void SetAudioOutputSettings(const penumbra::AudioOutputSettings& settings);
   void SetEnqueueAhead(penumbra::TimeDelta enqueue_ahead);
   void SetSampleDecryptor(SampleDecryptor decryptor);
   void SetSampleKeyGate(SampleStore::SampleGate gate);
@@ -599,6 +600,7 @@ class PlaybackStateMachine {
   bool at_live_edge_ = false;
   bool live_join_unstarted_ = false;
   int recreate_attempts_ = 0;
+  penumbra::AudioOutputSettings audio_output_settings_;
   std::optional<penumbra::MediaTime> recreated_at_;
   penumbra::MediaTime position_ = penumbra::MediaTime::Zero();
   penumbra::MediaTime duration_ = penumbra::MediaTime::Unknown();
