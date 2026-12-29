@@ -18,7 +18,7 @@ installed header. The layering allowlist now checks the installed and internal d
 internal directory permits only standard headers, Abseil and Penumbra interface headers. Abseil links and
 internal include paths are build-only, never exported to installed consumers.
 
-`penumbra::kApiVersion` is **46**. Version 1 was the player, component and platform-hook contract. Version 2
+`penumbra::kApiVersion` is **47**. Version 1 was the player, component and platform-hook contract. Version 2
 (#84, #73, ADR-0026 and ADR-0027) replaced `ComponentFactory::CreateVideoDecoder` and `CreateAudioDecoder` with
 `GetDecoderCandidates` and `CreateDecoder`, added `PlayerConfig.decoder`, and added the HTTP transport and
 stream-provider interfaces below, whose new pure virtual methods on `Port` are source-incompatible.
@@ -87,7 +87,11 @@ by default, so a port without measured display timing needs no code beyond follo
 
 Version 45 (#2237) adds `VideoRotation` and `VideoInfo::rotation`, the quarter turn that a container asks for when it stores the picture on its side ([video rotation](#video-rotation)); the field defaults to no rotation, so a stream without one is drawn as before, and `DecodedVideoFrame::video_info` can carry the configuration of the packet that displays the picture.
 
-Version 46 (#2436, ADR-0036) adds `CapabilityProvider::ObserveRendition`. Umbra calls it with the identifier that the
+Version 46 (#2443) adds `StreamingChanged`, the `PlayerEvent::detail` alternative with which a port reports that its
+platform changes its media demand ([loading demand](#loading-demand)). Ports send the event when the platform
+provides a demand signal.
+
+Version 47 (#2436, ADR-0036) adds `CapabilityProvider::ObserveRendition`. Umbra calls it with the identifier that the
 public audio and video track lists report and a capability request that describes that track: once for each listed
 rendition of an adaptive presentation when the list is published, again when a DASH period change lists other
 renditions, and once for each stream of a progressive file when it opens. Ad media is never announced, so an announced
@@ -209,6 +213,17 @@ threads may only call `OnEvent` or read `GetDeliveryStatus`. Do not shut down th
 | `CallbackScope` construction/destruction | Callback thread; scoped thread-local marker, no ownership transfer; nestable and non-copyable. |
 | `PortCallScope` construction | Port-call thread; debug assertion on callback reentrancy; no release-build enforcement or ownership. |
 
+### Loading demand
+
+Ports that receive platform buffering signals, such as those from `ManagedMediaSource`, report changes with
+`StreamingChanged{streaming}` and the current ticket. Players start with demand at creation and after each `Seek`
+or `Flush`. Ports report only changes within a generation.
+
+While demand is paused, Umbra holds new media and initialisation segment requests, including subtitle segments.
+It also holds new progressive demux work. Requests already in flight may finish. Umbra continues to fetch playlists,
+manifests, segment indexes, and keys. The port resumes granting `NeedsData` when demand returns or a new generation
+starts.
+
 ## Presentation states
 
 [ADR-0049](../adr/0049-report-port-readiness-and-starvation-and-keep-the-forward-buffer-in-umbra.md) defines the
@@ -310,8 +325,10 @@ request as a `VideoRotation`: none, or 90, 180 or 270 degrees clockwise.
 | Output | What it does with the rotation |
 |--------|--------------------------------|
 | Desktop presenters (SDL_GPU and Metal) | Draw the picture turned, with every fit and with the ambient fill ([desktop video](desktop-video.md#rotation)). |
-| Web MSE | The fragment muxer writes the rotation into the track header matrix. Chromium turns the picture and reports the upright size. WebKit ignores the matrix under MSE and draws the picture as stored (#2306). Firefox has not been measured. |
-| Web WebCodecs canvas (#2283), Android (#2284) and Apple sample-buffer (#2285) sinks | Do not turn the picture yet. They draw it as stored while Umbra reports the upright size. |
+| Web MSE | The fragment muxer writes the rotation into the track header matrix. Chromium and Firefox apply the matrix and report the upright size. WebKit presents the stored picture. The Lux player turns it inline and in pseudo-fullscreen. Native video fullscreen and Picture in Picture follow the browser. |
+| Apple sample-buffer output | Turns the display layer at the sample's presentation time. Quarter turns exchange the layer's bounds so aspect fitting uses the upright picture. |
+| Apple AVPlayer URL output | AVFoundation applies the track's preferred transform. |
+| Web WebCodecs canvas (#2283) and Android (#2284) | Draw the picture as stored while Umbra reports the upright size. |
 
 ## Playback evidence
 

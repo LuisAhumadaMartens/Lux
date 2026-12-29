@@ -413,10 +413,13 @@ reports them when it exists.
 - **Program selection.** `demux.ts.program_number` (default 0) picks the program. Zero selects the first program of
   the PAT that is not the network entry. Another value selects that program number. A stream whose program never
   appears fails with `DataLoss`, because it has no usable tables.
+  After a reset, the first PAT rebuilds the programme list even if it repeats
+  the previous PAT version. The previous stream mapping remains available
+  until a new table arrives.
 - **PMT changes.** A PMT that lists the same PIDs, stream types and descriptors as before is ignored, so a table that
   repeats every 100 ms costs nothing. A PMT that differs completes the partial PES of each stream, flushes the held
   samples, builds the new stream list, calls `OnStreams` again once every stream has a configuration, and puts a
-  discontinuity and a `config_change` on the next sample of each stream that stays. Tables are not applied while a
+  discontinuity and a `config_change` on the next sample of each stream in the new list. Tables are not applied while a
   seek is running.
 
 ### Stream types

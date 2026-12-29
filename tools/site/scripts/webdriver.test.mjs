@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
 
-import { assertMsePlayback, waitForMseReadiness } from "./mse-conformance.mjs";
+import { assertMsePlayback, describeMsePlayback, observeMsePlayback, waitForMseReadiness } from "./mse-conformance.mjs";
 import {
   ReplaceableSession, WebDriverError, WebDriverPage, WebDriverSession, launchWebDriver, pageErrorScript, waitForWebDriver,
 } from "./webdriver.mjs";
@@ -387,6 +387,59 @@ test("an MSE playback timeout reports the element, player and event state", asyn
       assert.equal(error.cause.message, "Timeout 15000ms exceeded.");
       return true;
     });
+});
+
+test("an MSE timeout report lists each append with its size and duration", async (context) => {
+  mseFixture(context);
+  const ranges = { length: 0 };
+  class Buffer extends EventTarget {
+    updating = false;
+    buffered = ranges;
+    appendBuffer() {}
+  }
+  class Source extends EventTarget {
+    readyState = "open";
+    duration = 0;
+    addSourceBuffer() {
+      return new Buffer();
+    }
+  }
+  const saved = ["MediaSource", "document", "HTMLMediaElement"].map((name) =>
+    [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+  context.after(() => {
+    for (const [name, descriptor] of saved) {
+      if (descriptor) {
+        Object.defineProperty(globalThis, name, descriptor);
+      } else {
+        delete globalThis[name];
+      }
+    }
+    delete globalThis.playCalls;
+    delete globalThis.mediaSources;
+    delete globalThis.sourceBuffers;
+  });
+  Object.assign(globalThis, {
+    MediaSource: Source,
+    document: new EventTarget(),
+    HTMLMediaElement: class { play() {} },
+  });
+  observeMsePlayback();
+  const buffer = new globalThis.MediaSource().addSourceBuffer("audio/mp4");
+  let now = 100;
+  context.mock.method(performance, "now", () => now);
+  globalThis.fixture.mseTraceStart = 40;
+  buffer.appendBuffer(new Uint8Array(554));
+  now = 130;
+  buffer.dispatchEvent(new Event("updateend"));
+  for (let index = 0; index < 64; index += 1) {
+    buffer.appendBuffer(new Uint8Array(496));
+  }
+
+  const [{ appends }] = describeMsePlayback().sourceBuffers;
+  assert.equal(appends.count, 65);
+  assert.equal(appends.bytes, 554 + (64 * 496));
+  assert.equal(appends.recent.length, 64);
+  assert.deepEqual(appends.recent[0], [90, 496, null]);
 });
 
 function fakeDocument(box) {

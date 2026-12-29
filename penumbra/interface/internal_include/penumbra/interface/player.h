@@ -38,10 +38,14 @@ struct PlaybackRequested {
   PlaybackRequest request = PlaybackRequest::kPause;
 };
 
+struct StreamingChanged {
+  bool streaming = true;
+};
+
 struct PlayerEvent {
   SeekTicket ticket = 0;
   std::variant<NeedsData, StateChanged, PortError, MediaChanged,
-               PlaybackRequested>
+               PlaybackRequested, StreamingChanged>
       detail;
 };
 

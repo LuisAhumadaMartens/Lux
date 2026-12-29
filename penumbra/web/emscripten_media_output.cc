@@ -19,6 +19,7 @@
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/shared_bytes.h"
+#include "penumbra/interface/stream_info.h"
 #include "penumbra/web/mse/media_source_driver.h"
 #include "penumbra/web/port/web_port.h"
 #include "penumbra/web/webcodecs/output_path.h"
@@ -89,10 +90,12 @@ EM_JS(void, SetMediaSourceTimeline,
 
 EM_JS(void, AppendMediaSource,
       (uintptr_t core, double operation, uint32_t track_id, const uint8_t* data,
-       size_t size),
+       size_t size, int rotation, int width, int height, double start,
+       double end),
       {
-        Module.LuxMediaOutputs.append(core, operation, track_id,
-                                      HEAPU8.slice(data, data + size));
+        Module.LuxMediaOutputs.append(
+            core, operation, track_id, HEAPU8.slice(data, data + size),
+            rotation < 0 ? null : {rotation, width, height, start, end});
       });
 
 EM_JS(void, RemoveMediaSource,
@@ -187,11 +190,16 @@ class Driver final : public MediaSourceDriver {
                            range.has_value() ? ToSeconds(range->end) : 0.0);
   }
 
-  void Append(uint64_t operation, uint32_t track_id,
-              SharedBytes bytes) override {
+  void Append(uint64_t operation, uint32_t track_id, SharedBytes bytes,
+              std::optional<VideoFragmentGeometry> geometry) override {
     const auto span = bytes.span();
-    AppendMediaSource(Core(), static_cast<double>(operation), track_id,
-                      span.data(), span.size());
+    const auto video = geometry.value_or(VideoFragmentGeometry{});
+    AppendMediaSource(
+        Core(), static_cast<double>(operation), track_id, span.data(),
+        span.size(),
+        geometry.has_value() ? VideoRotationDegrees(video.rotation) : -1,
+        video.width, video.height, ToSeconds(video.start),
+        ToSeconds(video.end));
   }
 
   void Remove(uint64_t operation, uint32_t track_id, MediaTime start,

@@ -69,7 +69,7 @@ They do not change the output path or the renditions that adaptive bitrate selec
 synchronous answers of the port ([ADR-0057](../adr/0057-play-the-webcodecs-path-through-the-reference-player.md)).
 
 Umbra announces the renditions that the public track lists report, with
-`CapabilityProvider::ObserveRendition` ([port contract](port-contract.md), version 46). Each announcement carries the
+`CapabilityProvider::ObserveRendition` ([port contract](port-contract.md), version 47). Each announcement carries the
 identifier that `LuxPlayer.videoTracks` and `LuxPlayer.audioTracks` report and a description of the rendition with the
 frame rate and bitrate that the source declares. An adaptive presentation announces every listed video and audio
 rendition when it publishes the list, so both languages of a presentation are described before the reader selects
