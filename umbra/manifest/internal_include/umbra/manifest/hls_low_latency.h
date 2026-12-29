@@ -15,8 +15,17 @@ struct HlsLowLatencyDecision {
                          const HlsLowLatencyDecision&) = default;
 };
 
+struct HlsLowLatencySwitches {
+  bool live_enabled = true;
+  bool hls_enabled = true;
+
+  [[nodiscard]] bool Enabled() const noexcept {
+    return live_enabled && hls_enabled;
+  }
+};
+
 [[nodiscard]] HlsLowLatencyDecision DecideHlsLowLatency(
-    const Presentation& presentation, bool enabled);
+    const Presentation& presentation, HlsLowLatencySwitches switches);
 
 }
 

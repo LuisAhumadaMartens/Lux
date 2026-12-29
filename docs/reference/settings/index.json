@@ -669,7 +669,7 @@
       "url": "reference/settings/live/#live.dvr.enabled"
     },
     "live.low_latency.enabled": {
-      "default": false,
+      "default": true,
       "type": "boolean",
       "url": "reference/settings/live/#live.low_latency.enabled"
     },
