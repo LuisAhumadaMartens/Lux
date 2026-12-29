@@ -713,6 +713,32 @@ budgets:
     baseline: 570000
     baselined: "2026-12-25"
     limit: 1700000
+  - id: gpu-ambient-glass-desktop-1080p
+    title: GPU time that filtered ambient fill and a glass dock add to a 60 Hz frame in a 1080p box, 95th percentile
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: gpu
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: gpu-time:ambient_gpu_benchmark:AmbientAndGlassGpuTime/height:1080/iterations:5
+    baseline: 232667
+    baselined: "2026-12-28"
+    limit: 1700000
+  - id: gpu-ambient-glass-desktop-2160p
+    title: GPU time that filtered ambient fill and a glass dock add to a 60 Hz frame in a 2160p box, 95th percentile
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: gpu
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: gpu-time:ambient_gpu_benchmark:AmbientAndGlassGpuTime/height:2160/iterations:5
+    baseline: 769084
+    baselined: "2026-12-28"
+    limit: 1700000
   - id: memory-desktop-1080p60
     title: Steady-state resident memory while playing 1080p60
     platform: desktop
