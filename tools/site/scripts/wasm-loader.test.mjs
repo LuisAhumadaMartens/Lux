@@ -4,8 +4,11 @@ import { readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright";
 
-const loader = new URL("../../../web/wasm-loader.mjs", import.meta.url);
-const source = await readFile(loader, "utf8");
+const modules = new Map(await Promise.all([
+  ["/loader.mjs", "wasm-loader.mjs"],
+  ["/media_source_driver.mjs", "media_source_driver.mjs"],
+  ["/source_buffer_queue.mjs", "source_buffer_queue.mjs"],
+].map(async ([path, name]) => [path, await readFile(new URL(`../../../web/${name}`, import.meta.url), "utf8")])));
 let browser;
 let server;
 let origin;
@@ -13,7 +16,8 @@ let origin;
 before(async () => {
   browser = await chromium.launch({ headless: true });
   server = createServer((request, response) => {
-    if (request.url === "/loader.mjs") {
+    const source = modules.get(request.url);
+    if (source !== undefined) {
       response.writeHead(200, { "content-type": "text/javascript" });
       response.end(source);
       return;

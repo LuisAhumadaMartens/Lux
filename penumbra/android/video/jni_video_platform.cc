@@ -344,8 +344,8 @@ bool Resolve(JNIEnv* env, JniVideoPlatform::Bindings& bindings) {
     return Threw(env) ? nullptr : id;
   };
   bindings.codec_create = env->GetStaticMethodID(
-      bindings.codec, "create",
-      "(Ljava/lang/String;Ljava/lang/String;II[[BLandroid/view/Surface;J)"
+      bindings.codec, "createWithRotation",
+      "(Ljava/lang/String;Ljava/lang/String;III[[BLandroid/view/Surface;J)"
       "Lcat/lux/port/LuxVideoCodec;");
   if (Threw(env)) {
     return false;
@@ -461,8 +461,9 @@ absl::StatusOr<std::unique_ptr<VideoCodec>> JniVideoPlatform::CreateCodec(
   }
   jobject created = env->CallStaticObjectMethod(
       bindings_->codec, bindings_->codec_create, name, mime,
-      static_cast<jint>(setup.width), static_cast<jint>(setup.height), data,
-      SurfaceObject(surface), HandleOf(box.get()));
+      static_cast<jint>(setup.width), static_cast<jint>(setup.height),
+      static_cast<jint>(setup.rotation_degrees), data, SurfaceObject(surface),
+      HandleOf(box.get()));
   if (Threw(env) || created == nullptr) {
     return absl::InternalError("cannot configure " + setup.decoder_name);
   }

@@ -161,7 +161,7 @@ imsc1/ttml/progressivelyDecodable/progressivelyDecodable1.ttml	excluded	none	The
 imsc1/ttml/referenceFonts/referenceFonts1.ttml	excluded	none	Nominal font names do not verify the glyph metrics and line wrapping of reference fonts.
 imsc1/ttml/region/four-active-regions-001.ttml	compared	projection
 imsc1/ttml/region/mutiple-regions-sequence-001.ttml	compared	projection
-imsc1/ttml/region/nested-region-001.ttml	excluded	none	The parser does not associate a span with its own region.
+imsc1/ttml/region/nested-region-001.ttml	compared	projection
 imsc1/ttml/region/region-timing.ttml	compared	projection
 imsc1/ttml/showBackground/ShowBackground001.ttml	excluded	none	The projection omits always-visible region background during intervals without text.
 imsc1/ttml/showBackground/ShowBackground002.ttml	excluded	retained	The projection omits region backgrounds during intervals without text, so it cannot distinguish whenActive from always.
@@ -280,7 +280,7 @@ imsc1_1/ttml/displayAspectRatio/displayAspectRatio001.ttml	excluded	none	The pro
 imsc1_1/ttml/displayAspectRatio/displayAspectRatio002.ttml	excluded	none	The projection does not map the root container to the aspect ratio of the related video.
 imsc1_1/ttml/displayAspectRatio/displayAspectRatio003.ttml	excluded	retained	The projection does not map the root container to the aspect ratio of the related video.
 imsc1_1/ttml/displayAspectRatio/displayAspectRatio004.ttml	excluded	retained	The projection does not map the root container to the aspect ratio of the related video.
-imsc1_1/ttml/image/image001.ttml	excluded	none	The parser does not import TTML2 image elements with src as bitmap cues.
+imsc1_1/ttml/image/image001.ttml	compared	projection
 imsc1_1/ttml/initial/initial001.ttml	compared	projection
 imsc1_1/ttml/initial/initial002.ttml	compared	projection
 imsc1_1/ttml/lengthRootContainerRelative/lengthRootContainerRelative001.ttml	compared	projection

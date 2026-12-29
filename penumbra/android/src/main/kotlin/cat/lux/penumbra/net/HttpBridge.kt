@@ -5,6 +5,7 @@ import android.net.http.HttpEngine
 import android.os.Build
 import android.os.ext.SdkExtensions
 import android.security.NetworkSecurityPolicy
+import okhttp3.OkHttpClient
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
@@ -26,6 +27,7 @@ internal class HttpBridge(context: Context, stack: Int) {
         Thread(task, "lux-http-${threads.incrementAndGet()}").apply { isDaemon = true }
     }
     private val engine: HttpEngine? = createEngine(context.applicationContext, stack)
+    private val client: OkHttpClient? = if (engine == null) newOkHttpClient() else null
     private val lock = Any()
     private val active = HashSet<HttpExchange>()
     private var closed = false
@@ -57,7 +59,7 @@ internal class HttpBridge(context: Context, stack: Int) {
             paused,
         )
         val exchange = engine?.let { EngineExchange(it, request, executor, ::release) }
-            ?: ConnectionExchange(request, executor, ::release)
+            ?: OkHttpExchange(checkNotNull(client), request, executor, ::release)
         synchronized(lock) {
             check(!closed) { "the stack is closed" }
             active.add(exchange)
@@ -88,6 +90,7 @@ internal class HttpBridge(context: Context, stack: Int) {
     private fun networkChanged() {
         val stranded = synchronized(lock) { active.toList() }
         stranded.forEach { it.networkChanged() }
+        client?.connectionPool?.evictAll()
     }
 
     private fun release(exchange: HttpExchange) {
@@ -106,6 +109,7 @@ internal class HttpBridge(context: Context, stack: Int) {
                     engine?.shutdown()
                 } catch (_: IllegalStateException) {
                 }
+                client?.connectionPool?.evictAll()
                 executor.shutdown()
             }
         } catch (_: RejectedExecutionException) {
@@ -113,7 +117,7 @@ internal class HttpBridge(context: Context, stack: Int) {
     }
 
     private fun createEngine(context: Context, stack: Int): HttpEngine? {
-        if (stack == STACK_URL_CONNECTION) {
+        if (stack == STACK_OKHTTP) {
             return null
         }
         val available = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
@@ -128,7 +132,7 @@ internal class HttpBridge(context: Context, stack: Int) {
 
     private companion object {
         const val STACK_AUTO = 0
-        const val STACK_URL_CONNECTION = 2
+        const val STACK_OKHTTP = 2
         const val ENGINE_EXTENSION = 7
         val threads = AtomicInteger()
     }
