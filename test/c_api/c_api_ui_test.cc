@@ -841,7 +841,8 @@ TEST_F(CApiUiTest, TheSizeVersionRisesOncePerLatchAndNotForARenditionSwitch) {
   driver->Dispatch(umbra::ui::EngineEvent{umbra::ui::PictureChanged{
       .geometry = Picture(1600, 900, 1), .new_period = true}});
   const lux_ui_frame latched = Take(ui);
-  EXPECT_EQ(latched.changed_sections, Bit(LUX_UI_SECTION_SIZE));
+  EXPECT_EQ(latched.changed_sections,
+            Bit(LUX_UI_SECTION_SIZE) | Bit(LUX_UI_SECTION_MODES));
   driver->Dispatch(umbra::ui::EngineEvent{umbra::ui::PictureChanged{
       .geometry = Picture(1604, 900, 1), .new_period = false}});
   const lux_ui_frame switched = Take(ui);
@@ -851,9 +852,32 @@ TEST_F(CApiUiTest, TheSizeVersionRisesOncePerLatchAndNotForARenditionSwitch) {
   driver->Dispatch(umbra::ui::EngineEvent{umbra::ui::PictureChanged{
       .geometry = Picture(1440, 1080, 2), .new_period = true}});
   const lux_ui_frame next = Take(ui);
-  EXPECT_EQ(next.changed_sections, Bit(LUX_UI_SECTION_SIZE));
+  EXPECT_EQ(next.changed_sections,
+            Bit(LUX_UI_SECTION_SIZE) | Bit(LUX_UI_SECTION_MODES));
   EXPECT_EQ(Version(next, LUX_UI_SECTION_SIZE),
             Version(latched, LUX_UI_SECTION_SIZE) + 1U);
+}
+
+TEST_F(CApiUiTest, TheModesSectionCarriesTheRatioOfThePictureShown) {
+  const lux_ui_handle ui = CreateUi();
+  umbra::ui::UiDriver* driver = umbra::c_api::testing::FindUiDriver(ui);
+  ASSERT_NE(driver, nullptr);
+  Take(ui);
+  EXPECT_TRUE(
+      Has(Read(ui, LUX_UI_SECTION_MODES), R"("picture_aspect_ratio":null)"));
+  driver->Dispatch(umbra::ui::EngineEvent{umbra::ui::PictureChanged{
+      .geometry = Picture(1080, 1920, 1), .new_period = true}});
+  const lux_ui_frame shown = Take(ui);
+  EXPECT_EQ(shown.changed_sections, Bit(LUX_UI_SECTION_MODES));
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MODES),
+                  R"("picture_aspect_ratio":{"width":9,"height":16})"));
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_SIZE),
+                  R"("aspect_ratio":{"width":16,"height":9})"));
+  driver->Dispatch(umbra::ui::EngineEvent{umbra::ui::PictureChanged{
+      .geometry = Picture(1440, 1080, 1), .new_period = false}});
+  EXPECT_EQ(Take(ui).changed_sections, Bit(LUX_UI_SECTION_MODES));
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MODES),
+                  R"("picture_aspect_ratio":{"width":4,"height":3})"));
 }
 
 TEST_F(CApiUiTest, TheSizeSectionIsInactiveInFullScreen) {
