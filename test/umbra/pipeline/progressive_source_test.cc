@@ -42,6 +42,7 @@
 #include "umbra/base/task_runner.h"
 #include "umbra/base/test_support/test_task_environment.h"
 #include "umbra/base/url_redactor.h"
+#include "umbra/demux/ebml.h"
 #include "umbra/observability/category.h"
 #include "umbra/observability/log.h"
 #include "umbra/pipeline/media_events.h"
@@ -458,6 +459,46 @@ TEST_F(ProgressiveSourceTest, KeepsTheRequestsOfASeekMadeDuringADelivery) {
   EXPECT_FALSE(sink->error.has_value());
   EXPECT_GT(before_seek, 0U);
   EXPECT_EQ(sink->samples - before_seek, 5U);
+}
+
+TEST_F(ProgressiveSourceTest, DemuxesNothingFurtherWhileMediaLoadingIsOff) {
+  source_data_ = std::make_shared<source::test::FakeDataSource>(
+      Fixture("progressive_faststart.mp4"), true, true, runner_);
+  source_data_->SetPartialReads(true);
+  auto created = ProgressiveSource::Create(source_data_, runner_, redactor_);
+  ASSERT_TRUE(created.ok());
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+  ASSERT_TRUE(
+      runner_->PostTask([raw = source.get(), sink] { raw->Open(sink); }));
+  environment_.RunUntilIdle();
+  for (size_t read = 0; read < 5 && !sink->description.has_value(); ++read) {
+    source_data_->DeliverNextUpTo(4096);
+    environment_.RunUntilIdle();
+  }
+  ASSERT_TRUE(sink->description.has_value());
+  ASSERT_GT(source_data_->InflightCount(), 0U);
+  const size_t reads = source_data_->Log().size();
+  const size_t samples = sink->samples;
+  const uint32_t id = sink->description->streams.front().info.track_id;
+
+  ASSERT_TRUE(runner_->PostTask([raw = source.get(), id] {
+    raw->SetMediaLoading(false);
+    raw->RequestSamples(1, id, 1000);
+  }));
+  source_data_->DeliverNextUpTo(4096);
+  Run();
+  EXPECT_EQ(source_data_->Log().size(), reads);
+  EXPECT_EQ(sink->samples, samples);
+  EXPECT_EQ(sink->eos, 0U);
+
+  ASSERT_TRUE(
+      runner_->PostTask([raw = source.get()] { raw->SetMediaLoading(true); }));
+  Run();
+  EXPECT_GT(source_data_->Log().size(), reads);
+  EXPECT_GT(sink->samples, samples);
+  EXPECT_GT(sink->eos, 0U);
+  EXPECT_FALSE(sink->error.has_value());
 }
 
 demux::test::BuiltMkv IndexedWebm(bool cues_at_end = false) {
@@ -1765,6 +1806,20 @@ TEST_F(ProgressiveSeekResolutionTest, ALateStartingFlvCountsFromPositionZero) {
   EXPECT_LE(*pts, Millis(1500));
 }
 
+TEST_F(ProgressiveSeekResolutionTest, ARotatedTrackListsItsUprightHeight) {
+  auto video = Video();
+  video.projection =
+      demux::test::FloatElement(demux::kIdProjectionPoseRoll, -90.0);
+  auto source =
+      OpenBytes(demux::test::BuildMkv(Webm({video, Opus()}, true)).bytes);
+  ASSERT_NE(source, nullptr);
+  ASSERT_FALSE(sink_->error.has_value());
+
+  const SourceDescription& description = *sink_->description;
+  ASSERT_EQ(description.video_tracks.size(), 1U);
+  EXPECT_EQ(description.video_tracks[0].height, 160);
+}
+
 TEST_F(ProgressiveSeekResolutionTest, ListsTheTracksAndPlaysTheFirstOfEach) {
   auto second = Opus();
   second.number = 3;
@@ -2109,6 +2164,14 @@ TEST_F(TransportStreamScanTest, ASeekAfterAScanStillDeliversFromTheKeyFrame) {
   EXPECT_GE(sink_->samples, samples_before_ + 1);
   EXPECT_NE(sink_->first_sample->config_change, nullptr);
   EXPECT_EQ(sink_->unstated, 0U);
+}
+
+TEST_F(TransportStreamScanTest, AScanCompletesWhileMediaLoadingIsOff) {
+  ASSERT_TRUE(runner_->PostTask([this] { source_->SetMediaLoading(false); }));
+
+  Scan(keys_[7], FastSeekSnap::kPrevious);
+
+  EXPECT_TRUE(resolved_.has_value());
 }
 
 TEST_F(TransportStreamScanTest, ASeekCancelsAScanInFlight) {

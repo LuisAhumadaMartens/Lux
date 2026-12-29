@@ -179,7 +179,8 @@ TEST_F(UiDriverTest, APlayerWarningBecomesTheWarningNotice) {
   player_.sample.warning =
       PlaybackWarned{.code = base::ErrorCode::kDecoderFallback,
                      .severity = base::ErrorSeverity::kDegraded,
-                     .retryable = false};
+                     .retryable = false,
+                     .sequence = 1};
   player_.Emit(PlayerSignal::kWarning);
   const auto snapshot = driver_->TakeSnapshot();
   ASSERT_TRUE(snapshot->modes.warning.has_value());
@@ -201,11 +202,15 @@ TEST_F(UiDriverTest, AttachReproducesTheWarningOfAPlayingPlayer) {
   player_.sample.warning =
       PlaybackWarned{.code = base::ErrorCode::kCapabilityChanged,
                      .severity = base::ErrorSeverity::kDegraded,
-                     .retryable = true};
+                     .retryable = true,
+                     .sequence = 7};
   Create();
   const auto snapshot = driver_->TakeSnapshot();
   ASSERT_TRUE(snapshot->modes.warning.has_value());
   EXPECT_EQ(snapshot->modes.warning->code, base::ErrorCode::kCapabilityChanged);
+  EXPECT_EQ(snapshot->modes.warning->severity, base::ErrorSeverity::kDegraded);
+  EXPECT_TRUE(snapshot->modes.warning->retryable);
+  EXPECT_EQ(snapshot->modes.warning->sequence, 7U);
   EXPECT_EQ(snapshot->modes.phase, PlaybackPhase::kPlaying);
 }
 
@@ -215,7 +220,8 @@ TEST_F(UiDriverTest, AttachShowsTheErrorAndNotTheWarningOfAFailedPlayer) {
   player_.sample.warning =
       PlaybackWarned{.code = base::ErrorCode::kCapabilityChanged,
                      .severity = base::ErrorSeverity::kDegraded,
-                     .retryable = true};
+                     .retryable = true,
+                     .sequence = 1};
   Create();
   const auto snapshot = driver_->TakeSnapshot();
   EXPECT_TRUE(snapshot->modes.error.has_value());

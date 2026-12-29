@@ -141,6 +141,22 @@ TEST_F(HlsTextRefresherTest, DoesNotQueueTheWholeOnDemandPlaylist) {
   EXPECT_EQ(delivered_.size(), static_cast<std::size_t>(kSegments));
 }
 
+TEST_F(HlsTextRefresherTest, LetsAnInFlightSegmentFinishWhileLoadingIsHeld) {
+  defer_segments_ = true;
+  responses_[kPlaylist] = Playlist(0, 2, true);
+  Start();
+  ASSERT_EQ(Requests(Segment(0)), 1U);
+  ASSERT_TRUE(
+      runner_->PostTask([this] { refresher_->SetMediaLoading(false); }));
+  CompleteNextSegment();
+
+  EXPECT_EQ(delivered_.size(), 1U);
+  EXPECT_EQ(Requests(Segment(1)), 0U);
+  ASSERT_TRUE(runner_->PostTask([this] { refresher_->SetMediaLoading(true); }));
+  environment_.RunUntilIdle();
+  EXPECT_EQ(Requests(Segment(1)), 1U);
+}
+
 TEST_F(HlsTextRefresherTest, RestartsTheQueueAfterTheMediaSequenceResets) {
   defer_segments_ = true;
   responses_[kPlaylist] = Playlist(2, 2);

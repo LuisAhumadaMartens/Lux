@@ -152,8 +152,12 @@ class VideoDigestCapture {
   static bool SameFile(const std::filesystem::path& capture,
                        const std::filesystem::path& other) {
     std::error_code error;
-    return std::filesystem::equivalent(capture, other, error) ||
-           capture == std::filesystem::weakly_canonical(other, error);
+    if (std::filesystem::equivalent(capture, other, error)) {
+      return true;
+    }
+    const auto absolute_other = std::filesystem::absolute(other, error);
+    return !error &&
+           capture == std::filesystem::weakly_canonical(absolute_other, error);
   }
 
   std::ofstream stream_;

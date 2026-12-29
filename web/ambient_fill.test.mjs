@@ -432,6 +432,22 @@ test("a requested fill goes behind the picture and samples the working image in 
   assert.equal(renderer.composites[0].overOpacity, 0);
 });
 
+test("an MSE rotation change crops the upright picture and resamples the paused frame", () => {
+  const { ambient, video, renderer } = makeHarness();
+  video.dataset = {};
+  ambient.setRequested(true);
+  for (const rotation of [90, 180, 270, 0]) {
+    video.dataset.luxMseRotation = String(rotation);
+    video.dispatchEvent(new Event("lux-mse-rotation"));
+    const sample = renderer.samples.at(-1);
+    assert.equal(sample.rotation, rotation);
+    const quarterTurn = rotation === 90 || rotation === 270;
+    const picture = quarterTurn ? { width: 480, height: 640 } : { width: 640, height: 480 };
+    assert.deepEqual(sample.crop, ambientCrop({ width: 640, height: 360 }, picture));
+  }
+  assert.equal(renderer.samples.length, 5);
+});
+
 test("a paused picture finishes its fade and then stops asking for frames", () => {
   const harness = makeHarness();
   harness.ambient.setRequested(true);

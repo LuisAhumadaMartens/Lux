@@ -350,8 +350,8 @@ queue < low watermark ──demand{frames wanted, frames queued, context time}�
 - The cross-origin isolated threaded engine uses a `SharedArrayBuffer` for PCM. The producer publishes its write
   position after copying samples and the worklet publishes its read position after rendering them. Each render quantum
   reads directly from the ring. A low-watermark message still wakes the engine to refill the ring and report clock data.
-- The worklet keeps at most one demand outstanding. The shared ring refills below 50 ms and targets 100 ms.
-  The `MessagePort` path refills below 100 ms and targets 200 ms to allow for reply delivery.
+- The worklet keeps at most one demand outstanding. Both paths refill below 100 ms and target 200 ms. The queue
+  has to outlast a demand that waits for a busy main thread.
 - The sink can return fewer frames than requested. An atomic acknowledgement or an empty message completes a demand
   even when the sink writes no frames, so the worklet can ask again on the next render quantum. It plays silence for
   missing frames and reports the total underrun frames for the current epoch with each demand. The reference player
@@ -368,12 +368,11 @@ queue < low watermark ──demand{frames wanted, frames queued, context time}�
 - The worklet timestamps each demand at the end of the render quantum, when its reported queue depth applies.
   The driver copies samples out of module memory into the shared ring or a transferable buffer.
 
-In headless Chromium on macOS the AAC and Opus clips played without steady-state underruns on either path.
-The shared path held 49.3 ms at each steady-state refill and demand delivery took at most one 2.7 ms render
-quantum as measured by the audio context clock. The 50 ms watermark leaves room for scheduling jitter, with a
-100 ms target that limits the amount of queued audio. The existing message path held 98.7 ms at refill with a
-200 ms target. The browser tests record these depths alongside underruns and count PCM messages to verify which
-transport is active.
+The shared ring first targeted 100 ms, because demands in headless Chromium on macOS arrived within one 2.7 ms
+render quantum. A later capture on a loaded machine delivered a demand 82.67 ms after it was posted, past the
+50 ms left in the ring, and underran by 2,816 frames. Shared memory removes the PCM reply, but the demand still
+crosses the main thread, so both paths keep the same queue. The browser tests record the queue depth alongside
+underruns and count PCM messages to verify which transport is active.
 
 ### Latency and the clock
 
@@ -547,6 +546,12 @@ adding up over successive device buffers.
 | A rate of 0.5x or 2x keeps the pitch of the audio heard | `PortableAudioConverterTest`; the browser pitch test, which reads the loudest bin of an analyser on the worklet output for a 440 Hz Opus tone at 1x, 0.5x and 2x, which must stay within 15 percent of 440 Hz (a pitch that followed the rate would sit at 220 Hz or 880 Hz) |
 | A muted play without user activation advances the clock at rate 1 and draws frames; an unmute and a later gesture play sound with no jump at the switch | `MutedAutoplayTest`; `WebAudioSinkTest`; the browser muted autoplay test, once #1073 wires the port |
 | Audio and video take the same path | `OutputPathTest`; `WebPortTest` |
+
+The flash and beep meter sends one batch per 16 render quanta and flushes the final partial batch.
+It uses each quantum's sample position to measure audio onsets independently of message delivery.
+On captures at 50 Hz or faster, the test reports the D-02 result even if the engine clock fails its
+5 ms spread check. Its diagnostics include the output timestamp spread, the engine clock spread
+against the monotonic clock, worklet underruns, and demand delivery delay.
 
 ## Not on this path
 

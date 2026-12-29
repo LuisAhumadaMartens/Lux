@@ -81,7 +81,7 @@
 namespace lux::desktop_ui {
 namespace {
 
-#include "generated/window_icon.inc"
+#include "brand_assets/generated/window_icon.inc"
 
 void SetWindowIcon(SDL_Window* window) {
   const char* driver = SDL_GetCurrentVideoDriver();
@@ -991,9 +991,13 @@ class DesktopWindow::Impl final
                            player_.settings())
                            .Get(umbra::settings::kUiDoubleTapSeekDevices);
       }
+      const std::string density = ui_->Contexts().density;
       static_cast<void>(ui_->HandleEvent(event, seek_devices));
       if (alive.Expired()) {
         return false;
+      }
+      if (ui_->Contexts().density != density) {
+        ShareTheme();
       }
       DrainHostEffects();
       if (alive.Expired()) {

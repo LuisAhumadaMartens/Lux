@@ -11,8 +11,8 @@ import { promisify } from "node:util";
 import { readApiConformanceCases } from "../../../test/wasm/api-conformance-cases.mjs";
 import { contextOptions as demoContextOptions } from "../demo/profiles.mjs";
 import {
-  assertMsePlayback, assertOutputLog, h264Clips, hlsFmp4Source, loadFixture, mediaSourceSupports, observeMsePlayback,
-  progressiveSource, readPlaybackProfile,
+  assertMsePlayback, assertOutputLog, assertUprightMseFrame, h264Clips, hlsFmp4Source, loadFixture, mediaSourceSupports, observeMsePlayback,
+  progressiveSource, readPlaybackProfile, rotationCorners,
 } from "./mse-conformance.mjs";
 import {
   assertStampedPlayback, observeStampedPlayback, probeStampedPlayback, readStampedPlayback, stampedClips,
@@ -93,6 +93,7 @@ const routes = [
   ["/switch/", resolve(repositoryRoot, "test/fixtures/web/hls_switch")],
   ["/viewport/", resolve(repositoryRoot, "test/fixtures/web/hls_two_heights")],
   ["/mse/", resolve(repositoryRoot, "test/fixtures/web/mse_conformance")],
+  ["/rotation/", resolve(repositoryRoot, "test/fixtures/web/rotation")],
   ["/progressive/", resolve(repositoryRoot, "test/fixtures/web/progressive")],
   ["/av1.mp4", resolve(repositoryRoot, "test/fixtures/decode/av1_main.mp4")],
   [progressiveSource, resolve(repositoryRoot, "test/umbra/demux/fixtures/progressive_faststart.mp4")],
@@ -2345,6 +2346,41 @@ test("automatic quality stays within the display box and rises when the element 
   }
 });
 
+const rotationCases = browserName === "webkit" ? [...rotationCorners, [...rotationCorners[0], true]] : rotationCorners;
+for (const [angle, expected, managed] of rotationCases) {
+  const output = managed ? "ManagedMediaSource" : "MSE";
+  test(`${browserName} paints the four corners of a clockwise ${angle} degree ${output} clip upright`, {
+    skip: skipDesktop, timeout: 60000,
+  }, async () => {
+    const init = managed ? () => {
+      delete globalThis.MediaSource;
+      delete globalThis.WebKitMediaSource;
+    } : undefined;
+    const { page, failures, close } = await openEngine({}, `/rotation/clockwise-${angle}.mp4`, init);
+    try {
+      await startPlayback(page, 0.1);
+      const host = page.locator("lux-player");
+      const screenshot = () => host.screenshot({ scale: "css", caret: "initial" });
+      await assertUprightMseFrame(page, angle, expected, screenshot);
+      const turns = await fixture(page, async ({ element, player }) => {
+        const video = element.videoElement;
+        const seen = [video.dataset.luxMseRotation ?? null];
+        video.addEventListener("lux-mse-rotation", () => seen.push(video.dataset.luxMseRotation ?? null));
+        await new Promise((resolve) => {
+          player.addEventListener("seeked", resolve, { once: true });
+          player.currentTime = 2;
+        });
+        return seen;
+      });
+      assert.deepEqual(turns, [browserName === "webkit" ? String(angle) : null]);
+      await assertUprightMseFrame(page, angle, expected, screenshot);
+      assert.deepEqual(failures, []);
+    } finally {
+      await close();
+    }
+  });
+}
+
 test(`${browserName} sizes the element from the picture in dynamic mode`, { skip: skipDesktop }, async () => {
   const { context, page, failures } = await openEngine({
     "ui.size.mode": "dynamic",
@@ -3342,6 +3378,15 @@ test("a lost and restored WebGL context resumes drawing on the WebCodecs path wi
 
 function tapSyncCapture() {
   const meterSource = `registerProcessor("lux-sync-meter", class extends AudioWorkletProcessor {
+    constructor() {
+      super();
+      this.windows = [];
+      this.port.onmessage = () => {
+        this.port.postMessage({ windows: this.windows, flushed: true });
+        this.windows = [];
+      };
+    }
+
     process(inputs) {
       const channel = inputs[0]?.[0];
       if (channel !== undefined && channel.length > 0) {
@@ -3349,13 +3394,17 @@ function tapSyncCapture() {
         for (const sample of channel) {
           sum += sample * sample;
         }
-        this.port.postMessage([currentFrame, Math.sqrt(sum / channel.length)]);
+        this.windows.push({ sample_position: currentFrame, level: Math.min(Math.sqrt(sum / channel.length), 1) });
+        if (this.windows.length === 16) {
+          this.port.postMessage({ windows: this.windows });
+          this.windows = [];
+        }
       }
       return true;
     }
   });`;
   const meterUrl = URL.createObjectURL(new Blob([meterSource], { type: "text/javascript" }));
-  const capture = { active: false, frames: [], windows: [], context: null, error: null };
+  const capture = { active: false, frames: [], windows: [], demands: [], context: null, meter: null, flushed: false, error: null };
   globalThis.syncCapture = capture;
   const AudioWorkletNodeConstructor = globalThis.AudioWorkletNode;
   globalThis.AudioWorkletNode = class extends AudioWorkletNodeConstructor {
@@ -3365,17 +3414,25 @@ function tapSyncCapture() {
         return;
       }
       capture.context = context;
+      this.port.addEventListener("message", ({ data }) => {
+        if (capture.active && data?.type === "demand") {
+          capture.demands.push({
+            underrunFrames: data.underrunFrames,
+            deliveryMs: Math.max(0, context.currentTime - data.contextTime) * 1000,
+          });
+        }
+      });
       context.audioWorklet.addModule(meterUrl).then(() => {
         const meter = new AudioWorkletNodeConstructor(context, "lux-sync-meter", {
           numberOfInputs: 1,
           numberOfOutputs: 0,
         });
-        meter.port.onmessage = ({ data: [position, level] }) => {
-          if (capture.active) {
-            capture.windows.push({ sample_position: position, level: Math.min(level, 1) });
-          }
+        meter.port.onmessage = ({ data }) => {
+          capture.windows.push(...data.windows);
+          if (data.flushed) capture.flushed = true;
         };
         this.connect(meter);
+        capture.meter = meter;
       }, (error) => {
         capture.error = String(error);
       });
@@ -3455,10 +3512,17 @@ async function checkWebCodecsSync(t, mode) {
       requestAnimationFrame(sample);
       element.shadowRoot.querySelector("[data-control=play_pause]").click();
       await until(() => player.currentTime >= 0.5, "half a second of playback");
+      const firstAudioFrame = Math.round(capture.context.currentTime * capture.context.sampleRate);
       capture.active = true;
       await until(() => player.currentTime >= 11.5 || player.ended, "the last marker", 30000);
       capture.active = false;
       sampling = false;
+      const tickRate = ticks * 1000 / (performance.now() - startedAt);
+      const endAudioFrame = Math.round(capture.context.currentTime * capture.context.sampleRate);
+      if (capture.meter !== null) {
+        capture.meter.port.postMessage("flush");
+        await until(() => capture.flushed, "the last audio measurement batch");
+      }
       offsets.sort((left, right) => left - right);
       const presented = capture.frames;
       const videoRate = presented.length > 1
@@ -3468,20 +3532,27 @@ async function checkWebCodecsSync(t, mode) {
         ? (clockSamples.at(-1)[index] - clockSamples[0][index]) * 1000 / (clockSamples.at(-1)[0] - clockSamples[0][0])
         : null;
       const ahead = clockSamples.map(([, position, , heard]) => (position - heard) * 1000);
+      const enginePhase = clockSamples.map(([wallTime, position]) => position * 1000 - wallTime);
+      const spread = (values) => values.length > 1 ? Math.max(...values) - Math.min(...values) : null;
       return {
         frames: capture.frames,
-        windows: capture.windows,
+        windows: capture.windows.filter(({ sample_position: frame }) => frame >= firstAudioFrame && frame < endAudioFrame),
         series: clockSamples.map(([w], i) => [Math.round(w), Math.round(ahead[i])]).filter((_, i) => i % 30 === 0),
-        clockSpread: ahead.length > 1 ? Math.max(...ahead) - Math.min(...ahead) : null,
+        clockSpread: spread(ahead),
+        enginePhaseSpread: spread(enginePhase),
         clockRate: rate(1),
         contextRate: rate(2),
+        underrunFrames: capture.demands.length > 1
+          ? capture.demands.at(-1).underrunFrames - capture.demands[0].underrunFrames : null,
+        maximumDemandDeliveryMs: capture.demands.length > 0
+          ? Math.max(...capture.demands.map(({ deliveryMs }) => deliveryMs)) : null,
         videoRate,
         outputLatency: capture.context?.outputLatency ?? null,
         baseLatency: capture.context?.baseLatency ?? null,
         sampleRate: capture.context?.sampleRate ?? null,
         offset: offsets[Math.floor(offsets.length / 2)] ?? null,
         offsetSpread: offsets.length > 0 ? offsets.at(-1) - offsets[0] : null,
-        tickRate: ticks * 1000 / (performance.now() - startedAt),
+        tickRate,
         error: capture.error ?? player.error?.message ?? null,
       };
     });
@@ -3504,6 +3575,8 @@ async function checkWebCodecsSync(t, mode) {
       frames: run.frames.length, windows: run.windows.length, sampleRate: run.sampleRate,
       offset: run.offset, offsetSpread: run.offsetSpread, tickRate: run.tickRate, error: run.error,
       videoRate: run.videoRate, outputLatency: run.outputLatency, baseLatency: run.baseLatency,
+      enginePhaseSpread: run.enginePhaseSpread,
+      underrunFrames: run.underrunFrames, maximumDemandDeliveryMs: run.maximumDemandDeliveryMs,
     });
     assert.equal(run.error, null, summary);
     assert.deepEqual(failures, []);
@@ -3515,7 +3588,6 @@ async function checkWebCodecsSync(t, mode) {
         + "where late flash frames are dropped by design");
       return;
     }
-    assert.ok(run.clockSpread !== null && run.clockSpread <= maximumClockSpreadMs, summary);
     const directory = await mkdtemp(join(tmpdir(), "lux-webcodecs-av-sync-"));
     try {
       const capture = join(directory, "capture.json");
@@ -3546,6 +3618,7 @@ async function checkWebCodecsSync(t, mode) {
       assert.ifError(analysed.error);
       t.diagnostic(`${summary} ${analysed.stdout.trim()}`);
       assert.equal(analysed.status, 0, `${summary}\n${analysed.stdout}${analysed.stderr}`);
+      assert.ok(run.clockSpread !== null && run.clockSpread <= maximumClockSpreadMs, summary);
       if (audioWasmParity && output) {
         audioSyncReports.set(mode.name, JSON.parse(await readFile(report, "utf8")));
         if (audioSyncReports.size === audioWasmModes.length) {

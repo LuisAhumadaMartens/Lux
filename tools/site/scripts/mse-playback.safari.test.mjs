@@ -9,8 +9,8 @@ import { fileURLToPath } from "node:url";
 
 import { evidence, trustedText, writeJsonEvidence, writePngEvidence } from "./browser-evidence.mjs";
 import {
-  assertMsePlayback, assertOutputLog, h264Clips, hlsFmp4Source, loadFixture, mediaSourceSupports, observeMsePlayback, progressiveSource,
-  readPlaybackProfile,
+  assertMsePlayback, assertOutputLog, assertUprightMseFrame, h264Clips, hlsFmp4Source, loadFixture, mediaSourceSupports,
+  observeMsePlayback, progressiveSource, readPlaybackProfile, rotationCorners,
 } from "./mse-conformance.mjs";
 import {
   assertStampedPlayback, observeStampedPlayback, probeStampedPlayback, readStampedPlayback,
@@ -68,6 +68,7 @@ const types = new Map([
   [".eac3", "audio/eac3"],
 ]);
 const routes = [
+  ["/rotation/", resolve(repositoryRoot, "test/fixtures/web/rotation")],
   ["/web/", resolve(repositoryRoot, "web")],
   ["/engine/single/", bindingsDirectory],
   ["/mse/", resolve(repositoryRoot, "test/fixtures/web/mse_conformance")],
@@ -341,6 +342,33 @@ async function keepFailureEvidence(page, source) {
     currentTime: observed.currentTime,
     videoHeight: observed.videoHeight,
   }, failureSchema);
+}
+
+for (const [angle, expected] of rotationCorners) {
+  test(`${browser} paints the four corners of a clockwise ${angle} degree MSE clip upright`, { skip: skip || Boolean(releaseBrowser) }, async () => {
+    await browserSession.run(async (session) => {
+      const page = new WebDriverPage(session);
+      await page.goto(`${origin}/`);
+      await loadFixture(page, {}, `/rotation/clockwise-${angle}-avc.mp4`, 640, "single");
+      await page.waitForFunction(() => {
+        const button = globalThis.fixture.element.shadowRoot.querySelector("[data-control=play_pause]");
+        return button && !button.hidden && !button.disabled;
+      });
+      if (simulator) await page.pressEnter(playButton);
+      else await page.clickCentre(playButton);
+      await page.waitForFunction(() => globalThis.fixture.element.videoElement.currentTime > 0.1);
+      const region = await page.evaluate(() => {
+        const capture = document.createElement("div");
+        Object.assign(capture.style, { position: "absolute", inset: "0", pointerEvents: "none" });
+        globalThis.fixture.element.videoElement.parentElement.append(capture);
+        return capture;
+      });
+      const id = encodeURIComponent(region["element-6066-11e4-a52e-4f735466cecf"]);
+      await assertUprightMseFrame(page, angle, expected, async () =>
+        Buffer.from(await session.command("GET", `/element/${id}/screenshot`), "base64"));
+      assert.deepEqual(await page.pageErrors(), []);
+    });
+  });
 }
 
 for (const clip of releaseBrowser ? mseResultClips : h264Clips) {

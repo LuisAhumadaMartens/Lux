@@ -159,9 +159,10 @@ AmbientPlan AmbientFill::Advance(const AmbientPresentation& presentation) {
     Discard();
     return {};
   }
-  if (working != working_) {
+  if (working != working_ || presentation.rotation != rotation_) {
     Discard();
     working_ = working;
+    rotation_ = presentation.rotation;
   }
   if (MissedFrame(presentation)) {
     Disable();
