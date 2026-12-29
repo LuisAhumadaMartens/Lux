@@ -297,6 +297,26 @@ TEST_F(FallbackSourceTest, KeepsOneGrantPerTrackUntilTheRequestIsFilled) {
   EXPECT_EQ(state_->grants.size(), 2U);
 }
 
+TEST_F(FallbackSourceTest, HoldsUnfilledDemandUntilLoadingResumes) {
+  Open();
+  Announce({Audio(0, penumbra::CodecId::kOpus)},
+           penumbra::TimeDelta::FromMilliseconds(4000));
+  Run([this] {
+    source_->RequestSamples(7, 0, 3);
+    source_->SetMediaLoading(false);
+    source_->RequestSamples(7, 0, 2);
+  });
+
+  Deliver(1, 0, {Sample(0, 0), Sample(0, 20)});
+  ASSERT_EQ(state_->grants.size(), 1U);
+  EXPECT_EQ(sink_->samples.size(), 2U);
+
+  Run([this] { source_->SetMediaLoading(true); });
+  ASSERT_EQ(state_->grants.size(), 2U);
+  EXPECT_EQ(state_->grants[1],
+            (Grant{.ticket = 1, .track_id = 0, .max_samples = 3}));
+}
+
 TEST_F(FallbackSourceTest, ASeekTakesALargerTicketAndDropsOlderReplies) {
   Open();
   Announce({Audio(0, penumbra::CodecId::kOpus)},
