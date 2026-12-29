@@ -73,6 +73,7 @@ lux_target_options(lux_theme_check)
 set_target_properties(lux_theme_check PROPERTIES SUFFIX ".mjs")
 target_link_options(lux_theme_check PRIVATE
   --no-entry
+  "$<$<CONFIG:Release>:--emit-symbol-map>"
   "-sEXPORTED_FUNCTIONS=['_lux_theme_check']"
   "-sEXPORTED_RUNTIME_METHODS=['ccall','FS']"
   -sFORCE_FILESYSTEM=1

@@ -156,6 +156,7 @@ add_executable(web_port_conformance EXCLUDE_FROM_ALL
 target_include_directories(web_port_conformance PRIVATE
   "${_conformance}/include")
 target_link_libraries(web_port_conformance PRIVATE
+  absl::cleanup
   penumbra::web_default penumbra::web_http penumbra::web_port
   umbra::base_test_support umbra::demux umbra::observability umbra::source
   GTest::gtest)

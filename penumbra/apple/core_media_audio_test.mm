@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
@@ -29,8 +30,8 @@ struct AudioClip {
   std::vector<EncodedSample> samples;
 };
 
-AudioClip LoadAudioClip(const std::string& name) {
-  std::ifstream file(std::string(LUX_DECODE_FIXTURE_DIR) + "/" + name, std::ios::binary);
+AudioClip DemuxAudioClip(const std::string& path, std::optional<uint32_t> track_id = std::nullopt) {
+  std::ifstream file(path, std::ios::binary);
   EXPECT_TRUE(file.is_open());
   const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(file)),
                                    std::istreambuf_iterator<char>());
@@ -40,7 +41,8 @@ AudioClip LoadAudioClip(const std::string& name) {
   EXPECT_TRUE(result.status.ok()) << result.status;
   AudioClip clip;
   for (const StreamInfo& stream : output.streams) {
-    if (std::holds_alternative<AudioInfo>(stream.format)) {
+    if (std::holds_alternative<AudioInfo>(stream.format) &&
+        (!track_id.has_value() || *track_id == stream.track_id)) {
       clip.info = stream;
       clip.samples = output.SamplesOf(stream.track_id);
       break;
@@ -48,6 +50,10 @@ AudioClip LoadAudioClip(const std::string& name) {
   }
   EXPECT_FALSE(clip.samples.empty());
   return clip;
+}
+
+AudioClip LoadAudioClip(const std::string& name) {
+  return DemuxAudioClip(std::string(LUX_DECODE_FIXTURE_DIR) + "/" + name);
 }
 
 AudioClip LoadAacClip() { return LoadAudioClip("aac_lc.m4a"); }
@@ -187,6 +193,155 @@ TEST(CoreMediaAudioTest, AacSamplesDecodeThroughTheFormatDescription) {
       noErr);
   EXPECT_EQ(frames, 1024U);
   AudioConverterDispose(converter);
+}
+
+struct PcmCase {
+  const char* name;
+  SampleFormat format;
+  UInt32 bits;
+  AudioFormatFlags flags;
+};
+
+class CoreMediaPcmTest : public testing::TestWithParam<PcmCase> {};
+
+TEST_P(CoreMediaPcmTest, InterleavedFormatDescriptionCarriesTheFrameLayout) {
+  const PcmCase& expected = GetParam();
+  StreamInfo info = SyntheticInfo(CodecId::kPcm, 48000, 2);
+  std::get<AudioInfo>(info.format).sample_format = expected.format;
+  const auto format = CreateAudioFormatDescription(info);
+  ASSERT_TRUE(format.ok()) << format.status();
+  const AudioStreamBasicDescription description = DescriptionOf(format->get());
+  EXPECT_EQ(description.mFormatID, kAudioFormatLinearPCM);
+  EXPECT_EQ(description.mBitsPerChannel, expected.bits);
+  EXPECT_EQ(description.mFormatFlags, expected.flags | kAudioFormatFlagIsPacked);
+  EXPECT_EQ(description.mChannelsPerFrame, 2U);
+  EXPECT_EQ(description.mBytesPerFrame, expected.bits / 4);
+  EXPECT_EQ(description.mBytesPerPacket, description.mBytesPerFrame);
+  EXPECT_EQ(description.mFramesPerPacket, 1U);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Canonical, CoreMediaPcmTest,
+    testing::Values(
+        PcmCase{.name = "Unsigned8", .format = SampleFormat::kU8, .bits = 8, .flags = 0},
+        PcmCase{.name = "Signed16",
+                .format = SampleFormat::kS16,
+                .bits = 16,
+                .flags = kAudioFormatFlagIsSignedInteger},
+        PcmCase{.name = "Signed32",
+                .format = SampleFormat::kS32,
+                .bits = 32,
+                .flags = kAudioFormatFlagIsSignedInteger},
+        PcmCase{.name = "Float32",
+                .format = SampleFormat::kF32,
+                .bits = 32,
+                .flags = kAudioFormatFlagIsFloat}),
+    [](const testing::TestParamInfo<PcmCase>& info) { return std::string(info.param.name); });
+
+TEST(CoreMediaAudioTest, PcmRejectsPlanarFormats) {
+  StreamInfo info = SyntheticInfo(CodecId::kPcm, 48000, 2);
+  std::get<AudioInfo>(info.format).sample_format = SampleFormat::kS16Planar;
+  EXPECT_EQ(CreateAudioFormatDescription(info).status().code(), absl::StatusCode::kUnimplemented);
+}
+
+TEST(CoreMediaAudioTest, PcmFromQuickTimeRetainsEveryFrameAndItsBytes) {
+  const AudioClip clip = DemuxAudioClip(std::string(LUX_FALLBACK_FIXTURE_DIR) + "/lossless.mov", 3);
+  ASSERT_EQ(clip.info.codec, CodecId::kPcm);
+  ASSERT_EQ(std::get<AudioInfo>(clip.info.format).sample_format, SampleFormat::kS16);
+  const auto format = CreateAudioFormatDescription(clip.info);
+  ASSERT_TRUE(format.ok()) << format.status();
+  ASSERT_EQ(clip.samples.size(), 1U);
+  EncodedSample sample = clip.samples.front();
+  const auto buffer = CreateAudioSampleBuffer(sample, clip.info, format->get());
+  ASSERT_TRUE(buffer.ok()) << buffer.status();
+  EXPECT_EQ(CMSampleBufferGetNumSamples(buffer->get()), 32);
+  EXPECT_EQ(CMTimeCompare(CMSampleBufferGetDuration(buffer->get()), CMTimeMake(32, 8000)), 0);
+  EXPECT_EQ(CMTimeCompare(CMSampleBufferGetPresentationTimeStamp(buffer->get()),
+                          ToCoreMediaTime(sample.pts)),
+            0);
+  CMBlockBufferRef data = CMSampleBufferGetDataBuffer(buffer->get());
+  ASSERT_NE(data, nullptr);
+  ASSERT_EQ(CMBlockBufferGetDataLength(data), sample.data.size());
+  std::vector<uint8_t> bytes(sample.data.size());
+  ASSERT_EQ(CMBlockBufferCopyDataBytes(data, 0, bytes.size(), bytes.data()), noErr);
+  EXPECT_TRUE(std::ranges::equal(bytes, sample.data.span()));
+  const AudioStreamBasicDescription input = DescriptionOf(format->get());
+  const AudioStreamBasicDescription output = FloatOutputFor(input);
+  AudioConverterRef converter = nullptr;
+  ASSERT_EQ(AudioConverterNew(&input, &output, &converter), noErr);
+  std::array<float, 64> pcm{};
+  UInt32 output_size = sizeof(pcm);
+  const OSStatus decoded = AudioConverterConvertBuffer(converter, static_cast<UInt32>(bytes.size()),
+                                                       bytes.data(), &output_size, pcm.data());
+  AudioConverterDispose(converter);
+  ASSERT_EQ(decoded, noErr);
+  EXPECT_EQ(output_size, sizeof(pcm));
+  EXPECT_TRUE(
+      std::ranges::any_of(pcm, [](float value) noexcept { return std::abs(value) > 0.001F; }));
+
+  sample.data = SharedBytes::Copy(sample.data.span().first(3));
+  EXPECT_EQ(CreateAudioSampleBuffer(sample, clip.info, format->get()).status().code(),
+            absl::StatusCode::kInvalidArgument);
+}
+
+TEST(CoreMediaAudioTest, AlacFromMp4DecodesAndKeepsTheShortFinalPacket) {
+  const AudioClip clip = LoadAudioClip("alac.m4a");
+  ASSERT_EQ(clip.info.codec, CodecId::kAlac);
+  ASSERT_FALSE(clip.samples.empty());
+  const auto format = CreateAudioFormatDescription(clip.info);
+  ASSERT_TRUE(format.ok()) << format.status();
+  const AudioStreamBasicDescription input = DescriptionOf(format->get());
+  EXPECT_EQ(input.mFormatID, kAudioFormatAppleLossless);
+  ASSERT_EQ(input.mFramesPerPacket, 4096U);
+
+  const EncodedSample& sample = clip.samples.back();
+  const auto buffer = CreateAudioSampleBuffer(sample, clip.info, format->get());
+  ASSERT_TRUE(buffer.ok()) << buffer.status();
+  EXPECT_EQ(CMSampleBufferGetNumSamples(buffer->get()), 1);
+  EXPECT_EQ(CMTimeCompare(CMSampleBufferGetDuration(buffer->get()), CMTimeMake(2944, 48000)), 0);
+  AudioStreamPacketDescription packet{};
+  ASSERT_EQ(CMSampleBufferGetAudioStreamPacketDescriptions(buffer->get(), sizeof(packet), &packet,
+                                                           nullptr),
+            noErr);
+  EXPECT_EQ(packet.mDataByteSize, sample.data.size());
+
+  const AudioStreamBasicDescription output = FloatOutputFor(input);
+  AudioConverterRef converter = nullptr;
+  ASSERT_EQ(AudioConverterNew(&input, &output, &converter), noErr);
+  size_t cookie_size = 0;
+  const void* cookie = CMAudioFormatDescriptionGetMagicCookie(format->get(), &cookie_size);
+  ASSERT_NE(cookie, nullptr);
+  ASSERT_EQ(cookie_size, 24U);
+  ASSERT_EQ(AudioConverterSetProperty(converter, kAudioConverterDecompressionMagicCookie,
+                                      static_cast<UInt32>(cookie_size), cookie),
+            noErr);
+  PacketFeed feed = {.data = {sample.data.span().begin(), sample.data.span().end()},
+                     .size = static_cast<UInt32>(sample.data.size()),
+                     .consumed = false,
+                     .description = {}};
+  std::vector<float> pcm(size_t{input.mFramesPerPacket} * input.mChannelsPerFrame);
+  AudioBufferList list = {};
+  list.mNumberBuffers = 1;
+  list.mBuffers[0].mNumberChannels = input.mChannelsPerFrame;
+  list.mBuffers[0].mDataByteSize = static_cast<UInt32>(pcm.size() * sizeof(float));
+  list.mBuffers[0].mData = pcm.data();
+  UInt32 frames = input.mFramesPerPacket;
+  const OSStatus decoded =
+      AudioConverterFillComplexBuffer(converter, ProvidePacket, &feed, &frames, &list, nullptr);
+  AudioConverterDispose(converter);
+  ASSERT_EQ(decoded, noErr);
+  EXPECT_EQ(frames, 2944U);
+  EXPECT_TRUE(
+      std::ranges::any_of(pcm, [](float value) noexcept { return std::abs(value) > 0.05F; }));
+}
+
+TEST(CoreMediaAudioTest, AlacRejectsAMissingOrMismatchedConfiguration) {
+  StreamInfo info = SyntheticInfo(CodecId::kAlac, 48000, 2);
+  EXPECT_FALSE(CreateAudioFormatDescription(info).ok());
+
+  info = LoadAudioClip("alac.m4a").info;
+  std::get<AudioInfo>(info.format).sample_rate = 44100;
+  EXPECT_EQ(CreateAudioFormatDescription(info).status().code(), absl::StatusCode::kInvalidArgument);
 }
 
 struct Mp3Case {

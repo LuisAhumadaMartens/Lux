@@ -31,12 +31,31 @@ Web builds need WASM SIMD. Threads are optional ([ADR-0037](adr/0037-wasm-thread
 | DASH | [● M2](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/overview.md) | [● M4](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/overview.md)<br>[H.264/AAC DASH, Chrome on the Android emulator 133.0.6943.137](https://github.com/LuisAhumadaMartens/Lux/actions/runs/50810656473/attempts/1)<br>[H.264/AAC DASH, Google Chrome on macOS 159.0.8154.113](https://github.com/LuisAhumadaMartens/Lux/actions/runs/50810656473/attempts/1)<br>[H.264/AAC DASH, Microsoft Edge on macOS 159.0.4402.72](https://github.com/LuisAhumadaMartens/Lux/actions/runs/50810656473/attempts/1)<br>[H.264/AAC DASH, Playwright Chromium on macOS 160.0.8195.19](https://github.com/LuisAhumadaMartens/Lux/actions/runs/50810656473/attempts/1)<br>[H.264/AAC DASH, Playwright Firefox on macOS 162.0](https://github.com/LuisAhumadaMartens/Lux/actions/runs/50810656473/attempts/1)<br>[H.264/AAC DASH, Playwright WebKit on macOS 27.2](https://github.com/LuisAhumadaMartens/Lux/actions/runs/50810656473/attempts/1)<br>[H.264/AAC DASH, Safari on macOS 27.2](https://github.com/LuisAhumadaMartens/Lux/actions/runs/50810656473/attempts/1)<br>[H.264/AAC DASH, Safari on the iPad simulator 26.5](https://github.com/LuisAhumadaMartens/Lux/actions/runs/50810656473/attempts/1)<br>[H.264/AAC DASH, Safari on the iPhone simulator 26.5](https://github.com/LuisAhumadaMartens/Lux/actions/runs/50810656473/attempts/1) | [● M6](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/overview.md) | [● M7](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/overview.md)<br>[iPad mini (A17 Pro) simulator 26.5, 10 passed](https://github.com/LuisAhumadaMartens/Lux/actions/runs/52027727722/attempts/1)<br>[iPhone SE (3rd generation) simulator 26.5, 9 passed](https://github.com/LuisAhumadaMartens/Lux/actions/runs/52027727722/attempts/1) |
 | LL-HLS | [● M8](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/overview.md) | [● M8](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/overview.md) | [● M8](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/overview.md) | [● M8](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/overview.md) |
 | LL-DASH | [● M8](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/overview.md) | [● M8](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/overview.md) | [● M8](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/overview.md) | [● M8](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/overview.md) |
-| rtmp://, rtsp://, srt://, udp:// | [● M8](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/overview.md) | — ² | [● M8](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/overview.md) | [◐ M8 ³](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/overview.md) |
+| rtmp://, rtsp://, srt://, udp:// | [● M8](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/overview.md) | — ² | [● M8](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/overview.md) | — [Apple protocol status](#apple-network-protocols) |
 
 ¹ Via the WebCodecs fallback when MSE cannot express the stream. Chromium plays a VP8 and Vorbis WebM file, an MP3 file and stamped AV1 MP4, VP9 and AV1 WebM and VP9 Matroska clips on that path in the web CI job, the stamped clips through two seeks, with a WebGL context loss and restore and with the open-frame bound held (`tools/site/scripts/player-element-engine.browser.test.mjs`).
 ² Browsers expose no raw sockets; WebRTC/WHEP is evaluated in D-14.
-³ Subject to App Store networking and licensing constraints (D-32).
 Browser-version links in the Web column record playback of the named fixtures. Stamped playback links also identify the output path or unsupported codecs.
+
+## Apple network protocols
+
+| Scheme | Transport | iOS / iPadOS / tvOS | Reason |
+|---|---|---|---|
+| `rtmp` | TCP | Unavailable | No RTMP provider |
+| `rtmps` | TLS over TCP | Unavailable | No RTMP provider |
+| `rtsp` | Interleaved TCP or unicast UDP | Unavailable | No RTSP provider |
+| `rtsp` | Multicast UDP | Unavailable | No RTSP provider |
+| `srt` | UDP | Unavailable | No SRT provider. Apple builds require a libsrt review. |
+| `udp` | Unicast | Unavailable | No UDP provider |
+| `udp` | Multicast | Unavailable | No UDP provider |
+| `rtp` | Unicast UDP | Unavailable | No RTP provider |
+| `rtp` | Multicast UDP | Unavailable | No RTP provider |
+
+The [Apple port](../penumbra/apple/apple_port.cc) registers only its HTTP byte-stream provider and leaves the elementary-stream provider list empty. [ADR-0027](adr/0027-protocol-scope-and-url-resolution.md#protocol-implementations) specifies the shared native providers.
+
+The [recorded libsrt 1.5.7 review](../tools/ci/licence_policy.json) covers desktop builds on Linux and macOS. [ADR-0014](adr/0014-dependency-and-licensing-policy.md#review-inventory-and-enforcement) and [ADR-0027](adr/0027-protocol-scope-and-url-resolution.md#libsrt-review) require review of the exact version, features and target before shipping an Apple build.
+
+[ADR-0027](adr/0027-protocol-scope-and-url-resolution.md#schemes-per-port) calls for an entitlement check when the Apple port adds multicast. [Apple's networking guidance](https://developer.apple.com/documentation/technotes/tn3151-choosing-the-right-networking-api) requires `com.apple.developer.networking.multicast` on iOS and iPadOS. On those platforms, [local network privacy](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy) also applies to LAN unicast. Apple's [tvOS capability list](https://developer.apple.com/help/account/reference/supported-capabilities-tvos) omits the multicast entitlement.
 
 ## Codecs
 
