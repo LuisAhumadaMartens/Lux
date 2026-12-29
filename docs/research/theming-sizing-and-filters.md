@@ -196,8 +196,17 @@ The web figure is narrower than the desktop one. It leaves out the browser compo
 the box, and it says nothing about WebKit, which has no timer query, or about Linux, Windows, phones or
 televisions.
 
-`ambient-fill.browser.test.mjs` separately plays 1080p60 with a 25% blur and checks that the page and the video
-keep the frame rate they have with solid fill. CI runs it in Chromium and WebKit. On a hosted `ubuntu-26.04`
+`ambient-fill.browser.test.mjs` separately plays 1080p60 and compares solid fill with ambient fill alone and
+ambient fill plus a glass dock. The dock crosses the picture and the lower letterbox. It uses the same 25%
+blur recipe as the ambient fill. The test checks that both effects are active in the combined run and applies
+the same page, video and dropped-frame tolerances to both effect runs. These playback measurements include
+compositing. The GPU time attributable to the browser's backdrop filter remains open.
+
+On the Apple M5 Max with macOS 27.2, the combined case presented 60.0 video frames per second with zero drops
+in both engines. Chromium with SwiftShader delivered 59.2 page callbacks per second with both effects and
+60.0 with solid fill. WebKit on the Apple GPU delivered 59.8 with both effects and 59.5 with solid fill.
+
+CI runs the test in Chromium and WebKit. In the earlier ambient-only comparison on a hosted `ubuntu-26.04`
 runner with four processors and no GPU, on 2026-12-25, three runs in each engine played the video at 60 frames per
 second with no drops, and the page at 60 in Chromium and 58.5 to 59 in WebKit. With software WebGL on a heavily
 loaded Mac the video also stayed at 60, but the page fell as low as 41, so the check needs an otherwise idle

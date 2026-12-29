@@ -26,7 +26,7 @@ REFERENCE_PREFIXES = ("docs/api/", "tools/cpp-reference/",
 PUBLIC_HEADER_LAYERS = ("umbra", "penumbra", "antumbra")
 AMBIENT_FILL_FILES = frozenset({
     ".github/workflows/ci.yml", "tools/ci/classify_changes.py",
-    "web/ambient_fill.mjs", "web/canvas_presenter.mjs",
+    "web/ambient_fill.mjs", "web/canvas_presenter.mjs", "web/glass_surface.mjs",
     "tools/site/scripts/ambient-fill.browser.test.mjs", "tools/site/scripts/ambient-fill-cadence.mjs",
     "tools/site/scripts/png-pixels.mjs", "tools/site/package.json", "tools/site/pnpm-lock.yaml",
     "test/fixtures/video_filter_vectors.json", "test/fixtures/video_filter_parity.json"})
