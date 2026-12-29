@@ -8,7 +8,7 @@ option(LUX_FUZZING
 option(LUX_COVERAGE
   "Instrument Lux targets for LLVM source-based code coverage (Clang)" OFF)
 set(LUX_PORT desktop CACHE STRING
-  "Selected Penumbra port: desktop, apple, or none for the portable core only")
+  "Selected Penumbra port: desktop, apple, android, or none for the portable core only")
 set_property(CACHE LUX_PORT PROPERTY STRINGS desktop apple android none)
 option(LUX_THEME_RUNTIME_LOADER
   "Link the theme parser and validator so a UI can load themes at run time" OFF)
