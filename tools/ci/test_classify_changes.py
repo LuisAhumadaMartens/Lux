@@ -223,6 +223,14 @@ class ClassifyChangesTest(unittest.TestCase):
                 self.compare(self.commit())
                 self.assertEqual(self.decisions()["wasm"], "true")
 
+    def test_wasm_classifier_selects_shared_api_trace_inputs(self):
+        for path in ("test/api_conformance/traces/example.trace",
+                     "test/conformance_driver/driver.cc",
+                     "test/wasm/api-conformance.test.mjs"):
+            with self.subTest(path=path), mock.patch.object(
+                    classify_changes, "changed_files", return_value=[path]):
+                self.assertEqual(self.decisions()["wasm"], "true")
+
     def test_wasm_classifier_selects_mse_seek_inputs(self):
         for path in ("tools/site/scripts/mse-browser-fixture.mjs",
                      "tools/site/scripts/mse-playback.browser.test.mjs",
