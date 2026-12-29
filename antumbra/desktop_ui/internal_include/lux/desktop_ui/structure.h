@@ -23,6 +23,14 @@ inline constexpr float kCaptionEdgeThicknessFraction = 0.06F;
 inline constexpr float kCaptionUnderlineOffset = 0.12F;
 inline constexpr double kCaptionRegionScrollSeconds = 0.433;
 inline constexpr float kCaptionUnderlineThickness = 0.0625F;
+inline constexpr float kCaptionMarkScale = 0.5F;
+inline constexpr float kCaptionMarkCircle = 0.6F;
+inline constexpr float kCaptionMarkDot = 0.3F;
+inline constexpr float kCaptionMarkSesameWidth = 0.3F;
+inline constexpr float kCaptionMarkSesameLength = 0.7F;
+inline constexpr float kCaptionMarkSesameTurn = -0.5235988F;
+inline constexpr float kCaptionMarkStroke = 0.1F;
+inline constexpr double kCaptionShearDegreesPerPercent = -0.9;
 inline constexpr float kCaptionEdgeDiagonal = 0.70710678F;
 inline constexpr float kCaptionDropShadowReach = 1.5F;
 
