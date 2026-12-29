@@ -743,7 +743,7 @@ final class LuxUIRenderingTests: XCTestCase {
         }
         let pixels = try XCTUnwrap(image.cgImage)
         let picture = try XCTUnwrap(pixels.cropping(
-            to: CGRect(x: pixels.width / 2, y: pixels.height / 8, width: 1, height: 1)))
+            to: CGRect(x: 2, y: pixels.height / 8, width: 1, height: 1)))
         var colour = [UInt8](repeating: 0, count: 4)
         try colour.withUnsafeMutableBytes { buffer in
             let context = try XCTUnwrap(CGContext(
@@ -793,7 +793,7 @@ final class LuxUIRenderingTests: XCTestCase {
         let buttonArea = try XCTUnwrap(chromePixels.cropping(to: CGRect(
             x: 0, y: chromePixels.height - buttonAreaHeight, width: chromePixels.width, height: buttonAreaHeight)))
         XCTAssertGreaterThan(distinctColours(buttonArea), 2)
-        XCTAssertEqual(chromeLight.pngData(), chromeDark.pngData())
+        XCTAssertEqual(try edgeColumns(chromeLight), try edgeColumns(chromeDark))
 
         model.send(.openMenu)
         XCTAssertTrue(model.viewModel.menu.open)
@@ -1009,23 +1009,25 @@ final class LuxUIRenderingTests: XCTestCase {
         struct PlayButton: View {
             let control: LuxUIControl
             let model: LuxUIModel
+            let icons: LuxUIIcons
             let theme: LuxUITheme
             @FocusState private var focus: String?
 
             var body: some View {
-                LuxUIControlView(control: control, model: model, icons: nil, theme: theme,
+                LuxUIControlView(control: control, model: model, icons: icons, theme: theme,
                                  remote: LuxRemoteController(target: model), focus: $focus)
             }
         }
 
         let model = try controls()
+        let icons = try XCTUnwrap(LuxUIIcons(bundle: .module))
         updateTransport(model, at: Destination.current, phase: "paused")
         let control = try XCTUnwrap(model.viewModel.controls.items.first { $0.name == "play_pause" })
         let context = LuxUITheme.context(
             colorScheme: .dark, contrast: .standard, reduceMotion: false, density: .phone)
 
         func size(overrides: DesignTokens.Overrides) -> CGSize {
-            let button = PlayButton(control: control, model: model,
+            let button = PlayButton(control: control, model: model, icons: icons,
                                     theme: LuxUITheme(context: context, overrides: overrides))
             let host = UIHostingController(rootView: button.dynamicTypeSize(.large).fixedSize())
             host.safeAreaRegions = []

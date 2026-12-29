@@ -1,0 +1,9 @@
+at 0.000000
+paragraph "r1" h ltr
+align center
+region-background ff000000 30.000000 30.000000 40.000000 40.000000
+origin 30.000000 50.000000
+block center
+inline-size 40.000000
+text --- emphasis filled circle outside "hello bonjour"
+at 1.000000

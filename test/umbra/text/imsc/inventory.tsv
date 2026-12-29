@@ -307,15 +307,15 @@ imsc1_1/ttml/rubyAlign/rubyAlign004.ttml	excluded	none	The projection omits ruby
 imsc1_1/ttml/rubyReserve/rubyReserve001.ttml	excluded	none	The projection omits line space reserved for ruby annotations.
 imsc1_1/ttml/rubyReserve/rubyReserve002.ttml	excluded	none	The projection omits line space reserved for ruby annotations.
 imsc1_1/ttml/rubyReserve/rubyReserve003.ttml	excluded	none	The projection omits line space reserved for ruby annotations.
-imsc1_1/ttml/shear/shear001.ttml	excluded	none	The projection omits shear of glyphs and lines.
-imsc1_1/ttml/shear/shear002.ttml	excluded	none	The projection omits shear of glyphs and lines.
-imsc1_1/ttml/shear/shear003.ttml	excluded	none	The projection omits shear of glyphs and lines.
+imsc1_1/ttml/shear/shear001.ttml	compared	projection	
+imsc1_1/ttml/shear/shear002.ttml	compared	projection	
+imsc1_1/ttml/shear/shear003.ttml	compared	projection	
 imsc1_1/ttml/textCombine/textCombine001.ttml	excluded	none	The projection omits grouping of glyphs into a single vertical character position.
 imsc1_1/ttml/textCombine/textCombine002.ttml	excluded	none	The projection omits grouping of glyphs into a single vertical character position.
-imsc1_1/ttml/textEmphasis/textEmphasis001.ttml	excluded	none	The projection omits emphasis marks.
-imsc1_1/ttml/textEmphasis/textEmphasis002.ttml	excluded	none	The projection omits emphasis marks.
-imsc1_1/ttml/textEmphasis/textEmphasis003.ttml	excluded	none	The projection omits emphasis marks.
-imsc1_1/ttml/textEmphasis/textEmphasis004.ttml	excluded	none	The projection omits emphasis marks.
+imsc1_1/ttml/textEmphasis/textEmphasis001.ttml	compared	projection	
+imsc1_1/ttml/textEmphasis/textEmphasis002.ttml	compared	projection	
+imsc1_1/ttml/textEmphasis/textEmphasis003.ttml	compared	projection	
+imsc1_1/ttml/textEmphasis/textEmphasis004.ttml	compared	projection	
 imsc1_1/ttml/textShadow/textShadow001.ttml	excluded	none	The projection omits text shadow colour and geometry.
 imsc1_2/ttml/region/region-extent.ttml	compared	projection
 imsc1_3/ttml/fontVariant/fontVariant001.ttml	excluded	none	The projection omits typographic font variants including subscript, superscript and ruby.

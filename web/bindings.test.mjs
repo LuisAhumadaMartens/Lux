@@ -641,17 +641,17 @@ function createModule() {
     },
     _lux_text_track_cue_at(track, index, cue, runs, runCapacity, data, dataSize) {
       const stored = this.tracks.get(track)?.stored?.[index];
-      if (stored === undefined || this.HEAPU32[cue >>> 2] !== 112) return 1;
+      if (stored === undefined || this.HEAPU32[cue >>> 2] !== 120) return 1;
       const runsAvailable = this.HEAPU32[runCapacity >>> 2];
       const dataAvailable = this.HEAPU32[dataSize >>> 2];
-      this.HEAPU32[runCapacity >>> 2] = stored.runs.length / 56;
+      this.HEAPU32[runCapacity >>> 2] = stored.runs.length / 72;
       this.HEAPU32[dataSize >>> 2] = stored.data.length;
       const stride = this.HEAPU32[(cue + 84) >>> 2];
       this.HEAPU8.set(stored.header, cue);
       this.HEAPU32[(cue + 84) >>> 2] = stride;
-      if (runsAvailable < stored.runs.length / 56 || dataAvailable < stored.data.length) return 4;
+      if (runsAvailable < stored.runs.length / 72 || dataAvailable < stored.data.length) return 4;
       if (this.cueLookupStatus) return this.cueLookupStatus;
-      assert.equal(stride, 56);
+      assert.equal(stride, 72);
       this.HEAPU8.set(stored.runs, runs);
       this.HEAPU8.set(stored.data, data);
       return 0;
@@ -662,7 +662,7 @@ function createModule() {
       if (this.cueStatus) return this.cueStatus;
       const view = new DataView(this.HEAPU8.buffer);
       const runCount = view.getUint32(cue + 88, true);
-      const header = this.HEAPU8.slice(cue, cue + 112);
+      const header = this.HEAPU8.slice(cue, cue + 120);
       const flags = view.getUint32(cue + 4, true);
       value.stored ??= [];
       const assigned = (flags & 64) !== 0 ? BigInt(value.stored.length + 1) : view.getBigUint64(cue + 8, true);
@@ -2091,12 +2091,14 @@ const richCue = Object.freeze({
       text: "Hé\0llo 🎬", voice: "Ada", language: "fr", classes: ["loud", "", "a.b"], timestamp: 1.5,
       hasTimestamp: true, bold: true, italic: false, underline: true, fontFamily: "Lux Sans", fontSize: 1.25,
       foregroundArgb: 0x80ff0001, hasForegroundColor: true, backgroundArgb: 0x40102030,
-      hasBackgroundColor: true, color: "#ff0001"
+      hasBackgroundColor: true, color: "#ff0001", emphasisStyle: 3, emphasisSymbol: 2, emphasisPosition: 1,
+      emphasisArgb: 0x80123456, hasEmphasisColor: true
     },
     {
       text: "", voice: "", language: "", classes: [], timestamp: 0, hasTimestamp: false, bold: false,
       italic: true, underline: false, fontFamily: "", fontSize: 0, foregroundArgb: 0xffffffff,
-      hasForegroundColor: false, backgroundArgb: 0, hasBackgroundColor: false, color: ""
+      hasForegroundColor: false, backgroundArgb: 0, hasBackgroundColor: false, color: "", emphasisStyle: 0,
+      emphasisSymbol: 0, emphasisPosition: 0, emphasisArgb: 0, hasEmphasisColor: false
     }
   ],
   region: "bottom",
@@ -2117,7 +2119,8 @@ const richCue = Object.freeze({
   rubyAnnotation: "ふりがな",
   assPlacement: 2,
   assScriptHeight: 288,
-  constrainSizeToAnchor: true
+  constrainSizeToAnchor: true,
+  shearPercent: -16.78842
 });
 
 test("styled cues round trip every field through the flat record", () => {
@@ -2132,9 +2135,9 @@ test("styled cues round trip every field through the flat record", () => {
   assert.ok(Object.isFrozen(stored));
   assert.ok(Object.isFrozen(stored.runs[0].classes));
   const header = new DataView(module.tracks.get(track.handle).stored[0].header.buffer);
-  assert.equal(header.getUint32(0, true), 112);
+  assert.equal(header.getUint32(0, true), 120);
   assert.equal(header.getUint32(4, true), 4 | 8 | 16 | 32 | 128);
-  assert.equal(header.getUint32(84, true), 56);
+  assert.equal(header.getUint32(84, true), 72);
   assert.equal(header.getUint32(88, true), 2);
   assert.equal(module.allocations.size, 0);
   track.removeCue(richCue.id);
@@ -2172,7 +2175,8 @@ test("omitted cue fields take the native defaults and an omitted id is assigned 
     runs: [{
       text: "plain", voice: "", language: "", classes: [], timestamp: 0, hasTimestamp: false, bold: false,
       italic: false, underline: false, fontFamily: "", fontSize: 0, foregroundArgb: 0xffffffff,
-      hasForegroundColor: false, backgroundArgb: 0, hasBackgroundColor: false, color: ""
+      hasForegroundColor: false, backgroundArgb: 0, hasBackgroundColor: false, color: "", emphasisStyle: 0,
+      emphasisSymbol: 0, emphasisPosition: 0, emphasisArgb: 0, hasEmphasisColor: false
     }],
     region: "",
     line: 0,
@@ -2192,7 +2196,8 @@ test("omitted cue fields take the native defaults and an omitted id is assigned 
     rubyAnnotation: "",
     assPlacement: 0,
     assScriptHeight: 0,
-    constrainSizeToAnchor: false
+    constrainSizeToAnchor: false,
+    shearPercent: 0
   });
   assert.deepEqual(track.cues[1].runs, []);
   player.dispose();

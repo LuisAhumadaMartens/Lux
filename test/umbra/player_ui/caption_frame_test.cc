@@ -328,6 +328,41 @@ TEST_F(CaptionFrameTest, RunBackgroundsAreProjectedAsHexOrNull) {
       << json;
 }
 
+TEST_F(CaptionFrameTest, EmphasisAndShearAreProjectedOnlyWhenSet) {
+  const auto track = AddTrack();
+  player::TextCue cue;
+  cue.start_time = 0;
+  cue.end_time = 10;
+  cue.shear_percent = -16.5;
+  player::StyledTextRun plain;
+  plain.text = "plain";
+  player::StyledTextRun dotted;
+  dotted.text = "dotted";
+  dotted.emphasis.style = player::TextEmphasisStyle::kOpen;
+  dotted.emphasis.symbol = player::TextEmphasisSymbol::kSesame;
+  dotted.emphasis.position = player::TextEmphasisPosition::kBefore;
+  player::StyledTextRun coloured = dotted;
+  coloured.text = "coloured";
+  coloured.emphasis.style = player::TextEmphasisStyle::kAuto;
+  coloured.emphasis.symbol = player::TextEmphasisSymbol::kCircle;
+  coloured.emphasis.position = player::TextEmphasisPosition::kOutside;
+  coloured.emphasis.color_argb = 0x80336699U;
+  coloured.emphasis.has_color = true;
+  cue.runs = {plain, dotted, coloured};
+  ASSERT_TRUE(track->AddCue(cue));
+  track->Update(1.0);
+  Take();
+  const std::string json = Json();
+  EXPECT_TRUE(Contains(json, R"("background":null},{"text":"dotted")")) << json;
+  EXPECT_TRUE(Contains(json, R"("emphasis":{"style":"open","symbol":"sesame",)"
+                             R"("position":"before","colour":null}})"))
+      << json;
+  EXPECT_TRUE(Contains(json, R"("emphasis":{"style":"auto","symbol":"circle",)"
+                             R"("position":"outside","colour":"#33669980"}})"))
+      << json;
+  EXPECT_TRUE(Contains(json, R"("ruby":null,"shear":-16.5})")) << json;
+}
+
 TEST_F(CaptionFrameTest, FontSizeBasisHeightIsProjectedPerCue) {
   const auto track = AddTrack();
   player::TextCue sized;
