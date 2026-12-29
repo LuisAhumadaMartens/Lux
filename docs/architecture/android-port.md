@@ -35,8 +35,9 @@ nothing. Android runs it in the main process only. In another process, creating 
 A player must be created from a thread that Java started, which the SDK does, because the port finds its Java classes
 through the caller's class loader.
 
-The AAR asks for `ACCESS_NETWORK_STATE`, which lets the transport notice a change of network. An application that
-plays from the network declares `INTERNET` itself.
+The AAR asks for `ACCESS_NETWORK_STATE`, which lets the transport notice a change of network. Its
+[OkHttp dependency](android-networking.md#the-okhttp-client) merges two more entries into an application's manifest:
+the `INTERNET` permission and an `androidx.startup` content provider that reads nothing from the network.
 
 An embedder can share its HTTP transport with the port and manage its lifetime. The default Android transport shuts
 down when its last owner releases it.

@@ -13,9 +13,11 @@ namespace umbra::pipeline {
                                            const penumbra::StreamInfo& b);
 [[nodiscard]] bool ContinuousStreamConfiguration(const penumbra::StreamInfo& a,
                                                  const penumbra::StreamInfo& b);
+[[nodiscard]] std::string CapabilityMimeType(
+    const penumbra::StreamInfo& stream);
 [[nodiscard]] penumbra::OutputMode SampleOutputMode(
     const penumbra::CapabilityProvider* capabilities,
-    const penumbra::StreamInfo& stream, std::string mime_type = {});
+    const penumbra::StreamInfo& stream);
 
 }
 

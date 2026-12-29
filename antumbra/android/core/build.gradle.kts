@@ -189,6 +189,7 @@ tasks.configureEach {
 dependencies {
     api(libs.kotlinx.coroutines.android)
     api(libs.androidx.lifecycle.common)
+    implementation(libs.okhttp)
     add(abiRuntime.name, libs.asm)
     add(abiRuntime.name, libs.asm.tree)
     add(abiRuntime.name, libs.kotlin.metadata.jvm)

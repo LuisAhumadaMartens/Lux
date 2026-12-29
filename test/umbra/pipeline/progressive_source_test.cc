@@ -1254,61 +1254,6 @@ class AnsweringCapabilities final : public penumbra::CapabilityProvider {
   bool supported_;
 };
 
-class RecordingSwitchCapabilities final : public penumbra::CapabilityProvider {
- public:
-  explicit RecordingSwitchCapabilities(penumbra::OutputModes modes)
-      : answers_(modes) {}
-
-  absl::StatusOr<penumbra::DecodingCapability> QueryDecoding(
-      const penumbra::CapabilityRequest& request) const override {
-    return answers_.QueryDecoding(request);
-  }
-
-  absl::StatusOr<bool> CanChangeType(
-      const penumbra::StreamConfig& from,
-      const penumbra::StreamConfig& to) const override {
-    asked_.emplace_back(from.output_mode, to.output_mode);
-    return true;
-  }
-
-  [[nodiscard]] const std::vector<
-      std::pair<penumbra::OutputMode, penumbra::OutputMode>>&
-  Asked() const {
-    return asked_;
-  }
-
- private:
-  test::OutputModeCapabilities answers_;
-  mutable std::vector<std::pair<penumbra::OutputMode, penumbra::OutputMode>>
-      asked_;
-};
-
-TEST_F(ProgressiveSeekResolutionTest,
-       ATrackSwitchIsApprovedForTheOutputModeInUse) {
-  auto second = Video();
-  second.number = 3;
-  second.width = 320;
-  second.height = 180;
-  const auto spec = Webm({Video(), Opus(), second}, true);
-  const std::vector<std::pair<penumbra::OutputModes, penumbra::OutputMode>>
-      ports = {{test::kPunchOutOnly, penumbra::OutputMode::kPunchOut},
-               {test::kEitherOutput, penumbra::OutputMode::kTexture}};
-  for (const auto& [offered, mode] : ports) {
-    auto capabilities =
-        std::make_shared<const RecordingSwitchCapabilities>(offered);
-    auto source =
-        OpenBytes(demux::test::BuildMkv(spec).bytes, 1000, false, capabilities);
-    ASSERT_NE(source, nullptr);
-
-    EXPECT_TRUE(source->SelectVideoTrack("3"));
-
-    EXPECT_THAT(capabilities->Asked(),
-                ::testing::ElementsAre(::testing::Pair(mode, mode)));
-    ASSERT_TRUE(runner_->PostTask([raw = source.get()] { raw->Close(); }));
-    Run();
-  }
-}
-
 class RefusingCodec final : public penumbra::CapabilityProvider {
  public:
   explicit RefusingCodec(penumbra::CodecId codec) : codec_(codec) {}
@@ -1712,6 +1657,66 @@ TEST_F(ProgressiveSeekResolutionTest,
     }
     EXPECT_TRUE(video);
     EXPECT_TRUE(audio);
+    ASSERT_TRUE(runner_->PostTask([raw = source.get()] { raw->Close(); }));
+    Run();
+  }
+}
+
+class RecordingSwitchCapabilities final : public penumbra::CapabilityProvider {
+ public:
+  explicit RecordingSwitchCapabilities(penumbra::OutputModes modes)
+      : answers_(modes) {}
+
+  void Offer(penumbra::OutputModes modes) {
+    answers_ = test::OutputModeCapabilities(modes);
+  }
+
+  absl::StatusOr<penumbra::DecodingCapability> QueryDecoding(
+      const penumbra::CapabilityRequest& request) const override {
+    return answers_.QueryDecoding(request);
+  }
+
+  absl::StatusOr<bool> CanChangeType(
+      const penumbra::StreamConfig& from,
+      const penumbra::StreamConfig& to) const override {
+    asked_.emplace_back(from.output_mode, to.output_mode);
+    return true;
+  }
+
+  [[nodiscard]] const std::vector<
+      std::pair<penumbra::OutputMode, penumbra::OutputMode>>&
+  Asked() const {
+    return asked_;
+  }
+
+ private:
+  test::OutputModeCapabilities answers_;
+  mutable std::vector<std::pair<penumbra::OutputMode, penumbra::OutputMode>>
+      asked_;
+};
+
+TEST_F(ProgressiveSeekResolutionTest,
+       ATrackSwitchIsApprovedForTheOutputModeInUse) {
+  auto second = Video();
+  second.number = 3;
+  second.width = 320;
+  second.height = 180;
+  const auto spec = Webm({Video(), Opus(), second}, true);
+  const std::vector<std::pair<penumbra::OutputModes, penumbra::OutputMode>>
+      ports = {{test::kPunchOutOnly, penumbra::OutputMode::kPunchOut},
+               {test::kEitherOutput, penumbra::OutputMode::kTexture}};
+  for (const auto& [offered, mode] : ports) {
+    auto capabilities = std::make_shared<RecordingSwitchCapabilities>(offered);
+    auto source =
+        OpenBytes(demux::test::BuildMkv(spec).bytes, 1000, false, capabilities);
+    ASSERT_NE(source, nullptr);
+    capabilities->Offer(offered.texture ? test::kPunchOutOnly
+                                        : test::kEitherOutput);
+
+    EXPECT_TRUE(source->SelectVideoTrack("3"));
+
+    EXPECT_THAT(capabilities->Asked(),
+                ::testing::ElementsAre(::testing::Pair(mode, mode)));
     ASSERT_TRUE(runner_->PostTask([raw = source.get()] { raw->Close(); }));
     Run();
   }

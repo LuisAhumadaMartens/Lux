@@ -330,6 +330,20 @@ The core text dependency versions and build options are pinned by the vcpkg base
 
 The pinned source and licence evidence is [SheenBidi v3.0.0](https://github.com/Tehreer/SheenBidi/tree/v3.0.0), [its Apache-2.0 licence](https://github.com/Tehreer/SheenBidi/blob/v3.0.0/LICENSE), [libunibreak 7.0](https://github.com/adah1972/libunibreak/tree/libunibreak_7_0) and [its licence file](https://github.com/adah1972/libunibreak/blob/libunibreak_7_0/LICENCE). The vcpkg ports are available on the declared target triplets; the local validation for this change built both on arm64-osx. Windows x64 and wasm32-emscripten require their respective CI toolchains for build confirmation.
 
+## Android libraries
+
+The core AAR declares OkHttp as a runtime dependency, and an application receives it and its dependencies from Maven.
+None of them is copied into the AAR.
+
+| Dependency | Version | SPDX licence | Use / source |
+|------------|---------|--------------|--------------|
+| OkHttp (`com.squareup.okhttp3:okhttp`) | 5.4.0 | Apache-2.0 | HTTP transport on devices without `HttpEngine` ([ADR-0026](docs/adr/0026-network-stack-and-http-transport.md)). [Source and licence](https://github.com/square/okhttp/tree/parent-5.4.0). |
+| Public Suffix List, inside OkHttp | As compiled into OkHttp 5.4.0 | MPL-2.0 | Data file `PublicSuffixDatabase.list`, shipped unmodified and not read by Lux. Reviewed for ADR-0014 in ADR-0026. [Source and licence](https://publicsuffix.org/list/public_suffix_list.dat). |
+| Okio | 3.17.0 | Apache-2.0 | OkHttp's I/O library. [Source and licence](https://github.com/square/okio). |
+| Kotlin standard library | The newest version any dependency asks for | Apache-2.0 | Runtime of the Kotlin SDK. [Source and licence](https://github.com/JetBrains/kotlin). |
+| `androidx.startup:startup-runtime` | 1.2.0 | Apache-2.0 | OkHttp's process start-up hook. [Source and licence](https://android.googlesource.com/platform/frameworks/support/). |
+| `androidx.annotation:annotation` | 1.10.0 | Apache-2.0 | Annotations used by OkHttp. [Source and licence](https://android.googlesource.com/platform/frameworks/support/). |
+
 ## CI-only tools
 
 | Dependency | Version | SPDX licence | Use / source |
