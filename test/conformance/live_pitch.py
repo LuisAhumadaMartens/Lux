@@ -63,6 +63,7 @@ def check_pitch(records, capture):
 
 
 def run(assets, player, directory):
+    directory = directory.resolve()
     playlist = resolve_clip(assets, CLIP)
     segments = [(playlist.parent / line).read_bytes()
                 for line in playlist.read_text().splitlines()

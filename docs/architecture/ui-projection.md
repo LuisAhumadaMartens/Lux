@@ -809,6 +809,9 @@ Each cue has:
 | `runs` | The styled runs: `{text, voice, language, classes, bold, italic, underline, font_family, font_size, colour, background}`, where `font_size` is in CSS pixels, or in the cue's `font_size_basis_height` units when that is not 0, or 0 for the default, `colour` is `#rrggbbaa` or `null`, and `background` is the author's `#rrggbbaa` run background or `null` when the author set none |
 | `ruby` | The ruby annotation or `null` |
 
+For WebVTT, the frame serialises the engine's `TextCue::id`. A sidecar track assigns these IDs in cue read order.
+The [caption guide](../guides/text-and-captions.md#webvtt-in-mp4) lists the ID rules for other WebVTT sources.
+
 An axis placement is `{from, anchor, unit, offset, extent}`. The box edge or point named by `anchor` (`start`,
 `centre` or `end`) sits `offset` from the `from` edge (`start` or `end`) of the safe rectangle, in `unit`
 `percent` of the rectangle's extent or `lines` of the caption line height. `extent` is the largest size of the box

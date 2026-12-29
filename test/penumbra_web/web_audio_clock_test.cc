@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <ostream>
@@ -144,10 +145,10 @@ class WebAudioClockTest : public testing::TestWithParam<Timing> {
   }
 
   [[nodiscard]] double MediaMicrosAt(double output_frame) const {
-    auto segment = std::upper_bound(
-        segments_.begin(), segments_.end(), output_frame,
-        [](double frame, const Segment& candidate) {
-          return frame < static_cast<double>(candidate.output_frame);
+    auto segment = std::ranges::upper_bound(
+        segments_, output_frame, std::ranges::less{},
+        [](const Segment& candidate) {
+          return static_cast<double>(candidate.output_frame);
         });
     if (segment == segments_.begin()) {
       return 0.0;

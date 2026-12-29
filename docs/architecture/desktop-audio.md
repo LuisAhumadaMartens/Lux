@@ -118,6 +118,11 @@ audio; the `disk` driver writes raw `float32` frames to the file named by
 `SDL_HINT_AUDIO_DISK_OUTPUT_FILE`, at the device's pace scaled by `SDL_HINT_AUDIO_DISK_TIMESCALE`. #93 uses the disk
 driver to capture a run for its sync measurement. Neither driver needs a device, so the tests run on CI.
 
+The language-switch and live-pitch conformance tests record PCM from the paced headless sink. They retain
+1,024-frame stereo buffers at 48 kHz, duplicating mono into both channels for the pitch test. The sink calculates
+each deadline from the total frames rendered. SDL's disk
+driver truncates that period to 21 ms and waits relative to each callback, which can skew a clock-rate measurement.
+
 ## Linux backend
 
 The manifest adds the `sdl3` port's `alsa` feature on Linux. The stock port turns PipeWire, PulseAudio, JACK and

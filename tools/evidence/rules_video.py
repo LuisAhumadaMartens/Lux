@@ -327,6 +327,9 @@ def first_frame_after_seek(log, expectation):
             counted = _presented_after(frames, seek.ticket, None)
         elif seeked[seek.line] is None:
             counted = []
+        elif log.header.get("producer") == "umbra" and seek.get("mode") == FAST:
+            counted = [frame for frame in _presented_after(
+                frames, seek.ticket, seek.time) if not frame.was_dropped]
         else:
             counted = _presented_after(frames, seek.ticket, seeked[seek.line])
             if counted:

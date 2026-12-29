@@ -20,6 +20,8 @@ if(LUX_PORT STREQUAL "desktop")
   target_link_libraries(umbra_player_test_support PUBLIC penumbra::desktop_port)
 elseif(LUX_PORT STREQUAL "apple")
   target_link_libraries(umbra_player_test_support PUBLIC penumbra::apple_port)
+elseif(EMSCRIPTEN)
+  target_link_libraries(umbra_player_test_support PUBLIC penumbra::web_default)
 endif()
 lux_target_options(umbra_player_test_support)
 lux_disable_exceptions(umbra_player_test_support)
@@ -51,6 +53,7 @@ add_executable(umbra_player_unittests
   adaptation_limits_player_test.cc
   buffer_goal_player_test.cc
   can_play_type_test.cc
+  hls_audio_round_trip_test.cc
   hls_text_refresher_test.cc
   delivery_statistics_player_test.cc
   drm_events_player_test.cc
@@ -82,10 +85,11 @@ add_executable(umbra_player_unittests
   webvtt_cue_text_test.cc
   webvtt_test.cc
   webvtt_wpt_test.cc
+  webvtt_mp4_sidecar_test.cc
   value_types_test.cc)
 target_link_libraries(umbra_player_unittests PRIVATE
   lux_test::player_fixture umbra_caption_conformance_fixture
-  penumbra::subtitle_charset GTest::gtest_main)
+  penumbra::reference_player penumbra::subtitle_charset GTest::gtest_main)
 target_include_directories(umbra_player_unittests PRIVATE
   "${PROJECT_SOURCE_DIR}/test/umbra/pipeline"
   "${PROJECT_SOURCE_DIR}/test/umbra/source"

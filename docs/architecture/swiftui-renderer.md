@@ -114,6 +114,10 @@ Controls scale with Dynamic Type through `ScaledMetric` and keep at least the `t
 size. Icons come from `LuxIcons.bundle` through `LuxUIIcons`; without the bundle a control falls back to its text
 label, so a missing bundle degrades the look and never the function.
 
+The web, Compose and SwiftUI renderer tests each set `target.minimum` to 64 and check the size of the play
+button. The design token drift test changes the phone density value from 48 to 64 in a temporary copy and
+checks that the CSS, Kotlin and Swift outputs all need regeneration.
+
 ## Messages
 
 Text never crosses the C ABI. The view model carries catalogue keys and arguments, and `LuxUIMessages` formats them
@@ -155,9 +159,13 @@ in the headless UI and match the D-pad model on Google TV.
   produces the `backToApp` effect that returns control to the host. A pending seek preview is cancelled before any of
   that.
 - Left and right on the focused scrubber step the position by `ui.tv.seek_step_ms` (default 10 s, 1 s to 60 s).
-  Left advances when the bar runs right to left. Holding the button repeats the step from the previewed position.
-  The preview uses the machine's scrub state (`scrubBegin`, `scrubMove`), and the seek commits 700 ms
-  after the last press, or when select or play/pause is pressed. Back cancels it.
+  Left advances when the bar runs right to left. The preview uses the machine's scrub state (`scrubBegin`,
+  `scrubMove`), and the seek commits 700 ms after the last press, or when select or play/pause is pressed. Back
+  cancels it.
+- Holding left or right repeats the step from the previewed position every 250 ms, and the 700 ms starts when
+  the button is released. `onMoveCommand` reports one move for each press, however long it lasts, so a
+  `UILongPressGestureRecognizer` limited to that arrow press detects the hold after 0.4 s. It ignores touches, so a
+  finger resting on the clickpad does not seek.
 - Up and down on the scrubber commit a pending preview and move focus.
 
 The commit delay and the scheduler are injectable, so the tests drive them without sleeping. The package tests
@@ -171,15 +179,18 @@ presses of Back close Settings, hide the controls, and return to the host. The A
 The Apple sample app's `LuxSample` scheme exercises the remote with a loopback HLS stream on the latest
 Apple TV simulator. It selects Spanish audio and English captions through Settings, then checks that
 playback advances with both tracks selected. A separate case seeks forward and back while paused and
-checks that each preview closes and that focus stays on the seek bar. The sample app test results are
-in `Sample.xcresult`.
+checks that each preview closes and that focus stays on the seek bar. Holding each direction opens
+one preview, advances it by at least three steps and commits at the previewed position. The sample
+app test results are in `Sample.xcresult`.
 
 To repeat the UI test after packaging the tvOS simulator slice, run the following from the repository root.
 
 ```sh
-xcodebuild test -project build/apple/swiftpm-consumer/RemoteTesting/LuxRemote.xcodeproj \
-  -scheme LuxRemote -destination "platform=tvOS Simulator,id=<simulator-udid>" \
-  -parallel-testing-enabled NO ARCHS=arm64
+python3 tools/apple/sample_app.py prepare
+xcodebuild test -project antumbra/apps/apple-sample/LuxSample.xcodeproj \
+  -scheme LuxSample -destination "platform=tvOS Simulator,id=<simulator-udid>" \
+  -parallel-testing-enabled NO ARCHS=arm64 \
+  -only-testing:LuxSampleUITests/SmokeTests/testRemoteSeeksForwardAndBackwardOnLoadedMedia
 ```
 
 ### Checklist for a physical remote
@@ -240,17 +251,25 @@ The simulator workflow runs the `LuxConsumer-Package` scheme because the package
 
 ## Simulator snapshots
 
-`LuxUIRenderingTests` attaches PNG images for the visible controls, open settings menu, hidden overlay, buffering
-indicator, and playback error panel to the simulator XCTest result bundle. It renders iPhone, iPad, and Apple TV
+`LuxUIRenderingTests` attaches PNG images for all seven playback phases, the open settings menu, the hidden
+overlay, and the scrub preview to the simulator XCTest result bundle. It renders iPhone, iPad, and Apple TV
 viewports in light and dark at the largest accessibility text size. The tests check that the media scrim keeps
 the same appearance, the menu follows the colour scheme and stays within the viewport, and the hidden overlay
-leaves the frame clear. Buffering and error snapshots use fixed view model inputs with the controls visible.
-They render a hosted view to capture the native progress indicator. The indicator and error panel draw above
-the control bar. The tests check that both overlays stay within the viewport edges and that the controls
-leave the centre of the error panel readable. The controls wrap into two columns when the row is wider than
-the viewport. The package harness compiles the generated icon catalogue for each simulator destination.
-Paused, playing and scrubbing snapshots show the transport over a fixed media backdrop. They check that
-the play and pause glyphs differ and that moving the scrub preview changes the seek bar.
+leaves the frame clear. Loading, buffering and error snapshots use fixed view model inputs with the controls
+visible. They render a hosted view to capture the native progress indicator. The indicator and error panel
+render over the control bar. The tests check that both overlays stay within the
+viewport edges and that the controls leave the centre of the error panel readable. The controls wrap into two
+columns when the row is wider than the viewport. The package harness compiles the generated icon catalogue for
+each simulator destination.
+Paused, playing, ended, and scrubbing snapshots show the transport over a fixed media backdrop. They check that
+the play and pause glyphs differ, that moving the scrub preview changes the seek bar, and that the ended state
+shows the play glyph with the seek bar at the end.
+
+A separate set of snapshots hosts the full player stage in UIKit. It captures each playback phase inline and
+after moving the stage into the fullscreen controller, in both appearances at the largest accessibility text
+size. A solid colour on the native video view makes the picture area detectable without waiting for a decoder.
+The test checks that the picture and controls are visible in each capture and that the same video view returns
+inline. The sample app's fullscreen smoke test exercises the transition during playback.
 
 Track and caption menus scroll when their choices exceed the player height. The back button stays in the menu
 header, and changing submenus resets the scroll position. A caption menu with 24 tracks exercises the scroll
@@ -262,6 +281,6 @@ range at the largest accessibility text size. The test attaches the top and bott
 - Bitmap cues, the viewer's caption font and caption mirroring for Picture in Picture.
 - Playback-backed `XCUIRemote` tests for track selection and seek previews, and the physical Siri Remote checklist
   from #211.
-- Reference snapshots for the remaining overlay states and the full player, and the XCUITest pass with
-  `performAccessibilityAudit()` in the sample app.
+- A `performAccessibilityAudit()` pass in the sample app. The package's remote test host runs the control
+  overlay audit.
 - DocC coverage and an API baseline for the `LuxPlayerUI` module.
