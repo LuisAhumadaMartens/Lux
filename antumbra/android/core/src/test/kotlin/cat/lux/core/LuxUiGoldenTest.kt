@@ -46,6 +46,16 @@ class LuxUiGoldenTest {
     }
 
     @Test
+    fun thePortraitVectorCarriesItsRatioAndTheOthersCarryNone() {
+        vectors.forEach { vector ->
+            val model = members(members(LuxUiJson.parse(vector.readText()))["view_model"])
+            assertTrue(vector.name, members(model["modes"]).containsKey("picture_aspect_ratio"))
+            val expected = if (vector.name == "portrait_picture.json") LuxUiAspectRatio(9, 16) else null
+            assertEquals(vector.name, expected, LuxUiDecoder.modes(model["modes"]).pictureAspectRatio)
+        }
+    }
+
+    @Test
     fun theParserReadsEscapesAndRejectsDamagedText() {
         assertEquals(
             listOf("a\"b\\c\nd\u0001é", -1.5, 2000.0, true, false, null),
@@ -202,6 +212,10 @@ class LuxUiGoldenTest {
             "video_fit" to section.videoFit.wireName,
             "video_fill_mode" to section.videoFillMode.wireName,
             "video_fill_color" to section.videoFillColor,
+            "picture_aspect_ratio" to
+                section.pictureAspectRatio?.let {
+                    mapOf("width" to it.width.toDouble(), "height" to it.height.toDouble())
+                },
         )
 
     private fun wire(ad: LuxUiAd): Map<String, Any?> =

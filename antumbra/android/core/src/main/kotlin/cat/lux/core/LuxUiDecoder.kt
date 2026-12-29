@@ -116,6 +116,10 @@ internal object LuxUiDecoder {
                         sequence = it.long("sequence"),
                     )
                 },
+            pictureAspectRatio =
+                section["picture_aspect_ratio"]?.members()?.let {
+                    LuxUiAspectRatio(width = it.long("width"), height = it.long("height"))
+                },
         )
     }
 
