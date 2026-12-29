@@ -227,7 +227,7 @@ endfunction()
 
 function(lux_add_evidence_test)
   cmake_parse_arguments(PARSE_ARGV 0 _evidence
-    "NO_END;PLAIN_MANIFEST;WINDOWED" "NAME;CLIP;SCENARIO;CHECK_SEEKS;STREAM_SEQUENCE;FRAMES_PER_SEGMENT;VIDEO_SWITCH_MAX_US;CLOCK_RATE_MILLIONTHS;DISPLAY_SIZE;FAULT;FROM;TIMEOUT;ATTEMPTS"
+    "NO_END;PLAIN_MANIFEST;WINDOWED" "NAME;CLIP;SCENARIO;CHECK_SEEKS;STREAM_SEQUENCE;FRAMES_PER_SEGMENT;VIDEO_SWITCH_MAX_US;THEME_SEQUENCE;CLOCK_RATE_MILLIONTHS;DISPLAY_SIZE;FAULT;FROM;TIMEOUT;ATTEMPTS"
     "REQUIRE;ALLOW;SET;EXPECT_FAILED;REQUIRE_HTTP_GET")
   if(_evidence_UNPARSED_ARGUMENTS OR _evidence_KEYWORDS_MISSING_VALUES
       OR NOT _evidence_NAME OR NOT _evidence_CLIP OR NOT _evidence_REQUIRE)
@@ -282,6 +282,9 @@ function(lux_add_evidence_test)
       message(FATAL_ERROR
         "lux_add_evidence_test(${_test}): VIDEO_SWITCH_MAX_US needs a playback run")
     endif()
+    if(DEFINED _evidence_THEME_SEQUENCE)
+      message(FATAL_ERROR "lux_add_evidence_test(${_test}): THEME_SEQUENCE needs a playback run")
+    endif()
     if(_evidence_WINDOWED)
       message(FATAL_ERROR "lux_add_evidence_test(${_test}): WINDOWED needs playback")
     endif()
@@ -318,6 +321,9 @@ function(lux_add_evidence_test)
     endif()
     if(DEFINED _evidence_VIDEO_SWITCH_MAX_US)
       list(APPEND _command --video-switch-max-us "${_evidence_VIDEO_SWITCH_MAX_US}")
+    endif()
+    if(DEFINED _evidence_THEME_SEQUENCE)
+      list(APPEND _command --theme-sequence "${_evidence_THEME_SEQUENCE}")
     endif()
     if(_evidence_SCENARIO)
       if(IS_ABSOLUTE "${_evidence_SCENARIO}")
@@ -361,6 +367,13 @@ if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
   if(LUX_BUILD_UI)
     lux_add_evidence_test(NAME windowed_plain CLIP stamped-ladder-hls-ts PLAIN_MANIFEST
       WINDOWED REQUIRE ${_windowed_plain_rules} ALLOW "${_windowed_plain_drop_allowance}")
+    if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
+      lux_add_evidence_test(NAME theme_switch CLIP stamped-h264-aac-mp4 WINDOWED
+        SCENARIO scenarios/theme-switch.json SET decode.prefer_hardware=never
+        THEME_SEQUENCE
+          cat.lux.theme.classic,cat.lux.theme.inline,cat.lux.theme.edge,cat.lux.theme.classic
+        REQUIRE C0 C1 C2 C10 C11 C12 ALLOW "${_windowed_plain_drop_allowance}")
+    endif()
   endif()
   set(_ffprobe ffprobe)
   if(DEFINED ENV{FFPROBE})
