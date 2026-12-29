@@ -1042,8 +1042,11 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       static_cast<void>(seek_map);
     }
     void OnSample(penumbra::EncodedSample sample) override {
+      received_sample_ = true;
       owner_->OnDemuxSample(kind_, std::move(sample));
     }
+    void BeginSegment() { received_sample_ = false; }
+    [[nodiscard]] bool ReceivedSample() const { return received_sample_; }
     void OnTimedMetadata(demux::TimedMetadataItem item) override {
       owner_->OnDemuxTimedMetadata(kind_, std::move(item));
     }
@@ -1055,6 +1058,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
    private:
     Impl* owner_;
     fetch::StreamKind kind_;
+    bool received_sample_ = false;
   };
 
   explicit Impl(AdaptiveSourceConfig config)
@@ -4010,7 +4014,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       Fail(status);
       return;
     }
-    Pump(*demuxer, false);
+    Pump(*demuxer);
   }
 
   struct OpenSegment {
@@ -4047,10 +4051,12 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       return;
     }
     demuxer->EndOfInput();
-    Pump(*demuxer, true);
-    if (!closed_) {
-      FlushResync(QueueFor(media.kind));
+    const uint64_t epoch = seek_epoch_;
+    const bool read_ok = Pump(*demuxer);
+    if (!CheckCompletedMediaSegment(media.kind, epoch, read_ok)) {
+      return;
     }
+    FlushResync(QueueFor(media.kind));
     if (!closed_) {
       SchedulePlayheadPoll();
     }
@@ -4271,24 +4277,25 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     }
   }
 
-  void PumpStreamed(demux::Demuxer& demuxer, Queue& queue, OpenSegment& open,
+  bool PumpStreamed(demux::Demuxer& demuxer, Queue& queue, OpenSegment& open,
                     bool ending) {
     const uint64_t first_sample = queue.queued_samples;
     queue.streamed_duration = penumbra::TimeDelta::Zero();
     queue.hold_delivery = true;
-    Pump(demuxer, ending);
+    const bool read_ok = Pump(demuxer);
     if (ending && !closed_) {
       FlushResync(queue);
     }
     queue.hold_delivery = false;
     if (closed_ || queue.queued_samples == first_sample ||
         !queue.delivery_media.has_value()) {
-      return;
+      return read_ok;
     }
     DeliveredMedia media = *queue.delivery_media;
     media.bytes = std::exchange(open.carried_bytes, 0);
     media.duration = queue.streamed_duration;
     queue.deliveries.emplace_back(first_sample, std::move(media));
+    return read_ok;
   }
 
   void OnMediaSegmentEnd(const fetch::MediaSegmentEndData& data) override {
@@ -4310,8 +4317,9 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     }
     demuxer->EndOfInput();
     Queue& queue = QueueFor(data.kind);
-    PumpStreamed(*demuxer, queue, finished, true);
-    if (closed_) {
+    const uint64_t epoch = seek_epoch_;
+    const bool read_ok = PumpStreamed(*demuxer, queue, finished, true);
+    if (!CheckCompletedMediaSegment(data.kind, epoch, read_ok)) {
       return;
     }
     if (queue.streamed_end.is_finite() &&
@@ -4324,6 +4332,27 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     if (!closed_) {
       SchedulePlayheadPoll();
     }
+  }
+
+  bool CheckCompletedMediaSegment(fetch::StreamKind kind, uint64_t epoch,
+                                  bool read_ok) {
+    if (closed_ || seek_epoch_ != epoch) {
+      return false;
+    }
+    const auto slot = static_cast<size_t>(kind);
+    if (config_.presentation->protocol == manifest::Protocol::kHls &&
+        ts_demuxers_.at(slot) != nullptr &&
+        !outputs_.at(slot)->ReceivedSample()) {
+      if (read_ok) {
+        Fail(absl::DataLossError(
+            "HLS transport stream segment has no media samples"));
+      }
+      if (!closed_ && seek_epoch_ == epoch) {
+        Close();
+      }
+      return false;
+    }
+    return true;
   }
 
   demux::Demuxer* BeginMediaSegment(fetch::StreamKind kind,
@@ -4388,12 +4417,14 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
                          .duration = duration};
     }
     BeginDiscontinuityRebase(kind, media_track.get(), segment);
+    const auto slot = static_cast<size_t>(kind);
     const std::string_view extension = Extension(segment.uri);
     demux::Demuxer* demuxer = GetDemuxer(kind, probe, extension);
     if (demuxer == nullptr) {
       Fail(absl::UnimplementedError("adaptive media format is unsupported"));
       return nullptr;
     }
+    outputs_.at(slot)->BeginSegment();
     demuxer->Reset(0);
     demuxer->SetSourceInfo(size, false);
     return demuxer;
@@ -6028,7 +6059,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     return index.StartOf(previous);
   }
 
-  void Pump(demux::Demuxer& demuxer, bool ending) {
+  bool Pump(demux::Demuxer& demuxer) {
     for (size_t step = 0; step < kMaxDemuxSteps; ++step) {
       const uint64_t epoch = seek_epoch_;
       ++demux_step_depth_;
@@ -6038,23 +6069,23 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       }();
       --demux_step_depth_;
       if (closed_ || seek_epoch_ != epoch) {
-        return;
+        return false;
       }
       if (!result.ok()) {
         Fail(result.status());
-        return;
+        return false;
       }
       if (result->kind == demux::StepKind::kEndOfStream ||
           result->kind == demux::StepKind::kNeedMoreData) {
-        return;
+        return true;
       }
       if (result->kind == demux::StepKind::kSeek) {
         Fail(absl::UnimplementedError("segment demuxer requested a byte seek"));
-        return;
+        return false;
       }
     }
     Fail(absl::ResourceExhaustedError("segment demux step budget exceeded"));
-    static_cast<void>(ending);
+    return false;
   }
 
   void AppendPublishedTracks(SourceDescription& description) const {
