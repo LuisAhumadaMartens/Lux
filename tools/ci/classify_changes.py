@@ -189,12 +189,18 @@ def main():
                             "tools/site/scripts/player-element-theme.browser.test.mjs",
                             "tools/site/scripts/glass-surface.browser.test.mjs",
                             "tools/site/scripts/player-element-theme-a11y.browser.test.mjs",
+                            "tools/site/scripts/player-element-theme-golden.browser.test.mjs",
+                            "tools/site/scripts/block-font.mjs",
+                            "tools/site/scripts/fake-media-player.mjs",
+                            "tools/site/scripts/fake-ui.mjs",
+                            "test/fixtures/themes/golden_state.json",
                             "tools/site/scripts/mse-browser-fixture.mjs",
                             "tools/site/scripts/mse-playback.browser.test.mjs",
                             "tools/site/scripts/mse-seek-fault.browser.test.mjs",
                             "tools/site/scripts/mse-seek-switch.browser.test.mjs"}
                    or path == "tools/av_sync/av_sync.py"
-                   or path.startswith(("test/fixtures/web/hls_two_heights/",
+                   or path.startswith(("test/web/theme_golden/", "themes/",
+                                       "test/fixtures/web/hls_two_heights/",
                                        "test/fixtures/web/dash_seek/",
                                        "test/fixtures/web/av_sync/"))
                    or (not is_docs_only(path) or path.startswith(("tools/site/scripts/wasm-loader",
