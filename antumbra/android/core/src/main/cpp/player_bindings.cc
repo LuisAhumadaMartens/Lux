@@ -124,7 +124,8 @@ void NotifyThunk(void* user_data) {
   }
 }
 
-jlong Create(JNIEnv* env, jclass, jobject listener, jboolean headless) {
+jlong Create(JNIEnv* env, jclass, jobject listener, jboolean headless,
+             jobject transport) {
   if (listener == nullptr) {
     ThrowStatus(env, LUX_STATUS_INVALID_ARGUMENT);
     return 0;
@@ -141,9 +142,20 @@ jlong Create(JNIEnv* env, jclass, jobject listener, jboolean headless) {
   config.notify = &NotifyThunk;
   config.user_data = reinterpret_cast<void*>(static_cast<uintptr_t>(id));
   config.headless = headless == JNI_TRUE ? 1U : 0U;
+  lux_http_transport table{};
+  if (transport != nullptr) {
+    if (!NewHostTransport(env, transport, &table)) {
+      registry.Release(id);
+      return 0;
+    }
+    config.http_transport = &table;
+  }
   lux_handle handle = 0;
   const lux_status status = lux_player_create(&config, &handle);
   if (status != LUX_STATUS_OK) {
+    if (transport != nullptr) {
+      DiscardHostTransport(table);
+    }
     registry.Release(id);
     ThrowStatus(env, status);
     return 0;
@@ -567,7 +579,9 @@ bool RegisterPlayerBindings(JNIEnv* env) {
       {"diagnostics", "()[J", reinterpret_cast<void*>(&Diagnostics)},
       {"statusCodes", "()[I", reinterpret_cast<void*>(&StatusCodes)},
       {"errorCodes", "()[I", reinterpret_cast<void*>(&ErrorCodes)},
-      {"create", "(Ljava/lang/Runnable;Z)J", reinterpret_cast<void*>(&Create)},
+      {"create",
+       "(Ljava/lang/Runnable;ZLcat/lux/core/LuxHttpTransportAdapter;)J",
+       reinterpret_cast<void*>(&Create)},
       {"destroy", "(J)V", reinterpret_cast<void*>(&Destroy)},
       {"setVideoSurface", "(JLandroid/view/Surface;)V",
        reinterpret_cast<void*>(&SetVideoSurface)},

@@ -2300,3 +2300,253 @@ The vertical term.
 
 Marks the hooks that Lux renderers use to supply what they read from the platform. An application reports its own
 context through `core.LuxUi.reportContexts` and does not need to opt in.
+
+## `core.LuxHttpTransport`
+
+An HTTP stack that the application supplies to a `LuxPlayer`. It carries every request of that player for manifests,
+segments, licences and text tracks, in place of the stack of the Android port. The application then owns certificate
+checks, proxies, cookies and redirects. While `network.tls.post_quantum` is `require`, every request fails.
+
+## `core.LuxHttpTransport.start`
+
+Starts a request and returns at once. It runs on the looper of the player. Answer through `exchange`, from any thread,
+also before this method returns. An exception fails the request.
+
+## `core.LuxHttpTask`
+
+Control of one running request. The methods can run on any thread.
+
+## `core.LuxHttpTask.cancel`
+
+Stops the request. No answer is expected afterwards.
+
+## `core.LuxHttpTask.pause`
+
+Stops reading the body until `resume`, so that the player can hold back a download.
+
+## `core.LuxHttpTask.resume`
+
+Reads the body again after `pause`.
+
+## `core.LuxHttpExchange`
+
+Where the answer to one request goes. Call `respond`, then `receive` for each part of the body, then `finish`, or call
+`fail`. Each method returns `false` when the request has already ended, for example because the player cancelled it, and
+throws `LuxException` for an answer that the request cannot take.
+
+## `core.LuxHttpExchange.respond`
+
+Delivers the status and headers, once. A redirect that moves an HTTPS request to another scheme is refused unless the
+request allows it: the request ends and the call returns `false`.
+
+## `core.LuxHttpExchange.receive`
+
+Delivers a part of the body. The bytes are copied before the method returns.
+
+## `core.LuxHttpExchange.finish`
+
+Ends a request whose response and body are complete.
+
+## `core.LuxHttpExchange.fail`
+
+Ends a request that could not be completed.
+
+## `core.LuxHttpRequest`
+
+One request of the player.
+
+## `core.LuxHttpRequest.method`
+
+HTTP method.
+
+## `core.LuxHttpRequest.requestClass`
+
+What the request fetches.
+
+## `core.LuxHttpRequest.priority`
+
+How urgent the request is.
+
+## `core.LuxHttpRequest.url`
+
+Absolute address.
+
+## `core.LuxHttpRequest.headers`
+
+Headers to send. They can carry credentials.
+
+## `core.LuxHttpRequest.body`
+
+Bytes to send with a `POST`, otherwise empty.
+
+## `core.LuxHttpRequest.range`
+
+Part of the resource to fetch, or `null` for all of it.
+
+## `core.LuxHttpRequest.includesCredentials`
+
+Whether cookies and other stored credentials belong with the request.
+
+## `core.LuxHttpRequest.allowsHttpsDowngrade`
+
+Whether a redirect may move an HTTPS request to another scheme.
+
+## `core.LuxHttpRequest.maximumRedirects`
+
+Most redirects to follow.
+
+## `core.LuxHttpRequest.connectTimeoutMillis`
+
+Longest time to spend connecting, in milliseconds.
+
+## `core.LuxHttpResponse`
+
+Status and headers of an answer.
+
+## `core.LuxHttpResponse.status`
+
+Status code, 200 or higher.
+
+## `core.LuxHttpResponse.headers`
+
+Response headers.
+
+## `core.LuxHttpResponse.finalUrl`
+
+Address after redirects, or `null` when it is the address of the request.
+
+## `core.LuxHttpResponse.protocol`
+
+Protocol that carried the response.
+
+## `core.LuxHttpResponse.isBuffered`
+
+Whether the stack read the whole body before delivering it, so that delivery times say nothing about the network.
+
+## `core.LuxHttpHeader`
+
+One header of a request or response.
+
+## `core.LuxHttpHeader.name`
+
+Name of the header.
+
+## `core.LuxHttpHeader.value`
+
+Value of the header.
+
+## `core.LuxHttpByteRange`
+
+A part of a resource, in bytes.
+
+## `core.LuxHttpByteRange.offset`
+
+First byte.
+
+## `core.LuxHttpByteRange.length`
+
+Number of bytes, or `null` for everything after `offset`.
+
+## `core.LuxHttpMethod`
+
+HTTP method of a request.
+
+## `core.LuxHttpMethod.Get`
+
+`GET`.
+
+## `core.LuxHttpMethod.Head`
+
+`HEAD`.
+
+## `core.LuxHttpMethod.Post`
+
+`POST`.
+
+## `core.LuxHttpRequestClass`
+
+What a request fetches.
+
+## `core.LuxHttpRequestClass.Manifest`
+
+A manifest or playlist.
+
+## `core.LuxHttpRequestClass.Licence`
+
+A licence.
+
+## `core.LuxHttpRequestClass.Initialisation`
+
+An initialisation segment.
+
+## `core.LuxHttpRequestClass.Media`
+
+Media.
+
+## `core.LuxHttpRequestClass.Prefetch`
+
+Media fetched before it is needed.
+
+## `core.LuxHttpPriority`
+
+How urgent a request is.
+
+## `core.LuxHttpPriority.Low`
+
+Low.
+
+## `core.LuxHttpPriority.Normal`
+
+Normal.
+
+## `core.LuxHttpPriority.High`
+
+High.
+
+## `core.LuxHttpProtocol`
+
+Protocol of a response.
+
+## `core.LuxHttpProtocol.Unknown`
+
+Not known.
+
+## `core.LuxHttpProtocol.Http10`
+
+HTTP/1.0.
+
+## `core.LuxHttpProtocol.Http11`
+
+HTTP/1.1.
+
+## `core.LuxHttpProtocol.Http2`
+
+HTTP/2.
+
+## `core.LuxHttpProtocol.Http3`
+
+HTTP/3.
+
+## `core.LuxHttpFailure`
+
+Why a request could not be completed.
+
+## `core.LuxHttpFailure.Connection`
+
+The connection failed.
+
+## `core.LuxHttpFailure.Timeout`
+
+The request timed out.
+
+## `core.LuxHttpFailure.Tls`
+
+The TLS handshake failed.
+
+## `core.LuxHttpFailure.Redirect`
+
+A redirect was refused.
+
+## `core.LuxHttpFailure.InvalidRequest`
+
+The stack does not support the request.
