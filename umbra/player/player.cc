@@ -1135,6 +1135,7 @@ class Player::Impl {
   }
 
   void Load() {
+    DiscardPreparedLinearAd();
     if (!ad_machine_) {
       LoadContent();
       return;
@@ -2845,6 +2846,43 @@ class Player::Impl {
     }
   }
 
+  std::unique_ptr<pipeline::PlaybackStateMachine> LoadAdPipeline(
+      std::string url, bool parked) {
+    auto ad = machine_.CreateAdPipeline();
+    if (parked) {
+      static_cast<void>(ad->ReleaseOutput());
+    }
+    ad->Load([this, url = std::move(url)] {
+      const auto snapshot = settings_.impl_->Store().TakeSnapshot();
+      const auto max_bytes =
+          static_cast<std::size_t>(snapshot.Get(settings::kDashMpdMaxBytes));
+      return resolve_source_(url, nullptr, {}, {}, false, {}, max_bytes,
+                             snapshot);
+    });
+    return ad;
+  }
+
+  bool PrepareLinearAd(std::string url) {
+    if (url.empty()) {
+      DiscardPreparedLinearAd();
+      return false;
+    }
+    if (!resolve_source_) {
+      return false;
+    }
+    if (prepared_ad_ && prepared_ad_url_ == url) {
+      return true;
+    }
+    prepared_ad_ = LoadAdPipeline(url, true);
+    prepared_ad_url_ = std::move(url);
+    return true;
+  }
+
+  void DiscardPreparedLinearAd() {
+    prepared_ad_.reset();
+    prepared_ad_url_.clear();
+  }
+
   bool StartLinearAd(std::string url, std::string_view break_id) {
     if (!resolve_source_ || url.empty() ||
         (!ad_machine_ && !machine_.PrepareOutputHandoff())) {
@@ -2861,20 +2899,40 @@ class Player::Impl {
                                              .content_start = ContentTime()},
                                   .elapsed = penumbra::TimeDelta::Zero()};
     }
-    ad_machine_ = machine_.CreateAdPipeline();
+    if (prepared_ad_ && prepared_ad_url_ == url) {
+      ad_machine_ = std::move(prepared_ad_);
+      prepared_ad_url_.clear();
+      static_cast<void>(ad_machine_->SetVolume(machine_.GetVolume()));
+      static_cast<void>(ad_machine_->SetMuted(machine_.IsMuted()));
+    } else {
+      ad_machine_ = LoadAdPipeline(std::move(url), false);
+    }
     ad_play_denied_ = false;
-    ad_machine_->Load([this, url = std::move(url)] {
-      const auto snapshot = settings_.impl_->Store().TakeSnapshot();
-      const auto max_bytes =
-          static_cast<std::size_t>(snapshot.Get(settings::kDashMpdMaxBytes));
-      return resolve_source_(url, nullptr, {}, {}, false, {}, max_bytes,
-                             snapshot);
-    });
     ad_machine_->AcquireOutput(previous);
     if (!held) {
       ad_machine_->Play({});
     }
     return true;
+  }
+
+  static int LinearAdError(const pipeline::PlaybackStateMachine& ad) {
+    const auto& error = ad.GetError();
+    if (!error) {
+      return 0;
+    }
+    switch (error->detail.code) {
+      case base::ErrorCode::kSourceNotFound:
+        return 401;
+      case base::ErrorCode::kNetworkTimeout:
+        return 402;
+      case base::ErrorCode::kCodecUnsupported:
+      case base::ErrorCode::kSourceTypeUnsupported:
+      case base::ErrorCode::kNetworkSchemeUnsupported:
+      case base::ErrorCode::kNetworkUrlInvalid:
+        return 403;
+      default:
+        return 405;
+    }
   }
 
   std::optional<internal::LinearAdPlayback> PollLinearAd() {
@@ -2887,31 +2945,31 @@ class Player::Impl {
         ad_play_denied_ = true;
       }
     }
-    int code = ad_play_denied_ ? 405 : 0;
-    if (const auto& error = ad_machine_->GetError()) {
-      switch (error->detail.code) {
-        case base::ErrorCode::kSourceNotFound:
-          code = 401;
-          break;
-        case base::ErrorCode::kNetworkTimeout:
-          code = 402;
-          break;
-        case base::ErrorCode::kCodecUnsupported:
-        case base::ErrorCode::kSourceTypeUnsupported:
-        case base::ErrorCode::kNetworkSchemeUnsupported:
-        case base::ErrorCode::kNetworkUrlInvalid:
-          code = 403;
-          break;
-        default:
-          code = 405;
-          break;
-      }
-    }
+    const int error = LinearAdError(*ad_machine_);
     return internal::LinearAdPlayback{
         .position = ad_machine_->CurrentTime() - penumbra::MediaTime::Zero(),
         .paused = ad_machine_->IsPaused() && !ad_machine_->IsEnded(),
         .complete = ad_machine_->IsEnded(),
-        .vast_error = code};
+        .vast_error = error != 0 ? error : (ad_play_denied_ ? 405 : 0),
+        .duration = ad_machine_->GetDuration(),
+        .ready_state = ad_machine_->GetReadyState()};
+  }
+
+  std::optional<internal::LinearAdPlayback> PollPreparedLinearAd() {
+    if (!prepared_ad_) {
+      return std::nullopt;
+    }
+    static_cast<void>(prepared_ad_->Events().Drain());
+    const std::optional<penumbra::MediaTime> parked =
+        prepared_ad_->ParkedDuration();
+    return internal::LinearAdPlayback{
+        .position = penumbra::TimeDelta::Zero(),
+        .paused = true,
+        .complete = false,
+        .vast_error = LinearAdError(*prepared_ad_),
+        .duration = parked.value_or(penumbra::MediaTime::Unknown()),
+        .ready_state = parked.has_value() ? ReadyState::kHaveMetadata
+                                          : ReadyState::kHaveNothing};
   }
 
   void SetLinearAdPaused(bool paused) {
@@ -3515,6 +3573,8 @@ class Player::Impl {
       tracks_,
       [this](std::string_view id) { return machine_.SelectTextTrack(id); }};
   std::unique_ptr<pipeline::PlaybackStateMachine> ad_machine_;
+  std::unique_ptr<pipeline::PlaybackStateMachine> prepared_ad_;
+  std::string prepared_ad_url_;
   bool ad_play_denied_ = false;
   std::atomic<LogLevel> log_level_;
   bool src_set_ = false;
@@ -3660,8 +3720,20 @@ void SetLinearAdBreakElapsed(Player& player, penumbra::TimeDelta elapsed) {
   PlayerAccess::Internals(player).SetLinearAdBreakElapsed(elapsed);
 }
 
+bool PrepareLinearAd(Player& player, std::string url) {
+  return PlayerAccess::Internals(player).PrepareLinearAd(std::move(url));
+}
+
+void DiscardPreparedLinearAd(Player& player) {
+  PlayerAccess::Internals(player).DiscardPreparedLinearAd();
+}
+
 std::optional<LinearAdPlayback> PollLinearAd(Player& player) {
   return PlayerAccess::Internals(player).PollLinearAd();
+}
+
+std::optional<LinearAdPlayback> PollPreparedLinearAd(Player& player) {
+  return PlayerAccess::Internals(player).PollPreparedLinearAd();
 }
 
 void SetLinearAdPaused(Player& player, bool paused) {

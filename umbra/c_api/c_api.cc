@@ -24,6 +24,7 @@
 
 #include "absl/status/status.h"
 #include "penumbra/interface/default_port.h"
+#include "penumbra/interface/media_time.h"
 #include "umbra/base/url_redactor.h"
 #include "umbra/c_api/abi.h"
 #include "umbra/c_api/host_http_transport.h"
@@ -32,6 +33,7 @@
 #include "umbra/player/ad_breaks.h"
 #include "umbra/player/default_player.h"
 #include "umbra/player/events.h"
+#include "umbra/player/linear_ad_playback.h"
 #include "umbra/player/media_error.h"
 #include "umbra/player/media_state.h"
 #include "umbra/player/play_result.h"
@@ -653,6 +655,38 @@ void SubscribeAll(const std::shared_ptr<PlayerContext>& context) {
   AddSubscription<umbra::player::TextTracksChangeEvent>(context);
   AddSubscription<umbra::player::KeyStatusChangeEvent>(context);
   AddSubscription<umbra::player::DrmSessionUpdateEvent>(context);
+}
+
+constexpr double kLinearAdMicrosecondsPerSecond = 1'000'000.0;
+constexpr double kMaxLinearAdBreakSeconds = 86'400.0;
+
+double LinearAdSeconds(int64_t microseconds) {
+  return static_cast<double>(microseconds) / kLinearAdMicrosecondsPerSecond;
+}
+
+void WriteLinearAd(
+    const std::optional<umbra::player::internal::LinearAdPlayback>& playback,
+    lux_linear_ad* ad, uint8_t* available) {
+  const uint32_t size = ad->struct_size;
+  *ad = lux_linear_ad{};
+  ad->struct_size = size;
+  ad->duration = std::numeric_limits<double>::quiet_NaN();
+  *available = playback.has_value() ? 1 : 0;
+  if (!playback.has_value()) {
+    return;
+  }
+  ad->ready_state = static_cast<uint32_t>(playback->ready_state);
+  ad->vast_error = static_cast<uint32_t>(playback->vast_error);
+  ad->position = playback->position.is_finite()
+                     ? LinearAdSeconds(playback->position.InMicroseconds())
+                     : 0.0;
+  if (playback->duration.is_finite()) {
+    ad->duration = LinearAdSeconds(playback->duration.InMicroseconds());
+  } else if (playback->duration.is_infinite()) {
+    ad->duration = std::numeric_limits<double>::infinity();
+  }
+  ad->paused = playback->paused ? 1 : 0;
+  ad->complete = playback->complete ? 1 : 0;
 }
 
 lux_status ValidateBytes(const char* bytes, size_t size) {
@@ -2365,6 +2399,137 @@ lux_status lux_player_set_ad_restrictions_enabled(lux_handle player,
             }
             locked->ad_restrictions.push_back(restriction);
           });
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_prepare_linear_ad(lux_handle player, const char* url,
+                                        size_t url_size, uint8_t* prepared) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (prepared == nullptr || ValidateBytes(url, url_size) != 0) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  *prepared = umbra::player::internal::PrepareLinearAd(
+                  *context->player,
+                  url_size == 0 ? std::string() : std::string(url, url_size))
+                  ? 1
+                  : 0;
+  PumpTasks(context);
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_get_prepared_linear_ad(lux_handle player,
+                                             lux_linear_ad* ad,
+                                             uint8_t* available) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (ad == nullptr || ad->struct_size < sizeof(lux_linear_ad) ||
+      available == nullptr) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  PumpTasks(context);
+  WriteLinearAd(umbra::player::internal::PollPreparedLinearAd(*context->player),
+                ad, available);
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_start_linear_ad(lux_handle player, const char* url,
+                                      size_t url_size, const char* break_id,
+                                      size_t break_id_size, uint8_t* started) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (started == nullptr || ValidateBytes(url, url_size) != 0 ||
+      ValidateBytes(break_id, break_id_size) != 0) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  *started = umbra::player::internal::StartLinearAd(
+                 *context->player,
+                 url_size == 0 ? std::string() : std::string(url, url_size),
+                 break_id_size == 0 ? std::string_view()
+                                    : std::string_view(break_id, break_id_size))
+                 ? 1
+                 : 0;
+  PumpTasks(context);
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_get_linear_ad(lux_handle player, lux_linear_ad* ad,
+                                    uint8_t* available) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (ad == nullptr || ad->struct_size < sizeof(lux_linear_ad) ||
+      available == nullptr) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  PumpTasks(context);
+  WriteLinearAd(umbra::player::internal::PollLinearAd(*context->player), ad,
+                available);
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_set_linear_ad_paused(lux_handle player, uint8_t paused) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  umbra::player::internal::SetLinearAdPaused(*context->player, paused != 0);
+  PumpTasks(context);
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_set_linear_ad_break_time(lux_handle player,
+                                               double seconds) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (!std::isfinite(seconds) || seconds < 0.0 ||
+      seconds > kMaxLinearAdBreakSeconds) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  umbra::player::internal::SetLinearAdBreakElapsed(
+      *context->player,
+      penumbra::TimeDelta::FromMicroseconds(static_cast<int64_t>(
+          std::llround(seconds * kLinearAdMicrosecondsPerSecond))));
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_end_linear_ad(lux_handle player) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  umbra::player::internal::EndLinearAd(*context->player);
+  PumpTasks(context);
   return LUX_STATUS_OK;
 }
 
