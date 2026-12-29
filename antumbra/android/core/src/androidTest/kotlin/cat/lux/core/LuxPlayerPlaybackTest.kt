@@ -2,20 +2,31 @@ package cat.lux.core
 
 import android.graphics.ImageFormat
 import android.media.ImageReader
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import cat.lux.LuxEvent
 import cat.lux.LuxEventType
 import cat.lux.testing.LuxMediaServer
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -154,6 +165,96 @@ class LuxPlayerPlaybackTest {
     }
 
     @Test
+    fun resumesDashAudioAfterTheDefaultNetworkChanges() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val connectivity = checkNotNull(instrumentation.targetContext.getSystemService(ConnectivityManager::class.java))
+        val original = connectivity.activeNetwork
+        val capabilities = original?.let(connectivity::getNetworkCapabilities)
+        val radio = when {
+            capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> "wifi"
+            capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true -> "data"
+            else -> null
+        }
+        assumeTrue("The device needs a default Wi-Fi or mobile network", radio != null)
+        val segments = listOf("/dash-init-1.mp4", "/dash-1-1.m4s", DASH_STALLED_SEGMENT, "/dash-1-3.m4s")
+        val files = segments.associateWith { asset(it.removePrefix("/")) } + (DASH_MANIFEST to audioMpd.toByteArray())
+        LuxMediaServer(files, DASH_STALLED_SEGMENT).use { server ->
+            val player = onMain { LuxPlayer() }
+            try {
+                val generation = onMain {
+                    player.setSetting("buffer.start_threshold_ms", "250")
+                    player.setSetting("network.http.read_timeout_ms", "120000")
+                    player.source = server.url(DASH_MANIFEST)
+                    player.play()
+                    player.loadGeneration
+                }
+                awaitPlayback(player) { _, timeline -> timeline.currentTime > 0.15 }
+                assertTrue("The second media segment was never requested", server.awaitStalledResponse(TIMEOUT_MILLIS))
+                assertEquals(1, server.stalledPathGetCount)
+
+                replaceDefaultNetwork(connectivity, checkNotNull(original), checkNotNull(radio))
+
+                awaitPlayback(player) { state, _ -> state.ended }
+                assertTrue("Lux never requested the stalled segment again", server.stalledPathGetCount > 1)
+                onMain {
+                    assertEquals(generation, player.loadGeneration)
+                    assertEquals(2.0, player.currentTime, TOLERANCE_SECONDS)
+                }
+            } finally {
+                onMain { player.close() }
+            }
+        }
+    }
+
+    private fun awaitPlayback(player: LuxPlayer, reached: (LuxPlaybackState, LuxTimeline) -> Boolean) {
+        val state = runBlocking {
+            withTimeout(TIMEOUT_MILLIS) {
+                player.playbackState.combine(player.timeline) { state, timeline -> state to timeline }
+                    .first { (state, timeline) -> state.error != null || reached(state, timeline) }
+                    .first
+            }
+        }
+        assertNull("Playback failed: ${state.error?.detail}", state.error)
+    }
+
+    private fun replaceDefaultNetwork(connectivity: ConnectivityManager, original: Network, radio: String) {
+        val departed = CountDownLatch(1)
+        val replacement = CountDownLatch(1)
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onLost(network: Network) {
+                if (network == original) {
+                    departed.countDown()
+                }
+            }
+
+            override fun onAvailable(network: Network) {
+                if (network != original) {
+                    departed.countDown()
+                    replacement.countDown()
+                }
+            }
+        }
+        assertEquals(original, connectivity.activeNetwork)
+        connectivity.registerDefaultNetworkCallback(callback)
+        try {
+            try {
+                shell("svc $radio disable")
+                assertTrue("The original network stayed available", departed.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
+            } finally {
+                shell("svc $radio enable")
+            }
+            assertTrue("No replacement default network appeared", replacement.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
+        } finally {
+            connectivity.unregisterNetworkCallback(callback)
+        }
+    }
+
+    private fun shell(command: String) {
+        val output = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
+        ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }
+    }
+
+    @Test
     fun aMissingFileIsReportedAsAnError() {
         LuxMediaServer(emptyMap()).use { server ->
             val player = onMain { LuxPlayer() }
@@ -170,6 +271,8 @@ class LuxPlayerPlaybackTest {
     private companion object {
         const val WIDTH = 160
         const val HEIGHT = 96
+        const val DASH_MANIFEST = "/audio.mpd"
+        const val DASH_STALLED_SEGMENT = "/dash-1-2.m4s"
         const val IMAGES = 4
         const val VIDEO_SECONDS = 2.0
         const val CONFORMANCE_SECONDS = 10.0
@@ -177,5 +280,25 @@ class LuxPlayerPlaybackTest {
         const val TOLERANCE_SECONDS = 0.25
         const val TIMEOUT_MILLIS = 30_000L
         const val POLL_MILLIS = 50L
+        val audioMpd = """
+            <MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static"
+                 profiles="urn:mpeg:dash:profile:isoff-live:2011"
+                 mediaPresentationDuration="PT2S" minBufferTime="PT0.25S">
+              <Period start="PT0S">
+                <AdaptationSet contentType="audio" mimeType="audio/mp4" segmentAlignment="true">
+                  <Representation id="1" codecs="mp4a.40.2" bandwidth="47441" audioSamplingRate="48000">
+                    <SegmentTemplate timescale="48000" initialization="dash-init-1.mp4"
+                                     media="dash-1-${'$'}Number${'$'}.m4s" startNumber="1">
+                      <SegmentTimeline>
+                        <S t="0" d="45056"/>
+                        <S d="48128"/>
+                        <S d="2816"/>
+                      </SegmentTimeline>
+                    </SegmentTemplate>
+                  </Representation>
+                </AdaptationSet>
+              </Period>
+            </MPD>
+        """.trimIndent()
     }
 }
