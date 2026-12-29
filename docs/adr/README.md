@@ -23,7 +23,7 @@ Settled decisions. Open questions live in
 | [0015](0015-threading-and-task-runners.md) | Order engine work on sequenced task runners | Accepted |
 | [0016](0016-penumbra-port-contract.md) | Define the port contract as a push-model player with a shared reference implementation | Accepted |
 | [0017](0017-settings-schema-and-configuration.md) | Define settings in a TOML schema with layered, validated, generated access (precedence extended with a theme layer by [0069](0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md)) | Accepted |
-| [0018](0018-error-model-and-recovery.md) | Carry errors as `absl::Status` with a public catalogue and one recovery ladder | Accepted; URL redaction refined by [0020](0020-observability-logging-tracing-qoe-metrics.md) |
+| [0018](0018-error-model-and-recovery.md) | Carry errors as `absl::Status` with a public catalogue and one recovery ladder | Accepted; URL redaction refined by [0020](0020-observability-logging-tracing-qoe-metrics.md); HTTP 425 retry rule superseded in part by [0094](0094-retry-a-media-segment-request-answered-with-425-too-early.md) |
 | [0019](0019-design-tokens.md) | Generate design tokens from pure DTCG sources with wide-gamut and HDR support | Accepted; generated colour rules updated by [0068](0068-author-token-colours-in-oklch-and-map-gamuts-in-the-generator.md); runtime themes and generated token values superseded by [0069](0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md) |
 | [0020](0020-observability-logging-tracing-qoe-metrics.md) | Build a platform-neutral observability facade for playback | Accepted |
 | [0021](0021-testing-strategy.md) | Use deterministic in-process testing with mandatory real-port conformance | Accepted on merge |
@@ -99,5 +99,6 @@ Settled decisions. Open questions live in
 | [0091](0091-pass-audio-output-settings-in-the-player-config-under-platform-neutral-keys.md) | Pass audio output settings in the player config under platform-neutral keys | Accepted on merge |
 | [0092](0092-let-a-port-that-waits-for-every-stream-starve-on-any-of-them.md) | Let a port whose platform waits for every stream starve on any of them | Accepted on merge |
 | [0093](0093-attach-caption-styles-apart-from-themes-and-resolve-them-beneath-author-styling.md) | Attach caption styles apart from themes and resolve them beneath author styling | Accepted on merge |
+| [0094](0094-retry-a-media-segment-request-answered-with-425-too-early.md) | Retry a media segment request that the server answers with 425 Too Early | Accepted on merge |
 
 New ADRs start from [0000-template.md](0000-template.md).
