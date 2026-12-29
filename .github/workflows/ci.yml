@@ -2300,6 +2300,12 @@ jobs:
             --target desktop_pressure_reader_test desktop_display_gamut_test
           ctest --preset windows-debug -R '^desktop_(pressure_reader|display_gamut)_test\.' \
             --output-junit "$RUNNER_TEMP/reports/junit/debug.xml"
+      - name: Lint the DXGI gamut reader and tests
+        if: needs.changes.outputs.desktop_pressure == 'true'
+        run: |
+          clang-tidy -p build/windows-debug --warnings-as-errors='*' \
+            penumbra/desktop/video/display_gamut_windows.cc \
+            test/desktop_gamut/display_gamut_test.cc
       - name: Build debug
         if: needs.changes.outputs.full_ci == 'true'
         run: cmake --build --preset windows-debug

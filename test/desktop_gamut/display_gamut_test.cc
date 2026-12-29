@@ -90,8 +90,8 @@ TEST(DisplayGamutTest, TreatsUnusablePrimariesAsSrgb) {
 #ifdef _WIN32
 TEST(DisplayGamutTest, ReadsThePrimariesOfAnOutputDescription) {
   DXGI_OUTPUT_DESC1 output{};
-  output.RedPrimary[0] = 0.680F;
-  output.RedPrimary[1] = 0.320F;
+  output.RedPrimary[0] = 0.683F;
+  output.RedPrimary[1] = 0.317F;
   output.GreenPrimary[0] = 0.265F;
   output.GreenPrimary[1] = 0.690F;
   output.BluePrimary[0] = 0.150F;
@@ -99,7 +99,7 @@ TEST(DisplayGamutTest, ReadsThePrimariesOfAnOutputDescription) {
 
   const DisplayPrimaries primaries = PrimariesOfOutput(output);
 
-  EXPECT_FLOAT_EQ(static_cast<float>(primaries.red.x), 0.680F);
+  EXPECT_FLOAT_EQ(static_cast<float>(primaries.red.x), 0.683F);
   EXPECT_FLOAT_EQ(static_cast<float>(primaries.green.y), 0.690F);
   EXPECT_FLOAT_EQ(static_cast<float>(primaries.blue.x), 0.150F);
   EXPECT_EQ(ClassifyDisplayPrimaries(primaries), OverlayGamut::kDisplayP3);
