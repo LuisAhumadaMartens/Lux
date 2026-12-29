@@ -2545,8 +2545,15 @@ test("the output reason belongs to the committed path and clears with it", () =>
   reportOutputSelection(video, "webcodecs", "only_path_that_plays");
   reportOutputCommit(video, "webcodecs");
   assert.deepEqual(reasons, ["preferred", "only_path_that_plays"]);
+  reportOutputSelection(video, "webcodecs", "committed");
+  assert.equal(player.committedOutputReason, "only_path_that_plays");
+  reportOutputCommit(video, "webcodecs");
+  assert.equal(player.committedOutputReason, "committed");
+  reportOutputCommit(video, "webcodecs");
+  assert.equal(player.committedOutputReason, "committed");
+  assert.deepEqual(reasons, ["preferred", "only_path_that_plays"]);
   reportOutputSelection(video, "mse", "preferred");
-  assert.equal(player.committedOutputReason, null);
+  assert.equal(player.committedOutputReason, "committed");
   player.dispose();
   assert.equal(committedOutputFor(video), null);
   assert.equal(committedOutputReasonFor(video), null);
