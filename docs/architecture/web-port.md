@@ -59,13 +59,17 @@ A browser can accept an AV1 MIME type that it cannot decode. Safari 27.2 on a vi
 stops at `HAVE_METADATA` without an error. The media output therefore asks `decodingInfo` once about a small AV1
 `media-source` configuration when the browser claims the type. Only a `supported: false` answer refuses AV1 for MSE, so
 that the output selection falls back to WebCodecs or treats the track as one no path decodes. A missing or failing
-`decodingInfo` leaves the claim in place. The answer does not filter WebCodecs: a browser can decode AV1 there in
+`decodingInfo` leaves the claim in place. The answer is kept for the global object, not for
+`navigator.mediaCapabilities`: WebKit can collect that object and hand out another, which would lose the refusal. The
+answer does not filter WebCodecs: a browser can decode AV1 there in
 software. When the answer was `supported: false` and a WebCodecs AV1 decoder fails before it has decoded anything, the
 fault is reported as unsupported rather than as corrupt media, so playback ends with `LUX-4001`.
 
 The Safari conformance test follows the same answer for the stamped AV1 clip. Where `decodingInfo` reports it
-unsupported, the test requires `LUX-4001`, logs that it took this branch and records the clip as unsupported. Everywhere
-else the clip must play to the end.
+unsupported, the test requires `LUX-4001`, logs that it took this branch and records the clip as unsupported. A device
+that requires MSE, such as an iPhone, is the exception: the progressive source skips a track the device cannot decode
+and plays the rest, so the test skips the clip there. Where `decodingInfo` does not deny it, the clip must play to the
+end.
 
 `QueryDecoding` and player creation are synchronous, so the SDK asks as soon as it is imported, and `loadWasm` waits for
 the answer before it resolves. It waits one second at most: a browser that never answers does not hold back playback. A
