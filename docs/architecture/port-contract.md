@@ -789,7 +789,8 @@ cannot observe is absent (`std::optional`) or, for `coarse_timing`, flagged, nev
 Transports keep **no retry or policy state**. The one allowed replay is a transparent resend of a request that
 failed on a reused keep-alive connection before any response byte, which is not an attempt. Request filters,
 CMCD, retries, failover and the idle-read timeout stay in Umbra; only the connect timeout, which only the stack
-can observe, travels in the request. Transports follow redirects themselves up to `max_redirects`, refuse an
+can observe, travels in the request. A stack that cannot observe connection setup, as URLSession cannot,
+ignores it, and the idle-read timeout covers it ([ADR-0026](../adr/0026-network-stack-and-http-transport.md)). Transports follow redirects themselves up to `max_redirects`, refuse an
 HTTPS to HTTP redirect unless `allow_https_downgrade` is set, and report the final URL. `RedirectPolicy` defaults
 to 20 redirects, the Fetch Standard's limit and the `network.http.max_redirects` default, and to no downgrade. Native transports store no cookie, credential or response. `include_credentials` is the web opt-in.
 

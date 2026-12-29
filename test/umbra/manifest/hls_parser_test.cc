@@ -2284,6 +2284,68 @@ TEST(HlsInterstitialTest, ParsesTheDraftAppendixDExample) {
   EXPECT_TRUE(ad.interstitial->HasOneAsset());
 }
 
+TEST(HlsInterstitialTest, ParsesAppleTrailerInterstitialMetadata) {
+  using penumbra::MediaTime;
+  using penumbra::TimeDelta;
+
+  HlsParserOptions options;
+  options.strict = true;
+  const auto parsed =
+      ParseHlsPlaylist(ReadFixture("apple_interstitial_media.m3u8"), options);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+
+  HlsInterstitial preroll;
+  preroll.date_range_class = "com.apple.hls.interstitial";
+  preroll.asset_uri =
+      "https://devstreaming-cdn.apple.com/videos/streaming/examples/"
+      "interstitial-sample/bipbop_preroll-1/main.m3u8?_HLS_interstitial_id=ad1";
+  preroll.cue.pre = true;
+  preroll.restrict_jump = true;
+  preroll.timeline_occupies = InterstitialTimelineOccupies::kPoint;
+  preroll.timeline_style = InterstitialTimelineStyle::kHighlight;
+
+  HlsInterstitial asset_list;
+  asset_list.date_range_class = "com.apple.hls.interstitial";
+  asset_list.asset_list =
+      "https://devstreaming-cdn.apple.com/videos/streaming/examples/"
+      "interstitial-sample/ads.json?_HLS_interstitial_id=ad2";
+  asset_list.timeline_occupies = InterstitialTimelineOccupies::kRange;
+  asset_list.timeline_style = InterstitialTimelineStyle::kHighlight;
+
+  HlsInterstitial replacement;
+  replacement.date_range_class = "com.apple.hls.interstitial";
+  replacement.asset_uri =
+      "https://devstreaming-cdn.apple.com/videos/streaming/examples/"
+      "bipbop_adv_example_hevc/master.m3u8?_HLS_interstitial_id=ad3";
+  replacement.timeline_occupies = InterstitialTimelineOccupies::kRange;
+  replacement.timeline_style = InterstitialTimelineStyle::kHighlight;
+
+  const std::vector<AdBreak> expected{
+      {.id = "ad1",
+       .start = MediaTime::FromSeconds(10),
+       .duration = TimeDelta::FromSeconds(6),
+       .resume_offset = TimeDelta::Zero(),
+       .playout_limit = TimeDelta::FromSeconds(5),
+       .interstitial = std::move(preroll),
+       .alternative_mpd = std::nullopt},
+      {.id = "ad2",
+       .start = MediaTime::FromSeconds(25),
+       .duration = TimeDelta::FromSeconds(25),
+       .resume_offset = TimeDelta::Zero(),
+       .playout_limit = TimeDelta::FromSeconds(23),
+       .interstitial = std::move(asset_list),
+       .alternative_mpd = std::nullopt},
+      {.id = "ad3",
+       .start = MediaTime::FromSeconds(55),
+       .duration = TimeDelta::FromSeconds(600),
+       .resume_offset = TimeDelta::Zero(),
+       .playout_limit = TimeDelta::FromSeconds(10),
+       .interstitial = std::move(replacement),
+       .alternative_mpd = std::nullopt},
+  };
+  EXPECT_EQ(parsed->ad_breaks, expected);
+}
+
 TEST(HlsInterstitialTest, ParsesEveryAppendixDAttribute) {
   HlsParserOptions options;
   options.base_uri = "https://example.com/live/primary.m3u8";

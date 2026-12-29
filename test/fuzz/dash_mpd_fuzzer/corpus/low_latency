@@ -1,0 +1,22 @@
+<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="dynamic"
+     availabilityStartTime="2026-11-03T12:00:00Z" publishTime="2026-11-03T12:00:04Z"
+     minimumUpdatePeriod="PT2S" minBufferTime="PT1S" timeShiftBufferDepth="PT4S">
+  <ServiceDescription id="0">
+    <Latency min="1500" target="3000" max="5000"/>
+    <PlaybackRate min="0.96" max="1.04"/>
+  </ServiceDescription>
+  <Period id="p" start="PT0S">
+    <AdaptationSet id="1" mimeType="video/mp4">
+      <SegmentTemplate timescale="1000" startNumber="1" media="video-$Number$.m4s"
+                       initialization="init.mp4" availabilityTimeOffset="1.5"
+                       availabilityTimeComplete="false">
+        <SegmentTimeline>
+          <S t="0" d="2000" r="1"/>
+        </SegmentTimeline>
+      </SegmentTemplate>
+      <Representation id="r" bandwidth="500000" codecs="avc1.4d401e">
+        <Resync type="1" dT="500" marker="true"/>
+      </Representation>
+    </AdaptationSet>
+  </Period>
+</MPD>
