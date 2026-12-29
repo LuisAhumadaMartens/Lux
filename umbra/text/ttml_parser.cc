@@ -1252,16 +1252,32 @@ std::optional<std::string> ParseFontFamily(std::string_view value) {
 }
 
 std::optional<std::string_view> ParseTextAlign(std::string_view value) {
-  if (value == "left" || value == "start") {
+  if (value == "left") {
+    return "left";
+  }
+  if (value == "right") {
+    return "right";
+  }
+  if (value == "start") {
     return "start";
   }
-  if (value == "right" || value == "end") {
+  if (value == "end") {
     return "end";
   }
   if (value == "center") {
     return "center";
   }
   return std::nullopt;
+}
+
+std::string_view LogicalTextAlign(std::string_view value, bool right_to_left) {
+  if (value == "left") {
+    return right_to_left ? "end" : "start";
+  }
+  if (value == "right") {
+    return right_to_left ? "start" : "end";
+  }
+  return value;
 }
 
 std::optional<std::string_view> ParseDisplayAlign(std::string_view value) {
@@ -2224,7 +2240,8 @@ player::TextCue MakeCue(const std::string& region, const RunStyle& layout,
   }
   cue.size = cue.vertical ? extent[1] : extent[0];
   cue.size_is_region_extent = true;
-  cue.alignment = layout.text_align.value_or("start");
+  cue.alignment =
+      LogicalTextAlign(layout.text_align.value_or("start"), cue.right_to_left);
   cue.position_alignment = "center";
   ApplyCueOrigin(styles, origin, &cue);
   ApplyRegionBox(styles, origin, display_align, extent, padding, &cue);
