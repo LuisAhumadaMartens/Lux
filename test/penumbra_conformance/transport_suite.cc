@@ -240,6 +240,11 @@ class EagerHandle final : public HttpRequestHandle {
 
 class EagerTransport final : public HttpTransport {
  public:
+  EagerTransport() = default;
+  EagerTransport(const EagerTransport&) = delete;
+  EagerTransport& operator=(const EagerTransport&) = delete;
+  EagerTransport(EagerTransport&&) = delete;
+  EagerTransport& operator=(EagerTransport&&) = delete;
   ~EagerTransport() override { Join(); }
 
   absl::StatusOr<std::unique_ptr<HttpRequestHandle>> Start(
