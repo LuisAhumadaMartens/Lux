@@ -13,7 +13,8 @@ import urllib.parse
 from unittest.mock import Mock, patch
 
 from live_acceptance import CheckFailed
-from live_frame_latency import (HEIGHT, LL_HLS_LATENCY_URL, LL_HLS_PUBLISH_URL, PROTOCOLS,
+from live_frame_latency import (HEIGHT, LL_DASH_MEASURED_SEGMENT, LL_HLS_LATENCY_URL,
+                                LL_HLS_PUBLISH_URL, PROTOCOLS,
                                 RTMP_LATENCY_URL, RTSP_LATENCY_URL, SRT_LATENCY_URL, STREAM, WIDTH,
                                 LowLatencyDashHandler, check_chunked_delivery,
                                 check_continuous_playback, check_live_playback,
@@ -44,11 +45,10 @@ class FrameStampTest(unittest.TestCase):
 
 
 class FrameLatenciesTest(unittest.TestCase):
-    @patch("live_frame_latency.MIN_PRESENTED_FRAMES", 2)
     def test_measures_recorded_observations_without_filling_dropped_frames(self):
         records = [{"kind": "video_dropped", "frame": 9},
                    presented(8, 900), presented(10, 1300)]
-        self.assertEqual(frame_latencies(records, {8: 100, 10: 300}), [
+        self.assertEqual(frame_latencies(records, {8: 100, 10: 300}, minimum=2), [
             {"frame": 8, "source_ns": 100, "presentation_ns": 900, "latency_ns": 800},
             {"frame": 10, "source_ns": 300, "presentation_ns": 1300, "latency_ns": 1000},
         ])
@@ -236,7 +236,8 @@ class LowLatencyDashOriginTest(unittest.TestCase):
         self.deliveries = []
         self.encoder = ScriptedEncoder()
         handler = functools.partial(LowLatencyDashHandler, directory=self.directory,
-                                    deliveries=self.deliveries, stop=self.encoder)
+                                    deliveries=self.deliveries, stop=self.encoder,
+                                    measure_chunks=True)
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
         thread = threading.Thread(target=server.serve_forever)
         thread.start()
@@ -280,6 +281,19 @@ class LowLatencyDashOriginTest(unittest.TestCase):
         response, _ = self.get("/chunk-stream0-00009.m4s")
         self.assertEqual(response.status, 404)
         self.assertEqual(self.deliveries, [])
+
+    def test_records_a_disconnect_while_writing_measured_segment_headers(self):
+        (self.directory / LL_DASH_MEASURED_SEGMENT).touch()
+        with patch.object(LowLatencyDashHandler, "end_headers",
+                          side_effect=BrokenPipeError("client disconnected")):
+            with self.assertRaises(http.client.RemoteDisconnected):
+                self.get(f"/{LL_DASH_MEASURED_SEGMENT}")
+        self.assertEqual(self.deliveries, [{
+            "segment": LL_DASH_MEASURED_SEGMENT,
+            "in_progress": False,
+            "chunks": [],
+            "error": "client disconnected",
+        }])
 
     def test_serves_the_manifest_and_a_utc_time(self):
         (self.directory / "live.mpd").write_bytes(b"<MPD/>")
@@ -459,6 +473,8 @@ class RepublishedOriginTest(unittest.TestCase):
         workflow = (self.directory.parents[1] / ".github/workflows/live-acceptance.yml").read_text(
             encoding="utf-8")
         measured = [line.rpartition("--protocol ")[2].split()[0]
-                    for line in workflow.splitlines() if "--protocol " in line]
+                    for line in workflow.splitlines()
+                    if "--protocol " in line and "--check-dash-chunks" not in line]
         self.assertEqual(sorted([*measured, "hls"]), sorted(PROTOCOLS))
+        self.assertEqual(workflow.count("--protocol ll-dash --check-dash-chunks"), 1)
 

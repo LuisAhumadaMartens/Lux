@@ -49,6 +49,10 @@ duration. A seek at or past the playable end lands there and ends every track wi
 samples. A seek back before it plays again as usual. Before the cut is known, a seek whose access point starts past
 the size that the data source reports resolves to the last access point that starts inside it, so it does not ask
 for bytes past the end of the file.
+Before the demuxer has supplied either an access point or its first sample, a seek on a seekable input
+continues the initial read under the new seek ticket. This lets the demuxer scan the available clusters when
+trailing WebM or Matroska cues are missing. The port receives samples from the start so it can decode forward
+to the requested position. If the input ends early, the shorter duration clamps the seek to the playable end.
 When a seek lands on an access point whose sample is incomplete or damaged and no complete sample follows, the source
 steps back one access point at a time, keeping the seek's ticket, until a complete sample plays. The seek then ends
 at the playable end with the one warning instead of an error. The failure stays fatal when no sample is complete

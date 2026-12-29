@@ -1,0 +1,371 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { extname, resolve, sep } from "node:path";
+import { after, before, test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+import { blockFont } from "./block-font.mjs";
+
+const playwright = process.env.LUX_PLAYWRIGHT_PATH
+  ? await import(pathToFileURL(resolve(process.env.LUX_PLAYWRIGHT_PATH)))
+  : await import("playwright");
+
+const repositoryRoot = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
+const bindingsDirectory = resolve(repositoryRoot, process.env.LUX_WASM_BINDINGS_DIR ?? "build/wasm-release/web");
+const goldenDirectory = resolve(repositoryRoot, "test/web/theme_golden");
+const outputDirectory = resolve(repositoryRoot, "build/web-theme-golden");
+const update = process.env.LUX_UPDATE_GOLDENS === "1";
+const skip = process.env.LUX_TEST_WASM_BINDINGS !== "1" && "needs the wasm-release module; set LUX_TEST_WASM_BINDINGS=1";
+
+const channelLimit = 24;
+const pixelLimit = 48;
+const meanLimit = 0.5;
+
+const state = JSON.parse(readFileSync(resolve(repositoryRoot, "test/fixtures/themes/golden_state.json"), "utf8"));
+const themes = JSON.parse(readFileSync(resolve(repositoryRoot, "themes/index.json"), "utf8")).themes;
+const frames = Object.entries(state.frames).map(([name, frame]) => ({ name, ...frame }));
+const matrix = themes.flatMap((theme) => frames.flatMap((frame) => state.schemes.map((scheme) => ({
+  theme,
+  frame,
+  scheme,
+  name: `theme_${theme.path}_${frame.name}_${scheme}`,
+}))));
+
+const types = new Map([[".mjs", "text/javascript"], [".svg", "image/svg+xml"], [".wasm", "application/wasm"]]);
+const routes = [
+  ["/web/", resolve(repositoryRoot, "web")],
+  ["/engine/", bindingsDirectory],
+  ["/scripts/", resolve(repositoryRoot, "tools/site/scripts")],
+];
+
+let browser;
+let server;
+let origin;
+
+before(async () => {
+  if (skip) {
+    return;
+  }
+  const font = blockFont();
+  server = createServer(async (request, response) => {
+    const path = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
+    if (path === "/") {
+      response.writeHead(200, { "content-type": "text/html" }).end(
+        "<!doctype html><html lang=\"en\"><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>theme goldens</title><link rel=\"icon\" href=\"/web/generated/icons/play.svg\"><style>body { margin: 0; overflow: hidden; }</style></head><body></body></html>");
+      return;
+    }
+    if (path === "/blocks.ttf") {
+      response.writeHead(200, { "content-type": "font/ttf" }).end(font);
+      return;
+    }
+    for (const [prefix, target] of routes) {
+      if (path.startsWith(prefix)) {
+        const file = resolve(target, path.slice(prefix.length));
+        if (!file.startsWith(target + sep)) {
+          break;
+        }
+        try {
+          const body = await readFile(file);
+          response.writeHead(200, { "content-type": types.get(extname(file)) ?? "application/octet-stream" }).end(body);
+          return;
+        } catch {
+          break;
+        }
+      }
+    }
+    response.writeHead(404).end();
+  });
+  await new Promise((resolveListen, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolveListen);
+  });
+  origin = `http://127.0.0.1:${server.address().port}`;
+  browser = await playwright.chromium.launch({
+    args: ["--disable-gpu", "--force-color-profile=srgb", "--font-render-hinting=none"],
+  });
+  await rm(outputDirectory, { recursive: true, force: true });
+  await mkdir(outputDirectory, { recursive: true });
+  if (update) {
+    await mkdir(goldenDirectory, { recursive: true });
+  }
+});
+
+after(async () => {
+  try {
+    await browser?.close();
+  } finally {
+    server?.close();
+  }
+});
+
+async function renderFrame({ theme, frame, scheme }, changedTheme = null) {
+  const context = await browser.newContext({
+    viewport: { width: frame.width, height: frame.height },
+    deviceScaleFactor: 1,
+    colorScheme: scheme,
+    reducedMotion: "reduce",
+    hasTouch: frame.name === "mobile",
+    isMobile: frame.name === "mobile",
+  });
+  try {
+    const tab = await context.newPage();
+    const problems = [];
+    tab.on("pageerror", (error) => problems.push(String(error)));
+    await tab.goto(`${origin}/`);
+    await tab.evaluate(async ({ themeId, shared, size, density, layout, wantedScheme, changedTheme }) => {
+      const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
+      const { LuxPlayer } = await import("/web/lux.mjs");
+      const { LuxUi } = await import("/web/lux_ui.mjs");
+      const { FakeMediaPlayer } = await import("/scripts/fake-media-player.mjs");
+      const { FakeLuxUi, defaultSections } = await import("/scripts/fake-ui.mjs");
+      const { default: create } = await import("/engine/lux_web_bindings.mjs");
+      const module = await create();
+      const engine = LuxPlayer.create(module, { video: document.createElement("video") });
+      engine.setSetting("ui.theme.id", themeId);
+      engine.setSetting("ui.spatial_navigation", layout === "tv" ? "on" : "off");
+
+      const microseconds = (seconds) => seconds * 1_000_000;
+      const fixedSections = defaultSections({
+        layout,
+        duration: microseconds(shared.duration_seconds),
+        position: microseconds(shared.position_seconds),
+        buffered: [[0, microseconds(shared.buffered_seconds)]],
+        fraction: shared.position_seconds / shared.duration_seconds,
+        elapsed: shared.position_seconds,
+        total: shared.duration_seconds,
+        volume: shared.volume_percent / 100,
+      });
+      const fixedNames = ["controls", "menu", "seek_bar", "focus", "announcements", "modes"];
+
+      class SharedStateUi extends FakeLuxUi {
+        constructor(media, options) {
+          super(media, options, fixedSections);
+          this.clock = 0;
+          this.engineUi = LuxUi.create(engine, options);
+          this.engineUi.addEventListener("frame", (event) => {
+            this.dispatchEvent(new CustomEvent("frame", { detail: event.detail }));
+          });
+        }
+
+        takeFrame() {
+          const fixed = super.takeFrame();
+          const themed = this.engineUi.takeFrame();
+          return { ...themed, changed: themed.changed | fixed.changed };
+        }
+
+        section(name) {
+          if (fixedNames.includes(name)) {
+            return super.section(name);
+          }
+          const section = this.engineUi.section(name);
+          if (name === "theme_tokens" && themeId === changedTheme && wantedScheme === "dark") {
+            const tokens = structuredClone(section);
+            tokens.tokens["player.seekbar.played"].value = { space: "srgb", red: 1, green: 0, blue: 1, alpha: 1 };
+            return tokens;
+          }
+          return section;
+        }
+
+        reportContexts(contexts) {
+          this.engineUi.reportContexts(contexts);
+        }
+
+        reportGamut(gamut) {
+          this.engineUi.reportGamut(gamut);
+        }
+
+        dispose() {
+          this.engineUi.dispose();
+          super.dispose();
+        }
+      }
+
+      const media = new FakeMediaPlayer();
+      media.getSetting = (key) => engine.getSetting(key);
+      media.duration = shared.duration_seconds;
+      media.currentTime = shared.position_seconds;
+      media.volume = shared.volume_percent / 100;
+      media.tracks = [{ id: "en", kind: 0, label: "English", language: "en", mode: 2 }];
+
+      const captions = {
+        version: 1, showing: 1, safe_area: { inset_percent: 0 }, avoid_controls: true,
+        preferences: {
+          enabled: null, font_family: null, font_size_scale: null, text_color: null, text_opacity: null,
+          background_color: null, background_opacity: null, window_color: null, window_opacity: null,
+          edge_style: null, position_offset_percent: null,
+        },
+        cues: [{
+          id: "1", start_us: 0, end_us: microseconds(shared.duration_seconds), region: null,
+          writing_mode: "horizontal", direction: "ltr", text_align: "centre", placement: "flow",
+          box: {
+            horizontal: { from: "start", anchor: "centre", unit: "percent", offset: 50, extent: 100 },
+            vertical: { from: "end", anchor: "end", unit: "lines", offset: 0, extent: null },
+          },
+          fade_in_us: 0, fade_out_us: 0, font_size_basis_height: 0, ruby: null,
+          runs: [{
+            text: shared.caption, voice: "", language: "", classes: [], bold: false, italic: false,
+            underline: false, font_family: null, font_size: 0, colour: null,
+          }],
+        }],
+        bitmap_cues: [],
+      };
+
+      const font = new FontFace("LuxBlocks", "url(/blocks.ttf)", { weight: "1 1000" });
+      document.fonts.add(await font.load());
+
+      defineLuxPlayer();
+      const element = document.createElement("lux-player");
+      element.setAttribute("controls", "");
+      element.setAttribute("data-lux-density", density);
+      element.setAttribute("data-lux-scheme", wantedScheme);
+      element.style.display = "block";
+      element.style.width = `${size.width}px`;
+      element.style.height = `${size.height}px`;
+      document.body.append(element);
+      const textSheet = new CSSStyleSheet();
+      textSheet.replaceSync("*, *::before, *::after { font-family: LuxBlocks !important; }");
+      element.shadowRoot.adoptedStyleSheets = [...element.shadowRoot.adoptedStyleSheets, textSheet];
+      element.videoElement.style.backgroundColor = "#5f7385";
+      const errors = [];
+      element.addEventListener("uierror", (event) => errors.push(String(event.detail.error)));
+      element.uiFactory = (player, options) => new SharedStateUi(player, options);
+      element.captionsFactory = () => ({
+        take: () => ({ changed: true, version: 1, showing: 1, cueCount: 1 }),
+        read: () => captions,
+      });
+      element.player = media;
+      globalThis.fixture = { element, errors };
+    }, {
+      themeId: theme.id,
+      shared: state,
+      size: { width: frame.width, height: frame.height },
+      density: frame.density,
+      layout: frame.name,
+      wantedScheme: scheme,
+      changedTheme,
+    });
+    await tab.waitForFunction(() => {
+      const shadow = globalThis.fixture.element.shadowRoot;
+      return shadow.querySelector(".region [data-control='seek_bar']") !== null
+        && shadow.querySelector("[data-caption-cue]") !== null;
+    });
+    const observed = await tab.evaluate(async () => {
+      const settle = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      await document.fonts.ready;
+      await settle();
+      const { element, errors } = globalThis.fixture;
+      for (const node of element.shadowRoot.querySelectorAll("*")) {
+        if (node.localName !== "style"
+          && [...node.childNodes].some((child) => child.nodeType === Node.TEXT_NODE && child.data.trim() !== "")) {
+          node.style.setProperty("text-decoration", "line-through solid 0.4em", "important");
+        }
+      }
+      await settle();
+      return {
+        errors,
+        layout: element.shadowRoot.querySelector(".root").dataset.layout,
+        wideGamut: matchMedia("(color-gamut: p3)").matches,
+      };
+    });
+    const image = await tab.screenshot({ animations: "disabled", caret: "hide" });
+    assert.deepEqual(observed, { errors: [], layout: frame.name, wideGamut: false });
+    assert.deepEqual(problems, []);
+    return image;
+  } finally {
+    await context.close();
+  }
+}
+
+async function compare(expected, actual) {
+  const context = await browser.newContext();
+  try {
+    const tab = await context.newPage();
+    await tab.goto(`${origin}/`);
+    return await tab.evaluate(async ({ images, channel }) => {
+      const decode = async (base64) => {
+        const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+        const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }),
+          { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const surface = canvas.getContext("2d", { willReadFrequently: true });
+        surface.drawImage(bitmap, 0, 0);
+        return surface.getImageData(0, 0, bitmap.width, bitmap.height);
+      };
+      const [wanted, got] = await Promise.all(images.map(decode));
+      if (wanted.width !== got.width || wanted.height !== got.height) {
+        return { pixels: Number.MAX_SAFE_INTEGER, mean: 255, difference: null };
+      }
+      const marked = document.createElement("canvas");
+      marked.width = got.width;
+      marked.height = got.height;
+      const surface = marked.getContext("2d");
+      const output = surface.createImageData(got.width, got.height);
+      let pixels = 0;
+      let total = 0;
+      for (let offset = 0; offset < got.data.length; offset += 4) {
+        let largest = 0;
+        for (let part = 0; part < 4; part += 1) {
+          const delta = Math.abs(got.data[offset + part] - wanted.data[offset + part]);
+          largest = Math.max(largest, delta);
+          total += delta;
+        }
+        const failed = largest > channel;
+        pixels += failed ? 1 : 0;
+        const grey = (got.data[offset] + got.data[offset + 1] + got.data[offset + 2]) / 9;
+        output.data.set(failed ? [255, 0, 0, 255] : [grey, grey, grey, 255], offset);
+      }
+      surface.putImageData(output, 0, 0);
+      return { pixels, mean: total / got.data.length, difference: marked.toDataURL("image/png").split(",")[1] };
+    }, { images: [expected.toString("base64"), actual.toString("base64")], channel: channelLimit });
+  } finally {
+    await context.close();
+  }
+}
+
+function within({ pixels, mean }) {
+  return pixels <= pixelLimit && mean <= meanLimit;
+}
+
+test("the recorded frames are exactly the matrix of every official theme", { skip }, async () => {
+  const wanted = matrix.map((entry) => `${entry.name}.png`).sort();
+  const recorded = await readdir(goldenDirectory).catch(() => []);
+  if (update) {
+    await Promise.all(recorded.filter((name) => !wanted.includes(name))
+      .map((name) => rm(resolve(goldenDirectory, name))));
+    return;
+  }
+  assert.deepEqual(recorded.sort(), wanted, "record the frames with LUX_UPDATE_GOLDENS=1");
+});
+
+for (const entry of matrix) {
+  test(`the element draws ${entry.name} as recorded`, { skip }, async () => {
+    const actual = await renderFrame(entry);
+    const golden = resolve(goldenDirectory, `${entry.name}.png`);
+    if (update) {
+      await writeFile(golden, actual);
+      return;
+    }
+    const expected = await readFile(golden);
+    const outcome = await compare(expected, actual);
+    if (!within(outcome)) {
+      await writeFile(resolve(outputDirectory, `${entry.name}.actual.png`), actual);
+      if (outcome.difference !== null) {
+        await writeFile(resolve(outputDirectory, `${entry.name}.diff.png`), Buffer.from(outcome.difference, "base64"));
+      }
+    }
+    assert.ok(within(outcome),
+      `${outcome.pixels} pixels differ, mean difference ${outcome.mean.toFixed(3)}; see ${outputDirectory}`);
+  });
+}
+
+test("a change to one theme colour only fails that scheme's frames", { skip: skip || (update && "recording") }, async () => {
+  const changedTheme = themes.find(({ path }) => path === "inline").id;
+  for (const entry of matrix) {
+    const actual = await renderFrame(entry, changedTheme);
+    const outcome = await compare(await readFile(resolve(goldenDirectory, `${entry.name}.png`)), actual);
+    const changed = entry.theme.id === changedTheme && entry.scheme === "dark";
+    assert.equal(within(outcome), !changed, `${entry.name} differs in ${outcome.pixels} pixels`);
+  }
+});

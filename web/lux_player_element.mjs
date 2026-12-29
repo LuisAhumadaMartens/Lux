@@ -961,6 +961,8 @@ function adoptedSheet(document, text) {
   return sheet;
 }
 
+const THEME_DECLARATION_VALUE = /^(?:[-+\w .,%]|\([-+\w .,%/]+\))+$/;
+
 const CAPTION_KINDS = new Set([0, 1, "subtitles", "captions"]);
 const MODE_SHOWING = 2;
 
@@ -1613,19 +1615,29 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #applyThemeTokens() {
-    const style = this.#themeSheet.cssRules[0].style;
-    style.cssText = "";
     const families = this.#themeFonts.families;
     const themed = !this.hasAttribute("page-tokens");
+    const readInheritedFont = families.size > 0 && this.isConnected;
+    if (!themed || readInheritedFont) {
+      this.#themeSheet.cssRules[0].style.cssText = "";
+    }
     this.#root.toggleAttribute("data-lux-fonts", themed && families.size > 0);
     this.#syncInheritedFontWatch();
     if (!themed) {
       return;
     }
-    this.#inheritedFont = families.size > 0 && this.isConnected
+    this.#inheritedFont = readInheritedFont
       ? this.ownerDocument.defaultView?.getComputedStyle(this).fontFamily ?? "" : "";
     const fontOptions = { families, inherited: this.#inheritedFont };
-    for (const [name, value] of tokenProperties(this.#sections.theme_tokens?.tokens, fontOptions)) {
+    const properties = tokenProperties(this.#sections.theme_tokens?.tokens, fontOptions);
+    if (properties.every(([, value]) => THEME_DECLARATION_VALUE.test(value))) {
+      const declarations = properties.map(([name, value]) => `${name}:${value};`).join("");
+      this.#themeSheet.replaceSync(`:host {${declarations}}`);
+      return;
+    }
+    const style = this.#themeSheet.cssRules[0].style;
+    style.cssText = "";
+    for (const [name, value] of properties) {
       style.setProperty(name, value);
     }
   }

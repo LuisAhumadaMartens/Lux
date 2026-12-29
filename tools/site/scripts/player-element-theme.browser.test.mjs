@@ -834,6 +834,55 @@ test("follows a live theme switch while idle without rebuilding the controls", {
   });
 });
 
+test("replaces theme declarations without interpreting values as CSS declarations", { skip }, async () => {
+  await withPlayer({ path: "/strict" }, async (tab) => {
+    const frames = await tab.evaluate(async () => {
+      const { element, player } = globalThis.fixture;
+      const { LuxUiThemeSection } = await import("/web/lux_ui.mjs");
+      const ui = player.ui;
+      const section = ui.section.bind(ui);
+      const frame = { changed: 1 << LuxUiThemeSection.THEME_TOKENS };
+      const replaceSync = CSSStyleSheet.prototype.replaceSync;
+      let batchWrites = 0;
+      CSSStyleSheet.prototype.replaceSync = function (text) {
+        batchWrites += 1;
+        replaceSync.call(this, text);
+      };
+      const apply = (tokens) => {
+        batchWrites = 0;
+        ui.section = (name) => (name === "theme_tokens" ? { tokens } : section(name));
+        ui.dispatchEvent(new CustomEvent("frame", { detail: frame }));
+        const style = getComputedStyle(element);
+        return {
+          old: style.getPropertyValue("--lux-probe-old").trim(),
+          current: style.getPropertyValue("--lux-probe-current").trim(),
+          fallback: style.getPropertyValue("--lux-probe-fallback").trim(),
+          opacity: style.opacity,
+          batchWrites,
+        };
+      };
+      const frames = [
+        apply({ "probe.old": { type: "number", value: 1 } }),
+        apply({
+          "probe.old": { type: "number", value: "2; opacity: 0" },
+          "probe.current": { type: "number", value: 3 },
+          "probe.fallback": { type: "number", value: 5 },
+        }),
+        apply({ "probe.current": { type: "number", value: 4 } }),
+      ];
+      ui.section = section;
+      CSSStyleSheet.prototype.replaceSync = replaceSync;
+      return frames;
+    });
+    assert.deepEqual(frames, [
+      { old: "1", current: "", fallback: "", opacity: "1", batchWrites: 1 },
+      { old: "", current: "3", fallback: "5", opacity: "1", batchWrites: 0 },
+      { old: "", current: "4", fallback: "", opacity: "1", batchWrites: 1 },
+    ]);
+    assert.deepEqual(await tab.evaluate(() => globalThis.violations), []);
+  });
+});
+
 test("applies 400 theme properties within the switch budget", { skip }, async (t) => {
   const budget = process.env.LUX_THEME_SWITCH_STRICT === "1" ? 1 : 8;
   await withPlayer({}, async (tab) => {

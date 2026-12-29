@@ -240,17 +240,25 @@ The simulator workflow runs the `LuxConsumer-Package` scheme because the package
 
 ## Simulator snapshots
 
-`LuxUIRenderingTests` attaches PNG images for the visible controls, open settings menu, hidden overlay, buffering
-indicator, and playback error panel to the simulator XCTest result bundle. It renders iPhone, iPad, and Apple TV
+`LuxUIRenderingTests` attaches PNG images for all seven playback phases, the open settings menu, the hidden
+overlay, and the scrub preview to the simulator XCTest result bundle. It renders iPhone, iPad, and Apple TV
 viewports in light and dark at the largest accessibility text size. The tests check that the media scrim keeps
 the same appearance, the menu follows the colour scheme and stays within the viewport, and the hidden overlay
-leaves the frame clear. Buffering and error snapshots use fixed view model inputs with the controls visible.
-They render a hosted view to capture the native progress indicator. The indicator and error panel draw above
-the control bar. The tests check that both overlays stay within the viewport edges and that the controls
-leave the centre of the error panel readable. The controls wrap into two columns when the row is wider than
-the viewport. The package harness compiles the generated icon catalogue for each simulator destination.
-Paused, playing and scrubbing snapshots show the transport over a fixed media backdrop. They check that
-the play and pause glyphs differ and that moving the scrub preview changes the seek bar.
+leaves the frame clear. Loading, buffering and error snapshots use fixed view model inputs with the controls
+visible. They render a hosted view to capture the native progress indicator. The indicator and error panel
+render over the control bar. The tests check that both overlays stay within the
+viewport edges and that the controls leave the centre of the error panel readable. The controls wrap into two
+columns when the row is wider than the viewport. The package harness compiles the generated icon catalogue for
+each simulator destination.
+Paused, playing, ended, and scrubbing snapshots show the transport over a fixed media backdrop. They check that
+the play and pause glyphs differ, that moving the scrub preview changes the seek bar, and that the ended state
+shows the play glyph with the seek bar at the end.
+
+A separate set of snapshots hosts the full player stage in UIKit. It captures each playback phase inline and
+after moving the stage into the fullscreen controller, in both appearances at the largest accessibility text
+size. A solid colour on the native video view makes the picture area detectable without waiting for a decoder.
+The test checks that the picture and controls are visible in each capture and that the same video view returns
+inline. The sample app's fullscreen smoke test exercises the transition during playback.
 
 Track and caption menus scroll when their choices exceed the player height. The back button stays in the menu
 header, and changing submenus resets the scroll position. A caption menu with 24 tracks exercises the scroll
@@ -262,6 +270,6 @@ range at the largest accessibility text size. The test attaches the top and bott
 - Bitmap cues, the viewer's caption font and caption mirroring for Picture in Picture.
 - Playback-backed `XCUIRemote` tests for track selection and seek previews, and the physical Siri Remote checklist
   from #211.
-- Reference snapshots for the remaining overlay states and the full player, and the XCUITest pass with
-  `performAccessibilityAudit()` in the sample app.
+- A `performAccessibilityAudit()` pass in the sample app. The package's remote test host runs the control
+  overlay audit.
 - DocC coverage and an API baseline for the `LuxPlayerUI` module.

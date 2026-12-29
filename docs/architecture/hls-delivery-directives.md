@@ -96,6 +96,15 @@ discontinuities.
 A 400 to a plain reload is an ordinary failure, because it cannot be a
 directive problem.
 
+The HLS delta playlist fuzz target takes a held playlist and a successful reply
+separated by `---DELTA---` on its own line. To replay failures before the reply,
+put one HTTP error status or `timeout` per line after `---DELTA---`, followed by
+`---RESPONSE---` and the reply. The harness replays up to eight failures and
+issues a reload before each one. It advances its clock by the blocking timeout
+or back-off delay. The corpus covers HTTP 400 and blocking timeout resyncs
+followed by a full playlist, and repeated HTTP 503 replies through the back-off
+cap followed by a delta playlist.
+
 ## Rendition reports
 
 A low-latency server lists its other renditions in `EXT-X-RENDITION-REPORT`
@@ -238,9 +247,9 @@ published parts, the preload hint for the next one and, once every part is publi
   it. A request for the hinted part is answered 404 until the part is published, or held until then when
   `hold_hinted_parts` is set.
 - **Request log.** Every request is recorded with its query, response status, arrival and response times, and
-  whether it asked for the part that was only hinted at that moment. The response timestamp marks when the origin
-  starts replying. The timestamps use the same monotonic clock as the `lux-cli` evidence log. On macOS, the origin
-  uses `CLOCK_MONOTONIC_RAW` to match the C++ steady clock.
+  whether it asked for the part that was only hinted at that moment. The origin timestamps the start of its reply
+  and the end of the body write. These timestamps use the same monotonic clock as the `lux-cli` evidence log.
+  On macOS, the origin uses `CLOCK_MONOTONIC_RAW` to match the C++ steady clock.
 
 `test/antumbra/apps/cli_ll_hls_test.py` plays the origin through `lux-cli --headless` and checks the log. The
 CTest names are `lux_cli_ll_hls_<scenario>`:
@@ -265,9 +274,11 @@ segment whole only if it hasn't already fetched its parts. Once `EXT-X-ENDLIST` 
 final segment whole after fetching its parts
 ([ADR-0062](../adr/0062-deliver-ll-hls-parts-as-chunks-of-their-parent-segment.md)). The recovery tests require the
 fault and successful reload to occur between `playing` and `ended`, with no `waiting` event in that interval.
-After the reload, the player must request another part that the origin answers with HTTP 200, and present another
-video frame. The recovery tests allow at most one whole request per live segment. These tests cover single
-scripted faults with a four-second part hold-back. `bandwidth-step` has no history segments, so it joins at the
+Both recovery scenarios repeat the four segments across a discontinuity, leaving eight more seconds of
+publication after the original clip. After the reload, the player must request another part. The origin must
+finish writing its HTTP 200 response before the player presents a subsequent video frame. The recovery tests allow at
+most one whole request per live segment. These tests cover single scripted faults with a four-second part
+hold-back. `bandwidth-step` has no history segments, so it joins at the
 start of the timeline; a join further in shows no video until the port clock reaches it
 ([#1980](https://github.com/LuisAhumadaMartens/Lux/issues/1980)). It sets `abr.ll.estimator=request` because
 successful media responses carry already published bytes. The estimate includes time between body chunks,

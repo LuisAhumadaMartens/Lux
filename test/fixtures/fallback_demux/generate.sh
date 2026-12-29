@@ -47,3 +47,12 @@ x264=(-c:v libx264 -preset veryfast -threads 1 -profile:v baseline -g 5 -bf 0 -x
   -f lavfi -i "sine=frequency=440:sample_rate=8000:duration=11" \
   -c:v mpeg4 -g 100 -bf 0 -c:a libmp3lame -b:a 8k "${bitexact[@]}" \
   "$out/mpeg4_1100_frames_mp3.avi"
+
+lossless_codecs=(pcm_u8 pcm_s8 pcm_s16le pcm_s16be pcm_s24le pcm_s24be
+  pcm_s32le pcm_s32be pcm_f32le pcm_f32be pcm_f64le pcm_f64be alac)
+lossless_tracks=()
+for index in "${!lossless_codecs[@]}"; do
+  lossless_tracks+=(-map 0:a:0 -c:a:"$index" "${lossless_codecs[$index]}")
+done
+"$ffmpeg" "${quiet[@]}" -f lavfi -i "aevalsrc=0.5|-0.25:s=8000:d=0.004" \
+  "${lossless_tracks[@]}" "${bitexact[@]}" -movflags +faststart "$out/lossless.mov"
