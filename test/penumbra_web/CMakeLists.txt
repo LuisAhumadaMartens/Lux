@@ -19,6 +19,24 @@ lux_target_options(penumbra_web_mse_test)
 gtest_discover_tests(penumbra_web_mse_test
   TEST_PREFIX "penumbra_web_mse_test.")
 
+add_executable(penumbra_web_mse_loader_test
+  fake_media_source.cc
+  mse_loader_gate_test.cc)
+target_include_directories(penumbra_web_mse_loader_test PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}"
+  "${PROJECT_SOURCE_DIR}/test/umbra/pipeline")
+target_compile_definitions(penumbra_web_mse_loader_test PRIVATE
+  LUX_ADAPTIVE_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures")
+target_link_libraries(penumbra_web_mse_loader_test PRIVATE
+  penumbra::web_mse
+  umbra::pipeline
+  umbra::base_test_support
+  lux_test::fake_port
+  GTest::gtest_main)
+lux_target_options(penumbra_web_mse_loader_test)
+gtest_discover_tests(penumbra_web_mse_loader_test
+  TEST_PREFIX "penumbra_web_mse_loader.")
+
 add_executable(penumbra_web_mse_conformance_test
   fake_media_source.cc
   mse_conformance_test.cc)

@@ -75,7 +75,8 @@ have, fails with `kUnimplemented`. A preference the commitment did not follow is
 `SelectOutputPath` chooses only for a configuration without a commitment, such as a progressive file.
 
 `CanChangeType` answers for the path of the current player: the MSE rules for MSE, and WebCodecs support of the new
-codec for WebCodecs.
+codec for WebCodecs. Without a player, an explicit WebCodecs preference gives the WebCodecs answer for a supported
+texture stream.
 
 ## Frames
 
@@ -328,28 +329,51 @@ change.
 
 ## Audio
 
+The canvas path plays canonical PCM from MP4 and QuickTime files. It takes unsigned 8-bit, signed 16-bit,
+signed 32-bit and 32-bit floating-point samples from the demuxer and converts whole interleaved frames to the
+same planar float buffers used by the Web Audio sink. PCM needs an AudioContext and AudioWorklet, even on
+a browser without an AudioDecoder. The MediaSource muxer cannot carry PCM.
+
+The web port reports ALAC as unsupported. Chromium, Firefox and WebKit refused `alac` in
+`AudioDecoder.isConfigSupported` when tested with the 48 kHz stereo ALAC fixture. When another track can play,
+the demuxer skips the unsupported track and logs a warning. A device that requires MediaSource also skips PCM
+when another track can play.
+
 ### The demand protocol
 
 ```text
 worklet                                   main thread (control sequence)
 queue < low watermark ──demand{frames wanted, frames queued, context time}──▶
                                           WebAudioSink reads the AudioRing (records the read time)
-              ◀──samples{interleaved f32, transferred}──                     AudioOutputDriver.Write
+              ◀──interleaved f32 in shared memory or a sample message──      AudioOutputDriver.Write
 ```
 
-- The worklet keeps at most one demand outstanding. Its low watermark is 100 ms and it asks for enough to reach
-  200 ms. Both are constants of the worklet until measurement on devices (#143) says otherwise.
-- The sink can return fewer frames than requested. If the sink writes nothing, the driver posts an empty reply so the
-  worklet can ask again on the next render quantum. The worklet plays silence for missing frames and reports the
-  total underrun frames for the current epoch with each demand. The reference player observes short ring reads.
-- `Discard` (a seek or flush) empties the worklet's queue and starts a new demand epoch. Samples written for an old
-  epoch are dropped by the worklet.
+- The cross-origin isolated threaded engine uses a `SharedArrayBuffer` for PCM. The producer publishes its write
+  position after copying samples and the worklet publishes its read position after rendering them. Each render quantum
+  reads directly from the ring. A low-watermark message still wakes the engine to refill the ring and report clock data.
+- The worklet keeps at most one demand outstanding. Both paths refill below 100 ms and target 200 ms. The queue
+  has to outlast a demand that waits for a busy main thread.
+- The sink can return fewer frames than requested. An atomic acknowledgement or an empty message completes a demand
+  even when the sink writes no frames, so the worklet can ask again on the next render quantum. It plays silence for
+  missing frames and reports the total underrun frames for the current epoch with each demand. The reference player
+  observes short ring reads.
+- A short or empty ring read is not starvation while the driver still reports pending frames. The audio queued in the
+  worklet is output that has not run out, so the player keeps presenting and its clock keeps running until a demand
+  finds both the ring and the worklet's queue empty.
+- `Discard` (a seek or flush) empties the worklet's queue and starts a new demand epoch. For the shared path the
+  driver invalidates the old ring and sends a new one, so a render in progress cannot consume slots from the new epoch.
 - While paused, the worklet sends no new demands and fills its output with silence. It keeps queued samples and plays
-  them in order on resume. The main thread acknowledges an outstanding demand with an empty reply while paused.
-- The driver tracks queued PCM from demand reports and writes. At end of stream, the reference player waits for the
-  worklet to report an empty queue before emitting the end event.
+  them in order on resume. The main thread acknowledges an outstanding demand while paused without writing PCM.
+- The driver reads queue depth from the shared positions or tracks it from demand reports and writes on the message
+  path. At end of stream the reference player waits for the worklet's queue to drain before emitting the end event.
 - The worklet timestamps each demand at the end of the render quantum, when its reported queue depth applies.
-  The driver copies samples out of module memory before transferring the backing buffer to the worklet.
+  The driver copies samples out of module memory into the shared ring or a transferable buffer.
+
+The shared ring first targeted 100 ms, because demands in headless Chromium on macOS arrived within one 2.7 ms
+render quantum. A later capture on a loaded machine delivered a demand 82.67 ms after it was posted, past the
+50 ms left in the ring, and underran by 2,816 frames. Shared memory removes the PCM reply, but the demand still
+crosses the main thread, so both paths keep the same queue. The browser tests record the queue depth alongside
+underruns and count PCM messages to verify which transport is active.
 
 ### Latency and the clock
 
@@ -414,6 +438,21 @@ the worklet on playback rate changes.
 The browser starts the context during the resume call and reports it as running once the worklet node connects.
 If worklet setup fails, the driver reports an output error that requires recreating the output. The demo packages
 the worklet at the module-relative URL used by the controller.
+
+### Sinks created without a player
+
+`ComponentFactory::CreateVideoSink(OutputMode::kTexture)` and `CreateAudioSink` can create sinks without a player.
+
+| Sink | Behaviour |
+|------|-----------|
+| Video | Asks its source for frames against a clock of its own, which reads zero at the first tick after `Start` and runs at a rate of one. |
+| Audio | Resumes its context as soon as `Start` succeeds. A refusal or a failure is logged as `web_audio_sink_failed`, because no player is there to report it. |
+
+The port shares one video output between the canvas and the media element. A standalone video sink reserves both
+from creation until it stops or is destroyed. A player reserves both for its lifetime and creates its own sinks
+during setup. Requests for another video sink or player while the output is reserved return `kResourceExhausted`
+before they touch either element. A standalone audio sink can run alongside a player because it has its own
+audio context.
 
 ### A refused start
 
@@ -509,11 +548,17 @@ adding up over successive device buffers.
 | A muted play without user activation advances the clock at rate 1 and draws frames; an unmute and a later gesture play sound with no jump at the switch | `MutedAutoplayTest`; `WebAudioSinkTest`; the browser muted autoplay test, once #1073 wires the port |
 | Audio and video take the same path | `OutputPathTest`; `WebPortTest` |
 
+The flash and beep meter sends one batch per 16 render quanta and flushes the final partial batch.
+It uses each quantum's sample position to measure audio onsets independently of message delivery.
+On captures at 50 Hz or faster, the test reports the D-02 result even if the engine clock fails its
+5 ms spread check. Its diagnostics include the output timestamp spread, the engine clock spread
+against the monotonic clock, worklet underruns, and demand delivery delay.
+
 ## Not on this path
 
 - Encrypted media, HDR, native Picture-in-Picture, AirPlay and the IMA SDK, as ADR-0036 says.
 - Muted autoplay without a user gesture at the port, until #1073 wires the sink's muted state and drain to the element.
-- The `SharedArrayBuffer` audio ring and the engine in a worker (#143).
+- The engine in a worker (#143).
 
 ## Work items
 

@@ -59,6 +59,7 @@ struct MkvVideo {
 struct MkvAudio {
   double sampling_frequency = 8000.0;
   uint64_t channels = 1;
+  uint64_t bit_depth = 0;
 };
 
 struct MkvTrack {

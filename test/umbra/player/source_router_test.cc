@@ -38,6 +38,7 @@
 #include "umbra/base/task_runner.h"
 #include "umbra/base/test_support/test_task_environment.h"
 #include "umbra/base/url_redactor.h"
+#include "umbra/manifest/dash_limits.h"
 #include "umbra/manifest/dash_mpd_parser.h"
 #include "umbra/manifest/hls_parser.h"
 #include "umbra/manifest/ids.h"
@@ -1430,6 +1431,24 @@ TEST_F(SourceRouterTest, TheDashLiveStartDelaySettingPlacesTheJoin) {
               absl::StrCat("https://example.test/", first_segment));
     CloseManifest(load);
   }
+}
+
+TEST_F(SourceRouterTest, ResolvesLiveResyncThroughTheRoutedSource) {
+  std::string mpd = LiveMpd();
+  mpd.insert(mpd.find("</Representation>"), R"(<Resync type="1" dT="1"/>)");
+  auto load = OpenManifest(mpd, "https://example.test/live.mpd", "https", {});
+  ASSERT_TRUE(runner_->PostTask([source = load.source.get()] {
+    EXPECT_EQ(
+        source->LiveResyncPoint(penumbra::MediaTime::FromMilliseconds(5500),
+                                penumbra::MediaTime::FromMilliseconds(5250)),
+        penumbra::MediaTime::FromSeconds(5));
+    EXPECT_EQ(
+        source->LiveResyncPoint(penumbra::MediaTime::FromMilliseconds(5500),
+                                penumbra::MediaTime::FromMilliseconds(3900)),
+        std::nullopt);
+  }));
+  environment_.RunUntilIdle();
+  CloseManifest(load);
 }
 
 TEST_F(SourceRouterTest, TheDefaultDashUtcTimingUrlSettingSuppliesTheClock) {

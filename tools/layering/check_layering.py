@@ -49,6 +49,7 @@ class Allowlist:
                     f"{path}: {section} forbidden rule '{rule.get('id')}' "
                     f"has no rationale")
         self.denied = data.get("denied", [])
+        self.propagated = data.get("propagated", {})
 
     def allowed(self, scope, name):
         for entry_id in scope["allow"]:
@@ -153,31 +154,28 @@ def check_includes(arguments):
 
 
 def read_graph(path):
-    names, links, direct_links, aliases = {}, {}, {}, {}
+    names, links, direct_links, declared_links, aliases = {}, {}, {}, {}, {}
+    graphs = {"link": links, "direct_link": direct_links, "declared_link": declared_links}
     for number, line in enumerate(
             pathlib.Path(path).read_text(encoding="utf-8").splitlines(), 1):
         fields = line.split("\t")
         if fields[0] == "node" and len(fields) == 3:
             names[fields[1]] = fields[2]
             links.setdefault(fields[1], [])
-        elif fields[0] == "link" and len(fields) == 3:
-            links.setdefault(fields[1], []).extend(
-                item for item in fields[2].split(";")
-                if item and not item.startswith("::@"))
-        elif fields[0] == "direct_link" and len(fields) == 3:
-            direct_links.setdefault(fields[1], []).extend(
+        elif fields[0] in graphs and len(fields) == 3:
+            graphs[fields[0]].setdefault(fields[1], []).extend(
                 item for item in fields[2].split(";")
                 if item and not item.startswith("::@"))
         elif fields[0] == "alias" and len(fields) == 3:
             aliases[fields[1]] = fields[2]
         elif line:
             raise SystemExit(f"{path}:{number}: unrecognised graph record")
-    return names, links, direct_links, aliases
+    return names, links, direct_links, declared_links, aliases
 
 
 def check_links(arguments):
     allowlist = Allowlist(arguments.allowlist, "links")
-    names, links, direct_links, aliases = read_graph(arguments.graph)
+    names, links, direct_links, declared_links, aliases = read_graph(arguments.graph)
 
     def resolve(item):
         target = aliases.get(item, item)
@@ -197,6 +195,18 @@ def check_links(arguments):
                     visited.add(child)
                     stack.append((child, path + (name,)))
 
+    scope_links = {}
+    for target, expanded in links.items():
+        edges = set(expanded)
+        declared = declared_links.get(target)
+        if declared is not None:
+            for provider, rule in allowlist.propagated.items():
+                if provider in edges:
+                    edges.difference_update(
+                        item for item in links.get(provider, ())
+                        if matches(item, rule))
+            edges.update(declared)
+        scope_links[target] = sorted(edges)
     violations = set()
     roots = 0
     for scope in allowlist.scopes:
@@ -224,7 +234,7 @@ def check_links(arguments):
                     return False
                 return bool(entry.get("traverse", False))
 
-            graph = direct_links if scope.get("direct_only", False) else links
+            graph = direct_links if scope.get("direct_only", False) else scope_links
             walk(target, visit_scope, graph)
     for rule in allowlist.forbidden:
         for target in sorted(names):

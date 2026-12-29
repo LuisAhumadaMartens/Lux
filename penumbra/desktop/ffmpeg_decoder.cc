@@ -502,10 +502,6 @@ absl::Status FfmpegDecoder::ResolveDisplayPacket(AVFrame& frame,
       frame.duration = record.duration;
     }
   }
-  while (!sent_packets_.empty() &&
-         sent_packets_.front().serial <= record.serial) {
-    sent_packets_.pop_front();
-  }
   frame.pts = record.pts;
   frame.best_effort_timestamp =
       record.pts != AV_NOPTS_VALUE ? record.pts : frame.pkt_dts;

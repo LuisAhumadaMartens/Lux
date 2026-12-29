@@ -289,6 +289,11 @@ watched, whatever the setting says and also when the seek starts inside another 
 skipping plays, as `restrict_skip` marks it, a forward seek returns false and does nothing, and a listener added with
 Player::AddAdRestrictionListener() hears about it. A backward seek still works.
 
+While a load is still waiting for its output, no ad model is selected yet. A seek made then returns true and
+current_time() reads back the value, but the player keeps the request and applies the rules above once the first ad
+signal of the load is decided, before the source starts. A seek the rules refuse at that point is dropped: playback
+starts at the beginning and the restriction listener hears about it. Loading another source discards the request.
+
 \fn bool umbra::player::Player::FastSeek(double seconds)
 Seeks to a position in seconds, favouring speed over accuracy.
 
@@ -368,15 +373,22 @@ Player::SetAdTimeMapping() when it has one, otherwise the ad breaks. A content t
 the break. The seek then follows the same rules as an assignment to `currentTime`, so crossed breaks play first as
 `ads.seek.play_skipped_breaks` decides and a break that restricts skipping stops it. Returns false, and does nothing,
 when the time is not finite or the seek is refused. Without ad breaks it is the same as an assignment to
-`currentTime`. It is an experimental extension with no HTML counterpart.
+`currentTime`. While a load is still waiting for its output the call returns true and the player keeps the content
+time, then maps it through the clock of the first ad signal once that is decided and before the source starts, so a
+resume position can be set before or after the mapping or the breaks. It is an experimental extension with no HTML
+counterpart.
 
 \fn bool umbra::player::Player::SetStitchedAdBreaks(const std::vector<StitchedAdBreak>& breaks)
 Sets the ad breaks stitched into the current stream.
 
 The breaks are in stream time, from an SSAI provider such as IMA DAI or the app's own cue points, in any order. Returns false, and
 keeps the previous breaks, when a break has a negative or non-finite start or duration, or when two breaks overlap.
-An empty list clears the breaks. Loading a new source clears them too. It is an experimental extension with no HTML
-counterpart.
+The first non-empty break list or mapping signals the ad model for the load
+([ADR-0086](../../../../adr/0086-commit-one-ad-model-per-load-from-explicit-offers.md)). All three break setters
+return true for valid lists before output selection. Only lists for the first signalled model can take effect, and
+only if the output supports it. A non-empty list returns false when the load is committed to another model.
+An empty list clears the breaks without committing. Loading a new source clears them too. It is an experimental
+extension with no HTML counterpart.
 
 \fn bool umbra::player::Player::SetServerGuidedAdBreaks(const std::vector<ServerGuidedAdBreak>& breaks)
 Sets the server-guided breaks that the current stream plays in place.
@@ -386,8 +398,9 @@ The breaks are in content time, as the interstitials of an HLS playlist place th
 while a break plays
 ([ADR-0048](../../../../adr/0048-map-ad-timelines-explicitly-and-split-current-time-by-ad-model.md)). Returns false,
 and keeps the previous breaks, when a time is negative or not finite, or when a break starts inside the content that
-an earlier one replaces. An empty list clears the breaks. Setting breaks of one kind replaces breaks of the other
-kind, and loading a new source clears them. It is an experimental extension with no HTML counterpart.
+an earlier one replaces. Once the output is selected, it also returns false for a non-empty list on the URL player
+or when the load is committed to another ad model. An empty list clears the breaks without committing, and loading
+a new source clears them. It is an experimental extension with no HTML counterpart.
 
 \fn bool umbra::player::Player::SetClientSideAdBreaks(const std::vector<ClientSideAdBreak>& breaks)
 Sets the client-side breaks of the current source, such as the breaks of a VMAP schedule.
@@ -397,9 +410,10 @@ so `currentTime`, `duration`, `seekable` and seeks are unchanged, and the ad int
 content and applies the seek policy itself
 ([ADR-0048](../../../../adr/0048-map-ad-timelines-explicitly-and-split-current-time-by-ad-model.md)). The breaks
 give Player::ad_breaks() for the seek bar markers. Returns false, and keeps the previous breaks, when a time is
-negative or NaN or when two breaks share an identifier. An empty list clears the breaks. Setting breaks ends the
-break that Player::ReportClientSideAdBreak() reported, setting them replaces stitched and server-guided breaks, and
-loading a new source clears them. It is an experimental extension with no HTML counterpart.
+negative or NaN or when two breaks share an identifier. Once the output is selected, it also returns false for a
+non-empty list on the URL player or when the load is committed to another ad model. An empty list clears the breaks
+without committing. Applying a list ends the break that Player::ReportClientSideAdBreak() reported, and loading a new
+source clears the breaks. It is an experimental extension with no HTML counterpart.
 
 \fn bool umbra::player::Player::ReportClientSideAdBreak(std::string_view id, double time)
 Reports the client-side break that the ad integration plays and the seconds since its start.
@@ -450,13 +464,20 @@ returns true. A pending move from a forward seek over breaks carries on from the
 end. The skip control is the author's own permission, so it works in a break that restricts skipping too. Otherwise it
 returns false and does nothing. It is an experimental extension with no HTML counterpart.
 
-\fn void umbra::player::Player::SetAdTimeMapping(std::shared_ptr<const AdTimeMapping> mapping)
+\fn bool umbra::player::Player::SetAdTimeMapping(std::shared_ptr<const AdTimeMapping> mapping)
 Sets the time mapping of a provider that maps the stream itself.
 
 While the mapping reports that it has one, Player::content_time(), Player::current_ad_break() and
 Player::current_ad_break_time() use its answers instead of the breaks set with Player::SetStitchedAdBreaks(), which
-still give Player::ad_breaks() for the seek bar markers. `currentTime` stays stream time. Null removes the mapping,
-and loading a new source clears it. It is an experimental extension with no HTML counterpart.
+still give Player::ad_breaks() for the seek bar markers. `currentTime` stays stream time. A mapping is the stitched
+signal of [ADR-0086](../../../../adr/0086-commit-one-ad-model-per-load-from-explicit-offers.md).
+While a pipeline source is opening, the setter returns true and the player waits for output selection before using
+the mapping. The first valid signal decides the model. After commitment, this setter returns false for a mapping
+on a load of another model. The player releases its reference without consulting the mapping. Null removes the
+mapping and returns true under every model. Loading a new source clears it.
+
+This experimental member previously returned `void`. Calls that discard the result still compile. Callers that
+store a pointer to this member must use `bool` as its return type.
 
 \fn Subscription umbra::player::Player::AddAdRestrictionListener(std::function<void(const AdRestriction&)> listener)
 Adds a listener that hears when an ad break stops a seek or a rate change.

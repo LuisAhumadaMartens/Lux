@@ -29,13 +29,14 @@
 #include "umbra/base/task_runner.h"
 #include "umbra/base/test_support/test_task_environment.h"
 #include "umbra/base/url_redactor.h"
-#include "umbra/manifest/dash_mpd_parser.h"
+#include "umbra/manifest/dash_limits.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/player/media_error.h"
 #include "umbra/player/media_state.h"
 #include "umbra/player/player.h"
 #include "umbra/player/player_access.h"
 #include "umbra/player/source_router.h"
+#include "umbra/player/text_track.h"
 #include "umbra/settings/platform.h"
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
@@ -129,8 +130,16 @@ class CountingProvider final : public penumbra::CapabilityProvider {
     return false;
   }
 
+  void ObserveRendition(
+      std::string_view source_track_id,
+      const penumbra::CapabilityRequest& request) const override {
+    static_cast<void>(request);
+    announced.emplace_back(source_track_id);
+  }
+
   mutable int queries = 0;
   mutable std::vector<std::string> codecs;
+  mutable std::vector<std::string> announced;
 
  private:
   bool refuse_hevc_;
@@ -148,7 +157,8 @@ class SourceRouterCapabilitiesTest : public ::testing::Test {
 
   void Play(
       std::shared_ptr<const penumbra::CapabilityProvider> capabilities,
-      const std::optional<settings::Snapshot>& load_settings = std::nullopt) {
+      const std::optional<settings::Snapshot>& load_settings = std::nullopt,
+      TextTrackList* text_tracks = nullptr) {
     transport_ = std::make_shared<pipeline::test::LadderTransport>(
         pipeline::test::ReadLadderSegmentFixture());
     sink_ = std::make_shared<PositionedSink>();
@@ -161,7 +171,7 @@ class SourceRouterCapabilitiesTest : public ::testing::Test {
         std::make_shared<source::SourceResolver>(registry, redactor_);
     auto create = CreateSourceResolver(resolver, runner_, transport_, redactor_,
                                        {}, std::move(capabilities));
-    routed_ = create("fake://example.test/manifest.mpd", nullptr,
+    routed_ = create("fake://example.test/manifest.mpd", text_tracks,
                      TextTrackRoutingOptions{}, {}, false, {},
                      manifest::kDefaultDashMpdMaxBytes, load_settings);
     ASSERT_NE(routed_, nullptr);
@@ -219,6 +229,22 @@ TEST_F(SourceRouterCapabilitiesTest, TheRouterGivesTheSourceThePortProvider) {
   EXPECT_EQ(capabilities->codecs,
             (std::vector<std::string>{"avc1.64001f", "hvc1.1.6.L93.B0",
                                       "hvc1.1.6.L93.B0"}));
+}
+
+TEST_F(SourceRouterCapabilitiesTest, AContentLoadAnnouncesItsRenditions) {
+  auto capabilities = std::make_shared<CountingProvider>(false);
+  TextTrackList text_tracks;
+  Play(capabilities, std::nullopt, &text_tracks);
+  EXPECT_FALSE(sink_->error.has_value());
+  EXPECT_EQ(capabilities->announced.size(), 3U);
+}
+
+TEST_F(SourceRouterCapabilitiesTest, AnAdLoadAsksWithoutAnnouncing) {
+  auto capabilities = std::make_shared<CountingProvider>(false);
+  Play(capabilities);
+  EXPECT_FALSE(sink_->error.has_value());
+  EXPECT_EQ(capabilities->queries, 3);
+  EXPECT_TRUE(capabilities->announced.empty());
 }
 
 TEST_F(SourceRouterCapabilitiesTest, ARefusedCodecKeepsTheLoadOnTheOthers) {

@@ -63,6 +63,7 @@ inline bool TrackEnded(const std::vector<PlayerEvent>& events,
 inline PlayerConfig ConfigFor(const PresentationFixture& fixture) {
   PlayerConfig config;
   config.streams = {fixture.video, fixture.audio};
+  config.output_mode = fixture.output_mode;
   config.playback_rate = 0;
   config.allow_preroll = true;
   return config;
