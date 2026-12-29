@@ -112,9 +112,10 @@ test('generate platform resources from the brand vectors', async t => {
     const { layers } = await readJSON(stack + '/Contents.json');
     assert.deepEqual(layers.map(layer => layer.filename), ['Foreground.imagestacklayer', 'Background.imagestacklayer']);
     for (const [index, layer] of layers.entries()) {
-      const png = await read(`${stack}/${layer.filename}/Content.imageset/image@2x.png`);
-      assert.deepEqual(dimensions(png), [800, 480]);
-      assert.equal(png[25], index === 0 ? 6 : 2);
+      const svg = (await read(`${stack}/${layer.filename}/Content.imageset/image.svg`)).toString('utf8');
+      assert.match(svg, /^<svg [^>]*width="400" height="240" viewBox="0 0 400 240">/);
+      assert.equal(svg.includes('<rect '), index === 1);
+      assert.equal(svg.includes('<polygon '), index === 0);
     }
   });
 

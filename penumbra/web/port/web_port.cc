@@ -260,6 +260,15 @@ class LeasedPlayer final : public Player {
     return status;
   }
 
+  absl::Status InjectErrorForTesting(PortError error) {
+    auto* hooks = dynamic_cast<ReferencePlayerTestHooks*>(player_.get());
+    if (hooks == nullptr) {
+      return absl::UnimplementedError(
+          "this web player does not support error injection");
+    }
+    return hooks->InjectError(std::move(error));
+  }
+
  private:
   void NoteDiscontinuity(SeekTicket ticket) {
     if (session_ == nullptr) {
@@ -797,6 +806,14 @@ absl::StatusOr<std::unique_ptr<Port>> CreateWebPort(WebPortOptions options) {
     return absl::InvalidArgumentError("the web port needs a clock");
   }
   return std::unique_ptr<Port>(std::make_unique<WebPort>(std::move(options)));
+}
+
+absl::Status InjectPlayerErrorForTesting(Player& player, PortError error) {
+  auto* leased = dynamic_cast<LeasedPlayer*>(&player);
+  if (leased == nullptr) {
+    return absl::InvalidArgumentError("error injection requires a web player");
+  }
+  return leased->InjectErrorForTesting(std::move(error));
 }
 
 }

@@ -164,8 +164,8 @@ const excluded = {
   ]
 };
 
-function filterFor(path) {
-  const names = excluded[path].map(([name]) => `Web/${name}/${path}`);
+function filterFor(path, exclusions) {
+  const names = exclusions.map(({ name }) => name);
   return names.length ? `Web/*.*/${path}-${names.join(":")}` : `Web/*.*/${path}`;
 }
 
@@ -173,7 +173,7 @@ const paths = Object.keys(excluded);
 const options = { skip: !enabled, timeout: 900000 };
 before(setup);
 
-async function check(filter, expectedPaths) {
+async function check(filter, expectedPaths, exclusions = []) {
   const { status, log, json } = await run(filter);
   const report = JSON.parse(json);
   const names = report.ports.map(port => port.name);
@@ -187,7 +187,7 @@ async function check(filter, expectedPaths) {
     const directory = resolve(reportDirectory);
     await mkdir(directory, { recursive: true });
     for (const port of report.ports) {
-      const result = { ...report, ports: [port] };
+      const result = { ...report, ports: [port], browser: { filter, exclusions } };
       await writeFile(resolve(directory, `${port.name}.json`), JSON.stringify(result, null, 2) + "\n");
     }
   }
@@ -206,10 +206,14 @@ if (customFilter) {
 } else {
   for (const path of paths) {
     test(`the web port passes the Penumbra conformance kit on the ${path} path`, options, async context => {
-      for (const [name, issue] of excluded[path]) {
-        context.diagnostic(`excluded ${name}: https://github.com/LuisAhumadaMartens/Lux/issues/${issue}`);
+      const exclusions = excluded[path].map(([name, issue]) => ({
+        name: `Web/${name}/${path}`,
+        issue: `https://github.com/LuisAhumadaMartens/Lux/issues/${issue}`
+      }));
+      for (const { name, issue } of exclusions) {
+        context.diagnostic(`excluded ${name}: ${issue}`);
       }
-      await check(filterFor(path), [path]);
+      await check(filterFor(path, exclusions), [path], exclusions);
     });
   }
 }

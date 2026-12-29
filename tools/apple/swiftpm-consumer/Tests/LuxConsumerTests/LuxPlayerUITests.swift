@@ -662,6 +662,26 @@ final class LuxUIRenderingTests: XCTestCase {
     }
 
     @MainActor
+    func testFullscreenMenuReturnsAfterPictureInPicture() throws {
+        let destination = Destination.current
+        let model = try controls(layout: destination.layout)
+        model.notifyPresentation(.fullscreen)
+        model.send(.openMenu)
+        XCTAssertTrue(model.viewModel.menu.open)
+        let before = try renderOverlay(model, at: destination, scheme: .dark)
+        let background = try XCTUnwrap(render(Color.clear, size: destination.size).pngData())
+        let menu = try XCTUnwrap(before.pngData())
+        XCTAssertNotEqual(menu, background)
+
+        model.notifyPresentation(.pictureInPicture)
+        XCTAssertEqual(try renderOverlay(model, at: destination, scheme: .dark).pngData(), background)
+        model.notifyPresentation(.inline)
+        XCTAssertEqual(model.viewModel.modes.presentation, "fullscreen")
+        XCTAssertTrue(model.viewModel.menu.open)
+        XCTAssertEqual(try renderOverlay(model, at: destination, scheme: .dark).pngData(), menu)
+    }
+
+    @MainActor
     func testOverlaySnapshotsAtTheLargestAccessibilityTextSize() throws {
         let destination = Destination.current
         let model = try controls(layout: destination.layout)
