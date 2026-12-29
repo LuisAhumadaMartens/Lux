@@ -115,7 +115,8 @@ class PcmAudioCodec final : public AudioCodec {
     }
   }
 
-  std::vector<uint8_t> Convert(std::span<const uint8_t> data) const {
+  [[nodiscard]] std::vector<uint8_t> Convert(
+      std::span<const uint8_t> data) const {
     const auto channels = static_cast<size_t>(channel_count_);
     const size_t frames = data.size() / (BytesPerSample(format_) * channels);
     std::vector<uint8_t> converted(frames * channels * sizeof(float));
@@ -126,11 +127,11 @@ class PcmAudioCodec final : public AudioCodec {
     return converted;
   }
 
-  const SampleFormat format_;
-  const int32_t sample_rate_;
-  const int32_t channel_count_;
-  const uint32_t channel_mask_;
-  const std::weak_ptr<AudioCodecListener> listener_;
+  SampleFormat format_;
+  int32_t sample_rate_;
+  int32_t channel_count_;
+  uint32_t channel_mask_;
+  std::weak_ptr<AudioCodecListener> listener_;
   uint64_t epoch_ = 0;
 };
 

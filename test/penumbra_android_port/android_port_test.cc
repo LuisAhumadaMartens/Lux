@@ -1,5 +1,6 @@
 #include "penumbra/android/android_port.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -20,6 +21,7 @@
 #include "penumbra/android/audio_platform.h"
 #include "penumbra/android/platform_probe.h"
 #include "penumbra/android/video_sink.h"
+#include "penumbra/interface/components.h"
 #include "penumbra/interface/decoder_types.h"
 #include "penumbra/interface/encryption_info.h"
 #include "penumbra/interface/http_transport.h"
