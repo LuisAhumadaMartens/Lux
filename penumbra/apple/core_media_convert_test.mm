@@ -10,13 +10,17 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <span>
 #include <string>
 #include <variant>
 #include <vector>
 
+#include "absl/status/status.h"
 #include "gtest/gtest.h"
+#include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/media_time.h"
+#include "penumbra/interface/rational.h"
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
 #include "test_support.h"
@@ -405,6 +409,319 @@ TEST_P(VideoToolboxDecodeTest, DecodesEverySampleOfTheClip) {
 
 INSTANTIATE_TEST_SUITE_P(Clips, VideoToolboxDecodeTest,
                          testing::Values("h264_high_bframes.mp4", "hevc_main_bframes.mp4"));
+
+constexpr size_t kRowPadding = 3;
+
+uint16_t LumaAt(size_t x, size_t y, uint16_t mask) {
+  return static_cast<uint16_t>(((x * 7) + (y * 13) + 1) & mask);
+}
+
+uint16_t BlueAt(size_t x, size_t y, uint16_t mask) {
+  return static_cast<uint16_t>(((x * 5) + (y * 3) + 40) & mask);
+}
+
+uint16_t RedAt(size_t x, size_t y, uint16_t mask) {
+  return static_cast<uint16_t>(((x * 11) + (y * 9) + 90) & mask);
+}
+
+struct PictureLayout {
+  PixelFormat format = PixelFormat::kI420;
+  size_t sample_bytes = 1;
+  bool planar = true;
+  int shift = 0;
+  uint16_t mask = 0xFF;
+};
+
+PictureLayout LayoutFor(PixelFormat format) {
+  switch (format) {
+    case PixelFormat::kNv12:
+      return {.format = format, .sample_bytes = 1, .planar = false, .shift = 0, .mask = 0xFF};
+    case PixelFormat::kI010:
+      return {.format = format, .sample_bytes = 2, .planar = true, .shift = 0, .mask = 0x3FF};
+    case PixelFormat::kP010:
+      return {.format = format, .sample_bytes = 2, .planar = false, .shift = 6, .mask = 0x3FF};
+    default:
+      return {.format = format, .sample_bytes = 1, .planar = true, .shift = 0, .mask = 0xFF};
+  }
+}
+
+void PutSample(std::vector<uint8_t>& bytes, size_t offset, uint16_t value, size_t sample_bytes) {
+  bytes[offset] = static_cast<uint8_t>(value & 0xFF);
+  if (sample_bytes == 2) {
+    bytes[offset + 1] = static_cast<uint8_t>(value >> 8);
+  }
+}
+
+DecodedVideoFrame MakePicture(PixelFormat format, size_t width, size_t height) {
+  const PictureLayout layout = LayoutFor(format);
+  const size_t chroma_width = (width + 1) / 2;
+  const size_t chroma_height = (height + 1) / 2;
+  const size_t luma_stride = (width + kRowPadding) * layout.sample_bytes;
+  const size_t chroma_samples = layout.planar ? chroma_width : chroma_width * 2;
+  const size_t chroma_stride = (chroma_samples + kRowPadding) * layout.sample_bytes;
+  const size_t luma_size = luma_stride * height;
+  const size_t chroma_size = chroma_stride * chroma_height;
+  auto bytes = std::make_shared<std::vector<uint8_t>>(luma_size + (chroma_size * 2), uint8_t{0xEE});
+  for (size_t y = 0; y < height; ++y) {
+    for (size_t x = 0; x < width; ++x) {
+      PutSample(*bytes, (y * luma_stride) + (x * layout.sample_bytes),
+                static_cast<uint16_t>(LumaAt(x, y, layout.mask) << layout.shift),
+                layout.sample_bytes);
+    }
+  }
+  for (size_t y = 0; y < chroma_height; ++y) {
+    for (size_t x = 0; x < chroma_width; ++x) {
+      const auto blue = static_cast<uint16_t>(BlueAt(x, y, layout.mask) << layout.shift);
+      const auto red = static_cast<uint16_t>(RedAt(x, y, layout.mask) << layout.shift);
+      const size_t row = luma_size + (y * chroma_stride);
+      if (layout.planar) {
+        PutSample(*bytes, row + (x * layout.sample_bytes), blue, layout.sample_bytes);
+        PutSample(*bytes, row + chroma_size + (x * layout.sample_bytes), red, layout.sample_bytes);
+      } else {
+        PutSample(*bytes, row + (x * 2 * layout.sample_bytes), blue, layout.sample_bytes);
+        PutSample(*bytes, row + (((x * 2) + 1) * layout.sample_bytes), red, layout.sample_bytes);
+      }
+    }
+  }
+  const std::span<const uint8_t> view(*bytes);
+  DecodedVideoFrame frame;
+  frame.presentation_time = MediaTime::FromMicroseconds(1'250'000);
+  frame.duration = TimeDelta::FromMicroseconds(40'000);
+  frame.width = static_cast<int32_t>(width);
+  frame.height = static_cast<int32_t>(height);
+  frame.format = format;
+  frame.planes[0] = {.data = view.data(), .stride = static_cast<int32_t>(luma_stride)};
+  frame.planes[1] = {.data = view.subspan(luma_size).data(),
+                     .stride = static_cast<int32_t>(chroma_stride)};
+  if (layout.planar) {
+    frame.planes[2] = {.data = view.subspan(luma_size + chroma_size).data(),
+                       .stride = static_cast<int32_t>(chroma_stride)};
+  }
+  frame.storage = std::move(bytes);
+  return frame;
+}
+
+uint16_t SampleAt(CVPixelBufferRef pixels, size_t plane, size_t row, size_t index,
+                  size_t sample_bytes) {
+  const size_t stride = CVPixelBufferGetBytesPerRowOfPlane(pixels, plane);
+  const std::span<const uint8_t> bytes(
+      static_cast<const uint8_t*>(CVPixelBufferGetBaseAddressOfPlane(pixels, plane)),
+      stride * CVPixelBufferGetHeightOfPlane(pixels, plane));
+  const size_t offset = (row * stride) + (index * sample_bytes);
+  if (sample_bytes == 1) {
+    return bytes[offset];
+  }
+  return static_cast<uint16_t>(bytes[offset] | (bytes[offset + 1] << 8));
+}
+
+void ExpectLumaSamples(CVPixelBufferRef pixels, size_t width, size_t height, size_t sample_bytes,
+                       int shift, uint16_t mask) {
+  for (size_t y = 0; y < height; ++y) {
+    for (size_t x = 0; x < width; ++x) {
+      EXPECT_EQ(SampleAt(pixels, 0, y, x, sample_bytes), LumaAt(x, y, mask) << shift)
+          << x << "," << y;
+    }
+  }
+}
+
+void ExpectChromaSamples(CVPixelBufferRef pixels, size_t width, size_t height, size_t sample_bytes,
+                         int shift, uint16_t mask) {
+  for (size_t y = 0; y < (height + 1) / 2; ++y) {
+    for (size_t x = 0; x < (width + 1) / 2; ++x) {
+      EXPECT_EQ(SampleAt(pixels, 1, y, x * 2, sample_bytes), BlueAt(x, y, mask) << shift)
+          << x << "," << y;
+      EXPECT_EQ(SampleAt(pixels, 1, y, (x * 2) + 1, sample_bytes), RedAt(x, y, mask) << shift)
+          << x << "," << y;
+    }
+  }
+}
+
+void ExpectPixelBufferLayout(CVPixelBufferRef pixels, size_t width, size_t height, OSType format) {
+  EXPECT_EQ(CVPixelBufferGetPixelFormatType(pixels), format);
+  EXPECT_EQ(CVPixelBufferGetWidth(pixels), width);
+  EXPECT_EQ(CVPixelBufferGetHeight(pixels), height);
+  EXPECT_NE(CVPixelBufferGetIOSurface(pixels), nullptr);
+}
+
+void ExpectPicture(CMSampleBufferRef buffer, size_t width, size_t height, OSType format,
+                   size_t sample_bytes, int shift, uint16_t mask) {
+  CVPixelBufferRef pixels = CMSampleBufferGetImageBuffer(buffer);
+  ASSERT_NE(pixels, nullptr);
+  ExpectPixelBufferLayout(pixels, width, height, format);
+  ASSERT_EQ(CVPixelBufferGetPlaneCount(pixels), 2U);
+  ASSERT_EQ(CVPixelBufferLockBaseAddress(pixels, kCVPixelBufferLock_ReadOnly), kCVReturnSuccess);
+  ExpectLumaSamples(pixels, width, height, sample_bytes, shift, mask);
+  ExpectChromaSamples(pixels, width, height, sample_bytes, shift, mask);
+  CVPixelBufferUnlockBaseAddress(pixels, kCVPixelBufferLock_ReadOnly);
+}
+
+void ExpectPixelFormat(CMSampleBufferRef buffer, OSType format) {
+  CVPixelBufferRef pixels = CMSampleBufferGetImageBuffer(buffer);
+  ASSERT_NE(pixels, nullptr);
+  EXPECT_EQ(CVPixelBufferGetPixelFormatType(pixels), format);
+}
+
+TEST(DecodedVideoSampleTest, InterleavesPlanarChromaIntoASurfaceBackedPicture) {
+  DecodedVideoSampleFactory factory;
+  const auto buffer = factory.Create(MakePicture(PixelFormat::kI420, 37, 21), Rational::Of(1, 1));
+  ASSERT_TRUE(buffer.ok()) << buffer.status();
+  ExpectPicture(buffer->get(), 37, 21, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, 1, 0, 0xFF);
+  EXPECT_EQ(FromCoreMediaTime(CMSampleBufferGetOutputPresentationTimeStamp(buffer->get())),
+            MediaTime::FromMicroseconds(1'250'000));
+  EXPECT_EQ(FromCoreMediaTime(CMSampleBufferGetOutputDuration(buffer->get())),
+            MediaTime::FromMicroseconds(40'000));
+  EXPECT_TRUE(CMSampleBufferDataIsReady(buffer->get()));
+  CFArrayRef attachments = CMSampleBufferGetSampleAttachmentsArray(buffer->get(), 0);
+  if (attachments != nullptr && CFArrayGetCount(attachments) > 0) {
+    const auto* entry = static_cast<CFDictionaryRef>(CFArrayGetValueAtIndex(attachments, 0));
+    EXPECT_FALSE(CFDictionaryContainsKey(entry, kCMSampleAttachmentKey_NotSync));
+  }
+}
+
+TEST(DecodedVideoSampleTest, CopiesABiplanarPictureAsItIs) {
+  DecodedVideoSampleFactory factory;
+  const auto buffer = factory.Create(MakePicture(PixelFormat::kNv12, 16, 8), Rational::Of(1, 1));
+  ASSERT_TRUE(buffer.ok()) << buffer.status();
+  ExpectPicture(buffer->get(), 16, 8, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, 1, 0, 0xFF);
+}
+
+TEST(DecodedVideoSampleTest, MovesTenBitSamplesToTheHighBits) {
+  DecodedVideoSampleFactory factory;
+  const auto planar = factory.Create(MakePicture(PixelFormat::kI010, 37, 21), Rational::Of(1, 1));
+  ASSERT_TRUE(planar.ok()) << planar.status();
+  ExpectPicture(planar->get(), 37, 21, kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, 2, 6,
+                0x3FF);
+  const auto biplanar = factory.Create(MakePicture(PixelFormat::kP010, 16, 8), Rational::Of(1, 1));
+  ASSERT_TRUE(biplanar.ok()) << biplanar.status();
+  ExpectPicture(biplanar->get(), 16, 8, kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, 2, 6,
+                0x3FF);
+}
+
+TEST(DecodedVideoSampleTest, AFullRangePictureKeepsItsRange) {
+  DecodedVideoSampleFactory factory;
+  DecodedVideoFrame eight = MakePicture(PixelFormat::kI420, 16, 8);
+  eight.color.range_specified = true;
+  eight.color.full_range = true;
+  const auto first = factory.Create(eight, Rational::Of(1, 1));
+  ASSERT_TRUE(first.ok()) << first.status();
+  ExpectPixelFormat(first->get(), kCVPixelFormatType_420YpCbCr8BiPlanarFullRange);
+  DecodedVideoFrame ten = MakePicture(PixelFormat::kI010, 16, 8);
+  ten.color.range_specified = true;
+  ten.color.full_range = true;
+  const auto second = factory.Create(ten, Rational::Of(1, 1));
+  ASSERT_TRUE(second.ok()) << second.status();
+  ExpectPixelFormat(second->get(), kCVPixelFormatType_420YpCbCr10BiPlanarFullRange);
+  eight.color.range_specified = false;
+  const auto third = factory.Create(eight, Rational::Of(1, 1));
+  ASSERT_TRUE(third.ok()) << third.status();
+  ExpectPixelFormat(third->get(), kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange);
+}
+
+TEST(DecodedVideoSampleTest, CarriesTheColourAndThePixelAspectRatio) {
+  DecodedVideoSampleFactory factory;
+  DecodedVideoFrame frame = MakePicture(PixelFormat::kI010, 16, 8);
+  frame.color.primaries = 9;
+  frame.color.transfer = 16;
+  frame.color.matrix = 9;
+  const auto buffer = factory.Create(frame, Rational::Of(4, 3));
+  ASSERT_TRUE(buffer.ok()) << buffer.status();
+  CMFormatDescriptionRef format = CMSampleBufferGetFormatDescription(buffer->get());
+  ASSERT_NE(format, nullptr);
+  const auto extension_is = [format](CFStringRef key, CFStringRef expected) {
+    CFTypeRef value = CMFormatDescriptionGetExtension(format, key);
+    return value != nullptr && CFEqual(value, expected) != 0;
+  };
+  EXPECT_TRUE(extension_is(kCMFormatDescriptionExtension_ColorPrimaries,
+                           kCMFormatDescriptionColorPrimaries_ITU_R_2020));
+  EXPECT_TRUE(extension_is(kCMFormatDescriptionExtension_TransferFunction,
+                           kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ));
+  EXPECT_TRUE(extension_is(kCMFormatDescriptionExtension_YCbCrMatrix,
+                           kCMFormatDescriptionYCbCrMatrix_ITU_R_2020));
+  const auto* aspect = static_cast<CFDictionaryRef>(
+      CMFormatDescriptionGetExtension(format, kCMFormatDescriptionExtension_PixelAspectRatio));
+  ASSERT_NE(aspect, nullptr);
+  int64_t horizontal = 0;
+  int64_t vertical = 0;
+  ASSERT_TRUE(
+      CFNumberGetValue(static_cast<CFNumberRef>(CFDictionaryGetValue(
+                           aspect, kCMFormatDescriptionKey_PixelAspectRatioHorizontalSpacing)),
+                       kCFNumberSInt64Type, &horizontal));
+  ASSERT_TRUE(
+      CFNumberGetValue(static_cast<CFNumberRef>(CFDictionaryGetValue(
+                           aspect, kCMFormatDescriptionKey_PixelAspectRatioVerticalSpacing)),
+                       kCFNumberSInt64Type, &vertical));
+  EXPECT_EQ(horizontal, 4);
+  EXPECT_EQ(vertical, 3);
+}
+
+TEST(DecodedVideoSampleTest, KeepsOneFormatUntilThePictureChanges) {
+  DecodedVideoSampleFactory factory;
+  const auto first = factory.Create(MakePicture(PixelFormat::kI420, 16, 8), Rational::Of(1, 1));
+  const auto second = factory.Create(MakePicture(PixelFormat::kI420, 16, 8), Rational::Of(1, 1));
+  const auto third = factory.Create(MakePicture(PixelFormat::kI420, 32, 8), Rational::Of(1, 1));
+  ASSERT_TRUE(first.ok() && second.ok() && third.ok());
+  EXPECT_EQ(CMSampleBufferGetFormatDescription(first->get()),
+            CMSampleBufferGetFormatDescription(second->get()));
+  EXPECT_NE(CMSampleBufferGetFormatDescription(second->get()),
+            CMSampleBufferGetFormatDescription(third->get()));
+  EXPECT_NE(CMSampleBufferGetImageBuffer(first->get()),
+            CMSampleBufferGetImageBuffer(second->get()));
+  CVPixelBufferRef pixels = CMSampleBufferGetImageBuffer(third->get());
+  ASSERT_NE(pixels, nullptr);
+  EXPECT_EQ(CVPixelBufferGetWidth(pixels), 32U);
+}
+
+TEST(DecodedVideoSampleTest, APictureWithNoDurationEndsWhereItStarts) {
+  DecodedVideoSampleFactory factory;
+  DecodedVideoFrame frame = MakePicture(PixelFormat::kI420, 16, 8);
+  frame.duration = TimeDelta::Unknown();
+  const auto buffer = factory.Create(frame, Rational::Of(1, 1));
+  ASSERT_TRUE(buffer.ok()) << buffer.status();
+  EXPECT_FALSE(CMTIME_IS_NUMERIC(CMSampleBufferGetOutputDuration(buffer->get())));
+  EXPECT_EQ(FromCoreMediaTime(CMSampleBufferGetOutputPresentationTimeStamp(buffer->get())),
+            frame.presentation_time);
+}
+
+TEST(DecodedVideoSampleTest, RefusesUnsupportedFormatsAndInvalidPictureGeometry) {
+  DecodedVideoSampleFactory factory;
+  const auto code = [&factory](const DecodedVideoFrame& frame) {
+    return factory.Create(frame, Rational::Of(1, 1)).status().code();
+  };
+  DecodedVideoFrame opaque = MakePicture(PixelFormat::kI420, 16, 8);
+  opaque.format = PixelFormat::kOpaque;
+  EXPECT_EQ(code(opaque), absl::StatusCode::kUnimplemented);
+  DecodedVideoFrame unknown = MakePicture(PixelFormat::kI420, 16, 8);
+  unknown.format = PixelFormat::kUnknown;
+  EXPECT_EQ(code(unknown), absl::StatusCode::kUnimplemented);
+  DecodedVideoFrame flat = MakePicture(PixelFormat::kI420, 16, 8);
+  flat.height = 0;
+  EXPECT_EQ(code(flat), absl::StatusCode::kInvalidArgument);
+  DecodedVideoFrame huge = MakePicture(PixelFormat::kI420, 16, 8);
+  huge.width = 16385;
+  EXPECT_EQ(code(huge), absl::StatusCode::kInvalidArgument);
+  DecodedVideoFrame untimed = MakePicture(PixelFormat::kI420, 16, 8);
+  untimed.presentation_time = MediaTime::Unknown();
+  EXPECT_EQ(code(untimed), absl::StatusCode::kInvalidArgument);
+}
+
+TEST(DecodedVideoSampleTest, RefusesMissingPlanesAndInvalidStrides) {
+  DecodedVideoSampleFactory factory;
+  const auto code = [&factory](const DecodedVideoFrame& frame) {
+    return factory.Create(frame, Rational::Of(1, 1)).status().code();
+  };
+  DecodedVideoFrame missing = MakePicture(PixelFormat::kI420, 16, 8);
+  missing.planes[2] = {};
+  EXPECT_EQ(code(missing), absl::StatusCode::kInvalidArgument);
+  DecodedVideoFrame narrow = MakePicture(PixelFormat::kI420, 16, 8);
+  narrow.planes[0].stride = 15;
+  EXPECT_EQ(code(narrow), absl::StatusCode::kInvalidArgument);
+  DecodedVideoFrame halved = MakePicture(PixelFormat::kNv12, 16, 8);
+  halved.planes[1].stride = 15;
+  EXPECT_EQ(code(halved), absl::StatusCode::kInvalidArgument);
+  DecodedVideoFrame reversed = MakePicture(PixelFormat::kI420, 16, 8);
+  reversed.planes[0].stride = -reversed.planes[0].stride;
+  EXPECT_EQ(code(reversed), absl::StatusCode::kInvalidArgument);
+}
 
 }
 }

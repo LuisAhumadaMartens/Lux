@@ -372,18 +372,62 @@ TEST(CanvasVideoSinkTest, TheDisplaySizeFollowsTheSampleAspectRatio) {
   EXPECT_EQ(fixture.canvas->draws[1].display_height, 576);
 }
 
-TEST(CanvasVideoSinkTest, ARestoreRedrawsWithTheCurrentAspectRatio) {
+TEST(CanvasVideoSinkTest, AFramesOwnGeometryTakesPrecedenceOverStreamInfo) {
+  Fixture fixture;
+  fixture.Queue(900, 720, 576);
+  VideoInfo frame_info;
+  frame_info.rotation = VideoRotation::k270;
+  frame_info.sample_aspect_ratio = Rational::Of(16, 15);
+  fixture.frames->queue.front().video_info = frame_info;
+  fixture.sink->SetVideoInfo(VideoInfo{});
+  ASSERT_TRUE(fixture.sink->Start(fixture.frames).ok());
+
+  fixture.Tick();
+
+  ASSERT_EQ(fixture.canvas->draws.size(), 1U);
+  const DrawRequest& draw = fixture.canvas->draws.front();
+  EXPECT_EQ(draw.display_width, 768);
+  EXPECT_EQ(draw.display_height, 576);
+  EXPECT_EQ(draw.rotation, VideoRotation::k270);
+}
+
+TEST(CanvasVideoSinkTest, DisplayDimensionsAlreadyIncludeTheSampleAspect) {
+  Fixture fixture;
+  fixture.Queue(900, 768, 576);
+  VideoInfo info;
+  info.display_width = 768;
+  info.display_height = 576;
+  info.sample_aspect_ratio = Rational::Of(16, 15);
+  info.rotation = VideoRotation::k90;
+  fixture.frames->queue.front().video_info = info;
+  ASSERT_TRUE(fixture.sink->Start(fixture.frames).ok());
+
+  fixture.Tick();
+
+  ASSERT_EQ(fixture.canvas->draws.size(), 1U);
+  EXPECT_EQ(fixture.canvas->draws.front().display_width, 768);
+  EXPECT_EQ(fixture.canvas->draws.front().display_height, 576);
+  EXPECT_EQ(fixture.canvas->draws.front().rotation, VideoRotation::k90);
+}
+
+TEST(CanvasVideoSinkTest, ARestoreKeepsTheHeldFramesRotationAndAspect) {
   Fixture fixture;
   fixture.Queue(900, 720, 576);
   ASSERT_TRUE(fixture.sink->Start(fixture.frames).ok());
   VideoInfo info;
   info.sample_aspect_ratio = Rational::Of(4, 3);
+  info.rotation = VideoRotation::k90;
   fixture.sink->SetVideoInfo(info);
   fixture.Tick();
+  fixture.sink->SetVideoInfo(VideoInfo{});
   fixture.canvas->sink->OnContextRestored();
 
   ASSERT_EQ(fixture.canvas->draws.size(), 2U);
-  EXPECT_EQ(fixture.canvas->draws[1].display_width, 960);
+  for (const DrawRequest& draw : fixture.canvas->draws) {
+    EXPECT_EQ(draw.display_width, 960);
+    EXPECT_EQ(draw.display_height, 576);
+    EXPECT_EQ(draw.rotation, VideoRotation::k90);
+  }
 }
 
 TEST(CanvasVideoSinkTest, EveryDrawCarriesTheFitInForce) {
