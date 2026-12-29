@@ -173,6 +173,11 @@ Colour description.
 \var std::shared_ptr<const void> penumbra::DecodedVideoFrame::storage
 Owner of the memory that the planes point into.
 
+\var std::optional<VideoInfo> penumbra::DecodedVideoFrame::video_info
+Stream configuration of the packet that displays this picture. Desktop decoders carry it through picture
+reordering so the sink can apply rotation, pixel shape and HDR metadata at the selected frame. Other producers
+may leave it empty.
+
 \struct penumbra::DecodedAudioBuffer
 Timing, format and planes of decoded audio in port-owned memory.
 
