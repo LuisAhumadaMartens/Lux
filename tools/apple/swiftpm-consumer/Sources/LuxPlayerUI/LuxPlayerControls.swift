@@ -47,7 +47,7 @@ public struct LuxPlayerControls: View {
     }
 
     public var body: some View {
-        LuxPlayerControlsBody(model: model, icons: icons, theme: theme, remote: ownedRemote)
+        LuxPlayerControlsBody(model: model, icons: icons, theme: theme, remote: ownedRemote, title: title)
     }
 }
 
@@ -56,6 +56,7 @@ struct LuxPlayerControlsBody: View {
     let icons: LuxUIIcons?
     let theme: LuxUITheme
     let remote: LuxRemoteController
+    var title: String?
     var postAnnouncement: (AttributedString) -> Void = { AccessibilityNotification.Announcement($0).post() }
 
     @FocusState private var focused: String?
