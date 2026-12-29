@@ -58,7 +58,7 @@ The element chooses the layout when it creates the UI.
 | Layout | When |
 | --- | --- |
 | `tv` | `ui.spatial_navigation` is `on`, or it is `auto` and no pointing device is detected (`any-pointer: none`). |
-| `mobile` | A coarse primary pointer, unless `ui.spatial_navigation` is `on`. |
+| `mobile` | A coarse primary pointer with no fine pointer available, unless `ui.spatial_navigation` is `on`. |
 | `desktop` | Everything else. |
 
 The layout decides what the arrow keys mean inside the machine: on `desktop` and `mobile` they seek and change the
