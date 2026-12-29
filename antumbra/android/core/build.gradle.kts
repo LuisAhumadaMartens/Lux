@@ -11,12 +11,20 @@ base.archivesName.set("lux-core")
 
 val repositoryRoot = rootDir.resolve("../..").canonicalFile
 val generatedKotlin = layout.buildDirectory.dir("generated/lux/kotlin")
+val hlsTestAssets = layout.buildDirectory.dir("generated/lux/hls-test-assets")
 
 val syncGeneratedKotlin = tasks.register<Sync>("syncGeneratedKotlin") {
     from(repositoryRoot.resolve("antumbra/generated")) {
         include("Abi.kt", "ErrorCode.kt", "Settings.kt")
     }
     into(generatedKotlin)
+}
+
+val syncHlsTestAssets = tasks.register<Sync>("syncHlsTestAssets") {
+    from(repositoryRoot.resolve("test/fixtures/web/mse_conformance")) {
+        include("hls-fmp4.m3u8", "hls-fmp4-init.mp4", "hls-fmp4-0.m4s", "hls-fmp4-1.m4s")
+    }
+    into(hlsTestAssets)
 }
 
 android {
@@ -95,7 +103,7 @@ android {
 
     sourceSets.named("androidTest") {
         assets.directories.add(repositoryRoot.resolve("test/fixtures/decode").path)
-        assets.directories.add(repositoryRoot.resolve("test/fixtures/web/mse_conformance").path)
+        assets.directories.add(hlsTestAssets.get().asFile.path)
     }
 
     publishing {
@@ -183,6 +191,9 @@ dokka {
 tasks.configureEach {
     if (name != syncGeneratedKotlin.name && !name.startsWith("clean")) {
         dependsOn(syncGeneratedKotlin)
+    }
+    if (name.startsWith("merge") && name.endsWith("AndroidTestAssets")) {
+        dependsOn(syncHlsTestAssets)
     }
 }
 
