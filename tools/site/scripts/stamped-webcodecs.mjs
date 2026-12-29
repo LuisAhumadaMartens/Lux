@@ -5,10 +5,10 @@ export const stampedWebCodecsClips = [
   ...stampedClips,
 ];
 
-export const unsupportedWebCodecs = (page, clip) => page.evaluate(async ({
+export async function probeWebCodecs({
   video, trackVideo = video, codedWidth = 192, codedHeight = 128, videoDescription,
   audio, sampleRate = 48000, numberOfChannels = 2, audioDescription,
-}) => {
+}) {
   const bytes = (description) => typeof description === "string"
     ? Uint8Array.from(description.match(/../g), (byte) => parseInt(byte, 16))
     : description && Uint8Array.from(description);
@@ -30,4 +30,6 @@ export const unsupportedWebCodecs = (page, clip) => page.evaluate(async ({
       }),
   ]);
   return [video, audio].filter((_, index) => !answers[index]);
-}, clip);
+}
+
+export const unsupportedWebCodecs = (page, clip) => page.evaluate(probeWebCodecs, clip);

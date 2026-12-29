@@ -16,7 +16,7 @@ import {
   assertStampedPlayback, observeStampedPlayback, probeStampedPlayback, readStampedPlayback,
   stampedClips, stampedPlaybackFinished,
 } from "./stamped-playback.mjs";
-import { stampedWebCodecsClips, unsupportedWebCodecs } from "./stamped-webcodecs.mjs";
+import { probeWebCodecs, stampedWebCodecsClips } from "./stamped-webcodecs.mjs";
 import { ReplaceableSession, WebDriverPage, WebDriverSession, launchWebDriver, pageErrorScript } from "./webdriver.mjs";
 
 const repositoryRoot = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
@@ -82,6 +82,7 @@ const pageHtml = `<!doctype html><html lang="en"><head><meta name="viewport" con
   initScripts.map((script) => `(${script.toString()})();`).join("\n")
 }
 globalThis.luxImportFixtureModule = (url) => import(url);
+globalThis.luxProbeWebCodecs = ${probeWebCodecs};
 </script></head><body><lux-player controls></lux-player></body></html>`;
 
 const results = new Map();
@@ -389,7 +390,7 @@ if (releaseBrowser) {
         const page = new WebDriverPage(session);
         try {
           await page.goto(`${origin}/`);
-          const unsupportedCodecs = await unsupportedWebCodecs(page, clip);
+          const unsupportedCodecs = await page.evaluate((clip) => globalThis.luxProbeWebCodecs(clip), clip);
           if (unsupportedCodecs.length) {
             Object.assign(result, { status: "unsupported", unsupportedCodecs });
             context.skip(`${browser} ${browserVersion} cannot decode ${unsupportedCodecs.join(", ")} through WebCodecs`);

@@ -222,7 +222,7 @@ posts.
   `sudo safaridriver --enable`, then run
   `LUX_TEST_WASM_BINDINGS=1 LUX_TEST_SAFARI=1 node --test scripts/mse-playback.safari.test.mjs` in `tools/site`.
   The historical Linux jobs also use this runner with ChromeDriver and geckodriver. The Chrome job installs
-  Chrome for Testing at `/opt/google/chrome` on its dedicated runner so Ubuntu's existing AppArmor profile
+  Chrome for Testing at `/opt/google/chrome` on its dedicated runner so Ubuntu's existing Chrome profile
   lets Chrome start with its sandbox enabled. ChromeDriver forwards startup diagnostics to the job log.
   Safari has no Playwright trace, so a failing case writes a screenshot to
   `LUX_MSE_TRACE_DIR` as `safari-<fixture>.png` and a summary of the player state as `safari-<fixture>.json`.
