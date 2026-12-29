@@ -11,7 +11,9 @@
 #include "fake_data_source.h"
 #include "gtest/gtest.h"
 #include "mkv_builder.h"
+#include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
+#include "penumbra/interface/rational.h"
 #include "player_fixture.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/url_redactor.h"
@@ -118,7 +120,7 @@ TEST_F(DamagedMediaUiTest, DamagedWebmEndsWithOneStandingWarning) {
     return created.ok() ? std::move(*created) : nullptr;
   };
 
-  Drive();
+  ASSERT_NO_FATAL_FAILURE(Drive());
   SetSrc("https://example.test/damaged.webm");
   deliver_reads();
   ASSERT_NE(Fake(), nullptr);
@@ -133,10 +135,21 @@ TEST_F(DamagedMediaUiTest, DamagedWebmEndsWithOneStandingWarning) {
   Dispatch();
 
   EXPECT_TRUE(Fake()->InputEnded(1));
-  EXPECT_EQ(Fake()->Samples().size(), 4U);
+  const auto& samples = Fake()->Samples();
+  ASSERT_EQ(samples.size(), 4U);
+  for (size_t index = 0; index < samples.size(); ++index) {
+    SCOPED_TRACE(index);
+    const auto& sample = samples[index];
+    EXPECT_EQ(penumbra::ToMediaTime(sample.pts, penumbra::Rounding::kNearest),
+              penumbra::MediaTime::FromMicroseconds(
+                  static_cast<int64_t>(index) * 250'000));
+    EXPECT_TRUE(std::ranges::equal(sample.data.span(),
+                                   demux::test::FrameBytes(1, index, 100)));
+  }
   EXPECT_EQ(warnings_, 1);
   EXPECT_EQ(ended_events_, 1);
   const auto snapshot = driver_->TakeSnapshot();
+  ASSERT_NE(snapshot, nullptr);
   EXPECT_EQ(snapshot->modes.phase, ui::PlaybackPhase::kEnded);
   EXPECT_FALSE(snapshot->modes.error.has_value());
   ASSERT_TRUE(snapshot->modes.warning.has_value());
