@@ -188,6 +188,9 @@ class Recorder final : public PlayerCallbacks {
 
 class FakeVideo final : public SampleBufferVideoRenderer {
  public:
+  void SetRotation(VideoRotation rotation) override {
+    rotations.push_back(rotation);
+  }
   void Enqueue(CMSampleBufferRef buffer) override {
     CFRetain(buffer);
     enqueued.emplace_back(buffer);
@@ -211,6 +214,7 @@ class FakeVideo final : public SampleBufferVideoRenderer {
   }
 
   std::vector<SampleBuffer> enqueued;
+  std::vector<VideoRotation> rotations;
   int64_t capacity = -1;
   bool requires_flush = false;
   bool can_resume = true;
@@ -292,6 +296,9 @@ class FakeSession final : public SampleBufferSession {
   void WakeAt(MediaTime time, std::function<void()> wake) override {
     end_time = time;
     end_wake = std::move(wake);
+    if (advance_on_boundary_registration && time.is_finite()) {
+      now = time;
+    }
   }
   void WatchDecodingResumption(std::function<void()> wake) override {
     resumption_wake = std::move(wake);
@@ -328,6 +335,7 @@ class FakeSession final : public SampleBufferSession {
   std::function<void()> video_wake;
   std::function<void()> audio_wake;
   std::function<void()> end_wake;
+  bool advance_on_boundary_registration = false;
   std::function<void()> resumption_wake;
   MediaTime end_time = MediaTime::Unknown();
 
@@ -691,6 +699,50 @@ TEST(SampleBufferPlayerFlowTest,
                 .code(),
             absl::StatusCode::kUnimplemented);
   EXPECT_TRUE(fixture.Write(kVideo, 0, 1).ok());
+}
+
+TEST(SampleBufferPlayerFlowTest,
+     RotatesAtTheNewConfigurationsPresentationTime) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  ASSERT_GE(fixture.GrantMax(kVideo), 2U);
+  ASSERT_GE(fixture.video.samples.size(), 3U);
+  auto& first = fixture.video.samples[0];
+  auto& second = fixture.video.samples[1];
+  const Rational time_base = Rational::Of(1, 1000);
+  first.pts = {.value = 0, .time_base = time_base};
+  first.duration = {.value = 40, .time_base = time_base};
+  second.pts = {.value = 40, .time_base = time_base};
+  second.duration = first.duration;
+  StreamInfo initial = fixture.video.info;
+  std::get<VideoInfo>(initial.format).rotation = VideoRotation::k90;
+  first.config_change = std::make_shared<StreamInfo>(initial);
+  StreamInfo changed = initial;
+  std::get<VideoInfo>(changed.format).rotation = VideoRotation::k270;
+  second.config_change = std::make_shared<StreamInfo>(changed);
+
+  ASSERT_TRUE(fixture.Write(kVideo, 0, 2).ok());
+  ASSERT_EQ(fixture.session->video.enqueued.size(), 2U);
+  EXPECT_EQ(fixture.session->video.rotations,
+            (std::vector{VideoRotation::k90}));
+  ASSERT_TRUE(static_cast<bool>(fixture.session->end_wake));
+  EXPECT_EQ(fixture.session->end_time, MediaTime::FromMilliseconds(40));
+  fixture.session->now = fixture.session->end_time;
+  FakeSession::Fire(fixture.session->end_wake);
+  fixture.Run();
+  EXPECT_EQ(fixture.session->video.rotations,
+            (std::vector{VideoRotation::k90, VideoRotation::k270}));
+
+  auto& third = fixture.video.samples[2];
+  third.pts = {.value = 80, .time_base = time_base};
+  third.duration = first.duration;
+  third.config_change = std::make_shared<StreamInfo>(fixture.video.info);
+  fixture.session->advance_on_boundary_registration = true;
+  ASSERT_TRUE(fixture.Write(kVideo, 2, 1).ok());
+  EXPECT_EQ(fixture.session->video.rotations,
+            (std::vector{VideoRotation::k90, VideoRotation::k270,
+                         VideoRotation::kNone}));
 }
 
 TEST(SampleBufferPlayerFlowTest, ReadyThenPresentingOnceThePrerollIsIn) {

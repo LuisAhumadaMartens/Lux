@@ -420,6 +420,8 @@ class PlaybackStateMachine {
   void OnSourceProducerReference(const ProducerReference& reference);
   void EvaluateLive();
   void UpdateLiveCatchUp();
+  [[nodiscard]] penumbra::TimeDelta EstimateLiveLatency(
+      const LiveTimeline& timeline) const;
   [[nodiscard]] std::int64_t LiveLatencyMs(const LiveTimeline& timeline) const;
   void ReportLiveBounds(const std::optional<LiveTimeline>& timeline);
   void ReportTransportStatistics();

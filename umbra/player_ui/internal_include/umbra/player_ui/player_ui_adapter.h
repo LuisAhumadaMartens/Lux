@@ -68,7 +68,6 @@ class PlayerUiAdapter final : public ui::UiPlayer {
 
   player::Player& player_;
   Observer* observer_ = nullptr;
-  std::optional<ui::PlaybackWarned> warning_;
   std::vector<player::Subscription> subscriptions_;
   std::shared_ptr<int> alive_ = std::make_shared<int>(0);
 };
