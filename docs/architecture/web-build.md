@@ -220,11 +220,12 @@ and [#263](https://github.com/LuisAhumadaMartens/Lux/issues/263). The byte limit
 ## Release optimisation experiments
 
 The release presets use `-Oz` with SIMD to keep the WebCodecs reference player within the module size
-budgets. Both compile `umbra/pipeline/adaptive_source.cc` with `-Os`. With the player wired in, the
-single-threaded bundle measured 2,139,541 raw, 891,555 gzip and 699,840 Brotli bytes on macOS arm64 with
-Emscripten 6.0.13, and the threaded bundle 2,159,503, 895,092 and 703,386. The JavaScript glue measured 35,439 and
-47,917 raw bytes. Every limit keeps the value it had for the `-O3` build. The module limits can be rebased about 2%
-above the first Linux runner measurement of the `-Oz` build.
+budgets. Using `-Oz` for the adaptive source reduced the threaded module from 837,608 to 824,616 Brotli
+bytes on macOS arm64 with Emscripten 6.0.13. The JavaScript glue measured 12,555 Brotli bytes in both builds.
+
+An earlier build with `-Os` on the adaptive source measured 2,139,541 raw, 891,555 gzip and 699,840 Brotli
+bytes for the single-threaded module on macOS arm64 with Emscripten 6.0.13. The threaded module measured
+2,159,503, 895,092 and 703,386 bytes. The JavaScript glue measured 35,439 and 47,917 raw bytes respectively.
 
 Release links also pass `-sBINARYEN_EXTRA_PASSES=--converge`, which repeats Binaryen's passes until the
 module stops shrinking. It changes link time only. Measured on macOS arm64 with Emscripten 6.0.13 at commit
