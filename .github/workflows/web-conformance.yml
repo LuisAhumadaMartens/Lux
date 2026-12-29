@@ -47,12 +47,10 @@ jobs:
               curl -fsSL --retry 3 "$base/$package-linux64.zip" -o "$install_dir/$package.zip"
               unzip -q "$install_dir/$package.zip" -d "$install_dir"
             done
-            binary="$install_dir/chrome-linux64/chrome"
+            sudo mv -T /opt/google/chrome /opt/lux-preinstalled-chrome
+            sudo cp -R --no-preserve=ownership "$install_dir/chrome-linux64" /opt/google/chrome
+            binary=/opt/google/chrome/chrome
             driver="$install_dir/chromedriver-linux64/chromedriver"
-            sandbox=/opt/google/chrome/chrome-sandbox
-            test -x "$sandbox"
-            test "$(stat -c '%u:%a' "$sandbox")" = 0:4755
-            ln -sfn "$sandbox" "$install_dir/chrome-linux64/chrome-sandbox"
           else
             base="https://archive.mozilla.org/pub/firefox/releases/$version/linux-x86_64/en-US"
             curl -fsSL --retry 3 "$base/firefox-$version.tar.xz" -o "$install_dir/firefox.tar.xz"

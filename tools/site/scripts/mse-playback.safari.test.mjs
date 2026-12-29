@@ -406,7 +406,8 @@ if (releaseBrowser) {
             const { element, player } = globalThis.fixture;
             const play = element.shadowRoot.querySelector("[data-control=play_pause]");
             if (player.error) throw new Error(player.error.message);
-            return play && !play.disabled;
+            const rect = play?.getBoundingClientRect();
+            return rect?.width > 0 && rect.height > 0 && !play.disabled;
           });
           await page.clickCentre(playButton);
           const ended = await page.waitForFunction(() => {
