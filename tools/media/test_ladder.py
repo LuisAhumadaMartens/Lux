@@ -8,6 +8,9 @@ def master(width=3840, height=2160, fps=Fraction(120), colour_range="pq", **extr
     return ladder.Master("m.mov", width, height, fps, 30.0, colour_range, **extra)
 
 
+TRACKS = (ladder.AudioTrack("Music", default=True), ladder.AudioTrack("Natural sound", "zxx"))
+
+
 def videos(renditions):
     return [item for item in renditions if item.kind == "video"]
 
@@ -40,6 +43,13 @@ class LadderTest(unittest.TestCase):
                          ["1080p60-h264-sdr", "1080p60-hevc-pq", "reference-2160p60-pq"])
         self.assertEqual(files[-1].kbps, ladder.REFERENCE_KBPS)
 
+    def test_the_reference_stays_out_of_the_budget(self):
+        renditions, _, total = ladder.plan([master()], budget_bytes=10**10)
+        published = [item for item in renditions if item.kind != "reference"]
+        self.assertEqual(total, ladder.estimated_bytes(published, [master()]))
+        self.assertEqual(ladder.estimated_bytes(
+            [item for item in renditions if item.kind == "reference"], [master()]), 0)
+
     def test_frame_rates_divide_the_source_rate(self):
         renditions, _, _ = ladder.plan([master(fps=Fraction(120000, 1001))], budget_bytes=10**10)
         self.assertEqual({item.fps for item in videos(renditions)},
@@ -60,12 +70,36 @@ class LadderTest(unittest.TestCase):
         self.assertEqual(carried, {("hevc", "hlg")})
 
     def test_sdr_sources_get_no_hdr_renditions(self):
-        renditions, _, _ = ladder.plan([master(1920, 1080, Fraction(30), "sdr", audio=True)])
+        renditions, _, _ = ladder.plan([master(1920, 1080, Fraction(30), "sdr",
+                                               audio=TRACKS[:1])])
         self.assertEqual({item.range for item in videos(renditions)}, {"sdr"})
         self.assertEqual({item.tier for item in videos(renditions)}, {60})
         self.assertEqual({item.fps for item in videos(renditions)}, {Fraction(30)})
         self.assertEqual(max(item.height for item in videos(renditions)), 1080)
-        self.assertEqual([item.name for item in renditions if item.kind == "audio"], ["aac"])
+        self.assertEqual([item.name for item in renditions if item.kind == "audio"],
+                         ["aac-music"])
+
+    def test_ntsc_masters_are_named_by_their_own_rate(self):
+        source = master(1920, 1080, Fraction(30000, 1001), "hlg", audio=TRACKS)
+        renditions, dropped, _ = ladder.plan([source])
+        self.assertEqual(dropped, [])
+        self.assertEqual({item.fps for item in renditions if item.kind != "audio"},
+                         {Fraction(30000, 1001)})
+        self.assertEqual({item.tier for item in videos(renditions)}, {60})
+        self.assertEqual(max(item.height for item in videos(renditions)), 1080)
+        self.assertIn("hevc-hlg-1080p30", [item.name for item in renditions])
+        self.assertEqual([item.name for item in renditions if item.kind != "video"],
+                         ["1080p30-h264-sdr", "1080p30-hevc-hlg", "reference-1080p30-hlg",
+                          "aac-music", "aac-natural-sound"])
+
+    def test_every_audio_track_becomes_a_rendition(self):
+        renditions, _, _ = ladder.plan([master(audio=TRACKS)], budget_bytes=10**10)
+        audio = [item for item in renditions if item.kind == "audio"]
+        self.assertEqual([(item.name, item.track) for item in audio],
+                         [("aac-music", 0), ("aac-natural-sound", 1)])
+        self.assertEqual(ladder.audio_names([ladder.AudioTrack("Mix"), ladder.AudioTrack("mix"),
+                                             ladder.AudioTrack("??")]),
+                         ["aac-mix", "aac-mix-2", "aac-3"])
 
     def test_portrait_sources_scale_by_their_short_side(self):
         renditions, _, _ = ladder.plan([master(2160, 3840, Fraction(60), "sdr")])
