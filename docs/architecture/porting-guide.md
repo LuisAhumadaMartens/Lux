@@ -229,7 +229,8 @@ Two things differ from a native harness, and another port that shares its thread
 
 The script also launches Chromium with autoplay allowed and clicks the page once, so that the audio context may start.
 The harness uses the browser clock and asynchronous data grants. Tests that require control of time, injected errors
-or explicit data requests skip those unavailable hooks. Decoder fixture coverage for WebCodecs is tracked in #2423.
+or explicit data requests skip those unavailable hooks. The WebCodecs harness uses VP9 and Opus fixtures to check
+standalone decoder output and verify that each decoder produces the same output after a flush.
 
 A case that fails on a port defect is listed by name in the script's `excluded` table with the issue that tracks it.
 The script prints each exclusion, and excluded cases do not appear in the report.

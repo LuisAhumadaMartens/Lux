@@ -16,12 +16,14 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/time/time.h"
 #include "gtest/gtest.h"
+#include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port.h"
@@ -62,6 +64,8 @@ constexpr int kMsePath = 1;
 constexpr int kWebCodecsPath = 2;
 constexpr size_t kShortVideoSamples = 6;
 constexpr size_t kShortAudioSamples = 30;
+constexpr size_t kDecoderAudioSamples = 6;
+constexpr int32_t kOpusPacketFrames = 960;
 
 class Collector final : public umbra::demux::DemuxerOutput {
  public:
@@ -167,6 +171,22 @@ MediaTime EndOf(const std::vector<EncodedSample>& samples) {
   return end;
 }
 
+absl::StatusOr<std::vector<MediaTime>> PresentationTimes(
+    const std::vector<EncodedSample>& samples) {
+  std::vector<MediaTime> times;
+  times.reserve(samples.size());
+  for (const EncodedSample& sample : samples) {
+    const auto time = ToMediaTime(sample.pts, Rounding::kNearest);
+    if (!time.has_value()) {
+      return absl::InvalidArgumentError(
+          "the decoder fixture lacks a timestamp");
+    }
+    times.push_back(*time);
+  }
+  std::ranges::sort(times);
+  return times;
+}
+
 class HostRunner final : public ControlTaskRunner {
  public:
   explicit HostRunner(std::shared_ptr<ControlTaskRunner> runner)
@@ -224,6 +244,53 @@ class BrowserHarness final : public PortHarness {
       stream.info.track_id = track;
       stream.info.time_base = time_base;
     }
+  }
+
+  absl::StatusOr<DecoderVideoFixture> LoadDecoderVideoFixture() override {
+    auto clip = ReadClip();
+    if (!clip.ok()) {
+      return clip.status();
+    }
+    Shorten(clip->video_samples, kShortVideoSamples);
+    auto times = PresentationTimes(clip->video_samples);
+    if (!times.ok()) {
+      return times.status();
+    }
+    const auto& video = std::get<VideoInfo>(clip->video.format);
+    DecoderVideoFixture fixture;
+    fixture.config.info = clip->video;
+    fixture.config.output_mode = OutputMode::kTexture;
+    fixture.samples = std::move(clip->video_samples);
+    fixture.presentation_times = *std::move(times);
+    fixture.width =
+        video.display_width > 0 ? video.display_width : video.coded_width;
+    fixture.height =
+        video.display_height > 0 ? video.display_height : video.coded_height;
+    fixture.format = PixelFormat::kOpaque;
+    return fixture;
+  }
+
+  absl::StatusOr<DecoderAudioFixture> LoadDecoderAudioFixture() override {
+    auto clip = ReadClip();
+    if (!clip.ok()) {
+      return clip.status();
+    }
+    clip->audio_samples.erase(clip->audio_samples.begin());
+    Shorten(clip->audio_samples, kDecoderAudioSamples);
+    auto times = PresentationTimes(clip->audio_samples);
+    if (!times.ok()) {
+      return times.status();
+    }
+    const auto& audio = std::get<AudioInfo>(clip->audio.format);
+    DecoderAudioFixture fixture;
+    fixture.config.info = clip->audio;
+    fixture.samples = std::move(clip->audio_samples);
+    fixture.presentation_times = *std::move(times);
+    fixture.frame_counts.assign(fixture.samples.size(), kOpusPacketFrames);
+    fixture.sample_rate = audio.sample_rate;
+    fixture.channel_count = audio.channel_count;
+    fixture.format = SampleFormat::kF32Planar;
+    return fixture;
   }
 
   absl::StatusOr<PresentationFixture> LoadPresentationFixture() override {
@@ -368,7 +435,8 @@ const std::vector<PortCase>& Cases() {
       WebCase("MediaSource", kMsePath, {Capability::kPunchOutOutput}),
       WebCase("WebCodecs", kWebCodecsPath,
               {Capability::kTextureOutput, Capability::kComponents,
-               Capability::kEvidence})};
+               Capability::kDecoderVideoFixture,
+               Capability::kDecoderAudioFixture, Capability::kEvidence})};
   return cases;
 }
 

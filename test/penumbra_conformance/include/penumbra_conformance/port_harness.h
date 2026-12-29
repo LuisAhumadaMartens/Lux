@@ -94,6 +94,7 @@ struct DecoderVideoFixture {
   int32_t height = 0;
   std::vector<std::string> frame_digests;
   std::function<std::string(const DecodedVideoFrame&)> digest_frame;
+  PixelFormat format = PixelFormat::kI420;
 };
 
 struct DecoderAudioFixture {

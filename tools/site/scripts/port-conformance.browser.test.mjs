@@ -154,27 +154,19 @@ const excluded = {
     ["SeekTicketConformance.StaleWriteIsDiscardedWithoutConsumingTheGrant", 2455],
     ["SeekTicketConformance.FutureTicketIsRejectedWithoutConsumingTheGrant", 2455],
     ["SeekTicketConformance.FlushInvalidatesGrantsAndEndOfStream", 2455],
-    ["CapabilityConformance.ChangeTypeAgreesWithConfigChangeWrites", 2456],
-    ["FlowControlConformance.SamplePlayersRejectFragments", 2456],
+    ["CapabilityConformance.ChangeTypeAgreesWithConfigChangeWrites", 2455],
     ["FlowControlConformance.TimelineChangesNeverDisturbDelivery", 2457],
     ["FlowControlConformance.DisplaySettingsAreAcceptedInEveryState", 2457],
     ["PresentationConformance.VideoWithoutDataDoesNotStarveWhileAudioPlays", 2457]
   ],
   WebCodecs: [
-    ["CapabilityConformance.ChangeTypeAgreesWithConfigChangeWrites", 2456],
-    ["LifecycleConformance.RejectsInvalidConfigurationWithoutRetainingIt", 2456],
-    ["ComponentConformance.DecodersRejectInvalidConfiguration", 2456],
     ["TruncationConformance.TruncationReplacesATracksMediaFromAnAccessPoint", 2458],
     ["TruncationConformance.TruncationInsideTheGuardIsRejectedAndChangesNothing", 2458],
     ["TruncationConformance.TruncationReportsNoStateAndLeavesTheOtherTrack", 2458],
     ["TruncationConformance.TruncationReopensATrackWhoseEndWasNotReported", 2458],
     ["TruncationConformance.ATruncationWithAStaleTicketDiscardsNothing", 2458],
     ["TruncationConformance.ABadTruncationIsRejectedAndChangesNothing", 2458],
-    ["TruncationConformance.ATrackWhoseEndWasReportedCannotBeTruncated", 2458],
-    ["ComponentConformance.VideoSinkFollowsItsLifecycle", 2459],
-    ["ComponentConformance.AudioSinkFollowsItsLifecycle", 2459],
-    ["ComponentConformance.AudioLatencyIsUnknownOrNonNegative", 2459],
-    ["PresentationConformance.VideoWithoutDataDoesNotStarveWhileAudioPlays", 2464]
+    ["TruncationConformance.ATrackWhoseEndWasReportedCannotBeTruncated", 2458]
   ]
 };
 
