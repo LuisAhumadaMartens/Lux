@@ -11,6 +11,7 @@
 #include <iterator>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -136,6 +137,11 @@ class GatedDecodeDecoder final : public WorkerDecoder {
     (void)Stop();
   }
 
+  std::shared_ptr<const StreamInfo> LastConfig() {
+    const std::scoped_lock lock(mutex_);
+    return last_config_;
+  }
+
   bool WaitForDecode() {
     std::unique_lock lock(mutex_);
     return condition_.wait_for(lock, std::chrono::seconds(5),
@@ -149,8 +155,9 @@ class GatedDecodeDecoder final : public WorkerDecoder {
   }
 
  private:
-  absl::Status Decode([[maybe_unused]] const EncodedSample& sample) override {
+  absl::Status Decode(const EncodedSample& sample) override {
     std::unique_lock lock(mutex_);
+    last_config_ = sample.config_change;
     decoding_ = true;
     condition_.notify_all();
     condition_.wait(lock, [this] { return released_; });
@@ -169,6 +176,7 @@ class GatedDecodeDecoder final : public WorkerDecoder {
 
   std::mutex mutex_;
   std::condition_variable condition_;
+  std::shared_ptr<const StreamInfo> last_config_;
   bool decoding_ = false;
   bool released_ = false;
 };
@@ -204,6 +212,43 @@ TEST(WorkerDecoderTest, RejectsAWriteOnceTheGrantIsConsumed) {
   EXPECT_TRUE(decoder.WriteSamples(1, std::span(samples).first(1)).ok());
 }
 
+absl::Status WaitForFlush(WorkerDecoder& decoder, SeekTicket ticket) {
+  const auto deadline =
+      std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  absl::Status probe;
+  do {
+    probe = decoder.EndOfStream(ticket);
+    if (probe.code() != absl::StatusCode::kInvalidArgument) {
+      break;
+    }
+    std::this_thread::yield();
+  } while (std::chrono::steady_clock::now() < deadline);
+  return probe;
+}
+
+TEST(WorkerDecoderTest, FlushPreservesTheConfigurationOfADiscardedPacket) {
+  auto events = std::make_shared<EventCollector>();
+  GatedDecodeDecoder decoder(events);
+  ASSERT_TRUE(NextIsGrant(*events, 1));
+  auto change = std::make_shared<StreamInfo>();
+  std::vector<EncodedSample> samples(2);
+  samples.back().config_change = change;
+  ASSERT_TRUE(decoder.WriteSamples(1, samples).ok());
+  ASSERT_TRUE(decoder.WaitForDecode());
+
+  absl::Status flush_status;
+  std::thread flush([&] { flush_status = decoder.Flush(2); });
+  const absl::Status probe = WaitForFlush(decoder, 2);
+  decoder.ReleaseDecode();
+  flush.join();
+  ASSERT_EQ(probe.code(), absl::StatusCode::kFailedPrecondition);
+  ASSERT_TRUE(flush_status.ok());
+  ASSERT_TRUE(NextIsGrant(*events, 2));
+  ASSERT_TRUE(decoder.WriteSamples(2, std::span(samples).first(1)).ok());
+  ASSERT_TRUE(NextIsGrant(*events, 2));
+  EXPECT_EQ(decoder.LastConfig(), change);
+}
+
 TEST(WorkerDecoderTest, FlushDuringDrainDoesNotSuppressNewEndOfStream) {
   auto events = std::make_shared<EventCollector>();
   BlockingDrainDecoder decoder(events);
@@ -213,16 +258,7 @@ TEST(WorkerDecoderTest, FlushDuringDrainDoesNotSuppressNewEndOfStream) {
 
   absl::Status flush_status;
   std::thread flush([&] { flush_status = decoder.Flush(2); });
-  const auto deadline =
-      std::chrono::steady_clock::now() + std::chrono::seconds(5);
-  absl::Status probe;
-  do {
-    probe = decoder.EndOfStream(2);
-    if (probe.code() != absl::StatusCode::kInvalidArgument) {
-      break;
-    }
-    std::this_thread::yield();
-  } while (std::chrono::steady_clock::now() < deadline);
+  const absl::Status probe = WaitForFlush(decoder, 2);
   decoder.ReleaseDrain();
   flush.join();
   ASSERT_EQ(probe.code(), absl::StatusCode::kFailedPrecondition);
@@ -1003,6 +1039,306 @@ INSTANTIATE_TEST_SUITE_P(Fixtures, VideoDecodeTest,
                          [](const auto& info) {
                            return FixtureName(info.param.file);
                          });
+
+using PacketConfig = std::pair<MediaTime, VideoRotation>;
+
+constexpr std::array<uint8_t, 1> kVp9ShowSlotZero = {0x88};
+constexpr std::array<int32_t, 3> kShowExistingThreads = {1, 0, 4};
+
+std::shared_ptr<const StreamInfo> Rotated(const StreamInfo& info,
+                                          VideoRotation rotation) {
+  auto changed = std::make_shared<StreamInfo>(info);
+  std::get<VideoInfo>(changed->format).rotation = rotation;
+  return changed;
+}
+
+EncodedSample ShowingSlotZero(const EncodedSample& at,
+                              std::shared_ptr<const StreamInfo> config) {
+  EncodedSample sample = at;
+  sample.data = SharedBytes::Copy(kVp9ShowSlotZero);
+  sample.key_frame = false;
+  sample.config_change = std::move(config);
+  return sample;
+}
+
+PacketConfig Shown(const EncodedSample& sample, VideoRotation rotation) {
+  return {ToMediaTime(sample.pts, Rounding::kNearest)
+              .value_or(MediaTime::Unknown()),
+          rotation};
+}
+
+std::vector<PacketConfig> PacketConfigsOf(const DecodeOutput& output) {
+  std::vector<PacketConfig> configs;
+  for (const DecodedVideoFrame& frame : output.video) {
+    EXPECT_TRUE(frame.video_info.has_value());
+    configs.emplace_back(frame.presentation_time,
+                         frame.video_info.has_value()
+                             ? frame.video_info->rotation
+                             : VideoRotation::kNone);
+  }
+  return configs;
+}
+
+std::vector<SharedBytes> SuperframeParts(const SharedBytes& packet) {
+  const std::span<const uint8_t> bytes(packet.data(), packet.size());
+  if (bytes.empty() || (bytes.back() & 0xE0) != 0xC0) {
+    return {};
+  }
+  const uint8_t marker = bytes.back();
+  const size_t frames = (marker & 0x07U) + 1U;
+  const size_t width = ((marker >> 3U) & 0x03U) + 1U;
+  const size_t index = 2U + (frames * width);
+  if (bytes.size() < index || bytes[bytes.size() - index] != marker) {
+    return {};
+  }
+  const auto sizes = bytes.subspan(bytes.size() - index + 1U, frames * width);
+  std::vector<SharedBytes> parts;
+  size_t offset = 0;
+  for (size_t frame = 0; frame < frames; ++frame) {
+    size_t size = 0;
+    for (size_t byte = 0; byte < width; ++byte) {
+      size |= static_cast<size_t>(sizes[(frame * width) + byte]) << (8U * byte);
+    }
+    if (size > bytes.size() - index - offset) {
+      return {};
+    }
+    parts.push_back(SharedBytes::Copy(bytes.subspan(offset, size)));
+    offset += size;
+  }
+  return parts;
+}
+
+struct DisplayCase {
+  ClipStream stream;
+  std::vector<EncodedSample> samples;
+  std::vector<PacketConfig> expected;
+};
+
+void AppendTail(DisplayCase& test, size_t from, VideoRotation rotation) {
+  const size_t first = test.samples.size();
+  for (size_t i = from; i < test.stream.samples.size(); ++i) {
+    test.samples.push_back(test.stream.samples[i]);
+    test.expected.push_back(Shown(test.stream.samples[i], rotation));
+  }
+  if (first < test.samples.size()) {
+    test.samples[first].config_change = Rotated(test.stream.info, rotation);
+  }
+}
+
+DecodeOutput DecodeDisplayCase(const DisplayCase& test, int32_t threads) {
+  const Session session("ffmpeg.vp9", test.stream, Threads(threads));
+  EXPECT_TRUE(session.Status().ok()) << session.Status();
+  if (!session.Status().ok()) {
+    return {};
+  }
+  DecodeOutput output = session.Run(test.samples);
+  EXPECT_TRUE(output.end_of_stream);
+  EXPECT_THAT(output.errors, IsEmpty());
+  EXPECT_EQ(PacketConfigsOf(output), test.expected);
+  return output;
+}
+
+DisplayCase StoredPictureShownOnce() {
+  DisplayCase test;
+  test.stream = Load("vp9_profile0.webm", StreamType::kVideo);
+  const size_t second_key = decode_test::SecondKeyFrameIndex(test.stream);
+  if (second_key < 2) {
+    return test;
+  }
+  const EncodedSample& key = test.stream.samples[0];
+  EncodedSample shown = ShowingSlotZero(
+      test.stream.samples[1], Rotated(test.stream.info, VideoRotation::k90));
+  shown.duration.value *= 3;
+  test.samples = {key, shown};
+  test.expected = {Shown(key, VideoRotation::kNone),
+                   Shown(shown, VideoRotation::k90)};
+  AppendTail(test, second_key, VideoRotation::k180);
+  return test;
+}
+
+TEST(ShowExistingFrameTest, TakesTheTimeAndConfigurationOfTheDisplayPacket) {
+  const DisplayCase test = StoredPictureShownOnce();
+  ASSERT_GT(test.samples.size(), 2U);
+  const auto shown_for =
+      ToTimeDelta(test.samples[1].duration, Rounding::kNearest);
+  ASSERT_TRUE(shown_for.has_value());
+  const TimeDelta expected_duration = shown_for.value_or(TimeDelta::Unknown());
+  for (const int32_t threads : kShowExistingThreads) {
+    SCOPED_TRACE(threads);
+    const DecodeOutput output = DecodeDisplayCase(test, threads);
+    ASSERT_GE(output.video.size(), 2U);
+    EXPECT_EQ(output.video[1].duration, expected_duration);
+    EXPECT_NE(output.video[0].duration, expected_duration);
+    EXPECT_EQ(decode_test::DigestVideoFrame(output.video[1]),
+              decode_test::DigestVideoFrame(output.video[0]));
+  }
+}
+
+TEST(ShowExistingFrameTest, KeepsTheConfigurationForEveryPictureInAPacket) {
+  DisplayCase test = StoredPictureShownOnce();
+  ASSERT_GT(test.samples.size(), 2U);
+  constexpr uint8_t kTwoOneByteFrames = 0xC1;
+  constexpr std::array<uint8_t, 6> kTwoShowingFrames = {
+      kVp9ShowSlotZero.front(),
+      kVp9ShowSlotZero.front(),
+      kTwoOneByteFrames,
+      1,
+      1,
+      kTwoOneByteFrames};
+  test.samples[1].data = SharedBytes::Copy(kTwoShowingFrames);
+  test.expected.insert(test.expected.begin() + 2, test.expected[1]);
+  const auto duration =
+      ToTimeDelta(test.samples[1].duration, Rounding::kNearest);
+  ASSERT_TRUE(duration.has_value());
+  for (const int32_t threads : kShowExistingThreads) {
+    SCOPED_TRACE(threads);
+    const DecodeOutput output = DecodeDisplayCase(test, threads);
+    ASSERT_GE(output.video.size(), 3U);
+    EXPECT_EQ(std::optional(output.video[1].duration), duration);
+    EXPECT_EQ(std::optional(output.video[2].duration), duration);
+  }
+}
+
+DisplayCase StoredPictureShownAtOneTimestamp() {
+  DisplayCase test;
+  test.stream = Load("vp9_profile0.webm", StreamType::kVideo);
+  const size_t second_key = decode_test::SecondKeyFrameIndex(test.stream);
+  if (second_key < 2) {
+    return test;
+  }
+  const EncodedSample& key = test.stream.samples[0];
+  const StreamInfo& info = test.stream.info;
+  test.samples = {key, ShowingSlotZero(key, Rotated(info, VideoRotation::k90)),
+                  ShowingSlotZero(key, Rotated(info, VideoRotation::k180)),
+                  ShowingSlotZero(key, nullptr)};
+  test.expected = {
+      Shown(key, VideoRotation::kNone), Shown(key, VideoRotation::k90),
+      Shown(key, VideoRotation::k180), Shown(key, VideoRotation::k180)};
+  AppendTail(test, second_key, VideoRotation::k270);
+  return test;
+}
+
+TEST(ShowExistingFrameTest, KeepsPacketsWithARepeatedTimestampApart) {
+  const DisplayCase test = StoredPictureShownAtOneTimestamp();
+  ASSERT_GT(test.samples.size(), 4U);
+  for (const int32_t threads : kShowExistingThreads) {
+    SCOPED_TRACE(threads);
+    const DecodeOutput output = DecodeDisplayCase(test, threads);
+    EXPECT_EQ(output.video.size(), test.expected.size());
+  }
+}
+
+bool PacksAHiddenFrame(const EncodedSample& sample) {
+  return SuperframeParts(sample.data).size() == 2;
+}
+
+struct HiddenFrameCase {
+  DisplayCase display;
+  size_t repeated = 0;
+  size_t packed_later = 0;
+};
+
+HiddenFrameCase HiddenFrameSentAlone() {
+  HiddenFrameCase test;
+  DisplayCase& display = test.display;
+  display.stream = Load("vp9_alt_ref.webm", StreamType::kVideo);
+  const std::vector<EncodedSample>& source = display.stream.samples;
+  const auto packed = std::ranges::find_if(source, PacksAHiddenFrame);
+  if (packed == source.begin() || packed == source.end()) {
+    return test;
+  }
+  const StreamInfo& info = display.stream.info;
+  const std::vector<SharedBytes> parts = SuperframeParts(packed->data);
+  for (auto sample = source.begin(); sample != packed; ++sample) {
+    display.samples.push_back(*sample);
+    display.expected.push_back(Shown(*sample, VideoRotation::kNone));
+  }
+  EncodedSample hidden = *packed;
+  hidden.data = parts[0];
+  hidden.config_change = Rotated(info, VideoRotation::k90);
+  EncodedSample shown = *packed;
+  shown.data = parts[1];
+  shown.config_change = Rotated(info, VideoRotation::k180);
+  display.samples.push_back(hidden);
+  display.samples.push_back(shown);
+  display.samples.push_back(
+      ShowingSlotZero(*packed, Rotated(info, VideoRotation::k270)));
+  display.expected.push_back(Shown(*packed, VideoRotation::k180));
+  test.repeated = display.expected.size();
+  display.expected.push_back(Shown(*packed, VideoRotation::k270));
+  test.packed_later = static_cast<size_t>(
+      std::count_if(packed + 1, source.end(), PacksAHiddenFrame));
+  AppendTail(display, static_cast<size_t>(packed - source.begin()) + 1,
+             VideoRotation::k270);
+  return test;
+}
+
+TEST(ShowExistingFrameTest, HiddenFramesDoNotDisplaceTheDisplayPacket) {
+  const HiddenFrameCase test = HiddenFrameSentAlone();
+  ASSERT_GT(test.repeated, 0U);
+  ASSERT_GT(test.packed_later, 0U);
+  const auto reference = decode_test::ReferenceDecode(test.display.stream);
+  ASSERT_TRUE(reference.ok()) << reference.status();
+  ASSERT_EQ(reference->video.size(), test.display.stream.samples.size());
+  const std::vector<std::string> expected_pictures = Digests(reference->video);
+  for (const int32_t threads : kShowExistingThreads) {
+    SCOPED_TRACE(threads);
+    const DecodeOutput output = DecodeDisplayCase(test.display, threads);
+    std::vector<std::string> pictures = Digests(output.video);
+    ASSERT_GT(pictures.size(), test.repeated);
+    pictures.erase(pictures.begin() +
+                   static_cast<std::ptrdiff_t>(test.repeated));
+    EXPECT_EQ(pictures, expected_pictures);
+  }
+}
+
+struct FlushCase {
+  std::vector<EncodedSample> before;
+  DisplayCase after;
+};
+
+FlushCase StoredPicturesShownAcrossAFlush() {
+  FlushCase test;
+  DisplayCase& after = test.after;
+  after.stream = Load("vp9_profile0.webm", StreamType::kVideo);
+  const std::vector<EncodedSample>& source = after.stream.samples;
+  const size_t second_key = decode_test::SecondKeyFrameIndex(after.stream);
+  if (second_key < 2 || source.size() < second_key + 2) {
+    return test;
+  }
+  const StreamInfo& info = after.stream.info;
+  test.before = {source[0],
+                 ShowingSlotZero(source[1], Rotated(info, VideoRotation::k90))};
+  test.before.insert(test.before.end(), source.begin() + 1,
+                     source.begin() + static_cast<std::ptrdiff_t>(second_key));
+  EncodedSample key = source[second_key];
+  key.config_change = Rotated(info, VideoRotation::k180);
+  const EncodedSample shown = ShowingSlotZero(
+      source[second_key + 1], Rotated(info, VideoRotation::k270));
+  after.samples = {key, shown};
+  after.expected = {Shown(key, VideoRotation::k180),
+                    Shown(shown, VideoRotation::k270)};
+  AppendTail(after, second_key + 1, VideoRotation::k270);
+  return test;
+}
+
+TEST(ShowExistingFrameTest, FlushForgetsThePacketsOfTheEarlierGeneration) {
+  const FlushCase test = StoredPicturesShownAcrossAFlush();
+  ASSERT_FALSE(test.before.empty());
+  for (const int32_t threads : kShowExistingThreads) {
+    SCOPED_TRACE(threads);
+    const Session session("ffmpeg.vp9", test.after.stream, Threads(threads));
+    ASSERT_TRUE(session.Status().ok()) << session.Status();
+    const DecodeOutput stale = session.Run(test.before, 1, false, 1);
+    EXPECT_FALSE(stale.timed_out);
+    ASSERT_TRUE(session.Underlying().Flush(2).ok());
+    const DecodeOutput output = session.Run(test.after.samples, 2);
+    EXPECT_TRUE(output.end_of_stream);
+    EXPECT_THAT(output.errors, IsEmpty());
+    ExpectTickets(output, 2);
+    EXPECT_EQ(PacketConfigsOf(output), test.after.expected);
+  }
+}
 
 class AudioDecodeTest : public ::testing::TestWithParam<AudioFixture> {};
 

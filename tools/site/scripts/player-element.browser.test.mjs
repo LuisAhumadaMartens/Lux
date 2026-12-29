@@ -770,6 +770,173 @@ test("a second finger leaves the first finger in control of a phone seek drag", 
   });
 });
 
+test("touch on a fine-pointer laptop scrubs and commits at the release position", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const { sent, layoutDuringDrag } = await fixture(page, ({ element, ui }) => {
+      const root = element.shadowRoot.querySelector(".root");
+      const seekbar = root.querySelector("[part=seekbar]");
+      const rect = seekbar.getBoundingClientRect();
+      const seek = (kind, fraction, buttons) => seekbar.dispatchEvent(new PointerEvent(kind, {
+        bubbles: true, composed: true, pointerId: 11, pointerType: "touch", isPrimary: true,
+        clientX: rect.left + rect.width * fraction, clientY: rect.top + rect.height / 2, button: 0, buttons,
+      }));
+      seek("pointerdown", 0.25, 1);
+      seek("pointermove", 0.5, 1);
+      root.dispatchEvent(new PointerEvent("click", { bubbles: true, pointerType: "touch", detail: 1 }));
+      const layoutDuringDrag = root.dataset.layout;
+      seek("pointerup", 0.75, 0);
+      return { sent: ui.calls.filter(([kind]) => kind === "dispatch"), layoutDuringDrag };
+    });
+    assert.equal(layoutDuringDrag, "desktop");
+    assert.deepEqual(sent, [
+      ["dispatch", "SCRUB_BEGIN", { value: 0.25 }],
+      ["dispatch", "SCRUB_MOVE", { value: 0.5 }],
+      ["dispatch", "SCRUB_MOVE", { value: 0.75 }],
+      ["dispatch", "SCRUB_END", {}],
+    ]);
+
+    await update(page, { seek_bar: { scrub: null, playhead: { position_us: 75_000_000, anchor_us: 0, rate: 0 } } });
+    const played = await page.locator("lux-player [part=seekbar-played]").evaluate((node) => ({
+      width: node.style.width,
+      animations: node.getAnimations().length,
+      transitionDuration: getComputedStyle(node).transitionDuration,
+    }));
+    assert.deepEqual(played, { width: "75%", animations: 0, transitionDuration: "0s" });
+  });
+});
+
+test("touch during a mouse seek leaves mouse hover pinned", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const usingTouch = await fixture(page, ({ element }) => {
+      const root = element.shadowRoot.querySelector(".root");
+      const seekbar = root.querySelector("[part=seekbar]");
+      const surface = root.querySelector("[part=surface]");
+      const play = root.querySelector('[data-control="play_pause"]');
+      const { x, y, width, height } = seekbar.getBoundingClientRect();
+      const send = (kind, pointerId, pointerType, target = seekbar) => target.dispatchEvent(new PointerEvent(kind, {
+        bubbles: true, composed: true, pointerId, pointerType, isPrimary: true,
+        clientX: x + width / 2, clientY: y + height / 2, button: 0, detail: kind === "click" ? 1 : 0,
+      }));
+      send("pointermove", 11, "mouse");
+      send("pointerdown", 11, "mouse");
+      send("pointermove", 13, "pen", surface);
+      send("pointerdown", 12, "touch", surface);
+      const touchDuringSeek = root.hasAttribute("data-touch-input");
+      send("pointerup", 12, "touch", surface);
+      send("click", 12, "touch", surface);
+      send("pointerdown", 12, "touch", play);
+      send("pointerup", 12, "touch", play);
+      send("click", 12, "touch", play);
+      send("pointerup", 11, "mouse");
+      return touchDuringSeek;
+    });
+    assert.equal(usingTouch, false);
+    assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SEEK_TO_FRACTION"]);
+    const sent = (await rawIntents(page)).map(([kind]) => kind);
+    assert.ok(sent.includes("POINTER_ENTERED"));
+    assert.ok(!sent.includes("POINTER_LEFT"));
+  });
+});
+
+test("releasing a second pointer after a seek does not activate Play", {
+  skip: browserName !== "chromium" && "Requires Chromium touch event injection",
+}, async () => {
+  await withPlayer({ hasTouch: true }, { settings: defaults, state: playing }, async (page) => {
+    const seek = await page.locator("lux-player [part=seekbar]").boundingBox();
+    const play = await page.locator('lux-player [data-control="play_pause"]').boundingBox();
+    const session = await page.context().newCDPSession(page);
+    try {
+      await page.mouse.move(seek.x + seek.width / 2, seek.y + seek.height / 2);
+      await page.mouse.down();
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x: play.x + play.width / 2, y: play.y + play.height / 2 }],
+      });
+      await page.mouse.up();
+      await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SEEK_TO_FRACTION"]);
+      await page.locator('lux-player [data-control="play_pause"]').click();
+      assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SEEK_TO_FRACTION", "ACTIVATE"]);
+    } finally {
+      await session.detach();
+    }
+  });
+});
+
+test("a touch tap on the laptop seek bar emits one immediate seek", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    await fixture(page, ({ element }) => {
+      const seekbar = element.shadowRoot.querySelector("[part=seekbar]");
+      const rect = seekbar.getBoundingClientRect();
+      for (const kind of ["pointerdown", "pointerup", "click"]) {
+        seekbar.dispatchEvent(new PointerEvent(kind, {
+          bubbles: true, composed: true, pointerId: 11, pointerType: "touch", isPrimary: true, detail: 1,
+          clientX: rect.left + rect.width * 0.5, clientY: rect.top + rect.height / 2, button: 0,
+        }));
+      }
+    });
+    assert.deepEqual(await intents(page), [["SEEK_TO_FRACTION", { value: 0.5 }]]);
+  });
+});
+
+test("touch and fine pointers switch laptop chrome and clear stale hover", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const report = await fixture(page, async ({ element, ui }) => {
+      const { LuxUiThemeSection } = await import("/web/lux_ui.mjs");
+      const root = element.shadowRoot.querySelector(".root");
+      const surface = root.querySelector("[part=surface]");
+      const play = root.querySelector('[data-control="play_pause"]');
+      const densities = [];
+      ui.reportContexts = ({ density }) => {
+        densities.push(density);
+        ui.sections.theme_tokens = {
+          tokens: { "target.minimum": { type: "dimension", value: density === "tablet" ? 52 : 44 } },
+        };
+        ui.dispatchEvent(new CustomEvent("frame", { detail: { changed: 1 << LuxUiThemeSection.THEME_TOKENS } }));
+      };
+      const mode = async () => {
+        await new Promise((resolveFrame) => requestAnimationFrame(() => requestAnimationFrame(resolveFrame)));
+        return [root.dataset.layout, play.getBoundingClientRect().height];
+      };
+      const send = (target, kind, pointerType) => {
+        target.dispatchEvent(new PointerEvent(kind, {
+          bubbles: true, composed: true, pointerId: 11, pointerType, isPrimary: true, detail: 1, button: 0,
+        }));
+      };
+      const tap = (target, pointerType) => {
+        send(target, "pointerdown", pointerType);
+        send(target, "pointerup", pointerType);
+        target.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true, detail: 1 }));
+      };
+      send(play, "pointermove", "mouse");
+      const desktop = await mode();
+      tap(surface, "touch");
+      const firstTouch = await mode();
+      tap(play, "pen");
+      const pen = await mode();
+      tap(surface, "mouse");
+      tap(play, "touch");
+      const lastTouch = await mode();
+      return { densities, desktop, firstTouch, pen, lastTouch };
+    });
+    assert.deepEqual(report, {
+      densities: ["tablet", "desktop", "tablet"],
+      desktop: ["desktop", 44],
+      firstTouch: ["mobile", 52],
+      pen: ["desktop", 44],
+      lastTouch: ["mobile", 52],
+    });
+    assert.deepEqual(await intents(page), [
+      ["TOGGLE_CONTROLS", {}], ["ACTIVATE", { argument: 1 }],
+      ["TOGGLE_PLAY", {}], ["ACTIVATE", { argument: 1 }],
+    ]);
+    assert.deepEqual((await rawIntents(page)).map(([kind]) => kind).filter((kind) => kind !== "POINTER_ACTIVITY"), [
+      "POINTER_ENTERED", "POINTER_LEFT", "TOGGLE_CONTROLS",
+      "ACTIVATE", "POINTER_ENTERED", "TOGGLE_PLAY", "POINTER_LEFT", "ACTIVATE",
+    ]);
+  });
+});
+
 test("a live stream behind the edge shows the distance and a go-to-live badge that activates", async () => {
   const sections = {
     live: true, atLiveEdge: false, position: 95_000_000, duration: 100_000_000,
@@ -1502,6 +1669,58 @@ test("the statistics overlay lists engine statistics and integrator extras", asy
   });
 });
 
+test("the statistics overlay shows the decoding probes the player reports", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const rows = () => fixture(page, ({ element }) => [...element.shadowRoot.querySelectorAll("[part=stats] dt")]
+      .filter((term) => term.textContent.endsWith("decoding"))
+      .map((term) => [term.textContent, term.nextElementSibling.textContent]));
+    const show = (probes) => fixture(page, ({ element, player }, next) => {
+      Object.defineProperty(player, "decodingProbes", { configurable: true, get: () => next });
+      element.statsExtras = {};
+    }, probes);
+    const video = { type: "video", contentType: "video/mp4; codecs=\"avc1.640028\"", supported: true, smooth: true, powerEfficient: false };
+    const aac = { type: "audio", contentType: "audio/mp4; codecs=\"mp4a.40.2\"", supported: true, smooth: true, powerEfficient: true };
+    const eac3 = { type: "audio", contentType: "audio/mp4; codecs=\"ec-3\"", supported: false, smooth: false, powerEfficient: false };
+    await page.getByRole("button", { name: "Statistics" }).click();
+    assert.deepEqual(await rows(), []);
+    await show([video, aac]);
+    assert.deepEqual(await rows(), [
+      ["Video decoding", "supported, smooth, not power efficient"],
+      ["Audio decoding", "supported, smooth, power efficient"],
+    ]);
+    await show([{ ...video, smooth: false, powerEfficient: true }, eac3]);
+    assert.deepEqual(await rows(), [
+      ["Video decoding", "supported, not smooth, power efficient"],
+      ["Audio decoding", "not supported"],
+    ]);
+    await show([video, aac, eac3]);
+    assert.deepEqual(await rows(), [
+      ["Video decoding", "supported, smooth, not power efficient"],
+      ["Audio decoding", "audio/mp4; codecs=\"mp4a.40.2\": supported, smooth, power efficient"],
+      ["Audio decoding", "audio/mp4; codecs=\"ec-3\": not supported"],
+    ]);
+    await show([]);
+    assert.deepEqual(await rows(), []);
+    await fixture(page, ({ element, player }) => {
+      Object.defineProperty(player, "decodingProbes", {
+        configurable: true,
+        get: () => {
+          throw new Error("disposed");
+        },
+      });
+      element.statsExtras = {};
+    });
+    assert.deepEqual(await rows(), []);
+    await fixture(page, ({ element }) => {
+      element.labels = { videoDecoding: "Décodage vidéo", decodingSupported: "pris en charge" };
+    });
+    await show([video]);
+    assert.deepEqual(await fixture(page, ({ element }) => [...element.shadowRoot.querySelectorAll("[part=stats] dt")]
+      .filter((term) => term.textContent === "Décodage vidéo")
+      .map((term) => term.nextElementSibling.textContent)), ["pris en charge, smooth, not power efficient"]);
+  });
+});
+
 test("loading and buffering are spoken the same with reduced motion", async () => {
   await withPlayer({ reducedMotion: "no-preference" }, { settings: defaults, state: playing }, async (page) => {
     await fixture(page, ({ ui }) => {
@@ -1734,6 +1953,8 @@ for (const [device, pointer, width, height, setting, input, expected] of [
   ["TV", "none", 1920, 1080, ["tv"], "mouse", -1],
   ["touchscreen laptop with default settings", "fine", 1440, 900, undefined, "touch", -1],
   ["touchscreen laptop using its mouse", "fine", 1440, 900, undefined, "mouse", null],
+  ["coarse-primary laptop using its mouse", "hybrid", 1440, 900, ["desktop"], "mouse", -1],
+  ["coarse-primary laptop using touch", "hybrid", 1440, 900, ["tablet"], "touch", -1],
   ["phone with seeking disabled", "coarse", 390, 844, [], "touch", null],
 ]) {
   test(`surface double tap uses the configured device classes on a ${device}`, async () => {
@@ -1745,7 +1966,10 @@ for (const [device, pointer, width, height, setting, input, expected] of [
         const matchMedia = window.matchMedia.bind(window);
         window.matchMedia = (query) => {
           if (query === "(pointer: coarse)") {
-            return Object.assign(new EventTarget(), { matches: pointer === "coarse" });
+            return Object.assign(new EventTarget(), { matches: pointer === "coarse" || pointer === "hybrid" });
+          }
+          if (query === "(any-pointer: fine)") {
+            return Object.assign(new EventTarget(), { matches: pointer === "fine" || pointer === "hybrid" });
           }
           if (query === "(any-pointer: none)") {
             return Object.assign(new EventTarget(), { matches: pointer === "none" });

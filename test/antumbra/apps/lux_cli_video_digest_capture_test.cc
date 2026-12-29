@@ -204,6 +204,16 @@ TEST_F(VideoDigestCaptureTest, ChecksItsPathAgainstTheOtherOutputs) {
   EXPECT_NE(VideoDigestCapture::CheckPaths(options, ""), "");
 }
 
+TEST_F(VideoDigestCaptureTest, RejectsAliasesOfAnOutputBeforeItExists) {
+  Options options;
+  options.video_digest_capture_path = "digests.txt";
+  options.evidence_path = "./digests.txt";
+  EXPECT_NE(VideoDigestCapture::CheckPaths(options, ""), "");
+  options.evidence_path = std::filesystem::absolute("digests.txt").string();
+  EXPECT_NE(VideoDigestCapture::CheckPaths(options, ""), "");
+  EXPECT_FALSE(std::filesystem::exists("digests.txt"));
+}
+
 TEST_F(VideoDigestCaptureTest, RejectsAliasesOfTheInputFiles) {
   std::ofstream("input clip.mp4") << "media";
   std::filesystem::create_hard_link("input clip.mp4", "digests.txt");

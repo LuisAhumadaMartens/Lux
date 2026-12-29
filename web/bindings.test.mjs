@@ -11,6 +11,7 @@ import {
 } from "./lux.mjs";
 import { settingKinds } from "./generated/settings.mjs";
 import { useTheme } from "./samples/theme_guide_sample.mjs";
+import { CapabilitySession, reportCapabilityProbe } from "./capability_probes.mjs";
 import { createMediaOutputs, resolveSourceUrl } from "./media_output.mjs";
 import {
   committedOutputFor, committedOutputReasonFor, reportOutputCommit, reportOutputSelection,
@@ -2559,6 +2560,90 @@ test("the output reason belongs to the committed path and clears with it", () =>
   assert.equal(committedOutputReasonFor(video), null);
   const bare = LuxPlayer.create(createSettingsModule());
   assert.equal(bare.committedOutputReason, null);
+  bare.dispose();
+});
+
+test("decoding probes answer for the selected tracks on the committed path until the next load", async () => {
+  const module = createSettingsModule();
+  const video = new EventTarget();
+  const player = LuxPlayer.create(module, { video });
+  const session = new CapabilitySession({
+    MediaSource: { isTypeSupported: () => true },
+    navigator: {
+      mediaCapabilities: {
+        decodingInfo: async ({ type, video: asked }) => ({
+          supported: true,
+          smooth: asked?.height !== 2160,
+          powerEfficient: type === "media-source",
+        }),
+      },
+    },
+  });
+  const settled = () => new Promise((resolve) => {
+    setImmediate(resolve);
+  });
+  const stream = (height, bitrate) => ({
+    type: "video",
+    codec: "avc1.640028",
+    mimeType: `video/mp4; codecs="avc1.6400${height === 360 ? "1e" : "33"}"`,
+    width: (height * 16) / 9,
+    height,
+    bitrate,
+    frameRate: 30,
+  });
+  const report = () => {
+    reportCapabilityProbe(video, session, "low", stream(360, 800000));
+    reportCapabilityProbe(video, session, "high", stream(2160, 16000000));
+    reportCapabilityProbe(video, session, "audio-en", {
+      type: "audio", codec: "mp4a.40.2", mimeType: "audio/mp4; codecs=\"mp4a.40.2\"", channels: 2, sampleRate: 48000,
+    });
+  };
+  module.audioTracks = [{ id: "audio-en", kind: 0, label: "", language: "en", enabled: true }];
+  module.videoTracks = [
+    { id: "low", kind: 0, label: "", language: "", selected: true, height: 360, bitrateBps: 800000, codec: "avc1.64001e" },
+    { id: "high", kind: 0, label: "", language: "", selected: false, height: 2160, bitrateBps: 16000000, codec: "avc1.640033" },
+  ];
+  const changes = [];
+  player.addEventListener("decodingprobeschange", (event) => changes.push(event.detail));
+  report();
+  assert.deepEqual(changes, []);
+  await settled();
+  assert.deepEqual(changes, Array(3).fill({ type: "decodingprobeschange" }));
+  assert.deepEqual(player.decodingProbes, []);
+  reportOutputCommit(video, "mse");
+  assert.deepEqual(player.decodingProbes, [
+    { type: "video", contentType: "video/mp4; codecs=\"avc1.64001e\"", supported: true, smooth: true, powerEfficient: true },
+    { type: "audio", contentType: "audio/mp4; codecs=\"mp4a.40.2\"", supported: true, smooth: true, powerEfficient: true },
+  ]);
+  assert.equal(player.selectVideoTrack("high"), true);
+  assert.deepEqual(player.decodingProbes.map(({ contentType, smooth }) => [contentType, smooth]), [
+    ["video/mp4; codecs=\"avc1.640033\"", false],
+    ["audio/mp4; codecs=\"mp4a.40.2\"", true],
+  ]);
+  reportOutputCommit(video, "webcodecs");
+  assert.deepEqual(player.decodingProbes.map(({ powerEfficient }) => powerEfficient), [false, false]);
+  player.load();
+  assert.deepEqual(player.decodingProbes, []);
+  report();
+  await settled();
+  assert.equal(player.decodingProbes.length, 2);
+  player.src = "https://example.test/next.m3u8";
+  assert.deepEqual(player.decodingProbes, []);
+  report();
+  await settled();
+  assert.equal(player.decodingProbes.length, 2);
+  player.dispatchPlayerEvent({ type: "emptied" });
+  assert.deepEqual(player.decodingProbes, []);
+  reportOutputCommit(video, "mse");
+  assert.equal(player.decodingProbes.length, 2);
+  assert.equal(changes.length, 9);
+  player.dispose();
+  assert.deepEqual(player.decodingProbes, []);
+  reportCapabilityProbe(video, session, "late", stream(720, 2000000));
+  await settled();
+  assert.equal(changes.length, 9);
+  const bare = LuxPlayer.create(createSettingsModule());
+  assert.deepEqual(bare.decodingProbes, []);
   bare.dispose();
 });
 

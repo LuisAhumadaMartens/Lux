@@ -12,9 +12,13 @@ const suppliedIndex = 2;
 const discardedIndex = 3;
 const headerSize = 4;
 
+export function queueTargetFrames(sampleRate) {
+  return Math.ceil(sampleRate / 5);
+}
+
 export class SharedAudioRing {
   static allocate(Buffer, sampleRate, channels) {
-    const targetFrames = Math.ceil(sampleRate / 10);
+    const targetFrames = queueTargetFrames(sampleRate);
     return new Buffer((headerSize + (targetFrames + 1) * channels) * Float32Array.BYTES_PER_ELEMENT);
   }
 

@@ -1583,6 +1583,82 @@ TEST(SegmentFetcherTest, TracesRequestsAndTheInFlightCount) {
   EXPECT_GT(peak, 0);
 }
 
+TEST(SegmentFetcherTest, NoMediaRequestStartsWhileMediaLoadingIsOff) {
+  Fixture fixture;
+  fixture.Create();
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(false); });
+  fixture.Select(
+      StreamKind::kVideo,
+      MakeTrack("v1", StreamKind::kVideo, MakeIndex(IndexOptions().Count(10))));
+  fixture.Settle();
+  EXPECT_TRUE(fixture.transport->Requests().empty());
+
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(true); });
+  fixture.Settle();
+  EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo),
+              ::testing::Not(::testing::IsEmpty()));
+}
+
+TEST(SegmentFetcherTest,
+     RequestsInFlightFinishButNoneFollowsWhileMediaLoadingIsOff) {
+  Fixture fixture;
+  fixture.Create();
+  fixture.Select(StreamKind::kVideo,
+                 MakeTrack("v1", StreamKind::kVideo,
+                           MakeIndex(IndexOptions().Count(10).NoInit())));
+  const size_t started = fixture.transport->Requests().size();
+  ASSERT_GT(started, 0U);
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(false); });
+  fixture.policy->Set(Seconds(40), Seconds(40));
+  fixture.Run([&] { fixture.fetcher->OnBufferChanged(); });
+  fixture.Settle();
+  EXPECT_EQ(fixture.transport->Requests().size(), started);
+  EXPECT_EQ(fixture.InFlight(), 0U);
+  EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo),
+              ::testing::ElementsAre(0));
+
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(true); });
+  fixture.Settle();
+  EXPECT_EQ(fixture.sink->MediaSequences(StreamKind::kVideo).size(), 10U);
+}
+
+TEST(SegmentFetcherTest, ASeekWhileMediaLoadingIsOffIsFetchedWhenItResumes) {
+  Fixture fixture;
+  fixture.Create();
+  fixture.Select(StreamKind::kVideo,
+                 MakeTrack("v1", StreamKind::kVideo,
+                           MakeIndex(IndexOptions().Count(10).NoInit())));
+  fixture.Settle();
+  fixture.sink->events.clear();
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(false); });
+  const size_t before = fixture.transport->Requests().size();
+  fixture.policy->Set(Seconds(40), Seconds(40));
+  fixture.Run([&] { fixture.fetcher->Seek(Seconds(24)); });
+  fixture.Settle();
+  EXPECT_EQ(fixture.transport->Requests().size(), before);
+
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(true); });
+  fixture.Settle();
+  const std::vector<int64_t> sequences =
+      fixture.sink->MediaSequences(StreamKind::kVideo);
+  ASSERT_FALSE(sequences.empty());
+  EXPECT_EQ(sequences.front(), 6);
+}
+
+TEST(SegmentFetcherTest, TheSegmentIndexIsStillFetchedWhileMediaLoadingIsOff) {
+  Fixture fixture;
+  fixture.resolver->index = MakeIndex(IndexOptions().Count(4).NoInit());
+  fixture.Create();
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(false); });
+  fixture.Select(StreamKind::kVideo,
+                 MakeDeferredTrack("v1", "https://cdn.test/v1/media.m3u8"));
+  fixture.Settle();
+  EXPECT_EQ(fixture.sink->Count(Event::Kind::kIndex), 1U);
+  EXPECT_EQ(fixture.transport->Requests().size(), 1U);
+  EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo),
+              ::testing::IsEmpty());
+}
+
 TEST(SegmentFetcherTest, AHoldKeepsASelectionFromRequestingAnything) {
   Fixture fixture;
   fixture.Create();
@@ -3519,12 +3595,13 @@ penumbra::test::HttpScript RangeScript(std::uint8_t value, size_t size,
   return script;
 }
 
-manifest::IndexLocation SplitIndexLocation() {
+manifest::IndexLocation SplitIndexLocation(
+    std::int64_t index_offset = kFarIndexOffset) {
   manifest::IndexLocation location;
   location.source = manifest::IndexLocation::Source::kDashSegmentIndexBox;
   location.uri = kSplitUrl;
   location.byte_range =
-      manifest::ByteRange{.offset = kFarIndexOffset, .length = 4};
+      manifest::ByteRange{.offset = index_offset, .length = 4};
   location.init_section = manifest::InitSection{
       .uri = kSplitUrl,
       .byte_range = manifest::ByteRange{.offset = 0, .length = 8},
@@ -3594,6 +3671,57 @@ TEST(SegmentFetcherTest, FetchesAFarInitializationBeforeResolvingTheIndex) {
       fixture.transport->Requests(), [](const auto& request) {
         return request.request_class == penumbra::RequestClass::kInit;
       }));
+}
+
+TEST(SegmentFetcherTest, HoldsSplitIndexInitializationWhileLoadingIsOff) {
+  Fixture fixture;
+  SelectSplitIndex(fixture);
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(false); });
+  Step(fixture, RangeScript(3, 8));
+  EXPECT_THAT(fixture.transport->Requests(), SizeIs(1));
+  EXPECT_TRUE(fixture.resolver->urls.empty());
+
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(true); });
+  const auto requests = fixture.transport->Requests();
+  ASSERT_THAT(requests, SizeIs(2));
+  ASSERT_TRUE(requests[1].range.has_value());
+  EXPECT_EQ(requests[1].range->offset, 0);
+  EXPECT_EQ(requests[1].range->length, 8);
+  Step(fixture, BodyScript());
+  EXPECT_THAT(fixture.resolver->urls, ElementsAre(kSplitUrl));
+}
+
+TEST(SegmentFetcherTest, RequestsOnlyContiguousIndexWhileLoadingIsOff) {
+  Fixture fixture;
+  const auto location = SplitIndexLocation(8);
+  manifest::Track track = *MakeDeferredTrack("v1", kSplitUrl);
+  track.segments = manifest::SegmentIndexProvider::Deferred(location);
+  manifest::ExplicitSegmentIndexParameters parameters;
+  auto index = manifest::ExplicitSegmentIndex::Create(std::move(parameters));
+  ASSERT_TRUE(index.ok()) << index.status();
+  fixture.resolver->index = *index;
+  fixture.resolver->needs_init = true;
+  ASSERT_TRUE(fixture.transport->SetScript(RangeScript(7, 4)).ok());
+  fixture.Create();
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(false); });
+  fixture.Select(StreamKind::kVideo, manifest::Freeze(std::move(track)));
+  auto requests = fixture.transport->Requests();
+  ASSERT_THAT(requests, SizeIs(1));
+  ASSERT_TRUE(requests[0].range.has_value());
+  EXPECT_EQ(requests[0].range->offset, 8);
+  EXPECT_EQ(requests[0].range->length, 4);
+  Step(fixture, RangeScript(3, 8));
+  EXPECT_THAT(fixture.transport->Requests(), SizeIs(1));
+  EXPECT_TRUE(fixture.resolver->urls.empty());
+
+  fixture.Run([&] { fixture.fetcher->SetMediaLoading(true); });
+  requests = fixture.transport->Requests();
+  ASSERT_THAT(requests, SizeIs(2));
+  ASSERT_TRUE(requests[1].range.has_value());
+  EXPECT_EQ(requests[1].range->offset, 0);
+  EXPECT_EQ(requests[1].range->length, 8);
+  Step(fixture, BodyScript());
+  EXPECT_THAT(fixture.resolver->urls, ElementsAre(kSplitUrl));
 }
 
 TEST(SegmentFetcherTest, FailsTheStreamWhenTheIndexInitializationFails) {
