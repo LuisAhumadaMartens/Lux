@@ -480,7 +480,8 @@ segments. OpenSSL encrypts the same clear segments for each playlist:
 | `-sequence-iv` | One key without an `IV`, so each IV is the media sequence number of its segment |
 | `-key-rotation` | A key with an `IV` attribute for two segments, then a second key without one |
 
-The player writes the frames with `--capture-video-digests <file>`, an option that exists only in builds with tests.
+`lux-cli-capture`, the player that only builds with tests produce, writes the frames with
+`--capture-video-digests <file>`.
 The desktop port passes every frame that a video decoder emits to the capture before the frame reaches the output
 queue, so a frame that playback later drops as late is still recorded and the result does not depend on the load of
 the machine. Each line of the file is the presentation time in microseconds, the picture size and the SHA-256 of

@@ -33,8 +33,10 @@ Link entries also set `traverse`. Umbra targets and `penumbra::interface` are tr
 them is still caught. Abseil and `Threads::Threads` are not: they encapsulate their own platform dependencies.
 The `lux-cli` scope is `direct_only`: it checks direct links against `lux::player`, `lux::desktop_ui` and the CLI's own `lux_cli_scenario` library.
 The public targets' own links are not checked by this scope.
+The test-only `lux-cli-capture` is outside it: it records what the port presents for the conformance harnesses, so it
+links the desktop port and internal Umbra targets.
 System-link exceptions do not apply to it.
-The `denied` scopes work the other way round: the walk from every `lux::*`, `lux-cli`, `umbra::*` and `penumbra::*` target fails when it reaches `lux_theme_tool`, so the Lottie converter of ADR-0069 never reaches a player.
+The `denied` scopes work the other way round: the walk from every `lux::*`, `lux-cli`, `lux-cli-capture`, `umbra::*` and `penumbra::*` target fails when it reaches `lux_theme_tool`, so the Lottie converter of ADR-0069 never reaches a player.
 The `lux android jni` scope is also `direct_only`: the Android native library may link `umbra::c_api` and nothing else
 ([Android packaging](android-packaging.md)).
 The `links.system_links` rule recognises raw operating-system link items, including explicitly named Apple

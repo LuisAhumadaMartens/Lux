@@ -123,6 +123,10 @@ The language-switch and live-pitch conformance tests record PCM from the paced h
 each deadline from the total frames rendered. SDL's disk
 driver truncates that period to 21 ms and waits relative to each callback, which can skew a clock-rate measurement.
 
+Recording is not part of `lux-cli`, which links only the public player and desktop UI targets. Builds with tests on
+Linux and macOS also produce `lux-cli-capture` from the same sources. It adds `--capture-pcm` and
+`--capture-video-digests`, which need internal port and player interfaces.
+
 ## Linux backend
 
 The manifest adds the `sdl3` port's `alsa` feature on Linux. The stock port turns PipeWire, PulseAudio, JACK and

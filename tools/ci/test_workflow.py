@@ -448,7 +448,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("sudo apt-get install -y --no-install-recommends ffmpeg", steps[install]["run"])
         self.assertIn("brew install ffmpeg", steps[install]["run"])
         self.assertEqual(steps[configure]["run"], "cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON")
-        self.assertIn("targets=(lux-cli)", build["run"])
+        self.assertIn("targets=(lux-cli lux-cli-capture)", build["run"])
         self.assertIn("targets+=(desktop_ui_golden_test)", build["run"])
         self.assertIn('cmake --build --preset debug --target "${targets[@]}"', build["run"])
         full_build_names = {step.get("name") for step in full_build["steps"]}
