@@ -2,15 +2,18 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <iterator>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include "absl/time/time.h"
 #include "simulator.h"
 #include "umbra/abr/bandwidth_estimator.h"
 #include "umbra/abr/policy.h"
+#include "umbra/pipeline/live_latency_controller.h"
 
 namespace umbra::abr::simulation {
 namespace {
@@ -26,6 +29,9 @@ constexpr std::int64_t kBurstGapMs = 100;
 constexpr std::uint64_t kMinBurstBytes = 4096;
 constexpr std::int64_t kTargetLatencyMs = 3000;
 constexpr std::int64_t kCatchUpPercent = 3;
+constexpr std::int64_t kInitialErrorMs = 1000;
+constexpr std::int64_t kPlaybackTickMs = 50;
+constexpr std::int64_t kControllerTickMs = 250;
 
 std::int64_t ThroughputBps(const Trace& trace, std::int64_t time_ms) {
   const auto found =
@@ -139,10 +145,26 @@ Delivery Deliver(const Trace& trace, std::int64_t emission_start_ms,
   return delivery;
 }
 
-}
+struct DeliveryReplay {
+  std::int64_t ReceiveThrough(std::int64_t now_ms, std::int64_t origin_ms) {
+    while (next < units.size() && units[next].arrival_ms <= now_ms) {
+      const UnitArrival& unit = units[next++];
+      received_end_ms = unit.media_start_ms - origin_ms + unit.unit_ms;
+    }
+    return received_end_ms;
+  }
 
-LowLatencyRun RunLowLatency(const Trace& trace, LowLatencyProtocol protocol,
-                            LowLatencyEstimation estimation) {
+  LowLatencyRun run;
+  std::vector<UnitArrival> units;
+  std::size_t next = 0;
+  std::int64_t received_end_ms = 0;
+};
+
+DeliveryReplay SimulateDelivery(const Trace& trace, LowLatencyProtocol protocol,
+                                LowLatencyEstimation estimation,
+                                std::int64_t first_segment_ms,
+                                std::int64_t end_ms,
+                                std::int64_t link_free_ms) {
   const std::vector<Rendition> ladder = Ladder();
   BandwidthEstimatorConfig estimator_config;
   estimator_config.default_bandwidth_bps = 1000000;
@@ -155,14 +177,12 @@ LowLatencyRun RunLowLatency(const Trace& trace, LowLatencyProtocol protocol,
       protocol == LowLatencyProtocol::kDash ? kSegmentMs : kHlsPartMs;
   const std::int64_t unit_ms =
       protocol == LowLatencyProtocol::kDash ? kDashChunkMs : kHlsEmissionMs;
-  LowLatencyRun run;
-  run.target_latency_ms = kTargetLatencyMs;
-  Playout playout;
+  DeliveryReplay replay;
+  replay.run.target_latency_ms = kTargetLatencyMs;
   std::uint64_t current = 0;
   std::int64_t last_switch_ms = -1;
-  std::int64_t link_free_ms = origin_ms;
-  for (std::int64_t index = 0; index < kSegments; ++index) {
-    const std::int64_t start_ms = origin_ms + (index * kSegmentMs);
+  for (std::int64_t start_ms = first_segment_ms; start_ms < end_ms;
+       start_ms += kSegmentMs) {
     const BandwidthEstimate estimate = estimator->GetEstimate();
     const AbrDecision decision = policy->Decide(
         AbrSnapshot{.bandwidth_estimate_bps = estimate.bandwidth_bps,
@@ -195,9 +215,8 @@ LowLatencyRun RunLowLatency(const Trace& trace, LowLatencyProtocol protocol,
     for (std::int64_t part = 0; part < kSegmentMs; part += request_ms) {
       const Delivery delivery = Deliver(trace, start_ms + part, request_ms,
                                         unit_ms, unit_bytes, link_free_ms);
-      for (const UnitArrival& unit : delivery.units) {
-        playout.OnUnit(unit);
-      }
+      replay.units.insert(replay.units.end(), delivery.units.begin(),
+                          delivery.units.end());
       segment.bytes += delivery.bytes;
       segment.request_wall_ms += delivery.last_byte_ms - (start_ms + part);
       last_byte_ms = delivery.last_byte_ms;
@@ -215,12 +234,113 @@ LowLatencyRun RunLowLatency(const Trace& trace, LowLatencyProtocol protocol,
       }
     }
     segment.completion_lag_ms = last_byte_ms - (start_ms + kSegmentMs);
-    segment.latency_ms = playout.LatencyMs();
-    run.segments.push_back(segment);
+    replay.run.segments.push_back(segment);
   }
-  run.stall_count = playout.StallCount();
-  run.stall_ms = playout.StallMs();
-  run.max_latency_ms = playout.MaxLatencyMs();
+  return replay;
+}
+
+}
+
+LowLatencyRun RunLowLatency(const Trace& trace, LowLatencyProtocol protocol,
+                            LowLatencyEstimation estimation) {
+  const std::int64_t origin_ms = trace.points.front().time_ms;
+  DeliveryReplay replay =
+      SimulateDelivery(trace, protocol, estimation, origin_ms,
+                       origin_ms + (kSegments * kSegmentMs), origin_ms);
+  Playout playout;
+  auto unit = replay.units.begin();
+  for (LowLatencySegment& segment : replay.run.segments) {
+    const std::int64_t end_ms = origin_ms + segment.start_ms + kSegmentMs;
+    while (unit != replay.units.end() && unit->media_start_ms < end_ms) {
+      playout.OnUnit(*unit++);
+    }
+    segment.latency_ms = playout.LatencyMs();
+  }
+  replay.run.stall_count = playout.StallCount();
+  replay.run.stall_ms = playout.StallMs();
+  replay.run.max_latency_ms = playout.MaxLatencyMs();
+  return std::move(replay.run);
+}
+
+CatchUpRun ReplayCatchUp(const Trace& trace, LowLatencyProtocol protocol) {
+  const std::int64_t origin_ms = trace.points.front().time_ms;
+  const std::int64_t end_ms = trace.points.back().time_ms;
+  DeliveryReplay replay =
+      SimulateDelivery(trace, protocol, LowLatencyEstimation::kBurst, origin_ms,
+                       end_ms, origin_ms);
+  pipeline::LiveLatencyConfig config;
+  config.target_latency_ms = kTargetLatencyMs;
+  pipeline::LiveLatencyController controller(config);
+  CatchUpRun run;
+  double position_ms = 0.0;
+  double rate = 1.0;
+  double outage_stall_ms = 0.0;
+  double other_stall_ms = 0.0;
+  bool rebuffering = false;
+  bool seeking = false;
+  const std::int64_t start_ms = origin_ms + kTargetLatencyMs + kInitialErrorMs;
+  for (std::int64_t now_ms = start_ms; now_ms <= end_ms;
+       now_ms += kPlaybackTickMs) {
+    auto buffered_end_ms =
+        static_cast<double>(replay.ReceiveThrough(now_ms, origin_ms));
+    const std::int64_t source_ms = now_ms - origin_ms;
+    const auto latency_ms =
+        std::llround(static_cast<double>(source_ms) - position_ms);
+    if ((now_ms - start_ms) % kControllerTickMs == 0) {
+      run.samples.push_back(
+          {.source_ms = source_ms,
+           .latency_error_ms = latency_ms - controller.TargetLatencyMs(),
+           .stall_ms = std::llround(outage_stall_ms + other_stall_ms)});
+      if (buffered_end_ms > position_ms) {
+        const pipeline::LiveLatencyDecision decision = controller.Update(
+            {.now_ms = now_ms,
+             .latency_ms = latency_ms,
+             .buffer_ms = std::llround(buffered_end_ms - position_ms)});
+        rate = decision.rate;
+        if (decision.action == pipeline::LiveLatencyAction::kSeekToLive) {
+          const std::int64_t target_ms = source_ms - decision.seek_latency_ms;
+          const std::int64_t segment_ms = (target_ms / kSegmentMs) * kSegmentMs;
+          replay =
+              SimulateDelivery(trace, protocol, LowLatencyEstimation::kBurst,
+                               origin_ms + segment_ms, end_ms, now_ms);
+          position_ms = static_cast<double>(target_ms);
+          buffered_end_ms = position_ms;
+          controller.OnSeek();
+          seeking = true;
+          ++run.seeks;
+        }
+        run.used_catch_up_rate |= rate > 1.0;
+      }
+    }
+    if (now_ms == end_ms) {
+      break;
+    }
+    const double step_ms =
+        static_cast<double>(std::min(kPlaybackTickMs, end_ms - now_ms));
+    const double available_ms = std::max(0.0, buffered_end_ms - position_ms);
+    const double played_ms = std::min(available_ms, rate * step_ms);
+    const bool stalled = played_ms < rate * step_ms;
+    position_ms += played_ms;
+    if (played_ms > 0.0) {
+      seeking = false;
+    }
+    if (stalled) {
+      const double stalled_ms = step_ms - (played_ms / rate);
+      run.last_stall_source_ms = source_ms + static_cast<std::int64_t>(step_ms);
+      if (ThroughputBps(trace, now_ms) == 0) {
+        outage_stall_ms += stalled_ms;
+      } else {
+        other_stall_ms += stalled_ms;
+      }
+      if (!rebuffering && !seeking) {
+        controller.OnRebuffer();
+      }
+      rate = 1.0;
+    }
+    rebuffering = stalled;
+  }
+  run.outage_stall_ms = std::llround(outage_stall_ms);
+  run.other_stall_ms = std::llround(other_stall_ms);
   return run;
 }
 

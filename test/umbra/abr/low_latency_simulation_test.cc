@@ -1,8 +1,10 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <string>
+#include <string_view>
 
 #include "gtest/gtest.h"
 #include "low_latency_simulator.h"
@@ -169,6 +171,67 @@ TEST_P(LowLatencySimulationTest, TheRunIsDeterministic) {
               second.segments[index].latency_ms);
   }
   EXPECT_EQ(first.stall_ms, second.stall_ms);
+}
+
+TEST_P(LowLatencySimulationTest, ProductionCatchUpSettlesOnCommittedTraces) {
+  constexpr std::int64_t kSteadyWindowMs = 10000;
+  constexpr std::int64_t kSteadyToleranceMs = 125;
+  constexpr std::int64_t kPostSeekToleranceMs = 300;
+  constexpr std::int64_t kOutageRecoveryAllowanceMs = 3000;
+  const std::filesystem::path directory =
+      std::filesystem::path(LUX_SOURCE_DIR) / "test/umbra/abr/traces";
+  for (const std::string_view name :
+       {"step_drop", "oscillation", "ramp", "outage"}) {
+    const Trace trace = ReadTrace(directory / (std::string(name) + ".csv"));
+    const CatchUpRun run = ReplayCatchUp(trace, GetParam());
+    ASSERT_FALSE(run.samples.empty());
+    const CatchUpSample& last = run.samples.back();
+    const auto steady_begin =
+        std::ranges::lower_bound(run.samples, last.source_ms - kSteadyWindowMs,
+                                 {}, &CatchUpSample::source_ms);
+    ASSERT_NE(steady_begin, run.samples.end());
+    std::int64_t peak_error_ms = 0;
+    for (auto sample = steady_begin; sample != run.samples.end(); ++sample) {
+      peak_error_ms =
+          std::max(peak_error_ms, std::abs(sample->latency_error_ms));
+    }
+    SCOPED_TRACE(
+        ::testing::Message()
+        << name << ' '
+        << (GetParam() == LowLatencyProtocol::kDash ? "LL-DASH" : "LL-HLS")
+        << ", final window peak error " << peak_error_ms << " ms"
+        << ", outage stalls " << run.outage_stall_ms << " ms"
+        << ", other stalls " << run.other_stall_ms << " ms"
+        << ", seeks " << run.seeks);
+    EXPECT_GE(run.samples.front().latency_error_ms, 1000);
+    EXPECT_EQ(last.source_ms,
+              trace.points.back().time_ms - trace.points.front().time_ms);
+    EXPECT_EQ(last.source_ms - steady_begin->source_ms, kSteadyWindowMs);
+    EXPECT_EQ(last.stall_ms, steady_begin->stall_ms);
+    EXPECT_TRUE(run.used_catch_up_rate);
+    if (name == "outage") {
+      const auto blackout =
+          std::ranges::find(trace.points, 0, &TracePoint::throughput_bps);
+      ASSERT_NE(blackout, trace.points.end());
+      const auto link_restored = std::ranges::find_if(
+          blackout, trace.points.end(),
+          [](const TracePoint& point) { return point.throughput_bps > 0; });
+      ASSERT_NE(link_restored, trace.points.end());
+      EXPECT_LE(peak_error_ms, kPostSeekToleranceMs);
+      EXPECT_GE(run.outage_stall_ms, 15000);
+      EXPECT_LE(run.outage_stall_ms, 20000);
+      EXPECT_LE(run.other_stall_ms, kOutageRecoveryAllowanceMs);
+      EXPECT_LE(run.last_stall_source_ms, link_restored->time_ms -
+                                              trace.points.front().time_ms +
+                                              kOutageRecoveryAllowanceMs);
+      EXPECT_EQ(run.seeks, 1);
+    } else {
+      EXPECT_LE(peak_error_ms, kSteadyToleranceMs);
+      EXPECT_EQ(run.outage_stall_ms, 0);
+      EXPECT_EQ(run.other_stall_ms, 0);
+      EXPECT_EQ(run.seeks, 0);
+    }
+  }
 }
 
 INSTANTIATE_TEST_SUITE_P(

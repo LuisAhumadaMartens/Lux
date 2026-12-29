@@ -293,6 +293,17 @@ class PlaybackTest(unittest.TestCase):
         self.assertEqual((status, errors), (1, ""))
         self.assertIn("missing HTTP GET for clip.mp4", output)
 
+    def test_player_process_uses_application_scheduling_on_macos(self):
+        command = ["lux-cli", "--headless"]
+        for platform, prefix in (("darwin", ["/usr/sbin/taskpolicy", "-a", "-l", "0", "-t", "0"]),
+                                 ("linux", [])):
+            with self.subTest(platform=platform), patch.object(sys, "platform", platform), \
+                    patch.object(evidence_playback.subprocess, "run") as start:
+                start.return_value.returncode = 0
+                result = evidence_playback.run_player(command, self.workspace.directory / "player.log", 30)
+                self.assertIsNone(result)
+                self.assertEqual(start.call_args.args[0], prefix + command)
+
     def test_player_command_defaults_to_headless_software_decoding(self):
         command = evidence_playback.player_command(
             "lux-cli", "evidence.jsonl", None, (), "http://localhost/manifest")
