@@ -47,6 +47,8 @@ export interface LuxSettingValues {
   "ads.vast.max_response_bytes": number;
   "ads.vast.max_wrapper_depth": number;
   "ads.vast.request_timeout_ms": number;
+  "audio.output.latency_hint": "interactive" | "balanced" | "playback";
+  "audio.output.queue_ms": number;
   "buffer.audio_max_bytes": number;
   "buffer.back_goal_ms": number;
   "buffer.forward_goal_ms": number;

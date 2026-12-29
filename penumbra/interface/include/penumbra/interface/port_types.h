@@ -289,6 +289,20 @@ struct AudioSessionSettings {
                                    const AudioSessionSettings&) = default;
 };
 
+enum class AudioLatencyHint : uint8_t {
+  kInteractive,
+  kBalanced,
+  kPlayback,
+};
+
+struct AudioOutputSettings {
+  AudioLatencyHint latency_hint = AudioLatencyHint::kPlayback;
+  int32_t queue_ms = 200;
+
+  friend constexpr bool operator==(const AudioOutputSettings&,
+                                   const AudioOutputSettings&) = default;
+};
+
 struct TimeRange {
   MediaTime start;
   MediaTime end;
@@ -315,6 +329,7 @@ struct PlayerConfig {
   SyncSettings sync;
   DisplaySettings display;
   AudioSessionSettings audio_session;
+  AudioOutputSettings audio_output;
   std::optional<TimeDelta> enqueue_ahead;
   bool allow_preroll = false;
   bool preserves_pitch = true;

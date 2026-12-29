@@ -89,6 +89,12 @@ constexpr bool kEnqueueAheadSettingApplies = true;
 constexpr bool kEnqueueAheadSettingApplies = false;
 #endif
 
+#ifdef __EMSCRIPTEN__
+constexpr bool kAudioOutputSettingsApply = true;
+#else
+constexpr bool kAudioOutputSettingsApply = false;
+#endif
+
 class PlayerTest : public PlayerFixture {};
 
 TEST_F(PlayerTest, PostControlTaskRunsOnTheControlSequenceAfterItsDelay) {
@@ -319,6 +325,36 @@ TEST_F(PlayerTest, TheEnqueueAheadSettingAppliesAtTheNextLoad) {
   const auto next_load = penumbra::TimeDelta::FromMilliseconds(
       kEnqueueAheadSettingApplies ? 2000 : 500);
   EXPECT_EQ(Fake()->Config().enqueue_ahead, std::optional(next_load));
+}
+
+TEST_F(PlayerTest, TheAudioOutputSettingsApplyAtTheNextLoad) {
+  Create();
+  SetSrc("https://example.test/a.mp4");
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  EXPECT_EQ(Fake()->Config().audio_output.latency_hint,
+            penumbra::AudioLatencyHint::kPlayback);
+  EXPECT_EQ(Fake()->Config().audio_output.queue_ms, 200);
+
+  Do([&] {
+    ASSERT_FALSE(
+        player_->settings()
+            .Set("audio.output.latency_hint", std::string("interactive"))
+            .has_value());
+    ASSERT_FALSE(player_->settings()
+                     .Set("audio.output.queue_ms", std::int64_t{80})
+                     .has_value());
+  });
+  EXPECT_EQ(Fake()->Config().audio_output, penumbra::AudioOutputSettings{});
+
+  SetSrc("https://example.test/b.mp4");
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  EXPECT_EQ(Fake()->Config().audio_output.latency_hint,
+            kAudioOutputSettingsApply ? penumbra::AudioLatencyHint::kInteractive
+                                      : penumbra::AudioLatencyHint::kPlayback);
+  EXPECT_EQ(Fake()->Config().audio_output.queue_ms,
+            kAudioOutputSettingsApply ? 80 : 200);
 }
 
 TEST_F(PlayerTest, HdrDisplaySettingsApplyAtTheNextLoad) {

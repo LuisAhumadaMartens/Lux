@@ -37,8 +37,10 @@ function render(processor, frames) {
   return output.map((channel) => [...channel]);
 }
 
-function worklet(epoch = 1) {
-  const processor = new Processor({ processorOptions: { channelCount: 2, epoch } });
+const settings = Object.freeze({ latencyHint: "playback", queueMs: 200 });
+
+function worklet(epoch = 1, queueFrames = 200) {
+  const processor = new Processor({ processorOptions: { channelCount: 2, epoch, queueFrames } });
   processor.port.receive({ type: "resume" });
   return processor;
 }
@@ -48,6 +50,22 @@ function supply(processor, samples, epoch = 1) {
 }
 
 const tick = () => new Promise(setImmediate);
+
+test("the worklet sizes its queue and its refill mark from the queue length it is given", () => {
+  const processor = worklet(1, 80);
+  render(processor, 1);
+  assert.equal(processor.port.messages.shift().framesWanted, 80);
+  supply(processor, Array(160).fill(1));
+  render(processor, 40);
+  assert.deepEqual(processor.port.messages, []);
+  render(processor, 1);
+  assert.deepEqual(
+    processor.port.messages.map(({ framesWanted, framesQueued }) => [framesWanted, framesQueued]),
+    [[41, 39]],
+  );
+  supply(processor, Array(200).fill(1));
+  assert.deepEqual(render(processor, 81), [[...Array(80).fill(1), 0], [...Array(80).fill(1), 0]]);
+});
 
 test("the worklet refills below 100 ms and waits for a single outstanding demand", () => {
   const processor = worklet();
@@ -161,18 +179,64 @@ const demand = (epoch) => ({
   type: "demand", epoch, framesWanted: 2, framesQueued: 1, contextTime: 1.5, underrunFrames: 0,
 });
 
+test("the audio context takes the latency hint and the worklet the queue length of each open", async () => {
+  for (const [latencyHint, queueMs, sampleRate, queueFrames] of [
+    ["playback", 200, 48_000, 9600],
+    ["interactive", 80, 48_000, 3840],
+    ["balanced", 50, 44_100, 2205],
+    ["playback", 2000, 44_100, 88_200],
+  ]) {
+    const { api, contexts, nodes } = fakeBrowser();
+    const audio = new AudioOutput({ api, onState() {} });
+    assert.equal(audio.open(sampleRate, 2, 1, { latencyHint, queueMs }), true);
+    assert.deepEqual(contexts[0].options, { sampleRate, latencyHint });
+    contexts[0].load.resolve();
+    await tick();
+    assert.deepEqual(nodes[0].options.processorOptions, { channelCount: 2, epoch: 1, queueFrames });
+    audio.close();
+  }
+});
+
+test("an audio output refuses a queue length that holds no whole frame", () => {
+  for (const queueMs of [0, -200, Number.NaN, Number.POSITIVE_INFINITY, undefined]) {
+    const { api, contexts } = fakeBrowser();
+    const audio = new AudioOutput({ api, onState() {} });
+    assert.equal(audio.open(48_000, 2, 1, { latencyHint: "playback", queueMs }), false);
+    assert.deepEqual(contexts, []);
+  }
+});
+
+test("frame output names the latency hint and passes the queue length to the audio output", async () => {
+  for (const [index, latencyHint] of [[0, "interactive"], [1, "balanced"], [2, "playback"]]) {
+    const { api, contexts, nodes } = fakeBrowser();
+    const output = createFrameOutputs({
+      HEAPU8: new Uint8Array(new ArrayBuffer(128)),
+      _lux_web_audio_demand() {},
+      _lux_web_audio_state() {},
+    }, api);
+    const id = output.invoke(FrameOutputOperation.claim);
+    assert.equal(output.invoke(FrameOutputOperation.createAudio, id, 9), true);
+    assert.equal(output.openAudio(9, 48_000, 2, 1, index, 500), true);
+    assert.deepEqual(contexts[0].options, { sampleRate: 48_000, latencyHint });
+    contexts[0].load.resolve();
+    await tick();
+    assert.equal(nodes[0].options.processorOptions.queueFrames, 24_000);
+    output.invoke(FrameOutputOperation.destroyAudio, 9);
+  }
+});
+
 test("activation denies synchronously and resume starts before the worklet loads", async () => {
   const { api, contexts, nodes, userActivation } = fakeBrowser();
   const events = [];
   const audio = new AudioOutput({ api, onState: (...args) => events.push(args) });
-  assert.equal(audio.open(48_000, 2, 7), true);
+  assert.equal(audio.open(48_000, 2, 7, settings), true);
   assert.equal(audio.resume(), true);
   assert.equal(contexts[0].resumeCalls, 0);
   assert.deepEqual(events, []);
   userActivation.hasBeenActive = true;
   assert.equal(audio.resume(), false);
   assert.equal(contexts[0].resumeCalls, 1);
-  assert.equal(contexts[0].options.sampleRate, 48_000);
+  assert.deepEqual(contexts[0].options, { sampleRate: 48_000, latencyHint: "playback" });
   assert.match(contexts[0].worklet.pathname, /\/audio_output\.worklet\.mjs$/);
   audio.discard(8);
   contexts[0].start.resolve();
@@ -182,7 +246,7 @@ test("activation denies synchronously and resume starts before the worklet loads
   await tick();
   assert.deepEqual(events, [[AudioOutputState.running, ""]]);
   assert.equal(nodes[0].name, "lux-audio-output");
-  assert.deepEqual(nodes[0].options.processorOptions, { channelCount: 2, epoch: 8 });
+  assert.deepEqual(nodes[0].options.processorOptions, { channelCount: 2, epoch: 8, queueFrames: 9600 });
   assert.equal(nodes[0].destination, contexts[0].destination);
   assert.equal(audio.contextTime, 2);
   audio.resume();
@@ -198,7 +262,7 @@ test("a refused resume can retry and stale setup or resume cannot notify after r
   delete api.navigator.userActivation;
   const events = [];
   const audio = new AudioOutput({ api, onState: (state) => events.push(state) });
-  audio.open(48_000, 1, 1);
+  audio.open(48_000, 1, 1, settings);
   audio.resume();
   contexts[0].start.reject(new Error("denied"));
   await tick();
@@ -206,7 +270,7 @@ test("a refused resume can retry and stale setup or resume cannot notify after r
   contexts[0].start = deferred();
   audio.resume();
   audio.close();
-  audio.open(48_000, 1, 2);
+  audio.open(48_000, 1, 2, settings);
   audio.resume();
   contexts[0].load.resolve();
   contexts[0].start.resolve();
@@ -223,7 +287,7 @@ test("a pause during worklet startup holds the initial resume", async () => {
   const { api, contexts, nodes, userActivation } = fakeBrowser();
   userActivation.hasBeenActive = true;
   const audio = new AudioOutput({ api, onState() {} });
-  audio.open(1000, 2, 1);
+  audio.open(1000, 2, 1, settings);
   audio.resume();
   audio.pause();
   contexts[0].load.resolve();
@@ -241,7 +305,7 @@ test("worklet installation failure is reported even with a pending resume", asyn
   userActivation.hasBeenActive = true;
   const events = [];
   const audio = new AudioOutput({ api, onState: (...args) => events.push(args) });
-  audio.open(48_000, 1, 1);
+  audio.open(48_000, 1, 1, settings);
   audio.resume();
   contexts[0].load.reject(new Error("module unavailable"));
   await tick();
@@ -277,7 +341,7 @@ test("frame output copies PCM, forwards latency, and acknowledges empty demands"
   const invoke = (name, ...args) => output.invoke(FrameOutputOperation[name], ...args);
   const id = invoke("claim");
   assert.equal(invoke("createAudio", id, 9), true);
-  assert.equal(invoke("openAudio", 9, 48_000, 2, 1), true);
+  assert.equal(output.openAudio(9, 48_000, 2, 1, 2, 200), true);
   assert.equal(invoke("resumeAudio", 9), false);
   contexts[0].load.resolve();
   contexts[0].start.resolve();
@@ -316,7 +380,7 @@ test("audio demands use an output timestamp when it maps to the performance cloc
     onState() {},
     onDemand: (message) => calls.push(message),
   });
-  audio.open(48_000, 2, 1);
+  audio.open(48_000, 2, 1, settings);
   audio.resume();
   const [context] = contexts;
   context.outputLatency = 0.02;
@@ -351,7 +415,7 @@ test("pausing preserves queued PCM and resume renders the remaining tail once", 
       }
     },
   });
-  audio.open(1000, 2, 1);
+  audio.open(1000, 2, 1, settings);
   audio.resume();
   contexts[0].load.resolve();
   contexts[0].start.resolve();
@@ -392,7 +456,7 @@ test("pausing preserves queued PCM and resume renders the remaining tail once", 
   audio.close();
 });
 
-async function connectSharedAudio(t, onDemand) {
+async function connectSharedAudio(t, onDemand, queueMs = settings.queueMs) {
   const { api, contexts, nodes, userActivation } = fakeBrowser();
   api.SharedArrayBuffer = SharedArrayBuffer;
   api.crossOriginIsolated = true;
@@ -404,7 +468,7 @@ async function connectSharedAudio(t, onDemand) {
     onDemand: (request) => onDemand(audio, request),
   });
   t.after(() => audio.close());
-  assert.equal(audio.open(1000, 2, 1), true);
+  assert.equal(audio.open(1000, 2, 1, { ...settings, queueMs }), true);
   assert.equal(audio.resume(), false);
   contexts[0].load.resolve();
   contexts[0].start.resolve();
@@ -439,7 +503,7 @@ test("frame output selects shared audio only for an isolated page with a shared 
     const invoke = (name, ...args) => output.invoke(FrameOutputOperation[name], ...args);
     const id = invoke("claim");
     assert.equal(invoke("createAudio", id, 9), true);
-    assert.equal(invoke("openAudio", 9, 1000, 2, 1), true);
+    assert.equal(output.openAudio(9, 1000, 2, 1, 2, 200), true);
     try {
       contexts[0].load.resolve();
       await tick();
@@ -525,4 +589,31 @@ test("shared discard silences the old epoch and acknowledges empty demands witho
   assert.deepEqual(browserPort.messages, []);
   assert.deepEqual(demands, [[1, 1], [3, 1], [3, 2]]);
   assert.deepEqual(render(processor, 1), [[5], [6]]);
+});
+
+test("the shared ring holds half of the queue length and keeps its size across a discard", async (t) => {
+  const { audio, processor, deliverControls, deliverDemands } =
+    await connectSharedAudio(t, (output, { epoch, framesWanted }) => {
+      assert.equal(output.write(epoch, new Float32Array(2 * framesWanted).fill(1)), true);
+    }, 500);
+
+  render(processor, 1);
+  assert.equal(processor.port.messages[0].framesWanted, 250);
+  deliverDemands();
+  render(processor, 125);
+  assert.deepEqual(processor.port.messages, []);
+  render(processor, 1);
+  assert.deepEqual(
+    processor.port.messages.map(({ framesWanted, framesQueued }) => [framesWanted, framesQueued]),
+    [[126, 124]],
+  );
+
+  audio.discard(2);
+  deliverControls();
+  processor.port.messages.length = 0;
+  render(processor, 1);
+  assert.deepEqual(
+    processor.port.messages.map(({ epoch, framesWanted }) => [epoch, framesWanted]),
+    [[2, 250]],
+  );
 });

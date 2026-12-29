@@ -127,9 +127,14 @@ class CanvasDriver {
   virtual void Stop() = 0;
 };
 
+inline constexpr int32_t kMinAudioQueueMs = 50;
+inline constexpr int32_t kMaxAudioQueueMs = 2000;
+
 struct AudioOutputFormat {
   int32_t sample_rate = 0;
   int32_t channel_count = 0;
+  AudioLatencyHint latency_hint = AudioLatencyHint::kPlayback;
+  int32_t queue_ms = AudioOutputSettings{}.queue_ms;
 };
 
 struct AudioDemand {

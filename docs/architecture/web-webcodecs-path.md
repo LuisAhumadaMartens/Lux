@@ -257,9 +257,10 @@ claim returns no `FrameOutput` and the port can play only through MSE.
 ### The boundary
 
 To keep the loader small, the C++ side calls JavaScript through one trampoline with an operation number and four
-unsigned arguments (`FrameOutputOperation` covers frame registry, codec and canvas operations), and two typed calls for the operations
-that carry more data: configuring a codec (the codec string, the description bytes and the dimensions are read from
-module memory) and decoding a chunk. A `Codec` registers a numeric controller identifier and keeps the frame output
+unsigned arguments (`FrameOutputOperation` covers frame registry, codec, canvas and audio operations), and three
+typed calls for the operations that carry more data: configuring a codec (the codec string, the description bytes and
+the dimensions are read from module memory), decoding a chunk, and opening the audio output (the sample rate, the
+channel count, the demand epoch, the latency category and the queue length). A `Codec` registers a numeric controller identifier and keeps the frame output
 alive until it closes. Callbacks come back through
 one export, `lux_web_codec_event(core, event, configuration, a … h, payload)`, where the event is configured, video
 frame, audio data, dequeue, flushed or fault. The `a … h` arguments carry the event's numbers and `payload` points to
@@ -350,8 +351,17 @@ queue < low watermark ──demand{frames wanted, frames queued, context time}�
 - The cross-origin isolated threaded engine uses a `SharedArrayBuffer` for PCM. The producer publishes its write
   position after copying samples and the worklet publishes its read position after rendering them. Each render quantum
   reads directly from the ring. A low-watermark message still wakes the engine to refill the ring and report clock data.
-- The worklet keeps at most one demand outstanding. The shared ring refills below 50 ms and targets 100 ms.
-  The `MessagePort` path refills below 100 ms and targets 200 ms to allow for reply delivery.
+- The driver opens the `AudioContext` at the sample rate of the stream with the latency category of the
+  `audio.output.latency_hint` setting, `playback` by default. Both settings arrive in
+  `PlayerConfig::audio_output` and hold for the life of the player. The category changes the size of the device
+  buffer and with it the delay the browser reports; the clock reads that delay from the output timestamp, so the
+  category does not move the sound against the picture.
+- The worklet keeps at most one demand outstanding. The `audio.output.queue_ms` setting sizes its queue
+  ([ADR-0091](../adr/0091-pass-audio-output-settings-in-the-player-config-under-platform-neutral-keys.md)): the
+  `MessagePort` path targets the length of the setting and refills below half of it, to allow for reply delivery, and
+  the shared ring targets half of the setting and refills below a quarter of it. At the default of 200 the
+  `MessagePort` path refills below 100 ms and targets 200 ms, and the shared ring refills below 50 ms and targets
+  100 ms. The sink holds the length to the range of the setting, 50 to 2000.
 - The sink can return fewer frames than requested. An atomic acknowledgement or an empty message completes a demand
   even when the sink writes no frames, so the worklet can ask again on the next render quantum. It plays silence for
   missing frames and reports the total underrun frames for the current epoch with each demand. The reference player

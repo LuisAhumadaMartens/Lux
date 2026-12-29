@@ -1056,6 +1056,59 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "audio.output.latency_hint",
+    "group": "audio",
+    "kind": "enum",
+    "control": "select",
+    "default": "playback",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "interactive",
+        "description": "Ask for the lowest output latency the device offers, at the cost of more wake-ups."
+      },
+      {
+        "value": "balanced",
+        "description": "Balance output latency against power use."
+      },
+      {
+        "value": "playback",
+        "description": "Prefer uninterrupted playback and low power use over output latency."
+      }
+    ],
+    "description": "Latency category that the audio output asks the platform for. On the web it is the `latencyHint` of the `AudioContext` that plays audio on the WebCodecs path; the MediaSource path leaves audio to the media element, where the key has no effect. Lux measures the output delay it gets and keeps audio and video in step whatever the value. The default is playback.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
+    "key": "audio.output.queue_ms",
+    "group": "audio",
+    "kind": "integer",
+    "control": "slider",
+    "default": 200,
+    "minimum": 50,
+    "maximum": 2000,
+    "rangeMessage": "audio.output.queue_ms must be between 50 and 2000 ms.",
+    "unit": "ms",
+    "format": "",
+    "values": [],
+    "description": "Length of the queue of decoded audio that the output keeps ahead of the device. On the web it sizes the queue of the `AudioWorklet` on the WebCodecs path: the worklet fills the queue to this length and asks for more below half of it. A page that shares memory with the worklet (cross-origin isolated, on the threaded engine) needs no reply message for a refill and holds half of the value. A longer queue rides out a busier main thread; a shorter one makes volume and rate changes audible sooner. The default is 200.",
+    "apply": "next_load",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "buffer.audio_max_bytes",
     "group": "buffer",
     "kind": "byte_size",

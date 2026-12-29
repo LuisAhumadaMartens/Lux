@@ -87,6 +87,10 @@ by default, so a port without measured display timing needs no code beyond follo
 
 Version 45 (#2237) adds `VideoRotation` and `VideoInfo::rotation`, the quarter turn that a container asks for when it stores the picture on its side ([video rotation](#video-rotation)); the field defaults to no rotation, so a stream without one is drawn as before, and `DecodedVideoFrame::video_info` can carry the configuration of the packet that displays the picture.
 
+Version 46 (#2439, ADR-0091) adds `AudioLatencyHint`, `AudioOutputSettings` and `PlayerConfig::audio_output`, the
+latency category and queue length a port opens its audio output with ([audio output settings](#audio-output-settings));
+the structure has defaults and no setter, so a port whose output takes neither needs no code.
+
 ## Common call contract
 
 Unless a table overrides it:
@@ -536,6 +540,27 @@ and `audio.pause_on_route_loss` settings, with the values and defaults of
 first four are `next_load`, and a port ignores a change to them after creation. The URL player takes no session
 settings: AVPlayer manages its own interruptions. Ports without an audio session ignore the whole structure, and the
 default of `SetAudioSessionSettings` returns OK.
+
+## Audio output settings
+
+`AudioOutputSettings` is what Umbra resolves from the `audio.output.latency_hint` and `audio.output.queue_ms`
+settings, with the values and defaults of [Settings: audio](../reference/settings/audio.md)
+([ADR-0091](../adr/0091-pass-audio-output-settings-in-the-player-config-under-platform-neutral-keys.md)).
+`PlayerConfig::audio_output` carries it at creation. Both keys are `next_load`, so there is no call that changes the
+structure on an open player: a new value reaches the port with the player of the next load, and a recreated player
+gets the values in force.
+
+- `latency_hint` is the latency category the port asks its audio device for: `kInteractive` for the lowest latency
+  the device offers, `kBalanced`, or `kPlayback`, the default, which prefers uninterrupted playback and low power
+  use. A port never uses the hint to estimate its delay. It reports the delay it measures through
+  `AudioSink::GetOutputLatency`, so audio and video stay in step with every value.
+- `queue_ms` is the length of the queue of decoded audio the port keeps ahead of the device, 200 by default. Umbra
+  passes a value within the range of the key, 50 to 2000. A port holds a value from another caller to the range its
+  output supports instead of refusing the player.
+
+The web port opens the `AudioContext` of its WebCodecs path with the hint and sizes the queue of its `AudioWorklet`
+from the length ([Web WebCodecs path](web-webcodecs-path.md#the-demand-protocol)). Its MediaSource path, and every
+port whose output takes neither value, ignores the structure.
 
 ## Player and capabilities
 

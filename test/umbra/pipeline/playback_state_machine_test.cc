@@ -1628,6 +1628,28 @@ TEST_F(MachineTest, ThePlayerIsCreatedWithTheAudioSessionSettings) {
   EXPECT_TRUE(Fake()->AudioSessionUpdates().empty());
 }
 
+TEST_F(MachineTest, ThePlayerIsCreatedWithTheDefaultAudioOutputSettings) {
+  ToReady();
+  EXPECT_EQ(Fake()->Config().audio_output, penumbra::AudioOutputSettings{});
+  EXPECT_EQ(Fake()->Config().audio_output.latency_hint,
+            penumbra::AudioLatencyHint::kPlayback);
+  EXPECT_EQ(Fake()->Config().audio_output.queue_ms, 200);
+}
+
+TEST_F(MachineTest, ThePlayerIsCreatedWithTheAudioOutputSettings) {
+  Create();
+  Do([this] {
+    machine_->SetAudioOutputSettings(
+        {.latency_hint = penumbra::AudioLatencyHint::kInteractive,
+         .queue_ms = 80});
+  });
+  Load();
+  Open();
+  EXPECT_EQ(Fake()->Config().audio_output.latency_hint,
+            penumbra::AudioLatencyHint::kInteractive);
+  EXPECT_EQ(Fake()->Config().audio_output.queue_ms, 80);
+}
+
 TEST_F(MachineTest, ThePlayerIsCreatedWithTheEnqueueAhead) {
   Create();
   Do([this] {

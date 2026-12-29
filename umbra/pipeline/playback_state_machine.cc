@@ -896,6 +896,12 @@ void PlaybackStateMachine::SetAudioSessionSettings(
   }
 }
 
+void PlaybackStateMachine::SetAudioOutputSettings(
+    const penumbra::AudioOutputSettings& settings) {
+  assert(sequence_.CalledOnValidSequence());
+  audio_output_settings_ = settings;
+}
+
 void PlaybackStateMachine::SetEnqueueAhead(penumbra::TimeDelta enqueue_ahead) {
   assert(sequence_.CalledOnValidSequence());
   enqueue_ahead_ = enqueue_ahead;
@@ -2143,6 +2149,7 @@ absl::Status PlaybackStateMachine::CreatePort() {
   config.sync = sync_settings_;
   config.display = display_settings_;
   config.audio_session = audio_session_settings_;
+  config.audio_output = audio_output_settings_;
   config.enqueue_ahead = enqueue_ahead_;
   config.timeline = CurrentTimeline();
   config.evidence = config_.evidence;
