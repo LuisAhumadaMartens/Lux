@@ -1,7 +1,11 @@
 #include "penumbra/desktop/video/display_gamut_windows.h"
 
+#include <dxgi.h>
 #include <dxgi1_6.h>
-#include <windows.h>
+#include <minwindef.h>
+#include <windef.h>
+#include <winerror.h>
+#include <winuser.h>
 #include <wrl/client.h>
 
 #include <optional>

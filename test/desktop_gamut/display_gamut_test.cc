@@ -8,7 +8,7 @@
 
 #ifdef _WIN32
 #include <dxgi1_6.h>
-#include <windows.h>
+#include <winuser.h>
 
 #include "penumbra/desktop/video/display_gamut_windows.h"
 #endif
