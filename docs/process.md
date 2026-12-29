@@ -106,7 +106,7 @@ once at the point where it matters rather than on every pull request.
    request. The orchestrator cuts a fresh snapshot containing that fix. The `full-ci` label runs tier 2 early
    on a pull request into `staging`.
 3. **Tier 3, nightly on `main` and before every release tag.** The Windows engine build (nightly and manual runs
-   only until the Windows work in M11; it still runs on any pull request that touches the Windows pressure reader), the sanitizer suites (ASan with UBSan on Linux and
+   only until the Windows work in M11; it still runs on any pull request that touches the Windows pressure or display gamut readers), the sanitizer suites (ASan with UBSan on Linux and
    macOS, TSan on Linux), continuous fuzzing, the long timing checks (the
    ambient-fill and theme animation cadence checks, the A/V capture smoke check and the CTest tests labelled
    `realtime`, which the build matrix leaves out on pull requests), the A/V full matrix, the

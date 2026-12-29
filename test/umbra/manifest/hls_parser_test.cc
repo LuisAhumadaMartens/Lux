@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "absl/status/status.h"
+#include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
 #include "absl/time/time.h"
 #include "gtest/gtest.h"
@@ -2773,4 +2774,118 @@ TEST(HlsParserTest, ANetworkPlaylistCannotNameALocalFile) {
 }
 
 }
+
+namespace {
+
+const Track& TrickPlayTrack(const Presentation& presentation,
+                            std::size_t index) {
+  return *presentation.periods[0]->trick_play.at(index);
+}
+
+std::string IframeMaster(std::string_view iframe_attributes) {
+  return absl::StrCat(
+      "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2000000\nvideo.m3u8\n"
+      "#EXT-X-I-FRAME-STREAM-INF:",
+      iframe_attributes, "\n");
+}
+
+}
+
+TEST(HlsParserTest, IframeTracksCarryTheDeclaredVideoAttributes) {
+  const auto parsed = ParseHlsPlaylist(IframeMaster(
+      "BANDWIDTH=90000,AVERAGE-BANDWIDTH=60000,CODECS=\"hvc1.2.4.L123.B0\","
+      "RESOLUTION=1920x1080,VIDEO-RANGE=PQ,HDCP-LEVEL=TYPE-1,"
+      "PATHWAY-ID=\"cdn-a\",STABLE-VARIANT-ID=\"i1080\",URI=\"i.m3u8\""));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->periods[0]->trick_play.size(), 1U);
+  const Track& track = TrickPlayTrack(*parsed, 0);
+  EXPECT_EQ(track.id.Value(), "hls/t/90000/1920x1080//PQ/hvc1.2.4.L123.B0/0");
+  EXPECT_EQ(track.bandwidth_bps, 90'000);
+  EXPECT_EQ(track.average_bandwidth_bps, 60'000);
+  ASSERT_EQ(track.codecs.size(), 1U);
+  EXPECT_EQ(codec::FormatCodecString(track.codecs[0]), "hvc1.2.4.L123.B0");
+  const auto& format = std::get<VideoTrackFormat>(track.format);
+  EXPECT_EQ(format.width, 1920);
+  EXPECT_EQ(format.height, 1080);
+  EXPECT_EQ(format.range, VideoRange::kPq);
+  EXPECT_EQ(format.color.transfer, 16);
+  EXPECT_EQ(format.frame_rate, std::nullopt);
+  const auto& extension = std::get<HlsTrackExtension>(track.extension);
+  EXPECT_TRUE(extension.i_frames_only);
+  EXPECT_EQ(extension.hdcp_level, HdcpLevel::kType1);
+  EXPECT_EQ(extension.pathway_id, "cdn-a");
+  EXPECT_EQ(extension.stable_variant_id, "i1080");
+}
+
+TEST(HlsParserTest, IframeTracksWithOnlyBandwidthStayUsable) {
+  const auto parsed =
+      ParseHlsPlaylist(IframeMaster("BANDWIDTH=90000,URI=\"i.m3u8\""));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  const Track& track = TrickPlayTrack(*parsed, 0);
+  EXPECT_EQ(track.id.Value(), "hls/t/90000/0x0////0");
+  EXPECT_TRUE(track.codecs.empty());
+  EXPECT_EQ(track.average_bandwidth_bps, std::nullopt);
+  EXPECT_EQ(std::get<VideoTrackFormat>(track.format), VideoTrackFormat{});
+  EXPECT_TRUE(std::get<HlsTrackExtension>(track.extension).i_frames_only);
+}
+
+TEST(HlsParserTest, IframeTracksIgnoreAttributesTheTagDoesNotDefine) {
+  const auto parsed = ParseHlsPlaylist(IframeMaster(
+      "BANDWIDTH=90000,FRAME-RATE=30,AUDIO=\"aac\",SUBTITLES=\"subs\","
+      "CLOSED-CAPTIONS=\"cc\",URI=\"i.m3u8\""));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  const Track& track = TrickPlayTrack(*parsed, 0);
+  EXPECT_EQ(std::get<VideoTrackFormat>(track.format).frame_rate, std::nullopt);
+  const auto& extension = std::get<HlsTrackExtension>(track.extension);
+  EXPECT_EQ(extension.audio_group, std::nullopt);
+  EXPECT_EQ(extension.subtitle_group, std::nullopt);
+  EXPECT_EQ(extension.closed_captions_group, std::nullopt);
+}
+
+TEST(HlsParserTest, IframeTracksWithEqualAttributesGetDistinctIdentifiers) {
+  const auto parsed = ParseHlsPlaylist(IframeMaster(
+      "BANDWIDTH=90000,RESOLUTION=640x360,URI=\"a.m3u8\"\n"
+      "#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=90000,RESOLUTION=640x360,"
+      "URI=\"b.m3u8\""));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->periods[0]->trick_play.size(), 2U);
+  EXPECT_EQ(TrickPlayTrack(*parsed, 0).id.Value(), "hls/t/90000/640x360////0");
+  EXPECT_EQ(TrickPlayTrack(*parsed, 1).id.Value(), "hls/t/90000/640x360////1");
+}
+
+TEST(HlsParserTest, IframeStreamsWithUnrecognisedValuesAreSkipped) {
+  for (const std::string_view attribute :
+       {"VIDEO-RANGE=HDR", "HDCP-LEVEL=TYPE-2"}) {
+    const auto parsed = ParseHlsPlaylist(IframeMaster(absl::StrCat(
+        "BANDWIDTH=90000,URI=\"a.m3u8\",", attribute,
+        "\n#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=90000,URI=\"b.m3u8\"")));
+    ASSERT_TRUE(parsed.ok()) << attribute << ": " << parsed.status();
+    ASSERT_EQ(parsed->periods[0]->trick_play.size(), 1U) << attribute;
+    EXPECT_EQ(TrickPlayTrack(*parsed, 0).id.Value(), "hls/t/90000/0x0////0")
+        << attribute;
+  }
+}
+
+TEST(HlsParserTest, IframeAttributesAreValidatedLikeVariantAttributes) {
+  constexpr std::array<std::pair<std::string_view, std::string_view>, 6> cases =
+      {{
+          {"CODECS=avc1.64001f", "CODECS must be a quoted string"},
+          {"CODECS=\",\"", "invalid CODECS"},
+          {"RESOLUTION=1920", "invalid RESOLUTION"},
+          {"RESOLUTION=0x1080", "invalid RESOLUTION"},
+          {"AVERAGE-BANDWIDTH=0", "invalid AVERAGE-BANDWIDTH"},
+          {"SCORE=high", "invalid SCORE"},
+      }};
+  for (const auto& [attribute, message] : cases) {
+    const auto parsed = ParseHlsPlaylist(IframeMaster(
+        absl::StrCat("BANDWIDTH=90000,URI=\"i.m3u8\",", attribute)));
+    ASSERT_FALSE(parsed.ok()) << attribute;
+    EXPECT_TRUE(absl::StrContains(parsed.status().message(), message))
+        << attribute << ": " << parsed.status();
+    EXPECT_TRUE(absl::StrContains(parsed.status().message(),
+                                  "EXT-X-I-FRAME-STREAM-INF"))
+        << attribute << ": " << parsed.status();
+  }
+}
+
 }
