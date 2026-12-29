@@ -409,6 +409,61 @@ class LostDeviceTest(unittest.TestCase):
         self.assertIn("::error title=Emulator lost::", output)
 
 
+class AnimationAdb(runner.Adb):
+    def __init__(self, listing="41 main\n57 android.anim\n58 android.anim.lf\n60 android.display\n",
+                 mask="1", policy="SCHED_FIFO"):
+        super().__init__()
+        self.listing = listing
+        self.mask = mask
+        self.policy = policy
+        self.calls = []
+
+    def run(self, *arguments, timeout=None):
+        self.calls.append(arguments)
+        if arguments[:2] == ("shell", "pidof"):
+            return 0, "1497\n"
+        if arguments[0] == "shell" and arguments[1].startswith("for t in /proc/1497/task/"):
+            return 0, self.listing
+        if arguments[:3] == ("shell", "taskset", "-p") and len(arguments) == 4:
+            return 0, f"pid {arguments[3]}'s current affinity mask: {self.mask}\n"
+        if arguments[:3] == ("shell", "chrt", "-p"):
+            return 0, f"pid {arguments[3]}'s current scheduling policy: {self.policy}\n"
+        return 0, ""
+
+
+class AnimationThreadTest(unittest.TestCase):
+    def serialise(self, adb):
+        recoveries = []
+        with contextlib.redirect_stdout(io.StringIO()):
+            status = runner.serialise_animation_threads(
+                adb, lambda: recoveries.append(len(adb.calls)))
+        return status, recoveries
+
+    def test_both_animation_threads_share_one_processor_and_root_is_dropped(self):
+        adb = AnimationAdb()
+        status, recoveries = self.serialise(adb)
+        self.assertEqual(status, 0)
+        for thread in ("57", "60"):
+            self.assertIn(("shell", "taskset", "-p", "1", thread), adb.calls)
+            self.assertIn(("shell", "chrt", "-f", "-p", thread, "1"), adb.calls)
+        self.assertNotIn(("shell", "taskset", "-p", "1", "58"), adb.calls)
+        self.assertEqual(adb.calls[0], ("root",))
+        self.assertEqual(adb.calls[-1], ("unroot",))
+        self.assertEqual(recoveries, [1, len(adb.calls)])
+
+    def test_a_missing_thread_is_an_error_and_root_is_still_dropped(self):
+        adb = AnimationAdb(listing="57 android.anim\n")
+        with self.assertRaisesRegex(RuntimeError, "android.display"):
+            self.serialise(adb)
+        self.assertEqual(adb.calls[-1], ("unroot",))
+
+    def test_a_setting_that_did_not_stick_is_an_error(self):
+        for adb in (AnimationAdb(mask="f"), AnimationAdb(policy="SCHED_OTHER")):
+            with self.assertRaisesRegex(RuntimeError, "can still run alongside"):
+                self.serialise(adb)
+            self.assertEqual(adb.calls[-1], ("unroot",))
+
+
 class ArgumentTest(unittest.TestCase):
     def test_native_arguments(self):
         arguments = runner.parse_arguments(

@@ -2852,6 +2852,14 @@ function tapAudioOutput() {
   globalThis.audioDemands = [];
   globalThis.audioAnalysers = [];
   globalThis.audioTransports = [];
+  globalThis.audioContextOptions = [];
+  const AudioContextConstructor = globalThis.AudioContext;
+  globalThis.AudioContext = class extends AudioContextConstructor {
+    constructor(options) {
+      super(options);
+      globalThis.audioContextOptions.push({ ...options });
+    }
+  };
   const AudioWorkletNodeConstructor = globalThis.AudioWorkletNode;
   globalThis.AudioWorkletNode = class extends AudioWorkletNodeConstructor {
     constructor(context, name, options) {
@@ -2912,8 +2920,8 @@ function tapAudioOutput() {
   };
 }
 
-async function openWebCodecsAudio(source, mode) {
-  const opened = await openEngine(webCodecsSettings, source, tapDrawnFrames, {
+async function openWebCodecsAudio(source, mode, settings = {}) {
+  const opened = await openEngine({ ...webCodecsSettings, ...settings }, source, tapDrawnFrames, {
     preparePage: (page) => page.addInitScript(tapAudioOutput),
     mode,
   });
@@ -2994,6 +3002,7 @@ const audioQueueWhilePlaying = (page) => page.evaluate(() => {
       max: Math.max(...playing.map(({ queuedMs }) => queuedMs)),
     },
     transports: globalThis.audioTransports,
+    latencyHints: globalThis.audioContextOptions.map(({ latencyHint }) => latencyHint),
   };
 });
 
@@ -3022,6 +3031,36 @@ for (const { codec, source, mode } of audioWasmModes.flatMap((mode) => audioFixt
       assert.equal(queue.transports.length, 1, summary);
       assert.equal(queue.transports[0].shared, mode.threaded, summary);
       assert.equal(queue.transports[0].pcmMessages === 0, mode.threaded, summary);
+      assert.deepEqual(queue.latencyHints, ["playback"], summary);
+      assert.deepEqual(queue.queueTargetsMs, [200], summary);
+      assert.deepEqual([state.error, state.errors], [null, []]);
+      assert.deepEqual(failures, []);
+    } finally {
+      await context.close();
+    }
+  });
+}
+
+for (const mode of audioWasmModes) {
+  test(`the audio output settings reach the AudioContext and the worklet on the WebCodecs path${audioModeSuffix(mode)}`, {
+    skip: skipChromium,
+  }, async (t) => {
+    const { context, page, failures } = await openWebCodecsAudio("/mse/audio-opus.webm", mode, {
+      "audio.output.latency_hint": "interactive",
+      "audio.output.queue_ms": 400,
+    });
+    try {
+      await page.getByRole("button", { name: "Play", exact: true }).click();
+      await page.waitForFunction(() => globalThis.fixture.player.ended, undefined, { timeout: 30000 });
+      const state = await webCodecsState(page);
+      const queue = await audioQueueWhilePlaying(page);
+      const summary = JSON.stringify(queue);
+      t.diagnostic(summary);
+      assert.deepEqual(queue.latencyHints, ["interactive"], summary);
+      assert.deepEqual(queue.queueTargetsMs, [400], summary);
+      assert.ok(queue.demands >= 2, summary);
+      assert.equal(queue.underrunFrames, 0, summary);
+      assert.ok(Math.abs(state.time - state.duration) < 0.1, JSON.stringify(state));
       assert.deepEqual([state.error, state.errors], [null, []]);
       assert.deepEqual(failures, []);
     } finally {

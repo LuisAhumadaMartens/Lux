@@ -267,14 +267,12 @@ OptionKind Classify(std::string_view argument) {
   if (argument == "--evidence") {
     return OptionKind::kEvidence;
   }
-#ifdef LUX_CLI_CONFORMANCE
   if (argument == "--capture-pcm") {
     return OptionKind::kCapturePcm;
   }
   if (argument == "--capture-video-digests") {
     return OptionKind::kCaptureVideoDigests;
   }
-#endif
   if (argument == "--scenario") {
     return OptionKind::kScenario;
   }

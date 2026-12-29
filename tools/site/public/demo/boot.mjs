@@ -1,5 +1,9 @@
 const get = id => document.getElementById(id);
 const labels = {
+  "golden-gate-hls": ["Golden Gate · 4K HDR", "HLS"],
+  "golden-gate-dash": ["Golden Gate · 4K HDR", "DASH"],
+  "chile-hls": ["Chile · HDR", "HLS"],
+  "chile-dash": ["Chile · HDR", "DASH"],
   "apple-bipbop-fmp4": ["Bip-bop · fMP4", "HLS"],
   "apple-bipbop-ts": ["Bip-bop · MPEG-TS", "HLS"],
   "big-buck-bunny-dash": ["Big Buck Bunny", "DASH"],
