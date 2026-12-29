@@ -3542,6 +3542,7 @@ DiscontinuityPlayback PlayDiscontinuousHls(
     const std::vector<std::string>& fixtures,
     std::optional<penumbra::MediaTime> seek_to = std::nullopt) {
   std::vector<std::vector<uint8_t>> segments;
+  segments.reserve(fixtures.size());
   for (const auto& fixture : fixtures) {
     segments.push_back(ReadFixture(fixture));
   }
@@ -4155,7 +4156,7 @@ TEST(AdaptiveSourceTest, HlsPlaysAcrossATimestampBaseDiscontinuity) {
 }
 
 TEST(AdaptiveSourceTest, HlsPlaysEveryVideoFrameAcrossChangedTransportPids) {
-  demux::test::SyntheticSpec first;
+  const demux::test::SyntheticSpec first;
   demux::test::SyntheticSpec second = first;
   second.start += 3600ULL * 90000ULL;
   second.pmt_pid = 0x1100;
@@ -4175,7 +4176,7 @@ TEST(AdaptiveSourceTest, HlsPlaysEveryVideoFrameAcrossChangedTransportPids) {
 }
 
 TEST(AdaptiveSourceTest, HlsPlaysAgainAfterSeekingBackOverChangedPids) {
-  demux::test::SyntheticSpec first;
+  const demux::test::SyntheticSpec first;
   demux::test::SyntheticSpec second = first;
   second.pmt_pid = 0x1100;
   second.video_pid = first.audio_pid;
