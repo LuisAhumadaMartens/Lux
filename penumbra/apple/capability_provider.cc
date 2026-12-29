@@ -15,6 +15,7 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "penumbra/interface/decoder_types.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
 
@@ -313,6 +314,49 @@ bool WithinLimit(const HardwareLimit& limit, const ParsedCodec& parsed) {
   return parsed.level == -1 || parsed.level <= limit.max_level;
 }
 
+struct SystemDecode {
+  bool available = false;
+  bool hardware = false;
+};
+
+SystemDecode ProbeSystem(const PlatformProbe& probe, const StreamInfo& stream,
+                         const HardwareLimit& limit,
+                         const ParsedCodec& parsed) {
+  bool hardware = probe.IsHardwareDecodeSupported(parsed.codec);
+  switch (probe.ProbeDecodeSession(stream)) {
+    case DecodeSessionKind::kNone:
+      return {};
+    case DecodeSessionKind::kSoftware:
+      hardware = false;
+      break;
+    case DecodeSessionKind::kHardware:
+      hardware = true;
+      break;
+    case DecodeSessionKind::kUnknown:
+      if (!WithinLimit(limit, parsed)) {
+        return {};
+      }
+      break;
+  }
+  if (limit.hardware_only && !hardware) {
+    return {};
+  }
+  return {.available = true, .hardware = hardware};
+}
+
+std::optional<ParsedCodec> CodecOf(const StreamInfo& stream) {
+  ParsedCodec parsed{.codec = stream.codec};
+  if (!stream.codec_string.empty()) {
+    const auto from_string = ParseVideoCodecString(stream.codec_string);
+    if (!from_string.has_value() || (stream.codec != CodecId::kUnknown &&
+                                     stream.codec != from_string->codec)) {
+      return std::nullopt;
+    }
+    parsed = *from_string;
+  }
+  return parsed;
+}
+
 enum class HdrKind { kNone, kPq, kHlg, kDolbyVision, kUnknown };
 
 HdrKind ClassifyHdr(std::string_view format) {
@@ -350,8 +394,38 @@ bool HdrCodecAccepted(HdrKind kind, CodecId codec) {
 }
 
 AppleCapabilityProvider::AppleCapabilityProvider(
-    std::shared_ptr<const PlatformProbe> probe)
-    : probe_(std::move(probe)) {}
+    std::shared_ptr<const PlatformProbe> probe,
+    std::vector<CodecId> software_video_codecs)
+    : probe_(std::move(probe)),
+      software_video_codecs_(std::move(software_video_codecs)) {}
+
+bool AppleCapabilityProvider::DecodesInSoftware(CodecId codec) const {
+  return std::ranges::find(software_video_codecs_, codec) !=
+         software_video_codecs_.end();
+}
+
+VideoDecodePath AppleCapabilityProvider::SelectVideoPath(
+    const StreamInfo& stream, HardwarePreference preference) const {
+  const std::optional<ParsedCodec> parsed = CodecOf(stream);
+  if (!parsed.has_value()) {
+    return VideoDecodePath::kNone;
+  }
+  const HardwareLimit* limit = FindLimit(parsed->codec);
+  if (limit == nullptr) {
+    return VideoDecodePath::kNone;
+  }
+  const bool software =
+      DecodesInSoftware(parsed->codec) && WithinLimit(*limit, *parsed);
+  if (software && preference == HardwarePreference::kNever) {
+    return VideoDecodePath::kSoftware;
+  }
+  StreamInfo candidate = stream;
+  candidate.codec = parsed->codec;
+  if (ProbeSystem(*probe_, candidate, *limit, *parsed).available) {
+    return VideoDecodePath::kSystem;
+  }
+  return software ? VideoDecodePath::kSoftware : VideoDecodePath::kNone;
+}
 
 absl::StatusOr<DecodingCapability> AppleCapabilityProvider::QueryDecoding(
     const CapabilityRequest& request) const {
@@ -407,15 +481,11 @@ absl::StatusOr<DecodingCapability> AppleCapabilityProvider::EvaluateVideo(
     const CapabilityRequest& request) const {
   const DecodingCapability unsupported;
   const StreamInfo& stream = request.stream;
-  ParsedCodec parsed{.codec = stream.codec};
-  if (!stream.codec_string.empty()) {
-    const auto from_string = ParseVideoCodecString(stream.codec_string);
-    if (!from_string.has_value() || (stream.codec != CodecId::kUnknown &&
-                                     stream.codec != from_string->codec)) {
-      return unsupported;
-    }
-    parsed = *from_string;
+  const std::optional<ParsedCodec> codec = CodecOf(stream);
+  if (!codec.has_value()) {
+    return unsupported;
   }
+  const ParsedCodec parsed = *codec;
   const HardwareLimit* limit = FindLimit(parsed.codec);
   if (limit == nullptr) {
     return unsupported;
@@ -427,25 +497,12 @@ absl::StatusOr<DecodingCapability> AppleCapabilityProvider::EvaluateVideo(
   }
   StreamInfo candidate = stream;
   candidate.codec = parsed.codec;
-  bool hardware = probe_->IsHardwareDecodeSupported(parsed.codec);
-  switch (probe_->ProbeDecodeSession(candidate)) {
-    case DecodeSessionKind::kNone:
-      return unsupported;
-    case DecodeSessionKind::kSoftware:
-      hardware = false;
-      break;
-    case DecodeSessionKind::kHardware:
-      hardware = true;
-      break;
-    case DecodeSessionKind::kUnknown:
-      if (!WithinLimit(*limit, parsed)) {
-        return unsupported;
-      }
-      break;
-  }
-  if (limit->hardware_only && !hardware) {
+  const SystemDecode system = ProbeSystem(*probe_, candidate, *limit, parsed);
+  if (!system.available &&
+      (!DecodesInSoftware(parsed.codec) || !WithinLimit(*limit, parsed))) {
     return unsupported;
   }
+  const bool hardware = system.available && system.hardware;
   const auto* video = std::get_if<VideoInfo>(&stream.format);
   DecodingCapability capability;
   capability.supported = true;

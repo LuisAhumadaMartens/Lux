@@ -148,20 +148,8 @@ async function run(filter) {
 }
 
 const excluded = {
-  MediaSource: [
-    ["FlowControlConformance.TimelineChangesNeverDisturbDelivery", 2457],
-    ["FlowControlConformance.DisplaySettingsAreAcceptedInEveryState", 2457],
-    ["PresentationConformance.VideoWithoutDataDoesNotStarveWhileAudioPlays", 2457]
-  ],
-  WebCodecs: [
-    ["TruncationConformance.TruncationReplacesATracksMediaFromAnAccessPoint", 2458],
-    ["TruncationConformance.TruncationInsideTheGuardIsRejectedAndChangesNothing", 2458],
-    ["TruncationConformance.TruncationReportsNoStateAndLeavesTheOtherTrack", 2458],
-    ["TruncationConformance.TruncationReopensATrackWhoseEndWasNotReported", 2458],
-    ["TruncationConformance.ATruncationWithAStaleTicketDiscardsNothing", 2458],
-    ["TruncationConformance.ABadTruncationIsRejectedAndChangesNothing", 2458],
-    ["TruncationConformance.ATrackWhoseEndWasReportedCannotBeTruncated", 2458]
-  ]
+  MediaSource: [],
+  WebCodecs: []
 };
 
 function filterFor(path, exclusions) {

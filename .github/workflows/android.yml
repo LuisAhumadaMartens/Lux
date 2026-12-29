@@ -603,6 +603,10 @@ jobs:
           adb shell getprop ro.build.version.sdk
           adb shell getprop ro.product.cpu.abi
 
+      - name: Stop the Android 9 animation threads running at the same time
+        if: matrix.name == 'phone-api28'
+        run: python3 tools/android/emulator_tests.py serialise-animation-threads
+
       - name: Check the page size
         id: page-size
         env:

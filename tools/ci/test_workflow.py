@@ -448,7 +448,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("sudo apt-get install -y --no-install-recommends ffmpeg", steps[install]["run"])
         self.assertIn("brew install ffmpeg", steps[install]["run"])
         self.assertEqual(steps[configure]["run"], "cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON")
-        self.assertIn("targets=(lux-cli)", build["run"])
+        self.assertIn("targets=(lux-cli lux-cli-capture)", build["run"])
         self.assertIn("targets+=(desktop_ui_golden_test)", build["run"])
         self.assertIn('cmake --build --preset debug --target "${targets[@]}"', build["run"])
         full_build_names = {step.get("name") for step in full_build["steps"]}
@@ -764,6 +764,16 @@ class WorkflowTest(unittest.TestCase):
         steps = {step["name"]: step for step in sanitizer["steps"]}
         self.assertNotIn("Test macOS sanitizer window tests", steps)
         self.assertNotIn(" -E ", steps["Test full sanitizer suite"]["run"])
+        presets = json.loads((WORKFLOWS.parents[1] / "CMakePresets.json").read_text(encoding="utf-8"))
+        excluded = {preset["name"]: preset["filter"]["exclude"]["label"]
+                    for preset in presets["testPresets"]
+                    if preset["name"] in ("asan", "tsan")}
+        self.assertEqual(sorted(excluded), ["asan", "tsan"])
+        for label in excluded.values():
+            self.assertIsNone(re.search(label, "golden"))
+        suppressions = (WORKFLOWS.parents[1] / "test/sanitizers/tsan.supp").read_text(
+            encoding="utf-8").splitlines()
+        self.assertIn("called_from_lib:libLLVM", suppressions)
         self.assertTrue(any("verify_sanitizer_instrumentation.py" in command
                             for command in commands))
         self.assertTrue(any("sanitizer_canary" in command
@@ -924,13 +934,19 @@ class WorkflowTest(unittest.TestCase):
              'ctest --preset windows-release --output-junit '
              '"$RUNNER_TEMP/reports/junit/release.xml"'])
         pressure = next(step for step in steps
-                        if step["name"] == "Build and test the desktop pressure reader")
+                        if step["name"] == "Build and test the desktop readers")
         self.assertEqual(pressure["if"], "needs.changes.outputs.full_ci == 'false' && "
                          "needs.changes.outputs.desktop_pressure == 'true'")
-        self.assertIn("--target desktop_pressure_reader_test", pressure["run"])
+        self.assertIn("--target desktop_pressure_reader_test desktop_display_gamut_test", pressure["run"])
         self.assertIn("ctest --preset windows-debug -R", pressure["run"])
+        gamut_lint = next(step for step in steps
+                          if step["name"] == "Lint the DXGI gamut reader and tests")
+        self.assertEqual(gamut_lint["if"], "needs.changes.outputs.desktop_pressure == 'true'")
+        self.assertIn("clang-tidy -p build/windows-debug --warnings-as-errors=", gamut_lint["run"])
+        self.assertIn("penumbra/desktop/video/display_gamut_windows.cc", gamut_lint["run"])
+        self.assertIn("test/desktop_gamut/display_gamut_test.cc", gamut_lint["run"])
         linux_pressure = next(step for step in jobs["gcc-pull-request"]["steps"]
-                              if step["name"] == "Check the desktop pressure reader")
+                              if step["name"] == "Check the desktop readers")
         self.assertEqual(linux_pressure["if"], "needs.changes.outputs.desktop_pressure == 'true'")
         self.assertIn("ctest --preset debug -R", linux_pressure["run"])
         self.assertFalse(any(step.get("uses", "").startswith("actions/cache/")
@@ -1179,6 +1195,15 @@ class AppleWorkflowTest(unittest.TestCase):
                          "build/apple/package/Lux.xcframework.zip")
         self.assertNotIn("if", steps[check])
         self.assertNotIn("continue-on-error", steps[check])
+
+    def test_sample_smoke_tests_wait_for_the_fresh_simulator_to_boot(self):
+        steps = self.workflow["jobs"]["simulator"]["steps"]
+        run = next(step["run"] for step in steps if step.get("name") == "Build and test the sample app")
+        create = run.index('udid=$(xcrun simctl create "Lux sample"')
+        boot = run.index('xcrun simctl bootstatus "$udid" -b')
+        test = run.index("xcodebuild test -project antumbra/apps/apple-sample/LuxSample.xcodeproj")
+        self.assertLess(create, boot)
+        self.assertLess(boot, test)
 
     def test_labelling_a_pull_request_starts_the_workflow(self):
         self.assertCountEqual(self.workflow["on"]["pull_request"]["types"],
@@ -2330,6 +2355,21 @@ class LiveAcceptanceWorkflowTest(unittest.TestCase):
         upload = self.steps["Upload live evidence"]
         self.assertEqual(upload["if"], "always()")
         self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/live-acceptance")
+
+    def test_browser_latency_runs_beside_the_desktop_check_and_keeps_its_readings(self):
+        browser = self.workflow["jobs"]["browser"]
+        self.assertEqual(browser["if"], self.job["if"])
+        steps = {step["name"]: step for step in browser["steps"]}
+        play = steps["Hold the LL-DASH target latency in Chromium"]
+        self.assertEqual(play["env"]["LUX_TEST_LIVE_DASH"], "1")
+        self.assertIn("scripts/live-latency.browser.test.mjs", play["run"])
+        upload = steps["Upload browser latency readings"]
+        self.assertEqual(upload["if"], "always()")
+        self.assertIn(play["env"]["LUX_LIVE_LATENCY_REPORT_DIR"], upload["with"]["path"])
+        for path in ("web/**", "penumbra/web/**",
+                     "tools/site/scripts/live-latency.browser.test.mjs"):
+            self.assertIn(path, self.workflow["on"]["pull_request"]["paths"])
+
 
 
 class ScorecardWorkflowTest(unittest.TestCase):

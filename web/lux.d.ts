@@ -9,6 +9,9 @@ export type LuxPreload = 0 | 1 | 2;
 export type LuxAudioTrackKind = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 export type LuxVideoTrackKind = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 export type LuxAssCuePlacement = 0 | 1 | 2;
+export type LuxTextEmphasisStyle = 0 | 1 | 2 | 3;
+export type LuxTextEmphasisSymbol = 0 | 1 | 2;
+export type LuxTextEmphasisPosition = 0 | 1 | 2;
 
 export interface LuxTextCue {
   readonly id: bigint;
@@ -34,6 +37,11 @@ export interface LuxStyledRun {
   readonly backgroundArgb: number;
   readonly hasBackgroundColor: boolean;
   readonly color: string;
+  readonly emphasisStyle?: LuxTextEmphasisStyle;
+  readonly emphasisSymbol?: LuxTextEmphasisSymbol;
+  readonly emphasisPosition?: LuxTextEmphasisPosition;
+  readonly emphasisArgb?: number;
+  readonly hasEmphasisColor?: boolean;
 }
 
 export interface LuxStyledCue {
@@ -60,6 +68,7 @@ export interface LuxStyledCue {
   readonly assPlacement: LuxAssCuePlacement;
   readonly assScriptHeight: number;
   readonly constrainSizeToAnchor: boolean;
+  readonly shearPercent?: number;
 }
 
 export type LuxStyledRunInit = Partial<LuxStyledRun>;
@@ -246,9 +255,21 @@ export type LuxOutputPathReason =
   | "preferred"
   | "only_path_that_plays";
 
+export interface LuxDecodingProbe {
+  readonly type: "audio" | "video";
+  readonly contentType: string;
+  readonly supported: boolean;
+  readonly smooth: boolean;
+  readonly powerEfficient: boolean;
+}
+
 export interface LuxOutputCommittedDetail {
   type: "outputcommitted";
   path: LuxOutputPath;
+}
+
+export interface LuxDecodingProbesChangeDetail {
+  type: "decodingprobeschange";
 }
 
 export interface LuxPlayerCreateOptions {
@@ -393,6 +414,7 @@ export interface LuxModule {
   readonly _lux_theme_read_report?: (handle: bigint, json: number, jsonSize: number) => number;
   readonly _lux_player_take_caption_frame?: (handle: bigint, frame: number) => number;
   readonly _lux_player_read_caption_frame?: (handle: bigint, json: number, size: number) => number;
+  readonly _lux_player_read_caption_bitmap?: (handle: bigint, track: number, id: bigint, rgba: number, size: number) => number;
   readonly UTF8ToString: (pointer: number, maxBytesToRead?: number) => string;
   readonly stringToUTF8: (value: string, pointer: number, maxBytesToWrite: number) => number;
   readonly lengthBytesUTF8: (value: string) => number;
@@ -499,6 +521,7 @@ export interface LuxPlayerEventMap {
   keystatuschange: CustomEvent<LuxEventData<"keystatuschange">>;
   drmsessionupdate: CustomEvent<LuxEventData<"drmsessionupdate">>;
   outputcommitted: CustomEvent<LuxOutputCommittedDetail>;
+  decodingprobeschange: CustomEvent<LuxDecodingProbesChangeDetail>;
 }
 
 export class LuxPlayer extends EventTarget {
@@ -510,6 +533,7 @@ export class LuxPlayer extends EventTarget {
   static create(module: LuxModule, options?: LuxPlayerCreateOptions): LuxPlayer;
   get committedOutput(): LuxOutputPath | null;
   get committedOutputReason(): LuxOutputPathReason | null;
+  get decodingProbes(): readonly LuxDecodingProbe[];
   get src(): string;
   set src(source: string);
   get currentTime(): number;

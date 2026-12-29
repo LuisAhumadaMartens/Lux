@@ -43,6 +43,7 @@
 #include "umbra/manifest/presentation.h"
 #include "umbra/manifest/segment.h"
 #include "umbra/manifest/segment_index.h"
+#include "umbra/observability/log.h"
 #include "umbra/observability/trace.h"
 #include "umbra/source/cmcd.h"
 #include "umbra/source/cmsd.h"
@@ -540,7 +541,12 @@ absl::StatusOr<std::string> HlsIndexBaseUrl(
   return *std::move(validated_url);
 }
 
-absl::Status HttpStatusError(int status) {
+bool IsMediaSegment(RequestClass request_class) {
+  return request_class == RequestClass::kMedia ||
+         request_class == RequestClass::kPrefetch;
+}
+
+absl::Status HttpStatusError(int status, RequestClass request_class) {
   const std::string message = absl::StrCat("HTTP status ", status);
   if (status == 401 || status == 403) {
     return absl::PermissionDeniedError(message);
@@ -551,7 +557,8 @@ absl::Status HttpStatusError(int status) {
   if (status == 408 || status == 504) {
     return absl::DeadlineExceededError(message);
   }
-  if (status == 429 || status >= 500) {
+  if (status == 429 || status >= 500 ||
+      (status == 425 && IsMediaSegment(request_class))) {
     return absl::UnavailableError(message);
   }
   return absl::InvalidArgumentError(message);
@@ -806,6 +813,12 @@ class SegmentFetcher::Impl : public std::enable_shared_from_this<Impl> {
   std::optional<uint64_t> RestartStream(StreamKind kind,
                                         const StreamRestart& restart);
   void OnBufferChanged();
+  void SetMediaLoading(bool enabled);
+  [[nodiscard]] bool AwaitsDemand(const Item& item) const {
+    return !media_loading_ &&
+           (item.kind == ItemKind::kInit || item.kind == ItemKind::kMedia ||
+            item.held_index.has_value());
+  }
   void Retry(StreamKind kind);
   void AddScheduleHold();
   void ReleaseScheduleHold();
@@ -874,6 +887,7 @@ class SegmentFetcher::Impl : public std::enable_shared_from_this<Impl> {
   bool QueueSuccessorInit(Stream& stream);
   std::vector<Candidate> CollectCandidates() const;
   void DispatchAll();
+  void DispatchItem(StreamKind kind, Item& item, RequestClass request_class);
   absl::Status StartItem(StreamKind kind, Item& item,
                          RequestClass request_class);
   const manifest::KeyReference* KeyReferenceFor(StreamKind kind,
@@ -934,6 +948,7 @@ class SegmentFetcher::Impl : public std::enable_shared_from_this<Impl> {
   bool scheduling_ = false;
   bool dirty_ = false;
   size_t schedule_holds_ = 0;
+  bool media_loading_ = true;
   base::SequenceChecker sequence_;
 };
 
@@ -1206,6 +1221,17 @@ std::optional<uint64_t> SegmentFetcher::Impl::RestartStream(
 void SegmentFetcher::Impl::OnBufferChanged() {
   assert(sequence_.CalledOnValidSequence());
   Schedule();
+}
+
+void SegmentFetcher::Impl::SetMediaLoading(bool enabled) {
+  assert(sequence_.CalledOnValidSequence());
+  if (media_loading_ == enabled) {
+    return;
+  }
+  media_loading_ = enabled;
+  if (enabled) {
+    Schedule();
+  }
 }
 
 void SegmentFetcher::Impl::AddScheduleHold() {
@@ -2138,7 +2164,7 @@ SegmentFetcher::Impl::CollectCandidates() const {
     const LoadWindow window = deps_.policy->WindowFor(kind);
     for (size_t i = 0; i < stream.queue.size(); ++i) {
       const Item& item = stream.queue.at(i);
-      if (item.state != ItemState::kQueued ||
+      if (item.state != ItemState::kQueued || AwaitsDemand(item) ||
           (item.kind == ItemKind::kMedia && window.byte_budget == 0)) {
         continue;
       }
@@ -2177,6 +2203,9 @@ void SegmentFetcher::Impl::DispatchAll() {
       continue;
     }
     Item& item = stream.queue.at(candidate.item);
+    if (AwaitsDemand(item)) {
+      continue;
+    }
     if (item.kind != ItemKind::kKey && !item.required_key_cache_key.empty() &&
         !key_cache_.contains(item.required_key_cache_key)) {
       continue;
@@ -2197,15 +2226,26 @@ void SegmentFetcher::Impl::DispatchAll() {
         !CanStart(candidate.request_class, HostOf(item.url))) {
       continue;
     }
-    const absl::Status started = StartItem(kind, item, candidate.request_class);
-    if (!started.ok()) {
-      if (item.prefetch) {
-        item.state = ItemState::kDone;
-        dirty_ = true;
-      } else {
-        Fail(kind, started);
-      }
-    }
+    DispatchItem(kind, item, candidate.request_class);
+  }
+}
+
+void SegmentFetcher::Impl::DispatchItem(StreamKind kind, Item& item,
+                                        RequestClass request_class) {
+  if (!media_loading_ && item.combined_init_range.has_value()) {
+    item.range = item.location.byte_range;
+    item.combined_init_range.reset();
+    item.cache_key.clear();
+  }
+  const absl::Status started = StartItem(kind, item, request_class);
+  if (started.ok()) {
+    return;
+  }
+  if (item.prefetch) {
+    item.state = ItemState::kDone;
+    dirty_ = true;
+  } else {
+    Fail(kind, started);
   }
 }
 
@@ -2383,6 +2423,8 @@ absl::Status SegmentFetcher::Impl::StartItem(StreamKind kind, Item& item,
   LUX_TRACE_COUNTER(kNet, "in_flight_requests", requests_.size());
   if (item.kind == ItemKind::kKey) {
     pending_key_requests_.emplace(item.key_cache_key, id);
+    LUX_TRACE_INSTANT(kNet, "key_requested");
+    LUX_LOG(kNet, kDebug).Field("url", item.url) << "segment key requested";
   }
   item.state = ItemState::kInFlight;
   item.request_id = id;
@@ -2563,7 +2605,9 @@ void SegmentFetcher::Impl::HandleResponse(
   failure.http_status = head.status;
   if (head.status < 200 || head.status > 299) {
     failure.retry_after = ParseRetryAfter(head.headers);
-    FailRequest(id, AttachFetchFailure(HttpStatusError(head.status), failure));
+    FailRequest(
+        id, AttachFetchFailure(
+                HttpStatusError(head.status, failure.request_class), failure));
     return;
   }
   if (partial && head.status != 206) {
@@ -2864,6 +2908,11 @@ absl::Status SegmentFetcher::Impl::FinishBody(Request& request, Item& item) {
 
 void SegmentFetcher::Impl::CacheCompletedItem(const Item& item) {
   if (item.kind == ItemKind::kKey) {
+    LUX_TRACE_INSTANT(kNet, "key_received");
+    LUX_LOG(kNet, kDebug)
+            .Field("url", item.url)
+            .Field("bytes", item.bytes.size())
+        << "segment key received";
     key_cache_.insert_or_assign(item.key_cache_key,
                                 CachedKey{.bytes = item.bytes});
     while (key_cache_.size() > kMaxCachedKeys) {
@@ -3012,6 +3061,10 @@ std::optional<uint64_t> SegmentFetcher::RestartStream(
 }
 
 void SegmentFetcher::OnBufferChanged() { impl_->OnBufferChanged(); }
+
+void SegmentFetcher::SetMediaLoading(bool enabled) {
+  impl_->SetMediaLoading(enabled);
+}
 
 SegmentFetcher::Hold SegmentFetcher::HoldScheduling() {
   impl_->AddScheduleHold();

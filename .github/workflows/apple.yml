@@ -31,8 +31,11 @@ on:
       - test/conformance/manifest.yaml
       - test/conformance_driver/**
       - test/fixtures/apple_sample/**
+      - test/fixtures/apple_theme/**
+      - test/fixtures/themes/golden_state.json
       - test/penumbra_conformance/**
       - test/umbra/player_ui/caption_golden/**
+      - themes/**
       - umbra/**
       - vcpkg.json
   schedule:
@@ -235,6 +238,8 @@ jobs:
         run: python3 -m unittest discover -s tools/apple -p 'test_simulator_ci.py'
       - name: Check XCTest JUnit conversion
         run: python3 -m unittest discover -s tools/apple -p 'test_xcresult_junit.py'
+      - name: Check the TLS fixture tooling
+        run: python3 -m unittest discover -s tools/apple -p 'test_tls_fixture.py'
       - name: Check that the sample app uses only the public SDK
         run: |
           python3 tools/apple/sample_app.py check
@@ -352,6 +357,7 @@ jobs:
           python3 tools/apple/sample_app.py prepare
           udid=$(xcrun simctl create "Lux sample" "$DEVICE_TYPE" "$RUNTIME_ID")
           trap 'xcrun simctl delete "$udid" || true' EXIT
+          xcrun simctl bootstatus "$udid" -b
           xcodebuild test -project antumbra/apps/apple-sample/LuxSample.xcodeproj -scheme LuxSample \
             -destination "platform=${{ matrix.platform }},id=$udid" -parallel-testing-enabled NO \
             ARCHS=arm64 -skip-testing:LuxSampleUITests/ConformanceTests \

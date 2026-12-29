@@ -245,7 +245,7 @@ and at double speed it takes about five minutes. Enable the long conformance tes
 
 ```sh
 cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON -DLUX_CONFORMANCE_LONG_TESTS=ON
-cmake --build --preset debug --target lux-cli
+cmake --build --preset debug --target lux-cli-capture
 ctest --preset debug -R '^conformance[.]evidence[.]stamped-h264-aac-10min-mp4[.]'
 ```
 
@@ -309,7 +309,19 @@ and video timestamps to meet within 1 ms at each of at least five shared boundar
 errors, port starvation, `waiting` or `stalled` events after playback starts, and pauses of more than
 500 ms between consecutive outputs at either sink.
 
-Tests driven by `dash_playback.py` keep the evidence log (`log.jsonl`), the player output (`lux-cli.log`) and, for a live
+The same step plays the published basic stream `dashif-livesim2-testpic-2s-live` and the `SegmentTimeline` stream
+`dashif-livesim2-segtimeline-1-testpic-2s-live` for one minute each with `lux-cli-capture`, three times: with the host
+clock, and with a player clock 30 seconds ahead and 30 seconds behind (`--wall-clock-offset-ms`). The tests are named
+`conformance.dash_playback.<id>.clock-on-time`, `.clock-fast` and `.clock-slow`. [`dash_relay.py`](dash_relay.py) relays
+the stream over loopback and records the status of every request, so each run requires at least 15 requests for the
+MPD, segments of both media types and no request the publisher refused, which includes a segment asked for before
+it is published (425) or after it has left the time shift buffer (410). Both sinks must keep advancing for the whole
+minute, with no playback error, starvation, `waiting` or `stalled` after playback starts, no jump in the audio and no
+pause of more than 500 ms. `UTCTiming` requests go to the time server named by the MPD, not through the relay.
+`lux_cli_clock_offset` checks offline that the offset moves the live edge the player asks for.
+
+Tests driven by `dash_playback.py` keep the evidence log (`log.jsonl`), the player output (`lux-cli.log`), for a relayed
+run the requests (`requests.jsonl`) and, for a live
 run, the scenario in `<build>/test/conformance/evidence-runs/dash.<name>/` after playback. The next run of the same test
 replaces them. The scheduled Linux GCC job uploads that directory in its reports artefact.
 
@@ -480,7 +492,8 @@ segments. OpenSSL encrypts the same clear segments for each playlist:
 | `-sequence-iv` | One key without an `IV`, so each IV is the media sequence number of its segment |
 | `-key-rotation` | A key with an `IV` attribute for two segments, then a second key without one |
 
-The player writes the frames with `--capture-video-digests <file>`, an option that exists only in builds with tests.
+`lux-cli-capture`, the player that only builds with tests produce, writes the frames with
+`--capture-video-digests <file>`.
 The desktop port passes every frame that a video decoder emits to the capture before the frame reaches the output
 queue, so a frame that playback later drops as late is still recorded and the result does not depend on the load of
 the machine. Each line of the file is the presentation time in microseconds, the picture size and the SHA-256 of
@@ -512,11 +525,25 @@ demuxer does not read. A derivation that is wrong for every segment still fails 
 
 ```sh
 cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON
-cmake --build --preset debug --target lux-cli
+cmake --build --preset debug --target lux-cli-capture
 ctest --preset debug -R '^conformance\.desktop_playback\.hls-aes128-frame-comparison$'
 ```
 
 The scheduled playback jobs on Linux and macOS run the test with the evidence tests and require its result.
+
+## Keys in logs and traces
+
+`conformance.desktop_playback.hls-aes128-key-redaction` plays the generated AES-128 playlist over loopback in
+`lux_key_redaction_player`, a desktop player built only for this test. It runs with
+`observability.log.level=verbose` and with every log and trace category, writes the player and engine records to
+standard error and then dumps the engine's trace ring to standard output. The test requires the key to be
+fetched, the `key_requested` and `key_received` trace events and, where debug records are compiled in, the
+`segment key requested` and `segment key received` log records. It fails if either stream holds the fixture key
+as raw bytes, hexadecimal, with or without separators, or base64. It needs no network beyond loopback:
+
+```sh
+ctest --preset debug -R '^conformance\.desktop_playback\.hls-aes128-key-redaction$'
+```
 
 ## CTest labels
 
@@ -568,7 +595,7 @@ An evidence test plays a stamped clip with `lux-cli --headless --evidence`, chec
 
 ```sh
 cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON
-cmake --build --preset debug --target lux-cli
+cmake --build --preset debug --target lux-cli-capture
 ctest --preset debug -R '^conformance\.evidence\.' --output-on-failure
 ```
 

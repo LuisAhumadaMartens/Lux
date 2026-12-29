@@ -1,4 +1,4 @@
-import { AmbientFill, ambientEffectRegistration } from "./ambient_fill.mjs";
+import { AmbientFill, ambientEffectRegistration, inlineVideoGeometry } from "./ambient_fill.mjs";
 import { GLASS_STYLE, GlassSurfaces, glassRecipe } from "./glass_surface.mjs";
 import { CaptionLayer } from "./caption_layer.mjs";
 import { CaptionMirror } from "./caption_mirror.mjs";
@@ -24,7 +24,7 @@ export const FORWARDED_EVENTS = Object.freeze([
   "durationchange", "timeupdate", "play", "pause", "ratechange", "resize", "volumechange", "warning",
   "liveedgechange", "audiotrackadd", "audiotrackremove", "audiotrackschange", "videotrackadd",
   "videotrackremove", "videotrackschange", "texttrackadd", "texttrackremove", "texttrackschange",
-  "keystatuschange", "drmsessionupdate", "outputcommitted",
+  "keystatuschange", "drmsessionupdate", "outputcommitted", "decodingprobeschange",
 ]);
 
 export const PLAYBACK_RATES = Object.freeze([0.5, 0.75, 1, 1.25, 1.5, 2]);
@@ -38,6 +38,14 @@ export const DEFAULT_LABELS = Object.freeze({
   position: "Position",
   droppedFrames: "Dropped frames",
   outputPath: "Output path",
+  videoDecoding: "Video decoding",
+  audioDecoding: "Audio decoding",
+  decodingSupported: "supported",
+  decodingNotSupported: "not supported",
+  decodingSmooth: "smooth",
+  decodingNotSmooth: "not smooth",
+  decodingPowerEfficient: "power efficient",
+  decodingNotPowerEfficient: "not power efficient",
   bitrate: "Bitrate (kbit/s)",
   switches: "Rendition switches",
   display: "Display",
@@ -290,6 +298,7 @@ const STYLE = `
   background: var(--lux-video-fill, var(--lux-player-video-backdrop));
 }
 .surface {
+  container-type: size;
   position: absolute;
   inset: 0;
   z-index: var(--lux-layer-video_surface);
@@ -303,6 +312,20 @@ video, canvas, .poster {
   width: 100%;
   height: 100%;
   object-fit: contain;
+}
+video:is([data-lux-mse-rotation="90"], [data-lux-mse-rotation="270"]) {
+  inset: 50% auto auto 50%;
+  width: 100cqh;
+  height: 100cqw;
+}
+video[data-lux-mse-rotation="90"] {
+  transform: translate(-50%, -50%) matrix(0, 1, -1, 0, 0, 0);
+}
+video[data-lux-mse-rotation="180"] {
+  transform: rotate(180deg);
+}
+video[data-lux-mse-rotation="270"] {
+  transform: translate(-50%, -50%) matrix(0, -1, 1, 0, 0, 0);
 }
 .root[data-fit="cover"] :is(video, canvas, .poster) {
   object-fit: cover;
@@ -616,7 +639,7 @@ ${GLASS_STYLE}
   grid-area: 2 / 1;
   margin-block-start: var(--lux-target-minimum);
 }
-.root:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"][data-ad] :is(video, canvas, .poster, .surface) {
+.root:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"][data-ad] :is(video:where(:not([data-lux-mse-rotation])), canvas, .poster, .surface) {
   height: calc(100% - var(--lux-ad-reserved));
 }
 .ad-band {
@@ -2106,6 +2129,7 @@ export class LuxPlayerElement extends HTMLElement {
     }
     this.#captionLayer = new CaptionLayer(this.#parts.captions, {
       source, observeResize: false, occupiedRects: () => this.#captionObstacles(), reduceMotion: () => this.#reducesMotion(),
+      pictureRect: () => this.#captionPicture(),
     });
     this.#syncCaptions();
     this.#syncCaptionMirror();
@@ -2151,6 +2175,19 @@ export class LuxPlayerElement extends HTMLElement {
     const suspended = modes !== undefined && modes.pip.suspended;
     const showing = this.#connected && !suspended && this.#textTracks().some(isShowing);
     layer.setShowing(showing);
+  }
+
+  #captionPicture() {
+    const { captions, video, canvas } = this.#parts;
+    const box = { x: 0, y: 0, width: captions.clientWidth, height: captions.clientHeight };
+    const picture = video.videoWidth > 0 && video.videoHeight > 0 ? inlineVideoGeometry(video) : canvas.luxPicture;
+    const fit = this.#root.getAttribute("data-fit") ?? "contain";
+    if (!(picture?.width > 0 && picture?.height > 0) || fit === "stretch") return box;
+    const ratios = [box.width / picture.width, box.height / picture.height];
+    const scale = fit === "cover" ? Math.max(...ratios) : Math.min(...ratios);
+    const width = picture.width * scale;
+    const height = picture.height * scale;
+    return { x: (box.width - width) / 2, y: (box.height - height) / 2, width, height };
   }
 
   #captionObstacles() {
@@ -3790,6 +3827,26 @@ export class LuxPlayerElement extends HTMLElement {
     if (outputPath !== null) {
       const reason = player.committedOutputReason ?? null;
       rows.push([this.#labels.outputPath, reason === null ? outputPath : `${outputPath} (${reason})`]);
+    }
+    let probes = [];
+    try {
+      probes = [...(player?.decodingProbes ?? [])];
+    } catch {
+      probes = [];
+    }
+    for (const probe of probes) {
+      const answer = probe.supported
+        ? [
+          this.#labels.decodingSupported,
+          probe.smooth ? this.#labels.decodingSmooth : this.#labels.decodingNotSmooth,
+          probe.powerEfficient ? this.#labels.decodingPowerEfficient : this.#labels.decodingNotPowerEfficient,
+        ].join(", ")
+        : this.#labels.decodingNotSupported;
+      const several = probes.filter((other) => other.type === probe.type).length > 1;
+      rows.push([
+        probe.type === "audio" ? this.#labels.audioDecoding : this.#labels.videoDecoding,
+        several ? `${probe.contentType}: ${answer}` : answer,
+      ]);
     }
     for (const [label, extra] of Object.entries(this.#statsExtras)) {
       rows.push([label, String(extra)]);

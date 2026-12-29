@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { decodePng } from "./png-pixels.mjs";
 
 export const progressiveSource = "/progressive.mp4";
 export const hlsFmp4Source = "/mse/hls-fmp4.m3u8";
@@ -6,9 +7,10 @@ export const hlsFmp4Source = "/mse/hls-fmp4.m3u8";
 export async function loadFixture(page, settings, source, width, threading, { measurePlayback = false } = {}) {
   return page.evaluate(async ({ values, src, size, threading, measurePlayback }) => {
     const start = performance.now();
-    const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
-    const { LuxPlayer } = await import("/web/lux.mjs");
-    const { loadWasm } = await import("/web/wasm-loader.mjs");
+    const importModule = globalThis.luxImportFixtureModule ?? ((url) => import(url));
+    const { defineLuxPlayer } = await importModule("/web/lux_player_element.mjs");
+    const { LuxPlayer } = await importModule("/web/lux.mjs");
+    const { loadWasm } = await importModule("/web/wasm-loader.mjs");
     const element = document.querySelector("lux-player");
     element.setAttribute("src", new URL(src, location.href).href);
     element.style.display = "block";
@@ -22,13 +24,13 @@ export async function loadFixture(page, settings, source, width, threading, { me
       },
       settings: { threading },
       instantiate: async (url, variant) => {
-        const { default: create } = await import(url);
+        const { default: create } = await importModule(url);
         return { module: await create(), variant };
       },
     });
     const outputLogs = [];
-    const info = console.info.bind(console);
-    console.info = (...args) => {
+    const info = globalThis.console.info.bind(globalThis.console);
+    globalThis.console.info = (...args) => {
       if (typeof args[0] === "string" && args[0].startsWith("web_output_selected ")) {
         outputLogs.push(args[0]);
       }
@@ -282,7 +284,8 @@ export async function assertSourceSync(page, { videoStartsLater, audioEndsLater 
 
 export async function assertOutputPolicy(page, source, probe, context) {
   const decisions = await page.evaluate(async ({ src, metadata }) => {
-    const { CapabilitySession, SelectOutputPath } = await import("/web/output_selection.mjs");
+    const importModule = globalThis.luxImportFixtureModule ?? ((url) => import(url));
+    const { CapabilitySession, SelectOutputPath } = await importModule("/web/output_selection.mjs");
     const { element } = globalThis.fixture;
     const streams = globalThis.sourceBuffers.map(({ type: outputMimeType }) => {
       const [kind] = outputMimeType.split("/");
@@ -416,5 +419,44 @@ export async function assertMsePlayback(page, { source, height, audio, video = t
   }
   if (probe && checkPolicy) {
     await assertOutputPolicy(page, source, probe, context);
+  }
+}
+
+export const rotationCorners = [
+  [180, ["yellow", "blue", "green", "red"]],
+  [90, ["blue", "red", "yellow", "green"]],
+  [270, ["green", "yellow", "red", "blue"]],
+];
+const rotationColours = { red: [255, 0, 0], green: [0, 255, 0], blue: [0, 0, 255], yellow: [255, 255, 0] };
+
+export async function assertUprightMseFrame(page, angle, expected, screenshot) {
+  const mse = await page.evaluate(() => {
+    const { element, player } = globalThis.fixture;
+    const video = element.videoElement;
+    player.pause();
+    element.controls = false;
+    return video.currentSrc.startsWith("blob:") && video.buffered.length > 0;
+  });
+  assert.ok(mse, "the video element must be playing a MediaSource");
+  const deadline = Date.now() + 10000;
+  for (;;) {
+    const image = decodePng(await screenshot());
+    const quarterTurn = angle !== 180;
+    const pictureWidth = Math.min(image.width, image.height * (quarterTurn ? 9 / 16 : 16 / 9));
+    const edge = (image.width - pictureWidth) / 2;
+    const margin = Math.max(2, Math.round(pictureWidth * 0.05));
+    const left = Math.round(edge) + margin;
+    const right = image.width - left - 1;
+    const top = Math.round(image.height / 4);
+    const bottom = image.height - top - 1;
+    const samples = [[left, top], [right, top], [left, bottom], [right, bottom]]
+      .map(([x, y]) => image.pixel(x, y).slice(0, 3));
+    const upright = expected.every((name, index) =>
+      rotationColours[name].every((channel, i) => Math.abs(samples[index][i] - channel) < 90));
+    const barX = Math.max(0, Math.round(edge) - margin);
+    const bars = [image.pixel(barX, top), image.pixel(image.width - 1 - barX, top)];
+    const pillarboxed = bars.every((pixel) => pixel.slice(0, 3).every((channel) => channel < 50));
+    if (upright && (!quarterTurn || pillarboxed)) break;
+    assert.ok(Date.now() < deadline, JSON.stringify({ angle, expected, samples, bars }));
   }
 }

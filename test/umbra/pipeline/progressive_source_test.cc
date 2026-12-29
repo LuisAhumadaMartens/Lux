@@ -461,6 +461,46 @@ TEST_F(ProgressiveSourceTest, KeepsTheRequestsOfASeekMadeDuringADelivery) {
   EXPECT_EQ(sink->samples - before_seek, 5U);
 }
 
+TEST_F(ProgressiveSourceTest, DemuxesNothingFurtherWhileMediaLoadingIsOff) {
+  source_data_ = std::make_shared<source::test::FakeDataSource>(
+      Fixture("progressive_faststart.mp4"), true, true, runner_);
+  source_data_->SetPartialReads(true);
+  auto created = ProgressiveSource::Create(source_data_, runner_, redactor_);
+  ASSERT_TRUE(created.ok());
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+  ASSERT_TRUE(
+      runner_->PostTask([raw = source.get(), sink] { raw->Open(sink); }));
+  environment_.RunUntilIdle();
+  for (size_t read = 0; read < 5 && !sink->description.has_value(); ++read) {
+    source_data_->DeliverNextUpTo(4096);
+    environment_.RunUntilIdle();
+  }
+  ASSERT_TRUE(sink->description.has_value());
+  ASSERT_GT(source_data_->InflightCount(), 0U);
+  const size_t reads = source_data_->Log().size();
+  const size_t samples = sink->samples;
+  const uint32_t id = sink->description->streams.front().info.track_id;
+
+  ASSERT_TRUE(runner_->PostTask([raw = source.get(), id] {
+    raw->SetMediaLoading(false);
+    raw->RequestSamples(1, id, 1000);
+  }));
+  source_data_->DeliverNextUpTo(4096);
+  Run();
+  EXPECT_EQ(source_data_->Log().size(), reads);
+  EXPECT_EQ(sink->samples, samples);
+  EXPECT_EQ(sink->eos, 0U);
+
+  ASSERT_TRUE(
+      runner_->PostTask([raw = source.get()] { raw->SetMediaLoading(true); }));
+  Run();
+  EXPECT_GT(source_data_->Log().size(), reads);
+  EXPECT_GT(sink->samples, samples);
+  EXPECT_GT(sink->eos, 0U);
+  EXPECT_FALSE(sink->error.has_value());
+}
+
 demux::test::BuiltMkv IndexedWebm(bool cues_at_end = false) {
   demux::test::MkvTrackSpec video;
   video.number = 1;
@@ -1626,7 +1666,15 @@ class RecordingRequests final : public penumbra::CapabilityProvider {
     return false;
   }
 
+  void ObserveRendition(
+      std::string_view source_track_id,
+      const penumbra::CapabilityRequest& request) const override {
+    EXPECT_EQ(source_track_id, std::to_string(request.stream.track_id));
+    announced.push_back(request.stream.type());
+  }
+
   mutable std::vector<penumbra::CapabilityRequest> requests;
+  mutable std::vector<penumbra::StreamType> announced;
 };
 
 TEST_F(ProgressiveSeekResolutionTest,
@@ -1658,6 +1706,10 @@ TEST_F(ProgressiveSeekResolutionTest,
     }
     EXPECT_TRUE(video);
     EXPECT_TRUE(audio);
+    std::ranges::sort(capabilities->announced);
+    EXPECT_EQ(capabilities->announced,
+              (std::vector<penumbra::StreamType>{
+                  penumbra::StreamType::kVideo, penumbra::StreamType::kAudio}));
     ASSERT_TRUE(runner_->PostTask([raw = source.get()] { raw->Close(); }));
     Run();
   }
@@ -2124,6 +2176,14 @@ TEST_F(TransportStreamScanTest, ASeekAfterAScanStillDeliversFromTheKeyFrame) {
   EXPECT_GE(sink_->samples, samples_before_ + 1);
   EXPECT_NE(sink_->first_sample->config_change, nullptr);
   EXPECT_EQ(sink_->unstated, 0U);
+}
+
+TEST_F(TransportStreamScanTest, AScanCompletesWhileMediaLoadingIsOff) {
+  ASSERT_TRUE(runner_->PostTask([this] { source_->SetMediaLoading(false); }));
+
+  Scan(keys_[7], FastSeekSnap::kPrevious);
+
+  EXPECT_TRUE(resolved_.has_value());
 }
 
 TEST_F(TransportStreamScanTest, ASeekCancelsAScanInFlight) {

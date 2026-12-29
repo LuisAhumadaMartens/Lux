@@ -118,12 +118,12 @@ gtest_discover_tests(desktop_ui_golden_test
   TEST_PREFIX "desktop_ui_golden_test."
   TEST_FILTER "-*Window*"
   DISCOVERY_TIMEOUT 60
-  PROPERTIES LABELS golden ${_gpu_environment})
+  PROPERTIES LABELS golden TIMEOUT 300 ${_gpu_environment})
 gtest_discover_tests(desktop_ui_golden_test
   TEST_PREFIX "desktop_ui_golden_test."
   TEST_FILTER "*Window*-DashStppWindowConformance.*:VastWindowConformance.*"
   DISCOVERY_TIMEOUT 60
-  PROPERTIES LABELS golden ${_gpu_environment} RESOURCE_LOCK lux_display_link_window)
+  PROPERTIES LABELS golden TIMEOUT 300 ${_gpu_environment} RESOURCE_LOCK lux_display_link_window)
 
 if(LUX_BUILD_ADS)
   target_sources(desktop_ui_golden_test PRIVATE vast_window_test.cc)

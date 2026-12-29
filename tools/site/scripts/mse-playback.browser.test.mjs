@@ -597,6 +597,96 @@ test("subtitle files added by URL fill their tracks and unreadable ones disappea
   }
 });
 
+async function playDeniedAv1({ decoderFails }) {
+  const { server, origin } = await createFixtureServer();
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true, args: ["--autoplay-policy=no-user-gesture-required"] });
+    const page = await browser.newPage();
+    await page.addInitScript((failing) => {
+      const capabilities = navigator.mediaCapabilities;
+      const decodingInfo = capabilities.decodingInfo.bind(capabilities);
+      capabilities.decodingInfo = (configuration) => configuration.video?.contentType.includes("av01.")
+        ? Promise.resolve({ supported: false, smooth: false, powerEfficient: false })
+        : decodingInfo(configuration);
+      if (!failing) {
+        return;
+      }
+      globalThis.VideoDecoder = class extends EventTarget {
+        static isConfigSupported(config) {
+          return Promise.resolve({ supported: true, config });
+        }
+
+        decodeQueueSize = 0;
+
+        constructor({ error }) {
+          super();
+          this.error = error;
+        }
+
+        configure() {}
+
+        decode() {
+          queueMicrotask(() => this.error(new DOMException("no decoder", "EncodingError")));
+        }
+
+        flush() {
+          return new Promise(() => {});
+        }
+
+        close() {}
+      };
+    }, decoderFails);
+    await page.goto(`${origin}/`);
+    return await page.evaluate(async () => {
+      const { LuxPlayer } = await import("/lux.mjs");
+      const { default: createModule } = await import("/lux_web_bindings.mjs");
+      const module = await createModule();
+      const host = document.createElement("div");
+      const video = document.createElement("video");
+      const canvas = document.createElement("canvas");
+      video.muted = true;
+      host.attachShadow({ mode: "open" }).append(video, canvas);
+      Object.assign(host, { videoElement: video, canvasElement: canvas });
+      document.body.append(host);
+      const player = LuxPlayer.create(module, { video });
+      const errors = [];
+      player.addEventListener("error", (event) => errors.push(event.detail.error?.message ?? ""));
+      player.src = new URL("/stamped.mp4", location.href).href;
+      player.load();
+      player.play().catch(() => {});
+      const deadline = performance.now() + 15000;
+      while (errors.length === 0 && !player.ended && performance.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      const state = {
+        errors,
+        code: player.error?.code ?? null,
+        ended: player.ended,
+        outputPath: player.committedOutput,
+      };
+      player.dispose();
+      return state;
+    });
+  } finally {
+    if (browser !== undefined) {
+      await browser.close();
+    }
+    server.closeAllConnections();
+    await new Promise((resolveClose, reject) => server.close((error) => error ? reject(error) : resolveClose()));
+  }
+}
+
+test("plays AV1 with WebCodecs when decodingInfo denies the browser's MediaSource claim", { skip }, async () => {
+  const state = await playDeniedAv1({ decoderFails: false });
+  assert.deepEqual(state, { errors: [], code: null, ended: true, outputPath: "webcodecs" });
+});
+
+test("ends with an unsupported-media error when no path decodes the AV1 a browser claims", { skip }, async () => {
+  const state = await playDeniedAv1({ decoderFails: true });
+  assert.deepEqual(state, { errors: ["LUX-4001: Codec is unsupported"], code: 4, ended: false, outputPath: "webcodecs" });
+});
+
 async function rejectFixture(path) {
   const { server, origin } = await createFixtureServer();
   let browser;

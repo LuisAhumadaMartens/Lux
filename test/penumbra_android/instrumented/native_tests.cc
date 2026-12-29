@@ -349,8 +349,9 @@ Java_cat_lux_penumbra_nettests_NativeTests_fetch(JNIEnv* env, jclass,
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_cat_lux_penumbra_nettests_NativeTests_fetchTwice(JNIEnv* env, jclass,
+Java_cat_lux_penumbra_nettests_NativeTests_fetchTwice(JNIEnv* env, jclass type,
                                                       jint stack, jstring url) {
+  static_cast<void>(type);
   return android_tests::ToJava(
       env, android_tests::FetchTwice(
                static_cast<penumbra::android::HttpStackKind>(stack),
@@ -358,10 +359,9 @@ Java_cat_lux_penumbra_nettests_NativeTests_fetchTwice(JNIEnv* env, jclass,
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_cat_lux_penumbra_nettests_NativeTests_fetchWithCookie(JNIEnv* env, jclass,
-                                                           jint stack,
-                                                           jstring url,
-                                                           jstring cookie) {
+Java_cat_lux_penumbra_nettests_NativeTests_fetchWithCookie(
+    JNIEnv* env, jclass type, jint stack, jstring url, jstring cookie) {
+  static_cast<void>(type);
   return android_tests::ToJava(
       env,
       android_tests::Fetch(
