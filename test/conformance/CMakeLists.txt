@@ -49,6 +49,21 @@ if((LUX_CONFORMANCE_ASSETS OR LUX_SANITIZER STREQUAL "address")
       "$<TARGET_FILE:lux-cli>"
     LABELS conformance
     PROPERTIES TIMEOUT 195)
+
+  add_executable(lux_key_redaction_player key_redaction_player.cc)
+  target_include_directories(lux_key_redaction_player PRIVATE
+    "${PROJECT_SOURCE_DIR}"
+    "${PROJECT_SOURCE_DIR}/antumbra/apps/lux-cli/include")
+  target_link_libraries(lux_key_redaction_player PRIVATE
+    lux::player umbra::observability)
+  lux_target_options(lux_key_redaction_player)
+  lux_add_test(NAME conformance.desktop_playback.hls-aes128-key-redaction
+    COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/hls_key_redaction.py"
+      "${CMAKE_CURRENT_SOURCE_DIR}/generators/hls_fixtures.sh"
+      "$<TARGET_FILE:lux_key_redaction_player>"
+    LABELS conformance
+    PROPERTIES TIMEOUT 135)
 endif()
 
 if(LUX_CONFORMANCE_ASSETS AND LUX_FFMPEG_PATENT_DECODERS AND TARGET lux-cli
@@ -670,6 +685,9 @@ add_test(NAME conformance_evidence_playback_unittests
 add_test(NAME conformance_hls_frame_comparison_unittests
   COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_hls_frame_comparison.py")
+add_test(NAME conformance_hls_key_redaction_unittests
+  COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+    -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_hls_key_redaction.py")
 add_test(NAME conformance_live_pitch_unittests
   COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_live_pitch.py")
@@ -688,5 +706,6 @@ set_tests_properties(
   conformance_dash_playback_unittests conformance_dash_automatic_switch_unittests
   conformance_remote_quality_switch_unittests
   conformance_evidence_playback_unittests conformance_hls_frame_comparison_unittests
+  conformance_hls_key_redaction_unittests
   conformance_live_pitch_unittests conformance_tag_labels
   PROPERTIES LABELS conformance_tools)

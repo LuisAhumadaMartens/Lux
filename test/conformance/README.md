@@ -518,6 +518,20 @@ ctest --preset debug -R '^conformance\.desktop_playback\.hls-aes128-frame-compar
 
 The scheduled playback jobs on Linux and macOS run the test with the evidence tests and require its result.
 
+## Keys in logs and traces
+
+`conformance.desktop_playback.hls-aes128-key-redaction` plays the generated AES-128 playlist over loopback in
+`lux_key_redaction_player`, a desktop player built only for this test. It runs with
+`observability.log.level=verbose` and with every log and trace category, writes the player and engine records to
+standard error and then dumps the engine's trace ring to standard output. The test requires the key to be
+fetched, the `key_requested` and `key_received` trace events and, where debug records are compiled in, the
+`segment key requested` and `segment key received` log records. It fails if either stream holds the fixture key
+as raw bytes, hexadecimal, with or without separators, or base64. It needs no network beyond loopback:
+
+```sh
+ctest --preset debug -R '^conformance\.desktop_playback\.hls-aes128-key-redaction$'
+```
+
 ## CTest labels
 
 Every entry is registered as the CTest test `conformance.asset.<id>`, labelled
