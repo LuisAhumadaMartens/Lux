@@ -228,12 +228,16 @@ Two things differ from a native harness, and another port that shares its thread
   `requestAnimationFrame`, media element and codec callbacks on the one thread directly.
 
 The script also launches Chromium with autoplay allowed and clicks the page once, so that the audio context may start.
-The harness uses the browser clock and asynchronous data grants. Tests that require control of time, injected errors
-or explicit data requests skip those unavailable hooks. The WebCodecs harness uses VP9 and Opus fixtures to check
+The harness uses the browser clock and asynchronous data grants. Tests that require control of time or explicit data
+requests skip those unavailable hooks. The WebCodecs harness injects errors through the reference player's test hook
+and checks their status, payload, category, recovery hint, and seek ticket. MediaSource skips the error injection tests.
+The WebCodecs harness uses VP9 and Opus fixtures to check
 standalone decoder output and verify that each decoder produces the same output after a flush.
 
-A case that fails on a port defect is listed by name in the script's `excluded` table with the issue that tracks it.
-The script prints each exclusion, and excluded cases do not appear in the report.
+The script's `excluded` table lists each case that fails on a port defect and the issue that tracks it.
+The script prints each exclusion and records its GoogleTest name and issue URL in the report's `browser.exclusions`
+array. The report records the applied GoogleTest filter in `browser.filter`. A custom filter bypasses the default
+exclusions and produces an empty `browser.exclusions` array. The test results list the cases the filter selected.
 
 ## Proving the kit detects broken ports
 
