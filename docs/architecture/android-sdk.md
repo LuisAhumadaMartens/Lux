@@ -73,6 +73,11 @@ method is logged and cleared. A time that could not be converted is `NaN`, so `c
 `seekToContentTime` returns `false`. The identifier of a break may hold at most 256 bytes of UTF-8, and a longer one
 counts as no break.
 
+`prepareLinearAd`, `startLinearAd`, `setLinearAdPaused`, `setLinearAdBreakTime` and `endLinearAd` play ad media on
+the content's decoder and surface ([linear ad playback](linear-ad-playback.md)). They are what a provider such as
+the IMA `VideoAdPlayer` calls. `linearAd` and `preparedLinearAd` are snapshots that the provider reads when it reports
+progress; the player sends no events for an ad. A `LuxLinearAd` has a `null` duration until the media reports one.
+
 `adRestrictions` and `timedMetadata` are cold flows. Lux records these items only while at least one collector is
 active, and both flows complete when the player closes.
 

@@ -71,7 +71,8 @@ How a break is played is not a model either. A server-guided break plays *in pla
 *second pipeline*, or *natively* through a URL player such as `AVPlayer`
 ([interstitial splicing](interstitial-splice.md), [URL player](url-player.md)). A client-side break plays in the
 provider's own element or on the content's output
-([ADR-0043](../adr/0043-normalise-ads-in-one-ad-manager-with-capability-negotiating-providers.md)). The strategy
+([ADR-0043](../adr/0043-normalise-ads-in-one-ad-manager-with-capability-negotiating-providers.md),
+[linear ad playback](linear-ad-playback.md)). The strategy
 changes with the platform, and the model does not.
 
 ## Naming rules
