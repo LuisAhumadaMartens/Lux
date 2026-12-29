@@ -709,8 +709,8 @@ final class LuxUIRenderingTests: XCTestCase {
         XCTAssertTrue(model.viewModel.modes.spinner)
         let loadingLight = try renderHosted(scheme: .light, name: "loading")
         let loadingDark = try renderHosted(scheme: .dark, name: "loading")
-        XCTAssertNotEqual(loadingLight.pngData(), loadingBeforeDelayLight.pngData())
-        XCTAssertNotEqual(loadingDark.pngData(), loadingBeforeDelayDark.pngData())
+        XCTAssertNotEqual(try XCTUnwrap(loadingLight.pngData()), try XCTUnwrap(loadingBeforeDelayLight.pngData()))
+        XCTAssertNotEqual(try XCTUnwrap(loadingDark.pngData()), try XCTUnwrap(loadingBeforeDelayDark.pngData()))
         XCTAssertEqual(try edgeColumns(loadingLight), try edgeColumns(loadingBeforeDelayLight))
         XCTAssertEqual(try edgeColumns(loadingDark), try edgeColumns(loadingBeforeDelayDark))
 
