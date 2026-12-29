@@ -14,8 +14,10 @@ procedure in [ADR-0024](../adr/0024-media-clock-and-av-sync.md#sync-tolerance-an
 2. Select the Mac's built-in speakers or a wired audio output. Record the Mac model, display
    and refresh rate, audio route, iPhone model, browser or Lux revision, and playback rate.
 3. For web playback, open the [marker preset](https://lux.cat/demo/?preset=av-markers) in Safari
-   or Chromium. Open the [switch preset](https://lux.cat/demo/?preset=av-markers-switch) for a
-   separate capture of the transition at 30 seconds of media time.
+   or Chromium. For the capture of MPEG-TS transmuxing into Media Source Extensions, open
+   the [MPEG-TS marker preset](https://lux.cat/demo/?preset=av-markers-ts). Use the
+   [switch preset](https://lux.cat/demo/?preset=av-markers-switch) for a separate capture of
+   the transition at 30 seconds of media time.
 4. For desktop playback on macOS, [build the command-line player with the desktop UI](lux-cli.md#build-it).
    From the repository root, run this command after starting the phone recording.
 
@@ -103,4 +105,5 @@ python3 tools/av_sync/generate_demo.py build/av-marker-site/demo/media/av-marker
 python3 -m http.server --bind 127.0.0.1 --directory build/av-marker-site 8000
 ```
 
-Open `http://127.0.0.1:8000/demo/?preset=av-markers` to try the same marker stream.
+Open `http://127.0.0.1:8000/demo/?preset=av-markers` for the fragmented MP4 stream or
+`http://127.0.0.1:8000/demo/?preset=av-markers-ts` for the MPEG-TS stream.

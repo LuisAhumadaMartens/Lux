@@ -115,6 +115,12 @@ class SampleSink {
   [[nodiscard]] virtual std::optional<std::int64_t> EffectiveForwardGoalMs() {
     return std::nullopt;
   }
+
+  [[nodiscard]] virtual std::optional<std::uint64_t> EffectiveByteBudget(
+      penumbra::StreamType type) {
+    static_cast<void>(type);
+    return std::nullopt;
+  }
   virtual void OnOpened(SourceDescription description) = 0;
   virtual void OnOpenFailed(base::ErrorDetail detail) = 0;
   virtual void OnTracksChanged(

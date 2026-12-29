@@ -27,7 +27,7 @@ at all, so a metric cannot silently drop out of the file.
 
 | Area | Budgets | Gate |
 |---|---|---|
-| WASM module and loader size, raw and Brotli, single-threaded and threaded builds | six | `ci`, through `tools/wasm/size-report.mjs` |
+| WASM module and loader size, raw, gzip and Brotli, single-threaded and threaded builds | twelve | `ci`, through `tools/wasm/size-report.mjs` |
 | Compressed npm tarball of the web SDK, including both WASM variants | one | `ci`, in the existing web SDK pack step |
 | Compressed XCFramework release archive with all Apple slices | one | `ci`, in the Apple release dry run |
 | Uncompressed C++ install tree on Linux x64 | one | `ci`, in the Linux GCC release job |
@@ -56,7 +56,9 @@ will tighten them once a quiet baseline exists.
 
 The Wasm size command's regression test seeds growth in each module and loader for both build variants.
 It checks that files exactly at their limits pass and that growth fails the command with diagnostics for raw size
-and both compressed sizes.
+and both compressed sizes. The budget catalogue tests require one measured entry for every enforced size limit.
+The gzip baselines and raw loader baselines come from the `wasm-size-report` artefact in the
+[22 December 2026 Linux CI run](https://github.com/LuisAhumadaMartens/Lux/actions/runs/51088749357).
 
 Everything else is `pending`: the device metrics on Android, Google TV, iOS, tvOS and Windows. Each pending budget
 states what is missing.
@@ -119,6 +121,7 @@ python3 tools/perf/budgets.py check-artifact-size size-apple-xcframework build/a
 The Linux x64 GCC release job installs Lux into a fresh staging directory and sums the logical sizes of its regular
 files in bytes. It counts libraries, headers and CMake package files. The job publishes `linux-install-size.json` in
 the `reports-linux-gcc` artefact and checks it after the release tests.
+The regression test uses these same two commands on an install tree at the limit and after adding one byte.
 
 The baseline of 23,556,170 bytes comes from
 [hosted run 51327185175](https://github.com/LuisAhumadaMartens/Lux/actions/runs/51327185175). The tree grows with

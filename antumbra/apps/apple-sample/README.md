@@ -5,7 +5,8 @@ depends only on the public `LuxConsumer` and `LuxPlayerUI` products and holds no
 as [ADR-0012](../../../docs/adr/0012-repository-topology-and-packaging.md) requires. It is not a product and is not
 published to the App Store.
 
-**Package and product names may change before 1.0.0.**
+**Package and product names may change before 1.0.0.** The first package publication is at 1.0.0.
+See the [package publication policy](../../../docs/adr/0041-releases-and-package-publication.md#before-100).
 
 ## What it does
 

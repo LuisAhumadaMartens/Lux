@@ -1,5 +1,8 @@
 # Documentation
 
+**Package and product names may change before 1.0.0.** The first package publication is at 1.0.0.
+See the [package publication policy](adr/0041-releases-and-package-publication.md#before-100).
+
 | Start here | Contents |
 |------------|---|
 | [Vision](vision.md) | Why Lux exists, goals and non-goals |
