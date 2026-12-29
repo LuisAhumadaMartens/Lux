@@ -21,4 +21,21 @@ enum Catalogue {
         }
         return entries
     }
+
+    static func entries(reporting: Bool) -> [CatalogueEntry] {
+        let entries = bundled()
+        #if targetEnvironment(simulator)
+        if reporting,
+           let address = ProcessInfo.processInfo.environment["LUX_SAMPLE_CATALOGUE_FIXTURE_URL"],
+           let url = URLComponents(string: address),
+           url.scheme == "http", url.host == "127.0.0.1", url.port != nil {
+            let fixture = CatalogueEntry(
+                id: "ui-smoke-fixture", title: "Playback smoke fixture", url: address,
+                tags: [], attribution: ""
+            )
+            return [fixture] + entries
+        }
+        #endif
+        return entries
+    }
 }

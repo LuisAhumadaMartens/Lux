@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <variant>
@@ -92,8 +93,15 @@ TEST_P(ErrorReportingConformance, ErrorsCarryTheCurrentTicket) {
                     .ok());
   });
   const auto events = Receiver().Events();
-  ASSERT_FALSE(events.empty());
-  EXPECT_EQ(events.back().ticket, 2U);
+  const auto injected =
+      std::ranges::find_if(events, [](const PlayerEvent& event) {
+        const auto* error = std::get_if<PortError>(&event.detail);
+        return error != nullptr &&
+               error->status.code() == absl::StatusCode::kDataLoss &&
+               error->status.message() == "corrupt";
+      });
+  ASSERT_NE(injected, events.end());
+  EXPECT_EQ(injected->ticket, 2U);
 }
 
 }

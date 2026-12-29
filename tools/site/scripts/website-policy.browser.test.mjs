@@ -133,15 +133,28 @@ test("the playground loads its engine and checks a theme under its policy", { sk
   assert.deepEqual({ violations, errors }, { violations: [], errors: [] });
 });
 
-test("the published demo starts and lists themes in each language", { skip }, async () => {
+test("the published demo lists themes and names a shared calibration preset in each language", { skip }, async () => {
   const { context, page, violations, errors } = await watched();
   try {
-    for (const [path, label] of [["demo/", "Theme"], ["es/demo/", "Diseño"], ["ca/demo/", "Tema"]]) {
-      await page.goto(`${origin}/${path}`);
+    for (const [path, label, presetTitle] of [
+      ["demo/", "Theme", "A/V calibration markers in MPEG-TS"],
+      ["es/demo/", "Diseño", "Marcas de calibración en MPEG-TS"],
+      ["ca/demo/", "Tema", "Marques de calibratge en MPEG-TS"],
+    ]) {
+      await page.goto(`${origin}/${path}?preset=av-markers-ts`);
       const themes = page.getByRole("combobox", { name: label, exact: true });
       await themes.waitFor({ timeout: 5_000 });
       await page.locator("html[data-demo=ready]").waitFor({ timeout: 15_000 });
       assert.ok(await themes.locator("option").count() > 1, path);
+      const selected = page.locator('button[data-preset="av-markers-ts"][aria-pressed="true"]');
+      await selected.getByText("HLS", { exact: true }).waitFor();
+      assert.equal(await selected.getAttribute("title"), presetTitle);
+      if (withDemoEngine) {
+        const poster = page.locator("#poster.initial");
+        await poster.waitFor();
+        assert.equal(await poster.locator("span").textContent(), presetTitle + " · HLS");
+        assert.ok((await poster.getByRole("button").getAttribute("aria-label")).endsWith(presetTitle + " · HLS"));
+      }
     }
     assert.deepEqual({ violations, errors }, { violations: [], errors: [] });
   } finally {

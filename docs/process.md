@@ -87,16 +87,17 @@ once at the point where it matters rather than on every pull request.
 | `fix/…`, `feature/…`, `task/…` | One change for one issue | Commits | None |
 | `staging` | Integration branch for feature, fix, task and documentation work | Locally verified pull requests | None until 1.0 |
 | `promote/…` | Frozen snapshot of `staging` | Created at the commit selected for promotion | None |
-| `main` | Release quality and the default branch | Only the promotion pull request from a snapshot | `ci-ok` (tier 2) |
+| `main` | Release quality and the default branch | Only the promotion pull request from a snapshot | None until 1.0; `ci-ok` reports tier 2 |
 | `v*` tags | Releases, cut from `main` | Tags | Tier 3 before tagging |
 
 1. **Tier 1, a pull request into `staging`.** Change classification, workflow lint, the CI helper tests,
    attribution, settings, compatibility and conformance manifest checks always run. The changed paths select the
    rest: C++ formatting, the design token checks, documentation prose and the site build, the shader check, the
    parser instruction budgets, the WebAssembly build and reports, and, for native code, a Linux GCC 15 debug build
-   with the unit tests and a macOS debug build. The Apple and Android packaging workflows run for changes to their
-   own paths, without the emulator suites. A web-only change does not build native code, and a documentation-only
-   change runs only the classification, lint and documentation checks. CodeQL analyses every pull request.
+   with the unit tests and a macOS debug build. Android packaging runs for changes to its own paths, without
+   the emulator suites. Apple packaging and simulator jobs run in tier 2. A web-only change does not build native
+   code, and a documentation-only change runs only the classification, lint and documentation checks. CodeQL
+   analyses every pull request.
 2. **Tier 2, the promotion pull request from a frozen snapshot into `main`.** Every check that the `full-ci` label selects
    runs here, over the combined changes: clang-tidy and the feature policy, the Linux and macOS build matrix,
    libFuzzer smoke, the C++ API reference, the licence inventories, the remote conformance probe,
@@ -133,6 +134,9 @@ pending on `main`. It repeats their closing references so that issues close when
 branch. Omitting `--publish` prints the description. For a preview of current `staging`, omit `--head` as well.
 The orchestrator uses a merge commit to keep the verified snapshot in `main`'s ancestry.
 
+Until 1.0, the pre-release merge policy lets the orchestrator merge a promotion pull request without waiting for
+`ci-ok`. Tier 2 still runs; fix its failures forward on `staging`.
+
 **Releases.** Before tagging, run the release checks on `main`:
 
 ```sh
@@ -150,7 +154,7 @@ and the site build.
 
 While Lux is in early development, `ci-ok` can pass when a required pull request job fails at the same
 named steps as its counterpart in the most recent CI run on `main` that concluded with success or failure.
-The check logs which jobs share a failure. A new failed step, matrix job or reusable workflow job still blocks the pull request.
+The check logs which jobs share a failure. A new failed step, matrix job or reusable workflow job still fails `ci-ok`.
 Cancelled jobs and pushes to `main` stay strict. [#2336](https://github.com/LuisAhumadaMartens/Lux/issues/2336)
 tracks removal of this policy before 1.0.
 
@@ -190,16 +194,12 @@ own group, so every merge gets a completed analysis. See the [CI workflow](../.g
 The Apple packages workflow ([`apple.yml`](../.github/workflows/apple.yml)) and the dependency security scan
 ([`dependency-scan.yml`](../.github/workflows/dependency-scan.yml)) follow the same queue policy as CI and CodeQL:
 one group for each pull request that cancels superseded runs, one group for `main` that finishes the active run and
-keeps only the newest push pending, and a separate group for every scheduled or manual run. A
-pull request starts the Apple macOS jobs only when it carries `full-ci` or changes an Apple-specific path
-(`.github/workflows/apple.yml`, `tools/apple/`, `penumbra/apple/`, `antumbra/generated/apple/`,
-`antumbra/generated/*.swift`, `docs/api/swift/`, `docs/architecture/apple-packaging.md`,
-`test/api_conformance/ad_timelines/`, `test/penumbra_conformance/` or the Apple classifier and result checker
-in `tools/ci/`).
-Changes to shared engine paths (`umbra/`, `cmake/`, `penumbra/interface/`, `CMakeLists.txt`,
-`CMakePresets.json` and `vcpkg.json`) do not start them without the label, and adding `full-ci` does.
+keeps only the newest push pending, and a separate group for every scheduled or manual run.
+Pull requests into `main` and pull requests labelled `full-ci` select Apple packaging, the simulator matrix and
+the C++ probes regardless of changed paths. Ordinary pull requests into `staging` select only the Linux
+packaging gate and result check. Restore Apple simulator coverage on staging pull requests before 1.0.
 Apple packages reports `apple-ok` on each pull request head, including documentation-only changes.
-The check requires the selected jobs to pass and verifies that Actions skipped the other macOS jobs.
+The check requires success for every selected job and a skipped result for every unselected job.
 Adding `full-ci` reruns the check with the simulator matrix. Other labels leave the existing `apple-ok` check
 in place. The scheduled and manual runs and qualifying pushes to `main` select the macOS jobs.
 The dependency scan is a tier 3 workflow: it runs on its daily and weekly schedules, on manual dispatch and from the
@@ -265,7 +265,7 @@ calibrated thresholds or real-device/output results remain explicit evidence gap
 | **Check C++ formatting** | Runs the pinned `scripts/format --check` over owned sources and prints diffs on failure. |
 | **Check C++ lint and feature policy** | Builds `debug` with pinned Linux Clang, runs clang-tidy over every owned translation unit with `WarningsAsErrors: '*'`, and enforces the ADR-0013 feature policy. |
 | **Build the C++ API reference** | Installs the pinned Doxygen 1.18.0 (checksum-verified download), proves with fixtures that undocumented and stale symbols fail, builds the reference from the installed headers and the `docs/api/cpp/` sidecars with every warning fatal, and uploads the HTML as the `cpp-api-reference` artefact. See [C++ API reference](../CONTRIBUTING.md#c-api-reference). |
-| **Check compiled shaders** | When a change touches the desktop HLSL sources or their generated outputs, `tools/shaders/` or the `sdl3-shadercross` port, configures `debug` on Linux, runs `shader_outputs_match_sources` alone and uploads the `shaders-regenerated` artefact. It runs with or without `full-ci`. |
+| **Check compiled shaders** | When a change touches the desktop HLSL sources or their generated outputs, `tools/shaders/` or the `sdl3-shadercross` port, configures `debug` on Linux, compares the generated shaders with their sources and uploads the `shaders-regenerated` artefact. It also checks the vertical effect coordinates on SDL GPU with lavapipe. It runs with or without `full-ci`. |
 | **Check AI attribution** | On pull requests, fails when a commit has an assistant author or committer identity, a `Co-Authored-By` trailer naming one, or an attribution footer, or when the pull request title or description carries a footer such as "Generated with Claude Code" or a robot emoji ([`tools/ci/check_ai_attribution.py`](../tools/ci/check_ai_attribution.py)). It reads the pull request text from the event, so after editing a description add a label or push a commit to re-run it. The same job rejects an added line that spells the repository `LuisAhumadaMartens/Lux` with a lower-case `l` ([`tools/ci/check_repository_casing.py`](../tools/ci/check_repository_casing.py)); lines already on the base branch are not read. Always contributes to `ci-ok`. |
 | **Validate settings** | Runs the stdlib-only TOML validator, base-revision compatibility checks, validator unit tests and deterministic parser fuzz smoke; always contributes to `ci-ok`. See [`settings/README.md`](../settings/README.md#validation). |
 | **Validate compatibility matrix** | Validates the matrix data, tier rules and evidence for supported cells, runs generator regression tests and checks the generated documentation and release-testing input for drift. See [`tools/compatibility/`](../tools/compatibility/). |
@@ -273,9 +273,9 @@ calibrated thresholds or real-device/output results remain explicit evidence gap
 | **A/V synchronisation smoke check** | A tier 3 check: runs on pushes to `main`, nightly and on manual dispatch, never on a pull request. One Linux job tests the analyser, generates and probes one short clip per container, captures a short MP4 through the headless desktop player, enforces the measured tolerance and uploads its JSON/SVG report. The change classifier and `ci-ok` require success for relevant changes and accept a skip otherwise. |
 | **A/V synchronisation full matrix** | In `av-sync-full.yml`, runs weekly with manual dispatch available. Linux and macOS generate and probe ten-minute MP4, MPEG-TS and WebM variants at all required frame and audio rates. Each job enforces the timing tolerance on an eight-second clip and the ten-minute, 25 fps, 48 kHz variant played through the desktop capture sinks. The Linux jobs gate the workflow. The macOS jobs report only (`continue-on-error`), because the hosted virtual machine freezes the presenter for 100 to 650 ms several times in ten minutes, which the harness cannot compensate for. A physical Mac runner would restore the gate. The workflow uploads the JSON and SVG reports each cell produces. See [`test/av_sync/README.md`](../test/av_sync/README.md). |
 | **Playback evidence tests** | On scheduled and manually dispatched runs, the Linux GCC and macOS build jobs play stamped clips headlessly and check each evidence log. The jobs upload the logs and reports. See the [conformance README](../test/conformance/README.md#evidence-tests). |
-| **Apple HLS playback** | In `apple-hls.yml`, runs weekly and on manual dispatch outside `ci-ok`. One job reports availability for published HLS vectors. An independent Linux job builds the headless player, checks 7 s of playback for every variant of the advanced MPEG-TS and fragmented MP4 examples, and retains playback and rendition evidence through the end of four original masters. See [`test/conformance/README.md`](../test/conformance/README.md#apple-hls-examples). |
+| **Apple HLS playback** | In `apple-hls.yml`, runs on Linux weekly and on manual dispatch outside `ci-ok`. One job reports availability for published HLS vectors. An independent job builds the headless player, checks 7 s of playback for every variant of the advanced MPEG-TS and fragmented MP4 examples, and retains playback and rendition evidence through the end of four original masters. See [`test/conformance/README.md`](../test/conformance/README.md#apple-hls-examples). |
 | **DASH-IF validation** | In `dash-validator.yml`, runs when the DASH fixture generator or the validator image or script changes, and on manual dispatch, outside `ci-ok`. One Linux job checks the four generated DASH presentations with the pinned DASH-IF conformance software. See [`test/conformance/README.md`](../test/conformance/README.md#dash-if-validation). |
-| **Apple C++ probes** | In `apple-cxx-probe.yml`, runs weekly, on manual dispatch and for changes to the probes, `docs/cpp-features.md` or the checker (on pull requests only with the `full-ci` label): a macOS job runs `tools/cxx-probe` at the Apple deployment floors (iOS 17.0 and tvOS 17.0 compile-link, macOS 14.0 run) and fails if `std::print` or floating-point `std::format` stops passing there. It is not part of `ci-ok`. |
+| **Apple C++ probes** | In `apple-cxx-probe.yml`, runs on tier 2 pull requests, weekly, on manual dispatch and on pushes to `main` that change the probe inputs. A macOS job runs `tools/cxx-probe` at the Apple deployment floors (iOS 17.0 and tvOS 17.0 compile-link, macOS 14.0 run) and fails if `std::print` or floating-point `std::format` stops passing there. It is not part of `ci-ok`. |
 | **Probe remote conformance vectors** | Probes remote DASH vectors and every download source, then fetches and verifies the small downloads. A failed or cancelled probe fails `ci-ok` on a full run. |
 | **Linux x64 GCC 15**, **Linux x64 Clang 21**, **macOS arm64 Xcode 26.6** | Configure, build and test the `debug` and `release` presets, including the layering, C++ feature probe, installed-consumer, vcpkg manifest and fuzz corpus replay tests. The Clang job is instrumented for coverage and the `Publish coverage` job uploads its C++ and web lcov to Codecov (informational; see the [testing guide](testing.md#code-coverage)). |
 | **Linux x64 Clang 21 ASan/UBSan**, **Linux x64 Clang 21 TSan**, **macOS arm64 Xcode 26.6 ASan/UBSan** | Run the complete CTest suite under each applicable sanitizer, verify instrumentation in Lux compile commands and dependency archives, and preserve the output of deliberately failing opt-in canaries. |
@@ -412,20 +412,20 @@ actionlint
 
 ### Protection for `main` and `staging`
 
-Before applying the **Protect main** ruleset to `main`, verify on a test branch that GitHub Actions
-reports `ci-ok` for pull requests, including docs-only changes. When active on `main`, the ruleset
-requires a pull request and a passing `ci-ok` check. It blocks direct pushes, force pushes and branch
+The **Protect main** ruleset requires a pull request into `main`. It blocks direct pushes, force pushes and branch
 deletion, requires zero approvals and has an empty bypass list. It allows only merge commits, so that each
-promoted snapshot remains an ancestor of `main`.
+promoted snapshot remains an ancestor of `main`. Until 1.0 it requires no status check. Before restoring the
+`ci-ok` requirement, verify on a test branch that GitHub Actions reports `ci-ok` for pull requests, including
+docs-only changes.
 
 The **Protect staging** ruleset requires a pull request into `staging` and blocks force pushes and branch deletion,
 with every merge method allowed. Until 1.0 it requires no status check, so a pull request merges after its local
-verification while its tier 1 checks still run and report. The **Protect main** ruleset enforces tier 2 `ci-ok`
-for promotions. The pull request's base branch selects the tier for the check.
+verification while its tier 1 checks still run and report. The pull request's base branch selects the tier for
+`ci-ok`.
 
-Before adding `apple-ok` to **Protect main**, verify the check on a documentation-only pull request,
-an Umbra-only pull request, and an Apple pull request with a deliberately failing XCTest. After `apple-ok`
-passes on the Umbra-only head, add `full-ci` and verify that the earlier success cannot satisfy the gate
+Before adding `apple-ok` to **Protect main**, verify the check on an ordinary staging pull request,
+a promotion pull request, and a `full-ci` pull request with a deliberately failing XCTest. After `apple-ok`
+passes on the ordinary staging head, add `full-ci` and verify that the earlier success cannot satisfy the gate
 while the simulator jobs are pending. Add an unrelated label to the failing pull request and confirm that
 its `apple-ok` check still shows the failure. Add an unrelated label to a passing pull request without
 changing its head and confirm that the passing `apple-ok` check still satisfies the ruleset.

@@ -463,7 +463,7 @@ the browser cannot honour falls back to `auto`.
 | Mode (`fullscreenMode`) | Used when | How |
 |-------------------------|-----------|-----|
 | `element` | `auto` and the document enables the matching standard or prefixed element method; `element` | `requestFullscreen()` on the `<lux-player>` element, so the controls, captions and ad container stay in the fullscreen subtree |
-| `pseudo` | With a dialog and no element fullscreen, `auto` uses this mode on phones for canvas output, unavailable native entry, or ads that need page controls. Other devices use it when the video exposes native fullscreen. The explicit preference is `pseudo`. | The player frame, a `<dialog>` that wraps the player root, opens with `showModal()` and so enters the top layer. The video element is not moved, so playback is not interrupted |
+| `pseudo` | With a dialog and no element fullscreen, `auto` uses this mode on phones for canvas output, unavailable native entry, or ads that need page controls. Other devices use it when the video exposes native fullscreen. The explicit preference is `pseudo`. | The frame displays the player through a slot in a native `<dialog>`. Calling `showModal()` brings the dialog into the top layer. |
 | `native-video` | Visible video on a phone without element fullscreen, or `native_video`, outside a client-side break | `webkitEnterFullscreen()` on the video. The page's own controls and captions are not visible in this mode |
 | `null` | No mode is possible, as on a TV browser with no fullscreen | The fullscreen control is hidden and `requestFullscreen()` rejects with `NotSupportedError` |
 
@@ -473,7 +473,7 @@ bubbles from the element in every mode, including `pseudo` and `native-video`.
 The element reports whether `fullscreenMode` is available through `reportPresentationAvailable("FULLSCREEN", available)`.
 The shared UI uses the report to exclude an unavailable fullscreen control from the controls and focus order.
 
-Pseudo-fullscreen sizes the frame to `100dvh`, falling back to `100svh` or `100vh`, and pads it with
+Pseudo-fullscreen sizes the dialog to `100dvh`, falling back to `100svh` or `100vh`, and pads it with
 `env(safe-area-inset-*)`. The host page needs `viewport-fit=cover` in its viewport meta tag for the insets to be
 non-zero, and the demo sets it. The player locks scrolling on the document element and restores the previous
 `overflow` and `overscroll-behavior` on both axes, including inline declaration priorities. Closing the dialog
@@ -529,7 +529,7 @@ Conflicts and how they are handled:
 
 After every fullscreen transition the element raises one `presentationresize` event on the element, two animation
 frames after the change so the layout is final. Its `detail` has `presentation`, `fullscreenMode`, `width` and
-`height`, measured on the fullscreen surface (the frame in pseudo-fullscreen, the element otherwise). The IMA
+`height`, measured on the fullscreen surface (the dialog in pseudo-fullscreen, the element otherwise). The IMA
 session subscribes to it to call `adsManager.resize` with the matching view mode. A newer transition supersedes a pending event.
 
 ### Ad geometry
@@ -646,13 +646,12 @@ follows the page's own motion context, so a page that wants motion under a reduc
 `data-lux-motion="full"` on `:root`. The element reads the setting each time the machine's modes change, which
 includes every time the controls show or hide.
 
-The player frame is a `<dialog>` in every mode, so that pseudo-fullscreen can open it without moving the video. While
-the player is inline the frame carries `role="presentation"`, so assistive technology does not report the page's
-player as a dialog. In pseudo-fullscreen it is a modal dialog named by the player root, whose label comes from the
-shared catalogue, and both the name and `aria-modal` are removed on exit. ARIA in HTML does not list `presentation`
-among the roles a `<dialog>` may take, so axe reports `aria-allowed-role`, a best-practice finding of minor impact.
-The audit accepts that rule on that element alone: without the role the inline player would be announced as an unnamed
-dialog, and replacing the `<dialog>` would give up the browser's modality in pseudo-fullscreen.
+The player frame is a `<div>`. Its shadow root has a default slot for inline playback and a native `<dialog>`
+with a named slot for pseudo-fullscreen. Entering pseudo-fullscreen assigns the player root to the named slot and
+opens the dialog. Assistive technology then announces a dialog named with the localised player label from the
+shared catalogue. Closing the dialog returns the player root to the default slot. The root and its video keep
+their DOM parents through both transitions, so playback can continue. The `frame` CSS part styles the inline
+frame or the open dialog, whichever is visible.
 
 ## Interface strings
 
@@ -707,11 +706,13 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   glass dock blurs the picture and turns solid for high contrast, reduced transparency and protected media. It
   checks that controls fit at desktop, phone and TV sizes and that the centre controls move as the player resizes.
   It also switches an idle player between every ordered pair of official themes, compares each result with a newly
-  loaded player, and times a switch of 400 properties with 200 elements. The element replaces the adopted token rule
-  in one write when the values fit its restricted declaration syntax. Values such as quoted font families use the
-  individual CSS property setters. A strict content security policy case checks that each update clears old
-  properties and prevents a token value from adding CSS declarations. The limit is 8 ms on a shared runner, and
-  `LUX_THEME_SWITCH_STRICT=1` applies the budget of 1 ms on a reference machine. For bundled fonts it
+  loaded player, and times a switch of 400 properties with 200 elements. Each player retains two parsed token
+  style sheets for recent palettes whose values fit the restricted declaration syntax and which use no bundled
+  fonts. Returning to those declarations reuses the style sheet, including when a new UI frame carries the values.
+  Values such as quoted font families use individual CSS property setters. A strict content security policy case
+  checks style sheet reuse and eviction, removal of old properties, and isolation of token values.
+  The limit is 8 ms on a shared runner, and `LUX_THEME_SWITCH_STRICT=1` applies the 1 ms reference-machine budget.
+  For bundled fonts the test
   replaces the `theme_fonts` section with a real font and checks, under `default-src 'none'`, that Chromium draws
   the time with it. It changes a later family of the page font, which leaves the probe's size alone, and moves the
   element into an inline frame's document and back.
@@ -724,9 +725,9 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   class on desktop, phones 360 and 412 CSS pixels wide, and TV. It loads a stream with two audio and two subtitle
   tracks using the real `wasm-release` module. In the dark and light schemes it runs axe on the main controls, the
   settings menu and its submenus, statistics, pseudo-fullscreen and the return to inline, a load error, live HLS,
-  and the ad countdown and skippable states. It accepts one finding, `aria-allowed-role` on the inline frame, as
-  [Accessibility](#accessibility) explains. Every control and settings entry has a name, is at least `target.minimum`
-  wide and high for the density, stays inside the player and is not covered. `Tab` reaches every enabled control and
+  and the ad countdown and skippable states. Every axe violation fails the audit. Every control and settings
+  entry has a name, is at least `target.minimum` wide and high for the density, stays inside the player and is
+  not covered. `Tab` reaches every enabled control and
   shows a focus outline, and on TV the arrow keys reach every control in the standard playback state. The audit
   also checks the hit target and accessible name of the live badge and the enabled Skip ad button.
 - `web/theme_fonts.test.mjs` (CTest `web_theme_fonts_test`) covers the registration, release and rejection of bundled
