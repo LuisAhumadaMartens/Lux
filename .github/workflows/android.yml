@@ -22,6 +22,8 @@ on:
       - penumbra/protocol/**
       - penumbra/reference_player/**
       - test/android/**
+      - test/conformance/manifest.yaml
+      - test/conformance/generators/frame_numbered.sh
       - test/penumbra_android/**
       - test/penumbra_android_capability/**
       - test/penumbra_android_audio/**
@@ -35,6 +37,9 @@ on:
       - test/umbra/ui/golden/**
       - test/umbra_base_smoke_test.cc
       - tools/android/**
+      - tools/conformance/assets.py
+      - tools/conformance/manifest.py
+      - tools/conformance/yaml_subset.py
       - tools/ci/classify_android.py
       - tools/ci/require_android_jobs.py
       - tools/layering/**
@@ -486,6 +491,15 @@ jobs:
             -DVCPKG_APPLOCAL_DEPS=OFF
           cmake --build build/android-native --target lux_android_native_tests
 
+      - name: Stage the Android conformance clip
+        run: |
+          set -euo pipefail
+          command -v ffmpeg || { sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg; }
+          cache="$RUNNER_TEMP/android-conformance"
+          python3 tools/conformance/assets.py --cache "$cache" fetch --ids frame-numbered-h264-mp4
+          clip="$(python3 tools/conformance/assets.py --cache "$cache" path --ids frame-numbered-h264-mp4)"
+          install -D "$clip" build/android-conformance-assets/conformance/frame_numbered.mp4
+
       - name: Build the instrumented tests for x86_64
         working-directory: antumbra/android
         run: >-
@@ -702,6 +716,15 @@ jobs:
             --binary inputs/lux_android_canary_tests \
             --library inputs/libc++_shared.so \
             --report-directory reports/canary
+
+      - name: Upload the core instrumentation results
+        if: "!cancelled() && steps.core-tests.outcome != 'skipped'"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: android-emulator-${{ matrix.name }}-core-results
+          path: reports/instrumented/instrument.json
+          retention-days: 7
+          if-no-files-found: error
 
       - name: Collect logcat and a screenshot
         if: failure()
