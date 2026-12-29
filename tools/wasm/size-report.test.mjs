@@ -24,6 +24,10 @@ function fixture(t) {
       if (dir === build) writeFileSync(join(base, "lux_web_bindings.mjs.symbols"), "0:imported\n1:lux::render()\n");
     }
   }
+  writeFileSync(join(build, "wasm-release", "web", "lux_theme_check.wasm"), "theme resolver");
+  writeFileSync(join(build, "wasm-release", "web", "lux_theme_check.mjs"), "checker loader");
+  writeFileSync(join(build, "wasm-release", "web", "lux_theme_check.mjs.symbols"),
+    "0:imported\n1:umbra::theme::ThemeResolver::Resolve()\n");
   const wasmOpt = join(root, "sdk", "upstream", "bin", "wasm-opt");
   mkdirSync(join(root, "sdk", "upstream", "bin"), { recursive: true });
   writeFileSync(wasmOpt, "#!/usr/bin/env node\nprocess.stdout.write('0:fimport$0\\n1:0\\nMetrics\\nfunc: 0\\n [binary-bytes] : 42\\n');\n");
@@ -117,8 +121,40 @@ test("reports measured baselines and signed deltas alongside symbol attribution"
 
   assert.deepEqual(report(build, output, budgets, wasmOpt), []);
   const withoutBaseline = JSON.parse(readFileSync(join(output, "sizes.json"), "utf8"));
-  assert.deepEqual(Object.keys(withoutBaseline["wasm-release"]), ["sizes", "functions"]);
+  assert.deepEqual(Object.keys(withoutBaseline["wasm-release"]), ["sizes", "functions", "themeRuntime"]);
   assert.doesNotMatch(readFileSync(join(output, "sizes.md"), "utf8"), /delta/i);
+});
+
+test("reports all named theme code and measures the separately loaded checker", (t) => {
+  const { root, build, wasmOpt, budgets } = fixture(t);
+  const symbols = ["0:imported"];
+  const map = ["0:fimport$0"];
+  const bodies = [];
+  for (let index = 1; index <= 32; index += 1) {
+    const name = index === 31 ? "umbra::theme::ReadLayout()" : `umbra::ui::Draw${index}(umbra::theme::ThemeLayout)`;
+    const bytes = index === 31 ? 5 : 42;
+    symbols.push(`${index}:${name}`);
+    map.push(`${index}:${index - 1}`);
+    bodies.push(`func: ${index - 1}\n [binary-bytes] : ${bytes}`);
+  }
+  const metrics = [...map, "Metrics", ...bodies].join("\n");
+  writeFileSync(wasmOpt, `#!/usr/bin/env node\nprocess.stdout.write(${JSON.stringify(metrics)});\n`);
+  writeFileSync(join(build, "wasm-release", "web", "lux_web_bindings.mjs.symbols"), symbols.join("\n"));
+  const output = join(root, "report");
+  assert.deepEqual(report(build, output, budgets, wasmOpt), []);
+  const json = JSON.parse(readFileSync(join(output, "sizes.json"), "utf8"));
+  assert.deepEqual(json["wasm-release"].themeRuntime, { functionCount: 1, codeBytes: 5 });
+  assert.ok(json["wasm-release"].functions.every(({ bytes }) => bytes === 42));
+  assert.deepEqual(json.themeChecker, {
+    sizes: {
+      wasm: measure(Buffer.from("theme resolver")),
+      mjs: measure(Buffer.from("checker loader")),
+    },
+    themeRuntime: { functionCount: 1, codeBytes: 42 },
+  });
+  const markdown = readFileSync(join(output, "sizes.md"), "utf8");
+  assert.match(markdown, /\| wasm-release \| 1 \| 5 \|/);
+  assert.match(markdown, /## Playground theme checker/);
 });
 
 test("checks budgets against current sizes even with a baseline", (t) => {

@@ -219,10 +219,26 @@ image from a `data:` address are all blocked. Icons built as SVG elements throug
 runtime theme on the web therefore needs no change to the page's policy if the renderer uses only the first and
 last mechanisms.
 
-Not measured: validating and resolving a theme from its folder in C++, activation on a constrained device under the
-low-memory profile, and the code size of the resolver in the WebAssembly build. ADR-0069 gives the last two a budget to
-check. [Performance budgets](../architecture/performance-budgets.md#embedded-theme-activation) says what the activation
-figure covers.
+Activation on a constrained device under the low-memory profile and the time to validate and resolve a source theme
+folder in C++ still need measurements. [Performance budgets](../architecture/performance-budgets.md#embedded-theme-activation)
+describes what the desktop activation figure covers.
+
+### WebAssembly theme footprint
+
+The [WebAssembly size report](../architecture/web-build.md) sums named theme function bodies and measures
+the complete modules. The player loads compiled themes. The playground loads the source-folder resolver
+in a separate checker. Release builds of `dfd6aaff` with Emscripten 6.0.13 on macOS measured these sizes.
+
+| WebAssembly module | Named theme code (bytes) | Whole module (raw bytes) | Whole module (Brotli bytes) |
+|---|---:|---:|---:|
+| Single-threaded player | 21095 | 2695592 | 822446 |
+| Threaded player | 21098 | 2728089 | 825224 |
+| Playground theme checker | 103027 | 672316 | 233720 |
+
+The single-threaded and threaded player limits were 2870000 and 2876000 raw bytes respectively. Both had
+a 1000000-byte Brotli limit. The checker loads with 16970 Brotli bytes of JavaScript glue and sits outside
+the player budgets. The default builds have `LUX_THEME_FONTS` off. Measuring the additional cost of font
+sanitisation and theme signature verification requires builds with those components linked.
 
 ## 4. Draft theme manifest
 
