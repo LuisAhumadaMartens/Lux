@@ -78,6 +78,7 @@ class DesktopHarness final : public conformance::PortHarness {
          .audio_sink_factory = {},
          .video_sink_factory =
              [this](OutputMode mode) { return CreateRecordingVideoSink(mode); },
+         .decoded_video_capture = {},
          .device = {}});
     if (result.ok()) {
       port_ = std::move(*result);

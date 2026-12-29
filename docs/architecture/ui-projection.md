@@ -473,6 +473,16 @@ picture in the DOM resolves a token reference through its own style variables, a
 resolves the same value for the native presenters. A renderer without an ambient pass shows the solid colour for both
 modes.
 
+`picture_aspect_ratio` is `null` or `{"width": w, "height": h}`, two positive integers in lowest terms. It gives
+the display aspect ratio from the geometry the player reports
+([ADR-0090](../adr/0090-publish-the-shape-of-the-picture-for-renderers-that-do-not-draw-it.md)). It follows the
+picture through a rendition switch, an ad and a new period, and neither the sizing mode nor the dynamic bounds nor
+the presentation affect it, so it can differ from the preferred ratio of the [size section](#size-section). A ratio
+within 1% of the published one leaves it unchanged. A new load and a cleared source set it to `null`. A renderer
+that hands a surface to a decoder, as the Android one does, places that surface by `video_fit` and this ratio. A
+renderer that draws the picture, or whose platform places it, ignores the member. It is absent from sections written
+before the member existed, and a renderer then takes `null`. `golden/portrait_picture.json` records a known ratio.
+
 ### `layout`
 
 Section 11. `active` (false unless a theme is attached and `lux_ui_config::draws_theme_layout` is 1, with an empty
@@ -808,6 +818,9 @@ Each cue has:
 | `runs` | The styled runs: `{text, voice, language, classes, bold, italic, underline, font_family, font_size, colour, background}`, where `font_size` is in CSS pixels, or in the cue's `font_size_basis_height` units when that is not 0, or 0 for the default, `colour` is `#rrggbbaa` or `null`, and `background` is the author's `#rrggbbaa` run background or `null` when the author set none |
 | `ruby` | The ruby annotation or `null` |
 
+For WebVTT, the frame serialises the engine's `TextCue::id`. A sidecar track assigns these IDs in cue read order.
+The [caption guide](../guides/text-and-captions.md#webvtt-in-mp4) lists the ID rules for other WebVTT sources.
+
 An axis placement is `{from, anchor, unit, offset, extent}`. The box edge or point named by `anchor` (`start`,
 `centre` or `end`) sits `offset` from the `from` edge (`start` or `end`) of the safe rectangle, in `unit`
 `percent` of the rectangle's extent or `lines` of the caption line height. `extent` is the largest size of the box
@@ -847,7 +860,7 @@ Animation, layout and the platform's accessibility objects stay with the rendere
 | `IntentFuzz` (`test/umbra/ui/fuzz_test.cc`) | Random inputs, including random configuration changes, with the invariants checked after every step |
 | `PlayerMenuTest` | The audio, quality, captions and speed menus and their item identifiers |
 | `JsonWriterTest`, `SectionJsonTest` | Compact and indented output, escaping, UTF-8 repair and the section members |
-| `GoldenTest` | The 42 scenarios, through the production serialiser |
+| `GoldenTest` | The 43 scenarios, through the production serialiser |
 | `umbra_player_ui_unittests` | The adapter against a real `Player` on the fake port, the settings mapping, `WatchUiConfig`, and a driver end to end |
 | `CApiUiTest` in `lux_c_api_consumer` (`c_api_ui_test.cc`, `c_api_ui_consumer.c`) | Handle lifetime, the owner thread, argument checks, frames, pinned sections, every intent kind, keys, effects with and without text, live `ui.*` and seek-mode settings, custom controls, the second pump and a pure C11 consumer |
 | `lux_c_api_ui_unsupported_test` | The functions of a build without the UI module |

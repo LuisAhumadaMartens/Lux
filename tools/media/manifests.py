@@ -1,6 +1,6 @@
 import dataclasses
 from fractions import Fraction
-from xml.sax.saxutils import quoteattr
+from xml.sax.saxutils import escape, quoteattr
 
 
 CONTAINERS = (b"moov", b"trak", b"mdia", b"minf", b"stbl")
@@ -32,6 +32,9 @@ class Track:
     dolby_vision: str
     playlist: Playlist
     sizes: tuple
+    label: str = ""
+    language: str = "und"
+    default: bool = False
 
     @property
     def directory(self):
@@ -145,14 +148,18 @@ def hls_master(videos, audios):
     if not videos:
         raise ValueError("a master playlist needs at least one video track")
     lines = ["#EXTM3U", "#EXT-X-VERSION:7", "#EXT-X-INDEPENDENT-SEGMENTS"]
-    for audio in audios:
+    chosen = next((index for index, audio in enumerate(audios) if audio.default), 0)
+    for index, audio in enumerate(audios):
+        language = f'LANGUAGE="{audio.language}",' if audio.language != "und" else ""
         lines.append(
-            '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="Original",DEFAULT=YES,'
+            f'#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="{audio.label or "Original"}",'
+            f'{language}DEFAULT={"YES" if index == chosen else "NO"},'
             f'AUTOSELECT=YES,CHANNELS="2",URI="{audio.directory}/index.m3u8"')
+    audio_codecs = list(dict.fromkeys(audio.codecs for audio in audios))
+    extra_peak = max((audio.peak_bandwidth for audio in audios), default=0)
+    extra_average = max((audio.average_bandwidth for audio in audios), default=0)
     for video in videos:
-        codecs = [video.codecs] + [audio.codecs for audio in audios]
-        extra_peak = sum(audio.peak_bandwidth for audio in audios)
-        extra_average = sum(audio.average_bandwidth for audio in audios)
+        codecs = [video.codecs] + audio_codecs
         attributes = [
             f"BANDWIDTH={video.peak_bandwidth + extra_peak}",
             f"AVERAGE-BANDWIDTH={video.average_bandwidth + extra_average}",
@@ -244,11 +251,17 @@ def dash_mpd(videos, audios):
         for track in tracks:
             lines += representation(track, VIDEO_TIMESCALE)
         lines.append("    </AdaptationSet>")
-    if audios:
-        lines.append(f'    <AdaptationSet id="{len(groups) + 1}" contentType="audio" mimeType="audio/mp4" '
-                     'segmentAlignment="true" startWithSAP="1">')
-        for track in audios:
-            lines += representation(track, AUDIO_TIMESCALE)
+    chosen = next((index for index, audio in enumerate(audios) if audio.default), 0)
+    for index, track in enumerate(audios):
+        language = f' lang="{track.language}"' if track.language != "und" else ""
+        lines.append(f'    <AdaptationSet id="{len(groups) + 1 + index}" contentType="audio" '
+                     f'mimeType="audio/mp4"{language} segmentAlignment="true" startWithSAP="1">')
+        lines.append('      <AudioChannelConfiguration '
+                     'schemeIdUri="urn:mpeg:mpegB:cicp:ChannelConfiguration" value="2"/>')
+        lines.append(f"      <Label>{escape(track.label or 'Original')}</Label>")
+        lines.append('      <Role schemeIdUri="urn:mpeg:dash:role:2011" '
+                     f'value="{"main" if index == chosen else "alternate"}"/>')
+        lines += representation(track, AUDIO_TIMESCALE)
         lines.append("    </AdaptationSet>")
     lines += ["  </Period>", "</MPD>"]
     return "\n".join(lines) + "\n"

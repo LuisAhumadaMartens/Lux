@@ -51,6 +51,17 @@ if((LUX_CONFORMANCE_ASSETS OR LUX_SANITIZER STREQUAL "address")
     PROPERTIES TIMEOUT 195)
 endif()
 
+if(LUX_CONFORMANCE_ASSETS AND LUX_FFMPEG_PATENT_DECODERS AND TARGET lux-cli
+    AND LUX_PORT STREQUAL "desktop" AND CMAKE_SYSTEM_NAME MATCHES "^(Linux|Darwin)$")
+  lux_add_test(NAME conformance.desktop_playback.hls-aes128-frame-comparison
+    COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/hls_frame_comparison.py"
+      "${_assets}" "$<TARGET_FILE:lux-cli>"
+    LABELS conformance
+    PROPERTIES FIXTURES_REQUIRED "conformance.asset.hls-aes128-frame-comparison-generated"
+      TIMEOUT 300)
+endif()
+
 if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
     AND CMAKE_SYSTEM_NAME MATCHES "^(Linux|Darwin)$")
   lux_add_test(NAME conformance.evidence.live_pitch
@@ -128,6 +139,12 @@ if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
   lux_add_remote_dash_test(dashif-testvector-segmenttemplate-number 594)
   lux_add_remote_dash_test(dashif-testvector-segmenttimeline 594)
   lux_add_remote_dash_test(dashif-testvector-multi-period 594 --boundary-us 250000000)
+  set(_automatic_id dashif-testvector-segmenttemplate-number.automatic_switch)
+  lux_add_test(NAME "conformance.dash_playback.${_automatic_id}"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/dash_automatic_switch.py"
+      "$<TARGET_FILE:lux-cli>" --output "${CMAKE_CURRENT_BINARY_DIR}/evidence-runs/dash.${_automatic_id}"
+    LABELS conformance network slow
+    PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL TRUE TIMEOUT 120)
   set(_live_id dashif-livesim2-testpic-2s-multi-period-live)
   lux_add_test(NAME "conformance.dash_playback.${_live_id}"
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/dash_playback.py"
@@ -221,7 +238,7 @@ endfunction()
 
 function(lux_add_evidence_test)
   cmake_parse_arguments(PARSE_ARGV 0 _evidence
-    "NO_END;PLAIN_MANIFEST;WINDOWED" "NAME;CLIP;SCENARIO;CHECK_SEEKS;STREAM_SEQUENCE;FRAMES_PER_SEGMENT;VIDEO_SWITCH_MAX_US;CLOCK_RATE_MILLIONTHS;DISPLAY_SIZE;FAULT;FROM;TIMEOUT;ATTEMPTS"
+    "NO_END;PLAIN_MANIFEST;WINDOWED" "NAME;CLIP;SCENARIO;CHECK_SEEKS;STREAM_SEQUENCE;FRAMES_PER_SEGMENT;VIDEO_SWITCH_MAX_US;THEME_SEQUENCE;CLOCK_RATE_MILLIONTHS;DISPLAY_SIZE;FAULT;FROM;TIMEOUT;ATTEMPTS"
     "REQUIRE;ALLOW;SET;EXPECT_FAILED;REQUIRE_HTTP_GET")
   if(_evidence_UNPARSED_ARGUMENTS OR _evidence_KEYWORDS_MISSING_VALUES
       OR NOT _evidence_NAME OR NOT _evidence_CLIP OR NOT _evidence_REQUIRE)
@@ -276,6 +293,9 @@ function(lux_add_evidence_test)
       message(FATAL_ERROR
         "lux_add_evidence_test(${_test}): VIDEO_SWITCH_MAX_US needs a playback run")
     endif()
+    if(DEFINED _evidence_THEME_SEQUENCE)
+      message(FATAL_ERROR "lux_add_evidence_test(${_test}): THEME_SEQUENCE needs a playback run")
+    endif()
     if(_evidence_WINDOWED)
       message(FATAL_ERROR "lux_add_evidence_test(${_test}): WINDOWED needs playback")
     endif()
@@ -312,6 +332,9 @@ function(lux_add_evidence_test)
     endif()
     if(DEFINED _evidence_VIDEO_SWITCH_MAX_US)
       list(APPEND _command --video-switch-max-us "${_evidence_VIDEO_SWITCH_MAX_US}")
+    endif()
+    if(DEFINED _evidence_THEME_SEQUENCE)
+      list(APPEND _command --theme-sequence "${_evidence_THEME_SEQUENCE}")
     endif()
     if(_evidence_SCENARIO)
       if(IS_ABSOLUTE "${_evidence_SCENARIO}")
@@ -355,6 +378,13 @@ if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
   if(LUX_BUILD_UI)
     lux_add_evidence_test(NAME windowed_plain CLIP stamped-ladder-hls-ts PLAIN_MANIFEST
       WINDOWED REQUIRE ${_windowed_plain_rules} ALLOW "${_windowed_plain_drop_allowance}")
+    if(CMAKE_BUILD_TYPE MATCHES "^(Release|RelWithDebInfo|MinSizeRel)$")
+      lux_add_evidence_test(NAME theme_switch CLIP stamped-h264-aac-mp4 WINDOWED
+        SCENARIO scenarios/theme-switch.json SET decode.prefer_hardware=never
+        THEME_SEQUENCE
+          cat.lux.theme.classic,cat.lux.theme.inline,cat.lux.theme.edge,cat.lux.theme.classic
+        REQUIRE C0 C1 C2 C10 C11 C12 ALLOW "${_windowed_plain_drop_allowance}")
+    endif()
   endif()
   set(_ffprobe ffprobe)
   if(DEFINED ENV{FFPROBE})
@@ -367,7 +397,8 @@ if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
       REQUIRE C0 C1 C2 C10 C11)
     lux_add_evidence_test(NAME select_audio CLIP stamped-audio-languages-dash
       SCENARIO scenarios/select-spanish-audio.json ATTEMPTS 1
-      REQUIRE C0 C1 C2 C5 C6 C7 C10 C11 C16
+      REQUIRE C0 C1 C2 C5 C6 C7 C10 C11 C13 C16
+      CLOCK_RATE_MILLIONTHS 1000000
       SET tracks.audio.preferred_languages=en
       REQUIRE_HTTP_GET chunk-stream1-00001.m4s chunk-stream2-00003.m4s)
     if(LUX_BUILD_UI)
@@ -438,7 +469,7 @@ if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
     SET ${_manual_switch_settings} REQUIRE ${_manual_switch_rules})
   foreach(_id IN ITEMS stamped-ladder-dash
       stamped-ladder-separate-hls-ts stamped-ladder-separate-hls-fmp4)
-    lux_add_evidence_test(NAME switch_every_segment CLIP "${_id}"
+    lux_add_evidence_test(NAME switch_every_segment CLIP "${_id}" ATTEMPTS 1
       SCENARIO scenarios/switch-at-every-boundary-ladder.json
       STREAM_SEQUENCE 0,1,2,0,1 FRAMES_PER_SEGMENT 60
       SET abr.enabled=false buffer.forward_goal_ms=1000 buffer.start_threshold_ms=250
@@ -624,6 +655,9 @@ add_test(NAME conformance_desktop_playback_unittests
 add_test(NAME conformance_dash_playback_unittests
   COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_dash_playback.py")
+add_test(NAME conformance_dash_automatic_switch_unittests
+  COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+    -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_dash_automatic_switch.py")
 add_test(NAME conformance_dash_validator_unittests
   COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_dash_validator.py")
@@ -633,6 +667,9 @@ add_test(NAME conformance_remote_quality_switch_unittests
 add_test(NAME conformance_evidence_playback_unittests
   COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_evidence_playback.py")
+add_test(NAME conformance_hls_frame_comparison_unittests
+  COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+    -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_hls_frame_comparison.py")
 add_test(NAME conformance_live_pitch_unittests
   COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_live_pitch.py")
@@ -648,6 +685,8 @@ add_test(NAME conformance_tag_labels
 set_tests_properties(
   conformance_manifest_validation conformance_attribution_current
   conformance_tools_unittests conformance_desktop_playback_unittests
-  conformance_dash_playback_unittests conformance_remote_quality_switch_unittests
-  conformance_evidence_playback_unittests conformance_live_pitch_unittests conformance_tag_labels
+  conformance_dash_playback_unittests conformance_dash_automatic_switch_unittests
+  conformance_remote_quality_switch_unittests
+  conformance_evidence_playback_unittests conformance_hls_frame_comparison_unittests
+  conformance_live_pitch_unittests conformance_tag_labels
   PROPERTIES LABELS conformance_tools)

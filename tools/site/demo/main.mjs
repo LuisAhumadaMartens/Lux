@@ -1,4 +1,4 @@
-import { loadEngine, probeOutputPath } from "./engine.mjs";
+import { loadEngine } from "./engine.mjs";
 import { startDemo } from "./demo.mjs";
 
 function availableStorage() {
@@ -20,5 +20,4 @@ await startDemo({
   presets,
   themes,
   loadEngine,
-  probeOutputPath,
 });
