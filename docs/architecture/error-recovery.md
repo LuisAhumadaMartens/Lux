@@ -68,7 +68,7 @@ an optional `LivePositionProbe`.
 
 `425 Too Early` is retried only for a media segment request, whether it was demanded or prefetched, because a live
 server may answer so for a segment it has not published yet
-([ADR-0093](../adr/0093-retry-a-media-segment-request-answered-with-425-too-early.md)). For an initialisation segment,
+([ADR-0094](../adr/0094-retry-a-media-segment-request-answered-with-425-too-early.md)). For an initialisation segment,
 a segment index or a key it stays an other `4xx`.
 
 A `Retry-After` is valid when it is a number of seconds, at most one day. An HTTP date is treated as absent,

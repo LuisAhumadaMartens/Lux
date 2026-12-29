@@ -43,6 +43,7 @@
 #include "umbra/manifest/presentation.h"
 #include "umbra/manifest/segment.h"
 #include "umbra/manifest/segment_index.h"
+#include "umbra/observability/log.h"
 #include "umbra/observability/trace.h"
 #include "umbra/source/cmcd.h"
 #include "umbra/source/cmsd.h"
@@ -2422,6 +2423,8 @@ absl::Status SegmentFetcher::Impl::StartItem(StreamKind kind, Item& item,
   LUX_TRACE_COUNTER(kNet, "in_flight_requests", requests_.size());
   if (item.kind == ItemKind::kKey) {
     pending_key_requests_.emplace(item.key_cache_key, id);
+    LUX_TRACE_INSTANT(kNet, "key_requested");
+    LUX_LOG(kNet, kDebug).Field("url", item.url) << "segment key requested";
   }
   item.state = ItemState::kInFlight;
   item.request_id = id;
@@ -2905,6 +2908,11 @@ absl::Status SegmentFetcher::Impl::FinishBody(Request& request, Item& item) {
 
 void SegmentFetcher::Impl::CacheCompletedItem(const Item& item) {
   if (item.kind == ItemKind::kKey) {
+    LUX_TRACE_INSTANT(kNet, "key_received");
+    LUX_LOG(kNet, kDebug)
+            .Field("url", item.url)
+            .Field("bytes", item.bytes.size())
+        << "segment key received";
     key_cache_.insert_or_assign(item.key_cache_key,
                                 CachedKey{.bytes = item.bytes});
     while (key_cache_.size() > kMaxCachedKeys) {

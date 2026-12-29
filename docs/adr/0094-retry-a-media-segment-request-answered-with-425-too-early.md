@@ -1,4 +1,4 @@
-# 0093 — Retry a media segment request that the server answers with 425 Too Early
+# 0094 — Retry a media segment request that the server answers with 425 Too Early
 
 - **Status:** Accepted on merge
 - **Date:** 2026-12-29
