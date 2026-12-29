@@ -592,19 +592,29 @@ TEST(VideoPixelLimitTest, RefusesAStreamWhoseContainerUnderstatesTheSize) {
   }
 }
 
-TEST(VideoPixelLimitTest, RefusesAnAv1StreamBeforeFfmpegReadsIt) {
-  if (avcodec_find_decoder(AV_CODEC_ID_AV1) == nullptr) {
-    GTEST_SKIP() << "FFmpeg AV1 is built only for VideoToolbox";
-  }
+TEST(VideoPixelLimitTest, RefusesAnAv1StreamBeforeDecoding) {
   const ClipStream stream =
       UnderstatingItsSize(Load("av1_main.mp4", StreamType::kVideo));
   ASSERT_FALSE(stream.info.codec_config.empty());
-  ExpectRefusedAtCreation(
-      DecodeWithPixelLimit(stream, kClipPixels - 1, AV_CODEC_ID_AV1));
+  const bool has_ffmpeg_av1 = avcodec_find_decoder(AV_CODEC_ID_AV1) != nullptr;
+  const auto decode =
+      [has_ffmpeg_av1](
+          const ClipStream& input) -> absl::StatusOr<DecodeOutput> {
+    if (has_ffmpeg_av1) {
+      return DecodeWithPixelLimit(input, kClipPixels - 1, AV_CODEC_ID_AV1);
+    }
+    DesktopDecoderOptions options = Threads(1);
+    options.max_video_pixels = kClipPixels - 1;
+    const Session session("dav1d", input, options);
+    if (!session.Status().ok()) {
+      return session.Status();
+    }
+    return session.Run(input.samples);
+  };
+  ExpectRefusedAtCreation(decode(stream));
   ClipStream unconfigured = stream;
   unconfigured.info.codec_config = {};
-  ExpectRefusedAtItsParameterSets(
-      DecodeWithPixelLimit(unconfigured, kClipPixels - 1, AV_CODEC_ID_AV1));
+  ExpectRefusedAtItsParameterSets(decode(unconfigured));
 }
 
 TEST(VideoPixelLimitTest, RefusesAConfigurationChangeLargerThanTheLimit) {

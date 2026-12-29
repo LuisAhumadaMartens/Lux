@@ -457,9 +457,8 @@ TEST_F(WebPortTest, DecodesInTheBrowser) {
 }
 
 TEST_F(WebPortTest, HasNoFallbackDemuxer) {
-  const auto probe = port_->ProbeFallbackDemuxer({}, "clip.avi");
-  ASSERT_TRUE(probe.ok());
-  EXPECT_FALSE(probe->supported);
+  EXPECT_EQ(port_->ProbeFallbackDemuxer({}, "clip.avi").status().code(),
+            absl::StatusCode::kUnimplemented);
   EXPECT_EQ(port_->OpenFallbackDemuxer({}, nullptr, nullptr).status().code(),
             absl::StatusCode::kUnimplemented);
 }

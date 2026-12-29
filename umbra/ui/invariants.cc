@@ -44,9 +44,10 @@ void CheckModes(const UiState& state, std::vector<std::string>& violations) {
   if (NominalPlayheadRate(state.media) != EffectiveRate(state)) {
     violations.emplace_back("the playhead rate is not the effective rate");
   }
+  const double rate = state.media.playhead.rate;
   if (state.media.catch_up_nominal_rate &&
-      (state.media.playhead.rate <= 0 ||
-       state.media.playhead.rate >= *state.media.catch_up_nominal_rate)) {
+      (!std::isgreater(rate, 0.0) ||
+       !std::isless(rate, *state.media.catch_up_nominal_rate))) {
     violations.emplace_back("the catching-up playhead is not slower");
   }
 }

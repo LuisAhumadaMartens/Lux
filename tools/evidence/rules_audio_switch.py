@@ -77,7 +77,7 @@ def manual_audio_switch_latency(log, expectation, *, capture=None):
     if switch is None:
         return evidence.not_evaluated("the expectation names no manual audio switch")
     if capture is None:
-        return evidence.not_evaluated("no SDL PCM capture was supplied")
+        return evidence.not_evaluated("no PCM capture was supplied")
     trigger = next((record for record in log.of_kind("media_event")
                     if record.get("event") == "timeupdate"
                     and record.get("current_time_us", -1) >= switch.position_us), None)

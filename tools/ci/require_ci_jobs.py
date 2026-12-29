@@ -20,7 +20,7 @@ SCHEDULED_PATH_JOBS = {
     "cxx": ("sanitizers",),
 }
 NIGHTLY_PATH_JOBS = {
-    "cxx": ("windows",),
+    "cxx": ("scheduled-playback", "windows"),
 }
 NIGHTLY_EVENTS = ("schedule", "workflow_dispatch")
 FULL_JOBS = ("licence", "conformance-remote")
@@ -31,7 +31,7 @@ REDUCED_PULL_REQUEST_JOBS = {
 
 def validation_error(needs, event="", known_main_failures=()):
     outputs = needs.get("changes", {}).get("outputs", {})
-    for flag in {"full_ci", "desktop_pressure", "wasm", *PATH_JOBS,
+    for flag in {"full_ci", "desktop_pressure", "windows_freetype", "wasm", *PATH_JOBS,
                  *FULL_PATH_JOBS, *SCHEDULED_PATH_JOBS, *NIGHTLY_PATH_JOBS,
                  *REDUCED_PULL_REQUEST_JOBS}:
         if outputs.get(flag) not in ("true", "false"):
@@ -50,7 +50,9 @@ def validation_error(needs, event="", known_main_failures=()):
     for flag, jobs in NIGHTLY_PATH_JOBS.items():
         selected.update(dict.fromkeys(
             jobs, event in NIGHTLY_EVENTS and outputs[flag] == "true"))
-    selected["windows"] = selected["windows"] or outputs["desktop_pressure"] == "true"
+    selected["windows"] = (selected["windows"]
+                           or outputs["desktop_pressure"] == "true"
+                           or outputs["windows_freetype"] == "true")
     reduced = event == "pull_request" and not full
     for flag, jobs in REDUCED_PULL_REQUEST_JOBS.items():
         selected.update(dict.fromkeys(jobs, reduced and outputs[flag] == "true"))

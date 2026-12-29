@@ -721,6 +721,7 @@ class PlayerCore final : public Player,
   void RecordState(const StateChanged& state, int64_t now_us) const;
   void RefreshAudioClock() const;
   [[nodiscard]] bool WaitingForAudioStart(const Track* master) const;
+  [[nodiscard]] bool HasPendingAudio() const;
   void RefreshUnderrunRecording() const;
   void ReleaseAudioClock(int64_t now_us, bool resume) const;
   void FeedAudioClock(const Track& master, const AudioReadRecord& record,
@@ -839,6 +840,7 @@ void PlayerCore::OnDecoderEvent(uint32_t track_id, DecoderEvent event) {
     HandleAudioBuffer(*track, *audio);
   } else if (const auto* state = std::get_if<StateChanged>(&event.detail)) {
     if (state->state == PlayerState::kEndOfStream) {
+      track->before_target.reset();
       FinishAudio(*track, AudioDrainMode::kEndOfStream);
       track->drained = true;
     }
@@ -1026,10 +1028,9 @@ StreamOutputLevel PlayerCore::LevelFor(const Track& track, MediaTime now,
       ++level.units;
     }
   } else if (track.audio != nullptr) {
-    level.underrun = audible && track.audio->Starved();
-    if (level.drained && options_.has_pending_audio) {
-      level.units = options_.has_pending_audio() ? 1U : 0U;
-    }
+    const bool pending = (audible || level.drained) && HasPendingAudio();
+    level.units = pending ? 1U : 0U;
+    level.underrun = audible && track.audio->Starved() && !pending;
   }
   if (track.output_end.is_finite() && now.is_finite() &&
       track.output_end > now) {
@@ -1228,6 +1229,10 @@ bool PlayerCore::WaitingForAudioStart(const Track* master) const {
          options_.audio_awaiting_first_demand();
 }
 
+bool PlayerCore::HasPendingAudio() const {
+  return options_.has_pending_audio && options_.has_pending_audio();
+}
+
 void PlayerCore::RefreshAudioClock() const {
   const Track* master = AudioMaster();
   if (master == nullptr || master->audio == nullptr) {
@@ -1261,7 +1266,7 @@ void PlayerCore::RefreshAudioClock() const {
   if (new_read) {
     audio_record_sequence_ = record.sequence;
     FeedAudioClock(*master, record, now_us);
-  } else if (ring.Starved() && !audio_stalled_) {
+  } else if (ring.Starved() && !audio_stalled_ && !HasPendingAudio()) {
     clock_->SetPaused(true, now_us);
     audio_stalled_ = true;
     RefreshUnderrunRecording();
@@ -1349,7 +1354,9 @@ void PlayerCore::HandleVideoFrame(Track& track, DecodedVideoFrame frame) {
                                 : frame.presentation_time;
     if (timed ? end <= track.discard_before
               : frame.presentation_time < track.discard_before) {
-      track.before_target = std::move(frame);
+      if (!track.first_presentation.is_finite()) {
+        track.before_target = std::move(frame);
+      }
       return;
     }
     std::optional<DecodedVideoFrame> held =
@@ -2269,6 +2276,7 @@ absl::Status PlayerCore::Stop() {
   for (auto& track : tracks_) {
     track.staged_frames.clear();
     track.staged_audio.clear();
+    track.before_target.reset();
     if (track.decoder != nullptr) {
       auto status = track.decoder->Stop();
       if (!status.ok()) {

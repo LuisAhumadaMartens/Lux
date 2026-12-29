@@ -57,6 +57,14 @@ it never names a model. A stitched stream from any other vendor is SSAI and is n
 `ads.interstitials.*` settings and the `interstitials` feature of a URL player. Code that serves the model in every
 format is named for the model.
 
+The offline manifest fixture `apple_interstitial_media.m3u8` uses the programme date-time anchor, date ranges and
+first eleven segment durations from the 240p video rendition of the
+[Apple TV Trailer Interstitial stream](https://developer.apple.com/streaming/examples/tv-trailer-interstitial.html),
+as retrieved on 29 December 2026. Local placeholders stand in for the primary segment and initialisation URIs.
+The parser reads the fixture without fetching media or the asset list. The expected break starts are 10, 25
+and 55 seconds from the programme anchor. All three date ranges explicitly carry a zero resume offset, including
+the final range with a 600-second declared duration and a 10-second playout limit.
+
 ### Presentation strategies
 
 How a break is played is not a model either. A server-guided break plays *in place* on the content's pipeline, on a
@@ -104,7 +112,7 @@ ADR-0086 holds the matrix of which output can present which model. The table bel
 |---|---|
 | CSAI | The built-in provider plays inline VAST and VMAP in the desktop window. IMA HTML5 plays on the web when the output is Media Source Extensions, including `ManagedMediaSource`. The IMA providers for Android, iOS and tvOS are planned |
 | SSAI | Every output plays a stitched stream as ordinary content. A provider mapping supplies the conversion between stream and content time. Use `SetStitchedAdBreaks()` to supply the break table and the skip and jump restrictions. The web helper for IMA DAI requests the stream; it is not joined to the ad manager yet |
-| SGAI | Lux parses and schedules HLS Interstitials and DASH Alternative MPD `ReplacePresentation` events, and the splicer plays assets in place in its own tests. The player does not feed the schedule to the splicer yet ([#256](https://github.com/LuisAhumadaMartens/Lux/issues/256)), and the `AVPlayer` URL player does not declare interstitials, so Lux plays no server-guided break today. On a forced URL-player load `AVPlayer` can still present a stream's interstitials by itself, outside Lux's clock and ad events, until the port withholds them ([#2302](https://github.com/LuisAhumadaMartens/Lux/issues/2302)) |
+| SGAI | Lux parses and schedules HLS Interstitials and DASH Alternative MPD `ReplacePresentation` events, and the splicer plays assets in place in its own tests. The player does not feed the schedule to the splicer yet ([#256](https://github.com/LuisAhumadaMartens/Lux/issues/256)), and the `AVPlayer` URL player does not declare interstitials, so Lux plays no server-guided break today. On a forced URL-player load the port withholds a stream's interstitials and the primary content plays through. Presenting them natively is still to be built ([#2302](https://github.com/LuisAhumadaMartens/Lux/issues/2302)) |
 
 The rule that commits one model per load exists as `umbra::ads::SelectAdModel` in the `umbra::ad_timeline` library,
 with the setting `ads.unsupported_model` and the error `AdModelUnavailable` (7002). The function takes the ordered
