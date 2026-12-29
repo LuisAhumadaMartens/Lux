@@ -129,18 +129,24 @@ def from_web_report(report, created):
     if key not in generate.WEB_BROWSERS:
         raise ResultError(f"unknown browser and platform {key}")
     run = run_record(str(report.get("runId")), str(report.get("runAttempt")))
-    environment = {"os": str(report["platform"]), "browser": str(report["browser"]),
-                   "output_mode": "mse"}
+    environment = {"os": str(report["platform"]), "browser": str(report["browser"]), "output_mode": "mse"}
     if report.get("version"):
         environment["browser_version"] = str(report["version"])
     cases = []
     for fixture in report.get("fixtures", []):
         source = fixture.get("source")
         status = generate.WEB_STATUSES.get(fixture.get("status"))
-        if source not in generate.WEB_FIXTURES or status is None:
+        if source not in generate.WEB_FIXTURE_DETAILS or status is None:
             raise ResultError(f"unknown fixture or status for {source!r}")
-        cases.append({"id": f"web.mse{source.replace('/', '.')}", "status": status, "evidence": run["url"],
-                      "feature": generate.WEB_FIXTURES[source][1]})
+        mode = "auto" if source in generate.STAMPED_WEB_FIXTURES else "mse"
+        case = {"id": f"web.{mode}{source.replace('/', '.')}",
+                "status": status, "evidence": run["url"], "feature": generate.WEB_FIXTURE_DETAILS[source][1]}
+        if mode == "auto":
+            environment.pop("output_mode", None)
+            outcome = generate.stamped_web_outcome(fixture, run["url"])
+            if outcome is not None:
+                case["reason"] = outcome
+        cases.append(case)
     cases.sort(key=lambda entry: entry["id"])
     return {"schema": SCHEMA, "suite": "stream", "commit": report.get("commit"), "created": created,
             "run": run, "versions": {}, "platform": WEB_PLATFORMS[report["platform"]],

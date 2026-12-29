@@ -171,6 +171,23 @@ class ConverterTest(unittest.TestCase):
         failed = results.from_web_report(self.web_report("failed"), "2026-12-13T10:00:00Z")
         self.assertTrue(all(c["status"] == "failed" for c in failed["cases"]))
 
+    def test_stamped_web_report_keeps_the_output_and_unsupported_reason_per_case(self):
+        report = self.web_report()
+        report["fixtures"].extend([
+            {"source": "/progressive/stamped_vp9_opus.webm", "status": "passed",
+             "outputPath": "webcodecs", "unsupportedCodecs": []},
+            {"source": "/progressive/stamped_av1_opus.webm", "status": "unsupported",
+             "outputPath": None, "unsupportedCodecs": ["av01.0.00M.08"]},
+        ])
+        result = results.from_web_report(report, "2026-12-13T10:00:00Z")
+        results.validate(result, results.platform_names(generate.load()))
+        self.assertNotIn("output_mode", result["environment"])
+        cases = {case["id"]: (case["status"], case["reason"]) for case in result["cases"] if "reason" in case}
+        self.assertEqual(cases, {
+            "web.auto.progressive.stamped_vp9_opus.webm": ("passed", "WebCodecs"),
+            "web.auto.progressive.stamped_av1_opus.webm": ("skipped", "unsupported (av01.0.00M.08)"),
+        })
+
     def test_safari_simulator_reports_convert_to_mobile_stream_results(self):
         for device in ("iphone", "ipad"):
             with self.subTest(device=device):

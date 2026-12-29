@@ -54,6 +54,16 @@ WEB_FIXTURES = {
     "/mse/dash.mpd": ("H.264/AAC DASH", "DASH"),
     "/mse/matroska.mkv": ("H.264/AAC Matroska remuxed to fMP4", "Progressive WebM / MKV"),
 }
+STAMPED_WEB_FIXTURES = {
+    "/progressive/stamped_vp9_opus.webm": ("VP9 and Opus in WebM", {"vp09.00.10.08", "opus"}),
+    "/progressive/stamped_av1_opus.webm": ("AV1 and Opus in WebM", {"av01.0.00M.08", "opus"}),
+    "/progressive/stamped_vp9_opus.mkv": ("VP9 and Opus in Matroska", {"vp09.00.10.08", "opus"}),
+    "/progressive/stamped_h264_aac.mkv": ("H.264 and AAC in Matroska", {"avc1.64000b", "mp4a.40.2"}),
+}
+WEB_FIXTURE_DETAILS = WEB_FIXTURES | {
+    source: (label, "Progressive WebM / MKV") for source, (label, _) in STAMPED_WEB_FIXTURES.items()
+}
+WEB_OUTPUT_PATHS = {"mse": "MSE", "webcodecs": "WebCodecs"}
 WEB_RUNS = "https://github.com/LuisAhumadaMartens/Lux/actions/runs"
 WEB_STATUSES = {"passed": "passed", "failed": "failed", "unsupported": "skipped", "not-run": "unavailable"}
 TIER_RULES = {
@@ -155,6 +165,26 @@ def matches(value, pattern):
     return isinstance(value, str) and re.fullmatch(pattern, value) is not None
 
 
+def stamped_web_outcome(fixture, path):
+    source, status = fixture["source"], fixture["status"]
+    output = fixture.get("outputPath")
+    codecs = fixture.get("unsupportedCodecs")
+    allowed_codecs = STAMPED_WEB_FIXTURES[source][1]
+    if (output is not None and (not isinstance(output, str) or output not in WEB_OUTPUT_PATHS)
+            or not isinstance(codecs, list)
+            or any(not isinstance(codec, str) or codec not in allowed_codecs for codec in codecs)
+            or len(set(codecs)) != len(codecs)
+            or bool(codecs) != (status == "unsupported")
+            or output is not None and status in ("unsupported", "not-run")
+            or output is None and status == "passed"):
+        raise MatrixError(f"{path}: invalid output path or unsupported codecs for {source}")
+    if status == "unsupported":
+        return f"unsupported ({', '.join(codecs)})"
+    if status == "failed":
+        return f"{WEB_OUTPUT_PATHS[output]} failed" if output is not None else "failed before output selection"
+    return WEB_OUTPUT_PATHS.get(output)
+
+
 def load_web_evidence(directory):
     links = {}
     seen = set()
@@ -176,24 +206,33 @@ def load_web_evidence(directory):
         if not isinstance(fixtures, list):
             raise MatrixError(f"{path}: expected a fixtures array")
         statuses = {}
+        outcomes = {}
         for fixture in fixtures:
             source = fixture.get("source") if isinstance(fixture, dict) else None
-            if not isinstance(source, str) or source not in WEB_FIXTURES or source in statuses:
+            if not isinstance(source, str) or source not in WEB_FIXTURE_DETAILS or source in statuses:
                 raise MatrixError(f"{path}: unknown or duplicate fixture {source!r}")
             status = fixture.get("status")
-            if fixture.get("format") != WEB_FIXTURES[source][0] or not isinstance(status, str) or status not in WEB_STATUSES:
+            if (fixture.get("format") != WEB_FIXTURE_DETAILS[source][0]
+                    or not isinstance(status, str) or status not in WEB_STATUSES):
                 raise MatrixError(f"{path}: invalid format or status for {source}")
             statuses[source] = status
+            if source in STAMPED_WEB_FIXTURES:
+                outcomes[source] = stamped_web_outcome(fixture, path)
         missing = WEB_FIXTURES.keys() - statuses.keys()
         if missing:
             raise MatrixError(f"{path}: missing fixtures: {', '.join(sorted(missing))}")
         version = report.get("version")
-        if (version is not None or "passed" in statuses.values()) and not matches(version, r"[0-9][A-Za-z0-9.+-]*"):
+        has_observation = "passed" in statuses.values() or any(statuses[source] == "unsupported" for source in outcomes)
+        if (version is not None or has_observation) and not matches(version, r"[0-9][A-Za-z0-9.+-]*"):
             raise MatrixError(f"{path}: invalid browser version")
         url = f"{WEB_RUNS}/{report['runId']}/attempts/{report['runAttempt']}"
         for source, (label, row) in WEB_FIXTURES.items():
             if statuses[source] == "passed":
                 links.setdefault(row, []).append(f"[{label}, {WEB_BROWSERS[browser]} {version}]({url})")
+        for source, outcome in outcomes.items():
+            if outcome is not None and version is not None:
+                label, row = WEB_FIXTURE_DETAILS[source]
+                links.setdefault(row, []).append(f"[{label}, {WEB_BROWSERS[browser]} {version}, {outcome}]({url})")
     return {row: sorted(row_links) for row, row_links in links.items()}
 
 

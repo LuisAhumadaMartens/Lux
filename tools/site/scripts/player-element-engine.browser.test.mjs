@@ -13,6 +13,10 @@ import {
   assertMsePlayback, assertOutputLog, h264Clips, hlsFmp4Source, loadFixture, mediaSourceSupports, observeMsePlayback,
   progressiveSource, readPlaybackProfile,
 } from "./mse-conformance.mjs";
+import {
+  assertStampedPlayback, observeStampedPlayback, probeStampedPlayback, readStampedPlayback, stampedClips,
+  stampedPlaybackFinished,
+} from "./stamped-playback.mjs";
 
 const playwright = process.env.LUX_PLAYWRIGHT_PATH
   ? await import(pathToFileURL(resolve(process.env.LUX_PLAYWRIGHT_PATH)))
@@ -106,6 +110,7 @@ let browserVersion = null;
 let threadedFixtureRequestRejected = false;
 let threadedFixtureNotFound = false;
 const playbackResults = new Map();
+const stampedResults = new Map();
 let playbackProfile;
 const run = promisify(execFile);
 
@@ -305,7 +310,9 @@ after(async () => {
   }));
   if (resultOutput && !threadedFailureDrill) {
     await writeResult(resultOutput, {
-      ...result, fixtures: fixtureResults(defaultMode), ...(playbackProfile && { playbackProfile }),
+      ...result,
+      fixtures: [...fixtureResults(defaultMode), ...stampedResults.values()],
+      ...(playbackProfile && { playbackProfile }),
     });
   }
   if (parity && parityOutput) {
@@ -339,6 +346,52 @@ async function writeResult(directory, result) {
 function playbackTracePath(mode, source) {
   const label = mode === defaultMode ? browserName : `${browserName}-${mode.name}`;
   return resolve(traceOutput, `${label}-${basename(source)}.zip`);
+}
+
+for (const clip of stampedClips) {
+  test(`${browserName} plays stamped ${clip.format} through automatic output selection`, {
+    skip: skip || !android || failureDrill || threadedFailureDrill,
+  }, async (context) => {
+    const { source, format } = clip;
+    const result = { source, format, status: "failed", outputPath: null, unsupportedCodecs: [] };
+    stampedResults.set(source, result);
+    let tracePath;
+    if (traceOutput) {
+      await mkdir(traceOutput, { recursive: true });
+      tracePath = playbackTracePath(defaultMode, source);
+    }
+    const { page, failures, close } = await openEngine({}, source, undefined, { tracePath });
+    try {
+      const support = await page.evaluate(probeStampedPlayback, clip);
+      if (support.supportedPaths.length === 0) {
+        assert.ok(support.unsupportedCodecs.length > 0, JSON.stringify(support));
+        result.status = "unsupported";
+        result.unsupportedCodecs = support.unsupportedCodecs;
+        context.skip(`${browserName} ${browserVersion ?? "unknown"} cannot play ${format}: ${result.unsupportedCodecs.join(", ")}`);
+        return;
+      }
+      await page.evaluate(observeStampedPlayback);
+      await page.getByRole("button", { name: "Play", exact: true }).tap({ timeout: 15000 });
+      await page.waitForFunction(stampedPlaybackFinished, undefined, { timeout: 30000 });
+      const state = await page.evaluate(readStampedPlayback);
+      result.outputPath = state.outputPath;
+      assertStampedPlayback(state, support);
+      assert.deepEqual(failures, []);
+      result.status = "passed";
+      context.diagnostic(`${browserName} ${browserVersion ?? "unknown"}: ${result.outputPath}`);
+    } catch (error) {
+      const state = await page.evaluate(readStampedPlayback).catch((failure) => ({ unavailable: failure.message }));
+      result.outputPath = state.outputPath ?? null;
+      throw new Error(`${error.message}\n${JSON.stringify({ state, failures })}`, { cause: error });
+    } finally {
+      await close(result.status === "failed").catch((error) => {
+        if (result.status !== "failed") {
+          throw error;
+        }
+        console.error(error);
+      });
+    }
+  });
 }
 
 async function playMseFromClick(clip, context, mode, report) {
@@ -2866,22 +2919,10 @@ const chromiumBrowsers = ["chromium", "chrome", "msedge"];
 const brandedChromiumBrowsers = ["chrome", "msedge"];
 const stampedWebCodecsClips = [
   { format: "AV1 progressive MP4", source: "/stamped.mp4", requiredOn: chromiumBrowsers },
-  {
-    format: "VP9 and Opus in WebM", source: "/progressive/stamped_vp9_opus.webm",
-    video: "vp09.00.10.08", audio: "opus", requiredOn: chromiumBrowsers,
-  },
-  {
-    format: "AV1 and Opus in WebM", source: "/progressive/stamped_av1_opus.webm",
-    video: "av01.0.00M.08", audio: "opus", requiredOn: chromiumBrowsers,
-  },
-  {
-    format: "VP9 and Opus in Matroska", source: "/progressive/stamped_vp9_opus.mkv",
-    video: "vp09.00.10.08", audio: "opus", requiredOn: chromiumBrowsers,
-  },
-  {
-    format: "H.264 and AAC in Matroska", source: "/progressive/stamped_h264_aac.mkv",
-    video: "avc1.64000b", audio: "mp4a.40.2", requiredOn: brandedChromiumBrowsers,
-  },
+  ...stampedClips.map(({ format, source, video, audio }) => ({
+    format, source, video, audio,
+    requiredOn: video.startsWith("avc1.") ? brandedChromiumBrowsers : chromiumBrowsers,
+  })),
 ];
 
 const webCodecsDecodes = (page, clip) => page.evaluate(async ({
