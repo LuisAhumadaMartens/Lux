@@ -157,6 +157,14 @@ empty when a transport cannot observe them.
 
 `CaptionPreferenceProvider::GetCaptionPreferences` returns the current platform accessibility preferences. Each field is optional; an unset field leaves author styling available to Umbra. `SetCaptionPreferencesObserver` replaces the observer, and a null observer unregisters it. Notifications carry a complete snapshot and may arrive on a platform thread. A callback must not call a port method; Umbra marshals the snapshot to the player's control sequence. Desktop and web ports may return an empty snapshot.
 
+The fields of `CaptionPreferences` itself are the values the platform requires in place of the author's styling.
+`CaptionPreferences::defaults` holds the values the viewer chose that the platform does not require, such as a Media
+Accessibility value with the behaviour "use content if available". Umbra applies them beneath the author's styling
+and beneath an attached caption style
+([ADR-0093](../adr/0093-attach-caption-styles-apart-from-themes-and-resolve-them-beneath-author-styling.md)). A value
+is in one set or the other, never both. The member is additive, defaults to empty and leaves `kApiVersion` unchanged;
+a port that fills nothing keeps the bundled caption look. No port fills it yet.
+
 ## Audio preferences
 
 `AudioPreferenceProvider::GetAudioPreferences` returns the platform's audio track preferences: the language tags of the user's locale settings in priority order, and whether the platform accessibility settings request audio description. Umbra reads it when a source loads, so there is no observer; a change takes effect on the next load, matching `apply = next_load` for the `tracks.audio.*` settings. The default implementation returns an empty `AudioPreferences`, which expresses no preference, and a port that cannot answer may return an error, which Umbra treats the same way.

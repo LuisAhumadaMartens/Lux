@@ -157,6 +157,7 @@ export interface LuxSettingValues {
   "text.auto_select": "none" | "forced" | "preferred_language";
   "text.background_colour": string;
   "text.background_opacity_percent": number;
+  "text.caption_style.id": string;
   "text.cea608.default_channel": "cc1" | "cc2" | "cc3" | "cc4";
   "text.cea708.prefer_over_608": boolean;
   "text.charset.auto_detect": boolean;
