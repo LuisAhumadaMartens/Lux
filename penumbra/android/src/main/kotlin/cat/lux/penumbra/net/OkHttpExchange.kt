@@ -40,6 +40,7 @@ private val holdRetriedStatuses = Interceptor { chain ->
 
 internal fun newOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
     .protocols(listOf(Protocol.HTTP_1_1))
+    .retryOnConnectionFailure(false)
     .followRedirects(false)
     .followSslRedirects(false)
     .cookieJar(CookieJar.NO_COOKIES)

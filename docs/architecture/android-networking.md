@@ -39,8 +39,7 @@ Each stack owns one client, set up so that it behaves like a single exchange and
 - It has no cookie jar and no response cache.
 - It sets the connect timeout of the request and no read, write or call timeout. The transport's caller owns those.
 - It hands over a 408 or 503 response at once. OkHttp would otherwise send some of these requests again by itself.
-- It still replays a request that failed on a reused connection, and tries the next address of a host when one cannot
-  be reached, as ADR-0026 allows.
+- It disables automatic connection retries so Umbra handles recovery after a connection failure.
 
 A request without a `User-Agent` header gets the platform's `http.agent` value. A change of default network closes
 the idle connections of the client.
