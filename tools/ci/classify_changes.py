@@ -209,7 +209,7 @@ def main():
                              "test/penumbra_conformance/conformance_fixture.cc",
                              "test/penumbra_conformance/control_runner_adapter.cc"}
                     or path.startswith(("cmake/", "settings/schema/", "test/wasm/", "tools/wasm/",
-                                        "test/umbra/",
+                                        "test/umbra/", "test/api_conformance/traces/", "test/conformance_driver/",
                                         "test/penumbra_conformance/include/",
                                         "tools/web/", "web/", "tools/site/scripts/wasm-loader",
                                         "tools/site/scripts/wasm-startup-report", "umbra/",
