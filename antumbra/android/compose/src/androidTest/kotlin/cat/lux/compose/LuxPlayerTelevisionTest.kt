@@ -44,6 +44,7 @@ private const val ROW_PRESSES = 8
 private const val SEEK_TOLERANCE_SECONDS = 0.15
 private const val LIVE_PERIODS = 15
 private const val BEHIND_LIVE_SECONDS = 5.0
+private const val LIVE_EDGE_FRACTION = 0.7
 
 private val SPEEDS = listOf(0.5, 0.75, 1.0, 1.25, 1.5, 2.0)
 private val LIVE_SEGMENTS = listOf("dash-init-1.mp4", "dash-1-1.m4s", "dash-1-2.m4s")
@@ -244,8 +245,7 @@ class LuxPlayerTelevisionTest {
             compose.runOnUiThread {
                 player.setSetting(LuxSettings.UI_CONTROLS_AUTO_HIDE_MS, 60_000L)
                 player.setSetting(LuxSettings.UI_CONTROLS_SEEK_STEP_MS, 10_000L)
-                player.setSetting(LuxSettings.LIVE_TARGET_LATENCY_MS, 500L)
-                player.setSetting(LuxSettings.LIVE_MIN_LATENCY_MS, 500L)
+                player.setSetting(LuxSettings.LIVE_TARGET_LATENCY_MS, 5_000L)
                 player.setSetting(LuxSettings.LIVE_SEEK_TO_LIVE_THRESHOLD_MS, 1_000L)
                 player.source = server.url("/live.m3u8")
                 player.load()
@@ -253,6 +253,7 @@ class LuxPlayerTelevisionTest {
             }
             awaitLive {
                 liveLabel() == "control.live" &&
+                    seekBarPosition() > LIVE_EDGE_FRACTION &&
                     ui.controls.value["seek_bar"]?.focusable == true &&
                     ui.focus.value.target == "play_pause"
             }
@@ -422,6 +423,8 @@ class LuxPlayerTelevisionTest {
     private fun captionMode(): LuxTextTrackMode = compose.runOnUiThread { player.textTracks.single().mode }
 
     private fun liveLabel(): String? = ui.controls.value["live"]?.labelKey
+
+    private fun seekBarPosition(): Double = ui.controls.value["seek_bar"]?.range?.now ?: 0.0
 
     private fun awaitLive(condition: () -> Boolean) {
         try {
