@@ -290,6 +290,18 @@ class ClassifyChangesTest(unittest.TestCase):
                     classify_changes, "changed_files", return_value=[path]):
                 self.assertEqual(self.decisions()["wasm"], "true")
 
+    def test_wasm_classifier_selects_theme_screenshot_inputs(self):
+        for path in ("themes/inline/theme.json", "themes/inline.luxc",
+                     "test/web/theme_golden/theme_inline_tv_dark.png",
+                     "test/fixtures/themes/golden_state.json",
+                     "tools/site/scripts/block-font.mjs",
+                     "tools/site/scripts/fake-media-player.mjs",
+                     "tools/site/scripts/fake-ui.mjs",
+                     "tools/site/scripts/player-element-theme-golden.browser.test.mjs"):
+            with self.subTest(path=path), mock.patch.object(
+                    classify_changes, "changed_files", return_value=[path]):
+                self.assertEqual(self.decisions()["wasm"], "true")
+
     def test_reference_inputs_run_the_reference_job(self):
         reference = [
             "docs/api/cpp/index.md", "docs/api/cpp/umbra/base/base.md",

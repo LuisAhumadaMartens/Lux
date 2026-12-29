@@ -353,6 +353,23 @@ jobs:
         run: |
           LUX_PLAYGROUND_ENGINE="$PWD/build/wasm-release/web" \
             node --test tools/site/scripts/playground.browser.test.mjs
+      - name: Compare the screenshots of every official theme in headless Chromium
+        id: theme_screenshots
+        if: >-
+          ${{ !cancelled() && steps.chromium.outcome == 'success' && steps.wasm_build.outcome == 'success' &&
+          needs.changes.outputs.wasm == 'true' }}
+        working-directory: src/tools/site
+        env:
+          LUX_TEST_WASM_BINDINGS: "1"
+        run: node scripts/player-element-theme-golden.browser.test.mjs
+      - name: Upload the differing theme screenshots
+        if: ${{ !cancelled() && steps.theme_screenshots.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: web-theme-screenshots
+          path: src/build/web-theme-golden
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Measure WASM startup and HLS playback
         working-directory: src
         run: |
