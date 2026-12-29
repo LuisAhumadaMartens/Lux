@@ -33,6 +33,23 @@ struct LowLatencyRun {
 LowLatencyRun RunLowLatency(const Trace& trace, LowLatencyProtocol protocol,
                             LowLatencyEstimation estimation);
 
+struct CatchUpSample {
+  std::int64_t source_ms = 0;
+  std::int64_t latency_error_ms = 0;
+  std::int64_t stall_ms = 0;
+};
+
+struct CatchUpRun {
+  std::vector<CatchUpSample> samples;
+  std::int64_t outage_stall_ms = 0;
+  std::int64_t other_stall_ms = 0;
+  std::int64_t last_stall_source_ms = 0;
+  std::int64_t seeks = 0;
+  bool used_catch_up_rate = false;
+};
+
+CatchUpRun ReplayCatchUp(const Trace& trace, LowLatencyProtocol protocol);
+
 }
 
 #endif

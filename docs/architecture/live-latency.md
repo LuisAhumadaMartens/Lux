@@ -152,6 +152,17 @@ can be checked against what the controller actually uses.
 
 ## Tests
 
+The ABR unit suite replays the four checked-in bandwidth traces through the production controller with
+LL-HLS part delivery and LL-DASH chunk delivery. The simulated source clock advances independently of
+the playhead. It represents the regularly advancing HLS edge after smoothing, or the DASH producer
+clock. The playhead can advance only through arrived media, at the rate selected by the controller.
+Both replays start one second behind the target and measure error against the current target, including
+any growth after rebuffering. The final ten seconds must stay within 125 ms of that target without
+stalling, or within the controller's 300 ms entry tolerance after a recovery seek. The outage case
+reports stalls during the blackout separately from waits at non-zero capacity. Its recovery seek
+restarts delivery at the target segment and must resume playback within three seconds of the link
+returning.
+
 The live acceptance workflow measures per-frame latency for desktop HLS, LL-HLS, LL-DASH, UDP, RTP, RTMP, SRT and
 RTSP over loopback. Run the HLS, LL-DASH, UDP and RTP measurements locally after building `lux-cli`.
 
