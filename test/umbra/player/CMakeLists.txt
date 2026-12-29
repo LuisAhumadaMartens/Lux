@@ -58,6 +58,7 @@ add_executable(umbra_player_unittests
   delivery_statistics_player_test.cc
   drm_events_player_test.cc
   host_failover_player_test.cc
+  manifest_not_found_player_test.cc
   ass_parser_test.cc
   events_test.cc
   language_preferences_test.cc

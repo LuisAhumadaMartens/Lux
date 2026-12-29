@@ -94,12 +94,15 @@ aborts the process on a JNI error, which fails the run. The tests cover the vers
 code parity, property and settings round trips, exception mapping (wrong thread, bad index, stale handle), use
 after close, the leak check and event delivery on the main looper.
 
+The surface tests pass a live Android surface through JNI with a wrong thread and a destroyed handle and check
+the resulting status codes. The playback test attaches a replacement surface before loading a video, verifies
+that frames reach the replacement and that playback ends, then detaches it and checks the previous surface
+for frames.
+
 The `androidTest` dependencies (`androidx.test:runner`, `androidx.test.ext:junit` and `junit`) are
 test-only and are not packaged into the AAR.
 
 ## Not bound yet
 
-Part of #182 is still open. The host HTTP transport callbacks, the UI's theme sections and the `Surface` lifetime
-(`ANativeWindow_fromSurface`) have no JNI binding. The `Surface` work waits for the Android Penumbra port, because the
-build uses `LUX_PORT=none`. For the same reason the C API refuses to create a player with a host HTTP transport, so a
-binding for it could not be tested yet.
+Part of #182 is still open. The host HTTP transport callbacks and the UI's theme sections have no JNI binding.
+The `Surface` reaches the [Android port](android-port.md) through `LuxPlayer.setVideoSurface`.

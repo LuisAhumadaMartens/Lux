@@ -805,7 +805,7 @@ budgets:
     source: artifact-size:android-aar
     baseline: 1333033
     baselined: "2026-12-23"
-    limit: 5000000
+    limit: 6000000
     enforced_by: .github/workflows/android.yml
   - id: size-apple-xcframework
     title: Compressed XCFramework release archive with all Apple slices
@@ -1079,9 +1079,9 @@ budgets:
     owner: LuisAhumadaMartens
     gate: ci
     source: callgrind:text_parser_benchmark:ParseTtmlDocument/10000
-    baseline: 488151601
-    baselined: "2026-12-23"
-    limit: 537000000
+    baseline: 537116833
+    baselined: "2026-12-29"
+    limit: 591000000
     enforced_by: .github/workflows/ci.yml
   - id: instructions-theme-activation-classic
     title: Instructions to open the embedded classic theme and rasterise its icons

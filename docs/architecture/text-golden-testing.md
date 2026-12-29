@@ -136,6 +136,12 @@ standard caption tolerance below applies to every frame.
 | `TextDecoration001` | 0.5 s at the default viewport | The reference is the same paragraph with no `tts:textDecoration`, because `none` is the initial value. |
 | `DisplayAlign001` | 0.5 s at the default viewport | The region fills the frame with a black background and `displayAlign="before"`. The reference is a hand-built cue in that region whose block start is placed at 0% with line snapping off, so it does not use `displayAlign`. |
 | `Padding001` | 0.5 s at the default viewport | The root is 320 × 240 and the blue region is 200 × 100 with 20 px padding and a 70% font size. The reference is a hand-built cue at 6.25% across and 8.33% down, 50% wide, in a region 62.5% wide and 41.67% high, with the green span background and a font size of 70% of one cell (4.67% of the root height), all worked out from the vector's pixel values without padding. |
+| `textEmphasis001` to `textEmphasis003` | 0.5 s at the default viewport | Reviewed renderer frames. The checked-in imscJS projections give each run's mark style, symbol and position. Every marked character, and no space, carries its mark, filled or open, as a circle, dot or sesame; `outside` marks sit above the first line and below the second, or right of the first column and left of the second in `tbrl`. The bundled fonts have no glyphs for these vectors' Japanese text, so the base characters draw as boxes. |
+| `textEmphasis004` | 0.5 s to 7.5 s, once a second | Reviewed renderer frames, one for each of the vector's eight paragraphs. `before` marks are right of a `tbrl` column, left of a `tblr` column and above horizontal text; `after` marks are on the other side. Only the word in the marked span carries marks. |
+| `shear001` to `shear003` | 0.5 s, and once a second to 5.5 s for `shear001` | Reviewed renderer frames. Each paragraph slants by 0.9 degrees for each per cent of `tts:shear`, as imscJS draws it: horizontal text leans right for a positive value and vertical text slants along its column. Text upright in the projection stays upright. |
+
+The emphasis and shear frames are not derived independently of the renderer: they were checked by eye against the
+projection before they were committed, and a change to how marks or shear are drawn needs them reviewed again.
 
 `DisplayAlign001` and `WritingMode002` showed that a horizontal cue in an
 authored region with no origin, no padding and the default `before` alignment

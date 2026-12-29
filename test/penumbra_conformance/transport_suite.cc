@@ -12,6 +12,7 @@
 #ifdef __EMSCRIPTEN__
 #include <emscripten/em_js.h>
 #else
+#include <atomic>
 #include <thread>
 #endif
 
@@ -75,6 +76,14 @@ class TransportRecorder final : public HttpTransportCallbacks {
       record_.heads.push_back(std::move(head));
     }
     changed_.notify_all();
+#ifndef __EMSCRIPTEN__
+    std::unique_lock lock(mutex_);
+    if (holding_) {
+      held_ = true;
+      changed_.notify_all();
+      changed_.wait_for(lock, kWait, [&] { return !holding_; });
+    }
+#endif
     return absl::OkStatus();
   }
 
@@ -120,7 +129,25 @@ class TransportRecorder final : public HttpTransportCallbacks {
     return record_;
   }
 
+  void HoldResponse() {
+    std::scoped_lock const lock(mutex_);
+    holding_ = true;
+  }
+
+  void ReleaseResponse() {
+    {
+      std::scoped_lock const lock(mutex_);
+      holding_ = false;
+    }
+    changed_.notify_all();
+  }
+
 #ifndef __EMSCRIPTEN__
+  [[nodiscard]] bool WaitForHeldResponse() const {
+    std::unique_lock lock(mutex_);
+    return changed_.wait_for(lock, kWait, [&] { return held_; });
+  }
+
   void WaitForChange(size_t seen) const {
     std::unique_lock lock(mutex_);
     changed_.wait_for(lock, kSlice,
@@ -138,6 +165,10 @@ class TransportRecorder final : public HttpTransportCallbacks {
   mutable std::condition_variable changed_;
   TransportRecord record_;
   bool barrier_ = false;
+  bool holding_ = false;
+#ifndef __EMSCRIPTEN__
+  bool held_ = false;
+#endif
 };
 
 HttpFixture BodyFixture(int status = 200) {
@@ -171,6 +202,103 @@ std::shared_ptr<HttpTransport> TransportOf(Port& port) {
   auto transport = port.GetHttpTransport();
   return transport.ok() ? *transport : nullptr;
 }
+
+absl::StatusOr<std::unique_ptr<HttpRequestHandle>> StartBeforeItCanFinish(
+    HttpTransport& transport, HttpRequest request,
+    const std::shared_ptr<TransportRecorder>& recorder, bool stepped) {
+  if (!stepped) {
+    recorder->HoldResponse();
+  }
+  auto handle = transport.Start(std::move(request), recorder);
+#ifndef __EMSCRIPTEN__
+  if (!stepped && handle.ok() && !recorder->WaitForHeldResponse()) {
+    recorder->ReleaseResponse();
+    return absl::DeadlineExceededError("no response arrived to hold");
+  }
+#endif
+  return handle;
+}
+
+#ifndef __EMSCRIPTEN__
+class EagerHandle final : public HttpRequestHandle {
+ public:
+  explicit EagerHandle(std::shared_ptr<std::atomic<bool>> finished)
+      : finished_(std::move(finished)) {}
+
+  void Cancel() override {}
+  absl::Status Pause() override { return Active(); }
+  absl::Status Resume() override { return Active(); }
+
+ private:
+  [[nodiscard]] absl::Status Active() const {
+    return *finished_ ? absl::FailedPreconditionError("finished")
+                      : absl::OkStatus();
+  }
+
+  std::shared_ptr<std::atomic<bool>> finished_;
+};
+
+class EagerTransport final : public HttpTransport {
+ public:
+  EagerTransport() = default;
+  EagerTransport(const EagerTransport&) = delete;
+  EagerTransport& operator=(const EagerTransport&) = delete;
+  EagerTransport(EagerTransport&&) = delete;
+  EagerTransport& operator=(EagerTransport&&) = delete;
+  ~EagerTransport() override { Join(); }
+
+  absl::StatusOr<std::unique_ptr<HttpRequestHandle>> Start(
+      HttpRequest request,
+      std::shared_ptr<HttpTransportCallbacks> callbacks) override {
+    Join();
+    auto finished = std::make_shared<std::atomic<bool>>(false);
+    worker_ = std::thread([finished, callbacks = std::move(callbacks),
+                           url = std::move(request.url)] {
+      HttpResponseHead head;
+      head.status = 200;
+      head.final_url = url;
+      static_cast<void>(callbacks->OnResponse(std::move(head)));
+      *finished = true;
+      static_cast<void>(callbacks->OnComplete(HttpMetrics{}));
+    });
+    return std::make_unique<EagerHandle>(std::move(finished));
+  }
+
+  absl::Status Stop() override {
+    Join();
+    return absl::OkStatus();
+  }
+
+  void Join() {
+    if (worker_.joinable()) {
+      worker_.join();
+    }
+  }
+
+ private:
+  std::thread worker_;
+};
+
+TEST(TransportRecorderTest, AHeldResponseCannotFinishBeforeItIsPaused) {
+  EagerTransport transport;
+  auto unheld = std::make_shared<TransportRecorder>();
+  auto finished = transport.Start(RequestFor("eager:"), unheld);
+  ASSERT_TRUE(finished.ok()) << finished.status();
+  transport.Join();
+  EXPECT_EQ((*finished)->Pause().code(), absl::StatusCode::kFailedPrecondition);
+
+  auto held = std::make_shared<TransportRecorder>();
+  auto handle =
+      StartBeforeItCanFinish(transport, RequestFor("eager:"), held, false);
+  ASSERT_TRUE(handle.ok()) << handle.status();
+  EXPECT_TRUE((*handle)->Pause().ok());
+  EXPECT_TRUE((*handle)->Resume().ok());
+  EXPECT_TRUE(held->Take().completions.empty());
+  held->ReleaseResponse();
+  ASSERT_TRUE(transport.Stop().ok());
+  EXPECT_EQ(held->Take().completions.size(), 1U);
+}
+#endif
 
 bool Drive(PortHarness& harness, bool stepped,
            const TransportRecorder& recorder,
@@ -512,9 +640,10 @@ TEST_P(TransportConformance, PauseHoldsTheBodyAndResumeDeliversItIntact) {
   const auto url = Harness().ServeHttp(fixture);
   ASSERT_TRUE(url.ok()) << url.status();
   auto recorder = std::make_shared<TransportRecorder>();
-  auto handle = transport->Start(RequestFor(*url), recorder);
-  ASSERT_TRUE(handle.ok()) << handle.status();
   const bool stepped = Has(Capability::kTransportStep);
+  auto handle =
+      StartBeforeItCanFinish(*transport, RequestFor(*url), recorder, stepped);
+  ASSERT_TRUE(handle.ok()) << handle.status();
 
   ASSERT_TRUE((*handle)->Pause().ok());
   if (stepped) {
@@ -529,6 +658,7 @@ TEST_P(TransportConformance, PauseHoldsTheBodyAndResumeDeliversItIntact) {
     EXPECT_EQ(recorder->Take().order.size(), 2U);
     ASSERT_TRUE((*handle)->Resume().ok());
   }
+  recorder->ReleaseResponse();
   ASSERT_TRUE(DriveToEnd(Harness(), stepped, *recorder));
 
   const TransportRecord record = recorder->Take();

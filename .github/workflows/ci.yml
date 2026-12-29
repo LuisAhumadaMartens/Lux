@@ -640,15 +640,17 @@ jobs:
             node --test --test-name-pattern='replaces a compiled font' tools/site/scripts/player-element-theme.browser.test.mjs
           node --test --test-name-pattern='animation guide example' tools/site/scripts/demo.browser.test.mjs
       - name: Build the web port conformance kit
-        if: env.WASM_CONFORMANCE == 'true'
+        if: ${{ !cancelled() && env.WASM_CONFORMANCE == 'true' && steps.wasm_build.outcome == 'success' && steps.chromium.outcome == 'success' }}
+        id: web_port_conformance_build
         working-directory: src
         env:
           EMSDK: ${{ runner.temp }}/emsdk
         run: |
           source "$EMSDK/emsdk_env.sh"
+          cmake --preset wasm-debug
           cmake --build --preset wasm-debug --target web_port_conformance
       - name: Run the port conformance kit against the web port in headless Chromium
-        if: env.WASM_CONFORMANCE == 'true'
+        if: ${{ !cancelled() && steps.web_port_conformance_build.outcome == 'success' }}
         id: web_port_conformance
         working-directory: src/tools/site
         env:
@@ -1902,7 +1904,13 @@ jobs:
             conformance.dash_playback.dashif-testvector-segmenttimeline \
             conformance.dash_playback.dashif-testvector-multi-period
           python3 tools/ci/check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/dash-playback.xml" \
-            conformance.dash_playback.dashif-testvector-segmenttemplate-number.automatic_switch
+            conformance.dash_playback.dashif-testvector-segmenttemplate-number.automatic_switch \
+            conformance.dash_playback.dashif-livesim2-testpic-2s-live.clock-on-time \
+            conformance.dash_playback.dashif-livesim2-testpic-2s-live.clock-fast \
+            conformance.dash_playback.dashif-livesim2-testpic-2s-live.clock-slow \
+            conformance.dash_playback.dashif-livesim2-segtimeline-1-testpic-2s-live.clock-on-time \
+            conformance.dash_playback.dashif-livesim2-segtimeline-1-testpic-2s-live.clock-fast \
+            conformance.dash_playback.dashif-livesim2-segtimeline-1-testpic-2s-live.clock-slow
           exit "$status"
       - name: Collect playback evidence
         if: always()

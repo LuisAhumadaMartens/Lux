@@ -397,7 +397,8 @@ INSTANTIATE_TEST_SUITE_P(
         ImageVector{"displayAspectRatio003",
                     {{"displayAspectRatio003-img.png", "w3c_aspectRatio3"}}},
         ImageVector{"displayAspectRatio004",
-                    {{"displayAspectRatio004-img.png", "w3c_aspectRatio4"}}}),
+                    {{"displayAspectRatio004-img.png", "w3c_aspectRatio4"}}},
+        ImageVector{"image001", {{"image001-img.png", "w3c_image001"}}}),
     [](const testing::TestParamInfo<ImageVector>& info) {
       std::string name = info.param.name;
       std::ranges::replace(name, '-', '_');
@@ -573,7 +574,7 @@ TEST_P(ImscOpenEndIsdTest, IsRejectedWithoutAnImplicitEnd) {
 INSTANTIATE_TEST_SUITE_P(W3cImsc1OpenEnd, ImscOpenEndIsdTest,
                          testing::Values("BasicTiming011", "BasicTiming012",
                                          "BeginEnd002", "FixedBeginEnd002",
-                                         "Paragraph002",
+                                         "Paragraph002", "nested-region-001",
                                          "unicode-non-bmp-character"),
                          [](const testing::TestParamInfo<std::string>& info) {
                            std::string name = info.param;

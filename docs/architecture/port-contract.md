@@ -349,7 +349,7 @@ request as a `VideoRotation`: none, or 90, 180 or 270 degrees clockwise.
 | WebCodecs canvas | Turns the decoded frame in WebGL or Canvas 2D and fits the upright picture after correcting its sample aspect ratio. The backing store follows the display box at the device pixel ratio, and the ambient fill samples the turned frame ([web player element](web-player-element.md)). |
 | Apple sample-buffer output | Turns the display layer at the sample's presentation time. Quarter turns exchange the layer's bounds so aspect fitting uses the upright picture. |
 | Apple AVPlayer URL output | AVFoundation applies the track's preferred transform. |
-| Android (#2284) | Draws the picture as stored while Umbra reports the upright size. |
+| Android | `MediaCodec` turns the picture when rendering into the surface ([Android video](android-video.md#rotation)). |
 
 ## Playback evidence
 
@@ -616,6 +616,11 @@ rendition commits one mode for the load from those answers
 ([ADR-0061](../adr/0061-commit-one-output-mode-per-load-and-filter-every-rendition-against-it.md)) and passes it in
 `PlayerConfig::output_mode`, and in `StreamConfig::output_mode` of the video stream. The port presents every audio and
 video stream of that player through the committed mode. When the mode is unset, the port chooses.
+
+An audio answer lists the output modes of a player in which the audio can play, not a way of its own to carry audio:
+a port that presents video only by punch-out answers punch-out for audio too, so that audio and video share a mode.
+No answer may state a mode, as with a playlist that declares no codecs. `PlayerConfig::output_mode` is then unset,
+`StreamConfig::output_mode` states no choice, and a port with one output mode presents the video through it.
 
 Sample writes share codec configuration, HDR metadata and compressed bytes through #51's ownership types.
 `config_change` is an in-band stream reconfiguration, retaining the same track ID. `CanChangeType` decides whether

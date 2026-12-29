@@ -251,8 +251,27 @@ and [#263](https://github.com/LuisAhumadaMartens/Lux/issues/263). The byte limit
 
 ## Release optimisation experiments
 
-The release presets use `-Oz` with SIMD to keep the WebCodecs reference player within the module size
-budgets. Using `-Oz` for the adaptive source reduced the threaded module from 837,608 to 824,616 Brotli
+The release presets use `-Oz` with SIMD and link-time optimisation (`-flto`) to keep the WebCodecs reference
+player within the module size budgets. The flag applies to the Lux objects and the final link; the vcpkg
+dependencies keep their release defaults.
+
+Link-time optimisation was added when the threaded module outgrew its gzip limit
+([#2779](https://github.com/LuisAhumadaMartens/Lux/issues/2779)). Measured on macOS arm64 with Emscripten
+6.0.13 at commit `cf7ad0f0`:
+
+| Module | Flag | Raw bytes | Gzip bytes | Brotli bytes |
+|---|---|---:|---:|---:|
+| Single-threaded | without | 2764010 | 1097923 | 847671 |
+| Single-threaded | with | 2627054 | 1047869 | 816567 |
+| Threaded | without | 2796628 | 1103535 | 849928 |
+| Threaded | with | 2659413 | 1051269 | 819492 |
+
+The JavaScript glue grows by about 450 gzip bytes and stays within its limits. All play-throughs of the
+Chromium playback comparison below completed for the single-threaded module, with a lower median first-frame
+time than the build without the flag in the desktop, mobile and TV profiles. An earlier `-O3 -flto` candidate
+failed during playback, so repeat the browser tests after changing the optimisation level.
+
+Using `-Oz` for the adaptive source reduced the threaded module from 837,608 to 824,616 Brotli
 bytes on macOS arm64 with Emscripten 6.0.13. The threaded JavaScript glue measured 12,555 Brotli bytes
 before and after the change.
 
@@ -265,9 +284,10 @@ module stops shrinking. It changes link time only. Measured on macOS arm64 with 
 `41666899`, it took the single-threaded module from 838,460 to 834,753 Brotli bytes and the threaded module
 from 842,043 to 838,645, which brought the threaded module back under its 840,000-byte limit.
 
-The experiment below rebuilt the single-threaded `lux_web_bindings` target from an `-O3` baseline
-at `91e3932949b5` on macOS arm64 (Apple M5 Max) with Emscripten 6.0.13. Each candidate started from the same
-release configuration. The vcpkg dependencies kept their release defaults.
+The experiment below predates link-time optimisation in the preset. It rebuilt the single-threaded
+`lux_web_bindings` target from an `-O3` baseline at `91e3932949b5` on macOS arm64 (Apple M5 Max) with Emscripten
+6.0.13. Each candidate started from the same release configuration. The vcpkg dependencies kept their release
+defaults.
 
 - **Size optimisation.** Set both `CMAKE_C_FLAGS_RELEASE` and `CMAKE_CXX_FLAGS_RELEASE` to `-Oz -DNDEBUG`.
   The C++ release flags also apply at the final link.

@@ -1,5 +1,6 @@
 import { AudioOutput, audioLatencyHints } from "./audio_output.mjs";
 import { CanvasPresenter, videoFits } from "./canvas_presenter.mjs";
+import { mediaSourceClaimRefuted } from "./media_source_driver.mjs";
 import { reportOutputCommit } from "./output_commit.mjs";
 
 export const CodecSupport = Object.freeze({
@@ -245,6 +246,8 @@ export class CodecController {
   #pcm = null;
   #held = [];
   #flushRequested = false;
+  #codec = "";
+  #decoded = false;
 
   constructor({ kind, sink, registry, support, memory = null, api = globalThis }) {
     if (kindName(kind) === null) {
@@ -292,6 +295,7 @@ export class CodecController {
     this.#discard();
     const number = this.#configuration;
     this.#state = "probing";
+    this.#codec = config.codec;
     new Promise((resolve) => resolve(Decoder.isConfigSupported(config))).then(
       (result) => this.#probed(number, Decoder, config, result),
       (error) => this.#probeFailed(number, error),
@@ -398,7 +402,10 @@ export class CodecController {
     }
     this.#state = "failed";
     this.#discard();
-    this.#defer(this.#configuration, (sink) => sink.fault(number, fault, String(message ?? "")));
+    const denied = !this.#decoded && fault !== CodecFault.reclaimed
+      && mediaSourceClaimRefuted(this.#api, this.#codec);
+    const reported = denied ? CodecFault.notSupported : fault;
+    this.#defer(this.#configuration, (sink) => sink.fault(number, reported, String(message ?? "")));
   }
 
   #probed(number, Decoder, config, result) {
@@ -481,6 +488,7 @@ export class CodecController {
       closeQuietly(output);
       return;
     }
+    this.#decoded = true;
     if (this.#kind === StreamKind.video) {
       this.#videoOutput(number, output);
     } else {

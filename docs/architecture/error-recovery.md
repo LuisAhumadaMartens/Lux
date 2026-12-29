@@ -55,7 +55,7 @@ an optional `LivePositionProbe`.
 
 | Failure | Action |
 |---------|--------|
-| `Unavailable`, `DeadlineExceeded`, `DataLoss` (timeouts, resets, `408`, `429`, `5xx`, a wrong body size) | Retry |
+| `Unavailable`, `DeadlineExceeded`, `DataLoss` (timeouts, resets, `408`, `429`, `5xx`, `425` for a media segment, a wrong body size) | Retry |
 | The same with a valid `Retry-After` up to `network.retry.max_backoff_ms` | Retry after exactly that delay |
 | The same with a longer `Retry-After` | Fail over at once and hold the pathway until the deadline |
 | `429` without a valid `Retry-After` | Ordinary jittered backoff |
@@ -65,6 +65,11 @@ an optional `LivePositionProbe`.
 | `PermissionDenied` | Never retried; fail over, then fatal |
 | `InvalidArgument`, `OutOfRange` (other `4xx`, a range answered in full) | Not retried; fail over |
 | Anything else | Fatal |
+
+`425 Too Early` is retried only for a media segment request, whether it was demanded or prefetched, because a live
+server may answer so for a segment it has not published yet
+([ADR-0094](../adr/0094-retry-a-media-segment-request-answered-with-425-too-early.md)). For an initialisation segment,
+a segment index or a key it stays an other `4xx`.
 
 A `Retry-After` is valid when it is a number of seconds, at most one day. An HTTP date is treated as absent,
 because Umbra has no wall clock in this layer, and so ordinary backoff applies. The fetcher attaches the payload,

@@ -1093,13 +1093,22 @@ class WorkflowTest(unittest.TestCase):
                          "${{ !cancelled() && steps.browser_cadence.outcome == 'success' && "
                          "steps.wasm_build.outcome == 'success' && "
                          "(env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.theme_animation == 'true') }}")
+        kit_build = "Build the web port conformance kit"
+        kit = "Run the port conformance kit against the web port in headless Chromium"
         upload = "Upload the web port conformance report"
         for name in names[names.index(conformance) + 1:]:
-            if name not in (ambient, animation, upload):
+            if name not in (ambient, animation, kit_build, kit, upload):
                 self.assertEqual(steps[name]["if"], "env.WASM_CONFORMANCE == 'true'")
 
-        kit = "Run the port conformance kit against the web port in headless Chromium"
-        self.assertEqual(names[-3:], ["Build the web port conformance kit", kit, upload])
+        self.assertEqual(names[-3:], [kit_build, kit, upload])
+        self.assertEqual(steps[kit_build]["if"],
+                         "${{ !cancelled() && env.WASM_CONFORMANCE == 'true' && "
+                         "steps.wasm_build.outcome == 'success' && steps.chromium.outcome == 'success' }}")
+        self.assertEqual(steps[kit_build]["id"], "web_port_conformance_build")
+        self.assertIn("cmake --preset wasm-debug\n", steps[kit_build]["run"])
+        self.assertEqual(steps[kit]["if"],
+                         "${{ !cancelled() && steps.web_port_conformance_build.outcome == 'success' }}")
+        self.assertNotIn("continue-on-error", steps[kit])
         self.assertEqual(steps[kit]["env"]["LUX_TEST_WASM_PORT_CONFORMANCE"], "1")
         self.assertEqual(steps[upload]["if"],
                          "${{ !cancelled() && (steps.web_port_conformance.outcome == 'success' || "
@@ -1195,6 +1204,15 @@ class AppleWorkflowTest(unittest.TestCase):
                          "build/apple/package/Lux.xcframework.zip")
         self.assertNotIn("if", steps[check])
         self.assertNotIn("continue-on-error", steps[check])
+
+    def test_sample_smoke_tests_wait_for_the_fresh_simulator_to_boot(self):
+        steps = self.workflow["jobs"]["simulator"]["steps"]
+        run = next(step["run"] for step in steps if step.get("name") == "Build and test the sample app")
+        create = run.index('udid=$(xcrun simctl create "Lux sample"')
+        boot = run.index('xcrun simctl bootstatus "$udid" -b')
+        test = run.index("xcodebuild test -project antumbra/apps/apple-sample/LuxSample.xcodeproj")
+        self.assertLess(create, boot)
+        self.assertLess(boot, test)
 
     def test_labelling_a_pull_request_starts_the_workflow(self):
         self.assertCountEqual(self.workflow["on"]["pull_request"]["types"],
@@ -2346,6 +2364,21 @@ class LiveAcceptanceWorkflowTest(unittest.TestCase):
         upload = self.steps["Upload live evidence"]
         self.assertEqual(upload["if"], "always()")
         self.assertEqual(upload["with"]["path"], "${{ runner.temp }}/live-acceptance")
+
+    def test_browser_latency_runs_beside_the_desktop_check_and_keeps_its_readings(self):
+        browser = self.workflow["jobs"]["browser"]
+        self.assertEqual(browser["if"], self.job["if"])
+        steps = {step["name"]: step for step in browser["steps"]}
+        play = steps["Hold the LL-DASH target latency in Chromium"]
+        self.assertEqual(play["env"]["LUX_TEST_LIVE_DASH"], "1")
+        self.assertIn("scripts/live-latency.browser.test.mjs", play["run"])
+        upload = steps["Upload browser latency readings"]
+        self.assertEqual(upload["if"], "always()")
+        self.assertIn(play["env"]["LUX_LIVE_LATENCY_REPORT_DIR"], upload["with"]["path"])
+        for path in ("web/**", "penumbra/web/**",
+                     "tools/site/scripts/live-latency.browser.test.mjs"):
+            self.assertIn(path, self.workflow["on"]["pull_request"]["paths"])
+
 
 
 class ScorecardWorkflowTest(unittest.TestCase):

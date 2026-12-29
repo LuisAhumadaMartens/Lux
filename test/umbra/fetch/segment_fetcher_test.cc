@@ -1616,8 +1616,9 @@ TEST(SegmentFetcherTest, ReportsKeyFetchesWithoutTheKeyOrUrlSecrets) {
   EXPECT_THAT(names, Contains("key_requested"));
   EXPECT_THAT(names, Contains("key_received"));
 
-  if (LUX_LOG_FLOOR_LEVEL >
-      static_cast<int>(umbra::observability::Level::kDebug)) {
+  constexpr int kDebugLevel =
+      static_cast<int>(umbra::observability::Level::kDebug);
+  if (LUX_LOG_FLOOR_LEVEL > kDebugLevel) {
     return;
   }
   std::vector<std::string> messages;
@@ -2812,6 +2813,33 @@ TEST(SegmentFetcherTest, HttpErrorStopsTheStreamUntilRetry) {
   EXPECT_EQ(fixture.State(StreamKind::kVideo), LoaderState::kIdle);
   EXPECT_THAT(fixture.sink->MediaSequences(StreamKind::kVideo),
               ElementsAre(0, 1, 2, 3, 4));
+}
+
+TEST(SegmentFetcherTest, TooEarlyIsTransientForAMediaSegment) {
+  Fixture fixture;
+  penumbra::test::HttpScript failing = BodyScript();
+  failing.status = 425;
+  ASSERT_TRUE(fixture.transport->SetScript(failing).ok());
+  fixture.Create();
+  fixture.Select(
+      StreamKind::kVideo,
+      MakeTrack("v1", StreamKind::kVideo, MakeIndex(IndexOptions().NoInit())));
+  fixture.Settle();
+  ASSERT_THAT(fixture.sink->events, SizeIs(1));
+  EXPECT_EQ(fixture.sink->events[0].code, absl::StatusCode::kUnavailable);
+}
+
+TEST(SegmentFetcherTest, TooEarlyIsNotTransientForAnInitSegment) {
+  Fixture fixture;
+  penumbra::test::HttpScript failing = BodyScript();
+  failing.status = 425;
+  ASSERT_TRUE(fixture.transport->SetScript(failing).ok());
+  fixture.Create();
+  fixture.Select(StreamKind::kVideo, MakeTrack("v1", StreamKind::kVideo,
+                                               MakeIndex(IndexOptions())));
+  fixture.Settle();
+  ASSERT_THAT(fixture.sink->events, SizeIs(1));
+  EXPECT_EQ(fixture.sink->events[0].code, absl::StatusCode::kInvalidArgument);
 }
 
 TEST(SegmentFetcherTest, TransportErrorFailsOnlyThatStream) {

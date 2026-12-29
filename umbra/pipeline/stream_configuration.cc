@@ -2,8 +2,14 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
 #include <variant>
 
+#include "absl/strings/str_cat.h"
+#include "penumbra/interface/player.h"
+#include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
 
 namespace umbra::pipeline {
@@ -70,6 +76,37 @@ bool ContinuousStreamConfiguration(const penumbra::StreamInfo& a,
     return SameAudioInfo(*audio, std::get<penumbra::AudioInfo>(b.format));
   }
   return true;
+}
+
+std::string CapabilityMimeType(const penumbra::StreamInfo& stream) {
+  std::string_view media_type = "audio/mp4";
+  if (stream.type() == penumbra::StreamType::kVideo) {
+    media_type = "video/mp4";
+  } else if (stream.codec == penumbra::CodecId::kMp3) {
+    media_type = "audio/mpeg";
+  }
+  return absl::StrCat(media_type, "; codecs=\"", stream.codec_string, "\"");
+}
+
+penumbra::OutputMode SampleOutputMode(
+    const penumbra::CapabilityProvider* capabilities,
+    const penumbra::StreamInfo& stream) {
+  if (capabilities == nullptr ||
+      stream.type() != penumbra::StreamType::kVideo) {
+    return penumbra::OutputMode::kTexture;
+  }
+  const auto answer =
+      capabilities->QueryDecoding({.stream = stream,
+                                   .mime_type = CapabilityMimeType(stream),
+                                   .key_system = {},
+                                   .encryption_scheme = std::nullopt,
+                                   .hdr_format = {},
+                                   .bitrate = 0});
+  const bool punch_out_only = answer.ok() && answer->supported &&
+                              !answer->output_modes.texture &&
+                              answer->output_modes.punch_out;
+  return punch_out_only ? penumbra::OutputMode::kPunchOut
+                        : penumbra::OutputMode::kTexture;
 }
 
 }

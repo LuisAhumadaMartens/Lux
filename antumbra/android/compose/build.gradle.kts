@@ -39,6 +39,11 @@ android {
         res.directories.add(repositoryRoot.resolve("antumbra/generated/ui_strings/android/res").path)
     }
 
+    sourceSets.named("androidTest") {
+        kotlin.directories.add(rootDir.resolve("test-support").path)
+        assets.directories.add(repositoryRoot.resolve("test/fixtures/web/mse_conformance").path)
+    }
+
     publishing {
         singleVariant("release")
     }
