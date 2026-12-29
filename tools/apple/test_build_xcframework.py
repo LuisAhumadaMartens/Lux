@@ -202,6 +202,7 @@ class ArchiveClosureTest(unittest.TestCase):
             "AVFoundation",
             "AVKit",
             "CoreFoundation",
+            "CoreGraphics",
             "CoreMedia",
             "CoreVideo",
             "Foundation",
