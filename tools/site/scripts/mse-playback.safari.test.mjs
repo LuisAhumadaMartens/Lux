@@ -519,7 +519,7 @@ test("safari keeps playing DASH through a seek that changes the H.264 level", { 
 });
 
 function fullscreenState(caption) {
-  const { element, fullscreenClicks, fullscreenErrors } = globalThis.fixture;
+  const { element, fullscreenClicks = [], fullscreenErrors = [] } = globalThis.fixture;
   const video = element.videoElement;
   const root = element.shadowRoot.querySelector(".root");
   const frame = element.shadowRoot.querySelector(".frame");
@@ -677,6 +677,9 @@ for (const preference of simulator === "iPhone" ? ["auto", "pseudo"] : ["auto"])
         const inline = await page.evaluate(fullscreenState, fullscreenCaption);
         assert.equal(inline.mode, "inline");
         assert.equal(inline.controlVisible, true, "Safari exposes no visible fullscreen control");
+        if (expected === "element") {
+          assert.equal(inline.captionVisible, true, "Safari exposes no visible inline caption");
+        }
         if (preference === "pseudo") {
           assert.equal(inline.scrollY, 32, "The inline page must be scrolled before fullscreen");
         }
