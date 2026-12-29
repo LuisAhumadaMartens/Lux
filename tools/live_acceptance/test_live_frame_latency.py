@@ -44,11 +44,10 @@ class FrameStampTest(unittest.TestCase):
 
 
 class FrameLatenciesTest(unittest.TestCase):
-    @patch("live_frame_latency.MIN_PRESENTED_FRAMES", 2)
     def test_measures_recorded_observations_without_filling_dropped_frames(self):
         records = [{"kind": "video_dropped", "frame": 9},
                    presented(8, 900), presented(10, 1300)]
-        self.assertEqual(frame_latencies(records, {8: 100, 10: 300}), [
+        self.assertEqual(frame_latencies(records, {8: 100, 10: 300}, minimum=2), [
             {"frame": 8, "source_ns": 100, "presentation_ns": 900, "latency_ns": 800},
             {"frame": 10, "source_ns": 300, "presentation_ns": 1300, "latency_ns": 1000},
         ])
@@ -459,6 +458,8 @@ class RepublishedOriginTest(unittest.TestCase):
         workflow = (self.directory.parents[1] / ".github/workflows/live-acceptance.yml").read_text(
             encoding="utf-8")
         measured = [line.rpartition("--protocol ")[2].split()[0]
-                    for line in workflow.splitlines() if "--protocol " in line]
+                    for line in workflow.splitlines()
+                    if "--protocol " in line and "--check-dash-chunks" not in line]
         self.assertEqual(sorted([*measured, "hls"]), sorted(PROTOCOLS))
+        self.assertEqual(workflow.count("--protocol ll-dash --check-dash-chunks"), 1)
 
