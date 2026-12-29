@@ -36,7 +36,7 @@ The report records what an application can call, not what plays on Android today
 | `Player::SetClientSideAdBreaks` | `LuxPlayer.setClientSideAdBreaks` | Bound | Bound. |
 | `Player::SetServerGuidedAdBreaks` | `LuxPlayer.setServerGuidedAdBreaks` | Bound | Bound. |
 | `Player::SetStitchedAdBreaks` | `LuxPlayer.setStitchedAdBreaks` | Bound | Bound. |
-| `Player::SetVideoOutput` | — | Excluded | Excluded until the Android Penumbra port can take a Surface (#185). |
+| `Player::SetVideoOutput` | `LuxPlayer.setVideoSurface` | Bound | Bound with the Surface that hosts the picture, or null to detach. |
 | `Player::SkipAdBreak` | `LuxPlayer.skipAdBreak` | Bound | Bound. |
 | `Player::Statistics` | `LuxPlayer.statistics` | Bound | Bound as a LuxStatistics snapshot. |
 | `Player::ad_breaks` | `LuxPlayer.adBreaks` | Bound | Bound as LuxAdBreak snapshots. |
@@ -232,10 +232,10 @@ The JNI sources call 114 C ABI functions. These are not called.
 
 | C ABI function | Reason |
 |---|---|
-| `lux_http_request_fail` | Excluded until Android networking supplies the HTTP transport (#189). |
-| `lux_http_request_finish` | Excluded until Android networking supplies the HTTP transport (#189). |
-| `lux_http_request_receive` | Excluded until Android networking supplies the HTTP transport (#189). |
-| `lux_http_request_respond` | Excluded until Android networking supplies the HTTP transport (#189). |
+| `lux_http_request_fail` | Excluded while the host HTTP transport callbacks have no JNI binding (#182). The Android port carries requests on its own transport. |
+| `lux_http_request_finish` | Excluded while the host HTTP transport callbacks have no JNI binding (#182). The Android port carries requests on its own transport. |
+| `lux_http_request_receive` | Excluded while the host HTTP transport callbacks have no JNI binding (#182). The Android port carries requests on its own transport. |
+| `lux_http_request_respond` | Excluded while the host HTTP transport callbacks have no JNI binding (#182). The Android port carries requests on its own transport. |
 | `lux_player_poll_entry` | Superseded by lux_player_poll_entry_with_detail, which the bindings call. |
 | `lux_player_poll_event` | Superseded by lux_player_poll_entry_with_detail, which the bindings call. |
 | `lux_player_read_caption_bitmap` | Excluded until the Compose renderer draws bitmap cues. |
