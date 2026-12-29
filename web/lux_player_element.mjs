@@ -1041,6 +1041,7 @@ export class LuxPlayerElement extends HTMLElement {
   #announced = 0;
   #playheadFrame = null;
   #pointer = null;
+  #rejectedPointerRelease = null;
   #surfaceTap = null;
   #releasedPointerType = "";
   #pointerOverChrome = false;
@@ -1147,6 +1148,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#unwatchEnvironment();
     this.#themeAnimator?.stop();
     this.#cancelSeek();
+    this.#rejectedPointerRelease = null;
     this.#pinPointer(false);
     this.#presentationController.release();
     this.#syncPlayheadLoop();
@@ -2186,6 +2188,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #disposeUi() {
+    this.#rejectedPointerRelease = null;
     this.#surfaceTap = null;
     this.#releasedPointerType = "";
     const ui = this.#ui;
@@ -2363,7 +2366,11 @@ export class LuxPlayerElement extends HTMLElement {
     });
     this.#setIcon(spinnerIcon, "icon.spinner");
 
-    root.addEventListener("pointermove", (event) => this.#onPointerMove(event));
+    root.addEventListener("pointermove", (event) => {
+      if (!root.hasPointerCapture(event.pointerId)) {
+        this.#onPointerMove(event);
+      }
+    });
     for (const chrome of [controls, topRegions, centreRegions]) {
       chrome.addEventListener("pointerenter", (event) => this.#onChromePointerBoundary(event, true), chrome !== controls);
       chrome.addEventListener("pointerleave", (event) => this.#onChromePointerBoundary(event, false), chrome !== controls);
@@ -2372,8 +2379,15 @@ export class LuxPlayerElement extends HTMLElement {
     root.addEventListener("keyup", (event) => this.#onKeyUp(event));
     root.addEventListener("focusin", (event) => this.#onFocusIn(event));
     root.addEventListener("pointerdown", (event) => {
+      if (this.#rejectedPointerRelease?.pointerId === event.pointerId) {
+        this.#rejectedPointerRelease = null;
+      }
       if (this.#pointer !== null && this.#pointer.id !== event.pointerId) {
         event.preventDefault();
+        event.stopPropagation();
+        if (event.isTrusted) {
+          root.setPointerCapture(event.pointerId);
+        }
         return;
       }
       this.#releasedPointerType = "";
@@ -2386,12 +2400,24 @@ export class LuxPlayerElement extends HTMLElement {
       }
     }, { capture: true });
     root.addEventListener("pointerup", (event) => {
+      if (root.hasPointerCapture(event.pointerId)) {
+        this.#rejectedPointerRelease = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+        return;
+      }
       if (this.#pointer === null || this.#pointer.id === event.pointerId) {
         this.#releasedPointerType = event.pointerType;
       }
     }, { capture: true });
     root.addEventListener("click", (event) => {
-      if (this.#pointer !== null && event.detail > 0) {
+      if (event.detail === 0) {
+        return;
+      }
+      const release = this.#rejectedPointerRelease;
+      const rejected = release !== null && (event.pointerId === release.pointerId
+        || ((!event.pointerId || event.pointerId < 0)
+          && Math.abs(event.clientX - release.x) <= 1 && Math.abs(event.clientY - release.y) <= 1));
+      this.#rejectedPointerRelease = null;
+      if (this.#pointer !== null || rejected) {
         event.preventDefault();
         event.stopImmediatePropagation();
       }

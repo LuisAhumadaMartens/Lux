@@ -838,6 +838,31 @@ test("touch during a mouse seek leaves mouse hover pinned", async () => {
   });
 });
 
+test("releasing a second pointer after a seek does not activate Play", {
+  skip: browserName !== "chromium" && "Requires Chromium touch event injection",
+}, async () => {
+  await withPlayer({ hasTouch: true }, { settings: defaults, state: playing }, async (page) => {
+    const seek = await page.locator("lux-player [part=seekbar]").boundingBox();
+    const play = await page.locator('lux-player [data-control="play_pause"]').boundingBox();
+    const session = await page.context().newCDPSession(page);
+    try {
+      await page.mouse.move(seek.x + seek.width / 2, seek.y + seek.height / 2);
+      await page.mouse.down();
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x: play.x + play.width / 2, y: play.y + play.height / 2 }],
+      });
+      await page.mouse.up();
+      await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SEEK_TO_FRACTION"]);
+      await page.locator('lux-player [data-control="play_pause"]').click();
+      assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SEEK_TO_FRACTION", "ACTIVATE"]);
+    } finally {
+      await session.detach();
+    }
+  });
+});
+
 test("a touch tap on the laptop seek bar emits one immediate seek", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     await fixture(page, ({ element }) => {
