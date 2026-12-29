@@ -215,6 +215,11 @@ public data class LuxUiPictureInPicture(
     val captionsMirrored: Boolean,
 )
 
+public data class LuxUiAspectRatio(
+    val width: Long,
+    val height: Long,
+)
+
 public data class LuxUiModes(
     val version: Long,
     val phase: LuxUiPhase,
@@ -231,4 +236,5 @@ public data class LuxUiModes(
     val videoFillMode: LuxUiVideoFillMode = LuxUiVideoFillMode.Solid,
     val videoFillColor: String = "",
     val warning: LuxUiWarning? = null,
+    val pictureAspectRatio: LuxUiAspectRatio? = null,
 )

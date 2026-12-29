@@ -35,6 +35,7 @@ private class FakeUiBindings : LuxUiBindings {
     var phase = "idle"
     var videoFillMode = "solid"
     var videoFillColor = ""
+    var pictureAspectRatio = ""
     var time = 5_000_000L
     var destroyed = 0
     var failingSection = -1
@@ -145,7 +146,8 @@ private class FakeUiBindings : LuxUiBindings {
                     """"countdown_seconds":0,"pod_index":0,"pod_size":0},"presentation":"inline",""" +
                     """"pip":{"suspended":false,"held":false,"restore":"inline","captions_mirrored":false},""" +
                     """"layout":"mobile","rtl":true,"video_fit":"contain",""" +
-                    """"video_fill_mode":"$videoFillMode","video_fill_color":"$videoFillColor"}"""
+                    """"video_fill_mode":"$videoFillMode","video_fill_color":"$videoFillColor"""" +
+                    "$pictureAspectRatio}"
         }
 }
 
@@ -291,6 +293,17 @@ class LuxUiTest {
 
         assertEquals(LuxUiVideoFillMode.Ambient, modes.videoFillMode)
         assertEquals("#102030", modes.videoFillColor)
+    }
+
+    @Test
+    fun theModesCarryTheAspectRatioOfThePictureShown() {
+        assertEquals(null, ui().modes.value.pictureAspectRatio)
+
+        bindings.pictureAspectRatio = ""","picture_aspect_ratio":null"""
+        assertEquals(null, ui().modes.value.pictureAspectRatio)
+
+        bindings.pictureAspectRatio = ""","picture_aspect_ratio":{"width":9,"height":16}"""
+        assertEquals(LuxUiAspectRatio(9, 16), ui().modes.value.pictureAspectRatio)
     }
 
     @Test
