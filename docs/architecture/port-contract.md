@@ -103,6 +103,10 @@ Version 48 (#2439, ADR-0091) adds `AudioLatencyHint`, `AudioOutputSettings` and 
 latency category and queue length a port opens its audio output with ([audio output settings](#audio-output-settings));
 the structure has defaults and no setter, so a port whose output takes neither needs no code.
 
+Version 49 (#2457, ADR-0092) changes what `kStarved` may mean: a port whose platform player waits for every stream,
+as a Media Source output does, may report it when a stream that is not the clock master runs out of media
+([presentation states](#presentation-states)). No type or call changes, and a port that owns its clock needs no code.
+
 ## Common call contract
 
 Unless a table overrides it:
@@ -252,7 +256,11 @@ Every `StateChanged` event without a track describes the whole player and carrie
 - **`kStarved`.** While presenting, the clock master (audio while an audio stream is still playing, otherwise
   video) ran out of decoded output before its input ended. The port holds the clock, prerolls again and reports
   `kReady` when it has recovered, followed by `kPresenting` if the rate is still positive. A stream that is not
-  the master never causes `kStarved`: late video is dropped and counted.
+  the master never causes `kStarved`: late video is dropped and counted. A port whose platform player waits for
+  every stream is the exception ([ADR-0092](../adr/0092-let-a-port-that-waits-for-every-stream-starve-on-any-of-them.md)).
+  A Media Source output is one: the media element decides how far it advances past a stream without media. Such a
+  port may report `kStarved` when any stream whose input has not ended runs out, and recovers with `kReady` once that
+  stream has media again or its input ends.
 - **`kEndOfStream`.** For a track, its decoder drained and its last output reached its presentation time. Without
   a track, every stream has ended; nothing follows in that generation.
 

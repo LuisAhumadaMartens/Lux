@@ -117,7 +117,8 @@ endif()
 if(LUX_BUILD_UI)
   add_executable(lux_cli_no_ui
     "${PROJECT_SOURCE_DIR}/antumbra/apps/lux-cli/main.cc"
-    "${PROJECT_SOURCE_DIR}/antumbra/apps/lux-cli/args.cc")
+    "${PROJECT_SOURCE_DIR}/antumbra/apps/lux-cli/args.cc"
+    "${PROJECT_SOURCE_DIR}/antumbra/apps/lux-cli/plain_player.cc")
   target_include_directories(lux_cli_no_ui PRIVATE
     "${PROJECT_SOURCE_DIR}/antumbra/apps/lux-cli/include"
     "${PROJECT_BINARY_DIR}/antumbra/apps/lux-cli")
@@ -140,6 +141,28 @@ add_test(NAME lux_cli_no_ui_windowed
     "${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures/progressive_faststart.mp4")
 set_tests_properties(lux_cli_no_ui_headless lux_cli_no_ui_windowed PROPERTIES
   LABELS "cli_integration")
+
+add_test(NAME lux_cli_refuses_pcm_capture
+  COMMAND $<TARGET_FILE:lux-cli> --headless --capture-pcm unused.pcm
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures/progressive_faststart.mp4")
+add_test(NAME lux_cli_refuses_video_digest_capture
+  COMMAND $<TARGET_FILE:lux-cli> --headless --capture-video-digests unused.txt
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures/progressive_faststart.mp4")
+set_tests_properties(
+  lux_cli_refuses_pcm_capture lux_cli_refuses_video_digest_capture
+  PROPERTIES
+    PASS_REGULAR_EXPRESSION "this player cannot capture"
+    LABELS "cli_integration")
+
+if(TARGET lux-cli-capture)
+  add_test(NAME lux_cli_capture_headless
+    COMMAND $<TARGET_FILE:lux-cli-capture> --headless
+      --capture-pcm lux_cli_capture_headless.pcm
+      --capture-video-digests lux_cli_capture_headless.frames
+      "${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures/h264_aac.ts")
+  set_tests_properties(lux_cli_capture_headless PROPERTIES
+    LABELS "cli_integration")
+endif()
 
 add_test(NAME lux_cli_settings_metadata
   COMMAND "${Python3_EXECUTABLE}"
