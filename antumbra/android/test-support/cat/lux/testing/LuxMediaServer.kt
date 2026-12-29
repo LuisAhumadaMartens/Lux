@@ -79,7 +79,12 @@ internal class LuxMediaServer @JvmOverloads constructor(
         var first = 0
         var last = body.size - 1
         var status = "200 OK"
-        val contentType = if (start[1].endsWith(".mpd")) "application/dash+xml" else "video/mp4"
+        val contentType =
+            when {
+                start[1].endsWith(".mpd") -> "application/dash+xml"
+                start[1].endsWith(".m3u8") -> "application/vnd.apple.mpegurl"
+                else -> "video/mp4"
+            }
         val headers = mutableListOf("Accept-Ranges: bytes", "Content-Type: $contentType")
         if (range != null) {
             first = range.groupValues[1].toInt()
