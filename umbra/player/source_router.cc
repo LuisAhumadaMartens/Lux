@@ -55,6 +55,7 @@
 #include "umbra/pipeline/cmcd_options.h"
 #include "umbra/pipeline/elementary_stream_source.h"
 #include "umbra/pipeline/fallback_source.h"
+#include "umbra/pipeline/live_timeline_builder.h"
 #include "umbra/pipeline/open_rejection.h"
 #include "umbra/pipeline/progressive_source.h"
 #include "umbra/pipeline/sample_ledger.h"
@@ -1252,8 +1253,7 @@ class RoutedSource final : public pipeline::SampleSource {
                     manifest::DashParseOptions{
                         .max_bytes = max_mpd_bytes_,
                         .low_latency =
-                            !load_settings_.has_value() ||
-                            load_settings_->Get(settings::kDashLlEnabled)});
+                            pipeline::DashLowLatencyEnabled(load_settings_)});
       if (!presentation.ok()) {
         Fail(presentation.status());
         return;
@@ -1662,10 +1662,10 @@ class RoutedSource final : public pipeline::SampleSource {
         const auto url = source::ResolveReference(manifest_url, *rendition.uri);
         if (url.ok()) {
           const bool use_reports =
-              !load_settings_.has_value() ||
-              (load_settings_->Get(settings::kHlsLlEnabled) &&
-               load_settings_->Get(settings::kHlsLlBlockingReload) &&
-               load_settings_->Get(settings::kHlsLlUseRenditionReports));
+              pipeline::ReadHlsLowLatencySwitches(load_settings_).Enabled() &&
+              (!load_settings_.has_value() ||
+               (load_settings_->Get(settings::kHlsLlBlockingReload) &&
+                load_settings_->Get(settings::kHlsLlUseRenditionReports)));
           if (use_reports) {
             pending_hls_subtitles_.push_back(
                 {.uri = url->ToString(), .track = track});

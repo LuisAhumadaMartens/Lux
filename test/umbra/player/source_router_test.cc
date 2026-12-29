@@ -1433,6 +1433,31 @@ TEST_F(SourceRouterTest, TheDashLiveStartDelaySettingPlacesTheJoin) {
   }
 }
 
+TEST_F(SourceRouterTest, TheLiveLowLatencySettingGovernsDashPlayback) {
+  std::string mpd = LiveMpd();
+  mpd.insert(mpd.find("<Period"),
+             R"(<ServiceDescription id="0"><Latency target="10000"/>)"
+             R"(</ServiceDescription>)");
+  for (const bool enabled : {true, false}) {
+    SCOPED_TRACE(enabled);
+    settings::Store store(settings::GetRegistry(), settings::Platform::kLinux);
+    ASSERT_TRUE(store
+                    .Set(settings::Layer::kIntegrator,
+                         settings::kLiveLowLatencyEnabled, enabled)
+                    .ok());
+    auto load = OpenManifest(mpd, "https://example.test/live.mpd", "https", {},
+                             store.TakeSnapshot());
+    const auto first_media = std::ranges::find_if(
+        transport_->Requests(),
+        [](const auto& entry) { return entry->request.url.ends_with(".m4s"); });
+    ASSERT_NE(first_media, transport_->Requests().end());
+    EXPECT_EQ((*first_media)->request.url, enabled
+                                               ? "https://example.test/1.m4s"
+                                               : "https://example.test/3.m4s");
+    CloseManifest(load);
+  }
+}
+
 TEST_F(SourceRouterTest, ResolvesLiveResyncThroughTheRoutedSource) {
   std::string mpd = LiveMpd();
   mpd.insert(mpd.find("</Representation>"), R"(<Resync type="1" dT="1"/>)");

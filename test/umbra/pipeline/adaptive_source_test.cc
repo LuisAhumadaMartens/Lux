@@ -2039,13 +2039,18 @@ struct LowLatencyHlsRun {
   bool failed = false;
 };
 
-LowLatencyHlsRun RunLowLatencyHls(bool parts) {
+LowLatencyHlsRun RunLowLatencyHls(bool parts, bool live_low_latency = true,
+                                  bool blocking_reload = false) {
   LowLatencyHlsRun run;
   base::TestTaskEnvironment environment;
   settings::Store store(settings::GetRegistry(), settings::Platform::kLinux);
   EXPECT_TRUE(store
                   .Set(settings::Layer::kIntegrator,
-                       settings::kHlsLlBlockingReload, false)
+                       settings::kHlsLlBlockingReload, blocking_reload)
+                  .ok());
+  EXPECT_TRUE(store
+                  .Set(settings::Layer::kIntegrator,
+                       settings::kLiveLowLatencyEnabled, live_low_latency)
                   .ok());
   AdaptiveSourceConfig config = MakeConfig(environment);
   config.settings = store.TakeSnapshot();
@@ -2129,6 +2134,18 @@ LowLatencyHlsRun RunLowLatencyHls(bool parts) {
   runner->PostTask([&source] { source->Close(); });
   environment.RunUntilIdle();
   return run;
+}
+
+TEST(AdaptiveSourceTest, TheLiveLowLatencySettingGovernsHlsPlayback) {
+  for (const bool enabled : {true, false}) {
+    SCOPED_TRACE(enabled);
+    const LowLatencyHlsRun run = RunLowLatencyHls(true, enabled, true);
+    ASSERT_TRUE(run.opened.has_value()) << run.requests;
+    EXPECT_EQ(run.opened->target_latency,
+              penumbra::TimeDelta::FromSeconds(enabled ? 6 : 12));
+    EXPECT_EQ(run.requests.find("_HLS_msn=") != std::string::npos, enabled)
+        << run.requests;
+  }
 }
 
 TEST(AdaptiveSourceTest, LowLatencyHlsPartsDemuxLikeTheirWholeSegment) {
