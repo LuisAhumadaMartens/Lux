@@ -49,6 +49,21 @@ if((LUX_CONFORMANCE_ASSETS OR LUX_SANITIZER STREQUAL "address")
       "$<TARGET_FILE:lux-cli>"
     LABELS conformance
     PROPERTIES TIMEOUT 195)
+
+  add_executable(lux_key_redaction_player key_redaction_player.cc)
+  target_include_directories(lux_key_redaction_player PRIVATE
+    "${PROJECT_SOURCE_DIR}"
+    "${PROJECT_SOURCE_DIR}/antumbra/apps/lux-cli/include")
+  target_link_libraries(lux_key_redaction_player PRIVATE
+    lux::player umbra::observability)
+  lux_target_options(lux_key_redaction_player)
+  lux_add_test(NAME conformance.desktop_playback.hls-aes128-key-redaction
+    COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/hls_key_redaction.py"
+      "${CMAKE_CURRENT_SOURCE_DIR}/generators/hls_fixtures.sh"
+      "$<TARGET_FILE:lux_key_redaction_player>"
+    LABELS conformance
+    PROPERTIES TIMEOUT 135)
 endif()
 
 if(LUX_CONFORMANCE_ASSETS AND LUX_FFMPEG_PATENT_DECODERS AND TARGET lux-cli
@@ -56,7 +71,7 @@ if(LUX_CONFORMANCE_ASSETS AND LUX_FFMPEG_PATENT_DECODERS AND TARGET lux-cli
   lux_add_test(NAME conformance.desktop_playback.hls-aes128-frame-comparison
     COMMAND "${Python3_EXECUTABLE}"
       "${CMAKE_CURRENT_SOURCE_DIR}/hls_frame_comparison.py"
-      "${_assets}" "$<TARGET_FILE:lux-cli>"
+      "${_assets}" "$<TARGET_FILE:lux-cli-capture>"
     LABELS conformance
     PROPERTIES FIXTURES_REQUIRED "conformance.asset.hls-aes128-frame-comparison-generated"
       TIMEOUT 300)
@@ -66,7 +81,7 @@ if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
     AND CMAKE_SYSTEM_NAME MATCHES "^(Linux|Darwin)$")
   lux_add_test(NAME conformance.evidence.live_pitch
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/live_pitch.py"
-      "${_assets}" "$<TARGET_FILE:lux-cli>"
+      "${_assets}" "$<TARGET_FILE:lux-cli-capture>"
     LABELS conformance
     PROPERTIES FIXTURES_REQUIRED "conformance.asset.hls-discontinuity-generated"
       RESOURCE_LOCK lux_evidence_playback TIMEOUT 45)
@@ -311,7 +326,7 @@ function(lux_add_evidence_test)
     set(_fixtures_required "${_from}")
   else()
     list(APPEND _command
-      --assets "${_assets}" --lux-cli "$<TARGET_FILE:lux-cli>"
+      --assets "${_assets}" --lux-cli "$<TARGET_FILE:lux-cli-capture>"
       --clip "${_evidence_CLIP}" --timeout "${_player_timeout}"
       --attempts "${_evidence_ATTEMPTS}")
     if(_evidence_WINDOWED)
@@ -670,6 +685,9 @@ add_test(NAME conformance_evidence_playback_unittests
 add_test(NAME conformance_hls_frame_comparison_unittests
   COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_hls_frame_comparison.py")
+add_test(NAME conformance_hls_key_redaction_unittests
+  COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+    -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_hls_key_redaction.py")
 add_test(NAME conformance_live_pitch_unittests
   COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_live_pitch.py")
@@ -688,5 +706,6 @@ set_tests_properties(
   conformance_dash_playback_unittests conformance_dash_automatic_switch_unittests
   conformance_remote_quality_switch_unittests
   conformance_evidence_playback_unittests conformance_hls_frame_comparison_unittests
+  conformance_hls_key_redaction_unittests
   conformance_live_pitch_unittests conformance_tag_labels
   PROPERTIES LABELS conformance_tools)

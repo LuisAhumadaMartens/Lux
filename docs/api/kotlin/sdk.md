@@ -974,6 +974,22 @@ Background colour as ARGB, used when the background flag is set.
 
 Colour as the source wrote it, possibly empty.
 
+## `core.LuxTextRun.emphasisStyle`
+
+Emphasis mark style from TTML `tts:textEmphasis`; `None` for no mark.
+
+## `core.LuxTextRun.emphasisSymbol`
+
+Shape of the emphasis mark.
+
+## `core.LuxTextRun.emphasisPosition`
+
+Side of the text that carries the emphasis mark.
+
+## `core.LuxTextRun.emphasisArgb`
+
+Colour of the emphasis mark, meaningful only when `flags` has `HasEmphasisColor`.
+
 ## `core.LuxTextCue`
 
 A styled text cue.
@@ -1045,6 +1061,10 @@ How an ASS script placed the cue.
 ## `core.LuxTextCue.assScriptHeight`
 
 Vertical resolution of the ASS script, or 0.
+
+## `core.LuxTextCue.shearPercent`
+
+Slant of the block from TTML `tts:shear`, from -100 to 100; 0 for none.
 
 ## `core.LuxCueRegion`
 

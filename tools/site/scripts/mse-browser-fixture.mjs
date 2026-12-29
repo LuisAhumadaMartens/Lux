@@ -113,6 +113,7 @@ export const fixtures = {
 const sources = [
   "audio_output",
   "canvas_presenter",
+  "capability_probes",
   "evidence",
   "frame_stamp",
   "lux",

@@ -66,6 +66,8 @@ constexpr int kWebCodecsPath = 2;
 constexpr size_t kShortVideoSamples = 6;
 constexpr size_t kShortAudioSamples = 30;
 constexpr size_t kDecoderAudioSamples = 6;
+constexpr size_t kSamplesPerTruncationGroup = 2;
+constexpr int64_t kTruncationGapSeconds = 1;
 constexpr int32_t kOpusPacketFrames = 960;
 
 class Collector final : public umbra::demux::DemuxerOutput {
@@ -100,17 +102,20 @@ struct Clip {
 constexpr int kClipRepeats = 3;
 constexpr int64_t kClipPeriodSeconds = 2;
 
+void Delay(EncodedSample& sample, int64_t seconds) {
+  const int64_t offset = seconds * sample.pts.time_base.denominator() /
+                         sample.pts.time_base.numerator();
+  sample.pts.value += offset;
+  if (sample.dts.is_known()) {
+    sample.dts.value += offset;
+  }
+}
+
 void Repeat(std::vector<EncodedSample>& samples) {
   const std::vector<EncodedSample> once = samples;
   for (int repeat = 1; repeat < kClipRepeats; ++repeat) {
     for (EncodedSample sample : once) {
-      const int64_t offset = repeat * kClipPeriodSeconds *
-                             sample.pts.time_base.denominator() /
-                             sample.pts.time_base.numerator();
-      sample.pts.value += offset;
-      if (sample.dts.is_known()) {
-        sample.dts.value += offset;
-      }
+      Delay(sample, repeat * kClipPeriodSeconds);
       samples.push_back(std::move(sample));
     }
   }
@@ -303,31 +308,41 @@ class BrowserHarness final : public PortHarness {
     if (!clip.ok()) {
       return clip.status();
     }
-    PresentationFixture fixture;
-    fixture.output_mode =
-        output_path_ == kMsePath ? OutputMode::kPunchOut : OutputMode::kTexture;
-    fixture.video.info = clip->video;
-    fixture.audio.info = clip->audio;
     if (output_path_ == kWebCodecsPath) {
       Shorten(clip->video_samples, kShortVideoSamples);
       Shorten(clip->audio_samples, kShortAudioSamples);
-      fixture.video_preroll_samples = 3;
-      fixture.audio_preroll_samples = 15;
-    } else {
-      fixture.video_preroll_samples = 12;
-      fixture.audio_preroll_samples = 25;
+      return Present(*std::move(clip), 3, 15);
     }
-    for (size_t i = 0; i < clip->video_samples.size(); ++i) {
-      if (clip->video_samples[i].key_frame) {
-        fixture.video_access_points.push_back(i);
-      }
+    return Present(*std::move(clip), 12, 25);
+  }
+
+  absl::StatusOr<PresentationFixture> LoadTruncationFixture() override {
+    if (output_path_ != kWebCodecsPath) {
+      return LoadPresentationFixture();
     }
-    fixture.video_end = EndOf(clip->video_samples);
-    fixture.audio_end = EndOf(clip->audio_samples);
-    fixture.video_samples = std::move(clip->video_samples);
-    fixture.audio_samples = std::move(clip->audio_samples);
-    fixture.steppable_clock = false;
-    return fixture;
+    auto clip = ReadClip();
+    if (!clip.ok()) {
+      return clip.status();
+    }
+    const auto& video = clip->video_samples;
+    const auto second = std::find_if(
+        std::next(video.begin()), video.end(),
+        [](const EncodedSample& sample) { return sample.key_frame; });
+    if (std::distance(second, video.end()) <
+        static_cast<std::ptrdiff_t>(kSamplesPerTruncationGroup)) {
+      return absl::InvalidArgumentError(
+          "the conformance clip lacks a second video access point");
+    }
+    std::vector<EncodedSample> groups(
+        video.begin(), video.begin() + kSamplesPerTruncationGroup);
+    for (auto it = second; it != second + kSamplesPerTruncationGroup; ++it) {
+      EncodedSample sample = *it;
+      Delay(sample, kTruncationGapSeconds);
+      groups.push_back(std::move(sample));
+    }
+    clip->video_samples = std::move(groups);
+    Shorten(clip->audio_samples, kShortAudioSamples);
+    return Present(*std::move(clip), kSamplesPerTruncationGroup, 15);
   }
 
   absl::StatusOr<std::string> ServeHttp(const HttpFixture& fixture) override {
@@ -372,6 +387,28 @@ class BrowserHarness final : public PortHarness {
     return ByteStreamFixture{.url = *std::move(url),
                              .bytes = {body.begin(), body.end()},
                              .seekable = ranged};
+  }
+
+  [[nodiscard]] PresentationFixture Present(Clip clip, size_t video_preroll,
+                                            size_t audio_preroll) const {
+    PresentationFixture fixture;
+    fixture.output_mode =
+        output_path_ == kMsePath ? OutputMode::kPunchOut : OutputMode::kTexture;
+    fixture.video.info = clip.video;
+    fixture.audio.info = clip.audio;
+    fixture.video_preroll_samples = video_preroll;
+    fixture.audio_preroll_samples = audio_preroll;
+    for (size_t i = 0; i < clip.video_samples.size(); ++i) {
+      if (clip.video_samples[i].key_frame) {
+        fixture.video_access_points.push_back(i);
+      }
+    }
+    fixture.video_end = EndOf(clip.video_samples);
+    fixture.audio_end = EndOf(clip.audio_samples);
+    fixture.video_samples = std::move(clip.video_samples);
+    fixture.audio_samples = std::move(clip.audio_samples);
+    fixture.steppable_clock = false;
+    return fixture;
   }
 
   static void Shorten(std::vector<EncodedSample>& samples, size_t count) {
@@ -441,7 +478,8 @@ PortCase WebCase(std::string name, int output_path,
 
 const std::vector<PortCase>& Cases() {
   static const std::vector<PortCase> cases = {
-      WebCase("MediaSource", kMsePath, {Capability::kPunchOutOutput}),
+      WebCase("MediaSource", kMsePath,
+              {Capability::kPunchOutOutput, Capability::kWaitsForEveryStream}),
       WebCase(
           "WebCodecs", kWebCodecsPath,
           {Capability::kTextureOutput, Capability::kComponents,

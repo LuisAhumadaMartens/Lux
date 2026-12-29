@@ -1666,7 +1666,15 @@ class RecordingRequests final : public penumbra::CapabilityProvider {
     return false;
   }
 
+  void ObserveRendition(
+      std::string_view source_track_id,
+      const penumbra::CapabilityRequest& request) const override {
+    EXPECT_EQ(source_track_id, std::to_string(request.stream.track_id));
+    announced.push_back(request.stream.type());
+  }
+
   mutable std::vector<penumbra::CapabilityRequest> requests;
+  mutable std::vector<penumbra::StreamType> announced;
 };
 
 TEST_F(ProgressiveSeekResolutionTest,
@@ -1698,6 +1706,10 @@ TEST_F(ProgressiveSeekResolutionTest,
     }
     EXPECT_TRUE(video);
     EXPECT_TRUE(audio);
+    std::ranges::sort(capabilities->announced);
+    EXPECT_EQ(capabilities->announced,
+              (std::vector<penumbra::StreamType>{
+                  penumbra::StreamType::kVideo, penumbra::StreamType::kAudio}));
     ASSERT_TRUE(runner_->PostTask([raw = source.get()] { raw->Close(); }));
     Run();
   }

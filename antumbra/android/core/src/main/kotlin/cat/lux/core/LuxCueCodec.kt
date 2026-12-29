@@ -3,13 +3,16 @@ package cat.lux.core
 import cat.lux.LuxAssCuePlacement
 import cat.lux.LuxStyledCueFlag
 import cat.lux.LuxStyledRunFlag
+import cat.lux.LuxTextEmphasisPosition
+import cat.lux.LuxTextEmphasisStyle
+import cat.lux.LuxTextEmphasisSymbol
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 internal const val CUE_LONG_COUNT = 8
-internal const val CUE_DOUBLE_COUNT = 8
-internal const val RUN_LONG_COUNT = 9
+internal const val CUE_DOUBLE_COUNT = 9
+internal const val RUN_LONG_COUNT = 13
 internal const val RUN_DOUBLE_COUNT = 2
 
 internal class EncodedCue(
@@ -49,6 +52,7 @@ internal object LuxCueCodec {
                 cue.fadeInSeconds,
                 cue.fadeOutSeconds,
                 cue.assScriptHeight,
+                cue.shearPercent,
             )
         val runLongs = LongArray(cue.runs.size * RUN_LONG_COUNT)
         val runDoubles = DoubleArray(cue.runs.size * RUN_DOUBLE_COUNT)
@@ -63,6 +67,10 @@ internal object LuxCueCodec {
             runLongs[base + 6] = append(run.fontFamily)
             runLongs[base + 7] = append(run.color)
             runLongs[base + 8] = run.classes.size.toLong()
+            runLongs[base + 9] = run.emphasisStyle.value.toLong()
+            runLongs[base + 10] = run.emphasisSymbol.value.toLong()
+            runLongs[base + 11] = run.emphasisPosition.value.toLong()
+            runLongs[base + 12] = run.emphasisArgb.toUInt().toLong()
             run.classes.forEach { name ->
                 val bytes = name.utf8()
                 val size = ByteBuffer.allocate(Int.SIZE_BYTES).order(ByteOrder.nativeOrder()).putInt(bytes.size)
@@ -111,6 +119,10 @@ internal object LuxCueCodec {
                     foregroundArgb = run[base + 1].toInt(),
                     backgroundArgb = run[base + 2].toInt(),
                     color = color,
+                    emphasisStyle = LuxTextEmphasisStyle.entries.first { it.value.toLong() == run[base + 9] },
+                    emphasisSymbol = LuxTextEmphasisSymbol.entries.first { it.value.toLong() == run[base + 10] },
+                    emphasisPosition = LuxTextEmphasisPosition.entries.first { it.value.toLong() == run[base + 11] },
+                    emphasisArgb = run[base + 12].toInt(),
                 )
             }
         return LuxTextCue(
@@ -131,6 +143,7 @@ internal object LuxCueCodec {
             fadeOutSeconds = doubles[6],
             assPlacement = LuxAssCuePlacement.entries.first { it.value.toLong() == longs[2] },
             assScriptHeight = doubles[7],
+            shearPercent = doubles[8],
         )
     }
 }

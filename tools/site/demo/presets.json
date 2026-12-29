@@ -1,5 +1,37 @@
 [
   {
+    "id": "golden-gate-hls",
+    "title": "Golden Gate, 4K HDR in HLS",
+    "kind": "hls",
+    "url": "https://media.lux.cat/samples/golden-gate/master.m3u8",
+    "source": "https://lux.cat/guides/sample-films/",
+    "terms": "Original footage filmed for Lux. Music by HoliznaCC0 (CC0)."
+  },
+  {
+    "id": "golden-gate-dash",
+    "title": "Golden Gate, 4K HDR in MPEG-DASH",
+    "kind": "dash",
+    "url": "https://media.lux.cat/samples/golden-gate/manifest.mpd",
+    "source": "https://lux.cat/guides/sample-films/",
+    "terms": "Original footage filmed for Lux. Music by HoliznaCC0 (CC0)."
+  },
+  {
+    "id": "chile-hls",
+    "title": "Chile, 1080p HDR in HLS",
+    "kind": "hls",
+    "url": "https://media.lux.cat/samples/chile/master.m3u8",
+    "source": "https://lux.cat/guides/sample-films/",
+    "terms": "Original footage filmed for Lux. Music by HoliznaCC0 (CC0)."
+  },
+  {
+    "id": "chile-dash",
+    "title": "Chile, 1080p HDR in MPEG-DASH",
+    "kind": "dash",
+    "url": "https://media.lux.cat/samples/chile/manifest.mpd",
+    "source": "https://lux.cat/guides/sample-films/",
+    "terms": "Original footage filmed for Lux. Music by HoliznaCC0 (CC0)."
+  },
+  {
     "id": "apple-bipbop-fmp4",
     "title": "Apple bip-bop, HLS with fragmented MP4",
     "kind": "hls",

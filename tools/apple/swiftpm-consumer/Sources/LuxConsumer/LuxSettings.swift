@@ -254,6 +254,12 @@ public enum LuxSettings {
         case remaining
     }
 
+    public enum UiVideoFit: String, Sendable, CaseIterable {
+        case contain
+        case cover
+        case stretch
+    }
+
     public static let abrBandwidthMinSampleBytes = LuxSettingKey<Int>.integer(
         "abr.bandwidth.min_sample_bytes",
         allowedValues: "a byte count from 1024 to 1048576"
@@ -918,6 +924,10 @@ public enum LuxSettings {
         "text.background_opacity_percent",
         allowedValues: "an integer from 0 to 100"
     )
+    public static let textCaptionStyleId = LuxSettingKey<String>.text(
+        "text.caption_style.id",
+        allowedValues: "any string"
+    )
     public static let textCea608DefaultChannel = LuxSettingKey<LuxSettings.TextCea608DefaultChannel>.enumeration(
         "text.cea608.default_channel",
         allowedValues: "one of: cc1, cc2, cc3, cc4"
@@ -1169,5 +1179,13 @@ public enum LuxSettings {
     public static let uiTvSeekStepMs = LuxSettingKey<Int>.integer(
         "ui.tv.seek_step_ms",
         allowedValues: "whole milliseconds from 1000 to 60000"
+    )
+    public static let uiVideoFillColor = LuxSettingKey<String>.text(
+        "ui.video.fill.color",
+        allowedValues: "any string"
+    )
+    public static let uiVideoFit = LuxSettingKey<LuxSettings.UiVideoFit>.enumeration(
+        "ui.video.fit",
+        allowedValues: "one of: contain, cover, stretch"
     )
 }

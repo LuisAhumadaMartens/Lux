@@ -1415,9 +1415,9 @@ jobs:
       - name: Build debug
         id: build-debug
         run: cmake --build --preset debug -- -k 0
-      - name: Check the desktop pressure reader
+      - name: Check the desktop readers
         if: needs.changes.outputs.desktop_pressure == 'true'
-        run: ctest --preset debug -R '^desktop_pressure_reader_test\.' --no-tests=error
+        run: ctest --preset debug -R '^desktop_(pressure_reader|display_gamut)_test\.' --no-tests=error
       - name: Check generated shaders
         run: ctest --preset debug -R '^shader_outputs_match_sources$' --no-tests=error --output-on-failure
       - name: Run the unit tests
@@ -1845,7 +1845,7 @@ jobs:
       - name: Build playback tools
         id: playback-build
         run: |
-          targets=(lux-cli)
+          targets=(lux-cli lux-cli-capture)
           if [ "$RUNNER_OS" = "Linux" ]; then
             targets+=(desktop_ui_golden_test)
           fi
@@ -2297,12 +2297,19 @@ jobs:
       - name: Configure debug
         if: needs.changes.outputs.full_ci == 'true' || needs.changes.outputs.desktop_pressure == 'true'
         run: cmake --preset windows-debug
-      - name: Build and test the desktop pressure reader
+      - name: Build and test the desktop readers
         if: needs.changes.outputs.full_ci == 'false' && needs.changes.outputs.desktop_pressure == 'true'
         run: |
-          cmake --build --preset windows-debug --target desktop_pressure_reader_test
-          ctest --preset windows-debug -R '^desktop_pressure_reader_test\.' \
+          cmake --build --preset windows-debug \
+            --target desktop_pressure_reader_test desktop_display_gamut_test
+          ctest --preset windows-debug -R '^desktop_(pressure_reader|display_gamut)_test\.' \
             --output-junit "$RUNNER_TEMP/reports/junit/debug.xml"
+      - name: Lint the DXGI gamut reader and tests
+        if: needs.changes.outputs.desktop_pressure == 'true'
+        run: |
+          clang-tidy -p build/windows-debug --warnings-as-errors='*' \
+            penumbra/desktop/video/display_gamut_windows.cc \
+            test/desktop_gamut/display_gamut_test.cc
       - name: Build debug
         if: needs.changes.outputs.full_ci == 'true'
         run: cmake --build --preset windows-debug

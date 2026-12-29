@@ -90,6 +90,7 @@ struct WebCodecsSession {
   double rate = 1.0;
   std::optional<VideoInfo> video;
   WebAudioSink* audio = nullptr;
+  AudioOutputSettings audio_output;
   bool muted = false;
 
   [[nodiscard]] bool AwaitingFirstAudioDemand() const {
@@ -385,6 +386,16 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
     return capability;
   }
 
+  void ObserveRendition(std::string_view source_track_id,
+                        const CapabilityRequest& request) const override {
+    if (options_.output == nullptr || source_track_id.empty() ||
+        !request.key_system.empty() || request.encryption_scheme.has_value() ||
+        request.stream.type() == StreamType::kText) {
+      return;
+    }
+    options_.output->ProbeDecoding(DescribeProbe(source_track_id, request));
+  }
+
   absl::StatusOr<bool> CanChangeType(const StreamConfig& from,
                                      const StreamConfig& to) const override {
     if (options_.output == nullptr || from.info.type() != to.info.type()) {
@@ -463,7 +474,8 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
     }
     const std::weak_ptr<WebCodecsSession> weak = session;
     auto sink = std::make_unique<WebAudioSink>(
-        *std::move(driver), [weak](PortError error) {
+        *std::move(driver),
+        [weak](PortError error) {
           const auto session = weak.lock();
           if (session == nullptr || session->callbacks == nullptr) {
             return;
@@ -471,7 +483,8 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
           const CallbackScope scope;
           static_cast<void>(session->callbacks->OnEvent(PlayerEvent{
               .ticket = session->ticket, .detail = std::move(error)}));
-        });
+        },
+        session->audio_output);
     return std::unique_ptr<AudioSink>(
         std::make_unique<SessionAudioSink>(std::move(sink), session));
   }
@@ -609,6 +622,30 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
           .time = snapshot->media_time,
           .rate = session->AwaitingFirstAudioDemand() ? 0.0 : session->rate};
     };
+  }
+
+  [[nodiscard]] static DecodingProbe DescribeProbe(
+      std::string_view source_track_id, const CapabilityRequest& request) {
+    const StreamInfo& info = request.stream;
+    DecodingProbe probe;
+    probe.track_id = source_track_id;
+    probe.type = info.type();
+    probe.mime_type = Mp4MimeType(info);
+    probe.codec = WebCodecsCodecString(info).value_or(info.codec_string);
+    probe.bitrate = request.bitrate;
+    if (const auto* video = std::get_if<VideoInfo>(&info.format)) {
+      probe.width = video->coded_width;
+      probe.height = video->coded_height;
+      probe.frame_rate =
+          video->frame_rate.is_positive()
+              ? static_cast<double>(video->frame_rate.numerator()) /
+                    static_cast<double>(video->frame_rate.denominator())
+              : kNominalProbeFrameRate;
+    } else if (const auto* audio = std::get_if<AudioInfo>(&info.format)) {
+      probe.channels = audio->channel_count;
+      probe.sample_rate = audio->sample_rate;
+    }
+    return probe;
   }
 
   [[nodiscard]] bool MediaSourcePlays(const StreamInfo& info) const {
@@ -754,6 +791,7 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
     session->callbacks = callbacks;
     session->ticket = config.initial_ticket;
     session->rate = config.playback_rate;
+    session->audio_output = config.audio_output;
     for (StreamConfig& stream : config.streams) {
       if (stream.info.type() != StreamType::kVideo) {
         continue;
