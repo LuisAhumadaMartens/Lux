@@ -1142,10 +1142,10 @@ class ProgressiveSource::Impl final
   }
 
   void FinishScan() {
+    UpdateReadDemand();
     if (!scan_.has_value()) {
       return;
     }
-    UpdateReadDemand();
     Scan& scan = *scan_;
     SeekPoint point{.presentation_time = scan.target,
                     .decode_time = scan.target};
