@@ -971,6 +971,19 @@ function adoptedSheet(document, text) {
 }
 
 const THEME_DECLARATION_VALUE = /^(?:[-+\w .,%]|\([-+\w .,%/]+\))+$/;
+const THEME_SHEET_SLOT = 1;
+const THEME_SHEET_CACHE_LIMIT = 2;
+
+function themeDeclarations(properties) {
+  let declarations = "";
+  for (const [name, value] of properties) {
+    if (!THEME_DECLARATION_VALUE.test(value)) {
+      return null;
+    }
+    declarations += `${name}:${value};`;
+  }
+  return declarations;
+}
 
 const CAPTION_KINDS = new Set([0, 1, "subtitles", "captions"]);
 const MODE_SHOWING = 2;
@@ -1065,6 +1078,7 @@ export class LuxPlayerElement extends HTMLElement {
   #timeFrame = null;
   #themeLayout = null;
   #themeSheet = null;
+  #themeSheetCache = new Map();
   #themeFonts = new ThemeFonts();
   #inheritedFontProbe = null;
   #inheritedFont = "";
@@ -1608,6 +1622,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #adoptStyles() {
+    this.#themeSheetCache.clear();
     this.#themeSheet = adoptedSheet(this.ownerDocument, ":host {}");
     this.#sizeSheet = adoptedSheet(this.ownerDocument, this.#sizeRule);
     this.#frame.shadowRoot.adoptedStyleSheets = [adoptedSheet(this.ownerDocument, DIALOG_STYLE)];
@@ -1624,12 +1639,35 @@ export class LuxPlayerElement extends HTMLElement {
     this.#applyThemeTokens();
   }
 
+  #useThemeSheet(sheet) {
+    const sheets = this.shadowRoot.adoptedStyleSheets;
+    if (sheets[THEME_SHEET_SLOT] !== sheet) {
+      sheets[THEME_SHEET_SLOT] = sheet;
+    }
+  }
+
+  #cachedThemeSheet(declarations) {
+    const cached = this.#themeSheetCache.get(declarations);
+    if (cached !== undefined) {
+      this.#themeSheetCache.delete(declarations);
+      this.#themeSheetCache.set(declarations, cached);
+      return cached;
+    }
+    const sheet = adoptedSheet(this.ownerDocument, `:host {${declarations}}`);
+    if (this.#themeSheetCache.size === THEME_SHEET_CACHE_LIMIT) {
+      this.#themeSheetCache.delete(this.#themeSheetCache.keys().next().value);
+    }
+    this.#themeSheetCache.set(declarations, sheet);
+    return sheet;
+  }
+
   #applyThemeTokens() {
     const families = this.#themeFonts.families;
     const themed = !this.hasAttribute("page-tokens");
     const readInheritedFont = families.size > 0 && this.isConnected;
     if (!themed || readInheritedFont) {
       this.#themeSheet.cssRules[0].style.cssText = "";
+      this.#useThemeSheet(this.#themeSheet);
     }
     this.#root.toggleAttribute("data-lux-fonts", themed && families.size > 0);
     this.#syncInheritedFontWatch();
@@ -1640,8 +1678,13 @@ export class LuxPlayerElement extends HTMLElement {
       ? this.ownerDocument.defaultView?.getComputedStyle(this).fontFamily ?? "" : "";
     const fontOptions = { families, inherited: this.#inheritedFont };
     const properties = tokenProperties(this.#sections.theme_tokens?.tokens, fontOptions);
-    if (properties.every(([, value]) => THEME_DECLARATION_VALUE.test(value))) {
-      const declarations = properties.map(([name, value]) => `${name}:${value};`).join("");
+    const declarations = themeDeclarations(properties);
+    if (declarations !== null && families.size === 0) {
+      this.#useThemeSheet(this.#cachedThemeSheet(declarations));
+      return;
+    }
+    this.#useThemeSheet(this.#themeSheet);
+    if (declarations !== null) {
       this.#themeSheet.replaceSync(`:host {${declarations}}`);
       return;
     }

@@ -451,9 +451,12 @@ test("leaves the page's root tokens in charge with page-tokens", { skip }, async
       const kept = read();
       element.removeAttribute("page-tokens");
       const themed = read();
-      return { kept, themed: themed === kept };
+      element.setAttribute("page-tokens", "");
+      const restored = read();
+      element.removeAttribute("page-tokens");
+      return { kept, themed: themed !== kept, restored, reused: read() === themed };
     });
-    assert.deepEqual(accent, { kept: "rgb(4, 5, 6)", themed: false });
+    assert.deepEqual(accent, { kept: "rgb(4, 5, 6)", themed: true, restored: "rgb(4, 5, 6)", reused: true });
   });
 });
 
@@ -869,6 +872,10 @@ test("replaces theme declarations without interpreting values as CSS declaration
           "probe.fallback": { type: "number", value: 5 },
         }),
         apply({ "probe.current": { type: "number", value: 4 } }),
+        apply({ "probe.old": { type: "number", value: 1 } }),
+        apply({ "probe.current": { type: "number", value: 6 } }),
+        apply({ "probe.old": { type: "number", value: 1 } }),
+        apply({ "probe.current": { type: "number", value: 4 } }),
       ];
       ui.section = section;
       CSSStyleSheet.prototype.replaceSync = replaceSync;
@@ -877,6 +884,10 @@ test("replaces theme declarations without interpreting values as CSS declaration
     assert.deepEqual(frames, [
       { old: "1", current: "", fallback: "", opacity: "1", batchWrites: 1 },
       { old: "", current: "3", fallback: "5", opacity: "1", batchWrites: 0 },
+      { old: "", current: "4", fallback: "", opacity: "1", batchWrites: 1 },
+      { old: "1", current: "", fallback: "", opacity: "1", batchWrites: 0 },
+      { old: "", current: "6", fallback: "", opacity: "1", batchWrites: 1 },
+      { old: "1", current: "", fallback: "", opacity: "1", batchWrites: 0 },
       { old: "", current: "4", fallback: "", opacity: "1", batchWrites: 1 },
     ]);
     assert.deepEqual(await tab.evaluate(() => globalThis.violations), []);
