@@ -82,19 +82,18 @@ class AudioRing final : public AudioSource {
     bool valid = false;
   };
 
-  struct Unread {
+  struct Written {
     int64_t start_frame = 0;
     int64_t media_us = 0;
     double microseconds_per_frame = 0.0;
+    uint64_t ticket = 0;
+    bool silence = false;
   };
 
-  struct Copied {
-    size_t frames = 0;
-    float gain = 0.0F;
-  };
-
-  [[nodiscard]] Copied CopyOut(std::span<uint8_t> destination, uint64_t tail,
-                               size_t frames, bool paused) const noexcept;
+  static void Store(Segment& segment, const Written& written) noexcept;
+  [[nodiscard]] size_t ReadUnread(std::span<uint8_t> destination) noexcept;
+  [[nodiscard]] std::optional<MediaTime> CutUnread(MediaTime from) noexcept;
+  void RestoreSegments(uint64_t segment_head) noexcept;
   [[nodiscard]] int64_t NowMicros() const noexcept;
   [[nodiscard]] Located Locate(int64_t frame) noexcept;
   [[nodiscard]] Located SegmentAt(uint64_t index) const noexcept;
@@ -107,8 +106,6 @@ class AudioRing final : public AudioSource {
                                            double microseconds_per_frame,
                                            int64_t frames) noexcept;
   [[nodiscard]] MediaTime MediaTimeAt(int64_t frame) noexcept;
-  [[nodiscard]] AudioReadRecord Describe(int64_t first_frame, size_t count,
-                                         int64_t observed_at_us) noexcept;
   void RecordRead(int64_t first_frame, size_t count, size_t wanted,
                   bool paused) noexcept;
   void Publish(const AudioReadRecord& record) noexcept;
@@ -121,17 +118,18 @@ class AudioRing final : public AudioSource {
   std::vector<std::atomic<float>> samples_;
   std::vector<Segment> segments_;
   AudioRecording recording_;
-  std::deque<Unread> unread_;
+  std::deque<Written> written_;
 
   std::atomic<uint64_t> head_{0};
   std::atomic<uint64_t> tail_{0};
   std::atomic<uint64_t> segment_head_{0};
-  std::atomic<uint64_t> segment_floor_{0};
   std::atomic<uint64_t> dropped_frames_{0};
   std::atomic<uint64_t> read_calls_{0};
   std::atomic<bool> paused_{false};
   std::atomic<bool> starved_{false};
   std::atomic<bool> records_underruns_{true};
+  std::atomic<bool> reading_{false};
+  std::atomic<bool> truncating_{false};
 
   std::atomic<uint64_t> record_sequence_{0};
   std::atomic<int64_t> record_media_us_{0};
@@ -140,6 +138,7 @@ class AudioRing final : public AudioSource {
   std::atomic<double> record_media_rate_{0.0};
   std::atomic<int64_t> record_rate_change_us_{0};
 
+  uint64_t segment_floor_ = 0;
   uint64_t segment_hint_ = 0;
   float gain_ = 1.0F;
 };

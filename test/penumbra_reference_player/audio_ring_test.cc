@@ -712,6 +712,23 @@ TEST_F(AudioRingTest, TruncationBeforeTheMetadataWindowRemovesLaterAudio) {
   EXPECT_EQ(ring.BufferedFrames(), 10U);
 }
 
+TEST_F(AudioRingTest, TruncationRestoresTheTimesThatHadBeenOverwritten) {
+  AudioRing ring = MakeRing(8192);
+  constexpr size_t kSegments = AudioRing::kSegmentSlots + 100;
+  for (size_t index = 0; index < kSegments; ++index) {
+    ASSERT_EQ(
+        ring.Push(Ramp(1),
+                  MediaTime::FromMilliseconds(static_cast<int64_t>(index)),
+                  1000.0),
+        1U);
+  }
+  ASSERT_TRUE(ring.TruncateFrom(MediaTime::FromMilliseconds(10)).has_value());
+  for (int64_t frame = 0; frame < 10; ++frame) {
+    static_cast<void>(ReadFrames(ring, 1));
+    EXPECT_EQ(ring.LatestRead().media_time, MediaTime::FromMilliseconds(frame));
+  }
+}
+
 TEST_F(AudioRingTest, TruncationCutsInMediaTimeAtAnotherPlaybackRate) {
   AudioRing ring = MakeRing(96000, true);
   constexpr double kFrameUs = 2'000'000.0 / kRate;
@@ -755,6 +772,18 @@ TEST_F(AudioRingTest, TruncationSurvivesExtremeMediaTimes) {
   ASSERT_EQ(ring.Push(Ramp(100), latest, 1e-9), 100U);
   EXPECT_TRUE(ring.TruncateFrom(earliest).has_value());
   EXPECT_EQ(ring.BufferedFrames(), 0U);
+}
+
+TEST_F(AudioRingTest, TruncatingToTheReadBoundaryKeepsTheCommittedTime) {
+  AudioRing ring = MakeRing(96000);
+  constexpr double kFrameUs = 1'000'000.0 / kRate;
+  constexpr MediaTime kCommitted = MediaTime::FromMilliseconds(100);
+  ASSERT_EQ(ring.Push(Ramp(4800), MediaTime::Zero(), kFrameUs), 4800U);
+  ASSERT_EQ(ring.Push(Ramp(4800), kCommitted, kFrameUs), 4800U);
+  static_cast<void>(ReadFrames(ring, 4800));
+  ASSERT_EQ(ring.Push(Ramp(4800), MediaTime::FromMilliseconds(200), kFrameUs),
+            4800U);
+  EXPECT_EQ(ring.TruncateFrom(MediaTime::FromMilliseconds(50)), kCommitted);
 }
 
 TEST_F(AudioRingTest, TruncationLeavesOverwrittenSegmentsBehind) {

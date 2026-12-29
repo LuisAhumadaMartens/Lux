@@ -4772,6 +4772,37 @@ class ReferenceTruncationTest : public ReferenceAudioPlayerTest {
         }));
   }
 
+  [[nodiscard]] size_t PlayerEnds() const {
+    return static_cast<size_t>(
+        std::ranges::count_if(events_->events, [](const auto& event) {
+          const auto* state = std::get_if<StateChanged>(&event.detail);
+          return state != nullptr &&
+                 state->state == PlayerState::kEndOfStream &&
+                 !state->track_id.has_value();
+        }));
+  }
+
+  [[nodiscard]] size_t VideoRequests() const {
+    return static_cast<size_t>(
+        std::ranges::count_if(events_->events, [](const auto& event) {
+          const auto* needs = std::get_if<NeedsData>(&event.detail);
+          return needs != nullptr && needs->track_id == kVideoTrack;
+        }));
+  }
+
+  void Post(const std::function<void()>& task) {
+    ASSERT_TRUE(control_->PostTask(task, absl::ZeroDuration()).ok());
+  }
+
+  template <typename Task>
+  void PostAfter(int hops, Task task) {
+    if (hops == 0) {
+      task();
+      return;
+    }
+    Post([this, hops, task] { PostAfter(hops - 1, task); });
+  }
+
   size_t CountStates() const {
     return static_cast<size_t>(
         std::ranges::count_if(events_->events, [](const auto& event) {
@@ -4920,7 +4951,7 @@ TEST_F(ReferenceTruncationTest, CutsVideoOnItsOwnTimeNotTheAdjustedOne) {
   EXPECT_EQ(TakeFrameAtMicros(0), 0);
   EXPECT_EQ(TakeFrameAtMicros(300'000), 300'000);
   EXPECT_EQ(TakeFrameAtMicros(600'000), 600'000);
-  EXPECT_EQ(TakeFrameAtMicros(600'001), 600'001);
+  EXPECT_EQ(TakeFrameAtMicros(600'001), 600'000);
   Stop();
 }
 
@@ -4968,6 +4999,85 @@ TEST_F(ReferenceTruncationTest, ReopensATrackWhoseEndWasNotReported) {
   EXPECT_EQ(TrackEnds(kVideoTrack), 1U);
   EXPECT_EQ(Truncate(kVideoTrack, 10'000).code(),
             absl::StatusCode::kFailedPrecondition);
+  Stop();
+}
+
+TEST_F(ReferenceTruncationTest, DropsARequestStillOnItsWayWhenItCuts) {
+  allow_preroll_ = true;
+  EncodedSample sample;
+  const std::array<uint8_t, 5> bytes{0, 0, 1, 0x65, 0x80};
+  sample.track_id = kVideoTrack;
+  sample.data = SharedBytes::Copy(bytes);
+  sample.pts = {.value = 300, .time_base = Rational::Of(1, 1000)};
+  sample.key_frame = true;
+  for (int hops = 0; hops <= 8; ++hops) {
+    SCOPED_TRACE(hops);
+    Create(0.0);
+    ASSERT_TRUE(TryWriteVideoAt(0));
+    absl::Status truncated = absl::UnknownError("not run");
+    size_t requests_at_the_cut = 0;
+    Run([&] {
+      EXPECT_TRUE(
+          player_->WriteSamples(kTicket, kVideoTrack, {&sample, 1}).ok());
+      PostAfter(hops, [&] {
+        requests_at_the_cut = VideoRequests();
+        truncated = player_->TruncateTrack(kTicket, kVideoTrack,
+                                           MediaTime::FromMilliseconds(900));
+      });
+    });
+    ASSERT_TRUE(truncated.ok()) << truncated;
+    EXPECT_EQ(VideoRequests(), requests_at_the_cut + 1);
+    EXPECT_TRUE(TryWriteVideoAt(900));
+    Stop();
+  }
+}
+
+TEST_F(ReferenceTruncationTest, WithdrawsAnEndStillOnItsWayToTheCaller) {
+  allow_preroll_ = true;
+  Create(1.0);
+  ASSERT_TRUE(TryWriteVideoAt(0));
+  ASSERT_TRUE(TryEnd(kVideoTrack));
+  ASSERT_EQ(TrackEnds(kVideoTrack), 0U);
+  absl::Status truncated = absl::UnknownError("not run");
+  Run([&] {
+    Advance(400);
+    EXPECT_TRUE(port_.frames->TakeDueFrame(MediaTime::Zero()).has_value());
+    Post([&] {
+      truncated = player_->TruncateTrack(kTicket, kVideoTrack,
+                                         MediaTime::FromMilliseconds(1000));
+    });
+  });
+  ASSERT_TRUE(truncated.ok()) << truncated;
+  EXPECT_EQ(TrackEnds(kVideoTrack), 0U);
+  EXPECT_EQ(PlayerEnds(), 0U);
+  ASSERT_TRUE(TryWriteVideoAt(1000));
+  ASSERT_TRUE(TryEnd(kVideoTrack));
+  EXPECT_EQ(TakeFrameAt(1000), 1000);
+  Advance(2000);
+  environment_.FastForwardBy(absl::Seconds(2));
+  EXPECT_EQ(TrackEnds(kVideoTrack), 1U);
+  EXPECT_EQ(PlayerEnds(), 1U);
+  Stop();
+}
+
+TEST_F(ReferenceKeyframeSkipTest, ASkippedSampleBoundsAWriteOrderCut) {
+  port_.truncation_guard = TimeDelta::FromMilliseconds(500);
+  Start();
+  Play(80);
+  const int64_t clock = MediaTimeNow().InMicroseconds();
+  WriteVideoAt({{.pts_us = clock - 600'000}, {.pts_us = clock - 566'667}});
+  WriteVideoAt({{.pts_us = clock + 900'000},
+                {.pts_us = clock + 300'000, .key_frame = true}});
+  Run([&] {
+    EXPECT_TRUE(
+        player_
+            ->TruncateTrack(kTicket, kVideoTrack,
+                            MediaTime::FromMicroseconds(clock + 800'000))
+            .ok());
+  });
+  const size_t presented_before = presented_.size();
+  Play(60);
+  EXPECT_EQ(presented_.size(), presented_before);
   Stop();
 }
 
