@@ -79,10 +79,13 @@ TEST_P(PresentationConformance, StarvationIsReportedWhenTheMasterRunsOut) {
                    fixture.video_preroll_samples));
   ASSERT_TRUE(Feed(AudioId(fixture), fixture.audio_samples, &audio,
                    fixture.audio_preroll_samples));
-  ASSERT_TRUE(
-      Elapse(fixture, kLimit, [this](const std::vector<PlayerEvent>& events) {
-        return HasState(WholePlayer(events, Ticket()), PlayerState::kStarved);
-      }));
+  ASSERT_TRUE(Elapse(fixture, kLimit,
+                     [this](const std::vector<PlayerEvent>& events) {
+                       return HasState(WholePlayer(events, Ticket()),
+                                       PlayerState::kStarved);
+                     }))
+      << DescribePlayback(WholePlayer(Receiver().Events(), Ticket()),
+                          Snapshot(), Harness().DescribeOutput());
   const auto states = WholePlayer(Receiver().Events(), Ticket());
   const auto presenting = IndexOf(states, PlayerState::kPresenting);
   const auto starved = IndexOf(states, PlayerState::kStarved);
@@ -109,10 +112,13 @@ TEST_P(PresentationConformance, ReadyPrecedesPresentingAfterStarvation) {
                    fixture.video_preroll_samples));
   ASSERT_TRUE(Feed(AudioId(fixture), fixture.audio_samples, &audio,
                    fixture.audio_preroll_samples));
-  ASSERT_TRUE(
-      Elapse(fixture, kLimit, [this](const std::vector<PlayerEvent>& events) {
-        return HasState(WholePlayer(events, Ticket()), PlayerState::kStarved);
-      }));
+  ASSERT_TRUE(Elapse(fixture, kLimit,
+                     [this](const std::vector<PlayerEvent>& events) {
+                       return HasState(WholePlayer(events, Ticket()),
+                                       PlayerState::kStarved);
+                     }))
+      << DescribePlayback(WholePlayer(Receiver().Events(), Ticket()),
+                          Snapshot(), Harness().DescribeOutput());
   const size_t seen = WholePlayer(Receiver().Events(), Ticket()).size();
   ASSERT_TRUE(Feed(AudioId(fixture), fixture.audio_samples, &audio,
                    fixture.audio_samples.size()));

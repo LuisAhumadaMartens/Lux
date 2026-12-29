@@ -51,6 +51,11 @@ EM_JS(void, OfferOutputs, (int output_path),
 
 EM_JS(void, ReleaseOutputs, (), { Module.releaseOutputs(); });
 
+EM_JS(char*, DescribeAudioWorklet, (), {
+  const describe = globalThis.describeLuxAudio;
+  return stringToNewUTF8(describe ? describe() : "");
+});
+
 EM_ASYNC_JS(char*, RegisterHttpFixture,
             (int status, const char* bytes, size_t size, bool unreachable,
              bool ranged),
@@ -232,6 +237,12 @@ class BrowserHarness final : public PortHarness {
   bool YieldToHost() override {
     emscripten_sleep(1);
     return true;
+  }
+
+  std::string DescribeOutput() override {
+    const std::unique_ptr<char, decltype(&std::free)> description(
+        DescribeAudioWorklet(), &std::free);
+    return description.get();
   }
 
   void AdaptPlayerConfig(PlayerConfig& config) override {

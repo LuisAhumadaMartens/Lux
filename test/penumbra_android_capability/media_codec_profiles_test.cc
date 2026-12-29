@@ -35,6 +35,8 @@ TEST(MediaCodecProfilesTest, MapsEveryPlayableCodecToAMimeType) {
   EXPECT_EQ(MimeTypeFor(CodecId::kFlac), "audio/flac");
   EXPECT_EQ(MimeTypeFor(CodecId::kOpus), "audio/opus");
   EXPECT_EQ(MimeTypeFor(CodecId::kVorbis), "audio/vorbis");
+  EXPECT_EQ(MimeTypeFor(CodecId::kAlac), "audio/alac");
+  EXPECT_EQ(MimeTypeFor(CodecId::kPcm), std::nullopt);
   EXPECT_EQ(MimeTypeFor(CodecId::kTheora), std::nullopt);
   EXPECT_EQ(MimeTypeFor(CodecId::kUnknown), std::nullopt);
 }

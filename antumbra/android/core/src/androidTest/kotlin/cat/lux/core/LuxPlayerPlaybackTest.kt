@@ -2,6 +2,7 @@ package cat.lux.core
 
 import android.graphics.ImageFormat
 import android.media.ImageReader
+import android.media.MediaCodecList
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -59,16 +60,37 @@ class LuxPlayerPlaybackTest {
 
     @Test
     fun playsAnMp4OverHttpIntoASurfaceToTheEnd() {
-        withVideo("h264_high_bframes.mp4", WIDTH, HEIGHT) { player, frames ->
-            awaitOnMain(player, "the end of the video") { it.ended }
-            onMain {
-                assertNull(player.error)
-                assertEquals(VIDEO_SECONDS, player.duration, TOLERANCE_SECONDS)
-                assertEquals(VIDEO_SECONDS, player.currentTime, TOLERANCE_SECONDS)
-            }
-            assertTrue("No frame reached the surface", frames.get() > 0)
-        }
+        withVideo("h264_high_bframes.mp4", WIDTH, HEIGHT, ::playsTheShortVideoToTheEnd)
     }
+
+    @Test
+    fun playsAMuxedHlsMediaPlaylistIntoASurfaceToTheEnd() {
+        withServedVideo(hlsFiles(), "/$HLS_PLAYLIST", WIDTH, HEIGHT, ::playsTheShortVideoToTheEnd)
+    }
+
+    @Test
+    fun playsAMuxedHlsVariantThatDeclaresItsCodecsIntoASurfaceToTheEnd() {
+        val master = "#EXTM3U\n" +
+            "#EXT-X-STREAM-INF:BANDWIDTH=200000,RESOLUTION=160x90," +
+            "CODECS=\"avc1.4d400b,mp4a.40.2\"\n" +
+            "$HLS_PLAYLIST\n"
+        val files = hlsFiles() + ("/master.m3u8" to master.toByteArray())
+        withServedVideo(files, "/master.m3u8", WIDTH, HEIGHT, ::playsTheShortVideoToTheEnd)
+    }
+
+    private fun playsTheShortVideoToTheEnd(player: LuxPlayer, frames: AtomicInteger) {
+        awaitOnMain(player, "the end of the video") { it.ended }
+        onMain {
+            assertNull(player.error)
+            assertEquals(VIDEO_SECONDS, player.duration, TOLERANCE_SECONDS)
+            assertEquals(VIDEO_SECONDS, player.currentTime, TOLERANCE_SECONDS)
+        }
+        assertTrue("No frame reached the surface", frames.get() > 0)
+    }
+
+    private fun hlsFiles(): Map<String, ByteArray> =
+        listOf(HLS_PLAYLIST, "hls-fmp4-init.mp4", "hls-fmp4-0.m4s", "hls-fmp4-1.m4s")
+            .associate { "/$it" to asset(it) }
 
     @Test
     fun seekWhilePlayingReachesTheTargetAndThenTheEnd() {
@@ -118,6 +140,16 @@ class LuxPlayerPlaybackTest {
         height: Int,
         exercise: (LuxPlayer, AtomicInteger) -> Unit,
     ) {
+        withServedVideo(mapOf("/video.mp4" to asset(file)), "/video.mp4", width, height, exercise)
+    }
+
+    private fun withServedVideo(
+        files: Map<String, ByteArray>,
+        path: String,
+        width: Int,
+        height: Int,
+        exercise: (LuxPlayer, AtomicInteger) -> Unit,
+    ) {
         val frames = AtomicInteger()
         val thread = HandlerThread("lux-frames").apply { start() }
         try {
@@ -128,12 +160,12 @@ class LuxPlayerPlaybackTest {
                     },
                     Handler(thread.looper),
                 )
-                LuxMediaServer(mapOf("/video.mp4" to asset(file))).use { server ->
+                LuxMediaServer(files).use { server ->
                     val player = onMain { LuxPlayer() }
                     try {
                         onMain {
                             player.setVideoSurface(reader.surface)
-                            player.source = server.url("/video.mp4")
+                            player.source = server.url(path)
                             player.play()
                         }
                         exercise(player, frames)
@@ -144,6 +176,65 @@ class LuxPlayerPlaybackTest {
             }
         } finally {
             thread.quitSafely()
+        }
+    }
+
+    @Test
+    fun playsAnMp4OverHttpIntoTheReplacementSurfaceToTheEnd() {
+        ImageReader.newInstance(WIDTH, HEIGHT, ImageFormat.PRIVATE, IMAGES).use { previous ->
+            ImageReader.newInstance(WIDTH, HEIGHT, ImageFormat.PRIVATE, IMAGES).use { replacement ->
+                val thread = HandlerThread("lux-frames").apply { start() }
+                try {
+                    playIntoReplacementSurface(previous, replacement, Handler(thread.looper))
+                } finally {
+                    thread.quitSafely()
+                    thread.join()
+                }
+            }
+        }
+    }
+
+    private fun playIntoReplacementSurface(previous: ImageReader, replacement: ImageReader, handler: Handler) {
+        val frameReceived = CountDownLatch(1)
+        replacement.setOnImageAvailableListener(
+            { source -> source.acquireLatestImage()?.use { frameReceived.countDown() } },
+            handler,
+        )
+        LuxMediaServer(mapOf("/video.mp4" to asset("h264_high_bframes.mp4"))).use { server ->
+            val finished = CountDownLatch(1)
+            val player = onMain { LuxPlayer() }
+            try {
+                onMain {
+                    player.listener = LuxPlayerListener { entry ->
+                        if (entry is LuxQueueEntry.Event &&
+                            (entry.event.type == LuxEventType.Ended || entry.event.type == LuxEventType.Error)
+                        ) {
+                            finished.countDown()
+                        }
+                    }
+                    player.setVideoSurface(previous.surface)
+                    player.setVideoSurface(replacement.surface)
+                    player.source = server.url("/video.mp4")
+                    player.play()
+                }
+                assertTrue("Playback did not finish", finished.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
+                onMain {
+                    assertNull(player.error?.message, player.error)
+                    assertTrue(player.ended)
+                    assertEquals(VIDEO_SECONDS, player.duration, TOLERANCE_SECONDS)
+                    assertEquals(VIDEO_SECONDS, player.currentTime, TOLERANCE_SECONDS)
+                }
+                assertTrue(
+                    "No frame reached the replacement surface",
+                    frameReceived.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS),
+                )
+                onMain { player.setVideoSurface(null) }
+                previous.acquireLatestImage().use {
+                    assertNull("A frame reached the old surface", it)
+                }
+            } finally {
+                onMain { player.close() }
+            }
         }
     }
 
@@ -255,6 +346,52 @@ class LuxPlayerPlaybackTest {
     }
 
     @Test
+    fun playsPcmFromAMovToTheEnd() {
+        LuxMediaServer(mapOf("/pcm.mov" to asset("pcm_s16le.mov"))).use { server ->
+            val player = onMain { LuxPlayer() }
+            try {
+                onMain {
+                    player.source = server.url("/pcm.mov")
+                    player.play()
+                }
+                awaitOnMain(player, "the end of the PCM audio") { it.ended || it.error != null }
+                onMain {
+                    assertNull(player.error)
+                    assertEquals(AUDIO_SECONDS, player.currentTime, TOLERANCE_SECONDS)
+                }
+            } finally {
+                onMain { player.close() }
+            }
+        }
+    }
+
+    @Test
+    fun playsAlacOnlyWhereTheDeviceListsADecoder() {
+        val listed = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { codec ->
+            !codec.isEncoder && codec.supportedTypes.any { it.equals("audio/alac", ignoreCase = true) }
+        }
+        LuxMediaServer(mapOf("/alac.m4a" to asset("alac.m4a"))).use { server ->
+            val player = onMain { LuxPlayer() }
+            try {
+                onMain {
+                    player.source = server.url("/alac.m4a")
+                    player.play()
+                }
+                awaitOnMain(player, "the end of the ALAC audio or an error") { it.ended || it.error != null }
+                onMain {
+                    if (listed) {
+                        assertNull(player.error)
+                    } else {
+                        assertNotNull(player.error)
+                    }
+                }
+            } finally {
+                onMain { player.close() }
+            }
+        }
+    }
+
+    @Test
     fun aMissingFileIsReportedAsAnError() {
         LuxMediaServer(emptyMap()).use { server ->
             val player = onMain { LuxPlayer() }
@@ -273,10 +410,12 @@ class LuxPlayerPlaybackTest {
         const val HEIGHT = 96
         const val DASH_MANIFEST = "/audio.mpd"
         const val DASH_STALLED_SEGMENT = "/dash-1-2.m4s"
+        const val HLS_PLAYLIST = "hls-fmp4.m3u8"
         const val IMAGES = 4
         const val VIDEO_SECONDS = 2.0
         const val CONFORMANCE_SECONDS = 10.0
         const val SEEK_TARGET = 6.0
+        const val AUDIO_SECONDS = 1.0
         const val TOLERANCE_SECONDS = 0.25
         const val TIMEOUT_MILLIS = 30_000L
         const val POLL_MILLIS = 50L
