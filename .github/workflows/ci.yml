@@ -345,9 +345,10 @@ jobs:
         working-directory: src/tools/site
         env:
           LUX_TEST_WASM_BINDINGS: "1"
+          LUX_AUDIO_WASM_PARITY: "1"
           LUX_AV_SYNC_REPORT: ${{ runner.temp }}/web-av-sync.json
         run: |
-          node --test --test-name-pattern="passes the A/V sync analyser" scripts/player-element-engine.browser.test.mjs
+          node --test --test-name-pattern="without an audio underrun|keeps its pitch|passes the A/V sync analyser" scripts/player-element-engine.browser.test.mjs
           if [[ ! -s "$LUX_AV_SYNC_REPORT" ]]; then
             echo "::error::The A/V sync analyser did not run"
             exit 1
