@@ -1148,6 +1148,37 @@ class OpenFailureSink final : public RecordingSink {
   std::function<void()> close;
 };
 
+TEST(AdaptiveSourceTest,
+     EndingTheLoadAtOutputSelectionPreventsSegmentRequests) {
+  class EndingSink final : public RecordingSink {
+   public:
+    [[nodiscard]] bool OnOutputSelected(penumbra::MediaTime duration) override {
+      EXPECT_EQ(duration, penumbra::MediaTime::FromSeconds(12));
+      ++selections;
+      end_load();
+      return false;
+    }
+    int selections = 0;
+    std::function<void()> end_load;
+  };
+
+  base::TestTaskEnvironment environment;
+  auto config = MakeConfig(environment);
+  const auto transport = std::make_shared<penumbra::test::FakeHttpTransport>();
+  config.transport = transport;
+  const auto runner = config.runner;
+  auto created = AdaptiveSource::Create(std::move(config));
+  ASSERT_TRUE(created.ok()) << created.status();
+  auto source = std::move(*created);
+  const auto sink = std::make_shared<EndingSink>();
+  sink->end_load = [&] { source.reset(); };
+  runner->PostTask([&] { source->Open(sink); });
+  environment.RunUntilIdle();
+  EXPECT_EQ(sink->selections, 1);
+  EXPECT_TRUE(transport->Requests().empty());
+  EXPECT_FALSE(sink->opened);
+}
+
 TEST(AdaptiveSourceTest, FetcherCreationFailureNotifiesSinkOnce) {
   for (const int mode : {0, 1, 2}) {
     for (const bool close_on_failure : {false, true}) {
@@ -12700,6 +12731,120 @@ TEST(AdaptiveSourceTest, DashTransitionsKeepTheSelectedAudioLanguage) {
     EXPECT_EQ(update.audio[1].id, "audio-es-" + suffix);
     EXPECT_TRUE(update.audio[1].enabled);
   }
+  source->Close();
+}
+
+class AnnouncementRecorder final : public penumbra::CapabilityProvider {
+ public:
+  [[nodiscard]] absl::StatusOr<penumbra::DecodingCapability> QueryDecoding(
+      const penumbra::CapabilityRequest& request) const override {
+    static_cast<void>(request);
+    return penumbra::DecodingCapability{
+        .supported = true,
+        .smooth = true,
+        .power_efficient = true,
+        .preferred_output_mode = penumbra::OutputMode::kTexture,
+        .accepts_fragments = false};
+  }
+
+  [[nodiscard]] absl::StatusOr<bool> CanChangeType(
+      const penumbra::StreamConfig& from,
+      const penumbra::StreamConfig& to) const override {
+    static_cast<void>(from);
+    static_cast<void>(to);
+    return false;
+  }
+
+  void ObserveRendition(
+      std::string_view source_track_id,
+      const penumbra::CapabilityRequest& request) const override {
+    const auto* video =
+        std::get_if<penumbra::VideoInfo>(&request.stream.format);
+    announced.push_back(
+        absl::StrCat(source_track_id, video == nullptr ? " audio " : " video ",
+                     video == nullptr ? 0 : video->coded_height));
+  }
+
+  mutable std::vector<std::string> announced;
+};
+
+TEST(AdaptiveSourceTest, AnnouncesAReusedTrackIdAgainForTheNextDashPeriod) {
+  base::TestTaskEnvironment environment;
+  AdaptiveSourceConfig config = MakeTwoPeriodVideoConfig(environment);
+  manifest::Presentation presentation = *config.presentation;
+  manifest::Period second = *presentation.periods.back();
+  manifest::SwitchingSet video = *second.switching_sets.front();
+  manifest::Track track = *video.tracks.front();
+  std::get<manifest::VideoTrackFormat>(track.format).height = 1440;
+  video.tracks.front() = manifest::Freeze(std::move(track));
+  second.switching_sets.front() = manifest::Freeze(std::move(video));
+  presentation.periods.back() = manifest::Freeze(std::move(second));
+  const int32_t first_height =
+      std::get<manifest::VideoTrackFormat>(presentation.periods.front()
+                                               ->switching_sets.front()
+                                               ->tracks.front()
+                                               ->format)
+          .height;
+  config.presentation =
+      std::make_shared<const manifest::Presentation>(std::move(presentation));
+  const auto capabilities = std::make_shared<AnnouncementRecorder>();
+  config.capabilities = capabilities;
+  auto transport = std::make_shared<penumbra::test::FakeHttpTransport>();
+  ASSERT_TRUE(transport->SetScript(RepeatingFixtureScript()).ok());
+  config.transport = transport;
+  const auto runner = config.runner;
+  auto created = AdaptiveSource::Create(std::move(config));
+  ASSERT_TRUE(created.ok()) << created.status();
+  auto source = std::move(*created);
+  const auto sink = std::make_shared<RecordingSink>();
+  runner->PostTask([&source, sink] { source->Open(sink); });
+  environment.RunUntilIdle();
+  DrainAndRequest(environment, *transport, runner, *source, *sink, 12);
+  EXPECT_EQ(
+      capabilities->announced,
+      (std::vector<std::string>{absl::StrCat("video video ", first_height),
+                                "video video 1440"}));
+  EXPECT_FALSE(sink->error.has_value());
+  source->Close();
+}
+
+TEST(AdaptiveSourceTest, AnnouncesEveryAudioLanguageWhenTheLoadOpens) {
+  base::TestTaskEnvironment environment;
+  AdaptiveSourceConfig config = MakeConfig(environment);
+  manifest::Presentation presentation = *config.presentation;
+  manifest::Period period = *presentation.periods.front();
+  for (const std::string language : {"en", "es"}) {
+    manifest::Track track = *MakeAudioTrack("audio-" + language);
+    track.codecs = {codec::VorbisCodec{}};
+    manifest::SwitchingSet audio;
+    audio.id = manifest::SwitchingSetId("audio-" + language);
+    audio.type = penumbra::StreamType::kAudio;
+    audio.language = language;
+    audio.roles = {manifest::Role::kMain};
+    audio.tracks.push_back(manifest::Freeze(std::move(track)));
+    period.switching_sets.push_back(manifest::Freeze(std::move(audio)));
+  }
+  presentation.periods.front() = manifest::Freeze(std::move(period));
+  config.presentation =
+      std::make_shared<const manifest::Presentation>(std::move(presentation));
+  const auto capabilities = std::make_shared<AnnouncementRecorder>();
+  config.capabilities = capabilities;
+  auto transport = std::make_shared<penumbra::test::FakeHttpTransport>();
+  ASSERT_TRUE(transport->SetScript(RepeatingFixtureScript()).ok());
+  config.transport = transport;
+  const auto runner = config.runner;
+  auto created = AdaptiveSource::Create(std::move(config));
+  ASSERT_TRUE(created.ok()) << created.status();
+  auto source = std::move(*created);
+  const auto sink = std::make_shared<RecordingSink>();
+  runner->PostTask([&source, sink] { source->Open(sink); });
+  environment.RunUntilIdle();
+  DrainAndRequest(environment, *transport, runner, *source, *sink, 12);
+  ASSERT_TRUE(sink->opened);
+  ASSERT_EQ(capabilities->announced.size(), 3U);
+  EXPECT_TRUE(capabilities->announced[0].starts_with("video video "));
+  EXPECT_EQ(capabilities->announced[1], "audio-en audio 0");
+  EXPECT_EQ(capabilities->announced[2], "audio-es audio 0");
   source->Close();
 }
 

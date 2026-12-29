@@ -635,8 +635,11 @@ keeps the registration and returns `null`, and a refusal arrives as a `uierror` 
 The statistics overlay shows the position, dropped frames, bitrate and rendition switches from `getStatistics()`,
 plus `statsExtras`. Once the player has committed to an output path, an output path row shows `committedOutput` and
 `committedOutputReason`, such as `mse (preferred)`, and the row goes when the source is emptied; the codes are those of
-the [output selection](web-output-selection.md). The overlay refreshes on `timeupdate` while it is visible. It is the
-one place that reads playback state from the player.
+the [output selection](web-output-selection.md). Below it, a video decoding row and an audio decoding row show the
+browser's `decodingInfo` answers for the selected renditions from `decodingProbes`, such as
+`supported, smooth, not power efficient`, and are absent while the player has none
+([capability probes](web-output-selection.md#capability-probes-in-the-shipped-player)). The overlay refreshes on
+`timeupdate` while it is visible. It is the one place that reads playback state from the player.
 
 ## Accessibility
 

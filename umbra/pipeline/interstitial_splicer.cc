@@ -431,6 +431,12 @@ class InterstitialSplicer::Impl::PrimarySink final : public SampleSink {
                ? std::nullopt
                : owner->Upper()->StartupAdaptationLimits();
   }
+  [[nodiscard]] bool OnOutputSelected(penumbra::MediaTime duration) override {
+    const std::shared_ptr<Impl> owner = owner_.lock();
+    return owner != nullptr && owner->Upper() != nullptr &&
+           owner->Upper()->OnOutputSelected(duration);
+  }
+
   [[nodiscard]] std::optional<std::int64_t> EffectiveForwardGoalMs() override {
     const std::shared_ptr<Impl> owner = owner_.lock();
     return owner == nullptr || owner->Upper() == nullptr

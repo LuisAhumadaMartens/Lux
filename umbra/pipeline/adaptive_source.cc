@@ -1757,6 +1757,10 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
         return status;
       }
     }
+    const auto sink = sink_;
+    if (!sink->OnOutputSelected(PresentationDuration())) {
+      return absl::CancelledError("content load ended during output selection");
+    }
     fixed_policy_->Reset(fetch_position);
     fixed_policy_->SetForwardGoalProvider([weak = weak_from_this()] {
       const std::shared_ptr<Impl> owner = weak.lock();
@@ -4635,6 +4639,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     RememberListedPeriod();
     AppendPublishedTracks(description);
     std::vector<std::string> signature = TrackListSignature(description);
+    AnnounceListedRenditions(signature);
     if (signature == announced_tracks_) {
       return;
     }
@@ -6146,23 +6151,50 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     return false;
   }
 
-  void AppendPublishedTracks(SourceDescription& description) const {
+  template <typename Visit>
+  void VisitListedSets(Visit visit) const {
     for (const auto& period : config_.presentation->periods) {
       if (config_.presentation->protocol == manifest::Protocol::kDash &&
           period.get() != ActiveDashPeriod()) {
         continue;
       }
       for (const auto& set : period->switching_sets) {
-        if (set->type == penumbra::StreamType::kAudio) {
-          AppendAudioTracks(*set, description);
-        } else if (set->type == penumbra::StreamType::kVideo) {
-          AppendVideoTracks(*set, description);
+        if (set->type == penumbra::StreamType::kAudio ||
+            set->type == penumbra::StreamType::kVideo) {
+          visit(*set);
         }
       }
       if (!period->switching_sets.empty()) {
         break;
       }
     }
+  }
+
+  void AppendPublishedTracks(SourceDescription& description) const {
+    VisitListedSets([&](const manifest::SwitchingSet& set) {
+      if (set.type == penumbra::StreamType::kAudio) {
+        AppendAudioTracks(set, description);
+      } else {
+        AppendVideoTracks(set, description);
+      }
+    });
+  }
+
+  void AnnounceListedRenditions(const std::vector<std::string>& signature) {
+    if (config_.capabilities == nullptr ||
+        (described_period_ == listed_period_ &&
+         described_tracks_ == signature)) {
+      return;
+    }
+    described_period_ = listed_period_;
+    described_tracks_ = signature;
+    VisitListedSets([this](const manifest::SwitchingSet& set) {
+      for (const auto& track : set.tracks) {
+        if (track != nullptr) {
+          abr::AnnounceRendition(*track, *config_.capabilities);
+        }
+      }
+    });
   }
 
   [[nodiscard]] bool WantsMuxedAudio() const {
@@ -6304,6 +6336,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     const auto hold = fetcher_->HoldScheduling();
     const auto epoch = seek_epoch_;
     std::vector<std::string> signature = TrackListSignature(description);
+    AnnounceListedRenditions(signature);
     if (std::exchange(tracks_announced_, true) &&
         config_.presentation->protocol == manifest::Protocol::kDash &&
         signature != announced_tracks_) {
@@ -6599,6 +6632,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   std::vector<manifest::Role> audio_roles_;
   std::optional<manifest::SwitchingSetId> audio_set_id_;
   std::optional<manifest::PeriodId> listed_period_;
+  std::optional<manifest::PeriodId> described_period_;
+  std::vector<std::string> described_tracks_;
   std::array<std::optional<ListedSelection>, 2> listed_selection_;
   std::shared_ptr<abr::BandwidthEstimator> bandwidth_estimator_;
   std::shared_ptr<const abr::AbrPolicy> abr_policy_;

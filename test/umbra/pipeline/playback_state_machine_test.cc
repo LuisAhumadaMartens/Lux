@@ -1414,12 +1414,12 @@ TEST_F(MachineTest, LicenceFailuresAreFatal) {
   Load();
   Open();
   Do([this] {
-    machine_->FailDecryption({base::ErrorCode::kDrmLicenseDenied,
-                              base::ErrorCategory::kDrm,
-                              base::ErrorSeverity::kFatal,
-                              false,
-                              {{"reason", "denied"}},
-                              nullptr});
+    machine_->FailPlayback({base::ErrorCode::kDrmLicenseDenied,
+                            base::ErrorCategory::kDrm,
+                            base::ErrorSeverity::kFatal,
+                            false,
+                            {{"reason", "denied"}},
+                            nullptr});
   });
   ASSERT_TRUE(machine_->GetError().has_value());
   EXPECT_EQ(machine_->GetError()->detail.code,
