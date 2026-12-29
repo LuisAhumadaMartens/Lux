@@ -566,6 +566,14 @@ int main(int argc, char** argv) noexcept {
       std::cerr << setting_error << '\n';
       return 2;
     }
+#ifdef LUX_CLI_CONFORMANCE
+    const std::string capture_error = lux::cli::PcmCapture::CheckPaths(
+        parsed.options.pcm_capture_path, parsed.options.evidence_path);
+    if (!capture_error.empty()) {
+      std::cerr << capture_error << '\n';
+      return 2;
+    }
+#endif
     return lux::cli::ExitAfterInterrupt(Run(parsed.options));
   } catch (...) {
     std::cerr << "unexpected command-line failure\n";

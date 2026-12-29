@@ -247,7 +247,8 @@ def describe_exit(returncode):
 def run_player(command, output, timeout, *, audio_capture=None):
     working_directory = None
     if audio_capture is not None:
-        command = [command[0], "--capture-pcm", audio_capture.name, *command[1:]]
+        player = pathlib.Path(shutil.which(command[0]) or command[0]).resolve()
+        command = [str(player), "--capture-pcm", audio_capture.name, *command[1:]]
         working_directory = audio_capture.parent
     if sys.platform == "darwin":
         command = ["/usr/sbin/taskpolicy", "-a", "-l", "0", "-t", "0", *command]
@@ -407,7 +408,7 @@ def play_once(options, directory, expectation, media, server, expected_seeks):
     name = MANIFEST_ALIAS if options.transport == "http-plain" else media.name
     source = server.url(name) if server is not None else media.as_uri()
     command = player_command(
-        options.lux_cli.resolve(), log,
+        options.lux_cli, log,
         options.scenario.resolve() if options.scenario else None, options.set, source,
         windowed=options.windowed, display_size=options.display_size)
     capture = directory / AUDIO_CAPTURE_NAME if expectation.audio_switch else None

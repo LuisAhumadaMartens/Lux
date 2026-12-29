@@ -63,6 +63,7 @@ def check_pitch(records, capture):
 
 
 def run(assets, player, directory):
+    directory = directory.resolve()
     playlist = resolve_clip(assets, CLIP)
     segments = [(playlist.parent / line).read_bytes()
                 for line in playlist.read_text().splitlines()
@@ -75,7 +76,7 @@ def run(assets, player, directory):
     with ToneOrigin(segments, history_segments=0, can_skip=False,
                     can_block_reload=False) as origin:
         origin.publish(3 * origin.parts_per_segment)
-        command = player_command(pathlib.Path(player).resolve(), evidence, None, settings, origin.url())
+        command = player_command(player, evidence, None, settings, origin.url())
         failure = run_player(command, output, 30, audio_capture=capture)
     if failure:
         raise HarnessError(f"{failure}\n{output.read_text(errors='replace')}")

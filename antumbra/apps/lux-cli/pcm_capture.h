@@ -4,13 +4,16 @@
 #include <array>
 #include <bit>
 #include <cstddef>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
+#include <system_error>
 #include <utility>
 
 #include "absl/status/statusor.h"
@@ -29,6 +32,29 @@ class PcmCapture {
   static constexpr std::size_t kFrames = 1024;
 
  public:
+  static std::string CheckPaths(
+      const std::optional<std::string>& capture_path,
+      const std::optional<std::string>& evidence_path) {
+    if (!capture_path) {
+      return {};
+    }
+    std::filesystem::path capture;
+    try {
+      capture = tools::ValidatePath(tools::ValidateName(*capture_path), true);
+    } catch (const std::runtime_error& error) {
+      return std::string("invalid PCM capture path: ") + error.what();
+    }
+    if (!evidence_path) {
+      return {};
+    }
+    std::error_code error;
+    if (std::filesystem::equivalent(capture, *evidence_path, error) ||
+        capture == std::filesystem::weakly_canonical(*evidence_path, error)) {
+      return "PCM capture and evidence must use different files";
+    }
+    return {};
+  }
+
   std::unique_ptr<umbra::player::Player> CreatePlayer(
       umbra::player::PlayerOptions options,
       const std::optional<std::string>& capture_path) {
