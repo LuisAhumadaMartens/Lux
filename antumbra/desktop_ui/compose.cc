@@ -253,22 +253,6 @@ struct MarkSlot {
 };
 
 bool IsMarkable(char32_t code) {
-  constexpr char32_t kAsciiEnd = 0x80;
-  constexpr char32_t kNoBreakSpace = 0xA0;
-  constexpr char32_t kGeneralPunctuationBegin = 0x2000;
-  constexpr char32_t kGeneralPunctuationEnd = 0x206F;
-  constexpr char32_t kCjkSymbolsBegin = 0x3000;
-  constexpr char32_t kCjkPunctuationEnd = 0x3003;
-  constexpr char32_t kCjkBracketsBegin = 0x3008;
-  constexpr char32_t kCjkBracketsEnd = 0x301F;
-  constexpr char32_t kFullwidthPunctuationBegin = 0xFF01;
-  constexpr char32_t kFullwidthPunctuationEnd = 0xFF0F;
-  constexpr char32_t kFullwidthColonBegin = 0xFF1A;
-  constexpr char32_t kFullwidthColonEnd = 0xFF20;
-  constexpr char32_t kFullwidthBracketBegin = 0xFF3B;
-  constexpr char32_t kFullwidthBracketEnd = 0xFF40;
-  constexpr char32_t kFullwidthBraceBegin = 0xFF5B;
-  constexpr char32_t kFullwidthBraceEnd = 0xFF65;
   const auto within = [code](char32_t first, char32_t last) {
     return code >= first && code <= last;
   };
@@ -287,35 +271,29 @@ bool IsMarkable(char32_t code) {
 }
 
 char32_t CodepointAt(std::string_view text, std::size_t offset) {
-  constexpr unsigned kContinuationMask = 0x3FU;
-  constexpr unsigned kContinuationBits = 6;
-  constexpr unsigned kTwoByteLead = 0xC0U;
-  constexpr unsigned kThreeByteLead = 0xE0U;
-  constexpr unsigned kFourByteLead = 0xF0U;
-  constexpr unsigned kFiveByteLead = 0xF8U;
   if (offset >= text.size()) {
     return U' ';
   }
   const auto lead = static_cast<unsigned char>(text[offset]);
   std::size_t extra = 0;
   unsigned value = lead;
-  if (lead >= kFourByteLead && lead < kFiveByteLead) {
+  if (lead >= kUtf8FourByteLead && lead < kUtf8FiveByteLead) {
     extra = 3;
-    value = lead & 0x07U;
-  } else if (lead >= kThreeByteLead) {
+    value = lead & kUtf8FourByteMask;
+  } else if (lead >= kUtf8ThreeByteLead) {
     extra = 2;
-    value = lead & 0x0FU;
-  } else if (lead >= kTwoByteLead) {
+    value = lead & kUtf8ThreeByteMask;
+  } else if (lead >= kUtf8TwoByteLead) {
     extra = 1;
-    value = lead & 0x1FU;
+    value = lead & kUtf8TwoByteMask;
   }
   for (std::size_t index = 1; index <= extra; ++index) {
     if (offset + index >= text.size()) {
       return U' ';
     }
-    value =
-        (value << kContinuationBits) |
-        (static_cast<unsigned char>(text[offset + index]) & kContinuationMask);
+    value = (value << kUtf8ContinuationBits) |
+            (static_cast<unsigned char>(text[offset + index]) &
+             kUtf8ContinuationMask);
   }
   return value;
 }
@@ -1454,7 +1432,6 @@ class ShearScope {
     if (!std::isfinite(percent) || percent == 0) {
       return;
     }
-    constexpr double kDegreesPerHalfTurn = 180.0;
     const auto slope =
         static_cast<float>(std::tan(percent * kCaptionShearDegreesPerPercent *
                                     std::numbers::pi / kDegreesPerHalfTurn));
