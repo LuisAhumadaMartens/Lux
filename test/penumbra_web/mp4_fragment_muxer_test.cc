@@ -601,6 +601,7 @@ TEST(Mp4FragmentMuxerTest, EstimatesTheDurationOfAnIsolatedVideoFrame) {
   StreamInfo stream = VideoStream();
   for (const auto& [rate, duration] :
        {std::pair{Rational::Of(24, 1), 3750}, std::pair{Rational{}, 3000},
+        std::pair{Rational::Of(1'000'000, 1), 1},
         std::pair{Rational::Of(1, 1'000'000), 3000}}) {
     std::get<VideoInfo>(stream.format).frame_rate = rate;
     auto muxer = MakeMuxer(stream);
