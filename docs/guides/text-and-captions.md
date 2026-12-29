@@ -82,6 +82,27 @@ default) and `text.cea708.prefer_over_608` pick the channel or service and the f
 The headless UI offers a captions menu and a `c` key that toggles the last shown track, and every renderer shares it;
 see [UI projection](../architecture/ui-projection.md).
 
+## WebVTT in MP4
+
+A `wvtt` track in an MP4 file or a DASH stream preserves cue times, text runs, and cue settings. The `STYLE` and
+`REGION` blocks come from the header in the sample entry that describes each sample, so a track that changes its sample
+description takes the new blocks from that sample on.
+
+Samples cannot overlap, so a packager cuts overlapping cues into pieces. Pieces that carry the same source ID (`vsid`)
+and the same identifier, settings, and text join back into one cue when their sample entries carry the same header and
+source label (`vlab`). A source ID is only unique within its source. Without a source ID, each piece stays a separate
+cue.
+
+`TextCue::id` identifies a cue within its track and depends on the source:
+
+| Source | `TextCue::id` |
+|---|---|
+| WebVTT file added as a track | Assigned by the track in the order the cues are read |
+| `wvtt` samples | Assigned by the track in the order the cues arrive, so a seek can change the numbering |
+| WebVTT segments in HLS or DASH | Derived from the cue's identifier, start time, and position in the segment |
+
+The identifier line of a WebVTT cue, carried in MP4 as `iden`, is not exposed. Do not match cues across sources by ID.
+
 ## Apply the viewer's preferences
 
 Caption preferences resolve one field at a time. A value the app set explicitly beats the platform preference, which

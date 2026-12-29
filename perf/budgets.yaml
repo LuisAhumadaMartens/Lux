@@ -26,6 +26,20 @@ budgets:
     baselined: "2026-12-15"
     limit: 2870000
     enforced_by: tools/wasm/size-report.mjs
+  - id: wasm-release-wasm-gzip-size
+    title: Single-threaded WASM module, gzip
+    platform: web
+    device_class: ci-linux-x64
+    metric: package-size
+    unit: bytes
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: wasm-size:wasm-release:wasm:gzip
+    baseline: 997109
+    baselined: "2026-12-22"
+    limit: 1103000
+    enforced_by: tools/wasm/size-report.mjs
   - id: wasm-release-wasm-brotli-size
     title: Single-threaded WASM module, brotli
     platform: web
@@ -39,6 +53,34 @@ budgets:
     baseline: 741708
     baselined: "2026-12-15"
     limit: 1000000
+    enforced_by: tools/wasm/size-report.mjs
+  - id: wasm-release-mjs-raw-size
+    title: Single-threaded WASM loader script, raw
+    platform: web
+    device_class: ci-linux-x64
+    metric: package-size
+    unit: bytes
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: wasm-size:wasm-release:mjs:raw
+    baseline: 37172
+    baselined: "2026-12-22"
+    limit: 45200
+    enforced_by: tools/wasm/size-report.mjs
+  - id: wasm-release-mjs-gzip-size
+    title: Single-threaded WASM loader script, gzip
+    platform: web
+    device_class: ci-linux-x64
+    metric: package-size
+    unit: bytes
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: wasm-size:wasm-release:mjs:gzip
+    baseline: 11569
+    baselined: "2026-12-22"
+    limit: 12800
     enforced_by: tools/wasm/size-report.mjs
   - id: wasm-release-mjs-brotli-size
     title: Single-threaded WASM loader script, brotli
@@ -68,6 +110,20 @@ budgets:
     baselined: "2026-12-15"
     limit: 2876000
     enforced_by: tools/wasm/size-report.mjs
+  - id: wasm-threaded-wasm-gzip-size
+    title: Threaded WASM module, gzip
+    platform: web
+    device_class: ci-linux-x64
+    metric: package-size
+    unit: bytes
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: wasm-size:wasm-threaded:wasm:gzip
+    baseline: 1001160
+    baselined: "2026-12-22"
+    limit: 1103000
+    enforced_by: tools/wasm/size-report.mjs
   - id: wasm-threaded-wasm-brotli-size
     title: Threaded WASM module, brotli
     platform: web
@@ -81,6 +137,34 @@ budgets:
     baseline: 744979
     baselined: "2026-12-15"
     limit: 1000000
+    enforced_by: tools/wasm/size-report.mjs
+  - id: wasm-threaded-mjs-raw-size
+    title: Threaded WASM loader script, raw
+    platform: web
+    device_class: ci-linux-x64
+    metric: package-size
+    unit: bytes
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: wasm-size:wasm-threaded:mjs:raw
+    baseline: 49650
+    baselined: "2026-12-22"
+    limit: 64800
+    enforced_by: tools/wasm/size-report.mjs
+  - id: wasm-threaded-mjs-gzip-size
+    title: Threaded WASM loader script, gzip
+    platform: web
+    device_class: ci-linux-x64
+    metric: package-size
+    unit: bytes
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: ci
+    source: wasm-size:wasm-threaded:mjs:gzip
+    baseline: 15256
+    baselined: "2026-12-22"
+    limit: 18000
     enforced_by: tools/wasm/size-report.mjs
   - id: wasm-threaded-mjs-brotli-size
     title: Threaded WASM loader script, brotli
@@ -628,6 +712,32 @@ budgets:
     source: gpu-time:ambient_gpu_benchmark:AmbientFilterGpuTime/height:2160/iterations:5
     baseline: 570000
     baselined: "2026-12-25"
+    limit: 1700000
+  - id: gpu-ambient-glass-desktop-1080p
+    title: GPU time that filtered ambient fill and a glass dock add to a 60 Hz frame in a 1080p box, 95th percentile
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: gpu
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: gpu-time:ambient_gpu_benchmark:AmbientAndGlassGpuTime/height:1080/iterations:5
+    baseline: 232667
+    baselined: "2026-12-28"
+    limit: 1700000
+  - id: gpu-ambient-glass-desktop-2160p
+    title: GPU time that filtered ambient fill and a glass dock add to a 60 Hz frame in a 2160p box, 95th percentile
+    platform: desktop
+    device_class: reference-desktop-mac
+    metric: gpu
+    unit: ns
+    status: measured
+    owner: LuisAhumadaMartens
+    gate: device
+    source: gpu-time:ambient_gpu_benchmark:AmbientAndGlassGpuTime/height:2160/iterations:5
+    baseline: 769084
+    baselined: "2026-12-28"
     limit: 1700000
   - id: memory-desktop-1080p60
     title: Steady-state resident memory while playing 1080p60

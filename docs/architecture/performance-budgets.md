@@ -27,7 +27,7 @@ at all, so a metric cannot silently drop out of the file.
 
 | Area | Budgets | Gate |
 |---|---|---|
-| WASM module and loader size, raw and Brotli, single-threaded and threaded builds | six | `ci`, through `tools/wasm/size-report.mjs` |
+| WASM module and loader size, raw, gzip and Brotli, single-threaded and threaded builds | twelve | `ci`, through `tools/wasm/size-report.mjs` |
 | Compressed npm tarball of the web SDK, including both WASM variants | one | `ci`, in the existing web SDK pack step |
 | Compressed XCFramework release archive with all Apple slices | one | `ci`, in the Apple release dry run |
 | Uncompressed C++ install tree on Linux x64 | one | `ci`, in the Linux GCC release job |
@@ -56,7 +56,9 @@ will tighten them once a quiet baseline exists.
 
 The Wasm size command's regression test seeds growth in each module and loader for both build variants.
 It checks that files exactly at their limits pass and that growth fails the command with diagnostics for raw size
-and both compressed sizes.
+and both compressed sizes. The budget catalogue tests require one measured entry for every enforced size limit.
+The gzip baselines and raw loader baselines come from the `wasm-size-report` artefact in the
+[22 December 2026 Linux CI run](https://github.com/LuisAhumadaMartens/Lux/actions/runs/51088749357).
 
 Everything else is `pending`: the device metrics on Android, Google TV, iOS, tvOS and Windows. Each pending budget
 states what is missing.
@@ -119,6 +121,7 @@ python3 tools/perf/budgets.py check-artifact-size size-apple-xcframework build/a
 The Linux x64 GCC release job installs Lux into a fresh staging directory and sums the logical sizes of its regular
 files in bytes. It counts libraries, headers and CMake package files. The job publishes `linux-install-size.json` in
 the `reports-linux-gcc` artefact and checks it after the release tests.
+The regression test uses these same two commands on an install tree at the limit and after adding one byte.
 
 The baseline of 23,556,170 bytes comes from
 [hosted run 51327185175](https://github.com/LuisAhumadaMartens/Lux/actions/runs/51327185175). The tree grows with
@@ -332,12 +335,15 @@ that counter, in nanoseconds. `ambient_gpu_benchmark`, built on macOS only, pres
 60 frames per second through the Metal presenter, once with solid fill and once with ambient fill, and takes the GPU
 time of each command buffer from Metal. The counter is the 95th percentile with ambient fill less the median with solid
 fill, and the run also prints both medians. `AmbientFillGpuTime` measures the unfiltered copy and
-`AmbientFilterGpuTime` the heaviest filter stack a theme can name, a 25% blur with eight operations. The filter runs
-when the copy is sampled, ten times a second, which is one frame in six and therefore inside the 95th percentile. The
-benchmark fails if the fill was never drawn. The limit is the whole GPU
+`AmbientFilterGpuTime` adds a 25% blur and eight colour operations. Ambient filtering runs when the copy is
+sampled, ten times a second, which is one frame in six and therefore inside the 95th percentile.
+`AmbientAndGlassGpuTime` applies the same filter stack to the fill and to a dock that spans three quarters
+of the target width and one sixth of its height. The dock straddles the picture and the lower letterbox,
+so the backdrop samples both. This case measures the joint cost over the solid frame before any overlay
+draws. It checks the presenter's picture sample count to detect a glass fallback. All three cases fail if
+the ambient fill was never drawn. The limit is the whole GPU
 budget of [ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md),
-10% of a 60 Hz frame or 1.7 ms, not a margin above the baseline, because the value rises with other GPU work on a shared
-Mac.
+10% of a 60 Hz frame or 1.7 ms. The measured time rises with other GPU work on a shared Mac.
 
 ```sh
 cmake --preset release

@@ -294,3 +294,7 @@ later segment is stored once.
 Every `vttc` box of a `wvtt` sample becomes its own cue, in box order. This
 holds for DASH and fragmented MP4 alike. Boxes with the same text stay separate
 cues, and reading a sample again, after a seek for instance, adds no duplicate.
+Boxes in adjoining samples can join across segments when they share the same
+`vsid` source ID, identifier, settings, and payload. Their sample entries must
+also have the same `vlab` source label and `vttC` header. Each sample takes its
+`STYLE` and `REGION` blocks from that header.

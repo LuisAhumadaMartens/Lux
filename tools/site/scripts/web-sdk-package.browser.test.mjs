@@ -14,7 +14,9 @@ import { LuxPlayer } from "@lux.cat/player";
 import createModule from "@lux.cat/player/engine/${variant}";
 
 const video = document.querySelector("video");
-const player = LuxPlayer.create(await createModule(), { video });
+const module = await createModule();
+const driverExports = Object.getOwnPropertyNames(module).filter((name) => name.startsWith("_lux_conformance_driver_"));
+const player = LuxPlayer.create(module, { video });
 const events = [];
 for (const name of ["playing", "ended"]) {
   player.addEventListener(name, () => events.push(name));
@@ -25,7 +27,7 @@ const button = document.querySelector("button");
 button.addEventListener("click", () => {
   player.play().catch((error) => { globalThis.playError = error.message; });
 });
-globalThis.sample = { player, video, events };
+globalThis.sample = { player, video, events, driverExports };
 button.disabled = false;
 `;
 const types = {
@@ -138,6 +140,7 @@ export { cmcdEnabled, defineLuxPlayer, SettingsModel };
     assert.notEqual(mappings[0], mappings[1]);
   });
   for await (const file of glob("**/*", { cwd: installed })) {
+    assert.doesNotMatch(file, /api-conformance|lux_web_conformance_bindings/);
     const type = types[extname(file)];
     if (type) {
       files.set(`/${packagePath}/${file}`, { type, body: await readFile(join(installed, file)) });
@@ -189,13 +192,14 @@ export { cmcdEnabled, defineLuxPlayer, SettingsModel };
           return globalThis.playError || player.error || video.error || (player.ended && events.includes("ended"));
         }, undefined, { timeout: 15000 });
         const result = await page.evaluate(() => {
-          const { player, video, events } = globalThis.sample;
+          const { player, video, events, driverExports } = globalThis.sample;
           const frames = video.getVideoPlaybackQuality();
           const result = {
             presented: frames.totalVideoFrames - frames.droppedVideoFrames,
             mediaSource: video.currentSrc.startsWith("blob:"),
             error: globalThis.playError ?? player.error?.message ?? video.error?.message ?? null,
             events,
+            driverExports,
           };
           player.dispose();
           return result;
@@ -204,6 +208,7 @@ export { cmcdEnabled, defineLuxPlayer, SettingsModel };
         assert.equal(result.error, null);
         assert.equal(result.mediaSource, true);
         assert.deepEqual(result.events, ["playing", "ended"]);
+        assert.deepEqual(result.driverExports, []);
         assert.ok(result.presented > 1, JSON.stringify(result));
         assert.ok(requests.includes(`/${packagePath}/engine/${variant}/lux_web_bindings.wasm`));
         assert.ok(requests.every((path) => !path.endsWith(".wasm.map")));

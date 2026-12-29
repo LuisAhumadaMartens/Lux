@@ -24,6 +24,7 @@
 #include "penumbra/interface/stream_info.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/status.h"
+#include "umbra/manifest/dash_limits.h"
 #include "umbra/manifest/ids.h"
 #include "umbra/manifest/presentation.h"
 #include "umbra/manifest/segment.h"

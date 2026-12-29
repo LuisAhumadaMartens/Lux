@@ -890,6 +890,10 @@ class Mp4FragmentMuxer final : public FragmentMuxer {
 
 class Mp4FragmentMuxerFactory final : public FragmentMuxerFactory {
  public:
+  [[nodiscard]] std::string MimeType(const StreamInfo& stream) const override {
+    return Mp4MimeType(stream);
+  }
+
   [[nodiscard]] absl::StatusOr<std::unique_ptr<FragmentMuxer>> Create(
       const FragmentMuxerConfig& config) override {
     const StreamInfo& stream = config.stream;
@@ -924,7 +928,7 @@ class Mp4FragmentMuxerFactory final : public FragmentMuxerFactory {
         stream.time_base.denominator() <= std::numeric_limits<int32_t>::max()) {
       timescale = static_cast<uint32_t>(stream.time_base.denominator());
     }
-    std::string mime = Mp4MimeType(stream);
+    std::string mime = MimeType(stream);
     const std::optional<Rational> time_base = Rational::Create(1, timescale);
     if (!time_base.has_value()) {
       return absl::InternalError("the track timescale is not a rational");

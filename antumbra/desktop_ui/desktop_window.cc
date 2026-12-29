@@ -430,7 +430,9 @@ class DesktopWindow::Impl final
     const VideoEffectStatus status = video_effects_.Register(effect);
     if (status == VideoEffectStatus::kRegistered && presenter_ != nullptr) {
       presenter_->SetAmbientEffects(video_effects_.Effects());
-      presenter_->RequestRefresh(penumbra::desktop::RefreshDemand::kSingle);
+      if (!requested_continuous_) {
+        presenter_->RequestRefresh(penumbra::desktop::RefreshDemand::kSingle);
+      }
     }
     return status;
   }

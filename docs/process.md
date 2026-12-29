@@ -85,8 +85,9 @@ once at the point where it matters rather than on every pull request.
 | Branch | Role | Receives | Required check |
 |--------|------|----------|----------------|
 | `fix/…`, `feature/…`, `task/…` | One change for one issue | Commits | None |
-| `staging` | Integration branch; every pull request targets it | Pull requests that pass tier 1 | `ci-ok` (tier 1) |
-| `main` | Release quality and the default branch | Only the promotion pull request from `staging` | `ci-ok` (tier 2) |
+| `staging` | Integration branch for feature, fix, task and documentation work | Locally verified pull requests | None until 1.0 |
+| `promote/…` | Frozen snapshot of `staging` | Created at the commit selected for promotion | None |
+| `main` | Release quality and the default branch | Only the promotion pull request from a snapshot | `ci-ok` (tier 2) |
 | `v*` tags | Releases, cut from `main` | Tags | Tier 3 before tagging |
 
 1. **Tier 1, a pull request into `staging`.** Change classification, workflow lint, the CI helper tests,
@@ -96,14 +97,15 @@ once at the point where it matters rather than on every pull request.
    with the unit tests and a macOS debug build. The Apple and Android packaging workflows run for changes to their
    own paths, without the emulator suites. A web-only change does not build native code, and a documentation-only
    change runs only the classification, lint and documentation checks. CodeQL analyses every pull request.
-2. **Tier 2, the promotion pull request from `staging` into `main`.** Every check that the `full-ci` label selects
-   runs here, over the combined changes: clang-tidy and the feature policy, the Linux and macOS build matrix, Windows,
+2. **Tier 2, the promotion pull request from a frozen snapshot into `main`.** Every check that the `full-ci` label selects
+   runs here, over the combined changes: clang-tidy and the feature policy, the Linux and macOS build matrix,
    libFuzzer smoke, the C++ API reference, the licence inventories, the remote conformance probe,
    the WebAssembly test suites and size comparison, the Apple simulators, the Android packages, the browser and Web
-   MSE conformance, the ad matrix and the live origins. A failure is fixed on `staging` with an ordinary pull
-   request, and the promotion pull request reruns. A pull request into `staging` can still carry `full-ci` to run
-   tier 2 early.
-3. **Tier 3, nightly on `main` and before every release tag.** The sanitizer suites (ASan with UBSan on Linux and
+   MSE conformance, the ad matrix and the live origins. Fix a failure on `staging` with an ordinary pull
+   request. The orchestrator cuts a fresh snapshot containing that fix. The `full-ci` label runs tier 2 early
+   on a pull request into `staging`.
+3. **Tier 3, nightly on `main` and before every release tag.** The Windows engine build (nightly and manual runs
+   only until the Windows work in M11; it still runs on any pull request that touches the Windows pressure reader), the sanitizer suites (ASan with UBSan on Linux and
    macOS, TSan on Linux), continuous fuzzing, the long timing checks (the
    ambient-fill and theme animation cadence checks, the A/V capture smoke check and the CTest tests labelled
    `realtime`, which the build matrix leaves out on pull requests), the A/V full matrix, the
@@ -114,20 +116,22 @@ once at the point where it matters rather than on every pull request.
 No check runs less than before a change reaches `main` or a release; checks run less often and at the tier where
 they catch problems most cheaply.
 
-`ci-ok` is the only required status check on both branches. A pull request into `main` sets the classifier's
+A pull request into `main` sets the classifier's
 `full_ci` output, so `ci-ok` requires the tier 2 job set; any other pull request without `full-ci` requires the tier
 1 set. A job that the changed paths do not select must report a skip, which `ci-ok` counts as a pass.
 
-**Promotion.** `tools/ci/promotion_pr.py` lists the pull requests merged into `staging` since the last promotion and
-adds a `Closes #N` line for every issue that their descriptions close, because closing keywords act only on the
-default branch. Open or update the promotion pull request with your own `gh` login, so that its CI starts:
+**Promotion.** The orchestrator cuts a `promote/<name>` branch at the `staging` commit selected for promotion.
+Keep that branch frozen while the full matrix runs. To open the promotion pull request or update its description,
+the orchestrator runs the helper with a `gh` login that starts CI.
 
 ```sh
-python3 tools/ci/promotion_pr.py --repo LuisAhumadaMartens/Lux --publish
+python3 tools/ci/promotion_pr.py --repo LuisAhumadaMartens/Lux --head promote/release-name --publish
 ```
 
-Without `--publish` the script prints the description. Merge the promotion pull request with a merge commit, never
-a squash or rebase, so that `staging` stays an ancestor of `main` and the next promotion contains only new work.
+The helper includes only pull requests from `staging` whose merge commits are in the snapshot and are still
+pending on `main`. It repeats their closing references so that issues close when the changes reach the default
+branch. Omitting `--publish` prints the description. For a preview of current `staging`, omit `--head` as well.
+The orchestrator uses a merge commit to keep the verified snapshot in `main`'s ancestry.
 
 **Releases.** Before tagging, run the release checks on `main`:
 
@@ -174,9 +178,12 @@ select the full suite. Each workflow except CodeQL lets its active `main` run fi
 gives every push to `main` its own group and never cancels it, so every merge commit receives a completed analysis.
 Scheduled and manual runs select the full suite and have separate groups for each run. The CI schedule runs
 nightly at 02:13 UTC. A scheduled CodeQL, Apple packages or Android run cancels itself when a push run for the
-same commit is queued or running. A scheduled CI run never does: the desktop job checks playback evidence, plays
-FFmpeg multicast MPEG-TS and plays the DASH VOD and live period vectors only on scheduled and manual runs, so a
-push run does not cover them. A CI workflow test rejects a duplicate check in any workflow that has work only a
+same commit is queued or running. A scheduled CI run stays queued or running when a push covers the same commit.
+The scheduled playback job checks playback evidence, plays FFmpeg multicast MPEG-TS and, on Linux, plays the DASH
+VOD and live period vectors. It builds the playback tools on Linux and macOS in parallel with the full desktop
+build and test jobs, and publishes JUnit and playback evidence in the `playback-reports-*` artefacts.
+Each applicable check runs after the playback tools build, even if another playback check fails.
+A CI workflow test rejects a duplicate check in any workflow that has work only a
 scheduled run performs. CodeQL is the exception to the newest-only queue on `main`: each merge commit has its
 own group, so every merge gets a completed analysis. See the [CI workflow](../.github/workflows/ci.yml).
 
@@ -258,7 +265,7 @@ calibrated thresholds or real-device/output results remain explicit evidence gap
 | **Check C++ formatting** | Runs the pinned `scripts/format --check` over owned sources and prints diffs on failure. |
 | **Check C++ lint and feature policy** | Builds `debug` with pinned Linux Clang, runs clang-tidy over every owned translation unit with `WarningsAsErrors: '*'`, and enforces the ADR-0013 feature policy. |
 | **Build the C++ API reference** | Installs the pinned Doxygen 1.18.0 (checksum-verified download), proves with fixtures that undocumented and stale symbols fail, builds the reference from the installed headers and the `docs/api/cpp/` sidecars with every warning fatal, and uploads the HTML as the `cpp-api-reference` artefact. See [C++ API reference](../CONTRIBUTING.md#c-api-reference). |
-| **Check compiled shaders** | When a change touches the desktop HLSL sources or their generated outputs, `tools/shaders/` or the `sdl3-shadercross` port, configures `debug` on Linux, runs `shader_outputs_match_sources` alone and uploads the `shaders-regenerated` artefact. It runs with or without `full-ci`. |
+| **Check compiled shaders** | When a change touches the desktop HLSL sources or their generated outputs, `tools/shaders/` or the `sdl3-shadercross` port, configures `debug` on Linux, compares the generated shaders with their sources and uploads the `shaders-regenerated` artefact. It also checks the vertical effect coordinates on SDL GPU with lavapipe. It runs with or without `full-ci`. |
 | **Check AI attribution** | On pull requests, fails when a commit has an assistant author or committer identity, a `Co-Authored-By` trailer naming one, or an attribution footer, or when the pull request title or description carries a footer such as "Generated with Claude Code" or a robot emoji ([`tools/ci/check_ai_attribution.py`](../tools/ci/check_ai_attribution.py)). It reads the pull request text from the event, so after editing a description add a label or push a commit to re-run it. The same job rejects an added line that spells the repository `LuisAhumadaMartens/Lux` with a lower-case `l` ([`tools/ci/check_repository_casing.py`](../tools/ci/check_repository_casing.py)); lines already on the base branch are not read. Always contributes to `ci-ok`. |
 | **Validate settings** | Runs the stdlib-only TOML validator, base-revision compatibility checks, validator unit tests and deterministic parser fuzz smoke; always contributes to `ci-ok`. See [`settings/README.md`](../settings/README.md#validation). |
 | **Validate compatibility matrix** | Validates the matrix data, tier rules and evidence for supported cells, runs generator regression tests and checks the generated documentation and release-testing input for drift. See [`tools/compatibility/`](../tools/compatibility/). |
@@ -408,14 +415,13 @@ actionlint
 Before applying the **Protect main** ruleset to `main`, verify on a test branch that GitHub Actions
 reports `ci-ok` for pull requests, including docs-only changes. When active on `main`, the ruleset
 requires a pull request and a passing `ci-ok` check. It blocks direct pushes, force pushes and branch
-deletion, requires zero approvals and has an empty bypass list. It allows only merge commits, so that the
-promotion from `staging` keeps `staging` an ancestor of `main`.
+deletion, requires zero approvals and has an empty bypass list. It allows only merge commits, so that each
+promoted snapshot remains an ancestor of `main`.
 
 The **Protect staging** ruleset requires a pull request into `staging` and blocks force pushes and branch deletion,
 with every merge method allowed. Until 1.0 it requires no status check, so a pull request merges after its local
-verification while its tier 1 checks still run and report. Tier 2 on the promotion pull request is the gate that
-must pass before anything reaches `main`. The same `ci-ok` context serves both branches: the base branch of the pull
-request selects which tier it checks.
+verification while its tier 1 checks still run and report. The **Protect main** ruleset enforces tier 2 `ci-ok`
+for promotions. The pull request's base branch selects the tier for the check.
 
 Before adding `apple-ok` to **Protect main**, verify the check on a documentation-only pull request,
 an Umbra-only pull request, and an Apple pull request with a deliberately failing XCTest. After `apple-ok`

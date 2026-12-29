@@ -127,9 +127,12 @@ The steps for the track, all on the control sequence:
    appended first, a new muxer is created for a configuration change, and `ChangeType` is called when the MIME type
    differs.
 
-Removing a range reopens a `MediaSource` that had ended, as appending does, so the end of stream is signalled again
-when the replacement has been written. `web/media_source_driver.mjs` drops an end request that arrives while the source
-is already ended, so a reopening by a removal cannot end the source a second time.
+Removing a range reopens a `MediaSource` that had ended, as appending does. After truncation, the player signals
+the end of stream again when the replacement has been written. `web/media_source_driver.mjs` consumes an end
+request that arrives while the media source is already ended.
+
+Back-buffer eviction also reopens the media source. If all tracks have ended, the player signals the end again
+after all removals settle so the browser can finish playback.
 
 ## Fragmented MP4 muxer
 
