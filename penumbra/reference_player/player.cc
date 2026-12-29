@@ -178,6 +178,20 @@ bool AtOrAfter(MediaTime time, MediaTime boundary) {
   return time.is_finite() && boundary.is_finite() && time >= boundary;
 }
 
+void ExtendEnd(MediaTime& latest, const DecodedVideoFrame& frame) {
+  if (!frame.presentation_time.is_finite()) {
+    return;
+  }
+  const TimeDelta duration =
+      frame.duration.is_finite() && frame.duration > TimeDelta::Zero()
+          ? frame.duration
+          : TimeDelta::Zero();
+  const MediaTime end = frame.presentation_time + duration;
+  if (!latest.is_finite() || end > latest) {
+    latest = end;
+  }
+}
+
 class FrameQueue final : public VideoFrameSource {
  public:
   static constexpr size_t kCapacity = 16;
@@ -289,6 +303,15 @@ class FrameQueue final : public VideoFrameSource {
   [[nodiscard]] size_t Size() const {
     const std::scoped_lock lock(mutex_);
     return head_ - tail_;
+  }
+
+  [[nodiscard]] MediaTime LatestEnd() const {
+    const std::scoped_lock lock(mutex_);
+    MediaTime latest = MediaTime::Unknown();
+    for (auto index = tail_; index != head_; ++index) {
+      ExtendEnd(latest, slots_[index % kCapacity].frame);
+    }
+    return latest;
   }
 
   [[nodiscard]] bool DiscardIf(
@@ -752,6 +775,7 @@ class PlayerCore final : public Player,
       Track& track, std::span<const EncodedSample> samples,
       std::vector<EncodedSample>& renamed);
   void DiscardOutputFrom(Track& track, MediaTime from);
+  [[nodiscard]] static MediaTime KeptVideoEnd(const Track& track);
   void DiscardAudioFrom(Track& track, MediaTime from);
   void ReopenTruncated(Track& track);
   void ReportDecoderFailure(absl::Status status);
@@ -1505,19 +1529,11 @@ void PlayerCore::HandleVideoFrame(Track& track, DecodedVideoFrame frame) {
 
 void PlayerCore::KeepVideoFrame(Track& track, DecodedVideoFrame frame,
                                 uint64_t write) {
-  const TimeDelta duration =
-      frame.duration.is_finite() && frame.duration > TimeDelta::Zero()
-          ? frame.duration
-          : TimeDelta::Zero();
-  if (frame.presentation_time.is_finite()) {
-    if (!track.first_presentation.is_finite()) {
-      track.first_presentation = frame.presentation_time;
-    }
-    const MediaTime end = frame.presentation_time + duration;
-    if (!track.output_end.is_finite() || end > track.output_end) {
-      track.output_end = end;
-    }
+  if (frame.presentation_time.is_finite() &&
+      !track.first_presentation.is_finite()) {
+    track.first_presentation = frame.presentation_time;
   }
+  ExtendEnd(track.output_end, frame);
   if (!track.current_frame.has_value() || clock_running_) {
     track.current_frame = frame;
     track.current_write = write;
@@ -2356,8 +2372,20 @@ void PlayerCore::DiscardOutputFrom(Track& track, MediaTime from) {
   }
   track.skipping_to_keyframe = false;
   if (discarded && AtOrAfter(track.output_end, from)) {
-    track.output_end = from;
+    track.output_end = KeptVideoEnd(track);
   }
+}
+
+MediaTime PlayerCore::KeptVideoEnd(const Track& track) {
+  MediaTime latest = track.frames != nullptr ? track.frames->LatestEnd()
+                                             : MediaTime::Unknown();
+  for (const StagedFrame& staged : track.staged_frames) {
+    ExtendEnd(latest, staged.frame);
+  }
+  if (track.current_frame.has_value()) {
+    ExtendEnd(latest, *track.current_frame);
+  }
+  return latest;
 }
 
 void PlayerCore::DiscardAudioFrom(Track& track, MediaTime from) {
