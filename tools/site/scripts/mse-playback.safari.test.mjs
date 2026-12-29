@@ -498,14 +498,13 @@ for (const preference of simulator === "iPhone" ? ["auto", "pseudo"] : ["auto"])
       try {
         await prepareFullscreen(page, preference);
         const expected = preference === "pseudo" ? "pseudo" : await page.evaluate((isPhone) => {
-          const element = globalThis.fixture.element;
-          const video = element.videoElement;
-          const supportsElement = (document.fullscreenEnabled && typeof element.requestFullscreen === "function")
-            || (document.webkitFullscreenEnabled && typeof element.webkitRequestFullscreen === "function");
+          const video = globalThis.fixture.element.videoElement;
+          const supportsElement = (document.fullscreenEnabled && typeof Element.prototype.requestFullscreen === "function")
+            || (document.webkitFullscreenEnabled && typeof Element.prototype.webkitRequestFullscreen === "function");
           if (!isPhone || supportsElement) {
             return "element";
           }
-          return typeof video.webkitEnterFullscreen === "function" && video.webkitSupportsFullscreen !== false
+          return !video.hidden && typeof video.webkitEnterFullscreen === "function" && video.webkitSupportsFullscreen !== false
             ? "native-video" : "pseudo";
         }, simulator === "iPhone");
         const inline = await page.evaluate(fullscreenState);
