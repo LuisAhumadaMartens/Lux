@@ -572,6 +572,7 @@ jobs:
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src/tools/site
         env:
+          LUX_THEME_SWITCH_STRICT: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '1' || '' }}
           LUX_TEST_WASM_BINDINGS: "1"
         run: node scripts/player-element-theme.browser.test.mjs
       - name: Audit the accessibility of every official theme in headless Chromium
