@@ -1018,6 +1018,12 @@ class WorkflowTest(unittest.TestCase):
                          "(env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.ambient_fill == 'true') }}")
         self.assertEqual(steps[ambient]["env"]["LUX_AMBIENT_CADENCE"],
                          "${{ github.event_name != 'pull_request' && '1' || '' }}")
+        themed_player = steps["Test the themed player element on the built engine in headless Chromium"]
+        self.assertEqual(themed_player["env"]["LUX_THEME_SWITCH_STRICT"],
+                         "${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') "
+                         "&& '1' || '' }}")
+        self.assertEqual(themed_player["env"]["LUX_TEST_WASM_BINDINGS"], "1")
+        self.assertNotIn("continue-on-error", themed_player)
         animation = "Test theme animations in Chromium and WebKit"
         self.assertEqual(steps[animation]["env"]["LUX_THEME_ANIMATION_CADENCE"],
                          "${{ github.event_name != 'pull_request' && '1' || '' }}")

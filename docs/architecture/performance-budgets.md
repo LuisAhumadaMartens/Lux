@@ -177,6 +177,15 @@ instruction count. It opens each embedded theme, decodes its animations and rast
 atlas size, without the desktop port. It is part of the [parser instruction job](#parser-instruction-counts), which
 therefore also runs when a theme changes.
 
+### Web theme switching
+
+[ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md) budgets 1 ms to
+apply 400 theme properties. The themed-player browser test uses the built engine and measures 50 switches
+between two colour palettes, including style recomputation for 200 elements after each switch. Scheduled and
+manually dispatched CI runs enforce the 1 ms mean in headless Chromium. Other runs use the existing 8 ms
+smoke threshold. Set `LUX_THEME_SWITCH_STRICT=1` when running the themed-player suite locally to check the
+same budget.
+
 ### Icon atlas
 
 The two limits come from the desktop budgets of
