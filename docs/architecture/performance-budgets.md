@@ -172,10 +172,14 @@ activation has to be added to the benchmark too.
 ADR-0069 also allows one 60 Hz frame under the low-memory profile. That profile does no less work during activation,
 so the desktop figure is well inside the frame, but it has not been measured on a constrained device.
 
-A time cannot be gated on a shared runner, so `embedded_theme_benchmark` gates the portable part of the same work by
-instruction count. It opens each embedded theme, decodes its animations and rasterises every one of its icons at the
-atlas size, without the desktop port. It is part of the [parser instruction job](#parser-instruction-counts), which
-therefore also runs when a theme changes.
+Scheduled and manually dispatched macOS CI checks the 4 ms limit against the median CPU time of five Release
+benchmark repetitions for each theme. The job summary records the processor and all three results. The macOS
+reports artefact includes `theme-activation-{classic,inline,edge}-budget.json` with the measurements, including
+when a theme exceeds the limit.
+
+`embedded_theme_benchmark` also gates the portable part of the same work by instruction count. It opens each
+embedded theme, decodes its animations and rasterises every one of its icons at the atlas size without the
+desktop port. The [parser instruction job](#parser-instruction-counts) runs it when a theme changes.
 
 ### Web theme switching
 
