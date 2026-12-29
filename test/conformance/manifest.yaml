@@ -1694,6 +1694,11 @@ text_golden_cases:
     source: sidecar
     golden: caption_w3c_imsc_text_origin.png
     style_keys: []
+  - id: text-golden-w3c-imsc-text-four-regions
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_four_regions.png
+    style_keys: []
   - id: text-golden-w3c-imsc-image
     format: imsc-image
     source: sidecar

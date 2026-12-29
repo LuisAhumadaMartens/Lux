@@ -322,6 +322,7 @@ export interface LuxUiModesSection {
   readonly video_fit?: LuxUiVideoFitName;
   readonly video_fill_mode?: LuxUiVideoFillModeName;
   readonly video_fill_color?: string;
+  readonly picture_aspect_ratio?: LuxUiAspectRatio | null;
 }
 
 export interface LuxUiLayoutItem {

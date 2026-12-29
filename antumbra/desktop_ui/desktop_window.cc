@@ -991,9 +991,13 @@ class DesktopWindow::Impl final
                            player_.settings())
                            .Get(umbra::settings::kUiDoubleTapSeekDevices);
       }
+      const std::string density = ui_->Contexts().density;
       static_cast<void>(ui_->HandleEvent(event, seek_devices));
       if (alive.Expired()) {
         return false;
+      }
+      if (ui_->Contexts().density != density) {
+        ShareTheme();
       }
       DrainHostEffects();
       if (alive.Expired()) {
