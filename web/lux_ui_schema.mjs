@@ -123,8 +123,9 @@ export const sectionSchemas = Object.freeze({
     control_bar_rtl: boolean,
     video_fit: choice("contain", "cover", "stretch"),
     video_fill_mode: choice("solid", "ambient"),
-    video_fill_color: text
-  }, ["warning", "control_bar_rtl", "video_fit", "video_fill_mode", "video_fill_color"])
+    video_fill_color: text,
+    picture_aspect_ratio: nullable(object({ width: number, height: number }))
+  }, ["warning", "control_bar_rtl", "video_fit", "video_fill_mode", "video_fill_color", "picture_aspect_ratio"])
 });
 
 function describe(value) {
