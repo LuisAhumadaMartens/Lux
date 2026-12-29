@@ -105,6 +105,8 @@ class DesktopUi {
   [[nodiscard]] PresentationGeometry Geometry() const;
   void FollowTarget(const penumbra::desktop::OverlayTargetInfo& target);
   bool FollowGamut(penumbra::desktop::OverlayGamut gamut);
+  bool ApplyInputDensity();
+  void UpdateLayout(Size viewport);
   bool ComposeFrame(const PresentationGeometry& geometry);
   void ReportAnimatedSlots();
   [[nodiscard]] float ChromeAlpha();

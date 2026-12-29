@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -20,6 +22,7 @@
 #include "lux/desktop_ui/compose.h"
 #include "lux/desktop_ui/desktop_ui.h"
 #include "offscreen_presenter.h"
+#include "penumbra/desktop/video/presenter.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/shared_bytes.h"
 #include "scenarios.h"
@@ -135,6 +138,42 @@ TextCue PlainCue(std::string text) {
   return cue;
 }
 
+struct RegionLabel {
+  std::string_view text;
+  double position;
+  double line;
+  std::string_view inline_align;
+  std::string_view inline_anchor;
+  std::string_view block_anchor;
+};
+
+constexpr std::array<RegionLabel, 4> kFourRegionLabels = {{
+    {.text = "start/before",
+     .position = 0,
+     .line = 0,
+     .inline_align = "start",
+     .inline_anchor = "line-left",
+     .block_anchor = "start"},
+    {.text = "end/before",
+     .position = 100,
+     .line = 0,
+     .inline_align = "end",
+     .inline_anchor = "line-right",
+     .block_anchor = "start"},
+    {.text = "start/after",
+     .position = 0,
+     .line = 100,
+     .inline_align = "start",
+     .inline_anchor = "line-left",
+     .block_anchor = "end"},
+    {.text = "end/after",
+     .position = 100,
+     .line = 100,
+     .inline_align = "end",
+     .inline_anchor = "line-right",
+     .block_anchor = "end"},
+}};
+
 class CaptionGoldenTest : public UiGpuTest {
  protected:
   static std::unique_ptr<Rig> CaptionRig(
@@ -162,6 +201,17 @@ class CaptionGoldenTest : public UiGpuTest {
       return;
     }
     testing::ExpectGolden(name, rig->Render(), artefact_suffix);
+  }
+
+  static std::optional<penumbra::desktop::RgbaImage> RenderWithoutControls(
+      std::vector<TextCue> cues, double seconds) {
+    std::unique_ptr<Rig> rig = CaptionRig(std::move(cues), seconds);
+    if (rig == nullptr) {
+      return std::nullopt;
+    }
+    constexpr std::int64_t kControlsHideMillis = 3500;
+    rig->harness.AdvanceMillis(kControlsHideMillis);
+    return rig->Render();
   }
 
   static void StyleGolden(const std::string& name,
@@ -458,6 +508,48 @@ TEST_P(CaptionGoldenTest, W3cImscTextOrigin) {
   constexpr std::int64_t kControlsHideMillis = 3500;
   rig->harness.AdvanceMillis(kControlsHideMillis);
   testing::ExpectGolden("caption_w3c_imsc_text_origin", rig->Render());
+}
+
+TEST_P(CaptionGoldenTest, W3cImscTextFourRegions) {
+  auto track = NewTrack(TextTrackKind::kSubtitles);
+  ASSERT_TRUE(umbra::player::internal::LoadTextTrackPayload(
+      *track, Fixture("four-active-regions-001.ttml", LUX_W3C_IMSC_DIR), "",
+      false));
+  constexpr double kFrameSeconds = 0.5;
+  constexpr double kRegionPercent = 50;
+  const std::vector<TextCue> cues = ActiveAt(*track, kFrameSeconds);
+  ASSERT_EQ(cues.size(), kFourRegionLabels.size());
+  std::vector<TextCue> anchored;
+  for (const RegionLabel& label : kFourRegionLabels) {
+    const auto cue = std::ranges::find_if(cues, [&](const TextCue& candidate) {
+      return !candidate.runs.empty() &&
+             candidate.runs.front().text == label.text;
+    });
+    ASSERT_NE(cue, cues.end()) << label.text;
+    TextCue expected;
+    expected.start_time = cue->start_time;
+    expected.end_time = cue->end_time;
+    expected.runs = cue->runs;
+    expected.font_size_basis_height = cue->font_size_basis_height;
+    expected.size = kRegionPercent;
+    expected.position = label.position;
+    expected.position_alignment = label.inline_anchor;
+    expected.alignment = label.inline_align;
+    expected.line = label.line;
+    expected.line_alignment = label.block_anchor;
+    expected.line_auto = false;
+    expected.snap_to_lines = false;
+    anchored.push_back(std::move(expected));
+  }
+  const auto reference = RenderWithoutControls(anchored, kFrameSeconds);
+  if (!reference.has_value()) {
+    return;
+  }
+  const auto actual = RenderWithoutControls(cues, kFrameSeconds);
+  ASSERT_TRUE(actual.has_value());
+  testing::ExpectGolden("caption_w3c_imsc_text_four_regions", *reference);
+  testing::ExpectGolden("caption_w3c_imsc_text_four_regions", *actual,
+                        "-player");
 }
 
 TEST_P(CaptionGoldenTest, W3cImscImagePlacementAndExpiry) {
