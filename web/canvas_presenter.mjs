@@ -286,6 +286,7 @@ export class CanvasPresenter {
   }
 
   #announce(frame, displayWidth, displayHeight) {
+    this.#canvas.luxPicture = { width: displayWidth, height: displayHeight };
     if (this.#canvas.hasAttribute?.(FRAMES_ATTRIBUTE) !== true) return;
     this.#canvas.dispatchEvent(new CustomEvent(FRAME_EVENT, { detail: { frame, displayWidth, displayHeight } }));
   }

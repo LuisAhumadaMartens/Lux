@@ -1,4 +1,4 @@
-import { AmbientFill, ambientEffectRegistration } from "./ambient_fill.mjs";
+import { AmbientFill, ambientEffectRegistration, inlineVideoGeometry } from "./ambient_fill.mjs";
 import { GLASS_STYLE, GlassSurfaces, glassRecipe } from "./glass_surface.mjs";
 import { CaptionLayer } from "./caption_layer.mjs";
 import { CaptionMirror } from "./caption_mirror.mjs";
@@ -2121,6 +2121,7 @@ export class LuxPlayerElement extends HTMLElement {
     }
     this.#captionLayer = new CaptionLayer(this.#parts.captions, {
       source, observeResize: false, occupiedRects: () => this.#captionObstacles(), reduceMotion: () => this.#reducesMotion(),
+      pictureRect: () => this.#captionPicture(),
     });
     this.#syncCaptions();
     this.#syncCaptionMirror();
@@ -2166,6 +2167,19 @@ export class LuxPlayerElement extends HTMLElement {
     const suspended = modes !== undefined && modes.pip.suspended;
     const showing = this.#connected && !suspended && this.#textTracks().some(isShowing);
     layer.setShowing(showing);
+  }
+
+  #captionPicture() {
+    const { captions, video, canvas } = this.#parts;
+    const box = { x: 0, y: 0, width: captions.clientWidth, height: captions.clientHeight };
+    const picture = video.videoWidth > 0 && video.videoHeight > 0 ? inlineVideoGeometry(video) : canvas.luxPicture;
+    const fit = this.#root.getAttribute("data-fit") ?? "contain";
+    if (!(picture?.width > 0 && picture?.height > 0) || fit === "stretch") return box;
+    const ratios = [box.width / picture.width, box.height / picture.height];
+    const scale = fit === "cover" ? Math.max(...ratios) : Math.min(...ratios);
+    const width = picture.width * scale;
+    const height = picture.height * scale;
+    return { x: (box.width - width) / 2, y: (box.height - height) / 2, width, height };
   }
 
   #captionObstacles() {

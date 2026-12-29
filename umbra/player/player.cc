@@ -2611,11 +2611,12 @@ class Player::Impl {
                   tracks_.Remove(track->id());
                   return;
                 }
-                if (warnings.out_of_subset) {
+                for (base::ErrorDetail& detail :
+                     internal::TextTrackWarningDetails(*track, warnings)) {
                   machine_.Events().Push(pipeline::MediaEvent{
                       .type = pipeline::MediaEventType::kWarning,
                       .state = machine_.Snapshot(),
-                      .detail = internal::TextFeatureUnsupportedDetail(*track),
+                      .detail = std::move(detail),
                       .track_id = std::string(),
                       .drm_session = std::nullopt});
                 }

@@ -2254,6 +2254,19 @@ Returns `LUX_STATUS_INVALID_ARGUMENT` when `frame` is null or `struct_size` is t
 `LUX_STATUS_INVALID_HANDLE` for an unknown player, `LUX_STATUS_WRONG_THREAD` off the player's owner thread, and
 `LUX_STATUS_UNSUPPORTED` in a build without the UI module, in which case the outputs are zeroed.
 
+\fn lux_status lux_player_read_caption_bitmap(lux_handle player, size_t track, uint64_t id, uint8_t* rgba, size_t* rgba_size)
+Copies the pixels of one bitmap cue of the pinned caption document.
+
+`track` and `id` are the values of one entry of the document's `bitmap_cues`. The pixels are straight-alpha RGBA, four
+bytes per pixel in rows from the top, so the size is `width * height * 4`. The caller passes the capacity in
+`*rgba_size`, with a null buffer only when the capacity is 0. When the capacity is too small the call writes the needed
+size and returns `LUX_STATUS_BUFFER_TOO_SMALL`.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` when `rgba_size` is null, when `rgba` is null with a non-zero capacity, or when
+the last taken document holds no such bitmap. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown player,
+`LUX_STATUS_WRONG_THREAD` off the player's owner thread, and `LUX_STATUS_UNSUPPORTED` in a build without the UI module,
+in which case `*rgba_size` is 0.
+
 \fn lux_status lux_player_read_caption_frame(lux_handle player, char* json, size_t* json_size)
 Copies the pinned caption document as one JSON object without a terminator.
 

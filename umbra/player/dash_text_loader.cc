@@ -332,6 +332,7 @@ void DashTextLoader::DeliverMp4(const Request& request,
       return;
     }
   }
+  TextTrackWarnings warnings;
   std::vector<penumbra::EncodedSample> wvtt;
   std::map<std::uint32_t, std::shared_ptr<const penumbra::StreamInfo>> configs;
   for (penumbra::EncodedSample& sample : output.samples) {
@@ -354,13 +355,16 @@ void DashTextLoader::DeliverMp4(const Request& request,
       static_cast<void>(LoadDashStppSample(
           *config_.track, sample,
           demuxer.ContainerTimestamp(sample.track_id, sample.pts),
-          request.timing, config_.parse));
+          request.timing, config_.parse, &warnings));
     } else if (config->codec_string == "wvtt") {
       sample.config_change = config;
       wvtt.push_back(sample);
     }
   }
   LoadDashWvttSamples(*config_.track, wvtt, request.timing, config_.parse);
+  if (config_.warn) {
+    config_.warn(warnings);
+  }
 }
 
 bool DashTextLoader::Paused() const {
