@@ -47,8 +47,8 @@ depends on both `umbra::ui` and `umbra::player`. Both are built when `LUX_BUILD_
 - **State:** `Sample()` returns a `PlayerSample`: whether a source is set, whether playback can start, paused,
   ended, seeking, the position, the duration and whether it is known or live, whether a live presentation is at its live edge, the seekable window, the buffered
   ranges, volume, muted, rate, resample ratio, the catalogue code of the current error, the latest warning of the
-  current load (its catalogue code with the severity and retry flag the event reported) and, when the player reports
-  it, the picture's display size,
+  current load (its catalogue code with the severity and retry flag the event reported, and the sequence number the
+  player gave it) and, when the player reports it, the picture's display size,
   sample aspect ratio, rotation and period number. `Tracks()` returns the
   audio and quality options, the subtitle and caption options (identifier, label, language, kind and whether it
   is showing) and the current playback rate.
@@ -59,8 +59,32 @@ depends on both `umbra::ui` and `umbra::player`. Both are built when `LUX_BUILD_
 rejected as not allowed or not supported raises `kPlayRejected`; an aborted one raises nothing, because the pause
 that aborted it raises `kPause`. `Player` does not expose a resample ratio, so the adapter reports 1. The adapter fills
 the sample's picture from the player's internal accessor, and forwards the `resize` event as `kResize` so that the
-driver samples it when the size changes. It forwards the `warning` event as `kWarning` and keeps its code, severity
-and retry flag for the sample until the next `loadstart` or `emptied`.
+driver samples it when the size changes. It forwards the `warning` event as `kWarning` and holds no warning of its
+own: the sample reads the standing warning from the player.
+
+### Standing warning
+
+The warning notice belongs to the player and not to a UI, so a UI that is created late, or destroyed and created
+again during a load, shows the same notice with the same sequence number as one that was attached all along. The
+public API is unchanged.
+
+- **Owner.** `Player` keeps a `StandingWarningTracker`. As the player delivers each media event to its listeners,
+  the tracker sees it first: `loadstart` opens a load and clears the notice, `emptied` and `error` close the load
+  and clear it, and a `warning` delivered while a load is open becomes the standing warning. A warning delivered
+  while no load is open is dropped and takes no sequence number.
+- **Sequence.** The tracker numbers the warnings it takes from 1 for the lifetime of the player. The count does not
+  start again at a new load, so a number never names two warnings of one player.
+- **Seam.** `internal::PlayerAccess::Warning` returns the standing warning with the event's whole error detail, and
+  `PlayerUiAdapter::Sample` copies the code, severity, retry flag and sequence into the sample. Every adapter over
+  one player therefore reads the same warning.
+- **Timing.** The tracker follows the events as they are delivered, not the player's attributes, so the sample
+  agrees with what a listener of the `warning`, `loadstart`, `emptied` and `error` events has seen. A warning that
+  is still queued when a new load drops the queue never stands. Between a call to `load()` and the delivery of its
+  `loadstart`, the sample still carries the warning of the load before; a UI attached in that gap takes it and
+  drops it when `loadstart` arrives, as a UI attached earlier does.
+- **Machine.** The UI machine keeps no counter. `PlaybackWarned` carries the player's sequence number and the
+  machine stores it as given, so the same warning taken twice, once from the attach sample and once from its
+  signal, changes nothing.
 
 ### Picture geometry
 
@@ -74,8 +98,9 @@ public API.
   `videoWidth` and `videoHeight` stay possible later, built on the same state, and are recorded in
   `pending-decisions.md`.
 - **Size.** The display size is `VideoInfo::display_width` by `display_height`, which already include the sample
-  aspect ratio. A URL player reports the size its engine gives. Each is the value of the picture the viewer sees, and
-  the machine fires `resize` when it changes, as HTML defines for `videoWidth` and `videoHeight`.
+  aspect ratio, and are exchanged when `VideoInfo::rotation` is 90 or 270 degrees
+  ([video rotation](port-contract.md#video-rotation)). A URL player reports the size its engine gives. Each is
+  the size of the picture the viewer sees, and the machine fires `resize` when it changes, as HTML defines for `videoWidth` and `videoHeight`.
 - **Timing.** A stream's size comes from the configuration announced on a sample. The machine notes each change with
   the sample's presentation time and applies it when the playback position reaches that time, so a rendition that is
   buffered but not yet on screen changes nothing. A seek drops the changes not yet applied, and the size stays as it was until the next
@@ -85,8 +110,8 @@ public API.
   is the segment's discontinuity sequence. It is zero for URL playback and for a stream whose source reports no
   provenance. A period change alone raises no `resize`; the driver reads it with the next sample, so a period whose
   size does not change never moves the latch.
-- **Rotation.** The accessor carries none. A URL player's size is already rotated, and no demuxer reads a rotation
-  matrix yet, so the adapter reports zero.
+- **Rotation.** The accessor reports upright dimensions for both streams and URL playback.
+  The adapter therefore leaves `PictureGeometry::rotation_degrees` at zero.
 
 ## Signals to engine events
 
@@ -459,8 +484,10 @@ of captions and controls does not depend on it, because they sit in the player b
 `severity` (`recoverable`, `degraded` or `fatal`) and `retryable` are the values the event reported, not the
 catalogue entry of the code, because the two can differ: a file that ends early raises `MediaCorrupt`, which is fatal
 in the catalogue, as a degraded warning. Playback continues whatever the severity says. `sequence` starts at 1 and
-grows by one for every warning the machine takes, so a renderer can tell a repeated warning from the one it already
-presented or dismissed. The notice stands only while a source is loaded and playback has not failed. A new load, a
+grows by one for every warning the player takes, so a renderer can tell a repeated warning from the one it already
+presented or dismissed. The player owns the number, so it survives the UI: a UI created after the warning, or
+created again during the same load, reports the notice with its original sequence, severity and retry flag. The
+notice stands only while a source is loaded and playback has not failed. A new load, a
 cleared source or a fatal error sets it back to `null`, and a warning that arrives without a source or after the
 failure is dropped. The section carries no message: a renderer writes one from the code, as it does for `error`.
 Whether and how a warning is shown is left to the renderer and its theme (#2322). `warning` is absent from sections
@@ -472,6 +499,16 @@ reference such as `{player.video.backdrop}` or a colour in `#RRGGBB` or `#RRGGBB
 picture in the DOM resolves a token reference through its own style variables, as the web element does, while Umbra
 resolves the same value for the native presenters. A renderer without an ambient pass shows the solid colour for both
 modes.
+
+`picture_aspect_ratio` is `null` or `{"width": w, "height": h}`, two positive integers in lowest terms. It gives
+the display aspect ratio from the geometry the player reports
+([ADR-0090](../adr/0090-publish-the-shape-of-the-picture-for-renderers-that-do-not-draw-it.md)). It follows the
+picture through a rendition switch, an ad and a new period, and neither the sizing mode nor the dynamic bounds nor
+the presentation affect it, so it can differ from the preferred ratio of the [size section](#size-section). A ratio
+within 1% of the published one leaves it unchanged. A new load and a cleared source set it to `null`. A renderer
+that hands a surface to a decoder, as the Android one does, places that surface by `video_fit` and this ratio. A
+renderer that draws the picture, or whose platform places it, ignores the member. It is absent from sections written
+before the member existed, and a renderer then takes `null`. `golden/portrait_picture.json` records a known ratio.
 
 ### `layout`
 
@@ -777,11 +814,12 @@ the sections.
 | `showing` | As in the frame |
 | `safe_area` | `{inset_percent}`: the inset of the safe rectangle on every side, `(100 − text.layout.safe_area_percent) / 2`. Cue boxes are placed in this rectangle |
 | `avoid_controls` | The `text.layout.avoid_controls` setting |
-| `preferences` | The resolved style, below |
+| `preferences` | The values that replace the author's, below |
+| `style` | The base look of a caption that carries no styling, below |
 | `cues` | The showing text cues of every showing track, in track order and then cue order |
 | `region_backgrounds` | The background of every region that has showing cues and an authored background, one per track and region, each `{track, region, x, y, width, height, colour}`: the region rectangle in percent of the safe rectangle, clipped to it, and `colour` as `#rrggbbaa` with the region's opacity applied. A renderer paints each one beneath every cue, so cues of one region never stack their backgrounds. It follows the first cue of its region when the renderer moves that cue, and the viewer's window colour or opacity preference replaces it |
 | `region_flows` | The WebVTT regions that have showing cues, one per track and region, each `{track, region, x, y, width, height, scroll}`: the region rectangle in percent of the safe rectangle, clipped to it, and `scroll` true for `scroll:up`. A renderer lays the cues that name the region out inside the rectangle instead of using their own placement: each cue is as wide as the region, cues stack from the bottom edge in the order of `cues`, and the overflow is clipped. When `scroll` is true the older cues move up over 0.433 seconds as a newer one starts, as the WebVTT rendering rules ask. A cue whose region is not listed keeps its own placement |
-| `bitmap_cues` | The bitmap cues of those tracks that are active at the current time, each `{id, start_us, end_us, width, height}` with `id` a string; pixels do not cross the ABI |
+| `bitmap_cues` | The bitmap cues of those tracks that are active at the current time, each `{id, track, start_us, end_us, width, height, region}` with `id` a string, `track` the track's position in the list and `width` and `height` the image's pixels. `region` is `{x, y, width, height}` in percent of the video picture, or `null` when the cue has none. A renderer reads the pixels with `lux_player_read_caption_bitmap`, which answers for the last taken document |
 
 `preferences` is the result of `ResolveCaptionPreferences`: the field-by-field merge of the user's `text.*` settings
 and the platform. Every member is `null` when nothing overrides the author's value, so a renderer overrides exactly
@@ -789,6 +827,27 @@ the fields that are not `null`: `enabled`, `font_family` (`default`, `monospace_
 `monospace_sans`, `proportional_sans`, `casual`, `cursive` or `small_caps`), `font_size_scale`, `text_color`
 and `background_color` and `window_color` (`#rrggbb`), `text_opacity`, `background_opacity` and `window_opacity`
 (0 to 1), `edge_style` (`none`, `raised`, `depressed`, `uniform` or `drop_shadow`) and `position_offset_percent`.
+
+`style` is the result of `ResolveCaptionAppearance`
+([ADR-0093](../adr/0093-attach-caption-styles-apart-from-themes-and-resolve-them-beneath-author-styling.md)): for
+each field the [caption style](../reference/caption-styles.md) selected by `text.caption_style.id`, else the device's
+caption default, else the bundled style. Every member is present, so a renderer draws a field from `preferences`
+when that member is not `null`, else from the cue when the author styled it, else from `style`.
+
+| Member | Value |
+| --- | --- |
+| `id` | The identifier of the attached caption style, or `null` when none is attached |
+| `text` | The text colour as `#rrggbbaa` |
+| `edge_style` | `none`, `raised`, `depressed`, `uniform` or `drop_shadow` when the edge is the device's default, else `null` |
+| `outline` | `{colour, width}` with `width` in em of the caption font size, or `null`. Always `null` beside an `edge_style` |
+| `shadow` | `{colour, x, y}` with the offsets in em, right and down, or `null`. Always `null` beside an `edge_style` |
+| `background` | `{colour, padding, radius}`: the box behind the text of a cue, with `padding` and `radius` in em |
+| `window` | The window colour as `#rrggbbaa`; transparent unless the device has a default |
+| `font_family` | One of the family names of `preferences`; `default` unless the device has a default |
+| `font_size_scale` | The device's default scale, or 1 |
+
+The desktop renderer, the web layer and the Apple renderer still take these values from the theme's tokens; each
+moves to `style` in its own change.
 
 Each cue has:
 
@@ -805,8 +864,9 @@ Each cue has:
 | `fade_in_us`, `fade_out_us` | Fade durations, 0 when none |
 | `line_height` | 0 for the renderer's normal line height. Otherwise the line pitch in the units of `font_size_basis_height`, which is then not 0, so a renderer scales it as it scales run sizes. TTML cues take it from `tts:lineHeight` |
 | `font_size_basis_height` | 0 when every run `font_size` is in CSS pixels. Otherwise the height of the video rectangle, in the units of `font_size`, so a renderer scales each run size by the height of the video rectangle divided by this value. TTML cues use 100 (percentages of the frame height) |
-| `runs` | The styled runs: `{text, voice, language, classes, bold, italic, underline, font_family, font_size, colour, background}`, where `font_size` is in CSS pixels, or in the cue's `font_size_basis_height` units when that is not 0, or 0 for the default, `colour` is `#rrggbbaa` or `null`, and `background` is the author's `#rrggbbaa` run background or `null` when the author set none |
+| `runs` | The styled runs: `{text, voice, language, classes, bold, italic, underline, font_family, font_size, colour, background}`, where `font_size` is in CSS pixels, or in the cue's `font_size_basis_height` units when that is not 0, or 0 for the default, `colour` is `#rrggbbaa` or `null`, and `background` is the author's `#rrggbbaa` run background or `null` when the author set none. A run with an emphasis mark also has `emphasis`: `{style, symbol, position, colour}`, where `style` is `auto`, `filled` or `open`, `symbol` is `circle`, `dot` or `sesame`, `position` is `outside`, `before` or `after`, and `colour` is `#rrggbbaa`, or `null` for the text colour |
 | `ruby` | The ruby annotation or `null` |
+| `shear` | Present only when not 0: the slant of the block from `tts:shear`, a percentage from -100 to 100 |
 
 For WebVTT, the frame serialises the engine's `TextCue::id`. A sidecar track assigns these IDs in cue read order.
 The [caption guide](../guides/text-and-captions.md#webvtt-in-mp4) lists the ID rules for other WebVTT sources.
@@ -850,7 +910,7 @@ Animation, layout and the platform's accessibility objects stay with the rendere
 | `IntentFuzz` (`test/umbra/ui/fuzz_test.cc`) | Random inputs, including random configuration changes, with the invariants checked after every step |
 | `PlayerMenuTest` | The audio, quality, captions and speed menus and their item identifiers |
 | `JsonWriterTest`, `SectionJsonTest` | Compact and indented output, escaping, UTF-8 repair and the section members |
-| `GoldenTest` | The 42 scenarios, through the production serialiser |
+| `GoldenTest` | The 43 scenarios, through the production serialiser |
 | `umbra_player_ui_unittests` | The adapter against a real `Player` on the fake port, the settings mapping, `WatchUiConfig`, and a driver end to end |
 | `CApiUiTest` in `lux_c_api_consumer` (`c_api_ui_test.cc`, `c_api_ui_consumer.c`) | Handle lifetime, the owner thread, argument checks, frames, pinned sections, every intent kind, keys, effects with and without text, live `ui.*` and seek-mode settings, custom controls, the second pump and a pure C11 consumer |
 | `lux_c_api_ui_unsupported_test` | The functions of a build without the UI module |

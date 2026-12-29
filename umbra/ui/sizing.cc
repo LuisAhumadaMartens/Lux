@@ -121,6 +121,9 @@ void LatchPicture(UiState& state, const PictureGeometry& geometry,
   if (!ratio) {
     return;
   }
+  if (!state.picture.shown || !SameAspectRatio(*state.picture.shown, *ratio)) {
+    state.picture.shown = ratio;
+  }
   const bool in_break = InAdBreak(state);
   std::optional<AspectRatio>& slot =
       in_break ? state.picture.ad : state.picture.content;

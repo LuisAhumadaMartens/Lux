@@ -257,6 +257,21 @@ TEST_F(FallbackSourceTest, PlaysTheFirstStreamOfEachTypeWithAKnownCodec) {
   EXPECT_FALSE(source_->CanRefetch());
 }
 
+TEST_F(FallbackSourceTest, RotatedTrackUsesCodedWidthWhenDisplaySizeIsAbsent) {
+  Open();
+  penumbra::StreamInfo stream = Video(0, penumbra::CodecId::kTheora);
+  penumbra::VideoInfo format;
+  format.coded_width = 1920;
+  format.coded_height = 1080;
+  format.rotation = penumbra::VideoRotation::k90;
+  stream.format = format;
+  Announce({stream}, penumbra::TimeDelta::FromMilliseconds(4000));
+
+  ASSERT_TRUE(sink_->description.has_value());
+  ASSERT_EQ(sink_->description->video_tracks.size(), 1U);
+  EXPECT_EQ(sink_->description->video_tracks.front().height, 1920);
+}
+
 TEST_F(FallbackSourceTest, KeepsOneGrantPerTrackUntilTheRequestIsFilled) {
   Open();
   Announce({Audio(0, penumbra::CodecId::kOpus)},
@@ -280,6 +295,26 @@ TEST_F(FallbackSourceTest, KeepsOneGrantPerTrackUntilTheRequestIsFilled) {
 
   Deliver(1, 0, {Sample(0, 40), Sample(0, 60), Sample(0, 80)});
   EXPECT_EQ(state_->grants.size(), 2U);
+}
+
+TEST_F(FallbackSourceTest, HoldsUnfilledDemandUntilLoadingResumes) {
+  Open();
+  Announce({Audio(0, penumbra::CodecId::kOpus)},
+           penumbra::TimeDelta::FromMilliseconds(4000));
+  Run([this] {
+    source_->RequestSamples(7, 0, 3);
+    source_->SetMediaLoading(false);
+    source_->RequestSamples(7, 0, 2);
+  });
+
+  Deliver(1, 0, {Sample(0, 0), Sample(0, 20)});
+  ASSERT_EQ(state_->grants.size(), 1U);
+  EXPECT_EQ(sink_->samples.size(), 2U);
+
+  Run([this] { source_->SetMediaLoading(true); });
+  ASSERT_EQ(state_->grants.size(), 2U);
+  EXPECT_EQ(state_->grants[1],
+            (Grant{.ticket = 1, .track_id = 0, .max_samples = 3}));
 }
 
 TEST_F(FallbackSourceTest, ASeekTakesALargerTicketAndDropsOlderReplies) {

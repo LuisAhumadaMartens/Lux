@@ -76,6 +76,10 @@ attached the macros admit whatever any output admits; `SetLogLevel` and `SetLogC
 attached or a sink is installed with `SetSink`, which takes precedence over every output. A record logged by an
 output while it is writing one is dropped.
 
+The segment fetcher records each HLS segment key request and its arrival as `net` debug records, `segment key
+requested` and `segment key received`, and as the `key_requested` and `key_received` trace events. The records
+carry the redacted key URL and the number of bytes received, never the key.
+
 `PortSink` formats a record as one line, `[net] message key=value`, and passes
 it to a `penumbra::LogSink` with the matching severity; a rejection is counted, never retried. A port must not
 be called from inside one of its own callbacks, so a record logged there is posted to the control sequence.

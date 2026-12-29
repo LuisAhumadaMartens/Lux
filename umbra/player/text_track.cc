@@ -234,6 +234,10 @@ void internal::TextTrackBudget::Set(TextTrack& track,
   track.impl_->TrimPlayedCuesToBudget();
 }
 
+bool internal::TextTrackBudget::HoldsBitmaps(const TextTrack& track) {
+  return !track.impl_->bitmaps.empty();
+}
+
 void internal::TextTrackModeObserver::Set(TextTrack& track,
                                           std::function<void()> observer) {
   track.impl_->mode_observer = std::move(observer);

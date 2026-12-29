@@ -80,8 +80,9 @@ model.effectHandler = { effect in
 }
 ```
 
-`perform(_:with:)` returns `false` for effects the app still has to carry out, including a change to fullscreen that
-follows leaving Picture in Picture.
+`perform(_:with:)` returns `false` for effects the app still has to carry out. When a viewer returns to the previous
+fullscreen presentation, the first request stops the Picture in Picture window. The controls and captions stay
+suspended until the system confirms that the window has closed. The UI then asks the host to restore fullscreen.
 
 `LuxPlayerView` does this itself when the app passes `allowsPictureInPicture: true`: it creates the adapter for its own
 video layer, connects the model and replaces the adapter when the player changes. The view is the only owner of that

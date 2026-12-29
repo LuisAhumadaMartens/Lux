@@ -20,7 +20,7 @@ SCHEDULED_PATH_JOBS = {
     "cxx": ("sanitizers",),
 }
 NIGHTLY_PATH_JOBS = {
-    "cxx": ("windows",),
+    "cxx": ("scheduled-playback", "windows"),
 }
 NIGHTLY_EVENTS = ("schedule", "workflow_dispatch")
 FULL_JOBS = ("licence", "conformance-remote")

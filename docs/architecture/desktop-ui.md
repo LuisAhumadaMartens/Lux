@@ -67,22 +67,21 @@ ASS and SSA captions can use fonts attached to the playing Matroska file. The sh
 The system interface font is Inter Regular 4.1 under the SIL Open Font License, embedded at build time by
 `cmake/LuxEmbedBlob.cmake`. All three weight tokens use the one regular file; a variable font is a follow-up.
 
-Interface text resolves its font in the order of [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md): the
-inherited font, then the system font. An application registers its own font with `DesktopUi::SetInterfaceFont`,
-which takes the file bytes, replaces the bundled font as the first choice and returns an error, keeping the current
-fonts, when the file cannot be read. An empty vector removes it. `DesktopUi::SetSystemFont` replaces the system font
-in the same way, so a port can supply a platform font; the embedded Inter is the system font until it does. Both take
-effect on the next frame and reset the glyph atlas.
+The desktop renderer reads the `typography.font_family.ui` token and the checked faces from the theme feed.
+For each bundled family in the token it chooses the face closest to regular text. It opens the face in memory
+with HarfBuzz and FreeType. Packed WOFF2 faces expand to sfnt within the 1 MiB limit before shaping.
 
-A character the first font lacks is shaped by the next one. `TextShaper::SetFallback` chains the shapers, and the
-glyphs of the fallback carry the face id `kSystemFaceId`, which the overlay builder rasterises with the system face. Chrome text, menus and
-captions all draw through this path, so an Arabic caption title renders even when the application's font has no Arabic.
+The `inherit` entry uses the font the app registers with `DesktopUi::SetInterfaceFont`. The `system` entry uses
+Inter until the port supplies a replacement with `DesktopUi::SetSystemFont`. Passing an empty vector removes the
+app's choice. Changing the font stack resets the glyph atlas and takes effect on the next frame.
+
+A character missing from one face falls through to the next. Each shaped glyph carries the identity of its face,
+so the overlay rasterises it from the same bytes the shaper used. This applies to chrome text, menus and captions.
 
 Timecodes always request the `tnum` feature. `TextShaper::ShapeClock` then sets every digit in a cell as wide as the
 widest digit of the font, centred, so a font without tabular figures still gives the clock the same width from `0:00`
 to `9:59` and from `10:00` to `59:59`. The layout reserves the clock width with the same call. When the first font has
-no digits the cell comes from the system font. The theme's own `fontFamily` token is not read by the desktop renderer
-yet; that arrives with the renderer work of the theming programme, which also adds bundled theme fonts.
+no digits the cell comes from the next face in the stack that supplies them.
 
 Caption runs that ask for bold or italic text draw with a synthetic style when the face that shapes them has no such
 style. This applies to the bundled font and to an attached face whose style flags differ from the request. The
@@ -388,11 +387,21 @@ needs no conversion.
 | Left button down on a button | Records the press; the release over the same button sends `Activate` |
 | Left button on the seek bar | `ScrubBegin`, then `ScrubMove` on motion and `ScrubEnd` on release |
 | Left button on the volume slider | `SetVolume` on press and on motion |
-| Left click on the video | `TogglePlay` |
+| Left click on the video | `TogglePlay` by default |
+| Touch on the seek bar | The same scrub intents, with the final finger position applied before `ScrubEnd` |
+| Tap on the video | `ToggleControls` on release, or `SeekSteps` for an enabled double tap |
 | Mouse wheel | `VolumeSteps`, or a menu move while the pointer is over the settings panel |
 | Left button on a settings row, released over the same row | `MenuPick`, or `MenuBack` for the back row |
 | Left button on the video or the scrim outside an open settings panel | `OpenMenu`, which closes it, and no `TogglePlay` |
 | Key down | The shared keyboard map (`KeyToIntent`) from the SDL keycode; keys with Ctrl, Alt or Cmd are left to the app |
+
+The first pointer to press owns the gesture until it ends. SDL supplies logical coordinates
+through its touch-generated mouse events and distinguishes a completed touch from cancellation
+with the following finger event. Touch clears mouse hover and leaves the chrome free to hide.
+While the chrome is visible, touch keeps the seek bar awake even in a theme that uses hover.
+After touch release, the renderer selects the theme's tablet density, including its minimum
+target size. Mouse activity restores desktop density. Density changes wait until the gesture
+ends so the layout stays in place while a finger is on a control.
 
 `DesktopUi` sends each input to `UiDriver::Dispatch` and reads snapshots with `UiDriver::TakeSnapshot`. It keeps no
 timers and applies no effects.

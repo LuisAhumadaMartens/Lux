@@ -11,6 +11,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -29,6 +30,7 @@
 #include "penumbra/interface/components.h"
 #include "penumbra/interface/decoder_types.h"
 #include "penumbra/interface/default_port.h"
+#include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/encryption_info.h"
 #include "penumbra/interface/fallback_demuxer.h"
 #include "penumbra/interface/http_transport.h"
@@ -37,6 +39,8 @@
 #include "penumbra/interface/player.h"
 #include "penumbra/interface/port.h"
 #include "penumbra/interface/port_types.h"
+#include "penumbra/interface/rational.h"
+#include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/interface/task_runner.h"
 #include "penumbra/interface/url_player.h"
@@ -48,6 +52,7 @@ namespace penumbra::apple {
 namespace {
 
 using ::testing::Contains;
+using ::testing::ElementsAre;
 using ::testing::Eq;
 using ::testing::IsEmpty;
 using ::testing::IsNull;
@@ -328,7 +333,7 @@ TEST(ApplePortTest, CreatesADispatchRunnerWhenTheEmbedderGivesNone) {
                   .ok());
   std::unique_lock lock(mutex);
   done.wait(lock, [&] { return order.size() == 2; });
-  EXPECT_THAT(order, ::testing::ElementsAre(1, 2));
+  EXPECT_THAT(order, ElementsAre(1, 2));
   EXPECT_THAT(on_sequence, Eq(true));
 }
 
@@ -448,15 +453,15 @@ TEST(ApplePortTest, StopsObservingOutputChangesWithThePort) {
   harness.changed();
 }
 
-bool ChangesInPlace(Harness& harness, const StreamConfig& from,
+bool ChangesInPlace(const Port& port, const StreamConfig& from,
                     const StreamConfig& to) {
-  const auto change = harness.port->CanChangeType(from, to);
+  const auto change = port.CanChangeType(from, to);
   EXPECT_TRUE(change.ok()) << change.status();
   return change.ok() && *change;
 }
 
 TEST(ApplePortTest, ChangesPunchOutVideoBetweenH264AndHevcInPlace) {
-  Harness harness;
+  const Harness harness;
   const StreamConfig h264{
       .info = LoadStream("h264_high_bframes.mp4", StreamType::kVideo, kVideo),
       .encryption_scheme = std::nullopt,
@@ -465,18 +470,18 @@ TEST(ApplePortTest, ChangesPunchOutVideoBetweenH264AndHevcInPlace) {
       .info = LoadStream("hevc_main_bframes.mp4", StreamType::kVideo, kVideo),
       .encryption_scheme = std::nullopt,
       .output_mode = OutputMode::kPunchOut};
-  EXPECT_TRUE(ChangesInPlace(harness, h264, h264));
-  EXPECT_TRUE(ChangesInPlace(harness, h264, hevc));
-  EXPECT_TRUE(ChangesInPlace(harness, hevc, h264));
+  EXPECT_TRUE(ChangesInPlace(*harness.port, h264, h264));
+  EXPECT_TRUE(ChangesInPlace(*harness.port, h264, hevc));
+  EXPECT_TRUE(ChangesInPlace(*harness.port, hevc, h264));
   StreamConfig unrecorded = hevc;
   unrecorded.info.codec_config = {};
   StreamConfig encrypted = hevc;
   encrypted.encryption_scheme = EncryptionScheme::kCbcs;
   StreamConfig other = hevc;
   other.info.codec = CodecId::kAv1;
-  EXPECT_FALSE(ChangesInPlace(harness, h264, unrecorded));
-  EXPECT_FALSE(ChangesInPlace(harness, h264, encrypted));
-  EXPECT_FALSE(ChangesInPlace(harness, h264, other));
+  EXPECT_FALSE(ChangesInPlace(*harness.port, h264, unrecorded));
+  EXPECT_FALSE(ChangesInPlace(*harness.port, h264, encrypted));
+  EXPECT_FALSE(ChangesInPlace(*harness.port, h264, other));
 }
 
 TEST(ApplePortTest, ChangesTheTypeOfAudioLikeTheCapabilityProvider) {
@@ -763,6 +768,258 @@ TEST(ApplePortTest, TheDefaultPortUsesTheSystemCertificateStore) {
   EXPECT_TRUE(port.ok()) << port.status();
   const auto refused = CreateDefaultPort(false, std::string("/tmp/ca.pem"));
   EXPECT_EQ(refused.status().code(), absl::StatusCode::kInvalidArgument);
+}
+
+class SelectableProbe final : public PlatformProbe {
+ public:
+  [[nodiscard]] bool IsHardwareDecodeSupported(CodecId codec) const override {
+    return codec != CodecId::kAv1 || av1_hardware;
+  }
+  [[nodiscard]] DecodeSessionKind ProbeDecodeSession(
+      const StreamInfo& stream) const override {
+    if (stream.codec == CodecId::kHevc && !hevc_available) {
+      return DecodeSessionKind::kNone;
+    }
+    return DecodeSessionKind::kUnknown;
+  }
+  [[nodiscard]] int32_t MaximumOutputChannels() const override { return 2; }
+  [[nodiscard]] bool EligibleForHdrPlayback() const override { return false; }
+
+  bool av1_hardware = false;
+  bool hevc_available = true;
+};
+
+class IdleDecoder final : public Decoder {
+ public:
+  absl::Status WriteSamples(SeekTicket ticket,
+                            std::span<const EncodedSample> samples) override {
+    static_cast<void>(ticket);
+    static_cast<void>(samples);
+    return absl::OkStatus();
+  }
+  absl::Status EndOfStream(SeekTicket ticket) override {
+    static_cast<void>(ticket);
+    return absl::OkStatus();
+  }
+  absl::Status Flush(SeekTicket ticket) override {
+    static_cast<void>(ticket);
+    return absl::OkStatus();
+  }
+  absl::Status Stop() override { return absl::OkStatus(); }
+};
+
+struct SoftwareHarness {
+  explicit SoftwareHarness(std::optional<CodecId> bundled = CodecId::kAv1) {
+    ApplePortOptions options;
+    options.probe = probe;
+    options.transport = std::make_shared<FakeTransport>();
+    if (bundled.has_value()) {
+      options.software_video = {
+          .codecs = {*bundled},
+          .factory = [this](const StreamConfig& config, SeekTicket ticket,
+                            const std::shared_ptr<DecoderCallbacks>& callbacks)
+              -> absl::StatusOr<std::unique_ptr<Decoder>> {
+            static_cast<void>(ticket);
+            static_cast<void>(callbacks);
+            decoded.push_back(config.info.codec);
+            return std::unique_ptr<Decoder>(std::make_unique<IdleDecoder>());
+          }};
+    }
+    auto created = CreateApplePort(std::move(options));
+    EXPECT_TRUE(created.ok()) << created.status();
+    port = *std::move(created);
+    EXPECT_TRUE(port->SetControlTaskRunner(runner).ok());
+  }
+
+  [[nodiscard]] static PlayerConfig Config(const std::string& clip) {
+    PlayerConfig config;
+    config.streams.push_back(
+        {.info = LoadStream(clip, StreamType::kVideo, kVideo),
+         .encryption_scheme = std::nullopt,
+         .output_mode = OutputMode::kPunchOut});
+    return config;
+  }
+
+  [[nodiscard]] bool Creates(const PlayerConfig& config) const {
+    auto player = port->CreatePlayer(config, recorder);
+    EXPECT_TRUE(player.ok()) << player.status();
+    if (!player.ok()) {
+      return false;
+    }
+    EXPECT_THAT(GetApplePlayerDisplayLayer(**player), Not(IsNull()));
+    EXPECT_TRUE((*player)->Stop().ok());
+    runner->RunPending();
+    return true;
+  }
+
+  std::shared_ptr<SelectableProbe> probe = std::make_shared<SelectableProbe>();
+  std::shared_ptr<ManualRunner> runner = std::make_shared<ManualRunner>();
+  std::shared_ptr<Recorder> recorder = std::make_shared<Recorder>();
+  std::vector<CodecId> decoded;
+  std::unique_ptr<Port> port;
+};
+
+TEST(ApplePortSoftwareVideoTest, AnswersForTheBundledDecoder) {
+  CapabilityRequest request;
+  request.stream = LoadStream("av1_main.mp4", StreamType::kVideo, kVideo);
+  const SoftwareHarness bundled;
+  const auto answer = bundled.port->QueryDecoding(request);
+  ASSERT_TRUE(answer.ok());
+  EXPECT_TRUE(answer->supported);
+  EXPECT_FALSE(answer->power_efficient);
+  EXPECT_EQ(answer->preferred_output_mode, OutputMode::kPunchOut);
+  EXPECT_FALSE(answer->output_modes.texture);
+  EXPECT_TRUE(answer->output_modes.punch_out);
+  const SoftwareHarness plain(std::nullopt);
+  const auto refused = plain.port->QueryDecoding(request);
+  ASSERT_TRUE(refused.ok());
+  EXPECT_FALSE(refused->supported);
+}
+
+TEST(ApplePortSoftwareVideoTest, DecodesWhatTheSystemCannot) {
+  const SoftwareHarness harness;
+  ASSERT_TRUE(harness.Creates(SoftwareHarness::Config("av1_main.mp4")));
+  EXPECT_THAT(harness.decoded, ElementsAre(CodecId::kAv1));
+  ASSERT_TRUE(
+      harness.Creates(SoftwareHarness::Config("h264_high_bframes.mp4")));
+  EXPECT_THAT(harness.decoded, ElementsAre(CodecId::kAv1));
+}
+
+TEST(ApplePortSoftwareVideoTest, RefusesInPlaceChangesAcrossDecoderPaths) {
+  SoftwareHarness harness(CodecId::kHevc);
+  harness.probe->hevc_available = false;
+  const PlayerConfig h264 = SoftwareHarness::Config("h264_high_bframes.mp4");
+  const PlayerConfig hevc = SoftwareHarness::Config("hevc_main_bframes.mp4");
+  const StreamConfig& from = h264.streams.front();
+  const StreamConfig& to = hevc.streams.front();
+  EXPECT_FALSE(ChangesInPlace(*harness.port, from, to));
+  EXPECT_FALSE(ChangesInPlace(*harness.port, to, from));
+  {
+    const auto player = harness.port->CreatePlayer(h264, harness.recorder);
+    ASSERT_TRUE(player.ok()) << player.status();
+    EXPECT_THAT(harness.decoded, IsEmpty());
+    EXPECT_FALSE(ChangesInPlace(*harness.port, from, to));
+  }
+  {
+    const auto player = harness.port->CreatePlayer(hevc, harness.recorder);
+    ASSERT_TRUE(player.ok()) << player.status();
+    EXPECT_THAT(harness.decoded, ElementsAre(CodecId::kHevc));
+    EXPECT_FALSE(ChangesInPlace(*harness.port, to, from));
+    EXPECT_TRUE(ChangesInPlace(*harness.port, to, to));
+    harness.probe->hevc_available = true;
+    EXPECT_FALSE(ChangesInPlace(*harness.port, to, from));
+  }
+}
+
+TEST(ApplePortSoftwareVideoTest,
+     RefusesAnInPlaceShapeChangeOnlyForTheBundledDecoder) {
+  SoftwareHarness harness;
+  const PlayerConfig av1 = SoftwareHarness::Config("av1_main.mp4");
+  const PlayerConfig h264 = SoftwareHarness::Config("h264_high_bframes.mp4");
+  for (const PlayerConfig* config : {&av1, &h264}) {
+    const StreamConfig& from = config->streams.front();
+    StreamConfig wide = from;
+    std::get<VideoInfo>(wide.info.format).sample_aspect_ratio =
+        Rational::Of(2, 1);
+    const bool system = config == &h264;
+    EXPECT_EQ(ChangesInPlace(*harness.port, from, wide), system);
+    const auto player = harness.port->CreatePlayer(*config, harness.recorder);
+    ASSERT_TRUE(player.ok()) << player.status();
+    EXPECT_EQ(ChangesInPlace(*harness.port, from, wide), system);
+    EXPECT_TRUE(ChangesInPlace(*harness.port, from, from));
+  }
+}
+
+TEST(ApplePortSoftwareVideoTest, UsesTheLivePlayersHardwarePreference) {
+  SoftwareHarness harness(CodecId::kHevc);
+  const PlayerConfig h264 = SoftwareHarness::Config("h264_high_bframes.mp4");
+  PlayerConfig hevc = SoftwareHarness::Config("hevc_main_bframes.mp4");
+  hevc.decoder.prefer_hardware = HardwarePreference::kNever;
+  const StreamConfig& from = hevc.streams.front();
+  const StreamConfig& to = h264.streams.front();
+  EXPECT_TRUE(ChangesInPlace(*harness.port, from, to));
+  {
+    const auto player = harness.port->CreatePlayer(hevc, harness.recorder);
+    ASSERT_TRUE(player.ok()) << player.status();
+    EXPECT_THAT(harness.decoded, ElementsAre(CodecId::kHevc));
+    EXPECT_FALSE(ChangesInPlace(*harness.port, from, to));
+    EXPECT_TRUE(ChangesInPlace(*harness.port, from, from));
+  }
+  EXPECT_TRUE(ChangesInPlace(*harness.port, from, to));
+}
+
+void ExpectRefusedCrossPathWrite(const SoftwareHarness& harness,
+                                 const PlayerConfig& source,
+                                 const PlayerConfig& target) {
+  const auto player = harness.port->CreatePlayer(source, harness.recorder);
+  ASSERT_TRUE(player.ok()) << player.status();
+  ASSERT_TRUE((*player)->SetPlaybackRate(1.0).ok());
+  EncodedSample sample;
+  sample.track_id = kVideo;
+  sample.config_change =
+      std::make_shared<const StreamInfo>(target.streams.front().info);
+  sample.data = sample.config_change->codec == CodecId::kHevc
+                    ? SharedBytes::Adopt({0, 0, 0, 2, 0x26, 0x01})
+                    : SharedBytes::Adopt({0, 0, 0, 1, 0x65});
+  sample.pts = {.value = 0, .time_base = Rational::Of(1, 30)};
+  sample.dts = sample.pts;
+  sample.duration = {.value = 1, .time_base = Rational::Of(1, 30)};
+  sample.key_frame = true;
+  EXPECT_EQ((*player)
+                ->WriteSamples(source.initial_ticket, kVideo,
+                               std::span<const EncodedSample>(&sample, 1))
+                .code(),
+            absl::StatusCode::kUnimplemented);
+  EXPECT_TRUE((*player)->EndOfStream(source.initial_ticket, kVideo).ok());
+}
+
+TEST(ApplePortSoftwareVideoTest,
+     RefusesCrossPathWritesWithoutConsumingTheGrant) {
+  const SoftwareHarness harness(CodecId::kHevc);
+  harness.probe->hevc_available = false;
+  const PlayerConfig h264 = SoftwareHarness::Config("h264_high_bframes.mp4");
+  const PlayerConfig hevc = SoftwareHarness::Config("hevc_main_bframes.mp4");
+  ExpectRefusedCrossPathWrite(harness, h264, hevc);
+  ExpectRefusedCrossPathWrite(harness, hevc, h264);
+}
+
+TEST(ApplePortSoftwareVideoTest, LeavesAStreamTheSystemDecodesToTheSystem) {
+  const SoftwareHarness harness;
+  harness.probe->av1_hardware = true;
+  ASSERT_TRUE(harness.Creates(SoftwareHarness::Config("av1_main.mp4")));
+  EXPECT_THAT(harness.decoded, IsEmpty());
+  PlayerConfig software = SoftwareHarness::Config("av1_main.mp4");
+  software.decoder.prefer_hardware = HardwarePreference::kNever;
+  ASSERT_TRUE(harness.Creates(software));
+  EXPECT_THAT(harness.decoded, ElementsAre(CodecId::kAv1));
+  PlayerConfig h264 = SoftwareHarness::Config("h264_high_bframes.mp4");
+  h264.decoder.prefer_hardware = HardwarePreference::kNever;
+  ASSERT_TRUE(harness.Creates(h264));
+  EXPECT_THAT(harness.decoded, ElementsAre(CodecId::kAv1));
+}
+
+TEST(ApplePortSoftwareVideoTest, ReportsADecoderThatCannotBeCreated) {
+  ApplePortOptions options;
+  options.probe = std::make_shared<SelectableProbe>();
+  options.transport = std::make_shared<FakeTransport>();
+  options.software_video = {
+      .codecs = {CodecId::kAv1},
+      .factory = [](const StreamConfig&, SeekTicket,
+                    const std::shared_ptr<DecoderCallbacks>&)
+          -> absl::StatusOr<std::unique_ptr<Decoder>> {
+        return absl::ResourceExhaustedError("no decoder threads");
+      }};
+  auto port = CreateApplePort(std::move(options));
+  ASSERT_TRUE(port.ok());
+  ASSERT_TRUE(
+      (*port)->SetControlTaskRunner(std::make_shared<ManualRunner>()).ok());
+  const auto player = (*port)->CreatePlayer(
+      SoftwareHarness::Config("av1_main.mp4"), std::make_shared<Recorder>());
+  EXPECT_EQ(player.status().code(), absl::StatusCode::kResourceExhausted);
+  const auto next =
+      (*port)->CreatePlayer(SoftwareHarness::Config("h264_high_bframes.mp4"),
+                            std::make_shared<Recorder>());
+  EXPECT_TRUE(next.ok()) << next.status();
 }
 
 }

@@ -178,4 +178,12 @@ absl::StatusOr<OutputPathChoice> SelectOutputPath(
   return NoPath(streams, std::nullopt);
 }
 
+OutputPathReason CommittedOutputPathReason(const OutputPathInputs& inputs,
+                                           OutputPath committed) {
+  const auto choice = SelectOutputPath(inputs);
+  return choice.ok() && choice->path == committed
+             ? choice->reason
+             : OutputPathReason::kCommitted;
+}
+
 }

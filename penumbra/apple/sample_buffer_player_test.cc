@@ -5,6 +5,8 @@
 #include <CoreFoundation/CFDictionary.h>
 #include <CoreFoundation/CFNumber.h>
 #include <CoreMedia/CMSampleBuffer.h>
+#include <CoreVideo/CVBuffer.h>
+#include <CoreVideo/CVImageBuffer.h>
 
 #include <algorithm>
 #include <chrono>
@@ -39,6 +41,8 @@
 #include "penumbra/apple/sample_buffer_session.h"
 #include "penumbra/apple/sample_buffer_video_feed.h"
 #include "penumbra/interface/callback_dispatcher.h"
+#include "penumbra/interface/components.h"
+#include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/encryption_info.h"
 #include "penumbra/interface/interface.h"
@@ -46,6 +50,7 @@
 #include "penumbra/interface/player.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
+#include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/interface/task_runner.h"
 #include "test_support.h"
@@ -188,6 +193,9 @@ class Recorder final : public PlayerCallbacks {
 
 class FakeVideo final : public SampleBufferVideoRenderer {
  public:
+  void SetRotation(VideoRotation rotation) override {
+    rotations.push_back(rotation);
+  }
   void Enqueue(CMSampleBufferRef buffer) override {
     CFRetain(buffer);
     enqueued.emplace_back(buffer);
@@ -211,6 +219,7 @@ class FakeVideo final : public SampleBufferVideoRenderer {
   }
 
   std::vector<SampleBuffer> enqueued;
+  std::vector<VideoRotation> rotations;
   int64_t capacity = -1;
   bool requires_flush = false;
   bool can_resume = true;
@@ -292,6 +301,9 @@ class FakeSession final : public SampleBufferSession {
   void WakeAt(MediaTime time, std::function<void()> wake) override {
     end_time = time;
     end_wake = std::move(wake);
+    if (advance_on_boundary_registration && time.is_finite()) {
+      now = time;
+    }
   }
   void WatchDecodingResumption(std::function<void()> wake) override {
     resumption_wake = std::move(wake);
@@ -328,6 +340,7 @@ class FakeSession final : public SampleBufferSession {
   std::function<void()> video_wake;
   std::function<void()> audio_wake;
   std::function<void()> end_wake;
+  bool advance_on_boundary_registration = false;
   std::function<void()> resumption_wake;
   MediaTime end_time = MediaTime::Unknown();
 
@@ -375,11 +388,13 @@ struct Fixture {
     }
     auto owned = std::make_unique<FakeSession>(with_video, with_audio);
     session = owned.get();
-    auto created = CreateSampleBufferPlayer(config, recorder,
-                                            {.session = std::move(owned),
-                                             .control = runner,
-                                             .options = options,
-                                             .audio_session = audio_session});
+    auto created =
+        CreateSampleBufferPlayer(config, recorder,
+                                 {.session = std::move(owned),
+                                  .control = runner,
+                                  .options = options,
+                                  .audio_session = audio_session,
+                                  .software_video_decoder = nullptr});
     EXPECT_TRUE(created.ok()) << created.status();
     if (created.ok()) {
       player = *std::move(created);
@@ -435,7 +450,8 @@ struct CreateHarness {
         {.session = std::make_unique<FakeSession>(true, with_audio_session),
          .control = runner,
          .options = {},
-         .audio_session = nullptr});
+         .audio_session = nullptr,
+         .software_video_decoder = nullptr});
   }
 
   [[nodiscard]] absl::StatusCode Code(const PlayerConfig& candidate) const {
@@ -518,7 +534,8 @@ TEST(SampleBufferPlayerCreateTest, AcceptsACommittedTextureModeWithoutVideo) {
       {.session = std::make_unique<FakeSession>(false, true),
        .control = harness.runner,
        .options = {},
-       .audio_session = nullptr});
+       .audio_session = nullptr,
+       .software_video_decoder = nullptr});
   EXPECT_TRUE(player.ok()) << player.status();
 }
 
@@ -543,7 +560,8 @@ TEST(SampleBufferPlayerCreateTest, RejectsInvalidOptions) {
         {.session = std::make_unique<FakeSession>(true, false),
          .control = harness.runner,
          .options = options,
-         .audio_session = nullptr});
+         .audio_session = nullptr,
+         .software_video_decoder = nullptr});
   };
   SampleBufferPlayerOptions options;
   EXPECT_TRUE(create(options).ok());
@@ -691,6 +709,50 @@ TEST(SampleBufferPlayerFlowTest,
                 .code(),
             absl::StatusCode::kUnimplemented);
   EXPECT_TRUE(fixture.Write(kVideo, 0, 1).ok());
+}
+
+TEST(SampleBufferPlayerFlowTest,
+     RotatesAtTheNewConfigurationsPresentationTime) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.player->SetPlaybackRate(1.0).ok());
+  fixture.Run();
+  ASSERT_GE(fixture.GrantMax(kVideo), 2U);
+  ASSERT_GE(fixture.video.samples.size(), 3U);
+  auto& first = fixture.video.samples[0];
+  auto& second = fixture.video.samples[1];
+  const Rational time_base = Rational::Of(1, 1000);
+  first.pts = {.value = 0, .time_base = time_base};
+  first.duration = {.value = 40, .time_base = time_base};
+  second.pts = {.value = 40, .time_base = time_base};
+  second.duration = first.duration;
+  StreamInfo initial = fixture.video.info;
+  std::get<VideoInfo>(initial.format).rotation = VideoRotation::k90;
+  first.config_change = std::make_shared<StreamInfo>(initial);
+  StreamInfo changed = initial;
+  std::get<VideoInfo>(changed.format).rotation = VideoRotation::k270;
+  second.config_change = std::make_shared<StreamInfo>(changed);
+
+  ASSERT_TRUE(fixture.Write(kVideo, 0, 2).ok());
+  ASSERT_EQ(fixture.session->video.enqueued.size(), 2U);
+  EXPECT_EQ(fixture.session->video.rotations,
+            (std::vector{VideoRotation::k90}));
+  ASSERT_TRUE(static_cast<bool>(fixture.session->end_wake));
+  EXPECT_EQ(fixture.session->end_time, MediaTime::FromMilliseconds(40));
+  fixture.session->now = fixture.session->end_time;
+  FakeSession::Fire(fixture.session->end_wake);
+  fixture.Run();
+  EXPECT_EQ(fixture.session->video.rotations,
+            (std::vector{VideoRotation::k90, VideoRotation::k270}));
+
+  auto& third = fixture.video.samples[2];
+  third.pts = {.value = 80, .time_base = time_base};
+  third.duration = first.duration;
+  third.config_change = std::make_shared<StreamInfo>(fixture.video.info);
+  fixture.session->advance_on_boundary_registration = true;
+  ASSERT_TRUE(fixture.Write(kVideo, 2, 1).ok());
+  EXPECT_EQ(fixture.session->video.rotations,
+            (std::vector{VideoRotation::k90, VideoRotation::k270,
+                         VideoRotation::kNone}));
 }
 
 TEST(SampleBufferPlayerFlowTest, ReadyThenPresentingOnceThePrerollIsIn) {
@@ -1725,7 +1787,8 @@ void ExpectPlayedThrough(Player& player, const Clip& clip) {
 }
 
 struct RendererPlayback {
-  void Create(const Clip& clip, double rate) {
+  void Create(const Clip& clip, double rate,
+              const SoftwareVideoDecoderFactory& software = nullptr) {
     auto session = CreateSystemSampleBufferSession(true, false);
     ASSERT_TRUE(session.ok()) << session.status();
     PlayerConfig config;
@@ -1733,11 +1796,13 @@ struct RendererPlayback {
                               .encryption_scheme = std::nullopt,
                               .output_mode = OutputMode::kPunchOut});
     runner->RunAndWait([&] {
-      auto created = CreateSampleBufferPlayer(config, receiver,
-                                              {.session = *std::move(session),
-                                               .control = runner,
-                                               .options = {},
-                                               .audio_session = nullptr});
+      auto created =
+          CreateSampleBufferPlayer(config, receiver,
+                                   {.session = *std::move(session),
+                                    .control = runner,
+                                    .options = {},
+                                    .audio_session = nullptr,
+                                    .software_video_decoder = software});
       ASSERT_TRUE(created.ok()) << created.status();
       player = *std::move(created);
       ASSERT_TRUE(player->SetPlaybackRate(rate).ok());
@@ -2048,6 +2113,766 @@ INSTANTIATE_TEST_SUITE_P(Codecs, SampleBufferPlayerSystemTest,
                          ::testing::Values("h264_high_bframes.mp4",
                                            "hevc_main_bframes.mp4",
                                            "hevc_main10_bframes.mp4"));
+
+constexpr int32_t kPictureWidth = 32;
+constexpr int32_t kPictureHeight = 18;
+constexpr int64_t kPictureMicroseconds = 40'000;
+
+DecodedVideoFrame Picture(MediaTime start,
+                          PixelFormat format = PixelFormat::kI420) {
+  constexpr size_t kLuma = size_t{kPictureWidth} * kPictureHeight;
+  constexpr size_t kChroma = kLuma / 4;
+  auto storage =
+      std::make_shared<std::vector<uint8_t>>(kLuma + (kChroma * 2), 128);
+  const std::span<const uint8_t> bytes(*storage);
+  DecodedVideoFrame frame;
+  frame.presentation_time = start;
+  frame.duration = TimeDelta::FromMicroseconds(kPictureMicroseconds);
+  frame.width = kPictureWidth;
+  frame.height = kPictureHeight;
+  frame.format = format;
+  frame.planes = {
+      {{.data = bytes.data(), .stride = kPictureWidth},
+       {.data = bytes.subspan(kLuma).data(), .stride = kPictureWidth / 2},
+       {.data = bytes.subspan(kLuma + kChroma).data(),
+        .stride = kPictureWidth / 2}}};
+  frame.storage = std::move(storage);
+  return frame;
+}
+
+MediaTime PictureStart(size_t index) {
+  return MediaTime::FromMicroseconds(static_cast<int64_t>(index) *
+                                     kPictureMicroseconds);
+}
+
+EncodedSample Access(size_t index) {
+  EncodedSample sample;
+  sample.track_id = kVideo;
+  sample.data = SharedBytes::Adopt({0x12, 0x00, 0x0A, 0x01});
+  sample.pts = {.value = static_cast<int64_t>(index) * kPictureMicroseconds,
+                .time_base = Rational::Of(1, 1'000'000)};
+  sample.dts = sample.pts;
+  sample.duration = {.value = kPictureMicroseconds,
+                     .time_base = Rational::Of(1, 1'000'000)};
+  sample.key_frame = index == 0;
+  return sample;
+}
+
+StreamInfo SoftwareStream() {
+  StreamInfo info;
+  info.track_id = kVideo;
+  info.codec = CodecId::kAv1;
+  VideoInfo video;
+  video.coded_width = kPictureWidth;
+  video.coded_height = kPictureHeight;
+  video.display_width = kPictureWidth;
+  video.display_height = kPictureHeight;
+  info.format = video;
+  return info;
+}
+
+struct DecoderProbe {
+  void Grant(size_t count) {
+    grant = count;
+    ASSERT_TRUE(callbacks
+                    ->OnDecoded({.ticket = ticket,
+                                 .detail = NeedsData{.track_id = kVideo,
+                                                     .max_samples = count}})
+                    .ok());
+  }
+
+  void Emit(size_t index, SeekTicket at = 0,
+            PixelFormat format = PixelFormat::kI420) {
+    ASSERT_TRUE(
+        callbacks
+            ->OnDecoded({.ticket = at == 0 ? ticket : at,
+                         .detail = Picture(PictureStart(index), format)})
+            .ok());
+  }
+
+  void End() {
+    ASSERT_TRUE(
+        callbacks
+            ->OnDecoded(
+                {.ticket = ticket,
+                 .detail = StateChanged{.state = PlayerState::kEndOfStream,
+                                        .track_id = kVideo}})
+            .ok());
+  }
+
+  void Report(PortError error) {
+    ASSERT_TRUE(
+        callbacks->OnDecoded({.ticket = ticket, .detail = std::move(error)})
+            .ok());
+  }
+
+  [[nodiscard]] size_t Written() const {
+    size_t total = 0;
+    for (const std::vector<EncodedSample>& write : writes) {
+      total += write.size();
+    }
+    return total;
+  }
+
+  std::shared_ptr<DecoderCallbacks> callbacks;
+  StreamConfig config;
+  SeekTicket ticket = 0;
+  std::vector<std::vector<EncodedSample>> writes;
+  size_t grant = 0;
+  int ends = 0;
+  int flushes = 0;
+  int stops = 0;
+  absl::Status write_status;
+};
+
+class FakeDecoder final : public Decoder {
+ public:
+  explicit FakeDecoder(std::shared_ptr<DecoderProbe> probe)
+      : probe_(std::move(probe)) {}
+
+  absl::Status WriteSamples(SeekTicket ticket,
+                            std::span<const EncodedSample> samples) override {
+    EXPECT_EQ(ticket, probe_->ticket);
+    EXPECT_FALSE(samples.empty());
+    EXPECT_LE(samples.size(), probe_->grant);
+    probe_->grant = 0;
+    probe_->writes.emplace_back(samples.begin(), samples.end());
+    return probe_->write_status;
+  }
+  absl::Status EndOfStream(SeekTicket ticket) override {
+    EXPECT_EQ(ticket, probe_->ticket);
+    EXPECT_GT(probe_->grant, 0U);
+    probe_->grant = 0;
+    ++probe_->ends;
+    return absl::OkStatus();
+  }
+  absl::Status Flush(SeekTicket ticket) override {
+    EXPECT_GT(ticket, probe_->ticket);
+    probe_->ticket = ticket;
+    probe_->grant = 0;
+    ++probe_->flushes;
+    return absl::OkStatus();
+  }
+  absl::Status Stop() override {
+    ++probe_->stops;
+    return absl::OkStatus();
+  }
+
+ private:
+  std::shared_ptr<DecoderProbe> probe_;
+};
+
+SoftwareVideoDecoderFactory FakeDecoderFactory(
+    const std::shared_ptr<DecoderProbe>& probe) {
+  return [probe](const StreamConfig& config, SeekTicket ticket,
+                 std::shared_ptr<DecoderCallbacks> callbacks)
+             -> absl::StatusOr<std::unique_ptr<Decoder>> {
+    probe->config = config;
+    probe->ticket = ticket;
+    probe->callbacks = std::move(callbacks);
+    return std::unique_ptr<Decoder>(std::make_unique<FakeDecoder>(probe));
+  };
+}
+
+struct SoftwareFixture {
+  explicit SoftwareFixture(SampleBufferPlayerOptions options = {},
+                           const StreamInfo& stream = SoftwareStream()) {
+    PlayerConfig config;
+    config.streams.push_back({.info = stream,
+                              .encryption_scheme = std::nullopt,
+                              .output_mode = OutputMode::kPunchOut});
+    auto owned = std::make_unique<FakeSession>(true, false);
+    session = owned.get();
+    auto created = CreateSampleBufferPlayer(
+        config, recorder,
+        {.session = std::move(owned),
+         .control = runner,
+         .options = options,
+         .audio_session = nullptr,
+         .software_video_decoder = FakeDecoderFactory(probe)});
+    EXPECT_TRUE(created.ok()) << created.status();
+    if (created.ok()) {
+      player = *std::move(created);
+      EXPECT_TRUE(player->SetPlaybackRate(1.0).ok());
+    }
+    runner->RunPending();
+  }
+
+  void Run() const { runner->RunPending(); }
+
+  absl::Status Write(size_t from, size_t count) const {
+    std::vector<EncodedSample> samples;
+    for (size_t index = from; index < from + count; ++index) {
+      samples.push_back(Access(index));
+    }
+    absl::Status status = player->WriteSamples(ticket, kVideo, samples);
+    Run();
+    return status;
+  }
+
+  void Grant(size_t count) const {
+    probe->Grant(count);
+    Run();
+  }
+
+  void Emit(size_t from, size_t count) const {
+    for (size_t index = from; index < from + count; ++index) {
+      probe->Emit(index);
+    }
+    Run();
+  }
+
+  void Seek(MediaTime position) {
+    ASSERT_TRUE(player->Seek(++ticket, position).ok());
+    Run();
+  }
+
+  void AdvanceTo(MediaTime now) const {
+    session->now = now;
+    runner->FireDelayed();
+  }
+
+  std::shared_ptr<ManualRunner> runner = std::make_shared<ManualRunner>();
+  std::shared_ptr<Recorder> recorder = std::make_shared<Recorder>();
+  std::shared_ptr<DecoderProbe> probe = std::make_shared<DecoderProbe>();
+  FakeSession* session = nullptr;
+  std::unique_ptr<Player> player;
+  SeekTicket ticket = 1;
+};
+
+TEST(SampleBufferPlayerSoftwareTest, CreatesTheDecoderForAStreamWithNoRecord) {
+  const SoftwareFixture fixture;
+  ASSERT_NE(fixture.player, nullptr);
+  EXPECT_EQ(fixture.probe->ticket, 1U);
+  EXPECT_EQ(fixture.probe->config.info.codec, CodecId::kAv1);
+  PlayerConfig config;
+  config.streams.push_back({.info = SoftwareStream(),
+                            .encryption_scheme = std::nullopt,
+                            .output_mode = OutputMode::kPunchOut});
+  EXPECT_FALSE(CreateSampleBufferPlayer(
+                   config, fixture.recorder,
+                   {.session = std::make_unique<FakeSession>(true, false),
+                    .control = fixture.runner,
+                    .options = {},
+                    .audio_session = nullptr,
+                    .software_video_decoder = nullptr})
+                   .ok());
+}
+
+TEST(SampleBufferPlayerSoftwareTest, AFailingDecoderFactoryFailsTheCreation) {
+  PlayerConfig config;
+  config.streams.push_back({.info = SoftwareStream(),
+                            .encryption_scheme = std::nullopt,
+                            .output_mode = OutputMode::kPunchOut});
+  const auto create = [&config](SoftwareVideoDecoderFactory factory) {
+    return CreateSampleBufferPlayer(
+               config, std::make_shared<Recorder>(),
+               {.session = std::make_unique<FakeSession>(true, false),
+                .control = std::make_shared<ManualRunner>(),
+                .options = {},
+                .audio_session = nullptr,
+                .software_video_decoder = std::move(factory)})
+        .status()
+        .code();
+  };
+  EXPECT_EQ(create([](const StreamConfig&, SeekTicket,
+                      const std::shared_ptr<DecoderCallbacks>&)
+                       -> absl::StatusOr<std::unique_ptr<Decoder>> {
+              return absl::UnimplementedError("no decoder for the stream");
+            }),
+            absl::StatusCode::kUnimplemented);
+  EXPECT_EQ(create([](const StreamConfig&, SeekTicket,
+                      const std::shared_ptr<DecoderCallbacks>&)
+                       -> absl::StatusOr<std::unique_ptr<Decoder>> {
+              return std::unique_ptr<Decoder>();
+            }),
+            absl::StatusCode::kInternal);
+  SampleBufferPlayerOptions options;
+  options.software_frames_ahead = 0;
+  EXPECT_EQ(CreateSampleBufferPlayer(
+                config, std::make_shared<Recorder>(),
+                {.session = std::make_unique<FakeSession>(true, false),
+                 .control = std::make_shared<ManualRunner>(),
+                 .options = options,
+                 .audio_session = nullptr,
+                 .software_video_decoder =
+                     FakeDecoderFactory(std::make_shared<DecoderProbe>())})
+                .status()
+                .code(),
+            absl::StatusCode::kInvalidArgument);
+}
+
+TEST(SampleBufferPlayerSoftwareTest, SamplesWaitForTheDecoderGrant) {
+  const SoftwareFixture fixture;
+  const size_t grant = fixture.recorder->Grants(kVideo).back().max_samples;
+  ASSERT_GE(grant, 10U);
+  ASSERT_TRUE(fixture.Write(0, 10).ok());
+  EXPECT_TRUE(fixture.probe->writes.empty());
+  EXPECT_TRUE(fixture.session->video.enqueued.empty());
+  EXPECT_EQ(fixture.recorder->Grants(kVideo).size(), 2U);
+  fixture.Grant(4);
+  ASSERT_EQ(fixture.probe->writes.size(), 1U);
+  EXPECT_EQ(fixture.probe->writes[0].size(), 4U);
+  EXPECT_EQ(fixture.probe->writes[0][0].pts, Access(0).pts);
+  fixture.Grant(30);
+  ASSERT_EQ(fixture.probe->writes.size(), 2U);
+  EXPECT_EQ(fixture.probe->writes[1].size(), 6U);
+  EXPECT_EQ(fixture.probe->writes[1][0].pts, Access(4).pts);
+  fixture.Grant(30);
+  EXPECT_EQ(fixture.probe->writes.size(), 2U);
+}
+
+TEST(SampleBufferPlayerSoftwareTest, InputStaysWithinTheEnqueueAheadWindow) {
+  const SoftwareFixture fixture;
+  ASSERT_TRUE(fixture.Write(0, 6).ok());
+  ASSERT_EQ(fixture.recorder->Grants(kVideo).size(), 2U);
+  EXPECT_EQ(fixture.recorder->Grants(kVideo).back().max_samples, 7U);
+  ASSERT_TRUE(fixture.Write(6, 7).ok());
+  EXPECT_EQ(fixture.recorder->Grants(kVideo).size(), 2U);
+  fixture.Grant(30);
+  fixture.Emit(0, 8);
+  EXPECT_EQ(fixture.recorder->Grants(kVideo).size(), 2U);
+  fixture.AdvanceTo(PictureStart(2));
+  ASSERT_EQ(fixture.recorder->Grants(kVideo).size(), 3U);
+  EXPECT_EQ(fixture.recorder->Grants(kVideo).back().max_samples, 2U);
+}
+
+TEST(SampleBufferPlayerSoftwareTest, ARunThatDecodesToNothingStillAsksForMore) {
+  const SoftwareFixture fixture;
+  ASSERT_TRUE(fixture.Write(0, 13).ok());
+  fixture.Grant(30);
+  fixture.Grant(30);
+  ASSERT_EQ(fixture.probe->Written(), 13U);
+  EXPECT_EQ(fixture.recorder->Grants(kVideo).size(), 1U);
+  fixture.Grant(30);
+  EXPECT_EQ(fixture.recorder->Grants(kVideo).size(), 2U);
+}
+
+TEST(SampleBufferPlayerSoftwareTest, DecodedFramesReachTheRendererAsPictures) {
+  SoftwareFixture fixture;
+  ASSERT_TRUE(fixture.Write(0, 3).ok());
+  fixture.Grant(30);
+  EXPECT_TRUE(fixture.recorder->States().empty());
+  fixture.Emit(0, 3);
+  ASSERT_EQ(fixture.session->video.enqueued.size(), 3U);
+  for (size_t index = 0; index < 3; ++index) {
+    CMSampleBufferRef buffer = fixture.session->video.enqueued[index].get();
+    EXPECT_NE(CMSampleBufferGetImageBuffer(buffer), nullptr);
+    EXPECT_EQ(
+        FromCoreMediaTime(CMSampleBufferGetOutputPresentationTimeStamp(buffer)),
+        PictureStart(index));
+    EXPECT_EQ(PresentationEndOf(buffer), PictureStart(index + 1));
+  }
+  EXPECT_EQ(fixture.recorder->States(),
+            (std::vector<PlayerState>{PlayerState::kReady,
+                                      PlayerState::kPresenting}));
+  EXPECT_EQ(fixture.session->starts, 1);
+  const auto snapshot = fixture.player->GetSnapshot();
+  ASSERT_TRUE(snapshot.ok());
+  EXPECT_EQ(snapshot->frames.decoded, 3U);
+  EXPECT_EQ(snapshot->frames.dropped, 0U);
+}
+
+std::shared_ptr<const StreamInfo> ShapedStream(Rational shape) {
+  auto info = std::make_shared<StreamInfo>(SoftwareStream());
+  std::get<VideoInfo>(info->format).sample_aspect_ratio = shape;
+  return info;
+}
+
+void ExpectSquarePictures(const SoftwareFixture& fixture, size_t count) {
+  const auto& enqueued = fixture.session->video.enqueued;
+  ASSERT_EQ(enqueued.size(), count);
+  for (size_t index = 0; index < enqueued.size(); ++index) {
+    SCOPED_TRACE(index);
+    CVImageBufferRef image =
+        CMSampleBufferGetImageBuffer(enqueued[index].get());
+    ASSERT_NE(image, nullptr);
+    const auto aspect = CoreFoundationOwned<CFTypeRef>(CVBufferCopyAttachment(
+        image, kCVImageBufferPixelAspectRatioKey, nullptr));
+    EXPECT_EQ(aspect.get(), nullptr);
+  }
+}
+
+TEST(SampleBufferPlayerSoftwareTest, DecodedPicturesKeepTheStreamRotation) {
+  StreamInfo turned = SoftwareStream();
+  std::get<VideoInfo>(turned.format).rotation = VideoRotation::k90;
+  SoftwareFixture fixture({}, turned);
+  ASSERT_TRUE(fixture.Write(0, 2).ok());
+  fixture.Grant(30);
+  fixture.Emit(0, 2);
+  EXPECT_EQ(fixture.session->video.rotations,
+            (std::vector{VideoRotation::k90}));
+
+  std::vector<EncodedSample> samples = {Access(2)};
+  samples.back().config_change = std::make_shared<StreamInfo>(SoftwareStream());
+  EXPECT_EQ(
+      fixture.player->WriteSamples(fixture.ticket, kVideo, samples).code(),
+      absl::StatusCode::kUnimplemented);
+}
+
+TEST(SampleBufferPlayerSoftwareTest, RefusesANewPictureShapeAndKeepsTheGrant) {
+  const SoftwareFixture fixture;
+  std::vector<EncodedSample> samples = {Access(0), Access(1)};
+  samples.back().config_change = ShapedStream(Rational::Of(2, 1));
+  EXPECT_EQ(
+      fixture.player->WriteSamples(fixture.ticket, kVideo, samples).code(),
+      absl::StatusCode::kUnimplemented);
+  samples.back().config_change = ShapedStream(Rational::Of(1, 1));
+  ASSERT_TRUE(
+      fixture.player->WriteSamples(fixture.ticket, kVideo, samples).ok());
+  fixture.Run();
+  fixture.Grant(2);
+  fixture.Emit(0, 2);
+  ExpectSquarePictures(fixture, 2);
+}
+
+TEST(SampleBufferPlayerSoftwareTest,
+     ReorderedPicturesNeverTakeAShapeThatWasRefused) {
+  const SoftwareFixture fixture;
+  std::vector<EncodedSample> reordered = {Access(1), Access(0)};
+  reordered.front().dts = reordered.back().pts;
+  reordered.front().key_frame = true;
+  reordered.back().dts = reordered.front().pts;
+  reordered.back().config_change = ShapedStream(Rational::Of(2, 1));
+  EXPECT_EQ(
+      fixture.player->WriteSamples(fixture.ticket, kVideo, reordered).code(),
+      absl::StatusCode::kUnimplemented);
+  reordered.back().config_change = nullptr;
+  ASSERT_TRUE(
+      fixture.player->WriteSamples(fixture.ticket, kVideo, reordered).ok());
+  fixture.Run();
+  fixture.Grant(2);
+  fixture.Emit(0, 2);
+  ExpectSquarePictures(fixture, 2);
+}
+
+TEST(SampleBufferPlayerSoftwareTest, TheDecoderIsFedWithinTheFrameLimit) {
+  SampleBufferPlayerOptions options;
+  options.software_frames_ahead = 4;
+  const SoftwareFixture fixture(options);
+  ASSERT_TRUE(fixture.Write(0, 12).ok());
+  fixture.Grant(30);
+  ASSERT_EQ(fixture.probe->Written(), 4U);
+  fixture.Emit(0, 4);
+  fixture.Grant(30);
+  EXPECT_EQ(fixture.probe->Written(), 4U);
+  fixture.AdvanceTo(PictureStart(2));
+  EXPECT_EQ(fixture.probe->Written(), 6U);
+  fixture.Emit(4, 2);
+  fixture.Grant(30);
+  EXPECT_EQ(fixture.probe->Written(), 6U);
+  fixture.session->video.capacity = 0;
+  fixture.AdvanceTo(PictureStart(6));
+  EXPECT_EQ(fixture.probe->Written(), 10U);
+  fixture.Emit(6, 4);
+  fixture.Grant(30);
+  EXPECT_EQ(fixture.probe->Written(), 10U);
+  EXPECT_EQ(fixture.session->video.enqueued.size(), 6U);
+}
+
+TEST(SampleBufferPlayerSoftwareTest, ASeekRestartsTheDecoder) {
+  SoftwareFixture fixture;
+  ASSERT_TRUE(fixture.Write(0, 6).ok());
+  fixture.Grant(2);
+  fixture.Emit(0, 2);
+  ASSERT_EQ(fixture.session->video.enqueued.size(), 2U);
+  fixture.Seek(PictureStart(50));
+  EXPECT_EQ(fixture.probe->flushes, 1);
+  EXPECT_EQ(fixture.probe->ticket, 2U);
+  EXPECT_TRUE(fixture.session->video.enqueued.empty());
+  fixture.probe->Emit(2, 1);
+  fixture.probe->Emit(50, 1);
+  fixture.Run();
+  EXPECT_TRUE(fixture.session->video.enqueued.empty());
+  fixture.Grant(30);
+  EXPECT_EQ(fixture.probe->Written(), 2U);
+  ASSERT_TRUE(fixture.Write(48, 4).ok());
+  EXPECT_EQ(fixture.probe->Written(), 6U);
+  EXPECT_EQ(fixture.probe->writes.back()[0].pts, Access(48).pts);
+  fixture.Emit(48, 4);
+  ASSERT_EQ(fixture.session->video.enqueued.size(), 2U);
+  EXPECT_EQ(FromCoreMediaTime(CMSampleBufferGetOutputPresentationTimeStamp(
+                fixture.session->video.enqueued[0].get())),
+            PictureStart(50));
+  const auto snapshot = fixture.player->GetSnapshot();
+  ASSERT_TRUE(snapshot.ok());
+  EXPECT_EQ(snapshot->frames.decoded, 2U);
+  EXPECT_EQ(snapshot->frames.dropped, 0U);
+}
+
+TEST(SampleBufferPlayerSoftwareTest, AFrameThatCoversTheSeekTargetIsShown) {
+  SoftwareFixture fixture;
+  fixture.Seek(PictureStart(10) + TimeDelta::FromMilliseconds(15));
+  fixture.Emit(9, 3);
+  ASSERT_EQ(fixture.session->video.enqueued.size(), 2U);
+  EXPECT_EQ(FromCoreMediaTime(CMSampleBufferGetOutputPresentationTimeStamp(
+                fixture.session->video.enqueued[0].get())),
+            PictureStart(10));
+}
+
+TEST(SampleBufferPlayerSoftwareTest, TheStreamEndsWhenTheDecoderHasDrained) {
+  SoftwareFixture fixture;
+  ASSERT_TRUE(fixture.Write(0, 3).ok());
+  ASSERT_TRUE(fixture.player->EndOfStream(fixture.ticket, kVideo).ok());
+  fixture.Run();
+  EXPECT_EQ(fixture.probe->ends, 0);
+  fixture.Grant(30);
+  EXPECT_EQ(fixture.probe->Written(), 3U);
+  EXPECT_EQ(fixture.probe->ends, 0);
+  fixture.Emit(0, 3);
+  fixture.Grant(30);
+  EXPECT_EQ(fixture.probe->ends, 1);
+  fixture.Grant(30);
+  EXPECT_EQ(fixture.probe->ends, 1);
+  fixture.AdvanceTo(PictureStart(3));
+  EXPECT_EQ(
+      fixture.recorder->States(),
+      (std::vector<PlayerState>{PlayerState::kReady, PlayerState::kPresenting,
+                                PlayerState::kStarved}));
+  fixture.probe->End();
+  fixture.Run();
+  EXPECT_EQ(fixture.recorder->States().back(), PlayerState::kEndOfStream);
+  EXPECT_EQ(fixture.recorder->States(kVideo),
+            (std::vector<PlayerState>{PlayerState::kEndOfStream}));
+}
+
+TEST(SampleBufferPlayerSoftwareTest, TheLastFramesPlayOutAfterTheDecoderEnds) {
+  SoftwareFixture fixture;
+  ASSERT_TRUE(fixture.Write(0, 3).ok());
+  ASSERT_TRUE(fixture.player->EndOfStream(fixture.ticket, kVideo).ok());
+  fixture.Grant(30);
+  fixture.Emit(0, 3);
+  fixture.Grant(30);
+  fixture.probe->End();
+  fixture.Run();
+  EXPECT_EQ(fixture.recorder->States().back(), PlayerState::kPresenting);
+  EXPECT_EQ(fixture.session->end_time, PictureStart(3));
+  fixture.session->now = PictureStart(3);
+  FakeSession::Fire(fixture.session->end_wake);
+  fixture.Run();
+  EXPECT_EQ(fixture.recorder->States().back(), PlayerState::kEndOfStream);
+}
+
+TEST(SampleBufferPlayerSoftwareTest, ASlowDecoderStarvesThePlayer) {
+  const SoftwareFixture fixture;
+  ASSERT_TRUE(fixture.Write(0, 4).ok());
+  fixture.Grant(30);
+  fixture.Emit(0, 1);
+  fixture.AdvanceTo(PictureStart(2));
+  EXPECT_EQ(fixture.recorder->States().back(), PlayerState::kStarved);
+  EXPECT_FALSE(fixture.session->running);
+  fixture.Emit(1, 2);
+  EXPECT_EQ(fixture.recorder->States().back(), PlayerState::kPresenting);
+  EXPECT_TRUE(fixture.session->running);
+}
+
+TEST(SampleBufferPlayerSoftwareTest, ACorruptSampleIsCountedAndPlaybackGoesOn) {
+  SoftwareFixture fixture;
+  ASSERT_TRUE(fixture.Write(0, 2).ok());
+  fixture.Grant(30);
+  fixture.probe->Report({.status = absl::DataLossError("corrupt unit"),
+                         .category = PortErrorCategory::kDecode,
+                         .recovery = RecoveryHint::kTransient});
+  fixture.Emit(1, 1);
+  EXPECT_TRUE(fixture.recorder->Errors().empty());
+  EXPECT_EQ(fixture.session->video.enqueued.size(), 1U);
+  const auto snapshot = fixture.player->GetSnapshot();
+  ASSERT_TRUE(snapshot.ok());
+  EXPECT_EQ(snapshot->frames.corrupted, 1U);
+}
+
+TEST(SampleBufferPlayerSoftwareTest, ADecoderFailureIsReportedOnce) {
+  SoftwareFixture fixture;
+  ASSERT_TRUE(fixture.Write(0, 2).ok());
+  fixture.Grant(30);
+  fixture.Emit(0, 1);
+  fixture.probe->Report({.status = absl::InternalError("decoder lost"),
+                         .category = PortErrorCategory::kDecode,
+                         .recovery = RecoveryHint::kRecreate});
+  fixture.probe->Report({.status = absl::InternalError("decoder lost again"),
+                         .category = PortErrorCategory::kDecode,
+                         .recovery = RecoveryHint::kRecreate});
+  fixture.Run();
+  const std::vector<PortError> errors = fixture.recorder->Errors();
+  ASSERT_EQ(errors.size(), 1U);
+  EXPECT_EQ(errors[0].category, PortErrorCategory::kDecode);
+  EXPECT_EQ(errors[0].recovery, RecoveryHint::kRecreate);
+  EXPECT_EQ(errors[0].status.message(), "decoder lost");
+  EXPECT_FALSE(fixture.session->running);
+  fixture.Seek(MediaTime::Zero());
+  fixture.Emit(0, 1);
+  EXPECT_EQ(fixture.recorder->States().back(), PlayerState::kPresenting);
+}
+
+TEST(SampleBufferPlayerSoftwareTest, ARefusedDecoderWriteIsADecodeError) {
+  const SoftwareFixture fixture;
+  fixture.probe->write_status = absl::InvalidArgumentError("too many pixels");
+  ASSERT_TRUE(fixture.Write(0, 2).ok());
+  fixture.Grant(30);
+  const std::vector<PortError> errors = fixture.recorder->Errors();
+  ASSERT_EQ(errors.size(), 1U);
+  EXPECT_EQ(errors[0].category, PortErrorCategory::kDecode);
+  EXPECT_EQ(errors[0].recovery, RecoveryHint::kRecreate);
+}
+
+TEST(SampleBufferPlayerSoftwareTest, APictureWithNoLayoutIsACapabilityError) {
+  const SoftwareFixture fixture;
+  ASSERT_TRUE(fixture.Write(0, 1).ok());
+  fixture.Grant(30);
+  fixture.probe->Emit(0, 0, PixelFormat::kOpaque);
+  fixture.Run();
+  const std::vector<PortError> errors = fixture.recorder->Errors();
+  ASSERT_EQ(errors.size(), 1U);
+  EXPECT_EQ(errors[0].category, PortErrorCategory::kCapability);
+  EXPECT_EQ(errors[0].recovery, RecoveryHint::kFatal);
+  EXPECT_TRUE(fixture.session->video.enqueued.empty());
+}
+
+absl::StatusCode WriteOne(const SoftwareFixture& fixture,
+                          const EncodedSample& sample) {
+  return fixture.player
+      ->WriteSamples(fixture.ticket, kVideo,
+                     std::span<const EncodedSample>(&sample, 1))
+      .code();
+}
+
+TEST(SampleBufferPlayerSoftwareTest, WritesAreCheckedBeforeTheDecoderSeesThem) {
+  const SoftwareFixture fixture;
+  fixture.Grant(30);
+  EncodedSample other = Access(0);
+  other.track_id = kAudio;
+  EXPECT_EQ(WriteOne(fixture, other), absl::StatusCode::kInvalidArgument);
+  EncodedSample encrypted = Access(0);
+  encrypted.encryption = EncryptionInfo{};
+  EXPECT_EQ(WriteOne(fixture, encrypted), absl::StatusCode::kUnimplemented);
+  EncodedSample empty = Access(0);
+  empty.data = SharedBytes();
+  EXPECT_EQ(WriteOne(fixture, empty), absl::StatusCode::kInvalidArgument);
+  EncodedSample untimed = Access(0);
+  untimed.pts = Timestamp{};
+  EXPECT_EQ(WriteOne(fixture, untimed), absl::StatusCode::kInvalidArgument);
+  fixture.Run();
+  EXPECT_TRUE(fixture.probe->writes.empty());
+}
+
+TEST(SampleBufferPlayerSoftwareTest, OnlyAChangeOfTheSameCodecIsAccepted) {
+  const SoftwareFixture fixture;
+  fixture.Grant(30);
+  StreamInfo hevc = SoftwareStream();
+  hevc.codec = CodecId::kHevc;
+  EncodedSample recoded = Access(0);
+  recoded.config_change = std::make_shared<StreamInfo>(hevc);
+  EXPECT_EQ(WriteOne(fixture, recoded), absl::StatusCode::kUnimplemented);
+  fixture.Run();
+  EXPECT_TRUE(fixture.probe->writes.empty());
+  EncodedSample resized = Access(0);
+  resized.config_change = std::make_shared<StreamInfo>(SoftwareStream());
+  EXPECT_EQ(WriteOne(fixture, resized), absl::StatusCode::kOk);
+  fixture.Run();
+  ASSERT_EQ(fixture.probe->Written(), 1U);
+  EXPECT_EQ(fixture.probe->writes[0][0].config_change, resized.config_change);
+}
+
+TEST(SampleBufferPlayerSoftwareTest, ALostRendererIsFedThePicturesStillAhead) {
+  const SoftwareFixture fixture;
+  ASSERT_TRUE(fixture.Write(0, 5).ok());
+  fixture.Grant(30);
+  fixture.Emit(0, 5);
+  ASSERT_EQ(fixture.session->video.enqueued.size(), 5U);
+  fixture.AdvanceTo(PictureStart(2) + TimeDelta::FromMilliseconds(1));
+  fixture.session->video.requires_flush = true;
+  fixture.session->video.can_resume = false;
+  fixture.session->video.status = absl::InternalError("interrupted");
+  fixture.runner->FireDelayed();
+  EXPECT_EQ(fixture.session->video.flushes, 0);
+  fixture.session->video.can_resume = true;
+  ASSERT_TRUE(fixture.session->resumption_wake);
+  fixture.session->resumption_wake();
+  fixture.Run();
+  EXPECT_EQ(fixture.session->video.flushes, 1);
+  ASSERT_EQ(fixture.session->video.enqueued.size(), 3U);
+  EXPECT_EQ(FromCoreMediaTime(CMSampleBufferGetOutputPresentationTimeStamp(
+                fixture.session->video.enqueued[0].get())),
+            PictureStart(2));
+  EXPECT_TRUE(fixture.recorder->Errors().empty());
+  EXPECT_EQ(fixture.probe->flushes, 0);
+}
+
+TEST(SampleBufferPlayerSoftwareTest, StoppingThePlayerStopsTheDecoder) {
+  SoftwareFixture fixture;
+  ASSERT_TRUE(fixture.Write(0, 2).ok());
+  ASSERT_TRUE(fixture.player->Stop().ok());
+  EXPECT_EQ(fixture.probe->stops, 1);
+  fixture.probe->Grant(30);
+  fixture.probe->Emit(0);
+  fixture.Run();
+  EXPECT_TRUE(fixture.probe->writes.empty());
+  EXPECT_TRUE(fixture.session->video.enqueued.empty());
+}
+
+class EchoDecoder final : public Decoder {
+ public:
+  EchoDecoder(SeekTicket ticket, std::shared_ptr<DecoderCallbacks> callbacks)
+      : ticket_(ticket), callbacks_(std::move(callbacks)) {
+    Ask();
+  }
+
+  absl::Status WriteSamples(SeekTicket ticket,
+                            std::span<const EncodedSample> samples) override {
+    for (const EncodedSample& sample : samples) {
+      static_cast<void>(callbacks_->OnDecoded(
+          {.ticket = ticket, .detail = Picture(StartOf(sample))}));
+    }
+    Ask();
+    return absl::OkStatus();
+  }
+  absl::Status EndOfStream(SeekTicket ticket) override {
+    return callbacks_->OnDecoded(
+        {.ticket = ticket,
+         .detail = StateChanged{.state = PlayerState::kEndOfStream,
+                                .track_id = kVideo}});
+  }
+  absl::Status Flush(SeekTicket ticket) override {
+    ticket_ = ticket;
+    Ask();
+    return absl::OkStatus();
+  }
+  absl::Status Stop() override { return absl::OkStatus(); }
+
+ private:
+  void Ask() {
+    static_cast<void>(callbacks_->OnDecoded(
+        {.ticket = ticket_,
+         .detail = NeedsData{.track_id = kVideo, .max_samples = 4}}));
+  }
+
+  SeekTicket ticket_;
+  std::shared_ptr<DecoderCallbacks> callbacks_;
+};
+
+TEST(SampleBufferPlayerSoftwareTest, PlaysPicturesToTheEndThroughTheRenderer) {
+  Clip clip;
+  clip.info = SoftwareStream();
+  for (size_t index = 0; index < 75; ++index) {
+    clip.samples.push_back(Access(index));
+  }
+  RendererPlayback playback;
+  ASSERT_NO_FATAL_FAILURE(playback.Create(
+      clip, 4.0,
+      [](const StreamConfig&, SeekTicket ticket,
+         std::shared_ptr<DecoderCallbacks> callbacks)
+          -> absl::StatusOr<std::unique_ptr<Decoder>> {
+        return std::unique_ptr<Decoder>(
+            std::make_unique<EchoDecoder>(ticket, std::move(callbacks)));
+      }));
+  LiveFeeder feeder(*playback.runner, *playback.player, clip,
+                    playback.receiver);
+  EXPECT_TRUE(
+      WaitFor(feeder, *playback.receiver, 1, PlayerState::kEndOfStream));
+  ExpectNoPortError(*playback.receiver);
+  playback.runner->RunAndWait(
+      [&] { ExpectPlayedThrough(*playback.player, clip); });
+}
 
 }
 }

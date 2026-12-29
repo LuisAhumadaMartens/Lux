@@ -33,6 +33,7 @@
 #include "umbra/base/task_runner.h"
 #include "umbra/pipeline/open_rejection.h"
 #include "umbra/pipeline/sample_source.h"
+#include "umbra/pipeline/stream_configuration.h"
 #include "umbra/player/tracks.h"
 #include "umbra/source/buffered_reader.h"
 #include "umbra/source/data_source.h"
@@ -319,6 +320,19 @@ class FallbackSource final : public SampleSource {
       Grant(track_id, track);
     }
 
+    void SetMediaLoading(bool enabled) {
+      if (media_loading_ == enabled) {
+        return;
+      }
+      media_loading_ = enabled;
+      if (enabled) {
+        const auto keep_alive = shared_from_this();
+        for (auto& [track_id, track] : tracks_) {
+          Grant(track_id, track);
+        }
+      }
+    }
+
     void OnSamples(penumbra::SeekTicket ticket, uint32_t track_id,
                    std::vector<penumbra::EncodedSample> samples) {
       const auto found = tracks_.find(track_id);
@@ -438,8 +452,7 @@ class FallbackSource final : public SampleSource {
              .label = {},
              .language = std::move(language),
              .selected = true,
-             .height = format->display_height > 0 ? format->display_height
-                                                  : format->coded_height,
+             .height = VideoTrackHeight(*format),
              .bitrate_bps = 0,
              .codec = stream.codec_string});
       } else {
@@ -462,8 +475,8 @@ class FallbackSource final : public SampleSource {
     }
 
     void Grant(uint32_t track_id, Track& track) {
-      if (demuxer_ == nullptr || track.granted || track.ended ||
-          track.wanted == 0) {
+      if (closed_ || !media_loading_ || demuxer_ == nullptr || track.granted ||
+          track.ended || track.wanted == 0) {
         return;
       }
       track.granted = true;
@@ -525,6 +538,7 @@ class FallbackSource final : public SampleSource {
     bool delivered_ = false;
     bool duration_announced_ = false;
     bool closed_ = false;
+    bool media_loading_ = true;
   };
 
  public:
@@ -546,6 +560,9 @@ class FallbackSource final : public SampleSource {
   void RequestSamples(penumbra::SeekTicket ticket, uint32_t track_id,
                       size_t max_samples) override {
     impl_->RequestSamples(ticket, track_id, max_samples);
+  }
+  void SetMediaLoading(bool enabled) override {
+    impl_->SetMediaLoading(enabled);
   }
   [[nodiscard]] SeekPoint ResolveSeek(penumbra::MediaTime position,
                                       SeekMode mode,
