@@ -67,6 +67,13 @@ creates a synchroniser of its own for video-only playback. `DisplayLayer` return
 A failed renderer maps to `DataLoss` for a decode failure, `Unavailable` when the media services were reset or the
 session was interrupted, and `Internal` otherwise.
 
+The display layer turns with the [rotation](port-contract.md#video-rotation) of each submitted picture. The
+feed tracks the rotation in presentation order, and the synchroniser wakes the player at the next rotation
+change. A seek clears the pending changes, and decoder recovery restores the rotation from the re-fed
+samples. The feed skips decode-only preroll when scheduling rotation. For a quarter turn the layer exchanges its
+bounds dimensions around the centre of the host, so aspect fitting and letterboxing follow the upright
+shape. Host resizing keeps the layer centred and the video below the controls.
+
 `SampleBufferVideoFeed` sits between the pipeline and any `SampleBufferVideoRenderer`, so its rules are tested
 against a fake renderer without a decoder:
 

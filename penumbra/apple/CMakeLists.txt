@@ -78,7 +78,8 @@ target_include_directories(penumbra_apple_video PUBLIC
 target_link_libraries(penumbra_apple_video
   PUBLIC penumbra::interface penumbra::apple_core_media absl::status
   PRIVATE absl::strings "-framework Foundation" "-framework AVFoundation"
-  "-framework CoreFoundation" "-framework CoreMedia" "-framework QuartzCore")
+  "-framework CoreFoundation" "-framework CoreMedia" "-framework QuartzCore"
+  "-framework CoreGraphics")
 if(CMAKE_SYSTEM_NAME MATCHES "^(iOS|tvOS)$")
   target_link_libraries(penumbra_apple_video PRIVATE "-framework UIKit")
 endif()
