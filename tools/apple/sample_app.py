@@ -10,6 +10,8 @@ for directory in (ROOT / "tools/conformance", ROOT / "tools/settings"):
     if str(directory) not in sys.path:
         sys.path.insert(0, str(directory))
 
+import tv_icons
+
 APP = pathlib.Path("antumbra/apps/apple-sample")
 CONSUMER_PATH = "../../../build/apple/swiftpm-consumer"
 PRODUCTS = frozenset({"LuxConsumer", "LuxPlayerUI"})
@@ -113,6 +115,7 @@ def prepare(root=ROOT, output=None):
     icons = root / "antumbra/generated/apple"
     shutil.copytree(icons / "LuxIcons.xcassets", output / "LuxIcons.xcassets")
     shutil.copy2(icons / "icon_tokens.json", output)
+    tv_icons.generate(output / "TVIcons.xcassets", root)
     shutil.copytree(root / "test/fixtures/apple_sample", output / "Fixtures",
                     ignore=shutil.ignore_patterns("*.sh"))
     return output

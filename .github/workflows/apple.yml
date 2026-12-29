@@ -13,6 +13,7 @@ on:
       - antumbra/generated/apple/**
       - antumbra/generated/*.swift
       - brand/AppIcon.icon/**
+      - brand/lux-mark.svg
       - cmake/**
       - design/icons/icons.json
       - docs/architecture/apple-packaging.md
@@ -367,6 +368,14 @@ jobs:
             fi
             if [[ "$(plutil -extract "$icon_key.CFBundlePrimaryIcon.CFBundleIconName" raw -o - Debug-iphonesimulator/LuxSample.app/Info.plist)" != AppIcon ]]; then
               echo "::error::The Lux sample is missing its primary app icon for $DEVICE."
+              exit 1
+            fi
+          elif [[ "$DEVICE" == "Apple TV" ]]; then
+            plist=Debug-appletvsimulator/LuxSample.app/Info.plist
+            if [[ "$(plutil -extract CFBundleIcons.CFBundlePrimaryIcon raw -o - "$plist")" != "App Icon" ||
+                  "$(plutil -extract TVTopShelfImage.TVTopShelfPrimaryImage raw -o - "$plist")" != top-shelf-image ||
+                  "$(plutil -extract TVTopShelfImage.TVTopShelfPrimaryImageWide raw -o - "$plist")" != top-shelf-image-wide ]]; then
+              echo "::error::The Lux sample is missing its app icon or top shelf image for $DEVICE."
               exit 1
             fi
           fi
