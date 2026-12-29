@@ -63,6 +63,10 @@ that the output selection falls back to WebCodecs or treats the track as one no 
 software. When the answer was `supported: false` and a WebCodecs AV1 decoder fails before it has decoded anything, the
 fault is reported as unsupported rather than as corrupt media, so playback ends with `LUX-4001`.
 
+The Safari conformance test follows the same answer for the stamped AV1 clip. Where `decodingInfo` reports it
+unsupported, the test requires `LUX-4001`, logs that it took this branch and records the clip as unsupported. Everywhere
+else the clip must play to the end.
+
 `QueryDecoding` and player creation are synchronous, so the SDK asks as soon as it is imported, and `loadWasm` waits for
 the answer before it resolves. It waits one second at most: a browser that never answers does not hold back playback. A
 page that instantiates the module itself can start a load before the answer arrives, and that load uses the unchecked
