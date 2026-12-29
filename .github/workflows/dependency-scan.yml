@@ -1,72 +1,6 @@
 name: Dependency security scan
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, labeled]
-    paths:
-      - tools/design/package.json
-      - tools/design/package-lock.json
-      - tools/web/types/package.json
-      - tools/web/types/package-lock.json
-      - tools/site/package.json
-      - tools/site/pnpm-lock.yaml
-      - tools/site/pnpm-workspace.yaml
-      - tools/ci/requirements.txt
-      - tools/ci/dependency_scan.py
-      - tools/ci/dependency_native_scan.py
-      - tools/ci/dependency_coverage_gaps.json
-      - tools/ci/dependency_exemptions.json
-      - tools/ci/dependency_native_exemptions.json
-      - tools/ci/dependency_inventory.py
-      - tools/ci/dependency_tools.json
-      - tools/ci/dependency_vcpkg_plan.py
-      - tools/ci/dependency_scan_matrix.py
-      - tools/ci/dependency_lock_licenses.py
-      - tools/ci/dependency_sbom.py
-      - tools/ci/dependency_ghsa_matches.py
-      - tools/ci/test_dependency*.py
-      - tools/ci/llvm-major
-      - tools/ci/msvc_env.py
-      - tools/apple/swiftpm-consumer/**
-      - vcpkg.json
-      - cmake/ports/**
-      - cmake/triplets/**
-      - cmake/emsdk-version.txt
-      - CMakePresets.json
-      - .github/workflows/dependency-scan.yml
-  push:
-    branches: [main]
-    paths:
-      - tools/design/package.json
-      - tools/design/package-lock.json
-      - tools/web/types/package.json
-      - tools/web/types/package-lock.json
-      - tools/site/package.json
-      - tools/site/pnpm-lock.yaml
-      - tools/site/pnpm-workspace.yaml
-      - tools/ci/requirements.txt
-      - tools/ci/dependency_scan.py
-      - tools/ci/dependency_native_scan.py
-      - tools/ci/dependency_coverage_gaps.json
-      - tools/ci/dependency_exemptions.json
-      - tools/ci/dependency_native_exemptions.json
-      - tools/ci/dependency_inventory.py
-      - tools/ci/dependency_tools.json
-      - tools/ci/dependency_vcpkg_plan.py
-      - tools/ci/dependency_scan_matrix.py
-      - tools/ci/dependency_lock_licenses.py
-      - tools/ci/dependency_sbom.py
-      - tools/ci/dependency_ghsa_matches.py
-      - tools/ci/test_dependency*.py
-      - tools/ci/llvm-major
-      - tools/ci/msvc_env.py
-      - tools/apple/swiftpm-consumer/**
-      - vcpkg.json
-      - cmake/ports/**
-      - cmake/triplets/**
-      - cmake/emsdk-version.txt
-      - CMakePresets.json
-      - .github/workflows/dependency-scan.yml
   schedule:
     - cron: "31 5 * * *"
     - cron: "31 6 * * 1"
@@ -76,12 +10,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: dependency-scan-${{ github.event.pull_request.number && (github.event.action != 'labeled' || github.event.label.name == 'full-ci') && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && 'main' || format('run-{0}', github.run_id) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: dependency-scan-${{ github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   lockfiles:
-    if: github.event_name != 'pull_request' || ((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && contains(github.event.pull_request.labels.*.name, 'full-ci'))
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
@@ -160,7 +93,6 @@ jobs:
           if-no-files-found: warn
 
   coverage:
-    if: github.event_name != 'pull_request' || ((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && contains(github.event.pull_request.labels.*.name, 'full-ci'))
     runs-on: macos-26
     timeout-minutes: 15
     steps:
@@ -206,7 +138,6 @@ jobs:
           if-no-files-found: warn
 
   native:
-    if: github.event_name != 'pull_request' || ((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && contains(github.event.pull_request.labels.*.name, 'full-ci'))
     runs-on: macos-26
     timeout-minutes: 180
     env:
@@ -284,7 +215,6 @@ jobs:
           if-no-files-found: warn
 
   scan-matrix:
-    if: github.event_name != 'pull_request' || ((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && contains(github.event.pull_request.labels.*.name, 'full-ci'))
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
@@ -309,7 +239,6 @@ jobs:
   cross-triplet:
     name: Dependency scan ${{ matrix.id }}
     needs: scan-matrix
-    if: github.event_name != 'pull_request' || ((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && contains(github.event.pull_request.labels.*.name, 'full-ci'))
     strategy:
       fail-fast: false
       max-parallel: 3
@@ -467,7 +396,6 @@ jobs:
   windows-dependencies:
     name: Dependency scan ${{ matrix.id }}
     needs: scan-matrix
-    if: github.event_name != 'pull_request' || ((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && contains(github.event.pull_request.labels.*.name, 'full-ci'))
     runs-on: windows-2025-vs2026
     timeout-minutes: 180
     strategy:
@@ -589,7 +517,7 @@ jobs:
 
   project-sbom:
     needs: [lockfiles, coverage, native, cross-triplet, windows-dependencies]
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || ((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && contains(github.event.pull_request.labels.*.name, 'full-ci'))) }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:

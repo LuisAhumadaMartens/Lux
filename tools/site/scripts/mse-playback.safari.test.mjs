@@ -9,9 +9,14 @@ import { fileURLToPath } from "node:url";
 
 import { evidence, trustedText, writeJsonEvidence, writePngEvidence } from "./browser-evidence.mjs";
 import {
-  assertMsePlayback, h264Clips, hlsFmp4Source, loadFixture, mediaSourceSupports, observeMsePlayback, progressiveSource,
+  assertMsePlayback, assertOutputLog, h264Clips, hlsFmp4Source, loadFixture, mediaSourceSupports, observeMsePlayback, progressiveSource,
   readPlaybackProfile,
 } from "./mse-conformance.mjs";
+import {
+  assertStampedPlayback, observeStampedPlayback, probeStampedPlayback, readStampedPlayback,
+  stampedClips, stampedPlaybackFinished,
+} from "./stamped-playback.mjs";
+import { stampedWebCodecsClips, unsupportedWebCodecs } from "./stamped-webcodecs.mjs";
 import { ReplaceableSession, WebDriverPage, WebDriverSession, launchWebDriver, pageErrorScript } from "./webdriver.mjs";
 
 const repositoryRoot = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
@@ -21,16 +26,26 @@ const resultOutput = process.env.LUX_MSE_RESULT_DIR;
 const pageSourceLimit = 64 * 1024;
 const failureDrill = process.env.LUX_MSE_FAILURE_DRILL === "1";
 const external = process.env.LUX_SAFARIDRIVER_URL;
-const skip = process.env.LUX_TEST_SAFARI !== "1" && "needs Safari automation; set LUX_TEST_SAFARI=1";
+const releaseBrowser = process.env.LUX_RELEASE_BROWSER;
+const releaseBrowsers = new Map([
+  ["chrome-previous", "chrome"],
+  ["firefox-previous", "firefox"],
+  ["firefox-esr", "firefox"],
+]);
+const skip = releaseBrowser === undefined && process.env.LUX_TEST_SAFARI !== "1" && "needs Safari automation; set LUX_TEST_SAFARI=1";
 const simulator = process.env.LUX_SAFARI_SIMULATOR;
 const simulatorUdid = process.env.LUX_SAFARI_SIMULATOR_UDID;
 const simulatorBrowsers = new Map([
   ["iPhone", "safari-iphone-simulator"],
   ["iPad", "safari-ipad-simulator"],
 ]);
-const browser = simulator === undefined ? "safari" : simulatorBrowsers.get(simulator);
+const safariBrowser = simulator === undefined ? "safari" : simulatorBrowsers.get(simulator);
+const browser = releaseBrowser ?? safariBrowser;
 const platform = simulator ? "ios-simulator" : process.platform;
 const playButton = ["lux-player", "[data-control=play_pause]"];
+const fullscreenButton = ["lux-player", "[data-control=fullscreen]"];
+const fullscreenCaption = "Fullscreen caption";
+const fullscreenModes = ["inline", "element", "native-video", "pseudo"];
 const startAttempts = 3;
 const levelsSource = "/levels/manifest.mpd";
 
@@ -45,6 +60,7 @@ const types = new Map([
   [".m4s", "video/iso.segment"],
   [".mpd", "application/dash+xml"],
   [".ts", "video/mp2t"],
+  [".webm", "video/webm"],
   [".mkv", "video/x-matroska"],
   [".aac", "audio/aac"],
   [".mp3", "audio/mpeg"],
@@ -55,6 +71,8 @@ const routes = [
   ["/web/", resolve(repositoryRoot, "web")],
   ["/engine/single/", bindingsDirectory],
   ["/mse/", resolve(repositoryRoot, "test/fixtures/web/mse_conformance")],
+  ["/progressive/", resolve(repositoryRoot, "test/fixtures/web/progressive")],
+  ["/stamped.mp4", resolve(repositoryRoot, "test/fixtures/web/stamped/stamped_av1.mp4")],
   ["/levels/", resolve(repositoryRoot, "test/fixtures/web/dash_levels")],
   [progressiveSource, resolve(repositoryRoot, "test/umbra/demux/fixtures/progressive_faststart.mp4")],
   ["/tokens.css", resolve(repositoryRoot, "antumbra/generated/design-tokens.css")],
@@ -65,7 +83,9 @@ const pageHtml = `<!doctype html><html lang="en"><head><meta name="viewport" con
 }</script></head><body><lux-player controls></lux-player></body></html>`;
 
 const results = new Map();
-const reportedClips = h264Clips.filter(({ reported = true }) => reported);
+const stampedResults = new Map();
+const mseResultClips = h264Clips.filter(({ reported = true }) => reported);
+const reportedStampedClips = releaseBrowser ? stampedWebCodecsClips : stampedClips;
 const playbackProfileSchema = evidence.record({
   source: evidence.constant(hlsFmp4Source),
   firstFrameMs: evidence.number,
@@ -74,26 +94,31 @@ const playbackProfileSchema = evidence.record({
 });
 const resultFields = {
   schema: evidence.constant(1),
-  browser: evidence.oneOf(["safari", ...simulatorBrowsers.values()]),
+  browser: evidence.oneOf(["safari", ...simulatorBrowsers.values(), ...releaseBrowsers.keys()]),
   version: evidence.version,
   platform: evidence.oneOf(["darwin", "linux", "win32", "ios-simulator"]),
   commit: evidence.hexadecimal,
   runId: evidence.digits,
   runAttempt: evidence.digits,
   fixtures: evidence.list(evidence.record({
-    source: evidence.oneOf(reportedClips.map(({ source }) => source)),
-    format: evidence.oneOf(reportedClips.map(({ format }) => format)),
+    source: evidence.oneOf([...mseResultClips, ...reportedStampedClips].map(({ source }) => source)),
+    format: evidence.oneOf([...mseResultClips, ...reportedStampedClips].map(({ format }) => format)),
     status: evidence.oneOf(["passed", "failed", "unsupported", "not-run"]),
+    outputPath: evidence.oneOf(["mse", "webcodecs"]),
+    unsupportedCodecs: evidence.list(evidence.oneOf(reportedStampedClips.flatMap(({ video, audio }) => [video, audio].filter(Boolean)))),
   })),
 };
 const failureSchema = evidence.record({
-  source: evidence.oneOf([...h264Clips.map(({ source }) => source), levelsSource]),
+  source: evidence.oneOf([...h264Clips, ...reportedStampedClips].map(({ source }) => source).concat(levelsSource)),
   errorCount: evidence.number,
   playerErrorReported: evidence.boolean,
   videoErrorReported: evidence.boolean,
   readyState: evidence.number,
   eventCount: evidence.number,
   pageSourceLength: evidence.number,
+  outputPath: evidence.oneOf(["mse", "webcodecs"]),
+  currentTime: evidence.number,
+  videoHeight: evidence.number,
 });
 let server;
 let origin;
@@ -113,8 +138,11 @@ function freePort() {
 
 async function startDriver() {
   const port = await freePort();
+  const driverProgram = releaseBrowser ? process.env.LUX_RELEASE_DRIVER : "safaridriver";
+  const args = releaseBrowser === "chrome-previous" ? [`--port=${port}`]
+    : [releaseBrowser ? "--port" : "-p", String(port)];
   return {
-    driver: spawn("safaridriver", ["-p", String(port)], { stdio: ["ignore", "inherit", "inherit"] }),
+    driver: spawn(driverProgram, args, { stdio: ["ignore", "inherit", "inherit"] }),
     endpoint: `http://127.0.0.1:${port}`,
   };
 }
@@ -125,18 +153,30 @@ function reportRetry(step) {
 
 async function openSession() {
   let driver;
-  let endpoint = external;
-  if (!external) {
+  let endpoint = releaseBrowser ? undefined : external;
+  if (!endpoint) {
     ({ driver, endpoint } = await launchWebDriver(startDriver, { attempts: startAttempts, onRetry: reportRetry("driver start") }));
   }
   let session;
   try {
+    const binary = process.env.LUX_RELEASE_BINARY;
+    const browserName = releaseBrowser ? releaseBrowsers.get(releaseBrowser) : "safari";
+    const expected = process.env.LUX_RELEASE_VERSION;
     session = await WebDriverSession.create(endpoint, {
-      browserName: "safari",
+      browserName,
+      ...(browserName === "chrome" && {
+        "goog:chromeOptions": { binary, args: ["--headless", "--disable-background-networking"] },
+      }),
+      ...(browserName === "firefox" && {
+        "moz:firefoxOptions": { binary, args: ["-headless"] },
+      }),
       timeouts: { script: 60000 },
       ...(simulator && { platformName: "iOS", "safari:useSimulator": true, "safari:deviceType": simulator }),
       ...(simulatorUdid && { "safari:deviceUDID": simulatorUdid }),
     }, { attempts: startAttempts, onRetry: reportRetry("session") });
+    if (releaseBrowser) {
+      assert.equal(session.browserVersion?.replace(/esr$/, ""), expected.replace(/esr$/, ""));
+    }
     if (!simulator) {
       await session.setWindowRect({ x: 0, y: 0, width: 900, height: 700 });
     }
@@ -207,6 +247,12 @@ before(async () => {
   if (skip) {
     return;
   }
+  if (releaseBrowser) {
+    assert.ok(releaseBrowsers.has(releaseBrowser), "Unknown release browser");
+    assert.ok(process.env.LUX_RELEASE_DRIVER && process.env.LUX_RELEASE_BINARY && process.env.LUX_RELEASE_VERSION,
+      "Set the release driver, binary and expected version");
+    assert.ok(!simulator, "Release browser runs cannot use a Safari simulator");
+  }
   assert.ok(browser, "LUX_SAFARI_SIMULATOR must be iPhone or iPad");
   assert.ok(simulator || !simulatorUdid, "LUX_SAFARI_SIMULATOR_UDID requires LUX_SAFARI_SIMULATOR");
   assert.ok(!failureDrill || traceOutput, "The MSE failure drill requires a trace directory");
@@ -241,7 +287,12 @@ after(async () => {
     commit: process.env.GITHUB_SHA ?? null,
     runId: process.env.GITHUB_RUN_ID ?? null,
     runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
-    fixtures: reportedClips.map(({ source, format }) => ({ source, format, status: results.get(source) ?? "not-run" })),
+    fixtures: [
+      ...mseResultClips.map(({ source, format }) => ({ source, format, status: results.get(source) ?? "not-run" })),
+      ...reportedStampedClips.map(({ source, format }) => ({
+        source, format, ...(stampedResults.get(source) ?? { status: "not-run", unsupportedCodecs: [] }),
+      })),
+    ],
     ...(playbackProfile && { playbackProfile }),
   };
   if (resultOutput) {
@@ -268,11 +319,14 @@ async function keepFailureEvidence(page, source) {
       playerError: fixture?.player?.error?.message ?? null,
       videoError: video?.error?.message ?? null,
       readyState: video?.readyState ?? null,
+      currentTime: video?.currentTime ?? null,
+      videoHeight: video?.videoHeight ?? null,
       events: fixture?.playbackEvents ?? null,
+      outputPath: fixture?.player?.committedOutput ?? null,
     };
   }).catch((error) => String(error));
   const observed = typeof state === "object" && state !== null ? state : {};
-  console.log(`safari failure details for ${trustedText(basename(source), 128)}`);
+  console.log(`${browser} failure details for ${trustedText(basename(source), 128)}`);
   console.log(trustedText(JSON.stringify({ errors, state }) ?? "", pageSourceLimit));
   console.log(trustedText(pageSource, pageSourceLimit));
   await writeJsonEvidence(traceOutput, stem, {
@@ -283,21 +337,26 @@ async function keepFailureEvidence(page, source) {
     readyState: observed.readyState,
     eventCount: Array.isArray(observed.events) ? observed.events.length : null,
     pageSourceLength: pageSource.length,
+    outputPath: observed.outputPath,
+    currentTime: observed.currentTime,
+    videoHeight: observed.videoHeight,
   }, failureSchema);
 }
 
-for (const clip of h264Clips) {
-  test(`safari plays ${clip.format} through MSE from a trusted click`, { skip }, async (context) => {
+for (const clip of releaseBrowser ? mseResultClips : h264Clips) {
+  test(`${browser} plays ${clip.format} through MSE from a trusted click`, { skip }, async (context) => {
     results.set(clip.source, "failed");
     await browserSession.run(async (session) => {
       const page = new WebDriverPage(session);
-      await page.goto(`${origin}/`);
-      if (!(await mediaSourceSupports(page, clip))) {
-        results.set(clip.source, "unsupported");
-        context.skip(`MediaSource does not support ${clip.mseType}`);
-        return;
-      }
       try {
+        await page.goto(`${origin}/`);
+        if (!(await mediaSourceSupports(page, clip))) {
+          const message = `MediaSource does not support ${clip.mseType}`;
+          assert.equal(releaseBrowser, undefined, `${browser} ${browserVersion}: ${message}`);
+          results.set(clip.source, "unsupported");
+          context.skip(message);
+          return;
+        }
         const measurePlayback = Boolean(simulator) && clip.source === hlsFmp4Source;
         const wasm = await loadFixture(page, {}, clip.source, 640, "single", { measurePlayback });
         assert.deepEqual(wasm, { isolated: false, selectedThreaded: false, sharedHeap: false });
@@ -319,7 +378,100 @@ for (const clip of h264Clips) {
   });
 }
 
-test("safari keeps playing DASH through a seek that changes the H.264 level", { skip }, async () => {
+if (releaseBrowser) {
+  for (const clip of stampedWebCodecsClips) {
+    test(`${browser} plays stamped ${clip.format} through WebCodecs`, async (context) => {
+      const result = { status: "failed", unsupportedCodecs: [] };
+      stampedResults.set(clip.source, result);
+      await browserSession.run(async (session) => {
+        const page = new WebDriverPage(session);
+        try {
+          await page.goto(`${origin}/`);
+          const unsupportedCodecs = await unsupportedWebCodecs(page, clip);
+          if (unsupportedCodecs.length) {
+            Object.assign(result, { status: "unsupported", unsupportedCodecs });
+            context.skip(`${browser} ${browserVersion} cannot decode ${unsupportedCodecs.join(", ")} through WebCodecs`);
+            return;
+          }
+          await loadFixture(page, { "engine.output_path": "webcodecs" }, clip.source, 640, "single");
+          await page.evaluate(() => {
+            const fixture = globalThis.fixture;
+            fixture.presented = [];
+            fixture.element.canvasElement.setAttribute("data-lux-frames", "");
+            fixture.element.canvasElement.addEventListener("luxframedrawn", ({ detail }) => {
+              fixture.presented.push(detail.frame.timestamp);
+            });
+          });
+          await page.waitForFunction(() => {
+            const { element, player } = globalThis.fixture;
+            const play = element.shadowRoot.querySelector("[data-control=play_pause]");
+            if (player.error) throw new Error(player.error.message);
+            return play && !play.disabled;
+          });
+          await page.clickCentre(playButton);
+          const ended = await page.waitForFunction(() => {
+            const { player, errors, presented } = globalThis.fixture;
+            if (player.error || errors.length) throw new Error(player.error?.message ?? errors.join(", "));
+            return player.ended && { frameCount: presented.length, lastTimestamp: presented.at(-1) };
+          }, undefined, { timeout: 15000 });
+          assert.ok(ended.frameCount > 1 && ended.lastTimestamp >= 1800000, JSON.stringify(ended));
+          await assertOutputLog(page, context, "webcodecs", "preferred");
+          assert.deepEqual(await page.pageErrors(), []);
+          result.status = "passed";
+        } catch (error) {
+          await keepFailureEvidence(page, clip.source).catch((evidenceError) => console.error(evidenceError));
+          throw error;
+        }
+      });
+    });
+  }
+}
+
+for (const clip of stampedClips) {
+  test(`safari plays stamped ${clip.format} to the end with automatic output`, { skip: skip || Boolean(releaseBrowser) }, async (context) => {
+    const result = { status: "failed", outputPath: null, unsupportedCodecs: [] };
+    stampedResults.set(clip.source, result);
+    await browserSession.run(async (session) => {
+      const page = new WebDriverPage(session);
+      try {
+        await page.goto(`${origin}/`);
+        const support = await page.evaluate(probeStampedPlayback, clip);
+        if (support.supportedPaths.length === 0) {
+          assert.ok(support.unsupportedCodecs.length > 0, JSON.stringify(support));
+          Object.assign(result, { status: "unsupported", unsupportedCodecs: support.unsupportedCodecs });
+          context.skip(`${browser} ${browserVersion} cannot play ${clip.format}: ${support.unsupportedCodecs.join(", ")}`);
+          return;
+        }
+        await loadFixture(page, {}, clip.source, 640, "single");
+        await page.evaluate(observeStampedPlayback);
+        await page.waitForFunction(() => {
+          const { element, player, errors } = globalThis.fixture;
+          const video = element.videoElement;
+          const button = element.shadowRoot.querySelector("[data-control=play_pause]");
+          return player.error !== null || video.error !== null || errors.length > 0 ||
+            (button && !button.disabled && player.committedOutput !== null);
+        });
+        const initial = await page.evaluate(readStampedPlayback);
+        assert.deepEqual([initial.error, initial.errors], [null, []], JSON.stringify(initial));
+        await (simulator ? page.pressEnter(playButton) : page.clickCentre(playButton));
+        await page.waitForFunction(stampedPlaybackFinished, undefined, { timeout: 30000 });
+        const playback = await page.evaluate(readStampedPlayback);
+        result.outputPath = playback.outputPath;
+        assertStampedPlayback(playback, support);
+        assert.deepEqual(await page.pageErrors(), []);
+        result.status = "passed";
+        context.diagnostic(`${browser} ${browserVersion} ${clip.format}: ${result.outputPath}`);
+      } catch (error) {
+        const state = await page.evaluate(readStampedPlayback).catch(() => null);
+        result.outputPath = state?.outputPath ?? null;
+        await keepFailureEvidence(page, clip.source).catch((evidenceError) => console.error(evidenceError));
+        throw error;
+      }
+    });
+  });
+}
+
+test("safari keeps playing DASH through a seek that changes the H.264 level", { skip: skip || Boolean(releaseBrowser) }, async () => {
   await browserSession.run(async (session) => {
     const page = new WebDriverPage(session);
     await page.goto(`${origin}/`);
@@ -365,3 +517,219 @@ test("safari keeps playing DASH through a seek that changes the H.264 level", { 
     }
   });
 });
+
+function fullscreenState(caption) {
+  const { element, fullscreenClicks = [], fullscreenErrors = [] } = globalThis.fixture;
+  const video = element.videoElement;
+  const root = element.shadowRoot.querySelector(".root");
+  const frame = element.shadowRoot.querySelector(".frame");
+  const cue = element.shadowRoot.querySelector("[data-caption-cue]");
+  const control = root.querySelector("[data-control=fullscreen]");
+  const visible = (node) => Boolean(node?.checkVisibility({
+    opacityProperty: true, visibilityProperty: true,
+  }) && node.getBoundingClientRect().width > 0 && node.getBoundingClientRect().height > 0);
+  const { x, y, width, height } = frame.getBoundingClientRect();
+  const style = document.documentElement.style;
+  return {
+    mode: (document.fullscreenElement ?? document.webkitFullscreenElement) === element ? "element"
+      : video.webkitDisplayingFullscreen ? "native-video" : frame.matches(":modal") ? "pseudo" : "inline",
+    presentation: root.dataset.presentation,
+    fullscreenClicks: fullscreenClicks.slice(),
+    fullscreenErrors: fullscreenErrors.slice(),
+    controlVisible: visible(control),
+    playVisible: visible(root.querySelector("[data-control=play_pause]")),
+    captionVisible: visible(cue) && cue.textContent === caption,
+    currentTime: video.currentTime,
+    paused: video.paused,
+    ended: video.ended,
+    rect: { x, y, width, height },
+    viewport: { width: innerWidth, height: innerHeight },
+    scrollY,
+    scrollStyle: ["overflow-x", "overflow-y", "overscroll-behavior-y"].map((property) => ({
+      value: style.getPropertyValue(property), priority: style.getPropertyPriority(property),
+    })),
+  };
+}
+
+async function keepFullscreenFailure(page, preference, error) {
+  const stem = `${browser}-fullscreen-${preference}`;
+  const state = await page.evaluate(fullscreenState, fullscreenCaption).catch(() => null);
+  console.log(trustedText(JSON.stringify({ scenario: stem, error: String(error), state }), pageSourceLimit));
+  if (!traceOutput) {
+    return;
+  }
+  const dimensions = { width: evidence.number, height: evidence.number };
+  const evidenceWrites = await Promise.allSettled([
+    writeJsonEvidence(traceOutput, stem, state, evidence.record({
+      mode: evidence.oneOf(fullscreenModes),
+      presentation: evidence.oneOf(["inline", "fullscreen"]),
+      fullscreenClicks: evidence.list(evidence.boolean),
+      controlVisible: evidence.boolean,
+      playVisible: evidence.boolean,
+      captionVisible: evidence.boolean,
+      currentTime: evidence.number,
+      paused: evidence.boolean,
+      ended: evidence.boolean,
+      rect: evidence.record({ x: evidence.number, y: evidence.number, ...dimensions }),
+      viewport: evidence.record(dimensions),
+      scrollY: evidence.number,
+    })),
+    page.session.screenshot().then((png) => writePngEvidence(traceOutput, stem, png)),
+  ]);
+  for (const result of evidenceWrites) {
+    if (result.status === "rejected") {
+      console.error(trustedText(String(result.reason)));
+    }
+  }
+}
+
+async function activate(page, control) {
+  await (simulator ? page.pressEnter(control) : page.clickCentre(control));
+}
+
+async function prepareFullscreen(page, preference) {
+  await loadFixture(page, { "ui.fullscreen.mode": preference }, hlsFmp4Source, 640, "single");
+  await page.waitForFunction(() => globalThis.fixture.element.videoElement.readyState >= 3,
+    undefined, { timeout: 15000 });
+  const cueAdded = await page.evaluate(({ caption, pseudo }) => {
+    const { element, player } = globalThis.fixture;
+    const video = element.videoElement;
+    if (pseudo) {
+      document.body.style.cssText = "margin: 0; padding: 48px 0 1000px";
+      document.documentElement.style.cssText = "overflow-x: clip !important; overflow-y: scroll; overscroll-behavior-y: contain";
+      scrollTo(0, 32);
+    }
+    const track = player.addTextTrack(1, "English captions", "en");
+    let cueAdded;
+    try {
+      cueAdded = track.addCue({ startTime: 0, endTime: video.duration, runs: [{ text: caption }] }) !== null;
+      track.mode = 2;
+    } finally {
+      track.dispose();
+    }
+    const pauseOnPlayback = () => {
+      if (video.currentTime >= 0.1) {
+        video.removeEventListener("timeupdate", pauseOnPlayback);
+        player.pause();
+      }
+    };
+    video.addEventListener("timeupdate", pauseOnPlayback);
+    const clicks = globalThis.fixture.fullscreenClicks = [];
+    const errors = globalThis.fixture.fullscreenErrors = [];
+    element.shadowRoot.addEventListener("click", (event) => {
+      if (event.target.closest?.("[data-control=fullscreen]")) {
+        clicks.push(event.isTrusted);
+      }
+    }, { capture: true });
+    element.addEventListener("uierror", (event) => errors.push(String(event.detail.error)));
+    for (const type of ["fullscreenerror", "webkitfullscreenerror"]) {
+      document.addEventListener(type, (event) => errors.push(event.type), { capture: true });
+    }
+    const requestFullscreen = element.requestFullscreen.bind(element);
+    element.requestFullscreen = (...args) => requestFullscreen(...args).catch((error) => {
+      errors.push(String(error));
+      throw error;
+    });
+    const enterNative = video.webkitEnterFullscreen;
+    if (typeof enterNative === "function") {
+      video.webkitEnterFullscreen = function (...args) {
+        try {
+          return enterNative.apply(this, args);
+        } catch (error) {
+          errors.push(String(error));
+          throw error;
+        }
+      };
+    }
+    return cueAdded;
+  }, { caption: fullscreenCaption, pseudo: preference === "pseudo" });
+  assert.equal(cueAdded, true, "The fullscreen caption must cover the VOD clip");
+  await activate(page, playButton);
+  await page.waitForFunction(() => {
+    const video = globalThis.fixture.element.videoElement;
+    return video.currentTime >= 0.1 && video.paused && !video.ended;
+  }, undefined, { timeout: 15000 });
+}
+
+for (const preference of simulator === "iPhone" ? ["auto", "pseudo"] : ["auto"]) {
+  test(`${browser} enters and exits ${preference} fullscreen`, { skip }, async (context) => {
+    await browserSession.run(async (session) => {
+      const page = new WebDriverPage(session);
+      await page.goto(`${origin}/`);
+      try {
+        await prepareFullscreen(page, preference);
+        const expected = preference === "pseudo" ? "pseudo" : await page.evaluate((isPhone) => {
+          const video = globalThis.fixture.element.videoElement;
+          const supportsElement = (document.fullscreenEnabled && typeof Element.prototype.requestFullscreen === "function")
+            || (document.webkitFullscreenEnabled && typeof Element.prototype.webkitRequestFullscreen === "function");
+          if (!isPhone || supportsElement) {
+            return "element";
+          }
+          return !video.hidden && typeof video.webkitEnterFullscreen === "function" && video.webkitSupportsFullscreen !== false
+            ? "native-video" : "pseudo";
+        }, simulator === "iPhone");
+        if (expected === "element") {
+          await page.waitForFunction((caption) => {
+            const cue = globalThis.fixture.element.shadowRoot.querySelector("[data-caption-cue]");
+            return cue?.textContent === caption && cue.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+          }, fullscreenCaption, { timeout: 5000 });
+        }
+        const inline = await page.evaluate(fullscreenState, fullscreenCaption);
+        assert.equal(inline.mode, "inline");
+        assert.equal(inline.controlVisible, true, "Safari exposes no visible fullscreen control");
+        if (expected === "element") {
+          assert.equal(inline.captionVisible, true, "Safari exposes no visible inline caption");
+        }
+        if (preference === "pseudo") {
+          assert.equal(inline.scrollY, 32, "The inline page must be scrolled before fullscreen");
+        }
+        await activate(page, fullscreenButton);
+        await page.waitForFunction(() => {
+          const { element, fullscreenErrors } = globalThis.fixture;
+          return fullscreenErrors.length > 0
+            || element.shadowRoot.querySelector(".root").dataset.presentation === "fullscreen";
+        }, undefined, { timeout: 5000 });
+        const entered = await page.evaluate(fullscreenState, fullscreenCaption);
+        assert.deepEqual(entered.fullscreenErrors, [], "Safari refused fullscreen");
+        assert.equal(entered.mode, expected, "Safari entered an unexpected fullscreen surface");
+        assert.equal(entered.presentation, "fullscreen");
+        assert.deepEqual(entered.fullscreenClicks, [true], "Fullscreen entry needs a trusted activation");
+        if (expected === "element") {
+          assert.equal(entered.controlVisible, true);
+          assert.equal(entered.playVisible, true);
+          assert.equal(entered.captionVisible, true);
+        } else if (expected === "pseudo") {
+          assert.deepEqual(entered.rect, { x: 0, y: 0, ...entered.viewport });
+          assert.equal(entered.controlVisible, true);
+          assert.equal(entered.scrollStyle[1].value, "hidden");
+        }
+        if (expected === "native-video") {
+          await page.evaluate(() => globalThis.fixture.element.exitFullscreen());
+        } else {
+          await activate(page, fullscreenButton);
+        }
+        await page.waitForFunction(() => {
+          const { element, fullscreenErrors } = globalThis.fixture;
+          return fullscreenErrors.length > 0
+            || element.shadowRoot.querySelector(".root").dataset.presentation === "inline";
+        }, undefined, { timeout: 5000 });
+        const exited = await page.evaluate(fullscreenState, fullscreenCaption);
+        assert.deepEqual(exited.fullscreenErrors, [], "Safari refused to leave fullscreen");
+        assert.equal(exited.mode, "inline");
+        assert.equal(exited.presentation, "inline");
+        assert.equal(exited.controlVisible, true);
+        assert.deepEqual(exited.fullscreenClicks, expected === "native-video" ? [true] : [true, true]);
+        if (expected === "pseudo") {
+          assert.deepEqual(exited.rect, inline.rect);
+          assert.deepEqual(exited.scrollStyle, inline.scrollStyle);
+          assert.equal(exited.scrollY, inline.scrollY);
+        }
+        assert.deepEqual(await page.pageErrors(), []);
+        context.diagnostic(`${browser} ${browserVersion}: ${entered.mode} fullscreen restored to inline`);
+      } catch (error) {
+        await keepFullscreenFailure(page, preference, error);
+        throw error;
+      }
+    });
+  });
+}

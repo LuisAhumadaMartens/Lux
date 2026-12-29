@@ -80,6 +80,8 @@ already presented, is answered with `inline`.
   passes `portrait` or `unchanged`.
 - On iPad and Apple TV the orientation never changes. Fullscreen covers the window, so it follows Split View, Slide
   Over and Stage Manager resizing.
+- On iPhone and iPad, visible fullscreen controls defer the bottom system gesture and let the home indicator
+  auto-hide. When the controls hide, the fullscreen controller restores both system defaults.
 - An app may give the view another `LuxUIModel` while it is fullscreen, for example for the next item of a playlist.
   The player stays fullscreen, the new model is told so, and the model it replaces is told that it is inline again.
 - The layers live in their own hosting controller, which is what lets them move. UIKit traits such as the colour
@@ -238,17 +240,19 @@ The simulator workflow runs the `LuxConsumer-Package` scheme because the package
 
 ## Simulator snapshots
 
-`LuxUIRenderingTests` attaches PNG images for the visible controls, open settings menu, hidden overlay, buffering
-indicator, and playback error panel to the simulator XCTest result bundle. It renders iPhone, iPad, and Apple TV
+`LuxUIRenderingTests` attaches PNG images for all seven playback phases, the open settings menu, the hidden
+overlay, and the scrub preview to the simulator XCTest result bundle. It renders iPhone, iPad, and Apple TV
 viewports in light and dark at the largest accessibility text size. The tests check that the media scrim keeps
 the same appearance, the menu follows the colour scheme and stays within the viewport, and the hidden overlay
-leaves the frame clear. Buffering and error snapshots use fixed view model inputs with the controls visible.
-They render a hosted view to capture the native progress indicator. The indicator and error panel draw above
-the control bar. The tests check that both overlays stay within the viewport edges and that the controls
-leave the centre of the error panel readable. The controls wrap into two columns when the row is wider than
-the viewport. The package harness compiles the generated icon catalogue for each simulator destination.
-Paused, playing and scrubbing snapshots show the transport over a fixed media backdrop. They check that
-the play and pause glyphs differ and that moving the scrub preview changes the seek bar.
+leaves the frame clear. Loading, buffering and error snapshots use fixed view model inputs with the controls
+visible. They render a hosted view to capture the native progress indicator. The indicator and error panel
+render over the control bar. The tests check that both overlays stay within the
+viewport edges and that the controls leave the centre of the error panel readable. The controls wrap into two
+columns when the row is wider than the viewport. The package harness compiles the generated icon catalogue for
+each simulator destination.
+Paused, playing, ended, and scrubbing snapshots show the transport over a fixed media backdrop. They check that
+the play and pause glyphs differ, that moving the scrub preview changes the seek bar, and that the ended state
+shows the play glyph with the seek bar at the end.
 
 Track and caption menus scroll when their choices exceed the player height. The back button stays in the menu
 header, and changing submenus resets the scroll position. A caption menu with 24 tracks exercises the scroll
@@ -260,6 +264,7 @@ range at the largest accessibility text size. The test attaches the top and bott
 - Bitmap cues, the viewer's caption font and caption mirroring for Picture in Picture.
 - Playback-backed `XCUIRemote` tests for track selection and seek previews, and the physical Siri Remote checklist
   from #211.
-- Reference snapshots for the remaining overlay states and the full player, and the XCUITest pass with
-  `performAccessibilityAudit()` in the sample app.
+- Reference snapshots for the full player with its video surface and fullscreen container.
+- A `performAccessibilityAudit()` pass in the sample app. The package's remote test host runs the control
+  overlay audit.
 - DocC coverage and an API baseline for the `LuxPlayerUI` module.

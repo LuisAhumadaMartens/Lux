@@ -308,6 +308,32 @@ TEST(CreateWebCodecsDecoderTest, RefusesACodecTheBrowserReportsUnsupported) {
   EXPECT_TRUE(output->Codecs().empty());
 }
 
+TEST(CreateWebCodecsDecoderTest, RefusesACandidateForAnotherStreamType) {
+  auto output = std::make_shared<test::FakeFrameOutput>();
+  output->SetSupport(StreamType::kVideo, "avc1.640028",
+                     CodecSupport::kSupported);
+  output->SetSupport(StreamType::kAudio, "mp4a.40.2", CodecSupport::kSupported);
+  const auto video = GetWebCodecsCandidates(StreamType::kVideo, {});
+  const auto audio = GetWebCodecsCandidates(StreamType::kAudio, {});
+  ASSERT_FALSE(video.empty());
+  ASSERT_FALSE(audio.empty());
+  const auto create = [&](const DecoderCandidate& candidate,
+                          const StreamInfo& stream) {
+    return CreateWebCodecsDecoder(output, candidate, ConfigOf(stream),
+                                  kFirstTicket,
+                                  std::make_shared<RecordingCallbacks>())
+        .status()
+        .code();
+  };
+  EXPECT_EQ(create(video.front(), AudioStream()),
+            absl::StatusCode::kInvalidArgument);
+  EXPECT_EQ(create(audio.front(), VideoStream()),
+            absl::StatusCode::kInvalidArgument);
+  EXPECT_TRUE(output->Codecs().empty());
+  EXPECT_EQ(create(video.front(), VideoStream()), absl::StatusCode::kOk);
+  EXPECT_EQ(create(audio.front(), AudioStream()), absl::StatusCode::kOk);
+}
+
 TEST(CreateWebCodecsDecoderTest, ProbesACodecWhoseSupportIsUnknown) {
   auto output = std::make_shared<test::FakeFrameOutput>();
   output->SetSupport(StreamType::kVideo, "avc1.640028", CodecSupport::kUnknown);

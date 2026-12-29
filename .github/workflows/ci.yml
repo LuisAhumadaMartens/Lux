@@ -7,7 +7,7 @@ on:
     branches:
       - main
   schedule:
-    - cron: "13 2 * * 4"
+    - cron: "13 2 * * *"
   workflow_dispatch:
 
 permissions:
@@ -18,42 +18,26 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  duplicate-schedule:
-    name: Skip a duplicate scheduled run
-    if: github.event_name == 'schedule'
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
-    permissions:
-      actions: write
-      contents: read
-    steps:
-      - name: Check out the script
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          sparse-checkout: tools/ci/cancel_runs.py
-          persist-credentials: false
-      - name: Cancel this run when a push run covers the commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 tools/ci/cancel_runs.py duplicate-schedule
-
   changes:
     name: Classify changes
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     outputs:
-      full_ci: ${{ github.event_name != 'pull_request' || ((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && contains(github.event.pull_request.labels.*.name, 'full-ci')) }}
+      full_ci: ${{ github.event_name != 'pull_request' || github.base_ref == 'main' || ((github.event.action != 'labeled' || github.event.label.name == 'full-ci') && contains(github.event.pull_request.labels.*.name, 'full-ci')) }}
       cxx: ${{ steps.classify.outputs.cxx }}
       site: ${{ steps.classify.outputs.site }}
       tokens: ${{ steps.classify.outputs.tokens }}
       cpp_reference: ${{ steps.classify.outputs.cpp_reference }}
       wasm: ${{ steps.classify.outputs.wasm }}
       ambient_fill: ${{ steps.classify.outputs.ambient_fill }}
+      theme_animation: ${{ steps.classify.outputs.theme_animation }}
       av_sync: ${{ steps.classify.outputs.av_sync }}
       shaders: ${{ steps.classify.outputs.shaders }}
       parser_perf: ${{ steps.classify.outputs.parser_perf }}
       gcc: ${{ steps.classify.outputs.gcc }}
+      switch_replay: ${{ steps.classify.outputs.switch_replay }}
       desktop_pressure: ${{ steps.classify.outputs.desktop_pressure }}
+      windows_freetype: ${{ steps.classify.outputs.windows_freetype }}
       llvm_major: ${{ steps.llvm.outputs.major }}
     steps:
       - name: Check out
@@ -226,11 +210,12 @@ jobs:
   wasm:
     name: WebAssembly builds and loader smoke
     needs: changes
-    if: github.event_name == 'pull_request' || (needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.wasm == 'true')
+    if: needs.changes.outputs.wasm == 'true' || (github.event_name == 'pull_request' && needs.changes.outputs.full_ci == 'true')
     runs-on: ubuntu-26.04
     timeout-minutes: 120
     env:
       WASM_CONFORMANCE: ${{ needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.wasm == 'true' }}
+      WASM_COMPARE_BASE: ${{ github.event_name == 'pull_request' && needs.changes.outputs.full_ci == 'true' }}
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg
       VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,readwrite
       VCPKG_DISABLE_METRICS: "1"
@@ -243,7 +228,7 @@ jobs:
           path: src
           persist-credentials: false
       - name: Check out pull request base
-        if: github.event_name == 'pull_request'
+        if: env.WASM_COMPARE_BASE == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.base.sha }}
@@ -283,6 +268,12 @@ jobs:
           "$EMSDK/emsdk" activate "${{ steps.pins.outputs.emsdk }}"
           echo "$EMSDK/upstream/emscripten" >> "$GITHUB_PATH"
           echo "$EMSDK/node/24.19.0_64bit/bin" >> "$GITHUB_PATH"
+      - name: Install the locked TypeScript compiler
+        working-directory: src/tools/web/types
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check the typed SDK declarations
+        working-directory: src/tools/web/types
+        run: node --test check.test.mjs
       - name: Bootstrap vcpkg
         run: ../vcpkg/bootstrap-vcpkg.sh -disableMetrics
         working-directory: src
@@ -297,9 +288,24 @@ jobs:
             cmake --preset "$preset"
             cmake --build --preset "$preset" --target lux_web_bindings
           done
+      - name: Replay the web SDK API conformance traces in Node.js
+        env:
+          EMSDK: ${{ runner.temp }}/emsdk
+        working-directory: src
+        run: |
+          source "$EMSDK/emsdk_env.sh"
+          cmake --build --preset wasm-release --target lux_web_conformance_bindings
+          ctest --preset wasm-release -R '^web_api_conformance_wasm_test$' --no-tests=error
+          for preset in wasm-release wasm-threaded; do
+            symbols="build/$preset/web/lux_web_bindings.mjs.symbols"
+            test -s "$symbols"
+            if grep -n 'lux_conformance_driver_' "$symbols"; then
+              exit 1
+            fi
+          done
       - name: Build base WASM release bundles
         id: wasm_base
-        if: github.event_name == 'pull_request'
+        if: env.WASM_COMPARE_BASE == 'true'
         env:
           EMSDK: ${{ runner.temp }}/emsdk
         working-directory: base
@@ -333,6 +339,21 @@ jobs:
         id: chromium
         working-directory: src/tools/site
         run: pnpm exec playwright install --with-deps --only-shell chromium
+      - name: Enforce WebCodecs A/V sync in headless Chromium
+        if: >-
+          ${{ !cancelled() && steps.chromium.outcome == 'success' && steps.wasm_build.outcome == 'success' &&
+          needs.changes.outputs.wasm == 'true' }}
+        working-directory: src/tools/site
+        env:
+          LUX_TEST_WASM_BINDINGS: "1"
+          LUX_AUDIO_WASM_PARITY: "1"
+          LUX_AV_SYNC_REPORT: ${{ runner.temp }}/web-av-sync.json
+        run: |
+          node --test --test-name-pattern="without an audio underrun|keeps its pitch|passes the A/V sync analyser" scripts/player-element-engine.browser.test.mjs
+          if [[ ! -s "$LUX_AV_SYNC_REPORT" ]]; then
+            echo "::error::The A/V sync analyser did not run"
+            exit 1
+          fi
       - name: Build the playground theme checker and run the theme corpus through it
         if: ${{ !cancelled() && steps.wasm_build.outcome == 'success' }}
         env:
@@ -348,13 +369,28 @@ jobs:
         run: |
           LUX_PLAYGROUND_ENGINE="$PWD/build/wasm-release/web" \
             node --test tools/site/scripts/playground.browser.test.mjs
-      - name: Measure WASM startup and HLS playback
+      - name: Compare the screenshots of every official theme in headless Chromium
+        id: theme_screenshots
+        if: >-
+          ${{ !cancelled() && steps.chromium.outcome == 'success' && steps.wasm_build.outcome == 'success' &&
+          needs.changes.outputs.wasm == 'true' }}
+        working-directory: src/tools/site
         env:
-          EVENT_NAME: ${{ github.event_name }}
+          LUX_TEST_WASM_BINDINGS: "1"
+        run: node scripts/player-element-theme-golden.browser.test.mjs
+      - name: Upload the differing theme screenshots
+        if: ${{ !cancelled() && steps.theme_screenshots.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: web-theme-screenshots
+          path: src/build/web-theme-golden
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Measure WASM startup and HLS playback
         working-directory: src
         run: |
           base=()
-          if [ "$EVENT_NAME" = pull_request ]; then
+          if [ "$WASM_COMPARE_BASE" = true ]; then
             base+=(../base)
             export LUX_WASM_STARTUP_EXPECT_BASE=1
           fi
@@ -373,12 +409,11 @@ jobs:
           (steps.wasm_base.outcome == 'success' || steps.wasm_base.outcome == 'skipped') }}
         env:
           EMSDK: ${{ runner.temp }}/emsdk
-          EVENT_NAME: ${{ github.event_name }}
         working-directory: src
         run: |
           source "$EMSDK/emsdk_env.sh"
           "$EMSDK_NODE" --test tools/wasm/size-report.test.mjs
-          if [ "$EVENT_NAME" = pull_request ]; then
+          if [ "$WASM_COMPARE_BASE" = true ]; then
             "$EMSDK_NODE" tools/wasm/size-report.mjs build "$RUNNER_TEMP/wasm-size-report" ../base/build
           else
             "$EMSDK_NODE" tools/wasm/size-report.mjs build "$RUNNER_TEMP/wasm-size-report"
@@ -390,9 +425,6 @@ jobs:
           name: wasm-size-report
           path: ${{ runner.temp }}/wasm-size-report
           if-no-files-found: warn
-      - name: Install the locked TypeScript compiler
-        working-directory: src/tools/web/types
-        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Pack and test the installed web SDK
         working-directory: src
         run: |
@@ -405,13 +437,16 @@ jobs:
           name: web-sdk
           path: ${{ runner.temp }}/web-sdk/*.tgz
           if-no-files-found: error
-      - name: Install WebKit for the ambient fill check
-        id: ambient_webkit
+      - name: Prepare WebKit and FFmpeg for the cadence checks
+        id: browser_cadence
         if: >-
           ${{ !cancelled() && steps.chromium.outcome == 'success' &&
-          (env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.ambient_fill == 'true') }}
+          (env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.ambient_fill == 'true' ||
+          needs.changes.outputs.theme_animation == 'true') }}
         working-directory: src/tools/site
-        run: pnpm exec playwright install --with-deps webkit
+        run: |
+          pnpm exec playwright install --with-deps webkit
+          command -v ffmpeg || { sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg; }
       - name: Build and test every WASM variant
         if: ${{ !cancelled() && env.WASM_CONFORMANCE == 'true' && steps.wasm_build.outcome == 'success' }}
         env:
@@ -505,12 +540,13 @@ jobs:
         working-directory: src/tools/site
         run: node scripts/glass-surface.browser.test.mjs
       - name: Test the ambient fill in Chromium and WebKit
-        if: ${{ !cancelled() && steps.ambient_webkit.outcome == 'success' }}
+        if: >-
+          ${{ !cancelled() && steps.browser_cadence.outcome == 'success' &&
+          (env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.ambient_fill == 'true') }}
         working-directory: src/tools/site
         env:
-          LUX_AMBIENT_CADENCE: "1"
+          LUX_AMBIENT_CADENCE: ${{ github.event_name != 'pull_request' && '1' || '' }}
         run: |
-          command -v ffmpeg || { sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg; }
           status=0
           for browser in chromium webkit; do
             echo "::group::Ambient fill in $browser"
@@ -545,9 +581,12 @@ jobs:
           LUX_TEST_WASM_BINDINGS: "1"
         run: node scripts/player-element-theme-a11y.browser.test.mjs
       - name: Test theme animations in Chromium and WebKit
-        if: env.WASM_CONFORMANCE == 'true'
+        if: >-
+          ${{ !cancelled() && steps.browser_cadence.outcome == 'success' && steps.wasm_build.outcome == 'success' &&
+          (env.WASM_CONFORMANCE == 'true' || needs.changes.outputs.theme_animation == 'true') }}
         working-directory: src/tools/site
         env:
+          LUX_THEME_ANIMATION_CADENCE: ${{ github.event_name != 'pull_request' && '1' || '' }}
           LUX_TEST_WASM_BINDINGS: "1"
         run: |
           status=0
@@ -579,10 +618,6 @@ jobs:
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src/tools/site
         run: node scripts/wasm-loader.test.mjs
-      - name: Check the typed SDK declarations
-        if: env.WASM_CONFORMANCE == 'true'
-        working-directory: src/tools/web/types
-        run: node --test check.test.mjs
       - name: Test the bindings generator
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src
@@ -702,7 +737,7 @@ jobs:
   av_sync:
     name: A/V synchronisation smoke check
     needs: changes
-    if: needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.av_sync == 'true'
+    if: github.event_name != 'pull_request' && needs.changes.outputs.av_sync == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     env:
@@ -779,7 +814,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Probe remote streams and download sources
-        run: python3 tools/conformance/assets.py probe
+        run: python3 tools/conformance/assets.py probe --exclude-remote-hls
       - name: Install FFmpeg
         if: success() || failure()
         run: |
@@ -1272,7 +1307,7 @@ jobs:
       - name: Build the parser benchmarks
         run: |
           cmake --build --preset release --target hls_parser_benchmark dash_mpd_parser_benchmark \
-            demux_benchmark text_parser_benchmark
+            demux_benchmark text_parser_benchmark embedded_theme_benchmark
       - name: Count parser instructions
         run: |
           python3 tools/perf/budgets.py collect instructions --build-dir build/release \
@@ -1337,12 +1372,38 @@ jobs:
       - name: Configure debug
         run: cmake --preset debug
       - name: Build debug
+        id: build-debug
         run: cmake --build --preset debug -- -k 0
       - name: Check the desktop pressure reader
         if: needs.changes.outputs.desktop_pressure == 'true'
         run: ctest --preset debug -R '^desktop_pressure_reader_test\.' --no-tests=error
       - name: Check generated shaders
         run: ctest --preset debug -R '^shader_outputs_match_sources$' --no-tests=error --output-on-failure
+      - name: Run the unit tests
+        run: ctest --preset debug -L '^unit$' -LE '^(quarantine|realtime)$' --output-on-failure
+      - name: Replay the generated adaptive switches
+        id: switch-replay
+        if: ${{ !cancelled() && steps.build-debug.outcome == 'success' && needs.changes.outputs.switch_replay == 'true' }}
+        env:
+          LUX_ASSET_OFFLINE: "1"
+        run: |
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON
+          reports="$PWD/build/debug/test/conformance/evidence-runs"
+          mkdir -p "$reports"
+          ctest --preset debug --parallel 1 --no-tests=error -R '\.switch_every_segment$' \
+            --output-junit "$reports/switch-replay.xml"
+          python3 tools/ci/check_required_ctest_results.py "$reports/switch-replay.xml" \
+            conformance.evidence.stamped-ladder-dash.switch_every_segment \
+            conformance.evidence.stamped-ladder-separate-hls-ts.switch_every_segment \
+            conformance.evidence.stamped-ladder-separate-hls-fmp4.switch_every_segment
+      - name: Upload switch replay evidence
+        if: always() && steps.switch-replay.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: adaptive-switch-evidence
+          path: src/build/debug/test/conformance/evidence-runs/
+          if-no-files-found: error
       - name: Upload regenerated shaders
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -1350,6 +1411,51 @@ jobs:
           name: shaders-regenerated
           path: src/build/debug/test/penumbra_desktop/shaders-regenerated
           if-no-files-found: ignore
+
+  macos-pull-request:
+    name: macOS arm64 Xcode 26.6 (pull request)
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.full_ci == 'false' && needs.changes.outputs.gcc == 'true'
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      CC: clang
+      CXX: clang++
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      VCPKG_ROOT: ${{ github.workspace }}/vcpkg
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,readwrite
+      VCPKG_DISABLE_METRICS: "1"
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - name: Check out Lux
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: src
+          persist-credentials: false
+      - name: Verify the vcpkg baseline
+        run: test "$(jq -r '."builtin-baseline"' vcpkg.json)" = "9a5dfef5d1a0438a7d24856a85bd60f309d355e9"
+      - name: Check out vcpkg at the baseline
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: microsoft/vcpkg
+          ref: 9a5dfef5d1a0438a7d24856a85bd60f309d355e9
+          path: vcpkg
+          persist-credentials: false
+      - name: Bootstrap vcpkg
+        run: ../vcpkg/bootstrap-vcpkg.sh -disableMetrics
+      - name: Restore the vcpkg binary cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ github.workspace }}/vcpkg-cache
+          key: vcpkg-v2-macos-xcode-arm64-osx-9a5dfef5d1a0438a7d24856a85bd60f309d355e9-${{ hashFiles('src/vcpkg.json', 'src/cmake/triplets/**') }}
+          restore-keys: |
+            vcpkg-v2-macos-xcode-arm64-osx-9a5dfef5d1a0438a7d24856a85bd60f309d355e9-
+      - name: Configure debug
+        run: cmake --preset debug
+      - name: Build debug
+        run: cmake --build --preset debug -- -k 0
 
   build:
     name: ${{ matrix.name }}
@@ -1390,6 +1496,8 @@ jobs:
       CXX: ${{ matrix.cxx }}
       DEVELOPER_DIR: ${{ matrix.developer_dir }}
       LUX_REQUIRE_GPU: ${{ startsWith(matrix.id, 'linux') && '1' || '' }}
+      LUX_TEST_NATIVE_WINDOWS: ${{ startsWith(matrix.id, 'macos') && '1' || '' }}
+      LUX_CTEST_EXCLUDE: ${{ github.event_name == 'pull_request' && '^(quarantine|realtime)$' || '^quarantine$' }}
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg
       VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,readwrite
       VCPKG_DISABLE_METRICS: "1"
@@ -1466,10 +1574,12 @@ jobs:
           LLVM_PROFILE_FILE: ${{ runner.temp }}/coverage-raw/%m.profraw
           LUX_AD_RESULTS_DIR: ${{ runner.temp }}/reports/ad-results
         run: |
+          ctest --preset debug --show-only=json-v1 -R '^desktop_api_conformance_tests\.' |
+            jq -e '.tests | length > 0' >/dev/null
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run -a ctest --preset debug --output-junit "$RUNNER_TEMP/reports/junit/debug.xml"
+            xvfb-run -a ctest --preset debug -LE "$LUX_CTEST_EXCLUDE" --output-junit "$RUNNER_TEMP/reports/junit/debug.xml"
           else
-            ctest --preset debug --output-junit "$RUNNER_TEMP/reports/junit/debug.xml"
+            ctest --preset debug -LE "$LUX_CTEST_EXCLUDE" --output-junit "$RUNNER_TEMP/reports/junit/debug.xml"
           fi
       - name: Export C++ coverage
         if: matrix.coverage == 'ON'
@@ -1532,9 +1642,9 @@ jobs:
       - name: Test release
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run -a ctest --preset release --output-junit "$RUNNER_TEMP/reports/junit/release.xml"
+            xvfb-run -a ctest --preset release -LE "$LUX_CTEST_EXCLUDE" --output-junit "$RUNNER_TEMP/reports/junit/release.xml"
           else
-            ctest --preset release --output-junit "$RUNNER_TEMP/reports/junit/release.xml"
+            ctest --preset release -LE "$LUX_CTEST_EXCLUDE" --output-junit "$RUNNER_TEMP/reports/junit/release.xml"
           fi
       - name: Check playback evidence
         if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && matrix.id != 'linux-clang'
@@ -1547,8 +1657,14 @@ jobs:
             brew install ffmpeg
           fi
           cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON
-          ctest --preset debug -R '^conformance\.evidence\.' --no-tests=error \
+          ctest --preset debug --no-tests=error \
+            -R '^conformance\.(evidence\.|desktop_playback\.(frame-numbered-h264-mp4|stamped-h264-aac-ts|stamped-vp9-opus-webm)\.(file|http|https)$)' \
             --output-junit "$RUNNER_TEMP/reports/junit/evidence.xml"
+          python3 tools/ci/check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/evidence.xml" \
+            conformance.desktop_playback.stamped-h264-aac-ts.http \
+            conformance.desktop_playback.stamped-h264-aac-ts.https \
+            conformance.desktop_playback.stamped-vp9-opus-webm.http \
+            conformance.desktop_playback.stamped-vp9-opus-webm.https
           if [ "$RUNNER_OS" = "Linux" ]; then
             python3 tools/ci/check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/evidence.xml" \
               conformance.evidence.stamped-ladder-separate-hls-fmp4.manual_quality_switch \
@@ -1569,7 +1685,7 @@ jobs:
             --output-junit "$RUNNER_TEMP/reports/junit/ffmpeg-multicast.xml"
           python3 tools/ci/check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/ffmpeg-multicast.xml" \
             lux_cli_udp_ffmpeg_multicast
-      - name: Play DASH addressing and live period vectors
+      - name: Play full DASH VOD and live period vectors
         if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && matrix.id == 'linux-gcc'
         env:
           LUX_ASSET_OFFLINE: "1"
@@ -1577,8 +1693,20 @@ jobs:
         run: |
           sudo apt-get install -y --no-install-recommends ffmpeg
           cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON
-          xvfb-run -a ctest --preset debug -R '^conformance\.dash_playback\.' --no-tests=error \
-            --output-junit "$RUNNER_TEMP/reports/junit/dash-playback.xml"
+          vod='^conformance\.dash_playback\.dashif-testvector-(segmentbase|segmenttemplate-number|segmenttimeline|multi-period)$'
+          status=0
+          xvfb-run -a ctest --preset debug -R "$vod" --parallel 4 --no-tests=error \
+            --output-junit "$RUNNER_TEMP/reports/junit/dash-vod-playback.xml" || status=$?
+          xvfb-run -a ctest --preset debug -R '^conformance\.dash_playback\.' -E "$vod" --no-tests=error \
+            --output-junit "$RUNNER_TEMP/reports/junit/dash-playback.xml" || status=$?
+          python3 tools/ci/check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/dash-vod-playback.xml" \
+            conformance.dash_playback.dashif-testvector-segmentbase \
+            conformance.dash_playback.dashif-testvector-segmenttemplate-number \
+            conformance.dash_playback.dashif-testvector-segmenttimeline \
+            conformance.dash_playback.dashif-testvector-multi-period
+          python3 tools/ci/check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/dash-playback.xml" \
+            conformance.dash_playback.dashif-testvector-segmenttemplate-number.automatic_switch
+          exit "$status"
       - name: Configure patent-free FFmpeg
         if: matrix.id == 'linux-gcc' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: cmake --preset debug -B build/patent-free -DLUX_FFMPEG_PATENT_DECODERS=OFF
@@ -1655,7 +1783,7 @@ jobs:
   sanitizers:
     name: ${{ matrix.name }}
     needs: changes
-    if: needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.cxx == 'true'
+    if: github.event_name != 'pull_request' && needs.changes.outputs.cxx == 'true'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
     strategy:
@@ -1703,6 +1831,7 @@ jobs:
       CXX: ${{ matrix.cxx }}
       DEVELOPER_DIR: ${{ matrix.developer_dir }}
       LUX_REQUIRE_GPU: ${{ startsWith(matrix.id, 'linux') && '1' || '' }}
+      LUX_TEST_NATIVE_WINDOWS: ${{ startsWith(matrix.id, 'macos') && '1' || '' }}
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg
       VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,readwrite
       VCPKG_DISABLE_METRICS: "1"
@@ -1786,6 +1915,16 @@ jobs:
           TRIPLET: ${{ matrix.triplet }}
           SANITIZER: ${{ matrix.sanitizer }}
         run: python3 tools/ci/verify_sanitizer_instrumentation.py --build-dir "build/${{ matrix.preset }}" --triplet "$TRIPLET" --sanitizer "$SANITIZER"
+      - name: Make FFmpeg available for the local HLS fixture
+        if: matrix.sanitizer == 'address'
+        run: |
+          if ! command -v ffmpeg; then
+            if [ "$RUNNER_OS" = "Linux" ]; then
+              sudo apt-get install -y --no-install-recommends ffmpeg
+            else
+              brew install ffmpeg
+            fi
+          fi
       - name: Test full sanitizer suite
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
@@ -1936,8 +2075,9 @@ jobs:
     name: Windows x64 clang-cl 22 MSVC STL
     needs: changes
     if: |
-      (needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.cxx == 'true') ||
-      needs.changes.outputs.desktop_pressure == 'true'
+      ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.cxx == 'true') ||
+      needs.changes.outputs.desktop_pressure == 'true' ||
+      needs.changes.outputs.windows_freetype == 'true'
     runs-on: windows-2025-vs2026
     timeout-minutes: 180
     env:
@@ -2007,7 +2147,7 @@ jobs:
       - name: Bootstrap vcpkg
         run: ../vcpkg/bootstrap-vcpkg.bat -disableMetrics
       - name: Install every manifest feature for the Windows triplet
-        if: needs.changes.outputs.full_ci == 'true'
+        if: needs.changes.outputs.full_ci == 'true' || needs.changes.outputs.windows_freetype == 'true'
         run: |
           ../vcpkg/vcpkg install --triplet="$TRIPLET" \
             --overlay-triplets=cmake/triplets \
@@ -2017,9 +2157,10 @@ jobs:
         if: needs.changes.outputs.full_ci == 'true'
         run: grep -E "^c = .*clang-cl[.]exe" "../vcpkg/buildtrees/dav1d/meson-$TRIPLET-rel.log"
       - name: Configure debug
+        if: needs.changes.outputs.full_ci == 'true' || needs.changes.outputs.desktop_pressure == 'true'
         run: cmake --preset windows-debug
       - name: Build and test the desktop pressure reader
-        if: needs.changes.outputs.full_ci == 'false'
+        if: needs.changes.outputs.full_ci == 'false' && needs.changes.outputs.desktop_pressure == 'true'
         run: |
           cmake --build --preset windows-debug --target desktop_pressure_reader_test
           ctest --preset windows-debug -R '^desktop_pressure_reader_test\.' \
@@ -2206,6 +2347,7 @@ jobs:
       - shaders
       - parser-instructions
       - gcc-pull-request
+      - macos-pull-request
       - format
       - tidy
       - sanitizers
@@ -2219,6 +2361,9 @@ jobs:
       - prose
       - site
       - wasm
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
@@ -2226,7 +2371,16 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Find failed jobs shared with main
+        id: main
+        if: github.event_name == 'pull_request'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          failures=$(python3 tools/ci/main_failures.py)
+          echo "failures=$failures" >> "$GITHUB_OUTPUT"
       - name: Check job results against the CI policy
         env:
           CI_NEEDS: ${{ toJSON(needs) }}
+          KNOWN_MAIN_FAILURES: ${{ steps.main.outputs.failures }}
         run: python3 tools/ci/require_ci_jobs.py

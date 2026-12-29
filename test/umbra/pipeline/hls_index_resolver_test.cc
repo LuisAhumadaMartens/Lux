@@ -7,6 +7,7 @@
 #include "absl/status/status.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/shared_bytes.h"
+#include "umbra/manifest/hls_parser.h"
 #include "umbra/manifest/segment.h"
 #include "umbra/manifest/segment_index.h"
 
@@ -28,7 +29,7 @@ penumbra::SharedBytes Text(const std::string& text) {
 std::string PlaylistUrl() { return "https://edge.example/v/index.m3u8"; }
 
 TEST(HlsIndexResolverTest, BuildsAnIndexResolvedAgainstThePlaylistUrl) {
-  auto resolver = CreateHlsIndexResolver();
+  auto resolver = CreateHlsIndexResolver(manifest::ParseHlsMediaPlaylistIndex);
   const auto index = resolver->ParseIndex(
       HlsLocation(), PlaylistUrl(),
       Text("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:4\n"
@@ -54,7 +55,7 @@ TEST(HlsIndexResolverTest, BuildsAnIndexResolvedAgainstThePlaylistUrl) {
 }
 
 TEST(HlsIndexResolverTest, KeepsDiscontinuitySequencesInOneIndex) {
-  auto resolver = CreateHlsIndexResolver();
+  auto resolver = CreateHlsIndexResolver(manifest::ParseHlsMediaPlaylistIndex);
   const auto index = resolver->ParseIndex(
       HlsLocation(), PlaylistUrl(),
       Text("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n"
@@ -69,7 +70,7 @@ TEST(HlsIndexResolverTest, KeepsDiscontinuitySequencesInOneIndex) {
 }
 
 TEST(HlsIndexResolverTest, IndexesAPlaylistWithoutEndList) {
-  auto resolver = CreateHlsIndexResolver();
+  auto resolver = CreateHlsIndexResolver(manifest::ParseHlsMediaPlaylistIndex);
   const auto index = resolver->ParseIndex(
       HlsLocation(), PlaylistUrl(),
       Text("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n"
@@ -80,7 +81,7 @@ TEST(HlsIndexResolverTest, IndexesAPlaylistWithoutEndList) {
 }
 
 TEST(HlsIndexResolverTest, RejectsAMultivariantPlaylist) {
-  auto resolver = CreateHlsIndexResolver();
+  auto resolver = CreateHlsIndexResolver(manifest::ParseHlsMediaPlaylistIndex);
   const auto index = resolver->ParseIndex(
       HlsLocation(), PlaylistUrl(),
       Text("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nlow.m3u8\n"),
@@ -89,7 +90,7 @@ TEST(HlsIndexResolverTest, RejectsAMultivariantPlaylist) {
 }
 
 TEST(HlsIndexResolverTest, RejectsInvalidPlaylistsAndLocations) {
-  auto resolver = CreateHlsIndexResolver();
+  auto resolver = CreateHlsIndexResolver(manifest::ParseHlsMediaPlaylistIndex);
   EXPECT_FALSE(resolver
                    ->ParseIndex(HlsLocation(), PlaylistUrl(),
                                 Text("#EXTM3U\n#EXTINF:2.0,\n"),

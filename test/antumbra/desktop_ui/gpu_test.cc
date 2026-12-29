@@ -33,6 +33,7 @@
 #include "lux/desktop_ui/font_face.h"
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
+#include "lux/desktop_ui/icons.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/overlay_builder.h"
 #include "lux/desktop_ui/strings.h"
@@ -57,6 +58,7 @@
 #include "umbra/player/text_track.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/resolver.h"
+#include "umbra/theme/svg_icon.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/effect.h"
 #include "umbra/ui/input.h"
@@ -787,6 +789,8 @@ TEST_P(DesktopUiGoldenTest, ShowsCorrectGlyphsAfterTheAtlasResets) {
   const std::shared_ptr<const FontFace> face =
       *FontFace::Create(EmbeddedFontData());
   const std::int64_t baseline = presenter->LiveObjects()();
+  const std::function<std::int64_t()> live = presenter->LiveObjects();
+  const std::function<std::int64_t()> reference_live = reference->LiveObjects();
   {
     const std::shared_ptr<UiOverlayBuilder> small =
         *UiOverlayBuilder::Create(face, 32);
@@ -821,6 +825,10 @@ TEST_P(DesktopUiGoldenTest, ShowsCorrectGlyphsAfterTheAtlasResets) {
   }
   EXPECT_EQ(presenter->LiveObjects()(), baseline);
   EXPECT_EQ(reference->LiveObjects()(), baseline);
+  presenter.reset();
+  reference.reset();
+  EXPECT_EQ(live(), 0);
+  EXPECT_EQ(reference_live(), 0);
 }
 
 DrawList IconGrid() {
@@ -883,6 +891,58 @@ TEST_P(DesktopUiGoldenTest, DrawsEveryDefaultIconFromTheCoverageAtlasAt3x) {
       penumbra::desktop::PixelSize{.width = 240, .height = 128};
   options.pixel_density = 3.0F;
   ExpectIconGolden("icons_3x", 3.0F, CreatePresenter(options));
+}
+
+TEST_P(DesktopUiGoldenTest, DrawsAClippedDashedGradientStrokeFromTheAtlas) {
+  penumbra::desktop::testing::OffscreenOptions options;
+  options.logical_size =
+      penumbra::desktop::PixelSize{.width = 48, .height = 48};
+  options.pixel_density = 2.0F;
+  auto presenter = CreatePresenter(options);
+  if (presenter == nullptr) {
+    return;
+  }
+
+  const auto icon = umbra::theme::ReadSvgIcon(R"svg(
+<svg viewBox="0 0 24 24">
+  <defs>
+    <clipPath id="clip"><path d="M 0 0 L 24 0 L 24 15 L 0 15 Z"/></clipPath>
+    <linearGradient id="fade" gradientUnits="userSpaceOnUse"
+                    x1="2" y1="0" x2="22" y2="0">
+      <stop offset="0" stop-opacity="0.15"/>
+      <stop offset="1" stop-opacity="1"/>
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#clip)">
+    <path d="M 2 13 C 2 7 7 4 12 4 C 17 4 22 7 22 13
+             C 22 19 17 22 12 22 C 7 22 2 19 2 13 Z"
+          fill="none" stroke="url(#fade)" stroke-width="3"
+          stroke-dasharray="4 2"/>
+  </g>
+</svg>)svg");
+  ASSERT_TRUE(icon.ok()) << icon.status();
+  const auto defaults = DefaultIconSet();
+  ASSERT_TRUE(defaults.ok()) << defaults.status();
+  IconSet icons = **defaults;
+  icons.insert_or_assign("play", *icon);
+
+  auto face = FontFace::Create(EmbeddedFontData());
+  ASSERT_TRUE(face.ok()) << face.status();
+  const auto builder = UiOverlayBuilder::Create(*std::move(face), 64);
+  ASSERT_TRUE(builder.ok()) << builder.status();
+  ASSERT_TRUE((*builder)->SetIcons(std::move(icons)).ok());
+  DrawList list;
+  list.DrawIcon(Rect{4.0F, 4.0F, 40.0F, 40.0F}, IconId::kPlay,
+                Rgba{1.0F, 1.0F, 1.0F, 1.0F});
+  (*builder)->SetDrawList(list);
+  presenter->Get().SetOverlaySource(*builder);
+  ASSERT_TRUE(
+      presenter->Get().Present(penumbra::desktop::PresentRequest{}).ok());
+  const auto image = presenter->ReadbackTarget();
+  presenter->Get().SetOverlaySource(nullptr);
+  ASSERT_TRUE(image.ok()) << image.status();
+  ASSERT_TRUE(HasInk(*image));
+  ExpectGolden("icon_clipped_dashed_gradient", *image);
 }
 
 TEST_P(DesktopUiGoldenTest, ReleasesEveryGpuResource) {

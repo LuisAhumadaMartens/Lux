@@ -36,7 +36,13 @@ AD_ROWS = {
 AD_TOUCH_PROFILES = {"iphone", "android"}
 AD_KEYBOARD_SCENARIOS = {"keyboard", "remote", "shortcut"}
 AD_SCENARIOS = {AD_CANARY, *(scenario for scenarios in AD_ROWS.values() for scenario in scenarios)}
+RELEASE_BROWSERS = {
+    ("chrome-previous", "linux"): "Previous Google Chrome on Linux",
+    ("firefox-previous", "linux"): "Previous Firefox on Linux",
+    ("firefox-esr", "linux"): "Firefox ESR on Linux",
+}
 WEB_BROWSERS = {
+    **RELEASE_BROWSERS,
     ("chromium", "darwin"): "Playwright Chromium on macOS",
     ("chrome", "darwin"): "Google Chrome on macOS",
     ("msedge", "darwin"): "Microsoft Edge on macOS",
@@ -54,6 +60,17 @@ WEB_FIXTURES = {
     "/mse/dash.mpd": ("H.264/AAC DASH", "DASH"),
     "/mse/matroska.mkv": ("H.264/AAC Matroska remuxed to fMP4", "Progressive WebM / MKV"),
 }
+STAMPED_WEB_FIXTURES = {
+    "/progressive/stamped_vp9_opus.webm": ("VP9 and Opus in WebM", {"vp09.00.10.08", "opus"}),
+    "/progressive/stamped_av1_opus.webm": ("AV1 and Opus in WebM", {"av01.0.00M.08", "opus"}),
+    "/progressive/stamped_vp9_opus.mkv": ("VP9 and Opus in Matroska", {"vp09.00.10.08", "opus"}),
+    "/progressive/stamped_h264_aac.mkv": ("H.264 and AAC in Matroska", {"avc1.64000b", "mp4a.40.2"}),
+}
+WEB_FIXTURE_DETAILS = WEB_FIXTURES | {
+    source: (label, "Progressive WebM / MKV") for source, (label, _) in STAMPED_WEB_FIXTURES.items()
+}
+RELEASE_WEB_FIXTURES = WEB_FIXTURE_DETAILS | {"/stamped.mp4": ("AV1 progressive MP4", "Progressive MP4 / fMP4")}
+WEB_OUTPUT_PATHS = {"mse": "MSE", "webcodecs": "WebCodecs"}
 WEB_RUNS = "https://github.com/LuisAhumadaMartens/Lux/actions/runs"
 WEB_STATUSES = {"passed": "passed", "failed": "failed", "unsupported": "skipped", "not-run": "unavailable"}
 TIER_RULES = {
@@ -155,6 +172,41 @@ def matches(value, pattern):
     return isinstance(value, str) and re.fullmatch(pattern, value) is not None
 
 
+def valid_unsupported_codecs(codecs, allowed, status):
+    return (isinstance(codecs, list)
+            and all(isinstance(codec, str) and codec in allowed for codec in codecs)
+            and len(set(codecs)) == len(codecs)
+            and bool(codecs) == (status == "unsupported"))
+
+
+def release_stamped_web_outcome(fixture, path):
+    if "unsupportedCodecs" not in fixture:
+        return None
+    source, status = fixture["source"], fixture["status"]
+    codecs = fixture["unsupportedCodecs"]
+    allowed = {"av01.0.00M.08"} if source == "/stamped.mp4" else STAMPED_WEB_FIXTURES[source][1]
+    if not valid_unsupported_codecs(codecs, allowed, status):
+        raise MatrixError(f"{path}: invalid unsupported codecs for {source}")
+    return f"unsupported ({', '.join(codecs)})" if codecs else None
+
+
+def stamped_web_outcome(fixture, path):
+    source, status = fixture["source"], fixture["status"]
+    output = fixture.get("outputPath")
+    codecs = fixture.get("unsupportedCodecs")
+    allowed_codecs = STAMPED_WEB_FIXTURES[source][1]
+    if (output is not None and (not isinstance(output, str) or output not in WEB_OUTPUT_PATHS)
+            or not valid_unsupported_codecs(codecs, allowed_codecs, status)
+            or output is not None and status in ("unsupported", "not-run")
+            or output is None and status == "passed"):
+        raise MatrixError(f"{path}: invalid output path or unsupported codecs for {source}")
+    if status == "unsupported":
+        return f"unsupported ({', '.join(codecs)})"
+    if status == "failed":
+        return f"{WEB_OUTPUT_PATHS[output]} failed" if output is not None else "failed before output selection"
+    return WEB_OUTPUT_PATHS.get(output)
+
+
 def load_web_evidence(directory):
     links = {}
     seen = set()
@@ -175,25 +227,41 @@ def load_web_evidence(directory):
         fixtures = report.get("fixtures")
         if not isinstance(fixtures, list):
             raise MatrixError(f"{path}: expected a fixtures array")
+        release_browser = browser in RELEASE_BROWSERS
+        details = RELEASE_WEB_FIXTURES if release_browser else WEB_FIXTURE_DETAILS
+        required = RELEASE_WEB_FIXTURES if release_browser else WEB_FIXTURES
         statuses = {}
+        outcomes = {}
         for fixture in fixtures:
             source = fixture.get("source") if isinstance(fixture, dict) else None
-            if not isinstance(source, str) or source not in WEB_FIXTURES or source in statuses:
+            if not isinstance(source, str) or source not in details or source in statuses:
                 raise MatrixError(f"{path}: unknown or duplicate fixture {source!r}")
             status = fixture.get("status")
-            if fixture.get("format") != WEB_FIXTURES[source][0] or not isinstance(status, str) or status not in WEB_STATUSES:
+            if (fixture.get("format") != details[source][0]
+                    or not isinstance(status, str) or status not in WEB_STATUSES):
                 raise MatrixError(f"{path}: invalid format or status for {source}")
             statuses[source] = status
-        missing = WEB_FIXTURES.keys() - statuses.keys()
+            if source not in WEB_FIXTURES:
+                outcome = release_stamped_web_outcome if release_browser else stamped_web_outcome
+                outcomes[source] = outcome(fixture, path)
+        missing = required.keys() - statuses.keys()
         if missing:
             raise MatrixError(f"{path}: missing fixtures: {', '.join(sorted(missing))}")
         version = report.get("version")
-        if (version is not None or "passed" in statuses.values()) and not matches(version, r"[0-9][A-Za-z0-9.+-]*"):
+        has_observation = "passed" in statuses.values() or any(
+            outcome is not None and statuses[source] == "unsupported" for source, outcome in outcomes.items())
+        if (version is not None or has_observation) and not matches(version, r"[0-9][A-Za-z0-9.+-]*"):
             raise MatrixError(f"{path}: invalid browser version")
         url = f"{WEB_RUNS}/{report['runId']}/attempts/{report['runAttempt']}"
-        for source, (label, row) in WEB_FIXTURES.items():
+        for source, (label, row) in required.items():
             if statuses[source] == "passed":
+                if source not in WEB_FIXTURES:
+                    label = f"Stamped {label} via WebCodecs"
                 links.setdefault(row, []).append(f"[{label}, {WEB_BROWSERS[browser]} {version}]({url})")
+        for source, outcome in outcomes.items():
+            if outcome is not None and version is not None:
+                label, row = details[source]
+                links.setdefault(row, []).append(f"[{label}, {WEB_BROWSERS[browser]} {version}, {outcome}]({url})")
     return {row: sorted(row_links) for row, row_links in links.items()}
 
 
@@ -263,6 +331,27 @@ def load_ad_evidence(directory, column="Web"):
     return {row: sorted(row_links) for row, row_links in links.items()}
 
 
+def apple_codec_links(report, directory):
+    import results
+
+    environment = report["environment"]
+    device = environment.get("device")
+    system = environment.get("os")
+    if (environment.get("output_mode") != "simulator"
+            or not matches(device, r"(?:iPhone|iPad|Apple TV)[A-Za-z0-9 ()-]*")
+            or not matches(system, r"[0-9]+(?:\.[0-9]+)+")):
+        raise MatrixError(f"{directory}: expected an Apple simulator port report")
+    url = report["cases"][0]["evidence"]
+    job_prefix = f"{WEB_RUNS}/{report['run']['id']}/job/"
+    if (not matches(url, re.escape(job_prefix) + r"[1-9][0-9]*")
+            or any(case["evidence"] != url for case in report["cases"])):
+        raise MatrixError(f"{directory}: expected one port test job in the reported Apple run")
+    passed = {case["id"] for case in report["cases"] if case["status"] == "passed"}
+    for feature, (profile, required) in results.APPLE_CODEC_CASES.items():
+        if required <= passed:
+            yield feature, f"[{profile}, {device} simulator {system}]({url})"
+
+
 def load_apple_evidence(directory):
     import results
 
@@ -273,6 +362,10 @@ def load_apple_evidence(directory):
     links = {}
     features = {*results.PROGRESSIVE_FEATURES.values(), *results.PROTOCOL_FEATURES.values()}
     for report in reports:
+        if report["suite"] == "port":
+            for feature, link in apple_codec_links(report, directory):
+                links.setdefault(feature, set()).add(link)
+            continue
         device = report["environment"].get("device")
         system = report["environment"].get("os")
         if (report["suite"] != "stream" or not matches(device, r"(?:iPhone|iPad)[A-Za-z0-9 ()-]*")
@@ -327,7 +420,9 @@ def render_document(data, web_evidence=None, ad_evidence=None, desktop_ad_eviden
                             cell = "<br>".join([cell, *ad_evidence.get(row[0], [])])
                     if column == "Desktop" and table["title"] == "Ads" and desktop_ad_evidence:
                         cell = "<br>".join([cell, *desktop_ad_evidence.get(row[0], [])])
-                    if column == APPLE_COLUMN and table["title"] == "Sources and protocols" and apple_evidence:
+                    if apple_evidence and (table["title"], column) in (
+                        ("Sources and protocols", APPLE_COLUMN), ("Codecs", "Apple (VideoToolbox/AudioToolbox)"),
+                    ):
                         cell = "<br>".join([cell, *apple_evidence.get(row[0], [])])
                 cells.append(cell)
             out_rows.append(cells)

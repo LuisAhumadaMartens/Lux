@@ -95,13 +95,18 @@ logcat and `console` sinks belong to the Apple, Android and web ports; they impl
 | `LUX_TRACE_FLOW_STEP(category, name, id)` | Continues the flow with the same identifier inside another slice, possibly on another thread. |
 | `LUX_TRACE_FLOW_END(category, name, id)` | Ends the flow inside the enclosing slice. |
 
-`name` must be a string literal, which the macros enforce. Tracing is off until a category is enabled, so a
-disabled call site costs one relaxed atomic load and a branch.
+The macros require a string literal for the event name. A direct `RecordTrace` call must supply a name with
+static storage duration. When tracing is off for a category, each call site costs one relaxed atomic load
+and a branch.
 
 Events go to a bounded in-process ring buffer of 8192 slots. The newest events replace the oldest, writers take
 no lock, and `DumpTrace()` returns a consistent snapshot in order at any time. `FormatTrace` renders a snapshot as
 text lines `timestamp_ns thread phase category name [value]`, and `ClearTrace` empties the ring. Apple
 `os_signpost` and web User Timing belong to the ports (#264).
+
+With the `player` trace category enabled, each playback state change records an instant event named
+`playback.state previous>next`. For example, clearing the source while paused records
+`playback.state paused>idle`. Repeated calls that leave the state unchanged produce no transition event.
 
 `FormatTraceJson` renders a snapshot in the Chrome trace event format: `B` and `E` slices, `i` instants, `C`
 counters and `s`, `t` and `f` flow events. The Perfetto UI opens that format, so a snapshot can be inspected
@@ -139,6 +144,7 @@ it.
 | `buffer` | `buffer_ahead_ms` | Counter | Playback state machine, when the buffered time ahead of the playhead changes |
 | `decode` | `frames_decoded` | Counter | Playback state machine, from the port snapshot |
 | `render` | `frames_dropped` | Counter | Playback state machine, from the port snapshot |
+| `text` | `glyph_rasterise` | Instant | Desktop UI glyph atlas, when a caption or interface glyph is missing from the atlas and is rasterised |
 
 Counters are recorded when their value changes, so a quiet counter does not fill the ring. Decode, decrypt,
 present and ad slices, decoder queue depth and the end of the sample flow live inside Penumbra, which may not

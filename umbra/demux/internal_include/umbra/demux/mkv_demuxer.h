@@ -123,6 +123,7 @@ class MatroskaDemuxer final : public Demuxer {
   void EmitSeekMap(std::vector<SeekPoint> points, bool verified);
   void EmitCueMap();
   void AddScanPoint(uint64_t ticks, uint64_t offset);
+  void PublishScannedSeekMap();
   absl::Status EmitBlock(const MkvBlockInput& input);
   absl::Status EmitFrames(Track& track, const MkvBlockInput& input,
                           const MkvBlock& block, int64_t first_pts);

@@ -24,6 +24,7 @@
 #include "penumbra/interface/stream_info.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/status.h"
+#include "umbra/manifest/dash_limits.h"
 #include "umbra/manifest/ids.h"
 #include "umbra/manifest/presentation.h"
 #include "umbra/manifest/segment.h"
@@ -294,6 +295,35 @@ std::string TextSetWith(std::string_view descriptors) {
       "<Representation id='t' mimeType='application/mp4' codecs='stpp' "
       "bandwidth='1'><SegmentTemplate media='t$Number$.m4s' duration='1'/>"
       "</Representation></AdaptationSet>");
+}
+
+TEST(DashMpdParserTest, ReadsAudioChannelsFromTheRepresentationOrItsSet) {
+  constexpr std::string_view xml =
+      "<MPD type='static' mediaPresentationDuration='PT2S'><Period>"
+      "<AdaptationSet id='a' mimeType='audio/mp4'>"
+      "<AudioChannelConfiguration value='2'/>"
+      "<Representation id='inherited' bandwidth='100'>"
+      "<SegmentTemplate media='a$Number$.m4s' duration='1'/>"
+      "</Representation>"
+      "<Representation id='surround' bandwidth='200'>"
+      "<AudioChannelConfiguration value='6'/>"
+      "<SegmentTemplate media='b$Number$.m4s' duration='1'/>"
+      "</Representation>"
+      "<Representation id='unreadable' bandwidth='300'>"
+      "<AudioChannelConfiguration value='F801'/>"
+      "<SegmentTemplate media='c$Number$.m4s' duration='1'/>"
+      "</Representation></AdaptationSet></Period></MPD>";
+  const auto result = ParseDashMpd(xml);
+  ASSERT_TRUE(result.ok()) << result.status();
+  const auto& set = *result->periods.at(0)->switching_sets.at(0);
+  std::vector<std::int32_t> counts;
+  counts.reserve(set.tracks.size());
+  for (const auto& track : set.tracks) {
+    counts.push_back(
+        std::get<AudioTrackFormat>(track->format).channels.channel_count);
+  }
+  EXPECT_THAT(counts, ElementsAre(2, 6, 2));
+  EXPECT_EQ(set.channels.channel_count, 2);
 }
 
 TEST(DashMpdParserTest, MarksAForcedSubtitleRoleAsForced) {

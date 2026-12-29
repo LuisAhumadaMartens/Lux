@@ -1,0 +1,29 @@
+presentation type=dynamic duration_us=unknown
+period id=dash/p/P28333333 start_us=1699999980000000 duration_us=60000000
+set id=dash/2 type=audio language=en roles=main
+track id=dash/2/A48 codecs=mp4a.40.2 bandwidth=48000 sample_rate=48000 channels=2
+addressing=number-template time_base=1/1 listed=30
+init=https://livesim.dashif.org/livesim2/periods_60/testpic_2s/A48/init.mp4
+segment=849999990 start_us=1699999980000000 duration_us=2000000 url=https://livesim.dashif.org/livesim2/periods_60/testpic_2s/A48/849999990.m4s
+segment=850000019 start_us=1700000038000000 duration_us=2000000 url=https://livesim.dashif.org/livesim2/periods_60/testpic_2s/A48/850000019.m4s
+set id=dash/1 type=video language= roles=main
+track id=dash/1/V300 codecs=avc1.64001e bandwidth=300000 width=640 height=360 frame_rate=30/1
+addressing=number-template time_base=1/1 listed=30
+init=https://livesim.dashif.org/livesim2/periods_60/testpic_2s/V300/init.mp4
+segment=849999990 start_us=1699999980000000 duration_us=2000000 url=https://livesim.dashif.org/livesim2/periods_60/testpic_2s/V300/849999990.m4s
+segment=850000019 start_us=1700000038000000 duration_us=2000000 url=https://livesim.dashif.org/livesim2/periods_60/testpic_2s/V300/850000019.m4s
+period id=dash/p/P28333334 start_us=1700000040000000 duration_us=unknown
+set id=dash/2 type=audio language=en roles=main
+track id=dash/2/A48 codecs=mp4a.40.2 bandwidth=48000 sample_rate=48000 channels=2
+addressing=number-template time_base=1/1 listed=0
+init=https://livesim.dashif.org/livesim2/periods_60/testpic_2s/A48/init.mp4
+open first=850000020 duration_ticks=2
+segment=850000020 start_us=1700000040000000 duration_us=2000000 url=https://livesim.dashif.org/livesim2/periods_60/testpic_2s/A48/850000020.m4s
+segment=850000021 start_us=1700000042000000 duration_us=2000000 url=https://livesim.dashif.org/livesim2/periods_60/testpic_2s/A48/850000021.m4s
+set id=dash/1 type=video language= roles=main
+track id=dash/1/V300 codecs=avc1.64001e bandwidth=300000 width=640 height=360 frame_rate=30/1
+addressing=number-template time_base=1/1 listed=0
+init=https://livesim.dashif.org/livesim2/periods_60/testpic_2s/V300/init.mp4
+open first=850000020 duration_ticks=2
+segment=850000020 start_us=1700000040000000 duration_us=2000000 url=https://livesim.dashif.org/livesim2/periods_60/testpic_2s/V300/850000020.m4s
+segment=850000021 start_us=1700000042000000 duration_us=2000000 url=https://livesim.dashif.org/livesim2/periods_60/testpic_2s/V300/850000021.m4s

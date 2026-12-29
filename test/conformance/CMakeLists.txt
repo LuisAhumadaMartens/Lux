@@ -39,6 +39,18 @@ foreach(_id IN LISTS LUX_CONFORMANCE_ASSET_IDS)
   endif()
 endforeach()
 
+if((LUX_CONFORMANCE_ASSETS OR LUX_SANITIZER STREQUAL "address")
+    AND LUX_FFMPEG_PATENT_DECODERS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
+    AND CMAKE_SYSTEM_NAME MATCHES "^(Linux|Darwin)$")
+  lux_add_test(NAME conformance.desktop_playback.hls-aes128-wrong-key
+    COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/hls_wrong_key_playback.py"
+      "${CMAKE_CURRENT_SOURCE_DIR}/generators/hls_fixtures.sh"
+      "$<TARGET_FILE:lux-cli>"
+    LABELS conformance
+    PROPERTIES TIMEOUT 195)
+endif()
+
 if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
     AND CMAKE_SYSTEM_NAME MATCHES "^(Linux|Darwin)$")
   lux_add_test(NAME conformance.evidence.live_pitch
@@ -97,27 +109,36 @@ if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
     lux_add_test(NAME "conformance.dash_playback.${_id}"
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/dash_playback.py"
         "${_assets}" "$<TARGET_FILE:lux-cli>" "${_id}" --duration 2
+        --output "${CMAKE_CURRENT_BINARY_DIR}/evidence-runs/dash.${_id}"
       LABELS conformance
       PROPERTIES FIXTURES_REQUIRED "conformance.asset.${_id}" TIMEOUT 90)
   endforeach()
 
-  function(lux_add_remote_dash_test id start duration)
+  function(lux_add_remote_dash_test id duration)
     lux_add_test(NAME "conformance.dash_playback.${id}"
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/dash_playback.py"
         "${_assets}" "$<TARGET_FILE:lux-cli>" "${id}"
-        --remote-start "${start}" --duration "${duration}" ${ARGN}
+        --remote --duration "${duration}" ${ARGN}
+        --output "${CMAKE_CURRENT_BINARY_DIR}/evidence-runs/dash.${id}"
       LABELS conformance network
-      PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 90)
+      PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 750)
   endfunction()
 
-  lux_add_remote_dash_test(dashif-testvector-segmentbase 645 653.781333 --audio-only)
-  lux_add_remote_dash_test(dashif-testvector-segmenttemplate-number 586 594)
-  lux_add_remote_dash_test(dashif-testvector-segmenttimeline 586 594)
-  lux_add_remote_dash_test(dashif-testvector-multi-period 586 594)
+  lux_add_remote_dash_test(dashif-testvector-segmentbase 653.781333 --audio-only)
+  lux_add_remote_dash_test(dashif-testvector-segmenttemplate-number 594)
+  lux_add_remote_dash_test(dashif-testvector-segmenttimeline 594)
+  lux_add_remote_dash_test(dashif-testvector-multi-period 594 --boundary-us 250000000)
+  set(_automatic_id dashif-testvector-segmenttemplate-number.automatic_switch)
+  lux_add_test(NAME "conformance.dash_playback.${_automatic_id}"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/dash_automatic_switch.py"
+      "$<TARGET_FILE:lux-cli>" --output "${CMAKE_CURRENT_BINARY_DIR}/evidence-runs/dash.${_automatic_id}"
+    LABELS conformance network slow
+    PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL TRUE TIMEOUT 120)
   set(_live_id dashif-livesim2-testpic-2s-multi-period-live)
   lux_add_test(NAME "conformance.dash_playback.${_live_id}"
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/dash_playback.py"
       "${_assets}" "$<TARGET_FILE:lux-cli>" "${_live_id}" --live-periods
+      --output "${CMAKE_CURRENT_BINARY_DIR}/evidence-runs/dash.${_live_id}"
     LABELS conformance network
     PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 460)
   if(TARGET desktop_ui_golden_test)
@@ -136,7 +157,9 @@ if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
         OR _id STREQUAL _long_rate_clip)
       continue()
     endif()
-    if("progressive" IN_LIST LUX_CONFORMANCE_ASSET_TAGS_${_id})
+    if(_id STREQUAL "stamped-h264-aac-ts" OR _id STREQUAL "stamped-vp9-opus-webm")
+      set(_transports file http https)
+    elseif("progressive" IN_LIST LUX_CONFORMANCE_ASSET_TAGS_${_id})
       set(_transports file)
     else()
       set(_transports http)
@@ -166,7 +189,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
 
 function(lux_make_seek_scenario NAME)
   cmake_parse_arguments(PARSE_ARGV 1 _seek
-    "STORM;PAUSED" "SEED;COUNT;DURATION_US;MODE;SETTLE_MS;OUT_VAR" "")
+    "STORM;PAUSED;AFTER_SEEKED" "SEED;COUNT;DURATION_US;MODE;SETTLE_MS;OUT_VAR" "")
   if(_seek_UNPARSED_ARGUMENTS OR _seek_KEYWORDS_MISSING_VALUES
       OR NOT DEFINED _seek_SEED OR NOT _seek_COUNT OR NOT _seek_DURATION_US
       OR NOT _seek_OUT_VAR)
@@ -187,6 +210,9 @@ function(lux_make_seek_scenario NAME)
   endif()
   if(_seek_PAUSED)
     list(APPEND _arguments --paused)
+  endif()
+  if(_seek_AFTER_SEEKED)
+    list(APPEND _arguments --after-seeked)
   endif()
   file(MAKE_DIRECTORY "${_seek_scenarios}")
   execute_process(
@@ -418,7 +444,7 @@ if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
     SET ${_manual_switch_settings} REQUIRE ${_manual_switch_rules})
   foreach(_id IN ITEMS stamped-ladder-dash
       stamped-ladder-separate-hls-ts stamped-ladder-separate-hls-fmp4)
-    lux_add_evidence_test(NAME switch_every_segment CLIP "${_id}"
+    lux_add_evidence_test(NAME switch_every_segment CLIP "${_id}" ATTEMPTS 1
       SCENARIO scenarios/switch-at-every-boundary-ladder.json
       STREAM_SEQUENCE 0,1,2,0,1 FRAMES_PER_SEGMENT 60
       SET abr.enabled=false buffer.forward_goal_ms=1000 buffer.start_threshold_ms=250
@@ -459,20 +485,17 @@ if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
   set(_seek_settle_ms 75)
   set(_seek_range_us 9000000)
   lux_make_seek_scenario(accurate-paused SEED 1 COUNT 200
-    DURATION_US ${_seek_range_us} SETTLE_MS ${_seek_settle_ms} PAUSED
+    DURATION_US ${_seek_range_us} SETTLE_MS 100 PAUSED AFTER_SEEKED
     OUT_VAR _accurate_paused)
   lux_make_seek_scenario(accurate-playing SEED 2 COUNT 200
     DURATION_US ${_seek_range_us} SETTLE_MS ${_seek_settle_ms}
     OUT_VAR _accurate_playing)
-  lux_make_seek_scenario(accurate-paused-ts SEED 1 COUNT 200
-    DURATION_US ${_seek_range_us} SETTLE_MS 200 PAUSED
-    OUT_VAR _accurate_paused_ts)
   lux_make_seek_scenario(fast-paused SEED 3 COUNT 100
     DURATION_US ${_seek_range_us} SETTLE_MS ${_seek_settle_ms} MODE fast PAUSED
     OUT_VAR _fast_paused)
-  lux_make_seek_scenario(fast-paused-ts SEED 3 COUNT 100
-    DURATION_US ${_seek_range_us} SETTLE_MS 200 MODE fast PAUSED
-    OUT_VAR _fast_paused_ts)
+  lux_make_seek_scenario(fast-paused-paced SEED 3 COUNT 100
+    DURATION_US ${_seek_range_us} SETTLE_MS 100 MODE fast PAUSED AFTER_SEEKED
+    OUT_VAR _fast_paused_paced)
   lux_make_seek_scenario(storm-paused SEED 4 COUNT 100
     DURATION_US ${_seek_range_us} SETTLE_MS 400 STORM PAUSED
     OUT_VAR _storm_paused)
@@ -489,30 +512,24 @@ if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
       SCENARIO "${_accurate_paced}" CHECK_SEEKS all NO_END ATTEMPTS 1
       REQUIRE C0 C3 C4 C10 C12)
   endforeach()
-  foreach(_id IN ITEMS stamped-h264-aac-mp4 stamped-vp9-opus-webm)
-    lux_add_evidence_test(NAME seek_random_accurate_frames CLIP "${_id}"
-      SCENARIO "${_accurate_paused}" CHECK_SEEKS all NO_END
-      REQUIRE C0 C3 C4 C10 C12
-      ALLOW replaced_seeks=60)
+  lux_add_evidence_test(NAME seek_random_fast_frames CLIP stamped-h264-aac-mp4
+    SCENARIO "${_fast_paused}" CHECK_SEEKS all NO_END
+    REQUIRE C0 C3 C4 C10 C12
+    ALLOW replaced_seeks=30)
+  foreach(_id IN ITEMS stamped-h264-aac-ts stamped-vp9-opus-webm)
     lux_add_evidence_test(NAME seek_random_fast_frames CLIP "${_id}"
-      SCENARIO "${_fast_paused}" CHECK_SEEKS all NO_END
+      SCENARIO "${_fast_paused_paced}" CHECK_SEEKS all NO_END
       REQUIRE C0 C3 C4 C10 C12
-      ALLOW replaced_seeks=30)
+      ALLOW replaced_seeks=0)
+  endforeach()
+  foreach(_id IN ITEMS stamped-h264-aac-mp4 stamped-vp9-opus-webm)
     lux_add_evidence_test(NAME seek_storm_frames CLIP "${_id}"
       SCENARIO "${_storm_paused}" CHECK_SEEKS last NO_END
       REQUIRE C0 C3 C4 C10
       ALLOW replaced_seeks=99)
   endforeach()
-  lux_add_evidence_test(NAME seek_random_accurate_frames CLIP stamped-h264-aac-ts
-    SCENARIO "${_accurate_paused_ts}" CHECK_SEEKS all NO_END
-    REQUIRE C0 C3 C4 C10 C12
-    ALLOW replaced_seeks=0)
-  lux_add_evidence_test(NAME seek_random_fast_frames CLIP stamped-h264-aac-ts
-    SCENARIO "${_fast_paused_ts}" CHECK_SEEKS all NO_END
-    REQUIRE C0 C3 C4 C10 C12
-    ALLOW replaced_seeks=0)
   lux_add_evidence_test(NAME seek_random_fast_nearest_frames CLIP stamped-h264-aac-ts
-    SCENARIO "${_fast_paused_ts}" CHECK_SEEKS all NO_END
+    SCENARIO "${_fast_paused_paced}" CHECK_SEEKS all NO_END
     SET playback.seek.fast_mode_snap=nearest
     REQUIRE C0 C3 C4 C10 C12
     ALLOW replaced_seeks=0)
@@ -524,6 +541,10 @@ if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
       stamped-h264-aac-mp4
       stamped-h264-aac-ts
       stamped-vp9-opus-webm)
+    lux_add_evidence_test(NAME seek_random_accurate_frames CLIP "${_id}"
+      SCENARIO "${_accurate_paused}" CHECK_SEEKS all NO_END
+      REQUIRE C0 C3 C4 C10 C12
+      ALLOW replaced_seeks=0)
     lux_add_evidence_test(NAME seek_random_accurate_audio CLIP "${_id}"
       SCENARIO "${_accurate_playing}" CHECK_SEEKS all NO_END
       REQUIRE C0 C4 C8 C10 C12
@@ -609,6 +630,12 @@ add_test(NAME conformance_desktop_playback_unittests
 add_test(NAME conformance_dash_playback_unittests
   COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_dash_playback.py")
+add_test(NAME conformance_dash_automatic_switch_unittests
+  COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+    -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_dash_automatic_switch.py")
+add_test(NAME conformance_dash_validator_unittests
+  COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+    -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_dash_validator.py")
 add_test(NAME conformance_remote_quality_switch_unittests
   COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${CMAKE_CURRENT_SOURCE_DIR}" -p "test_remote_quality_switch.py")
@@ -630,6 +657,7 @@ add_test(NAME conformance_tag_labels
 set_tests_properties(
   conformance_manifest_validation conformance_attribution_current
   conformance_tools_unittests conformance_desktop_playback_unittests
-  conformance_dash_playback_unittests conformance_remote_quality_switch_unittests
+  conformance_dash_playback_unittests conformance_dash_automatic_switch_unittests
+  conformance_remote_quality_switch_unittests
   conformance_evidence_playback_unittests conformance_live_pitch_unittests conformance_tag_labels
   PROPERTIES LABELS conformance_tools)

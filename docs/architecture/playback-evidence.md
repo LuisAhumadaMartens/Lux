@@ -297,6 +297,12 @@ The video rules live in `tools/evidence/rules_video.py` and share the reader of 
   after the first `seeked` event between the seek and the next one, because WebKit keeps compositing the old frame
   while it seeks. The first of those frames is checked as above, and after an accurate seek every later one must also
   be at or after the frame at the target. A seek with no `seeked` before the next seek counts as replaced.
+  In an Umbra log, a paused seek can paint its target before emitting `seeked`. For an accurate seek with no
+  frames at or after `seeked`, C3 checks frames that the sink accepted before `seeked` when the first carries
+  the exact target stamp. For a completed fast seek, C3 checks the first accepted frame of that ticket from
+  the seek onwards. It must be the resolved key frame within one group of pictures.
+  The paced WebM and MPEG-TS fast-seek tests wait for each `seeked` and require a presented frame for all
+  100 targets, including the last.
   `allow.old_frames_after_seeked` takes up to that many frames off the front of those frames when they continue,
   frame by frame, the last frame presented under an earlier ticket: the frames an engine still held for the old
   position. Every other frame is checked as before, and the message counts the frames that did not count.
@@ -476,6 +482,8 @@ seeks or rate changes is reproducible. `lux-cli --scenario <path>` and the brows
 - **Actions.** `play`, `pause`, `seek` (`target_us`, `mode` of `accurate` or `fast`, and `from` of `zero` or
   `seekable_start`), `seek_to_live`, `rate` (`rate`), `select_audio` (`index`), `select_quality` (`index`, or
   `"auto"`), `theme` (`id`) and `quit`.
+- In `lux-cli`, `wait` lets one step wait for an event and the next for a time after it, as the random seek
+  scenarios do: each seek waits 100 ms after the `seeked` of the seek before it.
 - A `seek` with `from` set to `seekable_start` adds `target_us` to the start of the first `seekable` range when the
   step runs, so a live scenario can seek into a window that moves; with no seekable range the step fails. `from`
   defaults to `zero`. `seek_to_live` calls `seekToLive()` and fails on a presentation that is not live.
@@ -560,7 +568,9 @@ site, and the site holds what the record needs.
 - **A capture sink is a sink.** It takes frames and reads audio through the same queue and ring, so its run is
   recorded like any other.
 - **`skipped_to_keyframe`** is written by a port that skips ahead when video falls far behind the clock, as ADR-0024
-  describes. The reference player does not skip yet, so it never writes it.
+  describes. The reference player writes one for each encoded sample that its
+  [keyframe skip](media-clock.md#keyframe-skip) discards before the decoder, with the sample's own time and duration
+  and the clock at the write. The sample was never decoded, so the record has no frame stamp.
 - **`video_displayed`** needs a presenter with present feedback. The native Metal presenter of ADR-0050 is the first
   one; the SDL_GPU presenter reports none, and its runs have no such record.
 

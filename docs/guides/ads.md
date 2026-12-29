@@ -102,6 +102,18 @@ the stream. The local server recorded the content playlist and both content segm
 the separate `X-ASSET-URI`. Interstitial playback is unconfirmed on this runtime. A physical iPhone check
 is tracked in [#2250](https://github.com/LuisAhumadaMartens/Lux/issues/2250).
 
+## Changing audio tracks and video quality
+
+During adaptive playback, choosing an audio track or a video quality normally takes effect
+about one second of media time ahead of the current position. Lux replaces buffered media for
+the selected track at a suitable boundary. The exact timing depends on the stream and the
+platform. On streams such as HLS with audio and video in the same segments, the change can
+wait until the next segment.
+
+Automatic quality changes, including switching back to **Auto**, apply when Lux requests the
+next segment. Media already buffered plays through. See the
+[track switching architecture](../architecture/track-switching.md) for the timing rules.
+
 ## Safari caveats on iPhone and iPad
 
 - **Playback starts inline.** Lux sets `playsinline` on its video element. A tap is the reliable way to start

@@ -45,8 +45,9 @@ The video renderer of #204 attaches to the same synchroniser, which is what keep
   `Pause` sets it to zero. Rates are finite and not negative.
 - Pitch preservation selects `AVAudioTimePitchAlgorithmSpectral`; turning it off selects `Varispeed`, so the pitch
   follows the rate. Pitch preservation is on by default, as `HTMLMediaElement.preservesPitch` is.
-- `Rate()` and `CurrentTime()` read the synchroniser's timebase, which updates synchronously. The `rate` property
-  of the synchroniser itself lags behind a change and is not used.
+- `Rate()` and `CurrentTime()` read the synchroniser's timebase. Apple applies rate and time changes to that
+  timebase asynchronously. The clock tests wait for the requested rate in the timebase and allow the test
+  renderer to start without queued audio.
 - A renderer that fails reports its error through `Status()`, and `Enqueue` returns that status.
 
 ## Audio session
@@ -129,8 +130,10 @@ cmake --build build/apple --target penumbra_apple_audio_test penumbra_apple_core
 ctest --test-dir build/apple -R 'penumbra_apple_(audio|core_media)'
 ```
 
-`AvAudioSessionBackend` compiles only for iOS and tvOS. It has no automated test, because the simulator tests that
-would exercise it are the job of [#202](https://github.com/LuisAhumadaMartens/Lux/issues/202).
+The Swift package simulator tests play a local AAC clip with session management off. They post interruption
+and route-change notifications and check the public playback events and paused state. The backend spy tests verify
+that an unmanaged session makes no configuration or activation calls. Device A/V sync and HDMI passthrough
+measurement remain separate checks under [#205](https://github.com/LuisAhumadaMartens/Lux/issues/205).
 
 ## Not covered yet
 

@@ -11,7 +11,8 @@ add_executable(umbra_abr_unittests
   policy_test.cc
   rendition_filter_test.cc)
 target_link_libraries(umbra_abr_unittests PRIVATE
-  umbra::abr umbra::base_test_support GTest::gtest_main)
+  umbra::abr umbra::manifest umbra::pipeline umbra::base_test_support
+  GTest::gtest_main)
 target_compile_definitions(umbra_abr_unittests PRIVATE
   LUX_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 lux_target_options(umbra_abr_unittests)
@@ -19,6 +20,10 @@ gtest_discover_tests(umbra_abr_unittests
   TEST_PREFIX "umbra_abr_unittests."
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 300)
+
+if(EMSCRIPTEN)
+  return()
+endif()
 
 add_executable(abr_simulator simulator_main.cc simulator.cc)
 target_link_libraries(abr_simulator PRIVATE umbra::abr umbra::base_test_support)

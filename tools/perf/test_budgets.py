@@ -82,6 +82,20 @@ class RepositoryBudgetsTest(unittest.TestCase):
     def test_checked_in_budgets_are_valid(self):
         self.assertEqual(budgets.validate(self.document), [])
 
+    def test_every_wasm_size_limit_has_one_measured_budget(self):
+        limits = json.loads(budgets.WASM_SIZE_BUDGETS.read_text(encoding="utf-8"))
+        enforced_sources = [
+            f"wasm-size:{variant}:{artifact}:{encoding}"
+            for variant, artifacts in limits.items()
+            for artifact, encodings in artifacts.items()
+            for encoding in encodings
+        ]
+        registered_sources = [
+            item["source"] for item in budgets.gated(self.document, ("ci",))
+            if item["source"].startswith("wasm-size:")
+        ]
+        self.assertCountEqual(registered_sources, enforced_sources)
+
     def test_every_measured_budget_has_a_baseline_owner_and_date(self):
         measured = [item for item in self.document["budgets"] if item["status"] == "measured"]
         self.assertGreater(len(measured), 20)
@@ -899,14 +913,23 @@ class CommandLineTest(unittest.TestCase):
         entry = next(item for item in document["budgets"]
                      if item["id"] == "size-desktop-install-linux")
         with tempfile.TemporaryDirectory() as directory:
-            results = Path(directory) / "linux-install-size.json"
+            root = Path(directory)
+            prefix = root / "prefix"
+            prefix.mkdir()
+            library = prefix / "liblux.a"
+            results = root / "linux-install-size.json"
+            measure = ("measure-install-size", str(prefix), "--output", str(results))
             command = ("check", "--gate", "ci", "--source", "install-size",
                        "--results", str(results))
-            budgets.write_values(results, {entry["id"]: entry["limit"]})
+            with library.open("wb") as installed:
+                installed.truncate(entry["limit"])
+            self.assertEqual(self.run_main(*measure)[0], 0)
             code, output, _ = self.run_main(*command)
             self.assertEqual(code, 0)
             self.assertIn("1 budgets within their limits", output)
-            budgets.write_values(results, {entry["id"]: entry["limit"] + 1})
+            with library.open("ab") as installed:
+                installed.write(b"\0")
+            self.assertEqual(self.run_main(*measure)[0], 0)
             code, _, error = self.run_main(*command)
             self.assertEqual(code, 1)
             self.assertIn(f"{entry['id']}: {entry['limit'] + 1} bytes exceeds", error)
@@ -975,7 +998,7 @@ class CommandLineTest(unittest.TestCase):
         document = budgets.load_budgets(budgets.DEFAULT_BUDGETS)
         counted = [item for item in document["budgets"]
                    if item.get("source", "").startswith("callgrind:")]
-        self.assertEqual(len(counted), 8)
+        self.assertEqual(len(counted), 11)
         with tempfile.TemporaryDirectory() as directory:
             results = Path(directory) / "results.json"
             command = ("check", "--gate", "ci", "--source", "callgrind", "--results", str(results))
@@ -983,7 +1006,7 @@ class CommandLineTest(unittest.TestCase):
             budgets.write_values(results, values)
             code, output, _ = self.run_main(*command)
             self.assertEqual(code, 0)
-            self.assertIn("8 budgets within their limits", output)
+            self.assertIn("11 budgets within their limits", output)
             for item in counted:
                 budgets.write_values(results, {**values, item["id"]: item["limit"] + 1})
                 code, _, error = self.run_main(*command)
