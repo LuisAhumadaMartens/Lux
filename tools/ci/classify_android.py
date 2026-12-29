@@ -13,6 +13,7 @@ ANDROID_FILES = frozenset({
     "test/conformance/generators/frame_numbered.sh",
     "test/conformance/manifest.yaml",
     "test/fixtures/media_error_codes.txt",
+    "test/fixtures/web/mse_conformance/audio-aac.mp4",
     "test/penumbra_desktop/http_test_server.cc",
     "test/penumbra_desktop/http_test_server.h",
     "test/umbra_base_smoke_test.cc",
