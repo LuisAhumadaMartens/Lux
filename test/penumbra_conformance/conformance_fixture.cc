@@ -210,6 +210,10 @@ absl::StatusOr<PresentationFixture> PortHarness::LoadPresentationFixture() {
   return absl::UnimplementedError("port has no presentation fixture");
 }
 
+absl::StatusOr<PresentationFixture> PortHarness::LoadTruncationFixture() {
+  return LoadPresentationFixture();
+}
+
 absl::StatusOr<UrlPlayerFixture> PortHarness::LoadUrlPlayerFixture() {
   return absl::UnimplementedError("port has no URL player fixture");
 }
