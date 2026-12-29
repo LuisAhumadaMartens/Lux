@@ -111,9 +111,13 @@ inherits from content ancestors. Without a direction on the content, the paragra
 A region with `rltb` or `rl` writing mode defaults to right-to-left. Other nonempty direction values fall back to
 `ltr`. Individual runs cannot represent direction changes within a paragraph.
 Paragraph alignment follows the same precedence. It inherits from the content ancestors, falls back to the region
-and defaults to `start`. The parser maps
-`left` to `start` and `right` to `end` as imscJS does. Paragraph alignment applies within the cue box
-independently of its position anchor. See [TTML1 text alignment](https://www.w3.org/TR/ttml1/#style-attribute-textAlign).
+and defaults to `start`. The values `left` and
+`right` name physical edges, so the parser stores them as `start` or `end` according to the paragraph's direction:
+`left` is `start` in a left-to-right paragraph and `end` in a right-to-left one. Paragraph alignment applies within the cue box
+independently of its position anchor. For a horizontal cue with an origin, or one placed by `displayAlign` or
+padding, the desktop renderer aligns the text within the region's inline extent, limited to the space between the
+origin and the frame's end edge. A region without an extent reaches that edge. Collision avoidance still uses the
+painted text box. A cue with none of these keeps its default placement. See [TTML1 text alignment](https://www.w3.org/TR/ttml1/#style-attribute-textAlign).
 [`tts:visibility`](https://www.w3.org/TR/ttml1/#style-attribute-visibility) follows the same precedence. It inherits from
 the content ancestors and falls back to the region, and `visible` on a descendant overrides `hidden` above it. Hidden text
 is dropped from the cue after whitespace collapsing, so it neither shows nor leaves a gap that a viewer could see, but
