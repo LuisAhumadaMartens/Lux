@@ -118,10 +118,18 @@ audio; the `disk` driver writes raw `float32` frames to the file named by
 `SDL_HINT_AUDIO_DISK_OUTPUT_FILE`, at the device's pace scaled by `SDL_HINT_AUDIO_DISK_TIMESCALE`. #93 uses the disk
 driver to capture a run for its sync measurement. Neither driver needs a device, so the tests run on CI.
 
+In the live-pitch conformance test, the origin lists three segments at first and releases the last one on the player's
+fourth playlist reload, with about a second and a half of media still buffered. A timer would race the reload on a busy
+machine, and the silence of the resulting underrun would leave the capture out of step with the rendered audio spans.
+
 The language-switch and live-pitch conformance tests record PCM from the paced headless sink. They retain
 1,024-frame stereo buffers at 48 kHz, duplicating mono into both channels for the pitch test. The sink calculates
 each deadline from the total frames rendered. SDL's disk
 driver truncates that period to 21 ms and waits relative to each callback, which can skew a clock-rate measurement.
+
+Recording is not part of `lux-cli`, which links only the public player and desktop UI targets. Builds with tests on
+Linux and macOS also produce `lux-cli-capture` from the same sources. It adds `--capture-pcm`,
+`--capture-video-digests` and `--wall-clock-offset-ms`, which need internal port and player interfaces.
 
 ## Linux backend
 

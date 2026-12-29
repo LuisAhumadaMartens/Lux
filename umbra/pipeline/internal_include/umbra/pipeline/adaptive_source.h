@@ -96,6 +96,7 @@ class AdaptiveSource final : public SampleSource {
   [[nodiscard]] bool SelectVideoTrack(std::string_view id) override;
   [[nodiscard]] bool ClearVideoTrackSelection() override;
   [[nodiscard]] size_t QueuedVideoContinuation() const override;
+  [[nodiscard]] std::shared_ptr<SampleLedger> Ledger() const override;
   [[nodiscard]] bool RestartTrack(penumbra::SeekTicket ticket,
                                   uint32_t track_id,
                                   const TrackRestart& window) override;
@@ -122,6 +123,7 @@ class AdaptiveSource final : public SampleSource {
       penumbra::MediaTime latest_key_frame) const override;
   void Seek(penumbra::SeekTicket ticket,
             penumbra::MediaTime decode_position) override;
+  void SetMediaLoading(bool enabled) override;
   void Close() override;
 
  private:

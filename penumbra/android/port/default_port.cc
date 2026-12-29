@@ -1,8 +1,8 @@
 #include "penumbra/interface/default_port.h"
 
 #include <android/log.h>
+#include <bits/sysconf.h>
 #include <jni.h>
-#include <unistd.h>
 
 #include <cstdint>
 #include <memory>
@@ -21,7 +21,11 @@
 #include "penumbra/android/jni_platform_probe.h"
 #include "penumbra/android/jni_support.h"
 #include "penumbra/android/jni_video_platform.h"
+#include "penumbra/android/platform_probe.h"
+#include "penumbra/interface/components.h"
+#include "penumbra/interface/http_transport.h"
 #include "penumbra/interface/port.h"
+#include "penumbra/interface/port_types.h"
 
 namespace penumbra {
 namespace {
@@ -47,8 +51,8 @@ void WriteLog(LogLevel level, std::string_view message) {
 
 DeviceMemorySignals ReadMemorySignals() {
   DeviceMemorySignals memory;
-  const long pages = sysconf(_SC_PHYS_PAGES);
-  const long page_size = sysconf(_SC_PAGE_SIZE);
+  const std::int64_t pages = sysconf(_SC_PHYS_PAGES);
+  const std::int64_t page_size = sysconf(_SC_PAGE_SIZE);
   if (pages > 0 && page_size > 0) {
     memory.total_memory_bytes = static_cast<std::uint64_t>(pages) *
                                 static_cast<std::uint64_t>(page_size);
@@ -61,12 +65,12 @@ absl::StatusOr<jobject> ApplicationContext(JNIEnv* env) {
   if (android::jni::Threw(env) || runtime == nullptr) {
     return absl::UnavailableError("the Lux Android classes are not available");
   }
-  const jmethodID method = env->GetStaticMethodID(
-      runtime, "applicationContext", "()Landroid/content/Context;");
+  auto* const method = env->GetStaticMethodID(runtime, "applicationContext",
+                                              "()Landroid/content/Context;");
   if (android::jni::Threw(env) || method == nullptr) {
     return absl::UnavailableError("the Lux Android classes do not match");
   }
-  jobject context = env->CallStaticObjectMethod(runtime, method);
+  jobject context = env->CallStaticObjectMethodA(runtime, method, nullptr);
   if (android::jni::Threw(env) || context == nullptr) {
     return absl::FailedPreconditionError(
         "no application context: the Lux content provider did not run in this "
@@ -81,12 +85,13 @@ absl::StatusOr<std::shared_ptr<android::PlatformProbe>> CreateProbe(
   if (android::jni::Threw(env) || type == nullptr) {
     return absl::UnavailableError("the capability probe is not available");
   }
-  const jmethodID constructor =
+  auto* const constructor =
       env->GetMethodID(type, "<init>", "(Landroid/content/Context;)V");
   if (android::jni::Threw(env) || constructor == nullptr) {
     return absl::UnavailableError("the capability probe does not match");
   }
-  jobject probe = env->NewObject(type, constructor, context);
+  const jvalue argument{.l = context};
+  jobject probe = env->NewObjectA(type, constructor, &argument);
   if (android::jni::Threw(env) || probe == nullptr) {
     return absl::InternalError("cannot create the capability probe");
   }

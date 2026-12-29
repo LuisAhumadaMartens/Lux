@@ -62,6 +62,7 @@ struct FakeCommand {
   std::string text;
   double value = 0.0;
   bool media = false;
+  std::optional<VideoFragmentGeometry> geometry = std::nullopt;
 };
 
 class FakeMediaSource {
@@ -121,7 +122,8 @@ class FakeMediaSource {
   void Record(FakeCommand command);
   void Open(OpenRequest request, MediaSourceClient* client);
   void SetTimeline(const Timeline& timeline);
-  void Append(uint64_t operation, uint32_t track_id, SharedBytes bytes);
+  void Append(uint64_t operation, uint32_t track_id, SharedBytes bytes,
+              std::optional<VideoFragmentGeometry> geometry);
   void Remove(uint64_t operation, uint32_t track_id, MediaTime start,
               MediaTime end);
   void Reset(SeekTicket epoch, std::optional<MediaTime> position);

@@ -233,6 +233,8 @@ enum class OptionKind {
   kCaBundle,
   kEvidence,
   kCapturePcm,
+  kCaptureVideoDigests,
+  kWallClockOffset,
   kScenario,
   kDisplaySize,
   kSource,
@@ -266,11 +268,15 @@ OptionKind Classify(std::string_view argument) {
   if (argument == "--evidence") {
     return OptionKind::kEvidence;
   }
-#ifdef LUX_CLI_CONFORMANCE
   if (argument == "--capture-pcm") {
     return OptionKind::kCapturePcm;
   }
-#endif
+  if (argument == "--capture-video-digests") {
+    return OptionKind::kCaptureVideoDigests;
+  }
+  if (argument == "--wall-clock-offset-ms") {
+    return OptionKind::kWallClockOffset;
+  }
   if (argument == "--scenario") {
     return OptionKind::kScenario;
   }
@@ -287,8 +293,10 @@ bool RequiresValue(OptionKind kind) {
   return kind == OptionKind::kSet || kind == OptionKind::kStart ||
          kind == OptionKind::kLogLevel || kind == OptionKind::kTrace ||
          kind == OptionKind::kCaBundle || kind == OptionKind::kEvidence ||
-         kind == OptionKind::kCapturePcm || kind == OptionKind::kScenario ||
-         kind == OptionKind::kDisplaySize;
+         kind == OptionKind::kCapturePcm ||
+         kind == OptionKind::kCaptureVideoDigests ||
+         kind == OptionKind::kWallClockOffset ||
+         kind == OptionKind::kScenario || kind == OptionKind::kDisplaySize;
 }
 
 std::optional<std::string> NextValue(const std::vector<std::string>& args,
@@ -314,6 +322,20 @@ std::optional<std::int32_t> ParseDimension(std::string_view text) {
       std::next(begin, static_cast<std::ptrdiff_t>(text.size()));
   const auto [end, error] = std::from_chars(begin, limit, value);
   if (error != std::errc() || end != limit || value <= 0) {
+    return std::nullopt;
+  }
+  return value;
+}
+
+std::optional<std::int64_t> ParseClockOffset(std::string_view text) {
+  constexpr std::int64_t kLargestMs = 86'400'000;
+  std::int64_t value = 0;
+  const char* const begin = text.data();
+  const char* const limit =
+      std::next(begin, static_cast<std::ptrdiff_t>(text.size()));
+  const auto [end, error] = std::from_chars(begin, limit, value);
+  if (error != std::errc() || end != limit || value < -kLargestMs ||
+      value > kLargestMs) {
     return std::nullopt;
   }
   return value;
@@ -396,6 +418,22 @@ bool ApplyOption(OptionKind kind, std::string value, Options* options,
       }
       options->pcm_capture_path = std::move(value);
       break;
+    case OptionKind::kCaptureVideoDigests:
+      if (value.empty()) {
+        *error = "--capture-video-digests requires a non-empty path";
+        return false;
+      }
+      options->video_digest_capture_path = std::move(value);
+      break;
+    case OptionKind::kWallClockOffset:
+      options->wall_clock_offset_ms = ParseClockOffset(value);
+      if (!options->wall_clock_offset_ms.has_value()) {
+        *error =
+            "--wall-clock-offset-ms requires milliseconds between -86400000 "
+            "and 86400000";
+        return false;
+      }
+      break;
     case OptionKind::kScenario:
       if (value.empty()) {
         *error = "--scenario requires a non-empty path";
@@ -420,6 +458,12 @@ bool ApplyOption(OptionKind kind, std::string value, Options* options,
 std::string CheckOptionCombinations(const Options& options) {
   if (options.pcm_capture_path.has_value() && !options.headless) {
     return "--capture-pcm requires --headless";
+  }
+  if (options.video_digest_capture_path.has_value() && !options.headless) {
+    return "--capture-video-digests requires --headless";
+  }
+  if (options.wall_clock_offset_ms.has_value() && !options.headless) {
+    return "--wall-clock-offset-ms requires --headless";
   }
   if (options.fullscreen && options.headless) {
     return "--fullscreen cannot be combined with --headless";
@@ -492,6 +536,8 @@ std::string HelpText() {
          "  --display-size <WxH>  Display size in pixels that a headless run "
          "reports\n"
          "  --ca-bundle <path>    Use a PEM CA bundle for HTTPS\n"
+         "  --wall-clock-offset-ms <n>  Run a headless capture player's clock "
+         "this far ahead\n"
          "  --log-level <level>   verbose, debug, info, warning or error\n"
          "  --trace <categories>  Enable trace categories\n"
          "  --evidence <path>     Write the playback evidence log to a file\n"

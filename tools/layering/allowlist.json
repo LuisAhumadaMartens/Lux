@@ -174,10 +174,17 @@
         "allow": ["umbra-c-api-target", "android-port-target", "android-native-window-library"]
       }
     ],
+    "propagated": {
+      "ots::ots": {
+        "names": ["ZLIB::ZLIB", "unofficial::brotli::brotlidec", "unofficial::brotli::brotlicommon"],
+        "patterns": ["*/libwoff2dec.a", "*/libwoff2common.a", "*/woff2dec.lib", "*/woff2common.lib"],
+        "rationale": "ADR-0069 requires these private compression libraries behind OTS. CMake propagates them to static consumers. A consumer declaring one itself still needs permission for that edge."
+      }
+    },
     "denied": [
       {
         "name": "no animation importer in the player",
-        "targets": ["lux::*", "lux-cli", "umbra::*", "penumbra::*"],
+        "targets": ["lux::*", "lux-cli", "lux-cli-capture", "umbra::*", "penumbra::*"],
         "deny": ["lux_theme_tool"],
         "rule": "The Lottie converter is a theme-authoring tool that runs on the author's machine (ADR-0069, Animation): no Lux player, port, Umbra module or CLI may link it, directly or transitively, so the player never contains a Lottie reader."
       }

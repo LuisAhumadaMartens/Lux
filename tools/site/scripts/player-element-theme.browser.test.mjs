@@ -451,9 +451,12 @@ test("leaves the page's root tokens in charge with page-tokens", { skip }, async
       const kept = read();
       element.removeAttribute("page-tokens");
       const themed = read();
-      return { kept, themed: themed === kept };
+      element.setAttribute("page-tokens", "");
+      const restored = read();
+      element.removeAttribute("page-tokens");
+      return { kept, themed: themed !== kept, restored, reused: read() === themed };
     });
-    assert.deepEqual(accent, { kept: "rgb(4, 5, 6)", themed: false });
+    assert.deepEqual(accent, { kept: "rgb(4, 5, 6)", themed: true, restored: "rgb(4, 5, 6)", reused: true });
   });
 });
 
@@ -528,6 +531,26 @@ test("draws interface text in a bundled font under a policy with no font-src", {
     assert.equal(state.captions, state.host);
     assert.equal(state.overlay, state.host);
     assert.deepEqual(await timeFonts(tab), [true]);
+  });
+});
+
+test("replaces a compiled font with inherited text for a runtime bundle without a sanitiser", {
+  skip: skip || process.env.LUX_TEST_FONT_FIXTURE !== "1",
+}, async () => {
+  const bundle = await readFile(resolve(repositoryRoot, "test/fixtures/theme_fonts/font.lux"), "utf8");
+  await withPlayer({ path: "/fontless" }, async (tab) => {
+    await tab.waitForFunction(() => [...document.fonts].some((face) => face.family.includes("lux-theme-font-") && face.status === "loaded"));
+    const embedded = await fontState(tab);
+    assert.deepEqual(embedded.faces, ["loaded"]);
+    assert.match(embedded.time, /lux-theme-font-/);
+    const report = await tab.evaluate((text) => globalThis.fixture.player.registerTheme(
+      new TextEncoder().encode(text), { allowPublisherChange: true }), bundle);
+    assert.equal(report.registered && report.applied, true, JSON.stringify(report));
+    assert.ok(report.diagnostics.some(({ severity, rule }) => severity === "warning" && rule === "font_sanitiser_unavailable"));
+    await tab.waitForFunction(() => ![...document.fonts].some((face) => face.family.includes("lux-theme-font-")));
+    const runtime = await fontState(tab);
+    assert.deepEqual(runtime.faces, []);
+    assert.equal(runtime.time, runtime.host);
   });
 });
 
@@ -636,6 +659,42 @@ test("leaves interface text alone for a theme with no bundled font", { skip }, a
     assert.deepEqual(state.faces, []);
     assert.equal(state.time, state.host);
     assert.equal(state.menu, state.host);
+  });
+});
+
+test("recreates a cached token sheet when the element moves to another document", { skip }, async () => {
+  await withPlayer({}, async (tab) => {
+    const seen = await tab.evaluate(async () => {
+      const { element, player } = globalThis.fixture;
+      const { LuxUiThemeSection } = await import("/web/lux_ui.mjs");
+      const ui = player.ui;
+      const section = ui.section.bind(ui);
+      ui.section = (name) => name === "theme_tokens"
+        ? { tokens: { "probe.adoption": { type: "number", value: 17 } } } : section(name);
+      ui.dispatchEvent(new CustomEvent("frame", {
+        detail: { changed: 1 << LuxUiThemeSection.THEME_TOKENS },
+      }));
+
+      const parent = element.parentNode;
+      const frame = document.createElement("iframe");
+      parent.append(frame);
+      const read = () => {
+        const view = element.ownerDocument.defaultView;
+        return {
+          owner: element.shadowRoot.adoptedStyleSheets[1] instanceof view.CSSStyleSheet,
+          value: view.getComputedStyle(element).getPropertyValue("--lux-probe-adoption").trim(),
+        };
+      };
+      const before = read();
+      frame.contentDocument.body.append(element);
+      const inside = read();
+      parent.append(element);
+      const after = read();
+      frame.remove();
+      ui.section = section;
+      return [before, inside, after];
+    });
+    assert.deepEqual(seen, Array(3).fill({ owner: true, value: "17" }));
   });
 });
 
@@ -869,6 +928,10 @@ test("replaces theme declarations without interpreting values as CSS declaration
           "probe.fallback": { type: "number", value: 5 },
         }),
         apply({ "probe.current": { type: "number", value: 4 } }),
+        apply({ "probe.old": { type: "number", value: 1 } }),
+        apply({ "probe.current": { type: "number", value: 6 } }),
+        apply({ "probe.old": { type: "number", value: 1 } }),
+        apply({ "probe.current": { type: "number", value: 4 } }),
       ];
       ui.section = section;
       CSSStyleSheet.prototype.replaceSync = replaceSync;
@@ -877,6 +940,10 @@ test("replaces theme declarations without interpreting values as CSS declaration
     assert.deepEqual(frames, [
       { old: "1", current: "", fallback: "", opacity: "1", batchWrites: 1 },
       { old: "", current: "3", fallback: "5", opacity: "1", batchWrites: 0 },
+      { old: "", current: "4", fallback: "", opacity: "1", batchWrites: 1 },
+      { old: "1", current: "", fallback: "", opacity: "1", batchWrites: 0 },
+      { old: "", current: "6", fallback: "", opacity: "1", batchWrites: 1 },
+      { old: "1", current: "", fallback: "", opacity: "1", batchWrites: 0 },
       { old: "", current: "4", fallback: "", opacity: "1", batchWrites: 1 },
     ]);
     assert.deepEqual(await tab.evaluate(() => globalThis.violations), []);

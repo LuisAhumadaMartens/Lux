@@ -38,6 +38,18 @@ enum class AssCuePlacement : uint8_t { kNotAss, kAligned, kPositioned };
 
 enum class CueRegionMode : uint8_t { kPlaced, kStacked, kScrollUp };
 
+enum class TextEmphasisStyle : uint8_t { kNone, kAuto, kFilled, kOpen };
+enum class TextEmphasisSymbol : uint8_t { kCircle, kDot, kSesame };
+enum class TextEmphasisPosition : uint8_t { kOutside, kBefore, kAfter };
+
+struct TextEmphasis {
+  TextEmphasisStyle style = TextEmphasisStyle::kNone;
+  TextEmphasisSymbol symbol = TextEmphasisSymbol::kCircle;
+  TextEmphasisPosition position = TextEmphasisPosition::kOutside;
+  uint32_t color_argb = 0x00000000;
+  bool has_color = false;
+};
+
 struct StyledTextRun {
   std::string text;
   std::string voice;
@@ -55,6 +67,7 @@ struct StyledTextRun {
   uint32_t background_argb = 0x00000000;
   bool has_background_color = false;
   std::string color;
+  TextEmphasis emphasis;
 };
 
 struct TextCue {
@@ -91,6 +104,7 @@ struct TextCue {
   double region_height_percent = 100.0;
   bool vertical_growing_right = false;
   CueRegionMode region_mode = CueRegionMode::kPlaced;
+  double shear_percent = 0.0;
 };
 
 struct BitmapCue {

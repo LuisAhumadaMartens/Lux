@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "absl/status/status.h"
+#include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
 #include "absl/time/time.h"
 #include "gtest/gtest.h"
@@ -162,7 +163,7 @@ TEST(HlsAttributeListTest, RejectsMalformedAttributeSyntax) {
 }
 
 TEST(HlsParserTest, RejectsMalformedValuesForEveryAttributeKind) {
-  constexpr std::array<std::string_view, 7> cases = {
+  constexpr std::array<std::string_view, 6> cases = {
       "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1x,CODECS=\"avc1.64001f\"\n"
       "video.m3u8\n",
       "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\",IV=0x00zz\n",
@@ -171,8 +172,6 @@ TEST(HlsParserTest, RejectsMalformedValuesForEveryAttributeKind) {
       "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000,CODECS=avc1.64001f\n"
       "video.m3u8\n",
       "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000,CODECS=\"avc1.64001f\","
-      "HDCP-LEVEL=TYPE-3\nvideo.m3u8\n",
-      "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000,CODECS=\"avc1.64001f\","
       "RESOLUTION=1920by1080\nvideo.m3u8\n"};
   for (const std::string_view playlist : cases) {
     EXPECT_FALSE(ParseHlsPlaylist(playlist).ok()) << playlist;
@@ -180,15 +179,13 @@ TEST(HlsParserTest, RejectsMalformedValuesForEveryAttributeKind) {
 }
 
 TEST(HlsParserTest, ReportsSourceLineForDeferredVariantErrors) {
-  constexpr std::array<std::string_view, 10> variants = {
+  constexpr std::array<std::string_view, 8> variants = {
       "BANDWIDTH=0",
       "BANDWIDTH=1,CODECS=\"avc1.invalid\"",
       "BANDWIDTH=1,RESOLUTION=0x720",
       "BANDWIDTH=1,FRAME-RATE=0",
-      "BANDWIDTH=1,VIDEO-RANGE=INVALID",
       "BANDWIDTH=1,AVERAGE-BANDWIDTH=0",
       "BANDWIDTH=1,SCORE=invalid",
-      "BANDWIDTH=1,HDCP-LEVEL=invalid",
       "BANDWIDTH=1,SUPPLEMENTAL-CODECS=\"invalid\"",
       "BANDWIDTH=1,SUPPLEMENTAL-CODECS=\"dvh1.08.04/db1p\"",
   };
@@ -487,6 +484,52 @@ TEST(HlsParserTest, SeveralEmbeddedRenditionsShareOneAnonymousAudioTrack) {
     EXPECT_EQ(external->language, "es");
     EXPECT_EQ(period.switching_sets.size(), 3U);
   }
+}
+
+TEST(HlsParserTest, TrimsSpacesAroundRenditionCharacteristics) {
+  const auto playlist = [](std::string_view characteristics) {
+    return "#EXTM3U\n"
+           "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subs\",NAME=\"English\","
+           "LANGUAGE=\"en\",URI=\"en.m3u8\",CHARACTERISTICS=\"" +
+           std::string(characteristics) +
+           "\"\n"
+           "#EXT-X-STREAM-INF:BANDWIDTH=300000,SUBTITLES=\"subs\"\n"
+           "video.m3u8\n";
+  };
+  const std::vector<std::string> expected = {
+      "public.accessibility.transcribes-spoken-dialog",
+      "public.accessibility.describes-music-and-sound"};
+  std::vector<SwitchingSetId> ids;
+  for (const std::string_view characteristics :
+       {"public.accessibility.transcribes-spoken-dialog,"
+        "public.accessibility.describes-music-and-sound",
+        "public.accessibility.transcribes-spoken-dialog, "
+        "public.accessibility.describes-music-and-sound",
+        " public.accessibility.transcribes-spoken-dialog\t,, "
+        "public.accessibility.describes-music-and-sound ,"}) {
+    SCOPED_TRACE(characteristics);
+    const auto parsed = ParseHlsPlaylist(playlist(characteristics));
+    ASSERT_TRUE(parsed.ok()) << parsed.status();
+    ASSERT_TRUE(parsed->hls.has_value());
+    ASSERT_EQ(parsed->hls->renditions.size(), 1U);
+    EXPECT_EQ(parsed->hls->renditions.front().characteristics, expected);
+    const Period& period = *parsed->periods.front();
+    const auto text =
+        std::ranges::find_if(period.switching_sets, [](const auto& set) {
+          return set->type == penumbra::StreamType::kText;
+        });
+    ASSERT_NE(text, period.switching_sets.end());
+    EXPECT_EQ((*text)->roles,
+              (std::vector<Role>{Role::kCaption, Role::kDescription}));
+    ASSERT_EQ((*text)->tracks.size(), 1U);
+    EXPECT_EQ(std::get<HlsTrackExtension>((*text)->tracks.front()->extension)
+                  .characteristics,
+              expected);
+    ids.push_back((*text)->id);
+  }
+  ASSERT_EQ(ids.size(), 3U);
+  EXPECT_EQ(ids[0], ids[1]);
+  EXPECT_EQ(ids[0], ids[2]);
 }
 
 TEST(HlsParserTest, AnonymousAudioSetPreservesGroupDeclarationsAndFlags) {
@@ -918,6 +961,60 @@ TEST(HlsParserTest, IgnoresUnknownTagsAndUnknownRequiredVariant) {
   ASSERT_NE(video, nullptr);
   ASSERT_EQ(video->tracks.size(), 1U);
   EXPECT_EQ(video->tracks[0]->bandwidth_bps, 2000);
+}
+
+TEST(HlsParserTest, LeavesOutVariantsWithUnrecognisedValues) {
+  for (const std::string_view attribute :
+       {"VIDEO-RANGE=HDR", "VIDEO-RANGE=pq", "HDCP-LEVEL=TYPE-2",
+        "HDCP-LEVEL=type-0"}) {
+    const auto parsed = ParseHlsPlaylist(absl::StrCat(
+        "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2000,", attribute,
+        "\nleft-out.m3u8\n"
+        "#EXT-X-STREAM-INF:BANDWIDTH=2000,VIDEO-RANGE=PQ,HDCP-LEVEL=TYPE-1\n"
+        "kept.m3u8\n"));
+    ASSERT_TRUE(parsed.ok()) << attribute << ": " << parsed.status();
+    const SwitchingSet* video =
+        parsed->periods[0]->FindSwitchingSet(HlsVideoSwitchingSetId());
+    ASSERT_NE(video, nullptr) << attribute;
+    ASSERT_EQ(video->tracks.size(), 1U) << attribute;
+    ASSERT_TRUE(video->tracks[0]->segments.Location().has_value()) << attribute;
+    EXPECT_EQ(video->tracks[0]->segments.Location()->uri, "kept.m3u8")
+        << attribute;
+  }
+}
+
+TEST(HlsParserTest, DoesNotValidateTheRestOfALeftOutVariant) {
+  const auto parsed = ParseHlsPlaylist(
+      "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=0,VIDEO-RANGE=HDR\n"
+      "left-out.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2000\nkept.m3u8\n");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  const SwitchingSet* video =
+      parsed->periods[0]->FindSwitchingSet(HlsVideoSwitchingSetId());
+  ASSERT_NE(video, nullptr);
+  EXPECT_EQ(video->tracks.size(), 1U);
+}
+
+TEST(HlsParserTest, RejectsMasterWithEveryVariantLeftOut) {
+  constexpr std::string_view audio =
+      "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"English\","
+      "URI=\"audio.m3u8\"\n";
+  constexpr std::string_view iframes =
+      "#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=90000,URI=\"iframe.m3u8\"\n";
+  for (const std::string_view attribute :
+       {"VIDEO-RANGE=HDR", "HDCP-LEVEL=TYPE-2", "REQ-FOO=YES"}) {
+    for (const std::string_view others : {std::string_view(), audio, iframes}) {
+      const auto parsed = ParseHlsPlaylist(
+          absl::StrCat("#EXTM3U\n", others, "#EXT-X-STREAM-INF:BANDWIDTH=1000,",
+                       attribute, ",AUDIO=\"aud\"\nvideo.m3u8\n"));
+      ASSERT_FALSE(parsed.ok()) << attribute << " " << others;
+      EXPECT_TRUE(absl::StrContains(parsed.status().message(),
+                                    "no variant can be played"))
+          << parsed.status();
+      EXPECT_TRUE(
+          absl::StrContains(parsed.status().message(), "EXT-X-STREAM-INF"))
+          << parsed.status();
+    }
+  }
 }
 
 TEST(HlsParserTest, KeepsRangesKeysGapsAndOnlyInterstitialDateRanges) {
@@ -2727,4 +2824,118 @@ TEST(HlsParserTest, ANetworkPlaylistCannotNameALocalFile) {
 }
 
 }
+
+namespace {
+
+const Track& TrickPlayTrack(const Presentation& presentation,
+                            std::size_t index) {
+  return *presentation.periods[0]->trick_play.at(index);
+}
+
+std::string IframeMaster(std::string_view iframe_attributes) {
+  return absl::StrCat(
+      "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2000000\nvideo.m3u8\n"
+      "#EXT-X-I-FRAME-STREAM-INF:",
+      iframe_attributes, "\n");
+}
+
+}
+
+TEST(HlsParserTest, IframeTracksCarryTheDeclaredVideoAttributes) {
+  const auto parsed = ParseHlsPlaylist(IframeMaster(
+      "BANDWIDTH=90000,AVERAGE-BANDWIDTH=60000,CODECS=\"hvc1.2.4.L123.B0\","
+      "RESOLUTION=1920x1080,VIDEO-RANGE=PQ,HDCP-LEVEL=TYPE-1,"
+      "PATHWAY-ID=\"cdn-a\",STABLE-VARIANT-ID=\"i1080\",URI=\"i.m3u8\""));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->periods[0]->trick_play.size(), 1U);
+  const Track& track = TrickPlayTrack(*parsed, 0);
+  EXPECT_EQ(track.id.Value(), "hls/t/90000/1920x1080//PQ/hvc1.2.4.L123.B0/0");
+  EXPECT_EQ(track.bandwidth_bps, 90'000);
+  EXPECT_EQ(track.average_bandwidth_bps, 60'000);
+  ASSERT_EQ(track.codecs.size(), 1U);
+  EXPECT_EQ(codec::FormatCodecString(track.codecs[0]), "hvc1.2.4.L123.B0");
+  const auto& format = std::get<VideoTrackFormat>(track.format);
+  EXPECT_EQ(format.width, 1920);
+  EXPECT_EQ(format.height, 1080);
+  EXPECT_EQ(format.range, VideoRange::kPq);
+  EXPECT_EQ(format.color.transfer, 16);
+  EXPECT_EQ(format.frame_rate, std::nullopt);
+  const auto& extension = std::get<HlsTrackExtension>(track.extension);
+  EXPECT_TRUE(extension.i_frames_only);
+  EXPECT_EQ(extension.hdcp_level, HdcpLevel::kType1);
+  EXPECT_EQ(extension.pathway_id, "cdn-a");
+  EXPECT_EQ(extension.stable_variant_id, "i1080");
+}
+
+TEST(HlsParserTest, IframeTracksWithOnlyBandwidthStayUsable) {
+  const auto parsed =
+      ParseHlsPlaylist(IframeMaster("BANDWIDTH=90000,URI=\"i.m3u8\""));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  const Track& track = TrickPlayTrack(*parsed, 0);
+  EXPECT_EQ(track.id.Value(), "hls/t/90000/0x0////0");
+  EXPECT_TRUE(track.codecs.empty());
+  EXPECT_EQ(track.average_bandwidth_bps, std::nullopt);
+  EXPECT_EQ(std::get<VideoTrackFormat>(track.format), VideoTrackFormat{});
+  EXPECT_TRUE(std::get<HlsTrackExtension>(track.extension).i_frames_only);
+}
+
+TEST(HlsParserTest, IframeTracksIgnoreAttributesTheTagDoesNotDefine) {
+  const auto parsed = ParseHlsPlaylist(IframeMaster(
+      "BANDWIDTH=90000,FRAME-RATE=30,AUDIO=\"aac\",SUBTITLES=\"subs\","
+      "CLOSED-CAPTIONS=\"cc\",URI=\"i.m3u8\""));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  const Track& track = TrickPlayTrack(*parsed, 0);
+  EXPECT_EQ(std::get<VideoTrackFormat>(track.format).frame_rate, std::nullopt);
+  const auto& extension = std::get<HlsTrackExtension>(track.extension);
+  EXPECT_EQ(extension.audio_group, std::nullopt);
+  EXPECT_EQ(extension.subtitle_group, std::nullopt);
+  EXPECT_EQ(extension.closed_captions_group, std::nullopt);
+}
+
+TEST(HlsParserTest, IframeTracksWithEqualAttributesGetDistinctIdentifiers) {
+  const auto parsed = ParseHlsPlaylist(IframeMaster(
+      "BANDWIDTH=90000,RESOLUTION=640x360,URI=\"a.m3u8\"\n"
+      "#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=90000,RESOLUTION=640x360,"
+      "URI=\"b.m3u8\""));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->periods[0]->trick_play.size(), 2U);
+  EXPECT_EQ(TrickPlayTrack(*parsed, 0).id.Value(), "hls/t/90000/640x360////0");
+  EXPECT_EQ(TrickPlayTrack(*parsed, 1).id.Value(), "hls/t/90000/640x360////1");
+}
+
+TEST(HlsParserTest, IframeStreamsWithUnrecognisedValuesAreSkipped) {
+  for (const std::string_view attribute :
+       {"VIDEO-RANGE=HDR", "HDCP-LEVEL=TYPE-2"}) {
+    const auto parsed = ParseHlsPlaylist(IframeMaster(absl::StrCat(
+        "BANDWIDTH=90000,URI=\"a.m3u8\",", attribute,
+        "\n#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=90000,URI=\"b.m3u8\"")));
+    ASSERT_TRUE(parsed.ok()) << attribute << ": " << parsed.status();
+    ASSERT_EQ(parsed->periods[0]->trick_play.size(), 1U) << attribute;
+    EXPECT_EQ(TrickPlayTrack(*parsed, 0).id.Value(), "hls/t/90000/0x0////0")
+        << attribute;
+  }
+}
+
+TEST(HlsParserTest, IframeAttributesAreValidatedLikeVariantAttributes) {
+  constexpr std::array<std::pair<std::string_view, std::string_view>, 6> cases =
+      {{
+          {"CODECS=avc1.64001f", "CODECS must be a quoted string"},
+          {"CODECS=\",\"", "invalid CODECS"},
+          {"RESOLUTION=1920", "invalid RESOLUTION"},
+          {"RESOLUTION=0x1080", "invalid RESOLUTION"},
+          {"AVERAGE-BANDWIDTH=0", "invalid AVERAGE-BANDWIDTH"},
+          {"SCORE=high", "invalid SCORE"},
+      }};
+  for (const auto& [attribute, message] : cases) {
+    const auto parsed = ParseHlsPlaylist(IframeMaster(
+        absl::StrCat("BANDWIDTH=90000,URI=\"i.m3u8\",", attribute)));
+    ASSERT_FALSE(parsed.ok()) << attribute;
+    EXPECT_TRUE(absl::StrContains(parsed.status().message(), message))
+        << attribute << ": " << parsed.status();
+    EXPECT_TRUE(absl::StrContains(parsed.status().message(),
+                                  "EXT-X-I-FRAME-STREAM-INF"))
+        << attribute << ": " << parsed.status();
+  }
+}
+
 }

@@ -105,6 +105,7 @@ public enum class LuxStyledRunFlag(public val value: UInt) {
   Underline(8u),
   HasForegroundColor(16u),
   HasBackgroundColor(32u),
+  HasEmphasisColor(64u),
 }
 
 public enum class LuxBitmapCueFlag(public val value: UInt) {
@@ -116,6 +117,25 @@ public enum class LuxAssCuePlacement(public val value: UInt) {
   NotAss(0u),
   Aligned(1u),
   Positioned(2u),
+}
+
+public enum class LuxTextEmphasisStyle(public val value: UInt) {
+  None(0u),
+  Auto(1u),
+  Filled(2u),
+  Open(3u),
+}
+
+public enum class LuxTextEmphasisSymbol(public val value: UInt) {
+  Circle(0u),
+  Dot(1u),
+  Sesame(2u),
+}
+
+public enum class LuxTextEmphasisPosition(public val value: UInt) {
+  Outside(0u),
+  Before(1u),
+  After(2u),
 }
 
 public enum class LuxPreload(public val value: UInt) {

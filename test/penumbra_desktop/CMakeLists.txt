@@ -85,6 +85,14 @@ if(TARGET penumbra_desktop_decode_testing)
   lux_target_options(penumbra_desktop_reconfiguration_test)
   gtest_discover_tests(penumbra_desktop_reconfiguration_test
     TEST_PREFIX "penumbra_desktop_reconfiguration_test.")
+
+  add_executable(penumbra_desktop_decoded_video_capture_test
+    decoded_video_capture_test.cc)
+  target_link_libraries(penumbra_desktop_decoded_video_capture_test PRIVATE
+    penumbra::desktop_port penumbra_desktop_decode_testing GTest::gtest_main)
+  lux_target_options(penumbra_desktop_decoded_video_capture_test)
+  gtest_discover_tests(penumbra_desktop_decoded_video_capture_test
+    TEST_PREFIX "penumbra_desktop_decoded_video_capture_test.")
 endif()
 
 find_package(OpenSSL REQUIRED)
@@ -291,7 +299,7 @@ gtest_discover_tests(penumbra_desktop_license_test
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 120)
 
-set(_golden_properties LABELS golden)
+set(_golden_properties LABELS golden TIMEOUT 300)
 if(LUX_SANITIZER STREQUAL "thread")
   list(APPEND _golden_properties ENVIRONMENT_MODIFICATION
     "TSAN_OPTIONS=string_append::suppressions=${PROJECT_SOURCE_DIR}/test/sanitizers/tsan.supp")

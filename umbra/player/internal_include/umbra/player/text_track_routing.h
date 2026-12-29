@@ -22,6 +22,7 @@
 #include "umbra/player/text_cue_id_allocator.h"
 #include "umbra/player/text_limits.h"
 #include "umbra/player/text_track.h"
+#include "umbra/player/text_track_budget.h"
 
 namespace umbra::text {
 struct CaptionSnapshot;
@@ -32,11 +33,6 @@ namespace umbra::player::internal {
 struct ManifestTextPreferences {
   std::vector<std::string> languages;
   bool prefer_language = false;
-};
-
-class TextTrackBudget {
- public:
-  static void Set(TextTrack& track, std::size_t memory_budget_bytes);
 };
 
 class TextTrackModeObserver {
@@ -129,9 +125,12 @@ struct DashTextTiming {
                                  double container_offset_seconds = 0.0);
 struct TextTrackWarnings {
   bool out_of_subset = false;
+  bool undecodable_image = false;
 };
 [[nodiscard]] base::ErrorDetail TextFeatureUnsupportedDetail(
     const TextTrack& track);
+[[nodiscard]] std::vector<base::ErrorDetail> TextTrackWarningDetails(
+    const TextTrack& track, const TextTrackWarnings& warnings);
 [[nodiscard]] bool LoadTextTrackPayload(
     TextTrack& track, std::string_view bytes, std::string fallback_encoding,
     bool auto_detect, double segment_start_seconds = 0.0,
@@ -158,7 +157,8 @@ struct TextSegmentTiming {
                                       const penumbra::EncodedSample& sample,
                                       penumbra::Timestamp composition_pts,
                                       DashTextTiming timing,
-                                      const TextParseOptions& parse = {});
+                                      const TextParseOptions& parse = {},
+                                      TextTrackWarnings* warnings = nullptr);
 void LoadDashWvttSamples(TextTrack& track,
                          std::span<const penumbra::EncodedSample> samples,
                          DashTextTiming timing,

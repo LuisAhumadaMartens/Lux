@@ -1,6 +1,7 @@
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
+#include <SDL3/SDL_touch.h>
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -64,6 +65,10 @@
 #include "umbra/ui/input.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
+#ifdef LUX_TEST_THEME_FONTS
+#include "umbra/theme/store.h"
+#include "umbra/theme/theme_files.h"
+#endif
 
 namespace lux::desktop_ui {
 namespace {
@@ -143,6 +148,38 @@ std::size_t GlyphsOfFace(const DrawList& list, std::size_t face_id) {
   }
   return count;
 }
+
+#ifdef LUX_TEST_THEME_FONTS
+TEST_P(DesktopUiGoldenTest, SwitchingToARegisteredThemeInstallsItsFontStack) {
+  auto rig = MakeRig(Options());
+  if (rig == nullptr) {
+    return;
+  }
+  std::ifstream file(LUX_TEST_THEME_FONTS, std::ios::binary);
+  const std::string bundle{std::istreambuf_iterator<char>(file),
+                           std::istreambuf_iterator<char>()};
+  auto store = umbra::theme::MakeRuntimeThemeStore({}, nullptr);
+  umbra::theme::RegistrationRequest request;
+  request.bundle = bundle;
+  std::vector<umbra::theme::Diagnostic> diagnostics;
+  umbra::theme::RegisteredTheme registered;
+  ASSERT_TRUE(store->Register(request, registered, diagnostics));
+  umbra::theme::ThemeSelection selection;
+  selection.id = registered.id;
+  auto feed = store->Open(selection, diagnostics);
+  ASSERT_NE(feed, nullptr);
+
+  testing::Playing(rig->harness);
+  rig->Render();
+  EXPECT_EQ(GlyphsOfFace(rig->ui->GetDrawList(), kSystemFaceId), 0U);
+  ASSERT_TRUE(rig->ui->SetTheme(std::move(feed), {}).ok());
+  rig->Render();
+  EXPECT_GT(GlyphsOfFace(rig->ui->GetDrawList(), kSystemFaceId), 0U);
+  ASSERT_TRUE(rig->ui->SetTheme(testing::DefaultTheme().feed, {}).ok());
+  rig->Render();
+  EXPECT_EQ(GlyphsOfFace(rig->ui->GetDrawList(), kSystemFaceId), 0U);
+}
+#endif
 
 TEST_P(DesktopUiGoldenTest,
        AnInterfaceFontReplacesTheBundledFontOnTheNextFrame) {
@@ -1311,6 +1348,51 @@ TEST_P(DesktopUiInputTest, DraggingTheSeekBarScrubsAndSeeksOnRelease) {
   EXPECT_TRUE(seeks.back().precise);
   EXPECT_NEAR(static_cast<double>(seeks.back().position_us), 450'000'000.0,
               2'000'000.0);
+}
+
+TEST_P(DesktopUiInputTest, TouchTapJumpsThePlayheadAndSelectsTabletDensity) {
+  SetUpRig();
+  if (rig_ == nullptr) {
+    return;
+  }
+  ASSERT_EQ(rig_->ui->Contexts().density, "desktop");
+  const float mouse_target = rig_->ui->CurrentStyle().target;
+  const ControlLayout* seek =
+      rig_->ui->GetLayout().Find(umbra::ui::ControlId::kSeekBar);
+  ASSERT_NE(seek, nullptr);
+  const Point point = seek->track.Centre();
+  const Rect desktop_seek_hit = seek->hit;
+
+  SDL_Event press = MouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, point.x, point.y);
+  press.button.which = SDL_TOUCH_MOUSEID;
+  Send(press);
+  EXPECT_EQ(rig_->ui->Contexts().density, "desktop");
+  press.type = SDL_EVENT_MOUSE_BUTTON_UP;
+  press.button.down = false;
+  Send(press);
+  SDL_Event release{};
+  release.type = SDL_EVENT_FINGER_UP;
+  const Size viewport = rig_->ui->GetLayout().viewport;
+  release.tfinger.x = point.x / viewport.width;
+  release.tfinger.y = point.y / viewport.height;
+  Send(release);
+
+  const auto& state = rig_->harness.Driver().State();
+  EXPECT_NEAR(static_cast<double>(state.media.playhead.position_us),
+              300'000'000.0, 100.0);
+  EXPECT_EQ(state.media.playhead.rate, 0.0);
+  EXPECT_EQ(rig_->ui->Contexts().density, "tablet");
+  EXPECT_GT(rig_->ui->CurrentStyle().target, mouse_target);
+  static_cast<void>(rig_->Render());
+  seek = rig_->ui->GetLayout().Find(umbra::ui::ControlId::kSeekBar);
+  ASSERT_NE(seek, nullptr);
+  EXPECT_NE(seek->hit, desktop_seek_hit);
+  Send(MouseMotion(point.x, point.y));
+  EXPECT_EQ(rig_->ui->Contexts().density, "desktop");
+  EXPECT_EQ(rig_->ui->CurrentStyle().target, mouse_target);
+  seek = rig_->ui->GetLayout().Find(umbra::ui::ControlId::kSeekBar);
+  ASSERT_NE(seek, nullptr);
+  EXPECT_EQ(seek->hit, desktop_seek_hit);
 }
 
 TEST_P(DesktopUiInputTest, KeyboardAndPointerAdjustVolume) {

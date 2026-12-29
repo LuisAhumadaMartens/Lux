@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.28)
+cmake_minimum_required(VERSION 4.4)
 project(LuxLayeringClean LANGUAGES NONE)
 include("${CMAKE_CURRENT_LIST_DIR}/../common.cmake")
 
@@ -9,10 +9,13 @@ add_library(absl::time INTERFACE IMPORTED)
 set_target_properties(absl::time PROPERTIES
   INTERFACE_LINK_LIBRARIES "-framework CoreFoundation")
 add_library(SDL3::SDL3 INTERFACE IMPORTED)
+add_library(ots::ots INTERFACE IMPORTED)
+set_target_properties(ots::ots PROPERTIES INTERFACE_LINK_LIBRARIES ZLIB::ZLIB)
+add_library(ZLIB::ZLIB INTERFACE IMPORTED)
 
 layering_fixture_library(umbra_helper umbra::helper)
 target_link_libraries(umbra_helper INTERFACE
-  penumbra::interface absl::time Threads::Threads "-framework CoreFoundation"
+  penumbra::interface absl::time ots::ots Threads::Threads "-framework CoreFoundation"
   "-Wl,-framework,Security" -pthread -lpthread -lpthreads pthread
   m -lm libm dl -ldl libdl rt -lrt
   librt advapi32 bcrypt cfgmgr32 comdlg32 crypt32 d3d11 d3d12 dxgi dxguid gdi32

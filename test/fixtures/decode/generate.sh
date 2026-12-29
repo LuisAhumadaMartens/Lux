@@ -46,6 +46,13 @@ run -f lavfi -i "$video_source_10" -map 0:v \
 run -f lavfi -i "$video_source,format=yuv444p" -map 0:v \
   -c:v libvpx-vp9 -threads 1 -g 12 -b:v 0 -crf 33 -deadline good -cpu-used 4 \
   $bitexact "$out/vp9_yuv444.webm"
+for pass in 1 2; do
+  run -f lavfi -i "$video_source" -map 0:v \
+    -c:v libvpx-vp9 -threads 1 -g 24 -b:v 0 -crf 33 -deadline good -cpu-used 4 \
+    -auto-alt-ref 1 -lag-in-frames 12 -pass "$pass" -passlogfile "$out/vp9_alt_ref" \
+    $bitexact "$out/vp9_alt_ref.webm"
+done
+rm -f "$out/vp9_alt_ref-0.log"
 run -f lavfi -i "$video_source" -f lavfi -i "$audio_source" -map 0:v -map 1:a \
   -c:v libvpx -threads 1 -g 12 -b:v 0 -crf 30 -deadline good -cpu-used 4 \
   -c:a libvorbis -q:a 4 $bitexact "$out/vp8_vorbis.webm"

@@ -58,12 +58,14 @@ The element chooses the layout when it creates the UI.
 | Layout | When |
 | --- | --- |
 | `tv` | `ui.spatial_navigation` is `on`, or it is `auto` and no pointing device is detected (`any-pointer: none`). |
-| `mobile` | A coarse primary pointer, unless `ui.spatial_navigation` is `on`. |
+| `mobile` | A coarse primary pointer with no fine pointer available, unless `ui.spatial_navigation` is `on`. |
 | `desktop` | Everything else. |
 
 The layout decides what the arrow keys mean inside the machine: on `desktop` and `mobile` they seek and change the
 volume while nothing is focused; on `tv` they wake the controls and move focus. The `ui.*` settings are read by the
 machine when the UI is created, so a change to them reaches a running element only when it is attached again.
+On a touchscreen laptop, completing a touch gesture applies mobile control styling and the theme's tablet density.
+Mouse or pen input restores desktop styling. The keyboard mapping stays the same.
 
 On `mobile` and `tv`, the control bar wraps so the buttons and sliders fit inside the player. The inline player
 grows in height when the wrapped controls need more space. The mobile player leaves an exposed area of the
@@ -155,8 +157,9 @@ icons still come from the theme.
 
 The element reports the context the theme is resolved for when the UI is created and when it changes. Colour scheme,
 contrast and motion follow the media queries, and the `data-lux-scheme`, `data-lux-theme`, `data-lux-contrast` and
-`data-lux-motion` attributes on the element or on `:root` outrank them. Density is `desktop` unless
-`data-lux-density` says otherwise, and dynamic range is standard unless `data-lux-dynamic-range` is `hdr`. The gamut
+`data-lux-motion` attributes on the element or on `:root` outrank them. Density follows the device and input. A
+laptop uses `tablet` after touch and `desktop` after mouse or pen input. The `data-lux-density` attribute on the
+element or on `:root` takes precedence. Dynamic range is standard unless `data-lux-dynamic-range` is `hdr`. The gamut
 is the widest that the screen matches and `CSS.supports` accepts, so colours arrive as `rgb()`,
 `color(display-p3 …)` or `color(rec2020 …)`.
 
@@ -236,7 +239,9 @@ picture ([ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-an
   from the fill colour over 200 ms. A paused picture is not sampled again.
 - On the native and MSE paths the source is the `<video>` element. On the WebCodecs path it is each decoded frame,
   which the canvas presenter announces with a `luxframedrawn` event, and the presenter leaves the area around the
-  picture transparent while the copy shows.
+  picture transparent while the copy shows. The event carries the frame, its display size as decoded and its
+  clockwise [rotation](port-contract.md#video-rotation). For a quarter turn the fill measures the upright picture and
+  turns the frame as it draws the working image, so the copy lies the same way round as the picture.
 - The pass is skipped when the picture covers the box.
 - The `ui.video.fill.filter` stack is applied in the working image: first a `blur` with `radius_percent`, then every
   other operation in list order in one final pass, with the rules of the
@@ -418,10 +423,11 @@ The element translates input into intents and keys and does not decide what they
 
 - A click on a control sends `ACTIVATE` with its `control_id`, or `ACTIVATE_CUSTOM` for a custom control. The volume
   slider sends `SET_VOLUME`.
-- A click on the surface sends `TOGGLE_PLAY`, or `TOGGLE_CONTROLS` on the `mobile` layout. While a menu is open it
-  sends `BACK` instead.
+- A touch tap on the surface sends `TOGGLE_CONTROLS`, including on touchscreen laptops. On a desktop layout a
+  mouse or pen click sends `TOGGLE_PLAY`. While a menu is open a tap or click sends `BACK` instead.
 - A seek bar click sends `SEEK_TO_FRACTION`. A drag of at least three pixels sends `SCRUB_BEGIN` from where
-  the pointer went down, followed by `SCRUB_MOVE` for each move and `SCRUB_END` on release. The first pointer
+  the pointer went down, followed by `SCRUB_MOVE` for each move. On release the element applies the final position
+  before sending `SCRUB_END`, so the playhead jumps to that position. The first pointer
   keeps control of the gesture until release, cancellation, loss of capture, or player disconnection.
   An interrupted drag sends `SCRUB_CANCEL`. A fraction of zero is at the right edge of a mirrored bar and at
   the left edge otherwise.
@@ -463,8 +469,8 @@ the browser cannot honour falls back to `auto`.
 | Mode (`fullscreenMode`) | Used when | How |
 |-------------------------|-----------|-----|
 | `element` | `auto` and the document enables the matching standard or prefixed element method; `element` | `requestFullscreen()` on the `<lux-player>` element, so the controls, captions and ad container stay in the fullscreen subtree |
-| `pseudo` | With a dialog and no element fullscreen, `auto` uses this mode on phones for canvas output, unavailable native entry, or ads that need page controls. Other devices use it when the video exposes native fullscreen. The explicit preference is `pseudo`. | The frame displays the player through a slot in a native `<dialog>`. Calling `showModal()` brings the dialog into the top layer. |
-| `native-video` | Visible video on a phone without element fullscreen, or `native_video`, outside a client-side break | `webkitEnterFullscreen()` on the video. The page's own controls and captions are not visible in this mode |
+| `pseudo` | With a dialog and no element fullscreen, `auto` uses this mode on phones for canvas output, unavailable native entry, ads that need page controls, or a picture that the page turns upright. Other devices use it when the video exposes native fullscreen. The explicit preference is `pseudo`. | The frame displays the player through a slot in a native `<dialog>`. Calling `showModal()` brings the dialog into the top layer. |
+| `native-video` | Visible video on a phone without element fullscreen, or `native_video`, outside a client-side break and while the video element carries no [remaining turn](web-mse-player.md#remaining-turn) | `webkitEnterFullscreen()` on the video. The page's own controls and captions are not visible in this mode |
 | `null` | No mode is possible, as on a TV browser with no fullscreen | The fullscreen control is hidden and `requestFullscreen()` rejects with `NotSupportedError` |
 
 `fullscreenMode` reports the active mode while the player is fullscreen, and otherwise the mode the next request
@@ -629,8 +635,13 @@ holds at most 64 custom controls ([custom controls](ui-projection.md#custom-cont
 keeps the registration and returns `null`, and a refusal arrives as a `uierror` event when the next UI is created.
 
 The statistics overlay shows the position, dropped frames, bitrate and rendition switches from `getStatistics()`,
-plus `statsExtras`. It refreshes on `timeupdate` while it is visible. It is the one place that reads playback state
-from the player.
+plus `statsExtras`. Once the player has committed to an output path, an output path row shows `committedOutput` and
+`committedOutputReason`, such as `mse (preferred)`, and the row goes when the source is emptied; the codes are those of
+the [output selection](web-output-selection.md). Below it, a video decoding row and an audio decoding row show the
+browser's `decodingInfo` answers for the selected renditions from `decodingProbes`, such as
+`supported, smooth, not power efficient`, and are absent while the player has none
+([capability probes](web-output-selection.md#capability-probes-in-the-shipped-player)). The overlay refreshes on
+`timeupdate` while it is visible. It is the one place that reads playback state from the player.
 
 ## Accessibility
 
@@ -706,11 +717,13 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   glass dock blurs the picture and turns solid for high contrast, reduced transparency and protected media. It
   checks that controls fit at desktop, phone and TV sizes and that the centre controls move as the player resizes.
   It also switches an idle player between every ordered pair of official themes, compares each result with a newly
-  loaded player, and times a switch of 400 properties with 200 elements. The element replaces the adopted token rule
-  in one write when the values fit its restricted declaration syntax. Values such as quoted font families use the
-  individual CSS property setters. A strict content security policy case checks that each update clears old
-  properties and prevents a token value from adding CSS declarations. The limit is 8 ms on a shared runner, and
-  `LUX_THEME_SWITCH_STRICT=1` applies the budget of 1 ms on a reference machine. For bundled fonts it
+  loaded player, and times a switch of 400 properties with 200 elements. Each player retains two parsed token
+  style sheets for recent palettes whose values fit the restricted declaration syntax and which use no bundled
+  fonts. Returning to those declarations reuses the style sheet, including when a new UI frame carries the values.
+  Values such as quoted font families use individual CSS property setters. A strict content security policy case
+  checks style sheet reuse and eviction, removal of old properties, and isolation of token values.
+  The limit is 8 ms on a shared runner, and `LUX_THEME_SWITCH_STRICT=1` applies the 1 ms reference-machine budget.
+  For bundled fonts the test
   replaces the `theme_fonts` section with a real font and checks, under `default-src 'none'`, that Chromium draws
   the time with it. It changes a later family of the page font, which leaves the probe's size alone, and moves the
   element into an inline frame's document and back.

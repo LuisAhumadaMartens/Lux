@@ -184,6 +184,24 @@ Decoded events may therefore arrive on any thread, as the contract allows.
 - **Send and receive.** Each sample goes to `avcodec_send_packet`, and every available frame comes back through
   `avcodec_receive_frame`. `EAGAIN` and `EOF` end a receive loop, and a send that answers `EAGAIN` is retried after the
   frames are taken.
+- **Display packet.** Every decoded picture carries the presentation time, the duration and the `VideoInfo` of the
+  packet that displays it (`DecodedVideoFrame::video_info`), so a configuration change such as a
+  [rotation](port-contract.md#video-rotation) applies from the sample that carries it. `FfmpegDecoder` gives each video
+  packet a serial number in place of its presentation timestamp and keeps the real timestamp, the duration and the
+  configuration in a record of its own. The record travels with the packet as `opaque_ref`
+  (`AV_CODEC_FLAG_COPY_OPAQUE`) and is also held in a list of the packets sent since the last flush. libavcodec only
+  passes the timestamp of a video packet through, so the serial comes back on the frame across reordering and frame
+  threading. A frame whose serial is that of the record it carries was coded in that packet. A frame with another
+  serial is a stored picture that a later packet shows again: for a `show_existing_frame` packet, the VP9 decoder and
+  the native AV1 decoder (the VideoToolbox path) return the stored picture with the `opaque_ref` of the packet that
+  coded it and only the timestamps of the packet that shows it. The decoder then takes the time, the duration and the
+  configuration from the listed record with that serial. Serials never repeat, so packets that share a timestamp stay
+  apart, and a packet that shows nothing (a hidden VP9 frame) does not shift the others. The list keeps the most
+  recent 256 packet records so several pictures from one packet can share its record. A flush empties the list.
+  A frame keeps the record it carries if it comes back without a timestamp or its display packet has aged out of
+  the list. This association lives in Lux, so the FFmpeg overlay carries no decoder patch for it
+  (maintainer decision 281). `Dav1dDecoder` attaches the configuration to the data it feeds, and dav1d returns the
+  properties of the data that shows a picture.
 - **Threads.** Video uses frame and slice threading with `decode.video.threads` threads, where 0 lets FFmpeg choose
   (`DesktopDecoderOptions::video_threads`; the settings key arrives with #327). Audio decoders run single threaded.
 - **Frame size.** A coded picture may hold at most `DesktopDecoderOptions::max_video_pixels` luma samples, and neither
@@ -321,6 +339,13 @@ blocking tests need no tool and no network). It covers:
 - ALAC equal to the reference decode for each form of its configuration, and PCM in each of the four layouts equal
   to its input byte for byte, with the frames an edit list trims removed;
 - flush with a new ticket, with no stale frame and the same frames as a reference decode of the tail;
+- the display packet of a VP9 `show_existing_frame` packet for one, automatic and four threads: its time, duration
+  and configuration on a picture equal to the stored one, three packets that repeat the timestamp of the key frame,
+  a hidden frame sent as a packet of its own (the first superframe of `vp9_alt_ref.webm`, a two-pass clip with three
+  alternate reference frames, split in the test) with the pictures still equal to a reference decode, and a flush
+  between two generations of such packets. `penumbra_desktop_reconfiguration_test` sends the same kind of packet
+  through the decoder chain to `ffmpeg.vp9`, to `dav1d` and, where the Mac decodes AV1 in hardware, to
+  `videotoolbox.av1`;
 - the grant rules, configuration changes, the unsupported 4:2:2 stream and the factory's candidates and errors;
 - corruption: 24 seeded mutations (bit flips, truncation, zero fill of one to four samples) per clip for nine decoders
   (single threaded, because FFmpeg's own frame threading reports a data race under ThreadSanitizer on corrupt H.264 input),

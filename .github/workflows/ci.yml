@@ -623,7 +623,7 @@ jobs:
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src
         run: python3 -m unittest discover -s tools/web -p 'test_*.py'
-      - name: Play the animation guide examples in the demo
+      - name: Test theme font registration and play the animation guide examples
         if: env.WASM_CONFORMANCE == 'true'
         working-directory: src
         env:
@@ -634,7 +634,10 @@ jobs:
         run: |
           source "$EMSDK/emsdk_env.sh"
           cmake --preset wasm-debug -DLUX_THEME_RUNTIME_LOADER=ON
-          cmake --build --preset wasm-debug --target lux_web_bindings
+          cmake --build --preset wasm-debug --target lux_web_bindings web_theme_font_fixture
+          ctest --preset wasm-debug -R '^web_theme_fonts_wasm_test$' --no-tests=error
+          LUX_TEST_FONT_FIXTURE=1 LUX_WASM_BINDINGS_DIR=build/wasm-debug/test/wasm \
+            node --test --test-name-pattern='replaces a compiled font' tools/site/scripts/player-element-theme.browser.test.mjs
           node --test --test-name-pattern='animation guide example' tools/site/scripts/demo.browser.test.mjs
       - name: Build the web port conformance kit
         if: env.WASM_CONFORMANCE == 'true'
@@ -1412,9 +1415,9 @@ jobs:
       - name: Build debug
         id: build-debug
         run: cmake --build --preset debug -- -k 0
-      - name: Check the desktop pressure reader
+      - name: Check the desktop readers
         if: needs.changes.outputs.desktop_pressure == 'true'
-        run: ctest --preset debug -R '^desktop_pressure_reader_test\.' --no-tests=error
+        run: ctest --preset debug -R '^desktop_(pressure_reader|display_gamut)_test\.' --no-tests=error
       - name: Check generated shaders
         run: ctest --preset debug -R '^shader_outputs_match_sources$' --no-tests=error --output-on-failure
       - name: Run the unit tests
@@ -1842,7 +1845,7 @@ jobs:
       - name: Build playback tools
         id: playback-build
         run: |
-          targets=(lux-cli)
+          targets=(lux-cli lux-cli-capture)
           if [ "$RUNNER_OS" = "Linux" ]; then
             targets+=(desktop_ui_golden_test)
           fi
@@ -1853,9 +1856,10 @@ jobs:
           LUX_ASSET_OFFLINE: "1"
         run: |
           ctest --preset debug --no-tests=error \
-            -R '^conformance\.(evidence\.|desktop_playback\.(frame-numbered-h264-mp4|stamped-h264-aac-ts|stamped-vp9-opus-webm)\.(file|http|https)$)' \
+            -R '^conformance\.(evidence\.|desktop_playback\.(hls-aes128-frame-comparison$|(frame-numbered-h264-mp4|stamped-h264-aac-ts|stamped-vp9-opus-webm)\.(file|http|https)$))' \
             --output-junit "$RUNNER_TEMP/reports/junit/evidence.xml"
           python3 tools/ci/check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/evidence.xml" \
+            conformance.desktop_playback.hls-aes128-frame-comparison \
             conformance.desktop_playback.stamped-h264-aac-ts.http \
             conformance.desktop_playback.stamped-h264-aac-ts.https \
             conformance.desktop_playback.stamped-vp9-opus-webm.http \
@@ -1898,7 +1902,13 @@ jobs:
             conformance.dash_playback.dashif-testvector-segmenttimeline \
             conformance.dash_playback.dashif-testvector-multi-period
           python3 tools/ci/check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/dash-playback.xml" \
-            conformance.dash_playback.dashif-testvector-segmenttemplate-number.automatic_switch
+            conformance.dash_playback.dashif-testvector-segmenttemplate-number.automatic_switch \
+            conformance.dash_playback.dashif-livesim2-testpic-2s-live.clock-on-time \
+            conformance.dash_playback.dashif-livesim2-testpic-2s-live.clock-fast \
+            conformance.dash_playback.dashif-livesim2-testpic-2s-live.clock-slow \
+            conformance.dash_playback.dashif-livesim2-segtimeline-1-testpic-2s-live.clock-on-time \
+            conformance.dash_playback.dashif-livesim2-segtimeline-1-testpic-2s-live.clock-fast \
+            conformance.dash_playback.dashif-livesim2-segtimeline-1-testpic-2s-live.clock-slow
           exit "$status"
       - name: Collect playback evidence
         if: always()
@@ -2293,12 +2303,19 @@ jobs:
       - name: Configure debug
         if: needs.changes.outputs.full_ci == 'true' || needs.changes.outputs.desktop_pressure == 'true'
         run: cmake --preset windows-debug
-      - name: Build and test the desktop pressure reader
+      - name: Build and test the desktop readers
         if: needs.changes.outputs.full_ci == 'false' && needs.changes.outputs.desktop_pressure == 'true'
         run: |
-          cmake --build --preset windows-debug --target desktop_pressure_reader_test
-          ctest --preset windows-debug -R '^desktop_pressure_reader_test\.' \
+          cmake --build --preset windows-debug \
+            --target desktop_pressure_reader_test desktop_display_gamut_test
+          ctest --preset windows-debug -R '^desktop_(pressure_reader|display_gamut)_test\.' \
             --output-junit "$RUNNER_TEMP/reports/junit/debug.xml"
+      - name: Lint the DXGI gamut reader and tests
+        if: needs.changes.outputs.desktop_pressure == 'true'
+        run: |
+          clang-tidy -p build/windows-debug --warnings-as-errors='*' \
+            penumbra/desktop/video/display_gamut_windows.cc \
+            test/desktop_gamut/display_gamut_test.cc
       - name: Build debug
         if: needs.changes.outputs.full_ci == 'true'
         run: cmake --build --preset windows-debug

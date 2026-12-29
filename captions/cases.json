@@ -1,0 +1,207 @@
+{
+  "valid": [
+    {
+      "name": "identity only",
+      "style": { "format": 1, "id": "com.example.captions.bare", "name": "Bare" }
+    },
+    {
+      "name": "every group",
+      "style": {
+        "$schema": "https://lux.cat/schemas/caption-style/1/caption-style.schema.json",
+        "format": 1,
+        "id": "com.example.captions.full",
+        "name": "Full",
+        "text": { "colour": "#FFFF00" },
+        "outline": { "colour": "#000000ff", "width": 0.06 },
+        "shadow": { "colour": "#00000080", "x": 0.08, "y": 0.08 },
+        "background": { "colour": "#00000000", "padding": 0, "radius": 0 }
+      }
+    },
+    {
+      "name": "largest lengths",
+      "style": {
+        "format": 1,
+        "id": "a1.b.c_d.e.f.g.h.i",
+        "name": "Largest",
+        "outline": { "colour": "#102030", "width": 0.25 },
+        "shadow": { "colour": "#102030", "x": -0.5, "y": 0.5 },
+        "background": { "colour": "#10203040", "padding": 1, "radius": 1 }
+      }
+    },
+    {
+      "name": "format written with a fraction",
+      "style": { "format": 1.0, "id": "com.example.captions.one", "name": "One" }
+    },
+    {
+      "name": "background colour alone",
+      "style": {
+        "format": 1,
+        "id": "com.example.captions.box",
+        "name": "Box",
+        "background": { "colour": "#1a1a1a" }
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "no format",
+      "rule": "caption_style.format",
+      "member": "/format",
+      "style": { "id": "com.example.captions.bad", "name": "Bad" }
+    },
+    {
+      "name": "unknown format",
+      "rule": "caption_style.format",
+      "member": "/format",
+      "style": { "format": 2, "id": "com.example.captions.bad", "name": "Bad" }
+    },
+    {
+      "name": "no identifier",
+      "rule": "caption_style.id",
+      "member": "/id",
+      "style": { "format": 1, "name": "Bad" }
+    },
+    {
+      "name": "identifier of two labels",
+      "rule": "caption_style.id",
+      "member": "/id",
+      "style": { "format": 1, "id": "example.captions", "name": "Bad" }
+    },
+    {
+      "name": "identifier of nine labels",
+      "rule": "caption_style.id",
+      "member": "/id",
+      "style": { "format": 1, "id": "a.b.c.d.e.f.g.h.i", "name": "Bad" }
+    },
+    {
+      "name": "identifier in upper case",
+      "rule": "caption_style.id",
+      "member": "/id",
+      "style": { "format": 1, "id": "com.Example.captions", "name": "Bad" }
+    },
+    {
+      "name": "underscore in the first label",
+      "rule": "caption_style.id",
+      "member": "/id",
+      "style": { "format": 1, "id": "c_m.example.captions", "name": "Bad" }
+    },
+    {
+      "name": "empty name",
+      "rule": "caption_style.name",
+      "member": "/name",
+      "style": { "format": 1, "id": "com.example.captions.bad", "name": "" }
+    },
+    {
+      "name": "name of 65 characters",
+      "rule": "caption_style.name",
+      "member": "/name",
+      "style": {
+        "format": 1,
+        "id": "com.example.captions.bad",
+        "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "name": "unknown member",
+      "rule": "caption_style.member",
+      "member": "/font",
+      "style": { "format": 1, "id": "com.example.captions.bad", "name": "Bad", "font": "serif" }
+    },
+    {
+      "name": "unknown member in a group",
+      "rule": "caption_style.member",
+      "member": "/shadow/blur",
+      "style": {
+        "format": 1,
+        "id": "com.example.captions.bad",
+        "name": "Bad",
+        "shadow": { "colour": "#000000", "x": 0.1, "y": 0.1, "blur": 0.1 }
+      }
+    },
+    {
+      "name": "group that is not an object",
+      "rule": "caption_style.value",
+      "member": "/text",
+      "style": { "format": 1, "id": "com.example.captions.bad", "name": "Bad", "text": "#ffffff" }
+    },
+    {
+      "name": "colour name",
+      "rule": "caption_style.colour",
+      "member": "/text/colour",
+      "style": { "format": 1, "id": "com.example.captions.bad", "name": "Bad", "text": { "colour": "white" } }
+    },
+    {
+      "name": "colour of three digits",
+      "rule": "caption_style.colour",
+      "member": "/background/colour",
+      "style": { "format": 1, "id": "com.example.captions.bad", "name": "Bad", "background": { "colour": "#fff" } }
+    },
+    {
+      "name": "text without a colour",
+      "rule": "caption_style.required",
+      "member": "/text/colour",
+      "style": { "format": 1, "id": "com.example.captions.bad", "name": "Bad", "text": {} }
+    },
+    {
+      "name": "outline without a width",
+      "rule": "caption_style.required",
+      "member": "/outline/width",
+      "style": { "format": 1, "id": "com.example.captions.bad", "name": "Bad", "outline": { "colour": "#000000" } }
+    },
+    {
+      "name": "shadow without an offset",
+      "rule": "caption_style.required",
+      "member": "/shadow/y",
+      "style": {
+        "format": 1,
+        "id": "com.example.captions.bad",
+        "name": "Bad",
+        "shadow": { "colour": "#000000", "x": 0.1 }
+      }
+    },
+    {
+      "name": "outline too wide",
+      "rule": "caption_style.value",
+      "member": "/outline/width",
+      "style": {
+        "format": 1,
+        "id": "com.example.captions.bad",
+        "name": "Bad",
+        "outline": { "colour": "#000000", "width": 0.26 }
+      }
+    },
+    {
+      "name": "negative padding",
+      "rule": "caption_style.value",
+      "member": "/background/padding",
+      "style": {
+        "format": 1,
+        "id": "com.example.captions.bad",
+        "name": "Bad",
+        "background": { "colour": "#000000", "padding": -0.1 }
+      }
+    },
+    {
+      "name": "radius as text",
+      "rule": "caption_style.value",
+      "member": "/background/radius",
+      "style": {
+        "format": 1,
+        "id": "com.example.captions.bad",
+        "name": "Bad",
+        "background": { "colour": "#000000", "radius": "4px" }
+      }
+    },
+    {
+      "name": "shadow offset too far",
+      "rule": "caption_style.value",
+      "member": "/shadow/x",
+      "style": {
+        "format": 1,
+        "id": "com.example.captions.bad",
+        "name": "Bad",
+        "shadow": { "colour": "#000000", "x": -0.6, "y": 0 }
+      }
+    }
+  ]
+}

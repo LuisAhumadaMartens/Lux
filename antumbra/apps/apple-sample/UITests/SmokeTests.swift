@@ -8,6 +8,8 @@ private struct Report: Decodable {
     let position: Double
     let seeking: Bool
     let scrubPreview: Bool
+    let scrubPreviewCount: Int?
+    let lastScrubPreviewPosition: Double?
     let duration: Double
     let audio: String
     let captions: String
@@ -64,6 +66,18 @@ final class SmokeTests: XCTestCase {
     }
 
     #if os(iOS)
+    private func waitForBackground(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let backgrounded = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in
+                app.state == .runningBackground || app.state == .runningBackgroundSuspended
+            },
+            object: nil
+        )
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [backgrounded], timeout: 10), .completed,
+            "Lux stayed in state \(app.state.rawValue) after pressing Home", file: file, line: line)
+    }
+
     private func element(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
         app.descendants(matching: .any)[identifier].firstMatch
     }
@@ -187,9 +201,7 @@ final class SmokeTests: XCTestCase {
         let before = try XCTUnwrap(report(in: app))
 
         XCUIDevice.shared.press(.home)
-        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 2) ||
-                      app.wait(for: .runningBackgroundSuspended, timeout: 8),
-                      "Lux stayed in state \(app.state.rawValue) after pressing Home")
+        waitForBackground(app)
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
         XCTAssertTrue(app.staticTexts["sample.report"].waitForExistence(timeout: 10))
@@ -343,7 +355,7 @@ final class SmokeTests: XCTestCase {
     func testRemoteSeeksForwardAndBackwardOnLoadedMedia() async throws {
         let stream = try await startServer()
         let app = launch(["-lux-url", stream, "-lux-setting", "ui.controls.auto_hide_ms=60000",
-                          "-lux-setting", "ui.tv.seek_step_ms=5000"])
+                          "-lux-setting", "ui.tv.seek_step_ms=2000"])
         waitForPlayback(app, "metadata") { $0.state == "paused" && $0.duration > 29 }
         let start = try XCTUnwrap(report(in: app)?.position)
 
@@ -357,11 +369,27 @@ final class SmokeTests: XCTestCase {
         }
         XCTAssertTrue(seek.wait(for: \.hasFocus, toEqual: true, timeout: 5))
 
-        for (button, offset): (XCUIRemote.Button, Double) in [(.right, 5), (.right, 10), (.left, 5)] {
+        for (button, offset): (XCUIRemote.Button, Double) in [(.right, 2), (.right, 4), (.left, 2)] {
             remote.press(button)
             waitForPlayback(app, "seek to \(start + offset) seconds") {
                 $0.state == "paused" && !$0.seeking && !$0.scrubPreview && abs($0.position - start - offset) < 0.25
             }
+            XCTAssertTrue(seek.hasFocus)
+        }
+
+        for (button, direction): (XCUIRemote.Button, Double) in [(.right, 1), (.left, -1)] {
+            let beforeHold = try XCTUnwrap(report(in: app))
+            let previewCount = try XCTUnwrap(beforeHold.scrubPreviewCount)
+            remote.press(button, forDuration: 2)
+            waitForPlayback(app, "held \(button) to seek by at least three steps") {
+                $0.state == "paused" && !$0.seeking && !$0.scrubPreview
+                    && direction * ($0.position - beforeHold.position) >= 5.75
+            }
+            let afterHold = try XCTUnwrap(report(in: app))
+            let preview = try XCTUnwrap(afterHold.lastScrubPreviewPosition)
+            XCTAssertEqual(afterHold.scrubPreviewCount, previewCount + 1)
+            XCTAssertGreaterThanOrEqual(direction * (preview - beforeHold.position), 5.75)
+            XCTAssertEqual(afterHold.position, preview, accuracy: 0.25)
             XCTAssertTrue(seek.hasFocus)
         }
     }

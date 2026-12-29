@@ -103,6 +103,7 @@ export enum LuxStyledRunFlag {
   Underline = 8,
   HasForegroundColor = 16,
   HasBackgroundColor = 32,
+  HasEmphasisColor = 64,
 }
 
 export enum LuxBitmapCueFlag {
@@ -114,6 +115,25 @@ export enum LuxAssCuePlacement {
   NotAss = 0,
   Aligned = 1,
   Positioned = 2,
+}
+
+export enum LuxTextEmphasisStyle {
+  None = 0,
+  Auto = 1,
+  Filled = 2,
+  Open = 3,
+}
+
+export enum LuxTextEmphasisSymbol {
+  Circle = 0,
+  Dot = 1,
+  Sesame = 2,
+}
+
+export enum LuxTextEmphasisPosition {
+  Outside = 0,
+  Before = 1,
+  After = 2,
 }
 
 export enum LuxPreload {

@@ -1,5 +1,6 @@
-import { AudioOutput } from "./audio_output.mjs";
+import { AudioOutput, audioLatencyHints } from "./audio_output.mjs";
 import { CanvasPresenter, videoFits } from "./canvas_presenter.mjs";
+import { mediaSourceClaimRefuted } from "./media_source_driver.mjs";
 import { reportOutputCommit } from "./output_commit.mjs";
 
 export const CodecSupport = Object.freeze({
@@ -33,7 +34,6 @@ export const FrameOutputOperation = Object.freeze({
   stopCanvas: 14,
   destroyCanvas: 15,
   createAudio: 16,
-  openAudio: 17,
   resumeAudio: 18,
   discardAudio: 19,
   closeAudio: 20,
@@ -246,6 +246,8 @@ export class CodecController {
   #pcm = null;
   #held = [];
   #flushRequested = false;
+  #codec = "";
+  #decoded = false;
 
   constructor({ kind, sink, registry, support, memory = null, api = globalThis }) {
     if (kindName(kind) === null) {
@@ -293,6 +295,7 @@ export class CodecController {
     this.#discard();
     const number = this.#configuration;
     this.#state = "probing";
+    this.#codec = config.codec;
     new Promise((resolve) => resolve(Decoder.isConfigSupported(config))).then(
       (result) => this.#probed(number, Decoder, config, result),
       (error) => this.#probeFailed(number, error),
@@ -399,7 +402,10 @@ export class CodecController {
     }
     this.#state = "failed";
     this.#discard();
-    this.#defer(this.#configuration, (sink) => sink.fault(number, fault, String(message ?? "")));
+    const denied = !this.#decoded && fault !== CodecFault.reclaimed
+      && mediaSourceClaimRefuted(this.#api, this.#codec);
+    const reported = denied ? CodecFault.notSupported : fault;
+    this.#defer(this.#configuration, (sink) => sink.fault(number, reported, String(message ?? "")));
   }
 
   #probed(number, Decoder, config, result) {
@@ -482,6 +488,7 @@ export class CodecController {
       closeQuietly(output);
       return;
     }
+    this.#decoded = true;
     if (this.#kind === StreamKind.video) {
       this.#videoOutput(number, output);
     } else {
@@ -784,7 +791,7 @@ export function createFrameOutputs(module, api = globalThis) {
       return true;
     },
     startCanvas: (core) => presenters.get(core)?.start() ?? false,
-    drawCanvas: (core, frame, width, height) => presenters.get(core)?.draw(frame, width, height) ?? false,
+    drawCanvas: (core, frame, width, height, rotation) => presenters.get(core)?.draw(frame, width, height, rotation) ?? false,
     setCanvasFit: (core, fit) => presenters.get(core)?.setFit(videoFits[fit]),
     setCanvasFill: (core, packed) => presenters.get(core)?.setFill(packed),
     clearCanvas: (core) => presenters.get(core)?.clear(),
@@ -805,7 +812,8 @@ export function createFrameOutputs(module, api = globalThis) {
       }));
       return true;
     },
-    openAudio: (core, rate, channels, epoch) => audioOutputs.get(core)?.open(rate, channels, epoch) ?? false,
+    openAudio: (core, rate, channels, epoch, latencyHint, queueMs) => audioOutputs.get(core)?.open(
+      rate, channels, epoch, { latencyHint: audioLatencyHints[latencyHint], queueMs }) ?? false,
     resumeAudio: (core) => audioOutputs.get(core)?.resume() ?? false,
     pauseAudio: (core) => audioOutputs.get(core)?.pause(),
     hasPendingAudioFrames: (core) => audioOutputs.get(core)?.hasPendingFrames ?? false,
@@ -840,14 +848,13 @@ export function createFrameOutputs(module, api = globalThis) {
     [FrameOutputOperation.supportsCodec]: (a, b, c) => frameOutputs.supportsCodec(a, b, module.UTF8ToString(c)),
     [FrameOutputOperation.createCanvas]: (a, b) => frameOutputs.createCanvas(a >>> 0, b >>> 0),
     [FrameOutputOperation.startCanvas]: (a) => frameOutputs.startCanvas(a >>> 0),
-    [FrameOutputOperation.drawCanvas]: (a, b, c, d) => frameOutputs.drawCanvas(a >>> 0, b >>> 0, c, d),
+    [FrameOutputOperation.drawCanvas]: (a, b, c, d, e) => frameOutputs.drawCanvas(a >>> 0, b >>> 0, c, d, e),
     [FrameOutputOperation.setCanvasFit]: (a, b) => frameOutputs.setCanvasFit(a >>> 0, b >>> 0),
     [FrameOutputOperation.setCanvasFill]: (a, b) => frameOutputs.setCanvasFill(a >>> 0, b >>> 0),
     [FrameOutputOperation.clearCanvas]: (a) => frameOutputs.clearCanvas(a >>> 0),
     [FrameOutputOperation.stopCanvas]: (a) => frameOutputs.stopCanvas(a >>> 0),
     [FrameOutputOperation.destroyCanvas]: (a) => frameOutputs.destroyCanvas(a >>> 0),
     [FrameOutputOperation.createAudio]: (a, b) => frameOutputs.createAudio(a >>> 0, b >>> 0),
-    [FrameOutputOperation.openAudio]: (a, b, c, d) => frameOutputs.openAudio(a >>> 0, b, c, d >>> 0),
     [FrameOutputOperation.resumeAudio]: (a) => frameOutputs.resumeAudio(a >>> 0),
     [FrameOutputOperation.pauseAudio]: (a) => frameOutputs.pauseAudio(a >>> 0),
     [FrameOutputOperation.hasPendingAudioFrames]: (a) => frameOutputs.hasPendingAudioFrames(a >>> 0),
@@ -856,7 +863,7 @@ export function createFrameOutputs(module, api = globalThis) {
     [FrameOutputOperation.destroyAudio]: (a) => frameOutputs.destroyAudio(a >>> 0),
     [FrameOutputOperation.writeAudio]: (a, b, c, d) => frameOutputs.writeAudio(a >>> 0, b >>> 0, c >>> 0, d >>> 0),
   };
-  frameOutputs.invoke = (operation, a, b, c, d) => operations[operation]?.(a, b, c, d) ?? 0;
+  frameOutputs.invoke = (operation, a, b, c, d, e) => operations[operation]?.(a, b, c, d, e) ?? 0;
   return frameOutputs;
 }
 

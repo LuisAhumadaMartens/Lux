@@ -98,10 +98,10 @@ imsc1/ttml/fontWeight/FontWeight002.ttml	compared	projection
 imsc1/ttml/fontWeight/font-weight-001.ttml	compared	projection
 imsc1/ttml/fontWeight/font-weight-normal-001.ttml	compared	projection
 imsc1/ttml/forcedDisplay/forcedDisplay1.ttml	excluded	none	The comparison has no forced-only display mode.
-imsc1/ttml/foreign/Foreign001.ttml	excluded	none	The parser interprets the foreign namespace paragraph as TTML content.
+imsc1/ttml/foreign/Foreign001.ttml	compared	projection
 imsc1/ttml/foreign/Parameters006.ttml	excluded	none	The projection cannot verify the declared profile and feature recognition.
 imsc1/ttml/foreign/foreign-namespace-in-header-001.ttml	compared	projection
-imsc1/ttml/foreign/foreign-namespace-in-p-001.ttml	excluded	none	The parser collects foreign metadata text within the paragraph as cue text.
+imsc1/ttml/foreign/foreign-namespace-in-p-001.ttml	compared	projection
 imsc1/ttml/lineHeight/LineHeight001.ttml	compared	projection
 imsc1/ttml/lineHeight/LineHeight002.ttml	compared	projection
 imsc1/ttml/lineHeight/LineHeight003.ttml	compared	projection
@@ -161,7 +161,7 @@ imsc1/ttml/progressivelyDecodable/progressivelyDecodable1.ttml	excluded	none	The
 imsc1/ttml/referenceFonts/referenceFonts1.ttml	excluded	none	Nominal font names do not verify the glyph metrics and line wrapping of reference fonts.
 imsc1/ttml/region/four-active-regions-001.ttml	compared	projection
 imsc1/ttml/region/mutiple-regions-sequence-001.ttml	compared	projection
-imsc1/ttml/region/nested-region-001.ttml	excluded	none	The parser does not associate a span with its own region.
+imsc1/ttml/region/nested-region-001.ttml	compared	projection
 imsc1/ttml/region/region-timing.ttml	compared	projection
 imsc1/ttml/showBackground/ShowBackground001.ttml	excluded	none	The projection omits always-visible region background during intervals without text.
 imsc1/ttml/showBackground/ShowBackground002.ttml	excluded	retained	The projection omits region backgrounds during intervals without text, so it cannot distinguish whenActive from always.
@@ -280,20 +280,20 @@ imsc1_1/ttml/displayAspectRatio/displayAspectRatio001.ttml	excluded	none	The pro
 imsc1_1/ttml/displayAspectRatio/displayAspectRatio002.ttml	excluded	none	The projection does not map the root container to the aspect ratio of the related video.
 imsc1_1/ttml/displayAspectRatio/displayAspectRatio003.ttml	excluded	retained	The projection does not map the root container to the aspect ratio of the related video.
 imsc1_1/ttml/displayAspectRatio/displayAspectRatio004.ttml	excluded	retained	The projection does not map the root container to the aspect ratio of the related video.
-imsc1_1/ttml/image/image001.ttml	excluded	none	The parser does not import TTML2 image elements with src as bitmap cues.
-imsc1_1/ttml/initial/initial001.ttml	excluded	none	The parser does not apply document style defaults declared by initial elements.
-imsc1_1/ttml/initial/initial002.ttml	excluded	none	The parser does not apply document style defaults declared by initial elements.
-imsc1_1/ttml/lengthRootContainerRelative/lengthRootContainerRelative001.ttml	excluded	none	The parser does not resolve root-width and root-height length units.
-imsc1_1/ttml/lengthRootContainerRelative/lengthRootContainerRelative002.ttml	excluded	none	The parser does not resolve root-width and root-height length units.
-imsc1_1/ttml/lengthRootContainerRelative/lengthRootContainerRelative003.ttml	excluded	none	The parser does not resolve root-width and root-height length units.
-imsc1_1/ttml/lengthRootContainerRelative/lengthRootContainerRelative004.ttml	excluded	none	The parser does not resolve root-width and root-height length units.
+imsc1_1/ttml/image/image001.ttml	compared	projection
+imsc1_1/ttml/initial/initial001.ttml	compared	projection
+imsc1_1/ttml/initial/initial002.ttml	compared	projection
+imsc1_1/ttml/lengthRootContainerRelative/lengthRootContainerRelative001.ttml	compared	projection
+imsc1_1/ttml/lengthRootContainerRelative/lengthRootContainerRelative002.ttml	compared	projection
+imsc1_1/ttml/lengthRootContainerRelative/lengthRootContainerRelative003.ttml	compared	projection
+imsc1_1/ttml/lengthRootContainerRelative/lengthRootContainerRelative004.ttml	compared	projection
 imsc1_1/ttml/lengthRootContainerRelative/lengthRootContainerRelative005.ttml	excluded	none	The parser does not represent text shadow lengths relative to root width or height.
 imsc1_1/ttml/lengthRootContainerRelative/lengthRootContainerRelative006.ttml	excluded	none	The projection omits outline thickness expressed in root-height units.
 imsc1_1/ttml/linePadding/linepadding002.ttml	excluded	none	The projection omits padding applied individually to laid-out lines.
 imsc1_1/ttml/luminanceGain/luminanceGain001.ttml	excluded	none	The colour projection omits luminance gain.
-imsc1_1/ttml/position/position001.ttml	excluded	none	The parser uses origin and extent instead of interpreting tts:position.
-imsc1_1/ttml/position/position002.ttml	excluded	none	The parser uses origin and extent instead of interpreting tts:position.
-imsc1_1/ttml/position/position003.ttml	excluded	none	The parser uses origin and extent instead of interpreting tts:position.
+imsc1_1/ttml/position/position001.ttml	compared	projection
+imsc1_1/ttml/position/position002.ttml	compared	projection
+imsc1_1/ttml/position/position003.ttml	excluded	retained	The parser has no video aspect ratio to resolve rw on the vertical axis or rh on the horizontal axis without a pixel root extent.
 imsc1_1/ttml/ruby/ruby001.ttml	excluded	none	The projection omits ruby base-to-annotation structure and placement.
 imsc1_1/ttml/ruby/ruby002.ttml	excluded	none	The projection omits ruby base-to-annotation structure and placement.
 imsc1_1/ttml/ruby/ruby003.ttml	excluded	none	The projection omits ruby base-to-annotation structure and placement.
@@ -307,15 +307,15 @@ imsc1_1/ttml/rubyAlign/rubyAlign004.ttml	excluded	none	The projection omits ruby
 imsc1_1/ttml/rubyReserve/rubyReserve001.ttml	excluded	none	The projection omits line space reserved for ruby annotations.
 imsc1_1/ttml/rubyReserve/rubyReserve002.ttml	excluded	none	The projection omits line space reserved for ruby annotations.
 imsc1_1/ttml/rubyReserve/rubyReserve003.ttml	excluded	none	The projection omits line space reserved for ruby annotations.
-imsc1_1/ttml/shear/shear001.ttml	excluded	none	The projection omits shear of glyphs and lines.
-imsc1_1/ttml/shear/shear002.ttml	excluded	none	The projection omits shear of glyphs and lines.
-imsc1_1/ttml/shear/shear003.ttml	excluded	none	The projection omits shear of glyphs and lines.
+imsc1_1/ttml/shear/shear001.ttml	compared	projection	
+imsc1_1/ttml/shear/shear002.ttml	compared	projection	
+imsc1_1/ttml/shear/shear003.ttml	compared	projection	
 imsc1_1/ttml/textCombine/textCombine001.ttml	excluded	none	The projection omits grouping of glyphs into a single vertical character position.
 imsc1_1/ttml/textCombine/textCombine002.ttml	excluded	none	The projection omits grouping of glyphs into a single vertical character position.
-imsc1_1/ttml/textEmphasis/textEmphasis001.ttml	excluded	none	The projection omits emphasis marks.
-imsc1_1/ttml/textEmphasis/textEmphasis002.ttml	excluded	none	The projection omits emphasis marks.
-imsc1_1/ttml/textEmphasis/textEmphasis003.ttml	excluded	none	The projection omits emphasis marks.
-imsc1_1/ttml/textEmphasis/textEmphasis004.ttml	excluded	none	The projection omits emphasis marks.
+imsc1_1/ttml/textEmphasis/textEmphasis001.ttml	compared	projection	
+imsc1_1/ttml/textEmphasis/textEmphasis002.ttml	compared	projection	
+imsc1_1/ttml/textEmphasis/textEmphasis003.ttml	compared	projection	
+imsc1_1/ttml/textEmphasis/textEmphasis004.ttml	compared	projection	
 imsc1_1/ttml/textShadow/textShadow001.ttml	excluded	none	The projection omits text shadow colour and geometry.
 imsc1_2/ttml/region/region-extent.ttml	compared	projection
 imsc1_3/ttml/fontVariant/fontVariant001.ttml	excluded	none	The projection omits typographic font variants including subscript, superscript and ruby.
