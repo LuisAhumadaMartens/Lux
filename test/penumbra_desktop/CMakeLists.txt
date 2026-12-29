@@ -85,6 +85,14 @@ if(TARGET penumbra_desktop_decode_testing)
   lux_target_options(penumbra_desktop_reconfiguration_test)
   gtest_discover_tests(penumbra_desktop_reconfiguration_test
     TEST_PREFIX "penumbra_desktop_reconfiguration_test.")
+
+  add_executable(penumbra_desktop_decoded_video_capture_test
+    decoded_video_capture_test.cc)
+  target_link_libraries(penumbra_desktop_decoded_video_capture_test PRIVATE
+    penumbra::desktop_port penumbra_desktop_decode_testing GTest::gtest_main)
+  lux_target_options(penumbra_desktop_decoded_video_capture_test)
+  gtest_discover_tests(penumbra_desktop_decoded_video_capture_test
+    TEST_PREFIX "penumbra_desktop_decoded_video_capture_test.")
 endif()
 
 find_package(OpenSSL REQUIRED)

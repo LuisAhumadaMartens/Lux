@@ -36,7 +36,7 @@
 #include "umbra/player/statistics.h"
 
 #ifdef LUX_CLI_CONFORMANCE
-#include "pcm_capture.h"
+#include "capture_player.h"
 #endif
 
 namespace {
@@ -372,6 +372,15 @@ int Run(const lux::cli::Options& options) {
     return 2;
   }
 #endif
+  const std::string source_url = ResolveSource(options.source);
+#ifdef LUX_CLI_CONFORMANCE
+  const std::string capture_error =
+      lux::cli::CapturePlayer::CheckPaths(options, source_url);
+  if (!capture_error.empty()) {
+    std::cerr << capture_error << '\n';
+    return 2;
+  }
+#endif
   if (options.headless) {
     lux::cli::CatchInterrupts();
   }
@@ -381,7 +390,7 @@ int Run(const lux::cli::Options& options) {
     return 2;
   }
 #ifdef LUX_CLI_CONFORMANCE
-  lux::cli::PcmCapture pcm_capture;
+  lux::cli::CapturePlayer captures;
 #endif
   std::unique_ptr<umbra::player::Player> player;
   ScenarioSession scenario;
@@ -415,8 +424,8 @@ int Run(const lux::cli::Options& options) {
   player_options.on_events_available = [&queue] { queue.Post([] {}, {}); };
   player_options.evidence_sink = evidence.Sink();
 #ifdef LUX_CLI_CONFORMANCE
-  player = pcm_capture.CreatePlayer(std::move(player_options),
-                                    options.pcm_capture_path);
+  player = captures.Create(std::move(player_options), options.pcm_capture_path,
+                           options.video_digest_capture_path);
 #else
   player = umbra::player::Player::Create(std::move(player_options));
 #endif
@@ -494,7 +503,7 @@ int Run(const lux::cli::Options& options) {
   scenario.Attach(*player, queue);
   LiveEvidence live_evidence;
   live_evidence.Attach(*player, evidence);
-  player->set_src(ResolveSource(options.source));
+  player->set_src(source_url);
   player->Load();
 #ifdef LUX_CLI_DESKTOP_UI
   const int exit_code = RunPlayback(*player, queue, options, scenario.Runner(),
@@ -519,7 +528,7 @@ int Run(const lux::cli::Options& options) {
   scenario.Detach();
   player.reset();
 #ifdef LUX_CLI_CONFORMANCE
-  if (!pcm_capture.Finish()) {
+  if (!captures.Finish()) {
     return 1;
   }
 #endif
@@ -566,14 +575,6 @@ int main(int argc, char** argv) noexcept {
       std::cerr << setting_error << '\n';
       return 2;
     }
-#ifdef LUX_CLI_CONFORMANCE
-    const std::string capture_error = lux::cli::PcmCapture::CheckPaths(
-        parsed.options.pcm_capture_path, parsed.options.evidence_path);
-    if (!capture_error.empty()) {
-      std::cerr << capture_error << '\n';
-      return 2;
-    }
-#endif
     return lux::cli::ExitAfterInterrupt(Run(parsed.options));
   } catch (...) {
     std::cerr << "unexpected command-line failure\n";
