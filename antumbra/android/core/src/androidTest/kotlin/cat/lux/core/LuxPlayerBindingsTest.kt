@@ -1,5 +1,7 @@
 package cat.lux.core
 
+import android.graphics.ImageFormat
+import android.media.ImageReader
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import cat.lux.ErrorCode
@@ -134,6 +136,23 @@ class LuxPlayerBindingsTest {
             LuxNative.destroy(handle)
             expectStatus(LuxStatus.InvalidHandle) { LuxNative.getVolume(handle) }
             expectStatus(LuxStatus.InvalidHandle) { LuxNative.destroy(handle) }
+        }
+    }
+
+    @Test
+    fun videoSurfaceBindingRejectsWrongThreadAndDestroyedHandle() {
+        ImageReader.newInstance(16, 16, ImageFormat.PRIVATE, 2).use { reader ->
+            val surface = reader.surface
+            val handle = onMain { LuxNative.create({}, false) }
+            try {
+                expectStatus(LuxStatus.WrongThread) { LuxNative.setVideoSurface(handle, surface) }
+            } finally {
+                onMain { LuxNative.destroy(handle) }
+            }
+            onMain {
+                expectStatus(LuxStatus.InvalidHandle) { LuxNative.setVideoSurface(handle, surface) }
+                assertTrue(surface.isValid)
+            }
         }
     }
 

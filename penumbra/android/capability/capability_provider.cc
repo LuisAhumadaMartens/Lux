@@ -32,6 +32,7 @@ namespace penumbra::android {
 namespace {
 
 constexpr size_t kMaximumCachedQueries = 512;
+constexpr int32_t kMaxPcmChannels = 8;
 constexpr double kSoftwareSmoothLumaSamplesPerSecond = 1920.0 * 1080.0 * 60.0;
 constexpr double kAssumedFrameRate = 60.0;
 
@@ -100,6 +101,35 @@ bool Servable(const CapabilityRequest& request) {
          request.stream.type() != StreamType::kText;
 }
 
+std::optional<reference_player::ParsedCodec> CodecOf(const StreamInfo& stream) {
+  if (stream.codec_string.empty()) {
+    return reference_player::ParsedCodec{.codec = stream.codec,
+                                         .profile = -1,
+                                         .level = -1,
+                                         .bit_depth = 0,
+                                         .constraints = 0,
+                                         .high_tier = false};
+  }
+  std::optional<reference_player::ParsedCodec> parsed =
+      reference_player::ParseCodecString(stream.codec_string);
+  if (!parsed.has_value() ||
+      (stream.codec != CodecId::kUnknown && stream.codec != parsed->codec)) {
+    return std::nullopt;
+  }
+  return parsed;
+}
+
+bool PlaysPcm(const CapabilityRequest& request) {
+  const auto* audio = std::get_if<AudioInfo>(&request.stream.format);
+  if (audio == nullptr || !Servable(request) ||
+      audio->channel_count > kMaxPcmChannels) {
+    return false;
+  }
+  const std::optional<reference_player::ParsedCodec> codec =
+      CodecOf(request.stream);
+  return codec.has_value() && codec->codec == CodecId::kPcm;
+}
+
 absl::Status Validate(const CapabilityRequest& request) {
   if (request.bitrate < 0) {
     return absl::InvalidArgumentError("bitrate must not be negative");
@@ -146,24 +176,6 @@ std::string CacheKey(const CapabilityRequest& request) {
     absl::StrAppend(&key, "|t");
   }
   return key;
-}
-
-std::optional<reference_player::ParsedCodec> CodecOf(const StreamInfo& stream) {
-  if (stream.codec_string.empty()) {
-    return reference_player::ParsedCodec{.codec = stream.codec,
-                                         .profile = -1,
-                                         .level = -1,
-                                         .bit_depth = 0,
-                                         .constraints = 0,
-                                         .high_tier = false};
-  }
-  std::optional<reference_player::ParsedCodec> parsed =
-      reference_player::ParseCodecString(stream.codec_string);
-  if (!parsed.has_value() ||
-      (stream.codec != CodecId::kUnknown && stream.codec != parsed->codec)) {
-    return std::nullopt;
-  }
-  return parsed;
 }
 
 }
@@ -391,11 +403,18 @@ AndroidCapabilityProvider::MatchesLocked(
 
 absl::StatusOr<DecodingCapability> AndroidCapabilityProvider::EvaluateLocked(
     const CapabilityRequest& request) const {
+  DecodingCapability capability;
+  if (PlaysPcm(request)) {
+    capability.supported = true;
+    capability.smooth = true;
+    capability.power_efficient = true;
+    capability.output_modes.texture = true;
+    return capability;
+  }
   const absl::StatusOr<std::vector<Match>> matches = MatchesLocked(request);
   if (!matches.ok()) {
     return matches.status();
   }
-  DecodingCapability capability;
   if (matches->empty()) {
     return capability;
   }
@@ -407,12 +426,8 @@ absl::StatusOr<DecodingCapability> AndroidCapabilityProvider::EvaluateLocked(
   capability.smooth = best.smooth;
   capability.power_efficient = best.decoder->hardware_accelerated ||
                                request.stream.type() == StreamType::kAudio;
-  if (request.stream.type() == StreamType::kVideo) {
-    capability.output_modes.punch_out = true;
-    capability.preferred_output_mode = OutputMode::kPunchOut;
-  } else {
-    capability.output_modes.texture = true;
-  }
+  capability.output_modes.punch_out = true;
+  capability.preferred_output_mode = OutputMode::kPunchOut;
   capability.accepts_fragments = false;
   return capability;
 }

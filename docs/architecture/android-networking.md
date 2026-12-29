@@ -82,6 +82,12 @@ protocol.
 
 ## Tests
 
+The core Android playback suite holds the second response body of a local audio-only DASH
+stream while the first segment plays. It switches the emulator's default network and checks
+that the same player load requests the held segment again and reaches the end without a
+playback error. The case requires a Wi-Fi or mobile default network that the emulator can
+switch.
+
 Host tests cover the transport against a fake stack and run the shared transport conformance suite:
 
 ```sh
@@ -92,3 +98,7 @@ The `penumbra-network-tests` Gradle module under `test/penumbra_android/instrume
 data-source contract tests, and the cleartext, TLS, proxy and network-change cases on emulators, against a server in
 the test process. The `android-emulator` job runs it. On an image that cannot move to another network, the
 network-change case reports itself as skipped.
+
+The system clears a proxy in the process some time after the setting changes. The proxy case therefore ends only when
+a request to a local server succeeds without the proxy on every stack, so the next case never reaches the stopped
+proxy.

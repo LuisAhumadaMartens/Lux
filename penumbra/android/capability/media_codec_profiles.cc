@@ -212,10 +212,11 @@ std::optional<std::string_view> MimeTypeFor(CodecId codec) {
       return "audio/opus";
     case CodecId::kVorbis:
       return "audio/vorbis";
+    case CodecId::kAlac:
+      return "audio/alac";
     case CodecId::kUnknown:
     case CodecId::kTheora:
     case CodecId::kPcm:
-    case CodecId::kAlac:
       return std::nullopt;
   }
   return std::nullopt;
