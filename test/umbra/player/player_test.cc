@@ -1528,6 +1528,40 @@ TEST_F(PlayerTest, TheLastStartupSeekBeforeOutputSelectionWins) {
   });
 }
 
+TEST_F(PlayerTest, AStartupSeekFromACueListenerSupersedesTheOriginalSeek) {
+  Create();
+  SetSrc("https://example.test/stitched.m3u8", 200000);
+  Do([&] {
+    ASSERT_FALSE(player_->settings()
+                     .Set("ads.seek.play_skipped_breaks", std::string("none"))
+                     .has_value());
+    ASSERT_TRUE(
+        player_->SetAdTimeMapping(std::make_shared<FixedOffsetMapping>()));
+    auto track =
+        player_->AddTextTrack(TextTrackKind::kSubtitles, "English", "en");
+    ASSERT_NE(track, nullptr);
+    track->set_mode(TextTrackMode::kHidden);
+    TextCue cue;
+    cue.start_time = 109.0;
+    cue.end_time = 111.0;
+    ASSERT_TRUE(track->AddCue(std::move(cue)));
+    bool sought_from_listener = false;
+    const auto listener = track->AddCueChangeListener([&] {
+      if (!std::exchange(sought_from_listener, true)) {
+        EXPECT_TRUE(player_->set_current_time(150.0));
+      }
+    });
+    EXPECT_TRUE(player_->SeekToContentTime(110.0));
+    EXPECT_TRUE(sought_from_listener);
+  });
+  Open();
+  Do([&] {
+    EXPECT_DOUBLE_EQ(player_->current_time(), 150.0);
+    ASSERT_EQ(Fake()->Seeks().size(), 1U);
+    EXPECT_EQ(Fake()->Seeks().front(), penumbra::MediaTime::FromSeconds(150));
+  });
+}
+
 TEST_F(PlayerTest, AStartupSeekWithoutAnAdSignalKeepsItsPosition) {
   Create();
   SetSrc("https://example.test/a.mp4", 200000);

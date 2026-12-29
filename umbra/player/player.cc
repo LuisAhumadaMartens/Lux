@@ -1271,11 +1271,7 @@ class Player::Impl {
   };
 
   bool HoldStartupSeek(StartupSeek seek) {
-    if (ad_machine_ || !SeekTo(seek.seconds, seek.fast)) {
-      return false;
-    }
-    startup_seek_ = seek;
-    return true;
+    return !ad_machine_ && SeekTo(seek.seconds, seek.fast, std::nullopt, seek);
   }
 
   enum class AdUpdate { kBreaks, kMapping };
@@ -2086,12 +2082,13 @@ class Player::Impl {
   }
 
   bool SeekTo(double seconds, bool fast = false,
-              std::optional<double> requested = std::nullopt) {
+              std::optional<double> requested = std::nullopt,
+              std::optional<StartupSeek> startup_seek = std::nullopt) {
     if (!std::isfinite(seconds)) {
       return false;
     }
     const double reported = requested.value_or(seconds);
-    startup_seek_.reset();
+    startup_seek_ = startup_seek;
     Trace(TraceCategory::kPlayer, fast ? "player.fast_seek" : "player.seek");
     if (fast) {
       if (const auto snap = settings_.Get("playback.seek.fast_mode_snap");
