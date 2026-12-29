@@ -581,6 +581,8 @@ public object LuxSettings {
   @JvmField
   public val TEXT_BACKGROUND_OPACITY_PERCENT: LuxSettingKey<Long> = longSetting("text.background_opacity_percent")
   @JvmField
+  public val TEXT_CAPTION_STYLE_ID: LuxSettingKey<String> = stringSetting("text.caption_style.id")
+  @JvmField
   public val TEXT_CEA608_DEFAULT_CHANNEL: LuxSettingKey<TextCea608DefaultChannel> = enumSetting("text.cea608.default_channel", TextCea608DefaultChannel.entries)
   @JvmField
   public val TEXT_CEA708_PREFER_OVER_608: LuxSettingKey<Boolean> = booleanSetting("text.cea708.prefer_over_608")
@@ -872,6 +874,7 @@ public object LuxSettings {
       TEXT_AUTO_SELECT,
       TEXT_BACKGROUND_COLOUR,
       TEXT_BACKGROUND_OPACITY_PERCENT,
+      TEXT_CAPTION_STYLE_ID,
       TEXT_CEA608_DEFAULT_CHANNEL,
       TEXT_CEA708_PREFER_OVER_608,
       TEXT_CHARSET_AUTO_DETECT,

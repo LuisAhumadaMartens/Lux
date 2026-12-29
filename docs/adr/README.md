@@ -98,5 +98,6 @@ Settled decisions. Open questions live in
 | [0090](0090-publish-the-shape-of-the-picture-for-renderers-that-do-not-draw-it.md) | Publish the shape of the picture for renderers that do not draw it | Accepted on merge |
 | [0091](0091-pass-audio-output-settings-in-the-player-config-under-platform-neutral-keys.md) | Pass audio output settings in the player config under platform-neutral keys | Accepted on merge |
 | [0092](0092-let-a-port-that-waits-for-every-stream-starve-on-any-of-them.md) | Let a port whose platform waits for every stream starve on any of them | Accepted on merge |
+| [0093](0093-attach-caption-styles-apart-from-themes-and-resolve-them-beneath-author-styling.md) | Attach caption styles apart from themes and resolve them beneath author styling | Accepted on merge |
 
 New ADRs start from [0000-template.md](0000-template.md).
