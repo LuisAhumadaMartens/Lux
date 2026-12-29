@@ -96,6 +96,15 @@ discontinuities.
 A 400 to a plain reload is an ordinary failure, because it cannot be a
 directive problem.
 
+The HLS delta playlist fuzz target takes a held playlist and a successful reply
+separated by `---DELTA---` on its own line. To replay failures before the reply,
+put one HTTP error status or `timeout` per line after `---DELTA---`, followed by
+`---RESPONSE---` and the reply. The harness replays up to eight failures and
+issues a reload before each one. It advances its clock by the blocking timeout
+or back-off delay. The corpus covers HTTP 400 and blocking timeout resyncs
+followed by a full playlist, and repeated HTTP 503 replies through the back-off
+cap followed by a delta playlist.
+
 ## Rendition reports
 
 A low-latency server lists its other renditions in `EXT-X-RENDITION-REPORT`
