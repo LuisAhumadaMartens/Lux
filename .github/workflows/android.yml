@@ -259,7 +259,9 @@ jobs:
 
       - name: Run the Kotlin SDK unit tests
         working-directory: antumbra/android
-        run: ./gradlew --no-daemon --stacktrace :core:testDebugUnitTest :session:testDebugUnitTest
+        run: >-
+          ./gradlew --no-daemon --stacktrace
+          :core:testDebugUnitTest :compose:testDebugUnitTest :session:testDebugUnitTest
 
       - name: Check the public Kotlin API against the committed baseline
         working-directory: antumbra/android

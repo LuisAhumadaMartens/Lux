@@ -13877,10 +13877,36 @@ TEST(AdaptiveSourceTest, AudioLanguageSwitchKeepsVideoOnItsTimeline) {
   }
 }
 
+struct SampleAllocationTotals {
+  size_t live = 0;
+  size_t peak = 0;
+  size_t largest = 0;
+};
+
+struct TrackedSampleAllocation {
+  TrackedSampleAllocation(std::span<const uint8_t> source,
+                          std::shared_ptr<SampleAllocationTotals> counters)
+      : bytes_(source.begin(), source.end()), totals_(std::move(counters)) {
+    totals_->live += bytes_.capacity();
+    totals_->peak = std::max(totals_->peak, totals_->live);
+    totals_->largest = std::max(totals_->largest, bytes_.capacity());
+  }
+
+  ~TrackedSampleAllocation() { totals_->live -= bytes_.capacity(); }
+  TrackedSampleAllocation(const TrackedSampleAllocation&) = delete;
+  TrackedSampleAllocation& operator=(const TrackedSampleAllocation&) = delete;
+
+  const std::vector<uint8_t> bytes_;
+  const std::shared_ptr<SampleAllocationTotals> totals_;
+};
+
 class ManualTransport final : public penumbra::HttpTransport {
  public:
-  void Add(std::string url, std::vector<uint8_t> bytes) {
-    resources_.emplace(std::move(url), std::move(bytes));
+  void Add(std::string url, std::vector<uint8_t> bytes,
+           std::shared_ptr<SampleAllocationTotals> allocations = nullptr) {
+    resources_.emplace(std::move(url),
+                       Resource{.bytes = std::move(bytes),
+                                .allocations = std::move(allocations)});
   }
 
   absl::StatusOr<std::unique_ptr<penumbra::HttpRequestHandle>> Start(
@@ -13897,9 +13923,13 @@ class ManualTransport final : public penumbra::HttpTransport {
       script.request_start = timeline_end_;
       script.response_start = timeline_end_;
       script.completion = timeline_end_ + busy;
-      script.chunks.push_back({.data = penumbra::SharedBytes::Adopt(
-                                   std::vector<uint8_t>(found->second)),
-                               .arrival_time = script.completion});
+      script.chunks.push_back(
+          {.data = penumbra::SharedBytes::Copy(found->second.bytes),
+           .arrival_time = script.completion});
+      if (found->second.allocations != nullptr) {
+        callbacks = std::make_shared<TrackBodyDelivery>(
+            std::move(callbacks), found->second.allocations);
+      }
       timeline_end_ = script.completion;
     }
     auto entry = std::make_shared<Entry>();
@@ -13989,6 +14019,41 @@ class ManualTransport final : public penumbra::HttpTransport {
   }
 
  private:
+  struct Resource {
+    std::vector<uint8_t> bytes;
+    std::shared_ptr<SampleAllocationTotals> allocations;
+  };
+
+  class TrackBodyDelivery final : public penumbra::HttpTransportCallbacks {
+   public:
+    TrackBodyDelivery(std::shared_ptr<penumbra::HttpTransportCallbacks> next,
+                      std::shared_ptr<SampleAllocationTotals> allocations)
+        : next_(std::move(next)), allocations_(std::move(allocations)) {}
+
+    absl::Status OnResponse(penumbra::HttpResponseHead head) override {
+      return next_->OnResponse(std::move(head));
+    }
+
+    absl::Status OnChunk(penumbra::HttpChunk chunk) override {
+      const auto owner = std::make_shared<const TrackedSampleAllocation>(
+          chunk.data.span(), allocations_);
+      chunk.data = penumbra::SharedBytes::Wrap(owner, owner->bytes_);
+      return next_->OnChunk(std::move(chunk));
+    }
+
+    absl::Status OnComplete(penumbra::HttpMetrics metrics) override {
+      return next_->OnComplete(std::move(metrics));
+    }
+
+    absl::Status OnError(absl::Status error) override {
+      return next_->OnError(std::move(error));
+    }
+
+   private:
+    std::shared_ptr<penumbra::HttpTransportCallbacks> next_;
+    std::shared_ptr<SampleAllocationTotals> allocations_;
+  };
+
   struct Entry {
     std::string url;
     std::unique_ptr<penumbra::test::FakeHttpTransport> transport;
@@ -14016,7 +14081,7 @@ class ManualTransport final : public penumbra::HttpTransport {
     std::unique_ptr<penumbra::HttpRequestHandle> inner_;
   };
 
-  std::map<std::string, std::vector<uint8_t>> resources_;
+  std::map<std::string, Resource> resources_;
   std::vector<std::shared_ptr<Entry>> entries_;
   std::vector<std::string> delivered_;
   absl::Duration timeline_end_ = absl::ZeroDuration();
@@ -14038,13 +14103,13 @@ constexpr std::array<BufferFixtureTrack, 2> kBufferTracks{{
     {.name = "video",
      .pipeline_id = 1,
      .codec = demux::test::TestCodec::kAvc,
-     .sample_bytes = 200,
-     .cap = 300},
+     .sample_bytes = 800,
+     .cap = 1200},
     {.name = "audio",
      .pipeline_id = 2,
      .codec = demux::test::TestCodec::kAac,
-     .sample_bytes = 100,
-     .cap = 150},
+     .sample_bytes = 400,
+     .cap = 600},
 }};
 
 std::string BufferTrackUrl(const BufferFixtureTrack& track) {
@@ -14052,7 +14117,8 @@ std::string BufferTrackUrl(const BufferFixtureTrack& track) {
 }
 
 std::array<size_t, kBufferSegments> AddBufferMedia(
-    ManualTransport& transport, const BufferFixtureTrack& track) {
+    ManualTransport& transport, const BufferFixtureTrack& track,
+    const std::shared_ptr<SampleAllocationTotals>& allocations) {
   demux::test::TrackSpec media;
   media.codec = track.codec;
   media.samples.assign(
@@ -14080,7 +14146,8 @@ std::array<size_t, kBufferSegments> AddBufferMedia(
                              ? file.bytes.size()
                              : file.fragment_offsets.at(index + 1);
     const std::string filename = absl::StrCat(index, ".m4s");
-    transport.Add(absl::StrCat(base, filename), {at(start), at(end)});
+    transport.Add(absl::StrCat(base, filename), {at(start), at(end)},
+                  allocations);
     sizes.at(index) = end - start;
     absl::StrAppend(&playlist, "#EXTINF:1,\n", filename, "\n");
   }
@@ -14133,13 +14200,16 @@ class AdaptiveBufferTest : public ::testing::TestWithParam<bool> {
     environment_.RunUntilIdle();
   }
 
-  void Open() {
+  void Open(bool track_allocations = false) {
     const bool hls = GetParam();
     auto parsed = BufferPresentation(hls);
     ASSERT_TRUE(parsed.ok()) << parsed.status();
     for (size_t index = 0; index < kBufferTracks.size(); ++index) {
-      wire_sizes_.at(index) =
-          AddBufferMedia(*transport_, kBufferTracks.at(index));
+      if (track_allocations) {
+        allocations_.at(index) = std::make_shared<SampleAllocationTotals>();
+      }
+      wire_sizes_.at(index) = AddBufferMedia(
+          *transport_, kBufferTracks.at(index), allocations_.at(index));
     }
     AdaptiveSourceConfig source_config = MakeConfig(environment_);
     source_config.runner = runner_;
@@ -14271,6 +14341,8 @@ class AdaptiveBufferTest : public ::testing::TestWithParam<bool> {
       std::make_shared<ManualTransport>();
   std::unique_ptr<PlaybackStateMachine> machine_;
   std::array<size_t, kBufferTracks.size()> downloaded_{};
+  std::array<std::shared_ptr<SampleAllocationTotals>, kBufferTracks.size()>
+      allocations_{};
   std::array<std::array<size_t, kBufferSegments>, kBufferTracks.size()>
       wire_sizes_{};
 };
@@ -14346,6 +14418,70 @@ TEST_P(AdaptiveBufferTest,
       }
     }
     EXPECT_EQ(next_pts_ms, kBufferSegments * kBufferSegmentMs);
+  }
+}
+
+TEST_P(AdaptiveBufferTest, BoundsLiveSampleBackingAllocations) {
+  ASSERT_NO_FATAL_FAILURE(Open(true));
+  ASSERT_NO_FATAL_FAILURE(Serve(0));
+  ASSERT_NE(port_.LatestPlayer(), nullptr);
+  Do([&] {
+    ASSERT_TRUE(
+        port_.LatestPlayer()->EmitState(penumbra::PlayerState::kReady).ok());
+    machine_->Play([](const PlayResult&) {});
+  });
+  Do([&] {
+    ASSERT_TRUE(port_.LatestPlayer()
+                    ->EmitState(penumbra::PlayerState::kPresenting)
+                    .ok());
+  });
+
+  for (size_t segment = 0; segment + 1 < kBufferSegments; ++segment) {
+    SCOPED_TRACE(segment);
+    const auto playhead_ms = static_cast<int64_t>(segment) * kBufferSegmentMs;
+    Advance(playhead_ms);
+    ASSERT_NO_FATAL_FAILURE(Serve(playhead_ms));
+    Drain();
+    if (segment + 2 < kBufferSegments) {
+      Do([&] {
+        port_.LatestPlayer()->DiscardSamplesBefore(
+            penumbra::MediaTime::FromMilliseconds(playhead_ms +
+                                                  kBufferSegmentMs));
+      });
+    }
+  }
+  EXPECT_EQ(downloaded_, (std::array<size_t, kBufferTracks.size()>{
+                             kBufferSegments, kBufferSegments}));
+  EXPECT_FALSE(machine_->GetError().has_value());
+  Advance(kBufferSegments * kBufferSegmentMs);
+  Do([&] {
+    for (const BufferFixtureTrack& track : kBufferTracks) {
+      EXPECT_TRUE(port_.LatestPlayer()->RequestData(track.pipeline_id, 1).ok());
+    }
+  });
+  Do([&] {
+    for (const BufferFixtureTrack& track : kBufferTracks) {
+      EXPECT_TRUE(port_.LatestPlayer()->InputEnded(track.pipeline_id));
+    }
+    EXPECT_TRUE(machine_->IsEnded());
+  });
+
+  std::vector<penumbra::EncodedSample> at_port;
+  Do([&] {
+    at_port = port_.LatestPlayer()->TakeSamples();
+    machine_.reset();
+  });
+  for (size_t index = 0; index < kBufferTracks.size(); ++index) {
+    const BufferFixtureTrack& track = kBufferTracks.at(index);
+    SCOPED_TRACE(track.name);
+    const SampleAllocationTotals& totals = *allocations_.at(index);
+    EXPECT_GE(totals.live, track.sample_bytes);
+    EXPECT_GT(totals.peak, totals.largest);
+    EXPECT_LE(totals.peak, track.cap + totals.largest);
+  }
+  at_port.clear();
+  for (const auto& totals : allocations_) {
+    EXPECT_EQ(totals->live, 0U);
   }
 }
 
