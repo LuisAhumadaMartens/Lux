@@ -6,6 +6,9 @@
 
 #include <optional>
 
+#include "penumbra/desktop/video/display_gamut.h"
+#include "penumbra/desktop/video/overlay_frame.h"
+
 namespace penumbra::desktop {
 namespace {
 
@@ -34,16 +37,12 @@ std::optional<DXGI_OUTPUT_DESC1> DescribeOutput(HMONITOR monitor) {
   return std::nullopt;
 }
 
-Chromaticity ToChromaticity(const FLOAT (&value)[2]) {
-  return {.x = value[0], .y = value[1]};
-}
-
 }
 
 DisplayPrimaries PrimariesOfOutput(const DXGI_OUTPUT_DESC1& output) {
-  return {.red = ToChromaticity(output.RedPrimary),
-          .green = ToChromaticity(output.GreenPrimary),
-          .blue = ToChromaticity(output.BluePrimary)};
+  return {.red = {.x = output.RedPrimary[0], .y = output.RedPrimary[1]},
+          .green = {.x = output.GreenPrimary[0], .y = output.GreenPrimary[1]},
+          .blue = {.x = output.BluePrimary[0], .y = output.BluePrimary[1]}};
 }
 
 OverlayGamut ReadWindowsDisplayGamut(void* window_handle) {
