@@ -216,8 +216,9 @@ TEST(AppleCapabilityProviderTest, AudioCodecsAreSupportedWithAnyChannelCount) {
   auto probe = std::make_shared<FakeProbe>();
   probe->channels = 2;
   const AppleCapabilityProvider provider(probe);
-  for (const CodecId codec : {CodecId::kAac, CodecId::kMp3, CodecId::kAc3,
-                              CodecId::kEac3, CodecId::kFlac, CodecId::kOpus}) {
+  for (const CodecId codec :
+       {CodecId::kAac, CodecId::kMp3, CodecId::kAc3, CodecId::kEac3,
+        CodecId::kFlac, CodecId::kOpus, CodecId::kPcm, CodecId::kAlac}) {
     const DecodingCapability capability = Query(provider, Audio(codec, "", 8));
     EXPECT_TRUE(capability.supported) << static_cast<int>(codec);
     EXPECT_TRUE(capability.smooth);

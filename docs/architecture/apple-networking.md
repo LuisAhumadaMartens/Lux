@@ -24,22 +24,34 @@ handoff.
 
 ## Timeouts
 
-The transport enforces only the connect timeout, as the
-[port contract](port-contract.md) requires. URLSession has no connect-only
-control, and its request timeout is an idle timer that keeps running while a
-task is suspended. A progressive download paused on a full read-ahead would
-therefore fail while nothing was wrong. The transport sets both URLSession
-request timeouts to seven days and runs its own timer instead:
+The transport enforces no timer of its own. URLSession has no connect-only
+control and reports the response only when the first body bytes arrive, so it
+cannot tell a slow connection from a slow server. Its request timeout is an idle
+timer that keeps running while a task is suspended, which would fail a
+progressive download paused on a full read-ahead. The transport therefore sets
+both URLSession request timeouts to seven days and ignores the request's
+connect timeout, as
+[ADR-0026](../adr/0026-network-stack-and-http-transport.md) provides for a stack
+without one: the read timeout covers it.
 
-- The timer covers `network.http.connect_timeout_ms` from the start of the
-  request, and again from each redirect.
-- It does not expire while the request is paused, and it starts again when a
-  paused request resumes.
-- It stops when URLSession reports the response. URLSession holds that report
-  until the first body bytes arrive, so the bound includes the wait for them.
+Umbra bounds every request it makes. A byte stream or a fetch waits
+`network.http.connect_timeout_ms` plus `network.http.read_timeout_ms` for the
+first byte, 30 s by default, and `network.http.read_timeout_ms` for each later
+one. A licence exchange applies `drm.license.timeout_ms` to the whole exchange.
+Code that uses the transport directly must run its own timer and cancel the
+request. A failure that URLSession itself reports as a timeout still gives
+`kDeadlineExceeded`.
 
-After the response, Umbra's idle-read timer, `network.http.read_timeout_ms`, is
-the only limit on a silent transfer.
+A fixed transport deadline failed healthy requests. In the iPhone conformance
+run, the progressive H.264 and MP3 QuickTime stream stopped at position zero
+with `LUX-1001`. One mirror of that file completed TCP and TLS in about a second
+and then took between under 1 s and 25 s to send the first byte of a byte range.
+The deadline, 10 s by default, cancelled such a request with
+`URLSession connect timed out`.
+
+The cost of having no transport deadline is that a host that never answers the
+TCP handshake is detected after the first-byte bound and not after the connect
+timeout.
 
 ## App Transport Security
 

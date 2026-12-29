@@ -307,8 +307,9 @@ receives the unblurred copy.
 
 The fallback of the stack draws instead whenever the effect cannot: no effect of that name is registered on the
 element, the theme passes a parameter that the registration does not declare, the shader does not compile or link, or
-it declares one of the uniforms above with another type or a longer array. A shader that fails is not compiled again
-until the effect is registered again or the WebGL context is restored.
+it declares one of the uniforms above with another type or a longer array. An active sampler other than `image`
+also selects the fallback. A shader that fails is not compiled again until the effect is registered again or the
+WebGL context is restored.
 
 ```js
 const status = document.querySelector("lux-player").registerVideoEffect({
@@ -462,7 +463,7 @@ the browser cannot honour falls back to `auto`.
 | Mode (`fullscreenMode`) | Used when | How |
 |-------------------------|-----------|-----|
 | `element` | `auto` and the document enables the matching standard or prefixed element method; `element` | `requestFullscreen()` on the `<lux-player>` element, so the controls, captions and ad container stay in the fullscreen subtree |
-| `pseudo` | With a dialog and no element fullscreen, `auto` uses this mode on phones for canvas output, unavailable native entry, or ads that need page controls. Other devices use it when the video exposes native fullscreen. The explicit preference is `pseudo`. | The player frame, a `<dialog>` that wraps the player root, opens with `showModal()` and so enters the top layer. The video element is not moved, so playback is not interrupted |
+| `pseudo` | With a dialog and no element fullscreen, `auto` uses this mode on phones for canvas output, unavailable native entry, or ads that need page controls. Other devices use it when the video exposes native fullscreen. The explicit preference is `pseudo`. | The frame displays the player through a slot in a native `<dialog>`. Calling `showModal()` brings the dialog into the top layer. |
 | `native-video` | Visible video on a phone without element fullscreen, or `native_video`, outside a client-side break | `webkitEnterFullscreen()` on the video. The page's own controls and captions are not visible in this mode |
 | `null` | No mode is possible, as on a TV browser with no fullscreen | The fullscreen control is hidden and `requestFullscreen()` rejects with `NotSupportedError` |
 
@@ -472,7 +473,7 @@ bubbles from the element in every mode, including `pseudo` and `native-video`.
 The element reports whether `fullscreenMode` is available through `reportPresentationAvailable("FULLSCREEN", available)`.
 The shared UI uses the report to exclude an unavailable fullscreen control from the controls and focus order.
 
-Pseudo-fullscreen sizes the frame to `100dvh`, falling back to `100svh` or `100vh`, and pads it with
+Pseudo-fullscreen sizes the dialog to `100dvh`, falling back to `100svh` or `100vh`, and pads it with
 `env(safe-area-inset-*)`. The host page needs `viewport-fit=cover` in its viewport meta tag for the insets to be
 non-zero, and the demo sets it. The player locks scrolling on the document element and restores the previous
 `overflow` and `overscroll-behavior` on both axes, including inline declaration priorities. Closing the dialog
@@ -528,7 +529,7 @@ Conflicts and how they are handled:
 
 After every fullscreen transition the element raises one `presentationresize` event on the element, two animation
 frames after the change so the layout is final. Its `detail` has `presentation`, `fullscreenMode`, `width` and
-`height`, measured on the fullscreen surface (the frame in pseudo-fullscreen, the element otherwise). The IMA
+`height`, measured on the fullscreen surface (the dialog in pseudo-fullscreen, the element otherwise). The IMA
 session subscribes to it to call `adsManager.resize` with the matching view mode. A newer transition supersedes a pending event.
 
 ### Ad geometry
@@ -628,8 +629,10 @@ holds at most 64 custom controls ([custom controls](ui-projection.md#custom-cont
 keeps the registration and returns `null`, and a refusal arrives as a `uierror` event when the next UI is created.
 
 The statistics overlay shows the position, dropped frames, bitrate and rendition switches from `getStatistics()`,
-plus `statsExtras`. It refreshes on `timeupdate` while it is visible. It is the one place that reads playback state
-from the player.
+plus `statsExtras`. Once the player has committed to an output path, an output path row shows `committedOutput` and
+`committedOutputReason`, such as `mse (preferred)`, and the row goes when the source is emptied; the codes are those of
+the [output selection](web-output-selection.md). The overlay refreshes on `timeupdate` while it is visible. It is the
+one place that reads playback state from the player.
 
 ## Accessibility
 
@@ -645,13 +648,12 @@ follows the page's own motion context, so a page that wants motion under a reduc
 `data-lux-motion="full"` on `:root`. The element reads the setting each time the machine's modes change, which
 includes every time the controls show or hide.
 
-The player frame is a `<dialog>` in every mode, so that pseudo-fullscreen can open it without moving the video. While
-the player is inline the frame carries `role="presentation"`, so assistive technology does not report the page's
-player as a dialog. In pseudo-fullscreen it is a modal dialog named by the player root, whose label comes from the
-shared catalogue, and both the name and `aria-modal` are removed on exit. ARIA in HTML does not list `presentation`
-among the roles a `<dialog>` may take, so axe reports `aria-allowed-role`, a best-practice finding of minor impact.
-The audit accepts that rule on that element alone: without the role the inline player would be announced as an unnamed
-dialog, and replacing the `<dialog>` would give up the browser's modality in pseudo-fullscreen.
+The player frame is a `<div>`. Its shadow root has a default slot for inline playback and a native `<dialog>`
+with a named slot for pseudo-fullscreen. Entering pseudo-fullscreen assigns the player root to the named slot and
+opens the dialog. Assistive technology then announces a dialog named with the localised player label from the
+shared catalogue. Closing the dialog returns the player root to the default slot. The root and its video keep
+their DOM parents through both transitions, so playback can continue. The `frame` CSS part styles the inline
+frame or the open dialog, whichever is visible.
 
 ## Interface strings
 
@@ -692,6 +694,12 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
 - `web/presentation.test.mjs` (CTest `web_presentation_test`) drives `PresentationController` against a fake document,
   frame and video: mode selection, scroll lock and restore, the orientation lock for each value and for phones and
   other devices, the rotate hint, picture-in-picture and automatic entry, and the one resize event per transition.
+- The Web MSE conformance workflow runs `tools/site/scripts/mse-playback.safari.test.mjs` in Safari on macOS and
+  on the iPad and iPhone simulators. Trusted input opens and closes element fullscreen with the Lux controls and
+  a caption on macOS and iPad. On iPhone the tests check the automatic surface and verify that the explicit
+  pseudo-fullscreen dialog covers the viewport and restores the page's scroll position and styles.
+  A refused transition fails the test with Safari's error when available and the job collects the screenshot
+  and element state.
 - `web/theme_values.test.mjs` (CTest `web_theme_values_test`) covers the colour and token values, the context and
   gamut choice, the clock texts, the growing item of a row and the elements an icon may contain.
 - `tools/site/scripts/player-element-theme.browser.test.mjs` runs the element on the real `wasm-release` module. It
@@ -700,8 +708,13 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   glass dock blurs the picture and turns solid for high contrast, reduced transparency and protected media. It
   checks that controls fit at desktop, phone and TV sizes and that the centre controls move as the player resizes.
   It also switches an idle player between every ordered pair of official themes, compares each result with a newly
-  loaded player, and times a switch of 400 properties with 200 elements. The limit is 8 ms on a shared runner, and
-  `LUX_THEME_SWITCH_STRICT=1` applies the budget of 1 ms on a reference machine. For bundled fonts it
+  loaded player, and times a switch of 400 properties with 200 elements. Each player retains two parsed token
+  style sheets for recent palettes whose values fit the restricted declaration syntax and which use no bundled
+  fonts. Returning to those declarations reuses the style sheet, including when a new UI frame carries the values.
+  Values such as quoted font families use individual CSS property setters. A strict content security policy case
+  checks style sheet reuse and eviction, removal of old properties, and isolation of token values.
+  The limit is 8 ms on a shared runner, and `LUX_THEME_SWITCH_STRICT=1` applies the 1 ms reference-machine budget.
+  For bundled fonts the test
   replaces the `theme_fonts` section with a real font and checks, under `default-src 'none'`, that Chromium draws
   the time with it. It changes a later family of the page font, which leaves the probe's size alone, and moves the
   element into an inline frame's document and back.
@@ -714,13 +727,16 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   class on desktop, phones 360 and 412 CSS pixels wide, and TV. It loads a stream with two audio and two subtitle
   tracks using the real `wasm-release` module. In the dark and light schemes it runs axe on the main controls, the
   settings menu and its submenus, statistics, pseudo-fullscreen and the return to inline, a load error, live HLS,
-  and the ad countdown and skippable states. It accepts one finding, `aria-allowed-role` on the inline frame, as
-  [Accessibility](#accessibility) explains. Every control and settings entry has a name, is at least `target.minimum`
-  wide and high for the density, stays inside the player and is not covered. `Tab` reaches every enabled control and
+  and the ad countdown and skippable states. Every axe violation fails the audit. Every control and settings
+  entry has a name, is at least `target.minimum` wide and high for the density, stays inside the player and is
+  not covered. `Tab` reaches every enabled control and
   shows a focus outline, and on TV the arrow keys reach every control in the standard playback state. The audit
   also checks the hit target and accessible name of the live badge and the enabled Skip ad button.
 - `web/theme_fonts.test.mjs` (CTest `web_theme_fonts_test`) covers the registration, release and rejection of bundled
   font faces, and the different names that two copies of the module give.
+- `tools/site/scripts/player-element-theme-golden.browser.test.mjs` compares screenshots of every official theme in
+  the desktop, phone and TV frame sizes, dark and light, with the images under `test/web/theme_golden`. See
+  [Theme screenshots](#theme-screenshots).
 - `web/timecode.test.mjs` (CTest `web_timecode_test`) covers the digit measurement, the segments and the width of the
   time with and without cells.
 - `web/swipe_gesture.test.mjs` (CTest `web_swipe_gesture_test`) covers the swipe recogniser: distance, direction,
@@ -797,9 +813,32 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   it unset. The canvas path is tested in `video-fill.browser.test.mjs`.
 - `tools/web/types` compiles a consumer of the declarations.
 
+## Theme screenshots
+
+Each frame runs the element on the real `wasm-release` module, which resolves the theme and its layout. The shared
+fixture `test/fixtures/themes/golden_state.json` pauses playback halfway through a partly buffered stream with one
+caption. A flat colour stands in for the picture.
+
+To keep the geometry comparable across macOS and Linux, a generated font gives the characters fixed metrics, and
+each text run appears as a bar in its own colour. The ARIA snapshots and unit tests cover the strings.
+
+A frame fails when more than 48 pixels differ by more than 24 on any channel, or when the mean channel difference
+exceeds 0.5. A pixel mismatch writes the rendered frame and a `.diff.png` with the differing pixels in red to
+`build/web-theme-golden`, which the CI job uploads. Changing the played seek bar colour in the resolved Inline dark
+scheme must fail all three of its comparisons while the other fifteen comparisons pass.
+
+Build the Wasm bindings, then run the browser test in recording mode after an intended change:
+
+```sh
+cmake --preset wasm-release
+cmake --build --preset wasm-release --target lux_web_bindings
+LUX_UPDATE_GOLDENS=1 LUX_TEST_WASM_BINDINGS=1 node tools/site/scripts/player-element-theme-golden.browser.test.mjs
+```
+
+Review every changed image before committing it.
+
 ## Not yet covered
 
 - Theme animations of a captions button, a seek knob and a time preview, none of which the element draws.
-- Visual snapshots and a style linter for the stylesheet beyond the token test.
 - Document Picture-in-Picture for the WebCodecs path, and real-device checks of pseudo-fullscreen and automatic picture-in-picture.
 - Cue markers from loaded caption tracks.

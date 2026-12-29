@@ -42,7 +42,7 @@ target_include_directories(penumbra_apple_core_media PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/internal_include")
 target_link_libraries(penumbra_apple_core_media
   PUBLIC penumbra::interface absl::status absl::statusor
-  PRIVATE absl::strings "-framework CoreFoundation" "-framework CoreMedia"
+  PRIVATE umbra::codec absl::strings "-framework CoreFoundation" "-framework CoreMedia"
   "-framework CoreVideo")
 lux_target_options(penumbra_apple_core_media)
 target_compile_options(penumbra_apple_core_media PRIVATE
@@ -195,7 +195,8 @@ if(LUX_BUILD_TESTS)
   target_include_directories(penumbra_apple_core_media_test PRIVATE
     "${PROJECT_SOURCE_DIR}/test/umbra/demux")
   target_compile_definitions(penumbra_apple_core_media_test PRIVATE
-    "LUX_DECODE_FIXTURE_DIR=\"${PROJECT_SOURCE_DIR}/test/fixtures/decode\"")
+    "LUX_DECODE_FIXTURE_DIR=\"${PROJECT_SOURCE_DIR}/test/fixtures/decode\""
+    "LUX_FALLBACK_FIXTURE_DIR=\"${PROJECT_SOURCE_DIR}/test/fixtures/fallback_demux\"")
   target_link_libraries(penumbra_apple_core_media_test PRIVATE
     penumbra::apple_core_media umbra::demux GTest::gtest_main Threads::Threads
     "-framework CoreFoundation" "-framework CoreMedia"

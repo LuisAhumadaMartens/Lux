@@ -1,6 +1,7 @@
 #include "penumbra/apple/core_media_convert.h"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
@@ -16,6 +17,7 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
+#include "umbra/codec/alac.h"
 
 namespace penumbra::apple {
 namespace {
@@ -257,6 +259,10 @@ absl::StatusOr<AudioRecord> AudioRecordFor(CodecId codec) {
       return AudioRecord{.format_id = kAudioFormatAC3, .frames_per_packet = 1536};
     case CodecId::kEac3:
       return AudioRecord{.format_id = kAudioFormatEnhancedAC3, .frames_per_packet = 1536};
+    case CodecId::kPcm:
+      return AudioRecord{.format_id = kAudioFormatLinearPCM, .frames_per_packet = 1};
+    case CodecId::kAlac:
+      return AudioRecord{.format_id = kAudioFormatAppleLossless, .frames_per_packet = 0};
     default:
       return absl::UnimplementedError(absl::StrCat(
           "The sample-buffer audio path has no format description for ", CodecName(codec)));
@@ -292,6 +298,67 @@ AudioChannelLayoutTag ChannelLayoutTagFor(int32_t channels) {
     default:
       return kAudioChannelLayoutTag_DiscreteInOrder | static_cast<UInt32>(channels);
   }
+}
+
+absl::Status ConfigurePcm(SampleFormat format, AudioStreamBasicDescription& description) {
+  description.mFormatFlags = kAudioFormatFlagIsPacked;
+  switch (format) {
+    case SampleFormat::kU8:
+      description.mBitsPerChannel = 8;
+      break;
+    case SampleFormat::kS16:
+      description.mBitsPerChannel = 16;
+      description.mFormatFlags |= kAudioFormatFlagIsSignedInteger;
+      break;
+    case SampleFormat::kS32:
+      description.mBitsPerChannel = 32;
+      description.mFormatFlags |= kAudioFormatFlagIsSignedInteger;
+      break;
+    case SampleFormat::kF32:
+      description.mBitsPerChannel = 32;
+      description.mFormatFlags |= kAudioFormatFlagIsFloat;
+      break;
+    default:
+      return absl::UnimplementedError("The PCM sample format is not interleaved PCM");
+  }
+  description.mBytesPerFrame = (description.mBitsPerChannel / 8) * description.mChannelsPerFrame;
+  description.mBytesPerPacket = description.mBytesPerFrame;
+  return absl::OkStatus();
+}
+
+constexpr std::array<AudioChannelLayoutTag, 8> kAlacChannelLayouts{
+    kAudioChannelLayoutTag_Mono,    kAudioChannelLayoutTag_Stereo,  kAudioChannelLayoutTag_AAC_3_0,
+    kAudioChannelLayoutTag_AAC_4_0, kAudioChannelLayoutTag_AAC_5_0, kAudioChannelLayoutTag_AAC_5_1,
+    kAudioChannelLayoutTag_AAC_6_1, kAudioChannelLayoutTag_AAC_7_1,
+};
+
+AudioFormatFlags AlacSourceFlags(uint8_t bit_depth) {
+  switch (bit_depth) {
+    case 16:
+      return kAppleLosslessFormatFlag_16BitSourceData;
+    case 20:
+      return kAppleLosslessFormatFlag_20BitSourceData;
+    case 24:
+      return kAppleLosslessFormatFlag_24BitSourceData;
+    case 32:
+      return kAppleLosslessFormatFlag_32BitSourceData;
+    default:
+      return 0;
+  }
+}
+
+CMTime ShortAlacPacketDuration(Timestamp duration, const StreamInfo& info,
+                               UInt32 frames_per_packet) {
+  const auto* audio = std::get_if<AudioInfo>(&info.format);
+  if (audio == nullptr || audio->sample_rate <= 0) {
+    return kCMTimeInvalid;
+  }
+  const CMTime frames = CMTimeConvertScale(ToCoreMediaTime(duration), audio->sample_rate,
+                                           kCMTimeRoundingMethod_RoundHalfAwayFromZero);
+  return CMTIME_IS_NUMERIC(frames) && frames.value > 0 &&
+                 std::cmp_less(frames.value, frames_per_packet)
+             ? frames
+             : kCMTimeInvalid;
 }
 
 void AppendDescriptor(std::vector<uint8_t>& out, uint8_t tag, const std::vector<uint8_t>& body) {
@@ -348,6 +415,20 @@ absl::StatusOr<CoreFoundationOwned<CMBlockBufferRef>> WrapBytes(const SharedByte
   }
   [[maybe_unused]] const SharedBytes* released = owner.release();
   return CoreFoundationOwned<CMBlockBufferRef>(block);
+}
+
+absl::StatusOr<SampleBuffer> CreateTimedAudioPacket(CMBlockBufferRef block,
+                                                    CMAudioFormatDescriptionRef format, size_t size,
+                                                    CMTime pts, CMTime duration) {
+  const CMSampleTimingInfo timing = {
+      .duration = duration, .presentationTimeStamp = pts, .decodeTimeStamp = kCMTimeInvalid};
+  CMSampleBufferRef buffer = nullptr;
+  const OSStatus status = CMSampleBufferCreateReady(kCFAllocatorDefault, block, format, 1, 1,
+                                                    &timing, 1, &size, &buffer);
+  if (status != noErr) {
+    return StatusFromOs("CMSampleBufferCreateReady", status);
+  }
+  return SampleBuffer(buffer);
 }
 
 }
@@ -788,15 +869,7 @@ absl::StatusOr<AudioFormatDescription> CreateAudioFormatDescription(const Stream
   if (audio->sample_rate <= 0 || audio->channel_count <= 0 || audio->channel_count > 255) {
     return absl::InvalidArgumentError("The audio stream has no sample rate or channel count");
   }
-  std::vector<uint8_t> cookie;
-  if (info.codec == CodecId::kAac) {
-    const std::span<const uint8_t> config = info.codec_config.span();
-    if (config.size() < 2 || config.size() > kMaxAudioSpecificConfigSize) {
-      return absl::InvalidArgumentError("Malformed AudioSpecificConfig");
-    }
-    cookie = EsDescriptorFor(config);
-  }
-  const AudioStreamBasicDescription description = {
+  AudioStreamBasicDescription description = {
       .mSampleRate = static_cast<Float64>(audio->sample_rate),
       .mFormatID = record->format_id,
       .mFormatFlags = 0,
@@ -807,12 +880,50 @@ absl::StatusOr<AudioFormatDescription> CreateAudioFormatDescription(const Stream
       .mBitsPerChannel = 0,
       .mReserved = 0,
   };
-  const AudioChannelLayout layout = {
+  AudioChannelLayout layout = {
       .mChannelLayoutTag = ChannelLayoutTagFor(audio->channel_count),
       .mChannelBitmap = 0,
       .mNumberChannelDescriptions = 0,
       .mChannelDescriptions = {},
   };
+  std::vector<uint8_t> aac_cookie;
+  std::span<const uint8_t> cookie;
+  if (info.codec == CodecId::kAac) {
+    const std::span<const uint8_t> config = info.codec_config.span();
+    if (config.size() < 2 || config.size() > kMaxAudioSpecificConfigSize) {
+      return absl::InvalidArgumentError("Malformed AudioSpecificConfig");
+    }
+    aac_cookie = EsDescriptorFor(config);
+    cookie = aac_cookie;
+  } else if (info.codec == CodecId::kPcm) {
+    absl::Status status = ConfigurePcm(audio->sample_format, description);
+    if (!status.ok()) {
+      return status;
+    }
+    constexpr uint64_t kCoreAudioSpeakerBits = (uint64_t{1} << 18) - 1;
+    if ((audio->channel_mask & ~kCoreAudioSpeakerBits) == 0 &&
+        std::popcount(audio->channel_mask) == audio->channel_count) {
+      layout.mChannelLayoutTag = kAudioChannelLayoutTag_UseChannelBitmap;
+      layout.mChannelBitmap = static_cast<AudioChannelBitmap>(audio->channel_mask);
+    }
+  } else if (info.codec == CodecId::kAlac) {
+    const auto record_bytes = umbra::codec::FindAlacSpecificConfig(info.codec_config.span());
+    if (!record_bytes.ok()) {
+      return record_bytes.status();
+    }
+    const auto config = umbra::codec::ParseAlacSpecificConfig(*record_bytes);
+    if (!config.ok()) {
+      return config.status();
+    }
+    if (config->sample_rate != description.mSampleRate ||
+        config->channel_count != description.mChannelsPerFrame) {
+      return absl::InvalidArgumentError("The ALAC configuration does not match the stream format");
+    }
+    description.mFramesPerPacket = config->frame_length;
+    description.mFormatFlags = AlacSourceFlags(config->bit_depth);
+    layout.mChannelLayoutTag = kAlacChannelLayouts.at(config->channel_count - 1U);
+    cookie = *record_bytes;
+  }
   CMAudioFormatDescriptionRef format = nullptr;
   const OSStatus status = CMAudioFormatDescriptionCreate(
       kCFAllocatorDefault, &description, sizeof(layout), &layout, cookie.size(),
@@ -851,6 +962,21 @@ absl::StatusOr<SampleBuffer> CreateAudioSampleBuffer(const EncodedSample& sample
     offset = sample.data.size() - raw->size();
   }
   const size_t size = sample.data.size() - offset;
+  const auto* description = CMAudioFormatDescriptionGetStreamBasicDescription(format);
+  if (description == nullptr || description->mFormatID != record->format_id) {
+    return absl::InvalidArgumentError("The sample does not match the audio format description");
+  }
+  CMItemCount packet_count = 1;
+  if (info.codec == CodecId::kPcm) {
+    const UInt32 frame_size = description->mBytesPerFrame;
+    if (frame_size == 0 || size % frame_size != 0 ||
+        size / frame_size > static_cast<size_t>(std::numeric_limits<CMItemCount>::max())) {
+      return absl::InvalidArgumentError("The PCM sample must hold whole frames");
+    }
+    packet_count = static_cast<CMItemCount>(size / frame_size);
+  } else if (size > std::numeric_limits<UInt32>::max()) {
+    return absl::InvalidArgumentError("The compressed audio packet is too large");
+  }
   absl::StatusOr<CoreFoundationOwned<CMBlockBufferRef>> block = WrapBytes(sample.data);
   if (!block.ok()) {
     return block.status();
@@ -864,15 +990,20 @@ absl::StatusOr<SampleBuffer> CreateAudioSampleBuffer(const EncodedSample& sample
     }
     block->reset(window);
   }
-  const AudioStreamPacketDescription packet = {
-      .mStartOffset = 0,
-      .mVariableFramesInPacket = 0,
-      .mDataByteSize = static_cast<UInt32>(size),
-  };
   const CMTime pts = ToCoreMediaTime(sample.pts);
+  const CMTime duration =
+      info.codec == CodecId::kAlac
+          ? ShortAlacPacketDuration(sample.duration, info, description->mFramesPerPacket)
+          : kCMTimeInvalid;
+  if (CMTIME_IS_VALID(duration)) {
+    return CreateTimedAudioPacket(block->get(), format, size, pts, duration);
+  }
+  const AudioStreamPacketDescription packet = {
+      .mStartOffset = 0, .mVariableFramesInPacket = 0, .mDataByteSize = static_cast<UInt32>(size)};
   CMSampleBufferRef buffer = nullptr;
   const OSStatus status = CMAudioSampleBufferCreateReadyWithPacketDescriptions(
-      kCFAllocatorDefault, block->get(), format, 1, pts, &packet, &buffer);
+      kCFAllocatorDefault, block->get(), format, packet_count, pts,
+      info.codec == CodecId::kPcm ? nullptr : &packet, &buffer);
   if (status != noErr) {
     return StatusFromOs("CMAudioSampleBufferCreateReadyWithPacketDescriptions", status);
   }

@@ -73,9 +73,9 @@ bool ProfileAccepted(CodecId codec, int profile) {
   }
 }
 
-constexpr std::array<CodecId, 6> kAudioCodecs = {
-    CodecId::kAac,  CodecId::kMp3,  CodecId::kAc3,
-    CodecId::kEac3, CodecId::kFlac, CodecId::kOpus,
+constexpr std::array<CodecId, 8> kAudioCodecs = {
+    CodecId::kAac,  CodecId::kMp3,  CodecId::kAc3, CodecId::kEac3,
+    CodecId::kFlac, CodecId::kOpus, CodecId::kPcm, CodecId::kAlac,
 };
 
 struct ParsedCodec {

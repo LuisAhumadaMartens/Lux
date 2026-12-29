@@ -1,3 +1,4 @@
+import subprocess
 import unittest
 from unittest import mock
 
@@ -83,8 +84,61 @@ class MainTest(unittest.TestCase):
                 mock.patch.object(promotion_pr, "merged_pulls", return_value=[]), \
                 mock.patch.object(promotion_pr, "publish") as publish, \
                 mock.patch("sys.stderr"):
-            self.assertEqual(promotion_pr.main(["--repo", REPO, "--publish"]), 1)
+            self.assertEqual(promotion_pr.main([
+                "--repo", REPO, "--head", "promote/m1", "--publish"]), 1)
         publish.assert_not_called()
+
+    def test_refuses_to_publish_from_staging_or_into_another_base(self):
+        for arguments in ([], ["--head", "feature/issue-1"],
+                          ["--head", "promote/m1", "--base", "staging"]):
+            with self.subTest(arguments=arguments), \
+                    mock.patch.object(promotion_pr, "run") as run, \
+                    mock.patch("sys.stderr"), self.assertRaisesRegex(SystemExit, "2"):
+                promotion_pr.main(["--repo", REPO, "--publish", *arguments])
+            run.assert_not_called()
+
+    def test_snapshot_body_excludes_pulls_merged_after_the_cut(self):
+        calls = []
+
+        def fake_run(command):
+            calls.append(command)
+            if command[:2] == ["git", "rev-list"]:
+                return "included\n"
+            if command[:3] == ["gh", "pr", "list"]:
+                return ('[{"number": 8, "title": "T", "body": "Closes #2", '
+                        '"mergeCommit": {"oid": "included"}}, '
+                        '{"number": 9, "title": "Next", "body": "Closes #3", '
+                        '"mergeCommit": {"oid": "later"}}]')
+            return ""
+
+        with mock.patch.object(promotion_pr, "run", side_effect=fake_run), \
+                mock.patch.object(promotion_pr, "publish") as publish, mock.patch("sys.stdout"):
+            self.assertEqual(promotion_pr.main([
+                "--repo", REPO, "--head", "promote/m1", "--publish"]), 0)
+
+        self.assertIn(["git", "merge-base", "--is-ancestor", "origin/promote/m1",
+                       "origin/staging"], calls)
+        self.assertIn(["git", "rev-list", "origin/main..origin/promote/m1"], calls)
+        self.assertIn("--base", calls[-1])
+        self.assertEqual(calls[-1][calls[-1].index("--base") + 1], "staging")
+        repository, base, head, body = publish.call_args.args
+        self.assertEqual((repository, base, head), (REPO, "main", "promote/m1"))
+        self.assertIn("Closes #2", body)
+        self.assertNotIn("Closes #3", body)
+
+    def test_rejects_a_snapshot_with_unintegrated_commits(self):
+        def fake_run(command):
+            if command[:2] == ["git", "fetch"]:
+                return ""
+            if command[:2] == ["git", "merge-base"]:
+                raise subprocess.CalledProcessError(1, command)
+            self.fail(f"Unexpected command after ancestor check: {command}")
+
+        with mock.patch.object(promotion_pr, "run", side_effect=fake_run), \
+                mock.patch("sys.stderr") as stderr, self.assertRaisesRegex(SystemExit, "2"):
+            promotion_pr.main(["--repo", REPO, "--head", "promote/m1", "--publish"])
+        written = "".join(call.args[0] for call in stderr.write.call_args_list)
+        self.assertIn("promote/m1 is not a snapshot of staging.", written)
 
     def test_publish_updates_an_open_promotion(self):
         calls = []
@@ -94,7 +148,7 @@ class MainTest(unittest.TestCase):
             return '[{"number": 77}]' if command[:3] == ["gh", "pr", "list"] else ""
 
         with mock.patch.object(promotion_pr, "run", side_effect=fake_run):
-            self.assertEqual(promotion_pr.publish(REPO, "main", "staging", "body"),
+            self.assertEqual(promotion_pr.publish(REPO, "main", "promote/m1", "body"),
                              "Updated #77")
         self.assertEqual(calls[-1][:4], ["gh", "pr", "edit", "77"])
 
@@ -106,7 +160,7 @@ class MainTest(unittest.TestCase):
             return "[]" if command[:3] == ["gh", "pr", "list"] else "https://example/pr/1\n"
 
         with mock.patch.object(promotion_pr, "run", side_effect=fake_run):
-            self.assertEqual(promotion_pr.publish(REPO, "main", "staging", "body"),
+            self.assertEqual(promotion_pr.publish(REPO, "main", "promote/m1", "body"),
                              "https://example/pr/1")
         self.assertEqual(calls[-1][:3], ["gh", "pr", "create"])
         self.assertIn(promotion_pr.TITLE, calls[-1])

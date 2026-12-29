@@ -108,6 +108,8 @@ std::string PortCaseName(const ::testing::TestParamInfo<PortCase>& info) {
   return info.param.name;
 }
 
+bool PortHarness::YieldToHost() { return false; }
+
 void PortHarness::AdaptPlayerConfig([[maybe_unused]] PlayerConfig& config) {}
 
 absl::Status PortHarness::RequestData([[maybe_unused]] Player& player,
@@ -404,6 +406,7 @@ void PortConformanceTest::Run(ControlTaskRunner::Task task) {
 void PortConformanceTest::Settle() { environment_.RunUntilIdle(); }
 
 void PortConformanceTest::Pump() {
+  static_cast<void>(harness_->YieldToHost());
   const auto now = std::chrono::steady_clock::now();
   if (Has(Capability::kAsyncGrants)) {
     environment_.FastForwardBy(absl::FromChrono(now - last_pump_));
@@ -810,6 +813,7 @@ std::optional<TimeDelta> PortConformanceTest::TruncationGuard() {
 bool PortConformanceTest::CreatePaused(const PresentationFixture& fixture) {
   PlayerConfig config;
   config.streams = {fixture.video, fixture.audio};
+  config.output_mode = fixture.output_mode;
   config.playback_rate = 0;
   config.allow_preroll = true;
   const absl::Status status = Create(std::move(config));

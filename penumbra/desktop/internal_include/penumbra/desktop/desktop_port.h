@@ -16,6 +16,7 @@
 #include "penumbra/desktop/video/presenter_selection.h"
 #include "penumbra/desktop/video/surface_path.h"
 #include "penumbra/interface/components.h"
+#include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/decoder_types.h"
 #include "penumbra/interface/http_transport.h"
 #include "penumbra/interface/player.h"
@@ -72,6 +73,7 @@ struct DesktopPortOptions {
       audio_sink_factory;
   std::function<absl::StatusOr<std::unique_ptr<VideoSink>>(OutputMode)>
       video_sink_factory;
+  std::function<void(const DecodedVideoFrame&)> decoded_video_capture;
   DesktopDeviceProfile device;
 };
 

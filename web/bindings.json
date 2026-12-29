@@ -12,6 +12,7 @@
   "methods": [
     ["static create", "(module: LuxModule, options?: LuxPlayerCreateOptions): LuxPlayer"],
     ["get committedOutput", "(): LuxOutputPath | null"],
+    ["get committedOutputReason", "(): LuxOutputPathReason | null"],
     ["get src", "(): string"],
     ["set src", "(source: string)"],
     ["get currentTime", "(): number"],
