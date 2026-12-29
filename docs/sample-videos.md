@@ -1,8 +1,9 @@
 # Sample and showcase videos
 
 Lux's sample videos have one home: the Cloudflare R2 bucket `lux`, served at `media.lux.cat`. The files in
-`tools/media/` rebuild everything in that bucket from the masters, which stay off the bucket. Nothing is public yet: the
-maintainer uploads the files by hand, and until then no demo, test or page points at `media.lux.cat`.
+`tools/media/` rebuild everything in that bucket from the masters, which stay off the bucket. The maintainer uploads
+the files by hand. The two filmed clips, `golden-gate` and `chile`, are published: the demo offers them first, and the
+[sample films guide](guides/sample-films.md) lists their playlists for players and pages.
 
 ## The clips
 
