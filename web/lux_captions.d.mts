@@ -17,6 +17,13 @@ export interface LuxCaptionAxis {
   readonly extent: number | null;
 }
 
+export interface LuxCaptionEmphasis {
+  readonly style: "auto" | "filled" | "open";
+  readonly symbol: "circle" | "dot" | "sesame";
+  readonly position: "outside" | "before" | "after";
+  readonly colour: string | null;
+}
+
 export interface LuxCaptionRun {
   readonly text: string;
   readonly voice: string;
@@ -29,6 +36,7 @@ export interface LuxCaptionRun {
   readonly font_size: number;
   readonly colour: string | null;
   readonly background: string | null;
+  readonly emphasis?: LuxCaptionEmphasis;
 }
 
 export interface LuxCaptionCue {
@@ -48,6 +56,7 @@ export interface LuxCaptionCue {
   readonly line_height: number;
   readonly runs: readonly LuxCaptionRun[];
   readonly ruby: string | null;
+  readonly shear?: number;
 }
 
 export interface LuxCaptionPreferences {
