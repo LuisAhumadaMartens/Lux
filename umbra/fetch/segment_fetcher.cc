@@ -541,7 +541,12 @@ absl::StatusOr<std::string> HlsIndexBaseUrl(
   return *std::move(validated_url);
 }
 
-absl::Status HttpStatusError(int status) {
+bool IsMediaSegment(RequestClass request_class) {
+  return request_class == RequestClass::kMedia ||
+         request_class == RequestClass::kPrefetch;
+}
+
+absl::Status HttpStatusError(int status, RequestClass request_class) {
   const std::string message = absl::StrCat("HTTP status ", status);
   if (status == 401 || status == 403) {
     return absl::PermissionDeniedError(message);
@@ -552,7 +557,8 @@ absl::Status HttpStatusError(int status) {
   if (status == 408 || status == 504) {
     return absl::DeadlineExceededError(message);
   }
-  if (status == 429 || status >= 500) {
+  if (status == 429 || status >= 500 ||
+      (status == 425 && IsMediaSegment(request_class))) {
     return absl::UnavailableError(message);
   }
   return absl::InvalidArgumentError(message);
@@ -2599,7 +2605,9 @@ void SegmentFetcher::Impl::HandleResponse(
   failure.http_status = head.status;
   if (head.status < 200 || head.status > 299) {
     failure.retry_after = ParseRetryAfter(head.headers);
-    FailRequest(id, AttachFetchFailure(HttpStatusError(head.status), failure));
+    FailRequest(
+        id, AttachFetchFailure(
+                HttpStatusError(head.status, failure.request_class), failure));
     return;
   }
   if (partial && head.status != 206) {

@@ -1902,7 +1902,13 @@ jobs:
             conformance.dash_playback.dashif-testvector-segmenttimeline \
             conformance.dash_playback.dashif-testvector-multi-period
           python3 tools/ci/check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/dash-playback.xml" \
-            conformance.dash_playback.dashif-testvector-segmenttemplate-number.automatic_switch
+            conformance.dash_playback.dashif-testvector-segmenttemplate-number.automatic_switch \
+            conformance.dash_playback.dashif-livesim2-testpic-2s-live.clock-on-time \
+            conformance.dash_playback.dashif-livesim2-testpic-2s-live.clock-fast \
+            conformance.dash_playback.dashif-livesim2-testpic-2s-live.clock-slow \
+            conformance.dash_playback.dashif-livesim2-segtimeline-1-testpic-2s-live.clock-on-time \
+            conformance.dash_playback.dashif-livesim2-segtimeline-1-testpic-2s-live.clock-fast \
+            conformance.dash_playback.dashif-livesim2-segtimeline-1-testpic-2s-live.clock-slow
           exit "$status"
       - name: Collect playback evidence
         if: always()
