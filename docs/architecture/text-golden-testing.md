@@ -144,7 +144,7 @@ projection before they were committed, and a change to how marks or shear are dr
 
 The remaining pinned text and image vectors have no corpus-derived desktop
 frame comparisons. This includes the timing, writing mode, typography, and
-region styling groups, and the image aspect-ratio cases. The
+region styling groups. The
 [TTML parser tests](ttml-parser.md) document the separate structural coverage.
 
 ### Japanese test font

@@ -119,6 +119,7 @@ struct BitmapCue {
   double region_y_percent = 0.0;
   double region_width_percent = 100.0;
   double region_height_percent = 100.0;
+  double root_aspect_ratio = 0.0;
 };
 
 using SharedBitmapCue = std::shared_ptr<const BitmapCue>;
