@@ -1009,6 +1009,187 @@ TEST_P(CaptionGoldenTest, W3cImscImageAspectRatioPlacement) {
   }
 }
 
+penumbra::desktop::RgbaImage CropPercent(
+    const penumbra::desktop::RgbaImage& frame, double x, double y, double width,
+    double height) {
+  const auto pixels = [](double percent, std::int32_t size) {
+    return static_cast<std::int32_t>(std::lround(percent * size / 100.0));
+  };
+  const std::int32_t left = pixels(x, frame.size.width);
+  const std::int32_t top = pixels(y, frame.size.height);
+  penumbra::desktop::RgbaImage crop;
+  crop.size.width = pixels(width, frame.size.width);
+  crop.size.height = pixels(height, frame.size.height);
+  const std::size_t stride = static_cast<std::size_t>(frame.size.width) * 4;
+  const std::size_t row_bytes = static_cast<std::size_t>(crop.size.width) * 4;
+  crop.pixels.reserve(row_bytes * static_cast<std::size_t>(crop.size.height));
+  for (std::int32_t row = 0; row < crop.size.height; ++row) {
+    const std::size_t first = (static_cast<std::size_t>(top + row) * stride) +
+                              (static_cast<std::size_t>(left) * 4);
+    for (std::size_t byte = 0; byte < row_bytes; ++byte) {
+      crop.pixels.push_back(frame.pixels.at(first + byte));
+    }
+  }
+  return crop;
+}
+
+bool WithinTolerance(const penumbra::desktop::RgbaImage& actual,
+                     const penumbra::desktop::RgbaImage& expected) {
+  const testing::Comparison result =
+      testing::Compare(actual, expected, testing::kPerPixelThreshold);
+  return result.exceeding_fraction <= testing::kExceedingFractionLimit &&
+         result.mean_difference <= testing::kMeanLimit;
+}
+
+TEST_P(CaptionGoldenTest, W3cImscImageInAuthoredRegion) {
+  umbra::text::TtmlParserOptions options;
+  options.images.emplace("image001-img.png",
+                         Fixture("w3c_image001.png", LUX_W3C_PNG_DIR));
+  auto parsed = umbra::text::ParseTtml(
+      Fixture("image001.ttml", LUX_W3C_IMSC_DIR), options);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->bitmap_cues.size(), 1U);
+  auto track = NewTrack(TextTrackKind::kSubtitles);
+  ASSERT_TRUE(track->AddBitmapCue(std::move(parsed->bitmap_cues.front())));
+
+  testing::RigOptions viewport;
+  viewport.width = 480;
+  viewport.height = 360;
+  auto rig = MakeRig(viewport);
+  if (rig == nullptr) {
+    return;
+  }
+  testing::Playing(rig->harness);
+  constexpr std::int64_t kControlsHideMillis = 3500;
+  rig->harness.AdvanceMillis(kControlsHideMillis);
+  constexpr double kShownSeconds = 0.5;
+  constexpr double kEndSeconds = 1.0;
+  constexpr std::int64_t kMicrosPerSecond = 1'000'000;
+  rig->ui->SetCaptionBitmaps({});
+  rig->ui->SetCaptionCues(
+      {}, static_cast<std::int64_t>(kShownSeconds * kMicrosPerSecond));
+  const penumbra::desktop::RgbaImage clear = rig->Render();
+  auto active = track->ActiveBitmapCues(kShownSeconds);
+  ASSERT_EQ(active.size(), 1U);
+  rig->ui->SetCaptionBitmaps(std::move(active));
+  const penumbra::desktop::RgbaImage actual = rig->Render();
+
+  constexpr double kRootWidth = 1920;
+  constexpr double kRootHeight = 1080;
+  constexpr std::int32_t kPictureWidth = 640;
+  constexpr std::int32_t kPictureHeight = 120;
+  const std::string rgba = Fixture("w3c_image001.rgba", LUX_W3C_PNG_DIR);
+  ASSERT_EQ(rgba.size(), static_cast<std::size_t>(kPictureWidth) *
+                             static_cast<std::size_t>(kPictureHeight) * 4);
+  const PictureRect root =
+      RootContainerIn(static_cast<double>(clear.size.width),
+                      static_cast<double>(clear.size.height), 16.0 / 9.0);
+  const PictureRect region{.x = root.x + (640 / kRootWidth * root.width),
+                           .y = root.y + (736 / kRootHeight * root.height),
+                           .width = 640 / kRootWidth * root.width,
+                           .height = 120 / kRootHeight * root.height};
+  const penumbra::desktop::RgbaImage expected =
+      PaintPicture(clear, rgba, kPictureWidth, kPictureHeight, region);
+  EXPECT_FALSE(WithinTolerance(clear, expected));
+  ExpectFrameMatches("caption_w3c_imsc_image001", actual, expected);
+
+  auto expired = track->ActiveBitmapCues(kEndSeconds);
+  EXPECT_TRUE(expired.empty());
+  rig->ui->SetCaptionBitmaps(std::move(expired));
+  rig->ui->SetCaptionCues(
+      {}, static_cast<std::int64_t>(kEndSeconds * kMicrosPerSecond));
+  ExpectFrameMatches("caption_w3c_imsc_image001_expired", rig->Render(), clear);
+}
+
+TEST_P(CaptionGoldenTest, W3cImscTextNestedRegions) {
+  constexpr double kFrameSeconds = 0.5;
+  constexpr double kImplicitEndSeconds = 10;
+  constexpr double kRegionX = 16.7;
+  constexpr double kRegionWidth = 66.7;
+  constexpr double kRegionHeight = 20;
+  constexpr std::uint32_t kBlack = 0xFF000000;
+  constexpr std::uint32_t kBlue = 0xFF0000FF;
+  constexpr std::uint32_t kWhite = 0xFFFFFFFF;
+  struct NestedRegion {
+    const char* id;
+    const char* text;
+    double y;
+    std::uint32_t background;
+  };
+  constexpr std::array<NestedRegion, 2> kRegions{{
+      {.id = "r1", .text = "Bottom Region", .y = 60, .background = kBlack},
+      {.id = "r2", .text = "Top Region", .y = 20, .background = kBlue},
+  }};
+
+  std::vector<TextCue> reference;
+  for (const NestedRegion& region : kRegions) {
+    TextCue cue = W3cRegionCue({region.text}, 0, kImplicitEndSeconds);
+    cue.region = region.id;
+    cue.position = kRegionX;
+    cue.size = kRegionWidth;
+    cue.line = region.y + kRegionHeight;
+    cue.line_alignment = "end";
+    cue.region_x_percent = kRegionX;
+    cue.region_y_percent = region.y;
+    cue.region_width_percent = kRegionWidth;
+    cue.region_height_percent = kRegionHeight;
+    cue.has_region_background = true;
+    cue.region_background_argb = region.background;
+    cue.runs.front().foreground_argb = kWhite;
+    cue.runs.front().has_foreground_color = true;
+    reference.push_back(std::move(cue));
+  }
+
+  umbra::text::TtmlParserOptions options;
+  options.implicit_end = kImplicitEndSeconds;
+  auto parsed = umbra::text::ParseTtml(
+      Fixture("nested-region-001.ttml", LUX_W3C_IMSC_DIR), options);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), kRegions.size());
+  for (const NestedRegion& region : kRegions) {
+    const auto cue =
+        std::ranges::find_if(parsed->text_cues, [&](const TextCue& candidate) {
+          return candidate.region == region.id;
+        });
+    ASSERT_NE(cue, parsed->text_cues.end()) << region.id;
+    std::string text;
+    for (const auto& run : cue->runs) {
+      text += run.text;
+    }
+    EXPECT_EQ(text, region.text);
+  }
+
+  const auto clear = RenderWithoutControls({}, kFrameSeconds);
+  if (!clear.has_value()) {
+    return;
+  }
+  const auto expected = RenderWithoutControls(reference, kFrameSeconds);
+  ASSERT_TRUE(expected.has_value());
+  const auto actual =
+      RenderWithoutControls(std::move(parsed->text_cues), kFrameSeconds);
+  ASSERT_TRUE(actual.has_value());
+  EXPECT_FALSE(WithinTolerance(*clear, *expected));
+  ExpectFrameMatches("caption_w3c_imsc_nested_region", *actual, *expected);
+
+  for (std::size_t index = 0; index < kRegions.size(); ++index) {
+    const NestedRegion& region = kRegions.at(index);
+    SCOPED_TRACE(region.id);
+    const auto crop = [&](const penumbra::desktop::RgbaImage& frame) {
+      return CropPercent(frame, kRegionX, region.y, kRegionWidth,
+                         kRegionHeight);
+    };
+    std::vector<TextCue> unlabelled = reference;
+    unlabelled.at(index).runs.front().text = " ";
+    const auto without_label =
+        RenderWithoutControls(std::move(unlabelled), kFrameSeconds);
+    ASSERT_TRUE(without_label.has_value());
+    EXPECT_FALSE(WithinTolerance(crop(*without_label), crop(*expected)));
+    ExpectFrameMatches(
+        std::string("caption_w3c_imsc_nested_region_") + region.id,
+        crop(*actual), crop(*expected));
+  }
+}
+
 TEST_P(CaptionGoldenTest, ImscImageFromMp4) {
   const std::string document = Fixture("imsc_image.ttml");
   for (const auto& [container, name] :
