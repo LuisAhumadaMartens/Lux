@@ -1355,6 +1355,117 @@ public final class cat/lux/core/LuxException : java/lang/RuntimeException {
 	public final fun getStatusCode ()I
 }
 
+public final class cat/lux/core/LuxHttpByteRange {
+	public fun <init> (JLjava/lang/Long;)V
+	public final fun getLength ()Ljava/lang/Long;
+	public final fun getOffset ()J
+}
+
+public final class cat/lux/core/LuxHttpExchange {
+	public final fun fail (Lcat/lux/core/LuxHttpFailure;)Z
+	public final fun finish ()Z
+	public final fun receive ([B)Z
+	public final fun receive ([BI)Z
+	public final fun receive ([BII)Z
+	public static synthetic fun receive$default (Lcat/lux/core/LuxHttpExchange;[BIIILjava/lang/Object;)Z
+	public final fun respond (Lcat/lux/core/LuxHttpResponse;)Z
+}
+
+public final class cat/lux/core/LuxHttpFailure : java/lang/Enum {
+	public static final field Connection Lcat/lux/core/LuxHttpFailure;
+	public static final field InvalidRequest Lcat/lux/core/LuxHttpFailure;
+	public static final field Redirect Lcat/lux/core/LuxHttpFailure;
+	public static final field Timeout Lcat/lux/core/LuxHttpFailure;
+	public static final field Tls Lcat/lux/core/LuxHttpFailure;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcat/lux/core/LuxHttpFailure;
+	public static fun values ()[Lcat/lux/core/LuxHttpFailure;
+}
+
+public final class cat/lux/core/LuxHttpHeader {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun getName ()Ljava/lang/String;
+	public final fun getValue ()Ljava/lang/String;
+}
+
+public final class cat/lux/core/LuxHttpMethod : java/lang/Enum {
+	public static final field Get Lcat/lux/core/LuxHttpMethod;
+	public static final field Head Lcat/lux/core/LuxHttpMethod;
+	public static final field Post Lcat/lux/core/LuxHttpMethod;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcat/lux/core/LuxHttpMethod;
+	public static fun values ()[Lcat/lux/core/LuxHttpMethod;
+}
+
+public final class cat/lux/core/LuxHttpPriority : java/lang/Enum {
+	public static final field High Lcat/lux/core/LuxHttpPriority;
+	public static final field Low Lcat/lux/core/LuxHttpPriority;
+	public static final field Normal Lcat/lux/core/LuxHttpPriority;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcat/lux/core/LuxHttpPriority;
+	public static fun values ()[Lcat/lux/core/LuxHttpPriority;
+}
+
+public final class cat/lux/core/LuxHttpProtocol : java/lang/Enum {
+	public static final field Http10 Lcat/lux/core/LuxHttpProtocol;
+	public static final field Http11 Lcat/lux/core/LuxHttpProtocol;
+	public static final field Http2 Lcat/lux/core/LuxHttpProtocol;
+	public static final field Http3 Lcat/lux/core/LuxHttpProtocol;
+	public static final field Unknown Lcat/lux/core/LuxHttpProtocol;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcat/lux/core/LuxHttpProtocol;
+	public static fun values ()[Lcat/lux/core/LuxHttpProtocol;
+}
+
+public final class cat/lux/core/LuxHttpRequest {
+	public final fun getAllowsHttpsDowngrade ()Z
+	public final fun getBody ()[B
+	public final fun getConnectTimeoutMillis ()J
+	public final fun getHeaders ()Ljava/util/List;
+	public final fun getIncludesCredentials ()Z
+	public final fun getMaximumRedirects ()I
+	public final fun getMethod ()Lcat/lux/core/LuxHttpMethod;
+	public final fun getPriority ()Lcat/lux/core/LuxHttpPriority;
+	public final fun getRange ()Lcat/lux/core/LuxHttpByteRange;
+	public final fun getRequestClass ()Lcat/lux/core/LuxHttpRequestClass;
+	public final fun getUrl ()Ljava/lang/String;
+}
+
+public final class cat/lux/core/LuxHttpRequestClass : java/lang/Enum {
+	public static final field Initialisation Lcat/lux/core/LuxHttpRequestClass;
+	public static final field Licence Lcat/lux/core/LuxHttpRequestClass;
+	public static final field Manifest Lcat/lux/core/LuxHttpRequestClass;
+	public static final field Media Lcat/lux/core/LuxHttpRequestClass;
+	public static final field Prefetch Lcat/lux/core/LuxHttpRequestClass;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcat/lux/core/LuxHttpRequestClass;
+	public static fun values ()[Lcat/lux/core/LuxHttpRequestClass;
+}
+
+public final class cat/lux/core/LuxHttpResponse {
+	public fun <init> (I)V
+	public fun <init> (ILjava/util/List;)V
+	public fun <init> (ILjava/util/List;Ljava/lang/String;)V
+	public fun <init> (ILjava/util/List;Ljava/lang/String;Lcat/lux/core/LuxHttpProtocol;)V
+	public fun <init> (ILjava/util/List;Ljava/lang/String;Lcat/lux/core/LuxHttpProtocol;Z)V
+	public synthetic fun <init> (ILjava/util/List;Ljava/lang/String;Lcat/lux/core/LuxHttpProtocol;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getFinalUrl ()Ljava/lang/String;
+	public final fun getHeaders ()Ljava/util/List;
+	public final fun getProtocol ()Lcat/lux/core/LuxHttpProtocol;
+	public final fun getStatus ()I
+	public final fun isBuffered ()Z
+}
+
+public abstract interface class cat/lux/core/LuxHttpTask {
+	public abstract fun cancel ()V
+	public abstract fun pause ()V
+	public abstract fun resume ()V
+}
+
+public abstract interface class cat/lux/core/LuxHttpTransport {
+	public abstract fun start (Lcat/lux/core/LuxHttpRequest;Lcat/lux/core/LuxHttpExchange;)Lcat/lux/core/LuxHttpTask;
+}
+
 public final class cat/lux/core/LuxLifecycleObserver : androidx/lifecycle/DefaultLifecycleObserver {
 	public fun <init> (Lcat/lux/core/LuxPlayer;)V
 	public fun onCreate (Landroidx/lifecycle/LifecycleOwner;)V
@@ -1433,7 +1544,8 @@ public final class cat/lux/core/LuxPlayer : java/lang/AutoCloseable {
 	public fun <init> (Landroid/os/Looper;)V
 	public fun <init> (Landroid/os/Looper;Z)V
 	public fun <init> (Landroid/os/Looper;ZJ)V
-	public synthetic fun <init> (Landroid/os/Looper;ZJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Landroid/os/Looper;ZJLcat/lux/core/LuxHttpTransport;)V
+	public synthetic fun <init> (Landroid/os/Looper;ZJLcat/lux/core/LuxHttpTransport;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun activeCues (I)Ljava/util/List;
 	public final fun addBitmapCue (ILcat/lux/core/LuxBitmapCue;)Ljava/lang/Long;
 	public final fun addCue (ILcat/lux/core/LuxTextCue;)Ljava/lang/Long;
