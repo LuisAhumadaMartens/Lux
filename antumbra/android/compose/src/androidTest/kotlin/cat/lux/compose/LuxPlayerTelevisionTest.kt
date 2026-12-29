@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -250,8 +251,7 @@ class LuxPlayerTelevisionTest {
                 player.load()
                 ui.send(LuxUiIntent.ShowControls)
             }
-            compose.waitUntil(TIMEOUT_MILLIS) {
-                assertNull(player.playbackState.value.error)
+            awaitLive {
                 liveLabel() == "control.live" &&
                     ui.controls.value["seek_bar"]?.focusable == true &&
                     ui.focus.value.target == "play_pause"
@@ -261,7 +261,7 @@ class LuxPlayerTelevisionTest {
             press(KeyEvent.KEYCODE_DPAD_UP)
             assertEquals("seek_bar", ui.focus.value.target)
             press(KeyEvent.KEYCODE_DPAD_LEFT)
-            compose.waitUntil(TIMEOUT_MILLIS) {
+            awaitLive {
                 liveLabel() == "control.go_live" &&
                     player.timeline.value.currentTime < edge - BEHIND_LIVE_SECONDS
             }
@@ -269,8 +269,7 @@ class LuxPlayerTelevisionTest {
             press(KeyEvent.KEYCODE_DPAD_DOWN)
             focusOn("live")
             press(KeyEvent.KEYCODE_DPAD_CENTER)
-            compose.waitUntil(TIMEOUT_MILLIS) {
-                assertNull(player.playbackState.value.error)
+            awaitLive {
                 liveLabel() == "control.live" &&
                     player.timeline.value.currentTime > edge - BEHIND_LIVE_SECONDS
             }
@@ -423,6 +422,27 @@ class LuxPlayerTelevisionTest {
     private fun captionMode(): LuxTextTrackMode = compose.runOnUiThread { player.textTracks.single().mode }
 
     private fun liveLabel(): String? = ui.controls.value["live"]?.labelKey
+
+    private fun awaitLive(condition: () -> Boolean) {
+        try {
+            compose.waitUntil(TIMEOUT_MILLIS) {
+                assertNull(player.playbackState.value.error)
+                condition()
+            }
+        } catch (timeout: ComposeTimeoutException) {
+            throw AssertionError(liveState(), timeout)
+        }
+    }
+
+    private fun liveState(): String {
+        val engine =
+            compose.runOnUiThread {
+                "edge=${player.isAtLiveEdge} latency=${player.liveLatency} seekable=${player.seekable} " +
+                    "ready=${player.readyState} time=${player.currentTime}"
+            }
+        val controls = listOf("play_pause", "seek_bar", "live").map { ui.controls.value[it] }
+        return "focus=${ui.focus.value.target} phase=${ui.modes.value.phase} $engine $controls"
+    }
 
     private fun livePlaylist(): ByteArray {
         val (map, first, second) = LIVE_SEGMENTS
