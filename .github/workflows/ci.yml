@@ -287,6 +287,21 @@ jobs:
             cmake --preset "$preset"
             cmake --build --preset "$preset" --target lux_web_bindings
           done
+      - name: Replay the web SDK API conformance traces in Node.js
+        env:
+          EMSDK: ${{ runner.temp }}/emsdk
+        working-directory: src
+        run: |
+          source "$EMSDK/emsdk_env.sh"
+          cmake --build --preset wasm-release --target lux_web_conformance_bindings
+          ctest --preset wasm-release -R '^web_api_conformance_wasm_test$' --no-tests=error
+          for preset in wasm-release wasm-threaded; do
+            symbols="build/$preset/web/lux_web_bindings.mjs.symbols"
+            test -s "$symbols"
+            if grep -n 'lux_conformance_driver_' "$symbols"; then
+              exit 1
+            fi
+          done
       - name: Build base WASM release bundles
         id: wasm_base
         if: env.WASM_COMPARE_BASE == 'true'
@@ -330,9 +345,10 @@ jobs:
         working-directory: src/tools/site
         env:
           LUX_TEST_WASM_BINDINGS: "1"
+          LUX_AUDIO_WASM_PARITY: "1"
           LUX_AV_SYNC_REPORT: ${{ runner.temp }}/web-av-sync.json
         run: |
-          node --test --test-name-pattern="passes the A/V sync analyser" scripts/player-element-engine.browser.test.mjs
+          node --test --test-name-pattern="without an audio underrun|keeps its pitch|passes the A/V sync analyser" scripts/player-element-engine.browser.test.mjs
           if [[ ! -s "$LUX_AV_SYNC_REPORT" ]]; then
             echo "::error::The A/V sync analyser did not run"
             exit 1
@@ -352,6 +368,23 @@ jobs:
         run: |
           LUX_PLAYGROUND_ENGINE="$PWD/build/wasm-release/web" \
             node --test tools/site/scripts/playground.browser.test.mjs
+      - name: Compare the screenshots of every official theme in headless Chromium
+        id: theme_screenshots
+        if: >-
+          ${{ !cancelled() && steps.chromium.outcome == 'success' && steps.wasm_build.outcome == 'success' &&
+          needs.changes.outputs.wasm == 'true' }}
+        working-directory: src/tools/site
+        env:
+          LUX_TEST_WASM_BINDINGS: "1"
+        run: node scripts/player-element-theme-golden.browser.test.mjs
+      - name: Upload the differing theme screenshots
+        if: ${{ !cancelled() && steps.theme_screenshots.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: web-theme-screenshots
+          path: src/build/web-theme-golden
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Measure WASM startup and HLS playback
         working-directory: src
         run: |

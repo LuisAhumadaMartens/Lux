@@ -29,10 +29,12 @@ def rendition(playlist):
 
 
 def generate(output, ffmpeg):
-    for name, width in (("high", "640"), ("low", "320")):
+    for name, segment_type, width in (
+        ("high", "fmp4", "640"), ("low", "fmp4", "320"), ("ts", "mpegts", "640"),
+    ):
         result = generate_clip.main([
             str(output / name / "index.m3u8"), "--container", "hls",
-            "--hls-segment-type", "fmp4", "--width", width, "--ffmpeg", ffmpeg,
+            "--hls-segment-type", segment_type, "--width", width, "--ffmpeg", ffmpeg,
             *CLIP_OPTIONS,
         ])
         if result:

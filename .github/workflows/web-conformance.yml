@@ -11,10 +11,14 @@ on:
       - CMakePresets.json
       - penumbra/web/**
       - test/antumbra/desktop_ui/captions/sidecar.vtt
+      - test/api_conformance/traces/**
+      - test/conformance_driver/**
       - test/fixtures/decode/av1_main.mp4
       - test/fixtures/web/**
       - test/umbra/demux/fixtures/progressive_faststart.mp4
       - test/umbra/demux/fixtures/webm_vp8_vorbis.webm
+      - test/wasm/CMakeLists.txt
+      - test/wasm/api-conformance*.mjs
       - tools/apple/simulator_ci.py
       - tools/compatibility/browser_releases.py
       - tools/compatibility/parity.py
@@ -48,10 +52,14 @@ on:
       - CMakePresets.json
       - penumbra/web/**
       - test/antumbra/desktop_ui/captions/sidecar.vtt
+      - test/api_conformance/traces/**
+      - test/conformance_driver/**
       - test/fixtures/decode/av1_main.mp4
       - test/fixtures/web/**
       - test/umbra/demux/fixtures/progressive_faststart.mp4
       - test/umbra/demux/fixtures/webm_vp8_vorbis.webm
+      - test/wasm/CMakeLists.txt
+      - test/wasm/api-conformance*.mjs
       - tools/apple/simulator_ci.py
       - tools/compatibility/browser_releases.py
       - tools/compatibility/parity.py
@@ -96,6 +104,7 @@ env:
   LUX_MSE_TRACE_DIR: ${{ github.workspace }}/mse-traces
   LUX_MSE_PARITY_RESULT_DIR: ${{ github.workspace }}/mse-parity-results
   LUX_MSE_WASM_PARITY: "1"
+  LUX_TEST_WEB_API_CONFORMANCE: "1"
 
 concurrency:
   group: web-conformance-${{ github.event.pull_request.number && (github.event.action != 'labeled' || github.event.label.name == 'full-ci') && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && 'main' || format('run-{0}', github.run_id) }}
@@ -162,7 +171,7 @@ jobs:
           source "$EMSDK/emsdk_env.sh"
           ../vcpkg/bootstrap-vcpkg.sh -disableMetrics
           cmake --preset wasm-release
-          cmake --build --preset wasm-release --target lux_web_bindings
+          cmake --build --preset wasm-release --target lux_web_bindings lux_web_conformance_bindings
           cmake --preset wasm-threaded
           cmake --build --preset wasm-threaded --target lux_web_bindings
       - name: Upload the engine for Android
@@ -173,6 +182,8 @@ jobs:
           path: |
             src/build/wasm-release/web/lux_web_bindings.mjs
             src/build/wasm-release/web/lux_web_bindings.wasm
+            src/build/wasm-release/test/wasm/lux_web_conformance_bindings.mjs
+            src/build/wasm-release/test/wasm/lux_web_conformance_bindings.wasm
             src/build/wasm-threaded/web/lux_web_bindings.mjs
             src/build/wasm-threaded/web/lux_web_bindings.wasm
           if-no-files-found: error

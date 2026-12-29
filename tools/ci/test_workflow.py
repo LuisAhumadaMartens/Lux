@@ -932,6 +932,15 @@ class WorkflowTest(unittest.TestCase):
                          "${{ !cancelled() && env.WASM_CONFORMANCE == 'true' && "
                          "steps.wasm_build.outcome == 'success' }}")
         names = list(steps)
+        api_replay = "Replay the web SDK API conformance traces in Node.js"
+        self.assertLess(names.index("Build current WASM release bundles"), names.index(api_replay))
+        self.assertNotIn("if", steps[api_replay])
+        self.assertEqual(steps[api_replay]["working-directory"], "src")
+        self.assertIn("--target lux_web_conformance_bindings", steps[api_replay]["run"])
+        self.assertIn("ctest --preset wasm-release -R '^web_api_conformance_wasm_test$' --no-tests=error",
+                      steps[api_replay]["run"])
+        self.assertIn("for preset in wasm-release wasm-threaded;", steps[api_replay]["run"])
+        self.assertIn("grep -n 'lux_conformance_driver_'", steps[api_replay]["run"])
         self.assertLess(names.index("Publish WASM startup report"), names.index(conformance))
         self.assertLess(names.index("Publish WASM size report"), names.index(conformance))
         sdk_steps = (
@@ -986,11 +995,15 @@ class WorkflowTest(unittest.TestCase):
                          "needs.changes.outputs.wasm == 'true' }}")
         self.assertNotIn("continue-on-error", step)
         self.assertEqual(step["env"], {"LUX_TEST_WASM_BINDINGS": "1",
+                                       "LUX_AUDIO_WASM_PARITY": "1",
                                        "LUX_AV_SYNC_REPORT": "${{ runner.temp }}/web-av-sync.json"})
         script = "tools/site/scripts/player-element-engine.browser.test.mjs"
         source = (WORKFLOWS.parents[1] / script).read_text(encoding="utf-8")
         pattern = re.search(r'--test-name-pattern="([^"]+)"', step["run"]).group(1)
-        self.assertEqual(len(re.findall(rf'^test\("[^"]*{re.escape(pattern)}', source, re.MULTILINE)), 1)
+        self.assertEqual(pattern.split("|"), ["without an audio underrun", "keeps its pitch",
+                                              "passes the A/V sync analyser"])
+        for case in pattern.split("|"):
+            self.assertEqual(source.count(case), 1)
         self.assertIn("process.env.LUX_AV_SYNC_REPORT", source)
         self.assertIn('if [[ ! -s "$LUX_AV_SYNC_REPORT" ]]; then', step["run"])
         self.assertIn("exit 1", step["run"])
