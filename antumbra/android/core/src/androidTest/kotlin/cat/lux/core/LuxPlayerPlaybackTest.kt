@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -76,6 +77,65 @@ class LuxPlayerPlaybackTest {
             "$HLS_PLAYLIST\n"
         val files = hlsFiles() + ("/master.m3u8" to master.toByteArray())
         withServedVideo(files, "/master.m3u8", WIDTH, HEIGHT, ::playsTheShortVideoToTheEnd)
+    }
+
+    @Test
+    fun playsAnMp4ThroughTheApplicationTransportIntoASurfaceToTheEnd() {
+        val files = mapOf("/video.mp4" to asset("h264_high_bframes.mp4"))
+        playThroughTheTransport(files, "/video.mp4")
+    }
+
+    @Test
+    fun playsAnHlsPlaylistThroughTheApplicationTransportIntoASurfaceToTheEnd() {
+        playThroughTheTransport(hlsFiles(), "/$HLS_PLAYLIST")
+    }
+
+    @Test
+    fun aMissingFileFromTheApplicationTransportBecomesAPlaybackError() {
+        AssetHttpTransport(emptyMap()).use { transport ->
+            val player = onMain { LuxPlayer(httpTransport = transport) }
+            try {
+                onMain { player.source = "$TRANSPORT_ORIGIN/missing.mp4" }
+                awaitOnMain(player, "the error") { it.error != null }
+                assertTrue(transport.requests.isNotEmpty())
+                assertTrue(transport.failures.toString(), transport.failures.isEmpty())
+            } finally {
+                onMain { player.close() }
+            }
+        }
+    }
+
+    @Test
+    fun aPlayerReleasesItsApplicationTransportWhenItCloses() {
+        val before = LuxNative.diagnostics()
+        AssetHttpTransport(mapOf("/video.mp4" to asset("h264_high_bframes.mp4"))).use { transport ->
+            val player = onMain { LuxPlayer(httpTransport = transport) }
+            try {
+                onMain { player.source = "$TRANSPORT_ORIGIN/video.mp4" }
+                awaitOnMain(player, "the metadata") { !it.duration.isNaN() }
+            } finally {
+                onMain { player.close() }
+            }
+        }
+        val deadline = SystemClock.elapsedRealtime() + TIMEOUT_MILLIS
+        while (!LuxNative.diagnostics().contentEquals(before) && SystemClock.elapsedRealtime() < deadline) {
+            SystemClock.sleep(POLL_MILLIS)
+        }
+        assertArrayEquals(before, LuxNative.diagnostics())
+    }
+
+    private fun playThroughTheTransport(files: Map<String, ByteArray>, path: String) {
+        AssetHttpTransport(files).use { transport ->
+            withSurfacePlayer(
+                WIDTH,
+                HEIGHT,
+                "$TRANSPORT_ORIGIN$path",
+                { LuxPlayer(httpTransport = transport) },
+                ::playsTheShortVideoToTheEnd,
+            )
+            assertTrue(transport.requests.any { it.url == "$TRANSPORT_ORIGIN$path" })
+            assertTrue(transport.failures.toString(), transport.failures.isEmpty())
+        }
     }
 
     private fun playsTheShortVideoToTheEnd(player: LuxPlayer, frames: AtomicInteger) {
@@ -150,28 +210,38 @@ class LuxPlayerPlaybackTest {
         height: Int,
         exercise: (LuxPlayer, AtomicInteger) -> Unit,
     ) {
+        LuxMediaServer(files).use { server ->
+            withSurfacePlayer(width, height, server.url(path), { LuxPlayer() }, exercise)
+        }
+    }
+
+    private fun withSurfacePlayer(
+        width: Int,
+        height: Int,
+        source: String,
+        create: () -> LuxPlayer,
+        exercise: (LuxPlayer, AtomicInteger) -> Unit,
+    ) {
         val frames = AtomicInteger()
         val thread = HandlerThread("lux-frames").apply { start() }
         try {
             ImageReader.newInstance(width, height, ImageFormat.PRIVATE, IMAGES).use { reader ->
                 reader.setOnImageAvailableListener(
-                    { source ->
-                        source.acquireLatestImage()?.use { frames.incrementAndGet() }
+                    { images ->
+                        images.acquireLatestImage()?.use { frames.incrementAndGet() }
                     },
                     Handler(thread.looper),
                 )
-                LuxMediaServer(files).use { server ->
-                    val player = onMain { LuxPlayer() }
-                    try {
-                        onMain {
-                            player.setVideoSurface(reader.surface)
-                            player.source = server.url(path)
-                            player.play()
-                        }
-                        exercise(player, frames)
-                    } finally {
-                        onMain { player.close() }
+                val player = onMain(create)
+                try {
+                    onMain {
+                        player.setVideoSurface(reader.surface)
+                        player.source = source
+                        player.play()
                     }
+                    exercise(player, frames)
+                } finally {
+                    onMain { player.close() }
                 }
             }
         } finally {
@@ -417,6 +487,7 @@ class LuxPlayerPlaybackTest {
         const val SEEK_TARGET = 6.0
         const val AUDIO_SECONDS = 1.0
         const val TOLERANCE_SECONDS = 0.25
+        const val TRANSPORT_ORIGIN = "https://media.lux.test"
         const val TIMEOUT_MILLIS = 30_000L
         const val POLL_MILLIS = 50L
         val audioMpd = """

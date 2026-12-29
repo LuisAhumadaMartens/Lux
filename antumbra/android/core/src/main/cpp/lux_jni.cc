@@ -21,7 +21,8 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm,
       !antumbra::android::RegisterAdTimeMappingBindings(env) ||
       !antumbra::android::RegisterSignalBindings(env) ||
       !antumbra::android::RegisterUiBindings(env) ||
-      !antumbra::android::RegisterThemeBindings(env)) {
+      !antumbra::android::RegisterThemeBindings(env) ||
+      !antumbra::android::RegisterHttpTransportBindings(env)) {
     if (env->ExceptionCheck() != JNI_FALSE) {
       env->ExceptionDescribe();
       env->ExceptionClear();
