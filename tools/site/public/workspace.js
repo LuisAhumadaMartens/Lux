@@ -35,10 +35,10 @@ function docs() {
       search.oninput();
       if (menuVisible) {
         menu.focus();
-        expand(false);
       } else {
         search.focus();
       }
+      expand(false);
     }
     if (event.key === "Enter" && event.target === search && search.value.trim()) results.querySelector("a")?.click();
   });

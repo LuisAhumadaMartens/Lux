@@ -121,6 +121,9 @@ test("Escape returns keyboard focus to the guide menu or its visible search fiel
     await page.keyboard.press("Escape");
     assert.equal(await search.evaluate(field => field.matches(":focus")), true);
     assert.equal(await search.inputValue(), "");
+    await page.setViewportSize({ width: 360, height: 800 });
+    assert.equal(await menu.getAttribute("aria-expanded"), "false");
+    assert.equal(await search.isVisible(), false);
   } finally {
     await page.close();
   }
