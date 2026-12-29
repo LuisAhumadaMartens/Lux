@@ -73,7 +73,8 @@ played to its end, and a VAST error code:
 | `SetLinearAdBreakElapsed` | `lux_player_set_linear_ad_break_time` | `setLinearAdBreakTime` |
 | `EndLinearAd` | `lux_player_end_linear_ad` | `endLinearAd` |
 
-The web package and the Swift package do not bind these calls: IMA plays its own ad media there.
+The Wasm module exports the C ABI calls, as it does every C ABI function. `LuxPlayer` has no member for them in
+JavaScript or in Swift, where IMA plays its own ad media.
 
 ## Tests
 

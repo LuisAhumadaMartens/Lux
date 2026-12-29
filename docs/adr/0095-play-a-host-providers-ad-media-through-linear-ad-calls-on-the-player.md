@@ -123,8 +123,13 @@ the purposes of the [obstruction registry](../architecture/ads.md). They do not 
 It needs no new C ABI call. IMA plays the media in its own container; the Swift provider reads `currentTime` for
 `IMAContentPlayhead`, pauses and resumes the content on IMA's requests, declares the cue points with
 `setClientSideAdBreaks`, reports the break that plays with `reportClientSideAdBreak` and feeds the UI through
-`lux_ui_report_ad_event`. The Swift UI model does not wrap that function yet; the wrapper is part of #214. The
-linear ad calls are not bound in Swift or in JavaScript until a host there plays ad media through Lux.
+`lux_ui_report_ad_event`. The Swift UI model does not wrap that function yet; the wrapper is part of #214.
+
+### Other bindings
+
+The Wasm module exports the linear ad calls and declares them on `LuxModule`, as it does for every C ABI function.
+`LuxPlayer` has no member for them in JavaScript or in Swift until a host there plays ad media through Lux: IMA
+plays its own media on both.
 
 ### Versions
 
