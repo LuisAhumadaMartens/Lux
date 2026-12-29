@@ -313,6 +313,6 @@ jobs:
         with:
           name: live-acceptance-browser
           path: |
-            ${{ runner.temp }}/browser-latency
-            !${{ runner.temp }}/browser-latency/servers/tls/**
+            ${{ runner.temp }}/browser-latency/evidence.jsonl
+            ${{ runner.temp }}/browser-latency/servers/*.log
           if-no-files-found: warn
