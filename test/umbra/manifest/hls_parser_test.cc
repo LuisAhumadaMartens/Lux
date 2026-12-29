@@ -489,6 +489,52 @@ TEST(HlsParserTest, SeveralEmbeddedRenditionsShareOneAnonymousAudioTrack) {
   }
 }
 
+TEST(HlsParserTest, TrimsSpacesAroundRenditionCharacteristics) {
+  const auto playlist = [](std::string_view characteristics) {
+    return "#EXTM3U\n"
+           "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subs\",NAME=\"English\","
+           "LANGUAGE=\"en\",URI=\"en.m3u8\",CHARACTERISTICS=\"" +
+           std::string(characteristics) +
+           "\"\n"
+           "#EXT-X-STREAM-INF:BANDWIDTH=300000,SUBTITLES=\"subs\"\n"
+           "video.m3u8\n";
+  };
+  const std::vector<std::string> expected = {
+      "public.accessibility.transcribes-spoken-dialog",
+      "public.accessibility.describes-music-and-sound"};
+  std::vector<SwitchingSetId> ids;
+  for (const std::string_view characteristics :
+       {"public.accessibility.transcribes-spoken-dialog,"
+        "public.accessibility.describes-music-and-sound",
+        "public.accessibility.transcribes-spoken-dialog, "
+        "public.accessibility.describes-music-and-sound",
+        " public.accessibility.transcribes-spoken-dialog\t,, "
+        "public.accessibility.describes-music-and-sound ,"}) {
+    SCOPED_TRACE(characteristics);
+    const auto parsed = ParseHlsPlaylist(playlist(characteristics));
+    ASSERT_TRUE(parsed.ok()) << parsed.status();
+    ASSERT_TRUE(parsed->hls.has_value());
+    ASSERT_EQ(parsed->hls->renditions.size(), 1U);
+    EXPECT_EQ(parsed->hls->renditions.front().characteristics, expected);
+    const Period& period = *parsed->periods.front();
+    const auto text =
+        std::ranges::find_if(period.switching_sets, [](const auto& set) {
+          return set->type == penumbra::StreamType::kText;
+        });
+    ASSERT_NE(text, period.switching_sets.end());
+    EXPECT_EQ((*text)->roles,
+              (std::vector<Role>{Role::kCaption, Role::kDescription}));
+    ASSERT_EQ((*text)->tracks.size(), 1U);
+    EXPECT_EQ(std::get<HlsTrackExtension>((*text)->tracks.front()->extension)
+                  .characteristics,
+              expected);
+    ids.push_back((*text)->id);
+  }
+  ASSERT_EQ(ids.size(), 3U);
+  EXPECT_EQ(ids[0], ids[1]);
+  EXPECT_EQ(ids[0], ids[2]);
+}
+
 TEST(HlsParserTest, AnonymousAudioSetPreservesGroupDeclarationsAndFlags) {
   const auto group = [](std::string_view id, std::string_view language,
                         std::string_view flags) {

@@ -80,6 +80,10 @@ absl::Status WorkerDecoder::WriteSamples(
   info_ = std::move(current);
   outstanding_grant_ = 0;
   queue_.insert(queue_.end(), samples.begin(), samples.end());
+  if (queue_.front().config_change == nullptr) {
+    queue_.front().config_change = std::move(discarded_config_);
+  }
+  discarded_config_.reset();
   wake_.notify_all();
   return absl::OkStatus();
 }
@@ -101,6 +105,15 @@ absl::Status WorkerDecoder::EndOfStream(SeekTicket ticket) {
   return absl::OkStatus();
 }
 
+void WorkerDecoder::DiscardQueuedSamples() {
+  for (const auto& sample : queue_) {
+    if (sample.config_change != nullptr) {
+      discarded_config_ = sample.config_change;
+    }
+  }
+  queue_.clear();
+}
+
 absl::Status WorkerDecoder::Flush(SeekTicket ticket) {
   std::unique_lock lock(mutex_);
   if (stopped_) {
@@ -110,7 +123,7 @@ absl::Status WorkerDecoder::Flush(SeekTicket ticket) {
     return absl::InvalidArgumentError("flush ticket must increase");
   }
   ticket_ = ticket;
-  queue_.clear();
+  DiscardQueuedSamples();
   eos_requested_ = false;
   failed_ = false;
   outstanding_grant_ = 0;
@@ -208,7 +221,7 @@ void WorkerDecoder::Settle(std::unique_lock<std::mutex>& lock,
     lock.lock();
     if (failure.code() != absl::StatusCode::kDataLoss) {
       failed_ = true;
-      queue_.clear();
+      DiscardQueuedSamples();
     }
   }
   if (!failed_ && queue_.empty() && !eos_requested_ &&
