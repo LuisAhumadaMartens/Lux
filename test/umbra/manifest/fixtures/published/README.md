@@ -1,13 +1,14 @@
 # Published manifest fixtures
 
-Each file here is named after its entry in the [conformance manifest](../../../../conformance/manifest.yaml). A
+Each file here is named after an entry in the [conformance manifest](../../../../conformance/manifest.yaml). A
 parser test reads the fixture and compares the presentation model with the `.golden` file of the same name. The
 files are manifest data only; no media is stored and no test here uses the network.
 
 ## DASH manifest snapshots
 
-`dash_published_mpd_test.cc` parses each `.mpd` file. The snapshots are unmodified responses from the DASH-IF
-livesim2 service, retrieved on 27 December 2026.
+`dash_published_mpd_test.cc` parses each `.mpd` file. Apart from the
+[SegmentBase stand-in](#segmentbase-stand-in), they are unmodified responses from the DASH-IF livesim2 service,
+retrieved on 27 December 2026.
 
 | Entry | Request URL | SHA-256 |
 |-------|-------------|---------|
@@ -26,8 +27,22 @@ by the DASH Industry Forum, under the
 
 The `dashif-testvector-*` entries of the conformance manifest have no snapshot. Their terms are
 [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/), which does not give the redistribution
-permission that [ADR-0021](../../../../../docs/adr/0021-testing-strategy.md) asks of a stored copy. SegmentBase
-addressing therefore has no published snapshot.
+permission that [ADR-0021](../../../../../docs/adr/0021-testing-strategy.md) asks of a stored copy. The livesim2
+snapshots cover the Number, `SegmentTimeline` and multi-period addressing that three of those entries register.
+
+### `SegmentBase` stand-in
+
+The livesim2 snapshots use `SegmentTemplate`, so `dashif-testvector-segmentbase-stand-in.mpd` takes the place of a
+snapshot of `dashif-testvector-segmentbase`. It was written for Lux and is under the
+[Apache License 2.0](../../../../../LICENSE), like the rest of the repository. It is not a copy or an adaptation of
+the published manifest: its names, bit rates, sample rates, duration and byte ranges are invented, and it describes
+no real media.
+
+It has the parts of the published vector that the parser acts on: a static, audio-only AAC-LC presentation with one
+period and one adaptation set, a stereo channel configuration, a presentation-wide `BaseURL`, and several
+representations that each name one file with their own `BaseURL`, `indexRange` and `Initialization` range. It adds a
+main `Role`. The expected model records each initialisation and index range with its resolved URL. The media segment
+ranges come from the `sidx` box at the index range, which an MPD does not contain.
 
 ## HLS master playlist metadata
 
