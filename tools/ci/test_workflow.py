@@ -919,13 +919,13 @@ class WorkflowTest(unittest.TestCase):
              'ctest --preset windows-release --output-junit '
              '"$RUNNER_TEMP/reports/junit/release.xml"'])
         pressure = next(step for step in steps
-                        if step["name"] == "Build and test the desktop pressure reader")
+                        if step["name"] == "Build and test the desktop readers")
         self.assertEqual(pressure["if"], "needs.changes.outputs.full_ci == 'false' && "
                          "needs.changes.outputs.desktop_pressure == 'true'")
-        self.assertIn("--target desktop_pressure_reader_test", pressure["run"])
+        self.assertIn("--target desktop_pressure_reader_test desktop_display_gamut_test", pressure["run"])
         self.assertIn("ctest --preset windows-debug -R", pressure["run"])
         linux_pressure = next(step for step in jobs["gcc-pull-request"]["steps"]
-                              if step["name"] == "Check the desktop pressure reader")
+                              if step["name"] == "Check the desktop readers")
         self.assertEqual(linux_pressure["if"], "needs.changes.outputs.desktop_pressure == 'true'")
         self.assertIn("ctest --preset debug -R", linux_pressure["run"])
         self.assertFalse(any(step.get("uses", "").startswith("actions/cache/")

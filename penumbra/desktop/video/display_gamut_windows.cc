@@ -1,0 +1,58 @@
+#include "penumbra/desktop/video/display_gamut_windows.h"
+
+#include <windows.h>
+#include <wrl/client.h>
+
+#include <optional>
+
+namespace penumbra::desktop {
+namespace {
+
+using Microsoft::WRL::ComPtr;
+
+std::optional<DXGI_OUTPUT_DESC1> DescribeOutput(HMONITOR monitor) {
+  ComPtr<IDXGIFactory1> factory;
+  if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) {
+    return std::nullopt;
+  }
+  ComPtr<IDXGIAdapter1> adapter;
+  for (UINT i = 0; factory->EnumAdapters1(i, &adapter) == S_OK; ++i) {
+    ComPtr<IDXGIOutput> output;
+    for (UINT j = 0; adapter->EnumOutputs(j, &output) == S_OK; ++j) {
+      ComPtr<IDXGIOutput6> detailed;
+      DXGI_OUTPUT_DESC1 description{};
+      if (SUCCEEDED(output.As(&detailed)) &&
+          SUCCEEDED(detailed->GetDesc1(&description)) &&
+          description.Monitor == monitor) {
+        return description;
+      }
+    }
+  }
+  return std::nullopt;
+}
+
+Chromaticity ToChromaticity(const FLOAT (&value)[2]) {
+  return {.x = value[0], .y = value[1]};
+}
+
+}
+
+DisplayPrimaries PrimariesOfOutput(const DXGI_OUTPUT_DESC1& output) {
+  return {.red = ToChromaticity(output.RedPrimary),
+          .green = ToChromaticity(output.GreenPrimary),
+          .blue = ToChromaticity(output.BluePrimary)};
+}
+
+OverlayGamut ReadWindowsDisplayGamut(void* window_handle) {
+  if (window_handle == nullptr) {
+    return OverlayGamut::kSrgb;
+  }
+  const std::optional<DXGI_OUTPUT_DESC1> output =
+      DescribeOutput(MonitorFromWindow(static_cast<HWND>(window_handle),
+                                       MONITOR_DEFAULTTONEAREST));
+  return output.has_value()
+             ? ClassifyDisplayPrimaries(PrimariesOfOutput(*output))
+             : OverlayGamut::kSrgb;
+}
+
+}
