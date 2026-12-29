@@ -56,7 +56,7 @@ if(LUX_CONFORMANCE_ASSETS AND LUX_FFMPEG_PATENT_DECODERS AND TARGET lux-cli
   lux_add_test(NAME conformance.desktop_playback.hls-aes128-frame-comparison
     COMMAND "${Python3_EXECUTABLE}"
       "${CMAKE_CURRENT_SOURCE_DIR}/hls_frame_comparison.py"
-      "${_assets}" "$<TARGET_FILE:lux-cli>"
+      "${_assets}" "$<TARGET_FILE:lux-cli-capture>"
     LABELS conformance
     PROPERTIES FIXTURES_REQUIRED "conformance.asset.hls-aes128-frame-comparison-generated"
       TIMEOUT 300)
@@ -66,7 +66,7 @@ if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
     AND CMAKE_SYSTEM_NAME MATCHES "^(Linux|Darwin)$")
   lux_add_test(NAME conformance.evidence.live_pitch
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/live_pitch.py"
-      "${_assets}" "$<TARGET_FILE:lux-cli>"
+      "${_assets}" "$<TARGET_FILE:lux-cli-capture>"
     LABELS conformance
     PROPERTIES FIXTURES_REQUIRED "conformance.asset.hls-discontinuity-generated"
       RESOURCE_LOCK lux_evidence_playback TIMEOUT 45)
@@ -311,7 +311,7 @@ function(lux_add_evidence_test)
     set(_fixtures_required "${_from}")
   else()
     list(APPEND _command
-      --assets "${_assets}" --lux-cli "$<TARGET_FILE:lux-cli>"
+      --assets "${_assets}" --lux-cli "$<TARGET_FILE:lux-cli-capture>"
       --clip "${_evidence_CLIP}" --timeout "${_player_timeout}"
       --attempts "${_evidence_ATTEMPTS}")
     if(_evidence_WINDOWED)

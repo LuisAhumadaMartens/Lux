@@ -25,6 +25,7 @@
 #include "lux/cli/args.h"
 #include "lux/cli/scenario.h"
 #include "playback_loop.h"
+#include "player_creator.h"
 #include "progress_recorder.h"
 #include "scenario_events.h"
 #include "scenario_runner.h"
@@ -34,10 +35,6 @@
 #include "umbra/player/observability.h"
 #include "umbra/player/player.h"
 #include "umbra/player/statistics.h"
-
-#ifdef LUX_CLI_CONFORMANCE
-#include "capture_player.h"
-#endif
 
 namespace {
 
@@ -373,14 +370,13 @@ int Run(const lux::cli::Options& options) {
   }
 #endif
   const std::string source_url = ResolveSource(options.source);
-#ifdef LUX_CLI_CONFORMANCE
-  const std::string capture_error =
-      lux::cli::CapturePlayer::CheckPaths(options, source_url);
+  const std::unique_ptr<lux::cli::PlayerCreator> creator =
+      lux::cli::MakePlayerCreator();
+  const std::string capture_error = creator->CheckPaths(options, source_url);
   if (!capture_error.empty()) {
     std::cerr << capture_error << '\n';
     return 2;
   }
-#endif
   if (options.headless) {
     lux::cli::CatchInterrupts();
   }
@@ -389,9 +385,6 @@ int Run(const lux::cli::Options& options) {
   if (!evidence.Open(options.evidence_path)) {
     return 2;
   }
-#ifdef LUX_CLI_CONFORMANCE
-  lux::cli::CapturePlayer captures;
-#endif
   std::unique_ptr<umbra::player::Player> player;
   ScenarioSession scenario;
   if (!scenario.Load(options.scenario_path)) {
@@ -423,12 +416,7 @@ int Run(const lux::cli::Options& options) {
   };
   player_options.on_events_available = [&queue] { queue.Post([] {}, {}); };
   player_options.evidence_sink = evidence.Sink();
-#ifdef LUX_CLI_CONFORMANCE
-  player = captures.Create(std::move(player_options), options.pcm_capture_path,
-                           options.video_digest_capture_path);
-#else
-  player = umbra::player::Player::Create(std::move(player_options));
-#endif
+  player = creator->Create(std::move(player_options), options);
   if (!player) {
     std::cerr << "could not create player\n";
     return 1;
@@ -527,11 +515,9 @@ int Run(const lux::cli::Options& options) {
   live_evidence.Detach();
   scenario.Detach();
   player.reset();
-#ifdef LUX_CLI_CONFORMANCE
-  if (!captures.Finish()) {
+  if (!creator->Finish()) {
     return 1;
   }
-#endif
 #ifdef LUX_CLI_DESKTOP_UI
   desktop_window.reset();
 #endif
