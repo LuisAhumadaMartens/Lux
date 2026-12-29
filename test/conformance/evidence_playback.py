@@ -37,7 +37,6 @@ RUN_FILES = (LOG_NAME, REPORT_NAME, SUMMARY_NAME, PLAYER_OUTPUT_NAME, AUDIO_CAPT
 sys.path.insert(0, str(CHECKER_DIRECTORY))
 import check
 import evidence
-import rules_audio_switch
 
 
 class HarnessError(Exception):
@@ -246,23 +245,18 @@ def describe_exit(returncode):
 
 
 def run_player(command, output, timeout, *, audio_capture=None):
-    environment = None
+    working_directory = None
     if audio_capture is not None:
-        environment = {**os.environ,
-                       "SDL_AUDIO_DRIVER": "disk",
-                       "SDL_AUDIO_DISK_OUTPUT_FILE": str(audio_capture.resolve()),
-                       "SDL_AUDIO_DISK_TIMESCALE": "1",
-                       "SDL_AUDIO_CHANNELS": "2",
-                       "SDL_AUDIO_FORMAT": "F32LE",
-                       "SDL_AUDIO_FREQUENCY": str(rules_audio_switch.SAMPLE_RATE),
-                       "SDL_AUDIO_DEVICE_SAMPLE_FRAMES": str(rules_audio_switch.DEVICE_FRAMES)}
+        player = pathlib.Path(shutil.which(command[0]) or command[0]).resolve()
+        command = [str(player), "--capture-pcm", audio_capture.name, *command[1:]]
+        working_directory = audio_capture.parent
     if sys.platform == "darwin":
         command = ["/usr/sbin/taskpolicy", "-a", "-l", "0", "-t", "0", *command]
     with open(output, "wb") as sink:
         try:
             result = subprocess.run(
                 command, stdout=sink, stderr=subprocess.STDOUT,
-                timeout=timeout, check=False, env=environment)
+                timeout=timeout, check=False, cwd=working_directory)
         except subprocess.TimeoutExpired:
             return f"lux-cli did not finish within {timeout} seconds"
         except OSError as error:
@@ -275,12 +269,8 @@ def run_player(command, output, timeout, *, audio_capture=None):
     if result.returncode != 0:
         return describe_exit(result.returncode)
     if audio_capture is not None:
-        text = output.read_text(encoding="utf-8", errors="replace")
-        rate = rules_audio_switch.SAMPLE_RATE
-        frames = rules_audio_switch.DEVICE_FRAMES
-        if (f"format=F32LE channels=2 freq={rate}." not in text
-                or f"{rate} Hz, 2 channels, {frames} frame buffer" not in text):
-            return "SDL did not open the expected 48 kHz stereo disk capture"
+        if not audio_capture.is_file() or audio_capture.stat().st_size == 0:
+            return "the headless sink produced no PCM capture"
     return None
 
 
@@ -412,12 +402,14 @@ def run_checker(directory, expectation, failure, expected_seeks=(), mode=None,
 
 
 def play_once(options, directory, expectation, media, server, expected_seeks):
+    directory = directory.resolve()
     log = directory / LOG_NAME
     output = directory / PLAYER_OUTPUT_NAME
     name = MANIFEST_ALIAS if options.transport == "http-plain" else media.name
     source = server.url(name) if server is not None else media.as_uri()
     command = player_command(
-        options.lux_cli, log, options.scenario, options.set, source,
+        options.lux_cli, log,
+        options.scenario.resolve() if options.scenario else None, options.set, source,
         windowed=options.windowed, display_size=options.display_size)
     capture = directory / AUDIO_CAPTURE_NAME if expectation.audio_switch else None
     failure = run_player(command, output, options.timeout, audio_capture=capture)

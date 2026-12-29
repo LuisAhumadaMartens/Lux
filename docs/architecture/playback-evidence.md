@@ -250,7 +250,7 @@ not evaluated fails.
 | C13 | While presenting, the media clock advances at the rate of the last `clock` record against monotonic time, within a tolerance | `clock` | #99, #92 |
 | C14 | The stream number of each presented frame is the one that the `rendition` records of its ticket give for its media time (V3) | Stamps, `rendition` | #104 |
 | C15 | The first presented frame of a manually selected video rendition reaches the same ticket within the configured time | Stamps, `media_event`, `rendition` | #980 |
-| C16 | The first confirmed tone signature of a manually selected audio rendition reaches the sink on the same ticket within the configured time | SDL PCM capture, `audio_rendered`, `media_event`, `rendition` | #980 |
+| C16 | The first confirmed tone signature of a manually selected audio rendition reaches the sink on the same ticket within the configured time | Headless PCM capture, `audio_rendered`, `media_event`, `rendition` | #980 |
 
 C9 measures synchronisation at the last software hop. It does not replace the capture of real outputs that
 ADR-0021 requires for a claim about a route.
@@ -330,7 +330,8 @@ The video rules live in `tools/evidence/rules_video.py` and share the reader of 
 ### How the audio and element rules read a log
 
 C16 uses the stereo tones encoded in the two-language DASH fixture to identify the language at the audio sink.
-The evidence harness runs SDL's disk driver for this scenario and saves `audio.f32le` with the log. The capture is
+The evidence harness records the paced headless audio sink for this scenario and saves `audio.f32le` with the log.
+The scenario also requires C13 at 1× with the default 2,000 ppm tolerance. The capture is
 48 kHz little-endian float stereo in blocks of 1,024 frames. The checker uses the first non-silent device block to
 align PCM with the first `audio_rendered` span. It checks both channels in 10 ms windows and fails if two consecutive
 PCM frames within the rendered audio are silent in both channels. The selected pair must

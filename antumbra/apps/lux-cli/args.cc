@@ -232,6 +232,7 @@ enum class OptionKind {
   kTrace,
   kCaBundle,
   kEvidence,
+  kCapturePcm,
   kScenario,
   kDisplaySize,
   kSource,
@@ -265,6 +266,11 @@ OptionKind Classify(std::string_view argument) {
   if (argument == "--evidence") {
     return OptionKind::kEvidence;
   }
+#ifdef LUX_CLI_CONFORMANCE
+  if (argument == "--capture-pcm") {
+    return OptionKind::kCapturePcm;
+  }
+#endif
   if (argument == "--scenario") {
     return OptionKind::kScenario;
   }
@@ -281,7 +287,8 @@ bool RequiresValue(OptionKind kind) {
   return kind == OptionKind::kSet || kind == OptionKind::kStart ||
          kind == OptionKind::kLogLevel || kind == OptionKind::kTrace ||
          kind == OptionKind::kCaBundle || kind == OptionKind::kEvidence ||
-         kind == OptionKind::kScenario || kind == OptionKind::kDisplaySize;
+         kind == OptionKind::kCapturePcm || kind == OptionKind::kScenario ||
+         kind == OptionKind::kDisplaySize;
 }
 
 std::optional<std::string> NextValue(const std::vector<std::string>& args,
@@ -382,6 +389,13 @@ bool ApplyOption(OptionKind kind, std::string value, Options* options,
       }
       options->evidence_path = std::move(value);
       break;
+    case OptionKind::kCapturePcm:
+      if (value.empty()) {
+        *error = "--capture-pcm requires a non-empty path";
+        return false;
+      }
+      options->pcm_capture_path = std::move(value);
+      break;
     case OptionKind::kScenario:
       if (value.empty()) {
         *error = "--scenario requires a non-empty path";
@@ -404,6 +418,9 @@ bool ApplyOption(OptionKind kind, std::string value, Options* options,
 }
 
 std::string CheckOptionCombinations(const Options& options) {
+  if (options.pcm_capture_path.has_value() && !options.headless) {
+    return "--capture-pcm requires --headless";
+  }
   if (options.fullscreen && options.headless) {
     return "--fullscreen cannot be combined with --headless";
   }
