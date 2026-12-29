@@ -1876,6 +1876,36 @@ TEST(AdaptiveSourceTest, HlsLiveRefreshPublishesTheSlidingLiveTimeline) {
   scenario.Close();
 }
 
+TEST(AdaptiveSourceTest, HlsLivePlaylistsRefreshWhileMediaLoadingIsOff) {
+  SlidingLiveScenario scenario;
+  scenario.Start("hls_sliding_0.ts", false);
+  const std::size_t before = scenario.transport->Requests().size();
+  scenario.runner->PostTask(
+      [&scenario] { scenario.source->SetMediaLoading(false); });
+  ASSERT_TRUE(
+      scenario.transport->SetScript(BodyScript(SlidingLivePlaylist(1, 2)))
+          .ok());
+  scenario.environment.FastForwardBy(absl::Seconds(4));
+  ASSERT_GT(scenario.transport->Pump(), 0U);
+  scenario.environment.RunUntilIdle();
+
+  const auto held = scenario.transport->Requests();
+  ASSERT_GT(held.size(), before);
+  for (std::size_t index = before; index < held.size(); ++index) {
+    EXPECT_EQ(held[index].request_class, penumbra::RequestClass::kManifest)
+        << held[index].url;
+  }
+  EXPECT_FALSE(scenario.sink->live_timelines.empty());
+
+  scenario.runner->PostTask(
+      [&scenario] { scenario.source->SetMediaLoading(true); });
+  scenario.environment.RunUntilIdle();
+  const auto resumed = scenario.transport->Requests();
+  ASSERT_GT(resumed.size(), held.size());
+  EXPECT_EQ(resumed.back().request_class, penumbra::RequestClass::kMedia);
+  scenario.Close();
+}
+
 std::string LowLatencyPlaylist(bool parts, bool completed) {
   std::string body =
       "#EXTM3U\n#EXT-X-VERSION:9\n#EXT-X-TARGETDURATION:4\n"

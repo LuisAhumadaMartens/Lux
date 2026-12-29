@@ -18,7 +18,7 @@ installed header. The layering allowlist now checks the installed and internal d
 internal directory permits only standard headers, Abseil and Penumbra interface headers. Abseil links and
 internal include paths are build-only, never exported to installed consumers.
 
-`penumbra::kApiVersion` is **45**. Version 1 was the player, component and platform-hook contract. Version 2
+`penumbra::kApiVersion` is **46**. Version 1 was the player, component and platform-hook contract. Version 2
 (#84, #73, ADR-0026 and ADR-0027) replaced `ComponentFactory::CreateVideoDecoder` and `CreateAudioDecoder` with
 `GetDecoderCandidates` and `CreateDecoder`, added `PlayerConfig.decoder`, and added the HTTP transport and
 stream-provider interfaces below, whose new pure virtual methods on `Port` are source-incompatible.
@@ -86,6 +86,10 @@ content without a constant frame rate or no cadence within the limit returns it 
 by default, so a port without measured display timing needs no code beyond following the wider structures.
 
 Version 45 (#2237) adds `VideoRotation` and `VideoInfo::rotation`, the quarter turn that a container asks for when it stores the picture on its side ([video rotation](#video-rotation)); the field defaults to no rotation, so a stream without one is drawn as before, and `DecodedVideoFrame::video_info` can carry the configuration of the packet that displays the picture.
+
+Version 46 (#2443) adds `StreamingChanged`, the `PlayerEvent::detail` alternative with which a port reports that its
+platform changes its media demand ([loading demand](#loading-demand)). Ports send the event when the platform
+provides a demand signal.
 
 ## Common call contract
 
@@ -200,6 +204,17 @@ threads may only call `OnEvent` or read `GetDeliveryStatus`. Do not shut down th
 | `CallbackDispatcher::GetDeliveryStatus` | Any thread; returns the most recent non-OK target-delivery Status, including its payload. OK means no observed target failure, not that pending tasks have run. The owner must inspect it after drains; enqueue failures are returned directly by OnEvent. |
 | `CallbackScope` construction/destruction | Callback thread; scoped thread-local marker, no ownership transfer; nestable and non-copyable. |
 | `PortCallScope` construction | Port-call thread; debug assertion on callback reentrancy; no release-build enforcement or ownership. |
+
+### Loading demand
+
+Ports that receive platform buffering signals, such as those from `ManagedMediaSource`, report changes with
+`StreamingChanged{streaming}` and the current ticket. Players start with demand at creation and after each `Seek`
+or `Flush`. Ports report only changes within a generation.
+
+While demand is paused, Umbra holds new media and initialisation segment requests, including subtitle segments.
+It also holds new progressive demux work. Requests already in flight may finish. Umbra continues to fetch playlists,
+manifests, segment indexes, and keys. The port resumes granting `NeedsData` when demand returns or a new generation
+starts.
 
 ## Presentation states
 

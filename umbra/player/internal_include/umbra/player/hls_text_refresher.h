@@ -44,6 +44,7 @@ class HlsTextRefresher final
 
   void Start(const std::optional<std::string>& directed_url);
   void Stop();
+  void SetMediaLoading(bool enabled);
 
  private:
   struct Fetched {
@@ -82,6 +83,7 @@ class HlsTextRefresher final
   bool placement_pending_ = false;
   bool dormant_ = false;
   bool stopped_ = false;
+  bool media_loading_ = true;
 };
 
 }

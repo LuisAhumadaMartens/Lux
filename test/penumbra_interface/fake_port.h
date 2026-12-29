@@ -107,6 +107,7 @@ class FakePlayer final : public Player {
   absl::Status Stop() override;
   [[nodiscard]] const PlayerConfig& Config() const { return config_; }
   absl::Status RequestData(uint32_t track_id, size_t max_samples);
+  absl::Status EmitStreaming(bool streaming);
   absl::Status ReportError(PortError error);
   absl::Status Advance(absl::Duration elapsed);
   std::optional<MediaTime> TakeFrame(MediaTime time, bool refuse);
