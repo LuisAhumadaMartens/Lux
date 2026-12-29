@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var player: LuxPlayer
     private lateinit var ui: LuxUi
     private lateinit var playerView: LuxPlayerComposeView
+    private lateinit var root: LinearLayout
     private lateinit var source: EditText
     private lateinit var toolbar: LinearLayout
     private lateinit var presetsButton: Button
@@ -79,15 +80,14 @@ class MainActivity : ComponentActivity() {
         playerView = LuxPlayerComposeView(this).apply {
             ui = this@MainActivity.ui
             onSurface = { surface -> if (!player.isClosed) player.setVideoSurface(surface) }
-            if (television) visibility = View.GONE
         }
 
-        val root = LinearLayout(this).apply {
+        root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(toolbar)
-            addView(playerView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
             isFocusableInTouchMode = true
         }
+        if (!television) showPlayer()
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val padding = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
@@ -126,10 +126,17 @@ class MainActivity : ComponentActivity() {
         setOnClickListener { action() }
     }
 
+    private fun showPlayer() {
+        if (playerView.parent != null) return
+        root.addView(playerView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+    }
+
     private fun setFullscreen(fullscreen: Boolean) {
+        if (fullscreen) showPlayer()
         toolbar.visibility = if (fullscreen) View.GONE else View.VISIBLE
-        if (fullscreen) playerView.visibility = View.VISIBLE
-        if (!fullscreen && television) presetsButton.requestFocus()
+        if (television) {
+            if (fullscreen) playerView.requestFocus() else presetsButton.requestFocus()
+        }
         fullscreenBack.isEnabled = fullscreen
         val bars = WindowInsetsCompat.Type.systemBars()
         WindowCompat.getInsetsController(window, playerView).apply {
