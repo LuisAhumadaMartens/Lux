@@ -514,31 +514,51 @@ uint16_t SampleAt(CVPixelBufferRef pixels, size_t plane, size_t row, size_t inde
   return static_cast<uint16_t>(bytes[offset] | (bytes[offset + 1] << 8));
 }
 
-void ExpectPicture(CMSampleBufferRef buffer, size_t width, size_t height, OSType format,
-                   size_t sample_bytes, int shift, uint16_t mask) {
-  CVPixelBufferRef pixels = CMSampleBufferGetImageBuffer(buffer);
-  ASSERT_NE(pixels, nullptr);
+void ExpectLumaSamples(CVPixelBufferRef pixels, size_t width, size_t height, size_t sample_bytes,
+                       int shift, uint16_t mask) {
+  for (size_t y = 0; y < height; ++y) {
+    for (size_t x = 0; x < width; ++x) {
+      EXPECT_EQ(SampleAt(pixels, 0, y, x, sample_bytes), LumaAt(x, y, mask) << shift)
+          << x << "," << y;
+    }
+  }
+}
+
+void ExpectChromaSamples(CVPixelBufferRef pixels, size_t width, size_t height, size_t sample_bytes,
+                         int shift, uint16_t mask) {
+  for (size_t y = 0; y < (height + 1) / 2; ++y) {
+    for (size_t x = 0; x < (width + 1) / 2; ++x) {
+      EXPECT_EQ(SampleAt(pixels, 1, y, x * 2, sample_bytes), BlueAt(x, y, mask) << shift)
+          << x << "," << y;
+      EXPECT_EQ(SampleAt(pixels, 1, y, (x * 2) + 1, sample_bytes), RedAt(x, y, mask) << shift)
+          << x << "," << y;
+    }
+  }
+}
+
+void ExpectPixelBufferLayout(CVPixelBufferRef pixels, size_t width, size_t height, OSType format) {
   EXPECT_EQ(CVPixelBufferGetPixelFormatType(pixels), format);
   EXPECT_EQ(CVPixelBufferGetWidth(pixels), width);
   EXPECT_EQ(CVPixelBufferGetHeight(pixels), height);
   EXPECT_NE(CVPixelBufferGetIOSurface(pixels), nullptr);
+}
+
+void ExpectPicture(CMSampleBufferRef buffer, size_t width, size_t height, OSType format,
+                   size_t sample_bytes, int shift, uint16_t mask) {
+  CVPixelBufferRef pixels = CMSampleBufferGetImageBuffer(buffer);
+  ASSERT_NE(pixels, nullptr);
+  ExpectPixelBufferLayout(pixels, width, height, format);
   ASSERT_EQ(CVPixelBufferGetPlaneCount(pixels), 2U);
   ASSERT_EQ(CVPixelBufferLockBaseAddress(pixels, kCVPixelBufferLock_ReadOnly), kCVReturnSuccess);
-  for (size_t y = 0; y < height; ++y) {
-    for (size_t x = 0; x < width; ++x) {
-      ASSERT_EQ(SampleAt(pixels, 0, y, x, sample_bytes), LumaAt(x, y, mask) << shift)
-          << x << "," << y;
-    }
-  }
-  for (size_t y = 0; y < (height + 1) / 2; ++y) {
-    for (size_t x = 0; x < (width + 1) / 2; ++x) {
-      ASSERT_EQ(SampleAt(pixels, 1, y, x * 2, sample_bytes), BlueAt(x, y, mask) << shift)
-          << x << "," << y;
-      ASSERT_EQ(SampleAt(pixels, 1, y, (x * 2) + 1, sample_bytes), RedAt(x, y, mask) << shift)
-          << x << "," << y;
-    }
-  }
+  ExpectLumaSamples(pixels, width, height, sample_bytes, shift, mask);
+  ExpectChromaSamples(pixels, width, height, sample_bytes, shift, mask);
   CVPixelBufferUnlockBaseAddress(pixels, kCVPixelBufferLock_ReadOnly);
+}
+
+void ExpectPixelFormat(CMSampleBufferRef buffer, OSType format) {
+  CVPixelBufferRef pixels = CMSampleBufferGetImageBuffer(buffer);
+  ASSERT_NE(pixels, nullptr);
+  EXPECT_EQ(CVPixelBufferGetPixelFormatType(pixels), format);
 }
 
 TEST(DecodedVideoSampleTest, InterleavesPlanarChromaIntoASurfaceBackedPicture) {
@@ -584,20 +604,17 @@ TEST(DecodedVideoSampleTest, AFullRangePictureKeepsItsRange) {
   eight.color.full_range = true;
   const auto first = factory.Create(eight, Rational::Of(1, 1));
   ASSERT_TRUE(first.ok()) << first.status();
-  EXPECT_EQ(CVPixelBufferGetPixelFormatType(CMSampleBufferGetImageBuffer(first->get())),
-            static_cast<OSType>(kCVPixelFormatType_420YpCbCr8BiPlanarFullRange));
+  ExpectPixelFormat(first->get(), kCVPixelFormatType_420YpCbCr8BiPlanarFullRange);
   DecodedVideoFrame ten = MakePicture(PixelFormat::kI010, 16, 8);
   ten.color.range_specified = true;
   ten.color.full_range = true;
   const auto second = factory.Create(ten, Rational::Of(1, 1));
   ASSERT_TRUE(second.ok()) << second.status();
-  EXPECT_EQ(CVPixelBufferGetPixelFormatType(CMSampleBufferGetImageBuffer(second->get())),
-            static_cast<OSType>(kCVPixelFormatType_420YpCbCr10BiPlanarFullRange));
+  ExpectPixelFormat(second->get(), kCVPixelFormatType_420YpCbCr10BiPlanarFullRange);
   eight.color.range_specified = false;
   const auto third = factory.Create(eight, Rational::Of(1, 1));
   ASSERT_TRUE(third.ok()) << third.status();
-  EXPECT_EQ(CVPixelBufferGetPixelFormatType(CMSampleBufferGetImageBuffer(third->get())),
-            static_cast<OSType>(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange));
+  ExpectPixelFormat(third->get(), kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange);
 }
 
 TEST(DecodedVideoSampleTest, CarriesTheColourAndThePixelAspectRatio) {
@@ -649,7 +666,9 @@ TEST(DecodedVideoSampleTest, KeepsOneFormatUntilThePictureChanges) {
             CMSampleBufferGetFormatDescription(third->get()));
   EXPECT_NE(CMSampleBufferGetImageBuffer(first->get()),
             CMSampleBufferGetImageBuffer(second->get()));
-  EXPECT_EQ(CVPixelBufferGetWidth(CMSampleBufferGetImageBuffer(third->get())), 32U);
+  CVPixelBufferRef pixels = CMSampleBufferGetImageBuffer(third->get());
+  ASSERT_NE(pixels, nullptr);
+  EXPECT_EQ(CVPixelBufferGetWidth(pixels), 32U);
 }
 
 TEST(DecodedVideoSampleTest, APictureWithNoDurationEndsWhereItStarts) {
@@ -663,7 +682,7 @@ TEST(DecodedVideoSampleTest, APictureWithNoDurationEndsWhereItStarts) {
             frame.presentation_time);
 }
 
-TEST(DecodedVideoSampleTest, RefusesAPictureItCannotWrap) {
+TEST(DecodedVideoSampleTest, RefusesUnsupportedFormatsAndInvalidPictureGeometry) {
   DecodedVideoSampleFactory factory;
   const auto code = [&factory](const DecodedVideoFrame& frame) {
     return factory.Create(frame, Rational::Of(1, 1)).status().code();
@@ -683,6 +702,13 @@ TEST(DecodedVideoSampleTest, RefusesAPictureItCannotWrap) {
   DecodedVideoFrame untimed = MakePicture(PixelFormat::kI420, 16, 8);
   untimed.presentation_time = MediaTime::Unknown();
   EXPECT_EQ(code(untimed), absl::StatusCode::kInvalidArgument);
+}
+
+TEST(DecodedVideoSampleTest, RefusesMissingPlanesAndInvalidStrides) {
+  DecodedVideoSampleFactory factory;
+  const auto code = [&factory](const DecodedVideoFrame& frame) {
+    return factory.Create(frame, Rational::Of(1, 1)).status().code();
+  };
   DecodedVideoFrame missing = MakePicture(PixelFormat::kI420, 16, 8);
   missing.planes[2] = {};
   EXPECT_EQ(code(missing), absl::StatusCode::kInvalidArgument);
