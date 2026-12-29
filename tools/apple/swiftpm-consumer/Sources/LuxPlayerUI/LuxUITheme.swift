@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 public struct LuxUITheme: Sendable {
     public let context: DesignTokens.Context
@@ -29,6 +30,34 @@ public struct LuxUITheme: Sendable {
             density: density,
             motion: reduceMotion ? .reduced : .full,
             dynamicRange: .sdr)
+    }
+}
+
+extension DesignTokens.Density {
+    @MainActor @usableFromInline
+    static var platformDefault: Self {
+        switch UIDevice.current.userInterfaceIdiom {
+        case .tv: .tv
+        case .pad: .tablet
+        default: .phone
+        }
+    }
+}
+
+extension DesignTokens.Context {
+    var uiContexts: LuxUIContexts {
+        let uiDensity: LuxUIContexts.Density = switch density {
+        case .desktop: .desktop
+        case .phone: .phone
+        case .tablet: .tablet
+        case .tv: .tv
+        }
+        return LuxUIContexts(
+            scheme: scheme == .dark ? .dark : .light,
+            highContrast: contrast == .high,
+            density: uiDensity,
+            reducedMotion: motion == .reduced,
+            highDynamicRange: dynamicRange == .hdr)
     }
 }
 

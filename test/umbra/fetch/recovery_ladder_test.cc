@@ -15,6 +15,7 @@
 #include "fetch_test_support.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "penumbra/interface/http_transport.h"
 #include "penumbra/interface/media_time.h"
 #include "recovery_test_support.h"
 #include "umbra/base/error_catalogue.h"
@@ -22,6 +23,7 @@
 #include "umbra/base/status.h"
 #include "umbra/fetch/content_steering.h"
 #include "umbra/fetch/error_classifier.h"
+#include "umbra/fetch/fetch_failure.h"
 #include "umbra/fetch/fetch_types.h"
 #include "umbra/fetch/segment_fetcher.h"
 #include "umbra/manifest/presentation.h"
@@ -486,6 +488,53 @@ TEST(RecoveryLadderTest, LongRetryAfterFailsOverAtOnceAndOutlivesSteering) {
   });
   EXPECT_FALSE(excluded);
   EXPECT_EQ(pathway, "a");
+}
+
+TEST(RecoveryLadderTest, UnnamedPlaylistsKeepIndependentRetryAfterDeadlines) {
+  RecoveryFixture fixture;
+  const auto primary = HostTrack("v1", "a");
+  auto first = Source("\nhttps://a.test", primary, "https://a.test/manifest");
+  first.copy_id = "https://a.test/first.m3u8";
+  auto second = Source("\nhttps://a.test", HostTrack("v1b", "a"),
+                       "https://a.test/manifest");
+  second.copy_id = "https://a.test/second.m3u8";
+  fixture.redundancy->sources["v1"] = {
+      first, second,
+      Source("b", HostTrack("v1c", "b"), "https://b.test/manifest")};
+  RecoveryConfig config;
+  config.pathway_exclusion = absl::Seconds(10);
+  fixture.Create(config);
+  fixture.Select(primary);
+
+  const auto fail = [&](const RedundantSource& source, absl::Duration delay) {
+    fixture.Run([&] {
+      fixture.ladder->OnStreamError(
+          StreamKind::kVideo, 0,
+          AttachFetchFailure(absl::UnavailableError("unavailable"),
+                             {.url = source.copy_id,
+                              .request_class = penumbra::RequestClass::kMedia,
+                              .http_status = 503,
+                              .retry_after = delay}));
+    });
+  };
+  const auto pathway = [&] {
+    std::string result;
+    fixture.Run(
+        [&] { result = fixture.ladder->CurrentPathway(StreamKind::kVideo); });
+    return result;
+  };
+
+  fail(first, absl::Seconds(120));
+  ASSERT_EQ(fixture.observer->Count(RecoveryStep::kFailover), 1U);
+  ASSERT_EQ(pathway(), first.pathway_id);
+  fail(second, absl::Seconds(600));
+  ASSERT_EQ(pathway(), "b");
+  fixture.env.FastForwardBy(absl::Seconds(11));
+  fixture.Select(primary);
+  EXPECT_EQ(pathway(), "b");
+  fixture.env.FastForwardBy(absl::Seconds(110));
+  fixture.Select(primary);
+  EXPECT_EQ(pathway(), first.pathway_id);
 }
 
 TEST(RecoveryLadderTest, MissingSegmentIsFetchedFromAnotherRepresentation) {

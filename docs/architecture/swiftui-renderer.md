@@ -107,6 +107,10 @@ captions and a chosen audio track, and rotate the simulator.
 Colours, spacing, radii and target sizes come from the generated `DesignTokens` for the current context. The context
 follows the SwiftUI environment: the colour scheme, the contrast setting and Reduce Motion. A host passes
 `DesignTokens.Overrides` to restyle the overlay at run time, which is the same path the web renderer takes.
+The controls report the active theme context to the engine when they appear and when the context changes.
+The default density follows the device (phone, tablet or TV). A host can select a different density.
+The engine uses the current Reduce Motion setting the next time it starts a theme animation slot.
+Accessibility announcements follow the view model's announcement queue in either motion mode.
 The control bar sits on the media scrim, which is dark in both appearances, so the bar always resolves the dark
 tokens. The error panel and the menu sit on the elevated surface and follow the appearance.
 

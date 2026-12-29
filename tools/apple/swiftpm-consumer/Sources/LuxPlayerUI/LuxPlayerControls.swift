@@ -11,7 +11,6 @@ public struct LuxPlayerControls: View {
     private let density: DesignTokens.Density
 
     @State private var ownedRemote: LuxRemoteController
-    @FocusState private var focused: String?
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -20,7 +19,7 @@ public struct LuxPlayerControls: View {
     public init(
         model: LuxUIModel,
         icons: LuxUIIcons? = nil,
-        density: DesignTokens.Density = .phone,
+        density: DesignTokens.Density = .platformDefault,
         overrides: DesignTokens.Overrides = DesignTokens.Overrides(),
         remote: LuxRemoteController? = nil
     ) {
@@ -39,11 +38,31 @@ public struct LuxPlayerControls: View {
     }
 
     public var body: some View {
+        LuxPlayerControlsBody(model: model, icons: icons, theme: theme, remote: ownedRemote)
+    }
+}
+
+struct LuxPlayerControlsBody: View {
+    let model: LuxUIModel
+    let icons: LuxUIIcons?
+    let theme: LuxUITheme
+    let remote: LuxRemoteController
+    var postAnnouncement: (AttributedString) -> Void = { AccessibilityNotification.Announcement($0).post() }
+
+    @FocusState private var focused: String?
+
+    var body: some View {
         let modes = model.viewModel.modes
         ZStack {
             if !modes.pip.suspended {
                 controls
             }
+        }
+        .onChange(of: theme.context, initial: true) {
+            model.reportThemeContext(theme.context.uiContexts)
+        }
+        .onChange(of: ObjectIdentifier(model)) {
+            model.reportThemeContext(theme.context.uiContexts)
         }
         .onChange(of: model.viewModel.announcements.queue.last?.sequence) {
             announceLatest()
@@ -68,9 +87,7 @@ public struct LuxPlayerControls: View {
     }
 
     private var controls: some View {
-        let theme = theme
         let modes = model.viewModel.modes
-        let remote = ownedRemote
         return ZStack {
             if !modes.ad.active {
                 LuxUITouchSurface(model: model)
@@ -118,7 +135,7 @@ public struct LuxPlayerControls: View {
         let text = model.messages.string(for: latest.key, args: latest.args)
         var announcement = AttributedString(text)
         announcement.accessibilitySpeechAnnouncementPriority = latest.politeness == "assertive" ? .high : .default
-        AccessibilityNotification.Announcement(announcement).post()
+        postAnnouncement(announcement)
     }
 }
 
