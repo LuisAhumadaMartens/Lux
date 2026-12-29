@@ -382,16 +382,6 @@
       }
     },
     {
-      "area": "Sources and protocols",
-      "capability": "rtmp://, rtsp://, srt://, udp://",
-      "platform": "iOS / iPadOS / tvOS",
-      "target": "◐ M8 ³",
-      "evidence": {
-        "url": "https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/overview.md",
-        "label": "Architecture overview"
-      }
-    },
-    {
       "area": "Codecs",
       "capability": "H.264 / AVC",
       "platform": "Desktop (FFmpeg/dav1d)",
