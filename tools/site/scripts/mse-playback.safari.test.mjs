@@ -80,7 +80,9 @@ const routes = [
 const initScripts = [observeMsePlayback, pageErrorScript];
 const pageHtml = `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>engine</title><link rel="stylesheet" href="/tokens.css"><script>${
   initScripts.map((script) => `(${script.toString()})();`).join("\n")
-}</script></head><body><lux-player controls></lux-player></body></html>`;
+}
+globalThis.luxImportFixtureModule = (url) => import(url);
+</script></head><body><lux-player controls></lux-player></body></html>`;
 
 const results = new Map();
 const stampedResults = new Map();
