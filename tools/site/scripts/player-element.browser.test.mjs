@@ -811,6 +811,7 @@ test("touch during a mouse seek leaves mouse hover pinned", async () => {
       const root = element.shadowRoot.querySelector(".root");
       const seekbar = root.querySelector("[part=seekbar]");
       const surface = root.querySelector("[part=surface]");
+      const play = root.querySelector('[data-control="play_pause"]');
       const { x, y, width, height } = seekbar.getBoundingClientRect();
       const send = (kind, pointerId, pointerType, target = seekbar) => target.dispatchEvent(new PointerEvent(kind, {
         bubbles: true, composed: true, pointerId, pointerType, isPrimary: true,
@@ -823,6 +824,9 @@ test("touch during a mouse seek leaves mouse hover pinned", async () => {
       const touchDuringSeek = root.hasAttribute("data-touch-input");
       send("pointerup", 12, "touch", surface);
       send("click", 12, "touch", surface);
+      send("pointerdown", 12, "touch", play);
+      send("pointerup", 12, "touch", play);
+      send("click", 12, "touch", play);
       send("pointerup", 11, "mouse");
       return touchDuringSeek;
     });

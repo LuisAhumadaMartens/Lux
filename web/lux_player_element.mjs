@@ -2361,6 +2361,7 @@ export class LuxPlayerElement extends HTMLElement {
     root.addEventListener("focusin", (event) => this.#onFocusIn(event));
     root.addEventListener("pointerdown", (event) => {
       if (this.#pointer !== null && this.#pointer.id !== event.pointerId) {
+        event.preventDefault();
         return;
       }
       this.#releasedPointerType = "";
@@ -2375,6 +2376,12 @@ export class LuxPlayerElement extends HTMLElement {
     root.addEventListener("pointerup", (event) => {
       if (this.#pointer === null || this.#pointer.id === event.pointerId) {
         this.#releasedPointerType = event.pointerType;
+      }
+    }, { capture: true });
+    root.addEventListener("click", (event) => {
+      if (this.#pointer !== null && event.detail > 0) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
       }
     }, { capture: true });
     root.addEventListener("click", (event) => {
