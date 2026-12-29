@@ -4,6 +4,11 @@ plugins {
 
 base.archivesName.set("android-sample")
 
+val syncPresets = tasks.register<Sync>("syncPresets") {
+    from(rootDir.resolve("../../tools/site/demo/presets.json"))
+    into(layout.buildDirectory.dir("generated/sample/assets"))
+}
+
 android {
     namespace = "cat.lux.sample"
     compileSdk = providers.gradleProperty("lux.compileSdk").get().toInt()
@@ -29,8 +34,17 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    sourceSets.named("main") {
+        assets.srcDir(syncPresets)
+    }
+
+    packaging {
+        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+    }
 }
 
 dependencies {
-    implementation(project(":core"))
+    implementation(project(":compose"))
+    implementation(libs.androidx.activity.compose)
 }
