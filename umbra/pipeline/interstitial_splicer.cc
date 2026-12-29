@@ -153,6 +153,7 @@ class AssetSink final : public SampleSink {
     std::function<void(const base::ErrorDetail&)> error;
     std::function<std::optional<AdaptationLimits>(penumbra::SeekTicket)> limits;
     std::function<std::optional<std::int64_t>()> forward_goal;
+    std::function<std::optional<std::int64_t>()> resume_goal;
     std::function<std::optional<std::uint64_t>(penumbra::StreamType)>
         byte_budget;
   };
@@ -165,6 +166,9 @@ class AssetSink final : public SampleSink {
   }
   [[nodiscard]] std::optional<std::int64_t> EffectiveForwardGoalMs() override {
     return hooks_.forward_goal ? hooks_.forward_goal() : std::nullopt;
+  }
+  [[nodiscard]] std::optional<std::int64_t> EffectiveResumeGoalMs() override {
+    return hooks_.resume_goal ? hooks_.resume_goal() : std::nullopt;
   }
   [[nodiscard]] std::optional<std::uint64_t> EffectiveByteBudget(
       penumbra::StreamType type) override {
@@ -429,6 +433,12 @@ class InterstitialSplicer::Impl::PrimarySink final : public SampleSink {
     return owner == nullptr || owner->Upper() == nullptr
                ? std::nullopt
                : owner->Upper()->EffectiveForwardGoalMs();
+  }
+  [[nodiscard]] std::optional<std::int64_t> EffectiveResumeGoalMs() override {
+    const std::shared_ptr<Impl> owner = owner_.lock();
+    return owner == nullptr || owner->Upper() == nullptr
+               ? std::nullopt
+               : owner->Upper()->EffectiveResumeGoalMs();
   }
   [[nodiscard]] std::optional<std::uint64_t> EffectiveByteBudget(
       penumbra::StreamType type) override {
@@ -1233,6 +1243,12 @@ void InterstitialSplicer::Impl::ForwardAssetSinkQueries(
     return self == nullptr || self->upper_ == nullptr
                ? std::nullopt
                : self->upper_->EffectiveForwardGoalMs();
+  };
+  hooks.resume_goal = [weak]() -> std::optional<std::int64_t> {
+    const std::shared_ptr<Impl> self = weak.lock();
+    return self == nullptr || self->upper_ == nullptr
+               ? std::nullopt
+               : self->upper_->EffectiveResumeGoalMs();
   };
   hooks.byte_budget = [weak](penumbra::StreamType type) {
     const std::shared_ptr<Impl> self = weak.lock();
@@ -2137,6 +2153,10 @@ bool InterstitialSplicer::ClearVideoTrackSelection() {
 
 size_t InterstitialSplicer::QueuedVideoContinuation() const {
   return impl_->Primary().QueuedVideoContinuation();
+}
+
+std::shared_ptr<SampleLedger> InterstitialSplicer::Ledger() const {
+  return impl_->Primary().Ledger();
 }
 
 bool InterstitialSplicer::RestartTrack(penumbra::SeekTicket ticket,

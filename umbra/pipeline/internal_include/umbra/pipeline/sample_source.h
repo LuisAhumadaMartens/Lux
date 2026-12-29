@@ -19,6 +19,7 @@
 #include "umbra/base/error_detail.h"
 #include "umbra/pipeline/live_timeline.h"
 #include "umbra/pipeline/producer_clock.h"
+#include "umbra/pipeline/sample_ledger.h"
 #include "umbra/pipeline/sample_rendition.h"
 #include "umbra/player/statistics.h"
 #include "umbra/player/tracks.h"
@@ -116,6 +117,10 @@ class SampleSink {
     return std::nullopt;
   }
 
+  [[nodiscard]] virtual std::optional<std::int64_t> EffectiveResumeGoalMs() {
+    return std::nullopt;
+  }
+
   [[nodiscard]] virtual std::optional<std::uint64_t> EffectiveByteBudget(
       penumbra::StreamType type) {
     static_cast<void>(type);
@@ -205,6 +210,9 @@ class SampleSource {
   }
   [[nodiscard]] virtual bool ClearVideoTrackSelection() { return false; }
   [[nodiscard]] virtual size_t QueuedVideoContinuation() const { return 0; }
+  [[nodiscard]] virtual std::shared_ptr<SampleLedger> Ledger() const {
+    return nullptr;
+  }
   [[nodiscard]] virtual bool CanRefetch() const { return true; }
   [[nodiscard]] virtual bool RestartTrack(penumbra::SeekTicket ticket,
                                           uint32_t track_id,

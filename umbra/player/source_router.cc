@@ -202,6 +202,10 @@ class RoutedSource final : public pipeline::SampleSource {
   [[nodiscard]] size_t QueuedVideoContinuation() const override {
     return impl_->QueuedVideoContinuation();
   }
+  [[nodiscard]] std::shared_ptr<pipeline::SampleLedger> Ledger()
+      const override {
+    return impl_->Ledger();
+  }
   [[nodiscard]] bool CanRefetch() const override { return impl_->CanRefetch(); }
   [[nodiscard]] bool RestartTrack(
       penumbra::SeekTicket ticket, uint32_t track_id,
@@ -1797,6 +1801,10 @@ class RoutedSource final : public pipeline::SampleSource {
 
     size_t QueuedVideoContinuation() const {
       return active_ == nullptr ? 0 : active_->QueuedVideoContinuation();
+    }
+
+    std::shared_ptr<pipeline::SampleLedger> Ledger() const {
+      return active_ == nullptr ? nullptr : active_->Ledger();
     }
 
     bool CanRefetch() const {

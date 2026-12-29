@@ -3538,6 +3538,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     return static_cast<size_t>(next - samples.begin());
   }
 
+  std::shared_ptr<SampleLedger> Ledger() const { return ledger_; }
+
   bool RestartTrack(penumbra::SeekTicket ticket, uint32_t track_id,
                     const TrackRestart& window) {
     if (closed_ || sink_ == nullptr || fetcher_ == nullptr || !opened_ ||
@@ -4999,6 +5001,10 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     }
     ++queue.queued_samples;
     NoteRendition(kind, sample.track_id, queue);
+    sample.data =
+        ledger_->Charge(&queue == &audio_queue_ ? penumbra::StreamType::kAudio
+                                                : penumbra::StreamType::kVideo,
+                        std::move(sample.data));
     queue.bytes += sample.data.size();
     queue.samples.push_back(std::move(sample));
   }
@@ -5840,15 +5846,35 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
 
   [[nodiscard]] std::uint64_t AvailableByteBudget(
       fetch::StreamKind kind) const {
-    const auto audio_budget = ByteBudget(penumbra::StreamType::kAudio);
     if (kind == fetch::StreamKind::kAudio || video_kind_audio_only_) {
-      return audio_budget - std::min(audio_budget, audio_queue_.bytes);
+      return ByteHeadroom(penumbra::StreamType::kAudio, audio_queue_);
     }
-    if (muxed_audio_ && audio_queue_.bytes >= audio_budget) {
+    if (muxed_audio_ &&
+        ByteHeadroom(penumbra::StreamType::kAudio, audio_queue_) == 0) {
       return 0;
     }
-    const auto video_budget = ByteBudget(penumbra::StreamType::kVideo);
-    return video_budget - std::min(video_budget, video_queue_.bytes);
+    return ByteHeadroom(penumbra::StreamType::kVideo, video_queue_);
+  }
+
+  [[nodiscard]] std::uint64_t ByteHeadroom(penumbra::StreamType type,
+                                           const Queue& queue) const {
+    const std::uint64_t budget = ByteBudget(type);
+    const std::uint64_t held = ledger_->Bytes(type);
+    if (held < budget) {
+      return budget - held;
+    }
+    return queue.samples.empty() && BelowResumeGoal(queue) ? 1 : 0;
+  }
+
+  [[nodiscard]] bool BelowResumeGoal(const Queue& queue) const {
+    const auto goal =
+        sink_ == nullptr ? std::nullopt : sink_->EffectiveResumeGoalMs();
+    return ContiguousBufferMs(queue,
+                              reported_position_.value_or(active_position_)) <
+           goal.value_or(
+               std::min(config_.buffer.forward_goal_ms,
+                        std::max(config_.buffer.start_threshold_ms,
+                                 config_.buffer.rebuffer_threshold_ms)));
   }
 
   uint32_t PipelineTrack(fetch::StreamKind kind) const {
@@ -6587,6 +6613,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   std::optional<uint32_t> muxed_demux_id_;
   std::shared_ptr<const penumbra::StreamInfo> muxed_announcement_;
   std::shared_ptr<const penumbra::StreamInfo> muxed_config_;
+  const std::shared_ptr<SampleLedger> ledger_ =
+      std::make_shared<SampleLedger>();
   std::deque<penumbra::EncodedSample> retained_muxed_audio_;
   std::uint64_t retained_muxed_bytes_ = 0;
   std::optional<penumbra::MediaTime> audio_join_;
@@ -6774,6 +6802,10 @@ void AdaptiveSource::Seek(penumbra::SeekTicket ticket,
 
 size_t AdaptiveSource::QueuedVideoContinuation() const {
   return impl_ == nullptr ? 0 : impl_->QueuedVideoContinuation();
+}
+
+std::shared_ptr<SampleLedger> AdaptiveSource::Ledger() const {
+  return impl_ == nullptr ? nullptr : impl_->Ledger();
 }
 
 bool AdaptiveSource::RestartTrack(penumbra::SeekTicket ticket,
