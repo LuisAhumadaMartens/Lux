@@ -133,6 +133,8 @@ class LuxPlayerPlaybackTest {
                     }
                 }
             }
+        } finally {
+            thread.quitSafely()
         }
     }
 
