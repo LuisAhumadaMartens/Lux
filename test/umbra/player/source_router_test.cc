@@ -1433,6 +1433,24 @@ TEST_F(SourceRouterTest, TheDashLiveStartDelaySettingPlacesTheJoin) {
   }
 }
 
+TEST_F(SourceRouterTest, ResolvesLiveResyncThroughTheRoutedSource) {
+  std::string mpd = LiveMpd();
+  mpd.insert(mpd.find("</Representation>"), R"(<Resync type="1" dT="1"/>)");
+  auto load = OpenManifest(mpd, "https://example.test/live.mpd", "https", {});
+  ASSERT_TRUE(runner_->PostTask([source = load.source.get()] {
+    EXPECT_EQ(
+        source->LiveResyncPoint(penumbra::MediaTime::FromMilliseconds(5500),
+                                penumbra::MediaTime::FromMilliseconds(5250)),
+        penumbra::MediaTime::FromSeconds(5));
+    EXPECT_EQ(
+        source->LiveResyncPoint(penumbra::MediaTime::FromMilliseconds(5500),
+                                penumbra::MediaTime::FromMilliseconds(3900)),
+        std::nullopt);
+  }));
+  environment_.RunUntilIdle();
+  CloseManifest(load);
+}
+
 TEST_F(SourceRouterTest, TheDefaultDashUtcTimingUrlSettingSuppliesTheClock) {
   settings::Store store(settings::GetRegistry(), settings::Platform::kLinux);
   ASSERT_TRUE(store
@@ -2368,6 +2386,29 @@ TEST_F(HlsSubtitleClockTest, PlacesMappedCuesOnTheRebasedMediaClock) {
   Advance(absl::Seconds(10));
   EXPECT_EQ(Loads("subs.m3u8"), 1U);
   EXPECT_FALSE(sink_->error.has_value());
+  Close();
+}
+
+TEST_F(HlsSubtitleClockTest, ReportsUndecodableTtmlImagesOncePerTrack) {
+  const std::string document =
+      "<tt xmlns='http://www.w3.org/ns/ttml' "
+      "xmlns:smpte='http://www.smpte-ra.org/schemas/2052-1/2010/smpte-tt'>"
+      "<body><div begin='1s' end='3s' smpte:backgroundImage='missing.png'/>"
+      "</body></tt>";
+  Publish(2, true);
+  texts_["fake://example.test/s0.vtt"] = document;
+  texts_["fake://example.test/s1.vtt"] = document;
+  Open();
+  ASSERT_NO_FATAL_FAILURE(Serve());
+  ASSERT_EQ(tracks_.length(), 1U);
+  tracks_.item(0)->set_mode(TextTrackMode::kShowing);
+  ASSERT_NO_FATAL_FAILURE(PlayFromStart());
+
+  EXPECT_EQ(Loads("s1.vtt"), 1U);
+  ASSERT_TRUE(sink_->error.has_value());
+  EXPECT_EQ(sink_->error->code, base::ErrorCode::kTextInvalid);
+  EXPECT_EQ(sink_->error->context.at("format"), "ttml");
+  EXPECT_EQ(sink_->error_count, 1);
   Close();
 }
 

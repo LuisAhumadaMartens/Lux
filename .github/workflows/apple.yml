@@ -12,6 +12,8 @@ on:
       - antumbra/apps/apple-sample/**
       - antumbra/generated/apple/**
       - antumbra/generated/*.swift
+      - brand/AppIcon.icon/**
+      - brand/lux-mark.svg
       - cmake/**
       - design/icons/icons.json
       - docs/architecture/apple-packaging.md
@@ -69,19 +71,20 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     outputs:
-      run: ${{ github.event_name != 'pull_request' || (github.base_ref == 'main' || contains(github.event.pull_request.labels.*.name, 'full-ci')) || steps.classify.outputs.apple == 'true' }}
+      run: ${{ steps.classify.outputs.run }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          fetch-depth: 0
+          sparse-checkout: tools/ci/classify_apple.py
+          sparse-checkout-cone-mode: false
           persist-credentials: false
-      - name: Classify changed paths
+      - name: Select jobs for the CI tier
         id: classify
         env:
           EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.base_ref }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
         run: python3 tools/ci/classify_apple.py >> "$GITHUB_OUTPUT"
 
   apple-xcframework:
@@ -220,7 +223,8 @@ jobs:
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
   simulator-matrix:
-    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -230,6 +234,8 @@ jobs:
         run: python3 -m unittest discover -s tools/apple -p 'test_simulator_ci.py'
       - name: Check XCTest JUnit conversion
         run: python3 -m unittest discover -s tools/apple -p 'test_xcresult_junit.py'
+      - name: Check the TLS fixture tooling
+        run: python3 -m unittest discover -s tools/apple -p 'test_tls_fixture.py'
       - name: Check that the sample app uses only the public SDK
         run: |
           python3 tools/apple/sample_app.py check
@@ -357,6 +363,24 @@ jobs:
           xcrun xcresulttool get test-results summary --path "$GITHUB_WORKSPACE/build/apple/results/Sample.xcresult" |
             python3 -c 'import json, sys; data = json.load(sys.stdin); print("Passed sample tests:", data["passedTests"]); sys.exit(0 if data["passedTests"] > 0 and data["failedTests"] == 0 else 1)'
           cd build/apple/DerivedData-Sample/Build/Products
+          if [[ "$DEVICE" == iPhone || "$DEVICE" == iPad ]]; then
+            icon_key=CFBundleIcons
+            if [[ "$DEVICE" == iPad ]]; then
+              icon_key='CFBundleIcons~ipad'
+            fi
+            if [[ "$(plutil -extract "$icon_key.CFBundlePrimaryIcon.CFBundleIconName" raw -o - Debug-iphonesimulator/LuxSample.app/Info.plist)" != AppIcon ]]; then
+              echo "::error::The Lux sample is missing its primary app icon for $DEVICE."
+              exit 1
+            fi
+          elif [[ "$DEVICE" == "Apple TV" ]]; then
+            plist=Debug-appletvsimulator/LuxSample.app/Info.plist
+            if [[ "$(plutil -extract CFBundleIcons.CFBundlePrimaryIcon raw -o - "$plist")" != "App Icon" ||
+                  "$(plutil -extract TVTopShelfImage.TVTopShelfPrimaryImage raw -o - "$plist")" != top-shelf-image ||
+                  "$(plutil -extract TVTopShelfImage.TVTopShelfPrimaryImageWide raw -o - "$plist")" != top-shelf-image-wide ]]; then
+              echo "::error::The Lux sample is missing its app icon or top shelf image for $DEVICE."
+              exit 1
+            fi
+          fi
           ditto -c -k --keepParent Debug-*simulator/LuxSample.app "$GITHUB_WORKSPACE/build/apple/results/LuxSample.app.zip"
       - name: Upload the sample app
         if: matrix.sanitizer == 'none' && matrix.runtime == 'latest'
@@ -536,6 +560,8 @@ jobs:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          sparse-checkout: tools/ci/require_apple_jobs.py
+          sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Check job results against the Apple policy
         env:

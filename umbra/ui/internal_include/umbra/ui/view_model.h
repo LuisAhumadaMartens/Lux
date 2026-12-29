@@ -219,6 +219,7 @@ struct ModesSection {
   VideoFit video_fit = VideoFit::kContain;
   VideoFillMode video_fill_mode = VideoFillMode::kSolid;
   std::string video_fill_color;
+  std::optional<AspectRatio> picture_aspect_ratio;
   friend bool operator==(const ModesSection&, const ModesSection&) = default;
 };
 

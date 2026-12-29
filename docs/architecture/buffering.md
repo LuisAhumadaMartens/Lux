@@ -24,7 +24,8 @@ starting points; constrained ports can supply lower values through `BufferBudget
 
 - The buffered end of the track's samples in the store is less than the forward goal ahead of the playhead. A track
   whose buffered end is unknown has nothing ahead.
-- The store's bytes for the track's media type, audio or video, are below the active byte cap.
+- The store's bytes for the track's media type, audio or video, are below the active byte cap. An adaptive source
+  also holds its own segment requests to the cap ([one budget](#one-budget-for-adaptive-playback)).
 - Optionally, a lower limit than the goal. The state machine passes the amount that gives `HAVE_ENOUGH_DATA` while
   the element is paused, has not been played and has `preload` other than `auto`, so that `preload="metadata"`
   does not download the whole forward goal.
@@ -53,9 +54,29 @@ back buffer is evicted, and fetching stops once the lowered goal or cap is reach
 not removed, because its source would have to rewind. These pressure reductions are provisional until they are
 measured on constrained devices.
 
-The store holds the samples themselves, so its byte totals are real. Samples that were written to a port share their
-bytes with the store, so the port's own copies are not counted twice. HLS and DASH segment-level admission and an
-actual quota response from a port need the segment scheduler and quota integration work described by ADR-0034.
+An actual quota response from a port needs the quota integration work described by ADR-0034.
+
+## One budget for adaptive playback
+
+A sample of an HLS or DASH stream can be held by the adaptive source's queue, by the store and by the port, often by
+more than one of them at once. `umbra::pipeline::SampleLedger` counts its payload once, per media type, from the time
+the source queues it until the last holder releases it. The queue charges each sample by wrapping its bytes in an
+owner that gives them back when its last copy goes, so a port needs no new call: releasing a sample is enough. A copy
+that the state machine decrypts for the port is a second allocation and is charged as well. Container headers around
+the samples are not counted.
+
+The source asks for another segment only while the ledger is below the cap for that media type, so one segment per
+stream can go over it. When the ledger reaches a cap the machine also removes the read samples behind the playhead,
+as it does when the store alone reaches it.
+
+What a port keeps is its own choice, so the cap alone could stop playback for good: a port that keeps more than the
+cap would never receive the media it waits for. The source therefore still requests one segment at a time when its
+queue is empty and it has less media ahead of the playhead than the larger of the start and rebuffer thresholds,
+capped at the forward goal. This also lets a restarted track fetch its first segment while the port still holds the
+media it replaces.
+
+Each adaptive source has its own ledger, so an interstitial's source has its own budget, as ADR-0034 gives ad
+prefetch. Progressive and elementary stream sources have no ledger; the store's bytes are their only count.
 
 ## State and events
 
@@ -69,6 +90,8 @@ thresholds are reachable on every port, whatever the port grants. Both are cappe
 
 ## Tests
 
+`SampleLedgerTest` covers shared and released bytes. `AdaptiveBufferTest` measures the allocations behind HLS and
+DASH samples with a short and a long forward goal, and drives a port that keeps everything it was given.
 `BufferManagerTest` covers the forward goal, the playhead origin, goal limits, byte caps per media type, pressure
 reductions, port budgets, the back cutoff and live config changes. `MachineTest` covers the fill loop and the drain
 loop with the fake port and the fake source: requests stop at the goal with no port grant, at most one request is

@@ -19,6 +19,9 @@ export interface CaptionLayerOptions {
   readonly cancelFrame?: ((token: number) => void) | null;
   readonly lineHeight?: () => number;
   readonly observeResize?: boolean;
+  readonly pictureRect?: () => CaptionOccupiedRect;
+  readonly pixelDensity?: () => number;
+  readonly paintPixels?: (canvas: HTMLCanvasElement, pixels: Uint8ClampedArray, width: number, height: number) => boolean;
 }
 
 export declare class CaptionLayer {

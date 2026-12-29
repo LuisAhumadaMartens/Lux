@@ -23,3 +23,15 @@ test("a machine that cannot hold the rate with solid fill is held to its own rat
   assert.deepEqual(frameRateShortfalls(slow, run({ animationRate: 26, videoRate: 24, dropped: 40 })),
     ["animationRate 26.0 below 27.0"]);
 });
+
+test("combined cadence requires both effects even when playback stays smooth", () => {
+  const options = { requireGlass: true };
+  const solid = run();
+  assert.deepEqual(frameRateShortfalls(solid, run({ glassShown: true }), options), []);
+  assert.deepEqual(frameRateShortfalls(solid, run({ glassShown: false }), options),
+    ["the glass backdrop was not drawn"]);
+  assert.deepEqual(frameRateShortfalls(solid, run({ shown: false, glassShown: true }), options),
+    ["the ambient copy was not shown"]);
+  assert.deepEqual(frameRateShortfalls(solid, run({ animationRate: 56, glassShown: true }), options),
+    ["animationRate 56.0 below 57.0"]);
+});

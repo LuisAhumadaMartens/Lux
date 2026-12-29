@@ -26,7 +26,7 @@ REFERENCE_PREFIXES = ("docs/api/", "tools/cpp-reference/",
 PUBLIC_HEADER_LAYERS = ("umbra", "penumbra", "antumbra")
 AMBIENT_FILL_FILES = frozenset({
     ".github/workflows/ci.yml", "tools/ci/classify_changes.py",
-    "web/ambient_fill.mjs", "web/canvas_presenter.mjs",
+    "web/ambient_fill.mjs", "web/canvas_presenter.mjs", "web/glass_surface.mjs",
     "tools/site/scripts/ambient-fill.browser.test.mjs", "tools/site/scripts/ambient-fill-cadence.mjs",
     "tools/site/scripts/png-pixels.mjs", "tools/site/package.json", "tools/site/pnpm-lock.yaml",
     "test/fixtures/video_filter_vectors.json", "test/fixtures/video_filter_parity.json"})
@@ -129,8 +129,12 @@ def is_gcc_input(path):
 def is_desktop_pressure_input(path):
     return path in {
         "penumbra/desktop/internal_include/penumbra/desktop/video/ambient_fill.h",
+        "penumbra/desktop/internal_include/penumbra/desktop/video/display_gamut.h",
+        "penumbra/desktop/internal_include/penumbra/desktop/video/display_gamut_windows.h",
         "penumbra/desktop/video/ambient_conditions.cc",
-    } or path.startswith("test/desktop_pressure/")
+        "penumbra/desktop/video/display_gamut.cc",
+        "penumbra/desktop/video/display_gamut_windows.cc",
+    } or path.startswith(("test/desktop_pressure/", "test/desktop_gamut/"))
 
 
 def changed_files():
@@ -212,17 +216,16 @@ def main():
                    or (not is_docs_only(path) or path.startswith(("tools/site/scripts/wasm-loader",
                                                                "tools/site/scripts/wasm-startup-report",
                                                                "tools/site/scripts/fetch-transport",
+                                                               "tools/site/scripts/port-conformance",
                                                                "tools/site/scripts/eme-bridge",
                                                                "tools/site/scripts/demo.browser",
                                                                "tools/site/demo/"))) and
                    (path in {"CMakeLists.txt", "CMakePresets.json", "vcpkg.json",
-                             ".github/workflows/ci.yml",
-                             "test/penumbra_conformance/transport_suite.cc",
-                             "test/penumbra_conformance/conformance_fixture.cc",
-                             "test/penumbra_conformance/control_runner_adapter.cc"}
+                             ".github/workflows/ci.yml"}
                     or path.startswith(("cmake/", "settings/schema/", "test/wasm/", "tools/wasm/",
                                         "test/umbra/", "test/api_conformance/traces/", "test/conformance_driver/",
-                                        "test/penumbra_conformance/include/",
+                                        "test/penumbra_conformance/",
+                                        "tools/site/scripts/port-conformance",
                                         "tools/web/", "web/", "tools/site/scripts/wasm-loader",
                                         "tools/site/scripts/wasm-startup-report", "umbra/",
                                         "penumbra/interface/", "penumbra/web/", "errors/",

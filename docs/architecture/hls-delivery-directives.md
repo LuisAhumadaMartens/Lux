@@ -153,6 +153,10 @@ of a live playlist is retried after 1, 2, 4, 8 and 16 seconds, then every
 `EXT-X-ENDLIST` and while the track is disabled, and resume when the
 application enables it.
 
+Each subtitle rendition fetches one segment at a time. This keeps a long
+subtitle playlist from submitting its entire segment list to the transport
+while playback needs new audio or video.
+
 ## Subtitle timing
 
 Playback of a multivariant playlist rebases audio and video onto the

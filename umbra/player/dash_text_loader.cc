@@ -191,14 +191,24 @@ void DashTextLoader::WatchTrack() {
       });
 }
 
+void DashTextLoader::SetMediaLoading(bool enabled) {
+  if (media_loading_ == enabled) {
+    return;
+  }
+  media_loading_ = enabled;
+  if (enabled) {
+    Pump();
+  }
+}
+
 void DashTextLoader::Pump() {
   if (pumping_) {
     return;
   }
   const auto keep_alive = shared_from_this();
   pumping_ = true;
-  while (!stopped_ && !Paused() && in_flight_ < kMaxConcurrentRequests &&
-         StartNext()) {
+  while (!stopped_ && media_loading_ && !Paused() &&
+         in_flight_ < kMaxConcurrentRequests && StartNext()) {
   }
   pumping_ = false;
 }
@@ -322,6 +332,7 @@ void DashTextLoader::DeliverMp4(const Request& request,
       return;
     }
   }
+  TextTrackWarnings warnings;
   std::vector<penumbra::EncodedSample> wvtt;
   std::map<std::uint32_t, std::shared_ptr<const penumbra::StreamInfo>> configs;
   for (penumbra::EncodedSample& sample : output.samples) {
@@ -344,13 +355,16 @@ void DashTextLoader::DeliverMp4(const Request& request,
       static_cast<void>(LoadDashStppSample(
           *config_.track, sample,
           demuxer.ContainerTimestamp(sample.track_id, sample.pts),
-          request.timing, config_.parse));
+          request.timing, config_.parse, &warnings));
     } else if (config->codec_string == "wvtt") {
       sample.config_change = config;
       wvtt.push_back(sample);
     }
   }
   LoadDashWvttSamples(*config_.track, wvtt, request.timing, config_.parse);
+  if (config_.warn) {
+    config_.warn(warnings);
+  }
 }
 
 bool DashTextLoader::Paused() const {

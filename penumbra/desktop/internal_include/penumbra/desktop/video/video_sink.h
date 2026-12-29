@@ -61,8 +61,7 @@ class DesktopVideoSink final : public VideoSink {
   std::weak_ptr<DesktopVideoSinkObserver> observer_;
   std::shared_ptr<VideoFrameSource> frames_;
   std::optional<PixelRect> bounds_;
-  Rational sample_aspect_ratio_ = Rational::Of(1, 1);
-  HdrStaticMetadata hdr_static_metadata_;
+  VideoInfo stream_info_;
   HdrOutputMode hdr_output_ = HdrOutputMode::kAuto;
   ToneMappingAlgorithm tone_mapping_ = ToneMappingAlgorithm::kBt2390;
   VideoFit fit_ = VideoFit::kContain;

@@ -605,6 +605,9 @@ lux_status lux_player_take_caption_frame(lux_handle player,
                                          lux_caption_frame* frame);
 lux_status lux_player_read_caption_frame(lux_handle player, char* json,
                                          size_t* json_size);
+lux_status lux_player_read_caption_bitmap(lux_handle player, size_t track,
+                                          uint64_t id, uint8_t* rgba,
+                                          size_t* rgba_size);
 
 #ifdef __cplusplus
 }

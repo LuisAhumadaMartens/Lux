@@ -25,7 +25,8 @@ selected tracks to `SegmentFetcher`, which resolves
 relative segment URLs, fetches initialisation and media segments, observes byte
 budgets and keeps delivery ordered. Its default load policy uses the supplied
 buffer forward goal and audio/video byte limits; an embedder may supply a
-`LoadPolicy` that also accounts for current port budgets and buffered samples.
+`LoadPolicy` that also accounts for current port budgets and buffered samples. The default policy counts the samples
+that the queue, the store and the port hold against [one budget](buffering.md#one-budget-for-adaptive-playback).
 When a DASH manifest declares no base URL, relative segment references use the
 manifest URL, including when recovery is enabled. Static and dynamic manifests
 resolve relative base URLs against the URL the MPD was fetched from, after
@@ -360,6 +361,15 @@ end of a dynamic MPD are omitted until their timing becomes known.
 When adjacent segments overlap in presentation time, video samples before the
 previous segment end are discarded and audio samples are trimmed at that
 boundary. A discontinuity starts a new overlap range.
+
+HLS MPEG-TS segments can reuse PAT version numbers across independently muxed
+discontinuity sequences. The demuxer reads the first PAT of each segment as a
+fresh table, while retaining the current stream mapping for input that relies
+on previously read tables. The pipeline keeps its logical audio and video
+track IDs when the demuxer announces new elementary stream PIDs. An MPEG-TS
+media segment that finishes without any demuxed samples raises a source error.
+For Low-Latency HLS, the source checks after processing the fetched parts of
+the parent segment.
 
 An HLS stream may reset its media timestamps at `EXT-X-DISCONTINUITY`, and the
 two sides of the tag may use unrelated timestamp bases. The source keeps the

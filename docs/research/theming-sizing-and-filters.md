@@ -196,8 +196,17 @@ The web figure is narrower than the desktop one. It leaves out the browser compo
 the box, and it says nothing about WebKit, which has no timer query, or about Linux, Windows, phones or
 televisions.
 
-`ambient-fill.browser.test.mjs` separately plays 1080p60 with a 25% blur and checks that the page and the video
-keep the frame rate they have with solid fill. CI runs it in Chromium and WebKit. On a hosted `ubuntu-26.04`
+`ambient-fill.browser.test.mjs` separately plays 1080p60 and compares solid fill with ambient fill alone and
+ambient fill plus a glass dock. The dock crosses the picture and the lower letterbox. It uses the same 25%
+blur recipe as the ambient fill. The test checks that both effects are active in the combined run and applies
+the same page, video and dropped-frame tolerances to both effect runs. These playback measurements include
+compositing. The GPU time attributable to the browser's backdrop filter remains open.
+
+On the Apple M5 Max with macOS 27.2, the combined case presented 60.0 video frames per second with zero drops
+in both engines. Chromium with SwiftShader delivered 59.2 page callbacks per second with both effects and
+60.0 with solid fill. WebKit on the Apple GPU delivered 59.8 with both effects and 59.5 with solid fill.
+
+CI runs the test in Chromium and WebKit. In the earlier ambient-only comparison on a hosted `ubuntu-26.04`
 runner with four processors and no GPU, on 2026-12-25, three runs in each engine played the video at 60 frames per
 second with no drops, and the page at 60 in Chromium and 58.5 to 59 in WebKit. With software WebGL on a heavily
 loaded Mac the video also stayed at 60, but the page fell as low as 41, so the check needs an otherwise idle
@@ -210,6 +219,8 @@ machine.
 | Size of one complete look today | 53.6 kB of JSON for the token sources, contexts and 18 icons; 6.4 kB compressed with gzip | `design/tokens` and `design/icons` at 602afdd6 |
 | Parsing a 64 kB theme document | 0.10 ms in Chromium, 0.04 ms in WebKit | `page.mjs`, mean of 200 parses |
 | Switching a theme on the web | 0.6 ms in Chromium, 0.8 ms to 1.0 ms in WebKit | `page.mjs`: one constructed style sheet replaced with 400 custom properties, then style recomputed for 200 elements; mean of 50 switches |
+| Switching 400 theme properties in the built web player | 0.964 ms to 0.998 ms per switch across six runs | Headless Chromium 161, WebAssembly release on an Apple M5 Max. Each run measures 50 switches and recomputes styles for 200 elements. |
+| Switching between two recent palettes in the built web player | 0.554 ms to 0.624 ms per switch with parsed style sheet reuse, compared with 0.980 ms to 1.118 ms before | Three alternating before-and-after runs in headless Chromium on an Apple M5 Max with the same WebAssembly release. Each run switches 400 properties 50 times and recomputes styles for 200 elements after every switch. |
 | Activating an embedded theme on desktop, with its icon atlas at four pixels per unit | 1.1 ms to 1.4 ms of processor time for `classic`, `inline` and `edge`, within the 4 ms budget | `theme_activation_benchmark`, release build on an Apple M5 Max, 2026-12-25 |
 | Applying a theme under a strict content security policy | Works in both engines | `run.mjs` serves the page with `style-src 'self'` and `img-src 'self'` |
 
@@ -237,8 +248,25 @@ in a separate checker. Release builds of `dfd6aaff` with Emscripten 6.0.13 on ma
 
 The single-threaded and threaded player limits were 2870000 and 2876000 raw bytes respectively. Both had
 a 1000000-byte Brotli limit. The checker loads with 16970 Brotli bytes of JavaScript glue and sits outside
-the player budgets. The default builds have `LUX_THEME_FONTS` off. Measuring the additional cost of font
-sanitisation and theme signature verification requires builds with those components linked.
+the player budgets. The [standalone font probe](#7-fonts) measures the cost of linking the sanitiser in
+isolation. Theme signature verifier size awaits [#1771](https://github.com/LuisAhumadaMartens/Lux/issues/1771).
+
+The [paired build procedure](../architecture/web-build.md) compares the shipped compiled
+theme store with the optional runtime loader on the same revision. These measurements use `5b3d93f6` on arm64
+macOS with Emscripten 6.0.13 and `LUX_THEME_FONTS=OFF` in both builds. The measurement covers the player's
+bundle registration, validation, and resolution. The first table gives the separate playground checker measurement.
+
+| Preset | Encoding | Default Wasm bytes | Runtime loader Wasm bytes | Increase in bytes | Limit in bytes |
+|---|---|---:|---:|---:|---:|
+| `wasm-release` | Raw | 2697498 | 2972820 | 275322 | 2870000 |
+| `wasm-release` | Gzip | 1066947 | 1176002 | 109055 | 1103000 |
+| `wasm-release` | Brotli | 822797 | 908291 | 85494 | 1000000 |
+| `wasm-threaded` | Raw | 2729992 | 3005522 | 275530 | 2876000 |
+| `wasm-threaded` | Gzip | 1072208 | 1181033 | 108825 | 1103000 |
+| `wasm-threaded` | Brotli | 825757 | 911086 | 85329 | 1000000 |
+
+Both default builds pass the size checks. The runtime loader builds exceed the raw and gzip limits and pass
+the Brotli limit. Each variant generates identical JavaScript with the loader on or off.
 
 ## 4. Draft theme manifest
 
@@ -348,6 +376,16 @@ animating at once; two icons gave the same intervals.
 - A font built as a `FontFace` from bytes in memory loaded and changed the text's width in both engines under
   the same policy, which has no `font-src`.
 
+The production web animator runs a separate twelve-icon cadence check over 1080p60 video in the scheduled
+Chromium and WebKit suites. It records the median UI draw interval, the sustained UI draw rate, and the video
+presentation rate before and during animation. The sustained UI rate counts frame callbacks over the whole
+sample, so repeated missed draws affect the result even when the median interval holds at 60 Hz. The UI and
+video rates must each sustain at least 57 frames per second and lose at most three frames per second from their
+respective baselines.
+
+On an Apple M5 Max with macOS 27.2, both browsers sustained 60.0 UI frames per second with and without
+animation. During animation, Chromium presented 60.0 video frames per second and WebKit presented 59.6.
+
 ### 6.3 Desktop measurement
 
 `theme-animation-spike/morph_spike.swift` does what a renderer without an animation engine must do each frame:
@@ -393,10 +431,10 @@ dropped, glyphs are outlines only, which matches the rule that a theme has no ra
 Measured on 2026-12-23 with the `wasm-release` flags (`-Oz`, `-msimd128`, exceptions on) and `LUX_THEME_FONTS` on: a
 module that links `umbra::theme` and calls `LoadThemeFonts` is 77,799 bytes raw and 31,283 bytes with Brotli. The same
 module with `CreateOpenTypeSanitiser()` linked in, which adds OTS, the WOFF2 decoder and the Brotli decoder, is 559,457
-bytes raw and 173,790 bytes with Brotli. The sanitiser therefore adds 481,658 bytes raw and 142,507 bytes with Brotli to
-a WebAssembly module. The player's module is 741,708 bytes with Brotli against a limit of 826,000, so the addition
-would take it over the limit. The web build keeps `LUX_THEME_FONTS` off, skips the bundled fonts of runtime themes with `font_sanitiser_unavailable`, and still loads
-the fonts an embedded theme packs.
+bytes raw and 173,790 bytes with Brotli. The sanitiser therefore added 481,658 raw bytes and 142,507 Brotli bytes
+to the standalone probe. The player measured 741,708 Brotli bytes at the time, against a limit of 826,000 bytes.
+The web build keeps `LUX_THEME_FONTS` off, skips the bundled fonts of runtime themes with `font_sanitiser_unavailable`,
+and still loads the fonts an embedded theme packs.
 
 Not measured: the size the sanitiser adds to a native build, and the size of a subset font for the default Unicode
 ranges.

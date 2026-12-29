@@ -152,9 +152,9 @@ only with `CMAKE_OSX_DEPLOYMENT_TARGET=15.0`. CI runs on 2026-11-01 (#42): Xcode
 GCC and Clang on the `ubuntu-26.04` x86-64 runner; each CI run publishes its `cxx-probe-results.json`.
 On 2026-12-13 (#351) Xcode 27.2 locally and Xcode 26.6 in CI (`Apple C++ probes`, run 49154768976 on `macos-26`)
 probed the Apple deployment floors of ADR-0039: iOS 17.0 and tvOS 17.0 compile and link, and macOS 14.0 builds
-and runs. The `Apple C++ probes` workflow repeats the three runs with Xcode 26.6 on the `macos-26` runner when the
-probes or this document change, and weekly. It fails if `print` or `format_floating_point` stops passing at a
-floor.
+and runs. The `Apple C++ probes` workflow repeats the three runs with Xcode 26.6 on the `macos-26` runner for
+promotion and `full-ci` pull requests, weekly, on manual dispatch and when probe inputs change on `main`.
+It fails if `print` or `format_floating_point` stops passing at a floor.
 
 | Probe | Command Line Tools 26.6.0, libc++ 21.1.6, macOS arm64 | Xcode 26.6, libc++ 21.1.6, macOS arm64 | Xcode 27.2, libc++ 22.1.6, macOS arm64 | GCC 15.2.0, libstdc++ 15, Linux aarch64 | GCC 15.2.0, libstdc++ 15, Linux x86_64 | Clang 21.1.8, libstdc++ 15, Linux aarch64 | Clang 21.1.8, libstdc++ 15, Linux x86_64 | Clang 21.1.8, libc++ 21.1.8, Linux aarch64 | Xcode 27.2, libc++ 22.1.6, iOS 15.0 (compile-link) | Xcode 26.6, libc++ 21.1.6, iOS 17.0 and tvOS 17.0 (compile-link) | Xcode 26.6, libc++ 21.1.6, macOS 14.0 | Xcode 27.2, libc++ 22.1.6, iOS 17.0 and tvOS 17.0 (compile-link) | Xcode 27.2, libc++ 22.1.6, macOS 14.0 |
 |-------|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|

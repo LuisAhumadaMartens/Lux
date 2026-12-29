@@ -48,6 +48,9 @@ function(lux_write_link_graph output)
           endif()
         endif()
       endforeach()
+      string(REPLACE "$<LINK_ONLY:" "$<1:" _declared_links "${_value}")
+      string(APPEND _graph "declared_link\t${_target}\t"
+        "$<TARGET_GENEX_EVAL:${_target},${_declared_links}>\n")
       string(APPEND _graph "link\t${_target}\t"
         "$<TARGET_GENEX_EVAL:${_target},"
         "$<TARGET_PROPERTY:${_target},${_property}>>\n")

@@ -658,6 +658,27 @@ TEST(TtmlParserTest, ResolvesParagraphAlignmentIndependentlyOfPosition) {
   EXPECT_EQ(cues[4].position_alignment, "center");
 }
 
+TEST(TtmlParserTest, KeepsPhysicalAlignmentInRightToLeftParagraphs) {
+  const auto parsed = ParseTtml(
+      "<tt><body>"
+      "<p dur='1s' direction='rtl' textAlign='left'>a</p>"
+      "<p dur='1s' direction='rtl' textAlign='right'>b</p>"
+      "<p dur='1s' direction='rtl' textAlign='start'>c</p>"
+      "<p dur='1s' direction='rtl' textAlign='end'>d</p>"
+      "<p dur='1s' textAlign='left'>e</p>"
+      "<p dur='1s' textAlign='right'>f</p>"
+      "</body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 6U);
+  const auto& cues = parsed->text_cues;
+  EXPECT_EQ(cues[0].alignment, "end");
+  EXPECT_EQ(cues[1].alignment, "start");
+  EXPECT_EQ(cues[2].alignment, "start");
+  EXPECT_EQ(cues[3].alignment, "end");
+  EXPECT_EQ(cues[4].alignment, "start");
+  EXPECT_EQ(cues[5].alignment, "end");
+}
+
 TEST(TtmlParserTest, ContentDirectionOverridesRegionDirection) {
   const auto parsed = ParseTtml(
       "<tt><head><layout>"
@@ -1770,5 +1791,286 @@ TEST(TtmlParserTest, RejectsInvalidContainerTimingAttributes) {
                    .ok());
 }
 
+std::string Namespaced(std::string_view head, std::string_view body,
+                       std::string_view root_attributes = "") {
+  return "<tt xmlns='http://www.w3.org/ns/ttml' "
+         "xmlns:tts='http://www.w3.org/ns/ttml#styling' "
+         "xmlns:ttm='http://www.w3.org/ns/ttml#metadata' "
+         "xmlns:f='urn:example:foreign' " +
+         std::string(root_attributes) + "><head>" + std::string(head) +
+         "</head><body>" + std::string(body) + "</body></tt>";
+}
+
+std::string Text(const player::TextCue& cue) {
+  std::string text;
+  for (const auto& run : cue.runs) {
+    text += run.text;
+  }
+  return text;
+}
+
+TEST(TtmlParserTest, IgnoresElementsFromForeignNamespaces) {
+  const auto parsed = ParseTtml(Namespaced(
+      "",
+      "<div><p dur='1s'>a<f:span>no<span>nor this</span></f:span>b<f:br/>c"
+      "<metadata><f:x>no</f:x><title>no</title></metadata>"
+      "<ttm:title>no</ttm:title><x:y xmlns:x='urn:other'>no</x:y>"
+      "<span xmlns='urn:other'>no</span>d<br/>e</p>"
+      "<f:p dur='1s'>no</f:p></div><f:div><p dur='1s'>no</p></f:div>"));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 1U);
+  EXPECT_EQ(Text(parsed->text_cues.front()), "abcd\ne");
+}
+
+TEST(TtmlParserTest, IgnoresAttributesFromForeignNamespaces) {
+  const auto parsed = ParseTtml(Namespaced(
+      "<layout><region xml:id='r' tts:origin='10% 20%' "
+      "f:origin='50% 50%'/></layout>",
+      "<div region='r' f:region='other' f:begin='9s' f:color='red'>"
+      "<p dur='1s' f:style='missing' f:display='none'>text</p></div>"));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 1U);
+  const player::TextCue& cue = parsed->text_cues.front();
+  EXPECT_DOUBLE_EQ(cue.start_time, 0.0);
+  EXPECT_DOUBLE_EQ(cue.region_x_percent, 10.0);
+  EXPECT_FALSE(cue.runs.front().has_foreground_color);
+}
+
+TEST(TtmlParserTest, AcceptsAnyPrefixForTheTtmlNamespaces) {
+  for (const std::string_view uri :
+       {std::string_view("http://www.w3.org/ns/ttml"),
+        std::string_view("http://www.w3.org/2006/10/ttaf1"),
+        std::string_view("urn:example:dialect")}) {
+    SCOPED_TRACE(uri);
+    const std::string input =
+        "<a:tt xmlns:a='" + std::string(uri) +
+        "' xmlns:s='http://www.w3.org/ns/ttml#styling'><a:body><a:div>"
+        "<a:p dur='1s' s:color='red'>x<a:br/>y</a:p></a:div></a:body></a:tt>";
+    const auto parsed = ParseTtml(input);
+    ASSERT_TRUE(parsed.ok()) << parsed.status();
+    ASSERT_EQ(parsed->text_cues.size(), 1U);
+    EXPECT_EQ(Text(parsed->text_cues.front()), "x\ny");
+    EXPECT_EQ(parsed->text_cues.front().runs.front().foreground_argb,
+              0xFFFF0000U);
+  }
+}
+
+TEST(TtmlParserTest, ScopesNamespaceDeclarationsToTheirElement) {
+  const auto parsed = ParseTtml(
+      "<tt xmlns='http://www.w3.org/ns/ttml' xmlns:x='urn:foreign'><body>"
+      "<div xmlns:x='http://www.w3.org/ns/ttml'><x:p dur='1s'>inner</x:p>"
+      "</div><div xmlns:x='urn:foreign'/><x:div><p dur='1s'>no</p></x:div>"
+      "</body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 1U);
+  EXPECT_EQ(Text(parsed->text_cues.front()), "inner");
+}
+
+TEST(TtmlParserTest, StillRejectsRepeatedAttributesInForeignNamespaces) {
+  EXPECT_FALSE(
+      ParseTtml(Namespaced("", "<div><p dur='1s' f:a='1' f:a='2'>x</p></div>"))
+          .ok());
+}
+
+TEST(TtmlParserTest, AppliesInitialValuesBeneathSpecifiedStyles) {
+  const auto parsed = ParseTtml(Namespaced(
+      "<styling><initial tts:color='red' tts:fontStyle='italic'/>"
+      "<initial tts:color='lime' tts:backgroundColor='blue'/>"
+      "<initial tts:textAlign='center' tts:color='nonsense'/>"
+      "<style xml:id='plain' tts:color='white' tts:fontStyle='normal'/>"
+      "</styling><layout><region xml:id='r'/></layout>",
+      "<div region='r'><p dur='1s'>initial</p>"
+      "<p dur='1s' style='plain' tts:backgroundColor='black'>own</p></div>"));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 2U);
+  const player::TextCue& initial = parsed->text_cues[0];
+  EXPECT_EQ(initial.alignment, "center");
+  EXPECT_TRUE(initial.runs.front().italic);
+  EXPECT_EQ(initial.runs.front().foreground_argb, 0xFF00FF00U);
+  EXPECT_EQ(initial.runs.front().background_argb, 0xFF0000FFU);
+  EXPECT_EQ(initial.region_background_argb, 0xFF0000FFU);
+  const auto& own = parsed->text_cues[1].runs.front();
+  EXPECT_FALSE(own.italic);
+  EXPECT_EQ(own.foreground_argb, 0xFFFFFFFFU);
+  EXPECT_EQ(own.background_argb, 0xFF000000U);
+}
+
+TEST(TtmlParserTest, AppliesInitialValuesWithoutADeclaredRegion) {
+  const auto parsed = ParseTtml(
+      Namespaced("<styling><initial tts:color='red' tts:backgroundColor='blue' "
+                 "tts:origin='10% 20%' tts:extent='50% 30%'/></styling>",
+                 "<div><p dur='1s'>x</p></div>"));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 1U);
+  const player::TextCue& cue = parsed->text_cues.front();
+  EXPECT_EQ(cue.runs.front().foreground_argb, 0xFFFF0000U);
+  EXPECT_DOUBLE_EQ(cue.position, 10.0);
+  EXPECT_DOUBLE_EQ(cue.line, 20.0);
+  EXPECT_DOUBLE_EQ(cue.size, 50.0);
+  EXPECT_TRUE(cue.has_region_box);
+  EXPECT_DOUBLE_EQ(cue.region_height_percent, 30.0);
+}
+
+TEST(TtmlParserTest, AppliesAnInitialDisplayOfNoneUntilOverridden) {
+  const auto parsed = ParseTtml(
+      "<tt><head><styling><initial display='none'/></styling><layout>"
+      "<region id='r' display='auto'/></layout></head>"
+      "<body display='auto'><div region='r' display='auto'>"
+      "<p dur='1s'>no</p><p dur='1s' display='auto'>"
+      "<span display='auto'>yes</span><span>no</span></p></div></body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 1U);
+  EXPECT_EQ(Text(parsed->text_cues.front()), "yes");
+}
+
+TEST(TtmlParserTest, ScalesContentFontSizesFromTheRegionOrInitialSize) {
+  const auto parsed = ParseTtml(Namespaced(
+      "<styling><initial tts:fontSize='20rh'/></styling><layout>"
+      "<region xml:id='a'/><region xml:id='b' tts:fontSize='10rh'/></layout>",
+      "<div><p region='a' dur='1s' tts:fontSize='50%'>a</p>"
+      "<p region='b' dur='1s' tts:fontSize='50%'>b</p>"
+      "<p dur='1s' tts:fontSize='50%'>c</p></div>"));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 3U);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[0].runs.front().font_size, 10.0);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[1].runs.front().font_size, 5.0);
+  EXPECT_DOUBLE_EQ(parsed->text_cues[2].runs.front().font_size, 10.0);
+}
+
+struct Box {
+  double x;
+  double y;
+  double width;
+  double height;
+};
+
+void ExpectBox(std::string_view initial, std::string_view region,
+               std::string_view root_attributes, const Box& expected) {
+  SCOPED_TRACE(std::string(initial) + " | " + std::string(region));
+  const auto parsed = ParseTtml(
+      Namespaced("<styling><initial " + std::string(initial) +
+                     "/></styling><layout><region xml:id='r' " +
+                     std::string(region) + "/></layout>",
+                 "<div region='r'><p dur='1s'>x</p></div>", root_attributes));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 1U);
+  const player::TextCue& cue = parsed->text_cues.front();
+  ASSERT_TRUE(cue.has_region_box);
+  EXPECT_NEAR(cue.region_x_percent, expected.x, 1e-9);
+  EXPECT_NEAR(cue.region_y_percent, expected.y, 1e-9);
+  EXPECT_NEAR(cue.region_width_percent, expected.width, 1e-9);
+  EXPECT_NEAR(cue.region_height_percent, expected.height, 1e-9);
+}
+
+TEST(TtmlParserTest, ResolvesRootRelativeRegionLengths) {
+  ExpectBox("", "tts:origin='10rw 20rh' tts:extent='50rw 30rh'", "",
+            {.x = 10.0, .y = 20.0, .width = 50.0, .height = 30.0});
+  ExpectBox("", "tts:origin='10rh 20rw' tts:extent='50rh 30rw'",
+            "tts:extent='640px 480px'",
+            {.x = 7.5, .y = 80.0 / 3.0, .width = 37.5, .height = 40.0});
+  ExpectBox("", "tts:origin='10rh 20rw' tts:extent='50rh 30rw'", "",
+            {.x = 0.0, .y = 0.0, .width = 100.0, .height = 100.0});
+  for (const std::string_view malformed :
+       {std::string_view("tts:extent='50rx 30rh'"),
+        std::string_view("tts:extent='rw rh'"),
+        std::string_view("tts:extent='-5rw 30rh'"),
+        std::string_view("tts:origin='10 rw 20rh'")}) {
+    ExpectBox("", malformed, "",
+              {.x = 0.0, .y = 0.0, .width = 100.0, .height = 100.0});
+  }
+}
+
+TEST(TtmlParserTest, ResolvesPositionAgainstTheRegionExtent) {
+  const std::string extent = "tts:extent='60% 20%' ";
+  struct Case {
+    std::string_view position;
+    double x;
+    double y;
+  };
+  constexpr std::array kCases{
+      Case{.position = "center", .x = 20.0, .y = 40.0},
+      Case{.position = "left", .x = 0.0, .y = 40.0},
+      Case{.position = "right", .x = 40.0, .y = 40.0},
+      Case{.position = "top", .x = 20.0, .y = 0.0},
+      Case{.position = "bottom", .x = 20.0, .y = 80.0},
+      Case{.position = "25%", .x = 10.0, .y = 40.0},
+      Case{.position = "25% 75%", .x = 10.0, .y = 60.0},
+      Case{.position = "bottom left", .x = 0.0, .y = 80.0},
+      Case{.position = "left bottom", .x = 0.0, .y = 80.0},
+      Case{.position = "center 25%", .x = 20.0, .y = 20.0},
+      Case{.position = "25% center", .x = 10.0, .y = 40.0},
+      Case{.position = "bottom 10% center", .x = 20.0, .y = 72.0},
+      Case{.position = "center bottom 10%", .x = 20.0, .y = 72.0},
+      Case{.position = "right 10% top", .x = 36.0, .y = 0.0},
+      Case{.position = "top right 10%", .x = 36.0, .y = 0.0},
+      Case{.position = "right 10rw bottom 5rh", .x = 30.0, .y = 75.0},
+      Case{.position = "bottom 5rh left 10rw", .x = 10.0, .y = 75.0},
+  };
+  for (const Case& item : kCases) {
+    ExpectBox("", extent + "tts:position='" + std::string(item.position) + "'",
+              "", {.x = item.x, .y = item.y, .width = 60.0, .height = 20.0});
+  }
+  ExpectBox("", extent + "tts:position='-10% 120%'", "",
+            {.x = 0.0, .y = 96.0, .width = 60.0, .height = 4.0});
+  ExpectBox("", extent + "tts:position='left 64px top 48px'",
+            "tts:extent='640px 480px'",
+            {.x = 10.0, .y = 10.0, .width = 60.0, .height = 20.0});
+}
+
+TEST(TtmlParserTest, IgnoresMalformedPositions) {
+  for (const std::string_view position :
+       {std::string_view(""), std::string_view("10"),
+        std::string_view("middle"), std::string_view("left right"),
+        std::string_view("top 25%"), std::string_view("center 10% top"),
+        std::string_view("25% left top"), std::string_view("left 1% right 1%"),
+        std::string_view("center center center"),
+        std::string_view("left 1% top 1% top"),
+        std::string_view("48px 48px")}) {
+    ExpectBox(
+        "", "tts:extent='60% 20%' tts:position='" + std::string(position) + "'",
+        "", {.x = 0.0, .y = 0.0, .width = 60.0, .height = 20.0});
+  }
+}
+
+TEST(TtmlParserTest, ChoosesBetweenPositionAndOrigin) {
+  const std::string extent = "tts:extent='60% 20%' ";
+  ExpectBox("", extent + "tts:origin='1% 2%' tts:position='right bottom'", "",
+            {.x = 40.0, .y = 80.0, .width = 60.0, .height = 20.0});
+  ExpectBox("tts:position='right bottom'", extent + "tts:origin='1% 2%'", "",
+            {.x = 1.0, .y = 2.0, .width = 60.0, .height = 20.0});
+  ExpectBox("tts:origin='1% 2%'", extent + "tts:position='right bottom'", "",
+            {.x = 40.0, .y = 80.0, .width = 60.0, .height = 20.0});
+  ExpectBox("tts:position='right bottom'", extent, "",
+            {.x = 40.0, .y = 80.0, .width = 60.0, .height = 20.0});
+  ExpectBox("tts:origin='1% 2%' tts:extent='60% 20%'", "", "",
+            {.x = 1.0, .y = 2.0, .width = 60.0, .height = 20.0});
+}
+
+TEST(TtmlParserTest, ResolvesRootRelativeTextLengths) {
+  const auto parsed = ParseTtml(
+      Namespaced("<layout><region xml:id='r' tts:extent='80rw 40rh' "
+                 "tts:padding='1rh 2rw 3rh 4rw' tts:fontSize='10rh'/></layout>",
+                 "<div region='r'><p dur='1s' tts:lineHeight='12rh'>a"
+                 "<span tts:fontSize='10rw'>b</span></p></div>",
+                 "tts:extent='640px 480px'"));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 1U);
+  const player::TextCue& cue = parsed->text_cues.front();
+  EXPECT_DOUBLE_EQ(cue.position, 4.0);
+  EXPECT_DOUBLE_EQ(cue.line, 1.0);
+  EXPECT_DOUBLE_EQ(cue.size, 74.0);
+  EXPECT_DOUBLE_EQ(cue.line_height, 12.0);
+  ASSERT_EQ(cue.runs.size(), 2U);
+  EXPECT_DOUBLE_EQ(cue.runs[0].font_size, 10.0);
+  EXPECT_NEAR(cue.runs[1].font_size, 40.0 / 3.0, 1e-9);
+}
+
+TEST(TtmlParserTest, IgnoresCrossAxisFontSizesWithoutAPixelExtent) {
+  const auto parsed = ParseTtml(
+      Namespaced("", "<div><p dur='1s' tts:fontSize='10rw'>x</p></div>"));
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 1U);
+  EXPECT_DOUBLE_EQ(parsed->text_cues.front().runs.front().font_size, 0.0);
+}
 }
 }

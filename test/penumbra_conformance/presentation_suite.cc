@@ -148,10 +148,32 @@ TEST_P(PresentationConformance, VideoWithoutDataDoesNotStarveWhileAudioPlays) {
                    fixture.audio_samples.size()));
   ASSERT_TRUE(EndInput(AudioId(fixture)));
   const uint32_t audio_track = AudioId(fixture);
-  ASSERT_TRUE(Elapse(fixture, kLimit,
-                     [audio_track](const std::vector<PlayerEvent>& events) {
-                       return TrackEnded(events, audio_track);
-                     }));
+  const bool may_starve = Has(Capability::kWaitsForEveryStream);
+  ASSERT_TRUE(Elapse(
+      fixture, kLimit,
+      [this, audio_track, may_starve](const std::vector<PlayerEvent>& events) {
+        const auto states = WholePlayer(events, Ticket());
+        return TrackEnded(events, audio_track) ||
+               (may_starve && !states.empty() &&
+                states.back() == PlayerState::kStarved);
+      }));
+  if (may_starve && !TrackEnded(Receiver().Events(), audio_track)) {
+    const size_t seen = WholePlayer(Receiver().Events(), Ticket()).size();
+    ASSERT_TRUE(EndInput(VideoId(fixture)));
+    ASSERT_TRUE(
+        Elapse(fixture, kLimit, [this](const std::vector<PlayerEvent>& events) {
+          return HasState(WholePlayer(events, Ticket()),
+                          PlayerState::kEndOfStream);
+        }));
+    EXPECT_TRUE(TrackEnded(Receiver().Events(), audio_track));
+    const auto states = WholePlayer(Receiver().Events(), Ticket());
+    EXPECT_TRUE(IndexOf(states, PlayerState::kReady, seen).has_value())
+        << "no kReady after starvation";
+    for (const PlayerEvent& event : Receiver().Events()) {
+      EXPECT_FALSE(std::holds_alternative<PortError>(event.detail));
+    }
+    return;
+  }
   bool audio_ended = false;
   for (const PlayerEvent& event : Receiver().Events()) {
     const auto* state = std::get_if<StateChanged>(&event.detail);
