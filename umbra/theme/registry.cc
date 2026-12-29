@@ -13,10 +13,13 @@
 #include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
 #include "json_access.h"
+#include "penumbra/interface/crypto_provider.h"
 #include "umbra/base/json.h"
 #include "umbra/theme/bundle.h"
 #include "umbra/theme/colour.h"
+#include "umbra/theme/contract.h"
 #include "umbra/theme/feed.h"
+#include "umbra/theme/font_sanitiser.h"
 #include "umbra/theme/library.h"
 #include "umbra/theme/projection.h"
 #include "umbra/theme/resolver.h"
@@ -41,6 +44,16 @@ std::string Text(const base::JsonValue::Object& object, std::string_view name) {
   return text == nullptr ? std::string() : *text;
 }
 
+}
+
+ThemeRegistry::ThemeRegistry(ThemeLibrary embedded, Contract contract,
+                             penumbra::CryptoProvider* crypto)
+    : embedded_(std::move(embedded)),
+      contract_(std::move(contract)),
+      crypto_(crypto) {
+#ifdef LUX_THEME_FONTS
+  sanitiser_ = CreateOpenTypeSanitiser();
+#endif
 }
 
 bool ThemeRegistry::Register(const RegistrationRequest& request,
@@ -85,6 +98,7 @@ bool ThemeRegistry::Register(const RegistrationRequest& request,
   if (!MayReplace(next, request, diagnostics)) {
     return false;
   }
+  next.fonts = next.resolver->LoadFonts(sanitiser_.get(), diagnostics);
   const auto held = std::ranges::find(entries_, next.id, &Entry::id);
   if (held == entries_.end()) {
     entries_.push_back(std::move(next));
@@ -187,7 +201,7 @@ std::unique_ptr<ThemeFeed> ThemeRegistry::Open(
     selection.options.assign(options.begin(), options.end());
     selection.palette = palette;
     return MakeThemeFeed(std::make_unique<ThemeResolver>(*entry->resolver),
-                         std::move(selection), diagnostics);
+                         std::move(selection), diagnostics, entry->fonts);
   }
   if (!IsEmbedded(wanted)) {
     Refuse(diagnostics, "theme.registry.unknown", "/id",

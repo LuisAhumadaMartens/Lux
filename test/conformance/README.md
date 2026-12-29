@@ -192,7 +192,7 @@ committed. CI installs the Ubuntu `ffmpeg` package for this.
 | [`tone.sh`](generators/tone.sh) | `tone-1khz-2khz-aac-m4a` | 10 s of 48 kHz stereo at -20 dBFS, 1 kHz on the left and 2 kHz on the right, in AAC-LC. |
 | [`av_sync.sh`](generators/av_sync.sh) | `av-sync-flash-beep-h264-aac-mp4` | The frame counter with a full white frame on every 30th frame, and a one-frame (1600-sample) 1 kHz beep that starts at the same instant, for 10 s. |
 | [`clearkey.sh`](generators/clearkey.sh) | `clearkey-cenc-h264-aac-mp4` | 4 s of 320x180 H.264 Constrained Baseline at 30 fps and mono AAC-LC, encrypted with the `cenc` scheme and the key in the manifest. FFmpeg can only write `cenc` (AES-128-CTR) with one key, so `cbcs`, multiple keys and key rotation need another packager. |
-| [`hls_fixtures.sh`](generators/hls_fixtures.sh) | `hls-aes128-generated`, `hls-discontinuity-generated`, `hls-timestamp-rebase-generated`, `hls-packed-audio-generated`, `hls-gap-generated`, `hls-byte-range-generated`, `hls-live-simulator-generated` | Short H.264/AAC HLS playlists with AES-128 encryption, discontinuities, a discontinuity between two encodes whose timestamps are an hour apart, packed AAC audio, a gap marker, single-file byte ranges and a bounded sliding-window simulator state. The playlist, key and media segments are generated into the local cache and are never committed. |
+| [`hls_fixtures.sh`](generators/hls_fixtures.sh) | `hls-aes128-generated`, `hls-aes128-frame-comparison-generated`, `hls-discontinuity-generated`, `hls-timestamp-rebase-generated`, `hls-packed-audio-generated`, `hls-gap-generated`, `hls-byte-range-generated`, `hls-live-simulator-generated` | Short H.264/AAC HLS playlists with AES-128 encryption, clear and encrypted pairs of one encode (see [Encrypted HLS frame comparison](#encrypted-hls-frame-comparison)), discontinuities, a discontinuity between two encodes whose timestamps are an hour apart, packed AAC audio, a gap marker, single-file byte ranges and a bounded sliding-window simulator state. The playlist, key and media segments are generated into the local cache and are never committed. |
 | [`stamped.sh`](generators/stamped.sh) | the `stamped-*` entries | Clips whose pictures carry a machine-readable frame stamp. See [Stamped clips](#stamped-clips). |
 
 `testsrc` draws its counter with built-in segments, so no font is involved.
@@ -463,6 +463,60 @@ and per-request transfer log under `evidence-runs/dash.dashif-testvector-segment
 ```sh
 LUX_RUN_REMOTE_DASH_PLAYBACK=1 ctest --preset debug -R '[.]automatic_switch$' --output-on-failure
 ```
+
+## Encrypted HLS frame comparison
+
+`conformance.desktop_playback.hls-aes128-frame-comparison` plays one clear HLS playlist and three AES-128 encrypted
+copies of it with `lux-cli --headless`, and requires every run to end normally with the same decoded video frames.
+[`hls_frame_comparison.py`](hls_frame_comparison.py) is the driver and
+[`test_hls_frame_comparison.py`](test_hls_frame_comparison.py) tests it with a fake player.
+
+The `hls-aes128-frame-comparison-generated` entry is one 4 s encode of 96 frames in four transport stream
+segments. OpenSSL encrypts the same clear segments for each playlist:
+
+| Playlist | Key declarations |
+|----------|------------------|
+| `-explicit-iv` | One key with an `IV` attribute |
+| `-sequence-iv` | One key without an `IV`, so each IV is the media sequence number of its segment |
+| `-key-rotation` | A key with an `IV` attribute for two segments, then a second key without one |
+
+The player writes the frames with `--capture-video-digests <file>`, an option that exists only in builds with tests.
+The desktop port passes every frame that a video decoder emits to the capture before the frame reaches the output
+queue, so a frame that playback later drops as late is still recorded and the result does not depend on the load of
+the machine. Each line of the file is the presentation time in microseconds, the picture size and the SHA-256 of
+the visible rows of each plane in order, without row padding. The driver turns off the skip to the next key frame
+and the decoder fallback on late drops, which would otherwise leave frames undecoded on a slow runner. An
+encrypted run passes when its lines equal those of the clear run, all 96 of them, and the player fetched every
+segment and key of the playlist.
+
+CBC decryption with a wrong IV damages only the first 16 bytes of a segment. FFmpeg starts each segment with a
+service description packet that no player needs, so a plain comparison would pass with any IV. The generator
+therefore removes that packet and, in every segment after the first, moves the first video packet ahead of the
+program tables. The first block of the first segment is then the program association table and the first block
+of each later segment starts a key frame. The media sequence numbers run from 254 to 257, so that the derived IVs
+of neighbouring segments differ in two bytes at 256.
+
+Four control playlists declare the wrong IV or key for the same encrypted segments. The test fails unless each of
+them ends with an error or with different frames, which shows on every run that the comparison can fail:
+
+| Control | Fault it stands for |
+|---------|---------------------|
+| `-ignored-explicit-iv` | The `IV` attribute is ignored and the sequence number is used |
+| `-reused-sequence-iv` | The IV of the first segment is used for every segment |
+| `-kept-explicit-iv` | The `IV` of the first key is kept after the key rotates |
+| `-ignored-key-rotation` | The second key declaration is ignored |
+
+One difference stays invisible: a wrong IV that differs from the right one only in the low four bits of its last
+byte, in a segment after the first. That byte is the stream identifier of the first video packet, which the
+demuxer does not read. A derivation that is wrong for every segment still fails at the first one.
+
+```sh
+cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON
+cmake --build --preset debug --target lux-cli
+ctest --preset debug -R '^conformance\.desktop_playback\.hls-aes128-frame-comparison$'
+```
+
+The scheduled playback jobs on Linux and macOS run the test with the evidence tests and require its result.
 
 ## CTest labels
 

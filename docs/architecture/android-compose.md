@@ -57,6 +57,20 @@ When the controls leave the composition, the engine uses the host's motion prefe
 During loading and buffering, TalkBack receives the same indeterminate progress indicator and live region
 messages whether the spinner turns or stays still.
 
+## Picture shape
+
+`MediaCodec` stretches the picture over the whole surface, so the surface has to have the shape of the picture.
+`LuxUi.modes` carries the shape the player reports as `pictureAspectRatio`, with `videoFit` beside it
+([ADR-0090](../adr/0090-publish-the-shape-of-the-picture-for-renderers-that-do-not-draw-it.md)).
+`LuxPlayerView` does not place its surface by them yet (#2284): the surface fills the view. Until it does, an
+application gives the view the shape itself:
+
+```kotlin
+val modes by ui.modes.collectAsState()
+val shape = modes.pictureAspectRatio?.let { it.width.toFloat() / it.height } ?: 16f / 9f
+LuxPlayerView(ui, Modifier.aspectRatio(shape), onSurface = { surface -> attach(surface) })
+```
+
 ## Caption placement
 
 Pass a `captions` composable to `LuxPlayerView` to draw between the video and the controls. It receives the view’s

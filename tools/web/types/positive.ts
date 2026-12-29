@@ -265,6 +265,8 @@ ui.addEventListener("frame", (event) => {
     void fillMode;
     const fillColor: string | undefined = modes.video_fill_color;
     void fillColor;
+    const pictureRatio: LuxUiAspectRatio | null | undefined = modes.picture_aspect_ratio;
+    void pictureRatio;
     const warning: LuxUiWarning | null | undefined = modes.warning;
     const severity: "recoverable" | "degraded" | "fatal" | undefined = warning?.severity;
     void severity;
