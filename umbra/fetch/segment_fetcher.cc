@@ -880,6 +880,7 @@ class SegmentFetcher::Impl : public std::enable_shared_from_this<Impl> {
   bool QueueSuccessorInit(Stream& stream);
   std::vector<Candidate> CollectCandidates() const;
   void DispatchAll();
+  void DispatchItem(StreamKind kind, Item& item, RequestClass request_class);
   absl::Status StartItem(StreamKind kind, Item& item,
                          RequestClass request_class);
   const manifest::KeyReference* KeyReferenceFor(StreamKind kind,
@@ -2218,20 +2219,26 @@ void SegmentFetcher::Impl::DispatchAll() {
         !CanStart(candidate.request_class, HostOf(item.url))) {
       continue;
     }
-    if (!media_loading_ && item.combined_init_range.has_value()) {
-      item.range = item.location.byte_range;
-      item.combined_init_range.reset();
-      item.cache_key.clear();
-    }
-    const absl::Status started = StartItem(kind, item, candidate.request_class);
-    if (!started.ok()) {
-      if (item.prefetch) {
-        item.state = ItemState::kDone;
-        dirty_ = true;
-      } else {
-        Fail(kind, started);
-      }
-    }
+    DispatchItem(kind, item, candidate.request_class);
+  }
+}
+
+void SegmentFetcher::Impl::DispatchItem(StreamKind kind, Item& item,
+                                        RequestClass request_class) {
+  if (!media_loading_ && item.combined_init_range.has_value()) {
+    item.range = item.location.byte_range;
+    item.combined_init_range.reset();
+    item.cache_key.clear();
+  }
+  const absl::Status started = StartItem(kind, item, request_class);
+  if (started.ok()) {
+    return;
+  }
+  if (item.prefetch) {
+    item.state = ItemState::kDone;
+    dirty_ = true;
+  } else {
+    Fail(kind, started);
   }
 }
 
