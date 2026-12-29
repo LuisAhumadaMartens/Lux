@@ -133,8 +133,8 @@ export function createMediaOutputs(module, api = globalThis) {
     open(core, epoch, timestampOffset) {
       controller(core).open({ epoch, buffers: buffers.get(core), timestampOffset });
     },
-    append: (core, operation, trackId, bytes) =>
-      controller(core).append(operation, trackId, bytes),
+    append: (core, operation, trackId, bytes, geometry) =>
+      controller(core).append(operation, trackId, bytes, geometry),
     remove: (core, operation, trackId, start, end) =>
       controller(core).remove(operation, trackId, start, end),
     changeType: (core, trackId, mimeType) =>
