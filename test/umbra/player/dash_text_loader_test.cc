@@ -221,6 +221,7 @@ TEST_F(DashTextLoaderTest, KeepsPublishedSegmentsPendingWhileLoadingIsHeld) {
   Vtt(0, "one");
   SetMode(TextTrackMode::kShowing);
   ASSERT_TRUE(runner_->PostTask([this] { loader_->SetMediaLoading(false); }));
+  environment_.RunUntilIdle();
   Publish(LiveMpd(0, 1));
   EXPECT_TRUE(requests_.empty());
 

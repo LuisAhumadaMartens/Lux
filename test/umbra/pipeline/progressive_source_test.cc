@@ -450,7 +450,7 @@ TEST_F(ProgressiveSourceTest, DemuxesNothingFurtherWhileMediaLoadingIsOff) {
     environment_.RunUntilIdle();
   }
   ASSERT_TRUE(sink->description.has_value());
-  ASSERT_EQ(source_data_->InflightCount(), 0U);
+  ASSERT_GT(source_data_->InflightCount(), 0U);
   const size_t reads = source_data_->Log().size();
   const size_t samples = sink->samples;
   const uint32_t id = sink->description->streams.front().info.track_id;
@@ -459,6 +459,7 @@ TEST_F(ProgressiveSourceTest, DemuxesNothingFurtherWhileMediaLoadingIsOff) {
     raw->SetMediaLoading(false);
     raw->RequestSamples(1, id, 1000);
   }));
+  source_data_->DeliverNextUpTo(4096);
   Run();
   EXPECT_EQ(source_data_->Log().size(), reads);
   EXPECT_EQ(sink->samples, samples);
