@@ -1,9 +1,12 @@
+#include <functional>
 #include <iostream>
 #include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
 
+#include "absl/time/clock.h"
+#include "absl/time/time.h"
 #include "lux/cli/args.h"
 #include "pcm_capture.h"
 #include "penumbra/desktop/desktop_port.h"
@@ -34,7 +37,8 @@ class CapturePlayerCreator final : public PlayerCreator {
         !video_digests_.Open(options.video_digest_capture_path)) {
       return nullptr;
     }
-    if (!pcm_.IsOpen() && !video_digests_.IsOpen()) {
+    if (!pcm_.IsOpen() && !video_digests_.IsOpen() &&
+        !options.wall_clock_offset_ms) {
       return umbra::player::Player::Create(std::move(player_options));
     }
     penumbra::desktop::DesktopPortOptions desktop;
@@ -50,8 +54,15 @@ class CapturePlayerCreator final : public PlayerCreator {
       std::cerr << port.status() << '\n';
       return nullptr;
     }
+    std::function<absl::Time()> wall_clock;
+    if (options.wall_clock_offset_ms) {
+      wall_clock = [offset =
+                        absl::Milliseconds(*options.wall_clock_offset_ms)] {
+        return absl::Now() + offset;
+      };
+    }
     return umbra::player::internal::PlayerAccess::CreateWithPort(
-        std::move(player_options), *std::move(port));
+        std::move(player_options), *std::move(port), std::move(wall_clock));
   }
 
   [[nodiscard]] bool Finish() override {
