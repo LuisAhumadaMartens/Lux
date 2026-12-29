@@ -35,6 +35,7 @@ await page.goto(`http://127.0.0.1:${server.address().port}/`);
 const steps = [
   ...["av1", "vp9", "h264", "opus"].map((name) => `support:${name}`),
   ...["av1", "vp9", "h264", "opus"].map((name) => `mse:${name}`),
+  ...["av1", "vp9", "h264"].map((name) => `paired:${name}`),
   "native:progressive_av1", "native:h264",
 ];
 for (const step of steps) {

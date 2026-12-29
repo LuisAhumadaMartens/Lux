@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset="utf-8"><title>probe</title></head><body>
 <script>
-const codecs = { av1: "av01.0.00M.08", vp9: "vp09.00.10.08", h264: "avc1.64000b", opus: "opus" };
+const codecs = { av1: "av01.0.00M.08", vp9: "vp09.00.10.08", h264: "avc1.64000b", opus: "Opus" };
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 async function support(name) {
   const codec = codecs[name];
@@ -24,7 +24,7 @@ async function support(name) {
   return out;
 }
 function state(video) {
-  return { time: video.currentTime, ready: video.readyState, ended: video.ended,
+  return { buffered: Array.from({ length: video.buffered.length }, (_, i) => [video.buffered.start(i), video.buffered.end(i)]), time: video.currentTime, ready: video.readyState, ended: video.ended,
     frames: video.getVideoPlaybackQuality().totalVideoFrames, error: video.error?.message ?? null };
 }
 async function play(video) {
@@ -50,6 +50,20 @@ async function mse(name) {
   }, { once: true });
   return play(video);
 }
+async function paired(name) {
+  const source = new MediaSource();
+  const video = document.createElement("video");
+  video.src = URL.createObjectURL(source);
+  const clips = await Promise.all([name, "opus"].map(async (clip) => [clip, await (await fetch(`/${clip}.mp4`)).arrayBuffer()]));
+  if (source.readyState !== "open") await new Promise((done) => source.addEventListener("sourceopen", done, { once: true }));
+  const buffers = clips.map(([clip]) => source.addSourceBuffer(`${clip === "opus" ? "audio" : "video"}/mp4; codecs="${codecs[clip]}"`));
+  await Promise.all(buffers.map((buffer, index) => new Promise((done) => {
+    buffer.addEventListener("updateend", done, { once: true });
+    buffer.appendBuffer(clips[index][1]);
+  })));
+  source.endOfStream();
+  return play(video);
+}
 async function native(url) {
   const video = document.createElement("video");
   video.src = url;
@@ -60,6 +74,7 @@ globalThis.run = async (step) => {
   try {
     if (kind === "support") return await support(name);
     if (kind === "mse") return await mse(name);
+    if (kind === "paired") return await paired(name);
     return await native(`/${name}.mp4`);
   } catch (error) {
     return { thrown: String(error) };
