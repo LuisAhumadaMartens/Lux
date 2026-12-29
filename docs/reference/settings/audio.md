@@ -101,7 +101,7 @@ Latency category that the audio output asks the platform for. On the web it is t
 
 ## `audio.output.queue_ms`
 
-Length of the queue of decoded audio that the output keeps ahead of the device. On the web it sizes the queue of the `AudioWorklet` on the WebCodecs path: the worklet fills the queue to this length and asks for more while half of it and one device buffer are still queued. A page that shares memory with the worklet (cross-origin isolated, on the threaded engine) needs no reply message for a refill and holds half of the value. The queue never holds less than two device buffers, whose size the latency hint decides. A longer queue rides out a busier main thread; a shorter one makes volume and rate changes audible sooner. The default is 200.
+Length of the queue of decoded audio that the output keeps ahead of the device. On the web it sizes the queue of the `AudioWorklet` on the WebCodecs path: the worklet fills the queue to this length and asks for more while half of it and one device buffer are still queued. The queue never holds less than two device buffers, whose size the latency hint decides. A longer queue rides out a busier main thread; a shorter one makes volume and rate changes audible sooner. The default is 200.
 
 | Field | Value |
 |-------|-------|

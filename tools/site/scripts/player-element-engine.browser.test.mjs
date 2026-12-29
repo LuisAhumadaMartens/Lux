@@ -2910,7 +2910,7 @@ for (const { codec, source, mode } of audioWasmModes.flatMap((mode) => audioFixt
       assert.equal(queue.transports[0].shared, mode.threaded, summary);
       assert.equal(queue.transports[0].pcmMessages === 0, mode.threaded, summary);
       assert.deepEqual(queue.latencyHints, ["playback"], summary);
-      assert.deepEqual(queue.queueTargetsMs, [mode.threaded ? 100 : 200], summary);
+      assert.deepEqual(queue.queueTargetsMs, [200], summary);
       assert.deepEqual([state.error, state.errors], [null, []]);
       assert.deepEqual(failures, []);
     } finally {
@@ -2935,7 +2935,7 @@ for (const mode of audioWasmModes) {
       const summary = JSON.stringify(queue);
       t.diagnostic(summary);
       assert.deepEqual(queue.latencyHints, ["interactive"], summary);
-      assert.deepEqual(queue.queueTargetsMs, [mode.threaded ? 200 : 400], summary);
+      assert.deepEqual(queue.queueTargetsMs, [400], summary);
       assert.ok(queue.demands >= 2, summary);
       assert.equal(queue.underrunFrames, 0, summary);
       assert.ok(Math.abs(state.time - state.duration) < 0.1, JSON.stringify(state));

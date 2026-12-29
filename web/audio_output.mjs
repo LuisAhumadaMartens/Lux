@@ -61,10 +61,6 @@ export class SharedAudioRing {
   }
 }
 
-function audioQueueFrames(sampleRate, queueMs, shared) {
-  return Math.ceil(sampleRate * queueMs / (shared ? 2000 : 1000));
-}
-
 function latency(value) {
   return Number.isFinite(value) && value >= 0 ? value : 0;
 }
@@ -107,7 +103,7 @@ export class AudioOutput {
 
   open(sampleRate, channelCount, epoch, { latencyHint, queueMs }) {
     if (this.#session) return false;
-    const requestedFrames = audioQueueFrames(sampleRate, queueMs, this.#sharedMemory);
+    const requestedFrames = Math.ceil(sampleRate * queueMs / 1000);
     if (!Number.isSafeInteger(requestedFrames) || requestedFrames <= 0) return false;
     let context;
     try {

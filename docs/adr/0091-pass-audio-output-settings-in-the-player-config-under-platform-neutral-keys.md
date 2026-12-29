@@ -10,10 +10,9 @@
 [#149](https://github.com/LuisAhumadaMartens/Lux/issues/149) specified two settings for the Web Audio sink of the
 WebCodecs path, `web.audio.latency_hint` and `web.audio.ring_buffer_ms`. Neither reached the schema. The sink
 created its `AudioContext` with the browser's default hint, `interactive`, and the `AudioWorklet` fixed its queue at
-200 ms, or at 100 ms when it shares memory with the engine
-([#2439](https://github.com/LuisAhumadaMartens/Lux/issues/2439)).
+200 ms ([#2439](https://github.com/LuisAhumadaMartens/Lux/issues/2439)).
 
-Adding them raises three questions that the existing decisions answer only in part:
+Adding them raises four questions that the existing decisions answer only in part:
 
 1. **What the keys are called.** [ADR-0017](0017-settings-schema-and-configuration.md) keeps platform names out of
    keys: `engine.web.task_budget_ms` entered the schema as `engine.threads.yield_budget_ms`.
@@ -21,20 +20,21 @@ Adding them raises three questions that the existing decisions answer only in pa
    ([ADR-0074](0074-let-a-port-ask-umbra-to-pause-and-resume-and-pass-audio-session-settings-in-the-player-config.md)).
    The `AudioContext` takes its latency hint in its constructor only, and the sink is created through
    `ComponentFactory::CreateAudioSink`, which takes no arguments.
-3. **What the queue length means on the two transfer paths.** The message path and the shared-memory path hold
-   different amounts of audio on purpose, and both figures come from measurement
-   ([Web WebCodecs path](../architecture/web-webcodecs-path.md#the-demand-protocol)).
+3. **What the queue length means on the two transfer paths.** The shared-memory ring first held half of what the
+   message path holds, because a refill needs no reply message. A capture on a loaded machine then delivered a
+   demand 82.67 ms late and the ring underran, so both paths now hold the same queue
+   ([#2696](https://github.com/LuisAhumadaMartens/Lux/issues/2696),
+   [Web WebCodecs path](../architecture/web-webcodecs-path.md#the-demand-protocol)).
 4. **What the latency hint does to the queue.** The hint decides how much audio the browser takes from the worklet
    at once. With `interactive`, Chromium 161 on macOS takes 256 frames at 48 kHz; with `playback` it takes 1024, or
    21.3 ms. The worklet then drains in bursts, and a refill mark that is a fixed share of the queue leaves the main
-   thread less time: on the shared ring, which asked at 50 ms, the time to answer fell from 49 ms to 42.7 ms, and a
-   loaded machine underran.
+   thread up to one device buffer less time to answer a demand.
 
 ## Decision drivers
 
 - Keys read the same on every platform and survive a second port adopting them.
 - Umbra's settings stay the single source; the port stays free of settings storage.
-- The defaults keep the measured queue depths of both transfer paths.
+- One key means one length, whichever transfer path the page gets.
 - The contract change is additive and costs the other ports nothing.
 - No second route for values that cannot change during a load.
 - The default hint must not cost the queue its margin against a busy main thread.
@@ -55,11 +55,11 @@ For the transport:
 3. **Arguments to `CreateAudioSink`.** It changes a pure virtual call that every port and the reference player
    implement, for values only one port uses.
 
-For the queue length on the shared-memory path:
+For the queue length on the two paths:
 
-1. **The key is the length of the message-path queue, and the shared ring holds half of it.**
-2. **Both paths hold the value of the key.** The shared path would double its queue from the measured 100 ms at the
-   default without a measurement that asks for it.
+1. **Both paths hold the length of the key.**
+2. **The shared ring holds half of the key.** It restores the split that #2696 measured as too short, and the value
+   of the key would not be the queued duration on an isolated page.
 3. **Two keys.** An integrator would tune a transfer detail that the engine picks by itself.
 
 For the refill mark:
@@ -68,7 +68,7 @@ For the refill mark:
 2. **Half of the queue, as before.** The margin shrinks by up to one device buffer with every hint but
    `interactive`, and a queue shorter than a device buffer underruns on every callback.
 3. **Keep `interactive` as the default.** #149 and #2439 ask for `playback`, which wakes the audio thread a quarter
-   as often.
+   as often on the configuration measured here.
 
 ## Decision
 
@@ -103,10 +103,9 @@ MediaSource path has no `AudioContext`, so it ignores both values.
 
 ### The queue length on the two paths
 
-The worklet fills its queue to the length of the key. On a cross-origin isolated page with the threaded engine, the
-engine writes into a ring the worklet reads directly, so a refill waits for no reply message; that ring holds half
-of the length of the key. At the default the two paths therefore keep the depths that were measured for them,
-200 ms and 100 ms.
+The worklet fills its queue to the length of the key on both paths. Shared memory removes the PCM reply, but the
+demand still crosses the main thread, so the ring of a cross-origin isolated page needs the same room as the
+message queue.
 
 ### The refill mark
 
@@ -116,7 +115,7 @@ device has finished the buffer during which the worklet asked, whatever the hint
 The driver also raises a queue that would hold less than two device buffers to that size, because a shorter queue
 runs dry on every callback. A browser that reports no base latency gets the mark at half of the queue.
 
-With the default hint on Chromium 161 on macOS the message path asks at 121.3 ms and the shared ring at 71.3 ms.
+With the default settings on Chromium 161 on macOS both paths ask at 121.3 ms.
 
 ## Consequences
 
@@ -125,14 +124,12 @@ With the default hint on Chromium 161 on macOS the message path asks at 121.3 ms
 - Good, because the port contract already carries settings this way, and the desktop, Apple, Android and reference
   ports need no code.
 - Good, because a later Android or desktop output can take the same keys by adding its platform to them.
-- Good, because both transfer paths keep their measured defaults.
+- Good, because the value of the key is the queued duration on every page.
 - Good, because the main thread has at least as long to answer a demand with `playback` as it had with
   `interactive`.
+- Bad, because `kApiVersion` changes and every port is rebuilt against it.
 - Bad, because the refill mark now depends on a value the browser reports, so two browsers refill at different
   depths.
-- Bad, because `kApiVersion` changes and every port is rebuilt against it.
-- Bad, because the value of `audio.output.queue_ms` is not the queued duration on the shared-memory path. The
-  reference states the factor.
 - Bad, because a longer queue delays a volume or rate change by its length, since both are applied before the
   queue. The default does not change that delay.
 
@@ -156,10 +153,10 @@ With the default hint on Chromium 161 on macOS the message path asks at 121.3 ms
 
 - Bad, because every component factory changes for one port.
 
-**Half of the key on the shared ring (chosen).**
+**One length on both paths (chosen).**
 
-- Good, because one key scales both paths and neither default moves.
-- Bad, because the factor has to be documented.
+- Good, because the key needs no factor in its description.
+- Bad, because an isolated page queues more audio than a refill without a reply strictly needs.
 
 **A refill mark that counts the device buffer (chosen).**
 
@@ -169,6 +166,7 @@ With the default hint on Chromium 161 on macOS the message path asks at 121.3 ms
 ## References
 
 - [Web Audio API: AudioContextLatencyCategory](https://webaudio.github.io/web-audio-api/#enumdef-audiocontextlatencycategory)
+- [Web Audio API: baseLatency](https://webaudio.github.io/web-audio-api/#dom-audiocontext-baselatency)
 - [ADR-0016](0016-penumbra-port-contract.md), [ADR-0017](0017-settings-schema-and-configuration.md),
   [ADR-0037](0037-wasm-threading-and-cross-origin-isolation.md),
   [ADR-0074](0074-let-a-port-ask-umbra-to-pause-and-resume-and-pass-audio-session-settings-in-the-player-config.md)
