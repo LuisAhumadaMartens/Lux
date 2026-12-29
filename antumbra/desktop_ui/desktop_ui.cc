@@ -384,8 +384,14 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
   if (std::holds_alternative<umbra::ui::ad::Break>(driver_.State().ad)) {
     seek_devices = {};
   }
+  const bool was_using_touch = translator_.UsingTouch();
   std::vector<umbra::ui::Input> inputs = translator_.Translate(
       event, layout_, chrome_visible, fullscreen, seek_devices);
+  if (translator_.UsingTouch() != was_using_touch) {
+    umbra::theme::Contexts contexts = options_.contexts;
+    contexts.density = translator_.UsingTouch() ? "tablet" : "desktop";
+    static_cast<void>(SetTheme(options_.theme, contexts));
+  }
   const bool handled = !inputs.empty();
   for (umbra::ui::Input& input : inputs) {
     driver_.Dispatch(std::move(input));
@@ -460,6 +466,7 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.catalogue = &catalogue_;
   input.now_us = frame_time_us_;
   input.interaction = translator_.GetInteraction();
+  input.touch_input = translator_.UsingTouch();
   input.animator = &animator_;
   input.chrome_alpha = ChromeAlpha();
   input.glass_surfaces = glass_surfaces_ && !Contexts().high_contrast;

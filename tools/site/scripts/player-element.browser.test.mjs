@@ -770,6 +770,114 @@ test("a second finger leaves the first finger in control of a phone seek drag", 
   });
 });
 
+test("touch on a fine-pointer laptop scrubs and commits at the release position", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const { sent, layoutDuringDrag } = await fixture(page, ({ element, ui }) => {
+      const root = element.shadowRoot.querySelector(".root");
+      const seekbar = root.querySelector("[part=seekbar]");
+      const rect = seekbar.getBoundingClientRect();
+      const seek = (kind, fraction, buttons) => seekbar.dispatchEvent(new PointerEvent(kind, {
+        bubbles: true, composed: true, pointerId: 11, pointerType: "touch", isPrimary: true,
+        clientX: rect.left + rect.width * fraction, clientY: rect.top + rect.height / 2, button: 0, buttons,
+      }));
+      seek("pointerdown", 0.25, 1);
+      seek("pointermove", 0.5, 1);
+      root.dispatchEvent(new PointerEvent("click", { bubbles: true, pointerType: "touch", detail: 1 }));
+      const layoutDuringDrag = root.dataset.layout;
+      seek("pointerup", 0.75, 0);
+      return { sent: ui.calls.filter(([kind]) => kind === "dispatch"), layoutDuringDrag };
+    });
+    assert.equal(layoutDuringDrag, "desktop");
+    assert.deepEqual(sent, [
+      ["dispatch", "SCRUB_BEGIN", { value: 0.25 }],
+      ["dispatch", "SCRUB_MOVE", { value: 0.5 }],
+      ["dispatch", "SCRUB_MOVE", { value: 0.75 }],
+      ["dispatch", "SCRUB_END", {}],
+    ]);
+
+    await update(page, { seek_bar: { scrub: null, playhead: { position_us: 75_000_000, anchor_us: 0, rate: 0 } } });
+    const played = await page.locator("lux-player [part=seekbar-played]").evaluate((node) => ({
+      width: node.style.width,
+      animations: node.getAnimations().length,
+      transitionDuration: getComputedStyle(node).transitionDuration,
+    }));
+    assert.deepEqual(played, { width: "75%", animations: 0, transitionDuration: "0s" });
+  });
+});
+
+test("a touch tap on the laptop seek bar emits one immediate seek", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    await fixture(page, ({ element }) => {
+      const seekbar = element.shadowRoot.querySelector("[part=seekbar]");
+      const rect = seekbar.getBoundingClientRect();
+      for (const kind of ["pointerdown", "pointerup", "click"]) {
+        seekbar.dispatchEvent(new PointerEvent(kind, {
+          bubbles: true, composed: true, pointerId: 11, pointerType: "touch", isPrimary: true, detail: 1,
+          clientX: rect.left + rect.width * 0.5, clientY: rect.top + rect.height / 2, button: 0,
+        }));
+      }
+    });
+    assert.deepEqual(await intents(page), [["SEEK_TO_FRACTION", { value: 0.5 }]]);
+  });
+});
+
+test("touch and fine pointers switch laptop chrome and clear stale hover", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const report = await fixture(page, async ({ element, ui }) => {
+      const { LuxUiThemeSection } = await import("/web/lux_ui.mjs");
+      const root = element.shadowRoot.querySelector(".root");
+      const surface = root.querySelector("[part=surface]");
+      const play = root.querySelector('[data-control="play_pause"]');
+      const densities = [];
+      ui.reportContexts = ({ density }) => {
+        densities.push(density);
+        ui.sections.theme_tokens = {
+          tokens: { "target.minimum": { type: "dimension", value: density === "tablet" ? 52 : 44 } },
+        };
+        ui.dispatchEvent(new CustomEvent("frame", { detail: { changed: 1 << LuxUiThemeSection.THEME_TOKENS } }));
+      };
+      const mode = async () => {
+        await new Promise((resolveFrame) => requestAnimationFrame(() => requestAnimationFrame(resolveFrame)));
+        return [root.dataset.layout, play.getBoundingClientRect().height];
+      };
+      const send = (target, kind, pointerType) => {
+        target.dispatchEvent(new PointerEvent(kind, {
+          bubbles: true, composed: true, pointerId: 11, pointerType, isPrimary: true, detail: 1, button: 0,
+        }));
+      };
+      const tap = (target, pointerType) => {
+        send(target, "pointerdown", pointerType);
+        send(target, "pointerup", pointerType);
+        target.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true, detail: 1 }));
+      };
+      send(play, "pointermove", "mouse");
+      const desktop = await mode();
+      tap(surface, "touch");
+      const firstTouch = await mode();
+      send(play, "pointermove", "pen");
+      const pen = await mode();
+      tap(surface, "mouse");
+      tap(play, "touch");
+      const lastTouch = await mode();
+      return { densities, desktop, firstTouch, pen, lastTouch };
+    });
+    assert.deepEqual(report, {
+      densities: ["tablet", "desktop", "tablet"],
+      desktop: ["desktop", 44],
+      firstTouch: ["mobile", 52],
+      pen: ["desktop", 44],
+      lastTouch: ["mobile", 52],
+    });
+    assert.deepEqual(await intents(page), [
+      ["TOGGLE_CONTROLS", {}], ["TOGGLE_PLAY", {}], ["ACTIVATE", { argument: 1 }],
+    ]);
+    assert.deepEqual((await rawIntents(page)).map(([kind]) => kind).filter((kind) => kind !== "POINTER_ACTIVITY"), [
+      "POINTER_ENTERED", "POINTER_LEFT", "TOGGLE_CONTROLS",
+      "POINTER_ENTERED", "TOGGLE_PLAY", "POINTER_LEFT", "ACTIVATE",
+    ]);
+  });
+});
+
 test("a live stream behind the edge shows the distance and a go-to-live badge that activates", async () => {
   const sections = {
     live: true, atLiveEdge: false, position: 95_000_000, duration: 100_000_000,

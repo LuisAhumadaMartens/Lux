@@ -650,7 +650,7 @@ button {
   font: inherit;
   cursor: pointer;
 }
-button:hover {
+:where(.root:not([data-touch-input])) button:hover {
   color: var(--lux-player-button-foreground-hover);
   background: var(--lux-player-button-background-hover);
 }
@@ -884,7 +884,7 @@ input.volume {
   border-radius: var(--lux-radius-small);
   cursor: pointer;
 }
-.menu [role^="menuitem"]:hover, .menu [data-highlighted] {
+:where(.root:not([data-touch-input])) .menu [role^="menuitem"]:hover, .menu [data-highlighted] {
   background: var(--lux-color-control-hover);
 }
 .menu [role^="menuitem"]:focus-visible {
@@ -1031,7 +1031,8 @@ export class LuxPlayerElement extends HTMLElement {
   #playheadFrame = null;
   #pointer = null;
   #surfaceTap = null;
-  #surfacePointer = null;
+  #releasedPointerType = "";
+  #pointerOverChrome = false;
   #swipe = new SwipeGesture();
   #swipedAt = Number.NEGATIVE_INFINITY;
   #lastActivity = Number.NEGATIVE_INFINITY;
@@ -1135,6 +1136,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#unwatchEnvironment();
     this.#themeAnimator?.stop();
     this.#cancelSeek();
+    this.#pinPointer(false);
     this.#presentationController.release();
     this.#syncPlayheadLoop();
     this.#syncCaptions();
@@ -1613,13 +1615,15 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #applyThemeTokens() {
-    const style = this.#themeSheet.cssRules[0].style;
+    const rule = this.#themeSheet.cssRules[0];
+    const style = rule.style;
     style.cssText = "";
     const families = this.#themeFonts.families;
     const themed = !this.hasAttribute("page-tokens");
     this.#root.toggleAttribute("data-lux-fonts", themed && families.size > 0);
     this.#syncInheritedFontWatch();
     if (!themed) {
+      this.#themeSheet.replaceSync(rule.cssText);
       return;
     }
     this.#inheritedFont = families.size > 0 && this.isConnected
@@ -1628,6 +1632,7 @@ export class LuxPlayerElement extends HTMLElement {
     for (const [name, value] of tokenProperties(this.#sections.theme_tokens?.tokens, fontOptions)) {
       style.setProperty(name, value);
     }
+    this.#themeSheet.replaceSync(rule.cssText);
   }
 
   #syncInheritedFontWatch() {
@@ -1805,8 +1810,11 @@ export class LuxPlayerElement extends HTMLElement {
 
   #contexts() {
     const root = this.ownerDocument.documentElement;
+    const density = this.#layout === "mobile" || this.#root?.hasAttribute("data-touch-density")
+      ? (this.#surfaceDeviceClass() === "phone" ? "phone" : "tablet")
+      : null;
     return themeContexts({
-      attribute: (name) => this.getAttribute(name) ?? root.getAttribute(name),
+      attribute: (name) => this.getAttribute(name) ?? root.getAttribute(name) ?? (name === "data-lux-density" ? density : null),
       matches: (query) => globalThis.matchMedia?.(query).matches === true,
       motion: motionContext(this.#setting("ui.motion.reduce")),
     });
@@ -1951,7 +1959,7 @@ export class LuxPlayerElement extends HTMLElement {
     ui.addEventListener("fullscreenmodechange", this.#fullscreenModeListener);
     this.#presentationController.attach();
     this.#observeLayout();
-    this.#root.setAttribute("data-layout", layout);
+    this.#renderLayout();
     this.#createCaptionLayer();
     this.#restoreControls(ui);
     this.#restoreAdBreak(ui);
@@ -2160,7 +2168,7 @@ export class LuxPlayerElement extends HTMLElement {
 
   #disposeUi() {
     this.#surfaceTap = null;
-    this.#surfacePointer = null;
+    this.#releasedPointerType = "";
     const ui = this.#ui;
     if (ui === null) {
       return;
@@ -2209,6 +2217,9 @@ export class LuxPlayerElement extends HTMLElement {
     this.#menuHighlight = -1;
     this.#menuWasOpen = false;
     this.#menuOpener = null;
+    this.#pointerOverChrome = false;
+    this.#root.removeAttribute("data-touch-input");
+    this.#root.removeAttribute("data-touch-density");
     this.#root.removeAttribute("data-layout");
     this.#root.removeAttribute("data-phase");
     this.#root.removeAttribute("data-pip-suspended");
@@ -2333,28 +2344,38 @@ export class LuxPlayerElement extends HTMLElement {
 
     root.addEventListener("pointermove", (event) => this.#onPointerMove(event));
     for (const chrome of [controls, topRegions, centreRegions]) {
-      chrome.addEventListener("pointerenter", (event) => this.#onPointerEnter(event, "POINTER_ENTERED"), chrome !== controls);
-      chrome.addEventListener("pointerleave", (event) => this.#onPointerEnter(event, "POINTER_LEFT"), chrome !== controls);
+      chrome.addEventListener("pointerenter", (event) => this.#onChromePointerBoundary(event, true), chrome !== controls);
+      chrome.addEventListener("pointerleave", (event) => this.#onChromePointerBoundary(event, false), chrome !== controls);
     }
     root.addEventListener("keydown", (event) => this.#onKeyDown(event));
     root.addEventListener("keyup", (event) => this.#onKeyUp(event));
     root.addEventListener("focusin", (event) => this.#onFocusIn(event));
     root.addEventListener("pointerdown", (event) => {
+      this.#releasedPointerType = "";
+      if (event.pointerType === "touch" && event.isPrimary) {
+        this.#root.setAttribute("data-touch-input", "");
+        this.#pinPointer(false);
+      }
       if (!surface.contains(event.target)) {
         this.#surfaceTap = null;
-        this.#surfacePointer = null;
       }
+    }, { capture: true });
+    root.addEventListener("pointerup", (event) => {
+      this.#releasedPointerType = event.pointerType;
+    }, { capture: true });
+    root.addEventListener("click", (event) => {
+      if (event.detail > 0) {
+        this.#usePointer(this.#clickPointerType(event));
+      }
+      this.#releasedPointerType = "";
     });
     root.addEventListener("pointercancel", () => {
       this.#surfaceTap = null;
-      this.#surfacePointer = null;
+      this.#releasedPointerType = "";
     });
     surface.addEventListener("click", (event) => this.#onSurfaceClick(event));
     surface.addEventListener("pointerdown", (event) => this.#onSurfacePointerDown(event));
-    surface.addEventListener("pointerup", (event) => {
-      this.#surfacePointer = event.pointerType;
-      this.#onSurfacePointerUp(event);
-    });
+    surface.addEventListener("pointerup", (event) => this.#onSurfacePointerUp(event));
     surface.addEventListener("pointercancel", () => this.#swipe.cancel());
     seekbar.addEventListener("pointerdown", (event) => this.#onSeekPointerDown(event));
     seekbar.addEventListener("pointermove", (event) => this.#onSeekPointerMove(event));
@@ -2427,7 +2448,7 @@ export class LuxPlayerElement extends HTMLElement {
     }
     if (type === "loadstart" || type === "emptied") {
       this.#surfaceTap = null;
-      this.#surfacePointer = null;
+      this.#releasedPointerType = "";
       this.#ambient.newLoad();
     }
     this.#renderChrome();
@@ -2594,7 +2615,7 @@ export class LuxPlayerElement extends HTMLElement {
     const visible = modes.chrome_visible && !suspended;
     this.#root.setAttribute("data-controls", visible ? "visible" : "hidden");
     this.#root.setAttribute("data-phase", modes.phase);
-    this.#root.setAttribute("data-layout", modes.layout);
+    this.#renderLayout();
     this.#root.setAttribute("data-presentation", modes.presentation);
     this.#root.setAttribute("data-fit", modes.video_fit ?? "contain");
     const fill = videoFillCss(modes.video_fill_color);
@@ -2614,6 +2635,12 @@ export class LuxPlayerElement extends HTMLElement {
     this.#renderAdBand(modes.ad);
     this.#updatePoster();
     this.#ambient.setRequested(this.#connected && modes.video_fill_mode === "ambient");
+  }
+
+  #renderLayout() {
+    const layout = this.#sections.modes?.layout ?? this.#layout;
+    const touch = this.#root.hasAttribute("data-touch-density");
+    this.#root.setAttribute("data-layout", touch && layout === "desktop" ? "mobile" : layout);
   }
 
   #fitThemeLayout() {
@@ -3187,10 +3214,48 @@ export class LuxPlayerElement extends HTMLElement {
     this.#renderChrome();
   }
 
-  #onPointerMove(event) {
-    if (event.pointerType === "touch") {
+  #usePointer(pointerType) {
+    if (this.#ui === null || this.#pointer !== null
+      || (pointerType !== "touch" && pointerType !== "mouse" && pointerType !== "pen")) {
       return;
     }
+    const touch = pointerType === "touch";
+    this.#root.toggleAttribute("data-touch-input", touch);
+    if (touch) {
+      this.#pinPointer(false);
+    }
+    const density = touch && this.#layout === "desktop";
+    if (this.#root.hasAttribute("data-touch-density") !== density) {
+      this.#root.toggleAttribute("data-touch-density", density);
+      this.#renderLayout();
+      this.#reportEnvironment();
+      this.#scheduleFit();
+    }
+  }
+
+  #pinPointer(pinned) {
+    if (this.#pointerOverChrome !== pinned) {
+      this.#pointerOverChrome = pinned;
+      this.#send(pinned ? "POINTER_ENTERED" : "POINTER_LEFT");
+    }
+  }
+
+  #isOverChrome(target) {
+    const { controls, topRegions, centreRegions } = this.#parts;
+    return target instanceof Node && [controls, topRegions, centreRegions].some((chrome) => chrome.contains(target));
+  }
+
+  #onPointerMove(event) {
+    if (event.pointerType !== "mouse" && event.pointerType !== "pen") {
+      return;
+    }
+    if (this.#pointer === null && event.buttons === 0) {
+      this.#usePointer(event.pointerType);
+    }
+    if (this.#root.hasAttribute("data-touch-input")) {
+      return;
+    }
+    this.#pinPointer(this.#isOverChrome(event.target));
     if (event.timeStamp - this.#lastActivity < ACTIVITY_INTERVAL_MS) {
       return;
     }
@@ -3198,10 +3263,20 @@ export class LuxPlayerElement extends HTMLElement {
     this.#send("POINTER_ACTIVITY");
   }
 
-  #onPointerEnter(event, kind) {
-    if (event.pointerType !== "touch") {
-      this.#send(kind);
+  #onChromePointerBoundary(event, entering) {
+    if ((event.pointerType === "mouse" || event.pointerType === "pen") && !this.#root.hasAttribute("data-touch-input")) {
+      this.#pinPointer(entering || this.#isOverChrome(event.relatedTarget));
     }
+  }
+
+  #clickPointerType(event) {
+    if (event.detail === 0) {
+      return "mouse";
+    }
+    if (event.sourceCapabilities?.firesTouchEvents === true) {
+      return "touch";
+    }
+    return this.#releasedPointerType || event.pointerType || "mouse";
   }
 
   #surfaceDeviceClass() {
@@ -3217,9 +3292,8 @@ export class LuxPlayerElement extends HTMLElement {
 
   #onSurfaceClick(event) {
     const previous = this.#surfaceTap;
-    const pointerType = this.#surfacePointer ?? event.pointerType;
+    const pointerType = this.#clickPointerType(event);
     this.#surfaceTap = null;
-    this.#surfacePointer = null;
     if (this.#ui === null || event.timeStamp - this.#swipedAt < SWIPE_CLICK_GUARD_MS) {
       return;
     }
@@ -3227,14 +3301,14 @@ export class LuxPlayerElement extends HTMLElement {
       this.#send("BACK");
       return;
     }
-    const isTouch = pointerType === "touch" || event.sourceCapabilities?.firesTouchEvents === true;
+    const isTouch = pointerType === "touch";
     const devices = this.#setting("ui.double_tap_seek.devices");
     if (event.detail > 0 && !this.#sections.modes?.ad.active
         && (devices.includes(this.#surfaceDeviceClass()) || (isTouch && devices.includes("touch")))) {
       const rect = event.currentTarget.getBoundingClientRect();
       const step = event.clientX < rect.left + rect.width / 2 ? -1 : 1;
-      const tap = { step, isTouch, x: event.clientX, y: event.clientY, time: event.timeStamp };
-      if (previous?.step === step && previous.isTouch === isTouch
+      const tap = { step, pointerType, x: event.clientX, y: event.clientY, time: event.timeStamp };
+      if (previous?.step === step && previous.pointerType === pointerType
           && tap.time - previous.time <= DOUBLE_TAP_INTERVAL_MS
           && Math.hypot(tap.x - previous.x, tap.y - previous.y) <= DOUBLE_TAP_DISTANCE_PX) {
         this.#send("SEEK_STEPS", { argument: step });
@@ -3264,6 +3338,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#swipedAt = event.timeStamp;
     if ((direction === "up" && presentation === "inline") || (direction === "down" && presentation === "fullscreen")) {
       this.#send("TOGGLE_FULLSCREEN");
+      this.#usePointer(event.pointerType);
     }
   }
 
@@ -3277,8 +3352,10 @@ export class LuxPlayerElement extends HTMLElement {
     if (this.#pointer !== null || event.button !== 0 || this.#parts.seek.disabled) {
       return;
     }
-    this.#pointer = { id: event.pointerId, x: event.clientX, scrubbing: false };
-    this.#parts.seekbar.setPointerCapture?.(event.pointerId);
+    this.#pointer = { id: event.pointerId, x: event.clientX, fraction: null };
+    if (event.isTrusted) {
+      this.#parts.seekbar.setPointerCapture(event.pointerId);
+    }
   }
 
   #onSeekPointerMove(event) {
@@ -3286,14 +3363,14 @@ export class LuxPlayerElement extends HTMLElement {
     if (pointer === null || pointer.id !== event.pointerId) {
       return;
     }
-    if (!pointer.scrubbing) {
+    if (pointer.fraction === null) {
       if (Math.abs(event.clientX - pointer.x) < SCRUB_THRESHOLD_PX) {
         return;
       }
-      pointer.scrubbing = true;
       this.#send("SCRUB_BEGIN", { value: this.#fractionAt({ clientX: pointer.x }) });
     }
-    this.#send("SCRUB_MOVE", { value: this.#fractionAt(event) });
+    pointer.fraction = this.#fractionAt(event);
+    this.#send("SCRUB_MOVE", { value: pointer.fraction });
   }
 
   #onSeekPointerUp(event) {
@@ -3302,12 +3379,19 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     this.#pointer = null;
-    this.#parts.seekbar.releasePointerCapture?.(event.pointerId);
-    if (pointer.scrubbing) {
-      this.#send("SCRUB_END");
-    } else {
-      this.#send("SEEK_TO_FRACTION", { value: this.#fractionAt(event) });
+    if (this.#parts.seekbar.hasPointerCapture(event.pointerId)) {
+      this.#parts.seekbar.releasePointerCapture(event.pointerId);
     }
+    const fraction = this.#fractionAt(event);
+    if (pointer.fraction === null) {
+      this.#send("SEEK_TO_FRACTION", { value: fraction });
+    } else {
+      if (fraction !== pointer.fraction) {
+        this.#send("SCRUB_MOVE", { value: fraction });
+      }
+      this.#send("SCRUB_END");
+    }
+    this.#usePointer(event.pointerType);
   }
 
   #onSeekPointerCancel(event) {
@@ -3319,7 +3403,7 @@ export class LuxPlayerElement extends HTMLElement {
   #cancelSeek() {
     const pointer = this.#pointer;
     this.#pointer = null;
-    if (pointer?.scrubbing) {
+    if (pointer !== null && pointer.fraction !== null) {
       this.#send("SCRUB_CANCEL");
     }
   }

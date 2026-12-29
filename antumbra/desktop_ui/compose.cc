@@ -1863,7 +1863,9 @@ class Painter {
 
   void PaintSeek(const ControlLayout& control, const ControlView& view) {
     const umbra::ui::ProgressSection& progress = view_model_->progress;
-    const bool resting = progress.visible && !progress.awake;
+    const bool touch_chrome =
+        input_.touch_input && view_model_->modes.chrome_visible;
+    const bool resting = progress.visible && !progress.awake && !touch_chrome;
     if (resting && progress.rest == umbra::ui::ProgressRest::kHidden) {
       return;
     }

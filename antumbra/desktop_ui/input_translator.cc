@@ -104,17 +104,27 @@ void InputTranslator::Leave(std::vector<Input>& out) {
   }
 }
 
-void InputTranslator::OnMotion(Point point, bool touch, const Layout& layout,
-                               bool chrome_visible, std::vector<Input>& out) {
+void InputTranslator::OnMotion(const SDL_MouseMotionEvent& motion,
+                               const Layout& layout, bool chrome_visible,
+                               std::vector<Input>& out) {
+  if (press_device_.has_value() && press_device_ != motion.which) {
+    return;
+  }
+  const Point point{motion.x, motion.y};
+  if (motion.which == SDL_TOUCH_MOUSEID) {
+    MoveDrag(point, layout, out);
+    return;
+  }
+  if (!press_device_.has_value()) {
+    using_touch_ = false;
+  }
   if (!layout.provider_reserved.Empty() &&
       layout.provider_reserved.Contains(point)) {
     interaction_.hover = std::nullopt;
     Leave(out);
     return;
   }
-  if (!touch) {
-    out.emplace_back(umbra::ui::Intent{umbra::ui::PointerActivity{}});
-  }
+  out.emplace_back(umbra::ui::Intent{umbra::ui::PointerActivity{}});
   interaction_.menu_row = std::nullopt;
   if (layout.menu.has_value() && layout.menu->panel.Contains(point)) {
     interaction_.menu_row = layout.menu->HitRow(point);
@@ -133,6 +143,11 @@ void InputTranslator::OnMotion(Point point, bool touch, const Layout& layout,
     }
   }
   ReportTrackDistance(point, layout, out);
+  MoveDrag(point, layout, out);
+}
+
+void InputTranslator::MoveDrag(Point point, const Layout& layout,
+                               std::vector<Input>& out) const {
   if (drag_ == Drag::kSeek) {
     if (const ControlLayout* seek = layout.Find(ControlId::kSeekBar)) {
       out.emplace_back(umbra::ui::Intent{
@@ -146,10 +161,42 @@ void InputTranslator::OnMotion(Point point, bool touch, const Layout& layout,
   }
 }
 
-void InputTranslator::OnButtonDown(Point point, const Layout& layout,
-                                   bool chrome_visible,
+void InputTranslator::OnMouseButton(const SDL_MouseButtonEvent& button,
+                                    const Layout& layout, bool chrome_visible,
+                                    std::span<const std::string> seek_devices,
+                                    std::vector<Input>& out) {
+  if (button.button != SDL_BUTTON_LEFT) {
+    return;
+  }
+  const bool touch = button.which == SDL_TOUCH_MOUSEID;
+  const Point point{button.x, button.y};
+  if (button.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+    if (!press_device_.has_value()) {
+      press_device_ = button.which;
+      OnButtonDown(point, touch, layout, chrome_visible, out);
+    }
+    return;
+  }
+  if (press_device_ != button.which) {
+    return;
+  }
+  if (touch) {
+    held_touch_release_ = button;
+  } else {
+    press_device_.reset();
+    using_touch_ = false;
+    OnButtonUp(button, point, layout, chrome_visible, seek_devices, out);
+  }
+}
+
+void InputTranslator::OnButtonDown(Point point, bool touch,
+                                   const Layout& layout, bool chrome_visible,
                                    std::vector<Input>& out) {
-  held_touch_release_.reset();
+  if (touch) {
+    interaction_.hover.reset();
+    interaction_.menu_row.reset();
+    Leave(out);
+  }
   if (!layout.provider_reserved.Empty() &&
       layout.provider_reserved.Contains(point)) {
     interaction_.pressed = std::nullopt;
@@ -157,7 +204,9 @@ void InputTranslator::OnButtonDown(Point point, const Layout& layout,
     drag_ = Drag::kNone;
     return;
   }
-  out.emplace_back(umbra::ui::Intent{umbra::ui::PointerActivity{}});
+  if (!touch) {
+    out.emplace_back(umbra::ui::Intent{umbra::ui::PointerActivity{}});
+  }
   interaction_.pressed = std::nullopt;
   press_started_on_video_ = false;
   chrome_visible_at_press_ = chrome_visible;
@@ -166,7 +215,9 @@ void InputTranslator::OnButtonDown(Point point, const Layout& layout,
   }
   const std::optional<ControlId> hit =
       chrome_visible ? layout.HitTest(point) : std::optional<ControlId>();
-  interaction_.hover = hit;
+  if (!touch) {
+    interaction_.hover = hit;
+  }
   if (!hit.has_value()) {
     press_started_on_video_ = !(chrome_visible && layout.InBand(point));
     return;
@@ -206,7 +257,7 @@ void InputTranslator::OnSurfaceRelease(
     if (enabled) {
       surface_click_ = click;
     }
-    if (chrome_visible_at_press_) {
+    if (touch || chrome_visible_at_press_) {
       out.emplace_back(umbra::ui::Intent{umbra::ui::ToggleControls{}});
     }
   } else {
@@ -215,23 +266,24 @@ void InputTranslator::OnSurfaceRelease(
 }
 
 void InputTranslator::OnButtonUp(const SDL_MouseButtonEvent& button,
-                                 const Layout& layout, bool chrome_visible,
+                                 Point point, const Layout& layout,
+                                 bool chrome_visible,
                                  std::span<const std::string> seek_devices,
                                  std::vector<Input>& out) {
-  const Point point{button.x, button.y};
   const auto previous = std::exchange(surface_click_, std::nullopt);
   if (!layout.provider_reserved.Empty() &&
       layout.provider_reserved.Contains(point)) {
-    drag_ = Drag::kNone;
-    interaction_.pressed = std::nullopt;
-    press_started_on_video_ = false;
+    CancelPress(out);
     return;
   }
-  if (OnMenuButton(point, layout, false, out)) {
+  if (drag_ == Drag::kNone && OnMenuButton(point, layout, false, out)) {
     return;
   }
   const std::optional<ControlId> hit =
       chrome_visible ? layout.HitTest(point) : std::optional<ControlId>();
+  if (drag_ != Drag::kNone && button.which == SDL_TOUCH_MOUSEID) {
+    MoveDrag(point, layout, out);
+  }
   if (drag_ == Drag::kSeek) {
     out.emplace_back(umbra::ui::Intent{umbra::ui::ScrubEnd{}});
   } else if (interaction_.pressed.has_value() && hit == interaction_.pressed) {
@@ -260,6 +312,13 @@ void InputTranslator::CancelPress(std::vector<Input>& out) {
 
 void InputTranslator::OnWheel(const SDL_MouseWheelEvent& wheel,
                               const Layout& layout, std::vector<Input>& out) {
+  if (wheel.which == SDL_TOUCH_MOUSEID ||
+      (press_device_.has_value() && press_device_ != wheel.which)) {
+    return;
+  }
+  if (!press_device_.has_value()) {
+    using_touch_ = false;
+  }
   const Point point{wheel.mouse_x, wheel.mouse_y};
   if (wheel.y == 0 || layout.provider_reserved.Contains(point)) {
     return;
@@ -325,44 +384,42 @@ std::vector<Input> InputTranslator::Translate(
     bool fullscreen, std::span<const std::string> seek_devices) {
   std::vector<Input> out;
   switch (event.type) {
-    case SDL_EVENT_MOUSE_MOTION: {
-      const auto& motion = EventAs<SDL_MouseMotionEvent>(event);
-      OnMotion(Point{motion.x, motion.y}, motion.which == SDL_TOUCH_MOUSEID,
-               layout, chrome_visible, out);
+    case SDL_EVENT_MOUSE_MOTION:
+      OnMotion(EventAs<SDL_MouseMotionEvent>(event), layout, chrome_visible,
+               out);
       break;
-    }
-    case SDL_EVENT_MOUSE_BUTTON_DOWN: {
-      const auto& button = EventAs<SDL_MouseButtonEvent>(event);
-      if (button.button == SDL_BUTTON_LEFT) {
-        OnButtonDown(Point{button.x, button.y}, layout, chrome_visible, out);
-      }
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+      OnMouseButton(EventAs<SDL_MouseButtonEvent>(event), layout,
+                    chrome_visible, seek_devices, out);
       break;
-    }
-    case SDL_EVENT_MOUSE_BUTTON_UP: {
-      const auto& button = EventAs<SDL_MouseButtonEvent>(event);
-      if (button.button != SDL_BUTTON_LEFT) {
-        break;
-      }
-      if (button.which == SDL_TOUCH_MOUSEID) {
-        held_touch_release_ = button;
-      } else {
-        OnButtonUp(button, layout, chrome_visible, seek_devices, out);
-      }
-      break;
-    }
     case SDL_EVENT_FINGER_UP:
       if (const auto release =
               std::exchange(held_touch_release_, std::nullopt)) {
-        OnButtonUp(*release, layout, chrome_visible, seek_devices, out);
+        press_device_.reset();
+        using_touch_ = true;
+        const auto& finger = EventAs<SDL_TouchFingerEvent>(event);
+        const Point point{finger.x * layout.viewport.width,
+                          finger.y * layout.viewport.height};
+        OnButtonUp(*release, point, layout, chrome_visible, seek_devices, out);
       }
       break;
     case SDL_EVENT_FINGER_CANCELED:
       if (std::exchange(held_touch_release_, std::nullopt).has_value()) {
+        press_device_.reset();
         CancelPress(out);
       }
       break;
     case SDL_EVENT_MOUSE_WHEEL:
       OnWheel(EventAs<SDL_MouseWheelEvent>(event), layout, out);
+      break;
+    case SDL_EVENT_WINDOW_FOCUS_LOST:
+      interaction_.hover.reset();
+      interaction_.menu_row.reset();
+      held_touch_release_.reset();
+      press_device_.reset();
+      CancelPress(out);
+      Leave(out);
       break;
     case SDL_EVENT_WINDOW_MOUSE_LEAVE:
       interaction_.hover = std::nullopt;

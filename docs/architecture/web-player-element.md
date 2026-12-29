@@ -64,6 +64,8 @@ The element chooses the layout when it creates the UI.
 The layout decides what the arrow keys mean inside the machine: on `desktop` and `mobile` they seek and change the
 volume while nothing is focused; on `tv` they wake the controls and move focus. The `ui.*` settings are read by the
 machine when the UI is created, so a change to them reaches a running element only when it is attached again.
+On a touchscreen laptop, completing a touch gesture gives the controls the mobile layout and the theme's tablet
+density. Mouse or pen input restores the desktop layout. The keyboard mapping stays the same.
 
 On `mobile` and `tv`, the control bar wraps so the buttons and sliders fit inside the player. The inline player
 grows in height when the wrapped controls need more space. The mobile player leaves an exposed area of the
@@ -417,10 +419,11 @@ The element translates input into intents and keys and does not decide what they
 
 - A click on a control sends `ACTIVATE` with its `control_id`, or `ACTIVATE_CUSTOM` for a custom control. The volume
   slider sends `SET_VOLUME`.
-- A click on the surface sends `TOGGLE_PLAY`, or `TOGGLE_CONTROLS` on the `mobile` layout. While a menu is open it
-  sends `BACK` instead.
+- A touch tap on the surface sends `TOGGLE_CONTROLS`, including on touchscreen laptops. On a desktop layout a
+  mouse or pen click sends `TOGGLE_PLAY`. While a menu is open a tap or click sends `BACK` instead.
 - A seek bar click sends `SEEK_TO_FRACTION`. A drag of at least three pixels sends `SCRUB_BEGIN` from where
-  the pointer went down, followed by `SCRUB_MOVE` for each move and `SCRUB_END` on release. The first pointer
+  the pointer went down, followed by `SCRUB_MOVE` for each move. On release the element applies the final position
+  before sending `SCRUB_END`, so the playhead jumps to that position. The first pointer
   keeps control of the gesture until release, cancellation, loss of capture, or player disconnection.
   An interrupted drag sends `SCRUB_CANCEL`. A fraction of zero is at the right edge of a mirrored bar and at
   the left edge otherwise.
