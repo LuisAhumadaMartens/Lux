@@ -245,7 +245,7 @@ and at double speed it takes about five minutes. Enable the long conformance tes
 
 ```sh
 cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON -DLUX_CONFORMANCE_LONG_TESTS=ON
-cmake --build --preset debug --target lux-cli
+cmake --build --preset debug --target lux-cli-capture
 ctest --preset debug -R '^conformance[.]evidence[.]stamped-h264-aac-10min-mp4[.]'
 ```
 
@@ -513,7 +513,7 @@ demuxer does not read. A derivation that is wrong for every segment still fails 
 
 ```sh
 cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON
-cmake --build --preset debug --target lux-cli
+cmake --build --preset debug --target lux-cli-capture
 ctest --preset debug -R '^conformance\.desktop_playback\.hls-aes128-frame-comparison$'
 ```
 
@@ -569,7 +569,7 @@ An evidence test plays a stamped clip with `lux-cli --headless --evidence`, chec
 
 ```sh
 cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON
-cmake --build --preset debug --target lux-cli
+cmake --build --preset debug --target lux-cli-capture
 ctest --preset debug -R '^conformance\.evidence\.' --output-on-failure
 ```
 
