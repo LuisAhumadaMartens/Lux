@@ -1365,6 +1365,27 @@ public final class cat/lux/core/LuxLifecycleObserver : androidx/lifecycle/Defaul
 	public fun onStop (Landroidx/lifecycle/LifecycleOwner;)V
 }
 
+public final class cat/lux/core/LuxLinearAd {
+	public fun <init> (DLjava/lang/Double;IZZI)V
+	public final fun component1 ()D
+	public final fun component2 ()Ljava/lang/Double;
+	public final fun component3 ()I
+	public final fun component4 ()Z
+	public final fun component5 ()Z
+	public final fun component6 ()I
+	public final fun copy (DLjava/lang/Double;IZZI)Lcat/lux/core/LuxLinearAd;
+	public static synthetic fun copy$default (Lcat/lux/core/LuxLinearAd;DLjava/lang/Double;IZZIILjava/lang/Object;)Lcat/lux/core/LuxLinearAd;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getComplete ()Z
+	public final fun getDuration ()Ljava/lang/Double;
+	public final fun getPaused ()Z
+	public final fun getPosition ()D
+	public final fun getReadyState ()I
+	public final fun getVastError ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class cat/lux/core/LuxMediaErrorCode : java/lang/Enum {
 	public static final field Aborted Lcat/lux/core/LuxMediaErrorCode;
 	public static final field Decode Lcat/lux/core/LuxMediaErrorCode;
@@ -1447,7 +1468,9 @@ public final class cat/lux/core/LuxPlayer : java/lang/AutoCloseable {
 	public fun close ()V
 	public final fun cues (I)Ljava/util/List;
 	public final fun dateAtMillis (D)Ljava/lang/Long;
+	public final fun discardPreparedLinearAd ()V
 	public final fun endClientSideAdBreak ()V
+	public final fun endLinearAd ()V
 	public final fun fastSeek (D)V
 	public final fun getAdBreaks ()Ljava/util/List;
 	public final fun getAdRestrictions ()Lkotlinx/coroutines/flow/Flow;
@@ -1464,6 +1487,7 @@ public final class cat/lux/core/LuxPlayer : java/lang/AutoCloseable {
 	public final fun getEnded ()Z
 	public final fun getError ()Lcat/lux/core/LuxPlayerError;
 	public final fun getEvents ()Lkotlinx/coroutines/flow/SharedFlow;
+	public final fun getLinearAd ()Lcat/lux/core/LuxLinearAd;
 	public final fun getListener ()Lcat/lux/core/LuxPlayerListener;
 	public final fun getLiveLatency ()Ljava/lang/Double;
 	public final fun getLoadGeneration ()J
@@ -1475,6 +1499,7 @@ public final class cat/lux/core/LuxPlayer : java/lang/AutoCloseable {
 	public final fun getPlaybackRate ()D
 	public final fun getPlaybackState ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getPreload ()Lcat/lux/core/LuxPreload;
+	public final fun getPreparedLinearAd ()Lcat/lux/core/LuxLinearAd;
 	public final fun getPreservesPitch ()Z
 	public final fun getReadyState ()I
 	public final fun getSeekable ()Ljava/util/List;
@@ -1499,6 +1524,7 @@ public final class cat/lux/core/LuxPlayer : java/lang/AutoCloseable {
 	public final fun play ()V
 	public final fun play (J)V
 	public final fun prepare (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun prepareLinearAd (Ljava/lang/String;)Z
 	public final fun registerTheme ([B)Lcat/lux/core/LuxThemeReport;
 	public final fun registerTheme ([BLjava/lang/String;)Lcat/lux/core/LuxThemeReport;
 	public final fun registerTheme ([BLjava/lang/String;Z)Lcat/lux/core/LuxThemeReport;
@@ -1519,6 +1545,8 @@ public final class cat/lux/core/LuxPlayer : java/lang/AutoCloseable {
 	public final fun setClientSideAdBreaks (Ljava/util/List;)Z
 	public final fun setCurrentTime (D)V
 	public final fun setDefaultPlaybackRate (D)V
+	public final fun setLinearAdBreakTime (D)V
+	public final fun setLinearAdPaused (Z)V
 	public final fun setListener (Lcat/lux/core/LuxPlayerListener;)V
 	public final fun setLoop (Z)V
 	public final fun setMuted (Z)V
@@ -1534,6 +1562,8 @@ public final class cat/lux/core/LuxPlayer : java/lang/AutoCloseable {
 	public final fun setVideoSurface (Landroid/view/Surface;)V
 	public final fun setVolume (D)V
 	public final fun skipAdBreak ()Z
+	public final fun startLinearAd (Ljava/lang/String;Ljava/lang/String;)Z
+	public static synthetic fun startLinearAd$default (Lcat/lux/core/LuxPlayer;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Z
 	public final fun takeCaptionFrame ()Lcat/lux/core/LuxCaptionFrame;
 }
 
