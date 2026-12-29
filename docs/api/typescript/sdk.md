@@ -131,6 +131,18 @@ captions (5), subtitles (6), sign (7) and metadata (8).
 
 Advanced SubStation placement of a cue. The values are not an ASS cue (0), aligned (1) and positioned (2).
 
+## `LuxTextEmphasisStyle`
+
+Style of an emphasis mark. The values are none (0), auto (1), filled (2) and open (3).
+
+## `LuxTextEmphasisSymbol`
+
+Shape of an emphasis mark. The values are circle (0), dot (1) and sesame (2).
+
+## `LuxTextEmphasisPosition`
+
+Side of the text that carries an emphasis mark. The values are outside (0), before (1) and after (2).
+
 ## `LuxStyledRun`
 
 One run of cue text with the styling that applies to all of it.
@@ -198,6 +210,26 @@ Whether the run carries a background colour; a transparent one counts.
 ## `LuxStyledRun.color`
 
 Colour name carried by the source, or an empty string.
+
+## `LuxStyledRun.emphasisStyle`
+
+Emphasis mark style from TTML `tts:textEmphasis`; 0 or absent for no mark.
+
+## `LuxStyledRun.emphasisSymbol`
+
+Shape of the emphasis mark.
+
+## `LuxStyledRun.emphasisPosition`
+
+Side of the text that carries the emphasis mark.
+
+## `LuxStyledRun.emphasisArgb`
+
+Colour of the emphasis mark, meaningful only when `hasEmphasisColor` is true.
+
+## `LuxStyledRun.hasEmphasisColor`
+
+Whether the mark has its own colour; otherwise it takes the text colour.
 
 ## `LuxStyledCue`
 
@@ -297,6 +329,10 @@ Script height the Advanced SubStation coordinates refer to, or zero.
 ## `LuxStyledCue.constrainSizeToAnchor`
 
 Whether the cue box is limited to the space on its anchor's side.
+
+## `LuxStyledCue.shearPercent`
+
+Slant of the block from TTML `tts:shear`, from -100 to 100; 0 or absent for none.
 
 ## `LuxStyledRunInit`
 

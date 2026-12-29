@@ -1,0 +1,18 @@
+at 0.000000
+paragraph "horizontal" h ltr
+align center
+shear 16.788420
+region-background ff000000 5.000000 5.000000 40.000000 60.000000
+origin 5.000000 35.000000
+block center
+inline-size 40.000000
+text --- "利用許諾"
+text --- size 3.333333 "ライセンス"
+paragraph "vertical" v ltr
+align center
+shear 16.788420
+region-background ff000000 55.000000 5.000000 40.000000 60.000000
+origin 55.000000 5.000000
+inline-size 60.000000
+text --- "あい34三四"
+at 1.000000

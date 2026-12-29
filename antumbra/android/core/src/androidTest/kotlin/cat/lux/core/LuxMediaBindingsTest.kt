@@ -6,6 +6,9 @@ import cat.lux.LuxAssCuePlacement
 import cat.lux.LuxStatus
 import cat.lux.LuxStyledCueFlag
 import cat.lux.LuxStyledRunFlag
+import cat.lux.LuxTextEmphasisPosition
+import cat.lux.LuxTextEmphasisStyle
+import cat.lux.LuxTextEmphasisSymbol
 import cat.lux.LuxTextTrackKind
 import cat.lux.LuxTextTrackMode
 import kotlinx.coroutines.CoroutineScope
@@ -86,7 +89,14 @@ class LuxMediaBindingsTest {
                                 flags = setOf(LuxStyledRunFlag.Bold, LuxStyledRunFlag.HasForegroundColor),
                                 foregroundArgb = 0x80FF0000.toInt(),
                             ),
-                            LuxTextRun(text = " world"),
+                            LuxTextRun(
+                                text = " world",
+                                flags = setOf(LuxStyledRunFlag.HasEmphasisColor),
+                                emphasisStyle = LuxTextEmphasisStyle.Filled,
+                                emphasisSymbol = LuxTextEmphasisSymbol.Dot,
+                                emphasisPosition = LuxTextEmphasisPosition.Before,
+                                emphasisArgb = 0x80123456.toInt(),
+                            ),
                         ),
                     flags = setOf(LuxStyledCueFlag.SnapToLines),
                     line = 2.0,
@@ -94,6 +104,7 @@ class LuxMediaBindingsTest {
                     size = 60.0,
                     alignment = "start",
                     assPlacement = LuxAssCuePlacement.NotAss,
+                    shearPercent = 16.78842,
                 )
             val id = player.addCue(index, cue)
             assertNotNull(id)
