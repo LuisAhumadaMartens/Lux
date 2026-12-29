@@ -2676,6 +2676,191 @@ TEST_F(ComposeTest, VerticalRunBackgroundsCoverTheRunAlongTheColumn) {
   EXPECT_GT(boxes.back().height, boxes.back().width);
 }
 
+std::vector<RoundedRectCommand> MarkCommands(const DrawList& list,
+                                             const Rect& text_box) {
+  std::vector<RoundedRectCommand> marks;
+  for (const DrawCommand& command : list.Commands()) {
+    if (const auto* box = std::get_if<RoundedRectCommand>(&command);
+        box != nullptr && box->rect.width < text_box.width &&
+        box->rect.height < text_box.height && box->radius > 0) {
+      marks.push_back(*box);
+    }
+  }
+  return marks;
+}
+
+umbra::player::TextCue MarkedCue(
+    umbra::player::TextCue cue, umbra::player::TextEmphasisPosition position,
+    umbra::player::TextEmphasisStyle style =
+        umbra::player::TextEmphasisStyle::kFilled,
+    umbra::player::TextEmphasisSymbol symbol =
+        umbra::player::TextEmphasisSymbol::kCircle) {
+  for (auto& run : cue.runs) {
+    run.emphasis.style = style;
+    run.emphasis.symbol = symbol;
+    run.emphasis.position = position;
+  }
+  return cue;
+}
+
+Point CentreOf(const Rect& rect) {
+  return Point{rect.x + (rect.width / 2), rect.y + (rect.height / 2)};
+}
+
+TEST_F(ComposeTest, EmphasisMarksSitAboveEachMarkableCharacter) {
+  using umbra::player::TextEmphasisPosition;
+  const auto plain = CaptionBoxes(Captions({CaptionCue("ab, c")}, 500000));
+  const DrawList list = Captions(
+      {MarkedCue(CaptionCue("ab, c"), TextEmphasisPosition::kBefore)}, 500000);
+  const auto boxes = CaptionBoxes(list);
+  ASSERT_FALSE(plain.empty());
+  ASSERT_FALSE(boxes.empty());
+  EXPECT_GT(boxes.front().height, plain.front().height);
+  const auto marks = MarkCommands(list, boxes.front());
+  ASSERT_EQ(marks.size(), 3U);
+  const auto glyphs = GlyphCommands(list);
+  ASSERT_EQ(glyphs.size(), 5U);
+  for (std::size_t index = 0; index < marks.size(); ++index) {
+    EXPECT_FLOAT_EQ(marks[index].rect.width, marks[index].rect.height);
+    EXPECT_FLOAT_EQ(marks[index].radius, marks[index].rect.width / 2);
+    EXPECT_EQ(marks[index].border_width, 0.0F);
+    EXPECT_LT(CentreOf(marks[index].rect).y, glyphs.front().origin.y);
+    if (index > 0) {
+      EXPECT_GT(marks[index].rect.x, marks[index - 1].rect.x);
+    }
+  }
+  EXPECT_GT(CentreOf(marks[0].rect).x, glyphs[0].origin.x);
+  EXPECT_LT(CentreOf(marks[0].rect).x, glyphs[1].origin.x);
+  EXPECT_GT(CentreOf(marks[2].rect).x, glyphs[4].origin.x);
+}
+
+TEST_F(ComposeTest, AfterEmphasisMarksSitBelowTheBaseline) {
+  using umbra::player::TextEmphasisPosition;
+  const DrawList list = Captions(
+      {MarkedCue(CaptionCue("ab"), TextEmphasisPosition::kAfter)}, 500000);
+  const auto marks = MarkCommands(list, CaptionBoxes(list).front());
+  const auto glyphs = GlyphCommands(list);
+  ASSERT_EQ(marks.size(), 2U);
+  ASSERT_EQ(glyphs.size(), 2U);
+  for (const auto& mark : marks) {
+    EXPECT_GT(mark.rect.y, glyphs.front().origin.y);
+  }
+}
+
+TEST_F(ComposeTest, OutsideEmphasisMarksMoveBelowAfterTheFirstLine) {
+  using umbra::player::TextEmphasisPosition;
+  const DrawList list = Captions(
+      {MarkedCue(CaptionCue("a\nb"), TextEmphasisPosition::kOutside)}, 500000);
+  const auto marks = MarkCommands(list, CaptionBoxes(list).front());
+  const auto glyphs = GlyphCommands(list);
+  ASSERT_EQ(marks.size(), 2U);
+  ASSERT_EQ(glyphs.size(), 2U);
+  EXPECT_LT(CentreOf(marks[0].rect).y, glyphs[0].origin.y);
+  EXPECT_GT(CentreOf(marks[1].rect).y, glyphs[1].origin.y);
+  EXPECT_LT(CentreOf(marks[0].rect).y, CentreOf(marks[1].rect).y);
+}
+
+TEST_F(ComposeTest, VerticalEmphasisMarksSitBesideTheColumnByWritingMode) {
+  using umbra::player::TextEmphasisPosition;
+  for (const bool growing_right : {false, true}) {
+    const DrawList list = Captions(
+        {MarkedCue(VerticalCue("\xE6\x97\xA5\xE6\x9C\xAC", growing_right),
+                   TextEmphasisPosition::kBefore)},
+        500000);
+    const auto marks = MarkCommands(list, CaptionBoxes(list).front());
+    const auto glyphs = GlyphCommands(list);
+    ASSERT_EQ(marks.size(), 2U) << growing_right;
+    ASSERT_EQ(glyphs.size(), 2U) << growing_right;
+    for (const auto& mark : marks) {
+      if (growing_right) {
+        EXPECT_LT(CentreOf(mark.rect).x, glyphs.front().origin.x);
+      } else {
+        EXPECT_GT(mark.rect.x, glyphs.front().origin.x);
+      }
+    }
+    EXPECT_GT(CentreOf(marks[1].rect).y, CentreOf(marks[0].rect).y);
+  }
+}
+
+TEST_F(ComposeTest, OpenMarksAreStrokedAndAutoMarksAreSesameInVerticalText) {
+  using umbra::player::TextEmphasisPosition;
+  using umbra::player::TextEmphasisStyle;
+  using umbra::player::TextEmphasisSymbol;
+  const DrawList open =
+      Captions({MarkedCue(CaptionCue("a"), TextEmphasisPosition::kBefore,
+                          TextEmphasisStyle::kOpen, TextEmphasisSymbol::kDot)},
+               500000);
+  const auto open_marks = MarkCommands(open, CaptionBoxes(open).front());
+  ASSERT_EQ(open_marks.size(), 1U);
+  EXPECT_GT(open_marks.front().border_width, 0.0F);
+  EXPECT_EQ(open_marks.front().fill.alpha, 0.0F);
+  const DrawList sesame = Captions(
+      {MarkedCue(VerticalCue("\xE6\x97\xA5", false),
+                 TextEmphasisPosition::kBefore, TextEmphasisStyle::kAuto)},
+      500000);
+  const auto sesame_marks = MarkCommands(sesame, CaptionBoxes(sesame).front());
+  ASSERT_EQ(sesame_marks.size(), 1U);
+  EXPECT_GT(sesame_marks.front().rect.height, sesame_marks.front().rect.width);
+  EXPECT_TRUE(std::ranges::any_of(sesame.Commands(), [](const auto& command) {
+    const auto* motion = std::get_if<PushMotionCommand>(&command);
+    return motion != nullptr && motion->transform.b != 0;
+  }));
+}
+
+TEST_F(ComposeTest, EmphasisMarksTakeTheAuthoredColourOrTheTextColour) {
+  using umbra::player::TextEmphasisPosition;
+  auto cue = MarkedCue(CaptionCue("a"), TextEmphasisPosition::kBefore);
+  cue.runs[0].has_foreground_color = true;
+  cue.runs[0].foreground_argb = 0xFF00FF00;
+  const DrawList text = Captions({cue}, 500000);
+  const auto text_marks = MarkCommands(text, CaptionBoxes(text).front());
+  ASSERT_EQ(text_marks.size(), 1U);
+  EXPECT_EQ(text_marks.front().fill, GlyphCommands(text).back().color);
+  cue.runs[0].emphasis.has_color = true;
+  cue.runs[0].emphasis.color_argb = 0x80FF0000;
+  const DrawList authored = Captions({cue}, 500000);
+  const auto authored_marks =
+      MarkCommands(authored, CaptionBoxes(authored).front());
+  ASSERT_EQ(authored_marks.size(), 1U);
+  EXPECT_FLOAT_EQ(authored_marks.front().fill.red, 1.0F);
+  EXPECT_FLOAT_EQ(authored_marks.front().fill.green, 0.0F);
+  EXPECT_NEAR(authored_marks.front().fill.alpha, 128.0F / 255.0F, 0.001F);
+}
+
+TEST_F(ComposeTest, ShearedCuesSlantAlongTheirInlineDirection) {
+  const auto skews = [](const DrawList& list) {
+    std::vector<Affine> found;
+    int depth = 0;
+    for (const DrawCommand& command : list.Commands()) {
+      if (const auto* motion = std::get_if<PushMotionCommand>(&command)) {
+        found.push_back(motion->transform);
+        ++depth;
+      } else if (std::holds_alternative<PopMotionCommand>(command)) {
+        --depth;
+      }
+    }
+    EXPECT_EQ(depth, 0);
+    return found;
+  };
+  EXPECT_TRUE(skews(Captions({CaptionCue("abc")}, 500000)).empty());
+  auto horizontal = CaptionCue("abc");
+  horizontal.shear_percent = 20;
+  const auto across = skews(Captions({horizontal}, 500000));
+  ASSERT_FALSE(across.empty());
+  for (const Affine& skew : across) {
+    EXPECT_NEAR(skew.c, std::tan(-18.0 * std::numbers::pi / 180.0), 0.0001);
+    EXPECT_EQ(skew.b, 0.0F);
+  }
+  auto vertical = VerticalCue("abc", false);
+  vertical.shear_percent = -50;
+  const auto down = skews(Captions({vertical}, 500000));
+  ASSERT_FALSE(down.empty());
+  for (const Affine& skew : down) {
+    EXPECT_NEAR(skew.b, std::tan(45.0 * std::numbers::pi / 180.0), 0.0001);
+    EXPECT_EQ(skew.c, 0.0F);
+  }
+}
+
 TEST_F(ComposeTest, ExplicitFamilyPreferenceOverridesTheAttachedAuthorFont) {
   const CaptionFonts fonts(InterAttachment());
   auto cue = CaptionCue("A");
