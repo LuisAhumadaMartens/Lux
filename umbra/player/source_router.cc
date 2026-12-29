@@ -1977,9 +1977,30 @@ class RoutedSource final : public pipeline::SampleSource {
       return generation;
     }
 
+    [[nodiscard]] base::ErrorDetail OpenFailureFor(
+        const absl::Status& status) const {
+      base::ErrorDetail detail = ErrorFor(status);
+      if (detail.category != base::ErrorCategory::kNetwork ||
+          !detail.context.contains("http_status") ||
+          !ManifestFormatFromExtension().has_value()) {
+        return detail;
+      }
+      detail.context.insert_or_assign("resource", "manifest");
+      if (detail.code != base::ErrorCode::kSourceNotFound) {
+        return detail;
+      }
+      const base::ErrorCatalogueEntry* entry =
+          base::FindError(base::ErrorCode::kNetworkRequestFailed);
+      assert(entry != nullptr);
+      detail.code = entry->code;
+      detail.severity = entry->severity;
+      detail.retryable = entry->retryable;
+      return detail;
+    }
+
     void Fail(const absl::Status& status) {
       if (!closed_ && sink_ != nullptr) {
-        sink_->OnOpenFailed(ErrorFor(status));
+        sink_->OnOpenFailed(OpenFailureFor(status));
       }
       Close();
     }
