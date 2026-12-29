@@ -99,6 +99,11 @@ Dolby Vision is a codec (`DolbyVisionCodec`), not a flag, so `SwitchingSet::Code
 Trick-play tracks (HLS I-frame playlists, DASH trick mode) are a separate `Period::trick_play` list. ABR does not
 use them.
 
+An HLS I-frame track comes from `EXT-X-I-FRAME-STREAM-INF`. It carries the declared codecs, resolution, bandwidth,
+average bandwidth, video range, HDCP level, score, pathway and stable variant id, checked as they are for a variant,
+and `HlsTrackExtension::i_frames_only` is set. It has no frame rate and no audio, subtitle or closed-caption group,
+because the tag defines none. An invalid attribute fails the playlist.
+
 `ProtectionInfo` holds the encryption scheme (`cenc` or `cbcs`), the DRM system ids, the `InitData` per system, the
 key URI and the default key id. It is typed and per switching set, ready for D-27.
 
