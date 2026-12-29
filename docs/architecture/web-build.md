@@ -1,13 +1,19 @@
 # Web build size checks
 
-The WASM job builds both `wasm-release` and `wasm-threaded` and publishes `wasm-size-report`. It measures the
-production `lux_web_bindings.wasm` and its generated JavaScript glue, not the GoogleTest smoke binary. The report
-includes raw, gzip and Brotli bytes, and the 30 largest functions by binary bytes as reported by Binaryen
+The WASM job builds both `wasm-release` and `wasm-threaded` and publishes `wasm-size-report`. The bundle size
+budget covers the production `lux_web_bindings.wasm` and its generated JavaScript glue. The report includes
+raw, gzip and Brotli bytes, and the 30 largest functions by binary bytes as reported by Binaryen
 `wasm-opt --func-metrics`. The release link emits an Emscripten `lux_web_bindings.mjs.symbols` sidecar for each
 variant. The report uses Binaryen's function map to match each code size to the compiled symbol at the same
 WebAssembly function index, including when the module imports functions. The published artefact includes
 tab-separated size and symbol lists and records the function indices in `sizes.json`. The sidecars stay in
 the build directory, and the shipped modules remain stripped.
+
+The release checker emits its own symbol map. For each module, `themeRuntime` in `sizes.json` adds the code
+bytes of every function whose symbol starts with `umbra::theme::`. Embedded theme data and work inlined into
+other functions contribute to the whole-bundle totals. The `themeChecker` entry measures the complete
+`lux_theme_check.wasm` and its loader, including their dependencies. The playground loads this separate module
+to validate and resolve source theme folders. Only the player bundles are subject to `size-budgets.json`.
 
 Both release builds use the pinned Emscripten SDK's Terser to shorten local names in the linked JavaScript.
 Function and class names remain available in stack traces. Object property names stay intact across the
@@ -17,6 +23,7 @@ boundary between the generated module and its callers. The release builds compil
 To reproduce the size check, source the Emscripten environment, configure and build both presets, then run:
 
 ```sh
+cmake --build --preset wasm-release --target lux_theme_check
 node --test tools/wasm/size-report.test.mjs
 node tools/wasm/size-report.mjs build build/wasm-size-report
 node tools/wasm/size-report.mjs build build/wasm-size-report ../base/build

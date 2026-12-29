@@ -180,7 +180,8 @@ Scheduled and manual runs select the full suite and have separate groups for eac
 nightly at 02:13 UTC. A scheduled CodeQL, Apple packages or Android run cancels itself when a push run for the
 same commit is queued or running. A scheduled CI run never does: the desktop job checks playback evidence, plays
 FFmpeg multicast MPEG-TS and plays the DASH VOD and live period vectors only on scheduled and manual runs, so a
-push run does not cover them. A CI workflow test rejects a duplicate check in any workflow that has work only a
+push run does not cover them. Once playback setup succeeds, each applicable check runs even if another playback
+check fails. A CI workflow test rejects a duplicate check in any workflow that has work only a
 scheduled run performs. CodeQL is the exception to the newest-only queue on `main`: each merge commit has its
 own group, so every merge gets a completed analysis. See the [CI workflow](../.github/workflows/ci.yml).
 
