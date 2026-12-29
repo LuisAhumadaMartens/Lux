@@ -238,6 +238,26 @@ renderer's normal pitch, when no length is in force or when a `px` length has no
 web caption layer sets the line's `line-height` from the frame height, and the desktop renderer uses the pitch as the height of each
 line box, both scaled by the viewer's size preference.
 
+[`tts:textEmphasis`](https://www.w3.org/TR/ttml2/#style-attribute-textEmphasis) sets `StyledTextRun::emphasis`. It inherits from
+initial values, regions and content ancestors with the same precedence as the other run styles. The value is up to
+one each of a style (`none`, `auto`, `filled` or `open`), a symbol (`circle`, `dot` or `sesame`), a colour (`current` or a
+colour) and a position (`outside`, `before` or `after`). As in imscJS, a symbol alone is filled, `filled` or `open` alone is
+a circle, a value without a style or symbol is `auto`, and the position defaults to `outside`. Region opacity scales the
+alpha of an authored mark colour. A repeated component, a symbol with `none` or `auto`, an unknown token and a quoted
+mark string, which the parser does not support, leave the earlier value in effect.
+[`tts:shear`](https://www.w3.org/TR/ttml2/#style-attribute-shear) sets `TextCue::shear_percent`. It applies to paragraphs and
+inherits from initial values, regions, the body and divisions, so a value on a span has no effect and `0%` resets an
+inherited one. A percentage beyond 100 in either direction counts as 100, as TTML2 asks, and anything that is not one
+percentage leaves the earlier value in effect. `tts:fontShear` and `tts:lineShear` are not read.
+
+Both values reach the C, Kotlin and JavaScript cue records and the [caption frame](ui-projection.md#caption-frames). No
+renderer draws them yet: the desktop, web, Compose and SwiftUI caption views show the same text upright and without marks.
+[#2733](https://github.com/LuisAhumadaMartens/Lux/issues/2733) covers drawing them.
+
+Ruby text, marked by an inline `tts:ruby` of `text` or `textContainer`, is half the size of the surrounding text unless it
+specifies a `fontSize`, as in imscJS. White space directly inside a ruby `container`, `baseContainer` or `textContainer` is not
+part of the text. Ruby text stays in the cue's runs and is also collected in `TextCue::ruby_annotation`.
+
 ## Region background
 
 A cue assigned to a region that the document declares carries the region's rectangle in `has_region_box` and the four
@@ -329,6 +349,8 @@ from the `aspectRatio`, `backgroundColor`, `br`, `color`, `direction`, `display`
 headers carry Apache 2.0 notices keep them. The
 [repository licence](../../LICENSE) includes the full Apache 2.0 text. Lux's `font-size-body.ttml` and `font-size-cells.ttml` cover chained sizes and cell resolution, `region-run-style.ttml` covers
 region style references and explicit content resets, and `region-visibility.ttml` covers visibility inherited from regions.
+The IMSC 1.1 `textEmphasis001` to `textEmphasis004` and `shear001` to `shear003` vectors cover emphasis marks and shear. Their
+snapshots add `emphasis <style> <symbol> <position> [colour]` to a run and a `shear` line to a paragraph.
 `Foreign001`, `foreign-namespace-in-p-001`, the IMSC 1.1 `initial` vectors, the first four
 `lengthRootContainerRelative` vectors and the three `position` vectors cover foreign content, initial values, `rw` and
 `rh` lengths and `tts:position`. The generator takes a region's computed `tts:position` in place of its origin, as the
@@ -381,7 +403,7 @@ and the [W3C IMSC 1.1 displayAspectRatio vectors](https://github.com/w3c/imsc-te
 
 The [offline inventory](../../test/umbra/text/imsc/inventory.tsv) lists all 321 TTML vectors under
 `imsc1*/ttml` at W3C revision [`b7f88fee`](https://github.com/w3c/imsc-tests/tree/b7f88fee6a181126931a254408440f38d8985224).
-It records 190 compared vectors and 131 exclusions. Each row gives the upstream path, coverage status and
+It records 197 compared vectors and 124 exclusions. Each row gives the upstream path, coverage status and
 fixture disposition, followed by the reason for any exclusion. The `retained` disposition identifies 29 excluded
 vectors whose projections still cover part of the authored behaviour. For example, the aspect-ratio snapshots
 measure document-relative structure and image data. The authored comparison also requires placement in a video frame.
