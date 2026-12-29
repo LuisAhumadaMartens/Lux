@@ -87,6 +87,45 @@ export function sourceBufferSupportsChangeType(api, preference) {
   return typeof buffer?.prototype?.changeType === "function";
 }
 
+const av1Probe = Object.freeze({
+  type: "media-source",
+  video: Object.freeze({
+    contentType: 'video/mp4; codecs="av01.0.04M.08"',
+    width: 640,
+    height: 360,
+    bitrate: 1000000,
+    framerate: 30,
+  }),
+});
+
+const av1Checks = new WeakMap();
+
+export function checkMediaSourceClaims(api = globalThis) {
+  const capabilities = api.navigator?.mediaCapabilities;
+  if (typeof capabilities?.decodingInfo !== "function"
+      || !mediaSourceSupports(api, "auto", av1Probe.video.contentType)) {
+    return Promise.resolve();
+  }
+  let check = av1Checks.get(capabilities);
+  if (check === undefined) {
+    check = { refuted: false };
+    check.settled = new Promise((resolve) => resolve(capabilities.decodingInfo(av1Probe))).then(
+      (answer) => {
+        check.refuted = answer?.supported === false;
+      },
+      () => {},
+    );
+    av1Checks.set(capabilities, check);
+  }
+  return check.settled;
+}
+
+export function mediaSourceClaimRefuted(api, mimeType) {
+  const capabilities = api.navigator?.mediaCapabilities;
+  return mimeType.includes("av01.")
+    && capabilities !== undefined && av1Checks.get(capabilities)?.refuted === true;
+}
+
 const quarterTurnClips = [
   ['video/mp4; codecs="avc1.42C00A"',
     "AAAAHGZ0eXBpc281AAACAGlzbzVpc282bXA0MQAAAsJtb292AAAAbG12aGQAAAAAAAAAAAAAAAAAAAPoAAAAAAABAAABAAAA"

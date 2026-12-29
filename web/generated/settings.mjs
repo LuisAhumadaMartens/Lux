@@ -47,6 +47,8 @@ export const settingKinds = Object.freeze({
   "ads.vast.max_response_bytes": "byte_size",
   "ads.vast.max_wrapper_depth": "integer",
   "ads.vast.request_timeout_ms": "duration",
+  "audio.output.latency_hint": "enum",
+  "audio.output.queue_ms": "integer",
   "buffer.audio_max_bytes": "byte_size",
   "buffer.back_goal_ms": "duration",
   "buffer.forward_goal_ms": "duration",

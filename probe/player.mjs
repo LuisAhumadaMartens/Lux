@@ -55,11 +55,10 @@ const session = await WebDriverSession.create(endpoint, { browserName: "safari",
 console.log(`safari ${session.browserVersion}`);
 const page = new WebDriverPage(session);
 const clips = [
-  ["/progressive/stamped_av1_opus.webm", { "engine.output_path": "webcodecs" }],
-  ["/stamped/stamped_av1.mp4", { "engine.output_path": "webcodecs" }],
-  ["/progressive/stamped_vp9_opus.webm", { "engine.output_path": "webcodecs" }],
   ["/progressive/stamped_av1_opus.webm", {}],
+  ["/stamped/stamped_av1.mp4", {}],
   ["/progressive/stamped_vp9_opus.webm", {}],
+  ["/progressive/stamped_av1_opus.webm", {}],
 ];
 for (const [clip, settings] of clips) {
   const label = `${clip} ${JSON.stringify(settings)}`;
