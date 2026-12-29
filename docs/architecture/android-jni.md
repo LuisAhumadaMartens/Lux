@@ -94,6 +94,11 @@ aborts the process on a JNI error, which fails the run. The tests cover the vers
 code parity, property and settings round trips, exception mapping (wrong thread, bad index, stale handle), use
 after close, the leak check and event delivery on the main looper.
 
+The surface tests pass a live Android surface through JNI with a wrong thread and a destroyed handle and check
+the resulting status codes. The playback test attaches a replacement surface before loading a video, verifies
+that frames reach the replacement and that playback ends, then detaches it and checks the previous surface
+for frames.
+
 The `androidTest` dependencies (`androidx.test:runner`, `androidx.test.ext:junit` and `junit`) are
 test-only and are not packaged into the AAR.
 

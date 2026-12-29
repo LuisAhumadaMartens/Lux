@@ -621,6 +621,71 @@ test("styled runs, voices and ruby reach the markup", () => {
   assert.equal(ruby.children[2].textContent, "annotation");
 });
 
+test("emphasis marks reach the markup with their style, side and colour", () => {
+  const { layer } = makeLayer();
+  layer.paint(documentOf([cue("1", "x", {
+    runs: [
+      run("a", { emphasis: { style: "filled", symbol: "sesame", position: "before", colour: "#ff000080" } }),
+      run("b", { emphasis: { style: "auto", symbol: "circle", position: "after", colour: null } }),
+      run("c"),
+    ],
+  })]));
+  const [first, second, third] = cueNodes(layer)[0].children[0].children;
+  for (const prefix of ["", "-webkit-"]) {
+    assert.equal(first.style.getPropertyValue(`${prefix}text-emphasis-style`), "filled sesame");
+    assert.equal(first.style.getPropertyValue(`${prefix}text-emphasis-position`), "over left");
+    assert.equal(first.style.getPropertyValue(`${prefix}text-emphasis-color`), "rgb(255 0 0 / 0.5019607843137255)");
+    assert.equal(second.style.getPropertyValue(`${prefix}text-emphasis-style`), "filled");
+    assert.equal(second.style.getPropertyValue(`${prefix}text-emphasis-position`), "under left");
+    assert.equal(second.style.getPropertyValue(`${prefix}text-emphasis-color`), "currentcolor");
+  }
+  assert.equal(third.style.getPropertyValue("text-emphasis-style"), "");
+});
+
+test("emphasis marks follow the writing mode, and outside marks change side after the first line", () => {
+  const outside = { style: "open", symbol: "dot", position: "outside", colour: null };
+  const sides = (mode) => {
+    const { layer } = makeLayer();
+    layer.paint(documentOf([cue("1", "x", {
+      writing_mode: mode,
+      runs: [run("a\nb\nc", { emphasis: outside })],
+    })]));
+    return cueNodes(layer)[0].children.map((line) =>
+      line.children[0].style.getPropertyValue("text-emphasis-position"));
+  };
+  assert.deepEqual(sides("horizontal"), ["over left", "under left", "under left"]);
+  assert.deepEqual(sides("vertical_rl"), ["over right", "under left", "under left"]);
+  assert.deepEqual(sides("vertical_lr"), ["under left", "over right", "over right"]);
+  const placed = (mode, position) => {
+    const { layer } = makeLayer();
+    layer.paint(documentOf([cue("1", "x", {
+      writing_mode: mode,
+      runs: [run("a\nb", { emphasis: { ...outside, position } })],
+    })]));
+    return cueNodes(layer)[0].children.map((line) =>
+      line.children[0].style.getPropertyValue("text-emphasis-position"));
+  };
+  assert.deepEqual(placed("vertical_rl", "before"), ["over right", "over right"]);
+  assert.deepEqual(placed("vertical_rl", "after"), ["under left", "under left"]);
+  assert.deepEqual(placed("vertical_lr", "before"), ["under left", "under left"]);
+  assert.deepEqual(placed("vertical_lr", "after"), ["over right", "over right"]);
+});
+
+test("a sheared cue slants along its inline direction, and an upright one has no transform", () => {
+  const { layer } = makeLayer();
+  layer.paint(documentOf([
+    cue("1", "a", { shear: 20 }),
+    cue("2", "b", { shear: -50, writing_mode: "vertical_rl" }),
+    cue("3", "c"),
+  ]));
+  const [first, second, third] = cueNodes(layer);
+  assert.equal(first.style.getPropertyValue("transform"), "skewX(-18deg)");
+  assert.equal(second.style.getPropertyValue("transform"), "skewY(45deg)");
+  assert.equal(third.style.getPropertyValue("transform"), "");
+  layer.paint(documentOf([cue("1", "a")]));
+  assert.equal(cueNodes(layer)[0].style.getPropertyValue("transform"), "");
+});
+
 test("frame-relative run sizes follow the frame height and the size preference", () => {
   const { layer, size } = makeLayer();
   layer.paint(documentOf([cue("1", "x", {
