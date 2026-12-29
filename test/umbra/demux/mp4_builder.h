@@ -100,6 +100,9 @@ struct TrackSpec {
   std::optional<uint32_t> tfhd_description;
 };
 
+Bytes WvttSampleEntry(std::string_view header,
+                      std::string_view source_label = {});
+
 struct ExpectedSample {
   uint32_t track_id = 0;
   size_t index = 0;

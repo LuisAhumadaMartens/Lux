@@ -573,6 +573,12 @@ class Core final : public MediaSourceClient,
   [[nodiscard]] absl::StatusOr<std::unique_ptr<FragmentMuxer>>
   CreateReplacement(const StreamInfo& stream, const FragmentMuxer& current,
                     bool& change_type) const {
+    const std::string target = muxers_->MimeType(stream);
+    if (target != current.MimeType() &&
+        (!driver_->SupportsChangeType() || !driver_->IsTypeSupported(target))) {
+      return absl::UnimplementedError(
+          "the source buffer cannot change to the new type");
+    }
     auto created = muxers_->Create(
         {.stream = stream, .decode_bias = options_.decode_bias});
     if (!created.ok()) {
@@ -581,14 +587,7 @@ class Core final : public MediaSourceClient,
     if (*created == nullptr) {
       return absl::InternalError("the muxer factory returned no muxer");
     }
-    if ((*created)->MimeType() != current.MimeType()) {
-      if (!driver_->SupportsChangeType() ||
-          !driver_->IsTypeSupported((*created)->MimeType())) {
-        return absl::UnimplementedError(
-            "the source buffer cannot change to the new type");
-      }
-      change_type = true;
-    }
+    change_type = (*created)->MimeType() != current.MimeType();
     return created;
   }
 
@@ -774,6 +773,7 @@ class Core final : public MediaSourceClient,
     const uint64_t id = next_operation_++;
     track.operations.push_back({.id = id, .append = false, .segment = {}});
     track.removing = true;
+    end_signalled_ = false;
     driver_->Remove(id, track.id, start, end);
   }
 
@@ -1163,7 +1163,7 @@ class MsePlayer final : public Player {
       [[maybe_unused]] uint32_t requested_track,
       [[maybe_unused]] const MediaFragment& fragment) override {
     const PortCallScope scope;
-    return absl::FailedPreconditionError("the player takes samples");
+    return absl::InvalidArgumentError("the player takes samples");
   }
   absl::Status EndOfStream(SeekTicket ticket, uint32_t track_id) override {
     const PortCallScope scope;

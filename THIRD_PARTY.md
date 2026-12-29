@@ -401,7 +401,7 @@ including integrity hashes, in `pnpm-lock.yaml`.
 | Playwright | 1.64.1 | Apache-2.0 | Headless Chromium for rehype-mermaid; the browser is downloaded at build time |
 | axe-core | 4.14.1 | MPL-2.0 | Accessibility scan in the `<lux-player>` browser tests; a pinned dev dependency, never bundled |
 | TypeScript | 7.0.2 | Apache-2.0 | Native compiler; a peer of Starlight and a pinned dev dependency |
-| @typescript/typescript6 | 6.0.2 | Apache-2.0 | Microsoft's package carrying the TypeScript 6 JavaScript compiler API that TypeScript 7 no longer exports; used by `tools/site/scripts/build-typescript-api.mjs`; a pinned dev dependency |
+| @typescript/typescript6 | 6.0.2 | Apache-2.0 | TypeScript 6 JavaScript compiler API for the site reference and the web SDK declaration check. Pinned development dependency |
 | pnpm | 12.16.1 | MIT | Package manager |
 | lychee | 0.24.2 | Apache-2.0 OR MIT | Link checker |
 | typos | 1.51.1 | Apache-2.0 OR MIT | Spell checker |

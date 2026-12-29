@@ -153,11 +153,21 @@ events, and a suite leaves them out. A suite that reads the C ABI's entry queue 
 in the sequence. An SDK whose `play()` is an asynchronous result of the language compares the events and the play
 results of each step separately, for the reason given for EME promises above.
 
-Two suites exist. `lux_conformance_driver_test` replays every trace through the bare C ABI on every pull request, and
+`lux_conformance_driver_test` replays every trace through the bare C ABI on every pull request and
 tests the driver itself. The Swift wrapper's `testSharedEventTracesReplayThroughTheSwiftAPI` replays them on the iOS
 and tvOS simulators. The Swift cases are generated into `EventTraceCases.swift`, because the Apple test run has no
 checkout to read the files from: after changing a trace, run `python3 tools/apple/event_trace_cases.py`, and the
 `swift_event_trace_cases` test fails until you do.
+
+The web SDK suite discovers the same trace files at test time. It runs through `LuxPlayer` under Node.js
+and in the Playwright browsers and Android Chrome in Web MSE conformance. A single-threaded test
+module, `lux_web_conformance_bindings`, links the driver. Use the `wasm-release` preset for a local Node.js replay.
+
+```sh
+cmake --preset wasm-release
+cmake --build --preset wasm-release --target lux_web_conformance_bindings lux_web_bindings
+ctest --preset wasm-release -R '^web_api_conformance_wasm_test$'
+```
 
 ## Ad timelines
 

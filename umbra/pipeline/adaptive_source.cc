@@ -559,6 +559,11 @@ class FixedLoadPolicy final : public fetch::LoadPolicy {
     forward_goal_ = std::move(provider);
   }
 
+  void SetByteBudgetProvider(
+      std::function<std::uint64_t(fetch::StreamKind)> provider) {
+    byte_budget_ = std::move(provider);
+  }
+
   [[nodiscard]] fetch::LoadWindow WindowFor(
       fetch::StreamKind kind) const override {
     const auto goal = forward_goal_ ? forward_goal_() : std::nullopt;
@@ -572,9 +577,7 @@ class FixedLoadPolicy final : public fetch::LoadPolicy {
     }
     return {.demand_until = until,
             .prefetch_until = until,
-            .byte_budget = kind == fetch::StreamKind::kAudio
-                               ? config_.audio_max_bytes
-                               : config_.video_max_bytes,
+            .byte_budget = byte_budget_(kind),
             .max_queued_segments = kind == fetch::StreamKind::kVideo
                                        ? startup_video_limit_.value_or(
                                              std::numeric_limits<int>::max())
@@ -629,6 +632,7 @@ class FixedLoadPolicy final : public fetch::LoadPolicy {
   std::optional<int> startup_video_limit_;
   BufferManager::Config config_;
   std::function<std::optional<std::int64_t>()> forward_goal_;
+  std::function<std::uint64_t(fetch::StreamKind)> byte_budget_;
   penumbra::MediaTime position_ = penumbra::MediaTime::Zero();
   std::array<std::deque<Gap>, fetch::kStreamKindCount> gaps_;
 };
@@ -1732,6 +1736,12 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
                  ? std::nullopt
                  : owner->sink_->EffectiveForwardGoalMs();
     });
+    fixed_policy_->SetByteBudgetProvider(
+        [weak = weak_from_this()](fetch::StreamKind kind) {
+          const auto owner = weak.lock();
+          return owner == nullptr ? std::uint64_t{0}
+                                  : owner->AvailableByteBudget(kind);
+        });
     if (config_.fetch.cmcd.has_value()) {
       config_.fetch.cmcd->playback_state =
           [weak = weak_from_this()](fetch::StreamKind kind) {
@@ -4693,6 +4703,10 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     if (sample.config_change != nullptr) {
       demux_announced_.at(static_cast<size_t>(kind))[demux_track_id] =
           sample.config_change;
+      if (sample.config_change->type() == penumbra::StreamType::kText) {
+        demux_stream_info_.at(static_cast<size_t>(kind))[demux_track_id] =
+            *sample.config_change;
+      }
     }
     if (pending_seek_.has_value() || dash_at_end_) {
       return;
@@ -4928,6 +4942,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     }
     ++queue.queued_samples;
     NoteRendition(kind, sample.track_id, queue);
+    queue.bytes += sample.data.size();
     queue.samples.push_back(std::move(sample));
   }
 
@@ -5253,6 +5268,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
 
   struct Queue {
     std::deque<penumbra::EncodedSample> samples;
+    std::uint64_t bytes = 0;
     std::optional<ResyncHold> resync;
     penumbra::SeekTicket ticket = 0;
     size_t grant = 0;
@@ -5757,6 +5773,27 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
         streams, [type](const auto& stream) { return stream.type() == type; });
   }
 
+  [[nodiscard]] std::uint64_t ByteBudget(penumbra::StreamType type) const {
+    const auto effective =
+        sink_ == nullptr ? std::nullopt : sink_->EffectiveByteBudget(type);
+    return effective.value_or(type == penumbra::StreamType::kAudio
+                                  ? config_.buffer.audio_max_bytes
+                                  : config_.buffer.video_max_bytes);
+  }
+
+  [[nodiscard]] std::uint64_t AvailableByteBudget(
+      fetch::StreamKind kind) const {
+    const auto audio_budget = ByteBudget(penumbra::StreamType::kAudio);
+    if (kind == fetch::StreamKind::kAudio || video_kind_audio_only_) {
+      return audio_budget - std::min(audio_budget, audio_queue_.bytes);
+    }
+    if (muxed_audio_ && audio_queue_.bytes >= audio_budget) {
+      return 0;
+    }
+    const auto video_budget = ByteBudget(penumbra::StreamType::kVideo);
+    return video_budget - std::min(video_budget, video_queue_.bytes);
+  }
+
   uint32_t PipelineTrack(fetch::StreamKind kind) const {
     return kind == fetch::StreamKind::kVideo &&
                    (!video_kind_audio_only_ || retain_muxed_audio_)
@@ -6053,8 +6090,9 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   }
 
   void PruneMuxedAudio(penumbra::MediaTime position) {
+    const auto budget = ByteBudget(penumbra::StreamType::kAudio);
     while (!retained_muxed_audio_.empty() &&
-           (retained_muxed_bytes_ > config_.buffer.audio_max_bytes ||
+           (retained_muxed_bytes_ > budget ||
             SampleEnd(retained_muxed_audio_.front()) <= position)) {
       retained_muxed_bytes_ -= retained_muxed_audio_.front().data.size() +
                                sizeof(penumbra::EncodedSample);
@@ -6267,6 +6305,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       samples.reserve(count);
       for (size_t index = 0; index < count; ++index) {
         UpdateBuffered(queue.delivered, queue.samples.front());
+        queue.bytes -= queue.samples.front().data.size();
         samples.push_back(std::move(queue.samples.front()));
         queue.samples.pop_front();
       }
@@ -6330,6 +6369,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
 
   static void ResetQueue(Queue& queue) {
     queue.samples.clear();
+    queue.bytes = 0;
     queue.ticket = 0;
     queue.grant = 0;
     queue.delivering = false;
