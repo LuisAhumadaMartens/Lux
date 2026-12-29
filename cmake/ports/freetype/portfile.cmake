@@ -2,14 +2,11 @@ if("subpixel-rendering" IN_LIST FEATURES)
     set(SUBPIXEL_RENDERING_PATCH "subpixel-rendering.patch")
 endif()
 
-string(REPLACE "." "-" VERSION_HYPHEN "${VERSION}")
-
-vcpkg_from_gitlab(
-    GITLAB_URL https://gitlab.freedesktop.org/
+vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO freetype/freetype
-    REF "VER-${VERSION_HYPHEN}"
-    SHA512  ee8e234a8cf13b89698480e4805516ace966d94ffa8054825ba3bc3f28069fba51a7939b7ec3e99ec6cbb18519be5b74840f16faefcf58eff24911f777866905
+    REF 37515cf56ba3349656049edbed89ffc6f6466f2d
+    SHA512 58b7cff5c161cb93c56ce5cda07b6cae693793c248eee854837c1ccc6959eb59e8adc8ade511a35c247d85b886f30aae7c59213fd1b5a0c7a18ef75e7d7a5da7
     HEAD_REF master
     PATCHES
         0003-Fix-UWP.patch

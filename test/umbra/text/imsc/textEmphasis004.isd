@@ -1,0 +1,73 @@
+at 0.000000
+paragraph "tbrl" v ltr
+align center
+region-background ff000000 10.000000 10.000000 80.000000 80.000000
+origin 10.000000 10.000000
+inline-size 80.000000
+break
+text --- "tbrl "
+text --- emphasis filled circle before "before"
+at 1.000000
+paragraph "tbrl" v ltr
+align center
+region-background ff000000 10.000000 10.000000 80.000000 80.000000
+origin 10.000000 10.000000
+inline-size 80.000000
+text --- "tbrl "
+text --- emphasis filled circle after "after"
+at 2.000000
+paragraph "tblr" v ltr
+align center
+region-background ff000000 10.000000 10.000000 80.000000 80.000000
+origin 10.000000 10.000000
+inline-size 80.000000
+break
+text --- "tblr "
+text --- emphasis filled circle before "before"
+at 3.000000
+paragraph "tblr" v ltr
+align center
+region-background ff000000 10.000000 10.000000 80.000000 80.000000
+origin 10.000000 10.000000
+inline-size 80.000000
+text --- "tblr "
+text --- emphasis filled circle after "after"
+at 4.000000
+paragraph "lrtb" h ltr
+align center
+region-background ff000000 10.000000 10.000000 80.000000 80.000000
+origin 10.000000 50.000000
+block center
+inline-size 80.000000
+break
+text --- "lrtb "
+text --- emphasis filled circle before "before"
+at 5.000000
+paragraph "lrtb" h ltr
+align center
+region-background ff000000 10.000000 10.000000 80.000000 80.000000
+origin 10.000000 50.000000
+block center
+inline-size 80.000000
+text --- "lrtb "
+text --- emphasis filled circle after "after"
+at 6.000000
+paragraph "rltb" h rtl
+align center
+region-background ff000000 10.000000 10.000000 80.000000 80.000000
+origin 10.000000 50.000000
+block center
+inline-size 80.000000
+break
+text --- "rltb "
+text --- emphasis filled circle before "before"
+at 7.000000
+paragraph "rltb" h rtl
+align center
+region-background ff000000 10.000000 10.000000 80.000000 80.000000
+origin 10.000000 50.000000
+block center
+inline-size 80.000000
+text --- "rltb "
+text --- emphasis filled circle after "after"
+at 8.000000

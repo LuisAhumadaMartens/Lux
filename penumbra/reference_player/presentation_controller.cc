@@ -127,6 +127,19 @@ std::optional<uint32_t> PresentationController::MasterTrack() const {
   return streams_[*index].track_id;
 }
 
+bool PresentationController::Reopen(uint32_t track_id) {
+  for (size_t index = 0; index < streams_.size(); ++index) {
+    if (streams_[index].track_id == track_id) {
+      finished_[index] = false;
+      if (phase_ == PresentationPhase::kEnded) {
+        phase_ = resume_phase_;
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 bool PresentationController::Full(size_t index,
                                   const StreamOutputLevel& level) const {
   const StreamFlowLimits& limits = streams_[index].limits;
@@ -179,6 +192,7 @@ void PresentationController::FinishDrainedStreams(
                                .track_id = streams_[index].track_id});
   }
   if (!MasterIndex().has_value()) {
+    resume_phase_ = phase_;
     phase_ = PresentationPhase::kEnded;
     Emit(PlayerState::kEndOfStream, decision);
   }

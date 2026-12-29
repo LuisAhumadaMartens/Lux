@@ -1,6 +1,9 @@
 import { settingKinds } from "./generated/settings.mjs";
 import { alternateSourceFor, applyMediaOutputSetting, offerMediaOutput, resolveSourceUrl } from "./media_output.mjs";
-import { committedOutputFor, observeOutputCommit, reportOutputCommit } from "./output_commit.mjs";
+import { capabilityProbesFor, clearCapabilityProbes, observeCapabilityProbes } from "./capability_probes.mjs";
+import {
+  committedOutputFor, committedOutputReasonFor, observeOutputCommit, reportOutputCommit,
+} from "./output_commit.mjs";
 
 const eventNames = [
   "loadstart", "progress", "suspend", "abort", "error", "emptied", "stalled",
@@ -23,8 +26,8 @@ const faultMediaErrorCode = 3;
 const audioTrackSize = 24;
 const themeRegistrationSize = 24;
 const videoTrackSize = 40;
-const styledRunSize = 56;
-const styledCueSize = 112;
+const styledRunSize = 72;
+const styledCueSize = 120;
 const bitmapCueSize = 72;
 const stitchedAdBreakSize = 48;
 const interstitialAdBreakSize = 64;
@@ -302,12 +305,17 @@ function encodeStyledCue(cue) {
     return {
       flags: flagBits([
         run.hasTimestamp ?? false, run.bold ?? false, run.italic ?? false,
-        run.underline ?? false, run.hasForegroundColor ?? false, run.hasBackgroundColor ?? false
+        run.underline ?? false, run.hasForegroundColor ?? false, run.hasBackgroundColor ?? false,
+        run.hasEmphasisColor ?? false
       ]),
       foregroundArgb: run.foregroundArgb ?? 0xffffffff,
       backgroundArgb: run.backgroundArgb ?? 0,
       timestamp: run.timestamp ?? 0,
       fontSize: run.fontSize ?? 0,
+      emphasis: [
+        run.emphasisStyle ?? 0, run.emphasisSymbol ?? 0, run.emphasisPosition ?? 0,
+        run.emphasisArgb ?? 0
+      ],
       sizes: [...texts.map((text) => text.length), classes.length]
     };
   });
@@ -323,6 +331,7 @@ function encodeStyledCue(cue) {
       cue.fadeInSeconds ?? 0, cue.fadeOutSeconds ?? 0, cue.assScriptHeight ?? 0
     ],
     assPlacement: cue.assPlacement ?? 0,
+    shearPercent: cue.shearPercent ?? 0,
     sizes,
     records,
     chunks,
@@ -340,6 +349,7 @@ function writeStyledCue(module, encoded, cuePointer, runsPointer, dataPointer) {
   view.setUint32(cuePointer + 84, styledRunSize, true);
   view.setUint32(cuePointer + 88, encoded.records.length, true);
   encoded.sizes.forEach((size, index) => view.setUint32(cuePointer + 92 + (index * 4), size, true));
+  view.setFloat64(cuePointer + 112, encoded.shearPercent, true);
   encoded.records.forEach((record, index) => {
     const run = runsPointer + (index * styledRunSize);
     view.setUint32(run, record.flags, true);
@@ -349,6 +359,7 @@ function writeStyledCue(module, encoded, cuePointer, runsPointer, dataPointer) {
     record.sizes.forEach((size, field) => view.setUint32(run + 24 + (field * 4), size, true));
     view.setUint32(run + 48, record.backgroundArgb, true);
     view.setUint32(run + 52, 0, true);
+    record.emphasis.forEach((value, field) => view.setUint32(run + 56 + (field * 4), value, true));
   });
   let offset = dataPointer;
   for (const chunk of encoded.chunks) {
@@ -388,7 +399,12 @@ function readStyledCue(module, cuePointer, runsPointer, dataPointer) {
       hasForegroundColor: (runFlags & 16) !== 0,
       backgroundArgb: view.getUint32(run + 48, true),
       hasBackgroundColor: (runFlags & 32) !== 0,
-      color: fields[4]
+      color: fields[4],
+      emphasisStyle: view.getUint32(run + 56, true),
+      emphasisSymbol: view.getUint32(run + 60, true),
+      emphasisPosition: view.getUint32(run + 64, true),
+      emphasisArgb: view.getUint32(run + 68, true),
+      hasEmphasisColor: (runFlags & 64) !== 0
     }));
   }
   return Object.freeze({
@@ -414,7 +430,8 @@ function readStyledCue(module, cuePointer, runsPointer, dataPointer) {
     rubyAnnotation: texts[4],
     assPlacement: view.getUint32(cuePointer + 80, true),
     assScriptHeight: view.getFloat64(cuePointer + 72, true),
-    constrainSizeToAnchor: (flags & 32) !== 0
+    constrainSizeToAnchor: (flags & 32) !== 0,
+    shearPercent: view.getFloat64(cuePointer + 112, true)
   });
 }
 
@@ -745,6 +762,7 @@ export class LuxPlayer extends EventTarget {
     this.mediaOutput = null;
     this.outputElement = null;
     this.stopObservingOutput = null;
+    this.stopObservingProbes = null;
     this.pumpTimer = null;
     this.ui = null;
     this.captions = null;
@@ -809,6 +827,21 @@ export class LuxPlayer extends EventTarget {
     return committedOutputFor(this.outputElement);
   }
 
+  get committedOutputReason() {
+    return committedOutputReasonFor(this.outputElement);
+  }
+
+  get decodingProbes() {
+    const path = this.committedOutput;
+    if (path === null || this.disposed || this.fault !== null) {
+      return [];
+    }
+    return capabilityProbesFor(this.outputElement, path, {
+      video: this.getVideoTracks().find((track) => track.selected),
+      audio: this.getAudioTracks().find((track) => track.enabled),
+    });
+  }
+
   dispatchPlayerEvent(data) {
     if (data.type === "emptied") {
       reportOutputCommit(this.outputElement, null);
@@ -823,6 +856,9 @@ export class LuxPlayer extends EventTarget {
         this.dispatchEvent(new CustomEvent("outputcommitted", { detail: { type: "outputcommitted", path } }));
       }
     });
+    this.stopObservingProbes = observeCapabilityProbes(element, () => {
+      this.dispatchEvent(new CustomEvent("decodingprobeschange", { detail: { type: "decodingprobeschange" } }));
+    });
   }
 
   dispose() {
@@ -831,6 +867,10 @@ export class LuxPlayer extends EventTarget {
     }
     this.stopObservingOutput?.();
     this.stopObservingOutput = null;
+    this.stopObservingProbes?.();
+    this.stopObservingProbes = null;
+    reportOutputCommit(this.outputElement, null);
+    clearCapabilityProbes(this.outputElement);
     if (this.fault === null) {
       check(this.module, this.module._lux_player_destroy(this.handle), "player destruction");
     } else {
@@ -860,6 +900,7 @@ export class LuxPlayer extends EventTarget {
 
   load() {
     this.ensurePump();
+    clearCapabilityProbes(this.outputElement);
     this.call("_lux_player_load", "load");
     this.deferredEvent = null;
   }
@@ -957,6 +998,7 @@ export class LuxPlayer extends EventTarget {
     const url = resolveSourceUrl(source, base);
     const bytes = writeString(this.module, url);
     try {
+      clearCapabilityProbes(this.outputElement);
       this.call("_lux_player_set_source", "set source", bytes.pointer, bytes.size);
       this.deferredEvent = null;
       this.ensurePump();

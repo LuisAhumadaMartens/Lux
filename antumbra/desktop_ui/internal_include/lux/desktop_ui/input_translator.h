@@ -25,10 +25,12 @@ class InputTranslator {
   [[nodiscard]] std::vector<umbra::ui::Input> Translate(
       const SDL_Event& event, const Layout& layout, bool chrome_visible,
       bool fullscreen = false, std::span<const std::string> seek_devices = {});
+  bool SelectMouseForMotion(const SDL_Event& event);
 
   [[nodiscard]] const Interaction& GetInteraction() const {
     return interaction_;
   }
+  [[nodiscard]] bool UsingTouch() const { return using_touch_; }
   [[nodiscard]] bool Dragging() const { return drag_ != Drag::kNone; }
 
  private:
@@ -44,12 +46,18 @@ class InputTranslator {
   void ReportTrackDistance(Point point, const Layout& layout,
                            std::vector<umbra::ui::Input>& out);
   void Leave(std::vector<umbra::ui::Input>& out);
-  void OnMotion(Point point, bool touch, const Layout& layout,
+  void MoveDrag(Point point, const Layout& layout,
+                std::vector<umbra::ui::Input>& out) const;
+  void OnMotion(const SDL_MouseMotionEvent& motion, const Layout& layout,
                 bool chrome_visible, std::vector<umbra::ui::Input>& out);
-  void OnButtonDown(Point point, const Layout& layout, bool chrome_visible,
-                    std::vector<umbra::ui::Input>& out);
-  void OnButtonUp(const SDL_MouseButtonEvent& button, const Layout& layout,
-                  bool chrome_visible,
+  void OnMouseButton(const SDL_MouseButtonEvent& button, const Layout& layout,
+                     bool chrome_visible,
+                     std::span<const std::string> seek_devices,
+                     std::vector<umbra::ui::Input>& out);
+  void OnButtonDown(Point point, bool touch, const Layout& layout,
+                    bool chrome_visible, std::vector<umbra::ui::Input>& out);
+  void OnButtonUp(const SDL_MouseButtonEvent& button, Point point,
+                  const Layout& layout, bool chrome_visible,
                   std::span<const std::string> seek_devices,
                   std::vector<umbra::ui::Input>& out);
 
@@ -60,8 +68,8 @@ class InputTranslator {
                         std::vector<umbra::ui::Input>& out);
 
   void CancelPress(std::vector<umbra::ui::Input>& out);
-  static void OnWheel(const SDL_MouseWheelEvent& wheel, const Layout& layout,
-                      std::vector<umbra::ui::Input>& out);
+  void OnWheel(const SDL_MouseWheelEvent& wheel, const Layout& layout,
+               std::vector<umbra::ui::Input>& out);
   bool OnMenuButton(Point point, const Layout& layout, bool pressed,
                     std::vector<umbra::ui::Input>& out);
 
@@ -69,6 +77,8 @@ class InputTranslator {
   std::optional<std::size_t> menu_press_;
   std::optional<SurfaceClick> surface_click_;
   std::optional<SDL_MouseButtonEvent> held_touch_release_;
+  std::optional<SDL_MouseID> press_device_;
+  bool using_touch_ = false;
   bool menu_dismiss_ = false;
   Drag drag_ = Drag::kNone;
   bool pointer_in_band_ = false;

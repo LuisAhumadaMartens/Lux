@@ -8,9 +8,19 @@ option(LUX_FUZZING
 option(LUX_COVERAGE
   "Instrument Lux targets for LLVM source-based code coverage (Clang)" OFF)
 set(LUX_PORT desktop CACHE STRING
-  "Selected Penumbra port: desktop, apple, or none for the portable core only")
+  "Selected Penumbra port: desktop, apple, android, or none for the portable core only")
 set_property(CACHE LUX_PORT PROPERTY STRINGS desktop apple android none)
-if(LUX_PORT STREQUAL "desktop" OR LUX_FUZZING)
+option(LUX_THEME_RUNTIME_LOADER
+  "Link the theme parser and validator so a UI can load themes at run time" OFF)
+get_filename_component(_lux_toolchain "${CMAKE_TOOLCHAIN_FILE}" NAME)
+get_filename_component(_lux_chainload_toolchain
+  "${VCPKG_CHAINLOAD_TOOLCHAIN_FILE}" NAME)
+if(LUX_PORT STREQUAL "desktop" OR LUX_FUZZING OR
+   (LUX_THEME_RUNTIME_LOADER AND
+    NOT CMAKE_SYSTEM_NAME STREQUAL "Emscripten" AND
+    NOT VCPKG_TARGET_TRIPLET MATCHES "-emscripten$" AND
+    NOT _lux_toolchain STREQUAL "Emscripten.cmake" AND
+    NOT _lux_chainload_toolchain STREQUAL "Emscripten.cmake"))
   set(_lux_theme_fonts_default ON)
 else()
   set(_lux_theme_fonts_default OFF)
@@ -63,8 +73,6 @@ endif()
 option(LUX_WARNINGS_AS_ERRORS "Treat Lux warnings as errors" ${_lux_ci})
 option(LUX_BUILD_UI "Build the opt-in headless UI module skeleton" OFF)
 option(LUX_BUILD_ADS "Build the opt-in ad scheduling module" OFF)
-option(LUX_THEME_RUNTIME_LOADER
-  "Link the theme parser and validator so a UI can load themes at run time" OFF)
 set(LUX_SANITIZER none CACHE STRING "Sanitizer: none, address (with UBSan), or thread")
 set_property(CACHE LUX_SANITIZER PROPERTY STRINGS none address thread)
 option(LUX_SANITIZER_CANARIES

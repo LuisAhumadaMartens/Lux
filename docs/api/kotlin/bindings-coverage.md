@@ -204,6 +204,10 @@ Track events carry the track identifier and DRM session events the session as JS
 | `StyledTextRun` | `LuxTextRun` | Bound | Bound. |
 | `Subscription` | `LuxPlayer.events`, `LuxPlayer.listener` | Bound | Flow collection and the listener property own event observation. |
 | `TextCue` | `LuxTextCue` | Bound | Bound. |
+| `TextEmphasis` | `LuxTextRun` | Bound | Bound as the emphasis properties of LuxTextRun. |
+| `TextEmphasisPosition` | `LuxTextEmphasisPosition` | Bound | Bound. |
+| `TextEmphasisStyle` | `LuxTextEmphasisStyle` | Bound | Bound. |
+| `TextEmphasisSymbol` | `LuxTextEmphasisSymbol` | Bound | Bound. |
 | `TextTrack` | `LuxTextTrack` | Bound | Bound as snapshots; the player holds the operations. |
 | `TextTrackKind` | `LuxTextTrackKind` | Bound | Bound. |
 | `TextTrackList` | `LuxPlayer.textTracks` | Bound | Bound as a list. |
@@ -234,3 +238,4 @@ The JNI sources call 114 C ABI functions. These are not called.
 | `lux_http_request_respond` | Excluded until Android networking supplies the HTTP transport (#189). |
 | `lux_player_poll_entry` | Superseded by lux_player_poll_entry_with_detail, which the bindings call. |
 | `lux_player_poll_event` | Superseded by lux_player_poll_entry_with_detail, which the bindings call. |
+| `lux_player_read_caption_bitmap` | Excluded until the Compose renderer draws bitmap cues. |

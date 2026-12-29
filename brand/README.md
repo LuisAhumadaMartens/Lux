@@ -3,7 +3,8 @@
 The maintainer supplied four versions of the same cat geometry. The prism mark is the source
 for the generated app icons. The repository banners and documentation headers use the
 circle-free mark with a dark play triangle on light backgrounds and a white triangle on
-dark backgrounds. The favicon uses the outlined white triangle for both backgrounds.
+dark backgrounds. The [web favicon](../tools/site/public/favicon.svg) uses the same
+triangle colours in a simplified mark for small sizes.
 
 | Source | Use under review | Original bytes | Cleaned bytes |
 | --- | --- | ---: | ---: |
@@ -59,12 +60,16 @@ node tools/site/scripts/generate-brand-icons.mjs --output build/brand-icons
   keep the other assets in its catalogue. Generate into a fresh output directory to
   avoid retaining the earlier iOS and macOS catalogues alongside the package.
 - **tvOS** uses separate front and back parallax layers, plus standard and wide top-shelf images
-  in `tvos/Assets.xcassets`. Select `App Icon & Top Shelf Image` as the asset set name.
+  in `tvos/Assets.xcassets`. Every image is an SVG, which Xcode rasterises at each scale. Select
+  `App Icon & Top Shelf Image` as the asset set name. The catalogue comes from
+  [`tools/apple/tv_icons.py`](../tools/apple/tv_icons.py), so generating it also needs Python 3.
+  The Swift sample app draws the same catalogue when it
+  [prepares its resources](../antumbra/apps/apple-sample/README.md#build-and-run).
 - **Android** uses `@mipmap/ic_launcher` with a colour foreground and a dark background
   from `android/res`. Android 13 and later also get the monochrome layer. Use
   `android/play-store-icon.png` for the [Google Play listing](https://developer.android.com/distribute/google-play/resources/icon-design-specifications).
 - **Windows** uses `windows/lux.ico` and **Linux** uses `linux/hicolor` with the outlined mark.
-- **Web** uses the outlined mark favicon, the `apple-touch-icon.png` and the progressive web app manifest in `web/`.
+- **Web** uses the adaptive favicon, `apple-touch-icon.png` and the progressive web app manifest in `web/`.
   The documentation build writes the same files to the site root.
 
 ## Preview the icons

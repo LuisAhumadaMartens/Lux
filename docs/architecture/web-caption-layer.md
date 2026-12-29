@@ -75,10 +75,10 @@ immediately. The rules and safe-area fallback are specified in
 
 ## Reconciling
 
-Cue elements are keyed by cue identifier. A cue with the same identifier and the same document keeps its element. A
-cue that changes under one identifier updates in place. Each line of a cue is its own block element, and a line whose
-runs and style did not change is moved to the new cue instead of being created again. A CEA-608 roll-up replaces its
-cue with each scroll and keeps the elements of the rows that stay.
+Cue elements use the track index and cue ID as their key. A cue with the same key and the same document keeps
+its element. A cue that changes under one key updates in place. Each line of a cue is its own block element. Lux
+moves lines with the same runs and style to the new cue. A CEA-608 roll-up replaces its cue with each scroll and
+keeps the elements of the rows that stay.
 
 A fade-in starts through the Web Animations API when a cue first appears and not when it repaints.
 

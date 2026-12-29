@@ -3,7 +3,6 @@
 #include <emscripten/em_js.h>
 #include <emscripten/em_macros.h>
 
-#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
@@ -147,12 +146,9 @@ std::string RequestJson(const HttpRequest& request,
   const FetchCredentials credentials = request.include_credentials
                                            ? FetchCredentials::kInclude
                                            : options.credentials;
-  const int64_t timeout_ms =
-      std::max<int64_t>(1, absl::ToInt64Milliseconds(request.connect_timeout));
   return absl::StrCat(
       json, ",\"includeCredentials\":",
       credentials == FetchCredentials::kInclude ? "true" : "false",
-      ",\"connectTimeoutMs\":", timeout_ms,
       ",\"maxRedirects\":", request.redirects.max_redirects,
       ",\"allowHttpsDowngrade\":",
       request.redirects.allow_https_downgrade ? "true" : "false",
@@ -334,18 +330,16 @@ class FetchHttpTransport::Core : public std::enable_shared_from_this<Core> {
     static_cast<void>(transfer->callbacks->OnComplete(std::move(metrics)));
   }
 
-  void Error(uint32_t identifier, int error_code, const std::string& detail) {
+  void Error(uint32_t identifier, bool failed_precondition,
+             const std::string& detail) {
     const std::shared_ptr<Transfer> transfer = Find(identifier);
     if (transfer == nullptr || transfer->cancelled.load() ||
         transfer->terminal.exchange(true)) {
       return;
     }
-    absl::Status error = absl::UnavailableError(detail);
-    if (error_code == 1) {
-      error = absl::DeadlineExceededError(detail);
-    } else if (error_code == 2) {
-      error = absl::FailedPreconditionError(detail);
-    }
+    const absl::Status error = failed_precondition
+                                   ? absl::FailedPreconditionError(detail)
+                                   : absl::UnavailableError(detail);
     static_cast<void>(transfer->callbacks->OnError(error));
   }
 
@@ -450,12 +444,13 @@ EMSCRIPTEN_KEEPALIVE void ReceiveComplete(
 }
 
 void ReceiveError(FetchHttpTransport::Core* core, uint32_t identifier,
-                  int timeout, char* detail) __asm__("lux_web_http_error");
+                  int failed_precondition,
+                  char* detail) __asm__("lux_web_http_error");
 
 EMSCRIPTEN_KEEPALIVE void ReceiveError(FetchHttpTransport::Core* core,
-                                       uint32_t identifier, int timeout,
-                                       char* detail) {
-  core->Error(identifier, timeout,
+                                       uint32_t identifier,
+                                       int failed_precondition, char* detail) {
+  core->Error(identifier, failed_precondition != 0,
               detail == nullptr ? "fetch failed" : TakeString(detail));
 }
 

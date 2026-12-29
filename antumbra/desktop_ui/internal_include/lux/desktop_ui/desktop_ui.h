@@ -105,12 +105,15 @@ class DesktopUi {
   [[nodiscard]] PresentationGeometry Geometry() const;
   void FollowTarget(const penumbra::desktop::OverlayTargetInfo& target);
   bool FollowGamut(penumbra::desktop::OverlayGamut gamut);
+  bool ApplyInputDensity();
+  void UpdateLayout(Size viewport);
   bool ComposeFrame(const PresentationGeometry& geometry);
   void ReportAnimatedSlots();
   [[nodiscard]] float ChromeAlpha();
   absl::Status ApplyInterfaceFonts(
       std::shared_ptr<const std::vector<std::uint8_t>> inherited,
-      std::shared_ptr<const std::vector<std::uint8_t>> system);
+      std::shared_ptr<const std::vector<std::uint8_t>> system,
+      const ThemeFontStack& stack);
 
   penumbra::desktop::WindowPresenter& presenter_;
   umbra::ui::UiDriver& driver_;
@@ -120,6 +123,8 @@ class DesktopUi {
   penumbra::desktop::OverlayGamut gamut_ =
       penumbra::desktop::OverlayGamut::kSrgb;
   std::string icons_body_;
+  std::string fonts_body_;
+  ThemeFontStack theme_font_stack_{nullptr};
   Style style_;
   ThemeAnimator animator_;
   std::uint16_t animated_slots_ = 0;

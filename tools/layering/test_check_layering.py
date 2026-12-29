@@ -7,15 +7,31 @@ import check_layering
 
 
 class LinkLayeringTests(unittest.TestCase):
-    def check_graph(self, names, links):
+    def check_graph(self, names, links, declared=None):
         arguments = SimpleNamespace(
             allowlist=check_layering.DEFAULT_ALLOWLIST,
             graph=pathlib.Path("unused"),
         )
         with patch.object(
                 check_layering, "read_graph",
-                return_value=(names, links, {}, {})):
+                return_value=(names, links, {}, declared or {}, {})):
             return check_layering.check_links(arguments)
+
+    def test_only_the_private_compression_links_of_ots_are_allowed(self):
+        names = {"engine": "umbra::engine", "ots::ots": "ots::ots"}
+        links = {"engine": ["ots::ots", "ZLIB::ZLIB"], "ots::ots": ["ZLIB::ZLIB"]}
+        declared = {"engine": ["ots::ots"]}
+        self.assertEqual(self.check_graph(names, links, declared)[0], [])
+
+        declared["engine"].append("ZLIB::ZLIB")
+        self.assertTrue(any("ZLIB::ZLIB is not allowed" in v for v in
+                            self.check_graph(names, links, declared)[0]))
+
+        declared["engine"].remove("ZLIB::ZLIB")
+        for dependencies in links.values():
+            dependencies.append("SDL3::SDL3")
+        self.assertTrue(any("SDL3::SDL3 is not allowed" in v for v in
+                            self.check_graph(names, links, declared)[0]))
 
     def test_posix_thread_linker_flags_are_system_links(self):
         violations, _ = self.check_graph(
