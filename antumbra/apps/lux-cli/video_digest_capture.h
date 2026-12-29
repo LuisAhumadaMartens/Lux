@@ -16,7 +16,9 @@
 #include <system_error>
 #include <vector>
 
+#include "lux/cli/args.h"
 #include "penumbra/desktop/desktop_port.h"
+#include "penumbra/desktop/file_byte_stream_provider.h"
 #include "penumbra/desktop/openssl_crypto_provider.h"
 #include "penumbra/desktop/video/plane_layout.h"
 #include "penumbra/interface/crypto_provider.h"
@@ -27,31 +29,32 @@ namespace lux::cli {
 
 class VideoDigestCapture {
  public:
-  static std::string CheckPaths(
-      const std::optional<std::string>& capture_path,
-      const std::optional<std::string>& evidence_path,
-      const std::optional<std::string>& pcm_capture_path) {
-    if (!capture_path) {
+  static std::string CheckPaths(const Options& options,
+                                std::string_view source_url) {
+    if (!options.video_digest_capture_path) {
       return {};
     }
     std::filesystem::path capture;
     try {
-      capture = tools::ValidatePath(tools::ValidateName(*capture_path), true);
+      capture = tools::ValidatePath(
+          tools::ValidateName(*options.video_digest_capture_path), true);
     } catch (const std::runtime_error& error) {
       return std::string("invalid video digest capture path: ") + error.what();
     }
     const std::array<const std::optional<std::string>*, 2> others{
-        &evidence_path, &pcm_capture_path};
+        &options.evidence_path, &options.pcm_capture_path};
     for (const std::optional<std::string>* other : others) {
-      if (!other->has_value()) {
-        continue;
-      }
-      std::error_code error;
-      if (std::filesystem::equivalent(capture, **other, error) ||
-          capture == std::filesystem::weakly_canonical(**other, error)) {
+      if (other->has_value() && SameFile(capture, **other)) {
         return "video digest capture, PCM capture and evidence must use "
                "different files";
       }
+    }
+    const auto source = penumbra::desktop::PathFromFileUrl(source_url);
+    if ((source.ok() && SameFile(capture, *source)) ||
+        (options.scenario_path && SameFile(capture, *options.scenario_path)) ||
+        (options.ca_bundle_path &&
+         SameFile(capture, *options.ca_bundle_path))) {
+      return "video digest capture must use a different file from the inputs";
     }
     return {};
   }
@@ -146,6 +149,13 @@ class VideoDigestCapture {
   }
 
  private:
+  static bool SameFile(const std::filesystem::path& capture,
+                       const std::filesystem::path& other) {
+    std::error_code error;
+    return std::filesystem::equivalent(capture, other, error) ||
+           capture == std::filesystem::weakly_canonical(other, error);
+  }
+
   std::ofstream stream_;
   std::mutex mutex_;
   bool unreadable_ = false;

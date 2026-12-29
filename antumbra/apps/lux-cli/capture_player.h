@@ -5,8 +5,10 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
+#include "lux/cli/args.h"
 #include "pcm_capture.h"
 #include "penumbra/desktop/desktop_port.h"
 #include "umbra/player/player.h"
@@ -17,14 +19,12 @@ namespace lux::cli {
 
 class CapturePlayer {
  public:
-  static std::string CheckPaths(
-      const std::optional<std::string>& pcm_path,
-      const std::optional<std::string>& video_digest_path,
-      const std::optional<std::string>& evidence_path) {
-    std::string error = PcmCapture::CheckPaths(pcm_path, evidence_path);
+  static std::string CheckPaths(const Options& options,
+                                std::string_view source_url) {
+    std::string error =
+        PcmCapture::CheckPaths(options.pcm_capture_path, options.evidence_path);
     if (error.empty()) {
-      error = VideoDigestCapture::CheckPaths(video_digest_path, evidence_path,
-                                             pcm_path);
+      error = VideoDigestCapture::CheckPaths(options, source_url);
     }
     return error;
   }

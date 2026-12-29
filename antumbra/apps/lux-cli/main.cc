@@ -372,6 +372,15 @@ int Run(const lux::cli::Options& options) {
     return 2;
   }
 #endif
+  const std::string source_url = ResolveSource(options.source);
+#ifdef LUX_CLI_CONFORMANCE
+  const std::string capture_error =
+      lux::cli::CapturePlayer::CheckPaths(options, source_url);
+  if (!capture_error.empty()) {
+    std::cerr << capture_error << '\n';
+    return 2;
+  }
+#endif
   if (options.headless) {
     lux::cli::CatchInterrupts();
   }
@@ -494,7 +503,7 @@ int Run(const lux::cli::Options& options) {
   scenario.Attach(*player, queue);
   LiveEvidence live_evidence;
   live_evidence.Attach(*player, evidence);
-  player->set_src(ResolveSource(options.source));
+  player->set_src(source_url);
   player->Load();
 #ifdef LUX_CLI_DESKTOP_UI
   const int exit_code = RunPlayback(*player, queue, options, scenario.Runner(),
@@ -566,15 +575,6 @@ int main(int argc, char** argv) noexcept {
       std::cerr << setting_error << '\n';
       return 2;
     }
-#ifdef LUX_CLI_CONFORMANCE
-    const std::string capture_error = lux::cli::CapturePlayer::CheckPaths(
-        parsed.options.pcm_capture_path,
-        parsed.options.video_digest_capture_path, parsed.options.evidence_path);
-    if (!capture_error.empty()) {
-      std::cerr << capture_error << '\n';
-      return 2;
-    }
-#endif
     return lux::cli::ExitAfterInterrupt(Run(parsed.options));
   } catch (...) {
     std::cerr << "unexpected command-line failure\n";

@@ -1,5 +1,6 @@
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -68,19 +69,20 @@ class VideoDigestCaptureTest : public testing::Test {
  protected:
   void SetUp() override {
     previous_ = std::filesystem::current_path();
-    directory_ =
-        std::filesystem::temp_directory_path() /
-        ("lux-video-digests-" +
-         std::string(
-             testing::UnitTest::GetInstance()->current_test_info()->name()));
-    std::filesystem::remove_all(directory_);
-    std::filesystem::create_directories(directory_);
+    std::string pattern =
+        (std::filesystem::temp_directory_path() / "lux-video-digests-XXXXXX")
+            .string();
+    const char* directory = mkdtemp(pattern.data());
+    ASSERT_NE(directory, nullptr);
+    directory_ = directory;
     std::filesystem::current_path(directory_);
   }
 
   void TearDown() override {
     std::filesystem::current_path(previous_);
-    std::filesystem::remove_all(directory_);
+    if (!directory_.empty()) {
+      std::filesystem::remove_all(directory_);
+    }
   }
 
   static std::string Read(const std::string& name) {
@@ -182,19 +184,37 @@ TEST_F(VideoDigestCaptureTest, WithoutAPathItStaysClosedAndAttachesNothing) {
 }
 
 TEST_F(VideoDigestCaptureTest, ChecksItsPathAgainstTheOtherOutputs) {
-  const std::optional<std::string> none;
-  const std::optional<std::string> digests = "digests.txt";
-  EXPECT_EQ(VideoDigestCapture::CheckPaths(none, digests, digests), "");
-  EXPECT_EQ(VideoDigestCapture::CheckPaths(digests, none, none), "");
-  EXPECT_EQ(VideoDigestCapture::CheckPaths(digests, std::string("log.jsonl"),
-                                           std::string("audio.f32le")),
-            "");
-  EXPECT_NE(VideoDigestCapture::CheckPaths(digests, digests, none), "");
-  EXPECT_NE(VideoDigestCapture::CheckPaths(digests, none, digests), "");
-  EXPECT_NE(VideoDigestCapture::CheckPaths(std::string("nested/digests.txt"),
-                                           none, none),
-            "");
-  EXPECT_NE(VideoDigestCapture::CheckPaths(std::string(".."), none, none), "");
+  Options options;
+  options.evidence_path = "digests.txt";
+  options.pcm_capture_path = "audio.f32le";
+  EXPECT_EQ(VideoDigestCapture::CheckPaths(options, ""), "");
+  options.video_digest_capture_path = "digests.txt";
+  EXPECT_NE(VideoDigestCapture::CheckPaths(options, ""), "");
+  options.evidence_path = "log.jsonl";
+  EXPECT_EQ(VideoDigestCapture::CheckPaths(options, ""), "");
+  options.pcm_capture_path = "digests.txt";
+  EXPECT_NE(VideoDigestCapture::CheckPaths(options, ""), "");
+  options.video_digest_capture_path = "nested/digests.txt";
+  EXPECT_NE(VideoDigestCapture::CheckPaths(options, ""), "");
+  options.video_digest_capture_path = "..";
+  EXPECT_NE(VideoDigestCapture::CheckPaths(options, ""), "");
+}
+
+TEST_F(VideoDigestCaptureTest, RejectsAliasesOfTheInputFiles) {
+  std::ofstream("input clip.mp4") << "media";
+  std::filesystem::create_hard_link("input clip.mp4", "digests.txt");
+  const std::string source_url =
+      "file://" + std::filesystem::current_path().generic_string() +
+      "/input%20clip.mp4";
+  Options options;
+  options.video_digest_capture_path = "digests.txt";
+  EXPECT_NE(VideoDigestCapture::CheckPaths(options, source_url), "");
+  options.scenario_path = "input clip.mp4";
+  EXPECT_NE(VideoDigestCapture::CheckPaths(options, ""), "");
+  options.ca_bundle_path = options.scenario_path;
+  options.scenario_path.reset();
+  EXPECT_NE(VideoDigestCapture::CheckPaths(options, ""), "");
+  EXPECT_EQ(Read("input clip.mp4"), "media");
 }
 
 }
