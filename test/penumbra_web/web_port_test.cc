@@ -355,7 +355,7 @@ TEST_F(WebPortTest, ProbesTheDeclaredConfigurationOfASourceTrack) {
 TEST_F(WebPortTest, ProbesAnUndeclaredFrameRateAtTheNominalRate) {
   StreamConfig undeclared = VideoConfig();
   std::get<VideoInfo>(undeclared.info.format).frame_rate = Rational();
-  CapabilityRequest video = Request(undeclared);
+  const CapabilityRequest video = Request(undeclared);
 
   port_->ObserveRendition("1", video);
 
