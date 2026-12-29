@@ -1,12 +1,19 @@
 add_executable(umbra_player_ui_unittests
   caption_frame_test.cc
+  damaged_media_ui_test.cc
   player_ui_adapter_test.cc
-  theme_presentation_test.cc)
+  theme_presentation_test.cc
+  ../demux/mkv_builder.cc
+  ../demux/mp4_builder.cc
+  ../source/fake_data_source.cc)
 target_link_libraries(umbra_player_ui_unittests PRIVATE
-  umbra::player_ui umbra::ui umbra::text umbra::theme lux_test::player_fixture
+  umbra::player_ui umbra::ui umbra::text umbra::theme umbra::demux
+  lux_test::player_fixture
   GTest::gtest_main)
 target_include_directories(umbra_player_ui_unittests PRIVATE
   "${PROJECT_SOURCE_DIR}/umbra/player/internal_include"
+  "${PROJECT_SOURCE_DIR}/test/umbra/demux"
+  "${PROJECT_SOURCE_DIR}/test/umbra/source"
   "${PROJECT_SOURCE_DIR}/test/umbra/theme")
 target_compile_definitions(umbra_player_ui_unittests PRIVATE
   LUX_CAPTION_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/caption_golden"

@@ -1223,12 +1223,27 @@ test("changing a token custom property restyles the player without a reload", as
     await page.evaluate(() => document.documentElement.style.setProperty("--lux-player-button-background", "rgb(255, 0, 0)"));
     assert.equal(await read(), "rgb(255, 0, 0)");
     assert.notEqual(before, "rgb(255, 0, 0)");
-    await page.evaluate(() => document.documentElement.style.setProperty("--lux-target-minimum", "80px"));
-    assert.equal(await button.evaluate((node) => node.getBoundingClientRect().height), 80);
     await page.evaluate(() => document.documentElement.style.setProperty("--lux-player-seekbar-played", "rgb(0, 255, 0)"));
     assert.equal(await page.locator("lux-player [part=seekbar-played]").evaluate((node) => getComputedStyle(node).backgroundColor), "rgb(0, 255, 0)");
     await page.evaluate(() => document.documentElement.style.removeProperty("--lux-player-button-background"));
     assert.equal(await read(), before);
+  });
+});
+
+test("the minimum target token resizes the play button without a reload", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const button = page.getByRole("button", { name: "Play" });
+    const size = () => button.evaluate((node) => {
+      const { width, height } = node.getBoundingClientRect();
+      return { width, height };
+    });
+    const before = await size();
+    await page.evaluate(() => document.documentElement.style.setProperty("--lux-target-minimum", "64px"));
+    assert.deepEqual(await size(), { width: 64, height: 64 });
+    assert.notEqual(before.width, 64);
+    assert.notEqual(before.height, 64);
+    await page.evaluate(() => document.documentElement.style.removeProperty("--lux-target-minimum"));
+    assert.deepEqual(await size(), before);
   });
 });
 

@@ -42,6 +42,10 @@ APPLE_CODEC_CASES = {
         APPLE_VIDEO_DECODE + '"hevc_main_bframes.mp4"',
     }),
     "AAC": ("AAC-LC", {"penumbra_apple_core_media_test.CoreMediaAudioTest.AacSamplesDecodeThroughTheFormatDescription"}),
+    "AC-3 / E-AC-3": ("AC-3 and E-AC-3 stereo", {
+        "penumbra_apple_core_media_test.CoreMediaAudioTest.Ac3SamplesDecodeThroughTheFormatDescription",
+        "penumbra_apple_core_media_test.CoreMediaAudioTest.Eac3SamplesDecodeThroughTheFormatDescription",
+    }),
     "FLAC, MP3": ("MP3 (MPEG-1, 2, and 2.5)", {
         APPLE_MP3_DECODE + "Mpeg1InQuickTime", APPLE_MP3_DECODE + "Mpeg2InMp4", APPLE_MP3_DECODE + "Mpeg25InQuickTime",
     }),
