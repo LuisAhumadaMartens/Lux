@@ -85,7 +85,7 @@ const std::vector<PortCase>& Cases() {
     for (const HttpStackKind kind : DeviceStacks()) {
       built.push_back(Case(kind == HttpStackKind::kHttpEngine
                                ? "android_http_engine"
-                               : "android_url_connection",
+                               : "android_okhttp",
                            kind));
     }
     return built;

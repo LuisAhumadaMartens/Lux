@@ -599,6 +599,7 @@ class PlaybackStateMachine {
   bool muted_ = false;
   bool at_live_edge_ = false;
   bool live_join_unstarted_ = false;
+  bool failed_before_metadata_ = false;
   int recreate_attempts_ = 0;
   penumbra::AudioOutputSettings audio_output_settings_;
   std::optional<penumbra::MediaTime> recreated_at_;

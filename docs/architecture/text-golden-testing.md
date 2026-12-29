@@ -135,6 +135,12 @@ standard caption tolerance below applies to every frame.
 | `aspectRatio6` | 0.5 s and 1 s at 320 × 120 | The root is 160 × 120 with no aspect ratio, so imscJS fills the frame with the root container, and the region's background image is stretched to 320 × 120. The reference scales the original `aspectRatio6-img.png` to the whole frame with bilinear sampling. |
 | `displayAspectRatio003` | 0.5 s and 1 s at 320 × 120 | IMSC 1.1 `ttp:displayAspectRatio="4 3"` on a 160 × 120 root. The reference is built as for `aspectRatio3`, with the same original image. |
 | `displayAspectRatio004` | 0.5 s and 1 s at 320 × 90 | IMSC 1.1 `ttp:displayAspectRatio="16 9"` on a 160 × 90 root. The reference is built as for `aspectRatio4`, with the same original image. |
+| `textEmphasis001` to `textEmphasis003` | 0.5 s at the default viewport | Reviewed renderer frames. The checked-in imscJS projections give each run's mark style, symbol and position. Every marked character, and no space, carries its mark, filled or open, as a circle, dot or sesame; `outside` marks sit above the first line and below the second, or right of the first column and left of the second in `tbrl`. The bundled fonts have no glyphs for these vectors' Japanese text, so the base characters draw as boxes. |
+| `textEmphasis004` | 0.5 s to 7.5 s, once a second | Reviewed renderer frames, one for each of the vector's eight paragraphs. `before` marks are right of a `tbrl` column, left of a `tblr` column and above horizontal text; `after` marks are on the other side. Only the word in the marked span carries marks. |
+| `shear001` to `shear003` | 0.5 s, and once a second to 5.5 s for `shear001` | Reviewed renderer frames. Each paragraph slants by 0.9 degrees for each per cent of `tts:shear`, as imscJS draws it: horizontal text leans right for a positive value and vertical text slants along its column. Text upright in the projection stays upright. |
+
+The emphasis and shear frames are not derived independently of the renderer: they were checked by eye against the
+projection before they were committed, and a change to how marks or shear are drawn needs them reviewed again.
 
 The remaining pinned text and image vectors have no corpus-derived desktop
 frame comparisons. This includes the timing, writing mode, typography, and

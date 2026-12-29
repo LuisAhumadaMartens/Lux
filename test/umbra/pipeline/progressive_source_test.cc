@@ -24,9 +24,11 @@
 #include "absl/time/time.h"
 #include "fake_data_source.h"
 #include "fake_port.h"
+#include "gmock/gmock.h"
 #include "gtest/gtest.h"
 #include "mkv_builder.h"
 #include "mp4_builder.h"
+#include "output_mode_capabilities.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/player.h"
@@ -208,6 +210,30 @@ class ProgressiveSourceTest : public ::testing::Test {
   std::shared_ptr<const base::UrlRedactor> redactor_;
   std::shared_ptr<source::test::FakeDataSource> source_data_;
 };
+
+TEST_F(ProgressiveSourceTest, OpensVideoForAPortThatOnlyPunchesOut) {
+  source_data_ = std::make_shared<source::test::FakeDataSource>(
+      Fixture("progressive_faststart.mp4"), true, true, runner_);
+  auto created = ProgressiveSource::Create(
+      source_data_, runner_, redactor_, {}, {}, nullptr, nullptr,
+      std::make_shared<test::OutputModeCapabilities>(test::kPunchOutOnly));
+  ASSERT_TRUE(created.ok()) << created.status();
+  auto source = std::move(*created);
+  auto sink = std::make_shared<RecordingSink>();
+  ASSERT_TRUE(
+      runner_->PostTask([source = source.get(), sink] { source->Open(sink); }));
+  Run();
+  ASSERT_TRUE(sink->description.has_value());
+  EXPECT_FALSE(sink->description->output_mode.has_value());
+  size_t videos = 0;
+  for (const penumbra::StreamConfig& stream : sink->description->streams) {
+    const bool video = stream.info.type() == penumbra::StreamType::kVideo;
+    videos += video ? 1U : 0U;
+    EXPECT_EQ(stream.output_mode, video ? penumbra::OutputMode::kPunchOut
+                                        : penumbra::OutputMode::kTexture);
+  }
+  EXPECT_EQ(videos, 1U);
+}
 
 TEST_F(ProgressiveSourceTest, PlaysProgressiveMp4ToEndOfStream) {
   PlayFixture("progressive_faststart.mp4", true);
@@ -1684,6 +1710,66 @@ TEST_F(ProgressiveSeekResolutionTest,
     EXPECT_EQ(capabilities->announced,
               (std::vector<penumbra::StreamType>{
                   penumbra::StreamType::kVideo, penumbra::StreamType::kAudio}));
+    ASSERT_TRUE(runner_->PostTask([raw = source.get()] { raw->Close(); }));
+    Run();
+  }
+}
+
+class RecordingSwitchCapabilities final : public penumbra::CapabilityProvider {
+ public:
+  explicit RecordingSwitchCapabilities(penumbra::OutputModes modes)
+      : answers_(modes) {}
+
+  void Offer(penumbra::OutputModes modes) {
+    answers_ = test::OutputModeCapabilities(modes);
+  }
+
+  absl::StatusOr<penumbra::DecodingCapability> QueryDecoding(
+      const penumbra::CapabilityRequest& request) const override {
+    return answers_.QueryDecoding(request);
+  }
+
+  absl::StatusOr<bool> CanChangeType(
+      const penumbra::StreamConfig& from,
+      const penumbra::StreamConfig& to) const override {
+    asked_.emplace_back(from.output_mode, to.output_mode);
+    return true;
+  }
+
+  [[nodiscard]] const std::vector<
+      std::pair<penumbra::OutputMode, penumbra::OutputMode>>&
+  Asked() const {
+    return asked_;
+  }
+
+ private:
+  test::OutputModeCapabilities answers_;
+  mutable std::vector<std::pair<penumbra::OutputMode, penumbra::OutputMode>>
+      asked_;
+};
+
+TEST_F(ProgressiveSeekResolutionTest,
+       ATrackSwitchIsApprovedForTheOutputModeInUse) {
+  auto second = Video();
+  second.number = 3;
+  second.width = 320;
+  second.height = 180;
+  const auto spec = Webm({Video(), Opus(), second}, true);
+  const std::vector<std::pair<penumbra::OutputModes, penumbra::OutputMode>>
+      ports = {{test::kPunchOutOnly, penumbra::OutputMode::kPunchOut},
+               {test::kEitherOutput, penumbra::OutputMode::kTexture}};
+  for (const auto& [offered, mode] : ports) {
+    auto capabilities = std::make_shared<RecordingSwitchCapabilities>(offered);
+    auto source =
+        OpenBytes(demux::test::BuildMkv(spec).bytes, 1000, false, capabilities);
+    ASSERT_NE(source, nullptr);
+    capabilities->Offer(offered.texture ? test::kPunchOutOnly
+                                        : test::kEitherOutput);
+
+    EXPECT_TRUE(source->SelectVideoTrack("3"));
+
+    EXPECT_THAT(capabilities->Asked(),
+                ::testing::ElementsAre(::testing::Pair(mode, mode)));
     ASSERT_TRUE(runner_->PostTask([raw = source.get()] { raw->Close(); }));
     Run();
   }

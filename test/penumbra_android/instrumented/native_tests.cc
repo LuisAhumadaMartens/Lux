@@ -178,16 +178,14 @@ class Outcome final : public HttpTransportCallbacks {
   std::optional<std::string> result_;
 };
 
-std::string Fetch(HttpStackKind kind, std::string url) {
-  const std::shared_ptr<HttpTransport> transport = MakeDeviceTransport(kind);
-  if (transport == nullptr) {
-    return "NO_TRANSPORT";
-  }
+std::string FetchOn(HttpTransport& transport, std::string url,
+                    std::vector<HttpHeader> headers) {
   auto outcome = std::make_shared<Outcome>();
   HttpRequest request;
   request.url = std::move(url);
+  request.headers = std::move(headers);
   request.connect_timeout = absl::Seconds(30);
-  auto handle = transport->Start(std::move(request), outcome);
+  auto handle = transport.Start(std::move(request), outcome);
   if (!handle.ok()) {
     return absl::StrCat(absl::StatusCodeToString(handle.status().code()), " ",
                         handle.status().message());
@@ -195,6 +193,24 @@ std::string Fetch(HttpStackKind kind, std::string url) {
   const std::string result = outcome->Wait();
   (*handle)->Cancel();
   return result;
+}
+
+std::string Fetch(HttpStackKind kind, std::string url,
+                  std::vector<HttpHeader> headers = {}) {
+  const std::shared_ptr<HttpTransport> transport = MakeDeviceTransport(kind);
+  if (transport == nullptr) {
+    return "NO_TRANSPORT";
+  }
+  return FetchOn(*transport, std::move(url), std::move(headers));
+}
+
+std::string FetchTwice(HttpStackKind kind, const std::string& url) {
+  const std::shared_ptr<HttpTransport> transport = MakeDeviceTransport(kind);
+  if (transport == nullptr) {
+    return "NO_TRANSPORT";
+  }
+  const std::string first = FetchOn(*transport, url, {});
+  return absl::StrCat(first, "\n", FetchOn(*transport, url, {}));
 }
 
 std::string StartStalled(HttpStackKind kind) {
@@ -246,9 +262,9 @@ std::string AwaitStalled() {
 
 std::vector<HttpStackKind> DeviceStacks() {
   if (android_get_device_api_level() < kHttpEngineApiLevel) {
-    return {HttpStackKind::kUrlConnection};
+    return {HttpStackKind::kOkHttp};
   }
-  return {HttpStackKind::kHttpEngine, HttpStackKind::kUrlConnection};
+  return {HttpStackKind::kHttpEngine, HttpStackKind::kOkHttp};
 }
 
 std::shared_ptr<HttpTransport> MakeDeviceTransport(HttpStackKind kind) {
@@ -330,6 +346,28 @@ Java_cat_lux_penumbra_nettests_NativeTests_fetch(JNIEnv* env, jclass,
       env,
       android_tests::Fetch(static_cast<penumbra::android::HttpStackKind>(stack),
                            android_tests::FromJava(env, url)));
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_cat_lux_penumbra_nettests_NativeTests_fetchTwice(JNIEnv* env, jclass type,
+                                                      jint stack, jstring url) {
+  static_cast<void>(type);
+  return android_tests::ToJava(
+      env, android_tests::FetchTwice(
+               static_cast<penumbra::android::HttpStackKind>(stack),
+               android_tests::FromJava(env, url)));
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_cat_lux_penumbra_nettests_NativeTests_fetchWithCookie(
+    JNIEnv* env, jclass type, jint stack, jstring url, jstring cookie) {
+  static_cast<void>(type);
+  return android_tests::ToJava(
+      env,
+      android_tests::Fetch(
+          static_cast<penumbra::android::HttpStackKind>(stack),
+          android_tests::FromJava(env, url),
+          {{.name = "Cookie", .value = android_tests::FromJava(env, cookie)}}));
 }
 
 extern "C" JNIEXPORT jstring JNICALL

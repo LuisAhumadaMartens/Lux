@@ -10,6 +10,9 @@ class ClassifyAndroidTest(unittest.TestCase):
                      "antumbra/generated/Abi.kt",
                      "tools/android/check_elf_alignment.py", "tools/android/emulator_tests.py",
                      "test/android/CMakeLists.txt", "test/umbra/base/json_test.cc",
+                     "test/conformance/generators/frame_numbered.sh",
+                     "test/conformance/manifest.yaml", "tools/conformance/assets.py",
+                     "tools/conformance/manifest.py", "tools/conformance/yaml_subset.py",
                      "test/umbra/ui/golden/idle.json",
                      "test/umbra/settings/parser_test.cc", "test/umbra_base_smoke_test.cc",
                      "tools/ci/classify_android.py",
@@ -31,6 +34,7 @@ class ClassifyAndroidTest(unittest.TestCase):
                      "test/penumbra_desktop/http_test_server.cc",
                      "perf/budgets.yaml", "tools/perf/budgets.py",
                      "test/fixtures/media_error_codes.txt",
+                     "test/fixtures/web/mse_conformance/audio-aac.mp4",
                      "docs/architecture/android-packaging.md"):
             with self.subTest(path=path):
                 self.assertTrue(is_android_input(path))

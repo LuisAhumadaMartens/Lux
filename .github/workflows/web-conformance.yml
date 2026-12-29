@@ -385,6 +385,14 @@ jobs:
         with:
           node-version-file: tools/site/.nvmrc
           package-manager-cache: false
+      - name: Prepare Firefox media playback
+        if: matrix.browser != 'chrome-previous'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libavcodec60 pulseaudio pulseaudio-utils
+          pulseaudio --start --exit-idle-time=-1 --load="module-null-sink sink_name=lux"
+          pactl set-default-sink lux
+          pactl info
       - name: Resolve and unpack the browser
         run: |
           version="$(python3 tools/compatibility/browser_releases.py "$LUX_RELEASE_BROWSER")"
@@ -396,7 +404,9 @@ jobs:
               curl -fsSL --retry 3 "$base/$package-linux64.zip" -o "$install_dir/$package.zip"
               unzip -q "$install_dir/$package.zip" -d "$install_dir"
             done
-            binary="$install_dir/chrome-linux64/chrome"
+            sudo mv -T /opt/google/chrome /opt/lux-preinstalled-chrome
+            sudo cp -R --no-preserve=ownership "$install_dir/chrome-linux64" /opt/google/chrome
+            binary=/opt/google/chrome/chrome
             driver="$install_dir/chromedriver-linux64/chromedriver"
           else
             base="https://archive.mozilla.org/pub/firefox/releases/$version/linux-x86_64/en-US"
@@ -410,6 +420,8 @@ jobs:
           printf 'LUX_RELEASE_VERSION=%s\nLUX_RELEASE_BINARY=%s\nLUX_RELEASE_DRIVER=%s\n' \
             "$version" "$binary" "$driver" >> "$GITHUB_ENV"
       - name: Play the conformance streams
+        env:
+          MOZ_LOG: ${{ matrix.browser != 'chrome-previous' && 'PlatformDecoderModule:4,AudioStream:4,cubeb:4' || '' }}
         run: node --test tools/site/scripts/mse-playback.safari.test.mjs
       - name: Upload playback results
         if: "!cancelled()"

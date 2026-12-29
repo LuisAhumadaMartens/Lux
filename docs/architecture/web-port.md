@@ -54,6 +54,20 @@ not HDR and the device does not require `ManagedMediaSource`. `output_modes` rep
 `preferred_output_mode` names the one that `engine.output_path` chooses for the stream on its own. A key system, an
 encryption scheme or a text stream is unsupported.
 
+A browser can accept an AV1 MIME type that it cannot decode. Safari 27.2 on a virtual Apple M1 does:
+`MediaSource.isTypeSupported` accepts `av01`, `decodingInfo` reports the same configuration unsupported, and playback
+stops at `HAVE_METADATA` without an error. The media output therefore asks `decodingInfo` once about a small AV1
+`media-source` configuration when the browser claims the type. Only a `supported: false` answer refuses AV1 for MSE, so
+that the output selection falls back to WebCodecs or treats the track as one no path decodes. A missing or failing
+`decodingInfo` leaves the claim in place. The answer does not filter WebCodecs: a browser can decode AV1 there in
+software. When the answer was `supported: false` and a WebCodecs AV1 decoder fails before it has decoded anything, the
+fault is reported as unsupported rather than as corrupt media, so playback ends with `LUX-4001`.
+
+`QueryDecoding` and player creation are synchronous, so the SDK asks as soon as it is imported, and `loadWasm` waits for
+the answer before it resolves. It waits one second at most: a browser that never answers does not hold back playback. A
+page that instantiates the module itself can start a load before the answer arrives, and that load uses the unchecked
+claim.
+
 Browsers disagree on the name of Opus in MP4. The media output asks about `opus` first. When the browser rejects it,
 as WebKit does, it asks about `Opus`, the name of the MP4 sample entry, and gives the source buffer whichever name was
 accepted.
@@ -233,6 +247,11 @@ posts.
   assertions in `mse-conformance.mjs` with the Playwright test. For desktop Safari, enable automation once with
   `sudo safaridriver --enable`, then run
   `LUX_TEST_WASM_BINDINGS=1 LUX_TEST_SAFARI=1 node --test scripts/mse-playback.safari.test.mjs` in `tools/site`.
+  The historical Linux jobs also use this runner with ChromeDriver and geckodriver. The Chrome job installs
+  Chrome for Testing at `/opt/google/chrome` on its dedicated runner so Ubuntu's existing Chrome profile
+  lets Chrome start with its sandbox enabled. ChromeDriver forwards startup diagnostics to the job log.
+  Stock Firefox loads the runner's FFmpeg codec library and plays audio through a virtual PulseAudio sink.
+  Each Firefox fixture opens a fresh WebDriver session to isolate decoder and audio state.
   Safari has no Playwright trace, so a failing case writes a screenshot to
   `LUX_MSE_TRACE_DIR` as `safari-<fixture>.png` and a summary of the player state as `safari-<fixture>.json`.
   The page source (cut to 64 KiB), the page errors and the player state go to the test log as printable ASCII,

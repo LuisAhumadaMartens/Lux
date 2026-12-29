@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import cat.lux.LuxEventType
 import cat.lux.settings.LuxSettings
+import cat.lux.testing.LuxMediaServer
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
@@ -50,21 +51,24 @@ class LuxPlayerSdkTest {
 
     @Test
     fun prepareReportsTheNativeLoadFailureAndUpdatesTheState() {
-        val player = onMain { LuxPlayer() }
-        try {
-            val failure =
-                runBlocking {
-                    withTimeout(TIMEOUT_MILLIS) {
-                        runCatching { player.prepare("https://example.test/video.mp4") }.exceptionOrNull()
+        LuxMediaServer(emptyMap()).use { server ->
+            val source = server.url("/missing.mp4")
+            val player = onMain { LuxPlayer() }
+            try {
+                val failure =
+                    runBlocking {
+                        withTimeout(TIMEOUT_MILLIS) {
+                            runCatching { player.prepare(source) }.exceptionOrNull()
+                        }
                     }
-                }
-            assertTrue("Unexpected outcome: $failure", failure is LuxPlaybackException)
-            val state =
-                runBlocking { withTimeout(TIMEOUT_MILLIS) { player.playbackState.first { it.error != null } } }
-            assertEquals("https://example.test/video.mp4", state.source)
-            assertNotNull(state.error)
-        } finally {
-            onMain { player.close() }
+                assertTrue("Unexpected outcome: $failure", failure is LuxPlaybackException)
+                val state =
+                    runBlocking { withTimeout(TIMEOUT_MILLIS) { player.playbackState.first { it.error != null } } }
+                assertEquals(source, state.source)
+                assertNotNull(state.error)
+            } finally {
+                onMain { player.close() }
+            }
         }
     }
 
