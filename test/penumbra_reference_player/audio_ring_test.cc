@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -672,15 +673,140 @@ TEST_F(AudioRingTest, TruncationDropsFramesFromAMediaTimeOnwards) {
   EXPECT_EQ(ring.LatestRead().media_time, MediaTime::FromMilliseconds(750));
 }
 
-TEST_F(AudioRingTest, TruncationKeepsWhatTheReaderMayAlreadyHaveTaken) {
+TEST_F(AudioRingTest, TruncationCutsUnreadAudioAtTheRequestedTime) {
   AudioRing ring = MakeRing(96000, true);
   constexpr double kFrameUs = 1'000'000.0 / kRate;
   ASSERT_EQ(ring.Push(Ramp(48000), MediaTime::Zero(), kFrameUs), 48000U);
   const std::optional<MediaTime> end =
       ring.TruncateFrom(MediaTime::FromMilliseconds(100));
   ASSERT_TRUE(end.has_value());
-  EXPECT_EQ(*end, MediaTime::FromMilliseconds(500));
-  EXPECT_EQ(ring.BufferedFrames(), 24000U);
+  EXPECT_EQ(*end, MediaTime::FromMilliseconds(100));
+  EXPECT_EQ(ring.BufferedFrames(), 4800U);
+}
+
+TEST_F(AudioRingTest, TruncationCutsInMediaTimeAtAnotherPlaybackRate) {
+  AudioRing ring = MakeRing(96000, true);
+  constexpr double kFrameUs = 2'000'000.0 / kRate;
+  ASSERT_EQ(ring.Push(Ramp(48000), MediaTime::Zero(), kFrameUs), 48000U);
+  const std::optional<MediaTime> end =
+      ring.TruncateFrom(MediaTime::FromMilliseconds(100));
+  ASSERT_TRUE(end.has_value());
+  EXPECT_EQ(*end, MediaTime::FromMilliseconds(100));
+  EXPECT_EQ(ring.BufferedFrames(), 2400U);
+}
+
+TEST_F(AudioRingTest, TruncationKeepsOnlyWhatTheReaderHasTaken) {
+  AudioRing ring = MakeRing(96000);
+  constexpr double kFrameUs = 1'000'000.0 / kRate;
+  ASSERT_EQ(ring.Push(Ramp(48000), MediaTime::Zero(), kFrameUs), 48000U);
+  static_cast<void>(ReadFrames(ring, 9600));
+  const std::optional<MediaTime> end =
+      ring.TruncateFrom(MediaTime::FromMilliseconds(100));
+  ASSERT_TRUE(end.has_value());
+  EXPECT_EQ(*end, MediaTime::FromMilliseconds(200));
+  EXPECT_EQ(ring.BufferedFrames(), 0U);
+  size_t read = 1;
+  static_cast<void>(ReadFrames(ring, 100, &read));
+  EXPECT_EQ(read, 0U);
+  ASSERT_EQ(ring.Push(Ramp(100, 3.0F), *end, kFrameUs), 100U);
+  EXPECT_EQ(ReadFrames(ring, 100, &read), Ramp(100, 3.0F));
+  EXPECT_EQ(ring.LatestRead().media_time, MediaTime::FromMilliseconds(200));
+}
+
+TEST_F(AudioRingTest, TruncationSurvivesExtremeMediaTimes) {
+  AudioRing ring = MakeRing(96000, true);
+  constexpr double kFrameUs = 1'000'000.0 / kRate;
+  const MediaTime earliest =
+      MediaTime::FromMicroseconds(std::numeric_limits<int64_t>::min() / 2);
+  const MediaTime latest =
+      MediaTime::FromMicroseconds(std::numeric_limits<int64_t>::max() / 2);
+  ASSERT_EQ(ring.Push(Ramp(100), earliest, kFrameUs), 100U);
+  EXPECT_FALSE(ring.TruncateFrom(latest).has_value());
+  EXPECT_EQ(ring.BufferedFrames(), 100U);
+  ring.Clear();
+  ASSERT_EQ(ring.Push(Ramp(100), latest, 1e-9), 100U);
+  EXPECT_TRUE(ring.TruncateFrom(earliest).has_value());
+  EXPECT_EQ(ring.BufferedFrames(), 0U);
+}
+
+TEST_F(AudioRingTest, TruncationLeavesOverwrittenSegmentsBehind) {
+  AudioRing ring = MakeRing(8192, true);
+  constexpr size_t kSegments = AudioRing::kSegmentSlots + 100;
+  for (size_t index = 0; index < kSegments; ++index) {
+    ASSERT_EQ(
+        ring.Push(Ramp(1),
+                  MediaTime::FromMilliseconds(static_cast<int64_t>(index)),
+                  1000.0),
+        1U);
+  }
+  ASSERT_TRUE(ring.TruncateFrom(MediaTime::FromMilliseconds(4000)).has_value());
+  ring.SetPaused(false);
+  static_cast<void>(ReadFrames(ring, 150));
+  static_cast<void>(ReadFrames(ring, 1));
+  EXPECT_EQ(ring.LatestRead().media_time, MediaTime::FromMilliseconds(150));
+}
+
+TEST_F(AudioRingTest, TruncationDuringAReadNeverHandsOverCutAudio) {
+  constexpr size_t kReadFrames = 64;
+  constexpr int kRounds = 4000;
+  constexpr int64_t kBlockFrames = 48;
+  AudioRing ring = MakeRing(4096);
+  std::atomic<bool> done{false};
+  std::atomic<bool> failed{false};
+  std::atomic<int64_t> delivered{0};
+  std::thread reader([&] {
+    std::vector<uint8_t> bytes(kReadFrames * kChannels * sizeof(float));
+    std::vector<float> samples(kReadFrames * kChannels);
+    int64_t expected = 0;
+    while (!done.load()) {
+      const size_t read = ring.Read(bytes);
+      std::memcpy(samples.data(), bytes.data(), read);
+      for (size_t index = 0; index < read / (kChannels * sizeof(float));
+           ++index) {
+        if (samples[index * kChannels] != static_cast<float>(expected) ||
+            samples[(index * kChannels) + 1] != -static_cast<float>(expected)) {
+          failed = true;
+        }
+        ++expected;
+      }
+      delivered.store(expected);
+      if (read == 0) {
+        std::this_thread::yield();
+      }
+    }
+  });
+  int64_t next = 0;
+  const auto push = [&ring, &next] {
+    std::vector<float> samples(kBlockFrames * kChannels);
+    for (int64_t index = 0; index < kBlockFrames; ++index) {
+      const auto frame = static_cast<size_t>(index);
+      samples[frame * kChannels] = static_cast<float>(next + index);
+      samples[(frame * kChannels) + 1] = -static_cast<float>(next + index);
+    }
+    next += static_cast<int64_t>(
+        ring.Push(samples, MediaTime::FromMicroseconds(next * 1000), 1000.0));
+  };
+  for (int round = 0; round < kRounds; ++round) {
+    for (int block = 0; block < 4; ++block) {
+      push();
+    }
+    const int64_t from = delivered.load() + (round % 97);
+    const std::optional<MediaTime> end =
+        ring.TruncateFrom(MediaTime::FromMicroseconds(from * 1000));
+    if (end.has_value()) {
+      const int64_t kept = end->InMicroseconds() / 1000;
+      EXPECT_GE(kept, from);
+      EXPECT_LE(kept, next);
+      next = kept;
+    }
+  }
+  while (ring.BufferedFrames() > 0) {
+    std::this_thread::yield();
+  }
+  done = true;
+  reader.join();
+  EXPECT_FALSE(failed.load());
+  EXPECT_EQ(delivered.load(), next);
 }
 
 TEST_F(AudioRingTest, TruncationBeyondTheBufferedMediaDoesNothing) {

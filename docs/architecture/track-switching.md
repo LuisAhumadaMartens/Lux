@@ -217,15 +217,21 @@ A port that hands samples to a platform buffer holds far more than a port that d
 The reference player truncates for a port that declares a guard, which today means the WebCodecs path of the web
 port. It answers `kUnimplemented` for a port that declares none.
 
-A decoder cannot give back single samples, so the player drains the track's decoder and discards every output whose
-presentation time is at or after the position. When the decoder reports its end, the player creates a new one and asks
-for data again. Samples before the position that the decoder still held are presented as usual. It also removes the
-matching frames from its queues. Audio that the output has not read is cut at the position, except for the next half
-second, which a reader on another thread may already be taking. The replacement's overlap with that half second is
-skipped.
+A decoder cannot give back single samples, so the player drains the track's decoder. When the decoder reports its
+end, the player creates a new one and asks for data again.
 
-The drain works on presentation time, so in an open group of pictures a leading picture that was written after the
-cut point but presents before it is still shown.
+The contract cuts in write order, so in an open group of pictures a leading picture that was written after the first
+sample at or after the position goes too, although it presents before the position. A decoded output carries only its
+presentation time, so the player records the write order of every video sample under that time. A sample that
+repeats a recorded time is handed to the decoder one microsecond later, which keeps every time unique and lets each
+output name the sample it came from. The player discards an output that is at or after the position, or that was
+written at or after the first such sample, from the decoder and from its own queues. Earlier samples that the decoder
+still held are presented as usual.
+
+Audio does not reorder, so its media time order is its write order. The player cuts the audio that the output has not
+read at exactly the position, at any playback rate. The output reads on another thread, so the ring counts
+truncations in its read position: a read that was under way when the cut was made does not commit, and reads again
+up to the new end. Audio that was already read stays, and the replacement's overlap with it is skipped.
 
 The media time moves between the state machine reading it and the port checking the guard. Audio has an access
 point every few tens of milliseconds, so the first one past the recall floor can already be inside the guard when

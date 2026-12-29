@@ -78,6 +78,13 @@ class AudioRing final : public AudioSource {
     bool valid = false;
   };
 
+  struct Copied {
+    size_t frames = 0;
+    float gain = 0.0F;
+  };
+
+  [[nodiscard]] Copied CopyOut(std::span<uint8_t> destination, uint64_t tail,
+                               size_t frames, bool paused) const noexcept;
   [[nodiscard]] int64_t NowMicros() const noexcept;
   [[nodiscard]] Located Locate(int64_t frame) noexcept;
   [[nodiscard]] Located SegmentAt(uint64_t index) const noexcept;
@@ -87,6 +94,8 @@ class AudioRing final : public AudioSource {
   [[nodiscard]] static MediaTime TimeIn(const Located& located,
                                         int64_t frame) noexcept;
   [[nodiscard]] MediaTime MediaTimeAt(int64_t frame) noexcept;
+  [[nodiscard]] AudioReadRecord Describe(int64_t first_frame, size_t count,
+                                         int64_t observed_at_us) noexcept;
   void RecordRead(int64_t first_frame, size_t count, size_t wanted,
                   bool paused) noexcept;
   void Publish(const AudioReadRecord& record) noexcept;
@@ -103,6 +112,7 @@ class AudioRing final : public AudioSource {
   std::atomic<uint64_t> head_{0};
   std::atomic<uint64_t> tail_{0};
   std::atomic<uint64_t> segment_head_{0};
+  std::atomic<uint64_t> segment_floor_{0};
   std::atomic<uint64_t> dropped_frames_{0};
   std::atomic<uint64_t> read_calls_{0};
   std::atomic<bool> paused_{false};

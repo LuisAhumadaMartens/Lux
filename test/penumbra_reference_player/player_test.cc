@@ -282,9 +282,11 @@ class SyntheticDecoder final : public Decoder {
  private:
   absl::Status Release(size_t keep) {
     while (held_.size() > keep) {
+      const auto earliest = std::ranges::min_element(
+          held_, {}, &DecodedVideoFrame::presentation_time);
       auto status = callbacks_->OnDecoded(
-          {.ticket = ticket_, .detail = std::move(held_.front())});
-      held_.pop_front();
+          {.ticket = ticket_, .detail = std::move(*earliest)});
+      held_.erase(earliest);
       if (!status.ok()) {
         return status;
       }
@@ -4829,6 +4831,55 @@ TEST_F(ReferenceTruncationTest, KeepsEarlierFramesStillInsideTheDecoder) {
   EXPECT_EQ(TakeFrameAt(0), 0);
   EXPECT_EQ(TakeFrameAt(300), 300);
   EXPECT_EQ(TakeFrameAt(900), std::nullopt);
+  Stop();
+}
+
+TEST_F(ReferenceTruncationTest,
+       DiscardsAQueuedLeadingPictureWrittenAfterTheCut) {
+  port_.held_video_outputs = 1;
+  allow_preroll_ = true;
+  Create(0.0);
+  for (const int64_t time : {0, 300, 900, 600}) {
+    ASSERT_TRUE(TryWriteVideoAt(time)) << time;
+  }
+  ASSERT_TRUE(Truncate(kVideoTrack, 800).ok());
+  port_.held_video_outputs = 0;
+  EXPECT_EQ(TakeFrameAt(0), 0);
+  EXPECT_EQ(TakeFrameAt(300), 300);
+  EXPECT_EQ(TakeFrameAt(600), std::nullopt);
+  ASSERT_TRUE(TryWriteVideoAt(900));
+  Stop();
+}
+
+TEST_F(ReferenceTruncationTest,
+       DiscardsALeadingPictureStillInTheDecoderThatWasWrittenAfterTheCut) {
+  port_.held_video_outputs = 4;
+  allow_preroll_ = true;
+  Create(0.0);
+  for (const int64_t time : {0, 300, 900, 600}) {
+    ASSERT_TRUE(TryWriteVideoAt(time)) << time;
+  }
+  ASSERT_TRUE(Truncate(kVideoTrack, 800).ok());
+  EXPECT_EQ(TakeFrameAt(0), 0);
+  EXPECT_EQ(TakeFrameAt(300), 300);
+  EXPECT_EQ(TakeFrameAt(600), std::nullopt);
+  EXPECT_EQ(TakeFrameAt(900), std::nullopt);
+  Stop();
+}
+
+TEST_F(ReferenceTruncationTest, TellsApartEqualTimesOnEitherSideOfTheCut) {
+  port_.held_video_outputs = 5;
+  allow_preroll_ = true;
+  Create(0.0);
+  for (const int64_t time : {0, 300, 600, 900, 600}) {
+    ASSERT_TRUE(TryWriteVideoAt(time)) << time;
+  }
+  ASSERT_TRUE(Truncate(kVideoTrack, 800).ok());
+  EXPECT_EQ(TakeFrameAt(0), 0);
+  EXPECT_EQ(TakeFrameAt(300), 300);
+  EXPECT_EQ(TakeFrameAt(600), 600);
+  EXPECT_EQ(TakeFrameAt(900), std::nullopt);
+  EXPECT_EQ(DroppedFrames(), 0U);
   Stop();
 }
 
