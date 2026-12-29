@@ -331,6 +331,27 @@ def load_ad_evidence(directory, column="Web"):
     return {row: sorted(row_links) for row, row_links in links.items()}
 
 
+def apple_codec_links(report, directory):
+    import results
+
+    environment = report["environment"]
+    device = environment.get("device")
+    system = environment.get("os")
+    if (environment.get("output_mode") != "simulator"
+            or not matches(device, r"(?:iPhone|iPad|Apple TV)[A-Za-z0-9 ()-]*")
+            or not matches(system, r"[0-9]+(?:\.[0-9]+)+")):
+        raise MatrixError(f"{directory}: expected an Apple simulator port report")
+    url = report["cases"][0]["evidence"]
+    job_prefix = f"{WEB_RUNS}/{report['run']['id']}/job/"
+    if (not matches(url, re.escape(job_prefix) + r"[1-9][0-9]*")
+            or any(case["evidence"] != url for case in report["cases"])):
+        raise MatrixError(f"{directory}: expected one port test job in the reported Apple run")
+    passed = {case["id"] for case in report["cases"] if case["status"] == "passed"}
+    for feature, (profile, required) in results.APPLE_CODEC_CASES.items():
+        if required <= passed:
+            yield feature, f"[{profile}, {device} simulator {system}]({url})"
+
+
 def load_apple_evidence(directory):
     import results
 
@@ -341,6 +362,10 @@ def load_apple_evidence(directory):
     links = {}
     features = {*results.PROGRESSIVE_FEATURES.values(), *results.PROTOCOL_FEATURES.values()}
     for report in reports:
+        if report["suite"] == "port":
+            for feature, link in apple_codec_links(report, directory):
+                links.setdefault(feature, set()).add(link)
+            continue
         device = report["environment"].get("device")
         system = report["environment"].get("os")
         if (report["suite"] != "stream" or not matches(device, r"(?:iPhone|iPad)[A-Za-z0-9 ()-]*")
@@ -395,7 +420,9 @@ def render_document(data, web_evidence=None, ad_evidence=None, desktop_ad_eviden
                             cell = "<br>".join([cell, *ad_evidence.get(row[0], [])])
                     if column == "Desktop" and table["title"] == "Ads" and desktop_ad_evidence:
                         cell = "<br>".join([cell, *desktop_ad_evidence.get(row[0], [])])
-                    if column == APPLE_COLUMN and table["title"] == "Sources and protocols" and apple_evidence:
+                    if apple_evidence and (table["title"], column) in (
+                        ("Sources and protocols", APPLE_COLUMN), ("Codecs", "Apple (VideoToolbox/AudioToolbox)"),
+                    ):
                         cell = "<br>".join([cell, *apple_evidence.get(row[0], [])])
                 cells.append(cell)
             out_rows.append(cells)

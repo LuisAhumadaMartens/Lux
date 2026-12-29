@@ -27,6 +27,25 @@ PROGRESSIVE_FEATURES = {
     "matroska": "Progressive WebM / MKV",
 }
 PROTOCOL_FEATURES = {"hls": "HLS (TS, fMP4/CMAF)", "dash": "DASH"}
+APPLE_VIDEO_PLAYBACK = ("penumbra_apple_player_test.Codecs/SampleBufferPlayerSystemTest."
+                        "PlaysTheClipToTheEndThroughTheRenderers/")
+APPLE_VIDEO_DECODE = ("penumbra_apple_core_media_test.Clips/VideoToolboxDecodeTest."
+                      "DecodesEverySampleOfTheClip/")
+APPLE_MP3_DECODE = ("penumbra_apple_core_media_test.Versions/CoreMediaMp3Test."
+                    "SamplesDecodeThroughTheFormatDescription/")
+APPLE_CODEC_CASES = {
+    "H.264 / AVC": ("H.264 High", {
+        APPLE_VIDEO_PLAYBACK + '"h264_high_bframes.mp4"', APPLE_VIDEO_DECODE + '"h264_high_bframes.mp4"',
+    }),
+    "H.265 / HEVC": ("HEVC Main and Main 10", {
+        APPLE_VIDEO_PLAYBACK + '"hevc_main_bframes.mp4"', APPLE_VIDEO_PLAYBACK + '"hevc_main10_bframes.mp4"',
+        APPLE_VIDEO_DECODE + '"hevc_main_bframes.mp4"',
+    }),
+    "AAC": ("AAC-LC", {"penumbra_apple_core_media_test.CoreMediaAudioTest.AacSamplesDecodeThroughTheFormatDescription"}),
+    "FLAC, MP3": ("MP3 (MPEG-1, 2, and 2.5)", {
+        APPLE_MP3_DECODE + "Mpeg1InQuickTime", APPLE_MP3_DECODE + "Mpeg2InMp4", APPLE_MP3_DECODE + "Mpeg25InQuickTime",
+    }),
+}
 RUN_URL = generate.WEB_RUNS
 COMMIT = re.compile(r"[0-9a-f]{40}")
 TIMESTAMP = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
@@ -40,6 +59,8 @@ class ResultError(ValueError):
 
 
 def suite_for(name):
+    if any(name in cases for _, cases in APPLE_CODEC_CASES.values()):
+        return "port"
     for prefix, suite in SUITE_PREFIXES:
         if name.startswith(prefix):
             return suite
@@ -99,7 +120,12 @@ def case_feature(name, features):
     return features.get(parts[2])
 
 
-def from_junit(path, *, commit, created, run, platform, environment, versions, features=None):
+def from_junit(path, *, commit, created, run, platform, environment, versions, features=None, job_id=None):
+    evidence = run["url"]
+    if job_id is not None:
+        if not POSITIVE.fullmatch(job_id):
+            raise ResultError("job id must be a positive integer")
+        evidence = f"{RUN_URL}/{run['id']}/job/{job_id}"
     root = ElementTree.parse(path).getroot()
     by_suite = {}
     for case in root.iter("testcase"):
@@ -107,7 +133,7 @@ def from_junit(path, *, commit, created, run, platform, environment, versions, f
         suite = suite_for(name)
         if suite is None:
             continue
-        entry = {"id": name, "status": junit_status(case), "evidence": run["url"]}
+        entry = {"id": name, "status": junit_status(case), "evidence": evidence}
         feature = case_feature(name, features or {})
         if feature is not None:
             entry["feature"] = feature

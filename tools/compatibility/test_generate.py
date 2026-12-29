@@ -289,6 +289,41 @@ class AppleEvidenceTest(unittest.TestCase):
         self.assertEqual(before.split("|")[:-2], after.split("|")[:-2])
         self.assertIn(run["url"], after.split("|")[-2])
 
+    def test_apple_codec_links_require_passing_fixture_tests_from_one_simulator(self):
+        run = results.run_record("12345", "2")
+        url = f"{generate.WEB_RUNS}/12345/job/6789"
+        report = {
+            "schema": 1, "suite": "port", "commit": "a" * 40, "created": "2026-12-27T07:00:00Z",
+            "platform": generate.APPLE_PLATFORM, "versions": {}, "run": run,
+            "environment": {"os": "26.5", "device": "Apple TV 4K", "output_mode": "simulator"},
+            "cases": [],
+        }
+        for _, cases in results.APPLE_CODEC_CASES.values():
+            for name in sorted(cases):
+                self.assertEqual(results.suite_for(name), "port")
+                status = "skipped" if "main10" in name else "passed"
+                report["cases"].append({"id": name, "status": status, "evidence": url})
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        path = directory / "port.json"
+        path.write_text(json.dumps(report), encoding="utf-8")
+        links = generate.load_apple_evidence(directory)
+        self.assertEqual(set(links), {"H.264 / AVC", "AAC", "FLAC, MP3"})
+        document = generate.render_document(generate.load(), apple_evidence=links)
+        matching = [line.split("|") for line in document.splitlines() if url in line]
+        self.assertEqual({row[1].strip() for row in matching}, set(links))
+        for row in matching:
+            self.assertNotIn(url, "|".join(row[:-2]))
+            self.assertIn("Apple TV 4K simulator 26.5", row[-2])
+        self.assertIn("MP3 (MPEG-1, 2, and 2.5)", links["FLAC, MP3"][0])
+        report["cases"][0]["evidence"] = f"{generate.WEB_RUNS}/12345/job/6790"
+        path.write_text(json.dumps(report), encoding="utf-8")
+        with self.assertRaisesRegex(generate.MatrixError, "one port test job"):
+            generate.load_apple_evidence(directory)
+        report["environment"].pop("output_mode")
+        path.write_text(json.dumps(report), encoding="utf-8")
+        with self.assertRaisesRegex(generate.MatrixError, "simulator port report"):
+            generate.load_apple_evidence(directory)
+
 
 class AdEvidenceTest(unittest.TestCase):
     def setUp(self):
