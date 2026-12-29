@@ -2018,7 +2018,7 @@ jobs:
     name: Windows x64 clang-cl 22 MSVC STL
     needs: changes
     if: |
-      (needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.cxx == 'true') ||
+      ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.cxx == 'true') ||
       needs.changes.outputs.desktop_pressure == 'true' ||
       needs.changes.outputs.windows_freetype == 'true'
     runs-on: windows-2025-vs2026
