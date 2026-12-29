@@ -25,6 +25,7 @@ presenter interface, the YUV conversion shaders, the geometry, the timing hooks 
 The desktop UI applies the [outlined Lux mark](../../brand/lux-mark-light-outline.svg) to its SDL window.
 Windows and X11 can display it, and Wayland can display it when the compositor supports the toplevel icon
 protocol. macOS takes its icon from the host app's bundle.
+The desktop UI requires SDL 3.4 or later to decode the embedded PNG.
 
 When the mark changes, run the [platform icon exporter](../../brand/README.md#generate-platform-assets) and copy
 `desktop/window_icon.inc` from its output into `antumbra/desktop_ui/generated/`. The include embeds the same
