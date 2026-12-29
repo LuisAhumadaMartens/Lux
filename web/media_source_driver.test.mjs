@@ -4,8 +4,11 @@ import {
   ElementErrorKind,
   MediaSourceController,
   OperationOutcome,
+  checkMediaSourceClaims,
+  mediaSourceClaimRefuted,
   selectMediaSourceClass,
 } from "./media_source_driver.mjs";
+import { createMediaOutputs } from "./media_output.mjs";
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -2173,4 +2176,75 @@ test("stale element dimensions at a configuration switch cannot decide the page 
   await tick();
   await append({ ...picture, rotation: 180 });
   assert.deepEqual(turns, []);
+});
+
+const av1Type = 'video/mp4; codecs="av01.0.00M.08"';
+
+const claimingBrowser = (decodingInfo, isTypeSupported = () => true) => {
+  const asked = [];
+  return {
+    asked,
+    MediaSource: { isTypeSupported },
+    navigator: {
+      mediaCapabilities: {
+        decodingInfo: (configuration) => {
+          asked.push(configuration);
+          return decodingInfo(configuration);
+        },
+      },
+    },
+  };
+};
+
+const sourceBrowser = (...args) => {
+  const api = claimingBrowser(...args);
+  const { isTypeSupported } = api.MediaSource;
+  api.MediaSource = class {
+    static isTypeSupported = isTypeSupported;
+  };
+  return api;
+};
+
+test("an AV1 claim that decodingInfo denies is refuted", async () => {
+  const api = sourceBrowser(async () => ({ supported: false }));
+  assert.equal(mediaSourceClaimRefuted(api, av1Type), false);
+  await checkMediaSourceClaims(api);
+  assert.equal(mediaSourceClaimRefuted(api, av1Type), true);
+  assert.equal(mediaSourceClaimRefuted(api, 'video/mp4; codecs="avc1.64000b, av01.0.00M.08"'), true);
+  assert.equal(mediaSourceClaimRefuted(api, 'video/mp4; codecs="vp09.00.10.08"'), false);
+  await checkMediaSourceClaims(api);
+  assert.deepEqual(api.asked.map(({ type }) => type), ["media-source"]);
+});
+
+test("an AV1 claim stands when decodingInfo confirms it or cannot answer", async () => {
+  for (const decodingInfo of [
+    async () => ({ supported: true }),
+    async () => undefined,
+    async () => { throw new TypeError("unsupported configuration"); },
+    () => { throw new TypeError("unsupported configuration"); },
+  ]) {
+    const api = sourceBrowser(decodingInfo);
+    await checkMediaSourceClaims(api);
+    assert.equal(mediaSourceClaimRefuted(api, av1Type), false);
+  }
+  await checkMediaSourceClaims({ MediaSource: class {}, navigator: {} });
+  await checkMediaSourceClaims({});
+  assert.equal(mediaSourceClaimRefuted({}, av1Type), false);
+});
+
+test("a browser that does not claim AV1 is not asked about it", async () => {
+  const api = sourceBrowser(async () => ({ supported: false }), () => false);
+  await checkMediaSourceClaims(api);
+  assert.deepEqual(api.asked, []);
+});
+
+test("the media output refuses AV1 once its claim is refuted", async () => {
+  const api = sourceBrowser(async () => ({ supported: false }));
+  const outputs = createMediaOutputs({}, api);
+  outputs.offer({ mediaSource: "auto" });
+  const id = outputs.claim();
+  await checkMediaSourceClaims(api);
+  assert.equal(outputs.isTypeSupported(id, av1Type), false);
+  assert.equal(outputs.isTypeSupported(id, 'video/mp4; codecs="avc1.64000b"'), true);
+  assert.equal(api.asked.length, 1);
 });

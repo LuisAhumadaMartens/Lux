@@ -1,6 +1,8 @@
 import { CapabilitySession, reportCapabilityProbe } from "./capability_probes.mjs";
 import {
   MediaSourceController,
+  checkMediaSourceClaims,
+  mediaSourceClaimRefuted,
   mediaSourceSupports,
   sourceBufferSupportsChangeType,
 } from "./media_source_driver.mjs";
@@ -64,6 +66,7 @@ export function createMediaOutputs(module, api = globalThis) {
   const controllers = new Map();
   const buffers = new Map();
   const capabilities = new CapabilitySession(api);
+  checkMediaSourceClaims(api);
 
   const output = (id) => {
     const entry = outputs.get(id);
@@ -100,7 +103,8 @@ export function createMediaOutputs(module, api = globalThis) {
       outputs.delete(id);
     },
     isTypeSupported(id, mimeType) {
-      return mediaSourceSupports(api, output(id).mediaSource, mimeType);
+      return !mediaSourceClaimRefuted(api, mimeType)
+        && mediaSourceSupports(api, output(id).mediaSource, mimeType);
     },
     supportsChangeType(id) {
       return sourceBufferSupportsChangeType(api, output(id).mediaSource);
