@@ -582,9 +582,9 @@ The [switch scenario](scenarios/switch-at-every-boundary-ladder.json) cycles thr
 three qualities of the stamped DASH and separate-audio HLS ladders while each segment plays. The
 `switch_every_segment` tests require C0, C1, C2, C5, C11 and C14. Playback must reach the end with all
 300 frames presented and zero drops. Each stamp must match the expected stream for its 60-frame segment.
-The three cases run once each. When a pull request changes the switch scenario, fixture generator or
-playback harness, the Linux desktop job saves the player output, evidence logs, and checker reports
-in the `adaptive-switch-evidence` artefact.
+The three cases run once each. When a pull request changes the switch scenario, fixture catalogue,
+fixture generator or playback harness, the Linux desktop job saves the player output, evidence logs
+and checker reports in the `adaptive-switch-evidence` artefact.
 On macOS the evidence harness starts the player with `taskpolicy -a -l 0 -t 0`, the same resource
 policy used for the desktop A/V capture. A background worker can otherwise delay the headless video
 poll while the media clock advances. Frames that miss their presentation window appear as late drops.

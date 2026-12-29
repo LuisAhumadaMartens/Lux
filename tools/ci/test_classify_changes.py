@@ -95,6 +95,7 @@ class ClassifyChangesTest(unittest.TestCase):
     def test_switch_replay_inputs_select_the_native_build(self):
         for path, expected in (("test/conformance/evidence_playback.py", "true"),
                                ("test/conformance/generators/stamped.sh", "true"),
+                               ("test/conformance/manifest.yaml", "true"),
                                ("test/conformance/README.md", "false")):
             with self.subTest(path=path), mock.patch.object(
                     classify_changes, "changed_files", return_value=[path]):

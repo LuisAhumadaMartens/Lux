@@ -61,7 +61,7 @@ PARSER_PERF_PREFIXES = (
     "test/umbra/demux/", "test/umbra/manifest/", "test/umbra/text/", "test/umbra/theme/",
     "themes/", "umbra/")
 SWITCH_REPLAY_FILES = frozenset({
-    "test/conformance/CMakeLists.txt", "test/conformance/evidence_playback.py",
+    "test/conformance/CMakeLists.txt", "test/conformance/evidence_playback.py", "test/conformance/manifest.yaml",
     "test/conformance/generators/stamped.sh", "test/conformance/scenarios/switch-at-every-boundary-ladder.json",
     "penumbra/desktop/video/headless_video_sink.cc", "penumbra/desktop/audio/paced_audio_sink.cc",
 })
