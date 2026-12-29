@@ -260,6 +260,20 @@ TEST(OutputPathTest, DescribesAStreamConfiguration) {
   EXPECT_FALSE(described.webcodecs);
 }
 
+TEST(OutputPathTest, ACommittedPathTakesTheReasonTheSelectionGivesIt) {
+  const OutputPathInputs both =
+      Inputs({Video(1, true, true), Audio(2, true, true)});
+  EXPECT_EQ(CommittedOutputPathReason(both, OutputPath::kMse),
+            OutputPathReason::kPreferred);
+  EXPECT_EQ(CommittedOutputPathReason(both, OutputPath::kWebCodecs),
+            OutputPathReason::kCommitted);
+  const OutputPathInputs canvas_only = Inputs({Video(1, false, true)});
+  EXPECT_EQ(CommittedOutputPathReason(canvas_only, OutputPath::kWebCodecs),
+            OutputPathReason::kOnlyPathThatPlays);
+  EXPECT_EQ(CommittedOutputPathReason(Inputs({Text(1)}), OutputPath::kMse),
+            OutputPathReason::kCommitted);
+}
+
 TEST(OutputPathTest, FormatsPathAndReasonNames) {
   EXPECT_EQ(OutputPathName(OutputPath::kMse), "mse");
   EXPECT_EQ(OutputPathName(OutputPath::kWebCodecs), "webcodecs");

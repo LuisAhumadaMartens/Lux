@@ -1,0 +1,19 @@
+at 0.000000
+paragraph "r1" h ltr
+align start
+region-background ff000000 5.000000 55.000000 90.000000 40.000000
+origin 25.000000 55.000000
+inline-size 65.000000
+text --- bg ff0000ff "tts:padding=\"0rh 5rw 10rh 20rw\""
+break
+text --- bg ff0000ff "tts:displayAlign=\"before\""
+paragraph "r2" h ltr
+align start
+region-background ff000000 5.000000 5.000000 90.000000 40.000000
+origin 25.000000 35.000000
+block end
+inline-size 65.000000
+text --- bg ff0000ff "tts:padding=\"0rh 5rw 10rh 20rw\""
+break
+text --- bg ff0000ff "tts:displayAlign=\"after\""
+at 1.000000

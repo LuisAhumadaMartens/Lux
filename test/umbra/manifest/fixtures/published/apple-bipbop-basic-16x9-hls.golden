@@ -1,0 +1,43 @@
+presentation type=dynamic periods=1 independent_segments=no
+rendition type=audio group="bipbop_audio" name="BipBop Audio 1" language="eng" default=yes autoselect=yes forced=no
+rendition type=audio group="bipbop_audio" name="BipBop Audio 2" language="eng" playlist="child-1.m3u8" default=no autoselect=no forced=no
+rendition type=subtitles group="subs" name="English" language="en" characteristics="public.accessibility.transcribes-spoken-dialog","public.accessibility.describes-music-and-sound" playlist="child-2.m3u8" default=yes autoselect=yes forced=no
+rendition type=subtitles group="subs" name="English (Forced)" language="en" playlist="child-3.m3u8" default=no autoselect=no forced=yes
+rendition type=subtitles group="subs" name="Français" language="fr" characteristics="public.accessibility.transcribes-spoken-dialog","public.accessibility.describes-music-and-sound" playlist="child-4.m3u8" default=no autoselect=yes forced=no
+rendition type=subtitles group="subs" name="Français (Forced)" language="fr" playlist="child-5.m3u8" default=no autoselect=no forced=yes
+rendition type=subtitles group="subs" name="Español" language="es" characteristics="public.accessibility.transcribes-spoken-dialog","public.accessibility.describes-music-and-sound" playlist="child-6.m3u8" default=no autoselect=yes forced=no
+rendition type=subtitles group="subs" name="Español (Forced)" language="es" playlist="child-7.m3u8" default=no autoselect=no forced=yes
+rendition type=subtitles group="subs" name="日本語" language="ja" characteristics="public.accessibility.transcribes-spoken-dialog","public.accessibility.describes-music-and-sound" playlist="child-8.m3u8" default=no autoselect=yes forced=no
+rendition type=subtitles group="subs" name="日本語 (Forced)" language="ja" playlist="child-9.m3u8" default=no autoselect=no forced=yes
+set id=hls/audio/BipBop%20Audio%201/eng/ type=audio language="eng" label="BipBop Audio 1" default=yes autoselect=yes forced=no
+track id=hls/audio/bipbop_audio/BipBop%20Audio%201/eng/ audio_group="bipbop_audio" muxed_audio=yes
+set id=hls/audio/BipBop%20Audio%202/eng/ type=audio language="eng" label="BipBop Audio 2" default=no autoselect=no forced=no
+track id=hls/audio/bipbop_audio/BipBop%20Audio%202/eng/ playlist="child-1.m3u8" audio_group="bipbop_audio"
+set id=hls/subtitles/English/en/public.accessibility.transcribes-spoken-dialog,public.accessibility.describes-music-and-sound type=text language="en" label="English" roles=caption,description default=yes autoselect=yes forced=no
+track id=hls/subtitles/subs/English/en/public.accessibility.transcribes-spoken-dialog,public.accessibility.describes-music-and-sound playlist="child-2.m3u8" characteristics="public.accessibility.transcribes-spoken-dialog","public.accessibility.describes-music-and-sound"
+set id=hls/subtitles/English%20%28Forced%29/en/ type=text language="en" label="English (Forced)" default=no autoselect=no forced=yes
+track id=hls/subtitles/subs/English%20%28Forced%29/en/ playlist="child-3.m3u8"
+set id=hls/subtitles/Fran%C3%A7ais/fr/public.accessibility.transcribes-spoken-dialog,public.accessibility.describes-music-and-sound type=text language="fr" label="Français" roles=caption,description default=no autoselect=yes forced=no
+track id=hls/subtitles/subs/Fran%C3%A7ais/fr/public.accessibility.transcribes-spoken-dialog,public.accessibility.describes-music-and-sound playlist="child-4.m3u8" characteristics="public.accessibility.transcribes-spoken-dialog","public.accessibility.describes-music-and-sound"
+set id=hls/subtitles/Fran%C3%A7ais%20%28Forced%29/fr/ type=text language="fr" label="Français (Forced)" default=no autoselect=no forced=yes
+track id=hls/subtitles/subs/Fran%C3%A7ais%20%28Forced%29/fr/ playlist="child-5.m3u8"
+set id=hls/subtitles/Espa%C3%B1ol/es/public.accessibility.transcribes-spoken-dialog,public.accessibility.describes-music-and-sound type=text language="es" label="Español" roles=caption,description default=no autoselect=yes forced=no
+track id=hls/subtitles/subs/Espa%C3%B1ol/es/public.accessibility.transcribes-spoken-dialog,public.accessibility.describes-music-and-sound playlist="child-6.m3u8" characteristics="public.accessibility.transcribes-spoken-dialog","public.accessibility.describes-music-and-sound"
+set id=hls/subtitles/Espa%C3%B1ol%20%28Forced%29/es/ type=text language="es" label="Español (Forced)" default=no autoselect=no forced=yes
+track id=hls/subtitles/subs/Espa%C3%B1ol%20%28Forced%29/es/ playlist="child-7.m3u8"
+set id=hls/subtitles/%E6%97%A5%E6%9C%AC%E8%AA%9E/ja/public.accessibility.transcribes-spoken-dialog,public.accessibility.describes-music-and-sound type=text language="ja" label="日本語" roles=caption,description default=no autoselect=yes forced=no
+track id=hls/subtitles/subs/%E6%97%A5%E6%9C%AC%E8%AA%9E/ja/public.accessibility.transcribes-spoken-dialog,public.accessibility.describes-music-and-sound playlist="child-8.m3u8" characteristics="public.accessibility.transcribes-spoken-dialog","public.accessibility.describes-music-and-sound"
+set id=hls/subtitles/%E6%97%A5%E6%9C%AC%E8%AA%9E%20%28Forced%29/ja/ type=text language="ja" label="日本語 (Forced)" default=no autoselect=no forced=yes
+track id=hls/subtitles/subs/%E6%97%A5%E6%9C%AC%E8%AA%9E%20%28Forced%29/ja/ playlist="child-9.m3u8"
+set id=hls/video type=video
+track id=hls/v/263851/416x234///mp4a.40.2,%20avc1.4d400d/0 playlist="child-10.m3u8" bandwidth=263851 codecs=mp4a.40.2,avc1.4d400d size=416x234 audio_group="bipbop_audio" subtitle_group="subs" allowed_audio=hls/audio/BipBop%20Audio%201/eng/,hls/audio/BipBop%20Audio%202/eng/
+track id=hls/v/577610/640x360///mp4a.40.2,%20avc1.4d401e/0 playlist="child-12.m3u8" bandwidth=577610 codecs=mp4a.40.2,avc1.4d401e size=640x360 audio_group="bipbop_audio" subtitle_group="subs" allowed_audio=hls/audio/BipBop%20Audio%201/eng/,hls/audio/BipBop%20Audio%202/eng/
+track id=hls/v/915905/960x540///mp4a.40.2,%20avc1.4d401f/0 playlist="child-14.m3u8" bandwidth=915905 codecs=mp4a.40.2,avc1.4d401f size=960x540 audio_group="bipbop_audio" subtitle_group="subs" allowed_audio=hls/audio/BipBop%20Audio%201/eng/,hls/audio/BipBop%20Audio%202/eng/
+track id=hls/v/1030138/1280x720///mp4a.40.2,%20avc1.4d401f/0 playlist="child-16.m3u8" bandwidth=1030138 codecs=mp4a.40.2,avc1.4d401f size=1280x720 audio_group="bipbop_audio" subtitle_group="subs" allowed_audio=hls/audio/BipBop%20Audio%201/eng/,hls/audio/BipBop%20Audio%202/eng/
+track id=hls/v/1924009/1920x1080///mp4a.40.2,%20avc1.4d401f/0 playlist="child-18.m3u8" bandwidth=1924009 codecs=mp4a.40.2,avc1.4d401f size=1920x1080 audio_group="bipbop_audio" subtitle_group="subs" allowed_audio=hls/audio/BipBop%20Audio%201/eng/,hls/audio/BipBop%20Audio%202/eng/
+track id=hls/v/41457/0x0///mp4a.40.2/0 playlist="child-20.m3u8" bandwidth=41457 codecs=mp4a.40.2 audio_group="bipbop_audio" subtitle_group="subs" allowed_audio=hls/audio/BipBop%20Audio%201/eng/,hls/audio/BipBop%20Audio%202/eng/
+trick_play id=hls/t/28451/0x0///avc1.4d400d/0 playlist="child-11.m3u8" bandwidth=28451 codecs=avc1.4d400d i_frames_only=yes
+trick_play id=hls/t/181534/0x0///avc1.4d401e/0 playlist="child-13.m3u8" bandwidth=181534 codecs=avc1.4d401e i_frames_only=yes
+trick_play id=hls/t/297056/0x0///avc1.4d401f/0 playlist="child-15.m3u8" bandwidth=297056 codecs=avc1.4d401f i_frames_only=yes
+trick_play id=hls/t/339492/0x0///avc1.4d401f/0 playlist="child-17.m3u8" bandwidth=339492 codecs=avc1.4d401f i_frames_only=yes
+trick_play id=hls/t/669554/0x0///avc1.4d401f/0 playlist="child-19.m3u8" bandwidth=669554 codecs=avc1.4d401f i_frames_only=yes

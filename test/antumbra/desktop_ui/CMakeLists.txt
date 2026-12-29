@@ -7,6 +7,7 @@ add_executable(desktop_ui_unit_test accessibility_publisher_test.cc
   theme_animation_vectors_test.cc theme_animator_test.cc theme_audit_test.cc
   unit_test.cc video_effects_test.cc window_sizing_test.cc)
 target_compile_definitions(desktop_ui_unit_test PRIVATE
+  LUX_TEST_COMPILED_FONT_THEME="${PROJECT_SOURCE_DIR}/test/fixtures/theme_fonts/font.luxc"
   LUX_UI_CAPTION_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/captions"
   LUX_UI_LAYOUT_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tools/design/fixtures"
   LUX_UI_THEME_DIR="${PROJECT_SOURCE_DIR}/themes"
@@ -20,7 +21,11 @@ target_include_directories(desktop_ui_unit_test PRIVATE
 target_link_libraries(desktop_ui_unit_test PRIVATE
   lux::desktop_ui umbra::caption_preferences umbra::settings
   umbra::observability umbra::text umbra::theme umbra::ui_test_support
-  penumbra::desktop_fonts Freetype::Freetype GTest::gtest_main)
+  penumbra::desktop_fonts Freetype::Freetype umbra::theme_font_sanitiser lux_theme_tool GTest::gtest_main)
+if(LUX_THEME_FONTS)
+  target_compile_definitions(desktop_ui_unit_test PRIVATE
+    LUX_TEST_THEME_FONTS="${PROJECT_SOURCE_DIR}/test/fixtures/theme_fonts/font.lux")
+endif()
 if(APPLE)
   target_sources(desktop_ui_unit_test PRIVATE accessibility_bridge_mac_test.mm)
   set_source_files_properties(accessibility_bridge_mac_test.mm
@@ -86,6 +91,10 @@ target_compile_definitions(desktop_ui_golden_test PRIVATE
   LUX_W3C_PNG_DIR="${PROJECT_SOURCE_DIR}/test/umbra/text/png"
   LUX_UI_ACTUAL_DIR="${CMAKE_CURRENT_BINARY_DIR}/actual"
   LUX_UI_ANIMATION_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/fixtures/theme_animation")
+if(LUX_THEME_FONTS)
+  target_compile_definitions(desktop_ui_golden_test PRIVATE
+    LUX_TEST_THEME_FONTS="${PROJECT_SOURCE_DIR}/test/fixtures/theme_fonts/font.lux")
+endif()
 target_link_libraries(desktop_ui_golden_test PRIVATE
   lux::desktop_ui umbra::caption_preferences umbra::observability
   umbra::pipeline umbra::settings umbra::text
@@ -109,12 +118,12 @@ gtest_discover_tests(desktop_ui_golden_test
   TEST_PREFIX "desktop_ui_golden_test."
   TEST_FILTER "-*Window*"
   DISCOVERY_TIMEOUT 60
-  PROPERTIES LABELS golden ${_gpu_environment})
+  PROPERTIES LABELS golden TIMEOUT 300 ${_gpu_environment})
 gtest_discover_tests(desktop_ui_golden_test
   TEST_PREFIX "desktop_ui_golden_test."
   TEST_FILTER "*Window*-DashStppWindowConformance.*:VastWindowConformance.*"
   DISCOVERY_TIMEOUT 60
-  PROPERTIES LABELS golden ${_gpu_environment} RESOURCE_LOCK lux_display_link_window)
+  PROPERTIES LABELS golden TIMEOUT 300 ${_gpu_environment} RESOURCE_LOCK lux_display_link_window)
 
 if(LUX_BUILD_ADS)
   target_sources(desktop_ui_golden_test PRIVATE vast_window_test.cc)

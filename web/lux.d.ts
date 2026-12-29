@@ -238,9 +238,29 @@ export interface LuxPlayError extends DOMException {
 
 export type LuxOutputPath = "mse" | "webcodecs";
 
+export type LuxOutputPathReason =
+  | "committed"
+  | "encrypted"
+  | "high_dynamic_range"
+  | "device_requires_mse"
+  | "preferred"
+  | "only_path_that_plays";
+
+export interface LuxDecodingProbe {
+  readonly type: "audio" | "video";
+  readonly contentType: string;
+  readonly supported: boolean;
+  readonly smooth: boolean;
+  readonly powerEfficient: boolean;
+}
+
 export interface LuxOutputCommittedDetail {
   type: "outputcommitted";
   path: LuxOutputPath;
+}
+
+export interface LuxDecodingProbesChangeDetail {
+  type: "decodingprobeschange";
 }
 
 export interface LuxPlayerCreateOptions {
@@ -385,6 +405,7 @@ export interface LuxModule {
   readonly _lux_theme_read_report?: (handle: bigint, json: number, jsonSize: number) => number;
   readonly _lux_player_take_caption_frame?: (handle: bigint, frame: number) => number;
   readonly _lux_player_read_caption_frame?: (handle: bigint, json: number, size: number) => number;
+  readonly _lux_player_read_caption_bitmap?: (handle: bigint, track: number, id: bigint, rgba: number, size: number) => number;
   readonly UTF8ToString: (pointer: number, maxBytesToRead?: number) => string;
   readonly stringToUTF8: (value: string, pointer: number, maxBytesToWrite: number) => number;
   readonly lengthBytesUTF8: (value: string) => number;
@@ -491,6 +512,7 @@ export interface LuxPlayerEventMap {
   keystatuschange: CustomEvent<LuxEventData<"keystatuschange">>;
   drmsessionupdate: CustomEvent<LuxEventData<"drmsessionupdate">>;
   outputcommitted: CustomEvent<LuxOutputCommittedDetail>;
+  decodingprobeschange: CustomEvent<LuxDecodingProbesChangeDetail>;
 }
 
 export class LuxPlayer extends EventTarget {
@@ -501,6 +523,8 @@ export class LuxPlayer extends EventTarget {
   removeEventListener<K extends keyof LuxPlayerEventMap>(type: K, listener: ((this: LuxPlayer, event: LuxPlayerEventMap[K]) => void) | { handleEvent(event: LuxPlayerEventMap[K]): void } | null, options?: boolean | EventListenerOptions): void;
   static create(module: LuxModule, options?: LuxPlayerCreateOptions): LuxPlayer;
   get committedOutput(): LuxOutputPath | null;
+  get committedOutputReason(): LuxOutputPathReason | null;
+  get decodingProbes(): readonly LuxDecodingProbe[];
   get src(): string;
   set src(source: string);
   get currentTime(): number;

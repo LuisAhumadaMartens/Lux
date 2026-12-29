@@ -129,6 +129,8 @@ bool HlsTextRefresher::ApplyPlaylist(const manifest::Presentation& playlist) {
     return false;
   }
   window_ = std::move(window);
+  next_segment_ = 0;
+  placement_pending_ = false;
   failures_ = 0;
   const bool ongoing = playlist.type == manifest::PresentationType::kDynamic;
   dynamic_ = dynamic_ || ongoing;
@@ -150,6 +152,7 @@ bool HlsTextRefresher::SlideWindow() {
   const std::int64_t last = window_.back().sequence_number;
   const bool changed = last_sequence_ != last;
   if (last_sequence_.has_value() && last < *last_sequence_) {
+    ++sequence_epoch_;
     requested_.clear();
     waiting_.clear();
   }
@@ -173,12 +176,22 @@ void HlsTextRefresher::UpdateTargetDuration(
   }
 }
 
+void HlsTextRefresher::SetMediaLoading(bool enabled) {
+  if (media_loading_ == enabled) {
+    return;
+  }
+  media_loading_ = enabled;
+  if (enabled) {
+    RequestSegments();
+  }
+}
+
 void HlsTextRefresher::RequestSegments() {
-  placement_pending_ = false;
-  for (const manifest::Segment& segment : window_) {
-    if (stopped_) {
-      return;
-    }
+  if (stopped_ || !media_loading_ || segment_in_flight_) {
+    return;
+  }
+  while (next_segment_ < window_.size()) {
+    const manifest::Segment& segment = window_[next_segment_++];
     if (segment.gap || segment.uri.empty() ||
         requested_.contains(segment.sequence_number)) {
       continue;
@@ -189,30 +202,43 @@ void HlsTextRefresher::RequestSegments() {
       continue;
     }
     requested_.insert(segment.sequence_number);
-    config_.load(segment.uri, config_.max_payload_bytes,
-                 [weak = weak_from_this(),
-                  segment](absl::StatusOr<std::string> payload) {
-                   if (const auto self = weak.lock()) {
-                     self->OnSegment(segment, std::move(payload));
-                   }
-                 });
+    segment_in_flight_ = true;
+    config_.load(
+        segment.uri, config_.max_payload_bytes,
+        [weak = weak_from_this(), segment, sequence_epoch = sequence_epoch_](
+            absl::StatusOr<std::string> payload) {
+          if (const auto self = weak.lock()) {
+            self->OnSegment(segment, sequence_epoch, std::move(payload));
+          }
+        });
+    return;
   }
 }
 
 void HlsTextRefresher::OnSegment(const manifest::Segment& segment,
+                                 std::uint64_t sequence_epoch,
                                  absl::StatusOr<std::string> payload) {
   if (stopped_) {
     return;
   }
-  if (!payload.ok()) {
-    requested_.erase(segment.sequence_number);
-    return;
+  if (sequence_epoch == sequence_epoch_ &&
+      requested_.contains(segment.sequence_number)) {
+    if (payload.ok()) {
+      Fetched fetched{.segment = segment, .payload = *std::move(payload)};
+      if (!Deliver(fetched)) {
+        waiting_.insert_or_assign(segment.sequence_number, std::move(fetched));
+        ScheduleRetry();
+      }
+    } else {
+      requested_.erase(segment.sequence_number);
+    }
   }
-  Fetched fetched{.segment = segment, .payload = *std::move(payload)};
-  if (!Deliver(fetched)) {
-    waiting_.insert_or_assign(segment.sequence_number, std::move(fetched));
-    ScheduleRetry();
-  }
+  config_.runner->PostTask([weak = weak_from_this()] {
+    if (const auto self = weak.lock()) {
+      self->segment_in_flight_ = false;
+      self->RequestSegments();
+    }
+  });
 }
 
 bool HlsTextRefresher::Deliver(const Fetched& fetched) const {
@@ -276,6 +302,8 @@ void HlsTextRefresher::ScheduleRetry() {
         }
         self->retry_armed_ = false;
         if (self->placement_pending_) {
+          self->placement_pending_ = false;
+          self->next_segment_ = 0;
           self->RequestSegments();
         }
         self->DeliverWaiting();

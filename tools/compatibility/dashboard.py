@@ -291,7 +291,7 @@ def command_collect(args, matrix):
     run = results_module.run_record(args.run_id, args.run_attempt)
     collected = results_module.from_junit(
         args.junit, commit=args.commit, created=args.created, run=run, platform=args.platform,
-        environment=parse_environment(args.env), versions=versions, features=features)
+        environment=parse_environment(args.env), versions=versions, features=features, job_id=args.job_id)
     platforms = results_module.platform_names(matrix)
     for result in collected:
         results_module.validate(result, platforms)
@@ -370,6 +370,7 @@ def parser():
     collect.add_argument("--created", required=True)
     collect.add_argument("--run-id", required=True)
     collect.add_argument("--run-attempt", required=True)
+    collect.add_argument("--job-id")
     collect.add_argument("--platform", required=True)
     collect.add_argument("--env", action="append", default=[])
     collect.add_argument("--interface-header")

@@ -1,6 +1,6 @@
 import LuxConsumer
 import SwiftUI
-#if os(iOS)
+#if os(iOS) || os(tvOS)
 import UIKit
 #endif
 
@@ -13,12 +13,10 @@ public struct LuxPlayerControls: View {
     private let title: String?
 
     @State private var ownedRemote: LuxRemoteController
-    @FocusState private var focused: String?
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.luxDisplayGamut) private var displayGamut
 
     public init(
         model: LuxUIModel,
@@ -48,26 +46,63 @@ public struct LuxPlayerControls: View {
             inheritedFont: font)
     }
 
-    private var contexts: LuxUIContexts {
-        let themeDensity: LuxUIContexts.Density =
-            switch density {
-            case .phone: .phone
-            case .tablet: .tablet
-            case .desktop: .desktop
-            case .tv: .tv
+    public var body: some View {
+        LuxPlayerControlsBody(model: model, icons: icons, theme: theme, remote: ownedRemote, title: title)
+    }
+}
+
+struct LuxPlayerControlsBody: View {
+    let model: LuxUIModel
+    let icons: LuxUIIcons?
+    let theme: LuxUITheme
+    let remote: LuxRemoteController
+    var title: String?
+    var postAnnouncement: (AttributedString) -> Void = { AccessibilityNotification.Announcement($0).post() }
+
+    @FocusState private var focused: String?
+    @Environment(\.luxDisplayGamut) private var displayGamut
+
+    var body: some View {
+        let modes = model.viewModel.modes
+        ZStack {
+            if !modes.pip.suspended {
+                controls
             }
-        return LuxUIContexts(
-            scheme: colorScheme == .dark ? .dark : .light,
-            highContrast: contrast == .increased,
-            density: themeDensity,
-            reducedMotion: reduceMotion)
+        }
+        .onChange(of: theme.context, initial: true) {
+            reportDisplay()
+        }
+        .onChange(of: ObjectIdentifier(model)) {
+            reportDisplay()
+        }
+        .onChange(of: displayGamut) {
+            reportDisplay()
+        }
+        .onChange(of: model.viewModel.announcements.queue.last?.sequence) {
+            announceLatest()
+        }
+        .onChange(of: model.viewModel.focus.target) {
+            if focused != model.viewModel.focus.target {
+                focused = model.viewModel.focus.target
+            }
+        }
+        .onChange(of: focused) {
+            mirrorFocus()
+        }
+        .onChange(of: modes.chromeVisible) {
+            if modes.chromeVisible {
+                if let target = model.viewModel.focus.target {
+                    focused = target
+                } else {
+                    model.send(.focusChrome)
+                }
+            }
+        }
     }
 
-    public var body: some View {
-        let theme = theme
+    private var controls: some View {
         let modes = model.viewModel.modes
-        let remote = ownedRemote
-        ZStack {
+        return ZStack {
             if !modes.ad.active {
                 LuxUITouchSurface(model: model)
             }
@@ -103,28 +138,10 @@ public struct LuxPlayerControls: View {
         }
         .environment(\.layoutDirection, modes.rtl ? .rightToLeft : .leftToRight)
         .modifier(LuxUIRemoteCommands(remote: remote))
-        .onChange(of: contexts, initial: true) {
-            model.report(contexts: contexts)
-        }
-        .onChange(of: displayGamut, initial: true) {
-            model.report(gamut: displayGamut == .P3 ? .displayP3 : .srgb)
-        }
-        .onChange(of: model.viewModel.announcements.queue.last?.sequence) {
-            announceLatest()
-        }
-        .onChange(of: model.viewModel.focus.target) {
-            if focused != model.viewModel.focus.target {
-                focused = model.viewModel.focus.target
-            }
-        }
-        .onChange(of: focused) {
-            mirrorFocus()
-        }
-        .onChange(of: modes.chromeVisible) {
-            if modes.chromeVisible, model.viewModel.focus.target == nil {
-                model.send(.focusChrome)
-            }
-        }
+    }
+
+    private func reportDisplay() {
+        model.reportDisplay(contexts: theme.context.uiContexts, gamut: displayGamut == .P3 ? .displayP3 : .srgb)
     }
 
     private func mirrorFocus() {
@@ -139,7 +156,7 @@ public struct LuxPlayerControls: View {
         let text = model.messages.string(for: latest.key, args: latest.args)
         var announcement = AttributedString(text)
         announcement.accessibilitySpeechAnnouncementPriority = latest.politeness == "assertive" ? .high : .default
-        AccessibilityNotification.Announcement(announcement).post()
+        postAnnouncement(announcement)
     }
 }
 
@@ -317,7 +334,10 @@ struct LuxUISlider: View {
         .frame(minWidth: target)
         .frame(height: target)
         .disabled(!control.enabled)
-        .modifier(LuxUISliderRemote(remote: remote, focusable: control.isFocusTarget, seeks: control.takesRemoteSeek))
+        .modifier(
+            LuxUISliderRemote(
+                remote: remote, focusable: control.isFocusTarget, seeks: control.takesRemoteSeek,
+                focused: focus.wrappedValue == control.name))
         .modifier(LuxUIFocusBinding(focus: focus, name: control.isFocusTarget ? control.name : nil))
         .modifier(
             LuxUIFocusIndicator(
@@ -513,6 +533,7 @@ struct LuxUISliderRemote: ViewModifier {
     let remote: LuxRemoteController
     let focusable: Bool
     let seeks: Bool
+    let focused: Bool
 
     func body(content: Content) -> some View {
         #if os(tvOS)
@@ -520,6 +541,12 @@ struct LuxUISliderRemote: ViewModifier {
             .focusable(focusable)
             .onMoveCommand(perform: seekCommand)
             .onTapGesture { remote.handle(.select) }
+            .background {
+                if seeks {
+                    LuxUISeekHold(remote: remote, focused: focused)
+                        .accessibilityHidden(true)
+                }
+            }
         #else
         content
         #endif

@@ -384,6 +384,13 @@ public final class LuxUI {
         deliverFrame()
     }
 
+    func report(contexts: LuxUIContexts, gamut: LuxUIGamut) throws {
+        var native = contexts.native
+        try Self.check(lux_ui_report_gamut(handle, gamut.rawValue))
+        try Self.check(lux_ui_report_contexts(handle, &native))
+        deliverFrame()
+    }
+
     public func takeFrame() throws -> LuxUIFrame {
         var native = lux_ui_frame()
         native.struct_size = UInt32(MemoryLayout<lux_ui_frame>.size)

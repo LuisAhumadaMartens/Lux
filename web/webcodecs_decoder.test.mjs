@@ -657,6 +657,70 @@ function audioRig(overrides = {}) {
 
 const opus = { codec: "opus", description: new Uint8Array(0), sampleRate: 48000, channelCount: 2 };
 
+test("canonical PCM delivers planar samples without the WebCodecs API", async () => {
+  const cases = [
+    ["pcm-u8", [0, 192, 128, 64]],
+    ["pcm-s16", [0, 128, 0, 64, 0, 0, 0, 192]],
+    ["pcm-s32", [0, 0, 0, 128, 0, 0, 0, 64, 0, 0, 0, 0, 0, 0, 0, 192]],
+    ["pcm-f32", [0, 0, 128, 191, 0, 0, 0, 63, 0, 0, 0, 0, 0, 0, 0, 191]],
+  ];
+  const support = new CodecSupportRegistry({});
+  for (const [codec, bytes] of cases) {
+    const { controller, sink, memory } = audioRig({ api: {} });
+    assert.equal(support.lookup(StreamKind.audio, codec), CodecSupport.supported);
+    const configuration = controller.configure({ codec, sampleRate: 48000, channelCount: 2 });
+    assert.ok(configuration > 0);
+    const invalid = { timestampUs: 500, data: new Uint8Array([1]) };
+    assert.equal(controller.decode(invalid), DecodeStatus.invalidArgument);
+    const data = new Uint8Array(bytes);
+    assert.equal(controller.decode({ timestampUs: 1000, data }), DecodeStatus.ok);
+    assert.equal(controller.decodeQueueSize, 1);
+    data.fill(0xff);
+    controller.flush();
+    assert.equal(controller.decode({ timestampUs: 2000, data }), DecodeStatus.failedPrecondition);
+    controller.flush();
+    await settle();
+    assert.deepEqual(sink.events, [
+      ["configured", configuration],
+      ["audioData", configuration, {
+        timestampUs: 1000,
+        frameCount: 2,
+        sampleRate: 48000,
+        channelCount: 2,
+        pointer: 64,
+        planes: [-1, 0, 0.5, -0.5],
+      }],
+      ["flushed", configuration],
+      ["dequeue", configuration, 0],
+    ]);
+    assert.equal(controller.decodeQueueSize, 0);
+    assert.equal(memory.live.size, 0);
+  }
+});
+
+test("reset discards queued PCM output and returns its memory", async () => {
+  const { controller, sink, memory } = audioRig({ api: {} });
+  const config = { codec: "pcm-s16", sampleRate: 48000, channelCount: 1 };
+  const original = controller.configure(config);
+  assert.equal(controller.decode({ timestampUs: 0, data: new Uint8Array([0, 128]) }), DecodeStatus.ok);
+  assert.equal(memory.live.size, 1);
+  controller.reset();
+  const current = controller.configure(config);
+  assert.ok(current > original);
+  await settle();
+  assert.deepEqual(sink.events, [["configured", current]]);
+  assert.equal(memory.live.size, 0);
+});
+
+test("non-finite PCM samples cannot propagate into the mixer", async () => {
+  const { controller, sink } = audioRig({ api: {} });
+  controller.configure({ codec: "pcm-f32", sampleRate: 48000, channelCount: 1 });
+  const data = new Uint8Array([0, 0, 128, 127, 0, 0, 192, 127]);
+  assert.equal(controller.decode({ timestampUs: 0, data }), DecodeStatus.ok);
+  await settle();
+  assert.deepEqual(sink.events.find(([name]) => name === "audioData")[2].planes, [0, 0]);
+});
+
 test("an audio configuration carries the rate and channel count and no empty description", async () => {
   const rig = audioRig();
   rig.controller.configure(opus);
@@ -839,7 +903,7 @@ function fakeModule() {
   };
 }
 
-test("claim needs WebCodecs and each claim has its own frame registry", async () => {
+test("claim needs an output API and each claim has its own frame registry", async () => {
   const bare = createFrameOutputs(fakeModule(), {});
   assert.equal(bare.claim(), 0);
   const codec = fakeCodec(StreamKind.video);
@@ -859,6 +923,18 @@ test("claim needs WebCodecs and each claim has its own frame registry", async ()
   codec.created[0].init.output(new FakeFrame(0));
   assert.equal(outputs.openFrames(first), 1);
   assert.equal(outputs.openFrames(second), 0);
+});
+
+test("an audio-only environment can claim output and play PCM without AudioDecoder", () => {
+  const outputs = createFrameOutputs(fakeModule(), {
+    AudioContext: class {},
+    AudioWorkletNode: class {},
+  });
+  const id = outputs.claim();
+  assert.ok(id > 0);
+  assert.equal(outputs.supportsCodec(id, StreamKind.audio, "pcm-s16"), CodecSupport.supported);
+  assert.equal(outputs.supportsCodec(id, StreamKind.audio, "alac"), CodecSupport.unsupported);
+  outputs.release(id);
 });
 
 test("creating a codec reports the WebCodecs output for the offered video element", () => {
@@ -1021,6 +1097,7 @@ test("the canvas trampoline draws from its claimed frame registry and stops call
   const callbacks = new Map();
   const ticks = [];
   const draws = [];
+  const transforms = [];
   let nextCallback = 1;
   module._lux_web_canvas_event = (...args) => ticks.push(args);
   codec.api.requestAnimationFrame = (callback) => {
@@ -1034,6 +1111,9 @@ test("the canvas trampoline draws from its claimed frame registry and stops call
     clearRect() {},
     fillRect() {},
     drawImage: (...args) => draws.push(args),
+    save() {},
+    restore() {},
+    transform: (...args) => transforms.push(args),
   };
   const canvas = new EventTarget();
   Object.assign(canvas, {
@@ -1084,6 +1164,9 @@ test("the canvas trampoline draws from its claimed frame registry and stops call
   outputs.invoke(op.setCanvasFit, core, 9);
   assert.equal(outputs.invoke(op.drawCanvas, core, id, 640, 480), true);
   assert.deepEqual(draws.at(-1).slice(1), [80, 0, 480, 360]);
+  assert.equal(outputs.invoke(op.drawCanvas, core, id, 640, 480, 90), true);
+  assert.deepEqual(transforms, [[0, 1, -1, 0, 320, 180]]);
+  assert.deepEqual(draws.at(-1).slice(1), [-180, -135, 360, 270]);
   assert.equal(frame.closes, 0);
 
   const [callbackId, callback] = callbacks.entries().next().value;

@@ -21,6 +21,7 @@
 #include "umbra/player/player.h"
 #include "umbra/player/port_access.h"
 #include "umbra/player/source_router.h"
+#include "umbra/player/standing_warning.h"
 
 namespace umbra::player::internal {
 
@@ -50,6 +51,7 @@ class PlayerAccess {
   static std::shared_ptr<penumbra::Port> GetPort(Player& player);
   static penumbra::MediaTime PresentationTime(Player& player);
   static std::optional<pipeline::PictureInfo> Picture(Player& player);
+  static std::optional<StandingWarning> Warning(Player& player);
   static bool RunsOnControlSequence(Player& player);
   static PlaybackPressure ReadPlaybackPressure(Player& player);
   static bool ShowsProtectedContent(Player& player);

@@ -78,10 +78,20 @@ candidate for another stream type the same way.
 | `always` | `ManagedMediaSource` present | `ManagedMediaSource` |
 | `always` | `ManagedMediaSource` missing | `MediaSource` |
 
-With `ManagedMediaSource` the controller reports `startstreaming` and `endstreaming` to the player, which stops and
-resumes granting samples, and it forwards `bufferedchange` as a buffered-range update. It sets
+With `ManagedMediaSource` the controller reports `startstreaming` and `endstreaming` to the player, which gates the
+loader as described [below](#the-loader-gate), and it forwards `bufferedchange` as a buffered-range update. It sets
 `disableRemotePlayback`, unless `engine.mse.airplay_alternate_source.enabled` is true and the source URL ends in
 `.m3u8`. In that case the element gets two `<source>` children: the object URL, and the HLS URL for AirPlay.
+
+## The loader gate
+
+`endstreaming` means the browser has buffered enough. The MSE player then stops granting samples and reports
+`StreamingChanged` to Umbra ([loading demand](port-contract.md#loading-demand)), which holds the segment fetcher (HLS
+and DASH), subtitle loading, and progressive demuxing. Requests in flight may finish, and live playlists and
+manifests keep refreshing. Media the element has already accepted keeps playing. `startstreaming` resumes loading.
+
+A seek or flush empties the source buffers and restores demand in both the player and Umbra. A later
+`endstreaming` pauses loading again.
 
 ## The controller
 
@@ -164,7 +174,9 @@ posts.
 ## Limits
 
 - The port declares a truncation guard (one second) and its player accepts `TruncateTrack`, so a manual track choice
-  replaces buffered media instead of waiting behind it ([MSE player](web-mse-player.md#truncating-a-track)).
+  replaces buffered media instead of waiting behind it ([MSE player](web-mse-player.md#truncating-a-track)). The
+  WebCodecs path truncates too, through the
+  [reference player](track-switching.md#truncation-in-the-reference-player).
 - One engine player for each `<video>` element, and one video and one audio track.
 - No encrypted media (it needs the media key path), no text tracks (the UI renders them) and no live seekable range
   yet.

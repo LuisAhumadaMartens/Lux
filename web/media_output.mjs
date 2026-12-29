@@ -1,9 +1,10 @@
+import { CapabilitySession, reportCapabilityProbe } from "./capability_probes.mjs";
 import {
   MediaSourceController,
   mediaSourceSupports,
   sourceBufferSupportsChangeType,
 } from "./media_source_driver.mjs";
-import { reportOutputCommit } from "./output_commit.mjs";
+import { reportOutputCommit, reportOutputSelection } from "./output_commit.mjs";
 import { offerFrameOutput } from "./webcodecs_decoder.mjs";
 
 function allocateString(module, value) {
@@ -62,6 +63,7 @@ export function createMediaOutputs(module, api = globalThis) {
   const outputs = new Map();
   const controllers = new Map();
   const buffers = new Map();
+  const capabilities = new CapabilitySession(api);
 
   const output = (id) => {
     const entry = outputs.get(id);
@@ -106,6 +108,21 @@ export function createMediaOutputs(module, api = globalThis) {
     preferredOutputPath(id) {
       return output(id).preferredOutputPath;
     },
+    reportSelection(id, path, reason) {
+      reportOutputSelection(output(id).element, path, reason);
+    },
+    probe(id, trackId, video, mimeType, codec, width, height, bitrate, frameRate, channels, sampleRate) {
+      reportCapabilityProbe(output(id).element, capabilities, trackId, video
+        ? { type: "video", codec, mimeType, width, height, bitrate, frameRate }
+        : {
+          type: "audio",
+          codec,
+          mimeType,
+          ...(channels > 0 && { channels }),
+          ...(bitrate > 0 && { bitrate }),
+          ...(sampleRate > 0 && { sampleRate }),
+        });
+    },
     deviceRequiresMse() {
       return typeof api.MediaSource !== "function" && typeof api.ManagedMediaSource === "function";
     },
@@ -130,8 +147,8 @@ export function createMediaOutputs(module, api = globalThis) {
     open(core, epoch, timestampOffset) {
       controller(core).open({ epoch, buffers: buffers.get(core), timestampOffset });
     },
-    append: (core, operation, trackId, bytes) =>
-      controller(core).append(operation, trackId, bytes),
+    append: (core, operation, trackId, bytes, geometry) =>
+      controller(core).append(operation, trackId, bytes, geometry),
     remove: (core, operation, trackId, start, end) =>
       controller(core).remove(operation, trackId, start, end),
     changeType: (core, trackId, mimeType) =>

@@ -41,14 +41,7 @@ struct LuxUIThemedControls: View {
                     region(edge, flush: true)
                 }
             }
-            .onGeometryChange(for: CGFloat.self) { proxy in
-                proxy.size.height
-            } action: { height in
-                model.controlBarHeight = height
-            }
-            .onDisappear {
-                model.controlBarHeight = 0
-            }
+            .modifier(LuxUIControlBarHeight(model: model))
             .luxCaptionObstacle()
             .frame(maxHeight: .infinity, alignment: .bottom)
         }

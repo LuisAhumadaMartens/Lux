@@ -74,6 +74,7 @@ TEST(TtmlImageTest, EmitsEmbeddedImageIntoItsRegion) {
   ASSERT_TRUE(parsed.ok()) << parsed.status();
   EXPECT_TRUE(parsed->text_cues.empty());
   ASSERT_EQ(parsed->bitmap_cues.size(), 1U);
+  EXPECT_FALSE(parsed->undecodable_image);
   const player::BitmapCue& cue = parsed->bitmap_cues.front();
   EXPECT_DOUBLE_EQ(cue.start_time, 1.0);
   EXPECT_DOUBLE_EQ(cue.end_time, 4.0);
@@ -138,11 +139,13 @@ TEST(TtmlImageTest, SkipsImagesThatCannotBeUsed) {
         "dur='2s' smpte:backgroundImage='#img1'", image_attributes));
     ASSERT_TRUE(parsed.ok()) << parsed.status();
     EXPECT_TRUE(parsed->bitmap_cues.empty()) << image_attributes;
+    EXPECT_TRUE(parsed->undecodable_image) << image_attributes;
   }
   const auto missing =
       ParseTtml(EmbeddedDocument("dur='2s' smpte:backgroundImage='#other'"));
   ASSERT_TRUE(missing.ok()) << missing.status();
   EXPECT_TRUE(missing->bitmap_cues.empty());
+  EXPECT_TRUE(missing->undecodable_image);
 
   std::string corrupt =
       EmbeddedDocument("dur='2s' smpte:backgroundImage='#img1'");
@@ -150,6 +153,7 @@ TEST(TtmlImageTest, SkipsImagesThatCannotBeUsed) {
   const auto damaged = ParseTtml(corrupt);
   ASSERT_TRUE(damaged.ok()) << damaged.status();
   EXPECT_TRUE(damaged->bitmap_cues.empty());
+  EXPECT_TRUE(damaged->undecodable_image);
 }
 
 TEST(TtmlImageTest, KeepsTextCuesBesideImages) {

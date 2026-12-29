@@ -11,8 +11,8 @@ import { promisify } from "node:util";
 import { readApiConformanceCases } from "../../../test/wasm/api-conformance-cases.mjs";
 import { contextOptions as demoContextOptions } from "../demo/profiles.mjs";
 import {
-  assertMsePlayback, assertOutputLog, h264Clips, hlsFmp4Source, loadFixture, mediaSourceSupports, observeMsePlayback,
-  progressiveSource, readPlaybackProfile,
+  assertMsePlayback, assertOutputLog, assertUprightMseFrame, h264Clips, hlsFmp4Source, loadFixture, mediaSourceSupports, observeMsePlayback,
+  progressiveSource, readPlaybackProfile, rotationCorners,
 } from "./mse-conformance.mjs";
 import {
   assertStampedPlayback, observeStampedPlayback, probeStampedPlayback, readStampedPlayback, stampedClips,
@@ -72,6 +72,7 @@ const types = new Map([
   [".wasm", "application/wasm"],
   [".m3u8", "application/vnd.apple.mpegurl"],
   [".mp4", "video/mp4"],
+  [".mov", "video/quicktime"],
   [".m4s", "video/iso.segment"],
   [".mpd", "application/dash+xml"],
   [".ts", "video/mp2t"],
@@ -82,6 +83,7 @@ const types = new Map([
   [".ac3", "audio/ac3"],
   [".eac3", "audio/eac3"],
   [".vtt", "text/vtt"],
+  [".ttml", "application/ttml+xml"],
 ]);
 const routes = [
   ["/web/", resolve(repositoryRoot, "web")],
@@ -92,6 +94,7 @@ const routes = [
   ["/switch/", resolve(repositoryRoot, "test/fixtures/web/hls_switch")],
   ["/viewport/", resolve(repositoryRoot, "test/fixtures/web/hls_two_heights")],
   ["/mse/", resolve(repositoryRoot, "test/fixtures/web/mse_conformance")],
+  ["/rotation/", resolve(repositoryRoot, "test/fixtures/web/rotation")],
   ["/progressive/", resolve(repositoryRoot, "test/fixtures/web/progressive")],
   ["/av1.mp4", resolve(repositoryRoot, "test/fixtures/decode/av1_main.mp4")],
   [progressiveSource, resolve(repositoryRoot, "test/umbra/demux/fixtures/progressive_faststart.mp4")],
@@ -100,6 +103,7 @@ const routes = [
   ["/stamped.mp4", resolve(repositoryRoot, "test/fixtures/web/stamped/stamped_av1.mp4")],
   ["/av-sync.webm", resolve(repositoryRoot, "test/fixtures/web/av_sync/flash_beep_vp9_vorbis.webm")],
   ["/captions.vtt", resolve(repositoryRoot, "test/antumbra/desktop_ui/captions/sidecar.vtt")],
+  ["/image_cue.ttml", resolve(repositoryRoot, "test/fixtures/web/captions/image_cue.ttml")],
   ["/tokens.css", resolve(repositoryRoot, "antumbra/generated/design-tokens.css")],
 ];
 
@@ -503,6 +507,71 @@ async function openSettings(page) {
   await page.getByRole("menu").waitFor();
 }
 
+test(`${browserName} draws an IMSC image cue in its region of the video picture`, { skip: skipDesktop }, async () => {
+  const { page, failures, close } = await openEngine({}, "/mse/hls-fmp4.m3u8");
+  try {
+    await ready(page);
+    await page.evaluate(() => {
+      const { player } = globalThis.fixture;
+      player.setSetting("text.layout.avoid_controls", false);
+      const track = player.addTextTrackFromUrl(new URL("/image_cue.ttml", location.href).href, 1, "English images", "en");
+      try {
+        track.mode = 2;
+      } finally {
+        track.dispose();
+      }
+    });
+    const image = page.locator("lux-player canvas[data-caption-bitmap]");
+    await image.waitFor();
+    await page.waitForFunction(() => globalThis.fixture.element.videoElement.videoWidth > 0);
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot
+      .querySelector("canvas[data-caption-bitmap]").style.visibility === "visible");
+    const painted = await image.evaluate((canvas) => {
+      const video = globalThis.fixture.element.videoElement;
+      const box = video.getBoundingClientRect();
+      const scale = Math.min(box.width / video.videoWidth, box.height / video.videoHeight);
+      const picture = {
+        width: video.videoWidth * scale,
+        height: video.videoHeight * scale,
+        left: box.left + (box.width - video.videoWidth * scale) / 2,
+        top: box.top + (box.height - video.videoHeight * scale) / 2,
+      };
+      const rect = canvas.getBoundingClientRect();
+      const context = canvas.getContext("2d");
+      return {
+        size: [canvas.width, canvas.height],
+        pixels: [[0, 0], [7, 1]].map(([x, y]) => [...context.getImageData(x, y, 1, 1).data]),
+        rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+        picture,
+      };
+    });
+    assert.deepEqual(painted.size, [8, 2]);
+    assert.deepEqual(painted.pixels, [[255, 0, 0, 255], [0, 0, 255, 255]]);
+    const { picture, rect } = painted;
+    const region = {
+      left: picture.left + picture.width * 0.25,
+      top: picture.top + picture.height * 0.5,
+      width: picture.width * 0.5,
+      height: picture.height * 0.2,
+    };
+    const width = Math.min(region.width, region.height * 4);
+    const expected = {
+      left: region.left + (region.width - width) / 2,
+      top: region.top + (region.height - width / 4) / 2,
+      width,
+      height: width / 4,
+    };
+    for (const side of ["left", "top", "width", "height"]) {
+      assert.ok(Math.abs(rect[side] - expected[side]) <= 1.5,
+        `${side}: ${rect[side]} against ${expected[side]}`);
+    }
+    assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
 test(`${browserName} paints the controls and captions in element fullscreen`, { skip: skipDesktop }, async () => {
   const { page, failures, close } = await openEngine({}, "/mse/hls-fmp4.m3u8");
   try {
@@ -545,6 +614,49 @@ test(`${browserName} paints the controls and captions in element fullscreen`, { 
   }
 });
 
+test(`${browserName} keeps playback and the host overlay active through pseudo-fullscreen`, { skip: skipDesktop }, async () => {
+  const { page, failures, close } = await openEngine({ "ui.fullscreen.mode": "pseudo" }, "/switch/master.m3u8");
+  try {
+    await ready(page);
+    await startPlayback(page, 0.1);
+    await fixture(page, ({ element }) => {
+      const video = element.videoElement;
+      const overlay = document.createElement("button");
+      overlay.slot = "overlay";
+      overlay.textContent = "Host overlay";
+      element.append(overlay);
+      const probe = globalThis.fullscreenProbe = { video, slot: overlay.assignedSlot, overlay, clicks: 0, emptied: 0, removed: 0 };
+      new MutationObserver((records) => {
+        for (const { removedNodes } of records) {
+          if ([...removedNodes].some((node) => node.contains(video))) probe.removed += 1;
+        }
+      }).observe(element.shadowRoot, { childList: true, subtree: true });
+      overlay.addEventListener("click", () => { probe.clicks += 1; });
+      video.addEventListener("emptied", () => { probe.emptied += 1; });
+    });
+    for (const [presentation, clicks] of [["fullscreen", 1], ["inline", 2]]) {
+      await page.locator("lux-player [data-control=fullscreen]").click();
+      await page.waitForFunction((mode) => globalThis.fixture.element.shadowRoot.querySelector(".root").dataset.presentation === mode,
+        presentation);
+      const time = await fixture(page, ({ element }) => element.videoElement.currentTime);
+      await page.getByRole("button", { name: "Host overlay" }).click();
+      await page.waitForFunction((time) => globalThis.fullscreenProbe.video.currentTime > time, time);
+      assert.deepEqual(await fixture(page, ({ element }) => {
+        const { video, overlay, slot, clicks, emptied, removed } = globalThis.fullscreenProbe;
+        return {
+          sameVideo: element.videoElement === video && video.isConnected,
+          assigned: slot !== null && overlay.assignedSlot === slot,
+          playing: !video.paused && !video.ended,
+          clicks, emptied, removed,
+        };
+      }), { sameVideo: true, assigned: true, playing: true, clicks, emptied: 0, removed: 0 });
+    }
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
 test("iPhone WebKit pseudo-fullscreen respects safe areas and restores the host page", {
   skip: skip || (browserName !== "webkit" && "WebKit iPhone emulation"),
 }, async () => {
@@ -560,7 +672,7 @@ test("iPhone WebKit pseudo-fullscreen respects safe areas and restores the host 
     const insets = { top: 47, right: 13, bottom: 34, left: 21 };
     await page.evaluate((insets) => {
       const { element } = globalThis.fixture;
-      const [sheet] = element.shadowRoot.adoptedStyleSheets;
+      const [sheet] = element.shadowRoot.querySelector(".frame").shadowRoot.adoptedStyleSheets;
       sheet.replaceSync([...sheet.cssRules].map((rule) => rule.cssText).join("\n")
         .replace(/env\(safe-area-inset-(top|right|bottom|left)\)/g, (_, side) => `${insets[side]}px`));
       document.body.style.cssText = "margin: 0; padding: 400px 0 1000px";
@@ -569,7 +681,7 @@ test("iPhone WebKit pseudo-fullscreen respects safe areas and restores the host 
       window.scrollTo(0, 280);
     }, insets);
     await page.waitForFunction(() => window.scrollY === 280);
-    const frame = page.locator("lux-player .frame");
+    const dialog = page.locator("lux-player .frame dialog");
     const root = page.locator("lux-player .root");
     const fullscreen = page.locator("lux-player [data-control=fullscreen]");
     const scrollStyles = () => page.evaluate(() => {
@@ -584,8 +696,8 @@ test("iPhone WebKit pseudo-fullscreen respects safe areas and restores the host 
     assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), "pseudo");
     await fullscreen.tap();
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".root").dataset.presentation === "fullscreen");
-    assert.equal(await frame.evaluate((node) => node.matches(":modal")), true);
-    assert.deepEqual(await frame.boundingBox(), { x: 0, y: 0, width, height });
+    assert.equal(await dialog.evaluate((node) => node.matches(":modal")), true);
+    assert.deepEqual(await dialog.boundingBox(), { x: 0, y: 0, width, height });
     const safeBox = {
       x: insets.left, y: insets.top,
       width: width - insets.left - insets.right, height: height - insets.top - insets.bottom,
@@ -601,7 +713,7 @@ test("iPhone WebKit pseudo-fullscreen respects safe areas and restores the host 
 
     await fullscreen.tap();
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".root").dataset.presentation === "inline");
-    assert.equal(await frame.evaluate((node) => node.open), false);
+    assert.equal(await dialog.evaluate((node) => node.open), false);
     assert.equal(await page.evaluate(() => window.scrollY), 280);
     assert.deepEqual(await root.boundingBox(), inlineBox);
     assert.deepEqual(await scrollStyles(), inlineStyles);
@@ -1985,6 +2097,91 @@ test(`${browserName} keeps compact inline phone controls reachable by touch`, {
   }
 });
 
+test("the statistics overlay follows the engine's output path and reason", { skip: skipChromium }, async () => {
+  const { page, failures, close } = await openEngine({}, "/hls/master.m3u8");
+  let passed = false;
+  try {
+    const showsOutputPath = (expected) => page.waitForFunction((wanted) => {
+      const terms = [...globalThis.fixture.element.shadowRoot.querySelectorAll("dt")];
+      const term = terms.find((candidate) => candidate.textContent === "Output path");
+      return (term?.nextElementSibling.textContent ?? null) === wanted;
+    }, expected, { timeout: 30000 });
+    const load = (source) => fixture(page, ({ element }, next) => {
+      element.setAttribute("src", new URL(next, location.href).href);
+    }, source);
+
+    await fixture(page, ({ element }) => { element.statsVisible = true; });
+    await showsOutputPath("mse (preferred)");
+    await load("/vp8-vorbis.webm");
+    await showsOutputPath("webcodecs (only_path_that_plays)");
+    await load("/av1.mp4");
+    await showsOutputPath("mse (preferred)");
+    await fixture(page, ({ player }) => { player.src = ""; });
+    await showsOutputPath(null);
+    assert.deepEqual(await fixture(page, ({ player }) => [player.committedOutput, player.committedOutputReason]),
+      [null, null]);
+    assert.deepEqual(failures, []);
+    passed = true;
+  } finally {
+    await close(!passed);
+  }
+});
+
+test("the statistics overlay shows the decoding probes of the selected renditions", { skip: skipChromium }, async () => {
+  const { page, failures, close } = await openEngine({}, "/hls/master.m3u8");
+  let passed = false;
+  try {
+    const answer = /^(supported, (not )?smooth, (not )?power efficient|not supported)$/;
+    const rows = () => fixture(page, ({ element }) => [...element.shadowRoot.querySelectorAll("dt")]
+      .filter((term) => term.textContent.endsWith("decoding"))
+      .map((term) => [term.textContent, term.nextElementSibling.textContent]));
+    const showsRows = (labels) => page.waitForFunction((wanted) => {
+      const terms = [...globalThis.fixture.element.shadowRoot.querySelectorAll("dt")]
+        .map((term) => term.textContent)
+        .filter((text) => text.endsWith("decoding"));
+      return JSON.stringify(terms) === JSON.stringify(wanted);
+    }, labels, { timeout: 30000 });
+    const load = (source) => fixture(page, ({ element }, next) => {
+      element.setAttribute("src", new URL(next, location.href).href);
+    }, source);
+    const selected = () => fixture(page, ({ player }) => ({
+      path: player.committedOutput,
+      video: player.videoTracks.find((track) => track.selected) ?? null,
+      audio: player.audioTracks.find((track) => track.enabled) ?? null,
+      probes: player.decodingProbes,
+    }));
+
+    assert.equal(await page.evaluate(() => typeof navigator.mediaCapabilities?.decodingInfo), "function");
+    await fixture(page, ({ element }) => { element.statsVisible = true; });
+    await showsRows(["Video decoding", "Audio decoding"]);
+    const adaptive = await selected();
+    assert.equal(adaptive.path, "mse");
+    assert.deepEqual(adaptive.probes.map(({ type }) => type), ["video", "audio"]);
+    assert.equal(adaptive.probes[0].contentType, `video/mp4; codecs="${adaptive.video.codec}"`);
+    assert.equal(adaptive.probes[0].supported, true);
+    assert.equal(adaptive.probes[1].supported, true);
+    for (const [, text] of await rows()) {
+      assert.match(text, answer);
+    }
+    assert.match((await rows())[0][1], /^supported, /);
+
+    await load("/av1.mp4");
+    await showsRows(["Video decoding"]);
+    const progressive = await selected();
+    assert.equal(progressive.path, "mse");
+    assert.match(progressive.probes[0].contentType, /^video\/mp4; codecs="av01\./);
+    assert.equal(progressive.probes[0].supported, true);
+
+    await fixture(page, ({ player }) => { player.src = ""; });
+    await showsRows([]);
+    assert.deepEqual(await fixture(page, ({ player }) => player.decodingProbes), []);
+    assert.deepEqual(failures, []);
+    passed = true;
+  } finally {
+    await close(!passed);
+  }
+});
+
 test("a decode failure shows the error panel with the catalogue string", { skip: skipChromium }, async () => {
   const { context, page, failures } = await openEngine({}, "/vp8-vorbis.webm", () => {
     globalThis.VideoDecoder = undefined;
@@ -2270,6 +2467,41 @@ test("automatic quality stays within the display box and rises when the element 
     await context.close();
   }
 });
+
+const rotationCases = browserName === "webkit" ? [...rotationCorners, [...rotationCorners[0], true]] : rotationCorners;
+for (const [angle, expected, managed] of rotationCases) {
+  const output = managed ? "ManagedMediaSource" : "MSE";
+  test(`${browserName} paints the four corners of a clockwise ${angle} degree ${output} clip upright`, {
+    skip: skipDesktop, timeout: 60000,
+  }, async () => {
+    const init = managed ? () => {
+      delete globalThis.MediaSource;
+      delete globalThis.WebKitMediaSource;
+    } : undefined;
+    const { page, failures, close } = await openEngine({}, `/rotation/clockwise-${angle}.mp4`, init);
+    try {
+      await startPlayback(page, 0.1);
+      const host = page.locator("lux-player");
+      const screenshot = () => host.screenshot({ scale: "css", caret: "initial" });
+      await assertUprightMseFrame(page, angle, expected, screenshot);
+      const turns = await fixture(page, async ({ element, player }) => {
+        const video = element.videoElement;
+        const seen = [video.dataset.luxMseRotation ?? null];
+        video.addEventListener("lux-mse-rotation", () => seen.push(video.dataset.luxMseRotation ?? null));
+        await new Promise((resolve) => {
+          player.addEventListener("seeked", resolve, { once: true });
+          player.currentTime = 2;
+        });
+        return seen;
+      });
+      assert.deepEqual(turns, [browserName === "webkit" ? String(angle) : null]);
+      await assertUprightMseFrame(page, angle, expected, screenshot);
+      assert.deepEqual(failures, []);
+    } finally {
+      await close();
+    }
+  });
+}
 
 test(`${browserName} sizes the element from the picture in dynamic mode`, { skip: skipDesktop }, async () => {
   const { context, page, failures } = await openEngine({
@@ -2620,6 +2852,14 @@ function tapAudioOutput() {
   globalThis.audioDemands = [];
   globalThis.audioAnalysers = [];
   globalThis.audioTransports = [];
+  globalThis.audioContextOptions = [];
+  const AudioContextConstructor = globalThis.AudioContext;
+  globalThis.AudioContext = class extends AudioContextConstructor {
+    constructor(options) {
+      super(options);
+      globalThis.audioContextOptions.push({ ...options });
+    }
+  };
   const AudioWorkletNodeConstructor = globalThis.AudioWorkletNode;
   globalThis.AudioWorkletNode = class extends AudioWorkletNodeConstructor {
     constructor(context, name, options) {
@@ -2680,14 +2920,67 @@ function tapAudioOutput() {
   };
 }
 
-async function openWebCodecsAudio(source, mode) {
-  const opened = await openEngine(webCodecsSettings, source, tapDrawnFrames, {
+async function openWebCodecsAudio(source, mode, settings = {}) {
+  const opened = await openEngine({ ...webCodecsSettings, ...settings }, source, tapDrawnFrames, {
     preparePage: (page) => page.addInitScript(tapAudioOutput),
     mode,
   });
   await opened.page.evaluate(trackOpenFrames);
   return opened;
 }
+
+test(`${browserName} plays MOV PCM through Web Audio and skips unsupported ALAC`, {
+  skip: skipDesktop,
+}, async (t) => {
+  const { page, failures, close } = await openEngine({}, "/mse/lossless-audio.mov", tapDrawnFrames, {
+    preparePage: async (page) => {
+      await page.addInitScript(tapAudioOutput);
+      await page.addInitScript(() => { globalThis.AudioDecoder = undefined; });
+    },
+  });
+  try {
+    const unsupported = await unsupportedWebCodecs(page, {
+      video: "avc1.4d400b", codedWidth: 160, codedHeight: 90,
+    });
+    if (unsupported.length) {
+      assert.notEqual(browserName, "chromium", "Chromium must decode the MOV video");
+      t.skip("WebCodecs cannot decode H.264 Main");
+      return;
+    }
+    const capabilities = await fixture(page, ({ player }) => ({
+      pcm: player.canPlayType('audio/mp4; codecs="pcm-s16"'),
+      alac: player.canPlayType('audio/mp4; codecs="alac"'),
+    }));
+    assert.notEqual(capabilities.pcm, "");
+    assert.equal(capabilities.alac, "");
+    await page.evaluate(trackOpenFrames);
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    const output = await page.waitForFunction(() => {
+      const measured = globalThis.dominantFrequency();
+      if (measured?.level > -60 && Math.abs(measured.frequency - 440) < 15) {
+        return { tone: measured };
+      }
+      return globalThis.fixture.player.ended ? { tone: null } : false;
+    }, undefined, { timeout: 10000 });
+    const { tone } = await output.jsonValue();
+    await output.dispose();
+    assert.ok(tone, "No 440 Hz PCM tone reached the audio output");
+    t.diagnostic(JSON.stringify(tone));
+    await page.waitForFunction(() => globalThis.fixture.player.ended, undefined, { timeout: 30000 });
+    const state = await webCodecsState(page);
+    assert.equal(state.canvasShown, true, JSON.stringify(state));
+    assert.ok(state.drawn >= 5, JSON.stringify(state));
+    assert.ok(Math.abs(state.time - state.duration) < 0.1, JSON.stringify(state));
+    assert.deepEqual(await fixture(page, ({ player }) => player.audioTracks.map(({ enabled }) => enabled)), [true]);
+    await assertOutputLog(page, t, "webcodecs", "only_path_that_plays");
+    assert.deepEqual([state.error, state.errors], [null, []]);
+    assert.deepEqual(failures, []);
+  } catch (error) {
+    throw await annotateWithDiagnostics(page, error);
+  } finally {
+    await close();
+  }
+});
 
 const audioQueueWhilePlaying = (page) => page.evaluate(() => {
   const { player } = globalThis.fixture;
@@ -2709,6 +3002,7 @@ const audioQueueWhilePlaying = (page) => page.evaluate(() => {
       max: Math.max(...playing.map(({ queuedMs }) => queuedMs)),
     },
     transports: globalThis.audioTransports,
+    latencyHints: globalThis.audioContextOptions.map(({ latencyHint }) => latencyHint),
   };
 });
 
@@ -2737,6 +3031,36 @@ for (const { codec, source, mode } of audioWasmModes.flatMap((mode) => audioFixt
       assert.equal(queue.transports.length, 1, summary);
       assert.equal(queue.transports[0].shared, mode.threaded, summary);
       assert.equal(queue.transports[0].pcmMessages === 0, mode.threaded, summary);
+      assert.deepEqual(queue.latencyHints, ["playback"], summary);
+      assert.deepEqual(queue.queueTargetsMs, [200], summary);
+      assert.deepEqual([state.error, state.errors], [null, []]);
+      assert.deepEqual(failures, []);
+    } finally {
+      await context.close();
+    }
+  });
+}
+
+for (const mode of audioWasmModes) {
+  test(`the audio output settings reach the AudioContext and the worklet on the WebCodecs path${audioModeSuffix(mode)}`, {
+    skip: skipChromium,
+  }, async (t) => {
+    const { context, page, failures } = await openWebCodecsAudio("/mse/audio-opus.webm", mode, {
+      "audio.output.latency_hint": "interactive",
+      "audio.output.queue_ms": 400,
+    });
+    try {
+      await page.getByRole("button", { name: "Play", exact: true }).click();
+      await page.waitForFunction(() => globalThis.fixture.player.ended, undefined, { timeout: 30000 });
+      const state = await webCodecsState(page);
+      const queue = await audioQueueWhilePlaying(page);
+      const summary = JSON.stringify(queue);
+      t.diagnostic(summary);
+      assert.deepEqual(queue.latencyHints, ["interactive"], summary);
+      assert.deepEqual(queue.queueTargetsMs, [400], summary);
+      assert.ok(queue.demands >= 2, summary);
+      assert.equal(queue.underrunFrames, 0, summary);
+      assert.ok(Math.abs(state.time - state.duration) < 0.1, JSON.stringify(state));
       assert.deepEqual([state.error, state.errors], [null, []]);
       assert.deepEqual(failures, []);
     } finally {
@@ -3215,6 +3539,15 @@ test("a lost and restored WebGL context resumes drawing on the WebCodecs path wi
 
 function tapSyncCapture() {
   const meterSource = `registerProcessor("lux-sync-meter", class extends AudioWorkletProcessor {
+    constructor() {
+      super();
+      this.windows = [];
+      this.port.onmessage = () => {
+        this.port.postMessage({ windows: this.windows, flushed: true });
+        this.windows = [];
+      };
+    }
+
     process(inputs) {
       const channel = inputs[0]?.[0];
       if (channel !== undefined && channel.length > 0) {
@@ -3222,13 +3555,17 @@ function tapSyncCapture() {
         for (const sample of channel) {
           sum += sample * sample;
         }
-        this.port.postMessage([currentFrame, Math.sqrt(sum / channel.length)]);
+        this.windows.push({ sample_position: currentFrame, level: Math.min(Math.sqrt(sum / channel.length), 1) });
+        if (this.windows.length === 16) {
+          this.port.postMessage({ windows: this.windows });
+          this.windows = [];
+        }
       }
       return true;
     }
   });`;
   const meterUrl = URL.createObjectURL(new Blob([meterSource], { type: "text/javascript" }));
-  const capture = { active: false, frames: [], windows: [], context: null, error: null };
+  const capture = { active: false, frames: [], windows: [], demands: [], context: null, meter: null, flushed: false, error: null };
   globalThis.syncCapture = capture;
   const AudioWorkletNodeConstructor = globalThis.AudioWorkletNode;
   globalThis.AudioWorkletNode = class extends AudioWorkletNodeConstructor {
@@ -3238,17 +3575,25 @@ function tapSyncCapture() {
         return;
       }
       capture.context = context;
+      this.port.addEventListener("message", ({ data }) => {
+        if (capture.active && data?.type === "demand") {
+          capture.demands.push({
+            underrunFrames: data.underrunFrames,
+            deliveryMs: Math.max(0, context.currentTime - data.contextTime) * 1000,
+          });
+        }
+      });
       context.audioWorklet.addModule(meterUrl).then(() => {
         const meter = new AudioWorkletNodeConstructor(context, "lux-sync-meter", {
           numberOfInputs: 1,
           numberOfOutputs: 0,
         });
-        meter.port.onmessage = ({ data: [position, level] }) => {
-          if (capture.active) {
-            capture.windows.push({ sample_position: position, level: Math.min(level, 1) });
-          }
+        meter.port.onmessage = ({ data }) => {
+          capture.windows.push(...data.windows);
+          if (data.flushed) capture.flushed = true;
         };
         this.connect(meter);
+        capture.meter = meter;
       }, (error) => {
         capture.error = String(error);
       });
@@ -3328,10 +3673,17 @@ async function checkWebCodecsSync(t, mode) {
       requestAnimationFrame(sample);
       element.shadowRoot.querySelector("[data-control=play_pause]").click();
       await until(() => player.currentTime >= 0.5, "half a second of playback");
+      const firstAudioFrame = Math.round(capture.context.currentTime * capture.context.sampleRate);
       capture.active = true;
       await until(() => player.currentTime >= 11.5 || player.ended, "the last marker", 30000);
       capture.active = false;
       sampling = false;
+      const tickRate = ticks * 1000 / (performance.now() - startedAt);
+      const endAudioFrame = Math.round(capture.context.currentTime * capture.context.sampleRate);
+      if (capture.meter !== null) {
+        capture.meter.port.postMessage("flush");
+        await until(() => capture.flushed, "the last audio measurement batch");
+      }
       offsets.sort((left, right) => left - right);
       const presented = capture.frames;
       const videoRate = presented.length > 1
@@ -3341,20 +3693,27 @@ async function checkWebCodecsSync(t, mode) {
         ? (clockSamples.at(-1)[index] - clockSamples[0][index]) * 1000 / (clockSamples.at(-1)[0] - clockSamples[0][0])
         : null;
       const ahead = clockSamples.map(([, position, , heard]) => (position - heard) * 1000);
+      const enginePhase = clockSamples.map(([wallTime, position]) => position * 1000 - wallTime);
+      const spread = (values) => values.length > 1 ? Math.max(...values) - Math.min(...values) : null;
       return {
         frames: capture.frames,
-        windows: capture.windows,
+        windows: capture.windows.filter(({ sample_position: frame }) => frame >= firstAudioFrame && frame < endAudioFrame),
         series: clockSamples.map(([w], i) => [Math.round(w), Math.round(ahead[i])]).filter((_, i) => i % 30 === 0),
-        clockSpread: ahead.length > 1 ? Math.max(...ahead) - Math.min(...ahead) : null,
+        clockSpread: spread(ahead),
+        enginePhaseSpread: spread(enginePhase),
         clockRate: rate(1),
         contextRate: rate(2),
+        underrunFrames: capture.demands.length > 1
+          ? capture.demands.at(-1).underrunFrames - capture.demands[0].underrunFrames : null,
+        maximumDemandDeliveryMs: capture.demands.length > 0
+          ? Math.max(...capture.demands.map(({ deliveryMs }) => deliveryMs)) : null,
         videoRate,
         outputLatency: capture.context?.outputLatency ?? null,
         baseLatency: capture.context?.baseLatency ?? null,
         sampleRate: capture.context?.sampleRate ?? null,
         offset: offsets[Math.floor(offsets.length / 2)] ?? null,
         offsetSpread: offsets.length > 0 ? offsets.at(-1) - offsets[0] : null,
-        tickRate: ticks * 1000 / (performance.now() - startedAt),
+        tickRate,
         error: capture.error ?? player.error?.message ?? null,
       };
     });
@@ -3377,6 +3736,8 @@ async function checkWebCodecsSync(t, mode) {
       frames: run.frames.length, windows: run.windows.length, sampleRate: run.sampleRate,
       offset: run.offset, offsetSpread: run.offsetSpread, tickRate: run.tickRate, error: run.error,
       videoRate: run.videoRate, outputLatency: run.outputLatency, baseLatency: run.baseLatency,
+      enginePhaseSpread: run.enginePhaseSpread,
+      underrunFrames: run.underrunFrames, maximumDemandDeliveryMs: run.maximumDemandDeliveryMs,
     });
     assert.equal(run.error, null, summary);
     assert.deepEqual(failures, []);
@@ -3388,7 +3749,6 @@ async function checkWebCodecsSync(t, mode) {
         + "where late flash frames are dropped by design");
       return;
     }
-    assert.ok(run.clockSpread !== null && run.clockSpread <= maximumClockSpreadMs, summary);
     const directory = await mkdtemp(join(tmpdir(), "lux-webcodecs-av-sync-"));
     try {
       const capture = join(directory, "capture.json");
@@ -3419,6 +3779,7 @@ async function checkWebCodecsSync(t, mode) {
       assert.ifError(analysed.error);
       t.diagnostic(`${summary} ${analysed.stdout.trim()}`);
       assert.equal(analysed.status, 0, `${summary}\n${analysed.stdout}${analysed.stderr}`);
+      assert.ok(run.clockSpread !== null && run.clockSpread <= maximumClockSpreadMs, summary);
       if (audioWasmParity && output) {
         audioSyncReports.set(mode.name, JSON.parse(await readFile(report, "utf8")));
         if (audioSyncReports.size === audioWasmModes.length) {
