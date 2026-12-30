@@ -488,9 +488,14 @@ TEST_F(UiDriverTest, PlayerEffectsAreAppliedInOrderBeforeDispatchReturns) {
   EXPECT_EQ(player_.calls.back(), "pause");
   driver_->Dispatch(Intent{SeekToFraction{.fraction = 0.5}});
   EXPECT_EQ(player_.calls.back(), "seek:300000000");
-  driver_->Dispatch(Intent{ScrubBegin{.fraction = 0.25}});
-  EXPECT_EQ(player_.calls.back(), "fast_seek:150000000");
+  driver_->Dispatch(Intent{ScrubBegin{.fraction = 0.125}});
+  EXPECT_EQ(player_.calls.back(), "seek:300000000");
+  driver_->Dispatch(Intent{ScrubMove{.fraction = 0.25}});
+  ASSERT_GE(player_.calls.size(), 2U);
+  EXPECT_EQ(player_.calls[player_.calls.size() - 2], "seek:150000000");
+  EXPECT_EQ(player_.calls.back(), "hold:true");
   driver_->Dispatch(Intent{ScrubCancel{}});
+  EXPECT_EQ(player_.calls.back(), "hold:false");
   driver_->Dispatch(Intent{ToggleMute{}});
   EXPECT_EQ(player_.calls.back(), "muted:true");
   driver_->Dispatch(Intent{SetVolume{.volume = 0.5}});
@@ -547,6 +552,40 @@ TEST_F(UiDriverTest, TimersPostedBeforeDestructionAreIgnored) {
   EXPECT_FALSE(player_.Observed());
   AdvanceMillis(10'000);
   EXPECT_TRUE(tasks_.empty());
+}
+
+TEST_F(UiDriverTest, ASeekedThatALaterSeekSupersededChangesNothing) {
+  Create();
+  StartPlaying();
+  player_.calls.clear();
+  driver_->Dispatch(Intent{ScrubBegin{.fraction = 0.25}});
+  driver_->Dispatch(Intent{ScrubMove{.fraction = 0.5}});
+  driver_->Dispatch(Intent{ScrubEnd{}});
+  player_.sample.seeking = true;
+  player_.sample.position_us = 300'000'000;
+  player_.Emit(PlayerSignal::kSeeked);
+  EXPECT_TRUE(driver_->State().media.seeking);
+  player_.sample.seeking = false;
+  player_.Emit(PlayerSignal::kSeeked);
+  EXPECT_FALSE(driver_->State().media.seeking);
+}
+
+TEST_F(UiDriverTest, ADragIgnoresASeekedThatArrivesWhileItsSeekStillRuns) {
+  Create();
+  StartPlaying();
+  player_.calls.clear();
+  driver_->Dispatch(Intent{ScrubBegin{.fraction = 0.25}});
+  driver_->Dispatch(Intent{ScrubMove{.fraction = 0.375}});
+  driver_->Dispatch(Intent{ScrubMove{.fraction = 0.5}});
+  const std::size_t sent = player_.calls.size();
+  player_.sample.seeking = true;
+  player_.Emit(PlayerSignal::kSeeked);
+  EXPECT_EQ(player_.calls.size(), sent);
+  player_.sample.seeking = false;
+  player_.Emit(PlayerSignal::kSeeked);
+  AdvanceMillis(34);
+  ASSERT_EQ(player_.calls.size(), sent + 1);
+  EXPECT_EQ(player_.calls.back(), "seek:300000000");
 }
 
 TEST_F(UiDriverTest, TheDefaultSeekModeChoosesPreciseOrFastSeeks) {

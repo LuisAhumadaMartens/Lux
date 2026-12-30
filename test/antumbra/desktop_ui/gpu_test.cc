@@ -1134,8 +1134,11 @@ std::vector<double> Volumes(const std::vector<std::string>& calls) {
 
 class DesktopUiInputTest : public UiGpuTest {
  protected:
-  void SetUpRig() {
-    rig_ = MakeRig(Options());
+  void SetUpRig(
+      umbra::ui::DragSeekMode drag_mode = umbra::ui::DragSeekMode::kAccurate) {
+    RigOptions options = Options();
+    options.config.drag_seek_mode = drag_mode;
+    rig_ = MakeRig(options);
     if (rig_ == nullptr) {
       return;
     }
@@ -1388,6 +1391,26 @@ TEST_P(DesktopUiInputTest, EscapeAfterLeavingFullscreenDoesNotRequestExit) {
   EXPECT_TRUE(PresentationRequests().empty());
 }
 
+TEST_P(DesktopUiInputTest, ClickingTheSeekBarUsesTheDefaultSeekMode) {
+  SetUpRig();
+  if (rig_ == nullptr) {
+    return;
+  }
+  rig_->harness.Driver().SetDefaultSeekMode(umbra::ui::DefaultSeekMode::kFast);
+  const ControlLayout* seek =
+      rig_->ui->GetLayout().Find(umbra::ui::ControlId::kSeekBar);
+  ASSERT_NE(seek, nullptr);
+  const Point point = seek->track.Centre();
+  Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, point.x, point.y));
+  EXPECT_TRUE(Calls().empty());
+  Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_UP, point.x, point.y));
+  const std::vector<SeekCall> seeks = Seeks(Calls());
+  ASSERT_EQ(seeks.size(), 1U);
+  EXPECT_FALSE(seeks.front().precise);
+  EXPECT_NEAR(static_cast<double>(seeks.front().position_us), 300'000'000.0,
+              100.0);
+}
+
 TEST_P(DesktopUiInputTest, DraggingTheSeekBarScrubsAndSeeksOnRelease) {
   SetUpRig();
   if (rig_ == nullptr) {
@@ -1400,7 +1423,13 @@ TEST_P(DesktopUiInputTest, DraggingTheSeekBarScrubsAndSeeksOnRelease) {
   const float start = seek->track.x + (seek->track.width / 2);
   const float end = seek->track.x + (seek->track.width * 3 / 4);
   Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, start, y));
+  EXPECT_TRUE(Calls().empty());
   Send(MouseMotion(end, y));
+  const std::vector<SeekCall> previews = Seeks(Calls());
+  ASSERT_EQ(previews.size(), 1U);
+  EXPECT_TRUE(previews.front().precise);
+  EXPECT_NEAR(static_cast<double>(previews.front().position_us), 450'000'000.0,
+              2'000'000.0);
   Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_UP, end, y));
   const std::vector<SeekCall> seeks = Seeks(Calls());
   ASSERT_FALSE(seeks.empty());
@@ -1410,7 +1439,7 @@ TEST_P(DesktopUiInputTest, DraggingTheSeekBarScrubsAndSeeksOnRelease) {
 }
 
 TEST_P(DesktopUiInputTest, AScrollOnTheSeekBarSeeksOnceTheScrollingStops) {
-  SetUpRig();
+  SetUpRig(umbra::ui::DragSeekMode::kFast);
   if (rig_ == nullptr) {
     return;
   }
@@ -1439,6 +1468,47 @@ TEST_P(DesktopUiInputTest, AScrollOnTheSeekBarSeeksOnceTheScrollingStops) {
 
   rig_->harness.AdvanceMillis(30);
   static_cast<void>(rig_->Render());
+  const std::vector<SeekCall> seeks = Seeks(Calls());
+  ASSERT_FALSE(seeks.empty());
+  EXPECT_TRUE(seeks.back().precise);
+  EXPECT_NEAR(static_cast<double>(seeks.back().position_us), 450'000'000.0,
+              2'000'000.0);
+}
+
+TEST_P(DesktopUiInputTest, AScrollOnTheSeekBarShowsExactFramesByDefault) {
+  SetUpRig();
+  if (rig_ == nullptr) {
+    return;
+  }
+  const ControlLayout* seek =
+      rig_->ui->GetLayout().Find(umbra::ui::ControlId::kSeekBar);
+  ASSERT_NE(seek, nullptr);
+  SDL_Event wheel{};
+  wheel.wheel.type = SDL_EVENT_MOUSE_WHEEL;
+  wheel.wheel.x = -seek->track.width / 40;
+  wheel.wheel.direction = SDL_MOUSEWHEEL_FLIPPED;
+  wheel.wheel.mouse_x = seek->track.Centre().x;
+  wheel.wheel.mouse_y = seek->track.Centre().y;
+  Send(wheel);
+  Send(wheel, true);
+  static_cast<void>(rig_->Render());
+
+  rig_->harness.AdvanceMillis(400);
+  static_cast<void>(rig_->Render());
+  EXPECT_TRUE(
+      rig_->harness.Driver().TakeSnapshot()->seek_bar.scrub.has_value());
+  const std::vector<SeekCall> previews = Seeks(Calls());
+  ASSERT_FALSE(previews.empty());
+  EXPECT_NEAR(static_cast<double>(previews.front().position_us), 450'000'000.0,
+              2'000'000.0);
+  for (const SeekCall& call : previews) {
+    EXPECT_TRUE(call.precise);
+  }
+
+  rig_->harness.AdvanceMillis(30);
+  static_cast<void>(rig_->Render());
+  EXPECT_FALSE(
+      rig_->harness.Driver().TakeSnapshot()->seek_bar.scrub.has_value());
   const std::vector<SeekCall> seeks = Seeks(Calls());
   ASSERT_FALSE(seeks.empty());
   EXPECT_TRUE(seeks.back().precise);

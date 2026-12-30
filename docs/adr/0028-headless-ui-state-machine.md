@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-01
+- **Amended:** 2026-12-29, exact frames while the seek bar is dragged (#2841)
 - **Deciders:** @LuisAhumadaMartens
 - **Definition issue:** #28
 
@@ -250,8 +251,9 @@ Rules for the ViewModel:
   refresh rate, whether 120 Hz, 144 Hz, higher or variable, and the elapsed-time text changes when its displayed
   second changes.
 - While the user scrubs, the thumb follows the pointer, touch or remote input from the scrub state in every frame.
-  The engine receives the latest position through `fastSeek()` with at most one seek outstanding, and a precise
-  seek on release; #97 tunes this policy.
+  The engine receives the latest position with at most one seek outstanding, and a precise seek on release. The
+  seeks sent during the drag are precise unless the viewer chooses keyframe seeks; see the
+  [amendment on dragging](#amendment--exact-frames-while-dragging-2841-2026-12-29).
 - Animation belongs to renderers. The machine says what is shown, and renderers animate the change with `motion.*`
   tokens, following the reduced-motion mode. An animation never delays the handling of input.
 - One step, an input followed by a snapshot, must stay well within a 240 Hz frame (4.2 ms) on the reference
@@ -352,6 +354,27 @@ The issue's proposal is also corrected in three places:
 2. It publishes a snapshot after every transition. This ADR coalesces snapshots to at most one per display frame.
 3. Its proposed key `ui.seek.step_seconds` breaks ADR-0017's rule that a key ends in its unit, so the step becomes
    `ui.controls.seek_step_ms`, as #97 already proposes.
+
+### Amendment — exact frames while dragging (#2841, 2026-12-29)
+
+The maintainer decided that a drag shows the exact frame at the pointer and never steps back to a keyframe first. This
+replaces the `fastSeek()` policy above as the default.
+
+- **Precise drag seeks.** `playback.seek.drag_mode` is `accurate` by default. Its `fast` value keeps keyframe seeks
+  during the drag, for devices too slow to decode from a keyframe on each move. The release is precise in both modes.
+  The machine reads the mode on `ScrubBegin`. The first change in fraction confirms the drag and sends its first seek.
+  A release without movement uses `playback.seek.default_mode`.
+- **Playback is held, not paused.** While an `accurate` drag runs, the engine holds the media clock, so the picture
+  stays on the requested frame. The `paused` attribute does not change, no `pause` or `play` event fires, and playback
+  neither ends nor loops until the drag is over. Every way out of a drag releases the hold, after the release seek.
+- **One frame per landed seek.** A `seeked` event means the picture is decoded, not that it has been shown. A seek
+  sent at once would discard it, and a long drag would freeze on one picture. The machine therefore waits 34 ms after
+  a drag seek lands, two refreshes of a 60 Hz display, before it sends the newest position.
+- **A superseded `seeked` is dropped.** The event does not say which seek it belongs to and is delivered on a later
+  task. The driver ignores it while the player is still seeking, so it cannot end the state of a later seek.
+
+A `seeked` event held until the port reports the picture on screen was considered. It would need a new signal in the
+port contract from every port, and it would delay the event for applications that do not drag.
 
 ## Consequences
 

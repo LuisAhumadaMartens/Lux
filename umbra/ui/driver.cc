@@ -155,10 +155,13 @@ void UiDriver::OnPlayerSignal(PlayerSignal signal) {
     case PlayerSignal::kSeeking:
       Dispatch(EngineEvent{Seeking{}});
       break;
-    case PlayerSignal::kSeeked:
-      Dispatch(
-          EngineEvent{Seeked{.position_us = player_.Sample().position_us}});
+    case PlayerSignal::kSeeked: {
+      const PlayerSample sample = player_.Sample();
+      if (!sample.seeking) {
+        Dispatch(EngineEvent{Seeked{.position_us = sample.position_us}});
+      }
       break;
+    }
     case PlayerSignal::kTimeUpdate: {
       const PlayerSample sample = player_.Sample();
       SyncRanges(sample);
@@ -259,6 +262,9 @@ void UiDriver::Apply(SequencedEffect sequenced) {
     player_.Pause();
   } else if (const auto* seek = std::get_if<PlayerSeek>(&sequenced.effect)) {
     player_.Seek(seek->position_us, seek->precise);
+  } else if (const auto* hold =
+                 std::get_if<PlayerScrubHold>(&sequenced.effect)) {
+    player_.HoldForScrub(hold->held);
   } else if (const auto* volume =
                  std::get_if<PlayerSetVolume>(&sequenced.effect)) {
     player_.SetVolume(volume->volume);

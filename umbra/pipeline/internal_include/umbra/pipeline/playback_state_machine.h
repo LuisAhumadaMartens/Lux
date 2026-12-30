@@ -210,6 +210,7 @@ class PlaybackStateMachine {
   [[nodiscard]] bool PreservesPitch() const { return preserves_pitch_; }
   [[nodiscard]] double GetDefaultPlaybackRate() const { return default_rate_; }
   [[nodiscard]] double GetLiveCatchUpRate() const { return live_catchup_.rate; }
+  void HoldForScrub(bool held);
   void HoldLiveCatchUp(bool held);
   [[nodiscard]] double GetVolume() const { return volume_; }
   [[nodiscard]] bool IsMuted() const { return muted_; }
@@ -584,6 +585,7 @@ class PlaybackStateMachine {
   bool data_since_progress_ = false;
   bool data_since_stall_check_ = false;
   bool stalled_fired_ = false;
+  bool scrub_held_ = false;
   double playback_rate_ = 1.0;
   std::optional<penumbra::TimeDelta> enqueue_ahead_;
   bool preserves_pitch_ = true;

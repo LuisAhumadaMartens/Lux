@@ -29,6 +29,7 @@ inline constexpr Micros kPlayheadToleranceUs = 150'000;
 inline constexpr Micros kPlayheadCatchUpLimitUs = 1'000'000;
 inline constexpr Micros kPlayheadCatchUpSpanUs = 2'000'000;
 inline constexpr Micros kLateFrameHoldUs = 2'000'000;
+inline constexpr Micros kDragFrameHoldUs = 34'000;
 inline constexpr std::size_t kMaxCustomControls = 64;
 inline constexpr std::size_t kMaxPendingAnimations = 32;
 
@@ -73,6 +74,8 @@ enum class AdSkip { kNotSkippable, kWaiting, kAvailable };
 enum class AdPhase { kLoading, kPlaying, kPaused, kBuffering };
 enum class PresentationMode { kInline, kFullscreen, kPictureInPicture };
 enum class DefaultSeekMode { kAccurate, kFast };
+
+enum class DragSeekMode { kAccurate, kFast };
 enum class ProgressRest { kHidden, kLine, kBuffered };
 enum class ProgressWake { kAlways, kHover, kProximity };
 enum class ProgressKnob { kAlways, kAwake, kNever };
@@ -86,7 +89,13 @@ enum class TimeMode {
   kRemaining
 };
 enum class IdleMode { kHidden, kProgress };
-enum class TimerKind { kAutoHide, kSpinner, kValueText, kLateFrame };
+enum class TimerKind {
+  kAutoHide,
+  kSpinner,
+  kValueText,
+  kLateFrame,
+  kDragFrame
+};
 enum class MenuItemKind { kSubmenu, kChoice, kToggle };
 enum class SizeMode { kFixed, kDynamic };
 
@@ -193,6 +202,7 @@ struct UiConfig {
   std::int64_t auto_hide_ms = 3000;
   std::int64_t seek_step_ms = 5000;
   DefaultSeekMode default_seek_mode = DefaultSeekMode::kAccurate;
+  DragSeekMode drag_seek_mode = DragSeekMode::kAccurate;
   double volume_step = 0.05;
   std::int64_t spinner_delay_ms = 500;
   Layout layout = Layout::kDesktop;
