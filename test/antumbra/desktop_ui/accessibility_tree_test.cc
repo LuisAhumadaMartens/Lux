@@ -150,6 +150,9 @@ TEST(AccessibilityTreeTest, ControlsCarryRolesNamesValuesAndBounds) {
 
   const AccessibleNode* volume = tree.Find(IdOf(ControlId::kVolume));
   ASSERT_NE(volume, nullptr);
+  EXPECT_EQ(volume->role, AccessibleRole::kSlider);
+  EXPECT_EQ(volume->name, "Volume");
+  EXPECT_EQ(volume->value_now, std::optional<double>(0.5));
   EXPECT_EQ(volume->value_text, "50%");
 
   const AccessibleNode* settings = tree.Find(IdOf(ControlId::kSettings));
@@ -157,6 +160,14 @@ TEST(AccessibilityTreeTest, ControlsCarryRolesNamesValuesAndBounds) {
   EXPECT_EQ(settings->role, AccessibleRole::kMenuButton);
   EXPECT_EQ(settings->expanded, std::optional<bool>(false));
   EXPECT_EQ(tree.focus, std::optional<std::uint32_t>(play->id));
+}
+
+TEST(AccessibilityTreeTest, TvChromeOmitsTheVolumeSlider) {
+  Fixture fixture;
+  fixture.view_model.modes.layout = umbra::ui::Layout::kTv;
+  const AccessibilityTree tree = fixture.Build();
+  EXPECT_EQ(tree.Find(IdOf(ControlId::kVolume)), nullptr);
+  EXPECT_NE(tree.Find(IdOf(ControlId::kMute)), nullptr);
 }
 
 TEST(AccessibilityTreeTest, IdsStayStableAcrossBuilds) {

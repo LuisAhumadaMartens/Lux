@@ -20,6 +20,7 @@
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "lux/desktop_ui/text_wrap.h"
+#include "lux/desktop_ui/volume_popup_style.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/theme/layout.h"
 #include "umbra/ui/types.h"
@@ -75,6 +76,7 @@ ControlLayout PlaceControl(const ControlView& control, const Rect& hit,
     const float inset = style.medium / 2;
     placed.track = Rect{hit.x + inset, hit.Centre().y - (style.tight / 2),
                         hit.width - (2 * inset), style.tight};
+    placed.knob_diameter = style.medium;
   } else {
     const float side = style.large;
     placed.icon = Rect{hit.Centre().x - (side / 2), hit.Centre().y - (side / 2),
@@ -441,12 +443,13 @@ std::vector<umbra::ui::LayoutRegionView> TwoRows(
 
 class Packer {
  public:
-  explicit Packer(const LayoutInput& input)
+  explicit Packer(const LayoutInput& input, bool inline_volume = false)
       : input_(&input),
         style_(input.style),
         view_model_(input.view_model),
         metrics_(input.shaper->Metrics()),
-        rtl_(input.view_model->modes.control_bar_rtl) {
+        rtl_(input.view_model->modes.control_bar_rtl),
+        inline_volume_(inline_volume) {
     const auto& spacing = view_model_->layout.spacing;
     if (view_model_->layout.active && spacing.has_value() &&
         !view_model_->modes.ad_active) {
@@ -462,7 +465,7 @@ class Packer {
           *spacing,
           BarConditions{.viewport = input.viewport,
                         .target = style_->target,
-                        .touch = input.touch_input ||
+                        .touch = input.volume_touch ||
                                  modes.layout == umbra::ui::Layout::kMobile,
                         .tv = modes.layout == umbra::ui::Layout::kTv,
                         .fullscreen = modes.presentation ==
@@ -518,6 +521,9 @@ class Packer {
     PlaceRegions(top, centre, bottom, edge);
     PlaceContentElements(layout_, *input_, *style_, layout_.band.height);
     layout_.menu = PlaceMenu(*input_, layout_);
+    if (!inline_volume_ && !PlaceVolume()) {
+      return Packer(*input_, true).Run();
+    }
     return std::move(layout_);
   }
 
@@ -577,13 +583,146 @@ class Packer {
   }
 
   [[nodiscard]] const ControlView* Placed(ControlId id) const {
-    if (!umbra::ui::AllowsViewportControl(layout_.viewport_controls, id)) {
+    if (!umbra::ui::AllowsViewportControl(layout_.viewport_controls, id) ||
+        (id == ControlId::kVolume &&
+         (view_model_->modes.layout == umbra::ui::Layout::kTv ||
+          (!inline_volume_ && !view_model_->modes.ad_active &&
+           Visible(ControlId::kMute) != nullptr)))) {
       return nullptr;
     }
     if (id == ControlId::kSeekBar && view_model_->progress.visible) {
       return umbra::ui::FindControl(view_model_->controls.controls, id);
     }
     return Visible(id);
+  }
+
+  [[nodiscard]] bool VolumeFitsBeside(const Rect& popup,
+                                      const Rect& viewport) const {
+    return popup.x >= viewport.x && popup.Right() <= viewport.Right() &&
+           popup.y >= viewport.y && popup.Bottom() <= viewport.Bottom() &&
+           !layout_.IntersectsProviderReserved(popup) &&
+           (!layout_.time_box.has_value() ||
+            layout_.time_box->Intersected(popup).Empty()) &&
+           (!layout_.secondary_time_box.has_value() ||
+            layout_.secondary_time_box->Intersected(popup).Empty()) &&
+           std::ranges::none_of(
+               layout_.controls, [&popup](const ControlLayout& control) {
+                 return !control.hit.Intersected(popup).Empty();
+               });
+  }
+
+  [[nodiscard]] Rect VerticalVolumeTarget(const Rect& button,
+                                          const Rect& viewport,
+                                          const VolumeGeometry& geometry,
+                                          float target_width) const {
+    const float left = std::clamp(button.Centre().x - target_width / 2, 0.0F,
+                                  viewport.width - target_width);
+    const float above = button.y - geometry.up_gap;
+    const float below = button.Bottom() + geometry.up_gap;
+    float top = viewport.y;
+    float bottom = viewport.Bottom();
+    for (const ControlLayout& control : layout_.controls) {
+      const Rect& hit = control.hit;
+      if (control.id == ControlId::kMute || control.id == ControlId::kSeekBar ||
+          hit.Right() <= left || hit.x >= left + target_width) {
+        continue;
+      }
+      if (hit.y < button.y) {
+        top = std::max(top, hit.Bottom());
+      }
+      if (hit.Bottom() > button.Bottom()) {
+        bottom = std::min(bottom, hit.y);
+      }
+    }
+    const float upper_room = above - top;
+    const float lower_room = bottom - below;
+    const bool goes_down = upper_room < target_width && lower_room > upper_room;
+    const float height = std::clamp(goes_down ? lower_room : upper_room, 0.0F,
+                                    geometry.up_height);
+    return Rect{left, goes_down ? below : above - height, target_width, height};
+  }
+
+  struct VolumePlacement {
+    Rect body;
+    Rect hit;
+    bool vertical;
+  };
+
+  [[nodiscard]] VolumePlacement MeasureVolume(
+      const Rect& button, const VolumeGeometry& geometry) const {
+    const Rect viewport{0, 0, input_->viewport.width, input_->viewport.height};
+    const Point centre = button.Centre();
+    const Rect side{rtl_ ? button.Right() + geometry.side_gap
+                         : button.x - geometry.side_gap - geometry.side_length,
+                    centre.y - (geometry.side_height / 2), geometry.side_length,
+                    geometry.side_height};
+    const float side_target_height =
+        std::max(side.height, std::min(style_->target, viewport.height));
+    const Rect side_target{side.x, centre.y - (side_target_height / 2),
+                           side.width, side_target_height};
+    const bool vertical = !VolumeFitsBeside(side_target, viewport);
+    const float width = std::min(geometry.up_width, viewport.width);
+    const float target_width =
+        std::max(width, std::min(style_->target, viewport.width));
+    const Rect hit = vertical ? VerticalVolumeTarget(button, viewport, geometry,
+                                                     target_width)
+                              : side_target;
+    const Rect body = vertical ? Rect{std::clamp(centre.x - width / 2, 0.0F,
+                                                 viewport.width - width),
+                                      hit.y, width, hit.height}
+                               : side;
+    return VolumePlacement{.body = body, .hit = hit, .vertical = vertical};
+  }
+
+  [[nodiscard]] bool UsableVolumeTarget(const Rect& hit) const {
+    return hit.height >= std::min(style_->target, input_->viewport.height) &&
+           !layout_.IntersectsProviderReserved(hit);
+  }
+
+  bool PlaceVolume() {
+    const ControlLayout* mute = layout_.Find(ControlId::kMute);
+    const ControlView* volume = Visible(ControlId::kVolume);
+    if (view_model_->modes.ad_active || mute == nullptr || volume == nullptr ||
+        view_model_->modes.layout == umbra::ui::Layout::kTv) {
+      return true;
+    }
+    const VolumeGeometry& geometry =
+        input_->volume_touch ? kTouchVolume : kMouseVolume;
+    const Rect button = mute->hit;
+    const VolumePlacement mouse = MeasureVolume(button, kMouseVolume);
+    const VolumePlacement touch = MeasureVolume(button, kTouchVolume);
+    if (!UsableVolumeTarget(mouse.hit) || !UsableVolumeTarget(touch.hit)) {
+      return false;
+    }
+    if (view_model_->menu.open) {
+      return true;
+    }
+    const auto& [body, hit, vertical] = input_->volume_touch ? touch : mouse;
+    layout_.volume_available = true;
+    layout_.volume_body = body;
+    ControlLayout placed = PlaceControl(*volume, hit, *style_, rtl_);
+    placed.vertical = vertical;
+    const bool knobless =
+        view_model_->progress.knob == umbra::ui::ProgressKnob::kNever;
+    placed.knob_diameter = knobless ? 0 : geometry.knob;
+    const float thickness = knobless ? kVolumeKnoblessTrack : kVolumeTrack;
+    if (vertical) {
+      const float inset =
+          std::min(kVolumeUpInset, body.height * kVolumeShortInsetRatio);
+      placed.track = Rect{body.Centre().x - (thickness / 2), body.y + inset,
+                          thickness, body.height - (2 * inset)};
+    } else {
+      const float inset = kVolumeSideInset;
+      placed.track = Rect{body.x + inset, body.Centre().y - (thickness / 2),
+                          body.width - (2 * inset), thickness};
+    }
+    if (!input_->volume_open) {
+      layout_.closed_volume = std::move(placed);
+      return true;
+    }
+    layout_.volume_hover = hit.United(button);
+    layout_.controls.push_back(std::move(placed));
+    return true;
   }
 
   [[nodiscard]] float ClockWidth(TimeSide side) const {
@@ -1190,6 +1329,7 @@ class Packer {
   const umbra::ui::ViewModel* view_model_;
   FontMetrics metrics_;
   bool rtl_;
+  bool inline_volume_;
   std::string_view region_;
   std::optional<BarSpacing> spacing_;
   bool edge_overlay_ = false;
@@ -1212,6 +1352,12 @@ const ControlLayout* Layout::Find(ControlId id) const {
 std::optional<ControlId> Layout::HitTest(Point point) const {
   if (MenuCoversChrome()) {
     return std::nullopt;
+  }
+  if (volume_hover.has_value()) {
+    if (const ControlLayout* volume = Find(ControlId::kVolume);
+        volume != nullptr && volume->hit.Contains(point)) {
+      return volume->id;
+    }
   }
   std::optional<ControlId> behind;
   for (const ControlLayout& control : controls) {
@@ -1244,6 +1390,18 @@ double SliderFraction(const ControlLayout& control, float x) {
                     1.0);
 }
 
+double SliderFraction(const ControlLayout& control, Point point) {
+  if (!control.vertical) {
+    return SliderFraction(control, point.x);
+  }
+  if (control.track.height <= 0) {
+    return 0;
+  }
+  return std::clamp(static_cast<double>((control.track.Bottom() - point.y) /
+                                        control.track.height),
+                    0.0, 1.0);
+}
+
 std::string ClockText(const umbra::ui::SeekBarSection& seek_bar,
                       std::int64_t position_us,
                       const StringCatalogue& catalogue, bool reserve) {
@@ -1264,6 +1422,7 @@ std::string ClockText(const umbra::ui::SeekBarSection& seek_bar,
 
 bool Layout::InBand(Point point) const {
   return band.Contains(point) ||
+         (volume_hover.has_value() && volume_hover->Contains(point)) ||
          std::ranges::any_of(
              areas, [point](const Rect& area) { return area.Contains(point); });
 }
