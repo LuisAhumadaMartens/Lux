@@ -23,7 +23,7 @@ COMMIT_HELP = ("Amend the commit author and committer (git commit --amend --rese
                "after setting user.name and user.email) and remove the trailer or footer "
                "from the message, then push the corrected history.")
 TEXT_HELP = ("Edit the pull request title or description and remove the attribution footer, "
-             "then add any label or push a commit so the check reads the new text.")
+             "then push a commit so the check reads the new text.")
 
 
 def commit_violations(records):
