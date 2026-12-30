@@ -570,7 +570,7 @@ export class AmbientRenderer {
     }
     if (!image) return false;
     if (image !== source) {
-      resources.pending = { slot, options };
+      resources.pending = { slot, options, uploaded: false };
       return true;
     }
     return this.#upload(image) && this.#render(slot, options);
@@ -580,12 +580,18 @@ export class AmbientRenderer {
     if (!this.available) return false;
     const resources = this.#resources;
     const pending = resources.pending;
-    if (pending !== null && (under === pending.slot || (over === pending.slot && overOpacity > 0)) && !this.#flush()) {
-      return false;
+    let opacity = overOpacity;
+    if (pending !== null && (under === pending.slot || (over === pending.slot && opacity > 0))) {
+      if (under !== null && under !== pending.slot && !pending.uploaded) {
+        if (!this.#stage(pending)) return false;
+        opacity = 0;
+      } else if (!this.#flush()) {
+        return false;
+      }
     }
     const below = under === null ? null : resources.slots[under];
-    const above = over === null || !(overOpacity > 0) ? null : resources.slots[over];
-    const drawn = `${working.width}x${working.height}:${under}:${over}:${overOpacity}`;
+    const above = over === null || !(opacity > 0) ? null : resources.slots[over];
+    const drawn = `${working.width}x${working.height}:${under}:${over}:${opacity}`;
     if (resources.drawn === drawn && !this.#canvas.hidden) return true;
     const gl = this.#gl;
     if (this.#canvas.width !== working.width) this.#canvas.width = working.width;
@@ -596,10 +602,10 @@ export class AmbientRenderer {
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.disable(gl.BLEND);
-    if (below !== null && above !== null && overOpacity < 1) {
-      this.#fade(below.texture, above.texture, overOpacity);
+    if (below !== null && above !== null && opacity < 1) {
+      this.#fade(below.texture, above.texture, opacity);
     } else if (above !== null) {
-      this.#apply(above.texture, { opacity: below === null ? overOpacity : 1, flipped: true });
+      this.#apply(above.texture, { opacity: below === null ? opacity : 1, flipped: true });
     } else if (below !== null) {
       this.#apply(below.texture, { flipped: true });
     }
@@ -673,13 +679,19 @@ export class AmbientRenderer {
     };
   }
 
+  #stage(pending) {
+    if (pending.uploaded) return true;
+    const canvas = this.#samplingContext?.canvas;
+    pending.uploaded = canvas !== undefined && this.#upload(canvas);
+    return pending.uploaded;
+  }
+
   #flush() {
     const resources = this.#resources;
     const { pending } = resources;
     if (pending === null) return true;
     resources.pending = null;
-    const canvas = this.#samplingContext?.canvas;
-    return canvas !== undefined && this.#upload(canvas) && this.#render(pending.slot, pending.options);
+    return this.#stage(pending) && this.#render(pending.slot, pending.options);
   }
 
   #upload(image) {
