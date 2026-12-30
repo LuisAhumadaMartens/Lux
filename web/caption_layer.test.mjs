@@ -591,6 +591,103 @@ test("font family and edge style preferences reach the element", () => {
   assert.equal(cueNodes(layer)[0].style.getPropertyValue("font-variant"), "small-caps");
 });
 
+test("resolved caption fields yield independently to authored colours and required overrides", () => {
+  const { layer } = makeLayer();
+  const bundled = JSON.parse(readFileSync(new URL("webvtt_default.json", goldenDirectory), "utf8")).style;
+  const cues = [cue("1", "Caption", {
+    runs: [run("Plain "), run("styled", { colour: "#33669980", background: "#8090a040", font_family: "serif" })],
+  })];
+  const paint = (style, preferences = noPreferences, region_backgrounds = []) => {
+    layer.paint(documentOf(cues, { style, preferences, region_backgrounds }));
+    const node = cueNodes(layer)[0];
+    return [node.style, node.children[0].children[1].style, node.children[0].children[0].style];
+  };
+  let [caption, author, plain] = paint(bundled);
+  assert.equal(caption.getPropertyValue("color"), "rgb(248 250 252 / 1)");
+  assert.equal(caption.getPropertyValue("background-image"), "");
+  assert.equal(plain.getPropertyValue("background-color"), "rgb(0 0 0 / 0.7215686274509804)");
+  assert.equal(caption.getPropertyValue("background-color"), "rgb(0 0 0 / 0)");
+  assert.equal(caption.getPropertyValue("text-shadow"), "");
+  assert.equal(author.getPropertyValue("color"), "rgb(51 102 153 / 0.5019607843137255)");
+  assert.equal(author.getPropertyValue("background-color"), "rgb(128 144 160 / 0.25098039215686274)");
+
+  const device = {
+    ...bundled, text: "#aabbcc80", background: { ...bundled.background, colour: "#20406080" },
+    window: "#10203080", edge_style: "uniform", font_family: "small_caps", font_size_scale: 1.5,
+  };
+  [caption, author, plain] = paint(device);
+  assert.equal(caption.getPropertyValue("color"), "rgb(170 187 204 / 0.5019607843137255)");
+  assert.equal(plain.getPropertyValue("background-color"), "rgb(32 64 96 / 0.5019607843137255)");
+  assert.equal(caption.getPropertyValue("background-color"), "rgb(16 32 48 / 0.5019607843137255)");
+  assert.match(caption.getPropertyValue("text-shadow"), /0 0 3px rgb\(32 64 96 \/ 1\)/);
+  assert.equal(caption.getPropertyValue("font-variant"), "small-caps");
+  assert.equal(caption.getPropertyValue("font-size"), "calc(var(--lux-player-captions-font_size) * 1.5)");
+  assert.equal(author.getPropertyValue("font-family"), "serif");
+  assert.equal(author.getPropertyValue("font-variant"), "normal");
+
+  const attached = {
+    ...device, id: "com.example.captions.test", text: "#dddd00ff", edge_style: null,
+    background: { colour: "#20304080", padding: 0.25, radius: 0.125 },
+    outline: { colour: "#101010ff", width: 0.0625 },
+    shadow: { colour: "#20202080", x: 0.125, y: -0.25 },
+  };
+  [caption, author, plain] = paint(attached);
+  assert.equal(caption.getPropertyValue("color"), "rgb(221 221 0 / 1)");
+  assert.equal(plain.getPropertyValue("background-color"), "rgb(32 48 64 / 0.5019607843137255)");
+  assert.equal(caption.getPropertyValue("background-color"), "rgb(16 32 48 / 0.5019607843137255)");
+  assert.equal(caption.getPropertyValue("padding"), "0.25em");
+  assert.equal(caption.getPropertyValue("border-radius"), "0.125em");
+  assert.equal(caption.getPropertyValue("-webkit-text-stroke"), "0.125em rgb(16 16 16 / 1)");
+  assert.equal(caption.getPropertyValue("text-shadow"), "0.125em -0.25em 0 rgb(32 32 32 / 0.5019607843137255)");
+  assert.equal(author.getPropertyValue("color"), "rgb(51 102 153 / 0.5019607843137255)");
+  assert.equal(author.getPropertyValue("background-color"), "rgb(128 144 160 / 0.25098039215686274)");
+
+  [caption, author, plain] = paint(attached, {
+    ...noPreferences, text_color: "#ffffff", background_opacity: 0, window_opacity: 0.25,
+    edge_style: "none", font_family: "default", font_size_scale: 1,
+  }, [{ track: 0, region: "r", x: 10, y: 10, width: 25, height: 25, colour: "#aabbccff" }]);
+  assert.equal(caption.getPropertyValue("color"), "rgb(255 255 255 / 1)");
+  assert.equal(author.getPropertyValue("color"), "rgb(255 255 255 / 0.5019607843137255)");
+  assert.equal(caption.getPropertyValue("background-image"), "");
+  assert.equal(plain.getPropertyValue("background-color"), "rgb(32 48 64 / 0)");
+  assert.equal(author.getPropertyValue("background-color"), "rgb(128 144 160 / 0)");
+  assert.equal(caption.getPropertyValue("background-color"), "rgb(16 32 48 / 0.25)");
+  assert.equal(regionNodes(layer)[0].style.getPropertyValue("background-color"), "rgb(170 187 204 / 0.25)");
+  assert.equal(caption.getPropertyValue("text-shadow"), "none");
+  assert.equal(caption.getPropertyValue("-webkit-text-stroke"), "");
+  assert.equal(caption.getPropertyValue("font-family"), "");
+  assert.equal(author.getPropertyValue("font-family"), "");
+});
+
+test("a changed style version repaints a retained cue and drops its old edge and box", () => {
+  const { layer } = makeLayer();
+  const original = JSON.parse(readFileSync(new URL("webvtt_default.json", goldenDirectory), "utf8"));
+  let current = original;
+  layer.setSource({ take: () => ({ version: current.version }), read: () => current });
+  layer.setShowing(true);
+  layer.refresh();
+  const [node] = cueNodes(layer);
+  assert.equal(node.style.getPropertyValue("color"), "rgb(248 250 252 / 1)");
+  current = {
+    ...original, version: 2,
+    style: {
+      ...original.style, id: "com.example.captions.test", text: "#ffff00ff",
+      shadow: { colour: "#222222ff", x: 0.1, y: 0.1 },
+      background: { colour: "#00000000", padding: 0.25, radius: 0 },
+    },
+  };
+  layer.refresh();
+  assert.equal(cueNodes(layer)[0], node);
+  assert.equal(node.style.getPropertyValue("color"), "rgb(255 255 0 / 1)");
+  assert.equal(node.style.getPropertyValue("padding"), "0.25em");
+  assert.match(node.style.getPropertyValue("text-shadow"), /0.1em 0.1em/);
+  current = { ...original, version: 3 };
+  layer.refresh();
+  assert.equal(node.style.getPropertyValue("color"), "rgb(248 250 252 / 1)");
+  assert.equal(node.style.getPropertyValue("padding"), "0.667em");
+  assert.equal(node.style.getPropertyValue("text-shadow"), "");
+});
+
 test("captions switched off by a preference paint nothing", () => {
   const { layer } = makeLayer();
   layer.paint(documentOf([cue("1", "Hello")], { preferences: { ...noPreferences, enabled: false } }));
