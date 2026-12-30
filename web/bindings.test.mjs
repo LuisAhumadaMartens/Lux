@@ -306,9 +306,14 @@ function createModule() {
       this.clientSideEnds += 1;
       return 0;
     },
-    _lux_player_set_ad_time_mapping(handle, mapping) {
+    _lux_player_set_ad_time_mapping(handle, mapping, accepted) {
       if (!this.handles.has(handle)) return 2;
       if (this.adTimeMappingStatus !== undefined) return this.adTimeMappingStatus;
+      if (mapping !== 0 && this.refuseAdTimeMapping) {
+        this.HEAPU8[accepted] = 0;
+        return 0;
+      }
+      this.HEAPU8[accepted] = 1;
       if (mapping === 0) {
         this.adTimeMapping = null;
         return 0;
@@ -1863,7 +1868,7 @@ test("an ad time mapping answers the engine through the Wasm function table", ()
       ? null
       : { id: "dai-ñ", start: 20, end: 30, contentStart: 20, contentResume: 20 })
   };
-  player.setAdTimeMapping(mapping);
+  assert.equal(player.setAdTimeMapping(mapping), true);
   const record = module.adTimeMapping;
   assert.equal(record.size, 28);
   assert.equal(record.release, 0);
@@ -1908,7 +1913,10 @@ test("an ad time mapping answers the engine through the Wasm function table", ()
   assert.throws(() => player.setAdTimeMapping(null), { status: 5 });
   assert.equal(replaced.hasMapping(replaced.userData), 0);
   delete module.adTimeMappingStatus;
-  player.setAdTimeMapping(null);
+  module.refuseAdTimeMapping = true;
+  assert.equal(player.setAdTimeMapping(mapping), false);
+  assert.equal(replaced.hasMapping(replaced.userData), 0);
+  assert.equal(player.setAdTimeMapping(null), true);
   assert.equal(module.adTimeMapping, null);
   assert.equal(record.hasMapping(record.userData), 0);
   module._free(adBreak);

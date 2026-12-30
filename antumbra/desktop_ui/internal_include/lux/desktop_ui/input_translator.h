@@ -37,6 +37,9 @@ class InputTranslator {
     return interaction_;
   }
   [[nodiscard]] bool UsingTouch() const { return using_touch_; }
+  [[nodiscard]] bool TouchKeepsTrackAwake() const {
+    return using_touch_ && !touch_seek_ended_;
+  }
   [[nodiscard]] bool Dragging() const { return drag_ != Drag::kNone; }
   [[nodiscard]] bool Scrolling() const {
     return scroll_.has_value() && scroll_->scrubbing;
@@ -102,6 +105,7 @@ class InputTranslator {
   std::optional<Scroll> scroll_;
   std::optional<Uint64> volume_scroll_ns_;
   bool using_touch_ = false;
+  bool touch_seek_ended_ = false;
   bool menu_dismiss_ = false;
   Drag drag_ = Drag::kNone;
   bool pointer_in_band_ = false;

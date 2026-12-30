@@ -56,7 +56,7 @@ class LuxPlayerMediaTest {
                     }
             }
 
-        player.setAdTimeMapping(mapping)
+        assertTrue(player.setAdTimeMapping(mapping))
         val adapter = requireNotNull(media.mapping)
 
         assertTrue(adapter.hasMapping())
@@ -67,7 +67,9 @@ class LuxPlayerMediaTest {
         assertEquals("pré-roll", adapter.previousBreak(40.0, times)!!.text())
         assertArrayEquals(doubleArrayOf(1.0, 31.0, 2.0, 3.0), times, 0.0)
 
-        player.setAdTimeMapping(null)
+        media.refuseMapping = true
+        assertFalse(player.setAdTimeMapping(mapping))
+        assertTrue(player.setAdTimeMapping(null))
 
         assertNull(media.mapping)
         assertEquals(listOf("mapping set", "mapping cleared"), media.calls.filter { it.startsWith("mapping") })
