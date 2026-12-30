@@ -333,12 +333,13 @@ class CompiledFeed final : public ThemeFeed {
       std::string& body = bodies_.at(stored + 1);
       body = Assemble(variant.at(stored));
     }
-    selected_ = index;
     const std::optional<size_t> srgb =
         CompiledVariantIndex(theme_, chosen_, Palette::kSrgb, contexts);
-    UpdateSrgbSection(ThemeSection::kTokens, srgb, ReadColours, colours_);
-    UpdateSrgbSection(ThemeSection::kSurfaces, srgb, ReadAmbientFilters,
+    UpdateSrgbSection(ThemeSection::kTokens, *index, srgb, ReadColours,
+                      colours_);
+    UpdateSrgbSection(ThemeSection::kSurfaces, *index, srgb, ReadAmbientFilters,
                       filters_);
+    selected_ = index;
     selected_srgb_ = srgb;
     return true;
   }
@@ -372,19 +373,20 @@ class CompiledFeed final : public ThemeFeed {
 
  private:
   template <typename Read, typename Result>
-  void UpdateSrgbSection(ThemeSection section, std::optional<size_t> srgb,
-                         Read read, Result& result) {
+  void UpdateSrgbSection(ThemeSection section, size_t selected_variant,
+                         std::optional<size_t> srgb, Read read,
+                         Result& result) {
     if (!srgb) {
       result = {};
       return;
     }
-    const size_t offset = static_cast<size_t>(section);
+    const auto offset = static_cast<size_t>(section);
     const auto id = theme_.variants.at(*srgb).at(offset - 1);
     if (selected_srgb_ &&
         theme_.variants.at(*selected_srgb_).at(offset - 1) == id) {
       return;
     }
-    if (theme_.variants.at(*selected_).at(offset - 1) == id) {
+    if (theme_.variants.at(selected_variant).at(offset - 1) == id) {
       result = read(bodies_.at(offset));
     } else {
       result = read(Assemble(id));

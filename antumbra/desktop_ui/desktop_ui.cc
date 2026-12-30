@@ -9,6 +9,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -104,6 +105,18 @@ absl::StatusOr<std::shared_ptr<const ThemeSources>> SourcesOf(
   sources->reduced_motion = reduced_motion;
   sources->palette = palette;
   return std::shared_ptr<const ThemeSources>(std::move(sources));
+}
+
+absl::Status InstallThemeIcons(UiOverlayBuilder& overlay, std::string_view body,
+                               const ThemeSources* sources) {
+  if (sources != nullptr) {
+    return overlay.SetIcons(sources->icons);
+  }
+  const auto drawings = umbra::theme::DecodeIconsSection(body);
+  if (!drawings.ok()) {
+    return drawings.status();
+  }
+  return overlay.SetIcons(*drawings);
 }
 
 }
@@ -211,16 +224,8 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
     return sources.status();
   }
   if (icons != icons_body_) {
-    umbra::theme::IconMap decoded;
-    if (!*sources) {
-      auto drawings = umbra::theme::DecodeIconsSection(icons);
-      if (!drawings.ok()) {
-        return drawings.status();
-      }
-      decoded = *std::move(drawings);
-    }
     if (absl::Status drawn =
-            overlay_->SetIcons(*sources ? (*sources)->icons : decoded);
+            InstallThemeIcons(*overlay_, icons, sources->get());
         !drawn.ok()) {
       return drawn;
     }
