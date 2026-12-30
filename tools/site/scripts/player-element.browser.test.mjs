@@ -1549,6 +1549,164 @@ test("announcements are spoken once, politely or assertively", async () => {
   });
 });
 
+async function setPlayerWidth(page, width, tier) {
+  await fixture(page, ({ element }, value) => { element.style.width = `${value}px`; }, width);
+  await page.waitForFunction((name) => {
+    const root = globalThis.fixture.element.shadowRoot.querySelector("[part=root]");
+    const widths = ["compact", "small", "narrow", "minimal"];
+    return widths.findLast((width) => root.hasAttribute(`data-width-${width}`)) === name;
+  }, tier);
+}
+
+test("player width removes controls at each strict threshold and keeps a thin progress line", async () => {
+  await withPlayer({}, { settings: defaults, state: playing, sections: { position: 20_000_000 }, init: streamVideo }, async (page) => {
+    const player = page.locator("lux-player");
+    const bar = player.locator("[part=controls]");
+    const pip = player.locator("[part~=pip-button]");
+    const volume = player.getByRole("slider", { name: "Volume" });
+    const play = player.getByRole("button", { name: "Play" });
+    const full = player.getByRole("button", { name: "Full screen" });
+    for (const [width, tier] of [[620, undefined], [619, "compact"], [480, "compact"], [479, "small"],
+      [340, "small"], [339, "narrow"], [240, "narrow"], [239, "minimal"], [200, "minimal"], [620, undefined]]) {
+      await setPlayerWidth(page, width, tier);
+      assert.equal(await pip.isVisible(), width >= 620);
+      assert.equal(await volume.isVisible(), width >= 340);
+      assert.equal(await player.getByRole("button", { name: "Settings" }).isVisible(), width >= 240);
+      assert.equal(await player.getByRole("slider", { name: "Seek" }).isVisible(), width >= 240);
+      assert.equal(await full.isVisible(), true);
+      assert.equal(await play.isVisible(), true);
+      const time = player.locator("[part=time]");
+      assert.equal(await time.isVisible(), width >= 340);
+      assert.equal(await time.textContent(), width >= 480 ? "0:20 / 1:40" : "0:20");
+      const { height } = await player.locator("[part=seekbar-track]").boundingBox();
+      if (width < 240) {
+        assert.equal(height, 3);
+        assert.equal(await bar.getByRole("button", { name: "Play" }).count(), 0);
+      }
+    }
+    await setPlayerWidth(page, 619, "compact");
+    await update(page, { focus: { target: "settings", edges: [
+      { id: "settings", up: null, down: null, left: null, right: "pip" },
+      { id: "pip", up: null, down: null, left: "settings", right: "fullscreen" },
+    ] } });
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.activeElement?.getAttribute("data-control")), "fullscreen");
+  });
+});
+
+test("settings retain focus through compact resizing and can activate moved controls", async () => {
+  await withPlayer({}, { settings: defaults, state: playing, init: streamVideo }, async (page) => {
+    const root = {
+      id: "", label_key: "", kind: "choice", selected: false, children: [
+        { id: "speed", label_key: "menu.speed", kind: "submenu", selected: false, children: [] },
+      ],
+    };
+    await update(page, { menu: { open: true, path: [], highlighted: 0, root } });
+    const active = () => fixture(page, ({ element }) => element.shadowRoot.activeElement?.textContent);
+    assert.equal(await active(), "Speed");
+    await setPlayerWidth(page, 480, "compact");
+    const menu = page.locator("lux-player [part=menu]");
+    const outer = await page.locator("lux-player [part=root]").boundingBox();
+    const floating = await menu.boundingBox();
+    assert.ok(floating.y >= outer.y && floating.y + floating.height <= outer.y + outer.height);
+    assert.equal(floating.width, 286);
+    assert.equal(outer.x + outer.width - floating.x - floating.width, 16);
+    assert.equal(outer.y + outer.height - floating.y - floating.height, 10);
+    const close = page.getByRole("button", { name: "Close" });
+    const floatingClose = await close.boundingBox();
+    assert.equal(floating.x + floating.width - floatingClose.x - floatingClose.width, 14);
+    assert.equal(floatingClose.y - floating.y, 14);
+    assert.ok(floatingClose.width >= 44 && floatingClose.height >= 44);
+    assert.equal(await active(), "Speed");
+    await page.keyboard.press("Tab");
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.activeElement?.getAttribute("aria-label")), "Close");
+    await page.keyboard.press("Tab");
+    assert.equal(await active(), "Speed");
+    await setPlayerWidth(page, 479, "small");
+    const box = await menu.boundingBox();
+    const playerBox = await page.locator("lux-player [part=root]").boundingBox();
+    assert.deepEqual(box, playerBox);
+    assert.equal(await active(), "Speed");
+    await page.keyboard.press("Tab");
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.activeElement?.getAttribute("aria-label")), "Close");
+    await page.keyboard.press("Tab");
+    assert.equal(await active(), "Speed");
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await active(), "Picture in picture");
+    await clearCalls(page);
+    await page.keyboard.press("Enter");
+    assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 10 }]]);
+    await setPlayerWidth(page, 339, "narrow");
+    assert.equal(await active(), "Picture in picture");
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await active(), "Mute");
+    await setPlayerWidth(page, 239, "minimal");
+    assert.equal(await active(), "Mute");
+    assert.equal(await close.isVisible(), true);
+    const mute = await page.getByRole("menuitemcheckbox", { name: "Mute" }).boundingBox();
+    const minimal = await menu.boundingBox();
+    assert.ok(mute.y >= minimal.y && mute.y + mute.height <= minimal.y + minimal.height, JSON.stringify({ mute, minimal }));
+    await clearCalls(page);
+    await page.keyboard.press("Space");
+    assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 3 }]]);
+    await clearCalls(page);
+    await close.click();
+    assert.deepEqual(await intents(page), [["OPEN_MENU", {}]]);
+    await setPlayerWidth(page, 620);
+    assert.equal(await active(), "Speed");
+    assert.equal(await page.getByRole("menuitemcheckbox").count(), 0);
+  });
+});
+
+test("the controls match their compact layout goldens on either side of each width", { skip: browserName !== "chromium" }, async () => {
+  const context = { reducedMotion: "reduce", colorScheme: "dark", deviceScaleFactor: 1 };
+  const sections = { position: 20_000_000, buffered: [[0, 50_000_000]], volume: 0.4 };
+  await withPlayer(context, { settings: defaults, state: playing, sections, init: streamVideo }, async (page) => {
+    for (const [width, tier] of [[620, undefined], [619, "compact"], [480, "compact"], [479, "small"],
+      [340, "small"], [339, "narrow"], [240, "narrow"], [239, "minimal"]]) {
+      await setPlayerWidth(page, width, tier);
+      await fixture(page, ({ element }, value) => { element.style.height = `${value * 9 / 16}px`; }, width);
+      const file = resolve(repositoryRoot, `test/web/ui_width/${width}.png`);
+      await compareControlScreenshot(page, file, process.env.LUX_UPDATE_WIDTH_GOLDENS === "1");
+    }
+  });
+});
+
+test("compact seek feedback scales on both sides and clears the statistics overlay", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    await fixture(page, async (state) => {
+      const { ThemeStage } = await import("/web/theme_stage.mjs");
+      const root = state.element.shadowRoot.querySelector("[part=root]");
+      state.seekStage = new ThemeStage({
+        document, root, icon: () => ({
+          view_box: [0, 0, 24, 24],
+          nodes: [{ element: "svg", parent: null }, { element: "circle", parent: 0, attributes: { cx: "12", cy: "12", r: "8" } }],
+        }),
+      });
+    });
+    const feedback = page.locator("lux-player .seek-feedback");
+    for (const [width, tier, size, centre, depth] of [[619, "compact", 62, 0.20, 0.50], [479, "small", 56, 0.20, 0.41],
+      [339, "narrow", 40, 0.20, 0.41], [239, "minimal", 40, 0.17, 0.46]]) {
+      await setPlayerWidth(page, width, tier);
+      const player = await page.locator("lux-player [part=root]").boundingBox();
+      for (const mirrored of [true, false]) {
+        await fixture(page, ({ seekStage }, back) => {
+          seekStage.release("seek");
+          seekStage.targets("seek", { mirrored: back }, "icon");
+        }, mirrored);
+        const box = await feedback.boundingBox();
+        assert.equal(box.width, size);
+        assert.equal(box.height, size);
+        assert.ok(Math.abs(box.x + size / 2 - player.x - width * (mirrored ? centre : 1 - centre)) < 1);
+        assert.ok(Math.abs(box.y + size / 2 - player.y - player.height * depth) < 1);
+      }
+    }
+    await setPlayerWidth(page, 479, "small");
+    await page.getByRole("button", { name: "Statistics" }).click();
+    assert.equal(await feedback.isHidden(), true);
+  });
+});
+
 test("the settings menu renders the menu section with nested levels and sends picks", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     const root = {
@@ -2360,9 +2518,9 @@ test("the player locale follows the lang attribute and mirrors right-to-left lan
   });
 });
 
-async function compareControlScreenshot(page, file) {
+async function compareControlScreenshot(page, file, updateGolden = process.env.LUX_UPDATE_RTL_GOLDENS === "1") {
   const actual = await page.locator("lux-player").screenshot({ animations: "disabled" });
-  if (process.env.LUX_UPDATE_RTL_GOLDENS === "1") {
+  if (updateGolden) {
     await writeFile(file, actual);
     return;
   }
@@ -3505,7 +3663,7 @@ test("the mobile layout keeps its controls inside the preferred shape", async ()
       return { exposed: Math.round(element.shadowRoot.querySelector(".controls").getBoundingClientRect().top - host.top), heights,
         spills: document.elementFromPoint(host.left + 5, host.bottom + 5) === element };
     })());
-    assert.deepEqual(short, { exposed: 44, heights: [100, 100], spills: false });
+    assert.deepEqual(short, { exposed: 48, heights: [100, 100], spills: false });
   });
 });
 
@@ -3513,7 +3671,7 @@ test("a short player at the narrowest ratio is never lower than four targets", a
   await withPlayer(still, { settings: defaults, state: playing, sections: { size: latched(32, 9) } }, async (page) => {
     await settled(page, "32 / 9");
     await page.waitForFunction(() => Math.round(globalThis.fixture.element.getBoundingClientRect().height) === 180);
-    await fixture(page, ({ element }) => (element.style.width = '320px', 0));
+    await setPlayerWidth(page, 320, "narrow");
     assert.deepEqual(await hostBox(page), [320, 176]);
   });
 });

@@ -33,6 +33,7 @@
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/font_face.h"
 #include "lux/desktop_ui/generated/icon_ids.h"
+#include "lux/desktop_ui/generated/player_widths.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/structure.h"
@@ -2007,7 +2008,11 @@ class Painter {
                   : input.caption_fonts->Attachments()) {}
 
   DrawList Run() {
+    const bool menu_covers_chrome = layout_->MenuCoversChrome();
+    const bool minimal =
+        layout_->viewport_controls == umbra::ui::ViewportControls::kMinimal;
     const bool captions =
+        !menu_covers_chrome && !minimal &&
         input_.caption_preferences.enabled.value_or(true) &&
         ((input_.captions != nullptr && !input_.captions->empty()) ||
          (input_.caption_bitmaps != nullptr &&
@@ -2020,7 +2025,9 @@ class Painter {
     if (layout_->spinner.has_value()) {
       PaintSpinner(*layout_->spinner);
     }
-    PaintSeekFeedback();
+    if (!menu_covers_chrome) {
+      PaintSeekFeedback();
+    }
     if (input_.chrome_alpha > 0) {
       const bool hold_to_band = view_model_->modes.ad_active &&
                                 input_.animator != nullptr &&
@@ -2029,7 +2036,9 @@ class Painter {
         list_.PushClip(layout_->band);
         clip_ = clip_.Intersected(layout_->band);
       }
-      PaintChrome();
+      if (!menu_covers_chrome) {
+        PaintChrome();
+      }
       if (hold_to_band) {
         list_.PopClip();
         clip_ = {0, 0, input_.viewport.width, input_.viewport.height};
@@ -2039,7 +2048,7 @@ class Painter {
         PaintMenu(list_, *layout_->menu, style_, input_.interaction,
                   input_.chrome_alpha);
       }
-    } else {
+    } else if (!menu_covers_chrome) {
       PaintRestingTrack();
     }
     if (input_.caption_motions != nullptr) {
@@ -2218,8 +2227,15 @@ class Painter {
     const float alpha = input_.chrome_alpha;
     const bool disabled = !view.enabled;
     const ButtonColours& colours = ColoursFor(control.id, disabled);
-    Occupy(control.hit, colours.background.alpha * alpha);
-    list_.FillRoundedRect(control.hit, style_.button_radius,
+    Rect face = control.hit;
+    if (layout_->viewport_controls == umbra::ui::ViewportControls::kMinimal &&
+        control.id == ControlId::kPlayPause) {
+      face = Rect{face.Centre().x - (kMinimalPlaySize / 2.0F),
+                  face.Centre().y - (kMinimalPlaySize / 2.0F), kMinimalPlaySize,
+                  kMinimalPlaySize};
+    }
+    Occupy(face, colours.background.alpha * alpha);
+    list_.FillRoundedRect(face, style_.button_radius,
                           Scaled(colours.background, alpha));
     const float icon_alpha = disabled ? alpha * style_.disabled_opacity : alpha;
     const std::optional<IconMotion> motion = ControlMotion(control);
@@ -2236,7 +2252,7 @@ class Painter {
                 Scaled(colours.foreground, icon_alpha), icon_alpha, motion);
     }
     if (Focused(control.id)) {
-      PaintRing(control.hit, style_.button_radius);
+      PaintRing(face, style_.button_radius);
     }
   }
 
@@ -2248,32 +2264,42 @@ class Painter {
   }
 
   void PaintRestingTrack() {
-    const ControlLayout* control = layout_->Find(ControlId::kSeekBar);
+    const bool minimal = layout_->minimal_track.has_value();
+    ControlLayout display_only;
+    if (minimal) {
+      display_only.id = ControlId::kSeekBar;
+      display_only.track = *layout_->minimal_track;
+      display_only.rtl = view_model_->modes.control_bar_rtl;
+    }
+    const ControlLayout* control =
+        minimal ? &display_only : layout_->Find(ControlId::kSeekBar);
     const ControlView* view = umbra::ui::FindControl(
         view_model_->controls.controls, ControlId::kSeekBar);
     if (control != nullptr && view != nullptr && TrackAlpha() > 0) {
-      PaintSeek(*control, *view);
+      PaintSeek(*control, *view, minimal);
     }
   }
 
-  void PaintSeek(const ControlLayout& control, const ControlView& view) {
+  void PaintSeek(const ControlLayout& control, const ControlView& view,
+                 bool minimal = false) {
     const umbra::ui::ProgressSection& progress = view_model_->progress;
     const bool touch_chrome =
         input_.touch_input && view_model_->modes.chrome_visible;
     const bool resting = progress.visible && !progress.awake && !touch_chrome;
-    if (resting && progress.rest == umbra::ui::ProgressRest::kHidden) {
+    if (!minimal && resting &&
+        progress.rest == umbra::ui::ProgressRest::kHidden) {
       return;
     }
     const float alpha = TrackAlpha();
     const umbra::ui::SeekBarSection& seek_bar = view_model_->seek_bar;
     const Window window = WindowOf(seek_bar);
     const Rect& track = control.track;
-    const float radius = track.height / 2;
+    const float radius = minimal ? 0.0F : track.height / 2;
     const double fraction = seek_bar.scrub.has_value()
                                 ? seek_bar.scrub->fraction
                                 : FractionOf(window, Position());
     const float played_width = track.width * static_cast<float>(fraction);
-    Moved(TrackPose(), track, [&] {
+    Moved(minimal ? Pose{} : TrackPose(), track, [&] {
       Occupy(track, alpha);
       list_.FillRoundedRect(track, radius, Scaled(style_.track, alpha));
       const bool buffered =
@@ -2298,8 +2324,13 @@ class Painter {
                  played_width, track.height},
             radius, Scaled(style_.played, alpha));
       }
-      PaintAdMarkers(seek_bar, window, control, alpha);
+      if (!minimal) {
+        PaintAdMarkers(seek_bar, window, control, alpha);
+      }
     });
+    if (minimal) {
+      return;
+    }
     const bool knob_shown =
         progress.knob == umbra::ui::ProgressKnob::kAlways ||
         (progress.knob == umbra::ui::ProgressKnob::kAwake && !resting);
@@ -2403,9 +2434,9 @@ class Painter {
     const umbra::ui::SeekBarSection& seek_bar = view_model_->seek_bar;
     const Micros shown =
         seek_bar.scrub.has_value() ? seek_bar.scrub->position_us : Position();
-    const std::string text =
-        TimeText(seek_bar, view_model_->progress.time_mode, side,
-                 layout_->combined_time, shown, *input_.catalogue, false);
+    const std::string text = TimeText(
+        seek_bar, view_model_->progress.time_mode, side, layout_->combined_time,
+        shown, *input_.catalogue, false, layout_->elapsed_time_only);
     const ShapedText shaped = input_.shaper->ShapeClock(text);
     PaintText(shaped,
               Point{box.FromStart(0, shaped.advance * layout_->time_font_size,
@@ -2528,6 +2559,9 @@ class Painter {
     for (const SurfaceArea& surface : layout_->surfaces) {
       InRegion(surface.region, [&] { PaintSurface(surface); });
     }
+    if (layout_->minimal_track) {
+      PaintRestingTrack();
+    }
     std::size_t item = 0;
     for (const ControlLayout& control : layout_->controls) {
       const ControlView* view =
@@ -2575,11 +2609,33 @@ class Painter {
     if (!feedback.has_value()) {
       return;
     }
-    const float side = style_.target;
-    const float middle = input_.viewport.width / 2;
-    const float offset = feedback->backwards ? -middle / 2 : middle / 2;
-    const Rect box{middle + offset - (side / 2),
-                   (input_.viewport.height / 2) - (side / 2), side, side};
+    const auto [width, height] = layout_->viewport;
+    float side = style_.target;
+    float centre_y = height / 2;
+    float from_edge = width / (2 * 2);
+    if (width < kCompactPlayerWidth) {
+      side = kCompactSeekFeedbackSize;
+      from_edge = width * (width < kMinimalPlayerWidth
+                               ? kMinimalSeekFeedbackSideCentreRatio
+                               : kSeekFeedbackSideCentreRatio);
+      if (width < kSmallPlayerWidth) {
+        side = width < kNarrowPlayerWidth ? kNarrowSeekFeedbackSize
+                                          : kSmallSeekFeedbackSize;
+        centre_y = height * (width < kMinimalPlayerWidth
+                                 ? kMinimalPlayCentreRatio
+                                 : kSmallSeekFeedbackCentreRatio);
+      }
+      if (!layout_->band.Empty()) {
+        side = std::min(side, layout_->band.y);
+        centre_y = std::min(centre_y, layout_->band.y - (side / 2));
+      }
+    }
+    if (side <= 0) {
+      return;
+    }
+    const float centre_x = feedback->backwards ? from_edge : width - from_edge;
+    const Rect box{centre_x - (side / 2), centre_y - (side / 2), side, side};
+    Occupy(box);
     PaintIcon(box, feedback->icon, style_.text_primary, 1, feedback->motion);
   }
 

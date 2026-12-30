@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "absl/strings/str_cat.h"
+#include "lux/desktop_ui/generated/player_widths.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/icons.h"
 #include "lux/desktop_ui/strings.h"
@@ -29,6 +30,7 @@ using umbra::ui::ControlId;
 using umbra::ui::ControlKind;
 using umbra::ui::ControlView;
 using umbra::ui::Slot;
+using umbra::ui::ViewportControls;
 
 constexpr float kVolumeSliderTargets = 3;
 constexpr float kProgressTargets = 3;
@@ -399,13 +401,24 @@ class Packer {
 
   Layout Run() {
     layout_.viewport = input_->viewport;
+    const float width = ContentWidth();
+    layout_.viewport_controls = ViewportControlsFor(width);
+    if (layout_.viewport_controls == ViewportControls::kMinimal) {
+      PlaceMinimal();
+      PlaceContentElements(layout_, *input_, *style_, layout_.band.height);
+      layout_.menu = PlaceMenu(*input_, layout_);
+      return std::move(layout_);
+    }
+    layout_.elapsed_time_only = width < kSmallPlayerWidth;
     const std::vector<umbra::ui::LayoutRegionView> regions =
         view_model_->layout.active ? view_model_->layout.regions
                                    : TwoRows(view_model_->controls.controls);
-    has_clock_ = std::ranges::any_of(
-        view_model_->controls.controls, [](const ControlView& control) {
-          return control.visible && control.id == ControlId::kSeekBar;
-        });
+    has_clock_ =
+        width >= kNarrowPlayerWidth &&
+        std::ranges::any_of(
+            view_model_->controls.controls, [](const ControlView& control) {
+              return control.visible && control.id == ControlId::kSeekBar;
+            });
     layout_.combined_time =
         !HasItem(regions, umbra::theme::LayoutItemKind::kTimePrimary) ||
         !HasItem(regions, umbra::theme::LayoutItemKind::kTimeSecondary);
@@ -427,6 +440,44 @@ class Packer {
   }
 
  private:
+  [[nodiscard]] float ContentWidth() const {
+    return view_model_->modes.ad_active
+               ? static_cast<float>(kCompactPlayerWidth)
+               : input_->viewport.width;
+  }
+
+  void PlaceMinimal() {
+    const auto [width, height] = input_->viewport;
+    if (const ControlView* play = Visible(ControlId::kPlayPause)) {
+      const float target =
+          std::max(style_->target, static_cast<float>(kMinimalPlaySize));
+      const Rect hit{(width - target) / 2,
+                     (height * kMinimalPlayCentreRatio) - (target / 2), target,
+                     target};
+      ControlLayout placed = PlaceControl(*play, hit, *style_, rtl_);
+      placed.icon = Rect{hit.Centre().x - (kMinimalPlayIconSize / 2),
+                         hit.Centre().y - (kMinimalPlayIconSize / 2),
+                         kMinimalPlayIconSize, kMinimalPlayIconSize};
+      placed.region = "centre";
+      layout_.controls.push_back(std::move(placed));
+    }
+    if (const ControlView* fullscreen = Visible(ControlId::kFullscreen)) {
+      const float target = style_->target;
+      const Rect hit{
+          rtl_ ? kMinimalBarInset : width - kMinimalBarInset - target,
+          height - kMinimalBarBottom - target, target, target};
+      ControlLayout placed = PlaceControl(*fullscreen, hit, *style_, rtl_);
+      placed.region = "bottom";
+      layout_.controls.push_back(std::move(placed));
+      layout_.band = Rect{0, hit.y, width, height - hit.y};
+    }
+    if (view_model_->progress.visible ||
+        Visible(ControlId::kSeekBar) != nullptr) {
+      layout_.minimal_track =
+          Rect{0, height - kMinimalTrackHeight, width, kMinimalTrackHeight};
+    }
+  }
+
   static bool HasItem(const std::vector<umbra::ui::LayoutRegionView>& regions,
                       umbra::theme::LayoutItemKind kind) {
     return std::ranges::any_of(regions, [kind](const auto& region) {
@@ -444,6 +495,9 @@ class Packer {
   }
 
   [[nodiscard]] const ControlView* Placed(ControlId id) const {
+    if (!umbra::ui::AllowsViewportControl(layout_.viewport_controls, id)) {
+      return nullptr;
+    }
     if (id == ControlId::kSeekBar && view_model_->progress.visible) {
       return umbra::ui::FindControl(view_model_->controls.controls, id);
     }
@@ -453,7 +507,8 @@ class Packer {
   [[nodiscard]] float ClockWidth(TimeSide side) const {
     const std::string text =
         TimeText(view_model_->seek_bar, view_model_->progress.time_mode, side,
-                 layout_.combined_time, 0, *input_->catalogue, true);
+                 layout_.combined_time, 0, *input_->catalogue, true,
+                 layout_.elapsed_time_only);
     return text.empty()
                ? 0.0F
                : input_->shaper->ShapeClock(text).advance * style_->font_body;
@@ -744,7 +799,10 @@ class Packer {
 
   void WrapRow(RowPlan row, float budget, std::vector<RowPlan>& lines) const {
     const bool alone = row.start.empty() && row.end.empty();
-    if (alone || Shrink(row, budget)) {
+    const bool separate_live_seek =
+        view_model_->seek_bar.live && ContentWidth() < kCompactPlayerWidth;
+    if (alone || (!(separate_live_seek && row.flex.has_value()) &&
+                  Shrink(row, budget))) {
       lines.push_back(std::move(row));
       return;
     }
@@ -868,12 +926,19 @@ const ControlLayout* Layout::Find(ControlId id) const {
 }
 
 std::optional<ControlId> Layout::HitTest(Point point) const {
+  if (MenuCoversChrome()) {
+    return std::nullopt;
+  }
   for (const ControlLayout& control : controls) {
     if (control.hit.Contains(point)) {
       return control.id;
     }
   }
   return std::nullopt;
+}
+
+bool Layout::MenuCoversChrome() const {
+  return menu.has_value() && viewport_controls != ViewportControls::kWide;
 }
 
 bool Layout::IntersectsProviderReserved(const Rect& view) const {
@@ -917,7 +982,7 @@ bool Layout::InBand(Point point) const {
 std::string TimeText(const umbra::ui::SeekBarSection& seek_bar,
                      umbra::ui::TimeMode mode, TimeSide side, bool combined,
                      std::int64_t position_us, const StringCatalogue& catalogue,
-                     bool reserve) {
+                     bool reserve, bool elapsed_only) {
   const bool primary = side == TimeSide::kPrimary;
   if (seek_bar.live) {
     return primary ? LiveClockText(seek_bar, position_us, catalogue, reserve)
@@ -928,6 +993,16 @@ std::string TimeText(const umbra::ui::SeekBarSection& seek_bar,
   const std::int64_t duration =
       seek_bar.duration_known ? seek_bar.duration_us : 0;
   const std::string elapsed = FormatClock(position_us, with_hours);
+  if (elapsed_only) {
+    if (!primary) {
+      return {};
+    }
+    std::string text = reserve ? FormatClock(duration, with_hours) : elapsed;
+    if (reserve) {
+      ReserveDigits(text);
+    }
+    return text;
+  }
   const std::string total = FormatClock(duration, with_hours);
   const std::string remaining = absl::StrCat(
       "-", FormatClock(std::max<std::int64_t>(duration - position_us, 0),
@@ -962,5 +1037,16 @@ std::string TimeText(const umbra::ui::SeekBarSection& seek_bar,
 }
 
 Layout ComputeLayout(const LayoutInput& input) { return Packer(input).Run(); }
+
+ViewportControls ViewportControlsFor(float width) {
+  if (width < kMinimalPlayerWidth) {
+    return ViewportControls::kMinimal;
+  }
+  if (width < kNarrowPlayerWidth) {
+    return ViewportControls::kNarrow;
+  }
+  return width < kCompactPlayerWidth ? ViewportControls::kCompact
+                                     : ViewportControls::kWide;
+}
 
 }

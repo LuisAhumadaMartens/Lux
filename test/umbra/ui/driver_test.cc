@@ -753,6 +753,52 @@ TEST_F(UiDriverTest, TheMenuListsAudioAndQualityFromThePlayer) {
   EXPECT_TRUE(snapshot->menu.root->children[1].children[0].selected);
 }
 
+TEST_F(UiDriverTest, CompactSettingsCanRequestPictureInPicture) {
+  Create();
+  Load();
+  UiConfig compact = driver_->Config();
+  compact.viewport_controls = ViewportControls::kCompact;
+  driver_->SetConfig(std::move(compact));
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), 1U);
+  driver_->NotifyPresentationAvailable(PresentationMode::kPictureInPicture,
+                                       true);
+  const auto snapshot = driver_->TakeSnapshot();
+  ASSERT_EQ(snapshot->menu.root->children.size(), 2U);
+  EXPECT_EQ(snapshot->menu.root->children[1].label_key, "control.pip");
+  driver_->Dispatch(Intent{OpenMenu{}});
+  driver_->Dispatch(Intent{MenuPick{.index = 1}});
+  const std::vector<Effect> effects = DrainHostEffects();
+  ASSERT_EQ(effects.size(), 1U);
+  EXPECT_EQ(std::get<RequestPresentation>(effects.front()).mode,
+            PresentationMode::kPictureInPicture);
+  EXPECT_FALSE(driver_->TakeSnapshot()->menu.open);
+}
+
+TEST_F(UiDriverTest, NarrowSettingsCanMuteAndKeepFocusWhenWidened) {
+  Create();
+  Load();
+  UiConfig narrow = driver_->Config();
+  narrow.viewport_controls = ViewportControls::kNarrow;
+  driver_->SetConfig(std::move(narrow));
+  driver_->Dispatch(Intent{OpenMenu{}});
+  driver_->Dispatch(Intent{MenuPick{.index = 1}});
+  ASSERT_FALSE(player_.calls.empty());
+  EXPECT_EQ(player_.calls.back(), "muted:true");
+  player_.sample.muted = true;
+  player_.Emit(PlayerSignal::kVolumeChange);
+  const auto muted = driver_->TakeSnapshot();
+  ASSERT_EQ(muted->menu.root->children.size(), 2U);
+  EXPECT_TRUE(muted->menu.root->children[1].selected);
+  EXPECT_TRUE(muted->menu.open);
+  EXPECT_EQ(muted->menu.highlighted, 1U);
+  UiConfig wide = driver_->Config();
+  wide.viewport_controls = ViewportControls::kWide;
+  driver_->SetConfig(std::move(wide));
+  const auto resized = driver_->TakeSnapshot();
+  EXPECT_TRUE(resized->menu.open);
+  EXPECT_EQ(resized->menu.highlighted, 0U);
+}
+
 TEST_F(UiDriverTest, TrackSignalsRebuildTheMenu) {
   Create();
   Load();

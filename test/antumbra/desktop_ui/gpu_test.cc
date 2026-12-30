@@ -556,6 +556,65 @@ TEST_P(DesktopUiGoldenTest, SettingsSubmenuScrollsToTheHighlightedRow) {
   RunGolden("menu_quality", testing::MenuQuality);
 }
 
+void ResponsivePlayback(testing::DriverHarness& harness) {
+  constexpr std::int64_t kDuration = 54'800'000;
+  testing::Paused(harness);
+  harness.Send(
+      umbra::ui::DurationChanged{.duration_us = kDuration, .live = false});
+  harness.Send(umbra::ui::SeekableChanged{.start_us = 0, .end_us = kDuration});
+  harness.Send(umbra::ui::BufferedChanged{.ranges = {}});
+  harness.Send(umbra::ui::TimeUpdate{.position_us = 20'276'000,
+                                     .anchor_us = harness.NowMicros()});
+  harness.Player().tracks = {
+      .audio =
+          {{.id = "music", .label = "Music", .language = "", .selected = true},
+           {.id = "audio",
+            .label = "Dialogue",
+            .language = "en",
+            .selected = false}},
+      .quality = {{.id = "1440",
+                   .label = "1440p",
+                   .height = 1440,
+                   .bitrate_bps = 8'000'000}},
+      .text = {{.id = "en",
+                .label = "English",
+                .language = "en",
+                .kind = umbra::ui::TextOptionKind::kSubtitles,
+                .showing = false}},
+      .rate = 1};
+  harness.Player().Emit(umbra::ui::PlayerSignal::kTracksChanged);
+  harness.Send(umbra::ui::PresentationAvailabilityChanged{
+      .mode = umbra::ui::PresentationMode::kPictureInPicture,
+      .available = true});
+}
+
+TEST_P(DesktopUiGoldenTest, ResponsiveControls) {
+  for (const int width : {239, 240, 339, 340, 479, 480, 619, 620}) {
+    SCOPED_TRACE(width);
+    RigOptions options = Options();
+    options.width = width;
+    options.height = ((width * 9 + 15) / 16) + 1;
+    RunGolden("controls_width_" + std::to_string(width), ResponsivePlayback,
+              options);
+  }
+}
+
+TEST_P(DesktopUiGoldenTest, ResponsiveSettings) {
+  for (const int width : {479, 480}) {
+    SCOPED_TRACE(width);
+    RigOptions options = Options();
+    options.width = width;
+    options.height = ((width * 9 + 15) / 16) + 1;
+    RunGolden(
+        "settings_width_" + std::to_string(width),
+        [](testing::DriverHarness& harness) {
+          ResponsivePlayback(harness);
+          harness.Send(umbra::ui::OpenMenu{});
+        },
+        options);
+  }
+}
+
 TEST_P(DesktopUiGoldenTest, MirroredSettingsMenu) {
   RigOptions options;
   options.ui.locale = Locale::kPseudoMirrored;

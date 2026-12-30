@@ -318,7 +318,9 @@ std::vector<ControlView> DeriveControls(const UiState& state,
   const bool chrome_visible = ChromeVisible(state);
   for (ControlView& view : views) {
     view.visible = view.visible && chrome_visible;
-    view.focusable = view.visible && view.enabled;
+    view.focusable = view.visible && view.enabled &&
+                     (InAdBreak(state) ||
+                      AllowsViewportControl(config.viewport_controls, view.id));
   }
   return views;
 }

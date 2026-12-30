@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "lux/desktop_ui/generated/player_widths.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/strings.h"
@@ -193,6 +194,31 @@ std::pair<std::size_t, std::size_t> VisibleItems(std::size_t count,
   return {first, first + capacity};
 }
 
+MenuCloseLayout CloseButton(const Metrics& metrics, const Rect& panel,
+                            float header_height, bool full_player) {
+  const float end = full_player ? kSmallMenuCloseEnd : kCompactMenuCloseEnd;
+  const float target =
+      std::max(metrics.style->target, static_cast<float>(kSmallMenuCloseSize));
+  const float visual_x = EndX(metrics, panel, end, kSmallMenuCloseSize);
+  const float visual_y =
+      panel.y + (full_player ? kSmallMenuCloseTop : kCompactMenuCloseTop);
+  const Rect visual{visual_x, visual_y, kSmallMenuCloseSize,
+                    kSmallMenuCloseSize};
+  const float x = std::clamp(visual.Centre().x - (target / 2), panel.x,
+                             std::max(panel.x, panel.Right() - target));
+  const float y =
+      std::clamp(visual.Centre().y - (target / 2), panel.y,
+                 std::max(panel.y, panel.y + header_height - target));
+  TextBlock glyph = BlockOf(metrics, "\u00D7", kSmallMenuCloseIconSize);
+  const float line =
+      (metrics.font.ascent + metrics.font.descent) * glyph.font_size;
+  glyph.origin = Point{
+      visual.Centre().x - (WidthOf(glyph) / 2),
+      visual.Centre().y - (line / 2) + (metrics.font.ascent * glyph.font_size)};
+  return MenuCloseLayout{.hit = Rect{x, y, target, target},
+                         .glyph = std::move(glyph)};
+}
+
 }
 
 std::optional<std::size_t> MenuLayout::HitRow(Point point) const {
@@ -239,44 +265,78 @@ std::optional<MenuLayout> PlaceMenu(const LayoutInput& input,
   if (header.has_value()) {
     needed = std::max(needed, header->needed);
   }
-  const float margin = style.medium;
-  const float width = std::min(needed, input.viewport.width - (2 * margin));
-
-  const float bottom = layout.band.y - style.small;
-  const float available = bottom - margin - (2 * style.small);
-  const auto capacity = static_cast<std::size_t>(
+  const bool full_player = input.viewport.width < kSmallPlayerWidth;
+  const bool compact = input.viewport.width < kCompactPlayerWidth;
+  const float margin = full_player ? 0.0F
+                       : compact   ? static_cast<float>(kCompactMenuInset)
+                                   : style.medium;
+  const float width =
+      full_player ? input.viewport.width
+      : compact   ? static_cast<float>(kCompactMenuWidth)
+                  : std::min(needed, input.viewport.width - (2 * margin));
+  const float bottom =
+      compact ? input.viewport.height - margin : layout.band.y - style.small;
+  const int close_top = full_player ? kSmallMenuCloseTop : kCompactMenuCloseTop;
+  const float close_height =
+      static_cast<float>(close_top + kSmallMenuCloseSize);
+  const float header_height = compact  ? std::max(style.target, close_height)
+                              : header ? style.target
+                                       : 0.0F;
+  const float available = bottom - margin - (2 * style.small) - header_height;
+  const auto item_capacity = static_cast<std::size_t>(
       std::max(1.0F, std::floor(available / style.target)));
-  const std::size_t header_rows = header.has_value() ? 1 : 0;
-  const std::size_t item_capacity =
-      capacity > header_rows ? capacity - header_rows : 1;
   const auto [first, last] =
       VisibleItems(items.size(), item_capacity, view_model.menu.highlighted);
 
-  const std::size_t shown = header_rows + (last - first);
-  const float height =
-      (static_cast<float>(shown) * style.target) + (2 * style.small);
+  const float height = (static_cast<float>(last - first) * style.target) +
+                       header_height + (2 * style.small);
   const ControlLayout* settings = layout.Find(ControlId::kSettings);
-  float x = metrics.mirrored ? margin : input.viewport.width - margin - width;
-  if (settings != nullptr) {
+  const float inset =
+      compact ? static_cast<float>(kCompactMenuEndInset) : margin;
+  float x = metrics.mirrored ? inset : input.viewport.width - inset - width;
+  if (!compact && settings != nullptr) {
     x = metrics.mirrored ? settings->hit.x : settings->hit.Right() - width;
   }
   x = std::clamp(x, 0.0F, std::max(0.0F, input.viewport.width - width));
 
   MenuLayout menu;
-  menu.panel = Rect{x, std::max(0.0F, bottom - height), width, height};
+  menu.full_player = full_player;
+  menu.more_below = last < items.size();
+  menu.panel = full_player
+                   ? Rect{0, 0, width, input.viewport.height}
+                   : Rect{x, std::max(0.0F, bottom - height), width, height};
   float top = menu.panel.y + style.small;
-  const auto place = [&](Draft& draft) {
-    draft.row.hit = Rect{menu.panel.x, top, width, style.target};
+  const auto place = [&](Draft& draft, float row_width, float row_height) {
+    draft.row.hit =
+        Rect{metrics.mirrored ? width - row_width + menu.panel.x : menu.panel.x,
+             top, row_width, row_height};
     PlaceRow(metrics, draft.row);
-    top += style.target;
+    top += row_height;
     menu.rows.push_back(std::move(draft.row));
   };
+  if (compact) {
+    menu.close = CloseButton(metrics, menu.panel, header_height, full_player);
+  }
   if (header.has_value()) {
-    place(*header);
+    const float header_width =
+        menu.close.has_value()
+            ? (metrics.mirrored ? menu.panel.Right() - menu.close->hit.Right()
+                                : menu.close->hit.x - menu.panel.x)
+            : width;
+    place(*header, header_width, header_height);
+  } else if (compact) {
+    TextBlock title =
+        BlockOf(metrics, input.catalogue->Resolve("control.settings", {}),
+                style.font_body);
+    title.origin =
+        Point{StartX(metrics, menu.panel, style.medium, WidthOf(title)),
+              BaselineOf(metrics, top, header_height)};
+    menu.title = std::move(title);
+    top += header_height;
   }
   for (std::size_t index = first; index < last; ++index) {
     items[index].row.highlighted = index == view_model.menu.highlighted;
-    place(items[index]);
+    place(items[index], width, style.target);
   }
   return menu;
 }
