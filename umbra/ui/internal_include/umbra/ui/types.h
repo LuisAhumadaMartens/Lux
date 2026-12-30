@@ -31,6 +31,7 @@ inline constexpr Micros kPlayheadCatchUpLimitUs = 1'000'000;
 inline constexpr Micros kPlayheadCatchUpSpanUs = 2'000'000;
 inline constexpr Micros kLateFrameHoldUs = 2'000'000;
 inline constexpr Micros kDragFrameHoldUs = 34'000;
+inline constexpr Micros kNoticeHoldUs = 6'000'000;
 inline constexpr std::int64_t kUpNextCountdownSeconds = 8;
 inline constexpr Micros kUpNextStepUs = 1'000'000;
 inline constexpr std::size_t kMaxCustomControls = 64;
@@ -105,6 +106,7 @@ enum class TimerKind {
   kValueText,
   kLateFrame,
   kDragFrame,
+  kNotice,
   kUpNext
 };
 enum class MenuItemKind { kSubmenu, kChoice, kToggle };

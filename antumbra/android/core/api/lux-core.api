@@ -2501,8 +2501,8 @@ public final class cat/lux/core/LuxUiMenuNodeKind : java/lang/Enum {
 }
 
 public final class cat/lux/core/LuxUiModes {
-	public fun <init> (JLcat/lux/core/LuxUiPhase;ZLcat/lux/core/LuxUiError;ZLcat/lux/core/LuxUiAd;Lcat/lux/LuxUiPresentation;Lcat/lux/core/LuxUiPictureInPicture;Lcat/lux/LuxUiLayout;ZZLcat/lux/core/LuxUiVideoFit;Lcat/lux/core/LuxUiVideoFillMode;Ljava/lang/String;Lcat/lux/core/LuxUiWarning;Lcat/lux/core/LuxUiAspectRatio;)V
-	public synthetic fun <init> (JLcat/lux/core/LuxUiPhase;ZLcat/lux/core/LuxUiError;ZLcat/lux/core/LuxUiAd;Lcat/lux/LuxUiPresentation;Lcat/lux/core/LuxUiPictureInPicture;Lcat/lux/LuxUiLayout;ZZLcat/lux/core/LuxUiVideoFit;Lcat/lux/core/LuxUiVideoFillMode;Ljava/lang/String;Lcat/lux/core/LuxUiWarning;Lcat/lux/core/LuxUiAspectRatio;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (JLcat/lux/core/LuxUiPhase;ZLcat/lux/core/LuxUiError;ZLcat/lux/core/LuxUiAd;Lcat/lux/LuxUiPresentation;Lcat/lux/core/LuxUiPictureInPicture;Lcat/lux/LuxUiLayout;ZZLcat/lux/core/LuxUiVideoFit;Lcat/lux/core/LuxUiVideoFillMode;Ljava/lang/String;Lcat/lux/core/LuxUiWarning;Lcat/lux/core/LuxUiAspectRatio;Lcat/lux/core/LuxUiNotice;)V
+	public synthetic fun <init> (JLcat/lux/core/LuxUiPhase;ZLcat/lux/core/LuxUiError;ZLcat/lux/core/LuxUiAd;Lcat/lux/LuxUiPresentation;Lcat/lux/core/LuxUiPictureInPicture;Lcat/lux/LuxUiLayout;ZZLcat/lux/core/LuxUiVideoFit;Lcat/lux/core/LuxUiVideoFillMode;Ljava/lang/String;Lcat/lux/core/LuxUiWarning;Lcat/lux/core/LuxUiAspectRatio;Lcat/lux/core/LuxUiNotice;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()J
 	public final fun component10 ()Z
 	public final fun component11 ()Z
@@ -2511,6 +2511,7 @@ public final class cat/lux/core/LuxUiModes {
 	public final fun component14 ()Ljava/lang/String;
 	public final fun component15 ()Lcat/lux/core/LuxUiWarning;
 	public final fun component16 ()Lcat/lux/core/LuxUiAspectRatio;
+	public final fun component17 ()Lcat/lux/core/LuxUiNotice;
 	public final fun component2 ()Lcat/lux/core/LuxUiPhase;
 	public final fun component3 ()Z
 	public final fun component4 ()Lcat/lux/core/LuxUiError;
@@ -2519,14 +2520,15 @@ public final class cat/lux/core/LuxUiModes {
 	public final fun component7 ()Lcat/lux/LuxUiPresentation;
 	public final fun component8 ()Lcat/lux/core/LuxUiPictureInPicture;
 	public final fun component9 ()Lcat/lux/LuxUiLayout;
-	public final fun copy (JLcat/lux/core/LuxUiPhase;ZLcat/lux/core/LuxUiError;ZLcat/lux/core/LuxUiAd;Lcat/lux/LuxUiPresentation;Lcat/lux/core/LuxUiPictureInPicture;Lcat/lux/LuxUiLayout;ZZLcat/lux/core/LuxUiVideoFit;Lcat/lux/core/LuxUiVideoFillMode;Ljava/lang/String;Lcat/lux/core/LuxUiWarning;Lcat/lux/core/LuxUiAspectRatio;)Lcat/lux/core/LuxUiModes;
-	public static synthetic fun copy$default (Lcat/lux/core/LuxUiModes;JLcat/lux/core/LuxUiPhase;ZLcat/lux/core/LuxUiError;ZLcat/lux/core/LuxUiAd;Lcat/lux/LuxUiPresentation;Lcat/lux/core/LuxUiPictureInPicture;Lcat/lux/LuxUiLayout;ZZLcat/lux/core/LuxUiVideoFit;Lcat/lux/core/LuxUiVideoFillMode;Ljava/lang/String;Lcat/lux/core/LuxUiWarning;Lcat/lux/core/LuxUiAspectRatio;ILjava/lang/Object;)Lcat/lux/core/LuxUiModes;
+	public final fun copy (JLcat/lux/core/LuxUiPhase;ZLcat/lux/core/LuxUiError;ZLcat/lux/core/LuxUiAd;Lcat/lux/LuxUiPresentation;Lcat/lux/core/LuxUiPictureInPicture;Lcat/lux/LuxUiLayout;ZZLcat/lux/core/LuxUiVideoFit;Lcat/lux/core/LuxUiVideoFillMode;Ljava/lang/String;Lcat/lux/core/LuxUiWarning;Lcat/lux/core/LuxUiAspectRatio;Lcat/lux/core/LuxUiNotice;)Lcat/lux/core/LuxUiModes;
+	public static synthetic fun copy$default (Lcat/lux/core/LuxUiModes;JLcat/lux/core/LuxUiPhase;ZLcat/lux/core/LuxUiError;ZLcat/lux/core/LuxUiAd;Lcat/lux/LuxUiPresentation;Lcat/lux/core/LuxUiPictureInPicture;Lcat/lux/LuxUiLayout;ZZLcat/lux/core/LuxUiVideoFit;Lcat/lux/core/LuxUiVideoFillMode;Ljava/lang/String;Lcat/lux/core/LuxUiWarning;Lcat/lux/core/LuxUiAspectRatio;Lcat/lux/core/LuxUiNotice;ILjava/lang/Object;)Lcat/lux/core/LuxUiModes;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAd ()Lcat/lux/core/LuxUiAd;
 	public final fun getChromeVisible ()Z
 	public final fun getControlBarRightToLeft ()Z
 	public final fun getError ()Lcat/lux/core/LuxUiError;
 	public final fun getLayout ()Lcat/lux/LuxUiLayout;
+	public final fun getNotice ()Lcat/lux/core/LuxUiNotice;
 	public final fun getPhase ()Lcat/lux/core/LuxUiPhase;
 	public final fun getPictureAspectRatio ()Lcat/lux/core/LuxUiAspectRatio;
 	public final fun getPictureInPicture ()Lcat/lux/core/LuxUiPictureInPicture;
@@ -2538,6 +2540,19 @@ public final class cat/lux/core/LuxUiModes {
 	public final fun getVideoFillMode ()Lcat/lux/core/LuxUiVideoFillMode;
 	public final fun getVideoFit ()Lcat/lux/core/LuxUiVideoFit;
 	public final fun getWarning ()Lcat/lux/core/LuxUiWarning;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cat/lux/core/LuxUiNotice {
+	public fun <init> (IJ)V
+	public final fun component1 ()I
+	public final fun component2 ()J
+	public final fun copy (IJ)Lcat/lux/core/LuxUiNotice;
+	public static synthetic fun copy$default (Lcat/lux/core/LuxUiNotice;IJILjava/lang/Object;)Lcat/lux/core/LuxUiNotice;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()I
+	public final fun getSequence ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

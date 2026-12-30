@@ -120,9 +120,10 @@ export const LuxUiIntent = Object.freeze({
   POINTER_TRACK_DISTANCE: 44,
   CYCLE_TIME_MODE: 45,
   USE_INPUT: 46,
-  PLAY_NEXT: 47,
-  CANCEL_UP_NEXT: 48,
-  REPORT_UP_NEXT: 49
+  DISMISS_NOTICE: 47,
+  PLAY_NEXT: 48,
+  CANCEL_UP_NEXT: 49,
+  REPORT_UP_NEXT: 50
 });
 
 export const luxUiSectionNames = Object.freeze([

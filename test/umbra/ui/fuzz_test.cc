@@ -58,7 +58,7 @@ Direction RandomDirection(Rng& rng) {
 }
 
 Intent RandomIntent(Rng& rng) {
-  switch (rng.Below(50)) {
+  switch (rng.Below(51)) {
     case 0:
       return TogglePlay{};
     case 1:
@@ -153,10 +153,12 @@ Intent RandomIntent(Rng& rng) {
     case 45:
       return UseInput{.kind = static_cast<InputKind>(rng.Below(3))};
     case 46:
-      return PlayNext{};
+      return DismissNotice{};
     case 47:
-      return CancelUpNext{};
+      return PlayNext{};
     case 48:
+      return CancelUpNext{};
+    case 49:
       return ReportUpNext{.available = rng.Below(2) == 1};
     default:
       return PassBack{};
@@ -244,7 +246,9 @@ EngineEvent RandomEvent(Rng& rng) {
                                     : PresentationMode::kPictureInPicture,
           .available = rng.Below(3) != 0};
     case 27:
-      return PlaybackWarned{.code = base::ErrorCode::kDecoderFallback,
+      return PlaybackWarned{.code = rng.Below(2) == 0
+                                        ? base::ErrorCode::kDecoderFallback
+                                        : base::ErrorCode::kMediaCorrupt,
                             .severity = base::ErrorSeverity::kDegraded,
                             .retryable = false,
                             .sequence = rng.Below(4) + 1};
@@ -311,7 +315,7 @@ Input RandomInput(Rng& rng) {
   if (pick < 92) {
     return RandomCatalog(rng);
   }
-  return TimerFired{.kind = static_cast<TimerKind>(rng.Below(5)),
+  return TimerFired{.kind = static_cast<TimerKind>(rng.Below(6)),
                     .generation = rng.Below(40)};
 }
 

@@ -237,6 +237,29 @@ void AddError(const Layout& layout, const StringCatalogue& catalogue,
   }
 }
 
+void AddNotice(const NoticeLayout& notice, const StringCatalogue& catalogue,
+               AccessibilityTree& tree) {
+  AccessibleNode status;
+  status.id = kAccessibleNoticeId;
+  status.role = AccessibleRole::kStatus;
+  status.name = notice.message;
+  status.bounds = notice.card;
+  tree.nodes.front().children.push_back(status.id);
+  tree.nodes.push_back(std::move(status));
+  if (notice.close.Empty()) {
+    return;
+  }
+  AccessibleNode dismiss;
+  dismiss.id = kAccessibleNoticeCloseId;
+  dismiss.role = AccessibleRole::kButton;
+  dismiss.name = catalogue.Resolve("notice.dismiss", {});
+  dismiss.bounds = notice.close;
+  dismiss.focusable = true;
+  dismiss.actions = ActionBits(AccessibleAction::kPress);
+  tree.nodes.front().children.push_back(dismiss.id);
+  tree.nodes.push_back(std::move(dismiss));
+}
+
 void AddControls(const umbra::ui::ViewModel& view_model, const Layout& layout,
                  const StringCatalogue& catalogue, AccessibilityTree& tree) {
   const bool hidden = !view_model.modes.chrome_visible;
@@ -311,6 +334,10 @@ AccessibilityTree BuildAccessibilityTree(const AccessibilityInput& input) {
     tree.nodes.push_back(std::move(status));
   }
 
+  if (layout.notice.has_value()) {
+    AddNotice(*layout.notice, catalogue, tree);
+  }
+
   if (!layout.error.has_value()) {
     AddControls(view_model, layout, catalogue, tree);
   }
@@ -342,6 +369,11 @@ std::optional<umbra::ui::Intent> IntentForAction(const AccessibilityTree& tree,
   const AccessibleNode* node = Pressable(tree, id, action);
   if (node == nullptr) {
     return std::nullopt;
+  }
+  if (id == kAccessibleNoticeCloseId) {
+    return action == AccessibleAction::kPress
+               ? std::optional<umbra::ui::Intent>(umbra::ui::DismissNotice{})
+               : std::nullopt;
   }
   if (id == kAccessibleMenuCloseId) {
     return action == AccessibleAction::kPress

@@ -58,7 +58,12 @@
   <string name="menu_speed" formatted="false">Скорость</string>
   <string name="menu_speed_normal" formatted="false">Обычная</string>
   <string name="menu_subtitles" formatted="false">Субтитры</string>
+  <string name="notice_behind_live" formatted="false">Этот фрагмент больше недоступен. Воспроизводится самый ранний.</string>
+  <string name="notice_dismiss" formatted="false">Закрыть</string>
+  <string name="notice_hdr_lost" formatted="false">HDR сейчас недоступен на этом экране. Воспроизводится в SDR.</string>
+  <string name="notice_incomplete" formatted="false">Это видео неполное. Оно заканчивается на {time}.</string>
   <string name="notice_live_ended" formatted="false">Прямая трансляция завершена</string>
+  <string name="notice_subtitles" formatted="false">Не удаётся показать субтитры.</string>
   <string name="notice_up_next" formatted="false">Далее</string>
   <string name="notice_up_next_in" formatted="false">Далее через {seconds}</string>
   <string name="statistics_close" formatted="false">Закрыть статистику</string>
