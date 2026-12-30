@@ -243,6 +243,15 @@ without clearing its options. For a declared option, omission selects its defaul
 for a declared option and values outside its list. Every default and every option overlay key must name a
 declared value.
 
+### Playback clock
+
+[ADR-0106](0106-keep-player-policy-in-settings-and-presentation-in-the-theme.md) assigns the clock to the theme.
+The optional [`clock` manifest member](../architecture/theme-bundle.md#playback-clock) supplies its initial mode
+and ordered activation cycle. An option may replace the clock for one of its declared values. A bundle without
+this member supplies its initial mode through the legacy `ui.time.mode` entry and may still use `ui.time.toggle`.
+Both forms resolve to the same compiled representation. The attached theme supplies the clock and takes precedence
+over player settings. A successful theme selection starts at its initial mode.
+
 ### One resolver
 
 `umbra::theme` does four things, on every platform and at build time:

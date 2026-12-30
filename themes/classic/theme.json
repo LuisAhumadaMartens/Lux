@@ -204,17 +204,19 @@
       }
     }
   },
+  "clock": {
+    "mode": "elapsed_total",
+    "cycle": [
+      "elapsed_total",
+      "elapsed_remaining"
+    ]
+  },
   "settings": {
     "ui.progress.rest": "buffered",
     "ui.progress.wake": "hover",
     "ui.progress.knob": "awake",
     "ui.progress.segments": "none",
     "ui.progress.preview": "time",
-    "ui.time.mode": "elapsed_total",
-    "ui.time.toggle": [
-      "elapsed_total",
-      "elapsed_remaining"
-    ],
     "ui.controls.auto_hide_ms": 3000,
     "ui.controls.idle": "hidden",
     "ui.video.fill.mode": "solid",

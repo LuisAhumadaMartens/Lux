@@ -2509,6 +2509,68 @@ TEST_F(CApiUiThemeTest, IntegratorAndUserValuesOutrankTheThemeOfAUi) {
             "hidden");
 }
 
+TEST_F(CApiUiThemeTest, AThemeOwnsTheClockDespiteAppSettings) {
+  SetApp("ui.time.mode", "remaining");
+  SetApp("ui.time.toggle", R"(["split_total"])");
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  EXPECT_TRUE(
+      Has(Read(ui, LUX_UI_SECTION_PROGRESS), R"("time_mode":"elapsed_total")"));
+  const lux_ui_intent cycle = Intent(LUX_UI_INTENT_CYCLE_TIME_MODE);
+  ASSERT_EQ(lux_ui_dispatch(ui, &cycle), LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_PROGRESS),
+                  R"("time_mode":"elapsed_remaining")"));
+  SetApp("ui.time.mode", "split_remaining");
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_PROGRESS),
+                  R"("time_mode":"elapsed_remaining")"));
+  ASSERT_EQ(lux_ui_dispatch(ui, &cycle), LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_TRUE(
+      Has(Read(ui, LUX_UI_SECTION_PROGRESS), R"("time_mode":"elapsed_total")"));
+}
+
+TEST_F(CApiUiThemeTest, SwitchingClockWithTheSameInitialModeClearsTheChoice) {
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  const lux_ui_intent cycle = Intent(LUX_UI_INTENT_CYCLE_TIME_MODE);
+  ASSERT_EQ(lux_ui_dispatch(ui, &cycle), LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_PROGRESS),
+                  R"("time_mode":"elapsed_remaining")"));
+
+  std::unique_ptr<umbra::theme::ThemeFeed> legacy = MakeFeed(
+      R"("ui.time.mode": "remaining",)", R"("ui.time.mode": "elapsed_total",)");
+  ASSERT_NE(legacy, nullptr);
+  ASSERT_EQ(umbra::c_api::internal::AttachUiTheme(ui, std::move(legacy)),
+            LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_TRUE(
+      Has(Read(ui, LUX_UI_SECTION_PROGRESS), R"("time_mode":"elapsed_total")"));
+  ASSERT_EQ(lux_ui_dispatch(ui, &cycle), LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_TRUE(
+      Has(Read(ui, LUX_UI_SECTION_PROGRESS), R"("time_mode":"remaining")"));
+}
+
+TEST_F(CApiUiThemeTest, AnOmittedCycleDoesNotUseLegacyToggleValues) {
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  std::unique_ptr<umbra::theme::ThemeFeed> feed = MakeFeed(
+      R"("settings": {)", R"("clock": {"mode": "split_total"}, "settings": {)");
+  ASSERT_NE(feed, nullptr);
+  ASSERT_EQ(umbra::c_api::internal::AttachUiTheme(ui, std::move(feed)),
+            LUX_STATUS_OK);
+  Take(ui);
+  const lux_ui_intent cycle = Intent(LUX_UI_INTENT_CYCLE_TIME_MODE);
+  ASSERT_EQ(lux_ui_dispatch(ui, &cycle), LUX_STATUS_OK);
+  Take(ui);
+  const std::string progress = Read(ui, LUX_UI_SECTION_PROGRESS);
+  EXPECT_TRUE(Has(progress, R"("time_mode":"split_total")"));
+  EXPECT_TRUE(Has(progress, R"("time_toggle":false)"));
+}
+
 TEST_F(CApiUiThemeTest, AnAttachedThemeReplacesTheSettingsLayer) {
   SetApp("ui.theme.id", "cat.lux.theme.edge");
   const lux_ui_handle ui = CreateUi();

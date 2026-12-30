@@ -72,7 +72,8 @@ void UiMachine::SetConfig(UiConfig config) {
   const std::uint64_t animations = delivered_animation_.load();
   DropDelivered(delivered);
   DropDeliveredAnimations(animations);
-  if (config.time_mode != config_.time_mode) {
+  if (config.time_mode != config_.time_mode ||
+      config.clock_theme_generation != config_.clock_theme_generation) {
     state_.time_choice.reset();
   }
   config_ = std::move(config);

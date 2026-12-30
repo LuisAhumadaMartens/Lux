@@ -167,6 +167,20 @@ class Loader {
     }
   }
 
+  static void ApplyClock(const base::JsonValue& value,
+                         std::map<std::string, base::JsonValue>& settings) {
+    const auto* clock = AsObject(&value);
+    const auto* mode = clock == nullptr ? nullptr : Member(*clock, "mode");
+    if (mode == nullptr) {
+      return;
+    }
+    settings["ui.time.mode"] = *mode;
+    const auto* cycle = Member(*clock, "cycle");
+    settings["ui.time.toggle"] =
+        cycle != nullptr ? *cycle
+                         : base::JsonValue{.value = base::JsonValue::Array{}};
+  }
+
   void ReadSettings(const base::JsonValue::Object& manifest) {
     for (const auto& [member, key] : data_->contract.member_settings) {
       if (const base::JsonValue* value = Member(manifest, member)) {
@@ -178,6 +192,9 @@ class Loader {
       for (const base::JsonMember& setting : *settings) {
         data_->settings[setting.key] = setting.value;
       }
+    }
+    if (const auto* clock = Member(manifest, "clock")) {
+      ApplyClock(*clock, data_->settings);
     }
   }
 
@@ -213,16 +230,18 @@ class Loader {
                                  OptionData& data) {
     const base::JsonValue::Object* overlays =
         AsObject(Member(body, "settings"));
-    if (overlays == nullptr) {
-      return;
-    }
-    for (const base::JsonMember& overlay : *overlays) {
-      const base::JsonValue::Object* values = AsObject(&overlay.value);
-      if (values == nullptr) {
-        continue;
+    if (overlays != nullptr) {
+      for (const base::JsonMember& overlay : *overlays) {
+        if (const auto* values = AsObject(&overlay.value)) {
+          for (const base::JsonMember& setting : *values) {
+            data.settings[overlay.key][setting.key] = setting.value;
+          }
+        }
       }
-      for (const base::JsonMember& setting : *values) {
-        data.settings[overlay.key][setting.key] = setting.value;
+    }
+    if (const auto* clocks = AsObject(Member(body, "clock"))) {
+      for (const base::JsonMember& clock : *clocks) {
+        ApplyClock(clock.value, data.settings[clock.key]);
       }
     }
   }

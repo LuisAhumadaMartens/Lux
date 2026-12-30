@@ -28,7 +28,7 @@ rows can still be writable settings in the current implementation. See the
 | Layout | `ui.layout.desktop`, `ui.layout.mobile`, `ui.layout.tv`, `ui.controls.order`, `ui.controls.hidden` | Layouts, control placement, order, and visibility. Player policy and the capabilities of the current mode determine which controls are available |
 | Idle and busy states | `ui.controls.auto_hide_ms`, `ui.controls.idle`, `ui.spinner.delay_ms` | How and when shared UI states appear |
 | Seek bar | `ui.progress.rest`, `ui.progress.wake`, `ui.progress.proximity_px`, `ui.progress.knob`, `ui.progress.segments`, `ui.progress.preview` | Rest and awake presentation, the knob, segment marks, and seek preview |
-| Clock | `ui.time.mode`, `ui.time.toggle` | Initial format and cycle on activation. The layout places the time labels |
+| Clock | Manifest `clock`. Older themes can supply `ui.time.mode` and `ui.time.toggle` | Initial format and cycle on activation. The layout places the time labels |
 | Surfaces | `ui.surface.glass.enabled` | Control surface treatment, with a solid fallback on renderers without glass |
 | Picture | `ui.video.fit`, `ui.video.fill.mode`, `ui.video.fill.color`, `ui.video.fill.filter` | Fit within the box and the surrounding fill |
 | Preferred box | `ui.size.mode`, `ui.size.aspect_ratio`, `ui.size.dynamic.min_aspect_ratio`, `ui.size.dynamic.max_aspect_ratio`, `ui.size.dynamic.follow_ads` | Preferred dimensions when the host leaves a dimension free. Host constraints and presentation modes still apply |

@@ -202,7 +202,7 @@ every theme layout:
   shared its region with other rows then moves down to where the remaining rows are. The renderer reports
   `PointerTrackDistance` in logical pixels on every pointer movement, zero anywhere in the seek bar's hit target.
   Chapter segments and thumbnail previews are not drawn yet.
-- A layout with both `time_primary` and `time_secondary` splits the clock as `ui.time.mode` asks. A layout with only
+- A layout with both `time_primary` and `time_secondary` splits the clock according to the active theme’s clock mode. A layout with only
   one of them shows the whole time text in that item. The `title` item draws nothing yet, because the ViewModel
   carries no title.
 - A region that names a surface is painted as the theme's surface says: `solid` and `scrim` in the surface's colour,

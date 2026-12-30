@@ -847,6 +847,8 @@ TEST_F(CaseTest, SchemaCasesAboutTheCheckedRulesAreRejected) {
       "missing id",
       "version with build metadata",
       "missing required setting",
+      "clock rejects unknown mode",
+      "clock rejects a repeated mode",
       "ambient filter naming an unknown stack",
       "layout default naming a layout that omits the class",
       "layout with an unknown rest slot",

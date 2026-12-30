@@ -493,10 +493,10 @@ and is not yet one of the sections the C ABI projects.
 - `ui.controls.idle` decides what is left when the controls hide. `hidden` hides the track with them. `progress` keeps
   the track visible, in its resting look unless something wakes it. The track is never visible in an ad break or in
   picture-in-picture, because the seek bar is not.
-- `ui.time.mode` is the time display's mode until the viewer clicks it. `CycleTimeMode` then moves to the entry of
-  `ui.time.toggle` after the current mode, wraps from the last entry to the first, and starts at the first entry when
-  the current mode is not in the list. An empty list makes the intent a no-op. The viewer's choice lasts until
-  `ui.time.mode` changes. Names in `ui.time.toggle` that are not time modes are ignored when the settings are read.
+- The theme's `clock.mode` sets the initial time display. `CycleTimeMode` advances through `clock.cycle` in order,
+  wraps at the end and starts at the first entry if the current mode is absent. An empty cycle makes the intent
+  a no-op. A successful theme selection resets the viewer's choice. Changes to palette, density and layout
+  preserve it.
 
 ### Animation slots
 

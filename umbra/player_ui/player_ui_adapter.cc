@@ -11,11 +11,14 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
+#include "absl/status/statusor.h"
 #include "absl/time/time.h"
 #include "penumbra/interface/crypto_provider.h"
 #include "penumbra/interface/port.h"
+#include "umbra/base/json.h"
 #include "umbra/pipeline/picture_info.h"
 #include "umbra/player/events.h"
 #include "umbra/player/media_error.h"
@@ -294,6 +297,35 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
                                  ? ui::DefaultSeekMode::kFast
                                  : ui::DefaultSeekMode::kAccurate;
   return config;
+}
+
+void ApplyThemeClock(ui::UiConfig& config, std::string_view theme_settings,
+                     std::uint64_t theme_generation) {
+  config.clock_theme_generation = theme_generation;
+  config.time_mode = ui::TimeMode::kElapsedTotal;
+  config.time_toggle.clear();
+  const absl::StatusOr<base::JsonValue> settings =
+      base::ParseJson(theme_settings, base::JsonLimits{});
+  if (!settings.ok()) {
+    return;
+  }
+  if (const base::JsonValue* mode = settings->Find("ui.time.mode")) {
+    if (const auto* name = std::get_if<std::string>(&mode->value)) {
+      config.time_mode = ParseTimeMode(*name).value_or(config.time_mode);
+    }
+  }
+  if (const base::JsonValue* cycle = settings->Find("ui.time.toggle")) {
+    if (const auto* modes =
+            std::get_if<base::JsonValue::Array>(&cycle->value)) {
+      for (const base::JsonValue& mode : *modes) {
+        if (const auto* name = std::get_if<std::string>(&mode.value)) {
+          if (const auto parsed = ParseTimeMode(*name)) {
+            config.time_toggle.push_back(*parsed);
+          }
+        }
+      }
+    }
+  }
 }
 
 std::string UiLayoutOverride(const player::Player& player, ui::Layout layout) {

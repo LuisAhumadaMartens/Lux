@@ -168,6 +168,7 @@ class ThemeSettingsPlayer final : public umbra::player::test::PlayerFixture {
                       player_->settings(), theme_settings)
                       .ok());
       config = umbra::player_ui::UiConfigFromSettings(*player_, layout, false);
+      umbra::player_ui::ApplyThemeClock(config, theme_settings, 1);
     });
     Destroy();
     return config;

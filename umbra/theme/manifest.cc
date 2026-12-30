@@ -25,7 +25,7 @@
 namespace umbra::theme {
 namespace {
 
-constexpr std::array<std::string_view, 26> kKnownMembers = {"$schema",
+constexpr std::array<std::string_view, 27> kKnownMembers = {"$schema",
                                                             "format",
                                                             "id",
                                                             "name",
@@ -50,6 +50,7 @@ constexpr std::array<std::string_view, 26> kKnownMembers = {"$schema",
                                                             "layoutDefaults",
                                                             "layouts",
                                                             "settings",
+                                                            "clock",
                                                             "preview"};
 
 constexpr std::array<std::string_view, 10> kRequiredMembers = {
@@ -280,6 +281,44 @@ void CheckSettingValues(ManifestContext& context, const std::string& pointer,
   }
 }
 
+void CheckClock(ManifestContext& context, const std::string& pointer,
+                const base::JsonValue& value) {
+  const base::JsonValue::Object* clock = AsObject(&value);
+  if (clock == nullptr) {
+    context.Error("theme.clock", pointer, "a clock must be an object");
+    return;
+  }
+  for (const base::JsonMember& member : *clock) {
+    if (member.key != "mode" && member.key != "cycle") {
+      context.Error("theme.clock", Child(pointer, member.key),
+                    "a clock accepts only mode and cycle");
+    }
+  }
+  const auto is_time_mode = [](const base::JsonValue* mode) {
+    return IsOneOf(mode, {"elapsed_total", "elapsed_remaining", "split_total",
+                          "split_remaining", "remaining"});
+  };
+  if (!is_time_mode(Member(*clock, "mode"))) {
+    context.Error("theme.clock", Child(pointer, "mode"),
+                  "a clock requires a valid time mode");
+  }
+  const base::JsonValue* cycle = Member(*clock, "cycle");
+  if (cycle == nullptr) {
+    return;
+  }
+  const base::JsonValue::Array* modes = AsArray(cycle);
+  std::set<std::string> seen;
+  if (modes == nullptr || modes->size() > 5 ||
+      !std::ranges::all_of(*modes, [&](const base::JsonValue& mode) {
+        const std::string* name = AsString(&mode);
+        return name != nullptr && is_time_mode(&mode) &&
+               seen.insert(*name).second;
+      })) {
+    context.Error("theme.clock", Child(pointer, "cycle"),
+                  "the cycle must list distinct time modes");
+  }
+}
+
 void CheckSettings(ManifestContext& context,
                    const base::JsonValue::Object& manifest) {
   const base::JsonValue* value = Member(manifest, "settings");
@@ -295,9 +334,14 @@ void CheckSettings(ManifestContext& context,
         "theme.settings.limit", "/settings",
         absl::StrCat("a theme sets at most ", kMaxSettings, " settings"));
   }
+  const base::JsonValue* clock = Member(manifest, "clock");
+  if (clock != nullptr) {
+    CheckClock(context, "/clock", *clock);
+  }
   CheckSettingValues(context, "/settings", *settings, false);
   for (const auto& [key, required] : context.contract->themeable_settings) {
-    if (required && Member(*settings, key) == nullptr) {
+    if (required && Member(*settings, key) == nullptr &&
+        (key != "ui.time.mode" || clock == nullptr)) {
       context.Error("theme.settings.required", Child("/settings", key),
                     absl::StrCat("the required setting ", key, " is missing"));
     }
@@ -650,6 +694,9 @@ void CheckOverlays(ManifestContext& context, const std::string& option,
           "theme.option.overlay", overlay_pointer,
           absl::StrCat(overlay.key, " is not a declared value of ", option));
     }
+    if (section == "clock") {
+      CheckClock(context, overlay_pointer, overlay.value);
+    }
     if (section != "settings") {
       continue;
     }
@@ -687,7 +734,7 @@ void CheckOption(ManifestContext& context, const std::string& name,
     context.Error("theme.option.default", Child(member, "default"),
                   "the default of an option is one of its values");
   }
-  for (const std::string_view section : {"tokens", "settings"}) {
+  for (const std::string_view section : {"tokens", "settings", "clock"}) {
     if (const base::JsonValue* overlays = Member(*body, section)) {
       CheckOverlays(context, name, member, section, *overlays,
                     values_valid ? &values : nullptr);

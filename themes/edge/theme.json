@@ -309,14 +309,16 @@
       }
     }
   },
+  "clock": {
+    "mode": "remaining",
+    "cycle": ["remaining", "elapsed_total"]
+  },
   "settings": {
     "ui.progress.rest": "line",
     "ui.progress.wake": "hover",
     "ui.progress.knob": "never",
     "ui.progress.segments": "chapters",
     "ui.progress.preview": "thumbnail",
-    "ui.time.mode": "remaining",
-    "ui.time.toggle": ["remaining", "elapsed_total"],
     "ui.controls.auto_hide_ms": 3000,
     "ui.controls.idle": "progress",
     "ui.surface.glass.enabled": true,

@@ -5286,7 +5286,7 @@ export const settingsPanelDescriptors = [
         "description": "Time remaining only."
       }
     ],
-    "description": "How the time display reads before the viewer cycles it.",
+    "description": "Legacy clock mode for older theme manifests. The active theme supplies its own clock mode and can offer alternatives through its declared options.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",
@@ -5307,7 +5307,7 @@ export const settingsPanelDescriptors = [
     "unit": "",
     "format": "",
     "values": [],
-    "description": "The `ui.time.mode` values that a click on the time display cycles through, in order, wrapping at the end. Names that are not time modes are ignored. The empty default makes the time display inert.",
+    "description": "Legacy clock cycle for older theme manifests. The active theme declares the cycle, and an empty cycle makes its time display inert.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",
