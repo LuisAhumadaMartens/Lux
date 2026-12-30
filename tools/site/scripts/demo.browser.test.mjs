@@ -823,6 +823,20 @@ test("the real engine shows a subtitle file entered next to the stream", { skip:
       const root = document.getElementById("player").shadowRoot;
       return (root.querySelector(".captions")?.textContent ?? "").includes("Sideloaded from the demo page");
     }, null, { timeout: 20000 });
+    const appearance = await page.evaluate(() => {
+      const root = document.getElementById("player").shadowRoot;
+      const style = getComputedStyle(root.querySelector("[data-caption-cue]"));
+      return {
+        color: style.color,
+        box: style.backgroundImage,
+        padding: Number.parseFloat(style.paddingTop),
+        radius: Number.parseFloat(style.borderTopLeftRadius),
+      };
+    });
+    assert.equal(appearance.color, "rgb(248, 250, 252)");
+    assert.match(appearance.box, /linear-gradient\(rgba\(0, 0, 0, 0\.72/);
+    assert.ok(appearance.padding > 0);
+    assert.ok(appearance.radius > 0);
     const labels = await page.evaluate(() => document.getElementById("player").player.getTextTracks().map((track) => track.label));
     assert.deepEqual(labels, ["captions.vtt"]);
     const url = new URL(page.url());

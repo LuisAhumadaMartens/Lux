@@ -740,6 +740,28 @@ TEST_F(CaptionFrameTest, GoldenWebVttStyledRuns) {
   CheckGolden("webvtt_styled_runs");
 }
 
+TEST_F(CaptionFrameTest, GoldenImscWithAndWithoutAnAttachedStyle) {
+  auto track = AddTrack(TextTrackKind::kSubtitles);
+  ASSERT_TRUE(player::internal::LoadTextTrackPayload(
+      *track,
+      R"(<tt xmlns="http://www.w3.org/ns/ttml"
+             xmlns:tts="http://www.w3.org/ns/ttml#styling">
+           <body><div><p begin="0s" end="5s">Default
+             <span tts:color="#336699" tts:backgroundColor="#10203080">styled</span>
+           </p></div></body>
+         </tt>)",
+      "utf-8", false));
+  track->Update(1.0);
+  ASSERT_EQ(Take().cue_count, 1U);
+  CheckGolden("imsc_styled_runs");
+  Do([this] {
+    EXPECT_TRUE(projector_->CaptionStyles().Register(kYellowStyle).registered);
+  });
+  SetUser("text.caption_style.id", "com.example.captions.yellow");
+  ASSERT_TRUE(Take().changed);
+  CheckGolden("imsc_attached_style");
+}
+
 struct CeaFeed {
   text::CeaDecoder decoder;
   player::internal::CaptionCueTimeline timeline;
