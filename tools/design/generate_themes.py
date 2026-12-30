@@ -2,7 +2,6 @@ import argparse
 import copy
 import json
 import pathlib
-import re
 import sys
 
 from color_gamut import rounded_oklch, to_xyz
@@ -16,13 +15,13 @@ SCHEMA = f"{SOURCES}/recipe.schema.json"
 THEMES = "themes"
 COMMAND = "python3 tools/design/generate_themes.py"
 IDENTIFIER = "cat.lux.theme."
+HAND_WRITTEN = ("classic", "edge", "inline")
 TOKEN_FILE = "tokens/theme.tokens.json"
 COPIED = ("tokens", "icons", "decorations")
 TV_SCALE = 1.5
 BUTTON_BOX = 24
 ICON_SIDE = 22
 TARGETS = {"side": (44, 1), "side_touch": (48, 1), "side_tv": (72, TV_SCALE)}
-NUMBER_LIST = re.compile(r"\[\s*(-?[\d.]+(?:,\s*-?[\d.]+)*)\s*\]")
 
 PENDING = {
     "time.separator": 2900,
@@ -60,10 +59,25 @@ def read_json(path):
         raise RecipeError(f"{path.name}: {error}") from error
 
 
+def is_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def written(value, indent=""):
+    if isinstance(value, dict):
+        opening, closing = "{", "}"
+        parts = [f"{json.dumps(key, ensure_ascii=False)}: {written(item, indent + '  ')}" for key, item in value.items()]
+    elif isinstance(value, list) and not all(is_number(item) for item in value):
+        opening, closing = "[", "]"
+        parts = [written(item, indent + "  ") for item in value]
+    else:
+        return json.dumps(value, ensure_ascii=False)
+    inner = f",\n{indent}  ".join(parts)
+    return f"{opening}\n{indent}  {inner}\n{indent}{closing}" if parts else opening + closing
+
+
 def text_of(document):
-    text = json.dumps(document, indent=2, ensure_ascii=False)
-    text = NUMBER_LIST.sub(lambda match: "[" + re.sub(r"\s+", " ", match[1]) + "]", text)
-    return text + "\n"
+    return written(document) + "\n"
 
 
 def merged(base, changes):
@@ -107,10 +121,6 @@ def token(kind, value, description):
     return {"$type": kind, "$value": value, "$description": description}
 
 
-def track_opacity(bar):
-    return bar["near_opacity"] or 0.3
-
-
 def dimensions(name, value, description):
     return {
         name: token("dimension", pixels(value), f"{description}."),
@@ -129,7 +139,7 @@ def theme_tokens(recipe):
         "$schema": "https://www.designtokens.org/schemas/2025.10/format.json",
         "color": {"theme": {
             "accent": token("color", colour(recipe["accent"]), "Played part of the bar and the knob."),
-            "track": token("color", colour("#ffffff", track_opacity(bar)), "Unplayed part of the bar."),
+            "track": token("color", colour("#ffffff", bar["near_opacity"]), "Unplayed part of the bar."),
         }},
         "typography": {"theme": dimensions(
             "text", recipe["time"]["text_px"], "Text of the times and the menus")},
@@ -202,6 +212,8 @@ def manifest_of(template, recipe, layout):
 def read_recipe(root, path, defaults, validator):
     recipe = read_json(path)
     where = f"{RECIPES}/{path.name}"
+    if path.stem in HAND_WRITTEN:
+        raise RecipeError(f"{where}: {THEMES}/{path.stem} is written by hand and cannot have a recipe")
     problems = validator.messages(recipe)
     if problems:
         raise RecipeError("\n".join(f"{where}: {problem}" for problem in problems))
@@ -267,6 +279,9 @@ def stale(root, outputs):
     problems.extend(
         f"{THEMES}/index.json does not list {IDENTIFIER}{name}"
         for name in outputs if listed.get(name) != IDENTIFIER + name)
+    problems.extend(
+        f"{THEMES}/{name} has no recipe in {RECIPES}"
+        for name in listed if name not in outputs and name not in HAND_WRITTEN)
     return problems
 
 
