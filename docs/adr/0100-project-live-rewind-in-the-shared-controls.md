@@ -10,9 +10,11 @@
 Keep the live position, edge allowance and recovery from [ADR-0060][live].
 Carry the rewind window type on the source timeline. An HLS event grows when its active
 media playlists declare `EXT-X-PLAYLIST-TYPE:EVENT`. A DASH window grows while it retains
-the presentation start and declares no time-shift depth. Other live windows slide.
+the start of the first Period and declares no time-shift depth. Other live windows slide.
 
-Project the seek bar only when at least 30 seconds of media are available to rewind.
+Project the seek bar only when DVR is enabled for the current load and at least 30 seconds
+of media are available to rewind. A disabled DVR can still expose a seekable live region
+that spans the hold-back and edge allowance.
 The threshold applies to the controls and leaves the player API's seekable range and DVR
 setting intact. The LIVE action remains available as the window grows. A growing bar
 fills to the edge when live, and follows the playhead as a fraction of the current window

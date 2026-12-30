@@ -303,6 +303,31 @@ TEST_F(UiDriverTest, LiveMetadataHidesSpeedUntilTheStreamBecomesOnDemand) {
   EXPECT_FALSE(snapshot->seek_bar.live_offset_us);
 }
 
+TEST_F(UiDriverTest, DvrPolicyChangesReprojectAnUnchangedSeekableRange) {
+  Create();
+  Load();
+  player_.sample.live = true;
+  player_.sample.growing_live_window = true;
+  player_.sample.seekable =
+      TimeRange{.start_us = 10'000'000, .end_us = 130'000'000};
+  player_.sample.position_us = 100'000'000;
+  player_.Emit(PlayerSignal::kDurationChange);
+  ASSERT_EQ(driver_->TakeSnapshot()->seek_bar.live_offset_us, -30'000'000);
+  player_.sample.dvr_enabled = false;
+  player_.Emit(PlayerSignal::kProgress);
+  auto snapshot = driver_->TakeSnapshot();
+  EXPECT_FALSE(snapshot->progress.visible);
+  EXPECT_FALSE(snapshot->seek_bar.live_offset_us.has_value());
+  player_.sample.dvr_enabled = true;
+  player_.Emit(PlayerSignal::kProgress);
+  snapshot = driver_->TakeSnapshot();
+  EXPECT_TRUE(snapshot->progress.visible);
+  EXPECT_EQ(snapshot->seek_bar.live_offset_us, -30'000'000);
+  player_.sample.at_live_edge = true;
+  player_.Emit(PlayerSignal::kLiveEdgeChange);
+  EXPECT_EQ(driver_->TakeSnapshot()->seek_bar.live_offset_us, 120'000'000);
+}
+
 TEST_F(UiDriverTest, APausedLoadPlacesTheSeekBarAtThePlayersPosition) {
   Create();
   player_.sample.has_source = true;

@@ -56,6 +56,7 @@ struct PlayerSample {
   std::optional<PlaybackWarned> warning;
   std::optional<PictureGeometry> picture;
   bool growing_live_window = false;
+  bool dvr_enabled = true;
 };
 
 struct AudioOption {

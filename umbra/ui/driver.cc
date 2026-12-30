@@ -388,13 +388,16 @@ void UiDriver::SyncRanges(const PlayerSample& sample) {
   }
   if (sample.seekable &&
       (sent_.seekable != sample.seekable ||
-       sent_.growing_live_window != sample.growing_live_window)) {
+       sent_.growing_live_window != sample.growing_live_window ||
+       sent_.dvr_enabled != sample.dvr_enabled)) {
+    sent_.dvr_enabled = sample.dvr_enabled;
     sent_.seekable = sample.seekable;
     sent_.growing_live_window = sample.growing_live_window;
     Dispatch(EngineEvent{
         SeekableChanged{.start_us = sample.seekable->start_us,
                         .end_us = sample.seekable->end_us,
-                        .growing_live_window = sample.growing_live_window}});
+                        .growing_live_window = sample.growing_live_window,
+                        .dvr_enabled = sample.dvr_enabled}});
     if (sample.paused) {
       Dispatch(EngineEvent{TimeUpdate{.position_us = sample.position_us,
                                       .anchor_us = machine_.NowMicros()}});

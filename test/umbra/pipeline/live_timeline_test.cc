@@ -224,6 +224,31 @@ TEST(LiveTimelineTest, AYoungDashSlidingWindowDoesNotLookLikeAnEvent) {
   EXPECT_TRUE(growing->growing_window);
 }
 
+TEST(LiveTimelineTest, DashChecksRetentionFromTheFirstPeriodStart) {
+  for (const bool retains_start : {true, false}) {
+    SCOPED_TRACE(retains_start);
+    std::string xml =
+        "<MPD type='dynamic' availabilityStartTime='1970-01-01T00:00:00Z'>"
+        "<Period start='PT10S'><AdaptationSet mimeType='video/mp4'>"
+        "<Representation id='v' bandwidth='100'><SegmentTemplate timescale='1' "
+        "media='s-$Time$.m4s'><SegmentTimeline>";
+    xml += retains_start ? "<S t='0' d='10' r='11'/>"
+                         : "<S t='10' d='10' r='10'/>";
+    xml +=
+        "</SegmentTimeline></SegmentTemplate></Representation></AdaptationSet>"
+        "</Period></MPD>";
+    const auto parsed = manifest::ParseDashMpd(xml);
+    ASSERT_TRUE(parsed.ok()) << parsed.status();
+    const auto timeline =
+        DashLiveTimeline(*parsed, At(130), absl::ZeroDuration(), Defaults());
+    ASSERT_TRUE(timeline.has_value());
+    EXPECT_EQ(timeline->window_start,
+              MediaTime::FromSeconds(retains_start ? 10 : 20));
+    EXPECT_EQ(timeline->edge, MediaTime::FromSeconds(130));
+    EXPECT_EQ(timeline->growing_window, retains_start);
+  }
+}
+
 TEST(LiveTimelineTest, HlsUsesThePlaylistWindowAndThreeTargetDurations) {
   const std::optional<LiveTimeline> timeline =
       HlsLiveTimeline(HlsLive(40, 100), Defaults());

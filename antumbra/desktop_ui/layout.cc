@@ -350,11 +350,12 @@ std::string LiveClockText(const umbra::ui::SeekBarSection& seek_bar,
   if (reserve) {
     ReserveDigits(text);
   }
-  return elapsed ? text
-                 : catalogue.Resolve(
-                       "time.behind_live",
-                       {umbra::ui::TextArg{.name = "clock",
-                                           .value = std::move(text)}});
+  if (elapsed) {
+    return text;
+  }
+  return catalogue.Resolve(
+      "time.behind_live",
+      {umbra::ui::TextArg{.name = "clock", .value = std::move(text)}});
 }
 
 enum class ElementKind { kControl, kSeek, kTime, kSpace };

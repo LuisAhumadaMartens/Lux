@@ -3685,6 +3685,10 @@ std::optional<pipeline::PictureInfo> PlayerAccess::Picture(Player& player) {
   return player.impl_->Picture();
 }
 
+bool PlayerAccess::LiveDvrEnabled(Player& player) {
+  return player.impl_->Machine().LiveDvrEnabled();
+}
+
 bool PlayerAccess::HasGrowingLiveWindow(Player& player) {
   return player.impl_->Machine().HasGrowingLiveWindow();
 }

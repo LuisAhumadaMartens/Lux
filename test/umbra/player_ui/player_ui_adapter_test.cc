@@ -1756,6 +1756,35 @@ class PlayerUiDriverTest : public PlayerUiAdapterTest {
   std::unique_ptr<ui::UiDriver> driver_;
 };
 
+TEST_F(PlayerUiDriverTest,
+       DisabledDvrHidesTheRailAndClockAcrossALongEdgeRange) {
+  Drive();
+  Do([this] {
+    ASSERT_FALSE(
+        player_->settings().Set("live.dvr.enabled", false).has_value());
+  });
+  SetSrc("https://example.test/event.m3u8");
+  DescribeLiveSource(*source_);
+  auto& live = *source_->description.live;
+  live.edge = penumbra::MediaTime::FromSeconds(120);
+  live.target_latency = penumbra::TimeDelta::FromSeconds(30);
+  live.edge_step = penumbra::TimeDelta::FromSeconds(10);
+  live.segment_duration = live.edge_step;
+  live.growing_window = true;
+  source_->description.start_position = penumbra::MediaTime::FromSeconds(90);
+  source_->first_sample_ms = 90000;
+  Open();
+  Dispatch();
+  const auto snapshot = driver_->TakeSnapshot();
+  ASSERT_TRUE(snapshot->seek_bar.live);
+  ASSERT_TRUE(snapshot->seek_bar.at_live_edge);
+  EXPECT_GT(
+      snapshot->seek_bar.window_end_us - snapshot->seek_bar.window_start_us,
+      30'000'000);
+  EXPECT_FALSE(snapshot->progress.visible);
+  EXPECT_FALSE(snapshot->seek_bar.live_offset_us.has_value());
+}
+
 TEST_F(PlayerUiDriverTest, AnIdlePlayerShowsTheIdlePhase) {
   Drive();
   EXPECT_EQ(Phase(), ui::PlaybackPhase::kIdle);

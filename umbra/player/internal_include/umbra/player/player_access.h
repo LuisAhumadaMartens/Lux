@@ -52,6 +52,7 @@ class PlayerAccess {
   static std::shared_ptr<penumbra::Port> GetPort(Player& player);
   static penumbra::MediaTime PresentationTime(Player& player);
   static std::optional<pipeline::PictureInfo> Picture(Player& player);
+  static bool LiveDvrEnabled(Player& player);
   static bool HasGrowingLiveWindow(Player& player);
   static std::optional<StandingWarning> Warning(Player& player);
   static bool RunsOnControlSequence(Player& player);

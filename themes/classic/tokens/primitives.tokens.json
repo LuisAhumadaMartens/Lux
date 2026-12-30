@@ -78,11 +78,11 @@
         "outline": {
           "$type": "color",
           "$value": {
-            "colorSpace": "srgb",
+            "colorSpace": "oklch",
             "components": [
               1.0,
-              1.0,
-              1.0
+              0.0,
+              0.0
             ],
             "alpha": 0.62
           },
@@ -91,11 +91,11 @@
         "foreground": {
           "$type": "color",
           "$value": {
-            "colorSpace": "srgb",
+            "colorSpace": "oklch",
             "components": [
               1.0,
-              1.0,
-              1.0
+              0.0,
+              0.0
             ],
             "alpha": 0.78
           },
@@ -104,11 +104,11 @@
         "dot": {
           "$type": "color",
           "$value": {
-            "colorSpace": "srgb",
+            "colorSpace": "oklch",
             "components": [
               1.0,
-              1.0,
-              1.0
+              0.0,
+              0.0
             ],
             "alpha": 0.6
           },
@@ -122,11 +122,11 @@
         "edge_foreground": {
           "$type": "color",
           "$value": {
-            "colorSpace": "srgb",
+            "colorSpace": "oklch",
             "components": [
-              0.047058823529411764,
-              0.06274509803921569,
-              0.12549019607843137
+              0.178233,
+              0.033688,
+              271.968
             ]
           },
           "$description": "Live badge text colour at the live edge."
@@ -134,11 +134,11 @@
         "edge_dot": {
           "$type": "color",
           "$value": {
-            "colorSpace": "srgb",
+            "colorSpace": "oklch",
             "components": [
-              0.9411764705882353,
-              0.19215686274509805,
-              0.2901960784313726
+              0.624158,
+              0.223053,
+              20.423
             ]
           },
           "$description": "Live badge dot colour at the live edge."
@@ -153,11 +153,11 @@
         "elapsed": {
           "$type": "color",
           "$value": {
-            "colorSpace": "srgb",
+            "colorSpace": "oklch",
             "components": [
               1.0,
-              1.0,
-              1.0
+              0.0,
+              0.0
             ],
             "alpha": 0.62
           },
@@ -166,11 +166,11 @@
         "separator": {
           "$type": "color",
           "$value": {
-            "colorSpace": "srgb",
+            "colorSpace": "oklch",
             "components": [
               1.0,
-              1.0,
-              1.0
+              0.0,
+              0.0
             ],
             "alpha": 0.6
           },
@@ -196,7 +196,7 @@
           "color": {
             "$type": "color",
             "$value": {
-              "colorSpace": "srgb",
+              "colorSpace": "oklch",
               "components": [
                 0.0,
                 0.0,

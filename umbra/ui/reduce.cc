@@ -674,6 +674,7 @@ void ReduceMediaEvent(Media& media, const View& view, const Input& input) {
   } else if (const auto* seekable = As<SeekableChanged>(input)) {
     EndCatchUp(media, view.now_us);
     media.growing_live_window = seekable->growing_live_window;
+    media.dvr_enabled = seekable->dvr_enabled;
     media.window_start_us = seekable->start_us;
     media.window_end_us = std::max(seekable->start_us, seekable->end_us);
   } else if (const auto* buffered = As<BufferedChanged>(input)) {

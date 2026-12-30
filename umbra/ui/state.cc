@@ -35,7 +35,7 @@ bool MenuIsOpen(const UiState& state) { return Is<menu::Open>(state.menu); }
 
 bool HasLiveDvr(const Media& media) {
   constexpr Micros kMinimumDvrWindowUs = 30'000'000;
-  return media.live &&
+  return media.live && media.dvr_enabled &&
          media.window_end_us - media.window_start_us >= kMinimumDvrWindowUs;
 }
 

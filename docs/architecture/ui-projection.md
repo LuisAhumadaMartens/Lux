@@ -46,7 +46,7 @@ depends on both `umbra::ui` and `umbra::player`. Both are built when `LUX_BUILD_
   the other is `fastSeek`.
 - **State:** `Sample()` returns a `PlayerSample`: whether a source is set, whether playback can start, paused,
   ended, seeking, the position, the duration and whether it is known or live, whether a live presentation is at
-  its live edge, the seekable window and whether it grows, the buffered ranges, volume, muted, rate, resample
+  its live edge, the seekable window, whether it grows, whether DVR is enabled for this load, the buffered ranges, volume, muted, rate, resample
   ratio, the catalogue code of the current error, the latest warning of the
   current load (its catalogue code with the severity and retry flag the event reported, and the sequence number the
   player gave it) and, when the player reports it, the picture's display size,
@@ -461,6 +461,10 @@ the argument `text`.
 
 `playhead` (`{position_us, rate, anchor_us}`), `duration_us`, `duration_known`, `live`, `at_live_edge`, `window_us` (`[start, end]`),
 `buffered_us` (a list of `[start, end]`) and `scrub` (`null` or `{fraction, position_us}`).
+
+For live media with DVR enabled and at least 30 seconds to rewind, `live_offset_us`
+gives the signed offset from the window end when behind. At the edge it gives the
+elapsed duration of a growing event. Other live states omit the field.
 
 ### `focus`
 
