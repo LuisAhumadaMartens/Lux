@@ -52,6 +52,7 @@ class InputTranslator {
   };
 
   struct Scroll {
+    SDL_MouseID device;
     float origin;
     float position;
     float travel;

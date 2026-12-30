@@ -3683,8 +3683,7 @@ export class LuxPlayerElement extends HTMLElement {
     }
     const resumed = finger && last?.state === "done" && last.finger && !last.byMomentum
       && event.timeStamp - last.time <= WHEEL_RESUME_MS && Math.abs(event.clientX - last.clientX) < 2;
-    const jitter = finger && delta.x !== 0 && Math.abs(delta.y) < WHEEL_VERTICAL_SLOP_PX;
-    if (Math.abs(delta.x) <= Math.abs(delta.y) && !jitter) {
+    if (Math.abs(delta.x) <= Math.abs(delta.y)) {
       this.#wheel = { state: "page", time: event.timeStamp };
       return;
     }

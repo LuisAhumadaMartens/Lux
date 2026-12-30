@@ -365,6 +365,7 @@ void InputTranslator::OnWheel(const SDL_MouseWheelEvent& wheel,
   const ControlLayout* seek = layout.Find(ControlId::kSeekBar);
   if (scroll_.has_value() &&
       (!seek_on_horizontal_scroll || seek == nullptr ||
+       wheel.which != scroll_->device ||
        !WithinScrollGesture(wheel.timestamp, scroll_->time_ns))) {
     EndScroll(out);
   }
@@ -385,7 +386,8 @@ void InputTranslator::OnWheel(const SDL_MouseWheelEvent& wheel,
       WithinScrollGesture(wheel.timestamp, *volume_scroll_ns_);
   if (seek_on_horizontal_scroll && over_seek && drag_ == Drag::kNone &&
       !changing_volume && std::abs(wheel.x) > std::abs(wheel.y)) {
-    scroll_ = Scroll{.origin = point.x,
+    scroll_ = Scroll{.device = wheel.which,
+                     .origin = point.x,
                      .position = point.x,
                      .travel = 0,
                      .scrubbing = false,
@@ -501,6 +503,10 @@ std::vector<Input> InputTranslator::Translate(
               seek_on_horizontal_scroll, out);
       break;
     case SDL_EVENT_MOUSE_REMOVED:
+      if (scroll_.has_value() &&
+          scroll_->device == EventAs<SDL_MouseDeviceEvent>(event).which) {
+        EndScroll(out);
+      }
       if (press_device_ != EventAs<SDL_MouseDeviceEvent>(event).which) {
         break;
       }

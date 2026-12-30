@@ -863,9 +863,9 @@ test("a vertical page scroll across the seek bar neither seeks nor stops the pag
   }
 });
 
-test("a finger scroll that starts with jitter and turns vertical returns to the page", async () => {
+test("a finger scroll that starts vertically with sideways jitter stays with the page", async () => {
   await withTouchedSeekBar(async (page) => {
-    assert.deepEqual(await scrollSeekBar(page, [{ x: 0.002, y: 2 }, { y: 40 }, { x: -0.2 }]), [true, false, false]);
+    assert.deepEqual(await scrollSeekBar(page, [{ x: 0.002, y: 2 }, { x: -0.2 }]), [false, false]);
     assert.deepEqual(await scrubbed(page), []);
   });
 });

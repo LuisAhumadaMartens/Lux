@@ -1710,6 +1710,19 @@ TEST_F(ScrollScrubTest, APauseStartsANewScrub) {
   EXPECT_NEAR(Fraction<umbra::ui::ScrubBegin>(later, 1), 0.6, 1e-4);
 }
 
+TEST_F(ScrollScrubTest, AnotherMouseStartsItsOwnScrub) {
+  const auto step = static_cast<float>(-Units(0.1));
+  SDL_Event first = Wheel(step, 0, 0.25, 100);
+  first.wheel.which = 1;
+  ASSERT_EQ(Send(first).size(), 2U);
+  SDL_Event second = Wheel(step, 0, 0.6, 116);
+  second.wheel.which = 2;
+  const auto inputs = Send(second);
+  ASSERT_EQ(inputs.size(), 3U);
+  EXPECT_TRUE(std::holds_alternative<umbra::ui::ScrubEnd>(inputs[0]));
+  EXPECT_NEAR(Fraction<umbra::ui::ScrubBegin>(inputs, 1), 0.6, 1e-4);
+}
+
 TEST_F(ScrollScrubTest, AVerticalScrollKeepsChangingTheVolumeAndNeverSeeks) {
   EXPECT_TRUE(Only<umbra::ui::VolumeSteps>(Send(Wheel(0, 1, 0.25, 100))));
   const auto across = static_cast<float>(-Units(0.1));
