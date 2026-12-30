@@ -56,7 +56,10 @@ thread per demuxer.
   so `EncryptionInfo` comes only from own parsers.
 - A codec that `CodecId` does not name, such as MPEG-4 Part 2, is reported with `CodecId::kUnknown` for callers
   reading the port directly. Umbra drops the track during playback, and discovery records a warning with its
-  track number, type, codec, and reason. Invalid lossless metadata at discovery causes the demuxer to warn
+  track number, type, codec, and reason. A file whose video tracks all fail this way, or whose video the port
+  refuses, fails with `LUX-4001` ([ADR-0085](../adr/0085-carry-pcm-across-the-port-boundary-in-one-layout.md)).
+  Attached pictures are not listed, and neither are Motion JPEG and PNG tracks of one frame, or any such track in
+  Matroska. Invalid lossless metadata at discovery causes the demuxer to warn
   and drop the affected track. Invalid ALAC configuration changes also drop unrequested tracks. For an
   already requested track, the demuxer reports the configuration error to the caller.
 - Each track queues at most 1024 packets while another track is being served. A track that was never granted a

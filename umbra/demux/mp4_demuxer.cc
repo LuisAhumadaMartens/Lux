@@ -232,6 +232,12 @@ std::vector<uint32_t> PcmFrameBytes(const TrackDef& def) {
   return bytes;
 }
 
+bool IsMovingPictureTrack(const Movie& movie, const TrackDef& def) {
+  return def.handler == kHandlerVideo && def.table.sample_count != 1 &&
+         std::ranges::find(movie.chapter_track_ids, def.track_id) ==
+             movie.chapter_track_ids.end();
+}
+
 bool IsLosslessOnly(const TrackDef& def) {
   return std::ranges::all_of(def.entries, [](const SampleEntryInfo& entry) {
     return !entry.stream.has_value() ||
@@ -768,6 +774,16 @@ void Mp4Demuxer::RefuseUndecodable(Movie& movie) {
   }
 }
 
+bool Mp4Demuxer::LeftOutMovingPicture(const Movie& movie,
+                                      const std::vector<Track>& built) {
+  return std::ranges::any_of(movie.tracks, [&](const TrackDef& def) {
+    return IsMovingPictureTrack(movie, def) &&
+           std::ranges::none_of(built, [&](const Track& track) {
+             return &movie.tracks[track.def_index] == &def;
+           });
+  });
+}
+
 absl::Status Mp4Demuxer::BuildTracks(Movie movie) {
   ApplySampleTableFrameRates(movie);
   RefuseUndecodable(movie);
@@ -835,6 +851,7 @@ absl::Status Mp4Demuxer::BuildTracks(Movie movie) {
   if (built.empty()) {
     return codec::Unsupported("the file has no supported track");
   }
+  left_out_video_ = LeftOutMovingPicture(movie, built);
   movie_ = std::move(movie);
   tracks_ = std::move(built);
   expected_dts_ = std::move(expected);
