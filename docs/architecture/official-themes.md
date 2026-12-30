@@ -66,12 +66,13 @@ it once the format can carry it. The last column names the issue that adds the m
 | `bar.loaded` | `false` | Whether the loaded part shows | Drawn |
 | `bar.chapters` | `false` | Whether the bar is cut at chapters | Set in the theme, but no player draws it ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
 | `time.mode` | `combined` | Both times together, or one on each side | Drawn |
-| `time.separator` | `/` | Sign between the two times | Not drawn ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
+| `time.separator` | `/` | Sign between the two times | Drawn |
 | `time.text_px` | 13.5 | Size of the times and the menu text | Drawn |
 | `spacing.side_px` | 20 | From the controls to the side edges | Drawn |
-| `spacing.bottom_px` | 14 | From the controls to the lower edge | Not drawn ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
-| `spacing.gap_px` | 16 | Between the parts of a row | Not drawn ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
-| `spacing.buttons_px` | 20 | Between the buttons on the right | Not drawn ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
+| `spacing.bottom_px` | 14 | From the controls to the lower edge | Drawn |
+| `spacing.gap_px` | 16 | Between the parts of a row | Drawn |
+| `spacing.buttons_px` | 20 | Between the buttons on the right | Drawn |
+| `spacing.rows_px` | 12 | Between two rows of controls | Drawn |
 | `glass` | `never` | Whether the controls sit on glass | `awake` is drawn as `always` ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
 | `accent` | `#ffffff` | Colour of the played part | Drawn |
 | `ad_accent` | `#ffffff` | Colour of the played part of an ad | Not drawn ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
@@ -85,10 +86,15 @@ it once the format can carry it. The last column names the issue that adds the m
 | `details` | `false` | Whether technical facts show in the controls | Not drawn ([#1686](https://github.com/LuisAhumadaMartens/Lux/issues/1686)) |
 
 *Drawn* means on the web and on desktop. The Apple and Android players take the colours, sizes, icons, and layout of a
-theme, and draw one state of the bar over a flat shade.
+theme, and draw one state of the bar over a flat shade with their own distances between controls.
 
-The players centre a 22 pixel icon in a larger touch target. The generator subtracts that difference from
-`spacing.side_px`, so that the icon, and not its target, sits at the theme's margin.
+The margins and gaps measure from the icon, not from its larger touch target. On the web and on desktop the values under
+`spacing` are settings, and the two players place the icons with them. The generator also writes a padding token from
+`spacing.side_px`, less the part of the target beyond the icon, for the players that do not read those settings and for
+ad breaks.
+
+Two touch targets never overlap. Buttons are therefore at least 20 pixels apart on desktop, 24 on phones and tablets and
+36 on a TV, also in a theme or size that asks for less.
 
 On a TV the sizes are one and a half times as large, and phones and tablets use a touch target of 48 pixels. Both come
 from the density files in `base/tokens/`.

@@ -101,6 +101,32 @@ inline constexpr std::int64_t kTvShadeDurationUs = 360'000;
 inline constexpr std::int64_t kTvShadeHideDurationUs = 240'000;
 inline constexpr Rgba kProgressRailColour{1, 1, 1, 1};
 
+inline constexpr float kControlBox = 24.0F;
+inline constexpr float kTvControlScale = 1.5F;
+inline constexpr float kCompactBarWidth = 620.0F;
+inline constexpr float kSmallBarWidth = 480.0F;
+inline constexpr float kSmallRowGapScale = 0.75F;
+inline constexpr float kTouchButtonGap = 23.0F;
+inline constexpr float kTouchRowGap = 18.0F;
+inline constexpr float kTouchEdgeLift = 32.0F;
+inline constexpr float kGlassBarTop = 12.0F;
+inline constexpr float kEdgeTrackInset = 17.0F;
+inline constexpr float kPortraitEdgeTrackInset = 23.0F;
+inline constexpr float kTimeLineHeight = 1.35F;
+inline constexpr float kTimeSeparatorMargin = 6.0F;
+inline constexpr float kTimeSeparatorOpacity = 0.75F;
+
+inline constexpr float kControlShadowOffset = 1.0F;
+inline constexpr float kIconShadowSigma = 1.0F;
+inline constexpr float kIconShadowOpacity = 0.4F;
+inline constexpr float kTimeShadowSigma = 1.5F;
+inline constexpr float kTimeShadowOpacity = 0.45F;
+inline constexpr float kPlayedShadowSigma = 2.0F;
+inline constexpr float kPlayedShadowOpacity = 0.25F;
+inline constexpr float kKnobShadowOffset = 2.0F;
+inline constexpr float kKnobShadowSigma = 3.0F;
+inline constexpr float kKnobShadowOpacity = 0.5F;
+
 inline constexpr float kPi = std::numbers::pi_v<float>;
 
 }

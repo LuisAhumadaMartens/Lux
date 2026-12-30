@@ -5,6 +5,12 @@ enum SettingThemeability {
         switch key {
         case "ui.controls.auto_hide_ms": .optional
         case "ui.controls.idle": .optional
+        case "ui.controls.shadows": .optional
+        case "ui.controls.spacing.bottom_px": .optional
+        case "ui.controls.spacing.button_gap_px": .optional
+        case "ui.controls.spacing.gap_px": .optional
+        case "ui.controls.spacing.row_gap_px": .optional
+        case "ui.controls.spacing.side_px": .optional
         case "ui.layout.desktop": .optional
         case "ui.layout.mobile": .optional
         case "ui.layout.tv": .optional
@@ -30,6 +36,7 @@ enum SettingThemeability {
         case "ui.surface.bottom_shade.smallest_height": .optional
         case "ui.surface.glass.enabled": .optional
         case "ui.time.mode": .required
+        case "ui.time.separator": .optional
         case "ui.time.toggle": .optional
         case "ui.video.fill.color": .required
         case "ui.video.fill.filter": .optional

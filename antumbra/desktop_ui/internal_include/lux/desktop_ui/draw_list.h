@@ -1,6 +1,7 @@
 #ifndef LUX_DESKTOP_UI_DRAW_LIST_H_
 #define LUX_DESKTOP_UI_DRAW_LIST_H_
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -35,12 +36,44 @@ struct ShapeCells {
   friend bool operator==(const ShapeCells&, const ShapeCells&) = default;
 };
 
+struct ShadowTap {
+  float x = 0;
+  float y = 0;
+  float weight = 0;
+};
+
+inline constexpr auto kShadowTaps = std::to_array<ShadowTap>({
+    {.x = 0, .y = 0, .weight = 36.0F / 220},
+    {.x = -1, .y = 0, .weight = 24.0F / 220},
+    {.x = 1, .y = 0, .weight = 24.0F / 220},
+    {.x = 0, .y = -1, .weight = 24.0F / 220},
+    {.x = 0, .y = 1, .weight = 24.0F / 220},
+    {.x = -1, .y = -1, .weight = 16.0F / 220},
+    {.x = 1, .y = -1, .weight = 16.0F / 220},
+    {.x = -1, .y = 1, .weight = 16.0F / 220},
+    {.x = 1, .y = 1, .weight = 16.0F / 220},
+    {.x = -2, .y = 0, .weight = 6.0F / 220},
+    {.x = 2, .y = 0, .weight = 6.0F / 220},
+    {.x = 0, .y = -2, .weight = 6.0F / 220},
+    {.x = 0, .y = 2, .weight = 6.0F / 220},
+});
+
+[[nodiscard]] float ShadowTapAlpha(float alpha, const ShadowTap& tap);
+
+struct IconShadow {
+  float offset = 0;
+  float sigma = 0;
+  float alpha = 0;
+  friend bool operator==(const IconShadow&, const IconShadow&) = default;
+};
+
 struct IconCommand {
   Rect rect;
   IconId icon = IconId::kDot;
   Rgba color;
   std::shared_ptr<const umbra::theme::SvgIcon> shape;
   ShapeCells cells;
+  std::optional<IconShadow> shadow;
   friend bool operator==(const IconCommand&, const IconCommand&) = default;
 };
 
@@ -117,15 +150,19 @@ class DrawList {
   void FillAndStrokeRoundedRect(const Rect& rect, float radius,
                                 const Rgba& fill, float width,
                                 const Rgba& border);
-  void DrawIcon(const Rect& rect, IconId icon, const Rgba& color);
+  void DrawIcon(const Rect& rect, IconId icon, const Rgba& color,
+                const std::optional<IconShadow>& shadow = std::nullopt);
   void DrawShape(const Rect& rect, IconId icon,
                  std::shared_ptr<const umbra::theme::SvgIcon> shape,
-                 const Rgba& color, const ShapeCells& cells);
+                 const Rgba& color, const ShapeCells& cells,
+                 const std::optional<IconShadow>& shadow = std::nullopt);
   void PushMotion(const Affine& transform, float opacity);
   void PopMotion();
   void DrawGlyph(std::uint32_t glyph, Point origin, float font_size,
                  const Rgba& color, std::size_t face_id = 0,
                  GlyphStyle style = {});
+  void DrawGlyphShadow(std::uint32_t glyph, Point origin, float font_size,
+                       const Rgba& color, std::size_t face_id, float sigma);
   void DrawImage(const Rect& rect,
                  std::shared_ptr<const umbra::player::BitmapCue> image,
                  float opacity = 1.0F);

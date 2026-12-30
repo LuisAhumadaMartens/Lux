@@ -25,6 +25,8 @@ struct TextBlock {
   float font_size = 0;
 };
 
+enum class TrackGrowth { kFromCentre, kUpwards, kFromEdge };
+
 struct ControlLayout {
   umbra::ui::ControlId id = umbra::ui::ControlId::kPlayPause;
   umbra::ui::ControlKind kind = umbra::ui::ControlKind::kButton;
@@ -34,6 +36,7 @@ struct ControlLayout {
   IconId icon_id = IconId::kDot;
   bool slider = false;
   bool rtl = false;
+  TrackGrowth growth = TrackGrowth::kFromCentre;
   bool vertical = false;
   float knob_diameter = 0;
   std::optional<TextBlock> label;
@@ -89,6 +92,33 @@ struct SurfaceArea {
   friend bool operator==(const SurfaceArea&, const SurfaceArea&) = default;
 };
 
+struct BarSpacing {
+  float box = 0;
+  float gap = 0;
+  float button_gap = 0;
+  float row_gap = 0;
+  float side = 0;
+  float bottom = 0;
+  float glass_top = 0;
+  float edge_inset = 0;
+  float scale = 1;
+  std::optional<float> text;
+
+  friend bool operator==(const BarSpacing&, const BarSpacing&) = default;
+};
+
+struct BarConditions {
+  Size viewport;
+  float target = 0;
+  bool touch = false;
+  bool tv = false;
+  bool fullscreen = false;
+  bool edge = false;
+};
+
+[[nodiscard]] BarSpacing BarSpacingFor(const umbra::ui::ControlSpacing& spacing,
+                                       const BarConditions& conditions);
+
 struct Layout {
   Size viewport;
   umbra::ui::ViewportControls viewport_controls =
@@ -112,6 +142,8 @@ struct Layout {
   float time_baseline = 0;
   float secondary_time_baseline = 0;
   float time_font_size = 0;
+  std::string time_separator = " / ";
+  float time_separator_margin = 0;
   std::optional<ErrorLayout> error;
   std::optional<SpinnerLayout> spinner;
   std::optional<MenuLayout> menu;
@@ -148,7 +180,8 @@ enum class TimeSide { kPrimary, kSecondary };
                                    umbra::ui::TimeMode mode, TimeSide side,
                                    bool combined, std::int64_t position_us,
                                    const StringCatalogue& catalogue,
-                                   bool reserve, bool elapsed_only = false);
+                                   bool reserve, bool elapsed_only = false,
+                                   std::string_view separator = " / ");
 
 [[nodiscard]] double SliderFraction(const ControlLayout& control, float x);
 [[nodiscard]] double SliderFraction(const ControlLayout& control, Point point);

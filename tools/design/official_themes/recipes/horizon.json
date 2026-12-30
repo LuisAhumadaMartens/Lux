@@ -9,5 +9,8 @@
   "time": {
     "mode": "split",
     "text_px": 12.5
+  },
+  "spacing": {
+    "rows_px": 9
   }
 }
