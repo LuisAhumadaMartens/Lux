@@ -4514,6 +4514,44 @@ for (const [input, device] of [["mouse", {}], ["touch", { hasTouch: true }]]) {
   });
 }
 
+for (const language of ["es", "ca"]) {
+  test(`the compact ad band cuts and overlaps nothing with ${language} strings`, async () => {
+    await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+      await startAdBreak(page);
+      await placeCreative(page);
+      await fixture(page, ({ element }, value) => { element.setAttribute("lang", value); }, language);
+      for (const status of ["waiting", "available"]) {
+        for (const [width, tier] of [[700, undefined], [620, undefined], [619, "compact"], [480, "compact"], [479, "small"],
+          [340, "small"], [339, "narrow"], [240, "narrow"], [239, "minimal"], [200, "minimal"]]) {
+          await showAdControls(page, status);
+          await setPlayerWidth(page, width, tier);
+          await nextFrames(page);
+          const found = await fixture(page, ({ element }) => {
+            const shadow = element.shadowRoot;
+            const host = element.getBoundingClientRect();
+            const shown = [...shadow.querySelectorAll(".controls button, .controls input, [part=ad-band] > *")]
+              .filter((node) => node.getClientRects().length > 0 && node.getBoundingClientRect().width > 1
+                && node.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+              .map((node) => ({ node, name: node.dataset.control ?? node.className, box: node.getBoundingClientRect() }));
+            const problems = shown.filter(({ node, box }) => box.left < host.left - 0.5 || box.right > host.right + 0.5
+              || box.bottom > host.bottom + 0.5 || node.scrollWidth > node.clientWidth + 1 && node.clientWidth > 0 && !node.matches("input"))
+              .map(({ name }) => `cut ${name}`);
+            shown.forEach((first, index) => shown.slice(index + 1).forEach((second) => {
+              if (!first.node.contains(second.node) && !second.node.contains(first.node)
+                && Math.min(first.box.right, second.box.right) - Math.max(first.box.left, second.box.left) > 0.5
+                && Math.min(first.box.bottom, second.box.bottom) - Math.max(first.box.top, second.box.top) > 0.5) {
+                problems.push(`overlap ${first.name}+${second.name}`);
+              }
+            }));
+            return problems;
+          });
+          assert.deepEqual(found, [], `${status} at ${width}px`);
+        }
+      }
+    });
+  });
+}
+
 test("provider ad controls keep receiving input when the ad band compacts", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     await startAdBreak(page);

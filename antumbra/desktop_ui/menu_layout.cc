@@ -25,6 +25,7 @@ using umbra::ui::MenuItemKind;
 using umbra::ui::MenuNode;
 
 constexpr float kMinimumPanelTargets = 3;
+constexpr float kFitTolerance = 0.5F;
 
 struct Metrics {
   const LayoutInput* input = nullptr;
@@ -79,6 +80,39 @@ TextBlock Chevron(const Metrics& metrics, bool forward) {
 
 float WidthOf(const TextBlock& block) {
   return block.shaped.advance * block.font_size;
+}
+
+bool IsContinuationByte(char byte) {
+  return (static_cast<unsigned char>(byte) & 0xC0U) == 0x80U;
+}
+
+void FitBlock(const Metrics& metrics, TextBlock& block, float budget) {
+  if (WidthOf(block) <= budget + kFitTolerance) {
+    return;
+  }
+  std::vector<std::size_t> ends;
+  for (std::size_t end = 0; end < block.text.size(); ++end) {
+    if (!IsContinuationByte(block.text[end])) {
+      ends.push_back(end);
+    }
+  }
+  std::size_t low = 0;
+  std::size_t high = ends.size();
+  while (low < high) {
+    const std::size_t middle = low + ((high - low) / 2);
+    block.shaped = metrics.input->shaper->Shape(
+        block.text.substr(0, ends[middle]) + "\u2026",
+        metrics.input->catalogue->Direction());
+    if (WidthOf(block) <= budget) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+  block.shaped = metrics.input->shaper->Shape(
+      (low == 0 ? std::string() : block.text.substr(0, ends[low - 1])) +
+          "\u2026",
+      metrics.input->catalogue->Direction());
 }
 
 float BaselineOf(const Metrics& metrics, float top, float height) {
@@ -151,6 +185,19 @@ void PlaceRow(const Metrics& metrics, MenuRowLayout& row) {
   const Style& style = *metrics.style;
   const float baseline = BaselineOf(metrics, row.hit.y, row.hit.height);
   const float label_offset = style.medium + style.large + style.small;
+  float trailing = style.medium;
+  if (row.marker.has_value() && !row.header) {
+    trailing += WidthOf(*row.marker) + style.small;
+  }
+  const float room = std::max(0.0F, row.hit.width - label_offset - trailing);
+  if (row.value.has_value()) {
+    const float shared = std::max(0.0F, room - style.medium);
+    FitBlock(metrics, *row.value,
+             std::max(shared - WidthOf(row.label), shared / 2));
+    FitBlock(metrics, row.label, shared - WidthOf(*row.value));
+  } else {
+    FitBlock(metrics, row.label, room);
+  }
   const float label_width = WidthOf(row.label);
   row.label.origin =
       Point{StartX(metrics, row.hit, label_offset, label_width), baseline};
@@ -169,12 +216,10 @@ void PlaceRow(const Metrics& metrics, MenuRowLayout& row) {
         Rect{StartX(metrics, row.hit, style.medium, style.large),
              row.hit.Centre().y - (style.large / 2), style.large, style.large};
   }
-  float trailing = style.medium;
   if (row.marker.has_value()) {
     const float width = WidthOf(*row.marker);
     row.marker->origin =
-        Point{EndX(metrics, row.hit, trailing, width), baseline};
-    trailing += width + style.small;
+        Point{EndX(metrics, row.hit, style.medium, width), baseline};
   }
   if (row.value.has_value()) {
     const float width = WidthOf(*row.value);

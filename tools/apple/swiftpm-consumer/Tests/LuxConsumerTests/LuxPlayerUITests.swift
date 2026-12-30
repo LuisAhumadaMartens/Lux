@@ -30,6 +30,15 @@ final class LuxUIMessagesTests: XCTestCase {
         XCTAssertEqual(english.string(for: "ad.countdown", args: ["seconds": .integer(0)]), "Skip in 0 seconds")
     }
 
+    func testSpanishAndCatalanChooseBetweenOneAndOther() {
+        XCTAssertEqual(
+            messages("es").string(for: "ad.countdown", args: ["seconds": .integer(1)]), "Omitir en 1 segundo")
+        XCTAssertEqual(
+            messages("es").string(for: "ad.countdown", args: ["seconds": .integer(5)]), "Omitir en 5 segundos")
+        XCTAssertEqual(messages("ca").string(for: "ad.countdown", args: ["seconds": .integer(1)]), "Omet en 1 segon")
+        XCTAssertEqual(messages("ca").string(for: "ad.countdown", args: ["seconds": .integer(5)]), "Omet en 5 segons")
+    }
+
     func testRussianPluralUsesFourCategories() {
         let russian = messages("ru")
         XCTAssertEqual(

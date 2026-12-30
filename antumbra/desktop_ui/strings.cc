@@ -282,6 +282,10 @@ std::string_view Template(std::string_view key, Locale locale) {
       switch (locale) {
         case Locale::kEnglish:
           return message.english;
+        case Locale::kSpanish:
+          return message.spanish;
+        case Locale::kCatalan:
+          return message.catalan;
         case Locale::kRussian:
           return message.russian;
         case Locale::kPseudoAccented:

@@ -170,7 +170,7 @@ checks that the CSS, Kotlin and Swift outputs all need regeneration.
 
 Text never crosses the C ABI. The view model carries catalogue keys and arguments, and `LuxUIMessages` formats them
 with the generated `UiStringCatalogue`. The formatter implements the part of ICU MessageFormat the catalogue uses:
-plain arguments, `plural` with `#` and exact `=n` selectors, and `select`. Plural rules exist for English and Russian;
+plain arguments, `plural` with `#` and exact `=n` selectors, and `select`. Plural rules exist for English, Spanish, Catalan and Russian;
 every other language uses the `other` branch until its rules are added. A locale without a catalogue entry falls back
 to English. The binding takes its default layout direction from the current locale, even when the catalogue falls back.
 A host can set `rightToLeft` explicitly when creating `LuxUI`.

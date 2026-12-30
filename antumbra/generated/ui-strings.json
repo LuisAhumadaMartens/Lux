@@ -1,8 +1,10 @@
 {
   "localeDirections": {
     "ar-XB": "rtl",
+    "ca": "ltr",
     "en": "ltr",
     "en-XA": "ltr",
+    "es": "ltr",
     "ru": "ltr"
   },
   "messages": {
@@ -13,8 +15,10 @@
       "description": "Time remaining before the advertisement can be skipped.",
       "locales": {
         "ar-XB": "[{seconds, plural, one {Skip in # second} other {Skip in # seconds}}]",
+        "ca": "{seconds, plural, one {Omet en # segon} other {Omet en # segons}}",
         "en": "{seconds, plural, one {Skip in # second} other {Skip in # seconds}}",
         "en-XA": "[{seconds, plural, one {Skíp íñ # séçóñd} other {Skíp íñ # séçóñds}} ~~~]",
+        "es": "{seconds, plural, one {Omitir en # segundo} other {Omitir en # segundos}}",
         "ru": "{seconds, plural, one {Пропустить через # секунду} few {Пропустить через # секунды} many {Пропустить через # секунд} other {Пропустить через # секунды}}"
       }
     },
@@ -25,8 +29,10 @@
       "description": "Seconds until Skip is available when the ad band has very little space.",
       "locales": {
         "ar-XB": "[Skip in {seconds}]",
+        "ca": "Omet en {seconds}",
         "en": "Skip in {seconds}",
         "en-XA": "[Skíp íñ {seconds} ~~~]",
+        "es": "Omitir en {seconds}",
         "ru": "Пропустить через {seconds} с"
       }
     },
@@ -38,8 +44,10 @@
       "description": "Position of this advertisement in the current advertisement pod.",
       "locales": {
         "ar-XB": "[Ad {index} of {count}]",
+        "ca": "Anunci {index} de {count}",
         "en": "Ad {index} of {count}",
         "en-XA": "[Ád {index} óf {count} ~~~]",
+        "es": "Anuncio {index} de {count}",
         "ru": "Реклама {index} из {count}"
       }
     },
@@ -51,8 +59,10 @@
       "description": "Short advertisement position and pod size for a narrow ad band.",
       "locales": {
         "ar-XB": "[Ad {index}/{count}]",
+        "ca": "Anunci {index}/{count}",
         "en": "Ad {index}/{count}",
         "en-XA": "[Ád {index}/{count} ~~~]",
+        "es": "Anuncio {index}/{count}",
         "ru": "Реклама {index}/{count}"
       }
     },
@@ -61,8 +71,10 @@
       "description": "Announcement spoken when an advertisement starts.",
       "locales": {
         "ar-XB": "[Advertisement]",
+        "ca": "Anunci",
         "en": "Advertisement",
         "en-XA": "[Ádvértíséméñt ~~~]",
+        "es": "Anuncio",
         "ru": "Реклама"
       }
     },
@@ -71,8 +83,10 @@
       "description": "Announcement spoken when playback falls behind the live edge.",
       "locales": {
         "ar-XB": "[Behind live]",
+        "ca": "Amb retard respecte al directe",
         "en": "Behind live",
         "en-XA": "[Béhíñd lívé ~~~]",
+        "es": "Con retraso respecto al vivo",
         "ru": "Отставание от прямого эфира"
       }
     },
@@ -83,8 +97,10 @@
       "description": "Announcement spoken when playback fails.",
       "locales": {
         "ar-XB": "[Playback error {code}]",
+        "ca": "Error de reproducció {code}",
         "en": "Playback error {code}",
         "en-XA": "[Pláýbáçk érrór {code} ~~~]",
+        "es": "Error de reproducción {code}",
         "ru": "Ошибка воспроизведения {code}"
       }
     },
@@ -93,8 +109,10 @@
       "description": "Announcement spoken when playback reaches the live edge.",
       "locales": {
         "ar-XB": "[Live]",
+        "ca": "En directe",
         "en": "Live",
         "en-XA": "[Lívé ~~~]",
+        "es": "En vivo",
         "ru": "В прямом эфире"
       }
     },
@@ -103,8 +121,10 @@
       "description": "Announcement spoken when playback is paused.",
       "locales": {
         "ar-XB": "[Paused]",
+        "ca": "En pausa",
         "en": "Paused",
         "en-XA": "[Páúséd ~~~]",
+        "es": "En pausa",
         "ru": "Пауза"
       }
     },
@@ -113,8 +133,10 @@
       "description": "Announcement spoken when playback starts.",
       "locales": {
         "ar-XB": "[Playing]",
+        "ca": "S’està reproduint",
         "en": "Playing",
         "en-XA": "[Pláýíñg ~~~]",
+        "es": "Reproduciendo",
         "ru": "Воспроизведение"
       }
     },
@@ -125,8 +147,10 @@
       "description": "Announcement spoken after a seek completes.",
       "locales": {
         "ar-XB": "[Playback position changed to {position_s, plural, one {# second} other {# seconds}}]",
+        "ca": "La posició de reproducció ha canviat a {position_s, plural, one {# segon} other {# segons}}",
         "en": "Playback position changed to {position_s, plural, one {# second} other {# seconds}}",
         "en-XA": "[Pláýbáçk pósítíóñ çháñgéd tó {position_s, plural, one {# séçóñd} other {# séçóñds}} ~~~]",
+        "es": "La posición de reproducción cambió a {position_s, plural, one {# segundo} other {# segundos}}",
         "ru": "Позиция воспроизведения изменена на {position_s, plural, one {# секунду} few {# секунды} many {# секунд} other {# секунды}}"
       }
     },
@@ -135,8 +159,10 @@
       "description": "Accessible label and visible text of the control that opens the advertiser's page during an advertisement.",
       "locales": {
         "ar-XB": "[Learn more]",
+        "ca": "Més informació",
         "en": "Learn more",
         "en-XA": "[Léárñ móré ~~~]",
+        "es": "Más información",
         "ru": "Подробнее"
       }
     },
@@ -145,8 +171,10 @@
       "description": "Button that stops the countdown to the next video.",
       "locales": {
         "ar-XB": "[Cancel]",
+        "ca": "Cancel·la",
         "en": "Cancel",
         "en-XA": "[Çáñçél ~~~]",
+        "es": "Cancelar",
         "ru": "Отмена"
       }
     },
@@ -155,8 +183,10 @@
       "description": "Accessible label for the full-screen control.",
       "locales": {
         "ar-XB": "[Full screen]",
+        "ca": "Pantalla completa",
         "en": "Full screen",
         "en-XA": "[Fúll sçrééñ ~~~]",
+        "es": "Pantalla completa",
         "ru": "На весь экран"
       }
     },
@@ -165,8 +195,10 @@
       "description": "Accessible label and visible text of the live badge while playback is behind the live edge; activating it returns to the live edge.",
       "locales": {
         "ar-XB": "[Go to live]",
+        "ca": "Ves al directe",
         "en": "Go to live",
         "en-XA": "[Gó tó lívé ~~~]",
+        "es": "Ir al vivo",
         "ru": "Перейти в эфир"
       }
     },
@@ -175,8 +207,10 @@
       "description": "Accessible label and visible text of the live badge while playback is at the live edge.",
       "locales": {
         "ar-XB": "[LIVE]",
+        "ca": "EN DIRECTE",
         "en": "LIVE",
         "en-XA": "[LÍVÉ ~~~]",
+        "es": "EN VIVO",
         "ru": "В ЭФИРЕ"
       }
     },
@@ -185,8 +219,10 @@
       "description": "Accessible label for the mute control.",
       "locales": {
         "ar-XB": "[Mute]",
+        "ca": "Silencia",
         "en": "Mute",
         "en-XA": "[Múté ~~~]",
+        "es": "Silenciar",
         "ru": "Выключить звук"
       }
     },
@@ -195,8 +231,10 @@
       "description": "Accessible label for the pause control.",
       "locales": {
         "ar-XB": "[Pause]",
+        "ca": "Posa en pausa",
         "en": "Pause",
         "en-XA": "[Páúsé ~~~]",
+        "es": "Pausar",
         "ru": "Пауза"
       }
     },
@@ -205,8 +243,10 @@
       "description": "Accessible label for the picture-in-picture control.",
       "locales": {
         "ar-XB": "[Picture in picture]",
+        "ca": "Imatge en imatge",
         "en": "Picture in picture",
         "en-XA": "[Píçtúré íñ píçtúré ~~~]",
+        "es": "Imagen en imagen",
         "ru": "Картинка в картинке"
       }
     },
@@ -215,8 +255,10 @@
       "description": "Accessible label for the play control.",
       "locales": {
         "ar-XB": "[Play]",
+        "ca": "Reprodueix",
         "en": "Play",
         "en-XA": "[Pláý ~~~]",
+        "es": "Reproducir",
         "ru": "Воспроизвести"
       }
     },
@@ -225,8 +267,10 @@
       "description": "Button that plays the next video at once.",
       "locales": {
         "ar-XB": "[Play now]",
+        "ca": "Reprodueix ara",
         "en": "Play now",
         "en-XA": "[Pláý ñów ~~~]",
+        "es": "Reproducir ahora",
         "ru": "Смотреть сейчас"
       }
     },
@@ -235,8 +279,10 @@
       "description": "Accessible label for restarting a finished video.",
       "locales": {
         "ar-XB": "[Replay]",
+        "ca": "Torna-ho a veure",
         "en": "Replay",
         "en-XA": "[Répláý ~~~]",
+        "es": "Volver a ver",
         "ru": "Воспроизвести снова"
       }
     },
@@ -245,8 +291,10 @@
       "description": "Accessible label for the seek control.",
       "locales": {
         "ar-XB": "[Seek]",
+        "ca": "Posició",
         "en": "Seek",
         "en-XA": "[Séék ~~~]",
+        "es": "Posición",
         "ru": "Перемотка"
       }
     },
@@ -255,8 +303,10 @@
       "description": "Accessible label for the settings menu.",
       "locales": {
         "ar-XB": "[Settings]",
+        "ca": "Configuració",
         "en": "Settings",
         "en-XA": "[Séttíñgs ~~~]",
+        "es": "Configuración",
         "ru": "Настройки"
       }
     },
@@ -265,8 +315,10 @@
       "description": "Accessible label for the skip advertisement control.",
       "locales": {
         "ar-XB": "[Skip ad]",
+        "ca": "Omet l’anunci",
         "en": "Skip ad",
         "en-XA": "[Skíp ád ~~~]",
+        "es": "Omitir anuncio",
         "ru": "Пропустить рекламу"
       }
     },
@@ -275,8 +327,10 @@
       "description": "Accessible label for the volume control.",
       "locales": {
         "ar-XB": "[Volume]",
+        "ca": "Volum",
         "en": "Volume",
         "en-XA": "[Vólúmé ~~~]",
+        "es": "Volumen",
         "ru": "Громкость"
       }
     },
@@ -285,8 +339,10 @@
       "description": "Advice shown for catalogue code 1001.",
       "locales": {
         "ar-XB": "[Check your connection, then try again.]",
+        "ca": "Comprova la connexió i torna-ho a provar.",
         "en": "Check your connection, then try again.",
         "en-XA": "[Çhéçk ýóúr çóññéçtíóñ, théñ trý ágáíñ. ~~~]",
+        "es": "Revisa tu conexión y vuelve a intentarlo.",
         "ru": "Проверьте подключение и попробуйте ещё раз."
       }
     },
@@ -295,8 +351,10 @@
       "description": "Heading shown for catalogue code 1001.",
       "locales": {
         "ar-XB": "[Can’t connect]",
+        "ca": "No hi ha connexió",
         "en": "Can’t connect",
         "en-XA": "[Çáñ’t çóññéçt ~~~]",
+        "es": "No hay conexión",
         "ru": "Не удалось подключиться"
       }
     },
@@ -305,8 +363,10 @@
       "description": "Advice shown for catalogue code 1002.",
       "locales": {
         "ar-XB": "[Your account or region may not include it.]",
+        "ca": "Potser el teu compte o la teva regió no l’inclouen.",
         "en": "Your account or region may not include it.",
         "en-XA": "[Yóúr áççóúñt ór régíóñ máý ñót íñçlúdé ít. ~~~]",
+        "es": "Es posible que tu cuenta o región no lo incluya.",
         "ru": "Возможно, оно недоступно для вашей учётной записи или в вашем регионе."
       }
     },
@@ -315,8 +375,10 @@
       "description": "Heading shown for catalogue code 1002.",
       "locales": {
         "ar-XB": "[You can’t watch this video]",
+        "ca": "No pots veure aquest vídeo",
         "en": "You can’t watch this video",
         "en-XA": "[Yóú çáñ’t wátçh thís vídéó ~~~]",
+        "es": "No puedes ver este video",
         "ru": "Вы не можете посмотреть это видео"
       }
     },
@@ -325,8 +387,10 @@
       "description": "Advice shown for catalogue code 1006.",
       "locales": {
         "ar-XB": "[It may have been moved or removed.]",
+        "ca": "Potser s’ha mogut o s’ha eliminat.",
         "en": "It may have been moved or removed.",
         "en-XA": "[Ít máý hávé bééñ móvéd ór rémóvéd. ~~~]",
+        "es": "Es posible que se haya movido o eliminado.",
         "ru": "Возможно, его переместили или удалили."
       }
     },
@@ -335,8 +399,10 @@
       "description": "Heading shown for catalogue code 1006.",
       "locales": {
         "ar-XB": "[This video isn’t available]",
+        "ca": "Aquest vídeo no està disponible",
         "en": "This video isn’t available",
         "en-XA": "[Thís vídéó ísñ’t áváíláblé ~~~]",
+        "es": "Este video no está disponible",
         "ru": "Видео недоступно"
       }
     },
@@ -345,8 +411,10 @@
       "description": "Advice shown for catalogue code 1010.",
       "locales": {
         "ar-XB": "[Try again in a moment.]",
+        "ca": "Torna-ho a provar d’aquí a un moment.",
         "en": "Try again in a moment.",
         "en-XA": "[Trý ágáíñ íñ á móméñt. ~~~]",
+        "es": "Vuelve a intentarlo en un momento.",
         "ru": "Попробуйте ещё раз через минуту."
       }
     },
@@ -355,8 +423,10 @@
       "description": "Heading shown for catalogue code 1010.",
       "locales": {
         "ar-XB": "[The service is busy]",
+        "ca": "El servei està ocupat",
         "en": "The service is busy",
         "en-XA": "[Thé sérvíçé ís búsý ~~~]",
+        "es": "El servicio está ocupado",
         "ru": "Сервис занят"
       }
     },
@@ -365,8 +435,10 @@
       "description": "Advice shown for catalogue code 3001.",
       "locales": {
         "ar-XB": "[The file can’t be read.]",
+        "ca": "El fitxer no es pot llegir.",
         "en": "The file can’t be read.",
         "en-XA": "[Thé fílé çáñ’t bé réád. ~~~]",
+        "es": "El archivo no se puede leer.",
         "ru": "Не удалось прочитать файл."
       }
     },
@@ -375,8 +447,10 @@
       "description": "Heading shown for catalogue code 3001.",
       "locales": {
         "ar-XB": "[This video is damaged]",
+        "ca": "Aquest vídeo està malmès",
         "en": "This video is damaged",
         "en-XA": "[Thís vídéó ís dámágéd ~~~]",
+        "es": "Este video está dañado",
         "ru": "Видео повреждено"
       }
     },
@@ -385,8 +459,10 @@
       "description": "Advice shown for catalogue code 4001.",
       "locales": {
         "ar-XB": "[Try another browser or device.]",
+        "ca": "Prova amb un altre navegador o dispositiu.",
         "en": "Try another browser or device.",
         "en-XA": "[Trý áñóthér brówsér ór dévíçé. ~~~]",
+        "es": "Prueba con otro navegador o dispositivo.",
         "ru": "Попробуйте другой браузер или устройство."
       }
     },
@@ -395,8 +471,10 @@
       "description": "Heading shown for catalogue code 4001.",
       "locales": {
         "ar-XB": "[This device can’t play this video]",
+        "ca": "Aquest dispositiu no pot reproduir aquest vídeo",
         "en": "This device can’t play this video",
         "en-XA": "[Thís dévíçé çáñ’t pláý thís vídéó ~~~]",
+        "es": "Este dispositivo no puede reproducir este video",
         "ru": "Устройство не может воспроизвести это видео"
       }
     },
@@ -405,8 +483,10 @@
       "description": "Advice shown for catalogue code 5001.",
       "locales": {
         "ar-XB": "[It can’t be unlocked on this device or account.]",
+        "ca": "No es pot desbloquejar en aquest dispositiu o amb aquest compte.",
         "en": "It can’t be unlocked on this device or account.",
         "en-XA": "[Ít çáñ’t bé úñlóçkéd óñ thís dévíçé ór áççóúñt. ~~~]",
+        "es": "No se puede desbloquear en este dispositivo o con esta cuenta.",
         "ru": "Его нельзя разблокировать на этом устройстве или с этой учётной записью."
       }
     },
@@ -415,8 +495,10 @@
       "description": "Heading shown for catalogue code 5001.",
       "locales": {
         "ar-XB": "[This video is protected]",
+        "ca": "Aquest vídeo està protegit",
         "en": "This video is protected",
         "en-XA": "[Thís vídéó ís prótéçtéd ~~~]",
+        "es": "Este video está protegido",
         "ru": "Видео защищено"
       }
     },
@@ -425,8 +507,10 @@
       "description": "Confirmation shown after copying the playback error code.",
       "locales": {
         "ar-XB": "[Copied]",
+        "ca": "Copiat",
         "en": "Copied",
         "en-XA": "[Çópíéd ~~~]",
+        "es": "Copiado",
         "ru": "Скопировано"
       }
     },
@@ -437,8 +521,10 @@
       "description": "Accessible label for copying the displayed playback error code.",
       "locales": {
         "ar-XB": "[{code}, copy]",
+        "ca": "{code}, copia",
         "en": "{code}, copy",
         "en-XA": "[{code}, çópý ~~~]",
+        "es": "{code}, copiar",
         "ru": "{code}, скопировать"
       }
     },
@@ -447,8 +533,10 @@
       "description": "Advice shown for an error without dedicated wording.",
       "locales": {
         "ar-XB": "[Close the video and open it again.]",
+        "ca": "Tanca el vídeo i torna’l a obrir.",
         "en": "Close the video and open it again.",
         "en-XA": "[Çlósé thé vídéó áñd ópéñ ít ágáíñ. ~~~]",
+        "es": "Cierra el video y vuelve a abrirlo.",
         "ru": "Закройте видео и откройте его снова."
       }
     },
@@ -457,8 +545,10 @@
       "description": "Heading shown for an error without dedicated wording.",
       "locales": {
         "ar-XB": "[Something went wrong]",
+        "ca": "Alguna cosa ha anat malament",
         "en": "Something went wrong",
         "en-XA": "[Sóméthíñg wéñt wróñg ~~~]",
+        "es": "Algo salió mal",
         "ru": "Что-то пошло не так"
       }
     },
@@ -467,8 +557,10 @@
       "description": "Accessible label for leaving full screen from a playback error.",
       "locales": {
         "ar-XB": "[Leave full screen]",
+        "ca": "Surt de la pantalla completa",
         "en": "Leave full screen",
         "en-XA": "[Léávé fúll sçrééñ ~~~]",
+        "es": "Salir de pantalla completa",
         "ru": "Выйти из полноэкранного режима"
       }
     },
@@ -480,8 +572,10 @@
       "description": "Playback error detail shown with its stable error code.",
       "locales": {
         "ar-XB": "[{category, select, network {Network error {code}.} decode {Decoder error {code}.} other {Playback stopped. Error {code}.}}]",
+        "ca": "{category, select, network {Error de xarxa {code}.} decode {Error del descodificador {code}.} other {La reproducció s’ha aturat. Error {code}.}}",
         "en": "{category, select, network {Network error {code}.} decode {Decoder error {code}.} other {Playback stopped. Error {code}.}}",
         "en-XA": "[{category, select, network {Ñétwórk érrór {code}.} decode {Déçódér érrór {code}.} other {Pláýbáçk stóppéd. Érrór {code}.}} ~~~]",
+        "es": "{category, select, network {Error de red {code}.} decode {Error del decodificador {code}.} other {La reproducción se detuvo. Error {code}.}}",
         "ru": "{category, select, network {Ошибка сети {code}.} decode {Ошибка декодирования {code}.} other {Воспроизведение остановлено. Ошибка {code}.}}"
       }
     },
@@ -490,8 +584,10 @@
       "description": "Action that reloads the video after a retryable error.",
       "locales": {
         "ar-XB": "[Try again]",
+        "ca": "Torna-ho a provar",
         "en": "Try again",
         "en-XA": "[Trý ágáíñ ~~~]",
+        "es": "Reintentar",
         "ru": "Попробовать ещё раз"
       }
     },
@@ -500,8 +596,10 @@
       "description": "Heading shown in the playback error panel.",
       "locales": {
         "ar-XB": "[Playback error]",
+        "ca": "Error de reproducció",
         "en": "Playback error",
         "en-XA": "[Pláýbáçk érrór ~~~]",
+        "es": "Error de reproducción",
         "ru": "Ошибка воспроизведения"
       }
     },
@@ -510,8 +608,10 @@
       "description": "Settings menu entry that opens the list of audio tracks, such as languages.",
       "locales": {
         "ar-XB": "[Audio]",
+        "ca": "Àudio",
         "en": "Audio",
         "en-XA": "[Áúdíó ~~~]",
+        "es": "Audio",
         "ru": "Звук"
       }
     },
@@ -520,8 +620,10 @@
       "description": "Settings menu entry that opens the list of subtitle and caption tracks.",
       "locales": {
         "ar-XB": "[Captions]",
+        "ca": "Subtítols",
         "en": "Captions",
         "en-XA": "[Çáptíóñs ~~~]",
+        "es": "Subtítulos",
         "ru": "Субтитры"
       }
     },
@@ -530,8 +632,10 @@
       "description": "Captions menu choice that hides every subtitle and caption track.",
       "locales": {
         "ar-XB": "[Off]",
+        "ca": "Desactivats",
         "en": "Off",
         "en-XA": "[Óff ~~~]",
+        "es": "Desactivados",
         "ru": "Выкл."
       }
     },
@@ -540,8 +644,10 @@
       "description": "Accessible label for the button that closes the settings menu.",
       "locales": {
         "ar-XB": "[Close]",
+        "ca": "Tanca",
         "en": "Close",
         "en-XA": "[Çlósé ~~~]",
+        "es": "Cerrar",
         "ru": "Закрыть"
       }
     },
@@ -552,8 +658,10 @@
       "description": "Menu entry whose text comes from the media, such as an audio track name or a quality level. The text is shown as given.",
       "locales": {
         "ar-XB": "[{text}]",
+        "ca": "{text}",
         "en": "{text}",
         "en-XA": "[{text} ~~~]",
+        "es": "{text}",
         "ru": "{text}"
       }
     },
@@ -562,8 +670,10 @@
       "description": "Settings menu entry that opens the list of video quality levels.",
       "locales": {
         "ar-XB": "[Quality]",
+        "ca": "Qualitat",
         "en": "Quality",
         "en-XA": "[Qúálítý ~~~]",
+        "es": "Calidad",
         "ru": "Качество"
       }
     },
@@ -572,8 +682,10 @@
       "description": "Quality menu choice that lets the player pick the video quality automatically.",
       "locales": {
         "ar-XB": "[Auto]",
+        "ca": "Auto",
         "en": "Auto",
         "en-XA": "[Áútó ~~~]",
+        "es": "Auto",
         "ru": "Авто"
       }
     },
@@ -582,8 +694,10 @@
       "description": "Settings menu entry that opens the list of playback speeds.",
       "locales": {
         "ar-XB": "[Speed]",
+        "ca": "Velocitat",
         "en": "Speed",
         "en-XA": "[Spééd ~~~]",
+        "es": "Velocidad",
         "ru": "Скорость"
       }
     },
@@ -592,8 +706,10 @@
       "description": "Speed menu choice for playing at the normal rate, shown instead of a multiplier.",
       "locales": {
         "ar-XB": "[Normal]",
+        "ca": "Normal",
         "en": "Normal",
         "en-XA": "[Ñórmál ~~~]",
+        "es": "Normal",
         "ru": "Обычная"
       }
     },
@@ -602,8 +718,10 @@
       "description": "Settings menu entry that opens the list of subtitle and caption tracks in a menu drawn by the theme.",
       "locales": {
         "ar-XB": "[Subtitles]",
+        "ca": "Subtítols",
         "en": "Subtitles",
         "en-XA": "[Súbtítlés ~~~]",
+        "es": "Subtítulos",
         "ru": "Субтитры"
       }
     },
@@ -612,8 +730,10 @@
       "description": "Shown when a live stream has finished.",
       "locales": {
         "ar-XB": "[This live stream has ended]",
+        "ca": "L’emissió en directe ha acabat",
         "en": "This live stream has ended",
         "en-XA": "[Thís lívé stréám hás éñdéd ~~~]",
+        "es": "La transmisión en vivo terminó",
         "ru": "Прямая трансляция завершена"
       }
     },
@@ -622,8 +742,10 @@
       "description": "Heading over the next video when no countdown runs.",
       "locales": {
         "ar-XB": "[Up next]",
+        "ca": "A continuació",
         "en": "Up next",
         "en-XA": "[Úp ñéxt ~~~]",
+        "es": "A continuación",
         "ru": "Далее"
       }
     },
@@ -634,8 +756,10 @@
       "description": "Heading over the next video with the seconds left before it plays.",
       "locales": {
         "ar-XB": "[Up next in {seconds}]",
+        "ca": "A continuació en {seconds}",
         "en": "Up next in {seconds}",
         "en-XA": "[Úp ñéxt íñ {seconds} ~~~]",
+        "es": "A continuación en {seconds}",
         "ru": "Далее через {seconds}"
       }
     },
@@ -644,8 +768,10 @@
       "description": "Accessible label for the button that closes the statistics panel.",
       "locales": {
         "ar-XB": "[Close statistics]",
+        "ca": "Tanca les estadístiques",
         "en": "Close statistics",
         "en-XA": "[Çlósé státístíçs ~~~]",
+        "es": "Cerrar estadísticas",
         "ru": "Закрыть статистику"
       }
     },
@@ -654,8 +780,10 @@
       "description": "Accessible name of the screen where the code that opens statistics is entered.",
       "locales": {
         "ar-XB": "[Statistics code]",
+        "ca": "Codi d’estadístiques",
         "en": "Statistics code",
         "en-XA": "[Státístíçs çódé ~~~]",
+        "es": "Código de estadísticas",
         "ru": "Код статистики"
       }
     },
@@ -664,8 +792,10 @@
       "description": "Accessible label of the statistics copy button after the text was copied.",
       "locales": {
         "ar-XB": "[Copied]",
+        "ca": "Copiat",
         "en": "Copied",
         "en-XA": "[Çópíéd ~~~]",
+        "es": "Copiado",
         "ru": "Скопировано"
       }
     },
@@ -674,8 +804,10 @@
       "description": "Accessible label for the button that copies every statistic as text.",
       "locales": {
         "ar-XB": "[Copy all]",
+        "ca": "Copia-ho tot",
         "en": "Copy all",
         "en-XA": "[Çópý áll ~~~]",
+        "es": "Copiar todo",
         "ru": "Скопировать всё"
       }
     },
@@ -687,8 +819,10 @@
       "description": "Progress through the code that opens statistics.",
       "locales": {
         "ar-XB": "[{entered} of {total}]",
+        "ca": "{entered} de {total}",
         "en": "{entered} of {total}",
         "en-XA": "[{entered} óf {total} ~~~]",
+        "es": "{entered} de {total}",
         "ru": "{entered} из {total}"
       }
     },
@@ -697,8 +831,10 @@
       "description": "Word under the code squares that tells a touch viewer to swipe.",
       "locales": {
         "ar-XB": "[Swipe]",
+        "ca": "Llisca",
         "en": "Swipe",
         "en-XA": "[Swípé ~~~]",
+        "es": "Desliza",
         "ru": "Смахните"
       }
     },
@@ -709,8 +845,10 @@
       "description": "Distance behind the live edge shown beside the live badge, as a clock value with a leading minus sign.",
       "locales": {
         "ar-XB": "[-{clock}]",
+        "ca": "-{clock}",
         "en": "-{clock}",
         "en-XA": "[-{clock} ~~~]",
+        "es": "-{clock}",
         "ru": "-{clock}"
       }
     },
@@ -721,8 +859,10 @@
       "description": "Accessible value for the live seek control.",
       "locales": {
         "ar-XB": "[Live, {behind_s, plural, one {# second} other {# seconds}} behind]",
+        "ca": "En directe, {behind_s, plural, one {# segon} other {# segons}} de retard",
         "en": "Live, {behind_s, plural, one {# second} other {# seconds}} behind",
         "en-XA": "[Lívé, {behind_s, plural, one {# séçóñd} other {# séçóñds}} béhíñd ~~~]",
+        "es": "En vivo, {behind_s, plural, one {# segundo} other {# segundos}} de retraso",
         "ru": "Прямой эфир, отставание на {behind_s, plural, one {# секунду} few {# секунды} many {# секунд} other {# секунды}}"
       }
     },
@@ -731,8 +871,10 @@
       "description": "Accessible value for a muted volume control.",
       "locales": {
         "ar-XB": "[Muted]",
+        "ca": "Silenciat",
         "en": "Muted",
         "en-XA": "[Mútéd ~~~]",
+        "es": "Silenciado",
         "ru": "Без звука"
       }
     },
@@ -743,8 +885,10 @@
       "description": "Accessible percentage value for the volume control.",
       "locales": {
         "ar-XB": "[{percent}%]",
+        "ca": "{percent}%",
         "en": "{percent}%",
         "en-XA": "[{percent}% ~~~]",
+        "es": "{percent} %",
         "ru": "{percent}%"
       }
     },
@@ -756,8 +900,10 @@
       "description": "Accessible elapsed and total durations for the seek control.",
       "locales": {
         "ar-XB": "[{elapsed_s, plural, one {# second} other {# seconds}} of {total_s, plural, one {# second} other {# seconds}}]",
+        "ca": "{elapsed_s, plural, one {# segon} other {# segons}} de {total_s, plural, one {# segon} other {# segons}}",
         "en": "{elapsed_s, plural, one {# second} other {# seconds}} of {total_s, plural, one {# second} other {# seconds}}",
         "en-XA": "[{elapsed_s, plural, one {# séçóñd} other {# séçóñds}} óf {total_s, plural, one {# séçóñd} other {# séçóñds}} ~~~]",
+        "es": "{elapsed_s, plural, one {# segundo} other {# segundos}} de {total_s, plural, one {# segundo} other {# segundos}}",
         "ru": "{elapsed_s, plural, one {# секунда} few {# секунды} many {# секунд} other {# секунды}} из {total_s, plural, one {# секунды} few {# секунд} many {# секунд} other {# секунд}}"
       }
     }
