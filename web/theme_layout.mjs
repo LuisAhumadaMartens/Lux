@@ -26,6 +26,11 @@ function mainRegion(regions) {
   return !holdsRows("bottom") && holdsRows("edge") ? "edge" : "bottom";
 }
 
+function standsAlone(row) {
+  const progress = row.querySelector(":scope > .progress:not(:only-child)");
+  return progress !== null && getComputedStyle(progress).flexBasis === "100%";
+}
+
 export class ThemeLayout {
   #element;
   #hosts;
@@ -177,12 +182,12 @@ export class ThemeLayout {
       this.#folded = false;
       this.place(this.#section, this.#nodes);
     }
-    this.#wrapRows();
+    this.#wrapRows(root);
     const height = visibleHeight();
     if (this.#crowded(height, controls)) {
       this.#folded = true;
       this.place(this.#section, this.#nodes);
-      this.#wrapRows();
+      this.#wrapRows(root);
     }
     const margin = Number.parseFloat(globalThis.getComputedStyle?.(controls)?.marginTop) || 0;
     if (controls.offsetHeight + Math.max(margin, this.#heightAbove()) > height) {
@@ -190,10 +195,11 @@ export class ThemeLayout {
     }
   }
 
-  #wrapRows() {
+  #wrapRows(root) {
+    const spaced = root.hasAttribute("data-control-spacing");
     for (const { node } of this.#rows) {
       node.removeAttribute("data-wrapped");
-      if (node.scrollWidth > node.clientWidth) {
+      if (node.scrollWidth > node.clientWidth || (spaced && standsAlone(node))) {
         node.setAttribute("data-wrapped", "");
       }
     }

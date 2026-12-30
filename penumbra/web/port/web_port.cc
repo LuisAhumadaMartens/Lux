@@ -402,7 +402,9 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
       return false;
     }
     if (ChangesTypeOnCanvas(from)) {
-      return WebCodecsPlays(to);
+      return lease_->held
+                 ? WebCodecsPlays(to, decoder_settings_.prefer_hardware)
+                 : WebCodecsPlays(to);
     }
     if (!IsFragmentedMp4Codec(to.info.codec)) {
       return false;
@@ -631,19 +633,20 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
     probe.track_id = source_track_id;
     probe.type = info.type();
     probe.mime_type = Mp4MimeType(info);
-    probe.codec = WebCodecsCodecString(info).value_or(info.codec_string);
+    const CodecConfiguration shape = DescribeCodecShape(
+        info, WebCodecsCodecString(info).value_or(info.codec_string));
+    probe.codec = shape.codec;
     probe.bitrate = request.bitrate;
+    probe.width = shape.coded_width;
+    probe.height = shape.coded_height;
+    probe.channels = shape.channel_count;
+    probe.sample_rate = shape.sample_rate;
     if (const auto* video = std::get_if<VideoInfo>(&info.format)) {
-      probe.width = video->coded_width;
-      probe.height = video->coded_height;
       probe.frame_rate =
           video->frame_rate.is_positive()
               ? static_cast<double>(video->frame_rate.numerator()) /
                     static_cast<double>(video->frame_rate.denominator())
               : kNominalProbeFrameRate;
-    } else if (const auto* audio = std::get_if<AudioInfo>(&info.format)) {
-      probe.channels = audio->channel_count;
-      probe.sample_rate = audio->sample_rate;
     }
     return probe;
   }
@@ -654,7 +657,9 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
            options_.output->IsTypeSupported(Mp4MimeType(info));
   }
 
-  [[nodiscard]] CodecSupport WebCodecsSupport(const StreamInfo& info) const {
+  [[nodiscard]] CodecSupport WebCodecsSupport(
+      const StreamInfo& info,
+      std::optional<HardwarePreference> preference = std::nullopt) const {
     if (options_.frame_output == nullptr ||
         (info.type() != StreamType::kAudio &&
          info.type() != StreamType::kVideo)) {
@@ -664,13 +669,35 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
     if (!codec.has_value()) {
       return CodecSupport::kUnsupported;
     }
-    return options_.frame_output->SupportsCodec(info.type(), *codec);
+    CodecConfiguration query = DescribeCodecQuery(info, *codec);
+    if (info.type() != StreamType::kVideo ||
+        preference == HardwarePreference::kAuto) {
+      return options_.frame_output->SupportsCodec(query);
+    }
+    if (!preference.has_value()) {
+      query.allow_cached_refusal = false;
+      return options_.frame_output->SupportsCodec(query);
+    }
+    CodecSupport hardware = CodecSupport::kUnsupported;
+    if (preference == HardwarePreference::kAlways) {
+      query.hardware_acceleration = HardwareAcceleration::kPreferHardware;
+      hardware = options_.frame_output->SupportsCodec(query);
+      if (hardware == CodecSupport::kSupported) {
+        return hardware;
+      }
+    }
+    query.hardware_acceleration = HardwareAcceleration::kPreferSoftware;
+    const CodecSupport software = options_.frame_output->SupportsCodec(query);
+    return software == CodecSupport::kUnsupported ? hardware : software;
   }
 
-  [[nodiscard]] bool WebCodecsPlays(const StreamConfig& stream) const {
+  [[nodiscard]] bool WebCodecsPlays(
+      const StreamConfig& stream,
+      std::optional<HardwarePreference> preference = std::nullopt) const {
     return !stream.encryption_scheme.has_value() &&
            !IsHighDynamicRange(stream.info) &&
-           WebCodecsSupport(stream.info) != CodecSupport::kUnsupported;
+           WebCodecsSupport(stream.info, preference) !=
+               CodecSupport::kUnsupported;
   }
 
   [[nodiscard]] bool ChangesTypeOnCanvas(const StreamConfig& from) const {
@@ -696,7 +723,8 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
       if (type != StreamType::kAudio && type != StreamType::kVideo) {
         continue;
       }
-      if (canvas ? !WebCodecsPlays(stream) : !MediaSourcePlays(stream.info)) {
+      if (canvas ? !WebCodecsPlays(stream, config.decoder.prefer_hardware)
+                 : !MediaSourcePlays(stream.info)) {
         return absl::UnimplementedError(
             absl::StrCat("the committed web output cannot play track ",
                          stream.info.track_id));
@@ -745,9 +773,9 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
     inputs.device_requires_mse = options_.output->DeviceRequiresMse();
     const bool mse_only = options_.frame_output == nullptr;
     for (const StreamConfig& stream : config.streams) {
-      inputs.streams.push_back(
-          DescribeStream(stream, mse_only || MediaSourcePlays(stream.info),
-                         WebCodecsPlays(stream)));
+      inputs.streams.push_back(DescribeStream(
+          stream, mse_only || MediaSourcePlays(stream.info),
+          WebCodecsPlays(stream, config.decoder.prefer_hardware)));
     }
     return inputs;
   }

@@ -86,9 +86,11 @@ the player, so that its thumb is centred on the track and stays inside the playe
 
 When the `layout` section carries `spacing`, `control_spacing.mjs` computes the distances for the size of the player, its
 input and its layout, and the element writes them as CSS lengths. The icons then sit at the margins of the theme, while
-each button keeps a target of the minimum size around its icon. A target may reach over the seek bar and then lies above
-it. An `edge` seek bar covers the lower edge of the player instead of sitting above it, and grows upwards. An ad break
-keeps the standard distances.
+each button keeps a target of the minimum size around its icon. The targets of the seek bar and of the buttons never
+share a pixel: a bar above the buttons has most of its target above the track, and with touch the buttons above a bar at
+the edge have most of theirs above the icon and sit at least one target above the lower edge. Neither moves what is
+drawn. The free space between the bar and the buttons still belongs to the bar. An `edge` seek bar covers the lower edge
+of the player instead of sitting above it, and grows upwards. An ad break keeps the standard distances.
 
 ## Preferred aspect ratio
 
@@ -440,6 +442,11 @@ The element translates input into intents and keys and does not decide what they
   sends `SCRUB_CANCEL`. A fraction of zero is at the right edge of a mirrored bar and at the left edge otherwise.
 - A Mac with a touch screen can send a finger drag as scrolling on the seek bar. See
   [Scrolling on the seek bar](#scrolling-on-the-seek-bar).
+- For a primary mouse press on the seek control, the element starts finger scrubbing if the press is more
+  than 4 px from both the most recent cursor position and the most recent position older than 8 ms. An
+  absolute press can then scrub on contact, and a mouse can still click immediately after a move. The
+  element keeps the finger input mode through the release and its follow-up click. A device that moves the
+  mouse cursor to the press point before contact uses the ordinary mouse seek behaviour.
 - Pointer movement sends `POINTER_ACTIVITY` at most every 100 ms. A mouse entering or leaving the control bar sends
   `POINTER_ENTERED` and `POINTER_LEFT`. Touch pointers send neither.
 - Clicking a menu row or pressing Space or Enter on it sends `MENU_PICK` with its index. The back button sends
@@ -587,12 +594,18 @@ session subscribes to it to call `adsManager.resize` with the matching view mode
 
 While `modes.ad.active` is true the root carries the input owner in `data-ad`. The element measures how far the control bar reaches up from
 the bottom of the root and publishes it as `--lux-ad-controls-inset`, updated by a `ResizeObserver` on the root and the
-control bar. The ad container then ends above that inset plus one touch target, and the ad band fills that touch-target
-strip between the container and the control bar, as ADR-0042 requires. Below 240 CSS pixels, the bar keeps play,
-mute, fullscreen and the available Skip ad action on one row. Picture-in-picture, the volume slider and Learn more
-return at 240 CSS pixels. The band uses the theme's primary text and
-base surface so that its countdown stays readable in each scheme. Captions are hidden while `data-ad` is set. The
-inset is removed when the break ends.
+control bar. The ad band occupies the strip between the container and the control bar. The band uses the theme's
+primary text and base surface so that its countdown stays readable in each scheme. The player width controls which
+details fit.
+
+| Player width | Change to the ad band |
+| --- | --- |
+| Below 620 CSS px | The pod position reads “Ad 1/2”. Lux's Learn more action uses an icon and keeps its accessible name. |
+| Below 480 CSS px | The status strip shrinks to 24 px. The gaps and button padding tighten, and the transport row uses the same opaque surface as the status strip. With finger input, mute takes the place of the inline volume slider. |
+| Below 340 CSS px | The pod position and inline volume slider leave the band. Skip ad uses its icon and keeps its accessible name. |
+| Below 240 CSS px | Learn more leaves the band. Play, mute, fullscreen and the available Skip ad action share the row. The status strip uses “Skip in 3” while waiting and shrinks to 4 px when empty. |
+
+The player hides captions during the break and clears the inset when the break ends.
 
 The seek bar, the content time, settings, the statistics button and the picture-in-picture button are hidden during a
 break, as [ADR-0042](../adr/0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md) requires. On inline mobile

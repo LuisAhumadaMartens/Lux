@@ -31,6 +31,20 @@ inline constexpr int kNarrowSeekFeedbackSize = 40;
 inline constexpr float kSmallSeekFeedbackCentreRatio = 0.41F;
 inline constexpr float kSeekFeedbackSideCentreRatio = 0.2F;
 inline constexpr float kMinimalSeekFeedbackSideCentreRatio = 0.17F;
+inline constexpr int kCompactAdBadgeBlockPadding = 3;
+inline constexpr int kCompactAdBadgeInlinePadding = 7;
+inline constexpr int kCompactAdBadgeRadius = 7;
+inline constexpr float kCompactAdBadgeFontSize = 10.5F;
+inline constexpr int kCompactAdActionBlockPadding = 6;
+inline constexpr int kCompactAdActionInlinePadding = 8;
+inline constexpr int kSmallAdGap = 9;
+inline constexpr int kSmallAdTrailingGap = 10;
+inline constexpr int kSmallAdInset = 10;
+inline constexpr int kSmallAdPadding = 5;
+inline constexpr int kSmallAdFontSize = 12;
+inline constexpr int kSmallAdStatusHeight = 24;
+inline constexpr int kMinimalAdPadding = 2;
+inline constexpr int kMinimalAdEmptyStatusHeight = 4;
 
 }
 

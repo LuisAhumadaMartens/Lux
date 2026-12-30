@@ -5,6 +5,7 @@ const TOUCH_ROW_GAP = 18;
 const TOUCH_EDGE_LIFT = 32;
 const GLASS_TOP = 12;
 const SEPARATOR_MARGIN = 6;
+const TARGET_CLEARANCE = 1;
 const EDGE_INSET = 17;
 const PORTRAIT_EDGE_INSET = 23;
 const COMPACT_WIDTH = 620;
@@ -39,13 +40,18 @@ export function controlSpacing(spacing, { width, height, touch, tv, target, edge
   }
   const box = CONTROL_BOX * scale;
   const reach = (target - box) / 2;
+  const lifted = touch && edge;
+  const bottom = Math.max(sizes.bottom_px * scale, lifted ? target : reach);
+  const rowGap = Math.max(sizes.row_gap_px * scale, touch ? reach : 0);
   return {
     box,
     gap: sizes.gap_px * scale,
     buttonGap: Math.max(sizes.button_gap_px * scale, target - box),
-    rowGap: Math.max(sizes.row_gap_px * scale, touch ? reach : 0),
+    rowGap,
     side: Math.max(sizes.side_px * scale, reach),
-    bottom: Math.max(sizes.bottom_px * scale, reach),
+    bottom,
+    buttonBelow: lifted ? Math.min(reach, bottom - target) : reach,
+    seekBelow: Math.min(rowGap - reach - TARGET_CLEARANCE, reach),
     glassTop: GLASS_TOP * scale,
     edgeInset: (portrait ? PORTRAIT_EDGE_INSET : EDGE_INSET) * scale,
     separatorMargin: SEPARATOR_MARGIN * scale,

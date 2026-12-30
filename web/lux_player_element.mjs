@@ -726,7 +726,8 @@ ${GLASS_STYLE}
   pointer-events: auto;
 }
 .root[data-ad] {
-  --lux-ad-reserved: calc(var(--lux-ad-controls-inset) + var(--lux-target-minimum));
+  --ad-status-height: var(--lux-target-minimum);
+  --lux-ad-reserved: calc(var(--lux-ad-controls-inset) + var(--ad-status-height));
 }
 .root[data-ad] .ad-container {
   inset: 0 0 var(--lux-ad-reserved) 0;
@@ -745,7 +746,7 @@ ${GLASS_STYLE}
 }
 .root:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"][data-ad] .controls {
   grid-area: 2 / 1;
-  margin-block-start: var(--lux-target-minimum);
+  margin-block-start: var(--ad-status-height);
 }
 .root:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"][data-ad] .surface {
   height: calc(100% - var(--lux-ad-reserved));
@@ -769,7 +770,7 @@ ${GLASS_STYLE}
   left: 0;
   bottom: var(--lux-ad-controls-inset);
   box-sizing: border-box;
-  height: var(--lux-target-minimum);
+  height: var(--ad-status-height);
   align-items: center;
   justify-content: flex-end;
   padding-block: 0;
@@ -1132,7 +1133,11 @@ input.volume {
   margin-inline: 0;
   padding-inline: 0;
 }
-.root[data-control-spacing]:not([data-ad]) .controls .row[data-wrapped] {
+.root[data-control-spacing]:not([data-ad]) .controls .row.bar:not([data-wrapped]) {
+  flex-wrap: nowrap;
+}
+.root[data-control-spacing]:not([data-ad]) .controls .row.bar[data-wrapped] {
+  flex-wrap: wrap;
   row-gap: var(--control-row-gap);
 }
 .root[data-control-spacing]:not([data-ad]) .controls .slot {
@@ -1157,7 +1162,9 @@ input.volume {
   z-index: 1;
   min-width: var(--lux-target-minimum);
   margin: calc(var(--control-overhang) * -1);
-  padding: 0;
+  margin-top: calc(var(--control-button-below) - var(--control-overhang) * 2);
+  margin-bottom: calc(var(--control-button-below) * -1);
+  padding: calc((var(--control-overhang) - var(--control-button-below)) * 2) 0 0;
   gap: 0;
 }
 .root[data-control-spacing]:not([data-ad]) .controls .row button[data-control="live"] {
@@ -1185,6 +1192,24 @@ input.volume {
   margin-block: calc((var(--seek-rest-height, var(--lux-spacing-small)) * var(--seek-tv-scale, 1) - var(--lux-target-minimum)) / 2);
   pointer-events: auto;
 }
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .seekbar:is(.row:has(+ .row) > .progress:only-child > *, .row[data-wrapped] > .progress > *) {
+  --seek-spare: calc((var(--lux-target-minimum) - var(--seek-rest-height) * var(--seek-tv-scale, 1)) / 2);
+  --seek-shift: calc(var(--seek-spare) - var(--control-seek-below));
+  margin-top: calc(var(--seek-spare) * -1 - var(--seek-shift));
+  margin-bottom: calc(var(--seek-shift) - var(--seek-spare));
+}
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .seekbar::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: var(--seek-shift, 0px);
+}
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .controls :is(.track, .seek-knob) {
+  translate: 0 var(--seek-shift, 0px);
+}
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .scrub-time {
+  margin-bottom: calc(var(--seek-shift, 0px) * -1);
+}
 .root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] .seekbar {
   margin-block: 0;
 }
@@ -1196,7 +1221,7 @@ input.volume {
   bottom: 0;
 }
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .region[data-region="bottom"] .row:not([data-wrapped]) > .progress:only-child :is(.track, .seek-knob) {
-  translate: 0 calc((var(--seek-rest-height) - var(--seek-height)) * var(--seek-tv-scale, 1) / 2);
+  translate: 0 calc((var(--seek-rest-height) - var(--seek-height)) * var(--seek-tv-scale, 1) / 2 + var(--seek-shift, 0px));
 }
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .region[data-region="bottom"] .row {
   transition: translate 160ms;
@@ -1513,11 +1538,63 @@ button[data-volume-bridge="sideways"]::after {
 .root[data-width-compact]:not([data-ad]):has([data-control="live"]:not([hidden])) .region .row:has(.progress) {
   flex-wrap: wrap;
 }
-.root[data-width-minimal][data-ad] .controls {
+.root[data-width-compact][data-ad] .ad-pod-position {
+  margin-inline-end: auto;
+  padding: var(--lux-width-compact-ad-badge-block-padding) var(--lux-width-compact-ad-badge-inline-padding);
+  border-radius: var(--lux-width-compact-ad-badge-radius);
+  background: var(--lux-player-ad_chrome-badge-background);
+  font-size: var(--lux-width-compact-ad-badge-font-size);
+  font-weight: var(--lux-typography-font_weight-bold);
+}
+.root[data-width-compact][data-ad] [data-control="ad_learn_more"] {
+  padding: var(--lux-width-compact-ad-action-block-padding) var(--lux-width-compact-ad-action-inline-padding);
+}
+.root[data-width-compact][data-ad] [data-control="ad_learn_more"] .label:empty {
+  display: none;
+}
+.root[data-width-small][data-ad] {
+  --ad-status-height: var(--lux-width-small-ad-status-height);
+}
+.root[data-width-small][data-ad] .controls {
+  background: var(--lux-color-surface-base);
+}
+.root[data-width-small][data-ad] .bar {
+  gap: var(--lux-width-small-ad-gap);
+  flex-wrap: wrap;
+}
+.root[data-width-small][data-ad] :is(.ad-band, .leading, .trailing) {
+  gap: var(--lux-width-small-ad-trailing-gap);
+}
+.root[data-width-small][data-ad] :is(.ad-band, [data-control="ad_learn_more"], [data-control="skip_ad"]) {
+  font-size: var(--lux-width-small-ad-font-size);
+}
+.root[data-width-small][data-ad] :is([data-control="ad_learn_more"], [data-control="skip_ad"]) {
+  padding: var(--lux-width-small-ad-padding) var(--lux-width-small-ad-inset);
+}
+.root[data-width-small][data-ad] :is(.controls:not([data-themed]), .region[data-region="bottom"]) {
+  padding: var(--lux-width-small-ad-padding) var(--lux-width-small-ad-inset);
+}
+.root[data-width-small][data-ad] input.volume {
+  width: var(--lux-target-minimum);
+  min-width: var(--lux-target-minimum);
+}
+.root[data-width-small][data-ad]:is([data-touch-input], [data-layout="mobile"]) .volume-frame {
+  display: none;
+}
+.root[data-width-narrow][data-ad] :is(.bar, .leading, .trailing) {
+  gap: 0;
+}
+.root[data-width-narrow]:not([data-width-minimal])[data-ad] [data-control="skip_ad"] .label {
+  display: none;
+}
+.root[data-width-narrow][data-ad] :is(.controls:not([data-themed]), .region[data-region="bottom"]) {
   padding-inline: var(--lux-spacing-tight);
 }
-.root[data-width-minimal][data-ad] :is(.bar, .leading, .trailing) {
-  gap: 0;
+.root[data-width-minimal][data-ad]:has(.ad-band:empty) {
+  --ad-status-height: var(--lux-width-minimal-ad-empty-status-height);
+}
+.root[data-width-minimal][data-ad] .ad-band {
+  padding-inline: var(--lux-spacing-tight);
 }
 .root[data-width-minimal][data-ad] :is(.time, [data-control="skip_ad"] .icon) {
   display: none;
@@ -1536,7 +1613,7 @@ button[data-volume-bridge="sideways"]::after {
 .root[data-width-narrow]:not([data-ad]) :is(.time, [data-control="mute"], [data-control="volume"]) {
   display: none;
 }
-.root[data-width-narrow]:not([data-ad]) {
+.root[data-width-narrow] {
   min-height: min(calc(var(--lux-target-minimum) * 4), var(--narrow-player-height));
 }
 .root[data-width-minimal]:not([data-ad]) {
@@ -3329,7 +3406,7 @@ export class LuxPlayerElement extends HTMLElement {
         return;
       }
       if (this.#pointer === null || this.#pointer.id === event.pointerId) {
-        this.#releasedPointerType = this.#volumeMousePressFromTouch ? "touch" : event.pointerType;
+        this.#releasedPointerType = this.#pointer?.finger || this.#volumeMousePressFromTouch ? "touch" : event.pointerType;
         this.#volumeMousePressFromTouch = false;
       }
     }, { capture: true });
@@ -3538,9 +3615,10 @@ export class LuxPlayerElement extends HTMLElement {
     if (progressChanged) {
       this.#applyProgressAppearance();
     }
-    const adChanged = this.#root.hasAttribute("data-bottom-shade") && dirty.has("modes")
+    const adChanged = dirty.has("modes")
       && this.#root.hasAttribute("data-ad") !== (this.#sections.modes?.ad.active === true);
-    if (dirty.has("layout") || dirty.has("theme_surfaces") || dirty.has("theme_icons") || adChanged
+    if (dirty.has("layout") || dirty.has("theme_surfaces") || dirty.has("theme_icons")
+        || (this.#root.hasAttribute("data-bottom-shade") && adChanged)
         || previousShade !== this.#root.hasAttribute("data-bottom-shade")) {
       this.#applySurfaces();
     }
@@ -3551,7 +3629,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (dirty.has("progress")) {
       this.#root.toggleAttribute("data-volume-knobless", this.#sections.progress?.knob === "never");
     }
-    if (dirty.has("controls") || dirty.has("layout") || (dirty.has("modes") && this.#root.hasAttribute("data-width-minimal"))) {
+    if (dirty.has("controls") || dirty.has("layout") || adChanged) {
       this.#renderControls();
     }
     if (dirty.has("layout") && focused !== null && focused !== undefined && focused.isConnected
@@ -3708,7 +3786,7 @@ export class LuxPlayerElement extends HTMLElement {
     });
     for (const [name, value] of [["box", sizes.box], ["gap", sizes.gap], ["button-gap", sizes.buttonGap],
       ["row-gap", sizes.rowGap], ["side", sizes.side], ["bottom", sizes.bottom], ["glass-top", sizes.glassTop],
-      ["edge-inset", sizes.edgeInset], ["separator-margin", sizes.separatorMargin]]) {
+      ["button-below", sizes.buttonBelow], ["seek-below", sizes.seekBelow], ["edge-inset", sizes.edgeInset], ["separator-margin", sizes.separatorMargin]]) {
       root.style.setProperty(`--control-${name}`, `${value}px`);
     }
     if (sizes.text === null) {
@@ -3757,6 +3835,10 @@ export class LuxPlayerElement extends HTMLElement {
       this.#cancelWheel();
     }
     this.#renderControls();
+    if (this.#sections.modes?.ad.active) {
+      this.#renderAdBand(this.#sections.modes.ad);
+      this.#syncAdInset();
+    }
     this.#renderMenu();
     this.#renderStats();
     this.#paintSeek();
@@ -3853,13 +3935,22 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     const entries = [];
-    if (ad.show_pod_position && ad.pod_size > 0) {
-      entries.push(this.#text("ad.pod_position", { index: ad.pod_index, count: ad.pod_size }));
+    if (ad.show_pod_position && ad.pod_size > 0 && !this.#root.hasAttribute("data-width-narrow")) {
+      const position = { index: ad.pod_index, count: ad.pod_size };
+      entries.push(element("span", {
+        class: "ad-pod-position",
+        text: this.#root.hasAttribute("data-width-compact")
+          ? this.#text("ad.pod_position_compact", position) : this.#text("ad.pod_position", position),
+      }));
     }
     if (ad.show_countdown && ad.skip === "waiting") {
-      entries.push(this.#text("ad.countdown", { seconds: ad.countdown_seconds }));
+      const countdown = { seconds: ad.countdown_seconds };
+      entries.push(element("span", {
+        text: this.#root.hasAttribute("data-width-minimal")
+          ? this.#text("ad.countdown_compact", countdown) : this.#text("ad.countdown", countdown),
+      }));
     }
-    band.replaceChildren(...entries.map((text) => element("span", { text })));
+    band.replaceChildren(...entries);
   }
 
   #isVolumeControl(node) {
@@ -4011,6 +4102,7 @@ export class LuxPlayerElement extends HTMLElement {
     const rtl = this.#parts.controls.dir === "rtl";
     const viewport = this.#root.getBoundingClientRect();
     const anchor = mute.getBoundingClientRect();
+    anchor.y += (Number.parseFloat(getComputedStyle(mute).paddingTop) || 0) / 2;
     const minimum = Number.parseFloat(getComputedStyle(this).getPropertyValue("--lux-target-minimum")) || 44;
     const [sideWidth, sideHeight, sideGap] = sideways;
     const sideHit = Math.max(0, (minimum - sideHeight) / 2);
@@ -4157,18 +4249,21 @@ export class LuxPlayerElement extends HTMLElement {
   #updateControl(entry, item) {
     const node = entry.node;
     const label = this.#label(item.label_key);
-    const compactAdAction = this.#root.hasAttribute("data-width-minimal") &&
-      (item.name === "ad_learn_more" ||
-        (this.#root.hasAttribute("data-ad") && (item.name === "volume" || item.name === "pip")));
-    node.hidden = !item.visible || compactAdAction;
+    const ad = this.#root.hasAttribute("data-ad");
+    const pipDuringAd = ad && item.name === "pip";
+    const narrowAdVolume = ad && item.name === "volume" && this.#root.hasAttribute("data-width-narrow");
+    const minimalAdAction = item.name === "ad_learn_more" && this.#root.hasAttribute("data-width-minimal");
+    const available = item.enabled && !pipDuringAd && !narrowAdVolume && !minimalAdAction;
+    node.hidden = !item.visible || pipDuringAd || narrowAdVolume || minimalAdAction;
     node.setAttribute("data-control-id", String(item.control_id));
     const labelled = entry.input ?? node;
     labelled.setAttribute("data-control-id", String(item.control_id));
     labelled.setAttribute("aria-label", label);
     if (entry.kind === "button") {
-      node.disabled = !item.enabled || compactAdAction;
+      node.disabled = !available;
       const known = this.#setIcon(entry.icon, item.icon_token);
-      const showsText = item.kind === "custom" || item.name === "skip_ad" || item.name === "live" || item.name === "ad_learn_more";
+      const showsText = item.kind === "custom" || item.name === "skip_ad" || item.name === "live"
+        || (item.name === "ad_learn_more" && !this.#root.hasAttribute("data-width-compact"));
       entry.label.textContent = known && !showsText ? "" : label;
       if (item.name === "live") {
         node.setAttribute("data-live-edge", String(item.label_key === "control.live"));
@@ -4187,7 +4282,7 @@ export class LuxPlayerElement extends HTMLElement {
       }
       return;
     }
-    entry.input.disabled = !item.enabled || compactAdAction;
+    entry.input.disabled = !available;
     if (entry.kind === "slider") {
       entry.input.min = String(item.value_min ?? 0);
       entry.input.max = String(item.value_max ?? 1);
@@ -5091,15 +5186,19 @@ export class LuxPlayerElement extends HTMLElement {
     if (this.#pointer !== null || event.button !== 0 || this.#parts.seek.disabled) {
       return;
     }
-    const finger = event.pointerType === "touch";
-    if (finger && !event.isPrimary) {
+    if (event.pointerType === "touch" && !event.isPrimary) {
       return;
     }
+    const finger = event.pointerType === "touch"
+      || (event.pointerType === "mouse" && event.isPrimary && this.#cursorIsElsewhere(event)
+        && this.#cursorIsElsewhere(event, this.#cursorMoves.at(-1)));
     this.#finishWheel();
     const fraction = finger ? this.#fractionAt(event.clientX) : null;
     this.#pointer = { id: event.pointerId, x: event.clientX, finger, fraction };
-    this.#setSeekContact(event.pointerType);
+    this.#setSeekContact(finger ? "touch" : event.pointerType);
     if (finger) {
+      this.#root.setAttribute("data-touch-input", "");
+      this.#pinPointer(false);
       this.#send("SCRUB_BEGIN", { value: fraction });
       this.#paintSeek();
     }
@@ -5133,7 +5232,11 @@ export class LuxPlayerElement extends HTMLElement {
     }
     this.#pointer = null;
     this.#setSeekContact(null);
-    this.#updateProgressPointer(event);
+    if (pointer.finger) {
+      this.#clearProgressPointer();
+    } else {
+      this.#updateProgressPointer(event);
+    }
     if (this.#parts.seekbar.hasPointerCapture(event.pointerId)) {
       this.#parts.seekbar.releasePointerCapture(event.pointerId);
     }
@@ -5146,7 +5249,7 @@ export class LuxPlayerElement extends HTMLElement {
       }
       this.#send("SCRUB_END");
     }
-    this.#usePointer(event.pointerType);
+    this.#usePointer(pointer.finger ? "touch" : event.pointerType);
     this.#endFingerFeedback();
   }
 

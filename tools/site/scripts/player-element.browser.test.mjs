@@ -1000,6 +1000,53 @@ const withTouchedSeekBar = (body, config) => withSeekBar(async (page) => {
   await body(page);
 }, config);
 
+test("an absolute finger press reported as mouse scrubs on contact and stays touch through its click", async () => {
+  await withTouchedSeekBar(async (page) => {
+    const types = await fixture(page, ({ element }) => {
+      const root = element.shadowRoot.querySelector(".root");
+      const seekbar = root.querySelector("[part=seekbar]");
+      const rect = seekbar.getBoundingClientRect();
+      const fire = (type, at, offsetY = 0) => seekbar.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, composed: true, pointerId: 11, pointerType: "mouse", isPrimary: true,
+        clientX: rect.left + rect.width * at, clientY: rect.top + rect.height / 2 + offsetY,
+        button: 0, buttons: type === "pointerdown" || type === "pointermove" ? 1 : 0, detail: 1,
+      }));
+      fire("pointerdown", 0.25);
+      const onContact = {
+        touch: root.hasAttribute("data-touch-input"),
+        scrubbing: seekbar.hasAttribute("data-finger-scrub"),
+        contact: seekbar.hasAttribute("data-touch-contact"),
+        played: seekbar.querySelector("[part=seekbar-played]").style.width,
+      };
+      fire("pointermove", 0.25, -60);
+      fire("pointermove", 0.55, -60);
+      fire("pointerup", 0.55, -60);
+      fire("click", 0.55, -60);
+      return {
+        onContact, touch: root.hasAttribute("data-touch-input"),
+        scrubbing: seekbar.hasAttribute("data-finger-scrub"),
+        contact: seekbar.hasAttribute("data-touch-contact"),
+      };
+    });
+    assert.deepEqual(types, {
+      onContact: { touch: true, scrubbing: true, contact: true, played: "25%" },
+      touch: true, scrubbing: false, contact: false,
+    });
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_MOVE 0.25", "SCRUB_MOVE 0.55", "SCRUB_END"]);
+  });
+});
+
+test("a mouse click immediately after moving to the seek bar still seeks on release", async () => {
+  await withTouchedSeekBar(async (page) => {
+    const box = await page.locator("lux-player [part=seekbar]").boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    assert.deepEqual(await scrubbed(page), []);
+    await page.mouse.up();
+    assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SEEK_TO_FRACTION"]);
+  });
+});
+
 for (const enabled of [false, true]) {
   test(`a finger scroll seeks from the point touched with horizontal scroll seeking ${enabled ? "enabled" : "disabled"}`, async () => {
     await withTouchedSeekBar(async (page) => {
@@ -4075,27 +4122,101 @@ for (const [name, device, init] of [
   });
 }
 
+const showAdControls = (page, skip, owner = "ui") => fixture(page, ({ ui }, { status, owner }) => {
+  const controls = ui.section("controls");
+  const adControls = ["play_pause", "mute", "volume", "fullscreen"];
+  if (owner === "ui") {
+    adControls.push("skip_ad", "ad_learn_more");
+  }
+  for (const item of controls.items) {
+    const visible = adControls.includes(item.name);
+    const enabled = visible && (item.name !== "skip_ad" || status === "available");
+    Object.assign(item, { visible, enabled, focusable: enabled });
+  }
+  const modes = ui.section("modes");
+  ui.update({
+    controls,
+    modes: { ...modes, ad: { ...modes.ad, owner, provider_owns_skip: owner === "ad", skip: status } },
+    focus: { edges: [
+      { id: "mute", right: "ad_learn_more" },
+      { id: "ad_learn_more", right: "fullscreen" },
+    ] },
+  });
+}, { status: skip, owner });
+
+for (const [input, device] of [["mouse", {}], ["touch", { hasTouch: true }]]) {
+  test(`the compact ad band fits waiting and skippable ads with ${input} input`, async () => {
+    await withPlayer(device, { settings: defaults, state: playing }, async (page) => {
+      await startAdBreak(page);
+      await placeCreative(page);
+      if (input === "touch") {
+        await update(page, { modes: { layout: "mobile" } });
+      }
+      const player = page.locator("lux-player");
+      const band = player.locator("[part=ad-band]");
+      const learnMore = player.getByRole("button", { name: "Learn more" });
+      const skip = player.getByRole("button", { name: "Skip ad" });
+      const volume = player.getByRole("slider", { name: "Volume" });
+      for (const [width, tier] of [[620, undefined], [619, "compact"], [480, "compact"], [479, "small"],
+        [340, "small"], [339, "narrow"], [240, "narrow"], [239, "minimal"], [200, "minimal"], [620, undefined]]) {
+        await showAdControls(page, "waiting");
+        await setPlayerWidth(page, width, tier);
+        const pod = width >= 620 ? "Ad 1 of 2" : width >= 340 ? "Ad 1/2" : "";
+        const countdown = width < 240 ? "Skip in 3" : "Skip in 3 seconds";
+        assert.equal(await band.textContent(), pod + countdown);
+        assert.equal(await skip.isDisabled(), true);
+        assert.equal(await learnMore.isVisible(), width >= 240);
+        if (width >= 240) {
+          assert.equal(await learnMore.locator(".label").textContent(), width >= 620 ? "Learn more" : "");
+        }
+        assert.equal(await volume.isVisible(), width >= (input === "touch" ? 480 : 340));
+        await showAdControls(page, "available");
+        assert.equal(await band.textContent(), pod);
+        await skip.click({ trial: true });
+        await nextFrames(page);
+        const box = await rects(page);
+        assert.ok(box.container.top < box.container.bottom, JSON.stringify({ width, box }));
+        assert.ok(box.container.bottom <= box.band.top + 0.5, JSON.stringify({ width, box }));
+        assert.ok(box.band.bottom <= box.controls.top + 0.5, JSON.stringify({ width, box }));
+        for (const control of await player.locator(".controls button:visible, .controls input:visible").all()) {
+          const hit = await control.boundingBox();
+          assert.ok(hit.width >= 44 && hit.height >= 44 && hit.x >= box.root.left - 0.5
+            && hit.x + hit.width <= box.root.right + 0.5 && hit.y + hit.height <= box.root.bottom + 0.5,
+          JSON.stringify({ width, name: await control.getAttribute("aria-label"), hit, box }));
+        }
+      }
+    });
+  });
+}
+
+test("provider ad controls keep receiving input when the ad band compacts", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    await startAdBreak(page);
+    for (const [width, tier, status] of [[479, "small", "waiting"], [239, "minimal", "available"]]) {
+      await setPlayerWidth(page, width, tier);
+      await showAdControls(page, status, "ad");
+      await placeAdControls(page);
+      await nextFrames(page);
+      const probe = await fixture(page, async ({ element }) => {
+        const { probeAdLayering } = await import("/web/ima_layering_probe.mjs");
+        return probeAdLayering({ container: element.adContainer, steps: 8 });
+      });
+      assert.equal(probe.clear, true, JSON.stringify({ width, obstructions: probe.obstructions }));
+      await pressAdControl(page, {}, "learn-more");
+      if (status === "available") {
+        await pressAdControl(page, {}, "skip");
+      }
+      assert.deepEqual(await page.evaluate(() => globalThis.adClicks),
+        status === "available" ? ["learn-more", "skip"] : ["learn-more"]);
+    }
+  });
+});
+
 test("a minimal ad player keeps Skip ad and essential transport reachable", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     await startAdBreak(page);
     await placeCreative(page);
-    await fixture(page, ({ ui }) => {
-      const controls = ui.section("controls");
-      const adControls = ["play_pause", "mute", "volume", "pip", "fullscreen", "skip_ad", "ad_learn_more"];
-      for (const item of controls.items) {
-        const visible = adControls.includes(item.name);
-        Object.assign(item, { visible, enabled: visible, focusable: visible });
-      }
-      const modes = ui.section("modes");
-      ui.update({
-        controls,
-        modes: { ...modes, ad: { ...modes.ad, owner: "ui", provider_owns_skip: false, skip: "available" } },
-        focus: { edges: [
-          { id: "mute", right: "ad_learn_more" },
-          { id: "ad_learn_more", right: "fullscreen" },
-        ] },
-      });
-    });
+    await showAdControls(page, "available");
     await setPlayerWidth(page, 240, "narrow");
     const learnMore = page.locator("lux-player [data-control=ad_learn_more]");
     await learnMore.waitFor();
@@ -4135,8 +4256,9 @@ test("a minimal ad player keeps Skip ad and essential transport reachable", asyn
     assert.equal(probe.clear, true, JSON.stringify(probe.obstructions));
     await setPlayerWidth(page, 240, "narrow");
     await learnMore.waitFor();
-    await player.locator("[data-control=volume]").waitFor();
     assert.equal(await learnMore.isEnabled(), true);
+    await setPlayerWidth(page, 340, "small");
+    await player.locator("[data-control=volume]").waitFor();
   });
 });
 
