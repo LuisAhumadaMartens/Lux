@@ -10,6 +10,32 @@ val syncPresets = tasks.register<Sync>("syncPresets") {
     into(generatedPresets)
 }
 
+val generatedBanner = layout.buildDirectory.dir("generated/sample/res")
+val drawWordmark = tasks.register("drawWordmark") {
+    val source = rootDir.resolve("../../tools/site/branding/wordmark.json")
+    val output = generatedBanner
+    inputs.file(source)
+    outputs.dir(output)
+    doLast {
+        val wordmark = groovy.json.JsonSlurper().parse(source) as Map<*, *>
+        val width = wordmark["width"].toString().toDouble()
+        val height = wordmark["height"].toString().toDouble()
+        val drawnHeight = 44.0
+        val drawable = output.get().file("drawable/tv_banner_wordmark.xml").asFile
+        drawable.parentFile.mkdirs()
+        drawable.writeText(
+            """<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="${drawnHeight * width / height}dp"
+    android:height="${drawnHeight}dp"
+    android:viewportWidth="$width"
+    android:viewportHeight="$height">
+    <path android:fillColor="#F5F7FA" android:pathData="${wordmark["path"]}" />
+</vector>
+""",
+        )
+    }
+}
+
 android {
     namespace = "cat.lux.sample"
     compileSdk = providers.gradleProperty("lux.compileSdk").get().toInt()
@@ -38,6 +64,7 @@ android {
 
     sourceSets.named("main") {
         assets.srcDir(generatedPresets.get().asFile)
+        res.srcDir(generatedBanner.get().asFile)
     }
 
     packaging {
@@ -45,9 +72,10 @@ android {
     }
 }
 
+val generators = listOf(syncPresets, drawWordmark)
 tasks.configureEach {
-    if (name != syncPresets.name && !name.startsWith("clean")) {
-        dependsOn(syncPresets)
+    if (generators.none { it.name == name } && !name.startsWith("clean")) {
+        dependsOn(generators)
     }
 }
 
