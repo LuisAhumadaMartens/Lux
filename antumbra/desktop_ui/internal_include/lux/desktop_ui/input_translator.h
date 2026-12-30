@@ -103,6 +103,9 @@ class InputTranslator {
   void OnWheel(const SDL_MouseWheelEvent& wheel, const Layout& layout,
                bool chrome_visible, bool seek_on_horizontal_scroll,
                std::vector<umbra::ui::Input>& out);
+  void OnKeyDown(const SDL_KeyboardEvent& key, const Layout& layout,
+                 bool fullscreen, bool volume_focused,
+                 std::vector<umbra::ui::Input>& out);
   bool OnMenuButton(Point point, const Layout& layout, bool pressed,
                     std::vector<umbra::ui::Input>& out);
 

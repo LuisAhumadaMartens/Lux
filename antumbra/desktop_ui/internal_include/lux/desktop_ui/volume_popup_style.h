@@ -18,8 +18,20 @@ struct VolumeGeometry {
   float knob;
 };
 
-inline constexpr VolumeGeometry kMouseVolume{104, 40, 0, 38, 126, 11, 13};
-inline constexpr VolumeGeometry kTouchVolume{132, 48, 6, 48, 150, 16, 18};
+inline constexpr VolumeGeometry kMouseVolume{.side_length = 104,
+                                             .side_height = 40,
+                                             .side_gap = 0,
+                                             .up_width = 38,
+                                             .up_height = 126,
+                                             .up_gap = 11,
+                                             .knob = 13};
+inline constexpr VolumeGeometry kTouchVolume{.side_length = 132,
+                                             .side_height = 48,
+                                             .side_gap = 6,
+                                             .up_width = 48,
+                                             .up_height = 150,
+                                             .up_gap = 16,
+                                             .knob = 18};
 inline constexpr float kVolumeSideInset = 10;
 inline constexpr float kVolumeUpInset = 15;
 inline constexpr float kVolumeTrack = 5;

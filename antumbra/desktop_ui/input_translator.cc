@@ -58,6 +58,15 @@ bool OverVolume(Point point, const Layout& layout) {
   return mute != nullptr && mute->hit.Contains(point);
 }
 
+float VolumeWheelDelta(const SDL_MouseWheelEvent& wheel,
+                       const ControlLayout* volume) {
+  if (volume != nullptr && !volume->vertical &&
+      std::abs(wheel.x) > std::abs(wheel.y)) {
+    return volume->rtl ? -wheel.x : wheel.x;
+  }
+  return wheel.y;
+}
+
 std::optional<umbra::ui::Intent> VolumeKey(std::string_view key,
                                            const ControlLayout& volume) {
   if (key == "Home" || key == "End") {
@@ -490,10 +499,7 @@ void InputTranslator::OnWheel(const SDL_MouseWheelEvent& wheel,
     MoveScroll(wheel, *seek, out);
     return;
   }
-  const float delta = over_volume && volume != nullptr && !volume->vertical &&
-                              std::abs(wheel.x) > std::abs(wheel.y)
-                          ? (volume->rtl ? -wheel.x : wheel.x)
-                          : wheel.y;
+  const float delta = VolumeWheelDelta(wheel, over_volume ? volume : nullptr);
   if (delta == 0 || (seek_on_horizontal_scroll && over_seek &&
                      std::abs(delta) < kVerticalScrollSlop)) {
     return;
@@ -567,6 +573,31 @@ bool InputTranslator::SelectMouseForMotion(const SDL_Event& event) {
   return std::exchange(using_touch_, false);
 }
 
+void InputTranslator::OnKeyDown(const SDL_KeyboardEvent& key,
+                                const Layout& layout, bool fullscreen,
+                                bool volume_focused, std::vector<Input>& out) {
+  EndScroll(out);
+  const std::optional<std::string> name = KeyName(key.key, key.mod);
+  if (!name.has_value()) {
+    return;
+  }
+  const ControlLayout* volume =
+      volume_focused ? layout.Find(ControlId::kVolume) : nullptr;
+  if (volume != nullptr) {
+    if (auto intent = VolumeKey(*name, *volume)) {
+      out.emplace_back(umbra::ui::KeyboardInput{.intent = *std::move(intent)});
+      return;
+    }
+  }
+  if (*name == "Escape" && fullscreen) {
+    out.emplace_back(umbra::ui::Intent{umbra::ui::ToggleFullscreen{}});
+    return;
+  }
+  if (auto intent = umbra::ui::KeyToIntent(*name)) {
+    out.emplace_back(umbra::ui::KeyboardInput{.intent = *std::move(intent)});
+  }
+}
+
 std::vector<Input> InputTranslator::Translate(
     const SDL_Event& event, const Layout& layout, bool chrome_visible,
     bool fullscreen, std::span<const std::string> seek_devices,
@@ -632,31 +663,10 @@ std::vector<Input> InputTranslator::Translate(
       surface_click_.reset();
       Leave(out);
       break;
-    case SDL_EVENT_KEY_DOWN: {
-      EndScroll(out);
-      const auto& key = EventAs<SDL_KeyboardEvent>(event);
-      const std::optional<std::string> name = KeyName(key.key, key.mod);
-      if (name.has_value()) {
-        if (volume_focused) {
-          if (const ControlLayout* volume = layout.Find(ControlId::kVolume)) {
-            if (auto intent = VolumeKey(*name, *volume)) {
-              out.emplace_back(
-                  umbra::ui::KeyboardInput{.intent = *std::move(intent)});
-              break;
-            }
-          }
-        }
-        if (*name == "Escape" && fullscreen) {
-          out.emplace_back(umbra::ui::Intent{umbra::ui::ToggleFullscreen{}});
-          break;
-        }
-        if (const std::optional<umbra::ui::Intent> intent =
-                umbra::ui::KeyToIntent(*name)) {
-          out.emplace_back(umbra::ui::KeyboardInput{.intent = *intent});
-        }
-      }
+    case SDL_EVENT_KEY_DOWN:
+      OnKeyDown(EventAs<SDL_KeyboardEvent>(event), layout, fullscreen,
+                volume_focused, out);
       break;
-    }
     default:
       break;
   }

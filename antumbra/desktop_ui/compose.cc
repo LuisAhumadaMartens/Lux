@@ -2557,17 +2557,17 @@ class Painter {
     if (alpha <= 0) {
       return;
     }
-    const ControlLayout* volume =
-        open ? layout_->Find(ControlId::kVolume)
-             : (layout_->closed_volume ? &*layout_->closed_volume : nullptr);
+    const ControlLayout* volume = layout_->Find(ControlId::kVolume);
+    if (!open && layout_->closed_volume.has_value()) {
+      volume = &*layout_->closed_volume;
+    }
     const ControlView* view = umbra::ui::FindControl(
         view_model_->controls.controls, ControlId::kVolume);
     if (volume == nullptr || view == nullptr) {
       return;
     }
-    const float x = volume->vertical
-                        ? 0
-                        : (volume->rtl ? -kVolumeSlideSide : kVolumeSlideSide);
+    const float sideways = volume->rtl ? -kVolumeSlideSide : kVolumeSlideSide;
+    const float x = volume->vertical ? 0 : sideways;
     const float y = volume->vertical ? kVolumeSlideUp : 0;
     Pose pose;
     pose.opacity = alpha;
