@@ -79,7 +79,17 @@ internal class FakeBindings(
         queue.removeAll { it.longs[0] == 0L }
     }
 
-    override fun create(listener: Runnable, headless: Boolean, transport: LuxHttpTransportAdapter?): Long = 1
+    var diagnostics: LuxDiagnosticsAdapter? = null
+
+    override fun create(
+        listener: Runnable,
+        headless: Boolean,
+        transport: LuxHttpTransportAdapter?,
+        diagnostics: LuxDiagnosticsAdapter?,
+    ): Long {
+        this.diagnostics = diagnostics
+        return 1
+    }
 
     override fun destroy(handle: Long) {
         destroyed += 1

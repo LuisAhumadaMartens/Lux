@@ -13,6 +13,10 @@
 -keep class cat.lux.core.LuxThemeNative {
     native <methods>;
 }
+-keep class cat.lux.core.LuxDiagnosticsAdapter {
+    void log(int, int, byte[], byte[][]);
+    void trace(int, int, byte[], long);
+}
 -keep class cat.lux.core.LuxAdTimeMappingAdapter {
     boolean hasMapping();
     double contentTime(double);

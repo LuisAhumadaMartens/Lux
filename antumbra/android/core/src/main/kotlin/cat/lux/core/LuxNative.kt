@@ -17,6 +17,7 @@ internal object LuxNative {
         listener: Runnable,
         headless: Boolean,
         transport: LuxHttpTransportAdapter?,
+        diagnostics: LuxDiagnosticsAdapter?,
     ): Long
 
     @JvmStatic external fun httpRespond(

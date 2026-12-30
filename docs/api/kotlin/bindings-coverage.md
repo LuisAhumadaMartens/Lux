@@ -174,12 +174,12 @@ Track events carry the track identifier and DRM session events the session as JS
 | `DrmSessionInfo` | `LuxQueueEntry$Event.detail` | Bound | Bound as JSON in the event detail. |
 | `ElementState` | `LuxEvent.currentTime`, `LuxEvent.duration` | Bound | Bound on every event; the other members are player properties. |
 | `EventType` | `LuxEventType` | Bound | Bound. |
-| `FastSeekSnap` | — | Excluded | Excluded because the C ABI does not expose a fast-seek snap configuration. |
+| `FastSeekSnap` | `LuxPlayer.setSetting` | Bound | Bound through the playback.seek.fast_mode_snap setting. |
 | `KeyStatus` | `LuxQueueEntry$Event.detail` | Bound | Bound as JSON in the event detail. |
 | `KeyStatusEntry` | `LuxQueueEntry$Event.detail` | Bound | Bound as JSON in the event detail. |
-| `LogLevel` | — | Excluded | Excluded because the C ABI does not carry engine logs. |
-| `LogRecord` | — | Excluded | Excluded because the C ABI does not carry engine logs. |
-| `LogSink` | — | Excluded | Excluded because the C ABI does not carry engine logs. |
+| `LogLevel` | `LuxLogLevel` | Bound | Bound. |
+| `LogRecord` | `LuxLogRecord` | Bound | Bound. |
+| `LogSink` | `LuxLogSink` | Bound | Bound; records are posted to the player's looper. |
 | `MediaError` | `LuxPlayerError` | Bound | Bound. |
 | `MediaErrorCode` | `LuxMediaErrorCode` | Bound | Bound. |
 | `MetricStability` | — | Excluded | Excluded because the C ABI carries no stability marker. |
@@ -190,7 +190,7 @@ Track events carry the track identifier and DRM session events the session as JS
 | `PlaybackPathKind` | `LuxPlaybackPath` | Bound | Bound. |
 | `PlaybackPathReason` | `LuxPlaybackPathReason` | Bound | Bound. |
 | `Player` | `LuxPlayer` | Bound | Bound. |
-| `PlayerOptions` | — | Excluded | Excluded because the C ABI owns task-runner configuration and does not accept C++ callbacks. |
+| `PlayerOptions` | — | Excluded | Excluded because the LuxPlayer constructor supplies the task runner, headless mode and the log and trace sinks, while preroll, the audible rate limits, the autoplay gate, evidence capture, the CA bundle path and the headless display size are not in the C ABI. |
 | `Preload` | `LuxPreload` | Bound | Bound. |
 | `ReadyState` | `LuxPlayer.readyState` | Bound | Bound as the numeric value. |
 | `RenditionCapReason` | `LuxRenditionCapReason` | Bound | Bound. |
@@ -217,10 +217,10 @@ Track events carry the track identifier and DRM session events the session as JS
 | `TimeRanges` | `LuxPlayer.buffered`, `LuxPlayer.seekable` | Bound | Bound as lists. |
 | `TimedMetadata` | `LuxTimedMetadata` | Bound | Bound. |
 | `TimedMetadataKind` | `LuxTimedMetadataKind` | Bound | Bound. |
-| `TraceCategory` | — | Excluded | Excluded because the C ABI does not carry engine traces. |
-| `TracePhase` | — | Excluded | Excluded because the C ABI does not carry engine traces. |
-| `TraceRecord` | — | Excluded | Excluded because the C ABI does not carry engine traces. |
-| `TraceSink` | — | Excluded | Excluded because the C ABI does not carry engine traces. |
+| `TraceCategory` | `LuxDiagnosticCategory` | Bound | Bound as LuxDiagnosticCategory, shared by logs and traces. |
+| `TracePhase` | `LuxTracePhase` | Bound | Bound. |
+| `TraceRecord` | `LuxTraceRecord` | Bound | Bound. |
+| `TraceSink` | `LuxTraceSink` | Bound | Bound; records are posted to the player's looper. |
 | `UnstableDebugStatistics` | `LuxStatistics` | Bound | Bound with the members the C ABI carries. |
 | `VideoOutputResult` | `LuxPlayer.setVideoSurface` | Bound | Bound as success or the LuxStatus of the thrown LuxException. |
 | `VideoTrack` | `LuxVideoTrack` | Bound | Bound. |

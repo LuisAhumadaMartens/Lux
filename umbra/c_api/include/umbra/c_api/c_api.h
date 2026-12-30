@@ -47,6 +47,29 @@ extern "C" {
 #define LUX_HTTP_FAILURE_TLS 2U
 #define LUX_HTTP_FAILURE_REDIRECT 3U
 #define LUX_HTTP_FAILURE_INVALID_REQUEST 4U
+#define LUX_LOG_LEVEL_VERBOSE 0U
+#define LUX_LOG_LEVEL_DEBUG 1U
+#define LUX_LOG_LEVEL_INFO 2U
+#define LUX_LOG_LEVEL_WARNING 3U
+#define LUX_LOG_LEVEL_ERROR 4U
+#define LUX_DIAGNOSTIC_CATEGORY_NET 0U
+#define LUX_DIAGNOSTIC_CATEGORY_MANIFEST 1U
+#define LUX_DIAGNOSTIC_CATEGORY_ABR 2U
+#define LUX_DIAGNOSTIC_CATEGORY_BUFFER 3U
+#define LUX_DIAGNOSTIC_CATEGORY_DEMUX 4U
+#define LUX_DIAGNOSTIC_CATEGORY_DECODE 5U
+#define LUX_DIAGNOSTIC_CATEGORY_RENDER 6U
+#define LUX_DIAGNOSTIC_CATEGORY_AUDIO 7U
+#define LUX_DIAGNOSTIC_CATEGORY_TEXT 8U
+#define LUX_DIAGNOSTIC_CATEGORY_ADS 9U
+#define LUX_DIAGNOSTIC_CATEGORY_DRM 10U
+#define LUX_DIAGNOSTIC_CATEGORY_SETTINGS 11U
+#define LUX_DIAGNOSTIC_CATEGORY_PLAYER 12U
+#define LUX_DIAGNOSTIC_CATEGORY_PORT 13U
+#define LUX_TRACE_PHASE_BEGIN 0U
+#define LUX_TRACE_PHASE_END 1U
+#define LUX_TRACE_PHASE_INSTANT 2U
+#define LUX_TRACE_PHASE_COUNTER 3U
 
 typedef uint64_t lux_handle;
 typedef uint64_t lux_track_handle;
@@ -281,12 +304,40 @@ typedef struct lux_http_transport {
   void (*release)(void* user_data);
 } lux_http_transport;
 
+typedef struct lux_log_field {
+  const char* name;
+  size_t name_size;
+  const char* value;
+  size_t value_size;
+} lux_log_field;
+
+typedef struct lux_log_record {
+  uint32_t struct_size;
+  uint32_t category;
+  uint32_t level;
+  const char* message;
+  size_t message_size;
+  const lux_log_field* fields;
+  size_t field_count;
+} lux_log_record;
+
+typedef struct lux_trace_record {
+  uint32_t struct_size;
+  uint32_t category;
+  uint32_t phase;
+  const char* name;
+  size_t name_size;
+  int64_t value;
+} lux_trace_record;
+
 typedef struct lux_player_config {
   uint32_t struct_size;
   void (*notify)(void* user_data);
   void* user_data;
   uint32_t headless;
   const lux_http_transport* http_transport;
+  void (*log)(void* user_data, const lux_log_record* record);
+  void (*trace)(void* user_data, const lux_trace_record* record);
 } lux_player_config;
 
 typedef struct lux_error_info {

@@ -1350,6 +1350,26 @@ public final class cat/lux/core/LuxCueRegion {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class cat/lux/core/LuxDiagnosticCategory : java/lang/Enum {
+	public static final field ABR Lcat/lux/core/LuxDiagnosticCategory;
+	public static final field ADS Lcat/lux/core/LuxDiagnosticCategory;
+	public static final field AUDIO Lcat/lux/core/LuxDiagnosticCategory;
+	public static final field BUFFER Lcat/lux/core/LuxDiagnosticCategory;
+	public static final field DECODE Lcat/lux/core/LuxDiagnosticCategory;
+	public static final field DEMUX Lcat/lux/core/LuxDiagnosticCategory;
+	public static final field DRM Lcat/lux/core/LuxDiagnosticCategory;
+	public static final field MANIFEST Lcat/lux/core/LuxDiagnosticCategory;
+	public static final field NET Lcat/lux/core/LuxDiagnosticCategory;
+	public static final field PLAYER Lcat/lux/core/LuxDiagnosticCategory;
+	public static final field PORT Lcat/lux/core/LuxDiagnosticCategory;
+	public static final field RENDER Lcat/lux/core/LuxDiagnosticCategory;
+	public static final field SETTINGS Lcat/lux/core/LuxDiagnosticCategory;
+	public static final field TEXT Lcat/lux/core/LuxDiagnosticCategory;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcat/lux/core/LuxDiagnosticCategory;
+	public static fun values ()[Lcat/lux/core/LuxDiagnosticCategory;
+}
+
 public final class cat/lux/core/LuxException : java/lang/RuntimeException {
 	public final fun getStatus ()Lcat/lux/LuxStatus;
 	public final fun getStatusCode ()I
@@ -1476,6 +1496,29 @@ public final class cat/lux/core/LuxLifecycleObserver : androidx/lifecycle/Defaul
 	public fun onStop (Landroidx/lifecycle/LifecycleOwner;)V
 }
 
+public final class cat/lux/core/LuxLogLevel : java/lang/Enum {
+	public static final field DEBUG Lcat/lux/core/LuxLogLevel;
+	public static final field ERROR Lcat/lux/core/LuxLogLevel;
+	public static final field INFO Lcat/lux/core/LuxLogLevel;
+	public static final field VERBOSE Lcat/lux/core/LuxLogLevel;
+	public static final field WARNING Lcat/lux/core/LuxLogLevel;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcat/lux/core/LuxLogLevel;
+	public static fun values ()[Lcat/lux/core/LuxLogLevel;
+}
+
+public final class cat/lux/core/LuxLogRecord {
+	public fun <init> (Lcat/lux/core/LuxDiagnosticCategory;Lcat/lux/core/LuxLogLevel;Ljava/lang/String;Ljava/util/Map;)V
+	public final fun getCategory ()Lcat/lux/core/LuxDiagnosticCategory;
+	public final fun getFields ()Ljava/util/Map;
+	public final fun getLevel ()Lcat/lux/core/LuxLogLevel;
+	public final fun getMessage ()Ljava/lang/String;
+}
+
+public abstract interface class cat/lux/core/LuxLogSink {
+	public abstract fun onLog (Lcat/lux/core/LuxLogRecord;)V
+}
+
 public final class cat/lux/core/LuxMediaErrorCode : java/lang/Enum {
 	public static final field Aborted Lcat/lux/core/LuxMediaErrorCode;
 	public static final field Decode Lcat/lux/core/LuxMediaErrorCode;
@@ -1545,7 +1588,9 @@ public final class cat/lux/core/LuxPlayer : java/lang/AutoCloseable {
 	public fun <init> (Landroid/os/Looper;Z)V
 	public fun <init> (Landroid/os/Looper;ZJ)V
 	public fun <init> (Landroid/os/Looper;ZJLcat/lux/core/LuxHttpTransport;)V
-	public synthetic fun <init> (Landroid/os/Looper;ZJLcat/lux/core/LuxHttpTransport;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Landroid/os/Looper;ZJLcat/lux/core/LuxHttpTransport;Lcat/lux/core/LuxLogSink;)V
+	public fun <init> (Landroid/os/Looper;ZJLcat/lux/core/LuxHttpTransport;Lcat/lux/core/LuxLogSink;Lcat/lux/core/LuxTraceSink;)V
+	public synthetic fun <init> (Landroid/os/Looper;ZJLcat/lux/core/LuxHttpTransport;Lcat/lux/core/LuxLogSink;Lcat/lux/core/LuxTraceSink;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun activeCues (I)Ljava/util/List;
 	public final fun addBitmapCue (ILcat/lux/core/LuxBitmapCue;)Ljava/lang/Long;
 	public final fun addCue (ILcat/lux/core/LuxTextCue;)Ljava/lang/Long;
@@ -1998,6 +2043,28 @@ public final class cat/lux/core/LuxTimeline {
 	public final fun getSeekable ()Ljava/util/List;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class cat/lux/core/LuxTracePhase : java/lang/Enum {
+	public static final field BEGIN Lcat/lux/core/LuxTracePhase;
+	public static final field COUNTER Lcat/lux/core/LuxTracePhase;
+	public static final field END Lcat/lux/core/LuxTracePhase;
+	public static final field INSTANT Lcat/lux/core/LuxTracePhase;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcat/lux/core/LuxTracePhase;
+	public static fun values ()[Lcat/lux/core/LuxTracePhase;
+}
+
+public final class cat/lux/core/LuxTraceRecord {
+	public fun <init> (Lcat/lux/core/LuxDiagnosticCategory;Lcat/lux/core/LuxTracePhase;Ljava/lang/String;J)V
+	public final fun getCategory ()Lcat/lux/core/LuxDiagnosticCategory;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getPhase ()Lcat/lux/core/LuxTracePhase;
+	public final fun getValue ()J
+}
+
+public abstract interface class cat/lux/core/LuxTraceSink {
+	public abstract fun onTrace (Lcat/lux/core/LuxTraceRecord;)V
 }
 
 public final class cat/lux/core/LuxTrackList {
