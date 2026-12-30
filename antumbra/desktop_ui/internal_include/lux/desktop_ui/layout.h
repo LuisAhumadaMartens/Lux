@@ -34,6 +34,8 @@ struct ControlLayout {
   IconId icon_id = IconId::kDot;
   bool slider = false;
   bool rtl = false;
+  bool vertical = false;
+  float knob_diameter = 0;
   std::optional<TextBlock> label;
   std::string_view region;
 };
@@ -101,6 +103,7 @@ struct Layout {
   std::string_view time_region;
   std::string_view secondary_time_region;
   bool combined_time = true;
+  bool volume_available = false;
   bool elapsed_time_only = false;
   std::optional<Rect> minimal_track;
   bool resting_seek_visible = false;
@@ -112,6 +115,9 @@ struct Layout {
   std::optional<ErrorLayout> error;
   std::optional<SpinnerLayout> spinner;
   std::optional<MenuLayout> menu;
+  std::optional<Rect> volume_hover;
+  std::optional<Rect> volume_body;
+  std::optional<ControlLayout> closed_volume;
 
   [[nodiscard]] const ControlLayout* Find(umbra::ui::ControlId id) const;
   [[nodiscard]] std::optional<umbra::ui::ControlId> HitTest(Point point) const;
@@ -126,6 +132,8 @@ struct LayoutInput {
   const Style* style = nullptr;
   const TextShaper* shaper = nullptr;
   const StringCatalogue* catalogue = nullptr;
+  bool volume_open = false;
+  bool volume_touch = false;
 };
 
 [[nodiscard]] Layout ComputeLayout(const LayoutInput& input);
@@ -143,6 +151,7 @@ enum class TimeSide { kPrimary, kSecondary };
                                    bool reserve, bool elapsed_only = false);
 
 [[nodiscard]] double SliderFraction(const ControlLayout& control, float x);
+[[nodiscard]] double SliderFraction(const ControlLayout& control, Point point);
 [[nodiscard]] std::string ClockText(const umbra::ui::SeekBarSection& seek_bar,
                                     std::int64_t position_us,
                                     const StringCatalogue& catalogue,
