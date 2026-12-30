@@ -3161,6 +3161,7 @@ TEST_F(ComposeTest, DrawsAuthoredGenericFamiliesUnlessTheViewerChooses) {
 
   cue.runs.front().font_family = "serif";
   EXPECT_EQ(face_of(CaptionFontFamily::kMonospaceSerif), monospace);
+  EXPECT_EQ(provider->GenericRequests().size(), 2U);
   EXPECT_GE(face_of(std::nullopt), kFirstFallbackFaceId);
   const std::vector expected_requests{GenericFontFamily::kMonospace,
                                       GenericFontFamily::kSansSerif,
