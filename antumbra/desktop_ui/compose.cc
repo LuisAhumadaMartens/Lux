@@ -2390,10 +2390,16 @@ class Painter {
                             Point{x + (glyph.x_offset * size),
                                   origin.y - (glyph.y_offset * size) +
                                       (kControlShadowOffset * scale)},
-                            size, Rgba{0, 0, 0, alpha}, glyph.face_id,
+                            size, ControlShadow(alpha), glyph.face_id,
                             kTimeShadowSigma * scale);
       x += glyph.x_advance * size;
     }
+  }
+
+  [[nodiscard]] static Rgba ControlShadow(float alpha) {
+    Rgba colour = kControlShadowColour;
+    colour.alpha = alpha;
+    return colour;
   }
 
   [[nodiscard]] float ControlScale() const {
@@ -2408,7 +2414,7 @@ class Painter {
       moved.x += tap.x * sigma * scale;
       moved.y += (offset + (tap.y * sigma)) * scale;
       list_.FillRoundedRect(moved, box.height / 2,
-                            Rgba{0, 0, 0, ShadowTapAlpha(alpha, tap)});
+                            ControlShadow(ShadowTapAlpha(alpha, tap)));
     }
   }
 

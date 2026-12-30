@@ -614,6 +614,9 @@ class DesktopWindow::Impl final
       return std::nullopt;
     }
     const auto generation = ui_generation_;
+    const auto gone = [this, &alive, generation] {
+      return alive.Expired() || ui_generation_ != generation || ui_ == nullptr;
+    };
     PreparedFrame frame;
     bool presenting_ad = false;
 #ifdef LUX_DESKTOP_ADS
@@ -621,19 +624,19 @@ class DesktopWindow::Impl final
       return std::nullopt;
     }
     presenting_ad = ReadAdClock(frame);
-    if (alive.Expired() || ui_generation_ != generation || ui_ == nullptr) {
+    if (gone()) {
       return std::nullopt;
     }
 #endif
     if (!presenting_ad) {
       frame.media_time = player_.current_time();
-      if (alive.Expired() || ui_generation_ != generation || ui_ == nullptr) {
+      if (gone()) {
         return std::nullopt;
       }
       frame.playing = !player_.paused() && !player_.ended();
       frame.playback_rate = player_.playback_rate();
     }
-    if (alive.Expired() || ui_generation_ != generation || ui_ == nullptr) {
+    if (gone()) {
       return std::nullopt;
     }
     if (presenting_ad) {
@@ -646,7 +649,7 @@ class DesktopWindow::Impl final
     RefreshAppearance();
     const std::string density = ui_->Contexts().density;
     frame.animated = ui_->Frame();
-    if (alive.Expired() || ui_generation_ != generation || ui_ == nullptr) {
+    if (gone()) {
       return std::nullopt;
     }
     if (ui_->Contexts().density != density) {
