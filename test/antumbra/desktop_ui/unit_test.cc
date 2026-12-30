@@ -1,6 +1,7 @@
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
+#include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_touch.h>
 #include <gtest/gtest.h>
 
@@ -1552,16 +1553,17 @@ class ScrollScrubTest : public LayoutTest {
     seek_ = *seek;
   }
 
-  SDL_Event Wheel(float x, float y, double fraction, Uint64 time_ms,
-                  SDL_MouseWheelDirection direction = SDL_MOUSEWHEEL_FLIPPED) {
+  [[nodiscard]] SDL_Event Wheel(
+      float x, float y, double fraction, Uint64 time_ms,
+      SDL_MouseWheelDirection direction = SDL_MOUSEWHEEL_FLIPPED) const {
     SDL_Event event{};
     event.wheel.type = SDL_EVENT_MOUSE_WHEEL;
-    event.wheel.timestamp = time_ms * 1'000'000U;
+    event.wheel.timestamp = time_ms * Uint64{1'000'000};
     event.wheel.x = x;
     event.wheel.y = y;
     event.wheel.direction = direction;
     event.wheel.mouse_x =
-        seek_.track.x + seek_.track.width * static_cast<float>(fraction);
+        seek_.track.x + (seek_.track.width * static_cast<float>(fraction));
     event.wheel.mouse_y = seek_.track.Centre().y;
     return event;
   }
@@ -1605,7 +1607,7 @@ class ScrollScrubTest : public LayoutTest {
     return intents.size() == 1 && std::holds_alternative<T>(intents.front());
   }
 
-  double Units(double fraction) const {
+  [[nodiscard]] double Units(double fraction) const {
     return fraction * seek_.track.width / 10.0;
   }
 
@@ -1615,7 +1617,7 @@ class ScrollScrubTest : public LayoutTest {
 };
 
 TEST_F(ScrollScrubTest, AHorizontalScrollOnTheSeekBarScrubsFromThePointer) {
-  const float step = static_cast<float>(-Units(0.1));
+  const auto step = static_cast<float>(-Units(0.1));
   const auto begin = Send(Wheel(step, 0.1F, 0.25, 100));
   ASSERT_EQ(begin.size(), 2U);
   EXPECT_NEAR(Fraction<umbra::ui::ScrubBegin>(begin, 0), 0.25, 1e-4);
@@ -1648,7 +1650,7 @@ TEST_F(ScrollScrubTest, AJitterTooSmallToBeADragDoesNotSeek) {
 }
 
 TEST_F(ScrollScrubTest, APauseStartsANewScrub) {
-  const float step = static_cast<float>(-Units(0.1));
+  const auto step = static_cast<float>(-Units(0.1));
   ASSERT_EQ(Send(Wheel(step, 0, 0.25, 100)).size(), 2U);
   const auto later = Send(Wheel(step, 0, 0.6, 600));
   ASSERT_EQ(later.size(), 3U);
@@ -1658,7 +1660,7 @@ TEST_F(ScrollScrubTest, APauseStartsANewScrub) {
 
 TEST_F(ScrollScrubTest, AVerticalScrollKeepsChangingTheVolumeAndNeverSeeks) {
   EXPECT_TRUE(Only<umbra::ui::VolumeSteps>(Send(Wheel(0, 1, 0.25, 100))));
-  const float across = static_cast<float>(-Units(0.1));
+  const auto across = static_cast<float>(-Units(0.1));
   EXPECT_TRUE(Send(Wheel(across, 0, 0.25, 116)).empty());
   EXPECT_FALSE(translator_.Scrolling());
   EXPECT_EQ(Send(Wheel(across, 0, 0.25, 700)).size(), 2U);
@@ -1671,7 +1673,7 @@ TEST_F(ScrollScrubTest, ASlightVerticalStartOnTheBarLeavesTheVolumeAlone) {
 }
 
 TEST_F(ScrollScrubTest, AScrollAwayFromAShownSeekBarDoesNotSeek) {
-  const float across = static_cast<float>(-Units(0.1));
+  const auto across = static_cast<float>(-Units(0.1));
   EXPECT_TRUE(Send(Wheel(across, 0, 0.25, 100), false).empty());
   SDL_Event video = Wheel(across, 0, 0.25, 116);
   video.wheel.mouse_y = 5;
@@ -1680,7 +1682,7 @@ TEST_F(ScrollScrubTest, AScrollAwayFromAShownSeekBarDoesNotSeek) {
 }
 
 TEST_F(ScrollScrubTest, APressOrAKeyEndsTheScrubAndLosingFocusCancelsIt) {
-  const float step = static_cast<float>(-Units(0.1));
+  const auto step = static_cast<float>(-Units(0.1));
   ASSERT_EQ(Send(Wheel(step, 0, 0.25, 100)).size(), 2U);
   SDL_Event press{};
   press.button.type = SDL_EVENT_MOUSE_BUTTON_DOWN;

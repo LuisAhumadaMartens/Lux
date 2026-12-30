@@ -24,6 +24,7 @@
 #include "lux/desktop_ui/desktop_theme.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/icons.h"
+#include "lux/desktop_ui/input_translator.h"
 #include "lux/desktop_ui/interface_fonts.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/overlay_builder.h"

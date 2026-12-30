@@ -3,6 +3,7 @@
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
+#include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_touch.h>
 
 #include <algorithm>
@@ -327,6 +328,9 @@ void InputTranslator::EndScroll(std::vector<Input>& out) {
 void InputTranslator::MoveScroll(const SDL_MouseWheelEvent& wheel,
                                  const ControlLayout& seek,
                                  std::vector<Input>& out) {
+  if (!scroll_.has_value()) {
+    return;
+  }
   Scroll& scroll = *scroll_;
   const float motion =
       (wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -wheel.x : wheel.x) *
