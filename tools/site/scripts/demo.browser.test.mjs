@@ -406,6 +406,9 @@ test("theme options and preview settings round-trip and reset without changing t
 
     const skip = page.getByLabel("Skip seconds");
     await skip.fill("12.5");
+    await skip.press("ArrowLeft");
+    await skip.press("Shift+ArrowLeft");
+    assert.equal(await skip.evaluate((input) => input === document.activeElement), true);
     await skip.press("Tab");
     await page.getByLabel("Slide to fullscreen").check();
     await page.getByLabel("Phone fullscreen orientation").selectOption("none");

@@ -183,7 +183,12 @@ function mountThemePicker(root, model, themes, translate) {
   });
   root.addEventListener("keydown", (event) => {
     if ((event.key !== "ArrowLeft" && event.key !== "ArrowRight") ||
-        event.altKey || event.ctrlKey || event.metaKey) {
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        event.defaultPrevented || event.isComposing) {
+      return;
+    }
+    if (event.target.matches('input[type="number"]') &&
+        !document.defaultView.matchMedia("(pointer: none)").matches) {
       return;
     }
     const controls = [...root.querySelectorAll("button, select, input")]
@@ -410,14 +415,7 @@ export async function startDemo({
     engineStatus.setAttribute("title", engineFailure);
     document.documentElement.setAttribute("data-engine", "unavailable");
   } else {
-    await model.applyTo({
-      async setSetting(key, value) {
-        await engine.player.setSetting(key, value);
-        if (key === "engine.output_path") {
-          forcedOutputPath = null;
-        }
-      },
-    });
+    await model.applyTo(engine.player);
     player.attachPlayer(engine.player);
     engineStatus.textContent = `Playback engine ready (${engine.label}).`;
     engineStatus.setAttribute("data-state", "ready");

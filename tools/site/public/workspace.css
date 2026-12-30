@@ -98,6 +98,7 @@ article pre:focus-visible{outline-offset:-3px}
 .theme-picker button{min-height:44px;padding:0 12px;border:1px solid var(--edge);border-radius:9px;background:var(--panel)}
 .theme-picker select,.theme-picker input[type=number]{min-height:44px}
 .theme-picker input[type=number]{width:5em}
+.theme-field:has(input[type=checkbox]) label{display:inline-flex;align-items:center;min-height:44px;cursor:pointer}
 .theme-announcement{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
 #engine-status:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--muted);margin-right:9px}
 #engine-status[data-state=ready]:before{background:oklch(74% .16 160)}
