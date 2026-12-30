@@ -55,6 +55,7 @@ private func assertDirectionalWalk(_ lines: [[String]], in model: LuxUIModel, _ 
     }
 }
 
+@MainActor
 private func report(_ type: Int32, flags: Int32 = 0, to ui: LuxUI) {
     var event = lux_ui_ad_event()
     event.struct_size = UInt32(MemoryLayout<lux_ui_ad_event>.size)
