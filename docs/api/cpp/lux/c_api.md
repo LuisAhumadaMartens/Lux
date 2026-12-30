@@ -1575,14 +1575,15 @@ Asks to seek to the fraction of the seek bar in `value`, from 0 to 1. The UI cla
 
 \def LUX_UI_INTENT_SCRUB_BEGIN
 Asks to start a scrub at the fraction of the seek bar in `value`, from 0 to 1. The UI clamps a finite value outside
-that range.
+that range. The scrub previews the fraction immediately. Seeking begins on the first move to a different fraction.
 
 \def LUX_UI_INTENT_SCRUB_MOVE
 Asks to move the scrub to the fraction of the seek bar in `value`, from 0 to 1. The UI clamps a finite value outside
 that range.
 
 \def LUX_UI_INTENT_SCRUB_END
-Asks to end the scrub with a precise seek to its position. It uses no operand.
+Asks to end the scrub with a seek to its position. A drag ends with a precise seek. A release without movement
+uses `playback.seek.default_mode`. It uses no operand.
 
 \def LUX_UI_INTENT_SCRUB_CANCEL
 Asks to end the scrub without that final seek. It uses no operand.
@@ -2222,7 +2223,7 @@ Attaches a UI to a player and writes its handle.
 
 `player` is the player to attach to, in any state: the UI starts from what the player is doing at the time. `config`
 gives the layout and the direction of the renderer's surface. The other UI settings are read once, during the call,
-from the player's `ui.*` and `ads.ui.*` settings and from `playback.seek.default_mode`. The UI starts with the theme that
+from the player's `ui.*` and `ads.ui.*` settings, `playback.seek.default_mode` and `playback.seek.drag_mode`. The UI starts with the theme that
 `ui.theme.id` names among the themes embedded in the build, or with the build's first theme when the setting is empty,
 resolved with the entries of `ui.theme.options`. `ui` receives the handle, and is set to zero when the call fails.
 

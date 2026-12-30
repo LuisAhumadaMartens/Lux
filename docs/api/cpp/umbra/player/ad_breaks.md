@@ -82,17 +82,19 @@ The identifier of the break.
 \var umbra::player::AdBreakInfo::start
 The start of the break in presentation time. For server-guided breaks that is the stream's time, not `currentTime`,
 which reports content time. A client-side break takes no presentation time, so its start, end, content start and
-content resume are all the content time at which it plays.
+content resume are all the content time at which it plays. For a native URL player the start is the scheduled
+position on the primary item.
 
 \var umbra::player::AdBreakInfo::end
-The end of the break in presentation time.
+The end of the break in presentation time. For a native URL player this is the scheduled start plus the reported
+break duration, or NaN while that duration is unknown.
 
 \var umbra::player::AdBreakInfo::content_start
 The content time reported while the break plays. Content time stays there until the break ends.
 
 \var umbra::player::AdBreakInfo::content_resume
 The content time at which content continues after the break. It equals `content_start` for a stitched break and for an
-inserted server-guided break.
+inserted server-guided break. A native URL player reports NaN while the resume offset is unknown.
 
 \var umbra::player::AdBreakInfo::skip_control_offset
 How far into the break the skip control opens, in seconds, or empty when the break has none.

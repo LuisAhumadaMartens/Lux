@@ -144,8 +144,7 @@ and the declared capabilities, so a gap is never decided by the platform's name.
 - Umbra does not read the manifest, so it does not see ad markers in the stream.
   [ADR-0086](../adr/0086-commit-one-ad-model-per-load-from-explicit-offers.md) decides what follows from that: the
   markers are not an ad signal on this path, and the platform is to present a stream's interstitials only for a
-  load that offers the server-guided model. The `AVPlayer` implementation withholds them from every load. Presenting
-  and reporting them for a load that asks is not built yet
+  load that offers the server-guided model. A port that declares the feature receives the request in `UrlPlayerConfig` and exposes the schedule and break clock in its media description. The Apple provider withholds native breaks while ordered scheduling is under development
   ([#2302](https://github.com/LuisAhumadaMartens/Lux/issues/2302)).
 
 ## Build order
@@ -189,7 +188,22 @@ and it allows two players, one more than a hand-off needs. The rate range is 0.5
 
 `AVPlayer` schedules the HLS Interstitials of an item by itself unless told not to. The provider turns off
 `automaticallyHandlesInterstitialEvents` on each item before the player receives it, so the primary content plays
-through and no interstitial asset is requested.
+through and no interstitial asset is requested. A direct request for native interstitials returns `kUnimplemented`.
+An intrinsic schedule can change as a live playlist updates. AVFoundation's event monitor observes those changes,
+while an event controller can install an explicit schedule. Lux requires a break to be listed before playback
+enters it. The Apple port keeps the feature off until it can meet that ordering for new markers as well as pre-rolls.
+See Apple's [event monitor](https://developer.apple.com/documentation/avfoundation/avplayerinterstitialeventmonitor)
+and [event controller](https://developer.apple.com/documentation/avfoundation/avplayerinterstitialeventcontroller).
+
+For native presentation, AVFoundation suspends and resumes the primary player. AVKit or an AirPlay receiver applies
+the stream's navigation restrictions in its interface. A seek made through Lux passes through Umbra's
+`ads.seek.play_skipped_breaks` policy and the reported skip and jump restrictions on the content timeline.
+A seek requested before metadata is checked against the first reported schedule. After a seek redirects to a break,
+Umbra waits for the port to report the break active and then inactive before continuing to the requested position.
+The schedule can also remove a pending break. Seeking away during an active break leaves it eligible for a later
+seek across its marker.
+The active break has a separate elapsed clock. See Apple's
+[HLS Interstitials specification](https://developer.apple.com/streaming/GettingStartedWithHLSInterstitials.pdf).
 
 The player reads `AVPlayer` by polling every 50 ms on a private serial queue instead of observing it. Every state change
 is then decided in one place, on one queue, whichever thread AVFoundation would notify, and the contract's ordering
@@ -232,7 +246,12 @@ The `penumbra_apple_url_player_test` target serves the `hls_controls` fixture ov
 `UrlPlayerConformance` exercises the AVPlayer provider. An integration test injects the provider into Lux's C++
 player and checks the HTML event order from load through playback completion. The interstitial tests publish a stream
 with a pre-roll and a mid-roll from the same server. They check that a plain `AVPlayer` schedules both breaks and
-requests the interstitial asset, and that the provider plays the primary content to the end without requesting it.
+requests the interstitial asset, and that the provider plays the primary content to the end without requesting it
+or reporting a break. A third case disables automatic handling, reads the two date ranges with
+`AVPlayerItemMetadataCollector`, then installs the discovered mid-roll on an `AVPlayerInterstitialEventController`.
+The interstitial player enters the reported identifier, requests its media and advances its own clock.
+This fixture covers a direct asset URI. The production provider still needs to own schedule updates and asset lists
+before it can declare the feature.
 
 Run the suite in a macOS debug build configured with `LUX_PORT=apple`, or use the iOS Simulator preset. From the
 repository root, set `SIMULATOR_UDID` to the identifier of a booted iPhone or iPad from `xcrun simctl list devices booted`.

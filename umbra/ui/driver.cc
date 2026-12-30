@@ -78,6 +78,11 @@ void UiDriver::NotifyPresentationAvailable(PresentationMode mode,
                                            bool available) {
   Dispatch(EngineEvent{
       PresentationAvailabilityChanged{.mode = mode, .available = available}});
+  if (mode == PresentationMode::kPictureInPicture &&
+      !AllowsViewportControl(Config().viewport_controls,
+                             ControlId::kPictureInPicture)) {
+    RefreshMenu();
+  }
 }
 
 void UiDriver::SetDefaultSeekMode(DefaultSeekMode mode) {
@@ -85,7 +90,15 @@ void UiDriver::SetDefaultSeekMode(DefaultSeekMode mode) {
 }
 
 void UiDriver::SetConfig(UiConfig config) {
+  const bool menu_changed =
+      config.viewport_controls != Config().viewport_controls ||
+      (config.viewport_controls != ViewportControls::kWide &&
+       (config.pip_enabled != Config().pip_enabled ||
+        config.hidden_controls != Config().hidden_controls));
   machine_.SetConfig(std::move(config));
+  if (menu_changed) {
+    RefreshMenu();
+  }
 }
 
 std::shared_ptr<const ViewModel> UiDriver::TakeSnapshot() {
@@ -142,10 +155,13 @@ void UiDriver::OnPlayerSignal(PlayerSignal signal) {
     case PlayerSignal::kSeeking:
       Dispatch(EngineEvent{Seeking{}});
       break;
-    case PlayerSignal::kSeeked:
-      Dispatch(
-          EngineEvent{Seeked{.position_us = player_.Sample().position_us}});
+    case PlayerSignal::kSeeked: {
+      const PlayerSample sample = player_.Sample();
+      if (!sample.seeking) {
+        Dispatch(EngineEvent{Seeked{.position_us = sample.position_us}});
+      }
       break;
+    }
     case PlayerSignal::kTimeUpdate: {
       const PlayerSample sample = player_.Sample();
       SyncRanges(sample);
@@ -246,6 +262,9 @@ void UiDriver::Apply(SequencedEffect sequenced) {
     player_.Pause();
   } else if (const auto* seek = std::get_if<PlayerSeek>(&sequenced.effect)) {
     player_.Seek(seek->position_us, seek->precise);
+  } else if (const auto* hold =
+                 std::get_if<PlayerScrubHold>(&sequenced.effect)) {
+    player_.HoldForScrub(hold->held);
   } else if (const auto* volume =
                  std::get_if<PlayerSetVolume>(&sequenced.effect)) {
     player_.SetVolume(volume->volume);
@@ -291,6 +310,12 @@ void UiDriver::ApplyMenuChoice(SequencedEffect sequenced) {
     case PlayerMenuAction::kSetRate:
       player_.SetRate(choice.rate);
       break;
+    case PlayerMenuAction::kTogglePictureInPicture:
+      Dispatch(Intent{TogglePip{}});
+      return;
+    case PlayerMenuAction::kToggleMute:
+      Dispatch(Intent{ToggleMute{}});
+      return;
     case PlayerMenuAction::kNone:
       QueueHostEffect(std::move(sequenced));
       return;
@@ -338,10 +363,15 @@ void UiDriver::SyncMedia(const PlayerSample& sample) {
     Dispatch(EngineEvent{LiveEdgeChanged{.at_live_edge = sample.at_live_edge}});
   }
   if (first || sent_.volume != sample.volume || sent_.muted != sample.muted) {
+    const bool mute_changed = sent_.muted != sample.muted;
     sent_.volume = sample.volume;
     sent_.muted = sample.muted;
     Dispatch(EngineEvent{
         VolumeChanged{.volume = sample.volume, .muted = sample.muted}});
+    if (mute_changed &&
+        !AllowsViewportControl(Config().viewport_controls, ControlId::kMute)) {
+      RefreshMenu();
+    }
   }
   if (first || sent_.rate != sample.rate ||
       sent_.resample_ratio != sample.resample_ratio) {
@@ -434,8 +464,18 @@ void UiDriver::RefreshMenu(bool animate_captions) {
     Dispatch(EngineEvent{
         CaptionsChanged{.showing = captions, .animate = animate_captions}});
   }
+  const ViewportControls viewport = Config().viewport_controls;
+  const auto& hidden = Config().hidden_controls;
+  const CompactMenuControls compact{
+      .picture_in_picture =
+          Config().pip_enabled && State().pip_available &&
+          !AllowsViewportControl(viewport, ControlId::kPictureInPicture) &&
+          std::ranges::find(hidden, "pip") == hidden.end(),
+      .mute = !AllowsViewportControl(viewport, ControlId::kMute) &&
+              std::ranges::find(hidden, "mute") == hidden.end(),
+      .muted = sent_.muted};
   std::shared_ptr<const MenuNode> menu =
-      BuildPlayerMenu(tracks, manual_quality_id_);
+      BuildPlayerMenu(tracks, manual_quality_id_, compact);
   if (menu_ != nullptr && *menu_ == *menu) {
     return;
   }
