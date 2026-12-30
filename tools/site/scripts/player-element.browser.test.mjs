@@ -238,7 +238,10 @@ test("ended video exposes centre and bar replay for mouse, touch and keyboard", 
     for (const [width, target, glyph, position] of [
       [560, 56, 54, .5], [400, 56, 40, .41], [300, 46, 40, .41], [200, 40, 40, .41],
     ]) {
-      await page.locator("lux-player").evaluate((element, value) => { element.style.width = `${value}px`; }, width);
+      await page.locator("lux-player").evaluate(async (element, value) => {
+        element.style.width = `${value}px`;
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      }, width);
       const narrow = await root.boundingBox();
       const replay = await centre.boundingBox();
       const minimum = await centre.evaluate((node) => parseFloat(getComputedStyle(node).minWidth));
