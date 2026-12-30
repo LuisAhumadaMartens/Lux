@@ -2625,7 +2625,7 @@ class Painter {
       const float clipped =
           std::min(width, track.width * static_cast<float>(1 - from));
       PaintTrackSegment(track, rtl, track.width * static_cast<float>(from),
-                        clipped, Scaled(colour, alpha));
+                        clipped, Scaled(colour, alpha), track.height / 2);
     }
   }
 
