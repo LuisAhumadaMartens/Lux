@@ -216,6 +216,7 @@ const VOLUME_HOVER_LEAVE_MS = 220;
 const VOLUME_MOUSE_DRAG_LEAVE_MS = 300;
 const VOLUME_TOUCH_DRAG_LEAVE_MS = 2200;
 const VOLUME_TAP_MS = 2600;
+const VOLUME_KEY_MS = 1200;
 const VOLUME_STYLE = {
   "--volume-track-colour": "rgb(255 255 255 / 30%)",
   "--volume-track-with-knob": "5px",
@@ -1075,6 +1076,9 @@ button[data-control="live"]:not(:disabled) {
   padding: 0;
   background: transparent;
 }
+button[data-control="live"] {
+  flex-shrink: 0;
+}
 button[data-control="live"] .icon {
   display: none;
 }
@@ -1439,6 +1443,10 @@ input.volume {
   flex-wrap: wrap;
   row-gap: var(--control-row-gap);
 }
+.root[data-control-spacing]:not([data-ad]) .controls .row:not([data-wrapped]) > .progress.grow {
+  flex-basis: var(--lux-target-minimum);
+  min-width: var(--lux-target-minimum);
+}
 .root[data-control-spacing]:not([data-ad]) .controls .slot {
   display: flex;
   flex: none;
@@ -1458,13 +1466,18 @@ input.volume {
   pointer-events: auto;
 }
 .root[data-control-spacing]:not([data-ad]) .controls .row button {
+  --control-button-above: var(--control-overhang);
+
   z-index: 1;
-  min-width: var(--lux-target-minimum);
-  margin: calc(var(--control-overhang) * -1);
-  margin-top: calc(var(--control-button-below) - var(--control-overhang) * 2);
-  margin-bottom: calc(var(--control-button-below) * -1);
-  padding: calc((var(--control-overhang) - var(--control-button-below)) * 2) 0 0;
+  box-sizing: border-box;
+  min-width: calc(var(--control-box) + var(--control-button-across) * 2);
+  min-height: calc(var(--control-box) + var(--control-button-above) + var(--control-button-below));
+  margin: calc(var(--control-button-above) * -1) calc(var(--control-button-across) * -1) calc(var(--control-button-below) * -1);
+  padding: var(--control-button-above) 0 var(--control-button-below);
   gap: 0;
+}
+.root[data-control-spacing]:not([data-ad]) .controls :is(.row:has(> .progress:only-child) + .row, .row[data-wrapped]) button {
+  --control-button-above: var(--control-row-reach);
 }
 .root[data-control-spacing]:not([data-ad]) .controls .row button[data-control="live"] {
   margin-inline: 0;
@@ -1484,18 +1497,20 @@ input.volume {
   opacity: .75;
 }
 .root[data-control-spacing]:not([data-ad]) .controls .seekbar {
+  --seek-spare: calc((var(--lux-target-minimum) - var(--seek-rest-height, var(--lux-spacing-small)) * var(--seek-tv-scale, 1)) / 2);
+
   z-index: 0;
-  margin-block: calc((var(--seek-rest-height, var(--lux-spacing-small)) * var(--seek-tv-scale, 1) - var(--lux-target-minimum)) / 2);
+  margin-block: calc(var(--seek-shift) * -1 - var(--seek-spare)) calc(var(--seek-shift) - var(--seek-spare));
   pointer-events: auto;
 }
-.root[data-control-spacing][data-progress-states] .seekbar {
+.root[data-control-spacing] .seekbar {
   --seek-shift: calc(var(--lux-target-minimum) * 0);
 }
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .seekbar {
+  --seek-shift: calc(var(--control-overhang) - var(--control-button-below));
+}
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .seekbar:is(.row:has(+ .row) > .progress:only-child > *, .row[data-wrapped] > .progress > *) {
-  --seek-spare: calc((var(--lux-target-minimum) - var(--seek-rest-height) * var(--seek-tv-scale, 1)) / 2);
-  --seek-shift: calc(var(--seek-spare) - var(--control-seek-below));
-  margin-top: calc(var(--seek-spare) * -1 - var(--seek-shift));
-  margin-bottom: calc(var(--seek-shift) - var(--seek-spare));
+  --seek-shift: calc(var(--seek-spare) - var(--control-row-reach));
 }
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .seekbar::after {
   content: "";
@@ -1760,6 +1775,9 @@ button[data-volume-bridge="sideways"]::after {
   bottom: var(--menu-bottom);
   z-index: var(--lux-layer-controls);
   min-width: calc(var(--lux-target-minimum) * 3);
+  max-height: calc(100% - var(--menu-bottom) - var(--lux-spacing-small) * 3);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   margin: 0;
   padding: var(--lux-spacing-small);
   list-style: none;
@@ -1855,7 +1873,7 @@ button[data-volume-bridge="sideways"]::after {
   background: var(--lux-color-surface-overlay);
   scrollbar-width: thin;
 }
-.root[data-width-compact]:not([data-ad]) .menu[data-more] {
+.root:not([data-ad]) .menu[data-more] {
   mask-image: linear-gradient(currentcolor calc(100% - var(--lux-width-menu-fade-height)),
     var(--lux-width-menu-fade-minimum));
 }
@@ -1954,6 +1972,11 @@ button[data-volume-bridge="sideways"]::after {
 }
 .root[data-width-narrow]:not([data-ad]) :is(.time, [data-control="mute"], [data-control="volume"]) {
   display: none;
+}
+.root[data-width-narrow][data-tight]:not([data-ad], [data-control-spacing]) button[data-control="live"] .label {
+  gap: 0;
+  font-size: 0;
+  letter-spacing: 0;
 }
 .root[data-width-narrow] {
   min-height: min(calc(var(--lux-target-minimum) * 4), var(--narrow-player-height));
@@ -4257,7 +4280,8 @@ export class LuxPlayerElement extends HTMLElement {
     }
     for (const [name, value] of [["box", sizes.box], ["gap", sizes.gap], ["button-gap", sizes.buttonGap],
       ["row-gap", sizes.rowGap], ["side", sizes.side], ["bottom", sizes.bottom], ["glass-top", sizes.glassTop],
-      ["button-below", sizes.buttonBelow], ["seek-below", sizes.seekBelow], ["edge-inset", sizes.edgeInset], ["separator-margin", sizes.separatorMargin]]) {
+      ["button-across", sizes.buttonAcross], ["button-below", sizes.buttonBelow], ["row-reach", sizes.rowReach],
+      ["edge-inset", sizes.edgeInset], ["separator-margin", sizes.separatorMargin]]) {
       root.style.setProperty(`--control-${name}`, `${value}px`);
     }
     if (sizes.text === null) {
@@ -4543,6 +4567,12 @@ export class LuxPlayerElement extends HTMLElement {
       globalThis.cancelAnimationFrame(this.#volumeCloseFrame);
       this.#volumeCloseFrame = null;
     }
+  }
+
+  #revealVolume() {
+    this.#volumeHovered = true;
+    this.#syncVolumePopup();
+    this.#closeVolumeAfter(VOLUME_KEY_MS);
   }
 
   #closeVolumeAfter(delay) {
@@ -5322,7 +5352,7 @@ export class LuxPlayerElement extends HTMLElement {
       highlighted?.focus({ preventScroll: true });
     }
     const current = this.#root.getRootNode().activeElement;
-    if (list.contains(current) && (this.#layout === "mobile" || this.#layout === "tv" || style !== null || this.#root.hasAttribute("data-width-compact"))) {
+    if (list.contains(current)) {
       const panel = container.getBoundingClientRect();
       const item = current.getBoundingClientRect();
       container.scrollTop += Math.floor(Math.min(0, item.top - panel.top))
@@ -6440,6 +6470,10 @@ export class LuxPlayerElement extends HTMLElement {
     }
     if (handled) {
       event.preventDefault();
+      if (!tv && (key === "ArrowUp" || key === "ArrowDown") && !this.#sections.menu?.open
+        && !target?.closest?.("[data-control]")) {
+        this.#revealVolume();
+      }
     }
   }
 

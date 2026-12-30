@@ -58,6 +58,7 @@ inline constexpr std::int64_t kVolumeHoverLeaveUs = 220'000;
 inline constexpr std::int64_t kVolumeMouseLeaveUs = 300'000;
 inline constexpr std::int64_t kVolumeTouchDragLeaveUs = 2'200'000;
 inline constexpr std::int64_t kVolumeTapUs = 2'600'000;
+inline constexpr std::int64_t kVolumeKeyUs = 1'200'000;
 
 }
 
