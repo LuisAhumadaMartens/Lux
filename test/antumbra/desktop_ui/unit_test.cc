@@ -5778,6 +5778,18 @@ TEST_F(ProgressTrackTest, ThemedTrackAndShadeAdvanceOnSeparateTimelines) {
                box->rect.height == 21 && box->rect.width == 21 &&
                box->rect.Centre().y == seek->track.Centre().y;
       }));
+  const auto themed_seek = std::ranges::find(
+      layout_.controls, umbra::ui::ControlId::kSeekBar, &ControlLayout::id);
+  ASSERT_NE(themed_seek, layout_.controls.end());
+  themed_seek->region = "edge";
+  const DrawList edge_focus = compose_at(454'002);
+  EXPECT_TRUE(std::ranges::any_of(
+      edge_focus.Commands(), [](const DrawCommand& command) {
+        const auto* cap = std::get_if<PushClipCommand>(&command);
+        return cap != nullptr && cap->rect.width == 26.0F * 1.15F &&
+               cap->rect.height == 14.0F * 1.15F;
+      }));
+  themed_seek->region = {};
   model.focus.target.reset();
   model.modes.layout = umbra::ui::Layout::kDesktop;
   model.progress.rest = umbra::ui::ProgressRest::kHidden;
@@ -5816,6 +5828,9 @@ TEST_F(ComposeTest, TheShadeUsesPlayerWidthAndGivesWayToGlassAndAds) {
     return 0.0F;
   };
   EXPECT_FLOAT_EQ(shade_height(), 270 * 0.42F);
+  input.high_contrast = true;
+  EXPECT_FLOAT_EQ(shade_height(), 0);
+  input.high_contrast = false;
   input.viewport = Size{239, 160};
   EXPECT_FLOAT_EQ(shade_height(), 160 * 0.6F);
   input.viewport = Size{240, 160};

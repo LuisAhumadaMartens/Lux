@@ -907,9 +907,9 @@ button[data-control="live"][data-live-edge="true"] .icon {
 .root[data-progress-states] .region[data-region="edge"] .seek-knob {
   top: auto;
   bottom: var(--lux-spacing-tight);
-  width: 26px;
-  height: 14px;
-  border-radius: 99px 99px 0 0;
+  width: var(--seek-edge-knob-width);
+  height: var(--seek-knob-diameter);
+  border-radius: var(--lux-radius-pill) var(--lux-radius-pill) 0 0;
   transform-origin: 50% 100%;
   --seek-knob-vertical-offset: 0%;
 }
@@ -3912,6 +3912,7 @@ export class LuxPlayerElement extends HTMLElement {
       root.style.setProperty("--seek-buffered-colour", "rgb(255 255 255 / .26)");
       root.style.setProperty("--seek-focus-colour", "rgb(255 255 255 / .36)");
       root.style.setProperty("--seek-knob-diameter", "14px");
+      root.style.setProperty("--seek-edge-knob-width", "26px");
       root.style.setProperty("--seek-knob-shadow", "0 2px 6px rgb(0 0 0 / .5)");
       root.style.setProperty("--seek-focus-shadow", "0 0 0 5px rgb(255 255 255 / .3), 0 2px 8px rgb(0 0 0 / .5)");
       root.style.setProperty("--seek-touch-height-increment", "3px");

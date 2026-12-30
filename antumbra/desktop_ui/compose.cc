@@ -2542,11 +2542,20 @@ class Painter {
                    track.Bottom() - height, width, height};
     Moved(KnobPose(), cap, [&] {
       Occupy(cap, colour.alpha);
-      list_.PushClip(cap);
-      list_.FillRoundedRect(Rect{cap.x, cap.y, width, height * 2}, width / 2,
-                            colour);
-      list_.PopClip();
+      if (track_look_.tv_focus) {
+        const Rect halo = cap.Inflated(kTvFocusKnobHalo);
+        FillSeekCap(halo, Scaled(kProgressRailColour,
+                                 kTvFocusKnobHaloOpacity * colour.alpha));
+      }
+      FillSeekCap(cap, colour);
     });
+  }
+
+  void FillSeekCap(const Rect& cap, const Rgba& colour) {
+    list_.PushClip(cap);
+    list_.FillRoundedRect(Rect{cap.x, cap.y, cap.width, cap.height * 2},
+                          cap.width / 2, colour);
+    list_.PopClip();
   }
 
   [[nodiscard]] Pose TrackPose() const {
