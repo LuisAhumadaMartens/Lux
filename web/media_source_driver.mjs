@@ -933,7 +933,7 @@ export class MediaSourceController {
     }
     this.#epoch = reset.epoch;
     this.#reset = null;
-    if (reset.position != null) this.#watchPicture(reset.position);
+    if (reset.position != null && this.#element.paused) this.#watchPicture(reset.position);
     for (const [trackId, track] of this.#tracks) {
       const mimeType = reset.types.get(trackId);
       if (mimeType !== undefined && mimeType !== track.mimeType) {
