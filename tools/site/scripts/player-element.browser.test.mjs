@@ -1593,6 +1593,7 @@ test("touch on a fine-pointer laptop scrubs and commits at the release position"
     });
     assert.equal(layoutDuringDrag, "desktop");
     assert.deepEqual(sent, [
+      ["dispatch", "USE_INPUT", { argument: 1 }],
       ["dispatch", "SCRUB_BEGIN", { value: 0.25 }],
       ["dispatch", "SCRUB_MOVE", { value: 0.5 }],
       ["dispatch", "SCRUB_MOVE", { value: 0.75 }],
