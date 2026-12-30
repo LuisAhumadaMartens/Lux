@@ -208,7 +208,7 @@ const SystemFallback::Face* SystemFallback::GenericFace(
   }
   if (match == nullptr) {
     LUX_LOG(kText, kWarning) << "No system face for a generic caption font "
-                                "family; using the bundled font";
+                                "family; using the configured font stack";
   }
   generics_.emplace(family, match);
   return match;
