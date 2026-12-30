@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+from cpp_inventory import installed_headers, public_declarations
 import kotlin_coverage
 
 
@@ -131,6 +132,77 @@ class KotlinCoverageTest(unittest.TestCase):
             self.write(header.name, header.read_text(encoding="utf-8"))
         self.write("chapters.h", "struct Chapter {\n  double start = 0.0;\n};\n")
         self.assert_report_fails("PLAYER_INCLUDE", self.directory, "Unclassified public type.*Chapter")
+
+    def test_additions_to_installed_headers_require_classification(self):
+        headers = list(installed_headers(kotlin_coverage.ROOT))
+        for name, declaration, missing in (
+            ("umbra/base/url_redactor.h", "int NewDiagnostic();",
+             "umbra::base::NewDiagnostic"),
+            ("umbra/drm/drm.h", "class Monitor { public: void Update(); private: void Hidden(); };",
+             "umbra::drm::Monitor::Update"),
+            ("umbra/ads/ad_manager.h", "int ResolveOffset(double seconds);",
+             "umbra::ads::ResolveOffset"),
+        ):
+            with self.subTest(header=name):
+                original = dict(headers)[name]
+                content = original.read_text(encoding="utf-8")
+                namespace = "::".join(name.split("/")[:2])
+                content = content.replace(f"namespace {namespace} {{", f"namespace {namespace} {{\n{declaration}", 1)
+                revised = self.write(original.name, content)
+                with mock.patch.object(kotlin_coverage, "installed_headers",
+                                       return_value=[(key, revised if key == name else path)
+                                                     for key, path in headers]):
+                    with self.assertRaisesRegex(RuntimeError, rf"{name}: unclassified declarations: .*{missing}"):
+                        kotlin_coverage.report()
+
+    def test_new_cmake_install_root_requires_header_classification(self):
+        source = self.directory / "umbra/modules/example"
+        (source / "include/umbra/example").mkdir(parents=True)
+        (source / "CMakeLists.txt").write_text(
+            'install(\n  DIRECTORY "include/"\n  DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"\n)\n',
+            encoding="utf-8",
+        )
+        (source / "include/umbra/example/example.hpp").write_text(
+            "namespace umbra::example { int Read(); }", encoding="utf-8",
+        )
+        (source / "private.h").write_text("int Private();", encoding="utf-8")
+        added = list(installed_headers(self.directory))
+        self.assertEqual([name for name, _ in added], ["umbra/example/example.hpp"])
+        with mock.patch.object(kotlin_coverage, "installed_headers",
+                               return_value=[*installed_headers(kotlin_coverage.ROOT), *added]):
+            with self.assertRaisesRegex(RuntimeError, r"Unclassified installed C\+\+ header.*example.hpp"):
+                kotlin_coverage.report()
+
+    def test_public_declarations_follow_owners_and_access(self):
+        header = self.write("example.h", """
+            namespace umbra::example {
+            namespace internal { void Helper(); }
+            namespace detail_api = umbra::hidden;
+            typedef struct NativeRecord { int first, second; } NativeAlias;
+            template <typename T>
+            class Service {
+             public:
+              struct Options {
+                std::function<void(T)> callback;
+              };
+              void Run(int count = 1'000) { Hidden(); }
+              void Run(double count);
+             private:
+              void Hidden();
+            };
+            }
+        """)
+        self.assertEqual(public_declarations(header), {
+            "umbra::example::detail_api": 1,
+            "umbra::example::NativeAlias": 1,
+            "umbra::example::NativeRecord": 1,
+            "umbra::example::NativeRecord::first": 1,
+            "umbra::example::NativeRecord::second": 1,
+            "umbra::example::Service": 1,
+            "umbra::example::Service::Options": 1,
+            "umbra::example::Service::Options::callback": 1,
+            "umbra::example::Service::Run": 2,
+        })
 
     def test_an_unbound_c_function_fails(self):
         header = kotlin_coverage.C_API_HEADER.read_text(encoding="utf-8")

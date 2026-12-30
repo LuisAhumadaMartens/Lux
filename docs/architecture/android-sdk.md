@@ -208,14 +208,20 @@ new setting would otherwise change the dump.
 
 ## API coverage
 
-[Kotlin binding coverage](../api/kotlin/bindings-coverage.md) records how each public player declaration, event,
-type and C ABI function is reached from Kotlin, or why it is not. `tools/android/kotlin_coverage.py` generates it
-and checks it against the C++ headers, the JNI sources and the recorded public API. The `kotlin_bindings_coverage_test`
+[Kotlin binding coverage](../api/kotlin/bindings-coverage.md) records the Kotlin surfaces, exclusions and
+follow-up issues for the installed headers. `tools/android/kotlin_coverage.py` scans the source include directories
+that CMake installs and checks the declarations, JNI sources and recorded Kotlin API. The scan includes desktop
+and port headers that only some packages install. The `kotlin_bindings_coverage_test`
 CTest and the Android tooling tests fail when something new is neither bound nor excluded, when a named Kotlin member
 is missing, or when the report is out of date. Each bound player or text track declaration also needs a reference
 to one of its Kotlin entry points in an Android instrumented test. The source check matches the owning type and member
 on explicitly typed local variables and simple parameter declarations. A plain property assignment counts as a write.
 The emulator tests verify behaviour through JNI.
+
+`tools/android/kotlin_cpp_classifications.json` records the remaining names by installed header and scope.
+Repeated names record overloads. When a declaration changes the inventory, classify it through a Kotlin binding,
+name its follow-up issue or submit a reason to exclude it. The check rejects new declarations and stale inventory
+entries before report generation.
 
 After adding the binding or the exclusion, regenerate the report:
 
