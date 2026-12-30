@@ -11,7 +11,14 @@
 
 namespace lux::desktop_ui {
 
-enum class Locale { kEnglish, kRussian, kPseudoAccented, kPseudoMirrored };
+enum class Locale {
+  kEnglish,
+  kSpanish,
+  kCatalan,
+  kRussian,
+  kPseudoAccented,
+  kPseudoMirrored
+};
 
 class StringCatalogue {
  public:

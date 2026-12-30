@@ -624,6 +624,12 @@ frames after the change so the layout is final. Its `detail` has `presentation`,
 `height`, measured on the fullscreen surface (the dialog in pseudo-fullscreen, the element otherwise). The IMA
 session subscribes to it to call `adsManager.resize` with the matching view mode. A newer transition supersedes a pending event.
 
+### Short and narrow players
+
+The settings menu is never taller than the player. A list that continues below scrolls and fades at its lower end.
+The live badge keeps the width of its label. In an unthemed live player below 340 CSS px, a label too long to fit
+beside the other controls gives way to the badge dot; the button keeps its accessible name.
+
 ### Ad geometry
 
 While `modes.ad.active` is true the root carries the input owner in `data-ad`. The element measures how far the control bar reaches up from
