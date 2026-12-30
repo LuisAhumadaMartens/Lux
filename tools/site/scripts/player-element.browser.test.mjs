@@ -668,6 +668,8 @@ test("touch reported as mouse away from a parked cursor opens volume before muti
     };
     await mute.evaluate(tap, 100);
     assert.equal(await mute.getAttribute("aria-expanded"), "true");
+    const popup = await page.getByRole("slider", { name: "Volume" }).boundingBox();
+    assert.deepEqual([Math.round(popup.width), Math.round(popup.height)], [48, 150]);
     assert.deepEqual(await intents(page), []);
     await mute.evaluate(tap, 200);
     assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 3 }]]);

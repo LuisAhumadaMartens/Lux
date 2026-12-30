@@ -2669,7 +2669,7 @@ export class LuxPlayerElement extends HTMLElement {
       this.#volumeMousePressFromTouch = event.pointerType === "mouse" && event.isPrimary && event.button === 0
         && mute !== undefined && mute.contains(event.target)
         && this.#cursorIsElsewhere(event, this.#cursorMoves.at(-1));
-      if (event.pointerType === "touch" && event.isPrimary) {
+      if ((event.pointerType === "touch" && event.isPrimary) || this.#volumeMousePressFromTouch) {
         this.#root.setAttribute("data-touch-input", "");
         this.#pinPointer(false);
       }
@@ -2687,7 +2687,8 @@ export class LuxPlayerElement extends HTMLElement {
         return;
       }
       if (this.#pointer === null || this.#pointer.id === event.pointerId) {
-        this.#releasedPointerType = event.pointerType;
+        this.#releasedPointerType = this.#volumeMousePressFromTouch ? "touch" : event.pointerType;
+        this.#volumeMousePressFromTouch = false;
       }
     }, { capture: true });
     root.addEventListener("click", (event) => {
@@ -3359,8 +3360,7 @@ export class LuxPlayerElement extends HTMLElement {
       this.#listenVolumeHover(button);
     }
     button.addEventListener("click", (event) => {
-      const touch = event.detail !== 0 && (this.#clickPointerType(event) === "touch" || this.#volumeMousePressFromTouch);
-      this.#volumeMousePressFromTouch = false;
+      const touch = this.#clickPointerType(event) === "touch";
       if (item.name === "mute" && touch && !this.#sections.menu?.open
         && this.#controlNodes.get("volume")?.input.hasAttribute("data-volume-popup")) {
         this.#closeVolumeAfter(VOLUME_TAP_MS);
