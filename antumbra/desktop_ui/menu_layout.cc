@@ -25,7 +25,6 @@ using umbra::ui::MenuItemKind;
 using umbra::ui::MenuNode;
 
 constexpr float kMinimumPanelTargets = 3;
-constexpr float kMinimumValueShare = 0.4F;
 constexpr float kFitTolerance = 0.5F;
 
 struct Metrics {
@@ -194,8 +193,7 @@ void PlaceRow(const Metrics& metrics, MenuRowLayout& row) {
   if (row.value.has_value()) {
     const float shared = std::max(0.0F, room - style.medium);
     FitBlock(metrics, *row.value,
-             std::max(shared - WidthOf(row.label),
-                      shared * kMinimumValueShare));
+             std::max(shared - WidthOf(row.label), shared / 2));
     FitBlock(metrics, row.label, shared - WidthOf(*row.value));
   } else {
     FitBlock(metrics, row.label, room);

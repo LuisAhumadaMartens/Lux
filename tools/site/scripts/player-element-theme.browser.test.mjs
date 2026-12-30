@@ -1232,16 +1232,24 @@ function misfits(tab, width, language) {
         found.push(`spilt ${name}`);
       }
     }
-    const drawn = (item, other) => other.node.matches(".time") && item.node.matches("button")
-      ? item.node.querySelector("svg")?.getBoundingClientRect() ?? item.box : item.box;
+    const drawn = ({ node, box }) => [...node.querySelectorAll(node.matches(".seekbar") ? ".track" : ".label:not(:empty), svg")]
+      .map((part) => part.getBoundingClientRect()).find((part) => part.width > 0 && part.height > 0) ?? box;
     shown.forEach((first, index) => shown.slice(index + 1).forEach((second) => {
-      const one = drawn(first, second);
-      const two = drawn(second, first);
+      const one = drawn(first);
+      const two = drawn(second);
       if (Math.min(one.right, two.right) - Math.max(one.left, two.left) > 0.5
         && Math.min(one.bottom, two.bottom) - Math.max(one.top, two.top) > 0.5) {
         found.push(`overlap ${first.name}+${second.name}`);
       }
     }));
+    for (const item of shown.filter(({ node }) => node.matches("button, .seekbar") && !node.disabled
+      && getComputedStyle(node).pointerEvents !== "none")) {
+      const box = drawn(item);
+      const hit = shadow.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);
+      if (hit === null || !item.node.contains(hit)) {
+        found.push(`unreachable ${item.name} under ${hit?.dataset.control ?? hit?.getAttribute("class")}`);
+      }
+    }
     return found.map((problem) => `${wanted.language} ${wanted.width}: ${problem}`);
   }, { width, language });
 }
@@ -1254,7 +1262,8 @@ for (const theme of [CLASSIC, INLINE, EDGE, "cat.lux.theme.dawn"]) {
         const options = inFrame(frame, theme);
         options.playback.live = live;
         const size = { width: 700, height: 394 };
-        await withPlayer({ ...options, size, context: { ...options.context, viewport: size } }, async (tab) => {
+        const viewport = { width: 800, height: 600 };
+        await withPlayer({ ...options, size, context: { ...options.context, viewport } }, async (tab) => {
           await tab.evaluate(() => {
             const sheet = new CSSStyleSheet();
             sheet.replaceSync("[data-chrome=\"stats\"] { display: none !important; }");
@@ -1290,9 +1299,11 @@ test("keeps the settings menu of a short wide player inside it", { skip }, async
       const menu = element.shadowRoot.querySelector("[part~=menu]");
       const host = element.getBoundingClientRect();
       const panel = menu.getBoundingClientRect();
-      return { above: panel.top - host.top, scrolls: menu.scrollHeight > menu.clientHeight };
+      const fades = menu.hasAttribute("data-more") && getComputedStyle(menu).maskImage !== "none";
+      return { above: panel.top - host.top, scrolls: menu.scrollHeight > menu.clientHeight, fades };
     });
     assert.ok(measured.above >= 0, `the menu starts ${-measured.above}px above the player`);
     assert.equal(measured.scrolls, true);
+    assert.equal(measured.fades, true);
   });
 });

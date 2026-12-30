@@ -1859,7 +1859,7 @@ button[data-volume-bridge="sideways"]::after {
   background: var(--lux-color-surface-overlay);
   scrollbar-width: thin;
 }
-.root[data-width-compact]:not([data-ad]) .menu[data-more] {
+.root:not([data-ad]) .menu[data-more] {
   mask-image: linear-gradient(currentcolor calc(100% - var(--lux-width-menu-fade-height)),
     var(--lux-width-menu-fade-minimum));
 }
@@ -5296,7 +5296,7 @@ export class LuxPlayerElement extends HTMLElement {
       highlighted?.focus({ preventScroll: true });
     }
     const current = this.#root.getRootNode().activeElement;
-    if (list.contains(current) && (this.#layout === "mobile" || this.#layout === "tv" || this.#root.hasAttribute("data-width-compact"))) {
+    if (list.contains(current)) {
       const panel = container.getBoundingClientRect();
       const item = current.getBoundingClientRect();
       container.scrollTop += Math.floor(Math.min(0, item.top - panel.top))
