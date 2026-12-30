@@ -1911,9 +1911,10 @@ CaptionPlacement CaptionPlacementFor(std::int64_t captions_px,
   const auto height = [&conditions](const CaptionHeights& heights) {
     return conditions.glass ? heights.glass : heights.plain;
   };
-  CaptionPlacement placement{.shown = static_cast<float>(captions_px),
-                             .hidden = small && !conditions.touch ? kSmallCaptionRest : kCaptionRest,
-                             .text = {}};
+  CaptionPlacement placement{
+      .shown = static_cast<float>(captions_px),
+      .hidden = small && !conditions.touch ? kSmallCaptionRest : kCaptionRest,
+      .text = {}};
   if (small) {
     placement.shown =
         height(conditions.rows == 2 || wraps ? kSmallTwoRowCaptions
