@@ -1347,12 +1347,16 @@ class AndroidWorkflowTest(unittest.TestCase):
         jobs = self.workflow["jobs"]
         phone = next(step for step in jobs["android-smoke"]["steps"]
                      if step.get("name") == "Launch the R8 sample app and check its controls")
+        self.assertIn("android-sample-mobile-release.apk", phone["run"])
+        self.assertIn("android.intent.category.LAUNCHER", phone["run"])
         self.assertIn('cat.lux.sample:id/play_stream_button', phone["run"])
         self.assertIn('cat.lux.sample:id/presets_button', phone["run"])
         tv = next(step for step in jobs["android-emulator"]["steps"]
                   if step.get("name") == "Open the sample presets with the Google TV remote")
         self.assertIn("matrix.name == 'google-tv-api36'", tv["if"])
+        self.assertIn("android-sample-tv-debug.apk", tv["run"])
         self.assertIn("android.intent.category.LEANBACK_LAUNCHER", tv["run"])
+        self.assertIn("cat.lux.sample.tv/cat.lux.sample.MainActivity", tv["run"])
         self.assertIn("adb shell input keyevent KEYCODE_DPAD_CENTER", tv["run"])
 
     def test_release_aar_is_held_to_its_size_budget(self):
