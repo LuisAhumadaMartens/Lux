@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -75,6 +76,7 @@ struct SpinnerLayout {
 };
 
 struct MenuRowLayout {
+  std::shared_ptr<const umbra::ui::MenuNode> target;
   Rect hit;
   TextBlock label;
   std::optional<TextBlock> value;
@@ -92,6 +94,7 @@ struct MenuCloseLayout {
 };
 
 struct MenuLayout {
+  std::shared_ptr<const umbra::ui::MenuNode> page;
   Rect panel;
   std::vector<MenuRowLayout> rows;
   bool full_player = false;

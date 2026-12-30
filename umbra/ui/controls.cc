@@ -192,7 +192,8 @@ void FillBuiltIn(const UiState& state, const UiConfig& config,
           state.menu_root != nullptr && !state.menu_root->children.empty();
       view.visible = !in_ad && has_items;
       view.enabled = true;
-      view.expanded = MenuIsOpen(state);
+      const auto* open = std::get_if<menu::Open>(&state.menu);
+      view.expanded = open != nullptr && !open->plugin_root;
       view.label_key = "control.settings";
       view.icon_token = "icon.settings";
       break;

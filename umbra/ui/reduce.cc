@@ -327,7 +327,8 @@ std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
           },
           [&](const FocusTraverse&) { return allow(!MenuIsOpen(prev)); },
           [&](const OpenMenu&) {
-            return allow(control_enabled(ControlId::kSettings));
+            return allow(MenuIsOpen(prev) ||
+                         control_enabled(ControlId::kSettings));
           },
           [&](const MenuNavigate&) { return allow(MenuIsOpen(prev)); },
           [&](const MenuBack&) { return allow(MenuIsOpen(prev)); },
@@ -905,7 +906,11 @@ MenuRegion ActivateMenuItem(const menu::Open& open, const MenuNode& item,
   if (item.kind == MenuItemKind::kSubmenu) {
     return EnterSubmenu(open, item);
   }
-  fx.Emit(MenuChoice{.item_id = item.id});
+  if (open.plugin_root) {
+    fx.Emit(PluginChoice{.panel_id = open.plugin_root->id, .item_id = item.id});
+  } else {
+    fx.Emit(MenuChoice{.item_id = item.id});
+  }
   if (item.kind == MenuItemKind::kChoice) {
     return menu::Closed{};
   }
@@ -938,19 +943,12 @@ std::optional<std::uint32_t> IndexOfItem(const std::vector<MenuNode>& items,
   return static_cast<std::uint32_t>(found - items.begin());
 }
 
-MenuRegion FollowMenuItems(const MenuRegion& region, const UiState& previous,
-                           const UiState& next) {
-  const auto* open = std::get_if<menu::Open>(&region);
-  if (open == nullptr || previous.menu_root == next.menu_root ||
-      previous.menu_root == nullptr || next.menu_root == nullptr) {
-    return region;
-  }
-  const MenuNode* before = previous.menu_root.get();
-  const MenuNode* after = next.menu_root.get();
+MenuRegion FollowMenuItems(const menu::Open& open, const MenuNode* before,
+                           const MenuNode* after) {
   menu::Open followed;
-  for (const std::uint32_t index : open->path) {
+  for (const std::uint32_t index : open.path) {
     if (index >= before->children.size()) {
-      return region;
+      return open;
     }
     const MenuNode& entered = before->children[index];
     const std::optional<std::uint32_t> moved =
@@ -966,12 +964,11 @@ MenuRegion FollowMenuItems(const MenuRegion& region, const UiState& previous,
   if (after->children.empty()) {
     return menu::Closed{};
   }
-  followed.highlighted =
-      std::min(open->highlighted,
-               static_cast<std::uint32_t>(after->children.size() - 1));
-  if (open->highlighted < before->children.size()) {
+  followed.highlighted = std::min(
+      open.highlighted, static_cast<std::uint32_t>(after->children.size() - 1));
+  if (open.highlighted < before->children.size()) {
     const std::optional<std::uint32_t> moved =
-        IndexOfItem(after->children, before->children[open->highlighted].id);
+        IndexOfItem(after->children, before->children[open.highlighted].id);
     if (moved.has_value()) {
       followed.highlighted = *moved;
     }
@@ -979,10 +976,59 @@ MenuRegion FollowMenuItems(const MenuRegion& region, const UiState& previous,
   return followed;
 }
 
+MenuRegion FollowMenuItems(const MenuRegion& region, const UiState& previous,
+                           const UiState& next) {
+  const auto* open = std::get_if<menu::Open>(&region);
+  if (open == nullptr || open->plugin_root ||
+      previous.menu_root == next.menu_root || previous.menu_root == nullptr ||
+      next.menu_root == nullptr) {
+    return region;
+  }
+  return FollowMenuItems(*open, previous.menu_root.get(), next.menu_root.get());
+}
+
+MenuRegion ShowPluginPanel(const MenuRegion& region, const UiState& state,
+                           const OpenPluginPanel& panel) {
+  const auto& root = panel.root;
+  if (InAdBreak(state) || InPip(state) || !root || root->id.empty() ||
+      root->label_key.empty() || root->children.empty()) {
+    return region;
+  }
+  menu::Open root_page{.plugin_root = root, .path = {}, .highlighted = 0};
+  const auto* open = std::get_if<menu::Open>(&region);
+  if (open == nullptr || !open->plugin_root ||
+      open->plugin_root->id != root->id) {
+    return root_page;
+  }
+  MenuRegion followed =
+      FollowMenuItems(*open, open->plugin_root.get(), root.get());
+  auto* page = std::get_if<menu::Open>(&followed);
+  if (page == nullptr) {
+    return root_page;
+  }
+  page->plugin_root = root;
+  const auto* items = MenuItems(state, *page);
+  if (items == nullptr || items->empty()) {
+    return root_page;
+  }
+  if (page->highlighted >= items->size()) {
+    page->highlighted = 0;
+  }
+  return followed;
+}
+
 MenuRegion ReduceMenu(const MenuRegion& region, const View& view,
                       const Input& input, Fx& fx) {
+  if (const auto* panel = As<OpenPluginPanel>(input)) {
+    return ShowPluginPanel(region, *view.next, *panel);
+  }
   const auto* open = std::get_if<menu::Open>(&region);
-  if (As<OpenMenu>(input) != nullptr) {
+  const std::vector<MenuNode>* items =
+      open == nullptr ? nullptr : MenuItems(*view.next, *open);
+  if (const auto* toggle = As<OpenMenu>(input)) {
+    if (toggle->presented_page && &toggle->presented_page->children != items) {
+      return region;
+    }
     const bool has_items = view.next->menu_root != nullptr &&
                            !view.next->menu_root->children.empty();
     if (open != nullptr || !has_items) {
@@ -993,10 +1039,12 @@ MenuRegion ReduceMenu(const MenuRegion& region, const View& view,
   if (open == nullptr) {
     return region;
   }
-  if (As<MenuBack>(input) != nullptr) {
+  if (const auto* back = As<MenuBack>(input)) {
+    if (back->presented_page && &back->presented_page->children != items) {
+      return region;
+    }
     return CloseOrPop(*open);
   }
-  const std::vector<MenuNode>* items = MenuItems(*view.next, open->path);
   if (items == nullptr || open->highlighted >= items->size()) {
     return menu::Closed{};
   }
@@ -1007,7 +1055,9 @@ MenuRegion ReduceMenu(const MenuRegion& region, const View& view,
     return ActivateMenuItem(*open, (*items)[open->highlighted], fx);
   }
   if (const auto* pick = As<MenuPick>(input)) {
-    if (pick->index >= items->size()) {
+    if (pick->index >= items->size() ||
+        (pick->presented_item &&
+         pick->presented_item.get() != &(*items)[pick->index])) {
       return region;
     }
     menu::Open picked = *open;
@@ -1029,7 +1079,7 @@ void ValidateMenu(UiState& next) {
   if (open == nullptr) {
     return;
   }
-  const std::vector<MenuNode>* items = MenuItems(next, open->path);
+  const std::vector<MenuNode>* items = MenuItems(next, *open);
   if (items == nullptr || open->highlighted >= items->size()) {
     next.menu = menu::Closed{};
   }
@@ -1051,7 +1101,8 @@ PresentationRegion EnterPipMode(const View& view, Fx& fx) {
   presentation::PictureInPicture pip;
   pip.restore = ModeOf(prev.presentation);
   pip.captions_mirrored = view.config->pip_mirror_captions;
-  if (const auto* open = std::get_if<menu::Open>(&prev.menu)) {
+  if (const auto* open = std::get_if<menu::Open>(&prev.menu);
+      open != nullptr && !open->plugin_root) {
     pip.menu = *open;
   }
   if (const auto* on = std::get_if<focus::On>(&prev.focus)) {

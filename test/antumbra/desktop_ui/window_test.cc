@@ -33,13 +33,17 @@
 #include "fake_sample_source.h"
 #include "fixture_source.h"
 #include "gpu_test_environment.h"
+#include "lux/desktop_ui/accessibility_tree.h"
+#include "lux/desktop_ui/accessibility_update.h"
 #include "lux/desktop_ui/desktop_theme.h"
 #include "lux/desktop_ui/desktop_ui.h"
 #include "lux/desktop_ui/desktop_window.h"
 #include "lux/desktop_ui/desktop_window_access.h"
 #include "lux/desktop_ui/draw_list.h"
+#include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/playback_pressure.h"
+#include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/style.h"
 #include "penumbra/desktop/caption_preferences.h"
 #include "penumbra/desktop/desktop_port.h"
@@ -452,6 +456,51 @@ TEST_F(DesktopWindowLifetimeTest, PlayerMayBeDestroyedBeforeWindow) {
   window_.reset();
   EXPECT_FALSE(port_->CreateVideoSink(penumbra::OutputMode::kTexture).ok());
   sink.reset();
+}
+
+TEST_F(DesktopWindowLifetimeTest,
+       TheAppCanOpenAChapterPanelAndReceiveItsChoice) {
+  std::vector<std::string> choices;
+  window_->SetPanelChoiceHandler(
+      [&choices](std::string_view panel, std::string_view item) {
+        choices.emplace_back(panel);
+        choices.emplace_back(item);
+      });
+  auto sink = CreateSink();
+  ASSERT_NE(sink, nullptr);
+  PanelItem page{.id = "chapters",
+                 .label = "Chapters",
+                 .kind = PanelItemKind::kPage,
+                 .selected = false,
+                 .children = {{.id = "opening",
+                               .label = "Opening",
+                               .kind = PanelItemKind::kChoice,
+                               .selected = true,
+                               .children = {}}}};
+  ASSERT_TRUE(window_->ShowPanel(page));
+  auto& driver = internal::DesktopWindowAccess::Driver(*window_);
+  page.children.push_back(page.children.front());
+  EXPECT_FALSE(window_->ShowPanel(page));
+  static_cast<void>(window_->RenderFrame());
+  ASSERT_TRUE(driver.TakeSnapshot()->menu.plugin);
+  const auto* ui = internal::DesktopWindowAccess::Ui(*window_);
+  ASSERT_NE(ui, nullptr);
+  const auto& menu = ui->GetLayout().menu;
+  ASSERT_TRUE(menu.has_value());
+  ASSERT_EQ(menu->rows.size(), 2U);
+  EXPECT_TRUE(menu->rows.front().header);
+  EXPECT_EQ(menu->rows.front().label.text, "Chapters");
+  EXPECT_EQ(menu->rows.back().label.text, "Opening");
+  driver.Dispatch(umbra::ui::Intent{umbra::ui::MenuPick{.index = 0}});
+  static_cast<void>(window_->RenderFrame());
+  EXPECT_EQ(choices, (std::vector<std::string>{"chapters", "opening"}));
+  EXPECT_FALSE(driver.TakeSnapshot()->menu.open);
+  page.children.pop_back();
+  ASSERT_TRUE(window_->ShowPanel(page));
+  driver.Dispatch(umbra::ui::EngineEvent{umbra::ui::AdBreakStarted{}});
+  EXPECT_FALSE(window_->ShowPanel(page));
+  static_cast<void>(window_->RenderFrame());
+  EXPECT_FALSE(ui->GetLayout().menu.has_value());
 }
 
 TEST_F(DesktopWindowLifetimeTest, KeyboardMuteControlsPlayer) {
@@ -937,6 +986,104 @@ SDL_Event MouseButton(SDL_EventType type, float x, float y) {
   SDL_Event event{};
   std::memcpy(&event, &button, sizeof(button));
   return event;
+}
+
+TEST_F(DesktopWindowLifetimeTest, ReplacingAPanelDiscardsStaleRowActions) {
+  auto sink = CreateSink();
+  ASSERT_NE(sink, nullptr);
+  const auto* ui = internal::DesktopWindowAccess::Ui(*window_);
+  ASSERT_NE(ui, nullptr);
+  auto& driver = internal::DesktopWindowAccess::Driver(*window_);
+  std::vector<std::string> choices;
+  window_->SetPanelChoiceHandler(
+      [&choices](std::string_view, std::string_view item) {
+        choices.emplace_back(item);
+      });
+  PanelItem page;
+  page.id = "chapters";
+  page.label = "Chapters";
+  page.kind = PanelItemKind::kPage;
+  for (const std::string_view id : {"opening", "credits"}) {
+    auto& choice = page.children.emplace_back();
+    choice.id = id;
+    choice.label = id;
+  }
+  ASSERT_TRUE(window_->ShowPanel(page));
+  static_cast<void>(window_->RenderFrame());
+  ASSERT_TRUE(ui->GetLayout().menu.has_value());
+  ASSERT_EQ(ui->GetLayout().menu->rows.size(), 3U);
+  const Point point = ui->GetLayout().menu->rows[1].hit.Centre();
+  const auto send = [&](SDL_EventType type, Point at) {
+    SDL_Event event = MouseButton(type, at.x, at.y);
+    ASSERT_TRUE(SDL_PushEvent(&event));
+    ASSERT_TRUE(window_->PumpEvents());
+  };
+  const StringCatalogue catalogue;
+  const auto published_tree = [&] {
+    const auto snapshot = driver.TakeSnapshot();
+    return BuildAccessibilityTree({.view_model = snapshot.get(),
+                                   .layout = &ui->GetLayout(),
+                                   .catalogue = &catalogue,
+                                   .announced_through = 0});
+  };
+  const AccessibilityTree original = published_tree();
+  const auto press = IntentForAction(original, kAccessibleMenuItemBase,
+                                     AccessibleAction::kPress);
+  ASSERT_TRUE(press.has_value());
+  const auto back = IntentForAction(original, kAccessibleMenuHeaderId,
+                                    AccessibleAction::kPress);
+  ASSERT_TRUE(back.has_value());
+  for (const bool render_before_release : {false, true}) {
+    send(SDL_EVENT_MOUSE_BUTTON_DOWN, point);
+    std::swap(page.children[0], page.children[1]);
+    ASSERT_TRUE(window_->ShowPanel(page));
+    if (render_before_release) {
+      static_cast<void>(window_->RenderFrame());
+    }
+    send(SDL_EVENT_MOUSE_BUTTON_UP, point);
+    driver.Dispatch(*press);
+    driver.Dispatch(*back);
+    static_cast<void>(window_->RenderFrame());
+    EXPECT_TRUE(choices.empty());
+    ASSERT_TRUE(ui->GetLayout().menu.has_value());
+  }
+  const AccessibilityUpdate update =
+      DiffAccessibilityTrees(&original, published_tree());
+  EXPECT_NE(std::ranges::find(update.removed, kAccessibleMenuItemBase),
+            update.removed.end());
+  EXPECT_NE(std::ranges::find(update.added, kAccessibleMenuItemBase),
+            update.added.end());
+  const Point outside{1, 1};
+  ASSERT_FALSE(ui->GetLayout().menu->panel.Contains(outside));
+  ASSERT_FALSE(ui->GetLayout().HitTest(outside).has_value());
+  for (const bool render_before_release : {false, true}) {
+    send(SDL_EVENT_MOUSE_BUTTON_DOWN, outside);
+    ASSERT_TRUE(window_->ShowPanel(page));
+    if (render_before_release) {
+      static_cast<void>(window_->RenderFrame());
+    }
+    send(SDL_EVENT_MOUSE_BUTTON_UP, outside);
+    static_cast<void>(window_->RenderFrame());
+    ASSERT_TRUE(ui->GetLayout().menu.has_value());
+  }
+  send(SDL_EVENT_MOUSE_BUTTON_DOWN, outside);
+  send(SDL_EVENT_MOUSE_BUTTON_UP, outside);
+  static_cast<void>(window_->RenderFrame());
+  ASSERT_FALSE(ui->GetLayout().menu.has_value());
+  ASSERT_TRUE(window_->ShowPanel(page));
+  static_cast<void>(window_->RenderFrame());
+  send(SDL_EVENT_MOUSE_BUTTON_DOWN, point);
+  send(SDL_EVENT_MOUSE_BUTTON_UP, point);
+  static_cast<void>(window_->RenderFrame());
+  EXPECT_EQ(choices, (std::vector<std::string>{"opening"}));
+  ASSERT_TRUE(window_->ShowPanel(page));
+  static_cast<void>(window_->RenderFrame());
+  const auto fresh = IntentForAction(
+      published_tree(), kAccessibleMenuItemBase + 1, AccessibleAction::kPress);
+  ASSERT_TRUE(fresh.has_value());
+  driver.Dispatch(*fresh);
+  static_cast<void>(window_->RenderFrame());
+  EXPECT_EQ(choices, (std::vector<std::string>{"opening", "credits"}));
 }
 
 SDL_Event MouseMotion(float x, float y) {

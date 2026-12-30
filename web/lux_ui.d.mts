@@ -222,6 +222,7 @@ export interface LuxUiMenuNode {
 }
 
 export interface LuxUiMenuSection {
+  readonly plugin?: boolean;
   readonly version: number;
   readonly open: boolean;
   readonly path: readonly number[];

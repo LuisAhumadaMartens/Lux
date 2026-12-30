@@ -69,14 +69,19 @@ struct FocusChrome {};
 struct MoveFocus {
   Direction direction = Direction::kLeft;
 };
-struct OpenMenu {};
+struct OpenMenu {
+  std::shared_ptr<const MenuNode> presented_page = nullptr;
+};
 struct MenuNavigate {
   Direction direction = Direction::kDown;
 };
-struct MenuBack {};
+struct MenuBack {
+  std::shared_ptr<const MenuNode> presented_page = nullptr;
+};
 struct MenuActivate {};
 struct MenuPick {
   std::uint32_t index = 0;
+  std::shared_ptr<const MenuNode> presented_item = nullptr;
 };
 struct SkipAd {};
 struct OpenAdClickThrough {};
@@ -235,7 +240,12 @@ struct SetMenu {
   std::shared_ptr<const MenuNode> root;
 };
 
-using CatalogChange = std::variant<RegisterControl, UpdateControl, SetMenu>;
+struct OpenPluginPanel {
+  std::shared_ptr<const MenuNode> root;
+};
+
+using CatalogChange =
+    std::variant<RegisterControl, UpdateControl, SetMenu, OpenPluginPanel>;
 
 struct TimerFired {
   TimerKind kind = TimerKind::kAutoHide;
