@@ -41,9 +41,26 @@ bool IsAdjustingModifier(SDL_Keymod modifiers) {
 constexpr float kScrollPointsPerUnit = 10.0F;
 constexpr float kScrollThreshold = 3.0F;
 constexpr float kVerticalScrollSlop = 0.5F;
+constexpr float kMenuTouchTapSlop = 8.0F;
+constexpr float kTouchSeekSide = 12.0F;
+constexpr float kTouchSeekAbove = 30.0F;
+constexpr float kTouchSeekBelow = 18.0F;
 
 bool WithinScrollGesture(Uint64 now_ns, Uint64 then_ns) {
   return now_ns - then_ns <= static_cast<Uint64>(kScrollIdleMicros) * 1000U;
+}
+
+bool WithinTouchSeekArea(Point point, const Layout& layout) {
+  const ControlLayout* seek = layout.Find(ControlId::kSeekBar);
+  if (seek == nullptr || seek->track.Empty() ||
+      (layout.error.has_value() && layout.error->panel.Contains(point))) {
+    return false;
+  }
+  const Rect& track = seek->track;
+  return point.x > track.x - kTouchSeekSide &&
+         point.x < track.Right() + kTouchSeekSide &&
+         point.y > track.y - kTouchSeekAbove &&
+         point.y < track.Bottom() + kTouchSeekBelow;
 }
 
 }
@@ -129,7 +146,11 @@ void InputTranslator::OnMotion(const SDL_MouseMotionEvent& motion,
     return;
   }
   if (touch) {
-    MoveDrag(point, layout, out);
+    if (menu_touch_y_ && layout.menu) {
+      ScrollMenuByTouch(point, *menu_touch_y_, *layout.menu, out);
+    } else {
+      MoveDrag(point, layout, out);
+    }
     return;
   }
   interaction_.pointer = point;
@@ -202,6 +223,7 @@ void InputTranslator::OnButtonDown(Point point, bool touch,
                                    const Layout& layout, bool chrome_visible,
                                    std::vector<Input>& out) {
   if (touch) {
+    touch_seek_ended_ = false;
     interaction_.hover.reset();
     interaction_.menu_row.reset();
     Leave(out);
@@ -221,12 +243,21 @@ void InputTranslator::OnButtonDown(Point point, bool touch,
   press_started_on_video_ = false;
   chrome_visible_at_press_ = chrome_visible;
   if (OnMenuButton(point, layout, true, out)) {
+    if (touch && menu_press_ && *menu_press_ >= 0 &&
+        layout.MenuCoversChrome()) {
+      menu_touch_y_ = point.y;
+    }
     return;
   }
-  const std::optional<ControlId> hit =
+  std::optional<ControlId> hit =
       chrome_visible ? layout.HitTest(point) : std::optional<ControlId>();
   if (!touch) {
     interaction_.hover = hit;
+  } else if ((chrome_visible || layout.resting_seek_visible) &&
+             (!hit.has_value() || hit == ControlId::kSeekBar)) {
+    hit = WithinTouchSeekArea(point, layout)
+              ? std::optional{ControlId::kSeekBar}
+              : std::nullopt;
   }
   if (!hit.has_value()) {
     press_started_on_video_ = !(chrome_visible && layout.InBand(point));
@@ -281,6 +312,7 @@ void InputTranslator::OnButtonUp(const SDL_MouseButtonEvent& button,
                                  std::span<const std::string> seek_devices,
                                  std::vector<Input>& out) {
   const auto previous = std::exchange(surface_click_, std::nullopt);
+  menu_touch_y_.reset();
   if (!layout.provider_reserved.Empty() &&
       layout.provider_reserved.Contains(point)) {
     CancelPress(out);
@@ -318,6 +350,8 @@ void InputTranslator::CancelPress(std::vector<Input>& out) {
   press_started_on_video_ = false;
   surface_click_.reset();
   menu_press_ = std::nullopt;
+  menu_touch_y_.reset();
+  menu_close_press_ = false;
   menu_dismiss_ = false;
 }
 
@@ -419,20 +453,26 @@ bool InputTranslator::OnMenuButton(Point point, const Layout& layout,
   if (!layout.menu.has_value()) {
     interaction_.menu_row = std::nullopt;
     menu_press_ = std::nullopt;
+    menu_close_press_ = false;
     menu_dismiss_ = false;
     return false;
   }
   const MenuLayout& menu = *layout.menu;
   if (menu.panel.Contains(point)) {
     const std::optional<std::size_t> row = menu.HitRow(point);
+    const bool over_close = menu.close && menu.close->hit.Contains(point);
     if (pressed) {
-      menu_press_ = row;
+      menu_press_ = row ? std::optional{menu.rows[*row].item} : std::nullopt;
+      menu_close_press_ = over_close;
       menu_dismiss_ = false;
       return true;
     }
-    const std::optional<std::size_t> started = menu_press_;
+    const bool close = std::exchange(menu_close_press_, false) && over_close;
+    const std::optional<std::int32_t> started = menu_press_;
     menu_press_ = std::nullopt;
-    if (row.has_value() && started == row) {
+    if (close) {
+      out.emplace_back(umbra::ui::Intent{umbra::ui::OpenMenu{}});
+    } else if (row.has_value() && started == menu.rows[*row].item) {
       const MenuRowLayout& picked = menu.rows[*row];
       if (picked.header) {
         out.emplace_back(umbra::ui::Intent{umbra::ui::MenuBack{}});
@@ -443,6 +483,7 @@ bool InputTranslator::OnMenuButton(Point point, const Layout& layout,
     }
     return true;
   }
+  menu_close_press_ = false;
   if (pressed) {
     const std::optional<ControlId> hit = layout.HitTest(point);
     menu_press_ = std::nullopt;
@@ -457,6 +498,25 @@ bool InputTranslator::OnMenuButton(Point point, const Layout& layout,
     return true;
   }
   return dismiss;
+}
+
+void InputTranslator::ScrollMenuByTouch(Point point, float anchor_y,
+                                        const MenuLayout& menu,
+                                        std::vector<Input>& out) {
+  if (menu.rows.empty()) {
+    return;
+  }
+  const float delta = point.y - anchor_y;
+  if (std::abs(delta) > kMenuTouchTapSlop) {
+    menu_press_.reset();
+  }
+  if (std::abs(delta) < menu.rows.back().hit.height) {
+    return;
+  }
+  menu_touch_y_ = point.y;
+  out.emplace_back(umbra::ui::Intent{umbra::ui::MenuNavigate{
+      .direction = delta > 0 ? umbra::ui::Direction::kUp
+                             : umbra::ui::Direction::kDown}});
 }
 
 bool InputTranslator::SelectMouseForMotion(const SDL_Event& event) {
@@ -489,6 +549,7 @@ std::vector<Input> InputTranslator::Translate(
               std::exchange(held_touch_release_, std::nullopt)) {
         press_device_.reset();
         using_touch_ = true;
+        touch_seek_ended_ = drag_ == Drag::kSeek;
         const auto& finger = EventAs<SDL_TouchFingerEvent>(event);
         const Point point{finger.x * layout.viewport.width,
                           finger.y * layout.viewport.height};
@@ -498,6 +559,7 @@ std::vector<Input> InputTranslator::Translate(
     case SDL_EVENT_FINGER_CANCELED:
       if (std::exchange(held_touch_release_, std::nullopt).has_value()) {
         press_device_.reset();
+        touch_seek_ended_ = drag_ == Drag::kSeek;
         CancelPress(out);
       }
       break;
@@ -532,7 +594,7 @@ std::vector<Input> InputTranslator::Translate(
       const auto& key = EventAs<SDL_KeyboardEvent>(event);
       const std::optional<std::string> name = KeyName(key.key, key.mod);
       if (name.has_value()) {
-        if (*name == "Escape" && fullscreen) {
+        if (*name == "Escape" && fullscreen && !layout.menu) {
           out.emplace_back(umbra::ui::Intent{umbra::ui::ToggleFullscreen{}});
           break;
         }

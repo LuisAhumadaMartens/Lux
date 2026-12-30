@@ -22,6 +22,7 @@ const skip = process.env.LUX_TEST_WASM_BINDINGS !== "1" && "needs the wasm-relea
 const channelLimit = 24;
 const pixelLimit = 48;
 const meanLimit = 0.5;
+const captionAvoidanceSettlingMs = 160;
 
 const state = JSON.parse(readFileSync(resolve(repositoryRoot, "test/fixtures/themes/golden_state.json"), "utf8"));
 const themes = JSON.parse(readFileSync(resolve(repositoryRoot, "themes/index.json"), "utf8")).themes.map((theme) => ({
@@ -124,6 +125,7 @@ async function renderFrame({ theme, frame, scheme, progressState }, changedTheme
     const problems = [];
     tab.on("pageerror", (error) => problems.push(String(error)));
     await tab.goto(`${origin}/`);
+    await tab.clock.install();
     await tab.evaluate(async ({ themeId, shared, size, density, layout, wantedScheme, changedTheme, progressState }) => {
       const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
       const { LuxPlayer } = await import("/web/lux.mjs");
@@ -303,6 +305,7 @@ async function renderFrame({ theme, frame, scheme, progressState }, changedTheme
         wideGamut: matchMedia("(color-gamut: p3)").matches,
       };
     });
+    await tab.clock.runFor(captionAvoidanceSettlingMs);
     assert.deepEqual(observed, { errors: [], layout: frame.name, wideGamut: false });
     assert.deepEqual(problems, []);
     if (progressState === undefined) {
@@ -323,6 +326,7 @@ async function renderFrame({ theme, frame, scheme, progressState }, changedTheme
         played: style(".played").width,
         knob: new DOMMatrixReadOnly(style(".seek-knob").transform).a,
         hover: style(".seek-hover").opacity,
+        hoverWidth: style(".seek-hover").width,
         buffered: style(".buffers").visibility,
         marker: style(".ad-marker").visibility,
         shade: style(".bottom-shade").opacity,
@@ -337,6 +341,7 @@ async function renderFrame({ theme, frame, scheme, progressState }, changedTheme
     assert.equal(current.played, `${track.width / 2}px`);
     assert.equal(current.knob, awake ? 1 : 0);
     assert.equal(current.hover, awake ? "1" : "0");
+    if (awake) assert.ok(Math.abs(parseFloat(current.hoverWidth) - track.width * .6) < 1);
     assert.equal(current.buffered, "hidden");
     assert.equal(current.marker, progressState === "rest" ? "hidden" : "visible");
     assert.equal(current.shade, progressState === "rest" ? "0.85" : "1");
@@ -369,7 +374,7 @@ async function renderFrame({ theme, frame, scheme, progressState }, changedTheme
       assert.equal((await visual()).height, "4px");
       const seekbar = tab.locator("lux-player .seekbar");
       const touch = {
-        pointerType: "touch", pointerId: 42, button: 0,
+        pointerType: "touch", pointerId: 42, button: 0, isPrimary: true,
         clientX: track.x + track.width * .6, clientY: track.y + track.height / 2,
       };
       await seekbar.dispatchEvent("pointerdown", touch);
@@ -387,6 +392,23 @@ async function renderFrame({ theme, frame, scheme, progressState }, changedTheme
       assert.ok(Math.abs(current.knob - 1.6) < .001);
       await seekbar.dispatchEvent("pointercancel", touch);
       assert.equal((await visual()).knob, 0);
+      const controlRegion = seekbar.locator("xpath=ancestor::*[@data-region][1]");
+      const region = await controlRegion.getAttribute("data-region");
+      await controlRegion.evaluate((node) => { node.dataset.region = "edge"; });
+      await seekbar.dispatchEvent("pointerdown", touch);
+      const cap = await seekbar.locator(".seek-knob").evaluate((node) => {
+        const style = getComputedStyle(node);
+        return {
+          size: [style.width, style.height],
+          bottomRadius: style.borderBottomLeftRadius,
+          scale: new DOMMatrixReadOnly(style.transform).a,
+        };
+      });
+      assert.deepEqual(cap.size, ["26px", "14px"]);
+      assert.equal(cap.bottomRadius, "0px");
+      assert.ok(Math.abs(cap.scale - 1.4) < .001);
+      await seekbar.dispatchEvent("pointercancel", touch);
+      await controlRegion.evaluate((node, value) => { node.dataset.region = value; }, region);
       await tab.locator("lux-player").evaluate((element) => {
         element.style.width = "232px";
         element.style.height = "180px";
@@ -403,6 +425,12 @@ async function renderFrame({ theme, frame, scheme, progressState }, changedTheme
       assert.equal(await shade.isVisible(), false);
       assert.notEqual(await bandColour(), "rgba(0, 0, 0, 0)");
       await tab.evaluate(() => globalThis.fixture.changeAd(false));
+      assert.equal(await shade.isVisible(), true);
+      assert.equal(await bandColour(), "rgba(0, 0, 0, 0)");
+      await player.evaluate((element) => element.setAttribute("data-lux-contrast", "high"));
+      assert.equal(await shade.isVisible(), false);
+      assert.notEqual(await bandColour(), "rgba(0, 0, 0, 0)");
+      await player.evaluate((element) => element.removeAttribute("data-lux-contrast"));
       assert.equal(await shade.isVisible(), true);
       assert.equal(await bandColour(), "rgba(0, 0, 0, 0)");
       await player.evaluate((element, { width, height }) => {

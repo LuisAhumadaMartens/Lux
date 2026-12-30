@@ -164,6 +164,8 @@ void FillBuiltIn(const UiState& state, const UiConfig& config,
       break;
     case ControlId::kVolume:
       FillVolume(state, view);
+      view.visible =
+          !in_ad || AllowsViewportControl(config.viewport_controls, view.id);
       break;
     case ControlId::kLive:
       view.visible = media.live && !in_ad;
@@ -207,7 +209,8 @@ void FillBuiltIn(const UiState& state, const UiConfig& config,
     case ControlId::kAdLearnMore: {
       const auto* adbreak = std::get_if<ad::Break>(&state.ad);
       view.visible = adbreak != nullptr && adbreak->click_through &&
-                     adbreak->owner == AdInputOwner::kUi;
+                     adbreak->owner == AdInputOwner::kUi &&
+                     config.viewport_controls != ViewportControls::kMinimal;
       view.enabled = view.visible;
       view.label_key = "control.ad_learn_more";
       view.icon_token = "icon.open_external";
@@ -318,7 +321,9 @@ std::vector<ControlView> DeriveControls(const UiState& state,
   const bool chrome_visible = ChromeVisible(state);
   for (ControlView& view : views) {
     view.visible = view.visible && chrome_visible;
-    view.focusable = view.visible && view.enabled;
+    view.focusable = view.visible && view.enabled &&
+                     (InAdBreak(state) ||
+                      AllowsViewportControl(config.viewport_controls, view.id));
   }
   return views;
 }

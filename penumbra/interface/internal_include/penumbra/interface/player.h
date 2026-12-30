@@ -30,7 +30,11 @@ struct PortError {
   RecoveryHint recovery = RecoveryHint::kFatal;
 };
 
-struct MediaChanged {};
+struct UrlMediaDescription;
+
+struct MediaChanged {
+  std::shared_ptr<const UrlMediaDescription> description = nullptr;
+};
 
 enum class PlaybackRequest : uint8_t { kPause, kResume };
 

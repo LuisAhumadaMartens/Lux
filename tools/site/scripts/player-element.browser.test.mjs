@@ -207,6 +207,26 @@ test("the element reflects its attributes and keeps playsinline on the video", a
   });
 });
 
+test("the element returns the player's ad time mapping result", async () => {
+  await withPlayer({}, {}, async (page) => {
+    const results = await fixture(page, ({ element, player }) => {
+      const mapping = {
+        contentTimeForStreamTime: (time) => time,
+        streamTimeForContentTime: (time) => time,
+        previousBreakForStreamTime: () => null
+      };
+      player.setAdTimeMapping = (value) => value === mapping;
+      const accepted = element.setAdTimeMapping(mapping);
+      player.setAdTimeMapping = (value) => value === null;
+      const refused = element.setAdTimeMapping(mapping);
+      const cleared = element.setAdTimeMapping(null);
+      element.detachPlayer();
+      return { accepted, refused, cleared, detached: element.setAdTimeMapping(null) };
+    });
+    assert.deepEqual(results, { accepted: true, refused: false, cleared: true, detached: false });
+  });
+});
+
 test("the ad container sits above the controls and takes pointer events only during a break", async () => {
   await withPlayer({}, {
     settings: defaults,
@@ -937,18 +957,23 @@ test("disconnecting the player cancels an active seek drag", async () => {
 });
 
 const scrollSeekBar = (page, steps, at = 0.25) => fixture(page, ({ element }, { steps: list, at: start }) => {
-  const seekbar = element.shadowRoot.querySelector("[part=seekbar]");
-  const rect = seekbar.getBoundingClientRect();
-  return list.map(({ x = 0, y = 0, momentum, inverted }) => {
+  const shadow = element.shadowRoot;
+  const rect = shadow.querySelector("[part=seekbar-track]").getBoundingClientRect();
+  const now = performance.now();
+  return list.map(({ x = 0, pixels = 0, y = 0, at = start, offsetX = 0, offsetY, momentum, inverted, time }) => {
+    const clientX = rect.left + rect.width * at + offsetX;
+    const clientY = offsetY === undefined ? rect.top + rect.height / 2 : rect.top + offsetY;
     const event = new WheelEvent("wheel", {
-      bubbles: true, cancelable: true, composed: true, deltaX: x * rect.width, deltaY: y,
-      clientX: rect.left + rect.width * start, clientY: rect.top + rect.height / 2,
+      bubbles: true, cancelable: true, composed: true, deltaX: x * rect.width + pixels, deltaY: y, clientX, clientY,
     });
     Object.defineProperty(event, "momentum", { value: momentum === "unsupported" ? undefined : momentum === true });
     if (inverted !== undefined) {
       Object.defineProperty(event, "webkitDirectionInvertedFromDevice", { value: inverted });
     }
-    seekbar.dispatchEvent(event);
+    if (time !== undefined) {
+      Object.defineProperty(event, "timeStamp", { value: now + time });
+    }
+    shadow.elementFromPoint(clientX, clientY)?.dispatchEvent(event);
     return event.defaultPrevented;
   });
 }, { steps, at });
@@ -963,6 +988,8 @@ const restCursorAwayFromSeekBar = async (page) => {
 };
 const scrubbed = async (page) => (await intents(page)).map(([kind, options]) => kind === "SCRUB_BEGIN" || kind === "SCRUB_MOVE"
   ? `${kind} ${options.value.toFixed(2)}` : kind);
+const scrubPosition = async (page) => (await intents(page)).findLast(([kind]) => kind === "SCRUB_BEGIN" || kind === "SCRUB_MOVE")?.[1].value;
+const seekTrackWidth = async (page) => (await page.locator("lux-player [part=seekbar-track]").boundingBox()).width;
 const scrubEnded = (page) => page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[1] === "SCRUB_END"));
 const withSeekBar = (body, config = {}) => withPlayer({}, {
   settings: defaults, state: playing, sections: { position: 20_000_000, fraction: 0.2, elapsed: 20, total: 100 }, ...config,
@@ -972,6 +999,53 @@ const withTouchedSeekBar = (body, config) => withSeekBar(async (page) => {
   await clearCalls(page);
   await body(page);
 }, config);
+
+test("an absolute finger press reported as mouse scrubs on contact and stays touch through its click", async () => {
+  await withTouchedSeekBar(async (page) => {
+    const types = await fixture(page, ({ element }) => {
+      const root = element.shadowRoot.querySelector(".root");
+      const seekbar = root.querySelector("[part=seekbar]");
+      const rect = seekbar.getBoundingClientRect();
+      const fire = (type, at, offsetY = 0) => seekbar.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, composed: true, pointerId: 11, pointerType: "mouse", isPrimary: true,
+        clientX: rect.left + rect.width * at, clientY: rect.top + rect.height / 2 + offsetY,
+        button: 0, buttons: type === "pointerdown" || type === "pointermove" ? 1 : 0, detail: 1,
+      }));
+      fire("pointerdown", 0.25);
+      const onContact = {
+        touch: root.hasAttribute("data-touch-input"),
+        scrubbing: seekbar.hasAttribute("data-finger-scrub"),
+        contact: seekbar.hasAttribute("data-touch-contact"),
+        played: seekbar.querySelector("[part=seekbar-played]").style.width,
+      };
+      fire("pointermove", 0.25, -60);
+      fire("pointermove", 0.55, -60);
+      fire("pointerup", 0.55, -60);
+      fire("click", 0.55, -60);
+      return {
+        onContact, touch: root.hasAttribute("data-touch-input"),
+        scrubbing: seekbar.hasAttribute("data-finger-scrub"),
+        contact: seekbar.hasAttribute("data-touch-contact"),
+      };
+    });
+    assert.deepEqual(types, {
+      onContact: { touch: true, scrubbing: true, contact: true, played: "25%" },
+      touch: true, scrubbing: false, contact: false,
+    });
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_MOVE 0.25", "SCRUB_MOVE 0.55", "SCRUB_END"]);
+  });
+});
+
+test("a mouse click immediately after moving to the seek bar still seeks on release", async () => {
+  await withTouchedSeekBar(async (page) => {
+    const box = await page.locator("lux-player [part=seekbar]").boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    assert.deepEqual(await scrubbed(page), []);
+    await page.mouse.up();
+    assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SEEK_TO_FRACTION"]);
+  });
+});
 
 for (const enabled of [false, true]) {
   test(`a finger scroll seeks from the point touched with horizontal scroll seeking ${enabled ? "enabled" : "disabled"}`, async () => {
@@ -992,41 +1066,104 @@ for (const enabled of [false, true]) {
   });
 }
 
-test("without the momentum property a released finger drag leaves out the glide", async () => {
+for (const regular of [true, false]) {
+  test(`without momentum a finger flick settles at lift after ${regular ? "regular" : "uneven"} decay`, async () => {
+    await withTouchedSeekBar(async (page) => {
+      const finger = [20, -10, 18, -8, 8];
+      const glide = Array.from({ length: 29 }, (_, index) => {
+        const count = index + 1;
+        const decay = regular ? 0.89 ** count : 0.65 ** Math.floor(count / 2) * 0.94 ** Math.ceil(count / 2);
+        return 8 * decay;
+      });
+      const lift = 0.25 + finger.reduce((sum, step) => sum + step, 0) / await seekTrackWidth(page);
+      const steps = [...finger, ...glide].map((step, index) => ({
+        pixels: -step, momentum: "unsupported", time: index * 16,
+      }));
+      assert.ok((await scrollSeekBar(page, steps)).every(Boolean));
+      const moving = await scrubPosition(page);
+      if (regular) {
+        assert.ok(Math.abs(moving - lift) < 0.02, `live position ${moving}, lift ${lift}`);
+      } else {
+        assert.ok(moving - lift > 0.02, `live position ${moving}, lift ${lift}`);
+      }
+      await scrubEnded(page);
+      const resting = await scrubPosition(page);
+      assert.ok(Math.abs(resting - lift) < 0.02, `resting position ${resting}, lift ${lift}`);
+      assert.equal((await scrubbed(page)).filter((call) => call === "SCRUB_END").length, 1);
+    });
+  });
+}
+
+test("without momentum a braking finger keeps every step and can pause and continue", async () => {
   await withTouchedSeekBar(async (page) => {
-    const finger = [0.02, 0.03, 0.02, 0.04].map((step) => ({ x: -step, momentum: "unsupported" }));
-    const glide = [0.038, 0.036, 0.034, 0.032, 0.03, 0.028, 0.026, 0.024, 0.022, 0.02]
-      .map((step) => ({ x: -step, momentum: "unsupported" }));
-    await scrollSeekBar(page, [...finger, ...glide]);
+    const steps = [0.05, 0.045, 0.04, 0.035, 0.03, 0.025, 0.02, 0.015, 0.01]
+      .map((step, index) => ({ x: -step, momentum: "unsupported", time: index * 16 }));
+    await scrollSeekBar(page, steps);
     await scrubEnded(page);
-    const sent = await scrubbed(page);
-    assert.deepEqual(sent.slice(-2), ["SCRUB_MOVE 0.36", "SCRUB_END"]);
-    assert.equal(sent.filter((call) => call === "SCRUB_END").length, 1);
+    const moves = (await intents(page)).filter(([kind]) => kind === "SCRUB_MOVE");
+    let expected = 0.25;
+    for (const [index, step] of steps.entries()) {
+      expected -= step.x;
+      assert.ok(Math.abs(moves[index][1].value - expected) < 0.001, `step ${index} at ${moves[index][1].value}`);
+    }
+
+    await clearCalls(page);
+    await scrollSeekBar(page, [{ x: -0.06, offsetX: 1, momentum: "unsupported" }]);
+    await scrubEnded(page);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.52", "SCRUB_MOVE 0.58", "SCRUB_END"]);
   });
 });
 
-test("without the momentum property a finger that slows down and carries on loses no movement", async () => {
+test("without momentum renewed finger movement takes control after a steady decay", async () => {
   await withTouchedSeekBar(async (page) => {
-    const steps = [0.05, 0.045, 0.04, 0.035, 0.03, 0.025, 0.02, 0.015, 0.01, 0.06]
-      .map((step) => ({ x: -step, momentum: "unsupported" }));
-    await scrollSeekBar(page, steps);
-    await scrubEnded(page);
-    assert.deepEqual((await scrubbed(page)).slice(-2), ["SCRUB_MOVE 0.58", "SCRUB_END"]);
+    const steps = [12, ...Array.from({ length: 8 }, (_, index) => 12 * 0.89 ** (index + 1)), 20];
+    await scrollSeekBar(page, steps.map((step, index) => ({
+      pixels: -step, momentum: "unsupported", time: index * 16,
+    })));
+    const width = await seekTrackWidth(page);
+    const intentsSent = await intents(page);
+    const moves = intentsSent.filter(([kind]) => kind === "SCRUB_MOVE");
+    assert.ok(moves.some(([, move], index) => index > 0 && move.value < moves[index - 1][1].value));
+    assert.ok(Math.abs(await scrubPosition(page) - (0.25 + 32 / width)) < 0.001);
+  });
+});
 
-    await clearCalls(page);
-    await scrollSeekBar(page, [{ x: -0.1, momentum: "unsupported" }, { x: -0.1, momentum: "unsupported" }], 0.1);
-    await scrubEnded(page);
-    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.10", "SCRUB_MOVE 0.20", "SCRUB_MOVE 0.30", "SCRUB_END"]);
+test("without momentum a finger can reverse repeatedly or reverse out of a glide", async () => {
+  await withTouchedSeekBar(async (page) => {
+    const reversals = Array.from({ length: 10 }, (_, index) => 20 * (-0.9) ** index);
+    const steps = [...reversals, 12, ...Array.from({ length: 8 }, (_, index) => 12 * 0.89 ** (index + 1)), -4, -4];
+    await scrollSeekBar(page, steps.map((step, index) => ({
+      pixels: -step, momentum: "unsupported", time: index * 16,
+    })));
+    const width = await seekTrackWidth(page);
+    const moves = (await intents(page)).filter(([kind]) => kind === "SCRUB_MOVE");
+    let position = 0.25;
+    for (const [index, step] of reversals.entries()) {
+      position += step / width;
+      assert.ok(Math.abs(moves[index][1].value - position) < 0.001);
+    }
+    assert.ok(Math.abs(await scrubPosition(page) - (position + 4 / width)) < 0.001);
   });
 });
 
 test("a finger that rests for a while carries on from where it was", async () => {
-  await withTouchedSeekBar(async (page) => {
+  await withSeekBar(async (page) => {
+    await page.clock.install();
+    await restCursorAwayFromSeekBar(page);
+    await page.clock.pauseAt(Date.now() + 10_000);
     await scrollSeekBar(page, [{ x: -0.2 }]);
-    await scrubEnded(page);
+    await page.clock.runFor(419);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_MOVE 0.45"]);
+    await page.clock.runFor(17);
+    assert.equal((await scrubbed(page)).at(-1), "SCRUB_END");
+    await page.clock.runFor(1000);
+    await clearCalls(page);
+    await scrollSeekBar(page, [{ x: -0.1 }]);
+    await page.clock.runFor(1500);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.45", "SCRUB_MOVE 0.55", "SCRUB_END"]);
     await clearCalls(page);
     await scrollSeekBar(page, [{ x: -0.1 }, { x: 0, momentum: true }]);
-    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.45", "SCRUB_MOVE 0.55", "SCRUB_END"]);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_MOVE 0.35", "SCRUB_END"]);
   });
 });
 
@@ -1049,18 +1186,67 @@ test("a vertical page scroll across the seek bar neither seeks nor stops the pag
     assert.deepEqual(await scrollSeekBar(page, [{ y: 2 }, { y: 30 }, { x: -0.2, y: 1 }]), [false, false, false]);
     assert.deepEqual(await scrubbed(page), []);
   });
-  for (const open of [withSeekBar, withTouchedSeekBar]) {
-    await open(async (page) => {
-      assert.deepEqual(await scrollSeekBar(page, [{ y: 2 }, { y: 40 }, { x: -0.2 }]), [false, false, false]);
-      assert.deepEqual(await scrubbed(page), []);
-    });
-  }
+  await withSeekBar(async (page) => {
+    assert.deepEqual(await scrollSeekBar(page, [{ y: 2 }, { y: 40 }, { x: -0.2 }]), [false, false, false]);
+    assert.deepEqual(await scrubbed(page), []);
+  });
 });
 
-test("a finger scroll that starts vertically with sideways jitter stays with the page", async () => {
+for (const start of [{}, { y: 10 }, { x: -0.016, y: 20 }]) {
+  const description = start.x ? "a diagonal start" : start.y ? "a vertical start" : "stationary contact";
+  test(`a finger owns the seek drag from ${description} through a turn outside the grab area`, async () => {
+    await withSeekBar(async (page) => {
+      await page.clock.install();
+      await restCursorAwayFromSeekBar(page);
+      await page.clock.pauseAt(Date.now() + 10_000);
+      const seekbar = page.locator("lux-player [part=seekbar]");
+      const track = page.locator("lux-player [part=seekbar-track]");
+      const played = page.locator("lux-player [part=seekbar-played]");
+      const tooltip = page.locator("lux-player .scrub-time");
+      const restingHeight = (await track.boundingBox()).height;
+      assert.deepEqual(await scrollSeekBar(page, [start]), [true]);
+      assert.equal((await scrubbed(page))[0], "SCRUB_BEGIN 0.25");
+      const expected = 0.25 - (start.x ?? 0);
+      assert.ok(Math.abs(await scrubPosition(page) - expected) < 0.001);
+      assert.ok(Math.abs(await played.evaluate((node) => parseFloat(node.style.width)) - 100 * expected) < 0.1);
+      assert.equal(await tooltip.textContent(), start.x ? "0:27" : "0:25");
+      assert.equal(await tooltip.isVisible(), true);
+      assert.ok(await seekbar.getAttribute("data-finger-scrub") !== null);
+      assert.ok((await track.boundingBox()).height > restingHeight);
+      assert.deepEqual(await scrollSeekBar(page, [
+        { x: -0.15 }, { y: 50, offsetY: -45 }, { x: -0.15, y: 40, offsetY: -60 },
+        { x: -0.3, momentum: true, offsetY: -60 }, { y: 30, momentum: true, offsetY: -60 },
+      ]), [true, true, true, true, true]);
+      const calls = await scrubbed(page);
+      assert.equal(calls.at(-2), start.x ? "SCRUB_MOVE 0.57" : "SCRUB_MOVE 0.55");
+      assert.equal(calls.at(-1), "SCRUB_END");
+      assert.equal(calls.filter((call) => call.startsWith("SCRUB_BEGIN")).length, 1);
+      assert.equal(await seekbar.getAttribute("data-finger-scrub"), null);
+      assert.equal(await tooltip.isVisible(), false);
+      assert.equal((await track.boundingBox()).height, restingHeight);
+    });
+  });
+}
+
+test("a finger can start within the seek track margins on all four sides", async () => {
   await withTouchedSeekBar(async (page) => {
-    assert.deepEqual(await scrollSeekBar(page, [{ x: 0.002, y: 2 }, { x: -0.2 }]), [false, false]);
-    assert.deepEqual(await scrubbed(page), []);
+    const track = page.locator("lux-player [part=seekbar-track]");
+    await track.evaluate((node) => { node.parentElement.style.marginInline = "24px"; });
+    const height = (await track.boundingBox()).height;
+    const cases = [
+      [{ offsetY: -29 }, { offsetY: -31 }, 0.25],
+      [{ offsetY: height + 17 }, { offsetY: height + 19 }, 0.25],
+      [{ at: 0, offsetX: -11 }, { at: 0, offsetX: -13 }, 0],
+      [{ at: 1, offsetX: 11 }, { at: 1, offsetX: 13 }, 1],
+    ];
+    for (const [inside, outside, position] of cases) {
+      await clearCalls(page);
+      assert.deepEqual(await scrollSeekBar(page, [{ ...outside, y: 5 }]), [false]);
+      assert.deepEqual(await scrubbed(page), []);
+      assert.deepEqual(await scrollSeekBar(page, [{ ...inside, y: 5 }, { ...inside, momentum: true }]), [true, true]);
+      assert.equal((await scrubbed(page))[0], `SCRUB_BEGIN ${position.toFixed(2)}`);
+      assert.equal((await scrubbed(page)).at(-1), "SCRUB_END");
+    }
   });
 });
 
@@ -1089,6 +1275,17 @@ test("momentum left over from a scroll elsewhere never starts a drag", async () 
   await withSeekBar(async (page) => {
     assert.deepEqual(await scrollSeekBar(page, [{ x: -0.2, momentum: true }]), [false]);
     assert.deepEqual(await scrubbed(page), []);
+  });
+});
+
+test("a page scroll and its momentum pass through after a completed finger scrub", async () => {
+  await withTouchedSeekBar(async (page) => {
+    const prevented = await scrollSeekBar(page, [
+      { x: -0.1, time: 0 }, { x: -0.1, momentum: true, time: 16 },
+      { y: 20, offsetY: -70, time: 32 }, { y: 12, offsetY: -70, momentum: true, time: 48 },
+    ]);
+    assert.deepEqual(prevented, [true, true, false, false]);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_MOVE 0.35", "SCRUB_END"]);
   });
 });
 
@@ -1212,22 +1409,66 @@ test("a second finger leaves the first finger in control of a phone seek drag", 
   });
 });
 
+test("a phone seek follows native touch from contact through a vertical turn, pause and lift", {
+  skip: browserName !== "chromium" && "Requires Chromium touch event injection",
+}, async () => {
+  await withPlayer({
+    viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true,
+  }, { settings: defaults, state: playing }, async (page) => {
+    await page.clock.install();
+    const box = await page.locator("lux-player [part=seekbar-track]").boundingBox();
+    const point = (fraction, offsetY = 0) => ({
+      x: Math.round(box.x + box.width * fraction), y: Math.round(box.y + box.height / 2 + offsetY),
+    });
+    const session = await page.context().newCDPSession(page);
+    const touch = (type, ...touchPoints) => session.send("Input.dispatchTouchEvent", { type, touchPoints });
+    const waitForPosition = (position) => page.waitForFunction((expected) => {
+      const last = globalThis.fixture.ui.calls.findLast((call) => call[1] === "SCRUB_MOVE");
+      return last !== undefined && Math.abs(last[2].value - expected) < 0.01;
+    }, position, { timeout: 3000 });
+    try {
+      await touch("touchStart", point(0.25));
+      assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25"]);
+
+      await touch("touchMove", point(0.25, -55));
+      assert.ok(Math.abs(await scrubPosition(page) - 0.25) < 0.01);
+      await touch("touchMove", point(0.55, -65));
+      await waitForPosition(0.55);
+      await page.clock.fastForward(500);
+      assert.ok(!(await scrubbed(page)).includes("SCRUB_END"));
+      await touch("touchMove", point(0.68, -65));
+      await touch("touchMove", point(0.73, -65));
+      await touch("touchMove", point(0.75, -65));
+      await waitForPosition(0.75);
+      await touch("touchEnd");
+      assert.equal((await scrubbed(page)).at(-1), "SCRUB_END");
+      assert.ok(Math.abs(await scrubPosition(page) - 0.75) < 0.01);
+    } finally {
+      await session.detach();
+    }
+  });
+});
+
 test("touch on a fine-pointer laptop scrubs and commits at the release position", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     const { sent, layoutDuringDrag } = await fixture(page, ({ element, ui }) => {
       const root = element.shadowRoot.querySelector(".root");
       const seekbar = root.querySelector("[part=seekbar]");
       const rect = seekbar.getBoundingClientRect();
-      const seek = (kind, fraction, buttons) => seekbar.dispatchEvent(new PointerEvent(kind, {
+      const seek = (kind, fraction, buttons, offsetY = 0) => seekbar.dispatchEvent(new PointerEvent(kind, {
         bubbles: true, composed: true, pointerId: 11, pointerType: "touch", isPrimary: true,
-        clientX: rect.left + rect.width * fraction, clientY: rect.top + rect.height / 2, button: 0, buttons,
+        clientX: rect.left + rect.width * fraction, clientY: rect.top + rect.height / 2 + offsetY, button: 0, buttons,
       }));
       seek("pointerdown", 0.25, 1);
-      seek("pointermove", 0.5, 1);
+      seek("pointermove", 0.25, 1, -40);
+      seek("pointermove", 0.5, 1, -50);
       root.dispatchEvent(new PointerEvent("click", { bubbles: true, pointerType: "touch", detail: 1 }));
       const layoutDuringDrag = root.dataset.layout;
-      seek("pointerup", 0.75, 0);
-      return { sent: ui.calls.filter(([kind]) => kind === "dispatch"), layoutDuringDrag };
+      seek("pointerup", 0.75, 0, -50);
+      const dispatches = ui.calls.filter(([kind]) => kind === "dispatch");
+      const sent = dispatches.filter(([, kind, options], index) => kind !== "SCRUB_MOVE"
+        || options.value !== dispatches[index - 1]?.[2].value);
+      return { sent, layoutDuringDrag };
     });
     assert.equal(layoutDuringDrag, "desktop");
     assert.deepEqual(sent, [
@@ -1244,6 +1485,26 @@ test("touch on a fine-pointer laptop scrubs and commits at the release position"
       transitionDuration: getComputedStyle(node).transitionDuration,
     }));
     assert.deepEqual(played, { width: "75%", animations: 0, transitionDuration: "0s" });
+  });
+});
+
+test("direct touch finishes a wheel scrub before starting its own", async () => {
+  await withTouchedSeekBar(async (page) => {
+    await scrollSeekBar(page, [{ x: -0.1 }]);
+    await fixture(page, ({ element }) => {
+      const seekbar = element.shadowRoot.querySelector("[part=seekbar]");
+      const rect = seekbar.getBoundingClientRect();
+      for (const [kind, fraction] of [["pointerdown", 0.5], ["pointerup", 0.75]]) {
+        seekbar.dispatchEvent(new PointerEvent(kind, {
+          bubbles: true, composed: true, pointerId: 11, pointerType: "touch", isPrimary: true,
+          clientX: rect.left + rect.width * fraction, clientY: rect.top + rect.height / 2,
+        }));
+      }
+    });
+    assert.deepEqual(await scrubbed(page), [
+      "SCRUB_BEGIN 0.25", "SCRUB_MOVE 0.35", "SCRUB_END",
+      "SCRUB_BEGIN 0.50", "SCRUB_MOVE 0.75", "SCRUB_END",
+    ]);
   });
 });
 
@@ -1305,19 +1566,11 @@ test("releasing a second pointer after a seek does not activate Play", {
   });
 });
 
-test("a touch tap on the laptop seek bar emits one immediate seek", async () => {
-  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
-    await fixture(page, ({ element }) => {
-      const seekbar = element.shadowRoot.querySelector("[part=seekbar]");
-      const rect = seekbar.getBoundingClientRect();
-      for (const kind of ["pointerdown", "pointerup", "click"]) {
-        seekbar.dispatchEvent(new PointerEvent(kind, {
-          bubbles: true, composed: true, pointerId: 11, pointerType: "touch", isPrimary: true, detail: 1,
-          clientX: rect.left + rect.width * 0.5, clientY: rect.top + rect.height / 2, button: 0,
-        }));
-      }
-    });
-    assert.deepEqual(await intents(page), [["SEEK_TO_FRACTION", { value: 0.5 }]]);
+test("a native touch tap seeks on contact and commits once on lift", async () => {
+  await withPlayer({ hasTouch: true }, { settings: defaults, state: playing }, async (page) => {
+    const box = await page.locator("lux-player [part=seekbar-track]").boundingBox();
+    await page.touchscreen.tap(box.x + box.width * 0.5, box.y + box.height / 2);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.50", "SCRUB_END"]);
   });
 });
 
@@ -1740,6 +1993,217 @@ test("announcements are spoken once, politely or assertively", async () => {
     await update(page, { announcements: { queue: [{ sequence: 2, key: "announce.error", args: { code: 4001 }, politeness: "assertive" }] } });
     assert.equal(await page.locator("lux-player [aria-live=assertive]").textContent(), "Playback error 4001");
     assert.equal(await page.locator("lux-player [aria-live=polite]").textContent(), "spoken");
+  });
+});
+
+async function setPlayerWidth(page, width, tier) {
+  await fixture(page, ({ element }, value) => { element.style.width = `${value}px`; }, width);
+  await page.waitForFunction((name) => {
+    const root = globalThis.fixture.element.shadowRoot.querySelector("[part=root]");
+    const widths = ["compact", "small", "narrow", "minimal"];
+    return widths.findLast((width) => root.hasAttribute(`data-width-${width}`)) === name;
+  }, tier);
+}
+
+test("player width removes controls at each strict threshold and keeps a thin progress line", async () => {
+  await withPlayer({}, { settings: defaults, state: playing, sections: { position: 20_000_000 }, init: streamVideo }, async (page) => {
+    const player = page.locator("lux-player");
+    const bar = player.locator("[part=controls]");
+    const pip = player.locator("[part~=pip-button]");
+    const volume = player.getByRole("slider", { name: "Volume" });
+    const play = player.getByRole("button", { name: "Play" });
+    const full = player.getByRole("button", { name: "Full screen" });
+    for (const [width, tier] of [[620, undefined], [619, "compact"], [480, "compact"], [479, "small"],
+      [340, "small"], [339, "narrow"], [240, "narrow"], [239, "minimal"], [200, "minimal"], [620, undefined]]) {
+      await setPlayerWidth(page, width, tier);
+      assert.equal(await pip.isVisible(), width >= 620);
+      assert.equal(await volume.isVisible(), width >= 340);
+      assert.equal(await player.getByRole("button", { name: "Settings" }).isVisible(), width >= 240);
+      assert.equal(await player.getByRole("slider", { name: "Seek" }).isVisible(), width >= 240);
+      assert.equal(await full.isVisible(), true);
+      assert.equal(await play.isVisible(), true);
+      const time = player.locator("[part=time]");
+      assert.equal(await time.isVisible(), width >= 340);
+      assert.equal(await time.textContent(), width >= 480 ? "0:20 / 1:40" : "0:20");
+      const { height } = await player.locator("[part=seekbar-track]").boundingBox();
+      if (width < 240) {
+        assert.equal(height, 3);
+        assert.equal(await bar.getByRole("button", { name: "Play" }).count(), 0);
+      }
+    }
+    await setPlayerWidth(page, 619, "compact");
+    await update(page, { focus: { target: "settings", edges: [
+      { id: "settings", up: null, down: null, left: null, right: "pip" },
+      { id: "pip", up: null, down: null, left: "settings", right: "fullscreen" },
+    ] } });
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.activeElement?.getAttribute("data-control")), "fullscreen");
+  });
+});
+
+test("entering the minimal width cancels a finger scrub before hiding the seek control", async () => {
+  await withTouchedSeekBar(async (page) => {
+    const seekbar = page.locator("lux-player [part=seekbar]");
+    const { x, y, width, height } = await seekbar.boundingBox();
+    const pointer = {
+      pointerId: 7, pointerType: "touch", isPrimary: true, button: 0,
+      clientX: x + width * 0.25, clientY: y + height / 2,
+    };
+    await seekbar.dispatchEvent("pointerdown", pointer);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25"]);
+    await setPlayerWidth(page, 239, "minimal");
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_CANCEL"]);
+    assert.equal(await seekbar.getAttribute("data-finger-scrub"), null);
+    await seekbar.dispatchEvent("pointerup", pointer);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_CANCEL"]);
+  });
+});
+
+test("the minimal width cancels wheel scrubbing and leaves the progress strip passive", async () => {
+  await withTouchedSeekBar(async (page) => {
+    assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1 }]), [true]);
+    await setPlayerWidth(page, 239, "minimal");
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_MOVE 0.35", "SCRUB_CANCEL"]);
+    await clearCalls(page);
+    assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1 }, { momentum: true }]), [false, false]);
+    assert.deepEqual(await scrubbed(page), []);
+  });
+});
+
+test("compact TV arrows skip hidden picture-in-picture from the statistics button", async () => {
+  await withPlayer({}, { settings: { ...defaults, "ui.spatial_navigation": "on" }, state: playing }, async (page) => {
+    await page.evaluate(async () => {
+      const { controlsSection } = await import("/fake-ui.mjs");
+      const section = controlsSection();
+      Object.assign(section.items.find((item) => item.name === "settings"), { visible: false });
+      Object.assign(section.items.find((item) => item.name === "pip"), { visible: true, enabled: true, focusable: true });
+      globalThis.fixture.ui.update({ controls: section });
+    });
+    await setPlayerWidth(page, 619, "compact");
+    await page.locator("lux-player .custom button").focus();
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.activeElement?.getAttribute("data-control")), "fullscreen");
+  });
+});
+
+test("settings retain focus through compact resizing and can activate moved controls", async () => {
+  await withPlayer({}, { settings: defaults, state: playing, init: streamVideo }, async (page) => {
+    const root = {
+      id: "", label_key: "", kind: "choice", selected: false, children: [
+        { id: "speed", label_key: "menu.speed", kind: "submenu", selected: false, children: [] },
+      ],
+    };
+    await update(page, { menu: { open: true, path: [], highlighted: 0, root } });
+    const active = () => fixture(page, ({ element }) => element.shadowRoot.activeElement?.textContent);
+    assert.equal(await active(), "Speed");
+    await setPlayerWidth(page, 480, "compact");
+    const menu = page.locator("lux-player [part=menu]");
+    const outer = await page.locator("lux-player [part=root]").boundingBox();
+    const floating = await menu.boundingBox();
+    assert.ok(floating.y >= outer.y && floating.y + floating.height <= outer.y + outer.height);
+    assert.equal(floating.width, 286);
+    assert.equal(outer.x + outer.width - floating.x - floating.width, 16);
+    assert.equal(outer.y + outer.height - floating.y - floating.height, 10);
+    const close = page.getByRole("button", { name: "Close" });
+    const floatingClose = await close.boundingBox();
+    assert.equal(floating.x + floating.width - floatingClose.x - floatingClose.width, 14);
+    assert.equal(floatingClose.y - floating.y, 14);
+    assert.ok(floatingClose.width >= 44 && floatingClose.height >= 44);
+    assert.equal(await active(), "Speed");
+    await page.keyboard.press("Tab");
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.activeElement?.getAttribute("aria-label")), "Close");
+    await page.keyboard.press("Tab");
+    assert.equal(await active(), "Speed");
+    await setPlayerWidth(page, 479, "small");
+    const box = await menu.boundingBox();
+    const playerBox = await page.locator("lux-player [part=root]").boundingBox();
+    assert.deepEqual(box, playerBox);
+    assert.equal(await active(), "Speed");
+    await page.keyboard.press("Tab");
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.activeElement?.getAttribute("aria-label")), "Close");
+    await page.keyboard.press("Tab");
+    assert.equal(await active(), "Speed");
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await active(), "Picture in picture");
+    await clearCalls(page);
+    await page.keyboard.press("Enter");
+    assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 10 }]]);
+    await setPlayerWidth(page, 339, "narrow");
+    assert.equal(await active(), "Picture in picture");
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await active(), "Mute");
+    await setPlayerWidth(page, 239, "minimal");
+    assert.equal(await active(), "Mute");
+    assert.equal(await close.isVisible(), true);
+    const mute = await page.getByRole("menuitemcheckbox", { name: "Mute" }).boundingBox();
+    const minimal = await menu.boundingBox();
+    assert.ok(mute.y >= minimal.y && mute.y + mute.height <= minimal.y + minimal.height, JSON.stringify({ mute, minimal }));
+    await clearCalls(page);
+    await page.keyboard.press("Space");
+    assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 3 }]]);
+    await clearCalls(page);
+    await close.click();
+    assert.deepEqual(await intents(page), [["OPEN_MENU", {}]]);
+    await setPlayerWidth(page, 620);
+    assert.equal(await active(), "Speed");
+    assert.equal(await page.getByRole("menuitemcheckbox").count(), 0);
+  });
+});
+
+test("the controls match their compact layout goldens on either side of each width", { skip: browserName !== "chromium" }, async () => {
+  const context = { reducedMotion: "reduce", colorScheme: "dark", deviceScaleFactor: 1 };
+  const sections = { position: 20_000_000, buffered: [[0, 50_000_000]], volume: 0.4 };
+  await withPlayer(context, { settings: defaults, state: playing, sections, init: streamVideo }, async (page) => {
+    for (const [width, tier] of [[620, undefined], [619, "compact"], [480, "compact"], [479, "small"],
+      [340, "small"], [339, "narrow"], [240, "narrow"], [239, "minimal"]]) {
+      await setPlayerWidth(page, width, tier);
+      await fixture(page, ({ element }, value) => { element.style.height = `${value * 9 / 16}px`; }, width);
+      const file = resolve(repositoryRoot, `test/web/ui_width/${width}.png`);
+      await compareControlScreenshot(page, file, process.env.LUX_UPDATE_WIDTH_GOLDENS === "1");
+    }
+  });
+});
+
+test("compact seek feedback scales on both sides and clears the statistics overlay", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    await fixture(page, async (state) => {
+      const { ThemeStage } = await import("/web/theme_stage.mjs");
+      const root = state.element.shadowRoot.querySelector("[part=root]");
+      state.seekStage = new ThemeStage({
+        document, root, icon: () => ({
+          view_box: [0, 0, 24, 24],
+          nodes: [{ element: "svg", parent: null }, { element: "circle", parent: 0, attributes: { cx: "12", cy: "12", r: "8" } }],
+        }),
+      });
+    });
+    const feedback = page.locator("lux-player .seek-feedback");
+    for (const [width, tier, size, centre, depth] of [[619, "compact", 62, 0.20, 0.50], [479, "small", 56, 0.20, 0.41],
+      [339, "narrow", 40, 0.20, 0.41], [239, "minimal", 40, 0.17, 0.46]]) {
+      await setPlayerWidth(page, width, tier);
+      const player = await page.locator("lux-player [part=root]").boundingBox();
+      for (const mirrored of [true, false]) {
+        await fixture(page, ({ seekStage }, back) => {
+          seekStage.release("seek");
+          seekStage.targets("seek", { mirrored: back }, "icon");
+        }, mirrored);
+        const box = await feedback.boundingBox();
+        assert.equal(box.width, size);
+        assert.equal(box.height, size);
+        assert.ok(Math.abs(box.x + size / 2 - player.x - width * (mirrored ? centre : 1 - centre)) < 1);
+        assert.ok(Math.abs(box.y + size / 2 - player.y - player.height * depth) < 1);
+      }
+    }
+    await setPlayerWidth(page, 479, "small");
+    await page.getByRole("button", { name: "Statistics" }).click();
+    assert.equal(await feedback.isHidden(), true);
+    const statistics = page.locator("lux-player [part=stats]");
+    await statistics.focus();
+    await setPlayerWidth(page, 239, "minimal");
+    assert.equal(await statistics.isHidden(), true);
+    assert.equal(await feedback.isVisible(), true);
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.activeElement?.dataset.control), "play_pause");
+    await setPlayerWidth(page, 479, "small");
+    assert.equal(await statistics.isVisible(), true);
   });
 });
 
@@ -2558,9 +3022,9 @@ test("the player locale follows the lang attribute and mirrors right-to-left lan
   });
 });
 
-async function compareControlScreenshot(page, file) {
+async function compareControlScreenshot(page, file, updateGolden = process.env.LUX_UPDATE_RTL_GOLDENS === "1") {
   const actual = await page.locator("lux-player").screenshot({ animations: "disabled" });
-  if (process.env.LUX_UPDATE_RTL_GOLDENS === "1") {
+  if (updateGolden) {
     await writeFile(file, actual);
     return;
   }
@@ -3658,6 +4122,146 @@ for (const [name, device, init] of [
   });
 }
 
+const showAdControls = (page, skip, owner = "ui") => fixture(page, ({ ui }, { status, owner }) => {
+  const controls = ui.section("controls");
+  const adControls = ["play_pause", "mute", "volume", "fullscreen"];
+  if (owner === "ui") {
+    adControls.push("skip_ad", "ad_learn_more");
+  }
+  for (const item of controls.items) {
+    const visible = adControls.includes(item.name);
+    const enabled = visible && (item.name !== "skip_ad" || status === "available");
+    Object.assign(item, { visible, enabled, focusable: enabled });
+  }
+  const modes = ui.section("modes");
+  ui.update({
+    controls,
+    modes: { ...modes, ad: { ...modes.ad, owner, provider_owns_skip: owner === "ad", skip: status } },
+    focus: { edges: [
+      { id: "mute", right: "ad_learn_more" },
+      { id: "ad_learn_more", right: "fullscreen" },
+    ] },
+  });
+}, { status: skip, owner });
+
+for (const [input, device] of [["mouse", {}], ["touch", { hasTouch: true }]]) {
+  test(`the compact ad band fits waiting and skippable ads with ${input} input`, async () => {
+    await withPlayer(device, { settings: defaults, state: playing }, async (page) => {
+      await startAdBreak(page);
+      await placeCreative(page);
+      if (input === "touch") {
+        await update(page, { modes: { layout: "mobile" } });
+      }
+      const player = page.locator("lux-player");
+      const band = player.locator("[part=ad-band]");
+      const learnMore = player.getByRole("button", { name: "Learn more" });
+      const skip = player.getByRole("button", { name: "Skip ad" });
+      const volume = player.getByRole("slider", { name: "Volume" });
+      for (const [width, tier] of [[620, undefined], [619, "compact"], [480, "compact"], [479, "small"],
+        [340, "small"], [339, "narrow"], [240, "narrow"], [239, "minimal"], [200, "minimal"], [620, undefined]]) {
+        await showAdControls(page, "waiting");
+        await setPlayerWidth(page, width, tier);
+        const pod = width >= 620 ? "Ad 1 of 2" : width >= 340 ? "Ad 1/2" : "";
+        const countdown = width < 240 ? "Skip in 3" : "Skip in 3 seconds";
+        assert.equal(await band.textContent(), pod + countdown);
+        assert.equal(await skip.isDisabled(), true);
+        assert.equal(await learnMore.isVisible(), width >= 240);
+        if (width >= 240) {
+          assert.equal(await learnMore.locator(".label").textContent(), width >= 620 ? "Learn more" : "");
+        }
+        assert.equal(await volume.isVisible(), width >= (input === "touch" ? 480 : 340));
+        await showAdControls(page, "available");
+        assert.equal(await band.textContent(), pod);
+        await skip.click({ trial: true });
+        await nextFrames(page);
+        const box = await rects(page);
+        assert.ok(box.container.top < box.container.bottom, JSON.stringify({ width, box }));
+        assert.ok(box.container.bottom <= box.band.top + 0.5, JSON.stringify({ width, box }));
+        assert.ok(box.band.bottom <= box.controls.top + 0.5, JSON.stringify({ width, box }));
+        for (const control of await player.locator(".controls button:visible, .controls input:visible").all()) {
+          const hit = await control.boundingBox();
+          assert.ok(hit.width >= 44 && hit.height >= 44 && hit.x >= box.root.left - 0.5
+            && hit.x + hit.width <= box.root.right + 0.5 && hit.y + hit.height <= box.root.bottom + 0.5,
+          JSON.stringify({ width, name: await control.getAttribute("aria-label"), hit, box }));
+        }
+      }
+    });
+  });
+}
+
+test("provider ad controls keep receiving input when the ad band compacts", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    await startAdBreak(page);
+    for (const [width, tier, status] of [[479, "small", "waiting"], [239, "minimal", "available"]]) {
+      await setPlayerWidth(page, width, tier);
+      await showAdControls(page, status, "ad");
+      await placeAdControls(page);
+      await nextFrames(page);
+      const probe = await fixture(page, async ({ element }) => {
+        const { probeAdLayering } = await import("/web/ima_layering_probe.mjs");
+        return probeAdLayering({ container: element.adContainer, steps: 8 });
+      });
+      assert.equal(probe.clear, true, JSON.stringify({ width, obstructions: probe.obstructions }));
+      await pressAdControl(page, {}, "learn-more");
+      if (status === "available") {
+        await pressAdControl(page, {}, "skip");
+      }
+      assert.deepEqual(await page.evaluate(() => globalThis.adClicks),
+        status === "available" ? ["learn-more", "skip"] : ["learn-more"]);
+    }
+  });
+});
+
+test("a minimal ad player keeps Skip ad and essential transport reachable", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    await startAdBreak(page);
+    await placeCreative(page);
+    await showAdControls(page, "available");
+    await setPlayerWidth(page, 240, "narrow");
+    const learnMore = page.locator("lux-player [data-control=ad_learn_more]");
+    await learnMore.waitFor();
+    await learnMore.focus();
+    await setPlayerWidth(page, 239, "minimal");
+    await learnMore.waitFor({ state: "hidden" });
+    assert.equal(await learnMore.isDisabled(), true);
+    const player = page.locator("lux-player");
+    await player.locator("[data-control=volume]").waitFor({ state: "hidden" });
+    await player.locator("[data-control=pip]").waitFor({ state: "hidden" });
+    await player.getByRole("button", { name: "Play" }).and(page.locator(":focus")).waitFor();
+    await player.getByRole("button", { name: "Mute" }).focus();
+    await page.keyboard.press("ArrowRight");
+    await player.getByRole("button", { name: "Full screen" }).and(page.locator(":focus")).waitFor();
+    await player.getByRole("button", { name: "Skip ad" }).waitFor();
+    for (const width of [239, 200]) {
+      await setPlayerWidth(page, width, "minimal");
+      const bounds = await player.boundingBox();
+      for (const name of ["play_pause", "mute", "fullscreen", "skip_ad"]) {
+        const control = player.locator(`[data-control=${name}]`);
+        const hit = await control.boundingBox();
+        assert.ok(hit !== null && hit.x >= bounds.x - 0.5 &&
+          hit.x + hit.width <= bounds.x + bounds.width + 0.5 &&
+          hit.y >= bounds.y - 0.5 && hit.y + hit.height <= bounds.y + bounds.height + 0.5,
+        JSON.stringify({ width, name, bounds, hit }));
+      }
+      await player.getByRole("button", { name: "Skip ad" }).click({ trial: true });
+    }
+    await nextFrames(page);
+    const box = await rects(page);
+    assert.ok(box.container.top < box.container.bottom, JSON.stringify(box));
+    assert.ok(box.container.bottom <= box.band.top + 0.5, JSON.stringify(box));
+    const probe = await fixture(page, async ({ element }) => {
+      const { probeAdLayering } = await import("/web/ima_layering_probe.mjs");
+      return probeAdLayering({ container: element.adContainer, steps: 8 });
+    });
+    assert.equal(probe.clear, true, JSON.stringify(probe.obstructions));
+    await setPlayerWidth(page, 240, "narrow");
+    await learnMore.waitFor();
+    assert.equal(await learnMore.isEnabled(), true);
+    await setPlayerWidth(page, 340, "small");
+    await player.locator("[data-control=volume]").waitFor();
+  });
+});
+
 test("an ad break that starts while the player is already fullscreen fills it", async () => {
   await withPlayer({ viewport: { width: 800, height: 600 } }, { settings: defaults, state: playing }, async (page) => {
     await attachRefitRecorder(page);
@@ -3856,7 +4460,7 @@ test("the mobile layout keeps its controls inside the preferred shape", async ()
       return { exposed: Math.round(element.shadowRoot.querySelector(".controls").getBoundingClientRect().top - host.top), heights,
         spills: document.elementFromPoint(host.left + 5, host.bottom + 5) === element };
     })());
-    assert.deepEqual(short, { exposed: 44, heights: [100, 100], spills: false });
+    assert.deepEqual(short, { exposed: 48, heights: [100, 100], spills: false });
   });
 });
 
@@ -3864,7 +4468,7 @@ test("a short player at the narrowest ratio is never lower than four targets", a
   await withPlayer(still, { settings: defaults, state: playing, sections: { size: latched(32, 9) } }, async (page) => {
     await settled(page, "32 / 9");
     await page.waitForFunction(() => Math.round(globalThis.fixture.element.getBoundingClientRect().height) === 180);
-    await fixture(page, ({ element }) => (element.style.width = '320px', 0));
+    await setPlayerWidth(page, 320, "narrow");
     assert.deepEqual(await hostBox(page), [320, 176]);
   });
 });

@@ -445,6 +445,17 @@ void DesktopUi::ExpireScroll() {
 
 bool DesktopUi::Frame(std::int64_t now_us) {
   ExpireScroll();
+  const PresentationGeometry geometry = Geometry();
+  if (std::isfinite(geometry.density) && geometry.density > 0 &&
+      geometry.target.width > 0) {
+    const umbra::ui::ViewportControls controls = ViewportControlsFor(
+        static_cast<float>(geometry.target.width) / geometry.density);
+    if (driver_.Config().viewport_controls != controls) {
+      umbra::ui::UiConfig config = driver_.Config();
+      config.viewport_controls = controls;
+      driver_.SetConfig(std::move(config));
+    }
+  }
   std::shared_ptr<const umbra::ui::ViewModel> taken = driver_.TakeSnapshot();
   if (taken != nullptr) {
     snapshot_ = std::move(taken);
@@ -453,7 +464,7 @@ bool DesktopUi::Frame(std::int64_t now_us) {
   if (snapshot_ != nullptr) {
     animator_.Update(*snapshot_, now_us);
   }
-  if (snapshot_ == nullptr || !ComposeFrame(Geometry())) {
+  if (snapshot_ == nullptr || !ComposeFrame(geometry)) {
     return false;
   }
   if (accessibility_ != nullptr) {
@@ -516,7 +527,7 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.catalogue = &catalogue_;
   input.now_us = frame_time_us_;
   input.interaction = translator_.GetInteraction();
-  input.touch_input = translator_.UsingTouch();
+  input.touch_input = translator_.TouchKeepsTrackAwake();
   input.animator = &animator_;
   input.chrome_motion = &chrome_motion_;
   input.chrome_alpha = ChromeAlpha();

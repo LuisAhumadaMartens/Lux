@@ -12,6 +12,7 @@
 #include "absl/strings/str_cat.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/icons.h"
+#include "lux/desktop_ui/player_widths.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
 #include "lux/desktop_ui/style.h"
@@ -29,6 +30,7 @@ using umbra::ui::ControlId;
 using umbra::ui::ControlKind;
 using umbra::ui::ControlView;
 using umbra::ui::Slot;
+using umbra::ui::ViewportControls;
 
 constexpr float kVolumeSliderTargets = 3;
 constexpr float kProgressTargets = 3;
@@ -93,8 +95,9 @@ float WidestLine(const std::vector<TextBlock>& blocks) {
   return widest;
 }
 
-bool ShowsLabel(ControlId id) {
-  return id == ControlId::kLive || id == ControlId::kAdLearnMore;
+bool ShowsLabel(ControlId id, float width) {
+  return id == ControlId::kLive ||
+         (id == ControlId::kAdLearnMore && width >= kCompactPlayerWidth);
 }
 
 float LabelledWidth(const LayoutInput& input, const Style& style,
@@ -114,7 +117,7 @@ float ControlWidth(const ControlView& control, const LayoutInput& input,
   if (control.id == ControlId::kLive) {
     return LabelledWidth(input, style, {"control.live", "control.go_live"});
   }
-  if (ShowsLabel(control.id)) {
+  if (ShowsLabel(control.id, input.viewport.width)) {
     return LabelledWidth(input, style, {control.label_key});
   }
   return control.kind == ControlKind::kSlider
@@ -127,7 +130,7 @@ ControlLayout PlaceAny(const ControlView& control, const Rect& hit,
                        const FontMetrics& metrics) {
   const bool rtl = input.view_model->modes.control_bar_rtl;
   ControlLayout placed = PlaceControl(control, hit, style, rtl);
-  if (!ShowsLabel(control.id)) {
+  if (!ShowsLabel(control.id, input.viewport.width)) {
     return placed;
   }
   placed.icon =
@@ -222,21 +225,32 @@ std::optional<ErrorLayout> PlaceError(const LayoutInput& input,
   return error;
 }
 
+bool ShowsAdPosition(const umbra::ui::ModesSection& modes, float width) {
+  return modes.ad_show_pod_position && modes.ad_pod_size > 0 &&
+         width >= kNarrowPlayerWidth;
+}
+
+bool ShowsAdCountdown(const umbra::ui::ModesSection& modes) {
+  return modes.ad_show_countdown &&
+         modes.ad_skip == umbra::ui::AdSkip::kWaiting &&
+         modes.ad_countdown_seconds > 0;
+}
+
 void PlaceAdElements(Layout& layout, const LayoutInput& input,
-                     const Style& style, const FontMetrics& metrics, float pad,
-                     float seek_height) {
+                     const FontMetrics& metrics, const Rect& status,
+                     float font_size) {
   const umbra::ui::ModesSection& modes = input.view_model->modes;
   if (!modes.ad_active) {
     return;
   }
   const float width = input.viewport.width;
-  const float seek_y = layout.band.y + style.small;
   const float baseline =
-      BaselineIn(metrics, style.font_body, seek_y, seek_height);
+      BaselineIn(metrics, font_size, status.y, status.height);
   layout.provider_reserved = Rect{0, 0, width, layout.band.y};
-  if (modes.ad_show_pod_position && modes.ad_pod_size > 0) {
+  if (ShowsAdPosition(modes, width)) {
     const std::string text = input.catalogue->Resolve(
-        "ad.pod_position",
+        width < kCompactPlayerWidth ? "ad.pod_position_compact"
+                                    : "ad.pod_position",
         {umbra::ui::TextArg{
              .name = "index",
              .value = static_cast<std::int64_t>(modes.ad_pod_index)},
@@ -244,24 +258,23 @@ void PlaceAdElements(Layout& layout, const LayoutInput& input,
              .name = "count",
              .value = static_cast<std::int64_t>(modes.ad_pod_size)}});
     TextBlock block =
-        MakeBlock(*input.shaper, *input.catalogue, text, style.font_body);
+        MakeBlock(*input.shaper, *input.catalogue, text, font_size);
     block.origin =
-        Point{layout.band.FromStart(pad, block.shaped.advance * block.font_size,
-                                    modes.control_bar_rtl),
+        Point{status.FromStart(0, block.shaped.advance * block.font_size,
+                               modes.control_bar_rtl),
               baseline};
     layout.ad_position = std::move(block);
   }
-  if (modes.ad_show_countdown && modes.ad_countdown_seconds > 0) {
+  if (ShowsAdCountdown(modes)) {
     const std::string text = input.catalogue->Resolve(
-        "ad.countdown",
+        width < kMinimalPlayerWidth ? "ad.countdown_compact" : "ad.countdown",
         {umbra::ui::TextArg{.name = "seconds",
                             .value = modes.ad_countdown_seconds}});
     TextBlock block =
-        MakeBlock(*input.shaper, *input.catalogue, text, style.font_body);
-    const float text_width = block.shaped.advance * style.font_body;
-    block.origin =
-        Point{layout.band.FromStart(pad, text_width, !modes.control_bar_rtl),
-              baseline};
+        MakeBlock(*input.shaper, *input.catalogue, text, font_size);
+    const float text_width = block.shaped.advance * font_size;
+    block.origin = Point{
+        status.FromStart(0, text_width, !modes.control_bar_rtl), baseline};
     layout.ad_countdown = std::move(block);
   }
 }
@@ -288,6 +301,19 @@ void ReserveDigits(std::string& text) {
       character = '0';
     }
   }
+}
+
+std::string ElapsedOnlyText(bool primary, std::int64_t position_us,
+                            std::int64_t duration, bool with_hours,
+                            bool reserve) {
+  if (!primary) {
+    return {};
+  }
+  std::string text = FormatClock(reserve ? duration : position_us, with_hours);
+  if (reserve) {
+    ReserveDigits(text);
+  }
+  return text;
 }
 
 std::string LiveClockText(const umbra::ui::SeekBarSection& seek_bar,
@@ -323,6 +349,7 @@ struct RowPlan {
   std::optional<Element> flex;
   std::vector<Element> end;
   bool split = false;
+  bool ad_status = false;
 };
 
 struct RegionPlan {
@@ -399,13 +426,28 @@ class Packer {
 
   Layout Run() {
     layout_.viewport = input_->viewport;
+    const float width = ContentWidth();
+    layout_.viewport_controls = ViewportControlsFor(width);
+    if (layout_.viewport_controls == ViewportControls::kMinimal) {
+      PlaceMinimal();
+      PlaceContentElements(layout_, *input_, *style_, layout_.band.height);
+      layout_.menu = PlaceMenu(*input_, layout_);
+      return std::move(layout_);
+    }
+    layout_.elapsed_time_only = width < kSmallPlayerWidth;
+    const auto& progress = view_model_->progress;
+    layout_.resting_seek_visible =
+        progress.visible && progress.idle == umbra::ui::IdleMode::kProgress &&
+        (progress.awake || progress.rest != umbra::ui::ProgressRest::kHidden);
     const std::vector<umbra::ui::LayoutRegionView> regions =
         view_model_->layout.active ? view_model_->layout.regions
                                    : TwoRows(view_model_->controls.controls);
-    has_clock_ = std::ranges::any_of(
-        view_model_->controls.controls, [](const ControlView& control) {
-          return control.visible && control.id == ControlId::kSeekBar;
-        });
+    has_clock_ =
+        width >= kNarrowPlayerWidth &&
+        std::ranges::any_of(
+            view_model_->controls.controls, [](const ControlView& control) {
+              return control.visible && control.id == ControlId::kSeekBar;
+            });
     layout_.combined_time =
         !HasItem(regions, umbra::theme::LayoutItemKind::kTimePrimary) ||
         !HasItem(regions, umbra::theme::LayoutItemKind::kTimeSecondary);
@@ -427,6 +469,44 @@ class Packer {
   }
 
  private:
+  [[nodiscard]] float ContentWidth() const {
+    return view_model_->modes.ad_active
+               ? static_cast<float>(kCompactPlayerWidth)
+               : input_->viewport.width;
+  }
+
+  void PlaceMinimal() {
+    const auto [width, height] = input_->viewport;
+    if (const ControlView* play = Visible(ControlId::kPlayPause)) {
+      const float target =
+          std::max(style_->target, static_cast<float>(kMinimalPlaySize));
+      const Rect hit{(width - target) / 2,
+                     (height * kMinimalPlayCentreRatio) - (target / 2), target,
+                     target};
+      ControlLayout placed = PlaceControl(*play, hit, *style_, rtl_);
+      const float icon_half = static_cast<float>(kMinimalPlayIconSize) / 2.0F;
+      placed.icon = Rect{hit.Centre().x - icon_half, hit.Centre().y - icon_half,
+                         kMinimalPlayIconSize, kMinimalPlayIconSize};
+      placed.region = "centre";
+      layout_.controls.push_back(std::move(placed));
+    }
+    if (const ControlView* fullscreen = Visible(ControlId::kFullscreen)) {
+      const float target = style_->target;
+      const Rect hit{
+          rtl_ ? kMinimalBarInset : width - kMinimalBarInset - target,
+          height - kMinimalBarBottom - target, target, target};
+      ControlLayout placed = PlaceControl(*fullscreen, hit, *style_, rtl_);
+      placed.region = "bottom";
+      layout_.controls.push_back(std::move(placed));
+      layout_.band = Rect{0, hit.y, width, height - hit.y};
+    }
+    if (view_model_->progress.visible ||
+        Visible(ControlId::kSeekBar) != nullptr) {
+      layout_.minimal_track =
+          Rect{0, height - kMinimalTrackHeight, width, kMinimalTrackHeight};
+    }
+  }
+
   static bool HasItem(const std::vector<umbra::ui::LayoutRegionView>& regions,
                       umbra::theme::LayoutItemKind kind) {
     return std::ranges::any_of(regions, [kind](const auto& region) {
@@ -444,6 +524,9 @@ class Packer {
   }
 
   [[nodiscard]] const ControlView* Placed(ControlId id) const {
+    if (!umbra::ui::AllowsViewportControl(layout_.viewport_controls, id)) {
+      return nullptr;
+    }
     if (id == ControlId::kSeekBar && view_model_->progress.visible) {
       return umbra::ui::FindControl(view_model_->controls.controls, id);
     }
@@ -453,7 +536,8 @@ class Packer {
   [[nodiscard]] float ClockWidth(TimeSide side) const {
     const std::string text =
         TimeText(view_model_->seek_bar, view_model_->progress.time_mode, side,
-                 layout_.combined_time, 0, *input_->catalogue, true);
+                 layout_.combined_time, 0, *input_->catalogue, true,
+                 layout_.elapsed_time_only);
     return text.empty()
                ? 0.0F
                : input_->shaper->ShapeClock(text).advance * style_->font_body;
@@ -572,24 +656,65 @@ class Packer {
 
   void ReserveAdStatusRow(RegionPlan& region) const {
     const umbra::ui::ModesSection& modes = view_model_->modes;
-    if (!modes.ad_active ||
-        !(modes.ad_show_countdown || modes.ad_show_pod_position)) {
+    if (!modes.ad_active) {
       return;
     }
     std::erase_if(region.rows, [](const RowPlan& row) {
       return row.start.empty() && row.end.empty() && !row.flex.has_value();
     });
-    region.rows.insert(region.rows.begin(), RowPlan{});
+    if (ShowsAdCountdown(modes) ||
+        ShowsAdPosition(modes, input_->viewport.width)) {
+      RowPlan status;
+      status.ad_status = true;
+      region.rows.insert(region.rows.begin(), std::move(status));
+    }
+  }
+
+  [[nodiscard]] bool UsesSmallAdBand() const {
+    return view_model_->modes.ad_active &&
+           input_->viewport.width < kSmallPlayerWidth;
+  }
+
+  [[nodiscard]] float AdStatusFontSize() const {
+    return UsesSmallAdBand() ? kSmallAdFontSize : style_->font_body;
+  }
+
+  [[nodiscard]] float RowHeight(const RowPlan& row) const {
+    return row.ad_status && UsesSmallAdBand()
+               ? LineHeight(metrics_, AdStatusFontSize())
+               : style_->target;
+  }
+
+  [[nodiscard]] float RowInset() const {
+    if (view_model_->modes.ad_active &&
+        input_->viewport.width < kMinimalPlayerWidth) {
+      return std::min(style_->medium, static_cast<float>(kMinimalBarInset));
+    }
+    return UsesSmallAdBand()
+               ? std::min(style_->medium, static_cast<float>(kSmallAdInset))
+               : style_->medium;
+  }
+
+  [[nodiscard]] float BandPadding() const {
+    if (view_model_->modes.ad_active &&
+        input_->viewport.width < kMinimalPlayerWidth) {
+      return std::min(style_->small, static_cast<float>(kMinimalAdPadding));
+    }
+    return UsesSmallAdBand()
+               ? std::min(style_->small, static_cast<float>(kSmallAdPadding))
+               : style_->small;
   }
 
   [[nodiscard]] float RowsHeight(const RegionPlan& region) const {
-    return style_->target * static_cast<float>(region.rows.size());
+    float height = 0;
+    for (const RowPlan& row : region.rows) {
+      height += RowHeight(row);
+    }
+    return height;
   }
 
-  [[nodiscard]] float PaddedHeight(const RegionPlan& region) const {
-    return region.rows.empty()
-               ? 0.0F
-               : style_->small + RowsHeight(region) + style_->small;
+  [[nodiscard]] float PaddedHeight(const RegionPlan& region, float pad) const {
+    return region.rows.empty() ? 0.0F : pad + RowsHeight(region) + pad;
   }
 
   void AddSurface(const RegionPlan& region, const Rect& area,
@@ -604,8 +729,10 @@ class Packer {
                  std::string_view name) {
     region_ = name;
     for (const RowPlan& row : region.rows) {
-      PlaceRow(row, top, centred, flush);
-      top += style_->target;
+      if (!row.ad_status) {
+        PlaceRow(row, top, centred, flush);
+      }
+      top += RowHeight(row);
     }
   }
 
@@ -651,13 +778,20 @@ class Packer {
     const float width = input_->viewport.width;
     const float height = input_->viewport.height;
     const float edge_height = RowsHeight(edge);
-    const float bottom_height = PaddedHeight(bottom);
+    const float padding = BandPadding();
+    const float bottom_height = PaddedHeight(bottom, padding);
     const float bottom_y =
-        std::max(height - edge_height - bottom_height, -style_->small);
+        std::max(height - edge_height - bottom_height, -padding);
     layout_.band = Rect{0, bottom_y, width, bottom_height + edge_height};
-    PlaceAdElements(layout_, *input_, *style_, metrics_, style_->medium,
-                    style_->target);
-    const Rect top_area{0, 0, width, PaddedHeight(top)};
+    const float inset = RowInset();
+    const float status_y = bottom_y + (bottom.rows.empty() ? 0 : padding);
+    RowPlan status;
+    status.ad_status = true;
+    PlaceAdElements(
+        layout_, *input_, metrics_,
+        Rect{inset, status_y, width - (2 * inset), RowHeight(status)},
+        AdStatusFontSize());
+    const Rect top_area{0, 0, width, PaddedHeight(top, style_->small)};
     const float centre_height = RowsHeight(centre);
     const Rect centre_area{0, (height - centre_height) / 2, width,
                            centre_height};
@@ -677,7 +811,7 @@ class Packer {
     }
     PlaceRows(top, style_->small, false, false, "top");
     PlaceRows(centre, centre_area.y, true, false, "centre");
-    PlaceRows(bottom, bottom_y + style_->small, false, false, "bottom");
+    PlaceRows(bottom, bottom_y + padding, false, false, "bottom");
     PlaceRows(edge, height - edge_height, false, true, "edge");
   }
 
@@ -741,7 +875,10 @@ class Packer {
 
   void WrapRow(RowPlan row, float budget, std::vector<RowPlan>& lines) const {
     const bool alone = row.start.empty() && row.end.empty();
-    if (alone || Shrink(row, budget)) {
+    const bool separate_live_seek =
+        view_model_->seek_bar.live && ContentWidth() < kCompactPlayerWidth;
+    if (alone || (!(separate_live_seek && row.flex.has_value()) &&
+                  Shrink(row, budget))) {
       lines.push_back(std::move(row));
       return;
     }
@@ -769,7 +906,7 @@ class Packer {
   }
 
   void Wrap(RegionPlan& region) const {
-    const float budget = input_->viewport.width - (2 * style_->medium);
+    const float budget = input_->viewport.width - (2 * RowInset());
     std::vector<RowPlan> lines;
     for (RowPlan& row : region.rows) {
       WrapRow(std::move(row), budget, lines);
@@ -817,7 +954,7 @@ class Packer {
     const Rect row{0, y, input_->viewport.width, style_->target};
     const bool seek_only =
         plan.flex.has_value() && plan.start.empty() && plan.end.empty();
-    const float pad = flush && seek_only ? 0.0F : style_->medium;
+    const float pad = flush && seek_only ? 0.0F : RowInset();
     const float gap = style_->tight;
     const float right = row.width - pad;
     const std::vector<Element>& start = plan.start;
@@ -865,12 +1002,19 @@ const ControlLayout* Layout::Find(ControlId id) const {
 }
 
 std::optional<ControlId> Layout::HitTest(Point point) const {
+  if (MenuCoversChrome()) {
+    return std::nullopt;
+  }
   for (const ControlLayout& control : controls) {
     if (control.hit.Contains(point)) {
       return control.id;
     }
   }
   return std::nullopt;
+}
+
+bool Layout::MenuCoversChrome() const {
+  return menu.has_value() && viewport_controls != ViewportControls::kWide;
 }
 
 bool Layout::IntersectsProviderReserved(const Rect& view) const {
@@ -914,7 +1058,7 @@ bool Layout::InBand(Point point) const {
 std::string TimeText(const umbra::ui::SeekBarSection& seek_bar,
                      umbra::ui::TimeMode mode, TimeSide side, bool combined,
                      std::int64_t position_us, const StringCatalogue& catalogue,
-                     bool reserve) {
+                     bool reserve, bool elapsed_only) {
   const bool primary = side == TimeSide::kPrimary;
   if (seek_bar.live) {
     return primary ? LiveClockText(seek_bar, position_us, catalogue, reserve)
@@ -924,6 +1068,9 @@ std::string TimeText(const umbra::ui::SeekBarSection& seek_bar,
       seek_bar.duration_known && seek_bar.duration_us >= kMicrosecondsPerHour;
   const std::int64_t duration =
       seek_bar.duration_known ? seek_bar.duration_us : 0;
+  if (elapsed_only) {
+    return ElapsedOnlyText(primary, position_us, duration, with_hours, reserve);
+  }
   const std::string elapsed = FormatClock(position_us, with_hours);
   const std::string total = FormatClock(duration, with_hours);
   const std::string remaining = absl::StrCat(
@@ -959,5 +1106,16 @@ std::string TimeText(const umbra::ui::SeekBarSection& seek_bar,
 }
 
 Layout ComputeLayout(const LayoutInput& input) { return Packer(input).Run(); }
+
+ViewportControls ViewportControlsFor(float width) {
+  if (width < kMinimalPlayerWidth) {
+    return ViewportControls::kMinimal;
+  }
+  if (width < kNarrowPlayerWidth) {
+    return ViewportControls::kNarrow;
+  }
+  return width < kCompactPlayerWidth ? ViewportControls::kCompact
+                                     : ViewportControls::kWide;
+}
 
 }
