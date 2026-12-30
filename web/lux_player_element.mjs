@@ -5269,8 +5269,10 @@ export class LuxPlayerElement extends HTMLElement {
       }));
     }
     const items = [...list.children];
-    const highlighted = items.find((item) => activeControl != null && item.getAttribute("data-menu-control") === activeControl)
-      ?? items[level.highlighted];
+    const kept = this.#menuHighlight === level.highlighted
+      ? items.find((item) => activeControl != null && item.getAttribute("data-menu-control") === activeControl)
+      : undefined;
+    const highlighted = kept ?? items[level.highlighted];
     items.forEach((item) => {
       item.toggleAttribute("data-highlighted", item === highlighted);
       item.setAttribute("tabindex", item === highlighted ? "0" : "-1");
