@@ -292,6 +292,7 @@ public enum class LuxUiAdFlag(public val value: UInt) {
   Skippable(1u),
   ProviderRendersUi(2u),
   ProviderOwnsSkip(4u),
+  ClickThrough(8u),
 }
 
 public enum class LuxThemeRegistrationFlag(public val value: UInt) {
