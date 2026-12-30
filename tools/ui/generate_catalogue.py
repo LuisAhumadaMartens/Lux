@@ -452,7 +452,7 @@ def source_keys(root):
         "web/lux_player_element.mjs",
         "antumbra/android/compose/src/main/kotlin/cat/lux/compose/LuxPlayerChrome.kt",
     )
-    error_pattern = re.compile(r'(?:this\.#text|strings\.text)\("(error\.[a-z0-9_.]+)"')
+    error_pattern = re.compile(r'(?:this\.#text|strings\.text)\("((?:error|statistics)\.[a-z0-9_.]+)"')
     for relative in error_renderers:
         path = root / relative
         if path.is_file():

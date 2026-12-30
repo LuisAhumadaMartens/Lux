@@ -689,6 +689,81 @@
         "ru": "Обычная"
       }
     },
+    "statistics.close": {
+      "arguments": {},
+      "description": "Accessible label for the button that closes the statistics panel.",
+      "locales": {
+        "ar-XB": "[Close statistics]",
+        "ca": "Tanca les estadístiques",
+        "en": "Close statistics",
+        "en-XA": "[Çlósé státístíçs ~~~]",
+        "es": "Cerrar estadísticas",
+        "ru": "Закрыть статистику"
+      }
+    },
+    "statistics.code": {
+      "arguments": {},
+      "description": "Accessible name of the screen where the code that opens statistics is entered.",
+      "locales": {
+        "ar-XB": "[Statistics code]",
+        "ca": "Codi d’estadístiques",
+        "en": "Statistics code",
+        "en-XA": "[Státístíçs çódé ~~~]",
+        "es": "Código de estadísticas",
+        "ru": "Код статистики"
+      }
+    },
+    "statistics.copied": {
+      "arguments": {},
+      "description": "Accessible label of the statistics copy button after the text was copied.",
+      "locales": {
+        "ar-XB": "[Copied]",
+        "ca": "Copiat",
+        "en": "Copied",
+        "en-XA": "[Çópíéd ~~~]",
+        "es": "Copiado",
+        "ru": "Скопировано"
+      }
+    },
+    "statistics.copy": {
+      "arguments": {},
+      "description": "Accessible label for the button that copies every statistic as text.",
+      "locales": {
+        "ar-XB": "[Copy all]",
+        "ca": "Copia-ho tot",
+        "en": "Copy all",
+        "en-XA": "[Çópý áll ~~~]",
+        "es": "Copiar todo",
+        "ru": "Скопировать всё"
+      }
+    },
+    "statistics.progress": {
+      "arguments": {
+        "entered": "number",
+        "total": "number"
+      },
+      "description": "Progress through the code that opens statistics.",
+      "locales": {
+        "ar-XB": "[{entered} of {total}]",
+        "ca": "{entered} de {total}",
+        "en": "{entered} of {total}",
+        "en-XA": "[{entered} óf {total} ~~~]",
+        "es": "{entered} de {total}",
+        "ru": "{entered} из {total}"
+      }
+    },
+    "statistics.swipe": {
+      "arguments": {},
+      "description": "Word under the code squares that tells a touch viewer to swipe.",
+      "locales": {
+        "ar-XB": "[Swipe]",
+        "ca": "Llisca",
+        "en": "Swipe",
+        "en-XA": "[Swípé ~~~]",
+        "es": "Desliza",
+        "ru": "Смахните"
+      }
+    },
     "time.behind_live": {
       "arguments": {
         "clock": "string"

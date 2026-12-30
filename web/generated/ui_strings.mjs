@@ -439,6 +439,54 @@ export const uiStrings = {
     "es": "Normal",
     "ru": "Обычная"
   },
+  "statistics.close": {
+    "ar-XB": "[Close statistics]",
+    "ca": "Tanca les estadístiques",
+    "en": "Close statistics",
+    "en-XA": "[Çlósé státístíçs ~~~]",
+    "es": "Cerrar estadísticas",
+    "ru": "Закрыть статистику"
+  },
+  "statistics.code": {
+    "ar-XB": "[Statistics code]",
+    "ca": "Codi d’estadístiques",
+    "en": "Statistics code",
+    "en-XA": "[Státístíçs çódé ~~~]",
+    "es": "Código de estadísticas",
+    "ru": "Код статистики"
+  },
+  "statistics.copied": {
+    "ar-XB": "[Copied]",
+    "ca": "Copiat",
+    "en": "Copied",
+    "en-XA": "[Çópíéd ~~~]",
+    "es": "Copiado",
+    "ru": "Скопировано"
+  },
+  "statistics.copy": {
+    "ar-XB": "[Copy all]",
+    "ca": "Copia-ho tot",
+    "en": "Copy all",
+    "en-XA": "[Çópý áll ~~~]",
+    "es": "Copiar todo",
+    "ru": "Скопировать всё"
+  },
+  "statistics.progress": {
+    "ar-XB": "[{entered} of {total}]",
+    "ca": "{entered} de {total}",
+    "en": "{entered} of {total}",
+    "en-XA": "[{entered} óf {total} ~~~]",
+    "es": "{entered} de {total}",
+    "ru": "{entered} из {total}"
+  },
+  "statistics.swipe": {
+    "ar-XB": "[Swipe]",
+    "ca": "Llisca",
+    "en": "Swipe",
+    "en-XA": "[Swípé ~~~]",
+    "es": "Desliza",
+    "ru": "Смахните"
+  },
   "time.behind_live": {
     "ar-XB": "[-{clock}]",
     "ca": "-{clock}",

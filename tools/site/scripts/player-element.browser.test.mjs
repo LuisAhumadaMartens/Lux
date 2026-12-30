@@ -601,21 +601,6 @@ test("player events are re-dispatched and a control click sends its intent", asy
   });
 });
 
-test("the statistics button does not share the settings drawing", async () => {
-  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
-    const mask = (part) => page.locator(`lux-player [part~=${part}] .icon`)
-      .evaluate((node) => getComputedStyle(node).maskImage);
-    const statistics = await mask("stats-button");
-    assert.match(statistics, /stats\.svg/);
-    assert.notEqual(statistics, await mask("settings-button"));
-    const drawing = await page.evaluate(async () => {
-      const { iconUrl } = await import("/web/lux_player_element.mjs");
-      return (await fetch(iconUrl("stats"))).ok;
-    });
-    assert.ok(drawing);
-  });
-});
-
 for (const [language, mirror] of [["en", false], ["ar", true]]) {
   test(`the ${language} volume slider shows its track filled to the set level`, async () => {
     const attributes = `controls lang="${language}"`;
@@ -2147,7 +2132,7 @@ test("every control has an accessible name and the player is a labelled group", 
       return [...root.querySelectorAll("button, input")].filter((node) => !node.hidden && node.getClientRects().length > 0)
         .map((node) => node.getAttribute("aria-label"));
     });
-    assert.ok(names.length >= 8);
+    assert.ok(names.length >= 7);
     assert.ok(names.every((name) => typeof name === "string" && name.length > 0), JSON.stringify(names));
     const snapshot = await page.locator("lux-player").ariaSnapshot();
     assert.match(snapshot, /group "Media player"/);
@@ -2241,22 +2226,6 @@ test("the minimal width cancels wheel scrubbing and leaves the progress strip pa
     await clearCalls(page);
     assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1 }, { momentum: true }]), [false, false]);
     assert.deepEqual(await scrubbed(page), []);
-  });
-});
-
-test("compact TV arrows skip hidden picture-in-picture from the statistics button", async () => {
-  await withPlayer({}, { settings: { ...defaults, "ui.spatial_navigation": "on" }, state: playing }, async (page) => {
-    await page.evaluate(async () => {
-      const { controlsSection } = await import("/fake-ui.mjs");
-      const section = controlsSection();
-      Object.assign(section.items.find((item) => item.name === "settings"), { visible: false });
-      Object.assign(section.items.find((item) => item.name === "pip"), { visible: true, enabled: true, focusable: true });
-      globalThis.fixture.ui.update({ controls: section });
-    });
-    await setPlayerWidth(page, 619, "compact");
-    await page.locator("lux-player .custom button").focus();
-    await page.keyboard.press("ArrowRight");
-    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.activeElement?.getAttribute("data-control")), "fullscreen");
   });
 });
 
@@ -2368,7 +2337,7 @@ test("compact seek feedback scales on both sides and clears the statistics overl
       }
     }
     await setPlayerWidth(page, 479, "small");
-    await page.getByRole("button", { name: "Statistics" }).click();
+    await fixture(page, ({ element }) => { element.statsVisible = true; });
     assert.equal(await feedback.isHidden(), true);
     const statistics = page.locator("lux-player [part=stats]");
     await statistics.focus();
@@ -2737,8 +2706,8 @@ test("caption mirroring effects drive one native track on the video and only whi
 test("the statistics overlay lists engine statistics and integrator extras", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     assert.equal(await page.locator("lux-player [part=stats]").isVisible(), false);
-    await page.getByRole("button", { name: "Statistics" }).click();
-    assert.equal(await page.getByRole("button", { name: "Statistics" }).getAttribute("aria-pressed"), "true");
+    assert.equal(await page.locator("lux-player [part~=stats-button]").count(), 0);
+    await fixture(page, ({ element }) => { element.statsVisible = true; });
     await fixture(page, ({ element }) => { element.statsExtras = { "Output path": "mse", "WASM variant": "single" }; });
     const stats = await page.locator("lux-player [part=stats]").innerText();
     assert.match(stats, /Dropped frames\s+3/);
@@ -2748,8 +2717,9 @@ test("the statistics overlay lists engine statistics and integrator extras", asy
     assert.match(stats, /Capped at\s+720p \(display\)/);
     assert.match(stats, /Output path\s+mse/);
     assert.match(stats, /WASM variant\s+single/);
-    await page.getByRole("button", { name: "Statistics" }).click();
+    await page.locator("lux-player [part~=stats-close-button]").click();
     assert.equal(await page.locator("lux-player [part=stats]").isVisible(), false);
+    assert.equal(await fixture(page, ({ element }) => element.statsVisible), false);
   });
 });
 
@@ -2765,7 +2735,7 @@ test("the statistics overlay shows the decoding probes the player reports", asyn
     const video = { type: "video", contentType: "video/mp4; codecs=\"avc1.640028\"", supported: true, smooth: true, powerEfficient: false };
     const aac = { type: "audio", contentType: "audio/mp4; codecs=\"mp4a.40.2\"", supported: true, smooth: true, powerEfficient: true };
     const eac3 = { type: "audio", contentType: "audio/mp4; codecs=\"ec-3\"", supported: false, smooth: false, powerEfficient: false };
-    await page.getByRole("button", { name: "Statistics" }).click();
+    await fixture(page, ({ element }) => { element.statsVisible = true; });
     assert.deepEqual(await rows(), []);
     await show([video, aac]);
     assert.deepEqual(await rows(), [
@@ -4880,4 +4850,256 @@ test("on the tv layout an unfocused page hands focus to the ad and ArrowUp asks 
     assert.deepEqual(await rawIntents(page), []);
     assert.deepEqual(await keys(page), []);
   });
+});
+
+const squares = (page) => fixture(page, ({ element }) => [...element.shadowRoot.querySelectorAll(".statistics-square")]
+  .map((square) => square.classList.contains("on") ? "on" : "hint"));
+const codeView = (page) => page.locator("lux-player [part=statistics-code]");
+const panel = (page) => page.locator("lux-player [part=stats]");
+const code = ["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"];
+const actions = async (page) => (await intents(page)).filter(([kind]) => kind !== "FOCUS_CONTROL");
+const settingsCentre = async (page) => {
+  const box = await page.locator("lux-player [data-control=settings]").boundingBox();
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+};
+
+async function holdSettings(page) {
+  const centre = await settingsCentre(page);
+  await page.mouse.move(centre.x, centre.y);
+  await page.mouse.down();
+  await page.clock.runFor(5000);
+  await codeView(page).waitFor();
+  await page.mouse.up();
+}
+
+async function withStatistics(config, body, options = {}) {
+  await withPlayer(options, { settings: defaults, state: playing, ...config }, async (page) => {
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now() + 10_000);
+    await clearCalls(page);
+    await body(page);
+  });
+}
+
+test("holding the settings button for five seconds asks for the code and the arrows open statistics", async () => {
+  await withStatistics({}, async (page) => {
+    const centre = await settingsCentre(page);
+    await page.mouse.move(centre.x, centre.y);
+    await page.mouse.down();
+    const root = page.locator("lux-player [part=root]");
+    await page.clock.runFor(599);
+    assert.equal(await root.getAttribute("data-statistics-hold"), null);
+    await page.clock.runFor(1);
+    assert.equal(await root.getAttribute("data-statistics-hold"), "");
+    await page.clock.runFor(4400);
+    await codeView(page).waitFor();
+    await page.mouse.up();
+    assert.equal(await root.getAttribute("data-statistics-hold"), null);
+    assert.deepEqual(await actions(page), []);
+    assert.equal(await codeView(page).getAttribute("aria-label"), "Statistics code");
+    assert.equal(await page.locator("lux-player .statistics-swipe").isHidden(), true);
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowRight");
+    assert.deepEqual(await squares(page), ["on", "on", "hint", "hint", "hint"]);
+    for (const key of code.slice(2)) {
+      await page.keyboard.press(key);
+    }
+    assert.equal(await codeView(page).getAttribute("data-result"), "ok");
+    await page.clock.runFor(560);
+    await panel(page).waitFor();
+    assert.equal(await codeView(page).isHidden(), true);
+    assert.equal(await fixture(page, ({ element }) => element.statsVisible), true);
+    assert.deepEqual(await keys(page), []);
+    await page.keyboard.press("Escape");
+    assert.equal(await panel(page).isHidden(), true);
+  });
+});
+
+test("an early release or a drifting mouse leaves the settings button alone", async () => {
+  await withStatistics({}, async (page) => {
+    const centre = await settingsCentre(page);
+    await page.mouse.move(centre.x, centre.y);
+    await page.mouse.down();
+    await page.clock.runFor(4999);
+    await page.mouse.up();
+    await page.clock.runFor(10);
+    assert.equal(await codeView(page).isHidden(), true);
+    assert.equal((await actions(page)).length, 1);
+    await clearCalls(page);
+    await page.mouse.down();
+    await page.mouse.move(centre.x - 30, centre.y);
+    await page.clock.runFor(6000);
+    assert.equal(await codeView(page).isHidden(), true);
+    await page.mouse.up();
+  });
+});
+
+test("a wrong direction shakes the code and clears it, and a tap or Escape leaves", async () => {
+  await withStatistics({}, async (page) => {
+    await holdSettings(page);
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
+    assert.equal(await codeView(page).getAttribute("data-result"), "bad");
+    await page.clock.runFor(420);
+    assert.equal(await codeView(page).getAttribute("data-result"), "");
+    assert.deepEqual(await squares(page), ["hint", "hint", "hint", "hint", "hint"]);
+    await page.keyboard.press("Escape");
+    assert.equal(await codeView(page).isHidden(), true);
+    await holdSettings(page);
+    await codeView(page).click({ position: { x: 5, y: 5 } });
+    assert.equal(await codeView(page).isHidden(), true);
+    assert.equal(await panel(page).isHidden(), true);
+    assert.deepEqual(await actions(page), []);
+  });
+});
+
+test("Alt with the arrows enters the code and a held Enter opens it", async () => {
+  await withStatistics({}, async (page) => {
+    await page.locator("lux-player [part=root]").focus();
+    for (const key of code) {
+      await page.keyboard.press(`Alt+${key}`);
+    }
+    await page.clock.runFor(560);
+    await panel(page).waitFor();
+    await page.keyboard.press("Alt+ArrowUp");
+    assert.equal(await panel(page).isHidden(), true);
+    await clearCalls(page);
+    const settings = page.locator("lux-player [data-control=settings]");
+    await settings.focus();
+    await page.keyboard.down("Enter");
+    await page.clock.runFor(5000);
+    await codeView(page).waitFor();
+    await page.keyboard.up("Enter");
+    assert.deepEqual(await actions(page), []);
+    await page.keyboard.press("Escape");
+    await settings.focus();
+    await page.keyboard.press("Enter");
+    assert.equal((await actions(page)).length, 1);
+    await clearCalls(page);
+    await settings.focus();
+    await page.keyboard.press(" ");
+    assert.equal((await actions(page)).length, 1);
+  });
+});
+
+test("a finger holds the settings button and swipes the code", async () => {
+  await withStatistics({}, async (page) => {
+    const centre = await settingsCentre(page);
+    const settings = page.locator("lux-player [data-control=settings]");
+    const finger = { pointerType: "touch", isPrimary: true, pointerId: 7, button: 0 };
+    await settings.dispatchEvent("pointerdown", { ...finger, clientX: centre.x, clientY: centre.y });
+    await settings.dispatchEvent("pointermove", { ...finger, clientX: centre.x - 40, clientY: centre.y });
+    await page.clock.runFor(5000);
+    await codeView(page).waitFor();
+    await settings.dispatchEvent("pointerup", { ...finger, clientX: centre.x - 40, clientY: centre.y });
+    assert.equal(await page.locator("lux-player .statistics-swipe").innerText(), "Swipe");
+    for (const [x, y] of [[0, -60], [60, 0], [0, 60], [-60, 0], [0, -60]]) {
+      await codeView(page).dispatchEvent("pointerdown", { ...finger, clientX: 200, clientY: 200 });
+      await codeView(page).dispatchEvent("pointerup", { ...finger, clientX: 200 + x, clientY: 200 + y });
+    }
+    await page.clock.runFor(560);
+    await panel(page).waitFor();
+  }, { hasTouch: true });
+});
+
+test("scrolling over the squares enters arrows and never seeks", async () => {
+  await withStatistics({}, async (page) => {
+    await holdSettings(page);
+    await clearCalls(page);
+    const cancelled = await fixture(page, ({ element }) => [[0, 60], [-130, 0]].map(([deltaX, deltaY]) => {
+      const event = new WheelEvent("wheel", { deltaX, deltaY, bubbles: true, composed: true, cancelable: true });
+      element.shadowRoot.querySelector("[part=statistics-code]").dispatchEvent(event);
+      return event.defaultPrevented;
+    }));
+    assert.deepEqual(cancelled, [true, true]);
+    assert.deepEqual(await squares(page), ["on", "on", "hint", "hint", "hint"]);
+    assert.deepEqual(await actions(page), []);
+  });
+});
+
+test("a long press that arrives as a right click asks for the arrows by swipe", async () => {
+  await withStatistics({}, async (page) => {
+    await page.mouse.move(20, 20);
+    await page.clock.runFor(1000);
+    const centre = await settingsCentre(page);
+    const prevented = await fixture(page, ({ element }, { x, y }) => {
+      const event = new MouseEvent("contextmenu", {
+        button: 2, clientX: x, clientY: y, bubbles: true, composed: true, cancelable: true,
+      });
+      element.shadowRoot.querySelector("[data-control=settings]").dispatchEvent(event);
+      return event.defaultPrevented;
+    }, centre);
+    assert.equal(prevented, true);
+    await codeView(page).waitFor();
+    assert.equal(await page.locator("lux-player .statistics-swipe").innerText(), "Swipe");
+  });
+});
+
+test("the statistics setting removes every way in", async () => {
+  await withStatistics({ settings: { ...defaults, "ui.statistics.enabled": false, "qoe.enabled": true } }, async (page) => {
+    const centre = await settingsCentre(page);
+    await page.mouse.move(centre.x, centre.y);
+    await page.mouse.down();
+    await page.clock.runFor(6000);
+    await page.mouse.up();
+    assert.equal(await codeView(page).isHidden(), true);
+    assert.equal(await page.locator("lux-player [part=root]").getAttribute("data-statistics"), null);
+    assert.notEqual(await page.locator("lux-player [data-control=settings]")
+      .evaluate((node) => getComputedStyle(node).touchAction), "none");
+    await page.keyboard.press("Alt+ArrowUp");
+    assert.equal(await codeView(page).isHidden(), true);
+    await fixture(page, ({ element }) => { element.statsVisible = true; });
+    assert.equal(await panel(page).isHidden(), true);
+  });
+});
+
+test("statistics stay available with quality of experience collection off", async () => {
+  await withStatistics({ settings: { ...defaults, "qoe.enabled": false } }, async (page) => {
+    await fixture(page, ({ element }) => { element.statsVisible = true; });
+    await panel(page).waitFor();
+  });
+});
+
+test("the panel closes, copies every row and is never offered under 240 wide", async () => {
+  await withStatistics({}, async (page) => {
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: async (text) => { globalThis.copied = text; } },
+      });
+    });
+    await fixture(page, ({ element }) => { element.statsVisible = true; });
+    const copy = page.locator("lux-player [part~=stats-copy-button]");
+    await copy.click();
+    await page.waitForFunction(() => globalThis.copied !== undefined);
+    assert.match(await page.evaluate(() => globalThis.copied), /^Position: .+\nDropped frames: 3$/m);
+    assert.equal(await copy.getAttribute("aria-label"), "Copied");
+    await setPlayerWidth(page, 239, "minimal");
+    assert.equal(await panel(page).isHidden(), true);
+    await page.locator("lux-player [part=root]").focus();
+    await page.keyboard.press("Alt+ArrowUp");
+    assert.equal(await codeView(page).isHidden(), true);
+  });
+});
+
+test("the code squares stay inside a narrow and a portrait player", async () => {
+  for (const [width, ratio] of [[240, "16 / 9"], [360, "9 / 16"]]) {
+    await withStatistics({}, async (page) => {
+      await fixture(page, ({ element }, [wide, aspect]) => {
+        element.style.width = `${wide}px`;
+        element.style.aspectRatio = aspect;
+        element.style.height = aspect === "9 / 16" ? `${wide * 16 / 9}px` : "";
+      }, [width, ratio]);
+      await page.locator("lux-player [part=root]").focus();
+      await page.keyboard.press("Alt+ArrowUp");
+      await codeView(page).waitFor();
+      const player = await page.locator("lux-player [part=root]").boundingBox();
+      for (const square of await page.locator("lux-player .statistics-square").all()) {
+        const box = await square.boundingBox();
+        assert.ok(box.width > 20 && box.x >= player.x && box.y >= player.y
+          && box.x + box.width <= player.x + player.width + 1 && box.y + box.height <= player.y + player.height + 1,
+          `${width}: ${JSON.stringify({ box, player })}`);
+      }
+    });
+  }
 });

@@ -55,6 +55,12 @@
   <string name="menu_quality_auto" formatted="false">Auto</string>
   <string name="menu_speed" formatted="false">Velocitat</string>
   <string name="menu_speed_normal" formatted="false">Normal</string>
+  <string name="statistics_close" formatted="false">Tanca les estadístiques</string>
+  <string name="statistics_code" formatted="false">Codi d’estadístiques</string>
+  <string name="statistics_copied" formatted="false">Copiat</string>
+  <string name="statistics_copy" formatted="false">Copia-ho tot</string>
+  <string name="statistics_progress" formatted="false">{entered} de {total}</string>
+  <string name="statistics_swipe" formatted="false">Llisca</string>
   <string name="time_behind_live" formatted="false">-{clock}</string>
   <string name="value_live" formatted="false">En directe, {behind_s, plural, one {# segon} other {# segons}} de retard</string>
   <string name="value_muted" formatted="false">Silenciat</string>

@@ -132,6 +132,12 @@ if(DEFINED LUX_REFERENCE_DOXYFILE)
       "  Reference inputs:\n    ${_reference_list}")
   endif()
 endif()
+if(DEFINED LUX_PYTHON)
+  execute_process(
+    COMMAND "${LUX_PYTHON}" "${LUX_SOURCE_DIR}/tools/android/kotlin_coverage.py"
+      --installed-headers "${_prefix}/${LUX_INCLUDEDIR}"
+    COMMAND_ERROR_IS_FATAL ANY)
+endif()
 execute_process(COMMAND ${_configure} COMMAND_ERROR_IS_FATAL ANY)
 execute_process(COMMAND ${_build} COMMAND_ERROR_IS_FATAL ANY)
 execute_process(

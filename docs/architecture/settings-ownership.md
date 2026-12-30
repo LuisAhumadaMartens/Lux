@@ -13,6 +13,7 @@ rows can still be writable settings in the current implementation. See the
 | Input | `ui.controls.seek_step_ms`, `ui.tv.seek_step_ms`, `ui.controls.volume_step`, `ui.seek_on_horizontal_scroll`, `ui.double_tap_seek.enabled`, `ui.double_tap_seek.devices`, `ui.keyboard_shortcuts.enabled`, `ui.spatial_navigation` | Available playback inputs and their effects |
 | Full screen | `ui.fullscreen.mode`, `ui.fullscreen.lock_orientation`, `ui.fullscreen.swipe_gesture` | Presentation mode, device orientation and whether the gesture is available |
 | System integration | `ui.pip.enabled`, `ui.pip.auto_enter`, `ui.pip.mirror_captions`, `ui.now_playing.enabled` | Integration with system surfaces and controls |
+| Diagnostics | `ui.statistics.enabled` | Whether viewers can open playback statistics |
 | Accessibility and direction | `ui.motion.reduce`, `ui.controls.rtl_layout` | Motion preference plus layout direction and input mapping in right-to-left locales. A separate decision covers future ownership of the direction setting |
 | Theme selection | `ui.theme.id`, `ui.theme.options` | Which theme to use and what choices the app requests from that theme |
 | Theme trust | `ui.theme.signature`, `ui.theme.publishers`, `ui.theme.trust.update_url`, `ui.theme.trust.max_age_days` | Load policy |
