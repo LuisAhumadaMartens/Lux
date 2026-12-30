@@ -63,12 +63,19 @@ class IconGoldenTest(unittest.TestCase):
         android = json.loads((ROOT / generate.ANDROID.parent / 'icon_tokens.json').read_text())
         apple = json.loads((ROOT / generate.APPLE.parent / 'icon_tokens.json').read_text())
         web_only = generate.load_web_only(ROOT)
-        self.assertEqual(len(web), sum(1 + len(icon.get('aliases', [])) for icon in icons) + len(web_only))
+        theme_glyphs = [icon for icon in generate.load_catalogue(ROOT) if 'svg' in icon]
+        self.assertEqual(len(web), sum(1 + len(icon.get('aliases', [])) for icon in icons)
+                         + len(web_only) + len(theme_glyphs))
         for icon in web_only:
             svg = ET.parse(ROOT / generate.WEB / (icon['name'] + '.svg')).getroot()
             self.assertEqual(svg[0].attrib['d'], icon['path'])
             self.assertEqual(web['icon.' + icon['name']], icon['name'] + '.svg')
-        self.assertNotIn('stats', [icon['name'] for icon in icons])
+        for icon in theme_glyphs:
+            name = icon['name']
+            svg = ET.parse(ROOT / generate.WEB / (name + '.svg')).getroot()
+            expected = {'d': icon['legacyPath']} if 'legacyPath' in icon else ET.fromstring(icon['svg']).attrib
+            self.assertEqual(svg[0].attrib, expected)
+            self.assertEqual(web['icon.' + name], name + '.svg')
         for icon in icons:
             name = icon['name']
             svg = ET.parse(ROOT / generate.WEB / (name + '.svg')).getroot()
