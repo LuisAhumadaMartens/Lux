@@ -195,6 +195,14 @@ TEST(SectionDecodeTest, RefusesAnAnimationOutsideItsLimits) {
   EXPECT_FALSE(DecodeDecorationsSection("{}").ok());
 }
 
+TEST(SectionDecodeTest, TheSettingsMenuIsEmptyWithoutAStyle) {
+  EXPECT_EQ(DecodeSettingsMenu(R"({"settings_menu":"panel"})").value(),
+            "panel");
+  EXPECT_EQ(DecodeSettingsMenu(R"({"animations":{}})").value(), "");
+  EXPECT_FALSE(DecodeSettingsMenu(R"({"settings_menu":4})").ok());
+  EXPECT_FALSE(DecodeSettingsMenu("[]").ok());
+}
+
 TEST(SectionDecodeTest, CombinedDrawingDecodeValidatesBothMaps) {
   const auto valid = DecodeDrawingsSection(
       R"({"icons":{"play":{"view_box":[0,0,24,24],"nodes":[)"

@@ -85,6 +85,11 @@ struct SpinnerLayout {
   bool themed = false;
 };
 
+struct MenuGlyph {
+  Rect box;
+  IconId icon = IconId::kChevron;
+};
+
 struct MenuRowLayout {
   std::shared_ptr<const umbra::ui::MenuNode> target;
   Rect hit;
@@ -92,6 +97,9 @@ struct MenuRowLayout {
   std::optional<TextBlock> value;
   std::optional<TextBlock> marker;
   std::optional<Rect> check;
+  std::optional<MenuGlyph> leading;
+  std::optional<MenuGlyph> trailing;
+  std::optional<Rect> divider;
   std::int32_t item = -1;
   bool header = false;
   bool selected = false;
@@ -101,6 +109,15 @@ struct MenuRowLayout {
 struct MenuCloseLayout {
   Rect hit;
   TextBlock glyph;
+  std::optional<Rect> icon;
+};
+
+struct MenuPanelLook {
+  float scale = 1;
+  float corner = 0;
+  float opacity = 0;
+  bool television = false;
+  bool over_controls = false;
 };
 
 struct MenuLayout {
@@ -111,6 +128,7 @@ struct MenuLayout {
   bool more_below = false;
   std::optional<TextBlock> title;
   std::optional<MenuCloseLayout> close;
+  std::optional<MenuPanelLook> look;
 
   [[nodiscard]] std::optional<std::size_t> HitRow(Point point) const;
 };
