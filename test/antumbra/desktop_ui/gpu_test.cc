@@ -58,6 +58,7 @@
 #include "umbra/player/settings_access.h"
 #include "umbra/player/text_track.h"
 #include "umbra/theme/colour.h"
+#include "umbra/theme/layout.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/ui/driver.h"
@@ -1075,8 +1076,8 @@ std::vector<double> Volumes(const std::vector<std::string>& calls) {
 
 class DesktopUiInputTest : public UiGpuTest {
  protected:
-  void SetUpRig() {
-    rig_ = MakeRig(Options());
+  void SetUpRig(const RigOptions& options = Options()) {
+    rig_ = MakeRig(options);
     if (rig_ == nullptr) {
       return;
     }
@@ -1084,6 +1085,39 @@ class DesktopUiInputTest : public UiGpuTest {
     static_cast<void>(rig_->Render());
     rig_->harness.Player().calls.clear();
     DrainHostEffects();
+  }
+
+  void CheckVolumePopup(std::int32_t width, std::int32_t height, bool vertical,
+                        const std::string& golden) {
+    RigOptions options = Options();
+    options.width = width;
+    options.height = height;
+    if (!vertical) {
+      auto theme = std::make_shared<umbra::theme::ThemeLayout>(
+          *testing::DefaultTheme().layout);
+      auto& leading = theme->slots.at(0).controls;
+      auto& trailing = theme->slots.at(1).controls;
+      std::erase(leading, "mute");
+      trailing.insert(trailing.begin(), "mute");
+      options.config.theme_layout = std::move(theme);
+    }
+    SetUpRig(options);
+    if (rig_ == nullptr) {
+      return;
+    }
+    Send(Key(SDLK_UP));
+    const ControlLayout* mute =
+        rig_->ui->GetLayout().Find(umbra::ui::ControlId::kMute);
+    ASSERT_NE(mute, nullptr);
+    const Point point = mute->hit.Centre();
+    Send(MouseMotion(point.x, point.y));
+    const ControlLayout* popup =
+        rig_->ui->GetLayout().Find(umbra::ui::ControlId::kVolume);
+    ASSERT_NE(popup, nullptr);
+    ASSERT_EQ(popup->vertical, vertical);
+    static_cast<void>(rig_->Render());
+    rig_->harness.AdvanceMillis(170);
+    ExpectGolden(golden, rig_->Render());
   }
 
   std::vector<std::string>& Calls() { return rig_->harness.Player().calls; }
@@ -1442,17 +1476,47 @@ TEST_P(DesktopUiInputTest, KeyboardAndPointerAdjustVolume) {
   ASSERT_EQ(keyed.size(), 1U);
   EXPECT_NEAR(keyed.front(), 0.75, 1e-6);
   Calls().clear();
+  const ControlLayout* mute =
+      rig_->ui->GetLayout().Find(umbra::ui::ControlId::kMute);
+  ASSERT_NE(mute, nullptr);
+  const Point mute_centre = mute->hit.Centre();
+  Send(MouseMotion(mute_centre.x, mute_centre.y));
   const ControlLayout* volume =
       rig_->ui->GetLayout().Find(umbra::ui::ControlId::kVolume);
   ASSERT_NE(volume, nullptr);
-  const float y = volume->track.Centre().y;
-  Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN,
-                   volume->track.x + (volume->track.width / 4), y));
-  Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_UP,
-                   volume->track.x + (volume->track.width / 4), y));
+  const Point quarter =
+      volume->vertical
+          ? Point{volume->track.Centre().x,
+                  volume->track.Bottom() - (volume->track.height / 4)}
+          : Point{volume->track.x + (volume->track.width / 4),
+                  volume->track.Centre().y};
+  Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, quarter.x, quarter.y));
+  Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_UP, quarter.x, quarter.y));
   const std::vector<double> dragged = Volumes(Calls());
   ASSERT_FALSE(dragged.empty());
   EXPECT_NEAR(dragged.back(), 0.25, 0.01);
+}
+
+TEST_P(DesktopUiInputTest, SidewaysVolumePopup) {
+  CheckVolumePopup(960, 540, false, "volume_popup_sideways");
+}
+
+TEST_P(DesktopUiInputTest, UpwardVolumePopup) {
+  CheckVolumePopup(320, 270, true, "volume_popup_upward");
+}
+
+TEST_P(DesktopUiInputTest, TelevisionVolumeIsOutsideTheFocusOrder) {
+  RigOptions options = Options();
+  options.config.layout = umbra::ui::Layout::kTv;
+  SetUpRig(options);
+  if (rig_ == nullptr) {
+    return;
+  }
+  const auto volume = umbra::ui::ControlId::kVolume;
+  rig_->harness.Driver().Dispatch(umbra::ui::Input{
+      umbra::ui::Intent{umbra::ui::FocusControl{.id = volume}}});
+  EXPECT_NE(FocusTarget(), volume);
+  EXPECT_EQ(rig_->ui->GetLayout().Find(volume), nullptr);
 }
 
 TEST_P(DesktopUiInputTest, ArrowKeysSeekOneStep) {
@@ -1465,6 +1529,20 @@ TEST_P(DesktopUiInputTest, ArrowKeysSeekOneStep) {
   ASSERT_EQ(seeks.size(), 1U);
   EXPECT_NEAR(static_cast<double>(seeks.front().position_us), 233'000'000.0,
               1'500'000.0);
+}
+
+TEST_P(DesktopUiInputTest, VolumeKeyUsesFocusBeforeTheNextFrame) {
+  SetUpRig();
+  if (rig_ == nullptr) {
+    return;
+  }
+  const auto volume = umbra::ui::ControlId::kVolume;
+  ASSERT_EQ(rig_->ui->GetLayout().Find(volume), nullptr);
+  rig_->harness.Driver().Dispatch(umbra::ui::Input{
+      umbra::ui::Intent{umbra::ui::FocusControl{.id = volume}}});
+  ASSERT_EQ(FocusTarget(), volume);
+  Send(Key(SDLK_HOME));
+  EXPECT_EQ(Volumes(Calls()), std::vector<double>{0.0});
 }
 
 INSTANTIATE_TEST_SUITE_P(

@@ -255,7 +255,8 @@ AccessibilityTree BuildAccessibilityTree(const AccessibilityInput& input) {
   const bool hidden = !modes.chrome_visible;
   const std::optional<ControlId> target = view_model.focus.target;
   for (const ControlView& control : view_model.controls.controls) {
-    if (!control.visible) {
+    if (!control.visible || (control.id == ControlId::kVolume &&
+                             modes.layout == umbra::ui::Layout::kTv)) {
       continue;
     }
     AccessibleNode node = ControlNode(control, layout, catalogue, hidden);

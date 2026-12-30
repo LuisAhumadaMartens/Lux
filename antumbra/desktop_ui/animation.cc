@@ -46,6 +46,11 @@ float SpinnerPhase(std::int64_t now_us, std::int64_t period_us) {
 
 float ChromeFade::Advance(bool visible, std::int64_t now_us,
                           const Style& style) {
+  return Advance(visible, now_us, style.fade_us, style.easing);
+}
+
+float ChromeFade::Advance(bool visible, std::int64_t now_us,
+                          std::int64_t duration_us, const CubicBezier& easing) {
   const float goal = visible ? 1.0F : 0.0F;
   if (!initialised_) {
     initialised_ = true;
@@ -62,13 +67,13 @@ float ChromeFade::Advance(bool visible, std::int64_t now_us,
     start_us_ = now_us;
   }
   float progress = 1;
-  if (style.fade_us > 0) {
+  if (duration_us > 0) {
     progress = std::clamp(static_cast<float>(now_us - start_us_) /
-                              static_cast<float>(style.fade_us),
+                              static_cast<float>(duration_us),
                           0.0F, 1.0F);
   }
   settled_ = progress >= 1 || from_ == goal;
-  value_ = from_ + ((goal - from_) * EvaluateEasing(style.easing, progress));
+  value_ = from_ + ((goal - from_) * EvaluateEasing(easing, progress));
   if (settled_) {
     value_ = goal;
   }

@@ -225,12 +225,14 @@ every theme layout:
   The integrator can set `ui.controls.rtl_layout` to `menus-only` to keep the bar left to right.
 - The play, pause, seek, skip-ad and speaker icons retain their orientation in both modes. Each clock keeps its
   digits in reading order.
-- The volume slider is three targets wide. The clock reserves the width of its widest text. A control is never
-  removed to make room, because keyboard focus and assistive technology can still reach it. When a row does not fit,
-  the layout first narrows the volume slider, down to one target. A row that holds the progress item and buttons then
-  gives the progress item its own row above them. Next the clock is dropped, and the controls that still do not fit
-  wrap onto further rows in their focus order. The space above and below the band shrinks before a row leaves the
-  window.
+- The volume slider opens beside the mute button without taking up space in the control row. It opens towards
+  inline start if there is room and otherwise opens upwards. A mute button in the top region can open the slider
+  below it if there is too little space above. During an ad break or when the mute button is hidden, the slider
+  stays in the control row. TV layouts omit it from the layout and focus order.
+- The clock reserves the width of its widest text. When a row does not fit, the layout first narrows an in-row
+  volume slider from three targets to one. A row that holds the progress item and buttons then gives the progress
+  item its own row above them. Next the clock is dropped, and the controls that still do not fit wrap onto further
+  rows in their focus order. The space above and below the band shrinks before a row leaves the window.
 - The `centre` region stays in the middle only while it clears the `top` rows above it and the band below it. In a
   shorter window its controls move to the start of the first `bottom` row that holds buttons, which then wraps as any
   other row, so play/pause stays at the leading end.
@@ -250,7 +252,7 @@ every theme layout:
 
 | State | What is drawn |
 |-------|---------------|
-| Playing, paused, ended | The band, with buffered ranges, the played part and a thumb on hover, focus or scrub; play or pause, mute and fullscreen buttons, the volume slider and the clock |
+| Playing, paused, ended | The band, with buffered ranges, the played part and a thumb on hover, focus or scrub; play or pause, mute and fullscreen buttons, the volume popup and the clock |
 | Buffering, loading | The spinner after `ui.spinner.delay_ms`, plus the controls |
 | Error | The error panel with its icon, title and message from the catalogue, plus the controls |
 | Controls hidden | Nothing, so the video is untouched |
@@ -404,8 +406,14 @@ After touch release, the renderer selects the theme's tablet density, including 
 target size. Mouse activity restores desktop density. Density changes wait until the gesture
 ends so the layout stays in place while a finger is on a control.
 
-`DesktopUi` sends each input to `UiDriver::Dispatch` and reads snapshots with `UiDriver::TakeSnapshot`. It keeps no
-timers and applies no effects.
+Hover over the mute button or move keyboard focus to it to open the volume slider. The first touch opens it
+for 2.6 seconds. Another tap during that interval toggles mute. The mouse can cross between the button and slider
+without closing either. Moving away closes the slider after 220 ms. Leaving the window or releasing a mouse drag
+outside the slider closes it after 300 ms. Releasing a touch drag keeps it open for 2.2 seconds. The wheel adjusts
+volume over the button or popup. For the sideways slider, scrolling along its main axis also adjusts volume.
+
+`DesktopUi` sends each input to `UiDriver::Dispatch` and reads snapshots with `UiDriver::TakeSnapshot`. The desktop
+renderer tracks scroll and volume popup deadlines against the same clock as the driver.
 
 Sideways scrolls seek on the bar when [`ui.seek_on_horizontal_scroll`](../reference/settings/ui.md#ui.seek_on_horizontal_scroll)
 is enabled. The setting is off by default and takes effect on the next wheel event. The scroll starts at the pointer

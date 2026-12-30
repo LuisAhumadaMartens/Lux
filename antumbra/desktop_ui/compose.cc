@@ -2355,28 +2355,59 @@ class Painter {
     }
   }
 
-  void PaintVolume(const ControlLayout& control, const ControlView& view) {
+  void PaintVolume(const ControlLayout& control, const ControlView& view,
+                   bool popup = false) {
     const float alpha = input_.chrome_alpha;
     const Rect& track = control.track;
-    const float radius = track.height / 2;
+    const float radius = (control.vertical ? track.width : track.height) / 2;
+    if (control.vertical) {
+      constexpr Rgba kVolumeSurface{14 / 255.0F, 17 / 255.0F, 30 / 255.0F,
+                                    .94F};
+      constexpr Rgba kVolumeGlass{16 / 255.0F, 18 / 255.0F, 30 / 255.0F, .84F};
+      constexpr Rgba kVolumeGlassEdge{1, 1, 1, .16F};
+      const Rgba surface =
+          input_.glass_surfaces ? kVolumeGlass : kVolumeSurface;
+      Occupy(control.hit, surface.alpha * alpha);
+      if (input_.glass_surfaces) {
+        list_.FillAndStrokeRoundedRect(control.hit, control.hit.width / 2,
+                                       Scaled(surface, alpha), 1,
+                                       Scaled(kVolumeGlassEdge, alpha));
+      } else {
+        list_.FillRoundedRect(control.hit, control.hit.width / 2,
+                              Scaled(surface, alpha));
+      }
+    }
+    constexpr Rgba kVolumeTrackColour{1, 1, 1, .3F};
+    const Rgba& track_colour = popup ? kVolumeTrackColour : style_.track;
     Occupy(track, alpha);
-    list_.FillRoundedRect(track, radius, Scaled(style_.track, alpha));
+    list_.FillRoundedRect(track, radius, Scaled(track_colour, alpha));
     const double span = view.value_max - view.value_min;
     const double fraction =
         span > 0
             ? std::clamp((view.value_now - view.value_min) / span, 0.0, 1.0)
             : 0.0;
-    const float filled = track.width * static_cast<float>(fraction);
+    const float filled = (control.vertical ? track.height : track.width) *
+                         static_cast<float>(fraction);
+    const float end_x = control.vertical
+                            ? track.Centre().x
+                            : track.FromStart(filled, 0, control.rtl);
+    const float end_y =
+        control.vertical ? track.Bottom() - filled : track.Centre().y;
     if (filled > 0) {
-      list_.FillRoundedRect(Rect{track.FromStart(0, filled, control.rtl),
-                                 track.y, filled, track.height},
-                            radius, Scaled(style_.played, alpha));
+      const Rect fill = control.vertical
+                            ? Rect{track.x, end_y, track.width, filled}
+                            : Rect{track.FromStart(0, filled, control.rtl),
+                                   track.y, filled, track.height};
+      list_.FillRoundedRect(
+          fill, radius, Scaled(popup ? style_.accent : style_.played, alpha));
     }
-    const float diameter = style_.medium;
-    const Rect knob{track.FromStart(filled, 0, control.rtl) - (diameter / 2),
-                    track.Centre().y - (diameter / 2), diameter, diameter};
-    Occupy(knob, style_.accent.alpha * alpha);
-    list_.FillRoundedRect(knob, diameter / 2, Scaled(style_.accent, alpha));
+    const float diameter = control.knob_diameter;
+    if (diameter > 0) {
+      const Rect knob{end_x - (diameter / 2), end_y - (diameter / 2), diameter,
+                      diameter};
+      Occupy(knob, style_.accent.alpha * alpha);
+      list_.FillRoundedRect(knob, diameter / 2, Scaled(style_.accent, alpha));
+    }
     if (Focused(control.id)) {
       PaintRing(track.Inflated(style_.small), style_.radius_pill);
     }
@@ -2524,12 +2555,42 @@ class Painter {
     list_.FillRoundedRect(area, 0, Scaled(colour, input_.chrome_alpha));
   }
 
+  void PaintVolumePopup() {
+    const bool open = layout_->volume_hover.has_value();
+    const float alpha = input_.volume_alpha.value_or(open ? 1.0F : 0.0F);
+    if (alpha <= 0) {
+      return;
+    }
+    const ControlLayout* volume =
+        open ? layout_->Find(ControlId::kVolume)
+             : (layout_->closed_volume ? &*layout_->closed_volume : nullptr);
+    const ControlView* view = umbra::ui::FindControl(
+        view_model_->controls.controls, ControlId::kVolume);
+    if (volume == nullptr || view == nullptr) {
+      return;
+    }
+    constexpr float kSlideSide = 12;
+    constexpr float kSlideUp = 10;
+    const float x =
+        volume->vertical ? 0 : (volume->rtl ? -kSlideSide : kSlideSide);
+    const float y = volume->vertical ? kSlideUp : 0;
+    Pose pose;
+    pose.opacity = alpha;
+    pose.translate = Point{x * input_.volume_slide / volume->hit.width,
+                           y * input_.volume_slide / volume->hit.height};
+    Moved(pose, volume->hit, [&] { PaintVolume(*volume, *view, true); });
+  }
+
   void PaintChrome() {
     for (const SurfaceArea& surface : layout_->surfaces) {
       InRegion(surface.region, [&] { PaintSurface(surface); });
     }
     std::size_t item = 0;
     for (const ControlLayout& control : layout_->controls) {
+      if (control.id == ControlId::kVolume &&
+          layout_->volume_hover.has_value()) {
+        continue;
+      }
       const ControlView* view =
           umbra::ui::FindControl(view_model_->controls.controls, control.id);
       if (view == nullptr) {
@@ -2547,6 +2608,7 @@ class Painter {
       ++item;
     }
     PaintClock(item);
+    PaintVolumePopup();
     for (const Rect& region : region_bounds_) {
       AddOccupied(region);
     }

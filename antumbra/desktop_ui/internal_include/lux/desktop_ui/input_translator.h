@@ -28,7 +28,8 @@ class InputTranslator {
   [[nodiscard]] std::vector<umbra::ui::Input> Translate(
       const SDL_Event& event, const Layout& layout, bool chrome_visible,
       bool fullscreen = false, std::span<const std::string> seek_devices = {},
-      bool seek_on_horizontal_scroll = false);
+      bool seek_on_horizontal_scroll = false, bool volume_focused = false,
+      std::int64_t now_us = 0);
   bool SelectMouseForMotion(const SDL_Event& event);
   void EndScroll(std::vector<umbra::ui::Input>& out);
 
@@ -37,6 +38,18 @@ class InputTranslator {
   }
   [[nodiscard]] bool UsingTouch() const { return using_touch_; }
   [[nodiscard]] bool Dragging() const { return drag_ != Drag::kNone; }
+  [[nodiscard]] bool VolumeOpen() const {
+    return volume_hovered_ || volume_tapped_ || drag_ == Drag::kVolume;
+  }
+  [[nodiscard]] bool VolumeClosePending() const {
+    return volume_close_us_.has_value();
+  }
+  bool ExpireVolume(std::int64_t now_us);
+  void CloseVolume() {
+    volume_close_us_.reset();
+    volume_hovered_ = false;
+    volume_tapped_ = false;
+  }
   [[nodiscard]] bool Scrolling() const {
     return scroll_.has_value() && scroll_->scrubbing;
   }
@@ -93,6 +106,9 @@ class InputTranslator {
   bool OnMenuButton(Point point, const Layout& layout, bool pressed,
                     std::vector<umbra::ui::Input>& out);
 
+  void UpdateVolumeHover(bool hovered, std::int64_t delay_us);
+  void CloseVolumeAfter(std::int64_t delay_us);
+
   Interaction interaction_;
   std::optional<std::size_t> menu_press_;
   std::optional<SurfaceClick> surface_click_;
@@ -101,6 +117,10 @@ class InputTranslator {
   std::optional<Scroll> scroll_;
   std::optional<Uint64> volume_scroll_ns_;
   bool using_touch_ = false;
+  std::optional<std::int64_t> volume_close_us_;
+  std::int64_t now_us_ = 0;
+  bool volume_hovered_ = false;
+  bool volume_tapped_ = false;
   bool menu_dismiss_ = false;
   Drag drag_ = Drag::kNone;
   bool pointer_in_band_ = false;

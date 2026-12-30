@@ -374,8 +374,8 @@ resolver and playground must agree on this vector.
 
 The theme can choose whether the volume slider opens sideways or upwards. Both directions use a single
 volume control and leave the control row in place. Until the theme contract exposes the direction,
-the web renderer opens towards inline start if there is room and otherwise opens vertically. An ad
-break keeps the slider in the control row to avoid covering the ad. TV layouts omit the slider.
+the web and desktop renderers open towards inline start if there is room and otherwise open vertically.
+An ad break keeps the slider in the control row to avoid covering the ad. TV layouts omit the slider.
 
 ### Icons and decorations
 
