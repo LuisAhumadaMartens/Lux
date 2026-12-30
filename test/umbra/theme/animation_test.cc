@@ -129,7 +129,12 @@ class AnimationTest : public testing::Test {
 TEST_F(AnimationTest, SettingsMenuStyleDefaultsAndAcceptsEveryStyle) {
   const auto default_theme = Resolve();
   ASSERT_NE(default_theme, nullptr);
-  EXPECT_EQ(default_theme->settings_menu, "panel");
+  EXPECT_TRUE(default_theme->settings_menu.empty());
+  Set("/requires/contract", "2");
+  const auto unnamed = Resolve();
+  ASSERT_NE(unnamed, nullptr);
+  EXPECT_EQ(unnamed->settings_menu, "panel");
+  Set("/requires/contract", "1");
   Set("/settingsMenu", R"("panel")");
   EXPECT_NE(Rejected("theme.contract.requires").find("/settingsMenu"),
             std::string::npos);

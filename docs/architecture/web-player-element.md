@@ -102,6 +102,12 @@ gestures of the picture. It is hidden from assistive technology and takes no foc
 `ad_dots.mjs` draws the round ad marks of a theme with `ui.progress.ad_marks` set to `dot`. It puts them beside the
 track, not in it, and cuts the gaps out of the track with a mask, so that the picture shows through them.
 
+`settings_menu.mjs` draws the settings menu in the style that `theme_animations` names. It has the `panel` style: a row
+shows its current value and a chevron, a page has a header with a back arrow, and a check marks the choice. The panel
+rests above the controls, fills the player below 480 pixels and spans the width of an upright player. The rows keep the
+minimum target. A theme without a style, or with one that the module does not draw, gets the built-in menu, and so do
+the panels of plug-ins.
+
 ## Preferred aspect ratio
 
 The element applies the `size` section of the UI, which carries the ratio that
