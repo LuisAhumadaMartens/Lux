@@ -2814,17 +2814,21 @@ async function enterAndLeaveFullscreen(page, expectedCalls) {
   return entered;
 }
 
-test("a phone locks landscape in element fullscreen by default and unlocks on exit", async () => {
+test("a phone locks a wide video to landscape by default and unlocks on exit", async () => {
   const config = { settings: defaults, state: playing, init: orientationLock };
   await withPlayer(iphone, config, async (page) => {
+    await page.evaluate(() => {
+      Object.defineProperty(HTMLVideoElement.prototype, "videoWidth", { get: () => 1280, configurable: true });
+      Object.defineProperty(HTMLVideoElement.prototype, "videoHeight", { get: () => 720, configurable: true });
+    });
     assert.deepEqual(await enterAndLeaveFullscreen(page, 1), [["lock", "landscape"]]);
     await page.waitForFunction(() => globalThis.orientationCalls.length === 2);
     assert.deepEqual(await page.evaluate(() => globalThis.orientationCalls), [["lock", "landscape"], ["unlock"]]);
   });
 });
 
-test("a phone follows the video shape under the content setting", async () => {
-  const config = { settings: { ...defaults, "ui.fullscreen.lock_orientation": "content" }, state: playing, init: portraitOrientationLock };
+test("a phone locks a portrait video upright by default", async () => {
+  const config = { settings: defaults, state: playing, init: portraitOrientationLock };
   await withPlayer(iphone, config, async (page) => {
     assert.deepEqual(await enterAndLeaveFullscreen(page, 1), [["lock", "portrait"]]);
   });

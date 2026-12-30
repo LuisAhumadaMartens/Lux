@@ -98,7 +98,7 @@ class Video extends EventTarget {
   }
 }
 
-class Box {
+class Box extends EventTarget {
   parentNode = null;
   children = [];
   style = new Style();
@@ -475,6 +475,33 @@ test("a resize outside fullscreen never locks", () => {
   assert.deepEqual(t.locks, []);
 });
 
+test("content orientation follows dimensions discovered after entering fullscreen", async () => {
+  const t = setup({ settings: { "ui.fullscreen.lock_orientation": "content" } });
+  t.video.videoWidth = 0;
+  t.video.videoHeight = 0;
+  t.controller.attach();
+  await t.controller.enterFullscreen();
+  assert.deepEqual(t.locks, [["lock", "landscape"]]);
+  t.video.videoWidth = 720;
+  t.video.videoHeight = 1280;
+  t.video.dispatchEvent(new Event("resize"));
+  assert.deepEqual(t.locks, [["lock", "landscape"], ["lock", "portrait"]]);
+});
+
+test("content orientation follows the canvas picture when video is hidden", async () => {
+  const canvas = new EventTarget();
+  const t = setup({ settings: { "ui.fullscreen.lock_orientation": "content" }, visible: false, canvas });
+  t.controller.attach();
+  await t.controller.enterFullscreen();
+  assert.deepEqual(t.locks, [["lock", "landscape"]]);
+  canvas.luxPicture = { width: 720, height: 1280 };
+  canvas.dispatchEvent(new Event("resize"));
+  assert.deepEqual(t.locks, [["lock", "landscape"], ["lock", "portrait"]]);
+  await t.controller.exitFullscreen();
+  await t.controller.enterFullscreen();
+  assert.deepEqual(t.locks.slice(-2), [["unlock"], ["lock", "portrait"]]);
+});
+
 test("only phones are locked, whatever the setting", async () => {
   for (const preference of ["landscape", "content"]) {
     const t = setup({ settings: { "ui.fullscreen.lock_orientation": preference }, phone: false });
@@ -485,12 +512,17 @@ test("only phones are locked, whatever the setting", async () => {
   }
 });
 
-test("orientationLockFor maps each preference and treats an unknown shape as landscape", () => {
-  assert.equal(orientationLockFor("none", 1920, 1080), null);
+test("orientationLockFor maps wide, square and portrait video for every preference", () => {
+  for (const [width, height, content] of [
+    [1920, 1080, "landscape"],
+    [1080, 1080, "landscape"],
+    [720, 1280, "portrait"],
+  ]) {
+    assert.equal(orientationLockFor("none", width, height), null);
+    assert.equal(orientationLockFor("landscape", width, height), "landscape");
+    assert.equal(orientationLockFor("content", width, height), content);
+  }
   assert.equal(orientationLockFor("unknown", 1920, 1080), null);
-  assert.equal(orientationLockFor("landscape", 720, 1280), "landscape");
-  assert.equal(orientationLockFor("content", 1080, 1080), "landscape");
-  assert.equal(orientationLockFor("content", 720, 1280), "portrait");
   assert.equal(orientationLockFor("content", 0, 0), "landscape");
 });
 

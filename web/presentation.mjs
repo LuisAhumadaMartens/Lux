@@ -143,8 +143,12 @@ export class PresentationController {
     this.#listen(video, "leavepictureinpicture", () => this.#onPictureInPicture(false));
     this.#listen(video, "webkitbeginfullscreen", () => this.#onNativeVideo(true));
     this.#listen(video, "webkitendfullscreen", () => this.#onNativeVideo(false));
-    this.#listen(video, "lux-mse-rotation", () => this.#onVideoResize());
-    this.#listen(video, "resize", () => this.#onVideoResize());
+    const onPictureResize = () => this.#onPictureResize();
+    this.#listen(video, "lux-mse-rotation", onPictureResize);
+    this.#listen(video, "resize", onPictureResize);
+    if (this.#canvas !== null) {
+      this.#listen(this.#canvas, "resize", onPictureResize);
+    }
     this.refresh();
   }
 
@@ -695,9 +699,16 @@ export class PresentationController {
     return this.#window.screen?.orientation;
   }
 
+  #pictureGeometry() {
+    if (this.#videoVisible() || this.#canvas === null) {
+      return inlineVideoGeometry(this.#video);
+    }
+    return this.#canvas.luxPicture ?? { width: 0, height: 0 };
+  }
+
   #lockOrientation() {
     const orientation = this.#orientation();
-    const { width, height } = inlineVideoGeometry(this.#video);
+    const { width, height } = this.#pictureGeometry();
     const wanted = this.#phone()
       ? orientationLockFor(this.#setting("ui.fullscreen.lock_orientation"), width, height)
       : null;
@@ -737,7 +748,7 @@ export class PresentationController {
     }
   }
 
-  #onVideoResize() {
+  #onPictureResize() {
     if (this.fullscreen && this.#setting("ui.fullscreen.lock_orientation") === "content") {
       this.#lockOrientation();
     } else if (this.#pseudo) {
@@ -764,7 +775,7 @@ export class PresentationController {
   }
 
   #updateHint() {
-    const { width, height } = inlineVideoGeometry(this.#video);
+    const { width, height } = this.#pictureGeometry();
     const eligible = this.#pseudo && this.#portrait?.query.matches === true
       && width >= height && !this.#orientationLocked;
     if (!eligible) {
