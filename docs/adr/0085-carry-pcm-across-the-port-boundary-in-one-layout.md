@@ -110,8 +110,8 @@ the patent-free build keeps them.
   out because of their codec or protection, which each demuxer reports through `Demuxer::LeftOutVideo`. A file with
   several video tracks plays the first one the port can decode. A file with only audio, and a file whose video
   plays but whose audio does not, behave as before.
-- **A still picture is not video.** In MP4 and QuickTime a left-out track of one sample, or one that another track
-  names as its chapter track, is a cover or chapter picture and does not count. Cover art in the `covr` box is not
+- **A still picture is not video.** In MP4 and QuickTime a single JPEG, Motion JPEG (format A) or PNG sample is
+  treated as cover art. A video track named as a chapter track is also ignored. Cover art in the `covr` box is not
   a track. Matroska stores cover art as an attachment, but muxers, FFmpeg included, also write it as a Motion JPEG
   or PNG video track, and the track list alone does not tell such a picture from Motion JPEG video. Matroska and
   WebM tracks in those two codecs therefore never count, so a file with Motion JPEG video and audio still plays

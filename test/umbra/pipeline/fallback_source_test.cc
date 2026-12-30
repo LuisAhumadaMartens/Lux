@@ -402,6 +402,26 @@ TEST_F(FallbackSourceTest, PlaysAFileWithOnlyAudio) {
   EXPECT_EQ(sink_->description->streams.size(), 1U);
 }
 
+TEST_F(FallbackSourceTest, RefusesAFileWhoseVideoThePortCannotDecode) {
+  Open({}, std::make_shared<RefusingCodec>(penumbra::CodecId::kTheora));
+  Announce({Video(0, penumbra::CodecId::kTheora),
+            Audio(1, penumbra::CodecId::kOpus)},
+           penumbra::TimeDelta::Unknown());
+  EXPECT_FALSE(sink_->description.has_value());
+  ASSERT_TRUE(sink_->open_failure.has_value());
+  EXPECT_EQ(sink_->open_failure->code, base::ErrorCode::kCodecUnsupported);
+}
+
+TEST_F(FallbackSourceTest, PlaysVideoWhenThePortCannotDecodeTheAudio) {
+  Open({}, std::make_shared<RefusingCodec>(penumbra::CodecId::kOpus));
+  Announce({Video(0, penumbra::CodecId::kTheora),
+            Audio(1, penumbra::CodecId::kOpus)},
+           penumbra::TimeDelta::Unknown());
+  ASSERT_TRUE(sink_->description.has_value());
+  EXPECT_EQ(sink_->description->streams.size(), 1U);
+  EXPECT_EQ(source_->SelectedVideoTrackId(), "0");
+}
+
 TEST_F(FallbackSourceTest, PlaysTheFirstVideoThePortDecodes) {
   Open({}, std::make_shared<RefusingCodec>(penumbra::CodecId::kTheora));
   Announce(

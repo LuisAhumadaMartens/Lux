@@ -94,8 +94,9 @@ with the container and the own parser's status, and `FallbackStats::retries` cou
 
 `umbra/pipeline/fallback_source.cc` is the `SampleSource` over the slot. Its `FallbackByteSource` moves each read from
 the demuxer's worker to the control sequence, and closing the source cancels a blocked read so that `Stop` can finish.
-It plays the first audio track and the first video track whose codec has an id, and offers no track switching. When the
-container states no duration, the duration and the seekable range are announced once every track has ended.
+It offers no track switching. For a file with video, it selects the first video and audio tracks the port can
+decode. For an audio-only file it selects the first audio track with a known codec. When the container states no
+duration, the source announces the duration and seekable range once every selected track has ended.
 
 The source is built for desktop targets only. Web, Android, iOS and tvOS builds link a stub that creates no slot, so
 they behave as `off`.

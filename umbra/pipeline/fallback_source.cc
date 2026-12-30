@@ -32,6 +32,7 @@
 #include "umbra/base/error_detail.h"
 #include "umbra/base/status.h"
 #include "umbra/base/task_runner.h"
+#include "umbra/observability/log.h"
 #include "umbra/pipeline/open_rejection.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/pipeline/stream_configuration.h"
@@ -289,6 +290,13 @@ class FallbackSource final : public SampleSource {
         if (!selected.empty()) {
           continue;
         }
+        if (!video && picture != nullptr && !PortDecodes(stream)) {
+          LUX_LOG(kDecode, kWarning)
+                  .Field("track", stream.track_id)
+                  .Field("codec", penumbra::CodecName(stream.codec))
+              << "skipping a track this device cannot decode";
+          continue;
+        }
         selected = std::to_string(stream.track_id);
         AddTrack(stream, description);
       }
@@ -332,24 +340,14 @@ class FallbackSource final : public SampleSource {
 
     const penumbra::StreamInfo* PlayableVideo(
         const std::vector<penumbra::StreamInfo>& streams) const {
-      std::vector<const penumbra::StreamInfo*> known;
       for (const penumbra::StreamInfo& stream : streams) {
         if (stream.type() == penumbra::StreamType::kVideo &&
-            stream.codec != penumbra::CodecId::kUnknown) {
-          known.push_back(&stream);
+            stream.codec != penumbra::CodecId::kUnknown &&
+            PortDecodes(stream)) {
+          return &stream;
         }
       }
-      if (known.empty()) {
-        return nullptr;
-      }
-      if (known.size() > 1) {
-        for (const penumbra::StreamInfo* stream : known) {
-          if (PortDecodes(*stream)) {
-            return stream;
-          }
-        }
-      }
-      return known.front();
+      return nullptr;
     }
 
     void RequestSamples(penumbra::SeekTicket ticket, uint32_t track_id,
@@ -682,14 +680,13 @@ class PortFallbackSlot final : public FallbackSlot {
 }
 
 std::shared_ptr<FallbackSlot> CreateFallbackSlot(
-    std::shared_ptr<penumbra::FallbackDemuxerProvider> provider,
-    std::shared_ptr<base::SequencedTaskRunner> runner,
-    std::shared_ptr<const penumbra::CapabilityProvider> capabilities) {
+    const std::shared_ptr<penumbra::FallbackDemuxerProvider>& provider,
+    const std::shared_ptr<base::SequencedTaskRunner>& runner,
+    const std::shared_ptr<const penumbra::CapabilityProvider>& capabilities) {
   if (provider == nullptr || runner == nullptr) {
     return nullptr;
   }
-  return std::make_shared<PortFallbackSlot>(
-      std::move(provider), std::move(runner), std::move(capabilities));
+  return std::make_shared<PortFallbackSlot>(provider, runner, capabilities);
 }
 
 }

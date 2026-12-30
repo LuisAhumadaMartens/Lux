@@ -1611,13 +1611,26 @@ TEST_F(VideoRuleTest, AnMp4PlaysTheVideoBesideOneTheDemuxerLeavesOut) {
 }
 
 TEST_F(VideoRuleTest, AnMp4PictureOfOneSampleIsNotVideo) {
-  ExpectPlays(Mp4({Mp4Video(1, demux::test::TestCodec::kUnknown, 1)}),
-              std::nullopt);
+  auto picture = Mp4Video(1, demux::test::TestCodec::kUnknown, 1);
+  picture.sample_entry = demux::test::Box("jpeg", demux::test::Bytes(28, 0));
+  ExpectPlays(Mp4({picture}), std::nullopt);
+}
+
+TEST_F(VideoRuleTest, AnMp4TimedVideoOfOneSampleStillCounts) {
+  ExpectNoVideoFailure(Mp4({Mp4Video(1, demux::test::TestCodec::kAvc, 1)}),
+                       Refusing(penumbra::CodecId::kH264));
 }
 
 TEST_F(VideoRuleTest, AnMp4ChapterPictureTrackIsNotVideo) {
-  ExpectPlays(Mp4({Mp4Video(1, demux::test::TestCodec::kUnknown)}, {1}),
+  ExpectPlays(Mp4({Mp4Video(1, demux::test::TestCodec::kAvc)}, {1}),
               std::nullopt);
+}
+
+TEST_F(VideoRuleTest, AnMp4ChapterPictureCannotReplaceUndecodableVideo) {
+  ExpectNoVideoFailure(Mp4({Mp4Video(1, demux::test::TestCodec::kAvc),
+                            Mp4Video(2, demux::test::TestCodec::kHevc)},
+                           {1}),
+                       Refusing(penumbra::CodecId::kHevc));
 }
 
 TEST_F(VideoRuleTest, AWebmWhoseOnlyVideoThePortRefusesFails) {

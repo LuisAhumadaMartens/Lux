@@ -33,9 +33,10 @@ class FallbackSlot {
 };
 
 [[nodiscard]] std::shared_ptr<FallbackSlot> CreateFallbackSlot(
-    std::shared_ptr<penumbra::FallbackDemuxerProvider> provider,
-    std::shared_ptr<base::SequencedTaskRunner> runner,
-    std::shared_ptr<const penumbra::CapabilityProvider> capabilities = nullptr);
+    const std::shared_ptr<penumbra::FallbackDemuxerProvider>& provider,
+    const std::shared_ptr<base::SequencedTaskRunner>& runner,
+    const std::shared_ptr<const penumbra::CapabilityProvider>& capabilities =
+        nullptr);
 
 }
 
