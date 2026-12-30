@@ -103,6 +103,7 @@ struct Layout {
   bool combined_time = true;
   bool elapsed_time_only = false;
   std::optional<Rect> minimal_track;
+  bool resting_seek_visible = false;
   std::optional<TextBlock> ad_position;
   std::optional<TextBlock> ad_countdown;
   float time_baseline = 0;

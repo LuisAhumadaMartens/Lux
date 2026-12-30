@@ -42,9 +42,25 @@ constexpr float kScrollPointsPerUnit = 10.0F;
 constexpr float kScrollThreshold = 3.0F;
 constexpr float kVerticalScrollSlop = 0.5F;
 constexpr float kMenuTouchTapSlop = 8.0F;
+constexpr float kTouchSeekSide = 12.0F;
+constexpr float kTouchSeekAbove = 30.0F;
+constexpr float kTouchSeekBelow = 18.0F;
 
 bool WithinScrollGesture(Uint64 now_ns, Uint64 then_ns) {
   return now_ns - then_ns <= static_cast<Uint64>(kScrollIdleMicros) * 1000U;
+}
+
+bool WithinTouchSeekArea(Point point, const Layout& layout) {
+  const ControlLayout* seek = layout.Find(ControlId::kSeekBar);
+  if (seek == nullptr || seek->track.Empty() ||
+      (layout.error.has_value() && layout.error->panel.Contains(point))) {
+    return false;
+  }
+  const Rect& track = seek->track;
+  return point.x > track.x - kTouchSeekSide &&
+         point.x < track.Right() + kTouchSeekSide &&
+         point.y > track.y - kTouchSeekAbove &&
+         point.y < track.Bottom() + kTouchSeekBelow;
 }
 
 }
@@ -205,6 +221,7 @@ void InputTranslator::OnButtonDown(Point point, bool touch,
                                    const Layout& layout, bool chrome_visible,
                                    std::vector<Input>& out) {
   if (touch) {
+    touch_seek_ended_ = false;
     interaction_.hover.reset();
     interaction_.menu_row.reset();
     Leave(out);
@@ -229,10 +246,15 @@ void InputTranslator::OnButtonDown(Point point, bool touch,
     }
     return;
   }
-  const std::optional<ControlId> hit =
+  std::optional<ControlId> hit =
       chrome_visible ? layout.HitTest(point) : std::optional<ControlId>();
   if (!touch) {
     interaction_.hover = hit;
+  } else if ((chrome_visible || layout.resting_seek_visible) &&
+             (!hit.has_value() || hit == ControlId::kSeekBar)) {
+    hit = WithinTouchSeekArea(point, layout)
+              ? std::optional{ControlId::kSeekBar}
+              : std::nullopt;
   }
   if (!hit.has_value()) {
     press_started_on_video_ = !(chrome_visible && layout.InBand(point));
@@ -524,6 +546,7 @@ std::vector<Input> InputTranslator::Translate(
               std::exchange(held_touch_release_, std::nullopt)) {
         press_device_.reset();
         using_touch_ = true;
+        touch_seek_ended_ = drag_ == Drag::kSeek;
         const auto& finger = EventAs<SDL_TouchFingerEvent>(event);
         const Point point{finger.x * layout.viewport.width,
                           finger.y * layout.viewport.height};
@@ -533,6 +556,7 @@ std::vector<Input> InputTranslator::Translate(
     case SDL_EVENT_FINGER_CANCELED:
       if (std::exchange(held_touch_release_, std::nullopt).has_value()) {
         press_device_.reset();
+        touch_seek_ended_ = drag_ == Drag::kSeek;
         CancelPress(out);
       }
       break;

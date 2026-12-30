@@ -526,7 +526,7 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.catalogue = &catalogue_;
   input.now_us = frame_time_us_;
   input.interaction = translator_.GetInteraction();
-  input.touch_input = translator_.UsingTouch();
+  input.touch_input = translator_.TouchKeepsTrackAwake();
   input.animator = &animator_;
   input.chrome_alpha = ChromeAlpha();
   input.glass_surfaces = glass_surfaces_ && !Contexts().high_contrast;
