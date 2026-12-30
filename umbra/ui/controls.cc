@@ -96,7 +96,7 @@ void FillSeekBar(const UiState& state, ControlView& view) {
   const Micros length = media.window_end_us - media.window_start_us;
   view.label_key = "control.seek";
   view.icon_token = "icon.seek";
-  view.visible = !InAdBreak(state);
+  view.visible = !InAdBreak(state) && (!media.live || HasLiveDvr(media));
   view.enabled = CanSeek(state);
   view.value_min = 0;
   view.value_max = 1;

@@ -1755,22 +1755,25 @@ test("touch and fine pointers switch laptop chrome and clear stale hover", async
 
 test("a live stream behind the edge shows the distance and a go-to-live badge that activates", async () => {
   const sections = {
-    live: true, atLiveEdge: false, position: 95_000_000, duration: 100_000_000,
+    live: true, atLiveEdge: false, windowStart: 70_000_000, position: 95_400_000, duration: 100_000_000,
+    liveOffset: -4_600_000,
     seekText: { key: "value.live", args: { behind_s: 5 } },
   };
   await withPlayer({}, { settings: defaults, state: { duration: Number.POSITIVE_INFINITY }, sections }, async (page) => {
     assert.equal(await text(page, "[part=time]"), "-0:05");
+    await fixture(page, ({ element }) => { element.cueMarkers = [80]; });
+    assert.equal(await page.locator("lux-player [part=seekbar-marker]").count(), 0);
     assert.equal(await page.getByRole("slider", { name: "Seek" }).getAttribute("aria-valuetext"), "Live, 5 seconds behind");
     const badge = page.getByRole("button", { name: "Go to live" });
     assert.equal(await badge.getAttribute("data-live-edge"), "false");
-    assert.equal(await badge.textContent(), "Go to live");
+    assert.equal(await badge.textContent(), "LIVE");
     await badge.click();
     assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 8 }]]);
   });
 });
 
 test("a live stream at the edge shows a LIVE badge and no distance", async () => {
-  const sections = { live: true, atLiveEdge: true, position: 100_000_000, duration: 100_000_000 };
+  const sections = { live: true, atLiveEdge: true, windowStart: 70_000_000, position: 95_000_000, duration: 100_000_000 };
   await withPlayer({}, { settings: defaults, state: { duration: Number.POSITIVE_INFINITY }, sections }, async (page) => {
     assert.equal(await text(page, "[part=time]"), "");
     const badge = page.getByRole("button", { name: "LIVE" });
@@ -1785,6 +1788,55 @@ test("a live stream at the edge shows a LIVE badge and no distance", async () =>
 test("on-demand media has no live badge", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     assert.equal(await page.locator("lux-player [part~=live-button]").evaluate((node) => node.hidden), true);
+  });
+});
+
+test("a growing live event shows elapsed duration at the edge and shrinks the fill while behind", async () => {
+  const sections = {
+    live: true, atLiveEdge: true, position: 115_000_000, duration: 120_000_000, liveOffset: 120_000_000,
+    phase: "playing", playing: true,
+  };
+  await withPlayer({}, { settings: defaults, state: { duration: Number.POSITIVE_INFINITY }, sections }, async (page) => {
+    const fill = () => page.locator("lux-player [part=seekbar-played]").evaluate((node) => node.style.width);
+    assert.equal(await text(page, "[part=time]"), "2:00");
+    assert.equal(await fill(), "100%");
+    await fixture(page, ({ ui }) => { ui.clock = 0; });
+    await update(page, {
+      controlsOverrides: { live: true, playing: true },
+      seek_bar: { at_live_edge: false, live_offset_us: -30_000_000, playhead: { position_us: 90_000_000, rate: 1, anchor_us: 0 } },
+    });
+    assert.equal(await text(page, "[part=time]"), "-0:30");
+    assert.equal(await fill(), "75%");
+    await fixture(page, ({ ui }) => {
+      ui.clock = 10_000_000;
+      ui.update({ seek_bar: { window_us: [0, 160_000_000], live_offset_us: -70_000_000 } });
+    });
+    assert.equal(await text(page, "[part=time]"), "-1:00");
+    assert.equal(await fill(), "62.5%");
+  });
+});
+
+test("a live stream with insufficient rewind keeps only the LIVE badge and can go live by touch", async () => {
+  const sections = { live: true, atLiveEdge: true, duration: 29_000_000, position: 29_000_000, showSeek: false };
+  await withPlayer({ hasTouch: true }, { settings: defaults, state: { duration: Number.POSITIVE_INFINITY }, sections }, async (page) => {
+    const slider = page.getByRole("slider", { name: "Seek" });
+    assert.equal(await slider.count(), 0);
+    assert.equal(await text(page, "[part=time]"), "");
+    assert.equal(await page.getByRole("button", { name: "LIVE" }).isVisible(), true);
+    await update(page, {
+      controlsOverrides: { live: true, showSeek: false },
+      seek_bar: { at_live_edge: false, playhead: { position_us: 20_000_000, rate: 0, anchor_us: 0 } },
+    });
+    assert.equal(await slider.count(), 0);
+    assert.equal(await text(page, "[part=time]"), "");
+    await page.getByRole("button", { name: "Go to live" }).tap();
+    assert.deepEqual((await intents(page)).at(-1), ["ACTIVATE", { argument: 8 }]);
+    await update(page, {
+      controlsOverrides: { live: true },
+      seek_bar: { window_us: [0, 30_000_000], live_offset_us: -10_000_000 },
+    });
+    assert.equal(await slider.isVisible(), true);
+    assert.equal(await text(page, "[part=time]"), "-0:10");
   });
 });
 
