@@ -662,6 +662,14 @@ class OklchTest(unittest.TestCase):
             "color.neutral.1000": "#000000", "color.blue.500": "#0096ff",
             "color.blue.600": "#0284c7", "color.blue.700": "#0369a1",
             "color.scrim.media": "#000000", "color.scheme.high.focus": "#ffff00",
+            "player.live.badge.outline": "#ffffff",
+            "player.live.badge.foreground": "#ffffff",
+            "player.live.badge.dot": "#ffffff",
+            "player.live.badge.edge_foreground": "#0c1020",
+            "player.live.badge.edge_dot": "#f0314a",
+            "player.live.clock.elapsed": "#ffffff",
+            "player.live.clock.separator": "#ffffff",
+            "player.live.clock.shadow.color": "#000000",
         }
         catalogue = token_model.load(TOKENS)
         literal = {

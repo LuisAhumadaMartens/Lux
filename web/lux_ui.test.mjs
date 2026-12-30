@@ -1027,6 +1027,16 @@ test("the modes schema takes a null, standing or absent warning and checks its m
   assert.deepEqual(validateSection("modes", partial), ["modes.warning.sequence: missing member"]);
 });
 
+test("the seek bar schema accepts a signed live clock and older recordings", () => {
+  const { seek_bar: bar } = JSON.parse(readFileSync(new URL("playing.json", goldenDirectory), "utf8")).view_model;
+  const older = structuredClone(bar);
+  delete older.live_offset_us;
+  assert.deepEqual(validateSection("seek_bar", older), []);
+  assert.deepEqual(validateSection("seek_bar", { ...bar, live_offset_us: -1_000_000 }), []);
+  assert.deepEqual(validateSection("seek_bar", { ...bar, live_offset_us: 30_000_000 }), []);
+  assert.equal(validateSection("seek_bar", { ...bar, live_offset_us: "30" }).length, 1);
+});
+
 test("the modes schema takes a null, known or absent picture ratio and checks its members", () => {
   const modes = JSON.parse(readFileSync(new URL("playing.json", goldenDirectory), "utf8")).view_model.modes;
   assert.equal(modes.picture_aspect_ratio, null);

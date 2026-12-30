@@ -119,11 +119,33 @@ inline constexpr float kTimeLineHeight = 1.35F;
 inline constexpr float kTimeSeparatorMargin = 6.0F;
 inline constexpr float kTimeSeparatorOpacity = 0.75F;
 
+inline constexpr float kLiveBadgeFont = 10.5F;
+inline constexpr float kLiveBadgeTracking = 0.04F;
+inline constexpr float kLiveBadgeBorder = 1.5F;
+inline constexpr float kLiveBadgeStart = 6.0F + kLiveBadgeBorder;
+inline constexpr float kLiveBadgeEnd = 7.0F + kLiveBadgeBorder;
+inline constexpr float kLiveBadgeDot = 7.0F;
+inline constexpr float kLiveBadgeGap = 5.0F;
+inline constexpr float kLiveBadgeHeight =
+    kLiveBadgeFont + (2 * (4.0F + kLiveBadgeBorder));
+inline constexpr float kLiveBadgeRadius = 6.0F;
+inline constexpr float kLiveBadgeOutlineOpacity = 0.62F;
+inline constexpr float kLiveBadgeTextOpacity = 0.78F;
+inline constexpr float kLiveBadgeDotOpacity = 0.6F;
+inline constexpr Rgba kLiveBadgeWhite{1, 1, 1, 1};
+inline constexpr Rgba kLiveBadgeInk{12.0F / 255, 16.0F / 255, 32.0F / 255, 1};
+inline constexpr Rgba kLiveBadgeRed{240.0F / 255, 49.0F / 255, 74.0F / 255, 1};
+inline constexpr float kLiveClockFont = 13.5F;
+inline constexpr float kLiveClockSeparatorMargin = 8.0F;
+inline constexpr float kLiveClockSeparatorOpacity = 0.6F;
+inline constexpr std::int64_t kLiveClockRoundingUs = 500'000;
+
 inline constexpr float kControlShadowOffset = 1.0F;
 inline constexpr float kIconShadowSigma = 1.0F;
 inline constexpr float kIconShadowOpacity = 0.4F;
 inline constexpr float kTimeShadowSigma = 1.5F;
 inline constexpr float kTimeShadowOpacity = 0.45F;
+inline constexpr float kLiveEdgeClockOpacity = 0.62F;
 inline constexpr float kPlayedShadowSigma = 2.0F;
 inline constexpr float kPlayedShadowOpacity = 0.25F;
 inline constexpr float kKnobShadowOffset = 2.0F;

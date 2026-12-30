@@ -683,13 +683,41 @@ TEST(ClockTextTest, LiveStreamsShowTheDistanceBehindTheEdgeOnly) {
   seek_bar.window_start_us = 0;
   seek_bar.window_end_us = 600'000'000;
   seek_bar.at_live_edge = false;
+  seek_bar.live_offset_us = -42'000'000;
   EXPECT_EQ(ClockText(seek_bar, 558'000'000, english, false), "-0:42");
+  EXPECT_EQ(ClockText(seek_bar, 558'500'000, english, false), "-0:42");
+  EXPECT_EQ(ClockText(seek_bar, 558'500'001, english, false), "-0:41");
   EXPECT_EQ(ClockText(seek_bar, 600'000'000, english, false), "-0:00");
   EXPECT_EQ(ClockText(seek_bar, 700'000'000, english, false), "-0:00");
   seek_bar.window_end_us = 4'000'000'000;
   EXPECT_EQ(ClockText(seek_bar, 0, english, false), "-1:06:40");
   seek_bar.at_live_edge = true;
+  seek_bar.live_offset_us.reset();
   EXPECT_EQ(ClockText(seek_bar, 3'999'000'000, english, false), "");
+}
+
+TEST(ClockTextTest, GrowingLiveStreamsShowElapsedTimeAtTheEdge) {
+  const StringCatalogue english;
+  umbra::ui::SeekBarSection seek_bar;
+  seek_bar.live = true;
+  seek_bar.at_live_edge = true;
+  seek_bar.window_start_us = 10'000'000;
+  seek_bar.window_end_us = 1'223'000'000;
+  seek_bar.live_offset_us = 1'213'000'000;
+  EXPECT_EQ(ClockText(seek_bar, 1'222'000'000, english, false), "20:13");
+  seek_bar.at_live_edge = false;
+  seek_bar.live_offset_us = -1'213'000'000;
+  EXPECT_EQ(ClockText(seek_bar, 10'000'000, english, false), "-20:13");
+}
+
+TEST(ClockTextTest, LiveStreamsWithoutEnoughRewindNeverShowTime) {
+  const StringCatalogue english;
+  umbra::ui::SeekBarSection seek_bar;
+  seek_bar.live = true;
+  seek_bar.window_end_us = 29'999'999;
+  EXPECT_EQ(ClockText(seek_bar, 0, english, false), "");
+  seek_bar.at_live_edge = true;
+  EXPECT_EQ(ClockText(seek_bar, 29'999'999, english, false), "");
 }
 
 TEST(ClockTextTest, LiveReservationUsesTheWholeWindowWithZeroedDigits) {
@@ -1670,6 +1698,41 @@ TEST_F(LayoutTest, EveryControlMeetsTheMinimumTargetAndStaysInside) {
     EXPECT_LE(control.hit.Bottom(), 270.0F);
     EXPECT_TRUE(layout.band.Intersected(control.hit).width > 0);
   }
+}
+
+TEST_F(LayoutTest, KeepsTheLiveBadgeAndRemovesTheClockAndTrackForShortDvr) {
+  const auto short_dvr = [](umbra::ui::Harness& harness) {
+    harness.Prepare(true);
+    harness.Send(umbra::ui::DurationChanged{.duration_us = 0, .live = true});
+    harness.Send(
+        umbra::ui::SeekableChanged{.start_us = 0, .end_us = 29'999'999});
+  };
+  const Layout layout = Compute(short_dvr, Size{480, 300});
+  EXPECT_EQ(layout.Find(umbra::ui::ControlId::kSeekBar), nullptr);
+  EXPECT_FALSE(layout.time_box.has_value());
+  EXPECT_FALSE(layout.secondary_time_box.has_value());
+  EXPECT_FALSE(layout.live_clock_separator.has_value());
+  const auto* live = layout.Find(umbra::ui::ControlId::kLive);
+  ASSERT_NE(live, nullptr);
+  ASSERT_TRUE(live->label.has_value());
+  EXPECT_EQ(live->label->text, "LIVE");
+  EXPECT_FLOAT_EQ(live->badge.height, 21.5F);
+  EXPECT_FLOAT_EQ(live->icon.width, 7);
+  EXPECT_GE(live->hit.height, style_.target);
+}
+
+TEST_F(LayoutTest, AClockBesideTheLiveBadgeKeepsTheSeparatorSpacing) {
+  const Layout layout = Compute(testing::LiveBehind, Size{480, 300});
+  const auto* live = layout.Find(umbra::ui::ControlId::kLive);
+  ASSERT_NE(live, nullptr);
+  ASSERT_TRUE(layout.live_clock_separator.has_value());
+  ASSERT_TRUE(layout.time_box.has_value());
+  const TextBlock& separator = *layout.live_clock_separator;
+  EXPECT_EQ(separator.text, "/");
+  EXPECT_NEAR(separator.origin.x - live->hit.Right(), 8, 0.001);
+  EXPECT_NEAR(layout.time_box->x - separator.origin.x -
+                  separator.shaped.advance * separator.font_size,
+              8, 0.001);
 }
 
 TEST_F(LayoutTest, AdControlsDoNotIntersectTheProviderReservedRegion) {
@@ -6049,6 +6112,20 @@ TEST_F(ComposeTest, TheSeekThumbFollowsTheExtrapolatedPlayhead) {
   EXPECT_EQ(ExtrapolatedPosition(snapshot_->seek_bar, base + 900'000'000'000),
             600'000'000);
   EXPECT_NEAR(PlayheadFraction(snapshot_->seek_bar, 300'000'000), 0.5, 1e-9);
+}
+
+TEST(PlayheadFractionTest, GrowingLiveFillRespectsTheEdgeAndScrubPreview) {
+  umbra::ui::SeekBarSection seek_bar;
+  seek_bar.live = true;
+  seek_bar.window_end_us = 120'000'000;
+  EXPECT_DOUBLE_EQ(PlayheadFraction(seek_bar, 60'000'000), 0.5);
+  seek_bar.window_end_us = 240'000'000;
+  EXPECT_DOUBLE_EQ(PlayheadFraction(seek_bar, 60'000'000), 0.25);
+  seek_bar.at_live_edge = true;
+  EXPECT_DOUBLE_EQ(PlayheadFraction(seek_bar, 232'000'000), 1);
+  seek_bar.scrub =
+      umbra::ui::ScrubPreview{.fraction = 0.75, .position_us = 180'000'000};
+  EXPECT_DOUBLE_EQ(PlayheadFraction(seek_bar, 232'000'000), 0.75);
 }
 
 TEST_F(ComposeTest, PositionsAdvanceAtDisplayRatesWithoutNewSnapshots) {

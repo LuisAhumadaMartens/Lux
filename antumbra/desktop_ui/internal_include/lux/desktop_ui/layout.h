@@ -33,6 +33,7 @@ struct ControlLayout {
   Rect hit;
   Rect icon;
   Rect track;
+  Rect badge;
   IconId icon_id = IconId::kDot;
   bool slider = false;
   bool rtl = false;
@@ -197,6 +198,7 @@ struct Layout {
   bool resting_seek_visible = false;
   std::optional<TextBlock> ad_position;
   std::optional<TextBlock> ad_countdown;
+  std::optional<TextBlock> live_clock_separator;
   float time_baseline = 0;
   float secondary_time_baseline = 0;
   float time_font_size = 0;

@@ -2546,6 +2546,34 @@ class Painter {
     }
   }
 
+  void PaintLiveBadge(const ControlLayout& control, const ControlView& view) {
+    const bool at_edge = view_model_->seek_bar.at_live_edge;
+    const bool hover = Hovered(control.id);
+    const float alpha =
+        input_.chrome_alpha * (view.enabled ? 1.0F : style_.disabled_opacity);
+    Occupy(control.badge, alpha);
+    list_.FillAndStrokeRoundedRect(
+        control.badge, kLiveBadgeRadius,
+        at_edge ? Scaled(kLiveBadgeWhite, alpha) : Rgba{}, kLiveBadgeBorder,
+        Scaled(kLiveBadgeWhite,
+               (at_edge || hover ? 1.0F : kLiveBadgeOutlineOpacity) * alpha));
+    list_.FillRoundedRect(
+        control.icon, control.icon.width / 2,
+        Scaled(at_edge ? kLiveBadgeRed : kLiveBadgeWhite,
+               (at_edge ? 1.0F : kLiveBadgeDotOpacity) * alpha));
+    if (control.label.has_value()) {
+      PaintText(
+          control.label->shaped, control.label->origin,
+          control.label->font_size,
+          Scaled(at_edge ? kLiveBadgeInk : kLiveBadgeWhite,
+                 (at_edge || hover ? 1.0F : kLiveBadgeTextOpacity) * alpha),
+          GlyphStyle{.bold = true, .italic = false, .sideways = false});
+    }
+    if (Focused(control.id)) {
+      PaintRing(control.badge, kLiveBadgeRadius);
+    }
+  }
+
   [[nodiscard]] float TrackAlpha() const {
     const umbra::ui::ProgressSection& progress = view_model_->progress;
     return progress.visible && progress.idle == umbra::ui::IdleMode::kProgress
@@ -2589,9 +2617,7 @@ class Painter {
     const Window window = WindowOf(seek_bar);
     const Rect& track = control.track;
     const float radius = minimal ? 0.0F : track.height / 2;
-    const double fraction = seek_bar.scrub.has_value()
-                                ? seek_bar.scrub->fraction
-                                : FractionOf(window, Position());
+    const double fraction = PlayheadFraction(seek_bar, Position());
     const float played_width = track.width * static_cast<float>(fraction);
     Moved(minimal ? Pose{} : TrackPose(), track, [&] {
       Occupy(track, alpha);
@@ -2715,9 +2741,7 @@ class Painter {
     }
     const auto& seek_bar = view_model_->seek_bar;
     const Window window = WindowOf(seek_bar);
-    const double fraction = seek_bar.scrub.has_value()
-                                ? seek_bar.scrub->fraction
-                                : FractionOf(window, Position());
+    const double fraction = PlayheadFraction(seek_bar, Position());
     const bool edge = control.region == "edge";
     const Rect track = ThemedTrack(control);
     const float alpha = TrackAlpha();
@@ -2981,6 +3005,18 @@ class Painter {
         TimeText(seek_bar, view_model_->progress.time_mode, side,
                  layout_->combined_time, shown, *input_.catalogue, false,
                  layout_->elapsed_time_only, layout_->time_separator);
+    if (text.empty()) {
+      return;
+    }
+    if (side == TimeSide::kPrimary && layout_->live_clock_separator) {
+      const TextBlock& separator = *layout_->live_clock_separator;
+      PaintText(separator.shaped, separator.origin, separator.font_size,
+                Scaled(style_.text_primary,
+                       input_.chrome_alpha * kLiveClockSeparatorOpacity));
+    }
+    const float clock_alpha =
+        input_.chrome_alpha *
+        (seek_bar.live && seek_bar.at_live_edge ? kLiveEdgeClockOpacity : 1.0F);
     const float size = layout_->time_font_size;
     const float margin = layout_->time_separator_margin;
     const std::string_view mark = layout_->time_separator;
@@ -3021,15 +3057,13 @@ class Painter {
     };
     if (ShowsShadows()) {
       paint([&](const Part& part, Point origin) {
-        PaintTextShadow(
-            part.shaped, origin, size,
-            kTimeShadowOpacity * part.opacity * input_.chrome_alpha);
+        PaintTextShadow(part.shaped, origin, size,
+                        kTimeShadowOpacity * part.opacity * clock_alpha);
       });
     }
     paint([&](const Part& part, Point origin) {
-      PaintText(
-          part.shaped, origin, size,
-          Scaled(style_.text_primary, part.opacity * input_.chrome_alpha));
+      PaintText(part.shaped, origin, size,
+                Scaled(style_.text_primary, part.opacity * clock_alpha));
     });
   }
 
@@ -3364,6 +3398,8 @@ class Painter {
       AsItem(control.region, item, control.hit, [&] {
         if (control.id == ControlId::kSeekBar) {
           PaintSeek(control, *view);
+        } else if (control.id == ControlId::kLive) {
+          PaintLiveBadge(control, *view);
         } else if (control.slider) {
           PaintVolume(control, *view);
         } else {
@@ -3572,6 +3608,12 @@ std::int64_t ExtrapolatedPosition(const umbra::ui::SeekBarSection& seek_bar,
 
 double PlayheadFraction(const umbra::ui::SeekBarSection& seek_bar,
                         std::int64_t position_us) {
+  if (seek_bar.scrub.has_value()) {
+    return seek_bar.scrub->fraction;
+  }
+  if (seek_bar.live && seek_bar.at_live_edge) {
+    return 1;
+  }
   return FractionOf(WindowOf(seek_bar), position_us);
 }
 

@@ -121,7 +121,7 @@ class LuxUiGoldenTest {
     }
 
     private fun wire(section: LuxUiSeekBar): Map<String, Any?> =
-        mapOf(
+        mutableMapOf(
             "version" to section.version.toDouble(),
             "playhead" to
                 mapOf(
@@ -149,7 +149,9 @@ class LuxUiGoldenTest {
                 section.scrub?.let {
                     mapOf("fraction" to it.fraction, "position_us" to it.positionUs.toDouble())
                 },
-        )
+        ).apply {
+            section.liveOffsetUs?.let { put("live_offset_us", it.toDouble()) }
+        }
 
     private fun wire(span: LuxUiSpan): List<Double> = listOf(span.startUs.toDouble(), span.endUs.toDouble())
 
