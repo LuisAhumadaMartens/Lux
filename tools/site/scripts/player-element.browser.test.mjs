@@ -4733,6 +4733,7 @@ test("a sized mobile player gives an ad break the whole 16:9 box", async () => {
     assert.deepEqual(await hostBox(page), [400, 225]);
     await update(page, { modes: { ad: { ...adMode, active: true } } });
     await page.locator("lux-player [part=root][data-ad]").waitFor({ state: "attached" });
+    await page.waitForFunction(() => globalThis.fixture.element.adContainer.getBoundingClientRect().height >= 225);
     const ad = await rects(page);
     assert.ok(ad.container.bottom - ad.container.top >= 225, JSON.stringify(ad));
     await update(page, { modes: { ad: { ...adMode, active: false } } });

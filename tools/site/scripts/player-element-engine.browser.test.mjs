@@ -2291,11 +2291,10 @@ test(`${browserName} keeps compact inline phone controls reachable by touch`, {
       && volumeBox.y >= rootBox.y && volumeBox.y + volumeBox.height <= rootBox.y + rootBox.height);
     await volume.tap();
     await page.waitForFunction(() => Math.abs(globalThis.fixture.player.volume - 0.5) < 0.1);
-    const statistics = page.getByRole("button", { name: "Statistics" });
     const panel = root.locator("[part=stats]");
-    await statistics.tap();
+    await fixture(page, ({ element }) => { element.statsVisible = true; });
     await panel.waitFor();
-    await statistics.tap();
+    await panel.getByRole("button", { name: "Close statistics" }).tap();
     await panel.waitFor({ state: "hidden" });
 
     await settings.tap();
@@ -2664,7 +2663,7 @@ test("a small element shows its size and the cap it puts on the quality in the s
   const { context, page, failures } = await openEngine({}, "/viewport/master.m3u8", undefined, { width: 300 });
   try {
     await ready(page);
-    await page.getByRole("button", { name: "Statistics" }).click();
+    await fixture(page, ({ element }) => { element.statsVisible = true; });
     await startPlayback(page, 2.5);
     await page.waitForFunction(() => /Capped at/.test(globalThis.fixture.element.shadowRoot.querySelector("[part=stats]").innerText), undefined, { timeout: 30000 });
     const stats = await page.locator("lux-player [part=stats]").innerText();
