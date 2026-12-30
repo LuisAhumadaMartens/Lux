@@ -81,7 +81,11 @@ class FakeHarness final : public PortHarness {
          .video_height = 360,
          .buffer_ahead = TimeDelta::FromSeconds(4),
          .access_point_interval = TimeDelta::FromSeconds(2),
-         .zero_date_unix_micros = 1'700'000'000'000'000});
+         .zero_date_unix_micros = 1'700'000'000'000'000,
+         .interstitials = {{.id = "mid-roll",
+                            .start = MediaTime::FromSeconds(1),
+                            .duration = TimeDelta::FromSeconds(2),
+                            .resume_offset = TimeDelta::Zero()}}});
   }
 
   Port& UnderTest() override { return port_; }
@@ -171,7 +175,8 @@ class FakeHarness final : public PortHarness {
         .url = std::string(kUrlPlayerClip),
         .unreachable_url = std::string(kUrlPlayerMissing),
         .duration = MediaTime::FromSeconds(10),
-        .position_tolerance = TimeDelta::Zero()};
+        .position_tolerance = TimeDelta::Zero(),
+        .interstitial_url = std::string(kUrlPlayerClip)};
   }
 
   absl::Status AdvanceUrlPlayback(UrlPlayer& player,

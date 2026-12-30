@@ -92,6 +92,8 @@ class PlaybackStateMachine {
     std::function<void(uint64_t)> on_frames_dropped;
     std::function<void(uint64_t)> on_audio_underruns;
     std::function<void()> on_late_video;
+    std::function<void(const penumbra::UrlMediaDescription*)>
+        on_url_interstitials;
     std::function<void(bool selected, penumbra::MediaTime duration)>
         on_output_selection;
     std::function<void(const observability::MetricsEvent&)> on_metric;
@@ -125,6 +127,7 @@ class PlaybackStateMachine {
     penumbra::UrlPlayerCapabilities capabilities;
     std::optional<penumbra::VideoCeiling> video_ceiling;
     bool allow_external_playback = false;
+    bool present_interstitials = false;
     std::vector<base::ErrorDetail> load_gaps;
   };
 
@@ -314,7 +317,7 @@ class PlaybackStateMachine {
   void OpenUrlPlayer(
       penumbra::MediaTime start = penumbra::MediaTime::Unknown());
   [[nodiscard]] absl::Status CreateUrlPort(penumbra::MediaTime start);
-  void OnUrlMediaChanged();
+  void OnUrlMediaChanged(const penumbra::MediaChanged& change);
   void ApplyUrlDescription(penumbra::UrlMediaDescription next);
   absl::Status IssueUrlSeek(penumbra::MediaTime position, SeekMode mode);
   void CheckUrlLoadComplete();

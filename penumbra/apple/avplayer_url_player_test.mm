@@ -55,6 +55,19 @@
 #error "LUX_HLS_FIXTURE_DIR must name the HLS fixture directory"
 #endif
 
+@interface LuxTestDateRangeCollector : NSObject <AVPlayerItemMetadataCollectorPushDelegate>
+@property(nonatomic, copy) NSArray<AVDateRangeMetadataGroup*>* groups;
+@end
+
+@implementation LuxTestDateRangeCollector
+- (void)metadataCollector:(AVPlayerItemMetadataCollector*)collector
+    didCollectDateRangeMetadataGroups:(NSArray<AVDateRangeMetadataGroup*>*)groups
+                   indexesOfNewGroups:(NSIndexSet*)added
+              indexesOfModifiedGroups:(NSIndexSet*)changed {
+  self.groups = groups;
+}
+@end
+
 namespace penumbra::apple {
 namespace {
 
@@ -173,19 +186,20 @@ class FixtureServer {
     }
     const bool head = request.compare(0, first, "HEAD") == 0;
     const std::string target = request.substr(first + 1, second - first - 1);
+    const std::string path = target.substr(0, target.find('?'));
     std::string body;
     bool published = false;
     {
       const std::scoped_lock lock(mutex_);
       targets_.push_back(target);
-      if (const auto entry = published_.find(target); entry != published_.end()) {
+      if (const auto entry = published_.find(path); entry != published_.end()) {
         body = entry->second;
         published = true;
       }
     }
-    bool found = published || target.find("..") == std::string::npos;
+    bool found = published || path.find("..") == std::string::npos;
     if (found && !published) {
-      std::ifstream file(root_ + target, std::ios::binary);
+      std::ifstream file(root_ + path, std::ios::binary);
       found = file.good();
       if (found) {
         body.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
@@ -209,7 +223,7 @@ class FixtureServer {
       headers += "Content-Range: bytes " + std::to_string(start) + "-" +
                  std::to_string(start + body.size() - 1) + "/" + std::to_string(total) + "\r\n";
     }
-    const bool playlist = std::string_view(target).ends_with(".m3u8");
+    const bool playlist = std::string_view(path).ends_with(".m3u8");
     std::string response =
         "HTTP/1.1 " + status + "\r\n" + headers + "Content-Type: " +
         (playlist ? "application/vnd.apple.mpegurl" : "application/octet-stream") +
@@ -271,7 +285,8 @@ class AvPlayerHarness final : public PortHarness {
     return conformance::UrlPlayerFixture{.url = server_->BaseUrl() + "/master.m3u8",
                                          .unreachable_url = server_->BaseUrl() + "/missing.m3u8",
                                          .duration = MediaTime::FromMicroseconds(2'021'333),
-                                         .position_tolerance = TimeDelta::FromMilliseconds(100)};
+                                         .position_tolerance = TimeDelta::FromMilliseconds(100),
+                                         .interstitial_url = {}};
   }
 
   absl::Status AdvanceUrlPlayback(UrlPlayer& player, absl::Duration elapsed) override {
@@ -591,7 +606,13 @@ class AvPlayerInterstitialTest : public AvPlayerUrlPlayerTest {
 #EXT-X-STREAM-INF:BANDWIDTH=100000,CODECS="avc1.42C00C,mp4a.40.2",AUDIO="aud"
 primary.m3u8
 )");
-    const std::string asset = server_->BaseUrl() + "/video_high/index.m3u8";
+    server_->Publish("/video_high/ad.m3u8", R"(#EXTM3U
+#EXT-X-VERSION:7
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="English",DEFAULT=YES,URI="../audio_en/index.m3u8"
+#EXT-X-STREAM-INF:BANDWIDTH=200000,CODECS="avc1.42C00C,mp4a.40.2",AUDIO="aud"
+index.m3u8
+)");
+    const std::string asset = server_->BaseUrl() + "/video_high/ad.m3u8";
     server_->Publish("/primary.m3u8",
                      "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:2\n"
                      "#EXT-X-PLAYLIST-TYPE:VOD\n"
@@ -639,12 +660,86 @@ TEST_F(AvPlayerInterstitialTest, TheStreamsBreaksAreWithheldToTheEndOfThePrimary
   ASSERT_TRUE(SpinUntil([this, monitor, &presented] {
     presented =
         presented || monitor.currentEvent != nil || monitor.interstitialPlayer.currentItem != nil;
+    const auto description = player_->GetMediaDescription();
+    if (description.ok()) {
+      EXPECT_TRUE(description->interstitials.empty());
+      EXPECT_FALSE(description->active_interstitial_id.has_value());
+      EXPECT_TRUE(description->interstitial_time.is_unknown());
+    }
     return callbacks_->Reached(PlayerState::kEndOfStream);
   }));
 
   EXPECT_FALSE(presented);
   EXPECT_EQ(monitor.events.count, 0U);
   EXPECT_FALSE(server_->WasAskedFor("/video_high/"));
+}
+
+TEST_F(AvPlayerInterstitialTest, ACollectedBreakCanBeScheduledAfterItsMetadataHasBeenRead) {
+  NSString* const address =
+      [NSString stringWithUTF8String:(server_->BaseUrl() + Playlist()).c_str()];
+  ASSERT_TRUE(address != nil);
+  NSURL* const url = [NSURL URLWithString:address];
+  ASSERT_TRUE(url != nil);
+  AVPlayerItem* const item = [AVPlayerItem playerItemWithURL:url];
+  item.automaticallyHandlesInterstitialEvents = NO;
+  AVPlayerItemMetadataCollector* const collector = [[AVPlayerItemMetadataCollector alloc]
+      initWithIdentifiers:nil
+        classifyingLabels:@[ @"com.apple.hls.interstitial" ]];
+  LuxTestDateRangeCollector* const delegate = [[LuxTestDateRangeCollector alloc] init];
+  [collector setDelegate:delegate queue:dispatch_get_main_queue()];
+  [item addMediaDataCollector:collector];
+  AVPlayer* const platform = [AVPlayer playerWithPlayerItem:item];
+  AVPlayerInterstitialEventController* const controller =
+      [AVPlayerInterstitialEventController interstitialEventControllerWithPrimaryPlayer:platform];
+
+  ASSERT_TRUE(SpinUntil([delegate] { return delegate.groups.count == 2; }))
+      << "date ranges: " << delegate.groups.count << ", item status: " << item.status;
+  NSMutableDictionary<NSString*, AVDateRangeMetadataGroup*>* const groups =
+      [[NSMutableDictionary alloc] init];
+  NSArray<AVDateRangeMetadataGroup*>* const collected = delegate.groups;
+  for (NSUInteger i = 0; i < collected.count; ++i) {
+    AVDateRangeMetadataGroup* const group = collected[i];
+    ASSERT_TRUE(group.uniqueID != nil);
+    groups[group.uniqueID] = group;
+  }
+  AVDateRangeMetadataGroup* const pre = groups[@"pre-roll"];
+  AVDateRangeMetadataGroup* const mid = groups[@"mid-roll"];
+  ASSERT_TRUE(pre != nil && mid != nil);
+  EXPECT_DOUBLE_EQ([mid.startDate timeIntervalSinceDate:pre.startDate], 1.0);
+  EXPECT_DOUBLE_EQ([mid.endDate timeIntervalSinceDate:mid.startDate], 2.0);
+  NSArray<AVMetadataItem*>* const assets =
+      [AVMetadataItem metadataItemsFromArray:mid.items
+                                     withKey:@"X-ASSET-URI"
+                                    keySpace:AVMetadataKeySpaceHLSDateRange];
+  ASSERT_EQ(assets.count, 1U);
+  NSString* const asset =
+      [NSString stringWithUTF8String:(server_->BaseUrl() + "/video_high/ad.m3u8").c_str()];
+  NSString* const collected_asset = assets.firstObject.stringValue;
+  ASSERT_TRUE([collected_asset isEqualToString:asset]);
+  EXPECT_EQ(controller.events.count, 0U);
+  ASSERT_FALSE(server_->WasAskedFor("/video_high/"));
+  ASSERT_TRUE(collected_asset != nil);
+  NSURL* const asset_url = [NSURL URLWithString:collected_asset];
+  ASSERT_TRUE(asset_url != nil);
+  NSString* const identifier = mid.uniqueID;
+  ASSERT_TRUE(identifier != nil);
+  AVPlayerInterstitialEvent* const event =
+      [AVPlayerInterstitialEvent interstitialEventWithPrimaryItem:item date:mid.startDate];
+  event.identifier = identifier;
+  event.templateItems = @[ [AVPlayerItem playerItemWithURL:asset_url] ];
+  event.resumptionOffset = kCMTimeZero;
+  controller.events = @[ event ];
+  AVPlayerLayer* const layer = [AVPlayerLayer playerLayerWithPlayer:platform];
+  layer.frame = CGRectMake(0, 0, 160, 90);
+  [platform play];
+  EXPECT_TRUE(SpinUntil([this, controller, identifier] {
+    return [controller.currentEvent.identifier isEqualToString:identifier] &&
+           CMTimeGetSeconds(controller.interstitialPlayer.currentTime) > 0 &&
+           server_->WasAskedFor("/video_high/seg_0.m4s");
+  }));
+  [platform pause];
+  layer.player = nil;
+  [platform replaceCurrentItemWithPlayerItem:nil];
 }
 
 TEST_F(AvPlayerUrlPlayerTest, MalformedOrUnknownTrackIdentifiersAreNotFound) {
@@ -733,6 +828,15 @@ TEST(AvPlayerUrlPlayerProviderTest, AnUnparsableUrlIsRejected) {
   config.url = "http://exa mple.invalid/ a b";
   const auto created = provider.CreateUrlPlayer(config, std::make_shared<CollectingCallbacks>());
   EXPECT_EQ(created.status().code(), absl::StatusCode::kInvalidArgument);
+}
+
+TEST(AvPlayerUrlPlayerProviderTest, ARequestForUndeclaredInterstitialsIsRejected) {
+  AvPlayerUrlPlayerProvider provider;
+  UrlPlayerConfig config;
+  config.url = "https://example.invalid/interstitials.m3u8";
+  config.present_interstitials = true;
+  const auto created = provider.CreateUrlPlayer(config, std::make_shared<CollectingCallbacks>());
+  EXPECT_EQ(created.status().code(), absl::StatusCode::kUnimplemented);
 }
 
 }

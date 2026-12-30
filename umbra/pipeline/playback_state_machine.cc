@@ -2348,6 +2348,7 @@ absl::Status PlaybackStateMachine::CreateUrlPort(penumbra::MediaTime start) {
   config.video_ceiling = url_source_->video_ceiling;
   config.display = display_settings_;
   config.allow_external_playback = url_source_->allow_external_playback;
+  config.present_interstitials = url_source_->present_interstitials;
   config.preserves_pitch = preserves_pitch_;
   if (!config.preserves_pitch) {
     if (auto gap = CheckUrlPlayerGap(UrlPlayerGap::kPreservesPitchOff,
@@ -2410,8 +2411,16 @@ absl::Status PlaybackStateMachine::IssueUrlSeek(penumbra::MediaTime position,
                                  : url_player_->Seek(next, position);
 }
 
-void PlaybackStateMachine::OnUrlMediaChanged() {
+void PlaybackStateMachine::OnUrlMediaChanged(
+    const penumbra::MediaChanged& change) {
   if (url_player_ == nullptr || error_.has_value()) {
+    return;
+  }
+  if (change.description) {
+    ApplyUrlDescription(*change.description);
+    return;
+  }
+  if (url_source_->present_interstitials) {
     return;
   }
   auto described = url_player_->GetMediaDescription();
@@ -2450,6 +2459,9 @@ void PlaybackStateMachine::ApplyUrlDescription(
       std::move(url_description_);
   url_description_ = std::move(next);
   const penumbra::UrlMediaDescription& current = *url_description_;
+  if (url_source_->present_interstitials && config_.on_url_interstitials) {
+    config_.on_url_interstitials(&current);
+  }
   RestoreUrlSelections();
   const penumbra::MediaTime previous_duration = duration_;
   duration_ = current.timeline.duration;
@@ -2912,6 +2924,7 @@ std::unique_ptr<PlaybackStateMachine> PlaybackStateMachine::CreateAdPipeline()
   config.observe_memory_pressure = false;
   config.on_transition = {};
   config.on_output_selection = {};
+  config.on_url_interstitials = {};
   config.on_frames_dropped = {};
   config.on_audio_underruns = {};
   config.on_metric = {};
@@ -2997,6 +3010,10 @@ std::optional<penumbra::MediaTime> PlaybackStateMachine::ParkedDuration()
 void PlaybackStateMachine::StopPort() {
   if (Control() == nullptr) {
     return;
+  }
+  if (url_player_ && url_source_->present_interstitials &&
+      config_.on_url_interstitials) {
+    config_.on_url_interstitials(nullptr);
   }
   FlushDroppedFrames();
   port_dropped_frames_ = 0;
@@ -3958,8 +3975,8 @@ void PlaybackStateMachine::OnPortEvent(penumbra::PlayerEvent event) {
   if (shut_down_ || Control() == nullptr || event.ticket != ticket_) {
     return;
   }
-  if (std::holds_alternative<penumbra::MediaChanged>(event.detail)) {
-    OnUrlMediaChanged();
+  if (const auto* media = std::get_if<penumbra::MediaChanged>(&event.detail)) {
+    OnUrlMediaChanged(*media);
   } else if (const auto* request =
                  std::get_if<penumbra::NeedsData>(&event.detail)) {
     OnNeedsData(*request);
@@ -4148,7 +4165,9 @@ void PlaybackStateMachine::OnPortState(const penumbra::StateChanged& change) {
                 std::max(snapshot->media_time, penumbra::MediaTime::Zero());
           }
         }
-        OnUrlMediaChanged();
+        if (!url_source_->present_interstitials) {
+          OnUrlMediaChanged({});
+        }
       }
       break;
     case penumbra::PlayerState::kStarved:

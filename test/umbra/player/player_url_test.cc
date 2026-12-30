@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -7,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "absl/time/time.h"
@@ -132,6 +134,13 @@ TEST_F(PlayerUrlTest, RequestingAvplayerPlaysTheUrlThroughTheUrlPlayer) {
   if (!kHonoured) {
     GTEST_SKIP() << "playback.path is an Apple setting";
   }
+  penumbra::test::FakeUrlMedia media;
+  media.interstitials = {{.id = "midroll",
+                          .start = penumbra::MediaTime::FromSeconds(1),
+                          .duration = penumbra::TimeDelta::FromSeconds(3),
+                          .restrict_skip = true,
+                          .restrict_jump = true}};
+  port_.UrlPlayers().Serve(std::string(kHlsUrl), std::move(media));
   Create();
   Prefer("avplayer");
   Load(std::string(kHlsUrl));
@@ -139,6 +148,7 @@ TEST_F(PlayerUrlTest, RequestingAvplayerPlaysTheUrlThroughTheUrlPlayer) {
   EXPECT_TRUE(resolved_.empty());
   ASSERT_NE(port_.UrlPlayers().Latest(), nullptr);
   EXPECT_EQ(port_.UrlPlayers().Latest()->Config().url, std::string(kHlsUrl));
+  EXPECT_FALSE(port_.UrlPlayers().Latest()->Config().present_interstitials);
   Do([this] {
     ASSERT_TRUE(
         port_.UrlPlayers().Latest()->Advance(absl::ZeroDuration()).ok());
@@ -146,6 +156,18 @@ TEST_F(PlayerUrlTest, RequestingAvplayerPlaysTheUrlThroughTheUrlPlayer) {
   Dispatch();
   EXPECT_EQ(player_->ready_state(), ReadyState::kHaveEnoughData);
   EXPECT_DOUBLE_EQ(player_->duration(), 10.0);
+  StartPlayback();
+  Do([this] {
+    ASSERT_TRUE(port_.UrlPlayers().Latest()->Advance(absl::Seconds(2)).ok());
+  });
+  Dispatch();
+  Do([this] {
+    EXPECT_DOUBLE_EQ(player_->current_time(), 2.0);
+    EXPECT_DOUBLE_EQ(player_->content_time(), 2.0);
+    EXPECT_TRUE(player_->ad_breaks().empty());
+    EXPECT_FALSE(player_->current_ad_break().has_value());
+    EXPECT_TRUE(std::isnan(player_->current_ad_break_time()));
+  });
 }
 
 TEST_F(PlayerUrlTest, ASourceTypeHintMakesAnExtensionlessUrlHls) {

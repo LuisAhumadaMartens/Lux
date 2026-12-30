@@ -6,6 +6,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -38,6 +39,7 @@ struct FakeUrlMedia {
   TimeDelta buffer_ahead = TimeDelta::FromSeconds(4);
   TimeDelta access_point_interval = TimeDelta::FromSeconds(2);
   std::optional<int64_t> zero_date_unix_micros;
+  std::vector<UrlInterstitial> interstitials;
 };
 
 class FakeUrlPlayer;
@@ -123,6 +125,7 @@ class FakeUrlPlayer final : public UrlPlayer {
   absl::Status Present(absl::Duration elapsed);
   absl::Status Select(std::vector<UrlTrack>* tracks, std::string_view id,
                       bool feature, bool allow_none);
+  absl::Status AdvancePresentation(int64_t step);
   bool Buffer();
   [[nodiscard]] int64_t EndMicros() const;
   [[nodiscard]] SeekTicket EventTicket() const;
@@ -141,6 +144,9 @@ class FakeUrlPlayer final : public UrlPlayer {
   bool external_allowed_;
   bool external_active_ = false;
   std::optional<VideoCeiling> ceiling_;
+  std::set<std::string> played_interstitials_;
+  const UrlInterstitial* active_interstitial_ = nullptr;
+  MediaTime interstitial_time_ = MediaTime::Unknown();
   bool described_ = false;
   bool stalled_ = false;
   bool stopped_ = false;
