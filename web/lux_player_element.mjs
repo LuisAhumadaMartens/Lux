@@ -3930,7 +3930,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#statisticsEntry = new StatisticsEntry({
       root,
       host: {
-        allowed: () => this.#statisticsAllowed(),
+        allowed: () => this.#ui !== null && this.#statisticsAllowed(),
         panelOpen: () => !this.#parts.stats.hidden,
         showPanel: (visible) => this.#showStatistics(visible),
         menuOpen: () => this.#sections.menu?.open === true,
@@ -6476,7 +6476,7 @@ export class LuxPlayerElement extends HTMLElement {
 
   #statisticsAllowed() {
     const root = this.#root;
-    return this.#ui !== null && this.#setting("ui.statistics.enabled") !== false
+    return this.#setting("ui.statistics.enabled") !== false
       && !root.hasAttribute("data-width-minimal") && !root.hasAttribute("data-ad") && this.#parts.error.hidden;
   }
 
