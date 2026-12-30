@@ -1238,6 +1238,17 @@ TEST(InputTranslatorTest, VolumePopoverFollowsMouseHoverWithDelayedDismissal) {
   EXPECT_FALSE(translator.VolumeOpen());
 }
 
+TEST(InputTranslatorTest, VolumeRevealedByAKeyClosesAfterItsTimeout) {
+  InputTranslator translator;
+  translator.RevealVolume(1'000);
+  EXPECT_TRUE(translator.VolumeOpen());
+  EXPECT_FALSE(translator.ExpireVolume(1'200'999));
+  translator.RevealVolume(1'200'999);
+  EXPECT_FALSE(translator.ExpireVolume(2'400'998));
+  EXPECT_TRUE(translator.ExpireVolume(2'400'999));
+  EXPECT_FALSE(translator.VolumeOpen());
+}
+
 TEST(InputTranslatorTest, VolumeHoverClearsSeekTrackProximity) {
   using umbra::ui::ControlId;
   Layout layout = LayoutWithVolumeButton();

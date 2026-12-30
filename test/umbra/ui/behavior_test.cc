@@ -2214,6 +2214,57 @@ TEST(Keyboard, UnmutingByVolumeUnmutes) {
   EXPECT_EQ(LastOf<PlayerSetMuted>(harness)->muted, false);
 }
 
+TEST(Volume, TheMuteIconFollowsTheAudibleLevel) {
+  Harness harness;
+  harness.Prepare(true);
+  const auto expect_mute = [&harness](std::string_view icon, bool pressed) {
+    const auto snapshot = harness.Snapshot();
+    const ControlView* mute = Find(*snapshot, ControlId::kMute);
+    ASSERT_NE(mute, nullptr);
+    EXPECT_EQ(mute->icon_token, icon);
+    EXPECT_EQ(mute->pressed, pressed);
+  };
+  expect_mute("icon.volume_on", false);
+  harness.Send(SetVolume{.volume = 0.5});
+  expect_mute("icon.volume_on", false);
+  harness.Send(SetVolume{.volume = 0.499});
+  expect_mute("icon.volume_low", false);
+  harness.Send(SetVolume{.volume = 0});
+  expect_mute("icon.volume_off", true);
+  harness.Send(SetVolume{.volume = 0.8});
+  harness.Send(ToggleMute{});
+  expect_mute("icon.volume_off", true);
+}
+
+TEST(Volume, UnmutingASilentPlayerRestoresHalfVolume) {
+  for (const double silent : {0.0, 0.049}) {
+    Harness harness;
+    harness.Prepare(true);
+    harness.Send(SetVolume{.volume = silent});
+    harness.Send(ToggleMute{});
+    if (silent > 0) {
+      EXPECT_TRUE(harness.State().media.muted);
+      harness.Send(ToggleMute{});
+    }
+    EXPECT_FALSE(harness.State().media.muted);
+    EXPECT_EQ(harness.State().media.volume, 0.5);
+    EXPECT_EQ(LastOf<PlayerSetVolume>(harness)->volume, 0.5);
+  }
+}
+
+TEST(Volume, UnmutingAnAudiblePlayerKeepsItsLevel) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(SetVolume{.volume = 0.05});
+  harness.Send(ToggleMute{});
+  harness.ClearEffects();
+  harness.Send(ToggleMute{});
+  EXPECT_FALSE(harness.State().media.muted);
+  EXPECT_EQ(harness.State().media.volume, 0.05);
+  EXPECT_EQ(Count<PlayerSetVolume>(harness), 0U);
+  EXPECT_EQ(Count<PlayerSetMuted>(harness), 1U);
+}
+
 TEST(Presentation, FullscreenIsRequestedAndConfirmedByTheEngine) {
   Harness harness;
   harness.Prepare(true);

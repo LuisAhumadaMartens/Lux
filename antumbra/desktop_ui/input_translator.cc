@@ -192,6 +192,11 @@ bool InputTranslator::ExpireVolume(std::int64_t now_us) {
   return true;
 }
 
+void InputTranslator::RevealVolume(std::int64_t now_us) {
+  volume_hovered_ = true;
+  volume_close_us_ = now_us + kVolumeKeyUs;
+}
+
 void InputTranslator::CloseVolumeAfter(std::int64_t delay_us) {
   volume_close_us_ = now_us_ + delay_us;
 }
