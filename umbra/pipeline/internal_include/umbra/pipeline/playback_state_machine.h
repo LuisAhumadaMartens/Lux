@@ -216,6 +216,7 @@ class PlaybackStateMachine {
   [[nodiscard]] penumbra::MediaTime GetDuration() const { return duration_; }
   [[nodiscard]] std::optional<SeekableRange> GetSeekableRange() const;
   [[nodiscard]] bool IsAtLiveEdge() const { return at_live_edge_; }
+  [[nodiscard]] std::optional<penumbra::TimeDelta> BufferAhead() const;
   [[nodiscard]] std::optional<penumbra::TimeDelta> LiveLatency();
   [[nodiscard]] std::optional<penumbra::TimeDelta> TargetLatency() const;
   [[nodiscard]] std::optional<penumbra::TimeDelta> ProducerLatency(
@@ -256,6 +257,9 @@ class PlaybackStateMachine {
   EventQueue& Events() { return events_; }
 
  private:
+  [[nodiscard]] std::optional<BufferedRange> GetUrlBufferedRange(
+      penumbra::MediaTime position) const;
+
   enum class PortState : uint8_t {
     kNone,
     kReady,

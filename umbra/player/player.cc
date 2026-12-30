@@ -4,6 +4,7 @@
 #include <any>
 #include <array>
 #include <atomic>
+#include <cassert>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -61,6 +62,7 @@
 #include "umbra/observability/evidence_log.h"
 #include "umbra/observability/log.h"
 #include "umbra/observability/metrics.h"
+#include "umbra/observability/playback_history.h"
 #include "umbra/observability/port_sink.h"
 #include "umbra/observability/statistics_model.h"
 #include "umbra/observability/trace.h"
@@ -1030,6 +1032,9 @@ class Player::Impl {
         bandwidth_estimate_(std::move(dependencies.bandwidth_estimate)),
         qoe_enabled_(std::move(options.qoe_enabled)),
         statistics_(qoe_enabled_ ? qoe_enabled_() : true),
+        playback_history_clock_(dependencies.playback_history_clock != nullptr
+                                    ? *dependencies.playback_history_clock
+                                    : base::GetDefaultTickClock()),
         settings_(std::make_unique<Settings::Impl>(
             CurrentPlatform(),
             options.fast_seek_snap == FastSeekSnap::kNearest)),
@@ -1153,6 +1158,10 @@ class Player::Impl {
 
   void LoadContent() {
     const auto generation = ++load_generation_;
+    if (playback_history_) {
+      playback_history_->Clear();
+      SchedulePlaybackHistory();
+    }
     const std::weak_ptr<int> alive = alive_;
     const auto current = [this, alive, generation] {
       return !alive.expired() && load_generation_ == generation;
@@ -3039,7 +3048,7 @@ class Player::Impl {
   }
 
   std::uint64_t LinearAdBandwidthEstimate() const {
-    return bandwidth_estimate_ ? bandwidth_estimate_() : 0;
+    return bandwidth_estimate_ ? bandwidth_estimate_().bits_per_second : 0;
   }
 
   std::shared_ptr<base::SequencedTaskRunner> LinearAdTaskRunner() const {
@@ -3058,6 +3067,27 @@ class Player::Impl {
   StatisticsSnapshot Statistics(bool include_unstable_debug) {
     UpdateQoeEnabled();
     return statistics_.GetSnapshot(include_unstable_debug);
+  }
+
+  void EnablePlaybackHistory(bool enabled) {
+    assert(RunsOnControlSequence());
+    if (enabled == (playback_history_ != nullptr)) {
+      return;
+    }
+    if (enabled) {
+      playback_history_ = std::make_unique<observability::PlaybackHistory>();
+      SamplePlaybackHistory();
+      SchedulePlaybackHistory();
+    } else {
+      playback_history_.reset();
+    }
+  }
+
+  std::vector<observability::PlaybackHistoryPoint> ReadPlaybackHistory() const {
+    assert(RunsOnControlSequence());
+    return playback_history_
+               ? playback_history_->Read(playback_history_clock_.NowTicks())
+               : std::vector<observability::PlaybackHistoryPoint>{};
   }
 
   Settings& settings() { return settings_; }
@@ -3549,6 +3579,46 @@ class Player::Impl {
     url_text_tracks_.Sync(machine_.UrlTextTracks(), CueMemoryBudgetBytes());
   }
 
+  void SchedulePlaybackHistory() {
+    if (playback_history_armed_ || !src_set_ || src_.empty()) {
+      return;
+    }
+    const std::weak_ptr<int> alive = alive_;
+    playback_history_armed_ = PostControlTask(
+        [this, alive] {
+          if (alive.expired()) {
+            return;
+          }
+          playback_history_armed_ = false;
+          if (playback_history_ && !src_.empty()) {
+            SamplePlaybackHistory();
+            SchedulePlaybackHistory();
+          }
+        },
+        observability::kPlaybackHistoryPeriod);
+  }
+
+  void SamplePlaybackHistory() {
+    if (ad_machine_ || machine_.GetReadyState() == ReadyState::kHaveNothing) {
+      return;
+    }
+    observability::PlaybackHistorySample sample;
+    if (const auto buffer = machine_.BufferAhead()) {
+      sample.buffer_ahead_ms = buffer->InMicroseconds() / 1000;
+    }
+    if (load_path_ == pipeline::PlaybackPathChoice::kPipeline &&
+        bandwidth_estimate_) {
+      const auto estimate = bandwidth_estimate_();
+      if (estimate.measured) {
+        sample.bandwidth_bps = estimate.bits_per_second;
+      }
+    }
+    if (sample.buffer_ahead_ms.has_value() ||
+        sample.bandwidth_bps.has_value()) {
+      playback_history_->Add(playback_history_clock_.NowTicks(), sample);
+    }
+  }
+
   void UpdateQoeEnabled() {
     if (qoe_enabled_) {
       statistics_.SetEnabled(qoe_enabled_());
@@ -3562,9 +3632,12 @@ class Player::Impl {
   std::shared_ptr<const penumbra::SubtitleCharsetConverter> charset_converter_;
   internal::SourceResolver resolve_source_;
   internal::TextTrackUrlLoader load_text_track_;
-  std::function<std::uint64_t()> bandwidth_estimate_;
+  std::function<internal::PlayerBandwidthEstimate()> bandwidth_estimate_;
   std::function<bool()> qoe_enabled_;
   observability::StatisticsModel statistics_;
+  const base::TickClock& playback_history_clock_;
+  std::unique_ptr<observability::PlaybackHistory> playback_history_;
+  bool playback_history_armed_ = false;
   Settings settings_;
   internal::ThemePaint theme_paint_;
   bool video_output_attached_ = false;
@@ -3667,6 +3740,15 @@ std::unique_ptr<Player> PlayerAccess::Create(
 void PlayerAccess::ReportMetric(Player& player,
                                 const observability::MetricsEvent& event) {
   player.impl_->ReportMetric(event);
+}
+
+void PlayerAccess::EnablePlaybackHistory(Player& player, bool enabled) {
+  player.impl_->EnablePlaybackHistory(enabled);
+}
+
+std::vector<observability::PlaybackHistoryPoint>
+PlayerAccess::ReadPlaybackHistory(Player& player) {
+  return player.impl_->ReadPlaybackHistory();
 }
 
 CaptionFontSnapshot PlayerAccess::GetCaptionFonts(Player& player) {

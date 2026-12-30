@@ -619,17 +619,7 @@ penumbra::MediaTime PlaybackStateMachine::PresentationTime() const {
 std::optional<PlaybackStateMachine::BufferedRange>
 PlaybackStateMachine::GetBufferedRange() const {
   if (opened_ && url_source_.has_value()) {
-    if (!url_description_.has_value()) {
-      return std::nullopt;
-    }
-    for (const penumbra::TimeRange& range : url_description_->buffered) {
-      if (range.start.is_finite() && range.end.is_finite() &&
-          range.end > range.start && position_ >= range.start &&
-          position_ <= range.end) {
-        return BufferedRange{.start = range.start, .end = range.end};
-      }
-    }
-    return std::nullopt;
+    return GetUrlBufferedRange(position_);
   }
   if (!opened_ || tracks_.empty()) {
     return std::nullopt;
@@ -640,6 +630,41 @@ PlaybackStateMachine::GetBufferedRange() const {
     return std::nullopt;
   }
   return BufferedRange{.start = range->start, .end = range->end};
+}
+
+std::optional<PlaybackStateMachine::BufferedRange>
+PlaybackStateMachine::GetUrlBufferedRange(penumbra::MediaTime position) const {
+  if (!url_description_.has_value()) {
+    return std::nullopt;
+  }
+  for (const penumbra::TimeRange& range : url_description_->buffered) {
+    if (range.start.is_finite() && range.end.is_finite() &&
+        range.end > range.start && position >= range.start &&
+        position <= range.end) {
+      return BufferedRange{.start = range.start, .end = range.end};
+    }
+  }
+  return std::nullopt;
+}
+
+std::optional<penumbra::TimeDelta> PlaybackStateMachine::BufferAhead() const {
+  assert(sequence_.CalledOnValidSequence());
+  if (!opened_ || seeking_ || error_.has_value()) {
+    return std::nullopt;
+  }
+  const auto position = PresentationTime();
+  if (url_source_.has_value()) {
+    if (!url_description_.has_value()) {
+      return std::nullopt;
+    }
+    const auto range = GetUrlBufferedRange(position);
+    return range.has_value() ? range->end - position
+                             : penumbra::TimeDelta::Zero();
+  }
+  if (tracks_.empty()) {
+    return std::nullopt;
+  }
+  return store_.Ahead(position);
 }
 
 void PlaybackStateMachine::Fire(MediaEventType type,

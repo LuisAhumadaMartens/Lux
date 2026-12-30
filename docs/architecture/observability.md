@@ -226,6 +226,25 @@ with `during_startup` set while the session has not yet started, and a failure w
 session of its own so that it counts. `PlaybackSessionEnded` carries the time spent in Playing, which is the
 watched time of the stalled-time percentage.
 
+## Local playback history
+
+`PlayerAccess::EnablePlaybackHistory` starts or stops collection for an
+individual player on its control sequence. Collection starts off. Renderers can
+turn it on independently of `qoe.enabled`, trace categories and metrics sinks.
+Turning collection off or loading a source clears the window. The timer runs
+only while collection is active.
+
+The player samples once per second and keeps a rolling 60-second window. It reads
+contiguous buffer ahead from the sample store or the URL player's buffered
+range containing the playhead. The sample pipeline reports bandwidth once its
+adaptive bitrate estimator has measured a transfer. The estimator can retain its
+estimate across source changes.
+
+A read returns points in time order with their ages against the same monotonic
+clock. The player leaves unavailable values empty. This lets a renderer
+show unavailable values and gaps on a common time axis. Client-side linear ad
+playback on a separate pipeline leaves a gap in the content history.
+
 ## Playback evidence
 
 The presentation log of [ADR-0052](../adr/0052-record-what-a-player-presents-in-one-log-and-check-it-with-one-tool.md)
