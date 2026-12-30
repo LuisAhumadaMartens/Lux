@@ -131,6 +131,11 @@ struct LayoutSection {
   std::string name;
   std::vector<LayoutRegionView> regions;
   std::vector<ControlId> ad_band;
+  std::optional<ControlSpacing> spacing = std::nullopt;
+  bool shadows = false;
+  ControlGlass glass = ControlGlass::kFull;
+  CentrePlay centre_play = CentrePlay::kNone;
+  std::int64_t spinner_size_px = 0;
   friend bool operator==(const LayoutSection&, const LayoutSection&) = default;
 };
 
@@ -143,10 +148,14 @@ struct ProgressSection {
   std::int64_t proximity_px = 24;
   ProgressKnob knob = ProgressKnob::kAlways;
   ProgressSegments segments = ProgressSegments::kNone;
+  AdMarks ad_marks = AdMarks::kBlock;
   ProgressPreview preview = ProgressPreview::kTime;
   IdleMode idle = IdleMode::kHidden;
   TimeMode time_mode = TimeMode::kElapsedTotal;
   bool time_toggle = false;
+  TimeSeparator time_separator = TimeSeparator::kSlash;
+  std::optional<ProgressStyle> style = std::nullopt;
+  std::optional<BottomShade> bottom_shade = std::nullopt;
   friend bool operator==(const ProgressSection&,
                          const ProgressSection&) = default;
 };

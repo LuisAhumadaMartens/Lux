@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -44,6 +45,7 @@ enum class ControlId : std::uint16_t {
   kLive = 8,
   kAdLearnMore = 9,
   kPictureInPicture = 10,
+  kReplayCentre = 11,
   kFirstCustom = 64,
 };
 
@@ -80,6 +82,7 @@ enum class ProgressRest { kHidden, kLine, kBuffered };
 enum class ProgressWake { kAlways, kHover, kProximity };
 enum class ProgressKnob { kAlways, kAwake, kNever };
 enum class ProgressSegments { kNone, kChapters };
+enum class AdMarks { kBlock, kDot };
 enum class ProgressPreview { kNone, kTime, kThumbnail };
 enum class TimeMode {
   kElapsedTotal,
@@ -88,6 +91,9 @@ enum class TimeMode {
   kSplitRemaining,
   kRemaining
 };
+enum class TimeSeparator { kSlash, kBar, kDot };
+enum class ControlGlass { kFull, kInset, kAwake };
+enum class CentrePlay { kNone, kBare, kDisc, kGlass };
 enum class IdleMode { kHidden, kProgress };
 enum class TimerKind {
   kAutoHide,
@@ -184,6 +190,33 @@ struct MenuNode {
   friend bool operator==(const MenuNode&, const MenuNode&) = default;
 };
 
+struct ProgressStyle {
+  std::int64_t rest_height_px = 0;
+  std::int64_t awake_height_px = 0;
+  double rest_opacity = 0;
+  double near_opacity = 0.2;
+  bool show_buffered = true;
+  friend bool operator==(const ProgressStyle&, const ProgressStyle&) = default;
+};
+
+struct BottomShade {
+  double height = 0;
+  double rest_strength = 1;
+  double near_strength = 1;
+  double smallest_height = 0;
+  friend bool operator==(const BottomShade&, const BottomShade&) = default;
+};
+
+struct ControlSpacing {
+  std::int64_t gap_px = 0;
+  std::int64_t button_gap_px = 0;
+  std::int64_t row_gap_px = 0;
+  std::int64_t side_px = 0;
+  std::int64_t bottom_px = 0;
+  friend bool operator==(const ControlSpacing&,
+                         const ControlSpacing&) = default;
+};
+
 enum class ViewportControls { kWide, kCompact, kNarrow, kMinimal };
 
 [[nodiscard]] constexpr bool AllowsViewportControl(ViewportControls mode,
@@ -222,6 +255,7 @@ struct UiConfig {
   ProgressSegments progress_segments = ProgressSegments::kNone;
   ProgressPreview progress_preview = ProgressPreview::kTime;
   TimeMode time_mode = TimeMode::kElapsedTotal;
+  TimeSeparator time_separator = TimeSeparator::kSlash;
   std::vector<TimeMode> time_toggle;
   IdleMode controls_idle = IdleMode::kHidden;
   std::uint16_t animated_slots = 0;
@@ -235,6 +269,14 @@ struct UiConfig {
   AdKeyboardShortcuts ads_keyboard_shortcuts =
       AdKeyboardShortcuts::kMediaKeysOnly;
   SizingConfig size;
+  std::optional<ProgressStyle> progress_style = std::nullopt;
+  std::optional<BottomShade> bottom_shade = std::nullopt;
+  std::optional<ControlSpacing> control_spacing = std::nullopt;
+  bool control_shadows = false;
+  ControlGlass control_glass = ControlGlass::kFull;
+  CentrePlay centre_play = CentrePlay::kNone;
+  AdMarks ad_marks = AdMarks::kBlock;
+  std::int64_t spinner_size_px = 0;
   [[nodiscard]] bool ControlBarRtl() const { return rtl && mirror_control_bar; }
   friend bool operator==(const UiConfig&, const UiConfig&) = default;
 };

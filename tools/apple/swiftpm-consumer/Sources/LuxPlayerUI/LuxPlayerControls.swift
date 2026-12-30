@@ -120,6 +120,10 @@ struct LuxPlayerControlsBody: View {
                         .modifier(LuxUIControlBarHeight(model: model))
                 }
             }
+            if let replay = model.viewModel.controls.items.first(where: { $0.isCentreReplay && $0.visible }) {
+                LuxUIControlView(control: replay, model: model, icons: icons, theme: theme, remote: remote, focus: $focused)
+                    .luxCaptionObstacle()
+            }
             if modes.spinner {
                 spinner(theme: theme)
                     .luxCaptionObstacle()
@@ -186,7 +190,7 @@ struct LuxUIControlBar: View {
     let focus: FocusState<String?>.Binding
 
     var body: some View {
-        let controls = model.viewModel.controls.items.filter(\.visible)
+        let controls = model.viewModel.controls.items.filter { $0.visible && !$0.isCentreReplay }
         let progress = controls.filter { $0.slot == "progress" }
         let leading = controls.filter { $0.slot == "leading" }
         let trailing = controls.filter { $0.slot == "trailing" }
@@ -520,6 +524,7 @@ struct LuxUIScrubGesture: ViewModifier {
 extension LuxUIControl {
     public var isFocusTarget: Bool { visible && enabled && focusable }
 
+    fileprivate var isCentreReplay: Bool { name == "replay_centre" }
     var takesRemoteSeek: Bool { name == "seek_bar" }
 }
 

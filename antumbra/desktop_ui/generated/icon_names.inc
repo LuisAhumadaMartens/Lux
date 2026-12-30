@@ -16,3 +16,4 @@
     {.icon = IconId::kCaptions, .name = "captions"},
     {.icon = IconId::kSpinner, .name = "spinner"},
     {.icon = IconId::kOpenExternal, .name = "open_external"},
+    {.icon = IconId::kReplay, .name = "replay"},

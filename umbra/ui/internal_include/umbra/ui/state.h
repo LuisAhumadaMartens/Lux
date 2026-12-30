@@ -230,6 +230,7 @@ struct UiState {
   bool captions = false;
   bool fullscreen_available = true;
   bool pip_available = false;
+  bool replay_centre_placed = true;
   AnimationEnvironment environment;
   bool system_reduced_motion = false;
   std::uint64_t late_frame_timer = 0;

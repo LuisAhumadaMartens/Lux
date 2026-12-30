@@ -614,6 +614,9 @@ class DesktopWindow::Impl final
       return std::nullopt;
     }
     const auto generation = ui_generation_;
+    const auto gone = [this, &alive, generation] {
+      return alive.Expired() || ui_generation_ != generation || ui_ == nullptr;
+    };
     PreparedFrame frame;
     bool presenting_ad = false;
 #ifdef LUX_DESKTOP_ADS
@@ -621,19 +624,19 @@ class DesktopWindow::Impl final
       return std::nullopt;
     }
     presenting_ad = ReadAdClock(frame);
-    if (alive.Expired() || ui_generation_ != generation || ui_ == nullptr) {
+    if (gone()) {
       return std::nullopt;
     }
 #endif
     if (!presenting_ad) {
       frame.media_time = player_.current_time();
-      if (alive.Expired() || ui_generation_ != generation || ui_ == nullptr) {
+      if (gone()) {
         return std::nullopt;
       }
       frame.playing = !player_.paused() && !player_.ended();
       frame.playback_rate = player_.playback_rate();
     }
-    if (alive.Expired() || ui_generation_ != generation || ui_ == nullptr) {
+    if (gone()) {
       return std::nullopt;
     }
     if (presenting_ad) {
@@ -644,9 +647,16 @@ class DesktopWindow::Impl final
                           platform_preferences_);
     }
     RefreshAppearance();
+    const std::string density = ui_->Contexts().density;
     frame.animated = ui_->Frame();
-    if (alive.Expired()) {
+    if (gone()) {
       return std::nullopt;
+    }
+    if (ui_->Contexts().density != density) {
+      ShareTheme();
+      if (alive.Expired()) {
+        return std::nullopt;
+      }
     }
     DrainHostEffects();
     if (alive.Expired()) {
@@ -1014,11 +1024,32 @@ class DesktopWindow::Impl final
     return true;
   }
 
+  void RetryPlayback() {
+    const HostLifetime alive = lifetime_;
+    const std::string source = player_.src();
+    const bool can_resume =
+        player_.seekable().length() != 0 &&
+        (std::isfinite(player_.duration()) ||
+         umbra::player::internal::SettingsAccess::Snapshot(player_.settings())
+             .Get(umbra::settings::kLiveDvrEnabled));
+    const double position = can_resume ? player_.current_time() : 0.0;
+    player_.Load();
+    if (!alive.Expired() && player_.src() == source &&
+        std::isfinite(position) && position > 0.0) {
+      player_.set_current_time(position);
+    }
+    if (!alive.Expired() && player_.src() == source) {
+      player_.Play({});
+    }
+  }
+
   void InitialiseUi() {
     absl::StatusOr<std::unique_ptr<DesktopUi>> created = DesktopUi::Create(
         *presenter_, *driver_,
-        DesktopUiOptions{
-            .theme = theme_.feed, .contexts = {}, .locale = Locale::kEnglish});
+        DesktopUiOptions{.theme = theme_.feed,
+                         .contexts = {},
+                         .locale = Locale::kEnglish,
+                         .retry_playback = [this] { RetryPlayback(); }});
     if (!created.ok()) {
       return;
     }

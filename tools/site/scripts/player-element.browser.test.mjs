@@ -182,6 +182,99 @@ const update = (page, patch) => page.evaluate(async (value) => {
 }, patch);
 const text = (page, selector) => page.locator(`lux-player ${selector}`).textContent();
 
+test("a themed Replay disc keeps its smaller glyph across the responsive widths", async () => {
+  const colour = { red: 16 / 255, green: 18 / 255, blue: 30 / 255, alpha: .62 };
+  const surface = { kind: "solid", color: colour };
+  await withPlayer({ reducedMotion: "reduce" }, {
+    settings: defaults,
+    state: { ...playing, currentTime: 100 },
+    sections: { phase: "ended", themeSurfaces: { surfaces: { "replay-disc": surface } } },
+  }, async (page) => {
+    const player = page.locator("lux-player");
+    const centre = player.locator('button[data-control="replay_centre"]');
+    const icon = centre.locator(".icon");
+    assert.equal(await centre.evaluate((button) => getComputedStyle(button).backgroundColor),
+      "rgba(16, 18, 30, 0.62)");
+    for (const [width, glyph] of [[640, 36], [620, 36], [619, 30], [560, 30], [400, 30], [300, 30], [200, 30]]) {
+      await player.evaluate((element, value) => { element.style.width = `${value}px`; }, width);
+      assert.equal((await icon.boundingBox()).width, glyph);
+    }
+    await update(page, { theme_surfaces: { surfaces: {} } });
+    assert.equal((await icon.boundingBox()).width, 40);
+    assert.equal(await centre.evaluate((button) => getComputedStyle(button).backgroundColor), "rgba(0, 0, 0, 0)");
+    for (const [kind, border] of [["disc", "0px"], ["glass", "1px"]]) {
+      await update(page, { layout: { active: true, regions: [], centre_play: kind } });
+      assert.equal(await centre.evaluate((button) => getComputedStyle(button).backgroundColor),
+        "rgba(16, 18, 30, 0.62)");
+      assert.equal(await centre.evaluate((button) => getComputedStyle(button).borderTopWidth), border);
+      assert.equal((await icon.boundingBox()).width, 30);
+    }
+  });
+});
+
+test("ended video exposes centre and bar replay for mouse, touch and keyboard", async () => {
+  await withPlayer({ hasTouch: true, reducedMotion: "reduce" }, {
+    settings: defaults,
+    state: { ...playing, currentTime: 100 },
+    sections: { phase: "ended", fraction: 1, elapsed: 100, position: 100_000_000 },
+  }, async (page) => {
+    const centre = page.locator('lux-player button[data-control="replay_centre"][aria-label="Replay"]');
+    const bar = page.locator('lux-player button[data-control="play_pause"][aria-label="Replay"]');
+    const overlay = page.locator("lux-player .replay-overlay");
+    const root = page.locator("lux-player .root");
+    const bounds = await root.boundingBox();
+    const button = await centre.boundingBox();
+    assert.equal(button.width, 72);
+    assert.equal(button.height, 72);
+    assert.equal(button.x + button.width / 2, bounds.x + bounds.width / 2);
+    assert.equal(button.y + button.height / 2, bounds.y + bounds.height / 2);
+    assert.equal(await overlay.evaluate((node) => getComputedStyle(node).backgroundColor), "rgba(4, 6, 16, 0.56)");
+    assert.equal(await centre.evaluate((node) => getComputedStyle(node).color), "rgb(255, 255, 255)");
+    assert.equal(await page.locator("lux-player .captions").isVisible(), false);
+    assert.equal(await page.locator("lux-player .controls").evaluate((node) => getComputedStyle(node).backgroundColor),
+      "rgba(0, 0, 0, 0)");
+
+    for (const [target, id] of [[centre, 11], [bar, 1]]) {
+      await clearCalls(page);
+      await target.click();
+      await target.tap();
+      await target.press("Enter");
+      assert.deepEqual(await intents(page), Array.from({ length: 3 }, () => ["ACTIVATE", { argument: id }]));
+    }
+
+    for (const [width, target, glyph, position] of [
+      [560, 56, 54, .5], [400, 56, 40, .41], [300, 46, 40, .41], [200, 40, 40, .41],
+    ]) {
+      await page.locator("lux-player").evaluate(async (element, value) => {
+        element.style.width = `${value}px`;
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      }, width);
+      const narrow = await root.boundingBox();
+      const replay = await centre.boundingBox();
+      const minimum = await centre.evaluate((node) => parseFloat(getComputedStyle(node).minWidth));
+      assert.equal(replay.width, Math.max(target, minimum));
+      assert.equal((await centre.locator(".icon").boundingBox()).width, glyph);
+      assert.ok(Math.abs(replay.y + replay.height / 2 - narrow.y - narrow.height * position) < 1);
+      if (width < 240) {
+        assert.equal(await bar.isVisible(), false);
+      }
+    }
+
+    const ad = await fixture(page, ({ ui }) => ui.section("modes").ad);
+    await update(page, {
+      modes: { ad: { ...ad, active: true } },
+      controlsOverrides: { phase: "ended", adActive: true },
+    });
+    assert.equal(await centre.count(), 0);
+    assert.equal(await overlay.isVisible(), false);
+    await update(page, {
+      modes: { phase: "playing", ad },
+      controlsOverrides: { playing: true },
+    });
+    assert.equal(await overlay.isVisible(), false);
+  });
+});
+
 test("the element reflects its attributes and keeps playsinline on the video", async () => {
   await withPlayer({}, {
     settings: defaults,
@@ -1000,6 +1093,53 @@ const withTouchedSeekBar = (body, config) => withSeekBar(async (page) => {
   await body(page);
 }, config);
 
+test("an absolute finger press reported as mouse scrubs on contact and stays touch through its click", async () => {
+  await withTouchedSeekBar(async (page) => {
+    const types = await fixture(page, ({ element }) => {
+      const root = element.shadowRoot.querySelector(".root");
+      const seekbar = root.querySelector("[part=seekbar]");
+      const rect = seekbar.getBoundingClientRect();
+      const fire = (type, at, offsetY = 0) => seekbar.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, composed: true, pointerId: 11, pointerType: "mouse", isPrimary: true,
+        clientX: rect.left + rect.width * at, clientY: rect.top + rect.height / 2 + offsetY,
+        button: 0, buttons: type === "pointerdown" || type === "pointermove" ? 1 : 0, detail: 1,
+      }));
+      fire("pointerdown", 0.25);
+      const onContact = {
+        touch: root.hasAttribute("data-touch-input"),
+        scrubbing: seekbar.hasAttribute("data-finger-scrub"),
+        contact: seekbar.hasAttribute("data-touch-contact"),
+        played: seekbar.querySelector("[part=seekbar-played]").style.width,
+      };
+      fire("pointermove", 0.25, -60);
+      fire("pointermove", 0.55, -60);
+      fire("pointerup", 0.55, -60);
+      fire("click", 0.55, -60);
+      return {
+        onContact, touch: root.hasAttribute("data-touch-input"),
+        scrubbing: seekbar.hasAttribute("data-finger-scrub"),
+        contact: seekbar.hasAttribute("data-touch-contact"),
+      };
+    });
+    assert.deepEqual(types, {
+      onContact: { touch: true, scrubbing: true, contact: true, played: "25%" },
+      touch: true, scrubbing: false, contact: false,
+    });
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_MOVE 0.25", "SCRUB_MOVE 0.55", "SCRUB_END"]);
+  });
+});
+
+test("a mouse click immediately after moving to the seek bar still seeks on release", async () => {
+  await withTouchedSeekBar(async (page) => {
+    const box = await page.locator("lux-player [part=seekbar]").boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    assert.deepEqual(await scrubbed(page), []);
+    await page.mouse.up();
+    assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SEEK_TO_FRACTION"]);
+  });
+});
+
 for (const enabled of [false, true]) {
   test(`a finger scroll seeks from the point touched with horizontal scroll seeking ${enabled ? "enabled" : "disabled"}`, async () => {
     await withTouchedSeekBar(async (page) => {
@@ -1200,6 +1340,34 @@ test("a finger can start within the seek track margins on all four sides", async
       assert.equal((await scrubbed(page))[0], `SCRUB_BEGIN ${position.toFixed(2)}`);
       assert.equal((await scrubbed(page)).at(-1), "SCRUB_END");
     }
+  });
+});
+
+test("a finger wheel scrub wakes a themed track immediately and clears parked mouse hover on lift", async () => {
+  await withSeekBar(async (page) => {
+    await fixture(page, async ({ ui }) => {
+      const { LuxUiViewSection } = await import("/web/lux_ui.mjs");
+      ui.sections.progress = {
+        rest_height_px: 4, awake_height_px: 8, wake: "hover", rest: "line", knob: "awake",
+      };
+      ui.dispatchEvent(new CustomEvent("frame", { detail: { changed: 1 << LuxUiViewSection.PROGRESS } }));
+    });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await restCursorOnSeekBar(page, 0.5);
+    const seekbar = page.locator("lux-player [part=seekbar]");
+    const track = page.locator("lux-player [part=seekbar-track]");
+    assert.notEqual(await seekbar.getAttribute("data-hover"), null);
+    assert.equal((await track.boundingBox()).height, 8);
+    assert.deepEqual(await scrollSeekBar(page, [{}]), [true]);
+    assert.equal(await seekbar.getAttribute("data-hover"), null);
+    assert.equal((await track.boundingBox()).height, 11);
+    assert.equal(await text(page, ".scrub-time"), "0:25");
+    await restCursorOnSeekBar(page, 0.6);
+    assert.equal(await seekbar.getAttribute("data-hover"), null);
+    assert.deepEqual(await scrollSeekBar(page, [{ momentum: true }]), [true]);
+    assert.equal((await track.boundingBox()).height, 4);
+    assert.equal(await page.locator("lux-player .scrub-time").isVisible(), false);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_END"]);
   });
 });
 
@@ -2619,8 +2787,29 @@ test("loading and buffering are spoken the same with reduced motion", async () =
   });
 });
 
-test("the spinner and the error panel come from the modes section", async () => {
+test("the error panel defers until the ad controls leave", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const panel = page.locator("lux-player [part=error]");
+    const skip = page.locator("lux-player [data-control=skip_ad]");
+    await fixture(page, ({ ui }) => {
+      const controls = ui.section("controls");
+      const skipControl = controls.items.find(({ name }) => name === "skip_ad");
+      Object.assign(skipControl, { visible: true, enabled: true, focusable: true });
+      const modes = ui.section("modes");
+      ui.update({ controls, modes: { ...modes, ad: { ...modes.ad, owner: "ui", active: true, skip: "available" } } });
+    });
+    await skip.waitFor({ state: "visible" });
+    const error = { code: 1001, retryable: true };
+    await update(page, { modes: { phase: "error", error } });
+    assert.equal(await panel.isVisible(), false);
+    assert.equal(await skip.isVisible(), true);
+    await update(page, { modes: { phase: "error", error, ad: { active: false } } });
+    assert.equal(await panel.isVisible(), true);
+  });
+});
+
+test("the spinner and the error panel come from the modes section", async () => {
+  await withPlayer({ viewport: { width: 402, height: 874 }, reducedMotion: "reduce" }, { settings: defaults, state: playing }, async (page) => {
     const spinner = page.locator("lux-player [part=spinner]");
     const panel = page.locator("lux-player [part=error]");
     await update(page, { modes: { phase: "buffering", spinner: false } });
@@ -2630,12 +2819,57 @@ test("the spinner and the error panel come from the modes section", async () => 
     await update(page, { modes: { phase: "playing", spinner: false } });
     assert.equal(await spinner.isVisible(), false);
     assert.equal(await panel.isVisible(), false);
-    await update(page, { modes: { phase: "error", error: { code: 1001, retryable: true } } });
-    assert.match(await panel.innerText(), /Playback error\s+Network error 1001\./);
-    await update(page, { modes: { phase: "error", error: { code: 4003, retryable: false } } });
-    assert.match(await panel.innerText(), /Decoder error 4003\./);
-    await update(page, { modes: { phase: "error", error: { code: 8001, retryable: false } } });
-    assert.match(await panel.innerText(), /Playback stopped\. Error 8001\./);
+    await fixture(page, ({ player, element, ui }) => {
+      globalThis.errorActions = [];
+      const bar = ui.section("seek_bar");
+      ui.update({ seek_bar: { ...bar, playhead: { ...bar.playhead, position_us: player.currentTime * 1e6 } } });
+      player.load = () => {
+        globalThis.errorActions.push("load");
+        player.currentTime = 0;
+      };
+      player.setCurrentTime = (seconds) => { player.currentTime = seconds; };
+      player.play = async () => { globalThis.errorActions.push(["play", player.currentTime]); };
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText: async (text) => { globalThis.errorActions.push(text); } },
+      });
+      element.shadowRoot.querySelector("[data-control=play_pause]").focus();
+    });
+    const privateMessage = "https://example.test/private/video.mp4?token=secret";
+    await update(page, { modes: { phase: "error", error: { code: 1001, retryable: true, message: privateMessage } } });
+    assert.equal(await panel.getByRole("heading").textContent(), "Can’t connect");
+    assert.match(await panel.innerText(), /Check your connection, then try again\./);
+    assert.doesNotMatch(await panel.innerText(), /example|private|token|secret/);
+    const retry = panel.getByRole("button", { name: "Try again" });
+    assert.equal(await retry.evaluate((node) => node.matches(":focus")), true);
+    const retryBox = await retry.boundingBox();
+    await page.mouse.click(retryBox.x + retryBox.width / 2, retryBox.y + retryBox.height - 2);
+    await panel.getByRole("button", { name: "LUX-1001, copy" }).click();
+    assert.deepEqual(await page.evaluate(() => globalThis.errorActions), ["load", ["play", playing.currentTime], "LUX-1001"]);
+    assert.equal(await panel.getByRole("button", { name: "LUX-1001, copy" }).textContent(), "Copied");
+    await panel.locator("button.error-code").filter({ hasText: /^LUX-1001$/ }).waitFor();
+    await fixture(page, ({ player, ui }) => {
+      player.settings["live.dvr.enabled"] = false;
+      const bar = ui.section("seek_bar");
+      ui.update({ seek_bar: { ...bar, live: true, duration_known: false } });
+    });
+    await retry.click();
+    assert.deepEqual(await page.evaluate(() => globalThis.errorActions.slice(-2)), ["load", ["play", 0]]);
+    await fixture(page, ({ player }) => { player.settings["live.dvr.enabled"] = true; });
+    await retry.click();
+    assert.deepEqual(await page.evaluate(() => globalThis.errorActions.slice(-2)), ["load", ["play", playing.currentTime]]);
+    await retry.focus();
+    for (const [code, title] of [
+      [1010, "The service is busy"], [1006, "This video isn’t available"],
+      [1002, "You can’t watch this video"], [5001, "This video is protected"],
+      [4001, "This device can’t play this video"], [3001, "This video is damaged"],
+      [8003, "Something went wrong"], [4003, "Something went wrong"], [9999, "Something went wrong"],
+    ]) {
+      await update(page, { modes: { phase: "error", error: { code, retryable: false } } });
+      assert.equal(await panel.getByRole("heading").textContent(), title);
+      assert.equal(await panel.getByRole("button", { name: `LUX-${code}, copy` }).isVisible(), true);
+      assert.equal(await panel.getByRole("button", { name: `LUX-${code}, copy` }).evaluate((node) => node.matches(":focus")), true);
+      assert.equal(await retry.count(), 0);
+    }
     await update(page, { modes: { phase: "idle", error: null } });
     assert.equal(await panel.isVisible(), false);
   });
@@ -2671,7 +2905,7 @@ for (const viewport of [{ width: 402, height: 874 }, { width: 1280, height: 800 
         assert.equal(await controls.isVisible(), true);
         await update(page, { modes: { phase: "error", error: { code: 4001, retryable: false } } });
         assert.equal(await controls.isVisible(), false);
-        assert.match(await panel.innerText(), /Playback error\s+Decoder error 4001\./);
+        assert.match(await panel.innerText(), /This device can’t play this video/);
         const { background, text } = await panel.evaluate((error) => {
           const canvas = document.createElement("canvas");
           const context = canvas.getContext("2d");
@@ -2684,21 +2918,24 @@ for (const viewport of [{ width: 402, height: 874 }, { width: 1280, height: 800 
           const bounds = error.getBoundingClientRect();
           return {
             background: rgba(getComputedStyle(error).backgroundColor),
-            text: [...error.children].map((node) => {
+            text: [...error.querySelectorAll(".error-title, .error-message, .error-code:not([hidden])")].map((node) => {
               const box = node.getBoundingClientRect();
               const topmost = error.getRootNode().elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
               const contained = box.left >= bounds.left && box.right <= bounds.right &&
                 box.top >= bounds.top && box.bottom <= bounds.bottom;
-              return { colour: rgba(getComputedStyle(node).color), contained, unoccluded: node.contains(topmost) };
+              const style = getComputedStyle(node);
+              return { colour: rgba(style.color), opacity: Number(style.opacity), contained, unoccluded: node.contains(topmost) };
             }),
           };
         });
-        assert.equal(background[3], 1, "the video cannot affect the panel contrast");
-        assert.equal(text.length, 2);
-        for (const { colour, contained, unoccluded } of text) {
+        const lightestBackdrop = background.slice(0, 3).map((channel) =>
+          channel * background[3] + 1 - background[3]);
+        assert.equal(text.length, 3);
+        for (const { colour, opacity, contained, unoccluded } of text) {
           assert.equal(contained, true);
           assert.equal(unoccluded, true);
-          const ratio = contrastRatio(colour, background.slice(0, 3));
+          const alpha = colour[3] * opacity;
+          const ratio = contrastRatio([...colour.slice(0, 3), alpha], lightestBackdrop);
           assert.ok(ratio >= 4.5, `contrast ${ratio.toFixed(2)}:1 is below 4.5:1`);
         }
         await update(page, { modes: { phase: "paused", error: null } });
@@ -2721,10 +2958,10 @@ test("an engine fault shows the error panel and survives a stale modes section",
         detail: { type: "error", sequence: 0n, currentTime: NaN, duration: NaN, error: { code: 3, luxCode: 8003 } }
       }));
     });
-    assert.match(await panel.innerText(), /Playback stopped\. Error 8003\./);
+    assert.match(await panel.innerText(), /Something went wrong/);
     assert.equal(await controls.isVisible(), false);
     await update(page, { modes: { phase: "playing", chrome_visible: true, spinner: true, error: null } });
-    assert.match(await panel.innerText(), /Playback stopped\. Error 8003\./);
+    assert.match(await panel.innerText(), /Something went wrong/);
     assert.equal(await controls.isVisible(), false);
     assert.equal(await page.locator("lux-player [part=spinner]").isVisible(), false);
   });
@@ -3268,12 +3505,34 @@ test("a playback error keeps the exit control reachable in pseudo-fullscreen", a
     await update(page, { modes: { phase: "error", error, presentation: "fullscreen", chrome_visible: true } });
     assert.equal(await page.getByRole("alert").isVisible(), true);
     assert.equal(await page.locator("lux-player [part=rotate-hint]").isHidden(), true);
-    await page.getByRole("button", { name: "Full screen" }).click();
-    assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 6 }]]);
-    await emitPresentation(page, 0, 2);
+    await page.getByRole("button", { name: "Leave full screen" }).click();
     await fullscreenDialog(page).waitFor({ state: "hidden" });
+    assert.equal(await page.getByRole("button", { name: "Leave full screen" }).count(), 0);
     await update(page, { modes: { phase: "error", error, presentation: "inline", chrome_visible: true } });
     await page.locator("lux-player [part=controls]").waitFor({ state: "hidden" });
+  });
+});
+
+test("the TV error panel gives Retry first focus and keeps fullscreen exit reachable", async () => {
+  const settings = { ...defaults, "ui.fullscreen.mode": "pseudo", "ui.spatial_navigation": "on" };
+  await withPlayer({ viewport: { width: 700, height: 500 } }, { settings, state: playing, sections: { layout: "tv" } }, async (page) => {
+    await emitPresentation(page, 1, 1);
+    await fullscreenDialog(page).waitFor({ state: "visible" });
+    const error = { code: 1001, retryable: true };
+    await update(page, { modes: { phase: "error", error, presentation: "fullscreen" } });
+    const panel = page.getByRole("alert");
+    const retry = panel.getByRole("button", { name: "Try again" });
+    assert.equal(await retry.evaluate((button) => button.matches(":focus")), true);
+    const focusedBackground = await retry.evaluate((button) => getComputedStyle(button).backgroundColor);
+    assert.equal(await panel.locator("span.error-code").textContent(), "LUX-1001");
+    assert.equal(await panel.getByRole("button", { name: "LUX-1001, copy" }).count(), 0);
+    await page.keyboard.press("ArrowDown");
+    const exit = panel.getByRole("button", { name: "Leave full screen" });
+    assert.equal(await exit.evaluate((button) => button.matches(":focus")), true);
+    assert.equal(await exit.evaluate((button) => getComputedStyle(button).backgroundColor), focusedBackground);
+    assert.notEqual(await retry.evaluate((button) => getComputedStyle(button).backgroundColor), focusedBackground);
+    await page.keyboard.press("Enter");
+    await fullscreenDialog(page).waitFor({ state: "hidden" });
   });
 });
 
@@ -4075,27 +4334,101 @@ for (const [name, device, init] of [
   });
 }
 
+const showAdControls = (page, skip, owner = "ui") => fixture(page, ({ ui }, { status, owner }) => {
+  const controls = ui.section("controls");
+  const adControls = ["play_pause", "mute", "volume", "fullscreen"];
+  if (owner === "ui") {
+    adControls.push("skip_ad", "ad_learn_more");
+  }
+  for (const item of controls.items) {
+    const visible = adControls.includes(item.name);
+    const enabled = visible && (item.name !== "skip_ad" || status === "available");
+    Object.assign(item, { visible, enabled, focusable: enabled });
+  }
+  const modes = ui.section("modes");
+  ui.update({
+    controls,
+    modes: { ...modes, ad: { ...modes.ad, owner, provider_owns_skip: owner === "ad", skip: status } },
+    focus: { edges: [
+      { id: "mute", right: "ad_learn_more" },
+      { id: "ad_learn_more", right: "fullscreen" },
+    ] },
+  });
+}, { status: skip, owner });
+
+for (const [input, device] of [["mouse", {}], ["touch", { hasTouch: true }]]) {
+  test(`the compact ad band fits waiting and skippable ads with ${input} input`, async () => {
+    await withPlayer(device, { settings: defaults, state: playing }, async (page) => {
+      await startAdBreak(page);
+      await placeCreative(page);
+      if (input === "touch") {
+        await update(page, { modes: { layout: "mobile" } });
+      }
+      const player = page.locator("lux-player");
+      const band = player.locator("[part=ad-band]");
+      const learnMore = player.getByRole("button", { name: "Learn more" });
+      const skip = player.getByRole("button", { name: "Skip ad" });
+      const volume = player.getByRole("slider", { name: "Volume" });
+      for (const [width, tier] of [[620, undefined], [619, "compact"], [480, "compact"], [479, "small"],
+        [340, "small"], [339, "narrow"], [240, "narrow"], [239, "minimal"], [200, "minimal"], [620, undefined]]) {
+        await showAdControls(page, "waiting");
+        await setPlayerWidth(page, width, tier);
+        const pod = width >= 620 ? "Ad 1 of 2" : width >= 340 ? "Ad 1/2" : "";
+        const countdown = width < 240 ? "Skip in 3" : "Skip in 3 seconds";
+        assert.equal(await band.textContent(), pod + countdown);
+        assert.equal(await skip.isDisabled(), true);
+        assert.equal(await learnMore.isVisible(), width >= 240);
+        if (width >= 240) {
+          assert.equal(await learnMore.locator(".label").textContent(), width >= 620 ? "Learn more" : "");
+        }
+        assert.equal(await volume.isVisible(), width >= (input === "touch" ? 480 : 340));
+        await showAdControls(page, "available");
+        assert.equal(await band.textContent(), pod);
+        await skip.click({ trial: true });
+        await nextFrames(page);
+        const box = await rects(page);
+        assert.ok(box.container.top < box.container.bottom, JSON.stringify({ width, box }));
+        assert.ok(box.container.bottom <= box.band.top + 0.5, JSON.stringify({ width, box }));
+        assert.ok(box.band.bottom <= box.controls.top + 0.5, JSON.stringify({ width, box }));
+        for (const control of await player.locator(".controls button:visible, .controls input:visible").all()) {
+          const hit = await control.boundingBox();
+          assert.ok(hit.width >= 44 && hit.height >= 44 && hit.x >= box.root.left - 0.5
+            && hit.x + hit.width <= box.root.right + 0.5 && hit.y + hit.height <= box.root.bottom + 0.5,
+          JSON.stringify({ width, name: await control.getAttribute("aria-label"), hit, box }));
+        }
+      }
+    });
+  });
+}
+
+test("provider ad controls keep receiving input when the ad band compacts", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    await startAdBreak(page);
+    for (const [width, tier, status] of [[479, "small", "waiting"], [239, "minimal", "available"]]) {
+      await setPlayerWidth(page, width, tier);
+      await showAdControls(page, status, "ad");
+      await placeAdControls(page);
+      await nextFrames(page);
+      const probe = await fixture(page, async ({ element }) => {
+        const { probeAdLayering } = await import("/web/ima_layering_probe.mjs");
+        return probeAdLayering({ container: element.adContainer, steps: 8 });
+      });
+      assert.equal(probe.clear, true, JSON.stringify({ width, obstructions: probe.obstructions }));
+      await pressAdControl(page, {}, "learn-more");
+      if (status === "available") {
+        await pressAdControl(page, {}, "skip");
+      }
+      assert.deepEqual(await page.evaluate(() => globalThis.adClicks),
+        status === "available" ? ["learn-more", "skip"] : ["learn-more"]);
+    }
+  });
+});
+
 test("a minimal ad player keeps Skip ad and essential transport reachable", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     await startAdBreak(page);
     await placeCreative(page);
-    await fixture(page, ({ ui }) => {
-      const controls = ui.section("controls");
-      const adControls = ["play_pause", "mute", "volume", "pip", "fullscreen", "skip_ad", "ad_learn_more"];
-      for (const item of controls.items) {
-        const visible = adControls.includes(item.name);
-        Object.assign(item, { visible, enabled: visible, focusable: visible });
-      }
-      const modes = ui.section("modes");
-      ui.update({
-        controls,
-        modes: { ...modes, ad: { ...modes.ad, owner: "ui", provider_owns_skip: false, skip: "available" } },
-        focus: { edges: [
-          { id: "mute", right: "ad_learn_more" },
-          { id: "ad_learn_more", right: "fullscreen" },
-        ] },
-      });
-    });
+    await showAdControls(page, "available");
     await setPlayerWidth(page, 240, "narrow");
     const learnMore = page.locator("lux-player [data-control=ad_learn_more]");
     await learnMore.waitFor();
@@ -4135,8 +4468,9 @@ test("a minimal ad player keeps Skip ad and essential transport reachable", asyn
     assert.equal(probe.clear, true, JSON.stringify(probe.obstructions));
     await setPlayerWidth(page, 240, "narrow");
     await learnMore.waitFor();
-    await player.locator("[data-control=volume]").waitFor();
     assert.equal(await learnMore.isEnabled(), true);
+    await setPlayerWidth(page, 340, "small");
+    await player.locator("[data-control=volume]").waitFor();
   });
 });
 

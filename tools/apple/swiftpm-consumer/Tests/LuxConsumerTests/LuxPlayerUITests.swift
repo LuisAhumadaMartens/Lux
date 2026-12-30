@@ -379,6 +379,46 @@ final class LuxUIRenderingTests: XCTestCase {
     }
 
     @MainActor
+    func testFallbackReplayAddsACentreButtonWithoutChangingTheTransport() throws {
+        let destination = Destination.current
+        let model = try controls(layout: destination.layout)
+        let theme = LuxUITheme(context: LuxUITheme.context(
+            colorScheme: .dark, contrast: .standard, reduceMotion: true, density: destination.density))
+        let host = LuxPlayerControlsBody(model: model, icons: try XCTUnwrap(LuxUIIcons(bundle: .module)),
+                                        theme: theme, remote: LuxRemoteController(target: model))
+        let ended = modes(at: destination, phase: "ended")
+        let size = destination.size
+
+        func renderEnded(centreVisible: Bool) throws -> CGImage {
+            let controls = Data("""
+                {"version":1,"items":[
+                  {"control_id":11,"name":"replay_centre","kind":"button","role":"button","slot":"leading",
+                   "visible":\(centreVisible),"enabled":true,"focusable":true,
+                   "label_key":"control.replay","icon_token":"icon.replay"},
+                  {"control_id":1,"name":"play_pause","kind":"button","role":"button","slot":"leading",
+                   "visible":true,"enabled":true,"focusable":true,
+                   "label_key":"control.replay","icon_token":"icon.replay"}]}
+                """.utf8)
+            model.apply(LuxUIFrame(changedSections: [.controls, .modes], nowMicroseconds: 0, versions: [])) {
+                $0 == .controls ? controls : ended
+            }
+            return try XCTUnwrap(render(host, size: size).cgImage)
+        }
+
+        func crop(_ image: CGImage, _ rect: CGRect) throws -> Data {
+            let region = try XCTUnwrap(image.cropping(to: rect))
+            return try XCTUnwrap(UIImage(cgImage: region).pngData())
+        }
+
+        let transportOnly = try renderEnded(centreVisible: false)
+        let withCentre = try renderEnded(centreVisible: true)
+        let centre = CGRect(x: size.width / 2 - 64, y: size.height / 2 - 64, width: 128, height: 128)
+        let bottom = CGRect(x: 0, y: size.height - 128, width: size.width, height: 128)
+        XCTAssertNotEqual(try crop(transportOnly, centre), try crop(withCentre, centre))
+        XCTAssertEqual(try crop(transportOnly, bottom), try crop(withCentre, bottom))
+    }
+
+    @MainActor
     func testMotionChangesReachTheEngineAndPreserveLoadingAndBufferingSpeech() throws {
         let player = try LuxPlayer()
         try player.setSetting("cat.lux.theme.edge", for: LuxSettings.uiThemeId)

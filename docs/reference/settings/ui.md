@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-49 settings in the `ui` namespace. See the [settings reference index](README.md).
+71 settings in the `ui` namespace. See the [settings reference index](README.md).
 
 <a id="ui.controls.auto_hide_ms"></a>
 
@@ -22,6 +22,91 @@ Inactivity before the controls hide. The default of 3000 ms follows #97.
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+
+<a id="ui.controls.auto_hide_touch_ms"></a>
+
+## `ui.controls.auto_hide_touch_ms`
+
+Inactivity before the controls hide in the mobile layout. Zero uses `ui.controls.auto_hide_ms`, as does a value from a theme when the integrator or the viewer sets that key.
+
+| Field | Value |
+|-------|-------|
+| Type | `duration` |
+| Default | `0` |
+| Range | `0` to `9223372036854775807` |
+| Unit | `ms` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+<a id="ui.controls.auto_hide_tv_ms"></a>
+
+## `ui.controls.auto_hide_tv_ms`
+
+Inactivity before the controls hide in the television layout. Zero uses `ui.controls.auto_hide_ms`, as does a value from a theme when the integrator or the viewer sets that key.
+
+| Field | Value |
+|-------|-------|
+| Type | `duration` |
+| Default | `0` |
+| Range | `0` to `9223372036854775807` |
+| Unit | `ms` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+<a id="ui.controls.centre_play"></a>
+
+## `ui.controls.centre_play`
+
+The large play button in the middle of a paused video. With touch it also pauses while the controls show.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"none"` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+| Value | Meaning |
+|-------|---------|
+| `none` | No button. |
+| `bare` | The icon alone. |
+| `disc` | The icon on a translucent disc. |
+| `glass` | The icon on a disc of glass. |
+
+<a id="ui.controls.glass"></a>
+
+## `ui.controls.glass`
+
+Shape of the glass behind the bottom controls, for a theme that puts them on glass. `inset` and `awake` need `ui.controls.spacing.gap_px`.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"full"` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+| Value | Meaning |
+|-------|---------|
+| `full` | The glass fills the width of the player. |
+| `inset` | The glass is a rounded panel with a margin around it. |
+| `awake` | As `inset`, and the glass appears only while the pointer is near the controls. |
 
 <a id="ui.controls.hidden"></a>
 
@@ -119,6 +204,118 @@ Keyboard and D-pad seek step. The default of 5000 ms follows #97. Ports may supp
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `no` |
+
+<a id="ui.controls.shadows"></a>
+
+## `ui.controls.shadows`
+
+Whether icons, the time, the played line and the knob have a soft shadow that keeps them readable on a bright picture.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `false` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+<a id="ui.controls.spacing.bottom_px"></a>
+
+## `ui.controls.spacing.bottom_px`
+
+Distance in logical pixels from the bottom of the player to the controls.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `0` |
+| Range | `0` to `256` |
+| Unit | `px` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+<a id="ui.controls.spacing.button_gap_px"></a>
+
+## `ui.controls.spacing.button_gap_px`
+
+Gap in logical pixels between neighbouring buttons. Zero uses `ui.controls.spacing.gap_px`. The gap never becomes so small that the pointer targets of two buttons overlap.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `0` |
+| Range | `0` to `256` |
+| Unit | `px` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+<a id="ui.controls.spacing.gap_px"></a>
+
+## `ui.controls.spacing.gap_px`
+
+Gap in logical pixels between the items of a control row at the bottom of the player. Zero keeps the spacing of the design tokens and ignores the other `ui.controls.spacing` settings.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `0` |
+| Range | `0` to `256` |
+| Unit | `px` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+<a id="ui.controls.spacing.row_gap_px"></a>
+
+## `ui.controls.spacing.row_gap_px`
+
+Gap in logical pixels between two control rows.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `12` |
+| Range | `0` to `256` |
+| Unit | `px` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+<a id="ui.controls.spacing.side_px"></a>
+
+## `ui.controls.spacing.side_px`
+
+Distance in logical pixels from the sides of the player to the controls.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `0` |
+| Range | `0` to `256` |
+| Unit | `px` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
 
 <a id="ui.controls.volume_step"></a>
 
@@ -403,6 +600,47 @@ Mirrors captions to the platform while the caption overlay is suspended in pictu
 | Since | 0.1.0 |
 | Themeable | `no` |
 
+<a id="ui.progress.ad_marks"></a>
+
+## `ui.progress.ad_marks`
+
+How the progress track marks its ad breaks. `dot` needs `ui.progress.rest_height_px`.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"block"` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+| Value | Meaning |
+|-------|---------|
+| `block` | Each break is a block on the track, as wide as the break. |
+| `dot` | Each break to come is a dot in a gap in the track. The dot and its gap go away once the break has passed. |
+
+<a id="ui.progress.awake_height_px"></a>
+
+## `ui.progress.awake_height_px`
+
+Height in logical pixels of the awake progress track. Zero uses the resting height.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `0` |
+| Range | `0` to `64` |
+| Unit | `px` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
 <a id="ui.progress.knob"></a>
 
 ## `ui.progress.knob`
@@ -424,7 +662,25 @@ When the progress track shows its knob.
 |-------|---------|
 | `always` | Show the knob whether or not the track is awake. |
 | `awake` | Show the knob only while the track is awake. |
-| `never` | Never show the knob. |
+| `never` | Hide the knob except during touch scrubbing or TV seek focus on styled tracks. |
+
+<a id="ui.progress.near_opacity"></a>
+
+## `ui.progress.near_opacity`
+
+Opacity of the unplayed track while the pointer is in the lower third of the player, outside the track.
+
+| Field | Value |
+|-------|-------|
+| Type | `double` |
+| Default | `0.2` |
+| Range | `0.0` to `1.0` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
 
 <a id="ui.progress.preview"></a>
 
@@ -491,6 +747,43 @@ How the progress track looks while it is not awake.
 | `line` | Draw the track line without the buffered range while it is at rest. |
 | `buffered` | Draw the track line with the buffered range while it is at rest. |
 
+<a id="ui.progress.rest_height_px"></a>
+
+## `ui.progress.rest_height_px`
+
+Height in logical pixels of the progress track at rest or with the pointer near. Zero keeps the existing progress rendering.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `0` |
+| Range | `0` to `64` |
+| Unit | `px` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+<a id="ui.progress.rest_opacity"></a>
+
+## `ui.progress.rest_opacity`
+
+Opacity of the unplayed track at rest when a resting height is set. The played line keeps its full strength.
+
+| Field | Value |
+|-------|-------|
+| Type | `double` |
+| Default | `0.0` |
+| Range | `0.0` to `1.0` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
 <a id="ui.progress.segments"></a>
 
 ## `ui.progress.segments`
@@ -512,6 +805,23 @@ Whether the progress track is split into segments.
 |-------|---------|
 | `none` | Draw one continuous track. |
 | `chapters` | Split the track at chapter boundaries. |
+
+<a id="ui.progress.show_buffered"></a>
+
+## `ui.progress.show_buffered`
+
+Whether a track with a custom resting height draws the buffered range in states that show it.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `true` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
 
 <a id="ui.progress.wake"></a>
 
@@ -688,6 +998,97 @@ Delay before the buffering spinner appears. The default of 500 ms follows #97.
 | Since | 0.1.0 |
 | Themeable | `no` |
 
+<a id="ui.spinner.size_px"></a>
+
+## `ui.spinner.size_px`
+
+Width of the buffering spinner in logical pixels. Zero uses the size of the renderer. Small players draw a smaller one.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `0` |
+| Range | `0` to `256` |
+| Unit | `px` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+<a id="ui.surface.bottom_shade.height"></a>
+
+## `ui.surface.bottom_shade.height`
+
+Fraction of player height covered by the bottom shade. Zero keeps the existing control surface.
+
+| Field | Value |
+|-------|-------|
+| Type | `double` |
+| Default | `0.0` |
+| Range | `0.0` to `1.0` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+<a id="ui.surface.bottom_shade.near_strength"></a>
+
+## `ui.surface.bottom_shade.near_strength`
+
+Strength of the bottom shade while the pointer is near, as a fraction of the gradient opacity.
+
+| Field | Value |
+|-------|-------|
+| Type | `double` |
+| Default | `1.0` |
+| Range | `0.0` to `1.0` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+<a id="ui.surface.bottom_shade.rest_strength"></a>
+
+## `ui.surface.bottom_shade.rest_strength`
+
+Strength of the bottom shade at rest, as a fraction of the gradient opacity.
+
+| Field | Value |
+|-------|-------|
+| Type | `double` |
+| Default | `1.0` |
+| Range | `0.0` to `1.0` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+<a id="ui.surface.bottom_shade.smallest_height"></a>
+
+## `ui.surface.bottom_shade.smallest_height`
+
+Fraction of player height covered by the bottom shade in the smallest layout. Zero uses the regular shade height.
+
+| Field | Value |
+|-------|-------|
+| Type | `double` |
+| Default | `0.0` |
+| Range | `0.0` to `1.0` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
 <a id="ui.surface.glass.enabled"></a>
 
 ## `ui.surface.glass.enabled`
@@ -838,6 +1239,29 @@ How the time display reads before the viewer cycles it.
 | `split_total` | Elapsed time at one end of the track and total duration at the other. |
 | `split_remaining` | Elapsed time at one end of the track and time remaining at the other. |
 | `remaining` | Time remaining only. |
+
+<a id="ui.time.separator"></a>
+
+## `ui.time.separator`
+
+The mark between the two times when the time display shows both.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"slash"` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+| Value | Meaning |
+|-------|---------|
+| `slash` | A slash. |
+| `bar` | A vertical bar. |
+| `dot` | A dot at half height. |
 
 <a id="ui.time.toggle"></a>
 
