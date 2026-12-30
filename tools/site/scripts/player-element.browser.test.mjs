@@ -5125,7 +5125,9 @@ test("the panel closes, copies every row and is never offered under 240 wide", a
     const copy = page.locator("lux-player [part~=stats-copy-button]");
     await copy.click();
     await page.waitForFunction(() => globalThis.copied !== undefined);
-    assert.match(await page.evaluate(() => globalThis.copied), /^Position: .+\nDropped frames: 3$/m);
+    const text = await page.evaluate(() => globalThis.copied);
+    assert.match(text, /^Dropped: 3$/m);
+    assert.match(text, /^Position: .+$/m);
     assert.equal(await copy.getAttribute("aria-label"), "Copied");
     await setPlayerWidth(page, 239, "minimal");
     assert.equal(await panel(page).isHidden(), true);
