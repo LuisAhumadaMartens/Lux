@@ -1,7 +1,7 @@
 - group "Media player":
   - button "Replay"
   - group "Media player":
-    - slider "Seek": "0"
+    - slider "Seek": "0.0033"
     - button "Replay"
     - button "Mute"
     - slider "Volume": "1"

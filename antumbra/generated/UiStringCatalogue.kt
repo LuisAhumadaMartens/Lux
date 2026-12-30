@@ -30,6 +30,7 @@ internal object UiStringCatalogue {
     "menu.audio" to mapOf("en" to "Audio", "ru" to "Звук", "en-XA" to "[Áúdíó ~~~]", "ar-XB" to "[Audio]"),
     "menu.captions" to mapOf("en" to "Captions", "ru" to "Субтитры", "en-XA" to "[Çáptíóñs ~~~]", "ar-XB" to "[Captions]"),
     "menu.captions.off" to mapOf("en" to "Off", "ru" to "Выкл.", "en-XA" to "[Óff ~~~]", "ar-XB" to "[Off]"),
+    "menu.close" to mapOf("en" to "Close", "ru" to "Закрыть", "en-XA" to "[Çlósé ~~~]", "ar-XB" to "[Close]"),
     "menu.literal" to mapOf("en" to "{text}", "ru" to "{text}", "en-XA" to "[{text} ~~~]", "ar-XB" to "[{text}]"),
     "menu.quality" to mapOf("en" to "Quality", "ru" to "Качество", "en-XA" to "[Qúálítý ~~~]", "ar-XB" to "[Quality]"),
     "menu.quality.auto" to mapOf("en" to "Auto", "ru" to "Авто", "en-XA" to "[Áútó ~~~]", "ar-XB" to "[Auto]"),

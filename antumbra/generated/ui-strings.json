@@ -288,6 +288,16 @@
         "ru": "Выкл."
       }
     },
+    "menu.close": {
+      "arguments": {},
+      "description": "Accessible label for the button that closes the settings menu.",
+      "locales": {
+        "ar-XB": "[Close]",
+        "en": "Close",
+        "en-XA": "[Çlósé ~~~]",
+        "ru": "Закрыть"
+      }
+    },
     "menu.literal": {
       "arguments": {
         "text": "string"

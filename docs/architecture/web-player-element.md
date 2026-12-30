@@ -72,7 +72,8 @@ grows in height when the wrapped controls need more space. The mobile player lea
 playback surface at least as tall as a control button. Tap it to hide or show the controls. Long settings menus
 scroll within the player on both layouts. As focus moves, the menu scrolls to keep the highlighted entry in view.
 
-A themed row that is too narrow for its items gives way in a fixed order, and no control is removed:
+A row applies the [narrow-player thresholds](theme-bundle.md#narrow-players) before fitting its remaining items.
+When the row still needs more room, it gives way in this order:
 
 1. The volume slider narrows, down to one target, and the time takes only the width of its text.
 2. The progress bar moves to a row of its own above the others. It is never narrower than three targets.
@@ -82,9 +83,6 @@ The `centre` region is centred horizontally and vertically. When the player is t
 for a line of captions between it and the other regions, its controls move to the start of the bottom row. When the
 regions are too tall for the player, their padding and gaps shrink. The `edge` seek bar sits just above the bottom of
 the player, so that its thumb is centred on the track and stays inside the player.
-
-The rows still overflow a phone player smaller than 384 by 216 pixels. At that size, a live `edge` stream also needs
-four rows, so captions cover its top row.
 
 ## Preferred aspect ratio
 
@@ -100,12 +98,13 @@ for `<lux-player>` wins:
 - A page that gives one of them gets the other from the ratio. A height alone therefore sets the width, instead of the
   player filling its container.
 
-Before the UI exists the player is 16:9. Once a ratio applies, the element drops that built-in box from its root, so
-the ratio is kept on the host alone. While the height comes from the ratio, the player still grows to its contents: it
-is never lower than four minimum targets, and on `mobile` and `tv` never lower than its wrapped controls. For that
-growth the host clips with `clip-path` and layout containment while a ratio applies, not with paint containment, under
-which WebKit drops the content minimum. Inside the host, the frame is a flex column at least as high as the host and the
-root stretches in it, because Firefox does not carry a content minimum up through percentage heights.
+Before the UI exists the player is 16:9. Once a ratio applies, the element drops that built-in box from its root and
+keeps the ratio on the host. While the ratio supplies the height, the player grows to fit four minimum targets and
+the wrapped controls on `mobile` and `tv`. Between 240 and 339 CSS pixels, the four-target minimum is capped at the
+height of a 16:9 player so the shorter control bar can fit. Below 240 CSS pixels the passive progress line and
+remaining targets fit in the chosen ratio. The host uses `clip-path` with layout containment to preserve the content
+minimum in WebKit. The frame is a flex column at least as high as the host so the root's minimum height reaches the
+host in Firefox.
 
 A new ratio is one transition of `motion.duration.medium`. It applies at once the first time, on the way back from
 fullscreen or picture-in-picture, and under reduced motion: `ui.motion.reduce` of `always`, or `platform` with
@@ -433,13 +432,13 @@ The element translates input into intents and keys and does not decide what they
   slider sends `SET_VOLUME`.
 - A touch tap on the surface sends `TOGGLE_CONTROLS`, including on touchscreen laptops. On a desktop layout a
   mouse or pen click sends `TOGGLE_PLAY`. While a menu is open a tap or click sends `BACK` instead.
-- A seek bar click sends `SEEK_TO_FRACTION`. A drag of at least three pixels sends `SCRUB_BEGIN` from where
-  the pointer went down, followed by `SCRUB_MOVE` for each move. On release the element applies the final position
-  before sending `SCRUB_END`, so the playhead jumps to that position. The first pointer
-  keeps control of the gesture until release, cancellation, loss of capture, or player disconnection.
-  An interrupted drag sends `SCRUB_CANCEL`. A fraction of zero is at the right edge of a mirrored bar and at
-  the left edge otherwise.
-- A Mac with a touch screen can send a finger drag as a sideways scroll on the seek bar. See
+- A mouse click on the seek bar sends `SEEK_TO_FRACTION`. A mouse or pen drag of at least three pixels sends
+  `SCRUB_BEGIN` from the press position, then `SCRUB_MOVE` for each move. A touch pointer sends `SCRUB_BEGIN`
+  on contact within the seek control, even if it stays still or moves vertically. It keeps scrubbing if it
+  leaves the bar. The first pointer keeps control until release, cancellation, loss of capture or player
+  disconnection. Release applies the final pointer position before sending `SCRUB_END`. An interruption
+  sends `SCRUB_CANCEL`. A fraction of zero is at the right edge of a mirrored bar and at the left edge otherwise.
+- A Mac with a touch screen can send a finger drag as scrolling on the seek bar. See
   [Scrolling on the seek bar](#scrolling-on-the-seek-bar).
 - Pointer movement sends `POINTER_ACTIVITY` at most every 100 ms. A mouse entering or leaving the control bar sends
   `POINTER_ENTERED` and `POINTER_LEFT`. Touch pointers send neither.
@@ -467,36 +466,42 @@ current control.
 
 ## Scrolling on the seek bar
 
-macOS turns a finger drag into scrolling for a browser that has not adopted touch, so `touch-action` and touch pointer
-events do not help there. The element listens for `wheel` on the seek bar.
+macOS can turn a finger drag into scrolling, so touch pointer events are unavailable for that gesture.
+The player listens for `wheel` across its surface and uses the point where the gesture began to route it.
 
 | Input | What happens |
 | --- | --- |
-| A mostly sideways finger drag that starts on the bar | Scrubs from the point touched and prevents page scrolling |
+| A detected finger scroll that starts in the grab area | Scrubs from the point touched and prevents page scrolling, even if it starts vertically or changes direction |
 | A mostly sideways trackpad or tilt-wheel scroll that starts on the bar | Scrolls the page by default. With [`ui.seek_on_horizontal_scroll`](../reference/settings/ui.md#ui.seek_on_horizontal_scroll) enabled, it scrubs from the playhead and prevents page scrolling |
-| A vertical scroll, from a wheel, a trackpad or a finger | Left to the page, however gently it starts. It never seeks, even if it turns sideways later |
-| A pinch, or momentum left over from a scroll that started elsewhere | Ignored |
+| A vertical scroll from a trackpad or wheel | Goes to the page, even if it turns sideways later |
+| A pinch or momentum from a scroll that started elsewhere | Goes to the browser |
 
-The element compares the scroll location with the last settled mouse position it observed anywhere in its window. A
-scroll at a different point counts as a finger drag. A scroll at the same point, or before the element has observed
-the mouse at all, counts as a trackpad or tilt-wheel scroll, so it stays with the page unless the setting is on. This
-has these limits:
+For a detected finger scroll, the grab area extends 30 px above the track, 18 px below it and 12 px past
+either end. The first scroll event reveals hidden controls and starts the seek. Settings, statistics, volume
+controls and ads do not start a seek. The finger keeps control as it
+moves outside the grab area. The track grows and the time above it follows the finger while scrubbing.
+The bar returns to its resting height immediately at the end of the gesture. The controls then stay visible for
+the configured [inactivity period](../reference/settings/ui.md#ui.controls.auto_hide_ms), 3 seconds by default.
 
-- A finger drag does not seek until the mouse has moved over the window at least once since the player was connected
-  to the page or the page last changed visibility.
-- A finger that touches the point where the cursor already rests is taken for a trackpad.
-- A trackpad scroll is taken for a finger if the window or the surrounding frame moved under a still cursor, or the
-  cursor was moved where the page could not observe it.
+The element compares the scroll location with the latest mouse position it observed more than 8 ms earlier
+anywhere in its window. A scroll more than 4 px away counts as a finger drag. A scroll at the same point or
+before the element has observed the mouse counts as a trackpad or tilt-wheel scroll. The standard `WheelEvent`
+has no device type, and `sourceCapabilities.firesTouchEvents` describes whether the device fires touch events. Neither distinguishes
+a touch screen that reports the contact as scrolling from a trackpad. Cursor history is cleared on a visibility
+change or when the player disconnects. A scroll can be misclassified if the page missed a mouse movement
+or if the window moved under a still cursor.
 
-The drag ends at the first event whose `WheelEvent.momentum` is `true`, so the bar stays where the finger left it.
-Holding still ends it after 420 ms, and moving again carries on from the same place. A press, a key or disconnecting
-the player also ends it; disconnecting cancels it.
+The first event whose `WheelEvent.momentum` is `true` ends the drag at the last contact position. With no momentum
+event, the first frame at or after 420 ms of inactivity ends a finger drag. Further finger movement within
+2 px of the last horizontal location and within 1.5 seconds of the last event resumes from the saved position.
+A press or key ends the drag. Disconnecting cancels it.
 
-Some engines, among them Safari's, have no `momentum` property. There the element recognises the glide by its shape: at
-least eight events in a row that do not speed up and that fall to 85% of the first. The bar then returns to where that
-run began. If the finger speeds up again, nothing was lost and the bar catches up. The limit is that the bar can rest
-short of where the finger left it when the finger was already slowing down, and a short glide of under eight events is
-kept.
+Safari and other engines without `momentum` use the shape of the scroll deltas. Seven successive ratios between
+0.72 and 0.995 in the same direction, each within 0.07 of their average, indicate a glide. The bar returns to
+where this decay started. Changing direction, a new contact position, a gap of at least 120 ms, or a step
+that grows by more than 12% and exceeds 1.5 px restores finger control. At the end of the
+drag the player also checks for a longer decaying tail, accounting for irregular event spacing. This is an
+estimate of the lift point from the input available to the page.
 
 ## Fullscreen and picture-in-picture
 
@@ -583,7 +588,9 @@ session subscribes to it to call `adsManager.resize` with the matching view mode
 While `modes.ad.active` is true the root carries the input owner in `data-ad`. The element measures how far the control bar reaches up from
 the bottom of the root and publishes it as `--lux-ad-controls-inset`, updated by a `ResizeObserver` on the root and the
 control bar. The ad container then ends above that inset plus one touch target, and the ad band fills that touch-target
-strip between the container and the control bar, as ADR-0042 requires. The band uses the theme's primary text and
+strip between the container and the control bar, as ADR-0042 requires. Below 240 CSS pixels, the bar keeps play,
+mute, fullscreen and the available Skip ad action on one row. Picture-in-picture, the volume slider and Learn more
+return at 240 CSS pixels. The band uses the theme's primary text and
 base surface so that its countdown stays readable in each scheme. Captions are hidden while `data-ad` is set. The
 inset is removed when the break ends.
 

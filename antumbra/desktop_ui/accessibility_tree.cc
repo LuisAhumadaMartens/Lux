@@ -185,6 +185,17 @@ void AddMenu(const umbra::ui::MenuSection& menu, const Layout& layout,
     container.children.push_back(node.id);
     rows.push_back(std::move(node));
   }
+  if (const auto& close = layout.menu->close) {
+    AccessibleNode node;
+    node.id = kAccessibleMenuCloseId;
+    node.role = AccessibleRole::kButton;
+    node.name = catalogue.Resolve("menu.close", {});
+    node.bounds = close->hit;
+    node.focusable = true;
+    node.actions = ActionBits(AccessibleAction::kPress);
+    container.children.push_back(node.id);
+    rows.push_back(std::move(node));
+  }
   tree.nodes.front().children.push_back(container.id);
   tree.nodes.push_back(std::move(container));
   for (AccessibleNode& row : rows) {
@@ -255,7 +266,10 @@ AccessibilityTree BuildAccessibilityTree(const AccessibilityInput& input) {
   const bool hidden = !modes.chrome_visible;
   const std::optional<ControlId> target = view_model.focus.target;
   for (const ControlView& control : view_model.controls.controls) {
-    if (!control.visible) {
+    if (!control.visible ||
+        !umbra::ui::AllowsViewportControl(layout.viewport_controls,
+                                          control.id) ||
+        layout.MenuCoversChrome()) {
       continue;
     }
     AccessibleNode node = ControlNode(control, layout, catalogue, hidden);
@@ -293,6 +307,11 @@ std::optional<umbra::ui::Intent> IntentForAction(const AccessibilityTree& tree,
   const AccessibleNode* node = Pressable(tree, id, action);
   if (node == nullptr) {
     return std::nullopt;
+  }
+  if (id == kAccessibleMenuCloseId) {
+    return action == AccessibleAction::kPress
+               ? std::optional<umbra::ui::Intent>(umbra::ui::OpenMenu{})
+               : std::nullopt;
   }
   if (id == kAccessibleMenuHeaderId) {
     return action == AccessibleAction::kPress

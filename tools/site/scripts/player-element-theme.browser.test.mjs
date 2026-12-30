@@ -829,24 +829,24 @@ test("folds the centre controls of a short player into the bottom row and restor
   });
 });
 
-test("moves the progress bar to its own row when the other controls leave it no room", { skip }, async () => {
+test("keeps VOD progress beside Play while it fits and wraps when the controls crowd it", { skip }, async () => {
   const [desktop] = frames;
-  const narrow = {
-    ...inFrame(desktop, INLINE),
-    size: { width: 480, height: 270 },
-    context: { viewport: { width: 480, height: 270 } },
-  };
-  await withPlayer(narrow, async (tab) => {
-    const measured = await geometry(tab);
-    assert.deepEqual({ clipped: measured.clipped, overlaps: measured.overlaps }, { clipped: [], overlaps: [] });
-    assert.equal(measured.seekWidth, 448);
-    const above = await tab.evaluate(() => {
-      const shadow = globalThis.fixture.element.shadowRoot;
-      return shadow.querySelector(".seekbar").getBoundingClientRect().bottom
-        <= shadow.querySelector('[data-control="play_pause"]').getBoundingClientRect().top;
+  for (const [width, separate] of [[480, false], [340, true]]) {
+    const size = { width, height: 270 };
+    const narrow = { ...inFrame(desktop, INLINE), size, context: { viewport: size } };
+    await withPlayer(narrow, async (tab) => {
+      const measured = await geometry(tab);
+      assert.deepEqual({ clipped: measured.clipped, overlaps: measured.overlaps }, { clipped: [], overlaps: [] });
+      assert.ok(measured.seekWidth >= 132, `the seek bar is ${measured.seekWidth}px wide at ${width}px`);
+      const differentRow = await tab.evaluate(() => {
+        const shadow = globalThis.fixture.element.shadowRoot;
+        const progress = shadow.querySelector(".seekbar").getBoundingClientRect();
+        const play = shadow.querySelector('[data-control="play_pause"]').getBoundingClientRect();
+        return progress.bottom <= play.top || progress.top >= play.bottom;
+      });
+      assert.equal(differentRow, separate, `the progress row at ${width}px`);
     });
-    assert.ok(above);
-  });
+  }
 });
 
 test("follows a live theme switch while idle without rebuilding the controls", { skip }, async () => {

@@ -26,6 +26,7 @@ export type UiStringKey =
   | "menu.audio"
   | "menu.captions"
   | "menu.captions.off"
+  | "menu.close"
   | "menu.literal"
   | "menu.quality"
   | "menu.quality.auto"
@@ -199,6 +200,12 @@ export const uiStrings = {
     "en": "Off",
     "en-XA": "[Óff ~~~]",
     "ru": "Выкл."
+  },
+  "menu.close": {
+    "ar-XB": "[Close]",
+    "en": "Close",
+    "en-XA": "[Çlósé ~~~]",
+    "ru": "Закрыть"
   },
   "menu.literal": {
     "ar-XB": "[{text}]",

@@ -27,6 +27,7 @@
   <string name="menu_audio" formatted="false">[Áúdíó ~~~]</string>
   <string name="menu_captions" formatted="false">[Çáptíóñs ~~~]</string>
   <string name="menu_captions_off" formatted="false">[Óff ~~~]</string>
+  <string name="menu_close" formatted="false">[Çlósé ~~~]</string>
   <string name="menu_literal" formatted="false">[{text} ~~~]</string>
   <string name="menu_quality" formatted="false">[Qúálítý ~~~]</string>
   <string name="menu_quality_auto" formatted="false">[Áútó ~~~]</string>

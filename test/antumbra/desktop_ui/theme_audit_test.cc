@@ -176,10 +176,11 @@ class ThemeAuditTest : public ::testing::Test {
     style_ = *style;
   }
 
-  void Enter(const State& state, Locale locale) {
+  void Enter(const State& state, Locale locale, float width = 640) {
     umbra::ui::UiConfig config;
     config.rtl = locale == Locale::kPseudoMirrored;
     config.theme_layout = theme_.layout;
+    config.viewport_controls = ViewportControlsFor(width);
     harness_ = std::make_unique<umbra::ui::Harness>(config);
     state.enter(*harness_);
     catalogue_ = StringCatalogue(locale);
@@ -325,6 +326,12 @@ class ThemeAuditTest : public ::testing::Test {
       SCOPED_TRACE(control.name);
       const AccessibleNode* node = tree.Find(
           kAccessibleControlBase + static_cast<std::uint32_t>(control.id));
+      if (!umbra::ui::AllowsViewportControl(layout.viewport_controls,
+                                            control.id)) {
+        EXPECT_EQ(node, nullptr);
+        EXPECT_FALSE(control.focusable);
+        continue;
+      }
       ASSERT_NE(node, nullptr);
       ASSERT_FALSE(control.label_key.empty());
       EXPECT_EQ(node->name, catalogue_.Resolve(control.label_key, {}));
@@ -444,7 +451,7 @@ TEST_F(ThemeAuditTest, TabReachesEveryControlAndEachOneIsAFullSizeTarget) {
     ASSERT_GT(style_.target, 0.0F);
     for (const auto& [state, locale, window] : Cases()) {
       SCOPED_TRACE(Where(audited, state, window, locale));
-      Enter(state, locale);
+      Enter(state, locale, window.width);
       ExpectTraversalReachesEveryControl();
       ExpectFullSizeTargets(window);
     }
@@ -457,7 +464,7 @@ TEST_F(ThemeAuditTest, ACaptionNeverCoversAControlWhileTheControlsShow) {
     for (const State& state : kStates) {
       for (const Size window : kWindows) {
         SCOPED_TRACE(Where(audited, state, window, Locale::kEnglish));
-        Enter(state, Locale::kEnglish);
+        Enter(state, Locale::kEnglish, window.width);
         ExpectCaptionClearOfControls(window,
                                      "Captions stay on over the picture");
       }
@@ -470,7 +477,7 @@ TEST_F(ThemeAuditTest, EveryControlIsNamedForAssistiveTechnology) {
     Open(audited);
     for (const auto& [state, locale, window] : Cases()) {
       SCOPED_TRACE(Where(audited, state, window, locale));
-      Enter(state, locale);
+      Enter(state, locale, window.width);
       ExpectNames(window);
     }
   }
@@ -482,7 +489,7 @@ TEST_F(ThemeAuditTest, EveryMenuEntryCanBeReachedAndIsAFullSizeNamedTarget) {
     for (const Locale locale : kLocales) {
       for (const Size window : kWindows) {
         SCOPED_TRACE(Where(audited, kStates.front(), window, locale));
-        Enter(kStates.front(), locale);
+        Enter(kStates.front(), locale, window.width);
         ExpectEverySubmenuEntry(window);
       }
     }
