@@ -434,6 +434,11 @@ The element translates input into intents and keys and does not decide what they
   sends `SCRUB_CANCEL`. A fraction of zero is at the right edge of a mirrored bar and at the left edge otherwise.
 - A Mac with a touch screen can send a finger drag as scrolling on the seek bar. See
   [Scrolling on the seek bar](#scrolling-on-the-seek-bar).
+- A primary press on the seek control reported as a mouse also starts a touch scrub when it is more than 4 px
+  away from both the last settled cursor position and the latest observed cursor position. A position is settled
+  after 8 ms. This lets an absolute press scrub on contact while preserving a mouse click just after a move.
+  The release and its follow-up click retain touch interaction. A device that moves the reported mouse cursor
+  to the contact before pressing uses the ordinary mouse seek behaviour.
 - Pointer movement sends `POINTER_ACTIVITY` at most every 100 ms. A mouse entering or leaving the control bar sends
   `POINTER_ENTERED` and `POINTER_LEFT`. Touch pointers send neither.
 - Clicking a menu row or pressing Space or Enter on it sends `MENU_PICK` with its index. The back button sends
