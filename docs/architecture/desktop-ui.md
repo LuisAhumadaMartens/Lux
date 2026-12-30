@@ -395,7 +395,7 @@ needs no conversion.
 | Left button on the seek bar | `ScrubBegin`, then `ScrubMove` on motion and `ScrubEnd` on release |
 | Left button on the volume slider | `SetVolume` on press and on motion |
 | Left click on the video | `TogglePlay` by default |
-| Touch on the seek bar | The same scrub intents, with the final finger position applied before `ScrubEnd` |
+| Finger on or near the seek bar | `ScrubBegin` at contact, then `ScrubMove` and a final position before `ScrubEnd` |
 | Tap on the video | `ToggleControls` on release, or `SeekSteps` for an enabled double tap |
 | Mouse wheel | `VolumeSteps`, or a menu move while the pointer is over the settings panel |
 | Sideways scroll that starts on the seek bar | `ScrubBegin`, `ScrubMove` and `ScrubEnd`, from the pointer |
@@ -403,13 +403,19 @@ needs no conversion.
 | Left button on the video or the scrim outside an open settings panel | `OpenMenu`, which closes it, and no `TogglePlay` |
 | Key down | The shared keyboard map (`KeyToIntent`) from the SDL keycode; keys with Ctrl, Alt or Cmd are left to the app |
 
-The first pointer to press owns the gesture until it ends. SDL supplies logical coordinates
-through its touch-generated mouse events and distinguishes a completed touch from cancellation
-with the following finger event. Touch clears mouse hover and leaves the chrome free to hide.
-While the chrome is visible, touch keeps the seek bar awake even in a theme that uses hover.
-After touch release, the renderer selects the theme's tablet density, including its minimum
-target size. Mouse activity restores desktop density. Density changes wait until the gesture
-ends so the layout stays in place while a finger is on a control.
+The first pointer to press owns the gesture until it ends. SDL supplies logical coordinates in
+synthetic mouse events, then sends a finger event to distinguish release from cancellation. The
+finger grab area extends 30 logical pixels from the top of the track, 18 from its bottom, and 12
+past either end. Other controls, menu interactions, and the provider's reserved area keep their
+own targets. Within the provider's reserved area, movement leaves the playhead where it was and release
+cancels the scrub. The bar and its time otherwise follow the finger's horizontal position on contact and
+throughout the drag, including when the finger leaves the bar. The bar stays awake during the drag and returns
+to the theme's resting behaviour on release. The track height follows the theme throughout.
+The grab area also applies to a visible resting bar when the rest of the chrome is hidden.
+Finger contact clears mouse hover. When content is playing, release starts the controls'
+normal auto-hide delay, which defaults to three seconds. The
+renderer selects `tablet` density when the finger lifts. Mouse activity restores desktop density.
+Density changes wait until the gesture ends so the layout stays in place.
 
 `DesktopUi` sends each input to `UiDriver::Dispatch` and reads snapshots with `UiDriver::TakeSnapshot`. It keeps no
 timers and applies no effects.
@@ -421,10 +427,11 @@ or a key. Losing focus cancels it. While it lasts, vertical movement is ignored.
 and a sideways wobble inside it does not seek. With scroll seeking enabled, vertical movement under half a unit over
 the seek bar is ignored so the start of a drag does not change the volume.
 
-On a Mac with a touch screen, AppKit can deliver a finger drag as a scroll. SDL skips direct touches, reports these
-scrolls with the same mouse ID as a trackpad scroll, and uses the last pointer position. Finger drags that arrive this
-way therefore also require the setting and the pointer over the bar. SDL leaves momentum off by default through
-`SDL_MAC_SCROLL_MOMENTUM`. Native touch events on platforms that provide them still drag the bar with either setting.
+On a touchscreen Mac, AppKit can deliver a finger drag as a scroll. SDL skips direct touches in its Cocoa
+backend and forwards finger and trackpad scrolls with the same mouse ID and the last pointer position. The wheel event
+carries neither a fresh contact position nor an end phase. Finger drags that arrive through this path therefore use the
+same setting, hit target and 420 ms idle period as a trackpad. SDL leaves momentum off by default through
+`SDL_MAC_SCROLL_MOMENTUM`. Native finger events on platforms that provide them drag the bar with either setting.
 
 ## Window and driver
 

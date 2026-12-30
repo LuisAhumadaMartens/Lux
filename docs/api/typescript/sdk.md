@@ -1473,8 +1473,8 @@ Reports that the playing client-side break has finished, so `getCurrentAdBreak` 
 Sets the time mapping of an ad provider that maps the stream itself, or `null` to remove it. While it reports a
 mapping, its content times and previous break win over the stitched break table for `contentTime`,
 `getCurrentAdBreak` and `currentAdBreakTime`. Loading a new source removes it. An exception that a method throws is
-reported and counts as no answer. A load committed to another ad model ignores a new mapping. The JavaScript
-method currently returns `void`.
+reported and counts as no answer. The method returns false for a mapping on a load committed to another ad model.
+It returns true when the player accepts a mapping or clears it.
 
 ## `LuxPlayer.canSkipAdBreak`
 

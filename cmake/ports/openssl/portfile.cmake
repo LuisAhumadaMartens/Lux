@@ -10,8 +10,8 @@ endif()
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO openssl/openssl
-    REF "openssl-${VERSION}"
-    SHA512 8da7ce9dee11935eec89ae914cc520d721559b9cf530bef6144b5c582c831464e82da33b6cfb0cbf54a3b4ce77f194a1c695a15b01f9095d5039c174ec38fa69
+    REF 202b9ba448aa67eb528fc0cdfbf6695cdb0f6d1e
+    SHA512 fb276ba93dc6b556907fd791ae6c42ee7123d0f14c646a15cf27f44abc9dbe9f470275244134c143fc9632373161cb2364053b3d60d67a3753816f67982691be
     PATCHES
         cmake-config.patch
         command-line-length.patch
@@ -84,7 +84,7 @@ endif()
 
 file(INSTALL "${CMAKE_CURRENT_LIST_DIR}/usage" DESTINATION "${CURRENT_PACKAGES_DIR}/share/${PORT}")
 
-if (NOT "${VERSION}" MATCHES [[^([0-9]+)\.([0-9]+)\.([0-9]+)$]])
+if (NOT "${VERSION}" MATCHES [[^([0-9]+)\.([0-9]+)\.([0-9]+)(-dev)?$]])
     message(FATAL_ERROR "Version regex did not match.")
 endif()
 set(OPENSSL_VERSION_MAJOR "${CMAKE_MATCH_1}")
