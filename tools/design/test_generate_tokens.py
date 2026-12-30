@@ -296,7 +296,7 @@ class FixtureTest(unittest.TestCase):
         self.assertIn(
             "@media (color-gamut: rec2020) {\n  @supports (color: oklch(0 0 0)) {\n    :root,\n"
             "    :host {\n      --lux-color-wide-grey: oklch(63.8021% 0 0);\n"
-            "      --lux-color-wide-rec: oklch(72.5515% 0.340911 158.246 / 50%);\n", css)
+            "      --lux-color-wide-rec: oklch(72.5515% 0.3409 158.246 / 50%);\n", css)
         self.assertNotIn("color(rec2020", css)
         self.assertEqual(golden_tokens.check_css(catalogue, css), [])
         verbatim = css.replace(
@@ -387,12 +387,12 @@ class FixtureTest(unittest.TestCase):
             "      --lux-color-oklch-beyond: color(display-p3 1 0.54579 0);\n", css)
         self.assertIn(
             "@media (color-gamut: rec2020) {\n  @supports (color: oklch(0 0 0)) {\n    :root,\n"
-            "    :host {\n      --lux-color-oklch-beyond: oklch(76.1276% 0.215524 55.799);\n"
-            "      --lux-color-oklch-cyan: oklch(75.4779% 0.218499 215.762);\n"
+            "    :host {\n      --lux-color-oklch-beyond: oklch(76.1276% 0.2155 55.799);\n"
+            "      --lux-color-oklch-cyan: oklch(75.4779% 0.2185 215.762);\n"
             "      --lux-color-oklch-green: oklch(65% 0.27 150);\n", css)
         self.assertIn(
-            "--lux-shadow-mixed: 0px 1px 2px 0px oklch(76.1276% 0.215524 55.799), "
-            "0px 2px 4px 0px oklch(72.5515% 0.340911 158.246);", css)
+            "--lux-shadow-mixed: 0px 1px 2px 0px oklch(76.1276% 0.2155 55.799), "
+            "0px 2px 4px 0px oklch(72.5515% 0.3409 158.246);", css)
         self.assertLess(
             css.index("--lux-color-oklch-beyond: color(display-p3"),
             css.index("--lux-color-oklch-beyond: oklch("))
@@ -418,7 +418,7 @@ class FixtureTest(unittest.TestCase):
                          "0px 1px 2px 0px " + properties["--lux-color-oklch-cyan"] + ", "
                          + ", ".join(["0px 2px 4px 0px rgb(42.371% 53.214% 91.765%)"] * 2))
         self.assertTrue(properties["--lux-color-oklch-cyan"].startswith("color(display-p3 "))
-        mapped = "--lux-color-oklch-cyan: oklch(75.4779% 0.218499 215.762);"
+        mapped = "--lux-color-oklch-cyan: oklch(75.4779% 0.2185 215.762);"
         self.assertIn(mapped, css)
         swapped = css.replace(mapped, "--lux-color-oklch-cyan: oklch(76% 0.27 220);")
         self.assertTrue(golden_tokens.check_css(catalogue, swapped))

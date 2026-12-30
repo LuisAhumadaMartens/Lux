@@ -332,7 +332,19 @@ def css_value(kind, text):
     fail(f"token type {kind} has no CSS parser")
 
 
+def css_oklch(shown):
+    syntax, (space, components, alpha) = shown
+    if syntax == "oklch":
+        lightness, chroma, hue = components
+        components = [round(lightness, 6), round(chroma, 4), round(hue, 4)]
+    return syntax, (space, components, alpha)
+
+
 def displayed(color, authored, level):
+    return css_oklch(resolved_display(color, authored, level))
+
+
+def resolved_display(color, authored, level):
     alpha, space = color["alpha"], authored["colorSpace"]
     fallback = None, ("srgb", color["srgb"], alpha)
     if space == "oklch":

@@ -124,6 +124,8 @@ class InputTranslator {
                  std::vector<umbra::ui::Input>& out);
   bool OnMenuButton(Point point, const Layout& layout, bool pressed,
                     std::vector<umbra::ui::Input>& out);
+  void ReleaseInMenu(const MenuLayout& menu, std::optional<std::size_t> row,
+                     bool over_close, std::vector<umbra::ui::Input>& out);
 
   void UpdateVolumeHover(bool hovered, std::int64_t delay_us);
   void CloseVolumeAfter(std::int64_t delay_us);
