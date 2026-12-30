@@ -5686,6 +5686,15 @@ TEST_F(ProgressTrackTest, ThemedTrackAndShadeAdvanceOnSeparateTimelines) {
   input.reduced_motion = true;
   EXPECT_FLOAT_EQ(played_height(compose_at(453'000)), 11);
   EXPECT_FALSE(motion.Active());
+  model.progress.knob = umbra::ui::ProgressKnob::kNever;
+  const DrawList knobless_drag = compose_at(454'000);
+  EXPECT_FALSE(std::ranges::any_of(
+      knobless_drag.Commands(), [&](const DrawCommand& command) {
+        const auto* box = std::get_if<RoundedRectCommand>(&command);
+        return box != nullptr && box->fill == style_.played &&
+               box->rect.height > 11 && box->rect.width == box->rect.height &&
+               box->rect.Centre().y == seek->track.Centre().y;
+      }));
 }
 
 TEST_F(ComposeTest, TheShadeUsesPlayerWidthAndGivesWayToGlassAndAds) {

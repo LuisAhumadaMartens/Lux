@@ -357,6 +357,14 @@ async function renderFrame({ theme, frame, scheme, progressState }, changedTheme
       assert.ok(Math.abs(current.knob - 1.6) < .001);
       await seekbar.dispatchEvent("pointercancel", touch);
       assert.equal((await visual()).height, "4px");
+      await tab.evaluate(() => globalThis.fixture.engine.setSetting("ui.progress.knob", "never"));
+      await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot
+        .querySelector(".seekbar").dataset.knob === "never");
+      await seekbar.dispatchEvent("pointerdown", touch);
+      current = await visual();
+      assert.equal(current.height, "11px");
+      assert.equal(current.knob, 0);
+      await seekbar.dispatchEvent("pointercancel", touch);
       await tab.locator("lux-player").evaluate((element) => {
         element.style.width = "232px";
         element.style.height = "180px";

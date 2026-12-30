@@ -2202,10 +2202,10 @@ class Painter {
     const bool show_knob = progress.knob == umbra::ui::ProgressKnob::kAlways ||
                            (progress.knob == umbra::ui::ProgressKnob::kAwake &&
                             (track_look_.awake || touch_chrome));
-    const float knob_scale = touch_dragging ? kTouchDragKnobScale
-                             : tv_focus     ? kTvFocusKnobScale
-                             : show_knob    ? 1.0F
-                                            : 0.0F;
+    const float knob_scale = !show_knob       ? 0.0F
+                             : touch_dragging ? kTouchDragKnobScale
+                             : tv_focus       ? kTvFocusKnobScale
+                                              : 1.0F;
     track_look_.height =
         Animate(&ThemedChromeMotion::track_height,
                 height + (enlarged ? 3.0F : 0.0F), kTrackHeightDurationUs);
