@@ -322,6 +322,44 @@ Reports that the client-side break `id` started at `time` seconds, and returns w
 
 Reports that the current client-side break ended.
 
+## `core.LuxPlayer.prepareLinearAd`
+
+Opens the media of a linear ad ahead of its start, while the content keeps the decoder. The player holds one
+prepared ad: the same URL again changes nothing and another URL replaces it. A new load discards it. It returns
+whether the player holds a prepared ad for `url`.
+
+## `core.LuxPlayer.discardPreparedLinearAd`
+
+Drops the prepared linear ad, if there is one.
+
+## `core.LuxPlayer.preparedLinearAd`
+
+The prepared linear ad, or `null`. Its `readyState` is 0 until its media has opened and 1 from then on.
+
+## `core.LuxPlayer.startLinearAd`
+
+Plays the media at `url` in place of the content, on the decoder and the surface that the content used, and returns
+whether the ad took them. The prepared ad is used when its URL is the same. The content keeps its position, tracks
+and paused state. A call while an ad plays replaces that ad, which starts the next ad of a pod. A non-empty
+`breakId` makes `currentAdBreak` report that break until the ad ends.
+
+## `core.LuxPlayer.linearAd`
+
+The linear ad that plays, or `null`. The player sends no events for the ad, so a provider reads this property.
+
+## `core.LuxPlayer.setLinearAdPaused`
+
+Pauses or resumes the linear ad and leaves the content's paused state alone.
+
+## `core.LuxPlayer.setLinearAdBreakTime`
+
+Sets the seconds since the start of the break that `currentAdBreakTime` reports while a linear ad with a break
+identifier plays.
+
+## `core.LuxPlayer.endLinearAd`
+
+Stops the linear ad and returns the decoder to the content, which continues from its position.
+
 ## `core.LuxPlayer.adBreaks`
 
 The known advertising breaks.
@@ -1347,6 +1385,34 @@ Whether seeking forward and faster playback are refused inside the break.
 ## `core.LuxServerGuidedAdBreak.restrictJump`
 
 Whether the break plays even when a seek would jump over it.
+
+## `core.LuxLinearAd`
+
+A linear ad that the player plays on the content's decoder, or has prepared.
+
+## `core.LuxLinearAd.position`
+
+Position in the ad's media in seconds.
+
+## `core.LuxLinearAd.duration`
+
+Duration of the ad's media in seconds, or `null` while it is not known.
+
+## `core.LuxLinearAd.readyState`
+
+HTML ready state of the ad's media, from 0 to 4.
+
+## `core.LuxLinearAd.paused`
+
+Whether the ad is paused before its end.
+
+## `core.LuxLinearAd.complete`
+
+Whether the ad has played to its end.
+
+## `core.LuxLinearAd.vastError`
+
+Zero, or the VAST error code of the failure that stopped the ad: 401, 402, 403 or 405.
 
 ## `core.LuxClientSideAdBreak`
 

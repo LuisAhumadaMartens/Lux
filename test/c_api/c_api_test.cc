@@ -2025,6 +2025,259 @@ TEST_F(CApiTextCueTest, AdModelEntryPointsRejectInvalidArgumentsAndThreads) {
   EXPECT_EQ(accepted, 9);
 }
 
+lux_linear_ad LinearAd() {
+  lux_linear_ad ad{};
+  ad.struct_size = sizeof(ad);
+  return ad;
+}
+
+TEST_F(CApiTextCueTest, LinearAdPreparesStartsReadsAndEndsOnTheContentOutput) {
+  source_->description.streams = {VideoStreamConfig()};
+  source_->description.duration = penumbra::MediaTime::FromSeconds(60);
+  source_->description.seekable_on_resume = true;
+  const std::shared_ptr<umbra::pipeline::test::SourceControl> content = source_;
+  const std::string url = "https://example.test/content.m3u8";
+  ASSERT_EQ(lux_player_set_source(handle_, url.data(), url.size()),
+            LUX_STATUS_OK);
+  content->CompleteOpen();
+  DrainEventTypes(handle_);
+  ASSERT_EQ(port_->ActivePlayers(), 1U);
+
+  lux_linear_ad ad = LinearAd();
+  uint8_t available = 7;
+  ASSERT_EQ(lux_player_get_linear_ad(handle_, &ad, &available), LUX_STATUS_OK);
+  EXPECT_EQ(available, 0);
+  EXPECT_EQ(ad.struct_size, sizeof(lux_linear_ad));
+  EXPECT_TRUE(std::isnan(ad.duration));
+  available = 7;
+  ASSERT_EQ(lux_player_get_prepared_linear_ad(handle_, &ad, &available),
+            LUX_STATUS_OK);
+  EXPECT_EQ(available, 0);
+
+  const auto creative =
+      std::make_shared<umbra::pipeline::test::SourceControl>();
+  creative->description = content->description;
+  creative->description.duration = penumbra::MediaTime::FromSeconds(10);
+  source_ = creative;
+  const std::string ad_url = "https://ads.example.test/creative.mp4";
+  uint8_t prepared = 7;
+  ASSERT_EQ(lux_player_prepare_linear_ad(handle_, ad_url.data(), ad_url.size(),
+                                         &prepared),
+            LUX_STATUS_OK);
+  EXPECT_EQ(prepared, 1);
+  ASSERT_EQ(lux_player_get_prepared_linear_ad(handle_, &ad, &available),
+            LUX_STATUS_OK);
+  EXPECT_EQ(available, 1);
+  EXPECT_EQ(ad.ready_state, 0U);
+  EXPECT_TRUE(std::isnan(ad.duration));
+  EXPECT_EQ(ad.vast_error, 0U);
+  creative->CompleteOpen();
+  ASSERT_EQ(lux_player_get_prepared_linear_ad(handle_, &ad, &available),
+            LUX_STATUS_OK);
+  EXPECT_EQ(available, 1);
+  EXPECT_EQ(ad.ready_state, 1U);
+  EXPECT_DOUBLE_EQ(ad.duration, 10.0);
+  EXPECT_DOUBLE_EQ(ad.position, 0.0);
+  EXPECT_EQ(ad.paused, 1);
+  EXPECT_EQ(ad.complete, 0);
+  EXPECT_EQ(port_->PlayersCreated(), 1U);
+  ASSERT_EQ(lux_player_get_linear_ad(handle_, &ad, &available), LUX_STATUS_OK);
+  EXPECT_EQ(available, 0);
+
+  uint8_t started = 7;
+  ASSERT_EQ(lux_player_start_linear_ad(handle_, ad_url.data(), ad_url.size(),
+                                       "mid", 3, &started),
+            LUX_STATUS_OK);
+  EXPECT_EQ(started, 1);
+  ASSERT_EQ(lux_player_get_prepared_linear_ad(handle_, &ad, &available),
+            LUX_STATUS_OK);
+  EXPECT_EQ(available, 0);
+  ASSERT_EQ(lux_player_get_linear_ad(handle_, &ad, &available), LUX_STATUS_OK);
+  EXPECT_EQ(available, 1);
+  EXPECT_DOUBLE_EQ(ad.duration, 10.0);
+  EXPECT_GE(ad.ready_state, 1U);
+  EXPECT_EQ(ad.vast_error, 0U);
+  EXPECT_EQ(ad.paused, 0);
+  EXPECT_EQ(ad.complete, 0);
+  EXPECT_EQ(port_->PlayersCreated(), 2U);
+  EXPECT_EQ(port_->ActivePlayers(), 1U);
+
+  lux_ad_break current{};
+  current.struct_size = sizeof(lux_ad_break);
+  std::string id(8, '\0');
+  size_t id_size = id.size();
+  ASSERT_EQ(lux_player_get_current_ad_break(handle_, &current, id.data(),
+                                            &id_size, &available),
+            LUX_STATUS_OK);
+  EXPECT_EQ(available, 1);
+  EXPECT_EQ(id.substr(0, id_size), "mid");
+  ASSERT_EQ(lux_player_set_linear_ad_break_time(handle_, 4.5), LUX_STATUS_OK);
+  double seconds = 0.0;
+  ASSERT_EQ(lux_player_get_current_ad_break_time(handle_, &seconds),
+            LUX_STATUS_OK);
+  EXPECT_DOUBLE_EQ(seconds, 4.5);
+  ASSERT_EQ(lux_player_get_duration(handle_, &seconds), LUX_STATUS_OK);
+  EXPECT_DOUBLE_EQ(seconds, 60.0);
+
+  ASSERT_EQ(lux_player_set_linear_ad_paused(handle_, 1), LUX_STATUS_OK);
+  ASSERT_EQ(lux_player_get_linear_ad(handle_, &ad, &available), LUX_STATUS_OK);
+  EXPECT_EQ(ad.paused, 1);
+  ASSERT_EQ(lux_player_set_linear_ad_paused(handle_, 0), LUX_STATUS_OK);
+  ASSERT_EQ(lux_player_get_linear_ad(handle_, &ad, &available), LUX_STATUS_OK);
+  EXPECT_EQ(ad.paused, 0);
+
+  ASSERT_EQ(lux_player_end_linear_ad(handle_), LUX_STATUS_OK);
+  ASSERT_EQ(lux_player_get_linear_ad(handle_, &ad, &available), LUX_STATUS_OK);
+  EXPECT_EQ(available, 0);
+  id_size = id.size();
+  ASSERT_EQ(lux_player_get_current_ad_break(handle_, &current, id.data(),
+                                            &id_size, &available),
+            LUX_STATUS_OK);
+  EXPECT_EQ(available, 0);
+  EXPECT_TRUE(creative->closed);
+  EXPECT_FALSE(content->closed);
+  EXPECT_EQ(port_->PlayersCreated(), 3U);
+  EXPECT_EQ(port_->ActivePlayers(), 1U);
+  ASSERT_EQ(lux_player_end_linear_ad(handle_), LUX_STATUS_OK);
+}
+
+TEST_F(CApiTextCueTest, LinearAdReportsRefusalsDiscardsAndLoadFailures) {
+  source_->description.streams = {VideoStreamConfig()};
+  source_->description.duration = penumbra::MediaTime::FromSeconds(60);
+  source_->description.seekable_on_resume = true;
+  const std::shared_ptr<umbra::pipeline::test::SourceControl> content = source_;
+  const std::string url = "https://example.test/content.m3u8";
+  ASSERT_EQ(lux_player_set_source(handle_, url.data(), url.size()),
+            LUX_STATUS_OK);
+  content->CompleteOpen();
+  DrainEventTypes(handle_);
+
+  uint8_t flag = 7;
+  ASSERT_EQ(lux_player_start_linear_ad(handle_, nullptr, 0, nullptr, 0, &flag),
+            LUX_STATUS_OK);
+  EXPECT_EQ(flag, 0);
+  flag = 7;
+  ASSERT_EQ(lux_player_prepare_linear_ad(handle_, nullptr, 0, &flag),
+            LUX_STATUS_OK);
+  EXPECT_EQ(flag, 0);
+
+  const auto kept = std::make_shared<umbra::pipeline::test::SourceControl>();
+  kept->description = content->description;
+  source_ = kept;
+  ASSERT_EQ(lux_player_prepare_linear_ad(handle_, "a.mp4", 5, &flag),
+            LUX_STATUS_OK);
+  EXPECT_EQ(flag, 1);
+  ASSERT_EQ(lux_player_prepare_linear_ad(handle_, nullptr, 0, &flag),
+            LUX_STATUS_OK);
+  EXPECT_EQ(flag, 0);
+  lux_linear_ad ad = LinearAd();
+  uint8_t available = 7;
+  ASSERT_EQ(lux_player_get_prepared_linear_ad(handle_, &ad, &available),
+            LUX_STATUS_OK);
+  EXPECT_EQ(available, 0);
+  EXPECT_TRUE(kept->closed);
+
+  const auto missing = std::make_shared<umbra::pipeline::test::SourceControl>();
+  missing->rejection =
+      umbra::base::ErrorDetail{umbra::base::ErrorCode::kSourceNotFound,
+                               umbra::base::ErrorCategory::kNetwork,
+                               umbra::base::ErrorSeverity::kFatal,
+                               false,
+                               {},
+                               nullptr};
+  source_ = missing;
+  ASSERT_EQ(lux_player_prepare_linear_ad(handle_, "b.mp4", 5, &flag),
+            LUX_STATUS_OK);
+  EXPECT_EQ(flag, 1);
+  ASSERT_EQ(lux_player_get_prepared_linear_ad(handle_, &ad, &available),
+            LUX_STATUS_OK);
+  EXPECT_EQ(available, 1);
+  EXPECT_EQ(ad.vast_error, 401U);
+  EXPECT_EQ(ad.ready_state, 0U);
+  ASSERT_EQ(lux_player_start_linear_ad(handle_, "b.mp4", 5, nullptr, 0, &flag),
+            LUX_STATUS_OK);
+  EXPECT_EQ(flag, 1);
+  ASSERT_EQ(lux_player_get_linear_ad(handle_, &ad, &available), LUX_STATUS_OK);
+  EXPECT_EQ(available, 1);
+  EXPECT_EQ(ad.vast_error, 401U);
+  EXPECT_FALSE(player_->error().has_value());
+  ASSERT_EQ(lux_player_end_linear_ad(handle_), LUX_STATUS_OK);
+  EXPECT_EQ(port_->ActivePlayers(), 1U);
+
+  source_ = content;
+  ASSERT_EQ(lux_player_prepare_linear_ad(handle_, "c.mp4", 5, &flag),
+            LUX_STATUS_OK);
+  EXPECT_EQ(flag, 1);
+  ASSERT_EQ(lux_player_load(handle_), LUX_STATUS_OK);
+  ASSERT_EQ(lux_player_get_prepared_linear_ad(handle_, &ad, &available),
+            LUX_STATUS_OK);
+  EXPECT_EQ(available, 0);
+}
+
+TEST_F(CApiTextCueTest, LinearAdEntryPointsRejectInvalidArgumentsAndThreads) {
+  uint8_t flag = 9;
+  lux_linear_ad ad = LinearAd();
+  EXPECT_EQ(lux_player_prepare_linear_ad(0, "a", 1, &flag),
+            LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_get_prepared_linear_ad(0, &ad, &flag),
+            LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_start_linear_ad(0, "a", 1, nullptr, 0, &flag),
+            LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_get_linear_ad(0, &ad, &flag), LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_set_linear_ad_paused(0, 1), LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_set_linear_ad_break_time(0, 1.0),
+            LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_end_linear_ad(0), LUX_STATUS_INVALID_HANDLE);
+
+  EXPECT_EQ(lux_player_prepare_linear_ad(handle_, nullptr, 1, &flag),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_prepare_linear_ad(handle_, "a", 1, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_start_linear_ad(handle_, nullptr, 1, nullptr, 0, &flag),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_start_linear_ad(handle_, "a", 1, nullptr, 1, &flag),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_start_linear_ad(handle_, "a", 1, nullptr, 0, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_get_linear_ad(handle_, nullptr, &flag),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_get_linear_ad(handle_, &ad, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_get_prepared_linear_ad(handle_, nullptr, &flag),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_get_prepared_linear_ad(handle_, &ad, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  lux_linear_ad small = LinearAd();
+  small.struct_size = 8;
+  EXPECT_EQ(lux_player_get_linear_ad(handle_, &small, &flag),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_get_prepared_linear_ad(handle_, &small, &flag),
+            LUX_STATUS_INVALID_ARGUMENT);
+  for (const double seconds : {-1.0, std::numeric_limits<double>::quiet_NaN(),
+                               std::numeric_limits<double>::infinity()}) {
+    EXPECT_EQ(lux_player_set_linear_ad_break_time(handle_, seconds),
+              LUX_STATUS_INVALID_ARGUMENT);
+  }
+  EXPECT_EQ(lux_player_set_linear_ad_break_time(handle_, 1.0), LUX_STATUS_OK);
+  EXPECT_EQ(lux_player_set_linear_ad_paused(handle_, 1), LUX_STATUS_OK);
+  EXPECT_EQ(flag, 9);
+
+  std::vector<lux_status> statuses;
+  std::thread other([&] {
+    statuses.push_back(lux_player_prepare_linear_ad(handle_, "a", 1, &flag));
+    statuses.push_back(lux_player_get_prepared_linear_ad(handle_, &ad, &flag));
+    statuses.push_back(
+        lux_player_start_linear_ad(handle_, "a", 1, nullptr, 0, &flag));
+    statuses.push_back(lux_player_get_linear_ad(handle_, &ad, &flag));
+    statuses.push_back(lux_player_set_linear_ad_paused(handle_, 1));
+    statuses.push_back(lux_player_set_linear_ad_break_time(handle_, 1.0));
+    statuses.push_back(lux_player_end_linear_ad(handle_));
+  });
+  other.join();
+  EXPECT_EQ(statuses, std::vector<lux_status>(7, LUX_STATUS_WRONG_THREAD));
+  EXPECT_EQ(flag, 9);
+}
+
 TEST_F(CApiTextCueTest, DatesReportWallClockMappingInMilliseconds) {
   int64_t milliseconds = 123;
   uint8_t available = 7;

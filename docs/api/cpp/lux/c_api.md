@@ -2047,6 +2047,78 @@ Sets a finite, non-negative playback rate.
 Inside a skip-restricted ad break a rate above 1 is refused with `LUX_STATUS_INVALID_ARGUMENT`, and
 lux_player_poll_ad_restriction() reports it.
 
+\fn lux_status lux_player_prepare_linear_ad(lux_handle player, const char* url, size_t url_size, uint8_t* prepared)
+Opens the media of a linear ad ahead of its start, without taking the decoder or the output from what plays.
+
+The player keeps one prepared ad. Preparing the same URL again changes nothing, another URL replaces the prepared ad,
+and an empty URL discards it. lux_player_start_linear_ad() with the same URL plays the prepared ad and does not open
+the media a second time. Loading a new source discards the prepared ad. `prepared` receives 1 when the player holds a
+prepared ad for `url` after the call, and 0 for an empty URL or a player that cannot open media. A failure to open the
+media is reported by lux_player_get_prepared_linear_ad(), never as an error of the content.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` for a null output or a null URL with a non-zero size. Returns
+`LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner thread.
+
+\fn lux_status lux_player_get_prepared_linear_ad(lux_handle player, lux_linear_ad* ad, uint8_t* available)
+Reads the ad that lux_player_prepare_linear_ad() holds.
+
+`available` is 0 when no ad is prepared. A prepared ad reports the ready state 0 until its media has opened and 1 from
+then on, together with its duration. Its position is 0, `paused` is 1 and `complete` is 0.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` for a null or undersized record or a null availability pointer. Returns
+`LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner thread.
+
+\fn lux_status lux_player_start_linear_ad(lux_handle player, const char* url, size_t url_size, const char* break_id, size_t break_id_size, uint8_t* started)
+Plays the media of a linear ad in place of the content, on the decoder and the output that the content used.
+
+The content keeps its source, its position, its selected tracks and its paused state, and lux_player_get_current_time()
+and lux_player_get_duration() keep describing it. It gives up its decoder until lux_player_end_linear_ad(). The ad
+starts playing at once. A call while an ad plays replaces that ad, which is how the next ad of a pod starts; the new ad
+stays paused when the replaced one was paused. Volume and mute apply to the ad, lux_player_pause() and
+lux_player_play() pause and resume it with the content, and seeks and track selections are refused until the ad ends.
+The player dispatches no media events for the ad: read it with lux_player_get_linear_ad().
+
+A non-empty `break_id` names the break that the ad belongs to. Until the ad ends or an ad starts with another
+identifier, lux_player_get_current_ad_break() reports a break with that identifier at the content time where its first
+ad started. An empty identifier reports no break.
+
+`started` receives 0, and nothing changes, for an empty URL, for a player that cannot open media and when the content
+cannot hand its output over: it plays through the platform's own URL player, it has failed, it is seeking, or it
+cannot be sought and its buffer no longer holds its position.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` for a null output, or a null URL or identifier with a non-zero size. Returns
+`LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner thread.
+
+\fn lux_status lux_player_get_linear_ad(lux_handle player, lux_linear_ad* ad, uint8_t* available)
+Reads the linear ad that plays.
+
+`available` is 0 when no ad was started or the last one has ended through lux_player_end_linear_ad() or a new load.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` for a null or undersized record or a null availability pointer. Returns
+`LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner thread.
+
+\fn lux_status lux_player_set_linear_ad_paused(lux_handle player, uint8_t paused)
+Pauses the linear ad when `paused` is not zero and resumes it otherwise. The content's paused state does not change,
+and the call has no effect when no ad plays.
+
+Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner
+thread.
+
+\fn lux_status lux_player_set_linear_ad_break_time(lux_handle player, double seconds)
+Sets the seconds since the start of the break that lux_player_get_current_ad_break_time() reports while a linear ad
+with a break identifier plays. The time starts at 0 with the first ad of a break. The call has no effect when no such
+ad plays.
+
+Returns `LUX_STATUS_INVALID_ARGUMENT` for a time that is negative, not finite or longer than a day. Returns
+`LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner thread.
+
+\fn lux_status lux_player_end_linear_ad(lux_handle player)
+Stops the linear ad and gives the decoder and the output back to the content, which continues from its position and
+plays when it is not paused. A prepared ad is kept. The call has no effect when no ad plays.
+
+Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner
+thread.
+
 \fn lux_status lux_player_get_ready_state(lux_handle player, uint32_t* state)
 Reads the HTML ready state value from zero to four.
 
@@ -2887,6 +2959,38 @@ The size in bytes of the identifier of the break that refused the request.
 
 \var lux_ad_restriction::requested
 The seek target in seconds or the playback rate that was asked for.
+
+\struct lux_linear_ad
+Caller-owned record of a linear ad that the player plays or has prepared.
+
+\typedef lux_linear_ad
+The linear ad record structure.
+
+\var lux_linear_ad::struct_size
+The caller-supplied structure size in bytes, at least `sizeof(lux_linear_ad)`.
+
+\var lux_linear_ad::ready_state
+The HTML ready state of the ad's media, from zero to four.
+
+\var lux_linear_ad::vast_error
+Zero, or the VAST error code of the failure that stopped the ad: 401 when the media was not found, 402 when it timed
+out, 403 when no decoder or demuxer supports it and 405 for any other failure, including playback that the platform
+did not allow to start.
+
+\var lux_linear_ad::reserved
+Zero.
+
+\var lux_linear_ad::position
+The position in the ad's media in seconds.
+
+\var lux_linear_ad::duration
+The duration of the ad's media in seconds, or NaN while it is not known.
+
+\var lux_linear_ad::paused
+1 when the ad is paused and has not played to its end, otherwise 0.
+
+\var lux_linear_ad::complete
+1 when the ad has played to its end, otherwise 0.
 
 \struct lux_styled_run
 One run of a styled cue. Its strings are stored in the cue's byte buffer.

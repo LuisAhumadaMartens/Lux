@@ -128,6 +128,31 @@ class LuxPlayerBindingsTest {
     }
 
     @Test
+    fun linearAdCallsCrossTheBoundary() {
+        onMain {
+            LuxPlayer().use { player ->
+                assertNull(player.linearAd)
+                assertNull(player.preparedLinearAd)
+                assertFalse(player.prepareLinearAd(""))
+                assertFalse(player.startLinearAd(""))
+                assertTrue(player.prepareLinearAd("https://example.test/ü/中.mp4"))
+                val prepared = player.preparedLinearAd
+                assertNotNull(prepared)
+                assertEquals(0.0, prepared!!.position, 0.0)
+                assertTrue(prepared.paused)
+                assertFalse(prepared.complete)
+                player.discardPreparedLinearAd()
+                assertNull(player.preparedLinearAd)
+                player.setLinearAdPaused(true)
+                player.setLinearAdBreakTime(1.5)
+                expectStatus(LuxStatus.InvalidArgument) { player.setLinearAdBreakTime(-1.0) }
+                player.endLinearAd()
+                assertNull(player.linearAd)
+            }
+        }
+    }
+
+    @Test
     fun nativeStatusesBecomeExceptions() {
         val handle = onMain { LuxNative.create({}, false, null, null) }
         expectStatus(LuxStatus.WrongThread) { LuxNative.getVolume(handle) }
