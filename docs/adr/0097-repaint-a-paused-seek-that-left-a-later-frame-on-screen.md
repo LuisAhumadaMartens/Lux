@@ -58,9 +58,11 @@ seek and assigns the position again. It does this at most once for each reset. W
 leaves the picture alone.
 
 While it repaints, the driver sends no element snapshot, so the player's position, state and events do not change.
-Playback, another position from the player, a reset and `close` end the watch. Playback that starts during a repaint
-first gets the position back, and a seek that the page makes on the element is left in place. A seek that does not
-complete within ten snapshot ticks is returned without waiting for it.
+Playback, another position from the player, a reset and `close` end the watch. When playback starts during a repaint,
+the driver restores the position if the element still reports the exact time it reported just after the temporary
+assignment. A change to that time cancels the repaint, including a page seek to a nearby position. The element's
+seek events carry no identifier for a page seek that reports the same time. If the temporary seek still owns the
+position after ten snapshot ticks, the driver returns without waiting for it to finish.
 
 This relaxes one driver of ADR-0058: a reset that meets the fault makes three native seeks, not one.
 

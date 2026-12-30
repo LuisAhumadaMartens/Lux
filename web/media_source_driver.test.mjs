@@ -1415,6 +1415,7 @@ test("a seek beyond the end completes when the element ends there", async () => 
 
 const seekingElement = (environment, {
   position = 69, seekable = [[0, 100]], starts = true, announces = true,
+  clockTime = (value) => value,
 } = {}) => {
   const element = environment.element;
   const assignments = [];
@@ -1429,7 +1430,7 @@ const seekingElement = (environment, {
   Object.defineProperty(element, "currentTime", {
     get: () => current,
     set: (value) => {
-      current = value;
+      current = clockTime(value);
       assignments.push(value);
       if (!starts) return;
       element.seeking = true;
@@ -2300,13 +2301,15 @@ test("importing the media output asks about the claim before any player exists",
   assert.equal(api.asked.length, 1);
 });
 
-const pausedAfterSeek = async ({ ranges = [[6, 10]], frames = true } = {}) => {
+const pausedAfterSeek = async ({ ranges = [[6, 10]], frames = true, clockTime } = {}) => {
   const environment = makeEnvironment();
   const source = opened(environment);
   source.durationValue = 12;
   const element = environment.element;
   element.readyState = 3;
-  const assignments = seekingElement(environment, { position: 9.5, seekable: [[0, 12]] });
+  const assignments = seekingElement(environment, {
+    position: 9.5, seekable: [[0, 12]], clockTime,
+  });
   const callbacks = new Map();
   let requests = 0;
   if (frames) {
@@ -2393,6 +2396,17 @@ test("steps forwards to repaint at the start of a range and not without room", a
   assert.deepEqual(narrow.assignments, [7.3]);
 });
 
+test("uses the element clock when the temporary seek position is quantised", async () => {
+  const { element, assignments, seeked, present, elapse } = await pausedAfterSeek({
+    clockTime: (value) => value === 7.2 ? 7.201 : value,
+  });
+  present(8);
+  await elapse(2);
+  assert.equal(element.currentTime, 7.201);
+  await seeked();
+  assert.deepEqual(assignments, [7.3, 7.2, 7.3]);
+});
+
 test("stops watching the picture once playback starts or the driver closes", async () => {
   for (const interrupt of [
     ({ environment }) => environment.controller.setPlaybackRate(1),
@@ -2451,14 +2465,26 @@ test("drops the old frame watch after a page seek", async () => {
 });
 
 test("keeps a seek of the page that interrupts a repaint", async () => {
-  const { environment, element, assignments, seeked, present, elapse } = await pausedAfterSeek();
+  for (const target of [3, 7.205]) {
+    const { environment, element, assignments, seeked, present, elapse } = await pausedAfterSeek();
+    present(8);
+    await elapse(2);
+    element.currentTime = target;
+    environment.events.length = 0;
+    await seeked();
+    assert.deepEqual(assignments, [7.3, 7.3 - 0.1, target]);
+    assert.equal(elementEvents(environment).at(-1).currentTime, target);
+  }
+});
+
+test("keeps a nearby page seek when playback interrupts a repaint", async () => {
+  const { element, assignments, present, elapse } = await pausedAfterSeek();
   present(8);
   await elapse(2);
-  element.currentTime = 3;
-  environment.events.length = 0;
-  await seeked();
-  assert.deepEqual(assignments, [7.3, 7.3 - 0.1, 3]);
-  assert.equal(elementEvents(environment).at(-1).currentTime, 3);
+  element.currentTime = 7.205;
+  element.paused = false;
+  element.dispatchEvent(new Event("play"));
+  assert.deepEqual(assignments, [7.3, 7.3 - 0.1, 7.205]);
 });
 
 test("a reset replaces a repaint and a flush returns to its position", async () => {

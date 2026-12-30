@@ -1008,8 +1008,13 @@ export class MediaSourceController {
     const away = [position - repaintStepSeconds, position + repaintStepSeconds]
       .find((candidate) => this.#bufferedTogether(position, candidate));
     if (away === undefined) return;
-    this.#repaint = { position, away, returning: false, ticks: 0 };
     this.#element.currentTime = away;
+    this.#repaint = {
+      position,
+      expectedTime: this.#element.currentTime,
+      returning: false,
+      ticks: 0,
+    };
   }
 
   #advanceRepaint(tick = false) {
@@ -1020,23 +1025,26 @@ export class MediaSourceController {
       this.#abandonRepaint();
       return;
     }
+    if (element.currentTime !== repaint.expectedTime) {
+      this.#repaint = null;
+      return;
+    }
     if (element.seeking && !(tick && ++repaint.ticks >= repaintPatienceTicks)) return;
-    const expected = repaint.returning ? repaint.position : repaint.away;
-    if (repaint.returning ||
-        Math.abs(element.currentTime - expected) > positionToleranceSeconds) {
+    if (repaint.returning) {
       this.#repaint = null;
       return;
     }
     repaint.returning = true;
     repaint.ticks = 0;
     element.currentTime = repaint.position;
+    repaint.expectedTime = element.currentTime;
   }
 
   #abandonRepaint() {
     const repaint = this.#repaint;
     this.#repaint = null;
     if (repaint !== null && !repaint.returning &&
-        Math.abs(this.#element.currentTime - repaint.away) <= positionToleranceSeconds) {
+        this.#element.currentTime === repaint.expectedTime) {
       this.#element.currentTime = repaint.position;
     }
   }
