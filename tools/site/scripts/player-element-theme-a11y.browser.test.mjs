@@ -295,6 +295,17 @@ async function auditLive(tab, variant, where) {
   });
   const badge = tab.locator('lux-player [data-control="live"]');
   await badge.waitFor({ state: "visible", ...stateTimeout });
+  if (variant.name === "mobile" && variant.layout === "inline") {
+    const ownRow = await tab.evaluate(() => {
+      const shadow = globalThis.fixture.element.shadowRoot;
+      const progress = shadow.querySelector(".seekbar").getBoundingClientRect();
+      const controls = [...shadow.querySelectorAll('.controls button:not([hidden]), .controls input.volume:not([hidden])')]
+        .map((control) => control.getBoundingClientRect()).filter(({ width, height }) => width > 0 && height > 0);
+      return progress.width > 0 && progress.height > 0
+        && controls.every((control) => control.bottom <= progress.top || control.top >= progress.bottom);
+    });
+    assert.ok(ownRow, `${where}: live progress takes its own row`);
+  }
   assertTargets(await inspectTargets(tab, '[data-control="live"]'), variant.density, `${where} live`);
   await assertNoViolations(tab, `${where} live`);
 }

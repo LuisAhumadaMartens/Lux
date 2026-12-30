@@ -98,12 +98,13 @@ for `<lux-player>` wins:
 - A page that gives one of them gets the other from the ratio. A height alone therefore sets the width, instead of the
   player filling its container.
 
-Before the UI exists the player is 16:9. Once a ratio applies, the element drops that built-in box from its root, so
-the ratio is kept on the host alone. While the height comes from the ratio, the player still grows to its contents: it
-is never lower than four minimum targets, and on `mobile` and `tv` never lower than its wrapped controls. For that
-growth the host clips with `clip-path` and layout containment while a ratio applies, not with paint containment, under
-which WebKit drops the content minimum. Inside the host, the frame is a flex column at least as high as the host and the
-root stretches in it, because Firefox does not carry a content minimum up through percentage heights.
+Before the UI exists the player is 16:9. Once a ratio applies, the element drops that built-in box from its root and
+keeps the ratio on the host. While the ratio supplies the height, the player grows to fit four minimum targets and
+the wrapped controls on `mobile` and `tv`. Between 240 and 339 CSS pixels, the four-target minimum is capped at the
+height of a 16:9 player so the shorter control bar can fit. Below 240 CSS pixels the passive progress line and
+remaining targets fit in the chosen ratio. The host uses `clip-path` with layout containment to preserve the content
+minimum in WebKit. The frame is a flex column at least as high as the host so the root's minimum height reaches the
+host in Firefox.
 
 A new ratio is one transition of `motion.duration.medium`. It applies at once the first time, on the way back from
 fullscreen or picture-in-picture, and under reduced motion: `ui.motion.reduce` of `always`, or `platform` with
