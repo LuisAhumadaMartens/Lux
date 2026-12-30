@@ -35,7 +35,7 @@ Version 46 adds `StreamingChanged`, the player event with which a port reports t
 Version 47 adds `CapabilityProvider::ObserveRendition`, with which Umbra describes to the port each rendition that the public track lists report.
 Version 48 adds `AudioLatencyHint`, `AudioOutputSettings` and `PlayerConfig::audio_output`, the latency category and queue length a port opens its audio output with.
 Version 49 lets a port whose platform player waits for every stream report `kStarved` when any stream runs out of media.
-Version 50 adds `AudioSink::GetUnderrunCount` and `PlaybackSnapshot::audio_underrun_count` for audio output underrun counts.
+Version 50 adds `AudioSink::GetUnderrunCount` and `PlaybackSnapshot::audio_underruns` for audio output underrun counts.
 Version 51 adds the optional `SystemFontProvider::FindGenericFonts` lookup for generic caption families.
 PlayerConfig::api_version, UrlPlayerConfig::api_version and PortLimits::api_version must equal it, and a port rejects a mismatch with
 `kInvalidArgument` instead of guessing a compatible layout. A source-incompatible change, such as a new pure
