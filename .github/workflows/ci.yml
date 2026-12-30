@@ -334,7 +334,9 @@ jobs:
             git -C "$VCPKG_ROOT" fetch --no-tags --depth=1 origin "$base_vcpkg"
           fi
           if [ "$base_sdk" != "$head_sdk" ]; then
-            trap '"$EMSDK/emsdk" activate "$head_sdk"' EXIT
+            export EMSDK="$RUNNER_TEMP/base-emsdk"
+            mkdir -p "$EMSDK"
+            tar -xzf "$RUNNER_TEMP/emsdk.tar.gz" -C "$EMSDK" --strip-components=1
             "$EMSDK/emsdk" install "$base_sdk"
             "$EMSDK/emsdk" activate "$base_sdk"
           fi

@@ -1033,6 +1033,8 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn('[ "$WASM_COMPARE_BASE" = true ]',
                       steps["Measure and check WASM bundle sizes"]["run"])
         self.assertTrue(base["run"].endswith(current["run"]))
+        self.assertIn('export EMSDK="$RUNNER_TEMP/base-emsdk"', base["run"])
+        self.assertIn('tar -xzf "$RUNNER_TEMP/emsdk.tar.gz" -C "$EMSDK"', base["run"])
         self.assertIn('"$EMSDK/emsdk" activate "$base_sdk"', base["run"])
         self.assertIn("for preset in wasm-release wasm-threaded;", current["run"])
         self.assertIn("--target lux_web_bindings", current["run"])
