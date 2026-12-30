@@ -14,8 +14,12 @@ TEST(PlaybackHistoryTest, RetainsTheLatestSixtySecondsInOrder) {
   PlaybackHistory history;
   const base::TimeTicks start;
   for (std::int64_t second = 0; second <= 60; ++second) {
-    history.Add(start + absl::Seconds(second),
-                {.buffer_ahead_ms = second, .bandwidth_bps = std::nullopt});
+    history.Add(start + absl::Seconds(second), {.buffer_ahead_ms = second,
+                                                .bandwidth_bps = std::nullopt,
+                                                .quality_bps = std::nullopt,
+                                                .dropped_frames = std::nullopt,
+                                                .live_latency_ms = std::nullopt,
+                                                .stalled = false});
   }
 
   const auto points = history.Read(start + absl::Seconds(60));
@@ -30,11 +34,24 @@ TEST(PlaybackHistoryTest, RetainsTheLatestSixtySecondsInOrder) {
 TEST(PlaybackHistoryTest, KeepsGapsAndDistinguishesZeroFromAnUnavailableValue) {
   PlaybackHistory history;
   const base::TimeTicks start;
-  history.Add(start, {.buffer_ahead_ms = 0, .bandwidth_bps = std::nullopt});
-  history.Add(start + absl::Milliseconds(500),
-              {.buffer_ahead_ms = 500, .bandwidth_bps = 1'000'000});
-  history.Add(start + absl::Seconds(3),
-              {.buffer_ahead_ms = std::nullopt, .bandwidth_bps = 2'000'000});
+  history.Add(start, {.buffer_ahead_ms = 0,
+                      .bandwidth_bps = std::nullopt,
+                      .quality_bps = std::nullopt,
+                      .dropped_frames = std::nullopt,
+                      .live_latency_ms = std::nullopt,
+                      .stalled = false});
+  history.Add(start + absl::Milliseconds(500), {.buffer_ahead_ms = 500,
+                                                .bandwidth_bps = 1'000'000,
+                                                .quality_bps = std::nullopt,
+                                                .dropped_frames = std::nullopt,
+                                                .live_latency_ms = std::nullopt,
+                                                .stalled = false});
+  history.Add(start + absl::Seconds(3), {.buffer_ahead_ms = std::nullopt,
+                                         .bandwidth_bps = 2'000'000,
+                                         .quality_bps = std::nullopt,
+                                         .dropped_frames = std::nullopt,
+                                         .live_latency_ms = std::nullopt,
+                                         .stalled = false});
 
   const auto points = history.Read(start + absl::Seconds(4));
   ASSERT_EQ(points.size(), 2U);

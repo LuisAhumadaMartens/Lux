@@ -2775,31 +2775,145 @@ test("caption mirroring effects drive one native track on the video and only whi
   });
 });
 
-test("the statistics overlay lists engine statistics and integrator extras", async () => {
-  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+const playbackReport = {
+  session: "7f3a91c2", version: "1.0.0", startup: 0.84, stalls: 2, stalledTime: 3.2, switches: 4, dropped: 3,
+  presented: 1853, chosen: false,
+  video: { width: 1920, height: 1080, fps: 29.97, range: "HDR10", codec: "AV1", codecString: "av01.0.08M.10" },
+  audio: { language: "en", codec: "AAC", codecString: "mp4a.40.2" },
+  points: [{ age: 0.2, buffer: 28.4, bandwidth: 14200000, quality: 8000000, dropped: 1, latency: null, stalled: false },
+    { age: 10.2, buffer: 0, bandwidth: null, quality: 8000000, dropped: 0, latency: null, stalled: true }],
+};
+
+async function withReport(options, body, extra = {}) {
+  await withPlayer(options, { settings: defaults, state: playing }, async (page) => {
+    await fixture(page, ({ element, player }, { report, patch }) => {
+      const calls = [];
+      element.detachPlayer();
+      player.reportCalls = calls;
+      player.setPlaybackReportEnabled = (enabled) => { calls.push(enabled); };
+      player.getPlaybackReport = () => report;
+      player.audioTracks = [{ enabled: true, label: "Original" }];
+      Object.assign(player, patch);
+      element.attachPlayer(player);
+      globalThis.copied = [];
+      Object.defineProperty(globalThis.navigator, "clipboard", {
+        configurable: true, value: { writeText: async (text) => { globalThis.copied.push(text); } },
+      });
+    }, { report: playbackReport, patch: extra });
+    await body(page);
+  });
+}
+
+const panelRows = (page) => fixture(page, ({ element }) => [...element.shadowRoot.querySelectorAll("[part=stats] dt")]
+  .map((term) => [term.textContent, term.nextElementSibling.textContent]));
+
+async function copiedText(page) {
+  await page.locator("lux-player [part~=stats-copy-button]").click();
+  return page.evaluate(() => globalThis.copied.at(-1));
+}
+
+test("the statistics overlay shows the designed rows and graphs and copies integrator extras", async () => {
+  await withReport({}, async (page) => {
     assert.equal(await page.locator("lux-player [part=stats]").isVisible(), false);
     assert.equal(await page.locator("lux-player [part~=stats-button]").count(), 0);
+    assert.deepEqual(await fixture(page, ({ player }) => player.reportCalls), [true]);
     await fixture(page, ({ element }) => { element.statsVisible = true; });
-    await fixture(page, ({ element }) => { element.statsExtras = { "Output path": "mse", "WASM variant": "single" }; });
-    const stats = await page.locator("lux-player [part=stats]").innerText();
-    assert.match(stats, /Dropped frames\s+3/);
-    assert.match(stats, /Bitrate \(kbit\/s\)\s+1200/);
-    assert.match(stats, /Rendition switches\s+2/);
-    assert.match(stats, /Display\s+1280×720/);
-    assert.match(stats, /Capped at\s+720p \(display\)/);
-    assert.match(stats, /Output path\s+mse/);
-    assert.match(stats, /WASM variant\s+single/);
+    await fixture(page, ({ element }) => { element.statsExtras = { "WASM variant": "single" }; });
+    assert.deepEqual(await panelRows(page), [
+      ["Video", "1920 × 1080, 29.97 fps"],
+      ["Quality", "Auto, limited by player size"],
+      ["Codec", "AV1, HDR10 (av01.0.08M.10)"],
+      ["Audio", "Original, AAC"],
+      ["Stalls", "2, 3.2 s"],
+      ["Quality changes", "4"],
+      ["Dropped", "3 of 1,856 frames"],
+      ["Decoder", "–"],
+      ["Time to start", "0.8 s"],
+      ["Lux", "1.0.0, 7f3a91c2"],
+    ]);
+    const panel = page.locator("lux-player [part=stats]");
+    assert.equal(await panel.locator(".stats-plot").count(), 3);
+    assert.equal(await panel.locator(".stats-label").first().innerText(), "Buffer\n28.4 s\nStall");
+    assert.equal(await panel.locator(".stats-stall").count(), 1);
+    assert.equal(await panel.locator(".stats-bar").count(), 1);
+    const plot = await panel.locator(".stats-plot").first().boundingBox();
+    assert.deepEqual([Math.round(plot.width), Math.round(plot.height)], [232, 38]);
+    await page.mouse.move(plot.x + plot.width * (50 / 60), plot.y + plot.height / 2);
+    assert.equal(await panel.locator(".stats-axis").innerText(), "-60 s\n-10 s\nnow");
+    assert.equal(await panel.locator(".stats-label").first().innerText(), "Buffer\n0.0 s\nStall");
+    await page.mouse.move(2, 2);
+    assert.equal(await panel.locator(".stats-graphs").getAttribute("data-reading"), null);
+    const copied = await copiedText(page);
+    for (const line of [/^Video: 1920 × 1080, 29\.97 fps$/m, /^Network: 14\.2 Mbit\/s$/m, /^Buffer: 28\.4 s ahead$/m,
+      /^Display: 1280×720$/m, /^Capped at: 720p \(display\)$/m, /^WASM variant: single$/m]) {
+      assert.match(copied, line);
+    }
     await page.locator("lux-player [part~=stats-close-button]").click();
-    assert.equal(await page.locator("lux-player [part=stats]").isVisible(), false);
+    assert.equal(await panel.isVisible(), false);
     assert.equal(await fixture(page, ({ element }) => element.statsVisible), false);
   });
 });
 
-test("the statistics overlay shows the decoding probes the player reports", async () => {
-  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
-    const rows = () => fixture(page, ({ element }) => [...element.shadowRoot.querySelectorAll("[part=stats] dt")]
-      .filter((term) => term.textContent.endsWith("decoding"))
-      .map((term) => [term.textContent, term.nextElementSibling.textContent]));
+test("a player under 480 wide fills itself with the numbers and drops the graphs", async () => {
+  await withReport({ viewport: { width: 400, height: 640 } }, async (page) => {
+    await fixture(page, ({ element }) => { element.style.width = "400px"; element.statsVisible = true; });
+    const panel = page.locator("lux-player [part=stats]");
+    await panel.waitFor();
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[part=root]")
+      .hasAttribute("data-width-small"));
+    const root = await page.locator("lux-player [part=root]").boundingBox();
+    const box = await panel.boundingBox();
+    assert.deepEqual([box.x, box.y, box.width, box.height].map(Math.round),
+      [root.x, root.y, root.width, root.height].map(Math.round));
+    assert.equal(await panel.locator(".stats-graphs").isVisible(), false);
+    const labels = (await panelRows(page)).map(([label]) => label);
+    assert.deepEqual(labels.filter((label) => ["Network", "Buffer"].includes(label)), ["Network", "Buffer"]);
+    assert.equal(await page.locator("lux-player .controls").isVisible(), false);
+    await page.locator("lux-player [part~=stats-close-button]").click();
+    assert.equal(await panel.isVisible(), false);
+  });
+});
+
+test("the statistics buttons take the size and place the design gives them", async () => {
+  for (const [width, height, expected] of [
+    [960, 540, { close: [22, 22, 8, 8], copy: [22, 22, 8, 42] }],
+    [400, 225, { close: [22, 22, 14, 12], copy: [22, 22, 14, 48] }],
+  ]) {
+    await withReport({ viewport: { width, height } }, async (page) => {
+      await fixture(page, ({ element }, [wide, tall]) => {
+        element.style.width = `${wide}px`;
+        element.style.height = `${tall}px`;
+        element.statsVisible = true;
+      }, [width, height]);
+      await page.waitForFunction((small) => globalThis.fixture.element.shadowRoot.querySelector("[part=root]")
+        .hasAttribute("data-width-small") === small, width < 480);
+      const placed = await fixture(page, ({ element }) => {
+        const edge = element.shadowRoot.querySelector("[part=stats]").getBoundingClientRect();
+        return Object.fromEntries(["close", "copy"].map((name) => {
+          const box = element.shadowRoot.querySelector(`[part~=stats-${name}-button]`).getBoundingClientRect();
+          return [name, [box.width, box.height, edge.right - box.right, box.top - edge.top].map(Math.round)];
+        }));
+      });
+      assert.deepEqual(placed, expected, `${width}`);
+    });
+  }
+});
+
+test("with statistics turned off the player collects nothing", async () => {
+  await withReport({}, async (page) => {
+    assert.deepEqual(await fixture(page, ({ player }) => player.reportCalls), [true]);
+    await fixture(page, ({ element, player }) => {
+      player.settings["ui.statistics.enabled"] = false;
+      element.statsVisible = true;
+    });
+    assert.deepEqual(await fixture(page, ({ player }) => player.reportCalls), [true, false]);
+    assert.equal(await page.locator("lux-player [part=stats]").isVisible(), false);
+  });
+});
+
+test("the copied statistics hold the decoding probes the player reports", async () => {
+  await withReport({}, async (page) => {
+    const probeLines = async () => (await copiedText(page)).split("\n").filter((line) => /decoding|^Décodage/.test(line));
     const show = (probes) => fixture(page, ({ element, player }, next) => {
       Object.defineProperty(player, "decodingProbes", { configurable: true, get: () => next });
       element.statsExtras = {};
@@ -2807,26 +2921,29 @@ test("the statistics overlay shows the decoding probes the player reports", asyn
     const video = { type: "video", contentType: "video/mp4; codecs=\"avc1.640028\"", supported: true, smooth: true, powerEfficient: false };
     const aac = { type: "audio", contentType: "audio/mp4; codecs=\"mp4a.40.2\"", supported: true, smooth: true, powerEfficient: true };
     const eac3 = { type: "audio", contentType: "audio/mp4; codecs=\"ec-3\"", supported: false, smooth: false, powerEfficient: false };
+    const decoder = async () => (await panelRows(page)).find(([label]) => label === "Decoder")[1];
     await fixture(page, ({ element }) => { element.statsVisible = true; });
-    assert.deepEqual(await rows(), []);
+    assert.deepEqual(await probeLines(), []);
     await show([video, aac]);
-    assert.deepEqual(await rows(), [
-      ["Video decoding", "supported, smooth, not power efficient"],
-      ["Audio decoding", "supported, smooth, power efficient"],
+    assert.equal(await decoder(), "Software");
+    assert.deepEqual(await probeLines(), [
+      "Video decoding: supported, smooth, not power efficient",
+      "Audio decoding: supported, smooth, power efficient",
     ]);
     await show([{ ...video, smooth: false, powerEfficient: true }, eac3]);
-    assert.deepEqual(await rows(), [
-      ["Video decoding", "supported, not smooth, power efficient"],
-      ["Audio decoding", "not supported"],
+    assert.equal(await decoder(), "Hardware");
+    assert.deepEqual(await probeLines(), [
+      "Video decoding: supported, not smooth, power efficient",
+      "Audio decoding: not supported",
     ]);
     await show([video, aac, eac3]);
-    assert.deepEqual(await rows(), [
-      ["Video decoding", "supported, smooth, not power efficient"],
-      ["Audio decoding", "audio/mp4; codecs=\"mp4a.40.2\": supported, smooth, power efficient"],
-      ["Audio decoding", "audio/mp4; codecs=\"ec-3\": not supported"],
+    assert.deepEqual(await probeLines(), [
+      "Video decoding: supported, smooth, not power efficient",
+      "Audio decoding: audio/mp4; codecs=\"mp4a.40.2\": supported, smooth, power efficient",
+      "Audio decoding: audio/mp4; codecs=\"ec-3\": not supported",
     ]);
     await show([]);
-    assert.deepEqual(await rows(), []);
+    assert.deepEqual(await probeLines(), []);
     await fixture(page, ({ element, player }) => {
       Object.defineProperty(player, "decodingProbes", {
         configurable: true,
@@ -2836,14 +2953,12 @@ test("the statistics overlay shows the decoding probes the player reports", asyn
       });
       element.statsExtras = {};
     });
-    assert.deepEqual(await rows(), []);
+    assert.deepEqual(await probeLines(), []);
     await fixture(page, ({ element }) => {
       element.labels = { videoDecoding: "Décodage vidéo", decodingSupported: "pris en charge" };
     });
     await show([video]);
-    assert.deepEqual(await fixture(page, ({ element }) => [...element.shadowRoot.querySelectorAll("[part=stats] dt")]
-      .filter((term) => term.textContent === "Décodage vidéo")
-      .map((term) => term.nextElementSibling.textContent)), ["pris en charge, smooth, not power efficient"]);
+    assert.deepEqual(await probeLines(), ["Décodage vidéo: pris en charge, smooth, not power efficient"]);
   });
 });
 
@@ -5145,7 +5260,9 @@ test("the panel closes, copies every row and is never offered under 240 wide", a
     const copy = page.locator("lux-player [part~=stats-copy-button]");
     await copy.click();
     await page.waitForFunction(() => globalThis.copied !== undefined);
-    assert.match(await page.evaluate(() => globalThis.copied), /^Position: .+\nDropped frames: 3$/m);
+    const text = await page.evaluate(() => globalThis.copied);
+    assert.match(text, /^Dropped: 3$/m);
+    assert.match(text, /^Position: .+$/m);
     assert.equal(await copy.getAttribute("aria-label"), "Copied");
     await setPlayerWidth(page, 239, "minimal");
     assert.equal(await panel(page).isHidden(), true);

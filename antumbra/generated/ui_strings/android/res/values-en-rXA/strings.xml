@@ -66,12 +66,39 @@
   <string name="notice_subtitles" formatted="false">[Súbtítlés çáñ’t bé shówñ. ~~~]</string>
   <string name="notice_up_next" formatted="false">[Úp ñéxt ~~~]</string>
   <string name="notice_up_next_in" formatted="false">[Úp ñéxt íñ {seconds} ~~~]</string>
+  <string name="statistics_audio" formatted="false">[Áúdíó ~~~]</string>
+  <string name="statistics_bitrate" formatted="false">[Bít ráté ~~~]</string>
+  <string name="statistics_buffer" formatted="false">[Búffér ~~~]</string>
   <string name="statistics_close" formatted="false">[Çlósé státístíçs ~~~]</string>
   <string name="statistics_code" formatted="false">[Státístíçs çódé ~~~]</string>
+  <string name="statistics_codec" formatted="false">[Çódéç ~~~]</string>
   <string name="statistics_copied" formatted="false">[Çópíéd ~~~]</string>
   <string name="statistics_copy" formatted="false">[Çópý áll ~~~]</string>
+  <string name="statistics_decoder" formatted="false">[Déçódér ~~~]</string>
+  <string name="statistics_dropped" formatted="false">[Dróppéd ~~~]</string>
+  <string name="statistics_dropped_frames" formatted="false">[Dróppéd frámés ~~~]</string>
+  <string name="statistics_hardware" formatted="false">[Hárdwáré ~~~]</string>
+  <string name="statistics_last_code" formatted="false">[Lást çódé ~~~]</string>
+  <string name="statistics_live_delay" formatted="false">[Lívé déláý ~~~]</string>
+  <string name="statistics_network" formatted="false">[Ñétwórk ~~~]</string>
+  <string name="statistics_now" formatted="false">[ñów ~~~]</string>
   <string name="statistics_progress" formatted="false">[{entered} óf {total} ~~~]</string>
+  <string name="statistics_quality" formatted="false">[Qúálítý ~~~]</string>
+  <string name="statistics_quality_auto" formatted="false">[Áútó, híghést áváíláblé ~~~]</string>
+  <string name="statistics_quality_auto_device" formatted="false">[Áútó, límítéd bý thé dévíçé ~~~]</string>
+  <string name="statistics_quality_auto_setting" formatted="false">[Áútó, límítéd bý á séttíñg ~~~]</string>
+  <string name="statistics_quality_auto_size" formatted="false">[Áútó, límítéd bý pláýér sízé ~~~]</string>
+  <string name="statistics_quality_changes" formatted="false">[Qúálítý çháñgés ~~~]</string>
+  <string name="statistics_quality_chosen" formatted="false">[Çhóséñ bý thé víéwér ~~~]</string>
+  <string name="statistics_software" formatted="false">[Sóftwáré ~~~]</string>
+  <string name="statistics_stall" formatted="false">[Stáll ~~~]</string>
+  <string name="statistics_stalls" formatted="false">[Stálls ~~~]</string>
   <string name="statistics_swipe" formatted="false">[Swípé ~~~]</string>
+  <string name="statistics_time_to_start" formatted="false">[Tímé tó stárt ~~~]</string>
+  <string name="statistics_value_ahead" formatted="false">[{value} s áhéád ~~~]</string>
+  <string name="statistics_value_average" formatted="false">[{value} Mbít/s ávérágé ~~~]</string>
+  <string name="statistics_value_dropped" formatted="false">[{dropped} óf {frames} frámés ~~~]</string>
+  <string name="statistics_video" formatted="false">[Vídéó ~~~]</string>
   <string name="time_behind_live" formatted="false">[-{clock} ~~~]</string>
   <string name="value_live" formatted="false">[Lívé, {behind_s, plural, one {# séçóñd} other {# séçóñds}} béhíñd ~~~]</string>
   <string name="value_muted" formatted="false">[Mútéd ~~~]</string>
