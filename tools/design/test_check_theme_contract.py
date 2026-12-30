@@ -104,6 +104,14 @@ class AcceptanceTest(unittest.TestCase):
                                          ("set", f"{path}/tracks/0/target", "menu.quality")))
                 self.assertTrue(problems("slate", ("set", path, animation), version_two,
                                          ("set", f"{path}/tracks/0/target", "icon")))
+                rest = 0 if slot == "close" else 1
+                self.assertTrue(problems("slate", ("set", path, animation), version_two,
+                                         ("set", f"{path}/tracks/0/keyframes/{rest}/value", 0)))
+                vector_track = {**track, "property": "trim", "keyframes": [
+                    {"at": 0, "value": [0, 0]}, {"at": 1, "value": [0, 1]},
+                ]}
+                self.assertTrue(problems("slate", ("set", path, {**animation, "tracks": [vector_track]}),
+                                         version_two))
                 self.assertTrue(problems("slate", ("set", path, {
                     **animation, "reduced": animation}), version_two))
 

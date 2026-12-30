@@ -46,6 +46,20 @@ def ambient_filter_errors(manifest, validator):
     return found
 
 
+def menu_animation_errors(slot, track, path):
+    property_name = track["property"]
+    resting_values = {"opacity": 1, "translate": [0, 0], "scale": [1, 1], "rotate": 0}
+    if property_name not in resting_values:
+        return [(f"{path}/property", f"{property_name} cannot animate a menu")]
+    keyframes = track["keyframes"]
+    index = 0 if slot == "menu.close" else len(keyframes) - 1
+    value = keyframes[index]["value"]
+    at_rest = value % 360 == 0 if property_name == "rotate" else value == resting_values[property_name]
+    if not at_rest:
+        return [(f"{path}/keyframes/{index}/value", f"{slot} must meet the resting {property_name} value")]
+    return []
+
+
 def animation_target_errors(manifest, animations):
     targets = set(animations["targets"])
     slots = animations["slots"]
@@ -70,6 +84,8 @@ def animation_target_errors(manifest, animations):
                     found.append((
                         f"{path}/tracks/{index}/target",
                         f"{slot} cannot animate {target!r}"))
+                elif slot.startswith("menu."):
+                    found.extend(menu_animation_errors(slot, track, f"{path}/tracks/{index}"))
     return found
 
 
