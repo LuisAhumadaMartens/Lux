@@ -5721,7 +5721,7 @@ TEST_F(ProgressTrackTest, ThemedTrackAndShadeAdvanceOnSeparateTimelines) {
       std::ranges::any_of(tv_focus.Commands(), [&](const DrawCommand& command) {
         const auto* box = std::get_if<RoundedRectCommand>(&command);
         return box != nullptr && box->fill == style_.played &&
-               box->rect.height == 21 && box->rect.width == 21 &&
+               box->rect.height == 31.5F && box->rect.width == 31.5F &&
                box->rect.Centre().y == seek->track.Centre().y;
       }));
   model.focus.target.reset();
