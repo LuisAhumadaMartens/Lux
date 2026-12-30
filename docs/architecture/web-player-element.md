@@ -77,6 +77,7 @@ When the row still needs more room, it gives way in this order:
 
 1. The volume slider narrows, down to one target, and the time takes only the width of its text.
 2. The progress bar moves to a row of its own above the others. It is never narrower than three targets.
+   With the `spacing` of a theme it stays in the row until it would be narrower than one target.
 3. The other items wrap onto further rows, in focus order.
 
 The `centre` region is centred horizontally and vertically. When the player is too short to keep it there with room
@@ -86,11 +87,11 @@ the player, so that its thumb is centred on the track and stays inside the playe
 
 When the `layout` section carries `spacing`, `control_spacing.mjs` computes the distances for the size of the player, its
 input and its layout, and the element writes them as CSS lengths. The icons then sit at the margins of the theme, while
-each button keeps a target of the minimum size around its icon. The targets of the seek bar and of the buttons never
-share a pixel: a bar above the buttons has most of its target above the track, and with touch the buttons above a bar at
-the edge have most of theirs above the icon and sit at least one target above the lower edge. Neither moves what is
-drawn. The free space between the bar and the buttons still belongs to the bar. An `edge` seek bar covers the lower edge
-of the player instead of sitting above it, and grows upwards. An ad break keeps the standard distances.
+the target of a button reaches beyond its icon to `target.minimum` where there is room. No target moves what is drawn.
+Neighbours that are closer than their targets meet in the middle of the space between them, both two buttons in a row
+and a button and the seek bar above it. A target also ends at the lower edge of the player. A bar above the buttons has
+the rest of its target above the track. An `edge` seek bar covers the lower edge of the player instead of sitting above
+it, and grows upwards. An ad break keeps the standard distances.
 
 When `spacing` has `captions_px`, `captionPlacement` gives the height of the captions and the largest size of their text.
 The element adds a strip of that height along the lower edge to the rectangles that captions avoid. The targets of the
@@ -847,9 +848,9 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   tracks using the real `wasm-release` module. In the dark and light schemes it runs axe on the main controls, the
   settings menu and its submenus, statistics, pseudo-fullscreen and the return to inline, a load error, live HLS,
   and the ad countdown and skippable states. Every axe violation fails the audit. Every control and settings
-  entry has a name, is at least `target.minimum` wide and high for the density, stays inside the player and is
-  not covered. The rows and headers of a panel must have the exact height that its style gives, and nothing may be
-  smaller than 24 pixels. `Tab` reaches every enabled control and
+  entry has a name, stays inside the player and is not covered. The buttons of the bar must have the exact size that the
+  spacing of the theme gives, the live badge that height and at least that width, the rows and headers of a panel the exact height of its style, and everything else is at
+  least `target.minimum` wide and high for the density. Nothing may be smaller than 24 pixels. `Tab` reaches every enabled control and
   shows a focus outline, and on TV the arrow keys reach every control in the standard playback state. The audit
   also checks the hit target and accessible name of the live badge and the enabled Skip ad button.
 - `web/theme_fonts.test.mjs` (CTest `web_theme_fonts_test`) covers the registration, release and rejection of bundled
