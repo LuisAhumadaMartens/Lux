@@ -509,8 +509,18 @@ button.error-exit {
   padding: 0;
 }
 .root[data-layout="tv"] button.error-retry:not(:focus) {
-  background: color-mix(in srgb, var(--lux-error-text) 26%, transparent);
+  position: relative;
+  background: transparent;
   color: var(--lux-error-text);
+}
+.root[data-layout="tv"] button.error-retry:not(:focus)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--lux-error-text);
+  opacity: 0.26;
 }
 .root[data-layout="tv"] :is(button.error-retry, button.error-exit):focus {
   background: var(--lux-error-text);
