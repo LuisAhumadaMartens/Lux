@@ -130,14 +130,16 @@ test("the copied text holds every row and the extras", () => {
   assert.match(copied, /\nOutput path: mse$/);
 });
 
+const commands = (path) => path.d.split(/(?=[LHVZ])/);
+
 test("the graphs place the newest second at the right edge", () => {
   const [buffer, network, dropped] = statisticsPlots([point(0, { dropped: 4 }), point(1, { buffer: 17 })], false);
-  assert.deepEqual(buffer.paths, [
-    { d: "M60 16.5L61 20.47L62 20.47V30H60Z", kind: "stats-area" },
-    { d: "M60 16.5L61 20.47L62 20.47", kind: "stats-line" },
+  assert.deepEqual(buffer.paths.map((path) => [path.kind, commands(path)]), [
+    ["stats-area", ["M60 16.5", "L61 20.47", "L62 20.47", "V30", "H60", "Z"]],
+    ["stats-line", ["M60 16.5", "L61 20.47", "L62 20.47"]],
   ]);
   assert.deepEqual(network.paths.map((path) => path.kind), ["stats-area quality", "stats-line"]);
-  assert.equal(network.paths[0].d, "M60 19.2H61V19.2H62V19.2V30H60Z");
+  assert.deepEqual(commands(network.paths[0]), ["M60 19.2", "H61", "V19.2", "H62", "V19.2", "V30", "H60", "Z"]);
   assert.deepEqual(dropped.rects, [{ x: 60.15, y: 3, width: 0.7, height: 27, kind: "stats-bar" }]);
 });
 
