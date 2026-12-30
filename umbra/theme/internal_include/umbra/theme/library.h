@@ -39,6 +39,7 @@ class ThemeLibrary {
   struct Entry {
     std::string id;
     std::span<const std::uint8_t> compiled;
+    SharedThemeData shared;
   };
 
   std::vector<Entry> entries_;

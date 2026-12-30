@@ -261,10 +261,7 @@ std::optional<std::string> CompileTheme(const ThemeResolver& resolver,
       }
     }
   }
-  std::string output(kCompiledMagic);
-  AppendNumber(output, kCompiledFormat);
-  AppendNumber(output, static_cast<size_t>(kProjectionSchema));
-  AppendNumber(output, kResolvedSectionCount);
+  std::string output;
   AppendText(output, id);
   AppendNumber(output, declared.size());
   for (const auto& [name, option] : declared) {
@@ -283,20 +280,26 @@ std::optional<std::string> CompileTheme(const ThemeResolver& resolver,
   AppendTexts(output, densities);
   AppendTexts(output, variants.settings);
   AppendLayouts(output, resolver.Layouts());
+  AppendText(output, font_body);
+  const size_t fragments_at = output.size();
   AppendNumber(output, variants.tables.fragments.Ordered().size());
   for (const std::string& fragment : variants.tables.fragments.Ordered()) {
     AppendText(output, fragment);
   }
+  const size_t structure_at = output.size();
   AppendLists(output, variants.tables.chunks.Ordered());
   AppendLists(output, variants.tables.bodies.Ordered());
   AppendNumber(output, variants.bodies.size() / kCompiledSectionCount);
   for (const size_t body : variants.bodies) {
     AppendNumber(output, body);
   }
-  if (!font_body.empty()) {
-    AppendText(output, font_body);
-  }
-  return output;
+  std::string header(kCompiledMagic);
+  AppendNumber(header, kCompiledFormat);
+  AppendNumber(header, static_cast<size_t>(kProjectionSchema));
+  AppendNumber(header, kResolvedSectionCount);
+  AppendNumber(header, kCompiledHeaderBytes + fragments_at);
+  AppendNumber(header, kCompiledHeaderBytes + structure_at);
+  return header + output;
 }
 
 }
