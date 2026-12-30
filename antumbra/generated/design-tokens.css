@@ -283,8 +283,8 @@
     --lux-color-scheme-high-focus: oklch(96.79% 0.211 109.78);
     --lux-color-scrim-media: oklch(0% 0 0 / 72%);
     --lux-player-live-badge-dot: oklch(100% 0 0 / 60%);
-    --lux-player-live-badge-edge_dot: oklch(62.4158% 0.223053 20.423);
-    --lux-player-live-badge-edge_foreground: oklch(17.8233% 0.033688 271.968);
+    --lux-player-live-badge-edge_dot: oklch(62.4158% 0.2231 20.423);
+    --lux-player-live-badge-edge_foreground: oklch(17.8233% 0.0337 271.968);
     --lux-player-live-badge-foreground: oklch(100% 0 0 / 78%);
     --lux-player-live-badge-outline: oklch(100% 0 0 / 62%);
     --lux-player-live-clock-elapsed: oklch(100% 0 0 / 62%);

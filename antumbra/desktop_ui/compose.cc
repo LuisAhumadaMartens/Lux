@@ -3367,13 +3367,17 @@ class Painter {
     Moved(pose, volume->hit, [&] { PaintVolume(*volume, *view, true); });
   }
 
-  void PaintChrome(bool ended) {
+  void PaintSurfaces(bool ended) {
     for (const SurfaceArea& surface : layout_->surfaces) {
       if (ended && !style_.surfaces.contains(surface.surface)) {
         continue;
       }
       InRegion(surface.region, [&] { PaintSurface(surface); });
     }
+  }
+
+  void PaintChrome(bool ended) {
+    PaintSurfaces(ended);
     if (layout_->minimal_track) {
       PaintRestingTrack();
     }

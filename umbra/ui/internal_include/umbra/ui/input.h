@@ -48,6 +48,9 @@ struct PointerTrackDistance {
   double distance_px = 0;
 };
 struct CycleTimeMode {};
+struct UseInput {
+  InputKind kind = InputKind::kPointer;
+};
 struct Navigate {
   Direction direction = Direction::kLeft;
 };
@@ -103,7 +106,8 @@ using Intent = std::variant<
     FocusTraverse, FocusChrome, MoveFocus, OpenMenu, MenuNavigate, MenuBack,
     MenuActivate, MenuPick, SkipAd, ActivateCustom, PassBack, EnterPip, ExitPip,
     TogglePip, CancelPip, AppBackgrounded, AppForegrounded, ToggleCaptions,
-    SeekToLive, OpenAdClickThrough, PointerTrackDistance, CycleTimeMode>;
+    SeekToLive, OpenAdClickThrough, PointerTrackDistance, CycleTimeMode,
+    UseInput>;
 
 struct KeyboardInput {
   Intent intent;

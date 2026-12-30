@@ -1390,6 +1390,26 @@ TEST_P(DesktopUiInputTest, KeyboardAndTouchActivateTheLiveBadge) {
   EXPECT_EQ(CountCalls(Calls(), "seek_to_live"), 2U);
 }
 
+TEST_P(DesktopUiInputTest, RemembersTheLastInput) {
+  using umbra::ui::InputKind;
+  RigOptions options = Options();
+  options.config.layout = umbra::ui::Layout::kTv;
+  SetUpRig(options);
+  if (rig_ == nullptr) {
+    return;
+  }
+  const auto input = [this] { return rig_->harness.Driver().State().input; };
+  EXPECT_EQ(input(), std::nullopt);
+  Send(MouseMotion(20, 20));
+  EXPECT_EQ(input(), InputKind::kPointer);
+  SDL_Event press = MouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, 20, 20);
+  press.button.which = SDL_TOUCH_MOUSEID;
+  Send(press);
+  EXPECT_EQ(input(), InputKind::kTouch);
+  Send(Key(SDLK_RIGHT));
+  EXPECT_EQ(input(), InputKind::kRemote);
+}
+
 TEST_P(DesktopUiInputTest, MouseRequestsSkipOnlyAfterItBecomesAvailable) {
   SetUpRig();
   if (rig_ == nullptr) {

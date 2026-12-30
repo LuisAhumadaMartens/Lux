@@ -587,6 +587,33 @@ void InputTranslator::OnWheel(const SDL_MouseWheelEvent& wheel,
       umbra::ui::Intent{umbra::ui::VolumeSteps{.steps = up ? 1 : -1}});
 }
 
+void InputTranslator::ReleaseInMenu(const MenuLayout& menu,
+                                    std::optional<std::size_t> row,
+                                    bool over_close, std::vector<Input>& out) {
+  const bool close = std::exchange(menu_close_press_, false) && over_close;
+  const auto started = std::exchange(menu_press_, std::nullopt);
+  if (close) {
+    out.emplace_back(
+        umbra::ui::Intent{umbra::ui::OpenMenu{.presented_page = menu.page}});
+    return;
+  }
+  if (!started || !row) {
+    return;
+  }
+  const MenuRowLayout& picked = menu.rows[*row];
+  if (picked.target != started->target || picked.header != started->header) {
+    return;
+  }
+  if (picked.header) {
+    out.emplace_back(umbra::ui::Intent{
+        umbra::ui::MenuBack{.presented_page = picked.target}});
+  } else {
+    out.emplace_back(umbra::ui::Intent{
+        umbra::ui::MenuPick{.index = static_cast<std::uint32_t>(picked.item),
+                            .presented_item = picked.target}});
+  }
+}
+
 bool InputTranslator::OnMenuButton(Point point, const Layout& layout,
                                    bool pressed, std::vector<Input>& out) {
   if (!layout.menu.has_value()) {
@@ -611,26 +638,7 @@ bool InputTranslator::OnMenuButton(Point point, const Layout& layout,
       menu_dismiss_.reset();
       return true;
     }
-    const bool close = std::exchange(menu_close_press_, false) && over_close;
-    const auto started = std::exchange(menu_press_, std::nullopt);
-    if (close) {
-      out.emplace_back(
-          umbra::ui::Intent{umbra::ui::OpenMenu{.presented_page = menu.page}});
-    } else if (started && row) {
-      const MenuRowLayout& picked = menu.rows[*row];
-      if (picked.target != started->target ||
-          picked.header != started->header) {
-        return true;
-      }
-      if (picked.header) {
-        out.emplace_back(umbra::ui::Intent{
-            umbra::ui::MenuBack{.presented_page = picked.target}});
-      } else {
-        out.emplace_back(umbra::ui::Intent{umbra::ui::MenuPick{
-            .index = static_cast<std::uint32_t>(picked.item),
-            .presented_item = picked.target}});
-      }
-    }
+    ReleaseInMenu(menu, row, over_close, out);
     return true;
   }
   menu_close_press_ = false;

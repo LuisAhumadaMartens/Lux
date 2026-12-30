@@ -975,6 +975,7 @@ public final class cat/lux/LuxUiIntent : java/lang/Enum {
 	public static final field ToggleMute Lcat/lux/LuxUiIntent;
 	public static final field TogglePip Lcat/lux/LuxUiIntent;
 	public static final field TogglePlay Lcat/lux/LuxUiIntent;
+	public static final field UseInput Lcat/lux/LuxUiIntent;
 	public static final field VolumeSteps Lcat/lux/LuxUiIntent;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public final fun getValue-pVg5ArA ()I
