@@ -7,24 +7,13 @@
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/menu_style.h"
 #include "lux/desktop_ui/player_widths.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
 
 namespace lux::desktop_ui {
 namespace {
-
-constexpr float kPanelRowCorner = 9;
-constexpr float kPanelRing = 2;
-constexpr float kPanelRingOffset = 3;
-constexpr float kPanelLineOpacity = 0.13F;
-constexpr float kPanelValueOpacity = 0.72F;
-constexpr float kPanelFocusValueOpacity = 0.8F;
-constexpr float kPanelShadowOffset = 14;
-constexpr float kPanelShadowSigma = 20;
-constexpr float kPanelShadowOpacity = 0.5F;
-constexpr Rgba kPanelFocusFill{1, 1, 1, 1};
-constexpr Rgba kPanelFocusInk{12.0F / 255, 16.0F / 255, 32.0F / 255, 1};
 
 void PaintBlock(DrawList& list, const TextBlock& block, const Rgba& colour) {
   float x = block.origin.x;
