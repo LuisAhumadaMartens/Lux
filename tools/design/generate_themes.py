@@ -23,14 +23,10 @@ BUTTON_BOX = 24
 ICON_SIDE = 22
 TARGETS = {"side": (44, 1), "side_touch": (48, 1), "side_tv": (72, TV_SCALE)}
 
+SEPARATORS = {"/": "slash", "|": "bar", "·": "dot"}
+
 PENDING = {
-    "time.separator": 2900,
-    "spacing.bottom_px": 2900,
-    "spacing.gap_px": 2900,
-    "spacing.buttons_px": 2900,
     "ad_accent": 2900,
-    "play_button": 2900,
-    "shade_rest_opacity": 2900,
     "settings": 2875,
     "skip": 2875,
     "volume": 2875,
@@ -38,13 +34,7 @@ PENDING = {
 }
 
 PARTLY_DRAWN = {
-    "bar.rest_px": 2900,
-    "bar.awake_px": 2900,
-    "bar.rest_opacity": 2900,
-    "bar.knob": 2900,
-    "bar.loaded": 2900,
     "bar.chapters": 2900,
-    "glass": 2900,
 }
 
 
@@ -155,19 +145,46 @@ def theme_tokens(recipe):
 
 
 def progress_settings(bar):
-    appears = bar["rest_opacity"] == 0 and bar["near_opacity"] > 0
     return {
         "ui.progress.rest": "buffered" if bar["loaded"] else "line",
-        "ui.progress.wake": "proximity" if appears else "hover",
+        "ui.progress.wake": "hover",
+        "ui.progress.rest_height_px": bar["rest_px"],
+        "ui.progress.awake_height_px": bar["awake_px"],
+        "ui.progress.rest_opacity": bar["rest_opacity"],
+        "ui.progress.near_opacity": bar["near_opacity"],
+        "ui.progress.show_buffered": bar["loaded"],
         "ui.progress.knob": bar["knob"],
         "ui.progress.segments": "chapters" if bar["chapters"] else "none",
     }
 
 
-def time_settings(mode):
-    if mode == "split":
-        return {"ui.time.mode": "split_remaining", "ui.time.toggle": ["split_remaining", "split_total"]}
-    return {"ui.time.mode": "elapsed_total", "ui.time.toggle": ["elapsed_total", "elapsed_remaining"]}
+def shade_settings(shade):
+    return {
+        "ui.surface.bottom_shade.height": shade["height"],
+        "ui.surface.bottom_shade.smallest_height": shade["smallest_height"],
+        "ui.surface.bottom_shade.rest_strength": shade["rest_opacity"],
+        "ui.surface.bottom_shade.near_strength": 1,
+    }
+
+
+def spacing_settings(spacing):
+    return {
+        "ui.controls.spacing.gap_px": spacing["gap_px"],
+        "ui.controls.spacing.button_gap_px": spacing["buttons_px"],
+        "ui.controls.spacing.row_gap_px": spacing["rows_px"],
+        "ui.controls.spacing.side_px": spacing["side_px"],
+        "ui.controls.spacing.bottom_px": spacing["bottom_px"],
+        "ui.controls.shadows": True,
+    }
+
+
+def time_settings(time):
+    modes = ["split_remaining", "split_total"] if time["mode"] == "split" else ["elapsed_total", "elapsed_remaining"]
+    return {
+        "ui.time.mode": modes[0],
+        "ui.time.toggle": modes,
+        "ui.time.separator": SEPARATORS[time["separator"]],
+    }
 
 
 def bar_surface(glass):
@@ -179,7 +196,9 @@ def bar_surface(glass):
         "surfaces": {"bar": {
             "kind": "glass", "filter": "bar_glass", "tint": "{color.ink}",
             "fallback": "{color.surface.elevated}"}},
-        "settings": {"ui.surface.glass.enabled": True},
+        "settings": {
+            "ui.surface.glass.enabled": True,
+            "ui.controls.glass": "awake" if glass == "awake" else "inset"},
     }
 
 
@@ -202,7 +221,10 @@ def manifest_of(template, recipe, layout):
     document["layouts"] = {name: layout}
     document["settings"] = {
         **progress_settings(recipe["bar"]),
-        **time_settings(recipe["time"]["mode"]),
+        **shade_settings(recipe["shade"]),
+        **spacing_settings(recipe["spacing"]),
+        **time_settings(recipe["time"]),
+        "ui.controls.centre_play": recipe["play_button"],
         **template["settings"],
         **surface.get("settings", {}),
     }

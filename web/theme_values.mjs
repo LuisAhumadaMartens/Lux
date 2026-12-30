@@ -101,22 +101,22 @@ export function themeContexts({ attribute, matches, motion = null }) {
   };
 }
 
-export function clockTexts({ mode, position, duration, combined, format }) {
+export function clockTexts({ mode, position, duration, combined, format, separator = " / " }) {
   const elapsed = format(position);
   const total = format(duration);
   const remaining = `-${format(Math.max(duration - position, 0))}`;
   const farEnd = mode === "split_remaining" ? remaining : total;
   switch (mode) {
     case "elapsed_remaining":
-      return { primary: `${elapsed} / ${remaining}`, secondary: "" };
+      return { primary: `${elapsed}${separator}${remaining}`, secondary: "" };
     case "split_total":
     case "split_remaining":
       return combined
-        ? { primary: `${elapsed} / ${farEnd}`, secondary: "" }
+        ? { primary: `${elapsed}${separator}${farEnd}`, secondary: "" }
         : { primary: elapsed, secondary: farEnd };
     case "remaining":
       return { primary: remaining, secondary: "" };
     default:
-      return { primary: `${elapsed} / ${total}`, secondary: "" };
+      return { primary: `${elapsed}${separator}${total}`, secondary: "" };
   }
 }

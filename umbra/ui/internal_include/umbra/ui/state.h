@@ -122,6 +122,8 @@ struct Scrubbing {
   double last_sent = -1;
   bool outstanding = false;
   bool dragged = false;
+  bool exact = true;
+  std::uint64_t frame_timer = 0;
 };
 }
 

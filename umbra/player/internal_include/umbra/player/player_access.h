@@ -6,6 +6,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -48,6 +49,7 @@ class PlayerAccess {
       PlayerDependencies dependencies);
   static void ReportMetric(Player& player,
                            const observability::MetricsEvent& event);
+  static void SetSrcWithUrlInterstitials(Player& player, std::string url);
   static CaptionFontSnapshot GetCaptionFonts(Player& player);
   static std::shared_ptr<penumbra::Port> GetPort(Player& player);
   static penumbra::MediaTime PresentationTime(Player& player);
@@ -55,6 +57,7 @@ class PlayerAccess {
   static bool LiveDvrEnabled(Player& player);
   static bool HasGrowingLiveWindow(Player& player);
   static std::optional<StandingWarning> Warning(Player& player);
+  static void HoldForScrub(Player& player, bool held);
   static bool RunsOnControlSequence(Player& player);
   static PlaybackPressure ReadPlaybackPressure(Player& player);
   static bool ShowsProtectedContent(Player& player);

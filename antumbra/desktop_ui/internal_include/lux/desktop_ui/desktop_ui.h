@@ -4,6 +4,7 @@
 #include <SDL3/SDL_events.h>
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <span>
 #include <string>
@@ -44,6 +45,7 @@ struct DesktopUiOptions {
   std::shared_ptr<umbra::theme::ThemeFeed> theme;
   umbra::theme::Contexts contexts;
   Locale locale = Locale::kEnglish;
+  std::function<void()> retry_playback;
 };
 
 class DesktopUi {
@@ -107,6 +109,9 @@ class DesktopUi {
   void FollowTarget(const penumbra::desktop::OverlayTargetInfo& target);
   bool FollowGamut(penumbra::desktop::OverlayGamut gamut);
   bool ApplyInputDensity();
+  void HandleErrorInput(const SDL_Event& event, const ErrorLayout& error);
+  void RunErrorAction(ErrorAction action);
+  void StepErrorFocus(std::span<const ErrorButton> buttons, bool reverse);
   void ExpireScroll();
   void UpdateLayout(Size viewport);
   bool ComposeFrame(const PresentationGeometry& geometry);
@@ -144,8 +149,17 @@ class DesktopUi {
   InputTranslator translator_;
   std::int64_t scroll_time_us_ = 0;
   ChromeFade fade_;
+  ChromeFade volume_fade_;
+  bool window_focused_ = true;
+  ChromeFade volume_motion_;
+  ThemedChromeMotion chrome_motion_;
   std::shared_ptr<const umbra::ui::ViewModel> snapshot_;
   Layout layout_;
+  std::optional<ErrorAction> error_focus_;
+  std::optional<ErrorAction> error_hover_;
+  std::optional<ErrorAction> error_press_;
+  SDL_MouseID error_press_device_ = 0;
+  std::int64_t error_copied_until_ = 0;
   DrawList draw_list_;
   PresentationGeometry geometry_;
   std::int64_t frame_time_us_ = 0;

@@ -49,6 +49,17 @@ const T* LastOf(const Harness& harness) {
   return found;
 }
 
+template <class T>
+std::uint64_t SequenceOf(const Harness& harness) {
+  std::uint64_t sequence = 0;
+  for (const SequencedEffect& sequenced : harness.Effects()) {
+    if (std::holds_alternative<T>(sequenced.effect)) {
+      sequence = sequenced.sequence;
+    }
+  }
+  return sequence;
+}
+
 const ControlView* Find(const ViewModel& view_model, ControlId id) {
   return FindControl(view_model.controls.controls, id);
 }
@@ -312,17 +323,21 @@ TEST(Scrubbing, PreviewFollowsTheThumbWithOneSeekOutstanding) {
   harness.Prepare(true);
   harness.ClearEffects();
   harness.Send(ScrubBegin{.fraction = 0.25});
-  ASSERT_EQ(Count<PlayerSeek>(harness), 1U);
-  EXPECT_EQ(LastOf<PlayerSeek>(harness)->position_us, 150'000'000);
-  EXPECT_FALSE(LastOf<PlayerSeek>(harness)->precise);
+  EXPECT_EQ(Count<PlayerSeek>(harness), 0U);
   auto snapshot = harness.Snapshot();
   ASSERT_TRUE(snapshot->seek_bar.scrub.has_value());
   EXPECT_EQ(snapshot->seek_bar.scrub->position_us, 150'000'000);
   EXPECT_EQ(snapshot->seek_bar.playhead.rate, 0.0);
+  harness.Send(ScrubMove{.fraction = 0.375});
+  ASSERT_EQ(Count<PlayerSeek>(harness), 1U);
+  EXPECT_EQ(LastOf<PlayerSeek>(harness)->position_us, 225'000'000);
+  EXPECT_TRUE(LastOf<PlayerSeek>(harness)->precise);
   harness.Send(ScrubMove{.fraction = 0.5});
   EXPECT_EQ(Count<PlayerSeek>(harness), 1U);
   EXPECT_EQ(harness.Snapshot()->seek_bar.scrub->position_us, 300'000'000);
-  harness.Send(Seeked{.position_us = 150'000'000});
+  harness.Send(Seeked{.position_us = 225'000'000});
+  EXPECT_EQ(Count<PlayerSeek>(harness), 1U);
+  harness.AdvanceMillis(34);
   ASSERT_EQ(Count<PlayerSeek>(harness), 2U);
   EXPECT_EQ(LastOf<PlayerSeek>(harness)->position_us, 300'000'000);
   harness.Send(ScrubEnd{});
@@ -334,6 +349,144 @@ TEST(Scrubbing, PreviewFollowsTheThumbWithOneSeekOutstanding) {
   EXPECT_EQ(snapshot->seek_bar.playhead.rate, 0.0);
   harness.Send(Seeked{.position_us = 300'000'000});
   EXPECT_EQ(harness.Snapshot()->seek_bar.playhead.rate, 1.0);
+}
+
+TEST(Scrubbing, TheDragModeSettingKeepsKeyframeSeeksWhileDragging) {
+  UiConfig config;
+  config.drag_seek_mode = DragSeekMode::kFast;
+  Harness harness(config);
+  harness.Prepare(true);
+  harness.ClearEffects();
+  harness.Send(ScrubBegin{.fraction = 0.25});
+  harness.Send(ScrubMove{.fraction = 0.375});
+  ASSERT_EQ(Count<PlayerSeek>(harness), 1U);
+  EXPECT_FALSE(LastOf<PlayerSeek>(harness)->precise);
+  harness.Send(ScrubMove{.fraction = 0.5});
+  harness.Send(Seeked{.position_us = 225'000'000});
+  harness.AdvanceMillis(34);
+  ASSERT_EQ(Count<PlayerSeek>(harness), 2U);
+  EXPECT_FALSE(LastOf<PlayerSeek>(harness)->precise);
+  harness.Send(ScrubEnd{});
+  EXPECT_TRUE(LastOf<PlayerSeek>(harness)->precise);
+  EXPECT_EQ(Count<PlayerScrubHold>(harness), 0U);
+}
+
+TEST(Scrubbing, AnExactDragHoldsPlaybackUntilAfterTheReleaseSeek) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.ClearEffects();
+  harness.Send(ScrubBegin{.fraction = 0.25});
+  EXPECT_EQ(Count<PlayerScrubHold>(harness), 0U);
+  harness.Send(ScrubMove{.fraction = 0.375});
+  ASSERT_EQ(Count<PlayerScrubHold>(harness), 1U);
+  EXPECT_TRUE(LastOf<PlayerScrubHold>(harness)->held);
+  harness.Send(ScrubMove{.fraction = 0.5});
+  EXPECT_EQ(Count<PlayerScrubHold>(harness), 1U);
+  harness.ClearEffects();
+  harness.Send(ScrubEnd{});
+  ASSERT_EQ(Count<PlayerSeek>(harness), 1U);
+  ASSERT_EQ(Count<PlayerScrubHold>(harness), 1U);
+  EXPECT_FALSE(LastOf<PlayerScrubHold>(harness)->held);
+  EXPECT_LT(SequenceOf<PlayerSeek>(harness),
+            SequenceOf<PlayerScrubHold>(harness));
+  EXPECT_EQ(Count<PlayerPause>(harness), 0U);
+  EXPECT_EQ(Count<PlayerPlay>(harness), 0U);
+}
+
+TEST(Scrubbing, EveryWayOutOfADragReleasesPlayback) {
+  const std::array<Input, 5> exits{
+      Input{ScrubCancel{}}, Input{LoadStarted{.paused = false}},
+      Input{SourceCleared{.paused = true}},
+      Input{PlaybackFailed{.code = base::ErrorCode::kPlayerInternal}},
+      Input{AdBreakStarted{}}};
+  for (const Input& exit : exits) {
+    Harness harness;
+    harness.Prepare(true);
+    harness.Send(ScrubBegin{.fraction = 0.25});
+    harness.Send(ScrubMove{.fraction = 0.375});
+    harness.ClearEffects();
+    harness.Send(exit);
+    EXPECT_FALSE(harness.Snapshot()->seek_bar.scrub.has_value());
+    ASSERT_EQ(Count<PlayerScrubHold>(harness), 1U);
+    EXPECT_FALSE(LastOf<PlayerScrubHold>(harness)->held);
+  }
+}
+
+TEST(Scrubbing, AModeChangeDuringADragAppliesToTheNextDrag) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(ScrubBegin{.fraction = 0.125});
+  harness.Send(ScrubMove{.fraction = 0.25});
+  UiConfig config;
+  config.drag_seek_mode = DragSeekMode::kFast;
+  harness.SetConfig(config);
+  harness.ClearEffects();
+  harness.Send(ScrubMove{.fraction = 0.5});
+  harness.Send(Seeked{.position_us = 150'000'000});
+  harness.AdvanceMillis(34);
+  ASSERT_EQ(Count<PlayerSeek>(harness), 1U);
+  EXPECT_TRUE(LastOf<PlayerSeek>(harness)->precise);
+  harness.Send(ScrubEnd{});
+  EXPECT_EQ(Count<PlayerScrubHold>(harness), 1U);
+  harness.ClearEffects();
+  harness.Send(ScrubBegin{.fraction = 0.1});
+  harness.Send(ScrubMove{.fraction = 0.25});
+  ASSERT_EQ(Count<PlayerSeek>(harness), 1U);
+  EXPECT_FALSE(LastOf<PlayerSeek>(harness)->precise);
+  EXPECT_EQ(Count<PlayerScrubHold>(harness), 0U);
+}
+
+TEST(Scrubbing, AReleaseWhileADragSeekIsPendingStaysSeekingUntilItLands) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(ScrubBegin{.fraction = 0.25});
+  harness.Send(ScrubMove{.fraction = 0.375});
+  harness.Send(Seeking{});
+  harness.Send(ScrubMove{.fraction = 0.5});
+  harness.Send(ScrubEnd{});
+  EXPECT_TRUE(harness.State().media.seeking);
+  harness.Send(TimeUpdate{.position_us = 150'000'000,
+                          .anchor_us = harness.Machine().NowMicros()});
+  EXPECT_EQ(harness.Snapshot()->seek_bar.playhead.position_us, 300'000'000);
+  EXPECT_EQ(harness.Snapshot()->seek_bar.playhead.rate, 0.0);
+  harness.Send(Seeked{.position_us = 300'000'000});
+  EXPECT_FALSE(harness.State().media.seeking);
+  EXPECT_EQ(harness.Snapshot()->seek_bar.playhead.position_us, 300'000'000);
+}
+
+TEST(Scrubbing, ALandedPictureGetsAFrameBeforeTheNewestPositionIsSent) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.ClearEffects();
+  harness.Send(ScrubBegin{.fraction = 0.125});
+  harness.Send(ScrubMove{.fraction = 0.25});
+  harness.Send(Seeked{.position_us = 150'000'000});
+  harness.Send(ScrubMove{.fraction = 0.3});
+  harness.Send(ScrubMove{.fraction = 0.4});
+  harness.AdvanceMillis(33);
+  EXPECT_EQ(Count<PlayerSeek>(harness), 1U);
+  harness.AdvanceMillis(1);
+  ASSERT_EQ(Count<PlayerSeek>(harness), 2U);
+  EXPECT_EQ(LastOf<PlayerSeek>(harness)->position_us, 240'000'000);
+  harness.Send(Seeked{.position_us = 240'000'000});
+  harness.AdvanceMillis(34);
+  EXPECT_EQ(Count<PlayerSeek>(harness), 2U);
+  harness.Send(ScrubMove{.fraction = 0.6});
+  EXPECT_EQ(Count<PlayerSeek>(harness), 3U);
+}
+
+TEST(Scrubbing, AFrameTimerFromAnEarlierDragSendsNothing) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(ScrubBegin{.fraction = 0.125});
+  harness.Send(ScrubMove{.fraction = 0.25});
+  harness.Send(Seeked{.position_us = 150'000'000});
+  harness.Send(ScrubEnd{});
+  harness.Send(ScrubBegin{.fraction = 0.5});
+  harness.Send(ScrubMove{.fraction = 0.75});
+  harness.ClearEffects();
+  harness.AdvanceMillis(34);
+  EXPECT_EQ(Count<PlayerSeek>(harness), 0U);
 }
 
 TEST(Scrubbing, PinsTheChromeUntilItEnds) {
@@ -895,7 +1048,8 @@ TEST(Seeking, DefaultModeControlsKeyboardAndSliderSeeks) {
   harness.ClearEffects();
   harness.Send(ScrubBegin{.fraction = 0.5});
   harness.Send(ScrubEnd{});
-  ASSERT_NE(LastOf<PlayerSeek>(harness), nullptr);
+  ASSERT_EQ(Count<PlayerSeek>(harness), 1U);
+  EXPECT_EQ(Count<PlayerScrubHold>(harness), 0U);
   EXPECT_FALSE(LastOf<PlayerSeek>(harness)->precise);
   EXPECT_EQ(LastOf<PlayerSeek>(harness)->position_us, 300'000'000);
 }
@@ -926,7 +1080,8 @@ TEST(Seeking, AMoveThatDoesNotChangeTheFractionIsStillAClick) {
   harness.Send(ScrubBegin{.fraction = 0.5});
   harness.Send(ScrubMove{.fraction = 0.5});
   harness.Send(ScrubEnd{});
-  ASSERT_NE(LastOf<PlayerSeek>(harness), nullptr);
+  ASSERT_EQ(Count<PlayerSeek>(harness), 1U);
+  EXPECT_EQ(Count<PlayerScrubHold>(harness), 0U);
   EXPECT_FALSE(LastOf<PlayerSeek>(harness)->precise);
 }
 
@@ -943,6 +1098,7 @@ TEST(Seeking, AnAccurateDefaultMakesAClickPrecise) {
 TEST(Seeking, ThePlayheadFollowsThePositionTheSeekResolvedTo) {
   UiConfig config;
   config.default_seek_mode = DefaultSeekMode::kFast;
+  config.drag_seek_mode = DragSeekMode::kFast;
   Harness harness(config);
   harness.Prepare(true);
   harness.Send(ScrubBegin{.fraction = 0.5});

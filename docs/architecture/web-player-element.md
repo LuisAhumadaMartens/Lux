@@ -72,7 +72,8 @@ grows in height when the wrapped controls need more space. The mobile player lea
 playback surface at least as tall as a control button. Tap it to hide or show the controls. Long settings menus
 scroll within the player on both layouts. As focus moves, the menu scrolls to keep the highlighted entry in view.
 
-A themed row that is too narrow for its items gives way in a fixed order, and no control is removed:
+A row applies the [narrow-player thresholds](theme-bundle.md#narrow-players) before fitting its remaining items.
+When the row still needs more room, it gives way in this order:
 
 1. The volume slider narrows, down to one target, and the time takes only the width of its text.
 2. The progress bar moves to a row of its own above the others. It is never narrower than three targets.
@@ -83,8 +84,16 @@ for a line of captions between it and the other regions, its controls move to th
 regions are too tall for the player, their padding and gaps shrink. The `edge` seek bar sits just above the bottom of
 the player, so that its thumb is centred on the track and stays inside the player.
 
-The rows still overflow a phone player smaller than 384 by 216 pixels. At that size, a live `edge` stream also needs
-four rows, so captions cover its top row.
+When the `layout` section carries `spacing`, `control_spacing.mjs` computes the distances for the size of the player, its
+input and its layout, and the element writes them as CSS lengths. The icons then sit at the margins of the theme, while
+each button keeps a target of the minimum size around its icon. The targets of the seek bar and of the buttons never
+share a pixel: a bar above the buttons has most of its target above the track, and with touch the buttons above a bar at
+the edge have most of theirs above the icon and sit at least one target above the lower edge. Neither moves what is
+drawn. The free space between the bar and the buttons still belongs to the bar. An `edge` seek bar covers the lower edge
+of the player instead of sitting above it, and grows upwards. An ad break keeps the standard distances.
+
+`centre_play.mjs` draws the centre play button inside the picture surface, so a swipe that starts on it still reaches the
+gestures of the picture. It is hidden from assistive technology and takes no focus, because the bar has the same button.
 
 ## Preferred aspect ratio
 
@@ -100,12 +109,13 @@ for `<lux-player>` wins:
 - A page that gives one of them gets the other from the ratio. A height alone therefore sets the width, instead of the
   player filling its container.
 
-Before the UI exists the player is 16:9. Once a ratio applies, the element drops that built-in box from its root, so
-the ratio is kept on the host alone. While the height comes from the ratio, the player still grows to its contents: it
-is never lower than four minimum targets, and on `mobile` and `tv` never lower than its wrapped controls. For that
-growth the host clips with `clip-path` and layout containment while a ratio applies, not with paint containment, under
-which WebKit drops the content minimum. Inside the host, the frame is a flex column at least as high as the host and the
-root stretches in it, because Firefox does not carry a content minimum up through percentage heights.
+Before the UI exists the player is 16:9. Once a ratio applies, the element drops that built-in box from its root and
+keeps the ratio on the host. While the ratio supplies the height, the player grows to fit four minimum targets and
+the wrapped controls on `mobile` and `tv`. Between 240 and 339 CSS pixels, the four-target minimum is capped at the
+height of a 16:9 player so the shorter control bar can fit. Below 240 CSS pixels the passive progress line and
+remaining targets fit in the chosen ratio. The host uses `clip-path` with layout containment to preserve the content
+minimum in WebKit. The frame is a flex column at least as high as the host so the root's minimum height reaches the
+host in Firefox.
 
 A new ratio is one transition of `motion.duration.medium`. It applies at once the first time, on the way back from
 fullscreen or picture-in-picture, and under reduced motion: `ui.motion.reduce` of `always`, or `platform` with
@@ -128,12 +138,20 @@ Each frame the UI reports which sections changed. The element reads only those a
 | `seek_bar` | Buffered ranges, cue markers, the played fraction and the time text, from the playhead. While the playhead's rate is not zero, the element repaints from `requestAnimationFrame` using the machine clock and does not read a section; it stops when the rate is zero or the controls are hidden. A scrub shows the scrub position. |
 | `focus` | DOM focus follows `focus.target` when the section changes. On the TV layout, focus stays on Statistics or Picture-in-Picture while toolbar navigation is active. |
 | `announcements` | New sequence numbers are written to a polite or an assertive live region. |
-| `modes` | The spinner, the error panel (`error.title` and `error.message` with the category from the catalogue code), chrome visibility, the ad band (`ad.pod_position` and `ad.countdown`), the poster and the layout and phase attributes on the root. While picture-in-picture suspends the interface, the controls and the caption overlay are hidden. |
+| `modes` | The spinner, the [playback error panel](#playback-errors), chrome visibility, the ad band (`ad.pod_position` and `ad.countdown`), the poster and the layout and phase attributes on the root. While picture-in-picture suspends the interface, the controls and the caption overlay are hidden. |
 
 It also reads the theme sections that the next part describes, and the `layout` and `progress` sections.
 
-The playback error panel uses the selected scheme's primary text and opaque overlay surface.
-In inline playback, the panel hides the control rows, menus, and statistics while it displays an error.
+### Playback errors
+
+The error panel uses the [centred default](theme-bundle.md#playback-error-presentation). Its title and advice
+come from the UI catalogue. The panel replaces the control rows, menus, captions and statistics.
+During an ad break, the ad controls stay visible and the panel waits until the break ends.
+The retry button reloads and plays the current source if the projection marks the error as retryable.
+It resumes from the projected playhead on seekable media and uses the default start for live streams with rewind disabled.
+Clicking the code copies the code to the clipboard. In the TV layout the code is read-only and
+directional navigation reaches Retry and Leave full screen. The exit button works in native element
+fullscreen and pseudo-fullscreen.
 
 ## Themes
 
@@ -435,6 +453,11 @@ The element translates input into intents and keys and does not decide what they
   sends `SCRUB_CANCEL`. A fraction of zero is at the right edge of a mirrored bar and at the left edge otherwise.
 - A Mac with a touch screen can send a finger drag as scrolling on the seek bar. See
   [Scrolling on the seek bar](#scrolling-on-the-seek-bar).
+- For a primary mouse press on the seek control, the element starts finger scrubbing if the press is more
+  than 4 px from both the most recent cursor position and the most recent position older than 8 ms. An
+  absolute press can then scrub on contact, and a mouse can still click immediately after a move. The
+  element keeps the finger input mode through the release and its follow-up click. A device that moves the
+  mouse cursor to the press point before contact uses the ordinary mouse seek behaviour.
 - Pointer movement sends `POINTER_ACTIVITY` at most every 100 ms. A mouse entering or leaving the control bar sends
   `POINTER_ENTERED` and `POINTER_LEFT`. Touch pointers send neither.
 - Clicking a menu row or pressing Space or Enter on it sends `MENU_PICK` with its index. The back button sends
@@ -474,7 +497,8 @@ The player listens for `wheel` across its surface and uses the point where the g
 For a detected finger scroll, the grab area extends 30 px above the track, 18 px below it and 12 px past
 either end. The first scroll event reveals hidden controls and starts the seek. Settings, statistics, volume
 controls and ads do not start a seek. The finger keeps control as it
-moves outside the grab area. The track grows and the time above it follows the finger while scrubbing.
+moves outside the grab area. On contact, the track grows and any parked mouse hover clears. The time label
+follows the finger while scrubbing.
 The bar returns to its resting height immediately at the end of the gesture. The controls then stay visible for
 the configured [inactivity period](../reference/settings/ui.md#ui.controls.auto_hide_ms), 3 seconds by default.
 
@@ -582,10 +606,18 @@ session subscribes to it to call `adsManager.resize` with the matching view mode
 
 While `modes.ad.active` is true the root carries the input owner in `data-ad`. The element measures how far the control bar reaches up from
 the bottom of the root and publishes it as `--lux-ad-controls-inset`, updated by a `ResizeObserver` on the root and the
-control bar. The ad container then ends above that inset plus one touch target, and the ad band fills that touch-target
-strip between the container and the control bar, as ADR-0042 requires. The band uses the theme's primary text and
-base surface so that its countdown stays readable in each scheme. Captions are hidden while `data-ad` is set. The
-inset is removed when the break ends.
+control bar. The ad band occupies the strip between the container and the control bar. The band uses the theme's
+primary text and base surface so that its countdown stays readable in each scheme. The player width controls which
+details fit.
+
+| Player width | Change to the ad band |
+| --- | --- |
+| Below 620 CSS px | The pod position reads “Ad 1/2”. Lux's Learn more action uses an icon and keeps its accessible name. |
+| Below 480 CSS px | The status strip shrinks to 24 px. The gaps and button padding tighten, and the transport row uses the same opaque surface as the status strip. With finger input, mute takes the place of the inline volume slider. |
+| Below 340 CSS px | The pod position and inline volume slider leave the band. Skip ad uses its icon and keeps its accessible name. |
+| Below 240 CSS px | Learn more leaves the band. Play, mute, fullscreen and the available Skip ad action share the row. The status strip uses “Skip in 3” while waiting and shrinks to 4 px when empty. |
+
+The player hides captions during the break and clears the inset when the break ends.
 
 The seek bar, the content time, settings, the statistics button and the picture-in-picture button are hidden during a
 break, as [ADR-0042](../adr/0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md) requires. On inline mobile

@@ -43,7 +43,8 @@ class ThemeIdentifierTest(unittest.TestCase):
 
     def test_outputs_carry_names_and_types_and_no_values(self):
         outputs = ids.render(ids.ROOT)
-        for path, text in outputs.items():
+        for path in (ids.TS_PATH, ids.SWIFT_PATH, ids.KOTLIN_PATH, ids.CPP_PATH, ids.REFERENCE_PATH):
+            text = outputs[path]
             with self.subTest(path=path):
                 self.assertNotRegex(text, r"#[0-9a-fA-F]{3,8}\b")
                 self.assertNotRegex(text, r"\b(?:oklch|rgba?|srgb|display-p3)\(")

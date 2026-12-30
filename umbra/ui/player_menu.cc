@@ -23,6 +23,8 @@ constexpr std::string_view kQualityPrefix = "quality:track:";
 constexpr std::string_view kAutomaticItem = "quality:auto";
 constexpr std::string_view kTextPrefix = "captions:track:";
 constexpr std::string_view kTextOffItem = "captions:off";
+constexpr std::string_view kPictureInPictureItem = "control:pip";
+constexpr std::string_view kMuteItem = "control:mute";
 constexpr double kRateTolerance = 1e-6;
 
 struct SpeedChoice {
@@ -129,7 +131,7 @@ std::string QualityLabel(const QualityOption& option) {
 
 std::shared_ptr<const MenuNode> BuildPlayerMenu(
     const TrackCatalogue& tracks, std::string_view manual_quality_id,
-    bool live) {
+    CompactMenuControls compact, bool live) {
   MenuNode root;
   if (tracks.audio.size() > 1) {
     MenuNode submenu = Submenu("audio", "menu.audio");
@@ -170,26 +172,44 @@ std::shared_ptr<const MenuNode> BuildPlayerMenu(
     }
     root.children.push_back(std::move(submenu));
   }
-  if (live) {
-    return std::make_shared<const MenuNode>(std::move(root));
-  }
-  MenuNode speed = Submenu("speed", "menu.speed");
-  for (const SpeedChoice& choice : kSpeeds) {
-    const bool selected = std::abs(tracks.rate - choice.rate) < kRateTolerance;
-    if (choice.label.empty()) {
-      speed.children.push_back(
-          Choice(std::string(choice.id), "menu.speed.normal", selected, {}));
-    } else {
-      speed.children.push_back(Choice(std::string(choice.id), "menu.literal",
-                                      selected,
-                                      Literal(std::string(choice.label))));
+  if (!live) {
+    MenuNode speed = Submenu("speed", "menu.speed");
+    for (const SpeedChoice& choice : kSpeeds) {
+      const bool selected =
+          std::abs(tracks.rate - choice.rate) < kRateTolerance;
+      if (choice.label.empty()) {
+        speed.children.push_back(
+            Choice(std::string(choice.id), "menu.speed.normal", selected, {}));
+      } else {
+        speed.children.push_back(Choice(std::string(choice.id), "menu.literal",
+                                        selected,
+                                        Literal(std::string(choice.label))));
+      }
     }
+    root.children.push_back(std::move(speed));
   }
-  root.children.push_back(std::move(speed));
+  if (compact.picture_in_picture) {
+    root.children.push_back(
+        Choice(std::string(kPictureInPictureItem), "control.pip", false, {}));
+  }
+  if (compact.mute) {
+    MenuNode mute =
+        Choice(std::string(kMuteItem), "control.mute", compact.muted, {});
+    mute.kind = MenuItemKind::kToggle;
+    root.children.push_back(std::move(mute));
+  }
   return std::make_shared<const MenuNode>(std::move(root));
 }
 
 PlayerMenuChoice ParsePlayerMenuChoice(std::string_view item_id) {
+  if (item_id == kPictureInPictureItem) {
+    return {.action = PlayerMenuAction::kTogglePictureInPicture,
+            .track_id = {},
+            .rate = 0};
+  }
+  if (item_id == kMuteItem) {
+    return {.action = PlayerMenuAction::kToggleMute, .track_id = {}, .rate = 0};
+  }
   if (item_id == kAutomaticItem) {
     return PlayerMenuChoice{.action = PlayerMenuAction::kAutomaticQuality,
                             .track_id = {},

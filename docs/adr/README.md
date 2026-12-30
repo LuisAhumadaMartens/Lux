@@ -105,5 +105,6 @@ Settled decisions. Open questions live in
 | [0100](0100-project-live-rewind-in-the-shared-controls.md) | Project live rewind in the shared controls | Accepted |
 | [0106](0106-keep-player-policy-in-settings-and-presentation-in-the-theme.md) | Keep player policy in settings and presentation in the theme | Accepted on merge |
 | [0107](0107-slide-the-picture-to-change-fullscreen.md) | Slide the picture to enter and leave fullscreen | Accepted on merge |
+| [0108](0108-select-ordered-content-sources-within-one-load.md) | Select ordered content sources within one load | Accepted on merge |
 
 New ADRs start from [0000-template.md](0000-template.md).

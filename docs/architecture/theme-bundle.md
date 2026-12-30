@@ -239,6 +239,23 @@ each layout's classes, slots, rest slot and regions in the contract order `top`,
 and keeps the previous one when it fails. `umbra::ui` places controls in the selected layout; see
 [Theme layouts](ui.md#theme-layouts).
 
+### Narrow players
+
+The desktop and web chrome measure the player itself in logical or CSS pixels. The thresholds are cumulative.
+
+| Player width | Content controls |
+| --- | --- |
+| Under 620 px | Picture-in-picture moves into settings. The live seek bar gets its own row. |
+| Under 480 px | Captions leave the bar, the elapsed clock drops the total, and an open settings menu fills the player. |
+| Under 340 px | The clock and volume controls leave the bar. Mute moves into settings. |
+| Under 240 px | The player keeps centre play, fullscreen and a passive 3 px progress line. |
+
+At the threshold itself the wider layout still applies. Settings use the current theme's menu surface and hold focus
+on resize. A scrollable menu fades over its last 36 px while it has more items below. The shared defaults live in
+`tools/design/generate_theme_ids.py`, which generates the desktop and web width constants. The ad band follows
+[ADR-0042](../adr/0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md). Below 240 px, Lux hides its
+optional Learn more action. Ad status, available skip and the provider’s input region remain available.
+
 ## Animations
 
 `animations` in `theme.json` follows ADR-0069's "Animation". The validator reads each slot with the bounds of the
@@ -423,6 +440,19 @@ resolved: the platform draws them, and `theme.icon.route` rejects a theme that s
 The strict check for official themes is `ValidateTheme` with `ValidationOptions::official` set: a replaceable icon the
 theme omits is then a `theme.icon.required` error instead of a `theme.icon.omitted` warning. The `--strict` mode of the
 future `lux-theme check` command sets that option.
+
+## Playback error presentation
+
+Web and desktop use a centred blocking panel as the default error presentation. The playback projection
+supplies the catalogue code and retry flag. The UI catalogue supplies a heading and advice for codes
+1001, 1002, 1006, 1010, 3001, 4001 and 5001, with generic wording for other codes. The panel uses its
+own contrast-safe shade and text colours. The token generator writes the default panel metrics and
+colours for both renderers. Theme icons remain available through the existing icon inventory.
+
+The only clipboard data in this panel is the displayed `LUX-xxxx` code. Retry appears for retryable
+errors, and fullscreen adds an exit. Theme-defined error, notice and reconnecting presentations
+will use the slots from [issue #2875](https://github.com/LuisAhumadaMartens/Lux/issues/2875).
+Diagnostic details and timed notices follow in [issue #2322](https://github.com/LuisAhumadaMartens/Lux/issues/2322).
 
 ## Official themes
 

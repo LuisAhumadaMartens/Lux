@@ -1623,6 +1623,76 @@ TEST_F(PlayerUiAdapterTest, ConfigFollowsTheSpinnerDelaySetting) {
   EXPECT_EQ(Config().spinner_delay_ms, 750);
 }
 
+TEST_F(PlayerUiAdapterTest, ControlSpacingNeedsAGap) {
+  Attach();
+  EXPECT_FALSE(Config().control_spacing);
+  EXPECT_FALSE(Config().control_shadows);
+  EXPECT_EQ(Config().centre_play, ui::CentrePlay::kNone);
+  EXPECT_EQ(Config().control_glass, ui::ControlGlass::kFull);
+  EXPECT_EQ(Config().time_separator, ui::TimeSeparator::kSlash);
+
+  SetUser("ui.controls.spacing.side_px", "36");
+  EXPECT_FALSE(Config().control_spacing);
+
+  SetUser("ui.controls.spacing.gap_px", "22");
+  SetUser("ui.controls.spacing.bottom_px", "24");
+  EXPECT_EQ(Config().control_spacing, (ui::ControlSpacing{.gap_px = 22,
+                                                          .button_gap_px = 22,
+                                                          .row_gap_px = 12,
+                                                          .side_px = 36,
+                                                          .bottom_px = 24}));
+
+  SetUser("ui.controls.spacing.button_gap_px", "26");
+  SetUser("ui.controls.shadows", "true");
+  SetUser("ui.time.separator", "bar");
+  SetUser("ui.controls.centre_play", "glass");
+  SetUser("ui.controls.glass", "awake");
+  EXPECT_EQ(Config().control_spacing->button_gap_px, 26);
+  EXPECT_TRUE(Config().control_shadows);
+  EXPECT_EQ(Config().time_separator, ui::TimeSeparator::kBar);
+  EXPECT_EQ(Config().centre_play, ui::CentrePlay::kGlass);
+  EXPECT_EQ(Config().control_glass, ui::ControlGlass::kAwake);
+}
+
+TEST_F(PlayerUiAdapterTest, ProgressAndShadeStylingOptInIndependently) {
+  Attach();
+  EXPECT_FALSE(Config().progress_style);
+  EXPECT_FALSE(Config().bottom_shade);
+
+  SetUser("ui.progress.rest_height_px", "4");
+  SetUser("ui.progress.rest_opacity", "0");
+  SetUser("ui.progress.near_opacity", "0.18");
+  SetUser("ui.progress.show_buffered", "false");
+  const auto progress = Config().progress_style;
+  ASSERT_TRUE(progress);
+  EXPECT_EQ(progress->rest_height_px, 4);
+  EXPECT_EQ(progress->awake_height_px, 4);
+  EXPECT_DOUBLE_EQ(progress->rest_opacity, 0);
+  EXPECT_DOUBLE_EQ(progress->near_opacity, 0.18);
+  EXPECT_FALSE(progress->show_buffered);
+  EXPECT_FALSE(Config().bottom_shade);
+
+  SetUser("ui.progress.awake_height_px", "8");
+  SetUser("ui.surface.bottom_shade.height", "0.42");
+  SetUser("ui.surface.bottom_shade.rest_strength", "0.85");
+  SetUser("ui.surface.bottom_shade.near_strength", "1");
+  const auto styled = Config();
+  ASSERT_TRUE(styled.progress_style);
+  ASSERT_TRUE(styled.bottom_shade);
+  EXPECT_EQ(styled.progress_style->awake_height_px, 8);
+  EXPECT_DOUBLE_EQ(styled.bottom_shade->height, 0.42);
+  EXPECT_DOUBLE_EQ(styled.bottom_shade->smallest_height, 0.42);
+  EXPECT_DOUBLE_EQ(styled.bottom_shade->rest_strength, 0.85);
+  EXPECT_DOUBLE_EQ(styled.bottom_shade->near_strength, 1);
+
+  SetUser("ui.progress.rest_height_px", "0");
+  SetUser("ui.surface.bottom_shade.smallest_height", "0.60");
+  const auto shade_only = Config();
+  EXPECT_FALSE(shade_only.progress_style);
+  ASSERT_TRUE(shade_only.bottom_shade);
+  EXPECT_DOUBLE_EQ(shade_only.bottom_shade->smallest_height, 0.60);
+}
+
 TEST_F(PlayerUiAdapterTest, ConfigFollowsTheHiddenControlsSetting) {
   Attach();
   SetUser("ui.controls.hidden", "mute,volume");

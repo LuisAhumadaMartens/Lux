@@ -10,6 +10,7 @@
 #include <string_view>
 #include <vector>
 
+#include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/geometry.h"
@@ -29,6 +30,24 @@ struct Interaction {
   std::optional<umbra::ui::ControlId> hover;
   std::optional<umbra::ui::ControlId> pressed;
   std::optional<std::size_t> menu_row;
+  std::optional<Point> pointer;
+};
+
+struct ThemedChromeMotion {
+  ChromeTransition track_height;
+  ChromeTransition rail_opacity;
+  ChromeTransition knob_scale;
+  ChromeTransition shade_strength;
+  ChromeTransition centre_play;
+  ChromeTransition glass_presence;
+  ChromeTransition glass_fullness;
+
+  [[nodiscard]] bool Active() const {
+    return track_height.Active() || rail_opacity.Active() ||
+           knob_scale.Active() || shade_strength.Active() ||
+           centre_play.Active() || glass_presence.Active() ||
+           glass_fullness.Active();
+  }
 };
 
 struct CaptionLayoutOptions {
@@ -49,6 +68,7 @@ struct FrameInput {
   float chrome_alpha = 0;
   bool touch_input = false;
   bool glass_surfaces = false;
+  bool high_contrast = false;
   Size viewport;
   Rect video_rect;
   float pixel_density = 1;
@@ -64,7 +84,10 @@ struct FrameInput {
   CaptionMotions* caption_motions = nullptr;
   std::span<const std::string> caption_tracks;
   bool reduced_motion = false;
+  std::optional<float> volume_alpha;
+  float volume_slide = 0;
   const ThemeAnimator* animator = nullptr;
+  ThemedChromeMotion* chrome_motion = nullptr;
 };
 
 [[nodiscard]] DrawList Compose(const FrameInput& input);

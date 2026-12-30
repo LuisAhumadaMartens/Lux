@@ -97,13 +97,20 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
   bool Build(const penumbra::desktop::OverlayTargetInfo& target,
              bool allow_failure);
   void AppendBox(const RoundedRectCommand& box, float density);
+  void AppendShade(const ShadeCommand& shade, float density);
+  void AppendSoftShadow(const SoftShadowCommand& shadow, float density);
   void AppendIcon(const IconCommand& icon, float density);
+  void AppendRounded(const Quad& quad, float radius,
+                     const penumbra::desktop::OverlayVertex& prototype);
+  void AppendIconShadow(const IconShadow& shadow, const Quad& icon,
+                        float density);
   void PushMotion(const PushMotionCommand& command, float density);
   [[nodiscard]] Rect Moved(const Rect& rect, float density) const;
   bool AppendGlyph(const GlyphCommand& glyph, float density,
                    bool allow_failure);
   void AppendQuad(const Quad& quad,
-                  const penumbra::desktop::OverlayVertex& prototype);
+                  const penumbra::desktop::OverlayVertex& prototype,
+                  std::optional<float> bottom_alpha = std::nullopt);
   void CloseBatch(const penumbra::desktop::PixelRect& scissor);
   void SelectImage(std::uint64_t key,
                    const penumbra::desktop::PixelRect& scissor);
@@ -111,9 +118,10 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
       const std::shared_ptr<const umbra::player::BitmapCue>& image);
   void AppendImage(const ImageCommand& image, float density);
   [[nodiscard]] penumbra::desktop::OverlayVertexRange AppendGlassBackdrop(
-      const Rect& rect, float density, const penumbra::desktop::PixelRect& box);
+      const Rect& rect, float radius, float density,
+      const penumbra::desktop::PixelRect& box);
   [[nodiscard]] penumbra::desktop::OverlayVertexRange AppendGlassSolid(
-      const Rect& rect, const Rgba& colour, float density);
+      const Rect& rect, float radius, const Rgba& colour, float density);
   void AppendGlass(const GlassCommand& glass,
                    const penumbra::desktop::OverlayTargetInfo& target,
                    const penumbra::desktop::PixelRect& scissor);

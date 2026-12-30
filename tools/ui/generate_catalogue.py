@@ -443,6 +443,15 @@ def source_keys(root):
         text = path.read_text(encoding="utf-8")
         references.update(key for key in pattern.findall(text)
                          if not key.startswith("icon."))
+    error_renderers = (
+        "web/lux_player_element.mjs",
+        "antumbra/android/compose/src/main/kotlin/cat/lux/compose/LuxPlayerChrome.kt",
+    )
+    error_pattern = re.compile(r'(?:this\.#text|strings\.text)\("(error\.[a-z0-9_.]+)"')
+    for relative in error_renderers:
+        path = root / relative
+        if path.is_file():
+            references.update(error_pattern.findall(path.read_text(encoding="utf-8")))
     return references
 
 

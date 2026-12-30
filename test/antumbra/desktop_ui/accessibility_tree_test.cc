@@ -150,6 +150,9 @@ TEST(AccessibilityTreeTest, ControlsCarryRolesNamesValuesAndBounds) {
 
   const AccessibleNode* volume = tree.Find(IdOf(ControlId::kVolume));
   ASSERT_NE(volume, nullptr);
+  EXPECT_EQ(volume->role, AccessibleRole::kSlider);
+  EXPECT_EQ(volume->name, "Volume");
+  EXPECT_EQ(volume->value_now, std::optional<double>(0.5));
   EXPECT_EQ(volume->value_text, "50%");
 
   const AccessibleNode* settings = tree.Find(IdOf(ControlId::kSettings));
@@ -157,6 +160,14 @@ TEST(AccessibilityTreeTest, ControlsCarryRolesNamesValuesAndBounds) {
   EXPECT_EQ(settings->role, AccessibleRole::kMenuButton);
   EXPECT_EQ(settings->expanded, std::optional<bool>(false));
   EXPECT_EQ(tree.focus, std::optional<std::uint32_t>(play->id));
+}
+
+TEST(AccessibilityTreeTest, TvChromeOmitsTheVolumeSlider) {
+  Fixture fixture;
+  fixture.view_model.modes.layout = umbra::ui::Layout::kTv;
+  const AccessibilityTree tree = fixture.Build();
+  EXPECT_EQ(tree.Find(IdOf(ControlId::kVolume)), nullptr);
+  EXPECT_NE(tree.Find(IdOf(ControlId::kMute)), nullptr);
 }
 
 TEST(AccessibilityTreeTest, IdsStayStableAcrossBuilds) {
@@ -302,9 +313,13 @@ TEST(AccessibilityTreeTest, ErrorPanelIsAnAlertAndSpinnerMarksTheRootBusy) {
   fixture.view_model.modes.error = umbra::ui::ErrorPanel{};
   ErrorLayout error;
   error.panel = Rect{100, 80, 280, 120};
-  error.title.push_back(Text("Playback failed"));
-  error.message.push_back(Text("The stream"));
-  error.message.push_back(Text("could not load."));
+  error.heading = "Playback failed";
+  error.advice = "The stream could not load.";
+  error.code = "LUX-8003";
+  error.buttons.push_back(ErrorButton{.action = ErrorAction::kCopy,
+                                      .hit = Rect{200, 120, 80, 40},
+                                      .text = Text("LUX-8003")});
+  error.focus = ErrorAction::kCopy;
   fixture.layout.error = error;
   const AccessibilityTree tree = fixture.Build();
 
@@ -314,6 +329,13 @@ TEST(AccessibilityTreeTest, ErrorPanelIsAnAlertAndSpinnerMarksTheRootBusy) {
   EXPECT_EQ(alert->role, AccessibleRole::kAlert);
   EXPECT_EQ(alert->name, "Playback failed");
   EXPECT_EQ(alert->description, "The stream could not load.");
+  const std::uint32_t copy_id = kAccessibleErrorActionBase +
+                                static_cast<std::uint32_t>(ErrorAction::kCopy);
+  const AccessibleNode* copy = tree.Find(copy_id);
+  ASSERT_NE(copy, nullptr);
+  EXPECT_TRUE(copy->focused);
+  EXPECT_TRUE(copy->Supports(AccessibleAction::kPress));
+  EXPECT_EQ(copy->name, "LUX-8003, copy");
 }
 
 TEST(AccessibilityTreeTest, AnnouncementsResolveOnceInOrder) {

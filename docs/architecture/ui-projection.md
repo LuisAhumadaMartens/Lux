@@ -164,7 +164,7 @@ loading until its `canplay` or `playing` event arrives.
 
 | Effect | Route |
 | --- | --- |
-| `PlayerPlay`, `PlayerPause`, `PlayerSeek`, `PlayerSetVolume`, `PlayerSetMuted` | Called on the `UiPlayer` |
+| `PlayerPlay`, `PlayerPause`, `PlayerSeek`, `PlayerScrubHold`, `PlayerSetVolume`, `PlayerSetMuted` | Called on the `UiPlayer` |
 | `PlayerSeekToLive` | Called as `UiPlayer::SeekToLive()`, which the adapter forwards to `Player::SeekToLive()`; the result is ignored because the next `liveedgechange` carries the outcome |
 | `PlayerToggleCaptions` | The driver hides the showing caption track, or shows the one shown last, or the first; then the menu is rebuilt |
 | `StartTimer{kind, generation, delay}` | Posted as a delayed task that dispatches `TimerFired{kind, generation}` |
@@ -181,11 +181,33 @@ them. Descriptions, chapters and metadata tracks are not listed and are never to
 A quality choice the player accepts becomes the manual choice, which the menu shows as selected. Choosing
 automatic, a new load or an emptied source clears it. A choice the player refuses changes nothing.
 
-A `PlayerSeek` is precise or fast as the machine decided. A step, a click on the seek bar and the end of a scrub
-that did not move follow `UiConfig::default_seek_mode`, which `UiConfigFromSettings` reads from
-`playback.seek.default_mode`; the end of a drag is always precise. `UiDriver::SetDefaultSeekMode` changes the mode of
-a running machine. The desktop window and the C ABI follow the setting through the watch described under
-[Live configuration](#live-configuration).
+A `PlayerSeek` is precise or fast as the machine decided. A step and a click on the seek bar follow
+`UiConfig::default_seek_mode`, which `UiConfigFromSettings` reads from `playback.seek.default_mode`.
+`UiDriver::SetDefaultSeekMode` changes the mode of a running machine. The desktop window and the C ABI follow the
+setting through the watch described under [Live configuration](#live-configuration).
+
+### Dragging the seek bar
+
+`UiConfig::drag_seek_mode`, read from `playback.seek.drag_mode` on `ScrubBegin`, decides the seeks of a drag. The
+first change in fraction confirms the drag and seeks to that position. A release without movement sends a single seek
+using the default seek mode. A drag has at most one seek outstanding, and the newest position wins. When that seek
+lands, the machine waits `kDragFrameHoldUs` (34 ms) so the picture reaches the screen, then sends the newest position
+if it has changed.
+
+| Mode | Seeks during the drag | Release | Playback during the drag |
+|------|-----------------------|---------|--------------------------|
+| `accurate` (default) | Precise | Precise | Held |
+| `fast` | Fast | Precise | Runs |
+
+The hold is the `PlayerScrubHold` effect, which `UiPlayer::HoldForScrub` applies. The player stops its media clock
+without pausing: `paused` does not change, no `pause` or `play` event fires, and the end of the media is not reported
+until the hold ends. The effect follows the release seek, so the clock never runs between them. A release, a cancel,
+an ad break, picture-in-picture, a new load, a cleared source and a playback failure all end the drag and the hold, and
+so does destroying the adapter.
+
+`PlayerSignal::kSeeked` does not say which seek finished, and events are delivered after the player has moved on. The
+driver drops the signal while the player reports `seeking`, so an earlier seek neither sends the next drag position
+nor clears the seeking state of the release seek. That keeps the bar, the time and the picture from moving back.
 
 ## Live configuration
 
@@ -204,7 +226,7 @@ configuration equal to the current one changes nothing. Otherwise the machine:
 an internal hook beside the player's own change handler (`internal::PlayerAccess::AddSettingsListener`), because
 `Settings` keeps a single handler. The hook runs on the player's control sequence, after the player has applied the
 setting, so the driver sees the same sequence as its timers. For every key that `IsUiConfigSetting` accepts, which
-means `ui.*`, `ads.ui.*` and `playback.seek.default_mode`, the watch calls `UiConfigFromSettings` with the layout and
+means `ui.*`, `ads.ui.*`, `playback.seek.default_mode` and `playback.seek.drag_mode`, the watch calls `UiConfigFromSettings` with the layout and
 direction given at creation and hands the result to its callback. The returned subscription cancels the watch; a
 callback queued before the cancellation does not run.
 
@@ -268,7 +290,7 @@ All functions return a `lux_status`. In a build without the UI module every one 
 
 | Function | Purpose |
 | --- | --- |
-| `lux_ui_create(player, config, &ui)` | Attach. `config` gives the layout (`LUX_UI_LAYOUT_*`), the direction and whether the renderer draws [theme layouts](#layout). The other machine settings are read from the player's `ui.*` and `ads.ui.*` settings and from `playback.seek.default_mode` at this moment, and follow later changes to those settings. |
+| `lux_ui_create(player, config, &ui)` | Attach. `config` gives the layout (`LUX_UI_LAYOUT_*`), the direction and whether the renderer draws [theme layouts](#layout). The other machine settings are read from the player's `ui.*` and `ads.ui.*` settings, `playback.seek.default_mode` and `playback.seek.drag_mode` at this moment, and follow later changes to those settings. |
 | `lux_ui_destroy(ui)` | Detach. The player keeps playing. |
 | `lux_ui_dispatch(ui, &intent)` | Reduce one intent. |
 | `lux_ui_dispatch_key(ui, key, size, &handled)` | Map a key name to an intent and reduce it. `handled` is 1 when the map knows the key. |
@@ -524,6 +546,11 @@ Section 11. `active` (false unless a theme is attached and `lux_ui_config::draws
 has none) and `ad_band` (control names). Each row is a list of items `{item, grow}`. A `slot` item adds `slot` and
 `controls`, and a `progress` item adds `controls`. [UI](ui.md#theme-layouts) says how controls are placed.
 
+When a theme sets a positive `ui.controls.spacing.gap_px`, the section also carries `spacing` with `gap_px`,
+`button_gap_px`, `row_gap_px`, `side_px` and `bottom_px` in logical pixels. `shadows` is `true` when the theme puts
+shadows behind its controls. `glass` is `inset` or `awake` when the glass of the bottom controls is a panel, and
+`centre_play` is `bare`, `disc` or `glass` when the theme has a play button in the middle. Each is absent otherwise.
+
 A theme layout reorders the `controls` section and the focus graph, so it applies only to a renderer that places its
 controls from this section. Such a renderer sets `draws_theme_layout`. A renderer that places controls by their `slot`
 leaves it at 0: the colours, tokens, icons, animations and surfaces of the theme still reach it, and the controls,
@@ -542,6 +569,12 @@ Section 12. It is published with or without a theme: `visible`, `awake`, `rest` 
 (`always`, `hover` or `proximity`), `proximity_px`, `knob` (`always`, `awake` or `never`), `segments` (`none` or
 `chapters`), `preview` (`none`, `time` or `thumbnail`), `idle` (`hidden` or `progress`), `time_mode` and `time_toggle`.
 [UI](ui.md#progress-track-time-display-and-idle-state) defines each one.
+
+When a theme sets a positive progress track height, the section also carries `rest_height_px`,
+`awake_height_px`, `rest_opacity`, `near_opacity` and `show_buffered`. A positive shade height adds
+`bottom_shade` with `height`, `smallest_height`, `rest_strength` and `near_strength`. Heights and strengths
+inside `bottom_shade` are fractions. Older themes omit these fields. `time_separator` is present as `bar` or `dot` when
+the theme does not use a slash.
 
 ### `animation`
 

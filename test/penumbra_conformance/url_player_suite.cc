@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <limits>
@@ -534,9 +535,102 @@ TEST_P(UrlPlayerConformance, OptionalCallsMatchTheDeclaredFeatures) {
     EXPECT_EQ(status.code(), declared ? absl::StatusCode::kOk
                                       : absl::StatusCode::kUnimplemented);
   };
+  UrlPlayerConfig interstitials = config;
+  interstitials.present_interstitials = true;
+  expect(interstitials, features.interstitials);
   expect(external, features.external_playback);
   expect(ceiling, features.video_ceiling);
   expect(pitch, features.pitch_control);
+}
+
+TEST_P(UrlPlayerConformance, ReportsRequestedInterstitialsInContentTime) {
+  LUX_PORT_REQUIRE(Capability::kUrlPlayerFixture);
+  absl::StatusOr<UrlPlayerCapabilities> caps =
+      absl::UnknownError("not queried");
+  Run([&] { caps = Harness().UnderTest().GetUrlPlayerCapabilities(); });
+  ASSERT_TRUE(caps.ok()) << caps.status();
+  if (!caps->features.interstitials) {
+    GTEST_SKIP() << "port does not present interstitials";
+  }
+  const auto fixture = Harness().LoadUrlPlayerFixture();
+  ASSERT_TRUE(fixture.ok()) << fixture.status();
+  ASSERT_FALSE(fixture->interstitial_url.empty());
+  UrlPlayerConfig config;
+  config.url = fixture->interstitial_url;
+  config.playback_rate = 0.0;
+  ASSERT_TRUE(CreateUrl(config).ok());
+  ASSERT_TRUE(ElapseUrl(kLoadLimit, Reached(PlayerState::kReady, 1)));
+  const auto withheld = UrlDescription();
+  ASSERT_TRUE(withheld.has_value());
+  EXPECT_TRUE(withheld->interstitials.empty());
+  EXPECT_FALSE(withheld->active_interstitial_id.has_value());
+  EXPECT_TRUE(withheld->interstitial_time.is_unknown());
+  DestroyUrlPlayer();
+
+  config.present_interstitials = true;
+  config.initial_ticket = 2;
+  ASSERT_TRUE(CreateUrl(config).ok());
+  ASSERT_TRUE(ElapseUrl(kLoadLimit, Reached(PlayerState::kReady, 2)));
+  const auto schedule = UrlDescription();
+  ASSERT_TRUE(schedule.has_value());
+  ASSERT_EQ(schedule->interstitials.size(), 1U);
+  const UrlInterstitial& event = schedule->interstitials.front();
+  EXPECT_FALSE(event.id.empty());
+  EXPECT_TRUE(event.start.is_finite());
+  EXPECT_FALSE(schedule->active_interstitial_id.has_value());
+  std::size_t seen = Receiver().Events().size();
+  Run([&] { ASSERT_TRUE(CurrentUrlPlayer().SetPlaybackRate(1.0).ok()); });
+  ASSERT_TRUE(
+      ElapseUrl(kLoadLimit, [&](const std::vector<PlayerEvent>& events) {
+        for (; seen < events.size(); ++seen) {
+          const auto* changed = std::get_if<MediaChanged>(&events[seen].detail);
+          if (changed && changed->description) {
+            const auto& playing = *changed->description;
+            if (playing.active_interstitial_id == event.id &&
+                playing.interstitial_time.is_finite() &&
+                playing.interstitial_time > MediaTime::Zero()) {
+              return true;
+            }
+          }
+        }
+        return false;
+      }));
+  const auto snapshot = UrlSnapshot();
+  ASSERT_TRUE(snapshot.has_value());
+  EXPECT_GE(snapshot->media_time, event.start - fixture->position_tolerance);
+  EXPECT_LE(snapshot->media_time, event.start + fixture->position_tolerance);
+  ASSERT_TRUE(ElapseUrl(kLoadLimit, Reached(PlayerState::kEndOfStream, 2)));
+  const auto events = Receiver().Events();
+  const auto eos = FirstState(events, PlayerState::kEndOfStream, 2);
+  ASSERT_TRUE(eos.has_value());
+  bool listed = false;
+  bool active = false;
+  bool resumed = false;
+  for (size_t i = 0; i < *eos; ++i) {
+    const auto* changed = std::get_if<MediaChanged>(&events[i].detail);
+    if (changed == nullptr || events[i].ticket != config.initial_ticket) {
+      continue;
+    }
+    ASSERT_TRUE(changed->description);
+    const auto& report = *changed->description;
+    if (report.active_interstitial_id) {
+      ASSERT_TRUE(listed) << "the port activated the break before listing it";
+      EXPECT_EQ(report.active_interstitial_id, event.id);
+      active = true;
+    } else {
+      EXPECT_TRUE(report.interstitial_time.is_unknown());
+      resumed = resumed || active;
+      listed = listed || std::ranges::any_of(report.interstitials,
+                                             [&](const auto& marker) {
+                                               return marker.id == event.id;
+                                             });
+    }
+  }
+  EXPECT_TRUE(resumed);
+  const auto ended = UrlDescription();
+  ASSERT_TRUE(ended.has_value());
+  EXPECT_FALSE(ended->active_interstitial_id.has_value());
+  EXPECT_TRUE(ended->interstitial_time.is_unknown());
 }
 
 TEST_P(UrlPlayerConformance, SelectingAnAudioTrackUpdatesTheDescription) {
