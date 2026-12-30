@@ -2145,13 +2145,13 @@ test("every control has an accessible name and the player is a labelled group", 
 test("announcements are spoken once, politely or assertively", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     await update(page, { announcements: { queue: [{ sequence: 1, key: "announce.play", args: {}, politeness: "polite" }] } });
-    assert.equal(await page.locator("lux-player [aria-live=polite]").textContent(), "Playing");
-    await fixture(page, ({ element }) => { element.shadowRoot.querySelector("[aria-live=polite]").textContent = "spoken"; });
+    assert.equal(await page.locator("lux-player .sr-only[aria-live=polite]").textContent(), "Playing");
+    await fixture(page, ({ element }) => { element.shadowRoot.querySelector(".sr-only[aria-live=polite]").textContent = "spoken"; });
     await update(page, { announcements: { queue: [{ sequence: 1, key: "announce.play", args: {}, politeness: "polite" }] } });
-    assert.equal(await page.locator("lux-player [aria-live=polite]").textContent(), "spoken");
+    assert.equal(await page.locator("lux-player .sr-only[aria-live=polite]").textContent(), "spoken");
     await update(page, { announcements: { queue: [{ sequence: 2, key: "announce.error", args: { code: 4001 }, politeness: "assertive" }] } });
     assert.equal(await page.locator("lux-player [aria-live=assertive]").textContent(), "Playback error 4001");
-    assert.equal(await page.locator("lux-player [aria-live=polite]").textContent(), "spoken");
+    assert.equal(await page.locator("lux-player .sr-only[aria-live=polite]").textContent(), "spoken");
   });
 });
 
@@ -2794,7 +2794,7 @@ test("loading and buffering are spoken the same with reduced motion", async () =
           tree: await page.locator("lux-player").ariaSnapshot(),
           indicated: await indicator.isVisible(),
           busy: await indicator.getAttribute("aria-busy"),
-          polite: await text(page, "[aria-live=polite]"),
+          polite: await text(page, ".sr-only[aria-live=polite]"),
           assertive: await text(page, "[aria-live=assertive]"),
         });
       }
