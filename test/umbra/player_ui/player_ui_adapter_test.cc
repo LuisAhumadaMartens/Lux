@@ -1583,6 +1583,21 @@ TEST_F(UiConfigWatchTest, TwoWatchesBothHearAChange) {
   Do([&second] { second.Cancel(); });
 }
 
+TEST_F(PlayerUiAdapterTest, TouchAndTelevisionHaveTheirOwnHideDelay) {
+  const auto delay = [&](ui::Layout layout) {
+    return UiConfigFromSettings(*player_, layout, false).auto_hide_ms;
+  };
+  EXPECT_EQ(delay(ui::Layout::kMobile), 3000);
+  SetUser("ui.controls.auto_hide_ms", "1500");
+  EXPECT_EQ(delay(ui::Layout::kMobile), 1500);
+  EXPECT_EQ(delay(ui::Layout::kTv), 1500);
+  SetUser("ui.controls.auto_hide_touch_ms", "2000");
+  SetUser("ui.controls.auto_hide_tv_ms", "4000");
+  EXPECT_EQ(delay(ui::Layout::kDesktop), 1500);
+  EXPECT_EQ(delay(ui::Layout::kMobile), 2000);
+  EXPECT_EQ(delay(ui::Layout::kTv), 4000);
+}
+
 TEST_F(PlayerUiAdapterTest, ConfigFollowsTheAutoHideSetting) {
   Attach();
   SetUser("ui.controls.auto_hide_ms", "1234");
@@ -1647,11 +1662,15 @@ TEST_F(PlayerUiAdapterTest, ControlSpacingNeedsAGap) {
   SetUser("ui.time.separator", "bar");
   SetUser("ui.controls.centre_play", "glass");
   SetUser("ui.controls.glass", "awake");
+  SetUser("ui.progress.ad_marks", "dot");
+  SetUser("ui.spinner.size_px", "56");
   EXPECT_EQ(Config().control_spacing->button_gap_px, 26);
   EXPECT_TRUE(Config().control_shadows);
   EXPECT_EQ(Config().time_separator, ui::TimeSeparator::kBar);
   EXPECT_EQ(Config().centre_play, ui::CentrePlay::kGlass);
   EXPECT_EQ(Config().control_glass, ui::ControlGlass::kAwake);
+  EXPECT_EQ(Config().ad_marks, ui::AdMarks::kDot);
+  EXPECT_EQ(Config().spinner_size_px, 56);
 }
 
 TEST_F(PlayerUiAdapterTest, ProgressAndShadeStylingOptInIndependently) {

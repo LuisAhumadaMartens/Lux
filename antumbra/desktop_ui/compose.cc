@@ -2495,11 +2495,26 @@ class Painter {
 
   void PaintTrackSegment(const Rect& track, bool rtl, float start, float width,
                          const Rgba& colour) {
-    if (width > 0 && colour.alpha > 0) {
-      list_.FillRoundedRect(Rect{track.FromStart(start, width, rtl), track.y,
-                                 width, track.height},
-                            track.height / 2, colour);
+    if (width <= 0 || colour.alpha <= 0) {
+      return;
     }
+    const Rect segment{track.FromStart(start, width, rtl), track.y, width,
+                       track.height};
+    std::vector<Point> cuts;
+    std::ranges::copy_if(track_cuts_, std::back_inserter(cuts),
+                         [&](const Point& cut) {
+                           return cut.x + cut_radius_ > segment.x &&
+                                  cut.x - cut_radius_ < segment.Right();
+                         });
+    if (cuts.empty()) {
+      list_.FillRoundedRect(segment, track.height / 2, colour);
+      return;
+    }
+    list_.DrawCutBar(CutBarCommand{.rect = segment,
+                                   .radius = track.height / 2,
+                                   .fill = colour,
+                                   .cuts = std::move(cuts),
+                                   .cut_radius = cut_radius_});
   }
 
   void PaintBuffered(const umbra::ui::SeekBarSection& seek_bar,
@@ -2580,6 +2595,7 @@ class Painter {
     const float played = track.width * static_cast<float>(fraction);
     auto rail = kProgressRailColour;
     rail.alpha = track_look_.rail_opacity * alpha;
+    const float dot = CutTrackForAds(control, track, window);
     Moved(TrackPose(), track, [&] {
       Occupy(track, alpha);
       PaintTrackSegment(track, control.rtl, 0, track.width, rail);
@@ -2598,7 +2614,7 @@ class Painter {
             track.width * static_cast<float>(*track_look_.preview), highlight);
       }
       if (ShowsShadows() && control.growth != TrackGrowth::kFromEdge &&
-          played > 0) {
+          played > 0 && track_cuts_.empty()) {
         PaintBoxShadow(Rect{track.FromStart(0, played, control.rtl), track.y,
                             played, track.height},
                        kControlShadowOffset, kPlayedShadowSigma,
@@ -2606,7 +2622,9 @@ class Painter {
       }
       PaintTrackSegment(track, control.rtl, 0, played,
                         Scaled(style_.played, alpha));
-      if (track_look_.near || theme.rest_opacity > 0) {
+      if (progress.ad_marks == umbra::ui::AdMarks::kDot) {
+        PaintAdDots(dot, edge, alpha * AdDotPresence(theme));
+      } else if (track_look_.near || theme.rest_opacity > 0) {
         PaintAdMarkers(seek_bar, window, track, control.rtl, alpha);
       }
     });
@@ -2628,6 +2646,73 @@ class Painter {
     if (Focused(control.id) &&
         view_model_->modes.layout != umbra::ui::Layout::kTv) {
       PaintRing(track.Inflated(style_.small), style_.radius_pill);
+    }
+  }
+
+  [[nodiscard]] float CutTrackForAds(const ControlLayout& control,
+                                     const Rect& track, const Window& window) {
+    track_cuts_.clear();
+    const auto& progress = view_model_->progress;
+    if (progress.ad_marks != umbra::ui::AdMarks::kDot || !progress.style) {
+      return 0;
+    }
+    const bool tv = view_model_->modes.layout == umbra::ui::Layout::kTv;
+    const float scale = tv ? kTvTrackScale : 1.0F;
+    const auto rest = static_cast<float>(progress.style->rest_height_px);
+    const auto awake = static_cast<float>(progress.style->awake_height_px);
+    const float height = track_look_.height / scale;
+    const float at_rest = std::max(kAdDotRest, rest);
+    const float when_awake = std::max(kAdDotAwake, awake + kAdDotGrowth);
+    float wake = track_look_.awake ? 1.0F : 0.0F;
+    if (awake > rest) {
+      wake = std::clamp((height - rest) / (awake - rest), 0.0F, 1.0F);
+    }
+    const float dot = scale * (std::lerp(at_rest, when_awake, wake) +
+                               std::max(height - std::max(awake, rest), 0.0F));
+    const bool edge = control.region == "edge";
+    cut_radius_ = (dot * (edge ? kEdgeAdDotHeight : 0.5F)) + kAdDotGap;
+    const auto& seek_bar = view_model_->seek_bar;
+    const Micros position =
+        seek_bar.scrub.has_value() ? seek_bar.scrub->position_us : Position();
+    for (const umbra::ui::AdTimelineMarker& marker : seek_bar.ad_markers) {
+      if (marker.style == umbra::ui::AdMarkerStyle::kHighlight &&
+          !marker.played && marker.start_us > position &&
+          marker.start_us <= window.end) {
+        const auto at = static_cast<float>(FractionOf(window, marker.start_us));
+        track_cuts_.push_back(
+            Point{track.FromStart(track.width * at, 0, control.rtl),
+                  control.growth == TrackGrowth::kFromEdge || !edge
+                      ? track.Centre().y
+                      : track.Bottom()});
+      }
+    }
+    std::ranges::sort(track_cuts_, {}, &Point::x);
+    return dot;
+  }
+
+  [[nodiscard]] float AdDotPresence(const umbra::ui::ProgressStyle& theme) {
+    const bool shown = track_look_.near || theme.rest_opacity > 0 ||
+                       view_model_->modes.layout == umbra::ui::Layout::kTv;
+    return Animate(&ThemedChromeMotion::ad_dots, shown ? 1.0F : 0.0F,
+                   kAdDotDurationUs);
+  }
+
+  void PaintAdDots(float dot, bool edge, float alpha) {
+    if (alpha <= 0) {
+      return;
+    }
+    const Rgba colour = Scaled(kAdDotColour, alpha);
+    for (const Point& cut : track_cuts_) {
+      if (edge) {
+        const float width = dot * kEdgeAdDotWidth;
+        const float height = dot * kEdgeAdDotHeight;
+        FillSeekCap(Rect{cut.x - (width / 2), cut.y - height, width, height},
+                    colour);
+      } else {
+        list_.FillRoundedRect(
+            Rect{cut.x - (dot / 2), cut.y - (dot / 2), dot, dot}, dot / 2,
+            colour);
+      }
     }
   }
 
@@ -3120,10 +3205,12 @@ class Painter {
     if (input_.animator != nullptr) {
       if (const std::optional<IconMotion> motion =
               input_.animator->Spinner(input_.now_us)) {
-        const float side = style_.target;
+        const float side = spinner.side;
         PaintIcon(Rect{spinner.centre.x - (side / 2),
                        spinner.centre.y - (side / 2), side, side},
-                  IconId::kSpinner, style_.accent, 1, motion);
+                  IconId::kSpinner,
+                  spinner.themed ? style_.text_primary : style_.accent, 1,
+                  motion);
         return;
       }
     }
@@ -3180,6 +3267,8 @@ class Painter {
   const Layout* layout_;
   DrawList list_;
   TrackLook track_look_;
+  std::vector<Point> track_cuts_;
+  float cut_radius_ = 0;
   std::optional<IconShadow> icon_shadow_;
   bool bottom_shade_eligible_ = false;
   std::vector<umbra::text::CaptionRect> occupied_;

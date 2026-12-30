@@ -41,12 +41,13 @@ struct ThemedChromeMotion {
   ChromeTransition centre_play;
   ChromeTransition glass_presence;
   ChromeTransition glass_fullness;
+  ChromeTransition ad_dots;
 
   [[nodiscard]] bool Active() const {
     return track_height.Active() || rail_opacity.Active() ||
            knob_scale.Active() || shade_strength.Active() ||
            centre_play.Active() || glass_presence.Active() ||
-           glass_fullness.Active();
+           glass_fullness.Active() || ad_dots.Active();
   }
 };
 

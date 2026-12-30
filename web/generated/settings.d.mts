@@ -184,6 +184,8 @@ export interface LuxSettingValues {
   "tracks.audio.prefer_descriptions": boolean;
   "tracks.audio.preferred_languages": readonly string[];
   "ui.controls.auto_hide_ms": number;
+  "ui.controls.auto_hide_touch_ms": number;
+  "ui.controls.auto_hide_tv_ms": number;
   "ui.controls.centre_play": "none" | "bare" | "disc" | "glass";
   "ui.controls.glass": "full" | "inset" | "awake";
   "ui.controls.hidden": readonly string[];
@@ -210,6 +212,7 @@ export interface LuxSettingValues {
   "ui.pip.auto_enter": boolean;
   "ui.pip.enabled": boolean;
   "ui.pip.mirror_captions": boolean;
+  "ui.progress.ad_marks": "block" | "dot";
   "ui.progress.awake_height_px": number;
   "ui.progress.knob": "always" | "awake" | "never";
   "ui.progress.near_opacity": number;
@@ -229,6 +232,7 @@ export interface LuxSettingValues {
   "ui.size.mode": "fixed" | "dynamic";
   "ui.spatial_navigation": "auto" | "on" | "off";
   "ui.spinner.delay_ms": number;
+  "ui.spinner.size_px": number;
   "ui.surface.bottom_shade.height": number;
   "ui.surface.bottom_shade.near_strength": number;
   "ui.surface.bottom_shade.rest_strength": number;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { controlSpacing } from "./control_spacing.mjs";
+import { controlSpacing, spinnerSize } from "./control_spacing.mjs";
 
 const COMET = { gap_px: 22, button_gap_px: 26, row_gap_px: 12, side_px: 36, bottom_px: 24 };
 const DAWN = { gap_px: 16, button_gap_px: 20, row_gap_px: 12, side_px: 20, bottom_px: 14 };
@@ -74,4 +74,13 @@ test("a glass panel stands off the edges and holds the controls", () => {
     { side: 8, bottom: 8, block: 9, inline: 12, radius: 14 });
   assert.equal(controlSpacing(COMET, { ...WIDE, width: 360, height: 640, glass: "inset" }).glass.side, 12);
   assert.equal(controlSpacing(COMET, { ...WIDE, width: 1920, height: 1080, tv: true, target: 72, glass: "inset" }).glass.side, 30);
+});
+
+test("the spinner is smaller on a small player and larger on a television", () => {
+  assert.equal(spinnerSize(56, WIDE), 56);
+  assert.equal(spinnerSize(56, { ...WIDE, width: 479, height: 270 }), 40);
+  assert.equal(spinnerSize(32, { ...WIDE, width: 479, height: 270 }), 32);
+  assert.equal(spinnerSize(56, { ...WIDE, width: 239, height: 135 }), 28);
+  assert.equal(spinnerSize(56, { ...WIDE, width: 360, height: 640 }), 56);
+  assert.equal(spinnerSize(56, { ...WIDE, width: 960, tv: true }), 84);
 });

@@ -4253,6 +4253,48 @@ export const settingsPanelDescriptors = [
     "themeable": "optional"
   },
   {
+    "key": "ui.controls.auto_hide_touch_ms",
+    "group": "ui",
+    "kind": "duration",
+    "control": "number",
+    "default": 0,
+    "minimum": 0,
+    "maximum": 9007199254740991,
+    "rangeMessage": "ui.controls.auto_hide_touch_ms must be between 0 and 9223372036854775807 ms.",
+    "unit": "ms",
+    "format": "",
+    "values": [],
+    "description": "Inactivity before the controls hide in the mobile layout. Zero uses `ui.controls.auto_hide_ms`, as does a value from a theme when the integrator or the viewer sets that key.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional"
+  },
+  {
+    "key": "ui.controls.auto_hide_tv_ms",
+    "group": "ui",
+    "kind": "duration",
+    "control": "number",
+    "default": 0,
+    "minimum": 0,
+    "maximum": 9007199254740991,
+    "rangeMessage": "ui.controls.auto_hide_tv_ms must be between 0 and 9223372036854775807 ms.",
+    "unit": "ms",
+    "format": "",
+    "values": [],
+    "description": "Inactivity before the controls hide in the television layout. Zero uses `ui.controls.auto_hide_ms`, as does a value from a theme when the integrator or the viewer sets that key.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional"
+  },
+  {
     "key": "ui.controls.centre_play",
     "group": "ui",
     "kind": "enum",
@@ -4899,6 +4941,36 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "ui.progress.ad_marks",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "block",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "block",
+        "description": "Each break is a block on the track, as wide as the break."
+      },
+      {
+        "value": "dot",
+        "description": "Each break to come is a dot in a gap in the track. The dot and its gap go away once the break has passed."
+      }
+    ],
+    "description": "How the progress track marks its ad breaks. `dot` needs `ui.progress.rest_height_px`.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional"
+  },
+  {
     "key": "ui.progress.awake_height_px",
     "group": "ui",
     "kind": "integer",
@@ -5376,6 +5448,27 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": ""
+  },
+  {
+    "key": "ui.spinner.size_px",
+    "group": "ui",
+    "kind": "integer",
+    "control": "slider",
+    "default": 0,
+    "minimum": 0,
+    "maximum": 256,
+    "rangeMessage": "ui.spinner.size_px must be between 0 and 256 px.",
+    "unit": "px",
+    "format": "",
+    "values": [],
+    "description": "Width of the buffering spinner in logical pixels. Zero uses the size of the renderer. Small players draw a smaller one.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional"
   },
   {
     "key": "ui.surface.bottom_shade.height",

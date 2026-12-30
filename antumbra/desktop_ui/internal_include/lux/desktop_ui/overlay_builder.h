@@ -98,6 +98,7 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
              bool allow_failure);
   void AppendBox(const RoundedRectCommand& box, float density);
   void AppendShade(const ShadeCommand& shade, float density);
+  void AppendCutBar(const CutBarCommand& bar, float density);
   void AppendSoftShadow(const SoftShadowCommand& shadow, float density);
   void AppendIcon(const IconCommand& icon, float density);
   void AppendRounded(const Quad& quad, float radius,

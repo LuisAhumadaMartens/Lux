@@ -204,6 +204,10 @@ TEST_F(CompiledThemeTest, PreservesControlAppearanceSettings) {
       {"ui.controls.spacing.bottom_px", "24"},
       {"ui.controls.shadows", "true"},
       {"ui.controls.glass", "\"awake\""},
+      {"ui.controls.auto_hide_touch_ms", "3000"},
+      {"ui.controls.auto_hide_tv_ms", "4000"},
+      {"ui.progress.ad_marks", "\"dot\""},
+      {"ui.spinner.size_px", "56"},
       {"ui.controls.centre_play", "\"disc\""},
       {"ui.time.separator", "\"dot\""},
   };

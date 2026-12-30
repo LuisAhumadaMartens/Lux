@@ -639,6 +639,10 @@ public object LuxSettings {
   @JvmField
   public val UI_CONTROLS_AUTO_HIDE_MS: LuxSettingKey<Long> = longSetting("ui.controls.auto_hide_ms")
   @JvmField
+  public val UI_CONTROLS_AUTO_HIDE_TOUCH_MS: LuxSettingKey<Long> = longSetting("ui.controls.auto_hide_touch_ms")
+  @JvmField
+  public val UI_CONTROLS_AUTO_HIDE_TV_MS: LuxSettingKey<Long> = longSetting("ui.controls.auto_hide_tv_ms")
+  @JvmField
   public val UI_CONTROLS_HIDDEN: LuxSettingKey<List<String>> = stringListSetting("ui.controls.hidden")
   @JvmField
   public val UI_CONTROLS_IDLE: LuxSettingKey<UiControlsIdle> = enumSetting("ui.controls.idle", UiControlsIdle.entries)
@@ -907,6 +911,8 @@ public object LuxSettings {
       TRACKS_AUDIO_PREFER_DESCRIPTIONS,
       TRACKS_AUDIO_PREFERRED_LANGUAGES,
       UI_CONTROLS_AUTO_HIDE_MS,
+      UI_CONTROLS_AUTO_HIDE_TOUCH_MS,
+      UI_CONTROLS_AUTO_HIDE_TV_MS,
       UI_CONTROLS_HIDDEN,
       UI_CONTROLS_IDLE,
       UI_CONTROLS_ORDER,
