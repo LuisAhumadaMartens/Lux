@@ -143,7 +143,7 @@ class TestAudioSink final : public AudioSink {
   absl::StatusOr<TimeDelta> GetOutputLatency() const override {
     return latency_ != nullptr ? *latency_ : TimeDelta::FromMilliseconds(25);
   }
-  std::optional<uint64_t> GetUnderrunCount() const override {
+  [[nodiscard]] std::optional<uint64_t> GetUnderrunCount() const override {
     return underruns_ != nullptr ? *underruns_ : std::nullopt;
   }
   absl::Status Stop() override {

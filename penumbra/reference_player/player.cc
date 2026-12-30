@@ -831,6 +831,7 @@ class PlayerCore final : public Player,
   [[nodiscard]] const Track* AudioMaster() const;
   absl::Status InitialiseTrack(StreamConfig& stream);
   [[nodiscard]] bool HoldsProtectedTrack() const;
+  [[nodiscard]] std::optional<uint64_t> AudioUnderruns() const;
   void HoldProtectedSamples();
   [[nodiscard]] DisplaySettings SinkDisplay(bool joining_protected) const;
   void ApplyDisplaySettings();
@@ -2518,6 +2519,20 @@ absl::Status PlayerCore::SetDisplaySettings(const DisplaySettings& display) {
   return absl::OkStatus();
 }
 
+std::optional<uint64_t> PlayerCore::AudioUnderruns() const {
+  std::optional<uint64_t> total;
+  for (const auto& track : tracks_) {
+    if (track.audio_sink == nullptr) {
+      continue;
+    }
+    if (const auto underruns = track.audio_sink->GetUnderrunCount();
+        underruns.has_value()) {
+      total = total.value_or(0) + *underruns;
+    }
+  }
+  return total;
+}
+
 bool PlayerCore::HoldsProtectedTrack() const {
   return holds_protected_samples_ ||
          std::ranges::any_of(tracks_, [](const Track& track) {
@@ -2596,6 +2611,7 @@ absl::StatusOr<PlaybackSnapshot> PlayerCore::GetSnapshot() const {
     return status;
   }
   PlaybackSnapshot result = snapshot_;
+  result.audio_underruns = AudioUnderruns();
   RefreshAudioClock();
   result.media_time = clock_->Now(monotonic_micros_());
   bool found_audio_sink = false;
@@ -2623,13 +2639,6 @@ absl::StatusOr<PlaybackSnapshot> PlayerCore::GetSnapshot() const {
         found_display = true;
         result.output.display_width = box.width;
         result.output.display_height = box.height;
-      }
-    }
-    if (track.audio_sink != nullptr) {
-      if (const auto underruns = track.audio_sink->GetUnderrunCount();
-          underruns.has_value()) {
-        result.audio_underruns =
-            result.audio_underruns.value_or(0) + *underruns;
       }
     }
     if (track.audio_sink != nullptr && !found_audio_sink) {
