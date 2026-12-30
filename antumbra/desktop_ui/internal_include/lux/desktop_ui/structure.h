@@ -101,6 +101,7 @@ inline constexpr std::int64_t kShadeHideDurationUs = 110'000;
 inline constexpr std::int64_t kTvShadeDurationUs = 360'000;
 inline constexpr std::int64_t kTvShadeHideDurationUs = 240'000;
 inline constexpr Rgba kProgressRailColour{1, 1, 1, 1};
+inline constexpr Rgba kControlInkColour{1, 1, 1, 1};
 inline constexpr Rgba kControlShadowColour{0, 0, 0, 1};
 
 inline constexpr float kControlBox = 24.0F;
