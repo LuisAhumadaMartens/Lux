@@ -37,6 +37,169 @@ function setMessage(node, text, tone) {
   node.hidden = text === "";
 }
 
+const themeIdKey = "ui.theme.id";
+const themeOptionsKey = "ui.theme.options";
+const seekStepKey = "ui.controls.seek_step_ms";
+const swipeKey = "ui.fullscreen.swipe_gesture";
+const orientationKey = "ui.fullscreen.lock_orientation";
+
+function themeOptionsFor(theme, entries) {
+  const allowed = new Map((theme?.options ?? []).map(({ key, values }) => [key, values]));
+  const selected = new Set();
+  return entries.filter((entry) => {
+    const separator = entry.indexOf("=");
+    const key = entry.slice(0, separator);
+    const value = entry.slice(separator + 1);
+    if (separator <= 0 || !value || value.includes("=")) {
+      return false;
+    }
+    if (!allowed.has(key)) {
+      return true;
+    }
+    if (selected.has(key) || !allowed.get(key).includes(value)) {
+      return false;
+    }
+    selected.add(key);
+    return true;
+  });
+}
+
+function mountThemePicker(root, model, themes) {
+  const document = root.ownerDocument;
+  const part = (id) => document.getElementById(id);
+  const select = part("theme-select");
+  const optionsRoot = part("theme-options");
+  const settingsRoot = part("theme-settings");
+  const defaultId = themes[0]?.id;
+  const currentId = () => model.get(themeIdKey) || defaultId;
+  const currentTheme = () => themes.find(({ id }) => id === currentId());
+  const previous = part("theme-previous");
+  const next = part("theme-next");
+  const settings = new Map();
+  let renderedTheme;
+  let optionInputs = [];
+
+  function tidyOptions(theme) {
+    const entries = model.get(themeOptionsKey);
+    const kept = themeOptionsFor(theme, entries);
+    if (kept.length !== entries.length) {
+      return model.set(themeOptionsKey, kept);
+    }
+  }
+
+  async function chooseTheme(id) {
+    if (id === currentId()) {
+      return;
+    }
+    await tidyOptions(themes.find((theme) => theme.id === id));
+    await model.set(themeIdKey, id === defaultId ? "" : id);
+  }
+
+  async function cycle(step) {
+    const index = themes.findIndex(({ id }) => id === currentId());
+    const start = index < 0 ? (step > 0 ? -1 : 0) : index;
+    const theme = themes[(start + step + themes.length) % themes.length];
+    await chooseTheme(theme.id);
+    part("theme-announcement").textContent = theme.name;
+  }
+
+  function addSetting(key, text, input, read, write) {
+    input.id = key;
+    input.addEventListener("change", () => model.set(key, read(input)));
+    settings.set(key, () => write(input, model.get(key)));
+    settingsRoot.append(make(document, "div", { class: "theme-field" }, [
+      make(document, "label", { for: input.id, text }), input,
+    ]));
+  }
+
+  const seekStep = model.descriptor(seekStepKey);
+  if (seekStep) {
+    const input = make(document, "input", {
+      type: "number", required: true, min: seekStep.minimum / 1000, max: seekStep.maximum / 1000, step: "0.001",
+    });
+    addSetting(seekStepKey, "Skip seconds", input,
+      (field) => field.validity.valid ? Math.round(field.valueAsNumber * 1000) : model.get(seekStepKey),
+      (field, value) => { field.value = String(value / 1000); });
+  }
+  if (model.descriptor(swipeKey)) {
+    addSetting(swipeKey, "Slide to fullscreen", make(document, "input", { type: "checkbox" }),
+      (input) => input.checked, (input, value) => { input.checked = value; });
+  }
+  const orientation = model.descriptor(orientationKey);
+  if (orientation) {
+    const labels = { content: "Follow video", landscape: "Always sideways", none: "Follow device" };
+    const input = make(document, "select", {}, orientation.values.map(({ value }) =>
+      make(document, "option", { value, text: labels[value] ?? value })));
+    addSetting(orientationKey, "Phone fullscreen orientation", input,
+      (field) => field.value, (field, value) => { field.value = value; });
+  }
+
+  function show() {
+    select.value = currentId() ?? "";
+    const theme = currentTheme();
+    if (renderedTheme !== theme) {
+      renderedTheme = theme;
+      optionInputs = (theme?.options ?? []).map((option) => {
+        const input = make(document, "select", { id: "theme-option-" + option.key }, option.values.map((value) =>
+          make(document, "option", { value, text: value })));
+        const name = option.key.replaceAll("_", " ");
+        const label = make(document, "label", {
+          for: input.id, text: name[0].toUpperCase() + name.slice(1), title: option.description,
+        });
+        input.addEventListener("change", () => {
+          const kept = model.get(themeOptionsKey).filter((entry) => !entry.startsWith(option.key + "="));
+          if (input.value !== option.default) {
+            kept.push(option.key + "=" + input.value);
+          }
+          model.set(themeOptionsKey, kept);
+        });
+        const field = make(document, "div", { class: "theme-field" }, [label, input]);
+        return { input, field, option };
+      });
+      optionsRoot.replaceChildren(...optionInputs.map(({ field }) => field));
+      optionsRoot.hidden = optionInputs.length === 0;
+    }
+    const entries = new Map(themeOptionsFor(theme, model.get(themeOptionsKey)).map((entry) => entry.split("=")));
+    for (const { input, option } of optionInputs) {
+      input.value = entries.get(option.key) ?? option.default;
+    }
+    for (const sync of settings.values()) {
+      sync();
+    }
+  }
+
+  select.append(...themes.map(({ id, name }) => make(document, "option", { value: id, text: name })));
+  select.disabled = themes.length === 0;
+  previous.disabled = next.disabled = themes.length < 2;
+  select.addEventListener("change", () => chooseTheme(select.value));
+  previous.addEventListener("click", () => cycle(-1));
+  next.addEventListener("click", () => cycle(1));
+  part("theme-reset").addEventListener("click", async () => {
+    for (const key of [themeOptionsKey, themeIdKey, ...settings.keys()]) {
+      if (!model.isDefault(key) || model.error(key)) {
+        await model.reset(key);
+      }
+    }
+  });
+  root.addEventListener("keydown", (event) => {
+    if ((event.key !== "ArrowLeft" && event.key !== "ArrowRight") ||
+        event.altKey || event.ctrlKey || event.metaKey) {
+      return;
+    }
+    const controls = [...root.querySelectorAll("button, select, input")]
+      .filter((control) => !control.disabled && !control.closest("[hidden]"));
+    const index = controls.indexOf(event.target);
+    const adjacent = controls[index + (event.key === "ArrowRight" ? 1 : -1)];
+    if (index >= 0 && adjacent) {
+      adjacent.focus();
+      event.preventDefault();
+    }
+  });
+  tidyOptions(currentTheme());
+  model.subscribe(show);
+  show();
+}
+
 export async function startDemo({
   document,
   location,
@@ -58,10 +221,10 @@ export async function startDemo({
   const copyButton = part("copy-link");
   const settingsRoot = part("settings");
   const player = part("player");
-  const themeSelect = part("theme-select");
 
   const requested = readSelection(location.search);
   const model = new SettingsModel({ storage, hash: location.hash });
+  mountThemePicker(part("theme-picker"), model, themes);
   renderSettingsPanel(model, settingsRoot);
 
   const selection = { preset: null, src: null, sub: null };
@@ -74,33 +237,6 @@ export async function startDemo({
   };
   let engine = null;
   let forcedOutputPath = null;
-
-  const themeChoice = () => JSON.stringify([model.get("ui.theme.id"), model.get("ui.theme.options")]);
-  let chosenTheme = themeChoice();
-
-  function showThemeChoice() {
-    themeSelect.value = model.get("ui.theme.id") || themes[0].id;
-  }
-
-  function themeChanged() {
-    const wanted = themeChoice();
-    if (wanted === chosenTheme) {
-      return false;
-    }
-    chosenTheme = wanted;
-    return true;
-  }
-
-  themeSelect.append(...themes.map((theme) => make(document, "option", { value: theme.id, text: theme.name })));
-  showThemeChoice();
-  themeSelect.addEventListener("change", () => {
-    const id = themeSelect.value;
-    if (id === themes[0].id) {
-      model.reset("ui.theme.id");
-    } else {
-      model.set("ui.theme.id", id);
-    }
-  });
 
   function updateStats() {
     player.statsExtras = { ...extras };
@@ -240,13 +376,7 @@ export async function startDemo({
     }
   });
 
-  model.subscribe(() => {
-    if (!themeChanged()) {
-      forcedOutputPath = null;
-    }
-    showThemeChoice();
-    updatePermalink();
-  });
+  model.subscribe(updatePermalink);
 
   player.addEventListener("error", (event) => {
     const code = event.detail?.error?.code ?? player.player?.error?.code;
@@ -279,7 +409,14 @@ export async function startDemo({
     engineStatus.setAttribute("title", engineFailure);
     document.documentElement.setAttribute("data-engine", "unavailable");
   } else {
-    await model.applyTo(engine.player);
+    await model.applyTo({
+      async setSetting(key, value) {
+        await engine.player.setSetting(key, value);
+        if (key === "engine.output_path") {
+          forcedOutputPath = null;
+        }
+      },
+    });
     player.attachPlayer(engine.player);
     engineStatus.textContent = `Playback engine ready (${engine.label}).`;
     engineStatus.setAttribute("data-state", "ready");
