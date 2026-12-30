@@ -3274,7 +3274,13 @@ export class LuxPlayerElement extends HTMLElement {
     if (player === null) return;
     try {
       const source = player.src;
+      const canResume = player.seekable.length > 0 &&
+        (Number.isFinite(player.duration) || player.getSetting("live.dvr.enabled") === true);
+      const position = canResume ? player.currentTime : 0;
       player.load();
+      if (this.#player === player && player.src === source && Number.isFinite(position) && position > 0) {
+        player.currentTime = position;
+      }
       if (this.#player === player && player.src === source) player.play().catch(() => {});
     } catch (error) {
       this.#reportUiError(error);

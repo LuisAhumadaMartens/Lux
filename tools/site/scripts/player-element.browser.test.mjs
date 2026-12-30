@@ -2200,8 +2200,11 @@ test("the spinner and the error panel come from the modes section", async () => 
     assert.equal(await panel.isVisible(), false);
     await fixture(page, ({ player, element }) => {
       globalThis.errorActions = [];
-      player.load = () => globalThis.errorActions.push("load");
-      player.play = async () => { globalThis.errorActions.push("play"); };
+      player.load = () => {
+        globalThis.errorActions.push("load");
+        player.currentTime = 0;
+      };
+      player.play = async () => { globalThis.errorActions.push(["play", player.currentTime]); };
       Object.defineProperty(navigator, "clipboard", {
         value: { writeText: async (text) => { globalThis.errorActions.push(text); } },
       });
@@ -2217,9 +2220,16 @@ test("the spinner and the error panel come from the modes section", async () => 
     const retryBox = await retry.boundingBox();
     await page.mouse.click(retryBox.x + retryBox.width / 2, retryBox.y + retryBox.height - 2);
     await panel.getByRole("button", { name: "LUX-1001, copy" }).click();
-    assert.deepEqual(await page.evaluate(() => globalThis.errorActions), ["load", "play", "LUX-1001"]);
+    assert.deepEqual(await page.evaluate(() => globalThis.errorActions), ["load", ["play", playing.currentTime], "LUX-1001"]);
     assert.equal(await panel.getByRole("button", { name: "LUX-1001, copy" }).textContent(), "Copied");
     await panel.locator("button.error-code").filter({ hasText: /^LUX-1001$/ }).waitFor();
+    await fixture(page, ({ player }) => {
+      player.duration = Infinity;
+      player.currentTime = 20;
+      player.settings["live.dvr.enabled"] = false;
+    });
+    await retry.click();
+    assert.deepEqual(await page.evaluate(() => globalThis.errorActions.slice(-2)), ["load", ["play", 0]]);
     await retry.focus();
     for (const [code, title] of [
       [1010, "The service is busy"], [1006, "This video isn’t available"],

@@ -2255,6 +2255,40 @@ test("a decode failure shows the error panel with the catalogue string", { skip:
   }
 });
 
+test("Retry restarts playback after a manifest request times out", { skip: skipChromium }, async () => {
+  const source = "/hls/master.m3u8";
+  const blocked = Promise.withResolvers();
+  let firstRequest = true;
+  const { context, page, failures } = await openEngine({
+    "network.retry.max_attempts": 0,
+    "network.http.connect_timeout_ms": 1000,
+    "network.http.read_timeout_ms": 1000,
+  }, source, undefined, {
+    preparePage: (prepared) => prepared.route(`**${source}`, async (route) => {
+      if (firstRequest) {
+        firstRequest = false;
+        await blocked.promise;
+        await route.abort().catch(() => {});
+      } else {
+        await route.continue();
+      }
+    }),
+  });
+  try {
+    const panel = page.locator("lux-player [part=error]");
+    await panel.waitFor({ timeout: 10000 });
+    assert.match(await panel.textContent(), /LUX-1001/);
+    const retry = panel.getByRole("button", { name: "Try again" });
+    await retry.click();
+    await panel.waitFor({ state: "hidden" });
+    await page.waitForFunction(() => globalThis.fixture.player.currentTime > 0.3, undefined, { timeout: 10000 });
+    assert.deepEqual(failures, []);
+  } finally {
+    blocked.resolve();
+    await context.close();
+  }
+});
+
 test("a stall shorter than the spinner delay shows no spinner", { skip: skipChromium }, async () => {
   const { context, page, failures } = await openEngine({ "ui.spinner.delay_ms": 60000 }, "/hls/master.m3u8");
   try {
