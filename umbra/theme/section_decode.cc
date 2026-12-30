@@ -253,13 +253,9 @@ absl::StatusOr<SvgIcon> ReadIcon(const base::JsonValue& value) {
   return icon;
 }
 
-absl::StatusOr<IconMap> ReadDrawings(std::string_view body,
+absl::StatusOr<IconMap> ReadDrawings(const base::JsonValue& body,
                                      std::string_view member_name) {
-  const absl::StatusOr<base::JsonValue> parsed = Parse(body);
-  if (!parsed.ok()) {
-    return parsed.status();
-  }
-  const base::JsonValue::Object* root = AsObject(&*parsed);
+  const base::JsonValue::Object* root = AsObject(&body);
   const base::JsonValue::Object* icons =
       root == nullptr ? nullptr : AsObject(Member(*root, member_name));
   if (icons == nullptr) {
@@ -534,11 +530,36 @@ absl::StatusOr<TokenMap> DecodeTokensSection(std::string_view body) {
 }
 
 absl::StatusOr<IconMap> DecodeIconsSection(std::string_view body) {
-  return ReadDrawings(body, "icons");
+  const auto parsed = Parse(body);
+  if (!parsed.ok()) {
+    return parsed.status();
+  }
+  return ReadDrawings(*parsed, "icons");
 }
 
 absl::StatusOr<IconMap> DecodeDecorationsSection(std::string_view body) {
-  return ReadDrawings(body, "decorations");
+  const auto parsed = Parse(body);
+  if (!parsed.ok()) {
+    return parsed.status();
+  }
+  return ReadDrawings(*parsed, "decorations");
+}
+
+absl::StatusOr<Drawings> DecodeDrawingsSection(std::string_view body) {
+  const auto parsed = Parse(body);
+  if (!parsed.ok()) {
+    return parsed.status();
+  }
+  auto icons = ReadDrawings(*parsed, "icons");
+  if (!icons.ok()) {
+    return icons.status();
+  }
+  auto decorations = ReadDrawings(*parsed, "decorations");
+  if (!decorations.ok()) {
+    return decorations.status();
+  }
+  return Drawings{.icons = *std::move(icons),
+                  .decorations = *std::move(decorations)};
 }
 
 absl::StatusOr<AnimationMap> DecodeAnimationsSection(std::string_view body) {
