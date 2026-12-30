@@ -2489,7 +2489,9 @@ class Painter {
                                 ? seek_bar.scrub->fraction
                                 : FractionOf(window, Position());
     Rect track = control.track;
-    track.y = track.Centre().y - (track_look_.height / 2);
+    const bool edge = control.region == "edge";
+    track.y = edge ? track.Bottom() - track_look_.height
+                   : track.Centre().y - (track_look_.height / 2);
     track.height = track_look_.height;
     const float alpha = TrackAlpha();
     const float played = track.width * static_cast<float>(fraction);
@@ -2520,7 +2522,7 @@ class Painter {
     });
     if (track_look_.knob_scale > 0 && view.enabled) {
       const Rgba colour = Scaled(style_.played, alpha);
-      if (control.region == "edge") {
+      if (edge) {
         PaintEdgeSeekKnob(track, control.rtl, played, colour);
       } else {
         PaintSeekKnob(track, control.rtl, played,

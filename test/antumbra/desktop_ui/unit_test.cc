@@ -5784,10 +5784,12 @@ TEST_F(ProgressTrackTest, ThemedTrackAndShadeAdvanceOnSeparateTimelines) {
   themed_seek->region = "edge";
   const DrawList edge_focus = compose_at(454'002);
   EXPECT_TRUE(std::ranges::any_of(
-      edge_focus.Commands(), [](const DrawCommand& command) {
+      edge_focus.Commands(), [&](const DrawCommand& command) {
         const auto* cap = std::get_if<PushClipCommand>(&command);
         return cap != nullptr && cap->rect.width == 26.0F * 1.15F &&
-               cap->rect.height == 14.0F * 1.15F;
+               cap->rect.height == 14.0F * 1.15F &&
+               std::abs(cap->rect.Bottom() - themed_seek->track.Bottom()) <
+                   0.01F;
       }));
   themed_seek->region = {};
   model.focus.target.reset();

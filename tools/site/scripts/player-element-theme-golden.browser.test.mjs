@@ -389,6 +389,23 @@ async function renderFrame({ theme, frame, scheme, progressState }, changedTheme
       assert.ok(Math.abs(current.knob - 1.6) < .001);
       await seekbar.dispatchEvent("pointercancel", touch);
       assert.equal((await visual()).knob, 0);
+      const controlRegion = seekbar.locator("xpath=ancestor::*[@data-region][1]");
+      const region = await controlRegion.getAttribute("data-region");
+      await controlRegion.evaluate((node) => { node.dataset.region = "edge"; });
+      await seekbar.dispatchEvent("pointerdown", touch);
+      const cap = await seekbar.locator(".seek-knob").evaluate((node) => {
+        const style = getComputedStyle(node);
+        return {
+          size: [style.width, style.height],
+          bottomRadius: style.borderBottomLeftRadius,
+          scale: new DOMMatrixReadOnly(style.transform).a,
+        };
+      });
+      assert.deepEqual(cap.size, ["26px", "14px"]);
+      assert.equal(cap.bottomRadius, "0px");
+      assert.ok(Math.abs(cap.scale - 1.4) < .001);
+      await seekbar.dispatchEvent("pointercancel", touch);
+      await controlRegion.evaluate((node, value) => { node.dataset.region = value; }, region);
       await tab.locator("lux-player").evaluate((element) => {
         element.style.width = "232px";
         element.style.height = "180px";
