@@ -28,8 +28,10 @@ animates there.
 | `fullscreenToggle` | transition | reversible | The player enters or leaves full screen | `icon`, `icon.<part>` |
 | `seek` | transition | mirrored | A step seek by key, button or double tap | `icon` (the `seek_back` or `seek_forward` feedback icon), `icon.<part>`, `decoration.<name>` |
 | `scrub` | transition | reversible | Scrubbing starts or ends | `knob`, `track`, `preview` |
-| `menu.open`, `menu.page`, `menu.close` | transition | forwards | A menu opens, changes page or closes | `menu`, `menu.header`, `menu.categories`, `menu.page`, `menu.rows` |
+| `menu.open` | transition | forwards | A menu opens | `menu`, `menu.header`, `menu.categories`, `menu.page`, `menu.rows` |
+| `menu.page` | transition | forwards | A menu changes page | `menu`, `menu.header`, `menu.categories`, `menu.page`, `menu.rows` |
 | `menu.choice` | transition | forwards | The selected choice changes | `menu.selection` |
+| `menu.close` | transition | forwards | A menu closes | `menu`, `menu.header`, `menu.categories`, `menu.page`, `menu.rows` |
 | `error` | transition | forwards | An error message appears | `icon` (the `error` icon), `icon.<part>`, `region.<name>` |
 
 A **transition** plays once, and a **loop** repeats for as long as its state lasts. The direction says how a

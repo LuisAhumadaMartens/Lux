@@ -205,8 +205,10 @@ A `surface` is what a region is drawn on. `band` is the scrim that the classic t
 
 Icons are SVG files on a 24 by 24 grid. You can replace these:
 
-`play`, `pause`, `volume_low`, `volume_off`, `volume_on`, `settings`, `captions`, `pip`, `fullscreen_enter`,
-`fullscreen_exit`, `seek`, `seek_back`, `seek_forward`, `skip_ad`, `spinner`, `error`, `dot`, `open_external`.
+`play`, `pause`, `volume_low`, `volume_off`, `volume_on`, `settings`, `captions`, `captions_on`, `pip`,
+`fullscreen_enter`, `fullscreen_exit`, `seek`, `seek_back`, `seek_forward`, `skip_ad`, `spinner`, `error`,
+`dot`, `open_external`, `stats`, `copy`, `arrow_up`, `arrow_down`, `arrow_left`, `arrow_right`, `check`,
+`chevron`, `back`, `close`.
 
 The AirPlay and Cast buttons are drawn by the platform. An icon you leave out comes from the Lux set, with a warning.
 
