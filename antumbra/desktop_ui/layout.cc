@@ -472,8 +472,8 @@ class Packer {
                      (height * kMinimalPlayCentreRatio) - (target / 2), target,
                      target};
       ControlLayout placed = PlaceControl(*play, hit, *style_, rtl_);
-      placed.icon = Rect{hit.Centre().x - (kMinimalPlayIconSize / 2),
-                         hit.Centre().y - (kMinimalPlayIconSize / 2),
+      const float icon_half = static_cast<float>(kMinimalPlayIconSize) / 2.0F;
+      placed.icon = Rect{hit.Centre().x - icon_half, hit.Centre().y - icon_half,
                          kMinimalPlayIconSize, kMinimalPlayIconSize};
       placed.region = "centre";
       layout_.controls.push_back(std::move(placed));
