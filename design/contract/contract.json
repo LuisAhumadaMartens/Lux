@@ -509,26 +509,31 @@
     {
       "foreground": "player.button.foreground",
       "background": "player.button.background",
+      "backdrop": "color.surface.base",
       "role": "text"
     },
     {
       "foreground": "player.button.foreground.hover",
       "background": "player.button.background.hover",
+      "backdrop": "color.surface.base",
       "role": "text"
     },
     {
       "foreground": "player.button.foreground.focus",
       "background": "player.button.background.focus",
+      "backdrop": "color.surface.base",
       "role": "text"
     },
     {
       "foreground": "player.button.foreground.pressed",
       "background": "player.button.background.pressed",
+      "backdrop": "color.surface.base",
       "role": "text"
     },
     {
       "foreground": "player.button.foreground.disabled",
       "background": "player.button.background.disabled",
+      "backdrop": "color.surface.base",
       "role": "exempt"
     }
   ],

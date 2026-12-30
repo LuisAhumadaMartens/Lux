@@ -455,6 +455,9 @@ The official icons have no named parts and the volume icons differ in shape, so 
 parts of the error icon nor a morph between volume icons, unlike the example manifest it began from. It also bundles no
 font. `official_themes_test.cc` holds the rows and items of every layout.
 
+The other official themes are generated. [Official themes from one base](official-themes.md) explains how to change
+what they share and how to add one. Their folders are never edited by hand.
+
 A token source stays beside the theme that owns it. The DTCG resolver document that the token generator reads is
 the build input `tools/design/classic.resolver.json`, because a theme folder holds only token files.
 

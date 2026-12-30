@@ -391,6 +391,7 @@ const themeRows = {
   "cat.lux.theme.classic": { bottom: 2 },
   "cat.lux.theme.inline": { bottom: 1 },
   "cat.lux.theme.edge": { bottom: 1, edge: 1 },
+  "cat.lux.theme.dawn": { bottom: 2 },
 };
 
 const drawnRows = (page) => page.evaluate(() => Object.fromEntries(

@@ -12,6 +12,10 @@
     {
       "id": "cat.lux.theme.edge",
       "path": "edge"
+    },
+    {
+      "id": "cat.lux.theme.dawn",
+      "path": "dawn"
     }
   ]
 }
