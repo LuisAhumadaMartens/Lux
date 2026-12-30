@@ -65,11 +65,13 @@ int Call(Operation operation, uint32_t a = 0, uint32_t b = 0, uint32_t c = 0,
 
 EM_JS(int, QueryCodec,
       (uint32_t output, uint32_t kind, const char* codec, int first, int second,
-       const uint8_t* description, int size),
+       const uint8_t* description, int size, int display_w, int display_h,
+       int hardware, int allow_cached_refusal),
       {
         const r = Module.LuxFrameOutputs;
         return r ? r.supportsCodecRaw(output, kind, codec, first, second,
-                                      description, size)
+                                      description, size, display_w, display_h,
+                                      hardware, allow_cached_refusal)
                  : 0;
       });
 
@@ -540,7 +542,10 @@ class Output final : public FrameOutput,
         configuration.codec.c_str(),
         video ? configuration.coded_width : configuration.sample_rate,
         video ? configuration.coded_height : configuration.channel_count,
-        configuration.description.data(), description_size)) {
+        configuration.description.data(), description_size,
+        configuration.display_width, configuration.display_height,
+        static_cast<int>(configuration.hardware_acceleration),
+        configuration.allow_cached_refusal ? 1 : 0)) {
       case 0:
         return CodecSupport::kUnsupported;
       case 1:

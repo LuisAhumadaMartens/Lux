@@ -31,6 +31,7 @@ struct CodecConfiguration {
   std::string codec;
   std::vector<uint8_t> description;
   bool description_known = true;
+  bool allow_cached_refusal = true;
   int32_t coded_width = 0;
   int32_t coded_height = 0;
   int32_t display_width = 0;

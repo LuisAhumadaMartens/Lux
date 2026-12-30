@@ -38,6 +38,8 @@ const descriptionKey = (description) => {
 const configurationKey = (type, config) => stableKey([
   type, config.codec, config.codedWidth ?? 0, config.codedHeight ?? 0,
   config.sampleRate ?? 0, config.numberOfChannels ?? 0, descriptionKey(config.description),
+  config.displayAspectWidth ?? 0, config.displayAspectHeight ?? 0,
+  config.hardwareAcceleration ?? "no-preference",
 ]);
 
 export class CodecAnswers {

@@ -99,21 +99,21 @@ timing information.
 In the page, `createMediaOutputs` keeps one `CapabilitySession` for the Wasm module, which is the session of
 ADR-0036. It probes each distinct stream once, however many tracks, loads or players describe it. The frame output
 consults its decoder registry and this session's WebCodecs answers. A query names the stream type, the codec string,
-either the coded size or the sample rate and channel count, and the decoder description. A refusal denies only the
-configuration it describes, so a browser that refuses one size, channel layout or description is still asked about the
-others. A configuration without an answer of its own counts as supported when another configuration of the same codec
-was supported, and as unknown otherwise. A probe that fails, rather than answers, records nothing.
+the decoder description, and the coded size, display aspect and hardware preference for video or the sample rate
+and channel count for audio. A refusal applies to the configuration it describes. A configuration without an answer
+of its own counts as supported when the browser supported another configuration of the same codec. Otherwise the
+answer is unknown. A probe that fails to return an answer records nothing.
 
-The background probe asks without a decoder description, so its refusal is tentative for a stream that has one or may
-have one. It denies only a stream that is known to take none, such as VP9, H.264 in Annex B form or AAC in ADTS
-frames. A query for a rendition that a manifest announces, or for `canPlayType`, comes before the description is
-known, and no refusal denies it. WebKit, for example, refuses FLAC without its STREAMINFO block and supports the same
-stream with it.
+The background probe asks with no decoder description and with the default video display aspect and hardware
+preference. Its refusal applies to a query that supplies those same values. WebKit, for example, refuses FLAC
+without its STREAMINFO block and supports the same stream with it. Video capability queries
+before output selection leave cached refusals advisory because the display aspect or the choice of hardware
+preference may still be unknown.
 
 The first synchronous query can run before the background probe completes. Subsequent queries, including those for
-later loads, can use the cached answer to select the output path and eligible renditions. The decoder still checks the
-actual configuration before using it, and a refusal it receives under a preference for hardware or software decoding
-is not recorded, because the other preference may still succeed.
+later loads, can use cached answers to select the output path and eligible renditions. When the settings prefer
+hardware decoding, canvas selection checks the hardware candidate and considers the software fallback if necessary.
+Each decoder checks its actual configuration with the browser before using it.
 
 Each media element keeps the current load's track descriptions. A period that reuses a track identifier replaces
 the earlier description. `LuxPlayer` clears the record in `load()` and in the `src` setter before calling the engine,

@@ -898,14 +898,54 @@ test("codec support answers unknown until a probe was recorded and unsupported w
   assert.equal(support.lookup(StreamKind.video, other), CodecSupport.supported);
 });
 
-test("a decoder refusal under a hardware preference denies nothing", () => {
+test("a decoder refusal under a hardware preference denies only that preference", () => {
   const { api } = fakeCodec(StreamKind.video);
   const support = new CodecSupportRegistry(api);
   const config = { codec: "avc1.64001f", codedWidth: 1920, codedHeight: 1080 };
-  support.record("video", { ...config, hardwareAcceleration: "prefer-hardware" }, false);
+  const hardware = { ...config, hardwareAcceleration: "prefer-hardware" };
+  support.record("video", hardware, false);
+  assert.equal(support.lookup(StreamKind.video, hardware), CodecSupport.unsupported);
+  assert.equal(support.lookup(StreamKind.video, { ...config, hardwareAcceleration: "prefer-software" }),
+    CodecSupport.unknown);
   assert.equal(support.lookup(StreamKind.video, config), CodecSupport.unknown);
   support.record("video", { ...config, hardwareAcceleration: "no-preference" }, false);
   assert.equal(support.lookup(StreamKind.video, config), CodecSupport.unsupported);
+});
+
+test("the frame bridge keeps unprobed VP8 display aspects and hardware preferences eligible", async () => {
+  const { api, created } = fakeCodec(StreamKind.video);
+  api.VideoDecoder.isConfigSupported = async (config) => ({
+    config,
+    supported: config.hardwareAcceleration === "prefer-hardware" || config.displayAspectWidth === 853,
+  });
+  const module = fakeModule();
+  const outputs = createFrameOutputs(module, api);
+  offerTestCanvas(outputs, api);
+  const output = outputs.claim();
+  const session = new CapabilitySession(api);
+  outputs.attachSession(session);
+  const codec = "vp8";
+  const name = place(module, Buffer.from(codec));
+  const query = (displayWidth, hardware, exact = 1) => outputs.supportsCodecRaw(
+    output, StreamKind.video, name, 720, 480, 0, 0, displayWidth, 480, hardware, exact);
+
+  await session.Probe({ type: "video", codec, width: 720, height: 480, mimeType: "video/webm" });
+  assert.equal(query(720, 0), CodecSupport.unsupported);
+  assert.equal(query(720, 0, 0), CodecSupport.unknown);
+  assert.equal(query(853, 0), CodecSupport.unknown);
+  assert.equal(query(720, 1), CodecSupport.unknown);
+  assert.equal(query(720, 2), CodecSupport.unknown);
+
+  outputs.createCodec(output, StreamKind.video, 72);
+  outputs.configureRaw(72, name, 0, 0, 720, 480, 853, 480, 0, 0, 0);
+  await settle();
+  assert.equal(created[0].configured.displayAspectWidth, 853);
+  assert.equal(query(853, 0), CodecSupport.supported);
+  outputs.configureRaw(72, name, 0, 0, 720, 480, 720, 480, 0, 0, 1);
+  await settle();
+  assert.equal(created[1].configured.hardwareAcceleration, "prefer-hardware");
+  assert.equal(query(720, 1), CodecSupport.supported);
+  assert.equal(query(720, 0), CodecSupport.unsupported);
 });
 
 test("codec support falls back to the capability session cache", () => {

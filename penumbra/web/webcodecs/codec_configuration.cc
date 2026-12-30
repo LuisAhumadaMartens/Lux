@@ -372,6 +372,10 @@ CodecConfiguration DescribeCodecShape(const StreamInfo& info,
         video->coded_width > 0 ? video->coded_width : video->display_width;
     shape.coded_height =
         video->coded_height > 0 ? video->coded_height : video->display_height;
+    shape.display_width =
+        video->display_width > 0 ? video->display_width : video->coded_width;
+    shape.display_height =
+        video->display_height > 0 ? video->display_height : video->coded_height;
   } else if (const auto* audio = std::get_if<AudioInfo>(&info.format)) {
     shape.sample_rate = audio->sample_rate;
     shape.channel_count = audio->channel_count;
@@ -408,11 +412,7 @@ absl::StatusOr<CodecConfiguration> MakeCodecConfiguration(
   CodecConfiguration configuration =
       DescribeCodecShape(info, *std::move(codec));
   configuration.description = *std::move(description);
-  if (const auto* video = std::get_if<VideoInfo>(&info.format)) {
-    configuration.display_width =
-        video->display_width > 0 ? video->display_width : video->coded_width;
-    configuration.display_height =
-        video->display_height > 0 ? video->display_height : video->coded_height;
+  if (configuration.type == StreamType::kVideo) {
     configuration.hardware_acceleration = acceleration;
     return configuration;
   }
