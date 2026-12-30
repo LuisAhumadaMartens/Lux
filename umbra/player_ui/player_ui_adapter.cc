@@ -141,6 +141,12 @@ std::optional<ui::TimeMode> ParseTimeMode(std::string_view name) {
   return std::nullopt;
 }
 
+std::optional<ui::TimeMode> ParseTimeMode(const base::JsonValue* value) {
+  const auto* name =
+      value == nullptr ? nullptr : std::get_if<std::string>(&value->value);
+  return name == nullptr ? std::nullopt : ParseTimeMode(*name);
+}
+
 std::vector<ui::TimeMode> ToTimeToggle(const std::vector<std::string>& names) {
   std::vector<ui::TimeMode> modes;
   for (const std::string& name : names) {
@@ -309,21 +315,21 @@ void ApplyThemeClock(ui::UiConfig& config, std::string_view theme_settings,
   if (!settings.ok()) {
     return;
   }
-  if (const base::JsonValue* mode = settings->Find("ui.time.mode")) {
-    if (const auto* name = std::get_if<std::string>(&mode->value)) {
-      config.time_mode = ParseTimeMode(*name).value_or(config.time_mode);
-    }
+  const auto mode = ParseTimeMode(settings->Find("ui.time.mode"));
+  if (!mode.has_value()) {
+    return;
   }
-  if (const base::JsonValue* cycle = settings->Find("ui.time.toggle")) {
-    if (const auto* modes =
-            std::get_if<base::JsonValue::Array>(&cycle->value)) {
-      for (const base::JsonValue& mode : *modes) {
-        if (const auto* name = std::get_if<std::string>(&mode.value)) {
-          if (const auto parsed = ParseTimeMode(*name)) {
-            config.time_toggle.push_back(*parsed);
-          }
-        }
-      }
+  config.time_mode = *mode;
+  const base::JsonValue* cycle = settings->Find("ui.time.toggle");
+  const auto* modes = cycle == nullptr
+                          ? nullptr
+                          : std::get_if<base::JsonValue::Array>(&cycle->value);
+  if (modes == nullptr) {
+    return;
+  }
+  for (const base::JsonValue& entry : *modes) {
+    if (const auto parsed = ParseTimeMode(&entry)) {
+      config.time_toggle.push_back(*parsed);
     }
   }
 }

@@ -383,7 +383,7 @@ background, and a failure rejects the selection like any other contrast error.
 
 ## Playback clock
 
-A theme declares its initial format and optional activation sequence in `clock`. For example:
+A theme declares its initial format and optional activation sequence in `clock`. A grouped clock can use these modes.
 
 ```json
 {
