@@ -203,10 +203,9 @@ every theme layout:
   `PointerTrackDistance` in logical pixels on every pointer movement, zero anywhere in the seek bar's hit target.
   Chapter segments and thumbnail previews are not drawn yet.
 - With `spacing` in the `layout` section, `BarSpacingFor` turns the values of the theme into the distances for the
-  window: it applies the limits of small windows, portrait, touch and television, and never puts two buttons closer
-  than their targets allow. With touch, buttons above an `edge` row sit at least one target above the lower edge. The
-  icons then sit at the margins and their targets reach beyond them. Where a button's target overlaps the seek bar's,
-  the button takes the pointer. An `edge` row lies on the lower edge, and its track
+  window, with the limits of small windows, portrait, touch and television. The icons then sit at the margins and their
+  targets reach beyond them, up to `target.minimum`. `ButtonTarget` and `SeekTarget` end a target in the middle of the
+  space to its neighbour, or at the lower edge of the window. An `edge` row lies on the lower edge, and its track
   grows upwards. An ad break uses the standard distances.
 - `Layout::captions` holds the height of the captions for the size of the window when the theme sets `captions_px`. The
   painter counts a strip of that height along the lower edge as occupied, so the text of a
@@ -256,7 +255,8 @@ every theme layout:
 - The [narrow-player thresholds](theme-bundle.md#narrow-players) apply before packing the remaining controls and
   building their focus order. The clock reserves the width of its widest text. When a row does not fit, the layout
   first narrows an in-row volume slider from three targets to one. A row that holds the progress item and buttons then
-  gives the progress item its own row above them. Next the clock is dropped, and the controls that still do not fit
+  gives the progress item its own row above them, because that item is never narrower than three targets, or one with
+  the `spacing` of a theme. Next the clock is dropped, and the controls that still do not fit
   wrap onto further rows in their focus order. The space above and below the band shrinks before a row leaves the
   window.
 - The `centre` region stays in the middle only while it clears the `top` rows above it and the band below it. In a

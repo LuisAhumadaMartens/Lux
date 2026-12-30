@@ -1071,7 +1071,7 @@ class Packer {
   [[nodiscard]] float ElementWidth(ControlId id, const ControlView& control,
                                    bool styled) const {
     if (id == ControlId::kSeekBar) {
-      return style_->target * kProgressTargets;
+      return styled ? style_->target : style_->target * kProgressTargets;
     }
     if (styled && control.kind != ControlKind::kSlider &&
         !ShowsLabel(id, input_->viewport.width)) {
@@ -1316,10 +1316,17 @@ class Packer {
     }
   }
 
+  [[nodiscard]] static bool HoldsOnlyProgress(const RowPlan& row) {
+    return row.flex.has_value() && row.start.empty() && row.end.empty();
+  }
+
   void PlaceRows(const RegionPlan& region, float top, bool centred, bool flush,
                  std::string_view name) {
     region_ = name;
-    for (const RowPlan& row : region.rows) {
+    for (std::size_t index = 0; index < region.rows.size(); ++index) {
+      const RowPlan& row = region.rows[index];
+      below_progress_ = index > 0 && HoldsOnlyProgress(region.rows[index - 1]);
+      above_row_ = index + 1 < region.rows.size();
       if (!row.ad_status) {
         PlaceRow(row, top, centred, flush);
       }
@@ -1546,12 +1553,22 @@ class Packer {
                 width, hit.height};
   }
 
-  [[nodiscard]] Rect Target(const Rect& place, bool widen) const {
+  [[nodiscard]] Rect ButtonTarget(const Rect& place) const {
+    const BarSpacing bar = Bar();
+    const float across = place.width > bar.box ? 0 : bar.button_across;
+    const float above = below_progress_ ? bar.row_reach : bar.reach;
+    return Rect{place.x - across, place.y - above, place.width + (2 * across),
+                above + place.height + bar.button_below};
+  }
+
+  [[nodiscard]] Rect SeekTarget(const Rect& place, bool flush) const {
     const float height = std::max(style_->target, place.height);
-    const float width =
-        widen ? std::max(style_->target, place.width) : place.width;
-    return Rect{place.Centre().x - (width / 2), place.Centre().y - (height / 2),
-                width, height};
+    const float centred = place.Centre().y - (height / 2);
+    const float below = above_row_ ? Bar().row_reach : Bar().button_below;
+    return Rect{place.x,
+                flush ? place.Bottom() - height
+                      : std::min(centred, place.Bottom() + below - height),
+                place.width, height};
   }
 
   void PlaceStyledSeek(const Element& element, const Rect& place, bool flush) {
@@ -1559,11 +1576,8 @@ class Packer {
     alone.styled = true;
     alone.flex = element;
     const float height = RowHeight(alone);
-    Rect hit = Target(place, false);
-    if (flush) {
-      hit.y = place.Bottom() - hit.height;
-    }
-    ControlLayout placed = PlaceControl(*element.control, hit, *style_, rtl_);
+    ControlLayout placed =
+        PlaceControl(*element.control, SeekTarget(place, flush), *style_, rtl_);
     placed.track =
         Rect{place.x,
              flush ? place.Bottom() - height : place.Centre().y - (height / 2),
@@ -1574,24 +1588,26 @@ class Packer {
   }
 
   void PlaceElement(const Element& element, const Rect& place, bool styled) {
-    const Rect hit = styled && IsButton(element) ? Target(place, true) : place;
     switch (element.kind) {
       case ElementKind::kControl:
         layout_.controls.push_back(
-            PlaceAny(*element.control, hit, *input_, *style_, metrics_));
+            PlaceAny(*element.control, place, *input_, *style_, metrics_));
         layout_.controls.back().region = region_;
+        if (styled && IsButton(element)) {
+          layout_.controls.back().hit = ButtonTarget(place);
+        }
         break;
       case ElementKind::kSeek:
         layout_.controls.push_back(
-            PlaceControl(*element.control, hit, *style_, rtl_));
+            PlaceControl(*element.control, place, *style_, rtl_));
         layout_.controls.back().region = region_;
         break;
       case ElementKind::kTime: {
         const bool primary = element.side == TimeSide::kPrimary;
         (primary ? layout_.time_box : layout_.secondary_time_box) =
-            primary ? PlaceLiveClock(element, hit, styled) : hit;
+            primary ? PlaceLiveClock(element, place, styled) : place;
         (primary ? layout_.time_baseline : layout_.secondary_time_baseline) =
-            BaselineIn(metrics_, TimeFont(), hit.y, hit.height);
+            BaselineIn(metrics_, TimeFont(), place.y, place.height);
         layout_.time_font_size = TimeFont();
         (primary ? layout_.time_region : layout_.secondary_time_region) =
             region_;
@@ -1670,6 +1686,8 @@ class Packer {
   bool rtl_;
   bool inline_volume_;
   std::string_view region_;
+  bool below_progress_ = false;
+  bool above_row_ = false;
   std::optional<BarSpacing> spacing_;
   bool edge_overlay_ = false;
   TrackGrowth track_growth_ = TrackGrowth::kFromCentre;
@@ -1919,7 +1937,8 @@ BarSpacing BarSpacingFor(const umbra::ui::ControlSpacing& spacing,
     sizes.row_gap = std::max(sizes.row_gap, kTouchRowGap);
   }
   if (conditions.touch) {
-    sizes.button_gap = std::max(sizes.button_gap, kTouchButtonGap);
+    sizes.button_gap = small ? kSmallTouchButtonGap
+                             : std::max(sizes.button_gap, kTouchButtonGap);
     sizes.bottom += conditions.edge ? kTouchEdgeLift : 0;
   }
   const bool panel = conditions.glass != umbra::ui::ControlGlass::kFull;
@@ -1944,13 +1963,10 @@ BarSpacing BarSpacingFor(const umbra::ui::ControlSpacing& spacing,
     sizes.text = *sizes.text * scale;
   }
   sizes.edge_inset = conditions.fullscreen ? 0 : sizes.edge_inset * scale;
-  sizes.button_gap = std::max(sizes.button_gap, conditions.target - sizes.box);
-  const float reach = (conditions.target - sizes.box) / 2;
-  sizes.row_gap = std::max(sizes.row_gap, conditions.touch ? reach : 0);
-  sizes.side = std::max(sizes.side, reach);
-  sizes.bottom =
-      std::max(sizes.bottom,
-               conditions.touch && conditions.edge ? conditions.target : reach);
+  sizes.reach = (conditions.target - sizes.box) / 2;
+  sizes.button_across = std::min(sizes.button_gap / 2, sizes.reach);
+  sizes.button_below = std::min(sizes.bottom, sizes.reach);
+  sizes.row_reach = std::min(sizes.row_gap / 2, sizes.reach);
   sizes.scale = scale;
   return sizes;
 }

@@ -864,6 +864,27 @@ test("keeps VOD progress beside Play while it fits and wraps when the controls c
   }
 });
 
+test("the progress of a theme with its own spacing narrows on a phone before it leaves the row of the buttons", { skip }, async () => {
+  const phone = frames.find(({ name }) => name === "mobile");
+  for (const [width, height] of [[360, 640], [360, 203], [480, 270]]) {
+    const size = { width, height };
+    const framed = { ...inFrame(phone, "cat.lux.theme.firefly"), size, context: { ...phone.context, viewport: size } };
+    await withPlayer(framed, async (tab) => {
+      const measured = await geometry(tab);
+      assert.deepEqual({ clipped: measured.clipped, overlaps: measured.overlaps }, { clipped: [], overlaps: [] });
+      const [track, play] = await tab.evaluate(() => {
+        const shadow = globalThis.fixture.element.shadowRoot;
+        return [".track", '[data-control="play_pause"]'].map((name) => {
+          const box = shadow.querySelector(name).getBoundingClientRect();
+          return { top: box.top, bottom: box.bottom, width: box.width };
+        });
+      });
+      assert.ok(track.top > play.top && track.bottom < play.bottom, `one row at ${width}px`);
+      assert.ok(track.width >= 48, `the track is ${track.width}px wide at ${width}px`);
+    });
+  }
+});
+
 test("follows a live theme switch while idle without rebuilding the controls", { skip }, async () => {
   const choose = (id, options = []) => ({ "ui.theme.id": id, "ui.theme.options": options });
   const sequence = [
