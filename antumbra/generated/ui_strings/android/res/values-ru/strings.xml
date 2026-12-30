@@ -23,7 +23,27 @@
   <string name="control_settings" formatted="false">Настройки</string>
   <string name="control_skip_ad" formatted="false">Пропустить рекламу</string>
   <string name="control_volume" formatted="false">Громкость</string>
+  <string name="error_code_1001_advice" formatted="false">Проверьте подключение и попробуйте ещё раз.</string>
+  <string name="error_code_1001_title" formatted="false">Не удалось подключиться</string>
+  <string name="error_code_1002_advice" formatted="false">Возможно, оно недоступно для вашей учётной записи или в вашем регионе.</string>
+  <string name="error_code_1002_title" formatted="false">Вы не можете посмотреть это видео</string>
+  <string name="error_code_1006_advice" formatted="false">Возможно, его переместили или удалили.</string>
+  <string name="error_code_1006_title" formatted="false">Видео недоступно</string>
+  <string name="error_code_1010_advice" formatted="false">Попробуйте ещё раз через минуту.</string>
+  <string name="error_code_1010_title" formatted="false">Сервис занят</string>
+  <string name="error_code_3001_advice" formatted="false">Не удалось прочитать файл.</string>
+  <string name="error_code_3001_title" formatted="false">Видео повреждено</string>
+  <string name="error_code_4001_advice" formatted="false">Попробуйте другой браузер или устройство.</string>
+  <string name="error_code_4001_title" formatted="false">Устройство не может воспроизвести это видео</string>
+  <string name="error_code_5001_advice" formatted="false">Его нельзя разблокировать на этом устройстве или с этой учётной записью.</string>
+  <string name="error_code_5001_title" formatted="false">Видео защищено</string>
+  <string name="error_copied" formatted="false">Скопировано</string>
+  <string name="error_copy_code" formatted="false">{code}, скопировать</string>
+  <string name="error_generic_advice" formatted="false">Закройте видео и откройте его снова.</string>
+  <string name="error_generic_title" formatted="false">Что-то пошло не так</string>
+  <string name="error_leave_fullscreen" formatted="false">Выйти из полноэкранного режима</string>
   <string name="error_message" formatted="false">{category, select, network {Ошибка сети {code}.} decode {Ошибка декодирования {code}.} other {Воспроизведение остановлено. Ошибка {code}.}}</string>
+  <string name="error_retry" formatted="false">Попробовать ещё раз</string>
   <string name="error_title" formatted="false">Ошибка воспроизведения</string>
   <string name="menu_audio" formatted="false">Звук</string>
   <string name="menu_captions" formatted="false">Субтитры</string>

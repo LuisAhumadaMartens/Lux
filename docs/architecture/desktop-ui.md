@@ -263,10 +263,10 @@ every theme layout:
   its accessible name and shows the focus ring. A one-line English caption covers no control while the controls show.
   Every settings entry can be reached, and the dark-scheme ring stands out at least 3:1 from the bar over a black
   picture. Smaller windows are not covered.
-- The error panel is centred in the area above the band. Its icon and text are aligned to the start edge, which is the
-  right edge in the mirrored pseudo-locale. The title and message wrap at spaces so that every line, and therefore
-  the trailing error code, stays inside the panel at narrow viewports. A single word wider than the panel breaks at a
-  character boundary, and the panel grows taller to hold the wrapped lines.
+- The error panel is centred over the picture. Its heading, advice and copyable error code stay within the
+  viewport and use a compact layout in short windows. The retry button appears when the projection marks
+  the error as retryable. The fullscreen exit
+  remains reachable by pointer, keyboard and the accessibility tree.
 - The spinner is eight dots on a circle at the centre of the window. A theme can set its size.
 
 ## States
@@ -275,7 +275,7 @@ every theme layout:
 |-------|---------------|
 | Playing, paused, ended | The band, with buffered ranges, the played part and a thumb on hover, focus or scrub; play or pause, mute and fullscreen buttons, the volume popup and the clock |
 | Buffering, loading | The spinner after `ui.spinner.delay_ms`, plus the controls |
-| Error | The error panel with its icon, title and message from the catalogue, plus the controls |
+| Error | The centred error panel with its icon, localised heading and advice, and the available actions |
 | Controls hidden | Nothing, so the video is untouched |
 
 The chrome fades with `motion.duration.medium` and `motion.easing.standard`, and the spinner turns once every
