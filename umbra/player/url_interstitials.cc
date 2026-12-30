@@ -47,8 +47,8 @@ const penumbra::UrlInterstitial* UrlInterstitials::Find(
 
 void UrlInterstitials::Interrupt() {
   have_report_ = false;
-  schedule_.clear();
   CancelActive();
+  schedule_.clear();
 }
 
 void UrlInterstitials::CancelActive() {

@@ -148,6 +148,22 @@ TEST(UrlInterstitialsTest,
             MediaTime::FromSeconds(30));
 }
 
+TEST(UrlInterstitialsTest, RetainsAnActiveMandatoryBreakAcrossInterruption) {
+  UrlInterstitials breaks;
+  penumbra::UrlMediaDescription report;
+  report.interstitials = {Marker("mandatory", 10, true)};
+  report.active_interstitial_id = "mandatory";
+  breaks.Update(report);
+
+  breaks.Interrupt();
+  report.active_interstitial_id.reset();
+  breaks.Update(report);
+
+  EXPECT_EQ(breaks.CrossedBySeek(MediaTime::FromSeconds(15),
+                                 MediaTime::FromSeconds(30), Policy::kNone),
+            MediaTime::FromSeconds(10));
+}
+
 TEST(UrlInterstitialsTest, AnOvershotMandatoryBreakAppliesToAReplacementSeek) {
   UrlInterstitials breaks;
   penumbra::UrlMediaDescription report;
