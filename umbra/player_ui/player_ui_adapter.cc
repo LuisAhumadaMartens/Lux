@@ -135,6 +135,20 @@ ui::TimeSeparator ToTimeSeparator(settings::UiTimeSeparator value) {
   return ui::TimeSeparator::kSlash;
 }
 
+ui::CentrePlay ToCentrePlay(settings::UiControlsCentrePlay value) {
+  switch (value) {
+    case settings::UiControlsCentrePlay::kNone:
+      return ui::CentrePlay::kNone;
+    case settings::UiControlsCentrePlay::kBare:
+      return ui::CentrePlay::kBare;
+    case settings::UiControlsCentrePlay::kDisc:
+      return ui::CentrePlay::kDisc;
+    case settings::UiControlsCentrePlay::kGlass:
+      return ui::CentrePlay::kGlass;
+  }
+  return ui::CentrePlay::kNone;
+}
+
 std::optional<ui::TimeMode> ParseTimeMode(std::string_view name) {
   constexpr std::array<std::pair<std::string_view, ui::TimeMode>, 5> kModes{
       {{"elapsed_total", ui::TimeMode::kElapsedTotal},
@@ -310,6 +324,8 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
   config.time_separator =
       ToTimeSeparator(snapshot.Get(settings::kUiTimeSeparator));
   config.control_shadows = snapshot.Get(settings::kUiControlsShadows);
+  config.centre_play =
+      ToCentrePlay(snapshot.Get(settings::kUiControlsCentrePlay));
   const auto gap = snapshot.Get(settings::kUiControlsSpacingGapPx);
   if (gap > 0) {
     const auto button_gap =

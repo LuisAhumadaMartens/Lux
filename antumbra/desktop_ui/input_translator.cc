@@ -257,6 +257,12 @@ void InputTranslator::OnSurfaceRelease(
   const bool enabled =
       std::ranges::find(seek_devices, "desktop") != seek_devices.end() ||
       (touch && std::ranges::find(seek_devices, "touch") != seek_devices.end());
+  if (chrome_visible_at_press_ && layout.centre_play.has_value() &&
+      layout.centre_play->pressable &&
+      layout.centre_play->box.Contains(point)) {
+    out.emplace_back(umbra::ui::Intent{umbra::ui::TogglePlay{}});
+    return;
+  }
   const SurfaceClick click{
       .device = button.which,
       .step = point.x < layout.viewport.width / 2.0F ? -1 : 1};

@@ -333,6 +333,7 @@
       "elapsed_remaining"
     ],
     "ui.time.separator": "slash",
+    "ui.controls.centre_play": "glass",
     "ui.progress.preview": "thumbnail",
     "ui.controls.auto_hide_ms": 2500,
     "ui.controls.idle": "hidden",

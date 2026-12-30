@@ -10,6 +10,7 @@ import { SlideMotion, SwipeGesture } from "./swipe_gesture.mjs";
 import { ThemeFonts } from "./theme_fonts.mjs";
 import { ThemeAnimator } from "./theme_animator.mjs";
 import { themeIcon } from "./theme_icons.mjs";
+import { CENTRE_PLAY_STYLE, CentrePlay } from "./centre_play.mjs";
 import { controlSpacing } from "./control_spacing.mjs";
 import { ThemeLayout } from "./theme_layout.mjs";
 import { ThemeStage } from "./theme_stage.mjs";
@@ -208,6 +209,14 @@ const CONTROL_SHADOWS = {
   "--control-icon-shadow": "0 1px 2px rgb(0 0 0 / 40%)",
   "--control-time-shadow": "0 1px 3px rgb(0 0 0 / 45%)",
   "--control-played-shadow": "0 1px 4px rgb(0 0 0 / 25%)",
+};
+const CONTROL_GLASS = {
+  "--control-glass-border-width": "1px",
+  "--control-glass-border": "rgb(255 255 255 / 16%)",
+  "--control-glass-shadow": "0 10px 30px rgb(0 0 0 / 40%)",
+  "--control-glass-near-border": "rgb(255 255 255 / 10%)",
+  "--control-glass-near-filter": "blur(12px)",
+  "--control-glass-near-tint": "0.65625",
 };
 const TIME_SEPARATORS = Object.freeze({ slash: "/", bar: "|", dot: "\u00b7" });
 const VOLUME_POPUP = {
@@ -596,6 +605,7 @@ video[data-lux-mse-rotation="270"] {
   position: relative;
 }
 ${GLASS_STYLE}
+${CENTRE_PLAY_STYLE}
 .decoration {
   position: absolute;
   top: 0;
@@ -1163,6 +1173,38 @@ input.volume {
 .root[data-motion="reduced"] .region[data-region] .row.bar {
   transition: none !important;
 }
+.root[data-control-glass]:not([data-ad]) .region[data-region="bottom"] {
+  margin: 0 var(--control-glass-side) var(--control-glass-bottom);
+  border: var(--control-glass-border-width) solid transparent;
+  border-radius: var(--control-glass-radius);
+  background-clip: padding-box;
+  transition: background-color 220ms, border-color 220ms, box-shadow 220ms;
+}
+.root[data-control-glass]:not([data-ad]) .region[data-region="bottom"] > .glass {
+  inset: calc(var(--control-glass-border-width) * -1);
+  transition: opacity 220ms;
+}
+.root[data-control-glass="inset"]:not([data-ad]) .region[data-region="bottom"],
+.root[data-control-glass="awake"]:not([data-ad]) .region[data-region="bottom"]:has(.seekbar:is([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible))) {
+  border-color: var(--control-glass-border);
+  box-shadow: var(--control-glass-shadow);
+}
+.root[data-control-glass="awake"]:not([data-ad], [data-progress-near]) .region[data-region="bottom"]:not(:has(.seekbar:is([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)))) {
+  background-color: transparent !important;
+}
+.root[data-control-glass="awake"]:not([data-ad], [data-progress-near]) .region[data-region="bottom"]:not(:has(.seekbar:is([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)))) > .glass {
+  opacity: 0;
+}
+.root[data-control-glass="awake"][data-progress-near]:not([data-ad]) .region[data-region="bottom"]:not(:has(.seekbar:is([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)))) {
+  border-color: var(--control-glass-near-border);
+}
+.root[data-control-glass="awake"][data-progress-near]:not([data-ad]) .region[data-region="bottom"]:not(:has(.seekbar:is([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)))) > .glass {
+  -webkit-backdrop-filter: var(--control-glass-near-filter) !important;
+  backdrop-filter: var(--control-glass-near-filter) !important;
+}
+.root[data-control-glass="awake"][data-progress-near]:not([data-ad]) .region[data-region="bottom"]:not(:has(.seekbar:is([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)))) .glass-tint {
+  opacity: var(--control-glass-near-tint);
+}
 .root[data-control-shadows]:not([data-ad]) .controls .icon[data-drawn] {
   filter: drop-shadow(var(--control-icon-shadow));
 }
@@ -1597,6 +1639,7 @@ export class LuxPlayerElement extends HTMLElement {
   #swallowSpaceKeyUp = false;
   #menuWasOpen = false;
   #menuOpener = null;
+  #centrePlay = null;
   #timeText = null;
   #timeCells = null;
   #timeProbe = null;
@@ -2058,6 +2101,7 @@ export class LuxPlayerElement extends HTMLElement {
   set statsVisible(value) {
     this.#statsOn = Boolean(value);
     this.#renderStats();
+    this.#renderCentrePlay();
     this.#renderChrome();
   }
 
@@ -2265,7 +2309,7 @@ export class LuxPlayerElement extends HTMLElement {
     }
     const surfaces = this.#sections.theme_surfaces?.surfaces ?? {};
     const pageTokens = this.hasAttribute("page-tokens");
-    const shadeCovered = layout.regions.some(({ region, surface }) => surface !== null
+    const shadeCovered = layout.glass !== "awake" && layout.regions.some(({ region, surface }) => surface !== null
       && (region === "bottom" || region === "edge") && surfaces[surface]?.kind === "glass");
     this.#root.toggleAttribute("data-shade-covered", shadeCovered);
     const glass = [];
@@ -2301,6 +2345,7 @@ export class LuxPlayerElement extends HTMLElement {
         glass.push({ node, recipe, fallback: colour });
       }
     }
+    if (layout.centre_play === "glass") glass.push(this.#centrePlay.glass);
     this.#glass.show(glass);
   }
 
@@ -2906,7 +2951,12 @@ export class LuxPlayerElement extends HTMLElement {
     const poster = element("img", { part: "poster", class: "poster", alt: "", hidden: "" });
     const shade = element("div", { part: "bottom-shade", class: "bottom-shade", "aria-hidden": "true" });
     const picture = element("div", { class: "picture" }, [video, canvas, poster]);
-    const surface = element("div", { part: "surface", class: "surface" }, [picture, shade]);
+    this.#centrePlay = new CentrePlay({
+      document: this.ownerDocument,
+      setIcon: (node, token) => this.#setIcon(node, token),
+      toggle: (event) => this.#toggleFromCentre(event),
+    });
+    const surface = element("div", { part: "surface", class: "surface" }, [picture, shade, this.#centrePlay.node]);
     const captions = element("div", { part: "captions", class: "captions" }, [element("slot", { name: "captions" })]);
     const overlaySlot = element("slot", { name: "overlay" });
     const overlay = element("div", { part: "overlay", class: "overlay" }, [overlaySlot]);
@@ -3289,6 +3339,7 @@ export class LuxPlayerElement extends HTMLElement {
       this.#ambient.refresh();
     }
     this.#renderStats();
+    this.#renderCentrePlay();
     this.#syncPlayheadLoop();
     this.#glass.refresh();
     if (["animation", "theme_animations", "theme_icons", "layout", "controls", "modes"].some((name) => dirty.has(name))) {
@@ -3383,7 +3434,7 @@ export class LuxPlayerElement extends HTMLElement {
 
   #applyControlSpacing() {
     const root = this.#root;
-    const { spacing, shadows } = this.#sections.layout ?? {};
+    const { spacing, shadows, glass } = this.#sections.layout ?? {};
     const spaced = this.#themeLayout.active && spacing !== undefined;
     root.toggleAttribute("data-control-spacing", spaced);
     const shadowed = this.#themeLayout.active && shadows === true && this.#contexts().contrast !== "high";
@@ -3392,6 +3443,15 @@ export class LuxPlayerElement extends HTMLElement {
       for (const [property, value] of Object.entries(CONTROL_SHADOWS)) {
         root.style.setProperty(property, value);
       }
+    }
+    const inset = spaced && glass !== undefined;
+    if (inset) {
+      root.dataset.controlGlass = glass;
+      for (const [property, value] of Object.entries(CONTROL_GLASS)) {
+        root.style.setProperty(property, value);
+      }
+    } else {
+      root.removeAttribute("data-control-glass");
     }
     if (!spaced) {
       return;
@@ -3403,7 +3463,11 @@ export class LuxPlayerElement extends HTMLElement {
       width, height, touch: layout === "mobile", tv: layout === "tv",
       target: Number.parseFloat(getComputedStyle(root).getPropertyValue("--lux-target-minimum")) || 0,
       edge: this.#themeLayout.region("bottom") !== null && this.#themeLayout.region("edge") !== null,
+      glass,
     });
+    for (const [name, value] of Object.entries(sizes.glass ?? {})) {
+      root.style.setProperty(`--control-glass-${name}`, `${value}px`);
+    }
     for (const [name, value] of [["box", sizes.box], ["gap", sizes.gap], ["button-gap", sizes.buttonGap],
       ["row-gap", sizes.rowGap], ["side", sizes.side], ["bottom", sizes.bottom], ["glass-top", sizes.glassTop],
       ["edge-inset", sizes.edgeInset], ["separator-margin", sizes.separatorMargin]]) {
@@ -3425,6 +3489,7 @@ export class LuxPlayerElement extends HTMLElement {
         focused.focus({ preventScroll: true });
       }
     }
+    this.#renderCentrePlay();
     this.#syncVolumePopup();
   }
 
@@ -4404,6 +4469,32 @@ export class LuxPlayerElement extends HTMLElement {
     return shortEdge < PHONE_SHORT_EDGE_PX ? "phone" : "tablet";
   }
 
+  #toggleFromCentre(event) {
+    if (this.#ui === null || this.#pointer !== null || this.#sections.menu?.open === true
+        || event.timeStamp - this.#swipedAt < SWIPE_CLICK_GUARD_MS) {
+      return false;
+    }
+    this.#surfaceTap = null;
+    this.#send("TOGGLE_PLAY");
+    return true;
+  }
+
+  #renderCentrePlay() {
+    const root = this.#root;
+    const layout = this.#sections.layout;
+    this.#centrePlay.render({
+      kind: this.#themeLayout.active ? layout?.centre_play : undefined,
+      control: this.#sections.controls?.items.find(({ name }) => name === "play_pause"),
+      modes: this.#fault === null ? this.#sections.modes : undefined,
+      covered: !this.controls || this.#statsOn || this.#sections.menu?.open === true,
+      player: {
+        width: root.clientWidth,
+        tv: root.dataset.layout === "tv",
+        edge: layout?.regions.some(({ region }) => region === "edge") === true,
+      },
+    });
+  }
+
   #onSurfaceClick(event) {
     if (this.#pointer !== null) {
       return;
@@ -5116,6 +5207,7 @@ export class LuxPlayerElement extends HTMLElement {
     for (const chrome of [parts.controls, parts.topRegions, parts.centreRegions]) {
       chrome.hidden = !this.controls;
     }
+    this.#renderCentrePlay();
     parts.controls.setAttribute("aria-label", this.#labels.player);
     this.#root.setAttribute("aria-label", this.#labels.player);
     parts.dialog.setAttribute("aria-label", this.#labels.player);

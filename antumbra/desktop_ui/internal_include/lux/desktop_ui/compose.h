@@ -38,10 +38,12 @@ struct ThemedChromeMotion {
   ChromeTransition rail_opacity;
   ChromeTransition knob_scale;
   ChromeTransition shade_strength;
+  ChromeTransition centre_play;
 
   [[nodiscard]] bool Active() const {
     return track_height.Active() || rail_opacity.Active() ||
-           knob_scale.Active() || shade_strength.Active();
+           knob_scale.Active() || shade_strength.Active() ||
+           centre_play.Active();
   }
 };
 

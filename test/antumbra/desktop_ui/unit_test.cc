@@ -944,6 +944,35 @@ TEST(InputTranslatorTest, SurfaceTapTogglesControlsOnlyOnFingerUp) {
   }
 }
 
+TEST(InputTranslatorTest, ATapOnTheCentrePlayButtonTogglesPlayback) {
+  Layout layout;
+  layout.viewport = Size{640.0F, 360.0F};
+  CentrePlayLayout play;
+  play.box = Rect{284.0F, 144.0F, 72.0F, 72.0F};
+  SDL_Event event{};
+  event.button.button = SDL_BUTTON_LEFT;
+  event.button.which = SDL_TOUCH_MOUSEID;
+  event.button.x = 320.0F;
+  event.button.y = 180.0F;
+  event.button.clicks = 1;
+  for (const bool pressable : {false, true}) {
+    for (const bool chrome_visible : {false, true}) {
+      play.pressable = pressable;
+      layout.centre_play = play;
+      InputTranslator translator;
+      event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+      static_cast<void>(translator.Translate(event, layout, chrome_visible));
+      const auto released =
+          Release(translator, event, layout, chrome_visible, {});
+      ASSERT_EQ(released.size(), 1U);
+      EXPECT_EQ(Contains<umbra::ui::TogglePlay>(released),
+                pressable && chrome_visible);
+      EXPECT_EQ(Contains<umbra::ui::ToggleControls>(released),
+                !(pressable && chrome_visible));
+    }
+  }
+}
+
 TEST(InputTranslatorTest, TouchScrubTracksTheFingerThroughRelease) {
   Layout layout;
   layout.viewport = Size{640.0F, 360.0F};
@@ -2203,6 +2232,32 @@ class ComposeTest : public LayoutTest {
   bool glass_surfaces_ = false;
   Layout layout_;
 };
+
+TEST_F(ComposeTest, TheCentrePlayButtonSitsOnARoundGlassOrItsPlainDisc) {
+  theme_layout_ = testing::ExampleLayout("thread", "inline");
+  configure_ = [](umbra::ui::UiConfig& config) {
+    config.centre_play = umbra::ui::CentrePlay::kGlass;
+  };
+  layout_ = Compute(testing::Paused, Size{960, 540});
+  ASSERT_TRUE(layout_.centre_play.has_value());
+  FrameInput input;
+  input.view_model = snapshot_.get();
+  input.layout = &layout_;
+  input.style = &style_;
+  input.shaper = &Shaper();
+  input.catalogue = &catalogue_;
+  input.chrome_alpha = 1;
+  EXPECT_TRUE(GlassOf(Compose(input)).empty());
+  EXPECT_EQ(Fills(Compose(input), kCentrePlayDisc), 1U);
+  input.glass_surfaces = true;
+  const auto glass = GlassOf(Compose(input));
+  ASSERT_EQ(glass.size(), 1U);
+  EXPECT_EQ(glass.front().rect, layout_.centre_play->box);
+  EXPECT_FLOAT_EQ(glass.front().radius, 36);
+  EXPECT_EQ(glass.front().blur_radius, kCentrePlayBlur);
+  input.chrome_alpha = 0;
+  EXPECT_TRUE(GlassOf(Compose(input)).empty());
+}
 
 TEST_F(ComposeTest, DrawsAGlassSurfaceAsGlassWhereGlassIsOn) {
   glass_surfaces_ = true;
@@ -5487,6 +5542,48 @@ TEST_F(LayoutTest, ThemedSpacingPlacesIconsAtTheMarginsWithWholeTargets) {
   const auto left = std::ranges::min(
       buttons, {}, [](const ControlLayout* control) { return control->hit.x; });
   EXPECT_FLOAT_EQ(left->icon.Centre().x, 20 + 12);
+}
+
+TEST_F(LayoutTest, TheCentrePlayButtonFollowsTheWidthAndTheInput) {
+  theme_layout_ = testing::ExampleLayout("thread", "inline");
+  const auto place = [this](umbra::ui::CentrePlay kind, Size viewport) {
+    configure_ = [kind](umbra::ui::UiConfig& config) {
+      config.centre_play = kind;
+    };
+    return Compute(testing::Paused, viewport).centre_play;
+  };
+  using umbra::ui::CentrePlay;
+  EXPECT_FALSE(place(CentrePlay::kNone, {960, 540}));
+  EXPECT_FALSE(place(CentrePlay::kBare, {339, 191}));
+  struct Case {
+    CentrePlay kind;
+    Size viewport;
+    float box;
+    float icon;
+    float centre;
+  };
+  for (const Case& item : {
+           Case{CentrePlay::kBare, {960, 540}, 72, 72, 270},
+           Case{CentrePlay::kDisc, {960, 540}, 72, 36, 270},
+           Case{CentrePlay::kBare, {600, 400}, 56, 54, 200},
+           Case{CentrePlay::kGlass, {600, 400}, 56, 30, 200},
+           Case{CentrePlay::kBare, {400, 300}, 56, 52, 123},
+       }) {
+    SCOPED_TRACE(item.viewport.width);
+    const auto button = place(item.kind, item.viewport);
+    ASSERT_TRUE(button.has_value());
+    EXPECT_TRUE(button->shown);
+    EXPECT_TRUE(button->pressable);
+    EXPECT_EQ(button->icon_id, IconId::kPlay);
+    EXPECT_FLOAT_EQ(button->box.width, item.box);
+    EXPECT_FLOAT_EQ(button->icon.width, item.icon);
+    EXPECT_FLOAT_EQ(button->box.Centre().x, item.viewport.width / 2);
+    EXPECT_NEAR(button->box.Centre().y, item.centre, 0.01F);
+  }
+  const auto playing = Compute(testing::Playing, Size{960, 540}).centre_play;
+  ASSERT_TRUE(playing.has_value());
+  EXPECT_FALSE(playing->shown);
+  EXPECT_FALSE(playing->pressable);
 }
 
 TEST_F(LayoutTest, AButtonTakesAPointItSharesWithTheSeekBar) {

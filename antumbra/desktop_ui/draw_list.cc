@@ -65,7 +65,8 @@ struct Describer {
         command.blur_radius.has_value() ? "px" : "%",
         " operations=", static_cast<int>(command.filter.operation_count),
         " tint=", Format(command.tint), " fallback=", Format(command.fallback),
-        " opacity=", command.opacity);
+        " opacity=", command.opacity,
+        command.radius > 0 ? absl::StrCat(" radius=", command.radius) : "");
   }
   std::string operator()(const ShadeCommand& command) const {
     return absl::StrCat("shade ", Format(command.rect),

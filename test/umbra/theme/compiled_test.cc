@@ -203,6 +203,7 @@ TEST_F(CompiledThemeTest, PreservesControlAppearanceSettings) {
       {"ui.controls.spacing.side_px", "36"},
       {"ui.controls.spacing.bottom_px", "24"},
       {"ui.controls.shadows", "true"},
+      {"ui.controls.centre_play", "\"disc\""},
       {"ui.time.separator", "\"dot\""},
   };
   for (const auto& [key, value] : settings) {

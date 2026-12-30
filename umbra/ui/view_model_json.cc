@@ -113,6 +113,8 @@ constexpr std::array<std::string_view, 3> kProgressPreviews{"none", "time",
 constexpr std::array<std::string_view, 5> kTimeModes{
     "elapsed_total", "elapsed_remaining", "split_total", "split_remaining",
     "remaining"};
+constexpr std::array<std::string_view, 4> kCentrePlays{"none", "bare", "disc",
+                                                       "glass"};
 constexpr std::array<std::string_view, 2> kIdleModes{"hidden", "progress"};
 constexpr std::array<std::string_view, 2> kPoliteness{"polite", "assertive"};
 constexpr std::array<std::string_view, 2> kOwners{"ui", "provider"};
@@ -720,6 +722,10 @@ void WriteLayoutSection(JsonWriter& out, const ViewModel& view_model) {
   if (layout.shadows) {
     out.Key("shadows");
     out.Bool(true);
+  }
+  if (layout.centre_play != CentrePlay::kNone) {
+    out.Key("centre_play");
+    out.String(Name(kCentrePlays, layout.centre_play));
   }
   out.End('}');
 }

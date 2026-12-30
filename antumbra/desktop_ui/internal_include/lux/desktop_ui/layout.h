@@ -81,6 +81,18 @@ struct SurfaceArea {
   friend bool operator==(const SurfaceArea&, const SurfaceArea&) = default;
 };
 
+struct CentrePlayLayout {
+  Rect box;
+  Rect icon;
+  IconId icon_id = IconId::kPlay;
+  umbra::ui::CentrePlay kind = umbra::ui::CentrePlay::kBare;
+  bool shown = false;
+  bool pressable = false;
+
+  friend bool operator==(const CentrePlayLayout&,
+                         const CentrePlayLayout&) = default;
+};
+
 struct BarSpacing {
   float box = 0;
   float gap = 0;
@@ -130,6 +142,7 @@ struct Layout {
   std::optional<ErrorLayout> error;
   std::optional<SpinnerLayout> spinner;
   std::optional<MenuLayout> menu;
+  std::optional<CentrePlayLayout> centre_play;
 
   [[nodiscard]] const ControlLayout* Find(umbra::ui::ControlId id) const;
   [[nodiscard]] std::optional<umbra::ui::ControlId> HitTest(Point point) const;

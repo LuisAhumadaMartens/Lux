@@ -87,6 +87,7 @@ enum class TimeMode {
   kRemaining
 };
 enum class TimeSeparator { kSlash, kBar, kDot };
+enum class CentrePlay { kNone, kBare, kDisc, kGlass };
 enum class IdleMode { kHidden, kProgress };
 enum class TimerKind { kAutoHide, kSpinner, kValueText, kLateFrame };
 enum class MenuItemKind { kSubmenu, kChoice, kToggle };
@@ -244,6 +245,7 @@ struct UiConfig {
   std::optional<BottomShade> bottom_shade = std::nullopt;
   std::optional<ControlSpacing> control_spacing = std::nullopt;
   bool control_shadows = false;
+  CentrePlay centre_play = CentrePlay::kNone;
   [[nodiscard]] bool ControlBarRtl() const { return rtl && mirror_control_bar; }
   friend bool operator==(const UiConfig&, const UiConfig&) = default;
 };

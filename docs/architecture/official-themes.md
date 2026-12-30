@@ -76,7 +76,7 @@ it once the format can carry it. The last column names the issue that adds the m
 | `glass` | `never` | Whether the controls sit on glass | `awake` is drawn as `always` ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
 | `accent` | `#ffffff` | Colour of the played part | Drawn |
 | `ad_accent` | `#ffffff` | Colour of the played part of an ad | Not drawn ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
-| `play_button` | `bare` | What the big play button sits on | Not drawn ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
+| `play_button` | `bare` | What the big play button sits on | Drawn |
 | `shade.height` | 0.42 | Height of the bottom shade, as a part of the player's height | Drawn, except behind glass |
 | `shade.smallest_height` | 0.6 | The same in a player narrower than 240 pixels | Drawn, except behind glass |
 | `shade.rest_opacity` | 1 | Strength of the bottom shade until the pointer is near | Drawn, except behind glass |

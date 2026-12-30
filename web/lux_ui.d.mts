@@ -353,6 +353,7 @@ export interface LuxUiLayoutSection {
     readonly bottom_px: number;
   };
   readonly shadows?: boolean;
+  readonly centre_play?: "bare" | "disc" | "glass";
 }
 
 export interface LuxUiProgressSection {

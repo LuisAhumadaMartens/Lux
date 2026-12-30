@@ -72,12 +72,14 @@ class AcceptanceTest(unittest.TestCase):
             ("set", "/settings/ui.controls.spacing.side_px", 36),
             ("set", "/settings/ui.controls.shadows", True),
             ("set", "/settings/ui.time.separator", "dot"),
+            ("set", "/settings/ui.controls.centre_play", "glass"),
         ), [])
         for key, value in {
             "ui.controls.spacing.gap_px": -1,
             "ui.controls.spacing.bottom_px": 257,
             "ui.controls.shadows": "yes",
             "ui.time.separator": "/",
+            "ui.controls.centre_play": "square",
         }.items():
             with self.subTest(key=key):
                 self.assertTrue(problems("slate", ("set", "/settings/" + key, value)))

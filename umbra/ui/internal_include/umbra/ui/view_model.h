@@ -133,6 +133,7 @@ struct LayoutSection {
   std::vector<ControlId> ad_band;
   std::optional<ControlSpacing> spacing = std::nullopt;
   bool shadows = false;
+  CentrePlay centre_play = CentrePlay::kNone;
   friend bool operator==(const LayoutSection&, const LayoutSection&) = default;
 };
 

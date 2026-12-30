@@ -1,6 +1,7 @@
 #ifndef LUX_DESKTOP_UI_STRUCTURE_H_
 #define LUX_DESKTOP_UI_STRUCTURE_H_
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <numbers>
@@ -122,6 +123,41 @@ inline constexpr float kPlayedShadowOpacity = 0.25F;
 inline constexpr float kKnobShadowOffset = 2.0F;
 inline constexpr float kKnobShadowSigma = 3.0F;
 inline constexpr float kKnobShadowOpacity = 0.5F;
+
+struct CentrePlayTier {
+  float below = 0;
+  float box = 0;
+  float bare_icon = 0;
+  float disc_icon = 0;
+  float centre = 0.5F;
+};
+
+inline constexpr CentrePlayTier kWideCentrePlay{
+    .below = 0, .box = 72, .bare_icon = 72, .disc_icon = 36, .centre = 0.5F};
+inline constexpr auto kNarrowCentrePlay = std::to_array<CentrePlayTier>({
+    {.below = 240,
+     .box = 40,
+     .bare_icon = 36,
+     .disc_icon = 28,
+     .centre = 0.46F},
+    {.below = 340, .box = 0, .bare_icon = 0, .disc_icon = 0, .centre = 0.5F},
+    {.below = 480,
+     .box = 56,
+     .bare_icon = 52,
+     .disc_icon = 28,
+     .centre = 0.41F},
+    {.below = 620, .box = 56, .bare_icon = 54, .disc_icon = 30, .centre = 0.5F},
+});
+inline constexpr float kEdgeCentrePlayIcon = 60.0F;
+inline constexpr float kCentrePlayHiddenScale = 0.85F;
+inline constexpr std::int64_t kCentrePlayDurationUs = 200'000;
+inline constexpr float kCentrePlayShadowOffset = 3.0F;
+inline constexpr float kCentrePlayShadowSigma = 5.0F;
+inline constexpr float kCentrePlayShadowOpacity = 0.35F;
+inline constexpr float kCentrePlayBlur = 16.0F;
+inline constexpr Rgba kCentrePlayDisc{16.0F / 255, 18.0F / 255, 30.0F / 255,
+                                      0.62F};
+inline constexpr Rgba kCentrePlayBorder{1, 1, 1, 0.16F};
 
 inline constexpr float kPi = std::numbers::pi_v<float>;
 

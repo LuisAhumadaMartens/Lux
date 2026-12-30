@@ -355,6 +355,7 @@ TEST(ManifestTest, ControlSpacingSettingsRejectInvalidValues) {
            std::pair{"/settings/ui.controls.spacing.button_gap_px", "4.5"},
            std::pair{"/settings/ui.controls.spacing.side_px", "257"},
            std::pair{"/settings/ui.controls.shadows", "1"},
+           std::pair{"/settings/ui.controls.centre_play", "\"square\""},
            std::pair{"/settings/ui.time.separator", "\"comma\""},
        }) {
     const auto diagnostics = ValidateEdited("slate", {{"set", pointer, value}});

@@ -2034,6 +2034,7 @@ class Painter {
       PaintSpinner(*layout_->spinner);
     }
     PaintSeekFeedback();
+    PaintCentrePlay();
     if (input_.chrome_alpha > 0) {
       const bool hold_to_band = view_model_->modes.ad_active &&
                                 input_.animator != nullptr &&
@@ -2844,6 +2845,52 @@ class Painter {
                         surface->second.kind ==
                             umbra::theme::SurfaceKind::kGlass;
                });
+  }
+
+  void PaintCentrePlay() {
+    const auto& button = layout_->centre_play;
+    if (!button.has_value()) {
+      if (input_.chrome_motion != nullptr) {
+        input_.chrome_motion->centre_play = {};
+      }
+      return;
+    }
+    const float presence =
+        Animate(&ThemedChromeMotion::centre_play, button->shown ? 1.0F : 0.0F,
+                kCentrePlayDurationUs);
+    const float alpha = input_.chrome_alpha * presence;
+    if (alpha <= 0) {
+      return;
+    }
+    const float scale =
+        kCentrePlayHiddenScale + ((1 - kCentrePlayHiddenScale) * presence);
+    Moved(Pose{.scale = {scale, scale}}, button->box, [&] {
+      const float ui_scale = ControlScale();
+      const float radius = button->box.width / 2;
+      const bool glass = button->kind == umbra::ui::CentrePlay::kGlass;
+      std::optional<IconShadow> shadow;
+      if (button->kind == umbra::ui::CentrePlay::kBare) {
+        shadow = IconShadow{.offset = kCentrePlayShadowOffset * ui_scale,
+                            .sigma = kCentrePlayShadowSigma * ui_scale,
+                            .alpha = kCentrePlayShadowOpacity * alpha};
+      } else if (glass && input_.glass_surfaces) {
+        list_.DrawGlass(GlassCommand{.rect = button->box,
+                                     .blur_radius = kCentrePlayBlur,
+                                     .tint = kCentrePlayDisc,
+                                     .fallback = kCentrePlayDisc,
+                                     .opacity = alpha,
+                                     .radius = radius});
+      } else {
+        list_.FillRoundedRect(button->box, radius,
+                              Scaled(kCentrePlayDisc, alpha));
+      }
+      if (glass) {
+        list_.StrokeRoundedRect(button->box, radius, 1,
+                                Scaled(kCentrePlayBorder, alpha));
+      }
+      list_.DrawIcon(button->icon, button->icon_id, Rgba{1, 1, 1, alpha},
+                     shadow);
+    });
   }
 
   void PaintBottomShade() {

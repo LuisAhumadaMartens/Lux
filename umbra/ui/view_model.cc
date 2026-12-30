@@ -219,6 +219,7 @@ ViewModel BuildViewModel(const UiState& state, const UiConfig& config,
                               config.control_order);
     next.layout.spacing = config.control_spacing;
     next.layout.shadows = config.control_shadows;
+    next.layout.centre_play = config.centre_play;
   }
   next.focus = FocusOf(state, next.controls.controls, config);
   next.announcements.queue = state.announcements;

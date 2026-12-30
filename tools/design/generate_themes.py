@@ -27,7 +27,6 @@ SEPARATORS = {"/": "slash", "|": "bar", "·": "dot"}
 
 PENDING = {
     "ad_accent": 2900,
-    "play_button": 2900,
     "settings": 2875,
     "skip": 2875,
     "volume": 2875,
@@ -224,6 +223,7 @@ def manifest_of(template, recipe, layout):
         **shade_settings(recipe["shade"]),
         **spacing_settings(recipe["spacing"]),
         **time_settings(recipe["time"]),
+        "ui.controls.centre_play": recipe["play_button"],
         **template["settings"],
         **surface.get("settings", {}),
     }

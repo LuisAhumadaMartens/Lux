@@ -184,6 +184,7 @@ export interface LuxSettingValues {
   "tracks.audio.prefer_descriptions": boolean;
   "tracks.audio.preferred_languages": readonly string[];
   "ui.controls.auto_hide_ms": number;
+  "ui.controls.centre_play": "none" | "bare" | "disc" | "glass";
   "ui.controls.hidden": readonly string[];
   "ui.controls.idle": "hidden" | "progress";
   "ui.controls.order": readonly string[];

@@ -184,6 +184,7 @@ export const settingKinds = Object.freeze({
   "tracks.audio.prefer_descriptions": "boolean",
   "tracks.audio.preferred_languages": "string_list",
   "ui.controls.auto_hide_ms": "duration",
+  "ui.controls.centre_play": "enum",
   "ui.controls.hidden": "string_list",
   "ui.controls.idle": "enum",
   "ui.controls.order": "string_list",

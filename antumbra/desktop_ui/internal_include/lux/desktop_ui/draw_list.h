@@ -101,6 +101,7 @@ struct GlassCommand {
   Rgba tint;
   Rgba fallback;
   float opacity = 1.0F;
+  float radius = 0;
   friend bool operator==(const GlassCommand&, const GlassCommand&) = default;
 };
 

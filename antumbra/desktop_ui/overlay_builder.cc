@@ -46,6 +46,7 @@ using penumbra::desktop::PixelRect;
 using penumbra::desktop::PixelSize;
 
 constexpr std::size_t kVerticesPerQuad = 6;
+constexpr std::size_t kCornerSegments = 12;
 constexpr float kFringe = 1.0F;
 constexpr float kKindBox = 0.0F;
 constexpr float kKindGlyph = 1.0F;
@@ -205,6 +206,46 @@ void UiOverlayBuilder::AppendQuad(const Quad& quad,
     vertex.local_x = corner.x - quad.centre_x;
     vertex.local_y = corner.y - quad.centre_y;
     vertices_.push_back(vertex);
+  }
+}
+
+void UiOverlayBuilder::AppendRounded(const Quad& quad, float radius,
+                                     const OverlayVertex& prototype) {
+  const float width = quad.right - quad.left;
+  const float height = quad.bottom - quad.top;
+  const float reach = std::min({radius, width / 2, height / 2});
+  const auto place = [&](float x, float y) {
+    OverlayVertex vertex = prototype;
+    Point at{x, y};
+    if (!motions_.empty()) {
+      at = motions_.back().transform.Apply(at);
+    }
+    vertex.x = at.x;
+    vertex.y = at.y;
+    vertex.local_x = x - quad.centre_x;
+    vertex.local_y = y - quad.centre_y;
+    vertices_.push_back(vertex);
+  };
+  constexpr std::size_t kCorner = kCornerSegments + 1;
+  std::array<Point, 4 * kCorner> rim;
+  for (std::size_t index = 0; index < rim.size(); ++index) {
+    const std::size_t corner = index / kCorner;
+    const float x =
+        corner == 0 || corner == 3 ? quad.right - reach : quad.left + reach;
+    const float y = corner < 2 ? quad.bottom - reach : quad.top + reach;
+    const float angle =
+        (static_cast<float>(corner) + (static_cast<float>(index % kCorner) /
+                                       static_cast<float>(kCornerSegments))) *
+        kPi / 2;
+    rim.at(index) =
+        Point{x + (reach * std::cos(angle)), y + (reach * std::sin(angle))};
+  }
+  for (std::size_t index = 0; index < rim.size(); ++index) {
+    const Point& from = rim.at(index);
+    const Point& to = rim.at((index + 1) % rim.size());
+    place(quad.centre_x, quad.centre_y);
+    place(from.x, from.y);
+    place(to.x, to.y);
   }
 }
 
@@ -428,7 +469,7 @@ void UiOverlayBuilder::AppendImage(const ImageCommand& image, float density) {
 }
 
 penumbra::desktop::OverlayVertexRange UiOverlayBuilder::AppendGlassBackdrop(
-    const Rect& rect, float density, const PixelRect& box) {
+    const Rect& rect, float radius, float density, const PixelRect& box) {
   const std::size_t first = vertices_.size();
   OverlayVertex prototype;
   prototype.red = 1.0F;
@@ -443,7 +484,11 @@ penumbra::desktop::OverlayVertexRange UiOverlayBuilder::AppendGlassBackdrop(
   quad.bottom = rect.Bottom() * density;
   quad.centre_x = (quad.left + quad.right) / 2;
   quad.centre_y = (quad.top + quad.bottom) / 2;
-  AppendQuad(quad, prototype);
+  if (radius > 0) {
+    AppendRounded(quad, radius * density, prototype);
+  } else {
+    AppendQuad(quad, prototype);
+  }
   for (std::size_t index = first; index < vertices_.size(); ++index) {
     OverlayVertex& vertex = vertices_[index];
     vertex.alpha = 1.0F;
@@ -457,11 +502,11 @@ penumbra::desktop::OverlayVertexRange UiOverlayBuilder::AppendGlassBackdrop(
 }
 
 penumbra::desktop::OverlayVertexRange UiOverlayBuilder::AppendGlassSolid(
-    const Rect& rect, const Rgba& colour, float density) {
+    const Rect& rect, float radius, const Rgba& colour, float density) {
   const std::size_t first = vertices_.size();
   if (colour.alpha > 0.0F) {
     AppendBox(RoundedRectCommand{.rect = rect,
-                                 .radius = 0.0F,
+                                 .radius = radius,
                                  .fill = colour,
                                  .border_width = 0.0F,
                                  .border = Rgba{}},
@@ -506,11 +551,12 @@ void UiOverlayBuilder::AppendGlass(const GlassCommand& glass,
   surface.box = box;
   surface.scissor = scissor;
   surface.filter = filter;
-  surface.backdrop = AppendGlassBackdrop(glass.rect, density, box);
-  surface.tint =
-      AppendGlassSolid(glass.rect, Scaled(glass.tint, glass.opacity), density);
+  surface.backdrop =
+      AppendGlassBackdrop(glass.rect, glass.radius, density, box);
+  surface.tint = AppendGlassSolid(glass.rect, glass.radius,
+                                  Scaled(glass.tint, glass.opacity), density);
   surface.fallback = AppendGlassSolid(
-      glass.rect, Scaled(glass.fallback, glass.opacity), density);
+      glass.rect, glass.radius, Scaled(glass.fallback, glass.opacity), density);
   surface.opacity = std::clamp(glass.opacity * motion, 0.0F, 1.0F);
   batch_start_ = static_cast<std::uint32_t>(vertices_.size());
   glass_.push_back(surface);
