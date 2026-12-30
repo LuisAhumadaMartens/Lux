@@ -124,8 +124,13 @@ class AnimationReader {
     }
     result.main = *main;
     if (const base::JsonValue* reduced = Member(*object, "reduced")) {
-      const base::JsonValue::Object* body = AsObject(reduced);
       const std::string reduced_pointer = Child(pointer, "reduced");
+      if (!slot.allows_reduced) {
+        Error("theme.animation.reduced", reduced_pointer,
+              "this slot plays no animation with reduced motion");
+        return std::nullopt;
+      }
+      const base::JsonValue::Object* body = AsObject(reduced);
       if (body == nullptr) {
         Error("theme.animation.type", reduced_pointer,
               "a reduced variant is an object with tracks");

@@ -188,6 +188,17 @@ export const iconIds = [
   "volume_low",
   "volume_off",
   "volume_on",
+  "arrow_down",
+  "arrow_left",
+  "arrow_right",
+  "arrow_up",
+  "back",
+  "captions_on",
+  "check",
+  "chevron",
+  "close",
+  "copy",
+  "stats",
 ] as const;
 export type IconId = (typeof iconIds)[number];
 

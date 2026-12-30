@@ -15,14 +15,14 @@ SCHEMA = check.load_json(ROOT / "design/contract/theme.schema.json")
 FIXTURES = check.load_fixtures(ROOT)
 CASES = check.load_json(ROOT / check.CASES)
 VALIDATOR = Validator(SCHEMA)
-TARGETS = set(CONTRACT["animations"]["targets"])
+ANIMATIONS = CONTRACT["animations"]
 
 
 def problems(fixture, *edits):
     manifest = copy.deepcopy(FIXTURES[fixture])
     for edit in edits:
         check.apply_edit(manifest, list(edit))
-    return check.manifest_errors(manifest, VALIDATOR, TARGETS)
+    return check.manifest_errors(manifest, VALIDATOR, ANIMATIONS)
 
 
 def disagreements(mutate_contract=None, mutate_schema=None):
@@ -56,10 +56,10 @@ class RepositoryTest(unittest.TestCase):
         self.assertGreaterEqual(len(names), 47)
         self.assertTrue(any(case["expect"] == "valid" for case in CASES))
         self.assertTrue(any(case["expect"] == "invalid" for case in CASES))
-        self.assertEqual(check.case_errors(CASES, FIXTURES, VALIDATOR, TARGETS), [])
+        self.assertEqual(check.case_errors(CASES, FIXTURES, VALIDATOR, ANIMATIONS), [])
 
     def test_the_schema_and_contract_share_one_version(self):
-        self.assertEqual(CONTRACT["contract"], 1)
+        self.assertEqual(CONTRACT["contract"], 2)
         self.assertEqual(CONTRACT["format"], 1)
         self.assertTrue(SCHEMA["$id"].endswith(f"/theme/{CONTRACT['format']}/theme.schema.json"))
 
@@ -135,6 +135,48 @@ class AcceptanceTest(unittest.TestCase):
         path = "/animations/controls.show/tracks/0/target"
         self.assertEqual(problems("slate", ("set", path, "region.test_part")), [])
 
+    def test_settings_menu_styles_and_slots(self):
+        version_two = ("set", "/requires/contract", 2)
+        for style in CONTRACT["settingsMenu"]["styles"]:
+            with self.subTest(style=style):
+                edit = ("set", "/settingsMenu", style)
+                self.assertTrue(problems("slate", edit))
+                self.assertFalse(problems("slate", edit, version_two))
+        self.assertTrue(problems("slate", ("set", "/settingsMenu", "grid"), version_two))
+        self.assertTrue(problems("slate", ("set", "/settingsMenu", True), version_two))
+        for slot, target in (("open", "menu.categories"), ("page", "menu.page"),
+                             ("choice", "menu.selection"), ("close", "menu")):
+            with self.subTest(slot=slot):
+                path = f"/animations/menu.{slot}"
+                track = {"target": target, "property": "opacity", "keyframes": [
+                    {"at": 0, "value": 1 if slot == "close" else 0},
+                    {"at": 1, "value": 0 if slot == "close" else 1},
+                ]}
+                animation = {"duration_ms": 110, "tracks": [track]}
+                self.assertTrue(problems("slate", ("set", path, animation)))
+                self.assertFalse(problems("slate", ("set", path, animation), version_two))
+                self.assertTrue(problems("slate", ("set", path, animation), version_two,
+                                         ("set", f"{path}/tracks/0/target", "menu.quality")))
+                self.assertTrue(problems("slate", ("set", path, animation), version_two,
+                                         ("set", f"{path}/tracks/0/target", "icon")))
+                rest = 0 if slot == "close" else 1
+                self.assertTrue(problems("slate", ("set", path, animation), version_two,
+                                         ("set", f"{path}/tracks/0/keyframes/{rest}/value", 0)))
+                vector_track = {**track, "property": "trim", "keyframes": [
+                    {"at": 0, "value": [0, 0]}, {"at": 1, "value": [0, 1]},
+                ]}
+                self.assertTrue(problems("slate", ("set", path, {**animation, "tracks": [vector_track]}),
+                                         version_two))
+                self.assertTrue(problems("slate", ("set", path, {
+                    **animation, "reduced": animation}), version_two))
+
+    def test_contract_two_icons_need_the_new_contract(self):
+        for name in CONTRACT["icons"]["introduced"]:
+            with self.subTest(name=name):
+                edit = ("set", f"/icons/{name}", "icons/play.svg")
+                self.assertTrue(problems("slate", edit))
+                self.assertFalse(problems("slate", edit, ("set", "/requires/contract", 2)))
+
     def test_identity_members(self):
         self.assertTrue(problems("thread", ("remove", "/id")))
         self.assertTrue(problems("thread", ("set", "/version", "1.0")))
@@ -190,7 +232,8 @@ class AcceptanceTest(unittest.TestCase):
         self.assertFalse(problems("thread", ("remove", "/settings/ui.controls.idle")))
 
     def test_a_newer_contract_is_refused(self):
-        self.assertTrue(problems("thread", ("set", "/requires/contract", 2)))
+        self.assertTrue(problems("thread", ("set", "/requires/contract", 3)))
+        self.assertFalse(problems("thread", ("set", "/requires/contract", 2)))
         self.assertFalse(problems("thread", ("set", "/requires/contract", 1)))
 
     def test_ambient_filter_selection_checks_the_stack(self):
@@ -253,7 +296,7 @@ class EditTest(unittest.TestCase):
 
 class CaseRunnerTest(unittest.TestCase):
     def run_cases(self, cases):
-        return check.case_errors(cases, FIXTURES, VALIDATOR, TARGETS)
+        return check.case_errors(cases, FIXTURES, VALIDATOR, ANIMATIONS)
 
     def test_wrong_expectations_are_reported(self):
         messages = self.run_cases([
@@ -272,7 +315,7 @@ class CaseRunnerTest(unittest.TestCase):
 
     def test_fixture_errors_name_the_fixture(self):
         broken = {"thread": {**FIXTURES["thread"], "id": 3}}
-        messages = check.fixture_errors(broken, VALIDATOR, TARGETS)
+        messages = check.fixture_errors(broken, VALIDATOR, ANIMATIONS)
         self.assertTrue(messages)
         self.assertTrue(all(message.startswith("fixture thread:") for message in messages))
 
@@ -288,7 +331,7 @@ class AgreementTest(unittest.TestCase):
 
     def test_versions(self):
         self.expect("format", lambda c: c.update(format=2))
-        self.expect("requires.contract", lambda c: c.update(contract=2))
+        self.expect("requires.contract", lambda c: c.update(contract=3))
         self.expect("schemes", lambda c: c["schemes"].append("sepia"))
 
     def test_token_context_dimensions_and_values(self):
