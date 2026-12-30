@@ -9,8 +9,8 @@ import { fileURLToPath } from "node:url";
 
 import { evidence, trustedText, writeJsonEvidence, writePngEvidence } from "./browser-evidence.mjs";
 import {
-  assertMsePlayback, assertOutputLog, assertUprightMseFrame, h264Clips, hlsFmp4Source, loadFixture, mediaSourceSupports,
-  observeMsePlayback, progressiveSource, readPlaybackProfile, rotationCorners,
+  assertMsePlayback, assertOutputLog, assertUprightMseFrame, describeMsePlayback, h264Clips, hlsFmp4Source, loadFixture,
+  mediaSourceSupports, observeMsePlayback, progressiveSource, readPlaybackProfile, rotationCorners, traceMsePlayback,
 } from "./mse-conformance.mjs";
 import {
   assertStampedPlayback, assertStampedRefusal, observeStampedPlayback, probeStampedPlayback, readStampedPlayback,
@@ -88,6 +88,7 @@ globalThis.luxProbeWebCodecs = ${probeWebCodecs};
 </script></head><body><lux-player controls></lux-player></body></html>`;
 
 const results = new Map();
+const levelRequests = [];
 const stampedResults = new Map();
 const mseResultClips = h264Clips.filter(({ reported = true }) => reported);
 const reportedStampedClips = releaseBrowser ? stampedWebCodecsClips : stampedClips;
@@ -239,6 +240,13 @@ function serve(request, response) {
   if (path === "/") {
     response.writeHead(200, { "content-type": "text/html" }).end(pageHtml);
     return;
+  }
+  if (path.startsWith("/levels/")) {
+    const entry = [Math.round(performance.now()), basename(path), null];
+    levelRequests.push(entry);
+    response.once("close", () => {
+      entry[2] = response.writableFinished ? response.statusCode : "aborted";
+    });
   }
   for (const [prefix, target] of routes) {
     if (path === prefix || (prefix.endsWith("/") && path.startsWith(prefix))) {
@@ -555,7 +563,9 @@ test("safari keeps playing DASH through a seek that changes the H.264 level", { 
     const page = new WebDriverPage(session);
     await page.goto(`${origin}/`);
     try {
+      levelRequests.length = 0;
       await loadFixture(page, { "buffer.forward_goal_ms": 2000 }, levelsSource, 320, "single");
+      await page.evaluate(traceMsePlayback);
       await page.waitForFunction(() => globalThis.fixture.element.videoElement.readyState >= 3,
         undefined, { timeout: 15000 });
       await (simulator ? page.pressEnter(playButton) : page.clickCentre(playButton));
@@ -591,6 +601,8 @@ test("safari keeps playing DASH through a seek that changes the H.264 level", { 
       assert.deepEqual(result, { errors: [], playerError: null, videoError: null, videoHeight: 90, sourceBuffers });
       assert.deepEqual(await page.pageErrors(), []);
     } catch (error) {
+      const state = await page.evaluate(describeMsePlayback).catch((stateError) => String(stateError));
+      console.log(trustedText(JSON.stringify({ state, levelRequests }), pageSourceLimit));
       await keepFailureEvidence(page, levelsSource).catch((evidenceError) => console.error(evidenceError));
       throw error;
     }
