@@ -418,6 +418,7 @@ struct PlaybackSnapshot {
   OutputConditions output;
   FrameSampling frame_sampling = FrameSampling::kNone;
   SyncStatus sync;
+  std::optional<uint64_t> audio_underruns;
 };
 
 }

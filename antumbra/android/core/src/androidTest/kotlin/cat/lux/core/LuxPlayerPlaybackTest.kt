@@ -318,7 +318,10 @@ class LuxPlayerPlaybackTest {
                     player.play()
                 }
                 awaitOnMain(player, "the end of the audio") { it.ended }
-                onMain { assertNull(player.error) }
+                onMain {
+                    assertNull(player.error)
+                    assertNotNull("The AudioTrack sink counts underruns", player.statistics.audioUnderruns)
+                }
             } finally {
                 onMain { player.close() }
             }
