@@ -178,13 +178,10 @@ def spacing_settings(spacing):
     }
 
 
-def time_settings(time):
-    modes = ["split_remaining", "split_total"] if time["mode"] == "split" else ["elapsed_total", "elapsed_remaining"]
-    return {
-        "ui.time.mode": modes[0],
-        "ui.time.toggle": modes,
-        "ui.time.separator": SEPARATORS[time["separator"]],
-    }
+def clock_of(mode):
+    if mode == "split":
+        return {"mode": "split_remaining", "cycle": ["split_remaining", "split_total"]}
+    return {"mode": "elapsed_total", "cycle": ["elapsed_total", "elapsed_remaining"]}
 
 
 def bar_surface(glass):
@@ -220,11 +217,12 @@ def manifest_of(template, recipe, layout):
     document["settingsMenu"] = recipe["settings"]
     document["layoutDefaults"] = {kind: name for kind in layout["classes"]}
     document["layouts"] = {name: layout}
+    document["clock"] = clock_of(recipe["time"]["mode"])
     document["settings"] = {
         **progress_settings(recipe["bar"]),
         **shade_settings(recipe["shade"]),
         **spacing_settings(recipe["spacing"]),
-        **time_settings(recipe["time"]),
+        "ui.time.separator": SEPARATORS[recipe["time"]["separator"]],
         "ui.controls.centre_play": recipe["play_button"],
         **template["settings"],
         **surface.get("settings", {}),

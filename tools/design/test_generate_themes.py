@@ -147,6 +147,20 @@ class GenerateThemesTest(unittest.TestCase):
         tokens = json.loads(generate_themes.render(self.root)["alpha"][generate_themes.TOKEN_FILE])
         self.assertEqual(tokens["color"]["theme"]["track"]["$value"]["alpha"], 0)
 
+    def test_recipes_declare_their_clock_and_cycle(self):
+        self.add("Beta", time={"mode": "split"})
+        generated = generate_themes.render(self.root)
+        for name, modes in (
+            ("alpha", ["elapsed_total", "elapsed_remaining"]),
+            ("beta", ["split_remaining", "split_total"]),
+        ):
+            with self.subTest(theme=name):
+                manifest = json.loads(generated[name]["theme.json"])
+                self.assertEqual(manifest["requires"]["contract"], 2)
+                self.assertEqual(manifest["clock"], {"mode": modes[0], "cycle": modes})
+                self.assertNotIn("ui.time.mode", manifest["settings"])
+                self.assertNotIn("ui.time.toggle", manifest["settings"])
+
     def test_text_that_looks_like_an_array_is_kept(self):
         description = "Steps of [1,  2] pixels."
         self.add("Alpha", description=description)

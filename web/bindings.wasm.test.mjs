@@ -408,6 +408,15 @@ assert.equal(LuxPlayer.instances.size, baseline);
   ui.takeFrame();
   assert.equal(ui.section("layout").active, true);
   assert.equal(ui.section("layout").name, "two_row");
+  player.setSetting("ui.time.mode", "remaining");
+  ui.takeFrame();
+  assert.equal(ui.section("progress").time_mode, "elapsed_total");
+  ui.dispatch("CYCLE_TIME_MODE");
+  ui.takeFrame();
+  assert.equal(ui.section("progress").time_mode, "elapsed_remaining");
+  player.setSetting("ui.theme.id", "cat.lux.theme.inline");
+  ui.takeFrame();
+  assert.equal(ui.section("progress").time_mode, "split_remaining");
   ui.dispose();
   player.dispose();
 }

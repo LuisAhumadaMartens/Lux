@@ -1,6 +1,7 @@
 #ifndef UMBRA_PLAYER_UI_PLAYER_UI_ADAPTER_H_
 #define UMBRA_PLAYER_UI_PLAYER_UI_ADAPTER_H_
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -19,6 +20,9 @@ namespace umbra::player_ui {
 [[nodiscard]] ui::Micros SecondsToMicros(double seconds);
 [[nodiscard]] ui::UiConfig UiConfigFromSettings(const player::Player& player,
                                                 ui::Layout layout, bool rtl);
+
+void ApplyThemeClock(ui::UiConfig& config, std::string_view theme_settings,
+                     std::uint64_t theme_generation);
 
 [[nodiscard]] std::string UiLayoutOverride(const player::Player& player,
                                            ui::Layout layout);

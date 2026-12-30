@@ -147,6 +147,7 @@ token path. It returns false when it reports an error. A warning does not change
 |------|-------|
 | Identity and versions | `theme.manifest.required`, `member`, `type`, `json`, `format`, `id`, `name`, `version`, `schemes`; `theme.contract.requires` and `theme.contract.newer` reject a `requires.contract` above the player's version, while an older one passes |
 | Tokens | `theme.token.missing` names a semantic token absent from the merged base files; `theme.token.type` and `theme.token.value` check each semantic token in every file against its contract type and range; `theme.token.alias` flags an alias to an unknown token; `theme.token.context` and `theme.token.sources` check the token sources; `theme.file.missing` and `theme.file.reference` check every referenced file |
+| Playback clock | `theme.clock` reports invalid playback clock modes or cycles. |
 | Settings | `theme.settings.key` names a key that is not themeable; `theme.settings.member` rejects `ui.video.fit`, `ui.size.mode` and `ui.size.aspect_ratio` in `settings`; `theme.settings.required`, `value` and `limit`; `theme.option.*` check option names, declared values, defaults and overlays |
 | Layouts | `theme.layout.class`, `slots`, `slot`, `rest`, `region`, `item`, `control`, `unplaceable`, `limit`, `surface`, `name` and `defaults`; `theme.layout.progress` allows progress once; `theme.layout.grow` allows one growing item in a row; `theme.layout.placement` requires each declared slot and the rest slot exactly once |
 | Filter stacks | `theme.filter.length`, `operation`, `member`, `parameter`, `range`, `colour`, `name`, `limit`, `stack`; `theme.filter.blur.position` and `blur.unit`; `theme.filter.effect.stack`, `nested`, `fallback`, `name` and `parameters`; `theme.filter.unknown` and `ambient` check the stack that `ui.video.fill.filter` names, in `settings` or in an option overlay |
@@ -382,6 +383,31 @@ is then checked as a `graphic` pair, at 3:1 in all three palettes, against `colo
 control bar that the platform button sits on. The message names the member and the
 background, and a failure rejects the selection like any other contrast error.
 
+## Playback clock
+
+A theme that declares `clock` or supplies a clock option specifies `requires.contract: 2` or higher.
+The clock gives the initial format and the optional activation sequence.
+
+```json
+{
+  "mode": "elapsed_total",
+  "cycle": ["elapsed_total", "elapsed_remaining"]
+}
+```
+
+The modes are `elapsed_total`, `elapsed_remaining`, `split_total`, `split_remaining` and `remaining`.
+The list can contain each mode once. Omit the list or use an empty list to disable cycling. The theme layout
+provides the primary and secondary labels for a split display.
+
+An option can declare a `clock` map keyed by its values. Each entry replaces both the mode and the cycle when
+selected. The resolver applies options in ascending order by name. Within the manifest or a single option value,
+an explicit clock takes precedence over the old clock settings.
+
+Older bundles use `settings["ui.time.mode"]` and the optional `settings["ui.time.toggle"]`. The resolver
+normalises both forms to the same compiled representation. The UI reads the clock from its active theme feed.
+The settings registry retains the legacy keys for compatibility. To change the clock from an app, use a clock
+option declared by the active theme.
+
 ## Theme-layer settings
 
 `ResolvedTheme::settings` holds the values the theme layer of the settings registry takes from the theme: the
@@ -392,7 +418,7 @@ the lower layers decide. A `ThemeFeed` hands the entries over as JSON, from comp
 `Store::ReplaceThemeJson` reads them by each setting's type and passes them to `Store::ReplaceTheme`, and an integrator
 or user value outranks them key by key, as [settings](settings.md) describes. The desktop window installs the layer
 when it opens a theme. The C ABI installs it when `lux_ui_create` attaches a UI, so the web, Apple and Android players
-follow the same settings, and `lux_ui_destroy` removes it.
+follow the same settings, and `lux_ui_destroy` removes it. The playback clock follows the active theme feed.
 
 The fill keys `ui.video.fill.mode` and `ui.video.fill.color` are `required`, so `ReplaceTheme` rejects a theme that omits
 either, and `ui.video.fill.filter` is optional. The colour is a token reference or a literal colour. The component token
