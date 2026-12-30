@@ -470,6 +470,55 @@ test("audio demands use an output timestamp when it maps to the performance cloc
   audio.close();
 });
 
+for (const [browser, userAgent, queries] of [
+  ["Firefox 161 on Linux", "Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0", false],
+  ["Firefox 163 on Ubuntu", "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:163.0) Gecko/20100101 Firefox/163.0", false],
+  ["Firefox ESR 153 on FreeBSD", "Mozilla/5.0 (X11; FreeBSD amd64; rv:153.0) Gecko/20100101 Firefox/153.0", false],
+  ["Firefox 164 on Linux", "Mozilla/5.0 (X11; Linux x86_64; rv:164.0) Gecko/20100101 Firefox/164.0", true],
+  ["Firefox 161 on macOS",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:161.0) Gecko/20100101 Firefox/161.0", true],
+  ["Firefox 161 on Windows",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:161.0) Gecko/20100101 Firefox/161.0", true],
+  ["Firefox 161 on Android", "Mozilla/5.0 (Android 16; Mobile; rv:161.0) Gecko/161.0 Firefox/161.0", true],
+  ["Chrome on Linux",
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36", true],
+]) {
+  test(`${browser} ${queries ? "is" : "is never"} asked for its output latency`, async () => {
+    const { api, contexts, nodes, userActivation } = fakeBrowser();
+    api.navigator.userAgent = userAgent;
+    api.performance = { now: () => 750 };
+    userActivation.hasBeenActive = true;
+    const calls = [];
+    const audio = new AudioOutput({
+      api,
+      onState() {},
+      onDemand: (message) => calls.push(message),
+    });
+    audio.open(48_000, 2, 1, settings);
+    audio.resume();
+    const [context] = contexts;
+    let latencyQueries = 0;
+    Object.defineProperty(context, "outputLatency", {
+      get() {
+        latencyQueries += 1;
+        return 0.2;
+      },
+    });
+    context.getOutputTimestamp = () => {
+      latencyQueries += 1;
+      return { contextTime: 1.25, performanceTime: 625 };
+    };
+    context.load.resolve();
+    context.start.resolve();
+    await tick();
+
+    nodes[0].port.receive(demand(1));
+    assert.equal(latencyQueries, queries ? 1 : 0);
+    assert.equal(calls.shift().outputDelay, queries ? 0.125 : 0.012 + 0.025 - 0.5);
+    audio.close();
+  });
+}
+
 test("pausing preserves queued PCM and resume renders the remaining tail once", async () => {
   const { api, contexts, nodes, userActivation } = fakeBrowser();
   userActivation.hasBeenActive = true;

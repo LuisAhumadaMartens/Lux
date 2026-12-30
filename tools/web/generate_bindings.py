@@ -352,6 +352,13 @@ export interface LuxModule {
   readonly _lux_player_skip_ad_break: (handle: bigint, skipped: number) => number;
   readonly _lux_player_set_ad_restrictions_enabled: (handle: bigint, enabled: number) => number;
   readonly _lux_player_poll_ad_restriction: (handle: bigint, restriction: number, breakId: number, breakIdSize: number, available: number) => number;
+  readonly _lux_player_prepare_linear_ad: (handle: bigint, url: number, urlSize: number, prepared: number) => number;
+  readonly _lux_player_get_prepared_linear_ad: (handle: bigint, ad: number, available: number) => number;
+  readonly _lux_player_start_linear_ad: (handle: bigint, url: number, urlSize: number, breakId: number, breakIdSize: number, started: number) => number;
+  readonly _lux_player_get_linear_ad: (handle: bigint, ad: number, available: number) => number;
+  readonly _lux_player_set_linear_ad_paused: (handle: bigint, paused: number) => number;
+  readonly _lux_player_set_linear_ad_break_time: (handle: bigint, seconds: number) => number;
+  readonly _lux_player_end_linear_ad: (handle: bigint) => number;
   readonly _lux_player_get_start_date: (handle: bigint, milliseconds: number, available: number) => number;
   readonly _lux_player_date_at: (handle: bigint, seconds: number, milliseconds: number, available: number) => number;
   readonly _lux_player_get_preload: (handle: bigint, value: number) => number;

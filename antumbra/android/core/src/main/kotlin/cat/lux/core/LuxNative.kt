@@ -186,6 +186,12 @@ internal object LuxNative {
     @JvmStatic external fun adBreak(handle: Long, index: Int, doubles: DoubleArray, flags: IntArray): ByteArray
     @JvmStatic external fun currentAdBreak(handle: Long, doubles: DoubleArray, flags: IntArray): ByteArray?
     @JvmStatic external fun getCurrentAdBreakTime(handle: Long): Double
+    @JvmStatic external fun prepareLinearAd(handle: Long, url: ByteArray): Boolean
+    @JvmStatic external fun startLinearAd(handle: Long, url: ByteArray, breakId: ByteArray): Boolean
+    @JvmStatic external fun linearAd(handle: Long, prepared: Boolean, doubles: DoubleArray, ints: IntArray): Boolean
+    @JvmStatic external fun setLinearAdPaused(handle: Long, paused: Boolean)
+    @JvmStatic external fun setLinearAdBreakTime(handle: Long, seconds: Double)
+    @JvmStatic external fun endLinearAd(handle: Long)
     @JvmStatic external fun canSkipAdBreak(handle: Long): Boolean
     @JvmStatic external fun skipAdBreak(handle: Long): Boolean
     @JvmStatic external fun setAdRestrictionsEnabled(handle: Long, enabled: Boolean)
