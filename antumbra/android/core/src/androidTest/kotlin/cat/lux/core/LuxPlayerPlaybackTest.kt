@@ -173,7 +173,7 @@ class LuxPlayerPlaybackTest {
 
     @Test
     fun seekWhilePlayingReachesTheTargetAndThenTheEnd() {
-        withVideo("conformance/frame_numbered.mp4", 640, 360) { player, frames ->
+        withVideo("conformance/frame_numbered.mp4", 640, 360) { player: LuxPlayer, frames: AtomicInteger ->
             val trace = mutableListOf<LuxEvent>()
             var framesAtSeekCompletion = 0
             onMain {
@@ -215,7 +215,7 @@ class LuxPlayerPlaybackTest {
 
     @Test
     fun fastSeekMovesPausedOnDemandPlaybackToThePreviousKeyframe() {
-        withVideo("conformance/frame_numbered.mp4", 640, 360) { player, _ ->
+        withVideo("conformance/frame_numbered.mp4", 640, 360) { player: LuxPlayer, _: AtomicInteger ->
             val seeked = CountDownLatch(1)
             awaitPlayback(player) { _, timeline -> timeline.currentTime > 0.0 }
             onMain {
@@ -238,6 +238,7 @@ class LuxPlayerPlaybackTest {
             onMain {
                 assertNull(player.error)
                 assertTrue(player.paused)
+                assertFalse(player.seeking)
                 assertEquals(FAST_SEEK_KEYFRAME, player.currentTime, TOLERANCE_SECONDS)
             }
         }
@@ -281,7 +282,7 @@ class LuxPlayerPlaybackTest {
                     },
                     Handler(thread.looper),
                 )
-                val player = onMain(create)
+                val player: LuxPlayer = onMain(create)
                 try {
                     onMain {
                         player.setVideoSurface(reader.surface)

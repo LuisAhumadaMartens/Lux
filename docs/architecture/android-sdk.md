@@ -213,8 +213,9 @@ type and C ABI function is reached from Kotlin, or why it is not. `tools/android
 and checks it against the C++ headers, the JNI sources and the recorded public API. The `kotlin_bindings_coverage_test`
 CTest and the Android tooling tests fail when something new is neither bound nor excluded, when a named Kotlin member
 is missing, or when the report is out of date. Each bound player or text track declaration also needs a reference
-to one of its Kotlin entry points in an Android instrumented test. The source check looks for explicit member
-accesses and distinguishes property reads from writes. The emulator tests verify behaviour through JNI.
+to one of its Kotlin entry points in an Android instrumented test. The source check matches the owning type and member
+on explicitly typed local variables and lambda parameters. A plain property assignment counts as a write.
+The emulator tests verify behaviour through JNI.
 
 After adding the binding or the exclusion, regenerate the report:
 

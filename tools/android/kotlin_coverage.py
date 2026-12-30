@@ -250,15 +250,48 @@ def check_surfaces(kind, bindings, classes):
         raise RuntimeError(f"{kind} bindings name missing Kotlin API: " + ", ".join(missing))
 
 
+KOTLIN_PARAMETER = r"[a-zA-Z_]\w*(?:\s*:\s*[a-zA-Z_]\w*\??)?"
+KOTLIN_RECEIVER_TOKENS = re.compile(
+    rf"(?P<scope>\{{)(?:\s*(?P<parameters>{KOTLIN_PARAMETER}(?:\s*,\s*{KOTLIN_PARAMETER})*)\s*->)?"
+    r"|(?P<end>\})"
+    r"|\b(?:val|var)\s+(?P<local>[a-zA-Z_]\w*)(?:\s*:\s*(?P<type>[a-zA-Z_]\w*))?"
+    r"|(?<![.\w])(?P<receiver>[a-zA-Z_]\w*)\s*\??\.\s*(?P<member>[a-zA-Z_]\w*)\b"
+    r"(?P<write>\s*=(?!=))?"
+    r"|\b(?P<constructor>LuxPlayer)\s*(?=\()"
+)
+
+
+def references_in_source(code):
+    scopes = [{}]
+    for token in KOTLIN_RECEIVER_TOKENS.finditer(code):
+        if token["scope"]:
+            scope = {}
+            for parameter in (token["parameters"] or "").split(","):
+                name, _, owner = parameter.partition(":")
+                if name:
+                    scope[name.strip()] = owner.strip().removesuffix("?")
+            scopes.append(scope)
+        elif token["end"]:
+            scopes.pop()
+        elif token["local"]:
+            scopes[-1][token["local"]] = token["type"]
+        elif token["constructor"]:
+            yield f'{token["constructor"]}.<init>'
+        else:
+            for scope in reversed(scopes):
+                if token["receiver"] in scope:
+                    owner = scope[token["receiver"]]
+                    if owner:
+                        suffix = "=" if token["write"] else ""
+                        yield f'{owner}.{token["member"]}{suffix}'
+                    break
+
+
 def instrumented_references(directory):
     references = set()
     for source in directory.glob("*/src/androidTest/**/*.kt"):
         code = KOTLIN_COMMENTS_AND_LITERALS.sub(" ", source.read_text(encoding="utf-8"))
-        references.update(
-            f"{member}=" if assignment else member
-            for member, assignment in re.findall(r"\.\s*([a-zA-Z_]\w*)\b\s*(=(?!=))?", code)
-        )
-        references.update(f"{owner}.<init>" for owner in re.findall(r"\b(Lux\w+)\s*\(", code))
+        references.update(references_in_source(code))
     return references
 
 
@@ -267,9 +300,7 @@ def check_instrumented_bindings(kind, bindings, references):
     for declaration, (surfaces, _) in sorted(bindings.items()):
         if not surfaces:
             continue
-        members = {surface if surface.endswith(".<init>") else surface.split(".")[1]
-                   for surface in surfaces}
-        if members.isdisjoint(references):
+        if references.isdisjoint(surfaces):
             missing.append(f"{declaration} ({', '.join(surfaces)})")
     if missing:
         raise RuntimeError(f"{kind} bindings missing from instrumented Kotlin tests: " + ", ".join(missing))
