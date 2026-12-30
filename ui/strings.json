@@ -9,7 +9,9 @@
       },
       "locales": {
         "en": "{seconds, plural, one {Skip in # second} other {Skip in # seconds}}",
-        "ru": "{seconds, plural, one {Пропустить через # секунду} few {Пропустить через # секунды} many {Пропустить через # секунд} other {Пропустить через # секунды}}"
+        "ru": "{seconds, plural, one {Пропустить через # секунду} few {Пропустить через # секунды} many {Пропустить через # секунд} other {Пропустить через # секунды}}",
+        "es": "{seconds, plural, one {Omitir en # segundo} other {Omitir en # segundos}}",
+        "ca": "{seconds, plural, one {Omet en # segon} other {Omet en # segons}}"
       }
     },
     {
@@ -20,7 +22,9 @@
       },
       "locales": {
         "en": "Skip in {seconds}",
-        "ru": "Пропустить через {seconds} с"
+        "ru": "Пропустить через {seconds} с",
+        "es": "Omitir en {seconds}",
+        "ca": "Omet en {seconds}"
       }
     },
     {
@@ -32,7 +36,9 @@
       },
       "locales": {
         "en": "Ad {index} of {count}",
-        "ru": "Реклама {index} из {count}"
+        "ru": "Реклама {index} из {count}",
+        "es": "Anuncio {index} de {count}",
+        "ca": "Anunci {index} de {count}"
       }
     },
     {
@@ -44,7 +50,9 @@
       },
       "locales": {
         "en": "Ad {index}/{count}",
-        "ru": "Реклама {index}/{count}"
+        "ru": "Реклама {index}/{count}",
+        "es": "Anuncio {index}/{count}",
+        "ca": "Anunci {index}/{count}"
       }
     },
     {
@@ -53,7 +61,9 @@
       "arguments": {},
       "locales": {
         "en": "Advertisement",
-        "ru": "Реклама"
+        "ru": "Реклама",
+        "es": "Anuncio",
+        "ca": "Anunci"
       }
     },
     {
@@ -62,7 +72,9 @@
       "arguments": {},
       "locales": {
         "en": "Behind live",
-        "ru": "Отставание от прямого эфира"
+        "ru": "Отставание от прямого эфира",
+        "es": "Con retraso respecto al vivo",
+        "ca": "Amb retard respecte al directe"
       }
     },
     {
@@ -73,7 +85,9 @@
       },
       "locales": {
         "en": "Playback error {code}",
-        "ru": "Ошибка воспроизведения {code}"
+        "ru": "Ошибка воспроизведения {code}",
+        "es": "Error de reproducción {code}",
+        "ca": "Error de reproducció {code}"
       }
     },
     {
@@ -82,7 +96,9 @@
       "arguments": {},
       "locales": {
         "en": "Live",
-        "ru": "В прямом эфире"
+        "ru": "В прямом эфире",
+        "es": "En vivo",
+        "ca": "En directe"
       }
     },
     {
@@ -91,7 +107,9 @@
       "arguments": {},
       "locales": {
         "en": "Paused",
-        "ru": "Пауза"
+        "ru": "Пауза",
+        "es": "En pausa",
+        "ca": "En pausa"
       }
     },
     {
@@ -100,7 +118,9 @@
       "arguments": {},
       "locales": {
         "en": "Playing",
-        "ru": "Воспроизведение"
+        "ru": "Воспроизведение",
+        "es": "Reproduciendo",
+        "ca": "S’està reproduint"
       }
     },
     {
@@ -111,7 +131,9 @@
       },
       "locales": {
         "en": "Playback position changed to {position_s, plural, one {# second} other {# seconds}}",
-        "ru": "Позиция воспроизведения изменена на {position_s, plural, one {# секунду} few {# секунды} many {# секунд} other {# секунды}}"
+        "ru": "Позиция воспроизведения изменена на {position_s, plural, one {# секунду} few {# секунды} many {# секунд} other {# секунды}}",
+        "es": "La posición de reproducción cambió a {position_s, plural, one {# segundo} other {# segundos}}",
+        "ca": "La posició de reproducció ha canviat a {position_s, plural, one {# segon} other {# segons}}"
       }
     },
     {
@@ -120,7 +142,9 @@
       "arguments": {},
       "locales": {
         "en": "Learn more",
-        "ru": "Подробнее"
+        "ru": "Подробнее",
+        "es": "Más información",
+        "ca": "Més informació"
       }
     },
     {
@@ -129,7 +153,9 @@
       "arguments": {},
       "locales": {
         "en": "Full screen",
-        "ru": "На весь экран"
+        "ru": "На весь экран",
+        "es": "Pantalla completa",
+        "ca": "Pantalla completa"
       }
     },
     {
@@ -138,7 +164,9 @@
       "arguments": {},
       "locales": {
         "en": "Go to live",
-        "ru": "Перейти в эфир"
+        "ru": "Перейти в эфир",
+        "es": "Ir al vivo",
+        "ca": "Ves al directe"
       }
     },
     {
@@ -147,7 +175,9 @@
       "arguments": {},
       "locales": {
         "en": "LIVE",
-        "ru": "В ЭФИРЕ"
+        "ru": "В ЭФИРЕ",
+        "es": "EN VIVO",
+        "ca": "EN DIRECTE"
       }
     },
     {
@@ -156,7 +186,9 @@
       "arguments": {},
       "locales": {
         "en": "Mute",
-        "ru": "Выключить звук"
+        "ru": "Выключить звук",
+        "es": "Silenciar",
+        "ca": "Silencia"
       }
     },
     {
@@ -165,7 +197,9 @@
       "arguments": {},
       "locales": {
         "en": "Pause",
-        "ru": "Пауза"
+        "ru": "Пауза",
+        "es": "Pausar",
+        "ca": "Posa en pausa"
       }
     },
     {
@@ -174,7 +208,9 @@
       "arguments": {},
       "locales": {
         "en": "Picture in picture",
-        "ru": "Картинка в картинке"
+        "ru": "Картинка в картинке",
+        "es": "Imagen en imagen",
+        "ca": "Imatge en imatge"
       }
     },
     {
@@ -183,7 +219,9 @@
       "arguments": {},
       "locales": {
         "en": "Play",
-        "ru": "Воспроизвести"
+        "ru": "Воспроизвести",
+        "es": "Reproducir",
+        "ca": "Reprodueix"
       }
     },
     {
@@ -192,7 +230,9 @@
       "arguments": {},
       "locales": {
         "en": "Replay",
-        "ru": "Воспроизвести снова"
+        "ru": "Воспроизвести снова",
+        "es": "Volver a ver",
+        "ca": "Torna-ho a veure"
       }
     },
     {
@@ -201,7 +241,9 @@
       "arguments": {},
       "locales": {
         "en": "Seek",
-        "ru": "Перемотка"
+        "ru": "Перемотка",
+        "es": "Posición",
+        "ca": "Posició"
       }
     },
     {
@@ -210,7 +252,9 @@
       "arguments": {},
       "locales": {
         "en": "Settings",
-        "ru": "Настройки"
+        "ru": "Настройки",
+        "es": "Configuración",
+        "ca": "Configuració"
       }
     },
     {
@@ -219,7 +263,9 @@
       "arguments": {},
       "locales": {
         "en": "Skip ad",
-        "ru": "Пропустить рекламу"
+        "ru": "Пропустить рекламу",
+        "es": "Omitir anuncio",
+        "ca": "Omet l’anunci"
       }
     },
     {
@@ -228,7 +274,9 @@
       "arguments": {},
       "locales": {
         "en": "Volume",
-        "ru": "Громкость"
+        "ru": "Громкость",
+        "es": "Volumen",
+        "ca": "Volum"
       }
     },
     {
@@ -237,7 +285,9 @@
       "arguments": {},
       "locales": {
         "en": "Check your connection, then try again.",
-        "ru": "Проверьте подключение и попробуйте ещё раз."
+        "ru": "Проверьте подключение и попробуйте ещё раз.",
+        "es": "Revisa tu conexión y vuelve a intentarlo.",
+        "ca": "Comprova la connexió i torna-ho a provar."
       }
     },
     {
@@ -246,7 +296,9 @@
       "arguments": {},
       "locales": {
         "en": "Can’t connect",
-        "ru": "Не удалось подключиться"
+        "ru": "Не удалось подключиться",
+        "es": "No hay conexión",
+        "ca": "No hi ha connexió"
       }
     },
     {
@@ -255,7 +307,9 @@
       "arguments": {},
       "locales": {
         "en": "Your account or region may not include it.",
-        "ru": "Возможно, оно недоступно для вашей учётной записи или в вашем регионе."
+        "ru": "Возможно, оно недоступно для вашей учётной записи или в вашем регионе.",
+        "es": "Es posible que tu cuenta o región no lo incluya.",
+        "ca": "Potser el teu compte o la teva regió no l’inclouen."
       }
     },
     {
@@ -264,7 +318,9 @@
       "arguments": {},
       "locales": {
         "en": "You can’t watch this video",
-        "ru": "Вы не можете посмотреть это видео"
+        "ru": "Вы не можете посмотреть это видео",
+        "es": "No puedes ver este video",
+        "ca": "No pots veure aquest vídeo"
       }
     },
     {
@@ -273,7 +329,9 @@
       "arguments": {},
       "locales": {
         "en": "It may have been moved or removed.",
-        "ru": "Возможно, его переместили или удалили."
+        "ru": "Возможно, его переместили или удалили.",
+        "es": "Es posible que se haya movido o eliminado.",
+        "ca": "Potser s’ha mogut o s’ha eliminat."
       }
     },
     {
@@ -282,7 +340,9 @@
       "arguments": {},
       "locales": {
         "en": "This video isn’t available",
-        "ru": "Видео недоступно"
+        "ru": "Видео недоступно",
+        "es": "Este video no está disponible",
+        "ca": "Aquest vídeo no està disponible"
       }
     },
     {
@@ -291,7 +351,9 @@
       "arguments": {},
       "locales": {
         "en": "Try again in a moment.",
-        "ru": "Попробуйте ещё раз через минуту."
+        "ru": "Попробуйте ещё раз через минуту.",
+        "es": "Vuelve a intentarlo en un momento.",
+        "ca": "Torna-ho a provar d’aquí a un moment."
       }
     },
     {
@@ -300,7 +362,9 @@
       "arguments": {},
       "locales": {
         "en": "The service is busy",
-        "ru": "Сервис занят"
+        "ru": "Сервис занят",
+        "es": "El servicio está ocupado",
+        "ca": "El servei està ocupat"
       }
     },
     {
@@ -309,7 +373,9 @@
       "arguments": {},
       "locales": {
         "en": "The file can’t be read.",
-        "ru": "Не удалось прочитать файл."
+        "ru": "Не удалось прочитать файл.",
+        "es": "El archivo no se puede leer.",
+        "ca": "El fitxer no es pot llegir."
       }
     },
     {
@@ -318,7 +384,9 @@
       "arguments": {},
       "locales": {
         "en": "This video is damaged",
-        "ru": "Видео повреждено"
+        "ru": "Видео повреждено",
+        "es": "Este video está dañado",
+        "ca": "Aquest vídeo està malmès"
       }
     },
     {
@@ -327,7 +395,9 @@
       "arguments": {},
       "locales": {
         "en": "Try another browser or device.",
-        "ru": "Попробуйте другой браузер или устройство."
+        "ru": "Попробуйте другой браузер или устройство.",
+        "es": "Prueba con otro navegador o dispositivo.",
+        "ca": "Prova amb un altre navegador o dispositiu."
       }
     },
     {
@@ -336,7 +406,9 @@
       "arguments": {},
       "locales": {
         "en": "This device can’t play this video",
-        "ru": "Устройство не может воспроизвести это видео"
+        "ru": "Устройство не может воспроизвести это видео",
+        "es": "Este dispositivo no puede reproducir este video",
+        "ca": "Aquest dispositiu no pot reproduir aquest vídeo"
       }
     },
     {
@@ -345,7 +417,9 @@
       "arguments": {},
       "locales": {
         "en": "It can’t be unlocked on this device or account.",
-        "ru": "Его нельзя разблокировать на этом устройстве или с этой учётной записью."
+        "ru": "Его нельзя разблокировать на этом устройстве или с этой учётной записью.",
+        "es": "No se puede desbloquear en este dispositivo o con esta cuenta.",
+        "ca": "No es pot desbloquejar en aquest dispositiu o amb aquest compte."
       }
     },
     {
@@ -354,7 +428,9 @@
       "arguments": {},
       "locales": {
         "en": "This video is protected",
-        "ru": "Видео защищено"
+        "ru": "Видео защищено",
+        "es": "Este video está protegido",
+        "ca": "Aquest vídeo està protegit"
       }
     },
     {
@@ -363,7 +439,9 @@
       "arguments": {},
       "locales": {
         "en": "Copied",
-        "ru": "Скопировано"
+        "ru": "Скопировано",
+        "es": "Copiado",
+        "ca": "Copiat"
       }
     },
     {
@@ -374,7 +452,9 @@
       },
       "locales": {
         "en": "{code}, copy",
-        "ru": "{code}, скопировать"
+        "ru": "{code}, скопировать",
+        "es": "{code}, copiar",
+        "ca": "{code}, copia"
       }
     },
     {
@@ -383,7 +463,9 @@
       "arguments": {},
       "locales": {
         "en": "Close the video and open it again.",
-        "ru": "Закройте видео и откройте его снова."
+        "ru": "Закройте видео и откройте его снова.",
+        "es": "Cierra el video y vuelve a abrirlo.",
+        "ca": "Tanca el vídeo i torna’l a obrir."
       }
     },
     {
@@ -392,7 +474,9 @@
       "arguments": {},
       "locales": {
         "en": "Something went wrong",
-        "ru": "Что-то пошло не так"
+        "ru": "Что-то пошло не так",
+        "es": "Algo salió mal",
+        "ca": "Alguna cosa ha anat malament"
       }
     },
     {
@@ -401,7 +485,9 @@
       "arguments": {},
       "locales": {
         "en": "Leave full screen",
-        "ru": "Выйти из полноэкранного режима"
+        "ru": "Выйти из полноэкранного режима",
+        "es": "Salir de pantalla completa",
+        "ca": "Surt de la pantalla completa"
       }
     },
     {
@@ -413,7 +499,9 @@
       },
       "locales": {
         "en": "{category, select, network {Network error {code}.} decode {Decoder error {code}.} other {Playback stopped. Error {code}.}}",
-        "ru": "{category, select, network {Ошибка сети {code}.} decode {Ошибка декодирования {code}.} other {Воспроизведение остановлено. Ошибка {code}.}}"
+        "ru": "{category, select, network {Ошибка сети {code}.} decode {Ошибка декодирования {code}.} other {Воспроизведение остановлено. Ошибка {code}.}}",
+        "es": "{category, select, network {Error de red {code}.} decode {Error del decodificador {code}.} other {La reproducción se detuvo. Error {code}.}}",
+        "ca": "{category, select, network {Error de xarxa {code}.} decode {Error del descodificador {code}.} other {La reproducció s’ha aturat. Error {code}.}}"
       }
     },
     {
@@ -422,7 +510,9 @@
       "arguments": {},
       "locales": {
         "en": "Try again",
-        "ru": "Попробовать ещё раз"
+        "ru": "Попробовать ещё раз",
+        "es": "Reintentar",
+        "ca": "Torna-ho a provar"
       }
     },
     {
@@ -431,7 +521,9 @@
       "arguments": {},
       "locales": {
         "en": "Playback error",
-        "ru": "Ошибка воспроизведения"
+        "ru": "Ошибка воспроизведения",
+        "es": "Error de reproducción",
+        "ca": "Error de reproducció"
       }
     },
     {
@@ -440,7 +532,9 @@
       "arguments": {},
       "locales": {
         "en": "Audio",
-        "ru": "Звук"
+        "ru": "Звук",
+        "es": "Audio",
+        "ca": "Àudio"
       }
     },
     {
@@ -449,7 +543,9 @@
       "arguments": {},
       "locales": {
         "en": "Captions",
-        "ru": "Субтитры"
+        "ru": "Субтитры",
+        "es": "Subtítulos",
+        "ca": "Subtítols"
       }
     },
     {
@@ -458,7 +554,9 @@
       "arguments": {},
       "locales": {
         "en": "Off",
-        "ru": "Выкл."
+        "ru": "Выкл.",
+        "es": "Desactivados",
+        "ca": "Desactivats"
       }
     },
     {
@@ -467,7 +565,9 @@
       "arguments": {},
       "locales": {
         "en": "Close",
-        "ru": "Закрыть"
+        "ru": "Закрыть",
+        "es": "Cerrar",
+        "ca": "Tanca"
       }
     },
     {
@@ -478,7 +578,9 @@
       },
       "locales": {
         "en": "{text}",
-        "ru": "{text}"
+        "ru": "{text}",
+        "es": "{text}",
+        "ca": "{text}"
       }
     },
     {
@@ -487,7 +589,9 @@
       "arguments": {},
       "locales": {
         "en": "Quality",
-        "ru": "Качество"
+        "ru": "Качество",
+        "es": "Calidad",
+        "ca": "Qualitat"
       }
     },
     {
@@ -496,7 +600,9 @@
       "arguments": {},
       "locales": {
         "en": "Auto",
-        "ru": "Авто"
+        "ru": "Авто",
+        "es": "Auto",
+        "ca": "Auto"
       }
     },
     {
@@ -505,7 +611,9 @@
       "arguments": {},
       "locales": {
         "en": "Speed",
-        "ru": "Скорость"
+        "ru": "Скорость",
+        "es": "Velocidad",
+        "ca": "Velocitat"
       }
     },
     {
@@ -514,7 +622,9 @@
       "arguments": {},
       "locales": {
         "en": "Normal",
-        "ru": "Обычная"
+        "ru": "Обычная",
+        "es": "Normal",
+        "ca": "Normal"
       }
     },
     {
@@ -523,6 +633,8 @@
       "arguments": {},
       "locales": {
         "en": "Subtitles",
+        "es": "Subtítulos",
+        "ca": "Subtítols",
         "ru": "Субтитры"
       }
     },
@@ -532,6 +644,8 @@
       "arguments": {},
       "locales": {
         "en": "That part is no longer available. Playing the oldest one.",
+        "es": "Esa parte ya no está disponible. Se reproduce la más antigua.",
+        "ca": "Aquesta part ja no està disponible. Es reprodueix la més antiga.",
         "ru": "Этот фрагмент больше недоступен. Воспроизводится самый ранний."
       }
     },
@@ -541,6 +655,8 @@
       "arguments": {},
       "locales": {
         "en": "Dismiss",
+        "es": "Descartar",
+        "ca": "Descarta",
         "ru": "Закрыть"
       }
     },
@@ -550,6 +666,8 @@
       "arguments": {},
       "locales": {
         "en": "HDR isn’t available on this screen now. Playing in SDR.",
+        "es": "HDR ya no está disponible en esta pantalla. Se reproduce en SDR.",
+        "ca": "HDR ja no està disponible en aquesta pantalla. Es reprodueix en SDR.",
         "ru": "HDR сейчас недоступен на этом экране. Воспроизводится в SDR."
       }
     },
@@ -561,6 +679,8 @@
       },
       "locales": {
         "en": "This video is incomplete. It ends at {time}.",
+        "es": "Este video está incompleto. Termina en {time}.",
+        "ca": "Aquest vídeo està incomplet. Acaba a {time}.",
         "ru": "Это видео неполное. Оно заканчивается на {time}."
       }
     },
@@ -570,6 +690,8 @@
       "arguments": {},
       "locales": {
         "en": "Subtitles can’t be shown.",
+        "es": "No se pueden mostrar los subtítulos.",
+        "ca": "No es poden mostrar els subtítols.",
         "ru": "Не удаётся показать субтитры."
       }
     },
@@ -579,6 +701,8 @@
       "arguments": {},
       "locales": {
         "en": "Close statistics",
+        "es": "Cerrar estadísticas",
+        "ca": "Tanca les estadístiques",
         "ru": "Закрыть статистику"
       }
     },
@@ -588,6 +712,8 @@
       "arguments": {},
       "locales": {
         "en": "Statistics code",
+        "es": "Código de estadísticas",
+        "ca": "Codi d’estadístiques",
         "ru": "Код статистики"
       }
     },
@@ -597,6 +723,8 @@
       "arguments": {},
       "locales": {
         "en": "Copied",
+        "es": "Copiado",
+        "ca": "Copiat",
         "ru": "Скопировано"
       }
     },
@@ -606,6 +734,8 @@
       "arguments": {},
       "locales": {
         "en": "Copy all",
+        "es": "Copiar todo",
+        "ca": "Copia-ho tot",
         "ru": "Скопировать всё"
       }
     },
@@ -618,6 +748,8 @@
       },
       "locales": {
         "en": "{entered} of {total}",
+        "es": "{entered} de {total}",
+        "ca": "{entered} de {total}",
         "ru": "{entered} из {total}"
       }
     },
@@ -627,6 +759,8 @@
       "arguments": {},
       "locales": {
         "en": "Swipe",
+        "es": "Desliza",
+        "ca": "Llisca",
         "ru": "Смахните"
       }
     },
@@ -638,7 +772,9 @@
       },
       "locales": {
         "en": "-{clock}",
-        "ru": "-{clock}"
+        "ru": "-{clock}",
+        "es": "-{clock}",
+        "ca": "-{clock}"
       }
     },
     {
@@ -649,7 +785,9 @@
       },
       "locales": {
         "en": "Live, {behind_s, plural, one {# second} other {# seconds}} behind",
-        "ru": "Прямой эфир, отставание на {behind_s, plural, one {# секунду} few {# секунды} many {# секунд} other {# секунды}}"
+        "ru": "Прямой эфир, отставание на {behind_s, plural, one {# секунду} few {# секунды} many {# секунд} other {# секунды}}",
+        "es": "En vivo, {behind_s, plural, one {# segundo} other {# segundos}} de retraso",
+        "ca": "En directe, {behind_s, plural, one {# segon} other {# segons}} de retard"
       }
     },
     {
@@ -658,7 +796,9 @@
       "arguments": {},
       "locales": {
         "en": "Muted",
-        "ru": "Без звука"
+        "ru": "Без звука",
+        "es": "Silenciado",
+        "ca": "Silenciat"
       }
     },
     {
@@ -669,7 +809,9 @@
       },
       "locales": {
         "en": "{percent}%",
-        "ru": "{percent}%"
+        "ru": "{percent}%",
+        "es": "{percent} %",
+        "ca": "{percent}%"
       }
     },
     {
@@ -681,7 +823,9 @@
       },
       "locales": {
         "en": "{elapsed_s, plural, one {# second} other {# seconds}} of {total_s, plural, one {# second} other {# seconds}}",
-        "ru": "{elapsed_s, plural, one {# секунда} few {# секунды} many {# секунд} other {# секунды}} из {total_s, plural, one {# секунды} few {# секунд} many {# секунд} other {# секунд}}"
+        "ru": "{elapsed_s, plural, one {# секунда} few {# секунды} many {# секунд} other {# секунды}} из {total_s, plural, one {# секунды} few {# секунд} many {# секунд} other {# секунд}}",
+        "es": "{elapsed_s, plural, one {# segundo} other {# segundos}} de {total_s, plural, one {# segundo} other {# segundos}}",
+        "ca": "{elapsed_s, plural, one {# segon} other {# segons}} de {total_s, plural, one {# segon} other {# segons}}"
       }
     }
   ]

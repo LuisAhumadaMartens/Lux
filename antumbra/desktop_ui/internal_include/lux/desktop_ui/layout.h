@@ -148,6 +148,10 @@ struct BarSpacing {
   float glass_bottom = 0;
   float glass_radius = 0;
   float edge_inset = 0;
+  float reach = 0;
+  float button_across = 0;
+  float button_below = 0;
+  float row_reach = 0;
   float scale = 1;
   std::optional<float> text;
 

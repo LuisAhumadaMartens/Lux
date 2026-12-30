@@ -11,6 +11,18 @@
             "value": "{seconds, plural, one {Skip in # second} other {Skip in # seconds}}"
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{seconds, plural, one {Omitir en # segundo} other {Omitir en # segundos}}"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{seconds, plural, one {Omet en # segon} other {Omet en # segons}}"
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -39,6 +51,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Skip in {seconds}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omitir en {seconds}"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omet en {seconds}"
           }
         },
         "ru": {
@@ -71,6 +95,18 @@
             "value": "Ad {index} of {count}"
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anuncio {index} de {count}"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anunci {index} de {count}"
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -99,6 +135,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ad {index}/{count}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anuncio {index}/{count}"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anunci {index}/{count}"
           }
         },
         "ru": {
@@ -131,6 +179,18 @@
             "value": "Advertisement"
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anuncio"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anunci"
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -159,6 +219,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Behind live"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con retraso respecto al vivo"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Amb retard respecte al directe"
           }
         },
         "ru": {
@@ -191,6 +263,18 @@
             "value": "Playback error {code}"
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Error de reproducción {code}"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Error de reproducció {code}"
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -219,6 +303,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Live"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En vivo"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En directe"
           }
         },
         "ru": {
@@ -251,6 +347,18 @@
             "value": "Paused"
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pausa"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En pausa"
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -279,6 +387,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Playing"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproduciendo"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S’està reproduint"
           }
         },
         "ru": {
@@ -311,6 +431,18 @@
             "value": "Playback position changed to {position_s, plural, one {# second} other {# seconds}}"
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La posición de reproducción cambió a {position_s, plural, one {# segundo} other {# segundos}}"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La posició de reproducció ha canviat a {position_s, plural, one {# segon} other {# segons}}"
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -339,6 +471,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Learn more"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más información"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Més informació"
           }
         },
         "ru": {
@@ -371,6 +515,18 @@
             "value": "Full screen"
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pantalla completa"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pantalla completa"
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -399,6 +555,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Go to live"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ir al vivo"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ves al directe"
           }
         },
         "ru": {
@@ -431,6 +599,18 @@
             "value": "LIVE"
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EN VIVO"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EN DIRECTE"
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -459,6 +639,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mute"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silenciar"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silencia"
           }
         },
         "ru": {
@@ -491,6 +683,18 @@
             "value": "Pause"
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausar"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posa en pausa"
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -519,6 +723,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Picture in picture"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imagen en imagen"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imatge en imatge"
           }
         },
         "ru": {
@@ -551,6 +767,18 @@
             "value": "Play"
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reproducir"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reprodueix"
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -579,6 +807,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Replay"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a ver"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Torna-ho a veure"
           }
         },
         "ru": {
@@ -611,6 +851,18 @@
             "value": "Seek"
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posición"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posició"
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -639,6 +891,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Settings"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuración"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuració"
           }
         },
         "ru": {
@@ -671,6 +935,18 @@
             "value": "Skip ad"
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omitir anuncio"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omet l’anunci"
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -699,6 +975,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Volume"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volumen"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volum"
           }
         },
         "ru": {
@@ -731,6 +1019,18 @@
             "value": "Check your connection, then try again."
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revisa tu conexión y vuelve a intentarlo."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprova la connexió i torna-ho a provar."
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -759,6 +1059,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Can’t connect"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay conexión"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hi ha connexió"
           }
         },
         "ru": {
@@ -791,6 +1103,18 @@
             "value": "Your account or region may not include it."
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es posible que tu cuenta o región no lo incluya."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Potser el teu compte o la teva regió no l’inclouen."
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -819,6 +1143,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "You can’t watch this video"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No puedes ver este video"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No pots veure aquest vídeo"
           }
         },
         "ru": {
@@ -851,6 +1187,18 @@
             "value": "It may have been moved or removed."
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es posible que se haya movido o eliminado."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Potser s’ha mogut o s’ha eliminat."
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -879,6 +1227,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "This video isn’t available"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este video no está disponible"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aquest vídeo no està disponible"
           }
         },
         "ru": {
@@ -911,6 +1271,18 @@
             "value": "Try again in a moment."
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vuelve a intentarlo en un momento."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Torna-ho a provar d’aquí a un moment."
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -939,6 +1311,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "The service is busy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servicio está ocupado"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servei està ocupat"
           }
         },
         "ru": {
@@ -971,6 +1355,18 @@
             "value": "The file can’t be read."
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El archivo no se puede leer."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El fitxer no es pot llegir."
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -999,6 +1395,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "This video is damaged"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este video está dañado"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aquest vídeo està malmès"
           }
         },
         "ru": {
@@ -1031,6 +1439,18 @@
             "value": "Try another browser or device."
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prueba con otro navegador o dispositivo."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prova amb un altre navegador o dispositiu."
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -1059,6 +1479,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "This device can’t play this video"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este dispositivo no puede reproducir este video"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aquest dispositiu no pot reproduir aquest vídeo"
           }
         },
         "ru": {
@@ -1091,6 +1523,18 @@
             "value": "It can’t be unlocked on this device or account."
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede desbloquear en este dispositivo o con esta cuenta."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No es pot desbloquejar en aquest dispositiu o amb aquest compte."
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -1119,6 +1563,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "This video is protected"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este video está protegido"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aquest vídeo està protegit"
           }
         },
         "ru": {
@@ -1151,6 +1607,18 @@
             "value": "Copied"
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiado"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiat"
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -1179,6 +1647,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "{code}, copy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{code}, copiar"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{code}, copia"
           }
         },
         "ru": {
@@ -1211,6 +1691,18 @@
             "value": "Close the video and open it again."
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cierra el video y vuelve a abrirlo."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tanca el vídeo i torna’l a obrir."
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -1239,6 +1731,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Something went wrong"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Algo salió mal"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alguna cosa ha anat malament"
           }
         },
         "ru": {
@@ -1271,6 +1775,18 @@
             "value": "Leave full screen"
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salir de pantalla completa"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Surt de la pantalla completa"
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -1299,6 +1815,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "{category, select, network {Network error {code}.} decode {Decoder error {code}.} other {Playback stopped. Error {code}.}}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{category, select, network {Error de red {code}.} decode {Error del decodificador {code}.} other {La reproducción se detuvo. Error {code}.}}"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{category, select, network {Error de xarxa {code}.} decode {Error del descodificador {code}.} other {La reproducció s’ha aturat. Error {code}.}}"
           }
         },
         "ru": {
@@ -1331,6 +1859,18 @@
             "value": "Try again"
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reintentar"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Torna-ho a provar"
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -1359,6 +1899,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Playback error"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Error de reproducción"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Error de reproducció"
           }
         },
         "ru": {
@@ -1391,6 +1943,18 @@
             "value": "Audio"
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Àudio"
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -1419,6 +1983,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Captions"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtítulos"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtítols"
           }
         },
         "ru": {
@@ -1451,6 +2027,18 @@
             "value": "Off"
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactivados"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactivats"
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -1481,6 +2069,18 @@
             "value": "Close"
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tanca"
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -1506,6 +2106,18 @@
       "extractionState": "manual",
       "localizations": {
         "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{text}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{text}"
+          }
+        },
+        "ca": {
           "stringUnit": {
             "state": "translated",
             "value": "{text}"
@@ -1541,6 +2153,18 @@
             "value": "Quality"
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calidad"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qualitat"
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -1566,6 +2190,18 @@
       "extractionState": "manual",
       "localizations": {
         "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto"
+          }
+        },
+        "ca": {
           "stringUnit": {
             "state": "translated",
             "value": "Auto"
@@ -1601,6 +2237,18 @@
             "value": "Speed"
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Velocidad"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Velocitat"
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -1626,6 +2274,18 @@
       "extractionState": "manual",
       "localizations": {
         "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normal"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normal"
+          }
+        },
+        "ca": {
           "stringUnit": {
             "state": "translated",
             "value": "Normal"
@@ -1661,6 +2321,18 @@
             "value": "Subtitles"
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtítulos"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtítols"
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -1689,6 +2361,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "That part is no longer available. Playing the oldest one."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esa parte ya no está disponible. Se reproduce la más antigua."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aquesta part ja no està disponible. Es reprodueix la més antiga."
           }
         },
         "ru": {
@@ -1721,6 +2405,18 @@
             "value": "Dismiss"
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descartar"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descarta"
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -1749,6 +2445,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "HDR isn’t available on this screen now. Playing in SDR."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HDR ya no está disponible en esta pantalla. Se reproduce en SDR."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HDR ja no està disponible en aquesta pantalla. Es reprodueix en SDR."
           }
         },
         "ru": {
@@ -1781,6 +2489,18 @@
             "value": "This video is incomplete. It ends at {time}."
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este video está incompleto. Termina en {time}."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aquest vídeo està incomplet. Acaba a {time}."
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -1809,6 +2529,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Subtitles can’t be shown."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pueden mostrar los subtítulos."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No es poden mostrar els subtítols."
           }
         },
         "ru": {
@@ -1841,6 +2573,18 @@
             "value": "Close statistics"
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar estadísticas"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tanca les estadístiques"
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -1869,6 +2613,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Statistics code"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Código de estadísticas"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codi d’estadístiques"
           }
         },
         "ru": {
@@ -1901,6 +2657,18 @@
             "value": "Copied"
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiado"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiat"
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -1929,6 +2697,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Copy all"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar todo"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copia-ho tot"
           }
         },
         "ru": {
@@ -1961,6 +2741,18 @@
             "value": "{entered} of {total}"
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{entered} de {total}"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{entered} de {total}"
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -1991,6 +2783,18 @@
             "value": "Swipe"
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desliza"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Llisca"
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -2016,6 +2820,18 @@
       "extractionState": "manual",
       "localizations": {
         "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "-{clock}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "-{clock}"
+          }
+        },
+        "ca": {
           "stringUnit": {
             "state": "translated",
             "value": "-{clock}"
@@ -2051,6 +2867,18 @@
             "value": "Live, {behind_s, plural, one {# second} other {# seconds}} behind"
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En vivo, {behind_s, plural, one {# segundo} other {# segundos}} de retraso"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En directe, {behind_s, plural, one {# segon} other {# segons}} de retard"
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -2081,6 +2909,18 @@
             "value": "Muted"
           }
         },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silenciado"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silenciat"
+          }
+        },
         "ru": {
           "stringUnit": {
             "state": "translated",
@@ -2106,6 +2946,18 @@
       "extractionState": "manual",
       "localizations": {
         "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{percent}%"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{percent} %"
+          }
+        },
+        "ca": {
           "stringUnit": {
             "state": "translated",
             "value": "{percent}%"
@@ -2139,6 +2991,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "{elapsed_s, plural, one {# second} other {# seconds}} of {total_s, plural, one {# second} other {# seconds}}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{elapsed_s, plural, one {# segundo} other {# segundos}} de {total_s, plural, one {# segundo} other {# segundos}}"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{elapsed_s, plural, one {# segon} other {# segons}} de {total_s, plural, one {# segon} other {# segons}}"
           }
         },
         "ru": {

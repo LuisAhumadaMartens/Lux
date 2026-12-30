@@ -94,8 +94,10 @@ The margins and gaps measure from the icon, not from its larger touch target. On
 `spacing.side_px`, less the part of the target beyond the icon, for the players that do not read those settings and for
 ad breaks.
 
-Two touch targets never overlap. Buttons are therefore at least 20 pixels apart on desktop, 24 on phones and tablets and
-36 on a TV, also in a theme or size that asks for less.
+Buttons are exactly `spacing.button_gap_px` apart. A player narrower than 620 pixels limits that gap to 16 pixels, and one
+narrower than 480 pixels to 14. An upright player always uses 16. With touch the gap is at least 23 pixels, and exactly
+20 in a player narrower than 480 pixels that is not upright. A touch target never moves a button. Where two targets
+would overlap, they meet in the middle of the space between them.
 
-On a TV the sizes are one and a half times as large, and phones and tablets use a touch target of 48 pixels. Both come
-from the density files in `base/tokens/`.
+On a TV the sizes are one and a half times as large, and phones and tablets use a touch target of up to 48 pixels. Both
+come from the density files in `base/tokens/`.

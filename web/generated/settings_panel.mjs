@@ -4568,7 +4568,7 @@ export const settingsPanelDescriptors = [
     "unit": "px",
     "format": "",
     "values": [],
-    "description": "Gap in logical pixels between neighbouring buttons. Zero uses `ui.controls.spacing.gap_px`. The gap never becomes so small that the pointer targets of two buttons overlap.",
+    "description": "Gap in logical pixels between neighbouring buttons. Zero uses `ui.controls.spacing.gap_px`. Where the pointer targets of two buttons would overlap, they meet in the middle of the gap.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",
