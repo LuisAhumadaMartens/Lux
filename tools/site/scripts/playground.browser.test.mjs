@@ -144,6 +144,8 @@ test("live edits update aliases, report contrast and round-trip on a prefixed si
     const shared = await page.getByLabel("Share this preview").inputValue();
     assert.match(shared, /#color.control.background=%23ffffff/);
     await background.fill("#00000080");
+    assert.match(await buttonContrast.innerText(), /20\.17:1\s+Meets 4\.5:1 in preview/);
+    await page.getByLabel("color.surface.base", { exact: true }).fill("#00000080");
     assert.match(await buttonContrast.innerText(), /Needs an opaque backdrop/);
 
     await page.goto(shared);
@@ -222,7 +224,7 @@ test("shows shipped colours in OKLCH and accepts, previews and exports OKLCH edi
     assert.equal(await background.getAttribute("aria-invalid"), "true");
 
     await background.fill("oklch(20% 0.04 260 / 50%)");
-    assert.match(await buttonContrast.innerText(), /Needs an opaque backdrop/);
+    assert.match(await buttonContrast.innerText(), /18\.73:1\s+Meets 4\.5:1 in preview/);
     const shared = await page.getByLabel("Share this preview").inputValue();
     await page.goto(shared);
     await page.getByText("Semantic · color", { exact: true }).click();
