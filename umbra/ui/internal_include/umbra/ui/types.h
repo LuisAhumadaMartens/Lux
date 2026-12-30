@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -184,6 +185,23 @@ struct MenuNode {
   friend bool operator==(const MenuNode&, const MenuNode&) = default;
 };
 
+struct ProgressStyle {
+  std::int64_t rest_height_px = 0;
+  std::int64_t awake_height_px = 0;
+  double rest_opacity = 0;
+  double near_opacity = 0.2;
+  bool show_buffered = true;
+  friend bool operator==(const ProgressStyle&, const ProgressStyle&) = default;
+};
+
+struct BottomShade {
+  double height = 0;
+  double rest_strength = 1;
+  double near_strength = 1;
+  double smallest_height = 0;
+  friend bool operator==(const BottomShade&, const BottomShade&) = default;
+};
+
 enum class ViewportControls { kWide, kCompact, kNarrow, kMinimal };
 
 [[nodiscard]] constexpr bool AllowsViewportControl(ViewportControls mode,
@@ -235,6 +253,8 @@ struct UiConfig {
   AdKeyboardShortcuts ads_keyboard_shortcuts =
       AdKeyboardShortcuts::kMediaKeysOnly;
   SizingConfig size;
+  std::optional<ProgressStyle> progress_style = std::nullopt;
+  std::optional<BottomShade> bottom_shade = std::nullopt;
   [[nodiscard]] bool ControlBarRtl() const { return rtl && mirror_control_bar; }
   friend bool operator==(const UiConfig&, const UiConfig&) = default;
 };

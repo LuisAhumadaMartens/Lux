@@ -123,6 +123,7 @@ void InputTranslator::ReportTrackDistance(Point point, const Layout& layout,
 }
 
 void InputTranslator::Leave(std::vector<Input>& out) {
+  interaction_.pointer.reset();
   if (pointer_in_band_ || track_reported_) {
     pointer_in_band_ = false;
     track_reported_ = false;
@@ -152,6 +153,7 @@ void InputTranslator::OnMotion(const SDL_MouseMotionEvent& motion,
     }
     return;
   }
+  interaction_.pointer = point;
   out.emplace_back(umbra::ui::Intent{umbra::ui::PointerActivity{}});
   interaction_.menu_row = std::nullopt;
   if (layout.menu.has_value() && layout.menu->panel.Contains(point)) {
@@ -234,6 +236,7 @@ void InputTranslator::OnButtonDown(Point point, bool touch,
     return;
   }
   if (!touch) {
+    interaction_.pointer = point;
     out.emplace_back(umbra::ui::Intent{umbra::ui::PointerActivity{}});
   }
   interaction_.pressed = std::nullopt;

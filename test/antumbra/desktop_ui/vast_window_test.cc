@@ -218,6 +218,12 @@ std::optional<Rect> Drawn(const GlassCommand& command) {
   return command.opacity > 0 ? std::optional(command.rect) : std::nullopt;
 }
 
+std::optional<Rect> Drawn(const ShadeCommand& command) {
+  return command.middle_alpha > 0 || command.bottom_alpha > 0
+             ? std::optional(command.rect)
+             : std::nullopt;
+}
+
 Rect Under(const Affine& motion, const Rect& rect) {
   const std::array<Point, 4> corners = {
       motion.Apply(Point{rect.x, rect.y}),

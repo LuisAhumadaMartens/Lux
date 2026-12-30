@@ -1015,15 +1015,23 @@ test("an absolute finger press reported as mouse scrubs on contact and stays tou
       const onContact = {
         touch: root.hasAttribute("data-touch-input"),
         scrubbing: seekbar.hasAttribute("data-finger-scrub"),
+        contact: seekbar.hasAttribute("data-touch-contact"),
         played: seekbar.querySelector("[part=seekbar-played]").style.width,
       };
       fire("pointermove", 0.25, -60);
       fire("pointermove", 0.55, -60);
       fire("pointerup", 0.55, -60);
       fire("click", 0.55, -60);
-      return { onContact, touch: root.hasAttribute("data-touch-input"), scrubbing: seekbar.hasAttribute("data-finger-scrub") };
+      return {
+        onContact, touch: root.hasAttribute("data-touch-input"),
+        scrubbing: seekbar.hasAttribute("data-finger-scrub"),
+        contact: seekbar.hasAttribute("data-touch-contact"),
+      };
     });
-    assert.deepEqual(types, { onContact: { touch: true, scrubbing: true, played: "25%" }, touch: true, scrubbing: false });
+    assert.deepEqual(types, {
+      onContact: { touch: true, scrubbing: true, contact: true, played: "25%" },
+      touch: true, scrubbing: false, contact: false,
+    });
     assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_MOVE 0.25", "SCRUB_MOVE 0.55", "SCRUB_END"]);
   });
 });
