@@ -345,6 +345,16 @@ export interface LuxUiLayoutSection {
   readonly name: string;
   readonly regions: readonly LuxUiLayoutRegion[];
   readonly ad_band: readonly string[];
+  readonly spacing?: {
+    readonly gap_px: number;
+    readonly button_gap_px: number;
+    readonly row_gap_px: number;
+    readonly side_px: number;
+    readonly bottom_px: number;
+  };
+  readonly shadows?: boolean;
+  readonly glass?: "inset" | "awake";
+  readonly centre_play?: "bare" | "disc" | "glass";
 }
 
 export interface LuxUiProgressSection {
@@ -360,6 +370,7 @@ export interface LuxUiProgressSection {
   readonly idle: "hidden" | "progress";
   readonly time_mode: "elapsed_total" | "elapsed_remaining" | "split_total" | "split_remaining" | "remaining";
   readonly time_toggle: boolean;
+  readonly time_separator?: "bar" | "dot";
   readonly rest_height_px?: number;
   readonly awake_height_px?: number;
   readonly rest_opacity?: number;

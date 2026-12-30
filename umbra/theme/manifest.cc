@@ -199,9 +199,28 @@ std::optional<std::string> ControlAppearanceSettingProblem(
     if (!height.has_value() || *height < 0 || *height > 64) {
       return std::string("a progress height is an integer from 0 to 64");
     }
-  } else if (key == "ui.progress.show_buffered") {
+  } else if (key.starts_with("ui.controls.spacing.")) {
+    const auto distance = AsInteger(value);
+    if (!distance.has_value() || *distance < 0 || *distance > 256) {
+      return std::string("a control spacing is an integer from 0 to 256");
+    }
+  } else if (key == "ui.progress.show_buffered" ||
+             key == "ui.controls.shadows") {
     if (!AsBool(value).has_value()) {
-      return std::string("showing the buffered range is a boolean");
+      return std::string(
+          "showing the buffered range or the control shadows is a boolean");
+    }
+  } else if (key == "ui.controls.centre_play") {
+    if (!IsOneOf(value, {"none", "bare", "disc", "glass"})) {
+      return std::string("the centre play button is none, bare, disc or glass");
+    }
+  } else if (key == "ui.controls.glass") {
+    if (!IsOneOf(value, {"full", "inset", "awake"})) {
+      return std::string("the control glass is full, inset or awake");
+    }
+  } else if (key == "ui.time.separator") {
+    if (!IsOneOf(value, {"slash", "bar", "dot"})) {
+      return std::string("the time separator is slash, bar or dot");
     }
   } else if (key == "ui.progress.rest_opacity" ||
              key == "ui.progress.near_opacity" ||

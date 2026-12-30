@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-58 settings in the `ui` namespace. See the [settings reference index](README.md).
+67 settings in the `ui` namespace. See the [settings reference index](README.md).
 
 <a id="ui.controls.auto_hide_ms"></a>
 
@@ -22,6 +22,53 @@ Inactivity before the controls hide. The default of 3000 ms follows #97.
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+
+<a id="ui.controls.centre_play"></a>
+
+## `ui.controls.centre_play`
+
+The large play button in the middle of a paused video. With touch it also pauses while the controls show.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"none"` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+| Value | Meaning |
+|-------|---------|
+| `none` | No button. |
+| `bare` | The icon alone. |
+| `disc` | The icon on a translucent disc. |
+| `glass` | The icon on a disc of glass. |
+
+<a id="ui.controls.glass"></a>
+
+## `ui.controls.glass`
+
+Shape of the glass behind the bottom controls, for a theme that puts them on glass. `inset` and `awake` need `ui.controls.spacing.gap_px`.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"full"` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+| Value | Meaning |
+|-------|---------|
+| `full` | The glass fills the width of the player. |
+| `inset` | The glass is a rounded panel with a margin around it. |
+| `awake` | As `inset`, and the glass appears only while the pointer is near the controls. |
 
 <a id="ui.controls.hidden"></a>
 
@@ -119,6 +166,118 @@ Keyboard and D-pad seek step. The default of 5000 ms follows #97. Ports may supp
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `no` |
+
+<a id="ui.controls.shadows"></a>
+
+## `ui.controls.shadows`
+
+Whether icons, the time, the played line and the knob have a soft shadow that keeps them readable on a bright picture.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `false` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+<a id="ui.controls.spacing.bottom_px"></a>
+
+## `ui.controls.spacing.bottom_px`
+
+Distance in logical pixels from the bottom of the player to the controls.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `0` |
+| Range | `0` to `256` |
+| Unit | `px` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+<a id="ui.controls.spacing.button_gap_px"></a>
+
+## `ui.controls.spacing.button_gap_px`
+
+Gap in logical pixels between neighbouring buttons. Zero uses `ui.controls.spacing.gap_px`. The gap never becomes so small that the pointer targets of two buttons overlap.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `0` |
+| Range | `0` to `256` |
+| Unit | `px` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+<a id="ui.controls.spacing.gap_px"></a>
+
+## `ui.controls.spacing.gap_px`
+
+Gap in logical pixels between the items of a control row at the bottom of the player. Zero keeps the spacing of the design tokens and ignores the other `ui.controls.spacing` settings.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `0` |
+| Range | `0` to `256` |
+| Unit | `px` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+<a id="ui.controls.spacing.row_gap_px"></a>
+
+## `ui.controls.spacing.row_gap_px`
+
+Gap in logical pixels between two control rows.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `12` |
+| Range | `0` to `256` |
+| Unit | `px` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+<a id="ui.controls.spacing.side_px"></a>
+
+## `ui.controls.spacing.side_px`
+
+Distance in logical pixels from the sides of the player to the controls.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `0` |
+| Range | `0` to `256` |
+| Unit | `px` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
 
 <a id="ui.controls.volume_step"></a>
 
@@ -1001,6 +1160,29 @@ How the time display reads before the viewer cycles it.
 | `split_total` | Elapsed time at one end of the track and total duration at the other. |
 | `split_remaining` | Elapsed time at one end of the track and time remaining at the other. |
 | `remaining` | Time remaining only. |
+
+<a id="ui.time.separator"></a>
+
+## `ui.time.separator`
+
+The mark between the two times when the time display shows both.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"slash"` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+| Value | Meaning |
+|-------|---------|
+| `slash` | A slash. |
+| `bar` | A vertical bar. |
+| `dot` | A dot at half height. |
 
 <a id="ui.time.toggle"></a>
 

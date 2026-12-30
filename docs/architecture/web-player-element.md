@@ -84,6 +84,17 @@ for a line of captions between it and the other regions, its controls move to th
 regions are too tall for the player, their padding and gaps shrink. The `edge` seek bar sits just above the bottom of
 the player, so that its thumb is centred on the track and stays inside the player.
 
+When the `layout` section carries `spacing`, `control_spacing.mjs` computes the distances for the size of the player, its
+input and its layout, and the element writes them as CSS lengths. The icons then sit at the margins of the theme, while
+each button keeps a target of the minimum size around its icon. The targets of the seek bar and of the buttons never
+share a pixel: a bar above the buttons has most of its target above the track, and with touch the buttons above a bar at
+the edge have most of theirs above the icon and sit at least one target above the lower edge. Neither moves what is
+drawn. The free space between the bar and the buttons still belongs to the bar. An `edge` seek bar covers the lower edge
+of the player instead of sitting above it, and grows upwards. An ad break keeps the standard distances.
+
+`centre_play.mjs` draws the centre play button inside the picture surface, so a swipe that starts on it still reaches the
+gestures of the picture. It is hidden from assistive technology and takes no focus, because the bar has the same button.
+
 ## Preferred aspect ratio
 
 The element applies the `size` section of the UI, which carries the ratio that
@@ -478,7 +489,8 @@ The player listens for `wheel` across its surface and uses the point where the g
 For a detected finger scroll, the grab area extends 30 px above the track, 18 px below it and 12 px past
 either end. The first scroll event reveals hidden controls and starts the seek. Settings, statistics, volume
 controls and ads do not start a seek. The finger keeps control as it
-moves outside the grab area. The track grows and the time above it follows the finger while scrubbing.
+moves outside the grab area. On contact, the track grows and any parked mouse hover clears. The time label
+follows the finger while scrubbing.
 The bar returns to its resting height immediately at the end of the gesture. The controls then stay visible for
 the configured [inactivity period](../reference/settings/ui.md#ui.controls.auto_hide_ms), 3 seconds by default.
 

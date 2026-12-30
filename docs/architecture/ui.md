@@ -500,6 +500,18 @@ the result to the renderer.
   200 ms and the knob over 150 ms. Reduced motion makes these changes immediate. On a television the heights and the
   knob are one and a half times as large. In high contrast the track and the control surface take their colours from the
   theme's high contrast tokens, as they do without this styling.
+- `ui.time.separator` is the sign between the two times of a combined clock: `slash`, `bar` or `dot`.
+- A positive `ui.controls.spacing.gap_px` replaces the renderers' own distances in the control bar with those of the
+  theme. They measure from a 24-pixel icon. A renderer keeps every target at `target.minimum` and widens a gap between
+  two buttons where the targets would overlap. It derives the values for small, portrait, touch and television
+  players itself ([ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md)).
+- `ui.controls.shadows` puts a shadow behind the icons, the time, the played line and the knob. An ad break and high
+  contrast draw the bar without it.
+- `ui.controls.centre_play` shows a play button in the middle of a paused video. The renderer sends the same intent as
+  for a press on the play button of the bar. The button hides in an ad break, with an open menu, while the spinner
+  shows, after the end and after an error.
+- `ui.controls.glass` says whether a glass surface behind the bottom controls fills the width, is an inset panel, or is
+  a panel that appears only while the pointer is near.
 - `ui.controls.idle` decides what is left when the controls hide. `hidden` hides the track with them. `progress` keeps
   the track visible, in its resting look unless something wakes it. The track is never visible in an ad break or in
   picture-in-picture, because the seek bar is not.

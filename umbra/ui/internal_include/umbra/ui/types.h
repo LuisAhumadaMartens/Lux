@@ -89,6 +89,9 @@ enum class TimeMode {
   kSplitRemaining,
   kRemaining
 };
+enum class TimeSeparator { kSlash, kBar, kDot };
+enum class ControlGlass { kFull, kInset, kAwake };
+enum class CentrePlay { kNone, kBare, kDisc, kGlass };
 enum class IdleMode { kHidden, kProgress };
 enum class TimerKind {
   kAutoHide,
@@ -202,6 +205,16 @@ struct BottomShade {
   friend bool operator==(const BottomShade&, const BottomShade&) = default;
 };
 
+struct ControlSpacing {
+  std::int64_t gap_px = 0;
+  std::int64_t button_gap_px = 0;
+  std::int64_t row_gap_px = 0;
+  std::int64_t side_px = 0;
+  std::int64_t bottom_px = 0;
+  friend bool operator==(const ControlSpacing&,
+                         const ControlSpacing&) = default;
+};
+
 enum class ViewportControls { kWide, kCompact, kNarrow, kMinimal };
 
 [[nodiscard]] constexpr bool AllowsViewportControl(ViewportControls mode,
@@ -240,6 +253,7 @@ struct UiConfig {
   ProgressSegments progress_segments = ProgressSegments::kNone;
   ProgressPreview progress_preview = ProgressPreview::kTime;
   TimeMode time_mode = TimeMode::kElapsedTotal;
+  TimeSeparator time_separator = TimeSeparator::kSlash;
   std::vector<TimeMode> time_toggle;
   IdleMode controls_idle = IdleMode::kHidden;
   std::uint16_t animated_slots = 0;
@@ -255,6 +269,10 @@ struct UiConfig {
   SizingConfig size;
   std::optional<ProgressStyle> progress_style = std::nullopt;
   std::optional<BottomShade> bottom_shade = std::nullopt;
+  std::optional<ControlSpacing> control_spacing = std::nullopt;
+  bool control_shadows = false;
+  ControlGlass control_glass = ControlGlass::kFull;
+  CentrePlay centre_play = CentrePlay::kNone;
   [[nodiscard]] bool ControlBarRtl() const { return rtl && mirror_control_bar; }
   friend bool operator==(const UiConfig&, const UiConfig&) = default;
 };

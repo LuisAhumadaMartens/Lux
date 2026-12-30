@@ -65,6 +65,27 @@ class RepositoryTest(unittest.TestCase):
 
 
 class AcceptanceTest(unittest.TestCase):
+    def test_control_spacing_settings(self):
+        self.assertEqual(problems(
+            "slate",
+            ("set", "/settings/ui.controls.spacing.gap_px", 22),
+            ("set", "/settings/ui.controls.spacing.side_px", 36),
+            ("set", "/settings/ui.controls.shadows", True),
+            ("set", "/settings/ui.time.separator", "dot"),
+            ("set", "/settings/ui.controls.centre_play", "glass"),
+            ("set", "/settings/ui.controls.glass", "awake"),
+        ), [])
+        for key, value in {
+            "ui.controls.spacing.gap_px": -1,
+            "ui.controls.spacing.bottom_px": 257,
+            "ui.controls.shadows": "yes",
+            "ui.time.separator": "/",
+            "ui.controls.centre_play": "square",
+            "ui.controls.glass": True,
+        }.items():
+            with self.subTest(key=key):
+                self.assertTrue(problems("slate", ("set", "/settings/" + key, value)))
+
     def test_progress_and_bottom_shade_settings(self):
         self.assertEqual(problems(
             "slate",

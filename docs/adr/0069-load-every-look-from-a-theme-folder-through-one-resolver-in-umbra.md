@@ -238,9 +238,29 @@ Everything a theme chooses, as opposed to defines, is a setting. ADR-0017's prec
   of zero inherits it. The optional `ui.surface.bottom_shade.rest_strength` and
   `ui.surface.bottom_shade.near_strength` multiply the opacity of the gradient and default to 1.
   The shade changes strength over 250 ms. An always-visible glass control surface takes its place.
-- Settings do not vary with the token contexts, so the renderers cover two of them for the track and the shade. High
-  contrast ignores both settings groups and draws the theme's high contrast tokens. A television multiplies the track
-  heights and the knob by 1.5.
+- `ui.controls.spacing.gap_px` opts into explicit spacing for the control bar. It is the gap between the parts of a
+  row. `ui.controls.spacing.button_gap_px` is the gap between buttons, `row_gap_px` the one between rows, `side_px`
+  the margin at each side and `bottom_px` the one below the controls. They measure from the visible 24-pixel icon, not
+  from its target. The target keeps the size of `target.minimum` and reaches beyond the icon. Two buttons never share a
+  target, so a button gap is never smaller than the target less the icon. The web player moves the targets of the seek
+  bar and the buttons apart without moving what is drawn. The desktop player lets the button win where they overlap.
+  With touch, buttons above a bar at the edge sit at least one target above it. With this spacing the time stays white,
+  and a bar in the `edge` region lies on the edge of the player with square lower corners.
+- One set of values serves every size. The renderers derive the rest: smaller limits below 620 and 480 pixels, fixed
+  values for a portrait player, more room for touch and 1.5 times each value on a television. A theme that had to state
+  them itself would repeat the same numbers.
+- `ui.controls.shadows` puts a soft shadow behind the icons, the time, the played line and the knob.
+  `ui.time.separator` (`slash`, `bar` or `dot`) picks the sign between the two times.
+- `ui.controls.centre_play` (`none`, `bare`, `disc` or `glass`) adds a large play button to the middle of a paused
+  video. It repeats the play button of the bar, so it is not a control of its own: focus, assistive technology and
+  the layouts never see it. With touch it also pauses while the controls show. A television shows it as a sign only.
+- `ui.controls.glass` shapes a `glass` surface behind the bottom controls. `full` fills the width of the player.
+  `inset` is a rounded panel with a margin around it. `awake` is the same panel, clear at rest, lighter when the
+  pointer comes near and complete while the track is awake. The bottom shade stays under an `awake` panel, because the
+  controls have no other ground at rest.
+- Settings do not vary with the token contexts, so the renderers cover two of them for the track, the shade, the
+  shadows and the spacing. High contrast ignores the track, shade and shadow settings and draws the theme's high
+  contrast tokens. A television multiplies the track heights, the knob and the spacing by 1.5.
 - The shared progress projection carries these optional settings. The compiled theme stores them with its
   other settings. A zero resting track or shade height keeps the existing rendering for that part.
 - Three choices of [ADR-0070](0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md)
@@ -396,8 +416,8 @@ resolver and playground must agree on this vector.
 
 The theme can choose whether the volume slider opens sideways or upwards. Both directions use a single
 volume control and leave the control row in place. Until the theme contract exposes the direction,
-the web renderer opens towards inline start if there is room and otherwise opens vertically. An ad
-break keeps the slider in the control row to avoid covering the ad. TV layouts omit the slider.
+the web and desktop renderers open towards inline start if there is room and otherwise open vertically.
+An ad break keeps the slider in the control row to avoid covering the ad. TV layouts omit the slider.
 
 ### Icons and decorations
 

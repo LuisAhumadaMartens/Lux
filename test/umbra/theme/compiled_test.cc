@@ -186,7 +186,7 @@ class CompiledThemeTest : public testing::Test {
   std::vector<Diagnostic> diagnostics_;
 };
 
-TEST_F(CompiledThemeTest, PreservesProgressAndBottomShadeSettings) {
+TEST_F(CompiledThemeTest, PreservesControlAppearanceSettings) {
   const std::map<std::string_view, std::string_view> settings = {
       {"ui.progress.rest_height_px", "4"},
       {"ui.progress.awake_height_px", "8"},
@@ -197,6 +197,15 @@ TEST_F(CompiledThemeTest, PreservesProgressAndBottomShadeSettings) {
       {"ui.surface.bottom_shade.smallest_height", "0.6"},
       {"ui.surface.bottom_shade.rest_strength", "0.85"},
       {"ui.surface.bottom_shade.near_strength", "1"},
+      {"ui.controls.spacing.gap_px", "22"},
+      {"ui.controls.spacing.button_gap_px", "26"},
+      {"ui.controls.spacing.row_gap_px", "9"},
+      {"ui.controls.spacing.side_px", "36"},
+      {"ui.controls.spacing.bottom_px", "24"},
+      {"ui.controls.shadows", "true"},
+      {"ui.controls.glass", "\"awake\""},
+      {"ui.controls.centre_play", "\"disc\""},
+      {"ui.time.separator", "\"dot\""},
   };
   for (const auto& [key, value] : settings) {
     Edit(manifest_, "set", absl::StrCat("/settings/", key), Parse(value));

@@ -224,6 +224,10 @@ std::optional<Rect> Drawn(const ShadeCommand& command) {
              : std::nullopt;
 }
 
+std::optional<Rect> Drawn(const SoftShadowCommand& command) {
+  return command.alpha > 0 ? std::optional(command.rect) : std::nullopt;
+}
+
 Rect Under(const Affine& motion, const Rect& rect) {
   const std::array<Point, 4> corners = {
       motion.Apply(Point{rect.x, rect.y}),

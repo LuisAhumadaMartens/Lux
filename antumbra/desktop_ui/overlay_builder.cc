@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <string>
@@ -46,7 +47,12 @@ using penumbra::desktop::PixelRect;
 using penumbra::desktop::PixelSize;
 
 constexpr std::size_t kVerticesPerQuad = 6;
+constexpr std::size_t kCornerSegments = 12;
 constexpr float kFringe = 1.0F;
+constexpr std::size_t kShadowCornerSegments = 6;
+constexpr std::size_t kShadowEdgeSteps = 5;
+constexpr float kShadowStep = 0.4F;
+constexpr float kShadowReach = 2.5F;
 constexpr float kKindBox = 0.0F;
 constexpr float kKindGlyph = 1.0F;
 constexpr float kKindIcon = 2.0F;
@@ -63,6 +69,55 @@ PixelRect DeviceClip(const Rect& rect, float density) {
                    .y = top,
                    .width = std::max(0, right - left),
                    .height = std::max(0, bottom - top)};
+}
+
+float BlurredSpan(float at, float start, float end, float sigma) {
+  const float scale = std::numbers::sqrt2_v<float> * sigma;
+  return (std::erf((at - start) / scale) - std::erf((at - end) / scale)) / 2;
+}
+
+struct RimPoint {
+  Point at;
+  Point normal;
+};
+
+std::vector<RimPoint> ShadowRim(const Rect& box, float radius, float sigma) {
+  const Point centre = box.Centre();
+  const float across = (box.width / 2) - radius;
+  const float down = (box.height / 2) - radius;
+  std::vector<RimPoint> rim;
+  for (std::size_t corner = 0; corner < 4; ++corner) {
+    const bool right = corner == 0 || corner == 3;
+    const Point pivot{centre.x + (right ? across : -across),
+                      centre.y + (corner < 2 ? down : -down)};
+    const float quarter = static_cast<float>(corner) * kPi / 2;
+    for (std::size_t step = 0; step <= kShadowCornerSegments; ++step) {
+      const float angle =
+          quarter + (static_cast<float>(step) * kPi /
+                     (2 * static_cast<float>(kShadowCornerSegments)));
+      const Point normal{std::cos(angle), std::sin(angle)};
+      rim.push_back({.at = Point{pivot.x + (radius * normal.x),
+                                 pivot.y + (radius * normal.y)},
+                     .normal = normal});
+    }
+    const RimPoint from = rim.back();
+    const Point along{-from.normal.y, from.normal.x};
+    const float length = corner % 2 == 0 ? 2 * across : 2 * down;
+    const float step = std::min(
+        sigma / 2, length / (2 * static_cast<float>(kShadowEdgeSteps)));
+    const auto place = [&](float distance) {
+      rim.push_back({.at = Point{from.at.x + (along.x * distance),
+                                 from.at.y + (along.y * distance)},
+                     .normal = from.normal});
+    };
+    for (std::size_t index = 1; index <= kShadowEdgeSteps; ++index) {
+      place(step * static_cast<float>(index));
+    }
+    for (std::size_t index = kShadowEdgeSteps; index > 0; --index) {
+      place(length - (step * static_cast<float>(index)));
+    }
+  }
+  return rim;
 }
 
 PixelRect Intersect(const PixelRect& first, const PixelRect& second) {
@@ -208,6 +263,46 @@ void UiOverlayBuilder::AppendQuad(const Quad& quad,
   }
 }
 
+void UiOverlayBuilder::AppendRounded(const Quad& quad, float radius,
+                                     const OverlayVertex& prototype) {
+  const float width = quad.right - quad.left;
+  const float height = quad.bottom - quad.top;
+  const float reach = std::min({radius, width / 2, height / 2});
+  const auto place = [&](float x, float y) {
+    OverlayVertex vertex = prototype;
+    Point at{x, y};
+    if (!motions_.empty()) {
+      at = motions_.back().transform.Apply(at);
+    }
+    vertex.x = at.x;
+    vertex.y = at.y;
+    vertex.local_x = x - quad.centre_x;
+    vertex.local_y = y - quad.centre_y;
+    vertices_.push_back(vertex);
+  };
+  constexpr std::size_t kCorner = kCornerSegments + 1;
+  std::array<Point, 4 * kCorner> rim;
+  for (std::size_t index = 0; index < rim.size(); ++index) {
+    const std::size_t corner = index / kCorner;
+    const float x =
+        corner == 0 || corner == 3 ? quad.right - reach : quad.left + reach;
+    const float y = corner < 2 ? quad.bottom - reach : quad.top + reach;
+    const float angle =
+        (static_cast<float>(corner) + (static_cast<float>(index % kCorner) /
+                                       static_cast<float>(kCornerSegments))) *
+        kPi / 2;
+    rim.at(index) =
+        Point{x + (reach * std::cos(angle)), y + (reach * std::sin(angle))};
+  }
+  for (std::size_t index = 0; index < rim.size(); ++index) {
+    const Point& from = rim.at(index);
+    const Point& to = rim.at((index + 1) % rim.size());
+    place(quad.centre_x, quad.centre_y);
+    place(from.x, from.y);
+    place(to.x, to.y);
+  }
+}
+
 void UiOverlayBuilder::CloseBatch(const PixelRect& scissor) {
   const auto end = static_cast<std::uint32_t>(vertices_.size());
   if (end <= batch_start_) {
@@ -286,6 +381,60 @@ void UiOverlayBuilder::AppendShade(const ShadeCommand& shade, float density) {
   strip(middle, bottom, shade.middle_alpha, shade.bottom_alpha);
 }
 
+void UiOverlayBuilder::AppendSoftShadow(const SoftShadowCommand& shadow,
+                                        float density) {
+  if (shadow.rect.Empty() || shadow.sigma <= 0 || shadow.alpha <= 0) {
+    return;
+  }
+  const Rect box{shadow.rect.x * density, shadow.rect.y * density,
+                 shadow.rect.width * density, shadow.rect.height * density};
+  const float sigma = shadow.sigma * density;
+  const float offset = shadow.offset * density;
+  const float radius =
+      std::min({shadow.radius * density, box.width / 2, box.height / 2});
+  const std::vector<RimPoint> rim = ShadowRim(box, radius, sigma);
+  const float opacity = motions_.empty() ? 1.0F : motions_.back().opacity;
+  const auto rings = static_cast<std::size_t>(
+      std::ceil((kShadowReach + (std::abs(offset) / sigma)) / kShadowStep));
+  const float extent = box.width + box.height +
+                       (static_cast<float>(rings) * kShadowStep * sigma);
+  const auto place = [&](const RimPoint& point, float distance, bool last) {
+    const Point at{point.at.x + (point.normal.x * distance),
+                   point.at.y + (point.normal.y * distance)};
+    OverlayVertex vertex;
+    vertex.kind = kKindBox;
+    vertex.alpha = last ? 0.0F
+                        : opacity * shadow.alpha *
+                              BlurredSpan(at.x, box.x, box.Right(), sigma) *
+                              BlurredSpan(at.y, box.y + offset,
+                                          box.Bottom() + offset, sigma);
+    vertex.local_x = at.x - box.Centre().x;
+    vertex.local_y = at.y - box.Centre().y;
+    vertex.half_width = extent;
+    vertex.half_height = extent;
+    const Point moved =
+        motions_.empty() ? at : motions_.back().transform.Apply(at);
+    vertex.x = moved.x;
+    vertex.y = moved.y;
+    vertices_.push_back(vertex);
+  };
+  for (std::size_t ring = 0; ring < rings; ++ring) {
+    const float inner = static_cast<float>(ring) * kShadowStep * sigma;
+    const float outer = inner + (kShadowStep * sigma);
+    const bool last = ring + 1 == rings;
+    for (std::size_t index = 0; index < rim.size(); ++index) {
+      const RimPoint& from = rim[index];
+      const RimPoint& to = rim[(index + 1) % rim.size()];
+      place(from, inner, false);
+      place(to, inner, false);
+      place(from, outer, last);
+      place(to, inner, false);
+      place(to, outer, last);
+      place(from, outer, last);
+    }
+  }
+}
+
 void UiOverlayBuilder::AppendIcon(const IconCommand& icon, float density) {
   const float width = icon.rect.width * density;
   const float height = icon.rect.height * density;
@@ -322,7 +471,27 @@ void UiOverlayBuilder::AppendIcon(const IconCommand& icon, float density) {
   quad.v0 = cell.v0;
   quad.u1 = cell.u1;
   quad.v1 = cell.v1;
+  if (icon.shadow.has_value()) {
+    AppendIconShadow(*icon.shadow, quad, density);
+  }
   AppendQuad(quad, prototype);
+}
+
+void UiOverlayBuilder::AppendIconShadow(const IconShadow& shadow,
+                                        const Quad& icon, float density) {
+  for (const ShadowTap& tap : kShadowTaps) {
+    OverlayVertex prototype;
+    prototype.alpha = ShadowTapAlpha(shadow.alpha, tap);
+    prototype.kind = kKindIcon;
+    const float x = tap.x * shadow.sigma * density;
+    const float y = (shadow.offset + (tap.y * shadow.sigma)) * density;
+    Quad quad = icon;
+    quad.left += x;
+    quad.right += x;
+    quad.top += y;
+    quad.bottom += y;
+    AppendQuad(quad, prototype);
+  }
 }
 
 void UiOverlayBuilder::PushMotion(const PushMotionCommand& command,
@@ -408,7 +577,7 @@ void UiOverlayBuilder::AppendImage(const ImageCommand& image, float density) {
 }
 
 penumbra::desktop::OverlayVertexRange UiOverlayBuilder::AppendGlassBackdrop(
-    const Rect& rect, float density, const PixelRect& box) {
+    const Rect& rect, float radius, float density, const PixelRect& box) {
   const std::size_t first = vertices_.size();
   OverlayVertex prototype;
   prototype.red = 1.0F;
@@ -423,7 +592,11 @@ penumbra::desktop::OverlayVertexRange UiOverlayBuilder::AppendGlassBackdrop(
   quad.bottom = rect.Bottom() * density;
   quad.centre_x = (quad.left + quad.right) / 2;
   quad.centre_y = (quad.top + quad.bottom) / 2;
-  AppendQuad(quad, prototype);
+  if (radius > 0) {
+    AppendRounded(quad, radius * density, prototype);
+  } else {
+    AppendQuad(quad, prototype);
+  }
   for (std::size_t index = first; index < vertices_.size(); ++index) {
     OverlayVertex& vertex = vertices_[index];
     vertex.alpha = 1.0F;
@@ -437,11 +610,11 @@ penumbra::desktop::OverlayVertexRange UiOverlayBuilder::AppendGlassBackdrop(
 }
 
 penumbra::desktop::OverlayVertexRange UiOverlayBuilder::AppendGlassSolid(
-    const Rect& rect, const Rgba& colour, float density) {
+    const Rect& rect, float radius, const Rgba& colour, float density) {
   const std::size_t first = vertices_.size();
   if (colour.alpha > 0.0F) {
     AppendBox(RoundedRectCommand{.rect = rect,
-                                 .radius = 0.0F,
+                                 .radius = radius,
                                  .fill = colour,
                                  .border_width = 0.0F,
                                  .border = Rgba{}},
@@ -486,11 +659,12 @@ void UiOverlayBuilder::AppendGlass(const GlassCommand& glass,
   surface.box = box;
   surface.scissor = scissor;
   surface.filter = filter;
-  surface.backdrop = AppendGlassBackdrop(glass.rect, density, box);
-  surface.tint =
-      AppendGlassSolid(glass.rect, Scaled(glass.tint, glass.opacity), density);
+  surface.backdrop =
+      AppendGlassBackdrop(glass.rect, glass.radius, density, box);
+  surface.tint = AppendGlassSolid(glass.rect, glass.radius,
+                                  Scaled(glass.tint, glass.opacity), density);
   surface.fallback = AppendGlassSolid(
-      glass.rect, Scaled(glass.fallback, glass.opacity), density);
+      glass.rect, glass.radius, Scaled(glass.fallback, glass.opacity), density);
   surface.opacity = std::clamp(glass.opacity * motion, 0.0F, 1.0F);
   batch_start_ = static_cast<std::uint32_t>(vertices_.size());
   glass_.push_back(surface);
@@ -659,6 +833,8 @@ bool UiOverlayBuilder::Build(const OverlayTargetInfo& target,
     if (const auto* box = std::get_if<RoundedRectCommand>(&command)) {
       SelectImage(0, current());
       AppendBox(*box, density);
+    } else if (const auto* shadow = std::get_if<SoftShadowCommand>(&command)) {
+      AppendSoftShadow(*shadow, density);
     } else if (const auto* shade = std::get_if<ShadeCommand>(&command)) {
       SelectImage(0, current());
       AppendShade(*shade, density);

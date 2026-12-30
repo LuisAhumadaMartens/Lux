@@ -181,6 +181,7 @@ ProgressSection ProgressOf(const UiState& state, const UiConfig& config) {
   section.idle = config.controls_idle;
   section.time_mode = EffectiveTimeMode(state, config);
   section.time_toggle = !config.time_toggle.empty();
+  section.time_separator = config.time_separator;
   return section;
 }
 
@@ -216,6 +217,10 @@ ViewModel BuildViewModel(const UiState& state, const UiConfig& config,
   if (config.theme_layout != nullptr) {
     next.layout = PlaceLayout(*config.theme_layout, next.controls.controls,
                               config.control_order);
+    next.layout.spacing = config.control_spacing;
+    next.layout.shadows = config.control_shadows;
+    next.layout.glass = config.control_glass;
+    next.layout.centre_play = config.centre_play;
   }
   next.focus = FocusOf(state, next.controls.controls, config);
   next.announcements.queue = state.announcements;

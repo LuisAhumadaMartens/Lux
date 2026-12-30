@@ -11,6 +11,8 @@ import { playerWidthMetrics, playerWidthThresholds } from "./generated/player_wi
 import { ThemeFonts } from "./theme_fonts.mjs";
 import { ThemeAnimator } from "./theme_animator.mjs";
 import { themeIcon } from "./theme_icons.mjs";
+import { CENTRE_PLAY_STYLE, CentrePlay, MINIMAL_DISC } from "./centre_play.mjs";
+import { controlSpacing } from "./control_spacing.mjs";
 import { ThemeLayout } from "./theme_layout.mjs";
 import { ThemeStage } from "./theme_stage.mjs";
 import {
@@ -213,6 +215,20 @@ const VOLUME_STYLE = {
   "--volume-glass-border-colour": "rgb(255 255 255 / 16%)",
   "--volume-knob-shadow": "0 1px 5px rgb(0 0 0 / 50%)",
 };
+const CONTROL_SHADOWS = {
+  "--control-icon-shadow": "0 1px 2px rgb(0 0 0 / 40%)",
+  "--control-time-shadow": "0 1px 3px rgb(0 0 0 / 45%)",
+  "--control-played-shadow": "0 1px 4px rgb(0 0 0 / 25%)",
+};
+const CONTROL_GLASS = {
+  "--control-glass-border-width": "1px",
+  "--control-glass-border": "rgb(255 255 255 / 16%)",
+  "--control-glass-shadow": "0 10px 30px rgb(0 0 0 / 40%)",
+  "--control-glass-near-border": "rgb(255 255 255 / 10%)",
+  "--control-glass-near-filter": "blur(12px)",
+  "--control-glass-near-tint": "0.65625",
+};
+const TIME_SEPARATORS = Object.freeze({ slash: "/", bar: "|", dot: "\u00b7" });
 const VOLUME_POPUP = {
   mouse: { sideways: [104, 40, 0], up: [38, 126, 11], knob: 13 },
   touch: { sideways: [132, 48, 6], up: [48, 150, 16], knob: 18 },
@@ -599,6 +615,7 @@ video[data-lux-mse-rotation="270"] {
   position: relative;
 }
 ${GLASS_STYLE}
+${CENTRE_PLAY_STYLE}
 .decoration {
   position: absolute;
   top: 0;
@@ -914,7 +931,7 @@ button[data-control="live"][data-live-edge="true"] .icon {
 .root[data-progress-states] .track {
   height: calc(var(--seek-height) * var(--seek-tv-scale, 1));
   background: var(--seek-rail-colour);
-  transition: height 160ms, background-color 200ms;
+  transition: height 160ms, translate 160ms, background-color 200ms;
 }
 .root[data-progress-states] .region[data-region="edge"] .seek-knob {
   top: auto;
@@ -964,7 +981,7 @@ button[data-control="live"][data-live-edge="true"] .icon {
   box-shadow: var(--seek-knob-shadow);
   --seek-knob-offset: -50%;
   transform: translate(var(--seek-knob-offset), var(--seek-knob-vertical-offset, -50%)) scale(0);
-  transition: transform 150ms;
+  transition: transform 150ms, translate 160ms;
   pointer-events: none;
 }
 .root[data-progress-states] [dir="rtl"] .seek-knob {
@@ -1007,6 +1024,9 @@ button[data-control="live"][data-live-edge="true"] .icon {
 @media (prefers-reduced-motion: reduce) {
   .root:not([data-motion]) :is(.bottom-shade, .track, .seek-knob) {
     transition: none;
+  }
+  .root:not([data-motion]) .region .row.bar {
+    transition: none !important;
   }
 }
 .marker {
@@ -1093,6 +1113,186 @@ input.volume {
 .region .row[data-wrapped] input.volume {
   flex: 1 1 var(--lux-target-minimum);
   max-width: calc(var(--lux-target-minimum) * 2);
+}
+.root[data-control-spacing]:not([data-ad]) .controls[data-themed] {
+  --control-overhang: calc((var(--lux-target-minimum) - var(--control-box)) / 2);
+}
+.root[data-control-spacing]:not([data-ad]) .region:is([data-region="bottom"], [data-region="edge"]) {
+  gap: var(--control-row-gap);
+  padding: 0 var(--control-side) var(--control-bottom);
+}
+.root[data-control-spacing]:not([data-ad]) .region:is([data-glass], [data-backdrop]):is([data-region="bottom"], [data-region="edge"]) {
+  padding-top: var(--control-glass-top);
+}
+.root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 0 var(--control-edge-inset);
+}
+:host(:fullscreen) .root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"],
+.frame[data-fullscreen] .root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] {
+  padding: 0;
+}
+.root[data-control-spacing]:not([data-ad]) .controls .row {
+  gap: var(--control-gap);
+  margin-inline: calc(var(--control-overhang) * -1);
+  padding-inline: var(--control-overhang);
+  pointer-events: none;
+}
+.root[data-control-spacing]:not([data-ad]) .region[data-region="edge"] .row {
+  margin-inline: 0;
+  padding-inline: 0;
+}
+.root[data-control-spacing]:not([data-ad]) .controls .row.bar:not([data-wrapped]) {
+  flex-wrap: nowrap;
+}
+.root[data-control-spacing]:not([data-ad]) .controls .row.bar[data-wrapped] {
+  flex-wrap: wrap;
+  row-gap: var(--control-row-gap);
+}
+.root[data-control-spacing]:not([data-ad]) .controls .slot {
+  display: flex;
+  flex: none;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--control-button-gap);
+}
+.root[data-control-spacing]:not([data-ad]) .controls .row[data-wrapped] .slot {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  row-gap: calc(var(--control-overhang) * 2);
+}
+.root[data-control-spacing]:not([data-ad]) .controls .row[data-wrapped] > .trailing {
+  margin-inline-start: auto;
+}
+.root[data-control-spacing]:not([data-ad]) .controls .row :is(button, .time, .title) {
+  pointer-events: auto;
+}
+.root[data-control-spacing]:not([data-ad]) .controls .row button {
+  z-index: 1;
+  min-width: var(--lux-target-minimum);
+  margin: calc(var(--control-overhang) * -1);
+  margin-top: calc(var(--control-button-below) - var(--control-overhang) * 2);
+  margin-bottom: calc(var(--control-button-below) * -1);
+  padding: calc((var(--control-overhang) - var(--control-button-below)) * 2) 0 0;
+  gap: 0;
+}
+.root[data-control-spacing]:not([data-ad]) .controls .row button[data-control="live"] {
+  margin-inline: 0;
+  gap: var(--lux-spacing-tight);
+}
+.root[data-control-spacing]:not([data-ad]) .controls .row > .custom > button {
+  margin-inline-end: calc(var(--control-button-gap) - var(--control-gap) - var(--control-overhang));
+}
+.root[data-control-spacing]:not([data-ad]) .controls .row .time {
+  flex: none;
+  min-width: 0;
+  min-height: 0;
+  color: var(--lux-color-text-primary);
+  font-size: var(--control-text, inherit);
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.root[data-control-spacing]:not([data-ad]) .controls .separator {
+  margin: 0 var(--control-separator-margin);
+  opacity: .75;
+}
+.root[data-control-spacing]:not([data-ad]) .controls .seekbar {
+  z-index: 0;
+  margin-block: calc((var(--seek-rest-height, var(--lux-spacing-small)) * var(--seek-tv-scale, 1) - var(--lux-target-minimum)) / 2);
+  pointer-events: auto;
+}
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .seekbar:is(.row:has(+ .row) > .progress:only-child > *, .row[data-wrapped] > .progress > *) {
+  --seek-spare: calc((var(--lux-target-minimum) - var(--seek-rest-height) * var(--seek-tv-scale, 1)) / 2);
+  --seek-shift: calc(var(--seek-spare) - var(--control-seek-below));
+  margin-top: calc(var(--seek-spare) * -1 - var(--seek-shift));
+  margin-bottom: calc(var(--seek-shift) - var(--seek-spare));
+}
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .seekbar::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: var(--seek-shift, 0px);
+}
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .controls :is(.track, .seek-knob) {
+  translate: 0 var(--seek-shift, 0px);
+}
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .scrub-time {
+  margin-bottom: calc(var(--seek-shift, 0px) * -1);
+}
+.root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] .seekbar {
+  margin-block: 0;
+}
+.root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] .track {
+  bottom: 0;
+  border-radius: var(--lux-radius-pill) var(--lux-radius-pill) 0 0;
+}
+.root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] .seek-knob {
+  bottom: 0;
+}
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .region[data-region="bottom"] .row:not([data-wrapped]) > .progress:only-child :is(.track, .seek-knob) {
+  translate: 0 calc((var(--seek-rest-height) - var(--seek-height)) * var(--seek-tv-scale, 1) / 2 + var(--seek-shift, 0px));
+}
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .region[data-region="bottom"] .row {
+  transition: translate 160ms;
+}
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .region[data-region="bottom"] .row:has(+ .row > .progress:only-child > .seekbar:is([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible))) {
+  translate: 0 calc((var(--seek-rest-height) - var(--seek-awake-height)) * var(--seek-tv-scale, 1));
+}
+.root[data-motion="reduced"] .region[data-region] .row.bar {
+  transition: none !important;
+}
+.root[data-control-glass]:not([data-ad]) .region[data-region="bottom"] {
+  margin: 0 var(--control-glass-side) var(--control-glass-bottom);
+  border: var(--control-glass-border-width) solid var(--control-glass-line, transparent);
+  border-radius: var(--control-glass-radius);
+  background-clip: padding-box;
+  transition: background-color 220ms, border-color 220ms, box-shadow 220ms;
+}
+.root[data-control-glass]:not([data-ad]) .region[data-region="bottom"] > .glass {
+  inset: calc(var(--control-glass-border-width) * -1);
+  transition: opacity 220ms;
+}
+.root[data-control-glass]:not([data-ad]) .region[data-region="bottom"] > .glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: var(--control-glass-border-width) solid var(--control-glass-line, transparent);
+  border-radius: inherit;
+  transition: border-color 220ms;
+}
+.root[data-control-glass="inset"]:not([data-ad]) .region[data-region="bottom"],
+.root[data-control-glass="awake"]:not([data-ad]) .region[data-region="bottom"]:has(.seekbar:is([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible))) {
+  --control-glass-line: var(--control-glass-border);
+  box-shadow: var(--control-glass-shadow);
+}
+.root[data-control-glass="awake"]:not([data-ad], [data-progress-near]) .region[data-region="bottom"]:not(:has(.seekbar:is([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)))) {
+  background-color: transparent !important;
+}
+.root[data-control-glass="awake"]:not([data-ad], [data-progress-near]) .region[data-region="bottom"]:not(:has(.seekbar:is([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)))) > .glass {
+  opacity: 0;
+}
+.root[data-control-glass="awake"][data-progress-near]:not([data-ad]) .region[data-region="bottom"]:not(:has(.seekbar:is([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)))) {
+  --control-glass-line: var(--control-glass-near-border);
+}
+.root[data-control-glass="awake"][data-progress-near]:not([data-ad]) .region[data-region="bottom"]:not(:has(.seekbar:is([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)))) > .glass {
+  -webkit-backdrop-filter: var(--control-glass-near-filter) !important;
+  backdrop-filter: var(--control-glass-near-filter) !important;
+}
+.root[data-control-glass="awake"][data-progress-near]:not([data-ad]) .region[data-region="bottom"]:not(:has(.seekbar:is([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)))) .glass-tint {
+  opacity: var(--control-glass-near-tint);
+}
+.root[data-control-shadows]:not([data-ad]) .controls .icon[data-drawn] {
+  filter: drop-shadow(var(--control-icon-shadow));
+}
+.root[data-control-shadows]:not([data-ad]) .controls .time {
+  text-shadow: var(--control-time-shadow);
+}
+.root[data-control-shadows][data-progress-states]:not([data-ad]) .track {
+  overflow: visible;
+}
+.root[data-control-shadows][data-progress-states]:not([data-ad]) .region:not([data-region="edge"]) .played {
+  box-shadow: var(--control-played-shadow);
 }
 .root[data-layout="tv"] input.volume {
   display: none;
@@ -1801,6 +2001,7 @@ export class LuxPlayerElement extends HTMLElement {
   #swallowSpaceKeyUp = false;
   #menuWasOpen = false;
   #menuOpener = null;
+  #centrePlay = null;
   #timeText = null;
   #timeCells = null;
   #timeProbe = null;
@@ -2267,6 +2468,7 @@ export class LuxPlayerElement extends HTMLElement {
   set statsVisible(value) {
     this.#statsOn = Boolean(value);
     this.#renderStats();
+    this.#renderCentrePlay();
     this.#renderChrome();
   }
 
@@ -2474,7 +2676,7 @@ export class LuxPlayerElement extends HTMLElement {
     }
     const surfaces = this.#sections.theme_surfaces?.surfaces ?? {};
     const pageTokens = this.hasAttribute("page-tokens");
-    const shadeCovered = layout.regions.some(({ region, surface }) => surface !== null
+    const shadeCovered = layout.glass !== "awake" && layout.regions.some(({ region, surface }) => surface !== null
       && (region === "bottom" || region === "edge") && surfaces[surface]?.kind === "glass");
     this.#root.toggleAttribute("data-shade-covered", shadeCovered);
     const glass = [];
@@ -2510,6 +2712,7 @@ export class LuxPlayerElement extends HTMLElement {
         glass.push({ node, recipe, fallback: colour });
       }
     }
+    if (layout.centre_play === "glass") glass.push(this.#centrePlay.glass);
     this.#glass.show(glass);
   }
 
@@ -3116,7 +3319,12 @@ export class LuxPlayerElement extends HTMLElement {
     const poster = element("img", { part: "poster", class: "poster", alt: "", hidden: "" });
     const shade = element("div", { part: "bottom-shade", class: "bottom-shade", "aria-hidden": "true" });
     const picture = element("div", { class: "picture" }, [video, canvas, poster]);
-    const surface = element("div", { part: "surface", class: "surface" }, [picture, shade]);
+    this.#centrePlay = new CentrePlay({
+      document: this.ownerDocument,
+      setIcon: (node, token) => this.#setIcon(node, token),
+      toggle: (event) => this.#toggleFromCentre(event),
+    });
+    const surface = element("div", { part: "surface", class: "surface" }, [picture, shade, this.#centrePlay.node]);
     const captions = element("div", { part: "captions", class: "captions" }, [element("slot", { name: "captions" })]);
     const overlaySlot = element("slot", { name: "overlay" });
     const overlay = element("div", { part: "overlay", class: "overlay" }, [overlaySlot]);
@@ -3493,7 +3701,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (dirty.has("menu") || dirty.has("controls")) {
       this.#renderMenu();
     }
-    if (dirty.has("layout") || dirty.has("controls") || dirty.has("modes")) {
+    if (dirty.has("layout") || dirty.has("controls") || dirty.has("modes") || dirty.has("theme_tokens")) {
       this.#fitThemeLayout();
     }
     if (dirty.has("menu") || dirty.has("controls") || dirty.has("modes")) {
@@ -3509,6 +3717,7 @@ export class LuxPlayerElement extends HTMLElement {
       this.#ambient.refresh();
     }
     this.#renderStats();
+    this.#renderCentrePlay();
     this.#syncPlayheadLoop();
     this.#glass.refresh();
     if (["animation", "theme_animations", "theme_icons", "layout", "controls", "modes"].some((name) => dirty.has(name))) {
@@ -3611,7 +3820,56 @@ export class LuxPlayerElement extends HTMLElement {
     this.#root.setAttribute("data-layout", touch && layout === "desktop" ? "mobile" : layout);
   }
 
+  #applyControlSpacing() {
+    const root = this.#root;
+    const { spacing, shadows, glass } = this.#sections.layout ?? {};
+    const spaced = this.#themeLayout.active && spacing !== undefined;
+    root.toggleAttribute("data-control-spacing", spaced);
+    const shadowed = this.#themeLayout.active && shadows === true && this.#contexts().contrast !== "high";
+    root.toggleAttribute("data-control-shadows", shadowed);
+    if (shadowed) {
+      for (const [property, value] of Object.entries(CONTROL_SHADOWS)) {
+        root.style.setProperty(property, value);
+      }
+    }
+    const inset = spaced && glass !== undefined;
+    if (inset) {
+      root.dataset.controlGlass = glass;
+      for (const [property, value] of Object.entries(CONTROL_GLASS)) {
+        root.style.setProperty(property, value);
+      }
+    } else {
+      root.removeAttribute("data-control-glass");
+    }
+    if (!spaced) {
+      return;
+    }
+    const layout = root.dataset.layout;
+    const width = root.clientWidth;
+    const height = this.#visibleHeight();
+    const sizes = controlSpacing(spacing, {
+      width, height, touch: layout === "mobile", tv: layout === "tv",
+      target: Number.parseFloat(getComputedStyle(root).getPropertyValue("--lux-target-minimum")) || 0,
+      edge: this.#themeLayout.region("bottom") !== null && this.#themeLayout.region("edge") !== null,
+      glass,
+    });
+    for (const [name, value] of Object.entries(sizes.glass ?? {})) {
+      root.style.setProperty(`--control-glass-${name}`, `${value}px`);
+    }
+    for (const [name, value] of [["box", sizes.box], ["gap", sizes.gap], ["button-gap", sizes.buttonGap],
+      ["row-gap", sizes.rowGap], ["side", sizes.side], ["bottom", sizes.bottom], ["glass-top", sizes.glassTop],
+      ["button-below", sizes.buttonBelow], ["seek-below", sizes.seekBelow], ["edge-inset", sizes.edgeInset], ["separator-margin", sizes.separatorMargin]]) {
+      root.style.setProperty(`--control-${name}`, `${value}px`);
+    }
+    if (sizes.text === null) {
+      root.style.removeProperty("--control-text");
+    } else {
+      root.style.setProperty("--control-text", `min(var(--lux-typography-font_size-body), ${sizes.text}px)`);
+    }
+  }
+
   #fitThemeLayout() {
+    this.#applyControlSpacing();
     if (this.#themeLayout.active) {
       const focused = this.#root.getRootNode().activeElement;
       this.#themeLayout.fit(this.#root, this.#parts.controls, () => this.#visibleHeight());
@@ -3619,6 +3877,7 @@ export class LuxPlayerElement extends HTMLElement {
         focused.focus({ preventScroll: true });
       }
     }
+    this.#renderCentrePlay();
     this.#syncVolumePopup();
   }
 
@@ -3916,6 +4175,7 @@ export class LuxPlayerElement extends HTMLElement {
     const rtl = this.#parts.controls.dir === "rtl";
     const viewport = this.#root.getBoundingClientRect();
     const anchor = mute.getBoundingClientRect();
+    anchor.y += (Number.parseFloat(getComputedStyle(mute).paddingTop) || 0) / 2;
     const minimum = Number.parseFloat(getComputedStyle(this).getPropertyValue("--lux-target-minimum")) || 44;
     const [sideWidth, sideHeight, sideGap] = sideways;
     const sideHit = Math.max(0, (minimum - sideHeight) / 2);
@@ -4182,7 +4442,27 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
+  #timeSeparator() {
+    const mark = TIME_SEPARATORS[this.#sections.progress?.time_separator] ?? TIME_SEPARATORS.slash;
+    return this.#sections.layout?.spacing === undefined ? ` ${mark} ` : mark;
+  }
+
   #writeTimecode(target, text) {
+    const mark = this.#themeLayout.active ? this.#timeSeparator() : " / ";
+    const split = mark.length === 1 ? text.indexOf(mark) : -1;
+    if (split < 0) {
+      this.#writeClock(target, text);
+      return;
+    }
+    const clocks = [text.slice(0, split), text.slice(split + 1)].map((clock) => {
+      const node = element("span");
+      this.#writeClock(node, clock);
+      return node;
+    });
+    target.replaceChildren(clocks[0], element("span", { class: "separator" }, [mark]), clocks[1]);
+  }
+
+  #writeClock(target, text) {
     renderTimecode(target, text, this.#timeCells, (character, cell) => {
       if (cell === null) {
         return document.createTextNode(character);
@@ -4368,6 +4648,7 @@ export class LuxPlayerElement extends HTMLElement {
         position: seconds,
         duration: range.length / 1e6,
         combined: !themed || this.#themeLayout.combinedTime,
+        separator: themed ? this.#timeSeparator() : undefined,
         format: formatClock,
       }));
     } else {
@@ -4726,6 +5007,40 @@ export class LuxPlayerElement extends HTMLElement {
     return shortEdge < PHONE_SHORT_EDGE_PX ? "phone" : "tablet";
   }
 
+  #toggleFromCentre(event) {
+    if (this.#ui === null || this.#pointer !== null || this.#sections.menu?.open === true
+        || event.timeStamp - this.#swipedAt < SWIPE_CLICK_GUARD_MS) {
+      return false;
+    }
+    this.#surfaceTap = null;
+    this.#send("TOGGLE_PLAY");
+    return true;
+  }
+
+  #renderCentrePlay() {
+    const root = this.#root;
+    const layout = this.#sections.layout;
+    const kind = this.#themeLayout.active ? layout?.centre_play : undefined;
+    const disc = kind === "disc" || kind === "glass";
+    root.toggleAttribute("data-minimal-disc", disc);
+    if (disc) {
+      for (const [property, value] of Object.entries(MINIMAL_DISC)) {
+        root.style.setProperty(property, value);
+      }
+    }
+    this.#centrePlay.render({
+      kind,
+      control: this.#sections.controls?.items.find(({ name }) => name === "play_pause"),
+      modes: this.#fault === null ? this.#sections.modes : undefined,
+      covered: !this.controls || this.#statsOn || this.#sections.menu?.open === true,
+      player: {
+        width: root.clientWidth,
+        tv: root.dataset.layout === "tv",
+        edge: layout?.regions.some(({ region }) => region === "edge") === true,
+      },
+    });
+  }
+
   #onSurfaceClick(event) {
     if (this.#pointer !== null) {
       return;
@@ -4937,7 +5252,7 @@ export class LuxPlayerElement extends HTMLElement {
   #updateProgressPointer(event) {
     const root = this.#root;
     if ((!root.hasAttribute("data-progress-states") && !root.hasAttribute("data-bottom-shade"))
-        || this.#pointer !== null) {
+        || this.#pointer !== null || (this.#wheel?.finger && this.#wheel.state === "drag")) {
       return;
     }
     if (this.#layout === "tv" || root.hasAttribute("data-ad")
@@ -4989,6 +5304,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#pointer = { id: event.pointerId, x: event.clientX, finger, fraction };
     this.#setSeekContact(finger ? "touch" : event.pointerType);
     if (finger) {
+      this.#clearProgressPointer();
       this.#root.setAttribute("data-touch-input", "");
       this.#pinPointer(false);
       this.#send("SCRUB_BEGIN", { value: fraction });
@@ -5183,6 +5499,8 @@ export class LuxPlayerElement extends HTMLElement {
         this.#wheel = wheel;
       }
       if (finger) {
+        this.#clearProgressPointer();
+        this.#setSeekContact("touch");
         this.#root.setAttribute("data-touch-input", "");
         this.#pinPointer(false);
         wheel.fraction = this.#fractionAt(wheel.x, rect);
@@ -5316,6 +5634,7 @@ export class LuxPlayerElement extends HTMLElement {
       this.#send("SCRUB_END");
     }
     if (wheel.finger) {
+      this.#setSeekContact(null);
       this.#endFingerFeedback();
     }
   }
@@ -5326,6 +5645,9 @@ export class LuxPlayerElement extends HTMLElement {
     this.#wheel = null;
     if (wheel?.state === "drag" && wheel.fraction !== null) {
       this.#send("SCRUB_CANCEL");
+      if (wheel.finger) {
+        this.#setSeekContact(null);
+      }
       this.#endFingerFeedback();
     }
   }
@@ -5604,6 +5926,7 @@ export class LuxPlayerElement extends HTMLElement {
     for (const chrome of [parts.controls, parts.topRegions, parts.centreRegions, parts.minimalChrome]) {
       chrome.hidden = !this.controls;
     }
+    this.#renderCentrePlay();
     parts.controls.setAttribute("aria-label", this.#labels.player);
     this.#root.setAttribute("aria-label", this.#labels.player);
     parts.dialog.setAttribute("aria-label", this.#labels.player);

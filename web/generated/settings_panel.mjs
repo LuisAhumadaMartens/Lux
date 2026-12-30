@@ -4282,6 +4282,78 @@ export const settingsPanelDescriptors = [
     "themeable": "optional"
   },
   {
+    "key": "ui.controls.centre_play",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "none",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "none",
+        "description": "No button."
+      },
+      {
+        "value": "bare",
+        "description": "The icon alone."
+      },
+      {
+        "value": "disc",
+        "description": "The icon on a translucent disc."
+      },
+      {
+        "value": "glass",
+        "description": "The icon on a disc of glass."
+      }
+    ],
+    "description": "The large play button in the middle of a paused video. With touch it also pauses while the controls show.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional"
+  },
+  {
+    "key": "ui.controls.glass",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "full",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "full",
+        "description": "The glass fills the width of the player."
+      },
+      {
+        "value": "inset",
+        "description": "The glass is a rounded panel with a margin around it."
+      },
+      {
+        "value": "awake",
+        "description": "As `inset`, and the glass appears only while the pointer is near the controls."
+      }
+    ],
+    "description": "Shape of the glass behind the bottom controls, for a theme that puts them on glass. `inset` and `awake` need `ui.controls.spacing.gap_px`.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional"
+  },
+  {
     "key": "ui.controls.hidden",
     "group": "ui",
     "kind": "string_list",
@@ -4399,6 +4471,132 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": ""
+  },
+  {
+    "key": "ui.controls.shadows",
+    "group": "ui",
+    "kind": "boolean",
+    "control": "switch",
+    "default": false,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Whether icons, the time, the played line and the knob have a soft shadow that keeps them readable on a bright picture.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional"
+  },
+  {
+    "key": "ui.controls.spacing.bottom_px",
+    "group": "ui",
+    "kind": "integer",
+    "control": "slider",
+    "default": 0,
+    "minimum": 0,
+    "maximum": 256,
+    "rangeMessage": "ui.controls.spacing.bottom_px must be between 0 and 256 px.",
+    "unit": "px",
+    "format": "",
+    "values": [],
+    "description": "Distance in logical pixels from the bottom of the player to the controls.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional"
+  },
+  {
+    "key": "ui.controls.spacing.button_gap_px",
+    "group": "ui",
+    "kind": "integer",
+    "control": "slider",
+    "default": 0,
+    "minimum": 0,
+    "maximum": 256,
+    "rangeMessage": "ui.controls.spacing.button_gap_px must be between 0 and 256 px.",
+    "unit": "px",
+    "format": "",
+    "values": [],
+    "description": "Gap in logical pixels between neighbouring buttons. Zero uses `ui.controls.spacing.gap_px`. The gap never becomes so small that the pointer targets of two buttons overlap.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional"
+  },
+  {
+    "key": "ui.controls.spacing.gap_px",
+    "group": "ui",
+    "kind": "integer",
+    "control": "slider",
+    "default": 0,
+    "minimum": 0,
+    "maximum": 256,
+    "rangeMessage": "ui.controls.spacing.gap_px must be between 0 and 256 px.",
+    "unit": "px",
+    "format": "",
+    "values": [],
+    "description": "Gap in logical pixels between the items of a control row at the bottom of the player. Zero keeps the spacing of the design tokens and ignores the other `ui.controls.spacing` settings.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional"
+  },
+  {
+    "key": "ui.controls.spacing.row_gap_px",
+    "group": "ui",
+    "kind": "integer",
+    "control": "slider",
+    "default": 12,
+    "minimum": 0,
+    "maximum": 256,
+    "rangeMessage": "ui.controls.spacing.row_gap_px must be between 0 and 256 px.",
+    "unit": "px",
+    "format": "",
+    "values": [],
+    "description": "Gap in logical pixels between two control rows.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional"
+  },
+  {
+    "key": "ui.controls.spacing.side_px",
+    "group": "ui",
+    "kind": "integer",
+    "control": "slider",
+    "default": 0,
+    "minimum": 0,
+    "maximum": 256,
+    "rangeMessage": "ui.controls.spacing.side_px must be between 0 and 256 px.",
+    "unit": "px",
+    "format": "",
+    "values": [],
+    "description": "Distance in logical pixels from the sides of the player to the controls.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional"
   },
   {
     "key": "ui.controls.volume_step",
@@ -5483,6 +5681,40 @@ export const settingsPanelDescriptors = [
     "deprecated": false,
     "replacement": "",
     "themeable": "required"
+  },
+  {
+    "key": "ui.time.separator",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "slash",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "slash",
+        "description": "A slash."
+      },
+      {
+        "value": "bar",
+        "description": "A vertical bar."
+      },
+      {
+        "value": "dot",
+        "description": "A dot at half height."
+      }
+    ],
+    "description": "The mark between the two times when the time display shows both.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional"
   },
   {
     "key": "ui.time.toggle",

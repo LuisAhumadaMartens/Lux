@@ -893,7 +893,15 @@
   "settings": {
     "themeable": {
       "ui.controls.auto_hide_ms": "optional",
+      "ui.controls.centre_play": "optional",
+      "ui.controls.glass": "optional",
       "ui.controls.idle": "optional",
+      "ui.controls.shadows": "optional",
+      "ui.controls.spacing.bottom_px": "optional",
+      "ui.controls.spacing.button_gap_px": "optional",
+      "ui.controls.spacing.gap_px": "optional",
+      "ui.controls.spacing.row_gap_px": "optional",
+      "ui.controls.spacing.side_px": "optional",
       "ui.layout.desktop": "optional",
       "ui.layout.mobile": "optional",
       "ui.layout.tv": "optional",
@@ -917,6 +925,7 @@
       "ui.surface.bottom_shade.smallest_height": "optional",
       "ui.surface.glass.enabled": "optional",
       "ui.time.mode": "required",
+      "ui.time.separator": "optional",
       "ui.time.toggle": "optional",
       "ui.video.fill.color": "required",
       "ui.video.fill.filter": "optional",
