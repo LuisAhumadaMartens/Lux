@@ -56,6 +56,7 @@ public enum UiStringCatalogue {
     "menu.quality.auto": ["en": "Auto", "ru": "Авто", "en-XA": "[Áútó ~~~]", "ar-XB": "[Auto]"],
     "menu.speed": ["en": "Speed", "ru": "Скорость", "en-XA": "[Spééd ~~~]", "ar-XB": "[Speed]"],
     "menu.speed.normal": ["en": "Normal", "ru": "Обычная", "en-XA": "[Ñórmál ~~~]", "ar-XB": "[Normal]"],
+    "menu.subtitles": ["en": "Subtitles", "ru": "Субтитры", "en-XA": "[Súbtítlés ~~~]", "ar-XB": "[Subtitles]"],
     "statistics.audio": ["en": "Audio", "ru": "Аудио", "en-XA": "[Áúdíó ~~~]", "ar-XB": "[Audio]"],
     "statistics.bitrate": ["en": "Bit rate", "ru": "Битрейт", "en-XA": "[Bít ráté ~~~]", "ar-XB": "[Bit rate]"],
     "statistics.buffer": ["en": "Buffer", "ru": "Буфер", "en-XA": "[Búffér ~~~]", "ar-XB": "[Buffer]"],

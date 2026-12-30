@@ -55,6 +55,7 @@
   <string name="menu_quality_auto" formatted="false">[Auto]</string>
   <string name="menu_speed" formatted="false">[Speed]</string>
   <string name="menu_speed_normal" formatted="false">[Normal]</string>
+  <string name="menu_subtitles" formatted="false">[Subtitles]</string>
   <string name="statistics_audio" formatted="false">[Audio]</string>
   <string name="statistics_bitrate" formatted="false">[Bit rate]</string>
   <string name="statistics_buffer" formatted="false">[Buffer]</string>

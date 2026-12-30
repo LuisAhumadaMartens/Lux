@@ -67,7 +67,7 @@ it once the format can carry it. The last column names the issue that adds the m
 | `bar.chapters` | `false` | Whether the bar is cut at chapters | Set in the theme, but no player draws it ([#2941](https://github.com/LuisAhumadaMartens/Lux/issues/2941)) |
 | `time.mode` | `combined` | Both times together, or one on each side | Drawn |
 | `time.separator` | `/` | Sign between the two times | Drawn |
-| `time.text_px` | 13.5 | Size of the times and the menu text | Drawn |
+| `time.text_px` | 13.5 | Size of the times and of the text in the built-in menu | Drawn |
 | `spacing.side_px` | 20 | From the controls to the side edges | Drawn |
 | `spacing.bottom_px` | 14 | From the controls to the lower edge | Drawn |
 | `spacing.gap_px` | 16 | Between the parts of a row | Drawn |
@@ -81,7 +81,7 @@ it once the format can carry it. The last column names the issue that adds the m
 | `shade.height` | 0.42 | Height of the bottom shade, as a part of the player's height | Drawn, except behind glass |
 | `shade.smallest_height` | 0.6 | The same in a player narrower than 240 pixels | Drawn, except behind glass |
 | `shade.rest_opacity` | 1 | Strength of the bottom shade until the pointer is near | Drawn, except behind glass |
-| `settings` | `panel` | Style of the settings menu | Not drawn ([#2875](https://github.com/LuisAhumadaMartens/Lux/issues/2875)) |
+| `settings` | `panel` | Style of the settings menu | `panel` drawn on the web; the other styles and desktop use the built-in menu ([#2875](https://github.com/LuisAhumadaMartens/Lux/issues/2875)) |
 | `skip` | `arrow` | Look of the skip feedback | Not drawn ([#2875](https://github.com/LuisAhumadaMartens/Lux/issues/2875)) |
 | `volume` | `sideways` | Direction in which the volume slider opens | Not drawn ([#2875](https://github.com/LuisAhumadaMartens/Lux/issues/2875)) |
 | `details` | `false` | Whether technical facts show in the controls | Not drawn ([#1686](https://github.com/LuisAhumadaMartens/Lux/issues/1686)) |

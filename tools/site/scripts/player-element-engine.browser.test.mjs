@@ -1058,6 +1058,38 @@ test("the settings menu lists audio and quality, and a choice changes the track 
   }
 });
 
+test("the settings panel opens and closes with a short press and gives way to the statistics code after a hold", { skip: skipChromium }, async () => {
+  const { context, page, failures } = await openEngine({ "ui.theme.id": "cat.lux.theme.dawn" }, "/hls/master.m3u8");
+  try {
+    await ready(page);
+    const settings = page.locator("lux-player [data-control=settings]");
+    const menu = page.locator("lux-player [data-menu-style=panel]");
+    const code = page.locator("lux-player [part=statistics-code]");
+    await settings.click();
+    await menu.waitFor();
+    await settings.click();
+    await menu.waitFor({ state: "hidden" });
+    await settings.click();
+    await menu.waitFor();
+    const box = await settings.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await code.waitFor({ timeout: 10000 });
+    assert.equal(await menu.isHidden(), true);
+    await page.mouse.up();
+    assert.equal(await code.isVisible(), true);
+    assert.equal(await menu.isHidden(), true);
+    await page.keyboard.press("Escape");
+    await code.waitFor({ state: "hidden" });
+    assert.equal(await menu.isHidden(), true);
+    await settings.click();
+    await menu.waitFor();
+    assert.deepEqual(failures, []);
+  } finally {
+    await context.close();
+  }
+});
+
 test("a click and the shared keys play, pause and seek through the machine, and the seek bar follows", { skip: skipChromium }, async () => {
   const { context, page, failures } = await openEngine({}, "/hls/master.m3u8");
   try {

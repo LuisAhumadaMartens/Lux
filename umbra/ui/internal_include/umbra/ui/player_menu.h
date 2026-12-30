@@ -40,7 +40,7 @@ struct PlayerMenuChoice {
 [[nodiscard]] std::string QualityLabel(const QualityOption& option);
 [[nodiscard]] std::shared_ptr<const MenuNode> BuildPlayerMenu(
     const TrackCatalogue& tracks, std::string_view manual_quality_id,
-    CompactMenuControls compact = {}, bool live = false);
+    CompactMenuControls compact = {}, bool live = false, bool themed = false);
 [[nodiscard]] PlayerMenuChoice ParsePlayerMenuChoice(std::string_view item_id);
 
 }

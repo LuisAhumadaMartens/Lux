@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <deque>
 #include <map>
 #include <memory>
@@ -39,6 +40,7 @@ namespace umbra::theme {
 namespace {
 
 constexpr size_t kMaxAliasReferences = 4096;
+constexpr std::int64_t kSettingsMenuContract = 2;
 
 constexpr std::array<std::string_view, 5> kAxes = {
     "scheme", "contrast", "density", "motion", "dynamic-range"};
@@ -125,9 +127,7 @@ class Loader {
     }
     data_->base_files = StringList(Member(*tokens, "base"));
     ReadContexts(*tokens);
-    const std::string* style = AsString(Member(manifest, "settingsMenu"));
-    data_->settings_menu =
-        style == nullptr ? data_->contract.default_settings_menu : *style;
+    ReadSettingsMenu(manifest);
     ReadOptions(manifest);
     ReadSettings(manifest);
     ReadRouteControls(manifest);
@@ -152,6 +152,19 @@ class Loader {
     Report(*diagnostics_, Severity::kError, std::move(rule), "", "",
            std::move(message));
     return false;
+  }
+
+  void ReadSettingsMenu(const base::JsonValue::Object& manifest) {
+    const auto* requires_object = AsObject(Member(manifest, "requires"));
+    const auto contract = requires_object == nullptr
+                              ? std::nullopt
+                              : AsInteger(Member(*requires_object, "contract"));
+    if (contract.value_or(1) < kSettingsMenuContract) {
+      return;
+    }
+    const std::string* style = AsString(Member(manifest, "settingsMenu"));
+    data_->settings_menu =
+        style == nullptr ? data_->contract.default_settings_menu : *style;
   }
 
   void ReadContexts(const base::JsonValue::Object& tokens) {

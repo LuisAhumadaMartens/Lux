@@ -329,6 +329,12 @@ export const uiStrings = {
     "en-XA": "[Ñórmál ~~~]",
     "ru": "Обычная"
   },
+  "menu.subtitles": {
+    "ar-XB": "[Subtitles]",
+    "en": "Subtitles",
+    "en-XA": "[Súbtítlés ~~~]",
+    "ru": "Субтитры"
+  },
   "statistics.audio": {
     "ar-XB": "[Audio]",
     "en": "Audio",

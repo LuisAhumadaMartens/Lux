@@ -47,6 +47,12 @@ const officialThemes = themeIndex.themes.map(({ id, path }) => ({
 }));
 const contract = JSON.parse(readFileSync(resolve(repositoryRoot, "design/contract/contract.json"), "utf8"));
 const targetRanges = contract.dimensionRanges["target.minimum"];
+const smallestTarget = 24;
+const panelTargets = {
+  desktop: { row: 29, header: 32 },
+  phone: { row: 42, header: 42 },
+  tv: { row: 43.5, header: 48 },
+};
 
 const classes = [
   {
@@ -175,6 +181,7 @@ function inspectTargets(tab, selector) {
     const element = globalThis.fixture.element;
     const shadow = element.shadowRoot;
     const minimum = Number.parseFloat(getComputedStyle(element).getPropertyValue("--lux-target-minimum"));
+    const panel = shadow.querySelector('.menu[data-menu-style="panel"]');
     const nodes = [...shadow.querySelectorAll(wanted)]
       .filter((node) => node.getClientRects().length > 0 && getComputedStyle(node).visibility === "visible"
         && !node.matches("[data-volume-popup]:not([data-volume-open])"));
@@ -188,7 +195,8 @@ function inspectTargets(tab, selector) {
       const box = node.getBoundingClientRect();
       const owner = node.matches('[data-control="seek_bar"]') ? node.closest(".seekbar") : node;
       const centre = [box.x + box.width / 2, box.y + box.height / 2];
-      const radius = minimum / 2 - 0.5;
+      const styled = panel?.contains(node) === true;
+      const radius = (styled ? Math.min(box.width, box.height) : minimum) / 2 - 0.5;
       const hit = (x, y) => owner.contains(shadow.elementFromPoint(x, y));
       const targetAt = (x, y) => [-radius, 0, radius].every((dy) =>
         [-radius, 0, radius].every((dx) => hit(x + dx, y + dy)));
@@ -202,6 +210,7 @@ function inspectTargets(tab, selector) {
       }
       return {
         label: label(node),
+        part: !styled ? null : node.matches(".menu-back") ? "header" : "row",
         name: (node.getAttribute("aria-label") ?? node.textContent).trim(),
         width: box.width,
         height: box.height,
@@ -226,8 +235,14 @@ function assertTargets({ minimum, targets, coveredButtons }, density, where) {
   assert.ok(targets.length > 0, `${where}: has targets`);
   assert.deepEqual(targets.filter((target) => target.name === "").map((target) => target.label), [],
     `${where}: unnamed controls`);
-  assert.deepEqual(targets.filter((target) => target.width < minimum - 0.5 || target.height < minimum - 0.5)
-    .map((target) => `${target.label} ${target.width}x${target.height}`), [], `${where}: targets under ${minimum}`);
+  const size = (target) => `${target.label} ${target.width}x${target.height}`;
+  assert.deepEqual(targets.filter((target) => target.part === null
+    && (target.width < minimum - 0.5 || target.height < minimum - 0.5)).map(size), [], `${where}: targets under ${minimum}`);
+  assert.deepEqual(targets.filter((target) => target.part !== null
+    && Math.abs(target.height - panelTargets[density][target.part]) > 0.1).map(size), [],
+    `${where}: panel sizes other than ${JSON.stringify(panelTargets[density])}`);
+  assert.deepEqual(targets.filter((target) => Math.min(target.width, target.height) < smallestTarget).map(size), [],
+    `${where}: targets under ${smallestTarget}`);
   assert.deepEqual(targets.filter((target) => !target.inside).map((target) => target.label), [],
     `${where}: controls outside the player`);
   assert.deepEqual(targets.filter((target) => !target.reachable).map((target) => target.label), [],

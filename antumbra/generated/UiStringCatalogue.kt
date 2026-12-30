@@ -58,6 +58,7 @@ internal object UiStringCatalogue {
     "menu.quality.auto" to mapOf("en" to "Auto", "ru" to "Авто", "en-XA" to "[Áútó ~~~]", "ar-XB" to "[Auto]"),
     "menu.speed" to mapOf("en" to "Speed", "ru" to "Скорость", "en-XA" to "[Spééd ~~~]", "ar-XB" to "[Speed]"),
     "menu.speed.normal" to mapOf("en" to "Normal", "ru" to "Обычная", "en-XA" to "[Ñórmál ~~~]", "ar-XB" to "[Normal]"),
+    "menu.subtitles" to mapOf("en" to "Subtitles", "ru" to "Субтитры", "en-XA" to "[Súbtítlés ~~~]", "ar-XB" to "[Subtitles]"),
     "statistics.audio" to mapOf("en" to "Audio", "ru" to "Аудио", "en-XA" to "[Áúdíó ~~~]", "ar-XB" to "[Audio]"),
     "statistics.bitrate" to mapOf("en" to "Bit rate", "ru" to "Битрейт", "en-XA" to "[Bít ráté ~~~]", "ar-XB" to "[Bit rate]"),
     "statistics.buffer" to mapOf("en" to "Buffer", "ru" to "Буфер", "en-XA" to "[Búffér ~~~]", "ar-XB" to "[Buffer]"),
