@@ -1469,8 +1469,7 @@ TEST_F(CApiUiTest, AdEventsCarryTheDurationWhenTheStructHoldsIt) {
   event.struct_size = offsetof(lux_ui_ad_event, duration_seconds);
   ASSERT_EQ(lux_ui_report_ad_event(ui, &event), LUX_STATUS_OK);
   Take(ui);
-  EXPECT_TRUE(
-      Has(Read(ui, LUX_UI_SECTION_SEEK_BAR), R"("duration_us":null})"));
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_SEEK_BAR), R"("duration_us":null})"));
   event.struct_size = sizeof(event);
   ASSERT_EQ(lux_ui_report_ad_event(ui, &event), LUX_STATUS_OK);
   Take(ui);

@@ -1807,10 +1807,9 @@ TEST_F(LayoutTest, TheAdTrackSitsBesidePlayAndClearOfTheCreative) {
     EXPECT_GE(layout.ad_track->track.x, play->hit.Right());
     for (const ControlLayout& control : layout.controls) {
       const Rect& track = layout.ad_track->track;
-      EXPECT_TRUE(control.hit.x >= track.Right() ||
-                  control.hit.Right() <= track.x ||
-                  control.hit.y >= track.Bottom() ||
-                  control.hit.Bottom() <= track.y);
+      EXPECT_TRUE(
+          control.hit.x >= track.Right() || control.hit.Right() <= track.x ||
+          control.hit.y >= track.Bottom() || control.hit.Bottom() <= track.y);
     }
   }
 }

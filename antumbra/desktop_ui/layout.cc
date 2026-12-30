@@ -1684,7 +1684,8 @@ class Packer {
     const float font = TimeFont();
     const float clock =
         ad->duration_us.has_value()
-            ? input_->shaper->ShapeClock(FormatClock(*ad->duration_us, false)).advance *
+            ? input_->shaper->ShapeClock(FormatClock(*ad->duration_us, false))
+                      .advance *
                   font
             : 0.0F;
     const float taken = clock > 0 ? clock + Bar().gap : 0.0F;
@@ -1699,8 +1700,8 @@ class Packer {
     layout_.ad_track = AdTrackLayout{
         .track = Rect{space.FromStart(taken, width, rtl_),
                       space.y + ((space.height - height) / 2), width, height},
-        .clock = Rect{space.FromStart(0, clock, rtl_), space.y, clock,
-                      space.height},
+        .clock =
+            Rect{space.FromStart(0, clock, rtl_), space.y, clock, space.height},
         .font_size = font,
         .baseline = BaselineIn(metrics_, font, space.y, space.height),
         .rtl = rtl_};

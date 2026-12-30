@@ -675,10 +675,9 @@ Micros AdPosition(const ad::Break& adbreak, Micros now_us) {
 }
 
 void AnchorAd(ad::Break& adbreak, Micros position_us, Micros now_us) {
-  adbreak.playhead = {
-      .position_us = position_us,
-      .rate = adbreak.phase == AdPhase::kPlaying ? 1.0 : 0.0,
-      .anchor_us = now_us};
+  adbreak.playhead = {.position_us = position_us,
+                      .rate = adbreak.phase == AdPhase::kPlaying ? 1.0 : 0.0,
+                      .anchor_us = now_us};
 }
 
 void ReduceDuration(Media& media, const DurationChanged& changed) {

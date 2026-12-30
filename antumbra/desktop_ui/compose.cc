@@ -2664,19 +2664,18 @@ class Painter {
     }
     const Micros position = AdElapsed(*ad, input_.now_us);
     const float played =
-        place.track.width * static_cast<float>(static_cast<double>(position) /
-                                               static_cast<double>(
-                                                   *ad->duration_us));
+        place.track.width *
+        static_cast<float>(static_cast<double>(position) /
+                           static_cast<double>(*ad->duration_us));
     if (played > 0) {
-      list_.FillRoundedRect(
-          Rect{place.track.FromStart(0, played, place.rtl), place.track.y,
-               played, place.track.height},
-          radius, Scaled(kProgressRailColour, alpha));
+      list_.FillRoundedRect(Rect{place.track.FromStart(0, played, place.rtl),
+                                 place.track.y, played, place.track.height},
+                            radius, Scaled(kProgressRailColour, alpha));
     }
-    const ShapedText clock = input_.shaper->ShapeClock(FormatClock(
-        (*ad->duration_us - position + kClockSecondUs - 1) / kClockSecondUs *
-            kClockSecondUs,
-        false));
+    const ShapedText clock = input_.shaper->ShapeClock(
+        FormatClock((*ad->duration_us - position + kClockSecondUs - 1) /
+                        kClockSecondUs * kClockSecondUs,
+                    false));
     Occupy(place.clock, alpha);
     PaintText(clock, Point{place.clock.x, place.baseline}, place.font_size,
               Scaled(style_.text_primary, alpha));

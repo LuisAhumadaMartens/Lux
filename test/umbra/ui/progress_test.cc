@@ -482,10 +482,9 @@ TEST(Chapters, KeepTheirGapsInOrder) {
   Harness harness;
   harness.Prepare(true);
   harness.Send(EngineEvent{ChaptersChanged{
-      .chapters = {{.start_us = 30 * kSecond,
-                    .end_us = 40 * kSecond,
-                    .title = "Second"},
-                   {.start_us = 0, .end_us = 10 * kSecond, .title = "First"}}}});
+      .chapters = {
+          {.start_us = 30 * kSecond, .end_us = 40 * kSecond, .title = "Second"},
+          {.start_us = 0, .end_us = 10 * kSecond, .title = "First"}}}});
   const std::vector<Chapter> expected{
       {.start_us = 0, .end_us = 10 * kSecond, .title = "First"},
       {.start_us = 30 * kSecond, .end_us = 40 * kSecond, .title = "Second"}};
