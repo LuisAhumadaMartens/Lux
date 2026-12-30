@@ -24,6 +24,9 @@
 namespace umbra::ui {
 namespace {
 
+constexpr double kAudibleVolume = 0.05;
+constexpr double kRestoredVolume = 0.5;
+
 template <class... Fs>
 struct Overloaded : Fs... {
   using Fs::operator()...;
@@ -490,6 +493,16 @@ void ApplyVolume(Media& media, double volume, Fx& fx) {
   }
 }
 
+void ToggleSound(Media& media, Fx& fx) {
+  const bool silent = media.muted || media.volume <= 0;
+  if (silent && media.volume < kAudibleVolume) {
+    ApplyVolume(media, kRestoredVolume, fx);
+    return;
+  }
+  media.muted = !silent;
+  fx.Emit(PlayerSetMuted{.muted = media.muted});
+}
+
 void SeekTo(Media& media, Micros target_us, Micros now_us, bool precise,
             Fx& fx) {
   JumpTo(media, target_us, now_us);
@@ -558,8 +571,7 @@ void ReduceMediaIntent(Media& media, const View& view, const Input& input,
     ApplyVolume(media,
                 media.volume + (volume_steps->steps * config.volume_step), fx);
   } else if (As<ToggleMute>(input) != nullptr) {
-    media.muted = !media.muted;
-    fx.Emit(PlayerSetMuted{.muted = media.muted});
+    ToggleSound(media, fx);
   } else if (As<ToggleCaptions>(input) != nullptr) {
     fx.Emit(PlayerToggleCaptions{});
   } else if (As<SeekToLive>(input) != nullptr) {
