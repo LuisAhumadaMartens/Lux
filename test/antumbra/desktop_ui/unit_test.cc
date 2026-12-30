@@ -949,6 +949,7 @@ TEST(InputTranslatorTest, TouchScrubTracksTheFingerThroughRelease) {
   Layout layout;
   layout.viewport = Size{640.0F, 360.0F};
   layout.provider_reserved = Rect{220.0F, 260.0F, 20.0F, 40.0F};
+  layout.resting_seek_visible = true;
   ControlLayout seek;
   seek.id = umbra::ui::ControlId::kSeekBar;
   seek.hit = Rect{100.0F, 300.0F, 200.0F, 40.0F};
@@ -964,7 +965,7 @@ TEST(InputTranslatorTest, TouchScrubTracksTheFingerThroughRelease) {
   button.button.x = 150.0F;
   button.button.y = 290.0F;
 
-  const auto pressed = translator.Translate(button, layout, true);
+  const auto pressed = translator.Translate(button, layout, false);
   ASSERT_EQ(pressed.size(), 1U);
   EXPECT_EQ(std::get<umbra::ui::ScrubBegin>(
                 std::get<umbra::ui::Intent>(pressed.front()))

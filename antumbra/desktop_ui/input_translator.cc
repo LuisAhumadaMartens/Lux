@@ -241,7 +241,7 @@ void InputTranslator::OnButtonDown(Point point, bool touch,
       chrome_visible ? layout.HitTest(point) : std::optional<ControlId>();
   if (!touch) {
     interaction_.hover = hit;
-  } else if (chrome_visible &&
+  } else if ((chrome_visible || layout.resting_seek_visible) &&
              (!hit.has_value() || hit == ControlId::kSeekBar)) {
     hit = WithinTouchSeekArea(point, layout)
               ? std::optional{ControlId::kSeekBar}

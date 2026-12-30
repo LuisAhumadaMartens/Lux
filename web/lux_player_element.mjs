@@ -175,6 +175,7 @@ const FINGER_WHEEL_IDLE_MS = 420;
 const TRACKPAD_WHEEL_IDLE_MS = 160;
 const WHEEL_MOMENTUM_MS = 400;
 const WHEEL_RESUME_MS = 1500;
+const WHEEL_DECAY_GAP_MS = 120;
 const WHEEL_LINE_PX = 16;
 const WHEEL_VERTICAL_SLOP_PX = 4;
 const CURSOR_SETTLE_MS = 8;
@@ -1221,7 +1222,7 @@ function tailStart(history) {
   const last = history[count - 1];
   let start = count - 1;
   let peak = smoothed[start];
-  while (start > 0 && history[start].time - history[start - 1].time < 120
+  while (start > 0 && history[start].time - history[start - 1].time < WHEEL_DECAY_GAP_MS
     && Math.sign(history[start - 1].delta) === Math.sign(last.delta) && smoothed[start - 1] >= peak * 0.97 - 0.22) {
     start -= 1;
     peak = Math.max(peak, smoothed[start]);
@@ -1237,8 +1238,8 @@ function tailStart(history) {
 
 function gliding(wheel, delta) {
   const speed = Math.abs(delta);
-  const lastSpeed = wheel.lastSpeed;
-  wheel.lastSpeed = speed;
+  const lastSpeed = Math.abs(wheel.lastDelta);
+  wheel.lastDelta = delta || wheel.lastDelta;
   if (!lastSpeed || speed < 0.5) {
     wheel.decay = [];
     return wheel.gliding;
@@ -4081,6 +4082,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (finger && !event.isPrimary) {
       return;
     }
+    this.#finishWheel();
     const fraction = finger ? this.#fractionAt(event.clientX) : null;
     this.#pointer = { id: event.pointerId, x: event.clientX, finger, fraction };
     if (finger) {
@@ -4119,7 +4121,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (this.#parts.seekbar.hasPointerCapture(event.pointerId)) {
       this.#parts.seekbar.releasePointerCapture(event.pointerId);
     }
-    const fraction = pointer.finger ? pointer.fraction : this.#fractionAt(event.clientX);
+    const fraction = this.#fractionAt(event.clientX);
     if (pointer.fraction === null) {
       this.#send("SEEK_TO_FRACTION", { value: fraction });
     } else {
@@ -4212,6 +4214,9 @@ export class LuxPlayerElement extends HTMLElement {
     const finger = active ? wheel.finger : this.#cursorIsElsewhere(event);
     const rect = finger ? this.#fingerSeekRect() : this.#parts.seekbar.getBoundingClientRect();
     if (rect.width <= 0) {
+      if (!active) {
+        this.#wheel = null;
+      }
       return;
     }
     const unit = event.deltaMode === 1 ? WHEEL_LINE_PX : !finger && event.deltaMode === 2 ? rect.width : 1;
@@ -4220,6 +4225,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (!active) {
       const onBar = finger ? this.#inWheelGrabArea(event, rect) : event.composedPath().includes(this.#parts.seekbar);
       if (!event.cancelable || !onBar) {
+        this.#wheel = null;
         return;
       }
       if (!finger && wheel?.state === "page" && age < FINGER_WHEEL_IDLE_MS) {
@@ -4237,6 +4243,7 @@ export class LuxPlayerElement extends HTMLElement {
         return;
       }
       if (!finger && !enabled) {
+        this.#wheel = null;
         return;
       }
       const resume = finger && wheel?.state === "done" && wheel.finger && !wheel.byMomentum
@@ -4251,7 +4258,7 @@ export class LuxPlayerElement extends HTMLElement {
         wheel = {
           state: "drag", finger, clientX: event.clientX, x, origin: x, rect, fraction: null,
           idle: finger ? FINGER_WHEEL_IDLE_MS : TRACKPAD_WHEEL_IDLE_MS,
-          travelX: 0, travelY: 0, byMomentum: false, decay: [], lastSpeed: 0, gliding: false, history: [],
+          travelX: 0, travelY: 0, byMomentum: false, decay: [], lastDelta: 0, gliding: false, history: [],
         };
         this.#wheel = wheel;
       }
@@ -4290,6 +4297,14 @@ export class LuxPlayerElement extends HTMLElement {
 
   #moveWheel(event, deltaX, deltaY) {
     const wheel = this.#wheel;
+    const movedContact = wheel.finger && Math.abs(event.clientX - wheel.clientX) > 1;
+    const reversed = deltaX * wheel.lastDelta < 0;
+    if (movedContact || reversed || event.timeStamp - wheel.time >= WHEEL_DECAY_GAP_MS) {
+      wheel.decay = [];
+      wheel.lastDelta = 0;
+      wheel.gliding = false;
+      wheel.history = [];
+    }
     wheel.time = event.timeStamp;
     if (!wheel.finger && wheel.fraction === null) {
       wheel.travelX += deltaX;
@@ -4303,8 +4318,7 @@ export class LuxPlayerElement extends HTMLElement {
     const { rect } = wheel;
     const natural = event.webkitDirectionInvertedFromDevice ?? (wheel.finger || /^Mac/.test(navigator.platform));
     const step = wheel.finger || natural ? -deltaX : deltaX;
-    if (wheel.finger && Math.abs(event.clientX - wheel.clientX) > 1) {
-      wheel.history = [];
+    if (movedContact) {
       wheel.clientX = event.clientX;
       wheel.x = event.clientX;
     } else if (typeof event.momentum === "boolean") {
@@ -4374,6 +4388,9 @@ export class LuxPlayerElement extends HTMLElement {
       this.#publishWheelPosition(wheel);
     }
     wheel.history = [];
+    wheel.decay = [];
+    wheel.lastDelta = 0;
+    wheel.gliding = false;
     wheel.state = "done";
     if (wheel.fraction !== null) {
       this.#send("SCRUB_END");

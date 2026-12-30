@@ -431,8 +431,8 @@ The element translates input into intents and keys and does not decide what they
   `SCRUB_BEGIN` from the press position, then `SCRUB_MOVE` for each move. A touch pointer sends `SCRUB_BEGIN`
   on contact within the seek control, even if it stays still or moves vertically. It keeps scrubbing if it
   leaves the bar. The first pointer keeps control until release, cancellation, loss of capture or player
-  disconnection. Release sends `SCRUB_END` at the final position, using the last contact position for touch. An interruption sends
-  `SCRUB_CANCEL`. A fraction of zero is at the right edge of a mirrored bar and at the left edge otherwise.
+  disconnection. Release applies the final pointer position before sending `SCRUB_END`. An interruption
+  sends `SCRUB_CANCEL`. A fraction of zero is at the right edge of a mirrored bar and at the left edge otherwise.
 - A Mac with a touch screen can send a finger drag as scrolling on the seek bar. See
   [Scrolling on the seek bar](#scrolling-on-the-seek-bar).
 - Pointer movement sends `POINTER_ACTIVITY` at most every 100 ms. A mouse entering or leaving the control bar sends
@@ -492,8 +492,9 @@ event, the first frame at or after 420 ms of inactivity ends a finger drag. Furt
 A press or key ends the drag. Disconnecting cancels it.
 
 Safari and other engines without `momentum` use the shape of the scroll deltas. Seven successive ratios between
-0.72 and 0.995, each within 0.07 of their average, indicate a glide. The bar returns to where this decay started.
-If a step grows by more than 12% and exceeds 1.5 px, the finger is treated as active again. At the end of the
+0.72 and 0.995 in the same direction, each within 0.07 of their average, indicate a glide. The bar returns to
+where this decay started. Changing direction, a new contact position, a gap of at least 120 ms, or a step
+that grows by more than 12% and exceeds 1.5 px restores finger control. At the end of the
 drag the player also checks for a longer decaying tail, accounting for irregular event spacing. This is an
 estimate of the lift point from the input available to the page.
 
