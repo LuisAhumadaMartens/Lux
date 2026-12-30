@@ -138,7 +138,8 @@ In inline playback, the panel hides the control rows, menus, and statistics whil
 When an on-demand video ends, the transport button in the bar is labelled Replay. The built-in
 `replay_centre` button sits over a full-player shade and invokes the same playback action as the bar.
 The centre button and its shade follow control visibility, including during picture-in-picture and ad breaks.
-Both buttons use the shared circular Replay glyph.
+Both buttons use the shared circular Replay glyph. A solid theme surface named `replay-disc` supplies the disc colour
+and selects the smaller centre glyph.
 
 ## Themes
 

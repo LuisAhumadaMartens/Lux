@@ -340,8 +340,12 @@ const STYLE = `
   gap: 0;
   border-radius: 50%;
   color: var(--lux-replay-foreground);
-  background: transparent;
+  background: var(--replay-disc-colour, transparent);
   pointer-events: auto;
+}
+.replay-overlay[data-disc] > button[data-control="replay_centre"] {
+  --replay-icon: var(--lux-replay-disc-icon);
+  overflow: hidden;
 }
 .replay-overlay .icon {
   width: var(--replay-icon, var(--lux-replay-icon));
@@ -353,6 +357,9 @@ const STYLE = `
   .replay-overlay > button[data-control="replay_centre"] {
     --replay-target: var(--lux-replay-target-620);
     --replay-icon: var(--lux-replay-icon-620);
+  }
+  .replay-overlay[data-disc] > button[data-control="replay_centre"] {
+    --replay-icon: var(--lux-replay-narrow-disc-icon);
   }
 }
 @container (width < 480px) {
@@ -1842,12 +1849,22 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #applySurfaces() {
+    const surfaces = this.#sections.theme_surfaces?.surfaces ?? {};
+    const disc = surfaces["replay-disc"];
+    const discColour = disc?.kind === "solid" ? surfaceColor(disc) : null;
+    const { replayOverlay } = this.#parts;
+    replayOverlay.toggleAttribute("data-disc", discColour !== null);
+    if (discColour === null) {
+      replayOverlay.style.removeProperty("--replay-disc-colour");
+    } else {
+      replayOverlay.style.setProperty("--replay-disc-colour", discColour);
+    }
+
     const layout = this.#sections.layout;
     if (!this.#themeLayout.active || layout === undefined) {
       this.#glass.show([]);
       return;
     }
-    const surfaces = this.#sections.theme_surfaces?.surfaces ?? {};
     const pageTokens = this.hasAttribute("page-tokens");
     const glass = [];
     for (const { region, surface } of layout.regions) {

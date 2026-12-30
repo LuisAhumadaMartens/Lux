@@ -2233,14 +2233,16 @@ class Painter {
     const bool disabled = !view.enabled;
     const ButtonColours& colours = ColoursFor(control.id, disabled);
     const bool centre_replay = control.id == ControlId::kReplayCentre;
+    const std::optional<Rgba> replay_disc =
+        centre_replay ? style_.ReplayDiscColour() : std::nullopt;
     const bool bare_replay =
         centre_replay && !Hovered(control.id) && !Focused(control.id);
     const float radius =
         centre_replay ? control.hit.height / 2 : style_.button_radius;
-    if (!bare_replay) {
-      Occupy(control.hit, colours.background.alpha * alpha);
-      list_.FillRoundedRect(control.hit, radius,
-                            Scaled(colours.background, alpha));
+    if (replay_disc.has_value() || !bare_replay) {
+      const Rgba fill = replay_disc.value_or(colours.background);
+      Occupy(control.hit, fill.alpha * alpha);
+      list_.FillRoundedRect(control.hit, radius, Scaled(fill, alpha));
     }
     const float icon_alpha = disabled ? alpha * style_.disabled_opacity : alpha;
     const std::optional<IconMotion> motion = ControlMotion(control);
@@ -2253,8 +2255,9 @@ class Painter {
                 control.label->font_size,
                 Scaled(colours.foreground, icon_alpha));
     } else {
-      const Rgba& foreground =
-          bare_replay ? kReplayForeground : colours.foreground;
+      const Rgba& foreground = (replay_disc.has_value() || bare_replay)
+                                   ? kReplayForeground
+                                   : colours.foreground;
       PaintIcon(control.icon, control.icon_id, Scaled(foreground, icon_alpha),
                 icon_alpha, motion);
     }

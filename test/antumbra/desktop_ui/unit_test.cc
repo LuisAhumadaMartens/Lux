@@ -1301,6 +1301,9 @@ class LayoutTest : public ::testing::Test {
     scenario(*harness_);
     snapshot_ = harness_->Snapshot();
     style_ = testing::ThemeStyle(selection);
+    if (replay_disc_.has_value()) {
+      style_.surfaces["replay-disc"] = *replay_disc_;
+    }
     catalogue_ = StringCatalogue(locale);
     LayoutInput input;
     input.viewport = viewport;
@@ -1318,6 +1321,7 @@ class LayoutTest : public ::testing::Test {
   umbra::ui::TimeMode time_mode_ = umbra::ui::TimeMode::kElapsedTotal;
   std::function<void(umbra::ui::UiConfig&)> configure_;
   Style style_;
+  std::optional<SurfaceStyle> replay_disc_;
   StringCatalogue catalogue_;
 };
 
@@ -2119,6 +2123,26 @@ TEST_F(LayoutTest, ReplayResizesWithTheWindowWidth) {
   }
 }
 
+TEST_F(LayoutTest, ReplayDiscKeepsTheTargetAndUsesASmallerGlyph) {
+  const std::array<float, 7> widths{640, 620, 619, 560, 400, 300, 200};
+  for (const float width : widths) {
+    const Size viewport{width, 360};
+    replay_disc_.reset();
+    const Layout plain = Compute(EndedVideo, viewport);
+    const ControlLayout* plain_centre =
+        plain.Find(umbra::ui::ControlId::kReplayCentre);
+    ASSERT_NE(plain_centre, nullptr) << width;
+    replay_disc_.emplace().kind = umbra::theme::SurfaceKind::kSolid;
+    const Layout disc = Compute(EndedVideo, viewport);
+    const ControlLayout* centre =
+        disc.Find(umbra::ui::ControlId::kReplayCentre);
+    ASSERT_NE(centre, nullptr) << width;
+    EXPECT_EQ(centre->hit, plain_centre->hit);
+    EXPECT_EQ(centre->icon.Centre(), centre->hit.Centre());
+    EXPECT_FLOAT_EQ(centre->icon.width, width < 620 ? 30 : 36) << width;
+  }
+}
+
 TEST_F(LayoutTest, BothReplayButtonsActivateThroughDesktopInput) {
   using umbra::ui::ControlId;
   const auto dispatch = [this](const std::vector<umbra::ui::Input>& inputs) {
@@ -2325,6 +2349,20 @@ TEST_F(ComposeTest, ShadesTheWholeVideoAtEndUntilAnAdTakesOver) {
                icon->rect == centre->icon && icon->color == white;
       }));
   EXPECT_EQ(Fills(Run(EndedVideoWithPostroll, 1), shade), 0U);
+}
+
+TEST_F(ComposeTest, PaintsTheReplayDiscUsingTheThemeSurfaceColour) {
+  const Rgba colour{16.0F / 255, 18.0F / 255, 30.0F / 255, 0.62F};
+  replay_disc_ = Surface(umbra::theme::SurfaceKind::kSolid, colour);
+  const DrawList ended = Run(EndedVideo, 1);
+  const auto* centre = layout_.Find(umbra::ui::ControlId::kReplayCentre);
+  ASSERT_NE(centre, nullptr);
+  EXPECT_TRUE(std::ranges::any_of(
+      ended.Commands(), [centre, &colour](const DrawCommand& command) {
+        const auto* disc = std::get_if<RoundedRectCommand>(&command);
+        return disc != nullptr && disc->rect == centre->hit &&
+               disc->fill == colour && disc->radius == centre->hit.height / 2;
+      }));
 }
 
 TEST_F(ComposeTest, DrawsAGlassSurfaceAsGlassWhereGlassIsOn) {

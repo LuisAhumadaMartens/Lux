@@ -462,15 +462,22 @@ class Packer {
     }
     const auto [width, height] = input_->viewport;
     const auto& sizes = umbra::theme::kNarrowReplaySizes;
-    const auto narrow = std::ranges::find_if(
-        sizes, [width](const umbra::theme::ReplaySize& size) {
-          return width < size.below_width;
-        });
+    const auto narrow_index = static_cast<std::size_t>(std::ranges::distance(
+        sizes.begin(),
+        std::ranges::find_if(sizes,
+                             [width](const umbra::theme::ReplaySize& size) {
+                               return width < size.below_width;
+                             })));
+    const bool narrow = narrow_index < sizes.size();
     const umbra::theme::ReplaySize& size =
-        narrow == sizes.end() ? umbra::theme::kDefaultReplaySize : *narrow;
+        narrow ? sizes.at(narrow_index) : umbra::theme::kDefaultReplaySize;
     const float target = std::max(size.target, style_->target);
     const float centre_y = height * size.centre_fraction;
-    const float icon = size.icon;
+    float icon = size.icon;
+    if (style_->ReplayDiscColour().has_value()) {
+      icon = narrow ? umbra::theme::kNarrowReplayDiscIcon
+                    : umbra::theme::kReplayDiscIcon;
+    }
     const Rect hit{(width - target) / 2, centre_y - (target / 2), target,
                    target};
     const bool overlaps_control = std::ranges::any_of(

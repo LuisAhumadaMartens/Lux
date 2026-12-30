@@ -1,4 +1,4 @@
-# 0098 — Project Replay as a built-in centre control
+# 0099 — Project Replay as a built-in centre control
 
 - **Status:** Accepted on merge
 - **Date:** 2026-12-30
@@ -19,6 +19,11 @@ has its own focus target. Focus returns to the bar when activation removes the c
 
 Renderers place the centre button independently of the theme layout, over a shade. The Replay icon is a fixed
 glyph in the shared icon catalogue. Existing theme bundles keep resolving without an additional required icon.
+
+A theme can supply a solid surface named `replay-disc` for the centre button. Web and desktop then use its colour
+and the smaller glyph. The glyph measures 36 px at 620 px and above, and 30 px below 620 px. Themes without a solid
+`replay-disc` use the plain button. The shared centre play treatment in #2900 will provide the appearance for both
+Play and Replay.
 
 ## Consequences
 

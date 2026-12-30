@@ -6,6 +6,8 @@
     { "below": 480, "target": 56, "icon": 40, "centre": 41 },
     { "below": 620, "target": 56, "icon": 54, "centre": 50 }
   ],
+  "disc_icon": 36,
+  "narrow_disc_icon": 30,
   "shade": [4, 6, 16, 0.56],
   "foreground": "#ffffff",
   "shadow": "0 3px 10px rgba(0, 0, 0, .35)",

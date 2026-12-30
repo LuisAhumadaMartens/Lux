@@ -364,6 +364,8 @@
   --lux-replay-target-620: 56px;
   --lux-replay-icon-620: 54px;
   --lux-replay-centre-620: 50%;
+  --lux-replay-disc-icon: 36px;
+  --lux-replay-narrow-disc-icon: 30px;
   --lux-replay-shade: rgba(4, 6, 16, 0.56);
   --lux-replay-foreground: #ffffff;
   --lux-replay-shadow: 0 3px 10px rgba(0, 0, 0, .35);

@@ -14,13 +14,15 @@ struct ReplaySize {
 };
 
 inline constexpr std::array<ReplaySize, 4> kNarrowReplaySizes{{
-    {240, 40, 40, 0.41F},
-    {340, 46, 40, 0.41F},
-    {480, 56, 40, 0.41F},
-    {620, 56, 54, 0.5F},
+    {.below_width = 240, .target = 40, .icon = 40, .centre_fraction = 0.41F},
+    {.below_width = 340, .target = 46, .icon = 40, .centre_fraction = 0.41F},
+    {.below_width = 480, .target = 56, .icon = 40, .centre_fraction = 0.41F},
+    {.below_width = 620, .target = 56, .icon = 54, .centre_fraction = 0.5F},
 }};
 inline constexpr ReplaySize kDefaultReplaySize{
     .below_width = 0, .target = 72, .icon = 56, .centre_fraction = 0.5F};
+inline constexpr float kReplayDiscIcon = 36;
+inline constexpr float kNarrowReplayDiscIcon = 30;
 inline constexpr std::array<float, 4> kReplayShade{4.0F / 255, 6.0F / 255,
                                                    16.0F / 255, 0.56F};
 inline constexpr std::int64_t kReplayEntranceUs = 220'000;

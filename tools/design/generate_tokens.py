@@ -129,6 +129,14 @@ def render(catalogue):
     }
 
 
+def render_outputs(root):
+    outputs = render(load(root / "themes/classic/tokens"))
+    replay = replay_defaults.load(root)
+    outputs[CSS_PATH] += "\n" + replay_defaults.render_css(replay)
+    outputs[replay_defaults.HEADER_PATH] = replay_defaults.render_header(replay)
+    return outputs
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Generate CSS, TypeScript, Swift, Kotlin and C++ design-token outputs")
@@ -138,10 +146,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     root = args.root.resolve()
     try:
-        outputs = render(load(root / "themes/classic/tokens"))
-        replay = replay_defaults.load(root)
-        outputs[CSS_PATH] += "\n" + replay_defaults.render_css(replay)
-        outputs[replay_defaults.HEADER_PATH] = replay_defaults.render_header(replay)
+        outputs = render_outputs(root)
         stale = []
         for relative, content in outputs.items():
             path = root / relative

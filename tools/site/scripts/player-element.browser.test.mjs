@@ -182,6 +182,29 @@ const update = (page, patch) => page.evaluate(async (value) => {
 }, patch);
 const text = (page, selector) => page.locator(`lux-player ${selector}`).textContent();
 
+test("a themed Replay disc keeps its smaller glyph across the responsive widths", async () => {
+  const colour = { red: 16 / 255, green: 18 / 255, blue: 30 / 255, alpha: .62 };
+  const surface = { kind: "solid", color: colour };
+  await withPlayer({ reducedMotion: "reduce" }, {
+    settings: defaults,
+    state: { ...playing, currentTime: 100 },
+    sections: { phase: "ended", themeSurfaces: { surfaces: { "replay-disc": surface } } },
+  }, async (page) => {
+    const player = page.locator("lux-player");
+    const centre = player.locator('button[data-control="replay_centre"]');
+    const icon = centre.locator(".icon");
+    assert.equal(await centre.evaluate((button) => getComputedStyle(button).backgroundColor),
+      "rgba(16, 18, 30, 0.62)");
+    for (const [width, glyph] of [[640, 36], [620, 36], [619, 30], [560, 30], [400, 30], [300, 30], [200, 30]]) {
+      await player.evaluate((element, value) => { element.style.width = `${value}px`; }, width);
+      assert.equal((await icon.boundingBox()).width, glyph);
+    }
+    await update(page, { theme_surfaces: { surfaces: {} } });
+    assert.equal((await icon.boundingBox()).width, 40);
+    assert.equal(await centre.evaluate((button) => getComputedStyle(button).backgroundColor), "rgba(0, 0, 0, 0)");
+  });
+});
+
 test("ended video exposes centre and bar replay for mouse, touch and keyboard", async () => {
   await withPlayer({ hasTouch: true, reducedMotion: "reduce" }, {
     settings: defaults,
