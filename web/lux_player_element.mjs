@@ -3464,13 +3464,13 @@ export class LuxPlayerElement extends HTMLElement {
     if (progressChanged) {
       this.#applyProgressAppearance();
     }
-    const adChanged = this.#root.hasAttribute("data-bottom-shade") && dirty.has("modes")
+    const adChanged = dirty.has("modes")
       && this.#root.hasAttribute("data-ad") !== (this.#sections.modes?.ad.active === true);
-    if (dirty.has("layout") || dirty.has("theme_surfaces") || dirty.has("theme_icons") || adChanged
+    if (dirty.has("layout") || dirty.has("theme_surfaces") || dirty.has("theme_icons")
+        || (this.#root.hasAttribute("data-bottom-shade") && adChanged)
         || previousShade !== this.#root.hasAttribute("data-bottom-shade")) {
       this.#applySurfaces();
     }
-    const adChanged = this.#root.hasAttribute("data-ad") !== (this.#sections.modes?.ad.active === true);
     if (dirty.has("modes")) {
       this.#applyMotion();
       this.#renderModes();
