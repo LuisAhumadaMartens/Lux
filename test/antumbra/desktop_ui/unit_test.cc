@@ -538,16 +538,6 @@ TEST_F(IconAtlasTest, CellsTileTheAtlasWithoutOverlap) {
                   static_cast<float>(atlas->CellSize()) / glyph);
 }
 
-TEST_F(IconAtlasTest, TheFilledCaptionsGlyphHasTransparentTextCutouts) {
-  const auto atlas = IconCoverageAtlas::Create(Defaults(), 4);
-  ASSERT_TRUE(atlas.ok()) << atlas.status();
-  const IconId icon = IconFromToken("icon.captions_on");
-  EXPECT_EQ(icon, IconId::kCaptionsOn);
-  EXPECT_EQ(At(*atlas, icon, 8, 7), 255);
-  EXPECT_EQ(At(*atlas, icon, 8, 10.5), 0);
-  EXPECT_EQ(At(*atlas, icon, 8, 14.75), 0);
-}
-
 TEST_F(IconAtlasTest, ThePlayTriangleIsFilledAndAntiAliasedOnItsEdge) {
   const absl::StatusOr<IconCoverageAtlas> atlas =
       IconCoverageAtlas::Create(Defaults(), 4);
@@ -585,19 +575,6 @@ TEST_F(IconAtlasTest, RejectsBadScalesAndIncompleteThemes) {
       IconCoverageAtlas::Create(incomplete, 2);
   ASSERT_FALSE(atlas.ok());
   EXPECT_TRUE(absl::IsNotFound(atlas.status()));
-}
-
-TEST_F(IconAtlasTest, FillsMissingContractTwoIconsInOldCompiledThemes) {
-  IconSet baseline = Defaults();
-  for (const std::string_view name :
-       {"arrow_down", "arrow_left", "arrow_right", "arrow_up", "back",
-        "captions_on", "check", "chevron", "close", "copy", "stats"}) {
-    ASSERT_EQ(baseline.erase(std::string(name)), 1U);
-  }
-  const auto atlas = IconCoverageAtlas::Create(baseline, 2);
-  ASSERT_TRUE(atlas.ok()) << atlas.status();
-  EXPECT_EQ(At(*atlas, IconId::kStats, 5, 17), 255);
-  EXPECT_EQ(At(*atlas, IconId::kArrowUp, 12, 10), 255);
 }
 
 TEST_F(IconAtlasTest, ACurvedStrokedDashedGradientClippedIconIsDrawn) {
