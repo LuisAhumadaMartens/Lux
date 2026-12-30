@@ -23,8 +23,9 @@ Initial window height in pixels. Must be positive.
 Whether the newly created window starts in fullscreen mode.
 
 \fn void lux::desktop_ui::DesktopWindow::SetPanelChoiceHandler(std::function<void(std::string_view, std::string_view)> handler)
-Registers a handler for plug-in choices and toggles. An empty handler clears it. The handler receives the panel
-and item identifiers on the control sequence. Both string views are valid for the duration of the call.
+Registers a handler for plug-in choices and toggles on the player's control sequence. An empty handler clears it.
+Calls from other sequences are ignored. The handler receives the panel and item identifiers on the control sequence.
+Both string views are valid for the duration of the call.
 
 \enum lux::desktop_ui::PanelItemKind
 The navigation behaviour of an item in a themed plug-in panel.
@@ -57,9 +58,10 @@ Whether a choice or toggle is marked.
 Ordered items in a page. A page requires at least one child. Choices and toggles have none.
 
 \fn bool lux::desktop_ui::DesktopWindow::ShowPanel(const PanelItem& page)
-Copies the page and opens its root in the active theme. Replaces any current page. Accepts up to 128 items and
-eight levels including the root. Returns false for an invalid tree, during an ad or picture-in-picture, or when
-called outside the player's control sequence. A rejected request preserves the current page.
+Copies the page and opens it in the active theme. An update with the same panel ID keeps the current page and
+highlighted item when their IDs are still present. Accepts up to 128 items and eight levels including the root.
+Returns false for an invalid tree, during an ad or picture-in-picture, or when called outside the player's
+control sequence. A rejected request preserves the current page.
 
 \struct lux::desktop_ui::VideoEffectParameter
 One parameter that a registered video effect declares. It is experimental.

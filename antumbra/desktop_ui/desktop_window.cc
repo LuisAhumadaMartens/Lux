@@ -527,6 +527,9 @@ class DesktopWindow::Impl final
       std::function<void(std::string_view, std::string_view)>;
 
   void SetPanelChoiceHandler(PanelChoiceHandler handler) {
+    if (!OnControlSequence()) {
+      return;
+    }
     on_panel_choice_ =
         handler ? std::make_shared<const PanelChoiceHandler>(std::move(handler))
                 : nullptr;
@@ -1296,7 +1299,8 @@ bool DesktopWindow::PlayVast(std::string_view response,
 
 void DesktopWindow::SetPanelChoiceHandler(
     std::function<void(std::string_view, std::string_view)> handler) {
-  impl_->SetPanelChoiceHandler(std::move(handler));
+  const std::shared_ptr<Impl> impl = impl_;
+  impl->SetPanelChoiceHandler(std::move(handler));
 }
 
 bool DesktopWindow::ShowPanel(const PanelItem& page) {

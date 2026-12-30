@@ -1012,6 +1012,30 @@ TEST(PluginPanel, AnAdClosesThePanelAndBlocksOpeningAndPicking) {
   EXPECT_FALSE(harness.Snapshot()->menu.open);
 }
 
+TEST(PluginPanel, UpdatingAToggleKeepsItsPageAndHighlightedItem) {
+  Harness harness;
+  harness.Prepare(true);
+  MenuNode page = *SampleMenu();
+  page.id = "chapters";
+  page.label_key = "menu.literal";
+  page.children[0].children[1].kind = MenuItemKind::kToggle;
+  harness.Send(OpenPluginPanel{.root = std::make_shared<const MenuNode>(page)});
+  harness.Send(MenuPick{.index = 0});
+  harness.Send(MenuPick{.index = 1});
+  ASSERT_EQ(Count<PluginChoice>(harness), 1U);
+  page.children[0].children[1].selected = true;
+  std::swap(page.children[0].children[0], page.children[0].children[1]);
+  std::swap(page.children[0], page.children[1]);
+  const auto updated = std::make_shared<const MenuNode>(std::move(page));
+  harness.Send(OpenPluginPanel{.root = updated});
+  const auto snapshot = harness.Snapshot();
+  ASSERT_TRUE(snapshot->menu.open);
+  EXPECT_EQ(snapshot->menu.root, updated);
+  EXPECT_EQ(snapshot->menu.path, std::vector<std::uint32_t>{1});
+  EXPECT_EQ(snapshot->menu.highlighted, 0U);
+  EXPECT_TRUE(snapshot->menu.root->children[1].children[0].selected);
+}
+
 TEST(PluginPanel, LeavingPictureInPictureDoesNotRestoreAPanel) {
   Harness harness;
   harness.Prepare(true);
