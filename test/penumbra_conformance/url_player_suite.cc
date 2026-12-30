@@ -608,7 +608,7 @@ TEST_P(UrlPlayerConformance, ReportsRequestedInterstitialsInContentTime) {
   bool resumed = false;
   for (size_t i = 0; i < *eos; ++i) {
     const auto* changed = std::get_if<MediaChanged>(&events[i].detail);
-    if (!changed || events[i].ticket != config.initial_ticket) {
+    if (changed == nullptr || events[i].ticket != config.initial_ticket) {
       continue;
     }
     ASSERT_TRUE(changed->description);

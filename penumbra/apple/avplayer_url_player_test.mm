@@ -714,11 +714,12 @@ TEST_F(AvPlayerInterstitialTest, ACollectedBreakCanBeScheduledAfterItsMetadataHa
   ASSERT_EQ(assets.count, 1U);
   NSString* const asset =
       [NSString stringWithUTF8String:(server_->BaseUrl() + "/video_high/ad.m3u8").c_str()];
+  ASSERT_TRUE(asset != nil);
   NSString* const collected_asset = assets.firstObject.stringValue;
+  ASSERT_TRUE(collected_asset != nil);
   ASSERT_TRUE([collected_asset isEqualToString:asset]);
   EXPECT_EQ(controller.events.count, 0U);
   ASSERT_FALSE(server_->WasAskedFor("/video_high/"));
-  ASSERT_TRUE(collected_asset != nil);
   NSURL* const asset_url = [NSURL URLWithString:collected_asset];
   ASSERT_TRUE(asset_url != nil);
   NSString* const identifier = mid.uniqueID;
