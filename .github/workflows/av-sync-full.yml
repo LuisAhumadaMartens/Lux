@@ -25,6 +25,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           path: src
+          fetch-depth: 2
           persist-credentials: false
       - name: Verify the vcpkg baseline
         run: test "$(jq -r '."builtin-baseline"' vcpkg.json)" = "9a5dfef5d1a0438a7d24856a85bd60f309d355e9"
@@ -61,15 +62,31 @@ jobs:
             vcpkg-v2-sanitizer-macos-asan-arm64-osx-asan-9a5dfef5d1a0438a7d24856a85bd60f309d355e9-
       - name: Configure sanitizer build
         run: cmake --preset "asan" -DVCPKG_TARGET_TRIPLET=arm64-osx-asan
+      - name: Select the staging implementation
+        run: git restore --source=HEAD^ -- penumbra/desktop/av_sync_capture.cc penumbra/desktop/video/gpu_presenter.cc
       - name: Build capture runner
         id: build
         run: cmake --build --preset asan --target av_sync_capture_runner
       - name: Make FFmpeg available
         run: command -v ffmpeg || brew install ffmpeg
-      - name: Measure normal speed
-        run: python3 test/av_sync/capture_integration.py --output-dir "$RUNNER_TEMP/reports/normal" build/asan/test/av_sync_capture_runner "$PWD/tools/av_sync/av_sync.py"
-      - name: Measure half speed
+      - name: Measure baseline normal speed
+        run: python3 test/av_sync/capture_integration.py --output-dir "$RUNNER_TEMP/reports/baseline-normal" build/asan/test/av_sync_capture_runner "$PWD/tools/av_sync/av_sync.py"
+      - name: Measure baseline half speed
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: python3 test/av_sync/capture_integration.py --output-dir "$RUNNER_TEMP/reports/baseline-half" build/asan/test/av_sync_capture_runner "$PWD/tools/av_sync/av_sync.py" 0.5
+      - name: Restore the candidate implementation
+        id: restore
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: git restore --source=HEAD -- penumbra/desktop/av_sync_capture.cc penumbra/desktop/video/gpu_presenter.cc
+      - name: Build candidate capture runner
+        id: candidate
+        if: ${{ !cancelled() && steps.restore.outcome == 'success' }}
+        run: cmake --build --preset asan --target av_sync_capture_runner
+      - name: Measure candidate normal speed
+        if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
+        run: python3 test/av_sync/capture_integration.py --output-dir "$RUNNER_TEMP/reports/normal" build/asan/test/av_sync_capture_runner "$PWD/tools/av_sync/av_sync.py"
+      - name: Measure candidate half speed
+        if: ${{ !cancelled() && steps.candidate.outcome == 'success' }}
         run: python3 test/av_sync/capture_integration.py --output-dir "$RUNNER_TEMP/reports/half" build/asan/test/av_sync_capture_runner "$PWD/tools/av_sync/av_sync.py" 0.5
       - name: Retain captures
         if: always()

@@ -1,5 +1,7 @@
 #include "penumbra/desktop/av_sync_capture.h"
 
+#include <SDL3/SDL_timer.h>
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -12,7 +14,6 @@
 #include <ratio>
 #include <span>
 #include <string>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -21,12 +22,10 @@
 namespace penumbra::desktop {
 
 void SleepUntilPrecisely(std::chrono::steady_clock::time_point deadline) {
-  constexpr auto kWakeUpMargin = std::chrono::milliseconds(20);
-  if (deadline - std::chrono::steady_clock::now() > kWakeUpMargin) {
-    std::this_thread::sleep_until(deadline - kWakeUpMargin);
-  }
-  while (std::chrono::steady_clock::now() < deadline) {
-    std::this_thread::yield();
+  const auto remaining = std::chrono::ceil<std::chrono::nanoseconds>(
+      deadline - std::chrono::steady_clock::now());
+  if (remaining.count() > 0) {
+    SDL_DelayPrecise(static_cast<uint64_t>(remaining.count()));
   }
 }
 
