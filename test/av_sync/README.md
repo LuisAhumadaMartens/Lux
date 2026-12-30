@@ -191,10 +191,11 @@ with the runner and analyser paths to retain both captures, their reports and
 
 The capture metadata records the cost of the offscreen presenter. It polls the
 player's clock at 2 ms intervals and submits GPU work only when a new frame is
-due. The presenter builds its SDR conversion pipeline during offscreen setup,
-then the capture sink draws and reads back a black frame before playback starts.
-Only frames from the player enter the capture. The audio and video capture threads use SDL's precise
-timer for their deadlines. `presenter_iterations` counts the polls that slept.
+due. The presenter builds its SDR conversion pipeline during offscreen setup.
+Before playback starts, the capture sink draws and reads back a black frame so
+the driver finishes the first draw. Only frames from the player enter the
+capture. The audio and video capture threads use SDL's precise timer for their
+deadlines. `presenter_iterations` counts the polls that slept.
 `presenter_oversleep_p95_ms` and `presenter_oversleep_max_ms` measure how late
 those polls woke. `presenter_frames` counts completed frame captures.
 `presenter_cost_p95_ms` and `presenter_cost_max_ms` measure the time to prepare,
