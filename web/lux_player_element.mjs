@@ -199,7 +199,8 @@ const VOLUME_STYLE = {
   "--volume-up-colour": "rgb(14 17 30 / 94%)",
   "--volume-up-shadow": "0 10px 28px rgb(0 0 0 / 42%)",
   "--volume-glass-fallback": "rgb(16 18 30 / 84%)",
-  "--volume-glass-border": "1px solid rgb(255 255 255 / 16%)",
+  "--volume-glass-border-width": "1px",
+  "--volume-glass-border-colour": "rgb(255 255 255 / 16%)",
   "--volume-knob-shadow": "0 1px 5px rgb(0 0 0 / 50%)",
 };
 const VOLUME_POPUP = {
@@ -912,13 +913,35 @@ input.volume {
 .root[data-layout="tv"] input.volume {
   display: none;
 }
+.volume-frame:not([hidden]) {
+  display: contents;
+}
+.root .volume-frame:has(> [data-volume-popup]) {
+  display: block;
+  position: absolute;
+  z-index: var(--lux-layer-controls);
+  opacity: 0;
+  pointer-events: none;
+  --volume-side-motion: var(--volume-side-distance);
+  translate: var(--volume-side-motion) 0;
+  transition: opacity 130ms, translate 170ms cubic-bezier(.2, .9, .25, 1);
+}
+.root .volume-frame:has(> [data-volume-open]) {
+  opacity: 1;
+  translate: none;
+}
+.root :is(.controls, .region-host)[dir="rtl"] .volume-frame:has(> [aria-orientation="horizontal"]) {
+  --volume-side-motion: calc(-1 * var(--volume-side-distance));
+}
 .root input.volume[data-volume-popup] {
   position: absolute;
   box-sizing: border-box;
   max-width: none;
   min-width: 0;
-  z-index: var(--lux-layer-controls);
-  opacity: 0;
+  left: calc(-1 * var(--volume-hit-x));
+  top: calc(-1 * var(--volume-hit-y));
+  width: calc(100% + 2 * var(--volume-hit-x));
+  height: calc(100% + 2 * var(--volume-hit-y));
   pointer-events: none;
   touch-action: none;
   background: transparent;
@@ -928,21 +951,22 @@ input.volume {
   --volume-cap-origin: left center;
   --volume-cap-position: var(--volume-cap-offset) center;
   --volume-cap-size: var(--volume-cap-radius) 100%;
-  --volume-side-motion: var(--volume-side-distance);
-  translate: var(--volume-side-motion) 0;
-  transition: opacity 130ms, translate 170ms cubic-bezier(.2, .9, .25, 1);
   padding: 0 var(--volume-side-inset);
 }
 .root :is(.controls, .region-host)[dir="rtl"] input.volume[data-volume-popup][aria-orientation="horizontal"] {
-  --volume-side-motion: calc(-1 * var(--volume-side-distance));
   --volume-fill-direction: to left;
   --volume-cap-origin: right center;
   --volume-cap-position: calc(100% - var(--volume-cap-offset)) center;
 }
 .root input.volume[data-volume-open] {
-  opacity: 1;
   pointer-events: auto;
-  translate: none;
+}
+.root input.volume[data-volume-popup]:focus-visible {
+  outline: none;
+}
+.root .volume-frame:has(> [data-volume-popup]:focus-visible) {
+  outline: var(--lux-spacing-tight) solid var(--lux-player-focus-ring);
+  outline-offset: var(--lux-spacing-tight);
 }
 input.volume[data-volume-popup]::-webkit-slider-runnable-track {
   block-size: var(--volume-track-size);
@@ -993,28 +1017,39 @@ input.volume[data-volume-popup]::-moz-range-thumb {
 .root input.volume[aria-orientation="vertical"] {
   writing-mode: vertical-lr;
   direction: rtl;
-  border-radius: var(--volume-radius);
-  padding: var(--volume-track-inset) 0;
+  padding: var(--volume-track-inset) var(--volume-hit-x);
+  clip-path: var(--volume-hit-clip, none);
   --volume-fill-direction: to top;
   --volume-cap-origin: center bottom;
   --volume-cap-position: center calc(100% - var(--volume-cap-offset));
   --volume-cap-size: 100% var(--volume-cap-radius);
+}
+.root .volume-frame:has(> [aria-orientation="vertical"]) {
+  border-radius: var(--volume-radius);
   background-color: var(--volume-up-colour);
   box-shadow: var(--volume-up-shadow);
 }
-.root .region[data-glass] input.volume[aria-orientation="vertical"] {
+.root .region[data-glass] .volume-frame:has(> [aria-orientation="vertical"]) {
+  box-sizing: border-box;
   background-color: var(--volume-glass-colour, var(--volume-glass-fallback));
-  border: var(--volume-glass-border);
+  border: var(--volume-glass-border-width) solid var(--volume-glass-border-colour);
 }
-.root input.volume[aria-orientation="vertical"]:not([data-volume-open]) {
+.root .region[data-glass] input.volume[aria-orientation="vertical"] {
+  inset: calc(-1 * var(--volume-glass-border-width)) auto auto
+    calc(-1 * (var(--volume-glass-border-width) + var(--volume-hit-x)));
+  width: calc(100% + 2 * (var(--volume-glass-border-width) + var(--volume-hit-x)));
+  height: calc(100% + 2 * var(--volume-glass-border-width));
+  border: var(--volume-glass-border-width) solid transparent;
+}
+.root .volume-frame:has(> [aria-orientation="vertical"]:not([data-volume-open])) {
   translate: 0 var(--volume-up-distance);
 }
 @media (prefers-reduced-motion: reduce) {
-  .root:not([data-motion]) input.volume[data-volume-popup] {
+  .root:not([data-motion]) .volume-frame:has(> [data-volume-popup]) {
     transition: none;
   }
 }
-.root[data-motion="reduced"] input.volume[data-volume-popup] {
+.root[data-motion="reduced"] .volume-frame:has(> [data-volume-popup]) {
   transition: none;
 }
 button[data-volume-bridge]::after {
@@ -2460,8 +2495,8 @@ export class LuxPlayerElement extends HTMLElement {
         publishGroup(region, ".glass, .decoration svg, button, .seekbar, .volume:not([data-volume-popup]), .time, .title");
       }
     }
-    const volumePopup = this.#controlNodes.get("volume")?.input;
-    if (volumePopup?.hasAttribute("data-volume-open")) publish(volumePopup);
+    const volume = this.#controlNodes.get("volume");
+    if (volume?.input.hasAttribute("data-volume-open")) publish(volume.node);
     for (const node of this.#root.querySelectorAll(".seek-feedback > svg, .decoration-layer > svg")) publish(node);
     const publishOverlay = (node) => {
       const css = view.getComputedStyle(node);
@@ -3248,10 +3283,10 @@ export class LuxPlayerElement extends HTMLElement {
 
   #syncVolumePopup(focused = this.shadowRoot.activeElement) {
     const mute = this.#controlNodes.get("mute")?.node;
-    const input = this.#controlNodes.get("volume")?.input;
+    const { node: frame, input } = this.#controlNodes.get("volume") ?? {};
     const tv = this.#root.getAttribute("data-layout") === "tv";
     const paired = !tv && !this.#sections.modes?.ad.active
-      && input !== undefined && mute !== undefined && !input.hidden && !mute.hidden
+      && input !== undefined && mute !== undefined && !frame.hidden && !mute.hidden
       && mute.isConnected && input.isConnected && !mute.closest(".parked") && !input.closest(".parked");
     const active = paired && this.#connected && this.controls && this.#chromeVisible() && !this.#sections.menu?.open;
     if (!active) {
@@ -3281,19 +3316,16 @@ export class LuxPlayerElement extends HTMLElement {
     input.toggleAttribute("data-volume-open", open);
     if (!paired && changed) {
       input.removeAttribute("aria-orientation");
-      for (const property of ["left", "top", "width", "height", "--volume-knob", "--volume-track-inset"]) {
-        input.style.removeProperty(property);
-      }
     } else if (open || changed) {
-      this.#placeVolumePopup(mute, input, open);
+      this.#placeVolumePopup(mute, frame, input, open);
     }
     if (visibilityChanged) {
       this.#captionLayer?.relayout();
     }
   }
 
-  #placeVolumePopup(mute, input, open) {
-    const parent = input.offsetParent;
+  #placeVolumePopup(mute, frame, input, open) {
+    const parent = frame.offsetParent;
     if (parent === null) {
       return;
     }
@@ -3301,35 +3333,59 @@ export class LuxPlayerElement extends HTMLElement {
     const rtl = this.#parts.controls.dir === "rtl";
     const viewport = this.#root.getBoundingClientRect();
     const anchor = mute.getBoundingClientRect();
+    const minimum = Number.parseFloat(getComputedStyle(this).getPropertyValue("--lux-target-minimum")) || 44;
     const [sideWidth, sideHeight, sideGap] = sideways;
+    const sideHit = Math.max(0, (minimum - sideHeight) / 2);
     const sideX = rtl ? anchor.right + sideGap : anchor.left - sideWidth - sideGap;
     const sideY = anchor.top + (anchor.height - sideHeight) / 2;
+    const neighbours = [...this.#root.querySelectorAll("button, .seekbar, .time, .title")]
+      .filter((node) => node !== mute && !node.hidden)
+      .map((node) => node.getBoundingClientRect())
+      .filter((rect) => rect.width > 0 && rect.height > 0);
     const canUseSide = sideX >= viewport.left && sideX + sideWidth <= viewport.right
-      && sideY >= viewport.top && sideY + sideHeight <= viewport.bottom
-      && ![...this.#root.querySelectorAll("button, .seekbar, .time, .title")]
-        .some((node) => {
-          if (node === mute || node.hidden || node.getClientRects().length === 0) {
-            return false;
-          }
-          const rect = node.getBoundingClientRect();
-          return rect.width > 0 && rect.height > 0 && sideX < rect.right && sideX + sideWidth > rect.left
-            && sideY < rect.bottom && sideY + sideHeight > rect.top;
-        });
+      && sideY - sideHit >= viewport.top && sideY + sideHeight + sideHit <= viewport.bottom
+      && !neighbours.some((rect) => sideX < rect.right && sideX + sideWidth > rect.left
+        && sideY - sideHit < rect.bottom && sideY + sideHeight + sideHit > rect.top);
     const [width, height, gap] = canUseSide ? sideways : up;
+    const upHit = canUseSide ? 0 : Math.min(Math.max(0, (minimum - width) / 2),
+      Math.max(0, (viewport.width - width) / 2));
     const left = canUseSide ? sideX
-      : clamp(anchor.left + (anchor.width - width) / 2, viewport.left, Math.max(viewport.left, viewport.right - width));
+      : clamp(anchor.left + (anchor.width - width) / 2, viewport.left + upHit,
+        Math.max(viewport.left + upHit, viewport.right - width - upHit));
     const above = anchor.top - viewport.top - gap;
     const below = viewport.bottom - anchor.bottom - gap;
     const goesDown = above < width && below > above;
     const popupHeight = canUseSide ? height : clamp(goesDown ? below : above, 1, height);
     const top = canUseSide ? sideY : goesDown ? anchor.bottom + gap : anchor.top - popupHeight - gap;
+    let cutTop = popupHeight;
+    let cutBottom = 0;
+    if (upHit > 0) {
+      const right = left + width;
+      for (const rect of neighbours) {
+        const intersectsMargin = (rect.left < left && rect.right > left - upHit)
+          || (rect.left < right + upHit && rect.right > right);
+        if (intersectsMargin && rect.top < top + popupHeight && rect.bottom > top) {
+          cutTop = Math.min(cutTop, Math.max(0, rect.top - top));
+          cutBottom = Math.max(cutBottom, Math.min(popupHeight, rect.bottom - top));
+        }
+      }
+    }
+    const near = upHit + "px";
+    const far = "calc(100% - " + near + ")";
+    frame.style.setProperty("--volume-hit-clip", cutTop < cutBottom
+      ? `polygon(0 0, 100% 0, 100% ${cutTop}px, ${far} ${cutTop}px, ${far} ${cutBottom}px,
+          100% ${cutBottom}px, 100% 100%, 0 100%, 0 ${cutBottom}px, ${near} ${cutBottom}px,
+          ${near} ${cutTop}px, 0 ${cutTop}px)`
+      : "none");
     const parentRect = parent.getBoundingClientRect();
-    input.style.left = (left - parentRect.left - parent.clientLeft + parent.scrollLeft) + "px";
-    input.style.top = (top - parentRect.top - parent.clientTop + parent.scrollTop) + "px";
-    input.style.width = width + "px";
-    input.style.height = popupHeight + "px";
-    input.style.setProperty("--volume-knob", knob + "px");
-    input.style.setProperty("--volume-track-inset", Math.min(15, popupHeight / 4) + "px");
+    frame.style.left = (left - parentRect.left - parent.clientLeft + parent.scrollLeft) + "px";
+    frame.style.top = (top - parentRect.top - parent.clientTop + parent.scrollTop) + "px";
+    frame.style.width = width + "px";
+    frame.style.height = popupHeight + "px";
+    frame.style.setProperty("--volume-hit-x", upHit + "px");
+    frame.style.setProperty("--volume-hit-y", (canUseSide ? sideHit : 0) + "px");
+    frame.style.setProperty("--volume-knob", knob + "px");
+    frame.style.setProperty("--volume-track-inset", Math.min(15, popupHeight / 4) + "px");
     input.setAttribute("aria-orientation", canUseSide ? "horizontal" : "vertical");
     if (open && gap > 0) {
       mute.setAttribute("data-volume-bridge", canUseSide ? "sideways" : goesDown ? "down" : "up");
@@ -3349,8 +3405,9 @@ export class LuxPlayerElement extends HTMLElement {
         part: partName, class: "volume", type: "range", min: "0", max: "1", step: "any", "data-control": item.name, tabindex: "0",
         id: "volume-slider",
       });
+      const frame = element("div", { class: "volume-frame" }, [input]);
       for (const [property, value] of Object.entries(VOLUME_STYLE)) {
-        input.style.setProperty(property, value);
+        frame.style.setProperty(property, value);
       }
       input.addEventListener("input", () => {
         showLevel(input);
@@ -3384,7 +3441,7 @@ export class LuxPlayerElement extends HTMLElement {
           this.#send("POINTER_ACTIVITY");
         }
       });
-      return { node: input, input, kind: "slider" };
+      return { node: frame, input, kind: "slider" };
     }
     const icon = iconNode();
     const label = element("span", { class: "label" });
