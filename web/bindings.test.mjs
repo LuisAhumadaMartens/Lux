@@ -988,6 +988,23 @@ test("the liveedgechange event is delivered by name", async () => {
   player.dispose();
 });
 
+test("the playback report is read again when it outgrows the buffer between calls", () => {
+  const module = createModule();
+  const player = LuxPlayer.create(module);
+  const baseline = new Set(module.allocations);
+  let calls = 0;
+  module._lux_player_get_playback_report = (_handle, output, sizePointer) => {
+    calls += 1;
+    return module.writeString(JSON.stringify({ session: "a".repeat(20000 + calls * 100) }), output, sizePointer);
+  };
+  assert.equal(player.getPlaybackReport().session.length, 20200);
+  assert.equal(calls, 2);
+  module._lux_player_get_playback_report = () => 5;
+  assert.throws(() => player.getPlaybackReport(), { status: 5 });
+  assert.deepEqual(module.allocations, baseline);
+  player.dispose();
+});
+
 test("live lookup failures surface the status and release scratch memory", () => {
   const module = createModule();
   const player = LuxPlayer.create(module);

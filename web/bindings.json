@@ -93,6 +93,8 @@
     ["getNetworkState", "(): number"],
     ["getError", "(): LuxMediaError | null"],
     ["getStatistics", "(): LuxStatistics"],
+    ["setPlaybackReportEnabled", "(enabled: boolean): void"],
+    ["getPlaybackReport", "(): LuxPlaybackReport"],
     ["getAudioTracks", "(): readonly LuxAudioTrack[]"],
     ["getVideoTracks", "(): readonly LuxVideoTrack[]"],
     ["getAdBreaks", "(): readonly LuxAdBreak[]"],
