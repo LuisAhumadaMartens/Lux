@@ -89,6 +89,22 @@ absl::Duration SeekStepFor(const settings::Snapshot& snapshot,
                                  : settings::kUiControlsSeekStepMs);
 }
 
+absl::Duration AutoHideFor(const settings::Snapshot& snapshot,
+                           ui::Layout layout) {
+  const auto standard = snapshot.Get(settings::kUiControlsAutoHideMs);
+  if (layout == ui::Layout::kDesktop) {
+    return standard;
+  }
+  const auto& key = layout == ui::Layout::kTv
+                        ? settings::kUiControlsAutoHideTvMs
+                        : settings::kUiControlsAutoHideTouchMs;
+  const auto own = snapshot.Get(key);
+  const bool replaced =
+      !snapshot.IsOverridden(key.Index()) &&
+      snapshot.IsOverridden(settings::kUiControlsAutoHideMs.Index());
+  return own > absl::ZeroDuration() && !replaced ? own : standard;
+}
+
 ui::VideoFit ToVideoFit(settings::UiVideoFit value) {
   switch (value) {
     case settings::UiVideoFit::kContain:
@@ -274,7 +290,7 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
       player::internal::SettingsAccess::Snapshot(player.settings());
   ui::UiConfig config;
   config.auto_hide_ms =
-      absl::ToInt64Milliseconds(snapshot.Get(settings::kUiControlsAutoHideMs));
+      absl::ToInt64Milliseconds(AutoHideFor(snapshot, layout));
   config.seek_step_ms =
       absl::ToInt64Milliseconds(SeekStepFor(snapshot, layout));
   config.volume_step = snapshot.Get(settings::kUiControlsVolumeStep);
@@ -340,6 +356,11 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
       ToControlGlass(snapshot.Get(settings::kUiControlsGlass));
   config.centre_play =
       ToCentrePlay(snapshot.Get(settings::kUiControlsCentrePlay));
+  config.ad_marks = snapshot.Get(settings::kUiProgressAdMarks) ==
+                            settings::UiProgressAdMarks::kDot
+                        ? ui::AdMarks::kDot
+                        : ui::AdMarks::kBlock;
+  config.spinner_size_px = snapshot.Get(settings::kUiSpinnerSizePx);
   const auto gap = snapshot.Get(settings::kUiControlsSpacingGapPx);
   if (gap > 0) {
     const auto button_gap =

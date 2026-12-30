@@ -357,6 +357,22 @@ void PlaceAdElements(Layout& layout, const LayoutInput& input,
   }
 }
 
+float ThemedSpinnerSide(const LayoutInput& input) {
+  const auto size =
+      static_cast<float>(input.view_model->layout.spinner_size_px);
+  const auto [width, height] = input.viewport;
+  const float scale = input.view_model->modes.layout == umbra::ui::Layout::kTv
+                          ? kTvControlScale
+                          : 1.0F;
+  const float across = width / scale;
+  if (height > width || across >= kSmallSpinnerWidth) {
+    return size * scale;
+  }
+  return scale * std::min(size, across < kSmallestSpinnerWidth
+                                    ? kSmallestSpinner
+                                    : kSmallSpinner);
+}
+
 void PlaceContentElements(Layout& layout, const LayoutInput& input,
                           const Style& style) {
   const umbra::ui::ModesSection& modes = input.view_model->modes;
@@ -367,7 +383,12 @@ void PlaceContentElements(Layout& layout, const LayoutInput& input,
   if (modes.spinner) {
     SpinnerLayout spinner;
     spinner.centre = Point{input.viewport.width / 2, input.viewport.height / 2};
-    spinner.radius = style.target / 2;
+    spinner.side = ThemedSpinnerSide(input);
+    spinner.themed = spinner.side > 0;
+    if (!spinner.themed) {
+      spinner.side = style.target;
+    }
+    spinner.radius = spinner.side / 2;
     spinner.dot = style.small;
     layout.spinner = spinner;
   }
@@ -1654,10 +1675,8 @@ BarSpacing BarSpacingFor(const umbra::ui::ControlSpacing& spacing,
   }
   const bool panel = conditions.glass != umbra::ui::ControlGlass::kFull;
   if (panel) {
-    GlassPanel glass = small ? kSmallGlassPanel : kWideGlassPanel;
-    if (portrait) {
-      glass = kPortraitGlassPanel;
-    }
+    const GlassPanel& landscape = small ? kSmallGlassPanel : kWideGlassPanel;
+    const GlassPanel& glass = portrait ? kPortraitGlassPanel : landscape;
     sizes.side = glass.side + glass.inline_side;
     sizes.bottom = glass.bottom + glass.block;
     sizes.glass_top = glass.block;
