@@ -2,6 +2,7 @@ package cat.lux.ima
 
 import android.content.pm.PackageManager
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.View
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -18,6 +19,7 @@ import org.junit.runner.RunWith
 
 private const val TIMEOUT_MILLIS = 90_000L
 private const val POLL_MILLIS = 100L
+private const val KEY_INTERVAL_MILLIS = 1_000L
 private const val SHORT_AD = "/short.mp4"
 private const val LONG_AD = "/long.mp4"
 private const val CONTENT = "/content.mp4"
@@ -54,7 +56,7 @@ private class Playback(
     val ads: LuxImaAds,
     val recorder: Recorder,
 ) {
-    var adPosition = 0.0
+    var lastKeyPress = 0L
     var adDecoded = false
 }
 
@@ -71,10 +73,11 @@ class LuxImaAdsTest {
     private fun asset(name: String): ByteArray =
         instrumentation.context.assets.open(name).use { it.readBytes() }
 
-    private fun await(description: () -> String, condition: () -> Boolean) {
+    private fun await(description: () -> String, between: () -> Unit = {}, condition: () -> Boolean) {
         val deadline = SystemClock.elapsedRealtime() + TIMEOUT_MILLIS
         while (!onMain(condition)) {
             assertTrue(description(), SystemClock.elapsedRealtime() < deadline)
+            between()
             SystemClock.sleep(POLL_MILLIS)
         }
     }
@@ -91,7 +94,7 @@ class LuxImaAdsTest {
     private fun play(
         response: (LuxMediaServer, MutableMap<String, ByteArray>) -> String,
         until: LuxImaAdEventType = LuxImaAdEventType.AllAdsCompleted,
-        whilePlaying: (Playback) -> Unit = {},
+        remote: (Playback) -> Unit = {},
         check: (Playback) -> Unit,
     ) {
         val files =
@@ -123,12 +126,10 @@ class LuxImaAdsTest {
                         Playback(player, ads, recorder)
                     }
                 try {
-                    await({ "Expected $until: ${playback.recorder}" }) {
+                    await({ "Expected $until: ${playback.recorder}" }, between = { remote(playback) }) {
                         playback.player.linearAd?.let {
-                            playback.adPosition = maxOf(playback.adPosition, it.position)
                             if (it.position > 0.0) playback.adDecoded = true
                         }
-                        whilePlaying(playback)
                         playback.recorder.errors.isNotEmpty() || until in playback.recorder.events
                     }
                     assertEquals(playback.recorder.toString(), emptyList<String>(), playback.recorder.errors)
@@ -165,17 +166,24 @@ class LuxImaAdsTest {
         }
     }
 
+    private fun pressCentreOnceSkippable(playback: Playback) {
+        val offered =
+            onMain {
+                LuxImaAdEventType.SkippableStateChanged in playback.recorder.events &&
+                    LuxImaAdEventType.Skipped !in playback.recorder.events
+            }
+        if (offered && SystemClock.elapsedRealtime() - playback.lastKeyPress > KEY_INTERVAL_MILLIS) {
+            playback.lastKeyPress = SystemClock.elapsedRealtime()
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
+        }
+    }
+
     @Test
-    fun aSkippableAdCanBeSkipped() {
-        var requested = false
+    fun theRemoteSkipsASkippableAd() {
+        instrumentation.setInTouchMode(false)
         play(
             { server, _ -> inline(server.url(LONG_AD), 8, "skipoffset=\"00:00:02\"") },
-            whilePlaying = { playback ->
-                if (!requested && playback.adPosition > 3.0) {
-                    requested = true
-                    playback.ads.skip()
-                }
-            },
+            remote = ::pressCentreOnceSkippable,
         ) { playback ->
             val recorder = playback.recorder
             assertEquals(recorder.toString(), 1, recorder.count(LuxImaAdEventType.Skipped))

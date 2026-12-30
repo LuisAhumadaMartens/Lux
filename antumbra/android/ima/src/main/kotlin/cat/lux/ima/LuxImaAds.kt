@@ -84,7 +84,6 @@ public class LuxImaAds
                 scope.launch {
                     bound.effects.collect {
                         when (it.kind) {
-                            LuxUiEffect.SkipAd -> session?.manager?.skip()
                             LuxUiEffect.AdPause -> session?.manager?.pause()
                             LuxUiEffect.AdResume -> session?.manager?.resume()
                             else -> Unit
@@ -115,11 +114,6 @@ public class LuxImaAds
             checkThread()
             obstructions.clear()
             session?.displayContainer?.unregisterAllFriendlyObstructions()
-        }
-
-        public fun skip() {
-            checkThread()
-            session?.manager?.skip()
         }
 
         override fun close() {
