@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstddef>
 #include <fstream>
 #include <ios>
@@ -113,6 +114,22 @@ TEST(SvgWriterTest, WritesLargeAndTinyNumbersThatReadBackExactly) {
   ASSERT_TRUE(reread.ok()) << reread.status() << text;
   ASSERT_TRUE(source.ok());
   ExpectSameCommands(*source, *reread);
+}
+
+TEST(SvgWriterTest, ArcsAreRoundedSoThatEveryPlatformWritesTheSame) {
+  const std::string text =
+      Normalise(Icon("<circle cx='12' cy='12' r='4'/>"
+                     "<path d='M7 3a3.3 2.1 20 0 1 4.7 1.9'/>"));
+  size_t longest = 0;
+  size_t decimals = 0;
+  bool fraction = false;
+  for (const char letter : text) {
+    const bool digit = letter >= '0' && letter <= '9';
+    decimals = fraction && digit ? decimals + 1 : 0;
+    fraction = letter == '.' || (fraction && digit);
+    longest = std::max(longest, decimals);
+  }
+  EXPECT_EQ(longest, 9U) << text;
 }
 
 TEST(SvgWriterTest, NormalisingTwiceChangesNothing) {

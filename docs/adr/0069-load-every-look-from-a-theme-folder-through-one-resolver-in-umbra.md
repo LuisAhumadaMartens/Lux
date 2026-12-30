@@ -344,9 +344,10 @@ values and manifest colour literals alike.
    or capability change switches the entire palette.
 4. For each palette, check every contract pair and its declared backdrop using the final rounded values.
    Convert to extended encoded sRGB without clipping, composite source-over (translucent background over its
-   required opaque backdrop first, then foreground over background), decode to linear light and compute
-   relative luminance with weights 0.2126, 0.7152 and 0.0722. Compare the unrounded ratio
-   `(lighter + 0.05) / (darker + 0.05)` with the threshold of the pair's role. All three palettes must pass. This
+   required backdrop first, then foreground over background), decode to linear light and compute relative
+   luminance with weights 0.2126, 0.7152 and 0.0722. Compare the unrounded ratio
+   `(lighter + 0.05) / (darker + 0.05)` with the threshold of the pair's role. Where a translucent backdrop lets the video through,
+   measure over a black and a white frame and take the lower ratio. All three palettes must pass. This
    covers values published by Lux. Host CSS that restyles a control is outside the resolved snapshot.
 
 The thresholds are the WCAG 2.2 level AA minimums and nothing stricter. The contract gives every pair one role:
