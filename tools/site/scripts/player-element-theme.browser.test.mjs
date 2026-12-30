@@ -1070,6 +1070,26 @@ for (const knob of ["always", "never"]) {
       assert.equal(railWidth(centreY + 20), glass ? 8 : 5);
       const widestAtValue = Math.max(...Array.from({ length: 11 }, (_, y) => railWidth(centreY + y - 5)));
       assert.equal(widestAtValue, glass ? 8 : 13);
+      if (glass) {
+        const played = image.pixel(centreX, centreY + 20);
+        const capWidths = Array.from({ length: 6 }, (_, row) => {
+          return Array.from({ length: 8 }, (_, column) => image.pixel(centreX + column - 4, centreY + row - 1))
+            .filter((pixel) => pixel.every((channel, index) => Math.abs(channel - played[index]) < 24)).length;
+        });
+        assert.ok(capWidths.some((width) => width > 0 && width <= 4), `the fill has a rounded cap: ${capWidths}`);
+        const unplayed = image.pixel(centreX, centreY - 20);
+        for (const [level, colour] of [[0, unplayed], [1, played]]) {
+          await tab.evaluate((value) => { globalThis.fixture.player.volume = value; }, level);
+          await tab.waitForFunction((value) => globalThis.fixture.element.shadowRoot
+            .querySelector("#volume-slider").getAttribute("aria-valuetext") === `${value * 100}%`, level);
+          const endpoint = decodePng(await slider.screenshot({ scale: "css" }));
+          for (const y of [centreY - 40, centreY + 40]) {
+            const pixel = endpoint.pixel(centreX, y);
+            assert.ok(pixel.every((channel, index) => Math.abs(channel - colour[index]) <= 2),
+              `volume ${level * 100}% paints ${colour} throughout the rail, got ${pixel}`);
+          }
+        }
+      }
     });
   });
 }

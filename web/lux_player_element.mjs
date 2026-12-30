@@ -837,6 +837,7 @@ input[type="range"]::-moz-range-track {
   width: calc(var(--lux-target-minimum) * 2);
 }
 input.volume {
+  --lux-volume-level: calc(var(--volume-fraction, 0) * 100%);
   background: linear-gradient(to right, var(--lux-player-seekbar-played) var(--lux-volume-level, 0%), var(--lux-player-seekbar-track) var(--lux-volume-level, 0%)) center / 100% var(--lux-spacing-small) no-repeat;
 }
 :is(.controls, .region-host)[dir="rtl"] input.volume {
@@ -900,7 +901,11 @@ input.volume {
   touch-action: none;
   background: transparent;
   --volume-track-size: 5px;
+  --volume-track-paint: linear-gradient(var(--volume-fill-direction), var(--lux-player-seekbar-played) var(--lux-volume-level), transparent var(--lux-volume-level)), var(--volume-track-colour);
   --volume-fill-direction: to right;
+  --volume-cap-origin: left center;
+  --volume-cap-position: var(--volume-cap-offset) center;
+  --volume-cap-size: var(--volume-cap-radius) 100%;
   --volume-side-motion: var(--volume-side-distance);
   translate: var(--volume-side-motion) 0;
   transition: opacity 130ms, translate 170ms cubic-bezier(.2, .9, .25, 1);
@@ -909,6 +914,8 @@ input.volume {
 .root :is(.controls, .region-host)[dir="rtl"] input.volume[data-volume-popup][aria-orientation="horizontal"] {
   --volume-side-motion: calc(-1 * var(--volume-side-distance));
   --volume-fill-direction: to left;
+  --volume-cap-origin: right center;
+  --volume-cap-position: calc(100% - var(--volume-cap-offset)) center;
 }
 .root input.volume[data-volume-open] {
   opacity: 1;
@@ -918,12 +925,12 @@ input.volume {
 input.volume[data-volume-popup]::-webkit-slider-runnable-track {
   block-size: var(--volume-track-size);
   border-radius: var(--volume-radius);
-  background: linear-gradient(var(--volume-fill-direction), var(--lux-player-seekbar-played) var(--lux-volume-level, 0%), var(--volume-track-colour) var(--lux-volume-level, 0%));
+  background: var(--volume-track-paint);
 }
 input.volume[data-volume-popup]::-moz-range-track {
   block-size: var(--volume-track-size);
   border-radius: var(--volume-radius);
-  background: linear-gradient(var(--volume-fill-direction), var(--lux-player-seekbar-played) var(--lux-volume-level, 0%), var(--volume-track-colour) var(--lux-volume-level, 0%));
+  background: var(--volume-track-paint);
 }
 input.volume[data-volume-popup]::-webkit-slider-thumb {
   appearance: none;
@@ -946,6 +953,15 @@ input.volume[data-volume-popup]::-moz-range-thumb {
 .root[data-volume-knobless] input.volume[data-volume-popup] {
   --volume-track-size: 8px;
 }
+.root[data-volume-knobless] input.volume[data-volume-popup][data-volume-partial] {
+  --volume-cap-radius: calc(var(--volume-track-size) / 2);
+  --volume-cap-start: calc(var(--lux-volume-level) - var(--volume-cap-radius));
+  --volume-cap-offset: calc(var(--volume-cap-start) + var(--volume-fraction) * var(--volume-cap-radius));
+  --volume-track-paint:
+    radial-gradient(circle at var(--volume-cap-origin), var(--lux-player-seekbar-played) calc(var(--volume-cap-radius) - 0.5px), transparent var(--volume-cap-radius)) var(--volume-cap-position) / var(--volume-cap-size) no-repeat,
+    linear-gradient(var(--volume-fill-direction), var(--lux-player-seekbar-played) var(--volume-cap-start), transparent var(--volume-cap-start)),
+    var(--volume-track-colour);
+}
 .root[data-volume-knobless] input.volume[data-volume-popup]::-webkit-slider-thumb {
   opacity: 0;
 }
@@ -958,6 +974,9 @@ input.volume[data-volume-popup]::-moz-range-thumb {
   border-radius: var(--volume-radius);
   padding: var(--volume-track-inset) 0;
   --volume-fill-direction: to top;
+  --volume-cap-origin: center bottom;
+  --volume-cap-position: center calc(100% - var(--volume-cap-offset));
+  --volume-cap-size: 100% var(--volume-cap-radius);
   background-color: var(--volume-up-colour);
   box-shadow: var(--volume-up-shadow);
 }
@@ -1169,7 +1188,9 @@ function percent(value, total) {
 
 function showLevel(input) {
   const low = Number(input.min);
-  input.style.setProperty("--lux-volume-level", `${percent(Number(input.value) - low, Number(input.max) - low)}%`);
+  const level = percent(Number(input.value) - low, Number(input.max) - low);
+  input.style.setProperty("--volume-fraction", String(level / 100));
+  input.toggleAttribute("data-volume-partial", level > 0 && level < 100);
 }
 
 function defaultUiFactory(player, options) {
