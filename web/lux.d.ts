@@ -185,6 +185,38 @@ export interface LuxTimeRange {
   readonly end: number;
 }
 
+export interface LuxPlaybackPoint {
+  readonly age: number;
+  readonly buffer: number | null;
+  readonly bandwidth: number | null;
+  readonly quality: number | null;
+  readonly dropped: number | null;
+  readonly latency: number | null;
+  readonly stalled: boolean;
+}
+
+export interface LuxPlaybackReport {
+  readonly session: string;
+  readonly version: string;
+  readonly startup: number | null;
+  readonly stalls: number;
+  readonly stalledTime: number;
+  readonly switches: number;
+  readonly dropped: number;
+  readonly presented: number | null;
+  readonly chosen: boolean;
+  readonly video: {
+    readonly width: number;
+    readonly height: number;
+    readonly fps: number | null;
+    readonly range: "SDR" | "HDR10" | "HLG" | "Dolby Vision";
+    readonly codec: string;
+    readonly codecString: string;
+  } | null;
+  readonly audio: { readonly language: string; readonly codec: string; readonly codecString: string } | null;
+  readonly points: readonly LuxPlaybackPoint[];
+}
+
 export interface LuxStatistics {
   readonly averageInitialStartupTimeSeconds: number | null;
   readonly startupFailures: bigint | null;
@@ -620,6 +652,8 @@ export class LuxPlayer extends EventTarget {
   getNetworkState(): number;
   getError(): LuxMediaError | null;
   getStatistics(): LuxStatistics;
+  setPlaybackReportEnabled(enabled: boolean): void;
+  getPlaybackReport(): LuxPlaybackReport;
   getAudioTracks(): readonly LuxAudioTrack[];
   getVideoTracks(): readonly LuxVideoTrack[];
   getAdBreaks(): readonly LuxAdBreak[];

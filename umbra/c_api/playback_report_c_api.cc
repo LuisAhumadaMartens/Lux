@@ -121,6 +121,8 @@ std::string ReportToJson(const player::internal::PlaybackReport& report) {
   out.Key("dropped");
   out.Int(static_cast<std::int64_t>(report.dropped_frames));
   WriteNumber(out, "presented", report.presented_frames);
+  out.Key("chosen");
+  out.Bool(report.video_track_chosen);
   WriteVideo(out, report.video);
   WriteAudio(out, report.audio);
   out.Key("points");

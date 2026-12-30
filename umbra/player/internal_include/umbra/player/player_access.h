@@ -56,6 +56,7 @@ struct PlaybackReport {
   std::uint64_t quality_changes = 0;
   std::uint64_t dropped_frames = 0;
   std::optional<std::uint64_t> presented_frames;
+  bool video_track_chosen = false;
   std::optional<penumbra::StreamInfo> video;
   std::optional<penumbra::StreamInfo> audio;
 };

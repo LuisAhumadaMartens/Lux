@@ -1176,6 +1176,7 @@ class Player::Impl {
 
   void LoadContent(bool present_interstitials) {
     const auto generation = ++load_generation_;
+    video_track_chosen_ = false;
     if (playback_history_) {
       playback_history_->Clear();
       RestartPlaybackReport();
@@ -2600,11 +2601,14 @@ class Player::Impl {
       return false;
     }
     if (selected->selected) {
-      return machine_.SelectVideoTrack(id);
+      const bool kept = machine_.SelectVideoTrack(id);
+      video_track_chosen_ = video_track_chosen_ || kept;
+      return kept;
     }
     if (!machine_.SelectVideoTrack(id)) {
       return false;
     }
+    video_track_chosen_ = true;
     for (VideoTrack& track : video_tracks_) {
       track.selected = track.id == id;
     }
@@ -2616,6 +2620,7 @@ class Player::Impl {
     if (ad_machine_ || !machine_.ClearVideoTrackSelection()) {
       return false;
     }
+    video_track_chosen_ = false;
     const std::string automatic_id = machine_.SelectedVideoTrackId();
     if (automatic_id.empty()) {
       return true;
@@ -3143,6 +3148,7 @@ class Player::Impl {
     }
     report.points = ReadPlaybackHistory();
     report.session_id = history_session_id_;
+    report.video_track_chosen = video_track_chosen_;
     const StatisticsSnapshot session = history_statistics_->GetSnapshot();
     if (const auto startup = session.average_initial_startup_time_s.value) {
       report.startup_ms = std::llround(*startup * 1000.0);
@@ -3751,6 +3757,7 @@ class Player::Impl {
   std::string history_session_id_;
   std::uint64_t history_dropped_frames_ = 0;
   std::uint64_t history_stalls_ = 0;
+  bool video_track_chosen_ = false;
   bool playback_history_armed_ = false;
   Settings settings_;
   internal::ThemePaint theme_paint_;
