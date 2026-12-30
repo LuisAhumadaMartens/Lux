@@ -1417,6 +1417,35 @@ TEST_F(LayoutTest, LearnMoreIsALabelledBandControlClearOfItsNeighbours) {
   }
 }
 
+TEST_F(LayoutTest, MinimalAdKeepsSkipAndProviderInputWithoutLearnMore) {
+  using umbra::ui::ControlId;
+  harness_ = std::make_unique<umbra::ui::Harness>();
+  harness_->Prepare(true);
+  harness_->Send(
+      umbra::ui::AdBreakStarted{.owner = umbra::ui::AdInputOwner::kUi,
+                                .skippable = true,
+                                .pod_index = 1,
+                                .pod_size = 3,
+                                .click_through = true});
+  harness_->Send(umbra::ui::AdSkipAvailable{});
+  style_ = testing::ThemeStyle();
+  for (const float width : {240.0F, 239.0F, 240.0F}) {
+    umbra::ui::UiConfig config = harness_->Machine().Config();
+    config.viewport_controls = ViewportControlsFor(width);
+    harness_->SetConfig(config);
+    snapshot_ = harness_->Snapshot();
+    const Layout layout = Relayout(Size{width, 270});
+    EXPECT_EQ(layout.Find(ControlId::kAdLearnMore) != nullptr, width >= 240.0F);
+    ASSERT_NE(layout.Find(ControlId::kSkipAd), nullptr);
+    ASSERT_NE(layout.Find(ControlId::kFullscreen), nullptr);
+    EXPECT_FALSE(layout.provider_reserved.Empty());
+    EXPECT_TRUE(layout.ad_position.has_value());
+    for (const ControlLayout& control : layout.controls) {
+      EXPECT_FALSE(layout.IntersectsProviderReserved(control.hit));
+    }
+  }
+}
+
 TEST_F(LayoutTest, LearnMoreIsAbsentWithoutAClickThrough) {
   harness_ = std::make_unique<umbra::ui::Harness>();
   harness_->Prepare(true);

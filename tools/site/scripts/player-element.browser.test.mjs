@@ -3672,6 +3672,54 @@ for (const [name, device, init] of [
   });
 }
 
+test("a minimal ad player hides only the Lux Learn more action", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    await startAdBreak(page);
+    await placeCreative(page);
+    await fixture(page, ({ ui }) => {
+      const controls = ui.section("controls");
+      const adControls = ["play_pause", "mute", "fullscreen", "skip_ad", "ad_learn_more"];
+      for (const item of controls.items) {
+        const visible = adControls.includes(item.name);
+        Object.assign(item, { visible, enabled: visible, focusable: visible });
+      }
+      const modes = ui.section("modes");
+      ui.update({
+        controls,
+        modes: { ...modes, ad: { ...modes.ad, owner: "ui", provider_owns_skip: false, skip: "available" } },
+        focus: { edges: [
+          { id: "mute", right: "ad_learn_more" },
+          { id: "ad_learn_more", right: "fullscreen" },
+        ] },
+      });
+    });
+    await setPlayerWidth(page, 240, "narrow");
+    const learnMore = page.locator("lux-player [data-control=ad_learn_more]");
+    await learnMore.waitFor();
+    await learnMore.focus();
+    await setPlayerWidth(page, 239, "minimal");
+    await learnMore.waitFor({ state: "hidden" });
+    assert.equal(await learnMore.isDisabled(), true);
+    const player = page.locator("lux-player");
+    await player.getByRole("button", { name: "Play" }).and(page.locator(":focus")).waitFor();
+    await player.getByRole("button", { name: "Mute" }).focus();
+    await page.keyboard.press("ArrowRight");
+    await player.getByRole("button", { name: "Full screen" }).and(page.locator(":focus")).waitFor();
+    await player.getByRole("button", { name: "Skip ad" }).waitFor();
+    await nextFrames(page);
+    const box = await rects(page);
+    assert.ok(box.container.bottom <= box.band.top + 0.5, JSON.stringify(box));
+    const probe = await fixture(page, async ({ element }) => {
+      const { probeAdLayering } = await import("/web/ima_layering_probe.mjs");
+      return probeAdLayering({ container: element.adContainer, steps: 8 });
+    });
+    assert.equal(probe.clear, true, JSON.stringify(probe.obstructions));
+    await setPlayerWidth(page, 240, "narrow");
+    await learnMore.waitFor();
+    assert.equal(await learnMore.isEnabled(), true);
+  });
+});
+
 test("an ad break that starts while the player is already fullscreen fills it", async () => {
   await withPlayer({ viewport: { width: 800, height: 600 } }, { settings: defaults, state: playing }, async (page) => {
     await attachRefitRecorder(page);

@@ -3601,13 +3601,14 @@ export class LuxPlayerElement extends HTMLElement {
   #updateControl(entry, item) {
     const node = entry.node;
     const label = this.#label(item.label_key);
-    node.hidden = !item.visible;
+    const compactAdAction = item.name === "ad_learn_more" && this.#root.hasAttribute("data-width-minimal");
+    node.hidden = !item.visible || compactAdAction;
     node.setAttribute("data-control-id", String(item.control_id));
     const labelled = entry.input ?? node;
     labelled.setAttribute("data-control-id", String(item.control_id));
     labelled.setAttribute("aria-label", label);
     if (entry.kind === "button") {
-      node.disabled = !item.enabled;
+      node.disabled = !item.enabled || compactAdAction;
       const known = this.#setIcon(entry.icon, item.icon_token);
       const showsText = item.kind === "custom" || item.name === "skip_ad" || item.name === "live" || item.name === "ad_learn_more";
       entry.label.textContent = known && !showsText ? "" : label;
@@ -4566,7 +4567,9 @@ export class LuxPlayerElement extends HTMLElement {
     const edges = this.#sections.focus?.edges ?? [];
     const side = key.slice("Arrow".length).toLowerCase();
     const horizontal = side === "left" || side === "right";
-    if (!this.#root.hasAttribute("data-width-compact") || this.#sections.modes?.ad.active || name == null
+    const ad = this.#sections.modes?.ad.active;
+    const minimal = this.#root.hasAttribute("data-width-minimal");
+    if (!this.#root.hasAttribute("data-width-compact") || (ad && !minimal) || name == null
       || (name === "seek_bar" && horizontal) || (name === "volume" && !horizontal)) {
       return false;
     }
@@ -4584,7 +4587,7 @@ export class LuxPlayerElement extends HTMLElement {
       visited.add(next);
       next = edges.find((edge) => edge.id === next)?.[side];
     }
-    if (this.#root.hasAttribute("data-width-minimal")) {
+    if (minimal && !ad) {
       const alternate = this.#controlNodes.get(name === "play_pause" ? "fullscreen" : "play_pause")?.node;
       if (this.#visibleControl(alternate)) {
         alternate.focus({ preventScroll: true });

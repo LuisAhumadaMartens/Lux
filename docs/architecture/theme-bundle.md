@@ -251,7 +251,8 @@ The desktop and web chrome measure the player itself in logical or CSS pixels. T
 At the threshold itself the wider layout still applies. Settings use the current theme's menu surface and hold focus
 on resize. A scrollable menu fades over its last 36 px while it has more items below. The shared defaults live in
 `tools/design/generate_theme_ids.py`, which generates the desktop and web width constants. The ad band follows
-[ADR-0042](../adr/0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md).
+[ADR-0042](../adr/0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md). Below 240 px, Lux hides its
+optional Learn more action. Ad status, available skip and the provider’s input region remain available.
 
 ## Animations
 
