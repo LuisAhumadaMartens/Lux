@@ -38,7 +38,7 @@ running. The element never creates or disposes a player.
 | `poster` | Shown while the machine's phase is `idle` or `loading`. |
 | `lang` | Selects the interface language from the shared UI string catalogue. The requested locale determines direction even when strings fall back to English. Right-to-left locales mirror menus and the control bar. Set `ui.controls.rtl_layout` to `menus-only` to keep the bar left to right. Changing the locale direction creates a new UI. |
 | `cueMarkers` | Times in seconds drawn as markers on the seek bar. |
-| `statsExtras` | Extra rows for the statistics overlay, such as the output path and WASM variant. |
+| `statsExtras` | Extra lines for the copied statistics, such as the WASM variant. The overlay does not show them. |
 | `labels` | Overrides the shared menu labels for captions, captions off and speed, as well as the statistics panel, the picture-in-picture control and the rotate hint. |
 | `fullscreenMode`, `requestFullscreen()`, `exitFullscreen()` | The fullscreen mode in use or about to be used, and the calls that enter and leave it. See Fullscreen and picture-in-picture below. |
 | `videoElement`, `canvasElement` | The media surfaces for an output path to attach to. |
@@ -768,7 +768,7 @@ The statistics panel shows the same rows and graphs in every theme, from the pla
 | Playback | Stalls and stalled time, quality changes, dropped frames, decoder |
 | Session | Time to start, last error code if the player has shown one, Lux version and session |
 
-Rows from `statsExtras` follow as a fourth group. Three graphs cover the last 60 seconds on one timeline: the buffer in
+Three graphs cover the last 60 seconds on one timeline: the buffer in
 seconds, the network speed as a line over the chosen quality as a stepped area, both in Mbit/s, and dropped frames per
 second, or the delay behind the broadcast on a live stream. Pointing at a graph reads that second in all three. A stall
 is the only thing drawn in red. A value the player does not know reads as `–`.
@@ -779,8 +779,8 @@ alone, and a narrower or a portrait player hides the panel until the menu closes
 
 The copy button copies every row, the four extra numbers and the diagnostics the panel does not draw: the position, the
 display box, the rendition cap, the output path with its reason from the
-[output selection](web-output-selection.md), and the browser's `decodingInfo` answers from `decodingProbes`
-([capability probes](web-output-selection.md#capability-probes-in-the-shipped-player)). The panel updates once a second
+[output selection](web-output-selection.md), the browser's `decodingInfo` answers from `decodingProbes`
+([capability probes](web-output-selection.md#capability-probes-in-the-shipped-player)), and the lines from `statsExtras`. The panel updates once a second
 while it is open and reads nothing while it is closed. It is the one place that reads playback state from the player.
 The player collects the report from the moment it is attached while `ui.statistics.enabled` is on.
 

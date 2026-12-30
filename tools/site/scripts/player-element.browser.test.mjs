@@ -2812,7 +2812,7 @@ async function copiedText(page) {
   return page.evaluate(() => globalThis.copied.at(-1));
 }
 
-test("the statistics overlay shows the designed rows, graphs and integrator extras", async () => {
+test("the statistics overlay shows the designed rows and graphs and copies integrator extras", async () => {
   await withReport({}, async (page) => {
     assert.equal(await page.locator("lux-player [part=stats]").isVisible(), false);
     assert.equal(await page.locator("lux-player [part~=stats-button]").count(), 0);
@@ -2830,7 +2830,6 @@ test("the statistics overlay shows the designed rows, graphs and integrator extr
       ["Decoder", "–"],
       ["Time to start", "0.8 s"],
       ["Lux", "1.0.0, 7f3a91c2"],
-      ["WASM variant", "single"],
     ]);
     const panel = page.locator("lux-player [part=stats]");
     assert.equal(await panel.locator(".stats-plot").count(), 3);

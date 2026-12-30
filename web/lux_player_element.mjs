@@ -6944,7 +6944,7 @@ export class LuxPlayerElement extends HTMLElement {
     const model = this.#statisticsModel();
     const motion = this.#root.getAttribute("data-motion");
     this.#statisticsPanel.update({
-      groups: [...statisticsRows(model), this.#statisticsExtraRows()],
+      groups: statisticsRows(model),
       points: model.report?.points ?? [],
       live: model.live,
       text: model.text,

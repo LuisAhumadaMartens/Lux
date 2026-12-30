@@ -614,36 +614,49 @@ test("changing a setting updates the permalink and keeps the stream", async () =
   });
 });
 
-test("the statistics overlay shows the WASM variant and isolation", async () => {
+async function watchClipboard(page) {
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: (text) => { globalThis.copied = text; return Promise.resolve(); } },
+    });
+  });
+}
+
+async function copiedLines(page) {
+  await page.evaluate(() => { globalThis.copied = undefined; });
+  await page.locator("#player [part~=stats-copy-button]").click();
+  await page.waitForFunction(() => globalThis.copied !== undefined);
+  return page.evaluate(() => globalThis.copied.split("\n"));
+}
+
+test("the copied statistics hold the page diagnostics that the overlay does not show", async () => {
   await withDemo("", {}, async ({ page }) => {
+    await watchClipboard(page);
     await page.evaluate(() => { document.getElementById("player").statsVisible = true; });
     await page.waitForFunction(() => document.getElementById("player").shadowRoot.querySelector("dd") !== null);
-    const rows = await page.evaluate(() => {
-      const stats = document.getElementById("player").shadowRoot.querySelectorAll("dt, dd");
-      const result = {};
-      for (let index = 0; index < stats.length; index += 2) {
-        result[stats[index].textContent] = stats[index + 1].textContent;
-      }
-      return result;
-    });
-    assert.equal(rows["Output path"], undefined);
-    assert.equal(rows["WASM variant"], "single-threaded");
-    assert.equal(rows.Isolation, "not isolated");
+    const lines = await copiedLines(page);
     const methods = await page.evaluate(() => [
-      String(document.fullscreenEnabled), typeof Element.prototype.requestFullscreen,
-      typeof Element.prototype.webkitRequestFullscreen, typeof HTMLVideoElement.prototype.webkitEnterFullscreen,
+      `document.fullscreenEnabled: ${document.fullscreenEnabled}`,
+      `Element.requestFullscreen: ${typeof Element.prototype.requestFullscreen}`,
+      `Element.webkitRequestFullscreen: ${typeof Element.prototype.webkitRequestFullscreen}`,
+      `video.webkitEnterFullscreen: ${typeof HTMLVideoElement.prototype.webkitEnterFullscreen}`,
     ]);
-    assert.deepEqual([rows["document.fullscreenEnabled"], rows["Element.requestFullscreen"],
-      rows["Element.webkitRequestFullscreen"], rows["video.webkitEnterFullscreen"]], methods);
+    for (const line of ["WASM variant: single-threaded", "Isolation: not isolated", ...methods]) {
+      assert.ok(lines.includes(line), line);
+    }
+    assert.equal(lines.some((line) => line.startsWith("Output path")), false);
+    const shown = await page.locator("#player .stats dt").allTextContents();
+    assert.deepEqual(shown.filter((label) => /WASM|Isolation|ullscreen/.test(label)), []);
   });
 });
 
-test("fullscreen diagnostics can be reached on a narrow player", async () => {
+test("the last statistics row can be reached on a narrow player", async () => {
   const options = { ...contextOptions("iphone"), viewport: { width: 320, height: 640 } };
   await withDemo("", { options }, async ({ page }) => {
     await page.evaluate(() => { document.getElementById("player").statsVisible = true; });
     const panel = page.locator("#player .stats");
-    const label = panel.locator("dt", { hasText: "video.webkitEnterFullscreen" });
+    const label = panel.locator("dt").last();
     assert.match(await panel.evaluate((element) => getComputedStyle(element).overflowY), /^(auto|scroll)$/);
     await label.scrollIntoViewIfNeeded();
     const reachable = await label.evaluate((row) => {
@@ -676,19 +689,9 @@ test("the WebCodecs preset forces its output path for its own load and the next 
 
 test("the statistics overlay copies the output path from the engine alone", async () => {
   await withDemo("", {}, async ({ page }) => {
-    const copied = async () => {
-      await page.evaluate(() => { globalThis.copied = undefined; });
-      await page.locator("#player [part~=stats-copy-button]").click();
-      await page.waitForFunction(() => globalThis.copied !== undefined);
-      return page.evaluate(() => globalThis.copied.split("\n").filter((line) => line.startsWith("Output path")));
-    };
-    await page.evaluate(() => {
-      Object.defineProperty(navigator, "clipboard", {
-        configurable: true,
-        value: { writeText: (text) => { globalThis.copied = text; return Promise.resolve(); } },
-      });
-      document.getElementById("player").statsVisible = true;
-    });
+    const copied = async () => (await copiedLines(page)).filter((line) => line.startsWith("Output path"));
+    await watchClipboard(page);
+    await page.evaluate(() => { document.getElementById("player").statsVisible = true; });
     await page.waitForFunction(() => document.getElementById("player").shadowRoot.querySelector("dd") !== null);
     assert.deepEqual(await copied(), []);
     await page.locator('button[data-preset="flower-progressive"]').click();
