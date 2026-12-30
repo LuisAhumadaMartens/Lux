@@ -174,12 +174,11 @@ A `SharedFlow` does not replay, so set `listener` or collect `effects` before th
 [ADR-0077](../adr/0077-report-provider-ad-events-to-the-ui-over-the-c-abi.md). `podPosition` starts at zero, and a
 time that is negative or `NaN` is unknown. The skip, pause and resume requests come back as effects.
 
-`drawsThemeLayout` is the `draws_theme_layout` member of `lux_ui_config`. It is `true` by default, because the
-[Compose renderer](android-compose.md#theme-layouts) places its controls from `themeLayout`, and the order of
-`controls` and the focus graph then follow the layout of the theme. A renderer that places controls by their `slot`
-passes `false`: `themeLayout` stays inactive, and the controls and their focus graph are those of a UI without a
-layout. Either way the binding takes every section of a frame, so a section that a later release decodes needs no
-change to the native code.
+`drawsThemeLayout` sets the `draws_theme_layout` member of `lux_ui_config`. Pass `true` for a renderer such as
+[Compose](android-compose.md#theme-layouts) that places controls from `themeLayout`. The order of `controls` and the
+focus graph then follow the layout of the theme. The original constructor and an explicit `false` both keep
+`themeLayout` inactive and use the built-in slot order and focus graph. The binding takes every section of a frame,
+so a section that a later release decodes needs no change to the native code.
 
 Of the theme sections of the view model, only `layout` is decoded so far.
 

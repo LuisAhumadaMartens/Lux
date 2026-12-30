@@ -56,7 +56,7 @@ class LuxUiBindingsTest {
     fun theThemeLayoutOfTheClassIsPublishedWithItsFocusOrder() {
         onMain {
             LuxPlayer(headless = true).use { player ->
-                LuxUi(player, LuxUiLayout.Tv).use { ui ->
+                LuxUi(player, LuxUiLayout.Tv, drawsThemeLayout = true).use { ui ->
                     val layout = ui.themeLayout.value
                     assertTrue(layout.active)
                     assertEquals("two_row_tv", layout.name)
@@ -98,17 +98,23 @@ class LuxUiBindingsTest {
     }
 
     @Test
-    fun aRendererThatPlacesBySlotKeepsTheBuiltInArrangement() {
+    fun legacyAndExplicitSlotRenderersKeepTheBuiltInArrangement() {
         onMain {
             LuxPlayer(headless = true).use { player ->
-                LuxUi(player, LuxUiLayout.Tv, false, false).use { ui ->
-                    val layout = ui.themeLayout.value
-                    assertFalse(layout.active)
-                    assertTrue(layout.regions.isEmpty())
-                    assertEquals(
-                        listOf("mute", "volume", "settings", "fullscreen"),
-                        ui.focus.value.edges.map { it.id },
-                    )
+                val attach = listOf<() -> LuxUi>(
+                    { LuxUi(player, LuxUiLayout.Tv) },
+                    { LuxUi(player, LuxUiLayout.Tv, drawsThemeLayout = false) },
+                )
+                for (create in attach) {
+                    create().use { ui ->
+                        val layout = ui.themeLayout.value
+                        assertFalse(layout.active)
+                        assertTrue(layout.regions.isEmpty())
+                        assertEquals(
+                            listOf("mute", "volume", "settings", "fullscreen"),
+                            ui.focus.value.edges.map { it.id },
+                        )
+                    }
                 }
             }
         }
@@ -117,7 +123,7 @@ class LuxUiBindingsTest {
     @Test
     fun aLiveThemeSwitchPublishesTheLayoutOfTheNewTheme() {
         val player = onMain { LuxPlayer(headless = true) }
-        val ui = onMain { LuxUi(player, LuxUiLayout.Tv) }
+        val ui = onMain { LuxUi(player, LuxUiLayout.Tv, drawsThemeLayout = true) }
         try {
             val before = ui.themeLayout.value
 

@@ -8,7 +8,7 @@ exist, when the chrome hides and where focus goes are the answers of the state m
 
 ```kotlin
 val player = LuxPlayer()
-val ui = LuxUi(player, LuxUiLayout.Mobile)
+val ui = LuxUi(player, LuxUiLayout.Mobile, drawsThemeLayout = true)
 
 setContent {
     LuxPlayerView(ui, onSurface = { surface -> attach(surface) })
@@ -93,8 +93,9 @@ The renderer does not draw the other values of a theme yet. A region that names 
 the design tokens, whatever the surface is. The time readout is the elapsed and total time, drawn at the primary
 time item, or at the secondary one when the layout has no primary.
 
-An application that draws its own controls from `LuxUiControl.slot` creates the `LuxUi` with `drawsThemeLayout` set
-to `false`, and `LuxPlayerChrome` then draws the built-in bar for a `LuxChromeState` whose layout is inactive.
+Pass `drawsThemeLayout = true` when creating the `LuxUi` to use the theme layout in Compose. With the original
+constructor, or with `drawsThemeLayout = false`, the state machine uses slot order and `LuxPlayerChrome` draws the
+built-in bar.
 
 `LuxLayoutChromeTest` draws layouts from fixtures and checks where each region and item lies.
 `LuxPlayerThemeLayoutTest` attaches the native state machine in the TV layout with an AAC fixture loaded. For each

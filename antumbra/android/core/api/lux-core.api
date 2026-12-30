@@ -2119,6 +2119,7 @@ public final class cat/lux/core/LuxUi : java/lang/AutoCloseable {
 	public fun <init> (Lcat/lux/core/LuxPlayer;)V
 	public fun <init> (Lcat/lux/core/LuxPlayer;Lcat/lux/LuxUiLayout;)V
 	public fun <init> (Lcat/lux/core/LuxPlayer;Lcat/lux/LuxUiLayout;Z)V
+	public synthetic fun <init> (Lcat/lux/core/LuxPlayer;Lcat/lux/LuxUiLayout;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun <init> (Lcat/lux/core/LuxPlayer;Lcat/lux/LuxUiLayout;ZZ)V
 	public synthetic fun <init> (Lcat/lux/core/LuxPlayer;Lcat/lux/LuxUiLayout;ZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun close ()V

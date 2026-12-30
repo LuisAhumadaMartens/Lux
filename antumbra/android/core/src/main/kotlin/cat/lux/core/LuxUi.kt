@@ -69,7 +69,13 @@ public class LuxUi internal constructor(
         player: LuxPlayer,
         layout: LuxUiLayout = LuxUiLayout.Mobile,
         rightToLeft: Boolean = false,
-        drawsThemeLayout: Boolean = true,
+    ) : this(player, layout, rightToLeft, drawsThemeLayout = false)
+
+    public constructor(
+        player: LuxPlayer,
+        layout: LuxUiLayout,
+        rightToLeft: Boolean = false,
+        drawsThemeLayout: Boolean,
     ) : this(player, NativeUiBindings, layout, rightToLeft, drawsThemeLayout, System::nanoTime)
 
     private val frame = LongArray(FRAME_LONG_COUNT)

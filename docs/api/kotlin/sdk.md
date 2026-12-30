@@ -1594,9 +1594,8 @@ The frame as JSON.
 ## `core.LuxUi`
 
 The state of the player controls for a renderer, from the headless UI state machine. It follows the thread of its
-player, and a player has at most one. `drawsThemeLayout` says that the renderer places its controls from
-`themeLayout`. It is `true` by default, as the Compose renderer of the SDK does so. A renderer that places controls
-by their `slot` passes `false` and keeps the built-in arrangement and its focus order.
+player, and a player has at most one. Pass `drawsThemeLayout = true` to place controls from `themeLayout`.
+The original constructor and an explicit `false` use the built-in slot arrangement and its focus order.
 
 ## `core.LuxUi.listener`
 
@@ -1628,8 +1627,8 @@ Phase, visibility, error, advertising, presentation and layout state.
 
 ## `core.LuxUi.themeLayout`
 
-The layout that the theme selected for the layout class, with every control placed. The focus graph follows it. It is
-inactive when the UI was created with `drawsThemeLayout` set to `false`.
+The layout that the theme selected for the layout class, with every control placed. The focus graph follows it.
+The layout is active only when the renderer opts in with `drawsThemeLayout = true`.
 
 ## `core.LuxUi.effects`
 

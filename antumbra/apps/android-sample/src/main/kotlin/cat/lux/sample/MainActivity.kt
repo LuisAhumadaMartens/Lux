@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
         television = getSystemService(UiModeManager::class.java)?.currentModeType ==
             Configuration.UI_MODE_TYPE_TELEVISION
         player = LuxPlayer()
-        ui = LuxUi(player, if (television) LuxUiLayout.Tv else LuxUiLayout.Mobile)
+        ui = LuxUi(player, if (television) LuxUiLayout.Tv else LuxUiLayout.Mobile, drawsThemeLayout = true)
         presets = readPresets(assets)
         source = EditText(this).apply {
             setSingleLine()
