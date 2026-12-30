@@ -37,6 +37,9 @@ class InputTranslator {
     return interaction_;
   }
   [[nodiscard]] bool UsingTouch() const { return using_touch_; }
+  [[nodiscard]] bool TouchKeepsTrackAwake() const {
+    return using_touch_ && !touch_seek_ended_;
+  }
   [[nodiscard]] bool Dragging() const { return drag_ != Drag::kNone; }
   [[nodiscard]] bool VolumeOpen() const {
     return volume_hovered_ || volume_tapped_ || drag_ == Drag::kVolume;
@@ -124,6 +127,7 @@ class InputTranslator {
   std::int64_t now_us_ = 0;
   bool volume_hovered_ = false;
   bool volume_tapped_ = false;
+  bool touch_seek_ended_ = false;
   bool menu_dismiss_ = false;
   Drag drag_ = Drag::kNone;
   bool pointer_in_band_ = false;

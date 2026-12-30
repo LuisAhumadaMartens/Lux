@@ -43,6 +43,10 @@ bool IsAdjustingModifier(SDL_Keymod modifiers) {
 constexpr float kScrollPointsPerUnit = 10.0F;
 constexpr float kScrollThreshold = 3.0F;
 constexpr float kVerticalScrollSlop = 0.5F;
+constexpr float kTouchSeekSide = 12.0F;
+constexpr float kTouchSeekAbove = 30.0F;
+constexpr float kTouchSeekBelow = 18.0F;
+
 bool WithinScrollGesture(Uint64 now_ns, Uint64 then_ns) {
   return now_ns - then_ns <= static_cast<Uint64>(kScrollIdleMicros) * 1000U;
 }
@@ -56,6 +60,13 @@ bool OverVolume(Point point, const Layout& layout) {
   }
   const ControlLayout* mute = layout.Find(ControlId::kMute);
   return mute != nullptr && mute->hit.Contains(point);
+}
+
+const ControlLayout* WheelVolume(const Layout& layout) {
+  if (const ControlLayout* volume = layout.Find(ControlId::kVolume)) {
+    return volume;
+  }
+  return layout.closed_volume.has_value() ? &*layout.closed_volume : nullptr;
 }
 
 float VolumeWheelDelta(const SDL_MouseWheelEvent& wheel,
@@ -82,6 +93,19 @@ std::optional<umbra::ui::Intent> VolumeKey(std::string_view key,
         .steps = (key == "ArrowRight") != volume.rtl ? 1 : -1}};
   }
   return std::nullopt;
+}
+
+bool WithinTouchSeekArea(Point point, const Layout& layout) {
+  const ControlLayout* seek = layout.Find(ControlId::kSeekBar);
+  if (seek == nullptr || seek->track.Empty() ||
+      (layout.error.has_value() && layout.error->panel.Contains(point))) {
+    return false;
+  }
+  const Rect& track = seek->track;
+  return point.x > track.x - kTouchSeekSide &&
+         point.x < track.Right() + kTouchSeekSide &&
+         point.y > track.y - kTouchSeekAbove &&
+         point.y < track.Bottom() + kTouchSeekBelow;
 }
 
 }
@@ -213,7 +237,12 @@ void InputTranslator::OnMotion(const SDL_MouseMotionEvent& motion,
   }
   interaction_.hover =
       chrome_visible ? layout.HitTest(point) : std::optional<ControlId>();
-  const bool in_band = chrome_visible && (layout.InBand(point) || over_volume);
+  const bool volume_interaction = over_volume || drag_ == Drag::kVolume;
+  if (volume_interaction && track_reported_) {
+    Leave(out);
+  }
+  const bool in_band =
+      chrome_visible && (layout.InBand(point) || volume_interaction);
   if (in_band != pointer_in_band_) {
     pointer_in_band_ = in_band;
     if (in_band) {
@@ -222,7 +251,9 @@ void InputTranslator::OnMotion(const SDL_MouseMotionEvent& motion,
       out.emplace_back(umbra::ui::Intent{umbra::ui::PointerLeft{}});
     }
   }
-  ReportTrackDistance(point, layout, out);
+  if (!volume_interaction) {
+    ReportTrackDistance(point, layout, out);
+  }
   MoveDrag(point, layout, out);
 }
 
@@ -273,6 +304,7 @@ void InputTranslator::OnButtonDown(Point point, bool touch,
                                    const Layout& layout, bool chrome_visible,
                                    std::vector<Input>& out) {
   if (touch) {
+    touch_seek_ended_ = false;
     interaction_.hover.reset();
     interaction_.menu_row.reset();
     volume_hovered_ = false;
@@ -297,10 +329,15 @@ void InputTranslator::OnButtonDown(Point point, bool touch,
   if (OnMenuButton(point, layout, true, out)) {
     return;
   }
-  const std::optional<ControlId> hit =
+  std::optional<ControlId> hit =
       chrome_visible ? layout.HitTest(point) : std::optional<ControlId>();
   if (!touch) {
     interaction_.hover = hit;
+  } else if ((chrome_visible || layout.resting_seek_visible) &&
+             (!hit.has_value() || hit == ControlId::kSeekBar)) {
+    hit = WithinTouchSeekArea(point, layout)
+              ? std::optional{ControlId::kSeekBar}
+              : std::nullopt;
   }
   if (!hit.has_value()) {
     press_started_on_video_ = !(chrome_visible && layout.InBand(point));
@@ -484,13 +521,6 @@ void InputTranslator::OnWheel(const SDL_MouseWheelEvent& wheel,
       layout.menu.has_value() && layout.menu->panel.Contains(point);
   const bool over_volume =
       !over_menu && chrome_visible && OverVolume(point, layout);
-  const ControlLayout* volume = nullptr;
-  if (over_volume) {
-    volume = layout.Find(ControlId::kVolume);
-    if (volume == nullptr && layout.closed_volume.has_value()) {
-      volume = &*layout.closed_volume;
-    }
-  }
   const bool over_seek = !over_menu && !over_volume && chrome_visible &&
                          seek != nullptr && seek->hit.Contains(point);
   const bool changing_volume =
@@ -507,7 +537,8 @@ void InputTranslator::OnWheel(const SDL_MouseWheelEvent& wheel,
     MoveScroll(wheel, *seek, out);
     return;
   }
-  const float delta = VolumeWheelDelta(wheel, volume);
+  const float delta =
+      VolumeWheelDelta(wheel, over_volume ? WheelVolume(layout) : nullptr);
   if (delta == 0 || (seek_on_horizontal_scroll && over_seek &&
                      std::abs(delta) < kVerticalScrollSlop)) {
     return;
@@ -629,6 +660,7 @@ std::vector<Input> InputTranslator::Translate(
               std::exchange(held_touch_release_, std::nullopt)) {
         press_device_.reset();
         using_touch_ = true;
+        touch_seek_ended_ = drag_ == Drag::kSeek;
         const auto& finger = EventAs<SDL_TouchFingerEvent>(event);
         const Point point{finger.x * layout.viewport.width,
                           finger.y * layout.viewport.height};
@@ -639,6 +671,7 @@ std::vector<Input> InputTranslator::Translate(
       if (press_device_ == SDL_TOUCH_MOUSEID) {
         held_touch_release_.reset();
         press_device_.reset();
+        touch_seek_ended_ = drag_ == Drag::kSeek;
         CancelPress(out);
       }
       break;
