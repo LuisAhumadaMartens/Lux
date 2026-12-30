@@ -131,6 +131,7 @@ struct UiContext {
   std::array<std::optional<std::string>, LUX_UI_VIEW_MODEL_SECTION_COUNT> json;
   std::array<std::optional<std::string>, kTailSections.size()> tail_json;
   ThemeState theme;
+  std::uint64_t clock_theme_generation = 1;
   uint32_t gamut = LUX_UI_GAMUT_SRGB;
   umbra::ui::Layout layout = umbra::ui::Layout::kDesktop;
   bool right_to_left = false;
@@ -749,6 +750,8 @@ umbra::ui::UiConfig ThemedConfig(const UiContext& context,
   if (context.theme.feed == nullptr) {
     return config;
   }
+  umbra::player_ui::ApplyThemeClock(config, context.theme.feed->Settings(),
+                                    context.clock_theme_generation);
   const absl::StatusOr<umbra::base::JsonValue> animations =
       umbra::base::ParseJson(
           context.theme.published.at(static_cast<std::size_t>(
@@ -919,6 +922,7 @@ lux_status AttachFeed(UiContext* context,
     return LUX_STATUS_UNSUPPORTED;
   }
   context->theme.feed = std::move(feed);
+  ++context->clock_theme_generation;
   context->theme_layout = std::move(layout);
   context->applied = contexts;
   PublishTheme(context->theme);

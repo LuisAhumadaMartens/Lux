@@ -214,6 +214,8 @@ struct CaptionPlacement {
 [[nodiscard]] CaptionPlacement CaptionPlacementFor(
     std::int64_t captions_px, const CaptionConditions& conditions);
 
+enum class TimeSide { kPrimary, kSecondary };
+
 struct Layout {
   Size viewport;
   umbra::ui::ViewportControls viewport_controls =
@@ -232,6 +234,7 @@ struct Layout {
   bool elapsed_time_only = false;
   std::optional<Rect> minimal_track;
   bool resting_seek_visible = false;
+  bool clock_cycle = false;
   std::optional<TextBlock> ad_position;
   std::optional<TextBlock> ad_countdown;
   std::optional<TextBlock> live_clock_separator;
@@ -253,6 +256,7 @@ struct Layout {
   [[nodiscard]] const ControlLayout* Find(umbra::ui::ControlId id) const;
   [[nodiscard]] std::optional<umbra::ui::ControlId> HitTest(Point point) const;
   [[nodiscard]] bool MenuCoversChrome() const;
+  [[nodiscard]] std::optional<TimeSide> HitClock(Point point) const;
   [[nodiscard]] bool InBand(Point point) const;
   [[nodiscard]] bool IntersectsProviderReserved(const Rect& view) const;
 };
@@ -273,8 +277,6 @@ struct LayoutInput {
 
 [[nodiscard]] std::optional<MenuLayout> PlaceMenu(const LayoutInput& input,
                                                   const Layout& layout);
-
-enum class TimeSide { kPrimary, kSecondary };
 
 [[nodiscard]] std::string TimeText(const umbra::ui::SeekBarSection& seek_bar,
                                    umbra::ui::TimeMode mode, TimeSide side,

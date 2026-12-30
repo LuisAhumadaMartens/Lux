@@ -319,6 +319,13 @@
       }
     }
   },
+  "clock": {
+    "mode": "elapsed_total",
+    "cycle": [
+      "elapsed_total",
+      "elapsed_remaining"
+    ]
+  },
   "settings": {
     "ui.progress.rest": "line",
     "ui.progress.wake": "hover",
@@ -340,11 +347,6 @@
     "ui.controls.spacing.bottom_px": 14,
     "ui.controls.spacing.captions_px": 84,
     "ui.controls.shadows": true,
-    "ui.time.mode": "elapsed_total",
-    "ui.time.toggle": [
-      "elapsed_total",
-      "elapsed_remaining"
-    ],
     "ui.time.separator": "bar",
     "ui.controls.centre_play": "glass",
     "ui.progress.preview": "thumbnail",
