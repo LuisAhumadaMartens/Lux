@@ -11,6 +11,7 @@ import { playerWidthMetrics, playerWidthThresholds } from "./generated/player_wi
 import { ThemeFonts } from "./theme_fonts.mjs";
 import { ThemeAnimator } from "./theme_animator.mjs";
 import { themeIcon } from "./theme_icons.mjs";
+import { controlSpacing } from "./control_spacing.mjs";
 import { ThemeLayout } from "./theme_layout.mjs";
 import { ThemeStage } from "./theme_stage.mjs";
 import {
@@ -214,6 +215,12 @@ const VOLUME_STYLE = {
   "--volume-glass-border-colour": "rgb(255 255 255 / 16%)",
   "--volume-knob-shadow": "0 1px 5px rgb(0 0 0 / 50%)",
 };
+const CONTROL_SHADOWS = {
+  "--control-icon-shadow": "0 1px 2px rgb(0 0 0 / 40%)",
+  "--control-time-shadow": "0 1px 3px rgb(0 0 0 / 45%)",
+  "--control-played-shadow": "0 1px 4px rgb(0 0 0 / 25%)",
+};
+const TIME_SEPARATORS = Object.freeze({ slash: "/", bar: "|", dot: "\u00b7" });
 const VOLUME_POPUP = {
   mouse: { sideways: [104, 40, 0], up: [38, 126, 11], knob: 13 },
   touch: { sideways: [132, 48, 6], up: [48, 150, 16], knob: 18 },
@@ -428,6 +435,47 @@ const STYLE = `
 @keyframes lux-replay-appear {
   from { opacity: 0; transform: translate(-50%, -50%) scale(var(--lux-replay-entrance-scale)); }
 }
+.bottom-shade {
+  display: none;
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--bottom-shade-height);
+  background: linear-gradient(to top, var(--bottom-shade-base), var(--bottom-shade-middle) 55%, transparent);
+  opacity: var(--bottom-shade-rest);
+  transition: opacity var(--bottom-shade-transition, 250ms);
+  pointer-events: none;
+}
+.root[data-bottom-shade] .bottom-shade {
+  display: block;
+}
+.root[data-bottom-shade]:not([data-ad], [data-shade-covered]) .controls {
+  background: transparent;
+}
+.root[data-bottom-shade][data-progress-near] .bottom-shade,
+.root[data-bottom-shade]:where(:has(.seekbar:is([data-hover], [data-contact], [data-scrub]))) .bottom-shade {
+  opacity: var(--bottom-shade-near);
+}
+.root[data-bottom-shade][data-controls="hidden"] .bottom-shade {
+  opacity: 0;
+  --bottom-shade-transition: 110ms;
+}
+.root[data-bottom-shade][data-layout="tv"] .bottom-shade {
+  --bottom-shade-transition: 360ms;
+}
+.root[data-bottom-shade][data-layout="tv"][data-controls="hidden"] .bottom-shade {
+  --bottom-shade-transition: 240ms;
+}
+.root[data-bottom-shade]:is([data-ad], [data-pip-suspended], [data-shade-covered]) .bottom-shade {
+  display: none;
+}
+@container (width < 240px) and (aspect-ratio >= 1) {
+  .bottom-shade {
+    height: var(--bottom-shade-smallest-height, var(--bottom-shade-height));
+  }
+}
+.root[data-bottom-shade]:has(.replay-overlay:not([hidden])) .bottom-shade {
+  opacity: 0;
+}
 .picture {
   position: absolute;
   inset: 0;
@@ -444,7 +492,8 @@ const STYLE = `
 .root[data-slide-motion] [part="ambient"] {
   visibility: hidden;
 }
-.root[data-sliding] :is(.controls, .region-host, .captions) {
+.root[data-sliding] :is(.controls, .region-host, .captions),
+.root[data-sliding][data-bottom-shade] .bottom-shade {
   opacity: 0;
   transition: opacity var(--lux-motion-time-short);
 }
@@ -761,7 +810,8 @@ ${GLASS_STYLE}
   pointer-events: auto;
 }
 .root[data-ad] {
-  --lux-ad-reserved: calc(var(--lux-ad-controls-inset) + var(--lux-target-minimum));
+  --ad-status-height: var(--lux-target-minimum);
+  --lux-ad-reserved: calc(var(--lux-ad-controls-inset) + var(--ad-status-height));
 }
 .root[data-ad] .ad-container {
   inset: 0 0 var(--lux-ad-reserved) 0;
@@ -780,7 +830,7 @@ ${GLASS_STYLE}
 }
 .root:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"][data-ad] .controls {
   grid-area: 2 / 1;
-  margin-block-start: var(--lux-target-minimum);
+  margin-block-start: var(--ad-status-height);
 }
 .root:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"][data-ad] .surface {
   height: calc(100% - var(--lux-ad-reserved));
@@ -804,7 +854,7 @@ ${GLASS_STYLE}
   left: 0;
   bottom: var(--lux-ad-controls-inset);
   box-sizing: border-box;
-  height: var(--lux-target-minimum);
+  height: var(--ad-status-height);
   align-items: center;
   justify-content: flex-end;
   padding-block: 0;
@@ -934,6 +984,125 @@ button[data-control="live"][data-live-edge="true"] .icon {
   inset-inline-start: 0;
   background: var(--lux-player-seekbar-played);
 }
+.seek-hover, .seek-knob {
+  display: none;
+}
+.root[data-progress-states] {
+  --seek-height: var(--seek-rest-height);
+  --seek-rail-colour: var(--seek-rest-colour);
+}
+.root[data-progress-states][data-progress-near] {
+  --seek-rail-colour: var(--seek-near-colour);
+}
+.root[data-progress-states][data-layout="tv"] {
+  --seek-tv-scale: 1.5;
+  --seek-rail-colour: var(--seek-tv-rest-colour);
+}
+.root[data-progress-states] .seekbar:where([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)) {
+  --seek-height: var(--seek-awake-height);
+  --seek-rail-colour: var(--seek-awake-colour);
+}
+.root[data-progress-states] .track {
+  height: calc(var(--seek-height) * var(--seek-tv-scale, 1));
+  background: var(--seek-rail-colour);
+  transition: height 160ms, translate 160ms, background-color 200ms;
+}
+.root[data-progress-states] .region[data-region="edge"] .seek-knob {
+  top: auto;
+  bottom: var(--lux-spacing-tight);
+  width: calc(var(--seek-edge-knob-width) * var(--seek-tv-scale, 1));
+  height: calc(var(--seek-knob-diameter) * var(--seek-tv-scale, 1));
+  border-radius: var(--lux-radius-pill) var(--lux-radius-pill) 0 0;
+  transform-origin: 50% 100%;
+  --seek-knob-vertical-offset: 0%;
+}
+.root[data-progress-states]:not([data-progress-near]):not([data-rest-markers])
+  .seekbar:not([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)) .ad-marker,
+.root[data-progress-states] .seekbar[data-hide-buffered] .buffers,
+.root[data-progress-states] .seekbar[data-progress-rest="line"]:not([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)) .buffers,
+.root[data-progress-states] .seekbar[data-progress-rest="hidden"]:not([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)) :is(.track, .seek-knob) {
+  visibility: hidden;
+}
+.root[data-progress-states] .seek-hover {
+  display: block;
+  position: absolute;
+  inset-block: 0;
+  inset-inline: 0 auto;
+  width: var(--seek-hover, 0%);
+  border-radius: inherit;
+  background: var(--seek-hover-colour);
+  opacity: 0;
+}
+.root[data-progress-states] .seekbar[data-hover]:not([data-contact], [data-scrub]) .seek-hover {
+  opacity: 1;
+}
+.root[data-progress-states] .played {
+  border-radius: inherit;
+}
+.root[data-progress-states] .buffered {
+  border-radius: var(--lux-radius-pill);
+  background: var(--seek-buffered-colour);
+}
+.root[data-progress-states] .seek-knob {
+  display: block;
+  position: absolute;
+  inset-inline-start: var(--seek-position, 0%);
+  top: 50%;
+  width: calc(var(--seek-knob-diameter) * var(--seek-tv-scale, 1));
+  height: calc(var(--seek-knob-diameter) * var(--seek-tv-scale, 1));
+  border-radius: 50%;
+  background: var(--lux-player-seekbar-played);
+  box-shadow: var(--seek-knob-shadow);
+  --seek-knob-offset: -50%;
+  transform: translate(var(--seek-knob-offset), var(--seek-knob-vertical-offset, -50%)) scale(0);
+  transition: transform 150ms, translate 160ms;
+  pointer-events: none;
+}
+.root[data-progress-states] [dir="rtl"] .seek-knob {
+  --seek-knob-offset: 50%;
+}
+.root[data-progress-states] .seekbar:not(:has(input:disabled))[data-knob="always"] .seek-knob,
+.root[data-progress-states] .seekbar:not(:has(input:disabled))[data-knob="awake"]:is([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)) .seek-knob,
+.root[data-progress-states][data-touch-input] .seekbar:not(:has(input:disabled)):is([data-knob="awake"], [data-scrub]) .seek-knob,
+.root[data-progress-states] .seekbar[data-touch-contact]:not(:has(input:disabled)) .seek-knob,
+.root[data-progress-states][data-layout="tv"] .seekbar:not(:has(input:disabled)):has(input:focus-visible) .seek-knob {
+  transform: translate(var(--seek-knob-offset), var(--seek-knob-vertical-offset, -50%)) scale(var(--seek-knob-scale, 1));
+}
+.root[data-progress-states] .seekbar[data-touch-contact],
+.root[data-progress-states][data-touch-input] .seekbar[data-scrub] {
+  --seek-height: calc(var(--seek-awake-height) + var(--seek-touch-height-increment));
+  --seek-knob-scale: 1.6;
+}
+.root[data-progress-states][data-layout="tv"] .seekbar:has(input:focus-visible) {
+  --seek-height: calc(var(--seek-awake-height) + var(--seek-touch-height-increment));
+  --seek-rail-colour: var(--seek-focus-colour);
+  --seek-knob-scale: 1.5;
+  --seek-knob-shadow: var(--seek-focus-shadow);
+}
+.root[data-progress-states] .region[data-region="edge"] .seekbar[data-touch-contact],
+.root[data-progress-states][data-touch-input] .region[data-region="edge"] .seekbar[data-scrub] {
+  --seek-knob-scale: 1.4;
+}
+.root[data-progress-states][data-layout="tv"] .region[data-region="edge"] .seekbar:has(input:focus-visible) {
+  --seek-knob-scale: 1.15;
+}
+.root[data-progress-states] .seekbar input::-webkit-slider-thumb {
+  opacity: 0;
+}
+.root[data-progress-states] .seekbar input::-moz-range-thumb {
+  opacity: 0;
+}
+.root[data-motion="reduced"] :is(.bottom-shade, .track, .seek-knob) {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .root:not([data-motion]) :is(.bottom-shade, .track, .seek-knob) {
+    transition: none;
+  }
+  .root:not([data-motion]) .region .row.bar {
+    transition: none !important;
+  }
+}
 .marker {
   width: var(--lux-spacing-tight);
   background: var(--lux-color-text-primary);
@@ -1018,6 +1187,146 @@ input.volume {
 .region .row[data-wrapped] input.volume {
   flex: 1 1 var(--lux-target-minimum);
   max-width: calc(var(--lux-target-minimum) * 2);
+}
+.root[data-control-spacing]:not([data-ad]) .controls[data-themed] {
+  --control-overhang: calc((var(--lux-target-minimum) - var(--control-box)) / 2);
+}
+.root[data-control-spacing]:not([data-ad]) .region:is([data-region="bottom"], [data-region="edge"]) {
+  gap: var(--control-row-gap);
+  padding: 0 var(--control-side) var(--control-bottom);
+}
+.root[data-control-spacing]:not([data-ad]) .region:is([data-glass], [data-backdrop]):is([data-region="bottom"], [data-region="edge"]) {
+  padding-top: var(--control-glass-top);
+}
+.root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 0 var(--control-edge-inset);
+}
+:host(:fullscreen) .root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"],
+.frame[data-fullscreen] .root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] {
+  padding: 0;
+}
+.root[data-control-spacing]:not([data-ad]) .controls .row {
+  gap: var(--control-gap);
+  margin-inline: calc(var(--control-overhang) * -1);
+  padding-inline: var(--control-overhang);
+  pointer-events: none;
+}
+.root[data-control-spacing]:not([data-ad]) .region[data-region="edge"] .row {
+  margin-inline: 0;
+  padding-inline: 0;
+}
+.root[data-control-spacing]:not([data-ad]) .controls .row.bar:not([data-wrapped]) {
+  flex-wrap: nowrap;
+}
+.root[data-control-spacing]:not([data-ad]) .controls .row.bar[data-wrapped] {
+  flex-wrap: wrap;
+  row-gap: var(--control-row-gap);
+}
+.root[data-control-spacing]:not([data-ad]) .controls .slot {
+  display: flex;
+  flex: none;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--control-button-gap);
+}
+.root[data-control-spacing]:not([data-ad]) .controls .row[data-wrapped] .slot {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  row-gap: calc(var(--control-overhang) * 2);
+}
+.root[data-control-spacing]:not([data-ad]) .controls .row[data-wrapped] > .trailing {
+  margin-inline-start: auto;
+}
+.root[data-control-spacing]:not([data-ad]) .controls .row :is(button, .time, .title) {
+  pointer-events: auto;
+}
+.root[data-control-spacing]:not([data-ad]) .controls .row button {
+  z-index: 1;
+  min-width: var(--lux-target-minimum);
+  margin: calc(var(--control-overhang) * -1);
+  margin-top: calc(var(--control-button-below) - var(--control-overhang) * 2);
+  margin-bottom: calc(var(--control-button-below) * -1);
+  padding: calc((var(--control-overhang) - var(--control-button-below)) * 2) 0 0;
+  gap: 0;
+}
+.root[data-control-spacing]:not([data-ad]) .controls .row button[data-control="live"] {
+  margin-inline: 0;
+  gap: var(--lux-spacing-tight);
+}
+.root[data-control-spacing]:not([data-ad]) .controls .row > .custom > button {
+  margin-inline-end: calc(var(--control-button-gap) - var(--control-gap) - var(--control-overhang));
+}
+.root[data-control-spacing]:not([data-ad]) .controls .row .time {
+  flex: none;
+  min-width: 0;
+  min-height: 0;
+  color: var(--lux-color-text-primary);
+  font-size: var(--control-text, inherit);
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.root[data-control-spacing]:not([data-ad]) .controls .separator {
+  margin: 0 var(--control-separator-margin);
+  opacity: .75;
+}
+.root[data-control-spacing]:not([data-ad]) .controls .seekbar {
+  z-index: 0;
+  margin-block: calc((var(--seek-rest-height, var(--lux-spacing-small)) * var(--seek-tv-scale, 1) - var(--lux-target-minimum)) / 2);
+  pointer-events: auto;
+}
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .seekbar:is(.row:has(+ .row) > .progress:only-child > *, .row[data-wrapped] > .progress > *) {
+  --seek-spare: calc((var(--lux-target-minimum) - var(--seek-rest-height) * var(--seek-tv-scale, 1)) / 2);
+  --seek-shift: calc(var(--seek-spare) - var(--control-seek-below));
+  margin-top: calc(var(--seek-spare) * -1 - var(--seek-shift));
+  margin-bottom: calc(var(--seek-shift) - var(--seek-spare));
+}
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .seekbar::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: var(--seek-shift, 0px);
+}
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .controls :is(.track, .seek-knob) {
+  translate: 0 var(--seek-shift, 0px);
+}
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .scrub-time {
+  margin-bottom: calc(var(--seek-shift, 0px) * -1);
+}
+.root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] .seekbar {
+  margin-block: 0;
+}
+.root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] .track {
+  bottom: 0;
+  border-radius: var(--lux-radius-pill) var(--lux-radius-pill) 0 0;
+}
+.root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] .seek-knob {
+  bottom: 0;
+}
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .region[data-region="bottom"] .row:not([data-wrapped]) > .progress:only-child :is(.track, .seek-knob) {
+  translate: 0 calc((var(--seek-rest-height) - var(--seek-height)) * var(--seek-tv-scale, 1) / 2 + var(--seek-shift, 0px));
+}
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .region[data-region="bottom"] .row {
+  transition: translate 160ms;
+}
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .region[data-region="bottom"] .row:has(+ .row > .progress:only-child > .seekbar:is([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible))) {
+  translate: 0 calc((var(--seek-rest-height) - var(--seek-awake-height)) * var(--seek-tv-scale, 1));
+}
+.root[data-motion="reduced"] .region[data-region] .row.bar {
+  transition: none !important;
+}
+.root[data-control-shadows]:not([data-ad]) .controls .icon[data-drawn] {
+  filter: drop-shadow(var(--control-icon-shadow));
+}
+.root[data-control-shadows]:not([data-ad]) .controls .time {
+  text-shadow: var(--control-time-shadow);
+}
+.root[data-control-shadows][data-progress-states]:not([data-ad]) .track {
+  overflow: visible;
+}
+.root[data-control-shadows][data-progress-states]:not([data-ad]) .region:not([data-region="edge"]) .played {
+  box-shadow: var(--control-played-shadow);
 }
 .root[data-layout="tv"] input.volume {
   display: none;
@@ -1313,11 +1622,63 @@ button[data-volume-bridge="sideways"]::after {
 .root[data-width-compact]:not([data-ad]):has([data-control="live"]:not([hidden])) .region .row:has(.progress) {
   flex-wrap: wrap;
 }
-.root[data-width-minimal][data-ad] .controls {
+.root[data-width-compact][data-ad] .ad-pod-position {
+  margin-inline-end: auto;
+  padding: var(--lux-width-compact-ad-badge-block-padding) var(--lux-width-compact-ad-badge-inline-padding);
+  border-radius: var(--lux-width-compact-ad-badge-radius);
+  background: var(--lux-player-ad_chrome-badge-background);
+  font-size: var(--lux-width-compact-ad-badge-font-size);
+  font-weight: var(--lux-typography-font_weight-bold);
+}
+.root[data-width-compact][data-ad] [data-control="ad_learn_more"] {
+  padding: var(--lux-width-compact-ad-action-block-padding) var(--lux-width-compact-ad-action-inline-padding);
+}
+.root[data-width-compact][data-ad] [data-control="ad_learn_more"] .label:empty {
+  display: none;
+}
+.root[data-width-small][data-ad] {
+  --ad-status-height: var(--lux-width-small-ad-status-height);
+}
+.root[data-width-small][data-ad] .controls {
+  background: var(--lux-color-surface-base);
+}
+.root[data-width-small][data-ad] .bar {
+  gap: var(--lux-width-small-ad-gap);
+  flex-wrap: wrap;
+}
+.root[data-width-small][data-ad] :is(.ad-band, .leading, .trailing) {
+  gap: var(--lux-width-small-ad-trailing-gap);
+}
+.root[data-width-small][data-ad] :is(.ad-band, [data-control="ad_learn_more"], [data-control="skip_ad"]) {
+  font-size: var(--lux-width-small-ad-font-size);
+}
+.root[data-width-small][data-ad] :is([data-control="ad_learn_more"], [data-control="skip_ad"]) {
+  padding: var(--lux-width-small-ad-padding) var(--lux-width-small-ad-inset);
+}
+.root[data-width-small][data-ad] :is(.controls:not([data-themed]), .region[data-region="bottom"]) {
+  padding: var(--lux-width-small-ad-padding) var(--lux-width-small-ad-inset);
+}
+.root[data-width-small][data-ad] input.volume {
+  width: var(--lux-target-minimum);
+  min-width: var(--lux-target-minimum);
+}
+.root[data-width-small][data-ad]:is([data-touch-input], [data-layout="mobile"]) .volume-frame {
+  display: none;
+}
+.root[data-width-narrow][data-ad] :is(.bar, .leading, .trailing) {
+  gap: 0;
+}
+.root[data-width-narrow]:not([data-width-minimal])[data-ad] [data-control="skip_ad"] .label {
+  display: none;
+}
+.root[data-width-narrow][data-ad] :is(.controls:not([data-themed]), .region[data-region="bottom"]) {
   padding-inline: var(--lux-spacing-tight);
 }
-.root[data-width-minimal][data-ad] :is(.bar, .leading, .trailing) {
-  gap: 0;
+.root[data-width-minimal][data-ad]:has(.ad-band:empty) {
+  --ad-status-height: var(--lux-width-minimal-ad-empty-status-height);
+}
+.root[data-width-minimal][data-ad] .ad-band {
+  padding-inline: var(--lux-spacing-tight);
 }
 .root[data-width-minimal][data-ad] :is(.time, [data-control="skip_ad"] .icon) {
   display: none;
@@ -1336,7 +1697,7 @@ button[data-volume-bridge="sideways"]::after {
 .root[data-width-narrow]:not([data-ad]) :is(.time, [data-control="mute"], [data-control="volume"]) {
   display: none;
 }
-.root[data-width-narrow]:not([data-ad]) {
+.root[data-width-narrow] {
   min-height: min(calc(var(--lux-target-minimum) * 4), var(--narrow-player-height));
 }
 .root[data-width-minimal]:not([data-ad]) {
@@ -1697,6 +2058,11 @@ export class LuxPlayerElement extends HTMLElement {
   #environmentListener = () => {
     this.#reportEnvironment();
     this.#reportFullscreenAvailability();
+    const hadShade = this.#root.hasAttribute("data-bottom-shade");
+    this.#applyProgressAppearance();
+    if (hadShade !== this.#root.hasAttribute("data-bottom-shade")) {
+      this.#applySurfaces();
+    }
     this.#glass?.refresh();
   };
   #frameListener = (event) => this.#applyFrame(event.detail);
@@ -2349,11 +2715,15 @@ export class LuxPlayerElement extends HTMLElement {
     }
 
     const layout = this.#sections.layout;
+    this.#root.removeAttribute("data-shade-covered");
     if (!this.#themeLayout.active || layout === undefined) {
       this.#glass.show([]);
       return;
     }
     const pageTokens = this.hasAttribute("page-tokens");
+    const shadeCovered = layout.regions.some(({ region, surface }) => surface !== null
+      && (region === "bottom" || region === "edge") && surfaces[surface]?.kind === "glass");
+    this.#root.toggleAttribute("data-shade-covered", shadeCovered);
     const glass = [];
     for (const { region, surface } of layout.regions) {
       const node = this.#themeLayout.region(region);
@@ -2362,7 +2732,10 @@ export class LuxPlayerElement extends HTMLElement {
       }
       const appearance = surface === null ? undefined : surfaces[surface];
       this.#decorateRegion(node, appearance?.decoration);
-      let colour = surfaceColor(appearance);
+      const shaded = this.#root.hasAttribute("data-bottom-shade") && !shadeCovered
+        && !this.#sections.modes?.ad.active
+        && (region === "bottom" || region === "edge") && appearance?.kind === "scrim";
+      let colour = shaded ? null : surfaceColor(appearance);
       if (colour !== null && pageTokens) {
         colour = "var(--lux-color-surface-scrim)";
       }
@@ -2834,7 +3207,9 @@ export class LuxPlayerElement extends HTMLElement {
         bounds.right = Math.max(bounds.right, box.right);
         bounds.bottom = Math.max(bounds.bottom, box.bottom);
       };
-      if (paintsSurface(view.getComputedStyle(group))) include(group);
+      const shaded = this.#root.hasAttribute("data-bottom-shade")
+        && ["bottom", "edge"].includes(group.dataset.region);
+      if (shaded || paintsSurface(view.getComputedStyle(group))) include(group);
       for (const node of group.querySelectorAll(selector)) include(node);
       const backdrop = group.querySelector(".region-backdrop");
       if (backdrop && paintsSurface(view.getComputedStyle(backdrop))) include(backdrop);
@@ -2924,6 +3299,9 @@ export class LuxPlayerElement extends HTMLElement {
     this.#parts.replayOverlay.hidden = true;
     this.#resetVolumePopup();
     this.#applyThemeLayout();
+    this.#applyProgressAppearance();
+    this.#clearProgressPointer();
+    this.#setSeekContact(null);
     this.#loadThemeFonts();
     this.#applySurfaces();
     this.#redrawIcons();
@@ -2984,8 +3362,9 @@ export class LuxPlayerElement extends HTMLElement {
     video.controls = false;
     const canvas = element("canvas", { part: "canvas", hidden: "" });
     const poster = element("img", { part: "poster", class: "poster", alt: "", hidden: "" });
+    const shade = element("div", { part: "bottom-shade", class: "bottom-shade", "aria-hidden": "true" });
     const picture = element("div", { class: "picture" }, [video, canvas, poster]);
-    const surface = element("div", { part: "surface", class: "surface" }, [picture]);
+    const surface = element("div", { part: "surface", class: "surface" }, [picture, shade]);
     const captions = element("div", { part: "captions", class: "captions" }, [element("slot", { name: "captions" })]);
     const overlaySlot = element("slot", { name: "overlay" });
     const overlay = element("div", { part: "overlay", class: "overlay" }, [overlaySlot]);
@@ -3008,12 +3387,14 @@ export class LuxPlayerElement extends HTMLElement {
     const buffered = element("div", { class: "buffers" });
     const played = element("div", { part: "seekbar-played", class: "played" });
     const markers = element("div", { class: "markers" });
-    const track = element("div", { part: "seekbar-track", class: "track" }, [buffered, played, markers]);
+    const hover = element("div", { class: "seek-hover", "aria-hidden": "true" });
+    const knob = element("div", { part: "seekbar-knob", class: "seek-knob", "aria-hidden": "true" });
+    const track = element("div", { part: "seekbar-track", class: "track" }, [buffered, hover, played, markers]);
     const seek = element("input", {
       part: "seek", type: "range", min: "0", max: "1", step: "any", value: "0", "data-control": "seek_bar", tabindex: "0", disabled: "",
     });
     const scrubTime = element("span", { class: "scrub-time", dir: "ltr", "aria-hidden": "true", hidden: "" });
-    const seekbar = element("div", { part: "seekbar", class: "seekbar" }, [track, seek, scrubTime]);
+    const seekbar = element("div", { part: "seekbar", class: "seekbar" }, [track, seek, knob, scrubTime]);
 
     const progress = element("div", { class: "progress" });
     const leading = element("div", { class: "leading" });
@@ -3068,9 +3449,12 @@ export class LuxPlayerElement extends HTMLElement {
     });
     this.#setIcon(spinnerIcon, "icon.spinner");
 
+    root.addEventListener("pointerenter", (event) => this.#updateProgressPointer(event));
+    root.addEventListener("pointerleave", () => this.#clearProgressPointer());
     root.addEventListener("pointermove", (event) => {
       if (!root.hasPointerCapture(event.pointerId)) {
         this.#onPointerMove(event);
+        this.#updateProgressPointer(event);
       }
     });
     for (const chrome of [controls, topRegions, centreRegions, minimalChrome]) {
@@ -3121,7 +3505,7 @@ export class LuxPlayerElement extends HTMLElement {
         return;
       }
       if (this.#pointer === null || this.#pointer.id === event.pointerId) {
-        this.#releasedPointerType = this.#volumeMousePressFromTouch ? "touch" : event.pointerType;
+        this.#releasedPointerType = this.#pointer?.finger || this.#volumeMousePressFromTouch ? "touch" : event.pointerType;
         this.#volumeMousePressFromTouch = false;
       }
     }, { capture: true });
@@ -3325,7 +3709,16 @@ export class LuxPlayerElement extends HTMLElement {
     if (dirty.has("layout")) {
       this.#applyThemeLayout();
     }
-    if (dirty.has("layout") || dirty.has("theme_surfaces") || dirty.has("theme_icons")) {
+    const progressChanged = dirty.has("progress") || dirty.has("theme_tokens");
+    const previousShade = this.#root.hasAttribute("data-bottom-shade");
+    if (progressChanged) {
+      this.#applyProgressAppearance();
+    }
+    const adChanged = dirty.has("modes")
+      && this.#root.hasAttribute("data-ad") !== (this.#sections.modes?.ad.active === true);
+    if (dirty.has("layout") || dirty.has("theme_surfaces") || dirty.has("theme_icons")
+        || (this.#root.hasAttribute("data-bottom-shade") && adChanged)
+        || previousShade !== this.#root.hasAttribute("data-bottom-shade")) {
       this.#applySurfaces();
     }
     if (dirty.has("modes")) {
@@ -3335,7 +3728,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (dirty.has("progress")) {
       this.#root.toggleAttribute("data-volume-knobless", this.#sections.progress?.knob === "never");
     }
-    if (dirty.has("controls") || dirty.has("layout") || (dirty.has("modes") && this.#root.hasAttribute("data-width-minimal"))) {
+    if (dirty.has("controls") || dirty.has("layout") || adChanged) {
       this.#renderControls();
     }
     if (dirty.has("layout") && focused !== null && focused !== undefined && focused.isConnected
@@ -3349,7 +3742,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (dirty.has("menu") || dirty.has("controls")) {
       this.#renderMenu();
     }
-    if (dirty.has("layout") || dirty.has("controls") || dirty.has("modes")) {
+    if (dirty.has("layout") || dirty.has("controls") || dirty.has("modes") || dirty.has("theme_tokens")) {
       this.#fitThemeLayout();
     }
     if (dirty.has("menu") || dirty.has("controls") || dirty.has("modes")) {
@@ -3467,7 +3860,43 @@ export class LuxPlayerElement extends HTMLElement {
     this.#root.setAttribute("data-layout", touch && layout === "desktop" ? "mobile" : layout);
   }
 
+  #applyControlSpacing() {
+    const root = this.#root;
+    const { spacing, shadows } = this.#sections.layout ?? {};
+    const spaced = this.#themeLayout.active && spacing !== undefined;
+    root.toggleAttribute("data-control-spacing", spaced);
+    const shadowed = this.#themeLayout.active && shadows === true && this.#contexts().contrast !== "high";
+    root.toggleAttribute("data-control-shadows", shadowed);
+    if (shadowed) {
+      for (const [property, value] of Object.entries(CONTROL_SHADOWS)) {
+        root.style.setProperty(property, value);
+      }
+    }
+    if (!spaced) {
+      return;
+    }
+    const layout = root.dataset.layout;
+    const width = root.clientWidth;
+    const height = this.#visibleHeight();
+    const sizes = controlSpacing(spacing, {
+      width, height, touch: layout === "mobile", tv: layout === "tv",
+      target: Number.parseFloat(getComputedStyle(root).getPropertyValue("--lux-target-minimum")) || 0,
+      edge: this.#themeLayout.region("bottom") !== null && this.#themeLayout.region("edge") !== null,
+    });
+    for (const [name, value] of [["box", sizes.box], ["gap", sizes.gap], ["button-gap", sizes.buttonGap],
+      ["row-gap", sizes.rowGap], ["side", sizes.side], ["bottom", sizes.bottom], ["glass-top", sizes.glassTop],
+      ["button-below", sizes.buttonBelow], ["seek-below", sizes.seekBelow], ["edge-inset", sizes.edgeInset], ["separator-margin", sizes.separatorMargin]]) {
+      root.style.setProperty(`--control-${name}`, `${value}px`);
+    }
+    if (sizes.text === null) {
+      root.style.removeProperty("--control-text");
+    } else {
+      root.style.setProperty("--control-text", `min(var(--lux-typography-font_size-body), ${sizes.text}px)`);
+    }
+  }
+
   #fitThemeLayout() {
+    this.#applyControlSpacing();
     if (this.#themeLayout.active) {
       const focused = this.#root.getRootNode().activeElement;
       this.#themeLayout.fit(this.#root, this.#parts.controls, () => this.#visibleHeight());
@@ -3505,6 +3934,10 @@ export class LuxPlayerElement extends HTMLElement {
       this.#cancelWheel();
     }
     this.#renderControls();
+    if (this.#sections.modes?.ad.active) {
+      this.#renderAdBand(this.#sections.modes.ad);
+      this.#syncAdInset();
+    }
     this.#renderMenu();
     this.#renderStats();
     this.#paintSeek();
@@ -3601,13 +4034,22 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     const entries = [];
-    if (ad.show_pod_position && ad.pod_size > 0) {
-      entries.push(this.#text("ad.pod_position", { index: ad.pod_index, count: ad.pod_size }));
+    if (ad.show_pod_position && ad.pod_size > 0 && !this.#root.hasAttribute("data-width-narrow")) {
+      const position = { index: ad.pod_index, count: ad.pod_size };
+      entries.push(element("span", {
+        class: "ad-pod-position",
+        text: this.#root.hasAttribute("data-width-compact")
+          ? this.#text("ad.pod_position_compact", position) : this.#text("ad.pod_position", position),
+      }));
     }
     if (ad.show_countdown && ad.skip === "waiting") {
-      entries.push(this.#text("ad.countdown", { seconds: ad.countdown_seconds }));
+      const countdown = { seconds: ad.countdown_seconds };
+      entries.push(element("span", {
+        text: this.#root.hasAttribute("data-width-minimal")
+          ? this.#text("ad.countdown_compact", countdown) : this.#text("ad.countdown", countdown),
+      }));
     }
-    band.replaceChildren(...entries.map((text) => element("span", { text })));
+    band.replaceChildren(...entries);
   }
 
   #isVolumeControl(node) {
@@ -3759,6 +4201,7 @@ export class LuxPlayerElement extends HTMLElement {
     const rtl = this.#parts.controls.dir === "rtl";
     const viewport = this.#root.getBoundingClientRect();
     const anchor = mute.getBoundingClientRect();
+    anchor.y += (Number.parseFloat(getComputedStyle(mute).paddingTop) || 0) / 2;
     const minimum = Number.parseFloat(getComputedStyle(this).getPropertyValue("--lux-target-minimum")) || 44;
     const [sideWidth, sideHeight, sideGap] = sideways;
     const sideHit = Math.max(0, (minimum - sideHeight) / 2);
@@ -3905,18 +4348,21 @@ export class LuxPlayerElement extends HTMLElement {
   #updateControl(entry, item) {
     const node = entry.node;
     const label = this.#label(item.label_key);
-    const compactAdAction = this.#root.hasAttribute("data-width-minimal") &&
-      (item.name === "ad_learn_more" ||
-        (this.#root.hasAttribute("data-ad") && (item.name === "volume" || item.name === "pip")));
-    node.hidden = !item.visible || compactAdAction;
+    const ad = this.#root.hasAttribute("data-ad");
+    const pipDuringAd = ad && item.name === "pip";
+    const narrowAdVolume = ad && item.name === "volume" && this.#root.hasAttribute("data-width-narrow");
+    const minimalAdAction = item.name === "ad_learn_more" && this.#root.hasAttribute("data-width-minimal");
+    const available = item.enabled && !pipDuringAd && !narrowAdVolume && !minimalAdAction;
+    node.hidden = !item.visible || pipDuringAd || narrowAdVolume || minimalAdAction;
     node.setAttribute("data-control-id", String(item.control_id));
     const labelled = entry.input ?? node;
     labelled.setAttribute("data-control-id", String(item.control_id));
     labelled.setAttribute("aria-label", label);
     if (entry.kind === "button") {
-      node.disabled = !item.enabled || compactAdAction;
+      node.disabled = !available;
       const known = this.#setIcon(entry.icon, item.icon_token);
-      const showsText = item.kind === "custom" || item.name === "skip_ad" || item.name === "live" || item.name === "ad_learn_more";
+      const showsText = item.kind === "custom" || item.name === "skip_ad" || item.name === "live"
+        || (item.name === "ad_learn_more" && !this.#root.hasAttribute("data-width-compact"));
       entry.label.textContent = known && !showsText ? "" : label;
       if (item.name === "live") {
         node.setAttribute("data-live-edge", String(item.label_key === "control.live"));
@@ -3935,7 +4381,7 @@ export class LuxPlayerElement extends HTMLElement {
       }
       return;
     }
-    entry.input.disabled = !item.enabled || compactAdAction;
+    entry.input.disabled = !available;
     if (entry.kind === "slider") {
       entry.input.min = String(item.value_min ?? 0);
       entry.input.max = String(item.value_max ?? 1);
@@ -4029,7 +4475,27 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
+  #timeSeparator() {
+    const mark = TIME_SEPARATORS[this.#sections.progress?.time_separator] ?? TIME_SEPARATORS.slash;
+    return this.#sections.layout?.spacing === undefined ? ` ${mark} ` : mark;
+  }
+
   #writeTimecode(target, text) {
+    const mark = this.#themeLayout.active ? this.#timeSeparator() : " / ";
+    const split = mark.length === 1 ? text.indexOf(mark) : -1;
+    if (split < 0) {
+      this.#writeClock(target, text);
+      return;
+    }
+    const clocks = [text.slice(0, split), text.slice(split + 1)].map((clock) => {
+      const node = element("span");
+      this.#writeClock(node, clock);
+      return node;
+    });
+    target.replaceChildren(clocks[0], element("span", { class: "separator" }, [mark]), clocks[1]);
+  }
+
+  #writeClock(target, text) {
     renderTimecode(target, text, this.#timeCells, (character, cell) => {
       if (cell === null) {
         return document.createTextNode(character);
@@ -4062,6 +4528,55 @@ export class LuxPlayerElement extends HTMLElement {
     this.#renderTime(text ?? "", secondary ?? "");
   }
 
+  #applyProgressAppearance() {
+    const progress = this.#sections.progress;
+    const seekbar = this.#parts.seekbar;
+    const highContrast = this.#contexts().contrast === "high";
+    const states = !highContrast && progress?.rest_height_px > 0;
+    const shade = highContrast ? undefined : progress?.bottom_shade;
+    const root = this.#root;
+    root.toggleAttribute("data-progress-states", states);
+    root.toggleAttribute("data-bottom-shade", shade?.height > 0);
+    if (!states) {
+      seekbar.removeAttribute("data-hover");
+    }
+    if (states) {
+      const restOpacity = progress.rest_opacity ?? 0;
+      const nearOpacity = progress.near_opacity ?? .2;
+      root.style.setProperty("--seek-rest-height", `${progress.rest_height_px}px`);
+      root.style.setProperty("--seek-awake-height", `${progress.awake_height_px || progress.rest_height_px}px`);
+      root.style.setProperty("--seek-rest-colour", `rgb(255 255 255 / ${restOpacity})`);
+      root.style.setProperty("--seek-near-colour", `rgb(255 255 255 / ${nearOpacity})`);
+      root.style.setProperty("--seek-tv-rest-colour", `rgb(255 255 255 / ${Math.max(.2, nearOpacity)})`);
+      root.style.setProperty("--seek-awake-colour", "rgb(255 255 255 / .3)");
+      root.style.setProperty("--seek-hover-colour", "rgb(255 255 255 / .25)");
+      root.style.setProperty("--seek-buffered-colour", "rgb(255 255 255 / .26)");
+      root.style.setProperty("--seek-focus-colour", "rgb(255 255 255 / .36)");
+      root.style.setProperty("--seek-knob-diameter", "14px");
+      root.style.setProperty("--seek-edge-knob-width", "26px");
+      root.style.setProperty("--seek-knob-shadow", "0 2px 6px rgb(0 0 0 / .5)");
+      root.style.setProperty("--seek-focus-shadow", "0 0 0 5px rgb(255 255 255 / .3), 0 2px 8px rgb(0 0 0 / .5)");
+      root.style.setProperty("--seek-touch-height-increment", "3px");
+      root.toggleAttribute("data-rest-markers", restOpacity > 0);
+      seekbar.dataset.knob = progress.knob;
+      seekbar.dataset.progressRest = progress.rest;
+      seekbar.toggleAttribute("data-hide-buffered", progress.show_buffered === false);
+      seekbar.toggleAttribute("data-always-awake", progress.wake === "always");
+    }
+    if (shade?.height > 0) {
+      root.style.setProperty("--bottom-shade-base", "rgb(0 0 0 / .68)");
+      root.style.setProperty("--bottom-shade-middle", "rgb(0 0 0 / .26)");
+      root.style.setProperty("--bottom-shade-height", `${shade.height * 100}%`);
+      root.style.setProperty("--bottom-shade-rest", shade.rest_strength);
+      root.style.setProperty("--bottom-shade-near", shade.near_strength);
+      if (shade.smallest_height > 0) {
+        root.style.setProperty("--bottom-shade-smallest-height", `${shade.smallest_height * 100}%`);
+      } else {
+        root.style.removeProperty("--bottom-shade-smallest-height");
+      }
+    }
+  }
+
   #renderSeek() {
     const range = this.#seekWindow();
     const parts = this.#parts;
@@ -4069,9 +4584,12 @@ export class LuxPlayerElement extends HTMLElement {
       parts.buffered.replaceChildren();
       parts.markers.replaceChildren();
       parts.played.style.width = "0%";
+      parts.seekbar.style.removeProperty("--seek-position");
+      parts.seekbar.removeAttribute("data-scrub");
       this.#renderTime("");
       return;
     }
+    parts.seekbar.toggleAttribute("data-scrub", range.bar.scrub !== null);
     parts.buffered.replaceChildren(...range.bar.buffered_us.map(([from, to]) => {
       const node = element("div", { part: "seekbar-buffered", class: "buffered" });
       node.style.insetInlineStart = `${percent(from - range.start, range.length)}%`;
@@ -4138,6 +4656,9 @@ export class LuxPlayerElement extends HTMLElement {
     const fraction = range.length > 0 ? (position - range.start) / range.length : 0;
     const parts = this.#parts;
     parts.played.style.width = `${fraction * 100}%`;
+    if (this.#root.hasAttribute("data-progress-states")) {
+      parts.seekbar.style.setProperty("--seek-position", `${fraction * 100}%`);
+    }
     parts.seek.value = String(Math.round(fraction * 10_000) / 10_000);
     const seconds = (position - range.start) / 1e6;
     parts.seekbar.toggleAttribute("data-finger-scrub", fingerFraction != null);
@@ -4160,6 +4681,7 @@ export class LuxPlayerElement extends HTMLElement {
         position: seconds,
         duration: range.length / 1e6,
         combined: !themed || this.#themeLayout.combinedTime,
+        separator: themed ? this.#timeSeparator() : undefined,
         format: formatClock,
       }));
     } else {
@@ -4721,18 +5243,69 @@ export class LuxPlayerElement extends HTMLElement {
     return rect.width > 0 ? clamp(offset / rect.width, 0, 1) : 0;
   }
 
+  #clearProgressPointer() {
+    this.#root.removeAttribute("data-progress-near");
+    this.#parts.seekbar.removeAttribute("data-hover");
+  }
+
+  #updateProgressPointer(event) {
+    const root = this.#root;
+    if ((!root.hasAttribute("data-progress-states") && !root.hasAttribute("data-bottom-shade"))
+        || this.#pointer !== null || (this.#wheel?.finger && this.#wheel.state === "drag")) {
+      return;
+    }
+    if (this.#layout === "tv" || root.hasAttribute("data-ad")
+        || (event.pointerType !== "mouse" && event.pointerType !== "pen")) {
+      this.#clearProgressPointer();
+      return;
+    }
+    const player = root.getBoundingClientRect();
+    const { clientX: x, clientY: y } = event;
+    const nearTop = player.height > player.width ? player.top : player.top + player.height * .66;
+    const near = x >= player.left && x <= player.right && y > nearTop && y <= player.bottom;
+    root.toggleAttribute("data-progress-near", near);
+    if (!root.hasAttribute("data-progress-states")) {
+      return;
+    }
+    const { track, seek, seekbar } = this.#parts;
+    const bar = track.getBoundingClientRect();
+    const progress = this.#sections.progress;
+    const withinWakeArea = progress.wake === "proximity"
+      ? Math.hypot(Math.max(bar.left - x, x - bar.right, 0),
+          Math.max(bar.top - y, y - bar.bottom, 0)) <= progress.proximity_px
+      : x > bar.left - 4 && x < bar.right + 4 && y > bar.top - 14 && y < bar.bottom + 14;
+    const over = this.#chromeVisible() && !seek.disabled && bar.width > 0
+      && withinWakeArea
+      && !event.target.closest?.(".menu, .stats, .volume");
+    seekbar.toggleAttribute("data-hover", over);
+    if (over) {
+      seekbar.style.setProperty("--seek-hover", `${this.#fractionAt(event.clientX) * 100}%`);
+    }
+  }
+
+  #setSeekContact(pointerType) {
+    this.#parts.seekbar.toggleAttribute("data-contact", pointerType !== null);
+    this.#parts.seekbar.toggleAttribute("data-touch-contact", pointerType === "touch");
+  }
+
   #onSeekPointerDown(event) {
     if (this.#pointer !== null || event.button !== 0 || this.#parts.seek.disabled) {
       return;
     }
-    const finger = event.pointerType === "touch";
-    if (finger && !event.isPrimary) {
+    if (event.pointerType === "touch" && !event.isPrimary) {
       return;
     }
+    const finger = event.pointerType === "touch"
+      || (event.pointerType === "mouse" && event.isPrimary && this.#cursorIsElsewhere(event)
+        && this.#cursorIsElsewhere(event, this.#cursorMoves.at(-1)));
     this.#finishWheel();
     const fraction = finger ? this.#fractionAt(event.clientX) : null;
     this.#pointer = { id: event.pointerId, x: event.clientX, finger, fraction };
+    this.#setSeekContact(finger ? "touch" : event.pointerType);
     if (finger) {
+      this.#clearProgressPointer();
+      this.#root.setAttribute("data-touch-input", "");
+      this.#pinPointer(false);
       this.#send("SCRUB_BEGIN", { value: fraction });
       this.#paintSeek();
     }
@@ -4765,6 +5338,12 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     this.#pointer = null;
+    this.#setSeekContact(null);
+    if (pointer.finger) {
+      this.#clearProgressPointer();
+    } else {
+      this.#updateProgressPointer(event);
+    }
     if (this.#parts.seekbar.hasPointerCapture(event.pointerId)) {
       this.#parts.seekbar.releasePointerCapture(event.pointerId);
     }
@@ -4777,7 +5356,7 @@ export class LuxPlayerElement extends HTMLElement {
       }
       this.#send("SCRUB_END");
     }
-    this.#usePointer(event.pointerType);
+    this.#usePointer(pointer.finger ? "touch" : event.pointerType);
     this.#endFingerFeedback();
   }
 
@@ -4795,6 +5374,8 @@ export class LuxPlayerElement extends HTMLElement {
   #cancelSeek() {
     const pointer = this.#pointer;
     this.#pointer = null;
+    this.#setSeekContact(null);
+    this.#clearProgressPointer();
     if (pointer === null) {
       return;
     }
@@ -4917,6 +5498,8 @@ export class LuxPlayerElement extends HTMLElement {
         this.#wheel = wheel;
       }
       if (finger) {
+        this.#clearProgressPointer();
+        this.#setSeekContact("touch");
         this.#root.setAttribute("data-touch-input", "");
         this.#pinPointer(false);
         wheel.fraction = this.#fractionAt(wheel.x, rect);
@@ -5050,6 +5633,7 @@ export class LuxPlayerElement extends HTMLElement {
       this.#send("SCRUB_END");
     }
     if (wheel.finger) {
+      this.#setSeekContact(null);
       this.#endFingerFeedback();
     }
   }
@@ -5060,6 +5644,9 @@ export class LuxPlayerElement extends HTMLElement {
     this.#wheel = null;
     if (wheel?.state === "drag" && wheel.fraction !== null) {
       this.#send("SCRUB_CANCEL");
+      if (wheel.finger) {
+        this.#setSeekContact(null);
+      }
       this.#endFingerFeedback();
     }
   }

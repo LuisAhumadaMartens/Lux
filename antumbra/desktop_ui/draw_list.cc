@@ -1,9 +1,11 @@
 #include "lux/desktop_ui/draw_list.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
@@ -36,10 +38,10 @@ struct Describer {
                         Format(command.border));
   }
   std::string operator()(const IconCommand& command) const {
-    return absl::StrCat("icon ", Format(command.rect),
-                        " id=", static_cast<int>(command.icon), " ",
-                        Format(command.color),
-                        command.shape == nullptr ? "" : " reshaped");
+    return absl::StrCat(
+        "icon ", Format(command.rect), " id=", static_cast<int>(command.icon),
+        " ", Format(command.color), command.shape == nullptr ? "" : " reshaped",
+        command.shadow.has_value() ? " shadowed" : "");
   }
   std::string operator()(const GlyphCommand& command) const {
     return absl::StrCat("glyph ", command.glyph, " at ",
@@ -65,6 +67,11 @@ struct Describer {
         " tint=", Format(command.tint), " fallback=", Format(command.fallback),
         " opacity=", command.opacity);
   }
+  std::string operator()(const ShadeCommand& command) const {
+    return absl::StrCat("shade ", Format(command.rect),
+                        " middle=", command.middle_alpha,
+                        " bottom=", command.bottom_alpha);
+  }
   std::string operator()(const PushClipCommand& command) const {
     return absl::StrCat("clip ", Format(command.rect));
   }
@@ -82,6 +89,10 @@ struct Describer {
   }
 };
 
+}
+
+float ShadowTapAlpha(float alpha, const ShadowTap& tap) {
+  return 1 - std::pow(1 - std::clamp(alpha, 0.0F, 1.0F), tap.weight);
 }
 
 DrawList::DrawList(CaptionFontAttachments attachments)
@@ -117,22 +128,26 @@ void DrawList::FillAndStrokeRoundedRect(const Rect& rect, float radius,
                                             .border = border});
 }
 
-void DrawList::DrawIcon(const Rect& rect, IconId icon, const Rgba& color) {
+void DrawList::DrawIcon(const Rect& rect, IconId icon, const Rgba& color,
+                        const std::optional<IconShadow>& shadow) {
   commands_.emplace_back(IconCommand{.rect = rect,
                                      .icon = icon,
                                      .color = color,
                                      .shape = nullptr,
-                                     .cells = {}});
+                                     .cells = {},
+                                     .shadow = shadow});
 }
 
 void DrawList::DrawShape(const Rect& rect, IconId icon,
                          std::shared_ptr<const umbra::theme::SvgIcon> shape,
-                         const Rgba& color, const ShapeCells& cells) {
+                         const Rgba& color, const ShapeCells& cells,
+                         const std::optional<IconShadow>& shadow) {
   commands_.emplace_back(IconCommand{.rect = rect,
                                      .icon = icon,
                                      .color = color,
                                      .shape = std::move(shape),
-                                     .cells = cells});
+                                     .cells = cells,
+                                     .shadow = shadow});
 }
 
 void DrawList::PushMotion(const Affine& transform, float opacity) {
@@ -153,6 +168,18 @@ void DrawList::DrawGlyph(std::uint32_t glyph, Point origin, float font_size,
                                       .style = style});
 }
 
+void DrawList::DrawGlyphShadow(std::uint32_t glyph, Point origin,
+                               float font_size, const Rgba& color,
+                               std::size_t face_id, float sigma) {
+  for (const ShadowTap& tap : kShadowTaps) {
+    Rgba tint = color;
+    tint.alpha = ShadowTapAlpha(color.alpha, tap);
+    DrawGlyph(glyph,
+              Point{origin.x + (tap.x * sigma), origin.y + (tap.y * sigma)},
+              font_size, tint, face_id);
+  }
+}
+
 void DrawList::DrawImage(const Rect& rect,
                          std::shared_ptr<const umbra::player::BitmapCue> image,
                          float opacity) {
@@ -164,13 +191,18 @@ void DrawList::DrawGlass(const GlassCommand& glass) {
   commands_.emplace_back(glass);
 }
 
+void DrawList::DrawShade(const ShadeCommand& shade) {
+  commands_.emplace_back(shade);
+}
+
 void DrawList::PushClip(const Rect& rect) {
   commands_.emplace_back(PushClipCommand{rect});
 }
 
-void DrawList::MoveToBack(std::size_t first) {
-  std::ranges::rotate(commands_,
-                      commands_.begin() + static_cast<std::ptrdiff_t>(first));
+void DrawList::MoveToBack(std::size_t first, std::size_t background) {
+  std::ranges::rotate(
+      commands_.begin() + static_cast<std::ptrdiff_t>(background),
+      commands_.begin() + static_cast<std::ptrdiff_t>(first), commands_.end());
 }
 
 void DrawList::PopClip() { commands_.emplace_back(PopClipCommand{}); }

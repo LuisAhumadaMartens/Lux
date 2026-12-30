@@ -318,6 +318,46 @@ TEST(ProgressSection, VersionsOnlyWhenItsContentChanges) {
   EXPECT_GT(harness.Snapshot()->progress.version, before);
 }
 
+TEST(ProgressSection, ProjectsRestingTrackAndShadeStylingWhenEnabled) {
+  UiConfig config = ProgressConfig(ProgressWake::kHover);
+  Harness harness(config);
+  harness.Prepare(true);
+  const auto before = harness.Snapshot();
+  const auto legacy_json = ProgressSectionToJson(*before);
+  EXPECT_EQ(legacy_json.find("\"rest_height_px\""), std::string::npos);
+  EXPECT_EQ(legacy_json.find("\"bottom_shade\""), std::string::npos);
+
+  config.progress_style = ProgressStyle{
+      .rest_height_px = 4,
+      .awake_height_px = 8,
+      .rest_opacity = 0,
+      .near_opacity = 0.2,
+      .show_buffered = false,
+  };
+  config.bottom_shade = BottomShade{
+      .height = 0.42,
+      .rest_strength = 0.85,
+      .near_strength = 1,
+      .smallest_height = 0.6,
+  };
+  harness.Machine().SetConfig(config);
+  const auto after = harness.Snapshot();
+  EXPECT_GT(after->progress.version, before->progress.version);
+  EXPECT_EQ(after->progress.style, config.progress_style);
+  EXPECT_EQ(after->progress.bottom_shade, config.bottom_shade);
+  const auto json = ProgressSectionToJson(*after);
+  EXPECT_NE(json.find("\"rest_height_px\":4"), std::string::npos) << json;
+  EXPECT_NE(json.find("\"awake_height_px\":8"), std::string::npos) << json;
+  EXPECT_NE(json.find("\"rest_opacity\":0"), std::string::npos) << json;
+  EXPECT_NE(json.find("\"near_opacity\":0.2"), std::string::npos) << json;
+  EXPECT_NE(json.find("\"show_buffered\":false"), std::string::npos) << json;
+  EXPECT_NE(
+      json.find("\"bottom_shade\":{\"height\":0.42,\"rest_strength\":0.85,"
+                "\"near_strength\":1,\"smallest_height\":0.6}"),
+      std::string::npos)
+      << json;
+}
+
 TEST(ProgressSection, SerialisesEveryParameter) {
   UiConfig config = ProgressConfig(ProgressWake::kProximity);
   config.progress_knob = ProgressKnob::kAwake;

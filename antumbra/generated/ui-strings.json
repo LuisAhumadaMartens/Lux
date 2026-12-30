@@ -18,6 +18,18 @@
         "ru": "{seconds, plural, one {Пропустить через # секунду} few {Пропустить через # секунды} many {Пропустить через # секунд} other {Пропустить через # секунды}}"
       }
     },
+    "ad.countdown_compact": {
+      "arguments": {
+        "seconds": "number"
+      },
+      "description": "Seconds until Skip is available when the ad band has very little space.",
+      "locales": {
+        "ar-XB": "[Skip in {seconds}]",
+        "en": "Skip in {seconds}",
+        "en-XA": "[Skíp íñ {seconds} ~~~]",
+        "ru": "Пропустить через {seconds} с"
+      }
+    },
     "ad.pod_position": {
       "arguments": {
         "count": "number",
@@ -29,6 +41,19 @@
         "en": "Ad {index} of {count}",
         "en-XA": "[Ád {index} óf {count} ~~~]",
         "ru": "Реклама {index} из {count}"
+      }
+    },
+    "ad.pod_position_compact": {
+      "arguments": {
+        "count": "number",
+        "index": "number"
+      },
+      "description": "Short advertisement position and pod size for a narrow ad band.",
+      "locales": {
+        "ar-XB": "[Ad {index}/{count}]",
+        "en": "Ad {index}/{count}",
+        "en-XA": "[Ád {index}/{count} ~~~]",
+        "ru": "Реклама {index}/{count}"
       }
     },
     "announce.ad_started": {

@@ -178,6 +178,8 @@ void FillBuiltIn(const UiState& state, const UiConfig& config,
       break;
     case ControlId::kVolume:
       FillVolume(state, view);
+      view.visible =
+          !in_ad || AllowsViewportControl(config.viewport_controls, view.id);
       break;
     case ControlId::kLive:
       view.visible = media.live && !in_ad;

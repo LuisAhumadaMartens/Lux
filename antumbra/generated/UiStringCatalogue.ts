@@ -1,6 +1,8 @@
 export type UiStringKey =
   | "ad.countdown"
+  | "ad.countdown_compact"
   | "ad.pod_position"
+  | "ad.pod_position_compact"
   | "announce.ad_started"
   | "announce.behind_live_edge"
   | "announce.error"
@@ -45,11 +47,23 @@ export const uiStrings = {
     "en-XA": "[{seconds, plural, one {Skíp íñ # séçóñd} other {Skíp íñ # séçóñds}} ~~~]",
     "ru": "{seconds, plural, one {Пропустить через # секунду} few {Пропустить через # секунды} many {Пропустить через # секунд} other {Пропустить через # секунды}}"
   },
+  "ad.countdown_compact": {
+    "ar-XB": "[Skip in {seconds}]",
+    "en": "Skip in {seconds}",
+    "en-XA": "[Skíp íñ {seconds} ~~~]",
+    "ru": "Пропустить через {seconds} с"
+  },
   "ad.pod_position": {
     "ar-XB": "[Ad {index} of {count}]",
     "en": "Ad {index} of {count}",
     "en-XA": "[Ád {index} óf {count} ~~~]",
     "ru": "Реклама {index} из {count}"
+  },
+  "ad.pod_position_compact": {
+    "ar-XB": "[Ad {index}/{count}]",
+    "en": "Ad {index}/{count}",
+    "en-XA": "[Ád {index}/{count} ~~~]",
+    "ru": "Реклама {index}/{count}"
   },
   "announce.ad_started": {
     "ar-XB": "[Advertisement]",

@@ -107,10 +107,15 @@ void CopyPlane(const VideoPlane& source, const PlaneSpec& spec,
   const auto rows = static_cast<size_t>(spec.height);
   const std::span<const uint8_t> input(source.data,
                                        ((rows - 1) * stride) + row_bytes);
+  if (stride == row_bytes) {
+    std::memcpy(destination.data(), input.data(), input.size());
+    return;
+  }
   for (size_t row = 0; row < rows; ++row) {
     const std::span<const uint8_t> line =
         input.subspan(row * stride, row_bytes);
-    std::ranges::copy(line, destination.subspan(row * row_bytes).begin());
+    std::memcpy(destination.subspan(row * row_bytes).data(), line.data(),
+                line.size());
   }
 }
 
@@ -379,11 +384,17 @@ absl::Status GpuPresenter::Initialize() {
                                        SDL_GPU_PRESENTMODE_VSYNC)) {
       return SdlError("SDL_SetGPUSwapchainParameters");
     }
-  } else if (absl::Status status =
-                 ResizeOffscreen(options_.offscreen_logical_size,
-                                 options_.offscreen_pixel_density);
-             !status.ok()) {
-    return status;
+  } else {
+    if (absl::Status status = ResizeOffscreen(options_.offscreen_logical_size,
+                                              options_.offscreen_pixel_density);
+        !status.ok()) {
+      return status;
+    }
+    const auto conversion =
+        PipelineFor(offscreen_format_, FullscreenPass::kConversion);
+    if (!conversion.ok()) {
+      return conversion.status();
+    }
   }
   RefreshDisplayState();
   return absl::OkStatus();

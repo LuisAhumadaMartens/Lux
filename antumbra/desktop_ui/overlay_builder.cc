@@ -169,7 +169,8 @@ absl::Status UiOverlayBuilder::RedrawIcon(IconId icon,
 }
 
 void UiOverlayBuilder::AppendQuad(const Quad& quad,
-                                  const OverlayVertex& prototype) {
+                                  const OverlayVertex& prototype,
+                                  std::optional<float> bottom_alpha) {
   struct Corner {
     float x;
     float y;
@@ -187,6 +188,9 @@ void UiOverlayBuilder::AppendQuad(const Quad& quad,
   for (const std::size_t index : kOrder) {
     const Corner& corner = corners.at(index);
     OverlayVertex vertex = prototype;
+    if (index >= 2) {
+      vertex.alpha = bottom_alpha.value_or(vertex.alpha);
+    }
     Point at{corner.x, corner.y};
     if (!motions_.empty()) {
       const Motion& motion = motions_.back();
@@ -253,6 +257,35 @@ void UiOverlayBuilder::AppendBox(const RoundedRectCommand& box, float density) {
   AppendQuad(quad, prototype);
 }
 
+void UiOverlayBuilder::AppendShade(const ShadeCommand& shade, float density) {
+  if (shade.rect.Empty()) {
+    return;
+  }
+  constexpr float kMiddleFromTop = 0.45F;
+  const float top = shade.rect.y * density;
+  const float bottom = (shade.rect.y + shade.rect.height) * density;
+  const float middle = std::lerp(top, bottom, kMiddleFromTop);
+  const float left = shade.rect.x * density;
+  const float right = (shade.rect.x + shade.rect.width) * density;
+  const auto strip = [&](float start, float end, float from, float to) {
+    Quad quad;
+    quad.left = left;
+    quad.right = right;
+    quad.top = start;
+    quad.bottom = end;
+    quad.centre_x = (left + right) / 2;
+    quad.centre_y = (start + end) / 2;
+    OverlayVertex prototype;
+    prototype.alpha = from;
+    prototype.half_width = ((right - left) / 2) + kFringe;
+    prototype.half_height = ((end - start) / 2) + kFringe;
+    prototype.kind = kKindBox;
+    AppendQuad(quad, prototype, to);
+  };
+  strip(top, middle, 0, shade.middle_alpha);
+  strip(middle, bottom, shade.middle_alpha, shade.bottom_alpha);
+}
+
 void UiOverlayBuilder::AppendIcon(const IconCommand& icon, float density) {
   const float width = icon.rect.width * density;
   const float height = icon.rect.height * density;
@@ -289,7 +322,27 @@ void UiOverlayBuilder::AppendIcon(const IconCommand& icon, float density) {
   quad.v0 = cell.v0;
   quad.u1 = cell.u1;
   quad.v1 = cell.v1;
+  if (icon.shadow.has_value()) {
+    AppendIconShadow(*icon.shadow, quad, density);
+  }
   AppendQuad(quad, prototype);
+}
+
+void UiOverlayBuilder::AppendIconShadow(const IconShadow& shadow,
+                                        const Quad& icon, float density) {
+  for (const ShadowTap& tap : kShadowTaps) {
+    OverlayVertex prototype;
+    prototype.alpha = ShadowTapAlpha(shadow.alpha, tap);
+    prototype.kind = kKindIcon;
+    const float x = tap.x * shadow.sigma * density;
+    const float y = (shadow.offset + (tap.y * shadow.sigma)) * density;
+    Quad quad = icon;
+    quad.left += x;
+    quad.right += x;
+    quad.top += y;
+    quad.bottom += y;
+    AppendQuad(quad, prototype);
+  }
 }
 
 void UiOverlayBuilder::PushMotion(const PushMotionCommand& command,
@@ -626,6 +679,9 @@ bool UiOverlayBuilder::Build(const OverlayTargetInfo& target,
     if (const auto* box = std::get_if<RoundedRectCommand>(&command)) {
       SelectImage(0, current());
       AppendBox(*box, density);
+    } else if (const auto* shade = std::get_if<ShadeCommand>(&command)) {
+      SelectImage(0, current());
+      AppendShade(*shade, density);
     } else if (const auto* icon = std::get_if<IconCommand>(&command)) {
       SelectImage(0, current());
       AppendIcon(*icon, density);

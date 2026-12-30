@@ -1215,6 +1215,42 @@
       "type": "duration",
       "url": "reference/settings/ui/#ui.controls.seek_step_ms"
     },
+    "ui.controls.shadows": {
+      "default": false,
+      "themeable": "optional",
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.controls.shadows"
+    },
+    "ui.controls.spacing.bottom_px": {
+      "default": 0,
+      "themeable": "optional",
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.controls.spacing.bottom_px"
+    },
+    "ui.controls.spacing.button_gap_px": {
+      "default": 0,
+      "themeable": "optional",
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.controls.spacing.button_gap_px"
+    },
+    "ui.controls.spacing.gap_px": {
+      "default": 0,
+      "themeable": "optional",
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.controls.spacing.gap_px"
+    },
+    "ui.controls.spacing.row_gap_px": {
+      "default": 12,
+      "themeable": "optional",
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.controls.spacing.row_gap_px"
+    },
+    "ui.controls.spacing.side_px": {
+      "default": 0,
+      "themeable": "optional",
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.controls.spacing.side_px"
+    },
     "ui.controls.volume_step": {
       "default": 0.05,
       "type": "double",
@@ -1295,11 +1331,23 @@
       "type": "boolean",
       "url": "reference/settings/ui/#ui.pip.mirror_captions"
     },
+    "ui.progress.awake_height_px": {
+      "default": 0,
+      "themeable": "optional",
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.progress.awake_height_px"
+    },
     "ui.progress.knob": {
       "default": "always",
       "themeable": "required",
       "type": "enum",
       "url": "reference/settings/ui/#ui.progress.knob"
+    },
+    "ui.progress.near_opacity": {
+      "default": 0.2,
+      "themeable": "optional",
+      "type": "double",
+      "url": "reference/settings/ui/#ui.progress.near_opacity"
     },
     "ui.progress.preview": {
       "default": "time",
@@ -1319,11 +1367,29 @@
       "type": "enum",
       "url": "reference/settings/ui/#ui.progress.rest"
     },
+    "ui.progress.rest_height_px": {
+      "default": 0,
+      "themeable": "optional",
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.progress.rest_height_px"
+    },
+    "ui.progress.rest_opacity": {
+      "default": 0.0,
+      "themeable": "optional",
+      "type": "double",
+      "url": "reference/settings/ui/#ui.progress.rest_opacity"
+    },
     "ui.progress.segments": {
       "default": "none",
       "themeable": "required",
       "type": "enum",
       "url": "reference/settings/ui/#ui.progress.segments"
+    },
+    "ui.progress.show_buffered": {
+      "default": true,
+      "themeable": "optional",
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.progress.show_buffered"
     },
     "ui.progress.wake": {
       "default": "always",
@@ -1376,6 +1442,30 @@
       "type": "duration",
       "url": "reference/settings/ui/#ui.spinner.delay_ms"
     },
+    "ui.surface.bottom_shade.height": {
+      "default": 0.0,
+      "themeable": "optional",
+      "type": "double",
+      "url": "reference/settings/ui/#ui.surface.bottom_shade.height"
+    },
+    "ui.surface.bottom_shade.near_strength": {
+      "default": 1.0,
+      "themeable": "optional",
+      "type": "double",
+      "url": "reference/settings/ui/#ui.surface.bottom_shade.near_strength"
+    },
+    "ui.surface.bottom_shade.rest_strength": {
+      "default": 1.0,
+      "themeable": "optional",
+      "type": "double",
+      "url": "reference/settings/ui/#ui.surface.bottom_shade.rest_strength"
+    },
+    "ui.surface.bottom_shade.smallest_height": {
+      "default": 0.0,
+      "themeable": "optional",
+      "type": "double",
+      "url": "reference/settings/ui/#ui.surface.bottom_shade.smallest_height"
+    },
     "ui.surface.glass.enabled": {
       "default": false,
       "themeable": "optional",
@@ -1417,6 +1507,12 @@
       "themeable": "required",
       "type": "enum",
       "url": "reference/settings/ui/#ui.time.mode"
+    },
+    "ui.time.separator": {
+      "default": "slash",
+      "themeable": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.time.separator"
     },
     "ui.time.toggle": {
       "default": [],

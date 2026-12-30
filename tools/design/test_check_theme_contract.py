@@ -65,6 +65,49 @@ class RepositoryTest(unittest.TestCase):
 
 
 class AcceptanceTest(unittest.TestCase):
+    def test_control_spacing_settings(self):
+        self.assertEqual(problems(
+            "slate",
+            ("set", "/settings/ui.controls.spacing.gap_px", 22),
+            ("set", "/settings/ui.controls.spacing.side_px", 36),
+            ("set", "/settings/ui.controls.shadows", True),
+            ("set", "/settings/ui.time.separator", "dot"),
+        ), [])
+        for key, value in {
+            "ui.controls.spacing.gap_px": -1,
+            "ui.controls.spacing.bottom_px": 257,
+            "ui.controls.shadows": "yes",
+            "ui.time.separator": "/",
+        }.items():
+            with self.subTest(key=key):
+                self.assertTrue(problems("slate", ("set", "/settings/" + key, value)))
+
+    def test_progress_and_bottom_shade_settings(self):
+        self.assertEqual(problems(
+            "slate",
+            ("set", "/settings/ui.progress.rest_height_px", 4),
+            ("set", "/settings/ui.progress.awake_height_px", 8),
+            ("set", "/settings/ui.progress.rest_opacity", 0),
+            ("set", "/settings/ui.progress.near_opacity", 0.2),
+            ("set", "/settings/ui.progress.show_buffered", False),
+            ("set", "/settings/ui.surface.bottom_shade.height", 0.42),
+            ("set", "/settings/ui.surface.bottom_shade.smallest_height", 0.60),
+            ("set", "/settings/ui.surface.bottom_shade.rest_strength", 0.85),
+            ("set", "/settings/ui.surface.bottom_shade.near_strength", 1),
+        ), [])
+        for key, value in {
+            "ui.progress.rest_height_px": 4.5,
+            "ui.progress.awake_height_px": 65,
+            "ui.progress.near_opacity": -0.01,
+            "ui.progress.show_buffered": 1,
+            "ui.surface.bottom_shade.height": 1.01,
+            "ui.surface.bottom_shade.smallest_height": -0.01,
+            "ui.surface.bottom_shade.rest_strength": "0.85",
+        }.items():
+            with self.subTest(key=key):
+                path = "/settings/" + key
+                self.assertTrue(problems("slate", ("set", path, value)))
+
     def test_unknown_animation_target_is_rejected_in_both_motion_modes(self):
         targets = {
             "/animations/controls.show/tracks/0/target": "halo",

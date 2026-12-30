@@ -131,6 +131,8 @@ struct LayoutSection {
   std::string name;
   std::vector<LayoutRegionView> regions;
   std::vector<ControlId> ad_band;
+  std::optional<ControlSpacing> spacing = std::nullopt;
+  bool shadows = false;
   friend bool operator==(const LayoutSection&, const LayoutSection&) = default;
 };
 
@@ -147,6 +149,9 @@ struct ProgressSection {
   IdleMode idle = IdleMode::kHidden;
   TimeMode time_mode = TimeMode::kElapsedTotal;
   bool time_toggle = false;
+  TimeSeparator time_separator = TimeSeparator::kSlash;
+  std::optional<ProgressStyle> style = std::nullopt;
+  std::optional<BottomShade> bottom_shade = std::nullopt;
   friend bool operator==(const ProgressSection&,
                          const ProgressSection&) = default;
 };

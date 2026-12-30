@@ -190,6 +190,12 @@ export interface LuxSettingValues {
   "ui.controls.order": readonly string[];
   "ui.controls.rtl_layout": "mirror" | "menus-only";
   "ui.controls.seek_step_ms": number;
+  "ui.controls.shadows": boolean;
+  "ui.controls.spacing.bottom_px": number;
+  "ui.controls.spacing.button_gap_px": number;
+  "ui.controls.spacing.gap_px": number;
+  "ui.controls.spacing.row_gap_px": number;
+  "ui.controls.spacing.side_px": number;
   "ui.controls.volume_step": number;
   "ui.double_tap_seek.devices": readonly string[];
   "ui.fullscreen.lock_orientation": "none" | "landscape" | "content";
@@ -203,11 +209,16 @@ export interface LuxSettingValues {
   "ui.pip.auto_enter": boolean;
   "ui.pip.enabled": boolean;
   "ui.pip.mirror_captions": boolean;
+  "ui.progress.awake_height_px": number;
   "ui.progress.knob": "always" | "awake" | "never";
+  "ui.progress.near_opacity": number;
   "ui.progress.preview": "none" | "time" | "thumbnail";
   "ui.progress.proximity_px": number;
   "ui.progress.rest": "hidden" | "line" | "buffered";
+  "ui.progress.rest_height_px": number;
+  "ui.progress.rest_opacity": number;
   "ui.progress.segments": "none" | "chapters";
+  "ui.progress.show_buffered": boolean;
   "ui.progress.wake": "always" | "hover" | "proximity";
   "ui.seek_on_horizontal_scroll": boolean;
   "ui.size.aspect_ratio": string;
@@ -217,6 +228,10 @@ export interface LuxSettingValues {
   "ui.size.mode": "fixed" | "dynamic";
   "ui.spatial_navigation": "auto" | "on" | "off";
   "ui.spinner.delay_ms": number;
+  "ui.surface.bottom_shade.height": number;
+  "ui.surface.bottom_shade.near_strength": number;
+  "ui.surface.bottom_shade.rest_strength": number;
+  "ui.surface.bottom_shade.smallest_height": number;
   "ui.surface.glass.enabled": boolean;
   "ui.theme.id": string;
   "ui.theme.options": readonly string[];
@@ -225,6 +240,7 @@ export interface LuxSettingValues {
   "ui.theme.trust.max_age_days": number;
   "ui.theme.trust.update_url": string;
   "ui.time.mode": "elapsed_total" | "elapsed_remaining" | "split_total" | "split_remaining" | "remaining";
+  "ui.time.separator": "slash" | "bar" | "dot";
   "ui.time.toggle": readonly string[];
   "ui.video.fill.color": string;
   "ui.video.fill.filter": string;

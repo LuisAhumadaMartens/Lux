@@ -97,13 +97,17 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
   bool Build(const penumbra::desktop::OverlayTargetInfo& target,
              bool allow_failure);
   void AppendBox(const RoundedRectCommand& box, float density);
+  void AppendShade(const ShadeCommand& shade, float density);
   void AppendIcon(const IconCommand& icon, float density);
+  void AppendIconShadow(const IconShadow& shadow, const Quad& icon,
+                        float density);
   void PushMotion(const PushMotionCommand& command, float density);
   [[nodiscard]] Rect Moved(const Rect& rect, float density) const;
   bool AppendGlyph(const GlyphCommand& glyph, float density,
                    bool allow_failure);
   void AppendQuad(const Quad& quad,
-                  const penumbra::desktop::OverlayVertex& prototype);
+                  const penumbra::desktop::OverlayVertex& prototype,
+                  std::optional<float> bottom_alpha = std::nullopt);
   void CloseBatch(const penumbra::desktop::PixelRect& scissor);
   void SelectImage(std::uint64_t key,
                    const penumbra::desktop::PixelRect& scissor);

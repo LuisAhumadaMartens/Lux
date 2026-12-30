@@ -14,17 +14,27 @@ struct Message {
   std::string_view pseudo_mirrored;
 };
 
-inline constexpr std::array<Message, 38> kMessages{{
+inline constexpr std::array<Message, 40> kMessages{{
     {.key = "ad.countdown",
      .english = "{seconds, plural, one {Skip in # second} other {Skip in # seconds}}",
      .russian = "{seconds, plural, one {\u041f\u0440\u043e\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0447\u0435\u0440\u0435\u0437 # \u0441\u0435\u043a\u0443\u043d\u0434\u0443} few {\u041f\u0440\u043e\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0447\u0435\u0440\u0435\u0437 # \u0441\u0435\u043a\u0443\u043d\u0434\u044b} many {\u041f\u0440\u043e\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0447\u0435\u0440\u0435\u0437 # \u0441\u0435\u043a\u0443\u043d\u0434} other {\u041f\u0440\u043e\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0447\u0435\u0440\u0435\u0437 # \u0441\u0435\u043a\u0443\u043d\u0434\u044b}}",
      .pseudo_accented = "[{seconds, plural, one {Sk\u00edp \u00ed\u00f1 # s\u00e9\u00e7\u00f3\u00f1d} other {Sk\u00edp \u00ed\u00f1 # s\u00e9\u00e7\u00f3\u00f1ds}} ~~~]",
      .pseudo_mirrored = "[{seconds, plural, one {Skip in # second} other {Skip in # seconds}}]"},
+    {.key = "ad.countdown_compact",
+     .english = "Skip in {seconds}",
+     .russian = "\u041f\u0440\u043e\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0447\u0435\u0440\u0435\u0437 {seconds} \u0441",
+     .pseudo_accented = "[Sk\u00edp \u00ed\u00f1 {seconds} ~~~]",
+     .pseudo_mirrored = "[Skip in {seconds}]"},
     {.key = "ad.pod_position",
      .english = "Ad {index} of {count}",
      .russian = "\u0420\u0435\u043a\u043b\u0430\u043c\u0430 {index} \u0438\u0437 {count}",
      .pseudo_accented = "[\u00c1d {index} \u00f3f {count} ~~~]",
      .pseudo_mirrored = "[Ad {index} of {count}]"},
+    {.key = "ad.pod_position_compact",
+     .english = "Ad {index}/{count}",
+     .russian = "\u0420\u0435\u043a\u043b\u0430\u043c\u0430 {index}/{count}",
+     .pseudo_accented = "[\u00c1d {index}/{count} ~~~]",
+     .pseudo_mirrored = "[Ad {index}/{count}]"},
     {.key = "announce.ad_started",
      .english = "Advertisement",
      .russian = "\u0420\u0435\u043a\u043b\u0430\u043c\u0430",

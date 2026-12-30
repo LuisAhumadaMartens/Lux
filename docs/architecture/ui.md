@@ -477,19 +477,36 @@ as the [`layout` section](ui-projection.md#layout). The theme's own settings lay
 ### Progress track, time display and idle state
 
 The theme layer sets the parameters of the progress track and the time display, and `umbra::ui` implements the
-behaviour once (ADR-0069, "Themes are a settings layer"). The **progress section** of the ViewModel carries the result
-and is not yet one of the sections the C ABI projects.
+behaviour once (ADR-0069, "Themes are a settings layer"). The [progress section](ui-projection.md#progress) carries
+the result to the renderer.
 
 - `ui.progress.rest`, `ui.progress.knob`, `ui.progress.segments` and `ui.progress.preview` pass through as parameters
   for the renderer. `visible` says whether the track is drawn at all and `awake` says whether it takes its awake look
   instead of the `rest` look.
-- `ui.progress.wake` decides what wakes the track. `always` keeps it awake whenever it is visible. `hover` wakes it
-  while the pointer is over it, and `proximity` while the pointer is within `ui.progress.proximity_px` logical pixels.
+- With the original track styling, `ui.progress.wake` decides what wakes the track. `always` keeps it awake whenever
+  it is visible. `hover` wakes it while the pointer is over it, and `proximity` while the pointer is within
+  `ui.progress.proximity_px` logical pixels.
   The renderer reports the distance from the pointer to the track with `PointerTrackDistance`, and `PointerLeft`
   forgets it. A distance of zero or less means the pointer is over the track. A scrub, or focus on the seek bar, also
   wakes the track.
-- On the mobile and television layouts no pointer hovers, so a track that wakes on `hover` or `proximity` is awake
-  whenever the controls are visible.
+- The original track wakes with the controls on mobile and television layouts where there is no hover pointer.
+- A positive `ui.progress.rest_height_px` selects the three-state track styling. The pointer entering the lower
+  third selects the near opacity and keeps the resting height. The track wakes on hover or within
+  `ui.progress.proximity_px` when wake is set to `proximity`. A drag or keyboard or remote focus also wakes it.
+  `ui.progress.wake = always` selects the awake styling while the controls are visible. An awake track uses the
+  awake height and 0.3 unplayed opacity, with a 0.25 fill up to the pointer during preview. With
+  `ui.progress.rest = line`, the played line stays visible at zero unplayed opacity. `ui.progress.show_buffered`
+  can suppress the buffered range in every state. The height changes over 160 ms, the unplayed opacity over
+  200 ms and the knob over 150 ms. Reduced motion makes these changes immediate. On a television the heights and the
+  knob are one and a half times as large. In high contrast the track and the control surface take their colours from the
+  theme's high contrast tokens, as they do without this styling.
+- `ui.time.separator` is the sign between the two times of a combined clock: `slash`, `bar` or `dot`.
+- A positive `ui.controls.spacing.gap_px` replaces the renderers' own distances in the control bar with those of the
+  theme. They measure from a 24-pixel icon. A renderer keeps every target at `target.minimum` and widens a gap between
+  two buttons where the targets would overlap. It derives the values for small, portrait, touch and television
+  players itself ([ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md)).
+- `ui.controls.shadows` puts a shadow behind the icons, the time, the played line and the knob. An ad break and high
+  contrast draw the bar without it.
 - `ui.controls.idle` decides what is left when the controls hide. `hidden` hides the track with them. `progress` keeps
   the track visible, in its resting look unless something wakes it. The track is never visible in an ad break or in
   picture-in-picture, because the seek bar is not.
