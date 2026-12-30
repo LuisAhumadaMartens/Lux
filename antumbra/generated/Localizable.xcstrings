@@ -2353,6 +2353,216 @@
         }
       }
     },
+    "notice.behind_live": {
+      "comment": "Notice that playback fell behind the live window and continues from the oldest part.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That part is no longer available. Playing the oldest one."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esa parte ya no está disponible. Se reproduce la más antigua."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aquesta part ja no està disponible. Es reprodueix la més antiga."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этот фрагмент больше недоступен. Воспроизводится самый ранний."
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Thát párt ís ñó lóñgér áváíláblé. Pláýíñg thé óldést óñé. ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[That part is no longer available. Playing the oldest one.]"
+          }
+        }
+      }
+    },
+    "notice.dismiss": {
+      "comment": "Accessible label of the button that closes a playback notice.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descartar"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descarta"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрыть"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Dísmíss ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Dismiss]"
+          }
+        }
+      }
+    },
+    "notice.hdr_lost": {
+      "comment": "Notice that the screen stopped offering HDR and playback continues in SDR.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HDR isn’t available on this screen now. Playing in SDR."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HDR ya no está disponible en esta pantalla. Se reproduce en SDR."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HDR ja no està disponible en aquesta pantalla. Es reprodueix en SDR."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HDR сейчас недоступен на этом экране. Воспроизводится в SDR."
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[HDR ísñ’t áváíláblé óñ thís sçrééñ ñów. Pláýíñg íñ SDR. ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[HDR isn’t available on this screen now. Playing in SDR.]"
+          }
+        }
+      }
+    },
+    "notice.incomplete": {
+      "comment": "Notice that the file is cut short or damaged and where it ends.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This video is incomplete. It ends at {time}."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este video está incompleto. Termina en {time}."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aquest vídeo està incomplet. Acaba a {time}."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это видео неполное. Оно заканчивается на {time}."
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Thís vídéó ís íñçómplété. Ít éñds át {time}. ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[This video is incomplete. It ends at {time}.]"
+          }
+        }
+      }
+    },
+    "notice.subtitles": {
+      "comment": "Notice that a subtitle track cannot be read.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtitles can’t be shown."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pueden mostrar los subtítulos."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No es poden mostrar els subtítols."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удаётся показать субтитры."
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Súbtítlés çáñ’t bé shówñ. ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Subtitles can’t be shown.]"
+          }
+        }
+      }
+    },
     "statistics.audio": {
       "comment": "Label of the audio row in statistics.",
       "extractionState": "manual",

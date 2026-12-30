@@ -639,6 +639,63 @@
       }
     },
     {
+      "key": "notice.behind_live",
+      "description": "Notice that playback fell behind the live window and continues from the oldest part.",
+      "arguments": {},
+      "locales": {
+        "en": "That part is no longer available. Playing the oldest one.",
+        "es": "Esa parte ya no está disponible. Se reproduce la más antigua.",
+        "ca": "Aquesta part ja no està disponible. Es reprodueix la més antiga.",
+        "ru": "Этот фрагмент больше недоступен. Воспроизводится самый ранний."
+      }
+    },
+    {
+      "key": "notice.dismiss",
+      "description": "Accessible label of the button that closes a playback notice.",
+      "arguments": {},
+      "locales": {
+        "en": "Dismiss",
+        "es": "Descartar",
+        "ca": "Descarta",
+        "ru": "Закрыть"
+      }
+    },
+    {
+      "key": "notice.hdr_lost",
+      "description": "Notice that the screen stopped offering HDR and playback continues in SDR.",
+      "arguments": {},
+      "locales": {
+        "en": "HDR isn’t available on this screen now. Playing in SDR.",
+        "es": "HDR ya no está disponible en esta pantalla. Se reproduce en SDR.",
+        "ca": "HDR ja no està disponible en aquesta pantalla. Es reprodueix en SDR.",
+        "ru": "HDR сейчас недоступен на этом экране. Воспроизводится в SDR."
+      }
+    },
+    {
+      "key": "notice.incomplete",
+      "description": "Notice that the file is cut short or damaged and where it ends.",
+      "arguments": {
+        "time": "string"
+      },
+      "locales": {
+        "en": "This video is incomplete. It ends at {time}.",
+        "es": "Este video está incompleto. Termina en {time}.",
+        "ca": "Aquest vídeo està incomplet. Acaba a {time}.",
+        "ru": "Это видео неполное. Оно заканчивается на {time}."
+      }
+    },
+    {
+      "key": "notice.subtitles",
+      "description": "Notice that a subtitle track cannot be read.",
+      "arguments": {},
+      "locales": {
+        "en": "Subtitles can’t be shown.",
+        "es": "No se pueden mostrar los subtítulos.",
+        "ca": "No es poden mostrar els subtítols.",
+        "ru": "Не удаётся показать субтитры."
+      }
+    },
+    {
       "key": "statistics.audio",
       "description": "Label of the audio row in statistics.",
       "arguments": {},

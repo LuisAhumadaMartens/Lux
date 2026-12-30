@@ -123,6 +123,10 @@ internal object LuxUiDecoder {
                 section["picture_aspect_ratio"]?.members()?.let {
                     LuxUiAspectRatio(width = it.long("width"), height = it.long("height"))
                 },
+            notice =
+                section["notice"]?.members()?.let {
+                    LuxUiNotice(code = it.int("code"), sequence = it.long("sequence"))
+                },
         )
     }
 

@@ -273,6 +273,7 @@
         "retryable": true
       },
       "warning": null,
+      "notice": null,
       "chrome_visible": true,
       "ad": {
         "active": false,

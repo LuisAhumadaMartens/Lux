@@ -56,6 +56,11 @@
   <string name="menu_speed" formatted="false">Velocitat</string>
   <string name="menu_speed_normal" formatted="false">Normal</string>
   <string name="menu_subtitles" formatted="false">Subtítols</string>
+  <string name="notice_behind_live" formatted="false">Aquesta part ja no està disponible. Es reprodueix la més antiga.</string>
+  <string name="notice_dismiss" formatted="false">Descarta</string>
+  <string name="notice_hdr_lost" formatted="false">HDR ja no està disponible en aquesta pantalla. Es reprodueix en SDR.</string>
+  <string name="notice_incomplete" formatted="false">Aquest vídeo està incomplet. Acaba a {time}.</string>
+  <string name="notice_subtitles" formatted="false">No es poden mostrar els subtítols.</string>
   <string name="statistics_audio" formatted="false">Àudio</string>
   <string name="statistics_bitrate" formatted="false">Taxa de bits</string>
   <string name="statistics_buffer" formatted="false">Memòria</string>

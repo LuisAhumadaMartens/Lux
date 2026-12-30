@@ -546,6 +546,7 @@ values = [
   { name = "PointerTrackDistance", c_name = "POINTER_TRACK_DISTANCE", value = 44 },
   { name = "CycleTimeMode", c_name = "CYCLE_TIME_MODE", value = 45 },
   { name = "UseInput", c_name = "USE_INPUT", value = 46 },
+  { name = "DismissNotice", c_name = "DISMISS_NOTICE", value = 47 },
 ]
 
 [event_struct]

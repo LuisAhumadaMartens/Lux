@@ -19,6 +19,7 @@
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/icons.h"
+#include "lux/desktop_ui/notice_style.h"
 #include "lux/desktop_ui/player_widths.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
@@ -411,6 +412,139 @@ float ThemedSpinnerSide(const LayoutInput& input) {
                                     : kSmallSpinner);
 }
 
+std::string NoticeMessage(const LayoutInput& input,
+                          umbra::base::ErrorCode code) {
+  const StringCatalogue& catalogue = *input.catalogue;
+  switch (code) {
+    case umbra::base::ErrorCode::kLiveBehindWindow:
+      return catalogue.Resolve("notice.behind_live", {});
+    case umbra::base::ErrorCode::kCapabilityChanged:
+      return catalogue.Resolve("notice.hdr_lost", {});
+    case umbra::base::ErrorCode::kTextInvalid:
+      return catalogue.Resolve("notice.subtitles", {});
+    case umbra::base::ErrorCode::kMediaCorrupt: {
+      const std::int64_t duration = input.view_model->seek_bar.duration_us;
+      return catalogue.Resolve(
+          "notice.incomplete",
+          {umbra::ui::TextArg{
+              .name = "time",
+              .value =
+                  FormatClock(duration, duration >= kMicrosecondsPerHour)}});
+    }
+    default:
+      return {};
+  }
+}
+
+struct NoticeBox {
+  float font = 0;
+  float padding_x = 0;
+  float padding_y = 0;
+  float radius = 0;
+  float inset = 0;
+};
+
+NoticeBox NoticeBoxFor(float width, bool portrait) {
+  NoticeBox box{.font = kNoticeFontSize,
+                .padding_x = kNoticePaddingInline,
+                .padding_y = kNoticePaddingBlock,
+                .radius = kNoticeRadius,
+                .inset = kNoticeInset};
+  if (width < kNoticeCompactWidth) {
+    box = {.font = kNoticeCompactFontSize,
+           .padding_x = kNoticeCompactPaddingInline,
+           .padding_y = kNoticeCompactPaddingBlock,
+           .radius = kNoticeCompactRadius,
+           .inset = kNoticeCompactInset};
+  }
+  if (width < kNoticeShortWidth) {
+    box.font = kNoticeShortFontSize;
+  }
+  if (width < kNoticeTinyWidth) {
+    box.font = kNoticeTinyFontSize;
+    box.padding_x = kNoticeTinyPaddingInline;
+    box.padding_y = kNoticeTinyPaddingBlock;
+  }
+  if (portrait) {
+    box.inset = kNoticePortraitInset;
+  }
+  return box;
+}
+
+std::optional<NoticeLayout> PlaceNotice(const LayoutInput& input) {
+  const umbra::ui::ModesSection& modes = input.view_model->modes;
+  if (!modes.notice.has_value()) {
+    return std::nullopt;
+  }
+  const TextShaper& shaper = *input.shaper;
+  const StringCatalogue& catalogue = *input.catalogue;
+  NoticeLayout notice;
+  notice.message = NoticeMessage(input, modes.notice->code);
+  if (notice.message.empty()) {
+    return std::nullopt;
+  }
+  const float width = input.viewport.width;
+  const bool compact = width < kNoticeCompactWidth;
+  const bool narrow = width < kNoticeShortWidth;
+  const bool tiny = width < kNoticeTinyWidth;
+  const bool portrait = modes.layout == umbra::ui::Layout::kMobile &&
+                        input.viewport.height > width;
+  const NoticeBox box = NoticeBoxFor(width, portrait);
+  const float font = box.font;
+  const float padding_x = box.padding_x;
+  const float padding_y = box.padding_y;
+  const float inset = box.inset;
+  notice.radius = box.radius;
+  const float icon = tiny ? 0.0F : kNoticeIconSize;
+  const bool closable = !narrow && modes.layout != umbra::ui::Layout::kTv;
+  const float close = closable ? kNoticeCloseSize : 0.0F;
+  const bool stretched = compact || portrait;
+  const float available = std::max(0.0F, width - (2 * inset));
+  const float limit =
+      stretched ? available : std::min(kNoticeMaxWidth, available);
+  const float leading = tiny ? 0.0F : icon + kNoticeGap;
+  const float around =
+      (2 * padding_x) + leading + (closable ? close + kNoticeGap : 0.0F);
+  notice.lines = MakeWrappedBlocks(shaper, catalogue, notice.message, font,
+                                   std::max(0.0F, limit - around));
+  float advance = 0;
+  for (const TextBlock& line : notice.lines) {
+    advance = std::max(advance, line.shaped.advance * line.font_size);
+  }
+  const float line_height = font * kNoticeLeading;
+  const float text_height =
+      line_height * static_cast<float>(notice.lines.size());
+  const float inner = std::max({text_height, icon, close});
+  const float card_width =
+      stretched ? limit : std::min(limit, around + advance);
+  const bool rtl = modes.rtl;
+  notice.card = Rect{rtl ? width - inset - card_width : inset, inset,
+                     card_width, inner + (2 * padding_y)};
+  const float middle = notice.card.y + (notice.card.height / 2);
+  if (!tiny) {
+    notice.icon = Rect{notice.card.FromStart(padding_x, icon, rtl),
+                       middle - (icon / 2), icon, icon};
+  }
+  const FontMetrics metrics = shaper.Metrics();
+  float top = middle - (text_height / 2);
+  for (TextBlock& line : notice.lines) {
+    line.origin =
+        Point{notice.card.FromStart(padding_x + leading,
+                                    line.shaped.advance * line.font_size, rtl),
+              BaselineIn(metrics, line.font_size, top, line_height)};
+    top += line_height;
+  }
+  if (closable) {
+    notice.close =
+        Rect{notice.card.FromStart(card_width - padding_x - close, close, rtl),
+             middle - (close / 2), close, close};
+    notice.close_hit = input.volume_touch
+                           ? notice.close.Inflated(kNoticeCloseHitInset)
+                           : notice.close;
+  }
+  return notice;
+}
+
 void PlaceContentElements(Layout& layout, const LayoutInput& input,
                           const Style& style) {
   const umbra::ui::ModesSection& modes = input.view_model->modes;
@@ -418,6 +552,7 @@ void PlaceContentElements(Layout& layout, const LayoutInput& input,
     return;
   }
   layout.error = PlaceError(input);
+  layout.notice = PlaceNotice(input);
   if (modes.spinner) {
     SpinnerLayout spinner;
     spinner.centre = Point{input.viewport.width / 2, input.viewport.height / 2};

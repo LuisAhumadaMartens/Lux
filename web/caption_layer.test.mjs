@@ -391,11 +391,23 @@ test("touching stacked captions keep distinct targets above a full width bar", (
   ]);
 });
 
-test("a caption with no free place covers as little of the controls as it can", () => {
-  const { layer } = makeLayer();
-  layer.setOccupiedRects([{ x: 0, y: 12, width: 1000, height: 488 }]);
-  layer.paint(documentOf([cue("a", "AA")]));
-  assert.deepEqual(displayedRect(cueNodes(layer)[0]), { x: 490, y: 0, width: 20, height: 20 });
+test("the placement cases shared with C++, Swift and Kotlin put a caption where they say", () => {
+  const { cases } = JSON.parse(readFileSync(new URL("../test/umbra/text/caption_placement_cases.json", import.meta.url)));
+  assert.ok(cases.length > 0);
+  for (const { name, home, safe, occupied, expected } of cases) {
+    const [left, top, width, height] = safe;
+    const { layer } = makeLayer({
+      size: { width, height },
+      layer: { measure: () => ({ width: home[2], height: home[3] }) },
+    });
+    layer.setOccupiedRects(occupied.map(([x, y, w, h]) => ({ x: x - left, y: y - top, width: w, height: h })));
+    layer.paint(documentOf([cue("a", "A", { placement: "fixed", box: {
+      horizontal: axis({ offset: ((home[0] - left) / width) * 100 }),
+      vertical: axis({ offset: ((home[1] - top) / height) * 100 }),
+    } })]));
+    const { x, y } = displayedRect(cueNodes(layer)[0]);
+    assert.deepEqual([x + left, y + top], expected, name);
+  }
 });
 
 test("a displaced cue leaves the clear home of another authored cue available", () => {

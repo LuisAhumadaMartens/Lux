@@ -56,6 +56,11 @@
   <string name="menu_speed" formatted="false">[Speed]</string>
   <string name="menu_speed_normal" formatted="false">[Normal]</string>
   <string name="menu_subtitles" formatted="false">[Subtitles]</string>
+  <string name="notice_behind_live" formatted="false">[That part is no longer available. Playing the oldest one.]</string>
+  <string name="notice_dismiss" formatted="false">[Dismiss]</string>
+  <string name="notice_hdr_lost" formatted="false">[HDR isn’t available on this screen now. Playing in SDR.]</string>
+  <string name="notice_incomplete" formatted="false">[This video is incomplete. It ends at {time}.]</string>
+  <string name="notice_subtitles" formatted="false">[Subtitles can’t be shown.]</string>
   <string name="statistics_audio" formatted="false">[Audio]</string>
   <string name="statistics_bitrate" formatted="false">[Bit rate]</string>
   <string name="statistics_buffer" formatted="false">[Buffer]</string>
