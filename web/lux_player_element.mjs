@@ -2031,7 +2031,7 @@ export class LuxPlayerElement extends HTMLElement {
     const rtl = uiDirection(this.#locale()) === "rtl";
     let ui;
     try {
-      ui = this.#uiFactory(this.#player, { layout, rtl, drawsThemeLayout: true });
+      ui = this.#uiFactory(this.#player, { layout, rtl, drawsThemeLayout: true, adControlsInBottomRow: true });
     } catch (error) {
       this.#reportUiError(error);
       return;

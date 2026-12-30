@@ -534,6 +534,7 @@ export interface LuxUiCreateOptions {
   readonly layout?: LuxUiLayoutKind;
   readonly rtl?: boolean;
   readonly drawsThemeLayout?: boolean;
+  readonly adControlsInBottomRow?: boolean;
   readonly clock?: () => number;
   readonly requestFrame?: ((callback: () => void) => unknown) | null;
   readonly cancelFrame?: ((token: unknown) => void) | null;

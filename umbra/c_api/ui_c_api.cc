@@ -140,6 +140,7 @@ struct UiContext {
   umbra::theme::Contexts applied;
   std::shared_ptr<const umbra::theme::ThemeLayout> theme_layout;
   bool draws_theme_layout = false;
+  bool ad_controls_in_bottom_row = false;
   umbra::player::Subscription config_watch;
   std::shared_ptr<PlayerThemes> themes;
   ThemeRequest theme_request;
@@ -730,6 +731,9 @@ std::uint16_t SlotBits(const umbra::base::JsonValue* names) {
 umbra::ui::UiConfig ThemedConfig(const UiContext& context,
                                  umbra::ui::UiConfig config) {
   config.theme_layout = context.theme_layout;
+  config.ad_controls = context.ad_controls_in_bottom_row
+                           ? umbra::ui::AdControlsPlacement::kBottomRow
+                           : umbra::ui::AdControlsPlacement::kOwnRow;
   if (context.theme.feed == nullptr) {
     return config;
   }
@@ -1010,7 +1014,13 @@ lux_status lux_ui_create(lux_handle player, const lux_ui_config* config,
                                  sizeof(config->draws_theme_layout)) {
     draws_theme_layout = config->draws_theme_layout;
   }
-  if (draws_theme_layout > 1) {
+  uint32_t ad_controls_in_bottom_row = 0;
+  if (config->struct_size >=
+      offsetof(lux_ui_config, ad_controls_in_bottom_row) +
+          sizeof(config->ad_controls_in_bottom_row)) {
+    ad_controls_in_bottom_row = config->ad_controls_in_bottom_row;
+  }
+  if (draws_theme_layout > 1 || ad_controls_in_bottom_row > 1) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
   const std::optional<umbra::ui::Layout> layout = ToLayout(config->layout);
@@ -1044,6 +1054,7 @@ lux_status lux_ui_create(lux_handle player, const lux_ui_config* config,
   context->layout = *layout;
   context->right_to_left = config->right_to_left != 0;
   context->draws_theme_layout = draws_theme_layout != 0;
+  context->ad_controls_in_bottom_row = ad_controls_in_bottom_row != 0;
   context->source = bridge.player;
   context->notify = bridge.notify;
   context->adapter =

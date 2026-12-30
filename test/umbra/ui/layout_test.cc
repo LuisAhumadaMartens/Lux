@@ -253,6 +253,164 @@ void ExpectDpadConnectsEveryControl(Harness& harness,
   }
 }
 
+using DrawnRows = std::vector<std::vector<std::string>>;
+
+std::optional<ControlId> Moved(Harness& harness, ControlId from,
+                               Direction direction) {
+  const std::optional<ControlId> to = Press(harness, from, direction);
+  return to == from ? std::nullopt : to;
+}
+
+DrawnRows WalkByDirections(Harness& harness, ControlId start) {
+  while (const auto above = Moved(harness, start, Direction::kUp)) {
+    start = *above;
+  }
+  DrawnRows rows;
+  std::set<ControlId> seen;
+  std::optional<ControlId> at = start;
+  while (at && !seen.contains(*at)) {
+    ControlId first = *at;
+    while (const auto left = Moved(harness, first, Direction::kLeft)) {
+      first = *left;
+    }
+    std::vector<ControlId> row;
+    std::optional<ControlId> below;
+    for (std::optional<ControlId> next = first; next;
+         next = Moved(harness, *next, Direction::kRight)) {
+      row.push_back(*next);
+      seen.insert(*next);
+      if (!below) {
+        below = Moved(harness, *next, Direction::kDown);
+      }
+    }
+    rows.push_back(Names(*harness.Snapshot(), row));
+    at = below;
+  }
+  return rows;
+}
+
+std::vector<std::string> Flattened(const DrawnRows& rows) {
+  std::vector<std::string> names;
+  for (const std::vector<std::string>& row : rows) {
+    names.insert(names.end(), row.begin(), row.end());
+  }
+  return names;
+}
+
+std::vector<std::string> TabOrder(Harness& harness) {
+  std::vector<std::string> names;
+  for (const ControlView& control : harness.Snapshot()->controls.controls) {
+    if (control.focusable) {
+      names.push_back(control.name);
+    }
+  }
+  return names;
+}
+
+struct AdCase {
+  std::string theme;
+  std::string layout_class;
+  Layout layout_enum;
+  DrawnRows own_row;
+  DrawnRows bottom_row;
+};
+
+const std::vector<AdCase>& AdCases() {
+  static const DrawnRows kOneBar{
+      {"ad_learn_more", "skip_ad"},
+      {"play_pause", "mute", "volume", "fullscreen"}};
+  static const DrawnRows kShared{{"ad_learn_more", "play_pause", "mute",
+                                  "volume", "fullscreen", "skip_ad"}};
+  static const DrawnRows kCentred{{"volume", "play_pause"},
+                                  {"ad_learn_more", "skip_ad"},
+                                  {"mute", "fullscreen"}};
+  static const DrawnRows kCentredShared{
+      {"volume", "play_pause"},
+      {"ad_learn_more", "mute", "fullscreen", "skip_ad"}};
+  static const std::vector<AdCase> kCases{
+      {"classic", "desktop", Layout::kDesktop, kOneBar, kShared},
+      {"classic", "mobile", Layout::kMobile, kOneBar, kShared},
+      {"classic", "tv", Layout::kTv, kOneBar, kShared},
+      {"inline", "desktop", Layout::kDesktop, kOneBar, kShared},
+      {"inline", "mobile", Layout::kMobile, kOneBar, kShared},
+      {"inline", "tv", Layout::kTv, kOneBar, kShared},
+      {"edge", "desktop", Layout::kDesktop, kOneBar, kShared},
+      {"edge", "mobile", Layout::kMobile, kCentred, kCentredShared},
+      {"edge", "tv", Layout::kTv, kOneBar, kShared}};
+  return kCases;
+}
+
+std::shared_ptr<const theme::ThemeLayout> OfficialLayout(
+    const std::string& theme_name, const std::string& layout_class) {
+  theme::LayoutSelector selector(LayoutsOf(ReadFile(
+      absl::StrCat(LUX_OFFICIAL_THEMES, "/", theme_name, "/theme.json"))));
+  std::vector<theme::Diagnostic> diagnostics;
+  EXPECT_TRUE(selector.Select(layout_class, "", diagnostics));
+  return selector.Current();
+}
+
+void BeginSkippableClickThroughAd(Harness& harness) {
+  harness.Send(AdBreakStarted{
+      .owner = AdInputOwner::kUi, .skippable = true, .click_through = true});
+  harness.Send(AdSkipAvailable{});
+}
+
+TEST(ThemeLayoutView, AnAdBreakIsWalkedInTheOrderTheRendererDrawsIt) {
+  for (const AdCase& item : AdCases()) {
+    for (const bool shares : {false, true}) {
+      SCOPED_TRACE(absl::StrCat(item.theme, " ", item.layout_class,
+                                shares ? " bottom row" : " own row"));
+      UiConfig config;
+      config.layout = item.layout_enum;
+      config.theme_layout = OfficialLayout(item.theme, item.layout_class);
+      config.ad_controls = shares ? AdControlsPlacement::kBottomRow
+                                  : AdControlsPlacement::kOwnRow;
+      Harness harness(config);
+      Populate(harness);
+      BeginSkippableClickThroughAd(harness);
+      const DrawnRows& expected = shares ? item.bottom_row : item.own_row;
+      EXPECT_EQ(TabOrder(harness), Flattened(expected));
+      EXPECT_EQ(WalkByDirections(harness, ControlId::kSkipAd), expected);
+    }
+  }
+}
+
+LayoutRowView RowOf(ControlId id) {
+  LayoutItemView item;
+  item.controls = {id};
+  LayoutRowView row;
+  row.items.push_back(std::move(item));
+  return row;
+}
+
+LayoutRegionView RegionOf(std::string name, ControlId id) {
+  LayoutRegionView region;
+  region.name = std::move(name);
+  region.rows.push_back(RowOf(id));
+  return region;
+}
+
+TEST(ThemeLayoutView, AdControlsFollowTheDockedRegionThatHasRows) {
+  using Rows = std::vector<std::vector<ControlId>>;
+  LayoutSection layout;
+  layout.ad_band = {ControlId::kSkipAd, ControlId::kAdLearnMore};
+  layout.regions = {RegionOf("top", ControlId::kMute),
+                    RegionOf("edge", ControlId::kPlayPause)};
+  EXPECT_EQ(LayoutRows(layout, AdControlsPlacement::kOwnRow),
+            (Rows{{ControlId::kMute},
+                  {ControlId::kSkipAd, ControlId::kAdLearnMore},
+                  {ControlId::kPlayPause}}));
+  EXPECT_EQ(LayoutRows(layout, AdControlsPlacement::kBottomRow),
+            (Rows{{ControlId::kMute},
+                  {ControlId::kAdLearnMore, ControlId::kPlayPause,
+                   ControlId::kSkipAd}}));
+  layout.regions = {RegionOf("top", ControlId::kMute)};
+  const Rows last{{ControlId::kMute},
+                  {ControlId::kSkipAd, ControlId::kAdLearnMore}};
+  EXPECT_EQ(LayoutRows(layout, AdControlsPlacement::kOwnRow), last);
+  EXPECT_EQ(LayoutRows(layout, AdControlsPlacement::kBottomRow), last);
+}
+
 class LayoutCaseTest : public testing::TestWithParam<std::size_t> {};
 
 TEST_P(LayoutCaseTest, DpadTraversalVisitsEveryFocusableItemOnceInLayoutOrder) {
@@ -383,10 +541,10 @@ TEST(ThemeLayoutView,
   for (const ControlView& control : snapshot->controls.controls) {
     names.push_back(control.name);
   }
-  EXPECT_EQ(names,
-            (std::vector<std::string>{"play_pause", "mute", "volume", "live",
-                                      "settings", "pip", "fullscreen", "cast",
-                                      "seek_bar", "ad_learn_more", "skip_ad"}));
+  EXPECT_EQ(names, (std::vector<std::string>{"ad_learn_more", "play_pause",
+                                             "mute", "volume", "live",
+                                             "settings", "pip", "fullscreen",
+                                             "cast", "skip_ad", "seek_bar"}));
 }
 
 TEST(ThemeLayoutView, HiddenControlsAreLeftOutOfTheLayout) {

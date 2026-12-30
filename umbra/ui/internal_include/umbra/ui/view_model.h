@@ -256,9 +256,11 @@ struct ViewModel {
 [[nodiscard]] LayoutSection PlaceLayout(
     const theme::ThemeLayout& layout, const std::vector<ControlView>& controls,
     const std::vector<std::string>& control_order);
+[[nodiscard]] std::vector<std::vector<ControlId>> LayoutRows(
+    const LayoutSection& layout, AdControlsPlacement ad_controls);
 [[nodiscard]] std::vector<FocusEdges> BuildLayoutFocusEdges(
     const LayoutSection& layout, const std::vector<ControlView>& controls,
-    bool control_bar_rtl);
+    AdControlsPlacement ad_controls, bool control_bar_rtl);
 [[nodiscard]] std::optional<ControlId> NearestFocusable(
     const std::vector<ControlView>& controls, ControlId from);
 [[nodiscard]] const ControlView* FindControl(

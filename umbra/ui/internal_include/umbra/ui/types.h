@@ -147,6 +147,8 @@ struct TimeRange {
   friend bool operator==(const TimeRange&, const TimeRange&) = default;
 };
 
+enum class AdControlsPlacement : std::uint8_t { kBottomRow, kOwnRow };
+
 enum class AdMarkerStyle : std::uint8_t { kHighlight, kPrimary };
 
 struct AdTimelineMarker {
@@ -190,6 +192,7 @@ struct UiConfig {
   std::vector<std::string> hidden_controls;
   std::vector<std::string> control_order;
   std::shared_ptr<const theme::ThemeLayout> theme_layout;
+  AdControlsPlacement ad_controls = AdControlsPlacement::kBottomRow;
   ProgressRest progress_rest = ProgressRest::kBuffered;
   ProgressWake progress_wake = ProgressWake::kAlways;
   std::int64_t progress_proximity_px = 24;

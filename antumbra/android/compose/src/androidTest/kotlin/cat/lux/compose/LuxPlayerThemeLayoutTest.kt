@@ -21,10 +21,13 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import cat.lux.LuxUiAdEvent
+import cat.lux.LuxUiAdFlag
 import cat.lux.LuxUiIntent
 import cat.lux.LuxUiLayout
 import cat.lux.core.LuxPlayer
 import cat.lux.core.LuxUi
+import cat.lux.core.LuxUiProviderAdEvent
 import cat.lux.settings.LuxSettings
 import cat.lux.testing.LuxMediaServer
 import kotlin.math.roundToInt
@@ -116,6 +119,32 @@ class LuxPlayerThemeLayoutTest {
         assertEquals(2, lines.size)
         walk(lines)
         assertDrawnInGraphOrder(lines)
+    }
+
+    @Test
+    fun theDirectionalPadWalksASkippableAdBreakOfEveryThemeInDrawnOrder() {
+        show(CLASSIC, "two_row_tv")
+        val shown = present()
+        beginSkippableAd(shown)
+        val lines =
+            listOf(
+                listOf("ad_learn_more", "skip_ad"),
+                listOf("play_pause", "mute", "volume", "fullscreen"),
+            )
+
+        for ((theme, layout) in listOf(CLASSIC to "two_row_tv", INLINE to "inline", EDGE to "edge")) {
+            compose.runOnUiThread {
+                player.setSetting(LuxSettings.UI_THEME_ID, theme)
+                shown.send(LuxUiIntent.ShowControls)
+            }
+            compose.waitUntil(TIMEOUT_MILLIS) {
+                shown.themeLayout.value.name == layout && lines.flatten().all { exists(it) }
+            }
+            compose.waitForIdle()
+            assertEquals(layout, lines.flatten().sorted(), compose.runOnUiThread { focusable(shown) }.sorted())
+            walk(lines)
+            assertDrawnInGraphOrder(lines)
+        }
     }
 
     @Test
@@ -227,6 +256,23 @@ class LuxPlayerThemeLayoutTest {
         val lines = graphLines()
         assertEquals(compose.runOnUiThread { focusable(shown) }.sorted(), lines.flatten().sorted())
         return lines
+    }
+
+    private fun beginSkippableAd(shown: LuxUi) {
+        val skippable = setOf(LuxUiAdFlag.Skippable)
+        compose.runOnUiThread {
+            shown.reportAdEvent(LuxUiProviderAdEvent(LuxUiAdEvent.BreakStart))
+            shown.reportAdEvent(
+                LuxUiProviderAdEvent(
+                    type = LuxUiAdEvent.AdStart,
+                    flags = skippable + LuxUiAdFlag.ClickThrough,
+                    positionSeconds = 0.0,
+                    skipOffsetSeconds = 0.0,
+                ),
+            )
+            shown.reportAdEvent(LuxUiProviderAdEvent(LuxUiAdEvent.SkippableStateChange, skippable))
+        }
+        compose.waitUntil(TIMEOUT_MILLIS) { shown.controls.value["skip_ad"]?.focusable == true }
     }
 
     private fun focusable(shown: LuxUi): List<String> =

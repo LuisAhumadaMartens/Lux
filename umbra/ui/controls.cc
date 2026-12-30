@@ -249,19 +249,14 @@ bool Contains(const std::vector<std::string>& names, std::string_view name) {
   return std::ranges::find(names, name) != names.end();
 }
 
-void OrderByLayout(const theme::ThemeLayout& layout,
-                   const std::vector<std::string>& control_order,
+void OrderByLayout(const theme::ThemeLayout& layout, const UiConfig& config,
                    std::vector<ControlView>& views) {
-  const LayoutSection section = PlaceLayout(layout, views, control_order);
   std::vector<ControlId> order;
-  for (const LayoutRegionView& region : section.regions) {
-    for (const LayoutRowView& row : region.rows) {
-      for (const LayoutItemView& item : row.items) {
-        order.insert(order.end(), item.controls.begin(), item.controls.end());
-      }
-    }
+  for (const std::vector<ControlId>& row :
+       LayoutRows(PlaceLayout(layout, views, config.control_order),
+                  config.ad_controls)) {
+    order.insert(order.end(), row.begin(), row.end());
   }
-  order.insert(order.end(), section.ad_band.begin(), section.ad_band.end());
   const auto rank = [&order](ControlId id) {
     return std::ranges::find(order, id) - order.begin();
   };
@@ -313,7 +308,7 @@ std::vector<ControlView> DeriveControls(const UiState& state,
                ControlOrderIndex(config.control_order, rhs.name);
       });
   if (config.theme_layout != nullptr) {
-    OrderByLayout(*config.theme_layout, config.control_order, views);
+    OrderByLayout(*config.theme_layout, config, views);
   }
   const bool chrome_visible = ChromeVisible(state);
   for (ControlView& view : views) {
