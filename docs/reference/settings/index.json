@@ -1484,6 +1484,11 @@
       "type": "integer",
       "url": "reference/settings/ui/#ui.spinner.size_px"
     },
+    "ui.statistics.enabled": {
+      "default": true,
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.statistics.enabled"
+    },
     "ui.surface.bottom_shade.height": {
       "default": 0.0,
       "themeable": "optional",

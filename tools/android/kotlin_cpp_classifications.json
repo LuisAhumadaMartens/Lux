@@ -1,0 +1,712 @@
+{
+  "lux/design_tokens/design_tokens.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "The Kotlin UI reads generated tokens and resolved theme data through the C ABI. These are the C++ token definitions and helpers.",
+      "symbols": {
+        "lux::design_tokens::": "Color ColorSpace Context Contrast CubicBezier Density DynamicRange FontFamily Milliseconds Motion Name Name Name Name Name Overrides Pixels Resolve Rgb Scheme Shadow ShadowLayer Theme Tokens VisitTokens kContrastValues kDensityValues kDynamicRangeValues kMotionValues kSchemeValues kThemeValues",
+        "lux::design_tokens::Color::": "alpha color_space components srgb",
+        "lux::design_tokens::ColorSpace::": "kDisplayP3 kRec2020 kSrgb",
+        "lux::design_tokens::Context::": "GetScheme SetScheme contrast density dynamic_range motion theme",
+        "lux::design_tokens::Contrast::": "kHigh kNormal",
+        "lux::design_tokens::CubicBezier::": "x1 x2 y1 y2",
+        "lux::design_tokens::Density::": "kDesktop kPhone kTablet kTv",
+        "lux::design_tokens::DynamicRange::": "kHdr kSdr",
+        "lux::design_tokens::Motion::": "kFull kReduced",
+        "lux::design_tokens::Overrides::": "lux_token_color_saccent_splayed lux_token_color_sborder_ssubtle lux_token_color_scontrol_sbackground lux_token_color_scontrol_sdisabled lux_token_color_scontrol_sforeground lux_token_color_scontrol_shover lux_token_color_scontrol_spressed lux_token_color_sfocus_sring lux_token_color_ssurface_sbackdrop lux_token_color_ssurface_sbase lux_token_color_ssurface_selevated lux_token_color_ssurface_soverlay lux_token_color_ssurface_sscrim lux_token_color_stext_sdisabled lux_token_color_stext_sprimary lux_token_color_stext_ssecondary lux_token_elevation_smodal lux_token_elevation_spanel lux_token_elevation_sraised lux_token_layer_sad_uchrome lux_token_layer_sad_usdk_ucontainer lux_token_layer_scaptions lux_token_layer_scontrols lux_token_layer_svideo_usurface lux_token_luminance_shdr_uhighlight_uceiling lux_token_luminance_sreference_uwhite lux_token_motion_sduration_sinstant lux_token_motion_sduration_slong lux_token_motion_sduration_smedium lux_token_motion_sduration_sshort lux_token_motion_seasing_semphasized lux_token_motion_seasing_sstandard lux_token_opacity_sdisabled lux_token_player_sad_sband_sbackground lux_token_player_sad_uband_sbackground lux_token_player_sad_uchrome_sbadge_sbackground lux_token_player_sbutton_sbackground lux_token_player_sbutton_sbackground_sdisabled lux_token_player_sbutton_sbackground_sfocus lux_token_player_sbutton_sbackground_shover lux_token_player_sbutton_sbackground_spressed lux_token_player_sbutton_sforeground lux_token_player_sbutton_sforeground_sdisabled lux_token_player_sbutton_sforeground_sfocus lux_token_player_sbutton_sforeground_shover lux_token_player_sbutton_sforeground_spressed lux_token_player_sbutton_sradius lux_token_player_scaptions_sfont_usize lux_token_player_scaptions_stext lux_token_player_scaptions_swindow lux_token_player_sfocus_sring lux_token_player_sseekbar_splayed lux_token_player_sseekbar_strack lux_token_player_svideo_sbackdrop lux_token_radius_slarge lux_token_radius_smedium lux_token_radius_spill lux_token_radius_ssmall lux_token_spacing_sextra_ularge lux_token_spacing_slarge lux_token_spacing_smedium lux_token_spacing_snone lux_token_spacing_ssmall lux_token_spacing_stight lux_token_target_sminimum lux_token_typography_sfont_ufamily_sui lux_token_typography_sfont_usize_sbody lux_token_typography_sfont_usize_scaption lux_token_typography_sfont_usize_sdisplay lux_token_typography_sfont_usize_stitle lux_token_typography_sfont_uweight_sbold lux_token_typography_sfont_uweight_smedium lux_token_typography_sfont_uweight_sregular lux_token_typography_sline_uheight_sbody lux_token_typography_sline_uheight_scompact",
+        "lux::design_tokens::Rgb::": "blue green red",
+        "lux::design_tokens::Scheme::": "kDark kLight",
+        "lux::design_tokens::ShadowLayer::": "blur color inset offset_x offset_y spread",
+        "lux::design_tokens::Tokens::": "lux_token_color_saccent_splayed lux_token_color_sborder_ssubtle lux_token_color_scontrol_sbackground lux_token_color_scontrol_sdisabled lux_token_color_scontrol_sforeground lux_token_color_scontrol_shover lux_token_color_scontrol_spressed lux_token_color_sfocus_sring lux_token_color_ssurface_sbackdrop lux_token_color_ssurface_sbase lux_token_color_ssurface_selevated lux_token_color_ssurface_soverlay lux_token_color_ssurface_sscrim lux_token_color_stext_sdisabled lux_token_color_stext_sprimary lux_token_color_stext_ssecondary lux_token_elevation_smodal lux_token_elevation_spanel lux_token_elevation_sraised lux_token_layer_sad_uchrome lux_token_layer_sad_usdk_ucontainer lux_token_layer_scaptions lux_token_layer_scontrols lux_token_layer_svideo_usurface lux_token_luminance_shdr_uhighlight_uceiling lux_token_luminance_sreference_uwhite lux_token_motion_sduration_sinstant lux_token_motion_sduration_slong lux_token_motion_sduration_smedium lux_token_motion_sduration_sshort lux_token_motion_seasing_semphasized lux_token_motion_seasing_sstandard lux_token_opacity_sdisabled lux_token_player_sad_sband_sbackground lux_token_player_sad_uband_sbackground lux_token_player_sad_uchrome_sbadge_sbackground lux_token_player_sbutton_sbackground lux_token_player_sbutton_sbackground_sdisabled lux_token_player_sbutton_sbackground_sfocus lux_token_player_sbutton_sbackground_shover lux_token_player_sbutton_sbackground_spressed lux_token_player_sbutton_sforeground lux_token_player_sbutton_sforeground_sdisabled lux_token_player_sbutton_sforeground_sfocus lux_token_player_sbutton_sforeground_shover lux_token_player_sbutton_sforeground_spressed lux_token_player_sbutton_sradius lux_token_player_scaptions_sfont_usize lux_token_player_scaptions_stext lux_token_player_scaptions_swindow lux_token_player_sfocus_sring lux_token_player_sseekbar_splayed lux_token_player_sseekbar_strack lux_token_player_svideo_sbackdrop lux_token_radius_slarge lux_token_radius_smedium lux_token_radius_spill lux_token_radius_ssmall lux_token_spacing_sextra_ularge lux_token_spacing_slarge lux_token_spacing_smedium lux_token_spacing_snone lux_token_spacing_ssmall lux_token_spacing_stight lux_token_target_sminimum lux_token_typography_sfont_ufamily_sui lux_token_typography_sfont_usize_sbody lux_token_typography_sfont_usize_scaption lux_token_typography_sfont_usize_sdisplay lux_token_typography_sfont_usize_stitle lux_token_typography_sfont_uweight_sbold lux_token_typography_sfont_uweight_smedium lux_token_typography_sfont_uweight_sregular lux_token_typography_sline_uheight_sbody lux_token_typography_sline_uheight_scompact"
+      }
+    }
+  ],
+  "lux/design_tokens/theme_ids.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "The Kotlin UI reads generated tokens and resolved theme data through the C ABI. These are the C++ token definitions and helpers.",
+      "symbols": {
+        "lux::design_tokens::": "ControlId ControlName FindControl FindIcon FindToken IconId IconName TokenId TokenName TokenType TokenTypeOf kControlIds kIconIds kTokenIds",
+        "lux::design_tokens::ControlId::": "kAd_learn_more kFullscreen kLive kMute kPip kPlay_pause kSeek_bar kSettings kSkip_ad kVolume",
+        "lux::design_tokens::IconId::": "kAirplay kArrow_down kArrow_left kArrow_right kArrow_up kBack kCaptions kCaptions_on kCast kCheck kChevron kClose kCopy kDot kError kFullscreen_enter kFullscreen_exit kOpen_external kPause kPip kPlay kSeek kSeek_back kSeek_forward kSettings kSkip_ad kSpinner kStats kVolume_low kVolume_off kVolume_on",
+        "lux::design_tokens::TokenId::": "kColorAccentPlayed kColorBorderSubtle kColorControlBackground kColorControlDisabled kColorControlForeground kColorControlHover kColorControlPressed kColorFocusRing kColorSurfaceBackdrop kColorSurfaceBase kColorSurfaceElevated kColorSurfaceOverlay kColorSurfaceScrim kColorTextDisabled kColorTextPrimary kColorTextSecondary kElevationModal kElevationPanel kElevationRaised kLayerAd_chrome kLayerAd_sdk_container kLayerCaptions kLayerControls kLayerVideo_surface kLuminanceHdr_highlight_ceiling kLuminanceReference_white kMotionDurationInstant kMotionDurationLong kMotionDurationMedium kMotionDurationShort kMotionEasingEmphasized kMotionEasingStandard kOpacityDisabled kPlayerAdBandBackground kPlayerAd_bandBackground kPlayerAd_chromeBadgeBackground kPlayerButtonBackground kPlayerButtonBackgroundDisabled kPlayerButtonBackgroundFocus kPlayerButtonBackgroundHover kPlayerButtonBackgroundPressed kPlayerButtonForeground kPlayerButtonForegroundDisabled kPlayerButtonForegroundFocus kPlayerButtonForegroundHover kPlayerButtonForegroundPressed kPlayerButtonRadius kPlayerCaptionsFont_size kPlayerCaptionsText kPlayerCaptionsWindow kPlayerFocusRing kPlayerSeekbarPlayed kPlayerSeekbarTrack kPlayerVideoBackdrop kRadiusLarge kRadiusMedium kRadiusPill kRadiusSmall kSpacingExtra_large kSpacingLarge kSpacingMedium kSpacingNone kSpacingSmall kSpacingTight kTargetMinimum kTypographyFont_familyUi kTypographyFont_sizeBody kTypographyFont_sizeCaption kTypographyFont_sizeDisplay kTypographyFont_sizeTitle kTypographyFont_weightBold kTypographyFont_weightMedium kTypographyFont_weightRegular kTypographyLine_heightBody kTypographyLine_heightCompact",
+        "lux::design_tokens::TokenType::": "kColor kCubicBezier kDimension kDuration kFontFamily kFontWeight kNumber kShadow"
+      }
+    }
+  ],
+  "lux/desktop_ui/desktop_window.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "This is the native desktop window and its options. Android hosts its own player view.",
+      "symbols": {
+        "umbra::base::": "TickClock",
+        "lux::desktop_ui::": "DesktopWindow DesktopWindowOptions PanelItem PanelItemKind ThemeDiagnostic ThemeOperation ThemeRegistration ThemeReport ThemeSeverity VideoEffect VideoEffectParameter VideoEffectStatus",
+        "lux::desktop_ui::DesktopWindow::": "Create DesktopWindow LatestThemeReport PlayVast PumpEvents RegisterTheme RegisterVideoEffect RenderFrame ResumeAd SetPanelChoiceHandler ShowPanel operator= ~DesktopWindow",
+        "lux::desktop_ui::DesktopWindowOptions::": "fullscreen height title width",
+        "lux::desktop_ui::PanelItem::": "children id kind label selected",
+        "lux::desktop_ui::PanelItemKind::": "kChoice kPage kToggle",
+        "lux::desktop_ui::ThemeDiagnostic::": "file member message rule severity",
+        "lux::desktop_ui::ThemeOperation::": "kRegistration kSelection",
+        "lux::desktop_ui::ThemeRegistration::": "allow_downgrade allow_publisher_change bundle expected_digest",
+        "lux::desktop_ui::ThemeReport::": "applied diagnostics id operation registered version",
+        "lux::desktop_ui::ThemeSeverity::": "kError kWarning",
+        "lux::desktop_ui::VideoEffect::": "blur msl name parameters passes spirv",
+        "lux::desktop_ui::VideoEffectParameter::": "name value",
+        "lux::desktop_ui::VideoEffectStatus::": "kInvalidName kInvalidParameters kMissingShader kRegistered kUnsupportedPasses"
+      }
+    }
+  ],
+  "penumbra/interface/crypto_provider.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "These are native port interfaces, implementation utilities and transport types. Kotlin uses the player through the C ABI and supplies a Surface for video.",
+      "symbols": {
+        "penumbra::": "Aes128CbcDecryptor Aes128Cipher CryptoProvider CryptoResult HashAlgorithm SignatureAlgorithm SignatureVerdict",
+        "penumbra::Aes128CbcDecryptor::": "Finalize Update ~Aes128CbcDecryptor",
+        "penumbra::Aes128Cipher::": "DecryptCbc DecryptCtr ~Aes128Cipher",
+        "penumbra::CryptoProvider::": "ComputeHash CreateAes128CbcDecryptor CreateAes128Cipher VerifySignature ~CryptoProvider",
+        "penumbra::CryptoResult::": "bytes ok",
+        "penumbra::HashAlgorithm::": "kMd5 kSha256 kSha384",
+        "penumbra::SignatureAlgorithm::": "kEcdsaP256Sha256 kEcdsaP384Sha384 kEd25519",
+        "penumbra::SignatureVerdict::": "kInvalidKey kInvalidSignature kUnsupported kValid"
+      }
+    }
+  ],
+  "penumbra/interface/decoded_frame.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "These are native port interfaces, implementation utilities and transport types. Kotlin uses the player through the C ABI and supplies a Surface for video.",
+      "symbols": {
+        "penumbra::": "DecodedAudioBuffer DecodedVideoFrame PixelFormat VideoPlane",
+        "penumbra::DecodedAudioBuffer::": "DecodedAudioBuffer DecodedAudioBuffer DecodedAudioBuffer center_mix_level channel_count channel_layout channel_mask format frame_count has_downmix_metadata kMaxPlanes lfe_mix_level operator= operator= planes presentation_time sample_rate storage surround_mix_level ~DecodedAudioBuffer",
+        "penumbra::DecodedVideoFrame::": "DecodedVideoFrame DecodedVideoFrame DecodedVideoFrame color duration format height kMaxPlanes operator= operator= planes presentation_time storage video_info width ~DecodedVideoFrame",
+        "penumbra::PixelFormat::": "kI010 kI420 kNv12 kOpaque kP010 kUnknown",
+        "penumbra::VideoPlane::": "data stride"
+      }
+    }
+  ],
+  "penumbra/interface/decoder_types.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "These are native port interfaces, implementation utilities and transport types. Kotlin uses the player through the C ABI and supplies a Surface for video.",
+      "symbols": {
+        "penumbra::": "DecoderCandidate DecoderKind DecoderKindName DecoderOutput DecoderOutputName DecoderSettings HardwarePreference",
+        "penumbra::DecoderCandidate::": "codecs kind max_height max_width name output quirks secure",
+        "penumbra::DecoderKind::": "kBundledSoftware kHardware kPlatformSoftware",
+        "penumbra::DecoderOutput::": "kCpuBuffer kGpuSurface",
+        "penumbra::DecoderSettings::": "blocklist_extra_decoders blocklist_ignored_entries dropped_frames_max_percent dropped_frames_window_ms fallback_enabled prefer_hardware preferred_decoders",
+        "penumbra::HardwarePreference::": "kAlways kAuto kNever"
+      }
+    }
+  ],
+  "penumbra/interface/encoded_sample.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "These are native port interfaces, implementation utilities and transport types. Kotlin uses the player through the C ABI and supplies a Surface for video.",
+      "symbols": {
+        "penumbra::": "EncodedSample ValidateEncryption",
+        "penumbra::EncodedSample::": "AbslStringify ToString config_change data discontinuity dts duration encryption hdr_dynamic_metadata key_frame protected_content pts track_id trim_end trim_start"
+      }
+    }
+  ],
+  "penumbra/interface/encryption_info.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "These are native port interfaces, implementation utilities and transport types. Kotlin uses the player through the C ABI and supplies a Surface for video.",
+      "symbols": {
+        "penumbra::": "AbslStringify EncryptionCheck EncryptionCheckName EncryptionInfo EncryptionPattern EncryptionScheme SubsampleEntry ValidateEncryption",
+        "penumbra::EncryptionCheck::": "kInvalidIvSize kInvalidPattern kPatternWithoutCbcs kSubsampleSizeMismatch kValid",
+        "penumbra::EncryptionInfo::": "iv key_id operator== pattern scheme subsamples",
+        "penumbra::EncryptionPattern::": "crypt_byte_block operator== skip_byte_block",
+        "penumbra::EncryptionScheme::": "kCbcs kCenc",
+        "penumbra::SubsampleEntry::": "clear_bytes encrypted_bytes operator=="
+      }
+    }
+  ],
+  "penumbra/interface/evidence.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "These are native port interfaces, implementation utilities and transport types. Kotlin uses the player through the C ABI and supplies a Surface for video.",
+      "symbols": {
+        "penumbra::": "AudioSilenceReason EvidenceKind EvidenceRecord EvidenceRecorder EvidenceSeekMode FrameStamp PackFrameStamp UnpackFrameStamp VideoDropReason kEvidenceUnknown kFrameStampMarker kFrameStampMaxFrame kFrameStampMaxStream",
+        "penumbra::AudioSilenceReason::": "kGap kUnderrun",
+        "penumbra::EvidenceKind::": "kAudioLatency kAudioRendered kAudioSilence kAudioSkipped kClock kLost kMediaEvent kPlayerState kPortAttached kRendition kSeek kVideoDisplayed kVideoDropped kVideoPresented",
+        "penumbra::EvidenceRecord::": "clock_time_us count detail duration_us kind media_time_us monotonic_ns ticket track_id value",
+        "penumbra::EvidenceRecorder::": "NowNs Record ~EvidenceRecorder",
+        "penumbra::EvidenceSeekMode::": "kAccurate kFast",
+        "penumbra::FrameStamp::": "frame operator== stream",
+        "penumbra::VideoDropReason::": "kLate kRefused kSkippedToKeyframe"
+      }
+    }
+  ],
+  "penumbra/interface/interface.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "These are native port interfaces, implementation utilities and transport types. Kotlin uses the player through the C ABI and supplies a Surface for video.",
+      "symbols": {
+        "penumbra::": "kApiVersion"
+      }
+    }
+  ],
+  "penumbra/interface/media_time.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "These are native port interfaces, implementation utilities and transport types. Kotlin uses the player through the C ABI and supplies a Surface for video.",
+      "symbols": {
+        "penumbra::": "MediaTime Rescale TimeDelta Timestamp ToMediaTime ToTimeDelta ToTimestamp ToTimestamp kMicrosecondTimeBase",
+        "penumbra::MediaTime::": "AbslStringify FromMicroseconds FromMilliseconds FromSeconds InMicroseconds Infinite MediaTime NegativeInfinite ToString Unknown Zero is_finite is_infinite is_unknown operator+ operator- operator- operator<=>",
+        "penumbra::TimeDelta::": "AbslStringify FromMicroseconds FromMilliseconds FromSeconds InMicroseconds Infinite NegativeInfinite TimeDelta ToString Unknown Zero is_finite is_infinite is_unknown operator+ operator- operator- operator<=>",
+        "penumbra::Timestamp::": "AbslStringify ToString is_known kUnknown operator== time_base value"
+      }
+    }
+  ],
+  "penumbra/interface/port_types.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "These are native port interfaces, implementation utilities and transport types. Kotlin uses the player through the C ABI and supplies a Surface for video.",
+      "symbols": {
+        "penumbra::": "AudioLatencyHint AudioOutputSettings AudioPreferences AudioRouteSharingPolicy AudioSessionCategory AudioSessionMode AudioSessionSettings BufferBudgets CapabilityRequest CaptionColor CaptionDefaults CaptionEdgeStyle CaptionFontFamily CaptionPreferences DecodingCapability DisplayRateMatch DisplaySettings FrameCounters FrameSampling HdrOutputMode InputMode LogLevel MediaFragment MemoryPressure OutputBounds OutputConditions OutputMode OutputModes PlaybackRateSupport PlaybackSnapshot PlayerConfig PlayerState PortErrorCategory PortLimits RecoveryHint SeekTicket StreamConfig SyncFallbackReason SyncMode SyncSettings SyncStatus TimeRange Timeline ToneMappingAlgorithm VideoCeiling VideoColour VideoFill VideoFillMode VideoFilterEffect VideoFilterEffectParameter VideoFilterKind VideoFilterOperation VideoFilterStack VideoFit kMaxVideoFilterEffectParameters kMaxVideoFilterOperations",
+        "penumbra::AudioLatencyHint::": "kBalanced kInteractive kPlayback",
+        "penumbra::AudioOutputSettings::": "latency_hint operator== queue_ms",
+        "penumbra::AudioPreferences::": "preferred_languages prefers_audio_descriptions",
+        "penumbra::AudioRouteSharingPolicy::": "kDefault kLongFormVideo",
+        "penumbra::AudioSessionCategory::": "kAmbient kPlayback",
+        "penumbra::AudioSessionMode::": "kDefault kMoviePlayback kSpokenAudio",
+        "penumbra::AudioSessionSettings::": "category manage mode operator== pause_on_route_loss resume_after_interruption route_sharing_policy",
+        "penumbra::BufferBudgets::": "audio_max_bytes video_max_bytes",
+        "penumbra::CapabilityRequest::": "bitrate encryption_scheme hdr_format key_system mime_type stream",
+        "penumbra::CaptionColor::": "blue green red",
+        "penumbra::CaptionDefaults::": "background_color background_opacity edge_style font_family font_size_scale text_color text_opacity window_color window_opacity",
+        "penumbra::CaptionEdgeStyle::": "kDepressed kDropShadow kNone kRaised kUniform",
+        "penumbra::CaptionFontFamily::": "kCasual kCursive kDefault kMonospaceSans kMonospaceSerif kProportionalSans kProportionalSerif kSmallCaps",
+        "penumbra::CaptionPreferences::": "background_color background_opacity defaults edge_style enabled font_family font_size_scale position_offset_percent text_color text_opacity window_color window_opacity",
+        "penumbra::DecodingCapability::": "accepts_fragments output_modes power_efficient preferred_output_mode smooth supported",
+        "penumbra::DisplayRateMatch::": "kAlways kOff kSeamless",
+        "penumbra::DisplaySettings::": "fill fit hdr_output operator== rate_match tone_mapping",
+        "penumbra::FrameCounters::": "corrupted decoded dropped",
+        "penumbra::FrameSampling::": "kEveryFrame kNone kThrottled",
+        "penumbra::HdrOutputMode::": "kAuto kSdr",
+        "penumbra::InputMode::": "kFragments kSamples",
+        "penumbra::LogLevel::": "kDebug kError kInfo kVerbose kWarning",
+        "penumbra::MediaFragment::": "data duration initialization presentation_time track_ids",
+        "penumbra::MemoryPressure::": "kCritical kModerate kNormal",
+        "penumbra::OutputBounds::": "height width x y z_order",
+        "penumbra::OutputConditions::": "display_height display_width operator== overload_height",
+        "penumbra::OutputMode::": "kPunchOut kTexture",
+        "penumbra::OutputModes::": "Contains operator== punch_out texture",
+        "penumbra::PlaybackRateSupport::": "maximum minimum operator== step",
+        "penumbra::PlaybackSnapshot::": "audio_output_latency audio_underruns frame_sampling frames media_time output sync",
+        "penumbra::PlayerConfig::": "allow_preroll api_version audio_output audio_session decoder display enqueue_ahead evidence initial_ticket input_mode maximum_audible_rate minimum_audible_rate output_mode playback_rate preserves_pitch streams sync timeline video_ceiling",
+        "penumbra::PlayerState::": "kEndOfStream kPresenting kReady kStarved",
+        "penumbra::PortErrorCategory::": "kCapability kDecode kNetwork kOutput kPlatform kSource",
+        "penumbra::PortLimits::": "api_version max_players may_refuse_start playback_rates truncation_guard",
+        "penumbra::RecoveryHint::": "kFatal kRecreate kTransient",
+        "penumbra::StreamConfig::": "encryption_scheme info output_mode",
+        "penumbra::SyncFallbackReason::": "kInvalidDisplayTiming kNoCadenceWithinLimit kNoDisplayTiming kNone kVariableFrameRate",
+        "penumbra::SyncMode::": "kAudio kDisplayResample",
+        "penumbra::SyncSettings::": "audio_offset_ms frame_drop_lateness_percent keyframe_skip_lag_ms mode resample_max_change_percent",
+        "penumbra::SyncStatus::": "active cadence_frames cadence_refreshes operator== reason requested resample_ratio",
+        "penumbra::TimeRange::": "end operator== start",
+        "penumbra::Timeline::": "duration operator== seekable",
+        "penumbra::ToneMappingAlgorithm::": "kBt2390 kClip",
+        "penumbra::VideoCeiling::": "bitrate frame_rate height width",
+        "penumbra::VideoColour::": "alpha blue green operator== red",
+        "penumbra::VideoFill::": "colour filter mode operator==",
+        "penumbra::VideoFillMode::": "kAmbient kSolid",
+        "penumbra::VideoFilterEffect::": "name operator== parameters",
+        "penumbra::VideoFilterEffectParameter::": "name operator== value",
+        "penumbra::VideoFilterKind::": "kBrightness kContrast kNoise kOpacity kSaturate kTint kVignette",
+        "penumbra::VideoFilterOperation::": "amount colour kind operator==",
+        "penumbra::VideoFilterStack::": "blur_percent effect operation_count operations operator==",
+        "penumbra::VideoFit::": "kContain kCover kStretch"
+      }
+    }
+  ],
+  "penumbra/interface/rational.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "These are native port interfaces, implementation utilities and transport types. Kotlin uses the player through the C ABI and supplies a Surface for video.",
+      "symbols": {
+        "penumbra::": "Rational Rescale Rounding",
+        "penumbra::Rational::": "AbslStringify Create Of Rational ToString denominator is_positive numerator operator==",
+        "penumbra::Rounding::": "kAwayFromZero kDown kNearest kTowardZero kUp"
+      }
+    }
+  ],
+  "penumbra/interface/shared_bytes.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "These are native port interfaces, implementation utilities and transport types. Kotlin uses the player through the C ABI and supplies a Surface for video.",
+      "symbols": {
+        "penumbra::": "SharedBytes",
+        "penumbra::SharedBytes::": "Adopt Copy SharedBytes SharedBytes SharedBytes Slice Wrap data empty operator= operator= size span ~SharedBytes"
+      }
+    }
+  ],
+  "penumbra/interface/stream_info.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "These are native port interfaces, implementation utilities and transport types. Kotlin uses the player through the C ABI and supplies a Surface for video.",
+      "symbols": {
+        "penumbra::": "AacFraming AbslStringify AbslStringify AudioChannel AudioInfo ChromaSiting CodecId CodecName ColorSpace ColourInfo DolbyVisionConfig HdrStaticMetadata MasteringDisplayMetadata NalUnitFraming SampleFormat StreamInfo StreamType StreamTypeName SwapsAxes TextInfo UprightHeight UprightWidth VideoInfo VideoRotation VideoRotationDegrees VideoRotationFromDegrees VideoRotationFromDisplayMatrix",
+        "penumbra::AacFraming::": "kAdts kRaw kUnspecified",
+        "penumbra::AudioChannel::": "kBackCenter kBackLeft kBackRight kBottomFrontCenter kBottomFrontLeft kBottomFrontRight kFrontCenter kFrontLeft kFrontLeftOfCenter kFrontRight kFrontRightOfCenter kLowFrequency kLowFrequency2 kSideLeft kSideRight kSurroundDirectLeft kSurroundDirectRight kTopBackCenter kTopBackLeft kTopBackRight kTopCenter kTopFrontCenter kTopFrontLeft kTopFrontRight kTopSideLeft kTopSideRight kUnknown kWideLeft kWideRight",
+        "penumbra::AudioInfo::": "channel_count channel_mask sample_format sample_rate",
+        "penumbra::ChromaSiting::": "kCenter kLeft kTopLeft kUnspecified",
+        "penumbra::CodecId::": "kAac kAc3 kAlac kAv1 kEac3 kFlac kH264 kHevc kMp3 kOpus kPcm kTheora kUnknown kVorbis kVp8 kVp9",
+        "penumbra::ColorSpace::": "chroma_siting full_range kUnspecified matrix operator== primaries range_specified transfer",
+        "penumbra::DolbyVisionConfig::": "base_layer_compatibility_id level operator== profile",
+        "penumbra::HdrStaticMetadata::": "mastering_display max_content_light_level max_frame_average_light_level operator==",
+        "penumbra::MasteringDisplayMetadata::": "display_primaries_x display_primaries_y max_luminance min_luminance operator== white_point_x white_point_y",
+        "penumbra::NalUnitFraming::": "kAnnexB kLengthPrefixed kUnspecified",
+        "penumbra::SampleFormat::": "kF32 kF32Planar kS16 kS16Planar kS32 kS32Planar kU8 kU8Planar kUnknown",
+        "penumbra::StreamInfo::": "aac_framing codec codec_config codec_string format language nal_length_size nal_unit_framing time_base track_id type",
+        "penumbra::StreamType::": "kAudio kText kVideo",
+        "penumbra::VideoInfo::": "coded_height coded_width color display_height display_width dolby_vision frame_rate hdr_static_metadata rotation sample_aspect_ratio",
+        "penumbra::VideoRotation::": "k180 k270 k90 kNone"
+      }
+    }
+  ],
+  "penumbra/interface/subtitle_charset.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "These are native port interfaces, implementation utilities and transport types. Kotlin uses the player through the C ABI and supplies a Surface for video.",
+      "symbols": {
+        "penumbra::": "SubtitleCharset SubtitleCharsetConverter",
+        "penumbra::SubtitleCharset::": "kGb18030 kShiftJis",
+        "penumbra::SubtitleCharsetConverter::": "Decode ~SubtitleCharsetConverter"
+      }
+    }
+  ],
+  "penumbra/interface/thread.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "These are native port interfaces, implementation utilities and transport types. Kotlin uses the player through the C ABI and supplies a Surface for video.",
+      "symbols": {
+        "penumbra::": "ThreadFactory ThreadHandle",
+        "penumbra::ThreadFactory::": "StartThread ~ThreadFactory",
+        "penumbra::ThreadHandle::": "Join ~ThreadHandle"
+      }
+    }
+  ],
+  "penumbra/interface/url_player_types.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "These are native port interfaces, implementation utilities and transport types. Kotlin uses the player through the C ABI and supplies a Surface for video.",
+      "symbols": {
+        "penumbra::": "UrlInterstitial UrlMediaDescription UrlPlayerCapabilities UrlPlayerConfig UrlPlayerFeatures UrlPlayerProtocols UrlTrack",
+        "penumbra::UrlInterstitial::": "duration id operator== restrict_jump restrict_skip resume_offset start",
+        "penumbra::UrlMediaDescription::": "active_interstitial_id audio_tracks buffered external_playback_active interstitial_time interstitials live operator== text_tracks timeline video_height video_width zero_date_unix_micros",
+        "penumbra::UrlPlayerCapabilities::": "features max_players maximum_rate minimum_rate operator== protocols supported",
+        "penumbra::UrlPlayerConfig::": "allow_external_playback api_version display initial_ticket playback_rate present_interstitials preserves_pitch start_position url video_ceiling",
+        "penumbra::UrlPlayerFeatures::": "audio_selection external_playback fast_seek interstitials operator== pitch_control text_selection video_ceiling wall_clock",
+        "penumbra::UrlPlayerProtocols::": "hls operator==",
+        "penumbra::UrlTrack::": "descriptive id label language operator== selected"
+      }
+    }
+  ],
+  "umbra/ads/ad_manager.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "Kotlin reports breaks and restrictions through LuxPlayer. This interface implements native ad scheduling, content control and provider callbacks.",
+      "symbols": {
+        "umbra::ads::": "Ad AdBreak AdBreakTrackingEvent AdErrorEvent AdManager AdManagerOptions AdMarker AdOffset AdPod AdProvider AdRestrictionEvent AdSource AdSourceKind ContentController ContentSnapshot OffsetKind ProviderMediaProgress ProviderProgress ProviderResult ProviderStage ResolveOffset RestrictionKind ScheduleResult SeekOutcome SeekPolicy TimelineOccupies TimelineStyle",
+        "umbra::ads::Ad::": "click_through_url duration id played skip_offset skippable",
+        "umbra::ads::AdBreak::": "id offset played pod restrict_jump restrict_skip scheduled_duration sources timeline_occupies timeline_style tracking_events",
+        "umbra::ads::AdBreakTrackingEvent::": "event uri",
+        "umbra::ads::AdErrorEvent::": "ad_id break_id code message provider_code stage",
+        "umbra::ads::AdManager::": "AdManager AdManager AllowRate ContentEnded CuePoints EndedPending InAdBreak Markers OnContentTime Seek SetBreaks StartContent Tick operator= ~AdManager",
+        "umbra::ads::AdManagerOptions::": "on_break_end on_break_progress on_prefetch on_restriction on_tracking_event prefetch_lead provider_timeout replay_played_breaks seek_policy",
+        "umbra::ads::AdMarker::": "break_id duration occupies played start style",
+        "umbra::ads::AdOffset::": "kind value",
+        "umbra::ads::AdPod::": "ads position size",
+        "umbra::ads::AdProvider::": "Advance AdvanceMedia Prepare Start StartScheduledAd ~AdProvider",
+        "umbra::ads::AdRestrictionEvent::": "ad_id break_id kind",
+        "umbra::ads::AdSource::": "allow_multiple_ads follow_redirects kind template_type uri",
+        "umbra::ads::AdSourceKind::": "kAdTagUri kInlineVast",
+        "umbra::ads::ContentController::": "BeginContent DispatchEnded PauseContent ResumeContent SeekContent Snapshot ~ContentController",
+        "umbra::ads::ContentSnapshot::": "position selected_tracks",
+        "umbra::ads::OffsetKind::": "kAbsolute kEnd kPercentage kStart",
+        "umbra::ads::ProviderMediaProgress::": "media_time paused progress resumed",
+        "umbra::ads::ProviderProgress::": "complete message ok provider_code",
+        "umbra::ads::ProviderResult::": "message ok provider_code",
+        "umbra::ads::ProviderStage::": "kAdvance kPrepare kStart kTimeout",
+        "umbra::ads::RestrictionKind::": "kRateDuringAd kSeekDuringAd",
+        "umbra::ads::ScheduleResult::": "message ok",
+        "umbra::ads::SeekOutcome::": "accepted queued_break_ids",
+        "umbra::ads::SeekPolicy::": "kAll kLast kNone",
+        "umbra::ads::TimelineOccupies::": "kPoint kRange",
+        "umbra::ads::TimelineStyle::": "kHighlight kPrimary"
+      }
+    }
+  ],
+  "umbra/ads/provider.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "Android IMA uses its own adapter (#196) and the Kotlin SDK receives provider events through the player. Native provider interfaces are for C++ providers.",
+      "symbols": {
+        "umbra::ads::": "AdConsent AdProviderEvent AdProviderEventCallback AdRequest AdSize BuiltInAdProvider ProviderCapabilities ProviderLifecycle TimedMetadata TimedMetadataKind",
+        "umbra::ads::AdConsent::": "child_directed_enabled gpp_string limited_ads_enabled tcf_string",
+        "umbra::ads::AdProviderEvent::": "Type ad_id break_id click_through_url creative_id current_time duration pod_position pod_size provider_code quartile skip_offset skippable type",
+        "umbra::ads::AdProviderEvent::Type::": "kAdBreakEnd kAdBreakStart kAdClick kAdComplete kAdError kAdMute kAdPause kAdProgress kAdQuartile kAdResume kAdSkip kAdSkippableStateChange kAdStart kAdUnmute kAdsLoaded kAllAdsCompleted",
+        "umbra::ads::AdRequest::": "ad_tag_url consent",
+        "umbra::ads::AdSize::": "height width",
+        "umbra::ads::BuiltInAdProvider::": "Breaks BuiltInAdProvider Capabilities ClickAd CompleteAd ContentComplete ContentProgress Destroy EndBreak PauseAd ReportClick ReportError ReportMuted ReportProgress RequestAds RequestHandler Resize ResumeAd SetEventCallback SetSkippable SkipAd StartAd StartScheduledAd",
+        "umbra::ads::ProviderCapabilities::": "fires_own_beacons needs_content_video_element owns_skip_control renders_own_ui supports_preloading",
+        "umbra::ads::ProviderLifecycle::": "Capabilities ClickAd ContentComplete ContentProgress Destroy OnTimedMetadata PauseAd RequestAds Resize ResumeAd SetEventCallback SkipAd StartAd StartScheduledAd ~ProviderLifecycle",
+        "umbra::ads::TimedMetadata::": "duration id kind operator== payload scheme stream_time value",
+        "umbra::ads::TimedMetadataKind::": "kEmsg kId3"
+      }
+    }
+  ],
+  "umbra/base/base.h": [
+    {
+      "status": "Internal",
+      "reason": "This header only contains a native test probe in the internal namespace.",
+      "symbols": {}
+    }
+  ],
+  "umbra/base/error_catalogue.h": [
+    {
+      "status": "Bound",
+      "kotlin": "ErrorCode",
+      "reason": "Kotlin generates its error code type and values from the same catalogue.",
+      "symbols": {
+        "umbra::base::": "ErrorCode",
+        "umbra::base::ErrorCode::": "kAdModelUnavailable kAdsUnavailable kCapabilityChanged kCodecUnsupported kDecoderFallback kDecoderInitializationFailed kDrmBackendFailure kDrmBackendOperationFailed kDrmConfigurationUnsupported kDrmKeyExpired kDrmLicenseDenied kDrmLicenseRequestFailed kDrmLicenseResponseInvalid kDrmLicenseTimeout kDrmSessionInvalidState kLiveBehindWindow kManifestInvalid kMediaCorrupt kNetworkAccessDenied kNetworkRangeUnsatisfiable kNetworkRedirectRefused kNetworkRequestFailed kNetworkSchemeUnsupported kNetworkServerError kNetworkTimeout kNetworkTlsFailed kNetworkTlsPostQuantumRequired kNetworkUrlInvalid kPlaybackPathUnavailable kPlayerCancelled kPlayerInternal kSettingsInvalid kSourceAccessDenied kSourceNotFound kSourceNotReadable kSourceReadFailed kSourceTypeUnsupported kTextFeatureUnsupported kTextInvalid kUrlPlayerApiGap"
+      }
+    },
+    {
+      "status": "Proposed exclusion",
+      "reason": "Native error category and severity types, catalogue storage and lookup serve the C++ engine.",
+      "symbols": {
+        "umbra::base::": "ErrorCatalogueEntry ErrorCategory ErrorSeverity FindError kErrorCatalogue",
+        "umbra::base::ErrorCatalogueEntry::": "canonical category code description media_error name retryable severity",
+        "umbra::base::ErrorCategory::": "kAds kDecode kDemux kDrm kManifest kNetwork kPlayer kText",
+        "umbra::base::ErrorSeverity::": "kDegraded kFatal kRecoverable"
+      }
+    }
+  ],
+  "umbra/base/error_detail.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "LuxPlayerError exposes the error code and message. The engine keeps the native context map and causal chain.",
+      "symbols": {
+        "umbra::base::": "ErrorDetail",
+        "umbra::base::ErrorDetail::": "ErrorDetail ErrorDetail category cause code context retryable severity"
+      }
+    }
+  ],
+  "umbra/base/url_redactor.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "Redaction runs in the engine before Kotlin receives diagnostic data.",
+      "symbols": {
+        "umbra::base::": "DebugUrlAllowlist UrlDiagnostics UrlRedactor",
+        "umbra::base::DebugUrlAllowlist::": "fragments paths query_values",
+        "umbra::base::UrlDiagnostics::": "kDebugFullUrl kOriginAndDigest",
+        "umbra::base::UrlRedactor::": "RedactField RedactText RedactUrl UrlRedactor UrlRedactor UrlRedactor operator= ~UrlRedactor"
+      }
+    }
+  ],
+  "umbra/c_api/abi.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "ABI layout and transport constants as direct Kotlin API. JNI interprets them and exposes Kotlin statuses, events and UI inputs.",
+      "symbols": {
+        "": "LUX_ASS_CUE_PLACEMENT_ALIGNED LUX_ASS_CUE_PLACEMENT_NOT_ASS LUX_ASS_CUE_PLACEMENT_POSITIONED LUX_AUDIO_TRACK_ALTERNATIVE LUX_AUDIO_TRACK_CAPTIONS LUX_AUDIO_TRACK_COMMENTARY LUX_AUDIO_TRACK_DESCRIPTIONS LUX_AUDIO_TRACK_DUB LUX_AUDIO_TRACK_EMERGENCY LUX_AUDIO_TRACK_MAIN LUX_AUDIO_TRACK_METADATA LUX_AUDIO_TRACK_SIGN LUX_AUDIO_TRACK_SUBTITLES LUX_BITMAP_CUE_ASSIGN_ID LUX_BITMAP_CUE_HAS_REGION LUX_CAN_PLAY_TYPE_MAYBE LUX_CAN_PLAY_TYPE_NONE LUX_CAN_PLAY_TYPE_PROBABLY LUX_EVENT_ABORT LUX_EVENT_AUDIOTRACKADD LUX_EVENT_AUDIOTRACKREMOVE LUX_EVENT_AUDIOTRACKSCHANGE LUX_EVENT_CANPLAY LUX_EVENT_CANPLAYTHROUGH LUX_EVENT_DRMSESSIONUPDATE LUX_EVENT_DURATIONCHANGE LUX_EVENT_EMPTIED LUX_EVENT_ENDED LUX_EVENT_ERROR LUX_EVENT_KEYSTATUSCHANGE LUX_EVENT_LIVEEDGECHANGE LUX_EVENT_LOADEDDATA LUX_EVENT_LOADEDMETADATA LUX_EVENT_LOADSTART LUX_EVENT_PAUSE LUX_EVENT_PLAY LUX_EVENT_PLAYING LUX_EVENT_PROGRESS LUX_EVENT_RATECHANGE LUX_EVENT_RESIZE LUX_EVENT_SEEKED LUX_EVENT_SEEKING LUX_EVENT_STALLED LUX_EVENT_SUSPEND LUX_EVENT_TEXTTRACKADD LUX_EVENT_TEXTTRACKREMOVE LUX_EVENT_TEXTTRACKSCHANGE LUX_EVENT_TIMEUPDATE LUX_EVENT_VIDEOTRACKADD LUX_EVENT_VIDEOTRACKREMOVE LUX_EVENT_VIDEOTRACKSCHANGE LUX_EVENT_VOLUMECHANGE LUX_EVENT_WAITING LUX_EVENT_WARNING LUX_PLAYBACK_PATH_PIPELINE LUX_PLAYBACK_PATH_REASON_DEFAULT LUX_PLAYBACK_PATH_REASON_EXTERNAL_PLAYBACK LUX_PLAYBACK_PATH_REASON_INTERSTITIALS LUX_PLAYBACK_PATH_REASON_NO_URL_PLAYER LUX_PLAYBACK_PATH_REASON_REQUESTED LUX_PLAYBACK_PATH_REASON_UNSUPPORTED_SOURCE LUX_PLAYBACK_PATH_URL_PLAYER LUX_PRELOAD_AUTO LUX_PRELOAD_METADATA LUX_PRELOAD_NONE LUX_RENDITION_CAP_REASON_DECODE LUX_RENDITION_CAP_REASON_DISPLAY LUX_RENDITION_CAP_REASON_SETTING LUX_STATISTIC_AUDIO_UNDERRUNS LUX_STATISTIC_AVERAGE_INITIAL_STARTUP_TIME LUX_STATISTIC_AVERAGE_PLAYBACK_BITRATE LUX_STATISTIC_AVERAGE_PLAYBACK_STALLED_COUNT LUX_STATISTIC_AVERAGE_SEGMENT_BITRATE LUX_STATISTIC_AVERAGE_STALLED_TIME_PERCENTAGE LUX_STATISTIC_DISPLAY_HEIGHT LUX_STATISTIC_DISPLAY_WIDTH LUX_STATISTIC_DROPPED_FRAMES LUX_STATISTIC_LIVE_LATENCY LUX_STATISTIC_OVERLOAD_HEIGHT LUX_STATISTIC_PLAYBACK_FAILURE_PERCENTAGE LUX_STATISTIC_PLAYBACK_PATH LUX_STATISTIC_PLAYBACK_PATH_REASON LUX_STATISTIC_RENDITION_CAP_HEIGHT LUX_STATISTIC_RENDITION_CAP_REASON LUX_STATISTIC_RENDITION_SWITCH_COUNT LUX_STATISTIC_STARTUP_FAILURES LUX_STATUS_BUFFER_TOO_SMALL LUX_STATUS_INVALID_ARGUMENT LUX_STATUS_INVALID_HANDLE LUX_STATUS_OK LUX_STATUS_UNSUPPORTED LUX_STATUS_WRONG_THREAD LUX_STYLED_CUE_ASSIGN_ID LUX_STYLED_CUE_CONSTRAIN_SIZE_TO_ANCHOR LUX_STYLED_CUE_LINE_AUTO LUX_STYLED_CUE_RIGHT_TO_LEFT LUX_STYLED_CUE_SIZE_IS_REGION_EXTENT LUX_STYLED_CUE_SNAP_TO_LINES LUX_STYLED_CUE_VERTICAL LUX_STYLED_CUE_VERTICAL_GROWING_RIGHT LUX_STYLED_RUN_BOLD LUX_STYLED_RUN_HAS_BACKGROUND_COLOR LUX_STYLED_RUN_HAS_EMPHASIS_COLOR LUX_STYLED_RUN_HAS_FOREGROUND_COLOR LUX_STYLED_RUN_HAS_TIMESTAMP LUX_STYLED_RUN_ITALIC LUX_STYLED_RUN_UNDERLINE LUX_TEXT_EMPHASIS_POSITION_AFTER LUX_TEXT_EMPHASIS_POSITION_BEFORE LUX_TEXT_EMPHASIS_POSITION_OUTSIDE LUX_TEXT_EMPHASIS_STYLE_AUTO LUX_TEXT_EMPHASIS_STYLE_FILLED LUX_TEXT_EMPHASIS_STYLE_NONE LUX_TEXT_EMPHASIS_STYLE_OPEN LUX_TEXT_EMPHASIS_SYMBOL_CIRCLE LUX_TEXT_EMPHASIS_SYMBOL_DOT LUX_TEXT_EMPHASIS_SYMBOL_SESAME LUX_TEXT_TRACK_CAPTIONS LUX_TEXT_TRACK_CHAPTERS LUX_TEXT_TRACK_DESCRIPTIONS LUX_TEXT_TRACK_DISABLED LUX_TEXT_TRACK_HIDDEN LUX_TEXT_TRACK_METADATA LUX_TEXT_TRACK_SHOWING LUX_TEXT_TRACK_SUBTITLES LUX_THEME_REGISTRATION_ALLOW_DOWNGRADE LUX_THEME_REGISTRATION_ALLOW_PUBLISHER_CHANGE LUX_TIME_RANGES_BUFFERED LUX_TIME_RANGES_SEEKABLE LUX_UI_AD_EVENT_AD_START LUX_UI_AD_EVENT_BREAK_END LUX_UI_AD_EVENT_BREAK_START LUX_UI_AD_EVENT_PAUSE LUX_UI_AD_EVENT_PROGRESS LUX_UI_AD_EVENT_RESUME LUX_UI_AD_EVENT_SKIPPABLE_STATE_CHANGE LUX_UI_AD_FLAG_CLICK_THROUGH LUX_UI_AD_FLAG_PROVIDER_OWNS_SKIP LUX_UI_AD_FLAG_PROVIDER_RENDERS_UI LUX_UI_AD_FLAG_SKIPPABLE LUX_UI_CONTRAST_HIGH LUX_UI_CONTRAST_STANDARD LUX_UI_DENSITY_DESKTOP LUX_UI_DENSITY_PHONE LUX_UI_DENSITY_TABLET LUX_UI_DENSITY_TV LUX_UI_DIRECTION_DOWN LUX_UI_DIRECTION_LEFT LUX_UI_DIRECTION_RIGHT LUX_UI_DIRECTION_UP LUX_UI_DYNAMIC_RANGE_HDR LUX_UI_DYNAMIC_RANGE_SDR LUX_UI_EFFECT_AD_CLICK_THROUGH LUX_UI_EFFECT_AD_PAUSE LUX_UI_EFFECT_AD_RESUME LUX_UI_EFFECT_BACK_TO_APP LUX_UI_EFFECT_CUSTOM_ACTION LUX_UI_EFFECT_MENU_CHOICE LUX_UI_EFFECT_REQUEST_PRESENTATION LUX_UI_EFFECT_SET_CAPTION_MIRRORING LUX_UI_EFFECT_SKIP_AD LUX_UI_GAMUT_DISPLAY_P3 LUX_UI_GAMUT_REC2020 LUX_UI_GAMUT_SRGB LUX_UI_INTENT_ACTIVATE LUX_UI_INTENT_ACTIVATE_CUSTOM LUX_UI_INTENT_ACTIVATE_FOCUSED LUX_UI_INTENT_AD_CLICK_THROUGH LUX_UI_INTENT_APP_BACKGROUNDED LUX_UI_INTENT_APP_FOREGROUNDED LUX_UI_INTENT_BACK LUX_UI_INTENT_CANCEL_PIP LUX_UI_INTENT_CYCLE_TIME_MODE LUX_UI_INTENT_ENTER_PIP LUX_UI_INTENT_EXIT_PIP LUX_UI_INTENT_FOCUS_CHROME LUX_UI_INTENT_FOCUS_CONTROL LUX_UI_INTENT_FOCUS_TRAVERSE LUX_UI_INTENT_HIDE_CONTROLS LUX_UI_INTENT_MENU_ACTIVATE LUX_UI_INTENT_MENU_BACK LUX_UI_INTENT_MENU_NAVIGATE LUX_UI_INTENT_MENU_PICK LUX_UI_INTENT_MOVE_FOCUS LUX_UI_INTENT_NAVIGATE LUX_UI_INTENT_OPEN_MENU LUX_UI_INTENT_PASS_BACK LUX_UI_INTENT_PAUSE LUX_UI_INTENT_PLAY LUX_UI_INTENT_POINTER_ACTIVITY LUX_UI_INTENT_POINTER_ENTERED LUX_UI_INTENT_POINTER_LEFT LUX_UI_INTENT_POINTER_TRACK_DISTANCE LUX_UI_INTENT_SCRUB_BEGIN LUX_UI_INTENT_SCRUB_CANCEL LUX_UI_INTENT_SCRUB_END LUX_UI_INTENT_SCRUB_MOVE LUX_UI_INTENT_SEEK_STEPS LUX_UI_INTENT_SEEK_TO_FRACTION LUX_UI_INTENT_SEEK_TO_LIVE LUX_UI_INTENT_SET_VOLUME LUX_UI_INTENT_SHOW_CONTROLS LUX_UI_INTENT_SKIP_AD LUX_UI_INTENT_TOGGLE_CAPTIONS LUX_UI_INTENT_TOGGLE_CONTROLS LUX_UI_INTENT_TOGGLE_FULLSCREEN LUX_UI_INTENT_TOGGLE_MUTE LUX_UI_INTENT_TOGGLE_PIP LUX_UI_INTENT_TOGGLE_PLAY LUX_UI_INTENT_USE_INPUT LUX_UI_INTENT_VOLUME_STEPS LUX_UI_LAYOUT_DESKTOP LUX_UI_LAYOUT_MOBILE LUX_UI_LAYOUT_TV LUX_UI_MOTION_FULL LUX_UI_MOTION_REDUCED LUX_UI_PRESENTATION_FULLSCREEN LUX_UI_PRESENTATION_INLINE LUX_UI_PRESENTATION_PICTURE_IN_PICTURE LUX_UI_SCHEME_DARK LUX_UI_SCHEME_LIGHT LUX_UI_SECTION_ANIMATION LUX_UI_SECTION_ANNOUNCEMENTS LUX_UI_SECTION_CONTROLS LUX_UI_SECTION_FOCUS LUX_UI_SECTION_LAYOUT LUX_UI_SECTION_MENU LUX_UI_SECTION_MODES LUX_UI_SECTION_PROGRESS LUX_UI_SECTION_SEEK_BAR LUX_UI_SECTION_SIZE LUX_UI_SECTION_THEME_ANIMATIONS LUX_UI_SECTION_THEME_FONTS LUX_UI_SECTION_THEME_ICONS LUX_UI_SECTION_THEME_PALETTE LUX_UI_SECTION_THEME_SURFACES LUX_UI_SECTION_THEME_TOKENS LUX_UI_SLOT_LEADING LUX_UI_SLOT_PROGRESS LUX_UI_SLOT_TRAILING LUX_UI_TRISTATE_OFF LUX_UI_TRISTATE_ON LUX_UI_TRISTATE_UNCHANGED LUX_VIDEO_TRACK_ALTERNATIVE LUX_VIDEO_TRACK_CAPTIONS LUX_VIDEO_TRACK_COMMENTARY LUX_VIDEO_TRACK_DESCRIPTIONS LUX_VIDEO_TRACK_EMERGENCY LUX_VIDEO_TRACK_MAIN LUX_VIDEO_TRACK_METADATA LUX_VIDEO_TRACK_SIGN LUX_VIDEO_TRACK_SUBTITLES lux_event lux_status",
+        "lux_event::": "current_time duration error_code sequence struct_size type"
+      }
+    }
+  ],
+  "umbra/c_api/c_api.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "Direct access to raw handles, buffers, callbacks and constants. JNI translates them at the binding boundary. Functions are checked separately.",
+      "symbols": {
+        "": "LUX_AD_RESTRICTION_PLAYBACK_RATE LUX_AD_RESTRICTION_SEEK LUX_C_API_VERSION LUX_DIAGNOSTIC_CATEGORY_ABR LUX_DIAGNOSTIC_CATEGORY_ADS LUX_DIAGNOSTIC_CATEGORY_AUDIO LUX_DIAGNOSTIC_CATEGORY_BUFFER LUX_DIAGNOSTIC_CATEGORY_DECODE LUX_DIAGNOSTIC_CATEGORY_DEMUX LUX_DIAGNOSTIC_CATEGORY_DRM LUX_DIAGNOSTIC_CATEGORY_MANIFEST LUX_DIAGNOSTIC_CATEGORY_NET LUX_DIAGNOSTIC_CATEGORY_PLAYER LUX_DIAGNOSTIC_CATEGORY_PORT LUX_DIAGNOSTIC_CATEGORY_RENDER LUX_DIAGNOSTIC_CATEGORY_SETTINGS LUX_DIAGNOSTIC_CATEGORY_TEXT LUX_HTTP_FAILURE_CONNECTION LUX_HTTP_FAILURE_INVALID_REQUEST LUX_HTTP_FAILURE_REDIRECT LUX_HTTP_FAILURE_TIMEOUT LUX_HTTP_FAILURE_TLS LUX_HTTP_METHOD_GET LUX_HTTP_METHOD_HEAD LUX_HTTP_METHOD_POST LUX_HTTP_PRIORITY_HIGH LUX_HTTP_PRIORITY_LOW LUX_HTTP_PRIORITY_NORMAL LUX_HTTP_PROTOCOL_1_0 LUX_HTTP_PROTOCOL_1_1 LUX_HTTP_PROTOCOL_2 LUX_HTTP_PROTOCOL_3 LUX_HTTP_PROTOCOL_UNKNOWN LUX_HTTP_REQUEST_INIT LUX_HTTP_REQUEST_LICENCE LUX_HTTP_REQUEST_MANIFEST LUX_HTTP_REQUEST_MEDIA LUX_HTTP_REQUEST_PREFETCH LUX_LOG_LEVEL_DEBUG LUX_LOG_LEVEL_ERROR LUX_LOG_LEVEL_INFO LUX_LOG_LEVEL_VERBOSE LUX_LOG_LEVEL_WARNING LUX_PLAY_ABORT LUX_PLAY_NOT_ALLOWED LUX_PLAY_NOT_SUPPORTED LUX_PLAY_OK LUX_QUEUE_EVENT LUX_QUEUE_PLAY_RESULT LUX_TIMED_METADATA_EMSG LUX_TIMED_METADATA_ID3 LUX_TRACE_PHASE_BEGIN LUX_TRACE_PHASE_COUNTER LUX_TRACE_PHASE_END LUX_TRACE_PHASE_INSTANT LUX_UI_SECTION_COUNT LUX_UI_VIEW_MODEL_SECTION_COUNT lux_ad_break lux_ad_restriction lux_ad_time_mapping lux_audio_track lux_bitmap_cue lux_caption_frame lux_client_side_ad_break lux_error_info lux_handle lux_http_handle lux_http_header lux_http_request lux_http_response lux_http_transport lux_linear_ad lux_log_field lux_log_record lux_player_config lux_queue_entry lux_server_guided_ad_break lux_statistics lux_stitched_ad_break lux_styled_cue lux_styled_run lux_text_cue lux_theme_registration lux_timed_metadata lux_trace_record lux_track_handle lux_ui_ad_event lux_ui_config lux_ui_contexts lux_ui_effect lux_ui_frame lux_ui_handle lux_ui_intent lux_version_info lux_video_track",
+        "lux_ad_break::": "content_resume content_start end has_skip_control_duration has_skip_control_offset id_size restrict_jump restrict_skip skip_control_duration skip_control_offset start struct_size",
+        "lux_ad_restriction::": "break_id_size kind requested struct_size",
+        "lux_ad_time_mapping::": "content_time_for_stream_time has_mapping previous_break_for_stream_time release stream_time_for_content_time struct_size user_data",
+        "lux_audio_track::": "enabled id_size kind label_size language_size struct_size",
+        "lux_bitmap_cue::": "end_time flags height id region_height_percent region_width_percent region_x_percent region_y_percent start_time struct_size width",
+        "lux_caption_frame::": "changed cue_count showing struct_size version",
+        "lux_client_side_ad_break::": "content_start id_size struct_size",
+        "lux_error_info::": "code message_size struct_size",
+        "lux_http_header::": "name name_size value value_size",
+        "lux_http_request::": "allow_https_downgrade body body_size connect_timeout_ms has_range has_range_length header_count headers include_credentials max_redirects method priority range_length range_offset request_class struct_size url url_size",
+        "lux_http_response::": "buffered final_url final_url_size header_count headers protocol status struct_size",
+        "lux_http_transport::": "cancel pause release resume start struct_size user_data",
+        "lux_linear_ad::": "complete duration paused position ready_state reserved struct_size vast_error",
+        "lux_log_field::": "name name_size value value_size",
+        "lux_log_record::": "category field_count fields level message message_size struct_size",
+        "lux_player_config::": "headless http_transport log notify struct_size trace user_data",
+        "lux_queue_entry::": "event kind play_result request_id struct_size",
+        "lux_server_guided_ad_break::": "content_start duration has_resume_offset has_skip_control_duration has_skip_control_offset id_size restrict_jump restrict_skip resume_offset skip_control_duration skip_control_offset struct_size",
+        "lux_statistics::": "audio_underruns average_initial_startup_time_s average_playback_bitrate_kbps average_playback_stalled_count average_segment_bitrate_bps average_stalled_time_percentage display_height display_width dropped_frames live_latency_ms overload_height playback_failure_percentage playback_path playback_path_reason present_mask rendition_cap_height rendition_cap_reason rendition_switch_count reserved reserved_limits startup_failures struct_size",
+        "lux_stitched_ad_break::": "duration has_skip_control_duration has_skip_control_offset id_size restrict_jump restrict_skip skip_control_duration skip_control_offset start struct_size",
+        "lux_styled_cue::": "alignment_size ass_placement ass_script_height end_time fade_in_seconds fade_out_seconds flags id line line_alignment_size position position_alignment_size region_size ruby_annotation_size run_count run_struct_size shear_percent size start_time struct_size",
+        "lux_styled_run::": "background_argb class_count color_size emphasis_argb emphasis_position emphasis_style emphasis_symbol flags font_family_size font_size foreground_argb language_size reserved text_size timestamp voice_size",
+        "lux_text_cue::": "end_time id reserved start_time struct_size",
+        "lux_theme_registration::": "bundle bundle_size expected_digest expected_digest_size flags struct_size",
+        "lux_timed_metadata::": "duration id kind payload_size scheme_size start_time struct_size value_size",
+        "lux_trace_record::": "category name name_size phase struct_size value",
+        "lux_ui_ad_event::": "flags pod_position pod_size position_seconds reserved skip_offset_seconds struct_size type",
+        "lux_ui_config::": "draws_theme_layout layout right_to_left struct_size",
+        "lux_ui_contexts::": "contrast density dynamic_range motion scheme struct_size",
+        "lux_ui_effect::": "enabled kind presentation sequence struct_size",
+        "lux_ui_frame::": "changed_sections now_us section_versions struct_size",
+        "lux_ui_intent::": "argument kind reserved struct_size value",
+        "lux_version_info::": "requested_version struct_size supported_version",
+        "lux_video_track::": "bitrate_bps codec_size height id_size kind label_size language_size selected struct_size"
+      }
+    }
+  ],
+  "umbra/c_api/error_codes.h": [
+    {
+      "status": "Bound",
+      "kotlin": "ErrorCode",
+      "reason": "Kotlin generates the matching error constants from the same catalogue.",
+      "symbols": {
+        "": "LUX_ERROR_ADS_UNAVAILABLE LUX_ERROR_AD_MODEL_UNAVAILABLE LUX_ERROR_CAPABILITY_CHANGED LUX_ERROR_CODEC_UNSUPPORTED LUX_ERROR_DECODER_FALLBACK LUX_ERROR_DECODER_INITIALIZATION_FAILED LUX_ERROR_DRM_BACKEND_FAILURE LUX_ERROR_DRM_BACKEND_OPERATION_FAILED LUX_ERROR_DRM_CONFIGURATION_UNSUPPORTED LUX_ERROR_DRM_KEY_EXPIRED LUX_ERROR_DRM_LICENSE_DENIED LUX_ERROR_DRM_LICENSE_REQUEST_FAILED LUX_ERROR_DRM_LICENSE_RESPONSE_INVALID LUX_ERROR_DRM_LICENSE_TIMEOUT LUX_ERROR_DRM_SESSION_INVALID_STATE LUX_ERROR_LIVE_BEHIND_WINDOW LUX_ERROR_MANIFEST_INVALID LUX_ERROR_MEDIA_CORRUPT LUX_ERROR_NETWORK_ACCESS_DENIED LUX_ERROR_NETWORK_RANGE_UNSATISFIABLE LUX_ERROR_NETWORK_REDIRECT_REFUSED LUX_ERROR_NETWORK_REQUEST_FAILED LUX_ERROR_NETWORK_SCHEME_UNSUPPORTED LUX_ERROR_NETWORK_SERVER_ERROR LUX_ERROR_NETWORK_TIMEOUT LUX_ERROR_NETWORK_TLS_FAILED LUX_ERROR_NETWORK_TLS_POST_QUANTUM_REQUIRED LUX_ERROR_NETWORK_URL_INVALID LUX_ERROR_PLAYBACK_PATH_UNAVAILABLE LUX_ERROR_PLAYER_CANCELLED LUX_ERROR_PLAYER_INTERNAL LUX_ERROR_SETTINGS_INVALID LUX_ERROR_SOURCE_ACCESS_DENIED LUX_ERROR_SOURCE_NOT_FOUND LUX_ERROR_SOURCE_NOT_READABLE LUX_ERROR_SOURCE_READ_FAILED LUX_ERROR_SOURCE_TYPE_UNSUPPORTED LUX_ERROR_TEXT_FEATURE_UNSUPPORTED LUX_ERROR_TEXT_INVALID LUX_ERROR_URL_PLAYER_API_GAP"
+      }
+    }
+  ],
+  "umbra/drm/drm.h": [
+    {
+      "status": "Follow-up",
+      "reason": "#235 covers the SDK key-system configuration and session API.",
+      "symbols": {
+        "umbra::drm::": "AccessResult InitDataType KeyInformation KeyStatus KeySystemAccess KeySystemConfiguration MediaKeySession MediaKeys MessageEvent MessageType OperationResult SessionCreateResult SessionState SessionType",
+        "umbra::drm::AccessResult::": "Succeeded access error",
+        "umbra::drm::InitDataType::": "kCenc kKeyIds kSkd",
+        "umbra::drm::KeyInformation::": "key_id status",
+        "umbra::drm::KeyStatus::": "kExpired kInternalError kOutputDownscaled kOutputRestricted kReleased kStatusPending kUsable",
+        "umbra::drm::KeySystemAccess::": "CreateMediaKeys GetConfiguration GetKeySystem Request",
+        "umbra::drm::KeySystemConfiguration::": "content_types init_data_types session_types",
+        "umbra::drm::MediaKeySession::": "Close GenerateRequest GetKeyStatuses GetSessionId GetSessionType GetState KeyStatusesHandler MediaKeySession MediaKeySession MessageHandler SetKeyStatusesHandler SetMessageHandler Update operator= operator= ~MediaKeySession",
+        "umbra::drm::MediaKeys::": "CreateSession",
+        "umbra::drm::MessageEvent::": "message type",
+        "umbra::drm::MessageType::": "kIndividualizationRequest kLicenseRenewal kLicenseRequest",
+        "umbra::drm::OperationResult::": "Code Failure Succeeded Success code error",
+        "umbra::drm::OperationResult::Code::": "kFailure kSuccess",
+        "umbra::drm::SessionCreateResult::": "Succeeded error session",
+        "umbra::drm::SessionState::": "kClosed kCreated",
+        "umbra::drm::SessionType::": "kTemporary"
+      }
+    },
+    {
+      "status": "Proposed exclusion",
+      "reason": "The native backend interfaces and callbacks implement platform DRM.",
+      "symbols": {
+        "umbra::drm::": "Backend BackendCapabilities BackendSessionResult CompletionCallback KeyStatusesCallback MessageCallback",
+        "umbra::drm::Backend::": "Close CreateSession DestroySession GenerateRequest GetCapabilities GetKeySystem Update ~Backend",
+        "umbra::drm::BackendCapabilities::": "content_types init_data_types session_types",
+        "umbra::drm::BackendSessionResult::": "Failure Succeeded Success error session_id"
+      }
+    }
+  ],
+  "umbra/player/ad_breaks.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "Separate native DTO fields and constants. Kotlin exposes the corresponding break and timeline models through LuxPlayer.",
+      "symbols": {
+        "umbra::player::AdBreakInfo::": "content_resume content_start end id operator== restrict_jump restrict_skip skip_control_duration skip_control_offset start",
+        "umbra::player::AdRestriction::": "break_id kind requested",
+        "umbra::player::AdRestrictionKind::": "kPlaybackRate kSeek",
+        "umbra::player::AdTimeMapping::": "ContentTimeForStreamTime HasMapping PreviousBreakForStreamTime StreamTimeForContentTime ~AdTimeMapping",
+        "umbra::player::ClientSideAdBreak::": "content_start id",
+        "umbra::player::ServerGuidedAdBreak::": "content_start duration id restrict_jump restrict_skip resume_offset skip_control_duration skip_control_offset",
+        "umbra::player::StitchedAdBreak::": "duration id restrict_jump restrict_skip skip_control_duration skip_control_offset start"
+      }
+    }
+  ],
+  "umbra/player/events.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "Direct access to native event storage and subscription mechanics. The event table records the Kotlin classes and payloads that cross the C ABI.",
+      "symbols": {
+        "umbra::player::AbortEvent::": "kName kType state",
+        "umbra::player::AudioTrackAddEvent::": "kName kType state track_id",
+        "umbra::player::AudioTrackRemoveEvent::": "kName kType state track_id",
+        "umbra::player::AudioTracksChangeEvent::": "kName kType state",
+        "umbra::player::CanPlayEvent::": "kName kType state",
+        "umbra::player::CanPlayThroughEvent::": "kName kType state",
+        "umbra::player::DrmSessionInfo::": "key_statuses key_system operator== session_id",
+        "umbra::player::DrmSessionUpdateEvent::": "kName kType session state",
+        "umbra::player::DurationChangeEvent::": "kName kType state",
+        "umbra::player::ElementState::": "current_time duration ended network_state paused ready_state seeking",
+        "umbra::player::EmptiedEvent::": "kName kType state",
+        "umbra::player::EndedEvent::": "kName kType state",
+        "umbra::player::ErrorEvent::": "error kName kType state",
+        "umbra::player::EventType::": "kAbort kAudioTrackAdd kAudioTrackRemove kAudioTracksChange kCanPlay kCanPlayThrough kDrmSessionUpdate kDurationChange kEmptied kEnded kError kKeyStatusChange kLiveEdgeChange kLoadStart kLoadedData kLoadedMetadata kPause kPlay kPlaying kProgress kRateChange kResize kSeeked kSeeking kStalled kSuspend kTextTrackAdd kTextTrackRemove kTextTracksChange kTimeUpdate kVideoTrackAdd kVideoTrackRemove kVideoTracksChange kVolumeChange kWaiting kWarning",
+        "umbra::player::KeyStatus::": "kExpired kInternalError kOutputDownscaled kOutputRestricted kReleased kStatusPending kUsable",
+        "umbra::player::KeyStatusChangeEvent::": "kName kType session state",
+        "umbra::player::KeyStatusEntry::": "key_id operator== status",
+        "umbra::player::": "KeyStatusName",
+        "umbra::player::LiveEdgeChangeEvent::": "kName kType state",
+        "umbra::player::LoadStartEvent::": "kName kType state",
+        "umbra::player::LoadedDataEvent::": "kName kType state",
+        "umbra::player::LoadedMetadataEvent::": "kName kType state",
+        "umbra::player::PauseEvent::": "kName kType state",
+        "umbra::player::PlayEvent::": "kName kType state",
+        "umbra::player::PlayingEvent::": "kName kType state",
+        "umbra::player::ProgressEvent::": "kName kType state",
+        "umbra::player::RateChangeEvent::": "kName kType state",
+        "umbra::player::ResizeEvent::": "kName kType state",
+        "umbra::player::SeekedEvent::": "kName kType state",
+        "umbra::player::SeekingEvent::": "kName kType state",
+        "umbra::player::StalledEvent::": "kName kType state",
+        "umbra::player::Subscription::": "Cancel Subscription Subscription Subscription Subscription active operator= operator= ~Subscription",
+        "umbra::player::SuspendEvent::": "kName kType state",
+        "umbra::player::TextTrackAddEvent::": "kName kType state",
+        "umbra::player::TextTrackRemoveEvent::": "kName kType state",
+        "umbra::player::TextTracksChangeEvent::": "kName kType state",
+        "umbra::player::TimeUpdateEvent::": "kName kType state",
+        "umbra::player::VideoTrackAddEvent::": "kName kType state track_id",
+        "umbra::player::VideoTrackRemoveEvent::": "kName kType state track_id",
+        "umbra::player::VideoTracksChangeEvent::": "kName kType state",
+        "umbra::player::VolumeChangeEvent::": "kName kType state",
+        "umbra::player::WaitingEvent::": "kName kType state",
+        "umbra::player::WarningEvent::": "detail kName kType state"
+      }
+    }
+  ],
+  "umbra/player/media_error.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "Direct use of native error fields and mapping helpers. Kotlin exposes LuxPlayerError and the generated error catalogue.",
+      "symbols": {
+        "umbra::player::MediaError::": "MediaError category code detail http_status message platform_code",
+        "umbra::player::MediaErrorCode::": "kAborted kDecode kNetwork kSrcNotSupported",
+        "umbra::player::": "MediaErrorCodeFor MediaErrorCodeFor"
+      }
+    }
+  ],
+  "umbra/player/media_state.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "Separate native enum constants. Kotlin exposes the state through player properties and its own enum values.",
+      "symbols": {
+        "umbra::player::CanPlayTypeResult::": "kMaybe kNone kProbably",
+        "umbra::player::NetworkState::": "kEmpty kIdle kLoading kNoSource",
+        "umbra::player::Preload::": "kAuto kMetadata kNone",
+        "umbra::player::ReadyState::": "kHaveCurrentData kHaveEnoughData kHaveFutureData kHaveMetadata kHaveNothing"
+      }
+    }
+  ],
+  "umbra/player/observability.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "Direct use of native logging and tracing records. Kotlin exposes the records and callback contracts in their SDK representation.",
+      "symbols": {
+        "umbra::player::LogLevel::": "kDebug kError kInfo kVerbose kWarning",
+        "umbra::player::LogRecord::": "category fields level message",
+        "umbra::player::TraceCategory::": "kAbr kAds kAudio kBuffer kDecode kDemux kDrm kManifest kNet kPlayer kPort kRender kSettings kText",
+        "umbra::player::TracePhase::": "kBegin kCounter kEnd kInstant",
+        "umbra::player::TraceRecord::": "category name phase value"
+      }
+    }
+  ],
+  "umbra/player/play_result.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "Direct use of native play-result fields and constants. The Kotlin suspending call exposes the outcome.",
+      "symbols": {
+        "umbra::player::PlayResult::": "code detail",
+        "umbra::player::PlayResultCode::": "kAbort kNotAllowed kNotSupported kOk"
+      }
+    }
+  ],
+  "umbra/player/player.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "The native lifecycle methods and option fields. The existing Player and public types tables record the Kotlin constructor, lifecycle and option policy.",
+      "symbols": {
+        "umbra::player::FastSeekSnap::": "kNearest kPrevious",
+        "umbra::player::Player::": "Player operator= ~Player",
+        "umbra::player::PlayerOptions::": "allow_playback ca_bundle_path evidence_sink fast_seek_snap headless headless_display_height headless_display_width log_sink maximum_audible_rate minimum_audible_rate on_events_available post_task preroll_ms qoe_enabled runs_on_sequence text_cue_memory_budget_kb trace_sink",
+        "umbra::player::VideoOutputResult::": "kAccepted kRejected kUnsupported"
+      }
+    }
+  ],
+  "umbra/player/settings.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "Direct access to the native Settings object. The SDK exposes per-player settings through LuxPlayer.",
+      "symbols": {
+        "umbra::player::Settings::": "Get ResetUser Set SetUser Settings operator= ~Settings"
+      }
+    }
+  ],
+  "umbra/player/statistics.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "Access to the native statistics structs. Kotlin exposes the fields that cross the C ABI through LuxStatistics. Metric stability is covered by the existing exclusion.",
+      "symbols": {
+        "umbra::player::MetricStability::": "kStable kUnstable",
+        "umbra::player::PlaybackPathKind::": "kPipeline kUrlPlayer",
+        "umbra::player::PlaybackPathReason::": "kDefault kExternalPlayback kInterstitials kNoUrlPlayer kRequested kUnsupportedSource",
+        "umbra::player::RenditionCapReason::": "kDecode kDisplay kSetting",
+        "umbra::player::Statistic::": "stability value",
+        "umbra::player::StatisticsSnapshot::": "average_initial_startup_time_s average_playback_bitrate_kbps average_playback_stalled_count average_segment_bitrate_bps average_stalled_time_percentage dropped_frames live_latency_ms playback_failure_percentage rendition_switch_count startup_failures unstable_debug",
+        "umbra::player::UnstableDebugStatistics::": "audio_underruns display_height display_width events_received last_event_timestamp_ms live_max_latency_ms live_min_latency_ms live_target_latency_ms overload_height playback_path playback_path_reason rendition_cap_height rendition_cap_reason transport_latency_ms transport_packets_dropped transport_packets_lost transport_packets_received transport_packets_retransmitted transport_round_trip_ms"
+      }
+    }
+  ],
+  "umbra/player/text_track.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "Direct access to native cue storage, constructors and fields. Kotlin works with cue and track snapshots and the player operations in the text track table.",
+      "symbols": {
+        "umbra::player::AssCuePlacement::": "kAligned kNotAss kPositioned",
+        "umbra::player::BitmapCue::": "end_time has_region height id region_height_percent region_width_percent region_x_percent region_y_percent rgba root_aspect_ratio start_time width",
+        "umbra::player::CueRegionMode::": "kPlaced kScrollUp kStacked",
+        "umbra::player::StyledTextRun::": "background_argb bold classes color emphasis font_family font_size foreground_argb has_background_color has_foreground_color has_timestamp italic language text timestamp underline voice",
+        "umbra::player::TextCue::": "alignment ass_placement ass_script_height constrain_size_to_anchor end_time fade_in_seconds fade_out_seconds font_size_basis_height has_region_background has_region_box id line line_alignment line_auto line_height position position_alignment region region_background_argb region_height_percent region_mode region_width_percent region_x_percent region_y_percent right_to_left ruby_annotation runs shear_percent size size_is_region_extent snap_to_lines start_time vertical vertical_growing_right",
+        "umbra::player::TextEmphasis::": "color_argb has_color position style symbol",
+        "umbra::player::TextEmphasisPosition::": "kAfter kBefore kOutside",
+        "umbra::player::TextEmphasisStyle::": "kAuto kFilled kNone kOpen",
+        "umbra::player::TextEmphasisSymbol::": "kCircle kDot kSesame",
+        "umbra::player::TextTrack::": "TextTrack TextTrack operator= ~TextTrack",
+        "umbra::player::TextTrackKind::": "kCaptions kChapters kDescriptions kMetadata kSubtitles",
+        "umbra::player::TextTrackList::": "Add AddChangeListener AddEventListener Remove TextTrackList TextTrackList item length operator= ~TextTrackList",
+        "umbra::player::TextTrackListEventType::": "kAddTrack kChange kRemoveTrack",
+        "umbra::player::TextTrackMode::": "kDisabled kHidden kShowing"
+      }
+    }
+  ],
+  "umbra/player/time_ranges.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "Direct access to the native collection and range fields. Kotlin exposes buffered and seekable ranges as lists.",
+      "symbols": {
+        "umbra::player::TimeRange::": "end start",
+        "umbra::player::TimeRanges::": "TimeRanges TimeRanges end length start"
+      }
+    }
+  ],
+  "umbra/player/timed_metadata.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "Direct access to the native metadata fields and constants. Kotlin publishes the metadata snapshot through a Flow.",
+      "symbols": {
+        "umbra::player::TimedMetadata::": "duration id kind payload scheme start_time value",
+        "umbra::player::TimedMetadataKind::": "kEmsg kId3",
+        "umbra::player::": "kMaxPendingTimedMetadata"
+      }
+    }
+  ],
+  "umbra/player/tracks.h": [
+    {
+      "status": "Proposed exclusion",
+      "reason": "Direct access to the native track fields and constants. Kotlin exposes audio and video track snapshots.",
+      "symbols": {
+        "umbra::player::AudioTrack::": "enabled id kind label language",
+        "umbra::player::AudioTrackKind::": "kAlternative kCaptions kCommentary kDescriptions kDub kEmergency kMain kMetadata kSign kSubtitles",
+        "umbra::player::VideoTrack::": "bitrate_bps codec height id kind label language selected",
+        "umbra::player::VideoTrackKind::": "kAlternative kCaptions kCommentary kDescriptions kEmergency kMain kMetadata kSign kSubtitles"
+      }
+    }
+  ]
+}

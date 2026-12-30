@@ -153,7 +153,6 @@ export class ThemeLayout {
       });
     }
     if (last !== undefined) {
-      this.#placeChrome(last.node);
       const [learnMore, skip] = ["ad_learn_more", "skip_ad"].map((name) =>
         section.ad_band.includes(name) ? nodes.get(name) : undefined);
       if (learnMore !== undefined && !placed.has(learnMore)) {
@@ -223,18 +222,6 @@ export class ThemeLayout {
   #heightAbove() {
     const top = this.#rows.filter((row) => row.region === "top").at(-1)?.node;
     return top === undefined ? 0 : top.offsetTop + top.offsetHeight;
-  }
-
-  #placeChrome(fallback) {
-    const chrome = this.#fixed.chrome;
-    const trailing = this.#slots.filter((slot) => slot.slot === "trailing").at(-1)?.node;
-    if (trailing !== undefined) {
-      if (chrome.nextElementSibling !== trailing) {
-        trailing.before(chrome);
-      }
-    } else if (chrome.parentNode !== fallback) {
-      fallback.append(chrome);
-    }
   }
 
   reset() {

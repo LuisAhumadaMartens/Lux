@@ -36,13 +36,14 @@ class UiDriverTest : public testing::Test {
   };
 
   UiDriver::Options Options() {
-    UiDriver::Options options;
-    options.post_delayed_task = [this](std::function<void()> task,
-                                       Micros delay_us) {
-      tasks_.push_back({.due_us = Now() + delay_us, .run = std::move(task)});
-    };
-    options.request_frame = [this] { ++frames_requested_; };
-    return options;
+    return {.config = {},
+            .post_delayed_task =
+                [this](std::function<void()> task, Micros delay_us) {
+                  tasks_.push_back(
+                      {.due_us = Now() + delay_us, .run = std::move(task)});
+                },
+            .request_frame = [this] { ++frames_requested_; },
+            .host_effect_capacity = kDefaultHostEffectCapacity};
   }
 
   void Create() { Create(Options()); }
@@ -683,7 +684,7 @@ TEST_F(UiDriverTest, TheHideDelayFollowsTheLastInput) {
       HideDelays{.pointer_ms = 2500, .touch_ms = 3000, .remote_ms = 4000};
   driver_->SetConfig(config);
   driver_->Dispatch(Intent{HideControls{}});
-  const auto hides_after = [this](std::int64_t delay_ms) {
+  const auto hides_after = [this](int delay_ms) {
     driver_->Dispatch(Intent{ShowControls{}});
     AdvanceMillis(delay_ms - 1);
     EXPECT_TRUE(driver_->TakeSnapshot()->modes.chrome_visible) << delay_ms;

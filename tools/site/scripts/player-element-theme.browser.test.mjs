@@ -166,6 +166,10 @@ async function withPlayer(options, body) {
           layout: shared.layout, duration: microseconds(shared.duration), position: microseconds(shared.position),
           fraction: shared.position / shared.duration, elapsed: shared.position, total: shared.duration,
         });
+        if (shared.liveButton) {
+          Object.assign(sections.controls.items.find((item) => item.name === "live"),
+            { visible: true, enabled: true, focusable: true });
+        }
         const fixedNames = ["controls", "menu", "seek_bar", "focus", "announcements", "modes"];
         class SharedStateUi extends FakeLuxUi {
           constructor(media, uiOptions) {
@@ -232,9 +236,6 @@ function layoutSnapshot(tab) {
       if (item.dataset.slot !== undefined) {
         return `${item.dataset.slot}${grows}(${controls(item).join(" ")})`;
       }
-      if (item.classList.contains("custom")) {
-        return "chrome";
-      }
       if (item.dataset.control !== undefined) {
         return item.dataset.control;
       }
@@ -254,7 +255,7 @@ const layouts = [
     expected: {
       bottom: [
         ["progress*(seek_bar)"],
-        ["leading(play_pause mute volume)", "time", "spacer*", "chrome", "trailing(settings pip fullscreen)"],
+        ["leading(play_pause mute volume)", "time", "spacer*", "trailing(settings pip fullscreen)"],
       ],
     },
   },
@@ -265,7 +266,7 @@ const layouts = [
       top: [["title"]],
       bottom: [
         ["progress*(seek_bar)"],
-        ["leading(play_pause)", "time", "spacer*", "chrome", "trailing(settings mute pip fullscreen)"],
+        ["leading(play_pause)", "time", "spacer*", "trailing(settings mute pip fullscreen)"],
       ],
     },
   },
@@ -274,7 +275,7 @@ const layouts = [
     settings: { "ui.theme.id": INLINE },
     expected: {
       bottom: [
-        ["leading(play_pause mute volume)", "time", "progress*(seek_bar)", "time time-secondary", "chrome",
+        ["leading(play_pause mute volume)", "time", "progress*(seek_bar)", "time time-secondary",
           "trailing(settings pip fullscreen)"],
       ],
     },
@@ -283,7 +284,7 @@ const layouts = [
     name: "edge",
     settings: { "ui.theme.id": EDGE },
     expected: {
-      bottom: [["leading(play_pause mute volume)", "spacer*", "time time-secondary", "chrome", "trailing(settings pip fullscreen)"]],
+      bottom: [["leading(play_pause mute volume)", "spacer*", "time time-secondary", "trailing(settings pip fullscreen)"]],
       edge: [["progress*(seek_bar)"]],
     },
   },
@@ -294,7 +295,7 @@ const layouts = [
     expected: {
       top: [["title", "spacer*", "top_trailing(settings volume)"]],
       centre: [["centre(play_pause)"]],
-      bottom: [["leading()", "spacer*", "time time-secondary", "chrome", "trailing(mute pip fullscreen)"]],
+      bottom: [["leading()", "spacer*", "time time-secondary", "trailing(mute pip fullscreen)"]],
       edge: [["progress*(seek_bar)"]],
     },
   },
@@ -734,7 +735,7 @@ function geometry(tab) {
     const shown = [...shadow.querySelectorAll("button, input.volume:not([data-volume-popup]), .time, .seekbar")]
       .filter((node) => node.getClientRects().length > 0 && node.getBoundingClientRect().width > 0
         && getComputedStyle(node).visibility !== "hidden")
-      .map((node) => ({ name: node.dataset.control ?? node.dataset.chrome ?? node.className, box: node.getBoundingClientRect() }));
+      .map((node) => ({ name: node.dataset.control ?? node.className, box: node.getBoundingClientRect() }));
     const clipped = shown.filter(({ box }) => box.left < host.left - 0.5 || box.right > host.right + 0.5
       || box.top < host.top - 0.5 || box.bottom > host.bottom + 0.5).map(({ name }) => name);
     const overlaps = shown.flatMap((first, index) => shown.slice(index + 1)
@@ -833,7 +834,9 @@ test("keeps VOD progress beside Play while it fits and wraps when the controls c
   const [desktop] = frames;
   for (const [width, separate] of [[480, false], [340, true]]) {
     const size = { width, height: 270 };
-    const narrow = { ...inFrame(desktop, INLINE), size, context: { viewport: size } };
+    const framed = inFrame(desktop, INLINE);
+    const playback = { ...framed.playback, liveButton: separate };
+    const narrow = { ...framed, playback, size, context: { viewport: size } };
     await withPlayer(narrow, async (tab) => {
       const measured = await geometry(tab);
       assert.deepEqual({ clipped: measured.clipped, overlaps: measured.overlaps }, { clipped: [], overlaps: [] });
