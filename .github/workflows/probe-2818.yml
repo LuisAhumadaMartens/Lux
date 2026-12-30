@@ -1,0 +1,54 @@
+name: probe-2818
+on:
+  push:
+    branches: [probe/issue-2818]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  probe:
+    name: probe (${{ matrix.shard }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    env:
+      LUX_RELEASE_BROWSER: firefox-previous
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: tools/site/.nvmrc
+          package-manager-cache: false
+      - name: Fetch the engine of the failed run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 52601893956 -R "$GITHUB_REPOSITORY" -n mse-engine -D build
+      - name: Prepare Firefox
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libavcodec60 pulseaudio pulseaudio-utils gdb
+          pulseaudio --start --exit-idle-time=-1 --load="module-null-sink sink_name=lux"
+          pactl set-default-sink lux
+          version="$(python3 tools/compatibility/browser_releases.py "$LUX_RELEASE_BROWSER")"
+          install_dir="$RUNNER_TEMP/release-browser"
+          mkdir -p "$install_dir"
+          curl -fsSL --retry 3 "https://archive.mozilla.org/pub/firefox/releases/$version/linux-x86_64/en-US/firefox-$version.tar.xz" -o "$install_dir/firefox.tar.xz"
+          tar -xJf "$install_dir/firefox.tar.xz" -C "$install_dir"
+          printf 'LUX_RELEASE_VERSION=%s\nLUX_RELEASE_BINARY=%s\nLUX_RELEASE_DRIVER=%s\n' \
+            "$version" "$install_dir/firefox/firefox" "$GECKOWEBDRIVER/geckodriver" >> "$GITHUB_ENV"
+      - name: Repeat the WebM clips until one hangs
+        run: |
+          for round in $(seq 1 45); do
+            echo "round $round"
+            node --test --test-name-pattern='in WebM through WebCodecs' tools/site/scripts/mse-playback.safari.test.mjs > round.log 2>&1 || true
+            if grep -q 'PROBE HANG' round.log; then
+              cat round.log
+              exit 1
+            fi
+            grep -E '^ℹ (pass|fail)|✖|TimeoutError' round.log | head -8 || true
+          done

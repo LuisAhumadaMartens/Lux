@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { setTimeout as pause } from "node:timers/promises";
 
 const jsonHeaders = { "content-type": "application/json" };
@@ -52,7 +53,15 @@ export class WebDriverSession {
 
   command(method, path, body) {
     const signal = this.#commandTimeout === undefined ? undefined : AbortSignal.timeout(this.#commandTimeout);
-    return request(this.#endpoint, method, `/session/${this.#id}${path}`, body, signal);
+    const started = Date.now();
+    return request(this.#endpoint, method, `/session/${this.#id}${path}`, body, signal).catch((error) => {
+      if (error.name === "TimeoutError" && !globalThis.probeDiagnosed) {
+        globalThis.probeDiagnosed = true;
+        console.log(`PROBE HANG ${method} ${path} after ${Date.now() - started} ms: ${String(body?.script ?? "").slice(0, 2500)} ${JSON.stringify(body?.args ?? body ?? null).slice(0, 500)}`);
+        execFileSync("bash", [new URL("../../probe/diagnose.sh", import.meta.url).pathname], { stdio: "inherit", cwd: new URL("../../../", import.meta.url).pathname });
+      }
+      throw error;
+    });
   }
 
   navigate(url) {

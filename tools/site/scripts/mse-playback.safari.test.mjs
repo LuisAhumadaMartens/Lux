@@ -183,7 +183,7 @@ async function openSession() {
         "goog:chromeOptions": { binary, args: ["--headless", "--disable-background-networking"] },
       }),
       ...(browserName === "firefox" && {
-        "moz:firefoxOptions": { binary, args: ["-headless"] },
+        "moz:firefoxOptions": { binary, args: ["-headless"], prefs: { "devtools.console.stdout.content": true } },
       }),
       timeouts: { script: 60000 },
       ...(simulator && { platformName: "iOS", "safari:useSimulator": true, "safari:deviceType": simulator }),
