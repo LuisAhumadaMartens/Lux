@@ -363,7 +363,7 @@ struct LuxUISlider: View {
         .disabled(!control.enabled)
         .modifier(
             LuxUISliderRemote(
-                remote: remote, focusable: control.isFocusTarget, seeks: control.takesRemoteSeek,
+                remote: remote, model: model, focusable: control.isFocusTarget, seeks: control.takesRemoteSeek,
                 focused: focus.wrappedValue == control.name,
                 adjustingVolume: $adjustingVolume,
                 volumeStep: control.name == "volume" ? { forward in
@@ -563,6 +563,7 @@ struct LuxUIRemoteCommands: ViewModifier {
 
 struct LuxUISliderRemote: ViewModifier {
     let remote: LuxRemoteController
+    let model: LuxUIModel
     let focusable: Bool
     let seeks: Bool
     let focused: Bool
@@ -577,6 +578,7 @@ struct LuxUISliderRemote: ViewModifier {
             .onTapGesture {
                 if volumeStep != nil, focused, focusable {
                     adjustingVolume.toggle()
+                    model.send(.showControls)
                 } else {
                     remote.handle(.select)
                 }
@@ -601,7 +603,10 @@ struct LuxUISliderRemote: ViewModifier {
     #if os(tvOS)
     private var exitAdjustmentCommand: (() -> Void)? {
         guard adjustingVolume, focused, focusable else { return nil }
-        return { adjustingVolume = false }
+        return {
+            adjustingVolume = false
+            model.send(.showControls)
+        }
     }
 
     private var moveCommand: ((MoveCommandDirection) -> Void)? {
