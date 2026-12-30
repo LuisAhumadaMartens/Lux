@@ -119,6 +119,39 @@ class GenerateThemesTest(unittest.TestCase):
         self.write_index("alpha")
         self.assertEqual(self.problems(), ["themes/index.json does not list cat.lux.theme.beta"])
 
+    def test_a_deleted_recipe_is_reported(self):
+        (self.root / generate_themes.RECIPES / "beta.json").unlink()
+        self.assertEqual(self.problems(), [f"themes/beta has no recipe in {generate_themes.RECIPES}"])
+
+    def test_a_theme_written_by_hand_needs_no_recipe(self):
+        self.write_index("classic", "edge", "inline", "alpha", "beta")
+        self.assertEqual(self.problems(), [])
+
+    def test_a_recipe_cannot_replace_a_theme_written_by_hand(self):
+        folder = self.root / "themes/classic"
+        folder.mkdir()
+        (folder / "theme.json").write_text("{}", encoding="utf-8")
+        self.add("Classic")
+        output = io.StringIO()
+        with mock.patch.object(generate_themes, "ROOT", self.root), contextlib.redirect_stderr(output):
+            self.assertEqual(generate_themes.main([]), 1)
+        self.assertIn("themes/classic is written by hand", output.getvalue())
+        self.assertEqual((folder / "theme.json").read_text(encoding="utf-8"), "{}")
+
+    def test_an_invisible_track_stays_invisible(self):
+        self.add("Alpha", bar={"near_opacity": 0})
+        tokens = json.loads(generate_themes.render(self.root)["alpha"][generate_themes.TOKEN_FILE])
+        self.assertEqual(tokens["color"]["theme"]["track"]["$value"]["alpha"], 0)
+
+    def test_text_that_looks_like_an_array_is_kept(self):
+        description = "Steps of [1,  2] pixels."
+        self.add("Alpha", description=description)
+        text = generate_themes.render(self.root)["alpha"]["theme.json"]
+        self.assertEqual(json.loads(text)["description"], description)
+        self.assertEqual(
+            generate_themes.text_of({"text": description, "list": [1, 2.5], "names": ["a"], "none": {}}),
+            '{\n  "text": "Steps of [1,  2] pixels.",\n  "list": [1, 2.5],\n  "names": [\n    "a"\n  ],\n  "none": {}\n}\n')
+
     def test_the_check_fails_when_a_theme_is_out_of_date(self):
         output = io.StringIO()
         with mock.patch.object(generate_themes, "ROOT", self.root), contextlib.redirect_stderr(output):
