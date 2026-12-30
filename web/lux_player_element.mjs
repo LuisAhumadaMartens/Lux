@@ -904,6 +904,7 @@ button[data-control="live"][data-live-edge="true"] .icon {
   --seek-rail-colour: var(--seek-near-colour);
 }
 .root[data-progress-states][data-layout="tv"] {
+  --seek-tv-scale: 1.5;
   --seek-rail-colour: var(--seek-tv-rest-colour);
 }
 .root[data-progress-states] .seekbar:where([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)) {
@@ -911,15 +912,15 @@ button[data-control="live"][data-live-edge="true"] .icon {
   --seek-rail-colour: var(--seek-awake-colour);
 }
 .root[data-progress-states] .track {
-  height: var(--seek-height);
+  height: calc(var(--seek-height) * var(--seek-tv-scale, 1));
   background: var(--seek-rail-colour);
   transition: height 160ms, background-color 200ms;
 }
 .root[data-progress-states] .region[data-region="edge"] .seek-knob {
   top: auto;
   bottom: var(--lux-spacing-tight);
-  width: var(--seek-edge-knob-width);
-  height: var(--seek-knob-diameter);
+  width: calc(var(--seek-edge-knob-width) * var(--seek-tv-scale, 1));
+  height: calc(var(--seek-knob-diameter) * var(--seek-tv-scale, 1));
   border-radius: var(--lux-radius-pill) var(--lux-radius-pill) 0 0;
   transform-origin: 50% 100%;
   --seek-knob-vertical-offset: 0%;
@@ -956,8 +957,8 @@ button[data-control="live"][data-live-edge="true"] .icon {
   position: absolute;
   inset-inline-start: var(--seek-position, 0%);
   top: 50%;
-  width: var(--seek-knob-diameter);
-  height: var(--seek-knob-diameter);
+  width: calc(var(--seek-knob-diameter) * var(--seek-tv-scale, 1));
+  height: calc(var(--seek-knob-diameter) * var(--seek-tv-scale, 1));
   border-radius: 50%;
   background: var(--lux-player-seekbar-played);
   box-shadow: var(--seek-knob-shadow);

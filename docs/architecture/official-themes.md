@@ -58,12 +58,12 @@ it once the format can carry it. The last column names the issue that adds the m
 | Trait | Default | Meaning | State |
 |-------|---------|---------|-------|
 | `layout` | `two_rows` | A file in `base/layouts/` | Drawn |
-| `bar.rest_px` | 4 | Height of the bar at rest | Desktop only ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
-| `bar.awake_px` | 8 | Height of the bar under the pointer | Web only ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
-| `bar.rest_opacity` | 0 | Strength of the unplayed part at rest | 0 makes the bar wake when the pointer is near. The strength drawn is always `bar.near_opacity` ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
+| `bar.rest_px` | 4 | Height of the bar at rest and with the pointer near | Drawn |
+| `bar.awake_px` | 8 | Height of the bar under the pointer | Drawn |
+| `bar.rest_opacity` | 0 | Strength of the unplayed part at rest | Drawn |
 | `bar.near_opacity` | 0.2 | Strength of the unplayed part with the pointer near | Drawn |
-| `bar.knob` | `awake` | When the knob shows | Desktop only ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
-| `bar.loaded` | `false` | Whether the loaded part shows | Drawn at rest on desktop; always drawn on the web and while awake ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
+| `bar.knob` | `awake` | When the knob shows | Drawn |
+| `bar.loaded` | `false` | Whether the loaded part shows | Drawn |
 | `bar.chapters` | `false` | Whether the bar is cut at chapters | Set in the theme, but no player draws it ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
 | `time.mode` | `combined` | Both times together, or one on each side | Drawn |
 | `time.separator` | `/` | Sign between the two times | Not drawn ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
@@ -76,11 +76,16 @@ it once the format can carry it. The last column names the issue that adds the m
 | `accent` | `#ffffff` | Colour of the played part | Drawn |
 | `ad_accent` | `#ffffff` | Colour of the played part of an ad | Not drawn ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
 | `play_button` | `bare` | What the big play button sits on | Not drawn ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
-| `shade_rest_opacity` | 1 | Strength of the bottom shade until the pointer is near | Not drawn ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
+| `shade.height` | 0.42 | Height of the bottom shade, as a part of the player's height | Drawn, except behind glass |
+| `shade.smallest_height` | 0.6 | The same in a player narrower than 240 pixels | Drawn, except behind glass |
+| `shade.rest_opacity` | 1 | Strength of the bottom shade until the pointer is near | Drawn, except behind glass |
 | `settings` | `panel` | Style of the settings menu | Not drawn ([#2875](https://github.com/LuisAhumadaMartens/Lux/issues/2875)) |
 | `skip` | `arrow` | Look of the skip feedback | Not drawn ([#2875](https://github.com/LuisAhumadaMartens/Lux/issues/2875)) |
 | `volume` | `sideways` | Direction in which the volume slider opens | Not drawn ([#2875](https://github.com/LuisAhumadaMartens/Lux/issues/2875)) |
 | `details` | `false` | Whether technical facts show in the controls | Not drawn ([#1686](https://github.com/LuisAhumadaMartens/Lux/issues/1686)) |
+
+*Drawn* means on the web and on desktop. The Apple and Android players take the colours, sizes, icons, and layout of a
+theme, and draw one state of the bar over a flat shade.
 
 The players centre a 22 pixel icon in a larger touch target. The generator subtracts that difference from
 `spacing.side_px`, so that the icon, and not its target, sits at the theme's margin.

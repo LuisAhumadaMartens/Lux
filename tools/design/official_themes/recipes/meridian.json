@@ -18,7 +18,9 @@
     "gap_px": 18,
     "buttons_px": 24
   },
-  "shade_rest_opacity": 0.85,
+  "shade": {
+    "rest_opacity": 0.85
+  },
   "settings": "list",
   "skip": "number",
   "volume": "upwards"
