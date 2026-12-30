@@ -257,15 +257,15 @@ std::optional<std::string> ControlAppearanceSettingProblem(
   if (key.starts_with(kSpacingSetting.key)) {
     return IntegerProblem(kSpacingSetting, value);
   }
-  if (const auto* const integer =
-          std::ranges::find(kIntegerSettings, key, &IntegerSetting::key);
-      integer != kIntegerSettings.end()) {
-    return IntegerProblem(*integer, value);
+  for (const IntegerSetting& integer : kIntegerSettings) {
+    if (integer.key == key) {
+      return IntegerProblem(integer, value);
+    }
   }
-  if (const auto* const named =
-          std::ranges::find(kNamedSettings, key, &NamedSetting::key);
-      named != kNamedSettings.end()) {
-    return NameProblem(*named, value);
+  for (const NamedSetting& named : kNamedSettings) {
+    if (named.key == key) {
+      return NameProblem(named, value);
+    }
   }
   if ((key == "ui.progress.show_buffered" || key == "ui.controls.shadows") &&
       !AsBool(value).has_value()) {

@@ -1361,6 +1361,35 @@ TEST_P(DesktopUiInputTest, MouseClickOnTheLiveBadgeSeeksToLive) {
   EXPECT_EQ(CountCalls(Calls(), "seek_to_live"), 1U);
 }
 
+TEST_P(DesktopUiInputTest, KeyboardAndTouchActivateTheLiveBadge) {
+  SetUpRig();
+  if (rig_ == nullptr) {
+    return;
+  }
+  testing::LiveBehindFocused(rig_->harness);
+  static_cast<void>(rig_->Render());
+  Send(Key(SDLK_RETURN));
+  EXPECT_EQ(CountCalls(Calls(), "seek_to_live"), 1U);
+
+  const Layout& layout = rig_->ui->GetLayout();
+  const ControlLayout* live = layout.Find(umbra::ui::ControlId::kLive);
+  ASSERT_NE(live, nullptr);
+  const Point point = live->hit.Centre();
+  const Size viewport = layout.viewport;
+  SDL_Event press = MouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, point.x, point.y);
+  press.button.which = SDL_TOUCH_MOUSEID;
+  Send(press);
+  press.type = SDL_EVENT_MOUSE_BUTTON_UP;
+  press.button.down = false;
+  Send(press);
+  SDL_Event release{};
+  release.type = SDL_EVENT_FINGER_UP;
+  release.tfinger.x = point.x / viewport.width;
+  release.tfinger.y = point.y / viewport.height;
+  Send(release);
+  EXPECT_EQ(CountCalls(Calls(), "seek_to_live"), 2U);
+}
+
 TEST_P(DesktopUiInputTest, MouseRequestsSkipOnlyAfterItBecomesAvailable) {
   SetUpRig();
   if (rig_ == nullptr) {

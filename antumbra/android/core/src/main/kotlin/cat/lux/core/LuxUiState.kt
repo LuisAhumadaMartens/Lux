@@ -155,6 +155,8 @@ public data class LuxUiSeekBar(
     val adMarkers: List<LuxUiAdMarker>,
     val scrub: LuxUiScrub?,
 ) {
+    internal var liveOffsetUs: Long? = null
+
     public fun positionUsAt(nowUs: Long): Long {
         val elapsed = (nowUs - playhead.anchorUs) * playhead.rate
         val position = playhead.positionUs + elapsed.toLong()

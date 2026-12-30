@@ -112,6 +112,29 @@
   --lux-motion-time-medium: 200ms;
   --lux-motion-time-short: 120ms;
   --lux-opacity-scale-disabled: 0.48;
+  --lux-player-live-badge-dot: rgb(100% 100% 100% / 60%);
+  --lux-player-live-badge-dot_size: 7px;
+  --lux-player-live-badge-edge_dot: rgb(94.118% 19.216% 29.019%);
+  --lux-player-live-badge-edge_fill: var(--lux-color-neutral-0);
+  --lux-player-live-badge-edge_foreground: rgb(4.706% 6.275% 12.549%);
+  --lux-player-live-badge-font_size: 10.5px;
+  --lux-player-live-badge-foreground: rgb(100% 100% 100% / 78%);
+  --lux-player-live-badge-gap: 5px;
+  --lux-player-live-badge-outline: rgb(100% 100% 100% / 62%);
+  --lux-player-live-badge-padding_block: 4px;
+  --lux-player-live-badge-padding_end: 7px;
+  --lux-player-live-badge-padding_start: 6px;
+  --lux-player-live-badge-radius: 6px;
+  --lux-player-live-badge-stroke: 1.5px;
+  --lux-player-live-badge-transition: 150ms;
+  --lux-player-live-clock-elapsed: rgb(100% 100% 100% / 62%);
+  --lux-player-live-clock-font_size: 13.5px;
+  --lux-player-live-clock-foreground: var(--lux-color-neutral-0);
+  --lux-player-live-clock-separator: rgb(100% 100% 100% / 60%);
+  --lux-player-live-clock-separator_margin: 8px;
+  --lux-player-live-clock-shadow-blur: 3px;
+  --lux-player-live-clock-shadow-color: rgb(0% 0% 0% / 45%);
+  --lux-player-live-clock-shadow-offset: 1px;
   --lux-radius-scale-large: 16px;
   --lux-radius-scale-medium: 8px;
   --lux-radius-scale-none: 0px;
@@ -259,6 +282,14 @@
     --lux-color-neutral-1000: oklch(0% 0 0);
     --lux-color-scheme-high-focus: oklch(96.79% 0.211 109.78);
     --lux-color-scrim-media: oklch(0% 0 0 / 72%);
+    --lux-player-live-badge-dot: oklch(100% 0 0 / 60%);
+    --lux-player-live-badge-edge_dot: oklch(62.4158% 0.223053 20.423);
+    --lux-player-live-badge-edge_foreground: oklch(17.8233% 0.033688 271.968);
+    --lux-player-live-badge-foreground: oklch(100% 0 0 / 78%);
+    --lux-player-live-badge-outline: oklch(100% 0 0 / 62%);
+    --lux-player-live-clock-elapsed: oklch(100% 0 0 / 62%);
+    --lux-player-live-clock-separator: oklch(100% 0 0 / 60%);
+    --lux-player-live-clock-shadow-color: oklch(0% 0 0 / 45%);
   }
 }
 

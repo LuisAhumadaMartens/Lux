@@ -22,6 +22,7 @@
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/player/play_result.h"
 #include "umbra/player/player.h"
+#include "umbra/player/player_access.h"
 #include "umbra/player/source_router.h"
 #include "umbra/settings/platform.h"
 #include "umbra/settings/settings_keys.h"
@@ -55,6 +56,8 @@ class PlayerFixture : public ::testing::Test {
   std::shared_ptr<penumbra::ControlTaskRunner> control_;
   penumbra::test::FakePort port_;
   PlayerOptions options_;
+  internal::PlayerBandwidthEstimate bandwidth_estimate_{.bits_per_second = 0,
+                                                        .measured = false};
   settings::Store settings_{settings::GetRegistry(),
                             settings::Platform::kLinux};
   std::unique_ptr<Player> player_;

@@ -417,6 +417,15 @@ resolver and playground must agree on this vector.
   today's icon generator rejects, and strokes, gradients and clip paths.
 - **SwiftUI and Compose** draw icon paths with their native path types and read tokens from the resolved theme.
 
+### Playback statistics
+
+The player supplies one local playback history to renderers. A renderer enables
+it on its player's control sequence when local statistics are available.
+This is independent of `qoe.enabled`, which controls the metrics model.
+Themes choose presentation through the statistics style slot when it becomes
+available. The history belongs to the player, so changing themes does not reset
+it.
+
 ### Volume popover
 
 The theme can choose whether the volume slider opens sideways or upwards. Both directions use a single

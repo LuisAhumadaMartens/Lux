@@ -276,7 +276,10 @@ class ThemeAuditTest : public ::testing::Test {
       ASSERT_NE(control, nullptr);
       EXPECT_GE(control->hit.width, style_.target);
       EXPECT_GE(control->hit.height, style_.target);
-      EXPECT_EQ(control->hit.Intersected(screen), control->hit);
+      EXPECT_GE(control->hit.x, screen.x);
+      EXPECT_GE(control->hit.y, screen.y);
+      EXPECT_LE(control->hit.Right(), screen.Right());
+      EXPECT_LE(control->hit.Bottom(), screen.Bottom());
       EXPECT_EQ(active.HitTest(control->hit.Centre()), id);
       EXPECT_FALSE(active.IntersectsProviderReserved(control->hit));
     }
