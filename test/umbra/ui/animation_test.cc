@@ -171,9 +171,18 @@ TEST_F(AnimationSlots, VolumeAlwaysRunsForwardsBetweenItsIcons) {
 }
 
 TEST_F(AnimationSlots, VolumeLevelChangesKeepingTheIconStartNothing) {
-  harness_.Send(SetVolume{.volume = 0.4});
-  harness_.Send(VolumeSteps{.steps = 2});
+  harness_.Send(SetVolume{.volume = 0.8});
+  harness_.Send(VolumeSteps{.steps = -2});
   EXPECT_TRUE(Starts(harness_).empty());
+}
+
+TEST_F(AnimationSlots, VolumeRunsWhenTheLevelDropsBelowHalf) {
+  harness_.Send(SetVolume{.volume = 0.4});
+  const auto starts = Starts(harness_);
+  ASSERT_EQ(starts.size(), 1U);
+  EXPECT_EQ(starts[0].slot, AnimationSlot::kVolume);
+  EXPECT_EQ(starts[0].from, "icon.volume_on");
+  EXPECT_EQ(starts[0].to, "icon.volume_low");
 }
 
 TEST_F(AnimationSlots, FullscreenRunsForwardsEnteringAndBackwardsLeaving) {

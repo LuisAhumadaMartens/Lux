@@ -1115,6 +1115,22 @@ test("a click and the shared keys play, pause and seek through the machine, and 
     await page.keyboard.press("m");
     await page.waitForFunction(() => globalThis.fixture.player.muted === true);
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[data-control=mute]").getAttribute("aria-pressed") === "true");
+    await page.keyboard.press("m");
+    await page.waitForFunction(() => globalThis.fixture.player.muted === false);
+
+    await page.locator("lux-player [part=root]").focus();
+    for (let step = 0; step < 20; ++step) {
+      await page.keyboard.press("ArrowDown");
+    }
+    await page.waitForFunction(() => globalThis.fixture.player.volume === 0);
+    const mute = page.locator("lux-player [data-control=mute]");
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[data-control=mute]").getAttribute("aria-expanded") === "true");
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[data-control=mute]").getAttribute("aria-expanded") === "false");
+    assert.equal(await mute.getAttribute("aria-pressed"), "true");
+    await page.locator("lux-player [part=root]").focus();
+    await page.keyboard.press("m");
+    await page.waitForFunction(() => globalThis.fixture.player.volume === 0.5);
+    assert.equal(await fixture(page, ({ player }) => player.muted), false);
 
     const box = await page.locator("lux-player [part=seekbar]").boundingBox();
     await page.mouse.click(box.x + box.width * 0.9, box.y + box.height / 2);
