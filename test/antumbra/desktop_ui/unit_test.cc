@@ -6048,7 +6048,8 @@ TEST_F(ProgressTrackTest, TheThemedTrackIsLargerOnATelevision) {
   const auto* seek = layout_.Find(umbra::ui::ControlId::kSeekBar);
   ASSERT_NE(seek, nullptr);
   std::vector<float> heights;
-  for (const DrawCommand& command : Compose(input).Commands()) {
+  const DrawList list = Compose(input);
+  for (const DrawCommand& command : list.Commands()) {
     if (const auto* box = std::get_if<RoundedRectCommand>(&command);
         box != nullptr && box->fill == style_.played &&
         box->rect.Centre().y == seek->track.Centre().y) {

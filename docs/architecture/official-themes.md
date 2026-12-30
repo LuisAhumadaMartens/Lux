@@ -84,7 +84,7 @@ it once the format can carry it. The last column names the issue that adds the m
 | `volume` | `sideways` | Direction in which the volume slider opens | Not drawn ([#2875](https://github.com/LuisAhumadaMartens/Lux/issues/2875)) |
 | `details` | `false` | Whether technical facts show in the controls | Not drawn ([#1686](https://github.com/LuisAhumadaMartens/Lux/issues/1686)) |
 
-*Drawn* means on the web and on desktop. The Apple and Android players take the colours, sizes, icons and layout of a
+*Drawn* means on the web and on desktop. The Apple and Android players take the colours, sizes, icons, and layout of a
 theme, and draw one state of the bar over a flat shade.
 
 The players centre a 22 pixel icon in a larger touch target. The generator subtracts that difference from
