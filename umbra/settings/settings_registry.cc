@@ -418,10 +418,22 @@ constexpr std::string_view kAllowed309 =
     "sdr\n";
 
 constexpr std::string_view kAllowed310 =
+    "auto\n"
+    "h264\n"
+    "hevc\n"
+    "av1\n"
+    "vp9\n";
+
+constexpr std::string_view kAllowed311 =
+    "auto\n"
+    "hdr\n"
+    "sdr\n";
+
+constexpr std::string_view kAllowed312 =
     "bt2390\n"
     "clip\n";
 
-constexpr std::array<SettingInfo, 311> kSettings{
+constexpr std::array<SettingInfo, 313> kSettings{
     {
         SettingInfo{
             .name = "abr.bandwidth.min_sample_bytes",
@@ -10968,6 +10980,78 @@ constexpr std::array<SettingInfo, 311> kSettings{
             .default_list = "",
         },
         SettingInfo{
+            .name = "video.preferred_codec",
+            .type = ValueType::kEnum,
+            .apply = ApplyMode::kLive,
+            .audience = Audience::kEndUser,
+            .stability = Stability::kExperimental,
+            .themeable = Themeable::kNo,
+            .platforms =
+                PlatformSet{
+                    Platform::kLinux,
+                    Platform::kMacos,
+                    Platform::kWindows,
+                    Platform::kAndroid,
+                    Platform::kGoogleTv,
+                    Platform::kIos,
+                    Platform::kIpados,
+                    Platform::kTvos,
+                    Platform::kWeb,
+                },
+            .deprecated = false,
+            .explicitly_set = false,
+            .default_is_unset = false,
+            .replacement = "",
+            .auto_policy = "",
+            .min_integer = 0,
+            .max_integer = 0,
+            .min_double = 0.0,
+            .max_double = 0.0,
+            .allowed = kAllowed310,
+            .string_format = "",
+            .default_boolean = false,
+            .default_integer = 0,
+            .default_double = 0.0,
+            .default_string = "auto",
+            .default_list = "",
+        },
+        SettingInfo{
+            .name = "video.preferred_range",
+            .type = ValueType::kEnum,
+            .apply = ApplyMode::kLive,
+            .audience = Audience::kEndUser,
+            .stability = Stability::kExperimental,
+            .themeable = Themeable::kNo,
+            .platforms =
+                PlatformSet{
+                    Platform::kLinux,
+                    Platform::kMacos,
+                    Platform::kWindows,
+                    Platform::kAndroid,
+                    Platform::kGoogleTv,
+                    Platform::kIos,
+                    Platform::kIpados,
+                    Platform::kTvos,
+                    Platform::kWeb,
+                },
+            .deprecated = false,
+            .explicitly_set = false,
+            .default_is_unset = false,
+            .replacement = "",
+            .auto_policy = "",
+            .min_integer = 0,
+            .max_integer = 0,
+            .min_double = 0.0,
+            .max_double = 0.0,
+            .allowed = kAllowed311,
+            .string_format = "",
+            .default_boolean = false,
+            .default_integer = 0,
+            .default_double = 0.0,
+            .default_string = "auto",
+            .default_list = "",
+        },
+        SettingInfo{
             .name = "video.tone_mapping.algorithm",
             .type = ValueType::kEnum,
             .apply = ApplyMode::kNextLoad,
@@ -10989,7 +11073,7 @@ constexpr std::array<SettingInfo, 311> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed310,
+            .allowed = kAllowed312,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,

@@ -953,15 +953,37 @@ TEST_F(PlayerUiAdapterTest, TracksMapTheAudioTracks) {
 TEST_F(PlayerUiAdapterTest, TracksMapTheVideoTracks) {
   Attach();
   ToTracks();
-  const std::vector<ui::QualityOption> expected = {{.id = "video-low",
-                                                    .label = "360p",
-                                                    .height = 360,
-                                                    .bitrate_bps = 500000},
-                                                   {.id = "video-high",
-                                                    .label = "720p",
-                                                    .height = 720,
-                                                    .bitrate_bps = 1500000}};
+  const std::vector<ui::QualityOption> expected = {
+      {.id = "video-low",
+       .label = "360p",
+       .height = 360,
+       .bitrate_bps = 500000,
+       .width = 640,
+       .frame_rate = 30,
+       .codec = ui::QualityCodec::kH264,
+       .current = true},
+      {.id = "video-high",
+       .label = "720p",
+       .height = 720,
+       .bitrate_bps = 1500000,
+       .width = 1280,
+       .frame_rate = 30,
+       .codec = ui::QualityCodec::kH264}};
   EXPECT_EQ(adapter_->Tracks().quality, expected);
+}
+
+TEST_F(PlayerUiAdapterTest, TheVideoChoiceIsKeptInTheSettings) {
+  Attach();
+  ToTracks();
+  const ui::VideoChoice chosen = {.range = ui::RangePreference::kSdr,
+                                  .codec = ui::QualityCodec::kAv1};
+  Do([this, &chosen] { EXPECT_TRUE(adapter_->SetVideoChoice(chosen)); });
+  EXPECT_EQ(adapter_->Tracks().video, chosen);
+  EXPECT_EQ(player_->settings().Get("video.preferred_range"),
+            std::optional<player::SettingValue>(std::string("sdr")));
+  EXPECT_EQ(player_->settings().Get("video.preferred_codec"),
+            std::optional<player::SettingValue>(std::string("av1")));
+  EXPECT_TRUE(adapter_->Tracks().hdr_output_allowed);
 }
 
 TEST_F(PlayerUiAdapterTest, TracksFollowTheEnabledAudioTrack) {

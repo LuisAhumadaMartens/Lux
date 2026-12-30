@@ -215,6 +215,14 @@ Source of the active height cap.
 Audio track purpose. The values are main (0), alternative (1), descriptions (2), commentary (3), dub (4), sign (5),
 emergency (6), captions (7), subtitles (8) and metadata (9).
 
+## `LuxVideoCodecFamily`
+
+Family of a video codec: `unknown`, `h264`, `hevc`, `av1`, `vp9`, `vp8` or `theora`.
+
+## `LuxVideoDynamicRange`
+
+Dynamic range of a rendition: `sdr`, `pq`, `hlg` or `dolby-vision`.
+
 ## `LuxVideoTrackKind`
 
 Video track purpose. The values are main (0), alternative (1), descriptions (2), commentary (3), emergency (4),
@@ -749,6 +757,26 @@ Declared bitrate of the rendition in bits per second, or zero when unknown.
 ## `LuxVideoTrack.codec`
 
 Codec string of the rendition, or an empty string when unknown.
+
+## `LuxVideoTrack.width`
+
+Width in pixels, or 0 when unknown.
+
+## `LuxVideoTrack.codecFamily`
+
+Family of the video codec, for tags.
+
+## `LuxVideoTrack.frameRate`
+
+Frames per second, or 0 when unknown.
+
+## `LuxVideoTrack.dynamicRange`
+
+Dynamic range that the manifest or stream declares.
+
+## `LuxVideoTrack.playable`
+
+Whether the browser reports that it can play the rendition.
 
 ## `LuxEventData`
 

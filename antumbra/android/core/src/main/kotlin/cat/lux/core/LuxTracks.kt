@@ -9,6 +9,8 @@ import cat.lux.LuxTextEmphasisStyle
 import cat.lux.LuxTextEmphasisSymbol
 import cat.lux.LuxTextTrackKind
 import cat.lux.LuxTextTrackMode
+import cat.lux.LuxVideoCodecFamily
+import cat.lux.LuxVideoDynamicRange
 import cat.lux.LuxVideoTrackKind
 
 public data class LuxAudioTrack(
@@ -28,6 +30,11 @@ public data class LuxVideoTrack(
     val height: Int,
     val bitrateBitsPerSecond: Long,
     val codec: String,
+    val width: Int = 0,
+    val codecFamily: LuxVideoCodecFamily = LuxVideoCodecFamily.Unknown,
+    val frameRate: Double = 0.0,
+    val dynamicRange: LuxVideoDynamicRange = LuxVideoDynamicRange.Sdr,
+    val playable: Boolean = true,
 )
 
 public data class LuxTextTrack(

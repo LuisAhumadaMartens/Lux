@@ -112,6 +112,15 @@ public data class LuxUiControls(val version: Long, val items: List<LuxUiControl>
     public operator fun get(name: String): LuxUiControl? = items.firstOrNull { it.name == name }
 }
 
+public data class LuxUiMenuVideo(
+    val width: Int,
+    val height: Int,
+    val frameRate: Double,
+    val codec: String,
+    val range: String,
+    val bitrateBitsPerSecond: Long,
+)
+
 public data class LuxUiMenuNode(
     val id: String,
     val labelKey: String,
@@ -119,6 +128,7 @@ public data class LuxUiMenuNode(
     val kind: LuxUiMenuNodeKind,
     val selected: Boolean,
     val children: List<LuxUiMenuNode>,
+    val video: LuxUiMenuVideo? = null,
 )
 
 public data class LuxUiMenu(

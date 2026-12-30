@@ -11,6 +11,8 @@ import cat.lux.LuxStatus
 import cat.lux.LuxTextTrackKind
 import cat.lux.LuxTextTrackMode
 import cat.lux.LuxThemeRegistrationFlag
+import cat.lux.LuxVideoCodecFamily
+import cat.lux.LuxVideoDynamicRange
 import cat.lux.LuxVideoTrackKind
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
@@ -678,7 +680,25 @@ public class LuxPlayer internal constructor(
         val language = strings.take(longs[6].toInt())
         val codec = strings.take(longs[7].toInt())
         val kind = LuxVideoTrackKind.entries.first { it.value.toLong() == longs[0] }
-        return LuxVideoTrack(id, kind, label, language, longs[1] != 0L, longs[2].toInt(), longs[3], codec)
+        val family =
+            LuxVideoCodecFamily.entries.firstOrNull { it.value.toLong() == longs[9] } ?: LuxVideoCodecFamily.Unknown
+        val range =
+            LuxVideoDynamicRange.entries.firstOrNull { it.value.toLong() == longs[11] } ?: LuxVideoDynamicRange.Sdr
+        return LuxVideoTrack(
+            id = id,
+            kind = kind,
+            label = label,
+            language = language,
+            selected = longs[1] != 0L,
+            height = longs[2].toInt(),
+            bitrateBitsPerSecond = longs[3],
+            codec = codec,
+            width = longs[8].toInt(),
+            codecFamily = family,
+            frameRate = Double.fromBits(longs[10]),
+            dynamicRange = range,
+            playable = longs[12] != 0L,
+        )
     }
 
     private fun textTrack(player: Long, index: Int): LuxTextTrack {
@@ -854,7 +874,7 @@ public class LuxPlayer internal constructor(
         private const val QUEUE_PLAY_RESULT = 1L
         private const val FIRST_INTERNAL_PLAY_REQUEST = 1L shl 62
         private const val AUDIO_TRACK_INT_COUNT = 5
-        private const val VIDEO_TRACK_LONG_COUNT = 8
+        private const val VIDEO_TRACK_LONG_COUNT = 13
         private const val METADATA_LONG_COUNT = 5
         private const val CAPTION_LONG_COUNT = 3
         private const val TEXT_TRACK_ID = 0

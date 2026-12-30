@@ -52,7 +52,9 @@
   <string name="menu_captions" formatted="false">Субтитры</string>
   <string name="menu_captions_off" formatted="false">Выкл.</string>
   <string name="menu_close" formatted="false">Закрыть</string>
+  <string name="menu_codec" formatted="false">Кодек</string>
   <string name="menu_literal" formatted="false">{text}</string>
+  <string name="menu_picture" formatted="false">Изображение</string>
   <string name="menu_quality" formatted="false">Качество</string>
   <string name="menu_quality_auto" formatted="false">Авто</string>
   <string name="menu_speed" formatted="false">Скорость</string>

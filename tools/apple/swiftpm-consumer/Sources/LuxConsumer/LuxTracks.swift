@@ -53,6 +53,44 @@ public struct LuxAudioTrack: Sendable, Equatable, Identifiable {
     public let isEnabled: Bool
 }
 
+public enum LuxVideoCodecFamily: Sendable, Equatable {
+    case unknown
+    case h264
+    case hevc
+    case av1
+    case vp9
+    case vp8
+    case theora
+
+    init(rawValue: UInt32) {
+        switch rawValue {
+        case UInt32(LUX_VIDEO_CODEC_H264): self = .h264
+        case UInt32(LUX_VIDEO_CODEC_HEVC): self = .hevc
+        case UInt32(LUX_VIDEO_CODEC_AV1): self = .av1
+        case UInt32(LUX_VIDEO_CODEC_VP9): self = .vp9
+        case UInt32(LUX_VIDEO_CODEC_VP8): self = .vp8
+        case UInt32(LUX_VIDEO_CODEC_THEORA): self = .theora
+        default: self = .unknown
+        }
+    }
+}
+
+public enum LuxVideoDynamicRange: Sendable, Equatable {
+    case sdr
+    case pq
+    case hlg
+    case dolbyVision
+
+    init(rawValue: UInt32) {
+        switch rawValue {
+        case UInt32(LUX_VIDEO_RANGE_PQ): self = .pq
+        case UInt32(LUX_VIDEO_RANGE_HLG): self = .hlg
+        case UInt32(LUX_VIDEO_RANGE_DOLBY_VISION): self = .dolbyVision
+        default: self = .sdr
+        }
+    }
+}
+
 public struct LuxVideoTrack: Sendable, Equatable, Identifiable {
     public let id: String
     public let kind: LuxMediaTrackKind
@@ -62,6 +100,11 @@ public struct LuxVideoTrack: Sendable, Equatable, Identifiable {
     public let height: Int
     public let bitrateBitsPerSecond: Int64
     public let codec: String
+    public let width: Int
+    public let codecFamily: LuxVideoCodecFamily
+    public let frameRate: Double
+    public let dynamicRange: LuxVideoDynamicRange
+    public let isPlayable: Bool
 }
 
 public enum LuxTextTrackKind: Sendable, Equatable {
@@ -160,7 +203,12 @@ extension LuxPlayer {
                     isSelected: record.selected != 0,
                     height: Int(record.height),
                     bitrateBitsPerSecond: record.bitrate_bps,
-                    codec: strings[3]
+                    codec: strings[3],
+                    width: Int(record.width),
+                    codecFamily: LuxVideoCodecFamily(rawValue: record.codec_family),
+                    frameRate: record.frame_rate,
+                    dynamicRange: LuxVideoDynamicRange(rawValue: record.dynamic_range),
+                    isPlayable: record.playable != 0
                 )
             }
         }

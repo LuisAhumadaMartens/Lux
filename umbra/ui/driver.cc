@@ -292,6 +292,29 @@ void UiDriver::Apply(SequencedEffect sequenced) {
   }
 }
 
+void UiDriver::SetDisplayHdr(bool display_hdr) {
+  if (display_hdr_ == display_hdr) {
+    return;
+  }
+  display_hdr_ = display_hdr;
+  RefreshMenu();
+  Drain();
+}
+
+void UiDriver::ChooseVideo(const VideoChoice& choice) {
+  if (!player_.SetVideoChoice(choice)) {
+    return;
+  }
+  if (!manual_quality_id_.empty()) {
+    const std::string best =
+        BestVariantId(player_.Tracks(), manual_quality_id_, display_hdr_);
+    if (best != manual_quality_id_ && player_.SelectQuality(best)) {
+      manual_quality_id_ = best;
+    }
+  }
+  RefreshMenu();
+}
+
 void UiDriver::ApplyMenuChoice(SequencedEffect sequenced) {
   const PlayerMenuChoice choice =
       ParsePlayerMenuChoice(std::get<MenuChoice>(sequenced.effect).item_id);
@@ -308,6 +331,14 @@ void UiDriver::ApplyMenuChoice(SequencedEffect sequenced) {
       if (player_.SelectAutomaticQuality()) {
         manual_quality_id_.clear();
       }
+      break;
+    case PlayerMenuAction::kSetVideoRange:
+      ChooseVideo(VideoChoice{.range = choice.range,
+                              .codec = player_.Tracks().video.codec});
+      break;
+    case PlayerMenuAction::kSetVideoCodec:
+      ChooseVideo(VideoChoice{.range = player_.Tracks().video.range,
+                              .codec = choice.codec});
       break;
     case PlayerMenuAction::kSelectText:
       static_cast<void>(player_.SelectText(choice.track_id));
@@ -496,9 +527,9 @@ void UiDriver::RefreshMenu(bool animate_captions) {
               !AllowsViewportControl(viewport, ControlId::kMute) &&
               std::ranges::find(hidden, "mute") == hidden.end(),
       .muted = sent_.muted};
-  std::shared_ptr<const MenuNode> menu =
-      BuildPlayerMenu(tracks, manual_quality_id_, compact,
-                      sent_.live && has_sent_, Config().themed_menu);
+  std::shared_ptr<const MenuNode> menu = BuildPlayerMenu(
+      tracks, manual_quality_id_, compact, sent_.live && has_sent_,
+      Config().themed_menu, display_hdr_);
   if (menu_ != nullptr && *menu_ == *menu) {
     return;
   }

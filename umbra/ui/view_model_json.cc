@@ -130,6 +130,10 @@ constexpr std::array<std::string_view, 7> kPhases{
     "idle", "loading", "playing", "paused", "buffering", "ended", "error"};
 constexpr std::array<std::string_view, 3> kMenuKinds{"submenu", "choice",
                                                      "toggle"};
+constexpr std::array<std::string_view, 7> kVideoCodecs{
+    "unknown", "h264", "hevc", "av1", "vp9", "vp8", "theora"};
+constexpr std::array<std::string_view, 4> kVideoRanges{"sdr", "pq", "hlg",
+                                                       "dolby-vision"};
 
 std::string ControlName(const std::vector<ControlView>& controls,
                         ControlId id) {
@@ -214,6 +218,23 @@ void WriteControl(JsonWriter& out, const ControlView& control) {
   out.End('}');
 }
 
+void WriteMenuVideo(JsonWriter& out, const MenuVideo& video) {
+  out.Begin('{');
+  out.Key("width");
+  out.Int(video.width);
+  out.Key("height");
+  out.Int(video.height);
+  out.Key("frame_rate");
+  out.Double(video.frame_rate);
+  out.Key("codec");
+  out.String(Name(kVideoCodecs, video.codec));
+  out.Key("range");
+  out.String(Name(kVideoRanges, video.range));
+  out.Key("bitrate_bps");
+  out.Int(video.bitrate_bps);
+  out.End('}');
+}
+
 void WriteMenuNode(JsonWriter& out, const MenuNode& node) {
   out.Begin('{');
   out.Key("id");
@@ -227,6 +248,10 @@ void WriteMenuNode(JsonWriter& out, const MenuNode& node) {
   if (!node.label_args.empty()) {
     out.Key("label_args");
     WriteArgs(out, node.label_args);
+  }
+  if (node.video.has_value()) {
+    out.Key("video");
+    WriteMenuVideo(out, *node.video);
   }
   out.Key("children");
   out.Begin('[');
