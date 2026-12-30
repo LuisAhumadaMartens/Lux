@@ -1505,6 +1505,38 @@ TEST_P(DesktopUiInputTest, UpwardVolumePopup) {
   CheckVolumePopup(960, 540, true, "volume_popup_upward");
 }
 
+TEST_P(DesktopUiInputTest, OpeningVolumeByTouchKeepsTheControlPositions) {
+  SetUpRig();
+  if (rig_ == nullptr) {
+    return;
+  }
+  const Layout before = rig_->ui->GetLayout();
+  const auto* mute = before.Find(umbra::ui::ControlId::kMute);
+  ASSERT_NE(mute, nullptr);
+  const Point point = mute->hit.Centre();
+  SDL_Event press = MouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, point.x, point.y);
+  press.button.which = SDL_TOUCH_MOUSEID;
+  Send(press);
+  press.type = SDL_EVENT_MOUSE_BUTTON_UP;
+  press.button.down = false;
+  Send(press);
+  SDL_Event release{};
+  release.type = SDL_EVENT_FINGER_UP;
+  release.tfinger.x = point.x / before.viewport.width;
+  release.tfinger.y = point.y / before.viewport.height;
+  Send(release);
+  static_cast<void>(rig_->Render());
+
+  EXPECT_EQ(rig_->ui->Contexts().density, "desktop");
+  const Layout& after = rig_->ui->GetLayout();
+  EXPECT_NE(after.Find(umbra::ui::ControlId::kVolume), nullptr);
+  for (const ControlLayout& control : before.controls) {
+    const auto* current = after.Find(control.id);
+    ASSERT_NE(current, nullptr);
+    EXPECT_EQ(current->hit, control.hit);
+  }
+}
+
 TEST_P(DesktopUiInputTest, TelevisionVolumeIsOutsideTheFocusOrder) {
   RigOptions options = Options();
   options.config.layout = umbra::ui::Layout::kTv;

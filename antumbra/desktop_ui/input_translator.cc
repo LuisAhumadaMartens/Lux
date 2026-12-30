@@ -157,7 +157,9 @@ void InputTranslator::Leave(std::vector<Input>& out) {
 
 bool InputTranslator::ExpireVolume(std::int64_t now_us) {
   if (!volume_close_us_.has_value() || now_us < *volume_close_us_ ||
-      drag_ == Drag::kVolume) {
+      drag_ == Drag::kVolume ||
+      (press_device_ == SDL_TOUCH_MOUSEID &&
+       interaction_.pressed == ControlId::kMute)) {
     return false;
   }
   CloseVolume();
@@ -480,9 +482,15 @@ void InputTranslator::OnWheel(const SDL_MouseWheelEvent& wheel,
   }
   const bool over_menu =
       layout.menu.has_value() && layout.menu->panel.Contains(point);
-  const ControlLayout* volume = layout.Find(ControlId::kVolume);
   const bool over_volume =
       !over_menu && chrome_visible && OverVolume(point, layout);
+  const ControlLayout* volume = nullptr;
+  if (over_volume) {
+    volume = layout.Find(ControlId::kVolume);
+    if (volume == nullptr && layout.closed_volume.has_value()) {
+      volume = &*layout.closed_volume;
+    }
+  }
   const bool over_seek = !over_menu && !over_volume && chrome_visible &&
                          seek != nullptr && seek->hit.Contains(point);
   const bool changing_volume =
@@ -499,7 +507,7 @@ void InputTranslator::OnWheel(const SDL_MouseWheelEvent& wheel,
     MoveScroll(wheel, *seek, out);
     return;
   }
-  const float delta = VolumeWheelDelta(wheel, over_volume ? volume : nullptr);
+  const float delta = VolumeWheelDelta(wheel, volume);
   if (delta == 0 || (seek_on_horizontal_scroll && over_seek &&
                      std::abs(delta) < kVerticalScrollSlop)) {
     return;
@@ -628,7 +636,8 @@ std::vector<Input> InputTranslator::Translate(
       }
       break;
     case SDL_EVENT_FINGER_CANCELED:
-      if (std::exchange(held_touch_release_, std::nullopt).has_value()) {
+      if (press_device_ == SDL_TOUCH_MOUSEID) {
+        held_touch_release_.reset();
         press_device_.reset();
         CancelPress(out);
       }

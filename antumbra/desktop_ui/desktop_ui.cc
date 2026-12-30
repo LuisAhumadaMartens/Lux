@@ -10,6 +10,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -411,6 +412,11 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
     seek_devices = {};
   }
   const bool volume_was_open = translator_.VolumeOpen();
+  const bool focus_changed = event.type == SDL_EVENT_WINDOW_FOCUS_GAINED ||
+                             event.type == SDL_EVENT_WINDOW_FOCUS_LOST;
+  if (focus_changed) {
+    window_focused_ = event.type == SDL_EVENT_WINDOW_FOCUS_GAINED;
+  }
   const auto now_us = driver_.NowMicros();
   if (translator_.ExpireVolume(now_us) && snapshot_ != nullptr) {
     UpdateLayout(layout_.viewport);
@@ -436,12 +442,13 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
   if (event.type == SDL_EVENT_MOUSE_WHEEL) {
     scroll_time_us_ = driver_.NowMicros();
   }
-  const bool density_changed = translator_.UsingTouch() != was_using_touch;
-  if (density_changed) {
-    ApplyInputDensity();
-  }
-  if (snapshot_ != nullptr &&
-      (density_changed || translator_.VolumeOpen() != volume_was_open)) {
+  const bool using_touch = translator_.UsingTouch();
+  const bool update_density = using_touch ? event.type == SDL_EVENT_FINGER_UP &&
+                                                !translator_.VolumeOpen()
+                                          : was_using_touch;
+  const bool density_changed = update_density && ApplyInputDensity();
+  if (snapshot_ != nullptr && (focus_changed || density_changed ||
+                               translator_.VolumeOpen() != volume_was_open)) {
     UpdateLayout(layout_.viewport);
   }
   const bool handled = !inputs.empty();
@@ -453,7 +460,12 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
 
 bool DesktopUi::ApplyInputDensity() {
   umbra::theme::Contexts contexts = options_.contexts;
-  contexts.density = translator_.UsingTouch() ? "tablet" : "desktop";
+  const std::string_view density =
+      translator_.UsingTouch() ? "tablet" : "desktop";
+  if (contexts.density == density) {
+    return false;
+  }
+  contexts.density = density;
   return SetTheme(options_.theme, contexts).ok();
 }
 
@@ -532,7 +544,7 @@ void DesktopUi::UpdateLayout(Size viewport) {
   const auto* focused =
       std::get_if<umbra::ui::focus::On>(&driver_.State().focus);
   layout_input.volume_open =
-      snapshot_->modes.chrome_visible &&
+      window_focused_ && snapshot_->modes.chrome_visible &&
       (translator_.VolumeOpen() ||
        (focused != nullptr && (focused->target == ControlId::kMute ||
                                focused->target == ControlId::kVolume)));

@@ -1165,6 +1165,42 @@ TEST(InputTranslatorTest, TouchVolumePopupExpiresAfterItsTapTimeout) {
   EXPECT_FALSE(translator.VolumeOpen());
 }
 
+TEST(InputTranslatorTest, VolumeTapStartedBeforeTimeoutStillMutes) {
+  const Layout layout = LayoutWithVolumeButton();
+  InputTranslator translator;
+  SDL_Event button{};
+  button.button.button = SDL_BUTTON_LEFT;
+  button.button.which = SDL_TOUCH_MOUSEID;
+  button.button.x = 220;
+  button.button.y = 320;
+
+  button.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+  static_cast<void>(translator.Translate(button, layout, true));
+  EXPECT_FALSE(Contains<umbra::ui::Activate>(
+      Release(translator, button, layout, true, {})));
+
+  button.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+  static_cast<void>(translator.Translate(button, layout, true, false, {}, false,
+                                         false, 2'599'999));
+  EXPECT_FALSE(translator.ExpireVolume(2'600'000));
+  EXPECT_TRUE(Contains<umbra::ui::Activate>(
+      Release(translator, button, layout, true, {})));
+}
+
+TEST(InputTranslatorTest, HorizontalWheelOpensSidewaysVolumePopover) {
+  Layout layout = LayoutWithVolumeButton();
+  layout.closed_volume.emplace();
+  InputTranslator translator;
+  SDL_Event wheel{};
+  wheel.type = SDL_EVENT_MOUSE_WHEEL;
+  wheel.wheel.mouse_x = 220;
+  wheel.wheel.mouse_y = 320;
+  wheel.wheel.x = 1;
+  EXPECT_TRUE(Contains<umbra::ui::VolumeSteps>(
+      translator.Translate(wheel, layout, true)));
+  EXPECT_TRUE(translator.VolumeOpen());
+}
+
 TEST(InputTranslatorTest, VolumePopoverUsesItsAxisForPointerAndKeyboard) {
   using umbra::ui::ControlId;
   for (const bool vertical : {false, true}) {
