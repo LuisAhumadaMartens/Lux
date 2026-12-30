@@ -131,7 +131,8 @@ std::optional<penumbra::MediaTime> UrlInterstitials::ContinueSeek(
   const auto old_size = pending_.size();
   if (!pending_.empty()) {
     const auto* first = Find(pending_.front());
-    if (first && first->start == redirected_to_ && current > first->start) {
+    if (first != nullptr && first->start == redirected_to_ &&
+        current > first->start) {
       played_.insert(first->id);
     }
   }
