@@ -32,6 +32,7 @@
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/system_fallback.h"
 #include "lux/desktop_ui/theme_animator.h"
+#include "lux/desktop_ui/volume_popup_style.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/window_presenter.h"
@@ -52,11 +53,6 @@
 
 namespace lux::desktop_ui {
 namespace {
-
-constexpr std::int64_t kVolumeFadeUs = 130'000;
-constexpr std::int64_t kVolumeMotionUs = 170'000;
-constexpr CubicBezier kVolumeFadeEase{.x1 = .25, .y1 = .1, .x2 = .25, .y2 = 1};
-constexpr CubicBezier kVolumeSlideEase{.x1 = .2, .y1 = .9, .x2 = .25, .y2 = 1};
 
 umbra::theme::Palette PaletteFor(penumbra::desktop::OverlayGamut gamut) {
   switch (gamut) {

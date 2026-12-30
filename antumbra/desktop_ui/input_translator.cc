@@ -20,6 +20,7 @@
 #include "lux/desktop_ui/compose.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/volume_popup_style.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/keyboard_map.h"
 #include "umbra/ui/types.h"
@@ -42,11 +43,6 @@ bool IsAdjustingModifier(SDL_Keymod modifiers) {
 constexpr float kScrollPointsPerUnit = 10.0F;
 constexpr float kScrollThreshold = 3.0F;
 constexpr float kVerticalScrollSlop = 0.5F;
-constexpr std::int64_t kVolumeHoverLeaveUs = 220'000;
-constexpr std::int64_t kVolumeMouseLeaveUs = 300'000;
-constexpr std::int64_t kVolumeTouchDragLeaveUs = 2'200'000;
-constexpr std::int64_t kVolumeTapUs = 2'600'000;
-
 bool WithinScrollGesture(Uint64 now_ns, Uint64 then_ns) {
   return now_ns - then_ns <= static_cast<Uint64>(kScrollIdleMicros) * 1000U;
 }

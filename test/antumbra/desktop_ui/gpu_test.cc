@@ -1502,7 +1502,7 @@ TEST_P(DesktopUiInputTest, SidewaysVolumePopup) {
 }
 
 TEST_P(DesktopUiInputTest, UpwardVolumePopup) {
-  CheckVolumePopup(320, 270, true, "volume_popup_upward");
+  CheckVolumePopup(960, 540, true, "volume_popup_upward");
 }
 
 TEST_P(DesktopUiInputTest, TelevisionVolumeIsOutsideTheFocusOrder) {

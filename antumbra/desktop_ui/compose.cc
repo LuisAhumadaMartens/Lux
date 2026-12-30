@@ -41,6 +41,7 @@
 #include "lux/desktop_ui/text_shaper.h"
 #include "lux/desktop_ui/theme_animator.h"
 #include "lux/desktop_ui/vector_pose.h"
+#include "lux/desktop_ui/volume_popup_style.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/system_fonts.h"
 #include "umbra/observability/log.h"
@@ -2360,24 +2361,19 @@ class Painter {
     const float alpha = input_.chrome_alpha;
     const Rect& track = control.track;
     const float radius = (control.vertical ? track.width : track.height) / 2;
-    if (control.vertical) {
-      constexpr Rgba kVolumeSurface{14 / 255.0F, 17 / 255.0F, 30 / 255.0F,
-                                    .94F};
-      constexpr Rgba kVolumeGlass{16 / 255.0F, 18 / 255.0F, 30 / 255.0F, .84F};
-      constexpr Rgba kVolumeGlassEdge{1, 1, 1, .16F};
+    if (control.vertical && layout_->volume_body.has_value()) {
+      const Rect& body = *layout_->volume_body;
       const Rgba surface =
           input_.glass_surfaces ? kVolumeGlass : kVolumeSurface;
-      Occupy(control.hit, surface.alpha * alpha);
+      Occupy(body, surface.alpha * alpha);
       if (input_.glass_surfaces) {
-        list_.FillAndStrokeRoundedRect(control.hit, control.hit.width / 2,
+        list_.FillAndStrokeRoundedRect(body, body.width / 2,
                                        Scaled(surface, alpha), 1,
                                        Scaled(kVolumeGlassEdge, alpha));
       } else {
-        list_.FillRoundedRect(control.hit, control.hit.width / 2,
-                              Scaled(surface, alpha));
+        list_.FillRoundedRect(body, body.width / 2, Scaled(surface, alpha));
       }
     }
-    constexpr Rgba kVolumeTrackColour{1, 1, 1, .3F};
     const Rgba& track_colour = popup ? kVolumeTrackColour : style_.track;
     Occupy(track, alpha);
     list_.FillRoundedRect(track, radius, Scaled(track_colour, alpha));
@@ -2569,11 +2565,10 @@ class Painter {
     if (volume == nullptr || view == nullptr) {
       return;
     }
-    constexpr float kSlideSide = 12;
-    constexpr float kSlideUp = 10;
-    const float x =
-        volume->vertical ? 0 : (volume->rtl ? -kSlideSide : kSlideSide);
-    const float y = volume->vertical ? kSlideUp : 0;
+    const float x = volume->vertical
+                        ? 0
+                        : (volume->rtl ? -kVolumeSlideSide : kVolumeSlideSide);
+    const float y = volume->vertical ? kVolumeSlideUp : 0;
     Pose pose;
     pose.opacity = alpha;
     pose.translate = Point{x * input_.volume_slide / volume->hit.width,

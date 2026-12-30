@@ -102,6 +102,7 @@ struct Layout {
   std::optional<SpinnerLayout> spinner;
   std::optional<MenuLayout> menu;
   std::optional<Rect> volume_hover;
+  std::optional<Rect> volume_body;
   std::optional<ControlLayout> closed_volume;
 
   [[nodiscard]] const ControlLayout* Find(umbra::ui::ControlId id) const;

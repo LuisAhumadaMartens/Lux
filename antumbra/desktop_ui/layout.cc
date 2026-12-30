@@ -17,6 +17,7 @@
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "lux/desktop_ui/text_wrap.h"
+#include "lux/desktop_ui/volume_popup_style.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/theme/layout.h"
 #include "umbra/ui/types.h"
@@ -32,23 +33,6 @@ using umbra::ui::Slot;
 
 constexpr float kVolumeSliderTargets = 3;
 constexpr float kProgressTargets = 3;
-
-struct VolumeGeometry {
-  float side_length;
-  float side_height;
-  float side_gap;
-  float up_width;
-  float up_height;
-  float up_gap;
-  float knob;
-};
-
-constexpr VolumeGeometry kMouseVolume{104, 40, 0, 38, 126, 11, 13};
-constexpr VolumeGeometry kTouchVolume{132, 48, 6, 48, 150, 16, 18};
-constexpr float kVolumeSideInset = 10;
-constexpr float kVolumeUpInset = 15;
-constexpr float kVolumeTrack = 5;
-constexpr float kVolumeKnoblessTrack = 8;
 
 float LineHeight(const FontMetrics& metrics, float font_size) {
   return (metrics.ascent + metrics.descent) * font_size;
@@ -507,7 +491,11 @@ class Packer {
                          : button.x - geometry.side_gap - geometry.side_length,
                     centre.y - (geometry.side_height / 2), geometry.side_length,
                     geometry.side_height};
-    const bool vertical = !VolumeFitsBeside(side, viewport);
+    const float side_target_height =
+        std::max(side.height, std::min(style_->target, viewport.height));
+    const Rect side_target{side.x, centre.y - (side_target_height / 2),
+                           side.width, side_target_height};
+    const bool vertical = !VolumeFitsBeside(side_target, viewport);
     const float above = button.y - geometry.up_gap;
     const float below = viewport.Bottom() - button.Bottom() - geometry.up_gap;
     const bool goes_down = above < geometry.up_width && below > above;
@@ -518,11 +506,20 @@ class Packer {
     const float width = std::min(geometry.up_width, viewport.width);
     const float left =
         std::clamp(centre.x - (width / 2), 0.0F, viewport.width - width);
-    const Rect hit = vertical ? Rect{left, top, width, height} : side;
-    if (hit.Empty() || layout_.IntersectsProviderReserved(hit)) {
+    const Rect body = vertical ? Rect{left, top, width, height} : side;
+    const float up_target_width =
+        std::max(width, std::min(style_->target, viewport.width));
+    const float up_target_left =
+        std::clamp(centre.x - (up_target_width / 2), 0.0F,
+                   viewport.width - up_target_width);
+    const Rect hit = vertical
+                         ? Rect{up_target_left, top, up_target_width, height}
+                         : side_target;
+    if (body.Empty() || layout_.IntersectsProviderReserved(hit)) {
       return;
     }
     layout_.volume_available = true;
+    layout_.volume_body = body;
     ControlLayout placed = PlaceControl(*volume, hit, *style_, rtl_);
     placed.vertical = vertical;
     const bool knobless =
@@ -530,13 +527,14 @@ class Packer {
     placed.knob_diameter = knobless ? 0 : geometry.knob;
     const float thickness = knobless ? kVolumeKnoblessTrack : kVolumeTrack;
     if (vertical) {
-      const float inset = std::min(kVolumeUpInset, hit.height / 4);
-      placed.track = Rect{hit.Centre().x - (thickness / 2), hit.y + inset,
-                          thickness, hit.height - (2 * inset)};
+      const float inset =
+          std::min(kVolumeUpInset, body.height * kVolumeShortInsetRatio);
+      placed.track = Rect{body.Centre().x - (thickness / 2), body.y + inset,
+                          thickness, body.height - (2 * inset)};
     } else {
       const float inset = kVolumeSideInset;
-      placed.track = Rect{hit.x + inset, hit.Centre().y - (thickness / 2),
-                          hit.width - (2 * inset), thickness};
+      placed.track = Rect{body.x + inset, body.Centre().y - (thickness / 2),
+                          body.width - (2 * inset), thickness};
     }
     if (!input_->volume_open) {
       layout_.closed_volume = std::move(placed);

@@ -2049,8 +2049,10 @@ TEST_F(LayoutTest, VolumeChoosesAFreeDirectionWithoutMovingControls) {
     EXPECT_DOUBLE_EQ(SliderFraction(*volume, volume->track.Centre()), 0.5);
     EXPECT_EQ(volume->vertical, viewport.width < 500);
     if (!volume->vertical) {
-      EXPECT_FLOAT_EQ(volume->hit.width, 104.0F);
-      EXPECT_FLOAT_EQ(volume->hit.height, 40.0F);
+      ASSERT_TRUE(open.volume_body.has_value());
+      EXPECT_FLOAT_EQ(open.volume_body->width, 104.0F);
+      EXPECT_FLOAT_EQ(open.volume_body->height, 40.0F);
+      EXPECT_GE(volume->hit.height, open.volume_body->height);
       EXPECT_FLOAT_EQ(volume->hit.Right(), mute->hit.x);
       EXPECT_FLOAT_EQ(volume->track.width, 84.0F);
     }
@@ -2063,8 +2065,10 @@ TEST_F(LayoutTest, TouchVolumeUsesLargerBoundsAndReadsFromBottom) {
   const ControlLayout* mouse_volume = mouse.Find(umbra::ui::ControlId::kVolume);
   ASSERT_NE(mouse_volume, nullptr);
   ASSERT_TRUE(mouse_volume->vertical);
-  EXPECT_FLOAT_EQ(mouse_volume->hit.width, 38.0F);
-  EXPECT_FLOAT_EQ(mouse_volume->hit.height, 126.0F);
+  ASSERT_TRUE(mouse.volume_body.has_value());
+  EXPECT_FLOAT_EQ(mouse.volume_body->width, 38.0F);
+  EXPECT_FLOAT_EQ(mouse.volume_body->height, 126.0F);
+  EXPECT_GT(mouse_volume->hit.width, mouse.volume_body->width);
   EXPECT_FLOAT_EQ(mouse_volume->track.height, 96.0F);
   EXPECT_FLOAT_EQ(mouse_volume->knob_diameter, 13.0F);
   volume_touch_ = true;
@@ -2074,8 +2078,10 @@ TEST_F(LayoutTest, TouchVolumeUsesLargerBoundsAndReadsFromBottom) {
   const ControlLayout* volume = open.Find(umbra::ui::ControlId::kVolume);
   ASSERT_NE(volume, nullptr);
   ASSERT_TRUE(volume->vertical);
-  EXPECT_FLOAT_EQ(volume->hit.width, 48.0F);
-  EXPECT_FLOAT_EQ(volume->hit.height, 150.0F);
+  ASSERT_TRUE(open.volume_body.has_value());
+  EXPECT_FLOAT_EQ(open.volume_body->width, 48.0F);
+  EXPECT_FLOAT_EQ(open.volume_body->height, 150.0F);
+  EXPECT_GE(volume->hit.width, open.volume_body->width);
   EXPECT_FLOAT_EQ(volume->track.height, 120.0F);
   EXPECT_FLOAT_EQ(volume->knob_diameter, 18.0F);
   EXPECT_DOUBLE_EQ(

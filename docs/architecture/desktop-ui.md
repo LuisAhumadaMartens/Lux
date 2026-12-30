@@ -228,7 +228,8 @@ every theme layout:
 - The volume slider opens beside the mute button without taking up space in the control row. It opens towards
   inline start if there is room and otherwise opens upwards. A mute button in the top region can open the slider
   below it if there is too little space above. During an ad break or when the mute button is hidden, the slider
-  stays in the control row. TV layouts omit it from the layout and focus order.
+  stays in the control row. TV layouts omit it from the layout and focus order. The pointer target can extend
+  beyond the painted slider to meet the theme's minimum size.
 - The clock reserves the width of its widest text. When a row does not fit, the layout first narrows an in-row
   volume slider from three targets to one. A row that holds the progress item and buttons then gives the progress
   item its own row above them. Next the clock is dropped, and the controls that still do not fit wrap onto further
@@ -311,7 +312,9 @@ spacing, radii, type sizes, durations and easing from the style, and its icons f
 `DesktopUiOptions` takes a `ThemeFeed` and the contexts to show, and the renderer decodes the token and icon section
 bodies that the other renderers receive (`umbra/theme/section_decode.h`). A compiled theme and a runtime theme are
 therefore drawn by the same code, and changing a theme changes the screenshot with no renderer change. The tests prove this with an override of `player.seekbar.played`.
-The window opens the theme that `ui.theme.id` names and the desktop layout that `ui.layout.desktop` names.
+The volume popup uses shared desktop defaults for its dimensions, surface and motion until the theme contract
+provides those values. The window opens the theme that `ui.theme.id` names and the desktop layout that
+`ui.layout.desktop` names.
 [Switching and registering themes](#switching-and-registering-themes) says what happens when a name is unknown.
 
 ### Palette and gamut
