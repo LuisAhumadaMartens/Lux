@@ -31,3 +31,18 @@ plain button.
 
 Hosts receive the centre button through the existing controls section and activate it with the existing control
 intent. The Up next card and the transition from a finished live stream are separate parts of #2878.
+
+## Amendment: Up next and finished live streams
+
+The next video belongs to the host. The shared UI only needs to know that there is one, so the host reports that as
+an intent, as renderers already report the pointer distance and the input in use. The title, picture and duration
+stay with the renderer. The state machine owns the countdown, its cancellation, the focus moves and the single
+`PlayNextRequested` host effect, so every renderer behaves alike. The alternative, a playlist inside the player,
+would change the player API and the source model for a feature that only the controls need.
+
+A live stream that ends is published as a finite one. The machine therefore records, for the current load, that the
+stream was live and whether it could rewind.
+
+The C ABI gains the intents `PLAY_NEXT`, `CANCEL_UP_NEXT` and `REPORT_UP_NEXT` and the effect `PLAY_NEXT`. No
+function or structure changes.
+

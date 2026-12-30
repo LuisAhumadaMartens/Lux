@@ -8,6 +8,7 @@ import tempfile
 from generate_tokens import render_outputs
 from replay_defaults import SOURCE_PATH
 from token_model import COMMAND, ROOT
+from up_next_defaults import SOURCE_PATH as UP_NEXT_PATH
 
 SOURCE = "themes/classic/tokens"
 RESOLVER = "tools/design/classic.resolver.json"
@@ -37,6 +38,7 @@ def check(root):
         copy_into(root, scratch, SOURCE)
         copy_into(root, scratch, RESOLVER)
         copy_into(root, scratch, SOURCE_PATH)
+        copy_into(root, scratch, UP_NEXT_PATH)
         generated = render_outputs(scratch)
         for relative in generated:
             copy_into(root, scratch, relative)

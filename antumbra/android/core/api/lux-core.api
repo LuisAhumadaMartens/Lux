@@ -910,6 +910,7 @@ public final class cat/lux/LuxUiEffect : java/lang/Enum {
 	public static final field BackToApp Lcat/lux/LuxUiEffect;
 	public static final field CustomAction Lcat/lux/LuxUiEffect;
 	public static final field MenuChoice Lcat/lux/LuxUiEffect;
+	public static final field PlayNext Lcat/lux/LuxUiEffect;
 	public static final field RequestPresentation Lcat/lux/LuxUiEffect;
 	public static final field SetCaptionMirroring Lcat/lux/LuxUiEffect;
 	public static final field SkipAd Lcat/lux/LuxUiEffect;
@@ -938,6 +939,7 @@ public final class cat/lux/LuxUiIntent : java/lang/Enum {
 	public static final field AppForegrounded Lcat/lux/LuxUiIntent;
 	public static final field Back Lcat/lux/LuxUiIntent;
 	public static final field CancelPip Lcat/lux/LuxUiIntent;
+	public static final field CancelUpNext Lcat/lux/LuxUiIntent;
 	public static final field CycleTimeMode Lcat/lux/LuxUiIntent;
 	public static final field EnterPip Lcat/lux/LuxUiIntent;
 	public static final field ExitPip Lcat/lux/LuxUiIntent;
@@ -955,10 +957,12 @@ public final class cat/lux/LuxUiIntent : java/lang/Enum {
 	public static final field PassBack Lcat/lux/LuxUiIntent;
 	public static final field Pause Lcat/lux/LuxUiIntent;
 	public static final field Play Lcat/lux/LuxUiIntent;
+	public static final field PlayNext Lcat/lux/LuxUiIntent;
 	public static final field PointerActivity Lcat/lux/LuxUiIntent;
 	public static final field PointerEntered Lcat/lux/LuxUiIntent;
 	public static final field PointerLeft Lcat/lux/LuxUiIntent;
 	public static final field PointerTrackDistance Lcat/lux/LuxUiIntent;
+	public static final field ReportUpNext Lcat/lux/LuxUiIntent;
 	public static final field ScrubBegin Lcat/lux/LuxUiIntent;
 	public static final field ScrubCancel Lcat/lux/LuxUiIntent;
 	public static final field ScrubEnd Lcat/lux/LuxUiIntent;

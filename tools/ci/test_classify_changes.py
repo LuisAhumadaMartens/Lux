@@ -375,7 +375,7 @@ class ClassifyChangesTest(unittest.TestCase):
             ".github/workflows/ci.yml", "tools/ci/require_ci_jobs.py",
             "docs/reference/design-tokens.md", "web/lux_player_element.mjs",
             "design/contract/contract.json", "themes/another/theme.json", "umbra/theme/bundle.cc",
-            "docs/reference/theme-format.md", "ui/replay.json",
+            "docs/reference/theme-format.md", "ui/replay.json", "ui/up_next.json",
         ]
         unrelated = [
             "design/README.md", "docs/guide.md", "umbra/example.cc", "CMakeLists.txt",

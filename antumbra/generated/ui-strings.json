@@ -166,6 +166,18 @@
         "ru": "Подробнее"
       }
     },
+    "control.cancel": {
+      "arguments": {},
+      "description": "Button that stops the countdown to the next video.",
+      "locales": {
+        "ar-XB": "[Cancel]",
+        "ca": "Cancel·la",
+        "en": "Cancel",
+        "en-XA": "[Çáñçél ~~~]",
+        "es": "Cancelar",
+        "ru": "Отмена"
+      }
+    },
     "control.fullscreen": {
       "arguments": {},
       "description": "Accessible label for the full-screen control.",
@@ -248,6 +260,18 @@
         "en-XA": "[Pláý ~~~]",
         "es": "Reproducir",
         "ru": "Воспроизвести"
+      }
+    },
+    "control.play_now": {
+      "arguments": {},
+      "description": "Button that plays the next video at once.",
+      "locales": {
+        "ar-XB": "[Play now]",
+        "ca": "Reprodueix ara",
+        "en": "Play now",
+        "en-XA": "[Pláý ñów ~~~]",
+        "es": "Reproducir ahora",
+        "ru": "Смотреть сейчас"
       }
     },
     "control.replay": {
@@ -751,6 +775,18 @@
         "ru": "Это видео неполное. Оно заканчивается на {time}."
       }
     },
+    "notice.live_ended": {
+      "arguments": {},
+      "description": "Shown when a live stream has finished.",
+      "locales": {
+        "ar-XB": "[This live stream has ended]",
+        "ca": "L’emissió en directe ha acabat",
+        "en": "This live stream has ended",
+        "en-XA": "[Thís lívé stréám hás éñdéd ~~~]",
+        "es": "La transmisión en vivo terminó",
+        "ru": "Прямая трансляция завершена"
+      }
+    },
     "notice.subtitles": {
       "arguments": {},
       "description": "Notice that a subtitle track cannot be read.",
@@ -761,6 +797,32 @@
         "en-XA": "[Súbtítlés çáñ’t bé shówñ. ~~~]",
         "es": "No se pueden mostrar los subtítulos.",
         "ru": "Не удаётся показать субтитры."
+      }
+    },
+    "notice.up_next": {
+      "arguments": {},
+      "description": "Heading over the next video when no countdown runs.",
+      "locales": {
+        "ar-XB": "[Up next]",
+        "ca": "A continuació",
+        "en": "Up next",
+        "en-XA": "[Úp ñéxt ~~~]",
+        "es": "A continuación",
+        "ru": "Далее"
+      }
+    },
+    "notice.up_next_in": {
+      "arguments": {
+        "seconds": "number"
+      },
+      "description": "Heading over the next video with the seconds left before it plays.",
+      "locales": {
+        "ar-XB": "[Up next in {seconds}]",
+        "ca": "A continuació en {seconds}",
+        "en": "Up next in {seconds}",
+        "en-XA": "[Úp ñéxt íñ {seconds} ~~~]",
+        "es": "A continuación en {seconds}",
+        "ru": "Далее через {seconds}"
       }
     },
     "statistics.close": {
