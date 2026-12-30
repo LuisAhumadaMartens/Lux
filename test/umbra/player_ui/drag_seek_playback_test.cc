@@ -194,7 +194,8 @@ class DragSeekPlaybackTest : public ::testing::Test {
 
 TEST_F(DragSeekPlaybackTest, ASlowDragShowsOnlyTheFramesAtThePointer) {
   const int drag = NewestSeekTicket() + 2;
-  Drag(ui::ScrubBegin{.fraction = Fraction(90)});
+  Drag(ui::ScrubBegin{.fraction = Fraction(89)});
+  Drag(ui::ScrubMove{.fraction = Fraction(90)});
   std::set<int> requested{90};
   ASSERT_TRUE(PumpUntilShown(drag, 90));
   for (const int frame : {97, 100, 112, 149, 150, 127, 77, 50, 49, 260}) {
@@ -222,7 +223,7 @@ TEST_F(DragSeekPlaybackTest, ASlowDragShowsOnlyTheFramesAtThePointer) {
 
 TEST_F(DragSeekPlaybackTest, AContinuousDragKeepsShowingPictures) {
   const int drag = NewestSeekTicket() + 2;
-  std::set<int> requested{60};
+  std::set<int> requested;
   Drag(ui::ScrubBegin{.fraction = Fraction(60)});
   int frame = 60;
   const Clock::time_point end = Clock::now() + milliseconds(1500);

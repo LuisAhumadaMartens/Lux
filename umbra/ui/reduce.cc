@@ -543,7 +543,7 @@ void ReduceMediaIntent(Media& media, const View& view, const Input& input,
     if (const auto* scrubbing =
             std::get_if<scrub::Scrubbing>(&view.prev->scrub)) {
       SeekTo(media, FractionToPosition(media, scrubbing->fraction), now,
-             scrubbing->exact || scrubbing->dragged ||
+             scrubbing->dragged ||
                  config.default_seek_mode == DefaultSeekMode::kAccurate,
              fx);
     }
@@ -830,11 +830,9 @@ ScrubRegion ReduceScrub(const ScrubRegion& region, const View& view,
                         const Input& input, Fx& fx) {
   const Media& media = view.next->media;
   if (const auto* begin = As<ScrubBegin>(input)) {
-    scrub::Scrubbing scrubbing{
+    return scrub::Scrubbing{
         .fraction = std::clamp(begin->fraction, 0.0, 1.0),
         .exact = view.config->drag_seek_mode == DragSeekMode::kAccurate};
-    SendDragSeek(scrubbing, media, fx);
-    return scrubbing;
   }
   const auto* current = std::get_if<scrub::Scrubbing>(&region);
   if (current == nullptr) {
@@ -849,7 +847,10 @@ ScrubRegion ReduceScrub(const ScrubRegion& region, const View& view,
   }
   if (const auto* move = As<ScrubMove>(input)) {
     const double fraction = std::clamp(move->fraction, 0.0, 1.0);
-    scrubbing.dragged = scrubbing.dragged || fraction != scrubbing.fraction;
+    if (fraction == scrubbing.fraction) {
+      return region;
+    }
+    scrubbing.dragged = true;
     scrubbing.fraction = fraction;
     if (!scrubbing.outstanding && scrubbing.frame_timer == 0) {
       SendDragSeek(scrubbing, media, fx);
@@ -870,7 +871,7 @@ ScrubRegion ReduceScrub(const ScrubRegion& region, const View& view,
 
 bool HoldsPlayback(const ScrubRegion& region) {
   const auto* scrubbing = std::get_if<scrub::Scrubbing>(&region);
-  return scrubbing != nullptr && scrubbing->exact;
+  return scrubbing != nullptr && scrubbing->dragged && scrubbing->exact;
 }
 
 MenuRegion CloseOrPop(const menu::Open& open) {

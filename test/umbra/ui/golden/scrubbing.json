@@ -28,7 +28,7 @@
     {
       "sequence": 5,
       "effect": "player_seek",
-      "position_us": 150000000,
+      "position_us": 300000000,
       "precise": true
     },
     {

@@ -323,17 +323,19 @@ TEST(Scrubbing, PreviewFollowsTheThumbWithOneSeekOutstanding) {
   harness.Prepare(true);
   harness.ClearEffects();
   harness.Send(ScrubBegin{.fraction = 0.25});
-  ASSERT_EQ(Count<PlayerSeek>(harness), 1U);
-  EXPECT_EQ(LastOf<PlayerSeek>(harness)->position_us, 150'000'000);
-  EXPECT_TRUE(LastOf<PlayerSeek>(harness)->precise);
+  EXPECT_EQ(Count<PlayerSeek>(harness), 0U);
   auto snapshot = harness.Snapshot();
   ASSERT_TRUE(snapshot->seek_bar.scrub.has_value());
   EXPECT_EQ(snapshot->seek_bar.scrub->position_us, 150'000'000);
   EXPECT_EQ(snapshot->seek_bar.playhead.rate, 0.0);
+  harness.Send(ScrubMove{.fraction = 0.375});
+  ASSERT_EQ(Count<PlayerSeek>(harness), 1U);
+  EXPECT_EQ(LastOf<PlayerSeek>(harness)->position_us, 225'000'000);
+  EXPECT_TRUE(LastOf<PlayerSeek>(harness)->precise);
   harness.Send(ScrubMove{.fraction = 0.5});
   EXPECT_EQ(Count<PlayerSeek>(harness), 1U);
   EXPECT_EQ(harness.Snapshot()->seek_bar.scrub->position_us, 300'000'000);
-  harness.Send(Seeked{.position_us = 150'000'000});
+  harness.Send(Seeked{.position_us = 225'000'000});
   EXPECT_EQ(Count<PlayerSeek>(harness), 1U);
   harness.AdvanceMillis(34);
   ASSERT_EQ(Count<PlayerSeek>(harness), 2U);
@@ -356,10 +358,11 @@ TEST(Scrubbing, TheDragModeSettingKeepsKeyframeSeeksWhileDragging) {
   harness.Prepare(true);
   harness.ClearEffects();
   harness.Send(ScrubBegin{.fraction = 0.25});
+  harness.Send(ScrubMove{.fraction = 0.375});
   ASSERT_EQ(Count<PlayerSeek>(harness), 1U);
   EXPECT_FALSE(LastOf<PlayerSeek>(harness)->precise);
   harness.Send(ScrubMove{.fraction = 0.5});
-  harness.Send(Seeked{.position_us = 150'000'000});
+  harness.Send(Seeked{.position_us = 225'000'000});
   harness.AdvanceMillis(34);
   ASSERT_EQ(Count<PlayerSeek>(harness), 2U);
   EXPECT_FALSE(LastOf<PlayerSeek>(harness)->precise);
@@ -373,6 +376,8 @@ TEST(Scrubbing, AnExactDragHoldsPlaybackUntilAfterTheReleaseSeek) {
   harness.Prepare(true);
   harness.ClearEffects();
   harness.Send(ScrubBegin{.fraction = 0.25});
+  EXPECT_EQ(Count<PlayerScrubHold>(harness), 0U);
+  harness.Send(ScrubMove{.fraction = 0.375});
   ASSERT_EQ(Count<PlayerScrubHold>(harness), 1U);
   EXPECT_TRUE(LastOf<PlayerScrubHold>(harness)->held);
   harness.Send(ScrubMove{.fraction = 0.5});
@@ -398,6 +403,7 @@ TEST(Scrubbing, EveryWayOutOfADragReleasesPlayback) {
     Harness harness;
     harness.Prepare(true);
     harness.Send(ScrubBegin{.fraction = 0.25});
+    harness.Send(ScrubMove{.fraction = 0.375});
     harness.ClearEffects();
     harness.Send(exit);
     EXPECT_FALSE(harness.Snapshot()->seek_bar.scrub.has_value());
@@ -409,7 +415,8 @@ TEST(Scrubbing, EveryWayOutOfADragReleasesPlayback) {
 TEST(Scrubbing, AModeChangeDuringADragAppliesToTheNextDrag) {
   Harness harness;
   harness.Prepare(true);
-  harness.Send(ScrubBegin{.fraction = 0.25});
+  harness.Send(ScrubBegin{.fraction = 0.125});
+  harness.Send(ScrubMove{.fraction = 0.25});
   UiConfig config;
   config.drag_seek_mode = DragSeekMode::kFast;
   harness.SetConfig(config);
@@ -423,6 +430,8 @@ TEST(Scrubbing, AModeChangeDuringADragAppliesToTheNextDrag) {
   EXPECT_EQ(Count<PlayerScrubHold>(harness), 1U);
   harness.ClearEffects();
   harness.Send(ScrubBegin{.fraction = 0.1});
+  harness.Send(ScrubMove{.fraction = 0.25});
+  ASSERT_EQ(Count<PlayerSeek>(harness), 1U);
   EXPECT_FALSE(LastOf<PlayerSeek>(harness)->precise);
   EXPECT_EQ(Count<PlayerScrubHold>(harness), 0U);
 }
@@ -431,6 +440,7 @@ TEST(Scrubbing, AReleaseWhileADragSeekIsPendingStaysSeekingUntilItLands) {
   Harness harness;
   harness.Prepare(true);
   harness.Send(ScrubBegin{.fraction = 0.25});
+  harness.Send(ScrubMove{.fraction = 0.375});
   harness.Send(Seeking{});
   harness.Send(ScrubMove{.fraction = 0.5});
   harness.Send(ScrubEnd{});
@@ -448,7 +458,8 @@ TEST(Scrubbing, ALandedPictureGetsAFrameBeforeTheNewestPositionIsSent) {
   Harness harness;
   harness.Prepare(true);
   harness.ClearEffects();
-  harness.Send(ScrubBegin{.fraction = 0.25});
+  harness.Send(ScrubBegin{.fraction = 0.125});
+  harness.Send(ScrubMove{.fraction = 0.25});
   harness.Send(Seeked{.position_us = 150'000'000});
   harness.Send(ScrubMove{.fraction = 0.3});
   harness.Send(ScrubMove{.fraction = 0.4});
@@ -467,7 +478,8 @@ TEST(Scrubbing, ALandedPictureGetsAFrameBeforeTheNewestPositionIsSent) {
 TEST(Scrubbing, AFrameTimerFromAnEarlierDragSendsNothing) {
   Harness harness;
   harness.Prepare(true);
-  harness.Send(ScrubBegin{.fraction = 0.25});
+  harness.Send(ScrubBegin{.fraction = 0.125});
+  harness.Send(ScrubMove{.fraction = 0.25});
   harness.Send(Seeked{.position_us = 150'000'000});
   harness.Send(ScrubEnd{});
   harness.Send(ScrubBegin{.fraction = 0.5});
@@ -973,7 +985,6 @@ TEST(Announcements, CoalescedFramesDoNotDropThem) {
 TEST(Seeking, DefaultModeControlsKeyboardAndSliderSeeks) {
   UiConfig config;
   config.default_seek_mode = DefaultSeekMode::kFast;
-  config.drag_seek_mode = DragSeekMode::kFast;
   Harness harness(config);
   harness.Prepare(true);
 
@@ -989,7 +1000,8 @@ TEST(Seeking, DefaultModeControlsKeyboardAndSliderSeeks) {
   harness.ClearEffects();
   harness.Send(ScrubBegin{.fraction = 0.5});
   harness.Send(ScrubEnd{});
-  ASSERT_NE(LastOf<PlayerSeek>(harness), nullptr);
+  ASSERT_EQ(Count<PlayerSeek>(harness), 1U);
+  EXPECT_EQ(Count<PlayerScrubHold>(harness), 0U);
   EXPECT_FALSE(LastOf<PlayerSeek>(harness)->precise);
   EXPECT_EQ(LastOf<PlayerSeek>(harness)->position_us, 300'000'000);
 }
@@ -1014,14 +1026,14 @@ TEST(Seeking, ADragAlwaysEndsWithAnAccurateSeek) {
 TEST(Seeking, AMoveThatDoesNotChangeTheFractionIsStillAClick) {
   UiConfig config;
   config.default_seek_mode = DefaultSeekMode::kFast;
-  config.drag_seek_mode = DragSeekMode::kFast;
   Harness harness(config);
   harness.Prepare(true);
   harness.ClearEffects();
   harness.Send(ScrubBegin{.fraction = 0.5});
   harness.Send(ScrubMove{.fraction = 0.5});
   harness.Send(ScrubEnd{});
-  ASSERT_NE(LastOf<PlayerSeek>(harness), nullptr);
+  ASSERT_EQ(Count<PlayerSeek>(harness), 1U);
+  EXPECT_EQ(Count<PlayerScrubHold>(harness), 0U);
   EXPECT_FALSE(LastOf<PlayerSeek>(harness)->precise);
 }
 

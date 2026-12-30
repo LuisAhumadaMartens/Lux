@@ -186,14 +186,16 @@ setting through the watch described under [Live configuration](#live-configurati
 
 ### Dragging the seek bar
 
-`UiConfig::drag_seek_mode`, read from `playback.seek.drag_mode` when a drag starts, decides the seeks of a drag. A
-drag has at most one seek outstanding, and the newest position wins. When that seek lands, the machine waits
-`kDragFrameHoldUs` (34 ms) so the picture reaches the screen, then sends the newest position if it has changed.
+`UiConfig::drag_seek_mode`, read from `playback.seek.drag_mode` on `ScrubBegin`, decides the seeks of a drag. The
+first change in fraction confirms the drag and seeks to that position. A release without movement sends a single seek
+using the default seek mode. A drag has at most one seek outstanding, and the newest position wins. When that seek
+lands, the machine waits `kDragFrameHoldUs` (34 ms) so the picture reaches the screen, then sends the newest position
+if it has changed.
 
 | Mode | Seeks during the drag | Release | Playback during the drag |
 |------|-----------------------|---------|--------------------------|
 | `accurate` (default) | Precise | Precise | Held |
-| `fast` | Fast | Precise after a move; otherwise the default seek mode | Runs |
+| `fast` | Fast | Precise | Runs |
 
 The hold is the `PlayerScrubHold` effect, which `UiPlayer::HoldForScrub` applies. The player stops its media clock
 without pausing: `paused` does not change, no `pause` or `play` event fires, and the end of the media is not reported

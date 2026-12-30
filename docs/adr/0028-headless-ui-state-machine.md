@@ -362,7 +362,8 @@ replaces the `fastSeek()` policy above as the default.
 
 - **Precise drag seeks.** `playback.seek.drag_mode` is `accurate` by default. Its `fast` value keeps keyframe seeks
   during the drag, for devices too slow to decode from a keyframe on each move. The release is precise in both modes.
-  The mode is read when a drag starts.
+  The machine reads the mode on `ScrubBegin`. The first change in fraction confirms the drag and sends its first seek.
+  A release without movement uses `playback.seek.default_mode`.
 - **Playback is held, not paused.** While an `accurate` drag runs, the engine holds the media clock, so the picture
   stays on the requested frame. The `paused` attribute does not change, no `pause` or `play` event fires, and playback
   neither ends nor loops until the drag is over. Every way out of a drag releases the hold, after the release seek.

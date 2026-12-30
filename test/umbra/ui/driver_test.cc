@@ -488,7 +488,9 @@ TEST_F(UiDriverTest, PlayerEffectsAreAppliedInOrderBeforeDispatchReturns) {
   EXPECT_EQ(player_.calls.back(), "pause");
   driver_->Dispatch(Intent{SeekToFraction{.fraction = 0.5}});
   EXPECT_EQ(player_.calls.back(), "seek:300000000");
-  driver_->Dispatch(Intent{ScrubBegin{.fraction = 0.25}});
+  driver_->Dispatch(Intent{ScrubBegin{.fraction = 0.125}});
+  EXPECT_EQ(player_.calls.back(), "seek:300000000");
+  driver_->Dispatch(Intent{ScrubMove{.fraction = 0.25}});
   ASSERT_GE(player_.calls.size(), 2U);
   EXPECT_EQ(player_.calls[player_.calls.size() - 2], "seek:150000000");
   EXPECT_EQ(player_.calls.back(), "hold:true");
@@ -573,6 +575,7 @@ TEST_F(UiDriverTest, ADragIgnoresASeekedThatArrivesWhileItsSeekStillRuns) {
   StartPlaying();
   player_.calls.clear();
   driver_->Dispatch(Intent{ScrubBegin{.fraction = 0.25}});
+  driver_->Dispatch(Intent{ScrubMove{.fraction = 0.375}});
   driver_->Dispatch(Intent{ScrubMove{.fraction = 0.5}});
   const std::size_t sent = player_.calls.size();
   player_.sample.seeking = true;
