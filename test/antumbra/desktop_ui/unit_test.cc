@@ -1046,7 +1046,7 @@ TEST(InputTranslatorTest, TouchSeekMarginsLeaveOtherControlsInCharge) {
 
   struct Case {
     Point point;
-    bool seeks;
+    bool seeks = false;
   };
   const std::array cases{
       Case{.point = {89.0F, 320.0F}, .seeks = true},
