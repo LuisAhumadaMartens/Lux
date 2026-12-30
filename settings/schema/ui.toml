@@ -483,7 +483,7 @@ default = "always"
 values = [
   { value = "always", description = "Show the knob whether or not the track is awake." },
   { value = "awake", description = "Show the knob only while the track is awake." },
-  { value = "never", description = "Never show the knob." },
+  { value = "never", description = "Hide the knob except during touch scrubbing or TV seek focus on styled tracks." },
 ]
 unit = ""
 platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]

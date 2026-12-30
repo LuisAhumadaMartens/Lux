@@ -443,7 +443,7 @@ When the progress track shows its knob.
 |-------|---------|
 | `always` | Show the knob whether or not the track is awake. |
 | `awake` | Show the knob only while the track is awake. |
-| `never` | Never show the knob. |
+| `never` | Hide the knob except during touch scrubbing or TV seek focus on styled tracks. |
 
 <a id="ui.progress.near_opacity"></a>
 

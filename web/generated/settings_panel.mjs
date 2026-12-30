@@ -4743,7 +4743,7 @@ export const settingsPanelDescriptors = [
       },
       {
         "value": "never",
-        "description": "Never show the knob."
+        "description": "Hide the knob except during touch scrubbing or TV seek focus on styled tracks."
       }
     ],
     "description": "When the progress track shows its knob.",
