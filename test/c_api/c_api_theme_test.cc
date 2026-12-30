@@ -24,6 +24,7 @@
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/stream_info.h"
+#include "publisher_store.h"
 #include "theme_test_support.h"
 #include "umbra/base/json.h"
 #include "umbra/c_api/abi.h"
@@ -51,6 +52,9 @@ extern "C" int UseDuskTheme(lux_handle player, const uint8_t* bundle,
 namespace {
 
 using Json = umbra::base::JsonValue;
+using umbra::theme::testing_support::kOtherStorePublisher;
+using umbra::theme::testing_support::kStorePublisher;
+using umbra::theme::testing_support::PublisherStore;
 using umbra::theme::testing_support::RecordingProvider;
 
 constexpr std::string_view kUrl = "https://example.test/a.mp4";
@@ -430,6 +434,23 @@ class CApiThemeTest : public ::testing::Test {
   }
 
   void Select(std::string_view id) const { Set("ui.theme.id", id); }
+
+  [[nodiscard]] lux_ui_handle DrawVerifiedDusk() const {
+    EXPECT_EQ(umbra::c_api::internal::InstallThemeStore(
+                  player_, std::make_unique<PublisherStore>(
+                               umbra::theme::MakeRuntimeThemeStore(
+                                   umbra::theme::EmbeddedThemes(), crypto_),
+                               kDusk)),
+              LUX_STATUS_OK);
+    EXPECT_TRUE(Register(Bundle(kDusk, "1.0.0"))) << ReportText();
+    Set("ui.theme.signature", "required");
+    Set("ui.theme.publishers", kStorePublisher);
+    Select(kDusk);
+    const lux_ui_handle ui = CreateUi();
+    Take(ui);
+    EXPECT_EQ(ThemeOf(ui), kDusk);
+    return ui;
+  }
 
   [[nodiscard]] std::string Setting(std::string_view key) const {
     std::array<char, 128> value{};
@@ -948,6 +969,62 @@ TEST_F(CApiThemeTest, ARequiredSignatureDrawsTheBuildsThemeUnderAReplacedId) {
   Take(ui);
   EXPECT_EQ(ThemeOf(ui), kClassic);
   EXPECT_TRUE(Tokens(ui) == built_in);
+}
+
+TEST_F(CApiThemeTest, ANarrowedPublisherListReturnsToTheThemeOfTheBuild) {
+  const lux_ui_handle ui = DrawVerifiedDusk();
+
+  Set("ui.theme.publishers", kOtherStorePublisher);
+
+  Take(ui);
+  EXPECT_EQ(ThemeOf(ui), kClassic);
+  const Json report = Report();
+  EXPECT_EQ(BoolOf(report.Find("applied")), true);
+  EXPECT_EQ(StringOf(report.Find("id")), kClassic);
+  EXPECT_TRUE(Reports(report, "theme.registry.signature")) << ReportText();
+
+  Set("ui.theme.publishers", kStorePublisher);
+  Take(ui);
+  EXPECT_EQ(ThemeOf(ui), kDusk);
+}
+
+TEST_F(CApiThemeTest, AnExceededTrustAgeReturnsToTheThemeOfTheBuild) {
+  const lux_ui_handle ui = DrawVerifiedDusk();
+
+  Set("ui.theme.trust.max_age_days", "1");
+
+  Take(ui);
+  EXPECT_EQ(ThemeOf(ui), kClassic);
+  const Json report = Report();
+  EXPECT_EQ(BoolOf(report.Find("applied")), true);
+  EXPECT_EQ(StringOf(report.Find("id")), kClassic);
+  EXPECT_TRUE(Reports(report, "theme.registry.signature")) << ReportText();
+
+  Set("ui.theme.trust.max_age_days", "0");
+  Take(ui);
+  EXPECT_EQ(ThemeOf(ui), kDusk);
+}
+
+TEST_F(CApiThemeTest, ARequiredSignatureIsReportedWhereNoneIsVerified) {
+  const lux_handle plain = CreatePlayer();
+  constexpr std::string_view kKey = "ui.theme.signature";
+  constexpr std::string_view kRequired = "required";
+  ASSERT_EQ(lux_settings_set_app(plain, kKey.data(), kKey.size(),
+                                 kRequired.data(), kRequired.size()),
+            LUX_STATUS_OK);
+
+  const lux_ui_handle ui = CreateUiFor(plain);
+
+  Take(ui);
+  EXPECT_EQ(ThemeOf(ui), kClassic);
+  const Json report = Parsed(ReportTextOf(plain));
+  EXPECT_EQ(BoolOf(report.Find("applied")), true);
+  if (LUX_TEST_THEME_SIGNATURES == 0) {
+    EXPECT_TRUE(Reports(report, "theme.signature.unavailable", "error"))
+        << ReportTextOf(plain);
+  }
+  EXPECT_EQ(lux_ui_destroy(ui), LUX_STATUS_OK);
+  EXPECT_EQ(lux_player_destroy(plain), LUX_STATUS_OK);
 }
 
 TEST_F(CApiThemeTest, AThemeStoreIsInstalledBeforeTheUi) {

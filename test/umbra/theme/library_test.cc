@@ -70,8 +70,8 @@ TEST_F(ThemeLibraryTest, TheFirstEmbeddedThemeIsTheDefault) {
   ASSERT_EQ(listed.size(), 2U);
   EXPECT_EQ(listed[0].id, "cat.lux.theme.classic");
   EXPECT_EQ(listed[1].id, "cat.lux.theme.second");
-  EXPECT_EQ(listed[0].publisher, PublisherState::kEmbedded);
-  EXPECT_EQ(listed[1].publisher, PublisherState::kEmbedded);
+  EXPECT_EQ(listed[0].publisher.state, PublisherState::kEmbedded);
+  EXPECT_EQ(listed[1].publisher.state, PublisherState::kEmbedded);
   EXPECT_EQ(library_.DefaultId(), "cat.lux.theme.classic");
 }
 

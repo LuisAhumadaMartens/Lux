@@ -24,6 +24,7 @@
 #include "absl/strings/str_cat.h"
 #include "font_subsetter.h"
 #include "lottie_import.h"
+#include "signature_check.h"
 #include "umbra/base/json.h"
 #include "umbra/theme/bundle.h"
 #include "umbra/theme/check.h"
@@ -32,8 +33,10 @@
 #include "umbra/theme/folder.h"
 #include "umbra/theme/font_sanitiser.h"
 #include "umbra/theme/resolver.h"
+#include "umbra/theme/sigstore_bundle.h"
 #include "umbra/theme/theme_files.h"
 #include "umbra/theme/theme_fonts.h"
+#include "umbra/theme/trust_snapshot.h"
 #include "woff2_encoder.h"
 
 namespace lux::theme_tool {
@@ -44,7 +47,7 @@ namespace base = umbra::base;
 
 constexpr size_t kOfficialFontBytes = size_t{128} << 10;
 
-enum class Command { kCheck, kPack, kCompile, kImportLottie };
+enum class Command { kCheck, kPack, kCompile, kImportLottie, kVerify };
 
 struct Options {
   Command command = Command::kCheck;
@@ -53,6 +56,8 @@ struct Options {
   std::string input;
   std::string output;
   std::string slot;
+  std::string signature;
+  std::string trust;
   std::map<std::string, std::string> colours;
 };
 
@@ -61,6 +66,7 @@ struct Result {
   int exit_code = kExitOk;
   std::string output;
   std::string digest;
+  SignatureCheck signature;
 };
 
 constexpr std::string_view kUsage =
@@ -70,6 +76,8 @@ constexpr std::string_view kUsage =
     "       lux-theme import-lottie [--json] --slot <slot>\n"
     "                               [--colour <#rrggbb>=<token>]...\n"
     "                               -o <folder> <file.json>\n"
+    "       lux-theme verify [--json] [--signature <file>] [--trust <file>]\n"
+    "                        <bundle>\n"
     "\n"
     "check validates a theme folder or a .lux bundle, including the\n"
     "contrast of every colour pair in every context. With --strict every\n"
@@ -85,6 +93,12 @@ constexpr std::string_view kUsage =
     "under the folder given with -o, and rejects what a theme cannot play.\n"
     "Each animated colour needs a --colour mapping from its #rrggbb value to\n"
     "a colour token such as {color.accent.played}.\n"
+    "\n"
+    "verify checks the Sigstore signature of a bundle offline and prints who\n"
+    "published it. Without --signature it reads <bundle>.sigstore.json, and\n"
+    "without --trust it uses the trust snapshot of this build. It is accepted\n"
+    "only when the signature verifies; a signature that cannot be evaluated\n"
+    "is reported as unverified with the reason.\n"
     "\n"
     "exit status: 0 accepted, 1 rejected, 2 usage or input error\n";
 
@@ -124,10 +138,36 @@ struct Taken {
   std::optional<std::string> problem;
 };
 
+Taken TakeVerifyOption(std::span<const std::string_view> args, size_t& index,
+                       Options& options) {
+  const std::string_view argument = args[index];
+  for (const auto& [flag, value] :
+       {std::pair<std::string_view, std::string*>{"--signature",
+                                                  &options.signature},
+        std::pair<std::string_view, std::string*>{"--trust", &options.trust}}) {
+    if (argument.starts_with(flag) && argument.size() > flag.size() &&
+        argument[flag.size()] == '=') {
+      *value = std::string(argument.substr(flag.size() + 1));
+      return {.matched = true, .problem = std::nullopt};
+    }
+    if (argument != flag) {
+      continue;
+    }
+    if (index + 1 == args.size()) {
+      return {.matched = true,
+              .problem = absl::StrCat(argument, " needs a file")};
+    }
+    *value = std::string(args[++index]);
+    return {.matched = true, .problem = std::nullopt};
+  }
+  return {};
+}
+
 Taken TakeOutputOption(std::span<const std::string_view> args, size_t& index,
                        Options& options) {
   const std::string_view argument = args[index];
-  if (options.command == Command::kCheck) {
+  if (options.command == Command::kCheck ||
+      options.command == Command::kVerify) {
     return {};
   }
   if (argument.starts_with("--output=")) {
@@ -183,6 +223,8 @@ std::string MissingInput(Command command) {
       return "compile needs a theme folder or bundle";
     case Command::kImportLottie:
       return "import-lottie needs a Lottie file";
+    case Command::kVerify:
+      return "verify needs a bundle";
   }
   return "a command needs an input";
 }
@@ -197,10 +239,24 @@ std::optional<std::string> ParseCommand(std::string_view name,
     options.command = Command::kCompile;
   } else if (name == "import-lottie") {
     options.command = Command::kImportLottie;
+  } else if (name == "verify") {
+    options.command = Command::kVerify;
   } else {
     return absl::StrCat("unknown command ", name);
   }
   return std::nullopt;
+}
+
+Taken TakeCommandOption(std::span<const std::string_view> args, size_t& index,
+                        Options& options) {
+  Taken taken = TakeOutputOption(args, index, options);
+  if (!taken.matched && options.command == Command::kImportLottie) {
+    taken = TakeImportOption(args, index, options);
+  }
+  if (!taken.matched && options.command == Command::kVerify) {
+    taken = TakeVerifyOption(args, index, options);
+  }
+  return taken;
 }
 
 std::optional<std::string> ParseOptions(std::span<const std::string_view> args,
@@ -212,6 +268,7 @@ std::optional<std::string> ParseOptions(std::span<const std::string_view> args,
     return problem;
   }
   const bool imports = options.command == Command::kImportLottie;
+  const bool verifies = options.command == Command::kVerify;
   bool has_input = false;
   for (size_t index = 1; index < args.size(); ++index) {
     const std::string_view argument = args[index];
@@ -219,14 +276,11 @@ std::optional<std::string> ParseOptions(std::span<const std::string_view> args,
       options.json = true;
       continue;
     }
-    if (argument == "--strict" && !imports) {
+    if (argument == "--strict" && !imports && !verifies) {
       options.strict = true;
       continue;
     }
-    Taken taken = TakeOutputOption(args, index, options);
-    if (!taken.matched && imports) {
-      taken = TakeImportOption(args, index, options);
-    }
+    const Taken taken = TakeCommandOption(args, index, options);
     if (taken.problem.has_value()) {
       return taken.problem;
     }
@@ -525,10 +579,44 @@ void ImportLottieFile(const Options& options, Result& result) {
   }
 }
 
+void Verify(const Options& options, const Environment& env, Result& result) {
+  if (env.crypto == nullptr) {
+    Fail(result, kExitUsage, "theme.digest.unavailable", "",
+         "this build of lux-theme has no cryptography provider");
+    return;
+  }
+  const std::string beside = options.signature.empty()
+                                 ? absl::StrCat(options.input, ".sigstore.json")
+                                 : options.signature;
+  const std::optional<std::string> bundle = ReadFileBytes(
+      options.input, theme::kMaxBundleBytes, "theme.bundle.size", result);
+  const std::optional<std::string> signature =
+      bundle.has_value() ? ReadFileBytes(beside, theme::kMaxSigstoreBundleBytes,
+                                         "theme.signature.malformed", result)
+                         : std::nullopt;
+  std::optional<std::string> trust = std::string();
+  if (signature.has_value() && !options.trust.empty()) {
+    trust = ReadFileBytes(options.trust, theme::kMaxTrustSnapshotBytes,
+                          "theme.trust.read", result);
+  }
+  if (!signature.has_value() || !trust.has_value()) {
+    return;
+  }
+  result.signature = CheckSignature(*bundle, *signature, *trust, *env.crypto,
+                                    result.diagnostics);
+  if (!result.signature.verified) {
+    result.exit_code = kExitRejected;
+  }
+}
+
 Result Execute(const Options& options, const Environment& env) {
   Result result;
   if (options.command == Command::kImportLottie) {
     ImportLottieFile(options, result);
+    return result;
+  }
+  if (options.command == Command::kVerify) {
+    Verify(options, env, result);
     return result;
   }
   std::error_code error;
@@ -578,6 +666,8 @@ std::string_view CommandName(Command command) {
       return "compile";
     case Command::kImportLottie:
       return "import-lottie";
+    case Command::kVerify:
+      return "verify";
   }
   return "check";
 }
@@ -612,6 +702,13 @@ void PrintJson(const Options& options, const Result& result,
       Count(CountOf(result.diagnostics, theme::Severity::kWarning)));
   Add(document, "diagnostics",
       base::JsonValue{theme::DiagnosticsJson(result.diagnostics)});
+  if (options.command == Command::kVerify) {
+    Add(document, "state", Text(result.signature.state));
+    Add(document, "identity", Text(result.signature.identity));
+    Add(document, "publisher", Text(result.signature.publisher));
+    Add(document, "reason", Text(result.signature.reason));
+    Add(document, "signedAt", Text(result.signature.signed_at));
+  }
   if (!result.output.empty()) {
     Add(document, "output", Text(result.output));
     if (!result.digest.empty()) {
@@ -639,6 +736,18 @@ void PrintText(const Options& options, const Result& result,
   const size_t errors = CountOf(result.diagnostics, theme::Severity::kError);
   const size_t warnings =
       CountOf(result.diagnostics, theme::Severity::kWarning);
+  if (options.command == Command::kVerify && errors == 0) {
+    const SignatureCheck& signature = result.signature;
+    if (!signature.verified) {
+      *env.err << "lux-theme: " << options.input << " is unverified ("
+               << signature.reason << ")\n";
+      return;
+    }
+    *env.out << options.input << ": " << signature.state << ", published by "
+             << signature.publisher << " (" << signature.identity
+             << "), signed at " << signature.signed_at << '\n';
+    return;
+  }
   if (result.exit_code != kExitOk) {
     *env.err << "lux-theme: " << options.input << " is rejected with " << errors
              << " errors and " << warnings << " warnings\n";

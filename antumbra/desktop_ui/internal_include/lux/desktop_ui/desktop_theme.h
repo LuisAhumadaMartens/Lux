@@ -1,6 +1,7 @@
 #ifndef LUX_DESKTOP_UI_DESKTOP_THEME_H_
 #define LUX_DESKTOP_UI_DESKTOP_THEME_H_
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
@@ -18,6 +19,8 @@ struct ThemeRequest {
   std::vector<std::string> options;
   std::string layout;
   bool require_signature = false;
+  std::vector<std::string> publishers;
+  std::int64_t trust_max_age_days = 0;
 
   friend bool operator==(const ThemeRequest&, const ThemeRequest&) = default;
 };

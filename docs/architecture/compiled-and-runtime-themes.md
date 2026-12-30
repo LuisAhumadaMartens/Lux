@@ -63,8 +63,10 @@ each `id`. It is an object of its owner, with no process-wide state, and it is u
 
 1. When the request names a digest, the SHA-256 digest of the bundle bytes must equal it. The registry hashes before it
    parses, so a bundle that was altered is never read.
-2. When the request requires a signature, as `ui.theme.signature` set to `required` does, the bundle is refused:
-   Lux does not verify signatures yet.
+2. When the request carries a signature, a build with `LUX_THEME_SIGNATURES` verifies it offline
+   ([theme signatures](theme-signatures.md)). A broken signature refuses the bundle under either policy. When the
+   request requires a signature, as `ui.theme.signature` set to `required` does, the bundle is refused unless it
+   verifies and its publisher is allowed; a build that does not verify refuses every bundle then.
 3. The bundle is unpacked and validated, and its default option tuple is resolved in every context combination, so a
    contrast error in any of them refuses the theme.
 4. The identity rules of ADR-0069 are applied. A registered bundle is replaced by an equal or higher version. A lower
@@ -76,7 +78,8 @@ each `id`. It is an object of its owner, with no process-wide state, and it is u
 
 A theme that the build embeds counts as another publisher than any registered bundle, so a bundle with its `id` needs an
 explicit change of publisher. A compiled theme records no version, so none is compared with it. A registered theme is
-reported as `PublisherState::kUnverified`.
+reported with its `Publisher`: `kVerified` or `kLuxOfficial` with the identity when its signature verified, and
+`kUnverified` otherwise, with a reason when a signature was given and could not be evaluated.
 
 `Open` returns the feed of a registered or embedded theme. Each feed holds its own reference to the theme it was opened
 from, so replacing or refusing a bundle does not change a feed that a player is showing. A host swaps feeds only when
@@ -85,9 +88,11 @@ opening and selecting the new one succeeds.
 | Rule | Meaning |
 |------|---------|
 | `theme.registry.digest` | The digest differs, or no provider can compute it |
-| `theme.registry.signature` | A signature is required |
-| `theme.registry.publisher` | The bundle would replace a theme of the build |
-| `theme.registry.version` | The version is lower than the registered one |
+| `theme.registry.signature` | A signature is required, and the bundle has no verified one from an allowed publisher |
+| `theme.registry.publisher` | The bundle would replace a theme of the build, or one held by another verified publisher |
+| `theme.registry.version` | The version is lower than the registered one, or than the highest verified for the publisher |
+| `theme.signature.<reason>` | The signature is broken (an error), or was not evaluated (a warning) |
+| `theme.signature.unavailable` | A signature is required in a build that does not verify signatures |
 | `theme.registry.unknown` | No theme has the identifier that `Open` was given |
 
 Validation reports its own rules, as `lux-theme check` does.
@@ -104,11 +109,14 @@ the themes of the build as an argument and has two forms:
 | Opens | The compiled themes of the build | Those and the registered bundles |
 | Registers | Nothing: `theme.registry.unavailable` | Through the theme registry |
 
-A selection names an identifier, option entries, a palette and whether a signature is required. An empty identifier
-selects the default theme. When a signature is required, the runtime store opens only the themes of the build: a
-registered bundle is refused with `theme.registry.signature`, and an identifier that a bundle replaced opens the theme
-the build embeds. `NeedsSignature` tells a UI whether the theme it draws is such a bundle, so that it can leave it when
-the policy changes.
+A selection names an identifier, option entries, a palette, whether a signature is required and the trust policy: the
+allowed publishers, the greatest age of the trust snapshot and the time now. An empty identifier selects the default
+theme. When a signature is required, the runtime store opens the themes of the build and the registered bundles that
+are verified, official or, under `ui.theme.publishers`, from a listed publisher. Any other registered bundle is refused
+with `theme.registry.signature`, and an identifier that such a bundle replaced opens the theme the build embeds.
+`NeedsSignature` tells a UI whether the theme it draws is such a bundle under a given policy, so that it can leave it
+when the requirement, the publisher list or the greatest age changes. The store of a build without the runtime loader
+opens its themes under a required signature too and reports `theme.signature.unavailable`.
 
 The C ABI keeps one store for each player and links the form that matches `LUX_THEME_RUNTIME_LOADER`. A UI that cannot
 draw the selected theme because it has no layout for the UI's class reports `theme.selection.layout`.

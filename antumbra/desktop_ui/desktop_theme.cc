@@ -1,5 +1,6 @@
 #include "lux/desktop_ui/desktop_theme.h"
 
+#include <chrono>
 #include <memory>
 #include <string>
 #include <vector>
@@ -25,7 +26,12 @@ umbra::theme::ThemeSelection DesktopSelection(const ThemeRequest& request) {
       .id = request.id,
       .options = request.options,
       .palette = umbra::theme::Palette::kSrgb,
-      .require_signature = request.require_signature};
+      .require_signature = request.require_signature,
+      .trust = umbra::theme::TrustPolicy{
+          .publishers = request.publishers,
+          .max_age_days = request.trust_max_age_days,
+          .now = std::chrono::floor<std::chrono::seconds>(
+              std::chrono::system_clock::now())}};
 }
 
 std::shared_ptr<const umbra::theme::ThemeLayout> SelectDesktopLayout(

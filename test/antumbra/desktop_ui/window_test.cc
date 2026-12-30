@@ -57,6 +57,7 @@
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
 #include "player_fixture.h"
+#include "test/umbra/theme/publisher_store.h"
 #include "test_frames.h"
 #include "theme_fixture.h"
 #include "umbra/base/error_catalogue.h"
@@ -1532,8 +1533,11 @@ TEST_F(DesktopWindowSeekTest, TheLetterboxTakesTheColourOfAThemeToken) {
   Dispatch();
   Frame();
 
-  const absl::StatusOr<DesktopTheme> edge = OpenDesktopTheme(ThemeRequest{
-      .id = "cat.lux.theme.edge", .options = {"accent=amber"}, .layout = {}});
+  const absl::StatusOr<DesktopTheme> edge =
+      OpenDesktopTheme(ThemeRequest{.id = "cat.lux.theme.edge",
+                                    .options = {"accent=amber"},
+                                    .layout = {},
+                                    .publishers = {}});
   ASSERT_TRUE(edge.ok()) << edge.status();
   const penumbra::VideoColour amber =
       TokenColour(*edge->feed, "color.accent.played");
@@ -1561,8 +1565,11 @@ TEST_F(DesktopWindowSeekTest, ANewThemeSharesItsFilterStacks) {
   Dispatch();
   Frame();
 
-  const absl::StatusOr<DesktopTheme> edge = OpenDesktopTheme(
-      ThemeRequest{.id = "cat.lux.theme.edge", .options = {}, .layout = {}});
+  const absl::StatusOr<DesktopTheme> edge =
+      OpenDesktopTheme(ThemeRequest{.id = "cat.lux.theme.edge",
+                                    .options = {},
+                                    .layout = {},
+                                    .publishers = {}});
   ASSERT_TRUE(edge.ok()) << edge.status();
   const auto stack = edge->feed->AmbientFilters().find("ambient");
   ASSERT_NE(stack, edge->feed->AmbientFilters().end());
@@ -1647,6 +1654,44 @@ class DesktopWindowThemeTest : public DesktopWindowSeekTest {
                         umbra::theme::EmbeddedThemes(),
                         desktop_port_->GetCryptoProvider()));
     });
+  }
+
+  void DrawVerifiedDusk() {
+    Do([this] {
+      internal::DesktopWindowAccess::InstallThemeStore(
+          *window_,
+          std::make_unique<umbra::theme::testing_support::PublisherStore>(
+              umbra::theme::MakeRuntimeThemeStore(
+                  umbra::theme::EmbeddedThemes(),
+                  desktop_port_->GetCryptoProvider()),
+              kDuskTheme));
+    });
+    Choose("ui.theme.id", kDuskTheme);
+    ASSERT_TRUE(Register(Packed(DuskFiles("1.0.0"))).applied);
+    Choose("ui.theme.signature", "required");
+    ASSERT_TRUE(Report().applied);
+    ASSERT_EQ(DrawnTheme(), kDuskTheme);
+  }
+
+  void AllowPublishers(std::vector<std::string> publishers) {
+    Do([this, &publishers] {
+      ASSERT_FALSE(player_->settings().Set("ui.theme.publishers", publishers));
+    });
+  }
+
+  void LimitTrustAge(std::int64_t days) {
+    Do([this, days] {
+      ASSERT_FALSE(
+          player_->settings().Set("ui.theme.trust.max_age_days", days));
+    });
+  }
+
+  void ExpectTheBuildsThemeAfterARefusal() {
+    const ThemeReport report = Report();
+    EXPECT_TRUE(report.applied);
+    EXPECT_EQ(report.id, kClassicTheme);
+    EXPECT_TRUE(Names(report, "theme.registry.signature"));
+    EXPECT_EQ(DrawnTheme(), kClassicTheme);
   }
 
   std::string DrawnTheme() {
@@ -1842,6 +1887,32 @@ TEST_F(DesktopWindowThemeTest, ARequiredSignatureReturnsToTheBuildsTheme) {
   EXPECT_TRUE(Names(report, "theme.registry.signature"));
   EXPECT_EQ(DrawnTheme(), kClassicTheme);
   EXPECT_FALSE(Register(Packed(DuskFiles("1.1.0"))).registered);
+}
+
+TEST_F(DesktopWindowThemeTest, ANarrowedPublisherListReturnsToTheBuildsTheme) {
+  Prepare();
+  DrawVerifiedDusk();
+
+  AllowPublishers(
+      {std::string(umbra::theme::testing_support::kOtherStorePublisher)});
+
+  ExpectTheBuildsThemeAfterARefusal();
+  AllowPublishers(
+      {std::string(umbra::theme::testing_support::kStorePublisher)});
+  EXPECT_TRUE(Report().applied);
+  EXPECT_EQ(DrawnTheme(), kDuskTheme);
+}
+
+TEST_F(DesktopWindowThemeTest, AnExceededTrustAgeReturnsToTheBuildsTheme) {
+  Prepare();
+  DrawVerifiedDusk();
+
+  LimitTrustAge(1);
+
+  ExpectTheBuildsThemeAfterARefusal();
+  LimitTrustAge(0);
+  EXPECT_TRUE(Report().applied);
+  EXPECT_EQ(DrawnTheme(), kDuskTheme);
 }
 
 TEST_F(DesktopWindowThemeTest,

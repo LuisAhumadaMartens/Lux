@@ -1,0 +1,19 @@
+#include <array>
+#include <string_view>
+
+#include "umbra/theme/trust_snapshot.h"
+
+namespace umbra::theme {
+namespace {
+
+constexpr std::array<unsigned char, @LUX_THEME_TRUST_SIZE@> kTrustSnapshotJson = {
+    @LUX_THEME_TRUST_BYTES@};
+
+}
+
+std::string_view EmbeddedTrustSnapshotJson() {
+  return {reinterpret_cast<const char*>(kTrustSnapshotJson.data()),
+          kTrustSnapshotJson.size()};
+}
+
+}

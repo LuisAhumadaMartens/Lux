@@ -1,10 +1,6 @@
 #include "umbra/theme/registry.h"
 
-#include <cstddef>
 #include <cstdint>
-#include <fstream>
-#include <ios>
-#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -13,6 +9,7 @@
 
 #include "absl/status/statusor.h"
 #include "gtest/gtest.h"
+#include "official_bundle_support.h"
 #include "theme_test_support.h"
 #include "umbra/theme/bundle.h"
 #include "umbra/theme/colour.h"
@@ -28,53 +25,17 @@
 namespace umbra::theme {
 namespace {
 
+using testing_support::Bundle;
 using testing_support::Describe;
+using testing_support::Files;
 using testing_support::HasRule;
+using testing_support::Pack;
+using testing_support::ReadOfficial;
 using testing_support::RecordingProvider;
+using testing_support::Replace;
 
 constexpr std::string_view kClassic = "cat.lux.theme.classic";
 constexpr std::string_view kDusk = "cat.example.theme.dusk";
-
-std::string ReadOfficial(std::string_view name) {
-  std::ifstream file(std::string(LUX_OFFICIAL_THEMES) + "/" + std::string(name),
-                     std::ios::binary);
-  return {std::istreambuf_iterator<char>(file),
-          std::istreambuf_iterator<char>()};
-}
-
-void Replace(std::string& text, std::string_view from, std::string_view to,
-             std::size_t start = 0) {
-  const std::size_t found = text.find(from, start);
-  ASSERT_NE(found, std::string::npos) << from;
-  text.replace(found, from.size(), to);
-}
-
-ThemeFiles ClassicFiles() {
-  std::vector<Diagnostic> diagnostics;
-  const std::optional<ThemeFiles> files =
-      UnpackBundle(ReadOfficial("classic.lux"), diagnostics);
-  EXPECT_TRUE(files.has_value()) << Describe(diagnostics);
-  return files.value_or(ThemeFiles{});
-}
-
-std::string Pack(const ThemeFiles& files) {
-  std::vector<Diagnostic> diagnostics;
-  const std::optional<std::string> bundle = PackBundle(files, diagnostics);
-  EXPECT_TRUE(bundle.has_value()) << Describe(diagnostics);
-  return bundle.value_or(std::string());
-}
-
-ThemeFiles Files(std::string_view id, std::string_view version) {
-  ThemeFiles files = ClassicFiles();
-  Replace(files["theme.json"], kClassic, id);
-  Replace(files["theme.json"], R"("version":"1.0.0")",
-          R"("version":")" + std::string(version) + "\"");
-  return files;
-}
-
-std::string Bundle(std::string_view id, std::string_view version) {
-  return Pack(Files(id, version));
-}
 
 std::string WithLightText(std::string_view id, std::string_view version,
                           std::string_view colour) {
@@ -119,10 +80,12 @@ class ThemeRegistryTest : public testing::Test {
 
   bool Register(std::string_view bundle) {
     return Register(RegistrationRequest{.bundle = bundle,
+                                        .signature = {},
                                         .expected_digest = {},
                                         .require_signature = false,
                                         .allow_downgrade = false,
-                                        .allow_publisher_change = false});
+                                        .allow_publisher_change = false,
+                                        .trust = {}});
   }
 
   std::unique_ptr<ThemeFeed> Open(
@@ -135,7 +98,7 @@ class ThemeRegistryTest : public testing::Test {
       std::string_view id) const {
     for (const ThemeInfo& theme : registry_.Themes()) {
       if (theme.id == id) {
-        return theme.publisher;
+        return theme.publisher.state;
       }
     }
     return std::nullopt;
@@ -153,9 +116,9 @@ TEST_F(ThemeRegistryTest, ARegisteredThemeIsListedAsUnverifiedAfterTheBuilds) {
   const std::vector<ThemeInfo> themes = registry_.Themes();
   ASSERT_EQ(themes.size(), 2U);
   EXPECT_EQ(themes[0].id, kClassic);
-  EXPECT_EQ(themes[0].publisher, PublisherState::kEmbedded);
+  EXPECT_EQ(themes[0].publisher.state, PublisherState::kEmbedded);
   EXPECT_EQ(themes[1].id, kDusk);
-  EXPECT_EQ(themes[1].publisher, PublisherState::kUnverified);
+  EXPECT_EQ(themes[1].publisher.state, PublisherState::kUnverified);
   EXPECT_EQ(registry_.DefaultId(), kClassic);
 }
 
@@ -184,20 +147,24 @@ TEST_F(ThemeRegistryTest, WithoutBuiltInThemesTheFirstRegisteredIsTheDefault) {
 
   const std::string bundle = Bundle(kDusk, "1.0.0");
   ASSERT_TRUE(registry.Register({.bundle = bundle,
+                                 .signature = {},
                                  .expected_digest = {},
                                  .require_signature = false,
                                  .allow_downgrade = false,
-                                 .allow_publisher_change = false},
+                                 .allow_publisher_change = false,
+                                 .trust = {}},
                                 diagnostics_))
       << Describe(diagnostics_);
   const std::string first = registry.DefaultId();
   EXPECT_EQ(first, kDusk);
   const std::string second = Bundle("cat.example.theme.dawn", "1.0.0");
   ASSERT_TRUE(registry.Register({.bundle = second,
+                                 .signature = {},
                                  .expected_digest = {},
                                  .require_signature = false,
                                  .allow_downgrade = false,
-                                 .allow_publisher_change = false},
+                                 .allow_publisher_change = false,
+                                 .trust = {}},
                                 diagnostics_))
       << Describe(diagnostics_);
   EXPECT_EQ(first, kDusk);
@@ -238,10 +205,12 @@ TEST_F(ThemeRegistryTest, TheExpectedDigestIsAcceptedInEitherCase) {
 
   for (const std::string& expected : {*digest, upper}) {
     EXPECT_TRUE(Register({.bundle = bundle,
+                          .signature = {},
                           .expected_digest = expected,
                           .require_signature = false,
                           .allow_downgrade = false,
-                          .allow_publisher_change = false}))
+                          .allow_publisher_change = false,
+                          .trust = {}}))
         << Describe(diagnostics_);
   }
 }
@@ -251,10 +220,12 @@ TEST_F(ThemeRegistryTest, ADigestMismatchFailsRegistrationWithTheReason) {
   const std::string expected(64, '0');
 
   EXPECT_FALSE(Register({.bundle = bundle,
+                         .signature = {},
                          .expected_digest = expected,
                          .require_signature = false,
                          .allow_downgrade = false,
-                         .allow_publisher_change = false}));
+                         .allow_publisher_change = false,
+                         .trust = {}}));
   ASSERT_TRUE(HasRule(diagnostics_, "theme.registry.digest"))
       << Describe(diagnostics_);
   const absl::StatusOr<std::string> digest = BundleDigest(crypto_, bundle);
@@ -267,10 +238,12 @@ TEST_F(ThemeRegistryTest, AnAlteredBundleIsNotParsed) {
   const std::string expected(64, '0');
 
   EXPECT_FALSE(Register({.bundle = "not a bundle",
+                         .signature = {},
                          .expected_digest = expected,
                          .require_signature = false,
                          .allow_downgrade = false,
-                         .allow_publisher_change = false}));
+                         .allow_publisher_change = false,
+                         .trust = {}}));
   ASSERT_EQ(diagnostics_.size(), 1U) << Describe(diagnostics_);
   EXPECT_EQ(diagnostics_[0].rule, "theme.registry.digest");
 }
@@ -279,10 +252,12 @@ TEST_F(ThemeRegistryTest, AnExpectedDigestNeedsAProviderThatCanHash) {
   const std::string bundle = Bundle(kDusk, "1.0.0");
   const std::string expected(64, '0');
   const RegistrationRequest request = {.bundle = bundle,
+                                       .signature = {},
                                        .expected_digest = expected,
                                        .require_signature = false,
                                        .allow_downgrade = false,
-                                       .allow_publisher_change = false};
+                                       .allow_publisher_change = false,
+                                       .trust = {}};
   RecordingProvider unavailable(false);
   ThemeRegistry without(BuiltIn(), EmbeddedContract(), nullptr);
   ThemeRegistry failing(BuiltIn(), EmbeddedContract(), &unavailable);
@@ -299,10 +274,12 @@ TEST_F(ThemeRegistryTest, ARequiredSignatureRefusesAnUnsignedBundle) {
   const std::string bundle = Bundle(kDusk, "1.0.0");
 
   EXPECT_FALSE(Register({.bundle = bundle,
+                         .signature = {},
                          .expected_digest = {},
                          .require_signature = true,
                          .allow_downgrade = false,
-                         .allow_publisher_change = false}));
+                         .allow_publisher_change = false,
+                         .trust = {}}));
   EXPECT_TRUE(HasRule(diagnostics_, "theme.registry.signature"))
       << Describe(diagnostics_);
   EXPECT_EQ(PublisherOf(kDusk), std::nullopt);
@@ -326,10 +303,12 @@ TEST_F(ThemeRegistryTest, ALowerVersionFailsUnlessTheAppAsksForADowngrade) {
   EXPECT_FALSE(Register(Bundle(kDusk, "1.5.0")));
 
   EXPECT_TRUE(Register({.bundle = lower,
+                        .signature = {},
                         .expected_digest = {},
                         .require_signature = false,
                         .allow_downgrade = true,
-                        .allow_publisher_change = false}))
+                        .allow_publisher_change = false,
+                        .trust = {}}))
       << Describe(diagnostics_);
   EXPECT_TRUE(Register(Bundle(kDusk, "1.5.0"))) << Describe(diagnostics_);
 }
@@ -343,10 +322,12 @@ TEST_F(ThemeRegistryTest, ARefusedReplacementStillNamesItsBundle) {
     diagnostics_.clear();
     EXPECT_FALSE(
         registry_.Register(RegistrationRequest{.bundle = bundle,
+                                               .signature = {},
                                                .expected_digest = {},
                                                .require_signature = false,
                                                .allow_downgrade = false,
-                                               .allow_publisher_change = false},
+                                               .allow_publisher_change = false,
+                                               .trust = {}},
                            diagnostics_, &refused));
     return refused;
   };
@@ -380,10 +361,12 @@ TEST_F(ThemeRegistryTest, ReplacingABuiltInThemeNeedsAChangeOfPublisher) {
   EXPECT_EQ(PublisherOf(kClassic), PublisherState::kEmbedded);
 
   EXPECT_TRUE(Register({.bundle = bundle,
+                        .signature = {},
                         .expected_digest = {},
                         .require_signature = false,
                         .allow_downgrade = false,
-                        .allow_publisher_change = true}))
+                        .allow_publisher_change = true,
+                        .trust = {}}))
       << Describe(diagnostics_);
   EXPECT_EQ(PublisherOf(kClassic), PublisherState::kUnverified);
   EXPECT_EQ(registry_.Themes().size(), 1U);

@@ -332,6 +332,14 @@ Only the test executables load the font.
 | Files | [`brand/banner-dark.svg`](brand/banner-dark.svg) and [`brand/banner-light.svg`](brand/banner-light.svg), with the licence in [`OFL-OpenSans.txt`](brand/OFL-OpenSans.txt), from [Open Sans](https://github.com/googlefonts/opensans/tree/bd7e37632246368c60fdcbd374dbf9bad11969b6) |
 | Use | The "Lux" wordmark in the README banners is Open Sans at 75% width and weight 600, converted to vector outlines. No font file is shipped or embedded in the player. The copyright line is "Copyright 2020 The Open Sans Project Authors" |
 
+## Theme signature trust data
+
+| Field | Record |
+|-------|--------|
+| Licence | Apache-2.0 |
+| File | The `trustedRoot` member of [`umbra/theme/trust/test-snapshot.json`](umbra/theme/trust/test-snapshot.json) is the `trusted_root.json` of Sigstore's staging instance, unchanged, from commit `9f1c107e4ae6b38b86bc4f54c175df9a0493800d` of [sigstore/root-signing-staging](https://github.com/sigstore/root-signing-staging) |
+| Use | Public keys and certificates of the staging certificate authority, logs and timestamp authority. It is the default of `LUX_THEME_TRUST_SNAPSHOT`, so a build with `LUX_THEME_SIGNATURES=ON` and `lux-theme` embed it until the production snapshot exists (#1772). [Theme signatures](docs/architecture/theme-signatures.md#what-a-build-trusts) describes it |
+
 ## Text algorithm review
 
 The core text dependency versions and build options are pinned by the vcpkg baseline in `vcpkg.json`. SheenBidi 3.0.0 is Apache-2.0 and libunibreak 7.0 is `zlib-acknowledgement`; the latter has a version-specific ADR-0014 review in `tools/ci/licence_policy.json` because that SPDX identifier is outside the automatic list. Retain each upstream copyright and licence notice. For libunibreak, mark altered source versions. SheenBidi's vcpkg port configures with `SB_CONFIG_UNITY=ON` and leaves the experimental `text-api` feature disabled. The libunibreak port applies `fix_export.patch` and passes no additional CMake configure options. Both use the default static triplet linkage.

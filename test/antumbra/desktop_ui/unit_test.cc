@@ -5404,8 +5404,8 @@ TEST(DesktopThemeTest, TheDefaultThemeServesTheDesktopClass) {
 }
 
 TEST(DesktopThemeTest, AnUnknownThemeOrLayoutFallsBackAndSaysWhy) {
-  const absl::StatusOr<DesktopTheme> theme = OpenDesktopTheme(
-      ThemeRequest{.id = "absent", .options = {}, .layout = "two_row_tv"});
+  const absl::StatusOr<DesktopTheme> theme = OpenDesktopTheme(ThemeRequest{
+      .id = "absent", .options = {}, .layout = "two_row_tv", .publishers = {}});
   ASSERT_TRUE(theme.ok()) << theme.status();
   EXPECT_EQ(theme->id, "cat.lux.theme.classic");
   ASSERT_NE(theme->layout, nullptr);

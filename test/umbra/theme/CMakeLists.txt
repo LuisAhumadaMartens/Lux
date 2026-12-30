@@ -21,10 +21,12 @@ add_executable(umbra_theme_unittests
   resolver_test.cc
   section_decode_test.cc
   semantic_version_test.cc
+  sigstore_bundle_test.cc
   store_test.cc
   svg_icon_test.cc
   svg_writer_test.cc
   theme_fonts_test.cc
+  trust_snapshot_test.cc
   video_filter_test.cc)
 target_compile_definitions(umbra_theme_unittests PRIVATE
   LUX_ICON_CATALOGUE="${PROJECT_SOURCE_DIR}/design/icons/icons.json"
@@ -66,6 +68,34 @@ endif()
 
 if(EMSCRIPTEN)
   return()
+endif()
+
+if(TARGET penumbra::desktop_crypto)
+  find_package(OpenSSL 3.5 REQUIRED COMPONENTS Crypto)
+  add_library(umbra_theme_test_sigstore STATIC
+    signature/sigstore_test_authority.cc)
+  target_include_directories(umbra_theme_test_sigstore PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/signature")
+  target_link_libraries(umbra_theme_test_sigstore PRIVATE
+    OpenSSL::Crypto absl::strings)
+  lux_target_options(umbra_theme_test_sigstore)
+  lux_disable_exceptions(umbra_theme_test_sigstore)
+  add_executable(umbra_theme_signature_tests
+    signature/registry_signature_test.cc
+    signature/signature_verifier_test.cc)
+  target_include_directories(umbra_theme_signature_tests PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_compile_definitions(umbra_theme_signature_tests PRIVATE
+    LUX_OFFICIAL_THEMES="${PROJECT_SOURCE_DIR}/themes")
+  target_link_libraries(umbra_theme_signature_tests PRIVATE
+    umbra_theme_test_sigstore umbra::theme penumbra::desktop_crypto
+    GTest::gtest_main)
+  lux_target_options(umbra_theme_signature_tests)
+  lux_disable_exceptions(umbra_theme_signature_tests)
+  gtest_discover_tests(umbra_theme_signature_tests
+    TEST_PREFIX "umbra_theme_signature_tests."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES TIMEOUT 300)
 endif()
 
 if(LUX_BUILD_UI)

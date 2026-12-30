@@ -277,6 +277,8 @@ std::vector<SignatureVector> LoadWycheproofVectors() {
         algorithm = SignatureAlgorithm::kEcdsaP256Sha256;
       } else if (name == "ecdsa_p384_sha384") {
         algorithm = SignatureAlgorithm::kEcdsaP384Sha384;
+      } else if (name == "ecdsa_p384_sha256") {
+        algorithm = SignatureAlgorithm::kEcdsaP384Sha256;
       } else {
         algorithm = SignatureAlgorithm::kEd25519;
       }
@@ -315,7 +317,7 @@ void ExpectWycheproofVerdict(const SignatureVector& vector,
 TEST(OpenSslCryptoProviderTest, VerifiesTheWycheproofSignatureVectors) {
   OpenSslCryptoProvider provider;
   const std::vector<SignatureVector> vectors = LoadWycheproofVectors();
-  ASSERT_EQ(vectors.size(), 484U + 504U + 210U);
+  ASSERT_EQ(vectors.size(), 484U + 504U + 210U + 472U);
   std::size_t valid = 0;
   for (const SignatureVector& vector : vectors) {
     ExpectWycheproofVerdict(
@@ -323,7 +325,7 @@ TEST(OpenSslCryptoProviderTest, VerifiesTheWycheproofSignatureVectors) {
                                          vector.message, vector.signature));
     valid += vector.result == "valid" ? 1 : 0;
   }
-  EXPECT_EQ(valid, 174U + 194U + 117U);
+  EXPECT_EQ(valid, 174U + 194U + 117U + 162U);
 }
 
 struct SignatureCase {
@@ -342,7 +344,7 @@ class SignatureFixture : public testing::Test {
         vectors_.push_back(std::move(vector));
       }
     }
-    ASSERT_GE(vectors_.size(), 3U);
+    ASSERT_GE(vectors_.size(), 4U);
   }
 
   [[nodiscard]] const SignatureVector& For(SignatureAlgorithm algorithm) const {
@@ -369,9 +371,14 @@ class SignatureFixture : public testing::Test {
   std::vector<SignatureVector> vectors_;
 };
 
-constexpr std::array<SignatureAlgorithm, 3> kAllAlgorithms = {
+constexpr std::array<SignatureAlgorithm, 4> kAllAlgorithms = {
     SignatureAlgorithm::kEcdsaP256Sha256, SignatureAlgorithm::kEcdsaP384Sha384,
-    SignatureAlgorithm::kEd25519};
+    SignatureAlgorithm::kEd25519, SignatureAlgorithm::kEcdsaP384Sha256};
+
+bool UsesP384(SignatureAlgorithm algorithm) {
+  return algorithm == SignatureAlgorithm::kEcdsaP384Sha384 ||
+         algorithm == SignatureAlgorithm::kEcdsaP384Sha256;
+}
 
 std::vector<std::uint8_t> Mutated(std::vector<std::uint8_t> bytes,
                                   std::size_t index, std::uint8_t mask) {
@@ -418,10 +425,14 @@ TEST_F(SignatureFixture, RejectsAKeyOfAnotherAlgorithmOrCurve) {
   for (const SignatureAlgorithm key_algorithm : kAllAlgorithms) {
     const SignatureVector& vector = For(key_algorithm);
     for (const SignatureAlgorithm algorithm : kAllAlgorithms) {
-      cases.push_back({algorithm, vector.key, vector.message, vector.signature,
-                       algorithm == key_algorithm
-                           ? SignatureVerdict::kValid
-                           : SignatureVerdict::kInvalidKey});
+      SignatureVerdict expected = SignatureVerdict::kInvalidKey;
+      if (algorithm == key_algorithm) {
+        expected = SignatureVerdict::kValid;
+      } else if (UsesP384(algorithm) && UsesP384(key_algorithm)) {
+        expected = SignatureVerdict::kInvalidSignature;
+      }
+      cases.push_back(
+          {algorithm, vector.key, vector.message, vector.signature, expected});
     }
   }
   ExpectVerdicts(cases);
@@ -467,7 +478,8 @@ TEST(OpenSslCryptoProviderTest, ProviderDefaultReportsNoSignatureCapability) {
   const std::vector<std::uint8_t> bytes = Text("abc");
   for (const SignatureAlgorithm algorithm :
        {SignatureAlgorithm::kEcdsaP256Sha256,
-        SignatureAlgorithm::kEcdsaP384Sha384, SignatureAlgorithm::kEd25519}) {
+        SignatureAlgorithm::kEcdsaP384Sha384, SignatureAlgorithm::kEd25519,
+        SignatureAlgorithm::kEcdsaP384Sha256}) {
     EXPECT_EQ(provider.VerifySignature(algorithm, bytes, bytes, bytes),
               SignatureVerdict::kUnsupported);
   }

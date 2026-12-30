@@ -15,6 +15,14 @@ file = "test/umbra/theme/font_sanitiser_test.cc"
 reason = "The font sanitiser needs OpenType Sanitizer, which the web build does not link."
 
 [[excluded]]
+file = "test/umbra/theme/signature/registry_signature_test.cc"
+reason = "Signs with a Sigstore made from OpenSSL keys and verifies through the desktop crypto provider; the web build has neither."
+
+[[excluded]]
+file = "test/umbra/theme/signature/signature_verifier_test.cc"
+reason = "Signs with a Sigstore made from OpenSSL keys and verifies through the desktop crypto provider; the web build has neither."
+
+[[excluded]]
 file = "test/umbra/base/thread_pool_test.cc"
 reason = "Emscripten has no death tests."
 cases = ["ThreadPoolDeathTest.DirectConstructionRejectsNullHandles"]

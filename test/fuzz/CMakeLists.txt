@@ -224,6 +224,18 @@ if(TARGET lux_theme_tool)
 endif()
 
 lux_add_fuzz_target(
+  NAME theme_signature_fuzzer
+  SOURCES theme_signature_fuzzer/theme_signature_fuzzer.cc
+  CORPUS theme_signature_fuzzer/corpus
+  LIBRARIES umbra::theme umbra::base)
+foreach(_target IN ITEMS theme_signature_fuzzer theme_signature_fuzzer_replay)
+  if(TARGET ${_target})
+    target_include_directories(${_target} PRIVATE
+      "${PROJECT_SOURCE_DIR}/umbra/theme")
+  endif()
+endforeach()
+
+lux_add_fuzz_target(
   NAME theme_colour_fuzzer
   SOURCES theme_colour_fuzzer/theme_colour_fuzzer.cc
   CORPUS theme_colour_fuzzer/corpus

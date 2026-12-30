@@ -427,6 +427,21 @@
       ]
     },
     {
+      "name": "Theme signatures and trust snapshots",
+      "sources": [
+        "umbra/theme/certificate_trust.cc",
+        "umbra/theme/signature_support.cc",
+        "umbra/theme/signature_verifier.cc",
+        "umbra/theme/sigstore_bundle.cc",
+        "umbra/theme/timestamp_authority.cc",
+        "umbra/theme/transparency_log.cc",
+        "umbra/theme/trust_snapshot.cc"
+      ],
+      "targets": [
+        "theme_signature_fuzzer"
+      ]
+    },
+    {
       "name": "Theme resolution",
       "sources": [
         "umbra/theme/animation_easing.cc",

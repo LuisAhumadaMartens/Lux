@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -13,6 +14,7 @@
 #include "umbra/theme/feed.h"
 #include "umbra/theme/library.h"
 #include "umbra/theme/registry.h"
+#include "umbra/theme/signature_verifier.h"
 #include "umbra/theme/store.h"
 #include "umbra/theme/theme_files.h"
 
@@ -30,10 +32,12 @@ ThemeLibrary BuiltIn(std::span<const EmbeddedTheme> themes,
 class RuntimeThemeStore final : public ThemeStore {
  public:
   RuntimeThemeStore(std::span<const EmbeddedTheme> built_in,
-                    std::shared_ptr<penumbra::CryptoProvider> crypto)
+                    std::shared_ptr<penumbra::CryptoProvider> crypto,
+                    std::optional<ThemeTrust> trust)
       : crypto_(std::move(crypto)),
         built_in_(BuiltIn(built_in, problems_, usable_)),
-        registry_(built_in_, EmbeddedContract(), crypto_.get()) {}
+        registry_(built_in_, EmbeddedContract(), crypto_.get(),
+                  std::move(trust)) {}
 
   [[nodiscard]] bool Registers() const override { return true; }
 
@@ -51,8 +55,14 @@ class RuntimeThemeStore final : public ThemeStore {
                                        : registry_.DefaultId();
   }
 
-  [[nodiscard]] bool NeedsSignature(std::string_view id) const override {
-    return registry_.Holds(id);
+  [[nodiscard]] bool NeedsSignature(const TrustPolicy& trust,
+                                    std::string_view id) const override {
+    return registry_.Holds(id) && !registry_.Admits(id, trust);
+  }
+
+  [[nodiscard]] std::vector<ThemeInfo> Themes(
+      const TrustPolicy& trust) const override {
+    return registry_.Themes(trust);
   }
 
   [[nodiscard]] std::unique_ptr<ThemeFeed> Open(
@@ -67,6 +77,13 @@ class RuntimeThemeStore final : public ThemeStore {
                             diagnostics);
     }
     const std::string wanted = Resolve(selection);
+    if (!registry_.VerifiesSignatures()) {
+      ReportSignaturesUnavailable(diagnostics);
+    }
+    if (registry_.Admits(wanted, selection.trust)) {
+      return registry_.Open(wanted, selection.options, selection.palette,
+                            diagnostics);
+    }
     if (registry_.Holds(wanted) && !IsBuiltIn(wanted)) {
       Report(diagnostics, Severity::kError, "theme.registry.signature",
              "theme.json", "/id",
@@ -95,8 +112,21 @@ class RuntimeThemeStore final : public ThemeStore {
 
 std::unique_ptr<ThemeStore> MakeRuntimeThemeStore(
     std::span<const EmbeddedTheme> built_in,
+    std::shared_ptr<penumbra::CryptoProvider> crypto,
+    std::optional<ThemeTrust> trust) {
+  return std::make_unique<RuntimeThemeStore>(built_in, std::move(crypto),
+                                             std::move(trust));
+}
+
+std::unique_ptr<ThemeStore> MakeRuntimeThemeStore(
+    std::span<const EmbeddedTheme> built_in,
     std::shared_ptr<penumbra::CryptoProvider> crypto) {
-  return std::make_unique<RuntimeThemeStore>(built_in, std::move(crypto));
+#ifdef LUX_THEME_SIGNATURES
+  return MakeRuntimeThemeStore(built_in, std::move(crypto),
+                               EmbeddedThemeTrust());
+#else
+  return MakeRuntimeThemeStore(built_in, std::move(crypto), std::nullopt);
+#endif
 }
 
 }

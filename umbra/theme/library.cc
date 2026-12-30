@@ -45,12 +45,25 @@ bool ThemeLibrary::AddEmbedded(std::span<const EmbeddedTheme> themes,
   return accepted;
 }
 
+std::string_view PublisherStateName(PublisherState state) {
+  switch (state) {
+    case PublisherState::kEmbedded:
+      return "embedded";
+    case PublisherState::kLuxOfficial:
+      return "lux_official";
+    case PublisherState::kVerified:
+      return "verified";
+    case PublisherState::kUnverified:
+      break;
+  }
+  return "unverified";
+}
+
 std::vector<ThemeInfo> ThemeLibrary::Themes() const {
   std::vector<ThemeInfo> themes;
   themes.reserve(entries_.size());
   for (const Entry& entry : entries_) {
-    themes.push_back(
-        ThemeInfo{.id = entry.id, .publisher = PublisherState::kEmbedded});
+    themes.push_back(ThemeInfo{.id = entry.id, .publisher = Publisher()});
   }
   return themes;
 }
