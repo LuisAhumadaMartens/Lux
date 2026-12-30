@@ -135,7 +135,7 @@ public `Lux.apiVersion()` entry point, so an app that shrinks with R8 still reso
 | `gate` | Decides from the changed paths whether the Android jobs run; `main`, the schedule and the `full-ci` label always run them |
 | `android-aar` | `./gradlew assembleRelease` for every module and ABI, the layer dependency check on the link graph of each ABI, the alignment check and its negative case, the Kotlin unit tests and public API check, and an upload of the AARs and the sample APK |
 | `android-smoke` | Installs the R8-minified sample app on a 16 KB page-size emulator, checks the C API version reported by `liblux.so` and looks for the playback and preset controls |
-| `android-test-build` | Cross-compiles the native Umbra tests for x86_64 with the pinned NDK and builds the instrumented test packages of `:core` and `:compose`, then uploads them as the emulator inputs |
+| `android-test-build` | Cross-compiles the native Umbra tests for x86_64 with the pinned NDK and builds the instrumented test packages of `:core`, `:compose` and `:ima`, then uploads them as the emulator inputs |
 | `android-emulator` | Runs the native and instrumented tests on every image in the matrix below, and publishes logcat, a screenshot and the test reports when a leg fails. A tier 3 job: it runs on pushes to `main`, on the schedule and on manual dispatch, never on a pull request |
 | `android-ok` | Summarises the results against the gate, so a skipped job passes only when the gate skipped it |
 
@@ -191,6 +191,10 @@ API 36 only. Each leg asserts the page size it expects before running any test, 
   The tests in `compose/src/androidTest` run the same way, as a second package. `LuxPlayerChromeTest` drives the
   [Compose renderer](android-compose.md) from fixed view models and `LuxPlayerViewTest` drives it from the native
   state machine.
+- **IMA tests.** `ima/src/androidTest` plays single, skippable, VMAP and wrapper responses that the test itself
+  serves. The IMA SDK loads its own code from Google, so these tests need the emulator to reach the network. Build
+  their APK with `./gradlew -Plux.imaEmulatorTests=true :ima:assembleDebugAndroidTest` from `antumbra/android`.
+  This property enables core library desugaring for the test APK and disables the IMA release variant for that build.
 
 When a leg fails, it uploads logcat, a screenshot, the emulator log and the test reports as
 `android-emulator-<leg>-reports`. A failed smoke test uploads `android-smoke-reports` in the same way.

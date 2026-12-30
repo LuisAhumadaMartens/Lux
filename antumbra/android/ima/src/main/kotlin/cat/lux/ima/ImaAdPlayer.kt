@@ -24,8 +24,10 @@ internal class ImaAdPlayer(
     private var breakBase = 0.0
     private var lastPosition = 0.0
     private var tickPending = false
+    private var released = false
 
     override fun loadAd(info: AdMediaInfo, pod: AdPodInfo) {
+        if (released) return
         val ad = Ad(info, pod)
         preparing = ad
         ad.refused = !pipeline.prepare(info.url)
@@ -33,6 +35,7 @@ internal class ImaAdPlayer(
     }
 
     override fun playAd(info: AdMediaInfo) {
+        if (released) return
         val current = active
         if (current != null && current.info === info && !current.finished) {
             if (current.paused) {
@@ -58,6 +61,7 @@ internal class ImaAdPlayer(
     }
 
     override fun pauseAd(info: AdMediaInfo) {
+        if (released) return
         val ad = active ?: return
         if (ad.info !== info || ad.paused || ad.finished) return
         ad.paused = true
@@ -66,6 +70,7 @@ internal class ImaAdPlayer(
     }
 
     override fun stopAd(info: AdMediaInfo) {
+        if (released) return
         if (active?.info === info) active?.finished = true
         if (preparing?.info === info) {
             preparing = null
@@ -74,13 +79,16 @@ internal class ImaAdPlayer(
     }
 
     override fun release() {
-        endBreak()
+        if (released) return
+        released = true
+        callbacks.clear()
         preparing = null
+        endBreak()
         pipeline.discardPrepared()
     }
 
     override fun addCallback(callback: VideoAdPlayer.VideoAdPlayerCallback) {
-        callbacks.add(callback)
+        if (!released) callbacks.add(callback)
     }
 
     override fun removeCallback(callback: VideoAdPlayer.VideoAdPlayerCallback) {
@@ -169,7 +177,10 @@ internal class ImaAdPlayer(
     }
 
     private inline fun notifyCallbacks(action: (VideoAdPlayer.VideoAdPlayerCallback) -> Unit) {
-        callbacks.toList().forEach(action)
+        for (callback in callbacks.toList()) {
+            if (released) return
+            action(callback)
+        }
     }
 
     private companion object {

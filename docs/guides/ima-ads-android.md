@@ -29,8 +29,8 @@ ads.requestAds(adTagUrl)
 player.play()
 ```
 
-- Set the content's source before you request ads. A new source drops the ads of the previous one, so request ads
-  again for it.
+- Set the content's source before you request ads. Each source assignment or call to `player.load()` drops the
+  previous ad session, including when the URL is the same. Request ads again for the new load.
 - `requestAdsFromResponse` takes a VAST or VMAP document that the application already holds.
 - Do not pause the content for a break. The provider gives the decoder to the ad and returns it afterwards, and the
   content resumes from its position when it was not paused.

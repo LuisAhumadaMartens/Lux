@@ -28,37 +28,43 @@ internal fun interface ImaTicker {
     fun post(task: () -> Unit)
 }
 
-internal class LuxPlayerPipeline(private val player: LuxPlayer) : ImaPipeline {
-    override fun prepare(url: String): Boolean = !player.isClosed && player.prepareLinearAd(url)
+internal class LuxPlayerPipeline(
+    private val player: LuxPlayer,
+    private val loadGeneration: Long,
+) : ImaPipeline {
+    private val isCurrentLoad: Boolean
+        get() = !player.isClosed && player.loadGeneration == loadGeneration
+
+    override fun prepare(url: String): Boolean = isCurrentLoad && player.prepareLinearAd(url)
 
     override fun discardPrepared() {
-        if (!player.isClosed) player.discardPreparedLinearAd()
+        if (isCurrentLoad) player.discardPreparedLinearAd()
     }
 
     override val prepared: LuxLinearAd?
-        get() = if (player.isClosed) null else player.preparedLinearAd
+        get() = if (!isCurrentLoad) null else player.preparedLinearAd
 
     override fun start(url: String, breakId: String): Boolean =
-        !player.isClosed && player.startLinearAd(url, breakId)
+        isCurrentLoad && player.startLinearAd(url, breakId)
 
     override val current: LuxLinearAd?
-        get() = if (player.isClosed) null else player.linearAd
+        get() = if (!isCurrentLoad) null else player.linearAd
 
     override fun setPaused(paused: Boolean) {
-        if (!player.isClosed) player.setLinearAdPaused(paused)
+        if (isCurrentLoad) player.setLinearAdPaused(paused)
     }
 
     override fun setBreakTime(seconds: Double) {
-        if (!player.isClosed) player.setLinearAdBreakTime(seconds)
+        if (isCurrentLoad) player.setLinearAdBreakTime(seconds)
     }
 
     override fun end() {
-        if (!player.isClosed) player.endLinearAd()
+        if (isCurrentLoad) player.endLinearAd()
     }
 
     override val volumePercent: Int
         get() =
-            if (player.isClosed || player.muted) 0 else (player.volume * PERCENT).roundToInt()
+            if (!isCurrentLoad || player.muted) 0 else (player.volume * PERCENT).roundToInt()
 
     private companion object {
         private const val PERCENT = 100

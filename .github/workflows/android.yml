@@ -205,7 +205,7 @@ jobs:
         working-directory: antumbra/android
         run: >-
           python3 ../../tools/android/retry_gradle.py
-          ./gradlew --no-daemon --stacktrace assembleRelease
+          ./gradlew --no-daemon --stacktrace assembleRelease :ima:generatePomFileForReleasePublication
 
       - name: Check the layer dependency rule for every ABI
         run: |
@@ -294,6 +294,7 @@ jobs:
           for module in core compose ima session; do
             test -s "antumbra/android/$module/build/outputs/aar/lux-$module-release.aar"
           done
+          python3 tools/android/check_desugar_isolation.py
           test -s antumbra/apps/android-sample/build/outputs/apk/release/android-sample-release.apk
           ls -l antumbra/android/*/build/outputs/aar antumbra/apps/android-sample/build/outputs/apk/release
           python3 tools/perf/budgets.py check-artifact-size size-android-aar \
@@ -511,6 +512,13 @@ jobs:
           :compose:assembleDebugAndroidTest
           :penumbra-network-tests:assembleDebugAndroidTest :sample:assembleDebug
 
+      - name: Build the IMA instrumented test APK
+        working-directory: antumbra/android
+        run: >-
+          python3 ../../tools/android/retry_gradle.py
+          ./gradlew --no-daemon --stacktrace -Plux.abis=x86_64 -Plux.imaEmulatorTests=true
+          :ima:assembleDebugAndroidTest
+
       - name: Stage the emulator inputs
         run: |
           set -euo pipefail
@@ -523,6 +531,7 @@ jobs:
           cp antumbra/android/core/build/outputs/apk/androidTest/debug/lux-core-debug-androidTest.apk "$inputs/"
           cp antumbra/android/session/build/outputs/apk/androidTest/debug/lux-session-debug-androidTest.apk "$inputs/"
           cp antumbra/android/compose/build/outputs/apk/androidTest/debug/lux-compose-debug-androidTest.apk "$inputs/"
+          cp antumbra/android/ima/build/outputs/apk/androidTest/debug/lux-ima-debug-androidTest.apk "$inputs/"
           cp antumbra/apps/android-sample/build/outputs/apk/debug/android-sample-debug.apk "$inputs/"
           cp test/penumbra_android/instrumented/build/outputs/apk/androidTest/debug/penumbra-network-tests-debug-androidTest.apk "$inputs/"
           ls -l "$inputs"
@@ -683,6 +692,15 @@ jobs:
             --apk inputs/lux-compose-debug-androidTest.apk \
             --runner cat.lux.compose.test/androidx.test.runner.AndroidJUnitRunner \
             --report-directory reports/compose
+
+      - name: Run the IMA provider tests
+        if: "!cancelled() && steps.page-size.outcome == 'success'"
+        run: |
+          adb shell wm dismiss-keyguard
+          python3 tools/android/emulator_tests.py instrumented \
+            --apk inputs/lux-ima-debug-androidTest.apk \
+            --runner cat.lux.ima.test/androidx.test.runner.AndroidJUnitRunner \
+            --report-directory reports/ima
 
       - name: Run the network transport tests
         if: "!cancelled() && steps.page-size.outcome == 'success'"

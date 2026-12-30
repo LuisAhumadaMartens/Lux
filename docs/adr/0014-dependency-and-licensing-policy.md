@@ -172,6 +172,13 @@ separate opt-in packages only: a Gradle module and a SwiftPM product of their ow
 module that may depend on it, and a test holds the build files to that record. This exception covers no other
 proprietary dependency.
 
+### Reviewed test dependencies
+
+On 2026-12-29 the maintainer approved `com.android.tools:desugar_jdk_libs:2.1.5`, under GPL 2.0 with the Classpath
+Exception, for the `lux-ima` instrumented test APK only (decision 331). `reviewed_test_dependencies` in
+`tools/ci/licence_policy.json` records the pin and its licence. The Android checks restrict the dependency to the IMA
+emulator build and inspect release AARs and the IMA POM for it. The GPL deny rule stays in force for Lux packages.
+
 ## Consequences
 
 **Positive**
