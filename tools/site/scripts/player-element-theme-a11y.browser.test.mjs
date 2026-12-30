@@ -299,7 +299,8 @@ async function auditLive(tab, variant, where) {
     const ownRow = await tab.evaluate(() => {
       const shadow = globalThis.fixture.element.shadowRoot;
       const progress = shadow.querySelector(".seekbar").getBoundingClientRect();
-      const controls = [...shadow.querySelectorAll('.controls button:not([hidden]), .controls input.volume:not([hidden])')]
+      const barControls = ".controls button:not([hidden]), .controls input.volume:not([hidden], [data-volume-popup])";
+      const controls = [...shadow.querySelectorAll(barControls)]
         .map((control) => control.getBoundingClientRect()).filter(({ width, height }) => width > 0 && height > 0);
       return progress.width > 0 && progress.height > 0 && controls.length > 0
         && controls.every((control) => control.top >= progress.bottom);
