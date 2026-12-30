@@ -214,7 +214,7 @@ and checks it against the C++ headers, the JNI sources and the recorded public A
 CTest and the Android tooling tests fail when something new is neither bound nor excluded, when a named Kotlin member
 is missing, or when the report is out of date. Each bound player or text track declaration also needs a reference
 to one of its Kotlin entry points in an Android instrumented test. The source check matches the owning type and member
-on explicitly typed local variables and lambda parameters. A plain property assignment counts as a write.
+on explicitly typed local variables and simple parameter declarations. A plain property assignment counts as a write.
 The emulator tests verify behaviour through JNI.
 
 After adding the binding or the exclusion, regenerate the report:

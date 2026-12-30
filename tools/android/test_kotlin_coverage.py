@@ -65,6 +65,8 @@ class KotlinCoverageTest(unittest.TestCase):
                 player.fastSeek(4.0)
                 // player.seekToLive()
                 /* player.play() */
+                /* /* nested Kotlin comment */ player.dateAtMillis(1.0) } */
+                player.pause()
                 val diagnostic = "player.targetLatency"
                 val playlist = """player.dateAtMillis(1.0)"""
             '''),
@@ -76,7 +78,7 @@ class KotlinCoverageTest(unittest.TestCase):
 
         self.assertEqual(
             kotlin_coverage.instrumented_references(self.directory),
-            {"LuxPlayer.<init>", "LuxPlayer.volume=", "LuxPlayer.paused", "LuxPlayer.fastSeek"},
+            {"LuxPlayer.<init>", "LuxPlayer.volume=", "LuxPlayer.paused", "LuxPlayer.fastSeek", "LuxPlayer.pause"},
         )
 
     def test_instrumented_references_respect_receiver_scope(self):
@@ -87,6 +89,9 @@ class KotlinCoverageTest(unittest.TestCase):
                 wrapper.receiver.volume = 0.5
                 useState { receiver: LuxState -> receiver.seeking }
                 useState { receiver -> receiver.paused }
+                fun inspect(receiver: LuxState): Boolean {
+                    return receiver.ended
+                }
                 if (condition) {
                     val receiver = createUi()
                     receiver.duration
@@ -97,7 +102,7 @@ class KotlinCoverageTest(unittest.TestCase):
         """
         self.assertEqual(
             set(kotlin_coverage.references_in_source(code)),
-            {"LuxPlayer.play", "LuxState.seeking", "LuxPlayer.pause"},
+            {"LuxPlayer.play", "LuxState.seeking", "LuxState.ended", "LuxPlayer.pause"},
         )
 
     def test_an_unclassified_player_declaration_fails(self):

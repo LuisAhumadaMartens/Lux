@@ -21,8 +21,9 @@ KOTLIN_API = ANDROID_DIRECTORY / "core/api/lux-core.api"
 COVERAGE_REPORT = ROOT / "docs/api/kotlin/bindings-coverage.md"
 
 KOTLIN_COMMENTS_AND_LITERALS = re.compile(
-    r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*[\s\S]*?\*/'
+    r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*'
 )
+KOTLIN_BLOCK_COMMENT_DELIMITER = re.compile(r"/\*|\*/")
 
 PLAYER_BINDINGS = {
     "Create": (["LuxPlayer.<init>"], "Bound through lux_player_create."),
@@ -251,8 +252,11 @@ def check_surfaces(kind, bindings, classes):
 
 
 KOTLIN_PARAMETER = r"[a-zA-Z_]\w*(?:\s*:\s*[a-zA-Z_]\w*\??)?"
+KOTLIN_PARAMETERS = rf"{KOTLIN_PARAMETER}(?:\s*,\s*{KOTLIN_PARAMETER})*"
 KOTLIN_RECEIVER_TOKENS = re.compile(
-    rf"(?P<scope>\{{)(?:\s*(?P<parameters>{KOTLIN_PARAMETER}(?:\s*,\s*{KOTLIN_PARAMETER})*)\s*->)?"
+    rf"\bfun\s+[a-zA-Z_]\w*\s*\(\s*(?P<function_parameters>{KOTLIN_PARAMETERS})\s*,?\s*\)"
+    r"(?:\s*:\s*[a-zA-Z_]\w*\??)?\s*\{"
+    rf"|(?P<scope>\{{)(?:\s*(?P<parameters>{KOTLIN_PARAMETERS})\s*,?\s*->)?"
     r"|(?P<end>\})"
     r"|\b(?:val|var)\s+(?P<local>[a-zA-Z_]\w*)(?:\s*:\s*(?P<type>[a-zA-Z_]\w*))?"
     r"|(?<![.\w])(?P<receiver>[a-zA-Z_]\w*)\s*\??\.\s*(?P<member>[a-zA-Z_]\w*)\b"
@@ -264,9 +268,10 @@ KOTLIN_RECEIVER_TOKENS = re.compile(
 def references_in_source(code):
     scopes = [{}]
     for token in KOTLIN_RECEIVER_TOKENS.finditer(code):
-        if token["scope"]:
+        if token["scope"] or token["function_parameters"]:
             scope = {}
-            for parameter in (token["parameters"] or "").split(","):
+            parameters = token["parameters"] or token["function_parameters"] or ""
+            for parameter in parameters.split(","):
                 name, _, owner = parameter.partition(":")
                 if name:
                     scope[name.strip()] = owner.strip().removesuffix("?")
@@ -287,10 +292,29 @@ def references_in_source(code):
                     break
 
 
+def strip_comments_and_literals(code):
+    parts = []
+    position = 0
+    while token := KOTLIN_COMMENTS_AND_LITERALS.search(code, position):
+        parts.extend((code[position:token.start()], " "))
+        position = token.end()
+        if token[0] == "/*":
+            depth = 1
+            for delimiter in KOTLIN_BLOCK_COMMENT_DELIMITER.finditer(code, position):
+                depth += 1 if delimiter[0] == "/*" else -1
+                if depth == 0:
+                    position = delimiter.end()
+                    break
+            else:
+                position = len(code)
+    parts.append(code[position:])
+    return "".join(parts)
+
+
 def instrumented_references(directory):
     references = set()
     for source in directory.glob("*/src/androidTest/**/*.kt"):
-        code = KOTLIN_COMMENTS_AND_LITERALS.sub(" ", source.read_text(encoding="utf-8"))
+        code = strip_comments_and_literals(source.read_text(encoding="utf-8"))
         references.update(references_in_source(code))
     return references
 
