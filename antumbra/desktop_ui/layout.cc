@@ -580,12 +580,9 @@ class Packer {
         !(modes.ad_show_countdown || modes.ad_show_pod_position)) {
       return;
     }
-    if (!region.rows.empty()) {
-      const RowPlan& first = region.rows.front();
-      if (first.start.empty() && first.end.empty() && !first.flex.has_value()) {
-        return;
-      }
-    }
+    std::erase_if(region.rows, [](const RowPlan& row) {
+      return row.start.empty() && row.end.empty() && !row.flex.has_value();
+    });
     region.rows.insert(region.rows.begin(), RowPlan{});
   }
 
