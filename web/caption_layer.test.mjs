@@ -600,12 +600,12 @@ test("resolved caption fields yield independently to authored colours and requir
   const paint = (style, preferences = noPreferences, region_backgrounds = []) => {
     layer.paint(documentOf(cues, { style, preferences, region_backgrounds }));
     const node = cueNodes(layer)[0];
-    return [node.style, node.children[0].children[1].style];
+    return [node.style, node.children[0].children[1].style, node.children[0].children[0].style];
   };
-  const box = (colour) => `linear-gradient(${colour}, ${colour})`;
-  let [caption, author] = paint(bundled);
+  let [caption, author, plain] = paint(bundled);
   assert.equal(caption.getPropertyValue("color"), "rgb(248 250 252 / 1)");
-  assert.equal(caption.getPropertyValue("background-image"), box("rgb(0 0 0 / 0.7215686274509804)"));
+  assert.equal(caption.getPropertyValue("background-image"), "");
+  assert.equal(plain.getPropertyValue("background-color"), "rgb(0 0 0 / 0.7215686274509804)");
   assert.equal(caption.getPropertyValue("background-color"), "rgb(0 0 0 / 0)");
   assert.equal(caption.getPropertyValue("text-shadow"), "");
   assert.equal(author.getPropertyValue("color"), "rgb(51 102 153 / 0.5019607843137255)");
@@ -615,9 +615,9 @@ test("resolved caption fields yield independently to authored colours and requir
     ...bundled, text: "#aabbcc80", background: { ...bundled.background, colour: "#20406080" },
     window: "#10203080", edge_style: "uniform", font_family: "small_caps", font_size_scale: 1.5,
   };
-  [caption, author] = paint(device);
+  [caption, author, plain] = paint(device);
   assert.equal(caption.getPropertyValue("color"), "rgb(170 187 204 / 0.5019607843137255)");
-  assert.equal(caption.getPropertyValue("background-image"), box("rgb(32 64 96 / 0.5019607843137255)"));
+  assert.equal(plain.getPropertyValue("background-color"), "rgb(32 64 96 / 0.5019607843137255)");
   assert.equal(caption.getPropertyValue("background-color"), "rgb(16 32 48 / 0.5019607843137255)");
   assert.match(caption.getPropertyValue("text-shadow"), /0 0 3px rgb\(32 64 96 \/ 1\)/);
   assert.equal(caption.getPropertyValue("font-variant"), "small-caps");
@@ -631,9 +631,9 @@ test("resolved caption fields yield independently to authored colours and requir
     outline: { colour: "#101010ff", width: 0.0625 },
     shadow: { colour: "#20202080", x: 0.125, y: -0.25 },
   };
-  [caption, author] = paint(attached);
+  [caption, author, plain] = paint(attached);
   assert.equal(caption.getPropertyValue("color"), "rgb(221 221 0 / 1)");
-  assert.equal(caption.getPropertyValue("background-image"), box("rgb(32 48 64 / 0.5019607843137255)"));
+  assert.equal(plain.getPropertyValue("background-color"), "rgb(32 48 64 / 0.5019607843137255)");
   assert.equal(caption.getPropertyValue("background-color"), "rgb(16 32 48 / 0.5019607843137255)");
   assert.equal(caption.getPropertyValue("padding"), "0.25em");
   assert.equal(caption.getPropertyValue("border-radius"), "0.125em");
@@ -642,13 +642,14 @@ test("resolved caption fields yield independently to authored colours and requir
   assert.equal(author.getPropertyValue("color"), "rgb(51 102 153 / 0.5019607843137255)");
   assert.equal(author.getPropertyValue("background-color"), "rgb(128 144 160 / 0.25098039215686274)");
 
-  [caption, author] = paint(attached, {
+  [caption, author, plain] = paint(attached, {
     ...noPreferences, text_color: "#ffffff", background_opacity: 0, window_opacity: 0.25,
     edge_style: "none", font_family: "default", font_size_scale: 1,
   }, [{ track: 0, region: "r", x: 10, y: 10, width: 25, height: 25, colour: "#aabbccff" }]);
   assert.equal(caption.getPropertyValue("color"), "rgb(255 255 255 / 1)");
   assert.equal(author.getPropertyValue("color"), "rgb(255 255 255 / 0.5019607843137255)");
-  assert.equal(caption.getPropertyValue("background-image"), box("rgb(32 48 64 / 0)"));
+  assert.equal(caption.getPropertyValue("background-image"), "");
+  assert.equal(plain.getPropertyValue("background-color"), "rgb(32 48 64 / 0)");
   assert.equal(author.getPropertyValue("background-color"), "rgb(128 144 160 / 0)");
   assert.equal(caption.getPropertyValue("background-color"), "rgb(16 32 48 / 0.25)");
   assert.equal(regionNodes(layer)[0].style.getPropertyValue("background-color"), "rgb(170 187 204 / 0.25)");

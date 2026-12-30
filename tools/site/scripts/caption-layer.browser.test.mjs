@@ -264,25 +264,38 @@ test("plain WebVTT, styled WebVTT and IMSC use the frame style and keep authored
         ...frame, version: frame.version + 1, style: imscStyle.style,
       });
       assert.equal(bundled.color, "rgb(248, 250, 252)", name);
-      assert.match(bundled.background, /linear-gradient\(rgba\(0, 0, 0, 0\.72/, name);
+      if (name === "imsc_styled_runs") {
+        assert.equal(bundled.background, "none", name);
+        assert.equal(styled.background, "none", name);
+        assert.ok(bundled.runs.some((run) => /^rgba\(0, 0, 0, 0\.72/.test(run.background)), name);
+      } else {
+        assert.match(bundled.background, /linear-gradient\(rgba\(0, 0, 0, 0\.72/, name);
+        assert.equal(styled.background, "linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0))", name);
+      }
       assert.equal(bundled.window, "rgba(0, 0, 0, 0)", name);
       assert.ok(Math.abs(bundled.padding - 0.667) < 0.01, name);
       assert.ok(Math.abs(bundled.radius - 0.333) < 0.01, name);
       assert.equal(bundled.outline, 0, name);
       assert.equal(bundled.shadow, "none", name);
       assert.equal(styled.color, "rgb(255, 255, 0)", name);
-      assert.equal(styled.background, "linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0))", name);
       assert.ok(Math.abs(styled.padding - 0.25) < 0.01, name);
       assert.ok(styled.outline > 0, name);
       assert.match(styled.shadow, /rgba\(0, 0, 0, 0\.5/, name);
       assert.deepEqual(styled.runs, bundled.runs.map((run) => run.color === bundled.color
-        ? { ...run, color: styled.color } : run), name);
+        ? { ...run, color: styled.color, background: "rgba(0, 0, 0, 0)" } : run), name);
       if (name === "webvtt_styled_runs") {
         assert.ok(styled.runs.some((run) => run.weight === "700"), name);
       }
       if (name === "imsc_styled_runs") {
         assert.ok(styled.runs.some((run) => run.color === "rgb(51, 102, 153)" &&
           /^rgba\(16, 32, 48, 0\.50?2?\)$/.test(run.background)), name);
+        const transparent = structuredClone(frame);
+        transparent.version += 2;
+        transparent.cues[0].runs.find((run) => run.background != null).background = "#10203000";
+        const transparentRuns = await measure(transparent);
+        assert.equal(transparentRuns.background, "none");
+        assert.ok(transparentRuns.runs.some((run) => run.color === "rgb(51, 102, 153)" &&
+          run.background === "rgba(16, 32, 48, 0)"));
       }
     }
     assert.deepEqual(errors, []);

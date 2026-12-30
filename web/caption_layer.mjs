@@ -110,7 +110,7 @@ function paintEdge(css, preferences, appearance) {
   else css.setProperty("text-shadow", shadows);
 }
 
-function paintCueBackground(css, cue, preferences, appearance, flow) {
+function paintCueBackground(css, preferences, appearance, flow, boxColour) {
   if (appearance == null) {
     css.removeProperty("background-image");
     css.removeProperty("border-radius");
@@ -128,12 +128,8 @@ function paintCueBackground(css, cue, preferences, appearance, flow) {
   css.setProperty("border-radius", `${appearance.background.radius}em`);
   css.setProperty("background-color", resolveFrameColour(
     preferences.window_color, preferences.window_opacity, appearance.window));
-  const hasDefaultBox = preferences.background_color != null && preferences.background_opacity != null ||
-    cue.runs.some((run) => run.background == null && run.text !== "");
-  if (hasDefaultBox) {
-    const colour = resolveFrameColour(
-      preferences.background_color, preferences.background_opacity, appearance.background.colour);
-    css.setProperty("background-image", `linear-gradient(${colour}, ${colour})`);
+  if (boxColour !== null) {
+    css.setProperty("background-image", `linear-gradient(${boxColour}, ${boxColour})`);
   } else {
     css.removeProperty("background-image");
   }
@@ -722,7 +718,12 @@ export class CaptionLayer {
     } else {
       style.removeProperty("color");
     }
-    paintCueBackground(style, cue, preferences, appearance, flow);
+    const runBackgrounds = appearance != null &&
+      (preferences.background_color == null || preferences.background_opacity == null) &&
+      cue.runs.some((run) => run.background != null && run.text !== "");
+    const background = appearance == null ? null : resolveFrameColour(
+      preferences.background_color, preferences.background_opacity, appearance.background.colour);
+    paintCueBackground(style, preferences, appearance, flow, runBackgrounds ? null : background);
     paintEdge(style, preferences, appearance);
     const lines = [];
     const oldLines = existing?.lines ?? [];
@@ -740,10 +741,11 @@ export class CaptionLayer {
       const pitch = basis > 0 && cue.line_height > 0 ? cue.line_height : 0;
       const mode = cue.writing_mode;
       const place = hasOutsideEmphasis(parts) ? Math.min(index, 1) : 0;
-      const signature = lineSignature([parts, preferences, appearance, cue.ruby, basis, pitch, mode, place]);
+      const signature = lineSignature([parts, preferences, appearance, runBackgrounds, cue.ruby, basis, pitch, mode, place]);
       let lineNode = reusable.get(signature)?.shift() ?? lineNodes.get(signature)?.shift();
       if (lineNode === undefined) {
-        lineNode = this.buildLine(parts, preferences, appearance, cue.ruby, basis, pitch, mode, place);
+        lineNode = this.buildLine(parts, preferences, appearance, runBackgrounds ? background : null,
+          cue.ruby, basis, pitch, mode, place);
       }
       node.appendChild(lineNode);
       lines.push({ signature, node: lineNode });
@@ -754,7 +756,7 @@ export class CaptionLayer {
     return { node, signature, lines, cue, flow };
   }
 
-  buildLine(parts, preferences, appearance, ruby, basis, pitch, writingMode, lineIndex) {
+  buildLine(parts, preferences, appearance, runBackground, ruby, basis, pitch, writingMode, lineIndex) {
     const line = this.document.createElement("div");
     line.style.setProperty("display", "block");
     const scale = preferences.font_size_scale ?? appearance?.font_size_scale ?? 1;
@@ -823,9 +825,8 @@ export class CaptionLayer {
           style.setProperty("color", resolveFrameColour(
             preferences.text_color, preferences.text_opacity, run.colour));
         }
-        if (run.background != null &&
-            (preferences.background_color == null || preferences.background_opacity == null)) {
-          style.setProperty("background-color", resolveFrameColour(
+        if (runBackground !== null) {
+          style.setProperty("background-color", run.background == null ? runBackground : resolveFrameColour(
             preferences.background_color, preferences.background_opacity, run.background));
         }
       }

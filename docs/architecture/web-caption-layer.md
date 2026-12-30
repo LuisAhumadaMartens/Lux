@@ -49,9 +49,9 @@ style, the device default or the bundled style, in that order. The layer applies
 then the authored value where the cue or run supplies one, then the resolved `style` field.
 [ADR-0093](../adr/0093-attach-caption-styles-apart-from-themes-and-resolve-them-beneath-author-styling.md)
 
-The base text colour comes from `style.text`. The layer draws one background box around the cue's text.
-`style.background` supplies its colour, padding, and radius. A run can paint an authored background over the box.
-When every run supplies a background, the run backgrounds take the place of the box fill.
+The base text colour comes from `style.text`. A uniform text background uses one rounded box around the cue's
+text, with colour, padding, and radius from `style.background`. When any run uses an authored background, the
+layer paints each run's resolved background separately, so a transparent authored background exposes the window.
 Rows stacked inside an authored WebVTT region keep the region's row size and paint their boxes without padding.
 The cue window has a separate fill from `style.window`. `style.outline` paints around the glyphs and `style.shadow`
 paints an offset copy without blur. The box and edge lengths use the caption font size as their `em` unit. A resolved
