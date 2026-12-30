@@ -265,7 +265,7 @@ const layouts = [
       top: [["title"]],
       bottom: [
         ["progress*(seek_bar)"],
-        ["leading(play_pause)", "time", "spacer*", "chrome", "trailing(settings mute volume pip fullscreen)"],
+        ["leading(play_pause)", "time", "spacer*", "chrome", "trailing(settings mute pip fullscreen)"],
       ],
     },
   },
@@ -731,7 +731,7 @@ function geometry(tab) {
     const element = globalThis.fixture.element;
     const shadow = element.shadowRoot;
     const host = element.getBoundingClientRect();
-    const shown = [...shadow.querySelectorAll("button, input.volume, .time, .seekbar")]
+    const shown = [...shadow.querySelectorAll("button, input.volume:not([data-volume-popup]), .time, .seekbar")]
       .filter((node) => node.getClientRects().length > 0 && node.getBoundingClientRect().width > 0
         && getComputedStyle(node).visibility !== "hidden")
       .map((node) => ({ name: node.dataset.control ?? node.dataset.chrome ?? node.className, box: node.getBoundingClientRect() }));
