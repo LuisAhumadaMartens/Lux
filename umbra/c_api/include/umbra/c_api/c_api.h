@@ -520,7 +520,8 @@ lux_status lux_player_report_client_side_ad_break(lux_handle player,
                                                   uint8_t* accepted);
 lux_status lux_player_end_client_side_ad_break(lux_handle player);
 lux_status lux_player_set_ad_time_mapping(lux_handle player,
-                                          const lux_ad_time_mapping* mapping);
+                                          const lux_ad_time_mapping* mapping,
+                                          uint8_t* accepted);
 lux_status lux_player_ad_break_count(lux_handle player, size_t* count);
 lux_status lux_player_ad_break_at(lux_handle player, size_t index,
                                   lux_ad_break* ad_break, char* id,

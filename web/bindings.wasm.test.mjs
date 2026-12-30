@@ -24,6 +24,22 @@ const boxedDoubleBytesPerCall = 16;
 
 {
   const player = LuxPlayer.create(module);
+  try {
+    assert.equal(player.setAdTimeMapping({
+      contentTimeForStreamTime: (time) => time + 5,
+      streamTimeForContentTime: (time) => time - 5,
+      previousBreakForStreamTime: () => null
+    }), true);
+    assert.equal(player.contentTime, 5);
+    assert.equal(player.setAdTimeMapping(null), true);
+    assert.equal(player.contentTime, 0);
+  } finally {
+    player.dispose();
+  }
+}
+
+{
+  const player = LuxPlayer.create(module);
   const other = LuxPlayer.create(module);
   const key = "ui.double_tap_seek.devices";
   try {
