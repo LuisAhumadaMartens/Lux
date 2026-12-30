@@ -393,7 +393,8 @@ bool DesktopUi::HandleAccessibilityRequest(
 }
 
 bool DesktopUi::HandleEvent(const SDL_Event& event,
-                            std::span<const std::string> seek_devices) {
+                            std::span<const std::string> seek_devices,
+                            bool seek_on_horizontal_scroll) {
   const bool chrome_visible =
       snapshot_ != nullptr && snapshot_->modes.chrome_visible;
   const bool fullscreen =
@@ -408,8 +409,9 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
   }
   ExpireScroll();
   const bool was_using_touch = translator_.UsingTouch();
-  std::vector<umbra::ui::Input> inputs = translator_.Translate(
-      event, layout_, chrome_visible, fullscreen, seek_devices);
+  std::vector<umbra::ui::Input> inputs =
+      translator_.Translate(event, layout_, chrome_visible, fullscreen,
+                            seek_devices, seek_on_horizontal_scroll);
   if (event.type == SDL_EVENT_MOUSE_WHEEL) {
     scroll_time_us_ = driver_.NowMicros();
   }

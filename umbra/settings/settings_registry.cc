@@ -360,44 +360,44 @@ constexpr std::string_view kAllowed261 =
     "hover\n"
     "proximity\n";
 
-constexpr std::string_view kAllowed266 =
+constexpr std::string_view kAllowed267 =
     "fixed\n"
     "dynamic\n";
 
-constexpr std::string_view kAllowed267 =
+constexpr std::string_view kAllowed268 =
     "auto\n"
     "on\n"
     "off\n";
 
-constexpr std::string_view kAllowed273 =
+constexpr std::string_view kAllowed274 =
     "optional\n"
     "required\n";
 
-constexpr std::string_view kAllowed276 =
+constexpr std::string_view kAllowed277 =
     "elapsed_total\n"
     "elapsed_remaining\n"
     "split_total\n"
     "split_remaining\n"
     "remaining\n";
 
-constexpr std::string_view kAllowed281 =
+constexpr std::string_view kAllowed282 =
     "solid\n"
     "ambient\n";
 
-constexpr std::string_view kAllowed282 =
+constexpr std::string_view kAllowed283 =
     "contain\n"
     "cover\n"
     "stretch\n";
 
-constexpr std::string_view kAllowed283 =
+constexpr std::string_view kAllowed284 =
     "auto\n"
     "sdr\n";
 
-constexpr std::string_view kAllowed284 =
+constexpr std::string_view kAllowed285 =
     "bt2390\n"
     "clip\n";
 
-constexpr std::array<SettingInfo, 285> kSettings{
+constexpr std::array<SettingInfo, 286> kSettings{
     {
         SettingInfo{
             .name = "abr.bandwidth.min_sample_bytes",
@@ -9369,6 +9369,37 @@ constexpr std::array<SettingInfo, 285> kSettings{
             .default_list = "",
         },
         SettingInfo{
+            .name = "ui.seek_on_horizontal_scroll",
+            .type = ValueType::kBoolean,
+            .apply = ApplyMode::kLive,
+            .audience = Audience::kIntegrator,
+            .stability = Stability::kExperimental,
+            .themeable = Themeable::kNo,
+            .platforms =
+                PlatformSet{
+                    Platform::kLinux,
+                    Platform::kMacos,
+                    Platform::kWindows,
+                    Platform::kWeb,
+                },
+            .deprecated = false,
+            .explicitly_set = false,
+            .default_is_unset = false,
+            .replacement = "",
+            .auto_policy = "",
+            .min_integer = 0,
+            .max_integer = 0,
+            .min_double = 0.0,
+            .max_double = 0.0,
+            .allowed = "",
+            .string_format = "",
+            .default_boolean = false,
+            .default_integer = 0,
+            .default_double = 0.0,
+            .default_string = "",
+            .default_list = "",
+        },
+        SettingInfo{
             .name = "ui.size.aspect_ratio",
             .type = ValueType::kString,
             .apply = ApplyMode::kLive,
@@ -9540,7 +9571,7 @@ constexpr std::array<SettingInfo, 285> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed266,
+            .allowed = kAllowed267,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -9568,7 +9599,7 @@ constexpr std::array<SettingInfo, 285> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed267,
+            .allowed = kAllowed268,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -9784,7 +9815,7 @@ constexpr std::array<SettingInfo, 285> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed273,
+            .allowed = kAllowed274,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -9892,7 +9923,7 @@ constexpr std::array<SettingInfo, 285> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed276,
+            .allowed = kAllowed277,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -10053,7 +10084,7 @@ constexpr std::array<SettingInfo, 285> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed281,
+            .allowed = kAllowed282,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -10087,7 +10118,7 @@ constexpr std::array<SettingInfo, 285> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed282,
+            .allowed = kAllowed283,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -10117,7 +10148,7 @@ constexpr std::array<SettingInfo, 285> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed283,
+            .allowed = kAllowed284,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -10147,7 +10178,7 @@ constexpr std::array<SettingInfo, 285> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed284,
+            .allowed = kAllowed285,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,

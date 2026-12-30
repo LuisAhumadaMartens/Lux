@@ -4888,6 +4888,26 @@ export const settingsPanelDescriptors = [
     "themeable": "required"
   },
   {
+    "key": "ui.seek_on_horizontal_scroll",
+    "group": "ui",
+    "kind": "boolean",
+    "control": "switch",
+    "default": false,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Lets sideways scrolling from a trackpad or tilt wheel seek when the gesture starts on the seek bar. Off by default.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "ui.size.aspect_ratio",
     "group": "ui",
     "kind": "string",

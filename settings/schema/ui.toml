@@ -29,6 +29,18 @@ since = "0.1.0"
 description = "Keyboard and D-pad seek step. The default of 5000 ms follows #97. Ports may supply a different port default."
 
 [[settings]]
+key = "ui.seek_on_horizontal_scroll"
+type = "boolean"
+default = false
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "Lets sideways scrolling from a trackpad or tilt wheel seek when the gesture starts on the seek bar. Off by default."
+
+[[settings]]
 key = "ui.tv.seek_step_ms"
 type = "duration"
 default = 10000

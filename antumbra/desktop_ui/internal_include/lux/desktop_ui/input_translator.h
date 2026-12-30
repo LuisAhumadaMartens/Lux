@@ -27,7 +27,8 @@ class InputTranslator {
  public:
   [[nodiscard]] std::vector<umbra::ui::Input> Translate(
       const SDL_Event& event, const Layout& layout, bool chrome_visible,
-      bool fullscreen = false, std::span<const std::string> seek_devices = {});
+      bool fullscreen = false, std::span<const std::string> seek_devices = {},
+      bool seek_on_horizontal_scroll = false);
   bool SelectMouseForMotion(const SDL_Event& event);
   void EndScroll(std::vector<umbra::ui::Input>& out);
 
@@ -86,7 +87,8 @@ class InputTranslator {
 
   void CancelPress(std::vector<umbra::ui::Input>& out);
   void OnWheel(const SDL_MouseWheelEvent& wheel, const Layout& layout,
-               bool chrome_visible, std::vector<umbra::ui::Input>& out);
+               bool chrome_visible, bool seek_on_horizontal_scroll,
+               std::vector<umbra::ui::Input>& out);
   bool OnMenuButton(Point point, const Layout& layout, bool pressed,
                     std::vector<umbra::ui::Input>& out);
 

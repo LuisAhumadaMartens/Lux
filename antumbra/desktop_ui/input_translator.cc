@@ -353,6 +353,7 @@ void InputTranslator::MoveScroll(const SDL_MouseWheelEvent& wheel,
 
 void InputTranslator::OnWheel(const SDL_MouseWheelEvent& wheel,
                               const Layout& layout, bool chrome_visible,
+                              bool seek_on_horizontal_scroll,
                               std::vector<Input>& out) {
   if (wheel.which == SDL_TOUCH_MOUSEID ||
       (press_device_.has_value() && press_device_ != wheel.which)) {
@@ -363,7 +364,7 @@ void InputTranslator::OnWheel(const SDL_MouseWheelEvent& wheel,
   }
   const ControlLayout* seek = layout.Find(ControlId::kSeekBar);
   if (scroll_.has_value() &&
-      (seek == nullptr ||
+      (!seek_on_horizontal_scroll || seek == nullptr ||
        !WithinScrollGesture(wheel.timestamp, scroll_->time_ns))) {
     EndScroll(out);
   }
@@ -382,8 +383,8 @@ void InputTranslator::OnWheel(const SDL_MouseWheelEvent& wheel,
   const bool changing_volume =
       volume_scroll_ns_.has_value() &&
       WithinScrollGesture(wheel.timestamp, *volume_scroll_ns_);
-  if (over_seek && drag_ == Drag::kNone && !changing_volume &&
-      std::abs(wheel.x) > std::abs(wheel.y)) {
+  if (seek_on_horizontal_scroll && over_seek && drag_ == Drag::kNone &&
+      !changing_volume && std::abs(wheel.x) > std::abs(wheel.y)) {
     scroll_ = Scroll{.origin = point.x,
                      .position = point.x,
                      .travel = 0,
@@ -392,7 +393,8 @@ void InputTranslator::OnWheel(const SDL_MouseWheelEvent& wheel,
     MoveScroll(wheel, *seek, out);
     return;
   }
-  if (wheel.y == 0 || (over_seek && std::abs(wheel.y) < kVerticalScrollSlop)) {
+  if (wheel.y == 0 || (seek_on_horizontal_scroll && over_seek &&
+                       std::abs(wheel.y) < kVerticalScrollSlop)) {
     return;
   }
   const bool up = wheel.y > 0;
@@ -462,7 +464,8 @@ bool InputTranslator::SelectMouseForMotion(const SDL_Event& event) {
 
 std::vector<Input> InputTranslator::Translate(
     const SDL_Event& event, const Layout& layout, bool chrome_visible,
-    bool fullscreen, std::span<const std::string> seek_devices) {
+    bool fullscreen, std::span<const std::string> seek_devices,
+    bool seek_on_horizontal_scroll) {
   std::vector<Input> out;
   switch (event.type) {
     case SDL_EVENT_MOUSE_MOTION:
@@ -494,7 +497,8 @@ std::vector<Input> InputTranslator::Translate(
       }
       break;
     case SDL_EVENT_MOUSE_WHEEL:
-      OnWheel(EventAs<SDL_MouseWheelEvent>(event), layout, chrome_visible, out);
+      OnWheel(EventAs<SDL_MouseWheelEvent>(event), layout, chrome_visible,
+              seek_on_horizontal_scroll, out);
       break;
     case SDL_EVENT_MOUSE_REMOVED:
       if (press_device_ != EventAs<SDL_MouseDeviceEvent>(event).which) {

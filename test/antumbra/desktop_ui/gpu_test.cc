@@ -1131,11 +1131,11 @@ class DesktopUiInputTest : public UiGpuTest {
         });
   }
 
-  void Send(SDL_Event event) {
+  void Send(SDL_Event event, bool seek_on_horizontal_scroll = false) {
     SDL_PushEvent(&event);
     SDL_Event polled{};
     while (SDL_PollEvent(&polled)) {
-      rig_->ui->HandleEvent(polled);
+      rig_->ui->HandleEvent(polled, {}, seek_on_horizontal_scroll);
     }
   }
 
@@ -1365,6 +1365,11 @@ TEST_P(DesktopUiInputTest, AScrollOnTheSeekBarSeeksOnceTheScrollingStops) {
   wheel.wheel.mouse_x = seek->track.Centre().x;
   wheel.wheel.mouse_y = seek->track.Centre().y;
   Send(wheel);
+  EXPECT_TRUE(Seeks(Calls()).empty());
+  EXPECT_FALSE(
+      rig_->harness.Driver().TakeSnapshot()->seek_bar.scrub.has_value());
+
+  Send(wheel, true);
   static_cast<void>(rig_->Render());
 
   rig_->harness.AdvanceMillis(400);

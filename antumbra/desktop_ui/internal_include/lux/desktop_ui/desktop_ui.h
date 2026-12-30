@@ -57,7 +57,8 @@ class DesktopUi {
   DesktopUi& operator=(const DesktopUi&) = delete;
 
   bool HandleEvent(const SDL_Event& event,
-                   std::span<const std::string> seek_devices = {});
+                   std::span<const std::string> seek_devices = {},
+                   bool seek_on_horizontal_scroll = false);
   bool Frame(std::int64_t now_us);
   bool Frame() { return Frame(driver_.NowMicros()); }
 

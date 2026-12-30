@@ -61,6 +61,7 @@ export const DEFAULT_LABELS = Object.freeze({
 const SETTING_DEFAULTS = Object.freeze({
   "ui.keyboard_shortcuts.enabled": true,
   "ui.double_tap_seek.devices": Object.freeze(["touch"]),
+  "ui.seek_on_horizontal_scroll": false,
   "ui.spatial_navigation": "auto",
   "ui.fullscreen.mode": "auto",
   "ui.fullscreen.lock_orientation": "landscape",
@@ -3618,7 +3619,13 @@ export class LuxPlayerElement extends HTMLElement {
     if (event.ctrlKey || this.#ui === null) {
       return;
     }
-    const wheel = this.#wheel;
+    let wheel = this.#wheel;
+    if (wheel?.finger === false && event.timeStamp - wheel.time <= WHEEL_IDLE_MS
+      && this.#setting("ui.seek_on_horizontal_scroll") !== true) {
+      this.#finishWheel();
+      this.#wheel = null;
+      wheel = null;
+    }
     if (event.momentum === true) {
       if (wheel !== null && wheel.state !== "page" && event.timeStamp - wheel.time <= WHEEL_IDLE_MS) {
         event.preventDefault();
@@ -3650,11 +3657,14 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     const last = this.#wheel;
-    const resumed = last?.state === "done" && last.finger && !last.byMomentum
+    const finger = this.#cursorNeverCameHere(event);
+    const resumed = finger && last?.state === "done" && last.finger && !last.byMomentum
       && event.timeStamp - last.time <= WHEEL_RESUME_MS && Math.abs(event.clientX - last.clientX) < 2;
-    const finger = resumed || this.#cursorNeverCameHere(event);
     if (Math.abs(delta.x) <= Math.abs(delta.y) && !(finger && Math.abs(delta.y) < WHEEL_VERTICAL_SLOP_PX)) {
       this.#wheel = { state: "page", time: event.timeStamp };
+      return;
+    }
+    if (!finger && this.#setting("ui.seek_on_horizontal_scroll") !== true) {
       return;
     }
     let x;

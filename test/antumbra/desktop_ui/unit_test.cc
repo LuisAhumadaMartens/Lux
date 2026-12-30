@@ -1569,8 +1569,10 @@ class ScrollScrubTest : public LayoutTest {
   }
 
   std::vector<umbra::ui::Intent> Send(const SDL_Event& event,
-                                      bool chrome_visible = true) {
-    return Intents(translator_.Translate(event, layout_, chrome_visible));
+                                      bool chrome_visible = true,
+                                      bool seek_on_horizontal_scroll = true) {
+    return Intents(translator_.Translate(event, layout_, chrome_visible, false,
+                                         {}, seek_on_horizontal_scroll));
   }
 
   std::vector<umbra::ui::Intent> End() {
@@ -1615,6 +1617,56 @@ class ScrollScrubTest : public LayoutTest {
   ControlLayout seek_;
   InputTranslator translator_;
 };
+
+TEST_F(ScrollScrubTest, WheelSeekingIsOffByDefault) {
+  const auto across = static_cast<float>(-Units(0.1));
+  EXPECT_TRUE(translator_.Translate(Wheel(across, 0, 0.25, 100), layout_, true)
+                  .empty());
+  EXPECT_TRUE(Only<umbra::ui::VolumeSteps>(
+      Send(Wheel(across, 0.2F, 0.25, 116), true, false)));
+  EXPECT_FALSE(translator_.Scrolling());
+}
+
+TEST_F(ScrollScrubTest, DisablingWheelSeekingCommitsTheCurrentScrub) {
+  const auto across = static_cast<float>(-Units(0.1));
+  ASSERT_EQ(Send(Wheel(across, 0, 0.25, 100)).size(), 2U);
+  EXPECT_TRUE(Only<umbra::ui::ScrubEnd>(
+      Send(Wheel(across, 0, 0.25, 116), true, false)));
+  EXPECT_TRUE(Send(Wheel(across, 0, 0.25, 132), true, false).empty());
+  EXPECT_FALSE(translator_.Scrolling());
+}
+
+TEST_F(ScrollScrubTest, TheSettingDoesNotAffectAnSdlTouchDrag) {
+  const Point start = seek_.track.Centre();
+  const float end = start.x + (seek_.track.width / 4);
+  for (const bool enabled : {false, true}) {
+    SDL_Event press{};
+    press.button.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    press.button.button = SDL_BUTTON_LEFT;
+    press.button.which = SDL_TOUCH_MOUSEID;
+    press.button.x = start.x;
+    press.button.y = start.y;
+    EXPECT_TRUE(Only<umbra::ui::ScrubBegin>(Send(press, true, enabled)));
+
+    SDL_Event motion{};
+    motion.motion.type = SDL_EVENT_MOUSE_MOTION;
+    motion.motion.which = SDL_TOUCH_MOUSEID;
+    motion.motion.x = end;
+    motion.motion.y = start.y;
+    EXPECT_TRUE(Only<umbra::ui::ScrubMove>(Send(motion, true, enabled)));
+
+    press.button.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    EXPECT_TRUE(Send(press, true, enabled).empty());
+    SDL_Event release{};
+    release.tfinger.type = SDL_EVENT_FINGER_UP;
+    release.tfinger.x = end / layout_.viewport.width;
+    release.tfinger.y = start.y / layout_.viewport.height;
+    const auto released = Send(release, true, enabled);
+    ASSERT_EQ(released.size(), 2U);
+    EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(released, 0), 0.75, 1e-4);
+    EXPECT_TRUE(std::holds_alternative<umbra::ui::ScrubEnd>(released.back()));
+  }
+}
 
 TEST_F(ScrollScrubTest, AHorizontalScrollOnTheSeekBarScrubsFromThePointer) {
   const auto step = static_cast<float>(-Units(0.1));

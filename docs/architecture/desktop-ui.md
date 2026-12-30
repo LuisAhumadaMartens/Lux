@@ -407,13 +407,17 @@ ends so the layout stays in place while a finger is on a control.
 `DesktopUi` sends each input to `UiDriver::Dispatch` and reads snapshots with `UiDriver::TakeSnapshot`. It keeps no
 timers and applies no effects.
 
-A Mac with a touch screen sends a finger drag as a scroll. SDL skips direct touches on macOS, so no finger events
-arrive, and it leaves momentum off unless `SDL_MAC_SCROLL_MOMENTUM` is set, so nothing glides after the finger lifts.
-A mostly sideways scroll on the seek bar therefore drags it, starting at the pointer and moving ten points for each
-unit of the wheel event. No event marks the lift, so the drag ends after 420 ms without scrolling, or at once on a
-press or a key. Losing focus cancels it. While it lasts, vertical movement is ignored. A vertical scroll still changes
-the volume, and a sideways wobble inside it does not seek. Vertical movement under half a unit over the seek bar is
-ignored, so the start of a drag does not change the volume.
+Sideways scrolls seek on the bar when [`ui.seek_on_horizontal_scroll`](../reference/settings/ui.md#ui.seek_on_horizontal_scroll)
+is enabled. The setting is off by default and takes effect on the next wheel event. The scroll starts at the pointer
+and moves ten points for each unit of the wheel event. It ends after 420 ms without scrolling, or at once on a press
+or a key. Losing focus cancels it. While it lasts, vertical movement is ignored. A vertical scroll changes the volume,
+and a sideways wobble inside it does not seek. With scroll seeking enabled, vertical movement under half a unit over
+the seek bar is ignored so the start of a drag does not change the volume.
+
+On a Mac with a touch screen, AppKit can deliver a finger drag as a scroll. SDL skips direct touches, reports these
+scrolls with the same mouse ID as a trackpad scroll, and uses the last pointer position. Finger drags that arrive this
+way therefore also require the setting and the pointer over the bar. SDL leaves momentum off by default through
+`SDL_MAC_SCROLL_MOMENTUM`. Native touch events on platforms that provide them still drag the bar with either setting.
 
 ## Window and driver
 
