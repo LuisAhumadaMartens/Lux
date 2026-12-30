@@ -1316,6 +1316,11 @@ The provider draws its own ad controls, so the UI draws only the ad band.
 \def LUX_UI_AD_FLAG_PROVIDER_OWNS_SKIP
 The provider draws its own Skip control.
 
+\def LUX_UI_AD_FLAG_CLICK_THROUGH
+The creative has a click-through that the host opens, so the UI offers Learn more. The URL stays with the host, which
+opens it on ::LUX_UI_EFFECT_AD_CLICK_THROUGH. Set it on the ad start event. It is ignored beside
+::LUX_UI_AD_FLAG_PROVIDER_RENDERS_UI.
+
 \def LUX_THEME_REGISTRATION_ALLOW_DOWNGRADE
 The bundle may replace a registered bundle of the same identifier that has a higher version.
 

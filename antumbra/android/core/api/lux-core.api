@@ -852,6 +852,7 @@ public final class cat/lux/LuxUiAdEvent : java/lang/Enum {
 }
 
 public final class cat/lux/LuxUiAdFlag : java/lang/Enum {
+	public static final field ClickThrough Lcat/lux/LuxUiAdFlag;
 	public static final field ProviderOwnsSkip Lcat/lux/LuxUiAdFlag;
 	public static final field ProviderRendersUi Lcat/lux/LuxUiAdFlag;
 	public static final field Skippable Lcat/lux/LuxUiAdFlag;
