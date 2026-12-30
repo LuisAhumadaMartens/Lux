@@ -197,7 +197,7 @@ class LuxPlayerTelevisionTest {
             ui.reportAdEvent(
                 LuxUiProviderAdEvent(
                     type = LuxUiAdEvent.AdStart,
-                    flags = skippable,
+                    flags = skippable + LuxUiAdFlag.ClickThrough,
                     positionSeconds = 0.0,
                     skipOffsetSeconds = 0.0,
                 ),
@@ -206,7 +206,10 @@ class LuxPlayerTelevisionTest {
         }
         compose.waitUntil(TIMEOUT_MILLIS) { ui.controls.value["skip_ad"]?.focusable == true }
         val controls = ui.controls.value.items.filter { it.visible && it.focusable }.map { it.name }
-        assertEquals(setOf("play_pause", "mute", "volume", "fullscreen", "skip_ad"), controls.toSet())
+        assertEquals(
+            setOf("play_pause", "mute", "volume", "fullscreen", "skip_ad", "ad_learn_more"),
+            controls.toSet(),
+        )
 
         focusOn("volume")
         val loud = volume()
@@ -224,6 +227,10 @@ class LuxPlayerTelevisionTest {
         focusOn("play_pause")
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.waitUntil(TIMEOUT_MILLIS) { effects.any { it.kind == LuxUiEffect.AdPause } }
+
+        focusOn("ad_learn_more")
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT_MILLIS) { effects.any { it.kind == LuxUiEffect.AdClickThrough } }
 
         focusOn("skip_ad")
         press(KeyEvent.KEYCODE_DPAD_CENTER)
