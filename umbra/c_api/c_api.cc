@@ -24,6 +24,7 @@
 
 #include "absl/status/status.h"
 #include "penumbra/interface/default_port.h"
+#include "penumbra/interface/media_time.h"
 #include "umbra/base/url_redactor.h"
 #include "umbra/c_api/abi.h"
 #include "umbra/c_api/host_http_transport.h"
@@ -32,8 +33,10 @@
 #include "umbra/player/ad_breaks.h"
 #include "umbra/player/default_player.h"
 #include "umbra/player/events.h"
+#include "umbra/player/linear_ad_playback.h"
 #include "umbra/player/media_error.h"
 #include "umbra/player/media_state.h"
+#include "umbra/player/observability.h"
 #include "umbra/player/play_result.h"
 #include "umbra/player/player.h"
 #include "umbra/player/settings_access.h"
@@ -61,6 +64,53 @@ constexpr std::array<ErrorCodeMap, 4> kErrorCodeMap{{
 static_assert(std::ranges::all_of(kErrorCodeMap, [](const ErrorCodeMap& entry) {
   return entry.c_code == static_cast<uint32_t>(entry.player_code);
 }));
+
+static_assert(LUX_LOG_LEVEL_VERBOSE ==
+              static_cast<uint32_t>(umbra::player::LogLevel::kVerbose));
+static_assert(LUX_LOG_LEVEL_DEBUG ==
+              static_cast<uint32_t>(umbra::player::LogLevel::kDebug));
+static_assert(LUX_LOG_LEVEL_INFO ==
+              static_cast<uint32_t>(umbra::player::LogLevel::kInfo));
+static_assert(LUX_LOG_LEVEL_WARNING ==
+              static_cast<uint32_t>(umbra::player::LogLevel::kWarning));
+static_assert(LUX_LOG_LEVEL_ERROR ==
+              static_cast<uint32_t>(umbra::player::LogLevel::kError));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_NET ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kNet));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_MANIFEST ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kManifest));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_ABR ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kAbr));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_BUFFER ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kBuffer));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_DEMUX ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kDemux));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_DECODE ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kDecode));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_RENDER ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kRender));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_AUDIO ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kAudio));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_TEXT ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kText));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_ADS ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kAds));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_DRM ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kDrm));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_SETTINGS ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kSettings));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_PLAYER ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kPlayer));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_PORT ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kPort));
+static_assert(LUX_TRACE_PHASE_BEGIN ==
+              static_cast<uint32_t>(umbra::player::TracePhase::kBegin));
+static_assert(LUX_TRACE_PHASE_END ==
+              static_cast<uint32_t>(umbra::player::TracePhase::kEnd));
+static_assert(LUX_TRACE_PHASE_INSTANT ==
+              static_cast<uint32_t>(umbra::player::TracePhase::kInstant));
+static_assert(LUX_TRACE_PHASE_COUNTER ==
+              static_cast<uint32_t>(umbra::player::TracePhase::kCounter));
 
 constexpr uint32_t kStatisticsBaseSize =
     static_cast<uint32_t>(offsetof(lux_statistics, display_width));
@@ -655,6 +705,38 @@ void SubscribeAll(const std::shared_ptr<PlayerContext>& context) {
   AddSubscription<umbra::player::DrmSessionUpdateEvent>(context);
 }
 
+constexpr double kLinearAdMicrosecondsPerSecond = 1'000'000.0;
+constexpr double kMaxLinearAdBreakSeconds = 86'400.0;
+
+double LinearAdSeconds(int64_t microseconds) {
+  return static_cast<double>(microseconds) / kLinearAdMicrosecondsPerSecond;
+}
+
+void WriteLinearAd(
+    const std::optional<umbra::player::internal::LinearAdPlayback>& playback,
+    lux_linear_ad* ad, uint8_t* available) {
+  const uint32_t size = ad->struct_size;
+  *ad = lux_linear_ad{};
+  ad->struct_size = size;
+  ad->duration = std::numeric_limits<double>::quiet_NaN();
+  *available = playback.has_value() ? 1 : 0;
+  if (!playback.has_value()) {
+    return;
+  }
+  ad->ready_state = static_cast<uint32_t>(playback->ready_state);
+  ad->vast_error = static_cast<uint32_t>(playback->vast_error);
+  ad->position = playback->position.is_finite()
+                     ? LinearAdSeconds(playback->position.InMicroseconds())
+                     : 0.0;
+  if (playback->duration.is_finite()) {
+    ad->duration = LinearAdSeconds(playback->duration.InMicroseconds());
+  } else if (playback->duration.is_infinite()) {
+    ad->duration = std::numeric_limits<double>::infinity();
+  }
+  ad->paused = playback->paused ? 1 : 0;
+  ad->complete = playback->complete ? 1 : 0;
+}
+
 lux_status ValidateBytes(const char* bytes, size_t size) {
   return bytes != nullptr || size == 0 ? LUX_STATUS_OK
                                        : LUX_STATUS_INVALID_ARGUMENT;
@@ -815,6 +897,64 @@ lux_status WriteLatency(const std::optional<double>& seconds_value,
   }
   return LUX_STATUS_OK;
 }
+void DeliverLog(void (*callback)(void*, const lux_log_record*), void* user_data,
+                const umbra::player::LogRecord& record) {
+  std::vector<lux_log_field> fields;
+  fields.reserve(record.fields.size());
+  for (const auto& [name, value] : record.fields) {
+    fields.push_back({.name = name.data(),
+                      .name_size = name.size(),
+                      .value = value.data(),
+                      .value_size = value.size()});
+  }
+  const lux_log_record output{
+      .struct_size = sizeof(lux_log_record),
+      .category = static_cast<uint32_t>(record.category),
+      .level = static_cast<uint32_t>(record.level),
+      .message = record.message.data(),
+      .message_size = record.message.size(),
+      .fields = fields.data(),
+      .field_count = fields.size(),
+  };
+  callback(user_data, &output);
+}
+
+void DeliverTrace(void (*callback)(void*, const lux_trace_record*),
+                  void* user_data, const umbra::player::TraceRecord& record) {
+  const lux_trace_record output{
+      .struct_size = sizeof(lux_trace_record),
+      .category = static_cast<uint32_t>(record.category),
+      .phase = static_cast<uint32_t>(record.phase),
+      .name = record.name.data(),
+      .name_size = record.name.size(),
+      .value = record.value,
+  };
+  callback(user_data, &output);
+}
+
+void SetDiagnostics(const lux_player_config& config,
+                    umbra::player::PlayerOptions& options) {
+  void* const user_data = config.user_data;
+  if (config.struct_size >=
+      offsetof(lux_player_config, log) + sizeof(config.log)) {
+    if (auto* const log = config.log; log != nullptr) {
+      options.log_sink = [log,
+                          user_data](const umbra::player::LogRecord& record) {
+        DeliverLog(log, user_data, record);
+      };
+    }
+  }
+  if (config.struct_size >=
+      offsetof(lux_player_config, trace) + sizeof(config.trace)) {
+    if (auto* const trace = config.trace; trace != nullptr) {
+      options.trace_sink =
+          [trace, user_data](const umbra::player::TraceRecord& record) {
+            DeliverTrace(trace, user_data, record);
+          };
+    }
+  }
+}
+
 }
 
 namespace umbra::c_api::testing {
@@ -926,6 +1066,7 @@ lux_status lux_player_create(const lux_player_config* config,
   context->user_data = config->user_data;
   umbra::player::PlayerOptions options;
   options.headless = has_headless && config->headless != 0;
+  SetDiagnostics(*config, options);
   context->queue = std::make_shared<TaskQueue>(context->owner, context->notify,
                                                context->user_data);
   options.post_task = [weak = std::weak_ptr<TaskQueue>(context->queue)](
@@ -2365,6 +2506,137 @@ lux_status lux_player_set_ad_restrictions_enabled(lux_handle player,
             }
             locked->ad_restrictions.push_back(restriction);
           });
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_prepare_linear_ad(lux_handle player, const char* url,
+                                        size_t url_size, uint8_t* prepared) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (prepared == nullptr || ValidateBytes(url, url_size) != 0) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  *prepared = umbra::player::internal::PrepareLinearAd(
+                  *context->player,
+                  url_size == 0 ? std::string() : std::string(url, url_size))
+                  ? 1
+                  : 0;
+  PumpTasks(context);
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_get_prepared_linear_ad(lux_handle player,
+                                             lux_linear_ad* ad,
+                                             uint8_t* available) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (ad == nullptr || ad->struct_size < sizeof(lux_linear_ad) ||
+      available == nullptr) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  PumpTasks(context);
+  WriteLinearAd(umbra::player::internal::PollPreparedLinearAd(*context->player),
+                ad, available);
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_start_linear_ad(lux_handle player, const char* url,
+                                      size_t url_size, const char* break_id,
+                                      size_t break_id_size, uint8_t* started) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (started == nullptr || ValidateBytes(url, url_size) != 0 ||
+      ValidateBytes(break_id, break_id_size) != 0) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  *started = umbra::player::internal::StartLinearAd(
+                 *context->player,
+                 url_size == 0 ? std::string() : std::string(url, url_size),
+                 break_id_size == 0 ? std::string_view()
+                                    : std::string_view(break_id, break_id_size))
+                 ? 1
+                 : 0;
+  PumpTasks(context);
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_get_linear_ad(lux_handle player, lux_linear_ad* ad,
+                                    uint8_t* available) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (ad == nullptr || ad->struct_size < sizeof(lux_linear_ad) ||
+      available == nullptr) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  PumpTasks(context);
+  WriteLinearAd(umbra::player::internal::PollLinearAd(*context->player), ad,
+                available);
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_set_linear_ad_paused(lux_handle player, uint8_t paused) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  umbra::player::internal::SetLinearAdPaused(*context->player, paused != 0);
+  PumpTasks(context);
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_set_linear_ad_break_time(lux_handle player,
+                                               double seconds) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (!std::isfinite(seconds) || seconds < 0.0 ||
+      seconds > kMaxLinearAdBreakSeconds) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  umbra::player::internal::SetLinearAdBreakElapsed(
+      *context->player,
+      penumbra::TimeDelta::FromMicroseconds(static_cast<int64_t>(
+          std::llround(seconds * kLinearAdMicrosecondsPerSecond))));
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_end_linear_ad(lux_handle player) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  umbra::player::internal::EndLinearAd(*context->player);
+  PumpTasks(context);
   return LUX_STATUS_OK;
 }
 

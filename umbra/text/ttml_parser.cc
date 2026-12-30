@@ -456,7 +456,7 @@ bool IsXmlSpace(char value) {
   return value == ' ' || value == '\t' || value == '\r' || value == '\n';
 }
 
-std::optional<std::array<std::uint64_t, 2>> ParseFrameRateMultiplier(
+std::optional<std::array<std::uint64_t, 2>> ParsePositivePair(
     std::string_view value) {
   std::array<std::uint64_t, 2> parts{};
   std::size_t position = 0;
@@ -930,7 +930,7 @@ absl::StatusOr<Timing> ParseTimingParameters(const Node& root) {
   }
   const std::string_view multiplier = Attribute(root, "frameRateMultiplier");
   if (!multiplier.empty()) {
-    const auto parsed = ParseFrameRateMultiplier(multiplier);
+    const auto parsed = ParsePositivePair(multiplier);
     if (!parsed.has_value()) {
       return Invalid("invalid TTML frame rate multiplier");
     }
@@ -1958,31 +1958,11 @@ std::vector<std::string_view> StyleReferences(const Node& node) {
 }
 
 std::optional<double> ParseAspectRatio(std::string_view value) {
-  std::array<std::uint32_t, 2> parts{};
-  std::size_t position = 0;
-  for (std::uint32_t& part : parts) {
-    const std::size_t start = position;
-    while (position < value.size() && IsXmlSpace(value[position])) {
-      ++position;
-    }
-    if (&part != parts.data() && position == start) {
-      return std::nullopt;
-    }
-    const char* first = value.data() + position;
-    const char* last = value.data() + value.size();
-    const auto [end, error] = std::from_chars(first, last, part);
-    if (error != std::errc() || end == first || part == 0) {
-      return std::nullopt;
-    }
-    position += static_cast<std::size_t>(end - first);
-  }
-  while (position < value.size() && IsXmlSpace(value[position])) {
-    ++position;
-  }
-  if (position != value.size()) {
+  const auto parts = ParsePositivePair(value);
+  if (!parts.has_value()) {
     return std::nullopt;
   }
-  return static_cast<double>(parts[0]) / static_cast<double>(parts[1]);
+  return static_cast<double>((*parts)[0]) / static_cast<double>((*parts)[1]);
 }
 
 std::optional<double> RootAspectRatio(const Node& root) {
@@ -2972,6 +2952,11 @@ player::TextCue MakeCue(const std::string& region, const RunStyle& layout,
   cue.shear_percent = layout.shear_percent.value_or(0.0);
   ApplyCueOrigin(origin, &cue);
   ApplyRegionBox(origin, display_align, extent, padding, &cue);
+  if (!cue.vertical && layout.text_align.has_value() &&
+      cue.alignment != "center" && cue.position_alignment == "center") {
+    cue.position = 0;
+    cue.position_alignment = "line-left";
+  }
   return cue;
 }
 

@@ -1,10 +1,24 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="160dp"
-    android:height="90dp"
-    android:viewportWidth="320"
-    android:viewportHeight="180">
-    <path android:fillColor="#090D15" android:pathData="M0,0H320V180H0Z" />
-    <path android:fillColor="#F5F7FA"
-        android:pathData="M74,57H89V108H114V122H74Z M127,74H142V103Q142,110 149,110Q156,110 156,103V74H171V105Q171,124 149,124Q127,124 127,105Z M185,74H202L210,88L219,74H236L219,98L236,122H219L210,108L201,122H184L201,98Z" />
-    <path android:fillColor="#69BBFF" android:pathData="M74,138H236V143H74Z" />
-</vector>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <size
+                android:width="160dp"
+                android:height="90dp" />
+            <solid android:color="#090D15" />
+        </shape>
+    </item>
+    <item
+        android:drawable="@drawable/tv_banner_wordmark"
+        android:gravity="top|center_horizontal"
+        android:top="19dp" />
+    <item
+        android:gravity="top|center_horizontal"
+        android:top="69dp">
+        <shape android:shape="rectangle">
+            <size
+                android:width="75dp"
+                android:height="3dp" />
+            <solid android:color="#69BBFF" />
+        </shape>
+    </item>
+</layer-list>
