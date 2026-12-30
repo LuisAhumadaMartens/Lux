@@ -155,6 +155,12 @@ The rules that `lux-theme check` enforces:
 Keyboard and D-pad focus follow the rows you write, as [theme layouts](../architecture/ui.md#theme-layouts) describes,
 so there is no focus order to maintain.
 
+On the web, the volume slider opens beside the mute button when there is room on its inline-start side.
+It otherwise opens vertically, with the space over the button as the first choice. The popover takes up
+no space in the control row. Hover, keyboard focus or a wheel gesture over either volume control opens it.
+On a touchscreen, tap once to open the slider. Tap again to toggle mute. Television layouts keep the mute
+button and omit the slider. The slider stays in the control row if the layout omits mute or an ad is playing.
+
 This adds a desktop layout with everything in one row. Phones and televisions keep the classic layouts.
 
 ```json title="test/fixtures/theme_design/layout.json"
@@ -213,6 +219,12 @@ Save this as `dusk/icons/play.svg`, over the classic icon:
 To animate icons and controls, see [Animating a theme](animating-a-theme.md).
 
 ## Offer options
+
+Set the clock, control placement and appearance for your theme's default look. Declare an option when you
+want an app to offer another choice within that look. A switch can use two named values such as `on` and `off`.
+Playback policy and accessibility preferences belong to the player. The
+[settings ownership inventory](../architecture/settings-ownership.md) lists the presentation values that
+still use the shared settings registry.
 
 An option lets an app choose between variants of your theme through `ui.theme.options`. Each value can bring token
 files and settings of its own. This one offers the accent in a second colour. Save the colour as
@@ -423,6 +435,10 @@ Two settings choose what a player draws from what it embeds:
 
 - `ui.theme.id` is the `id` of a manifest, such as `cat.lux.theme.classic`. Empty selects the default theme.
 - `ui.theme.options` is a list of `name=value` entries, such as `accent=amber`.
+
+Use the active theme's declarations when offering choices in an app. Omitting an entry selects its declared
+default. A well-formed entry for a name absent from the theme is retained without applying it. An invalid
+value for a declared name or a duplicate selection for that name fails theme resolution.
 
 The desktop player draws its default theme when it does not embed the `id` it is given; `lux_ui_create` in the C API
 fails instead. To see your theme, play a file with the [`lux-cli`](lux-cli.md) of this build.

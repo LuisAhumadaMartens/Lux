@@ -376,6 +376,76 @@ test("a permalink with a theme selects it in the switcher", async () => {
   });
 });
 
+test("theme options and preview settings round-trip and reset without changing the stream", async () => {
+  const edge = themes.find(({ id }) => id === "cat.lux.theme.edge");
+  let link;
+  await withDemo("", { options: contextOptions("iphone") }, async ({ page }) => {
+    await page.locator('button[data-preset="av-markers"]').click();
+    const select = page.getByLabel("Theme", { exact: true });
+    const previous = page.getByRole("button", { name: "Previous theme" });
+    const next = page.getByRole("button", { name: "Next theme" });
+    await previous.focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await next.evaluate((button) => button === document.activeElement), true);
+    await page.keyboard.press("Enter");
+    assert.equal(await select.inputValue(), themes[1].id);
+    await previous.click();
+    await previous.click();
+    assert.equal(await select.inputValue(), themes.at(-1).id);
+    await select.selectOption(edge.id);
+    assert.equal(await page.getByLabel("Accent", { exact: true }).inputValue(), "blue");
+    assert.equal(await page.getByLabel("Dock", { exact: true }).inputValue(), "floating");
+    await page.getByLabel("Accent", { exact: true }).selectOption("amber");
+    await page.getByLabel("Dock", { exact: true }).selectOption("bare");
+    await select.selectOption(themes[0].id);
+    assert.equal(await page.locator("#theme-options").isHidden(), true);
+    await select.selectOption(edge.id);
+    assert.equal(await page.getByLabel("Accent", { exact: true }).inputValue(), "amber");
+    assert.equal(await page.getByLabel("Dock", { exact: true }).inputValue(), "bare");
+
+    const skip = page.getByLabel("Skip seconds");
+    await skip.fill("12.5");
+    await skip.press("ArrowLeft");
+    await skip.press("Shift+ArrowLeft");
+    assert.equal(await skip.evaluate((input) => input === document.activeElement), true);
+    await skip.press("Tab");
+    await page.getByLabel("Slide to fullscreen").check();
+    await page.getByLabel("Phone fullscreen orientation").selectOption("none");
+    await page.waitForFunction(() => globalThis.location.hash.includes("lock_orientation=none"));
+    const url = new URL(await page.locator("#permalink").inputValue());
+    link = url.search + url.hash;
+    assert.equal(url.searchParams.get("preset"), "av-markers");
+    const applied = new Map((await calls(page)).filter(([name]) => name === "setSetting")
+      .map(([, key, value]) => [key, value]));
+    assert.equal(applied.get("ui.controls.seek_step_ms"), 12500);
+    assert.equal(applied.get("ui.fullscreen.swipe_gesture"), true);
+    assert.equal(applied.get("ui.fullscreen.lock_orientation"), "none");
+    assert.deepEqual(applied.get("ui.theme.options"), ["accent=amber", "dock=bare"]);
+
+    await page.getByRole("button", { name: "Reset preview settings" }).click();
+    await page.waitForFunction(() => globalThis.location.hash === "");
+    assert.equal(await select.inputValue(), themes[0].id);
+    assert.equal(await skip.inputValue(), "5");
+    assert.equal(await page.getByLabel("Slide to fullscreen").isChecked(), false);
+    assert.equal(await page.getByLabel("Phone fullscreen orientation").inputValue(), "content");
+    assert.equal(await page.evaluate(() => globalThis.fixture.player.currentTime), 1);
+    assert.equal((await calls(page)).filter(([name]) => name === "play").length, 1);
+    assert.equal((await calls(page)).filter(([name]) => name === "src").length, 1);
+    await page.locator('button[data-preset="flower-progressive"]').click();
+    assert.deepEqual((await calls(page)).filter(([, key]) => key === "engine.output_path")
+      .map(([, , value]) => value), ["mse", "auto"]);
+  });
+  await withDemo(link, {}, async ({ page }) => {
+    assert.equal(await page.getByLabel("Theme", { exact: true }).inputValue(), edge.id);
+    assert.equal(await page.getByLabel("Accent", { exact: true }).inputValue(), "amber");
+    assert.equal(await page.getByLabel("Dock", { exact: true }).inputValue(), "bare");
+    assert.equal(await page.getByLabel("Skip seconds").inputValue(), "12.5");
+    assert.equal(await page.getByLabel("Slide to fullscreen").isChecked(), true);
+    assert.equal(await page.getByLabel("Phone fullscreen orientation").inputValue(), "none");
+  });
+});
+
 test("changing the theme keeps a preset's output path from outliving the preset", async () => {
   await withDemo("", {}, async ({ page }) => {
     await page.locator('button[data-preset="av-markers"]').click();
@@ -407,12 +477,16 @@ test("every official theme renders through the switcher while playback carries o
       const element = document.querySelector("lux-player");
       globalThis.disturbances = [];
       element.player.loop = true;
-      for (const type of ["emptied", "loadstart", "pause", "error"]) {
+      for (const type of ["emptied", "loadstart", "pause", "error", "seeking"]) {
         element.player.addEventListener(type, () => globalThis.disturbances.push(type));
       }
       element.addEventListener("uierror", (event) => globalThis.disturbances.push(String(event.detail.error)));
       globalThis.keptControl = element.shadowRoot.querySelector('[data-control="play_pause"]');
     });
+    await page.locator('[data-control="settings"]').click();
+    await page.getByRole("menuitem", { name: "Speed" }).click();
+    const speed = page.getByRole("menu", { name: "Speed" });
+    await speed.waitFor();
     const select = page.getByLabel("Theme", { exact: true });
     for (const id of [...themes.slice(1).map((theme) => theme.id), themes[0].id]) {
       await select.selectOption(id);
@@ -423,6 +497,17 @@ test("every official theme renders through the switcher while playback carries o
         ]))) === expected;
       }, { expected: JSON.stringify(themeRows[id]) });
       assert.deepEqual(await drawnRows(page), themeRows[id], id);
+      if (id === "cat.lux.theme.edge") {
+        const previousColour = await page.locator("lux-player").evaluate((element) =>
+          getComputedStyle(element).getPropertyValue("--lux-color-accent-played"));
+        assert.ok(previousColour);
+        await page.getByLabel("Accent", { exact: true }).selectOption("amber");
+        await page.waitForFunction(() => globalThis.location.hash.includes("accent%3Damber"));
+        await page.waitForFunction((colour) =>
+          getComputedStyle(document.querySelector("lux-player")).getPropertyValue("--lux-color-accent-played") !== colour,
+        previousColour);
+      }
+      assert.equal(await speed.isVisible(), true);
       await page.waitForFunction(() => [...document.querySelector("lux-player").shadowRoot.querySelectorAll(".row > .time")]
         .some((node) => /\d:\d\d/.test(node.textContent) && node.getBoundingClientRect().width > 0));
       const before = await page.evaluate(() => document.querySelector("lux-player").player.currentTime);
@@ -823,6 +908,20 @@ test("the real engine shows a subtitle file entered next to the stream", { skip:
       const root = document.getElementById("player").shadowRoot;
       return (root.querySelector(".captions")?.textContent ?? "").includes("Sideloaded from the demo page");
     }, null, { timeout: 20000 });
+    const appearance = await page.evaluate(() => {
+      const root = document.getElementById("player").shadowRoot;
+      const style = getComputedStyle(root.querySelector("[data-caption-cue]"));
+      return {
+        color: style.color,
+        box: style.backgroundImage,
+        padding: Number.parseFloat(style.paddingTop),
+        radius: Number.parseFloat(style.borderTopLeftRadius),
+      };
+    });
+    assert.equal(appearance.color, "rgb(248, 250, 252)");
+    assert.match(appearance.box, /linear-gradient\(rgba\(0, 0, 0, 0\.72/);
+    assert.ok(appearance.padding > 0);
+    assert.ok(appearance.radius > 0);
     const labels = await page.evaluate(() => document.getElementById("player").player.getTextTracks().map((track) => track.label));
     assert.deepEqual(labels, ["captions.vtt"]);
     const url = new URL(page.url());

@@ -506,9 +506,13 @@ test("the statistics button does not share the settings drawing", async () => {
 for (const [language, mirror] of [["en", false], ["ar", true]]) {
   test(`the ${language} volume slider shows its track filled to the set level`, async () => {
     const attributes = `controls lang="${language}"`;
-    await withPlayer({ deviceScaleFactor: 1 }, { settings: defaults, attributes, sections: { volume: 0.25 } }, async (page) => {
+    await withPlayer({ deviceScaleFactor: 1, reducedMotion: "reduce" }, { settings: defaults, attributes, sections: { volume: 0.25 } }, async (page) => {
       await update(page, { modes: { control_bar_rtl: mirror } });
       const slider = page.locator("lux-player input.volume");
+      const mute = page.getByRole("button", { name: "Mute" });
+      await mute.evaluate((node) => { node.style.marginInlineStart = "160px"; });
+      await mute.hover();
+      assert.equal(await slider.getAttribute("aria-orientation"), "horizontal");
       const colours = async () => {
         const shot = (await slider.screenshot()).toString("base64");
         return page.evaluate(async (data) => {
@@ -523,7 +527,7 @@ for (const [language, mirror] of [["en", false], ["ar", true]]) {
           const pixel = (x, y) => [...context.getImageData(Math.floor(x), Math.floor(y), 1, 1).data];
           const at = (fraction) => pixel(image.width * fraction, image.height / 2);
           const above = pixel(image.width / 2, 0);
-          return { start: at(0.05), middle: at(0.6), end: at(0.95), above };
+          return { start: at(0.14), middle: at(0.5), end: at(0.86), above };
         }, shot);
       };
       const painted = async () => {
@@ -545,6 +549,181 @@ for (const [language, mirror] of [["en", false], ["ar", true]]) {
     });
   });
 }
+
+for (const sideways of [false, true]) {
+  const orientation = sideways ? "horizontal" : "vertical";
+  test(`the ${orientation} volume popup works with mouse and keyboard without shifting chrome`, async () => {
+    await withPlayer({}, { settings: defaults, sections: { volume: 0.25 } }, async (page) => {
+      const mute = page.getByRole("button", { name: "Mute" });
+      const volume = page.getByRole("slider", { name: "Volume" });
+      const play = page.getByRole("button", { name: "Play", exact: true });
+      const settings = page.getByRole("button", { name: "Settings", exact: true });
+      if (sideways) {
+        await mute.evaluate((node) => { node.style.marginInlineStart = "160px"; });
+      }
+      const boxes = () => Promise.all([play.boundingBox(), mute.boundingBox(), settings.boundingBox()]);
+      const closed = await boxes();
+      assert.equal(await mute.getAttribute("aria-expanded"), "false");
+      await mute.hover();
+      assert.equal(await mute.getAttribute("aria-expanded"), "true");
+      assert.equal(await volume.getAttribute("aria-orientation"), orientation);
+      assert.equal(await volume.getAttribute("aria-valuetext"), "25%");
+      assert.equal(await volume.evaluate((node) => getComputedStyle(node).backgroundImage), "none");
+      const popupSize = await volume.boundingBox();
+      assert.deepEqual([Math.round(popupSize.width), Math.round(popupSize.height)], sideways ? [104, 40] : [38, 126]);
+      assert.deepEqual(await boxes(), closed);
+      if (!sideways) {
+        const anchor = closed[1];
+        await page.mouse.move(anchor.x + anchor.width / 2, anchor.y - 5);
+        assert.equal(await mute.getAttribute("aria-expanded"), "true");
+      }
+      await clearCalls(page);
+      await page.evaluate(() => { document.body.style.minHeight = "200vh"; });
+      await volume.hover();
+      await volume.evaluate((node) => {
+        node.addEventListener("wheel", (event) => {
+          globalThis.volumeWheelNatural = event.webkitDirectionInvertedFromDevice ?? /^Mac/.test(navigator.platform);
+        }, { once: true });
+      });
+      const scrollTop = await page.evaluate(() => window.scrollY);
+      await page.mouse.wheel(0, 12);
+      await page.waitForFunction(() => globalThis.fixture.ui.intents("SET_VOLUME").length === 1);
+      assert.equal(await page.evaluate(() => window.scrollY), scrollTop);
+      const natural = await page.evaluate(() => globalThis.volumeWheelNatural);
+      assert.deepEqual(await intents(page), [["SET_VOLUME", { value: natural ? 0.375 : 0.125 }]]);
+      await clearCalls(page);
+      await volume.click();
+      const change = (await intents(page)).find(([kind]) => kind === "SET_VOLUME");
+      assert.ok(change && Math.abs(change[1].value - 0.5) < 0.1);
+      const slider = await volume.boundingBox();
+      await page.mouse.down();
+      await page.mouse.move(sideways ? slider.x + slider.width + 20 : slider.x + slider.width / 2,
+        sideways ? slider.y + slider.height / 2 : slider.y - 20, { steps: 4 });
+      assert.equal(await mute.getAttribute("aria-expanded"), "true");
+      await page.mouse.up();
+      await play.hover();
+      await page.waitForFunction(() => document.querySelector("lux-player").shadowRoot
+        .querySelector("[data-control=mute]").getAttribute("aria-expanded") === "false");
+      await play.focus();
+      await page.keyboard.press("Tab");
+      await volume.focus();
+      assert.equal(await volume.evaluate((node) => node === node.getRootNode().activeElement), true);
+      assert.equal(await mute.getAttribute("aria-expanded"), "true");
+      await clearCalls(page);
+      await page.keyboard.press(sideways ? "ArrowRight" : "ArrowUp");
+      assert.deepEqual(await intents(page), [["VOLUME_STEPS", { argument: 1 }]]);
+    });
+  });
+
+  test(`the first touch opens the ${orientation} volume popup and the second mutes`, async () => {
+    await withPlayer({ hasTouch: true }, { settings: defaults, sections: { volume: 0.25, layout: "mobile" } }, async (page) => {
+      const mute = page.getByRole("button", { name: "Mute" });
+      const volume = page.getByRole("slider", { name: "Volume" });
+      if (sideways) {
+        await mute.evaluate((node) => { node.style.marginInlineStart = "160px"; });
+      }
+      await mute.tap();
+      assert.equal(await mute.getAttribute("aria-expanded"), "true");
+      assert.equal(await volume.getAttribute("aria-orientation"), orientation);
+      const popupSize = await volume.boundingBox();
+      assert.deepEqual([Math.round(popupSize.width), Math.round(popupSize.height)], sideways ? [132, 48] : [48, 150]);
+      assert.deepEqual(await intents(page), []);
+      await mute.tap();
+      assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 3 }]]);
+      await volume.tap();
+      const change = (await intents(page)).find(([kind]) => kind === "SET_VOLUME");
+      assert.ok(change && Math.abs(change[1].value - 0.5) < 0.1);
+      await page.getByRole("button", { name: "Play", exact: true }).tap();
+      assert.equal(await mute.getAttribute("aria-expanded"), "false");
+      await mute.tap();
+      assert.equal(await mute.getAttribute("aria-expanded"), "true");
+      const root = { children: [{ label_key: "menu.layout", kind: "choice", selected: true, children: [] }] };
+      await update(page, { menu: { open: true, path: [], highlighted: 0, root } });
+      assert.equal(await mute.getAttribute("aria-expanded"), "false");
+      await clearCalls(page);
+      await mute.tap();
+      assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 3 }]]);
+    });
+  });
+}
+
+test("touch reported as mouse away from a parked cursor opens volume before muting", async () => {
+  await withPlayer({}, { settings: defaults, sections: { volume: 0.25 } }, async (page) => {
+    const mute = page.getByRole("button", { name: "Mute" });
+    const tap = (button, time) => {
+      const bounds = button.getBoundingClientRect();
+      const send = (target, type, timeStamp, options) => {
+        const event = new PointerEvent(type, {
+          bubbles: true, composed: true, pointerId: 1, pointerType: "mouse", isPrimary: true, ...options,
+        });
+        Object.defineProperty(event, "timeStamp", { value: timeStamp });
+        target.dispatchEvent(event);
+      };
+      const atButton = { clientX: bounds.x + bounds.width / 2, clientY: bounds.y + bounds.height / 2 };
+      send(window, "pointermove", time - 20, { clientX: 0, clientY: 0 });
+      send(button, "pointerenter", time, { ...atButton, bubbles: false });
+      send(button, "pointerdown", time + 1, { ...atButton, buttons: 1 });
+      send(button, "pointerup", time + 50, atButton);
+      send(button, "click", time + 51, { ...atButton, detail: 1 });
+    };
+    await mute.evaluate(tap, 100);
+    assert.equal(await mute.getAttribute("aria-expanded"), "true");
+    const popup = await page.getByRole("slider", { name: "Volume" }).boundingBox();
+    assert.deepEqual([Math.round(popup.width), Math.round(popup.height)], [48, 150]);
+    assert.deepEqual(await intents(page), []);
+    await mute.evaluate(tap, 200);
+    assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 3 }]]);
+  });
+});
+
+test("TV retains mute and omits the volume slider", async () => {
+  await withPlayer({}, { settings: defaults, sections: { layout: "tv" } }, async (page) => {
+    const mute = page.getByRole("button", { name: "Mute" });
+    await mute.hover();
+    assert.equal(await mute.getAttribute("aria-expanded"), null);
+    assert.equal(await page.getByRole("slider", { name: "Volume" }).count(), 0);
+    await mute.click();
+    assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 3 }]]);
+  });
+});
+
+test("a volume popup near the top edge opens below its anchor", async () => {
+  await withPlayer({}, { settings: defaults }, async (page) => {
+    const mute = page.getByRole("button", { name: "Mute" });
+    await mute.evaluate((node) => {
+      const frame = node.getRootNode().querySelector("[part=root]").getBoundingClientRect();
+      const button = node.getBoundingClientRect();
+      node.style.translate = (frame.left - button.left + 12) + "px " + (frame.top - button.top + 12) + "px";
+    });
+    await mute.focus();
+    const slider = page.getByRole("slider", { name: "Volume" });
+    const volume = await slider.boundingBox();
+    const button = await mute.boundingBox();
+    assert.equal(await slider.getAttribute("aria-orientation"), "vertical");
+    assert.ok(volume.y >= button.y + button.height && volume.height > 48);
+  });
+});
+
+test("volume stays in the control band during an ad break", async () => {
+  await withPlayer({}, { settings: defaults }, async (page) => {
+    const mute = page.getByRole("button", { name: "Mute" });
+    const volume = page.getByRole("slider", { name: "Volume" });
+    const controls = page.locator("lux-player [part=controls]");
+    await mute.hover();
+    assert.equal(await mute.getAttribute("aria-expanded"), "true");
+    await fixture(page, ({ ui }) => {
+      const { ad } = ui.section("modes");
+      ui.update({ modes: { ad: { ...ad, active: true, phase: "playing" } } });
+    });
+    assert.equal(await mute.getAttribute("aria-expanded"), null);
+    assert.equal(await volume.getAttribute("aria-orientation"), null);
+    const bar = await controls.boundingBox();
+    const slider = await volume.boundingBox();
+    assert.ok(slider.y >= bar.y && slider.y + slider.height <= bar.y + bar.height);
+    await volume.click();
+    assert.ok((await intents(page)).some(([kind]) => kind === "SET_VOLUME"));
+  });
+});
 
 test("controls come from the controls section and follow its state", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
@@ -739,6 +918,254 @@ test("disconnecting the player cancels an active seek drag", async () => {
       "SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_CANCEL",
       "SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_END",
     ]);
+  });
+});
+
+const scrollSeekBar = (page, steps, at = 0.25) => fixture(page, ({ element }, { steps: list, at: start }) => {
+  const seekbar = element.shadowRoot.querySelector("[part=seekbar]");
+  const rect = seekbar.getBoundingClientRect();
+  return list.map(({ x = 0, y = 0, momentum, inverted }) => {
+    const event = new WheelEvent("wheel", {
+      bubbles: true, cancelable: true, composed: true, deltaX: x * rect.width, deltaY: y,
+      clientX: rect.left + rect.width * start, clientY: rect.top + rect.height / 2,
+    });
+    Object.defineProperty(event, "momentum", { value: momentum === "unsupported" ? undefined : momentum === true });
+    if (inverted !== undefined) {
+      Object.defineProperty(event, "webkitDirectionInvertedFromDevice", { value: inverted });
+    }
+    seekbar.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+}, { steps, at });
+const restCursorOnSeekBar = async (page, at) => {
+  const box = await page.locator("lux-player [part=seekbar]").boundingBox();
+  await page.mouse.move(box.x + box.width * at, box.y + box.height / 2);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+};
+const restCursorAwayFromSeekBar = async (page) => {
+  await page.mouse.move(1, 1);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+};
+const scrubbed = async (page) => (await intents(page)).map(([kind, options]) => kind === "SCRUB_BEGIN" || kind === "SCRUB_MOVE"
+  ? `${kind} ${options.value.toFixed(2)}` : kind);
+const scrubEnded = (page) => page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[1] === "SCRUB_END"));
+const withSeekBar = (body, config = {}) => withPlayer({}, {
+  settings: defaults, state: playing, sections: { position: 20_000_000, fraction: 0.2, elapsed: 20, total: 100 }, ...config,
+}, body);
+const withTouchedSeekBar = (body, config) => withSeekBar(async (page) => {
+  await restCursorAwayFromSeekBar(page);
+  await clearCalls(page);
+  await body(page);
+}, config);
+
+for (const enabled of [false, true]) {
+  test(`a finger scroll seeks from the point touched with horizontal scroll seeking ${enabled ? "enabled" : "disabled"}`, async () => {
+    await withTouchedSeekBar(async (page) => {
+      const prevented = await scrollSeekBar(page, [
+        { x: -0.1 }, { x: -0.1 }, { x: -0.1 },
+        { x: -0.2, momentum: true }, { x: -0.1, momentum: true },
+      ]);
+      assert.deepEqual(prevented, [true, true, true, true, true]);
+      assert.deepEqual(await scrubbed(page), [
+        "SCRUB_BEGIN 0.25", "SCRUB_MOVE 0.35", "SCRUB_MOVE 0.45", "SCRUB_MOVE 0.55", "SCRUB_END",
+      ]);
+
+      await clearCalls(page);
+      await scrollSeekBar(page, [{ x: 0.1 }, { x: 0.05, momentum: true }], 0.8);
+      assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.80", "SCRUB_MOVE 0.70", "SCRUB_END"]);
+    }, { settings: { ...defaults, "ui.seek_on_horizontal_scroll": enabled } });
+  });
+}
+
+test("without the momentum property a released finger drag leaves out the glide", async () => {
+  await withTouchedSeekBar(async (page) => {
+    const finger = [0.02, 0.03, 0.02, 0.04].map((step) => ({ x: -step, momentum: "unsupported" }));
+    const glide = [0.038, 0.036, 0.034, 0.032, 0.03, 0.028, 0.026, 0.024, 0.022, 0.02]
+      .map((step) => ({ x: -step, momentum: "unsupported" }));
+    await scrollSeekBar(page, [...finger, ...glide]);
+    await scrubEnded(page);
+    const sent = await scrubbed(page);
+    assert.deepEqual(sent.slice(-2), ["SCRUB_MOVE 0.36", "SCRUB_END"]);
+    assert.equal(sent.filter((call) => call === "SCRUB_END").length, 1);
+  });
+});
+
+test("without the momentum property a finger that slows down and carries on loses no movement", async () => {
+  await withTouchedSeekBar(async (page) => {
+    const steps = [0.05, 0.045, 0.04, 0.035, 0.03, 0.025, 0.02, 0.015, 0.01, 0.06]
+      .map((step) => ({ x: -step, momentum: "unsupported" }));
+    await scrollSeekBar(page, steps);
+    await scrubEnded(page);
+    assert.deepEqual((await scrubbed(page)).slice(-2), ["SCRUB_MOVE 0.58", "SCRUB_END"]);
+
+    await clearCalls(page);
+    await scrollSeekBar(page, [{ x: -0.1, momentum: "unsupported" }, { x: -0.1, momentum: "unsupported" }], 0.1);
+    await scrubEnded(page);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.10", "SCRUB_MOVE 0.20", "SCRUB_MOVE 0.30", "SCRUB_END"]);
+  });
+});
+
+test("a finger that rests for a while carries on from where it was", async () => {
+  await withTouchedSeekBar(async (page) => {
+    await scrollSeekBar(page, [{ x: -0.2 }]);
+    await scrubEnded(page);
+    await clearCalls(page);
+    await scrollSeekBar(page, [{ x: -0.1 }, { x: 0, momentum: true }]);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.45", "SCRUB_MOVE 0.55", "SCRUB_END"]);
+  });
+});
+
+test("a trackpad scroll cannot resume a finger scrub with scroll seeking off", async () => {
+  await withTouchedSeekBar(async (page) => {
+    await scrollSeekBar(page, [{ x: -0.2 }]);
+    await scrubEnded(page);
+    await restCursorOnSeekBar(page, 0.25);
+    await clearCalls(page);
+
+    assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1 }]), [false]);
+    assert.deepEqual(await scrubbed(page), []);
+  });
+});
+
+test("a vertical page scroll across the seek bar neither seeks nor stops the page", async () => {
+  await withSeekBar(async (page) => {
+    await restCursorOnSeekBar(page, 0.25);
+    await clearCalls(page);
+    assert.deepEqual(await scrollSeekBar(page, [{ y: 2 }, { y: 30 }, { x: -0.2, y: 1 }]), [false, false, false]);
+    assert.deepEqual(await scrubbed(page), []);
+  });
+  for (const open of [withSeekBar, withTouchedSeekBar]) {
+    await open(async (page) => {
+      assert.deepEqual(await scrollSeekBar(page, [{ y: 2 }, { y: 40 }, { x: -0.2 }]), [false, false, false]);
+      assert.deepEqual(await scrubbed(page), []);
+    });
+  }
+});
+
+test("a finger scroll that starts vertically with sideways jitter stays with the page", async () => {
+  await withTouchedSeekBar(async (page) => {
+    assert.deepEqual(await scrollSeekBar(page, [{ x: 0.002, y: 2 }, { x: -0.2 }]), [false, false]);
+    assert.deepEqual(await scrubbed(page), []);
+  });
+});
+
+test("a scroll before the mouse has been seen stays with the page unless the setting is on", async () => {
+  await withSeekBar(async (page) => {
+    assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1 }, { x: -0.1 }]), [false, false]);
+    assert.deepEqual(await scrubbed(page), []);
+    await fixture(page, ({ player }) => { player.settings["ui.seek_on_horizontal_scroll"] = true; });
+    assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1, inverted: true }, { x: 0, momentum: true }]), [true, true]);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.20", "SCRUB_MOVE 0.30", "SCRUB_END"]);
+  });
+});
+
+test("the mouse position is forgotten when the page changes visibility or the player reconnects", async () => {
+  await withTouchedSeekBar(async (page) => {
+    await page.evaluate(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1 }]), [false]);
+  });
+  await withTouchedSeekBar(async (page) => {
+    await fixture(page, ({ element }) => { element.remove(); document.body.append(element); });
+    assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1 }]), [false]);
+  });
+});
+
+test("momentum left over from a scroll elsewhere never starts a drag", async () => {
+  await withSeekBar(async (page) => {
+    assert.deepEqual(await scrollSeekBar(page, [{ x: -0.2, momentum: true }]), [false]);
+    assert.deepEqual(await scrubbed(page), []);
+  });
+});
+
+test("a horizontal trackpad scroll over the seek bar stays with the page by default", async () => {
+  await withSeekBar(async (page) => {
+    await restCursorOnSeekBar(page, 0.7);
+    await clearCalls(page);
+    assert.deepEqual(await scrollSeekBar(page, [
+      { x: 0.1, inverted: false }, { x: 0.1 }, { x: 0.1, momentum: true },
+    ], 0.7), [false, false, false]);
+    assert.deepEqual(await scrubbed(page), []);
+
+    assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1 }, { x: 0, momentum: true }]), [true, true]);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_MOVE 0.35", "SCRUB_END"]);
+  });
+});
+
+test("a native sideways wheel over the seek bar scrolls the page by default", async () => {
+  await withSeekBar(async (page) => {
+    await page.evaluate(() => { document.body.style.minWidth = "200vw"; });
+    await restCursorOnSeekBar(page, 0.7);
+    await clearCalls(page);
+    await page.mouse.wheel(160, 0);
+    await page.waitForFunction(() => window.scrollX > 0);
+    assert.deepEqual(await scrubbed(page), []);
+  });
+});
+
+test("a native sideways wheel over newly enabled controls scrolls the page", async () => {
+  await withSeekBar(async (page) => {
+    const box = await page.locator("lux-player [part=seekbar]").boundingBox();
+    await fixture(page, ({ element }) => {
+      document.body.style.minWidth = "200vw";
+      element.style.pointerEvents = "none";
+    });
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height / 2);
+    await clearCalls(page);
+    await fixture(page, ({ element }) => { element.style.pointerEvents = ""; });
+    await page.mouse.wheel(120, 0);
+    await page.waitForFunction(() => window.scrollX > 0 || globalThis.fixture.ui.calls.some((call) => call[1] === "SCRUB_BEGIN"));
+    assert.deepEqual(await scrubbed(page), []);
+  });
+});
+
+test("an enabled horizontal trackpad scroll seeks from the playhead until disabled", async () => {
+  await withSeekBar(async (page) => {
+    await restCursorOnSeekBar(page, 0.7);
+    await clearCalls(page);
+    assert.deepEqual(await scrollSeekBar(page, [{ x: 0.1, inverted: false }, { x: 0, momentum: true }], 0.7), [true, true]);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.20", "SCRUB_MOVE 0.30", "SCRUB_END"]);
+
+    await clearCalls(page);
+    assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1, inverted: true }], 0.7), [true]);
+    await fixture(page, ({ player }) => { player.settings["ui.seek_on_horizontal_scroll"] = false; });
+    assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1, inverted: true }, { x: 0, momentum: true }], 0.7), [false, false]);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.20", "SCRUB_MOVE 0.30", "SCRUB_END"]);
+  }, { settings: { ...defaults, "ui.seek_on_horizontal_scroll": true } });
+});
+
+test("a finger can seek immediately after disabling trackpad scrolling", async () => {
+  await withSeekBar(async (page) => {
+    await restCursorOnSeekBar(page, 0.7);
+    await scrollSeekBar(page, [{ x: 0.1, inverted: false }, { x: 0, momentum: true }], 0.7);
+    await fixture(page, ({ player }) => { player.settings["ui.seek_on_horizontal_scroll"] = false; });
+    await clearCalls(page);
+
+    assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1 }, { x: 0, momentum: true }], 0.25), [true, true]);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_MOVE 0.35", "SCRUB_END"]);
+  }, { settings: { ...defaults, "ui.seek_on_horizontal_scroll": true } });
+});
+
+test("a finger scroll follows the finger on a mirrored seek bar", async () => {
+  await withTouchedSeekBar(async (page) => {
+    await update(page, { modes: { control_bar_rtl: true } });
+    await clearCalls(page);
+    await scrollSeekBar(page, [{ x: -0.1 }, { x: 0, momentum: true }]);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.75", "SCRUB_MOVE 0.65", "SCRUB_END"]);
+  }, { attributes: "controls lang=\"ar\"" });
+});
+
+test("a press ends a scroll drag and disconnecting the player cancels one", async () => {
+  await withTouchedSeekBar(async (page) => {
+    await scrollSeekBar(page, [{ x: -0.1 }]);
+    await page.locator("lux-player [part=seekbar]").evaluate((node) => {
+      node.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, composed: true, button: 2, pointerId: 7 }));
+    });
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_MOVE 0.35", "SCRUB_END"]);
+
+    await clearCalls(page);
+    await scrollSeekBar(page, [{ x: -0.1 }], 0.5);
+    await fixture(page, ({ element }) => { element.remove(); });
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.50", "SCRUB_MOVE 0.60", "SCRUB_CANCEL"]);
   });
 });
 
@@ -1472,6 +1899,10 @@ test("a control bar that paints no surface still occupies the bounds of its cont
       const bar = element.shadowRoot.querySelector("[part=controls]");
       bar.style.setProperty("background", "transparent");
       bar.style.setProperty("padding", "0");
+      const mute = bar.querySelector("[data-control=mute]");
+      const centre = bar.getBoundingClientRect().left + bar.clientWidth / 2;
+      const button = mute.getBoundingClientRect();
+      mute.style.translate = (centre - button.left - button.width / 2) + "px";
       player.tracks = [{ id: "en", kind: 0, label: "English", language: "en", mode: 2 }];
       player.emit("loadedmetadata");
     });
@@ -1481,7 +1912,7 @@ test("a control bar that paints no surface still occupies the bounds of its cont
       const root = element.shadowRoot;
       const frame = root.querySelector("[part=captions]").getBoundingClientRect();
       const cue = root.querySelector("[data-caption-cue]").getBoundingClientRect();
-      const controls = [...root.querySelectorAll("[part=controls] :is(button, .seekbar, .volume, .time)")]
+      const controls = [...root.querySelectorAll("[part=controls] :is(button, .seekbar, .volume:not([data-volume-popup]), .time)")]
         .map((node) => node.getBoundingClientRect()).filter((box) => box.width > 0 && box.height > 0);
       const home = { left: (frame.left + frame.right - cue.width) / 2, right: (frame.left + frame.right + cue.width) / 2,
         top: frame.bottom - cue.height, bottom: frame.bottom };
@@ -1501,7 +1932,7 @@ test("a control bar that paints no surface still occupies the bounds of its cont
     assert.ok(start.gap > start.width, "the caption would fit between two controls of the row");
     await page.waitForFunction(() => {
       const root = globalThis.fixture.element.shadowRoot;
-      const tops = [...root.querySelectorAll("[part=controls] :is(button, .seekbar, .volume, .time)")]
+      const tops = [...root.querySelectorAll("[part=controls] :is(button, .seekbar, .volume:not([data-volume-popup]), .time)")]
         .map((node) => node.getBoundingClientRect()).filter((box) => box.width > 0 && box.height > 0)
         .map((box) => box.top);
       return root.querySelector("[data-caption-cue]").getBoundingClientRect().bottom <= Math.min(...tops) + 0.5;
@@ -2246,6 +2677,13 @@ const noFullscreen = () => {
   delete HTMLVideoElement.prototype.webkitEnterFullscreen;
 };
 
+const setVideoDimensions = (page, width, height) => fixture(page, ({ element }, size) => {
+  const video = element.videoElement;
+  Object.defineProperty(video, "videoWidth", { get: () => size.width, configurable: true });
+  Object.defineProperty(video, "videoHeight", { get: () => size.height, configurable: true });
+  video.dispatchEvent(new Event("resize"));
+}, { width, height });
+
 const orientationLock = () => {
   window.orientationCalls = [];
   Object.defineProperty(screen.orientation, "lock", {
@@ -2390,6 +2828,7 @@ test("closing pseudo-fullscreen returns focus to a host overlay button", async (
 test("a playback error keeps the exit control reachable in pseudo-fullscreen", async () => {
   const config = { settings: { ...defaults, "ui.fullscreen.mode": "pseudo" }, state: playing };
   await withPlayer({ viewport: { width: 402, height: 874 } }, config, async (page) => {
+    await setVideoDimensions(page, 1280, 720);
     await emitPresentation(page, 1, 1);
     await fullscreenDialog(page).waitFor({ state: "visible" });
     assert.equal(await page.locator("lux-player [part=rotate-hint]").isVisible(), true);
@@ -2429,6 +2868,8 @@ test("an iPhone using pseudo-fullscreen gets a rotate hint in portrait", async (
     await emitPresentation(page, 1, 1);
     await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "FULLSCREEN"));
     assert.deepEqual(await fullscreenDialog(page).boundingBox(), { x: 0, y: 0, width: 390, height: 844 });
+    assert.equal(await page.locator("lux-player [part=rotate-hint]").isHidden(), true);
+    await setVideoDimensions(page, 1280, 720);
     assert.equal(await page.locator("lux-player [part=rotate-hint]").isVisible(), true);
     assert.match(await page.locator("lux-player [part=rotate-hint]").textContent(), /Rotate your device/);
     await page.setViewportSize({ width: 844, height: 390 });
@@ -2445,6 +2886,7 @@ test("an iPhone using pseudo-fullscreen gets a rotate hint in portrait", async (
 test("the rotate hint text can be replaced", async () => {
   await withPlayer(iphone, { settings: { ...defaults, "ui.fullscreen.mode": "pseudo" }, state: playing, init: iphoneSafari }, async (page) => {
     await fixture(page, ({ element }) => { element.labels = { rotateHint: "Turn the phone" }; });
+    await setVideoDimensions(page, 1280, 720);
     await emitPresentation(page, 1, 1);
     await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "FULLSCREEN"));
     assert.equal(await page.locator("lux-player [part=rotate-hint]").textContent(), "Turn the phone");
@@ -2566,17 +3008,18 @@ async function enterAndLeaveFullscreen(page, expectedCalls) {
   return entered;
 }
 
-test("a phone locks landscape in element fullscreen by default and unlocks on exit", async () => {
+test("a phone locks a wide video to landscape by default and unlocks on exit", async () => {
   const config = { settings: defaults, state: playing, init: orientationLock };
   await withPlayer(iphone, config, async (page) => {
+    await setVideoDimensions(page, 1280, 720);
     assert.deepEqual(await enterAndLeaveFullscreen(page, 1), [["lock", "landscape"]]);
     await page.waitForFunction(() => globalThis.orientationCalls.length === 2);
     assert.deepEqual(await page.evaluate(() => globalThis.orientationCalls), [["lock", "landscape"], ["unlock"]]);
   });
 });
 
-test("a phone follows the video shape under the content setting", async () => {
-  const config = { settings: { ...defaults, "ui.fullscreen.lock_orientation": "content" }, state: playing, init: portraitOrientationLock };
+test("a phone locks a portrait video upright by default", async () => {
+  const config = { settings: defaults, state: playing, init: portraitOrientationLock };
   await withPlayer(iphone, config, async (page) => {
     assert.deepEqual(await enterAndLeaveFullscreen(page, 1), [["lock", "portrait"]]);
   });
@@ -2601,68 +3044,221 @@ test("a phone is left alone under the none setting and a desktop is never locked
   });
 });
 
-async function swipeOnSurface(page, { from, to, steps = 8 }) {
-  await page.evaluate(([start, end, count]) => {
-    const surface = globalThis.fixture.element.shadowRoot.querySelector(".surface");
-    const fire = (type, x, y) => surface.dispatchEvent(new PointerEvent(type, {
-      pointerId: 7, pointerType: "touch", isPrimary: true, clientX: x, clientY: y, bubbles: true, composed: true,
+const fullscreenSlides = {
+  ...defaults,
+  "ui.fullscreen.mode": "pseudo",
+  "ui.fullscreen.lock_orientation": "none",
+  "ui.fullscreen.swipe_gesture": true,
+};
+
+const fullscreenIntents = async (page) => (await intents(page)).filter(([kind]) => kind === "TOGGLE_FULLSCREEN");
+
+async function slideOnPicture(page, {
+  start = [140, 110], moves = [[0, -3], [0, -18], [0, -55], [0, -96]],
+  selector = ".surface", cancel = false, secondFinger = false, sampleFrames = false,
+} = {}) {
+  return fixture(page, async ({ element }, options) => {
+    const shadow = element.shadowRoot;
+    const picture = shadow.querySelector(".picture");
+    const target = shadow.querySelector(options.selector);
+    const root = shadow.querySelector(".root");
+    const [x, y] = options.start;
+    const fire = (type, dx, dy, pointerId = 7) => target.dispatchEvent(new PointerEvent(type, {
+      pointerId, pointerType: "touch", isPrimary: pointerId === 7, clientX: x + dx, clientY: y + dy,
+      bubbles: true, composed: true,
     }));
-    fire("pointerdown", start[0], start[1]);
-    for (let step = 1; step <= count; step += 1) {
-      fire("pointermove", start[0] + ((end[0] - start[0]) * step) / count, start[1] + ((end[1] - start[1]) * step) / count);
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    const sample = () => ({
+      y: new DOMMatrixReadOnly(getComputedStyle(picture).transform).m42,
+      height: picture.getBoundingClientRect().height,
+      frame: root.getBoundingClientRect().toJSON(),
+    });
+    const baseline = options.sampleFrames ? sample() : null;
+    const frames = [];
+    fire("pointerdown", 0, 0);
+    for (const [dx, dy] of options.moves) {
+      fire("pointermove", dx, dy);
+      if (options.sampleFrames) {
+        await frame();
+        frames.push(sample());
+      }
     }
-    fire("pointerup", end[0], end[1]);
-  }, [from, to, steps]);
+    if (options.secondFinger) {
+      fire("pointerdown", 0, 0, 8);
+    }
+    fire(options.cancel ? "pointercancel" : "pointerup", ...options.moves.at(-1));
+    return { baseline, frames };
+  }, { start, moves, selector, cancel, secondFinger, sampleFrames });
 }
 
-test("a swipe up enters fullscreen and a swipe down leaves it when the gesture is on", async () => {
-  const config = { settings: { ...defaults, "ui.fullscreen.swipe_gesture": true }, state: playing, init: orientationLock };
-  await withPlayer(iphone, config, async (page) => {
-    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".root").hasAttribute("data-swipe")), true);
-    assert.equal(await fixture(page, ({ element }) => getComputedStyle(element.shadowRoot.querySelector(".surface")).touchAction), "pan-x pinch-zoom");
+test("fullscreen slide enters on release going up and leaves on release going down", async () => {
+  await withPlayer(iphone, { settings: fullscreenSlides, state: playing }, async (page) => {
     await clearCalls(page);
-    await swipeOnSurface(page, { from: [200, 300], to: [205, 160] });
-    assert.deepEqual(await intents(page), [["TOGGLE_FULLSCREEN", {}]]);
+    await slideOnPicture(page);
+    assert.deepEqual(await fullscreenIntents(page), [["TOGGLE_FULLSCREEN", {}]]);
     await emitPresentation(page, 1, 1);
-    await page.waitForFunction(() => document.fullscreenElement === globalThis.fixture.element);
+    await fullscreenDialog(page).waitFor({ state: "visible" });
     await clearCalls(page);
-    await swipeOnSurface(page, { from: [200, 300], to: [205, 160] });
-    assert.deepEqual(await intents(page), []);
-    await swipeOnSurface(page, { from: [200, 300], to: [195, 440] });
-    assert.deepEqual(await intents(page), [["TOGGLE_FULLSCREEN", {}]]);
+    const start = [140, 300];
+    await slideOnPicture(page, { start });
+    await slideOnPicture(page, { start: [140, 12], moves: [[0, 30], [0, 100]] });
+    await slideOnPicture(page, { start: [140, 832], moves: [[0, 30], [0, 100]] });
+    assert.deepEqual(await fullscreenIntents(page), []);
+    await slideOnPicture(page, { start, moves: [[0, 20], [0, 72], [0, 54]] });
+    assert.deepEqual(await fullscreenIntents(page), [["TOGGLE_FULLSCREEN", {}]]);
   });
 });
 
-test("the swipe leaves scrolling, edge gestures and taps alone", async () => {
-  const config = { settings: { ...defaults, "ui.fullscreen.swipe_gesture": true }, state: playing, init: orientationLock };
-  await withPlayer(iphone, config, async (page) => {
-    await clearCalls(page);
-    await swipeOnSurface(page, { from: [200, 300], to: [200, 270] });
-    await swipeOnSurface(page, { from: [200, 300], to: [320, 190] });
-    await swipeOnSurface(page, { from: [200, 835], to: [200, 600] });
-    await swipeOnSurface(page, { from: [200, 8], to: [200, 300] });
-    assert.deepEqual(await intents(page), []);
-    await page.evaluate(() => {
-      const surface = globalThis.fixture.element.shadowRoot.querySelector(".surface");
-      const fire = (type, id, y, primary) => surface.dispatchEvent(new PointerEvent(type, {
-        pointerId: id, pointerType: "touch", isPrimary: primary, clientX: 200, clientY: y, bubbles: true, composed: true,
-      }));
-      fire("pointerdown", 1, 300, true);
-      fire("pointerdown", 2, 300, false);
-      fire("pointerup", 1, 100, true);
+test("fullscreen slide animates the pseudo-fullscreen transition in both directions", async () => {
+  await withPlayer(iphone, { settings: fullscreenSlides, state: playing }, async (page) => {
+    await fixture(page, ({ ui }) => {
+      const dispatch = ui.dispatch.bind(ui);
+      let sequence = 0;
+      ui.dispatch = (kind, options) => {
+        dispatch(kind, options);
+        if (kind === "TOGGLE_FULLSCREEN") {
+          sequence += 1;
+          ui.emitEffect({ kind: 0, sequence, presentation: sequence % 2, enabled: false, text: "" });
+        }
+      };
     });
-    assert.deepEqual(await intents(page), []);
+    const transition = (page) => fixture(page, ({ element }) => {
+      const root = element.shadowRoot.querySelector(".root");
+      const animation = root.getAnimations().find(({ effect }) => effect.getKeyframes().some(({ transform }) => transform));
+      if (!animation) return null;
+      const { duration, easing } = animation.effect.getTiming();
+      animation.pause();
+      animation.currentTime = 0;
+      const initial = root.getBoundingClientRect().toJSON();
+      animation.finish();
+      const final = root.getBoundingClientRect().toJSON();
+      return { duration, easing, initial, final };
+    });
+    await slideOnPicture(page);
+    const enter = await transition(page);
+    assert.equal(enter?.duration, 280);
+    assert.equal(enter.easing, "cubic-bezier(0.25, 0.9, 0.3, 1)");
+    assert.ok(enter.initial.height < enter.final.height);
+    assert.equal(await fullscreenDialog(page).evaluate((dialog) => dialog.open), true);
+    await slideOnPicture(page, { start: [140, 300], moves: [[0, 20], [0, 100]] });
+    const leave = await transition(page);
+    assert.equal(leave?.duration, 280);
+    assert.equal(leave.easing, enter.easing);
+    for (const key of ["x", "y", "width", "height"]) {
+      assert.ok(Math.abs(leave.initial[key] - enter.final[key]) < 1, `fullscreen ${key}`);
+      assert.ok(Math.abs(leave.final[key] - enter.initial[key]) < 1, `inline ${key}`);
+    }
+    assert.equal(await fullscreenDialog(page).evaluate((dialog) => dialog.open), false);
   });
 });
 
-test("without the gesture setting a swipe does nothing and the surface keeps page scrolling", async () => {
-  await withPlayer(iphone, { settings: defaults, state: playing, init: orientationLock }, async (page) => {
-    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".root").hasAttribute("data-swipe")), false);
-    assert.notEqual(await fixture(page, ({ element }) => getComputedStyle(element.shadowRoot.querySelector(".surface")).touchAction), "pan-x pinch-zoom");
+test("fullscreen slide rejects short, sideways, reversed, cancelled and multitouch gestures", async () => {
+  await withPlayer(iphone, { settings: fullscreenSlides, state: playing }, async (page) => {
     await clearCalls(page);
-    await swipeOnSurface(page, { from: [200, 300], to: [205, 160] });
-    assert.deepEqual(await intents(page), []);
+    await slideOnPicture(page, { moves: [[0, -10], [0, -71]] });
+    await slideOnPicture(page, { moves: [[20, -8], [20, -120]] });
+    await slideOnPicture(page, { moves: [[0, -20], [0, -80], [0, -51]] });
+    await slideOnPicture(page, { cancel: true });
+    await slideOnPicture(page, { secondFinger: true });
+    assert.deepEqual(await fullscreenIntents(page), []);
   });
+});
+
+test("fullscreen slide leaves overlays and playback controls alone", async () => {
+  await withPlayer(iphone, { settings: fullscreenSlides, state: playing }, async (page) => {
+    await clearCalls(page);
+    for (const selector of [".seekbar", ".controls button", ".menu", ".stats", ".error", ".ad-container"]) {
+      const preview = await slideOnPicture(page, { selector, sampleFrames: true });
+      assert.ok(preview.frames.every(({ y }) => y === 0), selector);
+      assert.deepEqual(await fullscreenIntents(page), [], selector);
+    }
+    await update(page, { modes: { phase: "error", error: { code: 4001, retryable: false } } });
+    await slideOnPicture(page);
+    assert.deepEqual(await fullscreenIntents(page), []);
+    for (const phase of ["idle", "loading", "ended"]) {
+      await update(page, { modes: { phase, error: null } });
+      await slideOnPicture(page);
+      assert.deepEqual(await fullscreenIntents(page), [], phase);
+    }
+    await update(page, { modes: { phase: "playing", error: null, ad: { active: true, owner: "ui", skip: "not_skippable", phase: "playing",
+      provider_owns_skip: false, show_countdown: false, show_pod_position: false, countdown_seconds: 0, pod_index: 0, pod_size: 0 } } });
+    await slideOnPicture(page);
+    assert.deepEqual(await fullscreenIntents(page), []);
+  });
+});
+
+test("fullscreen slide follows a steady finger smoothly inside the frame and springs back", async () => {
+  await withPlayer(iphone, { settings: fullscreenSlides, state: playing }, async (page) => {
+    await clearCalls(page);
+    const moves = Array.from({ length: 26 }, (_, index) => [0, -index * 4]);
+    const preview = await slideOnPicture(page, { moves, cancel: true, sampleFrames: true });
+    assert.equal(preview.baseline.y, 0);
+    assert.ok(preview.frames.slice(0, 4).every(({ y }) => y === 0));
+    assert.ok(preview.frames.at(-1).y < -30);
+    let previous = 0;
+    for (const { y, height, frame } of preview.frames) {
+      assert.ok(y <= previous + 0.01 && previous - y <= 8, `${previous} to ${y}`);
+      assert.equal(height, preview.baseline.height);
+      assert.deepEqual(frame, preview.baseline.frame);
+      previous = y;
+    }
+    await page.waitForFunction(() => {
+      const picture = globalThis.fixture.element.shadowRoot.querySelector(".picture");
+      return new DOMMatrixReadOnly(getComputedStyle(picture).transform).m42 === 0;
+    });
+    assert.deepEqual(await fullscreenIntents(page), []);
+  });
+});
+
+test("fullscreen slide enters and leaves with a stationary picture under reduced motion", async () => {
+  const device = { ...iphone, reducedMotion: "reduce" };
+  await withPlayer(device, { settings: fullscreenSlides, state: playing }, async (page) => {
+    await clearCalls(page);
+    const enter = await slideOnPicture(page, { sampleFrames: true });
+    assert.ok(enter.frames.every(({ y }) => y === 0));
+    assert.deepEqual(await fullscreenIntents(page), [["TOGGLE_FULLSCREEN", {}]]);
+    await emitPresentation(page, 1, 1);
+    await fullscreenDialog(page).waitFor({ state: "visible" });
+    await clearCalls(page);
+    const leave = await slideOnPicture(page, { start: [140, 300], moves: [[0, 20], [0, 100]], sampleFrames: true });
+    assert.ok(leave.frames.every(({ y }) => y === 0));
+    assert.deepEqual(await fullscreenIntents(page), [["TOGGLE_FULLSCREEN", {}]]);
+  });
+});
+
+test("fullscreen slide preserves page scrolling when disabled or moving the other way", { skip: browserName !== "chromium" }, async () => {
+  for (const [settings, sign, scrolls] of [
+    [defaults, -1, true],
+    [fullscreenSlides, 1, true],
+    [fullscreenSlides, -1, false],
+  ]) {
+    await withPlayer(iphone, { settings, state: playing }, async (page) => {
+      await update(page, { modes: { chrome_visible: false } });
+      await page.addStyleTag({ content: "body { min-height: 2000px; padding-top: 160px; }" });
+      await page.evaluate(() => scrollTo(0, 100));
+      const surface = page.locator("lux-player .surface");
+      const box = await surface.boundingBox();
+      const x = Math.round(box.x + box.width * 0.25);
+      const y = Math.round(box.y + box.height * 0.20);
+      const session = await page.context().newCDPSession(page);
+      const touch = (type, offset) => session.send("Input.dispatchTouchEvent", {
+        type, touchPoints: type === "touchEnd" ? [] : [{ x, y: y + offset, id: 0 }],
+      });
+      await clearCalls(page);
+      await touch("touchStart", 0);
+      for (const distance of [5, 12, 20, 32, 50, 72, 96]) {
+        await touch("touchMove", sign * distance);
+      }
+      await touch("touchEnd", 0);
+      if (scrolls) {
+        await page.waitForFunction((direction) => (scrollY - 100) * direction > 20, -sign, { timeout: 3000 });
+        assert.deepEqual(await fullscreenIntents(page), []);
+      } else {
+        assert.equal(await page.evaluate(() => scrollY), 100);
+        assert.deepEqual(await fullscreenIntents(page), [["TOGGLE_FULLSCREEN", {}]]);
+      }
+    });
+  }
 });
 
 const streamVideo = () => {

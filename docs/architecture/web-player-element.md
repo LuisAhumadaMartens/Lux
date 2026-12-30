@@ -433,6 +433,8 @@ The element translates input into intents and keys and does not decide what they
   keeps control of the gesture until release, cancellation, loss of capture, or player disconnection.
   An interrupted drag sends `SCRUB_CANCEL`. A fraction of zero is at the right edge of a mirrored bar and at
   the left edge otherwise.
+- A Mac with a touch screen can send a finger drag as a sideways scroll on the seek bar. See
+  [Scrolling on the seek bar](#scrolling-on-the-seek-bar).
 - Pointer movement sends `POINTER_ACTIVITY` at most every 100 ms. A mouse entering or leaving the control bar sends
   `POINTER_ENTERED` and `POINTER_LEFT`. Touch pointers send neither.
 - Clicking a menu row or pressing Space or Enter on it sends `MENU_PICK` with its index. The back button sends
@@ -456,6 +458,39 @@ continue in the browser's tab order from the settings control.
 On the `tv` layout the arrow keys and Enter still send `NAVIGATE` and `ACTIVATE_FOCUSED`, so a remote works whatever
 the setting says. Arrow navigation follows the shared focus edges. At the end of the row, focus stays on the
 current control.
+
+## Scrolling on the seek bar
+
+macOS turns a finger drag into scrolling for a browser that has not adopted touch, so `touch-action` and touch pointer
+events do not help there. The element listens for `wheel` on the seek bar.
+
+| Input | What happens |
+| --- | --- |
+| A mostly sideways finger drag that starts on the bar | Scrubs from the point touched and prevents page scrolling |
+| A mostly sideways trackpad or tilt-wheel scroll that starts on the bar | Scrolls the page by default. With [`ui.seek_on_horizontal_scroll`](../reference/settings/ui.md#ui.seek_on_horizontal_scroll) enabled, it scrubs from the playhead and prevents page scrolling |
+| A vertical scroll, from a wheel, a trackpad or a finger | Left to the page, however gently it starts. It never seeks, even if it turns sideways later |
+| A pinch, or momentum left over from a scroll that started elsewhere | Ignored |
+
+The element compares the scroll location with the last settled mouse position it observed anywhere in its window. A
+scroll at a different point counts as a finger drag. A scroll at the same point, or before the element has observed
+the mouse at all, counts as a trackpad or tilt-wheel scroll, so it stays with the page unless the setting is on. This
+has these limits:
+
+- A finger drag does not seek until the mouse has moved over the window at least once since the player was connected
+  to the page or the page last changed visibility.
+- A finger that touches the point where the cursor already rests is taken for a trackpad.
+- A trackpad scroll is taken for a finger if the window or the surrounding frame moved under a still cursor, or the
+  cursor was moved where the page could not observe it.
+
+The drag ends at the first event whose `WheelEvent.momentum` is `true`, so the bar stays where the finger left it.
+Holding still ends it after 420 ms, and moving again carries on from the same place. A press, a key or disconnecting
+the player also ends it; disconnecting cancels it.
+
+Some engines, among them Safari's, have no `momentum` property. There the element recognises the glide by its shape: at
+least eight events in a row that do not speed up and that fall to 85% of the first. The bar then returns to where that
+run began. If the finger speeds up again, nothing was lost and the bar catches up. The limit is that the bar can rest
+short of where the finger left it when the finger was already slowing down, and a short glide of under eight events is
+kept.
 
 ## Fullscreen and picture-in-picture
 
@@ -489,20 +524,20 @@ with Escape or removing the player releases the scroll lock and reports `INLINE`
 
 ### Fullscreen orientation
 
-`ui.fullscreen.lock_orientation` defaults to `landscape`, as YouTube does, and takes `none`, `landscape` or `content`.
+`ui.fullscreen.lock_orientation` defaults to `content`, which follows the video's shape.
 The lock is requested on phones only. A phone is a device whose primary pointer is coarse and whose shorter screen
 side is under 600 CSS pixels (`isPhone` in `web/presentation.mjs`). Tablets, desktops and televisions are never
 locked, so an integrator who wants a tablet locked has to do it from the host page.
 
 | Value | Request after entering element or pseudo-fullscreen |
 |-------|------------------------------------------------------|
-| `none` | No request. |
+| `none` | Turns off the player orientation lock and leaves orientation to the device and its rotation lock. |
 | `landscape` | `screen.orientation.lock("landscape")`, whatever the video shape. |
 | `content` | `"landscape"` for a landscape or square video and `"portrait"` for a portrait video. |
 
-Under `content` the controller asks again when the video raises `resize` while the player is fullscreen, so a
-stream whose size is unknown at entry, or one that changes shape, ends up in the right orientation. A portrait
-video therefore stays portrait. `unlock()` runs on exit.
+Under `content` the controller uses the displayed picture's dimensions. It checks the orientation again when the
+video or WebCodecs canvas reports a change in picture size while fullscreen. If the size is unknown at entry,
+it waits for the dimensions before requesting a lock. `unlock()` runs on exit.
 
 Platform limits:
 
@@ -515,25 +550,22 @@ Platform limits:
 - **Apple SDK.** The native full screen controller declares its supported orientations and requests the geometry
   update from the same setting (ADR-0069). tvOS does not rotate.
 
-### Swipe to enter and leave fullscreen
+### Slide to enter and leave fullscreen
 
-`ui.fullscreen.swipe_gesture` is off by default. When it is on, a touch drag on the video surface that moves at least
-64 CSS pixels vertically, at least twice as far vertically as horizontally and finishes within one second sends
-`TOGGLE_FULLSCREEN` on release: an upward swipe while inline enters fullscreen, and a downward swipe while fullscreen
-leaves it. The request runs on `pointerup`, so the browser still sees a user activation. The matching logic is
-`SwipeGesture` in `web/swipe_gesture.mjs`.
+`ui.fullscreen.swipe_gesture` is off by default. Enable it to slide the picture up from inline playback or down from
+page-owned fullscreen. The drag starts on the picture. The first 14 CSS pixels leave the picture in place, and
+the motion must be at least twice as far vertically as horizontally. Sliding in the opposite direction leaves
+page scrolling available. The seek bar, buttons, settings, statistics, messages and ads keep their own input.
+In fullscreen, the top and bottom 24 CSS pixels are reserved for system gestures. A second finger cancels the slide.
 
-Conflicts and how they are handled:
-
-- **Page scrolling.** A browser cancels the pointer stream as soon as it starts a scroll, so the surface sets
-  `touch-action: pan-x pinch-zoom` while the setting is on. A page therefore cannot scroll vertically by dragging on
-  the video. This is the reason the gesture is opt-in. The controls, the seek bar and the menu keep their own
-  touch actions, and the surface is the only element that changes.
-- **System gestures.** A drag that starts within 24 CSS pixels of the top or bottom of the viewport is ignored, which
-  leaves the home indicator swipe, Control Centre and the notification shade to the system. A second finger, a
-  `pointercancel` or an open menu abandons the gesture.
-- **Taps.** A recognised swipe suppresses the click that follows it, so it does not also toggle the controls or play.
-- **Mouse and pen.** Only touch pointers take part.
+The picture follows the finger inside a fixed black frame and slows as the drag gets longer. The controls fade
+during the slide. At 72 CSS pixels the gesture adds a soft pull and gives brief haptic feedback where available.
+Release there to switch presentation, or move back to 52 CSS pixels to disarm. Releasing an unarmed slide
+returns the picture to rest without overshoot. The fullscreen request runs on release to preserve user activation.
+A slide that opens or closes pseudo-fullscreen animates the player between its inline and fullscreen bounds
+over 280 milliseconds. With reduced motion the picture stays still during the drag and presentation changes
+immediately. System-owned native video fullscreen uses the platform's own gestures.
+See [ADR-0107](../adr/0107-slide-the-picture-to-change-fullscreen.md).
 
 After every fullscreen transition the element raises one `presentationresize` event on the element, two animation
 frames after the change so the layout is final. Its `detail` has `presentation`, `fullscreenMode`, `width` and
@@ -750,8 +782,8 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   [Theme screenshots](#theme-screenshots).
 - `web/timecode.test.mjs` (CTest `web_timecode_test`) covers the digit measurement, the segments and the width of the
   time with and without cells.
-- `web/swipe_gesture.test.mjs` (CTest `web_swipe_gesture_test`) covers the swipe recogniser: distance, direction,
-  dominance, duration, the edge guard, second fingers and cancellation.
+- `web/swipe_gesture.test.mjs` (CTest `web_swipe_gesture_test`) covers the slide recogniser's distance, direction,
+  arming and cancellation.
 - `web/ui_format.test.mjs` (CTest `web_ui_format_test`) covers the formatter, locale resolution and every catalogue
   message in every locale.
 - `tools/site/scripts/player-element.browser.test.mjs` drives the element in headless Chromium against a fake player

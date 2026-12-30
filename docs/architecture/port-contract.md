@@ -18,7 +18,7 @@ installed header. The layering allowlist now checks the installed and internal d
 internal directory permits only standard headers, Abseil and Penumbra interface headers. Abseil links and
 internal include paths are build-only, never exported to installed consumers.
 
-`penumbra::kApiVersion` is **50**. Version 1 was the player, component and platform-hook contract. Version 2
+`penumbra::kApiVersion` is **51**. Version 1 was the player, component and platform-hook contract. Version 2
 (#84, #73, ADR-0026 and ADR-0027) replaced `ComponentFactory::CreateVideoDecoder` and `CreateAudioDecoder` with
 `GetDecoderCandidates` and `CreateDecoder`, added `PlayerConfig.decoder`, and added the HTTP transport and
 stream-provider interfaces below, whose new pure virtual methods on `Port` are source-incompatible.
@@ -110,6 +110,10 @@ as a Media Source output does, may report it when a stream that is not the clock
 Version 50 (#186) adds `AudioSink::GetUnderrunCount` and `PlaybackSnapshot::audio_underruns`, the number of times the
 audio output ran out of samples. The call reports nothing by default, so a port whose output cannot count underruns
 needs no code, and the statistic is then absent instead of zero.
+
+Version 51 (#2827) adds `GenericFontFamily` and `SystemFontProvider::FindGenericFonts`, an optional lookup of the
+platform's faces for a [generic font family](#generic-font-families). The default returns no face, so a provider without
+one needs no code.
 
 ## Common call contract
 
@@ -861,6 +865,24 @@ a fixed choice per language and the cascade list, and returns only faces with Tr
 default Chinese face stores its outlines in a format that FreeType cannot draw. On Linux and Windows it looks for
 well-known files, among them Noto Sans CJK, the Droid fallback and the Windows interface fonts, under the system and
 user font directories. It does not read the Fontconfig configuration, so a font that is not in that list is not used.
+
+### Generic font families
+
+`SystemFontProvider::FindGenericFonts` takes `monospace`, `serif` or `sans-serif` as a `GenericFontFamily` and returns
+upright regular faces in order of preference, under the same rules as the fallback lookup. A renderer uses the first one
+it can open and draws synthetic bold and italic.
+
+On macOS the desktop provider asks Core Text for Courier New, Courier and Menlo for `monospace`, Times New Roman and
+Times for `serif`, and Helvetica and Arial for `sans-serif`. On Linux and Windows it looks for the Courier New,
+Liberation Mono, DejaVu Sans Mono and Noto Sans Mono files, the Times New Roman and the Liberation, DejaVu and Noto
+serif files, and the Arial and the Liberation, DejaVu and Noto sans-serif files, in that order.
+
+The desktop caption renderer asks for the generic family that a run names, or for the one that matches the viewer's
+`text.font_family` preference, which replaces the run's family. Both monospace preferences select `monospace`. The
+`default`, `casual`, `cursive` and `small_caps` preferences select no generic family. Without a usable generic face, the
+renderer logs one warning per family and uses the configured font stack, which starts with bundled Inter by default.
+A character missing from the generic face also uses that stack. An ASS run that names an attached font keeps that font
+unless the viewer set a preference.
 
 ## Application services
 

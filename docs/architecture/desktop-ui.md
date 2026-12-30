@@ -391,6 +391,7 @@ needs no conversion.
 | Touch on the seek bar | The same scrub intents, with the final finger position applied before `ScrubEnd` |
 | Tap on the video | `ToggleControls` on release, or `SeekSteps` for an enabled double tap |
 | Mouse wheel | `VolumeSteps`, or a menu move while the pointer is over the settings panel |
+| Sideways scroll that starts on the seek bar | `ScrubBegin`, `ScrubMove` and `ScrubEnd`, from the pointer |
 | Left button on a settings row, released over the same row | `MenuPick`, or `MenuBack` for the back row |
 | Left button on the video or the scrim outside an open settings panel | `OpenMenu`, which closes it, and no `TogglePlay` |
 | Key down | The shared keyboard map (`KeyToIntent`) from the SDL keycode; keys with Ctrl, Alt or Cmd are left to the app |
@@ -405,6 +406,18 @@ ends so the layout stays in place while a finger is on a control.
 
 `DesktopUi` sends each input to `UiDriver::Dispatch` and reads snapshots with `UiDriver::TakeSnapshot`. It keeps no
 timers and applies no effects.
+
+Sideways scrolls seek on the bar when [`ui.seek_on_horizontal_scroll`](../reference/settings/ui.md#ui.seek_on_horizontal_scroll)
+is enabled. The setting is off by default and takes effect on the next wheel event. The scroll starts at the pointer
+and moves ten points for each unit of the wheel event. It ends after 420 ms without scrolling, or at once on a press
+or a key. Losing focus cancels it. While it lasts, vertical movement is ignored. A vertical scroll changes the volume,
+and a sideways wobble inside it does not seek. With scroll seeking enabled, vertical movement under half a unit over
+the seek bar is ignored so the start of a drag does not change the volume.
+
+On a Mac with a touch screen, AppKit can deliver a finger drag as a scroll. SDL skips direct touches, reports these
+scrolls with the same mouse ID as a trackpad scroll, and uses the last pointer position. Finger drags that arrive this
+way therefore also require the setting and the pointer over the bar. SDL leaves momentum off by default through
+`SDL_MAC_SCROLL_MOMENTUM`. Native touch events on platforms that provide them still drag the bar with either setting.
 
 ## Window and driver
 
