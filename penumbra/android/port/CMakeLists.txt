@@ -7,7 +7,7 @@ target_link_libraries(penumbra_android_port
     penumbra::android_video penumbra::android_audio absl::status
     absl::statusor
   PRIVATE penumbra::android_captions penumbra::reference_player
-    penumbra::http_stream absl::strings absl::time)
+    penumbra::http_stream penumbra::file_stream absl::strings absl::time)
 lux_target_options(penumbra_android_port)
 lux_disable_exceptions(penumbra_android_port)
 

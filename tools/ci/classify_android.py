@@ -39,6 +39,7 @@ ANDROID_PREFIXES = (
     "antumbra/generated/",
     "cmake/",
     "penumbra/android/",
+    "penumbra/file_stream/",
     "penumbra/http_stream/",
     "penumbra/interface/",
     "penumbra/protocol/",

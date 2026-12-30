@@ -259,6 +259,12 @@ Both use the same sample activity and package the [web demo catalogue](../apps/w
 marker streams. Open **Lux sample** from the launcher and enter a stream URL or choose **Presets**. On Google TV, use
 the remote to navigate the TV layout.
 
+**Open file** picks a video or audio document with the system picker, and **Add subtitles** picks a subtitle file for
+what is playing. The sample copies the document into its cache directory and passes the `file` URL of the copy to the
+SDK, so a large video takes time and storage to copy. A device without a document picker, as many Google TV devices are,
+reports that it has none. The built-in Compose caption painter is still tracked in #192, so a sideloaded track loads and
+reports its active cues but the sample does not draw them yet.
+
 **Settings** lists the keys from the generated Kotlin settings catalogue. Select a key to see its current value, enter a
 new value, or reset it. **Statistics** reads a snapshot from the player. The host uses the [Compose renderer](android-compose.md)
 and public Kotlin SDK calls to load streams, attach the video surface, and handle fullscreen. The Android tooling tests

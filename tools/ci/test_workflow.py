@@ -1404,7 +1404,7 @@ class AndroidWorkflowTest(unittest.TestCase):
                      "antumbra/generated/**", "tools/android/**", "tools/layering/**",
                      "test/android/**", "test/umbra/base/**", "test/umbra/settings/**",
                      "test/umbra_base_smoke_test.cc",
-                     "penumbra/android/**", "test/penumbra_android/**",
+                     "penumbra/android/**", "penumbra/file_stream/**", "test/penumbra_android/**",
                      "test/penumbra_conformance/**", "test/penumbra_interface/**",
                      "test/penumbra_desktop/http_test_server.*",
                      "docs/architecture/android-packaging.md",

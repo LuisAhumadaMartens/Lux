@@ -17,6 +17,7 @@ on:
       - docs/architecture/android-packaging.md
       - perf/budgets.yaml
       - penumbra/android/**
+      - penumbra/file_stream/**
       - penumbra/http_stream/**
       - penumbra/interface/**
       - penumbra/protocol/**

@@ -212,7 +212,7 @@ endif()
 lux_target_options(penumbra_desktop_golden_test)
 add_executable(penumbra_desktop_file_test file_byte_stream_provider_test.cc)
 target_link_libraries(penumbra_desktop_file_test PRIVATE
-  penumbra::desktop_file umbra::source GTest::gtest_main)
+  penumbra::file_stream umbra::source GTest::gtest_main)
 target_compile_definitions(penumbra_desktop_file_test PRIVATE
   LUX_FILE_TEST_DIRECTORY="${CMAKE_CURRENT_BINARY_DIR}/file_provider")
 lux_target_options(penumbra_desktop_file_test)

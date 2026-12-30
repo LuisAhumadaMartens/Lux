@@ -1,4 +1,4 @@
-#include "penumbra/desktop/file_byte_stream_provider.h"
+#include "penumbra/file_stream/file_byte_stream_provider.h"
 
 #include <algorithm>
 #include <cctype>
@@ -29,7 +29,7 @@
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_provider.h"
 
-namespace penumbra::desktop {
+namespace penumbra {
 namespace {
 
 constexpr size_t kChunkBytes = 65536;

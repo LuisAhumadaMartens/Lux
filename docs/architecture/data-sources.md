@@ -177,9 +177,11 @@ error, once.
 
 ## File sources
 
-`file` URLs follow RFC 8089. The desktop port serves them with `FileByteStreamProvider`, the port's `file`
-`ByteStreamProvider`, in `penumbra/desktop` (target `penumbra::desktop_file`), so Umbra includes no platform
-header and other ports can serve content URIs or sandboxed URLs behind the same interface. Registration is
+`file` URLs follow RFC 8089. The desktop and Android ports serve them with `FileByteStreamProvider`, the port's
+`file` `ByteStreamProvider`, in `penumbra/file_stream` (target `penumbra::file_stream`), so Umbra includes no
+platform header and other ports can serve content URIs or sandboxed URLs behind the same interface. Android has no
+`content` URI provider, so an application copies a document from the system picker into its own storage and passes the
+`file` URL of the copy. Registration is
 `SchemeRegistry::RegisterByteStream`, like any other provider.
 
 - The provider accepts `file:///path`, `file://localhost/path` and `file:/path`. It fails any other host, a malformed

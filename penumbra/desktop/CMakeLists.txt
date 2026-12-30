@@ -176,23 +176,6 @@ lux_target_options(penumbra_desktop_srt)
 install(TARGETS penumbra_desktop_srt EXPORT LuxTargets
   ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 
-add_library(penumbra_desktop_file STATIC file_byte_stream_provider.cc)
-add_library(penumbra::desktop_file ALIAS penumbra_desktop_file)
-target_include_directories(penumbra_desktop_file PUBLIC
-  "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/internal_include>")
-target_link_libraries(penumbra_desktop_file
-  PUBLIC
-    penumbra::interface
-    absl::status
-    absl::statusor
-  PRIVATE
-    absl::strings
-    absl::time
-    Threads::Threads)
-lux_target_options(penumbra_desktop_file)
-install(TARGETS penumbra_desktop_file EXPORT LuxTargets
-  ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
-
 add_library(penumbra_desktop_http_range STATIC http_content_range.cc)
 add_library(penumbra::desktop_http_range ALIAS penumbra_desktop_http_range)
 target_include_directories(penumbra_desktop_http_range PUBLIC
@@ -334,7 +317,7 @@ target_link_libraries(penumbra_desktop_port
     penumbra::desktop_crypto
     penumbra::desktop_decode
     penumbra::desktop_fallback
-    penumbra::desktop_file
+    penumbra::file_stream
     penumbra::desktop_fonts
     penumbra::desktop_http
     penumbra::desktop_http_range

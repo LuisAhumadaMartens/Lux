@@ -18,9 +18,9 @@
 
 #include "lux/cli/args.h"
 #include "penumbra/desktop/desktop_port.h"
-#include "penumbra/desktop/file_byte_stream_provider.h"
 #include "penumbra/desktop/openssl_crypto_provider.h"
 #include "penumbra/desktop/video/plane_layout.h"
+#include "penumbra/file_stream/file_byte_stream_provider.h"
 #include "penumbra/interface/crypto_provider.h"
 #include "penumbra/interface/decoded_frame.h"
 #include "tools/path_validation.h"
@@ -49,7 +49,7 @@ class VideoDigestCapture {
                "different files";
       }
     }
-    const auto source = penumbra::desktop::PathFromFileUrl(source_url);
+    const auto source = penumbra::PathFromFileUrl(source_url);
     if ((source.ok() && SameFile(capture, *source)) ||
         (options.scenario_path && SameFile(capture, *options.scenario_path)) ||
         (options.ca_bundle_path &&

@@ -30,6 +30,6 @@ if(LUX_BUILD_TESTS AND CMAKE_SYSTEM_NAME MATCHES "^(Linux|Darwin)$")
   lux_cli_executable(lux-cli-capture capture_player.cc)
   target_include_directories(lux-cli-capture PRIVATE "${PROJECT_SOURCE_DIR}")
   target_link_libraries(lux-cli-capture PRIVATE
-    penumbra::desktop penumbra::desktop_port umbra::observability umbra::pipeline
-    absl::time)
+    penumbra::desktop penumbra::desktop_port penumbra::file_stream
+    umbra::observability umbra::pipeline absl::time)
 endif()

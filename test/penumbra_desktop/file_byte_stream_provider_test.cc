@@ -1,4 +1,4 @@
-#include "penumbra/desktop/file_byte_stream_provider.h"
+#include "penumbra/file_stream/file_byte_stream_provider.h"
 
 #include <chrono>
 #include <condition_variable>

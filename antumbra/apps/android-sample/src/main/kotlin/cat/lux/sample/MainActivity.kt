@@ -2,6 +2,7 @@ package cat.lux.sample
 
 import android.app.AlertDialog
 import android.app.UiModeManager
+import android.content.ActivityNotFoundException
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
@@ -15,10 +16,14 @@ import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import cat.lux.LuxTextTrackKind
+import cat.lux.LuxTextTrackMode
 import cat.lux.LuxUiEffect
 import cat.lux.LuxUiLayout
 import cat.lux.LuxUiPresentation
@@ -29,6 +34,8 @@ import cat.lux.core.LuxPlayer
 import cat.lux.core.LuxUi
 import cat.lux.core.LuxUiEffectListener
 import cat.lux.settings.LuxSettings
+import java.io.File
+import kotlin.concurrent.thread
 
 class MainActivity : ComponentActivity() {
     private lateinit var player: LuxPlayer
@@ -39,7 +46,18 @@ class MainActivity : ComponentActivity() {
     private lateinit var toolbar: LinearLayout
     private lateinit var presetsButton: Button
     private lateinit var presets: List<Preset>
+    private lateinit var documents: DocumentStore
     private var television = false
+    private var mediaCopy: File? = null
+    private var resumeAfterPicker = false
+
+    private val mediaPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { document ->
+        importDocument(document, ::playFile)
+    }
+
+    private val subtitlePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { document ->
+        importDocument(document, ::showSubtitles)
+    }
 
     private val fullscreenBack = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
@@ -54,6 +72,7 @@ class MainActivity : ComponentActivity() {
         player = LuxPlayer()
         ui = LuxUi(player, if (television) LuxUiLayout.Tv else LuxUiLayout.Mobile)
         presets = readPresets(assets)
+        documents = DocumentStore(this).apply { clear() }
         source = EditText(this).apply {
             setSingleLine()
             setHint(R.string.stream_url)
@@ -68,6 +87,8 @@ class MainActivity : ComponentActivity() {
                 id = R.id.play_stream_button
             })
             addView(presetsButton)
+            addView(button(R.string.open_file) { pickDocument(mediaPicker, arrayOf("video/*", "audio/*", "application/ogg")) })
+            addView(button(R.string.add_subtitles, ::pickSubtitles))
             addView(button(R.string.settings, ::chooseSetting))
             addView(button(R.string.statistics, ::showStatistics))
         }
@@ -160,12 +181,81 @@ class MainActivity : ComponentActivity() {
     private fun play(address: String) {
         val url = Uri.parse(address.trim())
         if (url.scheme?.lowercase() !in setOf("http", "https") || url.host.isNullOrEmpty()) {
-            Toast.makeText(this, R.string.invalid_stream_url, Toast.LENGTH_LONG).show()
+            showMessage(R.string.invalid_stream_url)
             return
         }
+        load(url)
+    }
+
+    private fun load(address: Uri) {
         if (television) setFullscreen(true)
-        player.source = url.toString()
+        player.source = address.toString()
         player.play()
+    }
+
+    private fun pickSubtitles() {
+        if (player.source.isEmpty()) {
+            showMessage(R.string.subtitles_need_media)
+            return
+        }
+        pickDocument(subtitlePicker, arrayOf("*/*"))
+    }
+
+    private fun pickDocument(picker: ActivityResultLauncher<Array<String>>, types: Array<String>) {
+        resumeAfterPicker = !player.paused
+        try {
+            picker.launch(types)
+        } catch (_: ActivityNotFoundException) {
+            showMessage(R.string.no_file_picker)
+        }
+    }
+
+    private fun importDocument(document: Uri?, open: (File) -> Unit) {
+        val resume = resumeAfterPicker
+        if (document == null) {
+            if (resume) player.play()
+            return
+        }
+        thread {
+            val copy = documents.copy(document)
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                copy.onSuccess(open).onFailure { error ->
+                    Log.w("LuxSample", "Could not copy the document", error)
+                    showMessage(R.string.document_failed)
+                    if (resume) player.play()
+                }
+            }
+        }
+    }
+
+    private fun playFile(file: File) {
+        val previous = mediaCopy
+        mediaCopy = file
+        load(Uri.fromFile(file))
+        previous?.let(documents::discard)
+    }
+
+    private fun showSubtitles(file: File) {
+        try {
+            val added = player.addTextTrackFromUrl(
+                LuxTextTrackKind.Subtitles,
+                Uri.fromFile(file).toString(),
+                file.name,
+            )
+            player.textTracks
+                .filter { it.index != added && it.mode == LuxTextTrackMode.Showing }
+                .forEach { player.setTextTrackMode(it.index, LuxTextTrackMode.Disabled) }
+            player.setTextTrackMode(added, LuxTextTrackMode.Showing)
+        } catch (error: LuxException) {
+            Log.w("LuxSample", "Could not add the subtitles", error)
+            showMessage(R.string.document_failed)
+        }
+        if (resumeAfterPicker) player.play()
+    }
+
+    private fun showMessage(message: Int) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
 
     private fun chooseSetting() {
