@@ -48,6 +48,17 @@ android {
         versionName = providers.gradleProperty("lux.version").get()
     }
 
+    flavorDimensions += "device"
+    productFlavors {
+        create("mobile") {
+            dimension = "device"
+        }
+        create("tv") {
+            dimension = "device"
+            applicationIdSuffix = ".tv"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -64,6 +75,8 @@ android {
 
     sourceSets.named("main") {
         assets.srcDir(generatedPresets.get().asFile)
+    }
+    sourceSets.named("tv") {
         res.srcDir(generatedBanner.get().asFile)
     }
 
