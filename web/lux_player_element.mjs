@@ -3688,7 +3688,7 @@ export class LuxPlayerElement extends HTMLElement {
     });
     const adBand = element("div", { part: "ad-band", class: "ad-band", hidden: "" });
     const adContainer = element("div", { part: "ad-container", class: "ad-container" });
-    const statsRows = element("dl");
+    const statsRows = element("div", { class: "stats-list" });
     const statsClose = element("button", { part: "button stats-close-button", type: "button", class: "stats-action close" });
     const statsCopy = element("button", { part: "button stats-copy-button", type: "button", class: "stats-action copy" });
     statsClose.append(iconNode());

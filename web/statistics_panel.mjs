@@ -106,13 +106,14 @@ export const STATISTICS_PANEL_STYLE = `
 .stats[hidden] {
   display: none;
 }
-.stats dl {
+.stats .stats-list {
   margin: 0;
   display: grid;
   gap: var(--statistics-group-gap);
   min-width: 0;
 }
 .stats-group {
+  margin: 0;
   display: grid;
   gap: var(--statistics-row-gap);
 }
@@ -287,7 +288,7 @@ export const STATISTICS_PANEL_STYLE = `
   font-size: var(--statistics-panel-font-compact);
   line-height: 1.24;
 }
-.root[data-width-compact]:not([data-width-small]) .stats:not([data-portrait]) dl {
+.root[data-width-compact]:not([data-width-small]) .stats:not([data-portrait]) .stats-list {
   gap: var(--statistics-group-gap-compact);
 }
 .root[data-width-compact]:not([data-width-small]) .stats:not([data-portrait]) .stats-group {
@@ -314,7 +315,7 @@ export const STATISTICS_PANEL_STYLE = `
 .root[data-width-compact]:not([data-width-small])[data-touch-input] .stats:not([data-portrait]) {
   line-height: 1.16;
 }
-.root[data-width-compact]:not([data-width-small])[data-touch-input] .stats:not([data-portrait]) dl {
+.root[data-width-compact]:not([data-width-small])[data-touch-input] .stats:not([data-portrait]) .stats-list {
   gap: var(--statistics-group-gap-touch);
 }
 .stats[data-portrait] {
@@ -328,7 +329,7 @@ export const STATISTICS_PANEL_STYLE = `
   font-size: var(--statistics-panel-font-portrait);
   line-height: 1.3;
 }
-.stats[data-portrait] dl {
+.stats[data-portrait] .stats-list {
   gap: var(--statistics-group-gap-portrait);
 }
 .stats[data-portrait] .stats-row {
@@ -357,7 +358,7 @@ export const STATISTICS_PANEL_STYLE = `
 .root[data-width-small] .stats[data-more] {
   mask-image: linear-gradient(var(--statistics-panel-ink) calc(100% - var(--statistics-fade-height)), transparent);
 }
-.root[data-width-small] .stats dl {
+.root[data-width-small] .stats .stats-list {
   padding-right: var(--statistics-action-space);
 }
 .root[data-width-small] .stats .stats-row {
@@ -774,7 +775,7 @@ export class StatisticsPanel {
       this.#shape = shape;
       this.#rows.clear();
       this.#list.replaceChildren(...filled.map((group) => {
-        const section = this.#document.createElement("div");
+        const section = this.#document.createElement("dl");
         section.className = "stats-group";
         section.append(...group.map((row) => {
           const line = this.#document.createElement("div");
