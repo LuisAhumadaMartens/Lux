@@ -253,8 +253,9 @@ class ThemeMatrixTest : public UiGpuTest {
     for (const OfficialTheme& theme : OfficialThemes()) {
       for (const std::string& scheme : state.schemes) {
         SCOPED_TRACE(GoldenName(theme, frame, scheme));
-        const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(
-            ThemeRequest{.id = theme.id, .options = {}, .layout = {}});
+        const absl::StatusOr<DesktopTheme> opened =
+            OpenDesktopTheme(ThemeRequest{
+                .id = theme.id, .options = {}, .layout = {}, .publishers = {}});
         ASSERT_TRUE(opened.ok()) << opened.status();
         ASSERT_EQ(opened->id, theme.id);
         ASSERT_FALSE(opened->fell_back);

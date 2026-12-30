@@ -14,6 +14,22 @@ if(RUNTIME_LOADER AND THEME_FONTS)
 elseif(_symbols MATCHES "CreateOpenTypeSanitiser")
   message(FATAL_ERROR "A player without runtime fonts linked the sanitiser.")
 endif()
+if(RUNTIME_LOADER AND THEME_SIGNATURES)
+  if(NOT _symbols MATCHES "VerifyThemeSignature")
+    message(FATAL_ERROR
+      "A player that verifies theme signatures must link the verifier.")
+  endif()
+else()
+  foreach(_name
+      VerifyThemeSignature ReadSigstoreBundle ReadTrustSnapshot
+      EmbeddedTrustSnapshotJson)
+    if(_symbols MATCHES "${_name}")
+      message(FATAL_ERROR
+        "A player without theme signatures links ${_name}, which belongs to "
+        "the signature verifier.")
+    endif()
+  endforeach()
+endif()
 if(RUNTIME_LOADER)
   if(NOT _symbols MATCHES "ThemeResolver")
     message(FATAL_ERROR "A player with the runtime loader must link the parser.")

@@ -487,10 +487,12 @@ class DesktopWindow::Impl final
     const bool accepted = themes_->Register(
         umbra::theme::RegistrationRequest{
             .bundle = bundle,
+            .signature = {},
             .expected_digest = registration.expected_digest,
             .require_signature = theme_request_.require_signature,
             .allow_downgrade = registration.allow_downgrade,
-            .allow_publisher_change = registration.allow_publisher_change},
+            .allow_publisher_change = registration.allow_publisher_change,
+            .trust = DesktopSelection(theme_request_).trust},
         registered, diagnostics);
     bool applied = false;
     if (accepted && !lifetime_.Expired() &&
@@ -717,7 +719,10 @@ class DesktopWindow::Impl final
         .options = snapshot.Get(umbra::settings::kUiThemeOptions),
         .layout = snapshot.Get(umbra::settings::kUiLayoutDesktop),
         .require_signature = snapshot.Get(umbra::settings::kUiThemeSignature) ==
-                             umbra::settings::UiThemeSignature::kRequired};
+                             umbra::settings::UiThemeSignature::kRequired,
+        .publishers = snapshot.Get(umbra::settings::kUiThemePublishers),
+        .trust_max_age_days =
+            snapshot.Get(umbra::settings::kUiThemeTrustMaxAgeDays)};
   }
 
   void OpenTheme() {

@@ -36,8 +36,14 @@ class EmbeddedThemeStore final : public ThemeStore {
   }
 
   [[nodiscard]] bool NeedsSignature(
+      [[maybe_unused]] const TrustPolicy& trust,
       [[maybe_unused]] std::string_view id) const override {
     return false;
+  }
+
+  [[nodiscard]] std::vector<ThemeInfo> Themes(
+      [[maybe_unused]] const TrustPolicy& trust) const override {
+    return library_.Themes();
   }
 
   [[nodiscard]] std::unique_ptr<ThemeFeed> Open(

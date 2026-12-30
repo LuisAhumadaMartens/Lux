@@ -1532,8 +1532,11 @@ TEST_F(DesktopWindowSeekTest, TheLetterboxTakesTheColourOfAThemeToken) {
   Dispatch();
   Frame();
 
-  const absl::StatusOr<DesktopTheme> edge = OpenDesktopTheme(ThemeRequest{
-      .id = "cat.lux.theme.edge", .options = {"accent=amber"}, .layout = {}});
+  const absl::StatusOr<DesktopTheme> edge =
+      OpenDesktopTheme(ThemeRequest{.id = "cat.lux.theme.edge",
+                                    .options = {"accent=amber"},
+                                    .layout = {},
+                                    .publishers = {}});
   ASSERT_TRUE(edge.ok()) << edge.status();
   const penumbra::VideoColour amber =
       TokenColour(*edge->feed, "color.accent.played");
@@ -1561,8 +1564,11 @@ TEST_F(DesktopWindowSeekTest, ANewThemeSharesItsFilterStacks) {
   Dispatch();
   Frame();
 
-  const absl::StatusOr<DesktopTheme> edge = OpenDesktopTheme(
-      ThemeRequest{.id = "cat.lux.theme.edge", .options = {}, .layout = {}});
+  const absl::StatusOr<DesktopTheme> edge =
+      OpenDesktopTheme(ThemeRequest{.id = "cat.lux.theme.edge",
+                                    .options = {},
+                                    .layout = {},
+                                    .publishers = {}});
   ASSERT_TRUE(edge.ok()) << edge.status();
   const auto stack = edge->feed->AmbientFilters().find("ambient");
   ASSERT_NE(stack, edge->feed->AmbientFilters().end());

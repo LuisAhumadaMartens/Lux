@@ -120,6 +120,7 @@ what people are shown.
 | The bundle was changed after signing | The player refuses it and says why | Publish the two files exactly as the workflow made them |
 | You released a version you regret | It keeps loading where it is installed | Release a higher version. To stop the old one from loading, open an issue in the Lux repository and ask for it to be added to the revocation list. Players refuse it, signed or not, once they have the list that names it |
 | A signed theme shows `issuer_unknown` | The player does not recognise the issuer or log | The app can supply updated trust data |
+| A signed theme shows `unsupported` | The signature is in a form this player does not read, or the build does not verify signatures | Sign with a current `cosign`, which writes the form the player reads |
 | A signed theme shows `trust_stale` | The trust data is older than the app allows | The app can supply a signed snapshot chain even while the current snapshot is stale |
 | The device is offline | Nothing changes | Verification needs no network |
 

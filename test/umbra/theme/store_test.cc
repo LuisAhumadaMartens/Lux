@@ -46,7 +46,8 @@ class ThemeStoreTest : public testing::Test {
     return ThemeSelection{.id = id,
                           .options = {},
                           .palette = Palette::kSrgb,
-                          .require_signature = required};
+                          .require_signature = required,
+                          .trust = {}};
   }
 
   std::vector<std::uint8_t> classic_;
@@ -64,7 +65,7 @@ TEST_F(ThemeStoreTest, AnEmbeddedStoreOpensTheThemesOfTheBuild) {
       << Describe(diagnostics_);
   EXPECT_NE(store->Open(Selection(kEdge, true), diagnostics_), nullptr)
       << Describe(diagnostics_);
-  EXPECT_FALSE(store->NeedsSignature(kEdge));
+  EXPECT_FALSE(store->NeedsSignature({}, kEdge));
   EXPECT_EQ(store->Open(Selection("cat.example.theme.nowhere"), diagnostics_),
             nullptr);
   EXPECT_TRUE(HasRule(diagnostics_, "theme.library.unknown"))
@@ -79,10 +80,12 @@ TEST_F(ThemeStoreTest, AnEmbeddedStoreRegistersNothingAndSaysSo) {
   EXPECT_FALSE(store->Registers());
   EXPECT_FALSE(
       store->Register(RegistrationRequest{.bundle = bundle,
+                                          .signature = {},
                                           .expected_digest = {},
                                           .require_signature = false,
                                           .allow_downgrade = false,
-                                          .allow_publisher_change = true},
+                                          .allow_publisher_change = true,
+                                          .trust = {}},
                       registered, diagnostics_));
   EXPECT_TRUE(registered.id.empty());
   EXPECT_TRUE(HasRule(diagnostics_, "theme.registry.unavailable"))
@@ -114,16 +117,18 @@ TEST_F(ThemeStoreTest, ARuntimeStoreReportsTheIdentityItRegistered) {
   EXPECT_TRUE(store->Registers());
   ASSERT_TRUE(
       store->Register(RegistrationRequest{.bundle = bundle,
+                                          .signature = {},
                                           .expected_digest = {},
                                           .require_signature = false,
                                           .allow_downgrade = false,
-                                          .allow_publisher_change = false},
+                                          .allow_publisher_change = false,
+                                          .trust = {}},
                       registered, diagnostics_))
       << Describe(diagnostics_);
   EXPECT_EQ(registered.id, "cat.lux.theme.inline");
   EXPECT_EQ(registered.version, "1.0.0");
-  EXPECT_TRUE(store->NeedsSignature(registered.id));
-  EXPECT_FALSE(store->NeedsSignature(kClassic));
+  EXPECT_TRUE(store->NeedsSignature({}, registered.id));
+  EXPECT_FALSE(store->NeedsSignature({}, kClassic));
   EXPECT_NE(store->Open(Selection(registered.id), diagnostics_), nullptr)
       << Describe(diagnostics_);
 }
@@ -135,10 +140,12 @@ TEST_F(ThemeStoreTest, ARequiredSignatureSeesOnlyTheThemesOfTheBuild) {
   RegisteredTheme registered;
   ASSERT_TRUE(
       store->Register(RegistrationRequest{.bundle = bundle,
+                                          .signature = {},
                                           .expected_digest = {},
                                           .require_signature = false,
                                           .allow_downgrade = false,
-                                          .allow_publisher_change = false},
+                                          .allow_publisher_change = false,
+                                          .trust = {}},
                       registered, diagnostics_))
       << Describe(diagnostics_);
 

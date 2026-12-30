@@ -73,7 +73,8 @@ if(TARGET umbra::player_ui AND LUX_PORT STREQUAL "desktop" AND CMAKE_NM
   add_test(NAME ${_symbols_test}
     COMMAND "${CMAKE_COMMAND}" "-DNM=${CMAKE_NM}"
       "-DBINARY=$<TARGET_FILE:lux_theme_player_symbols>"
-      "-DRUNTIME_LOADER=${LUX_THEME_RUNTIME_LOADER}" "-DTHEME_FONTS=${LUX_THEME_FONTS}" -P
+      "-DRUNTIME_LOADER=${LUX_THEME_RUNTIME_LOADER}" "-DTHEME_FONTS=${LUX_THEME_FONTS}"
+      "-DTHEME_SIGNATURES=${LUX_THEME_SIGNATURES}" -P
       "${PROJECT_SOURCE_DIR}/test/build/themes/check_player_symbols.cmake")
   set_tests_properties(${_symbols_test} PROPERTIES LABELS unit)
 endif()

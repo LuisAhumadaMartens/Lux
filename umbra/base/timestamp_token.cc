@@ -270,17 +270,11 @@ bool ListsDigest(Bytes input, const AlgorithmIdentifier& digest) {
 
 bool HasSignedX509Objects(Bytes input) {
   DerReader objects(input);
-  Bytes previous;
-  if (objects.empty()) {
-    return false;
-  }
   while (!objects.empty()) {
     const auto object = objects.Read(0x30);
-    if (!object ||
-        std::ranges::lexicographical_compare(object->encoded, previous)) {
+    if (!object) {
       return false;
     }
-    previous = object->encoded;
     DerReader fields(object->value);
     if (!fields.Read(0x30) || !ReadAlgorithm(fields) || !fields.Read(0x03) ||
         !fields.empty()) {

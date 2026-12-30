@@ -113,6 +113,8 @@ struct ThemeRequest {
   std::string id;
   std::vector<std::string> options;
   bool require_signature = false;
+  std::vector<std::string> publishers;
+  int64_t trust_max_age_days = 0;
 
   bool operator==(const ThemeRequest&) const = default;
 };
@@ -563,7 +565,18 @@ ThemeRequest RequestOf(const umbra::player::Player& player) {
       .id = snapshot.Get(umbra::settings::kUiThemeId),
       .options = snapshot.Get(umbra::settings::kUiThemeOptions),
       .require_signature = snapshot.Get(umbra::settings::kUiThemeSignature) ==
-                           umbra::settings::UiThemeSignature::kRequired};
+                           umbra::settings::UiThemeSignature::kRequired,
+      .publishers = snapshot.Get(umbra::settings::kUiThemePublishers),
+      .trust_max_age_days =
+          snapshot.Get(umbra::settings::kUiThemeTrustMaxAgeDays)};
+}
+
+umbra::theme::TrustPolicy TrustOf(const ThemeRequest& request) {
+  return umbra::theme::TrustPolicy{
+      .publishers = request.publishers,
+      .max_age_days = request.trust_max_age_days,
+      .now = std::chrono::floor<std::chrono::seconds>(
+          std::chrono::system_clock::now())};
 }
 
 umbra::theme::ThemeSelection SelectionOf(const ThemeRequest& request,
@@ -572,7 +585,8 @@ umbra::theme::ThemeSelection SelectionOf(const ThemeRequest& request,
       .id = request.id,
       .options = request.options,
       .palette = palette,
-      .require_signature = request.require_signature};
+      .require_signature = request.require_signature,
+      .trust = TrustOf(request)};
 }
 
 std::shared_ptr<PlayerThemes> ThemesOf(lux_handle handle,
@@ -1030,7 +1044,7 @@ lux_status lux_ui_create(lux_handle player, const lux_ui_config* config,
   const umbra::theme::ThemeSelection selection =
       SelectionOf(request, umbra::theme::Palette::kSrgb);
   const umbra::theme::RegisteredTheme selected{
-      .id = themes->store->Resolve(selection), .version = {}};
+      .id = themes->store->Resolve(selection), .version = {}, .publisher = {}};
   std::vector<umbra::theme::Diagnostic> problems;
   std::unique_ptr<umbra::theme::ThemeFeed> feed =
       themes->store->Open(selection, problems);
@@ -1084,7 +1098,8 @@ lux_status lux_ui_create(lux_handle player, const lux_ui_config* config,
         driver->Dispatch(std::move(event));
       });
   context->theme_needs_signature =
-      !request.require_signature && themes->store->NeedsSignature(selected.id);
+      !request.require_signature &&
+      themes->store->NeedsSignature(selection.trust, selected.id);
   context->theme_request = std::move(request);
   problems.insert(problems.end(), diagnostics.begin(), diagnostics.end());
   themes->report =
@@ -1515,6 +1530,7 @@ lux_status lux_theme_register(lux_handle player,
   const bool accepted = themes->store->Register(
       umbra::theme::RegistrationRequest{
           .bundle = bundle,
+          .signature = {},
           .expected_digest =
               registration->expected_digest == nullptr
                   ? std::string_view()
@@ -1525,7 +1541,8 @@ lux_status lux_theme_register(lux_handle player,
                               LUX_THEME_REGISTRATION_ALLOW_DOWNGRADE) != 0,
           .allow_publisher_change =
               (registration->flags &
-               LUX_THEME_REGISTRATION_ALLOW_PUBLISHER_CHANGE) != 0},
+               LUX_THEME_REGISTRATION_ALLOW_PUBLISHER_CHANGE) != 0,
+          .trust = TrustOf(request)},
       theme, diagnostics);
   bool applied = false;
   if (const std::shared_ptr<UiContext> ui = UiOf(player);

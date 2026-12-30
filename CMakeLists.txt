@@ -12,6 +12,16 @@ set(LUX_PORT desktop CACHE STRING
 set_property(CACHE LUX_PORT PROPERTY STRINGS desktop apple android none)
 option(LUX_THEME_RUNTIME_LOADER
   "Link the theme parser and validator so a UI can load themes at run time" OFF)
+option(LUX_THEME_SIGNATURES
+  "Verify the Sigstore signature of a theme registered at run time" OFF)
+set(LUX_THEME_TRUST_SNAPSHOT
+  "${CMAKE_CURRENT_SOURCE_DIR}/umbra/theme/trust/test-snapshot.json"
+  CACHE FILEPATH "Trust snapshot that the build embeds for theme signatures")
+if(LUX_THEME_SIGNATURES AND NOT LUX_THEME_RUNTIME_LOADER)
+  message(FATAL_ERROR
+    "LUX_THEME_SIGNATURES needs LUX_THEME_RUNTIME_LOADER: only a theme "
+    "registered at run time carries a signature.")
+endif()
 get_filename_component(_lux_toolchain "${CMAKE_TOOLCHAIN_FILE}" NAME)
 get_filename_component(_lux_chainload_toolchain
   "${VCPKG_CHAINLOAD_TOOLCHAIN_FILE}" NAME)

@@ -10,6 +10,7 @@ lux-theme check [--strict] [--json] <folder|bundle>
 lux-theme pack [--strict] [--json] [-o <file>] <folder>
 lux-theme compile [--strict] [--json] [-o <file>] <folder|bundle>
 lux-theme import-lottie [--json] --slot <slot> [--colour <#rrggbb>=<token>]... -o <folder> <file.json>
+lux-theme verify [--json] [--signature <file>] [--trust <file>] <bundle>
 ```
 
 ## check
@@ -38,7 +39,7 @@ For fonts, `pack` also does the following:
 - a font whose copyright or licence name record, or `licenceFile`, declares a reserved font name that the subset still carries gets the warning `theme.font.reserved_name`: the SIL Open Font License treats subsetting as modification, so rename the font first;
 - with `--strict`, the faces of the theme must total at most 128 KiB after subsetting, the budget for official themes (`theme.limit.fonts.official`).
 
-`check` applies the same rewrite to a folder, so it reports what `pack` would report. `verify` follows with theme signatures.
+`check` applies the same rewrite to a folder, so it reports what `pack` would report.
 
 ## compile
 
@@ -54,6 +55,19 @@ The [animation guide](../../../docs/guides/animating-a-theme.md#from-lottie) des
 
 The guides to [theme icons](../../../docs/guides/theme-icons.md) and
 [theme fonts](../../../docs/guides/theme-fonts.md) show what an author writes.
+
+## verify
+
+`verify` checks the signature of a packed bundle offline, with the verifier that the player uses, and says who published it ([theme signatures](../../../docs/architecture/theme-signatures.md)). It does not validate the theme; `check` does that.
+
+```sh
+lux-theme verify cat.example.theme.dusk-1.2.0.lux
+```
+
+- Without `--signature`, the signature is the file beside the bundle with `.sigstore.json` added to its name.
+- Without `--trust`, the trust snapshot is the one this build of the tool embeds. `--trust` names another snapshot file. Until the production snapshot exists (#1772), the embedded one is the test snapshot, which trusts Sigstore's staging instance and not the public one.
+
+A verified bundle prints one line: the state (`verified` or `lux_official`), the publisher as it is shown, its identity and the signing time. A bundle whose signature is broken prints the diagnostic `theme.signature.<reason>`. A signature that cannot be evaluated, because its authority is not in the snapshot or its form is not one the tool reads, reports `unverified` with the reason `issuer_unknown` or `unsupported`. The status is 0 only when the bundle is verified.
 
 ## Machine-readable output
 
@@ -79,15 +93,15 @@ With `--json`, the tool prints one JSON document on standard output and nothing 
 }
 ```
 
-`pack` adds `output` and `digest` when it succeeds, and `import-lottie` adds `output`. Without `--json`, diagnostics go to standard error, one per line, and the result goes to standard output.
+`pack` adds `output` and `digest` when it succeeds, and `import-lottie` adds `output`. `verify` adds `state`, `identity`, `publisher`, `reason` and `signedAt`, which are empty when they do not apply. Without `--json`, diagnostics go to standard error, one per line, and the result goes to standard output.
 
 ## Exit status
 
 | Status | Meaning |
 | --- | --- |
-| 0 | The theme is accepted. |
-| 1 | The theme is rejected. |
-| 2 | A usage or input error: unknown option, missing path, a missing `--slot` or `-o`, or a bundle given to `pack`. |
+| 0 | The theme is accepted, or `verify` found a verified signature. |
+| 1 | The theme is rejected, or `verify` found no verified signature. |
+| 2 | A usage or input error: unknown option, missing path, a missing `--slot` or `-o`, a bundle given to `pack`, or a file that `verify` cannot read. |
 
 ## Host binary
 

@@ -21,6 +21,16 @@ string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," LUX_THEME_ICONS_BYTES
 configure_file(default_icons_json.cc.in
   "${CMAKE_CURRENT_BINARY_DIR}/default_icons_json.cc" @ONLY)
 
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${LUX_THEME_TRUST_SNAPSHOT}")
+file(READ "${LUX_THEME_TRUST_SNAPSHOT}" LUX_THEME_TRUST_HEX HEX)
+string(LENGTH "${LUX_THEME_TRUST_HEX}" LUX_THEME_TRUST_HEX_LENGTH)
+math(EXPR LUX_THEME_TRUST_SIZE "${LUX_THEME_TRUST_HEX_LENGTH} / 2")
+string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," LUX_THEME_TRUST_BYTES
+  "${LUX_THEME_TRUST_HEX}")
+configure_file(trust_snapshot_json.cc.in
+  "${CMAKE_CURRENT_BINARY_DIR}/trust_snapshot_json.cc" @ONLY)
+
 add_library(umbra_theme_runtime STATIC
   animation_easing.cc
   colour.cc
@@ -84,8 +94,10 @@ install(TARGETS umbra_theme_icons EXPORT LuxTargets
 
 add_library(umbra_theme STATIC
   "${CMAKE_CURRENT_BINARY_DIR}/contract_json.cc"
+  "${CMAKE_CURRENT_BINARY_DIR}/trust_snapshot_json.cc"
   animation_resolve.cc
   bundle.cc
+  certificate_trust.cc
   check.cc
   compiler.cc
   contract.cc
@@ -107,10 +119,16 @@ add_library(umbra_theme STATIC
   runtime_loader.cc
   runtime_store.cc
   semantic_version.cc
+  signature_support.cc
+  signature_verifier.cc
+  sigstore_bundle.cc
   surface_resolve.cc
   svg_writer.cc
   theme_files.cc
-  theme_fonts.cc)
+  theme_fonts.cc
+  timestamp_authority.cc
+  transparency_log.cc
+  trust_snapshot.cc)
 add_library(umbra::theme ALIAS umbra_theme)
 set_target_properties(umbra_theme PROPERTIES EXPORT_NAME "umbra::theme")
 target_link_libraries(umbra_theme
@@ -139,6 +157,11 @@ if(TARGET ots::ots)
   lux_disable_exceptions(umbra_theme_font_sanitiser)
   set_source_files_properties(font_sanitiser.cc PROPERTIES
     COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:GNU>:-Wno-array-bounds>")
+endif()
+
+if(LUX_THEME_SIGNATURES)
+  set_property(SOURCE runtime_store.cc APPEND PROPERTY
+    COMPILE_DEFINITIONS LUX_THEME_SIGNATURES=1)
 endif()
 
 if(LUX_THEME_FONTS)

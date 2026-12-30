@@ -23,6 +23,7 @@ enum class SignatureAlgorithm {
   kEcdsaP256Sha256,
   kEcdsaP384Sha384,
   kEd25519,
+  kEcdsaP384Sha256,
 };
 
 enum class SignatureVerdict {

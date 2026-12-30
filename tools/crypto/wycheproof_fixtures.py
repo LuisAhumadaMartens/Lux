@@ -6,6 +6,7 @@ SOURCES = (
     ("ecdsa_p256_sha256", "ecdsa_secp256r1_sha256_test.json"),
     ("ecdsa_p384_sha384", "ecdsa_secp384r1_sha384_test.json"),
     ("ed25519", "ed25519_test.json"),
+    ("ecdsa_p384_sha256", "ecdsa_secp384r1_sha256_test.json"),
 )
 
 

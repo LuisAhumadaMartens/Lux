@@ -18,7 +18,7 @@ installed header. The layering allowlist now checks the installed and internal d
 internal directory permits only standard headers, Abseil and Penumbra interface headers. Abseil links and
 internal include paths are build-only, never exported to installed consumers.
 
-`penumbra::kApiVersion` is **50**. Version 1 was the player, component and platform-hook contract. Version 2
+`penumbra::kApiVersion` is **51**. Version 1 was the player, component and platform-hook contract. Version 2
 (#84, #73, ADR-0026 and ADR-0027) replaced `ComponentFactory::CreateVideoDecoder` and `CreateAudioDecoder` with
 `GetDecoderCandidates` and `CreateDecoder`, added `PlayerConfig.decoder`, and added the HTTP transport and
 stream-provider interfaces below, whose new pure virtual methods on `Port` are source-incompatible.
@@ -110,6 +110,10 @@ as a Media Source output does, may report it when a stream that is not the clock
 Version 50 (#186) adds `AudioSink::GetUnderrunCount` and `PlaybackSnapshot::audio_underruns`, the number of times the
 audio output ran out of samples. The call reports nothing by default, so a port whose output cannot count underruns
 needs no code, and the statistic is then absent instead of zero.
+
+Version 51 (#1771, ADR-0069) adds `SignatureAlgorithm::kEcdsaP384Sha256`, ECDSA on P-384 over a SHA-256 digest,
+which is how a Sigstore timestamp authority signs an RFC 3161 timestamp ([theme signatures](theme-signatures.md)).
+A `CryptoProvider` that verifies signatures verifies it too, and one that does not keeps answering `kUnsupported`.
 
 ## Common call contract
 

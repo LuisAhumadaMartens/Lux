@@ -157,8 +157,11 @@ class ThemeAuditTest : public ::testing::Test {
   }
 
   void Open(const Audited& audited) {
-    absl::StatusOr<DesktopTheme> theme = OpenDesktopTheme(ThemeRequest{
-        .id = audited.theme, .options = {}, .layout = audited.layout});
+    absl::StatusOr<DesktopTheme> theme =
+        OpenDesktopTheme(ThemeRequest{.id = audited.theme,
+                                      .options = {},
+                                      .layout = audited.layout,
+                                      .publishers = {}});
     ASSERT_TRUE(theme.ok()) << theme.status();
     ASSERT_EQ(theme->id, audited.theme);
     ASSERT_NE(theme->layout, nullptr);

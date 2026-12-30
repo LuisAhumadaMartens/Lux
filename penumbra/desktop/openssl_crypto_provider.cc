@@ -198,6 +198,7 @@ bool KeyMatchesAlgorithm(const EVP_PKEY* key, SignatureAlgorithm algorithm) {
     case SignatureAlgorithm::kEcdsaP256Sha256:
       return HasNamedCurve(key, "prime256v1", "P-256");
     case SignatureAlgorithm::kEcdsaP384Sha384:
+    case SignatureAlgorithm::kEcdsaP384Sha256:
       return HasNamedCurve(key, "secp384r1", "P-384");
     case SignatureAlgorithm::kEd25519:
       return EVP_PKEY_is_a(key, "ED25519") == 1;
@@ -231,6 +232,7 @@ SignatureVerdict OpenSslCryptoProvider::VerifySignature(
   const EVP_MD* digest = nullptr;
   switch (algorithm) {
     case SignatureAlgorithm::kEcdsaP256Sha256:
+    case SignatureAlgorithm::kEcdsaP384Sha256:
       digest = EVP_sha256();
       break;
     case SignatureAlgorithm::kEcdsaP384Sha384:

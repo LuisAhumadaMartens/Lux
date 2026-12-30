@@ -9,10 +9,11 @@
 
 namespace {
 
-constexpr std::array<penumbra::SignatureAlgorithm, 3> kAlgorithms = {
+constexpr std::array<penumbra::SignatureAlgorithm, 4> kAlgorithms = {
     penumbra::SignatureAlgorithm::kEcdsaP256Sha256,
     penumbra::SignatureAlgorithm::kEcdsaP384Sha384,
-    penumbra::SignatureAlgorithm::kEd25519};
+    penumbra::SignatureAlgorithm::kEd25519,
+    penumbra::SignatureAlgorithm::kEcdsaP384Sha256};
 
 std::span<const std::uint8_t> Take(std::span<const std::uint8_t>& input,
                                    std::size_t count) {

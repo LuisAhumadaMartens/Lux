@@ -34,6 +34,9 @@ ECDSA over NIST P-384 with SHA-384. The key is a DER `SubjectPublicKeyInfo` and 
 \var penumbra::SignatureAlgorithm::kEd25519
 Ed25519 (RFC 8032, pure mode). The key is a DER `SubjectPublicKeyInfo` and the signature is the 64 octets of R followed by S.
 
+\var penumbra::SignatureAlgorithm::kEcdsaP384Sha256
+ECDSA over NIST P-384 with SHA-256, as a Sigstore timestamp authority signs. The key is a DER `SubjectPublicKeyInfo` and the signature a DER `Ecdsa-Sig-Value`.
+
 \enum penumbra::SignatureVerdict
 The outcome of one signature verification.
 
