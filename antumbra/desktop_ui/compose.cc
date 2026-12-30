@@ -2015,7 +2015,7 @@ class Painter {
   DrawList Run() {
     const ControlView* replay = umbra::ui::FindControl(
         view_model_->controls.controls, ControlId::kReplayCentre);
-    const bool ended = replay != nullptr && replay->visible;
+    const bool ended = replay != nullptr && view_model_->modes.chrome_visible;
     const bool captions =
         !ended && input_.caption_preferences.enabled.value_or(true) &&
         ((input_.captions != nullptr && !input_.captions->empty()) ||

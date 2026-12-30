@@ -2349,6 +2349,20 @@ TEST_F(ComposeTest, ShadesTheWholeVideoAtEndUntilAnAdTakesOver) {
                icon->rect == centre->icon && icon->color == white;
       }));
   EXPECT_EQ(Fills(Run(EndedVideoWithPostroll, 1), shade), 0U);
+
+  const DrawList short_ended = RunCaptions(
+      {}, 0, Size{480, 104}, {}, {}, 1, {}, nullptr,
+      [](umbra::ui::Harness& harness) {
+        EndedVideo(harness);
+        harness.Send(umbra::ui::ReplayCentrePlacementChanged{.placed = false});
+      });
+  EXPECT_EQ(layout_.Find(umbra::ui::ControlId::kReplayCentre), nullptr);
+  ASSERT_FALSE(short_ended.Commands().empty());
+  const auto* short_background =
+      std::get_if<RoundedRectCommand>(&short_ended.Commands().front());
+  ASSERT_NE(short_background, nullptr);
+  EXPECT_EQ(short_background->rect, (Rect{0, 0, 480, 104}));
+  EXPECT_EQ(short_background->fill, shade);
 }
 
 TEST_F(ComposeTest, PaintsTheReplayDiscUsingTheThemeSurfaceColour) {
