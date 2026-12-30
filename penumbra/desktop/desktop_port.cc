@@ -2,6 +2,7 @@
 
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_stdinc.h>
+#include <SDL3/SDL_thread.h>
 #include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_video.h>
 
@@ -315,6 +316,7 @@ class CapturingVideoSink final : public VideoSink {
   }
 
   void Run() {
+    static_cast<void>(SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_HIGH));
     constexpr auto kInterval = std::chrono::milliseconds(2);
     auto deadline = std::chrono::steady_clock::now();
     auto playback_anchor = deadline;
@@ -398,6 +400,8 @@ class CapturingAudioSink final : public AudioSink {
 
  private:
   void Run() {
+    static_cast<void>(
+        SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_TIME_CRITICAL));
     const auto channels = static_cast<size_t>(format_.channel_count);
     const size_t window_frames =
         std::max(static_cast<size_t>(format_.sample_rate / 100), size_t{1});

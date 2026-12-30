@@ -195,7 +195,10 @@ due. The presenter builds its SDR conversion pipeline during offscreen setup.
 Before playback starts, the capture sink draws and reads back a black frame so
 the driver finishes the first draw. Only frames from the player enter the
 capture. The audio and video capture threads use SDL's precise timer for their
-deadlines. `presenter_iterations` counts the polls that slept.
+deadlines. The audio thread requests SDL's playback priority, and the video
+thread requests high priority. If the platform declines the request, capture
+continues at the inherited priority. `presenter_iterations` counts the polls
+that slept.
 `presenter_oversleep_p95_ms` and `presenter_oversleep_max_ms` measure how late
 those polls woke. `presenter_frames` counts completed frame captures.
 `presenter_cost_p95_ms` and `presenter_cost_max_ms` measure the time to prepare,
