@@ -4,8 +4,10 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <set>
@@ -25,6 +27,7 @@
 #include "lux/desktop_ui/layout.h"
 #include "offscreen_presenter.h"
 #include "penumbra/desktop/video/presenter.h"
+#include "penumbra/desktop/video/video_geometry.h"
 #include "player_fixture.h"
 #include "ui_rig.h"
 #include "umbra/base/json.h"
@@ -39,7 +42,9 @@
 #include "umbra/theme/runtime_loader.h"
 #include "umbra/theme/theme_files.h"
 #include "umbra/ui/input.h"
+#include "umbra/ui/player_menu.h"
 #include "umbra/ui/types.h"
+#include "umbra/ui/ui_player.h"
 
 namespace lux::desktop_ui {
 namespace {
@@ -215,7 +220,8 @@ class ThemeMatrixTest : public UiGpuTest {
       const FrameClass& frame, const std::string& scheme,
       const SharedState& state,
       std::optional<penumbra::desktop::PixelSize> window = std::nullopt,
-      Rect* seek_track = nullptr) {
+      Rect* seek_track = nullptr,
+      const std::function<void(testing::DriverHarness&)>& prepare = nullptr) {
     const JsonValue& size = Member(state.frames, frame.name);
     const std::int64_t width =
         window.has_value() ? window->width : Integer(Member(size, "width"));
@@ -244,6 +250,9 @@ class ThemeMatrixTest : public UiGpuTest {
     }
     Present(rig->harness, state);
     rig->ui->SetCaptionCues({Caption(state)}, state.position_us);
+    if (prepare) {
+      prepare(rig->harness);
+    }
     RgbaImage image = rig->Render();
     EXPECT_NE(rig->ui->GetLayout().Find(umbra::ui::ControlId::kFullscreen),
               nullptr);
@@ -327,13 +336,63 @@ TEST_P(ThemeMatrixTest, FramesForMobile) { ExpectFrames(kMobile); }
 
 TEST_P(ThemeMatrixTest, FramesForTv) { ExpectFrames(kTv); }
 
+umbra::ui::TrackCatalogue PanelTracks() {
+  umbra::ui::TrackCatalogue tracks;
+  tracks.audio = {
+      {.id = "a-en", .label = "English", .language = "en", .selected = true},
+      {.id = "a-es", .label = "Español", .language = "es", .selected = false}};
+  tracks.quality = {
+      {.id = "v0", .label = "", .height = 360, .bitrate_bps = 800'000},
+      {.id = "v1", .label = "", .height = 720, .bitrate_bps = 2'500'000},
+      {.id = "v2", .label = "", .height = 1080, .bitrate_bps = 5'000'000}};
+  tracks.text = {
+      {.id = "t-en", .label = "English", .language = "en", .showing = true}};
+  return tracks;
+}
+
+TEST_P(ThemeMatrixTest, TheSettingsPanelShowsValuesAndPages) {
+  const SharedState state = ReadSharedState();
+  const std::string suffix =
+      GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
+          ? ""
+          : "_" + penumbra::desktop::testing::BackendName(GetParam());
+  const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(
+      ThemeRequest{.id = "cat.lux.theme.dawn", .options = {}, .layout = {}});
+  ASSERT_TRUE(opened.ok()) << opened.status();
+  const auto open = [](testing::DriverHarness& harness) {
+    harness.Send(umbra::ui::SetMenu{.root = umbra::ui::BuildPlayerMenu(
+                                        PanelTracks(), "v1", {}, false, true)});
+    harness.Send(umbra::ui::Activate{.id = umbra::ui::ControlId::kSettings});
+  };
+  const auto open_quality = [&open](testing::DriverHarness& harness) {
+    open(harness);
+    harness.Send(umbra::ui::MenuPick{.index = 0});
+  };
+  const auto expect =
+      [&](const std::string& name, const FrameClass& frame,
+          const std::function<void(testing::DriverHarness&)>& prepare) {
+        const std::optional<RgbaImage> image = RenderFrame(
+            opened->feed, frame, "dark", state, std::nullopt, nullptr, prepare);
+        if (image.has_value()) {
+          testing::ExpectGolden(name, *image, suffix, ToleranceFor(*image));
+        }
+      };
+  expect("menu_panel_root", kDesktop, open);
+  expect("menu_panel_page", kDesktop, open_quality);
+  expect("menu_panel_small", kMobile, open_quality);
+  expect("menu_panel_tv", kTv, open_quality);
+}
+
 TEST_P(ThemeMatrixTest, TheRestingProgressBarHasSharpEdges) {
   const SharedState state = ReadSharedState();
   const std::vector<std::pair<FrameClass, penumbra::desktop::PixelSize>>
-      windows = {{kDesktop, {960, 540}}, {kDesktop, {640, 360}},
-                 {kDesktop, {400, 225}}, {kDesktop, {360, 640}},
-                 {kMobile, {640, 360}},  {kMobile, {384, 216}},
-                 {kTv, {1920, 1080}}};
+      windows = {{kDesktop, {.width = 960, .height = 540}},
+                 {kDesktop, {.width = 640, .height = 360}},
+                 {kDesktop, {.width = 400, .height = 225}},
+                 {kDesktop, {.width = 360, .height = 640}},
+                 {kMobile, {.width = 640, .height = 360}},
+                 {kMobile, {.width = 384, .height = 216}},
+                 {kTv, {.width = 1920, .height = 1080}}};
   for (const OfficialTheme& theme : OfficialThemes()) {
     const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(
         ThemeRequest{.id = theme.id, .options = {}, .layout = {}});
@@ -532,6 +591,5 @@ TEST(ThemeMatrixCoverageTest, GoldensMatchTheOfficialThemesExactly) {
   }
   EXPECT_EQ(committed, expected);
 }
-
 }
 }

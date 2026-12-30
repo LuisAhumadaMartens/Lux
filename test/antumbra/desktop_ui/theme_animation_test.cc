@@ -281,6 +281,24 @@ TEST_P(DesktopUiAnimationTest, ReportsTheSlotsTheThemeAnimates) {
   EXPECT_EQ(rig->harness.Driver().Config().reduced_animation_slots, 0);
 }
 
+TEST_P(DesktopUiAnimationTest, AThemedMenuLeavesOutBarControlsWhenUpright) {
+  RigOptions options = Edge();
+  options.width = 360;
+  options.height = 640;
+  std::unique_ptr<Rig> rig = MakeRig(options);
+  if (rig == nullptr) {
+    return;
+  }
+  ASSERT_TRUE(rig->ui->SetTheme(Theme("dawn").feed, {}).ok());
+  static_cast<void>(rig->Render());
+  EXPECT_TRUE(rig->harness.Driver().Config().themed_menu);
+  EXPECT_FALSE(rig->harness.Driver().Config().menu_controls);
+  ASSERT_TRUE(rig->ui->SetTheme(Theme("classic").feed, {}).ok());
+  static_cast<void>(rig->Render());
+  EXPECT_FALSE(rig->harness.Driver().Config().themed_menu);
+  EXPECT_TRUE(rig->harness.Driver().Config().menu_controls);
+}
+
 TEST_P(DesktopUiAnimationTest, ControlsAppearingMatchTheTheme) {
   ExpectFrames(kShow);
 }

@@ -81,7 +81,7 @@ it once the format can carry it. The last column names the issue that adds the m
 | `shade.height` | 0.42 | Height of the bottom shade, as a part of the player's height | Drawn, except behind glass |
 | `shade.smallest_height` | 0.6 | The same in a player narrower than 240 pixels | Drawn, except behind glass |
 | `shade.rest_opacity` | 1 | Strength of the bottom shade until the pointer is near | Drawn, except behind glass |
-| `settings` | `panel` | Style of the settings menu | `panel` drawn on the web; the other styles and desktop use the built-in menu ([#2875](https://github.com/LuisAhumadaMartens/Lux/issues/2875)) |
+| `settings` | `panel` | Style of the settings menu | `panel` drawn; the other styles use the built-in menu ([#2875](https://github.com/LuisAhumadaMartens/Lux/issues/2875)) |
 | `skip` | `arrow` | Look of the skip feedback | Not drawn ([#2875](https://github.com/LuisAhumadaMartens/Lux/issues/2875)) |
 | `volume` | `sideways` | Direction in which the volume slider opens | Not drawn ([#2875](https://github.com/LuisAhumadaMartens/Lux/issues/2875)) |
 | `details` | `false` | Whether technical facts show in the controls | Not drawn ([#1686](https://github.com/LuisAhumadaMartens/Lux/issues/1686)) |
