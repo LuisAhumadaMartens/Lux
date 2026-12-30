@@ -224,7 +224,7 @@ export class PresentationController {
     return this.fullscreen ? "fullscreen" : "inline";
   }
 
-  async enterFullscreen(options) {
+  async enterFullscreen(options, transition = (change) => change()) {
     if (this.fullscreen || this.#scrollRestore !== null) {
       return;
     }
@@ -263,13 +263,15 @@ export class PresentationController {
       }
     }
     if (mode === FullscreenMode.PSEUDO) {
-      this.#enterPseudo();
-      this.#notifyHostFullscreenChange();
+      transition(() => {
+        this.#enterPseudo();
+        this.#notifyHostFullscreenChange();
+      });
     }
     this.#settle(token);
   }
 
-  async exitFullscreen() {
+  async exitFullscreen(transition = (change) => change()) {
     this.#cancelAdHandoff();
     if (!this.fullscreen) {
       return;
@@ -277,8 +279,10 @@ export class PresentationController {
     const token = this.#begin();
     const pseudo = this.#pseudo;
     if (pseudo) {
-      this.#leavePseudo();
-      this.#notifyHostFullscreenChange();
+      transition(() => {
+        this.#leavePseudo();
+        this.#notifyHostFullscreenChange();
+      });
     }
     if (this.#nativeVideo) {
       this.#video.webkitExitFullscreen?.();

@@ -27,19 +27,22 @@ The web demo is a static page that runs the Lux engine in the browser. It is pub
   defaults. A preset is stored as `?preset=<id>`, any other stream as `?src=<url>`, a subtitle file as
   `&sub=<url>`, and settings as `#set.<key>=<value>`, the format that the settings panel already reads. Opening a permalink selects the stream
   and applies the settings but does not start playback, because browsers refuse unattended playback.
-- **Theme switcher.** A list below the player offers every official theme in `themes/index.json`, by the name
-  in its `theme.json`; the demo build writes that list to `themes.json`. Choosing one sets `ui.theme.id`, and
-  the player's controls follow it live, without being rebuilt, while the stream keeps playing. The
-  settings panel and a permalink can set `ui.theme.id` and `ui.theme.options` too. The first theme in the index
-  is the default, so choosing it removes `ui.theme.id` from the permalink. The themes themselves are compiled
-  into the engine, so a demo built without the engine still records the choice but cannot draw it.
+- **Theme switcher.** Pick a theme below the player or use **Previous** and **Next** to cycle through them.
+  The demo reads the names, option choices and defaults from the official theme manifests. Option controls
+  appear when the selected theme declares them. The stream keeps playing as you make changes. Options from
+  other themes stay in the permalink and take effect again when applicable. If two themes declare the same
+  option and the new theme excludes the selected value, the new theme uses its own default.
+- **Preview settings.** Set the skip step in seconds, allow a swipe on the video to enter or leave fullscreen,
+  or choose the orientation for fullscreen on a phone. The permalink carries these settings along with the theme
+  selections. **Reset preview settings** restores the default theme and resets the options and preview settings.
+  A build without the engine can still record these choices.
 - **Statistics overlay.** The statistics button of the player shows the engine counters, the output path the engine
   chose for the loaded stream and its reason code, the engine build, and whether the page is cross-origin isolated.
 - **Settings.** Every key in the schema appears in the panel. Keys that apply on the next load or on restart are
   held until the engine is restarted.
 
-The page is responsive and every control is a native button or input, so it is usable on phones and operable
-with the arrow keys on television browsers. Arrow keys move between presets.
+The page is responsive and uses native form controls. On television browsers, use Up and Down to move between
+presets and Left and Right to move between the theme preview controls.
 
 ## The homepage player
 
@@ -139,10 +142,11 @@ hexadecimal sRGB colour. Preview links and exported tokens use the same values. 
 hue angles are rounded to six decimal places. A lightness of 0 or 1 is black or white, so the field drops the
 chroma and hue written beside it, as the token generator does.
 
-The contrast table estimates ratios for the current token context in the browser’s sRGB preview. It includes
-the contract’s text and focus pairs and the four enabled button states. Text pairs require 4.5:1 and focus indicators
-require 3:1. A large-text pair qualifies for 3:1 at 24 logical pixels, or at 18.66 logical pixels with weight 700 or higher. If an edited background becomes translucent and the pair has no opaque backdrop, the
-table marks the contrast as undetermined.
+The contrast table estimates ratios for the current token context in the browser’s sRGB preview. It includes the
+contract’s text and focus pairs and the four enabled button states. Text pairs require 4.5:1 and focus indicators
+require 3:1. A large-text pair qualifies for 3:1 at 24 logical pixels, or at 18.66 logical pixels with weight 700 or
+higher. Where the video shows through, the table takes the lower ratio of a black and a white frame. If an edited
+background becomes translucent and the pair names no backdrop, the table marks the contrast as undetermined.
 
 Copy the preview link to share the overrides or use **Reset overrides** to restore the shipped values.
 The URL fragment stores the preview's CSS values.
