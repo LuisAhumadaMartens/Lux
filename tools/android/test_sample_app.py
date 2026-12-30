@@ -1,3 +1,4 @@
+import json
 import pathlib
 import re
 import unittest
@@ -59,3 +60,15 @@ class SampleAppTest(unittest.TestCase):
         banner = manifest.find("application").get(ANDROID + "banner")
         self.assertEqual(banner, "@drawable/tv_banner")
         self.assertTrue((SAMPLE / "res/drawable/tv_banner.xml").is_file())
+
+    def test_tv_banner_draws_the_brand_wordmark(self):
+        layers = ET.parse(SAMPLE / "res/drawable/tv_banner.xml").getroot()
+        self.assertIn("@drawable/tv_banner_wordmark",
+                      [item.get(ANDROID + "drawable") for item in layers.findall("item")])
+        build = (SAMPLE.parents[1] / "build.gradle.kts").read_text(encoding="utf-8")
+        self.assertIn('"../../tools/site/branding/wordmark.json"', build)
+        self.assertIn('"drawable/tv_banner_wordmark.xml"', build)
+        wordmark = json.loads((ROOT / "tools/site/branding/wordmark.json").read_text(encoding="utf-8"))
+        self.assertTrue(wordmark["path"])
+        self.assertGreater(wordmark["width"], 0)
+        self.assertGreater(wordmark["height"], 0)
