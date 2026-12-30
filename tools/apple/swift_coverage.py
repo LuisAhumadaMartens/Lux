@@ -127,7 +127,7 @@ EXTRA_PUBLIC_TYPES = {
     "TextTrackList": "Bound as an array of LuxTextTrack values.",
     "MetricStability": "Excluded because the C ABI carries no stability marker; unstable values are grouped as LuxStatistics.unstableDebug.",
     "Statistic": "Bound as optional values.",
-    "UnstableDebugStatistics": "Bound as LuxDebugStatistics with the members the C ABI carries: display, caps and playback path.",
+    "UnstableDebugStatistics": "Bound as LuxDebugStatistics with the members the C ABI carries: display, caps, playback path and audio underruns.",
     "StatisticsSnapshot": "Bound as LuxStatistics.",
 }
 

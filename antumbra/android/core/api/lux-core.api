@@ -616,6 +616,7 @@ public final class cat/lux/LuxStalledEvent : cat/lux/LuxEvent {
 }
 
 public final class cat/lux/LuxStatistic : java/lang/Enum {
+	public static final field AudioUnderruns Lcat/lux/LuxStatistic;
 	public static final field AverageInitialStartupTime Lcat/lux/LuxStatistic;
 	public static final field AveragePlaybackBitrate Lcat/lux/LuxStatistic;
 	public static final field AveragePlaybackStalledCount Lcat/lux/LuxStatistic;
@@ -852,6 +853,7 @@ public final class cat/lux/LuxUiAdEvent : java/lang/Enum {
 }
 
 public final class cat/lux/LuxUiAdFlag : java/lang/Enum {
+	public static final field ClickThrough Lcat/lux/LuxUiAdFlag;
 	public static final field ProviderOwnsSkip Lcat/lux/LuxUiAdFlag;
 	public static final field ProviderRendersUi Lcat/lux/LuxUiAdFlag;
 	public static final field Skippable Lcat/lux/LuxUiAdFlag;
@@ -1818,6 +1820,7 @@ public abstract interface class cat/lux/core/LuxSettingValue {
 }
 
 public final class cat/lux/core/LuxStatistics {
+	public final fun getAudioUnderruns ()Ljava/lang/Long;
 	public final fun getAverageInitialStartupTimeSeconds ()Ljava/lang/Double;
 	public final fun getAveragePlaybackBitrateKbps ()Ljava/lang/Double;
 	public final fun getAveragePlaybackStalledCount ()Ljava/lang/Double;

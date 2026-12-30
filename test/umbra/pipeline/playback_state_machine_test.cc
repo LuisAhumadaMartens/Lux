@@ -5147,6 +5147,62 @@ TEST_F(MachineTest, DroppedFramesAreReportedBeforeALoadReplacesThePort) {
   EXPECT_EQ(reported, (std::vector<uint64_t>{6}));
 }
 
+TEST_F(MachineTest, AudioUnderrunsStayUnreportedWhenThePortDoesNotCountThem) {
+  std::vector<uint64_t> reported;
+  config_.on_audio_underruns = [&reported](uint64_t count) {
+    reported.push_back(count);
+  };
+  ToPlaying();
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  EXPECT_TRUE(reported.empty());
+}
+
+TEST_F(MachineTest, AudioUnderrunsAreReportedFromTheFirstCountOnwards) {
+  std::vector<uint64_t> reported;
+  config_.on_audio_underruns = [&reported](uint64_t count) {
+    reported.push_back(count);
+  };
+  ToPlaying();
+  Fake()->SetAudioUnderruns(0);
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  EXPECT_EQ(reported, (std::vector<uint64_t>{0}));
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  EXPECT_EQ(reported, (std::vector<uint64_t>{0}));
+  Fake()->SetAudioUnderruns(3);
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  Fake()->SetAudioUnderruns(5);
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  EXPECT_EQ(reported, (std::vector<uint64_t>{0, 3, 2}));
+}
+
+TEST_F(MachineTest, AudioUnderrunsAreNotRepeatedAcrossASeek) {
+  std::vector<uint64_t> reported;
+  config_.on_audio_underruns = [&reported](uint64_t count) {
+    reported.push_back(count);
+  };
+  ToPlaying();
+  Fake()->SetAudioUnderruns(4);
+  Seek(1000);
+  EXPECT_EQ(reported, (std::vector<uint64_t>{4}));
+  Preroll(1);
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  EXPECT_EQ(reported, (std::vector<uint64_t>{4}));
+  Fake()->SetAudioUnderruns(6);
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  EXPECT_EQ(reported, (std::vector<uint64_t>{4, 2}));
+}
+
+TEST_F(MachineTest, AudioUnderrunsAreReportedBeforeALoadReplacesThePort) {
+  std::vector<uint64_t> reported;
+  config_.on_audio_underruns = [&reported](uint64_t count) {
+    reported.push_back(count);
+  };
+  ToPlaying();
+  Fake()->SetAudioUnderruns(6);
+  Load();
+  EXPECT_EQ(reported, (std::vector<uint64_t>{6}));
+}
+
 TEST_F(MachineTest, QueueNotifiesWhenFirstEventArrives) {
   Create();
   int notifications = 0;
