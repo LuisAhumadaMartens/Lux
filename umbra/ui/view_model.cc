@@ -48,6 +48,19 @@ std::optional<WarningNotice> WarningOf(const UiState& state) {
                        .sequence = state.warning->sequence};
 }
 
+std::optional<Notice> NoticeOf(const UiState& state) {
+  if (!state.notice || SpinnerVisible(state.playback) ||
+      PhaseOf(state.playback) == PlaybackPhase::kEnded || InAdBreak(state) ||
+      MenuIsOpen(state) || InPip(state)) {
+    return std::nullopt;
+  }
+  if (state.notice->code == base::ErrorCode::kMediaCorrupt &&
+      (state.media.live || !state.media.duration_known)) {
+    return std::nullopt;
+  }
+  return Notice{.code = state.notice->code, .sequence = state.notice->sequence};
+}
+
 MenuSection MenuOf(const UiState& state) {
   MenuSection section;
   section.root = state.menu_root;
@@ -118,6 +131,11 @@ ModesSection ModesOf(const UiState& state, const UiConfig& config) {
   section.spinner = SpinnerVisible(state.playback);
   section.error = ErrorOf(state.playback);
   section.warning = WarningOf(state);
+  section.notice = NoticeOf(state);
+  section.live_ended = LiveEnded(state);
+  if (UpNextShown(state)) {
+    section.up_next_seconds = state.up_next.remaining_seconds;
+  }
   section.chrome_visible = ChromeVisible(state);
   if (const auto* adbreak = std::get_if<ad::Break>(&state.ad)) {
     section.ad_active = true;

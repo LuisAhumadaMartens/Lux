@@ -176,12 +176,27 @@ TEST(SectionJsonTest, ModesCarryANullPictureRatioUntilAPictureIsKnown) {
                   .ends_with(R"(,"picture_aspect_ratio":null})"));
 }
 
+TEST(SectionJsonTest, ModesNameTheNoticeToShow) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kTextInvalid,
+                              .severity = base::ErrorSeverity::kDegraded,
+                              .retryable = false,
+                              .sequence = 3});
+  const std::string json = SectionToJson(*harness.Snapshot(), Section::kModes);
+  EXPECT_NE(json.find(R"("notice":{"code":6001,"sequence":3},)"),
+            std::string::npos)
+      << json;
+}
+
 TEST(SectionJsonTest, ModesCarryANullWarningUntilOneStands) {
   Harness harness;
   harness.Prepare(true);
-  EXPECT_NE(SectionToJson(*harness.Snapshot(), Section::kModes)
-                .find(R"("error":null,"warning":null,"chrome_visible")"),
-            std::string::npos);
+  EXPECT_NE(
+      SectionToJson(*harness.Snapshot(), Section::kModes)
+          .find(
+              R"("error":null,"warning":null,"notice":null,"chrome_visible")"),
+      std::string::npos);
   harness.Send(PlaybackWarned{.code = base::ErrorCode::kSourceReadFailed,
                               .severity = base::ErrorSeverity::kDegraded,
                               .retryable = true,
@@ -191,7 +206,7 @@ TEST(SectionJsonTest, ModesCarryANullWarningUntilOneStands) {
       R"("error":null,"warning":{"code":1009,"severity":"degraded",)"
       R"("retryable":true,"sequence":)" +
       std::to_string(harness.Snapshot()->modes.warning->sequence) +
-      R"(},"chrome_visible")";
+      R"(},"notice":null,"chrome_visible")";
   EXPECT_NE(json.find(expected), std::string::npos) << json;
   harness.Send(LoadStarted{});
   EXPECT_NE(SectionToJson(*harness.Snapshot(), Section::kModes)

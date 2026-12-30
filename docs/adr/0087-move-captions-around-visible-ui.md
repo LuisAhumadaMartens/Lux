@@ -84,8 +84,10 @@ Renderers can measure native text and UI at their actual size. The numeric layou
 a display or a media clock. New painted UI must participate in the occupied rectangle snapshot. System-owned
 picture-in-picture continues to use its native caption presentation.
 
-Four renderers implement the same placement and timing in their own language. Each keeps the same numeric cases in
-its tests, and a change to this contract changes all four. A caption beside a sparse region, such as a single
+Four renderers implement the same placement and timing in their own language. All four run the placement cases in
+`test/umbra/text/caption_placement_cases.json`, and each keeps the same timing cases in its tests. A change to this
+contract changes all four. Swift and Kotlin get the cases as generated source: after changing the file, run
+`python3 tools/captions/placement_cases.py`. A caption beside a sparse region, such as a single
 centred play button, still keeps its place, because the region occupies only the bounds of what it shows.
 
 ## References

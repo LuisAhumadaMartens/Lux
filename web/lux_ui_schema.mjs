@@ -110,6 +110,7 @@ export const sectionSchemas = Object.freeze({
       retryable: boolean,
       sequence: number
     })),
+    notice: nullable(object({ code: number, sequence: number })),
     chrome_visible: boolean,
     ad: object({
       active: boolean,
@@ -137,7 +138,7 @@ export const sectionSchemas = Object.freeze({
     video_fill_mode: choice("solid", "ambient"),
     video_fill_color: text,
     picture_aspect_ratio: nullable(object({ width: number, height: number }))
-  }, ["warning", "control_bar_rtl", "video_fit", "video_fill_mode", "video_fill_color", "picture_aspect_ratio"])
+  }, ["warning", "notice", "control_bar_rtl", "video_fit", "video_fill_mode", "video_fill_color", "picture_aspect_ratio"])
 });
 
 function describe(value) {

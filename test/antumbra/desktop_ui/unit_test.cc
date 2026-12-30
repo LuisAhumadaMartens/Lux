@@ -29,6 +29,7 @@
 #include "driver_harness.h"
 #include "fake_system_fonts.h"
 #include "harness.h"
+#include "lux/desktop_ui/accessibility_tree.h"
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/caption_motion.h"
@@ -1697,6 +1698,73 @@ class LayoutTest : public ::testing::Test {
   std::optional<SurfaceStyle> replay_disc_;
   StringCatalogue catalogue_;
 };
+
+TEST_F(LayoutTest, TheNoticeSitsAtTheTopAndSaysWhereTheFileEnds) {
+  const Layout layout = Compute(testing::Noticed, Size{960.0F, 540.0F});
+  ASSERT_TRUE(layout.notice.has_value());
+  EXPECT_EQ(layout.notice->card.x, 16.0F);
+  EXPECT_EQ(layout.notice->card.y, 16.0F);
+  EXPECT_LE(layout.notice->card.width, 400.0F);
+  EXPECT_EQ(layout.notice->message,
+            "This video is incomplete. It ends at 10:00.");
+  EXPECT_FALSE(layout.notice->close.Empty());
+  EXPECT_TRUE(layout.notice->card.Contains(layout.notice->close.Centre()));
+}
+
+TEST_F(LayoutTest, TheNoticeLosesItsButtonAndThenItsIconAsThePlayerShrinks) {
+  const Layout compact = Compute(testing::Noticed, Size{400.0F, 225.0F});
+  ASSERT_TRUE(compact.notice.has_value());
+  EXPECT_EQ(compact.notice->card.x, 8.0F);
+  EXPECT_EQ(compact.notice->card.width, 384.0F);
+  EXPECT_FALSE(compact.notice->close.Empty());
+  const Layout narrow = Compute(testing::Noticed, Size{320.0F, 180.0F});
+  ASSERT_TRUE(narrow.notice.has_value());
+  EXPECT_TRUE(narrow.notice->close.Empty());
+  EXPECT_FALSE(narrow.notice->icon.Empty());
+  const Layout tiny = Compute(testing::Noticed, Size{220.0F, 124.0F});
+  ASSERT_TRUE(tiny.notice.has_value());
+  EXPECT_TRUE(tiny.notice->icon.Empty());
+}
+
+TEST_F(LayoutTest, ANoticeTakesItsOwnPressesAndItsButtonDismissesIt) {
+  const Layout layout = Compute(testing::Noticed, Size{960.0F, 540.0F});
+  ASSERT_TRUE(layout.notice.has_value());
+  InputTranslator translator;
+  const auto click = [&](Point point) {
+    SDL_Event event{};
+    event.button.button = SDL_BUTTON_LEFT;
+    event.button.clicks = 1;
+    event.button.x = point.x;
+    event.button.y = point.y;
+    event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    auto inputs = translator.Translate(event, layout, true, false, {});
+    auto released = Release(translator, event, layout, true, {});
+    inputs.insert(inputs.end(), released.begin(), released.end());
+    return inputs;
+  };
+  const auto body = click(layout.notice->icon.Centre());
+  EXPECT_FALSE(Contains<umbra::ui::DismissNotice>(body));
+  EXPECT_FALSE(Contains<umbra::ui::TogglePlay>(body));
+  EXPECT_TRUE(
+      Contains<umbra::ui::DismissNotice>(click(layout.notice->close.Centre())));
+}
+
+TEST_F(LayoutTest, ScreenReadersHearTheNoticeAndCanDismissIt) {
+  const Layout layout = Compute(testing::Noticed, Size{960.0F, 540.0F});
+  AccessibilityInput input;
+  input.view_model = snapshot_.get();
+  input.layout = &layout;
+  input.catalogue = &catalogue_;
+  const AccessibilityTree tree = BuildAccessibilityTree(input);
+  const AccessibleNode* status = tree.Find(kAccessibleNoticeId);
+  ASSERT_NE(status, nullptr);
+  EXPECT_EQ(status->role, AccessibleRole::kStatus);
+  EXPECT_EQ(status->name, layout.notice->message);
+  const auto intent =
+      IntentForAction(tree, kAccessibleNoticeCloseId, AccessibleAction::kPress);
+  ASSERT_TRUE(intent.has_value());
+  EXPECT_TRUE(std::holds_alternative<umbra::ui::DismissNotice>(*intent));
+}
 
 TEST_F(LayoutTest, EveryControlMeetsTheMinimumTargetAndStaysInside) {
   const Layout layout = Compute(testing::Playing, Size{480, 270});
@@ -6409,24 +6477,24 @@ TEST(BarSpacingTest, FollowsThePlayerAndTheInput) {
        .sizes = {24, 22, 26, 12, 36, 24},
        .text = {}},
       {.conditions = {.viewport = {619, 348}, .target = 44},
-       .sizes = {24, 14, 20, 12, 18, 14},
+       .sizes = {24, 14, 16, 12, 18, 14},
        .text = 13},
       {.conditions = {.viewport = {479, 270}, .target = 44},
-       .sizes = {24, 11, 20, 9, 12, 10},
+       .sizes = {24, 11, 14, 9, 12, 10},
        .text = 12},
       {.conditions = {.viewport = {360, 640}, .target = 44},
-       .sizes = {24, 12, 20, 12, 16, 18},
+       .sizes = {24, 12, 16, 12, 16, 18},
        .text = {}},
       {.conditions =
            {.viewport = {960, 540}, .target = 48, .touch = true, .edge = true},
        .sizes = {24, 22, 26, 18, 36, 56},
        .text = {}},
       {.conditions = {.viewport = {384, 216}, .target = 48, .touch = true},
-       .sizes = {24, 11, 24, 12, 12, 12},
+       .sizes = {24, 11, 20, 9, 12, 10},
        .text = 12},
       {.conditions =
            {.viewport = {384, 216}, .target = 48, .touch = true, .edge = true},
-       .sizes = {24, 11, 24, 12, 12, 48},
+       .sizes = {24, 11, 20, 9, 12, 42},
        .text = 12},
       {.conditions = {.viewport = {1920, 1080}, .target = 72, .tv = true},
        .sizes = {36, 33, 39, 18, 54, 36},
@@ -6571,7 +6639,28 @@ TEST(CaptionPlacementTest, FollowsTheThemeAndTheSizeOfThePlayer) {
   }
 }
 
-TEST_F(LayoutTest, ThemedSpacingPlacesIconsAtTheMarginsWithWholeTargets) {
+TEST(BarSpacingTest, NeighbouringTargetsMeetInTheMiddle) {
+  const umbra::ui::ControlSpacing dawn{.gap_px = 16,
+                                       .button_gap_px = 20,
+                                       .row_gap_px = 12,
+                                       .side_px = 20,
+                                       .bottom_px = 14};
+  const auto areas = [&dawn](const BarConditions& conditions) {
+    const BarSpacing sizes = BarSpacingFor(dawn, conditions);
+    return std::array<float, 4>{sizes.reach, sizes.button_across,
+                                sizes.button_below, sizes.row_reach};
+  };
+  EXPECT_EQ(areas({.viewport = {960, 540}, .target = 44}),
+            (std::array<float, 4>{10, 10, 10, 6}));
+  EXPECT_EQ(areas({.viewport = {400, 225}, .target = 44}),
+            (std::array<float, 4>{10, 7, 10, 4.5F}));
+  EXPECT_EQ(areas({.viewport = {400, 225}, .target = 48, .touch = true}),
+            (std::array<float, 4>{12, 10, 10, 4.5F}));
+  EXPECT_EQ(areas({.viewport = {1920, 1080}, .target = 72, .tv = true}),
+            (std::array<float, 4>{18, 15, 18, 9}));
+}
+
+TEST_F(LayoutTest, ThemedSpacingSharesTheSpaceBetweenTheTargets) {
   theme_layout_ = testing::ExampleLayout("thread", "inline");
   configure_ = [](umbra::ui::UiConfig& config) {
     config.control_spacing = umbra::ui::ControlSpacing{.gap_px = 16,
@@ -6590,8 +6679,8 @@ TEST_F(LayoutTest, ThemedSpacingPlacesIconsAtTheMarginsWithWholeTargets) {
   ASSERT_GT(buttons.size(), 2U);
   for (const ControlLayout* button : buttons) {
     EXPECT_FLOAT_EQ(button->icon.Centre().y, 540 - 14 - 12);
-    EXPECT_GE(button->hit.width, style_.target);
-    EXPECT_GE(button->hit.height, style_.target);
+    EXPECT_FLOAT_EQ(button->hit.width, 24 + 20);
+    EXPECT_FLOAT_EQ(button->hit.height, 10 + 24 + 10);
     for (const ControlLayout* other : buttons) {
       if (other != button) {
         EXPECT_TRUE(button->hit.Intersected(other->hit).Empty());
@@ -6601,6 +6690,26 @@ TEST_F(LayoutTest, ThemedSpacingPlacesIconsAtTheMarginsWithWholeTargets) {
   const auto* const left = std::ranges::min(
       buttons, {}, [](const ControlLayout* control) { return control->hit.x; });
   EXPECT_FLOAT_EQ(left->icon.Centre().x, 20 + 12);
+}
+
+TEST_F(LayoutTest, ThemedSpacingNarrowsTheProgressBeforeItWrapsTheRow) {
+  theme_layout_ = testing::ExampleLayout("thread", "inline");
+  configure_ = [](umbra::ui::UiConfig& config) {
+    config.control_spacing = umbra::ui::ControlSpacing{.gap_px = 16,
+                                                       .button_gap_px = 16,
+                                                       .row_gap_px = 12,
+                                                       .side_px = 150,
+                                                       .bottom_px = 14};
+  };
+  const Layout layout = Compute(testing::Playing, Size{640, 360});
+  const ControlLayout* const seek = layout.Find(umbra::ui::ControlId::kSeekBar);
+  const ControlLayout* const play =
+      layout.Find(umbra::ui::ControlId::kPlayPause);
+  ASSERT_NE(seek, nullptr);
+  ASSERT_NE(play, nullptr);
+  EXPECT_FLOAT_EQ(seek->track.Centre().y, play->icon.Centre().y);
+  EXPECT_LT(seek->track.width, 3 * style_.target);
+  EXPECT_GE(seek->track.width, style_.target);
 }
 
 TEST_F(LayoutTest, TheCentrePlayButtonFollowsTheWidthAndTheInput) {

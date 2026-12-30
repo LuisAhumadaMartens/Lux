@@ -455,7 +455,15 @@ colours for both renderers. Theme icons remain available through the existing ic
 The only clipboard data in this panel is the displayed `LUX-xxxx` code. Retry appears for retryable
 errors, and fullscreen adds an exit. Theme-defined error, notice and reconnecting presentations
 will use the slots from [issue #2875](https://github.com/LuisAhumadaMartens/Lux/issues/2875).
-Diagnostic details and timed notices follow in [issue #2322](https://github.com/LuisAhumadaMartens/Lux/issues/2322).
+Diagnostic details and reconnecting follow in [issue #2322](https://github.com/LuisAhumadaMartens/Lux/issues/2322).
+
+### Notices
+
+A notice is a small card at the top left of the player, mirrored for right-to-left locales on desktop. It holds the
+error icon, one line of text and a dismiss button, and it stays clear of the controls. It loses its button under 340
+logical pixels wide and on a television, and its icon under 240. It arrives over 200 ms and leaves over 120 ms, and
+moves at once when reduced motion is on. The token generator writes its default sizes and colours for both renderers.
+[ADR-0103](../adr/0103-time-playback-notices-in-the-shared-ui.md) records which warnings it shows and for how long.
 
 ## Official themes
 

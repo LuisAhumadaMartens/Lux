@@ -11,6 +11,7 @@ export type UiStringKey =
   | "announce.play"
   | "announce.seeked"
   | "control.ad_learn_more"
+  | "control.cancel"
   | "control.fullscreen"
   | "control.go_live"
   | "control.live"
@@ -18,6 +19,7 @@ export type UiStringKey =
   | "control.pause"
   | "control.pip"
   | "control.play"
+  | "control.play_now"
   | "control.replay"
   | "control.seek"
   | "control.settings"
@@ -57,6 +59,14 @@ export type UiStringKey =
   | "menu.speed"
   | "menu.speed.normal"
   | "menu.subtitles"
+  | "notice.behind_live"
+  | "notice.dismiss"
+  | "notice.hdr_lost"
+  | "notice.incomplete"
+  | "notice.live_ended"
+  | "notice.subtitles"
+  | "notice.up_next"
+  | "notice.up_next_in"
   | "statistics.close"
   | "statistics.code"
   | "statistics.copied"
@@ -166,6 +176,14 @@ export const uiStrings = {
     "es": "Más información",
     "ru": "Подробнее"
   },
+  "control.cancel": {
+    "ar-XB": "[Cancel]",
+    "ca": "Cancel·la",
+    "en": "Cancel",
+    "en-XA": "[Çáñçél ~~~]",
+    "es": "Cancelar",
+    "ru": "Отмена"
+  },
   "control.fullscreen": {
     "ar-XB": "[Full screen]",
     "ca": "Pantalla completa",
@@ -221,6 +239,14 @@ export const uiStrings = {
     "en-XA": "[Pláý ~~~]",
     "es": "Reproducir",
     "ru": "Воспроизвести"
+  },
+  "control.play_now": {
+    "ar-XB": "[Play now]",
+    "ca": "Reprodueix ara",
+    "en": "Play now",
+    "en-XA": "[Pláý ñów ~~~]",
+    "es": "Reproducir ahora",
+    "ru": "Смотреть сейчас"
   },
   "control.replay": {
     "ar-XB": "[Replay]",
@@ -533,6 +559,70 @@ export const uiStrings = {
     "en-XA": "[Súbtítlés ~~~]",
     "es": "Subtítulos",
     "ru": "Субтитры"
+  },
+  "notice.behind_live": {
+    "ar-XB": "[That part is no longer available. Playing the oldest one.]",
+    "ca": "Aquesta part ja no està disponible. Es reprodueix la més antiga.",
+    "en": "That part is no longer available. Playing the oldest one.",
+    "en-XA": "[Thát párt ís ñó lóñgér áváíláblé. Pláýíñg thé óldést óñé. ~~~]",
+    "es": "Esa parte ya no está disponible. Se reproduce la más antigua.",
+    "ru": "Этот фрагмент больше недоступен. Воспроизводится самый ранний."
+  },
+  "notice.dismiss": {
+    "ar-XB": "[Dismiss]",
+    "ca": "Descarta",
+    "en": "Dismiss",
+    "en-XA": "[Dísmíss ~~~]",
+    "es": "Descartar",
+    "ru": "Закрыть"
+  },
+  "notice.hdr_lost": {
+    "ar-XB": "[HDR isn’t available on this screen now. Playing in SDR.]",
+    "ca": "HDR ja no està disponible en aquesta pantalla. Es reprodueix en SDR.",
+    "en": "HDR isn’t available on this screen now. Playing in SDR.",
+    "en-XA": "[HDR ísñ’t áváíláblé óñ thís sçrééñ ñów. Pláýíñg íñ SDR. ~~~]",
+    "es": "HDR ya no está disponible en esta pantalla. Se reproduce en SDR.",
+    "ru": "HDR сейчас недоступен на этом экране. Воспроизводится в SDR."
+  },
+  "notice.incomplete": {
+    "ar-XB": "[This video is incomplete. It ends at {time}.]",
+    "ca": "Aquest vídeo està incomplet. Acaba a {time}.",
+    "en": "This video is incomplete. It ends at {time}.",
+    "en-XA": "[Thís vídéó ís íñçómplété. Ít éñds át {time}. ~~~]",
+    "es": "Este video está incompleto. Termina en {time}.",
+    "ru": "Это видео неполное. Оно заканчивается на {time}."
+  },
+  "notice.live_ended": {
+    "ar-XB": "[This live stream has ended]",
+    "ca": "L’emissió en directe ha acabat",
+    "en": "This live stream has ended",
+    "en-XA": "[Thís lívé stréám hás éñdéd ~~~]",
+    "es": "La transmisión en vivo terminó",
+    "ru": "Прямая трансляция завершена"
+  },
+  "notice.subtitles": {
+    "ar-XB": "[Subtitles can’t be shown.]",
+    "ca": "No es poden mostrar els subtítols.",
+    "en": "Subtitles can’t be shown.",
+    "en-XA": "[Súbtítlés çáñ’t bé shówñ. ~~~]",
+    "es": "No se pueden mostrar los subtítulos.",
+    "ru": "Не удаётся показать субтитры."
+  },
+  "notice.up_next": {
+    "ar-XB": "[Up next]",
+    "ca": "A continuació",
+    "en": "Up next",
+    "en-XA": "[Úp ñéxt ~~~]",
+    "es": "A continuación",
+    "ru": "Далее"
+  },
+  "notice.up_next_in": {
+    "ar-XB": "[Up next in {seconds}]",
+    "ca": "A continuació en {seconds}",
+    "en": "Up next in {seconds}",
+    "en-XA": "[Úp ñéxt íñ {seconds} ~~~]",
+    "es": "A continuación en {seconds}",
+    "ru": "Далее через {seconds}"
   },
   "statistics.close": {
     "ar-XB": "[Close statistics]",

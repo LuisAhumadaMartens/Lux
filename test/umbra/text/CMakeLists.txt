@@ -4,6 +4,7 @@ target_link_libraries(umbra_text_unittests PRIVATE
   umbra::settings GTest::gtest_main)
 target_compile_definitions(umbra_text_unittests PRIVATE
   LUX_CAPTION_STYLE_DIR="${PROJECT_SOURCE_DIR}/captions"
+  LUX_CAPTION_PLACEMENT_CASES="${CMAKE_CURRENT_SOURCE_DIR}/caption_placement_cases.json"
   LUX_IMSC_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/imsc"
   LUX_PNG_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/png")
 lux_target_options(umbra_text_unittests)

@@ -12,6 +12,7 @@
   <string name="announce_play" formatted="false">Воспроизведение</string>
   <string name="announce_seeked" formatted="false">Позиция воспроизведения изменена на {position_s, plural, one {# секунду} few {# секунды} many {# секунд} other {# секунды}}</string>
   <string name="control_ad_learn_more" formatted="false">Подробнее</string>
+  <string name="control_cancel" formatted="false">Отмена</string>
   <string name="control_fullscreen" formatted="false">На весь экран</string>
   <string name="control_go_live" formatted="false">Перейти в эфир</string>
   <string name="control_live" formatted="false">В ЭФИРЕ</string>
@@ -19,6 +20,7 @@
   <string name="control_pause" formatted="false">Пауза</string>
   <string name="control_pip" formatted="false">Картинка в картинке</string>
   <string name="control_play" formatted="false">Воспроизвести</string>
+  <string name="control_play_now" formatted="false">Смотреть сейчас</string>
   <string name="control_replay" formatted="false">Воспроизвести снова</string>
   <string name="control_seek" formatted="false">Перемотка</string>
   <string name="control_settings" formatted="false">Настройки</string>
@@ -58,6 +60,14 @@
   <string name="menu_speed" formatted="false">Скорость</string>
   <string name="menu_speed_normal" formatted="false">Обычная</string>
   <string name="menu_subtitles" formatted="false">Субтитры</string>
+  <string name="notice_behind_live" formatted="false">Этот фрагмент больше недоступен. Воспроизводится самый ранний.</string>
+  <string name="notice_dismiss" formatted="false">Закрыть</string>
+  <string name="notice_hdr_lost" formatted="false">HDR сейчас недоступен на этом экране. Воспроизводится в SDR.</string>
+  <string name="notice_incomplete" formatted="false">Это видео неполное. Оно заканчивается на {time}.</string>
+  <string name="notice_live_ended" formatted="false">Прямая трансляция завершена</string>
+  <string name="notice_subtitles" formatted="false">Не удаётся показать субтитры.</string>
+  <string name="notice_up_next" formatted="false">Далее</string>
+  <string name="notice_up_next_in" formatted="false">Далее через {seconds}</string>
   <string name="statistics_close" formatted="false">Закрыть статистику</string>
   <string name="statistics_code" formatted="false">Код статистики</string>
   <string name="statistics_copied" formatted="false">Скопировано</string>

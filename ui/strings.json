@@ -148,6 +148,17 @@
       }
     },
     {
+      "key": "control.cancel",
+      "description": "Button that stops the countdown to the next video.",
+      "arguments": {},
+      "locales": {
+        "en": "Cancel",
+        "ru": "Отмена",
+        "es": "Cancelar",
+        "ca": "Cancel·la"
+      }
+    },
+    {
       "key": "control.fullscreen",
       "description": "Accessible label for the full-screen control.",
       "arguments": {},
@@ -222,6 +233,17 @@
         "ru": "Воспроизвести",
         "es": "Reproducir",
         "ca": "Reprodueix"
+      }
+    },
+    {
+      "key": "control.play_now",
+      "description": "Button that plays the next video at once.",
+      "arguments": {},
+      "locales": {
+        "en": "Play now",
+        "ru": "Смотреть сейчас",
+        "es": "Reproducir ahora",
+        "ca": "Reprodueix ara"
       }
     },
     {
@@ -650,6 +672,41 @@
       }
     },
     {
+      "key": "notice.live_ended",
+      "description": "Shown when a live stream has finished.",
+      "arguments": {},
+      "locales": {
+        "en": "This live stream has ended",
+        "ru": "Прямая трансляция завершена",
+        "es": "La transmisión en vivo terminó",
+        "ca": "L’emissió en directe ha acabat"
+      }
+    },
+    {
+      "key": "notice.up_next",
+      "description": "Heading over the next video when no countdown runs.",
+      "arguments": {},
+      "locales": {
+        "en": "Up next",
+        "ru": "Далее",
+        "es": "A continuación",
+        "ca": "A continuació"
+      }
+    },
+    {
+      "key": "notice.up_next_in",
+      "description": "Heading over the next video with the seconds left before it plays.",
+      "arguments": {
+        "seconds": "number"
+      },
+      "locales": {
+        "en": "Up next in {seconds}",
+        "ru": "Далее через {seconds}",
+        "es": "A continuación en {seconds}",
+        "ca": "A continuació en {seconds}"
+      }
+    },
+    {
       "key": "menu.subtitles",
       "description": "Settings menu entry that opens the list of subtitle and caption tracks in a menu drawn by the theme.",
       "arguments": {},
@@ -658,6 +715,63 @@
         "es": "Subtítulos",
         "ca": "Subtítols",
         "ru": "Субтитры"
+      }
+    },
+    {
+      "key": "notice.behind_live",
+      "description": "Notice that playback fell behind the live window and continues from the oldest part.",
+      "arguments": {},
+      "locales": {
+        "en": "That part is no longer available. Playing the oldest one.",
+        "es": "Esa parte ya no está disponible. Se reproduce la más antigua.",
+        "ca": "Aquesta part ja no està disponible. Es reprodueix la més antiga.",
+        "ru": "Этот фрагмент больше недоступен. Воспроизводится самый ранний."
+      }
+    },
+    {
+      "key": "notice.dismiss",
+      "description": "Accessible label of the button that closes a playback notice.",
+      "arguments": {},
+      "locales": {
+        "en": "Dismiss",
+        "es": "Descartar",
+        "ca": "Descarta",
+        "ru": "Закрыть"
+      }
+    },
+    {
+      "key": "notice.hdr_lost",
+      "description": "Notice that the screen stopped offering HDR and playback continues in SDR.",
+      "arguments": {},
+      "locales": {
+        "en": "HDR isn’t available on this screen now. Playing in SDR.",
+        "es": "HDR ya no está disponible en esta pantalla. Se reproduce en SDR.",
+        "ca": "HDR ja no està disponible en aquesta pantalla. Es reprodueix en SDR.",
+        "ru": "HDR сейчас недоступен на этом экране. Воспроизводится в SDR."
+      }
+    },
+    {
+      "key": "notice.incomplete",
+      "description": "Notice that the file is cut short or damaged and where it ends.",
+      "arguments": {
+        "time": "string"
+      },
+      "locales": {
+        "en": "This video is incomplete. It ends at {time}.",
+        "es": "Este video está incompleto. Termina en {time}.",
+        "ca": "Aquest vídeo està incomplet. Acaba a {time}.",
+        "ru": "Это видео неполное. Оно заканчивается на {time}."
+      }
+    },
+    {
+      "key": "notice.subtitles",
+      "description": "Notice that a subtitle track cannot be read.",
+      "arguments": {},
+      "locales": {
+        "en": "Subtitles can’t be shown.",
+        "es": "No se pueden mostrar los subtítulos.",
+        "ca": "No es poden mostrar els subtítols.",
+        "ru": "Не удаётся показать субтитры."
       }
     },
     {

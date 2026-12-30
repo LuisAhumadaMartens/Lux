@@ -2444,6 +2444,18 @@ Whether trying again can help.
 
 A number that grows with every warning, so a repeated warning differs from the one already shown.
 
+## `core.LuxUiNotice`
+
+The warning a UI shows now, as a short notice that does not stop playback.
+
+## `core.LuxUiNotice.code`
+
+The `LUX-` error number.
+
+## `core.LuxUiNotice.sequence`
+
+The number of the warning behind the notice, so a repeated notice differs from the one already shown.
+
 ## `core.LuxUiAd`
 
 The advertising state.
@@ -2567,6 +2579,10 @@ What fills the bars around the picture.
 ## `core.LuxUiModes.videoFillColor`
 
 Colour of a solid fill, possibly empty.
+
+## `core.LuxUiModes.notice`
+
+The notice to show now, or null.
 
 ## `core.LuxUiModes.warning`
 

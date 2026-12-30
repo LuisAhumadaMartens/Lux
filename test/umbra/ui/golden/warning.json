@@ -24,6 +24,13 @@
       "kind": "value_text",
       "generation": 3,
       "delay_us": 5000000
+    },
+    {
+      "sequence": 5,
+      "effect": "start_timer",
+      "kind": "notice",
+      "generation": 4,
+      "delay_us": 6000000
     }
   ],
   "view_model": {
@@ -284,6 +291,10 @@
         "code": 3001,
         "severity": "degraded",
         "retryable": false,
+        "sequence": 1
+      },
+      "notice": {
+        "code": 3001,
         "sequence": 1
       },
       "chrome_visible": true,

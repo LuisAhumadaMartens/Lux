@@ -12,6 +12,7 @@
   <string name="announce_play" formatted="false">Reproduciendo</string>
   <string name="announce_seeked" formatted="false">La posición de reproducción cambió a {position_s, plural, one {# segundo} other {# segundos}}</string>
   <string name="control_ad_learn_more" formatted="false">Más información</string>
+  <string name="control_cancel" formatted="false">Cancelar</string>
   <string name="control_fullscreen" formatted="false">Pantalla completa</string>
   <string name="control_go_live" formatted="false">Ir al vivo</string>
   <string name="control_live" formatted="false">EN VIVO</string>
@@ -19,6 +20,7 @@
   <string name="control_pause" formatted="false">Pausar</string>
   <string name="control_pip" formatted="false">Imagen en imagen</string>
   <string name="control_play" formatted="false">Reproducir</string>
+  <string name="control_play_now" formatted="false">Reproducir ahora</string>
   <string name="control_replay" formatted="false">Volver a ver</string>
   <string name="control_seek" formatted="false">Posición</string>
   <string name="control_settings" formatted="false">Configuración</string>
@@ -58,6 +60,14 @@
   <string name="menu_speed" formatted="false">Velocidad</string>
   <string name="menu_speed_normal" formatted="false">Normal</string>
   <string name="menu_subtitles" formatted="false">Subtítulos</string>
+  <string name="notice_behind_live" formatted="false">Esa parte ya no está disponible. Se reproduce la más antigua.</string>
+  <string name="notice_dismiss" formatted="false">Descartar</string>
+  <string name="notice_hdr_lost" formatted="false">HDR ya no está disponible en esta pantalla. Se reproduce en SDR.</string>
+  <string name="notice_incomplete" formatted="false">Este video está incompleto. Termina en {time}.</string>
+  <string name="notice_live_ended" formatted="false">La transmisión en vivo terminó</string>
+  <string name="notice_subtitles" formatted="false">No se pueden mostrar los subtítulos.</string>
+  <string name="notice_up_next" formatted="false">A continuación</string>
+  <string name="notice_up_next_in" formatted="false">A continuación en {seconds}</string>
   <string name="statistics_close" formatted="false">Cerrar estadísticas</string>
   <string name="statistics_code" formatted="false">Código de estadísticas</string>
   <string name="statistics_copied" formatted="false">Copiado</string>

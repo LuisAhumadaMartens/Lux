@@ -212,6 +212,54 @@ test("a themed Replay disc keeps its smaller glyph across the responsive widths"
   });
 });
 
+test("a finished live stream says so, and only while it is the ended one", async () => {
+  await withPlayer({ reducedMotion: "reduce" }, {
+    settings: defaults,
+    state: { ...playing, currentTime: 100 },
+    sections: { phase: "ended", liveEnded: "notice.live_ended" },
+  }, async (page) => {
+    const notice = page.locator("lux-player [part=live-ended]");
+    await notice.waitFor();
+    assert.equal(await notice.textContent(), "This live stream has ended");
+    await page.evaluate(async () => {
+      const { defaultSections } = await import("/fake-ui.mjs");
+      globalThis.fixture.ui.update({ modes: defaultSections({ phase: "playing" }).modes });
+    });
+    await notice.waitFor({ state: "hidden" });
+  });
+});
+
+test("the Up next ring lasts as long as the countdown and stops while it is held", async () => {
+  await withPlayer({ reducedMotion: "reduce" }, {
+    settings: defaults,
+    state: { ...playing, currentTime: 100 },
+    sections: { phase: "ended" },
+  }, async (page) => {
+    await fixture(page, ({ element }) => { element.nextVideo = { title: "Next film" }; });
+    const patch = (value) => page.evaluate(async (sections) => {
+      const { defaultSections } = await import("/fake-ui.mjs");
+      const base = defaultSections({ phase: "ended", upNext: { countdown_seconds: 5, label_key: "notice.up_next_in" } });
+      globalThis.fixture.ui.update({
+        modes: base.modes,
+        ...(sections.menu === undefined ? {} : { menu: { ...base.menu, open: sections.menu } }),
+        ...(sections.scrub === undefined ? {} : { seek_bar: { ...base.seek_bar, scrub: sections.scrub } }),
+      });
+    }, value);
+    const card = page.locator("lux-player [part=up-next]");
+    const held = () => card.evaluate((node) => node.hasAttribute("data-held"));
+    await patch({});
+    await card.waitFor();
+    assert.equal(await card.evaluate((node) => node.style.getPropertyValue("--up-next-duration")), "5s");
+    assert.equal(await held(), false);
+    await patch({ menu: true });
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[part=up-next][data-held]") !== null);
+    await patch({ menu: false, scrub: { fraction: 0.5, position_us: 50_000_000 } });
+    assert.equal(await held(), true);
+    await patch({ scrub: null });
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[part=up-next][data-held]") === null);
+  });
+});
+
 test("ended video exposes centre and bar replay for mouse, touch and keyboard", async () => {
   await withPlayer({ hasTouch: true, reducedMotion: "reduce" }, {
     settings: defaults,
@@ -2169,13 +2217,13 @@ test("every control has an accessible name and the player is a labelled group", 
 test("announcements are spoken once, politely or assertively", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     await update(page, { announcements: { queue: [{ sequence: 1, key: "announce.play", args: {}, politeness: "polite" }] } });
-    assert.equal(await page.locator("lux-player [aria-live=polite]").textContent(), "Playing");
-    await fixture(page, ({ element }) => { element.shadowRoot.querySelector("[aria-live=polite]").textContent = "spoken"; });
+    assert.equal(await page.locator("lux-player .sr-only[aria-live=polite]").textContent(), "Playing");
+    await fixture(page, ({ element }) => { element.shadowRoot.querySelector(".sr-only[aria-live=polite]").textContent = "spoken"; });
     await update(page, { announcements: { queue: [{ sequence: 1, key: "announce.play", args: {}, politeness: "polite" }] } });
-    assert.equal(await page.locator("lux-player [aria-live=polite]").textContent(), "spoken");
+    assert.equal(await page.locator("lux-player .sr-only[aria-live=polite]").textContent(), "spoken");
     await update(page, { announcements: { queue: [{ sequence: 2, key: "announce.error", args: { code: 4001 }, politeness: "assertive" }] } });
     assert.equal(await page.locator("lux-player [aria-live=assertive]").textContent(), "Playback error 4001");
-    assert.equal(await page.locator("lux-player [aria-live=polite]").textContent(), "spoken");
+    assert.equal(await page.locator("lux-player .sr-only[aria-live=polite]").textContent(), "spoken");
   });
 });
 
@@ -2818,7 +2866,7 @@ test("loading and buffering are spoken the same with reduced motion", async () =
           tree: await page.locator("lux-player").ariaSnapshot(),
           indicated: await indicator.isVisible(),
           busy: await indicator.getAttribute("aria-busy"),
-          polite: await text(page, "[aria-live=polite]"),
+          polite: await text(page, ".sr-only[aria-live=polite]"),
           assertive: await text(page, "[aria-live=assertive]"),
         });
       }
@@ -5127,4 +5175,43 @@ test("the code squares stay inside a narrow and a portrait player", async () => 
       }
     });
   }
+});
+
+test("a notice names the problem, can be dismissed and leaves the fullscreen controls alone", async () => {
+  await withPlayer({ reducedMotion: "reduce" }, {
+    settings: defaults, state: playing, sections: { phase: "playing", duration: 600_000_000 },
+  }, async (page) => {
+    const notice = page.locator("lux-player .notice");
+    const announced = page.locator("lux-player .notice-host[aria-live=polite]");
+    assert.equal(await notice.isVisible(), false);
+    await update(page, { modes: { phase: "playing", notice: { code: 3001, sequence: 1 } } });
+    assert.equal(await announced.innerText(), "This video is incomplete. It ends at 10:00.");
+    const dismiss = notice.getByRole("button", { name: "Dismiss" });
+    const [box, root] = [await notice.boundingBox(), await page.locator("lux-player .root").boundingBox()];
+    assert.deepEqual([Math.round(box.x - root.x), Math.round(box.y - root.y)], [16, 16]);
+    await dismiss.click();
+    assert.deepEqual(await intents(page), [["DISMISS_NOTICE", {}]]);
+    await update(page, { modes: { phase: "playing", notice: { code: 6001, sequence: 2 } } });
+    assert.equal(await announced.innerText(), "Subtitles can’t be shown.");
+    await update(page, { modes: { phase: "playing", notice: null } });
+    assert.equal(await notice.isVisible(), false);
+  });
+});
+
+test("a notice fits small players and offers no button to a remote", async () => {
+  await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, state: playing }, async (page) => {
+    const notice = page.locator("lux-player .notice");
+    await update(page, { modes: { phase: "playing", notice: { code: 8004, sequence: 1 } } });
+    for (const [width, button, icon, left] of [[640, true, true, 16], [400, true, true, 8], [320, false, true, 8], [220, false, false, 8]]) {
+      await page.locator("lux-player").evaluate((node, value) => { node.style.width = `${value}px`; }, width);
+      const [box, root] = [await notice.boundingBox(), await page.locator("lux-player .root").boundingBox()];
+      assert.equal(Math.round(box.x - root.x), left, `inset at ${width}`);
+      assert.ok(box.x + box.width <= root.x + root.width, `inside at ${width}`);
+      assert.equal(await notice.locator("button").isVisible(), button, `button at ${width}`);
+      assert.equal(await notice.locator(":scope > .icon, :scope > svg").first().isVisible(), icon, `icon at ${width}`);
+    }
+    await page.locator("lux-player").evaluate((node) => { node.style.width = "640px"; });
+    await update(page, { modes: { phase: "playing", layout: "tv", notice: { code: 8004, sequence: 1 } } });
+    assert.equal(await notice.locator("button").isVisible(), false);
+  });
 });

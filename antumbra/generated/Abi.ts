@@ -326,6 +326,7 @@ export enum LuxUiEffect {
   AdClickThrough = 6,
   AdPause = 7,
   AdResume = 8,
+  PlayNext = 9,
 }
 
 export enum LuxUiIntent {
@@ -376,6 +377,10 @@ export enum LuxUiIntent {
   PointerTrackDistance = 44,
   CycleTimeMode = 45,
   UseInput = 46,
+  DismissNotice = 47,
+  PlayNext = 48,
+  CancelUpNext = 49,
+  ReportUpNext = 50,
 }
 
 export interface LuxLoadStartEvent {

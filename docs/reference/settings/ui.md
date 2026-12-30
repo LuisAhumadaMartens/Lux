@@ -245,7 +245,7 @@ Distance in logical pixels from the bottom of the player to the controls.
 
 ## `ui.controls.spacing.button_gap_px`
 
-Gap in logical pixels between neighbouring buttons. Zero uses `ui.controls.spacing.gap_px`. The gap never becomes so small that the pointer targets of two buttons overlap.
+Gap in logical pixels between neighbouring buttons. Zero uses `ui.controls.spacing.gap_px`. Where the pointer targets of two buttons would overlap, they meet in the middle of the gap.
 
 | Field | Value |
 |-------|-------|

@@ -12,6 +12,7 @@
   <string name="announce_play" formatted="false">[Pláýíñg ~~~]</string>
   <string name="announce_seeked" formatted="false">[Pláýbáçk pósítíóñ çháñgéd tó {position_s, plural, one {# séçóñd} other {# séçóñds}} ~~~]</string>
   <string name="control_ad_learn_more" formatted="false">[Léárñ móré ~~~]</string>
+  <string name="control_cancel" formatted="false">[Çáñçél ~~~]</string>
   <string name="control_fullscreen" formatted="false">[Fúll sçrééñ ~~~]</string>
   <string name="control_go_live" formatted="false">[Gó tó lívé ~~~]</string>
   <string name="control_live" formatted="false">[LÍVÉ ~~~]</string>
@@ -19,6 +20,7 @@
   <string name="control_pause" formatted="false">[Páúsé ~~~]</string>
   <string name="control_pip" formatted="false">[Píçtúré íñ píçtúré ~~~]</string>
   <string name="control_play" formatted="false">[Pláý ~~~]</string>
+  <string name="control_play_now" formatted="false">[Pláý ñów ~~~]</string>
   <string name="control_replay" formatted="false">[Répláý ~~~]</string>
   <string name="control_seek" formatted="false">[Séék ~~~]</string>
   <string name="control_settings" formatted="false">[Séttíñgs ~~~]</string>
@@ -58,6 +60,14 @@
   <string name="menu_speed" formatted="false">[Spééd ~~~]</string>
   <string name="menu_speed_normal" formatted="false">[Ñórmál ~~~]</string>
   <string name="menu_subtitles" formatted="false">[Súbtítlés ~~~]</string>
+  <string name="notice_behind_live" formatted="false">[Thát párt ís ñó lóñgér áváíláblé. Pláýíñg thé óldést óñé. ~~~]</string>
+  <string name="notice_dismiss" formatted="false">[Dísmíss ~~~]</string>
+  <string name="notice_hdr_lost" formatted="false">[HDR ísñ’t áváíláblé óñ thís sçrééñ ñów. Pláýíñg íñ SDR. ~~~]</string>
+  <string name="notice_incomplete" formatted="false">[Thís vídéó ís íñçómplété. Ít éñds át {time}. ~~~]</string>
+  <string name="notice_live_ended" formatted="false">[Thís lívé stréám hás éñdéd ~~~]</string>
+  <string name="notice_subtitles" formatted="false">[Súbtítlés çáñ’t bé shówñ. ~~~]</string>
+  <string name="notice_up_next" formatted="false">[Úp ñéxt ~~~]</string>
+  <string name="notice_up_next_in" formatted="false">[Úp ñéxt íñ {seconds} ~~~]</string>
   <string name="statistics_close" formatted="false">[Çlósé státístíçs ~~~]</string>
   <string name="statistics_code" formatted="false">[Státístíçs çódé ~~~]</string>
   <string name="statistics_copied" formatted="false">[Çópíéd ~~~]</string>
