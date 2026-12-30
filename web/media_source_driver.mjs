@@ -316,6 +316,7 @@ export class MediaSourceController {
   #epoch = 0;
   #reset = null;
   #pendingSeek = null;
+  #assignedSeekTime = null;
   #seekRetries = 0;
   #seekAnnounced = null;
   #watchedPicture = null;
@@ -1063,6 +1064,7 @@ export class MediaSourceController {
 
   #assignSeek(position) {
     this.#element.currentTime = position;
+    this.#assignedSeekTime = this.#element.currentTime;
     this.#pendingSeek = position;
     this.#seekRetries = 0;
   }
@@ -1078,7 +1080,8 @@ export class MediaSourceController {
       this.#pendingSeek = null;
       const picture = this.#watchedPicture;
       if (picture === null) return;
-      if (Math.abs(position - picture.position) <= positionToleranceSeconds) {
+      if (position === this.#assignedSeekTime &&
+          Math.abs(position - picture.position) <= positionToleranceSeconds) {
         picture.settledTime = position;
       } else {
         this.#stopWatchingPicture();
@@ -1097,6 +1100,7 @@ export class MediaSourceController {
       return;
     }
     element.currentTime = target;
+    this.#assignedSeekTime = element.currentTime;
     this.#scheduleSnapshot();
   }
 

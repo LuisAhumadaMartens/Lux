@@ -61,7 +61,8 @@ While it repaints, the driver sends no element snapshot, so the player's positio
 If a positioned reset takes over during a repaint, snapshot suppression continues until the replacement reset
 commits its epoch. Playback, another position from the player, a reset and `close` end the watch. Once the original
 seek settles, a native `seeking` event during a seek or a change in the observed clock ends its frame watch, including
-for nearby positions. When playback starts during a repaint,
+for nearby positions. The reset seek must also settle at the clock value read back immediately after its assignment.
+When playback starts during a repaint,
 the driver restores the position if the element still reports the exact time it reported just after the temporary
 assignment. A change to that time cancels the repaint, including a page seek to a nearby position. The element's
 seek events carry no identifier for a page seek that reports the same time. If the temporary seek still owns the

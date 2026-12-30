@@ -2302,7 +2302,7 @@ test("importing the media output asks about the claim before any player exists",
 });
 
 const afterPictureSeek = async ({
-  ranges = [[6, 10]], frames = true, clockTime, paused = true, announces = true,
+  ranges = [[6, 10]], frames = true, clockTime, paused = true, announces = true, pending = false,
 } = {}) => {
   const environment = makeEnvironment();
   const source = opened(environment);
@@ -2333,7 +2333,7 @@ const afterPictureSeek = async ({
     element.dispatchEvent(new Event("seeked"));
     await tick();
   };
-  await seeked();
+  if (!pending) await seeked();
   const present = (mediaTime) => {
     for (const [handle, callback] of [...callbacks]) {
       callbacks.delete(handle);
@@ -2478,6 +2478,17 @@ test("drops the old frame watch after a nearby page seek", async () => {
     assert.deepEqual(assignments, [7.3, 7.305]);
     assert.equal(callbacks.size, 0);
   }
+});
+
+test("drops the frame watch when a nearby page seek supersedes a pending reset seek", async () => {
+  const { element, assignments, callbacks, seeked, present, elapse } =
+    await afterPictureSeek({ pending: true });
+  present(8);
+  element.currentTime = 7.305;
+  await seeked();
+  await elapse(3);
+  assert.deepEqual(assignments, [7.3, 7.305]);
+  assert.equal(callbacks.size, 0);
 });
 
 test("keeps a seek of the page that interrupts a repaint", async () => {
