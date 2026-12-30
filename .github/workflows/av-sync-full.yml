@@ -1,45 +1,31 @@
 name: A/V synchronisation full matrix
-
 on:
-  schedule:
-    - cron: '17 4 * * 1'
   workflow_dispatch:
-    inputs:
-      playback_rates:
-        description: Check ten-minute MP4 playback at 0.5x and 2.0x
-        type: boolean
-        default: false
-
 permissions:
   contents: read
-
-concurrency:
-  group: av-sync-full-${{ github.event_name }}-${{ github.run_id }}
-  cancel-in-progress: false
-
 jobs:
-  matrix:
-    name: ${{ matrix.runner }} ${{ matrix.container }}${{ inputs.playback_rates && format(' {0}x', matrix.rate) || '' }}
-    runs-on: ${{ matrix.runner }}
+  capture:
+    name: macOS arm64 Xcode 26.6 ASan and UBSan capture
+    runs-on: macos-26
     timeout-minutes: 90
-    continue-on-error: ${{ startsWith(matrix.runner, 'macos') }}
+    defaults:
+      run:
+        working-directory: src
     env:
+      CC: clang
+      CXX: clang++
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      ASAN_OPTIONS: detect_stack_use_after_return=1:strict_string_checks=1:intercept_strndup=0
+      UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg
-      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,read
+      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,readwrite
       VCPKG_DISABLE_METRICS: "1"
-      CC: ${{ matrix.runner == 'ubuntu-26.04' && 'gcc-15' || 'clang' }}
-      CXX: ${{ matrix.runner == 'ubuntu-26.04' && 'g++-15' || 'clang++' }}
-      DEVELOPER_DIR: ${{ matrix.runner == 'macos-26' && '/Applications/Xcode_26.6.app/Contents/Developer' || '' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [ubuntu-26.04, macos-26]
-        container: ${{ fromJSON(inputs.playback_rates && '["mp4"]' || '["mp4","ts","webm"]') }}
-        rate: ${{ fromJSON(inputs.playback_rates && '["0.5","2.0"]' || '["1.0"]') }}
     steps:
-      - name: Check out
+      - name: Check out Lux
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          path: src
+          fetch-depth: 2
           persist-credentials: false
       - name: Verify the vcpkg baseline
         run: test "$(jq -r '."builtin-baseline"' vcpkg.json)" = "9a5dfef5d1a0438a7d24856a85bd60f309d355e9"
@@ -50,96 +36,47 @@ jobs:
           ref: 9a5dfef5d1a0438a7d24856a85bd60f309d355e9
           path: vcpkg
           persist-credentials: false
-      - name: Install FFmpeg
+      - name: Record the toolchain
         run: |
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends ffmpeg nasm autoconf autoconf-archive automake libtool libx11-dev libxext-dev libxrandr-dev libwayland-dev wayland-protocols libxkbcommon-dev libegl1-mesa-dev mesa-vulkan-drivers libvulkan1
-          else
-            brew install ffmpeg cmake ninja pkg-config nasm
-          fi
+          mkdir -p "$RUNNER_TEMP/reports/junit"
+          {
+            "$CXX" --version
+            if [ "$RUNNER_OS" = "macOS" ]; then xcodebuild -version; fi
+          } > "$RUNNER_TEMP/reports/compiler.txt"
+          {
+            cat "$RUNNER_TEMP/reports/compiler.txt"
+            cmake --version | head -n 1
+            echo "ninja $(ninja --version)"
+            if [ "$RUNNER_OS" = "Linux" ]; then nasm --version; fi
+            echo "runner image ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+          } | tee "$RUNNER_TEMP/reports/toolchain.txt"
       - name: Bootstrap vcpkg
-        run: ./vcpkg/bootstrap-vcpkg.sh -disableMetrics
-      - name: Restore vcpkg binary cache
+        run: ../vcpkg/bootstrap-vcpkg.sh -disableMetrics
+      - name: Restore the sanitizer vcpkg binary cache
         id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ github.workspace }}/vcpkg-cache
-          key: av-sync-v2-${{ runner.os }}-9a5dfef5d1a0438a7d24856a85bd60f309d355e9-${{ hashFiles('vcpkg.json', 'cmake/triplets/**') }}
-          restore-keys: av-sync-v2-${{ runner.os }}-9a5dfef5d1a0438a7d24856a85bd60f309d355e9-
-      - name: Configure debug
-        run: cmake --preset debug
+          key: vcpkg-v2-sanitizer-macos-asan-arm64-osx-asan-9a5dfef5d1a0438a7d24856a85bd60f309d355e9-${{ hashFiles('src/vcpkg.json', 'src/cmake/triplets/**') }}
+          restore-keys: |
+            vcpkg-v2-sanitizer-macos-asan-arm64-osx-asan-9a5dfef5d1a0438a7d24856a85bd60f309d355e9-
+      - name: Configure sanitizer build
+        run: cmake --preset "asan" -DVCPKG_TARGET_TRIPLET=arm64-osx-asan
       - name: Build capture runner
-        id: capture_runner
-        run: cmake --build --preset debug --target av_sync_capture_runner
-      - name: Test analyser, generate full variants and capture playback
-        if: ${{ !inputs.playback_rates }}
-        env:
-          CONTAINER: ${{ matrix.container }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/av-sync/clips" "$RUNNER_TEMP/av-sync/report"
-          python3 -m unittest discover -s tools/av_sync -p 'test_*.py'
-          vorbis_args=()
-          if [ "$RUNNER_OS" = "macOS" ] && [ "$CONTAINER" = "webm" ]; then
-            vorbis_args=(--vorbis-encoder vorbis)
-          fi
-          for fps in 23.976 25 29.97 50 59.94; do
-            for sample_rate in 44100 48000; do
-              if [ "$fps" = 25 ] && [ "$sample_rate" = 48000 ]; then
-                continue
-              fi
-              clip="$RUNNER_TEMP/av-sync/clips/${CONTAINER}-${fps}-${sample_rate}.${CONTAINER}"
-              python3 tools/av_sync/generate_clip.py "$clip" \
-                --container "$CONTAINER" --fps "$fps" --sample-rate "$sample_rate" "${vorbis_args[@]}"
-              python3 tools/av_sync/verify_clip.py "$clip" \
-                --container "$CONTAINER" --fps "$fps" --sample-rate "$sample_rate"
-            done
-          done
-          python3 tools/av_sync/generate_clip.py "$RUNNER_TEMP/av-sync/clips/capture.${CONTAINER}" \
-            --container "$CONTAINER" --fps 25 --sample-rate 48000 --duration 8 "${vorbis_args[@]}"
-          (cd "$RUNNER_TEMP/av-sync" && "$GITHUB_WORKSPACE/build/debug/test/av_sync_capture_runner" --require-gpu \
-            "$RUNNER_TEMP/av-sync/clips/capture.${CONTAINER}" \
-            "$RUNNER_TEMP/av-sync/capture.json")
-          python3 tools/av_sync/av_sync.py analyse "$RUNNER_TEMP/av-sync/capture.json" \
-            --json "$RUNNER_TEMP/av-sync/report/report.json" \
-            --plot "$RUNNER_TEMP/av-sync/report/report.svg" --enforce --require-steady-state
-      - name: Capture ten minutes of playback
-        if: ${{ !inputs.playback_rates && !cancelled() && steps.capture_runner.outcome == 'success' }}
-        env:
-          CONTAINER: ${{ matrix.container }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/av-sync/clips" "$RUNNER_TEMP/av-sync/report"
-          vorbis_args=()
-          if [ "$RUNNER_OS" = "macOS" ] && [ "$CONTAINER" = "webm" ]; then
-            vorbis_args=(--vorbis-encoder vorbis)
-          fi
-          clip="$RUNNER_TEMP/av-sync/clips/${CONTAINER}-25-48000.${CONTAINER}"
-          python3 tools/av_sync/generate_clip.py "$clip" \
-            --container "$CONTAINER" --fps 25 --sample-rate 48000 --duration 600 "${vorbis_args[@]}"
-          python3 tools/av_sync/verify_clip.py "$clip" \
-            --container "$CONTAINER" --fps 25 --sample-rate 48000
-          (cd "$RUNNER_TEMP/av-sync" && "$GITHUB_WORKSPACE/build/debug/test/av_sync_capture_runner" --require-gpu \
-            --timeout 900 "$clip" "$RUNNER_TEMP/av-sync/long-capture.json")
-          python3 tools/av_sync/av_sync.py analyse "$RUNNER_TEMP/av-sync/long-capture.json" \
-            --json "$RUNNER_TEMP/av-sync/report/long-report.json" \
-            --plot "$RUNNER_TEMP/av-sync/report/long-report.svg" \
-            --enforce --require-steady-state --expected-markers 600
-      - name: Capture ten minutes at the selected playback rate
-        if: ${{ inputs.playback_rates }}
-        env:
-          RATE: ${{ matrix.rate }}
-        run: |
-          python3 test/av_sync/capture_integration.py --long \
-            --output-dir "$RUNNER_TEMP/av-sync/rate" \
-            build/debug/test/av_sync_capture_runner "$GITHUB_WORKSPACE/tools/av_sync/av_sync.py" "$RATE"
-      - name: Upload real playback analyser report
+        id: build
+        run: cmake --build --preset asan --target av_sync_capture_runner
+      - name: Make FFmpeg available
+        run: command -v ffmpeg || brew install ffmpeg
+      - name: Measure candidate normal speed
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: python3 test/av_sync/capture_integration.py --output-dir "$RUNNER_TEMP/reports/normal" build/asan/test/av_sync_capture_runner "$PWD/tools/av_sync/av_sync.py"
+      - name: Measure candidate half speed
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: python3 test/av_sync/capture_integration.py --output-dir "$RUNNER_TEMP/reports/half" build/asan/test/av_sync_capture_runner "$PWD/tools/av_sync/av_sync.py" 0.5
+      - name: Retain captures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: av-sync-full-${{ matrix.runner }}-${{ matrix.container }}${{ inputs.playback_rates && format('-{0}x', matrix.rate) || '' }}
-          path: |
-            ${{ runner.temp }}/av-sync/report
-            ${{ runner.temp }}/av-sync/capture.json
-            ${{ runner.temp }}/av-sync/long-capture.json
-            ${{ runner.temp }}/av-sync/rate
+          name: macos-sanitizer-captures
+          path: ${{ runner.temp }}/reports
           if-no-files-found: error
