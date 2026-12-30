@@ -29,6 +29,12 @@ export const AD_DOTS_STYLE = `.ad-dots {
   mask-image: var(--ad-gaps, none);
   mask-composite: intersect;
 }
+.root[data-width-minimal] .ad-dots {
+  display: none;
+}
+.root[data-progress-states][data-width-minimal] .seekbar[data-ad-dots] .track {
+  mask-image: none;
+}
 .ad-dot {
   position: absolute;
   top: 50%;

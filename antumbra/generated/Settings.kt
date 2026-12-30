@@ -143,6 +143,11 @@ public enum class PlaybackSeekDefaultMode(override val value: String) : LuxSetti
   Fast("fast"),
 }
 
+public enum class PlaybackSeekDragMode(override val value: String) : LuxSettingValue {
+  Accurate("accurate"),
+  Fast("fast"),
+}
+
 public enum class PlaybackSeekFastModeSnap(override val value: String) : LuxSettingValue {
   Previous("previous"),
   Nearest("nearest"),
@@ -549,6 +554,8 @@ public object LuxSettings {
   @JvmField
   public val PLAYBACK_SEEK_DEFAULT_MODE: LuxSettingKey<PlaybackSeekDefaultMode> = enumSetting("playback.seek.default_mode", PlaybackSeekDefaultMode.entries)
   @JvmField
+  public val PLAYBACK_SEEK_DRAG_MODE: LuxSettingKey<PlaybackSeekDragMode> = enumSetting("playback.seek.drag_mode", PlaybackSeekDragMode.entries)
+  @JvmField
   public val PLAYBACK_SEEK_FAST_MODE_SNAP: LuxSettingKey<PlaybackSeekFastModeSnap> = enumSetting("playback.seek.fast_mode_snap", PlaybackSeekFastModeSnap.entries)
   @JvmField
   public val PLAYBACK_SYNC_AUDIO_OFFSET_MS: LuxSettingKey<Long> = longSetting("playback.sync.audio_offset_ms")
@@ -866,6 +873,7 @@ public object LuxSettings {
       PLAYBACK_RATE_MAX,
       PLAYBACK_RATE_MIN,
       PLAYBACK_SEEK_DEFAULT_MODE,
+      PLAYBACK_SEEK_DRAG_MODE,
       PLAYBACK_SEEK_FAST_MODE_SNAP,
       PLAYBACK_SYNC_AUDIO_OFFSET_MS,
       PLAYBACK_SYNC_FRAME_DROP_LATENESS_PERCENT,

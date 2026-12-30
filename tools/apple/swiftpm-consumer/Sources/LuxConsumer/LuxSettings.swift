@@ -155,6 +155,11 @@ public enum LuxSettings {
         case fast
     }
 
+    public enum PlaybackSeekDragMode: String, Sendable, CaseIterable {
+        case accurate
+        case fast
+    }
+
     public enum PlaybackSeekFastModeSnap: String, Sendable, CaseIterable {
         case previous
         case nearest
@@ -858,6 +863,10 @@ public enum LuxSettings {
     )
     public static let playbackSeekDefaultMode = LuxSettingKey<LuxSettings.PlaybackSeekDefaultMode>.enumeration(
         "playback.seek.default_mode",
+        allowedValues: "one of: accurate, fast"
+    )
+    public static let playbackSeekDragMode = LuxSettingKey<LuxSettings.PlaybackSeekDragMode>.enumeration(
+        "playback.seek.drag_mode",
         allowedValues: "one of: accurate, fast"
     )
     public static let playbackSeekFastModeSnap = LuxSettingKey<LuxSettings.PlaybackSeekFastModeSnap>.enumeration(

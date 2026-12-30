@@ -105,6 +105,22 @@ since = "0.1.0"
 description = "Default seek mode for user interface seek controls. The default is `accurate`. HTML `currentTime` remains accurate and `fastSeek()` remains fast."
 
 [[settings]]
+key = "playback.seek.drag_mode"
+type = "enum"
+default = "accurate"
+values = [
+  { value = "accurate", description = "Show the exact frame at the pointer and hold playback until the drag ends." },
+  { value = "fast", description = "Show a nearby keyframe while dragging and seek to the exact frame on release." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "end_user"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "Picture shown while the seek bar is dragged. The default is `accurate`; `fast` suits devices too slow to decode from a keyframe on each move. A change applies to the next drag."
+
+[[settings]]
 key = "playback.seek.fast_mode_snap"
 type = "enum"
 default = "previous"

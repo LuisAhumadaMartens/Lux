@@ -152,6 +152,7 @@ func visitEveryLuxSetting(_ visitor: inout some LuxSettingVisitor) throws {
     try visitor.visit(LuxSettings.playbackRateMax)
     try visitor.visit(LuxSettings.playbackRateMin)
     try visitor.visit(LuxSettings.playbackSeekDefaultMode)
+    try visitor.visit(LuxSettings.playbackSeekDragMode)
     try visitor.visit(LuxSettings.playbackSeekFastModeSnap)
     try visitor.visit(LuxSettings.playbackSyncAudioOffsetMs)
     try visitor.visit(LuxSettings.playbackSyncFrameDropLatenessPercent)
@@ -243,4 +244,4 @@ protocol LuxSettingVisitor {
     mutating func visit<Value: Sendable & Equatable>(_ key: LuxSettingKey<Value>) throws
 }
 
-let luxSettingCount = 234
+let luxSettingCount = 235

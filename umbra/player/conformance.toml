@@ -401,7 +401,7 @@ tests = [
 name = "currentSrc"
 kind = "attribute"
 status = "absent"
-note = "Outside the v1 subset; follows with `<source>` children."
+note = "Ordered content sources and the selected URL are planned in ADR-0108 (#2840)."
 
 [[row]]
 name = "crossOrigin"

@@ -7,13 +7,17 @@ const APPEARANCE = {
   "--centre-play-border": "1px solid rgb(255 255 255 / 16%)",
 };
 const SIZES = Object.freeze([
-  { below: 240, box: 40, bare: 36, disc: 28, top: 46 },
   { below: 340, box: 0, bare: 0, disc: 0, top: 50 },
   { below: 480, box: 56, bare: 52, disc: 28, top: 41 },
   { below: 620, box: 56, bare: 54, disc: 30, top: 50 },
   { below: Number.POSITIVE_INFINITY, box: 72, bare: 72, disc: 36, top: 50 },
 ]);
 const EDGE_ICON = 60;
+
+export const MINIMAL_DISC = Object.freeze({
+  "--minimal-play-disc": APPEARANCE["--centre-play-disc"],
+  "--minimal-play-disc-icon": "28px",
+});
 
 export const CENTRE_PLAY_STYLE = `.centre-play {
   position: absolute;
@@ -63,6 +67,14 @@ export const CENTRE_PLAY_STYLE = `.centre-play {
 }
 .root[data-layout="tv"] .centre-play {
   pointer-events: none;
+}
+.root[data-minimal-disc] .minimal-play button {
+  border-radius: 50%;
+  background: var(--minimal-play-disc);
+}
+.root[data-minimal-disc] .minimal-play .icon {
+  width: var(--minimal-play-disc-icon);
+  height: var(--minimal-play-disc-icon);
 }
 .root[data-motion="reduced"] .centre-play {
   transition: none;

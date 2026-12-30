@@ -158,11 +158,6 @@ struct CentrePlayTier {
 inline constexpr CentrePlayTier kWideCentrePlay{
     .below = 0, .box = 72, .bare_icon = 72, .disc_icon = 36, .centre = 0.5F};
 inline constexpr auto kNarrowCentrePlay = std::to_array<CentrePlayTier>({
-    {.below = 240,
-     .box = 40,
-     .bare_icon = 36,
-     .disc_icon = 28,
-     .centre = 0.46F},
     {.below = 340, .box = 0, .bare_icon = 0, .disc_icon = 0, .centre = 0.5F},
     {.below = 480,
      .box = 56,
@@ -172,6 +167,7 @@ inline constexpr auto kNarrowCentrePlay = std::to_array<CentrePlayTier>({
     {.below = 620, .box = 56, .bare_icon = 54, .disc_icon = 30, .centre = 0.5F},
 });
 inline constexpr float kEdgeCentrePlayIcon = 60.0F;
+inline constexpr float kMinimalDiscIcon = 28.0F;
 inline constexpr float kSmallSpinnerWidth = 480.0F;
 inline constexpr float kSmallestSpinnerWidth = 240.0F;
 inline constexpr float kSmallSpinner = 40.0F;
