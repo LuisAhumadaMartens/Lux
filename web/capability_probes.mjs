@@ -95,11 +95,16 @@ export class CapabilitySession {
     const decoder = stream.type === "audio" ? this.#api.AudioDecoder : this.#api.VideoDecoder;
     const config = stream.type === "audio"
       ? { codec: stream.codec, sampleRate: stream.sampleRate ?? 48000, numberOfChannels: stream.channels ?? 2 }
-      : { codec: stream.codec, codedWidth: stream.width, codedHeight: stream.height };
+      : {
+        codec: stream.codec,
+        ...(stream.width > 0 && stream.height > 0 && {
+          codedWidth: stream.width, codedHeight: stream.height,
+        }),
+      };
     const decoderResult = typeof decoder?.isConfigSupported === "function"
-      ? await safeCall(() => decoder.isConfigSupported(config), { supported: false })
-      : { supported: false };
-    if (typeof stream.codec === "string" && typeof decoder?.isConfigSupported === "function") {
+      ? await safeCall(() => decoder.isConfigSupported(config), undefined)
+      : undefined;
+    if (typeof stream.codec === "string" && typeof decoderResult?.supported === "boolean") {
       const key = `${stream.type}:${stream.codec}`;
       this.#webcodecs.set(key, this.#webcodecs.get(key) === true || decoderResult.supported === true);
     }
@@ -111,7 +116,7 @@ export class CapabilitySession {
         powerEfficient: decodingInfo.powerEfficient === true,
       }),
       webcodecs: Object.freeze({
-        supported: decoderResult.supported === true,
+        supported: decoderResult?.supported === true,
         smooth: fileDecodingInfo.smooth === true,
         powerEfficient: fileDecodingInfo.powerEfficient === true,
       }),

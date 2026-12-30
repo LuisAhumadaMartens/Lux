@@ -64,9 +64,9 @@ and reports `committed` only when they would choose the other path. The record c
 ## Capability probes in the shipped player
 
 The shipped player asks `MediaCapabilities.decodingInfo` about the renditions of every presentation it loads and
-shows the answers for the selected ones in the statistics overlay of `<lux-player>`. The answers are for the reader.
-They do not change the output path or the renditions that adaptive bitrate selection may use, which still follow the
-synchronous answers of the port ([ADR-0057](../adr/0057-play-the-webcodecs-path-through-the-reference-player.md)).
+shows the answers for the selected ones in the statistics overlay of `<lux-player>`. The port uses synchronous
+answers from the frame output for the WebCodecs path
+([ADR-0057](../adr/0057-play-the-webcodecs-path-through-the-reference-player.md)).
 
 Umbra announces the renditions that the public track lists report, with
 `CapabilityProvider::ObserveRendition` ([port contract](port-contract.md), version 47). Each announcement carries the
@@ -97,11 +97,16 @@ durations, Matroska and WebM tracks without a default duration, and MPEG-TS, FLV
 timing information.
 
 In the page, `createMediaOutputs` keeps one `CapabilitySession` for the Wasm module, which is the session of
-ADR-0036. It probes each distinct stream once, however many tracks, loads or players describe it. Each media element
-has a record of the latest description of each track of its current load, so a period that reuses a track identifier
-replaces the earlier description. `LuxPlayer` clears the record when a load
-starts, in `load()` and when `src` is set, before the engine is called, so an answer for an earlier load can never
-appear in a later one.
+ADR-0036. It probes each distinct stream once, however many tracks, loads or players describe it. The frame output
+consults its decoder registry and this session's WebCodecs answers by stream type and codec string. An unprobed
+codec or a rejected probe contributes no answer. The frame output uses an explicit negative answer unless a probe
+or decoder configuration has found support for the same codec. The first synchronous query can run before the background
+probe completes. Subsequent queries, including those for later loads, can use the cached answer to select the
+output path and eligible renditions. The decoder still checks the actual configuration before using it.
+
+Each media element keeps the current load's track descriptions. A period that reuses a track identifier replaces
+the earlier description. `LuxPlayer` clears the record in `load()` and in the `src` setter before calling the engine,
+so the statistics overlay shows answers for the current load.
 
 `LuxPlayer.decodingProbes` joins the record to the selected video track and the enabled audio track of the public
 track lists, and returns the answers for the committed output path:

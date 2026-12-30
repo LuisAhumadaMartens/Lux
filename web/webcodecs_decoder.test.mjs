@@ -903,6 +903,56 @@ test("codec support falls back to the capability session cache", () => {
   assert.equal(support.lookup(StreamKind.video, "avc1.64001f"), CodecSupport.supported);
 });
 
+test("later media offers use the module's background WebCodecs answers", async () => {
+  const { api, state, probes } = fakeCodec(StreamKind.video);
+  api.requestAnimationFrame = () => 1;
+  api.cancelAnimationFrame = () => {};
+  const element = new EventTarget();
+  const canvas = Object.assign(new EventTarget(), {
+    getContext() {},
+    getBoundingClientRect() {},
+  });
+  element.getRootNode = () => ({ host: { videoElement: element, canvasElement: canvas } });
+
+  const module = fakeModule();
+  const offer = (instance) => {
+    offerMediaOutput(instance, element, api);
+    return [instance.LuxMediaOutputs.claim(), instance.LuxFrameOutputs.claim()];
+  };
+  const [media, frame] = offer(module);
+  const support = (instance, id, codec) =>
+    instance.LuxFrameOutputs.supportsCodec(id, StreamKind.video, codec);
+  const avc = "avc1.64001f";
+  const hevc = "hvc1.1.6.L93.B0";
+  const av1 = "av01.0.04M.08";
+  const probe = (codec, width, height) => module.LuxMediaOutputs.probe(
+    media, codec, true, `video/mp4; codecs="${codec}"`, codec, width, height, 5000000, 30, 0, 0);
+  const completeProbe = () => new Promise((resolve) => setImmediate(resolve));
+
+  probe(avc, 0, 0);
+  assert.equal(support(module, frame, avc), CodecSupport.unknown);
+  await completeProbe();
+  assert.deepEqual(probes[0], { codec: avc });
+
+  state.supported = false;
+  probe(hevc, 1920, 1080);
+  await completeProbe();
+  state.probeError = new TypeError("Invalid decoder configuration");
+  probe(av1, 1920, 1080);
+  await completeProbe();
+
+  module.LuxFrameOutputs.release(frame);
+  module.LuxMediaOutputs.release(media);
+  const [, nextFrame] = offer(module);
+  assert.equal(support(module, nextFrame, avc), CodecSupport.supported);
+  assert.equal(support(module, nextFrame, hevc), CodecSupport.unsupported);
+  assert.equal(support(module, nextFrame, av1), CodecSupport.unknown);
+
+  const other = fakeModule();
+  const [, otherFrame] = offer(other);
+  assert.equal(support(other, otherFrame, avc), CodecSupport.unknown);
+});
+
 function fakeModule() {
   const calls = [];
   const heap = new Uint8Array(4096);
