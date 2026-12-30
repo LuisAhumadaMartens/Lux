@@ -56,6 +56,7 @@ using umbra::theme::testing_support::RecordingProvider;
 constexpr std::string_view kUrl = "https://example.test/a.mp4";
 constexpr std::string_view kClassic = "cat.lux.theme.classic";
 constexpr std::string_view kEdge = "cat.lux.theme.edge";
+constexpr std::string_view kDawn = "cat.lux.theme.dawn";
 constexpr std::string_view kDusk = "cat.example.theme.dusk";
 constexpr uint32_t kThemeBits =
     (1U << LUX_UI_SECTION_THEME_PALETTE) | (1U << LUX_UI_SECTION_THEME_TOKENS) |
@@ -125,8 +126,8 @@ penumbra::StreamConfig VideoStreamConfig() {
   return stream;
 }
 
-constexpr std::array<std::string_view, 3> kOfficialThemes = {
-    kClassic, kEdge, "cat.lux.theme.inline"};
+constexpr std::array<std::string_view, 4> kOfficialThemes = {
+    kClassic, kEdge, "cat.lux.theme.inline", kDawn};
 
 std::string_view TypeName(lux::design_tokens::TokenType type) {
   using lux::design_tokens::TokenType;
@@ -1057,7 +1058,8 @@ TEST_F(CApiThemeTest, TheTokensFollowTheReportedSchemeByIdentifier) {
     const auto dark_token = dark_tokens.find(name);
     const auto light_token = light_tokens.find(name);
     if (dark_token != dark_tokens.end() && light_token != light_tokens.end()) {
-      EXPECT_NE(dark_token->second, light_token->second) << theme;
+      EXPECT_EQ(dark_token->second == light_token->second, theme == kDawn)
+          << theme;
     }
   }
   EXPECT_EQ(lux_ui_destroy(ui), LUX_STATUS_OK);
