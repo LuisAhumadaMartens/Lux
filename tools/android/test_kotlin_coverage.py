@@ -204,6 +204,125 @@ class KotlinCoverageTest(unittest.TestCase):
             "umbra::example::Service::Run": 2,
         })
 
+    def test_public_declarations_see_inline_namespaces_and_elaborated_return_types(self):
+        header = self.write("example.h", """
+            namespace n { inline namespace v1 { int new_api(); } struct Opaque* open(); }
+            namespace n::inline v2 { enum Mode mode(); union Value* value(); }
+        """)
+        self.assertEqual(public_declarations(header), {
+            "n::v1::new_api": 1,
+            "n::open": 1,
+            "n::v2::mode": 1,
+            "n::v2::value": 1,
+        })
+
+    def test_public_declarations_keep_every_declarator(self):
+        header = self.write("example.h", """
+            struct Record {
+              int narrow : 3, wide : 4;
+              int left = limit < 2, right = 3;
+              std::map<int, int> table = std::map<int, int>{};
+              void Run(int count = 1, const char* label = "a=b");
+            };
+            typedef void (*Callback)(void* context);
+        """)
+        self.assertEqual(public_declarations(header), {
+            "Record": 1,
+            "Record::narrow": 1,
+            "Record::wide": 1,
+            "Record::left": 1,
+            "Record::right": 1,
+            "Record::table": 1,
+            "Record::Run": 1,
+            "Callback": 1,
+        })
+
+    def test_public_declarations_reject_syntax_they_cannot_inventory(self):
+        for source in (
+            "DECLARE_API(Player);",
+            "DECLARE_API(Player) int Read();",
+            "namespace n { DECLARE_API(Player) }",
+            "class LUX_EXPORT Player { public: void Play(); };",
+            "namespace { int Hidden(); }",
+            "typedef struct { int value; } Anonymous;",
+            "constexpr struct Tag { int value; } tag{};",
+            "enum Mode { LIST(ENTRY) };",
+            "using namespace umbra;",
+            "int (Parenthesised)();",
+            "int first{1}, second{2};",
+            'const char* kRaw = R"(raw)";',
+        ):
+            with self.subTest(source=source):
+                with self.assertRaisesRegex(ValueError, "annot inventory"):
+                    public_declarations(self.write("example.h", source))
+
+    def install_root(self, rule, header="example.h"):
+        source = self.directory / "umbra/example"
+        (source / "include/umbra/example").mkdir(parents=True, exist_ok=True)
+        (source / "include/umbra/example" / header).write_text("int Read();", encoding="utf-8")
+        (source / "CMakeLists.txt").write_text(rule, encoding="utf-8")
+        return [name for name, _ in installed_headers(self.directory)]
+
+    def test_supported_install_rules_are_accepted(self):
+        self.assertEqual(self.install_root("""
+            # install(FILES ignored.h DESTINATION include)
+            install(TARGETS example EXPORT LuxTargets ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+            INSTALL(DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+            install(EXPORT LuxTargets DESTINATION "${_package}")
+            install(FILES "${CMAKE_CURRENT_BINARY_DIR}/LuxConfig.cmake" DESTINATION "${_package}")
+            message(STATUS "install(FILES quoted.h)")
+        """), ["umbra/example/example.h"])
+
+    def test_an_unsupported_public_header_install_rule_fails(self):
+        for rule in (
+            'install(FILES installed.h DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/umbra")',
+            'install(FILES ${headers} DESTINATION "${_package}")',
+            'install(DIRECTORY public/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")',
+            'install(DIRECTORY include DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")',
+            'install(DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/extra")',
+            'install(TARGETS example FILE_SET HEADERS)',
+            'set_target_properties(example PROPERTIES PUBLIC_HEADER installed.h)',
+            'file(INSTALL installed.h DESTINATION "${CMAKE_INSTALL_PREFIX}/include")',
+            'install(SCRIPT copy_headers.cmake)',
+        ):
+            with self.subTest(rule=rule):
+                with self.assertRaisesRegex(ValueError, "unsupported"):
+                    self.install_root(rule)
+
+    def test_an_unrecognised_installed_file_fails(self):
+        with self.assertRaisesRegex(ValueError, "not a recognised header"):
+            self.install_root('install(DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")',
+                              header="list.inc")
+
+    def test_install_rules_outside_the_project_are_ignored(self):
+        for name, marker in (("build", None), ("out", "CMakeCache.txt"), ("vcpkg", ".vcpkg-root"), ("sdk", ".git")):
+            checkout = self.directory / name
+            checkout.mkdir()
+            (checkout / "CMakeLists.txt").write_text("install(FILES a.h DESTINATION include)", encoding="utf-8")
+            if marker:
+                (checkout / marker).write_text("", encoding="utf-8")
+        self.assertEqual(list(installed_headers(self.directory)), [])
+
+    def test_a_bound_error_missing_from_the_kotlin_baseline_fails(self):
+        api = kotlin_coverage.KOTLIN_API.read_text(encoding="utf-8")
+        field = "\tpublic static final field CodecUnsupported Lcat/lux/ErrorCode;\n"
+        self.assertIn(field, api)
+        self.assert_report_fails("KOTLIN_API", self.write("lux-core.api", api.replace(field, "")),
+                                 "missing Kotlin members in ErrorCode: kCodecUnsupported$")
+
+    def test_a_missing_kotlin_error_class_fails(self):
+        api = kotlin_coverage.KOTLIN_API.read_text(encoding="utf-8").replace(
+            "class cat/lux/ErrorCode ", "class cat/lux/FailureCode ")
+        self.assert_report_fails("KOTLIN_API", self.write("lux-core.api", api),
+                                 "name a missing Kotlin class: ErrorCode$")
+
+    def test_bound_c_error_constants_are_checked_against_kotlin(self):
+        classification = {"kotlin": "ErrorCode", "symbols": {"": "LUX_ERROR_CODEC_UNSUPPORTED"}}
+        kotlin_coverage.check_generated_bindings("error_codes.h", classification,
+                                                 {"ErrorCode": {"CodecUnsupported"}})
+        with self.assertRaisesRegex(RuntimeError, "LUX_ERROR_CODEC_UNSUPPORTED"):
+            kotlin_coverage.check_generated_bindings("error_codes.h", classification, {"ErrorCode": set()})
+
     def test_an_unbound_c_function_fails(self):
         header = kotlin_coverage.C_API_HEADER.read_text(encoding="utf-8")
         header += "\nlux_status lux_player_rewind(lux_handle player);\n"

@@ -198,6 +198,8 @@ PUBLIC_TYPES = {
     "VideoTrackKind": (["LuxVideoTrackKind"], "Bound."),
 }
 
+CLASSIFICATION_STATUSES = {"Bound", "Follow-up", "Internal", "Proposed exclusion"}
+
 C_API_EXCLUSIONS = {
     "lux_player_poll_entry": "Superseded by lux_player_poll_entry_with_detail, which the bindings call.",
     "lux_player_poll_event": "Superseded by lux_player_poll_entry_with_detail, which the bindings call.",
@@ -380,13 +382,36 @@ def additional_declarations(events):
     return results
 
 
-def check_cpp_classifications(declarations):
+def kotlin_constant(symbol):
+    return re.sub(r"^(?:k(?=[A-Z])|LUX_ERROR_)", "", symbol).replace("_", "").lower()
+
+
+def check_generated_bindings(header, classification, classes):
+    owner = classification.get("kotlin")
+    if owner not in classes:
+        raise RuntimeError(f"{header}: bound declarations name a missing Kotlin class: {owner}")
+    members = {member.lower() for member in classes[owner]}
+    missing = sorted(
+        symbol
+        for names in classification["symbols"].values()
+        for symbol in names.split()
+        if symbol != owner and kotlin_constant(symbol) not in members
+    )
+    if missing:
+        raise RuntimeError(f"{header}: missing Kotlin members in {owner}: " + ", ".join(missing))
+
+
+def check_cpp_classifications(declarations, classes):
     classifications = json.loads(CPP_CLASSIFICATIONS.read_text(encoding="utf-8"))
     check_classified("installed C++ header", set(declarations), classifications)
     rows = []
     for header, symbols in sorted(declarations.items()):
         recorded = collections.Counter()
         for classification in classifications[header]:
+            if classification["status"] not in CLASSIFICATION_STATUSES:
+                raise RuntimeError(f"{header}: unknown classification status: {classification['status']}")
+            if classification["status"] == "Bound":
+                check_generated_bindings(header, classification, classes)
             group = collections.Counter(
                 owner + name for owner, members in classification["symbols"].items()
                 for name in members.split()
@@ -430,7 +455,7 @@ def report():
     if unbound:
         raise RuntimeError("Events without a Kotlin class: " + ", ".join(unbound))
     called = check_c_api()
-    additional = check_cpp_classifications(additional_declarations(events))
+    additional = check_cpp_classifications(additional_declarations(events), classes)
 
     lines = [
         "# Kotlin binding coverage",

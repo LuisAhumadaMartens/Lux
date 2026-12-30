@@ -221,7 +221,14 @@ The emulator tests verify behaviour through JNI.
 `tools/android/kotlin_cpp_classifications.json` records the remaining names by installed header and scope.
 Repeated names record overloads. When a declaration changes the inventory, classify it through a Kotlin binding,
 name its follow-up issue or submit a reason to exclude it. The check rejects new declarations and stale inventory
-entries before report generation.
+entries before report generation. A bound entry names its Kotlin class, and each listed constant must have a member
+of that class in the recorded public API.
+
+The scanner is not a C++ compiler, so it stops on anything it does not recognise instead of leaving it out. It
+accepts one public header install rule, `install(DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")`,
+and rejects other forms, such as single header files, file sets or header properties. It also rejects installed
+files without a header suffix and declarations it cannot name, such as those written through a function-like
+macro. Extend `tools/android/cpp_inventory.py`, with a test, when a header or an install rule needs a new form.
 
 After adding the binding or the exclusion, regenerate the report:
 

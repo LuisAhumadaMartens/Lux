@@ -1,31 +1,113 @@
 import collections
+import os
+import pathlib
 import re
 
 
-HEADER_INSTALL = re.compile(
-    r'\binstall\s*\(\s*DIRECTORY\s+"?include/?"?\s+DESTINATION\s+"?\$\{CMAKE_INSTALL_INCLUDEDIR\}"?(?=\s|\))',
-    re.I,
-)
+HEADER_SUFFIXES = {".h", ".hh", ".hpp", ".hxx"}
+HEADER_DIRECTORY_RULE = ["DIRECTORY", "include/", "DESTINATION", "${CMAKE_INSTALL_INCLUDEDIR}"]
+CMAKE_SKIPPED = {"node_modules", "vcpkg_installed"}
+CMAKE_COMMENTS_AND_STRINGS = re.compile(r'"(?:\\.|[^"\\])*"|#\[(=*)\[[\s\S]*?\]\1\]|#[^\n]*')
+CMAKE_COMMAND = re.compile(r'"(?:\\.|[^"\\])*"|\b(install|file)\s*\(', re.I)
+CMAKE_ARGUMENT = re.compile(r'"((?:\\.|[^"\\])*)"|([()])|((?:\\.|[^\s"()\\])+)')
+CMAKE_HEADER_PROPERTIES = re.compile(r"\b(?:PUBLIC_HEADER|PRIVATE_HEADER)\b")
 COMMENTS_AND_LITERALS = re.compile(
     r'//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|(?<!\w)\'(?:\\.|[^\'\\])*\''
 )
-DIRECTIVE = re.compile(r'^\s*#([^\n\\]*(?:\\\n[^\n\\]*)*)', re.M)
+DIRECTIVE = re.compile(r'^[ \t]*#(?:\\[\s\S]|[^\\\n])*', re.M)
+DEFINE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(\w+)", re.M)
 TOKEN = re.compile(
     r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|\d[\w\'.]*|[A-Za-z_]\w*|::|<=>|\[\[|\]\]|->|[^\s]'
 )
 IDENTIFIER = re.compile(r'[A-Za-z_]\w*')
 GROUPS = {"(": ")", "[": "]", "[[": "]]", "{": "}"}
 INTERNAL = {"internal", "detail"}
+CLASS_KEYS = {"class", "struct", "union", "enum"}
+SPECIFIERS = {"consteval", "constexpr", "explicit", "extern", "friend", "inline", "static", "virtual", '"C"'}
+CALLED_SPECIFIERS = {"decltype", "explicit", "noexcept"}
+KEYWORDS = frozenset("""
+    alignas alignof asm auto bool break case catch char char8_t char16_t char32_t class concept const consteval
+    constexpr constinit const_cast continue co_await co_return co_yield decltype default delete do double
+    dynamic_cast else enum explicit export extern false float for friend goto if inline int long mutable
+    namespace new noexcept nullptr operator private protected public register reinterpret_cast requires return
+    short signed sizeof static static_assert static_cast struct switch template this thread_local throw true try
+    typedef typeid typename union unsigned using virtual void volatile wchar_t while
+""".split())
+
+
+def is_outside_project(root, directory):
+    if any((directory / marker).exists() for marker in (".git", ".vcpkg-root", "CMakeCache.txt")):
+        return True
+    return directory.name == "build" and (
+        directory.parent == root or any(directory.parent.glob("build.gradle*")))
+
+
+def cmake_files(root):
+    for directory, subdirectories, names in os.walk(root):
+        directory = pathlib.Path(directory)
+        subdirectories[:] = sorted(
+            name for name in subdirectories
+            if not name.startswith(".") and name not in CMAKE_SKIPPED
+            and (directory / name).relative_to(root).as_posix() != "cmake/ports"
+            and not is_outside_project(root, directory / name)
+        )
+        for name in sorted(names):
+            if name == "CMakeLists.txt" or name.endswith((".cmake", ".cmake.in")):
+                yield directory / name
+
+
+def cmake_commands(content):
+    content = CMAKE_COMMENTS_AND_STRINGS.sub(lambda match: match[0] if match[0].startswith('"') else " ", content)
+    for command in CMAKE_COMMAND.finditer(content):
+        if not command[1]:
+            continue
+        arguments = []
+        depth = 1
+        for argument in CMAKE_ARGUMENT.finditer(content, command.end()):
+            depth += (argument[2] == "(") - (argument[2] == ")")
+            if not depth:
+                break
+            arguments.append(next(group for group in argument.groups() if group is not None))
+        else:
+            raise ValueError(f"Unclosed CMake {command[1]} command")
+        yield command[1].lower(), arguments
+
+
+def installs_headers(path):
+    content = path.read_text(encoding="utf-8")
+    if CMAKE_HEADER_PROPERTIES.search(content):
+        raise ValueError(f"{path}: unsupported public header property")
+    found = False
+    for command, arguments in cmake_commands(content):
+        keyword = arguments[0] if arguments else ""
+        if command == "file":
+            supported = keyword.upper() != "INSTALL"
+        elif keyword == "DIRECTORY":
+            supported = arguments == HEADER_DIRECTORY_RULE and path.name == "CMakeLists.txt"
+            found = found or supported
+        elif keyword == "FILES":
+            sources = arguments[1:arguments.index("DESTINATION")] if "DESTINATION" in arguments else []
+            supported = bool(sources) and all(source.endswith(".cmake") for source in sources)
+        elif keyword == "TARGETS":
+            supported = "FILE_SET" not in arguments
+        else:
+            supported = keyword == "EXPORT"
+        if not supported:
+            raise ValueError(f"{path}: unsupported install rule: {command}({' '.join(arguments)})")
+    return found
 
 
 def installed_headers(root):
-    for layer in ("antumbra", "penumbra", "umbra"):
-        for cmake in sorted((root / layer).rglob("CMakeLists.txt")):
-            if HEADER_INSTALL.search(cmake.read_text(encoding="utf-8")):
-                include = cmake.parent / "include"
-                for header in sorted(include.rglob("*")):
-                    if header.suffix in {".h", ".hh", ".hpp", ".hxx"}:
-                        yield header.relative_to(include).as_posix(), header
+    for cmake in cmake_files(root):
+        if not installs_headers(cmake):
+            continue
+        include = cmake.parent / "include"
+        for header in sorted(include.rglob("*")):
+            if header.is_dir():
+                continue
+            if header.suffix not in HEADER_SUFFIXES:
+                raise ValueError(f"{header}: installed file is not a recognised header")
+            yield header.relative_to(include).as_posix(), header
 
 
 def matching_groups(tokens):
@@ -44,87 +126,171 @@ def matching_groups(tokens):
     return closes
 
 
-def declaration_name(prefix):
-    if not prefix:
-        return None
-    if prefix[0] == "using":
-        return prefix[1] if prefix[1] != "namespace" else None
-    if "operator" in prefix:
-        operator = prefix.index("operator")
-        tail = prefix[operator + 1:]
+def unsupported(tokens):
+    return ValueError("Cannot inventory C++ declaration: " + " ".join(tokens))
+
+
+def is_name(token):
+    return bool(IDENTIFIER.fullmatch(token)) and token not in KEYWORDS
+
+
+def closing_angle(tokens, start):
+    depth = 0
+    index = start
+    while index < len(tokens):
+        token = tokens[index]
+        if token in {"(", "[", "[[", "{"}:
+            index = matching_groups(tokens[index:])[0] + index
+        depth += (token == "<") - (token == ">")
+        if not depth:
+            return index
+        index += 1
+    return None
+
+
+def before_initializer(tokens):
+    closes = matching_groups(tokens)
+    index = 0
+    while index < len(tokens):
+        if tokens[index] == "=":
+            return tokens[:index]
+        index = closes.get(index, index) + 1
+    return tokens
+
+
+def parameter_list(tokens):
+    closes = matching_groups(tokens)
+    depth = 0
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        if token == "(" and not depth and tokens[index - 1] not in CALLED_SPECIFIERS:
+            return index
+        if token in GROUPS:
+            index = closes[index]
+        depth += (token == "<") - (token == ">" and depth > 0)
+        index += 1
+    return None
+
+
+def declaration_name(tokens, owner=None, continued=False):
+    if not tokens:
+        raise unsupported(tokens)
+    if "operator" in tokens:
+        tail = tokens[tokens.index("operator") + 1:]
         if tail[:2] in (["(", ")"], ["[", "]"]):
             return "operator" + "".join(tail[:2])
+        if "(" not in tail:
+            raise unsupported(tokens)
         return "operator" + "".join(tail[:tail.index("(")])
-    if prefix[0] == "friend" and prefix[1] in {"class", "struct"}:
-        return None
-    before_initializer = prefix[:prefix.index("=")] if "=" in prefix else prefix
-    if "(" in before_initializer:
-        depth = 0
-        for index, token in enumerate(before_initializer):
-            if token == "<":
-                depth += 1
-            elif token == ">":
-                depth -= 1
-            elif token == "(" and depth == 0:
-                if prefix[index + 1:index + 2] == ["*"]:
-                    return prefix[index + 2]
-                name = prefix[index - 1]
-                return "~" + name if prefix[index - 2:index - 1] == ["~"] else name
-    if "[" in before_initializer:
-        before_initializer = before_initializer[:before_initializer.index("[")]
-    names = [token for token in before_initializer if IDENTIFIER.fullmatch(token)]
-    return names[-1] if names else None
+    head = before_initializer(tokens)
+    paren = parameter_list(head)
+    if paren is not None:
+        if head[paren + 1:paren + 2] == ["*"]:
+            name, start = head[paren + 2], paren
+        else:
+            name, start = head[paren - 1], paren - 1
+            if head[start - 1:start] == ["~"]:
+                name, start = "~" + name, start - 1
+        typed = any(token not in SPECIFIERS for token in head[:start])
+        if not is_name(name.removeprefix("~")) or not (typed or name.removeprefix("~") == owner):
+            raise unsupported(tokens)
+        return name
+    if "[" in head:
+        head = head[:head.index("[")]
+    if not head or not is_name(head[-1]):
+        raise unsupported(tokens)
+    if continued:
+        if any(token not in {"*", "&", "const"} for token in head[:-1]):
+            raise unsupported(tokens)
+    elif not any(token not in SPECIFIERS for token in head[:-1]):
+        raise unsupported(tokens)
+    return head[-1]
 
 
-def declarators(tokens, closes, start, end):
-    if tokens[start:start + 1] == ["using"]:
-        yield tokens[start:end]
-        return
-    index = start
-    angles = 0
+def declarators(tokens):
+    closes = matching_groups(tokens)
+    start = index = angles = 0
     initialized = False
-    while index < end:
+    width = None
+    while index < len(tokens):
         token = tokens[index]
         if token in GROUPS:
             index = closes[index] + 1
             continue
-        if token == ":" and not angles and not initialized:
-            end = index
-            break
-        if token == "=" and not angles:
+        if token == ":" and not angles and not initialized and width is None:
+            width = index
+            if parameter_list(tokens[start:index]) is not None:
+                break
+        if token == "=" and not angles and tokens[index - 1] != "operator":
             initialized = True
         elif not initialized:
             angles += (token == "<") - (token == ">" and angles > 0)
+        elif token == "<" and IDENTIFIER.fullmatch(tokens[index - 1]):
+            closing = closing_angle(tokens, index)
+            if closing is not None and "=" not in tokens[index:closing]:
+                index = closing
         if token == "," and not angles and tokens[index - 1] != "operator":
-            yield tokens[start:index]
+            yield tokens[start:index if width is None else width]
             start = index + 1
             initialized = False
+            width = None
         index += 1
-    yield tokens[start:end]
+    yield tokens[start:len(tokens) if width is None else width]
 
 
 def without_specifiers(prefix):
+    closes = matching_groups(prefix)
     result = []
     index = 0
-    if prefix[:2] == ["template", "<"]:
-        depth = 1
-        index = 2
-        while depth:
-            depth += (prefix[index] == "<") - (prefix[index] == ">")
-            index += 1
     while index < len(prefix):
-        if prefix[index] == "[[":
-            index = prefix.index("]]", index) + 1
+        if prefix[index:index + 2] == ["template", "<"]:
+            closing = closing_angle(prefix, index + 1)
+            if closing is None:
+                raise unsupported(prefix)
+            index = closing + 1
+        elif prefix[index] == "[[":
+            index = closes[index] + 1
+        elif prefix[index:index + 2] == ["alignas", "("]:
+            index = closes[index + 1] + 1
         else:
             result.append(prefix[index])
             index += 1
     return result
 
 
+def is_class_head(compound, closing_token):
+    offset = 2 if compound[0] == "enum" and compound[1:2] in (["class"], ["struct"]) else 1
+    if len(compound) <= offset or not is_name(compound[offset]):
+        return None
+    rest = compound[offset + 1:]
+    if rest[:1] == ["<"]:
+        closing = closing_angle(rest, 0)
+        rest = rest[closing + 1:] if closing is not None else rest
+    bases = rest[:1] in (["final"], [":"])
+    if closing_token == "{":
+        return compound[offset] if not rest or bases else None
+    return compound[offset] if not rest or (compound[0] == "enum" and rest[0] == ":") else None
+
+
+def using_names(prefix):
+    if prefix[1] in {"namespace", "enum"}:
+        raise unsupported(prefix)
+    if "=" in prefix:
+        if prefix[2] != "=":
+            raise unsupported(prefix)
+        return [prefix[1]]
+    return [piece[-1] for piece in declarators(prefix[1:])]
+
+
 def declarations(tokens, closes, start, end, owner=(), kind="namespace"):
     names = collections.Counter()
     public = kind != "class"
     prefix_start = index = start
+
+    def record(name):
+        names["::".join((*owner, name))] += 1
+
     while index < end:
         token = tokens[index]
         if token in {"public", "protected", "private"} and tokens[index + 1] == ":":
@@ -138,65 +304,87 @@ def declarations(tokens, closes, start, end, owner=(), kind="namespace"):
         if token not in {"{", ";"} and not (kind == "enum" and token == ","):
             index += 1
             continue
-        prefix_end = index
         declaration_start = prefix_start
-        prefix = without_specifiers(tokens[declaration_start:prefix_end])
+        prefix = without_specifiers(tokens[declaration_start:index])
         body_start = index + 1
         body_end = closes[index] if token == "{" else body_start
         index = body_end + (token == "{")
-        if token == "{" and index < end and tokens[index] in {",", "{"} and "(" in prefix and ":" in prefix:
+        constructor = "(" in prefix and ":" in prefix
+        if token == "{" and constructor and index < end and tokens[index] in {",", "{"}:
             continue
         prefix_start = index
         if not prefix or not public:
             continue
-        if prefix[0] == "namespace":
-            if "=" in prefix:
-                names["::".join((*owner, prefix[1]))] += 1
+        if kind == "enum":
+            if token == "{" or not is_name(prefix[0]) or prefix[1:2] not in ([], ["="]):
+                raise unsupported(prefix)
+            record(prefix[0])
+            continue
+        namespace = prefix[1:] if prefix[0] == "inline" else prefix
+        if namespace[:1] == ["namespace"]:
+            if "=" in namespace and token == ";":
+                record(namespace[1])
                 continue
-            scope = tuple(item for item in prefix[1:] if item != "::")
-            if token == "{" and scope and INTERNAL.isdisjoint(scope):
+            scope = tuple(item for item in namespace[1:] if item not in {"::", "inline"})
+            if token != "{" or not scope or not all(is_name(item) for item in scope):
+                raise unsupported(prefix)
+            if INTERNAL.isdisjoint(scope):
                 names.update(declarations(tokens, closes, body_start, body_end, owner + scope))
             continue
-        if prefix == ["extern", '"C"']:
+        if prefix == ["extern", '"C"'] and token == "{":
             names.update(declarations(tokens, closes, body_start, body_end, owner))
             continue
-        compound = prefix[1:] if prefix[0] == "typedef" else prefix
-        if compound[0] in {"class", "struct", "union", "enum"}:
-            offset = 2 if compound[0] == "enum" and compound[1] in {"class", "struct"} else 1
-            name = compound[offset]
-            if token == "{":
-                names["::".join((*owner, name))] += 1
-                names.update(declarations(tokens, closes, body_start, body_end, (*owner, name), compound[0]))
-                if prefix[0] == "typedef":
-                    alias_end = tokens.index(";", index, end)
-                    for alias in declarators(tokens, closes, index, alias_end):
-                        alias_name = declaration_name(alias)
-                        if alias_name and alias_name != name:
-                            names["::".join((*owner, alias_name))] += 1
-                    index = alias_end + 1
-                    prefix_start = index
-            elif prefix[0] == "typedef":
-                names["::".join((*owner, compound[-1]))] += 1
+        if prefix[0] == "static_assert" and token == ";":
             continue
-        pieces = declarators(tokens, closes, declaration_start, prefix_end) if kind != "enum" else [prefix]
-        for piece in pieces:
-            name = declaration_name(without_specifiers(piece))
-            if name is not None:
-                names["::".join((*owner, name))] += 1
-    if kind == "enum" and prefix_start < end:
-        name = declaration_name(tokens[prefix_start:end])
-        names["::".join((*owner, name))] += 1
+        if prefix[0] == "using":
+            if token != ";":
+                raise unsupported(prefix)
+            for name in using_names(prefix):
+                record(name)
+            continue
+        if prefix[0] == "friend" and "(" not in prefix and token == ";":
+            continue
+        alias = prefix[0] == "typedef"
+        compound = prefix[1:] if alias else prefix
+        if compound[0] in CLASS_KEYS:
+            name = is_class_head(compound, token)
+            if name is not None and token == "{":
+                record(name)
+                names.update(declarations(tokens, closes, body_start, body_end, (*owner, name), compound[0]))
+                if alias:
+                    alias_end = tokens.index(";", index, end)
+                    for position, piece in enumerate(declarators(tokens[index:alias_end])):
+                        alias_name = declaration_name([compound[0], *piece] if not position else piece,
+                                                      continued=bool(position))
+                        if alias_name != name:
+                            record(alias_name)
+                    index = prefix_start = alias_end + 1
+                continue
+            if name is not None and not alias:
+                continue
+        if token == "{" and "(" not in prefix and "operator" not in prefix and not CLASS_KEYS.isdisjoint(prefix):
+            raise unsupported(prefix)
+        for position, piece in enumerate(declarators(compound)):
+            if not piece:
+                raise unsupported(compound)
+            record(declaration_name(piece, owner[-1] if owner else None, continued=bool(position)))
+    remainder = without_specifiers(tokens[prefix_start:end])
+    if remainder and public:
+        if kind != "enum" or not is_name(remainder[0]) or remainder[1:2] not in ([], ["="]):
+            raise unsupported(remainder)
+        record(remainder[0])
     return names
 
 
 def public_declarations(header):
+    source = header.read_text(encoding="utf-8")
     content = COMMENTS_AND_LITERALS.sub(
-        lambda match: " " if match[0].startswith(("//", "/*")) else match[0],
-        header.read_text(encoding="utf-8"),
-    )
-    macros = collections.Counter(
-        name for name in re.findall(r"^#define\s+(\w+)", content, re.M)
-        if not name.endswith("_H_")
-    )
+        lambda match: " " if match[0].startswith(("//", "/*")) else match[0], source)
+    if re.search(r'\b(?:u8|[uUL])?R"', content):
+        raise ValueError(f"{header}: cannot inventory raw string literals")
+    macros = collections.Counter(name for name in DEFINE.findall(content) if not name.endswith("_H_"))
     tokens = TOKEN.findall(DIRECTIVE.sub("", content))
-    return declarations(tokens, matching_groups(tokens), 0, len(tokens)) + macros
+    try:
+        return declarations(tokens, matching_groups(tokens), 0, len(tokens)) + macros
+    except ValueError as error:
+        raise ValueError(f"{header}: {error}") from error
