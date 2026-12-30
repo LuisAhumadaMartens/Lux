@@ -196,12 +196,14 @@ std::pair<std::size_t, std::size_t> VisibleItems(std::size_t count,
 
 MenuCloseLayout CloseButton(const Metrics& metrics, const Rect& panel,
                             float header_height, bool full_player) {
-  const float end = full_player ? kSmallMenuCloseEnd : kCompactMenuCloseEnd;
+  const auto end = static_cast<float>(full_player ? kSmallMenuCloseEnd
+                                                  : kCompactMenuCloseEnd);
   const float target =
       std::max(metrics.style->target, static_cast<float>(kSmallMenuCloseSize));
   const float visual_x = EndX(metrics, panel, end, kSmallMenuCloseSize);
-  const float visual_y =
-      panel.y + (full_player ? kSmallMenuCloseTop : kCompactMenuCloseTop);
+  const auto top = static_cast<float>(full_player ? kSmallMenuCloseTop
+                                                  : kCompactMenuCloseTop);
+  const float visual_y = panel.y + top;
   const Rect visual{visual_x, visual_y, kSmallMenuCloseSize,
                     kSmallMenuCloseSize};
   const float x = std::clamp(visual.Centre().x - (target / 2), panel.x,
@@ -235,21 +237,23 @@ PanelPlan PlanPanel(const Metrics& metrics, const Layout& layout, float needed,
   const auto [viewport_width, viewport_height] = metrics.input->viewport;
   const bool full_player = viewport_width < kSmallPlayerWidth;
   const bool compact = viewport_width < kCompactPlayerWidth;
-  const float margin = full_player ? 0.0F
-                       : compact   ? static_cast<float>(kCompactMenuInset)
-                                   : style.medium;
-  const float width = full_player ? viewport_width
-                      : compact
-                          ? static_cast<float>(kCompactMenuWidth)
-                          : std::min(needed, viewport_width - (2 * margin));
+  float margin = style.medium;
+  float width = std::min(needed, viewport_width - (2 * margin));
+  if (full_player) {
+    margin = 0.0F;
+    width = viewport_width;
+  } else if (compact) {
+    margin = static_cast<float>(kCompactMenuInset);
+    width = static_cast<float>(kCompactMenuWidth);
+  }
   const float bottom =
       compact ? viewport_height - margin : layout.band.y - style.small;
   const int close_top = full_player ? kSmallMenuCloseTop : kCompactMenuCloseTop;
-  const float close_height =
-      static_cast<float>(close_top + kSmallMenuCloseSize);
-  const float header_height = compact   ? std::max(style.target, close_height)
-                              : submenu ? style.target
-                                        : 0.0F;
+  const auto close_height = static_cast<float>(close_top + kSmallMenuCloseSize);
+  float header_height = submenu ? style.target : 0.0F;
+  if (compact) {
+    header_height = std::max(style.target, close_height);
+  }
   const ControlLayout* settings = layout.Find(ControlId::kSettings);
   const float inset =
       compact ? static_cast<float>(kCompactMenuEndInset) : margin;
@@ -345,11 +349,12 @@ std::optional<MenuLayout> PlaceMenu(const LayoutInput& input,
         CloseButton(metrics, menu.panel, plan.header_height, plan.full_player);
   }
   if (header.has_value()) {
-    const float header_width =
-        menu.close.has_value()
-            ? (metrics.mirrored ? menu.panel.Right() - menu.close->hit.Right()
-                                : menu.close->hit.x - menu.panel.x)
-            : plan.width;
+    float header_width = plan.width;
+    if (menu.close.has_value()) {
+      header_width = metrics.mirrored
+                         ? menu.panel.Right() - menu.close->hit.Right()
+                         : menu.close->hit.x - menu.panel.x;
+    }
     place(*header, header_width, plan.header_height);
   } else if (plan.compact) {
     TextBlock title =
