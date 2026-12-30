@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { readFile, readdir } from "node:fs/promises";
 import { createServer } from "node:http";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
 import { after, before, test } from "node:test";
@@ -387,19 +387,18 @@ test("changing the theme keeps a preset's output path from outliving the preset"
   });
 });
 
-const themeRows = {
-  "cat.lux.theme.classic": { bottom: 2 },
-  "cat.lux.theme.inline": { bottom: 1 },
-  "cat.lux.theme.edge": { bottom: 1, edge: 1 },
-  "cat.lux.theme.dawn": { bottom: 2 },
-};
+const readTheme = (...parts) => JSON.parse(readFileSync(join(repositoryRoot, "themes", ...parts), "utf8"));
+const themeRows = Object.fromEntries(readTheme("index.json").themes.map(({ id, path }) => {
+  const { layoutDefaults, layouts } = readTheme(path, "theme.json");
+  return [id, Object.fromEntries(Object.entries(layouts[layoutDefaults.desktop].regions)
+    .map(([region, { rows }]) => [region, rows.length]))];
+}));
 
 const drawnRows = (page) => page.evaluate(() => Object.fromEntries(
   [...document.querySelector("lux-player").shadowRoot.querySelectorAll(".region")]
     .map((region) => [region.dataset.region, region.querySelectorAll(":scope > .row").length])));
 
 test("every official theme renders through the switcher while playback carries on", { skip: !withWasm }, async () => {
-  assert.deepEqual(Object.keys(themeRows), themes.map(({ id }) => id));
   await withDemo("", { engine: "real", options: { viewport: { width: 1280, height: 800 } } }, async ({ page }) => {
     await page.locator("#source-input").fill(`${origin}/media/clip.webm`);
     await page.locator("button[type=submit]").click();

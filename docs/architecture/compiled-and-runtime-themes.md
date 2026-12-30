@@ -123,8 +123,8 @@ The file is read by the player that was built to embed it and is not a distribut
 number and the projection schema, and a player refuses another one. All numbers are unsigned 32-bit little-endian, and
 a text is its length followed by its bytes.
 
-1. The four bytes `LUXC`, the format number, the projection schema and the number of sections that the resolver
-   projects, which leaves out fonts.
+1. The four bytes `LUXC`, the format number, the projection schema, the number of sections that the resolver projects,
+   which leaves out fonts, and the positions of the fragments (8) and of the structure (9 to 11) in the file.
 2. The theme identifier.
 3. The number of options, then for each option, in order of name, its name, its values and the position of its default.
 4. The schemes, then the densities, each a count and that many texts.
@@ -132,19 +132,24 @@ a text is its length followed by its bytes.
    a JSON object of the values the theme layer takes from the theme under that combination.
 6. The layouts: for each its name, classes, slots (name and controls), rest slot and regions (name, surface and rows of
    items, each a kind, a slot name and a grow flag), then the default layout of each class, in order of class.
-7. The number of fragments, then the fragments. A section body is split after every `},`, and equal fragments are stored
+7. The body of the [fonts section](ui-projection.md#theme_fonts) as one text of at most 1 MiB, which is empty for a
+   theme without fonts. Fonts do not vary with the selection, so they are stored once.
+8. The number of fragments, then the fragments. A section body is split after every `},`, and equal fragments are stored
    once.
-8. The number of chunks, then for each chunk its length and fragment positions. A chunk is eight consecutive fragments of
+9. The number of chunks, then for each chunk its length and fragment positions. A chunk is eight consecutive fragments of
    a body, and equal chunks are stored once.
-9. The number of bodies, then for each body its length and chunk positions. Equal bodies are stored once.
-10. The number of variants, then for each variant one body position for each of the token, icon, animation and surface
+10. The number of bodies, then for each body its length and chunk positions. Equal bodies are stored once.
+11. The number of variants, then for each variant one body position for each of the token, icon, animation and surface
     sections. The reader builds the palette section itself from the selection, with the serialiser the projection uses.
     Variants are ordered by the values of the options, the last option changing fastest, and then by palette, scheme,
     contrast, density, motion and dynamic range.
-11. Only for a theme that ships fonts, the body of the [fonts section](ui-projection.md#theme_fonts) as one text of at
-    most 1 MiB. Fonts do not vary with the selection, so they are stored once.
 
-Contexts differ in a few tokens, so sharing fragments keeps the data small: the three official themes, with all their
-contexts, take about 240 KB, and about 10 KB after Brotli compression.
+Contexts differ in a few tokens, so sharing fragments keeps the data small.
+
+Themes share most of their fragments too. When a build embeds several themes, `cmake/LuxEmbedThemes.cmake` stores each
+fragment that two of them hold once, in one table, and each theme refers to it by position. Themes with the same
+structure use one copy of it. The player reads both where they are and copies nothing. A `.luxc` file is always
+complete, and the reader refuses one that refers to shared data. The twenty official themes take about 220 KB, and
+about 32 KB after gzip compression.
 
 The `theme_compiled_fuzzer` target covers the reader.

@@ -473,7 +473,8 @@ embeds [compiled themes](compiled-and-runtime-themes.md), not bundles. The build
 official folder as it is, so an ordinary build runs no tool. Any other folder is compiled at build time with
 `lux-theme compile`; a cross build passes a host copy as `LUX_THEME_TOOL`, and a configuration that has no tool fails
 with that advice. A folder with no `theme.json` or no `id`, or two folders with one `id`, fail configuration. The
-library holds one byte array for each theme and `EmbeddedThemes()` returns the identifiers and bytes in list order.
+library stores data that several themes have in common once, and `EmbeddedThemes()` returns the themes in list order
+([shared data](compiled-and-runtime-themes.md#the-compiled-format)).
 
 `ThemeLibrary` in `umbra/theme/library.h` takes those entries with `AddEmbedded`, keeps their order and reports each as
 `PublisherState::kEmbedded`. `Open` reads the compiled theme, chooses the variant that the option entries and the
