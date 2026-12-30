@@ -962,32 +962,42 @@ MenuRegion FollowMenuItems(const MenuRegion& region, const UiState& previous,
   return FollowMenuItems(*open, previous.menu_root.get(), next.menu_root.get());
 }
 
+MenuRegion ShowPluginPanel(const MenuRegion& region, const UiState& state,
+                           const OpenPluginPanel& panel) {
+  const auto& root = panel.root;
+  if (InAdBreak(state) || InPip(state) || !root || root->id.empty() ||
+      root->label_key.empty() || root->children.empty()) {
+    return region;
+  }
+  menu::Open root_page{.plugin_root = root, .path = {}, .highlighted = 0};
+  const auto* open = std::get_if<menu::Open>(&region);
+  if (open == nullptr || !open->plugin_root ||
+      open->plugin_root->id != root->id) {
+    return root_page;
+  }
+  MenuRegion followed =
+      FollowMenuItems(*open, open->plugin_root.get(), root.get());
+  auto* page = std::get_if<menu::Open>(&followed);
+  if (page == nullptr) {
+    return root_page;
+  }
+  page->plugin_root = root;
+  const auto* items = MenuItems(state, *page);
+  if (items == nullptr || items->empty()) {
+    return root_page;
+  }
+  if (page->highlighted >= items->size()) {
+    page->highlighted = 0;
+  }
+  return followed;
+}
+
 MenuRegion ReduceMenu(const MenuRegion& region, const View& view,
                       const Input& input, Fx& fx) {
-  const auto* open = std::get_if<menu::Open>(&region);
   if (const auto* panel = As<OpenPluginPanel>(input)) {
-    if (InAdBreak(*view.next) || InPip(*view.next) || !panel->root ||
-        panel->root->id.empty() || panel->root->label_key.empty() ||
-        panel->root->children.empty()) {
-      return region;
-    }
-    if (open != nullptr && open->plugin_root &&
-        open->plugin_root->id == panel->root->id) {
-      MenuRegion followed =
-          FollowMenuItems(*open, open->plugin_root.get(), panel->root.get());
-      if (auto* page = std::get_if<menu::Open>(&followed)) {
-        page->plugin_root = panel->root;
-        const auto* items = MenuItems(*view.next, *page);
-        if (items != nullptr && !items->empty()) {
-          if (page->highlighted >= items->size()) {
-            page->highlighted = 0;
-          }
-          return followed;
-        }
-      }
-    }
-    return menu::Open{.plugin_root = panel->root, .path = {}, .highlighted = 0};
+    return ShowPluginPanel(region, *view.next, *panel);
   }
+  const auto* open = std::get_if<menu::Open>(&region);
   if (As<OpenMenu>(input) != nullptr) {
     const bool has_items = view.next->menu_root != nullptr &&
                            !view.next->menu_root->children.empty();
