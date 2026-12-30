@@ -64,7 +64,7 @@ function themeOptionsFor(theme, entries) {
   });
 }
 
-function mountThemePicker(root, model, themes) {
+function mountThemePicker(root, model, themes, translate) {
   const document = root.ownerDocument;
   const part = (id) => document.getElementById(id);
   const select = part("theme-select");
@@ -108,7 +108,7 @@ function mountThemePicker(root, model, themes) {
     input.addEventListener("change", () => model.set(key, read(input)));
     settings.set(key, () => write(input, model.get(key)));
     settingsRoot.append(make(document, "div", { class: "theme-field" }, [
-      make(document, "label", { for: input.id, text }), input,
+      make(document, "label", { for: input.id, text: translate(text) }), input,
     ]));
   }
 
@@ -129,7 +129,7 @@ function mountThemePicker(root, model, themes) {
   if (orientation) {
     const labels = { content: "Follow video", landscape: "Always sideways", none: "Follow device" };
     const input = make(document, "select", {}, orientation.values.map(({ value }) =>
-      make(document, "option", { value, text: labels[value] ?? value })));
+      make(document, "option", { value, text: translate(labels[value] ?? value) })));
     addSetting(orientationKey, "Phone fullscreen orientation", input,
       (field) => field.value, (field, value) => { field.value = value; });
   }
@@ -208,6 +208,7 @@ export async function startDemo({
   presets,
   themes,
   loadEngine,
+  translate = (text) => text,
 }) {
   defineLuxPlayer();
   const part = (id) => document.getElementById(id);
@@ -224,7 +225,7 @@ export async function startDemo({
 
   const requested = readSelection(location.search);
   const model = new SettingsModel({ storage, hash: location.hash });
-  mountThemePicker(part("theme-picker"), model, themes);
+  mountThemePicker(part("theme-picker"), model, themes, translate);
   renderSettingsPanel(model, settingsRoot);
 
   const selection = { preset: null, src: null, sub: null };
