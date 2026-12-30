@@ -681,6 +681,31 @@ TEST(TtmlParserTest, KeepsPhysicalAlignmentInRightToLeftParagraphs) {
   EXPECT_EQ(cues[5].alignment, "end");
 }
 
+TEST(TtmlParserTest, AuthoredEdgeAlignmentWithoutARegionSpansTheRoot) {
+  const auto parsed = ParseTtml(
+      "<tt><body>"
+      "<p dur='1s' textAlign='right'>a</p>"
+      "<p dur='1s' textAlign='start'>b</p>"
+      "<p dur='1s' textAlign='center'>c</p>"
+      "<p dur='1s'>d</p>"
+      "</body></tt>");
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  ASSERT_EQ(parsed->text_cues.size(), 4U);
+  const auto& cues = parsed->text_cues;
+  for (std::size_t index = 0; index < 2; ++index) {
+    SCOPED_TRACE(index);
+    EXPECT_EQ(cues[index].position, 0);
+    EXPECT_EQ(cues[index].position_alignment, "line-left");
+    EXPECT_EQ(cues[index].size, 100);
+    EXPECT_TRUE(cues[index].line_auto);
+  }
+  for (std::size_t index = 2; index < 4; ++index) {
+    SCOPED_TRACE(index);
+    EXPECT_EQ(cues[index].position, 50);
+    EXPECT_EQ(cues[index].position_alignment, "center");
+  }
+}
+
 TEST(TtmlParserTest, ContentDirectionOverridesRegionDirection) {
   const auto parsed = ParseTtml(
       "<tt><head><layout>"

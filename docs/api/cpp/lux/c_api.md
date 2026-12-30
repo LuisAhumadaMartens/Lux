@@ -34,6 +34,17 @@ port, or 0 for normal port selection. Only 0 and 1 are valid. Configurations
 that omit the entire field, including older binaries, retain the previous
 non-headless behaviour. A partially supplied field is ignored.
 
+Set `lux_player_config::log` and `lux_player_config::trace` to receive the
+records that `PlayerOptions::log_sink` and `PlayerOptions::trace_sink` receive
+in C++. Both are optional and both are given `user_data`. Log records pass the
+`observability.log.level` and `observability.log.categories` settings. No trace
+record is produced until `observability.trace.categories` names a category. The
+functions run on the thread that owns the player, inside a `lux_player_*` call,
+so they must return without blocking and must not call a `lux_*` function. A
+record and everything that it points to are valid only until the function
+returns. Strings are UTF-8 with an explicit size. No call is made after
+`lux_player_destroy` returns.
+
 Set `lux_player_config::http_transport` to carry the player's HTTP and HTTPS
 requests on the application's own network stack
 ([ADR-0078](../../../adr/0078-let-an-application-supply-the-http-transport-through-the-c-abi.md)).
@@ -409,6 +420,81 @@ Set to 1 to request the desktop headless port, or 0 for normal port selection.
 The application's HTTP transport, or null for the port's own. The player copies the table while it is created. A
 configuration that ends before this field has none.
 
+\var lux_player_config::log
+The function given each engine log record, or null. A configuration that ends before this field has none.
+
+\var lux_player_config::trace
+The function given each engine trace record, or null. A configuration that ends before this field has none.
+
+\struct lux_log_field
+One named value of a log record.
+
+\typedef lux_log_field
+One log field as two byte strings.
+
+\var lux_log_field::name
+The field name.
+
+\var lux_log_field::name_size
+The size of the name in bytes.
+
+\var lux_log_field::value
+The field value.
+
+\var lux_log_field::value_size
+The size of the value in bytes.
+
+\struct lux_log_record
+One engine log record.
+
+\typedef lux_log_record
+The log record structure.
+
+\var lux_log_record::struct_size
+The size in bytes of the record.
+
+\var lux_log_record::category
+One of the `LUX_DIAGNOSTIC_CATEGORY_*` values.
+
+\var lux_log_record::level
+One of the `LUX_LOG_LEVEL_*` values.
+
+\var lux_log_record::message
+The message.
+
+\var lux_log_record::message_size
+The size of the message in bytes.
+
+\var lux_log_record::fields
+The named values, ordered by name.
+
+\var lux_log_record::field_count
+The number of fields.
+
+\struct lux_trace_record
+One engine trace record.
+
+\typedef lux_trace_record
+The trace record structure.
+
+\var lux_trace_record::struct_size
+The size in bytes of the record.
+
+\var lux_trace_record::category
+One of the `LUX_DIAGNOSTIC_CATEGORY_*` values.
+
+\var lux_trace_record::phase
+One of the `LUX_TRACE_PHASE_*` values.
+
+\var lux_trace_record::name
+The event name.
+
+\var lux_trace_record::name_size
+The size of the name in bytes.
+
+\var lux_trace_record::value
+The counter value, or zero for other phases.
+
 \typedef lux_http_handle
 Identifies one request that the player gave to an application transport. Zero is never a handle and handles are not
 reused.
@@ -475,6 +561,75 @@ A redirect was refused or the redirect limit was passed.
 
 \def LUX_HTTP_FAILURE_INVALID_REQUEST
 The stack cannot make this request, for example because it does not serve the URL.
+
+\def LUX_LOG_LEVEL_VERBOSE
+The most detailed log records.
+
+\def LUX_LOG_LEVEL_DEBUG
+Records for debugging.
+
+\def LUX_LOG_LEVEL_INFO
+Normal progress.
+
+\def LUX_LOG_LEVEL_WARNING
+A problem that playback survived.
+
+\def LUX_LOG_LEVEL_ERROR
+A failure.
+
+\def LUX_DIAGNOSTIC_CATEGORY_NET
+A record about network requests.
+
+\def LUX_DIAGNOSTIC_CATEGORY_MANIFEST
+A record about manifests and playlists.
+
+\def LUX_DIAGNOSTIC_CATEGORY_ABR
+A record about adaptive bit rate choices.
+
+\def LUX_DIAGNOSTIC_CATEGORY_BUFFER
+A record about buffering.
+
+\def LUX_DIAGNOSTIC_CATEGORY_DEMUX
+A record about demultiplexing.
+
+\def LUX_DIAGNOSTIC_CATEGORY_DECODE
+A record about decoding.
+
+\def LUX_DIAGNOSTIC_CATEGORY_RENDER
+A record about video rendering.
+
+\def LUX_DIAGNOSTIC_CATEGORY_AUDIO
+A record about audio output.
+
+\def LUX_DIAGNOSTIC_CATEGORY_TEXT
+A record about text tracks and captions.
+
+\def LUX_DIAGNOSTIC_CATEGORY_ADS
+A record about advertising.
+
+\def LUX_DIAGNOSTIC_CATEGORY_DRM
+A record about content protection.
+
+\def LUX_DIAGNOSTIC_CATEGORY_SETTINGS
+A record about settings.
+
+\def LUX_DIAGNOSTIC_CATEGORY_PLAYER
+A record about the player.
+
+\def LUX_DIAGNOSTIC_CATEGORY_PORT
+A record about the platform port.
+
+\def LUX_TRACE_PHASE_BEGIN
+The start of a span.
+
+\def LUX_TRACE_PHASE_END
+The end of a span.
+
+\def LUX_TRACE_PHASE_INSTANT
+A point event.
+
+\def LUX_TRACE_PHASE_COUNTER
+A counter sample.
 
 \struct lux_http_header
 One HTTP header as two byte strings.
@@ -1321,6 +1476,11 @@ The provider draws its own ad controls, so the UI draws only the ad band.
 
 \def LUX_UI_AD_FLAG_PROVIDER_OWNS_SKIP
 The provider draws its own Skip control.
+
+\def LUX_UI_AD_FLAG_CLICK_THROUGH
+The creative has a click-through that the host opens, so the UI offers Learn more. The URL stays with the host, which
+opens it on ::LUX_UI_EFFECT_AD_CLICK_THROUGH. Set it on the ad start event. It is ignored beside
+::LUX_UI_AD_FLAG_PROVIDER_RENDERS_UI.
 
 \def LUX_THEME_REGISTRATION_ALLOW_DOWNGRADE
 The bundle may replace a registered bundle of the same identifier that has a higher version.

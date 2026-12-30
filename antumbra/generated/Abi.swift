@@ -291,6 +291,7 @@ public enum LuxUiAdFlag: UInt32 {
   case skippable = 1
   case providerRendersUi = 2
   case providerOwnsSkip = 4
+  case clickThrough = 8
 }
 
 public enum LuxThemeRegistrationFlag: UInt32 {

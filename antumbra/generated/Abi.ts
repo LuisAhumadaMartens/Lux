@@ -291,6 +291,7 @@ export enum LuxUiAdFlag {
   Skippable = 1,
   ProviderRendersUi = 2,
   ProviderOwnsSkip = 4,
+  ClickThrough = 8,
 }
 
 export enum LuxThemeRegistrationFlag {
