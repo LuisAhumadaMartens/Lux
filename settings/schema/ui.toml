@@ -355,6 +355,75 @@ since = "0.1.0"
 description = "Selects a named layout that serves the television class. An empty value selects the active theme's television default."
 
 [[settings]]
+key = "ui.progress.rest_height_px"
+type = "integer"
+default = 0
+range = { min = 0, max = 64 }
+unit = "px"
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "Height in logical pixels of the progress track at rest or with the pointer near. Zero keeps the existing progress rendering."
+
+[[settings]]
+key = "ui.progress.awake_height_px"
+type = "integer"
+default = 0
+range = { min = 0, max = 64 }
+unit = "px"
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "Height in logical pixels of the awake progress track. Zero uses the resting height."
+
+[[settings]]
+key = "ui.progress.rest_opacity"
+type = "double"
+default = 0.0
+range = { min = 0.0, max = 1.0 }
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "Opacity of the unplayed track at rest when a resting height is set. The played line keeps its full strength."
+
+[[settings]]
+key = "ui.progress.near_opacity"
+type = "double"
+default = 0.2
+range = { min = 0.0, max = 1.0 }
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "Opacity of the unplayed track while the pointer is in the lower third of the player, outside the track."
+
+[[settings]]
+key = "ui.progress.show_buffered"
+type = "boolean"
+default = true
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "Whether a track with a custom resting height draws the buffered range in states that show it."
+
+[[settings]]
 key = "ui.progress.rest"
 type = "enum"
 default = "buffered"
@@ -515,6 +584,62 @@ apply = "live"
 since = "0.1.0"
 description = "What remains of the control layer after the controls auto-hide."
 
+
+[[settings]]
+key = "ui.surface.bottom_shade.height"
+type = "double"
+default = 0.0
+range = { min = 0.0, max = 1.0 }
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "Fraction of player height covered by the bottom shade. Zero keeps the existing control surface."
+
+[[settings]]
+key = "ui.surface.bottom_shade.smallest_height"
+type = "double"
+default = 0.0
+range = { min = 0.0, max = 1.0 }
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "Fraction of player height covered by the bottom shade in the smallest layout. Zero uses the regular shade height."
+
+[[settings]]
+key = "ui.surface.bottom_shade.rest_strength"
+type = "double"
+default = 1.0
+range = { min = 0.0, max = 1.0 }
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "Strength of the bottom shade at rest, as a fraction of the gradient opacity."
+
+[[settings]]
+key = "ui.surface.bottom_shade.near_strength"
+type = "double"
+default = 1.0
+range = { min = 0.0, max = 1.0 }
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "Strength of the bottom shade while the pointer is near, as a fraction of the gradient opacity."
 
 [[settings]]
 key = "ui.surface.glass.enabled"

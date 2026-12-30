@@ -537,6 +537,11 @@ Section 12. It is published with or without a theme: `visible`, `awake`, `rest` 
 `chapters`), `preview` (`none`, `time` or `thumbnail`), `idle` (`hidden` or `progress`), `time_mode` and `time_toggle`.
 [UI](ui.md#progress-track-time-display-and-idle-state) defines each one.
 
+When a theme sets a positive progress track height, the section also carries `rest_height_px`,
+`awake_height_px`, `rest_opacity`, `near_opacity` and `show_buffered`. A positive shade height adds
+`bottom_shade` with `height`, `smallest_height`, `rest_strength` and `near_strength`. Heights and strengths
+inside `bottom_shade` are fractions. Older themes omit these fields.
+
 ### `animation`
 
 Section 15. It holds what to animate now, and [`theme_animations`](#theme_animations) holds how. `give_way` asks the

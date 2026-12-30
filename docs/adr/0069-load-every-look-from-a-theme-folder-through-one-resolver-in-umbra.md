@@ -222,6 +222,20 @@ Everything a theme chooses, as opposed to defines, is a setting. ADR-0017's prec
 - Proximity wake, the time toggle and idle states are behaviour, so `umbra::ui` implements them once and a theme
   only sets their parameters. On touch and TV, where no pointer hovers, a track that wakes on proximity is awake
   whenever the controls are visible.
+- Themes can opt into three-state progress styling by setting a positive `ui.progress.rest_height_px`.
+  `ui.progress.awake_height_px`, `ui.progress.rest_opacity`, `ui.progress.near_opacity` and
+  `ui.progress.show_buffered` are optional. An awake height of zero inherits the resting height. Default resting
+  and near opacities are 0 and 0.2. The played line remains visible when the unplayed track is transparent.
+  The lower third of the player selects the near state and an interaction with the track wakes it.
+  `ui.progress.wake = always` keeps the visible controls awake. The original track uses its proximity radius.
+- `ui.surface.bottom_shade.height` opts into a full-width shade anchored to the bottom of the player. The
+  gradient goes from black at 0.68 opacity at the bottom to black at 0.26 opacity at 55% of its height, then
+  to clear at the top. The height is a fraction of the player. A `ui.surface.bottom_shade.smallest_height`
+  of zero inherits it. The optional `ui.surface.bottom_shade.rest_strength` and
+  `ui.surface.bottom_shade.near_strength` multiply the opacity of the gradient and default to 1.
+  The shade changes strength over 250 ms. An always-visible glass control surface takes its place.
+- The shared progress projection carries these optional settings. The compiled theme stores them with its
+  other settings. A zero resting track or shade height keeps the existing rendering for that part.
 - Three choices of [ADR-0070](0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md)
   are also named members of the manifest, because every theme makes them: `fit`, `sizing` and `aspectRatio`.
   Each is the theme layer's value of one key, `ui.video.fit`, `ui.size.mode` and `ui.size.aspect_ratio`, so an

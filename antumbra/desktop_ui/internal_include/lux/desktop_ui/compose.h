@@ -10,6 +10,7 @@
 #include <string_view>
 #include <vector>
 
+#include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/geometry.h"
@@ -29,6 +30,19 @@ struct Interaction {
   std::optional<umbra::ui::ControlId> hover;
   std::optional<umbra::ui::ControlId> pressed;
   std::optional<std::size_t> menu_row;
+  std::optional<Point> pointer;
+};
+
+struct ThemedChromeMotion {
+  ChromeTransition track_height;
+  ChromeTransition rail_opacity;
+  ChromeTransition knob_scale;
+  ChromeTransition shade_strength;
+
+  [[nodiscard]] bool Active() const {
+    return track_height.Active() || rail_opacity.Active() ||
+           knob_scale.Active() || shade_strength.Active();
+  }
 };
 
 struct CaptionLayoutOptions {
@@ -65,6 +79,7 @@ struct FrameInput {
   std::span<const std::string> caption_tracks;
   bool reduced_motion = false;
   const ThemeAnimator* animator = nullptr;
+  ThemedChromeMotion* chrome_motion = nullptr;
 };
 
 [[nodiscard]] DrawList Compose(const FrameInput& input);

@@ -1,6 +1,7 @@
 #include "lux/desktop_ui/animation.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 
 #include "lux/desktop_ui/geometry.h"
@@ -73,6 +74,40 @@ float ChromeFade::Advance(bool visible, std::int64_t now_us,
     value_ = goal;
   }
   return value_;
+}
+
+float ChromeTransition::Advance(float target, std::int64_t now_us,
+                                std::int64_t duration_us) {
+  if (!initialised_ || duration_us <= 0) {
+    initialised_ = true;
+    active_ = false;
+    from_ = target_ = target;
+    return target;
+  }
+  const float value = Current(target, now_us);
+  if (now_us - start_us_ >= duration_us_) {
+    active_ = false;
+  }
+  if (target != target_) {
+    from_ = value;
+    target_ = target;
+    start_us_ = now_us;
+    duration_us_ = duration_us;
+    active_ = from_ != target_;
+  }
+  return value;
+}
+
+float ChromeTransition::Current(float initial, std::int64_t now_us) const {
+  if (!initialised_) {
+    return initial;
+  }
+  if (!active_ || now_us - start_us_ >= duration_us_) {
+    return target_;
+  }
+  const float fraction =
+      static_cast<float>(now_us - start_us_) / static_cast<float>(duration_us_);
+  return std::lerp(from_, target_, EvaluateEasing(kChromeEase, fraction));
 }
 
 }

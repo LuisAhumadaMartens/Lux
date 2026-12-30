@@ -122,7 +122,7 @@ at the location where they appear.
 
 | Location | Description | Constraints |
 | --- | --- | --- |
-| `#` |  | `enum` `["ui.controls.auto_hide_ms", "ui.controls.idle", "ui.layout.desktop", "ui.layout.mobile", "ui.layout.tv", "ui.progress.knob", "ui.progress.preview", "ui.progress.proximity_px", "ui.progress.rest", "ui.progress.segments", "ui.progress.wake", "ui.size.dynamic.follow_ads", "ui.size.dynamic.max_aspect_ratio", "ui.size.dynamic.min_aspect_ratio", "ui.surface.glass.enabled", "ui.time.mode", "ui.time.toggle", "ui.video.fill.color", "ui.video.fill.filter", "ui.video.fill.mode"]` |
+| `#` |  | `enum` `["ui.controls.auto_hide_ms", "ui.controls.idle", "ui.layout.desktop", "ui.layout.mobile", "ui.layout.tv", "ui.progress.awake_height_px", "ui.progress.knob", "ui.progress.near_opacity", "ui.progress.preview", "ui.progress.proximity_px", "ui.progress.rest", "ui.progress.rest_height_px", "ui.progress.rest_opacity", "ui.progress.segments", "ui.progress.show_buffered", "ui.progress.wake", "ui.size.dynamic.follow_ads", "ui.size.dynamic.max_aspect_ratio", "ui.size.dynamic.min_aspect_ratio", "ui.surface.bottom_shade.height", "ui.surface.bottom_shade.near_strength", "ui.surface.bottom_shade.rest_strength", "ui.surface.bottom_shade.smallest_height", "ui.surface.glass.enabled", "ui.time.mode", "ui.time.toggle", "ui.video.fill.color", "ui.video.fill.filter", "ui.video.fill.mode"]` |
 
 ### Definition `themeAssetName`
 
@@ -407,6 +407,15 @@ at the location where they appear.
 | Location | Description | Constraints |
 | --- | --- | --- |
 | `#` |  |  |
+| `#/properties/ui.progress.awake_height_px` |  | `type` `"integer"`<br>`minimum` `0`<br>`maximum` `64` |
+| `#/properties/ui.progress.near_opacity` |  | `type` `"number"`<br>`minimum` `0`<br>`maximum` `1` |
+| `#/properties/ui.progress.rest_height_px` |  | `type` `"integer"`<br>`minimum` `0`<br>`maximum` `64` |
+| `#/properties/ui.progress.rest_opacity` |  | `type` `"number"`<br>`minimum` `0`<br>`maximum` `1` |
+| `#/properties/ui.progress.show_buffered` |  | `type` `"boolean"` |
+| `#/properties/ui.surface.bottom_shade.height` |  | `type` `"number"`<br>`minimum` `0`<br>`maximum` `1` |
+| `#/properties/ui.surface.bottom_shade.near_strength` |  | `type` `"number"`<br>`minimum` `0`<br>`maximum` `1` |
+| `#/properties/ui.surface.bottom_shade.rest_strength` |  | `type` `"number"`<br>`minimum` `0`<br>`maximum` `1` |
+| `#/properties/ui.surface.bottom_shade.smallest_height` |  | `type` `"number"`<br>`minimum` `0`<br>`maximum` `1` |
 | `#/properties/ui.size.mode` |  | `$ref` `"#/properties/sizing"` |
 | `#/properties/ui.size.aspect_ratio` |  | [`aspectRatio`](#definition-aspectratio) |
 | `#/properties/ui.size.dynamic.follow_ads` |  | `type` `"boolean"` |
@@ -1051,15 +1060,24 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | `/settings/themeable/ui.layout.desktop` | `"optional"` |
 | `/settings/themeable/ui.layout.mobile` | `"optional"` |
 | `/settings/themeable/ui.layout.tv` | `"optional"` |
+| `/settings/themeable/ui.progress.awake_height_px` | `"optional"` |
 | `/settings/themeable/ui.progress.knob` | `"required"` |
+| `/settings/themeable/ui.progress.near_opacity` | `"optional"` |
 | `/settings/themeable/ui.progress.preview` | `"required"` |
 | `/settings/themeable/ui.progress.proximity_px` | `"optional"` |
 | `/settings/themeable/ui.progress.rest` | `"required"` |
+| `/settings/themeable/ui.progress.rest_height_px` | `"optional"` |
+| `/settings/themeable/ui.progress.rest_opacity` | `"optional"` |
 | `/settings/themeable/ui.progress.segments` | `"required"` |
+| `/settings/themeable/ui.progress.show_buffered` | `"optional"` |
 | `/settings/themeable/ui.progress.wake` | `"required"` |
 | `/settings/themeable/ui.size.dynamic.follow_ads` | `"optional"` |
 | `/settings/themeable/ui.size.dynamic.max_aspect_ratio` | `"optional"` |
 | `/settings/themeable/ui.size.dynamic.min_aspect_ratio` | `"optional"` |
+| `/settings/themeable/ui.surface.bottom_shade.height` | `"optional"` |
+| `/settings/themeable/ui.surface.bottom_shade.near_strength` | `"optional"` |
+| `/settings/themeable/ui.surface.bottom_shade.rest_strength` | `"optional"` |
+| `/settings/themeable/ui.surface.bottom_shade.smallest_height` | `"optional"` |
 | `/settings/themeable/ui.surface.glass.enabled` | `"optional"` |
 | `/settings/themeable/ui.time.mode` | `"required"` |
 | `/settings/themeable/ui.time.toggle` | `"optional"` |

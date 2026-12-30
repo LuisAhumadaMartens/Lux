@@ -174,6 +174,32 @@ class CompiledThemeTest : public testing::Test {
   std::vector<Diagnostic> diagnostics_;
 };
 
+TEST_F(CompiledThemeTest, PreservesProgressAndBottomShadeSettings) {
+  const std::map<std::string_view, std::string_view> settings = {
+      {"ui.progress.rest_height_px", "4"},
+      {"ui.progress.awake_height_px", "8"},
+      {"ui.progress.rest_opacity", "0"},
+      {"ui.progress.near_opacity", "0.2"},
+      {"ui.progress.show_buffered", "false"},
+      {"ui.surface.bottom_shade.height", "0.42"},
+      {"ui.surface.bottom_shade.smallest_height", "0.6"},
+      {"ui.surface.bottom_shade.rest_strength", "0.85"},
+      {"ui.surface.bottom_shade.near_strength", "1"},
+  };
+  for (const auto& [key, value] : settings) {
+    Edit(manifest_, "set", absl::StrCat("/settings/", key), Parse(value));
+  }
+  const std::string data = Compiled();
+  const std::unique_ptr<ThemeFeed> feed = Open(data, {});
+  ASSERT_NE(feed, nullptr);
+  const auto projected = Parse(feed->Settings());
+  for (const auto& [key, value] : settings) {
+    const auto* member = projected.Find(key);
+    ASSERT_NE(member, nullptr) << key;
+    EXPECT_EQ(Serialise(*member), Serialise(Parse(value))) << key;
+  }
+}
+
 TEST_F(CompiledThemeTest, EveryOptionAndPaletteMatchesTheResolver) {
   const std::string data = Compiled();
   const std::unique_ptr<ThemeResolver> resolver = Resolver();

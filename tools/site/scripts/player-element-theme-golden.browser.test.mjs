@@ -32,6 +32,13 @@ const matrix = themes.flatMap((theme) => frames.flatMap((frame) => state.schemes
   scheme,
   name: `theme_${theme.path}_${frame.name}_${scheme}`,
 }))));
+const progressFrames = ["rest", "near", "awake"].map((progressState) => ({
+  theme: themes.find(({ path }) => path === "classic"),
+  frame: { ...frames.find(({ name }) => name === "desktop"), width: 960, height: 540 },
+  scheme: "dark",
+  name: `progress_${progressState}`,
+  progressState,
+}));
 
 const types = new Map([[".mjs", "text/javascript"], [".svg", "image/svg+xml"], [".wasm", "application/wasm"]]);
 const routes = [
@@ -100,7 +107,7 @@ after(async () => {
   }
 });
 
-async function renderFrame({ theme, frame, scheme }, changedTheme = null) {
+async function renderFrame({ theme, frame, scheme, progressState }, changedTheme = null) {
   const context = await browser.newContext({
     viewport: { width: frame.width, height: frame.height },
     deviceScaleFactor: 1,
@@ -114,7 +121,7 @@ async function renderFrame({ theme, frame, scheme }, changedTheme = null) {
     const problems = [];
     tab.on("pageerror", (error) => problems.push(String(error)));
     await tab.goto(`${origin}/`);
-    await tab.evaluate(async ({ themeId, shared, size, density, layout, wantedScheme, changedTheme }) => {
+    await tab.evaluate(async ({ themeId, shared, size, density, layout, wantedScheme, changedTheme, progressState }) => {
       const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
       const { LuxPlayer } = await import("/web/lux.mjs");
       const { LuxUi } = await import("/web/lux_ui.mjs");
@@ -138,6 +145,11 @@ async function renderFrame({ theme, frame, scheme }, changedTheme = null) {
         volume: shared.volume_percent / 100,
       });
       const fixedNames = ["controls", "menu", "seek_bar", "focus", "announcements", "modes"];
+      if (progressState !== undefined) {
+        fixedSections.seek_bar.ad_markers = [{
+          start_us: microseconds(450), duration_us: 0, style: "highlight", occupies: "point", played: false,
+        }];
+      }
 
       class SharedStateUi extends FakeLuxUi {
         constructor(media, options) {
@@ -160,6 +172,13 @@ async function renderFrame({ theme, frame, scheme }, changedTheme = null) {
             return super.section(name);
           }
           const section = this.engineUi.section(name);
+          if (name === "progress" && progressState !== undefined) {
+            return {
+              ...section, rest: "hidden", wake: "proximity", knob: "awake",
+              rest_height_px: 4, awake_height_px: 8, rest_opacity: 0, near_opacity: .2, show_buffered: false,
+              bottom_shade: { height: .42, rest_strength: .85, near_strength: 1, smallest_height: .6 },
+            };
+          }
           if (name === "theme_tokens" && themeId === changedTheme && wantedScheme === "dark") {
             const tokens = structuredClone(section);
             tokens.tokens["player.seekbar.played"].value = { space: "srgb", red: 1, green: 0, blue: 1, alpha: 1 };
@@ -245,6 +264,7 @@ async function renderFrame({ theme, frame, scheme }, changedTheme = null) {
       layout: frame.name,
       wantedScheme: scheme,
       changedTheme,
+      progressState,
     });
     await tab.waitForFunction(() => {
       const shadow = globalThis.fixture.element.shadowRoot;
@@ -269,10 +289,73 @@ async function renderFrame({ theme, frame, scheme }, changedTheme = null) {
         wideGamut: matchMedia("(color-gamut: p3)").matches,
       };
     });
-    const image = await tab.screenshot({ animations: "disabled", caret: "hide" });
     assert.deepEqual(observed, { errors: [], layout: frame.name, wideGamut: false });
     assert.deepEqual(problems, []);
-    return image;
+    if (progressState === undefined) {
+      return await tab.screenshot({ animations: "disabled", caret: "hide" });
+    }
+    const track = await tab.locator("lux-player .track").boundingBox();
+    if (progressState === "near") {
+      await tab.mouse.move(frame.width / 2, frame.height * .75);
+    } else if (progressState === "awake") {
+      await tab.mouse.move(track.x + track.width * .6, track.y + track.height / 2);
+    }
+    const visual = () => tab.evaluate(() => {
+      const shadow = globalThis.fixture.element.shadowRoot;
+      const style = (selector) => getComputedStyle(shadow.querySelector(selector));
+      return {
+        height: style(".track").height,
+        rail: style(".track").backgroundColor,
+        played: style(".played").width,
+        knob: new DOMMatrixReadOnly(style(".seek-knob").transform).a,
+        hover: style(".seek-hover").opacity,
+        buffered: style(".buffers").visibility,
+        marker: style(".ad-marker").visibility,
+        shade: style(".bottom-shade").opacity,
+        shadeHeight: style(".bottom-shade").height,
+        durations: [".track", ".seek-knob", ".bottom-shade"].map((selector) => style(selector).transitionDuration),
+      };
+    });
+    const awake = progressState === "awake";
+    let current = await visual();
+    assert.equal(current.height, awake ? "8px" : "4px");
+    assert.equal(current.rail, `rgba(255, 255, 255, ${{ rest: "0", near: "0.2", awake: "0.3" }[progressState]})`);
+    assert.equal(current.played, `${track.width / 2}px`);
+    assert.equal(current.knob, awake ? 1 : 0);
+    assert.equal(current.hover, awake ? "1" : "0");
+    assert.equal(current.buffered, "hidden");
+    assert.equal(current.marker, progressState === "rest" ? "hidden" : "visible");
+    assert.equal(current.shade, progressState === "rest" ? "0.85" : "1");
+    assert.ok(Math.abs(parseFloat(current.shadeHeight) - frame.height * .42) < .02);
+    assert.deepEqual(current.durations, ["0s", "0s", "0s"]);
+    const progressImage = await tab.screenshot({ animations: "disabled", caret: "hide" });
+    if (awake) {
+      await tab.mouse.down();
+      await tab.mouse.move(track.x + track.width * .7, frame.height * .25);
+      assert.equal((await visual()).height, "8px");
+      await tab.mouse.up();
+      assert.equal((await visual()).height, "4px");
+      const seekbar = tab.locator("lux-player .seekbar");
+      const touch = {
+        pointerType: "touch", pointerId: 42, button: 0,
+        clientX: track.x + track.width * .6, clientY: track.y + track.height / 2,
+      };
+      await seekbar.dispatchEvent("pointerdown", touch);
+      current = await visual();
+      assert.equal(current.height, "11px");
+      assert.ok(Math.abs(current.knob - 1.6) < .001);
+      await seekbar.dispatchEvent("pointercancel", touch);
+      assert.equal((await visual()).height, "4px");
+      await tab.locator("lux-player").evaluate((element) => {
+        element.style.width = "232px";
+        element.style.height = "180px";
+      });
+      current = await visual();
+      assert.equal(current.shadeHeight, "108px");
+      await tab.emulateMedia({ reducedMotion: "no-preference" });
+      assert.deepEqual((await visual()).durations, ["0.16s, 0.2s", "0.15s", "0.25s"]);
+    }
+    return progressImage;
   } finally {
     await context.close();
   }
@@ -328,8 +411,8 @@ function within({ pixels, mean }) {
   return pixels <= pixelLimit && mean <= meanLimit;
 }
 
-test("the recorded frames are exactly the matrix of every official theme", { skip }, async () => {
-  const wanted = matrix.map((entry) => `${entry.name}.png`).sort();
+test("the recorded frames cover every official theme and each progress state", { skip }, async () => {
+  const wanted = [...matrix, ...progressFrames].map((entry) => `${entry.name}.png`).sort();
   const recorded = await readdir(goldenDirectory).catch(() => []);
   if (update) {
     await Promise.all(recorded.filter((name) => !wanted.includes(name))
@@ -339,7 +422,7 @@ test("the recorded frames are exactly the matrix of every official theme", { ski
   assert.deepEqual(recorded.sort(), wanted, "record the frames with LUX_UPDATE_GOLDENS=1");
 });
 
-for (const entry of matrix) {
+for (const entry of [...matrix, ...progressFrames]) {
   test(`the element draws ${entry.name} as recorded`, { skip }, async () => {
     const actual = await renderFrame(entry);
     const golden = resolve(goldenDirectory, `${entry.name}.png`);

@@ -759,6 +759,31 @@ void WriteProgressSection(JsonWriter& out, const ViewModel& view_model) {
   out.String(Name(kTimeModes, progress.time_mode));
   out.Key("time_toggle");
   out.Bool(progress.time_toggle);
+  if (progress.style) {
+    out.Key("rest_height_px");
+    out.Int(progress.style->rest_height_px);
+    out.Key("awake_height_px");
+    out.Int(progress.style->awake_height_px);
+    out.Key("rest_opacity");
+    out.Double(progress.style->rest_opacity);
+    out.Key("near_opacity");
+    out.Double(progress.style->near_opacity);
+    out.Key("show_buffered");
+    out.Bool(progress.style->show_buffered);
+  }
+  if (progress.bottom_shade) {
+    out.Key("bottom_shade");
+    out.Begin('{');
+    out.Key("height");
+    out.Double(progress.bottom_shade->height);
+    out.Key("rest_strength");
+    out.Double(progress.bottom_shade->rest_strength);
+    out.Key("near_strength");
+    out.Double(progress.bottom_shade->near_strength);
+    out.Key("smallest_height");
+    out.Double(progress.bottom_shade->smallest_height);
+    out.End('}');
+  }
   out.End('}');
 }
 
