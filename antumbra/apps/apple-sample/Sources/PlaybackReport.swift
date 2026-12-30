@@ -16,6 +16,8 @@ struct PlaybackReport: Codable, Equatable {
     var scrubPreviewCount: Int?
     var lastScrubPreviewPosition: Double?
     var duration = 0.0
+    var volume = 1.0
+    var muted = false
     var audio = ""
     var captions = ""
     var video = false
@@ -29,6 +31,8 @@ struct PlaybackReport: Codable, Equatable {
         position = (try? player.currentTime) ?? position
         let length = (try? player.duration) ?? 0
         duration = length.isFinite ? length : 0
+        volume = (try? player.volume) ?? volume
+        muted = (try? player.isMuted) ?? muted
         audio = (try? player.audioTracks)?.first(where: \.isEnabled)?.language ?? ""
         captions = (try? player.textTracks)?.first(where: { $0.mode == .showing })?.language ?? ""
         video = (try? player.videoTracks)?.contains(where: \.isSelected) ?? false

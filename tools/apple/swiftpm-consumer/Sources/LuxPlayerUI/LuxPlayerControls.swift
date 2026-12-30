@@ -325,6 +325,7 @@ struct LuxUISlider: View {
     let focus: FocusState<String?>.Binding
 
     @State private var scrubbing = false
+    @State private var adjustingVolume = false
 
     private var isSeekBar: Bool { control.name == "seek_bar" }
 
@@ -338,6 +339,14 @@ struct LuxUISlider: View {
                 Capsule().fill(theme.seekTrack)
                 Capsule().fill(theme.seekPlayed)
                     .frame(width: max(0, proxy.size.width * fraction))
+                if adjustingVolume {
+                    let diameter = max(theme.spacingMedium, 8)
+                    Circle()
+                        .fill(theme.focusRing)
+                        .frame(width: diameter, height: diameter)
+                        .offset(x: (rightToLeft ? -1 : 1) * max(0, proxy.size.width - diameter) * fraction)
+                        .accessibilityHidden(true)
+                }
             }
             .frame(height: max(theme.spacingMedium, 8))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -355,7 +364,11 @@ struct LuxUISlider: View {
         .modifier(
             LuxUISliderRemote(
                 remote: remote, focusable: control.isFocusTarget, seeks: control.takesRemoteSeek,
-                focused: focus.wrappedValue == control.name))
+                focused: focus.wrappedValue == control.name,
+                adjustingVolume: $adjustingVolume,
+                volumeStep: control.name == "volume" ? { forward in
+                    step(forward != rightToLeft ? 1 : -1)
+                } : nil))
         .modifier(LuxUIFocusBinding(focus: focus, name: control.isFocusTarget ? control.name : nil))
         .modifier(
             LuxUIFocusIndicator(
@@ -363,6 +376,7 @@ struct LuxUISlider: View {
         .accessibilityElement()
         .accessibilityLabel(label)
         .accessibilityValue(accessibilityValue)
+        .accessibilityAddTraits(adjustingVolume ? .isSelected : [])
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: step(1)
@@ -552,13 +566,33 @@ struct LuxUISliderRemote: ViewModifier {
     let focusable: Bool
     let seeks: Bool
     let focused: Bool
+    @Binding var adjustingVolume: Bool
+    let volumeStep: ((Bool) -> Void)?
 
     func body(content: Content) -> some View {
         #if os(tvOS)
         content
             .focusable(focusable)
-            .onMoveCommand(perform: seekCommand)
-            .onTapGesture { remote.handle(.select) }
+            .onMoveCommand(perform: moveCommand)
+            .onTapGesture {
+                if volumeStep != nil, focused, focusable {
+                    adjustingVolume.toggle()
+                } else {
+                    remote.handle(.select)
+                }
+            }
+            .onExitCommand {
+                if adjustingVolume, focused, focusable {
+                    adjustingVolume = false
+                } else {
+                    remote.handle(.exit)
+                }
+            }
+            .onChange(of: focused && focusable) { _, canAdjust in
+                if !canAdjust {
+                    adjustingVolume = false
+                }
+            }
             .background {
                 if seeks {
                     LuxUISeekHold(remote: remote, focused: focused)
@@ -571,7 +605,14 @@ struct LuxUISliderRemote: ViewModifier {
     }
 
     #if os(tvOS)
-    private var seekCommand: ((MoveCommandDirection) -> Void)? {
+    private var moveCommand: ((MoveCommandDirection) -> Void)? {
+        if adjustingVolume, focused, focusable, let volumeStep {
+            return { direction in
+                if direction == .left || direction == .right {
+                    volumeStep(direction == .right)
+                }
+            }
+        }
         guard seeks else { return nil }
         return { direction in
             if direction == .left || direction == .right {
