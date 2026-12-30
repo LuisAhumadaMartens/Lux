@@ -76,6 +76,14 @@ whose arrow keys cannot leave a frame gets focus back when the ad is skipped or 
 The session focuses IMA's frame itself before it calls `AdsManager.focus()`, and asks again 50 ms and 250 ms later while
 the frame still has focus. Without this Safari leaves focus where it was.
 
+For a desktop linear pre-roll, the IMA click-through has no keyboard shortcut. In the Chromium and WebKit matrix runs,
+IMA rendered the click-through as an overlay outside the tab order. Tab navigation from Skip never reached it. In
+the macOS WebKit run, Option+Tab moved focus among the other controls. Clicking the creative opens the
+landing page. Google documents the desktop click-through and the focus behaviour of the SDK.
+
+- [Set up the IMA SDK](https://developers.google.com/interactive-media-ads/docs/sdks/html5/client-side/get-started)
+- [AdsManager focus](https://developers.google.com/interactive-media-ads/docs/sdks/html5/client-side/reference/interface/google.ima.AdsManager#focus)
+
 ### The first tap
 
 IMA needs a user gesture to initialise its display container on browsers that restrict audible ads. The session
@@ -327,6 +335,11 @@ The [Web ad matrix workflow](../process.md#continuous-integration) runs
 | Resize | A narrower viewport, the old viewport, fullscreen and inline each resize the ad within one frame of the player |
 | OMID | A verification script run by IMA reads the access mode `limited` by default, and `full` when the setting asks for it |
 | Canary | An invisible overlay is reported, and a painted one takes the click, so the matrix cannot miss a masked ad |
+
+The desktop suite also starts a pre-roll with the keyboard and tries to tab from Skip to the IMA click-through.
+If focus reaches the click-through, Enter must open the landing page, request the click-tracking beacon and emit
+`adclick` while the content stays paused. The test then uses the keyboard to skip. If the SDK supplies only a pointer
+target, the test reports the limitation in the run log and still verifies keyboard Skip.
 
 The same file also checks the loader against the real SDK in the desktop profile: the settings above reach
 `google.ima.settings` and change on the next load, the Skip control follows the browser language and `ads.ima.locale`,
