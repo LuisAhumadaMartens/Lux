@@ -2125,6 +2125,14 @@ class Painter {
     return ExtrapolatedPosition(view_model_->seek_bar, input_.now_us);
   }
 
+  [[nodiscard]] const umbra::ui::ProgressStyle* ThemedProgress() const {
+    const auto& theme = view_model_->progress.style;
+    return theme.has_value() && !view_model_->modes.ad_active &&
+                   !input_.high_contrast
+               ? &*theme
+               : nullptr;
+  }
+
   [[nodiscard]] bool NearControls() const {
     const auto pointer = input_.interaction.pointer;
     const auto viewport = input_.viewport;
@@ -2203,8 +2211,8 @@ class Painter {
 
   void UpdateThemedTrack() {
     const auto& progress = view_model_->progress;
-    if (!progress.style.has_value() || view_model_->modes.ad_active ||
-        input_.high_contrast) {
+    const auto* themed = ThemedProgress();
+    if (themed == nullptr) {
       if (input_.chrome_motion != nullptr) {
         input_.chrome_motion->track_height = {};
         input_.chrome_motion->rail_opacity = {};
@@ -2212,7 +2220,7 @@ class Painter {
       }
       return;
     }
-    const auto& theme = *progress.style;
+    const auto& theme = *themed;
     const bool dragging = view_model_->seek_bar.scrub.has_value();
     const bool showing = view_model_->modes.chrome_visible;
     const bool focused = showing && Focused(ControlId::kSeekBar);
@@ -2242,7 +2250,9 @@ class Painter {
     }
     track_look_.height =
         Animate(&ThemedChromeMotion::track_height,
-                height + (enlarged ? 3.0F : 0.0F), kTrackHeightDurationUs);
+                (height + (enlarged ? kFocusTrackGrowth : 0.0F)) *
+                    (tv ? kTvTrackScale : 1.0F),
+                kTrackHeightDurationUs);
     track_look_.rail_opacity = Animate(&ThemedChromeMotion::rail_opacity,
                                        rail_opacity, kRailOpacityDurationUs);
     const ControlLayout* seek = layout_->Find(ControlId::kSeekBar);
@@ -2424,9 +2434,8 @@ class Painter {
   void PaintSeek(const ControlLayout& control, const ControlView& view,
                  bool minimal = false) {
     const umbra::ui::ProgressSection& progress = view_model_->progress;
-    if (!minimal && progress.style.has_value() &&
-        !view_model_->modes.ad_active && !input_.high_contrast) {
-      PaintThemedSeek(control, view, *progress.style);
+    if (const auto* theme = ThemedProgress(); !minimal && theme != nullptr) {
+      PaintThemedSeek(control, view, *theme);
       return;
     }
     const bool touch_chrome =
@@ -2558,12 +2567,15 @@ class Painter {
     });
     if (track_look_.knob_scale > 0 && view.enabled) {
       const Rgba colour = Scaled(style_.played, alpha);
+      const float scale =
+          track_look_.knob_scale *
+          (view_model_->modes.layout == umbra::ui::Layout::kTv ? kTvTrackScale
+                                                               : 1.0F);
       if (edge) {
-        PaintEdgeSeekKnob(track, control.rtl, played, colour);
+        PaintEdgeSeekKnob(track, control.rtl, played, scale, colour);
       } else {
-        PaintSeekKnob(track, control.rtl, played,
-                      kSeekKnobDiameter * track_look_.knob_scale, colour,
-                      track_look_.tv_focus);
+        PaintSeekKnob(track, control.rtl, played, kSeekKnobDiameter * scale,
+                      colour, track_look_.tv_focus);
       }
     }
     if (Focused(control.id) &&
@@ -2572,10 +2584,10 @@ class Painter {
     }
   }
 
-  void PaintEdgeSeekKnob(const Rect& track, bool rtl, float played,
+  void PaintEdgeSeekKnob(const Rect& track, bool rtl, float played, float scale,
                          const Rgba& colour) {
-    const float width = 26.0F * track_look_.knob_scale;
-    const float height = 14.0F * track_look_.knob_scale;
+    const float width = 26.0F * scale;
+    const float height = 14.0F * scale;
     const Rect cap{track.FromStart(played, 0, rtl) - width / 2,
                    track.Bottom() - height, width, height};
     Moved(KnobPose(), cap, [&] {

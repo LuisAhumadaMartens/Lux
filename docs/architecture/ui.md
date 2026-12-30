@@ -497,7 +497,9 @@ the result to the renderer.
   awake height and 0.3 unplayed opacity, with a 0.25 fill up to the pointer during preview. With
   `ui.progress.rest = line`, the played line stays visible at zero unplayed opacity. `ui.progress.show_buffered`
   can suppress the buffered range in every state. The height changes over 160 ms, the unplayed opacity over
-  200 ms and the knob over 150 ms. Reduced motion makes these changes immediate.
+  200 ms and the knob over 150 ms. Reduced motion makes these changes immediate. On a television the heights and the
+  knob are one and a half times as large. In high contrast the track and the control surface take their colours from the
+  theme's high contrast tokens, as they do without this styling.
 - `ui.controls.idle` decides what is left when the controls hide. `hidden` hides the track with them. `progress` keeps
   the track visible, in its resting look unless something wakes it. The track is never visible in an ad break or in
   picture-in-picture, because the seek bar is not.

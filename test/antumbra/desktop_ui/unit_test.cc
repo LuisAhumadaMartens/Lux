@@ -5848,6 +5848,18 @@ class ProgressTrackTest : public ComposeTest {
     };
   }
 
+  [[nodiscard]] FrameInput InputFor(const umbra::ui::ViewModel& model) {
+    FrameInput input;
+    input.view_model = &model;
+    input.layout = &layout_;
+    input.style = &style_;
+    input.shaper = &Shaper();
+    input.catalogue = &catalogue_;
+    input.chrome_alpha = 1;
+    input.viewport = layout_.viewport;
+    return input;
+  }
+
   [[nodiscard]] TrackParts Parts(const DrawList& list) const {
     TrackParts parts;
     const ControlLayout* seek = layout_.Find(umbra::ui::ControlId::kSeekBar);
@@ -5981,7 +5993,7 @@ TEST_F(ProgressTrackTest, ThemedTrackAndShadeAdvanceOnSeparateTimelines) {
       std::ranges::any_of(tv_focus.Commands(), [&](const DrawCommand& command) {
         const auto* box = std::get_if<RoundedRectCommand>(&command);
         return box != nullptr && box->fill == style_.played &&
-               box->rect.height == 21 && box->rect.width == 21 &&
+               box->rect.height == 31.5F && box->rect.width == 31.5F &&
                box->rect.Centre().y == seek->track.Centre().y;
       }));
   const auto themed_seek = std::ranges::find(
@@ -5992,8 +6004,9 @@ TEST_F(ProgressTrackTest, ThemedTrackAndShadeAdvanceOnSeparateTimelines) {
   EXPECT_TRUE(std::ranges::any_of(
       edge_focus.Commands(), [&](const DrawCommand& command) {
         const auto* cap = std::get_if<PushClipCommand>(&command);
-        return cap != nullptr && cap->rect.width == 26.0F * 1.15F &&
-               cap->rect.height == 14.0F * 1.15F &&
+        return cap != nullptr &&
+               std::abs(cap->rect.width - (26.0F * 1.15F * 1.5F)) < 0.01F &&
+               std::abs(cap->rect.height - (14.0F * 1.15F * 1.5F)) < 0.01F &&
                std::abs(cap->rect.Bottom() - themed_seek->track.Bottom()) <
                    0.01F;
       }));
@@ -6022,6 +6035,49 @@ TEST_F(ProgressTrackTest, ThemedTrackAndShadeAdvanceOnSeparateTimelines) {
                box->rect.height == 8 &&
                box->rect.Bottom() == themed_seek->track.Bottom();
       }));
+}
+
+TEST_F(ProgressTrackTest, TheThemedTrackIsLargerOnATelevision) {
+  Configure(umbra::ui::ProgressRest::kLine, umbra::ui::ProgressKnob::kAlways,
+            umbra::ui::ProgressWake::kHover, umbra::ui::IdleMode::kProgress);
+  layout_ = Compute(testing::Playing, Size{960, 540});
+  umbra::ui::ViewModel model = *snapshot_;
+  model.modes.layout = umbra::ui::Layout::kTv;
+  model.progress.style = umbra::ui::ProgressStyle{
+      .rest_height_px = 4, .awake_height_px = 8, .near_opacity = 0.2};
+  FrameInput input = InputFor(model);
+  const auto* seek = layout_.Find(umbra::ui::ControlId::kSeekBar);
+  ASSERT_NE(seek, nullptr);
+  std::vector<float> heights;
+  const DrawList list = Compose(input);
+  for (const DrawCommand& command : list.Commands()) {
+    if (const auto* box = std::get_if<RoundedRectCommand>(&command);
+        box != nullptr && box->fill == style_.played &&
+        box->rect.Centre().y == seek->track.Centre().y) {
+      heights.push_back(box->rect.height);
+    }
+  }
+  EXPECT_EQ(heights, (std::vector<float>{6, 21}));
+}
+
+TEST_F(ProgressTrackTest, HighContrastKeepsTheThemeTokensForTheTrackAndShade) {
+  Configure(umbra::ui::ProgressRest::kLine, umbra::ui::ProgressKnob::kAwake,
+            umbra::ui::ProgressWake::kHover, umbra::ui::IdleMode::kProgress);
+  layout_ = Compute(testing::Playing, Size{480, 270});
+  umbra::ui::ViewModel model = *snapshot_;
+  FrameInput input = InputFor(model);
+  input.high_contrast = true;
+  const DrawList plain = Compose(input);
+  model.progress.style = umbra::ui::ProgressStyle{.rest_height_px = 4,
+                                                  .awake_height_px = 8,
+                                                  .rest_opacity = 0,
+                                                  .near_opacity = 0};
+  model.progress.bottom_shade = umbra::ui::BottomShade{.height = 0.42};
+  EXPECT_TRUE(Compose(input).Commands() == plain.Commands());
+  EXPECT_GT(Fills(plain, style_.track), 0U);
+  EXPECT_GT(Fills(plain, style_.scrim), 0U);
+  input.high_contrast = false;
+  EXPECT_FALSE(Compose(input).Commands() == plain.Commands());
 }
 
 TEST_F(ComposeTest, TheShadeUsesPlayerWidthAndGivesWayToGlassAndAds) {
