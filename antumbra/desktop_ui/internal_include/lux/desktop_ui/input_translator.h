@@ -85,12 +85,16 @@ class InputTranslator {
                 std::vector<umbra::ui::Input>& out) const;
   void OnMotion(const SDL_MouseMotionEvent& motion, const Layout& layout,
                 bool chrome_visible, std::vector<umbra::ui::Input>& out);
+  void OnTouchMotion(Point point, const Layout& layout,
+                     std::vector<umbra::ui::Input>& out);
   void OnMouseButton(const SDL_MouseButtonEvent& button, const Layout& layout,
                      bool chrome_visible,
                      std::span<const std::string> seek_devices,
                      std::vector<umbra::ui::Input>& out);
   void OnButtonDown(Point point, bool touch, const Layout& layout,
                     bool chrome_visible, std::vector<umbra::ui::Input>& out);
+  void PressControl(const ControlLayout& control, Point point, bool touch,
+                    std::vector<umbra::ui::Input>& out);
   void OnButtonUp(const SDL_MouseButtonEvent& button, Point point,
                   const Layout& layout, bool chrome_visible,
                   std::span<const std::string> seek_devices,
