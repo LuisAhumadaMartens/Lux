@@ -7,9 +7,9 @@
 #include <utility>
 #include <vector>
 
-#include "lux/desktop_ui/generated/player_widths.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/player_widths.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
