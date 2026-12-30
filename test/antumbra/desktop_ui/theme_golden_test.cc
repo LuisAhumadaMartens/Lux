@@ -20,6 +20,7 @@
 #include "golden_expect.h"
 #include "golden_image.h"
 #include "lux/desktop_ui/desktop_theme.h"
+#include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "offscreen_presenter.h"
 #include "penumbra/desktop/video/presenter.h"
