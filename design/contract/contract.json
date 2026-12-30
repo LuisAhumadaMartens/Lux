@@ -893,6 +893,8 @@
   "settings": {
     "themeable": {
       "ui.controls.auto_hide_ms": "optional",
+      "ui.controls.centre_play": "optional",
+      "ui.controls.glass": "optional",
       "ui.controls.idle": "optional",
       "ui.controls.shadows": "optional",
       "ui.controls.spacing.bottom_px": "optional",

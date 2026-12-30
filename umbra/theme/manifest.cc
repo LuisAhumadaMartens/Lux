@@ -210,6 +210,14 @@ std::optional<std::string> ControlAppearanceSettingProblem(
       return std::string(
           "showing the buffered range or the control shadows is a boolean");
     }
+  } else if (key == "ui.controls.centre_play") {
+    if (!IsOneOf(value, {"none", "bare", "disc", "glass"})) {
+      return std::string("the centre play button is none, bare, disc or glass");
+    }
+  } else if (key == "ui.controls.glass") {
+    if (!IsOneOf(value, {"full", "inset", "awake"})) {
+      return std::string("the control glass is full, inset or awake");
+    }
   } else if (key == "ui.time.separator") {
     if (!IsOneOf(value, {"slash", "bar", "dot"})) {
       return std::string("the time separator is slash, bar or dot");

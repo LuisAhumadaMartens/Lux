@@ -1,4 +1,8 @@
 - group "Media player":
-  - alert: Playback error Network error 1001.
+  - alert:
+    - heading "Can’t connect" [level=3]
+    - text: Check your connection, then try again.
+    - button "Try again"
+    - button "LUX-1001, copy": LUX-1001
   - status: Playing
   - text: Playback error 1001

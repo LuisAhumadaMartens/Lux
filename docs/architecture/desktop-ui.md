@@ -208,6 +208,13 @@ every theme layout:
   icons then sit at the margins and their targets reach beyond them. Where a button's target overlaps the seek bar's,
   the button takes the pointer. An `edge` row lies on the lower edge, and its track
   grows upwards. An ad break uses the standard distances.
+- `Layout::centre_play` holds the centre play button for the size of the window. It is not among the controls, so hit
+  testing for hover, keyboard traversal and the accessibility tree never return it. `InputTranslator` toggles playback
+  when a press on the picture ends inside it.
+- A glass panel has rounded corners. The overlay builder draws its backdrop as a fan of triangles that follows the
+  corners and its tint and fallback as rounded boxes.
+- The shadow of a glass panel is a mesh of rings around the panel. The opacity of each vertex is that of a blurred box, and
+  nothing is drawn inside the panel, so the shadow never darkens the glass.
 - With `shadows`, each icon and clock is drawn 13 times at small offsets under the control. The opacities add up to
   that of one soft shadow, so the shadow needs no blur pass or extra texture.
 - A layout with both `time_primary` and `time_secondary` splits the clock as `ui.time.mode` asks. A layout with only
@@ -254,10 +261,10 @@ every theme layout:
   its accessible name and shows the focus ring. A one-line English caption covers no control while the controls show.
   Every settings entry can be reached, and the dark-scheme ring stands out at least 3:1 from the bar over a black
   picture. Smaller windows are not covered.
-- The error panel is centred in the area above the band. Its icon and text are aligned to the start edge, which is the
-  right edge in the mirrored pseudo-locale. The title and message wrap at spaces so that every line, and therefore
-  the trailing error code, stays inside the panel at narrow viewports. A single word wider than the panel breaks at a
-  character boundary, and the panel grows taller to hold the wrapped lines.
+- The error panel is centred over the picture. Its heading, advice and copyable error code stay within the
+  viewport and use a compact layout in short windows. The retry button appears when the projection marks
+  the error as retryable. The fullscreen exit
+  remains reachable by pointer, keyboard and the accessibility tree.
 - The spinner is eight dots on a circle at the centre of the window.
 
 ## States
@@ -267,7 +274,7 @@ every theme layout:
 | Playing, paused | The band, with buffered ranges, the played part and a thumb on hover, focus or scrub; play or pause, mute and fullscreen buttons, the volume popup and the clock |
 | On-demand video ended | A full-window shade, in place of the bottom shade, and Replay in the centre and in the bar. In short windows the centre button needs space clear of the controls |
 | Buffering, loading | The spinner after `ui.spinner.delay_ms`, plus the controls |
-| Error | The error panel with its icon, title and message from the catalogue, plus the controls |
+| Error | The centred error panel with its icon, localised heading and advice, and the available actions |
 | Controls hidden | Nothing, so the video is untouched |
 
 Click or tap either Replay button, or activate it from the keyboard.

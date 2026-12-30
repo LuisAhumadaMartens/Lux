@@ -11,6 +11,7 @@ import { playerWidthMetrics, playerWidthThresholds } from "./generated/player_wi
 import { ThemeFonts } from "./theme_fonts.mjs";
 import { ThemeAnimator } from "./theme_animator.mjs";
 import { themeIcon } from "./theme_icons.mjs";
+import { CENTRE_GLASS, CENTRE_PLAY_STYLE, CentrePlay, MINIMAL_DISC } from "./centre_play.mjs";
 import { controlSpacing } from "./control_spacing.mjs";
 import { ThemeLayout } from "./theme_layout.mjs";
 import { ThemeStage } from "./theme_stage.mjs";
@@ -18,7 +19,7 @@ import {
   clockTexts, CONTEXT_ATTRIBUTES, CONTEXT_QUERIES, cssColor, preferredGamut, surfaceColor, themeContexts, tokenProperties,
 } from "./theme_values.mjs";
 import { measureDigitCell, renderTimecode } from "./timecode.mjs";
-import { formatClock, resolveUiLocale, uiDirection, uiString, videoFillCss } from "./ui_format.mjs";
+import { errorTextKey, formatClock, resolveUiLocale, uiDirection, uiString, videoFillCss } from "./ui_format.mjs";
 
 export const FORWARDED_EVENTS = Object.freeze([
   "loadstart", "progress", "suspend", "abort", "error", "emptied", "stalled", "loadedmetadata",
@@ -220,6 +221,14 @@ const CONTROL_SHADOWS = {
   "--control-time-shadow": "0 1px 3px rgb(0 0 0 / 45%)",
   "--control-played-shadow": "0 1px 4px rgb(0 0 0 / 25%)",
 };
+const CONTROL_GLASS = {
+  "--control-glass-border-width": "1px",
+  "--control-glass-border": "rgb(255 255 255 / 16%)",
+  "--control-glass-shadow": "0 10px 30px rgb(0 0 0 / 40%)",
+  "--control-glass-near-border": "rgb(255 255 255 / 10%)",
+  "--control-glass-near-filter": "blur(12px)",
+  "--control-glass-near-tint": "0.65625",
+};
 const TIME_SEPARATORS = Object.freeze({ slash: "/", bar: "|", dot: "\u00b7" });
 const VOLUME_POPUP = {
   mouse: { sideways: [104, 40, 0], up: [38, 126, 11], knob: 13 },
@@ -309,6 +318,7 @@ const STYLE = `
   overflow: hidden;
   outline: none;
   touch-action: manipulation;
+  container-type: inline-size;
 }
 .root:focus-visible {
   outline: var(--lux-spacing-tight) solid var(--lux-player-focus-ring);
@@ -387,6 +397,12 @@ const STYLE = `
 .replay-overlay[data-disc] > button[data-control="replay_centre"] {
   --replay-icon: var(--lux-replay-disc-icon);
   overflow: hidden;
+}
+.replay-overlay[data-glass] > button[data-control="replay_centre"] {
+  isolation: isolate;
+  border: var(--replay-disc-border);
+  backdrop-filter: var(--replay-disc-filter);
+  -webkit-backdrop-filter: var(--replay-disc-filter);
 }
 .replay-overlay .icon {
   width: var(--replay-icon, var(--lux-replay-icon));
@@ -557,23 +573,159 @@ video[data-lux-mse-rotation="270"] {
   position: absolute;
   inset: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: safe center;
-  gap: var(--lux-spacing-small);
-  padding: var(--lux-spacing-large);
+  justify-items: center;
+  padding: var(--lux-error-padding);
   overflow: auto;
   overflow-wrap: anywhere;
   text-align: center;
-  color: var(--lux-color-text-primary);
-  background: var(--lux-color-surface-overlay);
+  color: var(--lux-error-text);
+  font: 500 var(--lux-error-body-size)/1.35 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  background: var(--lux-error-scrim);
   z-index: var(--lux-layer-controls);
 }
-:host(:not(:fullscreen)) .frame:not([data-fullscreen]) .error:not([hidden])
-  ~ :is(.controls, .region-host, .minimal-chrome, .menu, .stats, .ad-band) {
+.error:not([hidden]) ~ :is(.controls, .region-host, .minimal-chrome, .menu, .stats, .ad-band),
+.root:has(.error:not([hidden])) :is(.captions, .bottom-shade) {
+  display: none;
+}
+.error-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: var(--lux-error-gap);
+  max-width: min(100%, var(--lux-error-content-width));
+}
+.error-body > :is(.error-icon, .error-symbol) {
+  width: var(--lux-error-icon-size);
+  height: var(--lux-error-icon-size);
+}
+.error-body:has(.error-icon) .error-symbol {
   display: none;
 }
 .error-title {
-  font-size: var(--lux-typography-font_size-title);
-  font-weight: var(--lux-typography-font_weight-bold);
+  margin: var(--lux-error-title-margin) 0 0;
+  font-size: var(--lux-error-title-size);
+  line-height: var(--lux-error-title-leading);
+  font-weight: 600;
+  text-wrap: balance;
+}
+.error-message {
+  font-size: var(--lux-error-advice-size);
+  opacity: var(--lux-error-advice-opacity);
+  max-width: var(--lux-error-advice-width);
+  text-wrap: balance;
+}
+button.error-retry, button.error-retry:hover, button.error-retry:active {
+  z-index: 1;
+  background: var(--lux-error-text);
+  color: var(--lux-error-retry-text);
+  border-radius: var(--lux-error-retry-radius);
+  font-size: var(--lux-error-retry-size);
+  min-height: 0;
+  margin-top: var(--lux-error-retry-margin);
+  padding: var(--lux-error-retry-padding-y) var(--lux-error-retry-padding-x);
+}
+[data-touch-input] button.error-retry {
+  min-height: var(--lux-error-touch-target);
+  padding: var(--lux-error-touch-retry-padding);
+}
+.error-code {
+  background: transparent;
+  color: var(--lux-error-code-text);
+  font-size: var(--lux-error-code-size);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--lux-error-code-tracking);
+  margin-top: var(--lux-error-code-margin);
+  padding: 0;
+  min-height: 0;
+}
+button.error-code:hover, button.error-code:focus-visible, button.error-code:active {
+  background: transparent;
+  color: var(--lux-error-text);
+}
+button.error-code::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--lux-error-copy-inset-y)) calc(-1 * var(--lux-error-copy-inset-x));
+}
+button.error-exit {
+  position: absolute;
+  bottom: var(--lux-error-exit-bottom);
+  right: var(--lux-error-exit-right);
+  width: var(--lux-error-exit-size);
+  height: var(--lux-error-exit-size);
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+}
+.root[data-layout="tv"] button.error-retry:not(:focus) {
+  position: relative;
+  background: transparent;
+  color: var(--lux-error-text);
+}
+.root[data-layout="tv"] button.error-retry:not(:focus)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--lux-error-text);
+  opacity: 0.26;
+}
+.root[data-layout="tv"] :is(button.error-retry, button.error-exit):focus {
+  background: var(--lux-error-text);
+  color: var(--lux-error-retry-text);
+}
+.error-exit .icon {
+  width: var(--lux-error-exit-icon-size);
+  height: var(--lux-error-exit-icon-size);
+}
+.error-exit::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--lux-error-exit-inset-y)) calc(-1 * var(--lux-error-exit-inset-x));
+}
+.root:not([data-motion="reduced"]) .error:not([hidden]) {
+  animation: error-appear 160ms linear;
+}
+.root:not([data-motion="reduced"]) .error:not([hidden]) .error-body {
+  animation: error-arrive 220ms cubic-bezier(.2, .9, .25, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .root:not([data-motion]) .error:not([hidden]),
+  .root:not([data-motion]) .error:not([hidden]) .error-body {
+    animation: none;
+  }
+}
+@keyframes error-appear {
+  from { opacity: 0; }
+}
+@keyframes error-arrive {
+  from { scale: .96; }
+}
+@container (width < 480px) {
+  .error { padding: var(--lux-error-compact-padding-block) var(--lux-error-compact-padding); background: var(--lux-error-compact-scrim); }
+  .error-body { gap: var(--lux-error-compact-gap); }
+  .error-title { font-size: var(--lux-error-compact-title-size); }
+  .error-message { font-size: var(--lux-error-compact-advice-size); }
+  .error-body > :is(.error-icon, .error-symbol) { width: var(--lux-error-compact-icon-size); height: var(--lux-error-compact-icon-size); }
+  button.error-retry { margin-top: var(--lux-error-compact-retry-margin); }
+  .error-code { margin-top: var(--lux-error-compact-code-margin); }
+  button.error-exit { bottom: var(--lux-error-compact-exit-bottom); right: var(--lux-error-compact-exit-right); }
+}
+@container (width < 340px) {
+  .error-body > :is(.error-icon, .error-symbol) { display: none; }
+  .error-message { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .error-title { font-size: var(--lux-error-short-title-size); }
+}
+@container (width < 240px) {
+  .error { padding: var(--lux-error-tiny-padding-block) var(--lux-error-tiny-padding); }
+  .error-body { gap: var(--lux-error-tiny-gap); }
+  .error-title { font-size: var(--lux-error-tiny-title-size); }
+  .error-code { font-size: var(--lux-error-tiny-code-size); }
+  button.error-retry { font-size: var(--lux-error-tiny-retry-size); margin-top: var(--lux-error-tiny-retry-margin); padding: var(--lux-error-tiny-retry-padding-y) var(--lux-error-tiny-retry-padding-x); }
 }
 .controls {
   position: absolute;
@@ -690,6 +842,7 @@ video[data-lux-mse-rotation="270"] {
   position: relative;
 }
 ${GLASS_STYLE}
+${CENTRE_PLAY_STYLE}
 .decoration {
   position: absolute;
   top: 0;
@@ -1316,6 +1469,46 @@ input.volume {
 .root[data-motion="reduced"] .region[data-region] .row.bar {
   transition: none !important;
 }
+.root[data-control-glass]:not([data-ad]) .region[data-region="bottom"] {
+  margin: 0 var(--control-glass-side) var(--control-glass-bottom);
+  border: var(--control-glass-border-width) solid var(--control-glass-line, transparent);
+  border-radius: var(--control-glass-radius);
+  background-clip: padding-box;
+  transition: background-color 220ms, border-color 220ms, box-shadow 220ms;
+}
+.root[data-control-glass]:not([data-ad]) .region[data-region="bottom"] > .glass {
+  inset: calc(var(--control-glass-border-width) * -1);
+  transition: opacity 220ms;
+}
+.root[data-control-glass]:not([data-ad]) .region[data-region="bottom"] > .glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: var(--control-glass-border-width) solid var(--control-glass-line, transparent);
+  border-radius: inherit;
+  transition: border-color 220ms;
+}
+.root[data-control-glass="inset"]:not([data-ad]) .region[data-region="bottom"],
+.root[data-control-glass="awake"]:not([data-ad]) .region[data-region="bottom"]:has(.seekbar:is([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible))) {
+  --control-glass-line: var(--control-glass-border);
+  box-shadow: var(--control-glass-shadow);
+}
+.root[data-control-glass="awake"]:not([data-ad], [data-progress-near]) .region[data-region="bottom"]:not(:has(.seekbar:is([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)))) {
+  background-color: transparent !important;
+}
+.root[data-control-glass="awake"]:not([data-ad], [data-progress-near]) .region[data-region="bottom"]:not(:has(.seekbar:is([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)))) > .glass {
+  opacity: 0;
+}
+.root[data-control-glass="awake"][data-progress-near]:not([data-ad]) .region[data-region="bottom"]:not(:has(.seekbar:is([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)))) {
+  --control-glass-line: var(--control-glass-near-border);
+}
+.root[data-control-glass="awake"][data-progress-near]:not([data-ad]) .region[data-region="bottom"]:not(:has(.seekbar:is([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)))) > .glass {
+  -webkit-backdrop-filter: var(--control-glass-near-filter) !important;
+  backdrop-filter: var(--control-glass-near-filter) !important;
+}
+.root[data-control-glass="awake"][data-progress-near]:not([data-ad]) .region[data-region="bottom"]:not(:has(.seekbar:is([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)))) .glass-tint {
+  opacity: var(--control-glass-near-tint);
+}
 .root[data-control-shadows]:not([data-ad]) .controls .icon[data-drawn] {
   filter: drop-shadow(var(--control-icon-shadow));
 }
@@ -1872,11 +2065,6 @@ function isShowing(track) {
   return track.mode === MODE_SHOWING || track.mode === "showing";
 }
 
-function errorCategory(code) {
-  const group = Math.floor(Number(code) / 1000);
-  return group === 1 ? "network" : group === 4 ? "decode" : "other";
-}
-
 function clamp(value, low, high) {
   return Math.min(Math.max(value, low), high);
 }
@@ -2038,6 +2226,7 @@ export class LuxPlayerElement extends HTMLElement {
   #swallowSpaceKeyUp = false;
   #menuWasOpen = false;
   #menuOpener = null;
+  #centrePlay = null;
   #timeText = null;
   #timeCells = null;
   #timeProbe = null;
@@ -2067,6 +2256,7 @@ export class LuxPlayerElement extends HTMLElement {
   };
   #frameListener = (event) => this.#applyFrame(event.detail);
   #effectListener = (event) => this.#onEffect(event.detail);
+  #errorCopyFeedback;
   #fullscreenModeListener = () => this.#reportFullscreenAvailability();
   #tick = () => {
     this.#playheadFrame = null;
@@ -2504,6 +2694,7 @@ export class LuxPlayerElement extends HTMLElement {
   set statsVisible(value) {
     this.#statsOn = Boolean(value);
     this.#renderStats();
+    this.#renderCentrePlay();
     this.#renderChrome();
   }
 
@@ -2705,9 +2896,21 @@ export class LuxPlayerElement extends HTMLElement {
   #applySurfaces() {
     const surfaces = this.#sections.theme_surfaces?.surfaces ?? {};
     const disc = surfaces["replay-disc"];
-    const discColour = disc?.kind === "solid" ? surfaceColor(disc) : null;
+    const kind = this.#themeLayout.active ? this.#sections.layout?.centre_play : undefined;
+    const ownColour = disc?.kind === "solid" ? surfaceColor(disc) : null;
+    const themed = kind === "disc" || kind === "glass" ? MINIMAL_DISC["--minimal-play-disc"] : null;
+    const discColour = ownColour ?? themed;
     const { replayOverlay } = this.#parts;
     replayOverlay.toggleAttribute("data-disc", discColour !== null);
+    const glassDisc = ownColour === null && kind === "glass";
+    replayOverlay.toggleAttribute("data-glass", glassDisc);
+    for (const [property, value] of Object.entries(CENTRE_GLASS)) {
+      if (glassDisc) {
+        replayOverlay.style.setProperty(property, value);
+      } else {
+        replayOverlay.style.removeProperty(property);
+      }
+    }
     if (discColour === null) {
       replayOverlay.style.removeProperty("--replay-disc-colour");
     } else {
@@ -2721,7 +2924,7 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     const pageTokens = this.hasAttribute("page-tokens");
-    const shadeCovered = layout.regions.some(({ region, surface }) => surface !== null
+    const shadeCovered = layout.glass !== "awake" && layout.regions.some(({ region, surface }) => surface !== null
       && (region === "bottom" || region === "edge") && surfaces[surface]?.kind === "glass");
     this.#root.toggleAttribute("data-shade-covered", shadeCovered);
     const glass = [];
@@ -2757,6 +2960,7 @@ export class LuxPlayerElement extends HTMLElement {
         glass.push({ node, recipe, fallback: colour });
       }
     }
+    if (layout.centre_play === "glass") glass.push(this.#centrePlay.glass);
     this.#glass.show(glass);
   }
 
@@ -2797,7 +3001,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #syncErrorIcon() {
-    const shown = !this.#parts.error.hidden && this.#sections.theme_animations?.slots?.includes("error") === true;
+    const shown = !this.#parts.error.hidden && this.#sections.theme_icons?.icons?.error !== undefined;
     if (shown && this.#themeStage === null) {
       this.#createAnimator();
     }
@@ -3364,15 +3568,32 @@ export class LuxPlayerElement extends HTMLElement {
     const poster = element("img", { part: "poster", class: "poster", alt: "", hidden: "" });
     const shade = element("div", { part: "bottom-shade", class: "bottom-shade", "aria-hidden": "true" });
     const picture = element("div", { class: "picture" }, [video, canvas, poster]);
-    const surface = element("div", { part: "surface", class: "surface" }, [picture, shade]);
+    this.#centrePlay = new CentrePlay({
+      document: this.ownerDocument,
+      setIcon: (node, token) => this.#setIcon(node, token),
+      toggle: (event) => this.#toggleFromCentre(event),
+    });
+    const surface = element("div", { part: "surface", class: "surface" }, [picture, shade, this.#centrePlay.node]);
     const captions = element("div", { part: "captions", class: "captions" }, [element("slot", { name: "captions" })]);
     const overlaySlot = element("slot", { name: "overlay" });
     const overlay = element("div", { part: "overlay", class: "overlay" }, [overlaySlot]);
     const replayOverlay = element("div", { class: "replay-overlay", hidden: "" });
     const spinnerIcon = element("div", { part: "spinner", class: "spinner", role: "status", hidden: "" });
-    const errorTitle = element("div", { class: "error-title" });
+    const errorTitle = element("h3", { class: "error-title" });
     const errorMessage = element("div", { class: "error-message" });
-    const error = element("div", { part: "error", class: "error", role: "alert", hidden: "" }, [errorTitle, errorMessage]);
+    const errorSymbol = iconNode();
+    errorSymbol.classList.add("error-symbol");
+    const errorRetry = element("button", { class: "error-retry", type: "button", part: "error-retry", hidden: "" });
+    const errorCode = element("button", { class: "error-code", type: "button", part: "error-code", dir: "ltr" });
+    const errorCodeText = element("span", { class: "error-code", dir: "ltr", hidden: "" });
+    const errorExit = element("button", { class: "error-exit", type: "button", part: "error-exit", hidden: "" }, [iconNode()]);
+    const errorBody = element("div", { class: "error-body" }, [errorSymbol, errorTitle, errorMessage, errorRetry, errorCode, errorCodeText]);
+    const error = element("div", { part: "error", class: "error", role: "alert", hidden: "" }, [errorBody, errorExit]);
+    errorRetry.addEventListener("click", () => this.#retryPlayback());
+    errorCode.addEventListener("click", () => this.#copyErrorCode());
+    errorExit.addEventListener("click", () => {
+      this.exitFullscreen().catch(() => this.#presentationController.sync(true));
+    });
     const adBand = element("div", { part: "ad-band", class: "ad-band", hidden: "" });
     const adContainer = element("div", { part: "ad-container", class: "ad-container" });
     const stats = element("dl", { part: "stats", class: "stats", hidden: "", tabindex: "0" });
@@ -3437,7 +3658,9 @@ export class LuxPlayerElement extends HTMLElement {
     });
     root.append(this.#timeProbe, this.#inheritedFontProbe);
     this.#parts = {
-      dialog, surface, picture, video, canvas, poster, captions, overlaySlot, replayOverlay, spinner: spinnerIcon, error, errorTitle, errorMessage, adBand, adContainer, stats, statsButton,
+      dialog, surface, picture, video, canvas, poster, captions, overlaySlot, replayOverlay, spinner: spinnerIcon,
+      error, errorBody, errorTitle, errorMessage, errorRetry, errorCode, errorCodeText, errorExit,
+      adBand, adContainer, stats, statsButton,
       rotateHint, buffered, played, markers, seek, seekbar, track, scrubTime, controls, menu, menuClose, menuList, politeLive,
       assertiveLive, bar, progress, leading, trailing, time, timeSecondary, custom, spacer, topRegions, centreRegions,
       minimalChrome, minimalPlay, minimalFullscreen, minimalProgress,
@@ -3448,6 +3671,8 @@ export class LuxPlayerElement extends HTMLElement {
       fixed: { time, timeSecondary, chrome: custom },
     });
     this.#setIcon(spinnerIcon, "icon.spinner");
+    this.#setIcon(errorSymbol, "icon.error");
+    this.#setIcon(errorExit.firstChild, "icon.fullscreen_exit");
 
     root.addEventListener("pointerenter", (event) => this.#updateProgressPointer(event));
     root.addEventListener("pointerleave", () => this.#clearProgressPointer());
@@ -3758,6 +3983,7 @@ export class LuxPlayerElement extends HTMLElement {
       this.#ambient.refresh();
     }
     this.#renderStats();
+    this.#renderCentrePlay();
     this.#syncPlayheadLoop();
     this.#glass.refresh();
     if (["animation", "theme_animations", "theme_icons", "layout", "controls", "modes"].some((name) => dirty.has(name))) {
@@ -3848,7 +4074,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#syncAdInset();
     parts.spinner.hidden = !modes.spinner;
     parts.spinner.setAttribute("aria-busy", String(modes.spinner));
-    this.#renderFailure(modes.error);
+    this.#renderFailure(modes.ad.active ? null : modes.error);
     this.#renderAdBand(modes.ad);
     this.#updatePoster();
     this.#ambient.setRequested(this.#connected && modes.video_fill_mode === "ambient");
@@ -3862,7 +4088,7 @@ export class LuxPlayerElement extends HTMLElement {
 
   #applyControlSpacing() {
     const root = this.#root;
-    const { spacing, shadows } = this.#sections.layout ?? {};
+    const { spacing, shadows, glass } = this.#sections.layout ?? {};
     const spaced = this.#themeLayout.active && spacing !== undefined;
     root.toggleAttribute("data-control-spacing", spaced);
     const shadowed = this.#themeLayout.active && shadows === true && this.#contexts().contrast !== "high";
@@ -3871,6 +4097,15 @@ export class LuxPlayerElement extends HTMLElement {
       for (const [property, value] of Object.entries(CONTROL_SHADOWS)) {
         root.style.setProperty(property, value);
       }
+    }
+    const inset = spaced && glass !== undefined;
+    if (inset) {
+      root.dataset.controlGlass = glass;
+      for (const [property, value] of Object.entries(CONTROL_GLASS)) {
+        root.style.setProperty(property, value);
+      }
+    } else {
+      root.removeAttribute("data-control-glass");
     }
     if (!spaced) {
       return;
@@ -3882,7 +4117,11 @@ export class LuxPlayerElement extends HTMLElement {
       width, height, touch: layout === "mobile", tv: layout === "tv",
       target: Number.parseFloat(getComputedStyle(root).getPropertyValue("--lux-target-minimum")) || 0,
       edge: this.#themeLayout.region("bottom") !== null && this.#themeLayout.region("edge") !== null,
+      glass,
     });
+    for (const [name, value] of Object.entries(sizes.glass ?? {})) {
+      root.style.setProperty(`--control-glass-${name}`, `${value}px`);
+    }
     for (const [name, value] of [["box", sizes.box], ["gap", sizes.gap], ["button-gap", sizes.buttonGap],
       ["row-gap", sizes.rowGap], ["side", sizes.side], ["bottom", sizes.bottom], ["glass-top", sizes.glassTop],
       ["button-below", sizes.buttonBelow], ["seek-below", sizes.seekBelow], ["edge-inset", sizes.edgeInset], ["separator-margin", sizes.separatorMargin]]) {
@@ -3904,6 +4143,7 @@ export class LuxPlayerElement extends HTMLElement {
         focused.focus({ preventScroll: true });
       }
     }
+    this.#renderCentrePlay();
     this.#syncVolumePopup();
   }
 
@@ -4013,17 +4253,99 @@ export class LuxPlayerElement extends HTMLElement {
     root.style.setProperty("--lux-ad-controls-inset", `${inset}px`);
   }
 
+  #focusErrorAction() {
+    const { errorRetry, errorCode, errorExit } = this.#parts;
+    const action = [errorRetry, errorCode, errorExit].find((button) => !button.hidden);
+    (action ?? this.#root).focus({ preventScroll: true });
+  }
+
   #renderFailure(failure) {
-    const parts = this.#parts;
-    parts.error.hidden = failure === null;
-    if (failure !== null) {
+    const { error, errorTitle, errorMessage, errorRetry, errorCode, errorCodeText, errorExit } = this.#parts;
+    const focused = this.shadowRoot.activeElement;
+    const opened = error.hidden && failure !== null;
+    const focus = opened && (focused !== null || this.contains(this.getRootNode().activeElement) ||
+      (this.#layout === "tv" && this.#pageHasNoFocus()));
+    const restoreFocus = failure === null && error.contains(focused);
+    error.hidden = failure === null;
+    if (failure === null) {
+      this.#errorCopyFeedback?.cancel();
+      this.#errorCopyFeedback = undefined;
+      delete errorCode.dataset.code;
+      if (restoreFocus) this.#root.focus({ preventScroll: true });
+    } else {
       this.#presentationController.dismissHint();
-      parts.errorTitle.textContent = this.#text("error.title");
-      parts.errorMessage.textContent = this.#text("error.message", {
-        category: errorCategory(failure.code), code: failure.code,
-      });
+      const code = `LUX-${String(Number(failure.code)).padStart(4, "0")}`;
+      const title = this.#text(errorTextKey(failure.code, "title"));
+      const advice = this.#text(errorTextKey(failure.code, "advice"));
+      if (errorTitle.textContent !== title) errorTitle.textContent = title;
+      if (errorMessage.textContent !== advice) errorMessage.textContent = advice;
+      if (errorCode.dataset.code !== code) {
+        errorCode.dataset.code = code;
+        errorCode.textContent = code;
+        errorCodeText.textContent = code;
+      }
+      errorCode.hidden = this.#layout === "tv";
+      errorCodeText.hidden = !errorCode.hidden;
+      errorCode.setAttribute("aria-label", this.#text("error.copy_code", { code }));
+      errorRetry.hidden = failure.retryable !== true;
+      const retry = this.#text("error.retry");
+      if (errorRetry.textContent !== retry) errorRetry.textContent = retry;
+      errorExit.setAttribute("aria-label", this.#text("error.leave_fullscreen"));
+      this.#syncErrorExit();
+      if (focus || (focused === errorRetry && errorRetry.hidden) || (focused === errorCode && errorCode.hidden)) {
+        this.#focusErrorAction();
+      }
     }
     this.#syncErrorIcon();
+  }
+
+  #syncErrorExit() {
+    const { error, errorExit } = this.#parts;
+    const hidden = !this.#presentationController.fullscreen;
+    const redirectFocus = hidden && !error.hidden && this.shadowRoot.activeElement === errorExit;
+    errorExit.hidden = hidden;
+    if (redirectFocus) this.#focusErrorAction();
+  }
+
+  #retryPlayback() {
+    const player = this.#player;
+    if (player === null) return;
+    try {
+      const source = player.src;
+      const range = this.#seekWindow();
+      const canResume = range !== null && range.length > 0 &&
+        (range.bar.live ? player.getSetting("live.dvr.enabled") === true : range.bar.duration_known);
+      const position = canResume ? clamp(range.bar.playhead.position_us, range.start, range.end) / 1e6 : 0;
+      player.load();
+      if (this.#player === player && player.src === source && Number.isFinite(position) && position > 0) {
+        player.setCurrentTime(position);
+      }
+      if (this.#player === player && player.src === source) player.play().catch(() => {});
+    } catch (error) {
+      this.#reportUiError(error);
+    }
+  }
+
+  async #copyErrorCode() {
+    const button = this.#parts.errorCode;
+    const code = button.dataset.code;
+    const clipboard = this.ownerDocument.defaultView?.navigator.clipboard;
+    if (code === undefined || clipboard === undefined) return;
+    try {
+      await clipboard.writeText(code);
+    } catch {
+      return;
+    }
+    if (button.dataset.code !== code) return;
+    button.textContent = this.#text("error.copied");
+    this.#errorCopyFeedback?.cancel();
+    const feedback = button.animate([], 1400);
+    this.#errorCopyFeedback = feedback;
+    await feedback.finished.catch(() => {});
+    if (this.#errorCopyFeedback === feedback) {
+      this.#errorCopyFeedback = undefined;
+      if (button.dataset.code === code) button.textContent = code;
+    }
   }
 
   #renderAdBand(ad) {
@@ -4844,7 +5166,7 @@ export class LuxPlayerElement extends HTMLElement {
 
   #applyFocus() {
     const target = this.#sections.focus?.target;
-    if (target === null || target === undefined || this.#menuLevel() !== null) {
+    if (target === null || target === undefined || this.#menuLevel() !== null || !this.#parts.error.hidden) {
       return;
     }
     const entry = this.#controlNodes.get(target);
@@ -4950,6 +5272,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #reportPresentation(presentation) {
+    this.#syncErrorExit();
     try {
       this.#ui?.notifyPresentation(PRESENTATION_NAMES[presentation]);
     } catch (error) {
@@ -5038,6 +5361,40 @@ export class LuxPlayerElement extends HTMLElement {
     }
     const shortEdge = Math.min(globalThis.screen.width, globalThis.screen.height);
     return shortEdge < PHONE_SHORT_EDGE_PX ? "phone" : "tablet";
+  }
+
+  #toggleFromCentre(event) {
+    if (this.#ui === null || this.#pointer !== null || this.#sections.menu?.open === true
+        || event.timeStamp - this.#swipedAt < SWIPE_CLICK_GUARD_MS) {
+      return false;
+    }
+    this.#surfaceTap = null;
+    this.#send("TOGGLE_PLAY");
+    return true;
+  }
+
+  #renderCentrePlay() {
+    const root = this.#root;
+    const layout = this.#sections.layout;
+    const kind = this.#themeLayout.active ? layout?.centre_play : undefined;
+    const disc = kind === "disc" || kind === "glass";
+    root.toggleAttribute("data-minimal-disc", disc);
+    if (disc) {
+      for (const [property, value] of Object.entries(MINIMAL_DISC)) {
+        root.style.setProperty(property, value);
+      }
+    }
+    this.#centrePlay.render({
+      kind,
+      control: this.#sections.controls?.items.find(({ name }) => name === "play_pause"),
+      modes: this.#fault === null ? this.#sections.modes : undefined,
+      covered: !this.controls || this.#statsOn || this.#sections.menu?.open === true,
+      player: {
+        width: root.clientWidth,
+        tv: root.dataset.layout === "tv",
+        edge: layout?.regions.some(({ region }) => region === "edge") === true,
+      },
+    });
   }
 
   #onSurfaceClick(event) {
@@ -5778,6 +6135,20 @@ export class LuxPlayerElement extends HTMLElement {
     }
     const tv = this.#layout === "tv";
     const direction = ARROW_DIRECTIONS.get(key);
+    if (!this.#parts.error.hidden) {
+      if (key === "Escape" && !this.#parts.errorExit.hidden) {
+        this.#parts.errorExit.click();
+        event.preventDefault();
+      } else if (tv && direction !== undefined) {
+        const { errorRetry, errorCode, errorExit } = this.#parts;
+        const available = [errorRetry, errorCode, errorExit].filter((button) => !button.hidden);
+        const index = available.indexOf(target);
+        if (index < 0) this.#focusErrorAction();
+        else available[index + (key === "ArrowRight" || key === "ArrowDown" ? 1 : -1)]?.focus({ preventScroll: true });
+        event.preventDefault();
+      }
+      return;
+    }
     if (this.#sections.menu?.open && this.#parts.menu.contains(target)) {
       if (key === "Tab") {
         const menu = this.#parts.menu;
@@ -5926,6 +6297,7 @@ export class LuxPlayerElement extends HTMLElement {
       chrome.hidden = !this.controls;
     }
     this.#renderReplay();
+    this.#renderCentrePlay();
     parts.controls.setAttribute("aria-label", this.#labels.player);
     this.#root.setAttribute("aria-label", this.#labels.player);
     parts.dialog.setAttribute("aria-label", this.#labels.player);

@@ -221,14 +221,7 @@ void InputTranslator::OnMotion(const SDL_MouseMotionEvent& motion,
     return;
   }
   if (touch) {
-    if (menu_touch_y_ && layout.menu) {
-      ScrollMenuByTouch(point, *menu_touch_y_, *layout.menu, out);
-    } else {
-      if (drag_ == Drag::kVolume) {
-        out.emplace_back(umbra::ui::Intent{umbra::ui::PointerActivity{}});
-      }
-      MoveDrag(point, layout, out);
-    }
+    OnTouchMotion(point, layout, out);
     return;
   }
   interaction_.pointer = point;
@@ -260,6 +253,18 @@ void InputTranslator::OnMotion(const SDL_MouseMotionEvent& motion,
   }
   if (!volume_interaction) {
     ReportTrackDistance(point, layout, out);
+  }
+  MoveDrag(point, layout, out);
+}
+
+void InputTranslator::OnTouchMotion(Point point, const Layout& layout,
+                                    std::vector<Input>& out) {
+  if (menu_touch_y_ && layout.menu) {
+    ScrollMenuByTouch(point, *menu_touch_y_, *layout.menu, out);
+    return;
+  }
+  if (drag_ == Drag::kVolume) {
+    out.emplace_back(umbra::ui::Intent{umbra::ui::PointerActivity{}});
   }
   MoveDrag(point, layout, out);
 }
@@ -359,20 +364,25 @@ void InputTranslator::OnButtonDown(Point point, bool touch,
   if (control == nullptr) {
     return;
   }
-  if (*hit == ControlId::kSeekBar) {
+  PressControl(*control, point, touch, out);
+}
+
+void InputTranslator::PressControl(const ControlLayout& control, Point point,
+                                   bool touch, std::vector<Input>& out) {
+  if (control.id == ControlId::kSeekBar) {
     drag_ = Drag::kSeek;
     out.emplace_back(umbra::ui::Intent{
-        umbra::ui::ScrubBegin{.fraction = SliderFraction(*control, point.x)}});
-  } else if (control->slider) {
+        umbra::ui::ScrubBegin{.fraction = SliderFraction(control, point.x)}});
+  } else if (control.slider) {
     drag_ = Drag::kVolume;
     volume_close_us_.reset();
     if (touch) {
       out.emplace_back(umbra::ui::Intent{umbra::ui::PointerActivity{}});
     }
     out.emplace_back(umbra::ui::Intent{
-        umbra::ui::SetVolume{.volume = SliderFraction(*control, point)}});
+        umbra::ui::SetVolume{.volume = SliderFraction(control, point)}});
   } else {
-    interaction_.pressed = hit;
+    interaction_.pressed = control.id;
   }
 }
 
@@ -384,6 +394,12 @@ void InputTranslator::OnSurfaceRelease(
   const bool enabled =
       std::ranges::find(seek_devices, "desktop") != seek_devices.end() ||
       (touch && std::ranges::find(seek_devices, "touch") != seek_devices.end());
+  if (chrome_visible_at_press_ && layout.centre_play.has_value() &&
+      layout.centre_play->pressable &&
+      layout.centre_play->box.Contains(point)) {
+    out.emplace_back(umbra::ui::Intent{umbra::ui::TogglePlay{}});
+    return;
+  }
   const SurfaceClick click{
       .device = button.which,
       .step = point.x < layout.viewport.width / 2.0F ? -1 : 1};
@@ -730,13 +746,7 @@ std::vector<Input> InputTranslator::Translate(
       }
       [[fallthrough]];
     case SDL_EVENT_WINDOW_FOCUS_LOST:
-      CloseVolume();
-      interaction_.hover.reset();
-      interaction_.menu_row.reset();
-      held_touch_release_.reset();
-      press_device_.reset();
-      CancelPress(out);
-      Leave(out);
+      CancelInteraction(out);
       break;
     case SDL_EVENT_WINDOW_MOUSE_LEAVE:
       if (volume_hovered_) {
@@ -754,6 +764,16 @@ std::vector<Input> InputTranslator::Translate(
       break;
   }
   return out;
+}
+
+void InputTranslator::CancelInteraction(std::vector<Input>& out) {
+  CloseVolume();
+  interaction_.hover.reset();
+  interaction_.menu_row.reset();
+  held_touch_release_.reset();
+  press_device_.reset();
+  CancelPress(out);
+  Leave(out);
 }
 
 }

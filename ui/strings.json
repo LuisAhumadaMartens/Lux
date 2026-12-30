@@ -232,6 +232,179 @@
       }
     },
     {
+      "key": "error.code_1001.advice",
+      "description": "Advice shown for catalogue code 1001.",
+      "arguments": {},
+      "locales": {
+        "en": "Check your connection, then try again.",
+        "ru": "Проверьте подключение и попробуйте ещё раз."
+      }
+    },
+    {
+      "key": "error.code_1001.title",
+      "description": "Heading shown for catalogue code 1001.",
+      "arguments": {},
+      "locales": {
+        "en": "Can’t connect",
+        "ru": "Не удалось подключиться"
+      }
+    },
+    {
+      "key": "error.code_1002.advice",
+      "description": "Advice shown for catalogue code 1002.",
+      "arguments": {},
+      "locales": {
+        "en": "Your account or region may not include it.",
+        "ru": "Возможно, оно недоступно для вашей учётной записи или в вашем регионе."
+      }
+    },
+    {
+      "key": "error.code_1002.title",
+      "description": "Heading shown for catalogue code 1002.",
+      "arguments": {},
+      "locales": {
+        "en": "You can’t watch this video",
+        "ru": "Вы не можете посмотреть это видео"
+      }
+    },
+    {
+      "key": "error.code_1006.advice",
+      "description": "Advice shown for catalogue code 1006.",
+      "arguments": {},
+      "locales": {
+        "en": "It may have been moved or removed.",
+        "ru": "Возможно, его переместили или удалили."
+      }
+    },
+    {
+      "key": "error.code_1006.title",
+      "description": "Heading shown for catalogue code 1006.",
+      "arguments": {},
+      "locales": {
+        "en": "This video isn’t available",
+        "ru": "Видео недоступно"
+      }
+    },
+    {
+      "key": "error.code_1010.advice",
+      "description": "Advice shown for catalogue code 1010.",
+      "arguments": {},
+      "locales": {
+        "en": "Try again in a moment.",
+        "ru": "Попробуйте ещё раз через минуту."
+      }
+    },
+    {
+      "key": "error.code_1010.title",
+      "description": "Heading shown for catalogue code 1010.",
+      "arguments": {},
+      "locales": {
+        "en": "The service is busy",
+        "ru": "Сервис занят"
+      }
+    },
+    {
+      "key": "error.code_3001.advice",
+      "description": "Advice shown for catalogue code 3001.",
+      "arguments": {},
+      "locales": {
+        "en": "The file can’t be read.",
+        "ru": "Не удалось прочитать файл."
+      }
+    },
+    {
+      "key": "error.code_3001.title",
+      "description": "Heading shown for catalogue code 3001.",
+      "arguments": {},
+      "locales": {
+        "en": "This video is damaged",
+        "ru": "Видео повреждено"
+      }
+    },
+    {
+      "key": "error.code_4001.advice",
+      "description": "Advice shown for catalogue code 4001.",
+      "arguments": {},
+      "locales": {
+        "en": "Try another browser or device.",
+        "ru": "Попробуйте другой браузер или устройство."
+      }
+    },
+    {
+      "key": "error.code_4001.title",
+      "description": "Heading shown for catalogue code 4001.",
+      "arguments": {},
+      "locales": {
+        "en": "This device can’t play this video",
+        "ru": "Устройство не может воспроизвести это видео"
+      }
+    },
+    {
+      "key": "error.code_5001.advice",
+      "description": "Advice shown for catalogue code 5001.",
+      "arguments": {},
+      "locales": {
+        "en": "It can’t be unlocked on this device or account.",
+        "ru": "Его нельзя разблокировать на этом устройстве или с этой учётной записью."
+      }
+    },
+    {
+      "key": "error.code_5001.title",
+      "description": "Heading shown for catalogue code 5001.",
+      "arguments": {},
+      "locales": {
+        "en": "This video is protected",
+        "ru": "Видео защищено"
+      }
+    },
+    {
+      "key": "error.copied",
+      "description": "Confirmation shown after copying the playback error code.",
+      "arguments": {},
+      "locales": {
+        "en": "Copied",
+        "ru": "Скопировано"
+      }
+    },
+    {
+      "key": "error.copy_code",
+      "description": "Accessible label for copying the displayed playback error code.",
+      "arguments": {
+        "code": "string"
+      },
+      "locales": {
+        "en": "{code}, copy",
+        "ru": "{code}, скопировать"
+      }
+    },
+    {
+      "key": "error.generic.advice",
+      "description": "Advice shown for an error without dedicated wording.",
+      "arguments": {},
+      "locales": {
+        "en": "Close the video and open it again.",
+        "ru": "Закройте видео и откройте его снова."
+      }
+    },
+    {
+      "key": "error.generic.title",
+      "description": "Heading shown for an error without dedicated wording.",
+      "arguments": {},
+      "locales": {
+        "en": "Something went wrong",
+        "ru": "Что-то пошло не так"
+      }
+    },
+    {
+      "key": "error.leave_fullscreen",
+      "description": "Accessible label for leaving full screen from a playback error.",
+      "arguments": {},
+      "locales": {
+        "en": "Leave full screen",
+        "ru": "Выйти из полноэкранного режима"
+      }
+    },
+    {
       "key": "error.message",
       "description": "Playback error detail shown with its stable error code.",
       "arguments": {
@@ -241,6 +414,15 @@
       "locales": {
         "en": "{category, select, network {Network error {code}.} decode {Decoder error {code}.} other {Playback stopped. Error {code}.}}",
         "ru": "{category, select, network {Ошибка сети {code}.} decode {Ошибка декодирования {code}.} other {Воспроизведение остановлено. Ошибка {code}.}}"
+      }
+    },
+    {
+      "key": "error.retry",
+      "description": "Action that reloads the video after a retryable error.",
+      "arguments": {},
+      "locales": {
+        "en": "Try again",
+        "ru": "Попробовать ещё раз"
       }
     },
     {

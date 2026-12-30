@@ -1627,6 +1627,8 @@ TEST_F(PlayerUiAdapterTest, ControlSpacingNeedsAGap) {
   Attach();
   EXPECT_FALSE(Config().control_spacing);
   EXPECT_FALSE(Config().control_shadows);
+  EXPECT_EQ(Config().centre_play, ui::CentrePlay::kNone);
+  EXPECT_EQ(Config().control_glass, ui::ControlGlass::kFull);
   EXPECT_EQ(Config().time_separator, ui::TimeSeparator::kSlash);
 
   SetUser("ui.controls.spacing.side_px", "36");
@@ -1643,9 +1645,13 @@ TEST_F(PlayerUiAdapterTest, ControlSpacingNeedsAGap) {
   SetUser("ui.controls.spacing.button_gap_px", "26");
   SetUser("ui.controls.shadows", "true");
   SetUser("ui.time.separator", "bar");
+  SetUser("ui.controls.centre_play", "glass");
+  SetUser("ui.controls.glass", "awake");
   EXPECT_EQ(Config().control_spacing->button_gap_px, 26);
   EXPECT_TRUE(Config().control_shadows);
   EXPECT_EQ(Config().time_separator, ui::TimeSeparator::kBar);
+  EXPECT_EQ(Config().centre_play, ui::CentrePlay::kGlass);
+  EXPECT_EQ(Config().control_glass, ui::ControlGlass::kAwake);
 }
 
 TEST_F(PlayerUiAdapterTest, ProgressAndShadeStylingOptInIndependently) {

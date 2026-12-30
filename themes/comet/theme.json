@@ -319,6 +319,7 @@
       "elapsed_remaining"
     ],
     "ui.time.separator": "bar",
+    "ui.controls.centre_play": "bare",
     "ui.progress.preview": "thumbnail",
     "ui.controls.auto_hide_ms": 2500,
     "ui.controls.idle": "hidden",

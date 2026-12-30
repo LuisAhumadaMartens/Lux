@@ -43,11 +43,26 @@ struct ControlLayout {
   std::string_view region;
 };
 
+enum class ErrorAction : std::uint8_t { kRetry, kCopy, kLeaveFullscreen };
+
+struct ErrorButton {
+  ErrorAction action = ErrorAction::kCopy;
+  Rect hit;
+  std::optional<TextBlock> text;
+};
+
 struct ErrorLayout {
   Rect panel;
   Rect icon;
   std::vector<TextBlock> title;
   std::vector<TextBlock> message;
+  std::string heading;
+  std::string advice;
+  std::string code;
+  std::vector<ErrorButton> buttons;
+  bool compact = false;
+  std::optional<ErrorAction> focus;
+  std::optional<ErrorAction> hover;
 };
 
 struct SpinnerLayout {
@@ -88,8 +103,21 @@ struct SurfaceArea {
   Rect area;
   std::string surface;
   std::string_view region;
+  float radius = 0;
 
   friend bool operator==(const SurfaceArea&, const SurfaceArea&) = default;
+};
+
+struct CentrePlayLayout {
+  Rect box;
+  Rect icon;
+  IconId icon_id = IconId::kPlay;
+  umbra::ui::CentrePlay kind = umbra::ui::CentrePlay::kBare;
+  bool shown = false;
+  bool pressable = false;
+
+  friend bool operator==(const CentrePlayLayout&,
+                         const CentrePlayLayout&) = default;
 };
 
 struct BarSpacing {
@@ -100,6 +128,9 @@ struct BarSpacing {
   float side = 0;
   float bottom = 0;
   float glass_top = 0;
+  float glass_side = 0;
+  float glass_bottom = 0;
+  float glass_radius = 0;
   float edge_inset = 0;
   float scale = 1;
   std::optional<float> text;
@@ -114,6 +145,7 @@ struct BarConditions {
   bool tv = false;
   bool fullscreen = false;
   bool edge = false;
+  umbra::ui::ControlGlass glass = umbra::ui::ControlGlass::kFull;
 };
 
 [[nodiscard]] BarSpacing BarSpacingFor(const umbra::ui::ControlSpacing& spacing,
@@ -147,6 +179,7 @@ struct Layout {
   std::optional<ErrorLayout> error;
   std::optional<SpinnerLayout> spinner;
   std::optional<MenuLayout> menu;
+  std::optional<CentrePlayLayout> centre_play;
   std::optional<Rect> volume_hover;
   std::optional<Rect> volume_body;
   std::optional<ControlLayout> closed_volume;
@@ -164,6 +197,7 @@ struct LayoutInput {
   const Style* style = nullptr;
   const TextShaper* shaper = nullptr;
   const StringCatalogue* catalogue = nullptr;
+  bool error_code_copied = false;
   bool volume_open = false;
   bool volume_touch = false;
 };

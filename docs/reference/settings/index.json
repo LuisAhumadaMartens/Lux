@@ -1189,6 +1189,18 @@
       "type": "duration",
       "url": "reference/settings/ui/#ui.controls.auto_hide_ms"
     },
+    "ui.controls.centre_play": {
+      "default": "none",
+      "themeable": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.controls.centre_play"
+    },
+    "ui.controls.glass": {
+      "default": "full",
+      "themeable": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.controls.glass"
+    },
     "ui.controls.hidden": {
       "default": [],
       "type": "string_list",

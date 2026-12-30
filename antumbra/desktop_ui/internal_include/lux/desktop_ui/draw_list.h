@@ -101,6 +101,7 @@ struct GlassCommand {
   Rgba tint;
   Rgba fallback;
   float opacity = 1.0F;
+  float radius = 0;
   friend bool operator==(const GlassCommand&, const GlassCommand&) = default;
 };
 
@@ -109,6 +110,16 @@ struct ShadeCommand {
   float middle_alpha = 0;
   float bottom_alpha = 0;
   friend bool operator==(const ShadeCommand&, const ShadeCommand&) = default;
+};
+
+struct SoftShadowCommand {
+  Rect rect;
+  float radius = 0;
+  float offset = 0;
+  float sigma = 0;
+  float alpha = 0;
+  friend bool operator==(const SoftShadowCommand&,
+                         const SoftShadowCommand&) = default;
 };
 
 struct PushClipCommand {
@@ -137,7 +148,8 @@ struct PopMotionCommand {
 using DrawCommand =
     std::variant<RoundedRectCommand, IconCommand, GlyphCommand, ImageCommand,
                  PushClipCommand, PopClipCommand, GlassCommand,
-                 PushMotionCommand, PopMotionCommand, ShadeCommand>;
+                 PushMotionCommand, PopMotionCommand, ShadeCommand,
+                 SoftShadowCommand>;
 
 class DrawList {
  public:
@@ -168,6 +180,7 @@ class DrawList {
                  float opacity = 1.0F);
   void DrawGlass(const GlassCommand& glass);
   void DrawShade(const ShadeCommand& shade);
+  void DrawSoftShadow(const SoftShadowCommand& shadow);
   void PushClip(const Rect& rect);
   void PopClip();
   void MoveToBack(std::size_t first, std::size_t background = 0);

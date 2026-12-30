@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-65 settings in the `ui` namespace. See the [settings reference index](README.md).
+67 settings in the `ui` namespace. See the [settings reference index](README.md).
 
 <a id="ui.controls.auto_hide_ms"></a>
 
@@ -22,6 +22,53 @@ Inactivity before the controls hide. The default of 3000 ms follows #97.
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+
+<a id="ui.controls.centre_play"></a>
+
+## `ui.controls.centre_play`
+
+The large play button in the middle of a paused video. With touch it also pauses while the controls show.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"none"` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+| Value | Meaning |
+|-------|---------|
+| `none` | No button. |
+| `bare` | The icon alone. |
+| `disc` | The icon on a translucent disc. |
+| `glass` | The icon on a disc of glass. |
+
+<a id="ui.controls.glass"></a>
+
+## `ui.controls.glass`
+
+Shape of the glass behind the bottom controls, for a theme that puts them on glass. `inset` and `awake` need `ui.controls.spacing.gap_px`.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"full"` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+| Value | Meaning |
+|-------|---------|
+| `full` | The glass fills the width of the player. |
+| `inset` | The glass is a rounded panel with a margin around it. |
+| `awake` | As `inset`, and the glass appears only while the pointer is near the controls. |
 
 <a id="ui.controls.hidden"></a>
 

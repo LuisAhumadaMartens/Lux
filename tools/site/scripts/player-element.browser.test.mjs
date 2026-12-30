@@ -202,6 +202,13 @@ test("a themed Replay disc keeps its smaller glyph across the responsive widths"
     await update(page, { theme_surfaces: { surfaces: {} } });
     assert.equal((await icon.boundingBox()).width, 40);
     assert.equal(await centre.evaluate((button) => getComputedStyle(button).backgroundColor), "rgba(0, 0, 0, 0)");
+    for (const [kind, border] of [["disc", "0px"], ["glass", "1px"]]) {
+      await update(page, { layout: { active: true, regions: [], centre_play: kind } });
+      assert.equal(await centre.evaluate((button) => getComputedStyle(button).backgroundColor),
+        "rgba(16, 18, 30, 0.62)");
+      assert.equal(await centre.evaluate((button) => getComputedStyle(button).borderTopWidth), border);
+      assert.equal((await icon.boundingBox()).width, 30);
+    }
   });
 });
 
@@ -2780,8 +2787,29 @@ test("loading and buffering are spoken the same with reduced motion", async () =
   });
 });
 
-test("the spinner and the error panel come from the modes section", async () => {
+test("the error panel defers until the ad controls leave", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const panel = page.locator("lux-player [part=error]");
+    const skip = page.locator("lux-player [data-control=skip_ad]");
+    await fixture(page, ({ ui }) => {
+      const controls = ui.section("controls");
+      const skipControl = controls.items.find(({ name }) => name === "skip_ad");
+      Object.assign(skipControl, { visible: true, enabled: true, focusable: true });
+      const modes = ui.section("modes");
+      ui.update({ controls, modes: { ...modes, ad: { ...modes.ad, owner: "ui", active: true, skip: "available" } } });
+    });
+    await skip.waitFor({ state: "visible" });
+    const error = { code: 1001, retryable: true };
+    await update(page, { modes: { phase: "error", error } });
+    assert.equal(await panel.isVisible(), false);
+    assert.equal(await skip.isVisible(), true);
+    await update(page, { modes: { phase: "error", error, ad: { active: false } } });
+    assert.equal(await panel.isVisible(), true);
+  });
+});
+
+test("the spinner and the error panel come from the modes section", async () => {
+  await withPlayer({ viewport: { width: 402, height: 874 }, reducedMotion: "reduce" }, { settings: defaults, state: playing }, async (page) => {
     const spinner = page.locator("lux-player [part=spinner]");
     const panel = page.locator("lux-player [part=error]");
     await update(page, { modes: { phase: "buffering", spinner: false } });
@@ -2791,12 +2819,57 @@ test("the spinner and the error panel come from the modes section", async () => 
     await update(page, { modes: { phase: "playing", spinner: false } });
     assert.equal(await spinner.isVisible(), false);
     assert.equal(await panel.isVisible(), false);
-    await update(page, { modes: { phase: "error", error: { code: 1001, retryable: true } } });
-    assert.match(await panel.innerText(), /Playback error\s+Network error 1001\./);
-    await update(page, { modes: { phase: "error", error: { code: 4003, retryable: false } } });
-    assert.match(await panel.innerText(), /Decoder error 4003\./);
-    await update(page, { modes: { phase: "error", error: { code: 8001, retryable: false } } });
-    assert.match(await panel.innerText(), /Playback stopped\. Error 8001\./);
+    await fixture(page, ({ player, element, ui }) => {
+      globalThis.errorActions = [];
+      const bar = ui.section("seek_bar");
+      ui.update({ seek_bar: { ...bar, playhead: { ...bar.playhead, position_us: player.currentTime * 1e6 } } });
+      player.load = () => {
+        globalThis.errorActions.push("load");
+        player.currentTime = 0;
+      };
+      player.setCurrentTime = (seconds) => { player.currentTime = seconds; };
+      player.play = async () => { globalThis.errorActions.push(["play", player.currentTime]); };
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText: async (text) => { globalThis.errorActions.push(text); } },
+      });
+      element.shadowRoot.querySelector("[data-control=play_pause]").focus();
+    });
+    const privateMessage = "https://example.test/private/video.mp4?token=secret";
+    await update(page, { modes: { phase: "error", error: { code: 1001, retryable: true, message: privateMessage } } });
+    assert.equal(await panel.getByRole("heading").textContent(), "Can’t connect");
+    assert.match(await panel.innerText(), /Check your connection, then try again\./);
+    assert.doesNotMatch(await panel.innerText(), /example|private|token|secret/);
+    const retry = panel.getByRole("button", { name: "Try again" });
+    assert.equal(await retry.evaluate((node) => node.matches(":focus")), true);
+    const retryBox = await retry.boundingBox();
+    await page.mouse.click(retryBox.x + retryBox.width / 2, retryBox.y + retryBox.height - 2);
+    await panel.getByRole("button", { name: "LUX-1001, copy" }).click();
+    assert.deepEqual(await page.evaluate(() => globalThis.errorActions), ["load", ["play", playing.currentTime], "LUX-1001"]);
+    assert.equal(await panel.getByRole("button", { name: "LUX-1001, copy" }).textContent(), "Copied");
+    await panel.locator("button.error-code").filter({ hasText: /^LUX-1001$/ }).waitFor();
+    await fixture(page, ({ player, ui }) => {
+      player.settings["live.dvr.enabled"] = false;
+      const bar = ui.section("seek_bar");
+      ui.update({ seek_bar: { ...bar, live: true, duration_known: false } });
+    });
+    await retry.click();
+    assert.deepEqual(await page.evaluate(() => globalThis.errorActions.slice(-2)), ["load", ["play", 0]]);
+    await fixture(page, ({ player }) => { player.settings["live.dvr.enabled"] = true; });
+    await retry.click();
+    assert.deepEqual(await page.evaluate(() => globalThis.errorActions.slice(-2)), ["load", ["play", playing.currentTime]]);
+    await retry.focus();
+    for (const [code, title] of [
+      [1010, "The service is busy"], [1006, "This video isn’t available"],
+      [1002, "You can’t watch this video"], [5001, "This video is protected"],
+      [4001, "This device can’t play this video"], [3001, "This video is damaged"],
+      [8003, "Something went wrong"], [4003, "Something went wrong"], [9999, "Something went wrong"],
+    ]) {
+      await update(page, { modes: { phase: "error", error: { code, retryable: false } } });
+      assert.equal(await panel.getByRole("heading").textContent(), title);
+      assert.equal(await panel.getByRole("button", { name: `LUX-${code}, copy` }).isVisible(), true);
+      assert.equal(await panel.getByRole("button", { name: `LUX-${code}, copy` }).evaluate((node) => node.matches(":focus")), true);
+      assert.equal(await retry.count(), 0);
+    }
     await update(page, { modes: { phase: "idle", error: null } });
     assert.equal(await panel.isVisible(), false);
   });
@@ -2832,7 +2905,7 @@ for (const viewport of [{ width: 402, height: 874 }, { width: 1280, height: 800 
         assert.equal(await controls.isVisible(), true);
         await update(page, { modes: { phase: "error", error: { code: 4001, retryable: false } } });
         assert.equal(await controls.isVisible(), false);
-        assert.match(await panel.innerText(), /Playback error\s+Decoder error 4001\./);
+        assert.match(await panel.innerText(), /This device can’t play this video/);
         const { background, text } = await panel.evaluate((error) => {
           const canvas = document.createElement("canvas");
           const context = canvas.getContext("2d");
@@ -2845,21 +2918,24 @@ for (const viewport of [{ width: 402, height: 874 }, { width: 1280, height: 800 
           const bounds = error.getBoundingClientRect();
           return {
             background: rgba(getComputedStyle(error).backgroundColor),
-            text: [...error.children].map((node) => {
+            text: [...error.querySelectorAll(".error-title, .error-message, .error-code:not([hidden])")].map((node) => {
               const box = node.getBoundingClientRect();
               const topmost = error.getRootNode().elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
               const contained = box.left >= bounds.left && box.right <= bounds.right &&
                 box.top >= bounds.top && box.bottom <= bounds.bottom;
-              return { colour: rgba(getComputedStyle(node).color), contained, unoccluded: node.contains(topmost) };
+              const style = getComputedStyle(node);
+              return { colour: rgba(style.color), opacity: Number(style.opacity), contained, unoccluded: node.contains(topmost) };
             }),
           };
         });
-        assert.equal(background[3], 1, "the video cannot affect the panel contrast");
-        assert.equal(text.length, 2);
-        for (const { colour, contained, unoccluded } of text) {
+        const lightestBackdrop = background.slice(0, 3).map((channel) =>
+          channel * background[3] + 1 - background[3]);
+        assert.equal(text.length, 3);
+        for (const { colour, opacity, contained, unoccluded } of text) {
           assert.equal(contained, true);
           assert.equal(unoccluded, true);
-          const ratio = contrastRatio(colour, background.slice(0, 3));
+          const alpha = colour[3] * opacity;
+          const ratio = contrastRatio([...colour.slice(0, 3), alpha], lightestBackdrop);
           assert.ok(ratio >= 4.5, `contrast ${ratio.toFixed(2)}:1 is below 4.5:1`);
         }
         await update(page, { modes: { phase: "paused", error: null } });
@@ -2882,10 +2958,10 @@ test("an engine fault shows the error panel and survives a stale modes section",
         detail: { type: "error", sequence: 0n, currentTime: NaN, duration: NaN, error: { code: 3, luxCode: 8003 } }
       }));
     });
-    assert.match(await panel.innerText(), /Playback stopped\. Error 8003\./);
+    assert.match(await panel.innerText(), /Something went wrong/);
     assert.equal(await controls.isVisible(), false);
     await update(page, { modes: { phase: "playing", chrome_visible: true, spinner: true, error: null } });
-    assert.match(await panel.innerText(), /Playback stopped\. Error 8003\./);
+    assert.match(await panel.innerText(), /Something went wrong/);
     assert.equal(await controls.isVisible(), false);
     assert.equal(await page.locator("lux-player [part=spinner]").isVisible(), false);
   });
@@ -3429,12 +3505,34 @@ test("a playback error keeps the exit control reachable in pseudo-fullscreen", a
     await update(page, { modes: { phase: "error", error, presentation: "fullscreen", chrome_visible: true } });
     assert.equal(await page.getByRole("alert").isVisible(), true);
     assert.equal(await page.locator("lux-player [part=rotate-hint]").isHidden(), true);
-    await page.getByRole("button", { name: "Full screen" }).click();
-    assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 6 }]]);
-    await emitPresentation(page, 0, 2);
+    await page.getByRole("button", { name: "Leave full screen" }).click();
     await fullscreenDialog(page).waitFor({ state: "hidden" });
+    assert.equal(await page.getByRole("button", { name: "Leave full screen" }).count(), 0);
     await update(page, { modes: { phase: "error", error, presentation: "inline", chrome_visible: true } });
     await page.locator("lux-player [part=controls]").waitFor({ state: "hidden" });
+  });
+});
+
+test("the TV error panel gives Retry first focus and keeps fullscreen exit reachable", async () => {
+  const settings = { ...defaults, "ui.fullscreen.mode": "pseudo", "ui.spatial_navigation": "on" };
+  await withPlayer({ viewport: { width: 700, height: 500 } }, { settings, state: playing, sections: { layout: "tv" } }, async (page) => {
+    await emitPresentation(page, 1, 1);
+    await fullscreenDialog(page).waitFor({ state: "visible" });
+    const error = { code: 1001, retryable: true };
+    await update(page, { modes: { phase: "error", error, presentation: "fullscreen" } });
+    const panel = page.getByRole("alert");
+    const retry = panel.getByRole("button", { name: "Try again" });
+    assert.equal(await retry.evaluate((button) => button.matches(":focus")), true);
+    const focusedBackground = await retry.evaluate((button) => getComputedStyle(button).backgroundColor);
+    assert.equal(await panel.locator("span.error-code").textContent(), "LUX-1001");
+    assert.equal(await panel.getByRole("button", { name: "LUX-1001, copy" }).count(), 0);
+    await page.keyboard.press("ArrowDown");
+    const exit = panel.getByRole("button", { name: "Leave full screen" });
+    assert.equal(await exit.evaluate((button) => button.matches(":focus")), true);
+    assert.equal(await exit.evaluate((button) => getComputedStyle(button).backgroundColor), focusedBackground);
+    assert.notEqual(await retry.evaluate((button) => getComputedStyle(button).backgroundColor), focusedBackground);
+    await page.keyboard.press("Enter");
+    await fullscreenDialog(page).waitFor({ state: "hidden" });
   });
 });
 

@@ -1,6 +1,7 @@
 #ifndef LUX_DESKTOP_UI_STRUCTURE_H_
 #define LUX_DESKTOP_UI_STRUCTURE_H_
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <numbers>
@@ -100,6 +101,7 @@ inline constexpr std::int64_t kShadeHideDurationUs = 110'000;
 inline constexpr std::int64_t kTvShadeDurationUs = 360'000;
 inline constexpr std::int64_t kTvShadeHideDurationUs = 240'000;
 inline constexpr Rgba kProgressRailColour{1, 1, 1, 1};
+inline constexpr Rgba kControlShadowColour{0, 0, 0, 1};
 
 inline constexpr float kControlBox = 24.0F;
 inline constexpr float kTvControlScale = 1.5F;
@@ -127,7 +129,76 @@ inline constexpr float kKnobShadowOffset = 2.0F;
 inline constexpr float kKnobShadowSigma = 3.0F;
 inline constexpr float kKnobShadowOpacity = 0.5F;
 
+struct GlassPanel {
+  float side = 0;
+  float bottom = 0;
+  float block = 0;
+  float inline_side = 0;
+  float radius = 0;
+};
+
+inline constexpr GlassPanel kWideGlassPanel{
+    .side = 20, .bottom = 16, .block = 12, .inline_side = 18, .radius = 18};
+inline constexpr GlassPanel kPortraitGlassPanel{
+    .side = 12, .bottom = 12, .block = 12, .inline_side = 14, .radius = 18};
+inline constexpr GlassPanel kSmallGlassPanel{
+    .side = 8, .bottom = 8, .block = 9, .inline_side = 12, .radius = 14};
+inline constexpr float kGlassBorderOpacity = 0.16F;
+inline constexpr float kGlassNearBorderOpacity = 0.1F;
+inline constexpr float kGlassNearTint = 0.42F / 0.64F;
+inline constexpr float kGlassNearBlur = 12.0F;
+inline constexpr float kGlassShadowOffset = 10.0F;
+inline constexpr float kGlassShadowSigma = 15.0F;
+inline constexpr float kGlassShadowOpacity = 0.4F;
+inline constexpr std::int64_t kGlassDurationUs = 220'000;
+
+struct CentrePlayTier {
+  float below = 0;
+  float box = 0;
+  float bare_icon = 0;
+  float disc_icon = 0;
+  float centre = 0.5F;
+};
+
+inline constexpr CentrePlayTier kWideCentrePlay{
+    .below = 0, .box = 72, .bare_icon = 72, .disc_icon = 36, .centre = 0.5F};
+inline constexpr auto kNarrowCentrePlay = std::to_array<CentrePlayTier>({
+    {.below = 340, .box = 0, .bare_icon = 0, .disc_icon = 0, .centre = 0.5F},
+    {.below = 480,
+     .box = 56,
+     .bare_icon = 52,
+     .disc_icon = 28,
+     .centre = 0.41F},
+    {.below = 620, .box = 56, .bare_icon = 54, .disc_icon = 30, .centre = 0.5F},
+});
+inline constexpr float kEdgeCentrePlayIcon = 60.0F;
+inline constexpr float kMinimalDiscIcon = 28.0F;
+inline constexpr float kCentrePlayHiddenScale = 0.85F;
+inline constexpr std::int64_t kCentrePlayDurationUs = 200'000;
+inline constexpr float kCentrePlayShadowOffset = 3.0F;
+inline constexpr float kCentrePlayShadowSigma = 5.0F;
+inline constexpr float kCentrePlayShadowOpacity = 0.35F;
+inline constexpr float kCentrePlayBlur = 16.0F;
+inline constexpr Rgba kCentrePlayDisc{16.0F / 255, 18.0F / 255, 30.0F / 255,
+                                      0.62F};
+inline constexpr Rgba kCentrePlayBorder{1, 1, 1, 0.16F};
+
 inline constexpr float kPi = std::numbers::pi_v<float>;
+
+struct BarLimits {
+  float gap = 0;
+  float button_gap = 0;
+  float side = 0;
+  float bottom = 0;
+  float text = 0;
+};
+
+inline constexpr BarLimits kPortraitBar{
+    .gap = 12, .button_gap = 16, .side = 16, .bottom = 18, .text = 0};
+inline constexpr BarLimits kCompactBar{
+    .gap = 14, .button_gap = 16, .side = 18, .bottom = 14, .text = 13};
+inline constexpr BarLimits kSmallBar{
+    .gap = 11, .button_gap = 14, .side = 12, .bottom = 10, .text = 12};
 
 }
 

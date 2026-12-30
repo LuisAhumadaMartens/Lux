@@ -1,5 +1,6 @@
 const SECTION_NAMES = ["controls", "menu", "seek_bar", "focus", "announcements", "modes"];
 const THEME_SURFACES_CHANGED = 1 << 10;
+const LAYOUT_CHANGED = 1 << 11;
 const SIZE_CHANGED = 1 << 13;
 const MAPPED_KEYS = new Set([
   "Space", "k", "j", "l", "m", "f", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", "Escape", "Tab", "Shift+Tab",
@@ -234,6 +235,10 @@ export class FakeLuxUi extends EventTarget {
     if (Object.hasOwn(patch, "size")) {
       this.sections.size = structuredClone({ ...this.sections.size, ...patch.size });
       this.pendingChanged |= SIZE_CHANGED;
+    }
+    if (Object.hasOwn(patch, "layout")) {
+      this.sections.layout = structuredClone(patch.layout);
+      this.pendingChanged |= LAYOUT_CHANGED;
     }
     if (Object.hasOwn(patch, "theme_surfaces")) {
       this.sections.theme_surfaces = structuredClone(patch.theme_surfaces);
