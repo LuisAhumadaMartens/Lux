@@ -1,0 +1,106 @@
+{
+  "$schema": "https://www.designtokens.org/schemas/2025.10/format.json",
+  "color": {
+    "theme": {
+      "accent": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [1, 0, 0],
+          "hex": "#ffffff"
+        },
+        "$description": "Played part of the bar and the knob."
+      },
+      "track": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "oklch",
+          "components": [1, 0, 0],
+          "hex": "#ffffff",
+          "alpha": 0.18
+        },
+        "$description": "Unplayed part of the bar."
+      }
+    }
+  },
+  "typography": {
+    "theme": {
+      "text": {
+        "$type": "dimension",
+        "$value": {
+          "value": 15.5,
+          "unit": "px"
+        },
+        "$description": "Text of the times and the menus."
+      },
+      "text_tv": {
+        "$type": "dimension",
+        "$value": {
+          "value": 23.25,
+          "unit": "px"
+        },
+        "$description": "Text of the times and the menus, across a room."
+      }
+    }
+  },
+  "space": {
+    "theme": {
+      "bar_rest": {
+        "$type": "dimension",
+        "$value": {
+          "value": 6,
+          "unit": "px"
+        },
+        "$description": "Height of the bar at rest."
+      },
+      "bar_rest_tv": {
+        "$type": "dimension",
+        "$value": {
+          "value": 9,
+          "unit": "px"
+        },
+        "$description": "Height of the bar at rest, across a room."
+      },
+      "bar_awake": {
+        "$type": "dimension",
+        "$value": {
+          "value": 10,
+          "unit": "px"
+        },
+        "$description": "Height of the bar under the pointer."
+      },
+      "bar_awake_tv": {
+        "$type": "dimension",
+        "$value": {
+          "value": 15,
+          "unit": "px"
+        },
+        "$description": "Height of the bar under the pointer, across a room."
+      },
+      "side": {
+        "$type": "dimension",
+        "$value": {
+          "value": 26,
+          "unit": "px"
+        },
+        "$description": "From a control's target to the edge, which puts its icon at the theme's side margin."
+      },
+      "side_touch": {
+        "$type": "dimension",
+        "$value": {
+          "value": 24,
+          "unit": "px"
+        },
+        "$description": "From a control's target to the edge, which puts its icon at the theme's side margin."
+      },
+      "side_tv": {
+        "$type": "dimension",
+        "$value": {
+          "value": 36,
+          "unit": "px"
+        },
+        "$description": "From a control's target to the edge, which puts its icon at the theme's side margin."
+      }
+    }
+  }
+}
