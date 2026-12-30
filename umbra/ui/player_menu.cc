@@ -322,6 +322,33 @@ void AppendCodecSubmenu(const TrackCatalogue& tracks, MenuNode& root) {
   root.children.push_back(std::move(submenu));
 }
 
+void AddAudio(const TrackCatalogue& tracks, MenuNode& root) {
+  if (tracks.audio.size() > 1) {
+    MenuNode submenu = Submenu("audio", "menu.audio");
+    for (const AudioOption& option : tracks.audio) {
+      submenu.children.push_back(Choice(absl::StrCat(kAudioPrefix, option.id),
+                                        "menu.literal", option.selected,
+                                        Literal(AudioLabel(option))));
+    }
+    root.children.push_back(std::move(submenu));
+  }
+}
+
+void AddQuality(const TrackCatalogue& tracks,
+                std::string_view manual_quality_id, bool display_hdr,
+                MenuNode& root) {
+  if (tracks.quality.size() > 1) {
+    const std::vector<QualityGroup> groups =
+        GroupQualities(tracks, display_hdr);
+    if (groups.size() > 1) {
+      root.children.push_back(
+          QualitySubmenu(tracks, groups, manual_quality_id));
+    }
+    AppendRangeSubmenu(tracks, root);
+    AppendCodecSubmenu(tracks, root);
+  }
+}
+
 }
 
 std::string QualityLabel(const QualityOption& option) {
@@ -352,30 +379,20 @@ std::string BestVariantId(const TrackCatalogue& tracks,
 
 std::shared_ptr<const MenuNode> BuildPlayerMenu(
     const TrackCatalogue& tracks, std::string_view manual_quality_id,
-    CompactMenuControls compact, bool live, bool display_hdr) {
+    CompactMenuControls compact, bool live, bool themed, bool display_hdr) {
   MenuNode root;
-  if (tracks.audio.size() > 1) {
-    MenuNode submenu = Submenu("audio", "menu.audio");
-    for (const AudioOption& option : tracks.audio) {
-      submenu.children.push_back(Choice(absl::StrCat(kAudioPrefix, option.id),
-                                        "menu.literal", option.selected,
-                                        Literal(AudioLabel(option))));
-    }
-    root.children.push_back(std::move(submenu));
-  }
-  const std::vector<QualityGroup> groups = GroupQualities(tracks, display_hdr);
-  if (tracks.quality.size() > 1) {
-    if (groups.size() > 1) {
-      root.children.push_back(
-          QualitySubmenu(tracks, groups, manual_quality_id));
-    }
-    AppendRangeSubmenu(tracks, root);
-    AppendCodecSubmenu(tracks, root);
+  if (themed) {
+    AddQuality(tracks, manual_quality_id, display_hdr, root);
+    AddAudio(tracks, root);
+  } else {
+    AddAudio(tracks, root);
+    AddQuality(tracks, manual_quality_id, display_hdr, root);
   }
   if (!tracks.text.empty()) {
     const bool showing = std::ranges::any_of(
         tracks.text, [](const TextOption& option) { return option.showing; });
-    MenuNode submenu = Submenu("captions", "menu.captions");
+    MenuNode submenu =
+        Submenu("captions", themed ? "menu.subtitles" : "menu.captions");
     submenu.children.push_back(
         Choice(std::string(kTextOffItem), "menu.captions.off", !showing, {}));
     for (const TextOption& option : tracks.text) {

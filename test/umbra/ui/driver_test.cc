@@ -868,6 +868,21 @@ TEST_F(UiDriverTest, TheMenuListsAudioAndQualityFromThePlayer) {
   EXPECT_TRUE(snapshot->menu.root->children[1].children[0].selected);
 }
 
+TEST_F(UiDriverTest, AThemeWithItsOwnMenuNamesAndOrdersTheRows) {
+  Create();
+  Load();
+  player_.tracks.text = {
+      {.id = "t1", .label = "English", .language = "en", .showing = false}};
+  player_.Emit(PlayerSignal::kTracksChanged);
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children[0].label_key,
+            "menu.captions");
+  UiConfig themed = driver_->Config();
+  themed.themed_menu = true;
+  driver_->SetConfig(std::move(themed));
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children[0].label_key,
+            "menu.subtitles");
+}
+
 TEST_F(UiDriverTest, CompactSettingsCanRequestPictureInPicture) {
   Create();
   Load();

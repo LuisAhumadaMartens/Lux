@@ -2674,7 +2674,12 @@ void DescribeTwoRenditions(umbra::pipeline::test::SourceControl& source) {
        .selected = false,
        .height = 720,
        .bitrate_bps = 5000000000,
-       .codec = "avc1.64001f"}};
+       .codec = "avc1.64001f",
+       .width = 1280,
+       .frame_rate = 30,
+       .codec_family = umbra::player::VideoCodecFamily::kH264,
+       .dynamic_range = umbra::player::VideoDynamicRange::kSdr,
+       .playable = true}};
 }
 
 void OpenTwoRenditions(lux_handle player,
@@ -3044,7 +3049,7 @@ TEST_F(CApiTextCueTest, TrackEntryPointsRejectInvalidArgumentsAndThreads) {
             LUX_STATUS_INVALID_ARGUMENT);
   EXPECT_EQ(lux_player_video_track_at(handle_, 0, &video, nullptr, nullptr),
             LUX_STATUS_INVALID_ARGUMENT);
-  video.struct_size = sizeof(video) - 1;
+  video.struct_size = offsetof(lux_video_track, width) - 1;
   EXPECT_EQ(lux_player_video_track_at(handle_, 0, &video, nullptr, &size),
             LUX_STATUS_INVALID_ARGUMENT);
   EXPECT_EQ(lux_player_select_audio_track(0, "audio-es", 8, &result),

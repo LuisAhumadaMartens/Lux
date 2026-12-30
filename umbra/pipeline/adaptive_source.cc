@@ -88,6 +88,7 @@
 #include "umbra/pipeline/sample_rendition.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/pipeline/stream_configuration.h"
+#include "umbra/pipeline/video_preference.h"
 #include "umbra/pipeline/video_variants.h"
 #include "umbra/player/statistics.h"
 #include "umbra/player/tracks.h"

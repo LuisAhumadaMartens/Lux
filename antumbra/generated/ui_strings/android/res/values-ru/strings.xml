@@ -57,6 +57,7 @@
   <string name="menu_quality_auto" formatted="false">Авто</string>
   <string name="menu_speed" formatted="false">Скорость</string>
   <string name="menu_speed_normal" formatted="false">Обычная</string>
+  <string name="menu_subtitles" formatted="false">Субтитры</string>
   <string name="statistics_close" formatted="false">Закрыть статистику</string>
   <string name="statistics_code" formatted="false">Код статистики</string>
   <string name="statistics_copied" formatted="false">Скопировано</string>

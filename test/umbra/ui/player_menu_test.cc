@@ -51,6 +51,22 @@ TEST(PlayerMenuTest, ListsASubmenuOnlyWhenThereIsAChoice) {
   EXPECT_EQ(menu->children[2].label_key, "menu.speed");
 }
 
+TEST(PlayerMenuTest, AThemedMenuStartsWithQualityAndNamesSubtitles) {
+  TrackCatalogue tracks = Catalogue();
+  tracks.text = {{.id = "t1",
+                  .label = "English",
+                  .language = "en",
+                  .kind = TextOptionKind::kSubtitles,
+                  .showing = false}};
+  const auto menu = BuildPlayerMenu(tracks, "", {}, false, true);
+  ASSERT_EQ(menu->children.size(), 4U);
+  EXPECT_EQ(menu->children[0].label_key, "menu.quality");
+  EXPECT_EQ(menu->children[1].label_key, "menu.audio");
+  EXPECT_EQ(menu->children[2].id, "captions");
+  EXPECT_EQ(menu->children[2].label_key, "menu.subtitles");
+  EXPECT_EQ(menu->children[3].label_key, "menu.speed");
+}
+
 TEST(PlayerMenuTest, LabelsAudioByLabelThenLanguageThenIdentifier) {
   const auto menu = BuildPlayerMenu(Catalogue(), "");
   const MenuNode& audio = menu->children[0];

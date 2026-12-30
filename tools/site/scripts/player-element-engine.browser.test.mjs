@@ -1058,6 +1058,38 @@ test("the settings menu lists audio and quality, and a choice changes the track 
   }
 });
 
+test("the settings panel opens and closes with a short press and gives way to the statistics code after a hold", { skip: skipChromium }, async () => {
+  const { context, page, failures } = await openEngine({ "ui.theme.id": "cat.lux.theme.dawn" }, "/hls/master.m3u8");
+  try {
+    await ready(page);
+    const settings = page.locator("lux-player [data-control=settings]");
+    const menu = page.locator("lux-player [data-menu-style=panel]");
+    const code = page.locator("lux-player [part=statistics-code]");
+    await settings.click();
+    await menu.waitFor();
+    await settings.click();
+    await menu.waitFor({ state: "hidden" });
+    await settings.click();
+    await menu.waitFor();
+    const box = await settings.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await code.waitFor({ timeout: 10000 });
+    assert.equal(await menu.isHidden(), true);
+    await page.mouse.up();
+    assert.equal(await code.isVisible(), true);
+    assert.equal(await menu.isHidden(), true);
+    await page.keyboard.press("Escape");
+    await code.waitFor({ state: "hidden" });
+    assert.equal(await menu.isHidden(), true);
+    await settings.click();
+    await menu.waitFor();
+    assert.deepEqual(failures, []);
+  } finally {
+    await context.close();
+  }
+});
+
 test("a click and the shared keys play, pause and seek through the machine, and the seek bar follows", { skip: skipChromium }, async () => {
   const { context, page, failures } = await openEngine({}, "/hls/master.m3u8");
   try {
@@ -1083,6 +1115,22 @@ test("a click and the shared keys play, pause and seek through the machine, and 
     await page.keyboard.press("m");
     await page.waitForFunction(() => globalThis.fixture.player.muted === true);
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[data-control=mute]").getAttribute("aria-pressed") === "true");
+    await page.keyboard.press("m");
+    await page.waitForFunction(() => globalThis.fixture.player.muted === false);
+
+    await page.locator("lux-player [part=root]").focus();
+    for (let step = 0; step < 20; ++step) {
+      await page.keyboard.press("ArrowDown");
+    }
+    await page.waitForFunction(() => globalThis.fixture.player.volume === 0);
+    const mute = page.locator("lux-player [data-control=mute]");
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[data-control=mute]").getAttribute("aria-expanded") === "true");
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[data-control=mute]").getAttribute("aria-expanded") === "false");
+    assert.equal(await mute.getAttribute("aria-pressed"), "true");
+    await page.locator("lux-player [part=root]").focus();
+    await page.keyboard.press("m");
+    await page.waitForFunction(() => globalThis.fixture.player.volume === 0.5);
+    assert.equal(await fixture(page, ({ player }) => player.muted), false);
 
     const box = await page.locator("lux-player [part=seekbar]").boundingBox();
     await page.mouse.click(box.x + box.width * 0.9, box.y + box.height / 2);
@@ -2259,11 +2307,10 @@ test(`${browserName} keeps compact inline phone controls reachable by touch`, {
       && volumeBox.y >= rootBox.y && volumeBox.y + volumeBox.height <= rootBox.y + rootBox.height);
     await volume.tap();
     await page.waitForFunction(() => Math.abs(globalThis.fixture.player.volume - 0.5) < 0.1);
-    const statistics = page.getByRole("button", { name: "Statistics" });
     const panel = root.locator("[part=stats]");
-    await statistics.tap();
+    await fixture(page, ({ element }) => { element.statsVisible = true; });
     await panel.waitFor();
-    await statistics.tap();
+    await panel.getByRole("button", { name: "Close statistics" }).tap();
     await panel.waitFor({ state: "hidden" });
 
     await settings.tap();
@@ -2632,7 +2679,7 @@ test("a small element shows its size and the cap it puts on the quality in the s
   const { context, page, failures } = await openEngine({}, "/viewport/master.m3u8", undefined, { width: 300 });
   try {
     await ready(page);
-    await page.getByRole("button", { name: "Statistics" }).click();
+    await fixture(page, ({ element }) => { element.statsVisible = true; });
     await startPlayback(page, 2.5);
     await page.waitForFunction(() => /Capped at/.test(globalThis.fixture.element.shadowRoot.querySelector("[part=stats]").innerText), undefined, { timeout: 30000 });
     const stats = await page.locator("lux-player [part=stats]").innerText();

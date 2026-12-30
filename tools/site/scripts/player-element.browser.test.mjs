@@ -728,6 +728,30 @@ for (const sideways of [false, true]) {
     });
   });
 
+  test(`an arrow key shows the ${orientation} volume popup for a moment`, async () => {
+    await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, sections: { volume: 0.25 } }, async (page) => {
+      const mute = page.getByRole("button", { name: "Mute" });
+      if (sideways) {
+        await mute.evaluate((node) => { node.style.marginInlineStart = "160px"; });
+      }
+      await page.clock.install();
+      await page.clock.pauseAt(Date.now() + 10_000);
+      await fixture(page, ({ element, ui }) => {
+        ui.handledKeys.add("ArrowUp");
+        element.shadowRoot.querySelector(".root").focus();
+      });
+      await page.keyboard.press("ArrowUp");
+      assert.equal(await mute.getAttribute("aria-expanded"), "true");
+      await page.clock.runFor(1150);
+      assert.equal(await mute.getAttribute("aria-expanded"), "true");
+      await page.clock.runFor(100);
+      assert.equal(await mute.getAttribute("aria-expanded"), "false");
+      await page.getByRole("button", { name: "Play", exact: true }).focus();
+      await page.keyboard.press("ArrowUp");
+      assert.equal(await mute.getAttribute("aria-expanded"), "false");
+    });
+  });
+
   test(`the first touch opens the ${orientation} volume popup and the second mutes`, async () => {
     await withPlayer({ hasTouch: true }, { settings: defaults, sections: { volume: 0.25, layout: "mobile" } }, async (page) => {
       const mute = page.getByRole("button", { name: "Mute" });
@@ -4733,6 +4757,7 @@ test("a sized mobile player gives an ad break the whole 16:9 box", async () => {
     assert.deepEqual(await hostBox(page), [400, 225]);
     await update(page, { modes: { ad: { ...adMode, active: true } } });
     await page.locator("lux-player [part=root][data-ad]").waitFor({ state: "attached" });
+    await page.waitForFunction(() => globalThis.fixture.element.adContainer.getBoundingClientRect().height >= 225);
     const ad = await rects(page);
     assert.ok(ad.container.bottom - ad.container.top >= 225, JSON.stringify(ad));
     await update(page, { modes: { ad: { ...adMode, active: false } } });
