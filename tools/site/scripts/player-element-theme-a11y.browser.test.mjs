@@ -259,7 +259,7 @@ async function forEachSubmenu(tab, where, body) {
 }
 
 async function openStats(tab) {
-  await tab.evaluate(() => globalThis.fixture.element.shadowRoot.querySelector('[data-chrome="stats"]').click());
+  await tab.evaluate(() => { globalThis.fixture.element.statsVisible = true; });
   await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".stats").getClientRects().length > 0,
     null, { timeout: 5000 });
 }
