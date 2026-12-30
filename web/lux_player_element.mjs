@@ -1092,6 +1092,7 @@ export class LuxPlayerElement extends HTMLElement {
   #wheel = null;
   #wheelFrame = null;
   #cursorMoves = [];
+  #cursorWatch = null;
   #rejectedPointerRelease = null;
   #surfaceTap = null;
   #releasedPointerType = "";
@@ -1154,6 +1155,7 @@ export class LuxPlayerElement extends HTMLElement {
 
   connectedCallback() {
     this.#connected = true;
+    this.#watchCursor();
     if (this.#ui !== null) {
       this.#watchEnvironment();
       this.#reportEnvironment();
@@ -1201,6 +1203,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#themeAnimator?.stop();
     this.#cancelSeek();
     this.#cancelWheel();
+    this.#unwatchCursor();
     this.#rejectedPointerRelease = null;
     this.#pinPointer(false);
     this.#presentationController.release();
@@ -2475,7 +2478,6 @@ export class LuxPlayerElement extends HTMLElement {
     root.addEventListener("keydown", (event) => this.#onKeyDown(event));
     root.addEventListener("keyup", (event) => this.#onKeyUp(event));
     root.addEventListener("focusin", (event) => this.#onFocusIn(event));
-    root.addEventListener("pointermove", (event) => this.#rememberCursor(event), { capture: true, passive: true });
     root.addEventListener("pointerdown", (event) => {
       this.#finishWheel();
       if (this.#rejectedPointerRelease?.pointerId === event.pointerId) {
@@ -3599,6 +3601,20 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
+  #watchCursor() {
+    this.#unwatchCursor();
+    this.#cursorWatch = new AbortController();
+    const options = { capture: true, passive: true, signal: this.#cursorWatch.signal };
+    this.ownerDocument.defaultView?.addEventListener("pointermove", (event) => this.#rememberCursor(event), options);
+    this.ownerDocument.addEventListener("visibilitychange", () => { this.#cursorMoves = []; }, options);
+  }
+
+  #unwatchCursor() {
+    this.#cursorWatch?.abort();
+    this.#cursorWatch = null;
+    this.#cursorMoves = [];
+  }
+
   #rememberCursor(event) {
     if (event.pointerType !== "mouse") {
       return;
@@ -3609,10 +3625,10 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
-  #cursorNeverCameHere(event) {
+  #cursorIsElsewhere(event) {
     const settled = this.#cursorMoves.findLast((move) => event.timeStamp - move.time > CURSOR_SETTLE_MS);
-    return settled === undefined
-      || Math.hypot(settled.x - event.clientX, settled.y - event.clientY) > CURSOR_SLOP_PX;
+    return settled !== undefined
+      && Math.hypot(settled.x - event.clientX, settled.y - event.clientY) > CURSOR_SLOP_PX;
   }
 
   #onSeekWheel(event) {
@@ -3657,14 +3673,22 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     const last = this.#wheel;
-    const finger = this.#cursorNeverCameHere(event);
+    const finger = this.#cursorIsElsewhere(event);
+    const enabled = this.#setting("ui.seek_on_horizontal_scroll") === true;
+    if (delta.x === 0 && delta.y === 0) {
+      if (finger || enabled) {
+        event.preventDefault();
+      }
+      return;
+    }
     const resumed = finger && last?.state === "done" && last.finger && !last.byMomentum
       && event.timeStamp - last.time <= WHEEL_RESUME_MS && Math.abs(event.clientX - last.clientX) < 2;
-    if (Math.abs(delta.x) <= Math.abs(delta.y) && !(finger && Math.abs(delta.y) < WHEEL_VERTICAL_SLOP_PX)) {
+    const jitter = finger && delta.x !== 0 && Math.abs(delta.y) < WHEEL_VERTICAL_SLOP_PX;
+    if (Math.abs(delta.x) <= Math.abs(delta.y) && !jitter) {
       this.#wheel = { state: "page", time: event.timeStamp };
       return;
     }
-    if (!finger && this.#setting("ui.seek_on_horizontal_scroll") !== true) {
+    if (!finger && !enabled) {
       return;
     }
     let x;
@@ -3686,10 +3710,15 @@ export class LuxPlayerElement extends HTMLElement {
 
   #moveWheel(event, delta, rect) {
     const wheel = this.#wheel;
-    event.preventDefault();
     wheel.time = event.timeStamp;
     wheel.travelX += delta.x;
     wheel.travelY += delta.y;
+    if (!wheel.sent && Math.abs(wheel.travelY) >= WHEEL_VERTICAL_SLOP_PX
+      && Math.abs(wheel.travelY) > Math.abs(wheel.travelX)) {
+      wheel.state = "page";
+      return;
+    }
+    event.preventDefault();
     const natural = event.webkitDirectionInvertedFromDevice ?? /^Mac/.test(navigator.platform);
     const followsContent = wheel.finger && Math.abs(event.clientX - wheel.clientX) > 1;
     if (followsContent) {

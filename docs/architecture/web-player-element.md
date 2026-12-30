@@ -468,12 +468,19 @@ events do not help there. The element listens for `wheel` on the seek bar.
 | --- | --- |
 | A mostly sideways finger drag that starts on the bar | Scrubs from the point touched and prevents page scrolling |
 | A mostly sideways trackpad or tilt-wheel scroll that starts on the bar | Scrolls the page by default. With [`ui.seek_on_horizontal_scroll`](../reference/settings/ui.md#ui.seek_on_horizontal_scroll) enabled, it scrubs from the playhead and prevents page scrolling |
-| A vertical scroll, from a wheel, a trackpad or a finger | Left to the page. It never seeks, even if it turns sideways later |
+| A vertical scroll, from a wheel, a trackpad or a finger | Left to the page, however gently it starts. It never seeks, even if it turns sideways later |
 | A pinch, or momentum left over from a scroll that started elsewhere | Ignored |
 
-The element compares the scroll location with the last settled mouse position it observed. A scroll at a different
-point, or before the element has observed the cursor, counts as a finger drag. When a finger touches the point where
-the cursor already rests, the element can mistake it for a trackpad scroll.
+The element compares the scroll location with the last settled mouse position it observed anywhere in its window. A
+scroll at a different point counts as a finger drag. A scroll at the same point, or before the element has observed
+the mouse at all, counts as a trackpad or tilt-wheel scroll, so it stays with the page unless the setting is on. This
+has these limits:
+
+- A finger drag does not seek until the mouse has moved over the window at least once since the player was connected
+  to the page or the page last changed visibility.
+- A finger that touches the point where the cursor already rests is taken for a trackpad.
+- A trackpad scroll is taken for a finger if the window or the surrounding frame moved under a still cursor, or the
+  cursor was moved where the page could not observe it.
 
 The drag ends at the first event whose `WheelEvent.momentum` is `true`, so the bar stays where the finger left it.
 Holding still ends it after 420 ms, and moving again carries on from the same place. A press, a key or disconnecting

@@ -763,16 +763,25 @@ const restCursorOnSeekBar = async (page, at) => {
   await page.mouse.move(box.x + box.width * at, box.y + box.height / 2);
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 };
+const restCursorAwayFromSeekBar = async (page) => {
+  await page.mouse.move(1, 1);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+};
 const scrubbed = async (page) => (await intents(page)).map(([kind, options]) => kind === "SCRUB_BEGIN" || kind === "SCRUB_MOVE"
   ? `${kind} ${options.value.toFixed(2)}` : kind);
 const scrubEnded = (page) => page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[1] === "SCRUB_END"));
 const withSeekBar = (body, config = {}) => withPlayer({}, {
   settings: defaults, state: playing, sections: { position: 20_000_000, fraction: 0.2, elapsed: 20, total: 100 }, ...config,
 }, body);
+const withTouchedSeekBar = (body, config) => withSeekBar(async (page) => {
+  await restCursorAwayFromSeekBar(page);
+  await clearCalls(page);
+  await body(page);
+}, config);
 
 for (const enabled of [false, true]) {
   test(`a finger scroll seeks from the point touched with horizontal scroll seeking ${enabled ? "enabled" : "disabled"}`, async () => {
-    await withSeekBar(async (page) => {
+    await withTouchedSeekBar(async (page) => {
       const prevented = await scrollSeekBar(page, [
         { x: -0.1 }, { x: -0.1 }, { x: -0.1 },
         { x: -0.2, momentum: true }, { x: -0.1, momentum: true },
@@ -790,7 +799,7 @@ for (const enabled of [false, true]) {
 }
 
 test("without the momentum property a released finger drag leaves out the glide", async () => {
-  await withSeekBar(async (page) => {
+  await withTouchedSeekBar(async (page) => {
     const finger = [0.02, 0.03, 0.02, 0.04].map((step) => ({ x: -step, momentum: "unsupported" }));
     const glide = [0.038, 0.036, 0.034, 0.032, 0.03, 0.028, 0.026, 0.024, 0.022, 0.02]
       .map((step) => ({ x: -step, momentum: "unsupported" }));
@@ -803,7 +812,7 @@ test("without the momentum property a released finger drag leaves out the glide"
 });
 
 test("without the momentum property a finger that slows down and carries on loses no movement", async () => {
-  await withSeekBar(async (page) => {
+  await withTouchedSeekBar(async (page) => {
     const steps = [0.05, 0.045, 0.04, 0.035, 0.03, 0.025, 0.02, 0.015, 0.01, 0.06]
       .map((step) => ({ x: -step, momentum: "unsupported" }));
     await scrollSeekBar(page, steps);
@@ -818,7 +827,7 @@ test("without the momentum property a finger that slows down and carries on lose
 });
 
 test("a finger that rests for a while carries on from where it was", async () => {
-  await withSeekBar(async (page) => {
+  await withTouchedSeekBar(async (page) => {
     await scrollSeekBar(page, [{ x: -0.2 }]);
     await scrubEnded(page);
     await clearCalls(page);
@@ -828,7 +837,7 @@ test("a finger that rests for a while carries on from where it was", async () =>
 });
 
 test("a trackpad scroll cannot resume a finger scrub with scroll seeking off", async () => {
-  await withSeekBar(async (page) => {
+  await withTouchedSeekBar(async (page) => {
     await scrollSeekBar(page, [{ x: -0.2 }]);
     await scrubEnded(page);
     await restCursorOnSeekBar(page, 0.25);
@@ -846,9 +855,39 @@ test("a vertical page scroll across the seek bar neither seeks nor stops the pag
     assert.deepEqual(await scrollSeekBar(page, [{ y: 2 }, { y: 30 }, { x: -0.2, y: 1 }]), [false, false, false]);
     assert.deepEqual(await scrubbed(page), []);
   });
-  await withSeekBar(async (page) => {
-    assert.deepEqual(await scrollSeekBar(page, [{ y: 40 }, { x: -0.2 }]), [false, false]);
+  for (const open of [withSeekBar, withTouchedSeekBar]) {
+    await open(async (page) => {
+      assert.deepEqual(await scrollSeekBar(page, [{ y: 2 }, { y: 40 }, { x: -0.2 }]), [false, false, false]);
+      assert.deepEqual(await scrubbed(page), []);
+    });
+  }
+});
+
+test("a finger scroll that starts with jitter and turns vertical returns to the page", async () => {
+  await withTouchedSeekBar(async (page) => {
+    assert.deepEqual(await scrollSeekBar(page, [{ x: 0.002, y: 2 }, { y: 40 }, { x: -0.2 }]), [true, false, false]);
     assert.deepEqual(await scrubbed(page), []);
+  });
+});
+
+test("a scroll before the mouse has been seen stays with the page unless the setting is on", async () => {
+  await withSeekBar(async (page) => {
+    assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1 }, { x: -0.1 }]), [false, false]);
+    assert.deepEqual(await scrubbed(page), []);
+    await fixture(page, ({ player }) => { player.settings["ui.seek_on_horizontal_scroll"] = true; });
+    assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1, inverted: true }, { x: 0, momentum: true }]), [true, true]);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.20", "SCRUB_MOVE 0.30", "SCRUB_END"]);
+  });
+});
+
+test("the mouse position is forgotten when the page changes visibility or the player reconnects", async () => {
+  await withTouchedSeekBar(async (page) => {
+    await page.evaluate(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1 }]), [false]);
+  });
+  await withTouchedSeekBar(async (page) => {
+    await fixture(page, ({ element }) => { element.remove(); document.body.append(element); });
+    assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1 }]), [false]);
   });
 });
 
@@ -884,6 +923,22 @@ test("a native sideways wheel over the seek bar scrolls the page by default", as
   });
 });
 
+test("a native sideways wheel over newly enabled controls scrolls the page", async () => {
+  await withSeekBar(async (page) => {
+    const box = await page.locator("lux-player [part=seekbar]").boundingBox();
+    await fixture(page, ({ element }) => {
+      document.body.style.minWidth = "200vw";
+      element.style.pointerEvents = "none";
+    });
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height / 2);
+    await clearCalls(page);
+    await fixture(page, ({ element }) => { element.style.pointerEvents = ""; });
+    await page.mouse.wheel(120, 0);
+    await page.waitForFunction(() => window.scrollX > 0 || globalThis.fixture.ui.calls.some((call) => call[1] === "SCRUB_BEGIN"));
+    assert.deepEqual(await scrubbed(page), []);
+  });
+});
+
 test("an enabled horizontal trackpad scroll seeks from the playhead until disabled", async () => {
   await withSeekBar(async (page) => {
     await restCursorOnSeekBar(page, 0.7);
@@ -912,7 +967,7 @@ test("a finger can seek immediately after disabling trackpad scrolling", async (
 });
 
 test("a finger scroll follows the finger on a mirrored seek bar", async () => {
-  await withSeekBar(async (page) => {
+  await withTouchedSeekBar(async (page) => {
     await update(page, { modes: { control_bar_rtl: true } });
     await clearCalls(page);
     await scrollSeekBar(page, [{ x: -0.1 }, { x: 0, momentum: true }]);
@@ -921,7 +976,7 @@ test("a finger scroll follows the finger on a mirrored seek bar", async () => {
 });
 
 test("a press ends a scroll drag and disconnecting the player cancels one", async () => {
-  await withSeekBar(async (page) => {
+  await withTouchedSeekBar(async (page) => {
     await scrollSeekBar(page, [{ x: -0.1 }]);
     await page.locator("lux-player [part=seekbar]").evaluate((node) => {
       node.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, composed: true, button: 2, pointerId: 7 }));
