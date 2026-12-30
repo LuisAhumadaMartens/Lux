@@ -760,19 +760,67 @@ TEST(LiveSeekBar, OffersNoPositionBehindAnEmptyDvrWindow) {
   }
 }
 
+TEST(LiveSeekBar, ShortWindowsHideTheBarAndClockAtAndBehindTheEdge) {
+  Harness harness;
+  PrepareLive(harness, true);
+  harness.Send(SeekableChanged{
+      .start_us = 0, .end_us = 29'999'999, .growing_live_window = true});
+  auto snapshot = harness.Snapshot();
+  EXPECT_FALSE(snapshot->progress.visible);
+  EXPECT_FALSE(Find(*snapshot, ControlId::kSeekBar)->visible);
+  EXPECT_FALSE(snapshot->seek_bar.live_offset_us);
+  harness.Send(LiveEdgeChanged{.at_live_edge = false});
+  snapshot = harness.Snapshot();
+  EXPECT_FALSE(snapshot->seek_bar.live_offset_us);
+  EXPECT_TRUE(Find(*snapshot, ControlId::kLive)->enabled);
+  harness.ClearEffects();
+  harness.Send(SeekToFraction{.fraction = 0});
+  EXPECT_EQ(Count<PlayerSeek>(harness), 0U);
+  harness.Send(SeekableChanged{
+      .start_us = 0, .end_us = 30'000'000, .growing_live_window = true});
+  EXPECT_TRUE(harness.Snapshot()->progress.visible);
+}
+
+TEST(LiveSeekBar, ASlidingWindowShowsTheOffsetOnlyBehindTheEdge) {
+  Harness harness;
+  PrepareLive(harness, true);
+  EXPECT_FALSE(harness.Snapshot()->seek_bar.live_offset_us);
+  harness.Send(LiveEdgeChanged{.at_live_edge = false});
+  harness.Send(Seeked{.position_us = 151'000'000});
+  EXPECT_EQ(harness.Snapshot()->seek_bar.live_offset_us, -9'000'000);
+}
+
+TEST(LiveSeekBar, AGrowingWindowShowsElapsedAtTheEdgeAndDelayBehindIt) {
+  Harness harness;
+  PrepareLive(harness, true);
+  harness.Send(SeekableChanged{
+      .start_us = 0, .end_us = 60'000'000, .growing_live_window = true});
+  EXPECT_EQ(harness.Snapshot()->seek_bar.live_offset_us, 60'000'000);
+  harness.Send(LiveEdgeChanged{.at_live_edge = false});
+  harness.Send(Seeked{.position_us = 50'000'000});
+  EXPECT_EQ(harness.Snapshot()->seek_bar.live_offset_us, -10'000'000);
+  harness.Send(SeekableChanged{
+      .start_us = 0, .end_us = 64'000'000, .growing_live_window = true});
+  const auto snapshot = harness.Snapshot();
+  EXPECT_EQ(snapshot->seek_bar.live_offset_us, -14'000'000);
+  const ControlView* seek = Find(*snapshot, ControlId::kSeekBar);
+  ASSERT_NE(seek, nullptr);
+  EXPECT_DOUBLE_EQ(seek->value_now, 50.0 / 64.0);
+}
+
 TEST(LiveSeekBar, ScrubbingStaysInsideTheSeekableWindow) {
   Harness harness;
   PrepareLive(harness, true);
-  harness.Send(SeekableChanged{.start_us = 150'000'000, .end_us = 160'000'000});
+  harness.Send(SeekableChanged{.start_us = 130'000'000, .end_us = 160'000'000});
   harness.ClearEffects();
   harness.Send(SeekToFraction{.fraction = 0});
   const auto* seek = LastOf<PlayerSeek>(harness);
   ASSERT_NE(seek, nullptr);
-  EXPECT_EQ(seek->position_us, 150'000'000);
+  EXPECT_EQ(seek->position_us, 130'000'000);
   harness.Send(SeekSteps{.steps = -100});
   seek = LastOf<PlayerSeek>(harness);
   ASSERT_NE(seek, nullptr);
-  EXPECT_GE(seek->position_us, 150'000'000);
+  EXPECT_GE(seek->position_us, 130'000'000);
 }
 
 TEST(Publication, OneFrameRequestPerFrameAndNothingWhenNothingChanges) {

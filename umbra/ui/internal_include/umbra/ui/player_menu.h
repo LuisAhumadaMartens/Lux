@@ -31,7 +31,8 @@ struct PlayerMenuChoice {
 
 [[nodiscard]] std::string QualityLabel(const QualityOption& option);
 [[nodiscard]] std::shared_ptr<const MenuNode> BuildPlayerMenu(
-    const TrackCatalogue& tracks, std::string_view manual_quality_id);
+    const TrackCatalogue& tracks, std::string_view manual_quality_id,
+    bool live = false);
 [[nodiscard]] PlayerMenuChoice ParsePlayerMenuChoice(std::string_view item_id);
 
 }

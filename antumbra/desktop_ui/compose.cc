@@ -2196,7 +2196,7 @@ class Painter {
   }
 
   void PaintText(const ShapedText& shaped, Point origin, float size,
-                 const Rgba& color) {
+                 const Rgba& color, GlyphStyle style = {}) {
     if (collect_occupied_) {
       const auto metrics = input_.shaper->Metrics();
       Occupy(Rect{origin.x, origin.y - (metrics.ascent * size),
@@ -2209,7 +2209,7 @@ class Painter {
       list_.DrawGlyph(glyph.glyph,
                       Point{x + (glyph.x_offset * size),
                             origin.y - (glyph.y_offset * size)},
-                      size, color, glyph.face_id);
+                      size, color, glyph.face_id, style);
       x += glyph.x_advance * size;
     }
   }
@@ -2237,6 +2237,35 @@ class Painter {
     }
     if (Focused(control.id)) {
       PaintRing(control.hit, style_.button_radius);
+    }
+  }
+
+  void PaintLiveBadge(const ControlLayout& control, const ControlView& view) {
+    const bool at_edge = view_model_->seek_bar.at_live_edge;
+    const bool hover = Hovered(control.id);
+    const float alpha =
+        input_.chrome_alpha * (view.enabled ? 1.0F : style_.disabled_opacity);
+    constexpr float kRadius = 6;
+    constexpr float kBorder = 1.5F;
+    constexpr Rgba kWhite{1, 1, 1, 1};
+    constexpr Rgba kInk{12 / 255.0F, 16 / 255.0F, 32 / 255.0F, 1};
+    constexpr Rgba kRed{240 / 255.0F, 49 / 255.0F, 74 / 255.0F, 1};
+    Occupy(control.badge, alpha);
+    list_.FillAndStrokeRoundedRect(
+        control.badge, kRadius, at_edge ? Scaled(kWhite, alpha) : Rgba{},
+        kBorder, Scaled(kWhite, (at_edge || hover ? 1.0F : 0.62F) * alpha));
+    list_.FillRoundedRect(
+        control.icon, control.icon.width / 2,
+        Scaled(at_edge ? kRed : kWhite, (at_edge ? 1.0F : 0.6F) * alpha));
+    if (control.label.has_value()) {
+      PaintText(control.label->shaped, control.label->origin,
+                control.label->font_size,
+                Scaled(at_edge ? kInk : kWhite,
+                       (at_edge || hover ? 1.0F : 0.78F) * alpha),
+                GlyphStyle{.bold = true, .italic = false, .sideways = false});
+    }
+    if (Focused(control.id)) {
+      PaintRing(control.badge, kRadius);
     }
   }
 
@@ -2269,9 +2298,7 @@ class Painter {
     const Window window = WindowOf(seek_bar);
     const Rect& track = control.track;
     const float radius = track.height / 2;
-    const double fraction = seek_bar.scrub.has_value()
-                                ? seek_bar.scrub->fraction
-                                : FractionOf(window, Position());
+    const double fraction = PlayheadFraction(seek_bar, Position());
     const float played_width = track.width * static_cast<float>(fraction);
     Moved(TrackPose(), track, [&] {
       Occupy(track, alpha);
@@ -2406,13 +2433,22 @@ class Painter {
     const std::string text =
         TimeText(seek_bar, view_model_->progress.time_mode, side,
                  layout_->combined_time, shown, *input_.catalogue, false);
+    if (text.empty()) {
+      return;
+    }
+    if (side == TimeSide::kPrimary && layout_->live_clock_separator) {
+      const TextBlock& separator = *layout_->live_clock_separator;
+      PaintText(separator.shaped, separator.origin, separator.font_size,
+                Scaled(style_.text_primary, input_.chrome_alpha * 0.6F));
+    }
     const ShapedText shaped = input_.shaper->ShapeClock(text);
+    const float alpha = input_.chrome_alpha *
+                        (seek_bar.live && seek_bar.at_live_edge ? 0.62F : 1.0F);
     PaintText(shaped,
               Point{box.FromStart(0, shaped.advance * layout_->time_font_size,
                                   view_model_->modes.control_bar_rtl),
                     baseline},
-              layout_->time_font_size,
-              Scaled(style_.text_primary, input_.chrome_alpha));
+              layout_->time_font_size, Scaled(style_.text_primary, alpha));
   }
 
   static constexpr auto kRegions =
@@ -2538,6 +2574,8 @@ class Painter {
       AsItem(control.region, item, control.hit, [&] {
         if (control.id == ControlId::kSeekBar) {
           PaintSeek(control, *view);
+        } else if (control.id == ControlId::kLive) {
+          PaintLiveBadge(control, *view);
         } else if (control.slider) {
           PaintVolume(control, *view);
         } else {
@@ -2674,6 +2712,12 @@ std::int64_t ExtrapolatedPosition(const umbra::ui::SeekBarSection& seek_bar,
 
 double PlayheadFraction(const umbra::ui::SeekBarSection& seek_bar,
                         std::int64_t position_us) {
+  if (seek_bar.scrub.has_value()) {
+    return seek_bar.scrub->fraction;
+  }
+  if (seek_bar.live && seek_bar.at_live_edge) {
+    return 1;
+  }
   return FractionOf(WindowOf(seek_bar), position_us);
 }
 

@@ -91,7 +91,8 @@ LiveTimeline MakeTimeline(
           .max_rate = latency.max_rate,
           .edge_step = segment,
           .segment_duration = segment,
-          .clock_position = std::nullopt};
+          .clock_position = std::nullopt,
+          .growing_window = live.growing_window};
 }
 
 LiveBehindWindowRecovery ToRecovery(
@@ -225,6 +226,8 @@ std::optional<LiveTimeline> DashLiveTimeline(
   }
   LiveTimeline timeline = MakeTimeline(
       live, window->start, window->available_end, load_settings, false);
+  timeline.growing_window = !live.time_shift_depth.has_value() &&
+                            window->start == penumbra::MediaTime::Zero();
   if (window->available_early && window->clock.is_finite()) {
     timeline.clock_position = std::clamp(window->clock, timeline.window_start,
                                          timeline.edge + timeline.edge_step);

@@ -84,6 +84,7 @@ struct SeekBarSection {
   std::vector<TimeRange> buffered;
   std::vector<AdTimelineMarker> ad_markers;
   std::optional<ScrubPreview> scrub;
+  std::optional<Micros> live_offset_us = std::nullopt;
   friend bool operator==(const SeekBarSection&,
                          const SeekBarSection&) = default;
 };

@@ -129,6 +129,7 @@ struct DurationChanged {
 struct SeekableChanged {
   Micros start_us = 0;
   Micros end_us = 0;
+  bool growing_live_window = false;
 };
 struct BufferedChanged {
   std::vector<TimeRange> ranges;

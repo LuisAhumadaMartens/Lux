@@ -33,13 +33,20 @@ bool ChromeVisible(const UiState& state) {
 
 bool MenuIsOpen(const UiState& state) { return Is<menu::Open>(state.menu); }
 
+bool HasLiveDvr(const Media& media) {
+  constexpr Micros kMinimumDvrWindowUs = 30'000'000;
+  return media.live &&
+         media.window_end_us - media.window_start_us >= kMinimumDvrWindowUs;
+}
+
 bool CanSeek(const UiState& state) {
   const bool ready = Is<playback::Paused>(state.playback) ||
                      Is<playback::Playing>(state.playback) ||
                      Is<playback::Buffering>(state.playback) ||
                      Is<playback::Ended>(state.playback);
   return ready && !InAdBreak(state) &&
-         state.media.window_end_us > state.media.window_start_us;
+         state.media.window_end_us > state.media.window_start_us &&
+         (!state.media.live || HasLiveDvr(state.media));
 }
 
 bool PlaybackAvailable(const UiState& state) {

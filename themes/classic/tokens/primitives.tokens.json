@@ -1,5 +1,231 @@
 {
   "$schema": "https://www.designtokens.org/schemas/2025.10/format.json",
+  "player": {
+    "live": {
+      "badge": {
+        "gap": {
+          "$type": "dimension",
+          "$value": {
+            "value": 5,
+            "unit": "px"
+          },
+          "$description": "Gap between the live badge dot and its text."
+        },
+        "dot_size": {
+          "$type": "dimension",
+          "$value": {
+            "value": 7,
+            "unit": "px"
+          },
+          "$description": "Diameter of the live badge dot."
+        },
+        "radius": {
+          "$type": "dimension",
+          "$value": {
+            "value": 6,
+            "unit": "px"
+          },
+          "$description": "Corner radius of the live badge."
+        },
+        "stroke": {
+          "$type": "dimension",
+          "$value": {
+            "value": 1.5,
+            "unit": "px"
+          },
+          "$description": "Width of the live badge outline."
+        },
+        "padding_block": {
+          "$type": "dimension",
+          "$value": {
+            "value": 4,
+            "unit": "px"
+          },
+          "$description": "Vertical padding inside the live badge."
+        },
+        "padding_start": {
+          "$type": "dimension",
+          "$value": {
+            "value": 6,
+            "unit": "px"
+          },
+          "$description": "Padding before the live badge dot."
+        },
+        "padding_end": {
+          "$type": "dimension",
+          "$value": {
+            "value": 7,
+            "unit": "px"
+          },
+          "$description": "Padding after the live badge label."
+        },
+        "font_size": {
+          "$type": "dimension",
+          "$value": {
+            "value": 10.5,
+            "unit": "px"
+          },
+          "$description": "Text size of the live badge."
+        },
+        "transition": {
+          "$type": "duration",
+          "$value": {
+            "value": 150,
+            "unit": "ms"
+          },
+          "$description": "Transition time for the live badge fill."
+        },
+        "outline": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "alpha": 0.62
+          },
+          "$description": "Outline colour of the live badge when behind the edge."
+        },
+        "foreground": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "alpha": 0.78
+          },
+          "$description": "Live badge text colour when behind the edge."
+        },
+        "dot": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "alpha": 0.6
+          },
+          "$description": "Live badge dot colour when behind the edge."
+        },
+        "edge_fill": {
+          "$type": "color",
+          "$value": "{color.neutral.0}",
+          "$description": "Live badge fill at the live edge."
+        },
+        "edge_foreground": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.047058823529411764,
+              0.06274509803921569,
+              0.12549019607843137
+            ]
+          },
+          "$description": "Live badge text colour at the live edge."
+        },
+        "edge_dot": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              0.9411764705882353,
+              0.19215686274509805,
+              0.2901960784313726
+            ]
+          },
+          "$description": "Live badge dot colour at the live edge."
+        }
+      },
+      "clock": {
+        "foreground": {
+          "$type": "color",
+          "$value": "{color.neutral.0}",
+          "$description": "Foreground colour of the clock while behind live."
+        },
+        "elapsed": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "alpha": 0.62
+          },
+          "$description": "Foreground colour of the elapsed event clock at the live edge."
+        },
+        "separator": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "srgb",
+            "components": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "alpha": 0.6
+          },
+          "$description": "Foreground colour of the separator beside the live clock."
+        },
+        "separator_margin": {
+          "$type": "dimension",
+          "$value": {
+            "value": 8,
+            "unit": "px"
+          },
+          "$description": "Space on each side of the live clock separator."
+        },
+        "font_size": {
+          "$type": "dimension",
+          "$value": {
+            "value": 13.5,
+            "unit": "px"
+          },
+          "$description": "Text size of the live clock."
+        },
+        "shadow": {
+          "color": {
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "alpha": 0.45
+            },
+            "$description": "Shadow colour behind the live clock."
+          },
+          "offset": {
+            "$type": "dimension",
+            "$value": {
+              "value": 1,
+              "unit": "px"
+            },
+            "$description": "Vertical offset of the live clock shadow."
+          },
+          "blur": {
+            "$type": "dimension",
+            "$value": {
+              "value": 3,
+              "unit": "px"
+            },
+            "$description": "Blur radius of the live clock shadow."
+          }
+        }
+      }
+    }
+  },
   "color": {
     "$type": "color",
     "neutral": {

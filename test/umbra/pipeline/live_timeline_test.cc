@@ -193,6 +193,37 @@ TEST(LiveTimelineTest, AFailedServerProfileTargetsTheHoldBack) {
   EXPECT_EQ(timeline->target_latency, TimeDelta::FromSeconds(12));
 }
 
+TEST(LiveTimelineTest, HlsEventClassificationComesFromThePlaylistType) {
+  constexpr std::string_view kEvent =
+      "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXT-X-PLAYLIST-TYPE:EVENT\n"
+      "#EXTINF:10,\na.ts\n";
+  const auto parsed = manifest::ParseHlsPlaylist(kEvent);
+  ASSERT_TRUE(parsed.ok()) << parsed.status();
+  const auto timeline = HlsLiveTimeline(*parsed, Defaults());
+  ASSERT_TRUE(timeline.has_value());
+  EXPECT_TRUE(timeline->growing_window);
+  EXPECT_FALSE(HlsLiveTimeline(HlsLive(0, 10), Defaults())->growing_window);
+}
+
+TEST(LiveTimelineTest, AYoungDashSlidingWindowDoesNotLookLikeAnEvent) {
+  const absl::Time now = At(16);
+  const auto limited = DashLive(now);
+  ASSERT_NE(limited, nullptr);
+  const auto sliding =
+      DashLiveTimeline(*limited, now, absl::ZeroDuration(), Defaults());
+  ASSERT_TRUE(sliding.has_value());
+  EXPECT_EQ(sliding->window_start, MediaTime::Zero());
+  EXPECT_FALSE(sliding->growing_window);
+
+  manifest::Presentation unlimited = *limited;
+  ASSERT_TRUE(unlimited.live.has_value());
+  unlimited.live->time_shift_depth.reset();
+  const auto growing =
+      DashLiveTimeline(unlimited, now, absl::ZeroDuration(), Defaults());
+  ASSERT_TRUE(growing.has_value());
+  EXPECT_TRUE(growing->growing_window);
+}
+
 TEST(LiveTimelineTest, HlsUsesThePlaylistWindowAndThreeTargetDurations) {
   const std::optional<LiveTimeline> timeline =
       HlsLiveTimeline(HlsLive(40, 100), Defaults());

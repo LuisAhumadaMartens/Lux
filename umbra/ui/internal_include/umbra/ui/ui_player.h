@@ -55,6 +55,7 @@ struct PlayerSample {
   std::optional<base::ErrorCode> error;
   std::optional<PlaybackWarned> warning;
   std::optional<PictureGeometry> picture;
+  bool growing_live_window = false;
 };
 
 struct AudioOption {

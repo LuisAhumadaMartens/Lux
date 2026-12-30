@@ -634,6 +634,7 @@ void ReduceDuration(Media& media, const DurationChanged& changed) {
   media.live = changed.live;
   if (!changed.live) {
     media.at_live_edge = false;
+    media.growing_live_window = false;
     media.window_start_us = 0;
     media.window_end_us = media.duration_us;
   }
@@ -672,6 +673,7 @@ void ReduceMediaEvent(Media& media, const View& view, const Input& input) {
     media.at_live_edge = edge->at_live_edge;
   } else if (const auto* seekable = As<SeekableChanged>(input)) {
     EndCatchUp(media, view.now_us);
+    media.growing_live_window = seekable->growing_live_window;
     media.window_start_us = seekable->start_us;
     media.window_end_us = std::max(seekable->start_us, seekable->end_us);
   } else if (const auto* buffered = As<BufferedChanged>(input)) {

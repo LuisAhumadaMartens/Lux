@@ -383,6 +383,11 @@ std::optional<LiveInfo> LatestLiveInfo(
       live = job.live;
     }
   }
+  if (live) {
+    live->growing_window = std::ranges::all_of(jobs, [](const auto& job) {
+      return job.live && job.live->growing_window;
+    });
+  }
   return live;
 }
 

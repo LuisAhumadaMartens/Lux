@@ -300,6 +300,10 @@ void WriteSeekBarSection(JsonWriter& out, const ViewModel& vm) {
   out.Bool(seek.live);
   out.Key("at_live_edge");
   out.Bool(seek.at_live_edge);
+  if (seek.live_offset_us) {
+    out.Key("live_offset_us");
+    out.Int(*seek.live_offset_us);
+  }
   out.Key("window_us");
   WriteRange(out, TimeRange{.start_us = seek.window_start_us,
                             .end_us = seek.window_end_us});

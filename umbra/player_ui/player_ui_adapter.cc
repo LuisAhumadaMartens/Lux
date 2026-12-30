@@ -492,6 +492,9 @@ ui::PlayerSample PlayerUiAdapter::Sample() const {
   sample.duration_known = !std::isnan(duration);
   sample.live = std::isinf(duration);
   sample.at_live_edge = sample.live && player_.is_at_live_edge();
+  sample.growing_live_window =
+      sample.live &&
+      player::internal::PlayerAccess::HasGrowingLiveWindow(player_);
   sample.duration_us = SecondsToMicros(duration);
   const player::TimeRanges seekable = player_.seekable();
   if (seekable.length() > 0U) {

@@ -215,6 +215,9 @@ class PlaybackStateMachine {
   [[nodiscard]] bool IsMuted() const { return muted_; }
   [[nodiscard]] penumbra::MediaTime GetDuration() const { return duration_; }
   [[nodiscard]] std::optional<SeekableRange> GetSeekableRange() const;
+  [[nodiscard]] bool HasGrowingLiveWindow() const {
+    return live_ && live_->growing_window;
+  }
   [[nodiscard]] bool IsAtLiveEdge() const { return at_live_edge_; }
   [[nodiscard]] std::optional<penumbra::TimeDelta> LiveLatency();
   [[nodiscard]] std::optional<penumbra::TimeDelta> TargetLatency() const;

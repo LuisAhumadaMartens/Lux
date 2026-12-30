@@ -155,6 +155,9 @@ void UiDriver::OnPlayerSignal(PlayerSignal signal) {
       break;
     }
     case PlayerSignal::kDurationChange:
+      SyncMedia(player_.Sample());
+      RefreshMenu();
+      break;
     case PlayerSignal::kResize:
     case PlayerSignal::kLiveEdgeChange:
     case PlayerSignal::kVolumeChange:
@@ -383,10 +386,15 @@ void UiDriver::SyncRanges(const PlayerSample& sample) {
     SyncMedia(sample);
     return;
   }
-  if (sample.seekable && sent_.seekable != sample.seekable) {
+  if (sample.seekable &&
+      (sent_.seekable != sample.seekable ||
+       sent_.growing_live_window != sample.growing_live_window)) {
     sent_.seekable = sample.seekable;
-    Dispatch(EngineEvent{SeekableChanged{.start_us = sample.seekable->start_us,
-                                         .end_us = sample.seekable->end_us}});
+    sent_.growing_live_window = sample.growing_live_window;
+    Dispatch(EngineEvent{
+        SeekableChanged{.start_us = sample.seekable->start_us,
+                        .end_us = sample.seekable->end_us,
+                        .growing_live_window = sample.growing_live_window}});
     if (sample.paused) {
       Dispatch(EngineEvent{TimeUpdate{.position_us = sample.position_us,
                                       .anchor_us = machine_.NowMicros()}});
@@ -435,7 +443,7 @@ void UiDriver::RefreshMenu(bool animate_captions) {
         CaptionsChanged{.showing = captions, .animate = animate_captions}});
   }
   std::shared_ptr<const MenuNode> menu =
-      BuildPlayerMenu(tracks, manual_quality_id_);
+      BuildPlayerMenu(tracks, manual_quality_id_, sent_.live && has_sent_);
   if (menu_ != nullptr && *menu_ == *menu) {
     return;
   }

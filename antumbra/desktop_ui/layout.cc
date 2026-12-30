@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <initializer_list>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -32,6 +32,15 @@ using umbra::ui::Slot;
 
 constexpr float kVolumeSliderTargets = 3;
 constexpr float kProgressTargets = 3;
+constexpr float kLiveBadgeFont = 10.5F;
+constexpr float kLiveBadgeBorder = 1.5F;
+constexpr float kLiveBadgeStart = 6 + kLiveBadgeBorder;
+constexpr float kLiveBadgeEnd = 7 + kLiveBadgeBorder;
+constexpr float kLiveBadgeDot = 7;
+constexpr float kLiveBadgeGap = 5;
+constexpr float kLiveBadgeHeight = kLiveBadgeFont + 2 * (4 + kLiveBadgeBorder);
+constexpr float kLiveClockFont = 13.5F;
+constexpr float kLiveClockSeparatorMargin = 8;
 
 float LineHeight(const FontMetrics& metrics, float font_size) {
   return (metrics.ascent + metrics.descent) * font_size;
@@ -93,29 +102,53 @@ float WidestLine(const std::vector<TextBlock>& blocks) {
   return widest;
 }
 
-bool ShowsLabel(ControlId id) {
-  return id == ControlId::kLive || id == ControlId::kAdLearnMore;
+TextBlock LiveBadgeLabel(const LayoutInput& input) {
+  TextBlock label =
+      MakeBlock(*input.shaper, *input.catalogue,
+                input.catalogue->Resolve("control.live", {}), kLiveBadgeFont);
+  constexpr float kTracking = 0.04F;
+  for (ShapedGlyph& glyph : label.shaped.glyphs) {
+    glyph.x_advance += kTracking;
+  }
+  label.shaped.advance +=
+      kTracking * static_cast<float>(label.shaped.glyphs.size());
+  return label;
 }
 
-float LabelledWidth(const LayoutInput& input, const Style& style,
-                    std::initializer_list<std::string_view> keys) {
-  float widest = 0;
-  for (const std::string_view key : keys) {
-    const TextBlock block =
-        MakeBlock(*input.shaper, *input.catalogue,
-                  input.catalogue->Resolve(key, {}), style.font_body);
-    widest = std::max(widest, block.shaped.advance * block.font_size);
-  }
-  return (2 * style.medium) + style.large + style.small + widest;
+float LiveBadgeWidth(const TextBlock& label) {
+  return kLiveBadgeStart + kLiveBadgeDot + kLiveBadgeGap +
+         label.shaped.advance * label.font_size + kLiveBadgeEnd;
+}
+
+void PlaceLiveBadge(ControlLayout& control, const LayoutInput& input,
+                    const FontMetrics& metrics) {
+  TextBlock label = LiveBadgeLabel(input);
+  const float width = LiveBadgeWidth(label);
+  const Point centre = control.hit.Centre();
+  control.badge = Rect{centre.x - width / 2, centre.y - kLiveBadgeHeight / 2,
+                       width, kLiveBadgeHeight};
+  const Rect& badge = control.badge;
+  control.icon =
+      Rect{badge.FromStart(kLiveBadgeStart, kLiveBadgeDot, control.rtl),
+           centre.y - kLiveBadgeDot / 2, kLiveBadgeDot, kLiveBadgeDot};
+  label.origin = Point{
+      badge.FromStart(kLiveBadgeStart + kLiveBadgeDot + kLiveBadgeGap,
+                      label.shaped.advance * label.font_size, control.rtl),
+      BaselineIn(metrics, label.font_size, badge.y, badge.height)};
+  control.label = std::move(label);
 }
 
 float ControlWidth(const ControlView& control, const LayoutInput& input,
                    const Style& style) {
   if (control.id == ControlId::kLive) {
-    return LabelledWidth(input, style, {"control.live", "control.go_live"});
+    return std::max(style.target, LiveBadgeWidth(LiveBadgeLabel(input)));
   }
-  if (ShowsLabel(control.id)) {
-    return LabelledWidth(input, style, {control.label_key});
+  if (control.id == ControlId::kAdLearnMore) {
+    const TextBlock block = MakeBlock(
+        *input.shaper, *input.catalogue,
+        input.catalogue->Resolve(control.label_key, {}), style.font_body);
+    return (2 * style.medium) + style.large + style.small +
+           block.shaped.advance * block.font_size;
   }
   return control.kind == ControlKind::kSlider
              ? style.target * kVolumeSliderTargets
@@ -127,7 +160,11 @@ ControlLayout PlaceAny(const ControlView& control, const Rect& hit,
                        const FontMetrics& metrics) {
   const bool rtl = input.view_model->modes.control_bar_rtl;
   ControlLayout placed = PlaceControl(control, hit, style, rtl);
-  if (!ShowsLabel(control.id)) {
+  if (control.id == ControlId::kLive) {
+    PlaceLiveBadge(placed, input, metrics);
+    return placed;
+  }
+  if (control.id != ControlId::kAdLearnMore) {
     return placed;
   }
   placed.icon =
@@ -293,20 +330,31 @@ void ReserveDigits(std::string& text) {
 std::string LiveClockText(const umbra::ui::SeekBarSection& seek_bar,
                           std::int64_t position_us,
                           const StringCatalogue& catalogue, bool reserve) {
-  if (seek_bar.at_live_edge && !reserve) {
+  if (!reserve && !seek_bar.live_offset_us.has_value()) {
     return {};
   }
+  const bool elapsed =
+      seek_bar.at_live_edge && seek_bar.live_offset_us.has_value();
   const std::int64_t span = seek_bar.window_end_us - seek_bar.window_start_us;
-  const std::int64_t behind =
+  const std::int64_t clock_us =
       reserve ? span
-              : std::max<std::int64_t>(seek_bar.window_end_us - position_us, 0);
-  std::string text = FormatClock(behind, behind >= kMicrosecondsPerHour);
+      : elapsed
+          ? *seek_bar.live_offset_us
+          : std::max<std::int64_t>(seek_bar.window_end_us - position_us, 0);
+  constexpr std::int64_t kHalfSecondUs = 500'000;
+  const auto rounded_us =
+      std::min(clock_us,
+               std::numeric_limits<std::int64_t>::max() - kHalfSecondUs) +
+      kHalfSecondUs;
+  std::string text = FormatClock(rounded_us, false);
   if (reserve) {
     ReserveDigits(text);
   }
-  return catalogue.Resolve(
-      "time.behind_live",
-      {umbra::ui::TextArg{.name = "clock", .value = std::move(text)}});
+  return elapsed ? text
+                 : catalogue.Resolve(
+                       "time.behind_live",
+                       {umbra::ui::TextArg{.name = "clock",
+                                           .value = std::move(text)}});
 }
 
 enum class ElementKind { kControl, kSeek, kTime, kSpace };
@@ -316,6 +364,7 @@ struct Element {
   const ControlView* control = nullptr;
   TimeSide side = TimeSide::kPrimary;
   float width = 0;
+  float separator_width = 0;
 };
 
 struct RowPlan {
@@ -358,7 +407,8 @@ Element ControlElement(ElementKind kind, const ControlView* control,
   return Element{.kind = kind,
                  .control = control,
                  .side = TimeSide::kPrimary,
-                 .width = width};
+                 .width = width,
+                 .separator_width = 0};
 }
 
 std::vector<umbra::ui::LayoutRegionView> TwoRows(
@@ -456,11 +506,15 @@ class Packer {
                  layout_.combined_time, 0, *input_->catalogue, true);
     return text.empty()
                ? 0.0F
-               : input_->shaper->ShapeClock(text).advance * style_->font_body;
+               : input_->shaper->ShapeClock(text).advance * ClockFont();
+  }
+
+  [[nodiscard]] float ClockFont() const {
+    return view_model_->seek_bar.live ? kLiveClockFont : style_->font_body;
   }
 
   [[nodiscard]] std::vector<Element> Elements(
-      const umbra::ui::LayoutItemView& item) const {
+      const umbra::ui::LayoutItemView& item, bool clock_in_progress_row) const {
     using umbra::theme::LayoutItemKind;
     std::vector<Element> elements;
     switch (item.kind) {
@@ -480,6 +534,11 @@ class Packer {
         break;
       case LayoutItemKind::kTimePrimary:
       case LayoutItemKind::kTimeSecondary: {
+        const auto& seek_bar = view_model_->seek_bar;
+        if (seek_bar.live && !seek_bar.live_offset_us &&
+            !clock_in_progress_row) {
+          break;
+        }
         const TimeSide side =
             layout_.combined_time || item.kind == LayoutItemKind::kTimePrimary
                 ? TimeSide::kPrimary
@@ -489,7 +548,8 @@ class Packer {
           elements.push_back(Element{.kind = ElementKind::kTime,
                                      .control = nullptr,
                                      .side = side,
-                                     .width = width});
+                                     .width = width,
+                                     .separator_width = 0});
         }
         break;
       }
@@ -505,18 +565,42 @@ class Packer {
     return elements;
   }
 
+  void ReserveLiveClockSeparator(const std::vector<Element>& preceding,
+                                 std::vector<Element>& next) const {
+    if (!view_model_->seek_bar.live || !layout_.combined_time ||
+        preceding.empty() || preceding.back().control == nullptr ||
+        preceding.back().control->id != ControlId::kLive || next.empty() ||
+        next.front().kind != ElementKind::kTime) {
+      return;
+    }
+    Element& clock = next.front();
+    const float advance = input_->shaper->ShapeClock("/").advance * ClockFont();
+    clock.separator_width =
+        ClockSeparatorInset() + advance + kLiveClockSeparatorMargin;
+    clock.width += clock.separator_width;
+  }
+
+  [[nodiscard]] float ClockSeparatorInset() const {
+    return std::max(0.0F, kLiveClockSeparatorMargin - style_->tight);
+  }
+
   [[nodiscard]] RowPlan PlanRow(const umbra::ui::LayoutRowView& row) const {
     using umbra::theme::LayoutItemKind;
     const bool grows = std::ranges::any_of(
         row.items, [](const auto& item) { return item.grow; });
+    const bool clock_in_progress_row =
+        std::ranges::any_of(row.items, [](const auto& item) {
+          return item.kind == LayoutItemKind::kProgress;
+        });
     RowPlan plan;
     for (const umbra::ui::LayoutItemView& item : row.items) {
-      std::vector<Element> elements = Elements(item);
+      std::vector<Element> elements = Elements(item, clock_in_progress_row);
       const bool flexes =
           !plan.split &&
           (grows ? item.grow : item.kind == LayoutItemKind::kProgress);
       std::vector<Element>& side = plan.split ? plan.end : plan.start;
       if (!flexes) {
+        ReserveLiveClockSeparator(side, elements);
         side.insert(side.end(), elements.begin(), elements.end());
         continue;
       }
@@ -780,6 +864,26 @@ class Packer {
     region.rows = std::move(lines);
   }
 
+  Rect PlaceLiveClock(const Element& element, const Rect& hit) {
+    if (element.separator_width == 0 || layout_.controls.empty() ||
+        layout_.controls.back().id != ControlId::kLive ||
+        layout_.controls.back().hit.y != hit.y) {
+      return hit;
+    }
+    TextBlock separator;
+    separator.text = "/";
+    separator.shaped = input_->shaper->ShapeClock(separator.text);
+    separator.font_size = ClockFont();
+    separator.origin = Point{
+        hit.FromStart(ClockSeparatorInset(),
+                      separator.shaped.advance * separator.font_size, rtl_),
+        BaselineIn(metrics_, separator.font_size, hit.y, hit.height)};
+    layout_.live_clock_separator = std::move(separator);
+    const float width = hit.width - element.separator_width;
+    return Rect{hit.FromStart(element.separator_width, width, rtl_), hit.y,
+                width, hit.height};
+  }
+
   void PlaceElement(const Element& element, const Rect& hit) {
     switch (element.kind) {
       case ElementKind::kControl:
@@ -794,10 +898,11 @@ class Packer {
         break;
       case ElementKind::kTime: {
         const bool primary = element.side == TimeSide::kPrimary;
-        (primary ? layout_.time_box : layout_.secondary_time_box) = hit;
+        (primary ? layout_.time_box : layout_.secondary_time_box) =
+            primary ? PlaceLiveClock(element, hit) : hit;
         (primary ? layout_.time_baseline : layout_.secondary_time_baseline) =
-            BaselineIn(metrics_, style_->font_body, hit.y, hit.height);
-        layout_.time_font_size = style_->font_body;
+            BaselineIn(metrics_, ClockFont(), hit.y, hit.height);
+        layout_.time_font_size = ClockFont();
         (primary ? layout_.time_region : layout_.secondary_time_region) =
             region_;
         break;
@@ -920,6 +1025,9 @@ std::string TimeText(const umbra::ui::SeekBarSection& seek_bar,
                      bool reserve) {
   const bool primary = side == TimeSide::kPrimary;
   if (seek_bar.live) {
+    if (!combined && !seek_bar.live_offset_us.has_value()) {
+      return {};
+    }
     return primary ? LiveClockText(seek_bar, position_us, catalogue, reserve)
                    : std::string();
   }

@@ -719,20 +719,65 @@ button:focus-visible, input:focus-visible {
   background: currentcolor;
   mask: var(--lux-icon) center / contain no-repeat;
 }
-button[data-control="live"] {
-  padding: 0 var(--lux-spacing-medium);
-  color: var(--lux-color-text-secondary);
+button[data-control="live"]:not(:disabled) {
+  padding: 0;
+  background: transparent;
 }
-button[data-control="live"][data-live-edge="true"] {
-  color: var(--lux-player-button-foreground);
+button[data-control="live"] .icon {
+  display: none;
 }
-button[data-control="live"][data-live-edge="true"] .icon {
-  color: var(--lux-color-accent-played);
+button[data-control="live"] .label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--lux-player-live-badge-gap);
+  padding-block: var(--lux-player-live-badge-padding_block);
+  padding-inline: var(--lux-player-live-badge-padding_start) var(--lux-player-live-badge-padding_end);
+  border: var(--lux-player-live-badge-stroke) solid var(--lux-player-live-badge-outline);
+  border-radius: var(--lux-player-live-badge-radius);
+  color: var(--lux-player-live-badge-foreground);
+  font-size: var(--lux-player-live-badge-font_size);
+  font-weight: var(--lux-typography-font_weight-bold);
+  letter-spacing: calc(.04 * var(--lux-player-live-badge-font_size));
+  line-height: 1;
+  white-space: nowrap;
+  transition: background var(--lux-player-live-badge-transition);
+}
+.root[data-motion="reduced"] button[data-control="live"] .label {
+  transition: none;
+}
+button[data-control="live"] .label::before {
+  content: "";
+  width: var(--lux-player-live-badge-dot_size);
+  height: var(--lux-player-live-badge-dot_size);
+  border-radius: 50%;
+  background: var(--lux-player-live-badge-dot);
+}
+button[data-control="live"][data-live-edge="true"] .label {
+  border-color: var(--lux-player-live-badge-edge_fill);
+  color: var(--lux-player-live-badge-edge_foreground);
+  background: var(--lux-player-live-badge-edge_fill);
+}
+button[data-control="live"][data-live-edge="true"] .label::before {
+  background: var(--lux-player-live-badge-edge_dot);
 }
 .time {
   min-width: calc(var(--lux-target-minimum) * 2);
   font-variant-numeric: tabular-nums;
   color: var(--lux-color-text-secondary);
+}
+.root[data-live-time] .time:not(:empty) {
+  font-size: var(--lux-player-live-clock-font_size);
+  white-space: nowrap;
+  text-shadow: 0 var(--lux-player-live-clock-shadow-offset) var(--lux-player-live-clock-shadow-blur) var(--lux-player-live-clock-shadow-color);
+  color: var(--lux-player-live-clock-foreground);
+}
+.root[data-live-time="elapsed"] .time:not(:empty) {
+  color: var(--lux-player-live-clock-elapsed);
+}
+.root[data-live-time][data-live-time-combined] .time:not(:empty)::before {
+  content: "/" / "";
+  color: var(--lux-player-live-clock-separator);
+  margin: 0 var(--lux-player-live-clock-separator_margin);
 }
 .time .digit {
   display: inline-block;
@@ -2965,7 +3010,8 @@ export class LuxPlayerElement extends HTMLElement {
       node.disabled = !item.enabled;
       const known = this.#setIcon(entry.icon, item.icon_token);
       const showsText = item.kind === "custom" || item.name === "skip_ad" || item.name === "live" || item.name === "ad_learn_more";
-      entry.label.textContent = known && !showsText ? "" : label;
+      const text = item.name === "live" ? this.#text("control.live") : label;
+      entry.label.textContent = known && !showsText ? "" : text;
       if (item.name === "live") {
         node.setAttribute("data-live-edge", String(item.label_key === "control.live"));
       }
@@ -3096,6 +3142,12 @@ export class LuxPlayerElement extends HTMLElement {
   #renderSeek() {
     const range = this.#seekWindow();
     const parts = this.#parts;
+    if (range?.bar.live) {
+      this.#root.setAttribute("data-live-time", range.bar.at_live_edge ? "elapsed" : "behind");
+    } else {
+      this.#root.removeAttribute("data-live-time");
+    }
+    this.#root.toggleAttribute("data-live-time-combined", range?.bar.live === true && this.#themeLayout.combinedTime);
     if (range === null) {
       parts.buffered.replaceChildren();
       parts.markers.replaceChildren();
@@ -3115,7 +3167,7 @@ export class LuxPlayerElement extends HTMLElement {
 
   #renderMarkers() {
     const range = this.#seekWindow();
-    if (range === null) {
+    if (range === null || range.bar.live) {
       this.#parts.markers.replaceChildren();
       return;
     }
@@ -3161,16 +3213,27 @@ export class LuxPlayerElement extends HTMLElement {
       const rate = bar.playhead.rate;
       position = bar.playhead.position_us + (rate === 0 ? 0 : (ui.now() - bar.playhead.anchor_us) * rate);
     }
-    position = clamp(position, range.start, range.end);
-    const fraction = range.length > 0 ? (position - range.start) / range.length : 0;
+    const seekPosition = clamp(position, range.start, range.end);
+    const atLiveEnd = bar.live && bar.at_live_edge && bar.scrub === null;
+    const fraction = range.length > 0 ? ((atLiveEnd ? range.end : seekPosition) - range.start) / range.length : 0;
     const parts = this.#parts;
     parts.played.style.width = `${fraction * 100}%`;
     parts.seek.value = String(fraction);
-    const seconds = (position - range.start) / 1e6;
+    const seconds = (seekPosition - range.start) / 1e6;
     let text;
     let secondary = "";
     if (bar.live) {
-      text = bar.at_live_edge ? "" : this.#text("time.behind_live", { clock: formatClock(Math.max(range.end - position, 0) / 1e6) });
+      text = "";
+      if (!parts.seekbar.hidden) {
+        if (bar.at_live_edge && bar.live_offset_us !== undefined) {
+          text = formatClock(Math.round(bar.live_offset_us / 1e6));
+        } else if (!bar.at_live_edge) {
+          const offset = bar.live_offset_us ?? bar.playhead.position_us - range.end;
+          const behind = Math.max(bar.playhead.position_us - position - offset, 0);
+          const clock = formatClock(Math.round(behind / 1e6));
+          text = this.#text("time.behind_live", { clock });
+        }
+      }
     } else if (bar.duration_known) {
       const themed = this.#themeLayout.active;
       ({ primary: text, secondary } = clockTexts({

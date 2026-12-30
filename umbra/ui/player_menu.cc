@@ -128,7 +128,8 @@ std::string QualityLabel(const QualityOption& option) {
 }
 
 std::shared_ptr<const MenuNode> BuildPlayerMenu(
-    const TrackCatalogue& tracks, std::string_view manual_quality_id) {
+    const TrackCatalogue& tracks, std::string_view manual_quality_id,
+    bool live) {
   MenuNode root;
   if (tracks.audio.size() > 1) {
     MenuNode submenu = Submenu("audio", "menu.audio");
@@ -168,6 +169,9 @@ std::shared_ptr<const MenuNode> BuildPlayerMenu(
                                         Literal(TextLabel(option))));
     }
     root.children.push_back(std::move(submenu));
+  }
+  if (live) {
+    return std::make_shared<const MenuNode>(std::move(root));
   }
   MenuNode speed = Submenu("speed", "menu.speed");
   for (const SpeedChoice& choice : kSpeeds) {

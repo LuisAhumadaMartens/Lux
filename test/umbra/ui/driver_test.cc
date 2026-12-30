@@ -279,6 +279,30 @@ TEST_F(UiDriverTest, LiveDurationIsReportedAsLive) {
   EXPECT_EQ(snapshot->seek_bar.window_end_us, 70'000'000);
 }
 
+TEST_F(UiDriverTest, LiveMetadataHidesSpeedUntilTheStreamBecomesOnDemand) {
+  Create();
+  Load();
+  ASSERT_NE(driver_->TakeSnapshot()->menu.root, nullptr);
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), 1U);
+
+  player_.sample.live = true;
+  player_.sample.growing_live_window = true;
+  player_.sample.at_live_edge = true;
+  player_.sample.seekable = TimeRange{.start_us = 0, .end_us = 60'000'000};
+  player_.Emit(PlayerSignal::kDurationChange);
+  auto snapshot = driver_->TakeSnapshot();
+  EXPECT_TRUE(snapshot->menu.root->children.empty());
+  EXPECT_EQ(snapshot->seek_bar.live_offset_us, 60'000'000);
+
+  player_.sample.live = false;
+  player_.sample.growing_live_window = false;
+  player_.sample.at_live_edge = false;
+  player_.Emit(PlayerSignal::kDurationChange);
+  snapshot = driver_->TakeSnapshot();
+  EXPECT_EQ(snapshot->menu.root->children.size(), 1U);
+  EXPECT_FALSE(snapshot->seek_bar.live_offset_us);
+}
+
 TEST_F(UiDriverTest, APausedLoadPlacesTheSeekBarAtThePlayersPosition) {
   Create();
   player_.sample.has_source = true;
