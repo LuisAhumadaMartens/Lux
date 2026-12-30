@@ -126,6 +126,11 @@ class StatisticsModel::Impl {
     }
   }
 
+  StallTotals Stalls() const {
+    const std::scoped_lock lock(mutex_);
+    return {.count = stalls_, .total_ms = stalled_ms_};
+  }
+
   player::StatisticsSnapshot Snapshot(bool include_unstable_debug) const {
     const std::scoped_lock lock(mutex_);
     player::StatisticsSnapshot result{};
@@ -298,5 +303,6 @@ player::StatisticsSnapshot StatisticsModel::GetSnapshot(
 }
 void StatisticsModel::SetEnabled(bool enabled) { impl_->SetEnabled(enabled); }
 bool StatisticsModel::IsEnabled() const { return impl_->IsEnabled(); }
+StallTotals StatisticsModel::Stalls() const { return impl_->Stalls(); }
 
 }
