@@ -379,11 +379,17 @@ absl::Status GpuPresenter::Initialize() {
                                        SDL_GPU_PRESENTMODE_VSYNC)) {
       return SdlError("SDL_SetGPUSwapchainParameters");
     }
-  } else if (absl::Status status =
-                 ResizeOffscreen(options_.offscreen_logical_size,
-                                 options_.offscreen_pixel_density);
-             !status.ok()) {
-    return status;
+  } else {
+    if (absl::Status status = ResizeOffscreen(options_.offscreen_logical_size,
+                                              options_.offscreen_pixel_density);
+        !status.ok()) {
+      return status;
+    }
+    const auto conversion =
+        PipelineFor(offscreen_format_, FullscreenPass::kConversion);
+    if (!conversion.ok()) {
+      return conversion.status();
+    }
   }
   RefreshDisplayState();
   return absl::OkStatus();
