@@ -1170,6 +1170,7 @@ export class LuxPlayerElement extends HTMLElement {
   #playheadFrame = null;
   #pointer = null;
   #wheel = null;
+  #hiddenSeekInsets = null;
   #wheelFrame = null;
   #cursorMoves = [];
   #cursorWatch = null;
@@ -2139,6 +2140,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#layout = layout;
     this.#uiRtl = rtl;
     this.#sections = {};
+    this.#hiddenSeekInsets = null;
     this.#announced = 0;
     ui.addEventListener("frame", this.#frameListener);
     ui.addEventListener("effect", this.#effectListener);
@@ -2879,6 +2881,16 @@ export class LuxPlayerElement extends HTMLElement {
     }
     const suspended = modes.pip.suspended;
     const visible = modes.chrome_visible && !suspended;
+    if (!visible && this.#chromeVisible()) {
+      const track = parts.track.getBoundingClientRect();
+      const root = this.#root.getBoundingClientRect();
+      this.#hiddenSeekInsets = track.width > 0 ? {
+        left: track.left - root.left,
+        right: root.right - track.right,
+        top: root.bottom - track.top,
+        bottom: root.bottom - track.bottom,
+      } : null;
+    }
     this.#root.setAttribute("data-controls", visible ? "visible" : "hidden");
     this.#root.setAttribute("data-phase", modes.phase);
     this.#renderLayout();
@@ -3775,7 +3787,7 @@ export class LuxPlayerElement extends HTMLElement {
     }
     const active = wheel?.state === "drag";
     const finger = active ? wheel.finger : this.#cursorIsElsewhere(event);
-    const rect = (finger ? this.#parts.track : this.#parts.seekbar).getBoundingClientRect();
+    const rect = finger ? this.#fingerSeekRect() : this.#parts.seekbar.getBoundingClientRect();
     if (rect.width <= 0) {
       return;
     }
@@ -3831,9 +3843,22 @@ export class LuxPlayerElement extends HTMLElement {
     this.#moveWheel(event, deltaX, deltaY);
   }
 
+  #fingerSeekRect() {
+    const rect = this.#parts.track.getBoundingClientRect();
+    const insets = this.#hiddenSeekInsets;
+    if (rect.width > 0 || this.#chromeVisible() || insets === null
+      || !this.controls || !this.#parts.track.isConnected || this.#parts.seekbar.closest(".parked") !== null) {
+      return rect;
+    }
+    const root = this.#root.getBoundingClientRect();
+    const left = root.left + insets.left;
+    const right = root.right - insets.right;
+    return { left, right, width: right - left, top: root.bottom - insets.top, bottom: root.bottom - insets.bottom };
+  }
+
   #inWheelGrabArea(event, rect) {
     const target = event.composedPath()[0];
-    if (!this.#chromeVisible() || target?.closest?.(".menu, .stats, .volume, [data-control=mute]")) {
+    if (this.#root.hasAttribute("data-pip-suspended") || target?.closest?.(".menu, .stats, .volume, [data-control=mute]")) {
       return false;
     }
     return event.clientX > rect.left - 12 && event.clientX < rect.right + 12

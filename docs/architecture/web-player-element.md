@@ -471,8 +471,9 @@ The player listens for `wheel` across its surface and uses the point where the g
 | A vertical scroll from a trackpad or wheel | Goes to the page, even if it turns sideways later |
 | A pinch or momentum from a scroll that started elsewhere | Goes to the browser |
 
-For a detected finger scroll, the grab area extends 30 px above the visible track, 18 px below it and 12 px past
-either end. Settings, statistics, volume controls and ads do not start a seek. The finger keeps control as it
+For a detected finger scroll, the grab area extends 30 px above the track, 18 px below it and 12 px past
+either end. The first scroll event reveals hidden controls and starts the seek. Settings, statistics, volume
+controls and ads do not start a seek. The finger keeps control as it
 moves outside the grab area. The track grows and the time above it follows the finger while scrubbing.
 The bar returns to its resting height immediately at the end of the gesture. The controls then stay visible for
 the configured [inactivity period](../reference/settings/ui.md#ui.controls.auto_hide_ms), 3 seconds by default.
