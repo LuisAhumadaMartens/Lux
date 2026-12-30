@@ -541,7 +541,8 @@ has none) and `ad_band` (control names). Each row is a list of items `{item, gro
 `controls`, and a `progress` item adds `controls`. [UI](ui.md#theme-layouts) says how controls are placed.
 
 When a theme sets a positive `ui.controls.spacing.gap_px`, the section also carries `spacing` with `gap_px`,
-`button_gap_px`, `row_gap_px`, `side_px` and `bottom_px` in logical pixels. `shadows` is `true` when the theme puts
+`button_gap_px`, `row_gap_px`, `side_px` and `bottom_px` in logical pixels, and `captions_px` when the theme sets the
+height of the captions. `shadows` is `true` when the theme puts
 shadows behind its controls. `glass` is `inset` or `awake` when the glass of the bottom controls is a panel, and
 `centre_play` is `bare`, `disc` or `glass` when the theme has a play button in the middle. `spinner_size_px` is the size
 of the spinner when the theme sets one. Each is absent otherwise.

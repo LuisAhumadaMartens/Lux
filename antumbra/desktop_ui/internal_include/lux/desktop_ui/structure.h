@@ -152,6 +152,30 @@ inline constexpr float kGlassShadowSigma = 15.0F;
 inline constexpr float kGlassShadowOpacity = 0.4F;
 inline constexpr std::int64_t kGlassDurationUs = 220'000;
 
+struct CaptionHeights {
+  float plain = 0;
+  float glass = 0;
+};
+
+inline constexpr float kCaptionRest = 24.0F;
+inline constexpr float kSmallCaptionRest = 12.0F;
+inline constexpr float kSmallThreeRowCaptions = 72.0F;
+inline constexpr float kCompactGlassRowCaptions = 92.0F;
+inline constexpr CaptionHeights kSmallTwoRowCaptions{.plain = 58, .glass = 74};
+inline constexpr CaptionHeights kSmallOneRowCaptions{.plain = 48, .glass = 58};
+inline constexpr CaptionHeights kFixedLiveCaptions{.plain = 62, .glass = 84};
+inline constexpr CaptionHeights kPortraitRewindCaptions{.plain = 100,
+                                                        .glass = 112};
+inline constexpr CaptionHeights kCompactRewindCaptions{.plain = 82,
+                                                       .glass = 96};
+inline constexpr float kTouchEdgeCaptionLift = 30.0F;
+inline constexpr float kTouchPortraitLiveCaptionLift = 24.0F;
+inline constexpr float kNarrowLiveCaptionLift = 12.0F;
+inline constexpr float kCompactCaptionText = 15.0F;
+inline constexpr float kSmallCaptionText = 13.0F;
+inline constexpr float kNarrowCaptionText = 12.0F;
+inline constexpr std::int64_t kRewindWindowUs = 30'000'000;
+
 struct CentrePlayTier {
   float below = 0;
   float box = 0;

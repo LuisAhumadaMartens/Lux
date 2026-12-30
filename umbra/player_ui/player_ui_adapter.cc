@@ -370,7 +370,8 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
         .button_gap_px = button_gap > 0 ? button_gap : gap,
         .row_gap_px = snapshot.Get(settings::kUiControlsSpacingRowGapPx),
         .side_px = snapshot.Get(settings::kUiControlsSpacingSidePx),
-        .bottom_px = snapshot.Get(settings::kUiControlsSpacingBottomPx)};
+        .bottom_px = snapshot.Get(settings::kUiControlsSpacingBottomPx),
+        .captions_px = snapshot.Get(settings::kUiControlsSpacingCaptionsPx)};
   }
   config.time_toggle = ToTimeToggle(snapshot.Get(settings::kUiTimeToggle));
   config.controls_idle = snapshot.Get(settings::kUiControlsIdle) ==

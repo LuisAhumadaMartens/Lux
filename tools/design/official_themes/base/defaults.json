@@ -10,7 +10,7 @@
     "chapters": false
   },
   "time": { "mode": "combined", "separator": "/", "text_px": 13.5 },
-  "spacing": { "side_px": 20, "bottom_px": 14, "gap_px": 16, "buttons_px": 20, "rows_px": 12 },
+  "spacing": { "side_px": 20, "bottom_px": 14, "gap_px": 16, "buttons_px": 20, "rows_px": 12, "captions_px": 80 },
   "glass": "never",
   "accent": "#ffffff",
   "ad_accent": "#ffffff",

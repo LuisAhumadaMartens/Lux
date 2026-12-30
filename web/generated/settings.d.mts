@@ -197,6 +197,7 @@ export interface LuxSettingValues {
   "ui.controls.shadows": boolean;
   "ui.controls.spacing.bottom_px": number;
   "ui.controls.spacing.button_gap_px": number;
+  "ui.controls.spacing.captions_px": number;
   "ui.controls.spacing.gap_px": number;
   "ui.controls.spacing.row_gap_px": number;
   "ui.controls.spacing.side_px": number;

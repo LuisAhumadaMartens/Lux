@@ -13,7 +13,8 @@
     "text_px": 14
   },
   "spacing": {
-    "gap_px": 18
+    "gap_px": 18,
+    "captions_px": 84
   },
   "glass": "awake",
   "play_button": "glass",

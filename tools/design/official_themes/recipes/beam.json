@@ -16,7 +16,8 @@
     "side_px": 24,
     "bottom_px": 20,
     "gap_px": 14,
-    "buttons_px": 22
+    "buttons_px": 22,
+    "captions_px": 66
   },
   "settings": "drawer",
   "skip": "number",

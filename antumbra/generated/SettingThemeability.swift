@@ -12,6 +12,7 @@ enum SettingThemeability {
         case "ui.controls.shadows": .optional
         case "ui.controls.spacing.bottom_px": .optional
         case "ui.controls.spacing.button_gap_px": .optional
+        case "ui.controls.spacing.captions_px": .optional
         case "ui.controls.spacing.gap_px": .optional
         case "ui.controls.spacing.row_gap_px": .optional
         case "ui.controls.spacing.side_px": .optional

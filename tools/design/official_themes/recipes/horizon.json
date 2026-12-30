@@ -11,6 +11,7 @@
     "text_px": 12.5
   },
   "spacing": {
-    "rows_px": 9
+    "rows_px": 9,
+    "captions_px": 98
   }
 }

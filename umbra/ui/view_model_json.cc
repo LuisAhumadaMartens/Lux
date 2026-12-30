@@ -717,6 +717,10 @@ void WriteLayoutSection(JsonWriter& out, const ViewModel& view_model) {
     out.Int(layout.spacing->side_px);
     out.Key("bottom_px");
     out.Int(layout.spacing->bottom_px);
+    if (layout.spacing->captions_px > 0) {
+      out.Key("captions_px");
+      out.Int(layout.spacing->captions_px);
+    }
     out.End('}');
   }
   if (layout.shadows) {

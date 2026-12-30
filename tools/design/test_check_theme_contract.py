@@ -82,6 +82,7 @@ class AcceptanceTest(unittest.TestCase):
         for key, value in {
             "ui.controls.spacing.gap_px": -1,
             "ui.controls.spacing.bottom_px": 257,
+            "ui.controls.spacing.captions_px": 257,
             "ui.controls.shadows": "yes",
             "ui.time.separator": "/",
             "ui.controls.centre_play": "square",

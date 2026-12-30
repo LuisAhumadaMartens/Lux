@@ -552,7 +552,35 @@ class Packer {
                                       umbra::ui::PresentationMode::kFullscreen,
                         .edge = edge_overlay_,
                         .glass = view_model_->layout.glass});
+      if (spacing->captions_px > 0) {
+        PlaceCaptions(spacing->captions_px);
+      }
     }
+  }
+
+  void PlaceCaptions(std::int64_t captions_px) {
+    const auto& regions = view_model_->layout.regions;
+    const auto bottom = std::ranges::find(regions, "bottom",
+                                          &umbra::ui::LayoutRegionView::name);
+    const auto& seek_bar = view_model_->seek_bar;
+    LiveKind live = LiveKind::kNone;
+    if (seek_bar.live) {
+      const auto window = seek_bar.window_end_us - seek_bar.window_start_us;
+      live = window >= kRewindWindowUs ? LiveKind::kRewind : LiveKind::kFixed;
+    }
+    const auto layout = view_model_->modes.layout;
+    layout_.captions = CaptionPlacementFor(
+        captions_px,
+        CaptionConditions{
+            .viewport = input_->viewport,
+            .rows = bottom == regions.end() ? 0 : bottom->rows.size(),
+            .touch =
+                input_->volume_touch || layout == umbra::ui::Layout::kMobile,
+            .tv = layout == umbra::ui::Layout::kTv,
+            .edge = edge_overlay_,
+            .glass =
+                view_model_->layout.glass != umbra::ui::ControlGlass::kFull,
+            .live = live});
   }
 
   Layout Run() {
@@ -1704,6 +1732,59 @@ BarSpacing BarSpacingFor(const umbra::ui::ControlSpacing& spacing,
                conditions.touch && conditions.edge ? conditions.target : reach);
   sizes.scale = scale;
   return sizes;
+}
+
+CaptionPlacement CaptionPlacementFor(std::int64_t captions_px,
+                                     const CaptionConditions& conditions) {
+  const float scale = conditions.tv ? kTvControlScale : 1.0F;
+  const float width = conditions.viewport.width / scale;
+  const bool portrait = conditions.viewport.height > conditions.viewport.width;
+  const bool small = !portrait && width < kSmallPlayerWidth;
+  const bool narrow = !portrait && width < kNarrowPlayerWidth;
+  const bool compact = !portrait && width < kCompactPlayerWidth;
+  const bool in_line = conditions.rows == 1 && !conditions.edge;
+  const bool wraps = in_line && conditions.live == LiveKind::kRewind;
+  const auto height = [&conditions](const CaptionHeights& heights) {
+    return conditions.glass ? heights.glass : heights.plain;
+  };
+  CaptionPlacement placement{.shown = static_cast<float>(captions_px),
+                             .hidden = small && !conditions.touch ? kSmallCaptionRest : kCaptionRest,
+                             .text = {}};
+  if (small) {
+    placement.shown =
+        height(conditions.rows == 2 || wraps ? kSmallTwoRowCaptions
+                                             : kSmallOneRowCaptions);
+    if (conditions.rows > 2) {
+      placement.shown = kSmallThreeRowCaptions;
+    }
+  } else if (conditions.live == LiveKind::kFixed && !in_line) {
+    placement.shown = height(kFixedLiveCaptions);
+  } else if (wraps && (portrait || compact)) {
+    placement.shown =
+        height(portrait ? kPortraitRewindCaptions : kCompactRewindCaptions);
+  } else if (compact && conditions.rows == 2 && conditions.glass) {
+    placement.shown = kCompactGlassRowCaptions;
+  }
+  const bool live = conditions.live != LiveKind::kNone;
+  if (conditions.touch && conditions.edge) {
+    placement.shown += kTouchEdgeCaptionLift;
+  }
+  if (conditions.touch && portrait && live && !conditions.edge) {
+    placement.shown += kTouchPortraitLiveCaptionLift;
+  }
+  if (narrow && live && conditions.rows > 2) {
+    placement.shown += kNarrowLiveCaptionLift;
+  }
+  if (narrow) {
+    placement.text = kNarrowCaptionText * scale;
+  } else if (small) {
+    placement.text = kSmallCaptionText * scale;
+  } else if (compact || portrait) {
+    placement.text = kCompactCaptionText * scale;
+  }
+  placement.shown *= scale;
+  placement.hidden *= scale;
+  return placement;
 }
 
 Layout ComputeLayout(const LayoutInput& input) { return Packer(input).Run(); }
