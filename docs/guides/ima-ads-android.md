@@ -9,6 +9,9 @@ output, so a television with one decoder shows ads without a second player
 An application that does not add the module carries no IMA code. An application that does accepts Google's terms for
 the IMA SDK.
 
+The IMA SDK needs core library desugaring, so an application that adds `lux-ima` turns it on in its own build, as
+[Google's setup guide](https://developers.google.com/interactive-media-ads/docs/sdks/android/client-side) describes.
+
 ## Add ads to a player
 
 Give the provider a `ViewGroup` that lies over the video surface. IMA draws its skip button, countdown and click
