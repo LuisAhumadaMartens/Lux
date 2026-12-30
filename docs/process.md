@@ -334,10 +334,11 @@ NUL-delimited Git output preserves literal Unicode, tab and newline filenames.
 
 The classifier separately decides whether the **C++ API reference** job runs: for changes to `docs/api/**`, an `include/` directory under `umbra/` or `penumbra/`, `test/consumer/examples/**`, `tools/cpp-reference/**`, `errors/**`, `tools/errors/**` or the CI workflow, and, failing closed, for an empty diff or an event without a comparable base. On a labelled pull request, a change to the sidecars alone skips the C++ matrix but still builds the reference. `ci-ok` requires the job to succeed when it is needed and to be skipped otherwise.
 
-A pull request whose changes the fail-closed `wasm` classifier selects builds the WebAssembly release bundles and
-publishes size and startup reports. The promotion pull request and pull requests with `full-ci` always build them,
-compare the size and startup against the base branch and run the Wasm test suites when the classifier selects the
-changes. `ci-ok` requires the job to succeed when it is selected, including the bundle size gate. The ambient-fill
+Every pull request publishes WebAssembly size and startup reports for both release bundles against its base.
+An ordinary documentation pull request can share one build when the two trees have the same build inputs.
+The `wasm` classifier selects the changes that need the engine checks, and the full tier runs Wasm conformance
+when the classifier selects it. `ci-ok` requires the report job to succeed on each pull request, including its
+size and heap gates. The ambient-fill
 and theme animation browser tests time playback cadence only outside pull requests. Its inputs include
 CMake files and presets, the vcpkg manifest, Umbra code, the Penumbra interface and web port code, error
 catalogues, settings schemas, Wasm tools, the web loader and its smoke tests, and CI workflow changes. The

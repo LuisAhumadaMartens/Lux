@@ -210,12 +210,13 @@ jobs:
   wasm:
     name: WebAssembly builds and loader smoke
     needs: changes
-    if: needs.changes.outputs.wasm == 'true' || (github.event_name == 'pull_request' && needs.changes.outputs.full_ci == 'true')
+    if: needs.changes.outputs.wasm == 'true' || github.event_name == 'pull_request'
     runs-on: ubuntu-26.04
     timeout-minutes: 120
     env:
       WASM_CONFORMANCE: ${{ needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.wasm == 'true' }}
-      WASM_COMPARE_BASE: ${{ github.event_name == 'pull_request' && needs.changes.outputs.full_ci == 'true' }}
+      WASM_COMPARE_BASE: ${{ github.event_name == 'pull_request' }}
+      WASM_TEST_ENGINE: ${{ needs.changes.outputs.wasm == 'true' || needs.changes.outputs.full_ci == 'true' }}
       VCPKG_ROOT: ${{ github.workspace }}/vcpkg
       VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/vcpkg-cache,readwrite
       VCPKG_DISABLE_METRICS: "1"
@@ -234,6 +235,17 @@ jobs:
           ref: ${{ github.event.pull_request.base.sha }}
           path: base
           persist-credentials: false
+      - name: Check whether the reports can share one build
+        id: wasm_inputs
+        if: env.WASM_COMPARE_BASE == 'true' && env.WASM_TEST_ENGINE == 'false'
+        working-directory: src
+        run: |
+          git fetch --no-tags --depth=1 ../base HEAD
+          if git diff --quiet --no-ext-diff --no-renames FETCH_HEAD HEAD -- . \
+              ':(exclude,glob)docs/**/*.md' ':(exclude)README.md' ':(exclude)CONTRIBUTING.md'; then
+            ln -s ../src/build ../base/build
+            echo "shared=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Read the pinned SDK and vcpkg baseline
         id: pins
         working-directory: src
@@ -269,9 +281,11 @@ jobs:
           echo "$EMSDK/upstream/emscripten" >> "$GITHUB_PATH"
           echo "$EMSDK/node/24.19.0_64bit/bin" >> "$GITHUB_PATH"
       - name: Install the locked TypeScript compiler
+        if: env.WASM_TEST_ENGINE == 'true'
         working-directory: src/tools/web/types
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Check the typed SDK declarations
+        if: env.WASM_TEST_ENGINE == 'true'
         working-directory: src/tools/web/types
         run: node --test check.test.mjs
       - name: Bootstrap vcpkg
@@ -289,6 +303,7 @@ jobs:
             cmake --build --preset "$preset" --target lux_web_bindings
           done
       - name: Replay the web SDK API conformance traces in Node.js
+        if: env.WASM_TEST_ENGINE == 'true'
         env:
           EMSDK: ${{ runner.temp }}/emsdk
         working-directory: src
@@ -305,11 +320,24 @@ jobs:
           done
       - name: Build base WASM release bundles
         id: wasm_base
-        if: env.WASM_COMPARE_BASE == 'true'
+        if: env.WASM_COMPARE_BASE == 'true' && steps.wasm_inputs.outputs.shared != 'true'
         env:
           EMSDK: ${{ runner.temp }}/emsdk
         working-directory: base
         run: |
+          base_sdk="$(cat cmake/emsdk-version.txt)"
+          head_sdk="$(cat ../src/cmake/emsdk-version.txt)"
+          [[ "$base_sdk" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          base_vcpkg="$(jq -r '."builtin-baseline"' vcpkg.json)"
+          [[ "$base_vcpkg" =~ ^[0-9a-f]{40}$ ]]
+          if ! git -C "$VCPKG_ROOT" cat-file -e "$base_vcpkg^{commit}"; then
+            git -C "$VCPKG_ROOT" fetch --no-tags --depth=1 origin "$base_vcpkg"
+          fi
+          if [ "$base_sdk" != "$head_sdk" ]; then
+            trap '"$EMSDK/emsdk" activate "$head_sdk"' EXIT
+            "$EMSDK/emsdk" install "$base_sdk"
+            "$EMSDK/emsdk" activate "$base_sdk"
+          fi
           source "$EMSDK/emsdk_env.sh"
           for preset in wasm-release wasm-threaded; do
             cmake --preset "$preset"
@@ -362,9 +390,11 @@ jobs:
         run: |
           source "$EMSDK/emsdk_env.sh"
           cmake --build --preset wasm-release --target lux_theme_check
-          ctest --preset wasm-release -R '^web_theme_check'
+          if [ "$WASM_TEST_ENGINE" = true ]; then
+            ctest --preset wasm-release -R '^web_theme_check'
+          fi
       - name: Test the playground with the theme checker in headless Chromium
-        if: ${{ !cancelled() && steps.wasm_build.outcome == 'success' }}
+        if: ${{ !cancelled() && env.WASM_TEST_ENGINE == 'true' && steps.wasm_build.outcome == 'success' }}
         working-directory: src
         run: |
           LUX_PLAYGROUND_ENGINE="$PWD/build/wasm-release/web" \
@@ -387,6 +417,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: Measure WASM startup and HLS playback
+        if: >-
+          ${{ !cancelled() && steps.chromium.outcome == 'success' && steps.wasm_build.outcome == 'success' &&
+          (steps.wasm_base.outcome == 'success' || steps.wasm_base.outcome == 'skipped') }}
         working-directory: src
         run: |
           base=()
@@ -396,13 +429,6 @@ jobs:
           fi
           node tools/site/scripts/wasm-startup-report.mjs build "$RUNNER_TEMP/wasm-startup-report" "${base[@]}"
           LUX_WASM_STARTUP_REPORT_DIR="$RUNNER_TEMP/wasm-startup-report" node --test tools/site/scripts/wasm-startup-report.test.mjs
-      - name: Publish WASM startup report
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: wasm-startup-report
-          path: ${{ runner.temp }}/wasm-startup-report
-          if-no-files-found: warn
       - name: Measure and check WASM bundle sizes
         if: >-
           ${{ !cancelled() && steps.wasm_build.outcome == 'success' &&
@@ -418,6 +444,34 @@ jobs:
           else
             "$EMSDK_NODE" tools/wasm/size-report.mjs build "$RUNNER_TEMP/wasm-size-report"
           fi
+      - name: Record the revisions in the WASM reports
+        if: ${{ !cancelled() && env.WASM_COMPARE_BASE == 'true' && steps.wasm_build.outcome == 'success' }}
+        working-directory: src
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          SHARED_BUNDLES: ${{ steps.wasm_inputs.outputs.shared }}
+        run: |
+          tested="$(git rev-parse HEAD)"
+          base="$(git -C ../base rev-parse HEAD)"
+          for report in "$RUNNER_TEMP/wasm-startup-report/startup.md" "$RUNNER_TEMP/wasm-size-report/sizes.md"; do
+            if [ -f "$report" ]; then
+              jq -n --arg head "$PR_HEAD" --arg tested "$tested" --arg base "$base" --arg shared "$SHARED_BUNDLES" \
+                '{head: $head, tested: $tested, base: $base, sharedBundles: ($shared == "true")}' > "${report%/*}/revisions.json"
+              {
+                printf '\n## Revisions\n\n- Pull request head: %s\n- Tested merge: %s\n- Base: %s\n' "$PR_HEAD" "$tested" "$base"
+                if [ "$SHARED_BUNDLES" = true ]; then
+                  printf '\nBoth revisions use the tested merge bundles. Their only differences are documentation files outside the build inputs.\n'
+                fi
+              } >> "$report"
+            fi
+          done
+      - name: Publish WASM startup report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: wasm-startup-report
+          path: ${{ runner.temp }}/wasm-startup-report
+          if-no-files-found: warn
       - name: Publish WASM size report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -426,12 +480,14 @@ jobs:
           path: ${{ runner.temp }}/wasm-size-report
           if-no-files-found: warn
       - name: Pack and test the installed web SDK
+        if: env.WASM_TEST_ENGINE == 'true'
         working-directory: src
         run: |
           tarball="$(node tools/web/pack-sdk.mjs build "$RUNNER_TEMP/web-sdk")"
           python3 tools/perf/budgets.py check-artifact-size size-web-npm-tarball "$tarball"
           LUX_WEB_SDK_TARBALL="$tarball" node --test tools/site/scripts/web-sdk-package.browser.test.mjs
       - name: Upload the tested web SDK tarball
+        if: env.WASM_TEST_ENGINE == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: web-sdk
