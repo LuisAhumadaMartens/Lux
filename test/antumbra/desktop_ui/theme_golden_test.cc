@@ -213,10 +213,14 @@ class ThemeMatrixTest : public UiGpuTest {
   static std::optional<RgbaImage> RenderFrame(
       const std::shared_ptr<umbra::theme::ThemeFeed>& feed,
       const FrameClass& frame, const std::string& scheme,
-      const SharedState& state) {
+      const SharedState& state,
+      std::optional<penumbra::desktop::PixelSize> window = std::nullopt,
+      Rect* seek_track = nullptr) {
     const JsonValue& size = Member(state.frames, frame.name);
-    const std::int64_t width = Integer(Member(size, "width"));
-    const std::int64_t height = Integer(Member(size, "height"));
+    const std::int64_t width =
+        window.has_value() ? window->width : Integer(Member(size, "width"));
+    const std::int64_t height =
+        window.has_value() ? window->height : Integer(Member(size, "height"));
     if (width <= 0 || height <= 0 || !std::in_range<std::int32_t>(width) ||
         !std::in_range<std::int32_t>(height)) {
       ADD_FAILURE() << "Invalid viewport dimensions for " << frame.name;
@@ -243,9 +247,43 @@ class ThemeMatrixTest : public UiGpuTest {
     RgbaImage image = rig->Render();
     EXPECT_NE(rig->ui->GetLayout().Find(umbra::ui::ControlId::kFullscreen),
               nullptr);
-    EXPECT_NE(rig->ui->GetLayout().Find(umbra::ui::ControlId::kSeekBar),
-              nullptr);
+    const ControlLayout* const seek =
+        rig->ui->GetLayout().Find(umbra::ui::ControlId::kSeekBar);
+    EXPECT_NE(seek, nullptr);
+    if (seek != nullptr && seek_track != nullptr) {
+      *seek_track = seek->track;
+    }
     return image;
+  }
+
+  static int Difference(const RgbaImage& image, std::size_t first,
+                        std::size_t second) {
+    int most = 0;
+    for (std::size_t part = 0; part < 3; ++part) {
+      most = std::max(most, std::abs(image.pixels[first + part] -
+                                     image.pixels[second + part]));
+    }
+    return most;
+  }
+
+  static int BlurredRows(const RgbaImage& image, const Rect& track) {
+    const auto width = static_cast<std::size_t>(image.size.width);
+    const auto column = static_cast<std::size_t>(track.x + (track.width / 4));
+    const auto top = static_cast<std::size_t>(track.y) - 4;
+    const auto rows = static_cast<std::size_t>(track.height) + 9;
+    const auto at = [&](std::size_t row) {
+      return (((top + row) * width) + column) * 4;
+    };
+    const std::size_t ink = at(4 + static_cast<std::size_t>(track.height / 2));
+    const int whole = Difference(image, ink, at(0));
+    int blurred = 0;
+    for (std::size_t row = 0;
+         row < rows && top + row < static_cast<std::size_t>(image.size.height);
+         ++row) {
+      const int part = Difference(image, at(row), at(0));
+      blurred += part * 4 > whole && part * 10 < whole * 9 ? 1 : 0;
+    }
+    return blurred;
   }
 
   static testing::GoldenTolerance ToleranceFor(const RgbaImage& image) {
@@ -288,6 +326,31 @@ TEST_P(ThemeMatrixTest, FramesForDesktop) { ExpectFrames(kDesktop); }
 TEST_P(ThemeMatrixTest, FramesForMobile) { ExpectFrames(kMobile); }
 
 TEST_P(ThemeMatrixTest, FramesForTv) { ExpectFrames(kTv); }
+
+TEST_P(ThemeMatrixTest, TheRestingProgressBarHasSharpEdges) {
+  const SharedState state = ReadSharedState();
+  const std::vector<std::pair<FrameClass, penumbra::desktop::PixelSize>>
+      windows = {{kDesktop, {960, 540}}, {kDesktop, {640, 360}},
+                 {kDesktop, {400, 225}}, {kDesktop, {360, 640}},
+                 {kMobile, {640, 360}},  {kMobile, {384, 216}},
+                 {kTv, {1920, 1080}}};
+  for (const OfficialTheme& theme : OfficialThemes()) {
+    const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(
+        ThemeRequest{.id = theme.id, .options = {}, .layout = {}});
+    ASSERT_TRUE(opened.ok()) << opened.status();
+    for (const auto& [frame, window] : windows) {
+      SCOPED_TRACE(GoldenName(theme, frame, "dark") + " " +
+                   std::to_string(window.width));
+      Rect track;
+      const std::optional<RgbaImage> image =
+          RenderFrame(opened->feed, frame, "dark", state, window, &track);
+      if (!image.has_value()) {
+        return;
+      }
+      EXPECT_EQ(BlurredRows(*image, track), 0) << track.y;
+    }
+  }
+}
 
 TEST_P(ThemeMatrixTest, ProgressStatesAndBottomShade) {
   RigOptions options;

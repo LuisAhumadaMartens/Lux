@@ -2794,6 +2794,23 @@ class Painter {
     return track;
   }
 
+  [[nodiscard]] Rect WholePixels(const ControlLayout& control,
+                                 Rect track) const {
+    const bool moving = input_.chrome_motion != nullptr &&
+                        input_.chrome_motion->track_height.Active();
+    if (moving || control.growth == TrackGrowth::kFromEdge) {
+      return track;
+    }
+    const float density = input_.pixel_density > 0 ? input_.pixel_density : 1;
+    const auto whole = [density](float position) {
+      return std::floor((position * density) + 0.5F) / density;
+    };
+    const float bottom = whole(track.Bottom());
+    track.y = whole(track.y);
+    track.height = bottom - track.y;
+    return track;
+  }
+
   [[nodiscard]] float TrackRise(const Rect& box) const {
     const ControlLayout* seek = layout_->Find(ControlId::kSeekBar);
     return seek != nullptr && ThemedProgress() != nullptr &&
@@ -2814,13 +2831,14 @@ class Painter {
     const Window window = WindowOf(seek_bar);
     const double fraction = PlayheadFraction(seek_bar, Position());
     const bool edge = control.region == "edge";
-    const Rect track = ThemedTrack(control);
+    const Rect placed = ThemedTrack(control);
+    const Rect track = WholePixels(control, placed);
     const float alpha = TrackAlpha();
     const float radius = track.height / 2;
     const float played = track.width * static_cast<float>(fraction);
     auto rail = kProgressRailColour;
     rail.alpha = track_look_.rail_opacity * alpha;
-    const float dot = CutTrackForAds(control, track, window);
+    const float dot = CutTrackForAds(control, placed, window);
     Moved(TrackPose(), track, [&] {
       Occupy(track, alpha);
       PaintTrackSegment(track, control.rtl, 0, track.width, rail, radius);
@@ -2862,11 +2880,11 @@ class Painter {
           (view_model_->modes.layout == umbra::ui::Layout::kTv ? kTvTrackScale
                                                                : 1.0F);
       if (edge) {
-        Rect visible = track;
+        Rect visible = placed;
         visible.height = track_look_.height;
         PaintEdgeSeekKnob(visible, control.rtl, played, scale, colour);
       } else {
-        PaintSeekKnob(track, control.rtl, played, kSeekKnobDiameter * scale,
+        PaintSeekKnob(placed, control.rtl, played, kSeekKnobDiameter * scale,
                       colour, track_look_.tv_focus);
       }
     }
