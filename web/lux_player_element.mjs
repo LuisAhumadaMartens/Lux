@@ -199,7 +199,8 @@ const VOLUME_STYLE = {
   "--volume-up-colour": "rgb(14 17 30 / 94%)",
   "--volume-up-shadow": "0 10px 28px rgb(0 0 0 / 42%)",
   "--volume-glass-fallback": "rgb(16 18 30 / 84%)",
-  "--volume-glass-border": "1px solid rgb(255 255 255 / 16%)",
+  "--volume-glass-border-width": "1px",
+  "--volume-glass-border-colour": "rgb(255 255 255 / 16%)",
   "--volume-knob-shadow": "0 1px 5px rgb(0 0 0 / 50%)",
 };
 const VOLUME_POPUP = {
@@ -1031,14 +1032,14 @@ input.volume[data-volume-popup]::-moz-range-thumb {
 .root .region[data-glass] .volume-frame:has(> [aria-orientation="vertical"]) {
   box-sizing: border-box;
   background-color: var(--volume-glass-colour, var(--volume-glass-fallback));
-  border: var(--volume-glass-border);
+  border: var(--volume-glass-border-width) solid var(--volume-glass-border-colour);
 }
 .root .region[data-glass] input.volume[aria-orientation="vertical"] {
-  inset: -1px auto auto calc(-1px - var(--volume-hit-x));
-  width: calc(100% + 2px + 2 * var(--volume-hit-x));
-  height: calc(100% + 2px);
-  border: var(--volume-glass-border);
-  border-color: transparent;
+  inset: calc(-1 * var(--volume-glass-border-width)) auto auto
+    calc(-1 * (var(--volume-glass-border-width) + var(--volume-hit-x)));
+  width: calc(100% + 2 * (var(--volume-glass-border-width) + var(--volume-hit-x)));
+  height: calc(100% + 2 * var(--volume-glass-border-width));
+  border: var(--volume-glass-border-width) solid transparent;
 }
 .root .volume-frame:has(> [aria-orientation="vertical"]:not([data-volume-open])) {
   translate: 0 var(--volume-up-distance);
