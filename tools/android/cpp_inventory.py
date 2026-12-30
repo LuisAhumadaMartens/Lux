@@ -15,14 +15,14 @@ CMAKE_ARGUMENT = re.compile(r'"((?:\\.|[^"\\])*)"|([()])|((?:\\.|[^\s"()\\])+)')
 CMAKE_HEADER_PROPERTIES = re.compile(r"\b(?:PUBLIC_HEADER|PRIVATE_HEADER)\b")
 PACKAGE_CONFIG_SOURCE = re.compile(r"(?:\$\{CMAKE_CURRENT_(?:BINARY|SOURCE)_DIR\}/)?[\w+./-]+\.cmake")
 COMMENTS_AND_LITERALS = re.compile(
-    r'//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|(?<!\w)\'(?:\\.|[^\'\\])*\''
+    r'//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|(?<!\w)(?:u8|[uUL])?\'(?:\\.|[^\'\\])*\''
 )
 DIRECTIVE = re.compile(r'^[ \t]*#(?:\\[\s\S]|[^\\\n])*', re.M)
 DEFINE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(\w+)(.*)", re.M)
 MACRO_VALUE = re.compile(r'(?:\d\w*|\(\(\w+\)\d\w*\)|"[^"\\]*")?')
 CONDITIONAL = re.compile(r"[ \t]*#[ \t]*(ifn?def|if|elif(?:n?def)?|else|endif)\b(.*)")
 TOKEN = re.compile(
-    r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|\d[\w\'.]*|[A-Za-z_]\w*|::|<=>|\[\[|\]\]|->|[^\s]'
+    r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|\d[\w\'.]*|[A-Za-z_]\w*|::|<=>|<<|<=|\[\[|\]\]|->|[^\s]'
 )
 IDENTIFIER = re.compile(r'[A-Za-z_]\w*')
 GROUPS = {"(": ")", "[": "]", "[[": "]]", "{": "}"}
@@ -165,14 +165,55 @@ def closing_angle(tokens, start):
     return None
 
 
-def before_initializer(tokens):
+def operator_end(tokens, index):
+    index += 1
+    if tokens[index:index + 2] in (["(", ")"], ["[", "]"]):
+        return index + 2
+    while index < len(tokens) and not (
+            tokens[index] in GROUPS or tokens[index] == "::" or IDENTIFIER.fullmatch(tokens[index])):
+        index += 1
+    return index
+
+
+def declarator_position(tokens, wanted):
     closes = matching_groups(tokens)
-    index = 0
+    angles = index = 0
     while index < len(tokens):
-        if tokens[index] == "=":
-            return tokens[:index]
-        index = closes.get(index, index) + 1
-    return tokens
+        token = tokens[index]
+        if not angles and token in wanted:
+            return index
+        if token == "operator":
+            index = operator_end(tokens, index)
+            continue
+        if token in GROUPS:
+            index = closes[index] + 1
+            continue
+        angles += (token == "<") - (token == ">" and angles > 0)
+        index += 1
+    return None
+
+
+def before_initializer(tokens):
+    return tokens[:declarator_position(tokens, {"="})]
+
+
+def operator_position(tokens):
+    closes = matching_groups(tokens)
+    angles = index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        if token == "operator":
+            if angles:
+                raise unsupported(tokens)
+            return index
+        if not angles and (token == "=" or (token == "(" and tokens[index - 1] not in CALLED_SPECIFIERS)):
+            return None
+        if token in GROUPS:
+            index = closes[index] + 1
+            continue
+        angles += (token == "<") - (token == ">" and angles > 0)
+        index += 1
+    return None
 
 
 def parameter_list(tokens):
@@ -193,8 +234,9 @@ def parameter_list(tokens):
 def declaration_name(tokens, owner=None, continued=False):
     if not tokens:
         raise unsupported(tokens)
-    if "operator" in tokens:
-        tail = tokens[tokens.index("operator") + 1:]
+    position = operator_position(tokens)
+    if position is not None:
+        tail = tokens[position + 1:]
         if tail[:2] in (["(", ")"], ["[", "]"]):
             return "operator" + "".join(tail[:2])
         if "(" not in tail:
@@ -203,7 +245,11 @@ def declaration_name(tokens, owner=None, continued=False):
     head = before_initializer(tokens)
     paren = parameter_list(head)
     if paren is not None:
-        if head[paren + 1:paren + 2] == ["*"]:
+        after = matching_groups(head)[paren] + 1
+        pointer = head[paren + 1:paren + 2] == ["*"]
+        if not pointer and (head[paren + 1:paren + 2] == ["&"] or head[after:after + 1] in (["("], ["["])):
+            raise unsupported(tokens)
+        if pointer:
             name, start = head[paren + 2], paren
         else:
             name, start = head[paren - 1], paren - 1
@@ -232,6 +278,9 @@ def declarators(tokens):
     width = None
     while index < len(tokens):
         token = tokens[index]
+        if token == "operator":
+            index = operator_end(tokens, index)
+            continue
         if token in GROUPS:
             index = closes[index] + 1
             continue
@@ -239,7 +288,7 @@ def declarators(tokens):
             width = index
             if parameter_list(tokens[start:index]) is not None:
                 break
-        if token == "=" and not angles and tokens[index - 1] != "operator":
+        if token == "=" and not angles:
             initialized = True
         elif not initialized:
             angles += (token == "<") - (token == ">" and angles > 0)
@@ -247,7 +296,7 @@ def declarators(tokens):
             closing = closing_angle(tokens, index)
             if closing is not None and "=" not in tokens[index:closing]:
                 index = closing
-        if token == "," and not angles and tokens[index - 1] != "operator":
+        if token == "," and not angles:
             yield tokens[start:index if width is None else width]
             start = index + 1
             initialized = False
@@ -323,6 +372,11 @@ def declarations(tokens, closes, start, end, owner=(), kind="namespace", visible
             continue
         declaration_start = prefix_start
         prefix = without_specifiers(tokens[declaration_start:index])
+        if token == "{" and declarator_position(prefix, {"="}) is not None:
+            if "friend" in tokens[index:closes[index]]:
+                raise unsupported(prefix)
+            index = closes[index] + 1
+            continue
         body_start = index + 1
         body_end = closes[index] if token == "{" else body_start
         index = body_end + (token == "{")
@@ -352,7 +406,9 @@ def declarations(tokens, closes, start, end, owner=(), kind="namespace", visible
                 record(namespace[1])
                 continue
             scope = tuple(item for item in namespace[1:] if item not in {"::", "inline"})
-            if token != "{" or not scope or not all(is_name(item) for item in scope):
+            inlined = scope if prefix[0] == "inline" else [
+                name for keyword, name in zip(namespace, namespace[1:]) if keyword == "inline"]
+            if token != "{" or not scope or not all(map(is_name, scope)) or not INTERNAL.isdisjoint(inlined):
                 raise unsupported(prefix)
             if INTERNAL.isdisjoint(scope):
                 names.update(declarations(tokens, closes, body_start, body_end, owner + scope))
@@ -387,8 +443,11 @@ def declarations(tokens, closes, start, end, owner=(), kind="namespace", visible
                     index = prefix_start = alias_end + 1
                 continue
             if name is not None and not alias:
+                if compound[0] == "enum":
+                    record(name)
                 continue
-        if token == "{" and "(" not in prefix and "operator" not in prefix and not CLASS_KEYS.isdisjoint(prefix):
+        if token == "{" and "operator" not in prefix and not CLASS_KEYS.isdisjoint(prefix) and parameter_list(
+                prefix) is None:
             raise unsupported(prefix)
         if token == "{" and "friend" in tokens[body_start:body_end]:
             raise unsupported(prefix)

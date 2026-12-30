@@ -235,6 +235,9 @@ Reading the CMake files cannot follow every way a build can reach `install`, suc
 `lux_installed_consumer` CTest therefore also installs the build and fails on any installed header that the scan did
 not find.
 
+Names in a `detail` or `internal` namespace are not part of the API. An inline namespace with either name is rejected,
+because its names are visible from the enclosing namespace.
+
 Friend functions are part of the API in any section, including those of private nested classes, because
 argument-dependent lookup finds them. The scan counts them all and rejects a `friend` it cannot attribute to a class.
 

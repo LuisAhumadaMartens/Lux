@@ -237,6 +237,59 @@ class KotlinCoverageTest(unittest.TestCase):
             "Callback": 1,
         })
 
+    def test_public_declarations_split_comparison_operators(self):
+        names = public_declarations(self.write("example.h", """
+            class Input {};
+            bool operator<(Input, Input), operator>(Input, Input);
+            struct S {
+              bool operator<(const S&) const, operator<=(const S&) const, operator<<(int) const;
+              S &operator=(const S&), *operator->();
+            };
+        """))
+        self.assertEqual(dict(names), {
+            "Input": 1,
+            "operator<": 1,
+            "operator>": 1,
+            "S": 1,
+            "S::operator<": 1,
+            "S::operator<=": 1,
+            "S::operator<<": 1,
+            "S::operator=": 1,
+            "S::operator->": 1,
+        })
+
+    def test_public_declarations_name_the_declarator_and_not_its_expressions(self):
+        names = public_declarations(self.write("example.h", """
+            void Read(int n = Input{}.operator[](0));
+            bool first = y.operator<(z), second = false;
+            int third = int{1}, fourth = 2;
+            int fifth = T{} < 1, sixth, seventh;
+            int eighth = a < b, ninth, tenth = c > d;
+            std::enable_if_t<kWidth == 8, int> Narrow();
+            constexpr bool kSame = std::is_same_v<A, B>;
+        """))
+        self.assertEqual(sorted(names), sorted([
+            "Read", "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth",
+            "Narrow", "kSame",
+        ]))
+
+    def test_public_declarations_read_literals_shifts_and_opaque_enums(self):
+        names = public_declarations(self.write("example.h", """
+            inline constexpr wchar_t kQuote = L'"';
+            inline constexpr char32_t kWide = U'"';
+            inline constexpr const char* kScheme = "https://";
+            void Open();
+            struct Tracks { std::bitset<1 << 3> audio, video; };
+            typedef std::bitset<1 << 3> AudioMask, VideoMask;
+            std::enable_if_t<kWidth <= 8, int> Narrow();
+            enum class NodeId : std::uint32_t;
+            class Forward;
+        """))
+        self.assertEqual(sorted(names), sorted([
+            "kQuote", "kWide", "kScheme", "Open", "Tracks", "Tracks::audio", "Tracks::video", "AudioMask",
+            "VideoMask", "Narrow", "NodeId",
+        ]))
+
     def test_public_declarations_reject_syntax_they_cannot_inventory(self):
         for source in (
             "DECLARE_API(Player);",
@@ -248,6 +301,15 @@ class KotlinCoverageTest(unittest.TestCase):
             "constexpr struct Tag { int value; } tag{};",
             "enum Mode { LIST(ENTRY) };",
             "using namespace umbra;",
+            "template <class T> requires Fits<T, sizeof(void*)> struct Box { T get() const; };",
+            "template <class T> requires (sizeof(T) > 1) struct Box { T get() const; };",
+            "struct Player::State : std::integral_constant<int, sizeof(int)> { void reset(); };",
+            "struct Limits { static constexpr std::size_t (max)() noexcept { return 1; } };",
+            "struct Binding { std::string (Widget::*getter)() const; };",
+            "std::string (&channel_names() noexcept)[3];",
+            "namespace lux { inline namespace detail { void Extension(); } }",
+            "namespace lux { inline namespace internal { void Extension(); } }",
+            "namespace lux::inline detail { void Extension(); }",
             "int (Parenthesised)();",
             "int first{1}, second{2};",
             'const char* kRaw = R"(raw)";',
