@@ -9,6 +9,7 @@ import unittest
 
 import yaml
 
+from main_failures import job_names
 from require_android_jobs import ALWAYS_JOBS as ANDROID_ALWAYS_JOBS, ANDROID_JOBS, EMULATOR_JOBS
 from require_apple_jobs import GATED_JOBS
 from require_ci_jobs import (FOUNDATION_JOBS, FULL_JOBS, FULL_PATH_JOBS, PATH_JOBS,
@@ -18,6 +19,7 @@ from require_ci_jobs import (FOUNDATION_JOBS, FULL_JOBS, FULL_PATH_JOBS, PATH_JO
 
 WORKFLOWS = pathlib.Path(__file__).resolve().parents[2] / ".github/workflows"
 TIER_TWO = "(github.event_name != 'pull_request' || (github.base_ref == 'main' || contains(github.event.pull_request.labels.*.name, 'full-ci')))"
+CI_LABEL_FILTER = "github.event.action != 'labeled' || github.event.label.name == 'full-ci'"
 
 
 def load(name):
@@ -150,7 +152,7 @@ class WorkflowTest(unittest.TestCase):
     def test_ci_ok_checks_every_job_against_its_workflow_condition(self):
         jobs = self.workflow["jobs"]
         gate = jobs["ci-ok"]
-        self.assertEqual(gate["if"], "always()")
+        self.assertEqual(gate["if"], f"always() && ({CI_LABEL_FILTER})")
         self.assertEqual(set(gate["needs"]),
                          set(jobs) - {"ci-ok", "conformance-dashboard", "coverage", "deploy", "demo-smoke"})
         step = gate["steps"][-1]
@@ -168,7 +170,7 @@ class WorkflowTest(unittest.TestCase):
                          "((github.event.action != 'labeled' || "
                          "github.event.label.name == 'full-ci') && "
                          "contains(github.event.pull_request.labels.*.name, 'full-ci')) }}")
-        conditions = dict.fromkeys(FOUNDATION_JOBS)
+        conditions = dict.fromkeys(FOUNDATION_JOBS, CI_LABEL_FILTER)
         conditions.update(dict.fromkeys(FULL_JOBS, full))
         for flags, prefix in ((PATH_JOBS, ""), (FULL_PATH_JOBS, full + " && "),
                               (SCHEDULED_PATH_JOBS, "github.event_name != 'pull_request' && "),
@@ -200,8 +202,24 @@ class WorkflowTest(unittest.TestCase):
         for name, condition in conditions.items():
             with self.subTest(job=name):
                 self.assertEqual(jobs[name].get("if"), condition)
-                if condition:
+                if name not in FOUNDATION_JOBS:
                     self.assertEqual(jobs[name]["needs"], "changes")
+
+    def test_unrelated_labels_skip_the_entire_workflow_under_distinct_check_names(self):
+        self.assertEqual(set(self.workflow["on"]["pull_request"]["types"]),
+                         {"opened", "synchronize", "reopened", "labeled"})
+        names = job_names(self.text)
+        ignored_prefix = ("${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' "
+                          "&& 'Ignored label / ' || '' }}")
+        for name, job in self.workflow["jobs"].items():
+            with self.subTest(job=name):
+                self.assertEqual(job["name"], ignored_prefix + names[name])
+                condition = job.get("if", "")
+                if "needs" not in job:
+                    self.assertEqual(condition, CI_LABEL_FILTER)
+                elif re.search(r"\b(?:always|cancelled|failure|success)\(", condition):
+                    self.assertTrue(condition.startswith(f"always() && ({CI_LABEL_FILTER})"))
+        self.assertEqual(names["ci-ok"], "ci-ok")
 
     def test_read_only_permissions_and_credentials_are_preserved(self):
         self.assertEqual(self.workflow["permissions"], {"contents": "read"})
@@ -261,7 +279,7 @@ class WorkflowTest(unittest.TestCase):
 
     def test_settings_validation_is_mandatory_and_compares_history(self):
         job = self.workflow["jobs"]["settings"]
-        self.assertNotIn("if", job)
+        self.assertEqual(job["if"], CI_LABEL_FILTER)
         self.assertIn("settings", self.workflow["jobs"]["ci-ok"]["needs"])
         checkout = job["steps"][0]
         self.assertEqual(checkout["with"]["fetch-depth"], "0")
@@ -283,7 +301,7 @@ class WorkflowTest(unittest.TestCase):
 
     def test_error_catalogue_validation_remains_mandatory(self):
         job = self.workflow["jobs"]["changes"]
-        self.assertNotIn("if", job)
+        self.assertEqual(job["if"], CI_LABEL_FILTER)
         self.assertIn("changes", self.workflow["jobs"]["ci-ok"]["needs"])
         commands = [step.get("run", "") for step in job["steps"]]
         self.assertIn(
@@ -294,7 +312,7 @@ class WorkflowTest(unittest.TestCase):
         jobs = self.workflow["jobs"]
         for name in FOUNDATION_JOBS:
             with self.subTest(job=name):
-                self.assertNotIn("if", jobs[name])
+                self.assertEqual(jobs[name]["if"], CI_LABEL_FILTER)
                 self.assertNotIn("continue-on-error", jobs[name])
                 self.assertIn(name, jobs["ci-ok"]["needs"])
 
@@ -311,7 +329,7 @@ class WorkflowTest(unittest.TestCase):
 
     def test_compatibility_matrix_validation_is_mandatory(self):
         job = self.workflow["jobs"]["compatibility"]
-        self.assertNotIn("if", job)
+        self.assertEqual(job["if"], CI_LABEL_FILTER)
         self.assertIn("compatibility", self.workflow["jobs"]["ci-ok"]["needs"])
         commands = [step.get("run", "") for step in job["steps"]]
         self.assertIn("python3 tools/compatibility/generate.py --check", commands)
@@ -901,7 +919,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(windows["env"]["TRIPLET"], "x64-windows-clang")
         self.assertRegex(windows["env"]["LLVM_VERSION"],
                          r"\A22\.[0-9]+\.[0-9]+\Z")
-        self.assertEqual(windows["name"], "Windows x64 clang-cl 22 MSVC STL")
+        self.assertEqual(job_names(self.text)["windows"], "Windows x64 clang-cl 22 MSVC STL")
         msvc = next(step for step in windows["steps"]
                     if "tools/ci/msvc_env.py" in step.get("run", ""))
         self.assertEqual(msvc["run"],
