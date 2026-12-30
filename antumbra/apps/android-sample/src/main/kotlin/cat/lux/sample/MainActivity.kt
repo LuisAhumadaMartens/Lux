@@ -22,6 +22,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import cat.lux.LuxEventType
 import cat.lux.LuxTextTrackKind
 import cat.lux.LuxTextTrackMode
 import cat.lux.LuxUiEffect
@@ -31,6 +32,8 @@ import cat.lux.compose.LuxPlayerComposeView
 import cat.lux.core.Lux
 import cat.lux.core.LuxException
 import cat.lux.core.LuxPlayer
+import cat.lux.core.LuxPlayerListener
+import cat.lux.core.LuxQueueEntry
 import cat.lux.core.LuxUi
 import cat.lux.core.LuxUiEffectListener
 import cat.lux.settings.LuxSettings
@@ -38,7 +41,8 @@ import java.io.File
 import kotlin.concurrent.thread
 
 class MainActivity : ComponentActivity() {
-    private lateinit var player: LuxPlayer
+    internal lateinit var player: LuxPlayer
+        private set
     private lateinit var ui: LuxUi
     private lateinit var playerView: LuxPlayerComposeView
     private lateinit var root: LinearLayout
@@ -48,15 +52,20 @@ class MainActivity : ComponentActivity() {
     private lateinit var presets: List<Preset>
     private lateinit var documents: DocumentStore
     private var television = false
-    private var mediaCopy: File? = null
-    private var resumeAfterPicker = false
+    private val subtitleCopies = mutableMapOf<String, File>()
+    private val imports = mutableMapOf<DocumentKind, PickerRequest>()
+    private var activePicker: PickerRequest? = null
+
+    private enum class DocumentKind { Media, Subtitle }
+
+    private class PickerRequest(val kind: DocumentKind, val resume: Boolean)
 
     private val mediaPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { document ->
-        importDocument(document, ::playFile)
+        importDocument(DocumentKind.Media, document)
     }
 
     private val subtitlePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { document ->
-        importDocument(document, ::showSubtitles)
+        importDocument(DocumentKind.Subtitle, document)
     }
 
     private val fullscreenBack = object : OnBackPressedCallback(false) {
@@ -72,7 +81,13 @@ class MainActivity : ComponentActivity() {
         player = LuxPlayer()
         ui = LuxUi(player, if (television) LuxUiLayout.Tv else LuxUiLayout.Mobile)
         presets = readPresets(assets)
-        documents = DocumentStore(this).apply { clear() }
+        documents = DocumentStore(this)
+        player.listener = LuxPlayerListener { entry ->
+            if (entry !is LuxQueueEntry.Event || entry.event.type != LuxEventType.TextTrackRemove) return@LuxPlayerListener
+            val remaining = player.tracks.value.text.map { it.id }.toSet()
+            val removed = subtitleCopies.keys - remaining
+            removed.forEach { id -> subtitleCopies.remove(id)?.let(documents::discard) }
+        }
         source = EditText(this).apply {
             setSingleLine()
             setHint(R.string.stream_url)
@@ -87,8 +102,8 @@ class MainActivity : ComponentActivity() {
                 id = R.id.play_stream_button
             })
             addView(presetsButton)
-            addView(button(R.string.open_file) { pickDocument(mediaPicker, arrayOf("video/*", "audio/*", "application/ogg")) })
-            addView(button(R.string.add_subtitles, ::pickSubtitles))
+            addView(button(R.string.open_file, ::pickMedia).apply { id = R.id.open_file_button })
+            addView(button(R.string.add_subtitles, ::pickSubtitles).apply { id = R.id.add_subtitles_button })
             addView(button(R.string.settings, ::chooseSetting))
             addView(button(R.string.statistics, ::showStatistics))
         }
@@ -136,9 +151,12 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        imports.clear()
+        activePicker = null
         playerView.disposeComposition()
         ui.close()
         player.close()
+        documents.close()
         super.onDestroy()
     }
 
@@ -188,9 +206,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun load(address: Uri) {
+        imports.clear()
+        player.textTracks.filter { it.id in subtitleCopies && it.mode == LuxTextTrackMode.Showing }
+            .forEach { player.setTextTrackMode(it.index, LuxTextTrackMode.Disabled) }
         if (television) setFullscreen(true)
         player.source = address.toString()
         player.play()
+    }
+
+    private fun pickMedia() {
+        pickDocument(DocumentKind.Media, mediaPicker, arrayOf("video/*", "audio/*", "application/ogg"))
     }
 
     private fun pickSubtitles() {
@@ -198,60 +223,86 @@ class MainActivity : ComponentActivity() {
             showMessage(R.string.subtitles_need_media)
             return
         }
-        pickDocument(subtitlePicker, arrayOf("*/*"))
+        pickDocument(DocumentKind.Subtitle, subtitlePicker, arrayOf("*/*"))
     }
 
-    private fun pickDocument(picker: ActivityResultLauncher<Array<String>>, types: Array<String>) {
-        resumeAfterPicker = !player.paused
+    private fun pickDocument(
+        kind: DocumentKind,
+        picker: ActivityResultLauncher<Array<String>>,
+        types: Array<String>,
+    ) {
+        if (activePicker != null) return
+        val request = PickerRequest(kind, !player.paused)
+        activePicker = request
+        val previous = imports.put(kind, request)
         try {
             picker.launch(types)
         } catch (_: ActivityNotFoundException) {
+            activePicker = null
+            if (previous == null) imports.remove(kind) else imports[kind] = previous
             showMessage(R.string.no_file_picker)
         }
     }
 
-    private fun importDocument(document: Uri?, open: (File) -> Unit) {
-        val resume = resumeAfterPicker
+    private fun importDocument(kind: DocumentKind, document: Uri?) {
+        val request = activePicker?.takeIf { it.kind == kind } ?: return
+        activePicker = null
+        if (imports[kind] !== request) return
+        if (request.resume) player.play()
         if (document == null) {
-            if (resume) player.play()
+            imports.remove(kind)
             return
         }
         thread {
             val copy = documents.copy(document)
             runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
-                copy.onSuccess(open).onFailure { error ->
+                if (imports[kind] !== request) {
+                    copy.getOrNull()?.let(documents::discard)
+                    return@runOnUiThread
+                }
+                imports.remove(kind)
+                copy.onSuccess { file ->
+                    when (kind) {
+                        DocumentKind.Media -> load(Uri.fromFile(file))
+                        DocumentKind.Subtitle -> showSubtitles(file)
+                    }
+                }.onFailure { error ->
                     Log.w("LuxSample", "Could not copy the document", error)
                     showMessage(R.string.document_failed)
-                    if (resume) player.play()
                 }
             }
         }
     }
 
-    private fun playFile(file: File) {
-        val previous = mediaCopy
-        mediaCopy = file
-        load(Uri.fromFile(file))
-        previous?.let(documents::discard)
-    }
-
     private fun showSubtitles(file: File) {
-        try {
-            val added = player.addTextTrackFromUrl(
+        val index = try {
+            player.addTextTrackFromUrl(
                 LuxTextTrackKind.Subtitles,
                 Uri.fromFile(file).toString(),
                 file.name,
             )
-            player.textTracks
-                .filter { it.index != added && it.mode == LuxTextTrackMode.Showing }
-                .forEach { player.setTextTrackMode(it.index, LuxTextTrackMode.Disabled) }
-            player.setTextTrackMode(added, LuxTextTrackMode.Showing)
         } catch (error: LuxException) {
+            documents.discard(file)
             Log.w("LuxSample", "Could not add the subtitles", error)
             showMessage(R.string.document_failed)
+            return
         }
-        if (resumeAfterPicker) player.play()
+        val tracks = player.textTracks
+        val added = tracks.getOrNull(index)
+        if (added == null) {
+            documents.discard(file)
+            showMessage(R.string.document_failed)
+            return
+        }
+        subtitleCopies[added.id] = file
+        try {
+            player.setTextTrackMode(index, LuxTextTrackMode.Showing)
+            tracks.filter { it.index != index && it.mode == LuxTextTrackMode.Showing }
+                .forEach { player.setTextTrackMode(it.index, LuxTextTrackMode.Disabled) }
+        } catch (error: LuxException) {
+            Log.w("LuxSample", "Could not select the subtitles", error)
+            showMessage(R.string.document_failed)
+        }
     }
 
     private fun showMessage(message: Int) {

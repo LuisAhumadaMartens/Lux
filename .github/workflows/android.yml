@@ -517,6 +517,7 @@ jobs:
           :core:assembleDebugAndroidTest :session:assembleDebugAndroidTest
           :compose:assembleDebugAndroidTest
           :penumbra-network-tests:assembleDebugAndroidTest :sample:assembleTvDebug
+          :sample:assembleMobileDebug :sample:assembleMobileDebugAndroidTest
 
       - name: Build the IMA instrumented test APK
         working-directory: antumbra/android
@@ -539,6 +540,8 @@ jobs:
           cp antumbra/android/compose/build/outputs/apk/androidTest/debug/lux-compose-debug-androidTest.apk "$inputs/"
           cp antumbra/android/ima/build/outputs/apk/androidTest/debug/lux-ima-debug-androidTest.apk "$inputs/"
           cp antumbra/apps/android-sample/build/outputs/apk/tv/debug/android-sample-tv-debug.apk "$inputs/"
+          cp antumbra/apps/android-sample/build/outputs/apk/mobile/debug/android-sample-mobile-debug.apk "$inputs/"
+          cp antumbra/apps/android-sample/build/outputs/apk/androidTest/mobile/debug/*-androidTest.apk "$inputs/android-sample-mobile-debug-androidTest.apk"
           cp test/penumbra_android/instrumented/build/outputs/apk/androidTest/debug/penumbra-network-tests-debug-androidTest.apk "$inputs/"
           ls -l "$inputs"
           echo "EMULATOR_INPUTS=$inputs" >> "$GITHUB_ENV"
@@ -715,6 +718,16 @@ jobs:
             --apk inputs/penumbra-network-tests-debug-androidTest.apk \
             --runner cat.lux.penumbra.nettests.test/androidx.test.runner.AndroidJUnitRunner \
             --report-directory reports/network
+
+      - name: Run the sample document picker lifecycle tests
+        if: "!cancelled() && steps.page-size.outcome == 'success' && matrix.name == 'phone-api36'"
+        run: |
+          adb shell wm dismiss-keyguard
+          adb install -r inputs/android-sample-mobile-debug.apk
+          python3 tools/android/emulator_tests.py instrumented \
+            --apk inputs/android-sample-mobile-debug-androidTest.apk \
+            --runner cat.lux.sample.test/androidx.test.runner.AndroidJUnitRunner \
+            --report-directory reports/sample-picker
 
       - name: Open the sample presets with the Google TV remote
         if: "!cancelled() && steps.page-size.outcome == 'success' && matrix.name == 'google-tv-api36'"

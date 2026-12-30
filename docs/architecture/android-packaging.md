@@ -260,10 +260,13 @@ marker streams. Open **Lux sample** from the launcher and enter a stream URL or 
 the remote to navigate the TV layout.
 
 **Open file** picks a video or audio document with the system picker, and **Add subtitles** picks a subtitle file for
-what is playing. The sample copies the document into its cache directory and passes the `file` URL of the copy to the
-SDK, so a large video takes time and storage to copy. A device without a document picker, as many Google TV devices are,
-reports that it has none. The built-in Compose caption painter is still tracked in #192, so a sideloaded track loads and
-reports its active cues but the sample does not draw them yet.
+what is playing. Each activity copies its documents into a private cache subdirectory and passes the `file` URLs to the
+SDK, so a large video takes time and storage to copy. A newer selection of the same kind or a new source supersedes an
+outstanding copy. Returning from the picker resumes its original source if it had been playing and the request is still
+current. The activity discards superseded copies and copies whose subtitle attachment fails. It keeps media copies until
+the player closes and removes its own cache subdirectory once any outstanding copies finish. A device without a document
+picker, as many Google TV devices are, reports that it has none. Sideloaded tracks load and report their active cues.
+#192 tracks drawing those cues in the Compose player.
 
 **Settings** lists the keys from the generated Kotlin settings catalogue. Select a key to see its current value, enter a
 new value, or reset it. **Statistics** reads a snapshot from the player. The host uses the [Compose renderer](android-compose.md)
@@ -275,5 +278,4 @@ The Google TV launcher banner in `src/tv/res/drawable/tv_banner.xml` layers a ba
 wordmark. The sample build draws the wordmark from the website's source in `tools/site/branding/wordmark.json`, so
 the sample holds no copy of its outline.
 
-For local media and subtitles from Android's document picker, the SDK first needs to accept the returned document URIs.
 [Issue #196](https://github.com/LuisAhumadaMartens/Lux/issues/196) tracks the native IMA provider.

@@ -46,6 +46,7 @@ android {
         targetSdk = providers.gradleProperty("lux.compileSdk").get().toInt()
         versionCode = 1
         versionName = providers.gradleProperty("lux.version").get()
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     flavorDimensions += "device"
@@ -79,6 +80,9 @@ android {
     sourceSets.named("tv") {
         res.srcDir(generatedBanner.get().asFile)
     }
+    sourceSets.named("androidTest") {
+        assets.srcDir(rootDir.resolve("../../build/android-conformance-assets"))
+    }
 
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -95,4 +99,8 @@ tasks.configureEach {
 dependencies {
     implementation(project(":compose"))
     implementation(libs.androidx.activity.compose)
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.junit)
 }
