@@ -1179,6 +1179,18 @@ button[data-volume-bridge="sideways"]::after {
 .root[data-width-compact]:not([data-ad]):has([data-control="live"]:not([hidden])) .region .row:has(.progress) {
   flex-wrap: wrap;
 }
+.root[data-width-minimal][data-ad] .controls {
+  padding-inline: var(--lux-spacing-tight);
+}
+.root[data-width-minimal][data-ad] :is(.bar, .leading, .trailing) {
+  gap: 0;
+}
+.root[data-width-minimal][data-ad] :is(.time, [data-control="skip_ad"] .icon) {
+  display: none;
+}
+.root[data-width-minimal][data-ad] [data-control="skip_ad"] {
+  padding-inline: var(--lux-spacing-tight);
+}
 .root[data-width-compact]:not([data-ad]):has([data-control="live"]:not([hidden])) .region .row > .progress {
   flex: 1 0 100%;
   order: -1;
@@ -3641,7 +3653,9 @@ export class LuxPlayerElement extends HTMLElement {
   #updateControl(entry, item) {
     const node = entry.node;
     const label = this.#label(item.label_key);
-    const compactAdAction = item.name === "ad_learn_more" && this.#root.hasAttribute("data-width-minimal");
+    const compactAdAction = this.#root.hasAttribute("data-width-minimal") &&
+      (item.name === "ad_learn_more" ||
+        (this.#root.hasAttribute("data-ad") && (item.name === "volume" || item.name === "pip")));
     node.hidden = !item.visible || compactAdAction;
     node.setAttribute("data-control-id", String(item.control_id));
     const labelled = entry.input ?? node;
@@ -3669,7 +3683,7 @@ export class LuxPlayerElement extends HTMLElement {
       }
       return;
     }
-    entry.input.disabled = !item.enabled;
+    entry.input.disabled = !item.enabled || compactAdAction;
     if (entry.kind === "slider") {
       entry.input.min = String(item.value_min ?? 0);
       entry.input.max = String(item.value_max ?? 1);

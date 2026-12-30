@@ -3825,13 +3825,13 @@ for (const [name, device, init] of [
   });
 }
 
-test("a minimal ad player hides only the Lux Learn more action", async () => {
+test("a minimal ad player keeps Skip ad and essential transport reachable", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     await startAdBreak(page);
     await placeCreative(page);
     await fixture(page, ({ ui }) => {
       const controls = ui.section("controls");
-      const adControls = ["play_pause", "mute", "fullscreen", "skip_ad", "ad_learn_more"];
+      const adControls = ["play_pause", "mute", "volume", "pip", "fullscreen", "skip_ad", "ad_learn_more"];
       for (const item of controls.items) {
         const visible = adControls.includes(item.name);
         Object.assign(item, { visible, enabled: visible, focusable: visible });
@@ -3854,13 +3854,29 @@ test("a minimal ad player hides only the Lux Learn more action", async () => {
     await learnMore.waitFor({ state: "hidden" });
     assert.equal(await learnMore.isDisabled(), true);
     const player = page.locator("lux-player");
+    await player.locator("[data-control=volume]").waitFor({ state: "hidden" });
+    await player.locator("[data-control=pip]").waitFor({ state: "hidden" });
     await player.getByRole("button", { name: "Play" }).and(page.locator(":focus")).waitFor();
     await player.getByRole("button", { name: "Mute" }).focus();
     await page.keyboard.press("ArrowRight");
     await player.getByRole("button", { name: "Full screen" }).and(page.locator(":focus")).waitFor();
     await player.getByRole("button", { name: "Skip ad" }).waitFor();
+    for (const width of [239, 200]) {
+      await setPlayerWidth(page, width, "minimal");
+      const bounds = await player.boundingBox();
+      for (const name of ["play_pause", "mute", "fullscreen", "skip_ad"]) {
+        const control = player.locator(`[data-control=${name}]`);
+        const hit = await control.boundingBox();
+        assert.ok(hit !== null && hit.x >= bounds.x - 0.5 &&
+          hit.x + hit.width <= bounds.x + bounds.width + 0.5 &&
+          hit.y >= bounds.y - 0.5 && hit.y + hit.height <= bounds.y + bounds.height + 0.5,
+        JSON.stringify({ width, name, bounds, hit }));
+      }
+      await player.getByRole("button", { name: "Skip ad" }).click({ trial: true });
+    }
     await nextFrames(page);
     const box = await rects(page);
+    assert.ok(box.container.top < box.container.bottom, JSON.stringify(box));
     assert.ok(box.container.bottom <= box.band.top + 0.5, JSON.stringify(box));
     const probe = await fixture(page, async ({ element }) => {
       const { probeAdLayering } = await import("/web/ima_layering_probe.mjs");
@@ -3869,6 +3885,7 @@ test("a minimal ad player hides only the Lux Learn more action", async () => {
     assert.equal(probe.clear, true, JSON.stringify(probe.obstructions));
     await setPlayerWidth(page, 240, "narrow");
     await learnMore.waitFor();
+    await player.locator("[data-control=volume]").waitFor();
     assert.equal(await learnMore.isEnabled(), true);
   });
 });

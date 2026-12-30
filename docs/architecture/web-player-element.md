@@ -576,7 +576,9 @@ session subscribes to it to call `adsManager.resize` with the matching view mode
 While `modes.ad.active` is true the root carries the input owner in `data-ad`. The element measures how far the control bar reaches up from
 the bottom of the root and publishes it as `--lux-ad-controls-inset`, updated by a `ResizeObserver` on the root and the
 control bar. The ad container then ends above that inset plus one touch target, and the ad band fills that touch-target
-strip between the container and the control bar, as ADR-0042 requires. The band uses the theme's primary text and
+strip between the container and the control bar, as ADR-0042 requires. Below 240 CSS pixels, the bar keeps play,
+mute, fullscreen and the available Skip ad action on one row. Picture-in-picture, the volume slider and Learn more
+return at 240 CSS pixels. The band uses the theme's primary text and
 base surface so that its countdown stays readable in each scheme. Captions are hidden while `data-ad` is set. The
 inset is removed when the break ends.
 
