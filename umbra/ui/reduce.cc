@@ -94,6 +94,7 @@ bool IsActivity(const Input& input) {
   return !(std::holds_alternative<HideControls>(*intent) ||
            std::holds_alternative<PointerLeft>(*intent) ||
            std::holds_alternative<PointerTrackDistance>(*intent) ||
+           std::holds_alternative<UseInput>(*intent) ||
            std::holds_alternative<PassBack>(*intent));
 }
 
@@ -176,6 +177,7 @@ bool AllowedWhileSuspended(const Intent& intent) {
          std::holds_alternative<VolumeSteps>(intent) ||
          std::holds_alternative<ToggleMute>(intent) ||
          std::holds_alternative<PointerActivity>(intent) ||
+         std::holds_alternative<UseInput>(intent) ||
          std::holds_alternative<PointerEntered>(intent) ||
          std::holds_alternative<PointerLeft>(intent) ||
          std::holds_alternative<Back>(intent) ||
@@ -1217,6 +1219,23 @@ std::optional<ChromeRegion> ReduceAutoHideTimer(const ChromeRegion& region,
   return region;
 }
 
+std::int64_t HideDelayMs(const View& view) {
+  const UiConfig& config = *view.config;
+  const std::optional<InputKind> input = view.next->input;
+  if (!input.has_value() || !config.hide_delays.has_value()) {
+    return config.auto_hide_ms;
+  }
+  switch (*input) {
+    case InputKind::kPointer:
+      return config.hide_delays->pointer_ms;
+    case InputKind::kTouch:
+      return config.hide_delays->touch_ms;
+    case InputKind::kRemote:
+      return config.hide_delays->remote_ms;
+  }
+  return config.auto_hide_ms;
+}
+
 ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
                           const Input& input, Fx& fx) {
   if (InPip(*view.next)) {
@@ -1259,15 +1278,13 @@ ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
   if (Is<chrome::Hidden>(region) && !activity) {
     return region;
   }
-  const Micros deadline =
-      view.now_us + MillisToMicros(view.config->auto_hide_ms);
+  const Micros delay = MillisToMicros(HideDelayMs(view));
+  const Micros deadline = view.now_us + delay;
   if (const auto* hiding = std::get_if<chrome::AutoHiding>(&region)) {
     return chrome::AutoHiding{.deadline_us = deadline, .timer = hiding->timer};
   }
-  return chrome::AutoHiding{
-      .deadline_us = deadline,
-      .timer = fx.Arm(TimerKind::kAutoHide,
-                      MillisToMicros(view.config->auto_hide_ms))};
+  return chrome::AutoHiding{.deadline_us = deadline,
+                            .timer = fx.Arm(TimerKind::kAutoHide, delay)};
 }
 
 std::optional<ControlId> TabTarget(const std::vector<ControlView>& controls,
@@ -1613,6 +1630,9 @@ Step Reduce(const UiState& previous, const UiConfig& config, Micros now_us,
   Fx fx{.effects = {}, .next_timer = previous.next_timer};
   ReduceCatalog(next, in);
   ReduceTrackPointer(next, in);
+  if (const auto* use = As<UseInput>(in)) {
+    next.input = use->kind;
+  }
   ReduceTimeChoice(next, previous, config, in);
   next.media = ReduceMedia(previous.media, in, view, fx);
   next.playback = ReducePlayback(previous.playback, view, in, fx);

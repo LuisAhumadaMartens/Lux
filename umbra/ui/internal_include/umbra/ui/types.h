@@ -207,6 +207,15 @@ struct BottomShade {
   friend bool operator==(const BottomShade&, const BottomShade&) = default;
 };
 
+enum class InputKind { kPointer, kTouch, kRemote };
+
+struct HideDelays {
+  std::int64_t pointer_ms = 0;
+  std::int64_t touch_ms = 0;
+  std::int64_t remote_ms = 0;
+  friend bool operator==(const HideDelays&, const HideDelays&) = default;
+};
+
 struct ControlSpacing {
   std::int64_t gap_px = 0;
   std::int64_t button_gap_px = 0;
@@ -234,6 +243,7 @@ enum class ViewportControls { kWide, kCompact, kNarrow, kMinimal };
 
 struct UiConfig {
   std::int64_t auto_hide_ms = 3000;
+  std::optional<HideDelays> hide_delays = std::nullopt;
   std::int64_t seek_step_ms = 5000;
   DefaultSeekMode default_seek_mode = DefaultSeekMode::kAccurate;
   DragSeekMode drag_seek_mode = DragSeekMode::kAccurate;

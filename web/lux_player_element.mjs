@@ -203,6 +203,7 @@ const WHEEL_VERTICAL_SLOP_PX = 4;
 const CURSOR_SETTLE_MS = 8;
 const CURSOR_SLOP_PX = 4;
 const CURSOR_HISTORY = 12;
+const INPUT_KINDS = Object.freeze({ pointer: 0, touch: 1, remote: 2 });
 const ACTIVITY_INTERVAL_MS = 100;
 const SEEK_PAGE_STEPS = 6;
 const VOLUME_HOVER_LEAVE_MS = 220;
@@ -2222,6 +2223,7 @@ export class LuxPlayerElement extends HTMLElement {
   #fault = null;
   #listeners = [];
   #ui = null;
+  #inputKind = null;
   #uiFactory = defaultUiFactory;
   #captionsFactory = defaultCaptionsFactory;
   #captionLayer = null;
@@ -3284,6 +3286,7 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     this.#ui = ui;
+    this.#inputKind = null;
     this.#reportedPresentationAvailability.clear();
     this.#layout = layout;
     this.#uiRtl = rtl;
@@ -3794,6 +3797,7 @@ export class LuxPlayerElement extends HTMLElement {
         && mute !== undefined && mute.contains(event.target)
         && this.#cursorIsElsewhere(event, this.#cursorMoves.at(-1));
       if ((event.pointerType === "touch" && event.isPrimary) || this.#volumeMousePressFromTouch) {
+        this.#reportInput("touch");
         this.#root.setAttribute("data-touch-input", "");
         this.#pinPointer(false);
       }
@@ -5463,12 +5467,20 @@ export class LuxPlayerElement extends HTMLElement {
     this.#renderChrome();
   }
 
+  #reportInput(kind) {
+    if (this.#ui !== null && this.#inputKind !== kind) {
+      this.#inputKind = kind;
+      this.#send("USE_INPUT", { argument: INPUT_KINDS[kind] });
+    }
+  }
+
   #usePointer(pointerType) {
     if (this.#ui === null || this.#pointer !== null
       || (pointerType !== "touch" && pointerType !== "mouse" && pointerType !== "pen")) {
       return;
     }
     const touch = pointerType === "touch";
+    this.#reportInput(touch ? "touch" : "pointer");
     this.#root.toggleAttribute("data-touch-input", touch);
     if (touch) {
       this.#pinPointer(false);
@@ -5843,6 +5855,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#setSeekContact(finger ? "touch" : event.pointerType);
     if (finger) {
       this.#clearProgressPointer();
+      this.#reportInput("touch");
       this.#root.setAttribute("data-touch-input", "");
       this.#pinPointer(false);
       this.#send("SCRUB_BEGIN", { value: fraction });
@@ -6039,6 +6052,7 @@ export class LuxPlayerElement extends HTMLElement {
       if (finger) {
         this.#clearProgressPointer();
         this.#setSeekContact("touch");
+        this.#reportInput("touch");
         this.#root.setAttribute("data-touch-input", "");
         this.#pinPointer(false);
         wheel.fraction = this.#fractionAt(wheel.x, rect);
@@ -6266,6 +6280,9 @@ export class LuxPlayerElement extends HTMLElement {
     this.#swallowSpaceKeyUp = false;
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || this.#ui === null) {
       return;
+    }
+    if (this.#layout === "tv") {
+      this.#reportInput("remote");
     }
     const key = event.key;
     const target = event.composedPath()[0];

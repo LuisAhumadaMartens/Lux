@@ -117,7 +117,8 @@ export const LuxUiIntent = Object.freeze({
   SEEK_TO_LIVE: 42,
   AD_CLICK_THROUGH: 43,
   POINTER_TRACK_DISTANCE: 44,
-  CYCLE_TIME_MODE: 45
+  CYCLE_TIME_MODE: 45,
+  USE_INPUT: 46
 });
 
 export const luxUiSectionNames = Object.freeze([

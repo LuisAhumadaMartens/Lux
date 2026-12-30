@@ -27,7 +27,7 @@ Inactivity before the controls hide. The default of 3000 ms follows #97.
 
 ## `ui.controls.auto_hide_touch_ms`
 
-Inactivity before the controls hide in the mobile layout. Zero uses `ui.controls.auto_hide_ms`, as does a value from a theme when the integrator or the viewer sets that key.
+Inactivity before the controls hide after touch, and in the mobile layout until the first input. Zero uses `ui.controls.auto_hide_ms`, as does a value from a theme when the integrator or the viewer sets that key.
 
 | Field | Value |
 |-------|-------|
@@ -46,7 +46,7 @@ Inactivity before the controls hide in the mobile layout. Zero uses `ui.controls
 
 ## `ui.controls.auto_hide_tv_ms`
 
-Inactivity before the controls hide in the television layout. Zero uses `ui.controls.auto_hide_ms`, as does a value from a theme when the integrator or the viewer sets that key.
+Inactivity before the controls hide after a remote control, and in the television layout until the first input. Zero uses `ui.controls.auto_hide_ms`, as does a value from a theme when the integrator or the viewer sets that key.
 
 | Field | Value |
 |-------|-------|
