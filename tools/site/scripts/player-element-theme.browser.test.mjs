@@ -1044,7 +1044,8 @@ for (const knob of ["always", "never"]) {
       await mute.hover();
       assert.equal(await slider.getAttribute("aria-orientation"), "vertical");
       assert.equal(await slider.getAttribute("aria-valuetext"), "50%");
-      const appearance = await slider.evaluate((node) => {
+      const panel = slider.locator("..");
+      const appearance = await panel.evaluate((node) => {
         const computed = getComputedStyle(node);
         const tint = document.createElement("div");
         tint.style.backgroundColor = computed.getPropertyValue("--volume-glass-colour");
@@ -1059,7 +1060,7 @@ for (const knob of ["always", "never"]) {
       } else {
         assert.equal(appearance.background, "rgba(14, 17, 30, 0.94)");
       }
-      const image = decodePng(await slider.screenshot({ scale: "css" }));
+      const image = decodePng(await panel.screenshot({ scale: "css" }));
       const centreX = Math.floor(image.width / 2);
       const centreY = Math.floor(image.height / 2);
       const railWidth = (y) => {
