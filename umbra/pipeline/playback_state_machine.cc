@@ -658,7 +658,11 @@ std::optional<penumbra::TimeDelta> PlaybackStateMachine::BufferAhead() const {
       (url ? !url_description_.has_value() : tracks_.empty())) {
     return std::nullopt;
   }
-  const auto range = url ? GetUrlBufferedRange(position) : GetBufferedRange();
+  if (!url) {
+    const auto ahead = store_.ContiguousAhead(position);
+    return ahead.is_finite() ? std::optional(ahead) : std::nullopt;
+  }
+  const auto range = GetUrlBufferedRange(position);
   if (!range.has_value() || position < range->start || position >= range->end) {
     return penumbra::TimeDelta::Zero();
   }

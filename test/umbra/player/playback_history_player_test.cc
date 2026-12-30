@@ -1,8 +1,8 @@
 #include "fake_port.h"
-#include "fake_sample_source.h"
 #include "fixture_source.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/media_time.h"
+#include "penumbra/interface/port_types.h"
 #include "player_fixture.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/observability/metrics.h"
@@ -15,6 +15,36 @@ namespace umbra::player::test {
 namespace {
 
 class PlaybackHistoryPlayerTest : public PlayerFixture {};
+
+TEST_F(PlaybackHistoryPlayerTest, SamplesStopAtGapsInVideoCoverage) {
+  Create();
+  SetSrc("https://example.test/gapped.mp4", 400);
+  source_->Hold();
+  Open();
+  DeliverBatch(kVideoTrack, 1);
+  Do([this] { source_->cursor_ms[kVideoTrack] = 300; });
+  DeliverBatch(kVideoTrack, 1);
+  DeliverBatch(kAudioTrack, 3);
+  DeliverBatch(kAudioTrack, 1);
+  ASSERT_FALSE(player_->error().has_value());
+  PortState(penumbra::PlayerState::kReady);
+
+  Do([&] {
+    Fake()->SetMediaTime(penumbra::MediaTime::FromMilliseconds(50));
+    internal::PlayerAccess::EnablePlaybackHistory(*player_, true);
+    const auto history = internal::PlayerAccess::ReadPlaybackHistory(*player_);
+    ASSERT_EQ(history.size(), 1U);
+    EXPECT_EQ(history.back().sample.buffer_ahead_ms, 50);
+    Fake()->SetMediaTime(penumbra::MediaTime::FromMilliseconds(200));
+  });
+
+  env_.FastForwardBy(observability::kPlaybackHistoryPeriod);
+  Do([&] {
+    const auto history = internal::PlayerAccess::ReadPlaybackHistory(*player_);
+    ASSERT_EQ(history.size(), 2U);
+    EXPECT_EQ(history.back().sample.buffer_ahead_ms, 0);
+  });
+}
 
 TEST_F(PlaybackHistoryPlayerTest, BufferedEndOfStreamHasFiniteSamples) {
   Create();

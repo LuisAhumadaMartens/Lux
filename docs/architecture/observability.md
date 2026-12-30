@@ -240,6 +240,11 @@ range containing the playhead. The sample pipeline reports bandwidth once its
 adaptive bitrate estimator has measured a transfer. The estimator can retain its
 estimate across source changes.
 
+Sample coverage follows presentation timestamps on each track. Adjacent
+samples join across up to one microsecond of timestamp rounding. An ended
+track limits coverage at gaps before its final sample. The other tracks can
+continue once playback reaches that track's end.
+
 A read returns points in time order with their ages against the same monotonic
 clock. The player leaves unavailable values empty. This lets a renderer
 show unavailable values and gaps on a common time axis. Client-side linear ad
