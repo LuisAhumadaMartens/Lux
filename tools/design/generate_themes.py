@@ -164,10 +164,10 @@ def progress_settings(bar):
     }
 
 
-def time_settings(mode):
+def clock_of(mode):
     if mode == "split":
-        return {"ui.time.mode": "split_remaining", "ui.time.toggle": ["split_remaining", "split_total"]}
-    return {"ui.time.mode": "elapsed_total", "ui.time.toggle": ["elapsed_total", "elapsed_remaining"]}
+        return {"mode": "split_remaining", "cycle": ["split_remaining", "split_total"]}
+    return {"mode": "elapsed_total", "cycle": ["elapsed_total", "elapsed_remaining"]}
 
 
 def bar_surface(glass):
@@ -200,9 +200,9 @@ def manifest_of(template, recipe, layout):
     document["surfaces"] = surface["surfaces"]
     document["layoutDefaults"] = {kind: name for kind in layout["classes"]}
     document["layouts"] = {name: layout}
+    document["clock"] = clock_of(recipe["time"]["mode"])
     document["settings"] = {
         **progress_settings(recipe["bar"]),
-        **time_settings(recipe["time"]["mode"]),
         **template["settings"],
         **surface.get("settings", {}),
     }

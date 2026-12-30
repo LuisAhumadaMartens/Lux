@@ -3,7 +3,7 @@
   "format": 1,
   "licence": "Apache-2.0",
   "requires": {
-    "contract": 1
+    "contract": 2
   },
   "schemes": ["dark"],
   "sizing": "dynamic",
