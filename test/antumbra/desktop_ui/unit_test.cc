@@ -5846,9 +5846,8 @@ TEST_F(ComposeTest, TheShadeUsesPlayerWidthAndGivesWayToGlassAndAds) {
   style_.surfaces[surface->surface] = Glass();
   EXPECT_FLOAT_EQ(shade_height(), 0);
   style_.surfaces.erase(surface->surface);
-  const auto bottom = *surface;
   layout_.surfaces.push_back(SurfaceArea{
-      .area = bottom.area, .surface = "edge-glass", .region = "edge"});
+      .area = surface->area, .surface = "edge-glass", .region = "edge"});
   style_.surfaces["edge-glass"] = Glass();
   EXPECT_FLOAT_EQ(shade_height(), 0);
   EXPECT_GT(Fills(Compose(input), style_.scrim), 0U);
