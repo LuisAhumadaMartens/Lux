@@ -257,16 +257,15 @@ disagree.
 
 `tools/design/check_tokens.py` resolves all 64 mode permutations (including both schemes, both contrast modes,
 all densities, motion settings and dynamic-range settings), resolves aliases after applying ordered Resolver
-sources, and measures the contrast pairs declared in the contract. It also checks the player button's
-resting, hover, focus and pressed foreground/background pairs in every permutation at 4.5:1 or higher; the
-disabled state is explicitly exempt. The focused button fill uses the accessible control foreground/background
-pair, while the separate `player.focus.ring` token supplies the focus indicator. Focus-ring pairs require 3:1.
-Each pair is measured as authored, with native wide-gamut outputs and with the web outputs for sRGB, Display P3
-and Rec. 2020. Web checks include the fallbacks selected when a browser lacks a colour syntax. The lowest ratio
-must meet the threshold. Colours are
-composited source-over in sRGB encoding before WCAG relative-luminance calculation. Declared backgrounds are opaque, so those checks do not assume a
-video backdrop. The translucent scrim is intentionally not declared as a fixed-background contrast pair; its
-documented backdrop is the changing video frame. The `tokens_validate` CI job runs these checks on every pull request that touches tokens or the generator.
+sources, and measures the contrast pairs declared in the contract. It also checks the player button's resting,
+hover, focus and pressed foreground/background pairs in every permutation at 4.5:1 or higher; the disabled state
+is explicitly exempt. The focused button fill uses the accessible control foreground/background pair, while the
+separate `player.focus.ring` token supplies the focus indicator. Focus-ring pairs require 3:1. Each pair is
+measured as authored, with native wide-gamut outputs and with the web outputs for sRGB, Display P3 and
+Rec. 2020. Web checks include the fallbacks selected when a browser lacks a colour syntax. The lowest ratio must meet
+the threshold. Colours are composited source-over in sRGB encoding before WCAG relative-luminance calculation. A
+translucent button is measured on the scrim over a black and a white video frame, and the lower ratio counts.
+The `tokens_validate` CI job runs these checks on every pull request that touches tokens or the generator.
 
 Run the focused checks from the repository root:
 
@@ -285,7 +284,7 @@ contrast. Tier rules are re-checked in every resolved mode:
   replacement;
 - a component token must alias a semantic or component token, never a primitive or a raw value.
 
-A contrast pair whose background is translucent resolves it against its declared opaque `backdrop` token before the
+A contrast pair whose background is translucent resolves it against its declared `backdrop` token before the
 WCAG ratio is computed. Failure messages name the token, the pair or alias target, the measured ratio against the
 minimum and the resolver mode.
 

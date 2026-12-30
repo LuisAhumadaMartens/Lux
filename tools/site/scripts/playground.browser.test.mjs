@@ -143,8 +143,15 @@ test("live edits update aliases, report contrast and round-trip on a prefixed si
     assert.equal(await background.getAttribute("aria-invalid"), "true");
     const shared = await page.getByLabel("Share this preview").inputValue();
     assert.match(shared, /#color.control.background=%23ffffff/);
+    await page.getByLabel("color.surface.scrim", { exact: true }).fill("#00000020");
+    await background.fill("#ffffff00");
+    assert.match(await buttonContrast.innerText(), /1\.\d\d:1\s+Below 4\.5:1/);
+    await page.getByLabel("color.surface.scrim", { exact: true }).fill("");
     await background.fill("#00000080");
-    assert.match(await buttonContrast.innerText(), /Needs an opaque backdrop/);
+    assert.match(await buttonContrast.innerText(), /15\.65:1\s+Meets 4\.5:1 in preview/);
+    await page.getByLabel("color.surface.base", { exact: true }).fill("#00000080");
+    assert.match(await page.getByRole("row").filter({ hasText: "color.text.primary / color.surface.base" }).innerText(),
+      /Needs a backdrop/);
 
     await page.goto(shared);
     await page.getByText("Semantic · color", { exact: true }).click();
@@ -222,7 +229,7 @@ test("shows shipped colours in OKLCH and accepts, previews and exports OKLCH edi
     assert.equal(await background.getAttribute("aria-invalid"), "true");
 
     await background.fill("oklch(20% 0.04 260 / 50%)");
-    assert.match(await buttonContrast.innerText(), /Needs an opaque backdrop/);
+    assert.match(await buttonContrast.innerText(), /13\.56:1\s+Meets 4\.5:1 in preview/);
     const shared = await page.getByLabel("Share this preview").inputValue();
     await page.goto(shared);
     await page.getByText("Semantic · color", { exact: true }).click();

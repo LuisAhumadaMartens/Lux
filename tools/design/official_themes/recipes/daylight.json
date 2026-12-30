@@ -1,0 +1,17 @@
+{
+  "name": "Daylight",
+  "version": "0.1.0",
+  "description": "Two rows with a bar that is always in view, a blue accent and a big play button on a disc.",
+  "bar": {
+    "awake_px": 7,
+    "rest_opacity": 0.22,
+    "near_opacity": 0.22,
+    "knob": "always",
+    "loaded": true
+  },
+  "accent": "#0096ff",
+  "ad_accent": "#ffc24b",
+  "play_button": "disc",
+  "volume": "upwards",
+  "details": true
+}

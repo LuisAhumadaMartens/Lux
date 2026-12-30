@@ -142,10 +142,11 @@ hexadecimal sRGB colour. Preview links and exported tokens use the same values. 
 hue angles are rounded to six decimal places. A lightness of 0 or 1 is black or white, so the field drops the
 chroma and hue written beside it, as the token generator does.
 
-The contrast table estimates ratios for the current token context in the browser’s sRGB preview. It includes
-the contract’s text and focus pairs and the four enabled button states. Text pairs require 4.5:1 and focus indicators
-require 3:1. A large-text pair qualifies for 3:1 at 24 logical pixels, or at 18.66 logical pixels with weight 700 or higher. If an edited background becomes translucent and the pair has no opaque backdrop, the
-table marks the contrast as undetermined.
+The contrast table estimates ratios for the current token context in the browser’s sRGB preview. It includes the
+contract’s text and focus pairs and the four enabled button states. Text pairs require 4.5:1 and focus indicators
+require 3:1. A large-text pair qualifies for 3:1 at 24 logical pixels, or at 18.66 logical pixels with weight 700 or
+higher. Where the video shows through, the table takes the lower ratio of a black and a white frame. If an edited
+background becomes translucent and the pair names no backdrop, the table marks the contrast as undetermined.
 
 Copy the preview link to share the overrides or use **Reset overrides** to restore the shipped values.
 The URL fragment stores the preview's CSS values.

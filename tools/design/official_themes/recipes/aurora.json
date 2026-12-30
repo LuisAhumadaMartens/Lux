@@ -1,0 +1,8 @@
+{
+  "name": "Aurora",
+  "version": "0.1.0",
+  "description": "Two rows with a thin bar that opens when the pointer comes near, and settings as a quiet list.",
+  "shade_rest_opacity": 0.85,
+  "settings": "list",
+  "skip": "number"
+}
