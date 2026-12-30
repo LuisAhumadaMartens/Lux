@@ -8,8 +8,8 @@ import java.util.Locale
 internal class LuxStrings(private val resources: Resources) {
     private val locale: Locale =
         resources.configuration.locales
-            .getFirstMatch(arrayOf("en", "ru"))
-            ?.takeIf { it.language == "ru" } ?: Locale.ENGLISH
+            .getFirstMatch(arrayOf("en", "es", "ca", "ru"))
+            ?.takeIf { it.language in setOf("es", "ca", "ru") } ?: Locale.ENGLISH
 
     private val drawables: Map<String, Int> = readDrawables()
 
