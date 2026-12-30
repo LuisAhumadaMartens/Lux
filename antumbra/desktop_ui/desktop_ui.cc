@@ -474,6 +474,7 @@ bool DesktopUi::Frame(std::int64_t now_us) {
   animating_ =
       caption_motions_->active || snapshot_->modes.spinner ||
       !fade_.Settled() || animator_.Active(now_us) || seek.scrub.has_value() ||
+      chrome_motion_.Active() ||
       ((snapshot_->modes.chrome_visible || snapshot_->progress.visible) &&
        seek.playhead.rate != 0);
   return animating_;
@@ -528,8 +529,10 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.interaction = translator_.GetInteraction();
   input.touch_input = translator_.TouchKeepsTrackAwake();
   input.animator = &animator_;
+  input.chrome_motion = &chrome_motion_;
   input.chrome_alpha = ChromeAlpha();
-  input.glass_surfaces = glass_surfaces_ && !Contexts().high_contrast;
+  input.high_contrast = Contexts().high_contrast;
+  input.glass_surfaces = glass_surfaces_ && !input.high_contrast;
   input.viewport = logical;
   input.video_rect = Rect{static_cast<float>(video.x) / density,
                           static_cast<float>(video.y) / density,

@@ -176,6 +176,8 @@ ProgressSection ProgressOf(const UiState& state, const UiConfig& config) {
   section.knob = config.progress_knob;
   section.segments = config.progress_segments;
   section.preview = config.progress_preview;
+  section.style = config.progress_style;
+  section.bottom_shade = config.bottom_shade;
   section.idle = config.controls_idle;
   section.time_mode = EffectiveTimeMode(state, config);
   section.time_toggle = !config.time_toggle.empty();

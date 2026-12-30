@@ -1000,6 +1000,53 @@ const withTouchedSeekBar = (body, config) => withSeekBar(async (page) => {
   await body(page);
 }, config);
 
+test("an absolute finger press reported as mouse scrubs on contact and stays touch through its click", async () => {
+  await withTouchedSeekBar(async (page) => {
+    const types = await fixture(page, ({ element }) => {
+      const root = element.shadowRoot.querySelector(".root");
+      const seekbar = root.querySelector("[part=seekbar]");
+      const rect = seekbar.getBoundingClientRect();
+      const fire = (type, at, offsetY = 0) => seekbar.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, composed: true, pointerId: 11, pointerType: "mouse", isPrimary: true,
+        clientX: rect.left + rect.width * at, clientY: rect.top + rect.height / 2 + offsetY,
+        button: 0, buttons: type === "pointerdown" || type === "pointermove" ? 1 : 0, detail: 1,
+      }));
+      fire("pointerdown", 0.25);
+      const onContact = {
+        touch: root.hasAttribute("data-touch-input"),
+        scrubbing: seekbar.hasAttribute("data-finger-scrub"),
+        contact: seekbar.hasAttribute("data-touch-contact"),
+        played: seekbar.querySelector("[part=seekbar-played]").style.width,
+      };
+      fire("pointermove", 0.25, -60);
+      fire("pointermove", 0.55, -60);
+      fire("pointerup", 0.55, -60);
+      fire("click", 0.55, -60);
+      return {
+        onContact, touch: root.hasAttribute("data-touch-input"),
+        scrubbing: seekbar.hasAttribute("data-finger-scrub"),
+        contact: seekbar.hasAttribute("data-touch-contact"),
+      };
+    });
+    assert.deepEqual(types, {
+      onContact: { touch: true, scrubbing: true, contact: true, played: "25%" },
+      touch: true, scrubbing: false, contact: false,
+    });
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_MOVE 0.25", "SCRUB_MOVE 0.55", "SCRUB_END"]);
+  });
+});
+
+test("a mouse click immediately after moving to the seek bar still seeks on release", async () => {
+  await withTouchedSeekBar(async (page) => {
+    const box = await page.locator("lux-player [part=seekbar]").boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    assert.deepEqual(await scrubbed(page), []);
+    await page.mouse.up();
+    assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SEEK_TO_FRACTION"]);
+  });
+});
+
 for (const enabled of [false, true]) {
   test(`a finger scroll seeks from the point touched with horizontal scroll seeking ${enabled ? "enabled" : "disabled"}`, async () => {
     await withTouchedSeekBar(async (page) => {

@@ -26,7 +26,7 @@ feature means the matching call returns `kUnimplemented`.
 Whether the player can hand video to an external receiver, such as AirPlay video.
 
 \var bool penumbra::UrlPlayerFeatures::interstitials
-Whether the player presents the stream's interstitials natively.
+Whether the player can present requested interstitials and report their schedule, active identifier and elapsed time.
 
 \var bool penumbra::UrlPlayerFeatures::audio_selection
 Whether an audio track of the description can be selected.
@@ -106,6 +106,10 @@ Whether the pitch is preserved at rates other than 1. Clearing it needs UrlPlaye
 \var double penumbra::UrlPlayerConfig::playback_rate
 Initial playback rate, zero or within the declared range. A positive rate takes effect when the player is ready.
 
+\var bool penumbra::UrlPlayerConfig::present_interstitials
+Request native presentation and reporting for this load. The default withholds both. Requires
+UrlPlayerFeatures::interstitials.
+
 \struct penumbra::UrlTrack
 One audio or text track that the platform offers for a stream.
 
@@ -126,6 +130,31 @@ the deaf and hard of hearing for a text track.
 Whether the platform presents the track. At most one track of a list is selected.
 
 \fn bool penumbra::UrlTrack::operator==(const UrlTrack&, const UrlTrack&)
+Compares every member.
+
+\struct penumbra::UrlInterstitial
+One break in the primary item's content timeline.
+
+\var std::string penumbra::UrlInterstitial::id
+Stable identifier of the break, unique within the load.
+
+\var MediaTime penumbra::UrlInterstitial::start
+Position on the primary content clock where the break starts.
+
+\var TimeDelta penumbra::UrlInterstitial::duration
+Length of the break when known, otherwise unknown.
+
+\var TimeDelta penumbra::UrlInterstitial::resume_offset
+Offset from start to the primary content's resumption point. Zero resumes at the insertion point.
+Unknown means the port cannot yet identify the resumption point.
+
+\var bool penumbra::UrlInterstitial::restrict_skip
+Whether the stream restricts skipping out of the playing break.
+
+\var bool penumbra::UrlInterstitial::restrict_jump
+Whether the stream restricts seeking forwards across this break.
+
+\fn bool penumbra::UrlInterstitial::operator==(const UrlInterstitial&, const UrlInterstitial&)
 Compares every member.
 
 \struct penumbra::UrlMediaDescription
@@ -161,6 +190,16 @@ port lacks UrlPlayerFeatures::wall_clock.
 
 \var bool penumbra::UrlMediaDescription::external_playback_active
 Whether the video is currently presented by an external receiver.
+
+\var std::vector<UrlInterstitial> penumbra::UrlMediaDescription::interstitials
+Breaks known to this load, in presentation order. The port lists a break before starting it. Empty when presentation
+was not requested.
+
+\var std::optional<std::string> penumbra::UrlMediaDescription::active_interstitial_id
+Identifier of the listed break now playing, or absent during primary content.
+
+\var MediaTime penumbra::UrlMediaDescription::interstitial_time
+Position since the start of the whole active break, across its assets. Unknown outside a break or when unavailable.
 
 \fn bool penumbra::UrlMediaDescription::operator==(const UrlMediaDescription&, const UrlMediaDescription&)
 Compares every member.
