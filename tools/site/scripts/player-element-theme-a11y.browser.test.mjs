@@ -431,6 +431,26 @@ test("axe inspects the playback controls projected into the modal dialog", { ski
   });
 });
 
+test("Dawn keeps Skip ad reachable at the minimal width boundary", { skip }, async () => {
+  const theme = officialThemes.find(({ name }) => name === "dawn");
+  const variant = variants(theme).find(({ screen }) => screen === "desktop");
+  await withPlayer(variant, "dark", async (tab) => {
+    await reportAdEvent(tab, { type: "adbreakstart" });
+    await reportAdEvent(tab, { type: "adstart", podPosition: 0, podSize: 2, skipOffset: 5 });
+    await reportAdEvent(tab, { type: "adskippablestatechange", skippable: true });
+    const skipButton = tab.getByRole("button", { name: "Skip ad", exact: true });
+    for (const width of [240, 239, 200]) {
+      await tab.locator("lux-player").evaluate((element, value) => {
+        element.style.width = `${value}px`;
+        element.style.height = `${Math.round(value * 9 / 16)}px`;
+      }, width);
+      await skipButton.click({ trial: true, ...stateTimeout });
+      const creative = await tab.locator("lux-player [part=ad-container]").boundingBox();
+      assert.ok(creative?.height > 0, `the creative at ${width} CSS px has room to render`);
+    }
+  });
+});
+
 for (const theme of officialThemes) {
   for (const variant of variants(theme)) {
     const where = `${theme.name} ${variant.layout} layout on a ${variant.screen}`;

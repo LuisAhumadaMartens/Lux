@@ -1250,6 +1250,9 @@ button[data-volume-bridge="sideways"]::after {
 .root[data-width-small][data-ad] {
   --ad-status-height: var(--lux-width-small-ad-status-height);
 }
+.root[data-width-small][data-ad] .controls {
+  background: var(--lux-color-surface-base);
+}
 .root[data-width-small][data-ad] .bar {
   gap: var(--lux-width-small-ad-gap);
   flex-wrap: wrap;
@@ -1305,7 +1308,7 @@ button[data-volume-bridge="sideways"]::after {
 .root[data-width-narrow]:not([data-ad]) :is(.time, [data-control="mute"], [data-control="volume"]) {
   display: none;
 }
-.root[data-width-narrow]:not([data-ad]) {
+.root[data-width-narrow] {
   min-height: min(calc(var(--lux-target-minimum) * 4), var(--narrow-player-height));
 }
 .root[data-width-minimal]:not([data-ad]) {
