@@ -5,6 +5,7 @@ const TOUCH_ROW_GAP = 18;
 const TOUCH_EDGE_LIFT = 32;
 const GLASS_TOP = 12;
 const SEPARATOR_MARGIN = 6;
+const TARGET_CLEARANCE = 1;
 const EDGE_INSET = 17;
 const PORTRAIT_EDGE_INSET = 23;
 const INSET_GLASS = Object.freeze({ side: 20, bottom: 16, block: 12, inline: 18, radius: 18 });
@@ -52,13 +53,18 @@ export function controlSpacing(spacing, { width, height, touch, tv, target, edge
     sizes.side_px = size.inline;
     sizes.bottom_px = size.block;
   }
+  const lifted = touch && edge;
+  const bottom = Math.max(sizes.bottom_px * scale, lifted ? target : reach - (inset?.bottom ?? 0));
+  const rowGap = Math.max(sizes.row_gap_px * scale, touch ? reach : 0);
   return {
     box,
     gap: sizes.gap_px * scale,
     buttonGap: Math.max(sizes.button_gap_px * scale, target - box),
-    rowGap: Math.max(sizes.row_gap_px * scale, touch ? reach : 0),
+    rowGap,
     side: Math.max(sizes.side_px * scale, reach - (inset?.side ?? 0)),
-    bottom: Math.max(sizes.bottom_px * scale, reach - (inset?.bottom ?? 0)),
+    bottom,
+    buttonBelow: lifted ? Math.min(reach, bottom - target) : reach,
+    seekBelow: Math.min(rowGap - reach - TARGET_CLEARANCE, reach),
     glassTop: inset === null ? GLASS_TOP * scale : inset.block,
     glass: inset,
     edgeInset: (portrait ? PORTRAIT_EDGE_INSET : EDGE_INSET) * scale,

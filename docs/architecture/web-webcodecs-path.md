@@ -223,7 +223,7 @@ claim returns no `FrameOutput` and the port can play only through MSE.
 | Piece | Responsibility |
 |-------|----------------|
 | `FrameRegistry` | The open `VideoFrame` objects by identifier. Identifiers are unsigned 32-bit numbers, never zero, never in use by an open frame, and wrap. `close` removes the entry first and then closes the frame, so a frame whose `close` throws is still gone. |
-| `CodecSupportRegistry` | The synchronous answer to `SupportsCodec`. It answers from the results of earlier `isConfigSupported` probes (its own, and those of the `CapabilitySession`, which records the answer for each codec string it probes), `kUnknown` when no probe ran, and `kUnsupported` when the browser has no decoder of that kind. A codec that probed as supported once stays supported, because a probe at one size says nothing against a smaller one. |
+| `CodecSupportRegistry` | The synchronous answer to `SupportsCodec` comes from earlier `isConfigSupported` probes, including those of the `CapabilitySession`. It answers `kUnsupported` when no decoder of that kind is available. Cached refusals apply to queries with matching decoder descriptions and matching video coded size, display aspect and hardware preference or matching audio sample rate and channel count. A configuration that probed as supported once stays supported. When there is no exact answer, support for another configuration of the codec gives a positive hint. |
 | `CodecController` | One `VideoDecoder` or `AudioDecoder`, with the state machine of [The decoder](#the-decoder). |
 | `createFrameOutputs` | The per-module registry that connects controllers to the exported callback. |
 
@@ -256,11 +256,11 @@ claim returns no `FrameOutput` and the port can play only through MSE.
 
 ### The boundary
 
-To keep the loader small, the C++ side calls JavaScript through one trampoline with an operation number and four
-unsigned arguments (`FrameOutputOperation` covers frame registry, codec, canvas and audio operations), and three
-typed calls for the operations that carry more data: configuring a codec (the codec string, the description bytes and
-the dimensions are read from module memory), decoding a chunk, and opening the audio output (the sample rate, the
-channel count, the demand epoch, the latency category and the queue length). A `Codec` registers a numeric controller identifier and keeps the frame output
+The C++ side uses one trampoline with an operation number and five unsigned arguments for frame registry, codec,
+canvas and audio operations. Typed calls carry the larger argument lists for querying codec support, configuring a
+codec, decoding a chunk and opening the audio output. The codec query and configuration calls read the codec string
+and description bytes from module memory and receive dimensions and hardware preference as numeric arguments.
+A `Codec` registers a numeric controller identifier and keeps the frame output
 alive until it closes. Callbacks come back through
 one export, `lux_web_codec_event(core, event, configuration, a … h, payload)`, where the event is configured, video
 frame, audio data, dequeue, flushed or fault. The `a … h` arguments carry the event's numbers and `payload` points to

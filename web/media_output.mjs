@@ -68,6 +68,7 @@ export function createMediaOutputs(module, api = globalThis) {
   const controllers = new Map();
   const buffers = new Map();
   const capabilities = new CapabilitySession(api);
+  offerFrameOutput(module, api).attachSession(capabilities);
   checkMediaSourceClaims(api);
 
   const output = (id) => {

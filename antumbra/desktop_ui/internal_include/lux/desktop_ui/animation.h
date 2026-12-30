@@ -15,6 +15,9 @@ class ChromeFade {
  public:
   [[nodiscard]] float Advance(bool visible, std::int64_t now_us,
                               const Style& style);
+  [[nodiscard]] float Advance(bool visible, std::int64_t now_us,
+                              std::int64_t duration_us,
+                              const CubicBezier& easing);
   [[nodiscard]] bool Settled() const { return settled_; }
   void Snap(bool visible) {
     initialised_ = true;
