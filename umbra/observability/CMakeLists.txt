@@ -29,6 +29,7 @@ add_library(umbra_observability STATIC
   evidence_log.cc
   log.cc
   metrics.cc
+  playback_history.cc
   statistics_model.cc
   port_sink.cc
   trace.cc

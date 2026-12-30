@@ -15,7 +15,9 @@
 #include "penumbra/interface/player.h"
 #include "penumbra/interface/port.h"
 #include "penumbra/interface/task_runner.h"
+#include "umbra/base/tick_clock.h"
 #include "umbra/observability/metrics.h"
+#include "umbra/observability/playback_history.h"
 #include "umbra/pipeline/picture_info.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/player/caption_fonts.h"
@@ -28,6 +30,11 @@ namespace umbra::player::internal {
 
 using SourceResolver = SourceResolverCallback;
 
+struct PlayerBandwidthEstimate {
+  std::uint64_t bits_per_second;
+  bool measured;
+};
+
 struct PlayerDependencies {
   std::shared_ptr<penumbra::PlayerFactory> factory;
   std::shared_ptr<penumbra::CapabilityProvider> capabilities;
@@ -35,7 +42,8 @@ struct PlayerDependencies {
   SourceResolver resolve_source;
   TextTrackUrlLoader load_text_track;
   std::size_t fetch_batch_samples = 0;
-  std::function<std::uint64_t()> bandwidth_estimate;
+  std::function<PlayerBandwidthEstimate()> bandwidth_estimate;
+  const base::TickClock* playback_history_clock = nullptr;
 };
 
 class PlayerAccess {
@@ -49,6 +57,9 @@ class PlayerAccess {
       PlayerDependencies dependencies);
   static void ReportMetric(Player& player,
                            const observability::MetricsEvent& event);
+  static void EnablePlaybackHistory(Player& player, bool enabled);
+  [[nodiscard]] static std::vector<observability::PlaybackHistoryPoint>
+  ReadPlaybackHistory(Player& player);
   static void SetSrcWithUrlInterstitials(Player& player, std::string url);
   static CaptionFontSnapshot GetCaptionFonts(Player& player);
   static std::shared_ptr<penumbra::Port> GetPort(Player& player);

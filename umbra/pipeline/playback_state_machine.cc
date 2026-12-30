@@ -642,6 +642,35 @@ PlaybackStateMachine::GetBufferedRange() const {
   return BufferedRange{.start = range->start, .end = range->end};
 }
 
+std::optional<penumbra::TimeDelta> PlaybackStateMachine::BufferAhead() const {
+  assert(sequence_.CalledOnValidSequence());
+  if (!opened_ || seeking_ || error_.has_value()) {
+    return std::nullopt;
+  }
+  const auto position = PresentationTime();
+  const bool url = url_source_.has_value();
+  if (!position.is_finite() ||
+      (url ? !url_description_.has_value() : tracks_.empty())) {
+    return std::nullopt;
+  }
+  if (!url) {
+    const auto ahead = store_.ContiguousAhead(position);
+    return ahead.is_finite() ? std::optional(ahead) : std::nullopt;
+  }
+  auto end = position;
+  for (const penumbra::TimeRange& range : url_description_->buffered) {
+    if (!range.start.is_finite() || !range.end.is_finite()) {
+      continue;
+    }
+    if (range.start > end) {
+      break;
+    }
+    end = std::max(end, range.end);
+  }
+  const auto ahead = end - position;
+  return ahead.is_finite() ? std::optional(ahead) : std::nullopt;
+}
+
 void PlaybackStateMachine::Fire(MediaEventType type,
                                 std::optional<base::ErrorDetail> detail) {
   events_.Push(MediaEvent{.type = type,

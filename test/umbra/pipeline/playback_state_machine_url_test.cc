@@ -551,6 +551,26 @@ TEST_F(UrlMachineTest, TheBufferedRangeIsThePlatformRangeHoldingThePlayhead) {
   EXPECT_FALSE(machine_->GetBufferedRange().has_value());
 }
 
+TEST_F(UrlMachineTest, BufferHistoryJoinsTouchingRangesUpToTheFirstGap) {
+  ToReady();
+  Do([this] {
+    ASSERT_TRUE(
+        Fake()
+            ->SetReportedBufferedRanges(
+                {{.start = MediaTime::Zero(), .end = MediaTime::FromSeconds(2)},
+                 {.start = MediaTime::FromSeconds(2),
+                  .end = MediaTime::FromSeconds(4)},
+                 {.start = MediaTime::FromSeconds(6),
+                  .end = MediaTime::FromSeconds(8)}})
+            .ok());
+  });
+  Do([this] {
+    EXPECT_EQ(machine_->BufferAhead(), penumbra::TimeDelta::FromSeconds(4));
+    ASSERT_TRUE(machine_->GetBufferedRange().has_value());
+    EXPECT_EQ(machine_->GetBufferedRange()->end, MediaTime::FromSeconds(2));
+  });
+}
+
 TEST_F(UrlMachineTest, TheSeekableRangeIsThePlatformRange) {
   ToReady();
   const auto range = machine_->GetSeekableRange();
