@@ -2629,6 +2629,7 @@ class Painter {
       PaintTrackSegment(track, control.rtl, 0, played_width,
                         Scaled(style_.played, alpha), radius);
       if (!minimal) {
+        PaintChapterCuts(seek_bar, window, track, control.rtl, alpha);
         PaintAdMarkers(seek_bar, window, track, control.rtl, alpha);
       }
     });
@@ -2644,6 +2645,70 @@ class Painter {
     }
     if (Focused(control.id)) {
       PaintRing(track.Inflated(style_.small), style_.radius_pill);
+    }
+  }
+
+  void PaintAdTrack() {
+    const std::optional<umbra::ui::AdPlayback>& ad = view_model_->seek_bar.ad;
+    if (!layout_->ad_track.has_value() || !ad.has_value()) {
+      return;
+    }
+    const AdTrackLayout& place = *layout_->ad_track;
+    const float alpha = input_.chrome_alpha;
+    const float radius = place.track.height / 2;
+    Occupy(place.track, alpha);
+    list_.FillRoundedRect(place.track, radius,
+                          Scaled(kProgressRailColour, kAdRailOpacity * alpha));
+    if (!ad->duration_us.has_value() || *ad->duration_us <= 0) {
+      return;
+    }
+    const Micros position = AdElapsed(*ad, input_.now_us);
+    const float played =
+        place.track.width * static_cast<float>(static_cast<double>(position) /
+                                               static_cast<double>(
+                                                   *ad->duration_us));
+    if (played > 0) {
+      list_.FillRoundedRect(
+          Rect{place.track.FromStart(0, played, place.rtl), place.track.y,
+               played, place.track.height},
+          radius, Scaled(kProgressRailColour, alpha));
+    }
+    const ShapedText clock = input_.shaper->ShapeClock(FormatClock(
+        (*ad->duration_us - position + kClockSecondUs - 1) / kClockSecondUs *
+            kClockSecondUs,
+        false));
+    Occupy(place.clock, alpha);
+    PaintText(clock, Point{place.clock.x, place.baseline}, place.font_size,
+              Scaled(style_.text_primary, alpha));
+  }
+
+  void PaintChapterCuts(const umbra::ui::SeekBarSection& seek_bar,
+                        const Window& window, const Rect& track, bool rtl,
+                        float alpha) {
+    if (view_model_->progress.segments !=
+        umbra::ui::ProgressSegments::kChapters) {
+      return;
+    }
+    std::vector<Micros> edges;
+    for (const umbra::ui::Chapter& chapter : seek_bar.chapters) {
+      edges.push_back(chapter.start_us);
+      edges.push_back(chapter.end_us);
+    }
+    std::ranges::sort(edges);
+    const auto repeated = std::ranges::unique(edges);
+    edges.erase(repeated.begin(), repeated.end());
+    for (const Micros edge : edges) {
+      if (edge <= window.start || edge >= window.end) {
+        continue;
+      }
+      const float at =
+          track.width * static_cast<float>(FractionOf(window, edge));
+      list_.FillRoundedRect(
+          Rect{track.FromStart(at - (kChapterCutWidth / 2), kChapterCutWidth,
+                               rtl),
+               track.y - kChapterCutOverhang, kChapterCutWidth,
+               track.height + (2 * kChapterCutOverhang)},
+          0, Scaled(kChapterCutColour, alpha));
     }
   }
 
@@ -2777,6 +2842,7 @@ class Painter {
       }
       PaintTrackSegment(track, control.rtl, 0, played,
                         Scaled(style_.played, alpha), radius);
+      PaintChapterCuts(seek_bar, window, track, control.rtl, alpha);
       if (progress.ad_marks == umbra::ui::AdMarks::kDot) {
         PaintAdDots(dot, edge, alpha * AdDotPresence(theme));
       } else if (track_look_.near || theme.rest_opacity > 0) {
@@ -3413,6 +3479,7 @@ class Painter {
       ++item;
     }
     PaintClock(item);
+    PaintAdTrack();
     PaintVolumePopup();
     for (const Rect& region : region_bounds_) {
       AddOccupied(region);
@@ -3595,6 +3662,15 @@ class Painter {
   std::vector<std::pair<Rect, float>> rings_;
 };
 
+}
+
+std::int64_t AdElapsed(const umbra::ui::AdPlayback& ad, std::int64_t now_us) {
+  const auto elapsed = static_cast<double>(now_us - ad.playhead.anchor_us);
+  const auto moved =
+      static_cast<Micros>(std::llround(ad.playhead.rate * elapsed));
+  return std::clamp<Micros>(
+      ad.playhead.position_us + moved, 0,
+      ad.duration_us.value_or(std::numeric_limits<Micros>::max()));
 }
 
 std::int64_t ExtrapolatedPosition(const umbra::ui::SeekBarSection& seek_bar,

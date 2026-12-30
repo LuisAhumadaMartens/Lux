@@ -386,6 +386,64 @@ TEST_P(ThemeMatrixTest, AdDotsLeaveRoundGapsInTheTrack) {
   testing::ExpectGolden("progress_ad_dots", image, suffix, ToleranceFor(image));
 }
 
+TEST_P(ThemeMatrixTest, ChaptersCutTheBarAndTheAdBarFollowsTheAd) {
+  const SharedState state = ReadSharedState();
+  const std::string suffix =
+      GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
+          ? ""
+          : "_" + penumbra::desktop::testing::BackendName(GetParam());
+  for (const std::string name : {"spectrum", "lantern"}) {
+    SCOPED_TRACE(name);
+    const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(ThemeRequest{
+        .id = "cat.lux.theme." + name, .options = {}, .layout = {}});
+    ASSERT_TRUE(opened.ok()) << opened.status();
+    ASSERT_FALSE(opened->fell_back);
+    std::vector<umbra::theme::Diagnostic> diagnostics;
+    RigOptions options;
+    options.width = 960;
+    options.height = 540;
+    options.config = ThemeSettingsPlayer().Config(opened->feed->Settings(),
+                                                  umbra::ui::Layout::kDesktop);
+    options.config.theme_layout =
+        opened->feed->SelectLayout("desktop", {}, diagnostics);
+    options.ui.theme = opened->feed;
+    const std::unique_ptr<Rig> rig = MakeRig(options);
+    if (rig == nullptr) {
+      return;
+    }
+    Present(rig->harness, state);
+    const auto at = [&state](double fraction) {
+      return static_cast<std::int64_t>(static_cast<double>(state.duration_us) *
+                                       fraction);
+    };
+    rig->harness.Send(umbra::ui::ChaptersChanged{
+        .chapters = {
+            {.start_us = 0, .end_us = at(0.24), .title = "One"},
+            {.start_us = at(0.24), .end_us = at(0.49), .title = "Two"},
+            {.start_us = at(0.49), .end_us = at(0.76), .title = "Three"},
+            {.start_us = at(0.76), .end_us = state.duration_us, .title = ""}}});
+    static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
+    rig->harness.AdvanceMillis(250);
+    const RgbaImage chapters = rig->Render();
+    testing::ExpectGolden("chapters_" + name, chapters, suffix,
+                          ToleranceFor(chapters));
+    rig->harness.Send(
+        umbra::ui::AdBreakStarted{.owner = umbra::ui::AdInputOwner::kUi,
+                                  .skippable = true,
+                                  .countdown_seconds = 4,
+                                  .pod_index = 1,
+                                  .pod_size = 2});
+    rig->harness.Send(umbra::ui::AdPlaybackStarted{});
+    rig->harness.Send(umbra::ui::AdProgressChanged{.position_us = 6'000'000,
+                                                   .duration_us = 15'000'000});
+    static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
+    rig->harness.AdvanceMillis(0);
+    const RgbaImage ad = rig->Render();
+    ASSERT_TRUE(rig->ui->GetLayout().ad_track.has_value());
+    testing::ExpectGolden("ad_bar_" + name, ad, suffix, ToleranceFor(ad));
+  }
+}
+
 TEST_P(ThemeMatrixTest, OneChangedColourTokenFailsEveryFrameOfItsTheme) {
   const SharedState state = ReadSharedState();
   const std::vector<OfficialTheme> themes = OfficialThemes();

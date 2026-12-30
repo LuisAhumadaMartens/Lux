@@ -181,6 +181,14 @@ struct CaptionPlacement {
 [[nodiscard]] CaptionPlacement CaptionPlacementFor(
     std::int64_t captions_px, const CaptionConditions& conditions);
 
+struct AdTrackLayout {
+  Rect track;
+  Rect clock;
+  float font_size = 0;
+  float baseline = 0;
+  bool rtl = false;
+};
+
 struct Layout {
   Size viewport;
   umbra::ui::ViewportControls viewport_controls =
@@ -201,6 +209,7 @@ struct Layout {
   bool resting_seek_visible = false;
   std::optional<TextBlock> ad_position;
   std::optional<TextBlock> ad_countdown;
+  std::optional<AdTrackLayout> ad_track;
   std::optional<TextBlock> live_clock_separator;
   float time_baseline = 0;
   float secondary_time_baseline = 0;
