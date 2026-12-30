@@ -379,6 +379,13 @@ Themes choose presentation through the statistics style slot when it becomes
 available. The history belongs to the player, so changing themes does not reset
 it.
 
+### Volume popover
+
+The theme can choose whether the volume slider opens sideways or upwards. Both directions use a single
+volume control and leave the control row in place. Until the theme contract exposes the direction,
+the web renderer opens towards inline start if there is room and otherwise opens vertically. An ad
+break keeps the slider in the control row to avoid covering the ad. TV layouts omit the slider.
+
 ### Icons and decorations
 
 - **Lux icons.** A theme may replace every Lux glyph. The contract embeds Lux-owned artwork on a 24-unit grid
