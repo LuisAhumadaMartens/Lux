@@ -1651,6 +1651,96 @@
         }
       }
     },
+    "statistics.audio": {
+      "comment": "Label of the audio row in statistics.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Аудио"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Áúdíó ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Audio]"
+          }
+        }
+      }
+    },
+    "statistics.bitrate": {
+      "comment": "Label of the average bit rate row in statistics.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bit rate"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Битрейт"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Bít ráté ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Bit rate]"
+          }
+        }
+      }
+    },
+    "statistics.buffer": {
+      "comment": "Label of the buffered time ahead in statistics.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buffer"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Буфер"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Búffér ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Buffer]"
+          }
+        }
+      }
+    },
     "statistics.close": {
       "comment": "Accessible label for the button that closes the statistics panel.",
       "extractionState": "manual",
@@ -1707,6 +1797,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "[Statistics code]"
+          }
+        }
+      }
+    },
+    "statistics.codec": {
+      "comment": "Label of the codec and range row in statistics.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codec"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кодек"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Çódéç ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Codec]"
           }
         }
       }
@@ -1771,6 +1891,246 @@
         }
       }
     },
+    "statistics.decoder": {
+      "comment": "Label of the row saying whether video decodes in hardware.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decoder"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Декодер"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Déçódér ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Decoder]"
+          }
+        }
+      }
+    },
+    "statistics.dropped": {
+      "comment": "Label of the dropped frames row in statistics.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dropped"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пропущено"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Dróppéd ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Dropped]"
+          }
+        }
+      }
+    },
+    "statistics.dropped_frames": {
+      "comment": "Label of the dropped frames per second graph.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dropped frames"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пропущенные кадры"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Dróppéd frámés ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Dropped frames]"
+          }
+        }
+      }
+    },
+    "statistics.hardware": {
+      "comment": "Video is decoded by dedicated hardware.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hardware"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Аппаратный"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Hárdwáré ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Hardware]"
+          }
+        }
+      }
+    },
+    "statistics.last_code": {
+      "comment": "Label of the last error code shown in this session.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last code"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последний код"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Lást çódé ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Last code]"
+          }
+        }
+      }
+    },
+    "statistics.live_delay": {
+      "comment": "Label of the delay behind the live broadcast in statistics.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live delay"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задержка эфира"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Lívé déláý ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Live delay]"
+          }
+        }
+      }
+    },
+    "statistics.network": {
+      "comment": "Label of the measured network speed in statistics.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Network"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сеть"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ñétwórk ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Network]"
+          }
+        }
+      }
+    },
+    "statistics.now": {
+      "comment": "Right end of the statistics time axis.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "now"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "сейчас"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[ñów ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[now]"
+          }
+        }
+      }
+    },
     "statistics.progress": {
       "comment": "Progress through the code that opens statistics.",
       "extractionState": "manual",
@@ -1801,6 +2161,306 @@
         }
       }
     },
+    "statistics.quality": {
+      "comment": "Label of the quality row and of the quality line in the graphs.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quality"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Качество"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Qúálítý ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Quality]"
+          }
+        }
+      }
+    },
+    "statistics.quality_auto": {
+      "comment": "Why the quality plays: automatic, the best on offer.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto, highest available"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Авто, наивысшее"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Áútó, híghést áváíláblé ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Auto, highest available]"
+          }
+        }
+      }
+    },
+    "statistics.quality_auto_device": {
+      "comment": "Why the quality plays: automatic, capped by what the device decodes.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto, limited by the device"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Авто, по устройству"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Áútó, límítéd bý thé dévíçé ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Auto, limited by the device]"
+          }
+        }
+      }
+    },
+    "statistics.quality_auto_setting": {
+      "comment": "Why the quality plays: automatic, capped by a setting.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto, limited by a setting"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Авто, по настройке"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Áútó, límítéd bý á séttíñg ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Auto, limited by a setting]"
+          }
+        }
+      }
+    },
+    "statistics.quality_auto_size": {
+      "comment": "Why the quality plays: automatic, capped by the player size.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto, limited by player size"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Авто, по размеру плеера"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Áútó, límítéd bý pláýér sízé ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Auto, limited by player size]"
+          }
+        }
+      }
+    },
+    "statistics.quality_changes": {
+      "comment": "Label of the row counting automatic and chosen quality changes.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quality changes"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Смены качества"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Qúálítý çháñgés ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Quality changes]"
+          }
+        }
+      }
+    },
+    "statistics.quality_chosen": {
+      "comment": "Why the quality plays: the viewer picked it.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chosen by the viewer"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрано зрителем"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Çhóséñ bý thé víéwér ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Chosen by the viewer]"
+          }
+        }
+      }
+    },
+    "statistics.software": {
+      "comment": "Video is decoded in software.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Software"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Программный"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Sóftwáré ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Software]"
+          }
+        }
+      }
+    },
+    "statistics.stall": {
+      "comment": "Word beside the buffer graph when playback stalled in the last minute.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stall"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановка"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Stáll ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Stall]"
+          }
+        }
+      }
+    },
+    "statistics.stalls": {
+      "comment": "Label of the row counting playback stalls and the time they took.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stalls"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановки"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Stálls ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Stalls]"
+          }
+        }
+      }
+    },
     "statistics.swipe": {
       "comment": "Word under the code squares that tells a touch viewer to swipe.",
       "extractionState": "manual",
@@ -1827,6 +2487,156 @@
           "stringUnit": {
             "state": "translated",
             "value": "[Swipe]"
+          }
+        }
+      }
+    },
+    "statistics.time_to_start": {
+      "comment": "Label of the time from loading to the first playing picture.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time to start"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "До запуска"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Tímé tó stárt ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Time to start]"
+          }
+        }
+      }
+    },
+    "statistics.value_ahead": {
+      "comment": "Seconds of media buffered ahead of the playhead.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{value} s ahead"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{value} с впереди"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[{value} s áhéád ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[{value} s ahead]"
+          }
+        }
+      }
+    },
+    "statistics.value_average": {
+      "comment": "Average bit rate of what has played.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{value} Mbit/s average"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{value} Mbit/s в среднем"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[{value} Mbít/s ávérágé ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[{value} Mbit/s average]"
+          }
+        }
+      }
+    },
+    "statistics.value_dropped": {
+      "comment": "Dropped frames out of all frames.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{dropped} of {frames} frames"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{dropped} из {frames} кадров"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[{dropped} óf {frames} frámés ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[{dropped} of {frames} frames]"
+          }
+        }
+      }
+    },
+    "statistics.video": {
+      "comment": "Label of the picture size row in statistics.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Видео"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Vídéó ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Video]"
           }
         }
       }

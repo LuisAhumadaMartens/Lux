@@ -55,12 +55,39 @@
   <string name="menu_quality_auto" formatted="false">Авто</string>
   <string name="menu_speed" formatted="false">Скорость</string>
   <string name="menu_speed_normal" formatted="false">Обычная</string>
+  <string name="statistics_audio" formatted="false">Аудио</string>
+  <string name="statistics_bitrate" formatted="false">Битрейт</string>
+  <string name="statistics_buffer" formatted="false">Буфер</string>
   <string name="statistics_close" formatted="false">Закрыть статистику</string>
   <string name="statistics_code" formatted="false">Код статистики</string>
+  <string name="statistics_codec" formatted="false">Кодек</string>
   <string name="statistics_copied" formatted="false">Скопировано</string>
   <string name="statistics_copy" formatted="false">Скопировать всё</string>
+  <string name="statistics_decoder" formatted="false">Декодер</string>
+  <string name="statistics_dropped" formatted="false">Пропущено</string>
+  <string name="statistics_dropped_frames" formatted="false">Пропущенные кадры</string>
+  <string name="statistics_hardware" formatted="false">Аппаратный</string>
+  <string name="statistics_last_code" formatted="false">Последний код</string>
+  <string name="statistics_live_delay" formatted="false">Задержка эфира</string>
+  <string name="statistics_network" formatted="false">Сеть</string>
+  <string name="statistics_now" formatted="false">сейчас</string>
   <string name="statistics_progress" formatted="false">{entered} из {total}</string>
+  <string name="statistics_quality" formatted="false">Качество</string>
+  <string name="statistics_quality_auto" formatted="false">Авто, наивысшее</string>
+  <string name="statistics_quality_auto_device" formatted="false">Авто, по устройству</string>
+  <string name="statistics_quality_auto_setting" formatted="false">Авто, по настройке</string>
+  <string name="statistics_quality_auto_size" formatted="false">Авто, по размеру плеера</string>
+  <string name="statistics_quality_changes" formatted="false">Смены качества</string>
+  <string name="statistics_quality_chosen" formatted="false">Выбрано зрителем</string>
+  <string name="statistics_software" formatted="false">Программный</string>
+  <string name="statistics_stall" formatted="false">Остановка</string>
+  <string name="statistics_stalls" formatted="false">Остановки</string>
   <string name="statistics_swipe" formatted="false">Смахните</string>
+  <string name="statistics_time_to_start" formatted="false">До запуска</string>
+  <string name="statistics_value_ahead" formatted="false">{value} с впереди</string>
+  <string name="statistics_value_average" formatted="false">{value} Mbit/s в среднем</string>
+  <string name="statistics_value_dropped" formatted="false">{dropped} из {frames} кадров</string>
+  <string name="statistics_video" formatted="false">Видео</string>
   <string name="time_behind_live" formatted="false">-{clock}</string>
   <string name="value_live" formatted="false">Прямой эфир, отставание на {behind_s, plural, one {# секунду} few {# секунды} many {# секунд} other {# секунды}}</string>
   <string name="value_muted" formatted="false">Без звука</string>

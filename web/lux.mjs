@@ -1503,12 +1503,12 @@ export class LuxPlayer extends EventTarget {
   }
 
   setPlaybackReportEnabled(enabled) {
-    this.call("_lux_web_playback_report_enable", "playback report", Number(enabled));
+    this.call("_lux_player_set_playback_report_enabled", "playback report", Number(enabled));
   }
 
   getPlaybackReport() {
     this.ensureLive();
-    return JSON.parse(readString(this.module, this.handle, "_lux_web_playback_report_read"));
+    return JSON.parse(readString(this.module, this.handle, "_lux_player_get_playback_report"));
   }
 
   getStatistics() {

@@ -54,12 +54,39 @@ export type UiStringKey =
   | "menu.quality.auto"
   | "menu.speed"
   | "menu.speed.normal"
+  | "statistics.audio"
+  | "statistics.bitrate"
+  | "statistics.buffer"
   | "statistics.close"
   | "statistics.code"
+  | "statistics.codec"
   | "statistics.copied"
   | "statistics.copy"
+  | "statistics.decoder"
+  | "statistics.dropped"
+  | "statistics.dropped_frames"
+  | "statistics.hardware"
+  | "statistics.last_code"
+  | "statistics.live_delay"
+  | "statistics.network"
+  | "statistics.now"
   | "statistics.progress"
+  | "statistics.quality"
+  | "statistics.quality_auto"
+  | "statistics.quality_auto_device"
+  | "statistics.quality_auto_setting"
+  | "statistics.quality_auto_size"
+  | "statistics.quality_changes"
+  | "statistics.quality_chosen"
+  | "statistics.software"
+  | "statistics.stall"
+  | "statistics.stalls"
   | "statistics.swipe"
+  | "statistics.time_to_start"
+  | "statistics.value_ahead"
+  | "statistics.value_average"
+  | "statistics.value_dropped"
+  | "statistics.video"
   | "time.behind_live"
   | "value.live"
   | "value.muted"
@@ -397,6 +424,24 @@ export const uiStrings = {
     "en-XA": "[Ñórmál ~~~]",
     "ru": "Обычная"
   },
+  "statistics.audio": {
+    "ar-XB": "[Audio]",
+    "en": "Audio",
+    "en-XA": "[Áúdíó ~~~]",
+    "ru": "Аудио"
+  },
+  "statistics.bitrate": {
+    "ar-XB": "[Bit rate]",
+    "en": "Bit rate",
+    "en-XA": "[Bít ráté ~~~]",
+    "ru": "Битрейт"
+  },
+  "statistics.buffer": {
+    "ar-XB": "[Buffer]",
+    "en": "Buffer",
+    "en-XA": "[Búffér ~~~]",
+    "ru": "Буфер"
+  },
   "statistics.close": {
     "ar-XB": "[Close statistics]",
     "en": "Close statistics",
@@ -408,6 +453,12 @@ export const uiStrings = {
     "en": "Statistics code",
     "en-XA": "[Státístíçs çódé ~~~]",
     "ru": "Код статистики"
+  },
+  "statistics.codec": {
+    "ar-XB": "[Codec]",
+    "en": "Codec",
+    "en-XA": "[Çódéç ~~~]",
+    "ru": "Кодек"
   },
   "statistics.copied": {
     "ar-XB": "[Copied]",
@@ -421,17 +472,155 @@ export const uiStrings = {
     "en-XA": "[Çópý áll ~~~]",
     "ru": "Скопировать всё"
   },
+  "statistics.decoder": {
+    "ar-XB": "[Decoder]",
+    "en": "Decoder",
+    "en-XA": "[Déçódér ~~~]",
+    "ru": "Декодер"
+  },
+  "statistics.dropped": {
+    "ar-XB": "[Dropped]",
+    "en": "Dropped",
+    "en-XA": "[Dróppéd ~~~]",
+    "ru": "Пропущено"
+  },
+  "statistics.dropped_frames": {
+    "ar-XB": "[Dropped frames]",
+    "en": "Dropped frames",
+    "en-XA": "[Dróppéd frámés ~~~]",
+    "ru": "Пропущенные кадры"
+  },
+  "statistics.hardware": {
+    "ar-XB": "[Hardware]",
+    "en": "Hardware",
+    "en-XA": "[Hárdwáré ~~~]",
+    "ru": "Аппаратный"
+  },
+  "statistics.last_code": {
+    "ar-XB": "[Last code]",
+    "en": "Last code",
+    "en-XA": "[Lást çódé ~~~]",
+    "ru": "Последний код"
+  },
+  "statistics.live_delay": {
+    "ar-XB": "[Live delay]",
+    "en": "Live delay",
+    "en-XA": "[Lívé déláý ~~~]",
+    "ru": "Задержка эфира"
+  },
+  "statistics.network": {
+    "ar-XB": "[Network]",
+    "en": "Network",
+    "en-XA": "[Ñétwórk ~~~]",
+    "ru": "Сеть"
+  },
+  "statistics.now": {
+    "ar-XB": "[now]",
+    "en": "now",
+    "en-XA": "[ñów ~~~]",
+    "ru": "сейчас"
+  },
   "statistics.progress": {
     "ar-XB": "[{entered} of {total}]",
     "en": "{entered} of {total}",
     "en-XA": "[{entered} óf {total} ~~~]",
     "ru": "{entered} из {total}"
   },
+  "statistics.quality": {
+    "ar-XB": "[Quality]",
+    "en": "Quality",
+    "en-XA": "[Qúálítý ~~~]",
+    "ru": "Качество"
+  },
+  "statistics.quality_auto": {
+    "ar-XB": "[Auto, highest available]",
+    "en": "Auto, highest available",
+    "en-XA": "[Áútó, híghést áváíláblé ~~~]",
+    "ru": "Авто, наивысшее"
+  },
+  "statistics.quality_auto_device": {
+    "ar-XB": "[Auto, limited by the device]",
+    "en": "Auto, limited by the device",
+    "en-XA": "[Áútó, límítéd bý thé dévíçé ~~~]",
+    "ru": "Авто, по устройству"
+  },
+  "statistics.quality_auto_setting": {
+    "ar-XB": "[Auto, limited by a setting]",
+    "en": "Auto, limited by a setting",
+    "en-XA": "[Áútó, límítéd bý á séttíñg ~~~]",
+    "ru": "Авто, по настройке"
+  },
+  "statistics.quality_auto_size": {
+    "ar-XB": "[Auto, limited by player size]",
+    "en": "Auto, limited by player size",
+    "en-XA": "[Áútó, límítéd bý pláýér sízé ~~~]",
+    "ru": "Авто, по размеру плеера"
+  },
+  "statistics.quality_changes": {
+    "ar-XB": "[Quality changes]",
+    "en": "Quality changes",
+    "en-XA": "[Qúálítý çháñgés ~~~]",
+    "ru": "Смены качества"
+  },
+  "statistics.quality_chosen": {
+    "ar-XB": "[Chosen by the viewer]",
+    "en": "Chosen by the viewer",
+    "en-XA": "[Çhóséñ bý thé víéwér ~~~]",
+    "ru": "Выбрано зрителем"
+  },
+  "statistics.software": {
+    "ar-XB": "[Software]",
+    "en": "Software",
+    "en-XA": "[Sóftwáré ~~~]",
+    "ru": "Программный"
+  },
+  "statistics.stall": {
+    "ar-XB": "[Stall]",
+    "en": "Stall",
+    "en-XA": "[Stáll ~~~]",
+    "ru": "Остановка"
+  },
+  "statistics.stalls": {
+    "ar-XB": "[Stalls]",
+    "en": "Stalls",
+    "en-XA": "[Stálls ~~~]",
+    "ru": "Остановки"
+  },
   "statistics.swipe": {
     "ar-XB": "[Swipe]",
     "en": "Swipe",
     "en-XA": "[Swípé ~~~]",
     "ru": "Смахните"
+  },
+  "statistics.time_to_start": {
+    "ar-XB": "[Time to start]",
+    "en": "Time to start",
+    "en-XA": "[Tímé tó stárt ~~~]",
+    "ru": "До запуска"
+  },
+  "statistics.value_ahead": {
+    "ar-XB": "[{value} s ahead]",
+    "en": "{value} s ahead",
+    "en-XA": "[{value} s áhéád ~~~]",
+    "ru": "{value} с впереди"
+  },
+  "statistics.value_average": {
+    "ar-XB": "[{value} Mbit/s average]",
+    "en": "{value} Mbit/s average",
+    "en-XA": "[{value} Mbít/s ávérágé ~~~]",
+    "ru": "{value} Mbit/s в среднем"
+  },
+  "statistics.value_dropped": {
+    "ar-XB": "[{dropped} of {frames} frames]",
+    "en": "{dropped} of {frames} frames",
+    "en-XA": "[{dropped} óf {frames} frámés ~~~]",
+    "ru": "{dropped} из {frames} кадров"
+  },
+  "statistics.video": {
+    "ar-XB": "[Video]",
+    "en": "Video",
+    "en-XA": "[Vídéó ~~~]",
+    "ru": "Видео"
   },
   "time.behind_live": {
     "ar-XB": "[-{clock}]",

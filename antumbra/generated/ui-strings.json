@@ -577,6 +577,36 @@
         "ru": "Обычная"
       }
     },
+    "statistics.audio": {
+      "arguments": {},
+      "description": "Label of the audio row in statistics.",
+      "locales": {
+        "ar-XB": "[Audio]",
+        "en": "Audio",
+        "en-XA": "[Áúdíó ~~~]",
+        "ru": "Аудио"
+      }
+    },
+    "statistics.bitrate": {
+      "arguments": {},
+      "description": "Label of the average bit rate row in statistics.",
+      "locales": {
+        "ar-XB": "[Bit rate]",
+        "en": "Bit rate",
+        "en-XA": "[Bít ráté ~~~]",
+        "ru": "Битрейт"
+      }
+    },
+    "statistics.buffer": {
+      "arguments": {},
+      "description": "Label of the buffered time ahead in statistics.",
+      "locales": {
+        "ar-XB": "[Buffer]",
+        "en": "Buffer",
+        "en-XA": "[Búffér ~~~]",
+        "ru": "Буфер"
+      }
+    },
     "statistics.close": {
       "arguments": {},
       "description": "Accessible label for the button that closes the statistics panel.",
@@ -595,6 +625,16 @@
         "en": "Statistics code",
         "en-XA": "[Státístíçs çódé ~~~]",
         "ru": "Код статистики"
+      }
+    },
+    "statistics.codec": {
+      "arguments": {},
+      "description": "Label of the codec and range row in statistics.",
+      "locales": {
+        "ar-XB": "[Codec]",
+        "en": "Codec",
+        "en-XA": "[Çódéç ~~~]",
+        "ru": "Кодек"
       }
     },
     "statistics.copied": {
@@ -617,6 +657,86 @@
         "ru": "Скопировать всё"
       }
     },
+    "statistics.decoder": {
+      "arguments": {},
+      "description": "Label of the row saying whether video decodes in hardware.",
+      "locales": {
+        "ar-XB": "[Decoder]",
+        "en": "Decoder",
+        "en-XA": "[Déçódér ~~~]",
+        "ru": "Декодер"
+      }
+    },
+    "statistics.dropped": {
+      "arguments": {},
+      "description": "Label of the dropped frames row in statistics.",
+      "locales": {
+        "ar-XB": "[Dropped]",
+        "en": "Dropped",
+        "en-XA": "[Dróppéd ~~~]",
+        "ru": "Пропущено"
+      }
+    },
+    "statistics.dropped_frames": {
+      "arguments": {},
+      "description": "Label of the dropped frames per second graph.",
+      "locales": {
+        "ar-XB": "[Dropped frames]",
+        "en": "Dropped frames",
+        "en-XA": "[Dróppéd frámés ~~~]",
+        "ru": "Пропущенные кадры"
+      }
+    },
+    "statistics.hardware": {
+      "arguments": {},
+      "description": "Video is decoded by dedicated hardware.",
+      "locales": {
+        "ar-XB": "[Hardware]",
+        "en": "Hardware",
+        "en-XA": "[Hárdwáré ~~~]",
+        "ru": "Аппаратный"
+      }
+    },
+    "statistics.last_code": {
+      "arguments": {},
+      "description": "Label of the last error code shown in this session.",
+      "locales": {
+        "ar-XB": "[Last code]",
+        "en": "Last code",
+        "en-XA": "[Lást çódé ~~~]",
+        "ru": "Последний код"
+      }
+    },
+    "statistics.live_delay": {
+      "arguments": {},
+      "description": "Label of the delay behind the live broadcast in statistics.",
+      "locales": {
+        "ar-XB": "[Live delay]",
+        "en": "Live delay",
+        "en-XA": "[Lívé déláý ~~~]",
+        "ru": "Задержка эфира"
+      }
+    },
+    "statistics.network": {
+      "arguments": {},
+      "description": "Label of the measured network speed in statistics.",
+      "locales": {
+        "ar-XB": "[Network]",
+        "en": "Network",
+        "en-XA": "[Ñétwórk ~~~]",
+        "ru": "Сеть"
+      }
+    },
+    "statistics.now": {
+      "arguments": {},
+      "description": "Right end of the statistics time axis.",
+      "locales": {
+        "ar-XB": "[now]",
+        "en": "now",
+        "en-XA": "[ñów ~~~]",
+        "ru": "сейчас"
+      }
+    },
     "statistics.progress": {
       "arguments": {
         "entered": "number",
@@ -630,6 +750,106 @@
         "ru": "{entered} из {total}"
       }
     },
+    "statistics.quality": {
+      "arguments": {},
+      "description": "Label of the quality row and of the quality line in the graphs.",
+      "locales": {
+        "ar-XB": "[Quality]",
+        "en": "Quality",
+        "en-XA": "[Qúálítý ~~~]",
+        "ru": "Качество"
+      }
+    },
+    "statistics.quality_auto": {
+      "arguments": {},
+      "description": "Why the quality plays: automatic, the best on offer.",
+      "locales": {
+        "ar-XB": "[Auto, highest available]",
+        "en": "Auto, highest available",
+        "en-XA": "[Áútó, híghést áváíláblé ~~~]",
+        "ru": "Авто, наивысшее"
+      }
+    },
+    "statistics.quality_auto_device": {
+      "arguments": {},
+      "description": "Why the quality plays: automatic, capped by what the device decodes.",
+      "locales": {
+        "ar-XB": "[Auto, limited by the device]",
+        "en": "Auto, limited by the device",
+        "en-XA": "[Áútó, límítéd bý thé dévíçé ~~~]",
+        "ru": "Авто, по устройству"
+      }
+    },
+    "statistics.quality_auto_setting": {
+      "arguments": {},
+      "description": "Why the quality plays: automatic, capped by a setting.",
+      "locales": {
+        "ar-XB": "[Auto, limited by a setting]",
+        "en": "Auto, limited by a setting",
+        "en-XA": "[Áútó, límítéd bý á séttíñg ~~~]",
+        "ru": "Авто, по настройке"
+      }
+    },
+    "statistics.quality_auto_size": {
+      "arguments": {},
+      "description": "Why the quality plays: automatic, capped by the player size.",
+      "locales": {
+        "ar-XB": "[Auto, limited by player size]",
+        "en": "Auto, limited by player size",
+        "en-XA": "[Áútó, límítéd bý pláýér sízé ~~~]",
+        "ru": "Авто, по размеру плеера"
+      }
+    },
+    "statistics.quality_changes": {
+      "arguments": {},
+      "description": "Label of the row counting automatic and chosen quality changes.",
+      "locales": {
+        "ar-XB": "[Quality changes]",
+        "en": "Quality changes",
+        "en-XA": "[Qúálítý çháñgés ~~~]",
+        "ru": "Смены качества"
+      }
+    },
+    "statistics.quality_chosen": {
+      "arguments": {},
+      "description": "Why the quality plays: the viewer picked it.",
+      "locales": {
+        "ar-XB": "[Chosen by the viewer]",
+        "en": "Chosen by the viewer",
+        "en-XA": "[Çhóséñ bý thé víéwér ~~~]",
+        "ru": "Выбрано зрителем"
+      }
+    },
+    "statistics.software": {
+      "arguments": {},
+      "description": "Video is decoded in software.",
+      "locales": {
+        "ar-XB": "[Software]",
+        "en": "Software",
+        "en-XA": "[Sóftwáré ~~~]",
+        "ru": "Программный"
+      }
+    },
+    "statistics.stall": {
+      "arguments": {},
+      "description": "Word beside the buffer graph when playback stalled in the last minute.",
+      "locales": {
+        "ar-XB": "[Stall]",
+        "en": "Stall",
+        "en-XA": "[Stáll ~~~]",
+        "ru": "Остановка"
+      }
+    },
+    "statistics.stalls": {
+      "arguments": {},
+      "description": "Label of the row counting playback stalls and the time they took.",
+      "locales": {
+        "ar-XB": "[Stalls]",
+        "en": "Stalls",
+        "en-XA": "[Stálls ~~~]",
+        "ru": "Остановки"
+      }
+    },
     "statistics.swipe": {
       "arguments": {},
       "description": "Word under the code squares that tells a touch viewer to swipe.",
@@ -638,6 +858,63 @@
         "en": "Swipe",
         "en-XA": "[Swípé ~~~]",
         "ru": "Смахните"
+      }
+    },
+    "statistics.time_to_start": {
+      "arguments": {},
+      "description": "Label of the time from loading to the first playing picture.",
+      "locales": {
+        "ar-XB": "[Time to start]",
+        "en": "Time to start",
+        "en-XA": "[Tímé tó stárt ~~~]",
+        "ru": "До запуска"
+      }
+    },
+    "statistics.value_ahead": {
+      "arguments": {
+        "value": "string"
+      },
+      "description": "Seconds of media buffered ahead of the playhead.",
+      "locales": {
+        "ar-XB": "[{value} s ahead]",
+        "en": "{value} s ahead",
+        "en-XA": "[{value} s áhéád ~~~]",
+        "ru": "{value} с впереди"
+      }
+    },
+    "statistics.value_average": {
+      "arguments": {
+        "value": "string"
+      },
+      "description": "Average bit rate of what has played.",
+      "locales": {
+        "ar-XB": "[{value} Mbit/s average]",
+        "en": "{value} Mbit/s average",
+        "en-XA": "[{value} Mbít/s ávérágé ~~~]",
+        "ru": "{value} Mbit/s в среднем"
+      }
+    },
+    "statistics.value_dropped": {
+      "arguments": {
+        "dropped": "string",
+        "frames": "string"
+      },
+      "description": "Dropped frames out of all frames.",
+      "locales": {
+        "ar-XB": "[{dropped} of {frames} frames]",
+        "en": "{dropped} of {frames} frames",
+        "en-XA": "[{dropped} óf {frames} frámés ~~~]",
+        "ru": "{dropped} из {frames} кадров"
+      }
+    },
+    "statistics.video": {
+      "arguments": {},
+      "description": "Label of the picture size row in statistics.",
+      "locales": {
+        "ar-XB": "[Video]",
+        "en": "Video",
+        "en-XA": "[Vídéó ~~~]",
+        "ru": "Видео"
       }
     },
     "time.behind_live": {

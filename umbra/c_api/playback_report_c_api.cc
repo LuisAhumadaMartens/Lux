@@ -4,21 +4,24 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 
+#include "absl/status/statusor.h"
+#include "absl/strings/str_cat.h"
 #include "absl/time/time.h"
 #include "penumbra/interface/stream_info.h"
+#include "umbra/base/json.h"
 #include "umbra/c_api/c_api.h"
-#include "umbra/c_api/playback_report.h"
 #include "umbra/c_api/player_bridge.h"
 #include "umbra/player/player_access.h"
-#include "umbra/ui/view_model_json.h"
 
 namespace {
 
 namespace player = umbra::player;
+using umbra::base::JsonNumber;
+using umbra::base::JsonValue;
 using umbra::player::internal::PlayerAccess;
-using umbra::ui::JsonWriter;
 
 lux_status Acquire(lux_handle handle, player::Player** acquired) {
   umbra::c_api::internal::PlayerBridge bridge;
@@ -28,116 +31,104 @@ lux_status Acquire(lux_handle handle, player::Player** acquired) {
   return status;
 }
 
+void Add(JsonValue::Object& object, std::string key, JsonValue value) {
+  object.push_back({.key = std::move(key), .value = std::move(value)});
+}
+
+JsonValue Text(std::string_view text) {
+  return {umbra::base::IsValidUtf8(text) ? std::string(text) : std::string()};
+}
+
 template <typename T>
-void WriteNumber(JsonWriter& out, std::string_view key,
-                 const std::optional<T>& value, double scale = 1.0) {
-  out.Key(key);
-  if (value.has_value()) {
-    out.Double(static_cast<double>(*value) / scale);
-  } else {
-    out.Null();
-  }
+JsonValue Number(T value) {
+  const auto number = JsonNumber::FromLiteral(absl::StrCat(value));
+  return number.has_value() ? JsonValue{*number} : JsonValue{nullptr};
 }
 
-void WriteCodec(JsonWriter& out, const penumbra::StreamInfo& stream) {
-  out.Key("codec");
-  out.String(player::internal::CodecLabel(stream.codec));
-  out.Key("codecString");
-  out.String(stream.codec_string);
+template <typename T>
+JsonValue Number(const std::optional<T>& value, double scale) {
+  return value.has_value() ? Number(static_cast<double>(*value) / scale)
+                           : JsonValue{nullptr};
 }
 
-void WriteVideo(JsonWriter& out,
-                const std::optional<penumbra::StreamInfo>& stream) {
-  out.Key("video");
+void AddCodec(JsonValue::Object& object, const penumbra::StreamInfo& stream) {
+  Add(object, "codec", Text(player::internal::CodecLabel(stream.codec)));
+  Add(object, "codecString", Text(stream.codec_string));
+}
+
+JsonValue Video(const std::optional<penumbra::StreamInfo>& stream) {
   const penumbra::VideoInfo* info =
       stream.has_value() ? std::get_if<penumbra::VideoInfo>(&stream->format)
                          : nullptr;
   if (info == nullptr) {
-    out.Null();
-    return;
+    return {nullptr};
   }
-  out.Begin('{');
-  out.Key("width");
-  out.Int(penumbra::UprightWidth(*info));
-  out.Key("height");
-  out.Int(penumbra::UprightHeight(*info));
-  out.Key("fps");
-  if (info->frame_rate.is_positive()) {
-    out.Double(static_cast<double>(info->frame_rate.numerator()) /
-               static_cast<double>(info->frame_rate.denominator()));
-  } else {
-    out.Null();
-  }
-  out.Key("range");
-  out.String(player::internal::VideoRangeLabel(*info));
-  WriteCodec(out, *stream);
-  out.End('}');
+  JsonValue::Object object;
+  Add(object, "width", Number(penumbra::UprightWidth(*info)));
+  Add(object, "height", Number(penumbra::UprightHeight(*info)));
+  Add(object, "fps",
+      info->frame_rate.is_positive()
+          ? Number(static_cast<double>(info->frame_rate.numerator()) /
+                   static_cast<double>(info->frame_rate.denominator()))
+          : JsonValue{nullptr});
+  Add(object, "range", Text(player::internal::VideoRangeLabel(*info)));
+  AddCodec(object, *stream);
+  return {std::move(object)};
 }
 
-void WriteAudio(JsonWriter& out,
-                const std::optional<penumbra::StreamInfo>& stream) {
-  out.Key("audio");
+JsonValue Audio(const std::optional<penumbra::StreamInfo>& stream) {
   if (!stream.has_value()) {
-    out.Null();
-    return;
+    return {nullptr};
   }
-  out.Begin('{');
-  out.Key("language");
-  out.String(stream->language);
-  WriteCodec(out, *stream);
-  out.End('}');
+  JsonValue::Object object;
+  Add(object, "language", Text(stream->language));
+  AddCodec(object, *stream);
+  return {std::move(object)};
 }
 
-void WritePoint(JsonWriter& out,
-                const umbra::observability::PlaybackHistoryPoint& point) {
+JsonValue Point(const umbra::observability::PlaybackHistoryPoint& point) {
   const auto& sample = point.sample;
-  out.Begin('{');
-  out.Key("age");
-  out.Double(absl::ToDoubleSeconds(point.age));
-  WriteNumber(out, "buffer", sample.buffer_ahead_ms, 1000.0);
-  WriteNumber(out, "bandwidth", sample.bandwidth_bps);
-  WriteNumber(out, "quality", sample.quality_bps);
-  WriteNumber(out, "dropped", sample.dropped_frames);
-  WriteNumber(out, "latency", sample.live_latency_ms, 1000.0);
-  out.Key("stalled");
-  out.Bool(sample.stalled);
-  out.End('}');
+  JsonValue::Object object;
+  Add(object, "age", Number(absl::ToDoubleSeconds(point.age)));
+  Add(object, "buffer", Number(sample.buffer_ahead_ms, 1000.0));
+  Add(object, "bandwidth", Number(sample.bandwidth_bps, 1.0));
+  Add(object, "quality", Number(sample.quality_bps, 1.0));
+  Add(object, "dropped", Number(sample.dropped_frames, 1.0));
+  Add(object, "latency", Number(sample.live_latency_ms, 1000.0));
+  Add(object, "stalled", {sample.stalled});
+  return {std::move(object)};
 }
 
-std::string ReportToJson(const player::internal::PlaybackReport& report) {
-  JsonWriter out(umbra::ui::JsonStyle::kCompact);
-  out.Begin('{');
-  out.Key("session");
-  out.String(report.session_id);
-  out.Key("version");
-  out.String(LUX_VERSION);
-  WriteNumber(out, "startup", report.startup_ms, 1000.0);
-  out.Key("stalls");
-  out.Int(static_cast<std::int64_t>(report.stalls.count));
-  out.Key("stalledTime");
-  out.Double(static_cast<double>(report.stalls.total_ms) / 1000.0);
-  out.Key("switches");
-  out.Int(static_cast<std::int64_t>(report.quality_changes));
-  out.Key("dropped");
-  out.Int(static_cast<std::int64_t>(report.dropped_frames));
-  WriteNumber(out, "presented", report.presented_frames);
-  out.Key("chosen");
-  out.Bool(report.video_track_chosen);
-  WriteVideo(out, report.video);
-  WriteAudio(out, report.audio);
-  out.Key("points");
-  out.Begin('[');
+JsonValue Report(const player::internal::PlaybackReport& report) {
+  JsonValue::Object object;
+  Add(object, "session", Text(report.session_id));
+  Add(object, "version", Text(LUX_VERSION));
+  Add(object, "startup", Number(report.startup_ms, 1000.0));
+  Add(object, "stalls", Number(report.stalls.count));
+  Add(object, "stalledTime",
+      Number(static_cast<double>(report.stalls.total_ms) / 1000.0));
+  Add(object, "switches", Number(report.quality_changes));
+  Add(object, "dropped", Number(report.dropped_frames));
+  Add(object, "presented", Number(report.presented_frames, 1.0));
+  Add(object, "chosen", {report.video_track_chosen});
+  Add(object, "video", Video(report.video));
+  Add(object, "audio", Audio(report.audio));
+  JsonValue::Array points;
+  points.reserve(report.points.size());
   for (const auto& point : report.points) {
-    WritePoint(out, point);
+    points.push_back(Point(point));
   }
-  out.End(']');
-  out.End('}');
-  return out.Take();
+  Add(object, "points", {std::move(points)});
+  return {std::move(object)};
 }
 
 }
 
-lux_status lux_web_playback_report_enable(lux_handle player, uint8_t enabled) {
+lux_status lux_player_set_playback_report_enabled(lux_handle player,
+                                                  uint8_t enabled) {
+  if (enabled > 1) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
   player::Player* acquired = nullptr;
   if (const lux_status status = Acquire(player, &acquired); status != 0) {
     return status;
@@ -146,22 +137,25 @@ lux_status lux_web_playback_report_enable(lux_handle player, uint8_t enabled) {
   return LUX_STATUS_OK;
 }
 
-lux_status lux_web_playback_report_read(lux_handle player, char* json,
-                                        size_t* json_size) {
-  if (json_size == nullptr || (json == nullptr && *json_size != 0)) {
-    return LUX_STATUS_INVALID_ARGUMENT;
-  }
+lux_status lux_player_get_playback_report(lux_handle player, char* report,
+                                          size_t* report_size) {
   player::Player* acquired = nullptr;
   if (const lux_status status = Acquire(player, &acquired); status != 0) {
     return status;
   }
-  const std::string text =
-      ReportToJson(PlayerAccess::ReadPlaybackReport(*acquired));
-  const std::size_t capacity = *json_size;
-  *json_size = text.size();
-  if (json == nullptr || capacity < text.size()) {
+  if (report_size == nullptr || (report == nullptr && *report_size != 0)) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  const absl::StatusOr<std::string> text = umbra::base::SerializeCanonicalJson(
+      Report(PlayerAccess::ReadPlaybackReport(*acquired)));
+  if (!text.ok()) {
+    return LUX_STATUS_UNSUPPORTED;
+  }
+  const std::size_t capacity = *report_size;
+  *report_size = text->size();
+  if (report == nullptr || capacity < text->size()) {
     return LUX_STATUS_BUFFER_TOO_SMALL;
   }
-  std::ranges::copy(text, json);
+  std::ranges::copy(*text, report);
   return LUX_STATUS_OK;
 }

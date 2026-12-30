@@ -401,6 +401,8 @@ export interface LuxModule {
   readonly _lux_player_get_ready_state: (handle: bigint, value: number) => number;
   readonly _lux_player_get_network_state: (handle: bigint, value: number) => number;
   readonly _lux_player_get_statistics: (handle: bigint, statistics: number) => number;
+  readonly _lux_player_set_playback_report_enabled: (handle: bigint, enabled: number) => number;
+  readonly _lux_player_get_playback_report: (handle: bigint, report: number, reportSize: number) => number;
   readonly _lux_player_get_error: (handle: bigint, info: number, message: number, size: number) => number;
   readonly _lux_player_poll_event: (handle: bigint, event: number, available: number) => number;
   readonly _lux_player_poll_entry: (handle: bigint, entry: number, available: number) => number;

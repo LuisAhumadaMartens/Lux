@@ -452,6 +452,9 @@ def source_keys(root):
         path = root / relative
         if path.is_file():
             references.update(error_pattern.findall(path.read_text(encoding="utf-8")))
+    panel = root / "web/statistics_panel.mjs"
+    if panel.is_file():
+        references.update(re.findall(r'"(statistics\.[a-z0-9_]+)"', panel.read_text(encoding="utf-8")))
     return references
 
 

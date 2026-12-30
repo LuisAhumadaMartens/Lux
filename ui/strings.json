@@ -518,6 +518,33 @@
       }
     },
     {
+      "key": "statistics.audio",
+      "description": "Label of the audio row in statistics.",
+      "arguments": {},
+      "locales": {
+        "en": "Audio",
+        "ru": "Аудио"
+      }
+    },
+    {
+      "key": "statistics.bitrate",
+      "description": "Label of the average bit rate row in statistics.",
+      "arguments": {},
+      "locales": {
+        "en": "Bit rate",
+        "ru": "Битрейт"
+      }
+    },
+    {
+      "key": "statistics.buffer",
+      "description": "Label of the buffered time ahead in statistics.",
+      "arguments": {},
+      "locales": {
+        "en": "Buffer",
+        "ru": "Буфер"
+      }
+    },
+    {
       "key": "statistics.close",
       "description": "Accessible label for the button that closes the statistics panel.",
       "arguments": {},
@@ -533,6 +560,15 @@
       "locales": {
         "en": "Statistics code",
         "ru": "Код статистики"
+      }
+    },
+    {
+      "key": "statistics.codec",
+      "description": "Label of the codec and range row in statistics.",
+      "arguments": {},
+      "locales": {
+        "en": "Codec",
+        "ru": "Кодек"
       }
     },
     {
@@ -554,6 +590,78 @@
       }
     },
     {
+      "key": "statistics.decoder",
+      "description": "Label of the row saying whether video decodes in hardware.",
+      "arguments": {},
+      "locales": {
+        "en": "Decoder",
+        "ru": "Декодер"
+      }
+    },
+    {
+      "key": "statistics.dropped",
+      "description": "Label of the dropped frames row in statistics.",
+      "arguments": {},
+      "locales": {
+        "en": "Dropped",
+        "ru": "Пропущено"
+      }
+    },
+    {
+      "key": "statistics.dropped_frames",
+      "description": "Label of the dropped frames per second graph.",
+      "arguments": {},
+      "locales": {
+        "en": "Dropped frames",
+        "ru": "Пропущенные кадры"
+      }
+    },
+    {
+      "key": "statistics.hardware",
+      "description": "Video is decoded by dedicated hardware.",
+      "arguments": {},
+      "locales": {
+        "en": "Hardware",
+        "ru": "Аппаратный"
+      }
+    },
+    {
+      "key": "statistics.last_code",
+      "description": "Label of the last error code shown in this session.",
+      "arguments": {},
+      "locales": {
+        "en": "Last code",
+        "ru": "Последний код"
+      }
+    },
+    {
+      "key": "statistics.live_delay",
+      "description": "Label of the delay behind the live broadcast in statistics.",
+      "arguments": {},
+      "locales": {
+        "en": "Live delay",
+        "ru": "Задержка эфира"
+      }
+    },
+    {
+      "key": "statistics.network",
+      "description": "Label of the measured network speed in statistics.",
+      "arguments": {},
+      "locales": {
+        "en": "Network",
+        "ru": "Сеть"
+      }
+    },
+    {
+      "key": "statistics.now",
+      "description": "Right end of the statistics time axis.",
+      "arguments": {},
+      "locales": {
+        "en": "now",
+        "ru": "сейчас"
+      }
+    },
+    {
       "key": "statistics.progress",
       "description": "Progress through the code that opens statistics.",
       "arguments": {
@@ -566,12 +674,154 @@
       }
     },
     {
+      "key": "statistics.quality",
+      "description": "Label of the quality row and of the quality line in the graphs.",
+      "arguments": {},
+      "locales": {
+        "en": "Quality",
+        "ru": "Качество"
+      }
+    },
+    {
+      "key": "statistics.quality_auto",
+      "description": "Why the quality plays: automatic, the best on offer.",
+      "arguments": {},
+      "locales": {
+        "en": "Auto, highest available",
+        "ru": "Авто, наивысшее"
+      }
+    },
+    {
+      "key": "statistics.quality_auto_device",
+      "description": "Why the quality plays: automatic, capped by what the device decodes.",
+      "arguments": {},
+      "locales": {
+        "en": "Auto, limited by the device",
+        "ru": "Авто, по устройству"
+      }
+    },
+    {
+      "key": "statistics.quality_auto_setting",
+      "description": "Why the quality plays: automatic, capped by a setting.",
+      "arguments": {},
+      "locales": {
+        "en": "Auto, limited by a setting",
+        "ru": "Авто, по настройке"
+      }
+    },
+    {
+      "key": "statistics.quality_auto_size",
+      "description": "Why the quality plays: automatic, capped by the player size.",
+      "arguments": {},
+      "locales": {
+        "en": "Auto, limited by player size",
+        "ru": "Авто, по размеру плеера"
+      }
+    },
+    {
+      "key": "statistics.quality_changes",
+      "description": "Label of the row counting automatic and chosen quality changes.",
+      "arguments": {},
+      "locales": {
+        "en": "Quality changes",
+        "ru": "Смены качества"
+      }
+    },
+    {
+      "key": "statistics.quality_chosen",
+      "description": "Why the quality plays: the viewer picked it.",
+      "arguments": {},
+      "locales": {
+        "en": "Chosen by the viewer",
+        "ru": "Выбрано зрителем"
+      }
+    },
+    {
+      "key": "statistics.software",
+      "description": "Video is decoded in software.",
+      "arguments": {},
+      "locales": {
+        "en": "Software",
+        "ru": "Программный"
+      }
+    },
+    {
+      "key": "statistics.stall",
+      "description": "Word beside the buffer graph when playback stalled in the last minute.",
+      "arguments": {},
+      "locales": {
+        "en": "Stall",
+        "ru": "Остановка"
+      }
+    },
+    {
+      "key": "statistics.stalls",
+      "description": "Label of the row counting playback stalls and the time they took.",
+      "arguments": {},
+      "locales": {
+        "en": "Stalls",
+        "ru": "Остановки"
+      }
+    },
+    {
       "key": "statistics.swipe",
       "description": "Word under the code squares that tells a touch viewer to swipe.",
       "arguments": {},
       "locales": {
         "en": "Swipe",
         "ru": "Смахните"
+      }
+    },
+    {
+      "key": "statistics.time_to_start",
+      "description": "Label of the time from loading to the first playing picture.",
+      "arguments": {},
+      "locales": {
+        "en": "Time to start",
+        "ru": "До запуска"
+      }
+    },
+    {
+      "key": "statistics.value_ahead",
+      "description": "Seconds of media buffered ahead of the playhead.",
+      "arguments": {
+        "value": "string"
+      },
+      "locales": {
+        "en": "{value} s ahead",
+        "ru": "{value} с впереди"
+      }
+    },
+    {
+      "key": "statistics.value_average",
+      "description": "Average bit rate of what has played.",
+      "arguments": {
+        "value": "string"
+      },
+      "locales": {
+        "en": "{value} Mbit/s average",
+        "ru": "{value} Mbit/s в среднем"
+      }
+    },
+    {
+      "key": "statistics.value_dropped",
+      "description": "Dropped frames out of all frames.",
+      "arguments": {
+        "dropped": "string",
+        "frames": "string"
+      },
+      "locales": {
+        "en": "{dropped} of {frames} frames",
+        "ru": "{dropped} из {frames} кадров"
+      }
+    },
+    {
+      "key": "statistics.video",
+      "description": "Label of the picture size row in statistics.",
+      "arguments": {},
+      "locales": {
+        "en": "Video",
+        "ru": "Видео"
       }
     },
     {
