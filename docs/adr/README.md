@@ -103,5 +103,6 @@ Settled decisions. Open questions live in
 | [0095](0095-play-a-host-providers-ad-media-through-linear-ad-calls-on-the-player.md) | Play a host provider's ad media through linear ad calls on the player | Accepted on merge |
 | [0096](0096-offer-learn-more-for-a-host-reported-ad-with-a-click-through.md) | Offer Learn more for a host-reported ad with a click-through | Accepted on merge |
 | [0106](0106-keep-player-policy-in-settings-and-presentation-in-the-theme.md) | Keep player policy in settings and presentation in the theme | Accepted on merge |
+| [0107](0107-slide-the-picture-to-change-fullscreen.md) | Slide the picture to enter and leave fullscreen | Accepted on merge |
 
 New ADRs start from [0000-template.md](0000-template.md).
