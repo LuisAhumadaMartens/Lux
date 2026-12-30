@@ -648,6 +648,13 @@ the build tree, and the CI build job uploads both with its reports.
 `conformance.desktop_vast_playback` runs the scenarios of the [web ad matrix](../guides/ima-ads-web.md#regression-matrix)
 against the built-in provider, one process per case.
 
+The ad band uses the player width in logical pixels. Below 620 px it shortens the pod position to “Ad 1/2”
+and uses the Learn more icon with its full accessible name. Below 480 px it tightens the insets and reserves
+a line of text for status. Below 340 px it drops the pod position and volume slider while keeping mute.
+Below 240 px it drops Learn more and shortens the waiting message to “Skip in 3”. Play, mute, fullscreen
+and available Skip remain in the band and keep their minimum hit areas. The built-in provider's input area
+ends at the band's upper edge.
+
 | Scenario | What the desktop cases prove |
 |----------|------------------------------|
 | Skip | Skip is offered only after the skip offset, a click or `Enter` on it ends the creative, and the content plays on from where it was |
