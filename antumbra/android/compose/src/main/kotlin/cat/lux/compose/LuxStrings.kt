@@ -48,7 +48,9 @@ internal class LuxStrings(private val resources: Resources) {
         private val IDS: Map<String, Int> =
             mapOf(
                 "ad.countdown" to R.string.ad_countdown,
+                "ad.countdown_compact" to R.string.ad_countdown_compact,
                 "ad.pod_position" to R.string.ad_pod_position,
+                "ad.pod_position_compact" to R.string.ad_pod_position_compact,
                 "announce.ad_started" to R.string.announce_ad_started,
                 "announce.behind_live_edge" to R.string.announce_behind_live_edge,
                 "announce.error" to R.string.announce_error,
