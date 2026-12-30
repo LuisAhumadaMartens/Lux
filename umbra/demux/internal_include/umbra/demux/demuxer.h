@@ -207,6 +207,8 @@ class Demuxer {
   [[nodiscard]] virtual penumbra::TimeDelta SharedTrackDelay() const {
     return penumbra::TimeDelta::Zero();
   }
+
+  [[nodiscard]] virtual bool LeftOutVideo() const { return false; }
 };
 
 }
