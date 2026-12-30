@@ -43,6 +43,37 @@ const progressFrames = ["rest", "near", "awake"].map((progressState) => ({
   name: `progress_${progressState}`,
   progressState,
 }));
+const menuChoice = (text, selected = false) => ({
+  id: text, label_key: "menu.literal", label_args: { text }, kind: "choice", selected, children: [],
+});
+const menuPage = (id, children) => ({
+  id, label_key: `menu.${id}`, label_args: {}, kind: "submenu", selected: false, children,
+});
+const menuTree = {
+  id: "", label_key: "", label_args: {}, kind: "submenu", selected: false, children: [
+    menuPage("quality", [menuChoice("Auto", true), ...["2160p", "1080p", "720p"].map((text) => menuChoice(text))]),
+    menuPage("audio", [menuChoice("English", true), menuChoice("Nederlands")]),
+    menuPage("subtitles", [menuChoice("Off"), menuChoice("English", true)]),
+    menuPage("speed", [menuChoice("1\u00d7", true), menuChoice("2\u00d7")]),
+  ],
+};
+const menuFrames = [
+  { state: "root", frame: "desktop", width: 960, height: 540, path: [],
+    box: { right: 16, bottom: 72, width: 286, height: 128, close: 0, padding: 6, corner: "16px", font: "13.5px" } },
+  { state: "page", frame: "desktop", width: 560, height: 315, path: [0],
+    box: { right: 16, bottom: 10, width: 286, height: 160, close: 26, padding: 6, corner: "16px", font: "13.5px" } },
+  { state: "portrait", frame: "mobile", width: 330, height: 587, path: [],
+    box: { right: 8, bottom: 8, width: 314, height: 180, close: 0, padding: 6, corner: "20px", font: "13.5px" } },
+  { state: "tv", frame: "tv", width: 1920, height: 1080, path: [0],
+    box: { right: 24, bottom: 108, width: 429, height: 240, close: 0, padding: 9, corner: "24px", font: "20.25px" } },
+].map(({ state: name, frame, width, height, path, box }) => ({
+  theme: themes.find((theme) => theme.path === "dawn"),
+  frame: { ...frames.find((entry) => entry.name === frame), width, height },
+  scheme: "dark",
+  name: `menu_panel_${name}`,
+  menu: { path, root: menuTree },
+  box,
+}));
 
 const types = new Map([[".mjs", "text/javascript"], [".svg", "image/svg+xml"], [".wasm", "application/wasm"]]);
 const routes = [
@@ -111,7 +142,7 @@ after(async () => {
   }
 });
 
-async function renderFrame({ theme, frame, scheme, progressState }, changedTheme = null) {
+async function renderFrame({ theme, frame, scheme, progressState, menu, box }, changedTheme = null) {
   const context = await browser.newContext({
     viewport: { width: frame.width, height: frame.height },
     deviceScaleFactor: 1,
@@ -126,7 +157,7 @@ async function renderFrame({ theme, frame, scheme, progressState }, changedTheme
     tab.on("pageerror", (error) => problems.push(String(error)));
     await tab.goto(`${origin}/`);
     await tab.clock.install();
-    await tab.evaluate(async ({ themeId, shared, size, density, layout, wantedScheme, changedTheme, progressState }) => {
+    await tab.evaluate(async ({ themeId, shared, size, density, layout, wantedScheme, changedTheme, progressState, menu }) => {
       const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
       const { LuxPlayer } = await import("/web/lux.mjs");
       const { LuxUi } = await import("/web/lux_ui.mjs");
@@ -150,6 +181,9 @@ async function renderFrame({ theme, frame, scheme, progressState }, changedTheme
         volume: shared.volume_percent / 100,
       });
       const fixedNames = ["controls", "menu", "seek_bar", "focus", "announcements", "modes"];
+      if (menu !== undefined) {
+        fixedSections.menu = { ...fixedSections.menu, ...menu, open: true };
+      }
       if (progressState !== undefined) {
         engine.setSetting("ui.progress.rest", "line");
         engine.setSetting("ui.progress.wake", "hover");
@@ -281,6 +315,7 @@ async function renderFrame({ theme, frame, scheme, progressState }, changedTheme
       wantedScheme: scheme,
       changedTheme,
       progressState,
+      menu,
     });
     await tab.waitForFunction(() => {
       const shadow = globalThis.fixture.element.shadowRoot;
@@ -308,6 +343,21 @@ async function renderFrame({ theme, frame, scheme, progressState }, changedTheme
     await tab.clock.runFor(captionAvoidanceSettlingMs);
     assert.deepEqual(observed, { errors: [], layout: frame.name, wideGamut: false });
     assert.deepEqual(problems, []);
+    if (menu !== undefined) {
+      assert.deepEqual(await tab.evaluate(() => {
+        const shadow = globalThis.fixture.element.shadowRoot;
+        const node = shadow.querySelector(".menu");
+        const style = getComputedStyle(node);
+        const area = shadow.querySelector(".root").getBoundingClientRect();
+        const rectangle = node.getBoundingClientRect();
+        const close = shadow.querySelector(".menu-close").getBoundingClientRect();
+        return {
+          right: Math.round(area.right - rectangle.right), bottom: Math.round(area.bottom - rectangle.bottom),
+          width: rectangle.width, height: rectangle.height, close: close.width, padding: Number.parseFloat(style.paddingTop), corner: style.borderRadius,
+          font: style.fontSize,
+        };
+      }), box);
+    }
     if (progressState === undefined) {
       return await tab.screenshot({ animations: "disabled", caret: "hide" });
     }
@@ -513,7 +563,7 @@ function within({ pixels, mean }) {
 }
 
 test("the recorded frames cover every official theme and each progress state", { skip }, async () => {
-  const wanted = [...matrix, ...progressFrames].map((entry) => `${entry.name}.png`).sort();
+  const wanted = [...matrix, ...progressFrames, ...menuFrames].map((entry) => `${entry.name}.png`).sort();
   const recorded = await readdir(goldenDirectory).catch(() => []);
   if (update) {
     await Promise.all(recorded.filter((name) => !wanted.includes(name))
@@ -523,7 +573,7 @@ test("the recorded frames cover every official theme and each progress state", {
   assert.deepEqual(recorded.sort(), wanted, "record the frames with LUX_UPDATE_GOLDENS=1");
 });
 
-for (const entry of [...matrix, ...progressFrames]) {
+for (const entry of [...matrix, ...progressFrames, ...menuFrames]) {
   test(`the element draws ${entry.name} as recorded`, { skip }, async () => {
     const actual = await renderFrame(entry);
     const golden = resolve(goldenDirectory, `${entry.name}.png`);

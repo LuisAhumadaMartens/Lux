@@ -368,10 +368,12 @@ base::JsonValue AnimationsBody(const ResolvedTheme& theme) {
                      .Add("tracks", Array(std::move(tracks)))
                      .Build()});
   }
-  return ObjectBuilder()
-      .Add("palette", Text(PaletteIdentifier(theme.palette)))
-      .Add("settings_menu", Text(theme.settings_menu))
-      .Add("animations", base::JsonValue{.value = std::move(animations)})
+  ObjectBuilder body;
+  body.Add("palette", Text(PaletteIdentifier(theme.palette)));
+  if (!theme.settings_menu.empty()) {
+    body.Add("settings_menu", Text(theme.settings_menu));
+  }
+  return body.Add("animations", base::JsonValue{.value = std::move(animations)})
       .Add("slots", TextArray(theme.animated_slots))
       .Add("reduced_slots", TextArray(theme.reduced_animation_slots))
       .Build();
