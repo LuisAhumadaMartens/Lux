@@ -113,7 +113,7 @@ std::vector<Audited> DesktopLayouts() {
   for (const umbra::theme::EmbeddedTheme& entry :
        umbra::theme::EmbeddedThemes()) {
     const std::optional<umbra::theme::CompiledTheme> theme =
-        umbra::theme::ReadCompiledTheme(entry.compiled);
+        umbra::theme::ReadCompiledTheme(entry.compiled, entry.shared);
     EXPECT_TRUE(theme.has_value()) << entry.id;
     if (!theme.has_value()) {
       continue;

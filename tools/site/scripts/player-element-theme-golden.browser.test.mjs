@@ -25,9 +25,12 @@ const meanLimit = 0.5;
 const captionAvoidanceSettlingMs = 160;
 
 const state = JSON.parse(readFileSync(resolve(repositoryRoot, "test/fixtures/themes/golden_state.json"), "utf8"));
-const themes = JSON.parse(readFileSync(resolve(repositoryRoot, "themes/index.json"), "utf8")).themes;
+const themes = JSON.parse(readFileSync(resolve(repositoryRoot, "themes/index.json"), "utf8")).themes.map((theme) => ({
+  ...theme,
+  schemes: JSON.parse(readFileSync(resolve(repositoryRoot, "themes", theme.path, "theme.json"), "utf8")).schemes,
+}));
 const frames = Object.entries(state.frames).map(([name, frame]) => ({ name, ...frame }));
-const matrix = themes.flatMap((theme) => frames.flatMap((frame) => state.schemes.map((scheme) => ({
+const matrix = themes.flatMap((theme) => frames.flatMap((frame) => theme.schemes.map((scheme) => ({
   theme,
   frame,
   scheme,

@@ -391,6 +391,13 @@ test("touching stacked captions keep distinct targets above a full width bar", (
   ]);
 });
 
+test("a caption with no free place covers as little of the controls as it can", () => {
+  const { layer } = makeLayer();
+  layer.setOccupiedRects([{ x: 0, y: 12, width: 1000, height: 488 }]);
+  layer.paint(documentOf([cue("a", "AA")]));
+  assert.deepEqual(displayedRect(cueNodes(layer)[0]), { x: 490, y: 0, width: 20, height: 20 });
+});
+
 test("a displaced cue leaves the clear home of another authored cue available", () => {
   const sign = (id, y) => cue(id, "AB", { placement: "fixed", box: {
     horizontal: axis({ offset: 10 }), vertical: axis({ offset: y }),

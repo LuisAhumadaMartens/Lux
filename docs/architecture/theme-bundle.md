@@ -92,6 +92,8 @@ It rejects other elements and attributes, literal colours, external references, 
 Each icon has a budget of 4096 source path commands and 4096 normalised commands across all shapes, including
 clip geometry. Quadratic segments convert directly to cubics. Elliptical arcs use cubic Hermite interpolation
 with a step size derived from the major radius to keep interpolation error below 0.01 view-box units.
+The points computed for an arc are rounded to nine decimal places, so every platform packs the same bytes.
+Coordinates written in the file are kept exactly.
 The bundle checker reports the file and either `theme.svg.invalid` or `theme.svg.limit`.
 The `airplay` and `cast` glyphs belong to the platform.
 
@@ -348,8 +350,10 @@ the one palette of the selection, and every value a renderer receives is in it.
 
 `contract.json` lists the pairs. Each pair is checked in all three palettes whatever palette the snapshot uses, on the
 final rounded values: both colours become extended encoded sRGB without clipping, a translucent background is composited
-over its opaque backdrop and the foreground over the background, then relative luminance gives the ratio. A pair whose
-background is translucent and has no opaque backdrop is `theme.contrast.backdrop`.
+over its backdrop and the foreground over the background, then relative luminance gives the ratio. A pair whose
+background is translucent and names no backdrop is `theme.contrast.backdrop`. The video shows through a translucent
+backdrop, so the pair is measured over a black and a white frame and the lower ratio counts. The button pairs name
+`color.surface.scrim`, the shade that controls without a surface of their own sit on.
 
 Both focus rings, `color.focus.ring` and the `player.focus.ring` that renderers draw around the focused control, are
 `graphic` pairs against `color.surface.base` and `color.surface.elevated`. A theme whose ring is lost against either
@@ -472,6 +476,9 @@ The official icons have no named parts and the volume icons differ in shape, so 
 parts of the error icon nor a morph between volume icons, unlike the example manifest it began from. It also bundles no
 font. `official_themes_test.cc` holds the rows and items of every layout.
 
+The other official themes are generated. [Official themes from one base](official-themes.md) explains how to change
+what they share and how to add one. Their folders are never edited by hand.
+
 A token source stays beside the theme that owns it. The DTCG resolver document that the token generator reads is
 the build input `tools/design/classic.resolver.json`, because a theme folder holds only token files.
 
@@ -487,7 +494,8 @@ embeds [compiled themes](compiled-and-runtime-themes.md), not bundles. The build
 official folder as it is, so an ordinary build runs no tool. Any other folder is compiled at build time with
 `lux-theme compile`; a cross build passes a host copy as `LUX_THEME_TOOL`, and a configuration that has no tool fails
 with that advice. A folder with no `theme.json` or no `id`, or two folders with one `id`, fail configuration. The
-library holds one byte array for each theme and `EmbeddedThemes()` returns the identifiers and bytes in list order.
+library stores data that several themes have in common once, and `EmbeddedThemes()` returns the themes in list order
+([shared data](compiled-and-runtime-themes.md#the-compiled-format)).
 
 `ThemeLibrary` in `umbra/theme/library.h` takes those entries with `AddEmbedded`, keeps their order and reports each as
 `PublisherState::kEmbedded`. `Open` reads the compiled theme, chooses the variant that the option entries and the

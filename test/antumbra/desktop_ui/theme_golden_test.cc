@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <filesystem>
@@ -51,6 +52,7 @@ constexpr double kThemePixelLimit = 48;
 struct OfficialTheme {
   std::string id;
   std::string path;
+  std::vector<std::string> schemes;
 };
 
 struct FrameClass {
@@ -132,8 +134,15 @@ std::vector<OfficialTheme> OfficialThemes() {
       ReadJson(std::string(LUX_UI_THEME_DIR) + "/index.json");
   std::vector<OfficialTheme> themes;
   for (const JsonValue& entry : Items(Member(index, "themes"))) {
-    themes.push_back(OfficialTheme{.id = Text(Member(entry, "id")),
-                                   .path = Text(Member(entry, "path"))});
+    OfficialTheme theme{.id = Text(Member(entry, "id")),
+                        .path = Text(Member(entry, "path")),
+                        .schemes = {}};
+    const JsonValue manifest = ReadJson(std::string(LUX_UI_THEME_DIR) + "/" +
+                                        theme.path + "/theme.json");
+    for (const JsonValue& scheme : Items(Member(manifest, "schemes"))) {
+      theme.schemes.push_back(Text(scheme));
+    }
+    themes.push_back(std::move(theme));
   }
   return themes;
 }
@@ -251,7 +260,7 @@ class ThemeMatrixTest : public UiGpuTest {
             ? ""
             : "_" + penumbra::desktop::testing::BackendName(GetParam());
     for (const OfficialTheme& theme : OfficialThemes()) {
-      for (const std::string& scheme : state.schemes) {
+      for (const std::string& scheme : theme.schemes) {
         SCOPED_TRACE(GoldenName(theme, frame, scheme));
         const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(
             ThemeRequest{.id = theme.id, .options = {}, .layout = {}});
@@ -286,7 +295,7 @@ TEST_P(ThemeMatrixTest, OneChangedColourTokenFailsEveryFrameOfItsTheme) {
       std::string(LUX_UI_THEME_DIR) + "/" + theme.path + ".lux");
   ASSERT_TRUE(bundle.has_value());
   for (const FrameClass& frame : kFrameClasses) {
-    for (const std::string& scheme : state.schemes) {
+    for (const std::string& scheme : theme.schemes) {
       const std::string name = GoldenName(theme, frame, scheme);
       SCOPED_TRACE(name);
       for (const bool changed : {false, true}) {
@@ -342,7 +351,9 @@ TEST(ThemeMatrixCoverageTest, GoldensMatchTheOfficialThemesExactly) {
   for (const OfficialTheme& theme : OfficialThemes()) {
     official.insert(theme.id);
     for (const FrameClass& frame : kFrameClasses) {
-      for (const std::string& scheme : state.schemes) {
+      for (const std::string& scheme : theme.schemes) {
+        EXPECT_NE(std::ranges::find(state.schemes, scheme), state.schemes.end())
+            << theme.id;
         expected.insert(GoldenName(theme, frame, scheme) + ".png");
       }
     }

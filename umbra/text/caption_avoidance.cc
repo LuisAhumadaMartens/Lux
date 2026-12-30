@@ -36,6 +36,43 @@ bool IntersectsX(CaptionRect rect, CaptionRect obstacle) {
          rect.x < obstacle.x + obstacle.width;
 }
 
+double Covered(CaptionRect rect, std::span<const CaptionRect> occupied) {
+  double area = 0;
+  for (const CaptionRect obstacle : occupied) {
+    const double width =
+        std::min(rect.x + rect.width, obstacle.x + obstacle.width) -
+        std::max(rect.x, obstacle.x);
+    const double height =
+        std::min(rect.y + rect.height, obstacle.y + obstacle.height) -
+        std::max(rect.y, obstacle.y);
+    area += std::max(0.0, width) * std::max(0.0, height);
+  }
+  return area;
+}
+
+CaptionRect LeastCovering(CaptionRect home, CaptionRect safe,
+                          std::span<const CaptionRect> occupied) {
+  const float bottom = safe.y + (safe.height - home.height);
+  std::vector<float> rows{safe.y, bottom};
+  for (const CaptionRect obstacle : occupied) {
+    rows.push_back(std::clamp(obstacle.y - home.height, safe.y, bottom));
+    rows.push_back(std::clamp(obstacle.y + obstacle.height, safe.y, bottom));
+  }
+  CaptionRect best = home;
+  auto best_score = std::tuple(Covered(home, occupied), 0.0F, home.y);
+  for (const float y : rows) {
+    CaptionRect moved = home;
+    moved.y = y;
+    const auto score =
+        std::tuple(Covered(moved, occupied), std::abs(y - home.y), y);
+    if (score < best_score) {
+      best_score = score;
+      best = moved;
+    }
+  }
+  return best;
+}
+
 bool Clear(CaptionRect rect, std::span<const CaptionRect> occupied) {
   return std::ranges::none_of(occupied, [rect](CaptionRect obstacle) {
     return Painted(obstacle) && IntersectsX(rect, obstacle) &&
@@ -105,7 +142,8 @@ CaptionRect AvoidCaptionUi(CaptionRect home, CaptionRect safe,
       consider(x, std::clamp(home.y, low, bottom));
     }
   }
-  return best;
+  return std::isinf(best_distance) ? LeastCovering(home, safe, obstacles)
+                                   : best;
 }
 
 CaptionMotion::Offset CaptionMotion::Sample(double now_ms) const {
