@@ -103,9 +103,9 @@ when present, or the ordered snapshot otherwise. Offer order takes precedence ov
   report the last media error. If every candidate was skipped by type or URL, report the ordinary selection
   error. Advance to the next offer when the eligible candidates all refused the model. Record one abandonment
   for the offer with the first model refusal in source order. A disabled offer is skipped before source selection.
-- After the last model refusal, `play_content` starts an ordinary-source pass with model `none`. Use the original
-  explicit `src` or list, with ordinary source fallback and with ads suppressed. `fail` ends with
-  `AdModelUnavailable` before opening any clean fallback. Without offers, ordinary resource selection still
+- When model refusals or disabled models exhaust the offers, `play_content` starts an ordinary-source pass with
+  model `none`. Use the original explicit `src` or list, with ordinary source fallback and ads suppressed.
+  `fail` ends with `AdModelUnavailable` before opening any clean fallback. Without offers, ordinary selection
   applies and the first-signal and unsupported-model rules of ADR-0086 govern the attempt's ad choice.
 
 An attempt fixes its playback path and output choice locally. Keep ADR-0086's support check at its original
@@ -118,8 +118,10 @@ attempt. Those decisions govern the attempted output for its lifetime.
 When usable metadata commits the source, install the winning output and any provisional ad choice together
 before publishing their events or `loadedmetadata`. The public output and ad getters, `outputcommitted`, ad
 decision event and statistics describe that winner. A load without offers or a signal still reports the default
-uncommitted ad state. A later first signal follows ADR-0086 on the committed output. Start ad providers and
-activate breaks only after source commitment, with pre-roll still ahead of content playback.
+uncommitted ad state. A first signal after the attempt chooses its output and before usable metadata follows ADR-0086
+against that attempt's output. Its decision is provisional until the attempt wins. A first signal after usable
+metadata follows ADR-0086 on the committed output. Start ad providers and activate breaks only after source
+commitment, with pre-roll still ahead of content playback.
 
 A discarded attempt drops its output, provisional ad choice, manifest breaks, derived mappings and pending
 reports. Keep caller-supplied startup signals in arrival order for the load and evaluate them against the next
@@ -169,6 +171,9 @@ Exercise an explicit HLS `server_guided` offer and ordinary progressive sources,
 Also test a URL-less offer whose first ordinary source passes the early ad check and fails before metadata.
 The next source uses the same offer. Only that source's output and one ad decision are published. In a separate
 case, deliver a stale output callback from the failed source after the winner commits and verify it is ignored.
+Offer only disabled models to exercise the unsupported-model policy without opening an offer URL. In a load
+without offers, submit a first ad signal after an attempt chooses its output. Discard that attempt and verify
+the signal is evaluated again on the winner, with a single public decision.
 
 Chromium and WebKit both played the H.264 fixture from the first eligible child in a native video element.
 An unsupported declared type produced zero requests for that child. A 404 on the first URL led to a request for
