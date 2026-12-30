@@ -3730,15 +3730,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     const auto grants =
         std::exchange(pending_grants_, std::array<std::optional<size_t>, 2>{});
     PerformSeek(seek.ticket, seek.position, seek.epoch, grants);
-    if (closed_ || seek_epoch_ != seek.epoch) {
-      return;
-    }
-    if (grants[0].has_value()) {
-      Deliver(kVideoPipelineTrack, video_queue_);
-    }
-    if (!closed_ && seek_epoch_ == seek.epoch && grants[1].has_value()) {
-      Deliver(kAudioPipelineTrack, audio_queue_);
-    }
+    DeliverQueued(seek.epoch);
   }
 
   void PerformSeek(penumbra::SeekTicket ticket,
@@ -6386,6 +6378,16 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     announced_tracks_ = std::move(signature);
     sink->OnOpened(std::move(description));
     FinishVideoDiscovery(epoch);
+    DeliverQueued(epoch);
+  }
+
+  void DeliverQueued(uint64_t epoch) {
+    if (!closed_ && seek_epoch_ == epoch) {
+      Deliver(kVideoPipelineTrack, video_queue_);
+    }
+    if (!closed_ && seek_epoch_ == epoch) {
+      Deliver(kAudioPipelineTrack, audio_queue_);
+    }
   }
 
   void FinishVideoDiscovery(uint64_t epoch) {
