@@ -5511,7 +5511,7 @@ export class LuxPlayerElement extends HTMLElement {
       kind,
       control: this.#sections.controls?.items.find(({ name }) => name === "play_pause"),
       modes: this.#fault === null ? this.#sections.modes : undefined,
-      covered: !this.controls || this.#statsOn || this.#sections.menu?.open === true,
+      covered: !this.controls || !this.#parts.stats.hidden || this.#sections.menu?.open === true,
       player: {
         width: root.clientWidth,
         tv: root.dataset.layout === "tv",

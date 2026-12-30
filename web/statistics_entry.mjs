@@ -88,6 +88,9 @@ export const STATISTICS_STYLE = `
 .statistics-code[hidden] {
   display: none;
 }
+.root:has(> .statistics-code:not([hidden])) :is(.centre-play, .replay-overlay) {
+  visibility: hidden;
+}
 .statistics-squares {
   display: flex;
   justify-content: center;
