@@ -462,6 +462,7 @@ values = [
   { name = "Skippable", c_name = "SKIPPABLE", value = 1 },
   { name = "ProviderRendersUi", c_name = "PROVIDER_RENDERS_UI", value = 2 },
   { name = "ProviderOwnsSkip", c_name = "PROVIDER_OWNS_SKIP", value = 4 },
+  { name = "ClickThrough", c_name = "CLICK_THROUGH", value = 8 },
 ]
 
 [[enums]]

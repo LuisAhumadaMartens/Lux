@@ -33,15 +33,51 @@ std::atomic<int64_t> g_live_players{0};
 
 lux_handle ToHandle(jlong handle) { return static_cast<lux_handle>(handle); }
 
+constexpr jint kRecordLocalReferences = 16;
+
+struct DiagnosticsTarget {
+  jobject adapter = nullptr;
+  jmethodID log = nullptr;
+  jmethodID trace = nullptr;
+};
+
+jobjectArray NewLogFields(JNIEnv* env, const lux_log_record& record) {
+  jclass bytes = env->FindClass("[B");
+  if (bytes == nullptr) {
+    return nullptr;
+  }
+  jobjectArray array = env->NewObjectArray(
+      static_cast<jsize>(record.field_count * 2), bytes, nullptr);
+  if (array == nullptr) {
+    return nullptr;
+  }
+  for (std::size_t index = 0; index < record.field_count * 2; ++index) {
+    const lux_log_field& field = record.fields[index / 2];
+    const bool is_name = index % 2 == 0;
+    jbyteArray text = NewBytes(env, is_name ? field.name : field.value,
+                               is_name ? field.name_size : field.value_size);
+    if (text == nullptr) {
+      return nullptr;
+    }
+    env->SetObjectArrayElement(array, static_cast<jsize>(index), text);
+    env->DeleteLocalRef(text);
+  }
+  return array;
+}
+
 class Notifier {
  public:
-  explicit Notifier(jobject listener) : listener_(listener) {}
+  Notifier(jobject listener, const DiagnosticsTarget& diagnostics)
+      : listener_(listener), diagnostics_(diagnostics) {}
   Notifier(const Notifier&) = delete;
   Notifier& operator=(const Notifier&) = delete;
 
   ~Notifier() {
     if (JNIEnv* env = CurrentEnv(); env != nullptr) {
       DeleteTrackedGlobalRef(env, listener_);
+      if (diagnostics_.adapter != nullptr) {
+        DeleteTrackedGlobalRef(env, diagnostics_.adapter);
+      }
     }
   }
 
@@ -54,8 +90,48 @@ class Notifier {
     ClearPendingException(env);
   }
 
+  void Log(const lux_log_record& record) const {
+    JNIEnv* env = CurrentEnv();
+    if (env == nullptr || diagnostics_.adapter == nullptr) {
+      return;
+    }
+    if (env->PushLocalFrame(kRecordLocalReferences) == JNI_OK) {
+      jbyteArray message = NewBytes(env, record.message, record.message_size);
+      jobjectArray fields =
+          message != nullptr ? NewLogFields(env, record) : nullptr;
+      if (fields != nullptr) {
+        env->CallVoidMethod(diagnostics_.adapter, diagnostics_.log,
+                            static_cast<jint>(record.category),
+                            static_cast<jint>(record.level), message, fields);
+      }
+      ClearPendingException(env);
+      env->PopLocalFrame(nullptr);
+    }
+    ClearPendingException(env);
+  }
+
+  void Trace(const lux_trace_record& record) const {
+    JNIEnv* env = CurrentEnv();
+    if (env == nullptr || diagnostics_.adapter == nullptr) {
+      return;
+    }
+    if (env->PushLocalFrame(kRecordLocalReferences) == JNI_OK) {
+      jbyteArray name = NewBytes(env, record.name, record.name_size);
+      if (name != nullptr) {
+        env->CallVoidMethod(diagnostics_.adapter, diagnostics_.trace,
+                            static_cast<jint>(record.category),
+                            static_cast<jint>(record.phase), name,
+                            static_cast<jlong>(record.value));
+      }
+      ClearPendingException(env);
+      env->PopLocalFrame(nullptr);
+    }
+    ClearPendingException(env);
+  }
+
  private:
   jobject listener_;
+  DiagnosticsTarget diagnostics_;
 };
 
 class Registry {
@@ -124,8 +200,42 @@ void NotifyThunk(void* user_data) {
   }
 }
 
+void LogThunk(void* user_data, const lux_log_record* record) {
+  const auto id = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(user_data));
+  if (const auto notifier = GetRegistry().FindNotifier(id);
+      notifier != nullptr) {
+    notifier->Log(*record);
+  }
+}
+
+void TraceThunk(void* user_data, const lux_trace_record* record) {
+  const auto id = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(user_data));
+  if (const auto notifier = GetRegistry().FindNotifier(id);
+      notifier != nullptr) {
+    notifier->Trace(*record);
+  }
+}
+
+bool NewDiagnosticsTarget(JNIEnv* env, jobject adapter,
+                          DiagnosticsTarget* target) {
+  jclass adapter_class = env->GetObjectClass(adapter);
+  if (adapter_class == nullptr) {
+    return false;
+  }
+  target->log = env->GetMethodID(adapter_class, "log", "(II[B[[B)V");
+  if (target->log != nullptr) {
+    target->trace = env->GetMethodID(adapter_class, "trace", "(II[BJ)V");
+  }
+  env->DeleteLocalRef(adapter_class);
+  if (target->trace == nullptr) {
+    return false;
+  }
+  target->adapter = NewTrackedGlobalRef(env, adapter);
+  return target->adapter != nullptr;
+}
+
 jlong Create(JNIEnv* env, jclass, jobject listener, jboolean headless,
-             jobject transport) {
+             jobject transport, jobject diagnostics) {
   if (listener == nullptr) {
     ThrowStatus(env, LUX_STATUS_INVALID_ARGUMENT);
     return 0;
@@ -134,14 +244,24 @@ jlong Create(JNIEnv* env, jclass, jobject listener, jboolean headless,
   if (reference == nullptr) {
     return 0;
   }
+  DiagnosticsTarget target;
+  if (diagnostics != nullptr &&
+      !NewDiagnosticsTarget(env, diagnostics, &target)) {
+    DeleteTrackedGlobalRef(env, reference);
+    return 0;
+  }
   Registry& registry = GetRegistry();
   const uint64_t id =
-      registry.AddNotifier(std::make_shared<Notifier>(reference));
+      registry.AddNotifier(std::make_shared<Notifier>(reference, target));
   lux_player_config config{};
   config.struct_size = sizeof(config);
   config.notify = &NotifyThunk;
   config.user_data = reinterpret_cast<void*>(static_cast<uintptr_t>(id));
   config.headless = headless == JNI_TRUE ? 1U : 0U;
+  if (target.adapter != nullptr) {
+    config.log = &LogThunk;
+    config.trace = &TraceThunk;
+  }
   lux_http_transport table{};
   if (transport != nullptr) {
     if (!NewHostTransport(env, transport, &table)) {
@@ -580,7 +700,8 @@ bool RegisterPlayerBindings(JNIEnv* env) {
       {"statusCodes", "()[I", reinterpret_cast<void*>(&StatusCodes)},
       {"errorCodes", "()[I", reinterpret_cast<void*>(&ErrorCodes)},
       {"create",
-       "(Ljava/lang/Runnable;ZLcat/lux/core/LuxHttpTransportAdapter;)J",
+       "(Ljava/lang/Runnable;ZLcat/lux/core/LuxHttpTransportAdapter;"
+       "Lcat/lux/core/LuxDiagnosticsAdapter;)J",
        reinterpret_cast<void*>(&Create)},
       {"destroy", "(J)V", reinterpret_cast<void*>(&Destroy)},
       {"setVideoSurface", "(JLandroid/view/Surface;)V",
