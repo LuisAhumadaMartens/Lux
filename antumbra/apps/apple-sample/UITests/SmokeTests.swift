@@ -11,6 +11,8 @@ private struct Report: Decodable {
     let scrubPreviewCount: Int?
     let lastScrubPreviewPosition: Double?
     let duration: Double
+    let volume: Double
+    let muted: Bool
     let audio: String
     let captions: String
     let video: Bool
@@ -65,6 +67,10 @@ final class SmokeTests: XCTestCase {
         XCTFail("Timed out waiting for \(description): \(String(describing: last))", file: file, line: line)
     }
 
+    private func element(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any)[identifier].firstMatch
+    }
+
     #if os(iOS)
     private func waitForBackground(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         let backgrounded = XCTNSPredicateExpectation(
@@ -76,10 +82,6 @@ final class SmokeTests: XCTestCase {
         XCTAssertEqual(
             XCTWaiter.wait(for: [backgrounded], timeout: 10), .completed,
             "Lux stayed in state \(app.state.rawValue) after pressing Home", file: file, line: line)
-    }
-
-    private func element(_ app: XCUIApplication, _ identifier: String) -> XCUIElement {
-        app.descendants(matching: .any)[identifier].firstMatch
     }
 
     private func tap(_ app: XCUIApplication, _ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -332,6 +334,70 @@ final class SmokeTests: XCTestCase {
     #endif
 
     #if os(tvOS)
+    func testRemoteAdjustsVolumeMutesAndEntersFullscreen() async throws {
+        let stream = try await startServer()
+        let app = launch(["-lux-url", stream, "-lux-setting", "ui.controls.auto_hide_ms=60000",
+                          "-lux-setting", "ui.controls.volume_step=0.1"])
+        waitForPlayback(app, "metadata") { $0.state == "paused" && $0.duration > 29 }
+
+        let remote = XCUIRemote.shared
+        let volume = element(app, "lux.control.volume")
+        let mute = element(app, "lux.control.mute")
+        let fullscreenButton = element(app, "lux.control.fullscreen")
+        let fullscreen = element(app, "lux.fullscreen")
+        func assertVolume(_ expected: Double, muted: Bool = false, line: UInt = #line) {
+            waitForPlayback(app, "volume \(expected) and muted \(muted)", timeout: 5, line: line) {
+                abs($0.volume - expected) < 0.001 && $0.muted == muted
+            }
+        }
+
+        focusSettings(app, remote: remote)
+        remote.press(.right)
+        XCTAssertTrue(mute.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+        remote.press(.right)
+        XCTAssertTrue(volume.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+        assertVolume(1)
+
+        remote.press(.select)
+        XCTAssertTrue(volume.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        remote.press(.left)
+        assertVolume(0.9)
+        XCTAssertTrue(volume.hasFocus)
+        remote.press(.right)
+        assertVolume(1)
+        XCTAssertTrue(volume.hasFocus)
+        remote.press(.left)
+        assertVolume(0.9)
+        remote.press(.select)
+        XCTAssertTrue(volume.wait(for: \.isSelected, toEqual: false, timeout: 5))
+
+        remote.press(.left)
+        XCTAssertTrue(mute.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+        remote.press(.select)
+        assertVolume(0.9, muted: true)
+        remote.press(.select)
+        assertVolume(0.9)
+
+        remote.press(.right)
+        XCTAssertTrue(volume.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+        remote.press(.select)
+        XCTAssertTrue(volume.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        remote.press(.menu)
+        XCTAssertTrue(volume.wait(for: \.isSelected, toEqual: false, timeout: 5))
+        remote.press(.right)
+        XCTAssertTrue(fullscreenButton.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+        XCTAssertFalse(fullscreen.exists)
+        remote.press(.select)
+        XCTAssertTrue(fullscreen.waitForExistence(timeout: 10))
+        focusSettings(app, remote: remote)
+        for _ in 0..<3 {
+            remote.press(.right)
+        }
+        XCTAssertTrue(fullscreenButton.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+        remote.press(.select)
+        XCTAssertTrue(fullscreen.waitForNonExistence(timeout: 10))
+    }
+
     func testRemoteChangesAudioAndCaptionsOnLoadedMedia() async throws {
         let stream = try await startServer()
         let app = launch(["-lux-url", stream, "-lux-setting", "ui.controls.auto_hide_ms=60000"])
