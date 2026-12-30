@@ -421,9 +421,11 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
   if (translator_.ExpireVolume(now_us) && snapshot_ != nullptr) {
     UpdateLayout(layout_.viewport);
   }
-  if (translator_.SelectMouseForMotion(event) && ApplyInputDensity() &&
-      snapshot_ != nullptr) {
-    UpdateLayout(layout_.viewport);
+  if (translator_.SelectMouseForMotion(event)) {
+    const bool density_changed = ApplyInputDensity();
+    if (snapshot_ != nullptr && (density_changed || volume_was_open)) {
+      UpdateLayout(layout_.viewport);
+    }
   }
   ExpireScroll();
   const bool was_using_touch = translator_.UsingTouch();

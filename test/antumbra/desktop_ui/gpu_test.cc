@@ -1529,12 +1529,18 @@ TEST_P(DesktopUiInputTest, OpeningVolumeByTouchKeepsTheControlPositions) {
 
   EXPECT_EQ(rig_->ui->Contexts().density, "desktop");
   const Layout& after = rig_->ui->GetLayout();
-  EXPECT_NE(after.Find(umbra::ui::ControlId::kVolume), nullptr);
+  const auto* popup = after.Find(umbra::ui::ControlId::kVolume);
+  ASSERT_NE(popup, nullptr);
+  ASSERT_TRUE(after.volume_hover.has_value());
   for (const ControlLayout& control : before.controls) {
     const auto* current = after.Find(control.id);
     ASSERT_NE(current, nullptr);
     EXPECT_EQ(current->hit, control.hit);
   }
+
+  const Point popup_centre = popup->hit.Centre();
+  rig_->ui->HandleEvent(MouseMotion(popup_centre.x, popup_centre.y));
+  EXPECT_EQ(rig_->ui->GetLayout().Find(umbra::ui::ControlId::kVolume), nullptr);
 }
 
 TEST_P(DesktopUiInputTest, TelevisionVolumeIsOutsideTheFocusOrder) {
