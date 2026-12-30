@@ -250,7 +250,7 @@ Proposed exclusions await maintainer review.
 | `penumbra/interface/stream_info.h` | 146 | Proposed exclusion | These are native port interfaces, implementation utilities and transport types. Kotlin uses the player through the C ABI and supplies a Surface for video. |
 | `penumbra/interface/subtitle_charset.h` | 6 | Proposed exclusion | These are native port interfaces, implementation utilities and transport types. Kotlin uses the player through the C ABI and supplies a Surface for video. |
 | `penumbra/interface/thread.h` | 6 | Proposed exclusion | These are native port interfaces, implementation utilities and transport types. Kotlin uses the player through the C ABI and supplies a Surface for video. |
-| `penumbra/interface/url_player_types.h` | 49 | Proposed exclusion | These are native port interfaces, implementation utilities and transport types. Kotlin uses the player through the C ABI and supplies a Surface for video. |
+| `penumbra/interface/url_player_types.h` | 61 | Proposed exclusion | These are native port interfaces, implementation utilities and transport types. Kotlin uses the player through the C ABI and supplies a Surface for video. |
 | `umbra/ads/ad_manager.h` | 144 | Proposed exclusion | Kotlin reports breaks and restrictions through LuxPlayer. This interface implements native ad scheduling, content control and provider callbacks. |
 | `umbra/ads/provider.h` | 101 | Proposed exclusion | Android IMA uses its own adapter (#196) and the Kotlin SDK receives provider events through the player. Native provider interfaces are for C++ providers. |
 | `umbra/base/base.h` | 0 | Internal | This header only contains a native test probe in the internal namespace. |

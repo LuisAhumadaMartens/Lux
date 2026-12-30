@@ -32,6 +32,7 @@ C_LINKAGE_GUARD = (["extern", '"C"', "{"], ["}"])
 INTERNAL = {"internal", "detail"}
 CLASS_KEYS = {"class", "struct", "union", "enum"}
 SPECIFIERS = {"consteval", "constexpr", "explicit", "extern", "friend", "inline", "static", "virtual", '"C"'}
+TYPE_PREFIXES = SPECIFIERS | {"const", "volatile"}
 CALLED_SPECIFIERS = {"decltype", "explicit", "noexcept"}
 KEYWORDS = frozenset("""
     alignas alignof asm auto bool break case catch char char8_t char16_t char32_t class concept const consteval
@@ -145,6 +146,11 @@ def matching_groups(tokens):
 
 def unsupported(tokens):
     return ValueError("Cannot inventory C++ declaration: " + " ".join(tokens))
+
+
+def reject_class_keys(tokens):
+    if not CLASS_KEYS.isdisjoint(tokens):
+        raise unsupported(tokens)
 
 
 def is_name(token):
@@ -305,6 +311,31 @@ def declarators(tokens):
     yield tokens[start:len(tokens) if width is None else width]
 
 
+def check_template_parameters(tokens):
+    closes = matching_groups(tokens)
+    index = depth = start = 0
+    while index < len(tokens):
+        token = tokens[index]
+        if token in GROUPS:
+            reject_class_keys(tokens[index:closes[index] + 1])
+            index = closes[index] + 1
+            continue
+        if token in CLASS_KEYS:
+            if token != "class" or index != start:
+                raise unsupported(tokens)
+            end = index + 1
+            if tokens[end:end + 3] == [".", ".", "."]:
+                end += 3
+            if end < len(tokens) and is_name(tokens[end]):
+                end += 1
+            if end < len(tokens) and tokens[end] not in {"=", ","}:
+                raise unsupported(tokens)
+        depth += (token == "<") - (token == ">" and depth > 0)
+        if token == "," and not depth:
+            start = index + 1
+        index += 1
+
+
 def without_specifiers(prefix):
     closes = matching_groups(prefix)
     result = []
@@ -314,10 +345,13 @@ def without_specifiers(prefix):
             closing = closing_angle(prefix, index + 1)
             if closing is None:
                 raise unsupported(prefix)
+            check_template_parameters(prefix[index + 2:closing])
             index = closing + 1
         elif prefix[index] == "[[":
+            reject_class_keys(prefix[index:closes[index] + 1])
             index = closes[index] + 1
         elif prefix[index:index + 2] == ["alignas", "("]:
+            reject_class_keys(prefix[index:closes[index + 1] + 1])
             index = closes[index + 1] + 1
         else:
             result.append(prefix[index])
@@ -337,6 +371,42 @@ def is_class_head(compound, closing_token):
     if closing_token == "{":
         return compound[offset] if not rest or bases else None
     return compound[offset] if not rest or (compound[0] == "enum" and rest[0] == ":") else None
+
+
+def elaborated_types(piece):
+    positions = {i for i, item in enumerate(piece) if item in CLASS_KEYS}
+    if not positions:
+        return []
+    if operator_position(piece) is not None:
+        raise unsupported(piece)
+    starts = [0]
+    paren = parameter_list(before_initializer(piece))
+    if paren is not None:
+        end = matching_groups(piece)[paren]
+        parameters = piece[paren + 1:end]
+        start = paren + 1
+        for parameter in declarators(parameters):
+            starts.append(start)
+            start += len(parameter) + 1
+        trailing = piece[end + 1:]
+        arrow = declarator_position(trailing, {"->", "="})
+        if arrow is not None and trailing[arrow] == "->":
+            starts.append(end + arrow + 2)
+    names = []
+    for start in starts:
+        while start < len(piece) and piece[start] in TYPE_PREFIXES:
+            start += 1
+        if start not in positions:
+            continue
+        if (start + 1 >= len(piece) or not is_name(piece[start + 1])
+                or piece[start + 2:start + 3] in (["::"], ["<"])):
+            raise unsupported(piece)
+        if piece[start] != "enum":
+            names.append(piece[start + 1])
+        positions.remove(start)
+    if positions:
+        raise unsupported(piece)
+    return names
 
 
 def using_names(prefix):
@@ -386,17 +456,25 @@ def declarations(tokens, closes, start, end, type_definitions, owner=(), kind="n
         prefix_start = index
         if not prefix:
             continue
+        alias = prefix[0] == "typedef"
+        compound = prefix[1:] if alias else prefix
         if not public and not ("friend" in prefix and "(" in prefix):
-            if "friend" not in tokens[declaration_start:index] or (prefix[0] == "friend" and token == ";"):
+            if prefix[:2] in (["friend", "class"], ["friend", "struct"], ["friend", "union"]) and token == ";":
+                reject_class_keys(prefix[2:])
                 continue
-            compound = prefix[1:] if prefix[0] == "typedef" else prefix
-            name = is_class_head(compound, token) if token == "{" and compound[0] in CLASS_KEYS else None
-            if name is None:
-                raise unsupported(prefix)
-            names.update(declarations(tokens, closes, body_start, body_end, type_definitions,
-                                      (*owner, name), compound[0], False))
+            name = is_class_head(compound, token) if compound and compound[0] in CLASS_KEYS else None
+            if name is not None:
+                reject_class_keys(compound[2:])
+                if token == "{":
+                    names.update(declarations(tokens, closes, body_start, body_end, type_definitions,
+                                              (*owner, name), compound[0], False))
+            else:
+                reject_class_keys(prefix)
+                if "friend" in tokens[body_start:body_end]:
+                    raise unsupported(prefix)
             continue
         if kind == "enum":
+            reject_class_keys(prefix)
             if token == "{" or not is_name(prefix[0]) or prefix[1:2] not in ([], ["="]):
                 raise unsupported(prefix)
             record(prefix[0])
@@ -418,22 +496,25 @@ def declarations(tokens, closes, start, end, type_definitions, owner=(), kind="n
             names.update(declarations(tokens, closes, body_start, body_end, type_definitions, owner))
             continue
         if prefix[0] == "static_assert" and token == ";":
+            reject_class_keys(prefix)
             continue
         if prefix[0] == "using":
             if token != ";":
                 raise unsupported(prefix)
+            reject_class_keys(prefix)
             for name in using_names(prefix):
                 record(name)
             continue
         if prefix[0] == "friend" and "(" not in prefix and token == ";":
+            reject_class_keys(prefix[2:])
             continue
-        alias = prefix[0] == "typedef"
-        compound = prefix[1:] if alias else prefix
         if compound[0] == "requires" and not CLASS_KEYS.isdisjoint(compound):
             raise unsupported(prefix)
         if compound[0] in CLASS_KEYS:
             name = is_class_head(compound, token)
             specialisation = compound[2:3] == ["<"]
+            if name is not None:
+                reject_class_keys(compound[2:])
             if name is not None and token == "{":
                 record(name)
                 if not specialisation:
@@ -459,12 +540,21 @@ def declarations(tokens, closes, start, end, type_definitions, owner=(), kind="n
             raise unsupported(prefix)
         if token == "{" and "friend" in tokens[body_start:body_end]:
             raise unsupported(prefix)
+        if kind != "namespace":
+            reject_class_keys(compound)
         for position, piece in enumerate(declarators(compound)):
             if not piece:
                 raise unsupported(compound)
-            record(declaration_name(piece, owner[-1] if owner else None, continued=bool(position)))
+            name = declaration_name(piece, owner[-1] if owner else None, continued=bool(position))
+            if kind == "namespace":
+                for type_name in elaborated_types(piece):
+                    if alias and name == type_name:
+                        raise unsupported(piece)
+                    type_definitions.setdefault("::".join((*owner, type_name)), False)
+            record(name)
     remainder = without_specifiers(tokens[prefix_start:end])
     if remainder and public:
+        reject_class_keys(remainder)
         if kind != "enum" or not is_name(remainder[0]) or remainder[1:2] not in ([], ["="]):
             raise unsupported(remainder)
         record(remainder[0])
@@ -528,6 +618,7 @@ def macro_names(content):
 
 def public_declarations(header):
     source = header.read_text(encoding="utf-8")
+    source = re.sub(r"\\[ \t]*\n", "", source)
     content = COMMENTS_AND_LITERALS.sub(
         lambda match: " " if match[0].startswith(("//", "/*")) else match[0], source)
     if re.search(r'\b(?:u8|[uUL])?R"', content):

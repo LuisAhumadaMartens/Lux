@@ -292,10 +292,11 @@
       "status": "Proposed exclusion",
       "reason": "These are native port interfaces, implementation utilities and transport types. Kotlin uses the player through the C ABI and supplies a Surface for video.",
       "symbols": {
-        "penumbra::": "UrlMediaDescription UrlPlayerCapabilities UrlPlayerConfig UrlPlayerFeatures UrlPlayerProtocols UrlTrack",
-        "penumbra::UrlMediaDescription::": "audio_tracks buffered external_playback_active live operator== text_tracks timeline video_height video_width zero_date_unix_micros",
+        "penumbra::": "UrlInterstitial UrlMediaDescription UrlPlayerCapabilities UrlPlayerConfig UrlPlayerFeatures UrlPlayerProtocols UrlTrack",
+        "penumbra::UrlInterstitial::": "duration id operator== restrict_jump restrict_skip resume_offset start",
+        "penumbra::UrlMediaDescription::": "active_interstitial_id audio_tracks buffered external_playback_active interstitial_time interstitials live operator== text_tracks timeline video_height video_width zero_date_unix_micros",
         "penumbra::UrlPlayerCapabilities::": "features max_players maximum_rate minimum_rate operator== protocols supported",
-        "penumbra::UrlPlayerConfig::": "allow_external_playback api_version display initial_ticket playback_rate preserves_pitch start_position url video_ceiling",
+        "penumbra::UrlPlayerConfig::": "allow_external_playback api_version display initial_ticket playback_rate present_interstitials preserves_pitch start_position url video_ceiling",
         "penumbra::UrlPlayerFeatures::": "audio_selection external_playback fast_seek interstitials operator== pitch_control text_selection video_ceiling wall_clock",
         "penumbra::UrlPlayerProtocols::": "hls operator==",
         "penumbra::UrlTrack::": "descriptive id label language operator== selected"

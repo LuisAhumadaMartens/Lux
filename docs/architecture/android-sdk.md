@@ -225,8 +225,14 @@ entries before report generation. A bound entry names its Kotlin class, and each
 of that class in the recorded public API.
 
 Public forward declarations of classes, primary class templates, unions, and opaque enums count towards the
-inventory. Repeated declarations of a type in the same header share a single entry with its definition. The
-scan rejects forward declarations of template specialisations.
+inventory. At namespace scope, the scan also counts unqualified class and union tags in simple return and
+parameter types. Those tags can declare a type on first use. Repeated declarations in the same scope and
+header share a single entry with the definition. The scan joins continued source lines before reading
+declarations and directives.
+
+For more complex declarators, including class members that use an elaborated type, declare the type separately
+and refer to it by name without the class key. The scan rejects those elaborated forms and forward
+declarations of template specialisations.
 
 The scanner is not a C++ compiler, so it stops on anything it does not recognise instead of leaving it out. It
 accepts one public header install rule, `install(DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")`,

@@ -140,6 +140,8 @@ class KotlinCoverageTest(unittest.TestCase):
              "umbra::base::NewDiagnostic"),
             ("umbra/base/url_redactor.h", "template<class T> struct CodecTraits; struct Future;",
              r"umbra::base::CodecTraits, umbra::base::Future"),
+            ("umbra/base/url_redactor.h", "struc\\\nt Future* CreateFuture(); void Read(struct Extra*);",
+             r"umbra::base::Extra, umbra::base::Future"),
             ("umbra/drm/drm.h", "class Monitor { public: void Update(); private: void Hidden(); };",
              "umbra::drm::Monitor::Update"),
             ("umbra/ads/ad_manager.h", "int ResolveOffset(double seconds);",
@@ -209,14 +211,56 @@ class KotlinCoverageTest(unittest.TestCase):
     def test_public_declarations_see_inline_namespaces_and_elaborated_return_types(self):
         header = self.write("example.h", """
             namespace n { inline namespace v1 { int new_api(); } struct Opaque* open(); }
-            namespace n::inline v2 { enum Mode mode(); union Value* value(); }
+            namespace n::inline v2 {
+              enum Mode : int;
+              enum Mode mode();
+              union Value* value();
+            }
         """)
         self.assertEqual(public_declarations(header), {
             "n::v1::new_api": 1,
+            "n::Opaque": 1,
             "n::open": 1,
+            "n::v2::Mode": 1,
+            "n::v2::Value": 1,
             "n::v2::mode": 1,
             "n::v2::value": 1,
         })
+
+    def test_elaborated_types_share_the_entry_for_a_forward_declaration_or_definition(self):
+        names = public_declarations(self.write("example.h", """
+            namespace n {
+              struct Future* CreateFuture();
+              void Read(const struct Extra*, struct Future*);
+              auto Other() -> union Result*;
+              struct Future {};
+            }
+            namespace n { struct Extra; union Result; }
+            namespace other { struct Extra* Read(); }
+        """))
+        self.assertEqual(names, {
+            "n::CreateFuture": 1,
+            "n::Extra": 1,
+            "n::Future": 1,
+            "n::Other": 1,
+            "n::Read": 1,
+            "n::Result": 1,
+            "other::Extra": 1,
+            "other::Read": 1,
+        })
+
+    def test_line_splicing_precedes_comment_removal_and_directive_recognition(self):
+        splice = "\\\n"
+        lines = [
+            "/" + splice + "/ struct Ignored;",
+            "// struct AlsoIgnored;" + splice + "struct StillIgnored;",
+            "#de" + splice + "fine LIMIT 1",
+            "#i" + splice + "f defined(LIMIT)",
+            "struc" + splice + "t Fu" + splice + "ture* Create();",
+            "#end" + splice + "if",
+        ]
+        header = self.write("example.h", "\n".join(lines) + "\n")
+        self.assertEqual(public_declarations(header), {"LIMIT": 1, "Future": 1, "Create": 1})
 
     def test_public_declarations_keep_every_declarator(self):
         header = self.write("example.h", """
@@ -356,6 +400,16 @@ class KotlinCoverageTest(unittest.TestCase):
             "template <class T> requires Fits<T> struct Box;",
             "template <class T> struct Box {}; template <> struct Box<int>;",
             "template <class T> struct Box {}; template <class T> struct Box<T*>;",
+            "class Outer { void Read(struct Hidden*); };",
+            "class Outer { class Inner { struct Hidden* value; }; };",
+            "void Read(void (*callback)(struct Hidden*));",
+            "void Read(int n = sizeof(struct Hidden*));",
+            "static_assert(sizeof(struct Hidden*) > 0);",
+            "using Alias = struct Hidden*;",
+            "template <struct Hidden* Value> void Read();",
+            "template <class T = struct Hidden> void Read();",
+            "template <typename T = Pair<int, class Hidden>> void Read();",
+            "alignas(sizeof(struct Hidden*)) extern int value;",
             "struct Player::State : std::integral_constant<int, sizeof(int)> { void reset(); };",
             "struct Limits { static constexpr std::size_t (max)() noexcept { return 1; } };",
             "struct Binding { std::string (Widget::*getter)() const; };",
