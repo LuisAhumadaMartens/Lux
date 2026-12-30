@@ -95,6 +95,9 @@ of the player instead of sitting above it, and grows upwards. An ad break keeps 
 `centre_play.mjs` draws the centre play button inside the picture surface, so a swipe that starts on it still reaches the
 gestures of the picture. It is hidden from assistive technology and takes no focus, because the bar has the same button.
 
+`ad_dots.mjs` draws the round ad marks of a theme with `ui.progress.ad_marks` set to `dot`. It puts them beside the
+track, not in it, and cuts the gaps out of the track with a mask, so that the picture shows through them.
+
 ## Preferred aspect ratio
 
 The element applies the `size` section of the UI, which carries the ratio that

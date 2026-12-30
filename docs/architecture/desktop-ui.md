@@ -211,6 +211,8 @@ every theme layout:
 - `Layout::centre_play` holds the centre play button for the size of the window. It is not among the controls, so hit
   testing for hover, keyboard traversal and the accessibility tree never return it. `InputTranslator` toggles playback
   when a press on the picture ends inside it.
+- With round ad marks, `CutTrackForAds` finds the gaps, and `CutBarCommand` draws each bar of the track with concave ends
+  at them. The dots then sit in the gaps, and `ThemedChromeMotion` fades them with the track.
 - A glass panel has rounded corners. The overlay builder draws its backdrop as a fan of triangles that follows the
   corners and its tint and fallback as rounded boxes.
 - The shadow of a glass panel is a mesh of rings around the panel. The opacity of each vertex is that of a blurred box, and
@@ -265,7 +267,7 @@ every theme layout:
   right edge in the mirrored pseudo-locale. The title and message wrap at spaces so that every line, and therefore
   the trailing error code, stays inside the panel at narrow viewports. A single word wider than the panel breaks at a
   character boundary, and the panel grows taller to hold the wrapped lines.
-- The spinner is eight dots on a circle at the centre of the window.
+- The spinner is eight dots on a circle at the centre of the window. A theme can set its size.
 
 ## States
 

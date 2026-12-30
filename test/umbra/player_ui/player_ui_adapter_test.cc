@@ -1584,6 +1584,7 @@ TEST_F(UiConfigWatchTest, TwoWatchesBothHearAChange) {
 }
 
 TEST_F(PlayerUiAdapterTest, TouchAndTelevisionHaveTheirOwnHideDelay) {
+  Attach();
   const auto delay = [&](ui::Layout layout) {
     return UiConfigFromSettings(*player_, layout, false).auto_hide_ms;
   };

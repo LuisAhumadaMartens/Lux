@@ -345,6 +345,47 @@ TEST_P(ThemeMatrixTest, ProgressStatesAndBottomShade) {
   expect("progress_shade_awake");
 }
 
+TEST_P(ThemeMatrixTest, AdDotsLeaveRoundGapsInTheTrack) {
+  RigOptions options;
+  options.width = 960;
+  options.height = 540;
+  options.config.progress_wake = umbra::ui::ProgressWake::kHover;
+  options.config.progress_knob = umbra::ui::ProgressKnob::kAwake;
+  options.config.progress_style =
+      umbra::ui::ProgressStyle{.rest_height_px = 4,
+                               .awake_height_px = 8,
+                               .rest_opacity = 0.22,
+                               .near_opacity = 0.22,
+                               .show_buffered = false};
+  options.config.ad_marks = umbra::ui::AdMarks::kDot;
+  const std::unique_ptr<Rig> rig = MakeRig(options);
+  if (rig == nullptr) {
+    return;
+  }
+  SharedState state;
+  state.duration_us = 54'800'000;
+  state.position_us = state.duration_us / 2;
+  state.volume = 0.8;
+  Present(rig->harness, state);
+  const auto at = [&](double fraction, bool played) {
+    return umbra::ui::AdTimelineMarker{
+        .start_us = static_cast<std::int64_t>(
+            static_cast<double>(state.duration_us) * fraction),
+        .style = umbra::ui::AdMarkerStyle::kHighlight,
+        .played = played};
+  };
+  rig->harness.Send(umbra::ui::AdMarkersChanged{
+      {at(0.2, true), at(0.52, false), at(0.8, false)}});
+  static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
+  rig->harness.AdvanceMillis(250);
+  const std::string suffix =
+      GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
+          ? ""
+          : "_" + penumbra::desktop::testing::BackendName(GetParam());
+  const RgbaImage image = rig->Render();
+  testing::ExpectGolden("progress_ad_dots", image, suffix, ToleranceFor(image));
+}
+
 TEST_P(ThemeMatrixTest, OneChangedColourTokenFailsEveryFrameOfItsTheme) {
   const SharedState state = ReadSharedState();
   const std::vector<OfficialTheme> themes = OfficialThemes();

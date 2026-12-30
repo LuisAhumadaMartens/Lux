@@ -1204,6 +1204,9 @@ input.volume {
   margin-block: calc((var(--seek-rest-height, var(--lux-spacing-small)) * var(--seek-tv-scale, 1) - var(--lux-target-minimum)) / 2);
   pointer-events: auto;
 }
+.root[data-control-spacing][data-progress-states] .seekbar {
+  --seek-shift: calc(var(--lux-target-minimum) * 0);
+}
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .seekbar:is(.row:has(+ .row) > .progress:only-child > *, .row[data-wrapped] > .progress > *) {
   --seek-spare: calc((var(--lux-target-minimum) - var(--seek-rest-height) * var(--seek-tv-scale, 1)) / 2);
   --seek-shift: calc(var(--seek-spare) - var(--control-seek-below));
@@ -1214,13 +1217,13 @@ input.volume {
   content: "";
   position: absolute;
   inset: 100% 0 auto;
-  height: var(--seek-shift, 0px);
+  height: var(--seek-shift);
 }
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .controls :is(.track, .ad-dots, .seek-knob) {
-  translate: 0 var(--seek-shift, 0px);
+  translate: 0 var(--seek-shift);
 }
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .scrub-time {
-  margin-bottom: calc(var(--seek-shift, 0px) * -1);
+  margin-bottom: calc(var(--seek-shift) * -1);
 }
 .root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] .seekbar {
   margin-block: 0;
@@ -1233,7 +1236,7 @@ input.volume {
   bottom: 0;
 }
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .region[data-region="bottom"] .row:not([data-wrapped]) > .progress:only-child :is(.track, .ad-dots, .seek-knob) {
-  translate: 0 calc((var(--seek-rest-height) - var(--seek-height)) * var(--seek-tv-scale, 1) / 2 + var(--seek-shift, 0px));
+  translate: 0 calc((var(--seek-rest-height) - var(--seek-height)) * var(--seek-tv-scale, 1) / 2 + var(--seek-shift));
 }
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .region[data-region="bottom"] .row {
   transition: translate 160ms;
