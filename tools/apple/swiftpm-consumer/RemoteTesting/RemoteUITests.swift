@@ -1,4 +1,7 @@
 import XCTest
+#if os(iOS)
+import UIKit
+#endif
 
 @MainActor
 final class RemoteUITests: XCTestCase {
@@ -13,6 +16,72 @@ final class RemoteUITests: XCTestCase {
         XCTAssertTrue(mute.isEnabled)
         XCTAssertTrue(app.descendants(matching: .any)["lux.control.seek_bar"].exists)
         try app.performAccessibilityAudit()
+    }
+
+    func testVideoFitSnapshots() async throws {
+        continueAfterFailure = false
+        let fixture = try XCTUnwrap(
+            Bundle(for: Self.self).url(forResource: "h264_high_bframes", withExtension: "mp4"))
+        let server = try ClipServer(clip: Data(contentsOf: fixture))
+        defer { server.stop() }
+        let address = try await server.start()
+
+        for (fit, expectedUpperRight) in [
+            ("contain", [255, 255, 255]),
+            ("cover", [255, 0, 255]),
+            ("stretch", [0, 255, 255]),
+        ] {
+            let app = XCUIApplication()
+            app.launchEnvironment["LUX_REMOTE_CLIP"] = address
+            app.launchEnvironment["LUX_REMOTE_VIDEO_FIT"] = fit
+            app.launch()
+            defer { app.terminate() }
+
+            let video = app.descendants(matching: .any)["host.video"]
+            XCTAssertTrue(video.waitForExistence(timeout: 5))
+            let screenshot = try videoFrame(video)
+            let attachment = XCTAttachment(screenshot: screenshot)
+            attachment.name = "video-fit-\(fit)"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+
+            let image = try XCTUnwrap(screenshot.image.cgImage)
+            XCTAssertEqual(image.width, image.height)
+            let upperRight = try rgb(image, x: 0.97, y: 0.07)
+            for (actual, expected) in zip(upperRight, expectedUpperRight) {
+                XCTAssertEqual(Double(actual), Double(expected), accuracy: 75, "\(fit): \(upperRight)")
+            }
+        }
+    }
+
+    private func videoFrame(_ video: XCUIElement) throws -> XCUIScreenshot {
+        var frame: XCUIScreenshot?
+        let presented = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            MainActor.assumeIsolated {
+                let screenshot = video.screenshot()
+                guard let image = screenshot.image.cgImage,
+                      let rgb = try? self.rgb(image, x: 0.97, y: 0.5),
+                      (rgb.min() ?? 255) < 100, (rgb.max() ?? 0) > 180 else { return false }
+                frame = screenshot
+                return true
+            }
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [presented], timeout: 15), .completed)
+        return try XCTUnwrap(frame)
+    }
+
+    private func rgb(_ image: CGImage, x: Double, y: Double) throws -> [UInt8] {
+        let pixel = try XCTUnwrap(image.cropping(to: CGRect(
+            x: Int(Double(image.width) * x), y: Int(Double(image.height) * y), width: 1, height: 1)))
+        var bytes = [UInt8](repeating: 0, count: 4)
+        try bytes.withUnsafeMutableBytes { buffer in
+            let context = try XCTUnwrap(CGContext(
+                data: buffer.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                space: try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(pixel, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        return Array(bytes.prefix(3))
     }
     #endif
 
