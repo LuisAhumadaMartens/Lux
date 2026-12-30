@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.Dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import cat.lux.LuxUiIntent
@@ -67,6 +69,7 @@ class LuxPlayerThemeLayoutTest {
     private lateinit var player: LuxPlayer
     private var ui: LuxUi? = null
     private var arrange: (LuxUiThemeLayout) -> LuxUiThemeLayout = { it }
+    private var maxPlayerWidth = Dp.Infinity
 
     @Before
     fun loadTheMedia() {
@@ -110,6 +113,32 @@ class LuxPlayerThemeLayoutTest {
         assertEquals(2, lines.size)
         walk(lines)
         assertDrawnInGraphOrder(lines)
+    }
+
+    @Test
+    fun aNarrowTelevisionRowRevealsEachControlInTheNativeFocusOrder() {
+        maxPlayerWidth = style.target * 3
+        val lines = show(INLINE, "inline")
+        val controls = lines.last()
+        assertEquals(listOf(SEEK), lines.first())
+        assertTrue(controls.size > 3)
+        val player = bounds("player")
+        val targetWidth = with(compose.density) { style.target.toPx() }
+        assertTrue(player.width < targetWidth * controls.size)
+
+        focus(SEEK)
+        assertEquals(controls.first(), press(KeyEvent.KEYCODE_DPAD_DOWN))
+        val rowY = bounds(controls.first()).center.y
+        assertTrue(bounds(SEEK).bottom <= rowY)
+        for (control in controls.drop(1)) {
+            assertEquals(control, press(KeyEvent.KEYCODE_DPAD_RIGHT))
+            assertVisibleInRow(control, player, rowY, targetWidth)
+        }
+        for (control in controls.dropLast(1).reversed()) {
+            assertEquals(control, press(KeyEvent.KEYCODE_DPAD_LEFT))
+            assertVisibleInRow(control, player, rowY, targetWidth)
+        }
+        assertEquals(SEEK, press(KeyEvent.KEYCODE_DPAD_UP))
     }
 
     @Test
@@ -224,7 +253,7 @@ class LuxPlayerThemeLayoutTest {
         compose.setContent {
             val live = rememberLuxChromeState(created)
             val state = remember(live) { live.arranged(arrange) }
-            Box(modifier = Modifier.fillMaxSize().background(BACKDROP)) {
+            Box(modifier = Modifier.widthIn(max = maxPlayerWidth).fillMaxSize().background(BACKDROP)) {
                 LuxPlayerChrome(state, title = TITLE)
             }
         }
@@ -359,6 +388,18 @@ class LuxPlayerThemeLayoutTest {
             }
             floor = boxes.maxOf { it.bottom }
         }
+    }
+
+    private fun assertVisibleInRow(
+        control: String,
+        player: Rect,
+        rowY: Float,
+        targetWidth: Float,
+    ) {
+        val box = bounds(control)
+        assertEquals(control, rowY, box.center.y, PIXEL)
+        assertTrue(control, box.width >= targetWidth - PIXEL)
+        assertTrue(control, box.left >= player.left - PIXEL && box.right <= player.right + PIXEL)
     }
 
     private fun focus(name: String) {

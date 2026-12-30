@@ -4,18 +4,25 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -219,8 +226,9 @@ private fun LuxLayoutRegion(
     val layout = state.themeLayout.value
     val controls = luxLayoutControls(state.controls.value.items, modes.layout)
     val showsTime = !modes.ad.active && SEEK_BAR in controls
+    val television = modes.layout == LuxUiLayout.Tv
     val lines =
-        luxLayoutDrawnLines(region, layout, controls, modes.layout == LuxUiLayout.Tv, showsTime, title != null)
+        luxLayoutDrawnLines(region, layout, controls, television, showsTime, title != null)
     if (lines.isEmpty()) {
         return
     }
@@ -253,7 +261,8 @@ private fun LuxLayoutRegion(
                     line.any { item ->
                         item.kind == LuxUiLayoutItemKind.Progress && item.controls.any { it in controls }
                     }
-                LuxLayoutLine(spacing = style.tight, fills = fills || seeks) {
+                val scrolls = television && !seeks
+                val content: @Composable (Int?) -> Unit = { viewport ->
                     for (item in line) {
                         LuxLayoutItem(
                             state = state,
@@ -264,11 +273,26 @@ private fun LuxLayoutRegion(
                             clock = clock,
                             mirrored = mirrored,
                             target = target,
+                            viewport = viewport,
                             showsTime = showsTime && luxLayoutShowsTime(layout, item.kind),
                             title = title,
                             shared = line.size > 1,
                         )
                     }
+                }
+                if (scrolls) {
+                    BoxWithConstraints {
+                        val viewport = constraints.maxWidth
+                        val scroll =
+                            if (constraints.hasBoundedWidth) {
+                                Modifier.horizontalScroll(rememberScrollState())
+                            } else {
+                                Modifier
+                            }
+                        LuxLayoutLine(style.tight, fills, scroll, viewport) { content(viewport) }
+                    }
+                } else {
+                    LuxLayoutLine(spacing = style.tight, fills = fills || seeks) { content(null) }
                 }
             }
         }
@@ -279,12 +303,14 @@ private fun LuxLayoutRegion(
 private fun LuxLayoutLine(
     spacing: Dp,
     fills: Boolean,
+    modifier: Modifier = Modifier,
+    viewport: Int? = null,
     content: @Composable () -> Unit,
 ) {
-    Layout(content = content) { measurables, constraints ->
+    Layout(content = content, modifier = modifier) { measurables, constraints ->
         val gap = spacing.roundToPx()
-        val limit = constraints.maxWidth
-        val stretches = fills && constraints.hasBoundedWidth
+        val limit = viewport ?: constraints.maxWidth
+        val stretches = fills && limit != Constraints.Infinity
         val loose = Constraints(maxWidth = limit, maxHeight = constraints.maxHeight)
         val cells = measurables.map { it.layoutId as? LuxLayoutCell ?: FIXED_CELL }
         val placeables =
@@ -296,8 +322,11 @@ private fun LuxLayoutLine(
                 placeables[index]?.width ?: (cells[index].minimum?.roundToPx() ?: 0)
             }
         val lines =
-            luxLayoutBreaks(minimums, cells.map { it.time }, cells.map { it.minimum != null }, gap, limit)
-                .filter { it.isNotEmpty() }
+            if (viewport != null) {
+                listOf(measurables.indices.toList())
+            } else {
+                luxLayoutBreaks(minimums, cells.map { it.time }, cells.map { it.minimum != null }, gap, limit)
+            }.filter { it.isNotEmpty() }
         val heights = IntArray(lines.size)
         val shares = IntArray(lines.size)
         var widest = 0
@@ -327,7 +356,7 @@ private fun LuxLayoutLine(
             }
             widest = maxOf(widest, width)
         }
-        val width = if (stretches) limit else widest.coerceIn(constraints.minWidth, constraints.maxWidth)
+        val width = maxOf(widest, if (stretches) limit else 0).coerceIn(constraints.minWidth, constraints.maxWidth)
         val height = heights.sum() + gap * (lines.size - 1).coerceAtLeast(0)
         layout(width, height.coerceIn(constraints.minHeight, constraints.maxHeight)) {
             var top = 0
@@ -348,6 +377,7 @@ private fun LuxLayoutLine(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun LuxLayoutItem(
     state: LuxChromeState,
@@ -358,6 +388,7 @@ private fun LuxLayoutItem(
     clock: State<Long>,
     mirrored: Boolean,
     target: String?,
+    viewport: Int?,
     showsTime: Boolean,
     title: String?,
     shared: Boolean,
@@ -366,8 +397,21 @@ private fun LuxLayoutItem(
     when (item.kind) {
         LuxUiLayoutItemKind.Slot -> {
             for (control in placed) {
-                Box(modifier = Modifier.layoutId(FIXED_CELL)) {
-                    LuxBarControl(state, style, strings, control, mirrored, target == control.name)
+                val focused = target == control.name
+                val reveal =
+                    if (viewport != null) {
+                        val requester = remember { BringIntoViewRequester() }
+                        if (focused) {
+                            LaunchedEffect(requester, control.name, viewport) {
+                                requester.bringIntoView()
+                            }
+                        }
+                        Modifier.bringIntoViewRequester(requester)
+                    } else {
+                        Modifier
+                    }
+                Box(modifier = Modifier.layoutId(FIXED_CELL).then(reveal)) {
+                    LuxBarControl(state, style, strings, control, mirrored, focused)
                 }
             }
             if (item.grow) {

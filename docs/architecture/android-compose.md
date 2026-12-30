@@ -80,7 +80,9 @@ instead of its own two-row bar:
   whole width of the player there, so the progress bar is never drawn without width.
 - In the TV layout a progress bar that shares a row is drawn on its own line above the rest of the row. The focus
   graph of the state machine has the seek bar on its own row there, so the up and down keys match what is drawn.
-- A row that does not fit the width is never squeezed. First a progress bar that shares the row moves to its own
+- A TV row that exceeds the player width scrolls horizontally to reveal the focused control. Its controls stay on
+  one line so the left and right keys follow the same row as the focus graph.
+- Outside the TV layout, a row that exceeds the width can wrap. First a progress bar that shares the row moves to its own
   line above, then the time readout does, and the controls that still do not fit wrap onto further lines. The
   `inline` layout therefore keeps one row on a wide screen and takes two on a narrow phone.
 - A phone layout still leaves the volume slider out.
@@ -100,8 +102,9 @@ built-in bar.
 `LuxLayoutChromeTest` draws layouts from fixtures and checks where each region and item lies.
 `LuxPlayerThemeLayoutTest` attaches the native state machine in the TV layout with an AAC fixture loaded. For each
 official theme it walks every control with the directional pad in the order of the focus graph and back, and checks
-that the controls are drawn in that order. On a television it also reads pixels of the drawn frame: the video shows
-through the middle, the bottom region is drawn over the scrim, and the focused control has the focus ring.
+that the controls are drawn in that order, including in a narrow TV player. On a television it also reads pixels of
+the drawn frame: the video shows through the middle, the bottom region is drawn over the scrim, and the focused
+control has the focus ring.
 `LuxLayoutLinesTest` covers the line breaking on the JVM.
 
 ## Picture shape

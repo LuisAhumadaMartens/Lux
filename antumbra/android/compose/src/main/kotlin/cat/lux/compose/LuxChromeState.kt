@@ -24,7 +24,7 @@ import cat.lux.core.LuxUiThemeLayout
 import cat.lux.core.renderer.LuxRendererContext
 import cat.lux.settings.LuxSettings
 
-public class LuxChromeState(
+public class LuxChromeState @JvmOverloads constructor(
     public val controls: State<LuxUiControls>,
     public val menu: State<LuxUiMenu>,
     public val seekBar: State<LuxUiSeekBar>,
