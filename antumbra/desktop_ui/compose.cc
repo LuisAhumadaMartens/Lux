@@ -2025,7 +2025,6 @@ class Painter {
     collect_occupied_ = captions && input_.caption_layout.avoid_controls;
     clip_ = {0, 0, input_.viewport.width, input_.viewport.height};
     UpdateThemedTrack();
-    bottom_shade_eligible_ = BottomShadeEligible();
     PaintBottomShade();
     const auto background = list_.Size();
     if (layout_->error.has_value()) {
@@ -2147,19 +2146,45 @@ class Painter {
                              ? rest_height
                              : input_.chrome_motion->track_height.Current(
                                    rest_height, input_.now_us);
+    const float top = seek.track.Centre().y - (height / 2);
     if (view_model_->progress.wake == umbra::ui::ProgressWake::kProximity) {
-      const float vertical = seek.track.Centre().y - height / 2;
       return std::hypot(std::max({seek.track.x - pointer.x,
                                   pointer.x - seek.track.Right(), 0.0F}),
-                        std::max({vertical - pointer.y,
-                                  pointer.y - (vertical + height), 0.0F})) <=
+                        std::max({top - pointer.y, pointer.y - (top + height),
+                                  0.0F})) <=
              static_cast<float>(view_model_->progress.proximity_px);
     }
-    const Rect hover{seek.track.x - kTrackHoverSide,
-                     seek.track.Centre().y - height / 2 - kTrackHoverVertical,
-                     seek.track.width + 2 * kTrackHoverSide,
-                     height + 2 * kTrackHoverVertical};
+    const Rect hover{seek.track.x - kTrackHoverSide, top - kTrackHoverVertical,
+                     seek.track.width + (2 * kTrackHoverSide),
+                     height + (2 * kTrackHoverVertical)};
     return hover.Contains(pointer);
+  }
+
+  [[nodiscard]] std::optional<double> TrackPreview(float rest_height) const {
+    if (const auto& scrub = view_model_->seek_bar.scrub; scrub.has_value()) {
+      return scrub->fraction;
+    }
+    const ControlLayout* seek = layout_->Find(ControlId::kSeekBar);
+    const auto pointer = input_.interaction.pointer;
+    if (view_model_->modes.chrome_visible && seek != nullptr &&
+        pointer.has_value() && OverThemedTrack(*seek, *pointer, rest_height)) {
+      return SliderFraction(*seek, pointer->x);
+    }
+    return std::nullopt;
+  }
+
+  [[nodiscard]] float ThemedKnobScale(bool touch_chrome,
+                                      bool touch_dragging) const {
+    const auto knob = view_model_->progress.knob;
+    if (knob == umbra::ui::ProgressKnob::kNever ||
+        (knob == umbra::ui::ProgressKnob::kAwake && !track_look_.awake &&
+         !touch_chrome)) {
+      return 0;
+    }
+    if (touch_dragging) {
+      return kTouchDragKnobScale;
+    }
+    return track_look_.tv_focus ? kTvFocusKnobScale : 1.0F;
   }
 
   void UpdateThemedTrack() {
@@ -2173,26 +2198,18 @@ class Painter {
       return;
     }
     const auto& theme = *progress.style;
-    const ControlLayout* seek = layout_->Find(ControlId::kSeekBar);
-    const auto pointer = input_.interaction.pointer;
     const bool dragging = view_model_->seek_bar.scrub.has_value();
     const bool showing = view_model_->modes.chrome_visible;
     const bool focused = showing && Focused(ControlId::kSeekBar);
-    const bool hover =
-        showing && seek != nullptr && pointer.has_value() &&
-        OverThemedTrack(*seek, *pointer,
-                        static_cast<float>(theme.rest_height_px));
+    track_look_.preview =
+        TrackPreview(static_cast<float>(theme.rest_height_px));
     const bool tv = view_model_->modes.layout == umbra::ui::Layout::kTv;
     const bool tv_focus = focused && tv;
     track_look_.tv_focus = tv_focus;
     const bool wake_by_setting =
         showing && progress.wake == umbra::ui::ProgressWake::kAlways;
-    track_look_.awake = dragging || hover || focused || wake_by_setting;
-    if (dragging) {
-      track_look_.preview = view_model_->seek_bar.scrub->fraction;
-    } else if (hover) {
-      track_look_.preview = SliderFraction(*seek, pointer->x);
-    }
+    track_look_.awake =
+        track_look_.preview.has_value() || focused || wake_by_setting;
     track_look_.near = track_look_.awake || (showing && NearControls());
     const bool touch_chrome = showing && input_.touch_input;
     const bool touch_dragging = touch_chrome && dragging;
@@ -2208,20 +2225,14 @@ class Painter {
                          : std::max(kTvRailMinimumOpacity,
                                     static_cast<float>(theme.near_opacity));
     }
-    const bool show_knob = progress.knob == umbra::ui::ProgressKnob::kAlways ||
-                           (progress.knob == umbra::ui::ProgressKnob::kAwake &&
-                            (track_look_.awake || touch_chrome));
-    const float knob_scale = !show_knob       ? 0.0F
-                             : touch_dragging ? kTouchDragKnobScale
-                             : tv_focus       ? kTvFocusKnobScale
-                                              : 1.0F;
     track_look_.height =
         Animate(&ThemedChromeMotion::track_height,
                 height + (enlarged ? 3.0F : 0.0F), kTrackHeightDurationUs);
     track_look_.rail_opacity = Animate(&ThemedChromeMotion::rail_opacity,
                                        rail_opacity, kRailOpacityDurationUs);
-    track_look_.knob_scale = Animate(&ThemedChromeMotion::knob_scale,
-                                     knob_scale, kKnobScaleDurationUs);
+    track_look_.knob_scale = Animate(
+        &ThemedChromeMotion::knob_scale,
+        ThemedKnobScale(touch_chrome, touch_dragging), kKnobScaleDurationUs);
   }
 
   [[nodiscard]] const ButtonColours& ColoursFor(ControlId id,
@@ -2682,8 +2693,7 @@ class Painter {
   }
 
   [[nodiscard]] bool BottomShadeEligible() const {
-    return view_model_->progress.bottom_shade.has_value() &&
-           !view_model_->modes.ad_active &&
+    return !view_model_->modes.ad_active &&
            view_model_->modes.presentation !=
                umbra::ui::PresentationMode::kPictureInPicture &&
            std::ranges::none_of(
@@ -2697,35 +2707,35 @@ class Painter {
   }
 
   void PaintBottomShade() {
-    if (!bottom_shade_eligible_) {
+    const auto& shade = view_model_->progress.bottom_shade;
+    if (!shade.has_value() || !BottomShadeEligible()) {
       if (input_.chrome_motion != nullptr) {
         input_.chrome_motion->shade_strength = {};
       }
       return;
     }
-    const auto& shade = *view_model_->progress.bottom_shade;
+    bottom_shade_eligible_ = true;
     const bool visible =
         view_model_->modes.chrome_visible && !layout_->band.Empty();
     const bool near = NearControls() || track_look_.preview.has_value() ||
                       view_model_->seek_bar.scrub.has_value();
-    const float target = visible
-                             ? static_cast<float>(near ? shade.near_strength
-                                                       : shade.rest_strength)
-                             : 0.0F;
+    const auto target =
+        static_cast<float>(near ? shade->near_strength : shade->rest_strength);
     const bool tv = view_model_->modes.layout == umbra::ui::Layout::kTv;
-    const auto duration_us =
-        tv ? (visible ? kTvShadeDurationUs : kTvShadeHideDurationUs)
-           : (visible ? kShadeDurationUs : kShadeHideDurationUs);
+    const auto show_duration = tv ? kTvShadeDurationUs : kShadeDurationUs;
+    const auto hide_duration =
+        tv ? kTvShadeHideDurationUs : kShadeHideDurationUs;
     const float strength =
-        Animate(&ThemedChromeMotion::shade_strength, target, duration_us);
+        Animate(&ThemedChromeMotion::shade_strength, visible ? target : 0.0F,
+                visible ? show_duration : hide_duration);
     if (strength > 0) {
       const auto size = input_.viewport;
       const bool smallest = size.width < kSmallestChromeWidth &&
                             size.width >= size.height &&
-                            shade.smallest_height > 0;
+                            shade->smallest_height > 0;
       const float height =
           size.height *
-          static_cast<float>(smallest ? shade.smallest_height : shade.height);
+          static_cast<float>(smallest ? shade->smallest_height : shade->height);
       list_.DrawShade(ShadeCommand{
           .rect = Rect{0, size.height - height, size.width, height},
           .middle_alpha = kShadeMiddleOpacity * strength,
