@@ -66,7 +66,9 @@ struct FocusChrome {};
 struct MoveFocus {
   Direction direction = Direction::kLeft;
 };
-struct OpenMenu {};
+struct OpenMenu {
+  std::shared_ptr<const MenuNode> presented_page = nullptr;
+};
 struct MenuNavigate {
   Direction direction = Direction::kDown;
 };

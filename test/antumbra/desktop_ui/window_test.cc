@@ -1013,8 +1013,8 @@ TEST_F(DesktopWindowLifetimeTest, ReplacingAPanelDiscardsStaleRowActions) {
   ASSERT_TRUE(ui->GetLayout().menu.has_value());
   ASSERT_EQ(ui->GetLayout().menu->rows.size(), 3U);
   const Point point = ui->GetLayout().menu->rows[1].hit.Centre();
-  const auto send = [&](SDL_EventType type) {
-    SDL_Event event = MouseButton(type, point.x, point.y);
+  const auto send = [&](SDL_EventType type, Point at) {
+    SDL_Event event = MouseButton(type, at.x, at.y);
     ASSERT_TRUE(SDL_PushEvent(&event));
     ASSERT_TRUE(window_->PumpEvents());
   };
@@ -1034,13 +1034,13 @@ TEST_F(DesktopWindowLifetimeTest, ReplacingAPanelDiscardsStaleRowActions) {
                                     AccessibleAction::kPress);
   ASSERT_TRUE(back.has_value());
   for (const bool render_before_release : {false, true}) {
-    send(SDL_EVENT_MOUSE_BUTTON_DOWN);
+    send(SDL_EVENT_MOUSE_BUTTON_DOWN, point);
     std::swap(page.children[0], page.children[1]);
     ASSERT_TRUE(window_->ShowPanel(page));
     if (render_before_release) {
       static_cast<void>(window_->RenderFrame());
     }
-    send(SDL_EVENT_MOUSE_BUTTON_UP);
+    send(SDL_EVENT_MOUSE_BUTTON_UP, point);
     driver.Dispatch(*press);
     driver.Dispatch(*back);
     static_cast<void>(window_->RenderFrame());
@@ -1053,8 +1053,27 @@ TEST_F(DesktopWindowLifetimeTest, ReplacingAPanelDiscardsStaleRowActions) {
             update.removed.end());
   EXPECT_NE(std::ranges::find(update.added, kAccessibleMenuItemBase),
             update.added.end());
-  send(SDL_EVENT_MOUSE_BUTTON_DOWN);
-  send(SDL_EVENT_MOUSE_BUTTON_UP);
+  const Point outside{1, 1};
+  ASSERT_FALSE(ui->GetLayout().menu->panel.Contains(outside));
+  ASSERT_FALSE(ui->GetLayout().HitTest(outside).has_value());
+  for (const bool render_before_release : {false, true}) {
+    send(SDL_EVENT_MOUSE_BUTTON_DOWN, outside);
+    ASSERT_TRUE(window_->ShowPanel(page));
+    if (render_before_release) {
+      static_cast<void>(window_->RenderFrame());
+    }
+    send(SDL_EVENT_MOUSE_BUTTON_UP, outside);
+    static_cast<void>(window_->RenderFrame());
+    ASSERT_TRUE(ui->GetLayout().menu.has_value());
+  }
+  send(SDL_EVENT_MOUSE_BUTTON_DOWN, outside);
+  send(SDL_EVENT_MOUSE_BUTTON_UP, outside);
+  static_cast<void>(window_->RenderFrame());
+  ASSERT_FALSE(ui->GetLayout().menu.has_value());
+  ASSERT_TRUE(window_->ShowPanel(page));
+  static_cast<void>(window_->RenderFrame());
+  send(SDL_EVENT_MOUSE_BUTTON_DOWN, point);
+  send(SDL_EVENT_MOUSE_BUTTON_UP, point);
   static_cast<void>(window_->RenderFrame());
   EXPECT_EQ(choices, (std::vector<std::string>{"opening"}));
   ASSERT_TRUE(window_->ShowPanel(page));

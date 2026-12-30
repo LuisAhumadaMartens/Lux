@@ -101,13 +101,13 @@ class InputTranslator {
 
   Interaction interaction_;
   std::optional<MenuPress> menu_press_;
+  std::shared_ptr<const umbra::ui::MenuNode> menu_dismiss_;
   std::optional<SurfaceClick> surface_click_;
   std::optional<SDL_MouseButtonEvent> held_touch_release_;
   std::optional<SDL_MouseID> press_device_;
   std::optional<Scroll> scroll_;
   std::optional<Uint64> volume_scroll_ns_;
   bool using_touch_ = false;
-  bool menu_dismiss_ = false;
   Drag drag_ = Drag::kNone;
   bool pointer_in_band_ = false;
   bool track_reported_ = false;

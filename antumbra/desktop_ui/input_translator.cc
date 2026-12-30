@@ -315,7 +315,7 @@ void InputTranslator::CancelPress(std::vector<Input>& out) {
   press_started_on_video_ = false;
   surface_click_.reset();
   menu_press_.reset();
-  menu_dismiss_ = false;
+  menu_dismiss_.reset();
 }
 
 void InputTranslator::EndScroll(std::vector<Input>& out) {
@@ -416,7 +416,7 @@ bool InputTranslator::OnMenuButton(Point point, const Layout& layout,
   if (!layout.menu.has_value()) {
     interaction_.menu_row = std::nullopt;
     menu_press_.reset();
-    menu_dismiss_ = false;
+    menu_dismiss_.reset();
     return false;
   }
   const MenuLayout& menu = *layout.menu;
@@ -429,7 +429,7 @@ bool InputTranslator::OnMenuButton(Point point, const Layout& layout,
         menu_press_ =
             MenuPress{.target = picked.target, .header = picked.header};
       }
-      menu_dismiss_ = false;
+      menu_dismiss_.reset();
       return true;
     }
     const auto started = std::exchange(menu_press_, std::nullopt);
@@ -453,17 +453,17 @@ bool InputTranslator::OnMenuButton(Point point, const Layout& layout,
   if (pressed) {
     const std::optional<ControlId> hit = layout.HitTest(point);
     menu_press_.reset();
-    menu_dismiss_ = !hit.has_value();
-    return menu_dismiss_;
+    menu_dismiss_ = hit.has_value() ? nullptr : menu.page;
+    return menu_dismiss_ != nullptr;
   }
-  const bool dismiss = menu_dismiss_;
-  menu_dismiss_ = false;
+  auto dismiss = std::exchange(menu_dismiss_, nullptr);
   menu_press_.reset();
   if (dismiss && !layout.HitTest(point).has_value()) {
-    out.emplace_back(umbra::ui::Intent{umbra::ui::OpenMenu{}});
+    out.emplace_back(umbra::ui::Intent{
+        umbra::ui::OpenMenu{.presented_page = std::move(dismiss)}});
     return true;
   }
-  return dismiss;
+  return dismiss != nullptr;
 }
 
 bool InputTranslator::SelectMouseForMotion(const SDL_Event& event) {

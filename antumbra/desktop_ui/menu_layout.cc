@@ -264,6 +264,8 @@ std::optional<MenuLayout> PlaceMenu(const LayoutInput& input,
   x = std::clamp(x, 0.0F, std::max(0.0F, input.viewport.width - width));
 
   MenuLayout menu;
+  menu.page =
+      std::shared_ptr<const MenuNode>(view_model.menu.root, level->node);
   menu.panel = Rect{x, std::max(0.0F, bottom - height), width, height};
   float top = menu.panel.y + style.small;
   const auto place = [&](Draft& draft) {

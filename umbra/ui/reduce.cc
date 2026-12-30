@@ -998,7 +998,12 @@ MenuRegion ReduceMenu(const MenuRegion& region, const View& view,
     return ShowPluginPanel(region, *view.next, *panel);
   }
   const auto* open = std::get_if<menu::Open>(&region);
-  if (As<OpenMenu>(input) != nullptr) {
+  const std::vector<MenuNode>* items =
+      open == nullptr ? nullptr : MenuItems(*view.next, *open);
+  if (const auto* toggle = As<OpenMenu>(input)) {
+    if (toggle->presented_page && &toggle->presented_page->children != items) {
+      return region;
+    }
     const bool has_items = view.next->menu_root != nullptr &&
                            !view.next->menu_root->children.empty();
     if (open != nullptr || !has_items) {
@@ -1009,7 +1014,6 @@ MenuRegion ReduceMenu(const MenuRegion& region, const View& view,
   if (open == nullptr) {
     return region;
   }
-  const std::vector<MenuNode>* items = MenuItems(*view.next, *open);
   if (const auto* back = As<MenuBack>(input)) {
     if (back->presented_page && &back->presented_page->children != items) {
       return region;

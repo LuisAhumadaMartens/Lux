@@ -66,6 +66,7 @@ struct MenuRowLayout {
 };
 
 struct MenuLayout {
+  std::shared_ptr<const umbra::ui::MenuNode> page;
   Rect panel;
   std::vector<MenuRowLayout> rows;
 
