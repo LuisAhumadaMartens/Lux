@@ -369,9 +369,9 @@ def load_apple_evidence(directory):
             continue
         device = report["environment"].get("device")
         system = report["environment"].get("os")
-        if (report["suite"] != "stream" or not matches(device, r"(?:iPhone|iPad)[A-Za-z0-9 ()-]*")
+        if (report["suite"] != "stream" or not matches(device, r"(?:iPhone|iPad|Apple TV)[A-Za-z0-9 ()-]*")
                 or not matches(system, r"[0-9]+(?:\.[0-9]+)+")):
-            raise MatrixError(f"{directory}: expected an iPhone or iPad simulator stream report")
+            raise MatrixError(f"{directory}: expected an Apple simulator stream report")
         counts = Counter()
         for case in report["cases"]:
             feature = case.get("feature")

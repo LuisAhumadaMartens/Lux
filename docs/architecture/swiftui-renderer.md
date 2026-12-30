@@ -206,9 +206,9 @@ in the headless UI and match the D-pad model on Google TV.
   once.
 - The time readout is not a button on Apple TV, so it is never a focus stop outside the graph. Changing the time mode
   there is not offered.
-- The system focus engine moves focus between controls. Only the scrubber also passes left and right to the machine,
-  because there they seek. The volume control leaves them to the focus engine: if the machine handled the same press,
-  focus would sometimes move twice and skip the next control.
+- The system focus engine moves focus between controls. On the volume control, press Select to start adjusting.
+  The slider shows a thumb and left and right change the app volume by `ui.controls.volume_step`. Left increases the
+  volume when the bar runs right to left. Select or Back ends adjustment and the arrows move focus again.
 - When the overlay appears with nothing focused, `focusChrome` puts focus on the machine's default control, which is
   play/pause.
 - While the overlay is hidden, a full-screen remote surface takes the input so that any press or move shows the
@@ -270,6 +270,9 @@ tvOS version, remote generation, and stream ID.
    after release. Start another preview and press Back to cancel it.
 4. Open Settings and press Back three times. The first press closes Settings, the second hides the controls, and
    the third returns to the host.
+5. Focus the volume slider and press Select. Change the app volume with left and right, then press Select again.
+   Move to Mute and press Select twice to mute and restore the adjusted volume. Move right through the volume
+   slider to Fullscreen and press Select to enter. Select Fullscreen again to leave.
 
 ## Captions
 
