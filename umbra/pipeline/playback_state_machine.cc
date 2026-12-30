@@ -2411,6 +2411,10 @@ absl::Status PlaybackStateMachine::IssueUrlSeek(penumbra::MediaTime position,
                                  : url_player_->Seek(next, position);
 }
 
+bool PlaybackStateMachine::UrlInterstitialsRequested() const {
+  return url_source_.has_value() && url_source_->present_interstitials;
+}
+
 void PlaybackStateMachine::OnUrlMediaChanged(
     const penumbra::MediaChanged& change) {
   if (url_player_ == nullptr || error_.has_value()) {
@@ -2420,7 +2424,7 @@ void PlaybackStateMachine::OnUrlMediaChanged(
     ApplyUrlDescription(*change.description);
     return;
   }
-  if (url_source_->present_interstitials) {
+  if (UrlInterstitialsRequested()) {
     return;
   }
   auto described = url_player_->GetMediaDescription();
@@ -2459,7 +2463,7 @@ void PlaybackStateMachine::ApplyUrlDescription(
       std::move(url_description_);
   url_description_ = std::move(next);
   const penumbra::UrlMediaDescription& current = *url_description_;
-  if (url_source_->present_interstitials && config_.on_url_interstitials) {
+  if (UrlInterstitialsRequested() && config_.on_url_interstitials) {
     config_.on_url_interstitials(&current);
   }
   RestoreUrlSelections();
@@ -3011,7 +3015,7 @@ void PlaybackStateMachine::StopPort() {
   if (Control() == nullptr) {
     return;
   }
-  if (url_player_ && url_source_->present_interstitials &&
+  if (url_player_ && UrlInterstitialsRequested() &&
       config_.on_url_interstitials) {
     config_.on_url_interstitials(nullptr);
   }
@@ -4165,7 +4169,7 @@ void PlaybackStateMachine::OnPortState(const penumbra::StateChanged& change) {
                 std::max(snapshot->media_time, penumbra::MediaTime::Zero());
           }
         }
-        if (!url_source_->present_interstitials) {
+        if (!UrlInterstitialsRequested()) {
           OnUrlMediaChanged({});
         }
       }

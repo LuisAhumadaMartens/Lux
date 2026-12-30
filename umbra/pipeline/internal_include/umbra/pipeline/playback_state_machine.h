@@ -318,6 +318,7 @@ class PlaybackStateMachine {
       penumbra::MediaTime start = penumbra::MediaTime::Unknown());
   [[nodiscard]] absl::Status CreateUrlPort(penumbra::MediaTime start);
   void OnUrlMediaChanged(const penumbra::MediaChanged& change);
+  [[nodiscard]] bool UrlInterstitialsRequested() const;
   void ApplyUrlDescription(penumbra::UrlMediaDescription next);
   absl::Status IssueUrlSeek(penumbra::MediaTime position, SeekMode mode);
   void CheckUrlLoadComplete();
