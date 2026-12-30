@@ -32,10 +32,18 @@
   <main>
     <section class="stage" aria-label="Player">
       <lux-player id="player" controls></lux-player>
-      <p class="theme-picker">
-        <label for="theme-select">Theme</label>
-        <select id="theme-select"></select>
-      </p>
+      <div id="theme-picker" class="theme-picker" role="group" aria-label="Theme preview">
+        <div class="row">
+          <label for="theme-select">Theme</label>
+          <button type="button" id="theme-previous" aria-label="Previous theme">Previous</button>
+          <select id="theme-select"></select>
+          <button type="button" id="theme-next" aria-label="Next theme">Next</button>
+          <span id="theme-announcement" class="theme-announcement" role="status"></span>
+        </div>
+        <div id="theme-options" class="row" hidden></div>
+        <div id="theme-settings" class="row"></div>
+        <button type="button" id="theme-reset">Reset preview settings</button>
+      </div>
       <p id="engine-status" role="status" data-state="loading">Loading the playback engine…</p>
       <p id="message" role="alert" hidden></p>
     </section>
