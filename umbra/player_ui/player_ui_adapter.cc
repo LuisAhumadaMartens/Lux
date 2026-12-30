@@ -247,6 +247,11 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
   config.mirror_control_bar = snapshot.Get(settings::kUiControlsRtlLayout) ==
                               settings::UiControlsRtlLayout::kMirror;
   config.hidden_controls = snapshot.Get(settings::kUiControlsHidden);
+#ifdef __EMSCRIPTEN__
+  if (layout == ui::Layout::kTv) {
+    config.hidden_controls.emplace_back("volume");
+  }
+#endif
   config.control_order = snapshot.Get(settings::kUiControlsOrder);
   config.video_fit = ToVideoFit(snapshot.Get(settings::kUiVideoFit));
   config.video_fill_mode =
