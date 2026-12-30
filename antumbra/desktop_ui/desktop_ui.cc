@@ -495,6 +495,16 @@ void DesktopUi::UpdateLayout(Size viewport) {
   layout_input.shaper = shaper_.get();
   layout_input.catalogue = &catalogue_;
   layout_ = ComputeLayout(layout_input);
+  constexpr auto centre = umbra::ui::ControlId::kReplayCentre;
+  const bool placed = layout_.Find(centre) != nullptr;
+  if (snapshot_->modes.chrome_visible &&
+      umbra::ui::FindControl(snapshot_->controls.controls, centre) != nullptr &&
+      placed != driver_.State().replay_centre_placed) {
+    driver_.Dispatch(umbra::ui::ReplayCentrePlacementChanged{.placed = placed});
+    if (auto updated = driver_.TakeSnapshot(); updated != nullptr) {
+      snapshot_ = std::move(updated);
+    }
+  }
 }
 
 bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {

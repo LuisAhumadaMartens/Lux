@@ -398,6 +398,30 @@ TEST(Playback, BothReplayControlsRestartTheVideo) {
   }
 }
 
+TEST(Playback, UnplacedCentreReplayLeavesOnlyTheBarActionAvailable) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(PlaybackEnded{});
+  harness.Send(FocusControl{.id = ControlId::kReplayCentre});
+  ASSERT_EQ(harness.Snapshot()->focus.target, ControlId::kReplayCentre);
+
+  harness.Send(ReplayCentrePlacementChanged{.placed = false});
+  const auto ended = harness.Snapshot();
+  const auto* centre = Find(*ended, ControlId::kReplayCentre);
+  ASSERT_NE(centre, nullptr);
+  EXPECT_FALSE(centre->visible);
+  EXPECT_FALSE(centre->focusable);
+  EXPECT_EQ(ended->focus.target, ControlId::kPlayPause);
+
+  harness.ClearEffects();
+  harness.Send(FocusControl{.id = ControlId::kReplayCentre});
+  EXPECT_EQ(harness.Snapshot()->focus.target, ControlId::kPlayPause);
+  harness.Send(Activate{.id = ControlId::kReplayCentre});
+  EXPECT_EQ(Count<PlayerPlay>(harness), 0U);
+  harness.Send(ActivateFocused{});
+  EXPECT_EQ(Count<PlayerPlay>(harness), 1U);
+}
+
 TEST(Playback, APostRollTakesReplayOutOfTheControls) {
   Harness harness;
   harness.Prepare(true);

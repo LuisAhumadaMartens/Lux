@@ -1546,6 +1546,9 @@ Step Reduce(const UiState& previous, const UiConfig& config, Micros now_us,
   ReducePicture(next, in);
   ReduceWarning(next, in);
   ReducePresentationAvailability(next, in);
+  if (const auto* placement = As<ReplayCentrePlacementChanged>(in)) {
+    next.replay_centre_placed = placement->placed;
+  }
   next.scrub = ReduceScrub(previous.scrub, view, in, fx);
   next.menu =
       ReduceMenu(FollowMenuItems(previous.menu, previous, next), view, in, fx);

@@ -458,8 +458,9 @@ class Packer {
   }
 
   void PlaceReplay() {
-    const ControlView* replay = Visible(ControlId::kReplayCentre);
-    if (replay == nullptr) {
+    const ControlView* replay = umbra::ui::FindControl(
+        view_model_->controls.controls, ControlId::kReplayCentre);
+    if (replay == nullptr || !view_model_->modes.chrome_visible) {
       return;
     }
     const auto [width, height] = input_->viewport;

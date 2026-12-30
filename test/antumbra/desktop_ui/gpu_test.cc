@@ -1158,6 +1158,50 @@ TEST_P(DesktopUiInputTest, MouseClickOnPlayPauseSendsPause) {
   EXPECT_EQ(CountCalls(Calls(), "pause"), 1U);
 }
 
+TEST_P(DesktopUiInputTest, ReplayFocusFollowsTheAvailableCentreSpace) {
+  using umbra::ui::ControlId;
+  SetUpRig();
+  if (rig_ == nullptr) {
+    return;
+  }
+  rig_->harness.Send(umbra::ui::PlaybackEnded{});
+  rig_->ui->Frame();
+  ASSERT_NE(rig_->ui->GetLayout().Find(ControlId::kReplayCentre), nullptr);
+  rig_->harness.Send(umbra::ui::FocusControl{.id = ControlId::kSeekBar});
+  Send(Key(SDLK_UP));
+  ASSERT_EQ(FocusTarget(), ControlId::kReplayCentre);
+
+  ASSERT_TRUE(
+      rig_->presenter->ResizeOffscreen({.width = 480, .height = 104}, 1.0F)
+          .ok());
+  rig_->ui->Frame();
+  EXPECT_EQ(rig_->ui->GetLayout().Find(ControlId::kReplayCentre), nullptr);
+  ASSERT_NE(rig_->ui->GetLayout().Find(ControlId::kPlayPause), nullptr);
+  EXPECT_EQ(FocusTarget(), ControlId::kPlayPause);
+
+  rig_->harness.Send(umbra::ui::FocusControl{.id = ControlId::kSeekBar});
+  Send(Key(SDLK_UP));
+  EXPECT_EQ(FocusTarget(), ControlId::kSeekBar);
+  Send(Key(SDLK_RETURN));
+  EXPECT_EQ(CountCalls(Calls(), "play"), 0U);
+
+  ASSERT_TRUE(
+      rig_->presenter->ResizeOffscreen({.width = 480, .height = 300}, 1.0F)
+          .ok());
+  rig_->ui->Frame();
+  ASSERT_NE(rig_->ui->GetLayout().Find(ControlId::kReplayCentre), nullptr);
+  Send(Key(SDLK_UP));
+  EXPECT_EQ(FocusTarget(), ControlId::kReplayCentre);
+
+  ASSERT_TRUE(
+      rig_->presenter->ResizeOffscreen({.width = 480, .height = 104}, 1.0F)
+          .ok());
+  rig_->ui->Frame();
+  ASSERT_EQ(FocusTarget(), ControlId::kPlayPause);
+  Send(Key(SDLK_RETURN));
+  EXPECT_EQ(CountCalls(Calls(), "play"), 1U);
+}
+
 TEST_P(DesktopUiInputTest, MouseClickOnTheLiveBadgeSeeksToLive) {
   SetUpRig();
   if (rig_ == nullptr) {

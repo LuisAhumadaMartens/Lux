@@ -161,8 +161,8 @@ void FillBuiltIn(const UiState& state, const UiConfig& config,
       break;
     }
     case ControlId::kReplayCentre:
-      view.visible = true;
-      view.enabled = true;
+      view.visible = state.replay_centre_placed;
+      view.enabled = state.replay_centre_placed;
       view.label_key = "control.replay";
       view.icon_token = "icon.replay";
       break;

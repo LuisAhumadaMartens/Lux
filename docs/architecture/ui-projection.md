@@ -333,7 +333,9 @@ For an ended on-demand video, the `play_pause` button changes its label and icon
 `replay_centre` button joins the controls section while the video is ended and there is no ad break.
 It has its own focus entry and is placed over the video outside the theme's bar slots. Both buttons
 dispatch the regular play action through the shared UI. Activating the centre button returns focus to
-the bar when playback resumes.
+the bar when playback resumes. Desktop reports whether the centre target fits
+after laying out the transport. When space runs out, the shared focus graph
+keeps the bar action and moves focus there if the centre had focus.
 
 ### Custom controls
 
