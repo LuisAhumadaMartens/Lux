@@ -125,6 +125,9 @@ class Loader {
     }
     data_->base_files = StringList(Member(*tokens, "base"));
     ReadContexts(*tokens);
+    const std::string* style = AsString(Member(manifest, "settingsMenu"));
+    data_->settings_menu =
+        style == nullptr ? data_->contract.default_settings_menu : *style;
     ReadOptions(manifest);
     ReadSettings(manifest);
     ReadRouteControls(manifest);
@@ -795,6 +798,7 @@ class Resolution {
     theme->palette = selection_->palette;
     theme->contexts = selection_->contexts;
     theme->options = options_;
+    theme->settings_menu = data_->settings_menu;
     theme->animations = std::move(animations);
     for (const auto& [slot, animation] : data_->animations) {
       theme->animated_slots.push_back(slot);

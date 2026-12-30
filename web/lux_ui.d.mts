@@ -460,6 +460,7 @@ export interface LuxUiThemeIconsSection extends LuxUiThemeDocument {
 }
 
 export interface LuxUiThemeAnimationsSection extends LuxUiThemeDocument {
+  readonly settings_menu?: "panel" | "list" | "sheet" | "drawer";
   readonly palette: LuxUiThemeColour["space"];
   readonly animations: Readonly<Record<string, unknown>>;
 }
