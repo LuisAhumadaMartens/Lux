@@ -150,6 +150,6 @@ Themes share most of their fragments too. When a build embeds several themes, `c
 fragment that two of them hold once, in one table, and each theme refers to it by position. Themes with the same
 structure use one copy of it. The player reads both where they are and copies nothing. A `.luxc` file is always
 complete, and the reader refuses one that refers to shared data. The twenty official themes take about 220 KB, and
-about 32 KB after gzip compression.
+about 30 KB after gzip compression.
 
 The `theme_compiled_fuzzer` target covers the reader.

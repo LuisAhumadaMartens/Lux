@@ -40,11 +40,14 @@ as a trait with a default.
 2. Add only the traits that differ from `base/defaults.json`.
 3. Add `cat.lux.theme.<name>` with the path `<name>` to `themes/index.json`.
 4. Run the two commands above and record the screenshots of the new theme.
-5. Add the theme to the rows that `tools/site/scripts/demo.browser.test.mjs` expects.
 
 The screenshots come from the `update_theme_goldens` target on desktop, from `LUX_UPDATE_GOLDENS=1` with
 `tools/site/scripts/player-element-theme-golden.browser.test.mjs` on the web, and from
 `tools/apple/update_theme_goldens.py` on Apple platforms. Each theme is recorded in the schemes that its manifest lists.
+
+Every build embeds all the themes in `themes/index.json`, and the web demo lists them. Their common data is
+[stored once](compiled-and-runtime-themes.md#the-compiled-format), so one more theme adds between 2 and 3 KB, or
+about 0.1 KB after compression. A build that needs fewer themes sets [`LUX_THEMES`](theme-bundle.md#embedding-themes-in-the-build).
 
 ## Traits
 
