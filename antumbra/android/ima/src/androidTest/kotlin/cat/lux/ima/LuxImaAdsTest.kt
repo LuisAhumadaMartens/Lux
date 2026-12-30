@@ -1,5 +1,7 @@
 package cat.lux.ima
 
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.UiAutomation
 import android.content.pm.PackageManager
 import android.graphics.Rect
 import android.os.Handler
@@ -36,7 +38,7 @@ private const val KEY_INTERVAL_MILLIS = 1_000L
 private const val SHORT_AD = "/short.mp4"
 private const val LONG_AD = "/long.mp4"
 private const val CONTENT = "/content.mp4"
-private val SKIP_LABEL = Regex("Skip( Ads?)?", RegexOption.IGNORE_CASE)
+private val SKIP_LABEL = Regex("Skip( Ads?)?( Button)?", RegexOption.IGNORE_CASE)
 
 private class Recorder : LuxImaAdsListener {
     val events = mutableListOf<LuxImaAdEventType>()
@@ -224,6 +226,24 @@ class LuxImaAdsTest {
     fun fullscreenComposeHostKeepsImaVisibleAndRoutesInputToSkip() {
         val television = instrumentation.context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
         if (television) instrumentation.setInTouchMode(false)
+        val automation = if (television) null else instrumentation.uiAutomation
+        val originalFlags = automation?.serviceInfo?.flags
+        try {
+            if (automation != null && originalFlags != null) {
+                automation.serviceInfo = automation.serviceInfo.apply {
+                    flags = originalFlags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or
+                        AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
+                }
+            }
+            playFullscreenAd(television, automation)
+        } finally {
+            if (automation != null && originalFlags != null) {
+                automation.serviceInfo = automation.serviceInfo.apply { flags = originalFlags }
+            }
+        }
+    }
+
+    private fun playFullscreenAd(television: Boolean, automation: UiAutomation?) {
         val files = mapOf(CONTENT to asset("progressive_faststart.mp4"), LONG_AD to asset("abr_high_320x180.mp4"))
         LuxMediaServer(files).use { server ->
             ActivityScenario.launch(ImaFullscreenTestActivity::class.java).use { scenario ->
@@ -264,7 +284,7 @@ class LuxImaAdsTest {
                                 adView.isShown && adView.getGlobalVisibleRect(Rect())
                         }
                     }
-                    assertFullscreenSkip(activity, ads, recorder, television)
+                    assertFullscreenSkip(activity, ads, recorder, television, automation ?: instrumentation.uiAutomation)
                     assertContentResumes(Playback(player, ads, recorder))
                 } finally {
                     onMain {
@@ -288,21 +308,14 @@ class LuxImaAdsTest {
         ads: LuxImaAds,
         recorder: Recorder,
         television: Boolean,
+        automation: UiAutomation,
     ) {
         await({ "The SDK did not offer Skip: $recorder" }) {
             assertTrue("The ad ended before offering Skip: $recorder", ads.isInAdBreak)
             LuxImaAdEventType.SkippableStateChanged in recorder.events &&
                 (!television || activity.adContainer.hasFocus())
         }
-        var bounds: Rect? = null
-        await(
-            { "The SDK Skip button was not visible within the fullscreen viewport: $recorder" },
-            between = { bounds = skipBounds(instrumentation.uiAutomation.rootInActiveWindow) },
-        ) {
-            assertTrue("The ad ended before Skip was visible: $recorder", ads.isInAdBreak)
-            bounds?.let { activity.viewportBounds().contains(it) } == true
-        }
-        val target = checkNotNull(bounds)
+        val target = awaitSkipBounds(activity, ads, recorder, automation, television)
         val imaFocus = onMain { activity.adContainer.findFocus() }
         var intercepted = false
         val cover = onMain {
@@ -327,17 +340,43 @@ class LuxImaAdsTest {
         }
     }
 
-    private fun skipBounds(node: AccessibilityNodeInfo?): Rect? {
-        if (node == null) return null
-        val matchesSkip = listOf(node.text, node.contentDescription).any {
-            it?.toString()?.trim()?.matches(SKIP_LABEL) == true
+    private fun awaitSkipBounds(
+        activity: ImaFullscreenTestActivity,
+        ads: LuxImaAds,
+        recorder: Recorder,
+        automation: UiAutomation,
+        television: Boolean,
+    ): Rect {
+        var target: Rect? = null
+        var labels = mutableSetOf<String>()
+        val description = { "The SDK Skip button was not visible: viewport=${activity.viewportBounds()} labels=$labels $recorder" }
+        await(description, between = {
+            labels = mutableSetOf()
+            target = if (television) {
+                skipBounds(automation.rootInActiveWindow, labels)
+            } else {
+                automation.windows.firstNotNullOfOrNull { skipBounds(it.root, labels) }
+                    ?: skipBounds(automation.rootInActiveWindow, labels)
+            }
+        }) {
+            assertTrue(description(), ads.isInAdBreak)
+            target?.let { activity.viewportBounds().contains(it) } == true
         }
+        return checkNotNull(target)
+    }
+
+    private fun skipBounds(node: AccessibilityNodeInfo?, labels: MutableSet<String>): Rect? {
+        if (node == null) return null
+        val nodeLabels = listOfNotNull(node.text, node.contentDescription).map { it.toString().trim() }
+        labels.addAll(nodeLabels)
+        if (node.className == "android.webkit.WebView") labels.add("WebView children=${node.childCount}")
+        val matchesSkip = nodeLabels.any(SKIP_LABEL::matches)
         if (matchesSkip && node.isVisibleToUser) {
             val bounds = Rect().also(node::getBoundsInScreen)
             if (!bounds.isEmpty) return bounds
         }
         for (index in 0 until node.childCount) {
-            skipBounds(node.getChild(index))?.let { return it }
+            skipBounds(node.getChild(index), labels)?.let { return it }
         }
         return null
     }
