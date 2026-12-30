@@ -6199,18 +6199,38 @@ TEST_F(LayoutTest, TheCentrePlayButtonFollowsTheWidthAndTheInput) {
   EXPECT_FALSE(place(CentrePlay::kNone, {960, 540}));
   EXPECT_FALSE(place(CentrePlay::kBare, {339, 191}));
   struct Case {
-    CentrePlay kind;
+    CentrePlay kind = CentrePlay::kNone;
     Size viewport;
-    float box;
-    float icon;
-    float centre;
+    float box = 0;
+    float icon = 0;
+    float centre = 0;
   };
   for (const Case& item : {
-           Case{CentrePlay::kBare, {960, 540}, 72, 72, 270},
-           Case{CentrePlay::kDisc, {960, 540}, 72, 36, 270},
-           Case{CentrePlay::kBare, {600, 400}, 56, 54, 200},
-           Case{CentrePlay::kGlass, {600, 400}, 56, 30, 200},
-           Case{CentrePlay::kBare, {400, 300}, 56, 52, 123},
+           Case{.kind = CentrePlay::kBare,
+                .viewport = {960, 540},
+                .box = 72,
+                .icon = 72,
+                .centre = 270},
+           Case{.kind = CentrePlay::kDisc,
+                .viewport = {960, 540},
+                .box = 72,
+                .icon = 36,
+                .centre = 270},
+           Case{.kind = CentrePlay::kBare,
+                .viewport = {600, 400},
+                .box = 56,
+                .icon = 54,
+                .centre = 200},
+           Case{.kind = CentrePlay::kGlass,
+                .viewport = {600, 400},
+                .box = 56,
+                .icon = 30,
+                .centre = 200},
+           Case{.kind = CentrePlay::kBare,
+                .viewport = {400, 300},
+                .box = 56,
+                .icon = 52,
+                .centre = 123},
        }) {
     SCOPED_TRACE(item.viewport.width);
     const auto button = place(item.kind, item.viewport);

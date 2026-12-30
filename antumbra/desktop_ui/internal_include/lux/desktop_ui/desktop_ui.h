@@ -126,17 +126,11 @@ class DesktopUi {
   umbra::ui::UiDriver& driver_;
   DesktopUiOptions options_;
   std::string theme_id_;
-  umbra::theme::Palette palette_ = umbra::theme::Palette::kSrgb;
-  penumbra::desktop::OverlayGamut gamut_ =
-      penumbra::desktop::OverlayGamut::kSrgb;
   std::string icons_body_;
   std::string fonts_body_;
   ThemeFontStack theme_font_stack_{nullptr};
   Style style_;
   ThemeAnimator animator_;
-  std::uint16_t animated_slots_ = 0;
-  std::uint16_t reduced_animation_slots_ = 0;
-  bool glass_surfaces_ = false;
   StringCatalogue catalogue_;
   std::shared_ptr<const std::vector<std::uint8_t>> inherited_font_;
   std::shared_ptr<const std::vector<std::uint8_t>> system_font_;
@@ -150,18 +144,12 @@ class DesktopUi {
   std::int64_t scroll_time_us_ = 0;
   ChromeFade fade_;
   ChromeFade volume_fade_;
-  bool window_focused_ = true;
   ChromeFade volume_motion_;
   ThemedChromeMotion chrome_motion_;
   std::shared_ptr<const umbra::ui::ViewModel> snapshot_;
   Layout layout_;
-  std::optional<ErrorAction> error_focus_;
-  std::optional<ErrorAction> error_hover_;
-  std::optional<ErrorAction> error_press_;
-  SDL_MouseID error_press_device_ = 0;
   std::int64_t error_copied_until_ = 0;
   DrawList draw_list_;
-  PresentationGeometry geometry_;
   std::int64_t frame_time_us_ = 0;
   std::shared_ptr<CaptionFonts> caption_fonts_ =
       std::make_shared<CaptionFonts>(nullptr);
@@ -173,7 +161,19 @@ class DesktopUi {
   std::unique_ptr<CaptionMotions> caption_motions_;
   std::vector<std::string> caption_tracks_;
   std::unique_ptr<AccessibilityPublisher> accessibility_;
+  umbra::theme::Palette palette_ = umbra::theme::Palette::kSrgb;
+  SDL_MouseID error_press_device_ = 0;
+  PresentationGeometry geometry_;
+  std::uint16_t animated_slots_ = 0;
+  std::uint16_t reduced_animation_slots_ = 0;
+  penumbra::desktop::OverlayGamut gamut_ =
+      penumbra::desktop::OverlayGamut::kSrgb;
+  bool glass_surfaces_ = false;
+  bool window_focused_ = true;
   bool animating_ = false;
+  std::optional<ErrorAction> error_focus_;
+  std::optional<ErrorAction> error_hover_;
+  std::optional<ErrorAction> error_press_;
 };
 
 }
