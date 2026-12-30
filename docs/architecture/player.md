@@ -70,3 +70,10 @@ The desktop port registers `file`, `http` and `https` byte streams and exposes
 its HTTP transport to adaptive segment fetching. Headless playback uses the
 same source and decode path as windowed playback, with null video and discarded
 audio output.
+
+## Offering several versions of a programme
+
+The current interface accepts one URL per load. An application that already knows the usable version can pass
+it to `set_src()`. The proposed ordered-source API lets the app supply several URLs for the same content time
+and read the URL that the engine selects. Its C++ and C signatures, the selection rules and SDK delivery order
+are in [ADR-0108](../adr/0108-select-ordered-content-sources-within-one-load.md).
