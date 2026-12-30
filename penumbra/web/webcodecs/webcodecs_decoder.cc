@@ -801,8 +801,7 @@ absl::StatusOr<std::unique_ptr<Decoder>> CreateWebCodecsDecoder(
   if (!configuration.ok()) {
     return configuration.status();
   }
-  if (output->SupportsCodec(type, configuration->codec) ==
-      CodecSupport::kUnsupported) {
+  if (output->SupportsCodec(*configuration) == CodecSupport::kUnsupported) {
     return absl::UnimplementedError(
         absl::StrCat("the browser has no decoder for ", configuration->codec));
   }

@@ -269,6 +269,8 @@ AccessibilityTree BuildAccessibilityTree(const AccessibilityInput& input) {
     if (!control.visible ||
         !umbra::ui::AllowsViewportControl(layout.viewport_controls,
                                           control.id) ||
+        (control.id == ControlId::kVolume &&
+         modes.layout == umbra::ui::Layout::kTv) ||
         layout.MenuCoversChrome()) {
       continue;
     }

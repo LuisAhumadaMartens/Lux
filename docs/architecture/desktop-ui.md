@@ -204,8 +204,9 @@ every theme layout:
   Chapter segments and thumbnail previews are not drawn yet.
 - With `spacing` in the `layout` section, `BarSpacingFor` turns the values of the theme into the distances for the
   window: it applies the limits of small windows, portrait, touch and television, and never puts two buttons closer
-  than their targets allow. The icons then sit at the margins and their targets reach beyond them. Where a button's
-  target overlaps the seek bar's, the button takes the pointer. An `edge` row lies on the lower edge, and its track
+  than their targets allow. With touch, buttons above an `edge` row sit at least one target above the lower edge. The
+  icons then sit at the margins and their targets reach beyond them. Where a button's target overlaps the seek bar's,
+  the button takes the pointer. An `edge` row lies on the lower edge, and its track
   grows upwards. An ad break uses the standard distances.
 - `Layout::centre_play` holds the centre play button for the size of the window. It is not among the controls, so hit
   testing for hover, keyboard traversal and the accessibility tree never return it. `InputTranslator` toggles playback
@@ -239,11 +240,16 @@ every theme layout:
   The integrator can set `ui.controls.rtl_layout` to `menus-only` to keep the bar left to right.
 - The play, pause, seek, skip-ad and speaker icons retain their orientation in both modes. Each clock keeps its
   digits in reading order.
+- The volume slider opens beside the mute button without taking up space in the control row. It opens towards
+  inline start if there is room and otherwise opens upwards. A mute button in the top region can open the slider
+  below it when the button sits too close to the top edge. The slider stays in the control row during an ad break,
+  when the mute button is hidden or when there is too little room to open without covering another button.
+  TV layouts omit it from the layout and focus order. The pointer target can extend beyond the painted slider to
+  meet the theme's minimum size.
 - The [narrow-player thresholds](theme-bundle.md#narrow-players) apply before packing the remaining controls and
-  building their focus order. The volume slider is three targets wide. The clock reserves the width of its widest
-  text. When a row does not fit, the layout first narrows the volume slider, down to one target. A row that holds the
-  progress item and buttons then gives the progress item its own row above them. Next the clock is dropped, and
-  the controls that still do not fit
+  building their focus order. The clock reserves the width of its widest text. When a row does not fit, the layout
+  first narrows an in-row volume slider from three targets to one. A row that holds the progress item and buttons then
+  gives the progress item its own row above them. Next the clock is dropped, and the controls that still do not fit
   wrap onto further rows in their focus order. The space above and below the band shrinks before a row leaves the
   window.
 - The `centre` region stays in the middle only while it clears the `top` rows above it and the band below it. In a
@@ -265,7 +271,7 @@ every theme layout:
 
 | State | What is drawn |
 |-------|---------------|
-| Playing, paused, ended | The band, with buffered ranges, the played part and a thumb on hover, focus or scrub; play or pause, mute and fullscreen buttons, the volume slider and the clock |
+| Playing, paused, ended | The band, with buffered ranges, the played part and a thumb on hover, focus or scrub; play or pause, mute and fullscreen buttons, the volume popup and the clock |
 | Buffering, loading | The spinner after `ui.spinner.delay_ms`, plus the controls |
 | Error | The error panel with its icon, title and message from the catalogue, plus the controls |
 | Controls hidden | Nothing, so the video is untouched |
@@ -324,7 +330,9 @@ spacing, radii, type sizes, durations and easing from the style, and its icons f
 `DesktopUiOptions` takes a `ThemeFeed` and the contexts to show, and the renderer decodes the token and icon section
 bodies that the other renderers receive (`umbra/theme/section_decode.h`). A compiled theme and a runtime theme are
 therefore drawn by the same code, and changing a theme changes the screenshot with no renderer change. The tests prove this with an override of `player.seekbar.played`.
-The window opens the theme that `ui.theme.id` names and the desktop layout that `ui.layout.desktop` names.
+The volume popup uses shared desktop defaults for its dimensions, surface, and motion until the theme contract
+provides those values. The window opens the theme that `ui.theme.id` names and the desktop layout that
+`ui.layout.desktop` names.
 [Switching and registering themes](#switching-and-registering-themes) says what happens when a name is unknown.
 
 ### Palette and gamut
@@ -425,8 +433,19 @@ normal auto-hide delay, which defaults to three seconds. The
 renderer selects `tablet` density when the finger lifts. Mouse activity restores desktop density.
 Density changes wait until the gesture ends so the layout stays in place.
 
-`DesktopUi` sends each input to `UiDriver::Dispatch` and reads snapshots with `UiDriver::TakeSnapshot`. It keeps no
-timers and applies no effects.
+Hover over the mute button or move keyboard focus to it to open the volume slider. The first tap opens it
+for 2.6 seconds. Another tap during that interval toggles mute. The mouse can cross between the button and slider
+without closing either. Moving away closes the slider after 220 ms. Leaving the window or releasing a mouse drag
+outside the slider closes it after 300 ms. Lifting a finger after dragging keeps it open for 2.2 seconds. The wheel adjusts
+volume over the button or popup. For the sideways slider, scrolling along its main axis also adjusts volume.
+Desktop uses one configured volume step per SDL wheel event so the popup honours
+[`ui.controls.volume_step`](../reference/settings/ui.md#ui.controls.volume_step) like the other desktop wheel targets.
+Touching the volume controls uses the touch popup dimensions and keeps the existing control row density.
+Desktop draws the rounded popup and thumb directly with the overlay's shape primitives. Their soft drop
+shadows depend on a future overlay shadow primitive.
+
+`DesktopUi` sends each input to `UiDriver::Dispatch` and reads snapshots with `UiDriver::TakeSnapshot`. The desktop
+renderer tracks scroll and volume popup deadlines against the same clock as the driver.
 
 Sideways scrolls seek on the bar when [`ui.seek_on_horizontal_scroll`](../reference/settings/ui.md#ui.seek_on_horizontal_scroll)
 is enabled. The setting is off by default and takes effect on the next wheel event. The scroll starts at the pointer
@@ -661,6 +680,13 @@ the build tree, and the CI build job uploads both with its reports.
 
 `conformance.desktop_vast_playback` runs the scenarios of the [web ad matrix](../guides/ima-ads-web.md#regression-matrix)
 against the built-in provider, one process per case.
+
+The ad band uses the player width in logical pixels. Below 620 px it shortens the pod position to “Ad 1/2”
+and uses the Learn more icon with its full accessible name. Below 480 px it tightens the insets and reserves
+a line of text for status. Below 340 px it drops the pod position and volume slider while keeping mute.
+Below 240 px it drops Learn more and shortens the waiting message to “Skip in 3”. Play, mute, fullscreen
+and available Skip remain in the band and keep their minimum hit areas. The built-in provider's input area
+ends at the band's upper edge.
 
 | Scenario | What the desktop cases prove |
 |----------|------------------------------|

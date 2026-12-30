@@ -5,7 +5,6 @@
 #include <memory>
 #include <span>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -174,9 +173,10 @@ size_t FakeFrameOutput::CloseCount(uint32_t frame) const {
   return it == closes_.end() ? 0 : it->second;
 }
 
-CodecSupport FakeFrameOutput::SupportsCodec(StreamType type,
-                                            std::string_view codec) const {
-  const auto it = support_.find({type, std::string(codec)});
+CodecSupport FakeFrameOutput::SupportsCodec(
+    const CodecConfiguration& configuration) const {
+  queries_.push_back(configuration);
+  const auto it = support_.find({configuration.type, configuration.codec});
   return it == support_.end() ? CodecSupport::kUnsupported : it->second;
 }
 

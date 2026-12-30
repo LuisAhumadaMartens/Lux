@@ -31,6 +31,36 @@
         }
       }
     },
+    "ad.countdown_compact": {
+      "comment": "Seconds until Skip is available when the ad band has very little space.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip in {seconds}"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пропустить через {seconds} с"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Skíp íñ {seconds} ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Skip in {seconds}]"
+          }
+        }
+      }
+    },
     "ad.pod_position": {
       "comment": "Position of this advertisement in the current advertisement pod.",
       "extractionState": "manual",
@@ -57,6 +87,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "[Ad {index} of {count}]"
+          }
+        }
+      }
+    },
+    "ad.pod_position_compact": {
+      "comment": "Short advertisement position and pod size for a narrow ad band.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ad {index}/{count}"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Реклама {index}/{count}"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ád {index}/{count} ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ad {index}/{count}]"
           }
         }
       }

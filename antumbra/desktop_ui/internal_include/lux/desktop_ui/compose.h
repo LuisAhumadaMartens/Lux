@@ -84,6 +84,8 @@ struct FrameInput {
   CaptionMotions* caption_motions = nullptr;
   std::span<const std::string> caption_tracks;
   bool reduced_motion = false;
+  std::optional<float> volume_alpha;
+  float volume_slide = 0;
   const ThemeAnimator* animator = nullptr;
   ThemedChromeMotion* chrome_motion = nullptr;
 };

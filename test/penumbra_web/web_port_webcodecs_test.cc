@@ -23,6 +23,7 @@
 #include "gtest/gtest.h"
 #include "penumbra/interface/components.h"
 #include "penumbra/interface/decoded_frame.h"
+#include "penumbra/interface/decoder_types.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/encryption_info.h"
 #include "penumbra/interface/http_transport.h"
@@ -281,13 +282,15 @@ class WebCodecsPortTest : public ::testing::Test {
   absl::StatusOr<std::unique_ptr<Player>> CreatePlayer(
       std::vector<StreamConfig> streams,
       std::optional<OutputMode> output_mode = std::nullopt,
-      bool allow_preroll = false, AudioOutputSettings audio_output = {}) {
+      bool allow_preroll = false, AudioOutputSettings audio_output = {},
+      HardwarePreference hardware = HardwarePreference::kAuto) {
     PlayerConfig config;
     config.streams = std::move(streams);
     config.output_mode = output_mode;
     config.initial_ticket = kTicket;
     config.allow_preroll = allow_preroll;
     config.audio_output = audio_output;
+    config.decoder.prefer_hardware = hardware;
     absl::StatusOr<std::unique_ptr<Player>> result =
         absl::InternalError("the creation task did not run");
     Run([&] { result = port_->CreatePlayer(config, recorder_); });
@@ -521,6 +524,52 @@ TEST_F(WebCodecsPortTest, RejectsDuplicateMediaTypesBeforeAllocatingSinks) {
   EXPECT_THAT(frame_output_->Audio(), IsEmpty());
   EXPECT_THAT(frame_output_->Codecs(), IsEmpty());
   EXPECT_TRUE(CreatePlayer({Vp8Video(), VorbisAudio()}).ok());
+}
+
+TEST_F(WebCodecsPortTest, AsksAboutTheSizeAndAudioLayoutOfEachStream) {
+  StreamConfig anamorphic = H264Video();
+  std::get<VideoInfo>(anamorphic.info.format).display_width = 1440;
+  ASSERT_TRUE(port_->QueryDecoding(Request(anamorphic)).ok());
+  ASSERT_FALSE(frame_output_->Queries().empty());
+  const CodecConfiguration video = frame_output_->Queries().back();
+  EXPECT_EQ(video.type, StreamType::kVideo);
+  EXPECT_EQ(video.codec, "avc1.640028");
+  EXPECT_EQ(video.coded_width, 1280);
+  EXPECT_EQ(video.coded_height, 720);
+  EXPECT_EQ(video.display_width, 1440);
+  EXPECT_EQ(video.display_height, 720);
+  EXPECT_TRUE(video.description_known);
+  EXPECT_FALSE(video.allow_cached_refusal);
+  EXPECT_FALSE(video.description.empty());
+
+  StreamConfig announced = H264Video();
+  announced.info.codec_config = SharedBytes();
+  announced.info.nal_unit_framing = NalUnitFraming::kUnspecified;
+  ASSERT_TRUE(port_->QueryDecoding(Request(announced)).ok());
+  EXPECT_FALSE(frame_output_->Queries().back().description_known);
+  EXPECT_TRUE(frame_output_->Queries().back().description.empty());
+
+  ASSERT_TRUE(port_->QueryDecoding(Request(AacAudio())).ok());
+  const CodecConfiguration audio = frame_output_->Queries().back();
+  EXPECT_EQ(audio.type, StreamType::kAudio);
+  EXPECT_EQ(audio.codec, "mp4a.40.2");
+  EXPECT_EQ(audio.sample_rate, 44100);
+  EXPECT_EQ(audio.channel_count, 2);
+}
+
+TEST_F(WebCodecsPortTest, CanvasSelectionChecksTheConfiguredVideoCandidates) {
+  frame_output_->SetSupport(StreamType::kVideo, "vp8", CodecSupport::kUnknown);
+  auto player = CreatePlayer({Vp8Video()}, OutputMode::kTexture, false, {},
+                             HardwarePreference::kAlways);
+  ASSERT_TRUE(player.ok()) << player.status();
+  const auto& queries = frame_output_->Queries();
+  ASSERT_GE(queries.size(), 2);
+  EXPECT_EQ(queries[0].hardware_acceleration,
+            HardwareAcceleration::kPreferHardware);
+  EXPECT_EQ(queries[1].hardware_acceleration,
+            HardwareAcceleration::kPreferSoftware);
+  EXPECT_TRUE(queries[0].allow_cached_refusal);
+  EXPECT_TRUE(queries[1].allow_cached_refusal);
 }
 
 TEST_F(WebCodecsPortTest, ReportsTheDecodingPathOfEachStream) {

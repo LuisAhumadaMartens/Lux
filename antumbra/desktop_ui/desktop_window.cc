@@ -644,9 +644,16 @@ class DesktopWindow::Impl final
                           platform_preferences_);
     }
     RefreshAppearance();
+    const std::string density = ui_->Contexts().density;
     frame.animated = ui_->Frame();
-    if (alive.Expired()) {
+    if (alive.Expired() || ui_generation_ != generation || ui_ == nullptr) {
       return std::nullopt;
+    }
+    if (ui_->Contexts().density != density) {
+      ShareTheme();
+      if (alive.Expired()) {
+        return std::nullopt;
+      }
     }
     DrainHostEffects();
     if (alive.Expired()) {
