@@ -14,6 +14,7 @@
 #include "absl/time/time.h"
 #include "fake_url_player.h"
 #include "gtest/gtest.h"
+#include "penumbra/interface/media_time.h"
 #include "penumbra/interface/url_player_types.h"
 #include "player_fixture.h"
 #include "umbra/base/error_catalogue.h"
