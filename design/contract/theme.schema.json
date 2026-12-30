@@ -214,6 +214,7 @@
       "enum": [
         "ui.controls.auto_hide_ms",
         "ui.controls.centre_play",
+        "ui.controls.glass",
         "ui.controls.idle",
         "ui.controls.shadows",
         "ui.controls.spacing.bottom_px",
@@ -613,6 +614,7 @@
     "typedSettings": {
       "properties": {
         "ui.controls.centre_play": { "enum": ["none", "bare", "disc", "glass"] },
+        "ui.controls.glass": { "enum": ["full", "inset", "awake"] },
         "ui.controls.shadows": { "type": "boolean" },
         "ui.controls.spacing.bottom_px": { "type": "integer", "minimum": 0, "maximum": 256 },
         "ui.controls.spacing.button_gap_px": { "type": "integer", "minimum": 0, "maximum": 256 },

@@ -73,7 +73,7 @@ it once the format can carry it. The last column names the issue that adds the m
 | `spacing.gap_px` | 16 | Between the parts of a row | Drawn |
 | `spacing.buttons_px` | 20 | Between the buttons on the right | Drawn |
 | `spacing.rows_px` | 12 | Between two rows of controls | Drawn |
-| `glass` | `never` | Whether the controls sit on glass | `awake` is drawn as `always` ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
+| `glass` | `never` | Whether the controls sit on glass | Drawn |
 | `accent` | `#ffffff` | Colour of the played part | Drawn |
 | `ad_accent` | `#ffffff` | Colour of the played part of an ad | Not drawn ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
 | `play_button` | `bare` | What the big play button sits on | Drawn |

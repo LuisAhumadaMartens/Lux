@@ -4291,6 +4291,40 @@ export const settingsPanelDescriptors = [
     "themeable": "optional"
   },
   {
+    "key": "ui.controls.glass",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "full",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "full",
+        "description": "The glass fills the width of the player."
+      },
+      {
+        "value": "inset",
+        "description": "The glass is a rounded panel with a margin around it."
+      },
+      {
+        "value": "awake",
+        "description": "As `inset`, and the glass appears only while the pointer is near the controls."
+      }
+    ],
+    "description": "Shape of the glass behind the bottom controls, for a theme that puts them on glass. `inset` and `awake` need `ui.controls.spacing.gap_px`.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional"
+  },
+  {
     "key": "ui.controls.hidden",
     "group": "ui",
     "kind": "string_list",

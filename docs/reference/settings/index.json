@@ -1190,6 +1190,12 @@
       "type": "enum",
       "url": "reference/settings/ui/#ui.controls.centre_play"
     },
+    "ui.controls.glass": {
+      "default": "full",
+      "themeable": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.controls.glass"
+    },
     "ui.controls.hidden": {
       "default": [],
       "type": "string_list",

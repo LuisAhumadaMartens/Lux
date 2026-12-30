@@ -1209,7 +1209,7 @@ input.volume {
 }
 .root[data-control-glass]:not([data-ad]) .region[data-region="bottom"] {
   margin: 0 var(--control-glass-side) var(--control-glass-bottom);
-  border: var(--control-glass-border-width) solid transparent;
+  border: var(--control-glass-border-width) solid var(--control-glass-line, transparent);
   border-radius: var(--control-glass-radius);
   background-clip: padding-box;
   transition: background-color 220ms, border-color 220ms, box-shadow 220ms;
@@ -1218,9 +1218,17 @@ input.volume {
   inset: calc(var(--control-glass-border-width) * -1);
   transition: opacity 220ms;
 }
+.root[data-control-glass]:not([data-ad]) .region[data-region="bottom"] > .glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: var(--control-glass-border-width) solid var(--control-glass-line, transparent);
+  border-radius: inherit;
+  transition: border-color 220ms;
+}
 .root[data-control-glass="inset"]:not([data-ad]) .region[data-region="bottom"],
 .root[data-control-glass="awake"]:not([data-ad]) .region[data-region="bottom"]:has(.seekbar:is([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible))) {
-  border-color: var(--control-glass-border);
+  --control-glass-line: var(--control-glass-border);
   box-shadow: var(--control-glass-shadow);
 }
 .root[data-control-glass="awake"]:not([data-ad], [data-progress-near]) .region[data-region="bottom"]:not(:has(.seekbar:is([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)))) {
@@ -1230,7 +1238,7 @@ input.volume {
   opacity: 0;
 }
 .root[data-control-glass="awake"][data-progress-near]:not([data-ad]) .region[data-region="bottom"]:not(:has(.seekbar:is([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)))) {
-  border-color: var(--control-glass-near-border);
+  --control-glass-line: var(--control-glass-near-border);
 }
 .root[data-control-glass="awake"][data-progress-near]:not([data-ad]) .region[data-region="bottom"]:not(:has(.seekbar:is([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)))) > .glass {
   -webkit-backdrop-filter: var(--control-glass-near-filter) !important;

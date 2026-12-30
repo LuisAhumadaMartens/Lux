@@ -11,7 +11,7 @@ test("a wide player uses the theme's distances", () => {
   assert.deepEqual(controlSpacing(COMET, WIDE),
     {
       box: 24, gap: 22, buttonGap: 26, rowGap: 12, side: 36, bottom: 24,
-      glassTop: 12, edgeInset: 17, separatorMargin: 6, text: null,
+      glassTop: 12, edgeInset: 17, separatorMargin: 6, glass: null, text: null,
     });
 });
 
@@ -19,12 +19,12 @@ test("a narrow player limits the distances and the text", () => {
   assert.deepEqual(controlSpacing(COMET, { ...WIDE, width: 619, height: 348 }),
     {
       box: 24, gap: 14, buttonGap: 20, rowGap: 12, side: 18, bottom: 14,
-      glassTop: 12, edgeInset: 17, separatorMargin: 6, text: 13,
+      glassTop: 12, edgeInset: 17, separatorMargin: 6, glass: null, text: 13,
     });
   assert.deepEqual(controlSpacing(COMET, { ...WIDE, width: 479, height: 270 }),
     {
       box: 24, gap: 11, buttonGap: 20, rowGap: 9, side: 12, bottom: 10,
-      glassTop: 12, edgeInset: 17, separatorMargin: 6, text: 12,
+      glassTop: 12, edgeInset: 17, separatorMargin: 6, glass: null, text: 12,
     });
   assert.equal(controlSpacing(COMET, { ...WIDE, width: 620, height: 348 }).side, 36);
 });
@@ -33,7 +33,7 @@ test("an upright player has its own distances", () => {
   assert.deepEqual(controlSpacing(COMET, { ...WIDE, width: 360, height: 640 }),
     {
       box: 24, gap: 12, buttonGap: 20, rowGap: 12, side: 16, bottom: 18,
-      glassTop: 12, edgeInset: 23, separatorMargin: 6, text: null,
+      glassTop: 12, edgeInset: 23, separatorMargin: 6, glass: null, text: null,
     });
 });
 
@@ -47,7 +47,7 @@ test("a television scales the distances by one and a half", () => {
   assert.deepEqual(controlSpacing(COMET, { ...WIDE, width: 1920, height: 1080, tv: true, target: 72 }),
     {
       box: 36, gap: 33, buttonGap: 39, rowGap: 18, side: 54, bottom: 36,
-      glassTop: 18, edgeInset: 25.5, separatorMargin: 9, text: null,
+      glassTop: 18, edgeInset: 25.5, separatorMargin: 9, glass: null, text: null,
     });
 });
 
@@ -64,4 +64,14 @@ test("the targets on a small phone stay inside the player and off the middle of 
   const { side, bottom, rowGap } = controlSpacing(DAWN, phone);
   assert.deepEqual([side, bottom, rowGap], [12, 12, 12]);
   assert.equal(controlSpacing(DAWN, { ...phone, target: 44 }).bottom, 10);
+});
+
+test("a glass panel stands off the edges and holds the controls", () => {
+  const wide = controlSpacing(COMET, { ...WIDE, glass: "inset" });
+  assert.deepEqual(wide.glass, { side: 20, bottom: 16, block: 12, inline: 18, radius: 18 });
+  assert.deepEqual([wide.side, wide.bottom, wide.glassTop], [18, 12, 12]);
+  assert.deepEqual(controlSpacing(COMET, { ...WIDE, width: 400, height: 225, glass: "awake" }).glass,
+    { side: 8, bottom: 8, block: 9, inline: 12, radius: 14 });
+  assert.equal(controlSpacing(COMET, { ...WIDE, width: 360, height: 640, glass: "inset" }).glass.side, 12);
+  assert.equal(controlSpacing(COMET, { ...WIDE, width: 1920, height: 1080, tv: true, target: 72, glass: "inset" }).glass.side, 30);
 });

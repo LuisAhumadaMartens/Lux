@@ -723,6 +723,10 @@ void WriteLayoutSection(JsonWriter& out, const ViewModel& view_model) {
     out.Key("shadows");
     out.Bool(true);
   }
+  if (layout.glass != ControlGlass::kFull) {
+    out.Key("glass");
+    out.String(layout.glass == ControlGlass::kInset ? "inset" : "awake");
+  }
   if (layout.centre_play != CentrePlay::kNone) {
     out.Key("centre_play");
     out.String(Name(kCentrePlays, layout.centre_play));

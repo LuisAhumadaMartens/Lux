@@ -520,7 +520,8 @@ has none) and `ad_band` (control names). Each row is a list of items `{item, gro
 
 When a theme sets a positive `ui.controls.spacing.gap_px`, the section also carries `spacing` with `gap_px`,
 `button_gap_px`, `row_gap_px`, `side_px` and `bottom_px` in logical pixels. `shadows` is `true` when the theme puts
-shadows behind its controls. Both are absent otherwise.
+shadows behind its controls. `glass` is `inset` or `awake` when the glass of the bottom controls is a panel, and
+`centre_play` is `bare`, `disc` or `glass` when the theme has a play button in the middle. Each is absent otherwise.
 
 A theme layout reorders the `controls` section and the focus graph, so it applies only to a renderer that places its
 controls from this section. Such a renderer sets `draws_theme_layout`. A renderer that places controls by their `slot`

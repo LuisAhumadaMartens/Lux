@@ -122,7 +122,7 @@ at the location where they appear.
 
 | Location | Description | Constraints |
 | --- | --- | --- |
-| `#` |  | `enum` `["ui.controls.auto_hide_ms", "ui.controls.centre_play", "ui.controls.idle", "ui.controls.shadows", "ui.controls.spacing.bottom_px", "ui.controls.spacing.button_gap_px", "ui.controls.spacing.gap_px", "ui.controls.spacing.row_gap_px", "ui.controls.spacing.side_px", "ui.layout.desktop", "ui.layout.mobile", "ui.layout.tv", "ui.progress.awake_height_px", "ui.progress.knob", "ui.progress.near_opacity", "ui.progress.preview", "ui.progress.proximity_px", "ui.progress.rest", "ui.progress.rest_height_px", "ui.progress.rest_opacity", "ui.progress.segments", "ui.progress.show_buffered", "ui.progress.wake", "ui.size.dynamic.follow_ads", "ui.size.dynamic.max_aspect_ratio", "ui.size.dynamic.min_aspect_ratio", "ui.surface.bottom_shade.height", "ui.surface.bottom_shade.near_strength", "ui.surface.bottom_shade.rest_strength", "ui.surface.bottom_shade.smallest_height", "ui.surface.glass.enabled", "ui.time.mode", "ui.time.separator", "ui.time.toggle", "ui.video.fill.color", "ui.video.fill.filter", "ui.video.fill.mode"]` |
+| `#` |  | `enum` `["ui.controls.auto_hide_ms", "ui.controls.centre_play", "ui.controls.glass", "ui.controls.idle", "ui.controls.shadows", "ui.controls.spacing.bottom_px", "ui.controls.spacing.button_gap_px", "ui.controls.spacing.gap_px", "ui.controls.spacing.row_gap_px", "ui.controls.spacing.side_px", "ui.layout.desktop", "ui.layout.mobile", "ui.layout.tv", "ui.progress.awake_height_px", "ui.progress.knob", "ui.progress.near_opacity", "ui.progress.preview", "ui.progress.proximity_px", "ui.progress.rest", "ui.progress.rest_height_px", "ui.progress.rest_opacity", "ui.progress.segments", "ui.progress.show_buffered", "ui.progress.wake", "ui.size.dynamic.follow_ads", "ui.size.dynamic.max_aspect_ratio", "ui.size.dynamic.min_aspect_ratio", "ui.surface.bottom_shade.height", "ui.surface.bottom_shade.near_strength", "ui.surface.bottom_shade.rest_strength", "ui.surface.bottom_shade.smallest_height", "ui.surface.glass.enabled", "ui.time.mode", "ui.time.separator", "ui.time.toggle", "ui.video.fill.color", "ui.video.fill.filter", "ui.video.fill.mode"]` |
 
 ### Definition `themeAssetName`
 
@@ -408,6 +408,7 @@ at the location where they appear.
 | --- | --- | --- |
 | `#` |  |  |
 | `#/properties/ui.controls.centre_play` |  | `enum` `["none", "bare", "disc", "glass"]` |
+| `#/properties/ui.controls.glass` |  | `enum` `["full", "inset", "awake"]` |
 | `#/properties/ui.controls.shadows` |  | `type` `"boolean"` |
 | `#/properties/ui.controls.spacing.bottom_px` |  | `type` `"integer"`<br>`minimum` `0`<br>`maximum` `256` |
 | `#/properties/ui.controls.spacing.button_gap_px` |  | `type` `"integer"`<br>`minimum` `0`<br>`maximum` `256` |
@@ -1065,6 +1066,7 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | --- | --- |
 | `/settings/themeable/ui.controls.auto_hide_ms` | `"optional"` |
 | `/settings/themeable/ui.controls.centre_play` | `"optional"` |
+| `/settings/themeable/ui.controls.glass` | `"optional"` |
 | `/settings/themeable/ui.controls.idle` | `"optional"` |
 | `/settings/themeable/ui.controls.shadows` | `"optional"` |
 | `/settings/themeable/ui.controls.spacing.bottom_px` | `"optional"` |

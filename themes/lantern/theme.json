@@ -339,6 +339,7 @@
     "ui.controls.idle": "hidden",
     "ui.video.fill.mode": "solid",
     "ui.video.fill.color": "{player.video.backdrop}",
-    "ui.surface.glass.enabled": true
+    "ui.surface.glass.enabled": true,
+    "ui.controls.glass": "inset"
   }
 }

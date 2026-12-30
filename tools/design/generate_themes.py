@@ -35,7 +35,6 @@ PENDING = {
 
 PARTLY_DRAWN = {
     "bar.chapters": 2900,
-    "glass": 2900,
 }
 
 
@@ -197,7 +196,9 @@ def bar_surface(glass):
         "surfaces": {"bar": {
             "kind": "glass", "filter": "bar_glass", "tint": "{color.ink}",
             "fallback": "{color.surface.elevated}"}},
-        "settings": {"ui.surface.glass.enabled": True},
+        "settings": {
+            "ui.surface.glass.enabled": True,
+            "ui.controls.glass": "awake" if glass == "awake" else "inset"},
     }
 
 

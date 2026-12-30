@@ -135,6 +135,18 @@ ui::TimeSeparator ToTimeSeparator(settings::UiTimeSeparator value) {
   return ui::TimeSeparator::kSlash;
 }
 
+ui::ControlGlass ToControlGlass(settings::UiControlsGlass value) {
+  switch (value) {
+    case settings::UiControlsGlass::kFull:
+      return ui::ControlGlass::kFull;
+    case settings::UiControlsGlass::kInset:
+      return ui::ControlGlass::kInset;
+    case settings::UiControlsGlass::kAwake:
+      return ui::ControlGlass::kAwake;
+  }
+  return ui::ControlGlass::kFull;
+}
+
 ui::CentrePlay ToCentrePlay(settings::UiControlsCentrePlay value) {
   switch (value) {
     case settings::UiControlsCentrePlay::kNone:
@@ -324,6 +336,8 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
   config.time_separator =
       ToTimeSeparator(snapshot.Get(settings::kUiTimeSeparator));
   config.control_shadows = snapshot.Get(settings::kUiControlsShadows);
+  config.control_glass =
+      ToControlGlass(snapshot.Get(settings::kUiControlsGlass));
   config.centre_play =
       ToCentrePlay(snapshot.Get(settings::kUiControlsCentrePlay));
   const auto gap = snapshot.Get(settings::kUiControlsSpacingGapPx);

@@ -124,6 +124,29 @@ inline constexpr float kKnobShadowOffset = 2.0F;
 inline constexpr float kKnobShadowSigma = 3.0F;
 inline constexpr float kKnobShadowOpacity = 0.5F;
 
+struct GlassPanel {
+  float side = 0;
+  float bottom = 0;
+  float block = 0;
+  float inline_side = 0;
+  float radius = 0;
+};
+
+inline constexpr GlassPanel kWideGlassPanel{
+    .side = 20, .bottom = 16, .block = 12, .inline_side = 18, .radius = 18};
+inline constexpr GlassPanel kPortraitGlassPanel{
+    .side = 12, .bottom = 12, .block = 12, .inline_side = 14, .radius = 18};
+inline constexpr GlassPanel kSmallGlassPanel{
+    .side = 8, .bottom = 8, .block = 9, .inline_side = 12, .radius = 14};
+inline constexpr float kGlassBorderOpacity = 0.16F;
+inline constexpr float kGlassNearBorderOpacity = 0.1F;
+inline constexpr float kGlassNearTint = 0.42F / 0.64F;
+inline constexpr float kGlassNearBlur = 12.0F;
+inline constexpr float kGlassShadowOffset = 10.0F;
+inline constexpr float kGlassShadowSigma = 15.0F;
+inline constexpr float kGlassShadowOpacity = 0.4F;
+inline constexpr std::int64_t kGlassDurationUs = 220'000;
+
 struct CentrePlayTier {
   float below = 0;
   float box = 0;

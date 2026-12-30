@@ -73,6 +73,11 @@ struct Describer {
                         " middle=", command.middle_alpha,
                         " bottom=", command.bottom_alpha);
   }
+  std::string operator()(const SoftShadowCommand& command) const {
+    return absl::StrCat("shadow ", Format(command.rect),
+                        " radius=", command.radius, " offset=", command.offset,
+                        " sigma=", command.sigma, " alpha=", command.alpha);
+  }
   std::string operator()(const PushClipCommand& command) const {
     return absl::StrCat("clip ", Format(command.rect));
   }
@@ -194,6 +199,10 @@ void DrawList::DrawGlass(const GlassCommand& glass) {
 
 void DrawList::DrawShade(const ShadeCommand& shade) {
   commands_.emplace_back(shade);
+}
+
+void DrawList::DrawSoftShadow(const SoftShadowCommand& shadow) {
+  commands_.emplace_back(shadow);
 }
 
 void DrawList::PushClip(const Rect& rect) {

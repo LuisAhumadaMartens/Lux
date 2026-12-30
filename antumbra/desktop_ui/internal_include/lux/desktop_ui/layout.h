@@ -77,6 +77,7 @@ struct SurfaceArea {
   Rect area;
   std::string surface;
   std::string_view region;
+  float radius = 0;
 
   friend bool operator==(const SurfaceArea&, const SurfaceArea&) = default;
 };
@@ -101,6 +102,9 @@ struct BarSpacing {
   float side = 0;
   float bottom = 0;
   float glass_top = 0;
+  float glass_side = 0;
+  float glass_bottom = 0;
+  float glass_radius = 0;
   float edge_inset = 0;
   float scale = 1;
   std::optional<float> text;
@@ -115,6 +119,7 @@ struct BarConditions {
   bool tv = false;
   bool fullscreen = false;
   bool edge = false;
+  umbra::ui::ControlGlass glass = umbra::ui::ControlGlass::kFull;
 };
 
 [[nodiscard]] BarSpacing BarSpacingFor(const umbra::ui::ControlSpacing& spacing,

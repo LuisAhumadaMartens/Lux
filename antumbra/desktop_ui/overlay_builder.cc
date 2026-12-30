@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <string>
@@ -48,6 +49,10 @@ using penumbra::desktop::PixelSize;
 constexpr std::size_t kVerticesPerQuad = 6;
 constexpr std::size_t kCornerSegments = 12;
 constexpr float kFringe = 1.0F;
+constexpr std::size_t kShadowCornerSegments = 6;
+constexpr std::size_t kShadowEdgeSteps = 5;
+constexpr float kShadowStep = 0.4F;
+constexpr float kShadowReach = 2.5F;
 constexpr float kKindBox = 0.0F;
 constexpr float kKindGlyph = 1.0F;
 constexpr float kKindIcon = 2.0F;
@@ -64,6 +69,55 @@ PixelRect DeviceClip(const Rect& rect, float density) {
                    .y = top,
                    .width = std::max(0, right - left),
                    .height = std::max(0, bottom - top)};
+}
+
+float BlurredSpan(float at, float start, float end, float sigma) {
+  const float scale = std::numbers::sqrt2_v<float> * sigma;
+  return (std::erf((at - start) / scale) - std::erf((at - end) / scale)) / 2;
+}
+
+struct RimPoint {
+  Point at;
+  Point normal;
+};
+
+std::vector<RimPoint> ShadowRim(const Rect& box, float radius, float sigma) {
+  const Point centre = box.Centre();
+  const float across = (box.width / 2) - radius;
+  const float down = (box.height / 2) - radius;
+  std::vector<RimPoint> rim;
+  for (std::size_t corner = 0; corner < 4; ++corner) {
+    const bool right = corner == 0 || corner == 3;
+    const Point pivot{centre.x + (right ? across : -across),
+                      centre.y + (corner < 2 ? down : -down)};
+    const float quarter = static_cast<float>(corner) * kPi / 2;
+    for (std::size_t step = 0; step <= kShadowCornerSegments; ++step) {
+      const float angle =
+          quarter + (static_cast<float>(step) * kPi /
+                     (2 * static_cast<float>(kShadowCornerSegments)));
+      const Point normal{std::cos(angle), std::sin(angle)};
+      rim.push_back({.at = Point{pivot.x + (radius * normal.x),
+                                 pivot.y + (radius * normal.y)},
+                     .normal = normal});
+    }
+    const RimPoint from = rim.back();
+    const Point along{-from.normal.y, from.normal.x};
+    const float length = corner % 2 == 0 ? 2 * across : 2 * down;
+    const float step = std::min(
+        sigma / 2, length / (2 * static_cast<float>(kShadowEdgeSteps)));
+    const auto place = [&](float distance) {
+      rim.push_back({.at = Point{from.at.x + (along.x * distance),
+                                 from.at.y + (along.y * distance)},
+                     .normal = from.normal});
+    };
+    for (std::size_t index = 1; index <= kShadowEdgeSteps; ++index) {
+      place(step * static_cast<float>(index));
+    }
+    for (std::size_t index = kShadowEdgeSteps; index > 0; --index) {
+      place(length - (step * static_cast<float>(index)));
+    }
+  }
+  return rim;
 }
 
 PixelRect Intersect(const PixelRect& first, const PixelRect& second) {
@@ -325,6 +379,60 @@ void UiOverlayBuilder::AppendShade(const ShadeCommand& shade, float density) {
   };
   strip(top, middle, 0, shade.middle_alpha);
   strip(middle, bottom, shade.middle_alpha, shade.bottom_alpha);
+}
+
+void UiOverlayBuilder::AppendSoftShadow(const SoftShadowCommand& shadow,
+                                        float density) {
+  if (shadow.rect.Empty() || shadow.sigma <= 0 || shadow.alpha <= 0) {
+    return;
+  }
+  const Rect box{shadow.rect.x * density, shadow.rect.y * density,
+                 shadow.rect.width * density, shadow.rect.height * density};
+  const float sigma = shadow.sigma * density;
+  const float offset = shadow.offset * density;
+  const float radius =
+      std::min({shadow.radius * density, box.width / 2, box.height / 2});
+  const std::vector<RimPoint> rim = ShadowRim(box, radius, sigma);
+  const float opacity = motions_.empty() ? 1.0F : motions_.back().opacity;
+  const auto rings = static_cast<std::size_t>(
+      std::ceil((kShadowReach + (std::abs(offset) / sigma)) / kShadowStep));
+  const float extent = box.width + box.height +
+                       (static_cast<float>(rings) * kShadowStep * sigma);
+  const auto place = [&](const RimPoint& point, float distance, bool last) {
+    const Point at{point.at.x + (point.normal.x * distance),
+                   point.at.y + (point.normal.y * distance)};
+    OverlayVertex vertex;
+    vertex.kind = kKindBox;
+    vertex.alpha = last ? 0.0F
+                        : opacity * shadow.alpha *
+                              BlurredSpan(at.x, box.x, box.Right(), sigma) *
+                              BlurredSpan(at.y, box.y + offset,
+                                          box.Bottom() + offset, sigma);
+    vertex.local_x = at.x - box.Centre().x;
+    vertex.local_y = at.y - box.Centre().y;
+    vertex.half_width = extent;
+    vertex.half_height = extent;
+    const Point moved =
+        motions_.empty() ? at : motions_.back().transform.Apply(at);
+    vertex.x = moved.x;
+    vertex.y = moved.y;
+    vertices_.push_back(vertex);
+  };
+  for (std::size_t ring = 0; ring < rings; ++ring) {
+    const float inner = static_cast<float>(ring) * kShadowStep * sigma;
+    const float outer = inner + (kShadowStep * sigma);
+    const bool last = ring + 1 == rings;
+    for (std::size_t index = 0; index < rim.size(); ++index) {
+      const RimPoint& from = rim[index];
+      const RimPoint& to = rim[(index + 1) % rim.size()];
+      place(from, inner, false);
+      place(to, inner, false);
+      place(from, outer, last);
+      place(to, inner, false);
+      place(to, outer, last);
+      place(from, outer, last);
+    }
+  }
 }
 
 void UiOverlayBuilder::AppendIcon(const IconCommand& icon, float density) {
@@ -725,6 +833,8 @@ bool UiOverlayBuilder::Build(const OverlayTargetInfo& target,
     if (const auto* box = std::get_if<RoundedRectCommand>(&command)) {
       SelectImage(0, current());
       AppendBox(*box, density);
+    } else if (const auto* shadow = std::get_if<SoftShadowCommand>(&command)) {
+      AppendSoftShadow(*shadow, density);
     } else if (const auto* shade = std::get_if<ShadeCommand>(&command)) {
       SelectImage(0, current());
       AppendShade(*shade, density);

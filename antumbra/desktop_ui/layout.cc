@@ -440,7 +440,8 @@ class Packer {
                         .tv = modes.layout == umbra::ui::Layout::kTv,
                         .fullscreen = modes.presentation ==
                                       umbra::ui::PresentationMode::kFullscreen,
-                        .edge = edge_overlay_});
+                        .edge = edge_overlay_,
+                        .glass = view_model_->layout.glass});
     }
   }
 
@@ -789,11 +790,19 @@ class Packer {
                      (region.styled ? spacing_->bottom : style_->small);
   }
 
-  void AddSurface(const RegionPlan& region, const Rect& area,
-                  std::string_view name) {
+  void AddSurface(const RegionPlan& region, Rect area, std::string_view name) {
+    float radius = 0;
+    if (region.styled && name == "bottom" && !area.Empty()) {
+      area.x += spacing_->glass_side;
+      area.width -= 2 * spacing_->glass_side;
+      area.height -= spacing_->glass_bottom;
+      radius = spacing_->glass_radius;
+    }
     if (!region.surface.empty() && !area.Empty()) {
-      layout_.surfaces.push_back(
-          SurfaceArea{.area = area, .surface = region.surface, .region = name});
+      layout_.surfaces.push_back(SurfaceArea{.area = area,
+                                             .surface = region.surface,
+                                             .region = name,
+                                             .radius = radius});
     }
   }
 
@@ -1275,9 +1284,23 @@ BarSpacing BarSpacingFor(const umbra::ui::ControlSpacing& spacing,
     sizes.button_gap = std::max(sizes.button_gap, kTouchButtonGap);
     sizes.bottom += conditions.edge ? kTouchEdgeLift : 0;
   }
+  const bool panel = conditions.glass != umbra::ui::ControlGlass::kFull;
+  if (panel) {
+    const GlassPanel& glass = portrait ? kPortraitGlassPanel
+                              : small  ? kSmallGlassPanel
+                                       : kWideGlassPanel;
+    sizes.side = glass.side + glass.inline_side;
+    sizes.bottom = glass.bottom + glass.block;
+    sizes.glass_top = glass.block;
+    sizes.glass_side = glass.side;
+    sizes.glass_bottom = glass.bottom;
+    sizes.glass_radius = glass.radius;
+  }
   sizes.box = kControlBox * scale;
-  for (float* size : {&sizes.gap, &sizes.button_gap, &sizes.row_gap,
-                      &sizes.side, &sizes.bottom, &sizes.glass_top}) {
+  for (float* size :
+       {&sizes.gap, &sizes.button_gap, &sizes.row_gap, &sizes.side,
+        &sizes.bottom, &sizes.glass_top, &sizes.glass_side, &sizes.glass_bottom,
+        &sizes.glass_radius}) {
     *size *= scale;
   }
   if (sizes.text.has_value()) {

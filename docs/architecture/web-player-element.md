@@ -89,6 +89,9 @@ each button keeps a target of the minimum size around its icon. A target may rea
 it. An `edge` seek bar covers the lower edge of the player instead of sitting above it, and grows upwards. An ad break
 keeps the standard distances.
 
+`centre_play.mjs` draws the centre play button inside the picture surface, so a swipe that starts on it still reaches the
+gestures of the picture. It is hidden from assistive technology and takes no focus, because the bar has the same button.
+
 The rows still overflow a phone player smaller than 384 by 216 pixels. At that size, a live `edge` stream also needs
 four rows, so captions cover its top row.
 

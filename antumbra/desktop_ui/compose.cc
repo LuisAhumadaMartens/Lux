@@ -2873,14 +2873,15 @@ class Painter {
     return !input_.high_contrast && !view_model_->modes.ad_active &&
            view_model_->modes.presentation !=
                umbra::ui::PresentationMode::kPictureInPicture &&
-           std::ranges::none_of(
-               layout_->surfaces, [&](const SurfaceArea& area) {
-                 const auto surface = style_.surfaces.find(area.surface);
-                 return BottomRegion(area.region) &&
-                        surface != style_.surfaces.end() &&
-                        surface->second.kind ==
-                            umbra::theme::SurfaceKind::kGlass;
-               });
+           (view_model_->layout.glass == umbra::ui::ControlGlass::kAwake ||
+            std::ranges::none_of(
+                layout_->surfaces, [&](const SurfaceArea& area) {
+                  const auto surface = style_.surfaces.find(area.surface);
+                  return BottomRegion(area.region) &&
+                         surface != style_.surfaces.end() &&
+                         surface->second.kind ==
+                             umbra::theme::SurfaceKind::kGlass;
+                }));
   }
 
   void PaintCentrePlay() {
@@ -2900,7 +2901,9 @@ class Painter {
     }
     const float scale =
         kCentrePlayHiddenScale + ((1 - kCentrePlayHiddenScale) * presence);
-    Moved(Pose{.scale = {scale, scale}}, button->box, [&] {
+    Pose pose;
+    pose.scale = {scale, scale};
+    Moved(pose, button->box, [&] {
       const float ui_scale = ControlScale();
       const float radius = button->box.width / 2;
       const bool glass = button->kind == umbra::ui::CentrePlay::kGlass;
@@ -2911,6 +2914,7 @@ class Painter {
                             .alpha = kCentrePlayShadowOpacity * alpha};
       } else if (glass && input_.glass_surfaces) {
         list_.DrawGlass(GlassCommand{.rect = button->box,
+                                     .filter = {},
                                      .blur_radius = kCentrePlayBlur,
                                      .tint = kCentrePlayDisc,
                                      .fallback = kCentrePlayDisc,
@@ -2987,24 +2991,70 @@ class Painter {
         FillSurface(surface.area, themed.colour);
         break;
       case umbra::theme::SurfaceKind::kGlass:
-        if (!input_.glass_surfaces) {
-          FillSurface(surface.area, themed.fallback);
-        } else if (input_.chrome_alpha > 0.0F) {
-          Occupy(surface.area, input_.chrome_alpha);
-          list_.DrawGlass(GlassCommand{.rect = surface.area,
-                                       .filter = themed.filter,
-                                       .blur_radius = themed.blur_radius,
-                                       .tint = themed.tint,
-                                       .fallback = themed.fallback,
-                                       .opacity = input_.chrome_alpha});
-        }
+        PaintGlass(surface, themed);
         break;
     }
   }
 
-  void FillSurface(const Rect& area, const Rgba& colour) {
+  void PaintGlass(const SurfaceArea& surface, const SurfaceStyle& themed) {
+    const bool panel = surface.radius > 0;
+    float presence = 1;
+    float fullness = 1;
+    if (panel && !input_.high_contrast) {
+      const bool always =
+          view_model_->layout.glass == umbra::ui::ControlGlass::kInset;
+      const bool shown = always || track_look_.near;
+      presence = Animate(&ThemedChromeMotion::glass_presence,
+                         shown ? 1.0F : 0.0F, kGlassDurationUs);
+      fullness =
+          Animate(&ThemedChromeMotion::glass_fullness,
+                  always || track_look_.awake ? 1.0F : 0.0F, kGlassDurationUs);
+    }
+    const float alpha = input_.chrome_alpha * presence;
+    if (alpha <= 0) {
+      return;
+    }
+    const auto towards = [fullness](float near, float full) {
+      return near + ((full - near) * fullness);
+    };
+    if (panel) {
+      list_.DrawSoftShadow(
+          SoftShadowCommand{.rect = surface.area,
+                            .radius = surface.radius,
+                            .offset = kGlassShadowOffset * ControlScale(),
+                            .sigma = kGlassShadowSigma * ControlScale(),
+                            .alpha = kGlassShadowOpacity * fullness * alpha});
+    }
+    if (!input_.glass_surfaces) {
+      FillSurface(surface.area, Scaled(themed.fallback, presence),
+                  surface.radius);
+    } else {
+      Occupy(surface.area, alpha);
+      GlassCommand glass{
+          .rect = surface.area,
+          .filter = themed.filter,
+          .blur_radius = themed.blur_radius,
+          .tint = Scaled(themed.tint, towards(kGlassNearTint, 1)),
+          .fallback = themed.fallback,
+          .opacity = alpha,
+          .radius = surface.radius};
+      if (fullness < 1) {
+        glass.blur_radius =
+            towards(kGlassNearBlur, themed.blur_radius.value_or(0));
+      }
+      list_.DrawGlass(glass);
+    }
+    if (panel) {
+      list_.StrokeRoundedRect(
+          surface.area, surface.radius, 1,
+          Rgba{1, 1, 1,
+               alpha * towards(kGlassNearBorderOpacity, kGlassBorderOpacity)});
+    }
+  }
+
+  void FillSurface(const Rect& area, const Rgba& colour, float radius = 0) {
     Occupy(area, colour.alpha * input_.chrome_alpha);
-    list_.FillRoundedRect(area, 0, Scaled(colour, input_.chrome_alpha));
+    list_.FillRoundedRect(area, radius, Scaled(colour, input_.chrome_alpha));
   }
 
   void PaintChrome() {
