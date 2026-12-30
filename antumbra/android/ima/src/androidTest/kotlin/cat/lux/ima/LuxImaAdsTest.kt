@@ -189,20 +189,18 @@ class LuxImaAdsTest {
         }
     }
 
-    private fun assertContentResumes(playback: Playback, heldPosition: Double = 0.0) {
+    private fun assertContentResumes(playback: Playback, heldPosition: Double? = null) {
         assertFalse(onMain { playback.ads.isInAdBreak })
         val position = onMain { playback.player.currentTime }
-        assertTrue(
-            "Content returned to $position from $heldPosition",
-            position >= heldPosition - RESUME_TOLERANCE_SECONDS,
-        )
         await({ "The content did not resume after $position: ${playback.recorder}" }) {
             val current = playback.player.currentTime
+            if (heldPosition == null) return@await current > position + 0.2 || playback.player.ended
             assertTrue(
                 "Content jumped back to $current from $heldPosition",
                 current >= heldPosition - RESUME_TOLERANCE_SECONDS,
             )
-            current > position + 0.2 || playback.player.ended
+            assertFalse("Content ended before resuming at $heldPosition", playback.player.ended)
+            current > heldPosition + 0.2
         }
     }
 
@@ -242,26 +240,35 @@ class LuxImaAdsTest {
                 val ad = inline(server.url(LONG_AD), 8, "skipoffset=\"00:00:02\"")
                 vmap(ad, "00:00:03.000" to "mid")
             },
+            until = LuxImaAdEventType.BreakEnded,
             midrollCueSeconds = MIDROLL_SECONDS,
             remote = { if (television) pressCentreOnceSkippable(it) },
         ) { playback ->
             val recorder = playback.recorder
-            assertTrue(recorder.toString(), LuxImaAdEventType.SkippableStateChanged in recorder.events)
-            assertEquals(recorder.toString(), if (television) 1 else 0, recorder.count(LuxImaAdEventType.Skipped))
-            assertEquals(recorder.toString(), if (television) 0 else 1, recorder.count(LuxImaAdEventType.Completed))
             val heldPosition = checkNotNull(playback.contentPositionDuringAd) { "The mid-roll never played" }
             assertTrue(
                 "The mid-roll started at $heldPosition",
                 heldPosition >= MIDROLL_SECONDS - RESUME_TOLERANCE_SECONDS,
             )
-            assertEquals(recorder.toString(), 1, recorder.contentPositionsAtBreakEnd.size)
-            assertEquals(
-                "Content position when IMA releases the mid-roll",
-                heldPosition,
-                recorder.contentPositionsAtBreakEnd.single(),
-                RESUME_TOLERANCE_SECONDS,
-            )
+            onMain {
+                assertEquals(recorder.toString(), 1, recorder.contentPositionsAtBreakEnd.size)
+                assertEquals(
+                    "Content position when IMA releases the mid-roll",
+                    heldPosition,
+                    recorder.contentPositionsAtBreakEnd.single(),
+                    RESUME_TOLERANCE_SECONDS,
+                )
+            }
             assertContentResumes(playback, heldPosition)
+            await({ "Expected AllAdsCompleted: $recorder" }) {
+                recorder.errors.isNotEmpty() || LuxImaAdEventType.AllAdsCompleted in recorder.events
+            }
+            onMain {
+                assertEquals(recorder.toString(), emptyList<String>(), recorder.errors)
+                assertTrue(recorder.toString(), LuxImaAdEventType.SkippableStateChanged in recorder.events)
+                assertEquals(recorder.toString(), if (television) 1 else 0, recorder.count(LuxImaAdEventType.Skipped))
+                assertEquals(recorder.toString(), if (television) 0 else 1, recorder.count(LuxImaAdEventType.Completed))
+            }
         }
     }
 
