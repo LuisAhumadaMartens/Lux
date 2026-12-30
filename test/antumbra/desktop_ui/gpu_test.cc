@@ -1265,6 +1265,8 @@ class DesktopUiInputTest : public UiGpuTest {
         });
   }
 
+  void ExpectLearnMoreClickThrough(std::int32_t width, bool has_label);
+
   void Send(SDL_Event event, bool seek_on_horizontal_scroll = false) {
     SDL_PushEvent(&event);
     SDL_Event polled{};
@@ -1407,8 +1409,11 @@ TEST_P(DesktopUiInputTest, KeyboardRequestsSkipWhenItGainsFocus) {
   EXPECT_TRUE(Calls().empty());
 }
 
-TEST_P(DesktopUiInputTest, MouseOpensTheClickThroughFromLearnMore) {
-  SetUpRig();
+void DesktopUiInputTest::ExpectLearnMoreClickThrough(std::int32_t width,
+                                                     bool has_label) {
+  RigOptions options = Options();
+  options.width = width;
+  SetUpRig(options);
   if (rig_ == nullptr) {
     return;
   }
@@ -1418,7 +1423,7 @@ TEST_P(DesktopUiInputTest, MouseOpensTheClickThroughFromLearnMore) {
   const ControlLayout* learn_more =
       layout.Find(umbra::ui::ControlId::kAdLearnMore);
   ASSERT_NE(learn_more, nullptr);
-  ASSERT_TRUE(learn_more->label.has_value());
+  ASSERT_EQ(learn_more->label.has_value(), has_label);
   const Point centre = learn_more->hit.Centre();
   const Point reserved = layout.provider_reserved.Centre();
   Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, reserved.x, reserved.y));
@@ -1435,6 +1440,14 @@ TEST_P(DesktopUiInputTest, MouseOpensTheClickThroughFromLearnMore) {
   EXPECT_EQ(ClickThroughRequests(), 1);
   EXPECT_EQ(SkipRequests(), 0);
   EXPECT_TRUE(Calls().empty());
+}
+
+TEST_P(DesktopUiInputTest, MouseOpensTheClickThroughFromLearnMore) {
+  ExpectLearnMoreClickThrough(620, true);
+}
+
+TEST_P(DesktopUiInputTest, MouseOpensTheClickThroughFromCompactLearnMore) {
+  ExpectLearnMoreClickThrough(619, false);
 }
 
 TEST_P(DesktopUiInputTest, LearnMoreIsNotDrawnWithoutAClickThrough) {

@@ -2210,10 +2210,10 @@ class Painter {
   [[nodiscard]] float ThemedKnobScale(bool touch_chrome, bool touch_dragging,
                                       bool edge) const {
     if (touch_dragging) {
-      return edge ? 1.4F : kTouchDragKnobScale;
+      return edge ? kEdgeTouchDragKnobScale : kTouchDragKnobScale;
     }
     if (track_look_.tv_focus) {
-      return edge ? 1.15F : kTvFocusKnobScale;
+      return edge ? kEdgeTvFocusKnobScale : kTvFocusKnobScale;
     }
     const auto knob = view_model_->progress.knob;
     if (knob == umbra::ui::ProgressKnob::kNever ||
@@ -2694,9 +2694,9 @@ class Painter {
 
   void PaintEdgeSeekKnob(const Rect& track, bool rtl, float played, float scale,
                          const Rgba& colour) {
-    const float width = 26.0F * scale;
-    const float height = 14.0F * scale;
-    const Rect cap{track.FromStart(played, 0, rtl) - width / 2,
+    const float width = kEdgeSeekKnobWidth * scale;
+    const float height = kEdgeSeekKnobHeight * scale;
+    const Rect cap{track.FromStart(played, 0, rtl) - (width / 2),
                    track.Bottom() - height, width, height};
     Moved(KnobPose(), cap, [&] {
       Occupy(cap, colour.alpha);
