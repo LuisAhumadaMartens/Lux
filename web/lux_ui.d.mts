@@ -93,6 +93,7 @@ export declare const LuxUiEffect: Readonly<{
   AD_CLICK_THROUGH: 6;
   AD_PAUSE: 7;
   AD_RESUME: 8;
+  PLAY_NEXT: 9;
 }>;
 
 export declare const LuxUiIntent: Readonly<{
@@ -144,6 +145,9 @@ export declare const LuxUiIntent: Readonly<{
   CYCLE_TIME_MODE: 45;
   USE_INPUT: 46;
   DISMISS_NOTICE: 47;
+  PLAY_NEXT: 48;
+  CANCEL_UP_NEXT: 49;
+  REPORT_UP_NEXT: 50;
 }>;
 
 export type LuxUiIntentName = keyof typeof LuxUiIntent;

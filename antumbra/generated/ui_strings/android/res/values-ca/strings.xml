@@ -12,6 +12,7 @@
   <string name="announce_play" formatted="false">S’està reproduint</string>
   <string name="announce_seeked" formatted="false">La posició de reproducció ha canviat a {position_s, plural, one {# segon} other {# segons}}</string>
   <string name="control_ad_learn_more" formatted="false">Més informació</string>
+  <string name="control_cancel" formatted="false">Cancel·la</string>
   <string name="control_fullscreen" formatted="false">Pantalla completa</string>
   <string name="control_go_live" formatted="false">Ves al directe</string>
   <string name="control_live" formatted="false">EN DIRECTE</string>
@@ -19,6 +20,7 @@
   <string name="control_pause" formatted="false">Posa en pausa</string>
   <string name="control_pip" formatted="false">Imatge en imatge</string>
   <string name="control_play" formatted="false">Reprodueix</string>
+  <string name="control_play_now" formatted="false">Reprodueix ara</string>
   <string name="control_replay" formatted="false">Torna-ho a veure</string>
   <string name="control_seek" formatted="false">Posició</string>
   <string name="control_settings" formatted="false">Configuració</string>
@@ -60,7 +62,10 @@
   <string name="notice_dismiss" formatted="false">Descarta</string>
   <string name="notice_hdr_lost" formatted="false">HDR ja no està disponible en aquesta pantalla. Es reprodueix en SDR.</string>
   <string name="notice_incomplete" formatted="false">Aquest vídeo està incomplet. Acaba a {time}.</string>
+  <string name="notice_live_ended" formatted="false">L’emissió en directe ha acabat</string>
   <string name="notice_subtitles" formatted="false">No es poden mostrar els subtítols.</string>
+  <string name="notice_up_next" formatted="false">A continuació</string>
+  <string name="notice_up_next_in" formatted="false">A continuació en {seconds}</string>
   <string name="statistics_close" formatted="false">Tanca les estadístiques</string>
   <string name="statistics_code" formatted="false">Codi d’estadístiques</string>
   <string name="statistics_copied" formatted="false">Copiat</string>

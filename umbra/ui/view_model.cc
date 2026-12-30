@@ -132,6 +132,10 @@ ModesSection ModesOf(const UiState& state, const UiConfig& config) {
   section.error = ErrorOf(state.playback);
   section.warning = WarningOf(state);
   section.notice = NoticeOf(state);
+  section.live_ended = LiveEnded(state);
+  if (UpNextShown(state)) {
+    section.up_next_seconds = state.up_next.remaining_seconds;
+  }
   section.chrome_visible = ChromeVisible(state);
   if (const auto* adbreak = std::get_if<ad::Break>(&state.ad)) {
     section.ad_active = true;
