@@ -68,12 +68,39 @@
   <string name="notice_subtitles" formatted="false">No es poden mostrar els subtítols.</string>
   <string name="notice_up_next" formatted="false">A continuació</string>
   <string name="notice_up_next_in" formatted="false">A continuació en {seconds}</string>
+  <string name="statistics_audio" formatted="false">Àudio</string>
+  <string name="statistics_bitrate" formatted="false">Taxa de bits</string>
+  <string name="statistics_buffer" formatted="false">Memòria</string>
   <string name="statistics_close" formatted="false">Tanca les estadístiques</string>
   <string name="statistics_code" formatted="false">Codi d’estadístiques</string>
+  <string name="statistics_codec" formatted="false">Còdec</string>
   <string name="statistics_copied" formatted="false">Copiat</string>
   <string name="statistics_copy" formatted="false">Copia-ho tot</string>
+  <string name="statistics_decoder" formatted="false">Descodificador</string>
+  <string name="statistics_dropped" formatted="false">Perduts</string>
+  <string name="statistics_dropped_frames" formatted="false">Fotogrames perduts</string>
+  <string name="statistics_hardware" formatted="false">Per maquinari</string>
+  <string name="statistics_last_code" formatted="false">Últim codi</string>
+  <string name="statistics_live_delay" formatted="false">Retard</string>
+  <string name="statistics_network" formatted="false">Xarxa</string>
+  <string name="statistics_now" formatted="false">ara</string>
   <string name="statistics_progress" formatted="false">{entered} de {total}</string>
+  <string name="statistics_quality" formatted="false">Qualitat</string>
+  <string name="statistics_quality_auto" formatted="false">Auto, la més alta</string>
+  <string name="statistics_quality_auto_device" formatted="false">Auto, segons el dispositiu</string>
+  <string name="statistics_quality_auto_setting" formatted="false">Auto, segons un paràmetre</string>
+  <string name="statistics_quality_auto_size" formatted="false">Auto, segons la mida</string>
+  <string name="statistics_quality_changes" formatted="false">Canvis</string>
+  <string name="statistics_quality_chosen" formatted="false">Triada per l’espectador</string>
+  <string name="statistics_software" formatted="false">Per programari</string>
+  <string name="statistics_stall" formatted="false">Tall</string>
+  <string name="statistics_stalls" formatted="false">Talls</string>
   <string name="statistics_swipe" formatted="false">Llisca</string>
+  <string name="statistics_time_to_start" formatted="false">Inici</string>
+  <string name="statistics_value_ahead" formatted="false">{value} s per endavant</string>
+  <string name="statistics_value_average" formatted="false">{value} Mbit/s de mitjana</string>
+  <string name="statistics_value_dropped" formatted="false">{dropped} de {frames} fotogrames</string>
+  <string name="statistics_video" formatted="false">Vídeo</string>
   <string name="time_behind_live" formatted="false">-{clock}</string>
   <string name="value_live" formatted="false">En directe, {behind_s, plural, one {# segon} other {# segons}} de retard</string>
   <string name="value_muted" formatted="false">Silenciat</string>

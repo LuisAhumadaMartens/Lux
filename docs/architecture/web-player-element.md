@@ -38,7 +38,7 @@ running. The element never creates or disposes a player.
 | `poster` | Shown while the machine's phase is `idle` or `loading`. |
 | `lang` | Selects the interface language from the shared UI string catalogue. The requested locale determines direction even when strings fall back to English. Right-to-left locales mirror menus and the control bar. Set `ui.controls.rtl_layout` to `menus-only` to keep the bar left to right. Changing the locale direction creates a new UI. |
 | `cueMarkers` | Times in seconds drawn as markers on the seek bar. |
-| `statsExtras` | Extra rows for the statistics overlay, such as the output path and WASM variant. |
+| `statsExtras` | Extra lines for the copied statistics, such as the WASM variant. The overlay does not show them. |
 | `labels` | Overrides the shared menu labels for captions, captions off and speed, as well as the statistics panel, the picture-in-picture control and the rotate hint. |
 | `fullscreenMode`, `requestFullscreen()`, `exitFullscreen()` | The fullscreen mode in use or about to be used, and the calls that enter and leave it. See Fullscreen and picture-in-picture below. |
 | `videoElement`, `canvasElement` | The media surfaces for an output path to attach to. |
@@ -761,14 +761,33 @@ holds at most 64 custom controls ([custom controls](ui-projection.md#custom-cont
 `registerControl` throws when the UI refuses the control and the element does not keep it. Without one the element
 keeps the registration and returns `null`, and a refusal arrives as a `uierror` event when the next UI is created.
 
-The statistics overlay shows the position, dropped frames, bitrate and rendition switches from `getStatistics()`,
-plus `statsExtras`. Once the player has committed to an output path, an output path row shows `committedOutput` and
-`committedOutputReason`, such as `mse (preferred)`, and the row goes when the source is emptied; the codes are those of
-the [output selection](web-output-selection.md). Below it, a video decoding row and an audio decoding row show the
-browser's `decodingInfo` answers for the selected renditions from `decodingProbes`, such as
-`supported, smooth, not power efficient`, and are absent while the player has none
-([capability probes](web-output-selection.md#capability-probes-in-the-shipped-player)). The overlay refreshes on
-`timeupdate` while it is visible. It is the one place that reads playback state from the player.
+The statistics panel shows the same rows and graphs in every theme, from the player's
+[playback report](observability.md#local-playback-history) and `getStatistics()`. The rows are in three groups:
+
+| Group | Rows |
+|---|---|
+| Picture | Size and frame rate, quality and why it plays, codec and range, audio |
+| Playback | Stalls and stalled time, quality changes, dropped frames, decoder |
+| Session | Time to start, last error code if the player has shown one, Lux version and session |
+
+Three graphs cover the last 60 seconds on one timeline: the buffer in
+seconds, the network speed as a line over the chosen quality as a stepped area, both in Mbit/s, and dropped frames per
+second, or the delay behind the broadcast on a live stream. Pointing at a graph reads that second in all three. A stall
+is the only thing drawn in red. A value the player does not know reads as `–`.
+
+A player narrower than 480 CSS pixels has no graphs: the rows fill it, scroll, and add the average bit rate, the network
+speed, the buffer ahead and the live delay. While a menu is open a player of 620 CSS pixels or more keeps the graphs
+alone, and a narrower or a portrait player hides the panel until the menu closes. A television has no copy button.
+
+The copy button copies every row, the four extra numbers and the diagnostics the panel does not draw: the position, the
+display box, the rendition cap, the output path with its reason from the
+[output selection](web-output-selection.md), the browser's `decodingInfo` answers from `decodingProbes`
+([capability probes](web-output-selection.md#capability-probes-in-the-shipped-player)), and the lines from `statsExtras`. The panel updates once a second
+while it is open and reads nothing while it is closed. It is the one place that reads playback state from the player.
+The player collects the report from the moment it is attached while `ui.statistics.enabled` is on.
+
+The panel has one look for now: white on a dark box. Themes will set its surface once the theme format has a slot for
+it. The desktop, native and television renderers do not have the panel yet.
 
 ### Opening statistics
 

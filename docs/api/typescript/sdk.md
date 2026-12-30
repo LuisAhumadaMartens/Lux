@@ -53,6 +53,99 @@ Start of the interval, in seconds.
 
 End of the interval, in seconds.
 
+## `LuxPlaybackPoint`
+
+One second of the playback report. A value that is not known is `null`.
+
+## `LuxPlaybackPoint.age`
+
+Seconds since the sample was taken.
+
+## `LuxPlaybackPoint.buffer`
+
+Media buffered ahead of the playhead, in seconds.
+
+## `LuxPlaybackPoint.bandwidth`
+
+Estimated network speed, in bits per second.
+
+## `LuxPlaybackPoint.quality`
+
+Bitrate of the selected video track, in bits per second.
+
+## `LuxPlaybackPoint.dropped`
+
+Video frames dropped during that second.
+
+## `LuxPlaybackPoint.latency`
+
+Delay behind the live edge, in seconds. It is `null` for on-demand media.
+
+## `LuxPlaybackPoint.stalled`
+
+Whether playback stalled during that second.
+
+## `LuxPlaybackReport`
+
+What Lux recorded about the loaded source. It holds no address, title or header.
+
+## `LuxPlaybackReport.session`
+
+Random identifier of this load. It is empty while collection is off.
+
+## `LuxPlaybackReport.version`
+
+Version of Lux.
+
+## `LuxPlaybackReport.startup`
+
+Time from loading to the first playing picture, in seconds.
+
+## `LuxPlaybackReport.stalls`
+
+Count of playback stalls.
+
+## `LuxPlaybackReport.stalledTime`
+
+Time spent stalled, in seconds.
+
+## `LuxPlaybackReport.switches`
+
+Count of automatic and chosen quality changes.
+
+## `LuxPlaybackReport.dropped`
+
+Video frames dropped since the load.
+
+## `LuxPlaybackReport.presented`
+
+Video frames presented, or `null` where the player cannot count them.
+
+## `LuxPlaybackReport.chosen`
+
+Whether the viewer chose the video track.
+
+## `LuxPlaybackReport.video`
+
+Size, frame rate, range and codec of the selected video track, or `null`.
+
+## `LuxPlaybackReport.audio`
+
+Language and codec of the selected audio track, or `null`.
+
+## `LuxPlaybackReport.points`
+
+Samples of the last minute, one for each second.
+
+## `LuxPlayer.setPlaybackReportEnabled`
+
+Starts or stops collecting the playback report. Collection starts off, does not depend on `qoe.enabled`, and
+turning it off discards what was collected.
+
+## `LuxPlayer.getPlaybackReport`
+
+Returns the playback report as it is now.
+
 ## `LuxStatistics`
 
 Playback statistics snapshot. An unavailable metric has the value `null`.

@@ -20,6 +20,9 @@ const drmSessionEvents = new Set(["keystatuschange", "drmsessionupdate"]);
 const capReasonNames = ["display", "decode", "setting"];
 const canPlayTypeResults = ["", "maybe", "probably"];
 const pumpIntervalMs = 8;
+const changingStringCapacity = 16384;
+const changingStringSlack = 1024;
+const changingStringAttempts = 3;
 const faultCatalogueCode = 8003;
 const faultMediaErrorCode = 3;
 
@@ -664,6 +667,32 @@ function readString(module, handle, functionName, value) {
     if (input !== null && input !== undefined) {
       module._free(input.pointer);
     }
+    if (output !== 0) {
+      module._free(output);
+    }
+    module._free(sizePointer);
+  }
+}
+
+function readChangingString(module, handle, functionName) {
+  const sizePointer = allocate(module, 4);
+  let output = 0;
+  try {
+    let capacity = changingStringCapacity;
+    for (let attempt = 1; ; attempt += 1) {
+      output = allocate(module, capacity);
+      module.HEAPU32[sizePointer >>> 2] = capacity;
+      const status = module[functionName](handle, output, sizePointer);
+      const size = module.HEAPU32[sizePointer >>> 2];
+      if (status !== 4 || attempt === changingStringAttempts) {
+        check(module, status, functionName);
+        return module.UTF8ToString(output, size);
+      }
+      module._free(output);
+      output = 0;
+      capacity = size + changingStringSlack;
+    }
+  } finally {
     if (output !== 0) {
       module._free(output);
     }
@@ -1507,6 +1536,15 @@ export class LuxPlayer extends EventTarget {
       this.module._free(info);
       this.module._free(sizePointer);
     }
+  }
+
+  setPlaybackReportEnabled(enabled) {
+    this.call("_lux_player_set_playback_report_enabled", "playback report", Number(enabled));
+  }
+
+  getPlaybackReport() {
+    this.ensureLive();
+    return JSON.parse(readChangingString(this.module, this.handle, "_lux_player_get_playback_report"));
   }
 
   getStatistics() {

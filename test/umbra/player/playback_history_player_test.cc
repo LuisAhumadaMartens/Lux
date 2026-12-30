@@ -1,8 +1,11 @@
+#include <string>
+
 #include "fake_port.h"
 #include "fixture_source.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
+#include "penumbra/interface/stream_info.h"
 #include "player_fixture.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/observability/metrics.h"
@@ -146,6 +149,71 @@ TEST_F(PlaybackHistoryPlayerTest,
   env_.FastForwardBy(observability::kPlaybackHistoryPeriod);
   Do([&] {
     EXPECT_TRUE(internal::PlayerAccess::ReadPlaybackHistory(*player_).empty());
+  });
+}
+
+TEST_F(PlaybackHistoryPlayerTest, ReportTotalsTheSessionWithoutQoe) {
+  Create();
+  ASSERT_TRUE(
+      settings_.Set(settings::Layer::kUser, settings::kQoeEnabled, false).ok());
+  Do([&] {
+    EXPECT_TRUE(internal::PlayerAccess::ReadPlaybackReport(*player_)
+                    .session_id.empty());
+    internal::PlayerAccess::EnablePlaybackHistory(*player_, true);
+  });
+  SetSrc("https://example.test/report.mp4");
+  Open();
+  Preroll();
+
+  std::string session;
+  Do([&] {
+    internal::PlayerAccess::ReportMetric(*player_,
+                                         observability::PlaybackStart{800});
+    internal::PlayerAccess::ReportMetric(*player_,
+                                         observability::PlaybackStall{2'500});
+    internal::PlayerAccess::ReportMetric(*player_,
+                                         observability::FramesDropped{3});
+    const auto report = internal::PlayerAccess::ReadPlaybackReport(*player_);
+    EXPECT_EQ(report.startup_ms, 800);
+    EXPECT_EQ(report.stalls.count, 1U);
+    EXPECT_EQ(report.stalls.total_ms, 2'500);
+    EXPECT_EQ(report.dropped_frames, 3U);
+    EXPECT_EQ(report.session_id.size(), 8U);
+    ASSERT_TRUE(report.video.has_value());
+    ASSERT_TRUE(report.audio.has_value());
+    EXPECT_EQ(report.video->type(), penumbra::StreamType::kVideo);
+    EXPECT_EQ(report.audio->type(), penumbra::StreamType::kAudio);
+    EXPECT_FALSE(
+        player_->Statistics().average_initial_startup_time_s.value.has_value());
+    session = report.session_id;
+  });
+
+  env_.FastForwardBy(observability::kPlaybackHistoryPeriod);
+  Do([&] {
+    const auto history = internal::PlayerAccess::ReadPlaybackHistory(*player_);
+    ASSERT_FALSE(history.empty());
+    EXPECT_EQ(history.back().sample.dropped_frames, 3U);
+    EXPECT_TRUE(history.back().sample.stalled);
+  });
+
+  env_.FastForwardBy(observability::kPlaybackHistoryPeriod);
+  Do([&] {
+    const auto history = internal::PlayerAccess::ReadPlaybackHistory(*player_);
+    ASSERT_FALSE(history.empty());
+    EXPECT_EQ(history.back().sample.dropped_frames, 0U);
+    EXPECT_FALSE(history.back().sample.stalled);
+  });
+
+  SetSrc("https://example.test/again.mp4");
+  Do([&] {
+    const auto report = internal::PlayerAccess::ReadPlaybackReport(*player_);
+    EXPECT_EQ(report.stalls.count, 0U);
+    EXPECT_EQ(report.dropped_frames, 0U);
+    EXPECT_FALSE(report.startup_ms.has_value());
+    EXPECT_NE(report.session_id, session);
+    internal::PlayerAccess::EnablePlaybackHistory(*player_, false);
+    EXPECT_TRUE(internal::PlayerAccess::ReadPlaybackReport(*player_)
+                    .session_id.empty());
   });
 }
 

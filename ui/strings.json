@@ -672,41 +672,6 @@
       }
     },
     {
-      "key": "notice.live_ended",
-      "description": "Shown when a live stream has finished.",
-      "arguments": {},
-      "locales": {
-        "en": "This live stream has ended",
-        "ru": "Прямая трансляция завершена",
-        "es": "La transmisión en vivo terminó",
-        "ca": "L’emissió en directe ha acabat"
-      }
-    },
-    {
-      "key": "notice.up_next",
-      "description": "Heading over the next video when no countdown runs.",
-      "arguments": {},
-      "locales": {
-        "en": "Up next",
-        "ru": "Далее",
-        "es": "A continuación",
-        "ca": "A continuació"
-      }
-    },
-    {
-      "key": "notice.up_next_in",
-      "description": "Heading over the next video with the seconds left before it plays.",
-      "arguments": {
-        "seconds": "number"
-      },
-      "locales": {
-        "en": "Up next in {seconds}",
-        "ru": "Далее через {seconds}",
-        "es": "A continuación en {seconds}",
-        "ca": "A continuació en {seconds}"
-      }
-    },
-    {
       "key": "menu.subtitles",
       "description": "Settings menu entry that opens the list of subtitle and caption tracks in a menu drawn by the theme.",
       "arguments": {},
@@ -764,6 +729,17 @@
       }
     },
     {
+      "key": "notice.live_ended",
+      "description": "Shown when a live stream has finished.",
+      "arguments": {},
+      "locales": {
+        "en": "This live stream has ended",
+        "ru": "Прямая трансляция завершена",
+        "es": "La transmisión en vivo terminó",
+        "ca": "L’emissió en directe ha acabat"
+      }
+    },
+    {
       "key": "notice.subtitles",
       "description": "Notice that a subtitle track cannot be read.",
       "arguments": {},
@@ -772,6 +748,63 @@
         "es": "No se pueden mostrar los subtítulos.",
         "ca": "No es poden mostrar els subtítols.",
         "ru": "Не удаётся показать субтитры."
+      }
+    },
+    {
+      "key": "notice.up_next",
+      "description": "Heading over the next video when no countdown runs.",
+      "arguments": {},
+      "locales": {
+        "en": "Up next",
+        "ru": "Далее",
+        "es": "A continuación",
+        "ca": "A continuació"
+      }
+    },
+    {
+      "key": "notice.up_next_in",
+      "description": "Heading over the next video with the seconds left before it plays.",
+      "arguments": {
+        "seconds": "number"
+      },
+      "locales": {
+        "en": "Up next in {seconds}",
+        "ru": "Далее через {seconds}",
+        "es": "A continuación en {seconds}",
+        "ca": "A continuació en {seconds}"
+      }
+    },
+    {
+      "key": "statistics.audio",
+      "description": "Label of the audio row in statistics.",
+      "arguments": {},
+      "locales": {
+        "en": "Audio",
+        "es": "Audio",
+        "ca": "Àudio",
+        "ru": "Аудио"
+      }
+    },
+    {
+      "key": "statistics.bitrate",
+      "description": "Label of the average bit rate row in statistics.",
+      "arguments": {},
+      "locales": {
+        "en": "Bit rate",
+        "es": "Tasa de bits",
+        "ca": "Taxa de bits",
+        "ru": "Битрейт"
+      }
+    },
+    {
+      "key": "statistics.buffer",
+      "description": "Label of the buffered time ahead in statistics.",
+      "arguments": {},
+      "locales": {
+        "en": "Buffer",
+        "es": "Búfer",
+        "ca": "Memòria",
+        "ru": "Буфер"
       }
     },
     {
@@ -797,6 +830,17 @@
       }
     },
     {
+      "key": "statistics.codec",
+      "description": "Label of the codec and range row in statistics.",
+      "arguments": {},
+      "locales": {
+        "en": "Codec",
+        "es": "Códec",
+        "ca": "Còdec",
+        "ru": "Кодек"
+      }
+    },
+    {
       "key": "statistics.copied",
       "description": "Accessible label of the statistics copy button after the text was copied.",
       "arguments": {},
@@ -819,6 +863,94 @@
       }
     },
     {
+      "key": "statistics.decoder",
+      "description": "Label of the row saying whether video decodes in hardware.",
+      "arguments": {},
+      "locales": {
+        "en": "Decoder",
+        "es": "Decodificador",
+        "ca": "Descodificador",
+        "ru": "Декодер"
+      }
+    },
+    {
+      "key": "statistics.dropped",
+      "description": "Label of the dropped frames row in statistics.",
+      "arguments": {},
+      "locales": {
+        "en": "Dropped",
+        "es": "Perdidos",
+        "ca": "Perduts",
+        "ru": "Пропущено"
+      }
+    },
+    {
+      "key": "statistics.dropped_frames",
+      "description": "Label of the dropped frames per second graph.",
+      "arguments": {},
+      "locales": {
+        "en": "Dropped frames",
+        "es": "Cuadros perdidos",
+        "ca": "Fotogrames perduts",
+        "ru": "Пропущенные кадры"
+      }
+    },
+    {
+      "key": "statistics.hardware",
+      "description": "Video is decoded by dedicated hardware.",
+      "arguments": {},
+      "locales": {
+        "en": "Hardware",
+        "es": "Por hardware",
+        "ca": "Per maquinari",
+        "ru": "Аппаратный"
+      }
+    },
+    {
+      "key": "statistics.last_code",
+      "description": "Label of the last error code shown in this session.",
+      "arguments": {},
+      "locales": {
+        "en": "Last code",
+        "es": "Último código",
+        "ca": "Últim codi",
+        "ru": "Последний код"
+      }
+    },
+    {
+      "key": "statistics.live_delay",
+      "description": "Label of the delay behind the live broadcast in statistics.",
+      "arguments": {},
+      "locales": {
+        "en": "Live delay",
+        "es": "Retraso",
+        "ca": "Retard",
+        "ru": "Задержка эфира"
+      }
+    },
+    {
+      "key": "statistics.network",
+      "description": "Label of the measured network speed in statistics.",
+      "arguments": {},
+      "locales": {
+        "en": "Network",
+        "es": "Red",
+        "ca": "Xarxa",
+        "ru": "Сеть"
+      }
+    },
+    {
+      "key": "statistics.now",
+      "description": "Right end of the statistics time axis.",
+      "arguments": {},
+      "locales": {
+        "en": "now",
+        "es": "ahora",
+        "ca": "ara",
+        "ru": "сейчас"
+      }
+    },
+    {
       "key": "statistics.progress",
       "description": "Progress through the code that opens statistics.",
       "arguments": {
@@ -833,6 +965,116 @@
       }
     },
     {
+      "key": "statistics.quality",
+      "description": "Label of the quality row and of the quality line in the graphs.",
+      "arguments": {},
+      "locales": {
+        "en": "Quality",
+        "es": "Calidad",
+        "ca": "Qualitat",
+        "ru": "Качество"
+      }
+    },
+    {
+      "key": "statistics.quality_auto",
+      "description": "Why the quality plays: automatic, the best on offer.",
+      "arguments": {},
+      "locales": {
+        "en": "Auto, highest available",
+        "es": "Auto, la más alta",
+        "ca": "Auto, la més alta",
+        "ru": "Авто, наивысшее"
+      }
+    },
+    {
+      "key": "statistics.quality_auto_device",
+      "description": "Why the quality plays: automatic, capped by what the device decodes.",
+      "arguments": {},
+      "locales": {
+        "en": "Auto, limited by the device",
+        "es": "Auto, según el dispositivo",
+        "ca": "Auto, segons el dispositiu",
+        "ru": "Авто, по устройству"
+      }
+    },
+    {
+      "key": "statistics.quality_auto_setting",
+      "description": "Why the quality plays: automatic, capped by a setting.",
+      "arguments": {},
+      "locales": {
+        "en": "Auto, limited by a setting",
+        "es": "Auto, según un ajuste",
+        "ca": "Auto, segons un paràmetre",
+        "ru": "Авто, по настройке"
+      }
+    },
+    {
+      "key": "statistics.quality_auto_size",
+      "description": "Why the quality plays: automatic, capped by the player size.",
+      "arguments": {},
+      "locales": {
+        "en": "Auto, limited by player size",
+        "es": "Auto, según el tamaño",
+        "ca": "Auto, segons la mida",
+        "ru": "Авто, по размеру плеера"
+      }
+    },
+    {
+      "key": "statistics.quality_changes",
+      "description": "Label of the row counting automatic and chosen quality changes.",
+      "arguments": {},
+      "locales": {
+        "en": "Quality changes",
+        "es": "Cambios",
+        "ca": "Canvis",
+        "ru": "Смены качества"
+      }
+    },
+    {
+      "key": "statistics.quality_chosen",
+      "description": "Why the quality plays: the viewer picked it.",
+      "arguments": {},
+      "locales": {
+        "en": "Chosen by the viewer",
+        "es": "Elegida por el espectador",
+        "ca": "Triada per l’espectador",
+        "ru": "Выбрано зрителем"
+      }
+    },
+    {
+      "key": "statistics.software",
+      "description": "Video is decoded in software.",
+      "arguments": {},
+      "locales": {
+        "en": "Software",
+        "es": "Por software",
+        "ca": "Per programari",
+        "ru": "Программный"
+      }
+    },
+    {
+      "key": "statistics.stall",
+      "description": "Word beside the buffer graph when playback stalled in the last minute.",
+      "arguments": {},
+      "locales": {
+        "en": "Stall",
+        "es": "Corte",
+        "ca": "Tall",
+        "ru": "Остановка"
+      }
+    },
+    {
+      "key": "statistics.stalls",
+      "description": "Label of the row counting playback stalls and the time they took.",
+      "arguments": {},
+      "locales": {
+        "en": "Stalls",
+        "es": "Cortes",
+        "ca": "Talls",
+        "ru": "Остановки"
+      }
+    },
+    {
       "key": "statistics.swipe",
       "description": "Word under the code squares that tells a touch viewer to swipe.",
       "arguments": {},
@@ -841,6 +1083,68 @@
         "es": "Desliza",
         "ca": "Llisca",
         "ru": "Смахните"
+      }
+    },
+    {
+      "key": "statistics.time_to_start",
+      "description": "Label of the time from loading to the first playing picture.",
+      "arguments": {},
+      "locales": {
+        "en": "Time to start",
+        "es": "Inicio",
+        "ca": "Inici",
+        "ru": "До запуска"
+      }
+    },
+    {
+      "key": "statistics.value_ahead",
+      "description": "Seconds of media buffered ahead of the playhead.",
+      "arguments": {
+        "value": "string"
+      },
+      "locales": {
+        "en": "{value} s ahead",
+        "es": "{value} s por delante",
+        "ca": "{value} s per endavant",
+        "ru": "{value} с впереди"
+      }
+    },
+    {
+      "key": "statistics.value_average",
+      "description": "Average bit rate of what has played.",
+      "arguments": {
+        "value": "string"
+      },
+      "locales": {
+        "en": "{value} Mbit/s average",
+        "es": "{value} Mbit/s promedio",
+        "ca": "{value} Mbit/s de mitjana",
+        "ru": "{value} Mbit/s в среднем"
+      }
+    },
+    {
+      "key": "statistics.value_dropped",
+      "description": "Dropped frames out of all frames.",
+      "arguments": {
+        "dropped": "string",
+        "frames": "string"
+      },
+      "locales": {
+        "en": "{dropped} of {frames} frames",
+        "es": "{dropped} de {frames} cuadros",
+        "ca": "{dropped} de {frames} fotogrames",
+        "ru": "{dropped} из {frames} кадров"
+      }
+    },
+    {
+      "key": "statistics.video",
+      "description": "Label of the picture size row in statistics.",
+      "arguments": {},
+      "locales": {
+        "en": "Video",
+        "es": "Video",
+        "ca": "Vídeo",
+        "ru": "Видео"
       }
     },
     {

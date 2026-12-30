@@ -869,6 +869,37 @@ TEST_F(CApiTextCueTest, StatisticsReportThePlaybackPathOfTheLoad) {
             uint32_t{LUX_PLAYBACK_PATH_REASON_DEFAULT});
 }
 
+TEST_F(CApiTextCueTest, PlaybackReportCopiesTheSessionAsJson) {
+  size_t size = 0;
+  EXPECT_EQ(lux_player_get_playback_report(0, nullptr, &size),
+            LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_get_playback_report(handle_, nullptr, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_set_playback_report_enabled(handle_, 2),
+            LUX_STATUS_INVALID_ARGUMENT);
+  ASSERT_EQ(lux_player_set_playback_report_enabled(handle_, 1), LUX_STATUS_OK);
+  const std::string url = "https://example.test/a.mp4";
+  ASSERT_EQ(lux_player_set_source(handle_, url.data(), url.size()),
+            LUX_STATUS_OK);
+
+  ASSERT_EQ(lux_player_get_playback_report(handle_, nullptr, &size),
+            LUX_STATUS_BUFFER_TOO_SMALL);
+  std::string report(size, '\0');
+  ASSERT_EQ(lux_player_get_playback_report(handle_, report.data(), &size),
+            LUX_STATUS_OK);
+  EXPECT_NE(report.find("\"startup\":null"), std::string::npos) << report;
+  EXPECT_NE(report.find("\"stalls\":0"), std::string::npos) << report;
+  EXPECT_NE(report.find("\"points\":["), std::string::npos) << report;
+  EXPECT_EQ(report.find("\"session\":\"\""), std::string::npos) << report;
+
+  ASSERT_EQ(lux_player_set_playback_report_enabled(handle_, 0), LUX_STATUS_OK);
+  size = report.size();
+  ASSERT_EQ(lux_player_get_playback_report(handle_, report.data(), &size),
+            LUX_STATUS_OK);
+  report.resize(size);
+  EXPECT_NE(report.find("\"session\":\"\""), std::string::npos) << report;
+}
+
 TEST_F(CApiTextCueTest, LiveAttributesFollowALiveSource) {
   DescribeLiveSource(*source_);
   const std::string url = "https://example.test/live.m3u8";

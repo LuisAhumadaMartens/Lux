@@ -642,6 +642,26 @@ PlaybackStateMachine::GetBufferedRange() const {
   return BufferedRange{.start = range->start, .end = range->end};
 }
 
+const penumbra::StreamInfo* PlaybackStateMachine::SelectedStream(
+    penumbra::StreamType type) const {
+  assert(sequence_.CalledOnValidSequence());
+  for (const penumbra::StreamConfig& stream : description_.streams) {
+    if (stream.info.type() == type) {
+      return &stream.info;
+    }
+  }
+  return nullptr;
+}
+
+std::optional<penumbra::FrameCounters> PlaybackStateMachine::Frames() {
+  assert(sequence_.CalledOnValidSequence());
+  if (!opened_ || Control() == nullptr) {
+    return std::nullopt;
+  }
+  const auto snapshot = Control()->GetSnapshot();
+  return snapshot.ok() ? std::optional(snapshot->frames) : std::nullopt;
+}
+
 std::optional<penumbra::TimeDelta> PlaybackStateMachine::BufferAhead() const {
   assert(sequence_.CalledOnValidSequence());
   if (!opened_ || seeking_ || error_.has_value()) {

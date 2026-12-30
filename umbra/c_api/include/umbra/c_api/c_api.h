@@ -572,6 +572,10 @@ lux_status lux_player_get_ready_state(lux_handle player, uint32_t* state);
 lux_status lux_player_get_network_state(lux_handle player, uint32_t* state);
 lux_status lux_player_get_statistics(lux_handle player,
                                      lux_statistics* statistics);
+lux_status lux_player_set_playback_report_enabled(lux_handle player,
+                                                  uint8_t enabled);
+lux_status lux_player_get_playback_report(lux_handle player, char* report,
+                                          size_t* report_size);
 lux_status lux_player_get_error(lux_handle player, lux_error_info* error,
                                 char* message, size_t* message_size);
 lux_status lux_player_poll_event(lux_handle player, lux_event* event,

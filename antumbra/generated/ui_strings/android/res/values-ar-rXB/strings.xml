@@ -68,12 +68,39 @@
   <string name="notice_subtitles" formatted="false">[Subtitles can’t be shown.]</string>
   <string name="notice_up_next" formatted="false">[Up next]</string>
   <string name="notice_up_next_in" formatted="false">[Up next in {seconds}]</string>
+  <string name="statistics_audio" formatted="false">[Audio]</string>
+  <string name="statistics_bitrate" formatted="false">[Bit rate]</string>
+  <string name="statistics_buffer" formatted="false">[Buffer]</string>
   <string name="statistics_close" formatted="false">[Close statistics]</string>
   <string name="statistics_code" formatted="false">[Statistics code]</string>
+  <string name="statistics_codec" formatted="false">[Codec]</string>
   <string name="statistics_copied" formatted="false">[Copied]</string>
   <string name="statistics_copy" formatted="false">[Copy all]</string>
+  <string name="statistics_decoder" formatted="false">[Decoder]</string>
+  <string name="statistics_dropped" formatted="false">[Dropped]</string>
+  <string name="statistics_dropped_frames" formatted="false">[Dropped frames]</string>
+  <string name="statistics_hardware" formatted="false">[Hardware]</string>
+  <string name="statistics_last_code" formatted="false">[Last code]</string>
+  <string name="statistics_live_delay" formatted="false">[Live delay]</string>
+  <string name="statistics_network" formatted="false">[Network]</string>
+  <string name="statistics_now" formatted="false">[now]</string>
   <string name="statistics_progress" formatted="false">[{entered} of {total}]</string>
+  <string name="statistics_quality" formatted="false">[Quality]</string>
+  <string name="statistics_quality_auto" formatted="false">[Auto, highest available]</string>
+  <string name="statistics_quality_auto_device" formatted="false">[Auto, limited by the device]</string>
+  <string name="statistics_quality_auto_setting" formatted="false">[Auto, limited by a setting]</string>
+  <string name="statistics_quality_auto_size" formatted="false">[Auto, limited by player size]</string>
+  <string name="statistics_quality_changes" formatted="false">[Quality changes]</string>
+  <string name="statistics_quality_chosen" formatted="false">[Chosen by the viewer]</string>
+  <string name="statistics_software" formatted="false">[Software]</string>
+  <string name="statistics_stall" formatted="false">[Stall]</string>
+  <string name="statistics_stalls" formatted="false">[Stalls]</string>
   <string name="statistics_swipe" formatted="false">[Swipe]</string>
+  <string name="statistics_time_to_start" formatted="false">[Time to start]</string>
+  <string name="statistics_value_ahead" formatted="false">[{value} s ahead]</string>
+  <string name="statistics_value_average" formatted="false">[{value} Mbit/s average]</string>
+  <string name="statistics_value_dropped" formatted="false">[{dropped} of {frames} frames]</string>
+  <string name="statistics_video" formatted="false">[Video]</string>
   <string name="time_behind_live" formatted="false">[-{clock}]</string>
   <string name="value_live" formatted="false">[Live, {behind_s, plural, one {# second} other {# seconds}} behind]</string>
   <string name="value_muted" formatted="false">[Muted]</string>

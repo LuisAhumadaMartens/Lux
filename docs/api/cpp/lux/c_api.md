@@ -2160,6 +2160,21 @@ Reads the HTML network state value from zero to three.
 \fn lux_status lux_player_get_statistics(lux_handle player, lux_statistics* statistics)
 Reads the statistics snapshot and identifies populated values in its presence mask. A caller built against an earlier header may pass a smaller `struct_size`, and only the fields that fit are written.
 
+\fn lux_status lux_player_set_playback_report_enabled(lux_handle player, uint8_t enabled)
+Starts or stops collecting the playback report for this player, with `enabled` one or zero. Collection starts off, and it
+does not depend on `qoe.enabled`. Turning it off discards what was collected.
+
+\fn lux_status lux_player_get_playback_report(lux_handle player, char* report, size_t* report_size)
+Copies the report as UTF-8 JSON without a terminator into a caller-supplied buffer. With a buffer that is too small, or
+none, it returns `LUX_STATUS_BUFFER_TOO_SMALL` and writes the size needed to `report_size`. Each call writes the report
+as it is at that moment, and ages and counts change, so the size needed can grow between two calls. Offer more room than
+the last size and call again while the result is `LUX_STATUS_BUFFER_TOO_SMALL`.
+
+The object holds the `session` identifier and Lux `version`, the `startup` time, the `stalls` count and `stalledTime`,
+quality `switches`, `dropped` and `presented` frames, whether the viewer `chosen` the video track, the `video` and `audio`
+facts, and one entry in `points` for each second of the last minute. Times are in seconds and rates in bits per second.
+A value that is not known is null.
+
 \fn lux_status lux_player_get_error(lux_handle player, lux_error_info* error, char* message, size_t* message_size)
 Reads the current media error and copies its message when a buffer is supplied.
 
