@@ -43,7 +43,7 @@ jobs:
             "$version" "$install_dir/firefox/firefox" "$GECKOWEBDRIVER/geckodriver" >> "$GITHUB_ENV"
       - name: Repeat the WebM clips until one hangs
         run: |
-          for round in $(seq 1 45); do
+          for round in $(seq 1 60); do
             echo "round $round"
             node --test --test-name-pattern='in WebM through WebCodecs' tools/site/scripts/mse-playback.safari.test.mjs > round.log 2>&1 || true
             if grep -q 'PROBE HANG' round.log; then
