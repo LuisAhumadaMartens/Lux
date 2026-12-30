@@ -259,5 +259,9 @@ new value, or reset it. **Statistics** reads a snapshot from the player. The hos
 and public Kotlin SDK calls to load streams, attach the video surface, and handle fullscreen. The Android tooling tests
 enforce the sample's SDK import boundary, and the packaging workflow launches the release APK.
 
+The Google TV launcher banner in `res/drawable/tv_banner.xml` layers a background and an accent bar around the Lux
+wordmark. The sample build draws the wordmark from the website's source in `tools/site/branding/wordmark.json`, so
+the sample holds no copy of its outline.
+
 For local media and subtitles from Android's document picker, the SDK first needs to accept the returned document URIs.
 [Issue #196](https://github.com/LuisAhumadaMartens/Lux/issues/196) tracks the native IMA provider.

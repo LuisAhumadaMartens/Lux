@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <initializer_list>
 #include <memory>
 #include <numeric>
@@ -1207,6 +1208,489 @@ TEST_P(CaptionGoldenTest, W3cImscTextNestedRegions) {
     ExpectFrameMatches(
         std::string("caption_w3c_imsc_nested_region_") + region.id,
         crop(*actual), crop(*expected));
+  }
+}
+
+constexpr double kW3cStylingSeconds = 0.5;
+constexpr std::uint32_t kW3cBlack = 0xFF000000;
+constexpr std::uint32_t kW3cWhite = 0xFFFFFFFF;
+constexpr std::uint32_t kW3cRed = 0xFFFF0000;
+constexpr std::uint32_t kW3cGreen = 0xFF008000;
+constexpr std::uint32_t kW3cBlue = 0xFF0000FF;
+
+std::vector<TextCue> W3cParagraph(std::string_view text) {
+  return W3cCuesAt(
+      W3cBody(R"(<p begin="0s" end="10s">)" + std::string(text) + "</p>"),
+      kW3cStylingSeconds);
+}
+
+std::vector<TextCue> WithRuns(
+    std::vector<TextCue> cues,
+    const std::function<void(umbra::player::StyledTextRun&)>& change) {
+  for (TextCue& cue : cues) {
+    for (auto& run : cue.runs) {
+      change(run);
+    }
+  }
+  return cues;
+}
+
+std::vector<TextCue> ReplaceRuns(
+    std::vector<TextCue> cues, std::vector<umbra::player::StyledTextRun> runs) {
+  EXPECT_EQ(cues.size(), 1U);
+  if (!cues.empty()) {
+    cues.front().runs = std::move(runs);
+  }
+  return cues;
+}
+
+void Foreground(umbra::player::StyledTextRun& run, std::uint32_t argb) {
+  run.foreground_argb = argb;
+  run.has_foreground_color = true;
+}
+
+void Background(umbra::player::StyledTextRun& run, std::uint32_t argb) {
+  run.background_argb = argb;
+  run.has_background_color = true;
+}
+
+TextCue W3cFrameRegionCue(std::vector<std::string> lines,
+                          std::uint32_t background, double extent) {
+  TextCue cue = W3cRegionCue(std::move(lines), 0, 10);
+  cue.size = extent;
+  cue.region_width_percent = extent;
+  cue.region_height_percent = extent;
+  cue.has_region_background = true;
+  cue.region_background_argb = background;
+  for (auto& run : cue.runs) {
+    Foreground(run, kW3cWhite);
+  }
+  return cue;
+}
+
+std::unique_ptr<Rig> HideControls(std::unique_ptr<Rig> rig) {
+  constexpr std::int64_t kControlsHideMillis = 3500;
+  if (rig != nullptr) {
+    rig->harness.AdvanceMillis(kControlsHideMillis);
+  }
+  return rig;
+}
+
+penumbra::desktop::RgbaImage RenderCues(Rig& rig, std::vector<TextCue> cues,
+                                        double seconds) {
+  rig.ui->SetCaptionCues(std::move(cues),
+                         static_cast<std::int64_t>(seconds * 1.0e6));
+  return rig.Render();
+}
+
+penumbra::desktop::RgbaImage CropPixels(
+    const penumbra::desktop::RgbaImage& frame, const PictureRect& rect) {
+  const double width = frame.size.width;
+  const double height = frame.size.height;
+  return CropPercent(frame, rect.x * 100.0 / width, rect.y * 100.0 / height,
+                     rect.width * 100.0 / width, rect.height * 100.0 / height);
+}
+
+PictureRect PaintedBounds(
+    const penumbra::desktop::RgbaImage& clear,
+    std::initializer_list<const penumbra::desktop::RgbaImage*> frames) {
+  std::int32_t left = clear.size.width;
+  std::int32_t top = clear.size.height;
+  std::int32_t right = 0;
+  std::int32_t bottom = 0;
+  for (const penumbra::desktop::RgbaImage* frame : frames) {
+    for (std::int32_t y = 0; y < clear.size.height; ++y) {
+      for (std::int32_t x = 0; x < clear.size.width; ++x) {
+        const std::size_t first =
+            ((static_cast<std::size_t>(y) *
+              static_cast<std::size_t>(clear.size.width)) +
+             static_cast<std::size_t>(x)) *
+            4;
+        bool painted = false;
+        for (std::size_t byte = first; byte < first + 4; ++byte) {
+          painted = painted || frame->pixels.at(byte) != clear.pixels.at(byte);
+        }
+        if (painted) {
+          left = std::min(left, x);
+          top = std::min(top, y);
+          right = std::max(right, x + 1);
+          bottom = std::max(bottom, y + 1);
+        }
+      }
+    }
+  }
+  return {.x = static_cast<double>(left),
+          .y = static_cast<double>(top),
+          .width = static_cast<double>(std::max(right - left, 0)),
+          .height = static_cast<double>(std::max(bottom - top, 0))};
+}
+
+void ExpectW3cPropertyFrame(Rig& rig, const std::string& name,
+                            const std::vector<TextCue>& reference,
+                            const std::vector<TextCue>& mishandled,
+                            const std::vector<TextCue>& player) {
+  SCOPED_TRACE(name);
+  ASSERT_FALSE(reference.empty());
+  ASSERT_FALSE(player.empty());
+  const auto clear = RenderCues(rig, {}, kW3cStylingSeconds);
+  const auto expected = RenderCues(rig, reference, kW3cStylingSeconds);
+  const auto wrong = RenderCues(rig, mishandled, kW3cStylingSeconds);
+  const auto actual = RenderCues(rig, player, kW3cStylingSeconds);
+  const PictureRect painted = PaintedBounds(clear, {&expected, &wrong});
+  ASSERT_GT(painted.width, 0);
+  ASSERT_GT(painted.height, 0);
+  EXPECT_FALSE(WithinTolerance(CropPixels(wrong, painted),
+                               CropPixels(expected, painted)));
+  testing::ExpectGolden(name, expected);
+  testing::ExpectGolden(name, actual, "-player");
+  ExpectFrameMatches(name + "_painted", CropPixels(actual, painted),
+                     CropPixels(expected, painted));
+}
+
+TEST_P(CaptionGoldenTest, W3cImscTextColour) {
+  auto rig = HideControls(CaptionRig({}, kW3cStylingSeconds));
+  if (rig == nullptr) {
+    return;
+  }
+  const auto plain = W3cParagraph("This text must be red.");
+  ExpectW3cPropertyFrame(
+      *rig, "caption_w3c_imsc_text_color",
+      WithRuns(plain, [](auto& run) { Foreground(run, kW3cRed); }), plain,
+      W3cVectorAt("Color001", kW3cStylingSeconds));
+}
+
+TEST_P(CaptionGoldenTest, W3cImscTextBackgroundColour) {
+  auto rig = HideControls(CaptionRig({}, kW3cStylingSeconds));
+  if (rig == nullptr) {
+    return;
+  }
+  const auto plain = W3cParagraph("The background is green.");
+  ExpectW3cPropertyFrame(
+      *rig, "caption_w3c_imsc_text_background_color",
+      WithRuns(plain, [](auto& run) { Background(run, kW3cGreen); }), plain,
+      W3cVectorAt("BackgroundColor001", kW3cStylingSeconds));
+}
+
+TEST_P(CaptionGoldenTest, W3cImscTextAlignRight) {
+  auto rig = HideControls(CaptionRig({}, kW3cStylingSeconds));
+  if (rig == nullptr) {
+    return;
+  }
+  const auto plain = W3cParagraph("This caption is on the right.");
+  std::vector<TextCue> reference = plain;
+  for (TextCue& cue : reference) {
+    cue.alignment = "right";
+    cue.position = 0;
+    cue.position_alignment = "line-left";
+  }
+  ExpectW3cPropertyFrame(*rig, "caption_w3c_imsc_text_align", reference, plain,
+                         W3cVectorAt("TextAlign001", kW3cStylingSeconds));
+}
+
+TEST_P(CaptionGoldenTest, W3cImscTextDirectionLeftToRight) {
+  auto rig = HideControls(CaptionRig({}, kW3cStylingSeconds));
+  if (rig == nullptr) {
+    return;
+  }
+  const auto plain = W3cParagraph("This text is displayed left to right.");
+  std::vector<TextCue> right_to_left = plain;
+  for (TextCue& cue : right_to_left) {
+    cue.right_to_left = true;
+    cue.alignment = "right";
+  }
+  ExpectW3cPropertyFrame(*rig, "caption_w3c_imsc_text_direction", plain,
+                         right_to_left,
+                         W3cVectorAt("Direction001", kW3cStylingSeconds));
+}
+
+TEST_P(CaptionGoldenTest, W3cImscTextDisplayAuto) {
+  auto rig = HideControls(CaptionRig({}, kW3cStylingSeconds));
+  if (rig == nullptr) {
+    return;
+  }
+  ExpectW3cPropertyFrame(*rig, "caption_w3c_imsc_text_display",
+                         W3cParagraph("This text is displayed."), {},
+                         W3cVectorAt("Display001", kW3cStylingSeconds));
+}
+
+TEST_P(CaptionGoldenTest, W3cImscTextVisibilityVisible) {
+  auto rig = HideControls(CaptionRig({}, kW3cStylingSeconds));
+  if (rig == nullptr) {
+    return;
+  }
+  ExpectW3cPropertyFrame(*rig, "caption_w3c_imsc_text_visibility",
+                         W3cParagraph("This text is visible."), {},
+                         W3cVectorAt("Visibility001", kW3cStylingSeconds));
+}
+
+TEST_P(CaptionGoldenTest, W3cImscTextOpacityFull) {
+  constexpr std::uint32_t kHalfRed = 0x80FF0000;
+  constexpr std::uint32_t kHalfWhite = 0x80FFFFFF;
+  auto rig = HideControls(CaptionRig({}, kW3cStylingSeconds));
+  if (rig == nullptr) {
+    return;
+  }
+  const TextCue opaque = W3cFrameRegionCue(
+      {"This region and text have an opacity of 1.00 (100% opaque)."}, kW3cRed,
+      100);
+  TextCue translucent = opaque;
+  translucent.region_background_argb = kHalfRed;
+  for (auto& run : translucent.runs) {
+    Foreground(run, kHalfWhite);
+  }
+  ExpectW3cPropertyFrame(*rig, "caption_w3c_imsc_text_opacity", {opaque},
+                         {translucent},
+                         W3cVectorAt("Opacity001", kW3cStylingSeconds));
+}
+
+TEST_P(CaptionGoldenTest, W3cImscTextFontFamilyUsesTheBundledFace) {
+  auto rig = HideControls(CaptionRig({}, kW3cStylingSeconds));
+  if (rig == nullptr) {
+    return;
+  }
+  const auto plain =
+      W3cParagraph("The last words must be using a monospace font.");
+  const auto player = W3cVectorAt("FontFamily001", kW3cStylingSeconds);
+  ASSERT_EQ(player.size(), 1U);
+  ASSERT_EQ(player.front().runs.size(), 3U);
+  EXPECT_EQ(player.front().runs.at(1).text, "using a monospace font");
+  EXPECT_EQ(player.front().runs.at(1).font_family, "monospace");
+  ExpectW3cPropertyFrame(*rig, "caption_w3c_imsc_text_font_family", plain, {},
+                         player);
+}
+
+TEST_P(CaptionGoldenTest, W3cImscTextFontSize) {
+  constexpr double kRootHeight = 480;
+  constexpr double kAuthoredPixels = 24;
+  testing::RigOptions viewport;
+  viewport.width = 640;
+  viewport.height = static_cast<std::int32_t>(kRootHeight);
+  auto rig = MakeRig(viewport);
+  if (rig == nullptr) {
+    return;
+  }
+  testing::Playing(rig->harness);
+  rig = HideControls(std::move(rig));
+  const auto plain = W3cParagraph("The last word must be in 24px.");
+  std::vector<TextCue> reference = ReplaceRuns(
+      plain,
+      {W3cRun("The last word must be in "), W3cRun("24px"), W3cRun(".")});
+  for (TextCue& cue : reference) {
+    cue.font_size_basis_height = 100;
+    cue.runs.at(1).font_size = kAuthoredPixels / kRootHeight * 100;
+  }
+  ExpectW3cPropertyFrame(*rig, "caption_w3c_imsc_text_font_size", reference,
+                         plain, W3cVectorAt("FontSize001", kW3cStylingSeconds));
+}
+
+TEST_P(CaptionGoldenTest, W3cImscTextFontStyle) {
+  auto rig = HideControls(CaptionRig({}, kW3cStylingSeconds));
+  if (rig == nullptr) {
+    return;
+  }
+  const auto plain = W3cParagraph("The last words must not be italic.");
+  auto first = W3cRun("The last words must ");
+  first.italic = true;
+  auto last = W3cRun(".");
+  last.italic = true;
+  ExpectW3cPropertyFrame(
+      *rig, "caption_w3c_imsc_text_font_style",
+      ReplaceRuns(plain, {first, W3cRun("not be italic"), last}), plain,
+      W3cVectorAt("FontStyle001", kW3cStylingSeconds));
+}
+
+TEST_P(CaptionGoldenTest, W3cImscTextFontWeight) {
+  auto rig = HideControls(CaptionRig({}, kW3cStylingSeconds));
+  if (rig == nullptr) {
+    return;
+  }
+  const auto plain = W3cParagraph("The last words must not be bold.");
+  auto first = W3cRun("The last words must ");
+  first.bold = true;
+  auto last = W3cRun(".");
+  last.bold = true;
+  ExpectW3cPropertyFrame(
+      *rig, "caption_w3c_imsc_text_font_weight",
+      ReplaceRuns(plain, {first, W3cRun("not be bold"), last}), plain,
+      W3cVectorAt("FontWeight001", kW3cStylingSeconds));
+}
+
+TEST_P(CaptionGoldenTest, W3cImscTextCellResolution) {
+  constexpr double kAuthoredRows = 10;
+  constexpr double kDefaultRows = 15;
+  constexpr double kInset = 10;
+  constexpr double kExtent = 80;
+  auto rig = HideControls(CaptionRig({}, kW3cStylingSeconds));
+  if (rig == nullptr) {
+    return;
+  }
+  TextCue expected = W3cRegionCue({"One line Subtitle."}, 0, 10);
+  expected.region = "bottom";
+  expected.alignment = "center";
+  expected.position = kInset;
+  expected.size = kExtent;
+  expected.line = kInset + kExtent;
+  expected.line_alignment = "end";
+  expected.region_x_percent = kInset;
+  expected.region_y_percent = kInset;
+  expected.region_width_percent = kExtent;
+  expected.region_height_percent = kExtent;
+  expected.font_size_basis_height = 100;
+  expected.runs.front().font_size = 100 / kAuthoredRows;
+  Foreground(expected.runs.front(), kW3cWhite);
+  Background(expected.runs.front(), kW3cBlack);
+  TextCue default_grid = expected;
+  default_grid.runs.front().font_size = 100 / kDefaultRows;
+  ExpectW3cPropertyFrame(*rig, "caption_w3c_imsc_text_cell_resolution",
+                         {expected}, {default_grid},
+                         W3cVectorAt("cellresolution-001", kW3cStylingSeconds));
+}
+
+TEST_P(CaptionGoldenTest, W3cImscTextExtent) {
+  auto rig = HideControls(CaptionRig({}, kW3cStylingSeconds));
+  if (rig == nullptr) {
+    return;
+  }
+  const std::vector<std::string> lines = {
+      "The extent of this region has",
+      "the same dimensions as the root container."};
+  ExpectW3cPropertyFrame(*rig, "caption_w3c_imsc_text_extent",
+                         {W3cFrameRegionCue(lines, kW3cBlue, 100)},
+                         {W3cFrameRegionCue(lines, kW3cBlue, 50)},
+                         W3cVectorAt("Extent001", kW3cStylingSeconds));
+}
+
+TEST_P(CaptionGoldenTest, W3cImscTextRootContainerRelativeLengths) {
+  auto rig = HideControls(CaptionRig({}, kW3cStylingSeconds));
+  if (rig == nullptr) {
+    return;
+  }
+  const std::vector<std::string> lines = {R"(tts:extent="50rw 50rh")"};
+  ExpectW3cPropertyFrame(
+      *rig, "caption_w3c_imsc_text_root_relative_extent",
+      {W3cFrameRegionCue(lines, kW3cBlack, 50)},
+      {W3cFrameRegionCue(lines, kW3cBlack, 100)},
+      W3cVectorAt("lengthRootContainerRelative001", kW3cStylingSeconds));
+}
+
+struct PositionedRegion {
+  const char* text;
+  double x;
+  double y;
+};
+
+constexpr std::array<PositionedRegion, 62> kW3cPositions{{
+    {.text = "center", .x = 20, .y = 40},
+    {.text = "left", .x = 0, .y = 40},
+    {.text = "right", .x = 40, .y = 40},
+    {.text = "top", .x = 20, .y = 0},
+    {.text = "bottom", .x = 20, .y = 80},
+    {.text = "25%", .x = 10, .y = 40},
+    {.text = "bottom center", .x = 20, .y = 80},
+    {.text = "bottom left", .x = 0, .y = 80},
+    {.text = "bottom right", .x = 40, .y = 80},
+    {.text = "center center", .x = 20, .y = 40},
+    {.text = "center top", .x = 20, .y = 0},
+    {.text = "center bottom", .x = 20, .y = 80},
+    {.text = "center left", .x = 0, .y = 40},
+    {.text = "center right", .x = 40, .y = 40},
+    {.text = "center 25%", .x = 20, .y = 20},
+    {.text = "left center", .x = 0, .y = 40},
+    {.text = "left top", .x = 0, .y = 0},
+    {.text = "left bottom", .x = 0, .y = 80},
+    {.text = "left 25%", .x = 0, .y = 20},
+    {.text = "right center", .x = 40, .y = 40},
+    {.text = "right top", .x = 40, .y = 0},
+    {.text = "right bottom", .x = 40, .y = 80},
+    {.text = "right 25%", .x = 40, .y = 20},
+    {.text = "top center", .x = 20, .y = 0},
+    {.text = "top left", .x = 0, .y = 0},
+    {.text = "top right", .x = 40, .y = 0},
+    {.text = "25% center", .x = 10, .y = 40},
+    {.text = "25% top", .x = 10, .y = 0},
+    {.text = "25% bottom", .x = 10, .y = 80},
+    {.text = "25% 25%", .x = 10, .y = 20},
+    {.text = "bottom left 25%", .x = 10, .y = 80},
+    {.text = "bottom right 25%", .x = 30, .y = 80},
+    {.text = "bottom 25% center", .x = 20, .y = 60},
+    {.text = "bottom 25% left", .x = 0, .y = 60},
+    {.text = "bottom 25% right", .x = 40, .y = 60},
+    {.text = "center bottom 25%", .x = 20, .y = 60},
+    {.text = "center left 25%", .x = 10, .y = 40},
+    {.text = "center right 25%", .x = 30, .y = 40},
+    {.text = "center top 25%", .x = 20, .y = 20},
+    {.text = "left bottom 25%", .x = 0, .y = 60},
+    {.text = "left top 25%", .x = 0, .y = 20},
+    {.text = "left 25% bottom", .x = 10, .y = 80},
+    {.text = "left 25% center", .x = 10, .y = 40},
+    {.text = "left 25% top", .x = 10, .y = 0},
+    {.text = "right bottom 25%", .x = 40, .y = 60},
+    {.text = "right top 25%", .x = 40, .y = 20},
+    {.text = "right 25% bottom", .x = 30, .y = 80},
+    {.text = "right 25% center", .x = 30, .y = 40},
+    {.text = "right 25% top", .x = 30, .y = 0},
+    {.text = "top left 25%", .x = 10, .y = 0},
+    {.text = "top right 25%", .x = 30, .y = 0},
+    {.text = "top 25% center", .x = 20, .y = 20},
+    {.text = "top 25% left", .x = 0, .y = 20},
+    {.text = "top 25% right", .x = 40, .y = 20},
+    {.text = "bottom 25% left 25%", .x = 10, .y = 60},
+    {.text = "bottom 25% right 25%", .x = 30, .y = 60},
+    {.text = "left 25% bottom 25%", .x = 10, .y = 60},
+    {.text = "right 25% bottom 25%", .x = 30, .y = 60},
+    {.text = "top 25% left 25%", .x = 10, .y = 20},
+    {.text = "top 25% right 25%", .x = 30, .y = 20},
+    {.text = "left 25% top 25%", .x = 10, .y = 20},
+    {.text = "right 25% top 25%", .x = 30, .y = 20},
+}};
+
+TEST_P(CaptionGoldenTest, W3cImscTextRegionPosition) {
+  constexpr double kRegionWidth = 60;
+  constexpr double kRegionHeight = 20;
+  auto rig = HideControls(CaptionRig({}, kW3cStylingSeconds));
+  if (rig == nullptr) {
+    return;
+  }
+  auto track = NewTrack(TextTrackKind::kSubtitles);
+  ASSERT_TRUE(umbra::player::internal::LoadTextTrackPayload(
+      *track, Fixture("position001.ttml", LUX_W3C_IMSC_DIR), "", false));
+  const auto placed = [](const PositionedRegion& region, double x, double y) {
+    TextCue cue = W3cRegionCue({region.text}, 0, kW3cPositions.size());
+    cue.alignment = "center";
+    cue.position = x;
+    cue.size = kRegionWidth;
+    cue.line = y + (kRegionHeight / 2);
+    cue.line_alignment = "center";
+    cue.region_x_percent = x;
+    cue.region_y_percent = y;
+    cue.region_width_percent = kRegionWidth;
+    cue.region_height_percent = kRegionHeight;
+    cue.has_region_background = true;
+    cue.region_background_argb = kW3cBlack;
+    Foreground(cue.runs.front(), kW3cWhite);
+    return cue;
+  };
+  const auto clear = RenderCues(*rig, {}, kW3cStylingSeconds);
+  for (std::size_t index = 0; index < kW3cPositions.size(); ++index) {
+    const PositionedRegion& region = kW3cPositions.at(index);
+    SCOPED_TRACE(::testing::Message()
+                 << "r" << index + 1 << " " << region.text);
+    const double seconds = static_cast<double>(index) + kW3cStylingSeconds;
+    const auto cues = ActiveAt(*track, seconds);
+    ASSERT_EQ(cues.size(), 1U);
+    ASSERT_EQ(cues.front().runs.size(), 1U);
+    ASSERT_EQ(cues.front().runs.front().text, region.text);
+    const auto expected =
+        RenderCues(*rig, {placed(region, region.x, region.y)}, seconds);
+    const auto actual = RenderCues(*rig, cues, seconds);
+    EXPECT_FALSE(WithinTolerance(clear, expected));
+    ExpectFrameMatches(
+        "caption_w3c_imsc_position_r" + std::to_string(index + 1), actual,
+        expected);
+    if (region.x != 0 || region.y != 0) {
+      const auto unmoved = RenderCues(*rig, {placed(region, 0, 0)}, seconds);
+      EXPECT_FALSE(WithinTolerance(unmoved, expected));
+    }
   }
 }
 
