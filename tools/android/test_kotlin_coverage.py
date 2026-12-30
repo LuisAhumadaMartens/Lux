@@ -23,8 +23,87 @@ class KotlinCoverageTest(unittest.TestCase):
                 kotlin_coverage.report()
 
     def test_committed_report_is_current(self):
-        self.assertEqual(kotlin_coverage.COVERAGE_REPORT.read_text(encoding="utf-8"),
-                         kotlin_coverage.report())
+        kotlin_coverage.check_report(kotlin_coverage.report())
+
+    def test_check_rejects_a_bound_member_missing_from_instrumented_tests(self):
+        original = kotlin_coverage.ANDROID_DIRECTORY
+        sources = list(original.glob("*/src/androidTest/**/*.kt"))
+        for source in sources:
+            target = self.directory / source.relative_to(original)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+
+        cases = (
+            ("LuxPlayerPlaybackTest.kt", "player.seeking", "false", "state.seeking",
+             r"Player bindings missing from instrumented Kotlin tests: seeking \(LuxPlayer\.seeking\)"),
+            ("LuxMediaBindingsTest.kt", "track.kind", "LuxTextTrackKind.Captions", "control.kind",
+             r"TextTrack bindings missing from instrumented Kotlin tests: kind \(LuxTextTrack\.kind\)"),
+        )
+        with mock.patch.object(kotlin_coverage, "ANDROID_DIRECTORY", self.directory), mock.patch(
+            "sys.argv", ["kotlin_coverage.py", "--check"]
+        ):
+            kotlin_coverage.main()
+            for name, access, replacement, unrelated, message in cases:
+                with self.subTest(access=access):
+                    target = next(self.directory / path.relative_to(original) for path in sources if path.name == name)
+                    content = target.read_text(encoding="utf-8")
+                    self.assertIn(access, content)
+                    self.assertTrue(any(unrelated in path.read_text(encoding="utf-8") for path in sources))
+                    target.write_text(content.replace(access, replacement), encoding="utf-8")
+                    try:
+                        with self.assertRaisesRegex(RuntimeError, message):
+                            kotlin_coverage.main()
+                    finally:
+                        target.write_text(content, encoding="utf-8")
+
+    def test_instrumented_references_ignore_unit_tests_comments_and_strings(self):
+        for path, source in (
+            ("core/src/androidTest/kotlin/Example.kt", '''
+                val player: LuxPlayer = LuxPlayer(context)
+                player.volume = 0.5
+                assertTrue(player.paused == false)
+                player.fastSeek(4.0)
+                // player.seekToLive()
+                /* player.play() */
+                /* /* nested Kotlin comment */ player.dateAtMillis(1.0) } */
+                player.pause()
+                val diagnostic = "player.targetLatency"
+                val playlist = """player.dateAtMillis(1.0)"""
+            '''),
+            ("core/src/test/kotlin/Example.kt", "player.canPlayType(type)"),
+        ):
+            target = self.directory / path
+            target.parent.mkdir(parents=True)
+            target.write_text(source, encoding="utf-8")
+
+        self.assertEqual(
+            kotlin_coverage.instrumented_references(self.directory),
+            {"LuxPlayer.<init>", "LuxPlayer.volume=", "LuxPlayer.paused", "LuxPlayer.fastSeek", "LuxPlayer.pause"},
+        )
+
+    def test_instrumented_references_respect_receiver_scope(self):
+        code = """
+            use { receiver: LuxPlayer ->
+                receiver.play()
+                val wrapper = Wrapper()
+                wrapper.receiver.volume = 0.5
+                useState { receiver: LuxState -> receiver.seeking }
+                useState { receiver -> receiver.paused }
+                fun inspect(receiver: LuxState): Boolean {
+                    return receiver.ended
+                }
+                if (condition) {
+                    val receiver = createUi()
+                    receiver.duration
+                }
+                receiver.pause()
+            }
+            receiver.ended
+        """
+        self.assertEqual(
+            set(kotlin_coverage.references_in_source(code)),
+            {"LuxPlayer.play", "LuxState.seeking", "LuxState.ended", "LuxPlayer.pause"},
+        )
 
     def test_an_unclassified_player_declaration_fails(self):
         header = kotlin_coverage.PLAYER_HEADER.read_text(encoding="utf-8").replace(
