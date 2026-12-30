@@ -26,18 +26,24 @@ import org.junit.runner.RunWith
 private const val TIMEOUT_MILLIS = 90_000L
 private const val POLL_MILLIS = 100L
 private const val KEY_INTERVAL_MILLIS = 1_000L
+private const val MIDROLL_SECONDS = 3.0
+private const val RESUME_TOLERANCE_SECONDS = 0.1
 private const val SHORT_AD = "/short.mp4"
 private const val LONG_AD = "/long.mp4"
 private const val CONTENT = "/content.mp4"
 
-private class Recorder : LuxImaAdsListener {
+private class Recorder(private val player: LuxPlayer) : LuxImaAdsListener {
     val events = mutableListOf<LuxImaAdEventType>()
     val errors = mutableListOf<String>()
+    val contentPositionsAtBreakEnd = mutableListOf<Double>()
     var registered = -1
     var unregistrations = 0
 
     override fun onAdEvent(event: LuxImaAdEvent) {
         events.add(event.type)
+        if (event.type == LuxImaAdEventType.BreakEnded) {
+            contentPositionsAtBreakEnd.add(player.currentTime)
+        }
     }
 
     override fun onAdError(code: Int, message: String) {
@@ -63,7 +69,7 @@ private class Playback(
     val recorder: Recorder,
 ) {
     var lastKeyPress = 0L
-    var adDecoded = false
+    var contentPositionDuringAd: Double? = null
 }
 
 @RunWith(AndroidJUnit4::class)
@@ -108,6 +114,15 @@ class LuxImaAdsTest {
         </MediaFiles></Linear></Creative></Creatives></InLine></Ad></VAST>
         """.trimIndent()
 
+    private fun vmap(ad: String, vararg breaks: Pair<String, String>): String {
+        val entries = breaks.joinToString("") { (offset, id) ->
+            """<vmap:AdBreak timeOffset="$offset" breakType="linear" breakId="$id">""" +
+                """<vmap:AdSource id="$id-ad"><vmap:VASTAdData>$ad</vmap:VASTAdData></vmap:AdSource>""" +
+                "</vmap:AdBreak>"
+        }
+        return """<vmap:VMAP xmlns:vmap="http://www.iab.net/videosuite/vmap" version="1.0">$entries</vmap:VMAP>"""
+    }
+
     private fun play(
         response: (LuxMediaServer, MutableMap<String, ByteArray>) -> String,
         until: LuxImaAdEventType = LuxImaAdEventType.AllAdsCompleted,
@@ -132,7 +147,7 @@ class LuxImaAdsTest {
                         player.setVideoSurface(activity.surface)
                         val ui = LuxUi(player, LuxUiLayout.Mobile)
                         val ads = LuxImaAds(activity, player, activity.adContainer, ui)
-                        val recorder = Recorder()
+                        val recorder = Recorder(player)
                         ads.listener = recorder
                         val controls = View(activity)
                         activity.adContainer.addView(controls, 1, 1)
@@ -145,7 +160,9 @@ class LuxImaAdsTest {
                 try {
                     await({ "Expected $until: ${playback.recorder}" }, between = { remote(playback) }) {
                         playback.player.linearAd?.let {
-                            if (it.position > 0.0) playback.adDecoded = true
+                            if (it.position > 0.0 && playback.contentPositionDuringAd == null) {
+                                playback.contentPositionDuringAd = playback.player.currentTime
+                            }
                         }
                         playback.recorder.errors.isNotEmpty() || until in playback.recorder.events
                     }
@@ -176,7 +193,7 @@ class LuxImaAdsTest {
             assertEquals(recorder.toString(), 1, recorder.count(LuxImaAdEventType.Started))
             assertEquals(recorder.toString(), 1, recorder.count(LuxImaAdEventType.Completed))
             assertEquals(recorder.toString(), 1, recorder.count(LuxImaAdEventType.BreakEnded))
-            assertTrue("The ad never played in the Lux pipeline", playback.adDecoded)
+            assertTrue("The ad never played in the Lux pipeline", playback.contentPositionDuringAd != null)
             assertEquals(1, recorder.registered)
             assertEquals(1, recorder.unregistrations)
             assertContentResumes(playback)
@@ -196,18 +213,30 @@ class LuxImaAdsTest {
     }
 
     @Test
-    fun aSkippableAdIsOfferedAndTheTelevisionRemoteSkipsIt() {
+    fun aSkippableMidrollReturnsToTheHeldContentPosition() {
         val television =
             instrumentation.context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
         if (television) instrumentation.setInTouchMode(false)
         play(
-            { server, _ -> inline(server.url(LONG_AD), 8, "skipoffset=\"00:00:02\"") },
+            { server, _ ->
+                val ad = inline(server.url(LONG_AD), 8, "skipoffset=\"00:00:02\"")
+                vmap(ad, "00:00:03.000" to "mid")
+            },
             remote = { if (television) pressCentreOnceSkippable(it) },
         ) { playback ->
             val recorder = playback.recorder
             assertTrue(recorder.toString(), LuxImaAdEventType.SkippableStateChanged in recorder.events)
             assertEquals(recorder.toString(), if (television) 1 else 0, recorder.count(LuxImaAdEventType.Skipped))
             assertEquals(recorder.toString(), if (television) 0 else 1, recorder.count(LuxImaAdEventType.Completed))
+            val heldPosition = checkNotNull(playback.contentPositionDuringAd) { "The mid-roll never played" }
+            assertTrue("The mid-roll started at $heldPosition", heldPosition >= MIDROLL_SECONDS - RESUME_TOLERANCE_SECONDS)
+            assertEquals(recorder.toString(), 1, recorder.contentPositionsAtBreakEnd.size)
+            assertEquals(
+                "Content position when IMA releases the mid-roll",
+                heldPosition,
+                recorder.contentPositionsAtBreakEnd.single(),
+                RESUME_TOLERANCE_SECONDS,
+            )
             assertContentResumes(playback)
         }
     }
@@ -217,13 +246,7 @@ class LuxImaAdsTest {
         play(
             { server, _ ->
                 val ad = inline(server.url(SHORT_AD), 2)
-                val breaks =
-                    listOf("start" to "pre", "00:00:03.000" to "mid").joinToString("") { (offset, id) ->
-                        """<vmap:AdBreak timeOffset="$offset" breakType="linear" breakId="$id">""" +
-                            """<vmap:AdSource id="$id-ad"><vmap:VASTAdData>$ad</vmap:VASTAdData></vmap:AdSource>""" +
-                            "</vmap:AdBreak>"
-                    }
-                """<vmap:VMAP xmlns:vmap="http://www.iab.net/videosuite/vmap" version="1.0">$breaks</vmap:VMAP>"""
+                vmap(ad, "start" to "pre", "00:00:03.000" to "mid")
             },
         ) { playback ->
             val recorder = playback.recorder
