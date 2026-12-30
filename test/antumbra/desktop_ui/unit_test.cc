@@ -1778,8 +1778,8 @@ TEST_F(LayoutTest, LearnMoreIsALabelledBandControlClearOfItsNeighbours) {
   snapshot_ = harness_->Snapshot();
   style_ = testing::ThemeStyle();
   for (const Locale locale :
-       {Locale::kEnglish, Locale::kRussian, Locale::kPseudoAccented,
-        Locale::kPseudoMirrored}) {
+       {Locale::kEnglish, Locale::kSpanish, Locale::kCatalan, Locale::kRussian,
+        Locale::kPseudoAccented, Locale::kPseudoMirrored}) {
     catalogue_ = StringCatalogue{locale};
     LayoutInput input;
     input.viewport = Size{620, 270};
@@ -2586,9 +2586,10 @@ TEST_F(LayoutTest, ErrorPanelIsCentredInBothReadingDirections) {
 }
 
 TEST_F(LayoutTest, ErrorTextWrapsToStayInsideThePanelAtNarrowViewports) {
-  const std::vector<Locale> locales = {Locale::kEnglish, Locale::kRussian,
-                                       Locale::kPseudoAccented,
-                                       Locale::kPseudoMirrored};
+  const std::vector<Locale> locales = {
+      Locale::kEnglish,        Locale::kSpanish,       Locale::kCatalan,
+      Locale::kRussian,        Locale::kPseudoAccented,
+      Locale::kPseudoMirrored};
   for (const Locale locale : locales) {
     for (const float width : {400.0F, 320.0F, 200.0F, 120.0F}) {
       for (auto* scenario : {&testing::Failed<umbra::ui::Harness>,
@@ -6682,7 +6683,8 @@ TEST_F(LayoutTest, SettingsKeepTheirPageAndHighlightWhenThePlayerResizes) {
 
 TEST_F(LayoutTest, ControlsAndMenusFitFrom200To700LogicalPixels) {
   for (const Locale locale :
-       {Locale::kEnglish, Locale::kPseudoAccented, Locale::kPseudoMirrored}) {
+       {Locale::kEnglish, Locale::kSpanish, Locale::kCatalan,
+        Locale::kPseudoAccented, Locale::kPseudoMirrored}) {
     static_cast<void>(Compute(MenuInQuality, Size{700, 395}, {}, locale));
     for (int pixels = 200; pixels <= 700; ++pixels) {
       SCOPED_TRACE(pixels);
@@ -6711,6 +6713,45 @@ TEST_F(LayoutTest, ControlsAndMenusFitFrom200To700LogicalPixels) {
       }
     }
   }
+}
+
+TEST_F(LayoutTest, MenuTextFitsItsRowInEveryLanguageAtEveryWidth) {
+  for (const Locale locale :
+       {Locale::kEnglish, Locale::kSpanish, Locale::kCatalan, Locale::kRussian,
+        Locale::kPseudoAccented, Locale::kPseudoMirrored}) {
+    static_cast<void>(Compute(MenuInQuality, Size{700, 395}, {}, locale));
+    for (int pixels = 200; pixels <= 700; ++pixels) {
+      SCOPED_TRACE(pixels);
+      const auto width = static_cast<float>(pixels);
+      const Layout layout =
+          Relayout(Size{width, std::ceil(width * 9 / 16) + 1});
+      ASSERT_TRUE(layout.menu);
+      for (const MenuRowLayout& row : layout.menu->rows) {
+        const auto right = [](const TextBlock& block) {
+          return block.origin.x + (block.shaped.advance * block.font_size);
+        };
+        EXPECT_GE(row.label.origin.x, row.hit.x - 0.5F);
+        EXPECT_LE(right(row.label), row.hit.Right() + 0.5F);
+        if (row.value.has_value()) {
+          EXPECT_TRUE(right(row.label) <= row.value->origin.x + 0.5F ||
+                      right(*row.value) <= row.label.origin.x + 0.5F)
+              << row.label.text << " " << row.value->text;
+        }
+      }
+    }
+  }
+}
+
+TEST_F(LayoutTest, ALabelTooLongForItsRowIsShortenedOnlyWhereItIsDrawn) {
+  const Layout wide = Compute(MenuOpen, Size{700, 395});
+  const Layout narrow = Compute(MenuOpen, Size{100, 57});
+  ASSERT_TRUE(wide.menu.has_value());
+  ASSERT_TRUE(narrow.menu.has_value());
+  const MenuRowLayout& full = wide.menu->rows[0];
+  const MenuRowLayout& cut = narrow.menu->rows[0];
+  EXPECT_EQ(cut.label.text, full.label.text);
+  EXPECT_LT(cut.label.shaped.advance, full.label.shaped.advance);
+  EXPECT_FALSE(cut.label.shaped.glyphs.empty());
 }
 
 TEST_F(LayoutTest, TheMirroredMenuStartsAtTheRightEdgeOfEachRow) {
