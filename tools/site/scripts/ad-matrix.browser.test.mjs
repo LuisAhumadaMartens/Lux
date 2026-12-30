@@ -280,7 +280,9 @@ async function openPlayer(profileName, traceName, {
       const events = [];
       const session = attachImaAds({ element, adTagUrl });
       for (const type of ["adbreakstart", "adstart", "adskippablestatechange", "adskip", "adclick", "adcomplete", "adpause", "adresume", "adbreakend", "alladscompleted", "aderror"]) {
-        session.addEventListener(type, (event) => events.push({ type, message: event.detail.message ?? "" }));
+        session.addEventListener(type, (event) => {
+          events.push({ type, message: event.detail.message ?? "", contentEnded: type === "adbreakstart" && player.ended });
+        });
       }
       globalThis.matrix = { element, player, session, events };
     }, { adTagUrl: tag, source, overrides: settings });
@@ -745,12 +747,28 @@ async function playLiveTag(run, { breaks, skips, pods, longContent }) {
   }
   if (longContent) {
     await waitForAdEvent(page, "alladscompleted");
-    assert.ok((await content(page)).ended, "the content has not ended when the post-roll is over");
   }
+  const events = await page.evaluate(() => globalThis.matrix.events);
+  assert.equal(events.filter(({ type }) => type === "aderror").length, 0, JSON.stringify(events));
+  const starts = events.flatMap(({ type }, index) => type === "adbreakstart" ? [index] : []);
+  const ends = events.flatMap(({ type }, index) => type === "adbreakend" ? [index] : []);
+  assert.equal(starts.length, breaks, JSON.stringify(events));
+  assert.equal(ends.length, breaks, JSON.stringify(events));
+  const adsPerBreak = starts.map((start, index) => {
+    assert.ok(start < ends[index] && ends[index] < (starts[index + 1] ?? events.length), JSON.stringify(events));
+    const played = events.slice(start + 1, ends[index]).map(({ type }) => type);
+    const ads = played.filter((type) => type === "adstart").length;
+    assert.ok(ads > 0, `Break ${index + 1} played no ads: ${JSON.stringify(events)}`);
+    assert.equal(played.filter((type) => type === (skips ? "adskip" : "adcomplete")).length, ads,
+      `Break ${index + 1} did not finish every ad: ${JSON.stringify(events)}`);
+    return ads;
+  });
   if (pods) {
-    assert.ok(await count(page, "adstart") > breaks, "no break of the tag holds a pod");
+    assert.ok(adsPerBreak[1] > 1, `The mid-roll played no pod: ${JSON.stringify(events)}`);
   }
-  assert.equal(await count(page, "aderror"), 0, JSON.stringify(await page.evaluate(() => globalThis.matrix.events)));
+  if (longContent) {
+    assert.ok(events[starts.at(-1)].contentEnded, "the post-roll started before the content ended");
+  }
 }
 
 const scenarioSettings = Object.freeze({ remote: Object.freeze({ "ui.spatial_navigation": "on" }) });
