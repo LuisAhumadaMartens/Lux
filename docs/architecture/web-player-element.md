@@ -537,7 +537,7 @@ locked, so an integrator who wants a tablet locked has to do it from the host pa
 
 Under `content` the controller uses the displayed picture's dimensions. It checks the orientation again when the
 video or WebCodecs canvas reports a change in picture size while fullscreen. If the size is unknown at entry,
-it requests landscape and then follows the picture once its dimensions are known. `unlock()` runs on exit.
+it waits for the dimensions before requesting a lock. `unlock()` runs on exit.
 
 Platform limits:
 
