@@ -238,6 +238,7 @@ void InputTranslator::OnButtonDown(Point point, bool touch,
   }
   interaction_.pressed = std::nullopt;
   press_started_on_video_ = false;
+  pressed_clock_.reset();
   chrome_visible_at_press_ = chrome_visible;
   if (OnMenuButton(point, layout, true, out)) {
     if (touch && menu_press_ && *menu_press_ >= 0 &&
@@ -248,16 +249,19 @@ void InputTranslator::OnButtonDown(Point point, bool touch,
   }
   std::optional<ControlId> hit =
       chrome_visible ? layout.HitTest(point) : std::optional<ControlId>();
+  if (chrome_visible && !hit.has_value()) {
+    pressed_clock_ = layout.HitClock(point);
+  }
   if (!touch) {
     interaction_.hover = hit;
   } else if ((chrome_visible || layout.resting_seek_visible) &&
+             !pressed_clock_ &&
              (!hit.has_value() || hit == ControlId::kSeekBar)) {
     hit = WithinTouchSeekArea(point, layout)
               ? std::optional{ControlId::kSeekBar}
               : std::nullopt;
   }
   if (!hit.has_value()) {
-    pressed_clock_ = chrome_visible ? layout.HitClock(point) : std::nullopt;
     press_started_on_video_ =
         !pressed_clock_ && !(chrome_visible && layout.InBand(point));
     return;

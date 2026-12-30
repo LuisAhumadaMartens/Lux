@@ -6,7 +6,7 @@
   "version": "1.0.0",
   "description": "One inline row: the scrubber sits between the split time displays, and its track rests invisible until the pointer comes near.",
   "licence": "Apache-2.0",
-  "requires": { "contract": 1 },
+  "requires": { "contract": 2 },
   "schemes": ["dark", "light"],
   "sizing": "dynamic",
   "aspectRatio": "16:9",

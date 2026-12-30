@@ -147,6 +147,7 @@ token path. It returns false when it reports an error. A warning does not change
 |------|-------|
 | Identity and versions | `theme.manifest.required`, `member`, `type`, `json`, `format`, `id`, `name`, `version`, `schemes`; `theme.contract.requires` and `theme.contract.newer` reject a `requires.contract` above the player's version, while an older one passes |
 | Tokens | `theme.token.missing` names a semantic token absent from the merged base files; `theme.token.type` and `theme.token.value` check each semantic token in every file against its contract type and range; `theme.token.alias` flags an alias to an unknown token; `theme.token.context` and `theme.token.sources` check the token sources; `theme.file.missing` and `theme.file.reference` check every referenced file |
+| Playback clock | `theme.clock` reports invalid playback clock modes or cycles. |
 | Settings | `theme.settings.key` names a key that is not themeable; `theme.settings.member` rejects `ui.video.fit`, `ui.size.mode` and `ui.size.aspect_ratio` in `settings`; `theme.settings.required`, `value` and `limit`; `theme.option.*` check option names, declared values, defaults and overlays |
 | Layouts | `theme.layout.class`, `slots`, `slot`, `rest`, `region`, `item`, `control`, `unplaceable`, `limit`, `surface`, `name` and `defaults`; `theme.layout.progress` allows progress once; `theme.layout.grow` allows one growing item in a row; `theme.layout.placement` requires each declared slot and the rest slot exactly once |
 | Filter stacks | `theme.filter.length`, `operation`, `member`, `parameter`, `range`, `colour`, `name`, `limit`, `stack`; `theme.filter.blur.position` and `blur.unit`; `theme.filter.effect.stack`, `nested`, `fallback`, `name` and `parameters`; `theme.filter.unknown` and `ambient` check the stack that `ui.video.fill.filter` names, in `settings` or in an option overlay |
@@ -383,7 +384,8 @@ background, and a failure rejects the selection like any other contrast error.
 
 ## Playback clock
 
-A theme declares its initial format and optional activation sequence in `clock`. A grouped clock can use these modes.
+A theme that declares `clock` or supplies a clock option specifies `requires.contract: 2` or higher.
+The clock gives the initial format and the optional activation sequence.
 
 ```json
 {

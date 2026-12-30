@@ -427,10 +427,9 @@ class Packer {
     layout_.resting_seek_visible =
         progress.visible && progress.idle == umbra::ui::IdleMode::kProgress &&
         (progress.awake || progress.rest != umbra::ui::ProgressRest::kHidden);
-    layout_.clock_cycle = !layout_.elapsed_time_only &&
-                          view_model_->progress.time_toggle &&
-                          view_model_->seek_bar.duration_known &&
-                          !view_model_->seek_bar.live;
+    layout_.clock_cycle =
+        !layout_.elapsed_time_only && view_model_->progress.time_toggle &&
+        view_model_->seek_bar.duration_known && !view_model_->seek_bar.live;
     const std::vector<umbra::ui::LayoutRegionView> regions =
         view_model_->layout.active ? view_model_->layout.regions
                                    : TwoRows(view_model_->controls.controls);

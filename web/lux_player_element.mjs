@@ -759,7 +759,7 @@ button:disabled {
   opacity: var(--lux-opacity-disabled);
   cursor: default;
 }
-button:focus-visible, input:focus-visible {
+button:focus-visible, input:focus-visible, .time[role="button"]:focus-visible {
   outline: var(--lux-spacing-tight) solid var(--lux-player-focus-ring);
   outline-offset: var(--lux-spacing-tight);
 }
@@ -3932,7 +3932,7 @@ export class LuxPlayerElement extends HTMLElement {
       : [time, timeSecondary];
     const seek = this.#sections.seek_bar;
     const canCycle = this.#themeLayout.active && this.#sections.progress?.time_toggle === true
-      && seek?.duration_known && !seek.live;
+      && seek?.duration_known && !seek.live && !this.#root.hasAttribute("data-width-small");
     for (const [label, value] of [[primaryNode, text], [secondaryNode, secondary]]) {
       const enabled = Boolean(canCycle && value);
       if (label.hasAttribute("role") === enabled) continue;

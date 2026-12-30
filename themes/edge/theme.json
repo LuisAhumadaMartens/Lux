@@ -6,7 +6,7 @@
   "version": "1.0.0",
   "description": "A scrubber flush with the bottom edge under a glass dock, a segmented track with chapter marks, remaining time on the right and an ambient fill.",
   "licence": "Apache-2.0",
-  "requires": { "contract": 1 },
+  "requires": { "contract": 2 },
   "schemes": ["dark", "light"],
   "fit": "cover",
   "sizing": "fixed",

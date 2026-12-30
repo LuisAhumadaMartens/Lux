@@ -32,7 +32,7 @@ at the location where they appear.
 | `#/properties/authors/items` |  | `type` `"string"`<br>`minLength` `1`<br>`maxLength` `128` |
 | `#/properties/licence` | SPDX licence expression for the folder's contents. | `type` `"string"`<br>`maxLength` `128` |
 | `#/properties/requires` |  | Required<br>`type` `"object"`<br>`additionalProperties` `false`<br>`required` `["contract"]` |
-| `#/properties/requires/properties/contract` | Version of the theme contract (token names, icon names, control identifiers and themeable settings) the theme was written against. | Required<br>`type` `"integer"`<br>`minimum` `1`<br>`maximum` `1` |
+| `#/properties/requires/properties/contract` | Version of the theme contract (token names, icon names, control identifiers and themeable settings) the theme was written against. | Required<br>`type` `"integer"`<br>`minimum` `1`<br>`maximum` `2` |
 | `#/properties/schemes` | Colour schemes the theme provides. The first is its default. | Required<br>`type` `"array"`<br>`minItems` `1`<br>`maxItems` `2`<br>`uniqueItems` `true` |
 | `#/properties/schemes/items` |  | `enum` `["dark", "light"]` |
 | `#/properties/fit` | How the picture sits in the player box. The theme layer's value of ui.video.fit. | `enum` `["contain", "cover", "stretch"]`<br>`default` `"contain"` |
@@ -638,7 +638,7 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 
 | Entry | Value |
 | --- | --- |
-| `/contract` | `1` |
+| `/contract` | `2` |
 
 ### Contract entry `format`
 

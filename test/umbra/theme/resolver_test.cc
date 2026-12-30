@@ -345,6 +345,7 @@ TEST_F(ResolverTest, OptionValuesOverlayTheThemeSettings) {
 }
 
 TEST_F(ResolverTest, AnOptionReplacesTheEntireClock) {
+  Edit(manifest_, "set", "/requires/contract", Parse("2"));
   Edit(
       manifest_, "set", "/clock",
       Parse(

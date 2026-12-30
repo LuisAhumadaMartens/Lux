@@ -46,7 +46,7 @@
           "description": "Version of the theme contract (token names, icon names, control identifiers and themeable settings) the theme was written against.",
           "type": "integer",
           "minimum": 1,
-          "maximum": 1
+          "maximum": 2
         }
       }
     },

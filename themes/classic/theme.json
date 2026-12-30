@@ -7,7 +7,7 @@
   "description": "The look Lux shipped before themes: two rows, a full-width scrubber with a buffer bar above the buttons, and elapsed and total time on the left.",
   "licence": "Apache-2.0",
   "requires": {
-    "contract": 1
+    "contract": 2
   },
   "schemes": [
     "dark",

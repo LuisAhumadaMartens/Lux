@@ -1109,6 +1109,13 @@ TEST(InputTranslatorTest, EitherClockLabelCanCycleOnRelease) {
   EXPECT_FALSE(Contains<umbra::ui::CycleTimeMode>(click(560.0F, 500.0F)));
   EXPECT_FALSE(Contains<umbra::ui::CycleTimeMode>(click(35.0F, 560.0F)));
   EXPECT_FALSE(Contains<umbra::ui::CycleTimeMode>(click(500.0F, 560.0F)));
+  ControlLayout seek;
+  seek.id = umbra::ui::ControlId::kSeekBar;
+  seek.hit = Rect{80.0F, 300.0F, 450.0F, 56.0F};
+  seek.track = Rect{80.0F, 318.0F, 450.0F, 4.0F};
+  layout.controls = {seek};
+  button.button.which = SDL_TOUCH_MOUSEID;
+  EXPECT_TRUE(Contains<umbra::ui::CycleTimeMode>(click(73.0F, 73.0F)));
   layout.clock_cycle = false;
   EXPECT_FALSE(Contains<umbra::ui::CycleTimeMode>(click(35.0F, 35.0F)));
 }
