@@ -193,6 +193,8 @@ PUBLIC_TYPES = {
     "TraceRecord": (["LuxTraceRecord"], "Bound."),
     "TraceSink": (["LuxTraceSink"], "Bound; records are posted to the player's looper."),
     "UnstableDebugStatistics": (["LuxStatistics"], "Bound with the members the C ABI carries."),
+    "VideoCodecFamily": (["LuxVideoCodecFamily"], "Bound."),
+    "VideoDynamicRange": (["LuxVideoDynamicRange"], "Bound."),
     "VideoOutputResult": (["LuxPlayer.setVideoSurface"], "Bound as success or the LuxStatus of the thrown LuxException."),
     "VideoTrack": (["LuxVideoTrack"], "Bound."),
     "VideoTrackKind": (["LuxVideoTrackKind"], "Bound."),

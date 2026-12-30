@@ -1066,6 +1066,26 @@ Declared bitrate, or 0 when unknown.
 
 Codec string, possibly empty.
 
+## `core.LuxVideoTrack.width`
+
+Width in pixels, or 0 when unknown.
+
+## `core.LuxVideoTrack.codecFamily`
+
+Family of the video codec, for tags.
+
+## `core.LuxVideoTrack.frameRate`
+
+Frames per second, or 0 when unknown.
+
+## `core.LuxVideoTrack.dynamicRange`
+
+Dynamic range the manifest or stream declares.
+
+## `core.LuxVideoTrack.playable`
+
+Whether the platform reports that it can play the rendition.
+
 ## `core.LuxTextTrack`
 
 A text track.
@@ -2140,6 +2160,38 @@ Whether it is chosen or on.
 
 Nodes below it.
 
+## `core.LuxUiMenuNode.video`
+
+Attributes of the rendition a quality row stands for, or null.
+
+## `core.LuxUiMenuVideo`
+
+Video attributes of a quality menu row.
+
+## `core.LuxUiMenuVideo.width`
+
+Width in pixels, or 0 when unknown.
+
+## `core.LuxUiMenuVideo.height`
+
+Height in pixels, or 0 when unknown.
+
+## `core.LuxUiMenuVideo.frameRate`
+
+Frames per second, or 0 when unknown.
+
+## `core.LuxUiMenuVideo.codec`
+
+Codec family: `unknown`, `h264`, `hevc`, `av1`, `vp9`, `vp8` or `theora`.
+
+## `core.LuxUiMenuVideo.range`
+
+Dynamic range: `sdr`, `pq`, `hlg` or `dolby-vision`.
+
+## `core.LuxUiMenuVideo.bitrateBitsPerSecond`
+
+Declared bit rate, or 0 when unknown.
+
 ## `core.LuxUiMenu`
 
 The menu section.
@@ -2790,3 +2842,47 @@ A redirect was refused.
 ## `core.LuxHttpFailure.InvalidRequest`
 
 The stack does not support the request.
+
+## `LuxVideoCodecFamily.Unknown`
+
+The codec is not known.
+
+## `LuxVideoCodecFamily.H264`
+
+H.264.
+
+## `LuxVideoCodecFamily.Hevc`
+
+H.265, or HEVC.
+
+## `LuxVideoCodecFamily.Av1`
+
+AV1.
+
+## `LuxVideoCodecFamily.Vp9`
+
+VP9.
+
+## `LuxVideoCodecFamily.Vp8`
+
+VP8.
+
+## `LuxVideoCodecFamily.Theora`
+
+Theora.
+
+## `LuxVideoDynamicRange.Sdr`
+
+Standard dynamic range.
+
+## `LuxVideoDynamicRange.Pq`
+
+HDR with the PQ transfer, as in HDR10.
+
+## `LuxVideoDynamicRange.Hlg`
+
+HDR with the hybrid log-gamma transfer.
+
+## `LuxVideoDynamicRange.DolbyVision`
+
+Dolby Vision.

@@ -158,6 +158,17 @@ internal object LuxUiDecoder {
             kind = node.named("kind", LuxUiMenuNodeKind.entries) { it.wireName },
             selected = node.flag("selected"),
             children = node.list("children").map { menuNode(it.members()) },
+            video = node["video"]?.let { menuVideo(it.members()) },
+        )
+
+    private fun menuVideo(video: Map<String, Any?>): LuxUiMenuVideo =
+        LuxUiMenuVideo(
+            width = video.int("width"),
+            height = video.int("height"),
+            frameRate = video.number("frame_rate"),
+            codec = video.text("codec"),
+            range = video.text("range"),
+            bitrateBitsPerSecond = video.long("bitrate_bps"),
         )
 
     private fun adMarker(marker: Map<String, Any?>): LuxUiAdMarker =

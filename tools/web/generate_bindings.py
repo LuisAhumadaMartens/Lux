@@ -20,6 +20,8 @@ export type LuxTextTrackKind = 0 | 1 | 2 | 3 | 4;
 export type LuxTextTrackMode = 0 | 1 | 2;
 export type LuxPreload = 0 | 1 | 2;
 export type LuxAudioTrackKind = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+export type LuxVideoCodecFamily = "unknown" | "h264" | "hevc" | "av1" | "vp9" | "vp8" | "theora";
+export type LuxVideoDynamicRange = "sdr" | "pq" | "hlg" | "dolby-vision";
 export type LuxVideoTrackKind = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 export type LuxAssCuePlacement = 0 | 1 | 2;
 export type LuxTextEmphasisStyle = 0 | 1 | 2 | 3;
@@ -123,6 +125,11 @@ export interface LuxVideoTrack {
   readonly height: number;
   readonly bitrateBps: number;
   readonly codec: string;
+  readonly width: number;
+  readonly codecFamily: LuxVideoCodecFamily;
+  readonly frameRate: number;
+  readonly dynamicRange: LuxVideoDynamicRange;
+  readonly playable: boolean;
 }
 
 export interface LuxAdBreakRules {

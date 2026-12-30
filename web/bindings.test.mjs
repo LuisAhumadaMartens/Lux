@@ -605,8 +605,8 @@ function createModule() {
     },
     _lux_player_video_track_at(handle, index, record, strings, sizePointer) {
       const track = this.videoTracks[index];
-      if (track === undefined || this.HEAPU32[record >>> 2] !== 40) return 1;
-      const view = new DataView(this.HEAPU8.buffer, record, 40);
+      if (track === undefined || this.HEAPU32[record >>> 2] !== 64) return 1;
+      const view = new DataView(this.HEAPU8.buffer, record, 64);
       view.setUint32(4, track.kind, true);
       view.setUint32(8, track.selected ? 1 : 0, true);
       view.setInt32(12, track.height, true);
@@ -615,6 +615,11 @@ function createModule() {
       view.setUint32(28, this.byteLength(track.label), true);
       view.setUint32(32, this.byteLength(track.language), true);
       view.setUint32(36, this.byteLength(track.codec), true);
+      view.setInt32(40, track.width, true);
+      view.setUint32(44, ["unknown", "h264", "hevc", "av1", "vp9", "vp8", "theora"].indexOf(track.codecFamily), true);
+      view.setFloat64(48, track.frameRate, true);
+      view.setUint32(56, ["sdr", "pq", "hlg", "dolby-vision"].indexOf(track.dynamicRange), true);
+      view.setUint32(60, track.playable ? 1 : 0, true);
       return this.writeStrings([track.id, track.label, track.language, track.codec], strings, sizePointer);
     },
     selectTrack(list, flag, kind, id, idSize, output) {
@@ -1665,8 +1670,8 @@ test("audio and video tracks are read as frozen typed records", () => {
     { id: "", kind: 9, label: "", language: "", enabled: false }
   ];
   module.videoTracks = [
-    { id: "video-low", kind: 0, label: "", language: "", selected: true, height: 360, bitrateBps: 800000, codec: "avc1.64001e" },
-    { id: "video-high", kind: 1, label: "HD", language: "en", selected: false, height: 2160, bitrateBps: 5000000000, codec: "hvc1.1.6.L150.90" }
+    { id: "video-low", kind: 0, label: "", language: "", selected: true, height: 360, bitrateBps: 800000, codec: "avc1.64001e", width: 640, codecFamily: "h264", frameRate: 29.97, dynamicRange: "sdr", playable: true },
+    { id: "video-high", kind: 1, label: "HD", language: "en", selected: false, height: 2160, bitrateBps: 5000000000, codec: "hvc1.1.6.L150.90", width: 3840, codecFamily: "hevc", frameRate: 60, dynamicRange: "pq", playable: false }
   ];
   assert.deepEqual(player.getAudioTracks(), module.audioTracks);
   assert.deepEqual(player.audioTracks, module.audioTracks);
@@ -1685,8 +1690,8 @@ test("track selection reports whether the engine accepted the identifier", () =>
     { id: "audio-ñ", kind: 4, label: "", language: "es", enabled: false }
   ];
   module.videoTracks = [
-    { id: "low", kind: 0, label: "", language: "", selected: true, height: 360, bitrateBps: 1, codec: "" },
-    { id: "high", kind: 0, label: "", language: "", selected: false, height: 720, bitrateBps: 2, codec: "" }
+    { id: "low", kind: 0, label: "", language: "", selected: true, height: 360, bitrateBps: 1, codec: "", width: 0, codecFamily: "unknown", frameRate: 0, dynamicRange: "sdr", playable: true },
+    { id: "high", kind: 0, label: "", language: "", selected: false, height: 720, bitrateBps: 2, codec: "", width: 0, codecFamily: "unknown", frameRate: 0, dynamicRange: "sdr", playable: true }
   ];
   assert.equal(player.selectAudioTrack("audio-ñ"), true);
   assert.equal(player.selectAudioTrack("missing"), false);

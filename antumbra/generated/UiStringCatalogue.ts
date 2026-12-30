@@ -49,7 +49,9 @@ export type UiStringKey =
   | "menu.captions"
   | "menu.captions.off"
   | "menu.close"
+  | "menu.codec"
   | "menu.literal"
+  | "menu.picture"
   | "menu.quality"
   | "menu.quality.auto"
   | "menu.speed"
@@ -367,11 +369,23 @@ export const uiStrings = {
     "en-XA": "[Çlósé ~~~]",
     "ru": "Закрыть"
   },
+  "menu.codec": {
+    "ar-XB": "[Codec]",
+    "en": "Codec",
+    "en-XA": "[Çódéç ~~~]",
+    "ru": "Кодек"
+  },
   "menu.literal": {
     "ar-XB": "[{text}]",
     "en": "{text}",
     "en-XA": "[{text} ~~~]",
     "ru": "{text}"
+  },
+  "menu.picture": {
+    "ar-XB": "[Picture]",
+    "en": "Picture",
+    "en-XA": "[Píçtúré ~~~]",
+    "ru": "Изображение"
   },
   "menu.quality": {
     "ar-XB": "[Quality]",

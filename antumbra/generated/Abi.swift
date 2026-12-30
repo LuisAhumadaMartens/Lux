@@ -85,6 +85,23 @@ public enum LuxVideoTrackKind: UInt32 {
   case metadata = 8
 }
 
+public enum LuxVideoCodecFamily: UInt32 {
+  case unknown = 0
+  case h264 = 1
+  case hevc = 2
+  case av1 = 3
+  case vp9 = 4
+  case vp8 = 5
+  case theora = 6
+}
+
+public enum LuxVideoDynamicRange: UInt32 {
+  case sdr = 0
+  case pq = 1
+  case hlg = 2
+  case dolbyVision = 3
+}
+
 public enum LuxStyledCueFlag: UInt32 {
   case snapToLines = 1
   case lineAuto = 2

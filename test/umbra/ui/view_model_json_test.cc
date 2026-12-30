@@ -118,6 +118,32 @@ TEST(SectionJsonTest, MenuLabelsFromTheStreamAreEscaped) {
   EXPECT_NE(json.find("\"text\":\"Caf\\ufffd \\\"A\\\"\""), std::string::npos);
 }
 
+TEST(SectionJsonTest, AQualityRowCarriesItsVideoAttributes) {
+  Harness harness;
+  MenuNode root;
+  root.children.push_back(
+      MenuNode{.id = "quality:track:v",
+               .label_key = "menu.literal",
+               .kind = MenuItemKind::kChoice,
+               .selected = false,
+               .children = {},
+               .label_args = {},
+               .video = MenuVideo{.width = 3840,
+                                  .height = 2160,
+                                  .frame_rate = 60,
+                                  .codec = QualityCodec::kAv1,
+                                  .range = QualityRange::kDolbyVision,
+                                  .bitrate_bps = 16'000'000}});
+  harness.Send(SetMenu{.root = std::make_shared<const MenuNode>(root)});
+  const std::string json = SectionToJson(*harness.Snapshot(), Section::kMenu);
+  EXPECT_NE(
+      json.find(
+          R"("video":{"width":3840,"height":2160,"frame_rate":60,"codec":"av1",)"
+          R"("range":"dolby-vision","bitrate_bps":16000000})"),
+      std::string::npos)
+      << json;
+}
+
 TEST(SectionJsonTest, ModesReportThePresentationByName) {
   Harness harness;
   harness.Prepare(true);

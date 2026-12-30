@@ -1501,6 +1501,36 @@
         }
       }
     },
+    "menu.codec": {
+      "comment": "Settings menu entry that opens the list of video codecs.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codec"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кодек"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Çódéç ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Codec]"
+          }
+        }
+      }
+    },
     "menu.literal": {
       "comment": "Menu entry whose text comes from the media, such as an audio track name or a quality level. The text is shown as given.",
       "extractionState": "manual",
@@ -1527,6 +1557,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "[{text}]"
+          }
+        }
+      }
+    },
+    "menu.picture": {
+      "comment": "Settings menu entry that opens the choice between HDR and standard dynamic range video.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Picture"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изображение"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Píçtúré ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Picture]"
           }
         }
       }

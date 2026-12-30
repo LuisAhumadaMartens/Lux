@@ -20,6 +20,7 @@ add_library(umbra_pipeline STATIC
   playback_state_machine.cc
   sample_store.cc
   stream_configuration.cc
+  video_variants.cc
   track_switch.cc
   url_player_emulation.cc)
 if(CMAKE_SYSTEM_NAME MATCHES "^(Emscripten|Android|iOS|tvOS)$")

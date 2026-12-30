@@ -62,6 +62,11 @@ public struct LuxVideoTrack: Sendable, Equatable, Identifiable {
     public let height: Int
     public let bitrateBitsPerSecond: Int64
     public let codec: String
+    public let width: Int
+    public let codecFamily: LuxVideoCodecFamily
+    public let frameRate: Double
+    public let dynamicRange: LuxVideoDynamicRange
+    public let isPlayable: Bool
 }
 
 public enum LuxTextTrackKind: Sendable, Equatable {
@@ -160,7 +165,12 @@ extension LuxPlayer {
                     isSelected: record.selected != 0,
                     height: Int(record.height),
                     bitrateBitsPerSecond: record.bitrate_bps,
-                    codec: strings[3]
+                    codec: strings[3],
+                    width: Int(record.width),
+                    codecFamily: LuxVideoCodecFamily(rawValue: record.codec_family) ?? .unknown,
+                    frameRate: record.frame_rate,
+                    dynamicRange: LuxVideoDynamicRange(rawValue: record.dynamic_range) ?? .sdr,
+                    isPlayable: record.playable != 0
                 )
             }
         }

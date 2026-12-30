@@ -50,7 +50,9 @@
   <string name="menu_captions" formatted="false">Captions</string>
   <string name="menu_captions_off" formatted="false">Off</string>
   <string name="menu_close" formatted="false">Close</string>
+  <string name="menu_codec" formatted="false">Codec</string>
   <string name="menu_literal" formatted="false">{text}</string>
+  <string name="menu_picture" formatted="false">Picture</string>
   <string name="menu_quality" formatted="false">Quality</string>
   <string name="menu_quality_auto" formatted="false">Auto</string>
   <string name="menu_speed" formatted="false">Speed</string>

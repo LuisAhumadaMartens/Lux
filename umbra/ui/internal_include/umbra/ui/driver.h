@@ -45,6 +45,7 @@ class UiDriver final : private UiPlayer::Observer {
   void NotifyPresentation(PresentationMode mode);
   void NotifyPresentationAvailable(PresentationMode mode, bool available);
   void SetDefaultSeekMode(DefaultSeekMode mode);
+  void SetDisplayHdr(bool display_hdr);
   void SetConfig(UiConfig config);
 
   [[nodiscard]] std::shared_ptr<const ViewModel> TakeSnapshot();
@@ -66,6 +67,7 @@ class UiDriver final : private UiPlayer::Observer {
   void Drain();
   void Apply(SequencedEffect sequenced);
   void ApplyMenuChoice(SequencedEffect sequenced);
+  void ChooseVideo(const VideoChoice& choice);
   void QueueHostEffect(SequencedEffect sequenced);
   void ArmTimer(const StartTimer& timer);
   void SyncMedia(const PlayerSample& sample);
@@ -88,6 +90,7 @@ class UiDriver final : private UiPlayer::Observer {
   std::optional<std::uint64_t> sent_content_period_;
   std::shared_ptr<const MenuNode> menu_;
   std::string manual_quality_id_;
+  bool display_hdr_ = false;
   std::string last_text_id_;
   bool captions_sent_ = false;
   std::shared_ptr<int> alive_ = std::make_shared<int>(0);

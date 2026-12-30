@@ -2931,11 +2931,25 @@ TEST_F(CApiTextCueTest, EnumeratesAudioAndVideoTracksWithTheirStrings) {
   EXPECT_EQ(video.label_size, 2U);
   EXPECT_EQ(video.language_size, 2U);
   EXPECT_EQ(video.codec_size, 11U);
+  EXPECT_EQ(video.width, 1280);
+  EXPECT_EQ(video.codec_family, uint32_t{LUX_VIDEO_CODEC_H264});
+  EXPECT_EQ(video.dynamic_range, uint32_t{LUX_VIDEO_RANGE_SDR});
+  EXPECT_EQ(video.playable, 1U);
   size = 0;
   ASSERT_EQ(lux_player_video_track_at(handle_, 0, &video, nullptr, &size),
             LUX_STATUS_BUFFER_TOO_SMALL);
   EXPECT_EQ(video.selected, 1U);
   EXPECT_EQ(video.label_size, 0U);
+
+  lux_video_track first_layout{};
+  first_layout.struct_size = offsetof(lux_video_track, width);
+  first_layout.width = 11;
+  size = 0;
+  ASSERT_EQ(
+      lux_player_video_track_at(handle_, 0, &first_layout, nullptr, &size),
+      LUX_STATUS_BUFFER_TOO_SMALL);
+  EXPECT_EQ(first_layout.selected, 1U);
+  EXPECT_EQ(first_layout.width, 11);
 }
 
 TEST_F(CApiTextCueTest, SelectsAudioAndVideoTracksAndClearsThePin) {

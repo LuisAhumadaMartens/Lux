@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-2 settings in the `video` namespace. See the [settings reference index](README.md).
+4 settings in the `video` namespace. See the [settings reference index](README.md).
 
 <a id="video.hdr.mode"></a>
 
@@ -24,6 +24,52 @@ Whether PQ and HLG video may be shown as HDR. With `auto` the port uses the disp
 |-------|---------|
 | `auto` | Show HDR where the display supports it, otherwise tone-map to SDR. |
 | `sdr` | Always tone-map PQ and HLG video to SDR. |
+
+<a id="video.preferred_codec"></a>
+
+## `video.preferred_codec`
+
+The video codec a viewer asks for when a stream offers several. Adaptive selection stays among renditions of that codec and uses the others only when none of them can be played.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"auto"` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | End user |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+| Value | Meaning |
+|-------|---------|
+| `auto` | No preference. |
+| `h264` | Prefer H.264 renditions. |
+| `hevc` | Prefer HEVC renditions. |
+| `av1` | Prefer AV1 renditions. |
+| `vp9` | Prefer VP9 renditions. |
+
+<a id="video.preferred_range"></a>
+
+## `video.preferred_range`
+
+The dynamic range a viewer asks for when a stream offers both. Adaptive selection stays among renditions of that range and uses the others only when none of them can be played. It does not tone-map: see `video.hdr.mode` for that.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"auto"` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | End user |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+| Value | Meaning |
+|-------|---------|
+| `auto` | No preference. |
+| `hdr` | Prefer PQ, HLG and Dolby Vision renditions. |
+| `sdr` | Prefer SDR renditions. |
 
 <a id="video.tone_mapping.algorithm"></a>
 

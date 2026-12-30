@@ -2,7 +2,10 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <string>
+#include <string_view>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "umbra/ui/types.h"
@@ -61,25 +64,24 @@ TEST(PlayerMenuTest, LabelsAudioByLabelThenLanguageThenIdentifier) {
   EXPECT_EQ(Text(audio.children[2]), "a3");
 }
 
-TEST(PlayerMenuTest, LabelsQualityAndTellsEqualHeightsApartByBitrate) {
+TEST(PlayerMenuTest, ListsEachResolutionOnce) {
   const auto menu = BuildPlayerMenu(Catalogue(), "");
   const MenuNode& quality = menu->children[1];
-  ASSERT_EQ(quality.children.size(), 6U);
+  ASSERT_EQ(quality.children.size(), 5U);
   EXPECT_EQ(quality.children[0].id, "quality:auto");
   EXPECT_EQ(quality.children[0].label_key, "menu.quality.auto");
   EXPECT_TRUE(quality.children[0].selected);
-  EXPECT_EQ(quality.children[1].id, "quality:track:v1");
-  EXPECT_EQ(Text(quality.children[1]), "720p (2.5 Mbps)");
-  EXPECT_EQ(Text(quality.children[2]), "720p (4.0 Mbps)");
-  EXPECT_EQ(Text(quality.children[3]), "640 kbps");
-  EXPECT_EQ(Text(quality.children[4]), "Source");
-  EXPECT_EQ(Text(quality.children[5]), "v5");
+  EXPECT_EQ(quality.children[1].id, "quality:track:v2");
+  EXPECT_EQ(Text(quality.children[1]), "720p");
+  EXPECT_EQ(Text(quality.children[2]), "640 kbps");
+  EXPECT_EQ(Text(quality.children[3]), "Source");
+  EXPECT_EQ(Text(quality.children[4]), "v5");
 }
 
 TEST(PlayerMenuTest, AManualQualityReplacesAutomaticOnlyWhileItExists) {
   const auto manual = BuildPlayerMenu(Catalogue(), "v2");
   EXPECT_FALSE(manual->children[1].children[0].selected);
-  EXPECT_TRUE(manual->children[1].children[2].selected);
+  EXPECT_TRUE(manual->children[1].children[1].selected);
   const auto stale = BuildPlayerMenu(Catalogue(), "gone");
   EXPECT_TRUE(stale->children[1].children[0].selected);
 }
@@ -226,6 +228,145 @@ TEST(PlayerMenuTest, QualityLabelPrefersHeightThenBitrateThenLabel) {
   EXPECT_EQ(
       QualityLabel({.id = "x", .label = "L", .height = 0, .bitrate_bps = 0}),
       "L");
+}
+
+TrackCatalogue Variants() {
+  TrackCatalogue tracks;
+  std::int64_t bitrate = 1'000'000;
+  for (const std::int32_t height : {1080, 720}) {
+    for (const QualityCodec codec : {QualityCodec::kHevc, QualityCodec::kAv1}) {
+      for (const QualityRange range :
+           {QualityRange::kSdr, QualityRange::kPq, QualityRange::kHlg}) {
+        tracks.quality.push_back(
+            {.id = std::to_string(height) + "-" +
+                   std::to_string(static_cast<int>(codec)) + "-" +
+                   std::to_string(static_cast<int>(range)),
+             .label = "",
+             .height = height,
+             .bitrate_bps = bitrate += 1000,
+             .width = height * 16 / 9,
+             .frame_rate = 30,
+             .codec = codec,
+             .range = range,
+             .playable = true,
+             .current = false});
+      }
+    }
+  }
+  return tracks;
+}
+
+const MenuNode* Find(const MenuNode& root, std::string_view id) {
+  for (const MenuNode& child : root.children) {
+    if (child.id == id) {
+      return &child;
+    }
+  }
+  return nullptr;
+}
+
+std::string VariantId(std::int32_t height, QualityCodec codec,
+                      QualityRange range) {
+  return std::to_string(height) + "-" +
+         std::to_string(static_cast<int>(codec)) + "-" +
+         std::to_string(static_cast<int>(range));
+}
+
+TEST(PlayerMenuTest, OffersOneRowPerResolutionForManyCodecsAndRanges) {
+  TrackCatalogue tracks = Variants();
+  tracks.quality[1].current = true;
+  const auto menu = BuildPlayerMenu(tracks, "");
+  const MenuNode* quality = Find(*menu, "quality");
+  ASSERT_NE(quality, nullptr);
+  ASSERT_EQ(quality->children.size(), 3U);
+  EXPECT_EQ(Text(quality->children[1]), "1080p");
+  EXPECT_EQ(Text(quality->children[2]), "720p");
+  ASSERT_TRUE(quality->children[0].video.has_value());
+  EXPECT_EQ(quality->children[0].video->height, 1080);
+  EXPECT_EQ(quality->children[0].video->range, QualityRange::kPq);
+  ASSERT_TRUE(quality->children[1].video.has_value());
+  EXPECT_EQ(quality->children[1].video->codec, QualityCodec::kAv1);
+  EXPECT_EQ(quality->children[1].video->range, QualityRange::kSdr);
+  EXPECT_EQ(quality->children[1].video->width, 1920);
+  EXPECT_EQ(quality->children[1].video->frame_rate, 30);
+}
+
+TEST(PlayerMenuTest, PicksTheVariantTheDisplayAndThePreferenceAskFor) {
+  TrackCatalogue tracks = Variants();
+  const std::string any =
+      VariantId(1080, QualityCodec::kHevc, QualityRange::kSdr);
+  EXPECT_EQ(BestVariantId(tracks, any, false),
+            VariantId(1080, QualityCodec::kAv1, QualityRange::kSdr));
+  EXPECT_EQ(BestVariantId(tracks, any, true),
+            VariantId(1080, QualityCodec::kAv1, QualityRange::kHlg));
+  tracks.hdr_output_allowed = false;
+  EXPECT_EQ(BestVariantId(tracks, any, true),
+            VariantId(1080, QualityCodec::kAv1, QualityRange::kSdr));
+  tracks.video = {.range = RangePreference::kHdr, .codec = QualityCodec::kHevc};
+  EXPECT_EQ(BestVariantId(tracks, any, false),
+            VariantId(1080, QualityCodec::kHevc, QualityRange::kHlg));
+  EXPECT_EQ(BestVariantId(tracks, "absent", false), "absent");
+}
+
+TEST(PlayerMenuTest, PassesOverVariantsTheDeviceCannotPlay) {
+  TrackCatalogue tracks = Variants();
+  for (QualityOption& option : tracks.quality) {
+    option.playable =
+        option.height == 720 && option.codec == QualityCodec::kHevc;
+  }
+  const auto menu = BuildPlayerMenu(tracks, "");
+  EXPECT_EQ(Find(*menu, "quality"), nullptr);
+  EXPECT_EQ(Find(*menu, "codec"), nullptr);
+  EXPECT_NE(Find(*menu, "picture"), nullptr);
+}
+
+TEST(PlayerMenuTest, OffersPictureAndCodecOnlyWhenThereIsAChoice) {
+  TrackCatalogue tracks = Variants();
+  tracks.video = {.range = RangePreference::kSdr, .codec = QualityCodec::kAv1};
+  const auto menu = BuildPlayerMenu(tracks, "");
+  const MenuNode* picture = Find(*menu, "picture");
+  ASSERT_NE(picture, nullptr);
+  EXPECT_EQ(picture->label_key, "menu.picture");
+  ASSERT_EQ(picture->children.size(), 3U);
+  EXPECT_EQ(picture->children[1].id, "picture:hdr");
+  EXPECT_EQ(Text(picture->children[1]), "HDR");
+  EXPECT_TRUE(picture->children[2].selected);
+  const MenuNode* codec = Find(*menu, "codec");
+  ASSERT_NE(codec, nullptr);
+  EXPECT_EQ(codec->label_key, "menu.codec");
+  ASSERT_EQ(codec->children.size(), 3U);
+  EXPECT_EQ(codec->children[1].id, "codec:hevc");
+  EXPECT_EQ(codec->children[2].id, "codec:av1");
+  EXPECT_TRUE(codec->children[2].selected);
+  std::erase_if(tracks.quality, [](const QualityOption& option) {
+    return option.codec != QualityCodec::kAv1 ||
+           option.range != QualityRange::kSdr;
+  });
+  const auto single = BuildPlayerMenu(tracks, "");
+  EXPECT_EQ(Find(*single, "picture"), nullptr);
+  EXPECT_EQ(Find(*single, "codec"), nullptr);
+  EXPECT_NE(Find(*single, "quality"), nullptr);
+}
+
+TEST(PlayerMenuTest, MarksTheResolutionThatHoldsThePinnedVariant) {
+  const TrackCatalogue tracks = Variants();
+  const auto menu = BuildPlayerMenu(
+      tracks, VariantId(720, QualityCodec::kHevc, QualityRange::kPq));
+  const MenuNode* quality = Find(*menu, "quality");
+  ASSERT_NE(quality, nullptr);
+  EXPECT_FALSE(quality->children[0].selected);
+  EXPECT_FALSE(quality->children[1].selected);
+  EXPECT_TRUE(quality->children[2].selected);
+}
+
+TEST(PlayerMenuTest, ParsesThePictureAndCodecChoices) {
+  const PlayerMenuChoice range = ParsePlayerMenuChoice("picture:sdr");
+  EXPECT_EQ(range.action, PlayerMenuAction::kSetVideoRange);
+  EXPECT_EQ(range.range, RangePreference::kSdr);
+  const PlayerMenuChoice codec = ParsePlayerMenuChoice("codec:av1");
+  EXPECT_EQ(codec.action, PlayerMenuAction::kSetVideoCodec);
+  EXPECT_EQ(codec.codec, QualityCodec::kAv1);
+  EXPECT_EQ(ParsePlayerMenuChoice("codec:auto").codec, QualityCodec::kUnknown);
 }
 
 }

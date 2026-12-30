@@ -1064,6 +1064,31 @@ public final class cat/lux/LuxUiTriState : java/lang/Enum {
 	public static fun values ()[Lcat/lux/LuxUiTriState;
 }
 
+public final class cat/lux/LuxVideoCodecFamily : java/lang/Enum {
+	public static final field Av1 Lcat/lux/LuxVideoCodecFamily;
+	public static final field H264 Lcat/lux/LuxVideoCodecFamily;
+	public static final field Hevc Lcat/lux/LuxVideoCodecFamily;
+	public static final field Theora Lcat/lux/LuxVideoCodecFamily;
+	public static final field Unknown Lcat/lux/LuxVideoCodecFamily;
+	public static final field Vp8 Lcat/lux/LuxVideoCodecFamily;
+	public static final field Vp9 Lcat/lux/LuxVideoCodecFamily;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getValue-pVg5ArA ()I
+	public static fun valueOf (Ljava/lang/String;)Lcat/lux/LuxVideoCodecFamily;
+	public static fun values ()[Lcat/lux/LuxVideoCodecFamily;
+}
+
+public final class cat/lux/LuxVideoDynamicRange : java/lang/Enum {
+	public static final field DolbyVision Lcat/lux/LuxVideoDynamicRange;
+	public static final field Hlg Lcat/lux/LuxVideoDynamicRange;
+	public static final field Pq Lcat/lux/LuxVideoDynamicRange;
+	public static final field Sdr Lcat/lux/LuxVideoDynamicRange;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getValue-pVg5ArA ()I
+	public static fun valueOf (Ljava/lang/String;)Lcat/lux/LuxVideoDynamicRange;
+	public static fun values ()[Lcat/lux/LuxVideoDynamicRange;
+}
+
 public final class cat/lux/LuxVideoTrackAddEvent : cat/lux/LuxEvent {
 	public synthetic fun <init> (JDDLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1-s-VKNKU ()J
@@ -2467,15 +2492,17 @@ public final class cat/lux/core/LuxUiMenu {
 }
 
 public final class cat/lux/core/LuxUiMenuNode {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Lcat/lux/core/LuxUiMenuNodeKind;ZLjava/util/List;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Lcat/lux/core/LuxUiMenuNodeKind;ZLjava/util/List;Lcat/lux/core/LuxUiMenuVideo;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Lcat/lux/core/LuxUiMenuNodeKind;ZLjava/util/List;Lcat/lux/core/LuxUiMenuVideo;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/util/Map;
 	public final fun component4 ()Lcat/lux/core/LuxUiMenuNodeKind;
 	public final fun component5 ()Z
 	public final fun component6 ()Ljava/util/List;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Lcat/lux/core/LuxUiMenuNodeKind;ZLjava/util/List;)Lcat/lux/core/LuxUiMenuNode;
-	public static synthetic fun copy$default (Lcat/lux/core/LuxUiMenuNode;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Lcat/lux/core/LuxUiMenuNodeKind;ZLjava/util/List;ILjava/lang/Object;)Lcat/lux/core/LuxUiMenuNode;
+	public final fun component7 ()Lcat/lux/core/LuxUiMenuVideo;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Lcat/lux/core/LuxUiMenuNodeKind;ZLjava/util/List;Lcat/lux/core/LuxUiMenuVideo;)Lcat/lux/core/LuxUiMenuNode;
+	public static synthetic fun copy$default (Lcat/lux/core/LuxUiMenuNode;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Lcat/lux/core/LuxUiMenuNodeKind;ZLjava/util/List;Lcat/lux/core/LuxUiMenuVideo;ILjava/lang/Object;)Lcat/lux/core/LuxUiMenuNode;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getChildren ()Ljava/util/List;
 	public final fun getId ()Ljava/lang/String;
@@ -2483,6 +2510,7 @@ public final class cat/lux/core/LuxUiMenuNode {
 	public final fun getLabelArgs ()Ljava/util/Map;
 	public final fun getLabelKey ()Ljava/lang/String;
 	public final fun getSelected ()Z
+	public final fun getVideo ()Lcat/lux/core/LuxUiMenuVideo;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2494,6 +2522,27 @@ public final class cat/lux/core/LuxUiMenuNodeKind : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcat/lux/core/LuxUiMenuNodeKind;
 	public static fun values ()[Lcat/lux/core/LuxUiMenuNodeKind;
+}
+
+public final class cat/lux/core/LuxUiMenuVideo {
+	public fun <init> (IIDLjava/lang/String;Ljava/lang/String;J)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()D
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()J
+	public final fun copy (IIDLjava/lang/String;Ljava/lang/String;J)Lcat/lux/core/LuxUiMenuVideo;
+	public static synthetic fun copy$default (Lcat/lux/core/LuxUiMenuVideo;IIDLjava/lang/String;Ljava/lang/String;JILjava/lang/Object;)Lcat/lux/core/LuxUiMenuVideo;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBitrateBitsPerSecond ()J
+	public final fun getCodec ()Ljava/lang/String;
+	public final fun getFrameRate ()D
+	public final fun getHeight ()I
+	public final fun getRange ()Ljava/lang/String;
+	public final fun getWidth ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class cat/lux/core/LuxUiModes {
@@ -2767,7 +2816,8 @@ public final class cat/lux/core/LuxUiWarning {
 }
 
 public final class cat/lux/core/LuxVideoTrack {
-	public fun <init> (Ljava/lang/String;Lcat/lux/LuxVideoTrackKind;Ljava/lang/String;Ljava/lang/String;ZIJLjava/lang/String;)V
+	public fun <init> (Ljava/lang/String;Lcat/lux/LuxVideoTrackKind;Ljava/lang/String;Ljava/lang/String;ZIJLjava/lang/String;ILcat/lux/LuxVideoCodecFamily;DLcat/lux/LuxVideoDynamicRange;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Lcat/lux/LuxVideoTrackKind;Ljava/lang/String;Ljava/lang/String;ZIJLjava/lang/String;ILcat/lux/LuxVideoCodecFamily;DLcat/lux/LuxVideoDynamicRange;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Lcat/lux/LuxVideoTrackKind;
 	public final fun component3 ()Ljava/lang/String;
@@ -2776,17 +2826,27 @@ public final class cat/lux/core/LuxVideoTrack {
 	public final fun component6 ()I
 	public final fun component7 ()J
 	public final fun component8 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Lcat/lux/LuxVideoTrackKind;Ljava/lang/String;Ljava/lang/String;ZIJLjava/lang/String;)Lcat/lux/core/LuxVideoTrack;
-	public static synthetic fun copy$default (Lcat/lux/core/LuxVideoTrack;Ljava/lang/String;Lcat/lux/LuxVideoTrackKind;Ljava/lang/String;Ljava/lang/String;ZIJLjava/lang/String;ILjava/lang/Object;)Lcat/lux/core/LuxVideoTrack;
+	public final fun component9 ()I
+	public final fun component10 ()Lcat/lux/LuxVideoCodecFamily;
+	public final fun component11 ()D
+	public final fun component12 ()Lcat/lux/LuxVideoDynamicRange;
+	public final fun component13 ()Z
+	public final fun copy (Ljava/lang/String;Lcat/lux/LuxVideoTrackKind;Ljava/lang/String;Ljava/lang/String;ZIJLjava/lang/String;ILcat/lux/LuxVideoCodecFamily;DLcat/lux/LuxVideoDynamicRange;Z)Lcat/lux/core/LuxVideoTrack;
+	public static synthetic fun copy$default (Lcat/lux/core/LuxVideoTrack;Ljava/lang/String;Lcat/lux/LuxVideoTrackKind;Ljava/lang/String;Ljava/lang/String;ZIJLjava/lang/String;ILcat/lux/LuxVideoCodecFamily;DLcat/lux/LuxVideoDynamicRange;ZILjava/lang/Object;)Lcat/lux/core/LuxVideoTrack;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBitrateBitsPerSecond ()J
 	public final fun getCodec ()Ljava/lang/String;
+	public final fun getCodecFamily ()Lcat/lux/LuxVideoCodecFamily;
+	public final fun getDynamicRange ()Lcat/lux/LuxVideoDynamicRange;
+	public final fun getFrameRate ()D
 	public final fun getHeight ()I
 	public final fun getId ()Ljava/lang/String;
 	public final fun getKind ()Lcat/lux/LuxVideoTrackKind;
 	public final fun getLabel ()Ljava/lang/String;
 	public final fun getLanguage ()Ljava/lang/String;
+	public final fun getPlayable ()Z
 	public final fun getSelected ()Z
+	public final fun getWidth ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

@@ -1101,6 +1101,60 @@ TEST_F(UiDriverTest, AQualityChoiceStaysManualUntilAutomaticOrANewLoad) {
       driver_->TakeSnapshot()->menu.root->children[1].children[0].selected);
 }
 
+TEST_F(UiDriverTest, APictureChoiceMovesAPinnedResolutionToTheChosenRange) {
+  player_.tracks.quality = {
+      {.id = "low", .label = "", .height = 360, .bitrate_bps = 800'000},
+      {.id = "sdr", .label = "", .height = 1080, .bitrate_bps = 5'000'000},
+      {.id = "hdr",
+       .label = "",
+       .height = 1080,
+       .bitrate_bps = 6'000'000,
+       .range = QualityRange::kPq}};
+  Create();
+  Load();
+  PickMenuItem(0, 2);
+  ASSERT_EQ(player_.calls.back(), "quality:sdr");
+  PickMenuItem(1, 1);
+  EXPECT_EQ(player_.tracks.video.range, RangePreference::kHdr);
+  EXPECT_EQ(player_.calls.back(), "quality:hdr");
+  const auto snapshot = driver_->TakeSnapshot();
+  EXPECT_TRUE(snapshot->menu.root->children[0].children[2].selected);
+  EXPECT_TRUE(snapshot->menu.root->children[1].children[1].selected);
+}
+
+TEST_F(UiDriverTest, APictureChoiceUnderAutomaticQualityPinsNothing) {
+  player_.tracks.quality = {
+      {.id = "sdr", .label = "", .height = 1080, .bitrate_bps = 5'000'000},
+      {.id = "hdr",
+       .label = "",
+       .height = 1080,
+       .bitrate_bps = 6'000'000,
+       .range = QualityRange::kPq}};
+  Create();
+  Load();
+  PickMenuItem(0, 2);
+  EXPECT_EQ(player_.tracks.video.range, RangePreference::kSdr);
+  EXPECT_EQ(player_.calls.back(), "video:2,0");
+}
+
+TEST_F(UiDriverTest, AnHdrDisplayShowsTheHdrVariantOfARow) {
+  player_.tracks.quality = {
+      {.id = "low", .label = "", .height = 360, .bitrate_bps = 800'000},
+      {.id = "sdr", .label = "", .height = 1080, .bitrate_bps = 5'000'000},
+      {.id = "hdr",
+       .label = "",
+       .height = 1080,
+       .bitrate_bps = 6'000'000,
+       .range = QualityRange::kPq}};
+  Create();
+  Load();
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children[0].children[2].id,
+            "quality:track:sdr");
+  driver_->SetDisplayHdr(true);
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children[0].children[2].id,
+            "quality:track:hdr");
+}
+
 TEST_F(UiDriverTest, ARefusedQualityChoiceLeavesAutomaticSelected) {
   TwoAudioThreeQualities();
   Create();

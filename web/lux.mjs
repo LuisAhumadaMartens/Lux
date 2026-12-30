@@ -25,7 +25,9 @@ const faultMediaErrorCode = 3;
 
 const audioTrackSize = 24;
 const themeRegistrationSize = 24;
-const videoTrackSize = 40;
+const videoTrackSize = 64;
+const videoCodecFamilies = Object.freeze(["unknown", "h264", "hevc", "av1", "vp9", "vp8", "theora"]);
+const videoDynamicRanges = Object.freeze(["sdr", "pq", "hlg", "dolby-vision"]);
 const styledRunSize = 72;
 const styledCueSize = 120;
 const bitmapCueSize = 72;
@@ -458,7 +460,12 @@ function readVideoTrack(module, record, strings) {
     selected: view.getUint32(8, true) !== 0,
     height: view.getInt32(12, true),
     bitrateBps: Number(view.getBigInt64(16, true)),
-    codec: reader.readText(view.getUint32(36, true))
+    codec: reader.readText(view.getUint32(36, true)),
+    width: view.getInt32(40, true),
+    codecFamily: videoCodecFamilies[view.getUint32(44, true)] ?? "unknown",
+    frameRate: view.getFloat64(48, true),
+    dynamicRange: videoDynamicRanges[view.getUint32(56, true)] ?? "sdr",
+    playable: view.getUint32(60, true) !== 0
   });
 }
 

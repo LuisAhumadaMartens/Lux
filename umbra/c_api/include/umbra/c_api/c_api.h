@@ -122,6 +122,11 @@ typedef struct lux_video_track {
   uint32_t label_size;
   uint32_t language_size;
   uint32_t codec_size;
+  int32_t width;
+  uint32_t codec_family;
+  double frame_rate;
+  uint32_t dynamic_range;
+  uint32_t playable;
 } lux_video_track;
 
 typedef struct lux_stitched_ad_break {
