@@ -131,7 +131,7 @@ private fun coveredArea(rect: Rect, obstacles: List<Rect>): Double = obstacles.s
 
 private fun leastCoveringOffset(home: Rect, base: Offset, safe: Rect, obstacles: List<Rect>): Offset {
     val start = home.translate(base)
-    val bottom = safe.bottom - home.height
+    val bottom = maxOf(safe.top, safe.bottom - home.height)
     val rows = listOf(safe.top, bottom) + obstacles.flatMap { listOf(it.top - home.height, it.bottom) }
     var best = start.top
     var covered = coveredArea(start, obstacles)
