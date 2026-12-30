@@ -102,6 +102,7 @@ Settled decisions. Open questions live in
 | [0094](0094-retry-a-media-segment-request-answered-with-425-too-early.md) | Retry a media segment request that the server answers with 425 Too Early | Accepted on merge |
 | [0095](0095-play-a-host-providers-ad-media-through-linear-ad-calls-on-the-player.md) | Play a host provider's ad media through linear ad calls on the player | Accepted on merge |
 | [0096](0096-offer-learn-more-for-a-host-reported-ad-with-a-click-through.md) | Offer Learn more for a host-reported ad with a click-through | Accepted on merge |
+| [0098](0098-render-plug-in-panels-with-the-settings-menu.md) | Render plug-in panels with the settings menu | Accepted on merge |
 | [0099](0099-project-replay-as-a-built-in-centre-control.md) | Project Replay as a built-in centre control | Accepted on merge |
 | [0100](0100-project-live-rewind-in-the-shared-controls.md) | Project live rewind in the shared controls | Accepted |
 | [0104](0104-open-statistics-with-a-hidden-hold-and-code.md) | Open statistics with a hidden hold and code | Accepted on merge |

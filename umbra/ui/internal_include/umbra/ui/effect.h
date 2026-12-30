@@ -41,6 +41,10 @@ struct CustomAction {
 struct MenuChoice {
   std::string item_id;
 };
+struct PluginChoice {
+  std::string panel_id;
+  std::string item_id;
+};
 struct SkipAdRequested {};
 struct AdClickThroughRequested {};
 struct AdPauseRequested {};
@@ -55,7 +59,7 @@ using Effect =
                  RequestPresentation, StartTimer, BackToApp, CustomAction,
                  MenuChoice, SkipAdRequested, SetCaptionMirroring,
                  AdClickThroughRequested, AdPauseRequested, AdResumeRequested,
-                 PlayerScrubHold>;
+                 PluginChoice, PlayerScrubHold>;
 
 struct SequencedEffect {
   std::uint64_t sequence = 0;

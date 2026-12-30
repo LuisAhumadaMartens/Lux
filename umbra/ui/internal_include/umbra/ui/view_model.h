@@ -60,6 +60,7 @@ struct ControlsSection {
 struct MenuSection {
   std::uint64_t version = 0;
   bool open = false;
+  bool plugin = false;
   std::vector<std::uint32_t> path;
   std::uint32_t highlighted = 0;
   std::shared_ptr<const MenuNode> root;

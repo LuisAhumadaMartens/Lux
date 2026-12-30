@@ -23,7 +23,7 @@ void CheckModes(const UiState& state, std::vector<std::string>& violations) {
     violations.emplace_back("the chrome is hidden while a menu is open");
   }
   if (const auto* open = std::get_if<menu::Open>(&state.menu)) {
-    const std::vector<MenuNode>* items = MenuItems(state, open->path);
+    const std::vector<MenuNode>* items = MenuItems(state, *open);
     if (items == nullptr || open->highlighted >= items->size()) {
       violations.emplace_back("the open menu path or highlight is invalid");
     }

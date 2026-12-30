@@ -1227,6 +1227,105 @@ TEST(Menu, ChoicesNotifyTheAppAndCloseTheMenu) {
   EXPECT_FALSE(harness.Snapshot()->menu.open);
 }
 
+TEST(PluginPanel, SettingsRefreshKeepsThePageAndChoicesGoToItsOwner) {
+  Harness harness;
+  harness.Prepare(true);
+  MenuNode page = *SampleMenu();
+  page.id = "chapters";
+  page.label_key = "menu.literal";
+  page.children[0].children[1].id = "speed:2";
+  const auto root = std::make_shared<const MenuNode>(std::move(page));
+  harness.Send(OpenPluginPanel{.root = root});
+  harness.Send(MenuPick{.index = 0});
+  const auto settings = SampleMenu();
+  harness.Send(SetMenu{.root = settings});
+  const auto snapshot = harness.Snapshot();
+  ASSERT_TRUE(snapshot->menu.plugin);
+  EXPECT_EQ(snapshot->menu.root, root);
+  EXPECT_EQ(snapshot->menu.path, std::vector<std::uint32_t>{0});
+  EXPECT_EQ(Find(*snapshot, ControlId::kSettings)->expanded, false);
+  harness.Send(MenuPick{.index = 1});
+  ASSERT_EQ(Count<PluginChoice>(harness), 1U);
+  EXPECT_EQ(LastOf<PluginChoice>(harness)->panel_id, "chapters");
+  EXPECT_EQ(LastOf<PluginChoice>(harness)->item_id, "speed:2");
+  EXPECT_EQ(Count<MenuChoice>(harness), 0U);
+  EXPECT_FALSE(harness.Snapshot()->menu.open);
+  harness.Send(OpenMenu{});
+  EXPECT_EQ(harness.Snapshot()->menu.root, settings);
+  EXPECT_FALSE(harness.Snapshot()->menu.plugin);
+}
+
+TEST(PluginPanel, AnAdClosesThePanelAndBlocksOpeningAndPicking) {
+  Harness harness;
+  harness.Prepare(true);
+  MenuNode page = *SampleMenu();
+  page.id = "chapters";
+  page.label_key = "menu.literal";
+  const OpenPluginPanel show{
+      .root = std::make_shared<const MenuNode>(std::move(page))};
+  harness.Send(show);
+  ASSERT_TRUE(harness.Snapshot()->menu.open);
+  harness.Send(
+      AdBreakStarted{.owner = AdInputOwner::kProvider, .skippable = false});
+  harness.Send(show);
+  EXPECT_FALSE(harness.Snapshot()->menu.open);
+  harness.Send(MenuPick{.index = 1});
+  EXPECT_EQ(Count<PluginChoice>(harness), 0U);
+  harness.Send(AdBreakEnded{});
+  EXPECT_FALSE(harness.Snapshot()->menu.open);
+  harness.Send(show);
+  harness.Send(MenuPick{.index = 1});
+  EXPECT_TRUE(harness.Snapshot()->menu.open);
+  ASSERT_EQ(Count<PluginChoice>(harness), 1U);
+  harness.Send(Back{});
+  EXPECT_FALSE(harness.Snapshot()->menu.open);
+}
+
+TEST(PluginPanel, UpdatingAToggleKeepsItsPageAndHighlightedItem) {
+  Harness harness;
+  harness.Prepare(true);
+  MenuNode page = *SampleMenu();
+  page.id = "chapters";
+  page.label_key = "menu.literal";
+  page.children[0].children[1].kind = MenuItemKind::kToggle;
+  harness.Send(OpenPluginPanel{.root = std::make_shared<const MenuNode>(page)});
+  harness.Send(MenuPick{.index = 0});
+  harness.Send(MenuPick{.index = 1});
+  ASSERT_EQ(Count<PluginChoice>(harness), 1U);
+  page.children[0].children[1].selected = true;
+  std::swap(page.children[0].children[0], page.children[0].children[1]);
+  std::swap(page.children[0], page.children[1]);
+  const auto updated = std::make_shared<const MenuNode>(std::move(page));
+  harness.Send(OpenPluginPanel{.root = updated});
+  const auto snapshot = harness.Snapshot();
+  ASSERT_TRUE(snapshot->menu.open);
+  EXPECT_EQ(snapshot->menu.root, updated);
+  EXPECT_EQ(snapshot->menu.path, std::vector<std::uint32_t>{1});
+  EXPECT_EQ(snapshot->menu.highlighted, 0U);
+  EXPECT_TRUE(snapshot->menu.root->children[1].children[0].selected);
+}
+
+TEST(PluginPanel, LeavingPictureInPictureDoesNotRestoreAPanel) {
+  Harness harness;
+  harness.Prepare(true);
+  MenuNode page = *SampleMenu();
+  page.id = "chapters";
+  page.label_key = "menu.literal";
+  const OpenPluginPanel show{
+      .root = std::make_shared<const MenuNode>(std::move(page))};
+  harness.Send(show);
+  harness.Send(OpenMenu{});
+  ASSERT_FALSE(harness.Snapshot()->menu.open);
+  harness.Send(show);
+  ASSERT_TRUE(harness.Snapshot()->menu.plugin);
+  harness.Send(
+      PresentationChanged{.mode = PresentationMode::kPictureInPicture});
+  harness.Send(show);
+  EXPECT_FALSE(harness.Snapshot()->menu.open);
+  harness.Send(PresentationChanged{.mode = PresentationMode::kInline});
+  EXPECT_FALSE(harness.Snapshot()->menu.open);
+}
+
 TEST(Menu, TogglesStayOpen) {
   Harness harness;
   harness.Send(SetMenu{.root = SampleMenu()});
