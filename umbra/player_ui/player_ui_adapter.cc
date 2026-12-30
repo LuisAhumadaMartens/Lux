@@ -291,6 +291,12 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
   ui::UiConfig config;
   config.auto_hide_ms =
       absl::ToInt64Milliseconds(AutoHideFor(snapshot, layout));
+  const auto delay = [&snapshot](ui::Layout input) {
+    return absl::ToInt64Milliseconds(AutoHideFor(snapshot, input));
+  };
+  config.hide_delays = ui::HideDelays{.pointer_ms = delay(ui::Layout::kDesktop),
+                                      .touch_ms = delay(ui::Layout::kMobile),
+                                      .remote_ms = delay(ui::Layout::kTv)};
   config.seek_step_ms =
       absl::ToInt64Milliseconds(SeekStepFor(snapshot, layout));
   config.volume_step = snapshot.Get(settings::kUiControlsVolumeStep);

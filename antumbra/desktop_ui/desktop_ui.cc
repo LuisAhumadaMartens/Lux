@@ -423,6 +423,39 @@ bool DesktopUi::HandleAccessibilityRequest(
   return true;
 }
 
+void DesktopUi::ReportInputKind(const SDL_Event& event) {
+  using umbra::ui::InputKind;
+  const auto pointer = [](SDL_MouseID device) {
+    return device == SDL_TOUCH_MOUSEID ? InputKind::kTouch
+                                       : InputKind::kPointer;
+  };
+  std::optional<InputKind> kind;
+  switch (event.type) {
+    case SDL_EVENT_MOUSE_MOTION:
+      kind = pointer(event.motion.which);
+      break;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+      kind = pointer(event.button.which);
+      break;
+    case SDL_EVENT_FINGER_DOWN:
+    case SDL_EVENT_FINGER_MOTION:
+    case SDL_EVENT_FINGER_UP:
+      kind = InputKind::kTouch;
+      break;
+    case SDL_EVENT_KEY_DOWN:
+      if (driver_.Config().layout == umbra::ui::Layout::kTv) {
+        kind = InputKind::kRemote;
+      }
+      break;
+    default:
+      break;
+  }
+  if (kind.has_value() && kind != driver_.State().input) {
+    driver_.Dispatch(umbra::ui::Intent{umbra::ui::UseInput{.kind = *kind}});
+  }
+}
+
 bool DesktopUi::HandleEvent(const SDL_Event& event,
                             std::span<const std::string> seek_devices,
                             bool seek_on_horizontal_scroll) {
@@ -435,6 +468,7 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
     HandleErrorInput(event, *layout_.error);
     return true;
   }
+  ReportInputKind(event);
   const bool chrome_visible =
       snapshot_ != nullptr && snapshot_->modes.chrome_visible;
   const bool fullscreen =
