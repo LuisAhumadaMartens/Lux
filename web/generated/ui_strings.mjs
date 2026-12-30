@@ -359,6 +359,42 @@ export const uiStrings = {
     "en-XA": "[Úp ñéxt íñ {seconds} ~~~]",
     "ru": "Далее через {seconds}"
   },
+  "statistics.close": {
+    "ar-XB": "[Close statistics]",
+    "en": "Close statistics",
+    "en-XA": "[Çlósé státístíçs ~~~]",
+    "ru": "Закрыть статистику"
+  },
+  "statistics.code": {
+    "ar-XB": "[Statistics code]",
+    "en": "Statistics code",
+    "en-XA": "[Státístíçs çódé ~~~]",
+    "ru": "Код статистики"
+  },
+  "statistics.copied": {
+    "ar-XB": "[Copied]",
+    "en": "Copied",
+    "en-XA": "[Çópíéd ~~~]",
+    "ru": "Скопировано"
+  },
+  "statistics.copy": {
+    "ar-XB": "[Copy all]",
+    "en": "Copy all",
+    "en-XA": "[Çópý áll ~~~]",
+    "ru": "Скопировать всё"
+  },
+  "statistics.progress": {
+    "ar-XB": "[{entered} of {total}]",
+    "en": "{entered} of {total}",
+    "en-XA": "[{entered} óf {total} ~~~]",
+    "ru": "{entered} из {total}"
+  },
+  "statistics.swipe": {
+    "ar-XB": "[Swipe]",
+    "en": "Swipe",
+    "en-XA": "[Swípé ~~~]",
+    "ru": "Смахните"
+  },
   "time.behind_live": {
     "ar-XB": "[-{clock}]",
     "en": "-{clock}",

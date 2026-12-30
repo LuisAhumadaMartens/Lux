@@ -39,7 +39,7 @@ running. The element never creates or disposes a player.
 | `lang` | Selects the interface language from the shared UI string catalogue. The requested locale determines direction even when strings fall back to English. Right-to-left locales mirror menus and the control bar. Set `ui.controls.rtl_layout` to `menus-only` to keep the bar left to right. Changing the locale direction creates a new UI. |
 | `cueMarkers` | Times in seconds drawn as markers on the seek bar. |
 | `statsExtras` | Extra rows for the statistics overlay, such as the output path and WASM variant. |
-| `labels` | Overrides the shared menu labels for captions, captions off and speed, as well as the statistics button, the picture-in-picture control and the rotate hint. |
+| `labels` | Overrides the shared menu labels for captions, captions off and speed, as well as the statistics panel, the picture-in-picture control and the rotate hint. |
 | `fullscreenMode`, `requestFullscreen()`, `exitFullscreen()` | The fullscreen mode in use or about to be used, and the calls that enter and leave it. See Fullscreen and picture-in-picture below. |
 | `videoElement`, `canvasElement` | The media surfaces for an output path to attach to. |
 | `adContainer` | The element an ad SDK draws in, above the controls. It takes pointer events only while it has the `data-active` attribute, and while an ad break is active it ends above the ad band and the control bar. See [IMA client-side ads on the web](../guides/ima-ads-web.md). |
@@ -143,7 +143,7 @@ Each frame the UI reports which sections changed. The element reads only those a
 | `size` | The `aspect-ratio` of the host, as [Preferred aspect ratio](#preferred-aspect-ratio) describes. |
 | `menu` | The open level of the settings menu with `menuitem`, `menuitemradio` and `menuitemcheckbox` rows. A submenu level has a back button above it. The highlighted row has DOM focus. Labels with unknown keys fall back to the key, so a stream's own text shows as given through `menu.literal`. |
 | `seek_bar` | Buffered ranges, cue markers, the played fraction and the time text, from the playhead. While the playhead's rate is not zero, the element repaints from `requestAnimationFrame` using the machine clock and does not read a section; it stops when the rate is zero or the controls are hidden. A scrub shows the scrub position. |
-| `focus` | DOM focus follows `focus.target` when the section changes. On the TV layout, focus stays on Statistics or Picture-in-Picture while toolbar navigation is active. |
+| `focus` | DOM focus follows `focus.target` when the section changes. On the TV layout, focus stays on Picture-in-Picture while toolbar navigation is active. |
 | `announcements` | New sequence numbers are written to a polite or an assertive live region. |
 | `modes` | The spinner, the [playback error panel](#playback-errors), chrome visibility, the ad band (`ad.pod_position` and `ad.countdown`), the poster and the layout and phase attributes on the root. While picture-in-picture suspends the interface, the controls and the caption overlay are hidden. |
 
@@ -650,7 +650,7 @@ details fit.
 
 The player hides captions during the break and clears the inset when the break ends.
 
-The seek bar, the content time, settings, the statistics button and the picture-in-picture button are hidden during a
+The seek bar, the content time, settings, the statistics panel and the picture-in-picture button are hidden during a
 break, as [ADR-0042](../adr/0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md) requires. On inline mobile
 and TV layouts, a break owned by an ad provider reserves a 16:9 ad surface with the band and controls below it. When
 Lux owns the controls in a player with a preferred aspect ratio, the ad surface shares the available height with the
@@ -720,10 +720,6 @@ The real-device check belongs to the checklist in #22.
 
 The shared Settings menu provides the Captions and Speed submenus. Captions appears when a subtitle or caption track
 is present. The shared keyboard map handles `c`, so turning captions back on restores the last selected track.
-The statistics button sits before the machine's trailing controls. Tab reaches it when it is visible. On the TV
-layout, Left and Right include it in the toolbar's focus order, Up moves from it to the enabled seek bar, and Enter
-activates it. It has its own Lux drawing, which a theme cannot replace.
-
 The volume slider draws its own track in the colours of the seek bar, filled up to the set level from the side that
 the control bar starts on. An open popover centres its pointer target on the visible panel and uses the active
 density's minimum target size. The extra area yields to neighbouring controls where their targets meet.
@@ -746,6 +742,26 @@ browser's `decodingInfo` answers for the selected renditions from `decodingProbe
 `supported, smooth, not power efficient`, and are absent while the player has none
 ([capability probes](web-output-selection.md#capability-probes-in-the-shipped-player)). The overlay refreshes on
 `timeupdate` while it is visible. It is the one place that reads playback state from the player.
+
+### Opening statistics
+
+The control bar has no statistics button. Holding the settings button for five seconds, by mouse, finger, Enter or
+Space, shows five squares, and entering up, right, down, left and up opens the panel
+([ADR-0104](../adr/0104-open-statistics-with-a-hidden-hold-and-code.md)). Arrow keys enter a direction while the squares
+show, and swipes of more than 26 CSS pixels do by touch, where the word Swipe appears under the squares. Alt with the
+arrows enters the code without the hold. Nothing changes for the first 0.6 s of a hold. Then the settings icon turns
+once and the other controls fade back. Releasing early opens the settings as a press does. A finger may drift 44 CSS
+pixels and a mouse 24 before the hold cancels, and a mouse that leaves the player cancels it too.
+
+A wrong direction shakes the squares and clears them. An idle code clears after four seconds. A tap, Back, Escape or
+Tab leaves the squares. The panel stays while the controls hide and while the settings menu is open. Holding the
+settings button again, or entering a direction with Alt, closes it, as do its close button and Escape. The second
+button copies every row as text; the TV layout has no copy button.
+
+`ui.statistics.enabled` set to `false` removes the hold, the code and the panel. It does not change `qoe.enabled`, and
+`qoe.enabled` does not change it. The same applies during an ad break and in a player narrower than 240 CSS pixels.
+An application opens and closes the panel with the `statsVisible` property. The `statistics-code`, `stats`,
+`stats-close-button` and `stats-copy-button` parts style the screen and the panel.
 
 ## Accessibility
 
@@ -883,8 +899,8 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   arrow keys reach the six shared playback controls on the `tv` layout, a failing stream shows the error panel,
   and a long spinner delay keeps the spinner away. The desktop browser cases also check that a compact player with TV
   density keeps the toolbar inside the player and the focused Speed option visible as remote navigation wraps through
-  the menu. With keyboard shortcuts and picture-in-picture off, the remote cases use Enter for play, pause, mute,
-  Statistics, and element fullscreen. They check that the seek and volume sliders respond to arrows and retain
+  the menu. With keyboard shortcuts and picture-in-picture off, the remote cases use Enter for play, pause, mute
+  and element fullscreen. They check that the seek and volume sliders respond to arrows and retain
   focus, including when the volume returns to its starting level. The tests choose an alternate audio track and
   a manual video quality in a 140 px player using a TV remote or phone taps. They reopen each submenu and check
   the new selection.

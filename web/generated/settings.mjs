@@ -235,6 +235,7 @@ export const settingKinds = Object.freeze({
   "ui.spatial_navigation": "enum",
   "ui.spinner.delay_ms": "duration",
   "ui.spinner.size_px": "integer",
+  "ui.statistics.enabled": "boolean",
   "ui.surface.bottom_shade.height": "double",
   "ui.surface.bottom_shade.near_strength": "double",
   "ui.surface.bottom_shade.rest_strength": "double",

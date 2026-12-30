@@ -1631,12 +1631,10 @@ test(`${browserName} operates the TV toolbar by remote with picture-in-picture d
     const root = page.locator("lux-player [part=root]");
     const play = page.getByRole("button", { name: "Play", exact: true });
     const mute = page.locator("lux-player [data-control=mute]");
-    const stats = page.getByRole("button", { name: "Statistics" });
     const focus = page.locator(":focus");
     const settings = page.getByRole("button", { name: "Settings" });
     const fullscreen = page.locator("lux-player [data-control=fullscreen]");
     const seek = page.locator("lux-player [data-control=seek_bar]");
-    const overlay = page.locator("lux-player [part=stats]");
     const waitForFocus = (control) => control.and(focus).waitFor({ timeout: 3000 });
     const arrow = async (key, control) => {
       await page.keyboard.press(key);
@@ -1654,13 +1652,6 @@ test(`${browserName} operates the TV toolbar by remote with picture-in-picture d
     await page.keyboard.press("Enter");
     await waitForFocus(play);
     await page.waitForFunction(() => globalThis.fixture.element.videoElement.paused);
-    await arrow("ArrowRight", stats);
-    await page.keyboard.press("Enter");
-    await overlay.waitFor();
-    await waitForFocus(stats);
-    assert.equal(await stats.getAttribute("aria-pressed"), "true");
-    assert.equal(await page.getByRole("button", { name: "Picture in picture" }).count(), 0);
-
     await arrow("ArrowRight", settings);
     await arrow("ArrowRight", mute);
     await page.keyboard.press("Enter");
@@ -1671,10 +1662,6 @@ test(`${browserName} operates the TV toolbar by remote with picture-in-picture d
 
     assert.equal(await page.getByRole("slider", { name: "Volume" }).count(), 0);
     await arrow("ArrowLeft", settings);
-    await arrow("ArrowLeft", stats);
-    await page.keyboard.press("Enter");
-    await overlay.waitFor({ state: "hidden" });
-    assert.equal(await stats.getAttribute("aria-pressed"), "false");
     await arrow("ArrowUp", seek);
     await page.evaluate(() => {
       const { element } = globalThis.fixture;
@@ -1691,7 +1678,7 @@ test(`${browserName} operates the TV toolbar by remote with picture-in-picture d
       `The remote seek must advance within the clip: ${start} to ${end} of ${duration} s`);
     assert.equal(await fixture(page, ({ element }) => element.videoElement.paused), true);
     await arrow("ArrowDown", play);
-    for (const control of [stats, settings, mute, fullscreen]) {
+    for (const control of [settings, mute, fullscreen]) {
       await arrow("ArrowRight", control);
     }
     await page.keyboard.press("Enter");
@@ -1734,7 +1721,6 @@ for (const shortcuts of [true, false]) {
         element.ui.section("controls").items.find(({ name }) => name === "fullscreen")?.visible), false);
       const root = page.locator("lux-player [part=root]");
       const play = page.getByRole("button", { name: "Play", exact: true });
-      const stats = page.getByRole("button", { name: "Statistics" });
       const settings = page.getByRole("button", { name: "Settings" });
       const focus = page.locator(":focus");
       const arrow = async (key, control) => {
@@ -1745,7 +1731,6 @@ for (const shortcuts of [true, false]) {
       await root.focus();
       const mute = page.getByRole("button", { name: "Mute", exact: true });
       await arrow("ArrowRight", play);
-      await arrow("ArrowRight", stats);
       await arrow("ArrowRight", settings);
       await arrow("ArrowRight", mute);
       await arrow("ArrowRight", mute);
@@ -2100,12 +2085,11 @@ test("phone touch targets stay inside the player and operate the playback contro
     assert.ok(controlsBox.y > rootBox.y, JSON.stringify({ controlsBox, rootBox }));
     const fullscreen = page.getByRole("button", { name: "Full screen" });
     const settings = page.getByRole("button", { name: "Settings" });
-    const stats = page.getByRole("button", { name: "Statistics" });
     const mute = page.getByRole("button", { name: "Mute" });
     const play = page.getByRole("button", { name: "Play", exact: true });
     const volume = page.getByRole("slider", { name: "Volume" });
     const seek = page.locator("lux-player [part=seekbar]");
-    for (const control of [play, seek, mute, settings, stats, fullscreen]) {
+    for (const control of [play, seek, mute, settings, fullscreen]) {
       const box = await control.boundingBox();
       assert.ok(box && box.width >= 48 && box.height >= 48, `Undersized touch target: ${JSON.stringify(box)}`);
       assert.ok(box.x >= rootBox.x && box.x + box.width <= rootBox.x + rootBox.width &&
@@ -2145,9 +2129,9 @@ test("phone touch targets stay inside the player and operate the playback contro
     assert.equal(await fixture(page, ({ player }) => player.muted), false);
     await volume.tap({ position: { x: Math.floor(volumeBox.width / 2), y: volumeBox.height / 2 } });
     await page.waitForFunction(() => Math.abs(globalThis.fixture.player.volume - 0.5) < 0.1);
-    await stats.tap();
+    await fixture(page, ({ element }) => { element.statsVisible = true; });
     await page.locator("lux-player [part=stats]").waitFor();
-    await stats.tap();
+    await page.locator("lux-player [part~=stats-close-button]").tap();
     await page.locator("lux-player [part=stats]").waitFor({ state: "hidden" });
 
     await page.evaluate(() => {

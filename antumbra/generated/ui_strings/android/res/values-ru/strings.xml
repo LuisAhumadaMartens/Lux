@@ -60,6 +60,12 @@
   <string name="notice_live_ended" formatted="false">Прямая трансляция завершена</string>
   <string name="notice_up_next" formatted="false">Далее</string>
   <string name="notice_up_next_in" formatted="false">Далее через {seconds}</string>
+  <string name="statistics_close" formatted="false">Закрыть статистику</string>
+  <string name="statistics_code" formatted="false">Код статистики</string>
+  <string name="statistics_copied" formatted="false">Скопировано</string>
+  <string name="statistics_copy" formatted="false">Скопировать всё</string>
+  <string name="statistics_progress" formatted="false">{entered} из {total}</string>
+  <string name="statistics_swipe" formatted="false">Смахните</string>
   <string name="time_behind_live" formatted="false">-{clock}</string>
   <string name="value_live" formatted="false">Прямой эфир, отставание на {behind_s, plural, one {# секунду} few {# секунды} many {# секунд} other {# секунды}}</string>
   <string name="value_muted" formatted="false">Без звука</string>

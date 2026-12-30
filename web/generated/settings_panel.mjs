@@ -5521,6 +5521,26 @@ export const settingsPanelDescriptors = [
     "themeable": "optional"
   },
   {
+    "key": "ui.statistics.enabled",
+    "group": "ui",
+    "kind": "boolean",
+    "control": "switch",
+    "default": true,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Whether playback statistics can be opened. When off there is no hold on the settings button, no code and no panel, whatever `qoe.enabled` says.",
+    "apply": "live",
+    "audience": "end_user",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "ui.surface.bottom_shade.height",
     "group": "ui",
     "kind": "double",

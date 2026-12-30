@@ -565,6 +565,63 @@
       }
     },
     {
+      "key": "statistics.close",
+      "description": "Accessible label for the button that closes the statistics panel.",
+      "arguments": {},
+      "locales": {
+        "en": "Close statistics",
+        "ru": "Закрыть статистику"
+      }
+    },
+    {
+      "key": "statistics.code",
+      "description": "Accessible name of the screen where the code that opens statistics is entered.",
+      "arguments": {},
+      "locales": {
+        "en": "Statistics code",
+        "ru": "Код статистики"
+      }
+    },
+    {
+      "key": "statistics.copied",
+      "description": "Accessible label of the statistics copy button after the text was copied.",
+      "arguments": {},
+      "locales": {
+        "en": "Copied",
+        "ru": "Скопировано"
+      }
+    },
+    {
+      "key": "statistics.copy",
+      "description": "Accessible label for the button that copies every statistic as text.",
+      "arguments": {},
+      "locales": {
+        "en": "Copy all",
+        "ru": "Скопировать всё"
+      }
+    },
+    {
+      "key": "statistics.progress",
+      "description": "Progress through the code that opens statistics.",
+      "arguments": {
+        "entered": "number",
+        "total": "number"
+      },
+      "locales": {
+        "en": "{entered} of {total}",
+        "ru": "{entered} из {total}"
+      }
+    },
+    {
+      "key": "statistics.swipe",
+      "description": "Word under the code squares that tells a touch viewer to swipe.",
+      "arguments": {},
+      "locales": {
+        "en": "Swipe",
+        "ru": "Смахните"
+      }
+    },
+    {
       "key": "time.behind_live",
       "description": "Distance behind the live edge shown beside the live badge, as a clock value with a leading minus sign.",
       "arguments": {
