@@ -10,6 +10,7 @@ export const STATISTICS_TIMES = Object.freeze({
 });
 export const STATISTICS_DRIFT = Object.freeze({ finger: 44, pointer: 24 });
 export const STATISTICS_SWIPE_PX = 26;
+export const STATISTICS_WHEEL = Object.freeze({ step: 34, pause: 140, surge: 1.6, surgeFloor: 4, linePx: 16 });
 
 const KEY_DIRECTIONS = Object.freeze({ ArrowUp: "up", ArrowRight: "right", ArrowDown: "down", ArrowLeft: "left" });
 const BACK_KEYS = Object.freeze(["Escape", "Backspace", "GoBack", "BrowserBack"]);
@@ -49,7 +50,7 @@ const STATISTICS_VALUES = Object.freeze({
 });
 
 export const STATISTICS_STYLE = `
-.root [data-control="settings"] {
+.root[data-statistics] [data-control="settings"] {
   touch-action: none;
   -webkit-touch-callout: none;
   -webkit-user-select: none;
@@ -209,6 +210,43 @@ export function swipeDirection(dx, dy) {
   return dy > 0 ? "down" : "up";
 }
 
+export class StatisticsWheel {
+  #gesture = null;
+
+  push({ deltaX, deltaY, deltaMode, momentum, timeStamp }) {
+    if (momentum === true) {
+      this.reset();
+      return null;
+    }
+    const unit = deltaMode === 1 ? STATISTICS_WHEEL.linePx : 1;
+    const dx = deltaX * unit;
+    const dy = deltaY * unit;
+    const size = Math.max(Math.abs(dx), Math.abs(dy));
+    let gesture = this.#gesture;
+    if (gesture === null || timeStamp - gesture.time > STATISTICS_WHEEL.pause
+      || (gesture.done && size > gesture.size * STATISTICS_WHEEL.surge && size > STATISTICS_WHEEL.surgeFloor)) {
+      gesture = { x: 0, y: 0, done: false };
+      this.#gesture = gesture;
+    }
+    gesture.time = timeStamp;
+    gesture.size = size;
+    gesture.x -= dx;
+    gesture.y -= dy;
+    if (gesture.done || Math.max(Math.abs(gesture.x), Math.abs(gesture.y)) <= STATISTICS_WHEEL.step) {
+      return null;
+    }
+    gesture.done = true;
+    if (Math.abs(gesture.x) > Math.abs(gesture.y)) {
+      return gesture.x > 0 ? "right" : "left";
+    }
+    return gesture.y > 0 ? "down" : "up";
+  }
+
+  reset() {
+    this.#gesture = null;
+  }
+}
+
 export class StatisticsHold {
   #timers;
   #callbacks;
@@ -366,6 +404,8 @@ export class StatisticsEntry {
   #touch = false;
   #swipe = null;
   #trigger = null;
+  #wheel = new StatisticsWheel();
+  #downType = "";
   #swallowUntil = -Infinity;
 
   constructor({ root, host }) {
@@ -431,11 +471,8 @@ export class StatisticsEntry {
         this.#hold.cancel();
       }
     });
-    root.addEventListener("contextmenu", (event) => {
-      if (this.#open || this.#hold.contactId !== null) {
-        event.preventDefault();
-      }
-    }, capture);
+    root.addEventListener("contextmenu", (event) => this.#onContextMenu(event), capture);
+    this.element.addEventListener("wheel", (event) => this.#onWheel(event), { passive: false });
   }
 
   get open() {
@@ -443,7 +480,9 @@ export class StatisticsEntry {
   }
 
   sync() {
-    if (!this.#host.allowed()) {
+    const allowed = this.#host.allowed();
+    this.#root.toggleAttribute("data-statistics", allowed);
+    if (!allowed) {
       this.#hold.cancel();
       this.close();
     }
@@ -476,6 +515,7 @@ export class StatisticsEntry {
     this.#host.closeMenu();
     this.#open = true;
     this.#code.reset();
+    this.#wheel.reset();
     this.element.hidden = false;
     this.#root.toggleAttribute("data-statistics-portrait", this.#root.clientHeight > this.#root.clientWidth);
     this.#render();
@@ -523,9 +563,36 @@ export class StatisticsEntry {
     return event.composedPath().find((node) => node.getAttribute?.("data-control") === "settings") ?? null;
   }
 
+  #onContextMenu(event) {
+    const trigger = this.#settingsIn(event);
+    if (trigger !== null && this.#downType !== "touch" && this.#host.allowed() && this.#host.landed(event)) {
+      event.preventDefault();
+      this.#hold.cancel();
+      if (!this.#open) {
+        this.#trigger = trigger;
+        this.#touch = true;
+        this.#show();
+      }
+      return;
+    }
+    if (this.#open || this.#hold.contactId !== null) {
+      event.preventDefault();
+    }
+  }
+
+  #onWheel(event) {
+    this.#consume(event);
+    const direction = this.#wheel.push(event);
+    if (direction !== null) {
+      this.#enter(direction, this.#touch);
+    }
+  }
+
   #onPointerDown(event) {
+    this.#downType = event.pointerType;
     this.#swallowUntil = -Infinity;
     if (this.#open) {
+      this.#hold.release(event.pointerId);
       if (event.composedPath().includes(this.element)) {
         this.#swipe = { id: event.pointerId, x: event.clientX, y: event.clientY };
         this.#touch ||= event.pointerType === "touch";
@@ -599,7 +666,8 @@ export class StatisticsEntry {
       return;
     }
     if (event.altKey) {
-      if (direction !== undefined) {
+      const typing = event.composedPath()[0].matches?.("input:not([type=range]), textarea, [contenteditable]");
+      if (direction !== undefined && typing !== true) {
         this.#consume(event);
         if (!event.repeat) {
           this.#enter(direction, false);

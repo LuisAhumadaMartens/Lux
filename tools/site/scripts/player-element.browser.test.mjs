@@ -4964,6 +4964,39 @@ test("a finger holds the settings button and swipes the code", async () => {
   }, { hasTouch: true });
 });
 
+test("scrolling over the squares enters arrows and never seeks", async () => {
+  await withStatistics({}, async (page) => {
+    await holdSettings(page);
+    await clearCalls(page);
+    const cancelled = await fixture(page, ({ element }) => [[0, 60], [-130, 0]].map(([deltaX, deltaY]) => {
+      const event = new WheelEvent("wheel", { deltaX, deltaY, bubbles: true, composed: true, cancelable: true });
+      element.shadowRoot.querySelector("[part=statistics-code]").dispatchEvent(event);
+      return event.defaultPrevented;
+    }));
+    assert.deepEqual(cancelled, [true, true]);
+    assert.deepEqual(await squares(page), ["on", "on", "hint", "hint", "hint"]);
+    assert.deepEqual(await actions(page), []);
+  });
+});
+
+test("a long press that arrives as a right click asks for the arrows by swipe", async () => {
+  await withStatistics({}, async (page) => {
+    await page.mouse.move(20, 20);
+    await page.clock.runFor(1000);
+    const centre = await settingsCentre(page);
+    const prevented = await fixture(page, ({ element }, { x, y }) => {
+      const event = new MouseEvent("contextmenu", {
+        button: 2, clientX: x, clientY: y, bubbles: true, composed: true, cancelable: true,
+      });
+      element.shadowRoot.querySelector("[data-control=settings]").dispatchEvent(event);
+      return event.defaultPrevented;
+    }, centre);
+    assert.equal(prevented, true);
+    await codeView(page).waitFor();
+    assert.equal(await page.locator("lux-player .statistics-swipe").innerText(), "Swipe");
+  });
+});
+
 test("the statistics setting removes every way in", async () => {
   await withStatistics({ settings: { ...defaults, "ui.statistics.enabled": false, "qoe.enabled": true } }, async (page) => {
     const centre = await settingsCentre(page);
@@ -4972,6 +5005,9 @@ test("the statistics setting removes every way in", async () => {
     await page.clock.runFor(6000);
     await page.mouse.up();
     assert.equal(await codeView(page).isHidden(), true);
+    assert.equal(await page.locator("lux-player [part=root]").getAttribute("data-statistics"), null);
+    assert.notEqual(await page.locator("lux-player [data-control=settings]")
+      .evaluate((node) => getComputedStyle(node).touchAction), "none");
     await page.keyboard.press("Alt+ArrowUp");
     assert.equal(await codeView(page).isHidden(), true);
     await fixture(page, ({ element }) => { element.statsVisible = true; });

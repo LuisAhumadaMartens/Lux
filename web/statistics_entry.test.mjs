@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { STATISTICS_CODE, STATISTICS_TIMES, StatisticsCodeEntry, StatisticsHold, swipeDirection } from "./statistics_entry.mjs";
+import {
+  STATISTICS_CODE, STATISTICS_TIMES, StatisticsCodeEntry, StatisticsHold, StatisticsWheel, swipeDirection,
+} from "./statistics_entry.mjs";
 
 function fakeTimers() {
   let now = 0;
@@ -155,4 +157,20 @@ test("a swipe needs more than 26 px and takes its longer axis", () => {
   assert.equal(swipeDirection(-27, 5), "left");
   assert.equal(swipeDirection(10, 40), "down");
   assert.equal(swipeDirection(10, -40), "up");
+});
+
+function scroll(wheel, deltaX, deltaY, timeStamp, more = {}) {
+  return wheel.push({ deltaX, deltaY, deltaMode: 0, timeStamp, ...more });
+}
+
+test("a scroll over the squares is one arrow until it pauses or speeds up again", () => {
+  const wheel = new StatisticsWheel();
+  assert.equal(scroll(wheel, 0, 20, 0), null);
+  assert.equal(scroll(wheel, 0, 20, 16), "up");
+  assert.equal(scroll(wheel, 0, 30, 32), null);
+  assert.equal(scroll(wheel, 0, 10, 48), null);
+  assert.equal(scroll(wheel, -50, 0, 64), "right");
+  assert.equal(scroll(wheel, 50, 0, 300), "left");
+  assert.equal(scroll(wheel, 0, -50, 316, { momentum: true }), null);
+  assert.equal(scroll(wheel, 0, -3, 320, { deltaMode: 1 }), "down");
 });

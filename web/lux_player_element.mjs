@@ -3940,6 +3940,7 @@ export class LuxPlayerElement extends HTMLElement {
           }
         },
         keepAwake: () => this.#send("POINTER_ACTIVITY"),
+        landed: (event) => this.#cursorIsElsewhere(event),
         icon: (node, token) => this.#setIcon(node, token),
         restoreFocus: (target) => this.#focusAfterStatistics(target),
         labels: (entered, total) => ({

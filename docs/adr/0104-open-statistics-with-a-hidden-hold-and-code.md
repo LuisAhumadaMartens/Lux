@@ -17,6 +17,9 @@ Take the statistics button out of the control bar. Holding the settings button f
 and entering up, right, down, left and up opens the statistics panel. A press that ends early opens the settings.
 Keyboards can also enter the code with Alt and the arrows. Every theme uses the same way in.
 
+Some touch screens report a finger as a mouse. There, a scroll over the squares counts as a swipe, and a long press
+that arrives as a right click shows the squares at once, because such a press cannot be timed.
+
 `ui.statistics.enabled` is a viewer setting, on by default. When it is off there is no hold, no code and no panel.
 It is independent of `qoe.enabled`. A player narrower than 240 CSS pixels and an ad break never offer statistics.
 Applications open the panel through their renderer's API.
