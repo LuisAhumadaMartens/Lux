@@ -214,12 +214,14 @@ ErrorTextKeys ErrorText(umbra::base::ErrorCode code) {
                     .title = "error.code_3001.title",
                     .advice = "error.code_3001.advice"},
   };
-  const auto* const found =
-      std::ranges::find(kKeys, code, &ErrorTextKeys::code);
-  return found != kKeys.end() ? *found
-                              : ErrorTextKeys{.code = code,
-                                              .title = "error.generic.title",
-                                              .advice = "error.generic.advice"};
+  for (const ErrorTextKeys& keys : kKeys) {
+    if (keys.code == code) {
+      return keys;
+    }
+  }
+  return ErrorTextKeys{.code = code,
+                       .title = "error.generic.title",
+                       .advice = "error.generic.advice"};
 }
 
 std::optional<ErrorLayout> PlaceError(const LayoutInput& input) {
@@ -794,12 +796,14 @@ class Packer {
     const bool tv = modes.layout == umbra::ui::Layout::kTv;
     const float scale = tv ? kTvControlScale : 1.0F;
     const auto [width, height] = input_->viewport;
-    const auto* const narrow = std::ranges::find_if(
-        kNarrowCentrePlay,
-        [across = width / scale](const CentrePlayTier& tier) {
-          return across < tier.below;
-        });
-    const bool wide = narrow == kNarrowCentrePlay.end();
+    const CentrePlayTier* narrow = nullptr;
+    for (const CentrePlayTier& candidate : kNarrowCentrePlay) {
+      if (width / scale < candidate.below) {
+        narrow = &candidate;
+        break;
+      }
+    }
+    const bool wide = narrow == nullptr;
     const CentrePlayTier& tier = wide ? kWideCentrePlay : *narrow;
     if (tier.box <= 0) {
       return std::nullopt;
