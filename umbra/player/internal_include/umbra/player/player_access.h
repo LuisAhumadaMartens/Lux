@@ -60,6 +60,9 @@ struct PlaybackReport {
   std::optional<penumbra::StreamInfo> audio;
 };
 
+[[nodiscard]] std::string_view CodecLabel(penumbra::CodecId codec);
+[[nodiscard]] std::string_view VideoRangeLabel(const penumbra::VideoInfo& info);
+
 class PlayerAccess {
  public:
   static std::unique_ptr<Player> CreateWithPort(

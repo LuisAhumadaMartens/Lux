@@ -12,7 +12,14 @@ target_link_libraries(umbra_c_api PRIVATE
   umbra::player umbra::settings penumbra::interface
   absl::base absl::status absl::statusor absl::strings absl::time absl::cord)
 if(TARGET umbra::player_ui)
-  target_sources(umbra_c_api PRIVATE ui_c_api.cc caption_c_api.cc)
+  target_sources(umbra_c_api PRIVATE
+    ui_c_api.cc caption_c_api.cc playback_report_c_api.cc)
+  target_include_directories(umbra_c_api PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/../player/internal_include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../observability/internal_include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../pipeline/internal_include")
+  target_compile_definitions(umbra_c_api PRIVATE
+    "LUX_VERSION=\"${PROJECT_VERSION}\"")
   target_link_libraries(umbra_c_api PRIVATE
     umbra::ad_ui_translator umbra::observability umbra::player_ui
     umbra::theme_runtime umbra::embedded_themes umbra::ui)

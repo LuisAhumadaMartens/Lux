@@ -3866,6 +3866,56 @@ PlayerAccess::ReadPlaybackHistory(Player& player) {
   return player.impl_->ReadPlaybackHistory();
 }
 
+std::string_view CodecLabel(penumbra::CodecId codec) {
+  switch (codec) {
+    case penumbra::CodecId::kUnknown:
+      return "";
+    case penumbra::CodecId::kH264:
+      return "H.264";
+    case penumbra::CodecId::kHevc:
+      return "HEVC";
+    case penumbra::CodecId::kVp8:
+      return "VP8";
+    case penumbra::CodecId::kVp9:
+      return "VP9";
+    case penumbra::CodecId::kAv1:
+      return "AV1";
+    case penumbra::CodecId::kTheora:
+      return "Theora";
+    case penumbra::CodecId::kAac:
+      return "AAC";
+    case penumbra::CodecId::kOpus:
+      return "Opus";
+    case penumbra::CodecId::kAc3:
+      return "AC-3";
+    case penumbra::CodecId::kEac3:
+      return "E-AC-3";
+    case penumbra::CodecId::kFlac:
+      return "FLAC";
+    case penumbra::CodecId::kMp3:
+      return "MP3";
+    case penumbra::CodecId::kVorbis:
+      return "Vorbis";
+    case penumbra::CodecId::kPcm:
+      return "PCM";
+    case penumbra::CodecId::kAlac:
+      return "ALAC";
+  }
+  return "";
+}
+
+std::string_view VideoRangeLabel(const penumbra::VideoInfo& info) {
+  constexpr std::uint8_t kPerceptualQuantiser = 16;
+  constexpr std::uint8_t kHybridLogGamma = 18;
+  if (info.dolby_vision.has_value()) {
+    return "Dolby Vision";
+  }
+  if (info.color.transfer == kPerceptualQuantiser) {
+    return "HDR10";
+  }
+  return info.color.transfer == kHybridLogGamma ? "HLG" : "SDR";
+}
+
 PlaybackReport PlayerAccess::ReadPlaybackReport(Player& player) {
   return player.impl_->ReadPlaybackReport();
 }

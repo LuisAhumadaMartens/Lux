@@ -30,6 +30,7 @@
 #include "umbra/base/json.h"
 #include "umbra/c_api/abi.h"
 #include "umbra/c_api/c_api.h"
+#include "umbra/c_api/playback_report.h"
 #include "umbra/c_api/testing.h"
 #include "umbra/c_api/ui_testing.h"
 #include "umbra/c_api/ui_theme.h"
@@ -384,6 +385,35 @@ TEST_F(CApiUiTest, TheVideoFillFollowsTheSettingsAtTheNextFrame) {
   const std::string changed = Read(ui, LUX_UI_SECTION_MODES);
   EXPECT_TRUE(Has(changed, R"("video_fill_mode":"ambient")"));
   EXPECT_TRUE(Has(changed, R"("video_fill_color":"#336699")"));
+}
+
+TEST_F(CApiUiTest, PlaybackReportCopiesTheSessionAsJson) {
+  size_t size = 0;
+  EXPECT_EQ(lux_web_playback_report_read(0, nullptr, &size),
+            LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_web_playback_report_read(player_handle_, nullptr, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  ASSERT_EQ(lux_web_playback_report_enable(player_handle_, 1), LUX_STATUS_OK);
+  const std::string url = "https://example.test/a.mp4";
+  ASSERT_EQ(lux_player_set_source(player_handle_, url.data(), url.size()),
+            LUX_STATUS_OK);
+
+  ASSERT_EQ(lux_web_playback_report_read(player_handle_, nullptr, &size),
+            LUX_STATUS_BUFFER_TOO_SMALL);
+  std::string report(size, '\0');
+  ASSERT_EQ(lux_web_playback_report_read(player_handle_, report.data(), &size),
+            LUX_STATUS_OK);
+  EXPECT_TRUE(report.starts_with("{\"session\":\"")) << report;
+  EXPECT_NE(report.find("\"startup\":null"), std::string::npos) << report;
+  EXPECT_NE(report.find("\"stalls\":0"), std::string::npos) << report;
+  EXPECT_NE(report.find("\"points\":["), std::string::npos) << report;
+
+  ASSERT_EQ(lux_web_playback_report_enable(player_handle_, 0), LUX_STATUS_OK);
+  size = report.size();
+  ASSERT_EQ(lux_web_playback_report_read(player_handle_, report.data(), &size),
+            LUX_STATUS_OK);
+  report.resize(size);
+  EXPECT_TRUE(report.starts_with("{\"session\":\"\"")) << report;
 }
 
 TEST_F(CApiUiTest, APlayerHasAtMostOneUi) {
