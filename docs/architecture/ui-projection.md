@@ -351,6 +351,16 @@ Key names are those of the [shared keyboard map](ui.md#input): `Space`, `k`, `j`
 `MediaPause`. A web renderer passes `KeyboardEvent.key`, with `" "` written as `Space` and Shift with Tab written
 as `Shift+Tab`. A renderer calls `preventDefault()` when `handled` is 1.
 
+### Replay controls
+
+For an ended on-demand video, the `play_pause` button changes its label and icon to Replay. The
+`replay_centre` button joins the controls section while the video is ended and there is no ad break.
+It has its own focus entry and is placed over the video outside the theme's bar slots. Both buttons
+dispatch the regular play action through the shared UI. Activating the centre button returns focus to
+the bar when playback resumes. Desktop reports whether the centre target fits
+after laying out the transport. When space runs out, the shared focus graph
+keeps the bar action and moves focus there if the centre had focus.
+
 ### Custom controls
 
 An application adds a control to the chrome with `lux_ui_register_control`, as ADR-0028's `RegisterControl` does. The
@@ -365,7 +375,7 @@ with the visibility it was last given when the break ends.
 
 Both calls return `LUX_STATUS_INVALID_ARGUMENT` and change nothing for an empty name, a name already registered, the
 name of a built-in control (`seek_bar`, `play_pause`, `mute`, `volume`, `live`, `settings`, `pip`,
-`fullscreen`, `skip_ad` or `ad_learn_more`), an
+`fullscreen`, `skip_ad`, `ad_learn_more` or `replay_centre`), an
 unknown slot, a registration after 64 controls, an update of a name that was never registered, or a field outside
 its range. The machine itself ignores such changes silently, so the projection checks them and reports them. A
 refused registration leaves `control_id` as it was.

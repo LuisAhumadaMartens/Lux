@@ -104,6 +104,10 @@ struct KeyboardInput {
   Intent intent;
 };
 
+struct ReplayCentrePlacementChanged {
+  bool placed = true;
+};
+
 struct LoadStarted {
   bool paused = true;
 };
@@ -234,8 +238,8 @@ struct TimerFired {
   std::uint64_t generation = 0;
 };
 
-using Input =
-    std::variant<Intent, KeyboardInput, EngineEvent, CatalogChange, TimerFired>;
+using Input = std::variant<Intent, KeyboardInput, EngineEvent, CatalogChange,
+                           TimerFired, ReplayCentrePlacementChanged>;
 
 }
 

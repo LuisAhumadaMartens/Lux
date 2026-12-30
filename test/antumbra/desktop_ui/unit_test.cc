@@ -1655,6 +1655,9 @@ class LayoutTest : public ::testing::Test {
     scenario(*harness_);
     snapshot_ = harness_->Snapshot();
     style_ = testing::ThemeStyle(selection);
+    if (replay_disc_.has_value()) {
+      style_.surfaces["replay-disc"] = *replay_disc_;
+    }
     catalogue_ = StringCatalogue(locale);
     return Relayout(viewport);
   }
@@ -1680,6 +1683,7 @@ class LayoutTest : public ::testing::Test {
   bool volume_open_ = false;
   bool volume_touch_ = false;
   Style style_;
+  std::optional<SurfaceStyle> replay_disc_;
   StringCatalogue catalogue_;
 };
 
@@ -2739,6 +2743,130 @@ TEST_F(LayoutTest, HitTestAndSliderFractions) {
               0.5, 1e-6);
 }
 
+void EndedVideo(umbra::ui::Harness& harness) {
+  testing::Start(harness);
+  harness.Send(umbra::ui::PlaybackEnded{});
+}
+
+void EndedVideoWithPostroll(umbra::ui::Harness& harness) {
+  EndedVideo(harness);
+  harness.Send(umbra::ui::AdBreakStarted{});
+}
+
+TEST_F(LayoutTest, EndedVideoPlacesReplayInTheCentreAndInTheBar) {
+  using umbra::ui::ControlId;
+  const Layout layout = Compute(EndedVideo, Size{640, 360});
+  const ControlLayout* centre = layout.Find(ControlId::kReplayCentre);
+  const ControlLayout* bar = layout.Find(ControlId::kPlayPause);
+  ASSERT_NE(centre, nullptr);
+  ASSERT_NE(bar, nullptr);
+  EXPECT_EQ(centre->hit, (Rect{284, 144, 72, 72}));
+  EXPECT_EQ(centre->icon, (Rect{292, 152, 56, 56}));
+  EXPECT_EQ(centre->icon_id, IconId::kReplay);
+  EXPECT_EQ(bar->icon_id, IconId::kReplay);
+  EXPECT_EQ(layout.HitTest(centre->hit.Centre()), ControlId::kReplayCentre);
+  EXPECT_EQ(layout.HitTest(bar->hit.Centre()), ControlId::kPlayPause);
+  EXPECT_EQ(
+      Compute(testing::Playing, Size{640, 360}).Find(ControlId::kReplayCentre),
+      nullptr);
+  EXPECT_EQ(Compute(EndedVideoWithPostroll, Size{640, 360})
+                .Find(ControlId::kReplayCentre),
+            nullptr);
+}
+
+TEST_F(LayoutTest, ReplayResizesWithTheWindowWidth) {
+  using umbra::ui::ControlId;
+  struct Case {
+    float width;
+    float centre_fraction;
+    float icon_width;
+  };
+  constexpr std::array<Case, 4> cases{{
+      {580, 0.5F, 54},
+      {400, 0.41F, 40},
+      {300, 0.41F, 40},
+      {230, 0.41F, 40},
+  }};
+  for (const auto& [width, centre_fraction, icon_width] : cases) {
+    const Size viewport{width, width < 240 ? 114.0F : 360.0F};
+    const Layout layout = Compute(EndedVideo, viewport);
+    const ControlLayout* centre = layout.Find(ControlId::kReplayCentre);
+    ASSERT_NE(centre, nullptr) << width;
+    EXPECT_FLOAT_EQ(centre->hit.Centre().x, width / 2);
+    EXPECT_FLOAT_EQ(centre->hit.Centre().y, viewport.height * centre_fraction);
+    EXPECT_FLOAT_EQ(centre->icon.width, icon_width);
+    if (width < 240) {
+      EXPECT_EQ(layout.Find(ControlId::kPlayPause), nullptr);
+    }
+  }
+}
+
+TEST_F(LayoutTest, ReplayDiscKeepsTheTargetAndUsesASmallerGlyph) {
+  const std::array<float, 7> widths{640, 620, 619, 560, 400, 300, 200};
+  for (const float width : widths) {
+    const Size viewport{width, 360};
+    replay_disc_.reset();
+    const Layout plain = Compute(EndedVideo, viewport);
+    const ControlLayout* plain_centre =
+        plain.Find(umbra::ui::ControlId::kReplayCentre);
+    ASSERT_NE(plain_centre, nullptr) << width;
+    replay_disc_.emplace().kind = umbra::theme::SurfaceKind::kSolid;
+    const Layout disc = Compute(EndedVideo, viewport);
+    const ControlLayout* centre =
+        disc.Find(umbra::ui::ControlId::kReplayCentre);
+    ASSERT_NE(centre, nullptr) << width;
+    EXPECT_EQ(centre->hit, plain_centre->hit);
+    EXPECT_EQ(centre->icon.Centre(), centre->hit.Centre());
+    EXPECT_FLOAT_EQ(centre->icon.width, width < 620 ? 30 : 36) << width;
+  }
+}
+
+TEST_F(LayoutTest, BothReplayButtonsActivateThroughDesktopInput) {
+  using umbra::ui::ControlId;
+  const auto dispatch = [this](const std::vector<umbra::ui::Input>& inputs) {
+    for (const auto& input : inputs) {
+      harness_->Send(input);
+    }
+  };
+  const auto plays = [this] {
+    return std::ranges::any_of(
+        harness_->Effects(), [](const umbra::ui::SequencedEffect& effect) {
+          return std::holds_alternative<umbra::ui::PlayerPlay>(effect.effect);
+        });
+  };
+  for (const ControlId id : {ControlId::kReplayCentre, ControlId::kPlayPause}) {
+    for (const SDL_MouseID device : {SDL_MouseID{1}, SDL_TOUCH_MOUSEID}) {
+      const Layout layout = Compute(EndedVideo, Size{640, 360});
+      harness_->ClearEffects();
+      const ControlLayout* control = layout.Find(id);
+      ASSERT_NE(control, nullptr);
+      const Point point = control->hit.Centre();
+      SDL_Event button{};
+      button.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+      button.button.button = SDL_BUTTON_LEFT;
+      button.button.which = device;
+      button.button.x = point.x;
+      button.button.y = point.y;
+      InputTranslator translator;
+      dispatch(translator.Translate(button, layout, true));
+      dispatch(Release(translator, button, layout, true, {}));
+      EXPECT_TRUE(plays());
+    }
+    const Layout layout = Compute(EndedVideo, Size{640, 360});
+    harness_->ClearEffects();
+    harness_->Send(umbra::ui::FocusControl{.id = id});
+    const auto snapshot = harness_->Snapshot();
+    ASSERT_NE(snapshot, nullptr);
+    ASSERT_EQ(snapshot->focus.target, id);
+    SDL_Event enter{};
+    enter.type = SDL_EVENT_KEY_DOWN;
+    enter.key.key = SDLK_RETURN;
+    InputTranslator translator;
+    dispatch(translator.Translate(enter, layout, true));
+    EXPECT_TRUE(plays());
+  }
+}
+
 class ComposeTest : public LayoutTest {
  protected:
   DrawList Run(void (*scenario)(umbra::ui::Harness&), float chrome_alpha,
@@ -2878,6 +3006,74 @@ class ComposeTest : public LayoutTest {
   bool glass_surfaces_ = false;
   Layout layout_;
 };
+
+TEST_F(ComposeTest, ShadesTheWholeVideoAtEndUntilAnAdTakesOver) {
+  const Rgba shade{4.0F / 255, 6.0F / 255, 16.0F / 255, 0.56F};
+  const DrawList ended = Run(EndedVideo, 1);
+  ASSERT_FALSE(ended.Commands().empty());
+  const auto* background =
+      std::get_if<RoundedRectCommand>(&ended.Commands().front());
+  ASSERT_NE(background, nullptr);
+  EXPECT_EQ(background->rect, (Rect{0, 0, 480, 270}));
+  EXPECT_EQ(background->fill, shade);
+  EXPECT_EQ(Fills(ended, shade), 1U);
+  const auto* centre = layout_.Find(umbra::ui::ControlId::kReplayCentre);
+  ASSERT_NE(centre, nullptr);
+  const Rgba white{1, 1, 1, 1};
+  EXPECT_TRUE(std::ranges::any_of(
+      ended.Commands(), [centre, &white](const DrawCommand& command) {
+        const auto* icon = std::get_if<IconCommand>(&command);
+        return icon != nullptr && icon->icon == IconId::kReplay &&
+               icon->rect == centre->icon && icon->color == white;
+      }));
+  EXPECT_EQ(Fills(Run(EndedVideoWithPostroll, 1), shade), 0U);
+
+  const DrawList short_ended = RunCaptions(
+      {}, 0, Size{480, 104}, {}, {}, 1, {}, nullptr,
+      [](umbra::ui::Harness& harness) {
+        EndedVideo(harness);
+        harness.Send(umbra::ui::ReplayCentrePlacementChanged{.placed = false});
+      });
+  EXPECT_EQ(layout_.Find(umbra::ui::ControlId::kReplayCentre), nullptr);
+  ASSERT_FALSE(short_ended.Commands().empty());
+  const auto* short_background =
+      std::get_if<RoundedRectCommand>(&short_ended.Commands().front());
+  ASSERT_NE(short_background, nullptr);
+  EXPECT_EQ(short_background->rect, (Rect{0, 0, 480, 104}));
+  EXPECT_EQ(short_background->fill, shade);
+}
+
+TEST_F(ComposeTest, ReplaySitsOnTheThemesCentreDisc) {
+  theme_layout_ = testing::ExampleLayout("thread", "inline");
+  configure_ = [](umbra::ui::UiConfig& config) {
+    config.centre_play = umbra::ui::CentrePlay::kDisc;
+  };
+  const DrawList ended = Run(EndedVideo, 1);
+  const auto* centre = layout_.Find(umbra::ui::ControlId::kReplayCentre);
+  ASSERT_NE(centre, nullptr);
+  EXPECT_FLOAT_EQ(centre->icon.width, 30);
+  EXPECT_TRUE(std::ranges::any_of(
+      ended.Commands(), [centre](const DrawCommand& command) {
+        const auto* disc = std::get_if<RoundedRectCommand>(&command);
+        return disc != nullptr && disc->rect == centre->hit &&
+               disc->fill == kCentrePlayDisc &&
+               disc->radius == centre->hit.height / 2;
+      }));
+}
+
+TEST_F(ComposeTest, PaintsTheReplayDiscUsingTheThemeSurfaceColour) {
+  const Rgba colour{16.0F / 255, 18.0F / 255, 30.0F / 255, 0.62F};
+  replay_disc_ = Surface(umbra::theme::SurfaceKind::kSolid, colour);
+  const DrawList ended = Run(EndedVideo, 1);
+  const auto* centre = layout_.Find(umbra::ui::ControlId::kReplayCentre);
+  ASSERT_NE(centre, nullptr);
+  EXPECT_TRUE(std::ranges::any_of(
+      ended.Commands(), [centre, &colour](const DrawCommand& command) {
+        const auto* disc = std::get_if<RoundedRectCommand>(&command);
+        return disc != nullptr && disc->rect == centre->hit &&
+               disc->fill == colour && disc->radius == centre->hit.height / 2;
+      }));
+}
 
 TEST_F(ComposeTest, TheCentrePlayButtonSitsOnARoundGlassOrItsPlainDisc) {
   theme_layout_ = testing::ExampleLayout("thread", "inline");
@@ -6276,18 +6472,38 @@ TEST_F(LayoutTest, TheCentrePlayButtonFollowsTheWidthAndTheInput) {
   EXPECT_FALSE(place(CentrePlay::kNone, {960, 540}));
   EXPECT_FALSE(place(CentrePlay::kBare, {339, 191}));
   struct Case {
-    CentrePlay kind;
+    CentrePlay kind = CentrePlay::kNone;
     Size viewport;
-    float box;
-    float icon;
-    float centre;
+    float box = 0;
+    float icon = 0;
+    float centre = 0;
   };
   for (const Case& item : {
-           Case{CentrePlay::kBare, {960, 540}, 72, 72, 270},
-           Case{CentrePlay::kDisc, {960, 540}, 72, 36, 270},
-           Case{CentrePlay::kBare, {600, 400}, 56, 54, 200},
-           Case{CentrePlay::kGlass, {600, 400}, 56, 30, 200},
-           Case{CentrePlay::kBare, {400, 300}, 56, 52, 123},
+           Case{.kind = CentrePlay::kBare,
+                .viewport = {960, 540},
+                .box = 72,
+                .icon = 72,
+                .centre = 270},
+           Case{.kind = CentrePlay::kDisc,
+                .viewport = {960, 540},
+                .box = 72,
+                .icon = 36,
+                .centre = 270},
+           Case{.kind = CentrePlay::kBare,
+                .viewport = {600, 400},
+                .box = 56,
+                .icon = 54,
+                .centre = 200},
+           Case{.kind = CentrePlay::kGlass,
+                .viewport = {600, 400},
+                .box = 56,
+                .icon = 30,
+                .centre = 200},
+           Case{.kind = CentrePlay::kBare,
+                .viewport = {400, 300},
+                .box = 56,
+                .icon = 52,
+                .centre = 123},
        }) {
     SCOPED_TRACE(item.viewport.width);
     const auto button = place(item.kind, item.viewport);

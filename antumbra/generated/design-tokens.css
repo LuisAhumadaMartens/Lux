@@ -237,6 +237,29 @@
   --lux-player-seekbar-played: var(--lux-color-accent-played);
   --lux-player-seekbar-track: var(--lux-color-border-subtle);
   --lux-player-video-backdrop: var(--lux-color-surface-backdrop);
+  --lux-replay-target: 72px;
+  --lux-replay-icon: 56px;
+  --lux-replay-centre: 50%;
+  --lux-replay-target-240: 40px;
+  --lux-replay-icon-240: 40px;
+  --lux-replay-centre-240: 41%;
+  --lux-replay-target-340: 46px;
+  --lux-replay-icon-340: 40px;
+  --lux-replay-centre-340: 41%;
+  --lux-replay-target-480: 56px;
+  --lux-replay-icon-480: 40px;
+  --lux-replay-centre-480: 41%;
+  --lux-replay-target-620: 56px;
+  --lux-replay-icon-620: 54px;
+  --lux-replay-centre-620: 50%;
+  --lux-replay-disc-icon: 36px;
+  --lux-replay-narrow-disc-icon: 30px;
+  --lux-replay-shade: rgb(4 6 16 / 56%);
+  --lux-replay-foreground: #fff;
+  --lux-replay-shadow: 0 3px 10px rgb(0 0 0 / 35%);
+  --lux-replay-entrance-duration: 220ms;
+  --lux-replay-entrance-scale: 0.7;
+  --lux-replay-entrance-easing: cubic-bezier(0.2, 0.9, 0.25, 1);
 }
 
 @supports (color: oklch(0 0 0)) {

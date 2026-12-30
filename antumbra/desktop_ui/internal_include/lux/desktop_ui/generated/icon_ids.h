@@ -24,10 +24,11 @@ enum class IconId : std::uint8_t {
   kPip,
   kCaptions,
   kSpinner,
-  kOpenExternal
+  kOpenExternal,
+  kReplay
 };
 
-inline constexpr std::size_t kIconCount = 18;
+inline constexpr std::size_t kIconCount = 19;
 
 }
 

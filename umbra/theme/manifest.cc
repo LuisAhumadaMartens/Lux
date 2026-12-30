@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <limits>
 #include <optional>
 #include <set>
 #include <string>
@@ -191,64 +192,112 @@ bool IsOneOf(const base::JsonValue* value,
          std::ranges::find(allowed, std::string_view(*text)) != allowed.end();
 }
 
+struct IntegerSetting {
+  std::string_view key;
+  std::int64_t largest;
+  std::string_view problem;
+};
+
+constexpr std::array<IntegerSetting, 5> kIntegerSettings{{
+    {.key = "ui.progress.rest_height_px",
+     .largest = 64,
+     .problem = "a progress height is an integer from 0 to 64"},
+    {.key = "ui.progress.awake_height_px",
+     .largest = 64,
+     .problem = "a progress height is an integer from 0 to 64"},
+    {.key = "ui.controls.auto_hide_touch_ms",
+     .largest = std::numeric_limits<std::int64_t>::max(),
+     .problem = "a hide delay is an integer of at least 0"},
+    {.key = "ui.controls.auto_hide_tv_ms",
+     .largest = std::numeric_limits<std::int64_t>::max(),
+     .problem = "a hide delay is an integer of at least 0"},
+    {.key = "ui.spinner.size_px",
+     .largest = 256,
+     .problem = "the spinner size is an integer from 0 to 256"},
+}};
+
+constexpr IntegerSetting kSpacingSetting{
+    .key = "ui.controls.spacing.",
+    .largest = 256,
+    .problem = "a control spacing is an integer from 0 to 256"};
+
+struct NamedSetting {
+  std::string_view key;
+  std::array<std::string_view, 4> names;
+  std::string_view problem;
+};
+
+constexpr std::array<NamedSetting, 4> kNamedSettings{{
+    {.key = "ui.controls.centre_play",
+     .names = {"none", "bare", "disc", "glass"},
+     .problem = "the centre play button is none, bare, disc or glass"},
+    {.key = "ui.progress.ad_marks",
+     .names = {"block", "dot"},
+     .problem = "the ad marks are block or dot"},
+    {.key = "ui.controls.glass",
+     .names = {"full", "inset", "awake"},
+     .problem = "the control glass is full, inset or awake"},
+    {.key = "ui.time.separator",
+     .names = {"slash", "bar", "dot"},
+     .problem = "the time separator is slash, bar or dot"},
+}};
+
+constexpr std::array<std::string_view, 6> kFractionSettings{
+    "ui.progress.rest_opacity",
+    "ui.progress.near_opacity",
+    "ui.surface.bottom_shade.height",
+    "ui.surface.bottom_shade.smallest_height",
+    "ui.surface.bottom_shade.rest_strength",
+    "ui.surface.bottom_shade.near_strength"};
+
+std::optional<std::string> IntegerProblem(const IntegerSetting& setting,
+                                          const base::JsonValue* value) {
+  const auto number = AsInteger(value);
+  if (number.has_value() && *number >= 0 && *number <= setting.largest) {
+    return std::nullopt;
+  }
+  return std::string(setting.problem);
+}
+
+std::optional<std::string> NameProblem(const NamedSetting& setting,
+                                       const base::JsonValue* value) {
+  const std::string* text = AsString(value);
+  if (text != nullptr && !text->empty() &&
+      std::ranges::find(setting.names, std::string_view(*text)) !=
+          setting.names.end()) {
+    return std::nullopt;
+  }
+  return std::string(setting.problem);
+}
+
 std::optional<std::string> ControlAppearanceSettingProblem(
     std::string_view key, const base::JsonValue* value) {
-  if (key == "ui.progress.rest_height_px" ||
-      key == "ui.progress.awake_height_px") {
-    const auto height = AsInteger(value);
-    if (!height.has_value() || *height < 0 || *height > 64) {
-      return std::string("a progress height is an integer from 0 to 64");
-    }
-  } else if (key.starts_with("ui.controls.spacing.")) {
-    const auto distance = AsInteger(value);
-    if (!distance.has_value() || *distance < 0 || *distance > 256) {
-      return std::string("a control spacing is an integer from 0 to 256");
-    }
-  } else if (key == "ui.progress.show_buffered" ||
-             key == "ui.controls.shadows") {
-    if (!AsBool(value).has_value()) {
-      return std::string(
-          "showing the buffered range or the control shadows is a boolean");
-    }
-  } else if (key == "ui.controls.centre_play") {
-    if (!IsOneOf(value, {"none", "bare", "disc", "glass"})) {
-      return std::string("the centre play button is none, bare, disc or glass");
-    }
-  } else if (key == "ui.controls.auto_hide_touch_ms" ||
-             key == "ui.controls.auto_hide_tv_ms") {
-    const auto delay = AsInteger(value);
-    if (!delay.has_value() || *delay < 0) {
-      return std::string("a hide delay is an integer of at least 0");
-    }
-  } else if (key == "ui.spinner.size_px") {
-    const auto size = AsInteger(value);
-    if (!size.has_value() || *size < 0 || *size > 256) {
-      return std::string("the spinner size is an integer from 0 to 256");
-    }
-  } else if (key == "ui.progress.ad_marks") {
-    if (!IsOneOf(value, {"block", "dot"})) {
-      return std::string("the ad marks are block or dot");
-    }
-  } else if (key == "ui.controls.glass") {
-    if (!IsOneOf(value, {"full", "inset", "awake"})) {
-      return std::string("the control glass is full, inset or awake");
-    }
-  } else if (key == "ui.time.separator") {
-    if (!IsOneOf(value, {"slash", "bar", "dot"})) {
-      return std::string("the time separator is slash, bar or dot");
-    }
-  } else if (key == "ui.progress.rest_opacity" ||
-             key == "ui.progress.near_opacity" ||
-             key == "ui.surface.bottom_shade.height" ||
-             key == "ui.surface.bottom_shade.smallest_height" ||
-             key == "ui.surface.bottom_shade.rest_strength" ||
-             key == "ui.surface.bottom_shade.near_strength") {
-    const auto fraction = AsNumber(value);
-    if (!fraction.has_value() || *fraction < 0 || *fraction > 1) {
-      return std::string(
-          "an opacity, shade height or shade strength is a "
-          "number from 0 to 1");
-    }
+  if (key.starts_with(kSpacingSetting.key)) {
+    return IntegerProblem(kSpacingSetting, value);
+  }
+  if (const auto* const integer =
+          std::ranges::find(kIntegerSettings, key, &IntegerSetting::key);
+      integer != kIntegerSettings.end()) {
+    return IntegerProblem(*integer, value);
+  }
+  if (const auto* const named =
+          std::ranges::find(kNamedSettings, key, &NamedSetting::key);
+      named != kNamedSettings.end()) {
+    return NameProblem(*named, value);
+  }
+  if ((key == "ui.progress.show_buffered" || key == "ui.controls.shadows") &&
+      !AsBool(value).has_value()) {
+    return std::string(
+        "showing the buffered range or the control shadows is a boolean");
+  }
+  if (std::ranges::find(kFractionSettings, key) == kFractionSettings.end()) {
+    return std::nullopt;
+  }
+  const auto fraction = AsNumber(value);
+  if (!fraction.has_value() || *fraction < 0 || *fraction > 1) {
+    return std::string(
+        "an opacity, shade height or shade strength is a "
+        "number from 0 to 1");
   }
   return std::nullopt;
 }

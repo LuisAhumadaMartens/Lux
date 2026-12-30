@@ -19,6 +19,7 @@
   <string name="control_pause" formatted="false">[Páúsé ~~~]</string>
   <string name="control_pip" formatted="false">[Píçtúré íñ píçtúré ~~~]</string>
   <string name="control_play" formatted="false">[Pláý ~~~]</string>
+  <string name="control_replay" formatted="false">[Répláý ~~~]</string>
   <string name="control_seek" formatted="false">[Séék ~~~]</string>
   <string name="control_settings" formatted="false">[Séttíñgs ~~~]</string>
   <string name="control_skip_ad" formatted="false">[Skíp ád ~~~]</string>

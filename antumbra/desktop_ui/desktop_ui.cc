@@ -734,6 +734,16 @@ void DesktopUi::UpdateLayout(Size viewport) {
     layout_.error->focus = error_focus_;
     layout_.error->hover = error_hover_;
   }
+  constexpr auto centre = umbra::ui::ControlId::kReplayCentre;
+  const bool placed = layout_.Find(centre) != nullptr;
+  if (snapshot_->modes.chrome_visible &&
+      umbra::ui::FindControl(snapshot_->controls.controls, centre) != nullptr &&
+      placed != driver_.State().replay_centre_placed) {
+    driver_.Dispatch(umbra::ui::ReplayCentrePlacementChanged{.placed = placed});
+    if (auto updated = driver_.TakeSnapshot(); updated != nullptr) {
+      snapshot_ = std::move(updated);
+    }
+  }
 }
 
 bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {

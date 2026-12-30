@@ -459,7 +459,7 @@ class CssWriter:
                 value = self.deprecated(item, f"var({item.css}, {value})")
         return value
 
-    def render(self):
+    def render(self, fixed_properties=None):
         catalogue = self.catalogue
         default = catalogue.default_index
         paths = [
@@ -500,6 +500,8 @@ class CssWriter:
             if not declarations:
                 continue
             body = [f"  {token.css}: {value};" for token, _, value in declarations]
+            if fixed_properties and selectors == (":root", ":host"):
+                body.extend(f"  {name}: {value};" for name, value in fixed_properties.items())
             output.append(nest(list(media), [], selectors, body))
             enhanced = {}
             for token, raw, _ in declarations:

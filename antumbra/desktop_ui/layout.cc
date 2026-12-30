@@ -5,6 +5,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
+#include <iterator>
 #include <limits>
 #include <optional>
 #include <string>
@@ -14,6 +16,7 @@
 
 #include "absl/strings/str_cat.h"
 #include "lux/desktop_ui/error_style.h"
+#include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/icons.h"
 #include "lux/desktop_ui/player_widths.h"
@@ -25,6 +28,7 @@
 #include "lux/desktop_ui/volume_popup_style.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/theme/layout.h"
+#include "umbra/theme/replay_defaults.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
@@ -647,6 +651,7 @@ class Packer {
       FoldIntoBottom(centre, bottom);
     }
     PlaceRegions(top, centre, bottom, edge);
+    PlaceReplay();
     PlaceContentElements(layout_, *input_, *style_);
     layout_.menu = PlaceMenu(*input_, layout_);
     layout_.centre_play = PlaceCentrePlay();
@@ -665,7 +670,19 @@ class Packer {
 
   void PlaceMinimal() {
     const auto [width, height] = input_->viewport;
-    if (const ControlView* play = Visible(ControlId::kPlayPause)) {
+    if (const ControlView* fullscreen = Visible(ControlId::kFullscreen)) {
+      const float target = style_->target;
+      const Rect hit{
+          rtl_ ? kMinimalBarInset : width - kMinimalBarInset - target,
+          height - kMinimalBarBottom - target, target, target};
+      ControlLayout placed = PlaceControl(*fullscreen, hit, *style_, rtl_);
+      placed.region = "bottom";
+      layout_.controls.push_back(std::move(placed));
+      layout_.band = Rect{0, hit.y, width, height - hit.y};
+    }
+    PlaceReplay();
+    if (const ControlView* play = Visible(ControlId::kPlayPause);
+        play != nullptr && layout_.Find(ControlId::kReplayCentre) == nullptr) {
       const float target =
           std::max(style_->target, static_cast<float>(kMinimalPlaySize));
       const Rect hit{(width - target) / 2,
@@ -677,16 +694,6 @@ class Packer {
                          kMinimalPlayIconSize, kMinimalPlayIconSize};
       placed.region = "centre";
       layout_.controls.push_back(std::move(placed));
-    }
-    if (const ControlView* fullscreen = Visible(ControlId::kFullscreen)) {
-      const float target = style_->target;
-      const Rect hit{
-          rtl_ ? kMinimalBarInset : width - kMinimalBarInset - target,
-          height - kMinimalBarBottom - target, target, target};
-      ControlLayout placed = PlaceControl(*fullscreen, hit, *style_, rtl_);
-      placed.region = "bottom";
-      layout_.controls.push_back(std::move(placed));
-      layout_.band = Rect{0, hit.y, width, height - hit.y};
     }
     if (view_model_->progress.visible ||
         Visible(ControlId::kSeekBar) != nullptr) {
@@ -712,7 +719,8 @@ class Packer {
   }
 
   [[nodiscard]] const ControlView* Placed(ControlId id) const {
-    if (!umbra::ui::AllowsViewportControl(layout_.viewport_controls, id) ||
+    if (id == ControlId::kReplayCentre ||
+        !umbra::ui::AllowsViewportControl(layout_.viewport_controls, id) ||
         (id == ControlId::kVolume &&
          (view_model_->modes.layout == umbra::ui::Layout::kTv ||
           (!inline_volume_ && !view_model_->modes.ad_active &&
@@ -723,6 +731,51 @@ class Packer {
       return umbra::ui::FindControl(view_model_->controls.controls, id);
     }
     return Visible(id);
+  }
+
+  void PlaceReplay() {
+    const ControlView* replay = umbra::ui::FindControl(
+        view_model_->controls.controls, ControlId::kReplayCentre);
+    if (replay == nullptr || !view_model_->modes.chrome_visible) {
+      return;
+    }
+    const auto [width, height] = input_->viewport;
+    const auto& sizes = umbra::theme::kNarrowReplaySizes;
+    const auto narrow_index = static_cast<std::size_t>(std::ranges::distance(
+        sizes.begin(),
+        std::ranges::find_if(sizes,
+                             [width](const umbra::theme::ReplaySize& size) {
+                               return width < size.below_width;
+                             })));
+    const bool narrow = narrow_index < sizes.size();
+    const umbra::theme::ReplaySize& size =
+        narrow ? sizes.at(narrow_index) : umbra::theme::kDefaultReplaySize;
+    const float target = std::max(size.target, style_->target);
+    const float centre_y = height * size.centre_fraction;
+    float icon = size.icon;
+    const auto kind = view_model_->layout.centre_play;
+    if (style_->ReplayDiscColour().has_value() ||
+        kind == umbra::ui::CentrePlay::kDisc ||
+        kind == umbra::ui::CentrePlay::kGlass) {
+      icon = narrow ? umbra::theme::kNarrowReplayDiscIcon
+                    : umbra::theme::kReplayDiscIcon;
+    }
+    const Rect hit{(width - target) / 2, centre_y - (target / 2), target,
+                   target};
+    const bool overlaps_control = std::ranges::any_of(
+        layout_.controls, [&hit](const ControlLayout& control) {
+          return !hit.Intersected(control.hit).Empty();
+        });
+    const bool overlaps_band =
+        layout_.viewport_controls != ViewportControls::kMinimal &&
+        !hit.Intersected(layout_.band).Empty();
+    if (width < target || hit.y < 0 || hit.Bottom() > height ||
+        overlaps_control || overlaps_band) {
+      return;
+    }
+    ControlLayout control = PlaceControl(*replay, hit, *style_, rtl_);
+    control.icon = Rect{(width - icon) / 2, centre_y - (icon / 2), icon, icon};
+    layout_.controls.push_back(std::move(control));
   }
 
   [[nodiscard]] std::optional<CentrePlayLayout> PlaceCentrePlay() const {
@@ -1217,10 +1270,11 @@ class Packer {
   void AddSurface(const RegionPlan& region, Rect area, std::string_view name) {
     float radius = 0;
     if (region.styled && name == "bottom" && !area.Empty()) {
-      area.x += spacing_->glass_side;
-      area.width -= 2 * spacing_->glass_side;
-      area.height -= spacing_->glass_bottom;
-      radius = spacing_->glass_radius;
+      const BarSpacing bar = Bar();
+      area.x += bar.glass_side;
+      area.width -= 2 * bar.glass_side;
+      area.height -= bar.glass_bottom;
+      radius = bar.glass_radius;
     }
     if (!region.surface.empty() && !area.Empty()) {
       layout_.surfaces.push_back(SurfaceArea{.area = area,
@@ -1781,9 +1835,8 @@ BarSpacing BarSpacingFor(const umbra::ui::ControlSpacing& spacing,
   }
   const bool panel = conditions.glass != umbra::ui::ControlGlass::kFull;
   if (panel) {
-    const GlassPanel& glass = portrait ? kPortraitGlassPanel
-                              : small  ? kSmallGlassPanel
-                                       : kWideGlassPanel;
+    const GlassPanel& landscape = small ? kSmallGlassPanel : kWideGlassPanel;
+    const GlassPanel& glass = portrait ? kPortraitGlassPanel : landscape;
     sizes.side = glass.side + glass.inline_side;
     sizes.bottom = glass.bottom + glass.block;
     sizes.glass_top = glass.block;
