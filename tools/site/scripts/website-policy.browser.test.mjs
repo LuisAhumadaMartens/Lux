@@ -162,6 +162,40 @@ test("the published demo lists themes and names a shared calibration preset in e
   }
 });
 
+test("the published demo previews and resets theme options in each language", { skip }, async () => {
+  const { context, page, violations, errors } = await watched({ viewport: { width: 390, height: 844 } });
+  try {
+    for (const [path, next, reset, skipSeconds] of [
+      ["demo/", "Next theme", "Reset preview settings", "Skip seconds"],
+      ["es/demo/", "Diseño siguiente", "Restablecer ajustes de vista previa", "Segundos de salto"],
+      ["ca/demo/", "Tema següent", "Restableix els ajustos de previsualització", "Segons de salt"],
+    ]) {
+      await page.goto(`${origin}/${path}?preset=av-markers-ts`);
+      await page.locator("html[data-demo=ready]").waitFor({ timeout: 15_000 });
+      const themes = page.locator("#theme-select");
+      const defaultTheme = await themes.inputValue();
+      await page.getByRole("button", { name: next, exact: true }).press("Enter");
+      await page.waitForFunction(
+        (id) => document.getElementById("theme-select").value !== id, defaultTheme,
+      );
+      await themes.selectOption("cat.lux.theme.edge");
+      await page.getByLabel("Accent", { exact: true }).selectOption("amber");
+      await page.getByRole("spinbutton", { name: skipSeconds, exact: true }).waitFor();
+      await page.waitForFunction(() => new URLSearchParams(location.hash.slice(1))
+        .get("set.ui.theme.options") === "accent=amber");
+      const link = new URL(await page.locator("#permalink").inputValue());
+      assert.equal(link.searchParams.get("preset"), "av-markers-ts");
+      assert.equal(new URLSearchParams(link.hash.slice(1)).get("set.ui.theme.options"), "accent=amber");
+      await page.getByRole("button", { name: reset, exact: true }).click();
+      await page.waitForFunction(() => !location.hash.includes("set.ui.theme"));
+      assert.equal(await themes.inputValue(), defaultTheme);
+    }
+    assert.deepEqual({ violations, errors }, { violations: [], errors: [] });
+  } finally {
+    await context.close();
+  }
+});
+
 test("a guide example uses the compiled themes in the published demo", { skip: skip || !withDemoEngine }, async () => {
   const { context, page } = await watched();
   try {

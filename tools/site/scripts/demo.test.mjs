@@ -335,10 +335,13 @@ test("the build copies every module a new SDK import reaches", () => {
     }
     mkdirSync(join(root, "themes/plain"), { recursive: true });
     writeFileSync(join(root, "themes/index.json"), JSON.stringify({ themes: [{ id: "example.plain", path: "plain" }] }));
-    writeFileSync(join(root, "themes/plain/theme.json"), JSON.stringify({ name: "Plain" }));
+    writeFileSync(join(root, "themes/plain/theme.json"), JSON.stringify({
+      name: "Plain",
+      options: { accent: { values: ["red", "blue"], default: "blue", tokens: { red: ["tokens/red.json"] } } },
+    }));
     buildDemo({ output: join(output, "demo"), root });
     assert.deepEqual(JSON.parse(readFileSync(join(output, "demo/themes.json"), "utf8")), [
-      { id: "example.plain", name: "Plain" },
+      { id: "example.plain", name: "Plain", options: [{ key: "accent", values: ["red", "blue"], default: "blue" }] },
     ]);
     assert.ok(existsSync(join(output, "demo/lux/fresh.mjs")));
     assert.ok(!existsSync(join(output, "demo/lux/unrelated.mjs")));
