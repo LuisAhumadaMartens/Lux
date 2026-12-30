@@ -212,6 +212,7 @@ const VOLUME_HOVER_LEAVE_MS = 220;
 const VOLUME_MOUSE_DRAG_LEAVE_MS = 300;
 const VOLUME_TOUCH_DRAG_LEAVE_MS = 2200;
 const VOLUME_TAP_MS = 2600;
+const VOLUME_KEY_MS = 1200;
 const VOLUME_STYLE = {
   "--volume-track-colour": "rgb(255 255 255 / 30%)",
   "--volume-track-with-knob": "5px",
@@ -4563,6 +4564,12 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
+  #revealVolume() {
+    this.#volumeHovered = true;
+    this.#syncVolumePopup();
+    this.#closeVolumeAfter(VOLUME_KEY_MS);
+  }
+
   #closeVolumeAfter(delay) {
     this.#cancelVolumeClose();
     const deadline = performance.now() + delay;
@@ -6458,6 +6465,10 @@ export class LuxPlayerElement extends HTMLElement {
     }
     if (handled) {
       event.preventDefault();
+      if (!tv && (key === "ArrowUp" || key === "ArrowDown") && !this.#sections.menu?.open
+        && !target?.closest?.("[data-control]")) {
+        this.#revealVolume();
+      }
     }
   }
 
