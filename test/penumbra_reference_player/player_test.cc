@@ -1919,8 +1919,10 @@ TEST_F(ReferenceAudioPlayerTest,
   sync_.frame_drop_lateness_percent = 0;
   Create();
   ASSERT_NE(port_.frames, nullptr);
-  WriteVideo(0, 2);
-  Advance(40);
+  WriteVideo(0, 1);
+  ASSERT_TRUE(port_.frames->TakeDueFrame(MediaTime::Zero()).has_value());
+  WriteVideo(1, 2);
+  Advance(80);
   EXPECT_FALSE(port_.frames->TakeDueFrame(MediaTimeNow()).has_value());
   EXPECT_EQ(DroppedFrames(), 2U);
   Stop();
@@ -3127,6 +3129,38 @@ TEST_F(ReferenceVideoPlayerTest,
   RunClock(3000);
   EXPECT_EQ(CountEvents(PlayerState::kEndOfStream), 2U);
   EXPECT_EQ(DroppedFrames(), 2U);
+  Stop();
+}
+
+TEST_F(ReferenceVideoPlayerTest,
+       ASinkThatPollsAfterAClipHasPlayedOutStillGetsItsNewestFrame) {
+  Create();
+  ASSERT_EQ(FeedVideo(0, 4), 4);
+  Run([&] { ASSERT_TRUE(player_->EndOfStream(kTicket, kVideoTrack).ok()); });
+  EXPECT_FALSE(port_.frames->TakeDueFrame(MediaTime::Unknown()).has_value());
+  RunClock(500);
+  EXPECT_GT(MediaTimeNow(), MediaTime::FromMilliseconds(133));
+  const auto frame = port_.frames->TakeDueFrame(MediaTimeNow());
+  ASSERT_TRUE(frame.has_value());
+  EXPECT_EQ(frame->presentation_time, MediaTime::FromMicroseconds(100'000));
+  EXPECT_EQ(DroppedFrames(), 3U);
+  Stop();
+}
+
+TEST_F(ReferenceVideoPlayerTest,
+       ADecoderThatLagsTheClockStillPutsAPictureOnABlankScreen) {
+  Create();
+  EXPECT_FALSE(port_.frames->TakeDueFrame(MediaTime::Unknown()).has_value());
+  ASSERT_TRUE(TryWriteVideo(0));
+  RunClock(100);
+  EXPECT_GT(MediaTimeNow(), MediaTime::FromMilliseconds(40));
+  const auto first = port_.frames->TakeDueFrame(MediaTimeNow());
+  ASSERT_TRUE(first.has_value());
+  EXPECT_EQ(first->presentation_time, MediaTime::Zero());
+  ASSERT_TRUE(TryWriteVideo(1));
+  RunClock(100);
+  EXPECT_FALSE(port_.frames->TakeDueFrame(MediaTimeNow()).has_value());
+  EXPECT_EQ(DroppedFrames(), 1U);
   Stop();
 }
 
