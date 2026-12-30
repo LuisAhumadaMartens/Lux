@@ -360,24 +360,22 @@ std::vector<FocusEdges> BuildFocusEdges(
     }
   }
   std::vector<FocusEdges> edges;
+  const auto first_in_row =
+      row.empty() ? std::nullopt : std::optional{row.front()};
   if (centre) {
     FocusEdges edge;
     edge.id = *centre;
-    edge.down = seek;
-    if (!seek && !row.empty()) {
-      edge.down = row.front();
-    }
+    edge.down = seek ? seek : first_in_row;
     edges.push_back(edge);
   }
   if (seek) {
     FocusEdges edge;
     edge.id = *seek;
     edge.up = centre;
-    if (!row.empty()) {
-      edge.down = row.front();
-    }
+    edge.down = first_in_row;
     edges.push_back(edge);
   }
+  const auto above_row = seek ? seek : centre;
   for (std::size_t i = 0; i < row.size(); ++i) {
     FocusEdges edge;
     edge.id = row[i];
@@ -391,7 +389,7 @@ std::vector<FocusEdges> BuildFocusEdges(
       std::swap(edge.left, edge.right);
     }
     if (row[i] != ControlId::kVolume) {
-      edge.up = seek ? seek : centre;
+      edge.up = above_row;
     }
     edges.push_back(edge);
   }
