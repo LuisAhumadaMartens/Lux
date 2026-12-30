@@ -175,6 +175,20 @@ struct MenuNode {
   friend bool operator==(const MenuNode&, const MenuNode&) = default;
 };
 
+enum class ViewportControls { kWide, kCompact, kNarrow, kMinimal };
+
+[[nodiscard]] constexpr bool AllowsViewportControl(ViewportControls mode,
+                                                   ControlId id) {
+  if (mode == ViewportControls::kMinimal) {
+    return id == ControlId::kPlayPause || id == ControlId::kFullscreen;
+  }
+  if (mode == ViewportControls::kNarrow &&
+      (id == ControlId::kMute || id == ControlId::kVolume)) {
+    return false;
+  }
+  return mode == ViewportControls::kWide || id != ControlId::kPictureInPicture;
+}
+
 struct UiConfig {
   std::int64_t auto_hide_ms = 3000;
   std::int64_t seek_step_ms = 5000;
@@ -188,6 +202,7 @@ struct UiConfig {
   VideoFillMode video_fill_mode = VideoFillMode::kSolid;
   std::string video_fill_color;
   std::vector<std::string> hidden_controls;
+  ViewportControls viewport_controls = ViewportControls::kWide;
   std::vector<std::string> control_order;
   std::shared_ptr<const theme::ThemeLayout> theme_layout;
   ProgressRest progress_rest = ProgressRest::kBuffered;

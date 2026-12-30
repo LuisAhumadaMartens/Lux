@@ -942,7 +942,12 @@ MenuRegion FollowMenuItems(const MenuRegion& region, const UiState& previous,
     before = &entered;
     after = &after->children[*moved];
   }
-  followed.highlighted = open->highlighted;
+  if (after->children.empty()) {
+    return menu::Closed{};
+  }
+  followed.highlighted =
+      std::min(open->highlighted,
+               static_cast<std::uint32_t>(after->children.size() - 1));
   if (open->highlighted < before->children.size()) {
     const std::optional<std::uint32_t> moved =
         IndexOfItem(after->children, before->children[open->highlighted].id);
