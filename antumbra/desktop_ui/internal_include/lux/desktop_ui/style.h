@@ -54,6 +54,8 @@ struct Style {
   float disabled_opacity = 0;
   Rgba scrim;
   Rgba elevated;
+  Rgba overlay;
+  Rgba menu_hover;
   Rgba border;
   Rgba text_primary;
   Rgba text_secondary;
@@ -70,6 +72,7 @@ struct Style {
   std::int64_t fade_us = 0;
   std::int64_t spinner_period_us = 0;
   CubicBezier easing;
+  std::string settings_menu;
 };
 
 [[nodiscard]] Style StyleOf(

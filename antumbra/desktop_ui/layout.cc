@@ -1922,7 +1922,8 @@ std::optional<ControlId> Layout::HitTest(Point point) const {
 }
 
 bool Layout::MenuCoversChrome() const {
-  return menu.has_value() && viewport_controls != ViewportControls::kWide;
+  return menu.has_value() && viewport_controls != ViewportControls::kWide &&
+         !(menu->look.has_value() && menu->look->over_controls);
 }
 
 bool Layout::IntersectsProviderReserved(const Rect& view) const {
