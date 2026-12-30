@@ -1,0 +1,36 @@
+{
+  "description": "Play, the time, the bar and the other controls in one row.",
+  "classes": ["desktop", "mobile", "tv"],
+  "slots": {
+    "leading": ["play_pause", "live"],
+    "trailing": ["mute", "volume", "settings", "pip", "fullscreen"]
+  },
+  "rest": "trailing",
+  "regions": {
+    "bottom": {
+      "surface": "bar",
+      "rows": [
+        [
+          {
+            "item": "slot",
+            "slot": "leading"
+          },
+          {
+            "item": "time_primary"
+          },
+          {
+            "item": "progress",
+            "grow": true
+          },
+          {
+            "item": "time_secondary"
+          },
+          {
+            "item": "slot",
+            "slot": "trailing"
+          }
+        ]
+      ]
+    }
+  }
+}

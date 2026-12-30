@@ -1,0 +1,13 @@
+{
+  "name": "Eclipse",
+  "version": "0.1.0",
+  "description": "Two rows with an even bar and no knob, and settings as a quiet list.",
+  "bar": {
+    "rest_px": 5,
+    "awake_px": 5,
+    "near_opacity": 0.16,
+    "knob": "never"
+  },
+  "settings": "list",
+  "skip": "number"
+}

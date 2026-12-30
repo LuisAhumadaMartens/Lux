@@ -1,0 +1,16 @@
+{
+  "name": "Opal",
+  "version": "0.1.0",
+  "description": "Two rows on a sheet of glass, with a bar that is always in view and glass settings.",
+  "bar": {
+    "rest_px": 5,
+    "rest_opacity": 0.2,
+    "knob": "always"
+  },
+  "glass": "always",
+  "play_button": "glass",
+  "shade_rest_opacity": 0,
+  "settings": "sheet",
+  "volume": "upwards",
+  "details": true
+}
