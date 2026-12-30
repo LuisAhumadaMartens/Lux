@@ -155,3 +155,6 @@ Retransmitted packets that the transport received since the stream connected. Ab
 
 \var umbra::player::UnstableDebugStatistics::transport_packets_dropped
 Packets that arrived too late for the negotiated latency and were dropped since the stream connected. Absent with `transport_round_trip_ms`; unstable diagnostic value.
+
+\var umbra::player::UnstableDebugStatistics::audio_underruns
+Times the audio output ran out of samples, accumulated over the loads of the player in the way `dropped_frames` is. Silence written while paused is not counted. Zero means that the port counts underruns and has seen none; the value is absent on a port that cannot count them. Unstable diagnostic value.

@@ -6,6 +6,7 @@
 #include <limits>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -98,7 +99,7 @@ absl::Status AndroidAudioSink::Flush() {
   return absl::OkStatus();
 }
 
-int64_t AndroidAudioSink::Underruns() const {
+std::optional<uint64_t> AndroidAudioSink::GetUnderrunCount() const {
   const std::scoped_lock lock(mutex_);
   return retired_underruns_ + track_underruns_;
 }
@@ -129,7 +130,8 @@ TimeDelta AndroidAudioSink::Pump() {
     Recover();
     return kRetryDelay;
   }
-  track_underruns_ = track_->Underruns();
+  track_underruns_ =
+      static_cast<uint64_t>(std::max<int64_t>(track_->Underruns(), 0));
   return kTick;
 }
 

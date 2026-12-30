@@ -173,6 +173,7 @@ public enum class LuxStatistic(public val value: UInt) {
   RenditionCapReason(14u),
   PlaybackPath(15u),
   PlaybackPathReason(16u),
+  AudioUnderruns(17u),
 }
 
 public enum class LuxRenditionCapReason(public val value: UInt) {
@@ -292,6 +293,7 @@ public enum class LuxUiAdFlag(public val value: UInt) {
   Skippable(1u),
   ProviderRendersUi(2u),
   ProviderOwnsSkip(4u),
+  ClickThrough(8u),
 }
 
 public enum class LuxThemeRegistrationFlag(public val value: UInt) {

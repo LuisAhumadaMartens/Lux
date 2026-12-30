@@ -171,6 +171,7 @@ export enum LuxStatistic {
   RenditionCapReason = 14,
   PlaybackPath = 15,
   PlaybackPathReason = 16,
+  AudioUnderruns = 17,
 }
 
 export enum LuxRenditionCapReason {
@@ -290,6 +291,7 @@ export enum LuxUiAdFlag {
   Skippable = 1,
   ProviderRendersUi = 2,
   ProviderOwnsSkip = 4,
+  ClickThrough = 8,
 }
 
 export enum LuxThemeRegistrationFlag {

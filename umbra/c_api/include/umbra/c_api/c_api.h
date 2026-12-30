@@ -379,6 +379,7 @@ typedef struct lux_statistics {
   uint32_t reserved_limits;
   uint32_t playback_path;
   uint32_t playback_path_reason;
+  uint64_t audio_underruns;
 } lux_statistics;
 
 typedef struct lux_ui_config {

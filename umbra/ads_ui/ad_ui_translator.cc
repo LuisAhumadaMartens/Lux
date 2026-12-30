@@ -50,20 +50,19 @@ std::uint32_t PodIndex(const ads::AdProviderEvent& event) {
 
 }
 
-AdUiTranslator::AdUiTranslator(DispatchUi dispatch_ui,
-                               OffersClickThrough offers_click_through)
-    : dispatch_ui_(std::move(dispatch_ui)),
-      offers_click_through_(std::move(offers_click_through)) {}
+AdUiTranslator::AdUiTranslator(DispatchUi dispatch_ui)
+    : dispatch_ui_(std::move(dispatch_ui)) {}
 
 void AdUiTranslator::Translate(const ads::AdProviderEvent& event,
-                               const ads::ProviderCapabilities& capabilities) {
+                               const ads::ProviderCapabilities& capabilities,
+                               bool offers_click_through) {
   using Type = ads::AdProviderEvent::Type;
   switch (event.type) {
     case Type::kAdBreakStart:
-      EnterAd(event, capabilities, false);
+      EnterAd(event, capabilities, false, offers_click_through);
       break;
     case Type::kAdStart:
-      EnterAd(event, capabilities, true);
+      EnterAd(event, capabilities, true, offers_click_through);
       break;
     case Type::kAdProgress:
       OnProgress(event);
@@ -116,7 +115,7 @@ void AdUiTranslator::LeaveAdMode() {
 
 void AdUiTranslator::EnterAd(const ads::AdProviderEvent& event,
                              const ads::ProviderCapabilities& capabilities,
-                             bool started) {
+                             bool started, bool offers_click_through) {
   in_ad_mode_ = true;
   awaiting_first_progress_ = true;
   skip_available_ = false;
@@ -130,9 +129,8 @@ void AdUiTranslator::EnterAd(const ads::AdProviderEvent& event,
       .countdown_seconds = countdown_seconds_,
       .pod_index = PodIndex(event),
       .pod_size = Saturate(event.pod_size),
-      .click_through = started && !capabilities.renders_own_ui &&
-                       offers_click_through_ &&
-                       offers_click_through_(event.click_through_url)});
+      .click_through =
+          started && !capabilities.renders_own_ui && offers_click_through});
 }
 
 void AdUiTranslator::OnProgress(const ads::AdProviderEvent& event) {

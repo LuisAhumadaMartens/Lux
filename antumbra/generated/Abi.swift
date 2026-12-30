@@ -171,6 +171,7 @@ public enum LuxStatistic: UInt32 {
   case renditionCapReason = 14
   case playbackPath = 15
   case playbackPathReason = 16
+  case audioUnderruns = 17
 }
 
 public enum LuxRenditionCapReason: UInt32 {
@@ -290,6 +291,7 @@ public enum LuxUiAdFlag: UInt32 {
   case skippable = 1
   case providerRendersUi = 2
   case providerOwnsSkip = 4
+  case clickThrough = 8
 }
 
 public enum LuxThemeRegistrationFlag: UInt32 {
