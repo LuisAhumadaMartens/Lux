@@ -2301,7 +2301,9 @@ test("importing the media output asks about the claim before any player exists",
   assert.equal(api.asked.length, 1);
 });
 
-const afterPictureSeek = async ({ ranges = [[6, 10]], frames = true, clockTime, paused = true } = {}) => {
+const afterPictureSeek = async ({
+  ranges = [[6, 10]], frames = true, clockTime, paused = true, announces = true,
+} = {}) => {
   const environment = makeEnvironment();
   const source = opened(environment);
   source.durationValue = 12;
@@ -2309,7 +2311,7 @@ const afterPictureSeek = async ({ ranges = [[6, 10]], frames = true, clockTime, 
   element.readyState = 3;
   element.paused = paused;
   const assignments = seekingElement(environment, {
-    position: 9.5, seekable: [[0, 12]], clockTime,
+    position: 9.5, seekable: [[0, 12]], clockTime, announces,
   });
   const callbacks = new Map();
   let requests = 0;
@@ -2462,15 +2464,20 @@ test("returns to the position when playback interrupts a repaint", async () => {
   }
 });
 
-test("drops the old frame watch after a page seek", async () => {
-  const { element, assignments, callbacks, seeked, present, elapse } = await afterPictureSeek();
-  present(7.28);
-  await elapse();
-  element.currentTime = 6.5;
-  await seeked();
-  await elapse(3);
-  assert.deepEqual(assignments, [7.3, 6.5]);
-  assert.equal(callbacks.size, 0);
+test("drops the old frame watch after a nearby page seek", async () => {
+  for (const announces of [true, false]) {
+    const { element, assignments, callbacks, seeked, present, elapse } =
+      await afterPictureSeek({ announces });
+    present(8);
+    await elapse();
+    element.currentTime = 7.305;
+    await tick();
+    if (announces) assert.equal(callbacks.size, 0);
+    await seeked();
+    await elapse(3);
+    assert.deepEqual(assignments, [7.3, 7.305]);
+    assert.equal(callbacks.size, 0);
+  }
 });
 
 test("keeps a seek of the page that interrupts a repaint", async () => {
@@ -2501,11 +2508,16 @@ test("a reset replaces a repaint and a flush returns to its position", async () 
   replaced.present(8);
   await replaced.elapse(2);
   for (const buffer of replaced.source.buffers) buffer.ranges = [];
+  replaced.environment.events.length = 0;
   replaced.environment.controller.reset(3, 2);
+  await replaced.seeked();
+  assert.deepEqual(elementEvents(replaced.environment), []);
   await tick();
   await settleAll(replaced.source);
   await replaced.seeked();
   assert.deepEqual(replaced.assignments, [7.3, 7.3 - 0.1, 2]);
+  assert.equal(elementEvents(replaced.environment).at(-1).epoch, 3);
+  assert.equal(elementEvents(replaced.environment).at(-1).currentTime, 2);
   const flushed = await afterPictureSeek();
   flushed.present(8);
   await flushed.elapse(2);

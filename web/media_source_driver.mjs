@@ -426,7 +426,6 @@ export class MediaSourceController {
     this.#abandonSeekAhead();
     this.#stopWatchingPicture();
     if (position == null) this.#abandonRepaint();
-    this.#repaint = null;
     this.#reset = reset;
     this.#rotations = [];
     this.#pendingSeek = null;
@@ -465,7 +464,7 @@ export class MediaSourceController {
       return;
     }
     this.#stopWatchingPicture();
-    this.#abandonRepaint();
+    if (this.#reset === null) this.#abandonRepaint();
     this.#element.playbackRate = clampRate(rate);
     const started = this.#element.play();
     if (started && typeof started.catch === "function") {
@@ -932,6 +931,7 @@ export class MediaSourceController {
       return;
     }
     this.#epoch = reset.epoch;
+    this.#repaint = null;
     this.#reset = null;
     if (reset.position != null && this.#element.paused) this.#watchPicture(reset.position);
     for (const [trackId, track] of this.#tracks) {
@@ -947,7 +947,7 @@ export class MediaSourceController {
   }
 
   #watchPicture(position) {
-    this.#watchedPicture = { position, mediaTime: null, ticksAhead: 0 };
+    this.#watchedPicture = { position, settledTime: null, mediaTime: null, ticksAhead: 0 };
     this.#requestPresentedFrame();
   }
 
@@ -981,12 +981,13 @@ export class MediaSourceController {
       this.#stopWatchingPicture();
       return;
     }
-    if (this.#reset !== null || this.#pendingSeek !== null || element.seeking) {
-      picture.ticksAhead = 0;
+    if (picture.settledTime === null) return;
+    if (element.currentTime !== picture.settledTime) {
+      this.#stopWatchingPicture();
       return;
     }
-    if (Math.abs(element.currentTime - picture.position) > positionToleranceSeconds) {
-      this.#stopWatchingPicture();
+    if (element.seeking) {
+      picture.ticksAhead = 0;
       return;
     }
     const ahead = picture.mediaTime !== null &&
@@ -1019,7 +1020,7 @@ export class MediaSourceController {
 
   #advanceRepaint(tick = false) {
     const repaint = this.#repaint;
-    if (repaint === null) return;
+    if (repaint === null || this.#reset !== null) return;
     const element = this.#element;
     if (!element.paused) {
       this.#abandonRepaint();
@@ -1075,6 +1076,13 @@ export class MediaSourceController {
       position >= element.duration - bufferedMarginSeconds;
     if (clampedToEnd || Math.abs(position - target) <= bufferedMarginSeconds) {
       this.#pendingSeek = null;
+      const picture = this.#watchedPicture;
+      if (picture === null) return;
+      if (Math.abs(position - picture.position) <= positionToleranceSeconds) {
+        picture.settledTime = position;
+      } else {
+        this.#stopWatchingPicture();
+      }
     }
   }
 
@@ -1226,7 +1234,11 @@ export class MediaSourceController {
     }
     if (event.type === "play" || event.type === "playing") {
       this.#stopWatchingPicture();
-      this.#abandonRepaint();
+      if (this.#reset === null) this.#abandonRepaint();
+    }
+    if (event.type === "seeking" && this.#element.seeking &&
+        this.#watchedPicture?.settledTime != null) {
+      this.#stopWatchingPicture();
     }
     this.#advanceRepaint();
     this.#emitSnapshot();
