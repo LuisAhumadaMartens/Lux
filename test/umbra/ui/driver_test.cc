@@ -674,6 +674,32 @@ TEST_F(UiDriverTest,
   EXPECT_FALSE(driver_->TakeSnapshot()->modes.chrome_visible);
 }
 
+TEST_F(UiDriverTest, TheHideDelayFollowsTheLastInput) {
+  Create();
+  StartPlaying();
+  UiConfig config = driver_->Config();
+  config.auto_hide_ms = 1000;
+  config.hide_delays =
+      HideDelays{.pointer_ms = 2500, .touch_ms = 3000, .remote_ms = 4000};
+  driver_->SetConfig(config);
+  driver_->Dispatch(Intent{HideControls{}});
+  const auto hides_after = [this](std::int64_t delay_ms) {
+    driver_->Dispatch(Intent{ShowControls{}});
+    AdvanceMillis(delay_ms - 1);
+    EXPECT_TRUE(driver_->TakeSnapshot()->modes.chrome_visible) << delay_ms;
+    AdvanceMillis(1);
+    EXPECT_FALSE(driver_->TakeSnapshot()->modes.chrome_visible) << delay_ms;
+  };
+  hides_after(1000);
+  driver_->Dispatch(Intent{UseInput{.kind = InputKind::kPointer}});
+  EXPECT_FALSE(driver_->TakeSnapshot()->modes.chrome_visible);
+  hides_after(2500);
+  driver_->Dispatch(Intent{UseInput{.kind = InputKind::kTouch}});
+  hides_after(3000);
+  driver_->Dispatch(Intent{UseInput{.kind = InputKind::kRemote}});
+  hides_after(4000);
+}
+
 TEST_F(UiDriverTest, HidingAControlRemovesItAndMovesFocusByTheExistingRule) {
   Create();
   StartPlaying();

@@ -407,6 +407,12 @@ std::optional<umbra::ui::Intent> ToIntent(const lux_ui_intent& intent) {
       return ui::PointerTrackDistance{.distance_px = intent.value};
     case LUX_UI_INTENT_CYCLE_TIME_MODE:
       return ui::CycleTimeMode{};
+    case LUX_UI_INTENT_USE_INPUT:
+      if (intent.argument < 0 ||
+          intent.argument > static_cast<std::int32_t>(ui::InputKind::kRemote)) {
+        return std::nullopt;
+      }
+      return ui::UseInput{.kind = static_cast<ui::InputKind>(intent.argument)};
     case LUX_UI_INTENT_PLAY_NEXT:
       return ui::PlayNext{};
     case LUX_UI_INTENT_CANCEL_UP_NEXT:

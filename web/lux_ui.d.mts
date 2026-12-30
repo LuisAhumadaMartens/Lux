@@ -143,9 +143,10 @@ export declare const LuxUiIntent: Readonly<{
   AD_CLICK_THROUGH: 43;
   POINTER_TRACK_DISTANCE: 44;
   CYCLE_TIME_MODE: 45;
-  PLAY_NEXT: 46;
-  CANCEL_UP_NEXT: 47;
-  REPORT_UP_NEXT: 48;
+  USE_INPUT: 46;
+  PLAY_NEXT: 47;
+  CANCEL_UP_NEXT: 48;
+  REPORT_UP_NEXT: 49;
 }>;
 
 export type LuxUiIntentName = keyof typeof LuxUiIntent;

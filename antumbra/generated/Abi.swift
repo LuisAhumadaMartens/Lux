@@ -359,9 +359,10 @@ public enum LuxUiIntent: UInt32 {
   case adClickThrough = 43
   case pointerTrackDistance = 44
   case cycleTimeMode = 45
-  case playNext = 46
-  case cancelUpNext = 47
-  case reportUpNext = 48
+  case useInput = 46
+  case playNext = 47
+  case cancelUpNext = 48
+  case reportUpNext = 49
 }
 
 public enum LuxEvent {

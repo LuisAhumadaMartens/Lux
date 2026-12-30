@@ -1718,6 +1718,10 @@ intent clears it. The value must be finite.
 Asks to advance the time display to the next mode in `ui.time.toggle`, wrapping at the end. It does nothing when that
 setting is empty. It uses no operand.
 
+\def LUX_UI_INTENT_USE_INPUT
+Reports the kind of input the viewer uses now, which sets the delay before the controls hide. It uses the `argument`
+operand: 0 is a mouse, a pen or a trackpad, 1 is touch and 2 is a remote control. It does not show the controls.
+
 \def LUX_UI_INTENT_PLAY_NEXT
 Asks to play the next video now. It does nothing unless the Up next card is showing. It uses no operand.
 
