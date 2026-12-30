@@ -144,8 +144,8 @@ TEST_F(AnimationTest, SettingsMenuStyleDefaultsAndAcceptsEveryStyle) {
 }
 
 TEST_F(AnimationTest, MenuSlotsResolveOnlyWithFullMotion) {
-  constexpr std::string_view kSlots[] = {"menu.open", "menu.page",
-                                         "menu.choice", "menu.close"};
+  constexpr std::array<std::string_view, 4> kSlots = {
+      "menu.open", "menu.page", "menu.choice", "menu.close"};
   for (const std::string_view slot : kSlots) {
     const bool closing = slot == "menu.close";
     const std::string path = absl::StrCat("/animations/", slot);
