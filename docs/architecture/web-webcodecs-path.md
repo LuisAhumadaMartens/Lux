@@ -412,6 +412,14 @@ If the timestamp is unavailable, the driver subtracts elapsed context time from
 `baseLatency + outputLatency`, treating missing latency values as zero. The delay can
 be negative when the device has already played past the demand's context time.
 
+Firefox before 164 on Linux and other X11 desktops can deadlock a page inside `getOutputTimestamp()` or
+`outputLatency`. The first query holds the lock of the audio graph while it waits for PulseAudio, and PulseAudio waits
+for a data callback that needs that lock. The tab then stops answering for good. Mozilla fixed this in
+[bug 2087988](https://bugzilla.mozilla.org/show_bug.cgi?id=2087988). On those versions the driver reads neither value.
+It assumes an output latency of 25 ms, which is the figure that Firefox itself reports on Linux when it resists
+fingerprinting. Sound from a device with a much longer delay, such as a Bluetooth headset, therefore trails the picture
+by the difference. The user agent does not show the point release, so ESR 153 takes this path too.
+
 The sink adds the queued duration to the delay and floors it at zero.
 When the queue has drained, the calculation uses the current render position as the earliest
 start for the next sample.
