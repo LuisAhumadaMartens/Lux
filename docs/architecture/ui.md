@@ -418,6 +418,7 @@ With `lux-cli`, pass a comma-separated list such as `--set ui.double_tap_seek.de
   [the Compose renderer](android-compose.md#double-tap-seek) describes, and honour
   `ui.double_tap_seek.enabled`.
 
+Renderers send `UseInput` when the viewer changes between a mouse, touch and a remote control. The hide delay follows it.
 Pointer activity is `PointerActivity`, and `PointerEntered` and `PointerLeft` pin the chrome while the pointer
 is over the controls.
 
@@ -664,6 +665,12 @@ Keyboard and D-pad input move through the menu with `MenuNavigate`, `MenuActivat
 a submenu opens, a choice emits `MenuChoice{item_id}` and closes the menu, and a toggle emits `MenuChoice{item_id}`
 and stays open. An index past the end of the level, or a pick while the menu is closed, changes nothing.
 
+A host opens a separate page with `OpenPluginPanel{root}`. The root's identifier names the panel. While it is
+open, the menu section carries `plugin: true` and the displayed root. Its path, highlight and input use the
+settings menu rules. An activation emits `PluginChoice{panel_id, item_id}` to the host. A track refresh can
+replace the settings catalogue while the viewer stays on the same plug-in page. An ad break or entry into
+picture-in-picture closes that page. [Plug-in panel decision](../adr/0098-render-plug-in-panels-with-the-settings-menu.md).
+
 ## Custom controls and settings
 
 `RegisterControl{name, label_key, icon_token, slot}` adds a control of kind `custom` after the built-in controls of
@@ -684,6 +691,7 @@ created through the driver ([UI projection](ui-projection.md)); a change to a ke
 | Field | Key | Default |
 |-------|-------------|---------|
 | `auto_hide_ms` | `ui.controls.auto_hide_ms`, or the theme's `ui.controls.auto_hide_touch_ms` or `ui.controls.auto_hide_tv_ms` in those layouts | 3000 |
+| `hide_delays` | The same three keys, for a pointer, touch and a remote control | none |
 | `seek_step_ms` | `ui.controls.seek_step_ms`, or `ui.tv.seek_step_ms` in the TV layout | 5000, or 10000 on TV |
 | `volume_step` | `ui.controls.volume_step` | 0.05 |
 | `spinner_delay_ms` | `ui.spinner.delay_ms` | 500 |

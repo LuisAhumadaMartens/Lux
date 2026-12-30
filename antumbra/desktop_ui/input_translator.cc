@@ -340,7 +340,7 @@ void InputTranslator::OnButtonDown(Point point, bool touch,
   press_started_on_video_ = false;
   chrome_visible_at_press_ = chrome_visible;
   if (OnMenuButton(point, layout, true, out)) {
-    if (touch && menu_press_ && *menu_press_ >= 0 &&
+    if (touch && menu_press_ && !menu_press_->header &&
         layout.MenuCoversChrome()) {
       menu_touch_y_ = point.y;
     }
@@ -483,10 +483,10 @@ void InputTranslator::CancelPress(std::vector<Input>& out) {
   interaction_.pressed = std::nullopt;
   press_started_on_video_ = false;
   surface_click_.reset();
-  menu_press_ = std::nullopt;
+  menu_press_.reset();
   menu_touch_y_.reset();
   menu_close_press_ = false;
-  menu_dismiss_ = false;
+  menu_dismiss_.reset();
 }
 
 void InputTranslator::EndScroll(std::vector<Input>& out) {
@@ -591,9 +591,9 @@ bool InputTranslator::OnMenuButton(Point point, const Layout& layout,
                                    bool pressed, std::vector<Input>& out) {
   if (!layout.menu.has_value()) {
     interaction_.menu_row = std::nullopt;
-    menu_press_ = std::nullopt;
+    menu_press_.reset();
     menu_close_press_ = false;
-    menu_dismiss_ = false;
+    menu_dismiss_.reset();
     return false;
   }
   const MenuLayout& menu = *layout.menu;
@@ -601,23 +601,34 @@ bool InputTranslator::OnMenuButton(Point point, const Layout& layout,
     const std::optional<std::size_t> row = menu.HitRow(point);
     const bool over_close = menu.close && menu.close->hit.Contains(point);
     if (pressed) {
-      menu_press_ = row ? std::optional{menu.rows[*row].item} : std::nullopt;
+      menu_press_.reset();
+      if (row) {
+        const auto& picked = menu.rows[*row];
+        menu_press_ =
+            MenuPress{.target = picked.target, .header = picked.header};
+      }
       menu_close_press_ = over_close;
-      menu_dismiss_ = false;
+      menu_dismiss_.reset();
       return true;
     }
     const bool close = std::exchange(menu_close_press_, false) && over_close;
-    const std::optional<std::int32_t> started = menu_press_;
-    menu_press_ = std::nullopt;
+    const auto started = std::exchange(menu_press_, std::nullopt);
     if (close) {
-      out.emplace_back(umbra::ui::Intent{umbra::ui::OpenMenu{}});
-    } else if (row.has_value() && started == menu.rows[*row].item) {
+      out.emplace_back(
+          umbra::ui::Intent{umbra::ui::OpenMenu{.presented_page = menu.page}});
+    } else if (started && row) {
       const MenuRowLayout& picked = menu.rows[*row];
+      if (picked.target != started->target ||
+          picked.header != started->header) {
+        return true;
+      }
       if (picked.header) {
-        out.emplace_back(umbra::ui::Intent{umbra::ui::MenuBack{}});
+        out.emplace_back(umbra::ui::Intent{
+            umbra::ui::MenuBack{.presented_page = picked.target}});
       } else {
         out.emplace_back(umbra::ui::Intent{umbra::ui::MenuPick{
-            .index = static_cast<std::uint32_t>(picked.item)}});
+            .index = static_cast<std::uint32_t>(picked.item),
+            .presented_item = picked.target}});
       }
     }
     return true;
@@ -625,18 +636,18 @@ bool InputTranslator::OnMenuButton(Point point, const Layout& layout,
   menu_close_press_ = false;
   if (pressed) {
     const std::optional<ControlId> hit = layout.HitTest(point);
-    menu_press_ = std::nullopt;
-    menu_dismiss_ = !hit.has_value();
-    return menu_dismiss_;
+    menu_press_.reset();
+    menu_dismiss_ = hit.has_value() ? nullptr : menu.page;
+    return menu_dismiss_ != nullptr;
   }
-  const bool dismiss = menu_dismiss_;
-  menu_dismiss_ = false;
-  menu_press_ = std::nullopt;
+  auto dismiss = std::exchange(menu_dismiss_, nullptr);
+  menu_press_.reset();
   if (dismiss && !layout.HitTest(point).has_value()) {
-    out.emplace_back(umbra::ui::Intent{umbra::ui::OpenMenu{}});
+    out.emplace_back(umbra::ui::Intent{
+        umbra::ui::OpenMenu{.presented_page = std::move(dismiss)}});
     return true;
   }
-  return dismiss;
+  return dismiss != nullptr;
 }
 
 void InputTranslator::ScrollMenuByTouch(Point point, float anchor_y,

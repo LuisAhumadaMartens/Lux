@@ -142,6 +142,7 @@ export declare const LuxUiIntent: Readonly<{
   AD_CLICK_THROUGH: 43;
   POINTER_TRACK_DISTANCE: 44;
   CYCLE_TIME_MODE: 45;
+  USE_INPUT: 46;
 }>;
 
 export type LuxUiIntentName = keyof typeof LuxUiIntent;
@@ -221,6 +222,7 @@ export interface LuxUiMenuNode {
 }
 
 export interface LuxUiMenuSection {
+  readonly plugin?: boolean;
   readonly version: number;
   readonly open: boolean;
   readonly path: readonly number[];

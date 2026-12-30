@@ -31,6 +31,7 @@ bool IsHostEffect(const Effect& effect) {
          std::holds_alternative<BackToApp>(effect) ||
          std::holds_alternative<CustomAction>(effect) ||
          std::holds_alternative<MenuChoice>(effect) ||
+         std::holds_alternative<PluginChoice>(effect) ||
          std::holds_alternative<SkipAdRequested>(effect) ||
          std::holds_alternative<AdClickThroughRequested>(effect) ||
          std::holds_alternative<AdPauseRequested>(effect) ||

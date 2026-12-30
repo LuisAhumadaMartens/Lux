@@ -1597,6 +1597,12 @@ TEST_F(PlayerUiAdapterTest, TouchAndTelevisionHaveTheirOwnHideDelay) {
   EXPECT_EQ(delay(ui::Layout::kDesktop), 1500);
   EXPECT_EQ(delay(ui::Layout::kMobile), 2000);
   EXPECT_EQ(delay(ui::Layout::kTv), 4000);
+  for (const ui::Layout layout :
+       {ui::Layout::kDesktop, ui::Layout::kMobile, ui::Layout::kTv}) {
+    EXPECT_EQ(UiConfigFromSettings(*player_, layout, false).hide_delays,
+              (ui::HideDelays{
+                  .pointer_ms = 1500, .touch_ms = 2000, .remote_ms = 4000}));
+  }
 }
 
 TEST_F(PlayerUiAdapterTest, ConfigFollowsTheAutoHideSetting) {
