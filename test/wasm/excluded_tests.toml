@@ -176,3 +176,7 @@ reason = "Starts a thread, which the single-threaded builds cannot do."
 cases = [
   "ReadRequestTest.CancelRacingWithCompletionNeverCallsBackAfterCancel",
 ]
+
+[[excluded]]
+file = "test/umbra/player_ui/drag_seek_playback_test.cc"
+reason = "Plays through the default desktop port."

@@ -1556,7 +1556,7 @@ void PlaybackStateMachine::CompleteSeek() {
 }
 
 void PlaybackStateMachine::HandleEndOfPlayback() {
-  if (seeking_ || playback_ended_) {
+  if (seeking_ || scrub_held_ || playback_ended_) {
     return;
   }
   RefreshPosition();
@@ -2147,8 +2147,8 @@ void PlaybackStateMachine::EndQoeSession() {
 }
 
 double PlaybackStateMachine::DesiredPortRate() const {
-  if (paused_ || seeking_ || playback_ended_ || error_.has_value() ||
-      ready_ < ReadyState::kHaveFutureData) {
+  if (paused_ || scrub_held_ || seeking_ || playback_ended_ ||
+      error_.has_value() || ready_ < ReadyState::kHaveFutureData) {
     return 0.0;
   }
   return playback_rate_ * live_catchup_.rate;
@@ -3274,8 +3274,9 @@ void PlaybackStateMachine::EvaluateLive() {
     at_live_edge_ = at_edge;
     Fire(MediaEventType::kLiveEdgeChange);
   }
-  if (!live_.has_value() || error_.has_value() || paused_ || seeking_ ||
-      playback_ended_ || !IsBehindLiveWindow(*live_, live_policy_, position_)) {
+  if (!live_.has_value() || error_.has_value() || paused_ || scrub_held_ ||
+      seeking_ || playback_ended_ ||
+      !IsBehindLiveWindow(*live_, live_policy_, position_)) {
     return;
   }
   RecoverBehindWindow();
@@ -3299,6 +3300,21 @@ void PlaybackStateMachine::ClearLiveCatchUp() {
   }
   live_catchup_.rate = 1.0;
   SyncPortRateOrFail();
+}
+
+void PlaybackStateMachine::HoldForScrub(bool held) {
+  assert(sequence_.CalledOnValidSequence());
+  if (scrub_held_ == held) {
+    return;
+  }
+  scrub_held_ = held;
+  if (shut_down_) {
+    return;
+  }
+  if (!held && port_state_ == PortState::kEnded) {
+    HandleEndOfPlayback();
+  }
+  Reevaluate();
 }
 
 void PlaybackStateMachine::HoldLiveCatchUp(bool held) {

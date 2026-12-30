@@ -2222,7 +2222,7 @@ Attaches a UI to a player and writes its handle.
 
 `player` is the player to attach to, in any state: the UI starts from what the player is doing at the time. `config`
 gives the layout and the direction of the renderer's surface. The other UI settings are read once, during the call,
-from the player's `ui.*` and `ads.ui.*` settings and from `playback.seek.default_mode`. The UI starts with the theme that
+from the player's `ui.*` and `ads.ui.*` settings, `playback.seek.default_mode` and `playback.seek.drag_mode`. The UI starts with the theme that
 `ui.theme.id` names among the themes embedded in the build, or with the build's first theme when the setting is empty,
 resolved with the entries of `ui.theme.options`. `ui` receives the handle, and is set to zero when the call fails.
 

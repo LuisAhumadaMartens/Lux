@@ -47,7 +47,7 @@ Each region is a `std::variant`, so it is never in two states at once and a stat
 | Ad | `Content`, `Break{owner, skip, click_through}` |
 | Presentation | `Inline`, `Fullscreen`, `PictureInPicture{restore, captions_mirrored, menu, focus}` |
 | PiP request | `None`, `Held{automatic}` |
-| Scrub | `Idle`, `Scrubbing{fraction}` |
+| Scrub | `Idle`, `Scrubbing{fraction, exact}` |
 | Focus | `None{restore}`, `On{target, restore}` |
 
 Facts that are not modes (the `paused` attribute, volume, mute, duration, the seekable window, buffered ranges, ad
@@ -137,7 +137,7 @@ already reduced state of the regions before it, and returns only its own region.
    path and the highlight follow their items by id, so a row that arrives above them, such as Audio or Quality once
    the tracks are known, does not move the highlight to another item. A submenu on the path that no longer exists
    closes the menu.
-4. **Ad rule.** An ad break closes the menu and ends a scrub.
+4. **Ad rule.** An ad break closes the menu and ends a scrub. So do a new load, a cleared source and a failure.
 5. **Menu rule.** A menu whose path or highlight no longer exists closes.
 6. **Presentation and PiP request.** See [Picture-in-picture](#picture-in-picture).
 7. **PiP rule.** While in PiP, the menu is closed and a scrub ends. When PiP ends, the suspended menu reopens.

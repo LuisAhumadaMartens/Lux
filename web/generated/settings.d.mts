@@ -141,6 +141,7 @@ export interface LuxSettingValues {
   "playback.rate.max": number;
   "playback.rate.min": number;
   "playback.seek.default_mode": "accurate" | "fast";
+  "playback.seek.drag_mode": "accurate" | "fast";
   "playback.seek.fast_mode_snap": "previous" | "nearest";
   "playback.sync.audio_offset_ms": number;
   "playback.sync.frame_drop_lateness_percent": number;

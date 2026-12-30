@@ -15,6 +15,9 @@ struct PlayerSeek {
   Micros position_us = 0;
   bool precise = true;
 };
+struct PlayerScrubHold {
+  bool held = false;
+};
 struct PlayerSetVolume {
   double volume = 0;
 };
@@ -51,7 +54,8 @@ using Effect =
                  PlayerSetMuted, PlayerToggleCaptions, PlayerSeekToLive,
                  RequestPresentation, StartTimer, BackToApp, CustomAction,
                  MenuChoice, SkipAdRequested, SetCaptionMirroring,
-                 AdClickThroughRequested, AdPauseRequested, AdResumeRequested>;
+                 AdClickThroughRequested, AdPauseRequested, AdResumeRequested,
+                 PlayerScrubHold>;
 
 struct SequencedEffect {
   std::uint64_t sequence = 0;

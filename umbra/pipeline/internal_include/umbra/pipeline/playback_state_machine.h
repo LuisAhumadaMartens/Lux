@@ -210,6 +210,7 @@ class PlaybackStateMachine {
   [[nodiscard]] bool PreservesPitch() const { return preserves_pitch_; }
   [[nodiscard]] double GetDefaultPlaybackRate() const { return default_rate_; }
   [[nodiscard]] double GetLiveCatchUpRate() const { return live_catchup_.rate; }
+  void HoldForScrub(bool held);
   void HoldLiveCatchUp(bool held);
   [[nodiscard]] double GetVolume() const { return volume_; }
   [[nodiscard]] bool IsMuted() const { return muted_; }
@@ -563,6 +564,7 @@ class PlaybackStateMachine {
   uint64_t seek_resolution_ = 0;
   bool paused_ = true;
   bool seeking_ = false;
+  bool scrub_held_ = false;
   bool resolving_seek_ = false;
   bool playback_ended_ = false;
   bool opened_ = false;

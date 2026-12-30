@@ -543,7 +543,7 @@ void ReduceMediaIntent(Media& media, const View& view, const Input& input,
     if (const auto* scrubbing =
             std::get_if<scrub::Scrubbing>(&view.prev->scrub)) {
       SeekTo(media, FractionToPosition(media, scrubbing->fraction), now,
-             scrubbing->dragged ||
+             scrubbing->exact || scrubbing->dragged ||
                  config.default_seek_mode == DefaultSeekMode::kAccurate,
              fx);
     }
@@ -818,21 +818,22 @@ AdRegion ReduceAd(const AdRegion& region, const Input& input) {
   return next;
 }
 
-void SendFastSeek(scrub::Scrubbing& scrubbing, const Media& media, Fx& fx) {
+void SendDragSeek(scrub::Scrubbing& scrubbing, const Media& media, Fx& fx) {
   scrubbing.last_sent = scrubbing.fraction;
   scrubbing.outstanding = true;
   fx.Emit(
       PlayerSeek{.position_us = FractionToPosition(media, scrubbing.fraction),
-                 .precise = false});
+                 .precise = scrubbing.exact});
 }
 
 ScrubRegion ReduceScrub(const ScrubRegion& region, const View& view,
                         const Input& input, Fx& fx) {
   const Media& media = view.next->media;
   if (const auto* begin = As<ScrubBegin>(input)) {
-    scrub::Scrubbing scrubbing{.fraction =
-                                   std::clamp(begin->fraction, 0.0, 1.0)};
-    SendFastSeek(scrubbing, media, fx);
+    scrub::Scrubbing scrubbing{
+        .fraction = std::clamp(begin->fraction, 0.0, 1.0),
+        .exact = view.config->drag_seek_mode == DragSeekMode::kAccurate};
+    SendDragSeek(scrubbing, media, fx);
     return scrubbing;
   }
   const auto* current = std::get_if<scrub::Scrubbing>(&region);
@@ -840,23 +841,36 @@ ScrubRegion ReduceScrub(const ScrubRegion& region, const View& view,
     return region;
   }
   scrub::Scrubbing scrubbing = *current;
-  if (As<ScrubEnd>(input) != nullptr || As<ScrubCancel>(input) != nullptr) {
+  if (As<ScrubEnd>(input) != nullptr || As<ScrubCancel>(input) != nullptr ||
+      As<LoadStarted>(input) != nullptr ||
+      As<SourceCleared>(input) != nullptr ||
+      As<PlaybackFailed>(input) != nullptr) {
     return scrub::Idle{};
   }
   if (const auto* move = As<ScrubMove>(input)) {
     const double fraction = std::clamp(move->fraction, 0.0, 1.0);
     scrubbing.dragged = scrubbing.dragged || fraction != scrubbing.fraction;
     scrubbing.fraction = fraction;
-    if (!scrubbing.outstanding) {
-      SendFastSeek(scrubbing, media, fx);
+    if (!scrubbing.outstanding && scrubbing.frame_timer == 0) {
+      SendDragSeek(scrubbing, media, fx);
     }
-  } else if (As<Seeked>(input) != nullptr) {
+  } else if (As<Seeked>(input) != nullptr && scrubbing.outstanding) {
     scrubbing.outstanding = false;
+    scrubbing.frame_timer = fx.Arm(TimerKind::kDragFrame, kDragFrameHoldUs);
+  } else if (const auto* timer = As<TimerFired>(input);
+             timer != nullptr && timer->kind == TimerKind::kDragFrame &&
+             timer->generation == scrubbing.frame_timer) {
+    scrubbing.frame_timer = 0;
     if (scrubbing.last_sent != scrubbing.fraction) {
-      SendFastSeek(scrubbing, media, fx);
+      SendDragSeek(scrubbing, media, fx);
     }
   }
   return scrubbing;
+}
+
+bool HoldsPlayback(const ScrubRegion& region) {
+  const auto* scrubbing = std::get_if<scrub::Scrubbing>(&region);
+  return scrubbing != nullptr && scrubbing->exact;
 }
 
 MenuRegion CloseOrPop(const menu::Open& open) {
@@ -1562,6 +1576,9 @@ Step Reduce(const UiState& previous, const UiConfig& config, Micros now_us,
   SyncPlayhead(next, now_us);
   SampleValue(next, now_us, fx);
   AnnounceChanges(previous, next);
+  if (HoldsPlayback(previous.scrub) != HoldsPlayback(next.scrub)) {
+    fx.Emit(PlayerScrubHold{.held = HoldsPlayback(next.scrub)});
+  }
   next.next_timer = fx.next_timer;
   step.effects = std::move(fx.effects);
   return step;

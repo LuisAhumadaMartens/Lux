@@ -62,6 +62,12 @@ void WriteEffect(JsonWriter& out, const SequencedEffect& sequenced) {
                    out.Key("effect");
                    out.String("player_toggle_captions");
                  },
+                 [&out](const PlayerScrubHold& hold) {
+                   out.Key("effect");
+                   out.String("player_scrub_hold");
+                   out.Key("held");
+                   out.Bool(hold.held);
+                 },
                  [&out](const PlayerSeekToLive&) {
                    out.Key("effect");
                    out.String("player_seek_to_live");

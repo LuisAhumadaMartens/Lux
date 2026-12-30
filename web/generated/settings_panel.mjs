@@ -3290,6 +3290,35 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "playback.seek.drag_mode",
+    "group": "playback",
+    "kind": "enum",
+    "control": "select",
+    "default": "accurate",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "accurate",
+        "description": "Show the exact frame at the pointer and hold playback until the drag ends."
+      },
+      {
+        "value": "fast",
+        "description": "Show a nearby keyframe while dragging and seek to the exact frame on release."
+      }
+    ],
+    "description": "Picture shown while the seek bar is dragged. The default is `accurate`; `fast` suits devices too slow to decode from a keyframe on each move. A change applies to the next drag.",
+    "apply": "live",
+    "audience": "end_user",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "playback.seek.fast_mode_snap",
     "group": "playback",
     "kind": "enum",

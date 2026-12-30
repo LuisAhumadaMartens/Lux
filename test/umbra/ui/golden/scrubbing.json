@@ -29,7 +29,12 @@
       "sequence": 5,
       "effect": "player_seek",
       "position_us": 150000000,
-      "precise": false
+      "precise": true
+    },
+    {
+      "sequence": 6,
+      "effect": "player_scrub_hold",
+      "held": true
     }
   ],
   "view_model": {

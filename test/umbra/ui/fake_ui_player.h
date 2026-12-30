@@ -29,6 +29,9 @@ class FakeUiPlayer final : public UiPlayer {
     calls.push_back((precise ? "seek:" : "fast_seek:") +
                     std::to_string(position_us));
   }
+  void HoldForScrub(bool held) override {
+    calls.emplace_back(held ? "hold:true" : "hold:false");
+  }
   void SetVolume(double volume) override {
     calls.push_back("volume:" + std::to_string(volume));
   }

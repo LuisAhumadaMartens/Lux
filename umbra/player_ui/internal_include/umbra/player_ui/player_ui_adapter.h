@@ -49,6 +49,7 @@ class PlayerUiAdapter final : public ui::UiPlayer {
   void Play() override;
   void Pause() override;
   void Seek(ui::Micros position_us, bool precise) override;
+  void HoldForScrub(bool held) override;
   void SetVolume(double volume) override;
   void SetMuted(bool muted) override;
   [[nodiscard]] bool SelectAudio(std::string_view id) override;
@@ -69,6 +70,7 @@ class PlayerUiAdapter final : public ui::UiPlayer {
   player::Player& player_;
   Observer* observer_ = nullptr;
   std::vector<player::Subscription> subscriptions_;
+  bool held_for_scrub_ = false;
   std::shared_ptr<int> alive_ = std::make_shared<int>(0);
 };
 

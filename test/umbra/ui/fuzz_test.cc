@@ -303,7 +303,7 @@ Input RandomInput(Rng& rng) {
   if (pick < 92) {
     return RandomCatalog(rng);
   }
-  return TimerFired{.kind = static_cast<TimerKind>(rng.Below(4)),
+  return TimerFired{.kind = static_cast<TimerKind>(rng.Below(5)),
                     .generation = rng.Below(40)};
 }
 
