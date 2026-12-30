@@ -179,15 +179,18 @@ class LuxImaAdsTest {
     }
 
     @Test
-    fun theRemoteSkipsASkippableAd() {
-        instrumentation.setInTouchMode(false)
+    fun aSkippableAdIsOfferedAndTheTelevisionRemoteSkipsIt() {
+        val television =
+            instrumentation.context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+        if (television) instrumentation.setInTouchMode(false)
         play(
             { server, _ -> inline(server.url(LONG_AD), 8, "skipoffset=\"00:00:02\"") },
-            remote = ::pressCentreOnceSkippable,
+            remote = { if (television) pressCentreOnceSkippable(it) },
         ) { playback ->
             val recorder = playback.recorder
-            assertEquals(recorder.toString(), 1, recorder.count(LuxImaAdEventType.Skipped))
-            assertEquals(recorder.toString(), 0, recorder.count(LuxImaAdEventType.Completed))
+            assertTrue(recorder.toString(), LuxImaAdEventType.SkippableStateChanged in recorder.events)
+            assertEquals(recorder.toString(), if (television) 1 else 0, recorder.count(LuxImaAdEventType.Skipped))
+            assertEquals(recorder.toString(), if (television) 0 else 1, recorder.count(LuxImaAdEventType.Completed))
             assertContentResumes(playback)
         }
     }
