@@ -494,6 +494,10 @@ embeds the compiled themes through `LUX_THEMES`, which lists theme folders and d
 first is the default theme, and a build with a UI needs at least one.
 [The theme folder reference](docs/architecture/theme-bundle.md) describes the format.
 
+`themes/dawn/` is generated from the shared base and the recipe in `tools/design/official_themes/`. Change those files and
+run `python3 tools/design/generate_themes.py`; `--check` fails on any difference.
+[Official themes from one base](docs/architecture/official-themes.md) lists the steps.
+
 ### Settings
 
 Settings are declared in `settings/schema/` and generate the committed C++ registry. After editing the schema,
