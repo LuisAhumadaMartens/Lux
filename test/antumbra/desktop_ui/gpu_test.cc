@@ -1176,9 +1176,11 @@ std::vector<double> Volumes(const std::vector<std::string>& calls) {
 class DesktopUiInputTest : public UiGpuTest {
  protected:
   void SetUpRig(
-      umbra::ui::DragSeekMode drag_mode = umbra::ui::DragSeekMode::kAccurate) {
+      umbra::ui::DragSeekMode drag_mode = umbra::ui::DragSeekMode::kAccurate,
+      std::int32_t width = testing::kLogicalWidth) {
     RigOptions options = Options();
     options.config.drag_seek_mode = drag_mode;
+    options.width = width;
     rig_ = MakeRig(options);
     if (rig_ == nullptr) {
       return;
@@ -1233,6 +1235,8 @@ class DesktopUiInputTest : public UiGpuTest {
               effect);
         });
   }
+
+  void ExpectLearnMoreClickThrough(std::int32_t width, bool has_label);
 
   void Send(SDL_Event event, bool seek_on_horizontal_scroll = false) {
     SDL_PushEvent(&event);
@@ -1332,8 +1336,9 @@ TEST_P(DesktopUiInputTest, KeyboardRequestsSkipWhenItGainsFocus) {
   EXPECT_TRUE(Calls().empty());
 }
 
-TEST_P(DesktopUiInputTest, MouseOpensTheClickThroughFromLearnMore) {
-  SetUpRig();
+void DesktopUiInputTest::ExpectLearnMoreClickThrough(std::int32_t width,
+                                                     bool has_label) {
+  SetUpRig(umbra::ui::DragSeekMode::kAccurate, width);
   if (rig_ == nullptr) {
     return;
   }
@@ -1343,7 +1348,7 @@ TEST_P(DesktopUiInputTest, MouseOpensTheClickThroughFromLearnMore) {
   const ControlLayout* learn_more =
       layout.Find(umbra::ui::ControlId::kAdLearnMore);
   ASSERT_NE(learn_more, nullptr);
-  ASSERT_TRUE(learn_more->label.has_value());
+  ASSERT_EQ(learn_more->label.has_value(), has_label);
   const Point centre = learn_more->hit.Centre();
   const Point reserved = layout.provider_reserved.Centre();
   Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, reserved.x, reserved.y));
@@ -1360,6 +1365,14 @@ TEST_P(DesktopUiInputTest, MouseOpensTheClickThroughFromLearnMore) {
   EXPECT_EQ(ClickThroughRequests(), 1);
   EXPECT_EQ(SkipRequests(), 0);
   EXPECT_TRUE(Calls().empty());
+}
+
+TEST_P(DesktopUiInputTest, MouseOpensTheClickThroughFromLearnMore) {
+  ExpectLearnMoreClickThrough(620, true);
+}
+
+TEST_P(DesktopUiInputTest, MouseOpensTheClickThroughFromCompactLearnMore) {
+  ExpectLearnMoreClickThrough(619, false);
 }
 
 TEST_P(DesktopUiInputTest, LearnMoreIsNotDrawnWithoutAClickThrough) {

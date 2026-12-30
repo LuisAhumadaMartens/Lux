@@ -2588,7 +2588,7 @@ class Painter {
                          const Rgba& colour) {
     const float width = 26.0F * scale;
     const float height = 14.0F * scale;
-    const Rect cap{track.FromStart(played, 0, rtl) - width / 2,
+    const Rect cap{track.FromStart(played, 0, rtl) - (width / 2),
                    track.Bottom() - height, width, height};
     Moved(KnobPose(), cap, [&] {
       Occupy(cap, colour.alpha);
