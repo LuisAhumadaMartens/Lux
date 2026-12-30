@@ -865,6 +865,40 @@ test("a control registered on the element reaches every UI and draws its slotted
   });
 });
 
+test("either split clock label cycles and a clock without a cycle is inert", async () => {
+  const pageErrors = [];
+  await withPlayer({}, { pageErrors, settings: defaults, state: playing, sections: { position: 20_000_000 } }, async (page) => {
+    await fixture(page, async ({ ui }) => {
+      const { LuxUiViewSection } = await import("/web/lux_ui.mjs");
+      ui.sections.layout = { active: true, ad_band: [], regions: [{ region: "bottom", rows: [[
+        { item: "time_primary" }, { item: "progress" }, { item: "time_secondary" },
+      ]] }] };
+      ui.sections.progress = { time_mode: "split_total", time_toggle: true };
+      ui.pendingChanged |= (1 << LuxUiViewSection.LAYOUT) | (1 << LuxUiViewSection.PROGRESS);
+      ui.emitFrame();
+    });
+    assert.deepEqual(pageErrors, []);
+    const primary = page.locator('lux-player [part="time"]');
+    const secondary = page.locator("lux-player [part~=time-secondary]");
+    assert.equal(await primary.textContent(), "0:20");
+    assert.equal(await secondary.textContent(), "1:40");
+    await clearCalls(page);
+    await primary.click();
+    await secondary.press("Enter");
+    assert.deepEqual(await intents(page), [["CYCLE_TIME_MODE", {}], ["CYCLE_TIME_MODE", {}]]);
+    await fixture(page, async ({ ui }) => {
+      const { LuxUiViewSection } = await import("/web/lux_ui.mjs");
+      ui.sections.progress = { time_mode: "split_remaining", time_toggle: false };
+      ui.pendingChanged |= 1 << LuxUiViewSection.PROGRESS;
+      ui.emitFrame();
+    });
+    assert.equal(await secondary.getAttribute("role"), null);
+    await clearCalls(page);
+    await secondary.click();
+    assert.deepEqual(await intents(page), []);
+  });
+});
+
 test("the seek bar draws the sections and sends clicks and drags as intents", async () => {
   const sections = { position: 20_000_000, fraction: 0.2, elapsed: 20, total: 100, buffered: [[0, 50_000_000]] };
   await withPlayer({}, { settings: defaults, state: playing, sections }, async (page) => {

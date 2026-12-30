@@ -104,6 +104,7 @@ struct Layout {
   bool elapsed_time_only = false;
   std::optional<Rect> minimal_track;
   bool resting_seek_visible = false;
+  bool clock_cycle = false;
   std::optional<TextBlock> ad_position;
   std::optional<TextBlock> ad_countdown;
   float time_baseline = 0;
@@ -116,6 +117,7 @@ struct Layout {
   [[nodiscard]] const ControlLayout* Find(umbra::ui::ControlId id) const;
   [[nodiscard]] std::optional<umbra::ui::ControlId> HitTest(Point point) const;
   [[nodiscard]] bool MenuCoversChrome() const;
+  [[nodiscard]] bool HitsClock(Point point) const;
   [[nodiscard]] bool InBand(Point point) const;
   [[nodiscard]] bool IntersectsProviderReserved(const Rect& view) const;
 };

@@ -1084,6 +1084,34 @@ TEST(InputTranslatorTest, TouchSeekMarginsLeaveOtherControlsInCharge) {
       translator.Translate(mouse, layout, true)));
 }
 
+TEST(InputTranslatorTest, EitherClockLabelCanCycleOnRelease) {
+  Layout layout;
+  layout.viewport = Size{640.0F, 360.0F};
+  layout.band = Rect{0.0F, 300.0F, 640.0F, 60.0F};
+  layout.time_box = Rect{20.0F, 310.0F, 55.0F, 30.0F};
+  layout.secondary_time_box = Rect{540.0F, 310.0F, 55.0F, 30.0F};
+  layout.clock_cycle = true;
+  InputTranslator translator;
+  SDL_Event button{};
+  button.button.button = SDL_BUTTON_LEFT;
+  button.button.which = 1;
+  button.button.y = 320.0F;
+  const auto click = [&](float start, float end) {
+    button.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    button.button.x = start;
+    EXPECT_FALSE(Contains<umbra::ui::CycleTimeMode>(
+        translator.Translate(button, layout, true)));
+    button.button.x = end;
+    return Release(translator, button, layout, true, {});
+  };
+  EXPECT_TRUE(Contains<umbra::ui::CycleTimeMode>(click(35.0F, 35.0F)));
+  EXPECT_TRUE(Contains<umbra::ui::CycleTimeMode>(click(560.0F, 560.0F)));
+  EXPECT_FALSE(Contains<umbra::ui::CycleTimeMode>(click(560.0F, 500.0F)));
+  EXPECT_FALSE(Contains<umbra::ui::CycleTimeMode>(click(500.0F, 560.0F)));
+  layout.clock_cycle = false;
+  EXPECT_FALSE(Contains<umbra::ui::CycleTimeMode>(click(35.0F, 35.0F)));
+}
+
 TEST(InputTranslatorTest, MouseHoverAndTouchActivationCanAlternate) {
   Layout layout;
   layout.viewport = Size{640.0F, 360.0F};
