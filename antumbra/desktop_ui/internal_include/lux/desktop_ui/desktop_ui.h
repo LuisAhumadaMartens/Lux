@@ -137,6 +137,7 @@ class DesktopUi {
   std::uint16_t animated_slots_ = 0;
   std::uint16_t reduced_animation_slots_ = 0;
   bool glass_surfaces_ = false;
+  bool window_focused_ = true;
   StringCatalogue catalogue_;
   std::shared_ptr<const std::vector<std::uint8_t>> inherited_font_;
   std::shared_ptr<const std::vector<std::uint8_t>> system_font_;
@@ -150,7 +151,6 @@ class DesktopUi {
   std::int64_t scroll_time_us_ = 0;
   ChromeFade fade_;
   ChromeFade volume_fade_;
-  bool window_focused_ = true;
   ChromeFade volume_motion_;
   ThemedChromeMotion chrome_motion_;
   std::shared_ptr<const umbra::ui::ViewModel> snapshot_;
@@ -158,7 +158,6 @@ class DesktopUi {
   std::optional<ErrorAction> error_focus_;
   std::optional<ErrorAction> error_hover_;
   std::optional<ErrorAction> error_press_;
-  SDL_MouseID error_press_device_ = 0;
   std::int64_t error_copied_until_ = 0;
   DrawList draw_list_;
   PresentationGeometry geometry_;
@@ -173,6 +172,7 @@ class DesktopUi {
   std::unique_ptr<CaptionMotions> caption_motions_;
   std::vector<std::string> caption_tracks_;
   std::unique_ptr<AccessibilityPublisher> accessibility_;
+  SDL_MouseID error_press_device_ = 0;
   bool animating_ = false;
 };
 

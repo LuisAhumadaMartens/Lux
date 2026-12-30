@@ -2404,6 +2404,12 @@ class Painter {
     }
   }
 
+  [[nodiscard]] static Rgba ControlInk(float alpha) {
+    Rgba colour = kControlInkColour;
+    colour.alpha = alpha;
+    return colour;
+  }
+
   [[nodiscard]] static Rgba ControlShadow(float alpha) {
     Rgba colour = kControlShadowColour;
     colour.alpha = alpha;
@@ -3015,8 +3021,7 @@ class Painter {
         list_.StrokeRoundedRect(button->box, radius, 1,
                                 Scaled(kCentrePlayBorder, alpha));
       }
-      list_.DrawIcon(button->icon, button->icon_id, Rgba{1, 1, 1, alpha},
-                     shadow);
+      list_.DrawIcon(button->icon, button->icon_id, ControlInk(alpha), shadow);
     });
   }
 
@@ -3134,8 +3139,8 @@ class Painter {
     if (panel) {
       list_.StrokeRoundedRect(
           surface.area, surface.radius, 1,
-          Rgba{1, 1, 1,
-               alpha * towards(kGlassNearBorderOpacity, kGlassBorderOpacity)});
+          ControlInk(alpha *
+                     towards(kGlassNearBorderOpacity, kGlassBorderOpacity)));
     }
   }
 

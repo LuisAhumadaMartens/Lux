@@ -191,6 +191,22 @@ bool IsOneOf(const base::JsonValue* value,
          std::ranges::find(allowed, std::string_view(*text)) != allowed.end();
 }
 
+std::optional<std::string> ControlChoiceProblem(std::string_view key,
+                                                const base::JsonValue* value) {
+  if (key == "ui.controls.centre_play" &&
+      !IsOneOf(value, {"none", "bare", "disc", "glass"})) {
+    return std::string("the centre play button is none, bare, disc or glass");
+  }
+  if (key == "ui.controls.glass" &&
+      !IsOneOf(value, {"full", "inset", "awake"})) {
+    return std::string("the control glass is full, inset or awake");
+  }
+  if (key == "ui.time.separator" && !IsOneOf(value, {"slash", "bar", "dot"})) {
+    return std::string("the time separator is slash, bar or dot");
+  }
+  return std::nullopt;
+}
+
 std::optional<std::string> ControlAppearanceSettingProblem(
     std::string_view key, const base::JsonValue* value) {
   if (key == "ui.progress.rest_height_px" ||
@@ -210,18 +226,6 @@ std::optional<std::string> ControlAppearanceSettingProblem(
       return std::string(
           "showing the buffered range or the control shadows is a boolean");
     }
-  } else if (key == "ui.controls.centre_play") {
-    if (!IsOneOf(value, {"none", "bare", "disc", "glass"})) {
-      return std::string("the centre play button is none, bare, disc or glass");
-    }
-  } else if (key == "ui.controls.glass") {
-    if (!IsOneOf(value, {"full", "inset", "awake"})) {
-      return std::string("the control glass is full, inset or awake");
-    }
-  } else if (key == "ui.time.separator") {
-    if (!IsOneOf(value, {"slash", "bar", "dot"})) {
-      return std::string("the time separator is slash, bar or dot");
-    }
   } else if (key == "ui.progress.rest_opacity" ||
              key == "ui.progress.near_opacity" ||
              key == "ui.surface.bottom_shade.height" ||
@@ -234,6 +238,8 @@ std::optional<std::string> ControlAppearanceSettingProblem(
           "an opacity, shade height or shade strength is a "
           "number from 0 to 1");
     }
+  } else {
+    return ControlChoiceProblem(key, value);
   }
   return std::nullopt;
 }

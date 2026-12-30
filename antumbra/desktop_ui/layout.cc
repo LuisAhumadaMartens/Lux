@@ -14,6 +14,7 @@
 
 #include "absl/strings/str_cat.h"
 #include "lux/desktop_ui/error_style.h"
+#include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/icons.h"
 #include "lux/desktop_ui/player_widths.h"
@@ -1113,10 +1114,11 @@ class Packer {
   void AddSurface(const RegionPlan& region, Rect area, std::string_view name) {
     float radius = 0;
     if (region.styled && name == "bottom" && !area.Empty()) {
-      area.x += spacing_->glass_side;
-      area.width -= 2 * spacing_->glass_side;
-      area.height -= spacing_->glass_bottom;
-      radius = spacing_->glass_radius;
+      const BarSpacing bar = Bar();
+      area.x += bar.glass_side;
+      area.width -= 2 * bar.glass_side;
+      area.height -= bar.glass_bottom;
+      radius = bar.glass_radius;
     }
     if (!region.surface.empty() && !area.Empty()) {
       layout_.surfaces.push_back(SurfaceArea{.area = area,
@@ -1652,9 +1654,10 @@ BarSpacing BarSpacingFor(const umbra::ui::ControlSpacing& spacing,
   }
   const bool panel = conditions.glass != umbra::ui::ControlGlass::kFull;
   if (panel) {
-    const GlassPanel& glass = portrait ? kPortraitGlassPanel
-                              : small  ? kSmallGlassPanel
-                                       : kWideGlassPanel;
+    GlassPanel glass = small ? kSmallGlassPanel : kWideGlassPanel;
+    if (portrait) {
+      glass = kPortraitGlassPanel;
+    }
     sizes.side = glass.side + glass.inline_side;
     sizes.bottom = glass.bottom + glass.block;
     sizes.glass_top = glass.block;
