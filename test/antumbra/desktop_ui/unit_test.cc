@@ -1627,6 +1627,9 @@ class LayoutTest : public ::testing::Test {
     scenario(*harness_);
     snapshot_ = harness_->Snapshot();
     style_ = testing::ThemeStyle(selection);
+    if (replay_disc_.has_value()) {
+      style_.surfaces["replay-disc"] = *replay_disc_;
+    }
     catalogue_ = StringCatalogue(locale);
     return Relayout(viewport);
   }
@@ -1652,6 +1655,7 @@ class LayoutTest : public ::testing::Test {
   bool volume_open_ = false;
   bool volume_touch_ = false;
   Style style_;
+  std::optional<SurfaceStyle> replay_disc_;
   StringCatalogue catalogue_;
 };
 
@@ -2503,19 +2507,19 @@ TEST_F(LayoutTest, TokenModesChangeTheMetricsWithoutRendererChanges) {
   EXPECT_GT(big.band.height, desktop.band.height);
 }
 
-TEST_F(LayoutTest, ErrorPanelIsCentredAndStartAligned) {
+TEST_F(LayoutTest, ErrorPanelIsCentredInBothReadingDirections) {
   const Layout layout = Compute(testing::Failed, Size{480, 270});
   ASSERT_TRUE(layout.error.has_value());
   const Rect panel = layout.error->panel;
   EXPECT_NEAR(panel.Centre().x, 240.0F, 0.5F);
-  EXPECT_NEAR(panel.Centre().y, layout.band.y / 2, 0.5F);
-  EXPECT_LT(layout.error->icon.x, panel.Centre().x);
+  EXPECT_NEAR(panel.Centre().y, 135.0F, 0.5F);
+  EXPECT_NEAR(layout.error->icon.Centre().x, panel.Centre().x, 0.5F);
   ASSERT_FALSE(layout.error->title.empty());
   EXPECT_FALSE(layout.error->title.front().shaped.glyphs.empty());
   const Layout mirrored =
       Compute(testing::Failed, Size{480, 270}, {}, Locale::kPseudoMirrored);
   ASSERT_TRUE(mirrored.error.has_value());
-  EXPECT_GT(mirrored.error->icon.x, mirrored.error->panel.Centre().x);
+  EXPECT_NEAR(mirrored.error->icon.Centre().x, 240.0F, 0.5F);
 }
 
 TEST_F(LayoutTest, ErrorTextWrapsToStayInsideThePanelAtNarrowViewports) {
@@ -2523,7 +2527,7 @@ TEST_F(LayoutTest, ErrorTextWrapsToStayInsideThePanelAtNarrowViewports) {
                                        Locale::kPseudoAccented,
                                        Locale::kPseudoMirrored};
   for (const Locale locale : locales) {
-    for (const float width : {320.0F, 200.0F, 120.0F}) {
+    for (const float width : {400.0F, 320.0F, 200.0F, 120.0F}) {
       for (auto* scenario : {&testing::Failed<umbra::ui::Harness>,
                              &testing::FailedOther<umbra::ui::Harness>}) {
         SCOPED_TRACE(::testing::Message()
@@ -2535,7 +2539,7 @@ TEST_F(LayoutTest, ErrorTextWrapsToStayInsideThePanelAtNarrowViewports) {
         EXPECT_GE(error.panel.x, 0.0F);
         EXPECT_LE(error.panel.Right(), width + 0.01F);
         ASSERT_FALSE(error.title.empty());
-        ASSERT_FALSE(error.message.empty());
+        EXPECT_EQ(error.message.empty(), width < 340.0F);
         for (const std::vector<TextBlock>* group :
              {&error.title, &error.message}) {
           for (const TextBlock& line : *group) {
@@ -2551,24 +2555,37 @@ TEST_F(LayoutTest, ErrorTextWrapsToStayInsideThePanelAtNarrowViewports) {
   }
 }
 
-TEST_F(LayoutTest, WrappedErrorMessageKeepsTheTrailingErrorCode) {
-  const Layout layout =
-      Compute(testing::FailedOther, Size{320, 270}, {}, Locale::kRussian);
+TEST_F(LayoutTest, FatalErrorCodeIsSeparateFromItsLocalisedAdvice) {
+  const Layout retryable = Compute(testing::Failed, Size{480, 270});
+  ASSERT_TRUE(retryable.error.has_value());
+  EXPECT_EQ(retryable.error->heading, "Can’t connect");
+  EXPECT_EQ(retryable.error->advice, "Check your connection, then try again.");
+  EXPECT_EQ(retryable.error->code, "LUX-1001");
+  ASSERT_EQ(retryable.error->buttons.size(), 2U);
+  EXPECT_EQ(retryable.error->buttons.front().action, ErrorAction::kRetry);
+  EXPECT_EQ(retryable.error->buttons.back().action, ErrorAction::kCopy);
+
+  const Layout other = Compute(testing::FailedOther, Size{320, 270});
+  ASSERT_TRUE(other.error.has_value());
+  EXPECT_EQ(other.error->heading, "Something went wrong");
+  EXPECT_EQ(other.error->advice, "Close the video and open it again.");
+  EXPECT_TRUE(other.error->message.empty());
+  EXPECT_EQ(other.error->code, "LUX-2001");
+  ASSERT_EQ(other.error->buttons.size(), 1U);
+  EXPECT_EQ(other.error->buttons.front().action, ErrorAction::kCopy);
+}
+
+TEST_F(LayoutTest, FatalErrorActionsFitAShortViewport) {
+  const Size viewport{640, 110};
+  const Layout layout = Compute(testing::Failed, viewport);
   ASSERT_TRUE(layout.error.has_value());
-  EXPECT_GT(layout.error->message.size(), 1U);
-  std::string joined;
-  for (const TextBlock& line : layout.error->message) {
-    if (!joined.empty()) {
-      joined += ' ';
-    }
-    joined += line.text;
+  const auto& error = *layout.error;
+  ASSERT_EQ(error.buttons.size(), 2U);
+  EXPECT_LE(error.panel.Bottom(), viewport.height);
+  for (const ErrorButton& button : error.buttons) {
+    EXPECT_GE(button.hit.y, 0);
+    EXPECT_LE(button.hit.Bottom(), viewport.height);
   }
-  EXPECT_EQ(joined, "Воспроизведение остановлено. Ошибка 2001.");
-  const Layout wide =
-      Compute(testing::FailedOther, Size{1280, 270}, {}, Locale::kRussian);
-  ASSERT_TRUE(wide.error.has_value());
-  EXPECT_EQ(wide.error->message.size(), 1U);
-  EXPECT_GT(layout.error->panel.height, wide.error->panel.height);
 }
 
 TEST(TextWrapTest, KeepsShortTextOnOneLineAndWrapsAtSpaces) {
@@ -2619,16 +2636,16 @@ TEST(TextWrapTest, CollapsesRepeatedSpacesAndNeverReturnsNoLines) {
   }
 }
 
-TEST_F(LayoutTest, AnUnbreakableErrorWordIsBrokenAtCharacterBoundaries) {
+TEST_F(LayoutTest, AnUnbreakableErrorTitleWordIsBrokenAtCharacterBoundaries) {
   const Layout layout =
       Compute(testing::FailedOther, Size{60, 270}, {}, Locale::kRussian);
   ASSERT_TRUE(layout.error.has_value());
   std::string joined;
-  for (const TextBlock& line : layout.error->message) {
+  for (const TextBlock& line : layout.error->title) {
     joined += line.text;
     EXPECT_FALSE(line.text.empty());
   }
-  EXPECT_NE(joined.find("Воспроизведение"), std::string::npos);
+  EXPECT_NE(joined.find("пошло"), std::string::npos);
 }
 
 TEST_F(LayoutTest, SpinnerOnlyAppearsWhileBuffering) {
@@ -2636,6 +2653,19 @@ TEST_F(LayoutTest, SpinnerOnlyAppearsWhileBuffering) {
   const Layout layout = Compute(testing::Buffering, Size{480, 270});
   ASSERT_TRUE(layout.spinner.has_value());
   EXPECT_NEAR(layout.spinner->centre.x, 240.0F, 0.01F);
+}
+
+TEST_F(LayoutTest, AThemeSizesTheSpinner) {
+  configure_ = [](umbra::ui::UiConfig& config) { config.spinner_size_px = 56; };
+  theme_layout_ = testing::ExampleLayout("thread", "inline");
+  const auto side = [&](Size viewport) {
+    const Layout layout = Compute(testing::Buffering, viewport);
+    return layout.spinner.has_value() ? layout.spinner->side : 0.0F;
+  };
+  EXPECT_FLOAT_EQ(side(Size{960, 540}), 56);
+  EXPECT_FLOAT_EQ(side(Size{479, 270}), 40);
+  EXPECT_FLOAT_EQ(side(Size{239, 135}), 28);
+  EXPECT_FLOAT_EQ(side(Size{360, 640}), 56);
 }
 
 TEST_F(LayoutTest, HitTestAndSliderFractions) {
@@ -2648,6 +2678,130 @@ TEST_F(LayoutTest, HitTestAndSliderFractions) {
   EXPECT_DOUBLE_EQ(SliderFraction(*seek, seek->track.Right() + 50), 1.0);
   EXPECT_NEAR(SliderFraction(*seek, seek->track.x + (seek->track.width / 2)),
               0.5, 1e-6);
+}
+
+void EndedVideo(umbra::ui::Harness& harness) {
+  testing::Start(harness);
+  harness.Send(umbra::ui::PlaybackEnded{});
+}
+
+void EndedVideoWithPostroll(umbra::ui::Harness& harness) {
+  EndedVideo(harness);
+  harness.Send(umbra::ui::AdBreakStarted{});
+}
+
+TEST_F(LayoutTest, EndedVideoPlacesReplayInTheCentreAndInTheBar) {
+  using umbra::ui::ControlId;
+  const Layout layout = Compute(EndedVideo, Size{640, 360});
+  const ControlLayout* centre = layout.Find(ControlId::kReplayCentre);
+  const ControlLayout* bar = layout.Find(ControlId::kPlayPause);
+  ASSERT_NE(centre, nullptr);
+  ASSERT_NE(bar, nullptr);
+  EXPECT_EQ(centre->hit, (Rect{284, 144, 72, 72}));
+  EXPECT_EQ(centre->icon, (Rect{292, 152, 56, 56}));
+  EXPECT_EQ(centre->icon_id, IconId::kReplay);
+  EXPECT_EQ(bar->icon_id, IconId::kReplay);
+  EXPECT_EQ(layout.HitTest(centre->hit.Centre()), ControlId::kReplayCentre);
+  EXPECT_EQ(layout.HitTest(bar->hit.Centre()), ControlId::kPlayPause);
+  EXPECT_EQ(
+      Compute(testing::Playing, Size{640, 360}).Find(ControlId::kReplayCentre),
+      nullptr);
+  EXPECT_EQ(Compute(EndedVideoWithPostroll, Size{640, 360})
+                .Find(ControlId::kReplayCentre),
+            nullptr);
+}
+
+TEST_F(LayoutTest, ReplayResizesWithTheWindowWidth) {
+  using umbra::ui::ControlId;
+  struct Case {
+    float width;
+    float centre_fraction;
+    float icon_width;
+  };
+  constexpr std::array<Case, 4> cases{{
+      {580, 0.5F, 54},
+      {400, 0.41F, 40},
+      {300, 0.41F, 40},
+      {230, 0.41F, 40},
+  }};
+  for (const auto& [width, centre_fraction, icon_width] : cases) {
+    const Size viewport{width, width < 240 ? 114.0F : 360.0F};
+    const Layout layout = Compute(EndedVideo, viewport);
+    const ControlLayout* centre = layout.Find(ControlId::kReplayCentre);
+    ASSERT_NE(centre, nullptr) << width;
+    EXPECT_FLOAT_EQ(centre->hit.Centre().x, width / 2);
+    EXPECT_FLOAT_EQ(centre->hit.Centre().y, viewport.height * centre_fraction);
+    EXPECT_FLOAT_EQ(centre->icon.width, icon_width);
+    if (width < 240) {
+      EXPECT_EQ(layout.Find(ControlId::kPlayPause), nullptr);
+    }
+  }
+}
+
+TEST_F(LayoutTest, ReplayDiscKeepsTheTargetAndUsesASmallerGlyph) {
+  const std::array<float, 7> widths{640, 620, 619, 560, 400, 300, 200};
+  for (const float width : widths) {
+    const Size viewport{width, 360};
+    replay_disc_.reset();
+    const Layout plain = Compute(EndedVideo, viewport);
+    const ControlLayout* plain_centre =
+        plain.Find(umbra::ui::ControlId::kReplayCentre);
+    ASSERT_NE(plain_centre, nullptr) << width;
+    replay_disc_.emplace().kind = umbra::theme::SurfaceKind::kSolid;
+    const Layout disc = Compute(EndedVideo, viewport);
+    const ControlLayout* centre =
+        disc.Find(umbra::ui::ControlId::kReplayCentre);
+    ASSERT_NE(centre, nullptr) << width;
+    EXPECT_EQ(centre->hit, plain_centre->hit);
+    EXPECT_EQ(centre->icon.Centre(), centre->hit.Centre());
+    EXPECT_FLOAT_EQ(centre->icon.width, width < 620 ? 30 : 36) << width;
+  }
+}
+
+TEST_F(LayoutTest, BothReplayButtonsActivateThroughDesktopInput) {
+  using umbra::ui::ControlId;
+  const auto dispatch = [this](const std::vector<umbra::ui::Input>& inputs) {
+    for (const auto& input : inputs) {
+      harness_->Send(input);
+    }
+  };
+  const auto plays = [this] {
+    return std::ranges::any_of(
+        harness_->Effects(), [](const umbra::ui::SequencedEffect& effect) {
+          return std::holds_alternative<umbra::ui::PlayerPlay>(effect.effect);
+        });
+  };
+  for (const ControlId id : {ControlId::kReplayCentre, ControlId::kPlayPause}) {
+    for (const SDL_MouseID device : {SDL_MouseID{1}, SDL_TOUCH_MOUSEID}) {
+      const Layout layout = Compute(EndedVideo, Size{640, 360});
+      harness_->ClearEffects();
+      const ControlLayout* control = layout.Find(id);
+      ASSERT_NE(control, nullptr);
+      const Point point = control->hit.Centre();
+      SDL_Event button{};
+      button.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+      button.button.button = SDL_BUTTON_LEFT;
+      button.button.which = device;
+      button.button.x = point.x;
+      button.button.y = point.y;
+      InputTranslator translator;
+      dispatch(translator.Translate(button, layout, true));
+      dispatch(Release(translator, button, layout, true, {}));
+      EXPECT_TRUE(plays());
+    }
+    const Layout layout = Compute(EndedVideo, Size{640, 360});
+    harness_->ClearEffects();
+    harness_->Send(umbra::ui::FocusControl{.id = id});
+    const auto snapshot = harness_->Snapshot();
+    ASSERT_NE(snapshot, nullptr);
+    ASSERT_EQ(snapshot->focus.target, id);
+    SDL_Event enter{};
+    enter.type = SDL_EVENT_KEY_DOWN;
+    enter.key.key = SDLK_RETURN;
+    InputTranslator translator;
+    dispatch(translator.Translate(enter, layout, true));
+    EXPECT_TRUE(plays());
+  }
 }
 
 class ComposeTest : public LayoutTest {
@@ -2789,6 +2943,74 @@ class ComposeTest : public LayoutTest {
   bool glass_surfaces_ = false;
   Layout layout_;
 };
+
+TEST_F(ComposeTest, ShadesTheWholeVideoAtEndUntilAnAdTakesOver) {
+  const Rgba shade{4.0F / 255, 6.0F / 255, 16.0F / 255, 0.56F};
+  const DrawList ended = Run(EndedVideo, 1);
+  ASSERT_FALSE(ended.Commands().empty());
+  const auto* background =
+      std::get_if<RoundedRectCommand>(&ended.Commands().front());
+  ASSERT_NE(background, nullptr);
+  EXPECT_EQ(background->rect, (Rect{0, 0, 480, 270}));
+  EXPECT_EQ(background->fill, shade);
+  EXPECT_EQ(Fills(ended, shade), 1U);
+  const auto* centre = layout_.Find(umbra::ui::ControlId::kReplayCentre);
+  ASSERT_NE(centre, nullptr);
+  const Rgba white{1, 1, 1, 1};
+  EXPECT_TRUE(std::ranges::any_of(
+      ended.Commands(), [centre, &white](const DrawCommand& command) {
+        const auto* icon = std::get_if<IconCommand>(&command);
+        return icon != nullptr && icon->icon == IconId::kReplay &&
+               icon->rect == centre->icon && icon->color == white;
+      }));
+  EXPECT_EQ(Fills(Run(EndedVideoWithPostroll, 1), shade), 0U);
+
+  const DrawList short_ended = RunCaptions(
+      {}, 0, Size{480, 104}, {}, {}, 1, {}, nullptr,
+      [](umbra::ui::Harness& harness) {
+        EndedVideo(harness);
+        harness.Send(umbra::ui::ReplayCentrePlacementChanged{.placed = false});
+      });
+  EXPECT_EQ(layout_.Find(umbra::ui::ControlId::kReplayCentre), nullptr);
+  ASSERT_FALSE(short_ended.Commands().empty());
+  const auto* short_background =
+      std::get_if<RoundedRectCommand>(&short_ended.Commands().front());
+  ASSERT_NE(short_background, nullptr);
+  EXPECT_EQ(short_background->rect, (Rect{0, 0, 480, 104}));
+  EXPECT_EQ(short_background->fill, shade);
+}
+
+TEST_F(ComposeTest, ReplaySitsOnTheThemesCentreDisc) {
+  theme_layout_ = testing::ExampleLayout("thread", "inline");
+  configure_ = [](umbra::ui::UiConfig& config) {
+    config.centre_play = umbra::ui::CentrePlay::kDisc;
+  };
+  const DrawList ended = Run(EndedVideo, 1);
+  const auto* centre = layout_.Find(umbra::ui::ControlId::kReplayCentre);
+  ASSERT_NE(centre, nullptr);
+  EXPECT_FLOAT_EQ(centre->icon.width, 30);
+  EXPECT_TRUE(std::ranges::any_of(
+      ended.Commands(), [centre](const DrawCommand& command) {
+        const auto* disc = std::get_if<RoundedRectCommand>(&command);
+        return disc != nullptr && disc->rect == centre->hit &&
+               disc->fill == kCentrePlayDisc &&
+               disc->radius == centre->hit.height / 2;
+      }));
+}
+
+TEST_F(ComposeTest, PaintsTheReplayDiscUsingTheThemeSurfaceColour) {
+  const Rgba colour{16.0F / 255, 18.0F / 255, 30.0F / 255, 0.62F};
+  replay_disc_ = Surface(umbra::theme::SurfaceKind::kSolid, colour);
+  const DrawList ended = Run(EndedVideo, 1);
+  const auto* centre = layout_.Find(umbra::ui::ControlId::kReplayCentre);
+  ASSERT_NE(centre, nullptr);
+  EXPECT_TRUE(std::ranges::any_of(
+      ended.Commands(), [centre, &colour](const DrawCommand& command) {
+        const auto* disc = std::get_if<RoundedRectCommand>(&command);
+        return disc != nullptr && disc->rect == centre->hit &&
+               disc->fill == colour && disc->radius == centre->hit.height / 2;
+      }));
+}
 
 TEST_F(ComposeTest, TheCentrePlayButtonSitsOnARoundGlassOrItsPlainDisc) {
   theme_layout_ = testing::ExampleLayout("thread", "inline");
@@ -5820,7 +6042,10 @@ TEST_F(ComposeTest, PositionsAdvanceAtDisplayRatesWithoutNewSnapshots) {
 TEST_F(ComposeTest, TheErrorPanelAndSpinnerComeFromTheModes) {
   const DrawList error = Run(testing::Failed, 1.0F);
   EXPECT_NE(error.Describe().find("icon"), std::string::npos);
-  EXPECT_NE(error.Describe().find("clip"), std::string::npos);
+  const auto* scrim =
+      std::get_if<RoundedRectCommand>(&error.Commands().front());
+  ASSERT_NE(scrim, nullptr);
+  EXPECT_EQ(scrim->rect, (Rect{0, 0, 480, 270}));
   const DrawList spinner = Run(testing::Buffering, 1.0F, 100'000);
   std::size_t dots = 0;
   for (const DrawCommand& command : spinner.Commands()) {
@@ -6170,18 +6395,38 @@ TEST_F(LayoutTest, TheCentrePlayButtonFollowsTheWidthAndTheInput) {
   EXPECT_FALSE(place(CentrePlay::kNone, {960, 540}));
   EXPECT_FALSE(place(CentrePlay::kBare, {339, 191}));
   struct Case {
-    CentrePlay kind;
+    CentrePlay kind = CentrePlay::kNone;
     Size viewport;
-    float box;
-    float icon;
-    float centre;
+    float box = 0;
+    float icon = 0;
+    float centre = 0;
   };
   for (const Case& item : {
-           Case{CentrePlay::kBare, {960, 540}, 72, 72, 270},
-           Case{CentrePlay::kDisc, {960, 540}, 72, 36, 270},
-           Case{CentrePlay::kBare, {600, 400}, 56, 54, 200},
-           Case{CentrePlay::kGlass, {600, 400}, 56, 30, 200},
-           Case{CentrePlay::kBare, {400, 300}, 56, 52, 123},
+           Case{.kind = CentrePlay::kBare,
+                .viewport = {960, 540},
+                .box = 72,
+                .icon = 72,
+                .centre = 270},
+           Case{.kind = CentrePlay::kDisc,
+                .viewport = {960, 540},
+                .box = 72,
+                .icon = 36,
+                .centre = 270},
+           Case{.kind = CentrePlay::kBare,
+                .viewport = {600, 400},
+                .box = 56,
+                .icon = 54,
+                .centre = 200},
+           Case{.kind = CentrePlay::kGlass,
+                .viewport = {600, 400},
+                .box = 56,
+                .icon = 30,
+                .centre = 200},
+           Case{.kind = CentrePlay::kBare,
+                .viewport = {400, 300},
+                .box = 56,
+                .icon = 52,
+                .centre = 123},
        }) {
     SCOPED_TRACE(item.viewport.width);
     const auto button = place(item.kind, item.viewport);
@@ -6476,6 +6721,68 @@ class ProgressTrackTest : public ComposeTest {
     return parts;
   }
 };
+
+TEST_F(ProgressTrackTest, AdDotsSitInGapsUntilTheirBreakHasPassed) {
+  Configure(umbra::ui::ProgressRest::kLine, umbra::ui::ProgressKnob::kAwake,
+            umbra::ui::ProgressWake::kHover, umbra::ui::IdleMode::kProgress);
+  layout_ = Compute(testing::Playing, Size{960, 540});
+  const auto* seek = layout_.Find(umbra::ui::ControlId::kSeekBar);
+  ASSERT_NE(seek, nullptr);
+  umbra::ui::ViewModel model = *snapshot_;
+  model.progress.style = umbra::ui::ProgressStyle{.rest_height_px = 4,
+                                                  .awake_height_px = 8,
+                                                  .rest_opacity = 0.22,
+                                                  .near_opacity = 0.22,
+                                                  .show_buffered = false};
+  model.progress.ad_marks = umbra::ui::AdMarks::kDot;
+  const auto end = model.seek_bar.duration_us;
+  ASSERT_GT(end, 0);
+  const auto ad = [end](double at, bool played) {
+    umbra::ui::AdTimelineMarker marker;
+    marker.start_us = static_cast<std::int64_t>(static_cast<double>(end) * at);
+    marker.style = umbra::ui::AdMarkerStyle::kHighlight;
+    marker.played = played;
+    return marker;
+  };
+  model.seek_bar.ad_markers = {ad(0.75, false), ad(0.9, true), ad(0, false)};
+  model.seek_bar.scrub =
+      umbra::ui::ScrubPreview{.fraction = 0.5, .position_us = end / 2};
+  FrameInput input;
+  input.view_model = &model;
+  input.layout = &layout_;
+  input.style = &style_;
+  input.shaper = &Shaper();
+  input.catalogue = &catalogue_;
+  input.chrome_alpha = 1;
+  input.viewport = layout_.viewport;
+  const auto dots = [&] {
+    std::vector<Rect> found;
+    for (const DrawCommand& command : Compose(input).Commands()) {
+      if (const auto* box = std::get_if<RoundedRectCommand>(&command);
+          box != nullptr && box->fill == kAdDotColour) {
+        found.push_back(box->rect);
+      }
+    }
+    return found;
+  };
+  const auto cut_bars = [&] {
+    const DrawList list = Compose(input);
+    return std::ranges::count_if(
+        list.Commands(), [](const DrawCommand& command) {
+          return std::holds_alternative<CutBarCommand>(command);
+        });
+  };
+  const auto shown = dots();
+  ASSERT_EQ(shown.size(), 1U);
+  EXPECT_FLOAT_EQ(shown.front().width, 9);
+  EXPECT_NEAR(shown.front().Centre().x,
+              seek->track.x + (seek->track.width * 0.75F), 0.01F);
+  EXPECT_EQ(cut_bars(), 1);
+  model.seek_bar.scrub =
+      umbra::ui::ScrubPreview{.fraction = 0.8, .position_us = end * 8 / 10};
+  EXPECT_TRUE(dots().empty());
+  EXPECT_EQ(cut_bars(), 0);
+}
 
 TEST_F(ProgressTrackTest, ThemedTrackAndShadeAdvanceOnSeparateTimelines) {
   Configure(umbra::ui::ProgressRest::kLine, umbra::ui::ProgressKnob::kAwake,
@@ -7275,6 +7582,32 @@ TEST_F(OverlayBuilderTest, BuildsContinuousShadeWithTwoQuads) {
   EXPECT_FLOAT_EQ(vertices[6].alpha, vertices[2].alpha);
   EXPECT_FLOAT_EQ(vertices[8].y, 100);
   EXPECT_FLOAT_EQ(vertices[8].alpha, 0.68F);
+}
+
+TEST_F(OverlayBuilderTest, ACutBarLeavesARoundGap) {
+  auto builder = MakeBuilder();
+  DrawList list;
+  list.DrawCutBar(CutBarCommand{.rect = Rect{20, 40, 160, 8},
+                                .radius = 4,
+                                .fill = Rgba{1, 1, 1, 0.5F},
+                                .cuts = {Point{100, 44}},
+                                .cut_radius = 7});
+  builder->SetDrawList(std::move(list));
+  const auto result = builder->BuildOverlay(Target());
+  ASSERT_TRUE(result.ok()) << result.status();
+  ASSERT_FALSE(result->vertices.empty());
+  float nearest = 1000;
+  float furthest = 0;
+  for (const auto& vertex : result->vertices) {
+    const float distance = std::hypot(vertex.x - 100, vertex.y - 44);
+    nearest = std::min(nearest, distance);
+    furthest = std::max(furthest, std::abs(vertex.x - 100));
+    if (distance < 7) {
+      EXPECT_FLOAT_EQ(vertex.alpha, 0);
+    }
+  }
+  EXPECT_NEAR(nearest, 6.5F, 0.2F);
+  EXPECT_FLOAT_EQ(furthest, 81);
 }
 
 TEST_F(OverlayBuilderTest, ASoftShadowFadesOutsideItsBoxAndLeavesItClear) {

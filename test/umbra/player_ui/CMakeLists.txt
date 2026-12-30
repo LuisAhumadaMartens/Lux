@@ -28,7 +28,7 @@ gtest_discover_tests(umbra_player_ui_unittests
 if(LUX_PORT STREQUAL "desktop")
   add_executable(umbra_player_ui_playback_tests drag_seek_playback_test.cc)
   target_link_libraries(umbra_player_ui_playback_tests PRIVATE
-    lux::player umbra::player_ui umbra::ui GTest::gtest_main)
+    umbra::player_ui umbra::ui lux::player GTest::gtest_main)
   target_compile_definitions(umbra_player_ui_playback_tests PRIVATE
     LUX_DRAG_SEEK_CLIP="file://${PROJECT_SOURCE_DIR}/test/fixtures/web/dash_seek/manifest.mpd")
   lux_target_options(umbra_player_ui_playback_tests)

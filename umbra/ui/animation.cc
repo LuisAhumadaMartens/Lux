@@ -49,6 +49,11 @@ void AddIconChange(std::vector<Candidate>& found, AnimationSlot slot,
   if (was == nullptr || now == nullptr || was->icon_token == now->icon_token) {
     return;
   }
+  if (slot == AnimationSlot::kPlayPause &&
+      (was->label_key == "control.replay" ||
+       now->label_key == "control.replay")) {
+    return;
+  }
   found.push_back(Candidate{.slot = slot,
                             .direction = Direction(forwards),
                             .mirrored = false,

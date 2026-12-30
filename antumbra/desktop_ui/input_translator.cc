@@ -746,13 +746,7 @@ std::vector<Input> InputTranslator::Translate(
       }
       [[fallthrough]];
     case SDL_EVENT_WINDOW_FOCUS_LOST:
-      CloseVolume();
-      interaction_.hover.reset();
-      interaction_.menu_row.reset();
-      held_touch_release_.reset();
-      press_device_.reset();
-      CancelPress(out);
-      Leave(out);
+      CancelInteraction(out);
       break;
     case SDL_EVENT_WINDOW_MOUSE_LEAVE:
       if (volume_hovered_) {
@@ -770,6 +764,16 @@ std::vector<Input> InputTranslator::Translate(
       break;
   }
   return out;
+}
+
+void InputTranslator::CancelInteraction(std::vector<Input>& out) {
+  CloseVolume();
+  interaction_.hover.reset();
+  interaction_.menu_row.reset();
+  held_touch_release_.reset();
+  press_device_.reset();
+  CancelPress(out);
+  Leave(out);
 }
 
 }

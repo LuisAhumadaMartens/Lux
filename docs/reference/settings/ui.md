@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-67 settings in the `ui` namespace. See the [settings reference index](README.md).
+71 settings in the `ui` namespace. See the [settings reference index](README.md).
 
 <a id="ui.controls.auto_hide_ms"></a>
 
@@ -15,6 +15,44 @@ Inactivity before the controls hide. The default of 3000 ms follows #97.
 | Type | `duration` |
 | Default | `3000` |
 | Range | `1` to `9223372036854775807` |
+| Unit | `ms` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+<a id="ui.controls.auto_hide_touch_ms"></a>
+
+## `ui.controls.auto_hide_touch_ms`
+
+Inactivity before the controls hide in the mobile layout. Zero uses `ui.controls.auto_hide_ms`, as does a value from a theme when the integrator or the viewer sets that key.
+
+| Field | Value |
+|-------|-------|
+| Type | `duration` |
+| Default | `0` |
+| Range | `0` to `9223372036854775807` |
+| Unit | `ms` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+<a id="ui.controls.auto_hide_tv_ms"></a>
+
+## `ui.controls.auto_hide_tv_ms`
+
+Inactivity before the controls hide in the television layout. Zero uses `ui.controls.auto_hide_ms`, as does a value from a theme when the integrator or the viewer sets that key.
+
+| Field | Value |
+|-------|-------|
+| Type | `duration` |
+| Default | `0` |
+| Range | `0` to `9223372036854775807` |
 | Unit | `ms` |
 | Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
 | Mutability | Live |
@@ -562,6 +600,28 @@ Mirrors captions to the platform while the caption overlay is suspended in pictu
 | Since | 0.1.0 |
 | Themeable | `no` |
 
+<a id="ui.progress.ad_marks"></a>
+
+## `ui.progress.ad_marks`
+
+How the progress track marks its ad breaks. `dot` needs `ui.progress.rest_height_px`.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"block"` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+| Value | Meaning |
+|-------|---------|
+| `block` | Each break is a block on the track, as wide as the break. |
+| `dot` | Each break to come is a dot in a gap in the track. The dot and its gap go away once the break has passed. |
+
 <a id="ui.progress.awake_height_px"></a>
 
 ## `ui.progress.awake_height_px`
@@ -937,6 +997,25 @@ Delay before the buffering spinner appears. The default of 500 ms follows #97.
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `no` |
+
+<a id="ui.spinner.size_px"></a>
+
+## `ui.spinner.size_px`
+
+Width of the buffering spinner in logical pixels. Zero uses the size of the renderer. Small players draw a smaller one.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `0` |
+| Range | `0` to `256` |
+| Unit | `px` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
 
 <a id="ui.surface.bottom_shade.height"></a>
 

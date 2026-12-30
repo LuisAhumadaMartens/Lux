@@ -64,7 +64,7 @@ it once the format can carry it. The last column names the issue that adds the m
 | `bar.near_opacity` | 0.2 | Strength of the unplayed part with the pointer near | Drawn |
 | `bar.knob` | `awake` | When the knob shows | Drawn |
 | `bar.loaded` | `false` | Whether the loaded part shows | Drawn |
-| `bar.chapters` | `false` | Whether the bar is cut at chapters | Set in the theme, but no player draws it ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
+| `bar.chapters` | `false` | Whether the bar is cut at chapters | Set in the theme, but no player draws it ([#2941](https://github.com/LuisAhumadaMartens/Lux/issues/2941)) |
 | `time.mode` | `combined` | Both times together, or one on each side | Drawn |
 | `time.separator` | `/` | Sign between the two times | Drawn |
 | `time.text_px` | 13.5 | Size of the times and the menu text | Drawn |
@@ -75,7 +75,7 @@ it once the format can carry it. The last column names the issue that adds the m
 | `spacing.rows_px` | 12 | Between two rows of controls | Drawn |
 | `glass` | `never` | Whether the controls sit on glass | Drawn |
 | `accent` | `#ffffff` | Colour of the played part | Drawn |
-| `ad_accent` | `#ffffff` | Colour of the played part of an ad | Not drawn ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
+| `ad_accent` | `#ffffff` | Colour of the played part of an ad | Not drawn ([#2941](https://github.com/LuisAhumadaMartens/Lux/issues/2941)) |
 | `play_button` | `bare` | What the big play button sits on | Drawn |
 | `shade.height` | 0.42 | Height of the bottom shade, as a part of the player's height | Drawn, except behind glass |
 | `shade.smallest_height` | 0.6 | The same in a player narrower than 240 pixels | Drawn, except behind glass |

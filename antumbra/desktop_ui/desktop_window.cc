@@ -1024,11 +1024,32 @@ class DesktopWindow::Impl final
     return true;
   }
 
+  void RetryPlayback() {
+    const HostLifetime alive = lifetime_;
+    const std::string source = player_.src();
+    const bool can_resume =
+        player_.seekable().length() != 0 &&
+        (std::isfinite(player_.duration()) ||
+         umbra::player::internal::SettingsAccess::Snapshot(player_.settings())
+             .Get(umbra::settings::kLiveDvrEnabled));
+    const double position = can_resume ? player_.current_time() : 0.0;
+    player_.Load();
+    if (!alive.Expired() && player_.src() == source &&
+        std::isfinite(position) && position > 0.0) {
+      player_.set_current_time(position);
+    }
+    if (!alive.Expired() && player_.src() == source) {
+      player_.Play({});
+    }
+  }
+
   void InitialiseUi() {
     absl::StatusOr<std::unique_ptr<DesktopUi>> created = DesktopUi::Create(
         *presenter_, *driver_,
-        DesktopUiOptions{
-            .theme = theme_.feed, .contexts = {}, .locale = Locale::kEnglish});
+        DesktopUiOptions{.theme = theme_.feed,
+                         .contexts = {},
+                         .locale = Locale::kEnglish,
+                         .retry_playback = [this] { RetryPlayback(); }});
     if (!created.ok()) {
       return;
     }

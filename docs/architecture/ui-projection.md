@@ -349,6 +349,16 @@ Key names are those of the [shared keyboard map](ui.md#input): `Space`, `k`, `j`
 `MediaPause`. A web renderer passes `KeyboardEvent.key`, with `" "` written as `Space` and Shift with Tab written
 as `Shift+Tab`. A renderer calls `preventDefault()` when `handled` is 1.
 
+### Replay controls
+
+For an ended on-demand video, the `play_pause` button changes its label and icon to Replay. The
+`replay_centre` button joins the controls section while the video is ended and there is no ad break.
+It has its own focus entry and is placed over the video outside the theme's bar slots. Both buttons
+dispatch the regular play action through the shared UI. Activating the centre button returns focus to
+the bar when playback resumes. Desktop reports whether the centre target fits
+after laying out the transport. When space runs out, the shared focus graph
+keeps the bar action and moves focus there if the centre had focus.
+
 ### Custom controls
 
 An application adds a control to the chrome with `lux_ui_register_control`, as ADR-0028's `RegisterControl` does. The
@@ -363,7 +373,7 @@ with the visibility it was last given when the break ends.
 
 Both calls return `LUX_STATUS_INVALID_ARGUMENT` and change nothing for an empty name, a name already registered, the
 name of a built-in control (`seek_bar`, `play_pause`, `mute`, `volume`, `live`, `settings`, `pip`,
-`fullscreen`, `skip_ad` or `ad_learn_more`), an
+`fullscreen`, `skip_ad`, `ad_learn_more` or `replay_centre`), an
 unknown slot, a registration after 64 controls, an update of a name that was never registered, or a field outside
 its range. The machine itself ignores such changes silently, so the projection checks them and reports them. A
 refused registration leaves `control_id` as it was.
@@ -543,7 +553,8 @@ has none) and `ad_band` (control names). Each row is a list of items `{item, gro
 When a theme sets a positive `ui.controls.spacing.gap_px`, the section also carries `spacing` with `gap_px`,
 `button_gap_px`, `row_gap_px`, `side_px` and `bottom_px` in logical pixels. `shadows` is `true` when the theme puts
 shadows behind its controls. `glass` is `inset` or `awake` when the glass of the bottom controls is a panel, and
-`centre_play` is `bare`, `disc` or `glass` when the theme has a play button in the middle. Each is absent otherwise.
+`centre_play` is `bare`, `disc` or `glass` when the theme has a play button in the middle. `spinner_size_px` is the size
+of the spinner when the theme sets one. Each is absent otherwise.
 
 A theme layout reorders the `controls` section and the focus graph, so it applies only to a renderer that places its
 controls from this section. Such a renderer sets `draws_theme_layout`. A renderer that places controls by their `slot`
@@ -567,7 +578,8 @@ Section 12. It is published with or without a theme: `visible`, `awake`, `rest` 
 When a theme sets a positive progress track height, the section also carries `rest_height_px`,
 `awake_height_px`, `rest_opacity`, `near_opacity` and `show_buffered`. A positive shade height adds
 `bottom_shade` with `height`, `smallest_height`, `rest_strength` and `near_strength`. Heights and strengths
-inside `bottom_shade` are fractions. Older themes omit these fields. `time_separator` is present as `bar` or `dot` when
+inside `bottom_shade` are fractions. Older themes omit these fields. `ad_marks` is present as `dot` when the theme
+marks ad breaks with dots. `time_separator` is present as `bar` or `dot` when
 the theme does not use a slash.
 
 ### `animation`

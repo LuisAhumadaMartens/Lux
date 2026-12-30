@@ -52,6 +52,7 @@
 #include "test_frames.h"
 #include "theme_fixture.h"
 #include "ui_rig.h"
+#include "umbra/base/error_catalogue.h"
 #include "umbra/player/ass_parser.h"
 #include "umbra/player/player.h"
 #include "umbra/player/player_access.h"
@@ -1294,6 +1295,50 @@ TEST_P(DesktopUiInputTest, MouseClickOnPlayPauseSendsPause) {
   EXPECT_EQ(CountCalls(Calls(), "pause"), 1U);
 }
 
+TEST_P(DesktopUiInputTest, ReplayFocusFollowsTheAvailableCentreSpace) {
+  using umbra::ui::ControlId;
+  SetUpRig();
+  if (rig_ == nullptr) {
+    return;
+  }
+  rig_->harness.Send(umbra::ui::PlaybackEnded{});
+  rig_->ui->Frame();
+  ASSERT_NE(rig_->ui->GetLayout().Find(ControlId::kReplayCentre), nullptr);
+  rig_->harness.Send(umbra::ui::FocusControl{.id = ControlId::kSeekBar});
+  Send(Key(SDLK_UP));
+  ASSERT_EQ(FocusTarget(), ControlId::kReplayCentre);
+
+  ASSERT_TRUE(
+      rig_->presenter->ResizeOffscreen({.width = 480, .height = 104}, 1.0F)
+          .ok());
+  rig_->ui->Frame();
+  EXPECT_EQ(rig_->ui->GetLayout().Find(ControlId::kReplayCentre), nullptr);
+  ASSERT_NE(rig_->ui->GetLayout().Find(ControlId::kPlayPause), nullptr);
+  EXPECT_EQ(FocusTarget(), ControlId::kPlayPause);
+
+  rig_->harness.Send(umbra::ui::FocusControl{.id = ControlId::kSeekBar});
+  Send(Key(SDLK_UP));
+  EXPECT_EQ(FocusTarget(), ControlId::kSeekBar);
+  Send(Key(SDLK_RETURN));
+  EXPECT_EQ(CountCalls(Calls(), "play"), 0U);
+
+  ASSERT_TRUE(
+      rig_->presenter->ResizeOffscreen({.width = 480, .height = 300}, 1.0F)
+          .ok());
+  rig_->ui->Frame();
+  ASSERT_NE(rig_->ui->GetLayout().Find(ControlId::kReplayCentre), nullptr);
+  Send(Key(SDLK_UP));
+  EXPECT_EQ(FocusTarget(), ControlId::kReplayCentre);
+
+  ASSERT_TRUE(
+      rig_->presenter->ResizeOffscreen({.width = 480, .height = 104}, 1.0F)
+          .ok());
+  rig_->ui->Frame();
+  ASSERT_EQ(FocusTarget(), ControlId::kPlayPause);
+  Send(Key(SDLK_RETURN));
+  EXPECT_EQ(CountCalls(Calls(), "play"), 1U);
+}
+
 TEST_P(DesktopUiInputTest, MouseClickOnTheLiveBadgeSeeksToLive) {
   SetUpRig();
   if (rig_ == nullptr) {
@@ -1447,6 +1492,70 @@ TEST_P(DesktopUiInputTest, SpaceTogglesPlayback) {
   EXPECT_EQ(CountCalls(Calls(), "pause"), 1U);
   Send(Key(SDLK_K));
   EXPECT_EQ(CountCalls(Calls(), "play"), 1U);
+}
+
+TEST_P(DesktopUiInputTest, ErrorActionsRetryAndLeaveFullscreen) {
+  int retried = 0;
+  RigOptions options = Options();
+  options.ui.retry_playback = [&retried] { ++retried; };
+  rig_ = MakeRig(options);
+  if (rig_ == nullptr) {
+    return;
+  }
+  testing::Failed(rig_->harness);
+  rig_->harness.Driver().NotifyPresentation(
+      umbra::ui::PresentationMode::kFullscreen);
+  static_cast<void>(rig_->Render());
+
+  const auto& error = rig_->ui->GetLayout().error;
+  ASSERT_TRUE(error.has_value());
+  ASSERT_EQ(error->buttons.size(), 3U);
+  ASSERT_EQ(error->buttons.front().action, ErrorAction::kRetry);
+  ASSERT_EQ(error->buttons.back().action, ErrorAction::kLeaveFullscreen);
+  const Point exit = error->buttons.back().hit.Centre();
+
+  Send(Key(SDLK_TAB));
+  Send(Key(SDLK_RETURN));
+  EXPECT_EQ(retried, 1);
+  Send(Key(SDLK_TAB));
+  Send(Key(SDLK_TAB));
+  Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, exit.x, exit.y));
+  Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_UP, exit.x, exit.y));
+  const auto requests = PresentationRequests();
+  ASSERT_EQ(requests.size(), 1U);
+  EXPECT_EQ(requests.front(), umbra::ui::PresentationMode::kInline);
+  rig_->harness.Driver().NotifyPresentation(
+      umbra::ui::PresentationMode::kInline);
+  static_cast<void>(rig_->Render());
+  Send(Key(SDLK_RETURN));
+  EXPECT_EQ(retried, 2);
+}
+
+TEST_P(DesktopUiInputTest, FatalErrorCancelsAnInProgressSeek) {
+  SetUpRig();
+  if (rig_ == nullptr) {
+    return;
+  }
+  const auto* seek = rig_->ui->GetLayout().Find(umbra::ui::ControlId::kSeekBar);
+  ASSERT_NE(seek, nullptr);
+  const Point point = seek->track.Centre();
+  const float dragged = seek->track.x + (seek->track.width * 3 / 4);
+  Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, point.x, point.y));
+  Send(MouseMotion(dragged, point.y));
+  ASSERT_FALSE(Seeks(Calls()).empty());
+  rig_->harness.Send(umbra::ui::PlaybackFailed{
+      .code = umbra::base::ErrorCode::kNetworkTimeout});
+  static_cast<void>(rig_->Render());
+  EXPECT_TRUE(std::holds_alternative<umbra::ui::scrub::Idle>(
+      rig_->harness.Driver().State().scrub));
+
+  Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_UP, point.x, point.y));
+  testing::Playing(rig_->harness);
+  static_cast<void>(rig_->Render());
+  Calls().clear();
+  Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, point.x, point.y));
+  Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_UP, point.x, point.y));
+  EXPECT_FALSE(Seeks(Calls()).empty());
 }
 
 TEST_P(DesktopUiInputTest, EscapeUsesLatestFullscreenStateBeforeNextFrame) {

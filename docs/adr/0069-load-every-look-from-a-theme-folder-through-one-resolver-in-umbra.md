@@ -254,6 +254,11 @@ Everything a theme chooses, as opposed to defines, is a setting. ADR-0017's prec
 - `ui.controls.centre_play` (`none`, `bare`, `disc` or `glass`) adds a large play button to the middle of a paused
   video. It repeats the play button of the bar, so it is not a control of its own: focus, assistive technology and
   the layouts never see it. With touch it also pauses while the controls show. A television shows it as a sign only.
+- `ui.progress.ad_marks` (`block` or `dot`) picks the mark of an ad break on the track. A `dot` sits in a gap of the
+  track and leaves with the gap once the break has passed. `ui.spinner.size_px` sizes the spinner.
+- `ui.controls.auto_hide_touch_ms` and `ui.controls.auto_hide_tv_ms` give the mobile and television layouts their own
+  delay before the controls hide. They only refine a theme's defaults: when the integrator or the viewer sets
+  `ui.controls.auto_hide_ms`, that value counts in every layout.
 - `ui.controls.glass` shapes a `glass` surface behind the bottom controls. `full` fills the width of the player.
   `inset` is a rounded panel with a margin around it. `awake` is the same panel, clear at rest, lighter when the
   pointer comes near and complete while the track is awake. The bottom shade stays under an `awake` panel, because the
@@ -411,6 +416,15 @@ resolver and playground must agree on this vector.
   activated, instead of embedding one signed-distance-field atlas. Its rasteriser must accept curves, which
   today's icon generator rejects, and strokes, gradients and clip paths.
 - **SwiftUI and Compose** draw icon paths with their native path types and read tokens from the resolved theme.
+
+### Playback statistics
+
+The player supplies one local playback history to renderers. A renderer enables
+it on its player's control sequence when local statistics are available.
+This is independent of `qoe.enabled`, which controls the metrics model.
+Themes choose presentation through the statistics style slot when it becomes
+available. The history belongs to the player, so changing themes does not reset
+it.
 
 ### Volume popover
 

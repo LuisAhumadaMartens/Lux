@@ -92,6 +92,8 @@ std::unique_ptr<Player> PlayerFixture::CreateWithSettings(
                        static_cast<penumbra::Port*>(&port_)};
   dependencies.factory = Borrow(port_);
   dependencies.fetch_batch_samples = 3;
+  dependencies.playback_history_clock = &env_.clock();
+  dependencies.bandwidth_estimate = [this] { return bandwidth_estimate_; };
   dependencies.capabilities = BorrowCapabilities(port_);
   dependencies.resolve_source =
       [this](std::string_view url, TextTrackList*,

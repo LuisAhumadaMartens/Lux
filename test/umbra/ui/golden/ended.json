@@ -55,6 +55,20 @@
           }
         },
         {
+          "control_id": 11,
+          "name": "replay_centre",
+          "kind": "button",
+          "role": "button",
+          "slot": "leading",
+          "visible": true,
+          "enabled": true,
+          "focusable": true,
+          "pressed": null,
+          "expanded": null,
+          "label_key": "control.replay",
+          "icon_token": "icon.replay"
+        },
+        {
           "control_id": 1,
           "name": "play_pause",
           "kind": "button",
@@ -65,8 +79,8 @@
           "focusable": true,
           "pressed": null,
           "expanded": null,
-          "label_key": "control.play",
-          "icon_token": "icon.play"
+          "label_key": "control.replay",
+          "icon_token": "icon.replay"
         },
         {
           "control_id": 3,
@@ -218,13 +232,20 @@
       "scrub": null
     },
     "focus": {
-      "version": 3,
+      "version": 4,
       "target": null,
       "restore": "play_pause",
       "edges": [
         {
-          "id": "seek_bar",
+          "id": "replay_centre",
           "up": null,
+          "down": "seek_bar",
+          "left": null,
+          "right": null
+        },
+        {
+          "id": "seek_bar",
+          "up": "replay_centre",
           "down": "play_pause",
           "left": null,
           "right": null

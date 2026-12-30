@@ -211,6 +211,8 @@ every theme layout:
 - `Layout::centre_play` holds the centre play button for the size of the window. It is not among the controls, so hit
   testing for hover, keyboard traversal and the accessibility tree never return it. `InputTranslator` toggles playback
   when a press on the picture ends inside it.
+- With round ad marks, `CutTrackForAds` finds the gaps, and `CutBarCommand` draws each bar of the track with concave ends
+  at them. The dots then sit in the gaps, and `ThemedChromeMotion` fades them with the track.
 - A glass panel has rounded corners. The overlay builder draws its backdrop as a fan of triangles that follows the
   corners and its tint and fallback as rounded boxes.
 - The shadow of a glass panel is a mesh of rings around the panel. The opacity of each vertex is that of a blurred box, and
@@ -261,20 +263,28 @@ every theme layout:
   its accessible name and shows the focus ring. A one-line English caption covers no control while the controls show.
   Every settings entry can be reached, and the dark-scheme ring stands out at least 3:1 from the bar over a black
   picture. Smaller windows are not covered.
-- The error panel is centred in the area above the band. Its icon and text are aligned to the start edge, which is the
-  right edge in the mirrored pseudo-locale. The title and message wrap at spaces so that every line, and therefore
-  the trailing error code, stays inside the panel at narrow viewports. A single word wider than the panel breaks at a
-  character boundary, and the panel grows taller to hold the wrapped lines.
-- The spinner is eight dots on a circle at the centre of the window.
+- The error panel is centred over the picture. Its heading, advice and copyable error code stay within the
+  viewport and use a compact layout in short windows. The retry button appears when the projection marks
+  the error as retryable. The fullscreen exit
+  remains reachable by pointer, keyboard and the accessibility tree.
+- The spinner is eight dots on a circle at the centre of the window. A theme can set its size.
 
 ## States
 
 | State | What is drawn |
 |-------|---------------|
-| Playing, paused, ended | The band, with buffered ranges, the played part and a thumb on hover, focus or scrub; play or pause, mute and fullscreen buttons, the volume popup and the clock |
+| Playing, paused | The band, with buffered ranges, the played part and a thumb on hover, focus or scrub; play or pause, mute and fullscreen buttons, the volume popup and the clock |
+| On-demand video ended | A full-window shade, in place of the bottom shade, and Replay in the centre and in the bar. In short windows the centre button needs space clear of the controls |
 | Buffering, loading | The spinner after `ui.spinner.delay_ms`, plus the controls |
-| Error | The error panel with its icon, title and message from the catalogue, plus the controls |
+| Error | The centred error panel with its icon, localised heading and advice, and the available actions |
 | Controls hidden | Nothing, so the video is untouched |
+
+Click or tap either Replay button, or activate it from the keyboard.
+Both use the same circular icon and the shared playback action.
+Replay uses built-in theme defaults for the shade, centre placement, and entrance motion.
+A theme with a disc or glass centre play button puts Replay on the same disc, with the smaller glyph. A solid theme
+surface named `replay-disc` overrides the disc colour.
+While a post-roll ad is active, the ad overlay takes over from Replay.
 
 The chrome fades with `motion.duration.medium` and `motion.easing.standard`, and the spinner turns once every
 three `motion.duration.long`. In reduced motion mode those durations are zero, so the chrome appears and disappears
