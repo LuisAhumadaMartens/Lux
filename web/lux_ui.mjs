@@ -68,7 +68,8 @@ export const LuxUiEffect = Object.freeze({
   SET_CAPTION_MIRRORING: 5,
   AD_CLICK_THROUGH: 6,
   AD_PAUSE: 7,
-  AD_RESUME: 8
+  AD_RESUME: 8,
+  PLAY_NEXT: 9
 });
 
 export const LuxUiIntent = Object.freeze({
@@ -119,7 +120,10 @@ export const LuxUiIntent = Object.freeze({
   POINTER_TRACK_DISTANCE: 44,
   CYCLE_TIME_MODE: 45,
   USE_INPUT: 46,
-  DISMISS_NOTICE: 47
+  DISMISS_NOTICE: 47,
+  PLAY_NEXT: 48,
+  CANCEL_UP_NEXT: 49,
+  REPORT_UP_NEXT: 50
 });
 
 export const luxUiSectionNames = Object.freeze([
@@ -356,6 +360,9 @@ export class LuxUi extends EventTarget {
       const frame = this.takeFrame();
       if (frame.changed !== 0) {
         this.dispatchEvent(new CustomEvent("frame", { detail: frame }));
+      }
+      if (!this.released) {
+        this.drainEffects();
       }
     };
     try {

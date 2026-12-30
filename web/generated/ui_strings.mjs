@@ -95,6 +95,14 @@ export const uiStrings = {
     "es": "Más información",
     "ru": "Подробнее"
   },
+  "control.cancel": {
+    "ar-XB": "[Cancel]",
+    "ca": "Cancel·la",
+    "en": "Cancel",
+    "en-XA": "[Çáñçél ~~~]",
+    "es": "Cancelar",
+    "ru": "Отмена"
+  },
   "control.fullscreen": {
     "ar-XB": "[Full screen]",
     "ca": "Pantalla completa",
@@ -150,6 +158,14 @@ export const uiStrings = {
     "en-XA": "[Pláý ~~~]",
     "es": "Reproducir",
     "ru": "Воспроизвести"
+  },
+  "control.play_now": {
+    "ar-XB": "[Play now]",
+    "ca": "Reprodueix ara",
+    "en": "Play now",
+    "en-XA": "[Pláý ñów ~~~]",
+    "es": "Reproducir ahora",
+    "ru": "Смотреть сейчас"
   },
   "control.replay": {
     "ar-XB": "[Replay]",
@@ -479,6 +495,14 @@ export const uiStrings = {
     "es": "Este video está incompleto. Termina en {time}.",
     "ru": "Это видео неполное. Оно заканчивается на {time}."
   },
+  "notice.live_ended": {
+    "ar-XB": "[This live stream has ended]",
+    "ca": "L’emissió en directe ha acabat",
+    "en": "This live stream has ended",
+    "en-XA": "[Thís lívé stréám hás éñdéd ~~~]",
+    "es": "La transmisión en vivo terminó",
+    "ru": "Прямая трансляция завершена"
+  },
   "notice.subtitles": {
     "ar-XB": "[Subtitles can’t be shown.]",
     "ca": "No es poden mostrar els subtítols.",
@@ -486,6 +510,22 @@ export const uiStrings = {
     "en-XA": "[Súbtítlés çáñ’t bé shówñ. ~~~]",
     "es": "No se pueden mostrar los subtítulos.",
     "ru": "Не удаётся показать субтитры."
+  },
+  "notice.up_next": {
+    "ar-XB": "[Up next]",
+    "ca": "A continuació",
+    "en": "Up next",
+    "en-XA": "[Úp ñéxt ~~~]",
+    "es": "A continuación",
+    "ru": "Далее"
+  },
+  "notice.up_next_in": {
+    "ar-XB": "[Up next in {seconds}]",
+    "ca": "A continuació en {seconds}",
+    "en": "Up next in {seconds}",
+    "en-XA": "[Úp ñéxt íñ {seconds} ~~~]",
+    "es": "A continuación en {seconds}",
+    "ru": "Далее через {seconds}"
   },
   "statistics.audio": {
     "ar-XB": "[Audio]",

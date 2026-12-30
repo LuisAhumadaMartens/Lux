@@ -180,6 +180,24 @@ The centre button and its shade follow control visibility, including during pict
 Both buttons use the shared circular Replay glyph. A theme with a disc or glass centre play button puts Replay on the
 same disc, with the smaller glyph. A solid theme surface named `replay-disc` overrides the disc colour.
 
+### Up next and finished live streams
+
+Set `nextVideo` to offer a video when the current one ends:
+
+```js
+player.nextVideo = { title: "Chile", src: "chile.mp4", poster: "chile.webp", duration: 754 };
+player.addEventListener("playnext", (event) => loadTheOneAfter(event.detail));
+```
+
+Only `title` is required. `duration` is in seconds. A card shows the video with an eight-second countdown, Play
+now and Cancel. When the countdown ends, or on Play now, the element clears `nextVideo` and fires `playnext`.
+Unless the listener cancels the event, the element then sets `src` and plays. Without `src`, the listener loads
+the video itself.
+
+The card shrinks with the player: below 480 px it drops the thumbnail, below 340 px the duration and the finished
+seek bar, and below 240 px it keeps the title and Play now. It is never shown over an ad. A finished live stream
+says "This live stream has ended" in place of the card. The card uses the panel settings style for every theme.
+
 ## Themes
 
 The machine resolves the theme, as [UI projection](ui-projection.md) describes, and the element draws the result. It

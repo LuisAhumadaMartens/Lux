@@ -148,6 +148,17 @@
       }
     },
     {
+      "key": "control.cancel",
+      "description": "Button that stops the countdown to the next video.",
+      "arguments": {},
+      "locales": {
+        "en": "Cancel",
+        "ru": "Отмена",
+        "es": "Cancelar",
+        "ca": "Cancel·la"
+      }
+    },
+    {
       "key": "control.fullscreen",
       "description": "Accessible label for the full-screen control.",
       "arguments": {},
@@ -222,6 +233,17 @@
         "ru": "Воспроизвести",
         "es": "Reproducir",
         "ca": "Reprodueix"
+      }
+    },
+    {
+      "key": "control.play_now",
+      "description": "Button that plays the next video at once.",
+      "arguments": {},
+      "locales": {
+        "en": "Play now",
+        "ru": "Смотреть сейчас",
+        "es": "Reproducir ahora",
+        "ca": "Reprodueix ara"
       }
     },
     {
@@ -685,6 +707,17 @@
       }
     },
     {
+      "key": "notice.live_ended",
+      "description": "Shown when a live stream has finished.",
+      "arguments": {},
+      "locales": {
+        "en": "This live stream has ended",
+        "ru": "Прямая трансляция завершена",
+        "es": "La transmisión en vivo terminó",
+        "ca": "L’emissió en directe ha acabat"
+      }
+    },
+    {
       "key": "notice.subtitles",
       "description": "Notice that a subtitle track cannot be read.",
       "arguments": {},
@@ -693,6 +726,30 @@
         "es": "No se pueden mostrar los subtítulos.",
         "ca": "No es poden mostrar els subtítols.",
         "ru": "Не удаётся показать субтитры."
+      }
+    },
+    {
+      "key": "notice.up_next",
+      "description": "Heading over the next video when no countdown runs.",
+      "arguments": {},
+      "locales": {
+        "en": "Up next",
+        "ru": "Далее",
+        "es": "A continuación",
+        "ca": "A continuació"
+      }
+    },
+    {
+      "key": "notice.up_next_in",
+      "description": "Heading over the next video with the seconds left before it plays.",
+      "arguments": {
+        "seconds": "number"
+      },
+      "locales": {
+        "en": "Up next in {seconds}",
+        "ru": "Далее через {seconds}",
+        "es": "A continuación en {seconds}",
+        "ca": "A continuació en {seconds}"
       }
     },
     {

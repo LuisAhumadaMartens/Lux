@@ -42,6 +42,7 @@ const themeOptionsKey = "ui.theme.options";
 const seekStepKey = "ui.controls.seek_step_ms";
 const swipeKey = "ui.fullscreen.swipe_gesture";
 const orientationKey = "ui.fullscreen.lock_orientation";
+const statisticsKey = "ui.statistics.enabled";
 
 function themeOptionsFor(theme, entries) {
   const allowed = new Map((theme?.options ?? []).map(({ key, values }) => [key, values]));
@@ -121,10 +122,14 @@ function mountThemePicker(root, model, themes, translate) {
       (field) => field.validity.valid ? Math.round(field.valueAsNumber * 1000) : model.get(seekStepKey),
       (field, value) => { field.value = String(value / 1000); });
   }
-  if (model.descriptor(swipeKey)) {
-    addSetting(swipeKey, "Slide to fullscreen", make(document, "input", { type: "checkbox" }),
-      (input) => input.checked, (input, value) => { input.checked = value; });
+  function addToggle(key, text) {
+    if (model.descriptor(key)) {
+      addSetting(key, text, make(document, "input", { type: "checkbox" }),
+        (input) => input.checked, (input, value) => { input.checked = value; });
+    }
   }
+  addToggle(statisticsKey, "Allow statistics");
+  addToggle(swipeKey, "Slide to fullscreen");
   const orientation = model.descriptor(orientationKey);
   if (orientation) {
     const labels = { content: "Follow video", landscape: "Always sideways", none: "Follow device" };

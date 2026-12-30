@@ -98,6 +98,11 @@ struct AppBackgrounded {};
 struct AppForegrounded {};
 struct ToggleCaptions {};
 struct SeekToLive {};
+struct PlayNext {};
+struct CancelUpNext {};
+struct ReportUpNext {
+  bool available = false;
+};
 
 using Intent = std::variant<
     TogglePlay, Play, Pause, SeekSteps, SeekToFraction, ScrubBegin, ScrubMove,
@@ -108,7 +113,7 @@ using Intent = std::variant<
     MenuActivate, MenuPick, SkipAd, ActivateCustom, PassBack, EnterPip, ExitPip,
     TogglePip, CancelPip, AppBackgrounded, AppForegrounded, ToggleCaptions,
     SeekToLive, OpenAdClickThrough, PointerTrackDistance, CycleTimeMode,
-    UseInput, DismissNotice>;
+    UseInput, DismissNotice, PlayNext, CancelUpNext, ReportUpNext>;
 
 struct KeyboardInput {
   Intent intent;
