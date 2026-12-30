@@ -132,7 +132,7 @@ for (const profile of profiles) {
 test("the scan reaches the shadow tree and fails when a control loses its accessible name", async () => {
   const scenario = JSON.parse(readFileSync(resolve(goldenDirectory, "playing.json"), "utf8"));
   const { violations } = await scan(profiles[0], scenario.view_model, (element) => {
-    const button = element.shadowRoot.querySelector("button");
+    const button = element.shadowRoot.querySelector("[data-control=play_pause]");
     button.removeAttribute("aria-label");
     button.textContent = "";
   });

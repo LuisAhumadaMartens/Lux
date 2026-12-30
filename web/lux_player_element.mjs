@@ -426,6 +426,7 @@ video[data-lux-mse-rotation="270"] {
   text-wrap: balance;
 }
 button.error-retry, button.error-retry:hover, button.error-retry:active {
+  z-index: 1;
   background: var(--lux-error-text);
   color: var(--lux-error-retry-text);
   border-radius: var(--lux-error-retry-radius);
@@ -466,6 +467,14 @@ button.error-exit {
   min-width: 0;
   min-height: 0;
   padding: 0;
+}
+.root[data-layout="tv"] button.error-retry:not(:focus) {
+  background: color-mix(in srgb, var(--lux-error-text) 26%, transparent);
+  color: var(--lux-error-text);
+}
+.root[data-layout="tv"] :is(button.error-retry, button.error-exit):focus {
+  background: var(--lux-error-text);
+  color: var(--lux-error-retry-text);
 }
 .error-exit .icon {
   width: var(--lux-error-exit-icon-size);
@@ -3027,10 +3036,11 @@ export class LuxPlayerElement extends HTMLElement {
 
   #renderFailure(failure) {
     const { error, errorTitle, errorMessage, errorRetry, errorCode, errorCodeText, errorExit } = this.#parts;
+    const focused = this.shadowRoot.activeElement;
     const opened = error.hidden && failure !== null;
-    const focus = opened && (this.shadowRoot.activeElement !== null || this.contains(this.getRootNode().activeElement) ||
+    const focus = opened && (focused !== null || this.contains(this.getRootNode().activeElement) ||
       (this.#layout === "tv" && this.#pageHasNoFocus()));
-    const restoreFocus = failure === null && error.contains(this.shadowRoot.activeElement);
+    const restoreFocus = failure === null && error.contains(focused);
     error.hidden = failure === null;
     if (failure === null) {
       this.#errorCopyFeedback?.cancel();
@@ -3057,13 +3067,19 @@ export class LuxPlayerElement extends HTMLElement {
       if (errorRetry.textContent !== retry) errorRetry.textContent = retry;
       errorExit.setAttribute("aria-label", this.#text("error.leave_fullscreen"));
       this.#syncErrorExit();
-      if (focus) this.#focusErrorAction();
+      if (focus || (focused === errorRetry && errorRetry.hidden) || (focused === errorCode && errorCode.hidden)) {
+        this.#focusErrorAction();
+      }
     }
     this.#syncErrorIcon();
   }
 
   #syncErrorExit() {
-    this.#parts.errorExit.hidden = !this.#presentationController.fullscreen;
+    const { error, errorExit } = this.#parts;
+    const hidden = !this.#presentationController.fullscreen;
+    const redirectFocus = hidden && !error.hidden && this.shadowRoot.activeElement === errorExit;
+    errorExit.hidden = hidden;
+    if (redirectFocus) this.#focusErrorAction();
   }
 
   #retryPlayback() {

@@ -2005,7 +2005,7 @@ test("loading and buffering are spoken the same with reduced motion", async () =
 });
 
 test("the spinner and the error panel come from the modes section", async () => {
-  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+  await withPlayer({ viewport: { width: 402, height: 874 }, reducedMotion: "reduce" }, { settings: defaults, state: playing }, async (page) => {
     const spinner = page.locator("lux-player [part=spinner]");
     const panel = page.locator("lux-player [part=error]");
     await update(page, { modes: { phase: "buffering", spinner: false } });
@@ -2031,11 +2031,13 @@ test("the spinner and the error panel come from the modes section", async () => 
     assert.doesNotMatch(await panel.innerText(), /example|private|token|secret/);
     const retry = panel.getByRole("button", { name: "Try again" });
     assert.equal(await retry.evaluate((node) => node.matches(":focus")), true);
-    await page.keyboard.press("Enter");
+    const retryBox = await retry.boundingBox();
+    await page.mouse.click(retryBox.x + retryBox.width / 2, retryBox.y + retryBox.height - 2);
     await panel.getByRole("button", { name: "LUX-1001, copy" }).click();
     assert.deepEqual(await page.evaluate(() => globalThis.errorActions), ["load", "play", "LUX-1001"]);
     assert.equal(await panel.getByRole("button", { name: "LUX-1001, copy" }).textContent(), "Copied");
     await panel.locator("button.error-code").filter({ hasText: /^LUX-1001$/ }).waitFor();
+    await retry.focus();
     for (const [code, title] of [
       [1010, "The service is busy"], [1006, "This video isn’t available"],
       [1002, "You can’t watch this video"], [5001, "This video is protected"],
@@ -2045,6 +2047,7 @@ test("the spinner and the error panel come from the modes section", async () => 
       await update(page, { modes: { phase: "error", error: { code, retryable: false } } });
       assert.equal(await panel.getByRole("heading").textContent(), title);
       assert.equal(await panel.getByRole("button", { name: `LUX-${code}, copy` }).isVisible(), true);
+      assert.equal(await panel.getByRole("button", { name: `LUX-${code}, copy` }).evaluate((node) => node.matches(":focus")), true);
       assert.equal(await retry.count(), 0);
     }
     await update(page, { modes: { phase: "idle", error: null } });
@@ -2692,7 +2695,7 @@ test("a playback error keeps the exit control reachable in pseudo-fullscreen", a
 
 test("the TV error panel gives Retry first focus and keeps fullscreen exit reachable", async () => {
   const settings = { ...defaults, "ui.fullscreen.mode": "pseudo", "ui.spatial_navigation": "on" };
-  await withPlayer({ viewport: { width: 700, height: 500 } }, { settings, state: playing }, async (page) => {
+  await withPlayer({ viewport: { width: 700, height: 500 } }, { settings, state: playing, sections: { layout: "tv" } }, async (page) => {
     await emitPresentation(page, 1, 1);
     await fullscreenDialog(page).waitFor({ state: "visible" });
     const error = { code: 1001, retryable: true };
@@ -2700,11 +2703,14 @@ test("the TV error panel gives Retry first focus and keeps fullscreen exit reach
     const panel = page.getByRole("alert");
     const retry = panel.getByRole("button", { name: "Try again" });
     assert.equal(await retry.evaluate((button) => button.matches(":focus")), true);
+    const focusedBackground = await retry.evaluate((button) => getComputedStyle(button).backgroundColor);
     assert.equal(await panel.locator("span.error-code").textContent(), "LUX-1001");
     assert.equal(await panel.getByRole("button", { name: "LUX-1001, copy" }).count(), 0);
     await page.keyboard.press("ArrowDown");
     const exit = panel.getByRole("button", { name: "Leave full screen" });
     assert.equal(await exit.evaluate((button) => button.matches(":focus")), true);
+    assert.equal(await exit.evaluate((button) => getComputedStyle(button).backgroundColor), focusedBackground);
+    assert.notEqual(await retry.evaluate((button) => getComputedStyle(button).backgroundColor), focusedBackground);
     await page.keyboard.press("Enter");
     await fullscreenDialog(page).waitFor({ state: "hidden" });
   });
