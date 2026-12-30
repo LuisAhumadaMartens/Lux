@@ -4,7 +4,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "arm64-linux",
     "features": [
       "core"
@@ -18,7 +18,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "arm64-osx",
     "features": [
       "core"
@@ -32,7 +32,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "arm64-osx-asan",
     "features": [
       "core"
@@ -46,7 +46,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-linux",
     "features": [
       "core"
@@ -60,7 +60,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-linux-asan",
     "features": [
       "core"
@@ -74,7 +74,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-linux-tsan",
     "features": [
       "core"
@@ -88,7 +88,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-osx",
     "features": [
       "core"
@@ -102,7 +102,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-windows-clang",
     "features": [
       "core"
@@ -116,7 +116,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "arm64-linux",
     "features": [
       "core"
@@ -130,7 +130,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "arm64-osx",
     "features": [
       "core"
@@ -144,7 +144,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "arm64-osx-asan",
     "features": [
       "core"
@@ -158,7 +158,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-linux",
     "features": [
       "core"
@@ -172,7 +172,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-linux-asan",
     "features": [
       "core"
@@ -186,7 +186,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-linux-tsan",
     "features": [
       "core"
@@ -200,7 +200,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-osx",
     "features": [
       "core"
@@ -214,7 +214,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-windows-clang",
     "features": [
       "core"
@@ -228,7 +228,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "arm64-linux",
     "features": [
       "core"
@@ -242,7 +242,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "arm64-osx",
     "features": [
       "core"
@@ -256,7 +256,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "arm64-osx-asan",
     "features": [
       "core"
@@ -270,7 +270,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-linux",
     "features": [
       "core"
@@ -284,7 +284,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-linux-asan",
     "features": [
       "core"
@@ -298,7 +298,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-linux-tsan",
     "features": [
       "core"
@@ -312,7 +312,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-osx",
     "features": [
       "core"
@@ -326,7 +326,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-windows-clang",
     "features": [
       "core"
@@ -340,7 +340,7 @@
     "name": "github.com/cloudflare/quiche",
     "commit": "7ab6a55cfe471267d61e4d28ba43d41defcd87e0",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "arm64-linux",
     "features": [
       "core"
@@ -354,7 +354,7 @@
     "name": "github.com/cloudflare/quiche",
     "commit": "7ab6a55cfe471267d61e4d28ba43d41defcd87e0",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "arm64-osx",
     "features": [
       "core"
@@ -368,7 +368,7 @@
     "name": "github.com/cloudflare/quiche",
     "commit": "7ab6a55cfe471267d61e4d28ba43d41defcd87e0",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "arm64-osx-asan",
     "features": [
       "core"
@@ -382,7 +382,7 @@
     "name": "github.com/cloudflare/quiche",
     "commit": "7ab6a55cfe471267d61e4d28ba43d41defcd87e0",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-linux",
     "features": [
       "core"
@@ -396,7 +396,7 @@
     "name": "github.com/cloudflare/quiche",
     "commit": "7ab6a55cfe471267d61e4d28ba43d41defcd87e0",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-linux-asan",
     "features": [
       "core"
@@ -410,7 +410,7 @@
     "name": "github.com/cloudflare/quiche",
     "commit": "7ab6a55cfe471267d61e4d28ba43d41defcd87e0",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-linux-tsan",
     "features": [
       "core"
@@ -424,7 +424,7 @@
     "name": "github.com/cloudflare/quiche",
     "commit": "7ab6a55cfe471267d61e4d28ba43d41defcd87e0",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-osx",
     "features": [
       "core"
@@ -438,7 +438,7 @@
     "name": "github.com/cloudflare/quiche",
     "commit": "7ab6a55cfe471267d61e4d28ba43d41defcd87e0",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-windows-clang",
     "features": [
       "core"
@@ -452,7 +452,7 @@
     "name": "github.com/cloudflare/quiche",
     "commit": "7ab6a55cfe471267d61e4d28ba43d41defcd87e0",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "arm64-linux",
     "features": [
       "core"
@@ -466,7 +466,7 @@
     "name": "github.com/cloudflare/quiche",
     "commit": "7ab6a55cfe471267d61e4d28ba43d41defcd87e0",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "arm64-osx",
     "features": [
       "core"
@@ -480,7 +480,7 @@
     "name": "github.com/cloudflare/quiche",
     "commit": "7ab6a55cfe471267d61e4d28ba43d41defcd87e0",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "arm64-osx-asan",
     "features": [
       "core"
@@ -494,7 +494,7 @@
     "name": "github.com/cloudflare/quiche",
     "commit": "7ab6a55cfe471267d61e4d28ba43d41defcd87e0",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-linux",
     "features": [
       "core"
@@ -508,7 +508,7 @@
     "name": "github.com/cloudflare/quiche",
     "commit": "7ab6a55cfe471267d61e4d28ba43d41defcd87e0",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-linux-asan",
     "features": [
       "core"
@@ -522,7 +522,7 @@
     "name": "github.com/cloudflare/quiche",
     "commit": "7ab6a55cfe471267d61e4d28ba43d41defcd87e0",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-linux-tsan",
     "features": [
       "core"
@@ -536,7 +536,7 @@
     "name": "github.com/cloudflare/quiche",
     "commit": "7ab6a55cfe471267d61e4d28ba43d41defcd87e0",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-osx",
     "features": [
       "core"
@@ -550,7 +550,7 @@
     "name": "github.com/cloudflare/quiche",
     "commit": "7ab6a55cfe471267d61e4d28ba43d41defcd87e0",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-windows-clang",
     "features": [
       "core"
@@ -564,7 +564,7 @@
     "name": "github.com/krb5/krb5",
     "commit": "f5bee90a501da6c351b3db46c1ae837b033a714c",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "arm64-linux",
     "features": [
       "core"
@@ -578,7 +578,7 @@
     "name": "github.com/krb5/krb5",
     "commit": "f5bee90a501da6c351b3db46c1ae837b033a714c",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "arm64-osx",
     "features": [
       "core"
@@ -592,7 +592,7 @@
     "name": "github.com/krb5/krb5",
     "commit": "f5bee90a501da6c351b3db46c1ae837b033a714c",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "arm64-osx-asan",
     "features": [
       "core"
@@ -606,7 +606,7 @@
     "name": "github.com/krb5/krb5",
     "commit": "f5bee90a501da6c351b3db46c1ae837b033a714c",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-linux",
     "features": [
       "core"
@@ -620,7 +620,7 @@
     "name": "github.com/krb5/krb5",
     "commit": "f5bee90a501da6c351b3db46c1ae837b033a714c",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-linux-asan",
     "features": [
       "core"
@@ -634,7 +634,7 @@
     "name": "github.com/krb5/krb5",
     "commit": "f5bee90a501da6c351b3db46c1ae837b033a714c",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-linux-tsan",
     "features": [
       "core"
@@ -648,7 +648,7 @@
     "name": "github.com/krb5/krb5",
     "commit": "f5bee90a501da6c351b3db46c1ae837b033a714c",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-osx",
     "features": [
       "core"
@@ -662,7 +662,7 @@
     "name": "github.com/krb5/krb5",
     "commit": "f5bee90a501da6c351b3db46c1ae837b033a714c",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-windows-clang",
     "features": [
       "core"
@@ -676,7 +676,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "arm64-linux",
     "features": [
       "core"
@@ -690,7 +690,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "arm64-osx",
     "features": [
       "core"
@@ -704,7 +704,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "arm64-osx-asan",
     "features": [
       "core"
@@ -718,7 +718,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-linux",
     "features": [
       "core"
@@ -732,7 +732,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-linux-asan",
     "features": [
       "core"
@@ -746,7 +746,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-linux-tsan",
     "features": [
       "core"
@@ -760,7 +760,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-osx",
     "features": [
       "core"
@@ -774,7 +774,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-windows-clang",
     "features": [
       "core"
@@ -1236,7 +1236,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "arm64-linux",
     "features": [
       "core"
@@ -1250,7 +1250,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "arm64-osx",
     "features": [
       "core"
@@ -1264,7 +1264,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "arm64-osx-asan",
     "features": [
       "core"
@@ -1278,7 +1278,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-linux",
     "features": [
       "core"
@@ -1292,7 +1292,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-linux-asan",
     "features": [
       "core"
@@ -1306,7 +1306,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-linux-tsan",
     "features": [
       "core"
@@ -1320,7 +1320,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-osx",
     "features": [
       "core"
@@ -1334,7 +1334,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-windows-clang",
     "features": [
       "core"
@@ -1348,7 +1348,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "arm64-linux",
     "features": [
       "core"
@@ -1362,7 +1362,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "arm64-osx",
     "features": [
       "core"
@@ -1376,7 +1376,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "arm64-osx-asan",
     "features": [
       "core"
@@ -1390,7 +1390,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-linux",
     "features": [
       "core"
@@ -1404,7 +1404,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-linux-asan",
     "features": [
       "core"
@@ -1418,7 +1418,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-linux-tsan",
     "features": [
       "core"
@@ -1432,7 +1432,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-osx",
     "features": [
       "core"
@@ -1446,7 +1446,7 @@
     "name": "github.com/pyca/cryptography",
     "commit": "7e33b0e7739d633c77b8c478620167f693ed13f4",
     "port": "openssl",
-    "version": "3.5.10",
+    "version": "3.5.11-dev",
     "triplet": "x64-windows-clang",
     "features": [
       "core"

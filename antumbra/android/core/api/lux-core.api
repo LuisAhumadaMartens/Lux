@@ -1697,7 +1697,7 @@ public final class cat/lux/core/LuxPlayer : java/lang/AutoCloseable {
 	public final fun seekToLive ()Z
 	public final fun selectAudioTrack (Ljava/lang/String;)Z
 	public final fun selectVideoTrack (Ljava/lang/String;)Z
-	public final fun setAdTimeMapping (Lcat/lux/core/LuxAdTimeMapping;)V
+	public final fun setAdTimeMapping (Lcat/lux/core/LuxAdTimeMapping;)Z
 	public final fun setAppSetting (Lcat/lux/core/LuxSettingKey;Ljava/lang/Object;)V
 	public final fun setAppSetting (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun setAutoplay (Z)V
