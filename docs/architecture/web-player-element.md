@@ -528,20 +528,20 @@ with Escape or removing the player releases the scroll lock and reports `INLINE`
 
 ### Fullscreen orientation
 
-`ui.fullscreen.lock_orientation` defaults to `landscape`, as YouTube does, and takes `none`, `landscape` or `content`.
+`ui.fullscreen.lock_orientation` defaults to `content`, which follows the video's shape.
 The lock is requested on phones only. A phone is a device whose primary pointer is coarse and whose shorter screen
 side is under 600 CSS pixels (`isPhone` in `web/presentation.mjs`). Tablets, desktops and televisions are never
 locked, so an integrator who wants a tablet locked has to do it from the host page.
 
 | Value | Request after entering element or pseudo-fullscreen |
 |-------|------------------------------------------------------|
-| `none` | No request. |
+| `none` | Turns off the player orientation lock and leaves orientation to the device and its rotation lock. |
 | `landscape` | `screen.orientation.lock("landscape")`, whatever the video shape. |
 | `content` | `"landscape"` for a landscape or square video and `"portrait"` for a portrait video. |
 
-Under `content` the controller asks again when the video raises `resize` while the player is fullscreen, so a
-stream whose size is unknown at entry, or one that changes shape, ends up in the right orientation. A portrait
-video therefore stays portrait. `unlock()` runs on exit.
+Under `content` the controller uses the displayed picture's dimensions. It checks the orientation again when the
+video or WebCodecs canvas reports a change in picture size while fullscreen. If the size is unknown at entry,
+it waits for the dimensions before requesting a lock. `unlock()` runs on exit.
 
 Platform limits:
 
