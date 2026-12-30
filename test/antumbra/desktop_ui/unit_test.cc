@@ -1426,7 +1426,7 @@ TEST_F(LayoutTest, AdControlsDoNotIntersectTheProviderReservedRegion) {
   ASSERT_FALSE(layout.provider_reserved.Empty());
   ASSERT_TRUE(layout.ad_position.has_value());
   ASSERT_TRUE(layout.ad_countdown.has_value());
-  EXPECT_EQ(layout.ad_position->text, "Ad 1 of 3");
+  EXPECT_EQ(layout.ad_position->text, "Ad 1/3");
   EXPECT_EQ(layout.ad_countdown->text, "Skip in 7 seconds");
   for (const ControlLayout& control : layout.controls) {
     EXPECT_FALSE(layout.IntersectsProviderReserved(control.hit));
@@ -1451,7 +1451,7 @@ TEST_F(LayoutTest, LearnMoreIsALabelledBandControlClearOfItsNeighbours) {
         Locale::kPseudoMirrored}) {
     catalogue_ = StringCatalogue{locale};
     LayoutInput input;
-    input.viewport = Size{480, 270};
+    input.viewport = Size{620, 270};
     input.view_model = snapshot_.get();
     input.style = &style_;
     input.shaper = &Shaper();
@@ -1483,31 +1483,79 @@ TEST_F(LayoutTest, LearnMoreIsALabelledBandControlClearOfItsNeighbours) {
   }
 }
 
-TEST_F(LayoutTest, MinimalAdKeepsSkipAndProviderInputWithoutLearnMore) {
+void ExpectAdTargetsOutsideProvider(const Layout& layout, float target) {
+  EXPECT_FALSE(layout.provider_reserved.Empty());
+  EXPECT_FALSE(layout.HitTest(layout.provider_reserved.Centre()));
+  for (const ControlLayout& control : layout.controls) {
+    EXPECT_FALSE(layout.IntersectsProviderReserved(control.hit));
+    EXPECT_GE(control.hit.width, target);
+    EXPECT_GE(control.hit.height, target);
+    EXPECT_GE(control.hit.x, 0);
+    EXPECT_LE(control.hit.Right(), layout.viewport.width);
+    EXPECT_LE(control.hit.Bottom(), layout.viewport.height);
+    for (const ControlLayout& other : layout.controls) {
+      if (&control != &other) {
+        EXPECT_TRUE(control.hit.Intersected(other.hit).Empty());
+      }
+    }
+  }
+}
+
+TEST_F(LayoutTest, CompactAdFitsItsStatusAndControlsAcrossWidthBoundaries) {
   using umbra::ui::ControlId;
   harness_ = std::make_unique<umbra::ui::Harness>();
   harness_->Prepare(true);
+  style_ = testing::ThemeStyle();
   harness_->Send(
       umbra::ui::AdBreakStarted{.owner = umbra::ui::AdInputOwner::kUi,
                                 .skippable = true,
+                                .countdown_seconds = 7,
                                 .pod_index = 1,
                                 .pod_size = 3,
                                 .click_through = true});
-  harness_->Send(umbra::ui::AdSkipAvailable{});
-  style_ = testing::ThemeStyle();
-  for (const float width : {240.0F, 239.0F, 240.0F}) {
-    umbra::ui::UiConfig config = harness_->Machine().Config();
-    config.viewport_controls = ViewportControlsFor(width);
-    harness_->SetConfig(config);
-    snapshot_ = harness_->Snapshot();
-    const Layout layout = Relayout(Size{width, 270});
-    EXPECT_EQ(layout.Find(ControlId::kAdLearnMore) != nullptr, width >= 240.0F);
-    ASSERT_NE(layout.Find(ControlId::kSkipAd), nullptr);
-    ASSERT_NE(layout.Find(ControlId::kFullscreen), nullptr);
-    EXPECT_FALSE(layout.provider_reserved.Empty());
-    EXPECT_TRUE(layout.ad_position.has_value());
-    for (const ControlLayout& control : layout.controls) {
-      EXPECT_FALSE(layout.IntersectsProviderReserved(control.hit));
+  for (const bool available : {false, true}) {
+    if (available) {
+      harness_->Send(umbra::ui::AdSkipAvailable{});
+    }
+    for (const float width : {700.0F, 620.0F, 619.0F, 480.0F, 479.0F, 340.0F,
+                              339.0F, 240.0F, 239.0F, 200.0F, 620.0F}) {
+      SCOPED_TRACE(width);
+      umbra::ui::UiConfig config = harness_->Machine().Config();
+      config.viewport_controls = ViewportControlsFor(width);
+      harness_->SetConfig(config);
+      snapshot_ = harness_->Snapshot();
+      const Layout layout = Relayout(Size{width, 270});
+      const auto* learn_more = layout.Find(ControlId::kAdLearnMore);
+      EXPECT_EQ(learn_more != nullptr, width >= 240.0F);
+      if (learn_more != nullptr) {
+        EXPECT_EQ(learn_more->icon_id, IconId::kOpenExternal);
+        EXPECT_EQ(learn_more->label.has_value(), width >= 620.0F);
+      }
+      EXPECT_EQ(layout.ad_position.has_value(), width >= 340.0F);
+      if (layout.ad_position.has_value()) {
+        EXPECT_EQ(layout.ad_position->text,
+                  width >= 620.0F ? "Ad 1 of 3" : "Ad 1/3");
+      }
+      EXPECT_EQ(layout.ad_countdown.has_value(), !available);
+      if (layout.ad_countdown.has_value()) {
+        EXPECT_EQ(layout.ad_countdown->text,
+                  width < 240.0F ? "Skip in 7" : "Skip in 7 seconds");
+        EXPECT_FLOAT_EQ(layout.ad_countdown->font_size,
+                        width < 480.0F ? 12.0F : style_.font_body);
+      }
+      for (const ControlId id : {ControlId::kPlayPause, ControlId::kMute,
+                                 ControlId::kFullscreen, ControlId::kSkipAd}) {
+        ASSERT_NE(layout.Find(id), nullptr) << static_cast<int>(id);
+      }
+      const auto* volume =
+          FindControl(snapshot_->controls.controls, ControlId::kVolume);
+      ASSERT_NE(volume, nullptr);
+      EXPECT_EQ(volume->focusable, width >= 340.0F);
+      EXPECT_EQ(layout.Find(ControlId::kVolume) != nullptr, width >= 340.0F);
+      if (available && width == 239.0F) {
+        EXPECT_LT(layout.band.height, 2 * style_.target);
+      }
+      ExpectAdTargetsOutsideProvider(layout, style_.target);
     }
   }
 }
