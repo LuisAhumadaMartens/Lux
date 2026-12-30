@@ -1131,11 +1131,11 @@ class DesktopUiInputTest : public UiGpuTest {
         });
   }
 
-  void Send(SDL_Event event) {
+  void Send(SDL_Event event, bool seek_on_horizontal_scroll = false) {
     SDL_PushEvent(&event);
     SDL_Event polled{};
     while (SDL_PollEvent(&polled)) {
-      rig_->ui->HandleEvent(polled);
+      rig_->ui->HandleEvent(polled, {}, seek_on_horizontal_scroll);
     }
   }
 
@@ -1343,6 +1343,43 @@ TEST_P(DesktopUiInputTest, DraggingTheSeekBarScrubsAndSeeksOnRelease) {
   Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, start, y));
   Send(MouseMotion(end, y));
   Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_UP, end, y));
+  const std::vector<SeekCall> seeks = Seeks(Calls());
+  ASSERT_FALSE(seeks.empty());
+  EXPECT_TRUE(seeks.back().precise);
+  EXPECT_NEAR(static_cast<double>(seeks.back().position_us), 450'000'000.0,
+              2'000'000.0);
+}
+
+TEST_P(DesktopUiInputTest, AScrollOnTheSeekBarSeeksOnceTheScrollingStops) {
+  SetUpRig();
+  if (rig_ == nullptr) {
+    return;
+  }
+  const ControlLayout* seek =
+      rig_->ui->GetLayout().Find(umbra::ui::ControlId::kSeekBar);
+  ASSERT_NE(seek, nullptr);
+  SDL_Event wheel{};
+  wheel.wheel.type = SDL_EVENT_MOUSE_WHEEL;
+  wheel.wheel.x = -seek->track.width / 40;
+  wheel.wheel.direction = SDL_MOUSEWHEEL_FLIPPED;
+  wheel.wheel.mouse_x = seek->track.Centre().x;
+  wheel.wheel.mouse_y = seek->track.Centre().y;
+  Send(wheel);
+  EXPECT_TRUE(Seeks(Calls()).empty());
+  EXPECT_FALSE(
+      rig_->harness.Driver().TakeSnapshot()->seek_bar.scrub.has_value());
+
+  Send(wheel, true);
+  static_cast<void>(rig_->Render());
+
+  rig_->harness.AdvanceMillis(400);
+  static_cast<void>(rig_->Render());
+  for (const SeekCall& call : Seeks(Calls())) {
+    EXPECT_FALSE(call.precise);
+  }
+
+  rig_->harness.AdvanceMillis(30);
+  static_cast<void>(rig_->Render());
   const std::vector<SeekCall> seeks = Seeks(Calls());
   ASSERT_FALSE(seeks.empty());
   EXPECT_TRUE(seeks.back().precise);
