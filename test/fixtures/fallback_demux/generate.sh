@@ -48,6 +48,14 @@ x264=(-c:v libx264 -preset veryfast -threads 1 -profile:v baseline -g 5 -bf 0 -x
   -c:v mpeg4 -g 100 -bf 0 -c:a libmp3lame -b:a 8k "${bitexact[@]}" \
   "$out/mpeg4_1100_frames_mp3.avi"
 
+"$ffmpeg" "${quiet[@]}" -f lavfi -i "$video_src" -f lavfi -i "$audio_src" \
+  -c:v mjpeg -q:v 8 -c:a libmp3lame -b:a 64k "${bitexact[@]}" "$out/mjpeg_mp3.avi"
+
+"$ffmpeg" "${quiet[@]}" -f lavfi -i "$audio_src" \
+  -f lavfi -i "color=red:size=16x16:rate=1:duration=1,format=yuvj420p" \
+  -map 0:a -map 1:v -c:a libopus -b:a 32k -c:v mjpeg -frames:v 1 \
+  "${bitexact[@]}" "$out/opus_cover.mkv"
+
 lossless_codecs=(pcm_u8 pcm_s8 pcm_s16le pcm_s16be pcm_s24le pcm_s24be
   pcm_s32le pcm_s32be pcm_f32le pcm_f32be pcm_f64le pcm_f64be alac)
 lossless_tracks=()

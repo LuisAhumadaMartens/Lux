@@ -35,6 +35,7 @@ struct MkvTrackConfig {
 };
 
 [[nodiscard]] bool IsMkvLosslessAudio(const MkvTrack& track);
+[[nodiscard]] bool IsMkvMovingPicture(const MkvTrack& track);
 
 [[nodiscard]] absl::StatusOr<std::optional<MkvTrackConfig>> BuildTrackConfig(
     const MkvTrack& track, penumbra::Rational scale_base);
