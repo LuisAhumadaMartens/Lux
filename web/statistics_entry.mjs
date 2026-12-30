@@ -13,21 +13,9 @@ export const STATISTICS_SWIPE_PX = 26;
 
 const KEY_DIRECTIONS = Object.freeze({ ArrowUp: "up", ArrowRight: "right", ArrowDown: "down", ArrowLeft: "left" });
 const BACK_KEYS = Object.freeze(["Escape", "Backspace", "GoBack", "BrowserBack"]);
-const SVG = "http://www.w3.org/2000/svg";
 const DEFAULT_TIMERS = Object.freeze({
   set: (callback, delay) => globalThis.setTimeout(callback, delay),
   clear: (timer) => globalThis.clearTimeout(timer),
-});
-
-export const STATISTICS_ICONS = Object.freeze({
-  up: "M12 19V5.6M6 11.2l4.9-5a1.5 1.5 0 0 1 2.2 0l4.9 5",
-  right: "M5 12h13.4M12.8 6l5 4.9a1.5 1.5 0 0 1 0 2.2l-5 4.9",
-  down: "M12 5v13.4M18 12.8l-4.9 5a1.5 1.5 0 0 1-2.2 0l-4.9-5",
-  left: "M19 12H5.6M11.2 18l-5-4.9a1.5 1.5 0 0 1 0-2.2l5-4.9",
-  close: "M6.5 6.5l11 11M17.5 6.5l-11 11",
-  copy: "M11 8.5h6.5a2.5 2.5 0 0 1 2.5 2.5v6.5a2.5 2.5 0 0 1-2.5 2.5H11a2.5 2.5 0 0 1-2.5-2.5V11A2.5 2.5 0 0 1 11 8.5z"
-    + "M5.6 15.3A2.3 2.3 0 0 1 4 13V6.5A2.5 2.5 0 0 1 6.5 4H13a2.3 2.3 0 0 1 2.3 1.6",
-  check: "M5.4 12.6l3.5 3.5a1.4 1.4 0 0 0 2 0l7.7-8.3",
 });
 
 const STATISTICS_VALUES = Object.freeze({
@@ -109,9 +97,9 @@ export const STATISTICS_STYLE = `
   border-radius: var(--statistics-square-radius);
   background: var(--statistics-square-fill);
 }
-.statistics-square svg {
-  width: var(--statistics-arrow-size);
-  max-width: 60%;
+.statistics-square .icon {
+  width: min(var(--statistics-arrow-size), 60%);
+  height: auto;
   aspect-ratio: 1;
 }
 .statistics-square.on {
@@ -204,8 +192,9 @@ export const STATISTICS_STYLE = `
 .stats-action.copy[data-copied] {
   color: var(--statistics-copied-colour);
 }
-.stats-action svg {
+.stats-action .icon {
   width: var(--statistics-action-icon);
+  height: auto;
   aspect-ratio: 1;
 }
 `;
@@ -218,20 +207,6 @@ export function swipeDirection(dx, dy) {
     return dx > 0 ? "right" : "left";
   }
   return dy > 0 ? "down" : "up";
-}
-
-export function statisticsIcon(document, name) {
-  const svg = document.createElementNS(SVG, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  svg.setAttribute("focusable", "false");
-  const path = document.createElementNS(SVG, "path");
-  for (const [attribute, value] of [["d", STATISTICS_ICONS[name]], ["fill", "none"], ["stroke", "currentColor"],
-    ["stroke-width", "2"], ["stroke-linecap", "round"], ["stroke-linejoin", "round"]]) {
-    path.setAttribute(attribute, value);
-  }
-  svg.append(path);
-  return svg;
 }
 
 export class StatisticsHold {
@@ -410,7 +385,13 @@ export class StatisticsEntry {
     const squares = create("div", "statistics-squares");
     squares.setAttribute("aria-hidden", "true");
     squares.dir = "ltr";
-    this.#squares = STATISTICS_CODE.map(() => create("div", "statistics-square"));
+    this.#squares = STATISTICS_CODE.map(() => {
+      const square = create("div", "statistics-square");
+      const icon = create("span", "icon");
+      icon.setAttribute("aria-hidden", "true");
+      square.append(icon);
+      return square;
+    });
     squares.append(...this.#squares);
     this.#swipeHint = create("div", "statistics-swipe");
     this.#status = create("div", "sr-only");
@@ -523,13 +504,12 @@ export class StatisticsEntry {
   }
 
   #render() {
-    const document = this.#root.ownerDocument;
     const entered = this.#code.entered;
     for (const [index, square] of this.#squares.entries()) {
       const direction = entered[index];
       const last = direction !== undefined && index === entered.length - 1;
       square.className = `statistics-square ${direction === undefined ? "hint" : "on"}${last ? " last" : ""}`;
-      square.replaceChildren(statisticsIcon(document, direction ?? STATISTICS_CODE[index]));
+      this.#host.icon(square.firstChild, `icon.arrow_${direction ?? STATISTICS_CODE[index]}`);
     }
     this.element.setAttribute("data-result", this.#code.result);
     const labels = this.#host.labels(entered.length, STATISTICS_CODE.length);

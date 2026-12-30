@@ -6,7 +6,7 @@ import { LuxCaptions } from "./lux_captions.mjs";
 import { LuxUi, LuxUiEffect, LuxUiSizeSection, LuxUiThemeSection, LuxUiViewSection, luxUiSectionNames } from "./lux_ui.mjs";
 import { resolveSourceUrl } from "./media_output.mjs";
 import { isPhone, PresentationController } from "./presentation.mjs";
-import { STATISTICS_STYLE, StatisticsEntry, statisticsIcon } from "./statistics_entry.mjs";
+import { STATISTICS_STYLE, StatisticsEntry } from "./statistics_entry.mjs";
 import { SlideMotion, SwipeGesture } from "./swipe_gesture.mjs";
 import { playerWidthMetrics, playerWidthThresholds } from "./generated/player_widths.mjs";
 import { ThemeFonts } from "./theme_fonts.mjs";
@@ -3672,8 +3672,8 @@ export class LuxPlayerElement extends HTMLElement {
     const statsRows = element("dl");
     const statsClose = element("button", { part: "button stats-close-button", type: "button", class: "stats-action close" });
     const statsCopy = element("button", { part: "button stats-copy-button", type: "button", class: "stats-action copy" });
-    statsClose.append(statisticsIcon(this.ownerDocument, "close"));
-    statsCopy.append(statisticsIcon(this.ownerDocument, "copy"));
+    statsClose.append(iconNode());
+    statsCopy.append(iconNode());
     const stats = element("div", { part: "stats", class: "stats", hidden: "", tabindex: "0", role: "group" }, [
       statsClose, statsCopy, statsRows,
     ]);
@@ -3933,6 +3933,7 @@ export class LuxPlayerElement extends HTMLElement {
           }
         },
         keepAwake: () => this.#send("POINTER_ACTIVITY"),
+        icon: (node, token) => this.#setIcon(node, token),
         restoreFocus: (target) => this.#focusAfterStatistics(target),
         labels: (entered, total) => ({
           code: this.#text("statistics.code"),
@@ -6480,7 +6481,7 @@ export class LuxPlayerElement extends HTMLElement {
     globalThis.navigator?.clipboard?.writeText(text).then(() => {
       statsCopy.setAttribute("data-copied", "");
       statsCopy.setAttribute("aria-label", this.#text("statistics.copied"));
-      statsCopy.replaceChildren(statisticsIcon(this.ownerDocument, "check"));
+      this.#setIcon(statsCopy.firstChild, "icon.check");
     }).catch(() => {});
   }
 
@@ -6488,7 +6489,7 @@ export class LuxPlayerElement extends HTMLElement {
     const { statsCopy } = this.#parts;
     if (statsCopy.hasAttribute("data-copied")) {
       statsCopy.removeAttribute("data-copied");
-      statsCopy.replaceChildren(statisticsIcon(this.ownerDocument, "copy"));
+      this.#setIcon(statsCopy.firstChild, "icon.copy");
     }
   }
 
@@ -6507,6 +6508,8 @@ export class LuxPlayerElement extends HTMLElement {
       statsCopy.setAttribute("aria-label", this.#text("statistics.copy"));
     }
     statsCopy.hidden = this.#layout === "tv";
+    this.#setIcon(statsClose.firstChild, "icon.close");
+    this.#setIcon(statsCopy.firstChild, statsCopy.hasAttribute("data-copied") ? "icon.check" : "icon.copy");
     const rows = [];
     const player = this.#player;
     let snapshot = null;
