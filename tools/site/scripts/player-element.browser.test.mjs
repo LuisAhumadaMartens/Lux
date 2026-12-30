@@ -568,6 +568,7 @@ for (const sideways of [false, true]) {
       assert.equal(await mute.getAttribute("aria-expanded"), "true");
       assert.equal(await volume.getAttribute("aria-orientation"), orientation);
       assert.equal(await volume.getAttribute("aria-valuetext"), "25%");
+      assert.equal(await volume.evaluate((node) => getComputedStyle(node).backgroundImage), "none");
       const popupSize = await volume.boundingBox();
       assert.deepEqual([Math.round(popupSize.width), Math.round(popupSize.height)], sideways ? [104, 40] : [38, 126]);
       assert.deepEqual(await boxes(), closed);

@@ -899,6 +899,7 @@ input.volume {
   opacity: 0;
   pointer-events: none;
   touch-action: none;
+  background: transparent;
   --volume-fill-direction: to right;
   --volume-side-motion: var(--volume-side-distance);
   translate: var(--volume-side-motion) 0;
