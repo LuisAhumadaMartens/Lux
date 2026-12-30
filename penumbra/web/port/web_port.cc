@@ -90,6 +90,7 @@ struct WebCodecsSession {
   double rate = 1.0;
   std::optional<VideoInfo> video;
   WebAudioSink* audio = nullptr;
+  AudioOutputSettings audio_output;
   bool muted = false;
 
   [[nodiscard]] bool AwaitingFirstAudioDemand() const {
@@ -260,6 +261,15 @@ class LeasedPlayer final : public Player {
     return status;
   }
 
+  absl::Status InjectErrorForTesting(PortError error) {
+    auto* hooks = dynamic_cast<ReferencePlayerTestHooks*>(player_.get());
+    if (hooks == nullptr) {
+      return absl::UnimplementedError(
+          "this web player does not support error injection");
+    }
+    return hooks->InjectError(std::move(error));
+  }
+
  private:
   void NoteDiscontinuity(SeekTicket ticket) {
     if (session_ == nullptr) {
@@ -323,6 +333,11 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
           Log(LogLevel::kWarning,
               "the preferred web output path cannot play this media"));
     }
+    options_.output->ReportOutputPath(
+        choice->path,
+        choice->reason == OutputPathReason::kCommitted
+            ? CommittedOutputPathReason(PathInputs(config), choice->path)
+            : choice->reason);
     auto player =
         choice->path == OutputPath::kMse
             ? CreateMediaSourcePlayer(std::move(config), std::move(callbacks))
@@ -369,6 +384,16 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
       capability.smooth = true;
     }
     return capability;
+  }
+
+  void ObserveRendition(std::string_view source_track_id,
+                        const CapabilityRequest& request) const override {
+    if (options_.output == nullptr || source_track_id.empty() ||
+        !request.key_system.empty() || request.encryption_scheme.has_value() ||
+        request.stream.type() == StreamType::kText) {
+      return;
+    }
+    options_.output->ProbeDecoding(DescribeProbe(source_track_id, request));
   }
 
   absl::StatusOr<bool> CanChangeType(const StreamConfig& from,
@@ -449,7 +474,8 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
     }
     const std::weak_ptr<WebCodecsSession> weak = session;
     auto sink = std::make_unique<WebAudioSink>(
-        *std::move(driver), [weak](PortError error) {
+        *std::move(driver),
+        [weak](PortError error) {
           const auto session = weak.lock();
           if (session == nullptr || session->callbacks == nullptr) {
             return;
@@ -457,7 +483,8 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
           const CallbackScope scope;
           static_cast<void>(session->callbacks->OnEvent(PlayerEvent{
               .ticket = session->ticket, .detail = std::move(error)}));
-        });
+        },
+        session->audio_output);
     return std::unique_ptr<AudioSink>(
         std::make_unique<SessionAudioSink>(std::move(sink), session));
   }
@@ -597,6 +624,30 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
     };
   }
 
+  [[nodiscard]] static DecodingProbe DescribeProbe(
+      std::string_view source_track_id, const CapabilityRequest& request) {
+    const StreamInfo& info = request.stream;
+    DecodingProbe probe;
+    probe.track_id = source_track_id;
+    probe.type = info.type();
+    probe.mime_type = Mp4MimeType(info);
+    probe.codec = WebCodecsCodecString(info).value_or(info.codec_string);
+    probe.bitrate = request.bitrate;
+    if (const auto* video = std::get_if<VideoInfo>(&info.format)) {
+      probe.width = video->coded_width;
+      probe.height = video->coded_height;
+      probe.frame_rate =
+          video->frame_rate.is_positive()
+              ? static_cast<double>(video->frame_rate.numerator()) /
+                    static_cast<double>(video->frame_rate.denominator())
+              : kNominalProbeFrameRate;
+    } else if (const auto* audio = std::get_if<AudioInfo>(&info.format)) {
+      probe.channels = audio->channel_count;
+      probe.sample_rate = audio->sample_rate;
+    }
+    return probe;
+  }
+
   [[nodiscard]] bool MediaSourcePlays(const StreamInfo& info) const {
     return options_.output != nullptr && IsFragmentedMp4Codec(info.codec) &&
            info.type() != StreamType::kText &&
@@ -675,24 +726,30 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
                               .reason = OutputPathReason::kCommitted,
                               .preference_unavailable = preference_unavailable};
     }
-    OutputPathInputs inputs;
-    inputs.preference = options_.output->PreferredOutputPath();
-    inputs.device_requires_mse = options_.output->DeviceRequiresMse();
-    const bool mse_only = options_.frame_output == nullptr;
-    bool media = false;
-    for (const StreamConfig& stream : config.streams) {
-      media = media || stream.info.type() == StreamType::kAudio ||
-              stream.info.type() == StreamType::kVideo;
-      inputs.streams.push_back(
-          DescribeStream(stream, mse_only || MediaSourcePlays(stream.info),
-                         WebCodecsPlays(stream)));
-    }
+    const bool media =
+        std::ranges::any_of(config.streams, [](const StreamConfig& stream) {
+          return stream.info.type() == StreamType::kAudio ||
+                 stream.info.type() == StreamType::kVideo;
+        });
     if (!media) {
       return OutputPathChoice{.path = OutputPath::kMse,
                               .reason = OutputPathReason::kPreferred,
                               .preference_unavailable = false};
     }
-    return SelectOutputPath(inputs);
+    return SelectOutputPath(PathInputs(config));
+  }
+
+  [[nodiscard]] OutputPathInputs PathInputs(const PlayerConfig& config) const {
+    OutputPathInputs inputs;
+    inputs.preference = options_.output->PreferredOutputPath();
+    inputs.device_requires_mse = options_.output->DeviceRequiresMse();
+    const bool mse_only = options_.frame_output == nullptr;
+    for (const StreamConfig& stream : config.streams) {
+      inputs.streams.push_back(
+          DescribeStream(stream, mse_only || MediaSourcePlays(stream.info),
+                         WebCodecsPlays(stream)));
+    }
+    return inputs;
   }
 
   absl::StatusOr<std::unique_ptr<Player>> CreateMediaSourcePlayer(
@@ -734,6 +791,7 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
     session->callbacks = callbacks;
     session->ticket = config.initial_ticket;
     session->rate = config.playback_rate;
+    session->audio_output = config.audio_output;
     for (StreamConfig& stream : config.streams) {
       if (stream.info.type() != StreamType::kVideo) {
         continue;
@@ -797,6 +855,14 @@ absl::StatusOr<std::unique_ptr<Port>> CreateWebPort(WebPortOptions options) {
     return absl::InvalidArgumentError("the web port needs a clock");
   }
   return std::unique_ptr<Port>(std::make_unique<WebPort>(std::move(options)));
+}
+
+absl::Status InjectPlayerErrorForTesting(Player& player, PortError error) {
+  auto* leased = dynamic_cast<LeasedPlayer*>(&player);
+  if (leased == nullptr) {
+    return absl::InvalidArgumentError("error injection requires a web player");
+  }
+  return leased->InjectErrorForTesting(std::move(error));
 }
 
 }

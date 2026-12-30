@@ -5,10 +5,15 @@
 
 #include <optional>
 
+#include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/presenter.h"
 #ifdef __APPLE__
 #include "penumbra/desktop/video/metal_presenter.h"
-#include "penumbra/desktop/video/overlay_frame.h"
+#endif
+#ifdef _WIN32
+#include <SDL3/SDL_properties.h>
+
+#include "penumbra/desktop/video/display_gamut_windows.h"
 #endif
 #include "penumbra/interface/rational.h"
 
@@ -40,8 +45,17 @@ OverlayGamut ReadWindowDisplayGamut(SDL_Window* window) {
 #ifdef __APPLE__
   return window == nullptr ? OverlayGamut::kSrgb : ReadCocoaWindowGamut(window);
 #else
+#ifdef _WIN32
+  if (window == nullptr) {
+    return OverlayGamut::kSrgb;
+  }
+  return ReadWindowsDisplayGamut(
+      SDL_GetPointerProperty(SDL_GetWindowProperties(window),
+                             SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
+#else
   static_cast<void>(window);
   return OverlayGamut::kSrgb;
+#endif
 #endif
 }
 

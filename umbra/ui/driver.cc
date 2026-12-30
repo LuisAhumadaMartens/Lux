@@ -104,15 +104,20 @@ void UiDriver::PopHostEffect() {
 
 void UiDriver::OnPlayerSignal(PlayerSignal signal) {
   switch (signal) {
-    case PlayerSignal::kLoadStart:
+    case PlayerSignal::kLoadStart: {
       manual_quality_id_.clear();
       last_text_id_.clear();
       captions_sent_ = false;
       has_sent_ = false;
       Dispatch(EngineEvent{LoadStarted{.paused = player_.Sample().paused}});
-      SyncMedia(player_.Sample());
+      const PlayerSample sample = player_.Sample();
+      SyncMedia(sample);
+      if (sample.warning) {
+        Dispatch(EngineEvent{*sample.warning});
+      }
       RefreshMenu();
       break;
+    }
     case PlayerSignal::kEmptied:
       manual_quality_id_.clear();
       last_text_id_.clear();
@@ -382,6 +387,10 @@ void UiDriver::SyncRanges(const PlayerSample& sample) {
     sent_.seekable = sample.seekable;
     Dispatch(EngineEvent{SeekableChanged{.start_us = sample.seekable->start_us,
                                          .end_us = sample.seekable->end_us}});
+    if (sample.paused) {
+      Dispatch(EngineEvent{TimeUpdate{.position_us = sample.position_us,
+                                      .anchor_us = machine_.NowMicros()}});
+    }
   }
   if (sent_.buffered != sample.buffered) {
     sent_.buffered = sample.buffered;

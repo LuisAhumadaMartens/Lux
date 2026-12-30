@@ -32,6 +32,7 @@ extend-ignore-re = [
 [default.extend-words]
 Analyze = "Analyze"
 CLL = "CLL"
+Chile = "Chile"
 ND = "ND"
 dialog = "dialog"
 dialogs = "dialogs"

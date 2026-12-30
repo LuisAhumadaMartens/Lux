@@ -25,16 +25,16 @@ bool SwitchedOff(AdModel model, const AdModelSwitches& switches) {
   return false;
 }
 
-std::optional<AdModelCause> CauseFor(const AdModelCandidate& candidate,
+std::optional<AdModelCause> CauseFor(AdModel model,
+                                     std::optional<AdModelCause> unsupported,
                                      const AdModelSwitches& switches) {
-  if (SwitchedOff(candidate.model, switches)) {
+  if (SwitchedOff(model, switches)) {
     return AdModelCause::kDisabled;
   }
-  if (candidate.model == AdModel::kNone ||
-      candidate.model == AdModel::kStitched) {
+  if (model == AdModel::kNone || model == AdModel::kStitched) {
     return std::nullopt;
   }
-  return candidate.unsupported;
+  return unsupported;
 }
 
 AdModelDecision Unsupported(std::vector<AbandonedAdModel> abandoned) {
@@ -44,17 +44,18 @@ AdModelDecision Unsupported(std::vector<AbandonedAdModel> abandoned) {
           .abandoned = std::move(abandoned)};
 }
 
-AdModelDecision SelectSignal(const AdModelCandidate& signal,
-                             const AdModelSwitches& switches) {
-  if (const auto cause = CauseFor(signal, switches)) {
-    return Unsupported({{.model = signal.model, .cause = *cause}});
+}
+
+AdModelDecision SelectAdSignal(AdModel model,
+                               std::optional<AdModelCause> unsupported,
+                               const AdModelSwitches& switches) {
+  if (const auto cause = CauseFor(model, unsupported, switches)) {
+    return Unsupported({{.model = model, .cause = *cause}});
   }
-  return {.model = signal.model,
+  return {.model = model,
           .reason = AdModelReason::kSignalled,
           .offer_index = std::nullopt,
           .abandoned = {}};
-}
-
 }
 
 AdModelDecision SelectAdModel(std::span<const AdModelCandidate> candidates,
@@ -64,7 +65,7 @@ AdModelDecision SelectAdModel(std::span<const AdModelCandidate> candidates,
     if (offer.kind != AdModelCandidateKind::kOffer) {
       continue;
     }
-    if (const auto cause = CauseFor(offer, switches)) {
+    if (const auto cause = CauseFor(offer.model, offer.unsupported, switches)) {
       abandoned.push_back({.model = offer.model, .cause = *cause});
       continue;
     }
@@ -80,7 +81,8 @@ AdModelDecision SelectAdModel(std::span<const AdModelCandidate> candidates,
   if (candidates.empty()) {
     return {};
   }
-  return SelectSignal(candidates.front(), switches);
+  const AdModelCandidate& signal = candidates.front();
+  return SelectAdSignal(signal.model, signal.unsupported, switches);
 }
 
 bool AdModelsAreDistinct(std::span<const AdModel> models) {

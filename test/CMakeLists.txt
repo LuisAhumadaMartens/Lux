@@ -37,6 +37,10 @@ if(LUX_NODE_EXECUTABLE)
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
       "${PROJECT_SOURCE_DIR}/web/output_selection.test.mjs"
     LABELS unit)
+  lux_add_test(NAME web_capability_probes_test
+    COMMAND "${LUX_NODE_EXECUTABLE}" --test
+      "${PROJECT_SOURCE_DIR}/web/capability_probes.test.mjs"
+    LABELS unit)
   lux_add_test(NAME web_bindings_test
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
       "${PROJECT_SOURCE_DIR}/web/bindings.test.mjs"
@@ -145,6 +149,11 @@ if(LUX_NODE_EXECUTABLE)
       "${PROJECT_SOURCE_DIR}/web/bindings.copy-benchmark.mjs"
     LABELS benchmark)
 endif()
+
+lux_add_test(NAME caption_style_contract
+  COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/design/check_caption_styles.py"
+  LABELS unit)
 
 lux_add_test(NAME web_bindings_codegen_test
   COMMAND "${Python3_EXECUTABLE}"
@@ -344,10 +353,14 @@ if(NOT CMAKE_CROSSCOMPILING)
 endif()
 add_subdirectory(penumbra_android_audio)
 add_subdirectory(penumbra_android_video)
+add_subdirectory(penumbra_android_port)
 add_subdirectory(penumbra_conformance)
 add_subdirectory(penumbra_interface)
 if(WIN32 OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND LUX_PORT STREQUAL "desktop"))
   add_subdirectory(desktop_pressure)
+endif()
+if(WIN32 OR LUX_PORT STREQUAL "desktop")
+  add_subdirectory(desktop_gamut)
 endif()
 if(LUX_PORT STREQUAL "desktop")
   add_subdirectory(penumbra_desktop)

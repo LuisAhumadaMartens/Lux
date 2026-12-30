@@ -27,10 +27,13 @@ add_executable(umbra_pipeline_unittests
   playback_state_machine_url_test.cc
   playback_state_test.cc
   progressive_source_test.cc
+  sample_ledger_test.cc
   sample_store_splice_test.cc
   sample_store_test.cc
+  stream_output_mode_test.cc
   track_switch_test.cc
   url_player_emulation_test.cc
+  "${PROJECT_SOURCE_DIR}/test/umbra/demux/flv_builder.cc"
   "${PROJECT_SOURCE_DIR}/test/umbra/demux/mkv_builder.cc"
   "${PROJECT_SOURCE_DIR}/test/umbra/demux/mp4_builder.cc"
   "${PROJECT_SOURCE_DIR}/test/umbra/demux/ts_builder.cc"

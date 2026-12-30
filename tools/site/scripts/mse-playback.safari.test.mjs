@@ -9,14 +9,14 @@ import { fileURLToPath } from "node:url";
 
 import { evidence, trustedText, writeJsonEvidence, writePngEvidence } from "./browser-evidence.mjs";
 import {
-  assertMsePlayback, assertOutputLog, h264Clips, hlsFmp4Source, loadFixture, mediaSourceSupports, observeMsePlayback, progressiveSource,
-  readPlaybackProfile,
+  assertMsePlayback, assertOutputLog, assertUprightMseFrame, describeMsePlayback, h264Clips, hlsFmp4Source, loadFixture,
+  mediaSourceSupports, observeMsePlayback, progressiveSource, readPlaybackProfile, rotationCorners, traceMsePlayback,
 } from "./mse-conformance.mjs";
 import {
-  assertStampedPlayback, observeStampedPlayback, probeStampedPlayback, readStampedPlayback,
+  assertStampedPlayback, assertStampedRefusal, observeStampedPlayback, probeStampedPlayback, readStampedPlayback,
   stampedClips, stampedPlaybackFinished,
 } from "./stamped-playback.mjs";
-import { stampedWebCodecsClips, unsupportedWebCodecs } from "./stamped-webcodecs.mjs";
+import { probeWebCodecs, stampedWebCodecsClips } from "./stamped-webcodecs.mjs";
 import { ReplaceableSession, WebDriverPage, WebDriverSession, launchWebDriver, pageErrorScript } from "./webdriver.mjs";
 
 const repositoryRoot = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
@@ -32,6 +32,7 @@ const releaseBrowsers = new Map([
   ["firefox-previous", "firefox"],
   ["firefox-esr", "firefox"],
 ]);
+const firefoxRelease = releaseBrowsers.get(releaseBrowser) === "firefox";
 const skip = releaseBrowser === undefined && process.env.LUX_TEST_SAFARI !== "1" && "needs Safari automation; set LUX_TEST_SAFARI=1";
 const simulator = process.env.LUX_SAFARI_SIMULATOR;
 const simulatorUdid = process.env.LUX_SAFARI_SIMULATOR_UDID;
@@ -68,6 +69,7 @@ const types = new Map([
   [".eac3", "audio/eac3"],
 ]);
 const routes = [
+  ["/rotation/", resolve(repositoryRoot, "test/fixtures/web/rotation")],
   ["/web/", resolve(repositoryRoot, "web")],
   ["/engine/single/", bindingsDirectory],
   ["/mse/", resolve(repositoryRoot, "test/fixtures/web/mse_conformance")],
@@ -80,9 +82,13 @@ const routes = [
 const initScripts = [observeMsePlayback, pageErrorScript];
 const pageHtml = `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>engine</title><link rel="stylesheet" href="/tokens.css"><script>${
   initScripts.map((script) => `(${script.toString()})();`).join("\n")
-}</script></head><body><lux-player controls></lux-player></body></html>`;
+}
+globalThis.luxImportFixtureModule = (url) => import(url);
+globalThis.luxProbeWebCodecs = ${probeWebCodecs};
+</script></head><body><lux-player controls></lux-player></body></html>`;
 
 const results = new Map();
+const levelRequests = [];
 const stampedResults = new Map();
 const mseResultClips = h264Clips.filter(({ reported = true }) => reported);
 const reportedStampedClips = releaseBrowser ? stampedWebCodecsClips : stampedClips;
@@ -139,16 +145,26 @@ function freePort() {
 async function startDriver() {
   const port = await freePort();
   const driverProgram = releaseBrowser ? process.env.LUX_RELEASE_DRIVER : "safaridriver";
-  const args = releaseBrowser === "chrome-previous" ? [`--port=${port}`]
+  const args = releaseBrowser === "chrome-previous" ? [`--port=${port}`, "--enable-chrome-logs"]
     : [releaseBrowser ? "--port" : "-p", String(port)];
   return {
-    driver: spawn(driverProgram, args, { stdio: ["ignore", "inherit", "inherit"] }),
+    driver: spawn(driverProgram, args, { detached: firefoxRelease, stdio: ["ignore", "inherit", "inherit"] }),
     endpoint: `http://127.0.0.1:${port}`,
   };
 }
 
 function reportRetry(step) {
   return (attempt, error) => console.log(`${browser} ${step} attempt ${attempt} of ${startAttempts} failed: ${error.message}`);
+}
+
+function stopFirefoxDriver(driver) {
+  try {
+    process.kill(-driver.pid, "SIGKILL");
+  } catch (error) {
+    if (error.code !== "ESRCH") {
+      throw error;
+    }
+  }
 }
 
 async function openSession() {
@@ -173,7 +189,11 @@ async function openSession() {
       timeouts: { script: 60000 },
       ...(simulator && { platformName: "iOS", "safari:useSimulator": true, "safari:deviceType": simulator }),
       ...(simulatorUdid && { "safari:deviceUDID": simulatorUdid }),
-    }, { attempts: startAttempts, onRetry: reportRetry("session") });
+    }, {
+      attempts: startAttempts,
+      onRetry: reportRetry("session"),
+      commandTimeout: firefoxRelease ? 25000 : undefined,
+    });
     if (releaseBrowser) {
       assert.equal(session.browserVersion?.replace(/esr$/, ""), expected.replace(/esr$/, ""));
     }
@@ -182,12 +202,16 @@ async function openSession() {
     }
   } catch (error) {
     await session?.end({ signal: AbortSignal.timeout(10000) }).catch(() => {});
-    driver?.kill();
+    if (firefoxRelease && driver) {
+      stopFirefoxDriver(driver);
+    } else {
+      driver?.kill();
+    }
     throw error;
   }
   browserVersion = session.browserVersion;
   console.log(`${browser} ${browserVersion}`);
-  return { session, driver };
+  return { session, driver, stopDriver: firefoxRelease ? () => stopFirefoxDriver(driver) : undefined };
 }
 
 function warnSessionLost(attempt, error) {
@@ -196,6 +220,16 @@ function warnSessionLost(attempt, error) {
 }
 
 const browserSession = new ReplaceableSession(openSession, { onLost: warnSessionLost });
+
+async function runBrowserFixture(task) {
+  try {
+    return await browserSession.run(task);
+  } finally {
+    if (firefoxRelease) {
+      await browserSession.close();
+    }
+  }
+}
 
 function serve(request, response) {
   const path = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
@@ -206,6 +240,13 @@ function serve(request, response) {
   if (path === "/") {
     response.writeHead(200, { "content-type": "text/html" }).end(pageHtml);
     return;
+  }
+  if (path.startsWith("/levels/")) {
+    const entry = [Math.round(performance.now()), basename(path), null];
+    levelRequests.push(entry);
+    response.once("close", () => {
+      entry[2] = response.writableFinished ? response.statusCode : "aborted";
+    });
   }
   for (const [prefix, target] of routes) {
     if (path === prefix || (prefix.endsWith("/") && path.startsWith(prefix))) {
@@ -343,10 +384,37 @@ async function keepFailureEvidence(page, source) {
   }, failureSchema);
 }
 
+for (const [angle, expected] of rotationCorners) {
+  test(`${browser} paints the four corners of a clockwise ${angle} degree MSE clip upright`, { skip: skip || Boolean(releaseBrowser) }, async () => {
+    await browserSession.run(async (session) => {
+      const page = new WebDriverPage(session);
+      await page.goto(`${origin}/`);
+      await loadFixture(page, {}, `/rotation/clockwise-${angle}-avc.mp4`, 640, "single");
+      await page.waitForFunction(() => {
+        const button = globalThis.fixture.element.shadowRoot.querySelector("[data-control=play_pause]");
+        return button && !button.hidden && !button.disabled;
+      });
+      if (simulator) await page.pressEnter(playButton);
+      else await page.clickCentre(playButton);
+      await page.waitForFunction(() => globalThis.fixture.element.videoElement.currentTime > 0.1);
+      const region = await page.evaluate(() => {
+        const capture = document.createElement("div");
+        Object.assign(capture.style, { position: "absolute", inset: "0", pointerEvents: "none" });
+        globalThis.fixture.element.videoElement.parentElement.append(capture);
+        return capture;
+      });
+      const id = encodeURIComponent(region["element-6066-11e4-a52e-4f735466cecf"]);
+      await assertUprightMseFrame(page, angle, expected, async () =>
+        Buffer.from(await session.command("GET", `/element/${id}/screenshot`), "base64"));
+      assert.deepEqual(await page.pageErrors(), []);
+    });
+  });
+}
+
 for (const clip of releaseBrowser ? mseResultClips : h264Clips) {
   test(`${browser} plays ${clip.format} through MSE from a trusted click`, { skip }, async (context) => {
     results.set(clip.source, "failed");
-    await browserSession.run(async (session) => {
+    await runBrowserFixture(async (session) => {
       const page = new WebDriverPage(session);
       try {
         await page.goto(`${origin}/`);
@@ -383,11 +451,11 @@ if (releaseBrowser) {
     test(`${browser} plays stamped ${clip.format} through WebCodecs`, async (context) => {
       const result = { status: "failed", unsupportedCodecs: [] };
       stampedResults.set(clip.source, result);
-      await browserSession.run(async (session) => {
+      await runBrowserFixture(async (session) => {
         const page = new WebDriverPage(session);
         try {
           await page.goto(`${origin}/`);
-          const unsupportedCodecs = await unsupportedWebCodecs(page, clip);
+          const unsupportedCodecs = await page.evaluate((clip) => globalThis.luxProbeWebCodecs(clip), clip);
           if (unsupportedCodecs.length) {
             Object.assign(result, { status: "unsupported", unsupportedCodecs });
             context.skip(`${browser} ${browserVersion} cannot decode ${unsupportedCodecs.join(", ")} through WebCodecs`);
@@ -406,7 +474,8 @@ if (releaseBrowser) {
             const { element, player } = globalThis.fixture;
             const play = element.shadowRoot.querySelector("[data-control=play_pause]");
             if (player.error) throw new Error(player.error.message);
-            return play && !play.disabled;
+            const rect = play?.getBoundingClientRect();
+            return rect?.width > 0 && rect.height > 0 && !play.disabled;
           });
           await page.clickCentre(playButton);
           const ended = await page.waitForFunction(() => {
@@ -436,7 +505,11 @@ for (const clip of stampedClips) {
       try {
         await page.goto(`${origin}/`);
         const support = await page.evaluate(probeStampedPlayback, clip);
-        if (support.supportedPaths.length === 0) {
+        const mustRefuse = support.decodingDenied;
+        if (mustRefuse) {
+          context.diagnostic(`${browser} ${browserVersion} ${clip.format}: decodingInfo denies ${clip.video}, ` +
+            "requiring LUX-4001 instead of playback");
+        } else if (support.supportedPaths.length === 0) {
           assert.ok(support.unsupportedCodecs.length > 0, JSON.stringify(support));
           Object.assign(result, { status: "unsupported", unsupportedCodecs: support.unsupportedCodecs });
           context.skip(`${browser} ${browserVersion} cannot play ${clip.format}: ${support.unsupportedCodecs.join(", ")}`);
@@ -452,10 +525,24 @@ for (const clip of stampedClips) {
             (button && !button.disabled && player.committedOutput !== null);
         });
         const initial = await page.evaluate(readStampedPlayback);
-        assert.deepEqual([initial.error, initial.errors], [null, []], JSON.stringify(initial));
-        await (simulator ? page.pressEnter(playButton) : page.clickCentre(playButton));
+        if (!mustRefuse) {
+          assert.deepEqual([initial.error, initial.errors], [null, []], JSON.stringify(initial));
+        }
+        if (initial.error === null) {
+          await (simulator ? page.pressEnter(playButton) : page.clickCentre(playButton)).catch(async (error) => {
+            if (!mustRefuse || (await page.evaluate(readStampedPlayback)).error === null) {
+              throw error;
+            }
+          });
+        }
         await page.waitForFunction(stampedPlaybackFinished, undefined, { timeout: 30000 });
         const playback = await page.evaluate(readStampedPlayback);
+        if (mustRefuse) {
+          assertStampedRefusal(playback);
+          assert.deepEqual(await page.pageErrors(), []);
+          Object.assign(result, { status: "unsupported", unsupportedCodecs: [clip.video] });
+          return;
+        }
         result.outputPath = playback.outputPath;
         assertStampedPlayback(playback, support);
         assert.deepEqual(await page.pageErrors(), []);
@@ -476,7 +563,9 @@ test("safari keeps playing DASH through a seek that changes the H.264 level", { 
     const page = new WebDriverPage(session);
     await page.goto(`${origin}/`);
     try {
+      levelRequests.length = 0;
       await loadFixture(page, { "buffer.forward_goal_ms": 2000 }, levelsSource, 320, "single");
+      await page.evaluate(traceMsePlayback);
       await page.waitForFunction(() => globalThis.fixture.element.videoElement.readyState >= 3,
         undefined, { timeout: 15000 });
       await (simulator ? page.pressEnter(playButton) : page.clickCentre(playButton));
@@ -512,6 +601,8 @@ test("safari keeps playing DASH through a seek that changes the H.264 level", { 
       assert.deepEqual(result, { errors: [], playerError: null, videoError: null, videoHeight: 90, sourceBuffers });
       assert.deepEqual(await page.pageErrors(), []);
     } catch (error) {
+      const state = await page.evaluate(describeMsePlayback).catch((stateError) => String(stateError));
+      console.log(trustedText(JSON.stringify({ state, levelRequests }), pageSourceLimit));
       await keepFailureEvidence(page, levelsSource).catch((evidenceError) => console.error(evidenceError));
       throw error;
     }
@@ -654,7 +745,7 @@ async function prepareFullscreen(page, preference) {
 
 for (const preference of simulator === "iPhone" ? ["auto", "pseudo"] : ["auto"]) {
   test(`${browser} enters and exits ${preference} fullscreen`, { skip }, async (context) => {
-    await browserSession.run(async (session) => {
+    await runBrowserFixture(async (session) => {
       const page = new WebDriverPage(session);
       await page.goto(`${origin}/`);
       try {

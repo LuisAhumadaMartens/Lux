@@ -107,6 +107,7 @@ class FakePlayer final : public Player {
   absl::Status Stop() override;
   [[nodiscard]] const PlayerConfig& Config() const { return config_; }
   absl::Status RequestData(uint32_t track_id, size_t max_samples);
+  absl::Status EmitStreaming(bool streaming);
   absl::Status ReportError(PortError error);
   absl::Status Advance(absl::Duration elapsed);
   std::optional<MediaTime> TakeFrame(MediaTime time, bool refuse);
@@ -114,6 +115,9 @@ class FakePlayer final : public Player {
                          std::optional<uint32_t> track_id = std::nullopt);
   void SetMediaTime(MediaTime time) { snapshot_.media_time = time; }
   void SetDroppedFrames(uint64_t count) { snapshot_.frames.dropped = count; }
+  void SetAudioUnderruns(std::optional<uint64_t> count) {
+    snapshot_.audio_underruns = count;
+  }
   void SetOutputConditions(OutputConditions conditions) {
     snapshot_.output = conditions;
   }
@@ -164,6 +168,10 @@ class FakePlayer final : public Player {
   size_t StopCalls() const { return stop_calls_; }
   size_t FlushCalls() const { return flush_calls_; }
   const std::vector<EncodedSample>& Samples() const { return samples_; }
+  std::vector<EncodedSample> TakeSamples() {
+    return std::exchange(samples_, {});
+  }
+  void DiscardSamplesBefore(MediaTime cutoff);
   const std::vector<MediaFragment>& Fragments() const { return fragments_; }
 
  private:

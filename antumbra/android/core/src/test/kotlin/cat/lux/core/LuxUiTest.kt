@@ -15,6 +15,7 @@ import cat.lux.LuxUiPresentation
 import cat.lux.LuxUiScheme
 import cat.lux.LuxUiSection
 import cat.lux.LuxUiSlot
+import cat.lux.core.renderer.LuxRendererContext
 import cat.lux.settings.LuxSettings
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -35,6 +36,7 @@ private class FakeUiBindings : LuxUiBindings {
     var phase = "idle"
     var videoFillMode = "solid"
     var videoFillColor = ""
+    var pictureAspectRatio = ""
     var time = 5_000_000L
     var destroyed = 0
     var failingSection = -1
@@ -145,7 +147,8 @@ private class FakeUiBindings : LuxUiBindings {
                     """"countdown_seconds":0,"pod_index":0,"pod_size":0},"presentation":"inline",""" +
                     """"pip":{"suspended":false,"held":false,"restore":"inline","captions_mirrored":false},""" +
                     """"layout":"mobile","rtl":true,"video_fit":"contain",""" +
-                    """"video_fill_mode":"$videoFillMode","video_fill_color":"$videoFillColor"}"""
+                    """"video_fill_mode":"$videoFillMode","video_fill_color":"$videoFillColor"""" +
+                    "$pictureAspectRatio}"
         }
 }
 
@@ -259,6 +262,31 @@ class LuxUiTest {
     }
 
     @Test
+    @OptIn(LuxRendererContext::class)
+    fun rendererMotionAppliesBeforeHostContextsReachTheEngine() {
+        val ui = ui()
+        val renderer = Any()
+        val host = LuxUiContexts(
+            scheme = LuxUiScheme.Light,
+            contrast = LuxUiContrast.High,
+            density = LuxUiDensity.Tv,
+            dynamicRange = LuxUiDynamicRange.Hdr,
+        )
+        bindings.calls.clear()
+
+        ui.reportRendererMotion(renderer, LuxUiMotion.Reduced)
+        ui.reportContexts(host)
+        assertEquals(host.copy(motion = LuxUiMotion.Reduced), ui.contexts)
+        ui.reportRendererMotion(renderer, null)
+        assertEquals(host, ui.contexts)
+
+        assertEquals(
+            listOf("contexts 0 0 1 1 0", "contexts 1 1 3 1 1", "contexts 1 1 3 0 1"),
+            bindings.calls,
+        )
+    }
+
+    @Test
     fun aNegativePodOrAClosedUiSendsNoReport() {
         val ui = ui()
         bindings.calls.clear()
@@ -291,6 +319,17 @@ class LuxUiTest {
 
         assertEquals(LuxUiVideoFillMode.Ambient, modes.videoFillMode)
         assertEquals("#102030", modes.videoFillColor)
+    }
+
+    @Test
+    fun theModesCarryTheAspectRatioOfThePictureShown() {
+        assertEquals(null, ui().modes.value.pictureAspectRatio)
+
+        bindings.pictureAspectRatio = ""","picture_aspect_ratio":null"""
+        assertEquals(null, ui().modes.value.pictureAspectRatio)
+
+        bindings.pictureAspectRatio = ""","picture_aspect_ratio":{"width":9,"height":16}"""
+        assertEquals(LuxUiAspectRatio(9, 16), ui().modes.value.pictureAspectRatio)
     }
 
     @Test

@@ -27,6 +27,10 @@ export const summaries = {
     "Prueba los controles con el teclado y un lector de pantalla. Revisa el orden del foco, los nombres de los botones y cómo se anuncian los cambios de estado durante la reproducción.",
     "Prova els controls amb el teclat i un lector de pantalla. Revisa l’ordre del focus, els noms dels botons i com s’anuncien els canvis d’estat durant la reproducció."
   ],
+  "sample-films": [
+    "Lux tiene dos videos propios, Golden Gate en 4K y Chile en 1080p, publicados en HLS y MPEG-DASH con HEVC y AV1 en SDR, HDR10 y HLG. Cada uno trae dos pistas de audio, «Music» y «Natural sound». En un navegador solo se pueden cargar desde lux.cat, por ejemplo en la demo.",
+    "Lux té dos vídeos propis, Golden Gate en 4K i Xile en 1080p, publicats en HLS i MPEG-DASH amb HEVC i AV1 en SDR, HDR10 i HLG. Cadascun porta dues pistes d’àudio, «Music» i «Natural sound». En un navegador només es poden carregar des de lux.cat, per exemple a la demo."
+  ],
   hdr: [
     "Para comprobar el color de un video HDR, revisa los datos de color de la fuente y las capacidades de la pantalla. La guía explica qué ocurre cuando la salida requiere una conversión a SDR.",
     "Per comprovar el color d’un vídeo HDR, revisa les dades de color de la font i les capacitats de la pantalla. La guia explica què passa quan la sortida requereix una conversió a SDR."
@@ -62,6 +66,10 @@ export const summaries = {
   "av-sync-capture": [
     "Mide la sincronía entre imagen y sonido grabando con un iPhone en cámara lenta un video con destellos y pitidos. La guía explica cómo grabar la reproducción y analizar la captura.",
     "Mesura la sincronia entre imatge i so enregistrant amb un iPhone a càmera lenta un vídeo amb flaixos i xiulets. La guia explica com enregistrar la reproducció i analitzar la captura."
+  ],
+  "ima-ads-android": [
+    "Añade anuncios a una aplicación de Android o Google TV con el módulo opcional lux-ima. IMA pide la etiqueta y dibuja los controles del anuncio, y Lux reproduce el anuncio con el mismo decodificador que el contenido.",
+    "Afegeix anuncis a una aplicació d’Android o Google TV amb el mòdul opcional lux-ima. IMA demana l’etiqueta i dibuixa els controls de l’anunci, i Lux reprodueix l’anunci amb el mateix descodificador que el contingut."
   ],
   "ima-ads-web": [
     "Conecta una página al SDK de IMA para HTML5 y muestra anuncios insertados en el dispositivo. IMA solicita la etiqueta, reproduce los anuncios y avisa con eventos; la guía explica cómo coordinarlos con el contenido.",

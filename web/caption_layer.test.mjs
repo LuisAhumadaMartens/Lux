@@ -591,6 +591,103 @@ test("font family and edge style preferences reach the element", () => {
   assert.equal(cueNodes(layer)[0].style.getPropertyValue("font-variant"), "small-caps");
 });
 
+test("resolved caption fields yield independently to authored colours and required overrides", () => {
+  const { layer } = makeLayer();
+  const bundled = JSON.parse(readFileSync(new URL("webvtt_default.json", goldenDirectory), "utf8")).style;
+  const cues = [cue("1", "Caption", {
+    runs: [run("Plain "), run("styled", { colour: "#33669980", background: "#8090a040", font_family: "serif" })],
+  })];
+  const paint = (style, preferences = noPreferences, region_backgrounds = []) => {
+    layer.paint(documentOf(cues, { style, preferences, region_backgrounds }));
+    const node = cueNodes(layer)[0];
+    return [node.style, node.children[0].children[1].style, node.children[0].children[0].style];
+  };
+  let [caption, author, plain] = paint(bundled);
+  assert.equal(caption.getPropertyValue("color"), "rgb(248 250 252 / 1)");
+  assert.equal(caption.getPropertyValue("background-image"), "");
+  assert.equal(plain.getPropertyValue("background-color"), "rgb(0 0 0 / 0.7215686274509804)");
+  assert.equal(caption.getPropertyValue("background-color"), "rgb(0 0 0 / 0)");
+  assert.equal(caption.getPropertyValue("text-shadow"), "");
+  assert.equal(author.getPropertyValue("color"), "rgb(51 102 153 / 0.5019607843137255)");
+  assert.equal(author.getPropertyValue("background-color"), "rgb(128 144 160 / 0.25098039215686274)");
+
+  const device = {
+    ...bundled, text: "#aabbcc80", background: { ...bundled.background, colour: "#20406080" },
+    window: "#10203080", edge_style: "uniform", font_family: "small_caps", font_size_scale: 1.5,
+  };
+  [caption, author, plain] = paint(device);
+  assert.equal(caption.getPropertyValue("color"), "rgb(170 187 204 / 0.5019607843137255)");
+  assert.equal(plain.getPropertyValue("background-color"), "rgb(32 64 96 / 0.5019607843137255)");
+  assert.equal(caption.getPropertyValue("background-color"), "rgb(16 32 48 / 0.5019607843137255)");
+  assert.match(caption.getPropertyValue("text-shadow"), /0 0 3px rgb\(32 64 96 \/ 1\)/);
+  assert.equal(caption.getPropertyValue("font-variant"), "small-caps");
+  assert.equal(caption.getPropertyValue("font-size"), "calc(var(--lux-player-captions-font_size) * 1.5)");
+  assert.equal(author.getPropertyValue("font-family"), "serif");
+  assert.equal(author.getPropertyValue("font-variant"), "normal");
+
+  const attached = {
+    ...device, id: "com.example.captions.test", text: "#dddd00ff", edge_style: null,
+    background: { colour: "#20304080", padding: 0.25, radius: 0.125 },
+    outline: { colour: "#101010ff", width: 0.0625 },
+    shadow: { colour: "#20202080", x: 0.125, y: -0.25 },
+  };
+  [caption, author, plain] = paint(attached);
+  assert.equal(caption.getPropertyValue("color"), "rgb(221 221 0 / 1)");
+  assert.equal(plain.getPropertyValue("background-color"), "rgb(32 48 64 / 0.5019607843137255)");
+  assert.equal(caption.getPropertyValue("background-color"), "rgb(16 32 48 / 0.5019607843137255)");
+  assert.equal(caption.getPropertyValue("padding"), "0.25em");
+  assert.equal(caption.getPropertyValue("border-radius"), "0.125em");
+  assert.equal(caption.getPropertyValue("-webkit-text-stroke"), "0.125em rgb(16 16 16 / 1)");
+  assert.equal(caption.getPropertyValue("text-shadow"), "0.125em -0.25em 0 rgb(32 32 32 / 0.5019607843137255)");
+  assert.equal(author.getPropertyValue("color"), "rgb(51 102 153 / 0.5019607843137255)");
+  assert.equal(author.getPropertyValue("background-color"), "rgb(128 144 160 / 0.25098039215686274)");
+
+  [caption, author, plain] = paint(attached, {
+    ...noPreferences, text_color: "#ffffff", background_opacity: 0, window_opacity: 0.25,
+    edge_style: "none", font_family: "default", font_size_scale: 1,
+  }, [{ track: 0, region: "r", x: 10, y: 10, width: 25, height: 25, colour: "#aabbccff" }]);
+  assert.equal(caption.getPropertyValue("color"), "rgb(255 255 255 / 1)");
+  assert.equal(author.getPropertyValue("color"), "rgb(255 255 255 / 0.5019607843137255)");
+  assert.equal(caption.getPropertyValue("background-image"), "");
+  assert.equal(plain.getPropertyValue("background-color"), "rgb(32 48 64 / 0)");
+  assert.equal(author.getPropertyValue("background-color"), "rgb(128 144 160 / 0)");
+  assert.equal(caption.getPropertyValue("background-color"), "rgb(16 32 48 / 0.25)");
+  assert.equal(regionNodes(layer)[0].style.getPropertyValue("background-color"), "rgb(170 187 204 / 0.25)");
+  assert.equal(caption.getPropertyValue("text-shadow"), "none");
+  assert.equal(caption.getPropertyValue("-webkit-text-stroke"), "");
+  assert.equal(caption.getPropertyValue("font-family"), "");
+  assert.equal(author.getPropertyValue("font-family"), "");
+});
+
+test("a changed style version repaints a retained cue and drops its old edge and box", () => {
+  const { layer } = makeLayer();
+  const original = JSON.parse(readFileSync(new URL("webvtt_default.json", goldenDirectory), "utf8"));
+  let current = original;
+  layer.setSource({ take: () => ({ version: current.version }), read: () => current });
+  layer.setShowing(true);
+  layer.refresh();
+  const [node] = cueNodes(layer);
+  assert.equal(node.style.getPropertyValue("color"), "rgb(248 250 252 / 1)");
+  current = {
+    ...original, version: 2,
+    style: {
+      ...original.style, id: "com.example.captions.test", text: "#ffff00ff",
+      shadow: { colour: "#222222ff", x: 0.1, y: 0.1 },
+      background: { colour: "#00000000", padding: 0.25, radius: 0 },
+    },
+  };
+  layer.refresh();
+  assert.equal(cueNodes(layer)[0], node);
+  assert.equal(node.style.getPropertyValue("color"), "rgb(255 255 0 / 1)");
+  assert.equal(node.style.getPropertyValue("padding"), "0.25em");
+  assert.match(node.style.getPropertyValue("text-shadow"), /0.1em 0.1em/);
+  current = { ...original, version: 3 };
+  layer.refresh();
+  assert.equal(node.style.getPropertyValue("color"), "rgb(248 250 252 / 1)");
+  assert.equal(node.style.getPropertyValue("padding"), "0.667em");
+  assert.equal(node.style.getPropertyValue("text-shadow"), "");
+});
+
 test("captions switched off by a preference paint nothing", () => {
   const { layer } = makeLayer();
   layer.paint(documentOf([cue("1", "Hello")], { preferences: { ...noPreferences, enabled: false } }));
@@ -619,6 +716,71 @@ test("styled runs, voices and ruby reach the markup", () => {
   assert.equal(second.style.getPropertyValue("font-family"), "Georgia");
   assert.equal(ruby.children[2].tag, "rt");
   assert.equal(ruby.children[2].textContent, "annotation");
+});
+
+test("emphasis marks reach the markup with their style, side and colour", () => {
+  const { layer } = makeLayer();
+  layer.paint(documentOf([cue("1", "x", {
+    runs: [
+      run("a", { emphasis: { style: "filled", symbol: "sesame", position: "before", colour: "#ff000080" } }),
+      run("b", { emphasis: { style: "auto", symbol: "circle", position: "after", colour: null } }),
+      run("c"),
+    ],
+  })]));
+  const [first, second, third] = cueNodes(layer)[0].children[0].children;
+  for (const prefix of ["", "-webkit-"]) {
+    assert.equal(first.style.getPropertyValue(`${prefix}text-emphasis-style`), "filled sesame");
+    assert.equal(first.style.getPropertyValue(`${prefix}text-emphasis-position`), "over left");
+    assert.equal(first.style.getPropertyValue(`${prefix}text-emphasis-color`), "rgb(255 0 0 / 0.5019607843137255)");
+    assert.equal(second.style.getPropertyValue(`${prefix}text-emphasis-style`), "filled");
+    assert.equal(second.style.getPropertyValue(`${prefix}text-emphasis-position`), "under left");
+    assert.equal(second.style.getPropertyValue(`${prefix}text-emphasis-color`), "currentcolor");
+  }
+  assert.equal(third.style.getPropertyValue("text-emphasis-style"), "");
+});
+
+test("emphasis marks follow the writing mode, and outside marks change side after the first line", () => {
+  const outside = { style: "open", symbol: "dot", position: "outside", colour: null };
+  const sides = (mode) => {
+    const { layer } = makeLayer();
+    layer.paint(documentOf([cue("1", "x", {
+      writing_mode: mode,
+      runs: [run("a\nb\nc", { emphasis: outside })],
+    })]));
+    return cueNodes(layer)[0].children.map((line) =>
+      line.children[0].style.getPropertyValue("text-emphasis-position"));
+  };
+  assert.deepEqual(sides("horizontal"), ["over left", "under left", "under left"]);
+  assert.deepEqual(sides("vertical_rl"), ["over right", "under left", "under left"]);
+  assert.deepEqual(sides("vertical_lr"), ["under left", "over right", "over right"]);
+  const placed = (mode, position) => {
+    const { layer } = makeLayer();
+    layer.paint(documentOf([cue("1", "x", {
+      writing_mode: mode,
+      runs: [run("a\nb", { emphasis: { ...outside, position } })],
+    })]));
+    return cueNodes(layer)[0].children.map((line) =>
+      line.children[0].style.getPropertyValue("text-emphasis-position"));
+  };
+  assert.deepEqual(placed("vertical_rl", "before"), ["over right", "over right"]);
+  assert.deepEqual(placed("vertical_rl", "after"), ["under left", "under left"]);
+  assert.deepEqual(placed("vertical_lr", "before"), ["under left", "under left"]);
+  assert.deepEqual(placed("vertical_lr", "after"), ["over right", "over right"]);
+});
+
+test("a sheared cue slants along its inline direction, and an upright one has no transform", () => {
+  const { layer } = makeLayer();
+  layer.paint(documentOf([
+    cue("1", "a", { shear: 20 }),
+    cue("2", "b", { shear: -50, writing_mode: "vertical_rl" }),
+    cue("3", "c"),
+  ]));
+  const [first, second, third] = cueNodes(layer);
+  assert.equal(first.style.getPropertyValue("transform"), "skewX(-18deg)");
+  assert.equal(second.style.getPropertyValue("transform"), "skewY(45deg)");
+  assert.equal(third.style.getPropertyValue("transform"), "");
+  layer.paint(documentOf([cue("1", "a")]));
+  assert.equal(cueNodes(layer)[0].style.getPropertyValue("transform"), "");
 });
 
 test("frame-relative run sizes follow the frame height and the size preference", () => {
@@ -1056,4 +1218,103 @@ test("the layer holds no literal colours", () => {
   for (const name of new Set([...source.matchAll(/var\((--lux-[a-z0-9_-]+)\)/g)].map((match) => match[1]))) {
     assert.ok(tokens.includes(`${name}:`), `${name} is not a generated token`);
   }
+});
+
+function bitmapCue(overrides = {}) {
+  return {
+    track: 0, id: "1", start_us: 0, end_us: 5_000_000, width: 100, height: 50,
+    region: { x: 10, y: 60, width: 80, height: 30 }, ...overrides,
+  };
+}
+
+function bitmapHarness(options = {}) {
+  const reads = [];
+  const painted = [];
+  const source = {
+    readBitmap(bitmap) {
+      reads.push(bitmap.id);
+      return bitmap.id === "gone" ? null : new Uint8ClampedArray(bitmap.width * bitmap.height * 4);
+    },
+  };
+  const harness = makeLayer({
+    layer: {
+      source,
+      pixelDensity: () => 2,
+      paintPixels: (canvas, pixels, width, height) => {
+        painted.push({ canvas, width, height });
+        return true;
+      },
+      ...options,
+    },
+  });
+  return { ...harness, reads, painted };
+}
+
+function canvasRects(layer) {
+  return layer.bitmapLayer.children.map((node) => Object.fromEntries(["left", "top", "width", "height"]
+    .map((name) => [name, Number.parseFloat(node.style.getPropertyValue(name))])));
+}
+
+test("a bitmap cue is drawn once, fitted and centred in its region of the picture", () => {
+  const { layer, reads, painted } = bitmapHarness();
+  const document = documentOf([], { bitmap_cues: [bitmapCue()] });
+  layer.paint(document);
+  assert.deepEqual(canvasRects(layer), [{ left: 350, top: 300, width: 300, height: 150 }]);
+  assert.equal(painted[0].canvas.width, 100);
+  assert.equal(painted[0].canvas.height, 50);
+  assert.equal(painted[0].canvas.style.getPropertyValue("visibility"), "visible");
+  layer.paint(document);
+  assert.deepEqual(reads, ["1"]);
+  layer.paint(documentOf([]));
+  assert.deepEqual(layer.bitmapLayer.children, []);
+});
+
+test("a region is measured against the video picture, not the player box", () => {
+  const { layer } = bitmapHarness({ pictureRect: () => ({ x: 100, y: 0, width: 800, height: 500 }) });
+  layer.paint(documentOf([], { bitmap_cues: [bitmapCue({ region: { x: 0, y: 0, width: 50, height: 100 } })] }));
+  assert.deepEqual(canvasRects(layer), [{ left: 100, top: 150, width: 400, height: 200 }]);
+});
+
+test("a bitmap without a region keeps its natural size at the bottom of the safe area", () => {
+  const { layer } = bitmapHarness();
+  layer.paint(documentOf([], { safe_area: { inset_percent: 10 }, bitmap_cues: [bitmapCue({ region: null })] }));
+  assert.deepEqual(canvasRects(layer), [{ left: 475, top: 425, width: 50, height: 25 }]);
+});
+
+test("a bitmap moves into the visible safe area when the picture overflows the box", () => {
+  const { layer } = bitmapHarness({ pictureRect: () => ({ x: -500, y: 0, width: 2000, height: 500 }) });
+  layer.paint(documentOf([], { bitmap_cues: [bitmapCue({ region: { x: 0, y: 0, width: 20, height: 40 } })] }));
+  assert.deepEqual(canvasRects(layer), [{ left: 0, top: 0, width: 400, height: 200 }]);
+});
+
+test("bitmaps follow a change of the picture between document versions", () => {
+  let picture = { x: 0, y: 0, width: 1000, height: 500 };
+  const { layer } = bitmapHarness({ pictureRect: () => picture });
+  const document = documentOf([], { bitmap_cues: [bitmapCue()] });
+  layer.setSource({ ...layer.source, take: () => ({ version: 1 }), read: () => document });
+  layer.refresh();
+  assert.equal(canvasRects(layer)[0].width, 300);
+  picture = { x: 0, y: 0, width: 500, height: 250 };
+  layer.refresh();
+  assert.deepEqual(canvasRects(layer), [{ left: 175, top: 150, width: 150, height: 75 }]);
+});
+
+test("a bitmap clears the controls when caption avoidance is on", () => {
+  const { layer } = bitmapHarness({ occupiedRects: () => [{ x: 0, y: 400, width: 1000, height: 100 }] });
+  layer.paint(documentOf([], { bitmap_cues: [bitmapCue()] }));
+  assert.equal(layer.bitmapLayer.children[0].style.getPropertyValue("translate"), "0px -50px");
+});
+
+test("disabled captions, unreadable pixels and disposal leave no bitmap behind", () => {
+  const { layer, container } = bitmapHarness();
+  layer.paint(documentOf([], { bitmap_cues: [bitmapCue({ id: "gone" })] }));
+  assert.deepEqual(layer.bitmapLayer.children, []);
+  layer.paint(documentOf([], { bitmap_cues: [bitmapCue()] }));
+  assert.equal(layer.bitmapLayer.children.length, 1);
+  layer.paint(documentOf([], {
+    bitmap_cues: [bitmapCue()], preferences: { ...noPreferences, enabled: false },
+  }));
+  assert.deepEqual(layer.bitmapLayer.children, []);
+  layer.dispose();
+  assert.deepEqual(container.children, []);
 });

@@ -67,6 +67,22 @@ Styled cues cross as primitive arrays for the fixed fields of `lux_styled_cue` a
 array with the strings in the order the C API defines. `LuxCueCodec` writes and reads that array, including the
 length of each class name in the byte order of the device.
 
+## Host HTTP transport
+
+`LuxPlayer(httpTransport = …)` hands the player a `LuxHttpTransport`, the Kotlin form of the `lux_http_transport`
+table of [ADR-0078](../adr/0078-let-an-application-supply-the-http-transport-through-the-c-abi.md). The table's
+functions call an internal `LuxHttpTransportAdapter` through one global reference, which the table's `release`
+function deletes. When the C API refuses to create the player, the JNI layer deletes it itself.
+
+- `start` passes the request as primitive values and byte arrays inside its own local frame. If the application's
+  transport throws, the exception is logged and cleared and the request fails with a connection failure.
+- The answer comes back through `lux_http_request_respond`, `_receive`, `_finish` and `_fail`, from any thread.
+  These four return their status to Kotlin instead of throwing, because a late answer to a cancelled request is
+  expected: `LuxHttpExchange` returns `false` for it and throws `LuxException` only for an answer that an open
+  request cannot take.
+- Body bytes are copied out of the Java array before the engine reads them, so the array can be reused at once.
+- The adapter remembers a cancellation that overtakes `start`, so the application's task is still cancelled.
+
 ## Errors
 
 A status other than `LUX_STATUS_OK` becomes `cat.lux.core.LuxException`, which carries the numeric status and the
@@ -94,12 +110,20 @@ aborts the process on a JNI error, which fails the run. The tests cover the vers
 code parity, property and settings round trips, exception mapping (wrong thread, bad index, stale handle), use
 after close, the leak check and event delivery on the main looper.
 
+The surface tests pass a live Android surface through JNI with a wrong thread and a destroyed handle and check
+the resulting status codes. The playback test attaches a replacement surface before loading a video, verifies
+that frames reach the replacement and that playback ends, then detaches it and checks the previous surface
+for frames.
+
+[`LuxPlayerPlaybackTest`](../../antumbra/android/core/src/androidTest/kotlin/cat/lux/core/LuxPlayerPlaybackTest.kt)
+also plays an MP4 and an HLS stream through an application transport that answers from the test assets, at a host
+name that does not resolve, and checks that closing the player releases the transport.
+
 The `androidTest` dependencies (`androidx.test:runner`, `androidx.test.ext:junit` and `junit`) are
 test-only and are not packaged into the AAR.
 
 ## Not bound yet
 
-Part of #182 is still open. The host HTTP transport callbacks, the UI's theme sections and the `Surface` lifetime
-(`ANativeWindow_fromSurface`) have no JNI binding. The `Surface` work waits for the Android Penumbra port, because the
-build uses `LUX_PORT=none`. For the same reason the C API refuses to create a player with a host HTTP transport, so a
-binding for it could not be tested yet.
+The UI's theme sections have no JNI binding. The [coverage report](../api/kotlin/bindings-coverage.md) lists the C++
+declarations that the C ABI does not carry and the reason for each. The `Surface` reaches the
+[Android port](android-port.md) through `LuxPlayer.setVideoSurface`.

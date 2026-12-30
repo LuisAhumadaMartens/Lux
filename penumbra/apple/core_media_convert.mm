@@ -5,6 +5,7 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -571,6 +572,289 @@ absl::StatusOr<SampleBuffer> CreateVideoSampleBuffer(const EncodedSample& sample
     }
   }
   return result;
+}
+
+namespace {
+
+constexpr int32_t kMaxDecodedDimension = 16384;
+
+struct DecodedLayout {
+  OSType format = 0;
+  size_t sample_bytes = 1;
+  bool planar_chroma = false;
+  int shift = 0;
+};
+
+std::optional<DecodedLayout> LayoutOf(const DecodedVideoFrame& frame) {
+  const bool full = frame.color.range_specified && frame.color.full_range;
+  const OSType eight = full ? kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
+                            : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
+  const OSType ten = full ? kCVPixelFormatType_420YpCbCr10BiPlanarFullRange
+                          : kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange;
+  switch (frame.format) {
+    case PixelFormat::kI420:
+      return DecodedLayout{.format = eight, .sample_bytes = 1, .planar_chroma = true, .shift = 0};
+    case PixelFormat::kNv12:
+      return DecodedLayout{.format = eight, .sample_bytes = 1, .planar_chroma = false, .shift = 0};
+    case PixelFormat::kI010:
+      return DecodedLayout{.format = ten, .sample_bytes = 2, .planar_chroma = true, .shift = 6};
+    case PixelFormat::kP010:
+      return DecodedLayout{.format = ten, .sample_bytes = 2, .planar_chroma = false, .shift = 0};
+    case PixelFormat::kUnknown:
+    case PixelFormat::kOpaque:
+      return std::nullopt;
+  }
+  return std::nullopt;
+}
+
+struct PlaneBytes {
+  std::span<const uint8_t> bytes;
+  size_t stride = 0;
+
+  [[nodiscard]] std::span<const uint8_t> Row(size_t row, size_t length) const {
+    return bytes.subspan(row * stride, length);
+  }
+};
+
+std::optional<PlaneBytes> ViewOf(const VideoPlane& plane, size_t rows, size_t row_bytes) {
+  if (plane.data == nullptr || plane.stride <= 0 || rows == 0 ||
+      std::cmp_less(plane.stride, row_bytes)) {
+    return std::nullopt;
+  }
+  const auto stride = static_cast<size_t>(plane.stride);
+  return PlaneBytes{
+      .bytes = std::span<const uint8_t>(plane.data, (stride * (rows - 1)) + row_bytes),
+      .stride = stride};
+}
+
+struct PlaneTarget {
+  std::span<uint8_t> bytes;
+  size_t stride = 0;
+
+  [[nodiscard]] std::span<uint8_t> Row(size_t row, size_t length) const {
+    return bytes.subspan(row * stride, length);
+  }
+};
+
+std::optional<PlaneTarget> TargetOf(CVPixelBufferRef buffer, size_t plane, size_t rows,
+                                    size_t row_bytes) {
+  auto* base = static_cast<uint8_t*>(CVPixelBufferGetBaseAddressOfPlane(buffer, plane));
+  const size_t stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, plane);
+  if (base == nullptr || stride < row_bytes ||
+      CVPixelBufferGetHeightOfPlane(buffer, plane) < rows) {
+    return std::nullopt;
+  }
+  return PlaneTarget{.bytes = std::span<uint8_t>(base, stride * rows), .stride = stride};
+}
+
+void LoadSamples(std::span<const uint8_t> bytes, std::span<uint16_t> samples) {
+  std::memcpy(samples.data(), bytes.data(), samples.size_bytes());
+}
+
+void StoreSamples(std::span<const uint16_t> samples, std::span<uint8_t> bytes) {
+  std::memcpy(bytes.data(), samples.data(), samples.size_bytes());
+}
+
+void CopyPlane(const PlaneBytes& source, const PlaneTarget& target, size_t rows, size_t samples,
+               const DecodedLayout& layout, std::vector<uint16_t>& scratch) {
+  const size_t row_bytes = samples * layout.sample_bytes;
+  for (size_t row = 0; row < rows; ++row) {
+    const std::span<const uint8_t> from = source.Row(row, row_bytes);
+    const std::span<uint8_t> into = target.Row(row, row_bytes);
+    if (layout.shift == 0) {
+      std::ranges::copy(from, into.begin());
+      continue;
+    }
+    scratch.resize(samples);
+    LoadSamples(from, scratch);
+    for (uint16_t& sample : scratch) {
+      sample = static_cast<uint16_t>(sample << layout.shift);
+    }
+    StoreSamples(scratch, into);
+  }
+}
+
+void InterleaveChroma(const PlaneBytes& first, const PlaneBytes& second, const PlaneTarget& target,
+                      size_t rows, size_t samples, const DecodedLayout& layout,
+                      std::vector<uint16_t>& scratch) {
+  const size_t row_bytes = samples * layout.sample_bytes;
+  for (size_t row = 0; row < rows; ++row) {
+    const std::span<const uint8_t> blue = first.Row(row, row_bytes);
+    const std::span<const uint8_t> red = second.Row(row, row_bytes);
+    const std::span<uint8_t> into = target.Row(row, row_bytes * 2);
+    if (layout.sample_bytes == 1) {
+      for (size_t index = 0; index < samples; ++index) {
+        into[index * 2] = blue[index];
+        into[(index * 2) + 1] = red[index];
+      }
+      continue;
+    }
+    scratch.resize(samples * 4);
+    const std::span<uint16_t> all(scratch);
+    const std::span<uint16_t> blue_samples = all.subspan(0, samples);
+    const std::span<uint16_t> red_samples = all.subspan(samples, samples);
+    const std::span<uint16_t> mixed = all.subspan(samples * 2, samples * 2);
+    LoadSamples(blue, blue_samples);
+    LoadSamples(red, red_samples);
+    for (size_t index = 0; index < samples; ++index) {
+      mixed[index * 2] = static_cast<uint16_t>(blue_samples[index] << layout.shift);
+      mixed[(index * 2) + 1] = static_cast<uint16_t>(red_samples[index] << layout.shift);
+    }
+    StoreSamples(mixed, into);
+  }
+}
+
+absl::Status CopyPixels(const DecodedVideoFrame& frame, const DecodedLayout& layout,
+                        CVPixelBufferRef buffer) {
+  const auto width = static_cast<size_t>(frame.width);
+  const auto height = static_cast<size_t>(frame.height);
+  const size_t chroma_width = (width + 1) / 2;
+  const size_t chroma_height = (height + 1) / 2;
+  const size_t luma_bytes = width * layout.sample_bytes;
+  const size_t chroma_bytes = chroma_width * layout.sample_bytes;
+  const std::optional<PlaneBytes> luma = ViewOf(frame.planes[0], height, luma_bytes);
+  const std::optional<PlaneBytes> first = ViewOf(
+      frame.planes[1], chroma_height, layout.planar_chroma ? chroma_bytes : chroma_bytes * 2);
+  const std::optional<PlaneBytes> second =
+      layout.planar_chroma ? ViewOf(frame.planes[2], chroma_height, chroma_bytes) : first;
+  if (!luma.has_value() || !first.has_value() || !second.has_value()) {
+    return absl::InvalidArgumentError("The decoded frame has a missing or short plane");
+  }
+  const std::optional<PlaneTarget> luma_target = TargetOf(buffer, 0, height, luma_bytes);
+  const std::optional<PlaneTarget> chroma_target =
+      TargetOf(buffer, 1, chroma_height, chroma_bytes * 2);
+  if (!luma_target.has_value() || !chroma_target.has_value()) {
+    return absl::InternalError("The pixel buffer does not match the decoded frame");
+  }
+  std::vector<uint16_t> scratch;
+  CopyPlane(*luma, *luma_target, height, width, layout, scratch);
+  if (layout.planar_chroma) {
+    InterleaveChroma(*first, *second, *chroma_target, chroma_height, chroma_width, layout, scratch);
+  } else {
+    CopyPlane(*first, *chroma_target, chroma_height, chroma_width * 2, layout, scratch);
+  }
+  return absl::OkStatus();
+}
+
+void AttachColour(CVPixelBufferRef buffer, const ColorSpace& colour) {
+  if (CFStringRef name = PrimariesName(colour.primaries)) {
+    CVBufferSetAttachment(buffer, kCVImageBufferColorPrimariesKey, name,
+                          kCVAttachmentMode_ShouldPropagate);
+  }
+  if (CFStringRef name = TransferName(colour.transfer)) {
+    CVBufferSetAttachment(buffer, kCVImageBufferTransferFunctionKey, name,
+                          kCVAttachmentMode_ShouldPropagate);
+  }
+  if (CFStringRef name = MatrixName(colour.matrix)) {
+    CVBufferSetAttachment(buffer, kCVImageBufferYCbCrMatrixKey, name,
+                          kCVAttachmentMode_ShouldPropagate);
+  }
+}
+
+void AttachPixelAspectRatio(CVPixelBufferRef buffer, Rational ratio) {
+  if (!ratio.is_positive() || ratio == Rational::Of(1, 1)) {
+    return;
+  }
+  const auto horizontal = MakeNumber(ratio.numerator());
+  const auto vertical = MakeNumber(ratio.denominator());
+  auto aspect = MakeDictionary();
+  CFDictionarySetValue(aspect.get(), kCVImageBufferPixelAspectRatioHorizontalSpacingKey,
+                       horizontal.get());
+  CFDictionarySetValue(aspect.get(), kCVImageBufferPixelAspectRatioVerticalSpacingKey,
+                       vertical.get());
+  CVBufferSetAttachment(buffer, kCVImageBufferPixelAspectRatioKey, aspect.get(),
+                        kCVAttachmentMode_ShouldPropagate);
+}
+
+absl::StatusOr<CoreFoundationOwned<CVPixelBufferPoolRef>> CreatePool(OSType format, int32_t width,
+                                                                     int32_t height) {
+  const auto format_number = MakeNumber(format);
+  const auto width_number = MakeNumber(width);
+  const auto height_number = MakeNumber(height);
+  const auto surface = MakeDictionary();
+  auto attributes = MakeDictionary();
+  CFDictionarySetValue(attributes.get(), kCVPixelBufferPixelFormatTypeKey, format_number.get());
+  CFDictionarySetValue(attributes.get(), kCVPixelBufferWidthKey, width_number.get());
+  CFDictionarySetValue(attributes.get(), kCVPixelBufferHeightKey, height_number.get());
+  CFDictionarySetValue(attributes.get(), kCVPixelBufferIOSurfacePropertiesKey, surface.get());
+  CVPixelBufferPoolRef pool = nullptr;
+  const CVReturn created =
+      CVPixelBufferPoolCreate(kCFAllocatorDefault, nullptr, attributes.get(), &pool);
+  if (created != kCVReturnSuccess || pool == nullptr) {
+    return StatusFromOs("CVPixelBufferPoolCreate", created);
+  }
+  return CoreFoundationOwned<CVPixelBufferPoolRef>(pool);
+}
+
+}
+
+absl::StatusOr<SampleBuffer> DecodedVideoSampleFactory::Create(const DecodedVideoFrame& frame,
+                                                               Rational pixel_aspect_ratio) {
+  const std::optional<DecodedLayout> layout = LayoutOf(frame);
+  if (!layout.has_value()) {
+    return absl::UnimplementedError("The decoded pixel format has no sample buffer layout");
+  }
+  if (frame.width <= 0 || frame.height <= 0 || frame.width > kMaxDecodedDimension ||
+      frame.height > kMaxDecodedDimension) {
+    return absl::InvalidArgumentError("The decoded frame has no usable size");
+  }
+  if (!frame.presentation_time.is_finite()) {
+    return absl::InvalidArgumentError("The decoded frame has no presentation time");
+  }
+  if (pool_ == nullptr || pool_format_ != layout->format || pool_width_ != frame.width ||
+      pool_height_ != frame.height) {
+    absl::StatusOr<CoreFoundationOwned<CVPixelBufferPoolRef>> pool =
+        CreatePool(layout->format, frame.width, frame.height);
+    if (!pool.ok()) {
+      return pool.status();
+    }
+    pool_ = *std::move(pool);
+    pool_format_ = layout->format;
+    pool_width_ = frame.width;
+    pool_height_ = frame.height;
+  }
+  CVPixelBufferRef raw = nullptr;
+  const CVReturn allocated =
+      CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool_.get(), &raw);
+  if (allocated != kCVReturnSuccess || raw == nullptr) {
+    return StatusFromOs("CVPixelBufferPoolCreatePixelBuffer", allocated);
+  }
+  const CoreFoundationOwned<CVPixelBufferRef> pixels(raw);
+  const CVReturn locked = CVPixelBufferLockBaseAddress(pixels.get(), 0);
+  if (locked != kCVReturnSuccess) {
+    return StatusFromOs("CVPixelBufferLockBaseAddress", locked);
+  }
+  absl::Status copied = CopyPixels(frame, *layout, pixels.get());
+  CVPixelBufferUnlockBaseAddress(pixels.get(), 0);
+  if (!copied.ok()) {
+    return copied;
+  }
+  AttachColour(pixels.get(), frame.color);
+  AttachPixelAspectRatio(pixels.get(), pixel_aspect_ratio);
+  if (format_ == nullptr ||
+      CMVideoFormatDescriptionMatchesImageBuffer(format_.get(), pixels.get()) == 0) {
+    CMVideoFormatDescriptionRef format = nullptr;
+    const OSStatus described =
+        CMVideoFormatDescriptionCreateForImageBuffer(kCFAllocatorDefault, pixels.get(), &format);
+    if (described != noErr || format == nullptr) {
+      return StatusFromOs("CMVideoFormatDescriptionCreateForImageBuffer", described);
+    }
+    format_.reset(format);
+  }
+  const CMSampleTimingInfo timing = {
+      .duration = frame.duration.is_finite() && frame.duration > TimeDelta::Zero()
+                      ? CMTimeMake(frame.duration.InMicroseconds(), kCoreMediaMicrosecondTimescale)
+                      : kCMTimeInvalid,
+      .presentationTimeStamp = ToCoreMediaTime(frame.presentation_time),
+      .decodeTimeStamp = kCMTimeInvalid,
+  };
+  CMSampleBufferRef buffer = nullptr;
+  const OSStatus status = CMSampleBufferCreateReadyWithImageBuffer(
+      kCFAllocatorDefault, pixels.get(), format_.get(), &timing, &buffer);
+  if (status != noErr || buffer == nullptr) {
+    return StatusFromOs("CMSampleBufferCreateReadyWithImageBuffer", status);
+  }
+  return SampleBuffer(buffer);
 }
 
 absl::StatusOr<AudioFormatDescription> CreateAudioFormatDescription(const StreamInfo& info) {

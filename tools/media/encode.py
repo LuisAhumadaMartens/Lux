@@ -14,7 +14,8 @@ import ladder
 import manifests
 
 
-BASE_URL = "https://media.lux.cat/v1/"
+PREFIX = "samples"
+BASE_URL = f"https://media.lux.cat/{PREFIX}/"
 SEGMENT_SECONDS = 2
 CATALOGUE = pathlib.Path(__file__).with_name("clips.json")
 CLIP_ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
@@ -29,12 +30,37 @@ MASTERING_X265 = ("master-display=G(13250,34500)B(7500,3000)R(34000,16000)"
 MASTERING_SVT = ("mastering-display=G(0.265,0.690)B(0.150,0.060)R(0.680,0.320)"
                  "WP(0.3127,0.3290)L(1000,0.0001)", "content-light=1000,400")
 CONTENT_TYPES = {".m3u8": "application/vnd.apple.mpegurl", ".mpd": "application/dash+xml",
-                 ".m4s": "video/iso.segment", ".mp4": "video/mp4",
-                 ".json": "application/json"}
+                 ".m4s": "video/mp4", ".mp4": "video/mp4", ".json": "application/json"}
+GENERIC_HANDLERS = {"SoundHandler", "Core Media Audio"}
+LANGUAGE = re.compile(r"[a-z]{2,3}(-[a-z0-9]{1,8})*")
 
 
 class MediaError(Exception):
     pass
+
+
+def content_type(name):
+    path = pathlib.PurePosixPath(name)
+    if path.suffix in (".m4s", ".mp4") and path.parts[-3:-2] == ("audio",):
+        return "audio/mp4"
+    return CONTENT_TYPES[path.suffix]
+
+
+def audio_tracks(streams):
+    audios = [s for s in streams if s.get("codec_type") == "audio"]
+    found = []
+    for number, stream in enumerate(audios, start=1):
+        tags = {key.lower(): str(value) for key, value in stream.get("tags", {}).items()}
+        name = " ".join((tags.get("title") or tags.get("name")
+                         or tags.get("handler_name", "")).replace('"', "").split())
+        if not name or name in GENERIC_HANDLERS:
+            name = "Original" if len(audios) == 1 else f"Audio {number}"
+        language = tags.get("language", "").lower()
+        found.append((name, language if LANGUAGE.fullmatch(language) else "und",
+                      bool(stream.get("disposition", {}).get("default"))))
+    chosen = next((index for index, (_, _, default) in enumerate(found) if default), 0)
+    return tuple(ladder.AudioTrack(name, language, index == chosen)
+                 for index, (name, language, _) in enumerate(found))
 
 
 def parse_probe(path, data):
@@ -74,7 +100,7 @@ def parse_probe(path, data):
     return ladder.Master(
         path=str(path), width=width, height=height, fps=fps, seconds=seconds,
         range=source_range, dolby_vision=dolby_vision,
-        audio=any(s.get("codec_type") == "audio" for s in data["streams"]))
+        audio=audio_tracks(data["streams"]))
 
 
 def probe(ffprobe, path):
@@ -151,17 +177,30 @@ def codec_options(rendition, speed, dolby_vision_source=False):
     return options
 
 
+def audio_options(tracks):
+    if not tracks:
+        return []
+    options = ["-c:a", "aac", "-b:a", f"{ladder.AUDIO_KBPS}k", "-ar", "48000", "-ac", "2"]
+    for index, (source, track) in enumerate(tracks):
+        options += ["-map", f"0:a:{source}",
+                    f"-metadata:s:a:{index}", f"title={track.name}",
+                    f"-metadata:s:a:{index}", f"handler_name={track.name}",
+                    f"-metadata:s:a:{index}", f"language={track.language}",
+                    f"-disposition:a:{index}", "default" if track.default else "0"]
+    return options
+
+
 def command(ffmpeg, rendition, master, speed, output, lut_prefix=""):
     result = [ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
               "-i", master.path]
-    audio = ["-c:a", "aac", "-b:a", f"{ladder.AUDIO_KBPS}k", "-ar", "48000", "-ac", "2"]
     if rendition.kind == "audio":
-        result += ["-map", "0:a:0", "-vn", *audio]
+        track = master.audio[rendition.track]
+        result += ["-vn", *audio_options([(rendition.track, track)])]
     else:
         result += ["-map", "0:v:0", "-vf", filter_chain(rendition, master.range, lut_prefix),
                    *codec_options(rendition, speed, master.dolby_vision)]
-        if rendition.kind != "video" and master.audio:
-            result += ["-map", "0:a:0", *audio]
+        if rendition.kind != "video":
+            result += audio_options(list(enumerate(master.audio)))
     result += ["-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1",
                "-avoid_negative_ts", "disabled"]
     if rendition.kind in ("video", "audio"):
@@ -179,6 +218,8 @@ def location(rendition):
         return f"video/{rendition.name}", "index.m3u8"
     if rendition.kind == "audio":
         return f"audio/{rendition.name}", "index.m3u8"
+    if rendition.kind == "reference":
+        return ".", f"{rendition.name}.mp4"
     return "files", f"{rendition.name}.mp4"
 
 
@@ -233,18 +274,21 @@ def encode(ffmpeg, ffprobe, rendition, master, speed, clip_directory, work):
     stamp_file.write_text(stamp, encoding="utf-8")
 
 
-def read_track(clip_directory, rendition):
+def read_track(clip_directory, rendition, master):
     folder, name = location(rendition)
     directory = clip_directory / folder
     playlist = manifests.parse_playlist((directory / name).read_text("utf-8"))
     codecs, dolby_vision = manifests.codec_strings((directory / playlist.init).read_bytes())
     if rendition.dolby_vision and not dolby_vision:
         raise MediaError(f"the encoder dropped the Dolby Vision metadata of {rendition.name}")
+    audio = master.audio[rendition.track] if rendition.kind == "audio" else None
     return manifests.Track(
         name=rendition.name, kind=rendition.kind, codec=rendition.codec,
         range=rendition.range, width=rendition.width, height=rendition.height,
         fps=rendition.fps, codecs=codecs, dolby_vision=dolby_vision, playlist=playlist,
-        sizes=tuple((directory / segment).stat().st_size for segment in playlist.segments))
+        sizes=tuple((directory / segment).stat().st_size for segment in playlist.segments),
+        label=audio.name if audio else "", language=audio.language if audio else "und",
+        default=bool(audio and audio.default))
 
 
 def manifest_sets(renditions, tracks):
@@ -257,9 +301,9 @@ def manifest_sets(renditions, tracks):
     return sets
 
 
-def package(clip_directory, renditions, entry, seconds):
+def package(clip_directory, renditions, entry, masters):
     segmented = [r for r in renditions if r.kind in ("video", "audio")]
-    tracks = [read_track(clip_directory, r) for r in segmented]
+    tracks = [read_track(clip_directory, r, masters[r.master]) for r in segmented]
     audios = [track for track in tracks if track.kind == "audio"]
     written = []
     hls, dash = [], []
@@ -272,29 +316,32 @@ def package(clip_directory, renditions, entry, seconds):
     for track in tracks:
         written += [f"{track.directory}/{item}" for item in
                     ("index.m3u8", track.playlist.init, *track.playlist.segments)]
-    files = [f"files/{r.name}.mp4" for r in renditions if r.kind in ("progressive", "reference")]
+    files = [f"files/{r.name}.mp4" for r in renditions if r.kind == "progressive"]
     objects = [[name, (clip_directory / name).stat().st_size] for name in written + files]
+    audio = [{"name": track.label, "language": track.language, "default": track.default,
+              "playlist": f"{track.directory}/index.m3u8"} for track in audios]
     clip = {"id": entry["id"], "title": entry["title"], "credit": entry["credit"],
-            "licence": entry["licence"], "seconds": round(seconds, 3),
-            "hls": hls, "dash": dash, "files": files,
+            **({"music": entry["music"]} if "music" in entry else {}),
+            "licence": entry["licence"], "seconds": round(masters[0].seconds, 3),
+            "hls": hls, "dash": dash, "audio": audio, "files": files,
             "bytes": sum(size for _, size in objects), "objects": objects}
     (clip_directory / "clip.json").write_text(json.dumps(clip, indent=2) + "\n", encoding="utf-8")
     return clip
 
 
 def write_index(root):
-    clips = [json.loads(path.read_text("utf-8")) for path in sorted(root.glob("v1/*/clip.json"))]
+    published = root / PREFIX
+    clips = [json.loads(path.read_text("utf-8")) for path in sorted(published.glob("*/clip.json"))]
     uploads = []
     for clip in clips:
         objects = clip.pop("objects") + [["clip.json",
-                                          (root / "v1" / clip["id"] / "clip.json").stat().st_size]]
-        uploads += [(f"v1/{clip['id']}/{name}", size) for name, size in objects]
-    index = root / "v1" / "index.json"
+                                          (published / clip["id"] / "clip.json").stat().st_size]]
+        uploads += [(f"{PREFIX}/{clip['id']}/{name}", size) for name, size in objects]
+    index = published / "index.json"
     index.write_text(json.dumps({"base": BASE_URL, "clips": clips}, indent=2) + "\n",
                      encoding="utf-8")
-    uploads.append(("v1/index.json", index.stat().st_size))
-    lines = [f"{name}\t{CONTENT_TYPES[pathlib.PurePosixPath(name).suffix]}\t{size}"
-             for name, size in uploads]
+    uploads.append((f"{PREFIX}/index.json", index.stat().st_size))
+    lines = [f"{name}\t{content_type(name)}\t{size}" for name, size in uploads]
     (root / "upload.tsv").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return sum(size for _, size in uploads)
 
@@ -318,19 +365,21 @@ def build(args):
               f"{float(rendition.fps):7.3f} fps {rendition.kbps:6} kbit/s")
     if dropped:
         print("left out to fit the budget: " + ", ".join(dropped))
-    print(f"estimated size: {total / 1e9:.2f} GB")
+    print(f"estimated size: {total / 1e9:.2f} GB, without the reference, which is never uploaded")
     if args.out is None:
         return 0
     root = args.out.resolve()
-    clip_directory = root / "v1" / entry["id"]
+    clip_directory = root / PREFIX / entry["id"]
+    reference_directory = root / "reference" / entry["id"]
     work = root / "work" / entry["id"]
     work.mkdir(parents=True, exist_ok=True)
     clip_directory.mkdir(parents=True, exist_ok=True)
     write_luts(work, renditions, masters)
     for rendition in renditions:
+        target = reference_directory if rendition.kind == "reference" else clip_directory
         encode(args.ffmpeg, args.ffprobe, rendition, masters[rendition.master], args.speed,
-               clip_directory, work)
-    clip = package(clip_directory, renditions, entry, masters[0].seconds)
+               target, work)
+    clip = package(clip_directory, renditions, entry, masters)
     stored = write_index(root)
     print(f"{entry['id']}: {clip['bytes'] / 1e9:.3f} GB; all clips: {stored / 1e9:.3f} GB")
     return 0

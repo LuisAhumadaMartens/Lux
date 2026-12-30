@@ -445,12 +445,13 @@ class HttpByteStreamCallbacks final : public HttpTransportCallbacks {
     }
     if (head.status < 200 || head.status >= 300) {
       terminal_ = true;
-      if (head.status == 404 || head.status == 410) {
-        return callbacks_->OnError(absl::NotFoundError(
-            absl::StrCat("HTTP byte stream returned ", head.status)));
-      }
-      return callbacks_->OnError(absl::UnavailableError(
-          absl::StrCat("HTTP byte stream returned ", head.status)));
+      const std::string message =
+          absl::StrCat("HTTP byte stream returned ", head.status);
+      return callbacks_->OnError(
+          WithHttpStatus(head.status == 404 || head.status == 410
+                             ? absl::NotFoundError(message)
+                             : absl::UnavailableError(message),
+                         head.status));
     }
     for (const HttpHeader& header : head.headers) {
       if (EqualAsciiInsensitive(header.name, "content-encoding") &&
@@ -753,6 +754,24 @@ class HttpByteStreamProvider final : public ByteStreamProvider {
   int32_t max_redirects_;
   std::string user_agent_;
   bool allow_https_downgrade_;
+};
+
+class VideoCaptureCallbacks final : public DecoderCallbacks {
+ public:
+  VideoCaptureCallbacks(std::shared_ptr<DecoderCallbacks> next,
+                        std::function<void(const DecodedVideoFrame&)> capture)
+      : next_(std::move(next)), capture_(std::move(capture)) {}
+
+  absl::Status OnDecoded(DecoderEvent event) override {
+    if (const auto* frame = std::get_if<DecodedVideoFrame>(&event.detail)) {
+      capture_(*frame);
+    }
+    return next_->OnDecoded(std::move(event));
+  }
+
+ private:
+  std::shared_ptr<DecoderCallbacks> next_;
+  std::function<void(const DecodedVideoFrame&)> capture_;
 };
 
 class DecodeReport {
@@ -1063,6 +1082,10 @@ class DesktopPort final : public Port,
       std::shared_ptr<DecoderCallbacks> callbacks) override {
     const PortCallScope scope;
     const bool video = config.info.type() == StreamType::kVideo;
+    if (video && callbacks != nullptr && options_.decoded_video_capture) {
+      callbacks = std::make_shared<VideoCaptureCallbacks>(
+          std::move(callbacks), options_.decoded_video_capture);
+    }
     auto decoder = components_.CreateDecoder(candidate, std::move(config),
                                              ticket, std::move(callbacks));
     if (video && decoder.ok()) {

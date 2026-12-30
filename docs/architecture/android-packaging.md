@@ -12,7 +12,7 @@ dependency rule and the vcpkg baseline apply to Android exactly as they do to ev
 |--------|----------|---------|
 | `:core` | `cat.lux:lux-core` | The native library `liblux.so` for every ABI, the Kotlin entry points `cat.lux.core.Lux` and `cat.lux.core.LuxPlayer`, the JNI layer ([Android JNI bindings](android-jni.md)) and the consumer R8 rules |
 | `:compose` | `cat.lux:lux-compose` | [Compose UI renderer](android-compose.md); depends on `:core` |
-| `:ima` | `cat.lux:lux-ima` | Google IMA ad provider; depends on `:core`. No code yet |
+| `:ima` | `cat.lux:lux-ima` | [Google IMA ad provider](../guides/ima-ads-android.md); depends on `:core` and, for this module alone, on the proprietary IMA SDK ([ADR-0014](../adr/0014-dependency-and-licensing-policy.md)) |
 | `:session` | `cat.lux:lux-session` | Media session, audio focus and picture-in-picture over Media3; depends on `:core` ([Android system media integration](android-media-session.md)) |
 | `:sample` | none | The reference embedder in [`antumbra/apps/android-sample`](../../antumbra/apps/android-sample), built with R8 enabled |
 
@@ -56,9 +56,9 @@ the dependencies with its own flags.
 
 ## How the native build works
 
-`externalNativeBuild` points AGP at the repository's root `CMakeLists.txt`, with `LUX_PORT=none` because Android
-has no Penumbra port yet, and builds only the `lux_android_jni` target. The target links `umbra::c_api` and exports
-one JNI function for now, `Lux.apiVersion()`; the full binding is issue #182. Bionic's `iconv` has no Shift JIS or GB18030
+`externalNativeBuild` points AGP at the repository's root `CMakeLists.txt`, with `LUX_PORT=android`, and builds the
+`lux_android_jni` target. The target links `umbra::c_api` and the [Android port](android-port.md); the JNI bindings
+are described in [Android JNI bindings](android-jni.md). Bionic's `iconv` has no Shift JIS or GB18030
 tables, so the subtitle charset converter for Android declines every conversion until the Android port supplies an ICU4J
 backed one. The build sets
 `CMAKE_CXX_SCAN_FOR_MODULES=OFF`, as the host presets do: the project uses no C++ modules, and CMake's module scan would
@@ -133,9 +133,9 @@ public `Lux.apiVersion()` entry point, so an app that shrinks with R8 still reso
 | Job | What it checks |
 |-----|----------------|
 | `gate` | Decides from the changed paths whether the Android jobs run; `main`, the schedule and the `full-ci` label always run them |
-| `android-aar` | `./gradlew assembleRelease` for every module and ABI, the layer dependency check on the link graph of each ABI, the alignment check and its negative case, the Kotlin unit tests and public API check, and an upload of the AARs and the sample APK |
-| `android-smoke` | Installs the R8-minified sample app on a 16 KB page-size emulator and waits for it to log the C API version from `liblux.so` |
-| `android-test-build` | Cross-compiles the native Umbra tests for x86_64 with the pinned NDK and builds the instrumented test packages of `:core` and `:compose`, then uploads them as the emulator inputs |
+| `android-aar` | `./gradlew assembleRelease` for every module and ABI, the layer dependency check on the link graph of each ABI, the alignment check and its negative case, the Kotlin unit tests and public API check, and an upload of the AARs and both sample APKs |
+| `android-smoke` | Installs the R8-minified sample app on a 16 KB page-size emulator, checks the C API version reported by `liblux.so` and looks for the playback and preset controls |
+| `android-test-build` | Cross-compiles the native Umbra tests for x86_64 with the pinned NDK and builds the instrumented test packages of `:core`, `:compose` and `:ima`, then uploads them as the emulator inputs |
 | `android-emulator` | Runs the native and instrumented tests on every image in the matrix below, and publishes logcat, a screenshot and the test reports when a leg fails. A tier 3 job: it runs on pushes to `main`, on the schedule and on manual dispatch, never on a pull request |
 | `android-ok` | Summarises the results against the gate, so a skipped job passes only when the gate skipped it |
 
@@ -191,6 +191,10 @@ API 36 only. Each leg asserts the page size it expects before running any test, 
   The tests in `compose/src/androidTest` run the same way, as a second package. `LuxPlayerChromeTest` drives the
   [Compose renderer](android-compose.md) from fixed view models and `LuxPlayerViewTest` drives it from the native
   state machine.
+- **IMA tests.** `ima/src/androidTest` plays single, skippable, VMAP and wrapper responses that the test itself
+  serves. The IMA SDK loads its own code from Google, so these tests need the emulator to reach the network. Build
+  their APK with `./gradlew -Plux.imaEmulatorTests=true :ima:assembleDebugAndroidTest` from `antumbra/android`.
+  This property enables core library desugaring for the test APK and disables the IMA release variant for that build.
 
 When a leg fails, it uploads logcat, a screenshot, the emulator log and the test reports as
 `android-emulator-<leg>-reports`. A failed smoke test uploads `android-smoke-reports` in the same way.
@@ -243,8 +247,27 @@ The job runs the Kotlin unit tests and the API check before this limit, so an ov
 
 ## What is not here yet
 
-- JNI bindings for the UI theme sections and surfaces; see [Android JNI bindings](android-jni.md).
-- A Penumbra Android port: the build uses `LUX_PORT=none` until MediaCodec and AudioTrack land
-  ([ADR-0044](../adr/0044-use-surfaceview-java-mediacodec-and-audiotrack-on-android.md)).
-- Code in `:compose` and `:ima`.
+- JNI bindings for the UI theme sections; see [Android JNI bindings](android-jni.md).
 - Publishing to Maven Central.
+
+## Android and Google TV reference sample
+
+The `:sample:assembleRelease` task builds two APKs under `antumbra/apps/android-sample/build/outputs/apk/`.
+`mobile/release/android-sample-mobile-release.apk` is for phones and tablets, with package ID `cat.lux.sample`.
+`tv/release/android-sample-tv-release.apk` is for Google TV, with package ID `cat.lux.sample.tv`.
+Both use the same sample activity and package the [web demo catalogue](../apps/web-demo.md), including the hosted
+marker streams. Open **Lux sample** from the launcher and enter a stream URL or choose **Presets**. On Google TV, use
+the remote to navigate the TV layout.
+
+**Settings** lists the keys from the generated Kotlin settings catalogue. Select a key to see its current value, enter a
+new value, or reset it. **Statistics** reads a snapshot from the player. The host uses the [Compose renderer](android-compose.md)
+and public Kotlin SDK calls to load streams, attach the video surface, and handle fullscreen. The Android tooling tests
+enforce the sample's SDK import boundary. The packaging workflow uploads both APKs, launches the mobile release APK,
+and opens the preset chooser on a Google TV emulator with the TV debug APK.
+
+The Google TV launcher banner in `src/tv/res/drawable/tv_banner.xml` layers a background and an accent bar around the Lux
+wordmark. The sample build draws the wordmark from the website's source in `tools/site/branding/wordmark.json`, so
+the sample holds no copy of its outline.
+
+For local media and subtitles from Android's document picker, the SDK first needs to accept the returned document URIs.
+[Issue #196](https://github.com/LuisAhumadaMartens/Lux/issues/196) tracks the native IMA provider.

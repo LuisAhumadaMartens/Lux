@@ -310,7 +310,8 @@
       "control_bar_rtl": false,
       "video_fit": "contain",
       "video_fill_mode": "solid",
-      "video_fill_color": ""
+      "video_fill_color": "",
+      "picture_aspect_ratio": null
     }
   }
 }

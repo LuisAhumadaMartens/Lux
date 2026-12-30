@@ -11,6 +11,7 @@
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/shared_bytes.h"
+#include "penumbra/interface/stream_info.h"
 
 namespace penumbra::web {
 
@@ -28,6 +29,14 @@ struct BufferedRange {
 
   friend constexpr bool operator==(const BufferedRange&,
                                    const BufferedRange&) = default;
+};
+
+struct VideoFragmentGeometry {
+  VideoRotation rotation = VideoRotation::kNone;
+  int32_t width = 0;
+  int32_t height = 0;
+  MediaTime start = MediaTime::Unknown();
+  MediaTime end = MediaTime::Unknown();
 };
 
 struct SourceBufferSpec {
@@ -104,8 +113,8 @@ class MediaSourceDriver {
   [[nodiscard]] virtual bool SupportsChangeType() const = 0;
   virtual void Open(OpenRequest request, MediaSourceClient* client) = 0;
   virtual void SetTimeline(const Timeline& timeline) = 0;
-  virtual void Append(uint64_t operation, uint32_t track_id,
-                      SharedBytes bytes) = 0;
+  virtual void Append(uint64_t operation, uint32_t track_id, SharedBytes bytes,
+                      std::optional<VideoFragmentGeometry> geometry) = 0;
   virtual void Remove(uint64_t operation, uint32_t track_id, MediaTime start,
                       MediaTime end) = 0;
   virtual void ChangeType(uint32_t track_id, std::string mime_type) = 0;

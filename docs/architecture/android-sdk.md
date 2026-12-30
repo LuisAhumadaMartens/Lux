@@ -28,6 +28,16 @@ memory. As in HTML, a new source or `load()` discards the events that Lux has no
 the state flows keep their last values.
 
 Java callers, and Kotlin callers that do not use coroutines, set `LuxPlayer.listener` instead.
+The [instrumented Java playback sample](../../antumbra/android/core/src/androidTest/java/cat/lux/core/JavaPlaybackTest.java)
+shows how to create a player on the main looper, set an HTTP source, play it, receive the terminal event and
+close the player. The test waits on the instrumentation thread, leaving the player looper free to deliver events.
+
+Run the sample with an Android emulator connected.
+
+```sh
+cd antumbra/android
+./gradlew :core:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=cat.lux.core.JavaPlaybackTest
+```
 
 Errors have the shape that [the JNI bindings](android-jni.md) describe.
 
@@ -51,6 +61,21 @@ The positions change when a new source replaces the tracks. `setTextTrackMode`, 
 and `addCue` and `addBitmapCue` return `null` when the track rejects the cue. `cues` lists styled cues only.
 `addTextTrackFromUrl` throws with `LuxStatus.Unsupported` while the port has no HTTP transport.
 
+## An application's own HTTP stack
+
+Pass a `LuxHttpTransport` to the constructor to carry every request of one player through the application's stack,
+for example to add authentication, certificate pinning or a cache.
+
+```kotlin
+val player = LuxPlayer(httpTransport = { request, exchange -> myStack.start(request, exchange) })
+```
+
+`start` returns a `LuxHttpTask` that the player cancels, pauses and resumes. The application answers through the
+`LuxHttpExchange` from any thread: `respond`, `receive` for each part of the body, then `finish`, or `fail`.
+The transport replaces the stack of the port, so the application takes over what
+[the networking page](android-networking.md) describes, including certificate checks, proxies, cookies and
+redirects. See [the JNI bindings](android-jni.md#host-http-transport) for the rules at the boundary.
+
 ## Ad breaks, timed metadata and captions
 
 The `set…AdBreaks` calls, `reportClientSideAdBreak`, `endClientSideAdBreak`, `adBreaks`, `currentAdBreak`,
@@ -62,6 +87,11 @@ own calls, and often: each method must answer at once and must not call back int
 method is logged and cleared. A time that could not be converted is `NaN`, so `contentTime` is `NaN` and
 `seekToContentTime` returns `false`. The identifier of a break may hold at most 256 bytes of UTF-8, and a longer one
 counts as no break.
+
+`prepareLinearAd`, `startLinearAd`, `setLinearAdPaused`, `setLinearAdBreakTime` and `endLinearAd` play ad media on
+the content's decoder and surface ([linear ad playback](linear-ad-playback.md)). They are what a provider such as
+the IMA `VideoAdPlayer` calls. `linearAd` and `preparedLinearAd` are snapshots that the provider reads when it reports
+progress; the player sends no events for an ad. A `LuxLinearAd` has a `null` duration until the media reports one.
 
 `adRestrictions` and `timedMetadata` are cold flows. Lux records these items only while at least one collector is
 active, and both flows complete when the player closes.
@@ -76,6 +106,11 @@ the player at `onDestroy`. A rotation destroys an
 activity, so keep a player that must survive it in a `ViewModel` and leave the observer out. `LuxPlayer` is also
 `AutoCloseable`.
 
+## Video
+
+`setVideoSurface` gives the player the `Surface` that it draws into, and `null` takes it away. It may be called
+before or after a source is set. The [Android port](android-port.md) says what the port does with it.
+
 ## System media integration
 
 The media session, audio focus and picture-in-picture are in the optional `:session` module; see
@@ -86,6 +121,26 @@ The media session, audio focus and picture-in-picture are in the optional `:sess
 `cat.lux.settings.LuxSettings` is generated from [the settings schema](../reference/settings/README.md) and holds a
 typed `LuxSettingKey` for every Android and Google TV key. Enumerated settings have their own Kotlin enumeration.
 `getSetting`, `setSetting`, `setAppSetting` and `resetUserSetting` accept either a typed key or the key name.
+
+## Logs and traces
+
+`LuxPlayer` takes an optional `LuxLogSink` and an optional `LuxTraceSink` when it is created. They receive the
+records that `PlayerOptions::log_sink` and `PlayerOptions::trace_sink` receive in C++, which are the records of the
+player itself. Records that other parts of the engine write through `umbra::observability` go to the port's log output
+and do not reach these sinks.
+
+```kotlin
+val player = LuxPlayer(
+    logSink = { record -> Log.i("Lux", "${record.category} ${record.message} ${record.fields}") },
+    traceSink = { record -> Log.d("Lux", "${record.phase} ${record.name} ${record.value}") },
+)
+player.setSetting(LuxSettings.OBSERVABILITY_TRACE_CATEGORIES, listOf("player"))
+```
+
+`observability.log.level` and `observability.log.categories` filter the log records. No trace record is produced until
+`observability.trace.categories` names a category. The native callback runs inside a call into the engine, so the SDK
+copies each record and posts it to the looper of the player. A sink may therefore call the player, and a record that
+was already posted is still delivered after `close`.
 
 ## UI projection
 
@@ -157,7 +212,12 @@ new setting would otherwise change the dump.
 type and C ABI function is reached from Kotlin, or why it is not. `tools/android/kotlin_coverage.py` generates it
 and checks it against the C++ headers, the JNI sources and the recorded public API. The `kotlin_bindings_coverage_test`
 CTest and the Android tooling tests fail when something new is neither bound nor excluded, when a named Kotlin member
-is missing, or when the report is out of date. After adding the binding or the exclusion, regenerate the report:
+is missing, or when the report is out of date. Each bound player or text track declaration also needs a reference
+to one of its Kotlin entry points in an Android instrumented test. The source check matches the owning type and member
+on explicitly typed local variables and simple parameter declarations. A plain property assignment counts as a write.
+The emulator tests verify behaviour through JNI.
+
+After adding the binding or the exclusion, regenerate the report:
 
 ```sh
 python3 tools/android/kotlin_coverage.py --output

@@ -13,6 +13,8 @@ struct PlayerScreen: View {
     @State private var session: PlaybackSession?
     @State private var failure = ""
     @State private var showsStatistics = false
+    @State private var scrubPreviewCount = 0
+    @State private var lastScrubPreviewPosition: Double?
 
     @Environment(\.dismiss) private var dismiss
 
@@ -68,7 +70,10 @@ struct PlayerScreen: View {
 
     private func reportLabel(_ session: PlaybackSession) -> some View {
         var report = session.report
-        report.scrubPreview = session.model.viewModel.seekBar.scrub != nil
+        let preview = session.model.viewModel.seekBar.scrub?.positionMicroseconds
+        report.scrubPreview = preview != nil
+        report.scrubPreviewCount = scrubPreviewCount
+        report.lastScrubPreviewPosition = lastScrubPreviewPosition
         return VStack {
             Text(report.json)
                 .font(.caption2)
@@ -78,6 +83,13 @@ struct PlayerScreen: View {
                 .accessibilityIdentifier("sample.report")
                 .allowsHitTesting(false)
             Spacer()
+        }
+        .onChange(of: preview) { previous, current in
+            guard let current else { return }
+            if previous == nil {
+                scrubPreviewCount += 1
+            }
+            lastScrubPreviewPosition = Double(current) / 1_000_000
         }
     }
 

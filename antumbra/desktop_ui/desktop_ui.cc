@@ -24,6 +24,7 @@
 #include "lux/desktop_ui/desktop_theme.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/icons.h"
+#include "lux/desktop_ui/input_translator.h"
 #include "lux/desktop_ui/interface_fonts.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/overlay_builder.h"
@@ -226,6 +227,21 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
     }
     icons_body_ = icons;
   }
+  const auto& font_body = body(umbra::theme::ThemeSection::kFonts);
+  if (fonts_body_ != font_body ||
+      style_.font_families != style->font_families) {
+    auto stack = ReadThemeFontStack(font_body, style->font_families);
+    if (!stack.ok()) {
+      return stack.status();
+    }
+    if (auto status =
+            ApplyInterfaceFonts(inherited_font_, system_font_, *stack);
+        !status.ok()) {
+      return status;
+    }
+    theme_font_stack_ = *std::move(stack);
+    fonts_body_ = font_body;
+  }
   options_.theme = std::move(theme);
   options_.contexts = contexts;
   theme_id_ = *std::move(id);
@@ -282,9 +298,10 @@ void DesktopUi::SetReducedMotion(bool reduced) {
 
 absl::Status DesktopUi::ApplyInterfaceFonts(
     std::shared_ptr<const std::vector<std::uint8_t>> inherited,
-    std::shared_ptr<const std::vector<std::uint8_t>> system) {
+    std::shared_ptr<const std::vector<std::uint8_t>> system,
+    const ThemeFontStack& stack) {
   absl::StatusOr<InterfaceFonts> fonts =
-      BuildInterfaceFonts(inherited, system, system_fallback_);
+      BuildInterfaceFonts(inherited, system, system_fallback_, stack);
   if (!fonts.ok()) {
     return fonts.status();
   }
@@ -292,8 +309,8 @@ absl::Status DesktopUi::ApplyInterfaceFonts(
   system_font_ = std::move(system);
   shared_face_ = fonts->face;
   shaper_ = fonts->shaper;
-  overlay_->SetInterfaceFaces(fonts->face, fonts->system_face,
-                              system_fallback_);
+  overlay_->SetInterfaceFaces(fonts->face, fonts->system_face, system_fallback_,
+                              std::move(fonts->intermediate_faces));
   return absl::OkStatus();
 }
 
@@ -302,7 +319,7 @@ absl::Status DesktopUi::SetInterfaceFont(std::vector<std::uint8_t> data) {
       data.empty()
           ? nullptr
           : std::make_shared<const std::vector<std::uint8_t>>(std::move(data)),
-      system_font_);
+      system_font_, theme_font_stack_);
 }
 
 absl::Status DesktopUi::SetSystemFont(std::vector<std::uint8_t> data) {
@@ -310,7 +327,8 @@ absl::Status DesktopUi::SetSystemFont(std::vector<std::uint8_t> data) {
       inherited_font_,
       data.empty()
           ? nullptr
-          : std::make_shared<const std::vector<std::uint8_t>>(std::move(data)));
+          : std::make_shared<const std::vector<std::uint8_t>>(std::move(data)),
+      theme_font_stack_);
 }
 
 absl::Status DesktopUi::SetSystemFontProvider(
@@ -323,7 +341,7 @@ absl::Status DesktopUi::SetSystemFontProvider(
       system_font_provider_ == nullptr
           ? nullptr
           : std::make_shared<const SystemFallback>(system_font_provider_);
-  return ApplyInterfaceFonts(inherited_font_, system_font_);
+  return ApplyInterfaceFonts(inherited_font_, system_font_, theme_font_stack_);
 }
 
 void DesktopUi::SetCaptionFonts(CaptionFontAttachments attachments) {
@@ -375,7 +393,8 @@ bool DesktopUi::HandleAccessibilityRequest(
 }
 
 bool DesktopUi::HandleEvent(const SDL_Event& event,
-                            std::span<const std::string> seek_devices) {
+                            std::span<const std::string> seek_devices,
+                            bool seek_on_horizontal_scroll) {
   const bool chrome_visible =
       snapshot_ != nullptr && snapshot_->modes.chrome_visible;
   const bool fullscreen =
@@ -384,8 +403,21 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
   if (std::holds_alternative<umbra::ui::ad::Break>(driver_.State().ad)) {
     seek_devices = {};
   }
-  std::vector<umbra::ui::Input> inputs = translator_.Translate(
-      event, layout_, chrome_visible, fullscreen, seek_devices);
+  if (translator_.SelectMouseForMotion(event) && ApplyInputDensity() &&
+      snapshot_ != nullptr) {
+    UpdateLayout(layout_.viewport);
+  }
+  ExpireScroll();
+  const bool was_using_touch = translator_.UsingTouch();
+  std::vector<umbra::ui::Input> inputs =
+      translator_.Translate(event, layout_, chrome_visible, fullscreen,
+                            seek_devices, seek_on_horizontal_scroll);
+  if (event.type == SDL_EVENT_MOUSE_WHEEL) {
+    scroll_time_us_ = driver_.NowMicros();
+  }
+  if (translator_.UsingTouch() != was_using_touch) {
+    ApplyInputDensity();
+  }
   const bool handled = !inputs.empty();
   for (umbra::ui::Input& input : inputs) {
     driver_.Dispatch(std::move(input));
@@ -393,7 +425,26 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
   return handled;
 }
 
+bool DesktopUi::ApplyInputDensity() {
+  umbra::theme::Contexts contexts = options_.contexts;
+  contexts.density = translator_.UsingTouch() ? "tablet" : "desktop";
+  return SetTheme(options_.theme, contexts).ok();
+}
+
+void DesktopUi::ExpireScroll() {
+  if (!translator_.Scrolling() ||
+      driver_.NowMicros() - scroll_time_us_ < kScrollIdleMicros) {
+    return;
+  }
+  std::vector<umbra::ui::Input> inputs;
+  translator_.EndScroll(inputs);
+  for (umbra::ui::Input& input : inputs) {
+    driver_.Dispatch(std::move(input));
+  }
+}
+
 bool DesktopUi::Frame(std::int64_t now_us) {
+  ExpireScroll();
   std::shared_ptr<const umbra::ui::ViewModel> taken = driver_.TakeSnapshot();
   if (taken != nullptr) {
     snapshot_ = std::move(taken);
@@ -436,6 +487,16 @@ DesktopUi::PresentationGeometry DesktopUi::Geometry() const {
           .density = presenter_.PixelDensity()};
 }
 
+void DesktopUi::UpdateLayout(Size viewport) {
+  LayoutInput layout_input;
+  layout_input.viewport = viewport;
+  layout_input.view_model = snapshot_.get();
+  layout_input.style = &style_;
+  layout_input.shaper = shaper_.get();
+  layout_input.catalogue = &catalogue_;
+  layout_ = ComputeLayout(layout_input);
+}
+
 bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   const auto& [pixels, video, density] = geometry;
   if (pixels.width <= 0 || pixels.height <= 0 || !std::isfinite(density) ||
@@ -445,13 +506,7 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   geometry_ = geometry;
   const Size logical{static_cast<float>(pixels.width) / density,
                      static_cast<float>(pixels.height) / density};
-  LayoutInput layout_input;
-  layout_input.viewport = logical;
-  layout_input.view_model = snapshot_.get();
-  layout_input.style = &style_;
-  layout_input.shaper = shaper_.get();
-  layout_input.catalogue = &catalogue_;
-  layout_ = ComputeLayout(layout_input);
+  UpdateLayout(logical);
   FrameInput input;
   input.view_model = snapshot_.get();
   input.layout = &layout_;
@@ -460,6 +515,7 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.catalogue = &catalogue_;
   input.now_us = frame_time_us_;
   input.interaction = translator_.GetInteraction();
+  input.touch_input = translator_.UsingTouch();
   input.animator = &animator_;
   input.chrome_alpha = ChromeAlpha();
   input.glass_surfaces = glass_surfaces_ && !Contexts().high_contrast;

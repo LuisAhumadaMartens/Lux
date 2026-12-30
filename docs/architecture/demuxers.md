@@ -58,6 +58,13 @@ track or a description the port refuses, damage in that data cannot end the play
 descriptions the port does decode keep playing through a change from or to a refused one. For the other
 containers the source leaves the refused streams out of the announcement and drops their samples.
 
+A file with video needs a video stream the port decodes. When there is none, the load fails with `LUX-4001`, even if
+its audio could play. This includes video the demuxer itself leaves out because of its codec or protection, which
+`Demuxer::LeftOutVideo` reports: an MPEG-TS stream of an MPEG-1, MPEG-2 or other video type the demuxer does not
+read, or an FLV video codec such as Sorenson H.263, for example. A still picture stored as a track does not count;
+[ADR-0085](../adr/0085-carry-pcm-across-the-port-boundary-in-one-layout.md) says how each container tells one apart,
+and why a Motion JPEG or PNG track in Matroska is never counted.
+
 ### Step results
 
 | Result | Meaning | What the caller does |
@@ -161,7 +168,7 @@ is the trigger for the desktop libavformat fallback ([fallback demuxer](fallback
 |------|-----------|
 | Boxes | Compact, `largesize` and `uuid` headers. A box of size zero extends to the end of the file. `moov`, `moof`, `sidx`, `emsg` and `prft` are buffered whole (at most 256 MiB) and parsed through the bounds-checked reader; `mdat` and unknown boxes are skipped by size. The first box must be a known top-level type. |
 | Limits | Nesting depth 16, 32 tracks, 64 sample entries per track, 4 Mi samples per track and 8 Mi per movie, 256 MiB per sample. A count that cannot fit in its box fails before anything is allocated. |
-| Sample entries | `avc1`, `avc3`, `hvc1`, `hev1`, `vp09`, `av01`, `mp4a`, `Opus`, `ac-3`, `ec-3`, `fLaC` and `alac`, with `avcC`, `hvcC`, `vpcC`, `av1C`, `esds`, `dOps`, `dac3`, `dec3`, `dfLa` and the `alac` box parsed by `umbra::codec`, plus `pasp`, `colr` (`nclx`), `mdcv`, `clli`, `dvcC` and `dvvC`. Colour and HDR values are reported in `VideoInfo`; malformed optional metadata boxes are ignored. `mp4a` with object type `0x6B` or `0x69` is MP3, as is the QuickTime `.mp3` entry. QuickTime sound entry versions 0, 1 and 2 are read, and codec configuration nested in their `wave` box (`esds`, `dac3`, `dec3`) counts as part of the entry. Linear PCM is read from `sowt`, `twos`, `raw `, `in24`, `in32`, `fl32`, `fl64`, `lpcm` (sound description version 2), `ipcm` and `fpcm` (with `pcmC`); see [PCM tracks](#pcm-tracks). A track with another entry (text, timed metadata) is skipped and counted, and a file with no playable track is rejected. Skipping an audio or video track logs a `demux` warning with the track, its type, its four-character code and the reason; a PCM or ALAC entry that cannot be read skips its track in the same way and never fails the file. |
+| Sample entries | `avc1`, `avc3`, `hvc1`, `hev1`, `vp09`, `av01`, `mp4a`, `Opus`, `ac-3`, `ec-3`, `fLaC` and `alac`, with `avcC`, `hvcC`, `vpcC`, `av1C`, `esds`, `dOps`, `dac3`, `dec3`, `dfLa` and the `alac` box parsed by `umbra::codec`, plus `pasp`, `colr` (`nclx`), `mdcv`, `clli`, `dvcC` and `dvvC`. Colour and HDR values are reported in `VideoInfo`; malformed optional metadata boxes are ignored. The matrix of the track header (`tkhd`, versions 0 and 1) gives `VideoInfo::rotation` when it is a quarter turn ([video rotation](port-contract.md#video-rotation)); the sizes stay those of the stored picture. `mp4a` with object type `0x6B` or `0x69` is MP3, as is the QuickTime `.mp3` entry. QuickTime sound entry versions 0, 1 and 2 are read, and codec configuration nested in their `wave` box (`esds`, `dac3`, `dec3`) counts as part of the entry. Linear PCM is read from `sowt`, `twos`, `raw `, `in24`, `in32`, `fl32`, `fl64`, `lpcm` (sound description version 2), `ipcm` and `fpcm` (with `pcmC`); see [PCM tracks](#pcm-tracks). A track with another entry (text, timed metadata) is skipped and counted, and a file with no playable track is rejected. Skipping an audio or video track logs a `demux` warning with the track, its type, its four-character code and the reason; a PCM or ALAC entry that cannot be read skips its track in the same way and never fails the file. |
 | Sample tables | `stts`, `ctts` (versions 0 and 1), `stsc`, `stsz`, `stz2`, `stco`, `co64` and `stss`, expanded once into a compact list of offset, size, duration, decode time, composition offset, description and sync flag. Offsets are 64-bit throughout, and an offset sum that overflows is an error. A track with several sample descriptions is announced with the one its first playable sample refers to, or with the first playable description when the `moov` box lists no samples; a sample that refers to another description carries the `config_change`. |
 
 ### Opening a file
@@ -373,7 +380,7 @@ unknown.
 | `mp4_lossless_audio_test` | PCM from every supported sample entry, conversion of big-endian and 24-bit samples, block grouping across chunks and an hour-long table, ALAC with its configuration in the entry or in a `wave` box, and the warning and skip for audio that cannot be played, including a PCM track with a broken table, a lossless track without a timescale, protected ALAC without its box and version 2 descriptions with fields out of range or wider containers, and samples cut to whole frames. It also covers a track whose chunks use its second sample description, composition offsets on grouped PCM, a lossless track with a missing description or an oversized sample, and device admission by sample description (`Mp4AdmissionTest`): a fault in a refused track does not fail the file, its bytes are not fetched and the seek map leaves it out; an indexed track that changes between PCM and AAC, in either order, keeps its AAC on a device that refuses PCM, with no configuration change and without reading the PCM; a fragmented track whose `trex` or `tfhd` selects its second description plays it; a track whose samples are all refused is skipped; nothing is filtered when the device decodes nothing; and each description is asked about once. |
 | `mp4_box_test` | Header forms, size and nesting limits, `esds` forms and the malformed-file cases: truncated or oversized boxes, size overflow, children larger than their parent, excessive nesting, impossible counts, zero timescale. |
 | `mp4_source_test` | The demuxer behind the real `BufferedReader` and the fake data source: `moov` at the end opens with at most three range requests. |
-| `mp4_golden_test` | Generated clips (`test/umbra/demux/fixtures/generate.sh`, FFmpeg `lavfi`, bit-exact) compared with `ffprobe -show_packets`: `pts`, `dts`, duration, size and key flag of every packet of a progressive file with `moov` last, a fast-start file, a fragmented file with `sidx`, an AAC file with priming and a six-codec file. |
+| `mp4_golden_test` | Generated clips (`test/umbra/demux/fixtures/generate.sh`, FFmpeg `lavfi`, bit-exact) compared with `ffprobe -show_packets`: `pts`, `dts`, duration, size and key flag of every packet of a progressive file with `moov` last, a fast-start file, a fragmented file with `sidx`, an AAC file with priming and a six-codec file. A clip FFmpeg wrote with a 90 degree display rotation, which FFmpeg counts counter-clockwise, is reported as a 270 degree clockwise rotation. |
 | `mp4_protection_test`, `mp4_protection_golden_test` | `sinf`, `tenc`, `senc`, PIFF, `saiz`, `saio` and `seig` parsing on synthetic boxes, and the per-sample encryption of Shaka Packager clips (`cenc`, `cbcs` with a clear lead for video and audio, and key rotation) compared with `*.protection.json` golden files. |
 | `mp4_demuxer_fuzzer` | The whole demuxer under libFuzzer, with seeds from the clips. |
 | `mp4_protection_fuzzer` | Each protection box parser on its own under libFuzzer, with `pssh`, `sinf`, `seig`, `senc`, `saiz` and `saio` seeds cut from the Shaka Packager clips. |
@@ -413,10 +420,13 @@ reports them when it exists.
 - **Program selection.** `demux.ts.program_number` (default 0) picks the program. Zero selects the first program of
   the PAT that is not the network entry. Another value selects that program number. A stream whose program never
   appears fails with `DataLoss`, because it has no usable tables.
+  After a reset, the first PAT rebuilds the programme list even if it repeats
+  the previous PAT version. The previous stream mapping remains available
+  until a new table arrives.
 - **PMT changes.** A PMT that lists the same PIDs, stream types and descriptors as before is ignored, so a table that
   repeats every 100 ms costs nothing. A PMT that differs completes the partial PES of each stream, flushes the held
   samples, builds the new stream list, calls `OnStreams` again once every stream has a configuration, and puts a
-  discontinuity and a `config_change` on the next sample of each stream that stays. Tables are not applied while a
+  discontinuity and a `config_change` on the next sample of each stream in the new list. Tables are not applied while a
   seek is running.
 
 ### Stream types

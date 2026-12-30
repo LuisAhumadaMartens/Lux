@@ -83,7 +83,6 @@ globalThis.demo = await startDemo({
   presets,
   themes,
   loadEngine: async () => ({ player, label: "single-threaded" }),
-  probeOutputPath: async () => ({ path: "mse", reason: "mse_supports_rendition" }),
 });
 `;
 
@@ -525,7 +524,7 @@ test("changing a setting updates the permalink and keeps the stream", async () =
   });
 });
 
-test("the statistics overlay shows the output path, the WASM variant and isolation", async () => {
+test("the statistics overlay shows the WASM variant and isolation", async () => {
   await withDemo("", {}, async ({ page }) => {
     await page.evaluate(() => { document.getElementById("player").statsVisible = true; });
     await page.waitForFunction(() => document.getElementById("player").shadowRoot.querySelector("dd") !== null);
@@ -537,7 +536,7 @@ test("the statistics overlay shows the output path, the WASM variant and isolati
       }
       return result;
     });
-    assert.equal(rows["Output path"], "mse (mse_supports_rendition)");
+    assert.equal(rows["Output path"], undefined);
     assert.equal(rows["WASM variant"], "single-threaded");
     assert.equal(rows.Isolation, "not isolated");
     const methods = await page.evaluate(() => [
@@ -585,29 +584,24 @@ test("the WebCodecs preset forces its output path for its own load and the next 
   });
 });
 
-test("the statistics overlay names the output path in use and follows the canvas", async () => {
+test("the statistics overlay takes the output path from the engine alone", async () => {
   await withDemo("", {}, async ({ page }) => {
-    const row = () => page.evaluate(() => {
-      const stats = document.getElementById("player").shadowRoot.querySelectorAll("dt, dd");
-      for (let index = 0; index < stats.length; index += 2) {
-        if (stats[index].textContent === "Output path in use") {
-          return stats[index + 1].textContent;
-        }
-      }
-      return null;
+    const rows = () => page.evaluate(() => {
+      const stats = document.getElementById("player").shadowRoot.querySelectorAll("dt");
+      return [...stats].filter((term) => term.textContent.startsWith("Output path"))
+        .map((term) => [term.textContent, term.nextElementSibling.textContent]);
     });
     await page.evaluate(() => { document.getElementById("player").statsVisible = true; });
     await page.waitForFunction(() => document.getElementById("player").shadowRoot.querySelector("dd") !== null);
-    assert.equal(await row(), "none");
+    assert.deepEqual(await rows(), []);
     await page.locator('button[data-preset="flower-progressive"]').click();
-    await page.evaluate(() => globalThis.fixture.player.dispatchEvent(new CustomEvent("loadeddata")));
-    await page.waitForFunction(() => globalThis.fixture.player.calls.length > 0);
-    assert.equal(await row(), "Media Source Extensions");
     await page.evaluate(() => {
-      document.getElementById("player").canvasElement.hidden = false;
-      globalThis.fixture.player.dispatchEvent(new CustomEvent("loadeddata"));
+      const { player } = globalThis.fixture;
+      player.committedOutput = "webcodecs";
+      player.committedOutputReason = "only_path_that_plays";
+      player.dispatchEvent(new CustomEvent("outputcommitted"));
     });
-    assert.equal(await row(), "WebCodecs");
+    assert.deepEqual(await rows(), [["Output path", "webcodecs (only_path_that_plays)"]]);
   });
 });
 
@@ -829,6 +823,20 @@ test("the real engine shows a subtitle file entered next to the stream", { skip:
       const root = document.getElementById("player").shadowRoot;
       return (root.querySelector(".captions")?.textContent ?? "").includes("Sideloaded from the demo page");
     }, null, { timeout: 20000 });
+    const appearance = await page.evaluate(() => {
+      const root = document.getElementById("player").shadowRoot;
+      const style = getComputedStyle(root.querySelector("[data-caption-cue]"));
+      return {
+        color: style.color,
+        box: style.backgroundImage,
+        padding: Number.parseFloat(style.paddingTop),
+        radius: Number.parseFloat(style.borderTopLeftRadius),
+      };
+    });
+    assert.equal(appearance.color, "rgb(248, 250, 252)");
+    assert.match(appearance.box, /linear-gradient\(rgba\(0, 0, 0, 0\.72/);
+    assert.ok(appearance.padding > 0);
+    assert.ok(appearance.radius > 0);
     const labels = await page.evaluate(() => document.getElementById("player").player.getTextTracks().map((track) => track.label));
     assert.deepEqual(labels, ["captions.vtt"]);
     const url = new URL(page.url());

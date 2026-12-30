@@ -48,6 +48,10 @@ class PackedAudioDemuxer : public Demuxer {
     uint8_t channel_configuration = 0;
     bool dependent = false;
   };
+  struct AccessUnit {
+    size_t size = 0;
+    bool complete = false;
+  };
 
   [[nodiscard]] absl::StatusOr<FrameHeader> ParseHeader(
       const std::vector<uint8_t>& bytes) const;
@@ -55,8 +59,9 @@ class PackedAudioDemuxer : public Demuxer {
       const std::vector<uint8_t>& bytes) const;
   [[nodiscard]] absl::StatusOr<std::optional<StepResult>> GroupEac3AccessUnit(
       FrameHeader& header);
-  [[nodiscard]] absl::StatusOr<size_t> Eac3AccessUnitSize(
+  [[nodiscard]] AccessUnit MeasureEac3AccessUnit(
       const FrameHeader& first) const;
+  [[nodiscard]] size_t HeaderBytes() const;
   [[nodiscard]] absl::StatusOr<std::optional<penumbra::StreamInfo>>
   ParseFrameInfo(const penumbra::SharedBytes& frame, FrameHeader& header) const;
   [[nodiscard]] absl::Status ApplyInitialTimestamp(const FrameHeader& header);

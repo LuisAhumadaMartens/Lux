@@ -15,6 +15,13 @@ val syncGeneratedKotlin = tasks.register<Sync>("syncGeneratedKotlin") {
     into(generatedKotlin)
 }
 
+val syncRotatedClip = tasks.register<Sync>("syncRotatedClip") {
+    from(repositoryRoot.resolve("test/umbra/demux/fixtures")) {
+        include("rotated_270.mp4")
+    }
+    into(layout.buildDirectory.dir("generated/lux/testAssets"))
+}
+
 android {
     namespace = "cat.lux.compose"
     compileSdk = providers.gradleProperty("lux.compileSdk").get().toInt()
@@ -39,6 +46,12 @@ android {
         res.directories.add(repositoryRoot.resolve("antumbra/generated/ui_strings/android/res").path)
     }
 
+    sourceSets.named("androidTest") {
+        kotlin.directories.add(rootDir.resolve("test-support").path)
+        assets.directories.add(repositoryRoot.resolve("test/fixtures/web/mse_conformance").path)
+        assets.directories.add("build/generated/lux/testAssets")
+    }
+
     publishing {
         singleVariant("release")
     }
@@ -53,8 +66,8 @@ composeCompiler {
 }
 
 tasks.configureEach {
-    if (name != syncGeneratedKotlin.name && !name.startsWith("clean")) {
-        dependsOn(syncGeneratedKotlin)
+    if (name != syncGeneratedKotlin.name && name != syncRotatedClip.name && !name.startsWith("clean")) {
+        dependsOn(syncGeneratedKotlin, syncRotatedClip)
     }
 }
 
@@ -66,6 +79,7 @@ dependencies {
     implementation(libs.androidx.compose.animation)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.activity.compose)
+    testImplementation(libs.junit)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.test.espresso.core)

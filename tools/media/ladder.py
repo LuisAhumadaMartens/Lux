@@ -1,4 +1,5 @@
 import dataclasses
+import re
 from fractions import Fraction
 
 
@@ -24,6 +25,13 @@ DROP_ORDER = (
 
 
 @dataclasses.dataclass(frozen=True)
+class AudioTrack:
+    name: str
+    language: str = "und"
+    default: bool = False
+
+
+@dataclasses.dataclass(frozen=True)
 class Master:
     path: str
     width: int
@@ -32,7 +40,7 @@ class Master:
     seconds: float
     range: str
     dolby_vision: bool = False
-    audio: bool = False
+    audio: tuple = ()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -48,6 +56,7 @@ class Rendition:
     master: int
     tier: int
     dolby_vision: bool = False
+    track: int = 0
 
 
 def even(value):
@@ -62,6 +71,22 @@ def scaled_size(master, short_side):
 def tier_rate(master, tier):
     divisor = max(1, round(float(master.fps) / tier))
     return master.fps / divisor
+
+
+def rate_label(fps):
+    return round(float(fps))
+
+
+def slug(name):
+    return "-".join(re.findall(r"[a-z0-9]+", name.lower()))
+
+
+def audio_names(tracks):
+    names = []
+    for index, track in enumerate(tracks, start=1):
+        name = f"aac-{slug(track.name)}" if slug(track.name) else f"aac-{index}"
+        names.append(name if name not in names else f"{name}-{index}")
+    return names
 
 
 def pick_master(masters, short_side, tier):
@@ -96,7 +121,7 @@ def video_renditions(masters, rungs):
                     width, height = scaled_size(master, rung)
                     base = HEVC_KBPS.get(rung, HEVC_KBPS[RUNGS[-1]])
                     result.append(Rendition(
-                        name=f"{codec}-{target}-{rung}p{tier}", kind="video", codec=codec,
+                        name=f"{codec}-{target}-{rung}p{rate_label(fps)}", kind="video", codec=codec,
                         range=target, width=width, height=height, fps=fps,
                         kbps=round(base * share * rate_share), master=index, tier=tier,
                         dolby_vision=(codec == "hevc" and target == "hlg"
@@ -115,15 +140,17 @@ def file_renditions(masters):
             target = source.range
         rung = min(short, 1080)
         width, height = scaled_size(source, rung)
+        fps = tier_rate(source, 60)
         result.append(Rendition(
-            name=f"{rung}p60-{codec}-{target}", kind="progressive", codec=codec,
-            range=target, width=width, height=height, fps=tier_rate(source, 60),
+            name=f"{rung}p{rate_label(fps)}-{codec}-{target}", kind="progressive", codec=codec,
+            range=target, width=width, height=height, fps=fps,
             kbps=kbps, master=0, tier=60))
     rung = min(short, 2160)
     width, height = scaled_size(source, rung)
+    fps = tier_rate(source, 60)
     result.append(Rendition(
-        name=f"reference-{rung}p60-{source.range}", kind="reference", codec="hevc",
-        range=source.range, width=width, height=height, fps=tier_rate(source, 60),
+        name=f"reference-{rung}p{rate_label(fps)}-{source.range}", kind="reference",
+        codec="hevc", range=source.range, width=width, height=height, fps=fps,
         kbps=REFERENCE_KBPS, master=0, tier=60, dolby_vision=source.dolby_vision
         and source.range == "hlg"))
     return result
@@ -132,10 +159,12 @@ def file_renditions(masters):
 def estimated_bytes(renditions, masters):
     total = 0
     for rendition in renditions:
+        if rendition.kind == "reference":
+            continue
         seconds = masters[rendition.master].seconds
         kbps = rendition.kbps
-        if rendition.kind in ("progressive", "reference") and masters[rendition.master].audio:
-            kbps += AUDIO_KBPS
+        if rendition.kind == "progressive":
+            kbps += AUDIO_KBPS * len(masters[rendition.master].audio)
         total += kbps * 1000 * seconds / 8
     return round(total)
 
@@ -146,10 +175,10 @@ def plan(masters, budget_bytes=DEFAULT_BUDGET_BYTES, rungs=RUNGS):
     if any(master.range != masters[0].range for master in masters):
         raise ValueError("every master of a clip must have the same dynamic range")
     renditions = video_renditions(masters, rungs) + file_renditions(masters)
-    if masters[0].audio:
+    for index, name in enumerate(audio_names(masters[0].audio)):
         renditions.append(Rendition(
-            name="aac", kind="audio", codec="aac", range="", width=0, height=0,
-            fps=Fraction(0), kbps=AUDIO_KBPS, master=0, tier=60))
+            name=name, kind="audio", codec="aac", range="", width=0, height=0,
+            fps=Fraction(0), kbps=AUDIO_KBPS, master=0, tier=60, track=index))
     dropped = []
     for codec, target, tier in DROP_ORDER:
         if estimated_bytes(renditions, masters) <= budget_bytes:

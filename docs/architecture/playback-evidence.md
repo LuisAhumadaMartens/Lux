@@ -702,9 +702,9 @@ counts a drop and returns OK (no swapchain texture) is treated as a refusal.
 | Checker rules C1 to C6 and C14 | Done |
 | Checker rules C7 to C13 | Done (#963) |
 | `lux-cli --scenario` and `tools/evidence/make_seek_scenario.py` | Done (#964) |
-| Seek evidence tests: 200 random accurate seeks while paused (C3), a storm of 100 seeks (C3, C4), and 200 random accurate seeks while playing to check audio onset (C8) on MP4, MPEG-TS and WebM. The three clips also exercise 100 random fast seeks (C3 with the key frame interval). MPEG-TS runs with both snap policies. | During playing seeks, the first presented frame can still follow the target (#1050). |
+| Seek evidence tests: 200 random accurate seeks while paused (C3), a storm of 100 seeks (C3, C4), and 200 random accurate seeks while playing to check audio onset (C8) on MP4, MPEG-TS and WebM. The three clips also exercise 100 random fast seeks (C3 with the key frame interval). MPEG-TS runs with both snap policies. | The paused cases check every target frame in [#2470](https://github.com/LuisAhumadaMartens/Lux/pull/2470). |
 | The evidence test harness (`test/conformance/evidence_playback.py`, `lux_add_evidence_test`) and the play-through tests of the MP4, MPEG-TS, WebM, 60 frames per second and B-frame clips, with three negative tests | Done (#965); [how to add one](../../test/conformance/README.md#evidence-tests) |
-| Accurate seek inside a stamped video frame and AAC packet (progressive MP4 and the two HLS ladders), requiring C3 and C8 | Tested; [scenario](../../test/conformance/scenarios/accurate-seek-mid-frame.json). Timing-dependent late drops remain open (#1050). |
+| Accurate seek inside a stamped video frame and AAC packet (progressive MP4 and the two HLS ladders), requiring C3 and C8 | Covered by the [mid-frame scenario](../../test/conformance/scenarios/accurate-seek-mid-frame.json). [#1129](https://github.com/LuisAhumadaMartens/Lux/pull/1129) gives the target frame priority at the first due sink poll. |
 | `rendition` records | Done (#966). Umbra records each rendition change under the active presentation ticket. Stamped DASH and HLS clips verify the displayed rendition at each switch. |
 | The browser producer, with C0, C1, C3 and C5 on a stamped clip in Chromium | Done (#967) |
 | Conformance suite for ports that record | Open (#968) |

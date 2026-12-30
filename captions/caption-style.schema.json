@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lux.cat/schemas/caption-style/1/caption-style.schema.json",
+  "title": "Lux caption style",
+  "description": "The basic look of plain captions. Every group is optional: a group a style leaves out falls to the device's caption defaults and then to the bundled default. Lengths are in em of the caption font size.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "id", "name"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "format": {
+      "description": "Major version of the caption style format. A player rejects a format it does not know.",
+      "const": 1
+    },
+    "id": {
+      "description": "Reverse-DNS identifier, unique among the caption styles a player holds.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*){2,7}$",
+      "maxLength": 128
+    },
+    "name": {
+      "description": "Name shown where a person picks a caption style.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "text": {
+      "description": "The text of a cue that carries no colour of its own.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["colour"],
+      "properties": {
+        "colour": { "$ref": "#/$defs/colour" }
+      }
+    },
+    "outline": {
+      "description": "A line of one colour around every glyph. A width of 0 draws none. A style that has an outline or a shadow decides the whole edge of the text.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["colour", "width"],
+      "properties": {
+        "colour": { "$ref": "#/$defs/colour" },
+        "width": { "type": "number", "minimum": 0, "maximum": 0.25 }
+      }
+    },
+    "shadow": {
+      "description": "A hard copy of every glyph, drawn behind it and moved right by x and down by y. An offset of 0 in both directions draws none.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["colour", "x", "y"],
+      "properties": {
+        "colour": { "$ref": "#/$defs/colour" },
+        "x": { "type": "number", "minimum": -0.5, "maximum": 0.5 },
+        "y": { "type": "number", "minimum": -0.5, "maximum": 0.5 }
+      }
+    },
+    "background": {
+      "description": "The box behind the text of a cue. A colour with an alpha of 00 is transparent.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["colour"],
+      "properties": {
+        "colour": { "$ref": "#/$defs/colour" },
+        "padding": { "type": "number", "minimum": 0, "maximum": 1 },
+        "radius": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    }
+  },
+  "$defs": {
+    "colour": {
+      "description": "An sRGB colour as #rrggbb, or #rrggbbaa with an alpha from 00, transparent, to ff, opaque.",
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"
+    }
+  }
+}

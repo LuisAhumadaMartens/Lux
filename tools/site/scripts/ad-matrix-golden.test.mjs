@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  describeEvent, eventSequence, goldenResponse, goldenTags, requestTally,
+  describeEvent, eventSequence, goldenRedirects, goldenResponse, goldenTags, requestTally,
 } from "./ad-matrix-golden.mjs";
 import goldens from "./ad-matrix-golden.json" with { type: "json" };
 
@@ -20,6 +20,30 @@ test("every golden tag has a response and a recorded sequence", () => {
     assert.equal(goldens[id].requests["/ad"], 1, id);
   }
   assert.throws(() => goldenResponse("missing", media), RangeError);
+});
+
+test("the wrapper golden records the redirect and the beacons of both ads", () => {
+  assert.match(goldenResponse("wrapper", media), /<Wrapper>.*<VASTAdTagURI><!\[CDATA\[https:\/\/ads\.lux\.test\/inline\]\]>/);
+  assert.deepEqual(Object.keys(goldenRedirects("wrapper", media)), ["/inline"]);
+  assert.match(goldenRedirects("wrapper", media)["/inline"], /<InLine>/);
+  assert.deepEqual(goldenRedirects("linear", media), {});
+  assert.equal(goldens.wrapper.requests["/inline"], 1);
+  for (const ad of ["wrapper", "preroll"]) {
+    for (const beacon of ["impression", "start", "complete"]) {
+      assert.equal(goldens.wrapper.requests[`/beacon/${ad}/${beacon}`], 1, `${ad} ${beacon}`);
+    }
+  }
+});
+
+test("the pod golden starts and completes its three ads in one break", () => {
+  const { events, requests } = goldens.pod;
+  assert.equal(events.filter((line) => line.startsWith("adbreakstart ")).length, 1);
+  assert.deepEqual(events.filter((line) => line.startsWith("adcomplete ")).map((line) => line.split(" ").slice(2).join(" ")),
+    ["pod-first 0/3", "pod-middle 1/3", "pod-last 2/3"]);
+  for (const ad of ["pod-first", "pod-middle", "pod-last"]) {
+    assert.equal(requests[`/beacon/${ad}/impression`], 1, ad);
+    assert.equal(requests[`/beacon/${ad}/complete`], 1, ad);
+  }
 });
 
 test("the recorded requests hold every tracking beacon once", () => {

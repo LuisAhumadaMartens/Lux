@@ -105,13 +105,17 @@ class TestByteStreamCallbacks final : public ByteStreamCallbacks {
                                [this] { return ends_ != 0; });
   }
 
-  void ExpectOnlyError(absl::StatusCode code) {
+  void ExpectOnlyError(absl::StatusCode code,
+                       std::optional<int> http_status = std::nullopt) {
     const std::scoped_lock lock(mutex_);
     EXPECT_EQ(opens_, 0);
     EXPECT_EQ(chunks_, 0);
     EXPECT_EQ(ends_, 0);
     ASSERT_EQ(errors_.size(), 1U);
     EXPECT_EQ(errors_[0].code(), code);
+    if (http_status.has_value()) {
+      EXPECT_EQ(HttpStatusOf(errors_[0]), http_status);
+    }
   }
 
   void ExpectSuccess() {
@@ -236,7 +240,7 @@ TEST(DesktopPortTest, HttpErrorStopsBodyWhileStreamIsRetained) {
     }
     stop = true;
     (*server)->Stop();
-    callbacks->ExpectOnlyError(code);
+    callbacks->ExpectOnlyError(code, status);
   }
 }
 

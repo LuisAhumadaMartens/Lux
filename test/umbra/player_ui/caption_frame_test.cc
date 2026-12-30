@@ -12,11 +12,14 @@
 #include <utility>
 #include <vector>
 
+#include "absl/status/status.h"
 #include "gtest/gtest.h"
+#include "penumbra/interface/port_types.h"
 #include "player_fixture.h"
 #include "umbra/player/settings_access.h"
 #include "umbra/player/text_track.h"
 #include "umbra/player/text_track_routing.h"
+#include "umbra/text/caption_style.h"
 #include "umbra/text/cea_decoder.h"
 
 namespace umbra::player_ui {
@@ -250,6 +253,133 @@ TEST_F(CaptionFrameTest, UserPreferencesOverrideOnlyTheirOwnField) {
   EXPECT_TRUE(Contains(Json(), R"("font_size_scale":1.5)"));
 }
 
+constexpr std::string_view kBundledStyle =
+    R"("style":{"id":null,"text":"#f8fafcff","edge_style":null,)"
+    R"("outline":null,"shadow":null,)"
+    R"("background":{"colour":"#000000b8","padding":0.667,"radius":0.333},)"
+    R"("window":"#00000000","font_family":"default","font_size_scale":1})";
+
+constexpr std::string_view kYellowStyle =
+    R"({"format":1,"id":"com.example.captions.yellow","name":"Yellow",)"
+    R"("text":{"colour":"#ffff00"},)"
+    R"("outline":{"colour":"#000000","width":0.06},)"
+    R"("shadow":{"colour":"#00000080","x":0.08,"y":-0.08},)"
+    R"("background":{"colour":"#00000000","padding":0.25}})";
+
+TEST_F(CaptionFrameTest, TheDocumentCarriesTheBundledStyleByDefault) {
+  Take();
+  EXPECT_TRUE(Contains(Json(), kBundledStyle)) << Json();
+}
+
+TEST_F(CaptionFrameTest, ARegisteredStyleIsAttachedThroughItsSetting) {
+  AddVtt("00:00.000 --> 00:05.000\nHello", 1.0);
+  Take();
+  Do([this] {
+    const text::CaptionStyleReport report =
+        projector_->CaptionStyles().Register(kYellowStyle);
+    EXPECT_TRUE(report.registered);
+    EXPECT_TRUE(report.diagnostics.empty());
+  });
+  EXPECT_FALSE(Take().changed);
+  SetUser("text.caption_style.id", "com.example.captions.yellow");
+  EXPECT_TRUE(Take().changed);
+  EXPECT_TRUE(Contains(
+      Json(),
+      R"("style":{"id":"com.example.captions.yellow","text":"#ffff00ff",)"
+      R"("edge_style":null,"outline":{"colour":"#000000ff","width":0.06},)"
+      R"("shadow":{"colour":"#00000080","x":0.08,"y":-0.08},)"
+      R"("background":{"colour":"#00000000","padding":0.25,"radius":0.333},)"
+      R"("window":"#00000000","font_family":"default","font_size_scale":1})"))
+      << Json();
+  SetUser("text.caption_style.id", "");
+  EXPECT_TRUE(Take().changed);
+  EXPECT_TRUE(Contains(Json(), kBundledStyle)) << Json();
+}
+
+TEST_F(CaptionFrameTest, AStyleRegisteredAfterItsSettingIsAttachedAtOnce) {
+  SetUser("text.caption_style.id", "com.example.captions.yellow");
+  Take();
+  EXPECT_TRUE(Contains(Json(), kBundledStyle)) << Json();
+  Do([this] {
+    EXPECT_TRUE(projector_->CaptionStyles().Register(kYellowStyle).registered);
+  });
+  EXPECT_TRUE(Take().changed);
+  EXPECT_TRUE(Contains(Json(), R"("id":"com.example.captions.yellow")"));
+}
+
+TEST_F(CaptionFrameTest,
+       AnAttachedStyleLeavesPreferencesAndAuthorStylingAlone) {
+  AddVtt("00:00.000 --> 00:05.000\n<c.lime>Hello</c>", 1.0);
+  SetUser("text.text_colour", "#102030");
+  Take();
+  const std::string before = Json();
+  Do([this] {
+    EXPECT_TRUE(projector_->CaptionStyles().Register(kYellowStyle).registered);
+  });
+  SetUser("text.caption_style.id", "com.example.captions.yellow");
+  EXPECT_TRUE(Take().changed);
+  const std::string after = Json();
+  const auto section = [](const std::string& json, std::string_view from,
+                          std::string_view to) {
+    const std::size_t start = json.find(from);
+    const std::size_t end = json.find(to);
+    return start == std::string::npos || end == std::string::npos
+               ? std::string()
+               : json.substr(start, end - start);
+  };
+  EXPECT_FALSE(section(before, R"("preferences")", R"("style")").empty());
+  EXPECT_EQ(section(before, R"("preferences")", R"("style")"),
+            section(after, R"("preferences")", R"("style")"));
+  EXPECT_FALSE(section(before, R"("cues")", R"("region_backgrounds")").empty());
+  EXPECT_EQ(section(before, R"("cues")", R"("region_backgrounds")"),
+            section(after, R"("cues")", R"("region_backgrounds")"));
+  EXPECT_TRUE(Contains(after, R"("text_color":"#102030")"));
+}
+
+TEST_F(CaptionFrameTest, DeviceDefaultsFillTheStyleAndRequiredValuesStayApart) {
+  penumbra::CaptionPreferences platform;
+  platform.background_color =
+      penumbra::CaptionColor{.red = 1, .green = 2, .blue = 3};
+  platform.defaults.text_color =
+      penumbra::CaptionColor{.red = 0xAA, .green = 0xBB, .blue = 0xCC};
+  platform.defaults.edge_style = penumbra::CaptionEdgeStyle::kDropShadow;
+  platform.defaults.window_color =
+      penumbra::CaptionColor{.red = 4, .green = 5, .blue = 6};
+  platform.defaults.window_opacity = 0.5;
+  platform.defaults.font_family = penumbra::CaptionFontFamily::kCasual;
+  platform.defaults.font_size_scale = 1.25;
+  const absl::Status signalled = port_.SignalCaptionPreferences(platform);
+  ASSERT_TRUE(signalled.ok() || absl::IsFailedPrecondition(signalled))
+      << signalled;
+  Take();
+  const std::string json = Json();
+  EXPECT_TRUE(Contains(json, R"("background_color":"#010203")")) << json;
+  EXPECT_TRUE(Contains(json, R"("text_color":null)")) << json;
+  EXPECT_TRUE(Contains(
+      json,
+      R"("style":{"id":null,"text":"#aabbccff","edge_style":"drop_shadow",)"
+      R"("outline":null,"shadow":null,)"
+      R"("background":{"colour":"#000000b8","padding":0.667,"radius":0.333},)"
+      R"("window":"#04050680","font_family":"casual","font_size_scale":1.25})"))
+      << json;
+
+  Do([this] {
+    EXPECT_TRUE(projector_->CaptionStyles().Register(kYellowStyle).registered);
+  });
+  SetUser("text.caption_style.id", "com.example.captions.yellow");
+  Take();
+  const std::string attached = Json();
+  EXPECT_TRUE(Contains(attached, R"("text":"#ffff00ff","edge_style":null)"))
+      << attached;
+  EXPECT_TRUE(Contains(attached, R"("window":"#04050680")")) << attached;
+  EXPECT_TRUE(Contains(attached, R"("background_color":"#010203")"));
+
+  SetUser("text.style_source", "settings");
+  Take();
+  EXPECT_TRUE(Contains(Json(), R"("window":"#00000000")")) << Json();
+  EXPECT_TRUE(Contains(Json(), R"("background_color":null)")) << Json();
+}
+
 TEST_F(CaptionFrameTest, LayoutSettingsReachTheDocument) {
   Take();
   EXPECT_TRUE(Contains(Json(), R"("safe_area":{"inset_percent":0})"));
@@ -272,8 +402,38 @@ TEST_F(CaptionFrameTest, ActiveBitmapCuesAreListedWithGeometryOnly) {
   ASSERT_TRUE(track->AddBitmapCue(bitmap));
   const CaptionFrameInfo info = Take();
   EXPECT_EQ(info.cue_count, 0U);
-  EXPECT_TRUE(Contains(Json(), R"("width":3,"height":2)"));
+  EXPECT_TRUE(Contains(Json(), R"("width":3,"height":2,"region":null)"));
+  EXPECT_TRUE(Contains(Json(), R"("track":0)"));
   EXPECT_FALSE(Contains(Json(), "rgba"));
+}
+
+TEST_F(CaptionFrameTest, BitmapRegionsAreProjectedAsPercentages) {
+  const auto track = AddTrack();
+  player::BitmapCue bitmap;
+  bitmap.id = 7;
+  bitmap.end_time = 4;
+  bitmap.width = 1;
+  bitmap.height = 1;
+  bitmap.rgba = {1, 2, 3, 4};
+  bitmap.has_region = true;
+  bitmap.region_x_percent = 25;
+  bitmap.region_y_percent = 75;
+  bitmap.region_width_percent = 50;
+  bitmap.region_height_percent = 20;
+  ASSERT_TRUE(track->AddBitmapCue(bitmap));
+  Take();
+  EXPECT_TRUE(
+      Contains(Json(), R"("region":{"x":25,"y":75,"width":50,"height":20})"))
+      << Json();
+  const player::SharedBitmapCue held = projector_->Bitmap(0, 7);
+  ASSERT_NE(held, nullptr);
+  EXPECT_EQ(held->rgba, (std::vector<std::uint8_t>{1, 2, 3, 4}));
+  EXPECT_EQ(projector_->Bitmap(1, 7), nullptr);
+  EXPECT_EQ(projector_->Bitmap(0, 8), nullptr);
+  track->set_mode(player::TextTrackMode::kHidden);
+  Take();
+  EXPECT_EQ(projector_->Bitmap(0, 7), nullptr);
+  EXPECT_EQ(held->width, 1U);
 }
 
 TEST_F(CaptionFrameTest, RunBackgroundsAreProjectedAsHexOrNull) {
@@ -296,6 +456,41 @@ TEST_F(CaptionFrameTest, RunBackgroundsAreProjectedAsHexOrNull) {
   EXPECT_TRUE(Contains(json, R"("colour":null,"background":null})")) << json;
   EXPECT_TRUE(Contains(json, R"("colour":null,"background":"#33669980"})"))
       << json;
+}
+
+TEST_F(CaptionFrameTest, EmphasisAndShearAreProjectedOnlyWhenSet) {
+  const auto track = AddTrack();
+  player::TextCue cue;
+  cue.start_time = 0;
+  cue.end_time = 10;
+  cue.shear_percent = -16.5;
+  player::StyledTextRun plain;
+  plain.text = "plain";
+  player::StyledTextRun dotted;
+  dotted.text = "dotted";
+  dotted.emphasis.style = player::TextEmphasisStyle::kOpen;
+  dotted.emphasis.symbol = player::TextEmphasisSymbol::kSesame;
+  dotted.emphasis.position = player::TextEmphasisPosition::kBefore;
+  player::StyledTextRun coloured = dotted;
+  coloured.text = "coloured";
+  coloured.emphasis.style = player::TextEmphasisStyle::kAuto;
+  coloured.emphasis.symbol = player::TextEmphasisSymbol::kCircle;
+  coloured.emphasis.position = player::TextEmphasisPosition::kOutside;
+  coloured.emphasis.color_argb = 0x80336699U;
+  coloured.emphasis.has_color = true;
+  cue.runs = {plain, dotted, coloured};
+  ASSERT_TRUE(track->AddCue(cue));
+  track->Update(1.0);
+  Take();
+  const std::string json = Json();
+  EXPECT_TRUE(Contains(json, R"("background":null},{"text":"dotted")")) << json;
+  EXPECT_TRUE(Contains(json, R"("emphasis":{"style":"open","symbol":"sesame",)"
+                             R"("position":"before","colour":null}})"))
+      << json;
+  EXPECT_TRUE(Contains(json, R"("emphasis":{"style":"auto","symbol":"circle",)"
+                             R"("position":"outside","colour":"#33669980"}})"))
+      << json;
+  EXPECT_TRUE(Contains(json, R"("ruby":null,"shear":-16.5})")) << json;
 }
 
 TEST_F(CaptionFrameTest, FontSizeBasisHeightIsProjectedPerCue) {
@@ -543,6 +738,28 @@ TEST_F(CaptionFrameTest, GoldenWebVttStyledRuns) {
       1.0);
   Take();
   CheckGolden("webvtt_styled_runs");
+}
+
+TEST_F(CaptionFrameTest, GoldenImscWithAndWithoutAnAttachedStyle) {
+  auto track = AddTrack(TextTrackKind::kSubtitles);
+  ASSERT_TRUE(player::internal::LoadTextTrackPayload(
+      *track,
+      R"(<tt xmlns="http://www.w3.org/ns/ttml"
+             xmlns:tts="http://www.w3.org/ns/ttml#styling">
+           <body><div><p begin="0s" end="5s">Default
+             <span tts:color="#336699" tts:backgroundColor="#10203080">styled</span>
+           </p></div></body>
+         </tt>)",
+      "utf-8", false));
+  track->Update(1.0);
+  ASSERT_EQ(Take().cue_count, 1U);
+  CheckGolden("imsc_styled_runs");
+  Do([this] {
+    EXPECT_TRUE(projector_->CaptionStyles().Register(kYellowStyle).registered);
+  });
+  SetUser("text.caption_style.id", "com.example.captions.yellow");
+  ASSERT_TRUE(Take().changed);
+  CheckGolden("imsc_attached_style");
 }
 
 struct CeaFeed {

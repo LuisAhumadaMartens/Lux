@@ -9,8 +9,10 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "absl/status/statusor.h"
+#include "penumbra/interface/decoder_types.h"
 #include "penumbra/interface/player.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
@@ -42,14 +44,25 @@ struct OutputCapabilities {
                                    const OutputCapabilities&) = default;
 };
 
+enum class VideoDecodePath : uint8_t {
+  kNone,
+  kSystem,
+  kSoftware,
+};
+
 class AppleCapabilityProvider : public CapabilityProvider {
  public:
-  explicit AppleCapabilityProvider(std::shared_ptr<const PlatformProbe> probe);
+  explicit AppleCapabilityProvider(
+      std::shared_ptr<const PlatformProbe> probe,
+      std::vector<CodecId> software_video_codecs = {});
 
   [[nodiscard]] absl::StatusOr<DecodingCapability> QueryDecoding(
       const CapabilityRequest& request) const override;
   [[nodiscard]] absl::StatusOr<bool> CanChangeType(
       const StreamConfig& from, const StreamConfig& to) const override;
+
+  [[nodiscard]] VideoDecodePath SelectVideoPath(
+      const StreamInfo& stream, HardwarePreference preference) const;
 
   [[nodiscard]] OutputCapabilities QueryOutput() const;
   void Invalidate();
@@ -61,7 +74,10 @@ class AppleCapabilityProvider : public CapabilityProvider {
       const CapabilityRequest& request) const;
   void DropStaleAnswers() const;
 
+  [[nodiscard]] bool DecodesInSoftware(CodecId codec) const;
+
   std::shared_ptr<const PlatformProbe> probe_;
+  std::vector<CodecId> software_video_codecs_;
   std::atomic<uint64_t> invalidations_ = 0;
   mutable std::mutex mutex_;
   mutable uint64_t dropped_invalidations_ = 0;

@@ -489,12 +489,12 @@ test("an ad event crosses as one fixed struct", () => {
   const { module, ui } = context;
   ui.reportAdEvent({
     type: "adstart", podPosition: 1, podSize: 3, skipOffset: 5, skippable: true, providerRendersUi: true,
-    providerOwnsSkip: true
+    providerOwnsSkip: true, clickThrough: true
   });
   ui.reportAdEvent({ type: "adprogress", currentTime: 2.5, podPosition: -1, podSize: 1.5 });
   ui.reportAdEvent({ type: "alladscompleted", currentTime: Number.NaN });
   assert.deepEqual(module.log[0], {
-    ad: [40, LuxUiAdEvent.AD_START, 7, 1, 3, 0], position: Number.NaN, skipOffset: 5
+    ad: [40, LuxUiAdEvent.AD_START, 15, 1, 3, 0], position: Number.NaN, skipOffset: 5
   });
   assert.deepEqual(module.log[1], {
     ad: [40, LuxUiAdEvent.PROGRESS, 0, 0, 0, 0], position: 2.5, skipOffset: Number.NaN
@@ -1025,6 +1025,21 @@ test("the modes schema takes a null, standing or absent warning and checks its m
   const partial = structuredClone(recorded);
   delete partial.warning.sequence;
   assert.deepEqual(validateSection("modes", partial), ["modes.warning.sequence: missing member"]);
+});
+
+test("the modes schema takes a null, known or absent picture ratio and checks its members", () => {
+  const modes = JSON.parse(readFileSync(new URL("playing.json", goldenDirectory), "utf8")).view_model.modes;
+  assert.equal(modes.picture_aspect_ratio, null);
+  assert.deepEqual(validateSection("modes", modes), []);
+  const shown = JSON.parse(readFileSync(new URL("portrait_picture.json", goldenDirectory), "utf8")).view_model.modes;
+  assert.deepEqual(shown.picture_aspect_ratio, { width: 9, height: 16 });
+  assert.deepEqual(validateSection("modes", shown), []);
+  const older = structuredClone(modes);
+  delete older.picture_aspect_ratio;
+  assert.deepEqual(validateSection("modes", older), []);
+  assert.equal(validateSection("modes", { ...modes, picture_aspect_ratio: "9:16" }).length, 1);
+  assert.equal(validateSection("modes", { ...modes, picture_aspect_ratio: { width: 9 } }).length, 1);
+  assert.equal(validateSection("modes", { ...modes, picture_aspect_ratio: { width: 9, height: 16, depth: 1 } }).length, 1);
 });
 
 test("the menu schema accepts nested nodes with label arguments", () => {

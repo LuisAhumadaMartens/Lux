@@ -57,9 +57,13 @@ export function propertyName(token) {
 }
 
 export function tokenProperties(tokens, fonts) {
-  return Object.entries(tokens ?? {})
-    .filter(([name, token]) => TOKEN_NAME.test(name) && Object.hasOwn(VALUE_WRITERS, token.type))
-    .map(([name, token]) => [propertyName(name), VALUE_WRITERS[token.type](token.value, fonts)]);
+  const properties = [];
+  for (const [name, token] of Object.entries(tokens ?? {})) {
+    if (TOKEN_NAME.test(name) && Object.hasOwn(VALUE_WRITERS, token.type)) {
+      properties.push([propertyName(name), VALUE_WRITERS[token.type](token.value, fonts)]);
+    }
+  }
+  return properties;
 }
 
 export function surfaceColor(surface) {

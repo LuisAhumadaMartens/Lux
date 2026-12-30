@@ -1,9 +1,12 @@
+import { CapabilitySession, reportCapabilityProbe } from "./capability_probes.mjs";
 import {
   MediaSourceController,
+  checkMediaSourceClaims,
+  mediaSourceClaimRefuted,
   mediaSourceSupports,
   sourceBufferSupportsChangeType,
 } from "./media_source_driver.mjs";
-import { reportOutputCommit } from "./output_commit.mjs";
+import { reportOutputCommit, reportOutputSelection } from "./output_commit.mjs";
 import { offerFrameOutput } from "./webcodecs_decoder.mjs";
 
 function allocateString(module, value) {
@@ -56,12 +59,16 @@ function createSink(module, core) {
   };
 }
 
+checkMediaSourceClaims();
+
 export function createMediaOutputs(module, api = globalThis) {
   let pending = null;
   let nextOutput = 1;
   const outputs = new Map();
   const controllers = new Map();
   const buffers = new Map();
+  const capabilities = new CapabilitySession(api);
+  checkMediaSourceClaims(api);
 
   const output = (id) => {
     const entry = outputs.get(id);
@@ -98,13 +105,29 @@ export function createMediaOutputs(module, api = globalThis) {
       outputs.delete(id);
     },
     isTypeSupported(id, mimeType) {
-      return mediaSourceSupports(api, output(id).mediaSource, mimeType);
+      return !mediaSourceClaimRefuted(api, mimeType)
+        && mediaSourceSupports(api, output(id).mediaSource, mimeType);
     },
     supportsChangeType(id) {
       return sourceBufferSupportsChangeType(api, output(id).mediaSource);
     },
     preferredOutputPath(id) {
       return output(id).preferredOutputPath;
+    },
+    reportSelection(id, path, reason) {
+      reportOutputSelection(output(id).element, path, reason);
+    },
+    probe(id, trackId, video, mimeType, codec, width, height, bitrate, frameRate, channels, sampleRate) {
+      reportCapabilityProbe(output(id).element, capabilities, trackId, video
+        ? { type: "video", codec, mimeType, width, height, bitrate, frameRate }
+        : {
+          type: "audio",
+          codec,
+          mimeType,
+          ...(channels > 0 && { channels }),
+          ...(bitrate > 0 && { bitrate }),
+          ...(sampleRate > 0 && { sampleRate }),
+        });
     },
     deviceRequiresMse() {
       return typeof api.MediaSource !== "function" && typeof api.ManagedMediaSource === "function";
@@ -130,8 +153,8 @@ export function createMediaOutputs(module, api = globalThis) {
     open(core, epoch, timestampOffset) {
       controller(core).open({ epoch, buffers: buffers.get(core), timestampOffset });
     },
-    append: (core, operation, trackId, bytes) =>
-      controller(core).append(operation, trackId, bytes),
+    append: (core, operation, trackId, bytes, geometry) =>
+      controller(core).append(operation, trackId, bytes, geometry),
     remove: (core, operation, trackId, start, end) =>
       controller(core).remove(operation, trackId, start, end),
     changeType: (core, trackId, mimeType) =>

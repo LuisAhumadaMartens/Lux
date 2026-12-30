@@ -79,8 +79,14 @@ size_t TrackEndCount(const std::vector<PlayerEvent>& events,
 
 }
 
-#define LUX_TRUNCATION_FIXTURE(name, guard)                         \
-  LUX_PRESENTATION_FIXTURE(name);                                   \
+#define LUX_TRUNCATION_FIXTURE(name, guard) \
+  LUX_GUARDED_FIXTURE(name, guard, LoadPresentationFixture)
+
+#define LUX_LATE_CUT_FIXTURE(name, guard) \
+  LUX_GUARDED_FIXTURE(name, guard, LoadTruncationFixture)
+
+#define LUX_GUARDED_FIXTURE(name, guard, load)                      \
+  LUX_LOADED_PRESENTATION_FIXTURE(name, load);                      \
   const std::optional<TimeDelta> guard##_value = TruncationGuard(); \
   if (!guard##_value.has_value()) {                                 \
     GTEST_SKIP() << "port declares no truncation guard";            \
@@ -130,7 +136,7 @@ TEST_P(TruncationConformance, APortWithoutAGuardKeepsPlayingAfterTheAnswer) {
 }
 
 TEST_P(TruncationConformance, TruncationReplacesATracksMediaFromAnAccessPoint) {
-  LUX_TRUNCATION_FIXTURE(fixture, guard);
+  LUX_LATE_CUT_FIXTURE(fixture, guard);
   ASSERT_TRUE(CreatePaused(fixture));
   size_t video = 0;
   size_t audio = 0;
@@ -191,7 +197,7 @@ TEST_P(TruncationConformance,
 }
 
 TEST_P(TruncationConformance, TruncationReportsNoStateAndLeavesTheOtherTrack) {
-  LUX_TRUNCATION_FIXTURE(fixture, guard);
+  LUX_LATE_CUT_FIXTURE(fixture, guard);
   ASSERT_TRUE(CreatePaused(fixture));
   ASSERT_TRUE(SetRate(1).ok());
   size_t video = 0;
@@ -236,7 +242,7 @@ TEST_P(TruncationConformance, TruncationReportsNoStateAndLeavesTheOtherTrack) {
 }
 
 TEST_P(TruncationConformance, TruncationReopensATrackWhoseEndWasNotReported) {
-  LUX_TRUNCATION_FIXTURE(fixture, guard);
+  LUX_LATE_CUT_FIXTURE(fixture, guard);
   ASSERT_TRUE(CreatePaused(fixture));
   size_t video = 0;
   size_t audio = 0;

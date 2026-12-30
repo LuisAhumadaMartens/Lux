@@ -1,5 +1,6 @@
 package cat.lux.core
 
+import android.view.Surface
 import cat.lux.LuxEventType
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
@@ -78,7 +79,17 @@ internal class FakeBindings(
         queue.removeAll { it.longs[0] == 0L }
     }
 
-    override fun create(listener: Runnable, headless: Boolean): Long = 1
+    var diagnostics: LuxDiagnosticsAdapter? = null
+
+    override fun create(
+        listener: Runnable,
+        headless: Boolean,
+        transport: LuxHttpTransportAdapter?,
+        diagnostics: LuxDiagnosticsAdapter?,
+    ): Long {
+        this.diagnostics = diagnostics
+        return 1
+    }
 
     override fun destroy(handle: Long) {
         destroyed += 1
@@ -90,6 +101,10 @@ internal class FakeBindings(
         calls.add("setSource")
         dropEvents()
         this.source = source.text()
+    }
+
+    override fun setVideoSurface(handle: Long, surface: Surface?) {
+        calls.add(if (surface == null) "setVideoSurface:none" else "setVideoSurface")
     }
 
     override fun load(handle: Long) {

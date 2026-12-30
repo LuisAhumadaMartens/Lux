@@ -16,6 +16,7 @@
 #include "absl/status/statusor.h"
 #include "fake_audio.h"
 #include "penumbra/android/audio_platform.h"
+#include "penumbra/android/pcm_audio_codec.h"
 #include "penumbra/interface/components.h"
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/encoded_sample.h"
@@ -146,6 +147,140 @@ class AudioDecoderTest : public testing::Test {
   std::shared_ptr<Recorder> recorder_;
   std::unique_ptr<Decoder> decoder_;
 };
+
+StreamInfo PcmInfo(SampleFormat format, uint64_t channel_mask = 0) {
+  StreamInfo info;
+  info.track_id = kTrack;
+  info.codec = CodecId::kPcm;
+  info.format = AudioInfo{.sample_rate = 48'000,
+                          .channel_count = 2,
+                          .channel_mask = channel_mask,
+                          .sample_format = format};
+  return info;
+}
+
+EncodedSample PcmSample(int64_t micros, const std::vector<uint8_t>& payload) {
+  EncodedSample sample = Sample(micros);
+  sample.data = SharedBytes::Copy(payload);
+  return sample;
+}
+
+class PcmAudioDecoderTest : public testing::Test {
+ protected:
+  void Open(SampleFormat format, uint64_t channel_mask = 0) {
+    StreamConfig config;
+    config.info = PcmInfo(format, channel_mask);
+    auto decoder = AndroidAudioDecoder::Create(platform_, sequence_,
+                                               std::string(kPcmDecoderName),
+                                               config, 1, recorder_);
+    ASSERT_TRUE(decoder.ok()) << decoder.status();
+    decoder_ = *std::move(decoder);
+    sequence_->Drain();
+  }
+
+  std::vector<float> Decode(const std::vector<uint8_t>& payload) {
+    const std::vector<EncodedSample> samples = {PcmSample(5'000, payload)};
+    EXPECT_TRUE(decoder_->WriteSamples(1, samples).ok());
+    sequence_->Drain();
+    const auto buffers = recorder_->All<DecodedAudioBuffer>();
+    return buffers.empty() ? std::vector<float>{} : Samples(buffers.back());
+  }
+
+  PcmAudioCodecPlatform platform_;
+  std::shared_ptr<FakeSequence> sequence_ = std::make_shared<FakeSequence>();
+  std::shared_ptr<Recorder> recorder_ = std::make_shared<Recorder>();
+  std::unique_ptr<Decoder> decoder_;
+};
+
+TEST_F(PcmAudioDecoderTest, ConvertsUnsignedEightBitSamples) {
+  Open(SampleFormat::kU8);
+  EXPECT_EQ(Decode({0, 128, 192, 255}),
+            (std::vector<float>{-1.0F, 0.0F, 0.5F, 127.0F / 128.0F}));
+}
+
+TEST_F(PcmAudioDecoderTest, ConvertsSixteenBitSamples) {
+  Open(SampleFormat::kS16);
+  EXPECT_EQ(Decode(Pcm<int16_t>({-32768, 0, 16384, -8192})),
+            (std::vector<float>{-1.0F, 0.0F, 0.5F, -0.25F}));
+}
+
+TEST_F(PcmAudioDecoderTest, ConvertsThirtyTwoBitSamples) {
+  Open(SampleFormat::kS32);
+  EXPECT_EQ(Decode(Pcm<int32_t>({INT32_MIN, 0, 1 << 30, -(1 << 29)})),
+            (std::vector<float>{-1.0F, 0.0F, 0.5F, -0.25F}));
+}
+
+TEST_F(PcmAudioDecoderTest, PassesFloatSamplesThrough) {
+  Open(SampleFormat::kF32);
+  EXPECT_EQ(Decode(Pcm<float>({-1.0F, 0.125F, 0.75F, 0.0F})),
+            (std::vector<float>{-1.0F, 0.125F, 0.75F, 0.0F}));
+}
+
+TEST_F(PcmAudioDecoderTest, KeepsTheTimeFormatAndSpeakersAndGrantsAgain) {
+  Open(SampleFormat::kS16, 0x3);
+  Decode(Pcm<int16_t>({1, 2, 3, 4}));
+  const auto buffers = recorder_->All<DecodedAudioBuffer>();
+  ASSERT_EQ(buffers.size(), 1U);
+  EXPECT_EQ(buffers[0].presentation_time, MediaTime::FromMicroseconds(5'000));
+  EXPECT_EQ(buffers[0].frame_count, 2);
+  EXPECT_EQ(buffers[0].sample_rate, 48'000);
+  EXPECT_EQ(buffers[0].channel_count, 2);
+  EXPECT_EQ(buffers[0].channel_mask, 0x3U);
+  EXPECT_EQ(buffers[0].format, SampleFormat::kF32);
+  EXPECT_EQ(recorder_->All<NeedsData>().size(), 2U);
+}
+
+TEST_F(PcmAudioDecoderTest, DecodesAWholeGrantAndEndsTheStreamOnce) {
+  Open(SampleFormat::kS16);
+  const std::vector<EncodedSample> samples(AndroidAudioDecoder::kGrantSamples,
+                                           PcmSample(0, Pcm<int16_t>({1, 2})));
+  ASSERT_TRUE(decoder_->WriteSamples(1, samples).ok());
+  sequence_->Drain();
+  EXPECT_EQ(recorder_->All<DecodedAudioBuffer>().size(),
+            AndroidAudioDecoder::kGrantSamples);
+  ASSERT_TRUE(decoder_->EndOfStream(1).ok());
+  sequence_->Drain();
+  const auto states = recorder_->All<StateChanged>();
+  ASSERT_EQ(states.size(), 1U);
+  EXPECT_EQ(states[0].state, PlayerState::kEndOfStream);
+}
+
+TEST_F(PcmAudioDecoderTest, FlushIgnoresTheOldTicketAndGrantsAfresh) {
+  Open(SampleFormat::kS16);
+  const std::vector<EncodedSample> samples = {
+      PcmSample(0, Pcm<int16_t>({1, 2}))};
+  ASSERT_TRUE(decoder_->Flush(2).ok());
+  sequence_->Drain();
+  ASSERT_TRUE(decoder_->WriteSamples(1, samples).ok());
+  sequence_->Drain();
+  EXPECT_TRUE(recorder_->All<DecodedAudioBuffer>().empty());
+  ASSERT_TRUE(decoder_->WriteSamples(2, samples).ok());
+  sequence_->Drain();
+  EXPECT_EQ(recorder_->All<DecodedAudioBuffer>().size(), 1U);
+}
+
+TEST_F(PcmAudioDecoderTest, ADifferentSampleFormatNeedsANewDecoder) {
+  Open(SampleFormat::kS16);
+  EncodedSample changed = PcmSample(0, Pcm<int32_t>({1, 2}));
+  changed.config_change =
+      std::make_shared<const StreamInfo>(PcmInfo(SampleFormat::kS32));
+  EXPECT_EQ(decoder_->WriteSamples(1, {&changed, 1}).code(),
+            absl::StatusCode::kUnimplemented);
+}
+
+TEST_F(PcmAudioDecoderTest, RefusesAPlanarOrUnknownFormat) {
+  for (const SampleFormat format :
+       {SampleFormat::kUnknown, SampleFormat::kS16Planar}) {
+    StreamConfig config;
+    config.info = PcmInfo(format);
+    EXPECT_EQ(AndroidAudioDecoder::Create(platform_, sequence_,
+                                          std::string(kPcmDecoderName), config,
+                                          1, recorder_)
+                  .status()
+                  .code(),
+              absl::StatusCode::kUnimplemented);
+  }
+}
 
 TEST_F(AudioDecoderTest, ConfiguresTheCodecAndAsksForSamples) {
   Open();

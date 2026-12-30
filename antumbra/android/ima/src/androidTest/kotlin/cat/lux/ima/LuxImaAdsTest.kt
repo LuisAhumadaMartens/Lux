@@ -1,0 +1,266 @@
+package cat.lux.ima
+
+import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.View
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import cat.lux.LuxUiLayout
+import cat.lux.core.LuxPlayer
+import cat.lux.core.LuxUi
+import cat.lux.testing.LuxMediaServer
+import java.util.concurrent.Callable
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+private const val TIMEOUT_MILLIS = 90_000L
+private const val POLL_MILLIS = 100L
+private const val KEY_INTERVAL_MILLIS = 1_000L
+private const val SHORT_AD = "/short.mp4"
+private const val LONG_AD = "/long.mp4"
+private const val CONTENT = "/content.mp4"
+
+private class Recorder : LuxImaAdsListener {
+    val events = mutableListOf<LuxImaAdEventType>()
+    val errors = mutableListOf<String>()
+    var registered = -1
+    var unregistrations = 0
+
+    override fun onAdEvent(event: LuxImaAdEvent) {
+        events.add(event.type)
+    }
+
+    override fun onAdError(code: Int, message: String) {
+        errors.add("$code $message")
+    }
+
+    override fun onObstructionsRegistered(count: Int) {
+        registered = count
+    }
+
+    override fun onObstructionsUnregistered() {
+        unregistrations += 1
+    }
+
+    fun count(type: LuxImaAdEventType): Int = events.count { it == type }
+
+    override fun toString(): String = "events=$events errors=$errors"
+}
+
+private class Playback(
+    val player: LuxPlayer,
+    val ads: LuxImaAds,
+    val recorder: Recorder,
+) {
+    var lastKeyPress = 0L
+    var adDecoded = false
+}
+
+@RunWith(AndroidJUnit4::class)
+class LuxImaAdsTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private fun <T> onMain(block: () -> T): T {
+        var result: Result<T>? = null
+        instrumentation.runOnMainSync { result = runCatching(block) }
+        return result!!.getOrThrow()
+    }
+
+    private fun asset(name: String): ByteArray =
+        instrumentation.context.assets.open(name).use { it.readBytes() }
+
+    private fun await(description: () -> String, between: () -> Unit = {}, condition: () -> Boolean) {
+        val deadline = SystemClock.elapsedRealtime() + TIMEOUT_MILLIS
+        var delay = 0L
+        while (true) {
+            val check = FutureTask(Callable { condition() })
+            mainHandler.postDelayed(check, delay)
+            val complete = try {
+                check.get((deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0), TimeUnit.MILLISECONDS)
+            } catch (error: TimeoutException) {
+                throw AssertionError(onMain(description), error)
+            } finally {
+                mainHandler.removeCallbacks(check)
+            }
+            if (complete) return
+            between()
+            delay = POLL_MILLIS
+        }
+    }
+
+    private fun inline(mediaUrl: String, seconds: Int, linearAttributes: String = ""): String =
+        """
+        <VAST version="3.0"><Ad id="lux"><InLine><AdSystem>Lux</AdSystem><AdTitle>Lux</AdTitle>
+        <Impression><![CDATA[about:blank]]></Impression>
+        <Creatives><Creative><Linear $linearAttributes><Duration>00:00:0$seconds</Duration><MediaFiles>
+        <MediaFile delivery="progressive" type="video/mp4" width="320" height="180"><![CDATA[$mediaUrl]]></MediaFile>
+        </MediaFiles></Linear></Creative></Creatives></InLine></Ad></VAST>
+        """.trimIndent()
+
+    private fun play(
+        response: (LuxMediaServer, MutableMap<String, ByteArray>) -> String,
+        until: LuxImaAdEventType = LuxImaAdEventType.AllAdsCompleted,
+        remote: (Playback) -> Unit = {},
+        check: (Playback) -> Unit,
+    ) {
+        val files =
+            mutableMapOf(
+                CONTENT to asset("abr_high_320x180.mp4"),
+                LONG_AD to asset("abr_high_320x180.mp4"),
+                SHORT_AD to asset("progressive_faststart.mp4"),
+            )
+        LuxMediaServer(files).use { server ->
+            val xml = response(server, files)
+            ActivityScenario.launch(ImaTestActivity::class.java).use { scenario ->
+                lateinit var activity: ImaTestActivity
+                scenario.onActivity { activity = it }
+                await({ "The surface did not appear" }) { activity.surface != null }
+                val playback =
+                    onMain {
+                        val player = LuxPlayer()
+                        player.setVideoSurface(activity.surface)
+                        val ui = LuxUi(player, LuxUiLayout.Mobile)
+                        val ads = LuxImaAds(activity, player, activity.adContainer, ui)
+                        val recorder = Recorder()
+                        ads.listener = recorder
+                        val controls = View(activity)
+                        activity.adContainer.addView(controls, 1, 1)
+                        ads.addFriendlyObstruction(controls, LuxImaObstructionPurpose.VideoControls, "Player controls")
+                        player.source = server.url(CONTENT)
+                        ads.requestAdsFromResponse(xml)
+                        player.play()
+                        Playback(player, ads, recorder)
+                    }
+                try {
+                    await({ "Expected $until: ${playback.recorder}" }, between = { remote(playback) }) {
+                        playback.player.linearAd?.let {
+                            if (it.position > 0.0) playback.adDecoded = true
+                        }
+                        playback.recorder.errors.isNotEmpty() || until in playback.recorder.events
+                    }
+                    assertEquals(playback.recorder.toString(), emptyList<String>(), playback.recorder.errors)
+                    check(playback)
+                } finally {
+                    onMain {
+                        playback.ads.close()
+                        playback.player.close()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun assertContentResumes(playback: Playback) {
+        assertFalse(onMain { playback.ads.isInAdBreak })
+        val position = onMain { playback.player.currentTime }
+        await({ "The content did not resume after $position: ${playback.recorder}" }) {
+            playback.player.currentTime > position + 0.2 || playback.player.ended
+        }
+    }
+
+    @Test
+    fun aSingleAdPlaysThroughTheLuxPipelineAndTheContentResumes() {
+        play({ server, _ -> inline(server.url(SHORT_AD), 2) }) { playback ->
+            val recorder = playback.recorder
+            assertEquals(recorder.toString(), 1, recorder.count(LuxImaAdEventType.Started))
+            assertEquals(recorder.toString(), 1, recorder.count(LuxImaAdEventType.Completed))
+            assertEquals(recorder.toString(), 1, recorder.count(LuxImaAdEventType.BreakEnded))
+            assertTrue("The ad never played in the Lux pipeline", playback.adDecoded)
+            assertEquals(1, recorder.registered)
+            assertEquals(1, recorder.unregistrations)
+            assertContentResumes(playback)
+        }
+    }
+
+    private fun pressCentreOnceSkippable(playback: Playback) {
+        val offered =
+            onMain {
+                LuxImaAdEventType.SkippableStateChanged in playback.recorder.events &&
+                    LuxImaAdEventType.Skipped !in playback.recorder.events
+            }
+        if (offered && SystemClock.elapsedRealtime() - playback.lastKeyPress > KEY_INTERVAL_MILLIS) {
+            playback.lastKeyPress = SystemClock.elapsedRealtime()
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
+        }
+    }
+
+    @Test
+    fun aSkippableAdIsOfferedAndTheTelevisionRemoteSkipsIt() {
+        val television =
+            instrumentation.context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+        if (television) instrumentation.setInTouchMode(false)
+        play(
+            { server, _ -> inline(server.url(LONG_AD), 8, "skipoffset=\"00:00:02\"") },
+            remote = { if (television) pressCentreOnceSkippable(it) },
+        ) { playback ->
+            val recorder = playback.recorder
+            assertTrue(recorder.toString(), LuxImaAdEventType.SkippableStateChanged in recorder.events)
+            assertEquals(recorder.toString(), if (television) 1 else 0, recorder.count(LuxImaAdEventType.Skipped))
+            assertEquals(recorder.toString(), if (television) 0 else 1, recorder.count(LuxImaAdEventType.Completed))
+            assertContentResumes(playback)
+        }
+    }
+
+    @Test
+    fun aVmapResponsePlaysItsBreaks() {
+        play(
+            { server, _ ->
+                val ad = inline(server.url(SHORT_AD), 2)
+                val breaks =
+                    listOf("start" to "pre", "00:00:03.000" to "mid").joinToString("") { (offset, id) ->
+                        """<vmap:AdBreak timeOffset="$offset" breakType="linear" breakId="$id">""" +
+                            """<vmap:AdSource id="$id-ad"><vmap:VASTAdData>$ad</vmap:VASTAdData></vmap:AdSource>""" +
+                            "</vmap:AdBreak>"
+                    }
+                """<vmap:VMAP xmlns:vmap="http://www.iab.net/videosuite/vmap" version="1.0">$breaks</vmap:VMAP>"""
+            },
+        ) { playback ->
+            val recorder = playback.recorder
+            assertEquals(recorder.toString(), 2, recorder.count(LuxImaAdEventType.Completed))
+            assertEquals(recorder.toString(), 2, recorder.count(LuxImaAdEventType.BreakEnded))
+            assertEquals(2, recorder.unregistrations)
+            assertContentResumes(playback)
+        }
+    }
+
+    @Test
+    fun aWrapperResponseResolvesToItsAd() {
+        play(
+            { server, files ->
+                files["/inline.xml"] = inline(server.url(SHORT_AD), 2).toByteArray()
+                """
+                <VAST version="3.0"><Ad id="wrapper"><Wrapper><AdSystem>Lux</AdSystem>
+                <VASTAdTagURI><![CDATA[${server.url("/inline.xml")}]]></VASTAdTagURI>
+                <Impression><![CDATA[about:blank]]></Impression><Creatives></Creatives></Wrapper></Ad></VAST>
+                """.trimIndent()
+            },
+        ) { playback ->
+            assertEquals(playback.recorder.toString(), 1, playback.recorder.count(LuxImaAdEventType.Completed))
+            assertContentResumes(playback)
+        }
+    }
+
+    @Test
+    fun theProviderAsksForNoAdvertisingIdentifier() {
+        val context = instrumentation.context
+        val requested =
+            context.packageManager
+                .getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
+                .requestedPermissions
+                .orEmpty()
+
+        assertFalse("com.google.android.gms.permission.AD_ID" in requested)
+        assertFalse("android.permission.ACCESS_ADSERVICES_AD_ID" in requested)
+    }
+}

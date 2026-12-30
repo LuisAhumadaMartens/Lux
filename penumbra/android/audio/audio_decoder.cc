@@ -62,6 +62,7 @@ bool SameAudioConfiguration(const StreamInfo& from, const StreamInfo& to) {
          from.aac_framing == to.aac_framing &&
          before->sample_rate == after->sample_rate &&
          before->channel_count == after->channel_count &&
+         before->sample_format == after->sample_format &&
          std::ranges::equal(from.codec_config.span(), to.codec_config.span());
 }
 

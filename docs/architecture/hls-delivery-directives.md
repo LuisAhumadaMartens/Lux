@@ -153,6 +153,10 @@ of a live playlist is retried after 1, 2, 4, 8 and 16 seconds, then every
 `EXT-X-ENDLIST` and while the track is disabled, and resume when the
 application enables it.
 
+Each subtitle rendition fetches one segment at a time. This keeps a long
+subtitle playlist from submitting its entire segment list to the transport
+while playback needs new audio or video.
+
 ## Subtitle timing
 
 Playback of a multivariant playlist rebases audio and video onto the
@@ -175,8 +179,9 @@ only at `INDEPENDENT=YES` part boundaries needs part fetching, which belongs to
 
 | Key | Default | Meaning |
 | --- | --- | --- |
+| `live.low_latency.enabled` | `true` | The switch over both protocols. When false, low-latency playlists play at regular latency. |
 | `hls.ll.enabled` | `true` | Play a low-latency playlist at its `PART-HOLD-BACK` latency. When false, or when the server fails the profile check, the playlist plays at regular latency. |
-| `hls.ll.blocking_reload` | `true` | Use blocking reload when the server advertises it. Requires `hls.ll.enabled`. |
+| `hls.ll.blocking_reload` | `true` | Use blocking reload when the server advertises it. Requires `hls.ll.enabled` and `live.low_latency.enabled`. |
 | `hls.ll.delta_updates` | `true` | Ask for delta updates when the server advertises them. |
 | `hls.ll.blocking_reload_timeout_factor` | `4.0` | Client timeout of a blocking request in target durations, from 1.0 to 6.0. |
 | `hls.ll.use_rendition_reports` | `true` | Start a newly selected playlist with a directed blocking reload built from a rendition report. |
@@ -191,7 +196,8 @@ A playlist without `EXT-X-PART-INF` is a regular live playlist. It gets no
 reason, because nothing was refused. For a playlist with `EXT-X-PART-INF` the
 decision follows these rules in order.
 
-1. `hls.ll.enabled` false: regular latency, reason `hls.ll.enabled is false`.
+1. `live.low_latency.enabled` or `hls.ll.enabled` false: regular latency, reason
+   `live.low_latency.enabled is false` or `hls.ll.enabled is false`.
 2. No `PART-HOLD-BACK`, or one shorter than two `PART-TARGET` durations, which
    the playlist rules forbid: regular latency.
 3. A `PART-HOLD-BACK` of at least two target durations is low-latency mode.
@@ -204,7 +210,8 @@ decision follows these rules in order.
 
 Low-latency mode makes the timeline target `PART-HOLD-BACK`, and it keeps
 blocking reloads on. When it is refused the target is `HOLD-BACK` (or three
-target durations) and blocking reloads follow `hls.ll.enabled` alone.
+target durations) and blocking reloads follow `hls.ll.enabled` and
+`live.low_latency.enabled`, whatever the server profile says.
 
 The profile also asks for HTTP/2 or HTTP/3. The port contract does not report
 the protocol version of a response, so Umbra cannot check it yet and does not

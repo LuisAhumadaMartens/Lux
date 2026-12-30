@@ -1,11 +1,19 @@
 package cat.lux.core
 
+import android.view.Surface
+
 internal interface LuxBindings : LuxMediaBindings, LuxThemeBindings {
-    fun create(listener: Runnable, headless: Boolean): Long
+    fun create(
+        listener: Runnable,
+        headless: Boolean,
+        transport: LuxHttpTransportAdapter?,
+        diagnostics: LuxDiagnosticsAdapter?,
+    ): Long
     fun destroy(handle: Long)
     fun getSource(handle: Long): ByteArray
     fun setSource(handle: Long, source: ByteArray)
     fun load(handle: Long)
+    fun setVideoSurface(handle: Long, surface: Surface?)
     fun play(handle: Long)
     fun playWithId(handle: Long, requestId: Long)
     fun pause(handle: Long)
@@ -58,7 +66,12 @@ internal object NativeBindings :
     LuxBindings,
     LuxMediaBindings by NativeMediaBindings,
     LuxThemeBindings by NativeThemeBindings {
-    override fun create(listener: Runnable, headless: Boolean): Long = LuxNative.create(listener, headless)
+    override fun create(
+        listener: Runnable,
+        headless: Boolean,
+        transport: LuxHttpTransportAdapter?,
+        diagnostics: LuxDiagnosticsAdapter?,
+    ): Long = LuxNative.create(listener, headless, transport, diagnostics)
 
     override fun destroy(handle: Long) = LuxNative.destroy(handle)
 
@@ -67,6 +80,8 @@ internal object NativeBindings :
     override fun setSource(handle: Long, source: ByteArray) = LuxNative.setSource(handle, source)
 
     override fun load(handle: Long) = LuxNative.load(handle)
+
+    override fun setVideoSurface(handle: Long, surface: Surface?) = LuxNative.setVideoSurface(handle, surface)
 
     override fun play(handle: Long) = LuxNative.play(handle)
 

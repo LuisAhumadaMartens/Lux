@@ -9,6 +9,7 @@
 #include <ratio>
 #include <string>
 #include <variant>
+#include <vector>
 
 #include "absl/status/statusor.h"
 #include "lux/design_tokens/theme_ids.h"
@@ -33,6 +34,22 @@ class Reader {
  public:
   Reader(const umbra::theme::TokenMap& tokens, umbra::theme::Palette palette)
       : tokens_(&tokens), palette_(palette) {}
+
+  [[nodiscard]] std::vector<std::string> FontFamilies() const {
+    const auto* token = Find(TokenId::kTypographyFont_familyUi);
+    std::vector<std::string> families;
+    if (token != nullptr) {
+      if (const auto* list =
+              std::get_if<umbra::base::JsonValue::Array>(&token->value.value)) {
+        for (const auto& entry : *list) {
+          if (const auto* name = std::get_if<std::string>(&entry.value)) {
+            families.push_back(*name);
+          }
+        }
+      }
+    }
+    return families;
+  }
 
   [[nodiscard]] float Pixels(TokenId id) const {
     const umbra::theme::ResolvedToken* token = Find(id);
@@ -161,6 +178,7 @@ Style StyleOf(const umbra::theme::TokenMap& tokens,
   style.radius_large = read.Pixels(TokenId::kRadiusLarge);
   style.radius_pill = read.Pixels(TokenId::kRadiusPill);
   style.button_radius = read.Pixels(TokenId::kPlayerButtonRadius);
+  style.font_families = read.FontFamilies();
   style.font_body = read.Pixels(TokenId::kTypographyFont_sizeBody);
   style.font_title = read.Pixels(TokenId::kTypographyFont_sizeTitle);
   style.font_caption = read.Pixels(TokenId::kTypographyFont_sizeCaption);

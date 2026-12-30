@@ -78,6 +78,9 @@ class AbiGeneratorTest(unittest.TestCase):
                 "MAIN ALTERNATIVE DESCRIPTIONS COMMENTARY EMERGENCY CAPTIONS "
                 "SUBTITLES SIGN METADATA")),
             ("LUX_ASS_CUE_PLACEMENT_", "NOT_ASS ALIGNED POSITIONED"),
+            ("LUX_TEXT_EMPHASIS_STYLE_", "NONE AUTO FILLED OPEN"),
+            ("LUX_TEXT_EMPHASIS_SYMBOL_", "CIRCLE DOT SESAME"),
+            ("LUX_TEXT_EMPHASIS_POSITION_", "OUTSIDE BEFORE AFTER"),
             ("LUX_TEXT_TRACK_",
              "SUBTITLES CAPTIONS DESCRIPTIONS CHAPTERS METADATA"),
             ("LUX_TEXT_TRACK_", "DISABLED HIDDEN SHOWING"),
@@ -91,7 +94,7 @@ class AbiGeneratorTest(unittest.TestCase):
                 "AVERAGE_SEGMENT_BITRATE RENDITION_SWITCH_COUNT DROPPED_FRAMES "
                 "LIVE_LATENCY DISPLAY_WIDTH DISPLAY_HEIGHT OVERLOAD_HEIGHT "
                 "RENDITION_CAP_HEIGHT RENDITION_CAP_REASON PLAYBACK_PATH "
-                "PLAYBACK_PATH_REASON")),
+                "PLAYBACK_PATH_REASON AUDIO_UNDERRUNS")),
             ("LUX_RENDITION_CAP_REASON_", "DISPLAY DECODE SETTING"),
             ("LUX_PLAYBACK_PATH_", "PIPELINE URL_PLAYER"),
             ("LUX_PLAYBACK_PATH_REASON_",
@@ -141,10 +144,10 @@ class AbiGeneratorTest(unittest.TestCase):
                 "VERTICAL_GROWING_RIGHT")),
             ("LUX_STYLED_RUN_", (
                 "HAS_TIMESTAMP BOLD ITALIC UNDERLINE HAS_FOREGROUND_COLOR "
-                "HAS_BACKGROUND_COLOR")),
+                "HAS_BACKGROUND_COLOR HAS_EMPHASIS_COLOR")),
             ("LUX_BITMAP_CUE_", "HAS_REGION ASSIGN_ID"),
             ("LUX_UI_AD_FLAG_",
-             "SKIPPABLE PROVIDER_RENDERS_UI PROVIDER_OWNS_SKIP"),
+             "SKIPPABLE PROVIDER_RENDERS_UI PROVIDER_OWNS_SKIP CLICK_THROUGH"),
             ("LUX_THEME_REGISTRATION_",
              "ALLOW_DOWNGRADE ALLOW_PUBLISHER_CHANGE"),
         ]
@@ -293,7 +296,8 @@ class AbiGeneratorTest(unittest.TestCase):
         bindings = json.loads(
             (ROOT / "web/bindings.json").read_text(encoding="utf-8"))
         self.assertEqual(names, bindings["events"][:len(names)])
-        self.assertEqual(bindings["events"][len(names):], ["outputcommitted"])
+        self.assertEqual(bindings["events"][len(names):],
+                         ["outputcommitted", "decodingprobeschange"])
 
     def test_reference_shows_the_detail_only_where_an_event_has_one(self):
         source = copy.deepcopy(self.source)

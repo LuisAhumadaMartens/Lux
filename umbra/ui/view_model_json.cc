@@ -533,6 +533,17 @@ void WriteModesSection(JsonWriter& out, const ViewModel& vm) {
   out.String(Name(kFillModes, modes.video_fill_mode));
   out.Key("video_fill_color");
   out.String(modes.video_fill_color);
+  out.Key("picture_aspect_ratio");
+  if (modes.picture_aspect_ratio) {
+    out.Begin('{');
+    out.Key("width");
+    out.Int(modes.picture_aspect_ratio->width);
+    out.Key("height");
+    out.Int(modes.picture_aspect_ratio->height);
+    out.End('}');
+  } else {
+    out.Null();
+  }
   out.End('}');
 }
 

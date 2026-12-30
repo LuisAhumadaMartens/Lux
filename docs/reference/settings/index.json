@@ -118,6 +118,11 @@
       "type": "boolean",
       "url": "reference/settings/ads/#ads.ima.debug.enabled"
     },
+    "ads.ima.load_video_timeout_ms": {
+      "default": 8000,
+      "type": "integer",
+      "url": "reference/settings/ads/#ads.ima.load_video_timeout_ms"
+    },
     "ads.ima.locale": {
       "default": "",
       "type": "string",
@@ -262,6 +267,16 @@
       "default": "",
       "type": "string",
       "url": "reference/settings/audio/#audio.output.device"
+    },
+    "audio.output.latency_hint": {
+      "default": "playback",
+      "type": "enum",
+      "url": "reference/settings/audio/#audio.output.latency_hint"
+    },
+    "audio.output.queue_ms": {
+      "default": 200,
+      "type": "integer",
+      "url": "reference/settings/audio/#audio.output.queue_ms"
     },
     "audio.pause_on_route_loss": {
       "default": true,
@@ -659,7 +674,7 @@
       "url": "reference/settings/live/#live.dvr.enabled"
     },
     "live.low_latency.enabled": {
-      "default": false,
+      "default": true,
       "type": "boolean",
       "url": "reference/settings/live/#live.low_latency.enabled"
     },
@@ -1033,6 +1048,11 @@
       "type": "integer",
       "url": "reference/settings/text/#text.background_opacity_percent"
     },
+    "text.caption_style.id": {
+      "default": "",
+      "type": "string",
+      "url": "reference/settings/text/#text.caption_style.id"
+    },
     "text.cea608.default_channel": {
       "default": "cc1",
       "type": "enum",
@@ -1305,6 +1325,11 @@
       "themeable": "required",
       "type": "enum",
       "url": "reference/settings/ui/#ui.progress.wake"
+    },
+    "ui.seek_on_horizontal_scroll": {
+      "default": false,
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.seek_on_horizontal_scroll"
     },
     "ui.size.aspect_ratio": {
       "default": "16:9",

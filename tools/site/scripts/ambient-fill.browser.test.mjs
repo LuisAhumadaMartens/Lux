@@ -303,6 +303,47 @@ function themeOperations(stack) {
   });
 }
 
+test("the ambient texture turns each stored corner into its upright corner", async () => {
+  await withPage(async (page) => {
+    const corners = await page.evaluate(async () => {
+      const { AmbientRenderer } = await import("/ambient_fill.mjs");
+      const canvas = document.createElement("canvas");
+      const renderer = new AmbientRenderer(canvas);
+      const gl = canvas.getContext("webgl2");
+      const image = new ImageData(8, 8);
+      for (let y = 0; y < 8; y += 1) {
+        for (let x = 0; x < 8; x += 1) {
+          const corner = Number(x >= 4) + 2 * Number(y >= 4);
+          image.data.set([corner * 80, 0, 0, 255], (y * 8 + x) * 4);
+        }
+      }
+      const working = { width: 8, height: 8 };
+      const crop = { x: 0, y: 0.25, width: 1, height: 0.5 };
+      const radius = { x: 0, y: 0 };
+      const enlarged = document.createElement("canvas");
+      const small = document.createElement("canvas");
+      small.width = small.height = 8;
+      small.getContext("2d").putImageData(image, 0, 0);
+      enlarged.width = 32;
+      enlarged.height = 16;
+      const painter = enlarged.getContext("2d");
+      painter.imageSmoothingEnabled = false;
+      painter.drawImage(small, 0, 0, enlarged.width, enlarged.height);
+      return [image, enlarged].map((source) => [0, 90, 180, 270].map((rotation) => {
+        if (!renderer.sample(0, source, { working, crop, rotation, radius })) return null;
+        if (!renderer.composite({ working, under: null, over: 0, overOpacity: 1 })) return null;
+        return [[1, 6], [6, 6], [1, 1], [6, 1]].map(([x, y]) => {
+          const pixel = new Uint8Array(4);
+          gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+          return Math.round(pixel[0] / 80);
+        });
+      }));
+    });
+    const upright = [[0, 1, 2, 3], [2, 0, 3, 1], [3, 2, 1, 0], [1, 3, 0, 2]];
+    assert.deepEqual(corners, [upright, upright]);
+  });
+});
+
 test("the WebGL colour pass matches every shared filter vector", async () => {
   const { tolerance, cases } = await readFixture("video_filter_vectors.json");
   const vectors = cases.map((vector) => ({ ...vector, stack: themeOperations(vector.stack) }));

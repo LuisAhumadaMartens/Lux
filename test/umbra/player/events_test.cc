@@ -334,6 +334,31 @@ TEST_F(EventsTest, UrlAddedAssTrackWithUnsupportedOverridesRaisesAWarning) {
   EXPECT_FALSE(player_->error().has_value());
 }
 
+TEST_F(EventsTest, UrlAddedTtmlTrackWithAnUndecodableImageRaisesAWarning) {
+  text_track_payload_ =
+      "<tt xmlns='http://www.w3.org/ns/ttml' "
+      "xmlns:smpte='http://www.smpte-ra.org/schemas/2052-1/2010/smpte-tt'>"
+      "<body><div begin='1s' end='3s' smpte:backgroundImage='missing.png'/>"
+      "</body></tt>";
+  Start();
+  Pull();
+  std::optional<base::ErrorDetail> seen;
+  const Subscription subscription = player_->AddEventListener<WarningEvent>(
+      [&](const WarningEvent& event) { seen = event.detail; });
+  Do([this] {
+    track_ = player_->AddTextTrackFromUrl("https://example.test/image.ttml",
+                                          "English", "en");
+  });
+  env_.RunUntilIdle();
+  ASSERT_NE(track_, nullptr);
+  EXPECT_EQ(Pull(), (Names{"warning"}));
+  ASSERT_TRUE(seen.has_value());
+  EXPECT_EQ(seen->code, base::ErrorCode::kTextInvalid);
+  EXPECT_EQ(seen->context.at("track"), track_->id());
+  EXPECT_EQ(seen->context.at("format"), "ttml");
+  EXPECT_FALSE(player_->error().has_value());
+}
+
 TEST_F(EventsTest, UrlAddedTracksInsideTheSupportedSubsetRaiseNoWarning) {
   Start();
   Pull();

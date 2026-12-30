@@ -1,6 +1,7 @@
 #include "umbra/ads/ad_timeline.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -228,6 +229,29 @@ TEST(AdTimelineTest, UnsortedBreaksAreOrderedByStart) {
   EXPECT_EQ(timeline->Breaks()[0].id, "early");
   EXPECT_EQ(timeline->Breaks()[1].id, "late");
   EXPECT_EQ(timeline->Breaks()[1].content_start, S(90));
+}
+
+TEST(AdTimelineTest, BreaksWithTheSameStartKeepTheirSubmissionOrder) {
+  std::vector<StreamBreak> stream_breaks;
+  std::vector<ContentBreak> content_breaks;
+  for (int i = 0; i < 50; ++i) {
+    stream_breaks.push_back(Stream(std::to_string(i), 10, 0));
+    content_breaks.push_back(Content(std::to_string(i), 10, 1, 0));
+  }
+  stream_breaks.push_back(Stream("final", 10, 3));
+  content_breaks.push_back(Content("final", 10, 3, 3));
+  auto stream = AdTimeline::FromStreamBreaks(std::move(stream_breaks));
+  auto content = AdTimeline::FromContentBreaks(std::move(content_breaks));
+  ASSERT_TRUE(stream.ok());
+  ASSERT_TRUE(content.ok());
+  ASSERT_EQ(stream->Breaks().size(), 51U);
+  ASSERT_EQ(content->Breaks().size(), 51U);
+  for (std::size_t i = 0; i < 50; ++i) {
+    EXPECT_EQ(stream->Breaks()[i].id, std::to_string(i));
+    EXPECT_EQ(content->Breaks()[i].id, std::to_string(i));
+  }
+  EXPECT_EQ(stream->Breaks().back().id, "final");
+  EXPECT_EQ(content->Breaks().back().id, "final");
 }
 
 TEST(AdTimelineTest, BackToBackBreaksCollapseToOneContentInstant) {

@@ -59,11 +59,11 @@ entries:
     kind: download
     urls:
       - https://ftp.halifax.rwth-aachen.de/blender/demo/movies/ToS/tears_of_steel_720p.mov
-      - https://ftp.nluug.nl/pub/graphics/blender/demo/movies/ToS/tears_of_steel_720p.mov
+      - https://mirror.clarkson.edu/blender/demo/movies/ToS/tears_of_steel_720p.mov
     sha256: "efa9062d9cdb7a338e40ad530dfdf234806743f29ae6a1a136b97ece4e588e8f"
     size: 372178639
     file: tears_of_steel_720p.mov
-    provenance: Blender Foundation Mango open movie (2012), the "HD rendered" 720p release listed at https://mango.blender.org/download/ and served by the Blender mirrors named there; the canonical copy is https://download.blender.org/demo/movies/ToS/tears_of_steel_720p.mov.
+    provenance: Blender Foundation Mango open movie (2012), the "HD rendered" 720p release listed at https://mango.blender.org/download/ and served by official Blender mirrors; the canonical copy is https://download.blender.org/demo/movies/ToS/tears_of_steel_720p.mov.
     licence:
       spdx: CC-BY-3.0
       url: https://creativecommons.org/licenses/by/3.0/
@@ -96,8 +96,8 @@ entries:
     title: Tears of Steel English subtitles
     kind: download
     urls:
-      - https://ftp.nluug.nl/pub/graphics/blender/demo/movies/ToS/subtitles/TOS-en.srt
       - https://ftp.halifax.rwth-aachen.de/blender/demo/movies/ToS/subtitles/TOS-en.srt
+      - https://mirror.clarkson.edu/blender/demo/movies/ToS/subtitles/TOS-en.srt
       - https://media.xiph.org/mango/subtitles/TOS-en.srt
     sha256: "ce9578f6fe098a5821045a38884b229160f9e7ba27890448a92f5be330c6e6fe"
     size: 4764
@@ -513,6 +513,35 @@ entries:
           codec: avc1.42c01e
           width: 320
           height: 180
+        - type: audio
+          codec: mp4a.40.2
+          sample_rate: 48000
+          channels: 1
+  - id: hls-aes128-frame-comparison-generated
+    title: Generated clear and AES-128 encrypted HLS transport stream pairs
+    kind: generated
+    generator: test/conformance/generators/hls_fixtures.sh
+    file: hls-aes128-frame-comparison.m3u8
+    provenance: Synthetic H.264 and AAC media encoded once by the committed FFmpeg script, then encrypted with OpenSSL into playlists with an explicit IV, sequence-derived IVs and a key rotation.
+    licence:
+      url: https://www.apache.org/licenses/LICENSE-2.0
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
+      spdx: Apache-2.0
+    redistributable: true
+    protocol: hls
+    container: hls
+    codecs: [avc1.42c01e, mp4a.40.2]
+    tags: [hls, ts, h264, aac, aes-128, media-playlist, generated]
+    platforms: [linux, macos]
+    expected:
+      outcome: plays
+      tracks:
+        - type: video
+          codec: avc1.42c01e
+          width: 320
+          height: 180
+          frame_rate: 24
+          frames: 96
         - type: audio
           codec: mp4a.40.2
           sample_rate: 48000
@@ -1664,6 +1693,211 @@ text_golden_cases:
     format: imsc-text
     source: sidecar
     golden: caption_w3c_imsc_text_origin.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-four-regions
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_four_regions.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-time-containment-at-4-5s
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_time_containment_at_4_5s.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-time-containment-at-5-5s
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_time_containment_at_5_5s.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-line-height-normal
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_line_height_normal.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-decoration-none
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_decoration_none.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-display-align-before
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_display_align_before.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-writing-mode-rltb
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_writing_mode_rltb.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-region-padding
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_region_padding.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-color
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_color.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-background-color
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_background_color.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-align
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_align.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-direction
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_direction.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-display
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_display.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-visibility
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_visibility.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-opacity
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_opacity.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-font-family
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_font_family.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-font-size
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_font_size.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-font-style
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_font_style.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-font-weight
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_font_weight.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-cell-resolution
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_cell_resolution.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-extent
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_extent.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-root-relative-extent
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_root_relative_extent.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-emphasis-001
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_emphasis_001.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-emphasis-002
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_emphasis_002.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-emphasis-003
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_emphasis_003.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-emphasis-004-at-0s
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_emphasis_004_at_0s.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-emphasis-004-at-1s
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_emphasis_004_at_1s.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-emphasis-004-at-2s
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_emphasis_004_at_2s.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-emphasis-004-at-3s
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_emphasis_004_at_3s.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-emphasis-004-at-4s
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_emphasis_004_at_4s.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-emphasis-004-at-5s
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_emphasis_004_at_5s.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-emphasis-004-at-6s
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_emphasis_004_at_6s.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-emphasis-004-at-7s
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_emphasis_004_at_7s.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-shear-001-at-0s
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_shear_001_at_0s.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-shear-001-at-1s
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_shear_001_at_1s.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-shear-001-at-2s
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_shear_001_at_2s.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-shear-001-at-3s
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_shear_001_at_3s.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-shear-001-at-4s
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_shear_001_at_4s.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-shear-001-at-5s
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_shear_001_at_5s.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-shear-002
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_shear_002.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-shear-003
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_shear_003.png
     style_keys: []
   - id: text-golden-w3c-imsc-image
     format: imsc-image

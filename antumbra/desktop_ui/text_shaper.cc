@@ -147,14 +147,16 @@ void TextShaper::SetFallback(std::shared_ptr<const TextShaper> fallback,
   fallback_face_id_ = face_id;
 }
 
-float TextShaper::DigitCell() const { return handles_->digit_cell; }
+float TextShaper::DigitCell() const {
+  if (handles_->digit_cell <= 0 && fallback_ != nullptr) {
+    return fallback_->DigitCell();
+  }
+  return handles_->digit_cell;
+}
 
 ShapedText TextShaper::ShapeClock(std::string_view utf8) const {
   ShapedText shaped = Shape(utf8, TextDirection::kLeftToRight);
-  float cell = handles_->digit_cell;
-  if (cell <= 0 && fallback_ != nullptr) {
-    cell = fallback_->DigitCell();
-  }
+  const float cell = DigitCell();
   if (cell <= 0) {
     return shaped;
   }

@@ -249,9 +249,10 @@ has the transition table.
 
 Before every request the back buffer is trimmed: `SampleStore::EvictBefore` removes read samples older than
 `buffer.back_goal_ms` behind the playhead, keeping the keyframe that a restart needs, and removes everything behind
-the playhead when the byte budget is exhausted or a memory pressure signal is active. Unread samples are never
-evicted. Memory pressure also lowers the forward goal and the byte budgets, which stops fetching without removing
-media ahead of the playhead.
+the playhead when the byte budget is exhausted or a memory pressure signal is active. For an adaptive source the
+budget also counts the samples its queue and the port still hold
+([one budget](buffering.md#one-budget-for-adaptive-playback)). Unread samples are never evicted. Memory pressure also
+lowers the forward goal and the byte budgets, which stops fetching without removing media ahead of the playhead.
 
 ### Overload replacement
 
@@ -376,8 +377,10 @@ the port. Retries, failover and rendition exclusion belong to the sources (#127)
   categories give `kPlayerInternal`. A creation failure gives `kCodecUnsupported` (`kUnimplemented`,
   `kInvalidArgument`) or `kDecoderInitializationFailed`. A detail built from a port status keeps the status code
   as `port_status` and the redacted message as `port_message`.
-- Before metadata the `MediaError` code is always `MEDIA_ERR_SRC_NOT_SUPPORTED` (4) and `networkState` becomes
-  `NETWORK_NO_SOURCE`, as HTML's media element failure steps say. After metadata the code is the catalogue's
+- Before metadata the `MediaError` code is `MEDIA_ERR_SRC_NOT_SUPPORTED` (4) and `networkState` becomes
+  `NETWORK_NO_SOURCE`, as HTML's media element failure steps say. The one exception is an HLS playlist or DASH MPD
+  whose first request fails with an HTTP error status: the source router marks that detail with `resource` set to
+  `manifest`, turns a `404` or `410` into `NetworkRequestFailed` (1003), and the code is `MEDIA_ERR_NETWORK` (2). After metadata the code is the catalogue's
   `media_error` for the detail, and `networkState` becomes `NETWORK_IDLE`.
 - Degraded source errors do not stop playback. They raise a `warning` event that carries the `ErrorDetail`, which
   is an Lux extension and not an HTML event. Recoverable errors are not application events. They are ignored
@@ -459,7 +462,8 @@ The port's answer comes after the request, so the machine works with two facts:
 The public `umbra::player::MediaError` has the HTML code, a message that starts with the catalogue code
 (`LUX-1003: Network request failed`) and the `ErrorDetail`. Three rules decide the code:
 
-1. Before metadata, the code is always `MEDIA_ERR_SRC_NOT_SUPPORTED` (4), as the HTML failure steps say.
+1. Before metadata, the code is `MEDIA_ERR_SRC_NOT_SUPPORTED` (4), as the HTML failure steps say, except for a
+   manifest fetch failure, which keeps the catalogue code (see above).
 2. Afterwards, the catalogue code decides. Each code declares its `MediaError` number in the
    [error catalogue](../reference/error-catalogue.md), and `MediaErrorCodeFor()` returns it.
 3. A code the catalogue does not know falls back to its category, with one fallback per category:

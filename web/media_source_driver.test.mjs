@@ -4,8 +4,11 @@ import {
   ElementErrorKind,
   MediaSourceController,
   OperationOutcome,
+  checkMediaSourceClaims,
+  mediaSourceClaimRefuted,
   selectMediaSourceClass,
 } from "./media_source_driver.mjs";
+import { createMediaOutputs } from "./media_output.mjs";
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -1990,4 +1993,309 @@ test("a page without a resize observer or media queries reports an unknown box",
   opened(environment);
   environment.element.dispatchEvent(new Event("timeupdate"));
   assert.deepEqual([lastElement(environment).displayWidth, lastElement(environment).displayHeight], [0, 0]);
+});
+
+function rotationEnvironment() {
+  const environment = makeEnvironment();
+  const { element, controller } = environment;
+  const attributes = new Map();
+  element.setAttribute = (name, value) => attributes.set(name, value);
+  element.removeAttribute = (name) => attributes.delete(name);
+  const rotation = () => attributes.get("data-lux-mse-rotation");
+  const turns = [];
+  element.addEventListener("lux-mse-rotation", () => turns.push(rotation()));
+  const append = async (geometry) => {
+    controller.append(1, 1, new Uint8Array([1]), geometry);
+    await tick();
+    const buffer = environment.sources[0].buffers[0];
+    buffer.ranges = [[0, Math.max(buffer.ranges.at(-1)?.[1] ?? 0, geometry.end)]];
+    buffer.finish();
+    await tick();
+  };
+  return { ...environment, rotation, turns, append };
+}
+
+test("compensates buffered video at the playhead and preserves later rotations across replacement", async () => {
+  const environment = rotationEnvironment();
+  const { element, controller, rotation, turns, append } = environment;
+  opened(environment);
+  Object.assign(element, { readyState: 2, videoWidth: 32, videoHeight: 16 });
+  element.dispatchEvent(new Event("loadedmetadata"));
+  const picture = { rotation: 90, width: 32, height: 16, start: 0, end: 3 };
+  await append(picture);
+  await append({ ...picture, rotation: 180, start: 1, end: 2 });
+  await append({ ...picture, rotation: 0, start: 1.25, end: 1.75 });
+  assert.deepEqual(turns, ["90"]);
+  for (const [time, expected] of [[1.1, "180"], [1.5, undefined], [2, "90"], [1.9, "180"]]) {
+    element.currentTime = time;
+    element.dispatchEvent(new Event("timeupdate"));
+    assert.equal(rotation(), expected);
+  }
+  controller.close();
+  assert.equal(rotation(), undefined);
+});
+
+test("a flush keeps the turn of the picture on screen until the next fragment decides it", async () => {
+  const environment = rotationEnvironment();
+  const { element, controller, rotation, turns, append } = environment;
+  const source = opened(environment);
+  const flush = async (epoch, position) => {
+    controller.reset(epoch, position);
+    await tick();
+    for (const buffer of source.buffers) {
+      buffer.ranges = [];
+      buffer.finish();
+    }
+    await tick();
+    assert.equal(element.currentTime, position);
+  };
+  Object.assign(element, { readyState: 2, videoWidth: 32, videoHeight: 16 });
+  element.dispatchEvent(new Event("loadedmetadata"));
+  const picture = { rotation: 90, width: 32, height: 16, start: 0, end: 2 };
+  await append(picture);
+  element.dispatchEvent(new Event("timeupdate"));
+  assert.equal(lastElement(environment).videoHeight, 32);
+  await flush(2, 6);
+  element.dispatchEvent(new Event("timeupdate"));
+  assert.equal(rotation(), "90");
+  await append({ ...picture, start: 6, end: 8 });
+  assert.deepEqual(turns, ["90"]);
+  await flush(3, 0);
+  assert.equal(rotation(), "90");
+  await append({ ...picture, rotation: 0 });
+  assert.deepEqual(turns, ["90", undefined]);
+  element.dispatchEvent(new Event("timeupdate"));
+  assert.equal(lastElement(environment).videoHeight, 16);
+});
+
+test("a playhead outside the buffered picture takes the turn of the nearest fragment", async () => {
+  const environment = rotationEnvironment();
+  const { element, rotation, append } = environment;
+  opened(environment);
+  Object.assign(element, { readyState: 2, videoWidth: 32, videoHeight: 16 });
+  element.dispatchEvent(new Event("loadedmetadata"));
+  const picture = { rotation: 270, width: 32, height: 16, start: 0.5, end: 2 };
+  await append(picture);
+  assert.equal(rotation(), "270");
+  await append({ ...picture, rotation: 0, start: 4, end: 6 });
+  for (const [time, expected] of [[2.5, "270"], [3.5, undefined], [5, undefined], [0, "270"]]) {
+    element.currentTime = time;
+    element.dispatchEvent(new Event("timeupdate"));
+    assert.equal(rotation(), expected);
+  }
+});
+
+test("a browser which exchanged the dimensions needs no compensation on later half turns", async () => {
+  const environment = rotationEnvironment();
+  const { element, turns, append } = environment;
+  opened(environment);
+  Object.assign(element, { readyState: 1, videoWidth: 16, videoHeight: 32 });
+  element.dispatchEvent(new Event("loadedmetadata"));
+  const picture = { rotation: 270, width: 32, height: 16, start: 0, end: 1 };
+  await append(picture);
+  await append({ ...picture, rotation: 180 });
+  assert.deepEqual(turns, []);
+  assert.equal(environment.sources.length, 1);
+});
+
+test("a first half turn and a square quarter turn share the page's probe", async () => {
+  const environment = rotationEnvironment();
+  const { api, element, controller, rotation, append } = environment;
+  const probe = new FakeElement();
+  element.ownerDocument.createElement = (name) => {
+    assert.equal(name, "video");
+    return probe;
+  };
+  api.MediaSource.isTypeSupported = () => true;
+  api.setTimeout = () => 1;
+  api.clearTimeout = () => {};
+  opened(environment);
+  await append({ rotation: 180, width: 64, height: 32, start: 0, end: 2 });
+  assert.equal(environment.sources.length, 2);
+  Object.assign(probe, { videoWidth: 0, videoHeight: 0 });
+  probe.onloadedmetadata();
+  assert.equal(rotation(), undefined);
+  Object.assign(probe, { videoWidth: 32, videoHeight: 16 });
+  probe.onresize();
+  await tick();
+  assert.equal(rotation(), "180");
+  await append({ rotation: 270, width: 32, height: 32, start: 0, end: 2 });
+  assert.equal(rotation(), "270");
+  controller.close();
+
+  const nextElement = new FakeElement();
+  nextElement.ownerDocument = element.ownerDocument;
+  let nextRotation;
+  nextElement.setAttribute = (_, value) => { nextRotation = value; };
+  const next = new MediaSourceController({ element: nextElement, api, sink: {
+    element() {}, operation() {}, buffered() {}, streaming() {},
+  } });
+  next.open(specs);
+  environment.sources[2].open();
+  next.append(1, 1, new Uint8Array([1]), { rotation: 180, width: 32, height: 16, start: 0, end: 2 });
+  await tick();
+  environment.sources[2].buffers[0].ranges = [[0, 2]];
+  environment.sources[2].buffers[0].finish();
+  await tick();
+  assert.equal(nextRotation, "180");
+  assert.equal(environment.sources.length, 3);
+  next.close();
+});
+
+test("observes the upright viewport of a player-owned video", () => {
+  const environment = makeEnvironment();
+  const { element } = environment;
+  const surface = { clientWidth: 360, clientHeight: 640, part: { contains: (name) => name === "surface" } };
+  element.parentElement = surface;
+  element.getRootNode = () => ({ host: {} });
+  element.part = { contains: (name) => name === "video" };
+  opened(environment);
+  assert.equal(environment.observers[0].observed[0][0], surface);
+  const snapshot = environment.events.filter(([name]) => name === "element").at(-1)[1];
+  assert.deepEqual([snapshot.displayWidth, snapshot.displayHeight], [360, 640]);
+});
+
+test("stale element dimensions at a configuration switch cannot decide the page capability", async () => {
+  const environment = rotationEnvironment();
+  const { api, element, turns, append } = environment;
+  const probe = new FakeElement();
+  element.ownerDocument.createElement = () => probe;
+  api.MediaSource.isTypeSupported = () => true;
+  api.setTimeout = () => 1;
+  api.clearTimeout = () => {};
+  opened(environment);
+  Object.assign(element, { readyState: 1, videoWidth: 32, videoHeight: 16 });
+  element.dispatchEvent(new Event("loadedmetadata"));
+  const picture = { rotation: 0, width: 32, height: 16, start: 0, end: 2 };
+  await append(picture);
+  await append({ ...picture, rotation: 90 });
+  assert.equal(environment.sources.length, 2);
+  assert.deepEqual(turns, []);
+  Object.assign(probe, { videoWidth: 16, videoHeight: 32 });
+  probe.onloadedmetadata();
+  await tick();
+  await append({ ...picture, rotation: 180 });
+  assert.deepEqual(turns, []);
+});
+
+const av1Type = 'video/mp4; codecs="av01.0.00M.08"';
+
+const claimingBrowser = (decodingInfo, isTypeSupported = () => true) => {
+  const asked = [];
+  return {
+    asked,
+    MediaSource: { isTypeSupported },
+    navigator: {
+      mediaCapabilities: {
+        decodingInfo: (configuration) => {
+          asked.push(configuration);
+          return decodingInfo(configuration);
+        },
+      },
+    },
+  };
+};
+
+const sourceBrowser = (...args) => {
+  const api = claimingBrowser(...args);
+  const { isTypeSupported } = api.MediaSource;
+  api.MediaSource = class {
+    static isTypeSupported = isTypeSupported;
+  };
+  return api;
+};
+
+test("an AV1 claim that decodingInfo denies is refuted", async () => {
+  const api = sourceBrowser(async () => ({ supported: false }));
+  assert.equal(mediaSourceClaimRefuted(api, av1Type), false);
+  await checkMediaSourceClaims(api);
+  assert.equal(mediaSourceClaimRefuted(api, av1Type), true);
+  assert.equal(mediaSourceClaimRefuted(api, 'video/mp4; codecs="avc1.64000b, av01.0.00M.08"'), true);
+  assert.equal(mediaSourceClaimRefuted(api, 'video/mp4; codecs="vp09.00.10.08"'), false);
+  await checkMediaSourceClaims(api);
+  assert.deepEqual(api.asked.map(({ type }) => type), ["media-source"]);
+});
+
+test("a refuted AV1 claim outlives the mediaCapabilities object that answered it", async () => {
+  const api = sourceBrowser(async () => ({ supported: false }));
+  const { mediaCapabilities } = api.navigator;
+  api.navigator = {
+    get mediaCapabilities() {
+      return { ...mediaCapabilities };
+    },
+  };
+  await checkMediaSourceClaims(api);
+  assert.equal(mediaSourceClaimRefuted(api, av1Type), true);
+  await checkMediaSourceClaims(api);
+  assert.equal(mediaSourceClaimRefuted(api, av1Type), true);
+  assert.equal(api.asked.length, 1);
+});
+
+test("an AV1 claim stands when decodingInfo confirms it or cannot answer", async () => {
+  for (const decodingInfo of [
+    async () => ({ supported: true }),
+    async () => undefined,
+    async () => { throw new TypeError("unsupported configuration"); },
+    () => { throw new TypeError("unsupported configuration"); },
+  ]) {
+    const api = sourceBrowser(decodingInfo);
+    await checkMediaSourceClaims(api);
+    assert.equal(mediaSourceClaimRefuted(api, av1Type), false);
+  }
+  await checkMediaSourceClaims({ MediaSource: class {}, navigator: {} });
+  await checkMediaSourceClaims({});
+  assert.equal(mediaSourceClaimRefuted({}, av1Type), false);
+});
+
+test("a browser that does not claim AV1 is not asked about it", async () => {
+  const api = sourceBrowser(async () => ({ supported: false }), () => false);
+  await checkMediaSourceClaims(api);
+  assert.deepEqual(api.asked, []);
+});
+
+test("the media output refuses AV1 once its claim is refuted", async () => {
+  const api = sourceBrowser(async () => ({ supported: false }));
+  const outputs = createMediaOutputs({}, api);
+  outputs.offer({ mediaSource: "auto" });
+  const id = outputs.claim();
+  await checkMediaSourceClaims(api);
+  assert.equal(outputs.isTypeSupported(id, av1Type), false);
+  assert.equal(outputs.isTypeSupported(id, 'video/mp4; codecs="avc1.64000b"'), true);
+  assert.equal(api.asked.length, 1);
+});
+
+test("a decodingInfo that never answers holds the check for a bounded time only", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout"] });
+  let answer;
+  const api = sourceBrowser(() => new Promise((resolve) => {
+    answer = resolve;
+  }));
+  let settled = false;
+  const check = checkMediaSourceClaims(api).then(() => {
+    settled = true;
+  });
+  context.mock.timers.tick(999);
+  await tick();
+  assert.equal(settled, false);
+  context.mock.timers.tick(1);
+  await check;
+  assert.equal(mediaSourceClaimRefuted(api, av1Type), false);
+  answer({ supported: false });
+  await tick();
+  assert.equal(mediaSourceClaimRefuted(api, av1Type), true);
+});
+
+test("importing the media output asks about the claim before any player exists", async (context) => {
+  const api = sourceBrowser(async () => ({ supported: false }));
+  context.after(() => {
+    delete globalThis.MediaSource;
+    delete globalThis.navigator.mediaCapabilities;
+  });
+  globalThis.MediaSource = api.MediaSource;
+  Object.defineProperty(globalThis.navigator, "mediaCapabilities", {
+    configurable: true,
+    value: api.navigator.mediaCapabilities,
+  });
+  await import("./media_output.mjs?import-probe");
+  assert.equal(api.asked.length, 1);
 });

@@ -4,6 +4,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <variant>
 
 #include "absl/status/status.h"
@@ -37,10 +38,14 @@ struct PlaybackRequested {
   PlaybackRequest request = PlaybackRequest::kPause;
 };
 
+struct StreamingChanged {
+  bool streaming = true;
+};
+
 struct PlayerEvent {
   SeekTicket ticket = 0;
   std::variant<NeedsData, StateChanged, PortError, MediaChanged,
-               PlaybackRequested>
+               PlaybackRequested, StreamingChanged>
       detail;
 };
 
@@ -109,6 +114,11 @@ class CapabilityProvider {
   virtual ~CapabilityProvider() = default;
   [[nodiscard]] virtual absl::StatusOr<DecodingCapability> QueryDecoding(
       const CapabilityRequest& request) const = 0;
+  virtual void ObserveRendition(std::string_view source_track_id,
+                                const CapabilityRequest& request) const {
+    static_cast<void>(source_track_id);
+    static_cast<void>(request);
+  }
   [[nodiscard]] virtual absl::StatusOr<bool> CanChangeType(
       const StreamConfig& from, const StreamConfig& to) const = 0;
 };

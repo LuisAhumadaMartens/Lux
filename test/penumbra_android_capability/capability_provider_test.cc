@@ -427,8 +427,9 @@ TEST_F(AndroidCapabilityProviderTest, FiltersAudioByChannelCount) {
 
   EXPECT_TRUE(capability.supported);
   EXPECT_TRUE(capability.smooth);
-  EXPECT_EQ(capability.preferred_output_mode, OutputMode::kTexture);
-  EXPECT_FALSE(capability.output_modes.punch_out);
+  EXPECT_EQ(capability.preferred_output_mode, OutputMode::kPunchOut);
+  EXPECT_TRUE(capability.output_modes.punch_out);
+  EXPECT_FALSE(capability.output_modes.texture);
   EXPECT_FALSE(Query(provider, Audio("mp4a.40.2", 16)).supported);
 }
 
@@ -456,6 +457,28 @@ TEST_F(AndroidCapabilityProviderTest, FiltersAudioByChannelRanges) {
   EXPECT_FALSE(Query(provider, Audio("opus", 9)).supported);
   EXPECT_TRUE(Query(provider, Audio("opus", 0)).supported);
   EXPECT_TRUE(Query(provider, Audio("flac", 32)).supported);
+}
+
+TEST_F(AndroidCapabilityProviderTest, PlaysPcmWithNoListedDecoder) {
+  const AndroidCapabilityProvider provider = Make();
+
+  for (const char* codec : {"pcm-u8", "pcm-s16", "pcm-s32", "pcm-f32"}) {
+    EXPECT_TRUE(Query(provider, Audio(codec, 2)).supported) << codec;
+  }
+  EXPECT_TRUE(Query(provider, Audio("pcm-s16", 8)).supported);
+  EXPECT_FALSE(Query(provider, Audio("pcm-s16", 9)).supported);
+  CapabilityRequest elsewhere = Audio("pcm-s16", 2);
+  elsewhere.mime_type = "video/x-unknown";
+  EXPECT_FALSE(Query(provider, elsewhere).supported);
+}
+
+TEST_F(AndroidCapabilityProviderTest, NeedsAListedDecoderForAlac) {
+  const AndroidCapabilityProvider without = Make();
+  EXPECT_FALSE(Query(without, Audio("alac", 2)).supported);
+
+  probe_->decoders = {Decoder("c2.vendor.alac.decoder", "audio/alac", false)};
+  const AndroidCapabilityProvider with = Make();
+  EXPECT_TRUE(Query(with, Audio("alac", 2)).supported);
 }
 
 TEST_F(AndroidCapabilityProviderTest, RejectsANegativeChannelCount) {

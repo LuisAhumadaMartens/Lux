@@ -46,6 +46,11 @@ if(TARGET umbra::player_ui)
     LUX_THEME_FIXTURES="${PROJECT_SOURCE_DIR}/tools/design/fixtures"
     LUX_OFFICIAL_THEMES="${PROJECT_SOURCE_DIR}/themes"
     LUX_TEST_THEME_RUNTIME_LOADER=$<BOOL:${LUX_THEME_RUNTIME_LOADER}>)
+  if(LUX_THEME_FONTS)
+    target_link_libraries(lux_c_api_consumer PRIVATE umbra::theme_font_sanitiser)
+    target_compile_definitions(lux_c_api_consumer PRIVATE
+      LUX_FONT_TEST_ASSETS="${PROJECT_SOURCE_DIR}/test")
+  endif()
 endif()
 
 if(TARGET umbra::player_ui AND LUX_PORT STREQUAL "desktop" AND CMAKE_NM
@@ -60,11 +65,17 @@ if(TARGET umbra::player_ui AND LUX_PORT STREQUAL "desktop" AND CMAKE_NM
   lux_target_options(lux_theme_player_symbols)
   target_link_libraries(lux_theme_player_symbols PRIVATE
     umbra::c_api lux::player)
-  add_test(NAME lux_theme_player.no_theme_parser
+  if(LUX_THEME_RUNTIME_LOADER)
+    set(_symbols_test lux_theme_player.runtime_theme_parser)
+  else()
+    set(_symbols_test lux_theme_player.no_theme_parser)
+  endif()
+  add_test(NAME ${_symbols_test}
     COMMAND "${CMAKE_COMMAND}" "-DNM=${CMAKE_NM}"
-      "-DBINARY=$<TARGET_FILE:lux_theme_player_symbols>" -P
+      "-DBINARY=$<TARGET_FILE:lux_theme_player_symbols>"
+      "-DRUNTIME_LOADER=${LUX_THEME_RUNTIME_LOADER}" "-DTHEME_FONTS=${LUX_THEME_FONTS}" -P
       "${PROJECT_SOURCE_DIR}/test/build/themes/check_player_symbols.cmake")
-  set_tests_properties(lux_theme_player.no_theme_parser PROPERTIES LABELS unit)
+  set_tests_properties(${_symbols_test} PROPERTIES LABELS unit)
 endif()
 
 add_executable(lux_c_api_ui_unsupported_test

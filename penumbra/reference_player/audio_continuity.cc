@@ -30,6 +30,7 @@ void AudioContinuity::Reset(MediaTime expected_start) noexcept {
   expected_ =
       expected_start.is_finite() ? expected_start : MediaTime::Unknown();
   exact_start_ = expected_.is_finite();
+  trimming_ = false;
 }
 
 AudioContinuityPlan AudioContinuity::Plan(MediaTime start,
@@ -60,7 +61,9 @@ AudioContinuityPlan AudioContinuity::Plan(MediaTime start,
   const int64_t magnitude =
       gap_us < 0 ? -std::max(gap_us, -std::numeric_limits<int64_t>::max())
                  : gap_us;
-  const int64_t tolerance = exact_start_ ? 0 : kToleranceMicroseconds;
+  const bool exact = exact_start_ || (trimming_ && gap_us < 0);
+  const int64_t tolerance = exact ? 0 : kToleranceMicroseconds;
+  trimming_ = false;
   if (magnitude > kMaxCorrectionMicroseconds && (!exact_start_ || gap_us > 0)) {
     ++discontinuities_;
     expected_ = end;
@@ -73,6 +76,7 @@ AudioContinuityPlan AudioContinuity::Plan(MediaTime start,
     } else {
       plan.skip_frames = FramesFor(magnitude, microseconds_per_frame, frames);
       skipped_frames_ += plan.skip_frames;
+      trimming_ = plan.skip_frames == frames;
       if (exact_start_ && plan.skip_frames == frames) {
         return plan;
       }

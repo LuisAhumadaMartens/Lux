@@ -12,7 +12,9 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "penumbra/android/audio_platform.h"
+#include "penumbra/android/pcm_audio_codec.h"
 #include "penumbra/interface/stream_info.h"
+#include "umbra/codec/alac.h"
 #include "umbra/codec/flac.h"
 #include "umbra/codec/opus.h"
 
@@ -26,6 +28,8 @@ constexpr std::array<uint8_t, 4> kLastStreamInfoHeader = {
 constexpr uint64_t kOpusClockRate = 48'000;
 constexpr uint64_t kNanosecondsPerSecond = 1'000'000'000;
 constexpr uint64_t kOpusSeekPreRollNanoseconds = 80'000'000;
+constexpr uint32_t kAndroidMaskShift = 2;
+constexpr uint32_t kSpeakerBits = 11;
 
 bool StartsWith(std::span<const uint8_t> data, std::string_view prefix) {
   if (data.size() < prefix.size()) {
@@ -98,6 +102,20 @@ absl::StatusOr<std::vector<std::vector<uint8_t>>> FlacData(
   return std::vector<std::vector<uint8_t>>{std::move(data)};
 }
 
+absl::StatusOr<std::vector<std::vector<uint8_t>>> AlacData(
+    std::span<const uint8_t> config) {
+  const auto record = umbra::codec::FindAlacSpecificConfig(config);
+  if (!record.ok()) {
+    return record.status();
+  }
+  if (const auto parsed = umbra::codec::ParseAlacSpecificConfig(*record);
+      !parsed.ok()) {
+    return parsed.status();
+  }
+  return std::vector<std::vector<uint8_t>>{
+      std::vector<uint8_t>(record->begin(), record->end())};
+}
+
 }
 
 absl::StatusOr<AudioCodecSetup> DescribeAudioInput(const StreamInfo& info) {
@@ -141,6 +159,26 @@ absl::StatusOr<AudioCodecSetup> DescribeAudioInput(const StreamInfo& info) {
       setup.codec_specific_data = *std::move(data);
       return setup;
     }
+    case CodecId::kAlac: {
+      setup.mime = "audio/alac";
+      auto data = AlacData(config);
+      if (!data.ok()) {
+        return data.status();
+      }
+      setup.codec_specific_data = *std::move(data);
+      return setup;
+    }
+    case CodecId::kPcm:
+      if (!IsInterleavedPcm(audio->sample_format)) {
+        return absl::UnimplementedError("PCM needs an interleaved format");
+      }
+      setup.mime = kPcmMimeType;
+      setup.sample_format = audio->sample_format;
+      if ((audio->channel_mask >> kSpeakerBits) == 0) {
+        setup.channel_mask = static_cast<uint32_t>(audio->channel_mask)
+                             << kAndroidMaskShift;
+      }
+      return setup;
     case CodecId::kMp3:
       setup.mime = "audio/mpeg";
       return setup;

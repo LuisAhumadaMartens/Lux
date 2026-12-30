@@ -15,9 +15,15 @@ PLAYER_HEADER = PLAYER_INCLUDE / "player.h"
 TEXT_TRACK_HEADER = PLAYER_INCLUDE / "text_track.h"
 EVENTS_HEADER = PLAYER_INCLUDE / "events.h"
 C_API_HEADER = ROOT / "umbra/c_api/include/umbra/c_api/c_api.h"
-JNI_DIRECTORY = ROOT / "antumbra/android/core/src/main/cpp"
-KOTLIN_API = ROOT / "antumbra/android/core/api/lux-core.api"
+ANDROID_DIRECTORY = ROOT / "antumbra/android"
+JNI_DIRECTORY = ANDROID_DIRECTORY / "core/src/main/cpp"
+KOTLIN_API = ANDROID_DIRECTORY / "core/api/lux-core.api"
 COVERAGE_REPORT = ROOT / "docs/api/kotlin/bindings-coverage.md"
+
+KOTLIN_COMMENTS_AND_LITERALS = re.compile(
+    r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*'
+)
+KOTLIN_BLOCK_COMMENT_DELIMITER = re.compile(r"/\*|\*/")
 
 PLAYER_BINDINGS = {
     "Create": (["LuxPlayer.<init>"], "Bound through lux_player_create."),
@@ -88,7 +94,7 @@ PLAYER_BINDINGS = {
     "settings": (["LuxPlayer.getSetting", "LuxPlayer.setSetting", "LuxPlayer.setAppSetting", "LuxPlayer.resetUserSetting"], "Bound with string keys and the generated typed keys."),
     "AddEventListener": (["LuxPlayer.events", "LuxPlayer.listener="], "Bound as a SharedFlow and a listener."),
     "DispatchEvents": ([], "The player drains the event queue itself on its application Looper."),
-    "SetVideoOutput": (None, "Excluded until the Android Penumbra port can take a Surface (#185)."),
+    "SetVideoOutput": (["LuxPlayer.setVideoSurface"], "Bound with the Surface that hosts the picture, or null to detach."),
 }
 
 TEXT_TRACK_BINDINGS = {
@@ -135,13 +141,13 @@ PUBLIC_TYPES = {
     "DrmSessionInfo": (["LuxQueueEntry$Event.detail"], "Bound as JSON in the event detail."),
     "ElementState": (["LuxEvent.currentTime", "LuxEvent.duration"], "Bound on every event; the other members are player properties."),
     "EventType": (["LuxEventType"], "Bound."),
-    "FastSeekSnap": (None, "Excluded because the C ABI does not expose a fast-seek snap configuration."),
+    "FastSeekSnap": (["LuxPlayer.setSetting"], "Bound through the playback.seek.fast_mode_snap setting."),
     "ServerGuidedAdBreak": (["LuxServerGuidedAdBreak"], "Bound."),
     "KeyStatus": (["LuxQueueEntry$Event.detail"], "Bound as JSON in the event detail."),
     "KeyStatusEntry": (["LuxQueueEntry$Event.detail"], "Bound as JSON in the event detail."),
-    "LogLevel": (None, "Excluded because the C ABI does not carry engine logs."),
-    "LogRecord": (None, "Excluded because the C ABI does not carry engine logs."),
-    "LogSink": (None, "Excluded because the C ABI does not carry engine logs."),
+    "LogLevel": (["LuxLogLevel"], "Bound."),
+    "LogRecord": (["LuxLogRecord"], "Bound."),
+    "LogSink": (["LuxLogSink"], "Bound; records are posted to the player's looper."),
     "MediaError": (["LuxPlayerError"], "Bound."),
     "MediaErrorCode": (["LuxMediaErrorCode"], "Bound."),
     "MetricStability": (None, "Excluded because the C ABI carries no stability marker."),
@@ -152,7 +158,7 @@ PUBLIC_TYPES = {
     "PlaybackPathKind": (["LuxPlaybackPath"], "Bound."),
     "PlaybackPathReason": (["LuxPlaybackPathReason"], "Bound."),
     "Player": (["LuxPlayer"], "Bound."),
-    "PlayerOptions": (None, "Excluded because the C ABI owns task-runner configuration and does not accept C++ callbacks."),
+    "PlayerOptions": (None, "Excluded because the LuxPlayer constructor supplies the task runner, headless mode and the log and trace sinks, while preroll, the audible rate limits, the autoplay gate, evidence capture, the CA bundle path and the headless display size are not in the C ABI."),
     "Preload": (["LuxPreload"], "Bound."),
     "ReadyState": (["LuxPlayer.readyState"], "Bound as the numeric value."),
     "RenditionCapReason": (["LuxRenditionCapReason"], "Bound."),
@@ -163,6 +169,10 @@ PUBLIC_TYPES = {
     "StatisticsSnapshot": (["LuxStatistics"], "Bound."),
     "StitchedAdBreak": (["LuxStitchedAdBreak"], "Bound."),
     "StyledTextRun": (["LuxTextRun"], "Bound."),
+    "TextEmphasis": (["LuxTextRun"], "Bound as the emphasis properties of LuxTextRun."),
+    "TextEmphasisPosition": (["LuxTextEmphasisPosition"], "Bound."),
+    "TextEmphasisStyle": (["LuxTextEmphasisStyle"], "Bound."),
+    "TextEmphasisSymbol": (["LuxTextEmphasisSymbol"], "Bound."),
     "Subscription": (["LuxPlayer.events", "LuxPlayer.listener="], "Flow collection and the listener property own event observation."),
     "TextCue": (["LuxTextCue"], "Bound."),
     "TextTrack": (["LuxTextTrack"], "Bound as snapshots; the player holds the operations."),
@@ -174,25 +184,20 @@ PUBLIC_TYPES = {
     "TimeRanges": (["LuxPlayer.buffered", "LuxPlayer.seekable"], "Bound as lists."),
     "TimedMetadata": (["LuxTimedMetadata"], "Bound."),
     "TimedMetadataKind": (["LuxTimedMetadataKind"], "Bound."),
-    "TraceCategory": (None, "Excluded because the C ABI does not carry engine traces."),
-    "TracePhase": (None, "Excluded because the C ABI does not carry engine traces."),
-    "TraceRecord": (None, "Excluded because the C ABI does not carry engine traces."),
-    "TraceSink": (None, "Excluded because the C ABI does not carry engine traces."),
+    "TraceCategory": (["LuxDiagnosticCategory"], "Bound as LuxDiagnosticCategory, shared by logs and traces."),
+    "TracePhase": (["LuxTracePhase"], "Bound."),
+    "TraceRecord": (["LuxTraceRecord"], "Bound."),
+    "TraceSink": (["LuxTraceSink"], "Bound; records are posted to the player's looper."),
     "UnstableDebugStatistics": (["LuxStatistics"], "Bound with the members the C ABI carries."),
-    "VideoOutputResult": (None, "Excluded until the Android Penumbra port can take a Surface (#185)."),
+    "VideoOutputResult": (["LuxPlayer.setVideoSurface"], "Bound as success or the LuxStatus of the thrown LuxException."),
     "VideoTrack": (["LuxVideoTrack"], "Bound."),
     "VideoTrackKind": (["LuxVideoTrackKind"], "Bound."),
 }
 
-HTTP_EXCLUSION = "Excluded until Android networking supplies the HTTP transport (#189)."
 C_API_EXCLUSIONS = {
-    "lux_http_request_fail": HTTP_EXCLUSION,
-    "lux_http_request_finish": HTTP_EXCLUSION,
-    "lux_http_request_receive": HTTP_EXCLUSION,
-    "lux_http_request_respond": HTTP_EXCLUSION,
     "lux_player_poll_entry": "Superseded by lux_player_poll_entry_with_detail, which the bindings call.",
     "lux_player_poll_event": "Superseded by lux_player_poll_entry_with_detail, which the bindings call.",
-    "lux_player_set_video_output": "Excluded until the Android Penumbra port can take a Surface (#185).",
+    "lux_player_read_caption_bitmap": "Excluded until the Compose renderer draws bitmap cues.",
 }
 
 
@@ -244,6 +249,85 @@ def check_surfaces(kind, bindings, classes):
     })
     if missing:
         raise RuntimeError(f"{kind} bindings name missing Kotlin API: " + ", ".join(missing))
+
+
+KOTLIN_PARAMETER = r"[a-zA-Z_]\w*(?:\s*:\s*[a-zA-Z_]\w*\??)?"
+KOTLIN_PARAMETERS = rf"{KOTLIN_PARAMETER}(?:\s*,\s*{KOTLIN_PARAMETER})*"
+KOTLIN_RECEIVER_TOKENS = re.compile(
+    rf"\bfun\s+[a-zA-Z_]\w*\s*\(\s*(?P<function_parameters>{KOTLIN_PARAMETERS})\s*,?\s*\)"
+    r"(?:\s*:\s*[a-zA-Z_]\w*\??)?\s*\{"
+    rf"|(?P<scope>\{{)(?:\s*(?P<parameters>{KOTLIN_PARAMETERS})\s*,?\s*->)?"
+    r"|(?P<end>\})"
+    r"|\b(?:val|var)\s+(?P<local>[a-zA-Z_]\w*)(?:\s*:\s*(?P<type>[a-zA-Z_]\w*))?"
+    r"|(?<![.\w])(?P<receiver>[a-zA-Z_]\w*)\s*\??\.\s*(?P<member>[a-zA-Z_]\w*)\b"
+    r"(?P<write>\s*=(?!=))?"
+    r"|\b(?P<constructor>LuxPlayer)\s*(?=\()"
+)
+
+
+def references_in_source(code):
+    scopes = [{}]
+    for token in KOTLIN_RECEIVER_TOKENS.finditer(code):
+        if token["scope"] or token["function_parameters"]:
+            scope = {}
+            parameters = token["parameters"] or token["function_parameters"] or ""
+            for parameter in parameters.split(","):
+                name, _, owner = parameter.partition(":")
+                if name:
+                    scope[name.strip()] = owner.strip().removesuffix("?")
+            scopes.append(scope)
+        elif token["end"]:
+            scopes.pop()
+        elif token["local"]:
+            scopes[-1][token["local"]] = token["type"]
+        elif token["constructor"]:
+            yield f'{token["constructor"]}.<init>'
+        else:
+            for scope in reversed(scopes):
+                if token["receiver"] in scope:
+                    owner = scope[token["receiver"]]
+                    if owner:
+                        suffix = "=" if token["write"] else ""
+                        yield f'{owner}.{token["member"]}{suffix}'
+                    break
+
+
+def strip_comments_and_literals(code):
+    parts = []
+    position = 0
+    while token := KOTLIN_COMMENTS_AND_LITERALS.search(code, position):
+        parts.extend((code[position:token.start()], " "))
+        position = token.end()
+        if token[0] == "/*":
+            depth = 1
+            for delimiter in KOTLIN_BLOCK_COMMENT_DELIMITER.finditer(code, position):
+                depth += 1 if delimiter[0] == "/*" else -1
+                if depth == 0:
+                    position = delimiter.end()
+                    break
+            else:
+                position = len(code)
+    parts.append(code[position:])
+    return "".join(parts)
+
+
+def instrumented_references(directory):
+    references = set()
+    for source in directory.glob("*/src/androidTest/**/*.kt"):
+        code = strip_comments_and_literals(source.read_text(encoding="utf-8"))
+        references.update(references_in_source(code))
+    return references
+
+
+def check_instrumented_bindings(kind, bindings, references):
+    missing = []
+    for declaration, (surfaces, _) in sorted(bindings.items()):
+        if not surfaces:
+            continue
+        if references.isdisjoint(surfaces):
+            missing.append(f"{declaration} ({', '.join(surfaces)})")
+    if missing:
+        raise RuntimeError(f"{kind} bindings missing from instrumented Kotlin tests: " + ", ".join(missing))
 
 
 def jni_identifiers(directory):
@@ -324,6 +408,14 @@ def report():
     return "\n".join(lines)
 
 
+def check_report(result):
+    references = instrumented_references(ANDROID_DIRECTORY)
+    check_instrumented_bindings("Player", PLAYER_BINDINGS, references)
+    check_instrumented_bindings("TextTrack", TEXT_TRACK_BINDINGS, references)
+    if COVERAGE_REPORT.read_text(encoding="utf-8") != result:
+        raise SystemExit("Kotlin binding coverage report is stale; run tools/android/kotlin_coverage.py --output")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
@@ -331,8 +423,7 @@ def main():
     arguments = parser.parse_args()
     result = report()
     if arguments.check:
-        if COVERAGE_REPORT.read_text(encoding="utf-8") != result:
-            raise SystemExit("Kotlin binding coverage report is stale; run tools/android/kotlin_coverage.py --output")
+        check_report(result)
     elif arguments.output:
         COVERAGE_REPORT.write_text(result, encoding="utf-8")
     else:

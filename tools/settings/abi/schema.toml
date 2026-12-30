@@ -145,6 +145,7 @@ values = [
   { name = "Underline", c_name = "UNDERLINE", value = 8 },
   { name = "HasForegroundColor", c_name = "HAS_FOREGROUND_COLOR", value = 16 },
   { name = "HasBackgroundColor", c_name = "HAS_BACKGROUND_COLOR", value = 32 },
+  { name = "HasEmphasisColor", c_name = "HAS_EMPHASIS_COLOR", value = 64 },
 ]
 
 [[enums]]
@@ -166,6 +167,40 @@ values = [
   { name = "NotAss", c_name = "NOT_ASS", value = 0 },
   { name = "Aligned", c_name = "ALIGNED", value = 1 },
   { name = "Positioned", c_name = "POSITIONED", value = 2 },
+]
+
+[[enums]]
+name = "LuxTextEmphasisStyle"
+c_prefix = "LUX_TEXT_EMPHASIS_STYLE_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "None", c_name = "NONE", value = 0 },
+  { name = "Auto", c_name = "AUTO", value = 1 },
+  { name = "Filled", c_name = "FILLED", value = 2 },
+  { name = "Open", c_name = "OPEN", value = 3 },
+]
+
+[[enums]]
+name = "LuxTextEmphasisSymbol"
+c_prefix = "LUX_TEXT_EMPHASIS_SYMBOL_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "Circle", c_name = "CIRCLE", value = 0 },
+  { name = "Dot", c_name = "DOT", value = 1 },
+  { name = "Sesame", c_name = "SESAME", value = 2 },
+]
+
+[[enums]]
+name = "LuxTextEmphasisPosition"
+c_prefix = "LUX_TEXT_EMPHASIS_POSITION_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "Outside", c_name = "OUTSIDE", value = 0 },
+  { name = "Before", c_name = "BEFORE", value = 1 },
+  { name = "After", c_name = "AFTER", value = 2 },
 ]
 
 [[enums]]
@@ -223,6 +258,7 @@ values = [
   { name = "RenditionCapReason", c_name = "RENDITION_CAP_REASON", value = 14 },
   { name = "PlaybackPath", c_name = "PLAYBACK_PATH", value = 15 },
   { name = "PlaybackPathReason", c_name = "PLAYBACK_PATH_REASON", value = 16 },
+  { name = "AudioUnderruns", c_name = "AUDIO_UNDERRUNS", value = 17 },
 ]
 
 [[enums]]
@@ -427,6 +463,7 @@ values = [
   { name = "Skippable", c_name = "SKIPPABLE", value = 1 },
   { name = "ProviderRendersUi", c_name = "PROVIDER_RENDERS_UI", value = 2 },
   { name = "ProviderOwnsSkip", c_name = "PROVIDER_OWNS_SKIP", value = 4 },
+  { name = "ClickThrough", c_name = "CLICK_THROUGH", value = 8 },
 ]
 
 [[enums]]

@@ -225,9 +225,9 @@ checks need, with every offset and length bounds-checked.
 
 OTS is built from the overlay port in [`cmake/ports/ots`](../../cmake/ports/ots), with the Graphite tables off. It is
 part of the `desktop` vcpkg feature, so `lux-theme` always has it. The `LUX_THEME_FONTS` CMake option, on by default
-for the desktop port, selects the `theme-fonts` vcpkg feature for other ports and requires the `ots` package. The
-WebAssembly build leaves it off until the size it adds is measured. Drawing the sanitised faces in the renderers belongs to later issues of the
-theming programme.
+for the desktop port and native builds with the runtime loader, selects the `theme-fonts` vcpkg feature for other ports and requires the `ots` package. The
+WebAssembly build leaves it off to meet the [size budget](../research/theming-sizing-and-filters.md).
+Desktop and web renderers read the checked faces from the theme feed.
 
 ## Reading layouts
 

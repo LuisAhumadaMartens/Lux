@@ -128,13 +128,58 @@ standard caption tolerance below applies to every frame.
 | Vector | Checkpoints | Reference |
 | --- | --- | --- |
 | `Origin002` | 0.5 s at 480 × 300 | The black region starts 10% across and 15% down, with the white label left-aligned inside it. The checked-in imscJS 1.1.5 projection supplies the expected origin, extent, and text. Inter supplies the glyphs. |
+| `four-active-regions-001` | 0.5 s at the default viewport | The imscJS projection supplies four regions, each half the frame wide and high, with `start` or `end` text alignment and `before` or `after` block alignment. The committed reference draws the four labels as separate cues anchored by their own edges to the vector's numbers: left or right edge at 0% or 100% of the frame, top or bottom edge at 0% or 100%. These cues carry no region, so the reference does not use the region alignment under test, and the player's frame is compared with it. |
 | `altText1` | 0.5 s, 1 s and 9 s at 320 × 240 | The imscJS projection places the original 160 × 120 bitmap at (80, 60) from 1 s until 9 s. Pasting the independently decoded bitmap at that position on the clear frame reproduces the visible reference pixel for pixel. The first and last checkpoints share the clear reference. |
+| `aspectRatio3` | 0.5 s and 1 s at 320 × 120 | The root is 160 × 120 with `ittp:aspectRatio="4 3"`, so imscJS 1.1.5 fits a 160 × 120 root container centred in the frame, at (80, 0). The one region fills the root, and the original `aspectRatio3-img.png` is drawn at its own size on the clear frame. |
+| `aspectRatio4` | 0.5 s and 1 s at 320 × 90 | The root is 160 × 90 with `ittp:aspectRatio="16 9"`, so the root container is 160 × 90 at (80, 0), and the original `aspectRatio4-img.png` is drawn there at its own size. |
+| `aspectRatio6` | 0.5 s and 1 s at 320 × 120 | The root is 160 × 120 with no aspect ratio, so imscJS fills the frame with the root container, and the region's background image is stretched to 320 × 120. The reference scales the original `aspectRatio6-img.png` to the whole frame with bilinear sampling. |
+| `displayAspectRatio003` | 0.5 s and 1 s at 320 × 120 | IMSC 1.1 `ttp:displayAspectRatio="4 3"` on a 160 × 120 root. The reference is built as for `aspectRatio3`, with the same original image. |
+| `displayAspectRatio004` | 0.5 s and 1 s at 320 × 90 | IMSC 1.1 `ttp:displayAspectRatio="16 9"` on a 160 × 90 root. The reference is built as for `aspectRatio4`, with the same original image. |
+| `BasicTimeContainment001` | 4.5 s and 5.5 s at the default viewport | The two `par` spans last 5 s and 10 s. The reference is a document with no time containment: one paragraph from 0 s to 5 s holding both sentences joined by a space, and one from 5 s to 10 s holding the second sentence. Each checkpoint has its own reference on either side of the change. |
+| `WritingMode002` | 0.5 s at the default viewport | The region fills the frame with a black background and `rltb` text. The reference is a hand-built left-to-right cue in the same full-frame region, right-aligned, with the lines in their visual order, so the comma of the second line stands at its left. It is anchored to the region's top left because the default `displayAlign` is `before`. |
+| `LineHeight001` | 0.5 s at the default viewport | The reference is the same two-line paragraph with no `tts:lineHeight`, because `normal` is the initial value. |
+| `TextDecoration001` | 0.5 s at the default viewport | The reference is the same paragraph with no `tts:textDecoration`, because `none` is the initial value. |
+| `DisplayAlign001` | 0.5 s at the default viewport | The region fills the frame with a black background and `displayAlign="before"`. The reference is a hand-built cue in that region whose block start is placed at 0% with line snapping off, so it does not use `displayAlign`. |
+| `Padding001` | 0.5 s at the default viewport | The root is 320 × 240 and the blue region is 200 × 100 with 20 px padding and a 70% font size. The reference is a hand-built cue at 6.25% across and 8.33% down, 50% wide, in a region 62.5% wide and 41.67% high, with the green span background and a font size of 70% of one cell (4.67% of the root height), all worked out from the vector's pixel values without padding. |
+| `textEmphasis001` to `textEmphasis003` | 0.5 s at the default viewport | Reviewed renderer frames. The checked-in imscJS projections give each run's mark style, symbol and position. Every marked character, and no space, carries its mark, filled or open, as a circle, dot or sesame; `outside` marks sit above the first line and below the second, or right of the first column and left of the second in `tbrl`. The bundled fonts have no glyphs for these vectors' Japanese text, so the base characters draw as boxes. |
+| `textEmphasis004` | 0.5 s to 7.5 s, once a second | Reviewed renderer frames, one for each of the vector's eight paragraphs. `before` marks are right of a `tbrl` column, left of a `tblr` column and above horizontal text; `after` marks are on the other side. Only the word in the marked span carries marks. |
+| `shear001` to `shear003` | 0.5 s, and once a second to 5.5 s for `shear001` | Reviewed renderer frames. Each paragraph slants by 0.9 degrees for each per cent of `tts:shear`, as imscJS draws it: horizontal text leans right for a positive value and vertical text slants along its column. Text upright in the projection stays upright. |
+| `image001` | 0.5 s and 1 s at 480 × 360 | The root is 1920 × 1080 px with `ttp:displayAspectRatio="16 9"`, so the root container is 480 × 270, centred at (0, 45). The region's origin `640px 736px` and extent `640px 120px` give a 160 × 30 rectangle at (160, 229). The reference scales the independently decoded `image001-img.png` (640 × 120) into that rectangle on the clear frame with bilinear sampling. The picture ends at 1 s, when the frame equals the clear one again. |
+| `nested-region-001` | 0.5 s at the default viewport, with an implicit end of 10 s | The vector has no end time, so the test supplies one. The reference is two hand-built cues with white text, `Bottom Region` in a black region and `Top Region` in a blue one, each region 16.7% across and 66.7% × 20% of the frame, at 60% and 20% down, with the text anchored to the region's bottom left as `displayAlign="after"` asks. Neither holds the paragraph's own text, which belongs to no region. The vector authors no font size, so both sides use the player's caption size, not the `1c` of its 60 × 20 cell grid. One label covers less of the frame than the tolerance allows to differ, so each region is also compared on its own crop. |
+| `Color001` | 0.5 s at the default viewport | The plain paragraph with every run set to opaque red by hand. The control is the plain paragraph. |
+| `BackgroundColor001` | 0.5 s at the default viewport | The plain paragraph with an opaque green (`#008000`) background set on its run by hand. The control has no background. The vector authors the colour on the `div`, and the player paints block backgrounds behind the text, as the [TTML parser guide](ttml-parser.md) describes. |
+| `TextAlign001` | 0.5 s at the default viewport | The plain paragraph in a box as wide as the frame, with its text right-aligned by hand. The control is the plain paragraph, which is centred. |
+| `Direction001` | 0.5 s at the default viewport | The plain paragraph, because `ltr` is the initial value. The control is the same paragraph set right-to-left and right-aligned. |
+| `Display001`, `Visibility001` | 0.5 s at the default viewport | The plain paragraph, because `display="auto"` and `visibility="visible"` are the initial values. The control paints nothing. |
+| `Opacity001` | 0.5 s at the default viewport | A hand-built cue in a red region that fills the frame, with white text at full alpha. The control has the region and text at half alpha. |
+| `FontFamily001` | 0.5 s at the default viewport | The plain paragraph. The test checks that the parser names the `monospace` family on the last words, but the desktop renderer draws them in the bundled face, so this frame shows only the text and its layout ([#2827](https://github.com/LuisAhumadaMartens/Lux/issues/2827)). |
+| `FontSize001` | 0.5 s at 640 × 480 | The plain paragraph with `24px` set to 5% of the frame height by hand, which is 24 px of the 480 px default root. The other words keep the player's caption size. The control gives every word that size. |
+| `FontStyle001`, `FontWeight001` | 0.5 s at the default viewport | Three hand-built runs with italic or bold on the first and last and neither on the middle one. The control is regular throughout. |
+| `cellresolution-001` | 0.5 s at the default viewport | A hand-built cue in the region at 10% across and down, 80% wide and high, anchored to its bottom and centred, with white text on black at a tenth of the frame height, one cell of the vector's ten rows. The control uses one of the fifteen default rows. |
+| `Extent001` | 0.5 s at the default viewport | A hand-built two-line cue in a blue region that fills the frame. The control has a region half as wide and high. |
+| `lengthRootContainerRelative001` | 0.5 s at the default viewport | A hand-built cue in a black region at the top left, half the frame wide and high. The control's region fills the frame. |
+| `position001` | 0.5 s to 61.5 s, once a second, at the default viewport | Each of the 62 regions is 60% × 20% with centred white text on black. The origins are the ones in the checked-in imscJS projection, written out in the test, and each reference is a hand-built cue at that origin, rendered in the same run and not committed. For every origin but the top left, a control left at the top left must fail. |
+
+The styling and layout vectors from `Color001` to `position001` take the plain paragraph, where one is named, from the
+same text in a document with no styling. Because one short line covers very little of a frame, each of these cases also
+compares a crop around the painted captions, and checks that the control named in the table falls outside the tolerance
+on that crop.
+
+The emphasis and shear frames are not derived independently of the renderer: they were checked by eye against the
+projection before they were committed, and a change to how marks or shear are drawn needs them reviewed again.
+
+`DisplayAlign001` and `WritingMode002` showed that a horizontal cue in an
+authored region with no origin, no padding and the default `before` alignment
+was placed like an unpositioned WebVTT cue, at the bottom of the frame. The
+parser now anchors such a cue to the top left of the frame, which is the
+region's default origin, as the [TTML parser guide](ttml-parser.md) describes. A cue
+with no region still uses the player's default placement at the bottom of the
+frame (centred, unless the document authors another `textAlign`, which `TextAlign001` showed was ignored), where imscJS draws it at the top of the root container, so the
+`BasicTimeContainment001`, `LineHeight001` and `TextDecoration001` references
+keep that default and check only the property under test.
 
 The remaining pinned text and image vectors have no corpus-derived desktop
-frame comparisons. This includes the timing, writing mode, typography, and
-region styling groups, and the image aspect-ratio cases. The right-side labels
-in `four-active-regions-001` currently align to the start of their regions
-on desktop, so the vector still needs a matching render. The
+frame comparisons. The
 [TTML parser tests](ttml-parser.md) document the separate structural coverage.
 
 ### Japanese test font

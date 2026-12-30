@@ -40,7 +40,8 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
   void SetInterfaceFaces(
       std::shared_ptr<const FontFace> primary,
       std::shared_ptr<const FontFace> system,
-      std::shared_ptr<const SystemFallback> fallback = nullptr);
+      std::shared_ptr<const SystemFallback> fallback = nullptr,
+      std::vector<std::shared_ptr<const FontFace>> intermediate_faces = {});
   using BeforeBuild =
       std::function<void(const penumbra::desktop::OverlayTargetInfo&)>;
 
@@ -125,6 +126,7 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
 
   std::shared_ptr<const FontFace> font_;
   std::shared_ptr<const FontFace> system_font_;
+  std::vector<std::shared_ptr<const FontFace>> intermediate_faces_;
   std::shared_ptr<const SystemFallback> system_fallback_;
   std::shared_ptr<const CaptionFonts> caption_fonts_;
   GlyphAtlas atlas_;

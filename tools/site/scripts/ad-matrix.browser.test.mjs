@@ -7,10 +7,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { contextOptions as demoContextOptions } from "../demo/profiles.mjs";
 import {
-  AD_HOST, applicable, browsers, omidScript, profiles, resultReport, scenarios, thrownByImaSdk, vast, vastPod, vmap,
-  writeReport,
+  AD_HOST, applicable, browsers, liveTags, omidScript, profiles, resultReport, scenarios, thrownByImaSdk, vast, vastPod,
+  vmap, writeReport,
 } from "./ad-matrix.mjs";
-import { eventSequence, goldenEventTypes, goldenResponse, goldenTags, requestTally } from "./ad-matrix-golden.mjs";
+import {
+  eventSequence, goldenEventTypes, goldenRedirects, goldenResponse, goldenTags, requestTally,
+} from "./ad-matrix-golden.mjs";
 import goldens from "./ad-matrix-golden.json" with { type: "json" };
 
 const playwright = process.env.LUX_PLAYWRIGHT_PATH
@@ -26,10 +28,6 @@ const canaryDrill = process.env.LUX_AD_MATRIX_CANARY === "1";
 const live = process.env.LUX_AD_MATRIX_LIVE === "1";
 const skip = process.env.LUX_TEST_WASM_BINDINGS !== "1" && "needs the wasm-release module; set LUX_TEST_WASM_BINDINGS=1";
 const AD_TIMEOUT = 30000;
-
-const liveTags = Object.freeze({
-  skippable: "https://pubads.g.doubleclick.net/gampad/ads?iu=%2F21775744923%2Fexternal%2Fsingle_preroll_skippable&sz=640x480&ciu_szs=300x250%2C728x90&gdfp_req=1&output=vast&unviewed_position_start=1&env=vp&correlator=",
-});
 
 const types = new Map([
   [".mjs", "text/javascript"],
@@ -49,6 +47,8 @@ const files = new Map([
   ["/ad.mp4", "test/umbra/demux/fixtures/abr_high_320x180.mp4"],
   ["/short-ad.mp4", "test/umbra/demux/fixtures/progressive_faststart.mp4"],
   ["/content.mp4", "test/umbra/demux/fixtures/abr_baseline_160x90.mp4"],
+  ["/long-content.mp4", "test/fixtures/web/ad_content/vp9_opus_20s.mp4"],
+  ["/long-content-h264.mp4", "test/fixtures/web/ad_content/h264_aac_20s.mp4"],
   ["/tokens.css", "antumbra/generated/design-tokens.css"],
 ]);
 const directories = [
@@ -203,7 +203,8 @@ function trackAdListeners() {
 }
 
 async function openPlayer(profileName, traceName, {
-  response, tag = `${AD_HOST}/ad`, locale, settings = {}, sdk, expected = "ready", initScript,
+  response, redirects = {}, source = browsers[browserName].media.content, tag = `${AD_HOST}/ad`, locale, settings = {}, sdk,
+  expected = "ready", initScript,
 }) {
   const profile = profiles[profileName];
   const context = await browser.newContext({
@@ -229,6 +230,7 @@ async function openPlayer(profileName, traceName, {
       await context.tracing.start({ screenshots: true, snapshots: true });
       tracing = true;
     }
+    const documents = { "/ad": response, ...redirects };
     await context.route(`${AD_HOST}/**`, async (route) => {
       const url = new URL(route.request().url());
       requests.push(url.pathname);
@@ -236,8 +238,9 @@ async function openPlayer(profileName, traceName, {
         "access-control-allow-origin": route.request().headers().origin ?? "*",
         "access-control-allow-credentials": "true",
       };
-      if (url.pathname === "/ad" && response !== undefined) {
-        await route.fulfill({ headers, contentType: "text/xml", body: response });
+      const body = documents[url.pathname];
+      if (body !== undefined) {
+        await route.fulfill({ headers, contentType: "text/xml", body });
       } else {
         await route.fulfill({ headers, contentType: "text/html", body: "<!doctype html><title>landing</title>" });
       }
@@ -277,10 +280,12 @@ async function openPlayer(profileName, traceName, {
       const events = [];
       const session = attachImaAds({ element, adTagUrl });
       for (const type of ["adbreakstart", "adstart", "adskippablestatechange", "adskip", "adclick", "adcomplete", "adpause", "adresume", "adbreakend", "alladscompleted", "aderror"]) {
-        session.addEventListener(type, (event) => events.push({ type, message: event.detail.message ?? "" }));
+        session.addEventListener(type, (event) => {
+          events.push({ type, message: event.detail.message ?? "", contentEnded: type === "adbreakstart" && player.ended });
+        });
       }
       globalThis.matrix = { element, player, session, events };
-    }, { adTagUrl: tag, source: browsers[browserName].media.content, overrides: settings });
+    }, { adTagUrl: tag, source, overrides: settings });
     await page.waitForFunction(() => ["ready", "skipped"].includes(globalThis.matrix.session.state), undefined, { timeout: AD_TIMEOUT });
     const state = await page.evaluate(() => ({ state: globalThis.matrix.session.state, events: globalThis.matrix.events }));
     assert.equal(state.state, expected, JSON.stringify(state.events));
@@ -321,6 +326,21 @@ async function assertContentPlays(page, from) {
     from, { timeout: AD_TIMEOUT });
 }
 
+async function waitForBreakEnd(page, number) {
+  while (await count(page, "adbreakend") < number) {
+    const completed = await count(page, "adcomplete");
+    try {
+      await page.waitForFunction(({ ads, breaks }) => {
+        const seen = (type) => globalThis.matrix.events.filter((event) => event.type === type).length;
+        return seen("adcomplete") > ads || seen("adbreakend") >= breaks;
+      }, { ads: completed, breaks: number }, { timeout: AD_TIMEOUT });
+    } catch (error) {
+      const events = await page.evaluate(() => globalThis.matrix.events);
+      throw new Error(`Break ${number} stalls; saw ${JSON.stringify(events)}`, { cause: error });
+    }
+  }
+}
+
 const control = (page, name) => page.locator(`lux-player [data-control=${name}]`);
 const adFrame = (page) => page.frameLocator("lux-player iframe[src*='/js/core/bridge']");
 const skipButton = (page) => adFrame(page).locator("button.videoAdUiSkipButton");
@@ -339,8 +359,32 @@ const waitForSkipFocus = (page) => waitForFocus(page, "Skip", () => skipButton(p
 const waitForControlFocus = (page, name) => waitForFocus(page, name, () => page.evaluate((wanted) => globalThis.matrix
   .element.shadowRoot.activeElement?.getAttribute("data-control") === wanted, name));
 
-async function playByKey(run) {
-  await control(run.page, "play_pause").focus();
+const keyboardAction = "button, a[href], [tabindex]:not([tabindex^='-']), [role=button], [role=link]";
+
+async function tabTo(page, target, { includeParent = false } = {}) {
+  const focusKey = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+  const hasFocus = () => target.evaluateAll((nodes, { action, parent }) => nodes.some((node) => {
+    const focused = node.getRootNode().activeElement;
+    return node.ownerDocument.hasFocus() &&
+      (node.contains(focused) || (parent && focused?.matches(action) &&
+        focused.tabIndex >= 0 && focused.contains(node)));
+  }), { action: keyboardAction, parent: includeParent });
+  for (let tabs = 0; tabs < 12; tabs += 1) {
+    if (await hasFocus()) {
+      return true;
+    }
+    await page.keyboard.press(focusKey);
+  }
+  return hasFocus();
+}
+
+async function playByKey(run, { tabToPlay = false } = {}) {
+  const play = control(run.page, "play_pause");
+  if (tabToPlay) {
+    assert.ok(await tabTo(run.page, play), "Keyboard focus does not reach Play");
+  } else {
+    await play.focus();
+  }
   await run.page.keyboard.press("Enter");
   await waitForAdEvent(run.page, "adstart");
   if (canaryDrill) {
@@ -462,6 +506,53 @@ const creative = (path) => ({ media: `${origin}${path}`, type: browsers[browserN
 
 const preroll = () => vast({ id: "preroll", ...creative(browsers[browserName].media.ad), duration: 8, skipAfter: 2 });
 
+async function openAdLandingPage(run, activate) {
+  const [popup] = await Promise.all([
+    run.context.waitForEvent("page", { timeout: AD_TIMEOUT }),
+    run.context.waitForEvent("request", {
+      predicate: (request) => request.url() === `${AD_HOST}/beacon/preroll/click`,
+      timeout: AD_TIMEOUT,
+    }),
+    activate(),
+  ]);
+  await popup.waitForURL(`${AD_HOST}/landing`);
+  await popup.close();
+  await run.page.bringToFront();
+  await waitForAdEvent(run.page, "adclick");
+  assert.ok(run.requests.includes("/beacon/preroll/click"), run.requests.join(" "));
+  await assertContentHeld(run.page);
+  await assertAdIsClear(run.page);
+}
+
+async function checkKeyboardClickThrough(run, testContext) {
+  const { page } = run;
+  await playByKey(run, { tabToPlay: true });
+  await waitForSkipFocus(page);
+  await assertAdIsClear(page);
+  const clickThrough = adFrame(page).locator(".videoAdUiLearnMore:visible, .videoAdUiClickElement:visible");
+  assert.ok(await clickThrough.count(), "IMA does not render a click-through target");
+  if (await tabTo(page, clickThrough, { includeParent: true })) {
+    await openAdLandingPage(run, () => page.keyboard.press("Enter"));
+    testContext.diagnostic("Keyboard focused the IMA click-through and Enter activated it");
+  } else {
+    const targets = await clickThrough.evaluateAll((nodes, action) => nodes.map((node) => ({
+      tag: node.localName, className: node.className, tabIndex: node.tabIndex,
+      role: node.getAttribute("role"),
+      interactiveChild: node.querySelector(action) !== null,
+      interactiveParent: Boolean(node.parentElement?.closest(action)),
+    })), keyboardAction);
+    assert.ok(targets.length && targets.every(({ tag, tabIndex, role, interactiveChild, interactiveParent }) =>
+      tag === "div" && tabIndex < 0 && role === null && !interactiveChild && !interactiveParent), JSON.stringify(targets));
+    testContext.diagnostic(`The tested IMA click-through overlay has no tab target: ${JSON.stringify(targets)}`);
+    await assertContentHeld(page);
+  }
+  assert.ok(await tabTo(page, skipButton(page)), "Keyboard focus does not return to Skip");
+  await page.keyboard.press("Enter");
+  await waitForAdEvent(page, "adskip");
+  await waitForAdEvent(page, "adbreakend");
+  await assertContentPlays(page, 0);
+}
+
 const bodies = {
   async skip(run) {
     await startPreroll(run);
@@ -475,17 +566,7 @@ const bodies = {
     await startPreroll(run);
     await waitForAdEvent(run.page, "adskippablestatechange");
     const learnMore = adFrame(run.page).locator(run.profile.touch ? ".videoAdUiLearnMore" : ".videoAdUiClickElement");
-    const [popup] = await Promise.all([
-      run.context.waitForEvent("page", { timeout: AD_TIMEOUT }),
-      press(run, learnMore),
-    ]);
-    await popup.waitForURL(`${AD_HOST}/landing`);
-    await popup.close();
-    await run.page.bringToFront();
-    await waitForAdEvent(run.page, "adclick");
-    assert.ok(run.requests.includes("/beacon/preroll/click"), run.requests.join(" "));
-    await assertContentHeld(run.page);
-    await assertAdIsClear(run.page);
+    await openAdLandingPage(run, () => press(run, learnMore));
     await skipAd(run);
     await assertContentPlays(run.page, 0);
   },
@@ -707,6 +788,50 @@ function response(scenario) {
   return vmap([{ offset: 3, ad: short("midroll") }, { offset: "end", ad: short("postroll") }]);
 }
 
+async function playLiveTag(run, { breaks, skips, pods, longContent }) {
+  const { page } = run;
+  await press(run, control(page, "play_pause"));
+  for (let number = 1; number <= breaks; number += 1) {
+    await waitForAdEvent(page, "adbreakstart", number);
+    if (number === 1) {
+      await waitForAdEvent(page, "adstart");
+      await assertContentHeld(page);
+      await assertAdIsClear(page);
+    }
+    if (skips) {
+      await skipAd(run);
+    }
+    await waitForBreakEnd(page, number);
+    if (number < breaks || !longContent) {
+      await assertContentPlays(page, (await content(page)).time);
+    }
+  }
+  if (longContent) {
+    await waitForAdEvent(page, "alladscompleted");
+  }
+  const events = await page.evaluate(() => globalThis.matrix.events);
+  assert.equal(events.filter(({ type }) => type === "aderror").length, 0, JSON.stringify(events));
+  const starts = events.flatMap(({ type }, index) => type === "adbreakstart" ? [index] : []);
+  const ends = events.flatMap(({ type }, index) => type === "adbreakend" ? [index] : []);
+  assert.equal(starts.length, breaks, JSON.stringify(events));
+  assert.equal(ends.length, breaks, JSON.stringify(events));
+  const adsPerBreak = starts.map((start, index) => {
+    assert.ok(start < ends[index] && ends[index] < (starts[index + 1] ?? events.length), JSON.stringify(events));
+    const played = events.slice(start + 1, ends[index]).map(({ type }) => type);
+    const ads = played.filter((type) => type === "adstart").length;
+    assert.ok(ads > 0, `Break ${index + 1} played no ads: ${JSON.stringify(events)}`);
+    assert.equal(played.filter((type) => type === (skips ? "adskip" : "adcomplete")).length, ads,
+      `Break ${index + 1} did not finish every ad: ${JSON.stringify(events)}`);
+    return ads;
+  });
+  if (pods) {
+    assert.ok(adsPerBreak[1] > 1, `The mid-roll played no pod: ${JSON.stringify(events)}`);
+  }
+  if (longContent) {
+    assert.ok(events[starts.at(-1)].contentEnded, "the post-roll started before the content ended");
+  }
+}
+
 const scenarioSettings = Object.freeze({ remote: Object.freeze({ "ui.spatial_navigation": "on" }) });
 
 for (const profile of browsers[browserName]?.profiles ?? []) {
@@ -731,26 +856,40 @@ for (const profile of browsers[browserName]?.profiles ?? []) {
         results.set(key, "passed");
       });
     }
+    if (profile === "desktop") {
+      test("Check the IMA click-through from the keyboard", async (context) => {
+        const run = await openPlayer(profile, `${browserName}-${profile}-keyboard-click-through`, { response: preroll() });
+        let failed = true;
+        try {
+          await checkKeyboardClickThrough(run, context);
+          assert.deepEqual(run.failures, []);
+          failed = false;
+        } finally {
+          await run.close(failed);
+        }
+      });
+    }
   });
 
   describe(`${browserName} ${profile} with live sample tags`, { skip: skip || (!live && "set LUX_AD_MATRIX_LIVE=1") }, () => {
-    test("Skip a live pre-roll and resume the content", async () => {
-      const run = await openPlayer(profile, `${browserName}-${profile}-live`, { tag: `${liveTags.skippable}${Date.now()}` });
-      let failed = true;
-      try {
-        await press(run, control(run.page, "play_pause"));
-        await waitForAdEvent(run.page, "adstart");
-        await assertContentHeld(run.page);
-        await assertAdIsClear(run.page);
-        await skipAd(run);
-        await assertContentPlays(run.page, 0);
-        failed = false;
-      } finally {
-        await run.close(failed);
-      }
-    });
+    for (const sample of liveTags) {
+      test(sample.title, async () => {
+        const { media } = browsers[browserName];
+        const run = await openPlayer(profile, `${browserName}-${profile}-live-${sample.id}`, {
+          tag: `${sample.url}${Date.now()}`, source: sample.longContent ? media.longContent : media.content,
+        });
+        let failed = true;
+        try {
+          await playLiveTag(run, sample);
+          failed = false;
+        } finally {
+          await run.close(failed);
+        }
+      });
+    }
   });
 }
+
 const sdkSettings = (page) => page.evaluate(() => {
   const { settings } = globalThis.google.ima;
   return {
@@ -1031,7 +1170,10 @@ for (const profile of browsers[browserName]?.profiles ?? []) {
     for (const { id, title, ends, skips } of goldenTags) {
       test(`Match the recorded events and requests for ${title}`, async () => {
         const run = await openPlayer(profile, `${browserName}-${profile}-golden-${id}`,
-          { response: goldenResponse(id, goldenMedia()), expected: id === "empty" ? "skipped" : "ready" });
+          {
+            response: goldenResponse(id, goldenMedia()), redirects: goldenRedirects(id, goldenMedia()),
+            expected: id === "empty" ? "skipped" : "ready",
+          });
         let failed = true;
         try {
           const cuePoints = await run.page.evaluate((types) => {

@@ -58,6 +58,30 @@ lux_add_test(NAME web_bindings_wasm_test
     "$<TARGET_FILE:lux_web_bindings>"
     "$<BOOL:${LUX_THEME_RUNTIME_LOADER}>"
   LABELS integration)
+if(LUX_THEME_RUNTIME_LOADER AND NOT LUX_THEME_FONTS)
+  set(_font_fixture "${PROJECT_SOURCE_DIR}/test/fixtures/theme_fonts/font")
+  set(_font_source "${CMAKE_CURRENT_BINARY_DIR}/font_fixture_embedded.cc")
+  set(_embed "${PROJECT_SOURCE_DIR}/cmake/LuxEmbedThemes.cmake")
+  add_custom_command(OUTPUT "${_font_source}"
+    COMMAND "${CMAKE_COMMAND}" "-DOUTPUT=${_font_source}"
+      -DFUNCTION=EmbeddedThemes -DIDS=cat.example.font
+      "-DCOMPILED=${_font_fixture}.luxc" -P "${_embed}"
+    DEPENDS "${_font_fixture}.luxc" "${_embed}"
+    VERBATIM)
+  add_executable(web_theme_font_fixture "${_font_source}"
+    "${PROJECT_SOURCE_DIR}/web/bindings_entry.cc")
+  get_target_property(_bindings_libraries lux_web_bindings LINK_LIBRARIES)
+  get_target_property(_bindings_options lux_web_bindings LINK_OPTIONS)
+  target_link_libraries(web_theme_font_fixture PRIVATE umbra::theme_runtime ${_bindings_libraries})
+  target_link_options(web_theme_font_fixture PRIVATE ${_bindings_options})
+  set_target_properties(web_theme_font_fixture PROPERTIES
+    OUTPUT_NAME lux_web_bindings SUFFIX ".mjs")
+  lux_target_options(web_theme_font_fixture)
+  lux_add_test(NAME web_theme_fonts_wasm_test
+    COMMAND "${LUX_NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/theme_fonts.test.mjs"
+      "$<TARGET_FILE:web_theme_font_fixture>" "${_font_fixture}.lux"
+    LABELS integration)
+endif()
 lux_add_test(NAME web_theme_check_test
   COMMAND "${LUX_NODE_EXECUTABLE}" --test
     "${PROJECT_SOURCE_DIR}/web/theme_check.test.mjs"

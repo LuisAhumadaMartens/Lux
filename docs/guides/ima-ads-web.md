@@ -76,6 +76,14 @@ whose arrow keys cannot leave a frame gets focus back when the ad is skipped or 
 The session focuses IMA's frame itself before it calls `AdsManager.focus()`, and asks again 50 ms and 250 ms later while
 the frame still has focus. Without this Safari leaves focus where it was.
 
+For the linear pre-roll tested on desktop Chromium and WebKit, IMA rendered the click-through as an overlay
+outside the tab order. Tab navigation from Skip never reached it. In the macOS WebKit run, Option+Tab moved
+focus among the other controls. Clicking the creative opens the landing page. Google documents the desktop
+click-through and the focus behaviour of the SDK.
+
+- [Set up the IMA SDK](https://developers.google.com/interactive-media-ads/docs/sdks/html5/client-side/get-started)
+- [AdsManager focus](https://developers.google.com/interactive-media-ads/docs/sdks/html5/client-side/reference/interface/google.ima.AdsManager#focus)
+
 ### The first tap
 
 IMA needs a user gesture to initialise its display container on browsers that restrict audible ads. The session
@@ -328,6 +336,11 @@ The [Web ad matrix workflow](../process.md#continuous-integration) runs
 | OMID | A verification script run by IMA reads the access mode `limited` by default, and `full` when the setting asks for it |
 | Canary | An invisible overlay is reported, and a painted one takes the click, so the matrix cannot miss a masked ad |
 
+The desktop suite also starts a pre-roll with the keyboard and tries to tab from Skip to the IMA click-through.
+If focus reaches the click-through, Enter must open the landing page, request the click-tracking beacon and emit
+`adclick` while the content stays paused. The test then uses the keyboard to skip. If the SDK supplies only a pointer
+target, the test reports the limitation in the run log and still verifies keyboard Skip.
+
 The same file also checks the loader against the real SDK in the desktop profile: the settings above reach
 `google.ima.settings` and change on the next load, the Skip control follows the browser language and `ads.ima.locale`,
 a blocked or silent SDK gives one `aderror` and the content starts, and tearing a break down leaves no SDK frame.
@@ -344,6 +357,8 @@ profile of the browser:
 | Skippable pre-roll | The break is offered for skipping, skipped and closed |
 | Linear pre-roll | The pre-roll plays through its quartiles to completion |
 | VMAP | The three cue points, then a pre-roll, a mid-roll and a post-roll |
+| Wrapper | A wrapper redirects to an inline ad, which plays through; the impression, start and completion beacons of both |
+| Pod | Three ads play through in one break, with their positions in the pod and each ad's beacons |
 | Empty response | One `aderror` and no break |
 
 A recording holds the ordered Lux events, with break, ad and pod position, and the number of requests for the ad tag and
@@ -358,13 +373,26 @@ order against the [event table](#events) before you edit the recording.
 Chromium, Chrome and Edge play VP9 and Opus content with WebM ads; Firefox does the same. WebKit plays H.264 content
 with MP4 ads. The desktop profile runs everywhere, Chromium and Chrome add Android phone emulation, and WebKit adds
 iPhone emulation. Set `LUX_AD_MATRIX_CANARY=1` to mask the ad in the scenarios, which must fail the run, and
-`LUX_AD_MATRIX_LIVE=1` to run Google's skippable sample tag instead of the fixtures. To run one browser after building
+`LUX_AD_MATRIX_LIVE=1` to run [Google's sample tags](https://developers.google.com/interactive-media-ads/docs/sdks/html5/client-side/tags)
+instead of the fixtures, as the nightly run does. To run one browser after building
 `wasm-release`:
 
 ```sh
 cd tools/site
 LUX_TEST_WASM_BINDINGS=1 LUX_BROWSER=chromium node --test scripts/ad-matrix.browser.test.mjs
 ```
+
+The live run plays these sample tags in every profile, and each must give no `aderror`:
+
+| Sample tag | What is asserted |
+|---|---|
+| Single skippable inline | The pre-roll is skipped and the content plays |
+| Single inline linear | The pre-roll plays through and the content plays |
+| Single redirect linear (wrapper) | The pre-roll behind the redirect plays through and the content plays |
+| VMAP pre-roll, mid-roll pod of three and post-roll | Each of the three breaks starts and ends, one of them holds more than one ad, the content plays after the first two and has ended before the last |
+
+The VMAP tag puts its mid-roll at 15 seconds, so that run plays a 20 second clip, made by
+`test/fixtures/web/ad_content/generate.sh`, in place of the shorter fixtures.
 
 The iPhone profile is emulation, not evidence about an iPhone. With `ads.ima.custom_playback.enabled` on, IMA raises
 `Illegal constructor` inside its own script there and the content element keeps playing during the break, so that path
@@ -386,7 +414,7 @@ The golden recordings do not cover Safari itself. IMA does not run on the WebCod
 it ([ADR-0075](../adr/0075-create-the-web-ima-provider-from-one-attach-call-after-the-output-commits.md)). Restoring
 the MSE source after IMA has used the content element matters only with `ads.ima.custom_playback.enabled` on, and is
 not covered. The matrix samples hit tests and reads the access mode in Playwright builds, Chrome and Edge against
-fixture tags, and the run against Google's live sample tag only skips one pre-roll. The sample-tag clicks in mobile
+fixture tags, and the run against Google's live sample tags clicks only Skip. The sample-tag clicks in mobile
 emulation and the check that the access mode reaches a live request URL need hosted browser runs against IMA itself
 ([#175](https://github.com/LuisAhumadaMartens/Lux/issues/175)).
 

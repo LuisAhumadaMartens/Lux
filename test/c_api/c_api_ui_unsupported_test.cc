@@ -96,6 +96,12 @@ TEST(CApiUiUnsupportedTest, CaptionFramesReportUnsupported) {
   EXPECT_EQ(size, 0U);
   EXPECT_EQ(lux_player_read_caption_frame(1, nullptr, nullptr),
             LUX_STATUS_UNSUPPORTED);
+  size = 9;
+  EXPECT_EQ(lux_player_read_caption_bitmap(1, 0, 1, nullptr, &size),
+            LUX_STATUS_UNSUPPORTED);
+  EXPECT_EQ(size, 0U);
+  EXPECT_EQ(lux_player_read_caption_bitmap(1, 0, 1, nullptr, nullptr),
+            LUX_STATUS_UNSUPPORTED);
 }
 
 TEST(CApiUiUnsupportedTest, ThemeRegistrationReportsUnsupported) {

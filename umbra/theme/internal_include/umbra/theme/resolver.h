@@ -17,6 +17,7 @@
 #include "umbra/theme/options.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/theme/theme_fonts.h"
 #include "umbra/theme/video_filter.h"
 
 namespace umbra::theme {
@@ -80,6 +81,10 @@ class ThemeResolver {
   [[nodiscard]] std::shared_ptr<const ResolvedTheme> Current() const {
     return current_;
   }
+
+  [[nodiscard]] ThemeFonts LoadFonts(
+      const FontSanitiser* sanitiser,
+      std::vector<Diagnostic>& diagnostics) const;
 
   [[nodiscard]] const LayoutSet& Layouts() const;
 

@@ -5,7 +5,7 @@ import {
   AMBIENT_FRAME_EVENT, AMBIENT_MAX_EFFECT_NAME_LENGTH, AMBIENT_MAX_EFFECT_PARAMETERS, AMBIENT_NOISE_TILE,
   AMBIENT_SETTLE_MS, AmbientFill, AmbientRenderer, AmbientSchedule, ambientBlurPlan, ambientBlurRadius, ambientCrop,
   ambientEffectRegistration, ambientEffectValues, ambientExposed, ambientFilterStack, ambientNoiseTile,
-  ambientWorkingSize,
+  ambientPicture, ambientWorkingSize,
 } from "./ambient_fill.mjs";
 
 const vectors = JSON.parse(await readFile(new URL("../test/fixtures/ambient_fill_vectors.json", import.meta.url)));
@@ -432,6 +432,22 @@ test("a requested fill goes behind the picture and samples the working image in 
   assert.equal(renderer.composites[0].overOpacity, 0);
 });
 
+test("an MSE rotation change crops the upright picture and resamples the paused frame", () => {
+  const { ambient, video, renderer } = makeHarness();
+  video.dataset = {};
+  ambient.setRequested(true);
+  for (const rotation of [90, 180, 270, 0]) {
+    video.dataset.luxMseRotation = String(rotation);
+    video.dispatchEvent(new Event("lux-mse-rotation"));
+    const sample = renderer.samples.at(-1);
+    assert.equal(sample.rotation, rotation);
+    const quarterTurn = rotation === 90 || rotation === 270;
+    const picture = quarterTurn ? { width: 480, height: 640 } : { width: 640, height: 480 };
+    assert.deepEqual(sample.crop, ambientCrop({ width: 640, height: 360 }, picture));
+  }
+  assert.equal(renderer.samples.length, 5);
+});
+
 test("a paused picture finishes its fade and then stops asking for frames", () => {
   const harness = makeHarness();
   harness.ambient.setRequested(true);
@@ -801,6 +817,85 @@ test("the canvas output is sampled from each announced frame", () => {
   assert.equal(harness.renderer.samples.length, 2);
 });
 
+test("a turned canvas frame is measured and sampled as the upright picture", () => {
+  assert.deepEqual(ambientPicture({ displayWidth: 640, displayHeight: 360 }), { width: 640, height: 360, rotation: 0 });
+  assert.deepEqual(ambientPicture({ displayWidth: 640, displayHeight: 360, rotation: 180 }),
+    { width: 640, height: 360, rotation: 180 });
+  assert.deepEqual(ambientPicture({ displayWidth: 640, displayHeight: 360, rotation: 270 }),
+    { width: 360, height: 640, rotation: 270 });
+  assert.deepEqual(ambientPicture({ displayWidth: 640, displayHeight: 360, rotation: 45 }),
+    { width: 640, height: 360, rotation: 0 });
+  const harness = makeHarness();
+  harness.video.hidden = true;
+  harness.state.playing = true;
+  harness.ambient.setRequested(true);
+  const image = {};
+  const announce = (rotation) => harness.picture.dispatchEvent(new CustomEvent(AMBIENT_FRAME_EVENT, {
+    detail: { frame: image, displayWidth: 640, displayHeight: 360, rotation },
+  }));
+  announce(0);
+  assert.equal(shown(harness), false);
+  assert.equal(harness.renderer.samples.length, 0);
+  announce(90);
+  assert.equal(shown(harness), true);
+  const sample = harness.renderer.samples.at(-1);
+  assert.equal(sample.source, image);
+  assert.equal(sample.rotation, 90);
+  assert.deepEqual(sample.crop, ambientCrop({ width: 640, height: 360 }, { width: 360, height: 640 }));
+});
+
+test("a turned frame reaches the fill upright whether or not it is shrunk first", () => {
+  const { canvas, gl } = makeEffectGl();
+  const renderer = new AmbientRenderer(canvas);
+  const calls = [];
+  const uploads = [];
+  const rotations = [];
+  canvas.ownerDocument = { createElement() {
+    const stage = { getContext: () => painter };
+    const painter = {
+      canvas: stage,
+      clearRect() {},
+      save: () => calls.push(["save"]),
+      restore: () => calls.push(["restore"]),
+      translate: (...args) => calls.push(["translate", ...args]),
+      rotate: (angle) => calls.push(["rotate", Math.round(angle * 180 / Math.PI)]),
+      drawImage: (...args) => calls.push(["drawImage", ...args]),
+    };
+    return stage;
+  } };
+  gl.texImage2D = (...args) => {
+    if (args.length === 6) uploads.push(args.at(-1));
+  };
+  gl.uniform1i = (location, value) => {
+    if (location.name === "rotation" && value !== 0) rotations.push(value);
+  };
+  const whole = { x: 0, y: 0, width: 1, height: 1 };
+  const sample = (frame, rotation, working, crop) => {
+    calls.length = 0;
+    rotations.length = 0;
+    assert.equal(renderer.sample(0, frame, { working, crop, rotation, radius: { x: 0, y: 0 } }), true);
+    assert.equal(renderer.composite({ working, under: null, over: 0, overOpacity: 1 }), true);
+    return calls.slice();
+  };
+  const large = { displayWidth: 1920, displayHeight: 1080 };
+  for (const [rotation, working, x, y] of [
+    [90, { width: 90, height: 160 }, 45, 80],
+    [270, { width: 90, height: 160 }, 45, 80],
+  ]) {
+    assert.deepEqual(sample(large, rotation, working, whole), [
+      ["save"], ["translate", x, y], ["rotate", rotation], ["drawImage", large, -80, -45, 160, 90], ["restore"],
+    ]);
+    assert.deepEqual([uploads.at(-1).width, uploads.at(-1).height], [working.width, working.height]);
+    assert.deepEqual(rotations, []);
+  }
+  const small = { displayWidth: 16, displayHeight: 9 };
+  for (const rotation of [90, 180, 270]) {
+    assert.deepEqual(sample(small, rotation, { width: 90, height: 160 }, whole), []);
+    assert.equal(uploads.at(-1), small);
+    assert.deepEqual(rotations, [rotation]);
+  }
+});
+
 test("a canvas frame that arrives too soon to sample is held until it can be", () => {
   const harness = makeHarness();
   harness.video.hidden = true;
@@ -1079,6 +1174,39 @@ test("an unchanged frame draws nothing and a cross-fade is a single draw", () =>
   canvas.hidden = true;
   assert.equal(renderer.composite({ ...plan, overOpacity: 1 }), true);
   assert.equal(draws().length, 1);
+});
+
+test("a cross-fade uploads a staged sample one frame before it filters it", () => {
+  const { canvas, gl, state } = makeEffectGl();
+  const renderer = new AmbientRenderer(canvas);
+  const uploads = [];
+  canvas.ownerDocument = { createElement() {
+    const stage = { getContext: () => ({ canvas: stage, clearRect() {}, drawImage() {} }) };
+    return stage;
+  } };
+  gl.texImage2D = (...args) => {
+    if (args.length === 6) uploads.push(args.at(-1));
+  };
+  const video = { videoWidth: 1920, videoHeight: 1080 };
+  const working = { width: 256, height: 144 };
+  const options = { working, crop: { x: 0, y: 0, width: 1, height: 1 }, radius: { x: 0, y: 0 } };
+  const draws = () => state.calls.splice(0).filter(([name]) => name === "draw").length;
+  assert.equal(renderer.sample(0, video, options), true);
+  assert.equal(renderer.composite({ working, under: null, over: 0, overOpacity: 1 }), true);
+  assert.equal(renderer.sample(1, video, options), true);
+  draws();
+  const plan = { working, under: 0, over: 1, overOpacity: 0 };
+  assert.equal(renderer.composite(plan), true);
+  assert.equal(uploads.length, 1);
+  assert.equal(draws(), 1);
+  assert.equal(renderer.composite({ ...plan, overOpacity: 0.2 }), true);
+  assert.equal(uploads.length, 2);
+  assert.equal(draws(), 0);
+  assert.equal(renderer.composite({ ...plan, overOpacity: 0.4 }), true);
+  assert.equal(uploads.length, 2);
+  assert.ok(draws() > 1);
+  assert.equal(renderer.composite({ ...plan, overOpacity: 0.6 }), true);
+  assert.equal(draws(), 1);
 });
 
 test("a failed upload drops its cached sample and releases a tainted sampling canvas", () => {

@@ -145,6 +145,24 @@ regression fails it. [Desktop video output](architecture/desktop-video.md#tests)
 Metal and lavapipe. Document how to update a reference next to the test that owns it. Label these tests `golden`
 and keep large reference media out of the repository; reference it by URL or generate it with a committed script.
 
+### Published manifest models
+
+The manifest parsers are also compared with reviewed models of published streams. Each fixture in
+[`test/umbra/manifest/fixtures/published/`](../test/umbra/manifest/fixtures/published/README.md) is named after its
+entry in the [conformance manifest](../test/conformance/manifest.yaml) and has a `.golden` file holding the expected
+presentation model. The tests read local files only.
+
+- DASH fixtures are unmodified MPD snapshots, stored because their licence permits it.
+- HLS fixtures are metadata records written for Lux from the master playlists of the Apple example streams. Those
+  streams are not redistributable, so the playlists themselves are not stored. A record keeps each rendition,
+  variant and I-frame stream declaration and replaces every media playlist address with a placeholder.
+
+Every `remote` HLS entry with the `master-playlist` tag needs a record and a model.
+`python3 tools/conformance/assets.py validate` fails when either file is missing or empty, and when a record matches
+no entry. `hls_published_master_test.cc` compares every record in the directory, so
+`ctest --preset debug -R PublishedHlsMaster` covers a new entry as soon as its two files exist. The fixture README
+records where each record came from and how to refresh it.
+
 ## Fuzzing
 
 Every parser of untrusted input has a libFuzzer target registered with `lux_add_fuzz_target`. The helper builds
@@ -293,7 +311,10 @@ ctest --preset debug -L '^conformance$'
 CI verifies on every C++ change that each test has exactly one kind label, that `-L '^unit$'` selects only unit
 tests and that every quarantined test names an issue (`tools/testing/check_test_labels.py`).
 
-The `asan` preset excludes `realtime` tests. The `tsan` preset also excludes `golden` tests, because one of them stops making progress on the software GPU under ThreadSanitizer (#2502); they still run under AddressSanitizer and in every other build.
+The `asan` and `tsan` presets exclude `realtime` tests. Both run the `golden` tests, on Linux through the software GPU.
+The desktop renderer's golden tests have a 300-second limit each, so one that stops making progress fails by name
+instead of using up the job. The [sanitizer test notes](../test/README.md) cover the ThreadSanitizer suppressions they
+need.
 
 ### How tests get their labels
 

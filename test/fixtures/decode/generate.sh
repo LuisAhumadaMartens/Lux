@@ -46,6 +46,13 @@ run -f lavfi -i "$video_source_10" -map 0:v \
 run -f lavfi -i "$video_source,format=yuv444p" -map 0:v \
   -c:v libvpx-vp9 -threads 1 -g 12 -b:v 0 -crf 33 -deadline good -cpu-used 4 \
   $bitexact "$out/vp9_yuv444.webm"
+for pass in 1 2; do
+  run -f lavfi -i "$video_source" -map 0:v \
+    -c:v libvpx-vp9 -threads 1 -g 24 -b:v 0 -crf 33 -deadline good -cpu-used 4 \
+    -auto-alt-ref 1 -lag-in-frames 12 -pass "$pass" -passlogfile "$out/vp9_alt_ref" \
+    $bitexact "$out/vp9_alt_ref.webm"
+done
+rm -f "$out/vp9_alt_ref-0.log"
 run -f lavfi -i "$video_source" -f lavfi -i "$audio_source" -map 0:v -map 1:a \
   -c:v libvpx -threads 1 -g 12 -b:v 0 -crf 30 -deadline good -cpu-used 4 \
   -c:a libvorbis -q:a 4 $bitexact "$out/vp8_vorbis.webm"
@@ -59,6 +66,7 @@ run -f lavfi -i "$audio_source" -ac 1 -ar 8000 -c:a libmp3lame -b:a 16k $bitexac
 run -f lavfi -i "$audio_source" -c:a ac3 -b:a 192k $bitexact "$out/ac3.ac3"
 run -f lavfi -i "$audio_source" -c:a eac3 -b:a 192k $bitexact "$out/eac3.eac3"
 run -f lavfi -i "$audio_source" -c:a alac $bitexact "$out/alac.m4a"
+run -f lavfi -i "$audio_source" -c:a pcm_s16le $bitexact "$out/pcm_s16le.mov"
 run -f lavfi -i "$audio_source" -c:a flac $bitexact "$out/flac.flac"
 
 for clip in h264_high_bframes.mp4 h264_baseline.h264 hevc_main_bframes.mp4 \

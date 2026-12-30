@@ -15,10 +15,16 @@ using a stream there.
 
 ## `sdl3`
 
-Copy of vcpkg's `sdl3` 3.4.18. The only change is that the `x11` feature also sets `SDL_X11_XRANDR=ON`. The stock
+Copy of vcpkg's `sdl3` 3.4.18 with two changes. The first is that the `x11` feature also sets `SDL_X11_XRANDR=ON`. The stock
 port forces XRandR off, and without it SDL's X11 backend reports one generic display with no refresh rate, which the
 desktop video output needs ([ADR-0030](../../docs/adr/0030-desktop-graphics-audio-and-ui-renderer.md)). Building it
 needs the `libxrandr-dev` system package on Linux.
+
+The second is `fix-vulkan-framebuffer-lock-order.patch`. SDL's Vulkan backend locks its disposal mutex before its
+framebuffer mutex when it destroys released textures, but in the opposite order when it removes the framebuffers of a
+texture view, as swapchain recreation does. Two threads on one device could deadlock, and ThreadSanitizer reports the
+inversion (#2502). The patch takes the disposal mutex first on both paths. Drop it once the pinned SDL orders them the
+same way.
 
 ## `sdl3-shadercross`
 

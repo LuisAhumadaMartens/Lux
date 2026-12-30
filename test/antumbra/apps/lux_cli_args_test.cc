@@ -1,5 +1,6 @@
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -76,6 +77,54 @@ TEST(ArgumentsTest, FullscreenNeedsAWindow) {
   const ParseResult result =
       ParseArguments({"--headless", "--fullscreen", "movie.mkv"});
   EXPECT_EQ(result.error, "--fullscreen cannot be combined with --headless");
+}
+
+TEST(ArgumentsTest, ParsesTheCapturePaths) {
+  const ParseResult result =
+      ParseArguments({"--headless", "--capture-pcm", "audio.pcm",
+                      "--capture-video-digests", "frames.txt", "movie.mkv"});
+  EXPECT_EQ(result.error, "");
+  EXPECT_EQ(result.options.pcm_capture_path, "audio.pcm");
+  EXPECT_EQ(result.options.video_digest_capture_path, "frames.txt");
+}
+
+TEST(ArgumentsTest, CapturesNeedAHeadlessRun) {
+  EXPECT_EQ(ParseArguments({"--capture-pcm", "audio.pcm", "movie.mkv"}).error,
+            "--capture-pcm requires --headless");
+  EXPECT_EQ(
+      ParseArguments({"--capture-video-digests", "frames.txt", "movie.mkv"})
+          .error,
+      "--capture-video-digests requires --headless");
+}
+
+TEST(ArgumentsTest, ParsesASignedClockOffset) {
+  for (const auto& [text, expected] :
+       {std::pair<const char*, std::int64_t>{"30000", 30'000},
+        std::pair<const char*, std::int64_t>{"-30000", -30'000},
+        std::pair<const char*, std::int64_t>{"86400000", 86'400'000}}) {
+    const ParseResult result = ParseArguments(
+        {"--headless", "--wall-clock-offset-ms", text, "movie.mkv"});
+    EXPECT_EQ(result.error, "");
+    EXPECT_EQ(result.options.wall_clock_offset_ms, expected);
+  }
+  EXPECT_FALSE(
+      ParseArguments({"movie.mkv"}).options.wall_clock_offset_ms.has_value());
+  EXPECT_NE(HelpText().find("--wall-clock-offset-ms"), std::string::npos);
+}
+
+TEST(ArgumentsTest, RejectsAnUnusableClockOffset) {
+  for (const char* text :
+       {"", "30s", "1.5", "86400001", "-86400001", "99999999999999999999"}) {
+    const ParseResult result = ParseArguments(
+        {"--headless", "--wall-clock-offset-ms", text, "movie.mkv"});
+    EXPECT_EQ(result.error,
+              "--wall-clock-offset-ms requires milliseconds between -86400000 "
+              "and 86400000")
+        << text;
+  }
+  EXPECT_EQ(
+      ParseArguments({"--wall-clock-offset-ms", "30000", "movie.mkv"}).error,
+      "--wall-clock-offset-ms requires --headless");
 }
 
 TEST(ArgumentsTest, RejectsMissingSource) {

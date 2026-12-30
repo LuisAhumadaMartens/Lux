@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -24,8 +25,11 @@
 #include "penumbra/interface/components.h"
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/encoded_sample.h"
+#include "penumbra/interface/media_time.h"
 #include "penumbra/interface/player.h"
 #include "penumbra/interface/port_types.h"
+#include "penumbra/interface/rational.h"
+#include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/interface/task_runner.h"
 #include "penumbra/reference_player/decoder_chain.h"
@@ -115,6 +119,7 @@ struct ChainOutput {
   size_t video_frames = 0;
   size_t audio_frames = 0;
   std::vector<int32_t> widths;
+  std::vector<std::pair<MediaTime, VideoRotation>> rotations;
   size_t recreations = 0;
   std::string decoder_name;
   bool ended = false;
@@ -170,6 +175,10 @@ ChainOutput Decode(ComponentFactory& factory,
     } else if (const auto* frame =
                    std::get_if<DecodedVideoFrame>(&event.detail)) {
       ++output.video_frames;
+      if (frame->video_info.has_value()) {
+        output.rotations.emplace_back(frame->presentation_time,
+                                      frame->video_info->rotation);
+      }
       if (output.widths.empty() || output.widths.back() != frame->width) {
         output.widths.push_back(frame->width);
       }
@@ -229,6 +238,76 @@ void ExpectChangeAllowed(const StreamInfo& from, const StreamInfo& to) {
   const auto allowed = capabilities.CanChangeType(before, after);
   ASSERT_TRUE(allowed.ok()) << allowed.status();
   EXPECT_TRUE(*allowed);
+}
+
+void ExpectPacketRotation(std::string_view fixture) {
+  ClipStream stream = Load(fixture, StreamType::kVideo);
+  constexpr size_t kChange = 3;
+  ASSERT_GT(stream.samples.size(), kChange);
+  auto changed = std::make_shared<StreamInfo>(stream.info);
+  std::get<VideoInfo>(changed->format).rotation = VideoRotation::k90;
+  stream.samples[kChange].config_change = changed;
+  std::vector<std::pair<MediaTime, VideoRotation>> expected;
+  for (size_t i = 0; i < stream.samples.size(); ++i) {
+    const auto pts = ToMediaTime(stream.samples[i].pts, Rounding::kNearest);
+    ASSERT_TRUE(pts.has_value());
+    expected.emplace_back(
+        pts.value_or(MediaTime::Unknown()),
+        i < kChange ? VideoRotation::kNone : VideoRotation::k90);
+  }
+  std::ranges::sort(expected);
+  const ChainOutput output = Decode(stream.samples, stream.info);
+  ASSERT_TRUE(output.ended);
+  EXPECT_EQ(output.rotations, expected);
+}
+
+TEST(DecoderReconfigurationTest, H264BFramesCarryTheirInputPacketRotation) {
+  ExpectPacketRotation("h264_high_bframes.mp4");
+}
+
+TEST(DecoderReconfigurationTest, Av1PicturesCarryTheirInputPacketRotation) {
+  ExpectPacketRotation("av1_main.mp4");
+}
+
+constexpr std::array<uint8_t, 1> kVp9ShowSlotZero = {0x88};
+constexpr std::array<uint8_t, 3> kAv1ShowSlotZero = {0x1A, 0x01, 0x88};
+
+void ExpectShowExistingUsesTheDisplayPacket(ComponentFactory& factory,
+                                            std::string_view fixture,
+                                            std::span<const uint8_t> display,
+                                            std::string_view decoder) {
+  ClipStream stream = Load(fixture, StreamType::kVideo);
+  ASSERT_GE(stream.samples.size(), 2U);
+  stream.samples.resize(2);
+  ASSERT_TRUE(stream.samples.front().key_frame);
+  auto changed = std::make_shared<StreamInfo>(stream.info);
+  std::get<VideoInfo>(changed->format).rotation = VideoRotation::k90;
+  auto& shown = stream.samples.back();
+  shown.data = SharedBytes::Copy(display);
+  shown.key_frame = false;
+  shown.config_change = changed;
+  const auto display_time = ToMediaTime(shown.pts, Rounding::kNearest);
+  ASSERT_TRUE(display_time.has_value());
+
+  const ChainOutput output = Decode(factory, stream.samples, stream.info);
+  ASSERT_TRUE(output.ended);
+  EXPECT_EQ(output.decoder_name, decoder);
+  ASSERT_EQ(output.rotations.size(), 2U);
+  EXPECT_EQ(output.rotations.front().second, VideoRotation::kNone);
+  EXPECT_EQ(output.rotations.back(),
+            std::make_pair(*display_time, VideoRotation::k90));
+}
+
+TEST(DecoderReconfigurationTest, Vp9ShowExistingFrameUsesTheDisplayPacket) {
+  DesktopComponentFactory factory;
+  ExpectShowExistingUsesTheDisplayPacket(factory, "vp9_profile0.webm",
+                                         kVp9ShowSlotZero, "ffmpeg.vp9");
+}
+
+TEST(DecoderReconfigurationTest, Av1ShowExistingFrameUsesTheDisplayPacket) {
+  DesktopComponentFactory factory;
+  ExpectShowExistingUsesTheDisplayPacket(factory, "av1_main.mp4",
+                                         kAv1ShowSlotZero, "dav1d");
 }
 
 TEST(DecoderReconfigurationTest, DecodesAVp9PictureSizeChangeInBothDirections) {
@@ -299,6 +378,20 @@ TEST(DecoderReconfigurationTest,
   EXPECT_EQ(output.recreations, 1U);
   EXPECT_EQ(output.video_frames, small.samples.size() + large.samples.size());
   EXPECT_EQ(output.widths, (std::vector<int32_t>{160, 320}));
+}
+
+TEST(DecoderReconfigurationTest,
+     VideoToolboxAv1ShowExistingFrameUsesTheDisplayPacket) {
+  const VideoToolboxProbe probe;
+  if (!probe.IsHardwareDecodeSupported(CodecId::kAv1)) {
+    GTEST_SKIP() << "VideoToolbox has no hardware AV1 decoder";
+  }
+  DesktopDecoderOptions options;
+  options.videotoolbox_frame_wrapper = CoreVideoFrameWrapper();
+  DesktopComponentFactory factory(options,
+                                  std::make_shared<VideoToolboxProbe>());
+  ExpectShowExistingUsesTheDisplayPacket(factory, "av1_main.mp4",
+                                         kAv1ShowSlotZero, "videotoolbox.av1");
 }
 #endif
 

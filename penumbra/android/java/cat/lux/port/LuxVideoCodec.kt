@@ -164,6 +164,19 @@ public class LuxVideoCodec private constructor(
             codecSpecificData: Array<ByteArray>,
             surface: Surface,
             listener: Long,
+        ): LuxVideoCodec? =
+            createWithRotation(name, mime, width, height, 0, codecSpecificData, surface, listener)
+
+        @JvmStatic
+        private fun createWithRotation(
+            name: String,
+            mime: String,
+            width: Int,
+            height: Int,
+            rotationDegrees: Int,
+            codecSpecificData: Array<ByteArray>,
+            surface: Surface,
+            listener: Long,
         ): LuxVideoCodec? {
             var codec: MediaCodec? = null
             var thread: HandlerThread? = null
@@ -185,6 +198,9 @@ public class LuxVideoCodec private constructor(
                     }
                 }
                 val format = MediaFormat.createVideoFormat(mime, width, height)
+                if (rotationDegrees != 0) {
+                    format.setInteger(MediaFormat.KEY_ROTATION, rotationDegrees)
+                }
                 codecSpecificData.forEachIndexed { index, data ->
                     format.setByteBuffer("csd-$index", ByteBuffer.wrap(data))
                 }

@@ -82,14 +82,17 @@ AudioDemand MakeDemand(uint64_t epoch, int64_t wanted, int64_t queued,
 
 class WebAudioSinkTest : public testing::Test {
  protected:
-  void SetUp() override {
+  void SetUp() override { ASSERT_NO_FATAL_FAILURE(CreateSink({})); }
+
+  void CreateSink(AudioOutputSettings settings) {
     auto driver = output_.CreateAudioOutputDriver();
     ASSERT_TRUE(driver.ok());
-    state_ = output_.Audio().front();
+    state_ = output_.Audio().back();
     source_ = std::make_shared<QueueSource>();
     sink_ = std::make_unique<WebAudioSink>(
         std::move(*driver),
-        [this](PortError error) { errors_.push_back(std::move(error)); });
+        [this](PortError error) { errors_.push_back(std::move(error)); },
+        settings);
   }
 
   void StartSink(const AudioInfo& format = Format()) {
@@ -120,6 +123,37 @@ TEST_F(WebAudioSinkTest, StartOpensTheDriverAtTheStreamFormat) {
   EXPECT_EQ(state_->format->sample_rate, kRate);
   EXPECT_EQ(state_->format->channel_count, kChannels);
   EXPECT_EQ(state_->state, AudioOutputState::kSuspended);
+}
+
+TEST_F(WebAudioSinkTest, StartOpensTheDriverWithTheDefaultOutputSettings) {
+  StartSink();
+  ASSERT_TRUE(state_->format.has_value());
+  EXPECT_EQ(state_->format->latency_hint, AudioLatencyHint::kPlayback);
+  EXPECT_EQ(state_->format->queue_ms, 200);
+}
+
+TEST_F(WebAudioSinkTest, StartOpensTheDriverWithTheOutputSettingsItWasGiven) {
+  ASSERT_NO_FATAL_FAILURE(CreateSink(
+      {.latency_hint = AudioLatencyHint::kInteractive, .queue_ms = 80}));
+  StartSink();
+  ASSERT_TRUE(state_->format.has_value());
+  EXPECT_EQ(state_->format->latency_hint, AudioLatencyHint::kInteractive);
+  EXPECT_EQ(state_->format->queue_ms, 80);
+}
+
+TEST_F(WebAudioSinkTest, StartKeepsTheQueueLengthWithinWhatTheWorkletHolds) {
+  ASSERT_NO_FATAL_FAILURE(CreateSink(
+      {.latency_hint = AudioLatencyHint::kBalanced, .queue_ms = 10}));
+  StartSink();
+  ASSERT_TRUE(state_->format.has_value());
+  EXPECT_EQ(state_->format->latency_hint, AudioLatencyHint::kBalanced);
+  EXPECT_EQ(state_->format->queue_ms, kMinAudioQueueMs);
+
+  ASSERT_NO_FATAL_FAILURE(CreateSink(
+      {.latency_hint = AudioLatencyHint::kBalanced, .queue_ms = 60'000}));
+  StartSink();
+  ASSERT_TRUE(state_->format.has_value());
+  EXPECT_EQ(state_->format->queue_ms, kMaxAudioQueueMs);
 }
 
 TEST_F(WebAudioSinkTest, StartRefusesWhatItCannotPlay) {

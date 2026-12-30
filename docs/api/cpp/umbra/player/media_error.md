@@ -35,7 +35,10 @@ Returns the code that the error catalogue declares for the detail's catalogue co
 
 Each catalogue code declares its `MediaError` code in the error catalogue reference. A code that the catalogue
 does not know falls back to the code of its category. Before the metadata is known the element reports
-`MEDIA_ERR_SRC_NOT_SUPPORTED` whatever the detail says, as the HTML media element failure steps require.
+`MEDIA_ERR_SRC_NOT_SUPPORTED` whatever the detail says, as the HTML media element failure steps require. The
+exception is an HLS playlist or DASH MPD that answers the first request with an HTTP error, such as 404. That failure
+keeps `MEDIA_ERR_NETWORK`, and its detail carries the redacted URL in `url`, the status in `http_status` and `manifest`
+in `resource`.
 
 \class umbra::player::MediaError
 A fatal error with its HTML code, message and structured detail.

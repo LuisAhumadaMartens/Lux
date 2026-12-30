@@ -77,8 +77,11 @@ class WebAudioSink::DemandHandler final : public AudioOutputSink {
 };
 
 WebAudioSink::WebAudioSink(std::unique_ptr<AudioOutputDriver> driver,
-                           AudioErrorCallback on_error)
-    : driver_(std::move(driver)), on_error_(std::move(on_error)) {}
+                           AudioErrorCallback on_error,
+                           AudioOutputSettings settings)
+    : driver_(std::move(driver)),
+      on_error_(std::move(on_error)),
+      settings_(settings) {}
 
 WebAudioSink::~WebAudioSink() { Release(); }
 
@@ -108,7 +111,11 @@ absl::Status WebAudioSink::Start(AudioInfo format,
   auto handler = std::make_shared<DemandHandler>(this);
   absl::Status opened =
       driver_->Open(AudioOutputFormat{.sample_rate = format.sample_rate,
-                                      .channel_count = format.channel_count},
+                                      .channel_count = format.channel_count,
+                                      .latency_hint = settings_.latency_hint,
+                                      .queue_ms = std::clamp(settings_.queue_ms,
+                                                             kMinAudioQueueMs,
+                                                             kMaxAudioQueueMs)},
                     handler);
   if (!opened.ok()) {
     handler->Detach();

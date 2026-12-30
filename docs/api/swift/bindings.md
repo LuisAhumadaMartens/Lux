@@ -151,6 +151,10 @@ immediately. Destruction also finishes streams. Player operations are confined t
 | `StyledTextRun` | Excluded | Excluded because the Swift wrapper does not expose cues. |
 | `Subscription` | Excluded | Excluded because Swift AsyncStream owns event observation lifetime. |
 | `TextCue` | Excluded | Excluded because the Swift wrapper does not expose cues. |
+| `TextEmphasis` | Excluded | Excluded because the Swift wrapper does not expose cues. |
+| `TextEmphasisPosition` | Excluded | Excluded because the Swift wrapper does not expose cues. |
+| `TextEmphasisStyle` | Excluded | Excluded because the Swift wrapper does not expose cues. |
+| `TextEmphasisSymbol` | Excluded | Excluded because the Swift wrapper does not expose cues. |
 | `TextTrack` | Bound | Bound as LuxTextTrack value snapshots; cues are not exposed. |
 | `TextTrackKind` | Bound | Bound as LuxTextTrackKind. |
 | `TextTrackList` | Bound | Bound as an array of LuxTextTrack values. |
@@ -158,7 +162,7 @@ immediately. Destruction also finishes streams. Player operations are confined t
 | `TextTrackMode` | Bound | Bound as LuxTextTrackMode. |
 | `TimeRange` | Bound | Bound as LuxTimeRange. |
 | `TimeRanges` | Bound | Bound as arrays of LuxTimeRange values. |
-| `UnstableDebugStatistics` | Bound | Bound as LuxDebugStatistics with the members the C ABI carries: display, caps and playback path. |
+| `UnstableDebugStatistics` | Bound | Bound as LuxDebugStatistics with the members the C ABI carries: display, caps, playback path and audio underruns. |
 
 Event payload members other than sequence, current time and duration are excluded because the current C
 event struct does not carry them. This includes `ErrorEvent.error` and `WarningEvent.detail`.

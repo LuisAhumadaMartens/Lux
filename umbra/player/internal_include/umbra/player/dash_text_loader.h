@@ -36,6 +36,7 @@ struct DashTextLoaderConfig {
   std::size_t max_payload_bytes = 0;
   TextParseOptions parse;
   std::function<void(const std::string&, TextSegmentTiming)> deliver;
+  std::function<void(const TextTrackWarnings&)> warn;
 };
 
 class DashTextLoader final
@@ -49,6 +50,7 @@ class DashTextLoader final
   void Update(const std::vector<DashTextSource>& sources,
               std::string_view manifest_url, bool live);
   void Stop();
+  void SetMediaLoading(bool enabled);
 
  private:
   struct Request {
@@ -90,6 +92,7 @@ class DashTextLoader final
   bool live_ = false;
   bool pumping_ = false;
   bool stopped_ = false;
+  bool media_loading_ = true;
 };
 
 }

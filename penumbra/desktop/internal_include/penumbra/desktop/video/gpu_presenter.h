@@ -205,6 +205,8 @@ class GpuPresenter final : public WindowPresenter {
     PixelFormat format = PixelFormat::kUnknown;
     PixelSize size;
     ColorSpace color;
+    Rational sample_aspect_ratio = Rational::Of(1, 1);
+    VideoRotation rotation = VideoRotation::kNone;
     HdrStaticMetadata hdr_static_metadata;
     SurfaceTextures textures{};
     std::shared_ptr<const void> keep_alive;
@@ -363,7 +365,6 @@ class GpuPresenter final : public WindowPresenter {
       pipelines_;
   PlaneTextures planes_;
   std::optional<BoundFrame> current_;
-  Rational sample_aspect_ratio_ = Rational::Of(1, 1);
   std::optional<PixelRect> bounds_;
   VideoFit fit_ = VideoFit::kContain;
   TexturePtr offscreen_target_;

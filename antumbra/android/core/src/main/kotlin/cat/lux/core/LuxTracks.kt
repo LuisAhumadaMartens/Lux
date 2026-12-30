@@ -4,6 +4,9 @@ import cat.lux.LuxAssCuePlacement
 import cat.lux.LuxAudioTrackKind
 import cat.lux.LuxStyledCueFlag
 import cat.lux.LuxStyledRunFlag
+import cat.lux.LuxTextEmphasisPosition
+import cat.lux.LuxTextEmphasisStyle
+import cat.lux.LuxTextEmphasisSymbol
 import cat.lux.LuxTextTrackKind
 import cat.lux.LuxTextTrackMode
 import cat.lux.LuxVideoTrackKind
@@ -56,6 +59,10 @@ public data class LuxTextRun(
     val foregroundArgb: Int = -1,
     val backgroundArgb: Int = 0,
     val color: String = "",
+    val emphasisStyle: LuxTextEmphasisStyle = LuxTextEmphasisStyle.None,
+    val emphasisSymbol: LuxTextEmphasisSymbol = LuxTextEmphasisSymbol.Circle,
+    val emphasisPosition: LuxTextEmphasisPosition = LuxTextEmphasisPosition.Outside,
+    val emphasisArgb: Int = 0,
 )
 
 public data class LuxTextCue(
@@ -76,6 +83,7 @@ public data class LuxTextCue(
     val fadeOutSeconds: Double = 0.0,
     val assPlacement: LuxAssCuePlacement = LuxAssCuePlacement.NotAss,
     val assScriptHeight: Double = 0.0,
+    val shearPercent: Double = 0.0,
 )
 
 public data class LuxCueRegion(

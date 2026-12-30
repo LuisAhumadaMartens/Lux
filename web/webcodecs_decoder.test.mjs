@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { checkMediaSourceClaims } from "./media_source_driver.mjs";
 import { offerMediaOutput } from "./media_output.mjs";
 import { committedOutputFor } from "./output_commit.mjs";
 import { test } from "node:test";
@@ -473,6 +474,51 @@ test("a fault raised by the browser is deferred and carries its number", async (
   rig.created[0].init.error(new Error("again"));
   await settle();
   assert.equal(rig.sink.events.length, 1);
+});
+
+const av1 = { ...h264, codec: "av01.0.04M.08", description: undefined };
+
+const denyingRig = async (supported = false) => {
+  const rig = videoRig();
+  rig.api.MediaSource = class {
+    static isTypeSupported() {
+      return true;
+    }
+  };
+  rig.api.navigator = { mediaCapabilities: { decodingInfo: async () => ({ supported }) } };
+  await checkMediaSourceClaims(rig.api);
+  return rig;
+};
+
+const faultAfter = async (rig, config, errorName, beforeError = () => {}) => {
+  const number = rig.controller.configure(config);
+  await settle();
+  beforeError(rig.created.at(-1));
+  await settle();
+  rig.sink.events.length = 0;
+  rig.created.at(-1).init.error(new DOMException("failed", errorName));
+  await settle();
+  const [[type, faulted, fault]] = rig.sink.events;
+  assert.deepEqual([type, faulted], ["fault", number]);
+  return fault;
+};
+
+test("a codec the browser denied is unsupported when it fails before decoding anything", async () => {
+  for (const errorName of ["EncodingError", "OperationError"]) {
+    assert.equal(await faultAfter(await denyingRig(), av1, errorName), CodecFault.notSupported, errorName);
+  }
+  assert.equal(await faultAfter(await denyingRig(), av1, "QuotaExceededError"), CodecFault.reclaimed);
+});
+
+test("a decoder fault keeps its kind unless the browser denied a codec that never decoded", async () => {
+  assert.equal(await faultAfter(await denyingRig(), h264, "EncodingError"), CodecFault.decode);
+  assert.equal(await faultAfter(await denyingRig(true), av1, "EncodingError"), CodecFault.decode);
+  assert.equal(await faultAfter(videoRig(), av1, "EncodingError"), CodecFault.decode);
+  const rig = await denyingRig();
+  const decodeOne = (decoder) => decoder.init.output(new FakeFrame(0));
+  assert.equal(await faultAfter(rig, av1, "EncodingError", decodeOne), CodecFault.decode);
+  rig.controller.reset();
+  assert.equal(await faultAfter(rig, av1, "EncodingError"), CodecFault.decode);
 });
 
 test("a fault of an old configuration is dropped", async () => {
@@ -1097,6 +1143,7 @@ test("the canvas trampoline draws from its claimed frame registry and stops call
   const callbacks = new Map();
   const ticks = [];
   const draws = [];
+  const transforms = [];
   let nextCallback = 1;
   module._lux_web_canvas_event = (...args) => ticks.push(args);
   codec.api.requestAnimationFrame = (callback) => {
@@ -1110,6 +1157,9 @@ test("the canvas trampoline draws from its claimed frame registry and stops call
     clearRect() {},
     fillRect() {},
     drawImage: (...args) => draws.push(args),
+    save() {},
+    restore() {},
+    transform: (...args) => transforms.push(args),
   };
   const canvas = new EventTarget();
   Object.assign(canvas, {
@@ -1160,6 +1210,9 @@ test("the canvas trampoline draws from its claimed frame registry and stops call
   outputs.invoke(op.setCanvasFit, core, 9);
   assert.equal(outputs.invoke(op.drawCanvas, core, id, 640, 480), true);
   assert.deepEqual(draws.at(-1).slice(1), [80, 0, 480, 360]);
+  assert.equal(outputs.invoke(op.drawCanvas, core, id, 640, 480, 90), true);
+  assert.deepEqual(transforms, [[0, 1, -1, 0, 320, 180]]);
+  assert.deepEqual(draws.at(-1).slice(1), [-180, -135, 360, 270]);
   assert.equal(frame.closes, 0);
 
   const [callbackId, callback] = callbacks.entries().next().value;

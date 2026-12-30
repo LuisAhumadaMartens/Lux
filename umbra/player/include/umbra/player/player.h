@@ -104,7 +104,7 @@ class Player {
   [[nodiscard]] double current_ad_break_time() const;
   [[nodiscard]] bool CanSkipAdBreak() const;
   bool SkipAdBreak();
-  void SetAdTimeMapping(std::shared_ptr<const AdTimeMapping> mapping);
+  bool SetAdTimeMapping(std::shared_ptr<const AdTimeMapping> mapping);
   [[nodiscard]] Subscription AddAdRestrictionListener(
       std::function<void(const AdRestriction&)> listener);
   [[nodiscard]] bool is_at_live_edge() const;

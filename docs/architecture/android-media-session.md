@@ -142,3 +142,12 @@ including those of the next test suite on the same emulator. On Android 9, each 
 until `dumpsys window displays` no longer lists a pinned stack. The test that enters and exits also checks, on
 Android 9, that the stack is listed while the activity is in picture-in-picture, so the wait cannot pass unnoticed
 if the output changes.
+
+Android 9 has a second fault in the same area, in the system server's animation of a pinned stack. The animation
+starts on the `android.anim` thread, while its frames arrive on the `android.display` thread, and the two share an
+unguarded list. When their accesses interleave badly, no further frame is requested. From then on a new pinned stack
+keeps its full-screen bounds and `onPictureInPictureModeChanged` does not arrive, so every later entry on that device
+fails until it restarts. Neither an application nor a test can reach the list. The API 28 job therefore runs
+`python3 tools/android/emulator_tests.py serialise-animation-threads` after boot, which puts both threads on one
+processor at the same real-time priority so that neither interrupts the other. It changes the scheduling of the
+emulator only: the same tests run with the same time limits, and devices running Android 9 keep the fault.

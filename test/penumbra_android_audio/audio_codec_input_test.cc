@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "absl/status/status.h"
@@ -49,6 +50,40 @@ Bytes OpusHead() {
 Bytes Delay() { return {0xA0, 0x2E, 0x63, 0, 0, 0, 0, 0}; }
 
 Bytes PreRoll() { return {0x00, 0xB4, 0xC4, 0x04, 0, 0, 0, 0}; }
+
+Bytes AlacRecord() {
+  return {0x00, 0x00, 0x10, 0x00, 0x00, 0x10, 0x28, 0x0A,
+          0x0E, 0x02, 0x00, 0x00, 0x00, 0x00, 0x40, 0x04,
+          0x00, 0x17, 0x70, 0x00, 0x00, 0x00, 0xBB, 0x80};
+}
+
+TEST(AudioCodecInputTest, AlacPassesTheSpecificConfigWithoutTheBoxHeader) {
+  Bytes box = {0, 0, 0, 0};
+  const Bytes record = AlacRecord();
+  box.insert(box.end(), record.begin(), record.end());
+  const auto setup = DescribeAudioInput(Audio(CodecId::kAlac, box));
+  ASSERT_TRUE(setup.ok()) << setup.status();
+  EXPECT_EQ(setup->mime, "audio/alac");
+  EXPECT_EQ(setup->codec_specific_data, std::vector<Bytes>{record});
+}
+
+TEST(AudioCodecInputTest, ADamagedAlacConfigIsRefused) {
+  EXPECT_FALSE(
+      DescribeAudioInput(Audio(CodecId::kAlac, {0, 0, 0, 0, 1, 2})).ok());
+  EXPECT_FALSE(DescribeAudioInput(Audio(CodecId::kAlac)).ok());
+}
+
+TEST(AudioCodecInputTest, PcmCarriesItsFormatAndSpeakers) {
+  StreamInfo info = Audio(CodecId::kPcm);
+  auto& audio = std::get<AudioInfo>(info.format);
+  audio.sample_format = SampleFormat::kS16;
+  audio.channel_mask = 0x3;
+  const auto setup = DescribeAudioInput(info);
+  ASSERT_TRUE(setup.ok()) << setup.status();
+  EXPECT_EQ(setup->mime, "audio/raw");
+  EXPECT_EQ(setup->sample_format, SampleFormat::kS16);
+  EXPECT_EQ(setup->channel_mask, 0xCU);
+}
 
 TEST(AudioCodecInputTest, RawAacPassesTheAudioSpecificConfig) {
   StreamInfo info = Audio(CodecId::kAac, {0x11, 0x90});

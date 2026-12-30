@@ -179,7 +179,8 @@ TEST_F(UiDriverTest, APlayerWarningBecomesTheWarningNotice) {
   player_.sample.warning =
       PlaybackWarned{.code = base::ErrorCode::kDecoderFallback,
                      .severity = base::ErrorSeverity::kDegraded,
-                     .retryable = false};
+                     .retryable = false,
+                     .sequence = 1};
   player_.Emit(PlayerSignal::kWarning);
   const auto snapshot = driver_->TakeSnapshot();
   ASSERT_TRUE(snapshot->modes.warning.has_value());
@@ -201,11 +202,15 @@ TEST_F(UiDriverTest, AttachReproducesTheWarningOfAPlayingPlayer) {
   player_.sample.warning =
       PlaybackWarned{.code = base::ErrorCode::kCapabilityChanged,
                      .severity = base::ErrorSeverity::kDegraded,
-                     .retryable = true};
+                     .retryable = true,
+                     .sequence = 7};
   Create();
   const auto snapshot = driver_->TakeSnapshot();
   ASSERT_TRUE(snapshot->modes.warning.has_value());
   EXPECT_EQ(snapshot->modes.warning->code, base::ErrorCode::kCapabilityChanged);
+  EXPECT_EQ(snapshot->modes.warning->severity, base::ErrorSeverity::kDegraded);
+  EXPECT_TRUE(snapshot->modes.warning->retryable);
+  EXPECT_EQ(snapshot->modes.warning->sequence, 7U);
   EXPECT_EQ(snapshot->modes.phase, PlaybackPhase::kPlaying);
 }
 
@@ -215,7 +220,8 @@ TEST_F(UiDriverTest, AttachShowsTheErrorAndNotTheWarningOfAFailedPlayer) {
   player_.sample.warning =
       PlaybackWarned{.code = base::ErrorCode::kCapabilityChanged,
                      .severity = base::ErrorSeverity::kDegraded,
-                     .retryable = true};
+                     .retryable = true,
+                     .sequence = 1};
   Create();
   const auto snapshot = driver_->TakeSnapshot();
   EXPECT_TRUE(snapshot->modes.error.has_value());
@@ -271,6 +277,33 @@ TEST_F(UiDriverTest, LiveDurationIsReportedAsLive) {
   EXPECT_TRUE(snapshot->seek_bar.live);
   EXPECT_EQ(snapshot->seek_bar.window_start_us, 10'000'000);
   EXPECT_EQ(snapshot->seek_bar.window_end_us, 70'000'000);
+}
+
+TEST_F(UiDriverTest, APausedLoadPlacesTheSeekBarAtThePlayersPosition) {
+  Create();
+  player_.sample.has_source = true;
+  player_.sample.paused = true;
+  player_.Emit(PlayerSignal::kLoadStart);
+  player_.sample.duration_known = true;
+  player_.sample.live = true;
+  player_.sample.position_us = 24'400'000;
+  player_.sample.seekable = TimeRange{.start_us = 0, .end_us = 29'400'000};
+  player_.Emit(PlayerSignal::kDurationChange);
+  const auto snapshot = driver_->TakeSnapshot();
+  EXPECT_EQ(snapshot->seek_bar.playhead.position_us, 24'400'000);
+  EXPECT_EQ(driver_->State().media.value_position_us, 24'400'000);
+}
+
+TEST_F(UiDriverTest, APlayingPlayersWindowLeavesThePlayheadToTimeUpdates) {
+  Create();
+  StartPlaying();
+  player_.sample.paused = false;
+  player_.sample.duration_known = true;
+  player_.sample.live = true;
+  player_.sample.position_us = 24'400'000;
+  player_.sample.seekable = TimeRange{.start_us = 0, .end_us = 29'400'000};
+  player_.Emit(PlayerSignal::kDurationChange);
+  EXPECT_EQ(driver_->State().media.playhead.position_us, 0);
 }
 
 TEST_F(UiDriverTest, LiveEdgeSignalsMoveTheBadgeAndItsActivationSeeksToLive) {

@@ -110,6 +110,9 @@ class AudioSink {
   [[nodiscard]] virtual bool OutputLatencyIncludesQueue() const {
     return false;
   }
+  [[nodiscard]] virtual std::optional<uint64_t> GetUnderrunCount() const {
+    return std::nullopt;
+  }
   virtual absl::Status Stop() = 0;
 };
 

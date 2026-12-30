@@ -117,13 +117,17 @@ EXTRA_PUBLIC_TYPES = {
     "TextTrackMode": "Bound as LuxTextTrackMode.",
     "TextTrackListEventType": "Bound as the text-track LuxEvent cases.",
     "StyledTextRun": "Excluded because the Swift wrapper does not expose cues.",
+    "TextEmphasis": "Excluded because the Swift wrapper does not expose cues.",
+    "TextEmphasisPosition": "Excluded because the Swift wrapper does not expose cues.",
+    "TextEmphasisStyle": "Excluded because the Swift wrapper does not expose cues.",
+    "TextEmphasisSymbol": "Excluded because the Swift wrapper does not expose cues.",
     "TextCue": "Excluded because the Swift wrapper does not expose cues.",
     "BitmapCue": "Excluded because the Swift wrapper does not expose cues.",
     "TextTrack": "Bound as LuxTextTrack value snapshots; cues are not exposed.",
     "TextTrackList": "Bound as an array of LuxTextTrack values.",
     "MetricStability": "Excluded because the C ABI carries no stability marker; unstable values are grouped as LuxStatistics.unstableDebug.",
     "Statistic": "Bound as optional values.",
-    "UnstableDebugStatistics": "Bound as LuxDebugStatistics with the members the C ABI carries: display, caps and playback path.",
+    "UnstableDebugStatistics": "Bound as LuxDebugStatistics with the members the C ABI carries: display, caps, playback path and audio underruns.",
     "StatisticsSnapshot": "Bound as LuxStatistics.",
 }
 

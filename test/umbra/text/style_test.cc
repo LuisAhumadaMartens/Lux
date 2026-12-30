@@ -175,6 +175,7 @@ penumbra::CaptionPreferences PlatformPreferences() {
       .window_opacity = 0.3,
       .edge_style = penumbra::CaptionEdgeStyle::kRaised,
       .position_offset_percent = -12,
+      .defaults = {},
   };
 }
 

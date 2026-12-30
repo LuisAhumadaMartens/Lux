@@ -257,9 +257,10 @@ claim returns no `FrameOutput` and the port can play only through MSE.
 ### The boundary
 
 To keep the loader small, the C++ side calls JavaScript through one trampoline with an operation number and four
-unsigned arguments (`FrameOutputOperation` covers frame registry, codec and canvas operations), and two typed calls for the operations
-that carry more data: configuring a codec (the codec string, the description bytes and the dimensions are read from
-module memory) and decoding a chunk. A `Codec` registers a numeric controller identifier and keeps the frame output
+unsigned arguments (`FrameOutputOperation` covers frame registry, codec, canvas and audio operations), and three
+typed calls for the operations that carry more data: configuring a codec (the codec string, the description bytes and
+the dimensions are read from module memory), decoding a chunk, and opening the audio output (the sample rate, the
+channel count, the demand epoch, the latency category and the queue length). A `Codec` registers a numeric controller identifier and keeps the frame output
 alive until it closes. Callbacks come back through
 one export, `lux_web_codec_event(core, event, configuration, a … h, payload)`, where the event is configured, video
 frame, audio data, dequeue, flushed or fault. The `a … h` arguments carry the event's numbers and `payload` points to
@@ -281,7 +282,7 @@ the median of the last eight intervals. The port answers each tick on the contro
 1. Read the reference player's snapshot: its media time `t` and rate `r`.
 2. Ask the sink to run a frame at `t + interval × r`.
 3. The sink takes the due frame from the queue. With one, it asks the driver to draw it scaled to fit the canvas,
-   honouring the stream's sample aspect ratio. With none, it draws nothing.
+   using the upright display aspect ratio. With none, it draws nothing.
 
 ### `CanvasVideoSink` and `WebCodecsFrameLoop`
 
@@ -294,7 +295,7 @@ control sequence.
 |------|-----------|
 | Target time | The loop reads (media time, rate) from the supplied clock and runs the sink at `t + interval × rate`. A rate at or below zero, or an interval that is zero or not finite, adds nothing. The lead is capped at 250 ms, so a throttled tab cannot pull frames far ahead. A tick without a clock reading or with an unknown media time does nothing. |
 | One frame per tick | `RunFrame` calls `TakeDueFrame` once. With no due frame it draws nothing and the frame on screen stays. |
-| Draw request | The frame's identifier from its `VideoFrameHandle`, and a display size whose width is the frame width times the sample aspect ratio (set with `VideoSink::SetVideoInfo`, which the reference player calls) and whose height is the frame height. An unusable ratio leaves the frame size. |
+| Draw request | The frame's identifier, unturned display size and clockwise rotation. A draw uses the frame's video information when available, or the stream information from `VideoSink::SetVideoInfo`. If neither supplies a display size, the sink scales the frame width by the sample aspect ratio. |
 | Refusal | A frame without opaque storage, or a draw that fails, calls `OnFrameRefused` and counts as a dropped frame. The sink keeps drawing on later ticks. Opaque storage on this output path holds a `VideoFrameHandle` from the WebCodecs decoder. |
 | Frame on screen | The sink holds the newest frame it was given to draw, whether or not the draw succeeded, so one frame is open beyond the queue. A frame that cannot be named does not replace it. |
 | Context restored | The loop passes `OnContextRestored` to the sink, which draws the frame on screen again. A failed redraw is not a dropped frame, because the viewer was never owed a new frame. |
@@ -309,7 +310,8 @@ control sequence.
 | size or device pixel ratio change | the backing store follows the element's box in device pixels before the next draw |
 
 `CanvasPresenter` looks up each frame in the session registry and draws it into a centred rectangle based on the
-requested display size and the fit. Under `contain`, the default, the rectangle is the largest one of the display
+requested display size and the fit. Both rendering paths swap the display axes for 90 and 270 degrees and rotate
+the source within the resulting rectangle. Under `contain`, the default, the rectangle is the largest one of the display
 aspect ratio inside the box. Under `cover` it is the smallest one that covers the box, so it reaches outside the box
 and the viewport or the 2D clip crops it. Under `stretch` it is the box. `CanvasVideoSink::SetDisplaySettings` takes
 `DisplaySettings::fit`, `Canvas::Draw` sends it to the presenter with the operation `setCanvasFit` when it changes,
@@ -350,8 +352,21 @@ queue < low watermark ──demand{frames wanted, frames queued, context time}�
 - The cross-origin isolated threaded engine uses a `SharedArrayBuffer` for PCM. The producer publishes its write
   position after copying samples and the worklet publishes its read position after rendering them. Each render quantum
   reads directly from the ring. A low-watermark message still wakes the engine to refill the ring and report clock data.
-- The worklet keeps at most one demand outstanding. The shared ring refills below 50 ms and targets 100 ms.
-  The `MessagePort` path refills below 100 ms and targets 200 ms to allow for reply delivery.
+- The driver opens the `AudioContext` at the sample rate of the stream with the latency category of the
+  `audio.output.latency_hint` setting, `playback` by default. Both settings arrive in
+  `PlayerConfig::audio_output` and hold for the life of the player. The category changes the size of the device
+  buffer and with it the delay the browser reports; the clock reads that delay from the output timestamp, so the
+  category does not move the sound against the picture.
+- The worklet keeps at most one demand outstanding. The `audio.output.queue_ms` setting sizes its queue on both
+  paths ([ADR-0091](../adr/0091-pass-audio-output-settings-in-the-player-config-under-platform-neutral-keys.md)),
+  200 ms by default. The queue has to outlast a demand that waits for a busy main thread. The sink holds the length
+  to the range of the setting, 50 to 2000, and the driver raises a queue that would hold less than two device
+  buffers to that size.
+- The worklet asks for more while half of its queue and one device buffer are still queued. The device buffer is the
+  audio the browser takes at once, which the driver reads from `AudioContext.baseLatency`: 1024 frames at 48 kHz
+  with the `playback` category in Chromium 161 on macOS, and 256 with `interactive`. The worklet renders that buffer
+  in one burst, so a mark at half of the queue alone would leave the main thread up to one device buffer less time to
+  answer. With the default settings both paths ask at 121.3 ms.
 - The sink can return fewer frames than requested. An atomic acknowledgement or an empty message completes a demand
   even when the sink writes no frames, so the worklet can ask again on the next render quantum. It plays silence for
   missing frames and reports the total underrun frames for the current epoch with each demand. The reference player
@@ -368,12 +383,18 @@ queue < low watermark ──demand{frames wanted, frames queued, context time}�
 - The worklet timestamps each demand at the end of the render quantum, when its reported queue depth applies.
   The driver copies samples out of module memory into the shared ring or a transferable buffer.
 
-In headless Chromium on macOS the AAC and Opus clips played without steady-state underruns on either path.
-The shared path held 49.3 ms at each steady-state refill and demand delivery took at most one 2.7 ms render
-quantum as measured by the audio context clock. The 50 ms watermark leaves room for scheduling jitter, with a
-100 ms target that limits the amount of queued audio. The existing message path held 98.7 ms at refill with a
-200 ms target. The browser tests record these depths alongside underruns and count PCM messages to verify which
-transport is active.
+The shared ring first targeted 100 ms, because demands in headless Chromium on macOS arrived within one 2.7 ms
+render quantum. A later capture on a loaded machine delivered a demand 82.67 ms after it was posted, past the
+50 ms left in the ring, and underran by 2,816 frames. Shared memory removes the PCM reply, but the demand still
+crosses the main thread, so both paths keep the same queue.
+
+In headless Chromium 161 on macOS, with the default `playback` category and its 1024-frame device buffer, the AAC
+and Opus clips played without underruns on either path, and each path held 120 ms of its 200 ms at every
+steady-state refill. The audio context clock advances one device buffer at a time, so it showed each demand as
+answered 16 ms after the worklet sent it. With the `interactive` category, a 256-frame device buffer and a queue
+length of 400, the clock showed every demand answered within the render quantum that sent it, and each path held
+202.7 ms of its 400 ms. The browser tests record these depths alongside underruns and count PCM messages to verify
+which transport is active.
 
 ### Latency and the clock
 
@@ -390,6 +411,14 @@ output_delay = demand.context_time − timestamp.context_time
 If the timestamp is unavailable, the driver subtracts elapsed context time from
 `baseLatency + outputLatency`, treating missing latency values as zero. The delay can
 be negative when the device has already played past the demand's context time.
+
+Firefox before 164 on Linux and other X11 desktops can deadlock a page inside `getOutputTimestamp()` or
+`outputLatency`. The first query holds the lock of the audio graph while it waits for PulseAudio, and PulseAudio waits
+for a data callback that needs that lock. The tab then stops answering for good. Mozilla fixed this in
+[bug 2087988](https://bugzilla.mozilla.org/show_bug.cgi?id=2087988). On those versions the driver reads neither value.
+It assumes an output latency of 25 ms, which is the figure that Firefox itself reports on Linux when it resists
+fingerprinting. Sound from a device with a much longer delay, such as a Bluetooth headset, therefore trails the picture
+by the difference. The user agent does not show the point release, so ESR 153 takes this path too.
 
 The sink adds the queued duration to the delay and floors it at zero.
 When the queue has drained, the calculation uses the current render position as the earliest
@@ -547,6 +576,12 @@ adding up over successive device buffers.
 | A rate of 0.5x or 2x keeps the pitch of the audio heard | `PortableAudioConverterTest`; the browser pitch test, which reads the loudest bin of an analyser on the worklet output for a 440 Hz Opus tone at 1x, 0.5x and 2x, which must stay within 15 percent of 440 Hz (a pitch that followed the rate would sit at 220 Hz or 880 Hz) |
 | A muted play without user activation advances the clock at rate 1 and draws frames; an unmute and a later gesture play sound with no jump at the switch | `MutedAutoplayTest`; `WebAudioSinkTest`; the browser muted autoplay test, once #1073 wires the port |
 | Audio and video take the same path | `OutputPathTest`; `WebPortTest` |
+
+The flash and beep meter sends one batch per 16 render quanta and flushes the final partial batch.
+It uses each quantum's sample position to measure audio onsets independently of message delivery.
+On captures at 50 Hz or faster, the test reports the D-02 result even if the engine clock fails its
+5 ms spread check. Its diagnostics include the output timestamp spread, the engine clock spread
+against the monotonic clock, worklet underruns, and demand delivery delay.
 
 ## Not on this path
 

@@ -313,6 +313,14 @@ std::optional<absl::Time> FakeSampleSource::TimelineStartDate() const {
   return control_->timeline_start;
 }
 
+void FakeSampleSource::SetMediaLoading(bool enabled) {
+  control_->media_loading.push_back(enabled);
+  if (enabled && control_->media_resume_error.has_value()) {
+    const auto sink = control_->sink;
+    sink->OnSourceError(*control_->media_resume_error);
+  }
+}
+
 void FakeSampleSource::Close() { control_->closed = true; }
 
 }

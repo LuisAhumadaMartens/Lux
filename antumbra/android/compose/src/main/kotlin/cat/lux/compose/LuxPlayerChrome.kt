@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -371,7 +372,7 @@ private fun LuxSpinner(
     modifier: Modifier,
 ) {
     val icon = strings.icon("icon.spinner") ?: return
-    val turning = style.spinnerMillis > 0
+    val turning = !prefersReducedMotion() && style.spinnerMillis > 0
     val angle =
         if (turning) {
             rememberInfiniteTransition(label = "spinner").animateFloat(
@@ -390,6 +391,7 @@ private fun LuxSpinner(
         modifier =
             modifier
                 .testTag("spinner")
+                .progressSemantics()
                 .size(style.target)
                 .graphicsLayer { rotationZ = angle?.value ?: 0f },
         colorFilter = ColorFilter.tint(style.buttonForeground),

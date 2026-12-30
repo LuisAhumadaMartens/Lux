@@ -23,8 +23,6 @@
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
 #include "tools/path_validation.h"
-#include "umbra/player/player.h"
-#include "umbra/player/player_access.h"
 
 namespace lux::cli {
 
@@ -55,23 +53,25 @@ class PcmCapture {
     return {};
   }
 
-  std::unique_ptr<umbra::player::Player> CreatePlayer(
-      umbra::player::PlayerOptions options,
-      const std::optional<std::string>& capture_path) {
+  bool Open(const std::optional<std::string>& capture_path) {
     if (!capture_path) {
-      return umbra::player::Player::Create(std::move(options));
+      return true;
     }
     stream_.open(tools::ValidatePath(tools::ValidateName(*capture_path), true),
                  std::ios::binary | std::ios::trunc);
     if (!stream_) {
       std::cerr << "cannot open the PCM capture\n";
-      return nullptr;
+      return false;
     }
-    penumbra::desktop::DesktopPortOptions desktop;
-    desktop.headless = true;
-    desktop.headless_display = {.width = options.headless_display_width,
-                                .height = options.headless_display_height};
-    desktop.ca_bundle_path = options.ca_bundle_path;
+    return true;
+  }
+
+  [[nodiscard]] bool IsOpen() const { return stream_.is_open(); }
+
+  void Attach(penumbra::desktop::DesktopPortOptions& desktop) {
+    if (!IsOpen()) {
+      return;
+    }
     desktop.audio_sink_factory =
         [this]() -> absl::StatusOr<std::unique_ptr<penumbra::AudioSink>> {
       penumbra::desktop::PacedAudioSinkOptions paced;
@@ -83,13 +83,6 @@ class PcmCapture {
       return std::make_unique<penumbra::desktop::PacedAudioSink>(
           std::move(paced));
     };
-    auto port = penumbra::desktop::CreatePort(std::move(desktop));
-    if (!port.ok()) {
-      std::cerr << port.status() << '\n';
-      return nullptr;
-    }
-    return umbra::player::internal::PlayerAccess::CreateWithPort(
-        std::move(options), *std::move(port));
   }
 
   bool Finish() {

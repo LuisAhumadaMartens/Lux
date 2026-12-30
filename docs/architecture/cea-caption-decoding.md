@@ -86,8 +86,9 @@ switch is on, it reports captions as requested, with the font scale, typeface, t
 window colours and edge type of the user's caption style. An outline edge maps to a uniform edge, and
 a typeface that matches none of Android's caption families is left unset. While the switch is off it
 reports no preference at all, so the caption style never replaces the theme's for a viewer who has not
-asked for captions. The provider listens for changes and sends each observer a complete snapshot. No
-Android port creates it yet, so an Android player does not follow the preference until one does.
+asked for captions. The Android port creates a provider for each player instance. When an integrator enables
+`text.follow_system_preference`, the player reads the current preference for initial caption selection. The provider
+listens for changes and sends each observer a complete snapshot.
 
 Subtitle renditions that the manifest declares are candidates for the same default. These are HLS
 `SUBTITLES` renditions (forced when `FORCED=YES`) and DASH text adaptation sets (forced when they carry the

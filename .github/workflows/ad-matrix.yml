@@ -7,6 +7,7 @@ on:
       - .github/workflows/ad-matrix.yml
       - antumbra/generated/design-tokens.css
       - penumbra/web/**
+      - test/fixtures/web/ad_content/**
       - test/fixtures/web/av_sync/**
       - test/fixtures/web/hls_switch/**
       - test/umbra/demux/fixtures/abr_baseline_160x90.mp4
@@ -32,6 +33,7 @@ on:
       - .github/workflows/ad-matrix.yml
       - antumbra/generated/design-tokens.css
       - penumbra/web/**
+      - test/fixtures/web/ad_content/**
       - test/fixtures/web/av_sync/**
       - test/fixtures/web/hls_switch/**
       - test/umbra/demux/fixtures/abr_baseline_160x90.mp4

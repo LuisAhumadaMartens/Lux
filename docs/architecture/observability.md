@@ -76,6 +76,10 @@ attached the macros admit whatever any output admits; `SetLogLevel` and `SetLogC
 attached or a sink is installed with `SetSink`, which takes precedence over every output. A record logged by an
 output while it is writing one is dropped.
 
+The segment fetcher records each HLS segment key request and its arrival as `net` debug records, `segment key
+requested` and `segment key received`, and as the `key_requested` and `key_received` trace events. The records
+carry the redacted key URL and the number of bytes received, never the key.
+
 `PortSink` formats a record as one line, `[net] message key=value`, and passes
 it to a `penumbra::LogSink` with the matching severity; a rejection is counted, never retried. A port must not
 be called from inside one of its own callbacks, so a record logged there is posted to the control sequence.
@@ -144,6 +148,7 @@ it.
 | `buffer` | `buffer_ahead_ms` | Counter | Playback state machine, when the buffered time ahead of the playhead changes |
 | `decode` | `frames_decoded` | Counter | Playback state machine, from the port snapshot |
 | `render` | `frames_dropped` | Counter | Playback state machine, from the port snapshot |
+| `audio` | `audio_underruns` | Counter | Playback state machine, from the port snapshot |
 | `text` | `glyph_rasterise` | Instant | Desktop UI glyph atlas, when a caption or interface glyph is missing from the atlas and is rasterised |
 
 Counters are recorded when their value changes, so a quiet counter does not fill the ring. Decode, decrypt,
@@ -200,6 +205,12 @@ and initialisation segments. Startup failures count only failures before the fir
 a startup or buffering stall. Rendition switches count only updates that change bitrate. Dropped frames are
 renderer-reported frame drops, and live latency is the latest live-edge-to-playhead distance. These Lux-
 specific metrics do not claim CTA-2066 status.
+
+Audio underruns are an unstable debug statistic. A port whose audio sink can count them answers
+`AudioSink::GetUnderrunCount`, and the statistic accumulates the increases that the state machine reads with each
+snapshot; a seek neither resets nor repeats them. The Android `AudioTrack` sink counts them from
+`AudioTrack.getUnderrunCount`, across the tracks it opens after a route change or an error. The other ports report
+nothing, so the statistic is absent there.
 
 The playback state machine produces `PlaybackStart`, `PlaybackStall`, `PlaybackFailed` and `PlaybackSessionEnded`
 from its state transitions, read against the tick clock of its configuration (a machine without a clock reports

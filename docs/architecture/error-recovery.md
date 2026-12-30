@@ -55,7 +55,7 @@ an optional `LivePositionProbe`.
 
 | Failure | Action |
 |---------|--------|
-| `Unavailable`, `DeadlineExceeded`, `DataLoss` (timeouts, resets, `408`, `429`, `5xx`, a wrong body size) | Retry |
+| `Unavailable`, `DeadlineExceeded`, `DataLoss` (timeouts, resets, `408`, `429`, `5xx`, `425` for a media segment, a wrong body size) | Retry |
 | The same with a valid `Retry-After` up to `network.retry.max_backoff_ms` | Retry after exactly that delay |
 | The same with a longer `Retry-After` | Fail over at once and hold the pathway until the deadline |
 | `429` without a valid `Retry-After` | Ordinary jittered backoff |
@@ -65,6 +65,11 @@ an optional `LivePositionProbe`.
 | `PermissionDenied` | Never retried; fail over, then fatal |
 | `InvalidArgument`, `OutOfRange` (other `4xx`, a range answered in full) | Not retried; fail over |
 | Anything else | Fatal |
+
+`425 Too Early` is retried only for a media segment request, whether it was demanded or prefetched, because a live
+server may answer so for a segment it has not published yet
+([ADR-0094](../adr/0094-retry-a-media-segment-request-answered-with-425-too-early.md)). For an initialisation segment,
+a segment index or a key it stays an other `4xx`.
 
 A `Retry-After` is valid when it is a number of seconds, at most one day. An HTTP date is treated as absent,
 because Umbra has no wall clock in this layer, and so ordinary backoff applies. The fetcher attaches the payload,
@@ -94,6 +99,15 @@ source supplies the redundancy and rendition interfaces:
 
 - `RedundancyProvider::SourcesFor(track)` returns the ordered sources of a rendition, the primary first. It also
   receives `PathwayClone` entries from each steering refresh so that the HLS parser can build the cloned pathways.
+- HLS redundant variants that declare no `PATHWAY-ID` form pathways by the host of their media playlist, so a failed
+  host stays excluded in every rendition, however many playlists each rendition lists on it and in whatever order.
+  Within a pathway, each media playlist is a copy of its own. A failure that concerns one playlist excludes only that
+  copy. A failure that concerns the whole host also excludes only the failed copy while the rendition still has another
+  usable playlist there, and excludes the host once it has none. For unnamed pathways, a long `Retry-After` holds the
+  failed playlist separately from the ordinary exclusion, so each playlist keeps its own deadline. Failing over never
+  selects another source that names the failed playlist. These pathway
+  identifiers start with a line break, which a declared `PATHWAY-ID` cannot contain and which the steering parser
+  rejects in a clone ID or a `PATHWAY-PRIORITY` entry, so they never collide.
 - `RenditionControl` excludes and restores renditions and returns the alternative that selection picks.
 - `RecoveryObserver` receives one `RecoveryEvent` per step (retry, resync, failover, exclusion, restoration, steering
   applied, fatal), which feeds the logs and the QoE statistics (#126).
@@ -113,7 +127,9 @@ which fails over only when another source exists and otherwise keeps the stream 
 
 A fatal network result is `LUX-1003` (`MEDIA_ERR_NETWORK`), or `LUX-1002` when the last cause was `401` or `403`.
 When the fetcher reports corrupt media, such as an encrypted HLS segment that fails decryption, the terminal
-`MediaError.detail` keeps `LUX-3001`. A failure before metadata is available uses `MEDIA_ERR_SRC_NOT_SUPPORTED`.
+`MediaError.detail` keeps `LUX-3001`. A failure before metadata is available uses `MEDIA_ERR_SRC_NOT_SUPPORTED`,
+except when the first request for an HLS playlist or DASH MPD fails with an HTTP error status: that failure is
+`MEDIA_ERR_NETWORK`, and a `404` or `410` there is `LUX-1003` with `resource` set to `manifest`.
 The context holds the redacted `url`, the `http_status`, the number of `attempts` and the canonical `cause`.
 `ManifestLoadRecovery` applies the same classification to the manifest load: a `4xx` is fatal at once, and timeouts and
 `5xx` retry with the same backoff and then fail with the same error, with the manifest URL and status in its detail.

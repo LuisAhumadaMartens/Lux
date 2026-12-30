@@ -107,6 +107,7 @@ class InterstitialSplicer final : public SampleSource {
   [[nodiscard]] bool SelectVideoTrack(std::string_view id) override;
   [[nodiscard]] bool ClearVideoTrackSelection() override;
   [[nodiscard]] size_t QueuedVideoContinuation() const override;
+  [[nodiscard]] std::shared_ptr<SampleLedger> Ledger() const override;
   [[nodiscard]] bool RestartTrack(penumbra::SeekTicket ticket,
                                   uint32_t track_id,
                                   const TrackRestart& window) override;
@@ -119,6 +120,7 @@ class InterstitialSplicer final : public SampleSource {
   [[nodiscard]] std::optional<absl::Time> DateAt(
       penumbra::MediaTime position) const override;
   [[nodiscard]] std::optional<absl::Time> TimelineStartDate() const override;
+  void SetMediaLoading(bool enabled) override;
   void Close() override;
 
  private:

@@ -36,7 +36,7 @@ The report records what an application can call, not what plays on Android today
 | `Player::SetClientSideAdBreaks` | `LuxPlayer.setClientSideAdBreaks` | Bound | Bound. |
 | `Player::SetServerGuidedAdBreaks` | `LuxPlayer.setServerGuidedAdBreaks` | Bound | Bound. |
 | `Player::SetStitchedAdBreaks` | `LuxPlayer.setStitchedAdBreaks` | Bound | Bound. |
-| `Player::SetVideoOutput` | — | Excluded | Excluded until the Android Penumbra port can take a Surface (#185). |
+| `Player::SetVideoOutput` | `LuxPlayer.setVideoSurface` | Bound | Bound with the Surface that hosts the picture, or null to detach. |
 | `Player::SkipAdBreak` | `LuxPlayer.skipAdBreak` | Bound | Bound. |
 | `Player::Statistics` | `LuxPlayer.statistics` | Bound | Bound as a LuxStatistics snapshot. |
 | `Player::ad_breaks` | `LuxPlayer.adBreaks` | Bound | Bound as LuxAdBreak snapshots. |
@@ -174,12 +174,12 @@ Track events carry the track identifier and DRM session events the session as JS
 | `DrmSessionInfo` | `LuxQueueEntry$Event.detail` | Bound | Bound as JSON in the event detail. |
 | `ElementState` | `LuxEvent.currentTime`, `LuxEvent.duration` | Bound | Bound on every event; the other members are player properties. |
 | `EventType` | `LuxEventType` | Bound | Bound. |
-| `FastSeekSnap` | — | Excluded | Excluded because the C ABI does not expose a fast-seek snap configuration. |
+| `FastSeekSnap` | `LuxPlayer.setSetting` | Bound | Bound through the playback.seek.fast_mode_snap setting. |
 | `KeyStatus` | `LuxQueueEntry$Event.detail` | Bound | Bound as JSON in the event detail. |
 | `KeyStatusEntry` | `LuxQueueEntry$Event.detail` | Bound | Bound as JSON in the event detail. |
-| `LogLevel` | — | Excluded | Excluded because the C ABI does not carry engine logs. |
-| `LogRecord` | — | Excluded | Excluded because the C ABI does not carry engine logs. |
-| `LogSink` | — | Excluded | Excluded because the C ABI does not carry engine logs. |
+| `LogLevel` | `LuxLogLevel` | Bound | Bound. |
+| `LogRecord` | `LuxLogRecord` | Bound | Bound. |
+| `LogSink` | `LuxLogSink` | Bound | Bound; records are posted to the player's looper. |
 | `MediaError` | `LuxPlayerError` | Bound | Bound. |
 | `MediaErrorCode` | `LuxMediaErrorCode` | Bound | Bound. |
 | `MetricStability` | — | Excluded | Excluded because the C ABI carries no stability marker. |
@@ -190,7 +190,7 @@ Track events carry the track identifier and DRM session events the session as JS
 | `PlaybackPathKind` | `LuxPlaybackPath` | Bound | Bound. |
 | `PlaybackPathReason` | `LuxPlaybackPathReason` | Bound | Bound. |
 | `Player` | `LuxPlayer` | Bound | Bound. |
-| `PlayerOptions` | — | Excluded | Excluded because the C ABI owns task-runner configuration and does not accept C++ callbacks. |
+| `PlayerOptions` | — | Excluded | Excluded because the LuxPlayer constructor supplies the task runner, headless mode and the log and trace sinks, while preroll, the audible rate limits, the autoplay gate, evidence capture, the CA bundle path and the headless display size are not in the C ABI. |
 | `Preload` | `LuxPreload` | Bound | Bound. |
 | `ReadyState` | `LuxPlayer.readyState` | Bound | Bound as the numeric value. |
 | `RenditionCapReason` | `LuxRenditionCapReason` | Bound | Bound. |
@@ -204,6 +204,10 @@ Track events carry the track identifier and DRM session events the session as JS
 | `StyledTextRun` | `LuxTextRun` | Bound | Bound. |
 | `Subscription` | `LuxPlayer.events`, `LuxPlayer.listener` | Bound | Flow collection and the listener property own event observation. |
 | `TextCue` | `LuxTextCue` | Bound | Bound. |
+| `TextEmphasis` | `LuxTextRun` | Bound | Bound as the emphasis properties of LuxTextRun. |
+| `TextEmphasisPosition` | `LuxTextEmphasisPosition` | Bound | Bound. |
+| `TextEmphasisStyle` | `LuxTextEmphasisStyle` | Bound | Bound. |
+| `TextEmphasisSymbol` | `LuxTextEmphasisSymbol` | Bound | Bound. |
 | `TextTrack` | `LuxTextTrack` | Bound | Bound as snapshots; the player holds the operations. |
 | `TextTrackKind` | `LuxTextTrackKind` | Bound | Bound. |
 | `TextTrackList` | `LuxPlayer.textTracks` | Bound | Bound as a list. |
@@ -213,25 +217,21 @@ Track events carry the track identifier and DRM session events the session as JS
 | `TimeRanges` | `LuxPlayer.buffered`, `LuxPlayer.seekable` | Bound | Bound as lists. |
 | `TimedMetadata` | `LuxTimedMetadata` | Bound | Bound. |
 | `TimedMetadataKind` | `LuxTimedMetadataKind` | Bound | Bound. |
-| `TraceCategory` | — | Excluded | Excluded because the C ABI does not carry engine traces. |
-| `TracePhase` | — | Excluded | Excluded because the C ABI does not carry engine traces. |
-| `TraceRecord` | — | Excluded | Excluded because the C ABI does not carry engine traces. |
-| `TraceSink` | — | Excluded | Excluded because the C ABI does not carry engine traces. |
+| `TraceCategory` | `LuxDiagnosticCategory` | Bound | Bound as LuxDiagnosticCategory, shared by logs and traces. |
+| `TracePhase` | `LuxTracePhase` | Bound | Bound. |
+| `TraceRecord` | `LuxTraceRecord` | Bound | Bound. |
+| `TraceSink` | `LuxTraceSink` | Bound | Bound; records are posted to the player's looper. |
 | `UnstableDebugStatistics` | `LuxStatistics` | Bound | Bound with the members the C ABI carries. |
-| `VideoOutputResult` | — | Excluded | Excluded until the Android Penumbra port can take a Surface (#185). |
+| `VideoOutputResult` | `LuxPlayer.setVideoSurface` | Bound | Bound as success or the LuxStatus of the thrown LuxException. |
 | `VideoTrack` | `LuxVideoTrack` | Bound | Bound. |
 | `VideoTrackKind` | `LuxVideoTrackKind` | Bound | Bound. |
 
 ## C ABI functions
 
-The JNI sources call 113 C ABI functions. These are not called.
+The JNI sources call 125 C ABI functions. These are not called.
 
 | C ABI function | Reason |
 |---|---|
-| `lux_http_request_fail` | Excluded until Android networking supplies the HTTP transport (#189). |
-| `lux_http_request_finish` | Excluded until Android networking supplies the HTTP transport (#189). |
-| `lux_http_request_receive` | Excluded until Android networking supplies the HTTP transport (#189). |
-| `lux_http_request_respond` | Excluded until Android networking supplies the HTTP transport (#189). |
 | `lux_player_poll_entry` | Superseded by lux_player_poll_entry_with_detail, which the bindings call. |
 | `lux_player_poll_event` | Superseded by lux_player_poll_entry_with_detail, which the bindings call. |
-| `lux_player_set_video_output` | Excluded until the Android Penumbra port can take a Surface (#185). |
+| `lux_player_read_caption_bitmap` | Excluded until the Compose renderer draws bitmap cues. |

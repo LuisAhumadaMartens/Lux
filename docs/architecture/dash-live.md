@@ -128,7 +128,8 @@ segment duration.
 
 ## Regular latency
 
-`dash.ll.enabled` (default on) switches the low-latency signals of an MPD off for one load. When it is false,
+`live.low_latency.enabled` and `dash.ll.enabled` (both default on) switch the low-latency signals of an MPD off for one
+load. When either is false,
 `ParseDashMpd` takes a `DashParseOptions` with `low_latency` set to false, and the parser removes every
 `availabilityTimeOffset` and `availabilityTimeComplete` attribute and every `ServiceDescription` element before it reads
 the manifest. The refresher gets the same option, so a refreshed MPD is read the same way. Segments then become

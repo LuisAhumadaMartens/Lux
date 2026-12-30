@@ -90,9 +90,48 @@ after(async () => {
   await new Promise(resolveClose => server ? server.close(resolveClose) : resolveClose());
 });
 
+function watchAudioWorklet() {
+  const Original = globalThis.AudioWorkletNode;
+  if (!Original) return;
+  let nodes = 0;
+  let latest;
+  globalThis.AudioWorkletNode = class extends Original {
+    constructor(context, name, options) {
+      super(context, name, options);
+      const watched = { context, demands: 0, demand: null, at: 0 };
+      nodes += 1;
+      latest = watched;
+      this.port.addEventListener("message", ({ data }) => {
+        if (data?.type !== "demand") return;
+        watched.demands += 1;
+        watched.demand = data;
+        watched.at = performance.now();
+      });
+    }
+  };
+  globalThis.describeLuxAudio = () => {
+    if (!latest) return "no audio worklet node";
+    const { context, demands, demand, at } = latest;
+    return JSON.stringify({
+      nodes,
+      contextState: context.state,
+      contextTime: context.currentTime,
+      demands,
+      lastDemand: demand && {
+        ageMs: Math.round(performance.now() - at),
+        framesQueued: demand.framesQueued,
+        framesWanted: demand.framesWanted,
+        underrunFrames: demand.underrunFrames,
+        contextTime: demand.contextTime
+      }
+    });
+  };
+}
+
 async function run(filter) {
   const page = await browser.newPage();
   try {
+    await page.addInitScript(watchAudioWorklet);
     await page.goto(origin);
     await page.mouse.click(1, 1);
     await page.exposeFunction("registerHttpFixture", (status, bytes, unreachable, ranged) => {
@@ -148,24 +187,12 @@ async function run(filter) {
 }
 
 const excluded = {
-  MediaSource: [
-    ["FlowControlConformance.TimelineChangesNeverDisturbDelivery", 2457],
-    ["FlowControlConformance.DisplaySettingsAreAcceptedInEveryState", 2457],
-    ["PresentationConformance.VideoWithoutDataDoesNotStarveWhileAudioPlays", 2457]
-  ],
-  WebCodecs: [
-    ["TruncationConformance.TruncationReplacesATracksMediaFromAnAccessPoint", 2458],
-    ["TruncationConformance.TruncationInsideTheGuardIsRejectedAndChangesNothing", 2458],
-    ["TruncationConformance.TruncationReportsNoStateAndLeavesTheOtherTrack", 2458],
-    ["TruncationConformance.TruncationReopensATrackWhoseEndWasNotReported", 2458],
-    ["TruncationConformance.ATruncationWithAStaleTicketDiscardsNothing", 2458],
-    ["TruncationConformance.ABadTruncationIsRejectedAndChangesNothing", 2458],
-    ["TruncationConformance.ATrackWhoseEndWasReportedCannotBeTruncated", 2458]
-  ]
+  MediaSource: [],
+  WebCodecs: []
 };
 
-function filterFor(path) {
-  const names = excluded[path].map(([name]) => `Web/${name}/${path}`);
+function filterFor(path, exclusions) {
+  const names = exclusions.map(({ name }) => name);
   return names.length ? `Web/*.*/${path}-${names.join(":")}` : `Web/*.*/${path}`;
 }
 
@@ -173,7 +200,7 @@ const paths = Object.keys(excluded);
 const options = { skip: !enabled, timeout: 900000 };
 before(setup);
 
-async function check(filter, expectedPaths) {
+async function check(filter, expectedPaths, exclusions = []) {
   const { status, log, json } = await run(filter);
   const report = JSON.parse(json);
   const names = report.ports.map(port => port.name);
@@ -187,7 +214,7 @@ async function check(filter, expectedPaths) {
     const directory = resolve(reportDirectory);
     await mkdir(directory, { recursive: true });
     for (const port of report.ports) {
-      const result = { ...report, ports: [port] };
+      const result = { ...report, ports: [port], browser: { filter, exclusions } };
       await writeFile(resolve(directory, `${port.name}.json`), JSON.stringify(result, null, 2) + "\n");
     }
   }
@@ -206,10 +233,14 @@ if (customFilter) {
 } else {
   for (const path of paths) {
     test(`the web port passes the Penumbra conformance kit on the ${path} path`, options, async context => {
-      for (const [name, issue] of excluded[path]) {
-        context.diagnostic(`excluded ${name}: https://github.com/LuisAhumadaMartens/Lux/issues/${issue}`);
+      const exclusions = excluded[path].map(([name, issue]) => ({
+        name: `Web/${name}/${path}`,
+        issue: `https://github.com/LuisAhumadaMartens/Lux/issues/${issue}`
+      }));
+      for (const { name, issue } of exclusions) {
+        context.diagnostic(`excluded ${name}: ${issue}`);
       }
-      await check(filterFor(path), [path]);
+      await check(filterFor(path, exclusions), [path], exclusions);
     });
   }
 }

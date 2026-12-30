@@ -1010,7 +1010,11 @@ TEST(WebCodecsDecoderTest, BoundsTheTimeMapWhenOutputsNeverMatch) {
 }
 
 TEST(WebCodecsDecoderTest, VideoOutputsAreOpaqueFramesWithTheDisplaySize) {
-  const Harness harness;
+  StreamInfo stream = VideoStream();
+  auto& video = std::get<VideoInfo>(stream.format);
+  video.rotation = VideoRotation::k270;
+  video.sample_aspect_ratio = Rational::Of(4, 3);
+  const Harness harness(stream);
   harness.Configured();
   ASSERT_TRUE(harness.Write({Sample(kVideoTrack, 0, true)}).ok());
   VideoFrameOutput output;
@@ -1029,6 +1033,9 @@ TEST(WebCodecsDecoderTest, VideoOutputsAreOpaqueFramesWithTheDisplaySize) {
   EXPECT_EQ(frames[0]->width, 1280);
   EXPECT_EQ(frames[0]->height, 720);
   EXPECT_EQ(frames[0]->color.primaries, 1);
+  ASSERT_TRUE(frames[0]->video_info.has_value());
+  EXPECT_EQ(frames[0]->video_info->rotation, VideoRotation::k270);
+  EXPECT_EQ(frames[0]->video_info->sample_aspect_ratio, Rational::Of(4, 3));
   EXPECT_EQ(frames[0]->planes[0].data, nullptr);
   const VideoFrameHandle* handle = FrameHandleOf(*frames[0]);
   ASSERT_NE(handle, nullptr);
@@ -1356,6 +1363,11 @@ TEST(WebCodecsDecoderTest, AChangedConfigurationAsksForARecreate) {
   StreamInfo new_colour = VideoStream();
   std::get<VideoInfo>(new_colour.format).color.primaries = 9;
   changed.config_change = std::make_shared<const StreamInfo>(new_colour);
+  EXPECT_EQ(harness.Write({changed}).code(), absl::StatusCode::kUnimplemented);
+
+  StreamInfo turned = VideoStream();
+  std::get<VideoInfo>(turned.format).rotation = VideoRotation::k90;
+  changed.config_change = std::make_shared<const StreamInfo>(turned);
   EXPECT_EQ(harness.Write({changed}).code(), absl::StatusCode::kUnimplemented);
 
   StreamInfo other_codec = VideoStream();

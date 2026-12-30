@@ -9,6 +9,9 @@ export type LuxPreload = 0 | 1 | 2;
 export type LuxAudioTrackKind = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 export type LuxVideoTrackKind = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 export type LuxAssCuePlacement = 0 | 1 | 2;
+export type LuxTextEmphasisStyle = 0 | 1 | 2 | 3;
+export type LuxTextEmphasisSymbol = 0 | 1 | 2;
+export type LuxTextEmphasisPosition = 0 | 1 | 2;
 
 export interface LuxTextCue {
   readonly id: bigint;
@@ -34,6 +37,11 @@ export interface LuxStyledRun {
   readonly backgroundArgb: number;
   readonly hasBackgroundColor: boolean;
   readonly color: string;
+  readonly emphasisStyle?: LuxTextEmphasisStyle;
+  readonly emphasisSymbol?: LuxTextEmphasisSymbol;
+  readonly emphasisPosition?: LuxTextEmphasisPosition;
+  readonly emphasisArgb?: number;
+  readonly hasEmphasisColor?: boolean;
 }
 
 export interface LuxStyledCue {
@@ -60,6 +68,7 @@ export interface LuxStyledCue {
   readonly assPlacement: LuxAssCuePlacement;
   readonly assScriptHeight: number;
   readonly constrainSizeToAnchor: boolean;
+  readonly shearPercent?: number;
 }
 
 export type LuxStyledRunInit = Partial<LuxStyledRun>;
@@ -238,9 +247,29 @@ export interface LuxPlayError extends DOMException {
 
 export type LuxOutputPath = "mse" | "webcodecs";
 
+export type LuxOutputPathReason =
+  | "committed"
+  | "encrypted"
+  | "high_dynamic_range"
+  | "device_requires_mse"
+  | "preferred"
+  | "only_path_that_plays";
+
+export interface LuxDecodingProbe {
+  readonly type: "audio" | "video";
+  readonly contentType: string;
+  readonly supported: boolean;
+  readonly smooth: boolean;
+  readonly powerEfficient: boolean;
+}
+
 export interface LuxOutputCommittedDetail {
   type: "outputcommitted";
   path: LuxOutputPath;
+}
+
+export interface LuxDecodingProbesChangeDetail {
+  type: "decodingprobeschange";
 }
 
 export interface LuxPlayerCreateOptions {
@@ -310,6 +339,13 @@ export interface LuxModule {
   readonly _lux_player_skip_ad_break: (handle: bigint, skipped: number) => number;
   readonly _lux_player_set_ad_restrictions_enabled: (handle: bigint, enabled: number) => number;
   readonly _lux_player_poll_ad_restriction: (handle: bigint, restriction: number, breakId: number, breakIdSize: number, available: number) => number;
+  readonly _lux_player_prepare_linear_ad: (handle: bigint, url: number, urlSize: number, prepared: number) => number;
+  readonly _lux_player_get_prepared_linear_ad: (handle: bigint, ad: number, available: number) => number;
+  readonly _lux_player_start_linear_ad: (handle: bigint, url: number, urlSize: number, breakId: number, breakIdSize: number, started: number) => number;
+  readonly _lux_player_get_linear_ad: (handle: bigint, ad: number, available: number) => number;
+  readonly _lux_player_set_linear_ad_paused: (handle: bigint, paused: number) => number;
+  readonly _lux_player_set_linear_ad_break_time: (handle: bigint, seconds: number) => number;
+  readonly _lux_player_end_linear_ad: (handle: bigint) => number;
   readonly _lux_player_get_start_date: (handle: bigint, milliseconds: number, available: number) => number;
   readonly _lux_player_date_at: (handle: bigint, seconds: number, milliseconds: number, available: number) => number;
   readonly _lux_player_get_preload: (handle: bigint, value: number) => number;
@@ -385,6 +421,7 @@ export interface LuxModule {
   readonly _lux_theme_read_report?: (handle: bigint, json: number, jsonSize: number) => number;
   readonly _lux_player_take_caption_frame?: (handle: bigint, frame: number) => number;
   readonly _lux_player_read_caption_frame?: (handle: bigint, json: number, size: number) => number;
+  readonly _lux_player_read_caption_bitmap?: (handle: bigint, track: number, id: bigint, rgba: number, size: number) => number;
   readonly UTF8ToString: (pointer: number, maxBytesToRead?: number) => string;
   readonly stringToUTF8: (value: string, pointer: number, maxBytesToWrite: number) => number;
   readonly lengthBytesUTF8: (value: string) => number;
@@ -491,6 +528,7 @@ export interface LuxPlayerEventMap {
   keystatuschange: CustomEvent<LuxEventData<"keystatuschange">>;
   drmsessionupdate: CustomEvent<LuxEventData<"drmsessionupdate">>;
   outputcommitted: CustomEvent<LuxOutputCommittedDetail>;
+  decodingprobeschange: CustomEvent<LuxDecodingProbesChangeDetail>;
 }
 
 export class LuxPlayer extends EventTarget {
@@ -501,6 +539,8 @@ export class LuxPlayer extends EventTarget {
   removeEventListener<K extends keyof LuxPlayerEventMap>(type: K, listener: ((this: LuxPlayer, event: LuxPlayerEventMap[K]) => void) | { handleEvent(event: LuxPlayerEventMap[K]): void } | null, options?: boolean | EventListenerOptions): void;
   static create(module: LuxModule, options?: LuxPlayerCreateOptions): LuxPlayer;
   get committedOutput(): LuxOutputPath | null;
+  get committedOutputReason(): LuxOutputPathReason | null;
+  get decodingProbes(): readonly LuxDecodingProbe[];
   get src(): string;
   set src(source: string);
   get currentTime(): number;

@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <ostream>
 #include <sstream>
 #include <string>
@@ -102,6 +103,33 @@ void AppendAddressing(std::ostream& out, std::string_view manifest_url,
   }
 }
 
+std::string RangeText(const std::optional<ByteRange>& range) {
+  return range.has_value()
+             ? std::to_string(range->offset) + "-" +
+                   std::to_string(range->offset + range->length - 1)
+             : "none";
+}
+
+void AppendIndexLocation(std::ostream& out, std::string_view manifest_url,
+                         const DashTrackExtension& extension,
+                         const IndexLocation& location) {
+  out << "addressing="
+      << (location.source == IndexLocation::Source::kDashSegmentIndexBox
+              ? "segment-base-index"
+              : "segment-base-unlocated")
+      << " period_start_us=" << location.period_start.InMicroseconds()
+      << " time_base=1/" << location.timescale
+      << " time_offset=" << location.presentation_time_offset << '\n';
+  if (location.init_section.has_value()) {
+    out << "init="
+        << Resolved(manifest_url, extension, location.init_section->uri)
+        << " bytes=" << RangeText(location.init_section->byte_range) << '\n';
+  }
+  out << "index=" << Resolved(manifest_url, extension, location.uri)
+      << " bytes=" << RangeText(location.byte_range)
+      << " exact=" << (location.index_range_exact ? "true" : "false") << '\n';
+}
+
 void AppendTrack(std::ostream& out, std::string_view manifest_url,
                  const Track& track) {
   out << "track id=" << track.id.Value() << " codecs=";
@@ -124,11 +152,14 @@ void AppendTrack(std::ostream& out, std::string_view manifest_url,
   out << '\n';
   const auto* extension = std::get_if<DashTrackExtension>(&track.extension);
   const SegmentIndex* index = track.segments.Index();
-  if (extension == nullptr || index == nullptr) {
+  const std::optional<IndexLocation>& location = track.segments.Location();
+  if (extension != nullptr && index != nullptr) {
+    AppendAddressing(out, manifest_url, *extension, *index);
+  } else if (extension != nullptr && location.has_value()) {
+    AppendIndexLocation(out, manifest_url, *extension, *location);
+  } else {
     out << "addressing=missing\n";
-    return;
   }
-  AppendAddressing(out, manifest_url, *extension, *index);
 }
 
 std::string Model(std::string_view manifest_url,
@@ -186,6 +217,12 @@ INSTANTIATE_TEST_SUITE_P(
             .entry = "dashif-livesim2-testpic-2s-multi-period-live",
             .url = "https://livesim.dashif.org/livesim2/periods_60/testpic_2s/"
                    "Manifest.mpd"}));
+
+INSTANTIATE_TEST_SUITE_P(
+    LuxAuthored, PublishedDashMpdTest,
+    ::testing::Values(PublishedMpd{
+        .entry = "dashif-testvector-segmentbase-stand-in",
+        .url = "https://media.example/segmentbase/manifest.mpd"}));
 
 }
 }

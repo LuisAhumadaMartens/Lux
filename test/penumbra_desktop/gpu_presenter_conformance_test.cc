@@ -1,3 +1,5 @@
+#include <SDL3/SDL_events.h>
+
 #include <memory>
 #include <utility>
 
@@ -8,6 +10,7 @@
 #include "penumbra/desktop/video/gpu_presenter.h"
 #include "penumbra/desktop/video/presenter.h"
 #include "penumbra/desktop/video/sdl_session.h"
+#include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/media_time.h"
 #include "presenter_conformance.h"
@@ -59,6 +62,19 @@ std::unique_ptr<PresenterHarness> MakeGpuHarness() {
   }
   return std::make_unique<GpuHarness>(*std::move(session),
                                       *std::move(presenter));
+}
+
+TEST(DisplayStateEventTest, AChangeOfDisplayOrItsModeIsReadAgain) {
+  for (const SDL_EventType type :
+       {SDL_EVENT_WINDOW_DISPLAY_CHANGED, SDL_EVENT_WINDOW_HDR_STATE_CHANGED,
+        SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED}) {
+    SDL_Event event{};
+    event.type = type;
+    EXPECT_TRUE(IsDisplayStateEvent(event)) << type;
+  }
+  SDL_Event unrelated{};
+  unrelated.type = SDL_EVENT_MOUSE_MOTION;
+  EXPECT_FALSE(IsDisplayStateEvent(unrelated));
 }
 
 INSTANTIATE_TEST_SUITE_P(SdlGpu, PresenterConformanceTest,

@@ -40,6 +40,9 @@ export interface LuxPlayerLike extends EventTarget {
   play(): Promise<void>;
   pause(): void;
   getSetting?(key: string): unknown;
+  readonly committedOutput?: "mse" | "webcodecs" | null;
+  readonly committedOutputReason?: string | null;
+  readonly decodingProbes?: ReadonlyArray<{ readonly type: "audio" | "video"; readonly contentType: string; readonly supported: boolean; readonly smooth: boolean; readonly powerEfficient: boolean }>;
   getStatistics?(): { readonly droppedFrames: number | bigint | null; readonly averagePlaybackBitrateKbps: number | null; readonly renditionSwitchCount: number | bigint | null; readonly displayWidth?: number | null; readonly displayHeight?: number | null; readonly renditionCapHeight?: number | null; readonly renditionCapReason?: "display" | "decode" | "setting" | null } | null;
   getTextTracks?(): ReadonlyArray<{ readonly id: string; readonly kind: number | string; readonly label: string; readonly language: string; mode: number | string }>;
 }
@@ -52,6 +55,15 @@ export interface LuxPlayerLabels {
   stateLabel: string;
   position: string;
   droppedFrames: string;
+  outputPath: string;
+  videoDecoding: string;
+  audioDecoding: string;
+  decodingSupported: string;
+  decodingNotSupported: string;
+  decodingSmooth: string;
+  decodingNotSmooth: string;
+  decodingPowerEfficient: string;
+  decodingNotPowerEfficient: string;
   bitrate: string;
   switches: string;
   display: string;

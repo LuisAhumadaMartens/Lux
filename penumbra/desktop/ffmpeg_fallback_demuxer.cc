@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <deque>
 #include <map>
 #include <memory>
@@ -61,6 +62,7 @@ constexpr int kIoBufferSize = 32768;
 constexpr size_t kMaxQueuedPackets = 1024;
 constexpr size_t kSkipSamplesMinimumSize = 8;
 constexpr uint8_t kUnspecifiedColor = 2;
+constexpr size_t kDisplayMatrixTerms = 9;
 
 namespace codec = umbra::codec;
 
@@ -212,9 +214,16 @@ absl::Status StatusOfAvError(int error, std::string_view what) {
   return absl::InternalError(message);
 }
 
-bool IsPlayableKind(const AVStream& stream) {
+bool IsStillPicture(const AVStream& stream, std::string_view container) {
+  const AVCodecID codec = stream.codecpar->codec_id;
+  return (codec == AV_CODEC_ID_MJPEG || codec == AV_CODEC_ID_PNG) &&
+         (stream.nb_frames == 1 || container.starts_with("matroska"));
+}
+
+bool IsPlayableKind(const AVStream& stream, std::string_view container) {
   const AVMediaType type = stream.codecpar->codec_type;
-  if ((stream.disposition & AV_DISPOSITION_ATTACHED_PIC) != 0) {
+  if ((stream.disposition & AV_DISPOSITION_ATTACHED_PIC) != 0 ||
+      IsStillPicture(stream, container)) {
     return false;
   }
   return type == AVMEDIA_TYPE_VIDEO || type == AVMEDIA_TYPE_AUDIO;
@@ -225,6 +234,19 @@ bool IsEncrypted(const AVStream& stream) {
   return av_packet_side_data_get(parameters.coded_side_data,
                                  parameters.nb_coded_side_data,
                                  AV_PKT_DATA_ENCRYPTION_INIT_INFO) != nullptr;
+}
+
+VideoRotation RotationOf(const AVCodecParameters& parameters) {
+  const AVPacketSideData* side = av_packet_side_data_get(
+      parameters.coded_side_data, parameters.nb_coded_side_data,
+      AV_PKT_DATA_DISPLAYMATRIX);
+  std::array<int32_t, kDisplayMatrixTerms> matrix{};
+  if (side == nullptr || side->data == nullptr || side->size < sizeof(matrix)) {
+    return VideoRotation::kNone;
+  }
+  std::memcpy(matrix.data(), side->data, sizeof(matrix));
+  return VideoRotationFromDisplayMatrix(matrix[0], matrix[1], matrix[3],
+                                        matrix[4]);
 }
 
 StreamInfo InfoOf(const AVStream& stream) {
@@ -262,6 +284,7 @@ StreamInfo InfoOf(const AVStream& stream) {
                    .matrix = ColorValue(parameters.color_space),
                    .full_range = parameters.color_range == AVCOL_RANGE_JPEG,
                    .chroma_siting = ChromaSiting::kUnspecified};
+    video.rotation = RotationOf(parameters);
     info.format = video;
   } else {
     AudioInfo audio;
@@ -640,7 +663,7 @@ class Session final : public FallbackDemuxer {
     info.container = format_->iformat != nullptr ? format_->iformat->name : "";
     const std::span<AVStream*> streams(format_->streams, format_->nb_streams);
     for (AVStream* stream : streams) {
-      if (!IsPlayableKind(*stream)) {
+      if (!IsPlayableKind(*stream, info.container)) {
         stream->discard = AVDISCARD_ALL;
         continue;
       }

@@ -234,7 +234,7 @@ if(TARGET umbra::theme_font_sanitiser)
     NAME theme_font_fuzzer
     SOURCES theme_font_fuzzer/theme_font_fuzzer.cc
     CORPUS theme_font_fuzzer/corpus
-    LIBRARIES umbra::theme_font_sanitiser)
+    LIBRARIES umbra::theme umbra::theme_font_sanitiser)
 endif()
 
 lux_add_fuzz_target(
@@ -547,6 +547,13 @@ lux_add_fuzz_target(
   CORPUS png_decoder_fuzzer/corpus
   DICT png_decoder_fuzzer/png_decoder_fuzzer.dict
   LIBRARIES umbra::text)
+
+lux_add_fuzz_target(
+  NAME caption_style_fuzzer
+  SOURCES caption_style_fuzzer/caption_style_fuzzer.cc
+  CORPUS caption_style_fuzzer/corpus
+  DICT caption_style_fuzzer/caption_style_fuzzer.dict
+  LIBRARIES umbra::caption_style umbra::settings)
 
 lux_add_fuzz_target(
   NAME ttml_parser_fuzzer

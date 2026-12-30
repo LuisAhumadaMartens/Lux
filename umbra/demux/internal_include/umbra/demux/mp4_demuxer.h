@@ -55,6 +55,7 @@ class Mp4Demuxer final : public Demuxer {
   [[nodiscard]] absl::StatusOr<uint64_t> Seek(const SeekPoint& point) override;
   void Reset(uint64_t offset) override;
   void SetStreamAdmission(const StreamAdmission& admission) override;
+  [[nodiscard]] bool LeftOutVideo() const override { return left_out_video_; }
   [[nodiscard]] penumbra::Timestamp ContainerTimestamp(
       uint32_t track_id, penumbra::Timestamp stamped) const override;
   [[nodiscard]] penumbra::TimeDelta SharedTrackDelay() const override;
@@ -102,6 +103,8 @@ class Mp4Demuxer final : public Demuxer {
   absl::Status OnEmsg(std::span<const uint8_t> payload);
   absl::Status OnPrft(std::span<const uint8_t> payload);
   absl::Status BuildTracks(Movie movie);
+  [[nodiscard]] static bool LeftOutMovingPicture(
+      const Movie& movie, const std::vector<Track>& built);
   void AnnounceMovie();
   void ApplyFragment(Fragment fragment);
   void IndexFragment(uint64_t start);
@@ -131,6 +134,7 @@ class Mp4Demuxer final : public Demuxer {
   DemuxerOutput& output_;
   Mp4DemuxerOptions options_;
   Mp4DemuxerStats stats_;
+  bool left_out_video_ = false;
   ByteQueue queue_;
   std::optional<uint64_t> source_size_;
   bool seekable_ = true;

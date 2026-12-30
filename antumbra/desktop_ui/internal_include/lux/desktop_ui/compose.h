@@ -47,6 +47,7 @@ struct FrameInput {
   std::int64_t now_us = 0;
   Interaction interaction;
   float chrome_alpha = 0;
+  bool touch_input = false;
   bool glass_surfaces = false;
   Size viewport;
   Rect video_rect;

@@ -129,8 +129,12 @@ def is_gcc_input(path):
 def is_desktop_pressure_input(path):
     return path in {
         "penumbra/desktop/internal_include/penumbra/desktop/video/ambient_fill.h",
+        "penumbra/desktop/internal_include/penumbra/desktop/video/display_gamut.h",
+        "penumbra/desktop/internal_include/penumbra/desktop/video/display_gamut_windows.h",
         "penumbra/desktop/video/ambient_conditions.cc",
-    } or path.startswith("test/desktop_pressure/")
+        "penumbra/desktop/video/display_gamut.cc",
+        "penumbra/desktop/video/display_gamut_windows.cc",
+    } or path.startswith(("test/desktop_pressure/", "test/desktop_gamut/"))
 
 
 def changed_files():

@@ -1,6 +1,8 @@
-find_package(SDL3 CONFIG REQUIRED)
+find_package(SDL3 3.4 CONFIG REQUIRED)
 find_package(Freetype REQUIRED)
 find_package(harfbuzz CONFIG REQUIRED)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(WOFF2DEC REQUIRED IMPORTED_TARGET GLOBAL libwoff2dec)
 include("${PROJECT_SOURCE_DIR}/cmake/LuxEmbedBlob.cmake")
 
 set(_font_source "${CMAKE_CURRENT_BINARY_DIR}/embedded_font.cc")
@@ -37,6 +39,7 @@ add_library(antumbra_desktop_ui STATIC
   text_shaper.cc
   text_wrap.cc
   theme_animator.cc
+  theme_font_stack.cc
   vector_pose.cc
   video_effects.cc
   window_sizing.cc
@@ -70,6 +73,7 @@ target_link_libraries(antumbra_desktop_ui
     umbra::observability
     Freetype::Freetype
     SheenBidi::SheenBidi
+    PkgConfig::WOFF2DEC
     harfbuzz::harfbuzz
     absl::strings)
 if(LUX_THEME_RUNTIME_LOADER)

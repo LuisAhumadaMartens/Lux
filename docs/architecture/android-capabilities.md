@@ -2,7 +2,7 @@
 
 `AndroidCapabilityProvider` (`penumbra/android`) answers the port's `CapabilityProvider` interface on Android and
 Google TV, so the [adaptive bitrate filter](abr-filter.md) never selects a rendition the device cannot decode or
-show smoothly. No Android port creates it yet; the decoders (#185, #186) will.
+show smoothly. The [Android port](android-port.md) creates it.
 
 ## Parts
 
@@ -29,6 +29,9 @@ A decoder matches a stream when all of the following hold:
 - it is not software-only while `decode.allow_software_decoders` is false;
 - the [decoder blocklist](../reference/decoder-blocklist.md) does not exclude it on this device.
 
+PCM is the exception to the listing rule: the port converts it itself, so up to eight channels are supported with no
+listed decoder.
+
 Protected streams are reported as unsupported until Android DRM lands. An HDR stream also needs a display that
 reports HDR10 for PQ or HLG for HLG.
 
@@ -51,7 +54,8 @@ The probe reports `AudioCapabilities.getInputChannelCountRanges` from API 31, wh
 leave gaps. Before API 31 Android accepts every count from one to `getMaxInputChannelCount`, and the probe reports
 that single range.
 
-A video answer offers punch-out output only. A change of type stays on one decoder only if video keeps its NAL unit
+Every supported answer, for audio as for video, offers punch-out output only, the one output mode of an Android player,
+so that audio and video share a mode. A change of type stays on one decoder only if video keeps its NAL unit
 framing and colour, and AAC keeps its whole configuration.
 
 ## Device quirks

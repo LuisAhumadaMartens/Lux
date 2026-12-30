@@ -1,3 +1,4 @@
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -10,6 +11,7 @@
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
 #include "penumbra/interface/rational.h"
+#include "penumbra/interface/stream_info.h"
 #include "umbra/base/status.h"
 #include "umbra/codec/pssh.h"
 #include "umbra/codec/reader_util.h"
@@ -46,9 +48,12 @@ constexpr uint32_t kMdia = FourCc('m', 'd', 'i', 'a');
 constexpr uint32_t kMinf = FourCc('m', 'i', 'n', 'f');
 constexpr uint32_t kStbl = FourCc('s', 't', 'b', 'l');
 constexpr uint32_t kEdts = FourCc('e', 'd', 't', 's');
+constexpr uint32_t kTref = FourCc('t', 'r', 'e', 'f');
+constexpr uint32_t kChap = FourCc('c', 'h', 'a', 'p');
 constexpr uint32_t kMvex = FourCc('m', 'v', 'e', 'x');
 
 constexpr size_t kNoTrack = static_cast<size_t>(-1);
+constexpr size_t kTkhdMatrixTerms = 9;
 
 struct TrexEntry {
   uint32_t track_id = 0;
@@ -159,6 +164,9 @@ class MovieParser {
     if (box.type == kStsd) {
       return ParseStsd(box.payload);
     }
+    if (box.type == kTref) {
+      return ParseTref(box.payload);
+    }
     return DispatchTableBox(box);
   }
 
@@ -247,6 +255,35 @@ class MovieParser {
     LUX_ASSIGN_OR_RETURN(const uint8_t version, ReadFullBox(reader));
     LUX_RETURN_IF_ERROR(reader.Skip(version == 1 ? 16 : 8));
     LUX_ASSIGN_OR_RETURN(Track().track_id, reader.U32());
+    const size_t before_matrix = (version == 1 ? 12 : 8) + 16;
+    if (reader.remaining() < before_matrix + (kTkhdMatrixTerms * 4)) {
+      return absl::OkStatus();
+    }
+    LUX_RETURN_IF_ERROR(reader.Skip(before_matrix));
+    std::array<int32_t, kTkhdMatrixTerms> matrix{};
+    for (int32_t& term : matrix) {
+      LUX_ASSIGN_OR_RETURN(const uint32_t raw, reader.U32());
+      term = static_cast<int32_t>(raw);
+    }
+    Track().rotation = penumbra::VideoRotationFromDisplayMatrix(
+        matrix[0], matrix[1], matrix[3], matrix[4]);
+    return absl::OkStatus();
+  }
+
+  absl::Status ParseTref(std::span<const uint8_t> payload) {
+    LUX_ASSIGN_OR_RETURN(const std::vector<ChildBox> references,
+                         SplitChildren(payload, 4));
+    for (const ChildBox& reference : references) {
+      if (reference.type != kChap) {
+        continue;
+      }
+      codec::RecordReader reader(reference.payload, "chap");
+      while (reader.remaining() >= 4 &&
+             movie_.chapter_track_ids.size() < kMaxTracks) {
+        LUX_ASSIGN_OR_RETURN(const uint32_t track_id, reader.U32());
+        movie_.chapter_track_ids.push_back(track_id);
+      }
+    }
     return absl::OkStatus();
   }
 
@@ -311,6 +348,7 @@ class MovieParser {
     context.track_id = Track().track_id;
     context.language = Track().language;
     context.handler = Track().handler;
+    context.rotation = Track().rotation;
     const std::optional<penumbra::Rational> time_base =
         penumbra::Rational::Create(1, Track().timescale);
     context.time_base = time_base.value_or(penumbra::Rational());

@@ -48,6 +48,7 @@
 #include "penumbra/reference_player/audio_converter_provider.h"
 #include "penumbra/reference_player/frame_stamp.h"
 #include "penumbra/reference_player/player.h"
+#include "penumbra/reference_player/portable_audio_converter.h"
 #include "penumbra/reference_player/presentation_controller.h"
 #include "penumbra_conformance/control_runner_adapter.h"
 #include "umbra/base/task_runner.h"
@@ -123,8 +124,12 @@ class TestAudioSink final : public AudioSink {
  public:
   explicit TestAudioSink(std::shared_ptr<AudioSource>* source = nullptr,
                          TimeDelta* latency = nullptr,
-                         const absl::Status* stop = nullptr)
-      : source_(source), latency_(latency), stop_(stop) {}
+                         const absl::Status* stop = nullptr,
+                         const std::optional<uint64_t>* underruns = nullptr)
+      : source_(source),
+        latency_(latency),
+        stop_(stop),
+        underruns_(underruns) {}
   absl::Status Start(AudioInfo format,
                      std::shared_ptr<AudioSource> audio) override {
     static_cast<void>(format);
@@ -139,6 +144,9 @@ class TestAudioSink final : public AudioSink {
   absl::StatusOr<TimeDelta> GetOutputLatency() const override {
     return latency_ != nullptr ? *latency_ : TimeDelta::FromMilliseconds(25);
   }
+  [[nodiscard]] std::optional<uint64_t> GetUnderrunCount() const override {
+    return underruns_ != nullptr ? *underruns_ : std::nullopt;
+  }
   absl::Status Stop() override {
     return stop_ != nullptr ? *stop_ : absl::OkStatus();
   }
@@ -147,6 +155,7 @@ class TestAudioSink final : public AudioSink {
   std::shared_ptr<AudioSource>* source_;
   TimeDelta* latency_;
   const absl::Status* stop_;
+  const std::optional<uint64_t>* underruns_;
 };
 
 struct LiveFrames {
@@ -180,14 +189,18 @@ class SyntheticDecoder final : public Decoder {
                    std::shared_ptr<DecoderCallbacks> callbacks,
                    std::shared_ptr<ControlTaskRunner> control, bool stamped,
                    std::shared_ptr<LiveFrames> live = nullptr,
-                   TimeDelta frame_duration = TimeDelta::FromMilliseconds(33))
+                   TimeDelta frame_duration = TimeDelta::FromMilliseconds(33),
+                   size_t held_outputs = 0,
+                   int32_t audio_frames = kAudioFramesPerSample)
       : stream_(std::move(stream)),
         ticket_(ticket),
         callbacks_(std::move(callbacks)),
         control_(std::move(control)),
         stamped_(stamped),
         live_(std::move(live)),
-        frame_duration_(frame_duration) {
+        frame_duration_(frame_duration),
+        held_outputs_(held_outputs),
+        audio_frames_(audio_frames) {
     Request();
   }
 
@@ -214,7 +227,7 @@ class SyntheticDecoder final : public Decoder {
         }
         DecodedAudioBuffer buffer;
         buffer.presentation_time = *time;
-        buffer.frame_count = kAudioFramesPerSample;
+        buffer.frame_count = audio_frames_;
         buffer.sample_rate = 48000;
         buffer.channel_count = 2;
         buffer.format = SampleFormat::kF32;
@@ -235,8 +248,8 @@ class SyntheticDecoder final : public Decoder {
       DecodedVideoFrame frame = stamped_
                                     ? StampedFrame(sample, *time)
                                     : PlainFrame(*time, frame_duration_, live_);
-      auto status = callbacks_->OnDecoded(
-          {.ticket = ticket_, .detail = std::move(frame)});
+      held_.push_back(std::move(frame));
+      auto status = Release(held_outputs_);
       if (!status.ok()) {
         return status;
       }
@@ -250,6 +263,10 @@ class SyntheticDecoder final : public Decoder {
       return absl::FailedPreconditionError("missing end grant");
     }
     granted_ = false;
+    auto released = Release(0);
+    if (!released.ok()) {
+      return released;
+    }
     return callbacks_->OnDecoded(
         {.ticket = ticket_,
          .detail = StateChanged{.state = PlayerState::kEndOfStream,
@@ -262,6 +279,7 @@ class SyntheticDecoder final : public Decoder {
     }
     ticket_ = ticket;
     granted_ = false;
+    held_.clear();
     Request();
     return absl::OkStatus();
   }
@@ -273,6 +291,20 @@ class SyntheticDecoder final : public Decoder {
   }
 
  private:
+  absl::Status Release(size_t keep) {
+    while (held_.size() > keep) {
+      const auto earliest = std::ranges::min_element(
+          held_, {}, &DecodedVideoFrame::presentation_time);
+      auto status = callbacks_->OnDecoded(
+          {.ticket = ticket_, .detail = std::move(*earliest)});
+      held_.erase(earliest);
+      if (!status.ok()) {
+        return status;
+      }
+    }
+    return absl::OkStatus();
+  }
+
   static DecodedVideoFrame PlainFrame(MediaTime time, TimeDelta duration,
                                       const std::shared_ptr<LiveFrames>& live) {
     std::shared_ptr<const void> owner;
@@ -355,6 +387,9 @@ class SyntheticDecoder final : public Decoder {
   bool stamped_;
   std::shared_ptr<LiveFrames> live_;
   TimeDelta frame_duration_;
+  size_t held_outputs_;
+  int32_t audio_frames_;
+  std::deque<DecodedVideoFrame> held_;
 };
 
 class SyntheticPort final : public Port,
@@ -365,7 +400,7 @@ class SyntheticPort final : public Port,
   absl::StatusOr<PortLimits> GetLimits() const override {
     return PortLimits{.api_version = kApiVersion,
                       .max_players = 1,
-                      .truncation_guard = std::nullopt,
+                      .truncation_guard = truncation_guard,
                       .may_refuse_start = false,
                       .playback_rates = {}};
   }
@@ -425,9 +460,11 @@ class SyntheticPort final : public Port,
       const DecoderCandidate& candidate, StreamConfig config, SeekTicket ticket,
       std::shared_ptr<DecoderCallbacks> callbacks) override {
     static_cast<void>(candidate);
+    ++decoders_created;
     return std::unique_ptr<Decoder>(new SyntheticDecoder(
         std::move(config), ticket, std::move(callbacks), control_,
-        stamped_frames, live_frames, video_frame_duration));
+        stamped_frames, live_frames, video_frame_duration, held_video_outputs,
+        audio_frames_per_sample));
   }
   absl::StatusOr<std::unique_ptr<VideoSink>> CreateVideoSink(
       OutputMode mode) override {
@@ -440,8 +477,8 @@ class SyntheticPort final : public Port,
   absl::StatusOr<std::unique_ptr<AudioSink>> CreateAudioSink() override {
     auto* const slot =
         audio_sinks_created_++ == 0 ? &audio : &extra_audio.emplace_back();
-    return std::unique_ptr<AudioSink>(
-        std::make_unique<TestAudioSink>(slot, &latency, &audio_stop));
+    return std::unique_ptr<AudioSink>(std::make_unique<TestAudioSink>(
+        slot, &latency, &audio_stop, &audio_underruns));
   }
   absl::StatusOr<std::vector<float>> ConvertAudio(
       const StreamConfig& stream, const DecodedAudioBuffer& buffer) override {
@@ -455,6 +492,13 @@ class SyntheticPort final : public Port,
   }
   absl::StatusOr<ConvertedAudioBlock> ConvertAudioBlock(
       const StreamConfig& stream, const DecodedAudioBuffer& buffer) override {
+    if (portable_audio != nullptr) {
+      const std::vector<float> tone(
+          static_cast<size_t>(buffer.frame_count) * 2U, 0.25F);
+      DecodedAudioBuffer filled = buffer;
+      filled.planes.at(0) = reinterpret_cast<const uint8_t*>(tone.data());
+      return portable_audio->ConvertAudioBlock(stream, filled);
+    }
     if (!hold_back_audio) {
       return ReferenceAudioConverterProvider::ConvertAudioBlock(stream, buffer);
     }
@@ -481,8 +525,9 @@ class SyntheticPort final : public Port,
   }
   absl::StatusOr<ConvertedAudioBlock> DrainAudio(const StreamConfig& stream,
                                                  AudioDrainMode mode) override {
-    static_cast<void>(stream);
-    static_cast<void>(mode);
+    if (portable_audio != nullptr) {
+      return portable_audio->DrainAudio(stream, mode);
+    }
     ConvertedAudioBlock block = held_audio.value_or(
         ConvertedAudioBlock{.samples = {},
                             .content_start = MediaTime::Unknown(),
@@ -496,7 +541,8 @@ class SyntheticPort final : public Port,
   }
   absl::Status SetAudioRate(double rate) override {
     audio_rate = rate;
-    return absl::OkStatus();
+    return portable_audio != nullptr ? portable_audio->SetAudioRate(rate)
+                                     : absl::OkStatus();
   }
   absl::Status SetAudioDisplayResampleRatio(double ratio) override {
     display_resample_ratios.push_back(ratio);
@@ -562,6 +608,7 @@ class SyntheticPort final : public Port,
   bool can_change_type = false;
   std::shared_ptr<AudioSource> audio;
   std::deque<std::shared_ptr<AudioSource>> extra_audio;
+  std::optional<uint64_t> audio_underruns;
   bool stamped_frames = false;
   std::shared_ptr<LiveFrames> live_frames;
   TimeDelta video_frame_duration = TimeDelta::FromMilliseconds(33);
@@ -569,6 +616,11 @@ class SyntheticPort final : public Port,
   bool hold_back_audio = false;
   std::optional<ConvertedAudioBlock> held_audio;
   double audio_rate = 1.0;
+  std::optional<TimeDelta> truncation_guard;
+  size_t held_video_outputs = 0;
+  int32_t audio_frames_per_sample = kAudioFramesPerSample;
+  std::unique_ptr<PortableAudioConverterProvider> portable_audio;
+  size_t decoders_created = 0;
   TimeDelta latency = TimeDelta::FromMilliseconds(25);
 
  private:
@@ -645,7 +697,8 @@ StreamConfig VideoConfig() {
                                  .frame_rate = Rational{},
                                  .color = ColorSpace{},
                                  .hdr_static_metadata = HdrStaticMetadata{},
-                                 .dolby_vision = std::nullopt};
+                                 .dolby_vision = std::nullopt,
+                                 .rotation = VideoRotation::kNone};
   return config;
 }
 
@@ -1458,6 +1511,52 @@ TEST_F(ReferenceAudioPlayerTest, FillsAGapInTheAudioTimestampsWithSilence) {
   EXPECT_TRUE(AllEqual(left, 14400, left.size(), 0.25F));
   Stop();
 }
+TEST_F(ReferenceAudioPlayerTest, APeriodOverlapIsTrimmedWholeWhileCatchingUp) {
+  constexpr int32_t kBufferFrames = 1024;
+  constexpr int kPeriodBuffers = 16;
+  port_.audio_frames_per_sample = kBufferFrames;
+  port_.portable_audio = std::make_unique<PortableAudioConverterProvider>();
+  auto recorder = std::make_shared<CollectingRecorder>();
+  evidence_ = recorder;
+  Create(1.03);
+  const auto write = [this](int64_t buffer) {
+    EncodedSample sample;
+    const std::array<uint8_t, 3> bytes{1, 2, 3};
+    sample.track_id = kAudioTrack;
+    sample.data = SharedBytes::Copy(bytes);
+    sample.pts = {.value = buffer * kBufferFrames,
+                  .time_base = Rational::Of(1, 48000)};
+    sample.key_frame = true;
+    Run([&] {
+      EXPECT_TRUE(
+          player_->WriteSamples(kTicket, kAudioTrack, {&sample, 1}).ok());
+    });
+  };
+  for (int buffer = 0; buffer < kPeriodBuffers; ++buffer) {
+    write(buffer);
+  }
+  for (int buffer = kPeriodBuffers - 1; buffer < 2 * kPeriodBuffers; ++buffer) {
+    write(buffer);
+  }
+  while (ReadFrames(960) == 960U) {
+  }
+  const std::vector<EvidenceRecord> rendered =
+      recorder->Of({EvidenceKind::kAudioRendered});
+  ASSERT_GE(rendered.size(), 2U);
+  for (size_t index = 1; index < rendered.size(); ++index) {
+    const EvidenceRecord& previous = rendered[index - 1];
+    EXPECT_NEAR(
+        static_cast<double>(rendered[index].media_time_us),
+        static_cast<double>(previous.media_time_us + previous.duration_us),
+        50.0)
+        << "record " << index;
+  }
+  const EvidenceRecord& last = rendered.back();
+  EXPECT_GT(last.media_time_us + last.duration_us,
+            int64_t{kPeriodBuffers} * kBufferFrames * 1'000'000 / 48000);
+  Stop();
+}
+
 TEST_F(ReferenceAudioPlayerTest, ContiguousAudioIsNotPadded) {
   Create();
   WriteAudio(0, 2);
@@ -1829,8 +1928,10 @@ TEST_F(ReferenceAudioPlayerTest,
   sync_.frame_drop_lateness_percent = 0;
   Create();
   ASSERT_NE(port_.frames, nullptr);
-  WriteVideo(0, 2);
-  Advance(40);
+  WriteVideo(0, 1);
+  ASSERT_TRUE(port_.frames->TakeDueFrame(MediaTime::Zero()).has_value());
+  WriteVideo(1, 2);
+  Advance(80);
   EXPECT_FALSE(port_.frames->TakeDueFrame(MediaTimeNow()).has_value());
   EXPECT_EQ(DroppedFrames(), 2U);
   Stop();
@@ -2274,6 +2375,27 @@ TEST_F(ReferenceVideoSinkSettingsTest,
   for (const VideoInfo& info : port_.video_sink.infos) {
     EXPECT_EQ(info.frame_rate, Rational::Of(24, 1));
   }
+  Stop();
+}
+
+TEST_F(ReferenceOutputConditionsTest, TheSnapshotSumsWhatItsAudioSinksCount) {
+  constexpr uint32_t kSecondAudioTrack = 9;
+  streams_ = {AudioConfig(), AudioConfig(kSecondAudioTrack)};
+  Create();
+  const auto underruns = [this] {
+    std::optional<uint64_t> result;
+    Run([&] {
+      auto snapshot = player_->GetSnapshot();
+      ASSERT_TRUE(snapshot.ok()) << snapshot.status();
+      result = snapshot->audio_underruns;
+    });
+    return result;
+  };
+  EXPECT_EQ(underruns(), std::nullopt);
+  port_.audio_underruns = 0;
+  EXPECT_EQ(underruns(), std::optional<uint64_t>(0));
+  port_.audio_underruns = 3;
+  EXPECT_EQ(underruns(), std::optional<uint64_t>(6));
   Stop();
 }
 
@@ -3037,6 +3159,38 @@ TEST_F(ReferenceVideoPlayerTest,
   RunClock(3000);
   EXPECT_EQ(CountEvents(PlayerState::kEndOfStream), 2U);
   EXPECT_EQ(DroppedFrames(), 2U);
+  Stop();
+}
+
+TEST_F(ReferenceVideoPlayerTest,
+       ASinkThatPollsAfterAClipHasPlayedOutStillGetsItsNewestFrame) {
+  Create();
+  ASSERT_EQ(FeedVideo(0, 4), 4);
+  Run([&] { ASSERT_TRUE(player_->EndOfStream(kTicket, kVideoTrack).ok()); });
+  EXPECT_FALSE(port_.frames->TakeDueFrame(MediaTime::Unknown()).has_value());
+  RunClock(500);
+  EXPECT_GT(MediaTimeNow(), MediaTime::FromMilliseconds(133));
+  const auto frame = port_.frames->TakeDueFrame(MediaTimeNow());
+  ASSERT_TRUE(frame.has_value());
+  EXPECT_EQ(frame->presentation_time, MediaTime::FromMicroseconds(100'000));
+  EXPECT_EQ(DroppedFrames(), 3U);
+  Stop();
+}
+
+TEST_F(ReferenceVideoPlayerTest,
+       ADecoderThatLagsTheClockStillPutsAPictureOnABlankScreen) {
+  Create();
+  EXPECT_FALSE(port_.frames->TakeDueFrame(MediaTime::Unknown()).has_value());
+  ASSERT_TRUE(TryWriteVideo(0));
+  RunClock(100);
+  EXPECT_GT(MediaTimeNow(), MediaTime::FromMilliseconds(40));
+  const auto first = port_.frames->TakeDueFrame(MediaTimeNow());
+  ASSERT_TRUE(first.has_value());
+  EXPECT_EQ(first->presentation_time, MediaTime::Zero());
+  ASSERT_TRUE(TryWriteVideo(1));
+  RunClock(100);
+  EXPECT_FALSE(port_.frames->TakeDueFrame(MediaTimeNow()).has_value());
+  EXPECT_EQ(DroppedFrames(), 1U);
   Stop();
 }
 
@@ -4664,6 +4818,418 @@ TEST_F(ReferenceAudioPlayerTest, AnUnrecordedPlayerAcceptsARefusedFrame) {
   ASSERT_TRUE(taken.has_value());
   port_.frames->OnFrameRefused(*taken);
   EXPECT_EQ(DroppedFrames(), 0U);
+  Stop();
+}
+
+}
+
+namespace penumbra {
+
+class ReferenceTruncationTest : public ReferenceAudioPlayerTest {
+ protected:
+  ReferenceTruncationTest() {
+    port_.truncation_guard = TimeDelta::FromMilliseconds(500);
+    port_.video_frame_duration = TimeDelta::FromMilliseconds(300);
+    video_frame_ticks_ = 27000;
+    streams_ = {VideoConfig()};
+  }
+
+  absl::Status Truncate(uint32_t track, int64_t from_ms,
+                        SeekTicket ticket = kTicket) {
+    absl::Status result;
+    Run([&] {
+      result = player_->TruncateTrack(ticket, track,
+                                      MediaTime::FromMilliseconds(from_ms));
+    });
+    return result;
+  }
+
+  [[nodiscard]] bool TryWriteVideoAt(int64_t milliseconds) {
+    return TryWriteVideoStamped(
+        {.value = milliseconds * 90, .time_base = Rational::Of(1, 90000)});
+  }
+
+  [[nodiscard]] bool TryWriteVideoAtMicros(int64_t microseconds) {
+    return TryWriteVideoStamped(
+        {.value = microseconds, .time_base = Rational::Of(1, 1'000'000)});
+  }
+
+  [[nodiscard]] std::optional<int64_t> TakeFrameAtMicros(int64_t microseconds) {
+    const auto frame =
+        port_.frames->TakeDueFrame(MediaTime::FromMicroseconds(microseconds));
+    environment_.RunUntilIdle();
+    if (!frame.has_value()) {
+      return std::nullopt;
+    }
+    return frame->presentation_time.InMicroseconds();
+  }
+
+  [[nodiscard]] bool TryWriteVideoStamped(Timestamp pts) {
+    EncodedSample sample;
+    const std::array<uint8_t, 5> bytes{0, 0, 1, 0x65, 0x80};
+    sample.track_id = kVideoTrack;
+    sample.data = SharedBytes::Copy(bytes);
+    sample.pts = pts;
+    sample.key_frame = true;
+    bool written = false;
+    Run([&] {
+      written = player_->WriteSamples(kTicket, kVideoTrack, {&sample, 1}).ok();
+    });
+    return written;
+  }
+
+  [[nodiscard]] std::optional<int64_t> TakeFrameAt(int64_t milliseconds) {
+    const auto frame =
+        port_.frames->TakeDueFrame(MediaTime::FromMilliseconds(milliseconds));
+    environment_.RunUntilIdle();
+    if (!frame.has_value()) {
+      return std::nullopt;
+    }
+    return frame->presentation_time.InMicroseconds() / 1000;
+  }
+
+  [[nodiscard]] size_t TrackEnds(uint32_t track) const {
+    return static_cast<size_t>(
+        std::ranges::count_if(events_->events, [track](const auto& event) {
+          const auto* state = std::get_if<StateChanged>(&event.detail);
+          return state != nullptr &&
+                 state->state == PlayerState::kEndOfStream &&
+                 state->track_id == track;
+        }));
+  }
+
+  [[nodiscard]] size_t PlayerEnds() const {
+    return static_cast<size_t>(
+        std::ranges::count_if(events_->events, [](const auto& event) {
+          const auto* state = std::get_if<StateChanged>(&event.detail);
+          return state != nullptr &&
+                 state->state == PlayerState::kEndOfStream &&
+                 !state->track_id.has_value();
+        }));
+  }
+
+  [[nodiscard]] size_t VideoRequests() const {
+    return static_cast<size_t>(
+        std::ranges::count_if(events_->events, [](const auto& event) {
+          const auto* needs = std::get_if<NeedsData>(&event.detail);
+          return needs != nullptr && needs->track_id == kVideoTrack;
+        }));
+  }
+
+  void Post(const std::function<void()>& task) {
+    ASSERT_TRUE(control_->PostTask(task, absl::ZeroDuration()).ok());
+  }
+
+  template <typename Task>
+  void PostAfter(int hops, Task task) {
+    if (hops == 0) {
+      task();
+      return;
+    }
+    Post([this, hops, task] { PostAfter(hops - 1, task); });
+  }
+
+  size_t CountStates() const {
+    return static_cast<size_t>(
+        std::ranges::count_if(events_->events, [](const auto& event) {
+          return std::holds_alternative<StateChanged>(event.detail);
+        }));
+  }
+
+  size_t DrainAudioFrames() {
+    size_t total = 0;
+    for (int step = 0; step < 300; ++step) {
+      total += ReadFrames(960);
+      Advance(20);
+      environment_.FastForwardBy(absl::Milliseconds(20));
+    }
+    return total;
+  }
+};
+
+TEST_F(ReferenceTruncationTest, APortWithoutAGuardDoesNotTruncate) {
+  port_.truncation_guard = std::nullopt;
+  Create(0.0);
+  EXPECT_EQ(Truncate(kVideoTrack, 10'000).code(),
+            absl::StatusCode::kUnimplemented);
+  Stop();
+}
+
+TEST_F(ReferenceTruncationTest, ABadCallChangesNothing) {
+  allow_preroll_ = true;
+  Create(0.0);
+  ASSERT_TRUE(TryWriteVideoAt(0));
+  EXPECT_EQ(Truncate(kVideoTrack, 499).code(), absl::StatusCode::kOutOfRange);
+  EXPECT_EQ(Truncate(99, 900).code(), absl::StatusCode::kInvalidArgument);
+  EXPECT_EQ(Truncate(kVideoTrack, 900, kTicket + 1).code(),
+            absl::StatusCode::kInvalidArgument);
+  EXPECT_TRUE(Truncate(kVideoTrack, 900, kTicket - 1).ok());
+  Run([&] {
+    EXPECT_EQ(player_->TruncateTrack(kTicket, kVideoTrack, MediaTime::Unknown())
+                  .code(),
+              absl::StatusCode::kInvalidArgument);
+  });
+  EXPECT_TRUE(TryWriteVideoAt(300));
+  EXPECT_EQ(port_.decoders_created, 1U);
+  Stop();
+}
+
+TEST_F(ReferenceTruncationTest, ReplacesQueuedFramesFromTheCut) {
+  allow_preroll_ = true;
+  Create(0.0);
+  for (const int64_t time : {0, 300, 600, 900}) {
+    ASSERT_TRUE(TryWriteVideoAt(time)) << time;
+  }
+  ASSERT_FALSE(TryWriteVideoAt(1200));
+  const size_t states = CountStates();
+  ASSERT_TRUE(Truncate(kVideoTrack, 600).ok());
+  EXPECT_EQ(CountStates(), states);
+  EXPECT_EQ(port_.decoders_created, 2U);
+  ASSERT_TRUE(TryWriteVideoAt(650));
+  ASSERT_TRUE(TryWriteVideoAt(950));
+  EXPECT_EQ(TakeFrameAt(0), 0);
+  EXPECT_EQ(TakeFrameAt(300), 300);
+  EXPECT_EQ(TakeFrameAt(650), 650);
+  EXPECT_EQ(TakeFrameAt(950), 950);
+  EXPECT_EQ(DroppedFrames(), 0U);
+  Stop();
+}
+
+TEST_F(ReferenceTruncationTest,
+       AsksForTheReplacementWhenTheKeptFramesEndLongBeforeTheCut) {
+  allow_preroll_ = true;
+  Create(0.0);
+  ASSERT_TRUE(TryWriteVideoAt(0));
+  ASSERT_TRUE(TryWriteVideoAt(5000));
+  ASSERT_FALSE(TryWriteVideoAt(5300));
+  ASSERT_TRUE(Truncate(kVideoTrack, 5000).ok());
+  EXPECT_TRUE(TryWriteVideoAt(5000));
+  Stop();
+}
+
+TEST_F(ReferenceTruncationTest, KeepsEarlierFramesStillInsideTheDecoder) {
+  port_.held_video_outputs = 3;
+  allow_preroll_ = true;
+  Create(0.0);
+  for (const int64_t time : {0, 300, 600, 900}) {
+    ASSERT_TRUE(TryWriteVideoAt(time)) << time;
+  }
+  ASSERT_TRUE(Truncate(kVideoTrack, 600).ok());
+  port_.held_video_outputs = 0;
+  EXPECT_EQ(port_.decoders_created, 2U);
+  EXPECT_EQ(TakeFrameAt(0), 0);
+  EXPECT_EQ(TakeFrameAt(300), 300);
+  EXPECT_EQ(TakeFrameAt(900), std::nullopt);
+  Stop();
+}
+
+TEST_F(ReferenceTruncationTest,
+       DiscardsAQueuedLeadingPictureWrittenAfterTheCut) {
+  port_.held_video_outputs = 1;
+  allow_preroll_ = true;
+  Create(0.0);
+  for (const int64_t time : {0, 300, 900, 600}) {
+    ASSERT_TRUE(TryWriteVideoAt(time)) << time;
+  }
+  ASSERT_TRUE(Truncate(kVideoTrack, 800).ok());
+  port_.held_video_outputs = 0;
+  EXPECT_EQ(TakeFrameAt(0), 0);
+  EXPECT_EQ(TakeFrameAt(300), 300);
+  EXPECT_EQ(TakeFrameAt(600), std::nullopt);
+  ASSERT_TRUE(TryWriteVideoAt(900));
+  Stop();
+}
+
+TEST_F(ReferenceTruncationTest,
+       DiscardsALeadingPictureStillInTheDecoderThatWasWrittenAfterTheCut) {
+  port_.held_video_outputs = 4;
+  allow_preroll_ = true;
+  Create(0.0);
+  for (const int64_t time : {0, 300, 900, 600}) {
+    ASSERT_TRUE(TryWriteVideoAt(time)) << time;
+  }
+  ASSERT_TRUE(Truncate(kVideoTrack, 800).ok());
+  EXPECT_EQ(TakeFrameAt(0), 0);
+  EXPECT_EQ(TakeFrameAt(300), 300);
+  EXPECT_EQ(TakeFrameAt(600), std::nullopt);
+  EXPECT_EQ(TakeFrameAt(900), std::nullopt);
+  Stop();
+}
+
+TEST_F(ReferenceTruncationTest, TellsApartEqualTimesOnEitherSideOfTheCut) {
+  port_.held_video_outputs = 5;
+  allow_preroll_ = true;
+  Create(0.0);
+  for (const int64_t time : {0, 300, 600, 900, 600}) {
+    ASSERT_TRUE(TryWriteVideoAt(time)) << time;
+  }
+  ASSERT_TRUE(Truncate(kVideoTrack, 800).ok());
+  EXPECT_EQ(TakeFrameAt(0), 0);
+  EXPECT_EQ(TakeFrameAt(300), 300);
+  EXPECT_EQ(TakeFrameAt(600), 600);
+  EXPECT_EQ(TakeFrameAt(900), std::nullopt);
+  EXPECT_EQ(DroppedFrames(), 0U);
+  Stop();
+}
+
+TEST_F(ReferenceTruncationTest, CutsVideoOnItsOwnTimeNotTheAdjustedOne) {
+  port_.held_video_outputs = 4;
+  allow_preroll_ = true;
+  Create(0.0);
+  for (const int64_t time : {0, 300'000, 600'000, 600'000}) {
+    ASSERT_TRUE(TryWriteVideoAtMicros(time)) << time;
+  }
+  Run([&] {
+    EXPECT_TRUE(player_
+                    ->TruncateTrack(kTicket, kVideoTrack,
+                                    MediaTime::FromMicroseconds(600'001))
+                    .ok());
+  });
+  port_.held_video_outputs = 0;
+  EXPECT_EQ(TakeFrameAtMicros(0), 0);
+  EXPECT_EQ(TakeFrameAtMicros(300'000), 300'000);
+  EXPECT_EQ(TakeFrameAtMicros(600'000), 600'000);
+  EXPECT_EQ(TakeFrameAtMicros(600'001), 600'000);
+  Stop();
+}
+
+TEST_F(ReferenceTruncationTest, TellsApartRepeatsOfTheLargestFiniteTime) {
+  allow_preroll_ = true;
+  Create(0.0);
+  constexpr int64_t kLargest = std::numeric_limits<int64_t>::max() - 1;
+  for (int repeat = 0; repeat < 4; ++repeat) {
+    ASSERT_TRUE(TryWriteVideoAtMicros(kLargest)) << repeat;
+  }
+  Stop();
+}
+
+TEST_F(ReferenceTruncationTest, CutsStagedAudioAtTheExactFrame) {
+  streams_ = {VideoConfig(), AudioConfig()};
+  allow_preroll_ = true;
+  Create(0.0);
+  ASSERT_TRUE(TryWriteVideoAt(0));
+  ASSERT_EQ(FeedAudio(700, 2), 2);
+  ASSERT_TRUE(Truncate(kAudioTrack, 721).ok());
+  ASSERT_TRUE(TryEnd(kAudioTrack));
+  ASSERT_TRUE(TryEnd(kVideoTrack));
+  Run([&] { EXPECT_TRUE(player_->SetPlaybackRate(1).ok()); });
+  EXPECT_EQ(DrainAudioFrames(), 721U * 48U);
+  Stop();
+}
+
+TEST_F(ReferenceTruncationTest, ReopensATrackWhoseEndWasNotReported) {
+  allow_preroll_ = true;
+  Create(0.0);
+  for (const int64_t time : {0, 300, 600}) {
+    ASSERT_TRUE(TryWriteVideoAt(time)) << time;
+  }
+  ASSERT_TRUE(TryEnd(kVideoTrack));
+  ASSERT_EQ(TrackEnds(kVideoTrack), 0U);
+  ASSERT_TRUE(Truncate(kVideoTrack, 600).ok());
+  ASSERT_TRUE(TryWriteVideoAt(650));
+  ASSERT_TRUE(TryEnd(kVideoTrack));
+  Run([&] { EXPECT_TRUE(player_->SetPlaybackRate(1).ok()); });
+  for (const int64_t time : {0, 300, 650}) {
+    EXPECT_EQ(TakeFrameAt(time), time);
+  }
+  Advance(2000);
+  environment_.FastForwardBy(absl::Seconds(2));
+  EXPECT_EQ(TrackEnds(kVideoTrack), 1U);
+  EXPECT_EQ(Truncate(kVideoTrack, 10'000).code(),
+            absl::StatusCode::kFailedPrecondition);
+  Stop();
+}
+
+TEST_F(ReferenceTruncationTest, DropsARequestStillOnItsWayWhenItCuts) {
+  allow_preroll_ = true;
+  EncodedSample sample;
+  const std::array<uint8_t, 5> bytes{0, 0, 1, 0x65, 0x80};
+  sample.track_id = kVideoTrack;
+  sample.data = SharedBytes::Copy(bytes);
+  sample.pts = {.value = 300, .time_base = Rational::Of(1, 1000)};
+  sample.key_frame = true;
+  for (int hops = 0; hops <= 8; ++hops) {
+    SCOPED_TRACE(hops);
+    Create(0.0);
+    ASSERT_TRUE(TryWriteVideoAt(0));
+    absl::Status truncated = absl::UnknownError("not run");
+    size_t requests_at_the_cut = 0;
+    Run([&] {
+      EXPECT_TRUE(
+          player_->WriteSamples(kTicket, kVideoTrack, {&sample, 1}).ok());
+      PostAfter(hops, [&] {
+        requests_at_the_cut = VideoRequests();
+        truncated = player_->TruncateTrack(kTicket, kVideoTrack,
+                                           MediaTime::FromMilliseconds(900));
+      });
+    });
+    ASSERT_TRUE(truncated.ok()) << truncated;
+    EXPECT_EQ(VideoRequests(), requests_at_the_cut + 1);
+    EXPECT_TRUE(TryWriteVideoAt(900));
+    Stop();
+  }
+}
+
+TEST_F(ReferenceTruncationTest, WithdrawsAnEndStillOnItsWayToTheCaller) {
+  allow_preroll_ = true;
+  Create(1.0);
+  ASSERT_TRUE(TryWriteVideoAt(0));
+  ASSERT_TRUE(TryEnd(kVideoTrack));
+  ASSERT_EQ(TrackEnds(kVideoTrack), 0U);
+  absl::Status truncated = absl::UnknownError("not run");
+  Run([&] {
+    Advance(400);
+    EXPECT_TRUE(port_.frames->TakeDueFrame(MediaTime::Zero()).has_value());
+    Post([&] {
+      truncated = player_->TruncateTrack(kTicket, kVideoTrack,
+                                         MediaTime::FromMilliseconds(1000));
+    });
+  });
+  ASSERT_TRUE(truncated.ok()) << truncated;
+  EXPECT_EQ(TrackEnds(kVideoTrack), 0U);
+  EXPECT_EQ(PlayerEnds(), 0U);
+  ASSERT_TRUE(TryWriteVideoAt(1000));
+  ASSERT_TRUE(TryEnd(kVideoTrack));
+  EXPECT_EQ(TakeFrameAt(1000), 1000);
+  Advance(2000);
+  environment_.FastForwardBy(absl::Seconds(2));
+  EXPECT_EQ(TrackEnds(kVideoTrack), 1U);
+  EXPECT_EQ(PlayerEnds(), 1U);
+  Stop();
+}
+
+TEST_F(ReferenceKeyframeSkipTest, ASkippedSampleBoundsAWriteOrderCut) {
+  port_.truncation_guard = TimeDelta::FromMilliseconds(500);
+  Start();
+  Play(80);
+  const int64_t clock = MediaTimeNow().InMicroseconds();
+  WriteVideoAt({{.pts_us = clock - 600'000}, {.pts_us = clock - 566'667}});
+  WriteVideoAt({{.pts_us = clock + 900'000},
+                {.pts_us = clock + 300'000, .key_frame = true}});
+  Run([&] {
+    EXPECT_TRUE(
+        player_
+            ->TruncateTrack(kTicket, kVideoTrack,
+                            MediaTime::FromMicroseconds(clock + 800'000))
+            .ok());
+  });
+  const size_t presented_before = presented_.size();
+  Play(60);
+  EXPECT_EQ(presented_.size(), presented_before);
+  Stop();
+}
+
+TEST_F(ReferenceTruncationTest, ReplacesBufferedAudioWithoutAGapOrARepeat) {
+  streams_ = {AudioConfig()};
+  allow_preroll_ = true;
+  Create(0.0);
+  ASSERT_GE(FeedAudio(0, 12), 10);
+  ASSERT_TRUE(Truncate(kAudioTrack, 700).ok());
+  ASSERT_EQ(FeedAudio(700, 2), 2);
+  ASSERT_TRUE(TryEnd(kAudioTrack));
+  Run([&] { EXPECT_TRUE(player_->SetPlaybackRate(1).ok()); });
+  EXPECT_EQ(DrainAudioFrames(), 43'200U);
+  EXPECT_EQ(TrackEnds(kAudioTrack), 1U);
   Stop();
 }
 

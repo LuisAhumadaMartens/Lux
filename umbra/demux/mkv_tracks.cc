@@ -46,6 +46,8 @@ constexpr size_t kFlacMagicBytes = 4;
 constexpr size_t kFlacBlockHeaderBytes = 4;
 constexpr int64_t kNanosecondsPerSecond = 1000000000;
 constexpr int64_t kOpusMaxPacketTicks = 5760;
+constexpr double kMaxRollDegrees = 360.0;
+constexpr double kRollTolerance = 0.001;
 
 struct Vp9Level {
   uint8_t level = 0;
@@ -118,6 +120,24 @@ penumbra::Rational AspectRatioOf(const MkvVideo& video) {
   return ratio.value_or(square);
 }
 
+penumbra::VideoRotation RotationOf(const MkvVideo& video) {
+  if (!video.projection.has_value()) {
+    return penumbra::VideoRotation::kNone;
+  }
+  const MkvProjection& projection = *video.projection;
+  if (projection.type != 0 || projection.yaw != 0.0 ||
+      projection.pitch != 0.0 || !std::isfinite(projection.roll) ||
+      std::abs(projection.roll) > kMaxRollDegrees) {
+    return penumbra::VideoRotation::kNone;
+  }
+  const double rounded = std::round(projection.roll);
+  if (std::abs(projection.roll - rounded) > kRollTolerance) {
+    return penumbra::VideoRotation::kNone;
+  }
+  return penumbra::VideoRotationFromDegrees(-static_cast<int64_t>(rounded))
+      .value_or(penumbra::VideoRotation::kNone);
+}
+
 absl::StatusOr<penumbra::VideoInfo> FallbackVideoInfo(const MkvTrack& track) {
   const MkvVideo& video = track.video;
   if (video.pixel_width == 0 || video.pixel_height == 0 ||
@@ -138,10 +158,12 @@ absl::StatusOr<penumbra::VideoInfo> FallbackVideoInfo(const MkvTrack& track) {
                           static_cast<int64_t>(*track.default_duration_ns))
                           .value_or(penumbra::Rational());
   }
+  info.rotation = RotationOf(video);
   return info;
 }
 
 void ApplyContainerVideo(const MkvTrack& track, penumbra::VideoInfo& info) {
+  info.rotation = RotationOf(track.video);
   const penumbra::Rational square = penumbra::Rational::Of(1, 1);
   const penumbra::Rational ratio = AspectRatioOf(track.video);
   if (info.sample_aspect_ratio == square && ratio != square) {
@@ -597,6 +619,21 @@ absl::StatusOr<int64_t> ToSignedNanoseconds(uint64_t value) {
 bool IsMkvLosslessAudio(const MkvTrack& track) {
   return track.type == kTrackTypeAudio &&
          (IsPcm(track.codec_id) || track.codec_id == "A_ALAC");
+}
+
+bool IsMkvMovingPicture(const MkvTrack& track) {
+  if (track.type != kTrackTypeVideo || track.codec_id == "V_MJPEG") {
+    return false;
+  }
+  constexpr size_t kCompressionOffset = 16;
+  if (track.codec_id != "V_MS/VFW/FOURCC" ||
+      track.codec_private.size() < kCompressionOffset + 4) {
+    return true;
+  }
+  const std::span<const uint8_t> fourcc =
+      std::span(track.codec_private).subspan(kCompressionOffset, 4);
+  return !std::ranges::equal(fourcc, std::string_view("MJPG")) &&
+         !std::ranges::equal(fourcc, std::string_view("MPNG"));
 }
 
 absl::StatusOr<std::optional<MkvTrackConfig>> BuildTrackConfig(

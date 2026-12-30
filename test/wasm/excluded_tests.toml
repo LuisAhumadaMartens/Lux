@@ -15,10 +15,6 @@ file = "test/umbra/theme/font_sanitiser_test.cc"
 reason = "The font sanitiser needs OpenType Sanitizer, which the web build does not link."
 
 [[excluded]]
-file = "test/umbra/text/png_decoder_test.cc"
-reason = "The web build has no PNG decoder of its own: the browser decodes images."
-
-[[excluded]]
 file = "test/umbra/base/thread_pool_test.cc"
 reason = "Emscripten has no death tests."
 cases = ["ThreadPoolDeathTest.DirectConstructionRejectsNullHandles"]
@@ -63,39 +59,6 @@ cases = [
   "PlayerTest.DisplayResampleSettingsApplyOnNextLoad",
   "PlayerTest.HdrDisplaySettingsApplyAtTheNextLoad",
   "PlayerTest.TheEnqueueAheadSettingAppliesAtTheNextLoad",
-]
-
-[[excluded]]
-file = "test/umbra/player/text_track_routing_test.cc"
-issue = 2448
-reason = "Needs the built-in PNG decoder, which the web build stubs and the web layer does not yet replace."
-cases = [
-  "TextTrackRoutingTest.RoutesTtmlImageCuesIntoTheBitmapList",
-  "TextTrackRoutingTest.RoutesStppEmbeddedImagesWithUniqueCueIds",
-  "TextTrackRoutingTest.RoutesDashStppEmbeddedImagesWithCompositionTiming",
-  "TextTrackRoutingTest.DrawsTheImagesCarriedAsStppSubsamples",
-  "TextTrackRoutingTest.DrawsTheImagesCarriedAsDashStppSubsamples",
-]
-
-[[excluded]]
-file = "test/umbra/text/imsc_isd_test.cc"
-issue = 2448
-reason = "Needs the built-in PNG decoder, which the web build stubs and the web layer does not yet replace."
-cases = [
-  "ImscImageIsdTest.MatchesReferenceImageStructure",
-]
-
-[[excluded]]
-file = "test/umbra/text/ttml_image_test.cc"
-issue = 2448
-reason = "Needs the built-in PNG decoder, which the web build stubs and the web layer does not yet replace."
-cases = [
-  "TtmlImageTest.EmitsEmbeddedImageIntoItsRegion",
-  "TtmlImageTest.UsesTheFullRootWhenNoRegionApplies",
-  "TtmlImageTest.ResolvesExternalReferencesFromTheOptions",
-  "TtmlImageTest.KeepsTextCuesBesideImages",
-  "TtmlImageTest.HonoursHiddenContentEmptyIntervalsAndOffsets",
-  "TtmlImageTest.BoundsCueCountAndBitmapBytes",
 ]
 
 [[excluded]]

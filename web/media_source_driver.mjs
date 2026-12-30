@@ -24,6 +24,7 @@ const readyStates = [
 
 const elementEvents = [
   "loadedmetadata",
+  "resize",
   "loadeddata",
   "canplay",
   "playing",
@@ -86,6 +87,180 @@ export function sourceBufferSupportsChangeType(api, preference) {
   return typeof buffer?.prototype?.changeType === "function";
 }
 
+const av1Probe = Object.freeze({
+  type: "media-source",
+  video: Object.freeze({
+    contentType: 'video/mp4; codecs="av01.0.04M.08"',
+    width: 640,
+    height: 360,
+    bitrate: 1000000,
+    framerate: 30,
+  }),
+});
+
+const av1Checks = new WeakMap();
+const claimCheckLimitMs = 1000;
+
+export function checkMediaSourceClaims(api = globalThis) {
+  const capabilities = api.navigator?.mediaCapabilities;
+  if (typeof capabilities?.decodingInfo !== "function"
+      || !mediaSourceSupports(api, "auto", av1Probe.video.contentType)) {
+    return Promise.resolve();
+  }
+  let check = av1Checks.get(api);
+  if (check === undefined) {
+    check = { refuted: false };
+    const answered = new Promise((resolve) => resolve(capabilities.decodingInfo(av1Probe))).then(
+      (answer) => {
+        check.refuted = answer?.supported === false;
+      },
+      () => {},
+    );
+    check.settled = new Promise((resolve) => {
+      const timer = setTimeout(resolve, claimCheckLimitMs);
+      answered.then(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+    av1Checks.set(api, check);
+  }
+  return check.settled;
+}
+
+export function mediaSourceClaimRefuted(api, mimeType) {
+  return mimeType.includes("av01.") && av1Checks.get(api)?.refuted === true;
+}
+
+const quarterTurnClips = [
+  ['video/mp4; codecs="avc1.42C00A"',
+    "AAAAHGZ0eXBpc281AAACAGlzbzVpc282bXA0MQAAAsJtb292AAAAbG12aGQAAAAAAAAAAAAAAAAAAAPoAAAAAAABAAABAAAA"
+    + "AAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAC"
+    + "AAAB6XRyYWsAAABcdGtoZAAAAAMAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAD//wAA"
+    + "AAAAAAAAAAAAEAAAAAAAAEAAAAAAIAAAABAAAAAAAYVtZGlhAAAAIG1kaGQAAAAAAAAAAAAAAAAAAEAAAAAAAFXEAAAAAAAt"
+    + "aGRscgAAAAAAAAAAdmlkZQAAAAAAAAAAAAAAAFZpZGVvSGFuZGxlcgAAAAEwbWluZgAAABR2bWhkAAAAAQAAAAAAAAAAAAAA"
+    + "JGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAAA8HN0YmwAAACkc3RzZAAAAAAAAAABAAAAlGF2YzEAAAAAAAAA"
+    + "AQAAAAAAAAAAAAAAAAAAAAAAIAAQAEgAAABIAAAAAAAAAAEMTGF2YyBsaWJ4MjY0AAAAAAAAAAAAAAAAAAAAAAAAAAAY//8A"
+    + "AAAuYXZjQwFCwAr/4QAWZ0LACtkLsBEAAAMAAQAAAwACDxImSAEABWjLg8sgAAAAEHBhc3AAAAABAAAAAQAAABBzdHRzAAAA"
+    + "AAAAAAAAAAAQc3RzYwAAAAAAAAAAAAAAFHN0c3oAAAAAAAAAAAAAAAAAAAAQc3RjbwAAAAAAAAAAAAAAKG12ZXgAAAAgdHJl"
+    + "eAAAAAAAAAABAAAAAQAAAAAAAAAAAAAAAAAAAD11ZHRhAAAANW1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAA"
+    + "AAAAAAAAAAAACGlsc3QAAABobW9vZgAAABBtZmhkAAAAAAAAAAEAAABQdHJhZgAAABx0ZmhkAAIAOAAAAAEAAEAAAAAAEwEB"
+    + "AAAAAAAUdGZkdAEAAAAAAAAAAAAAAAAAABh0cnVuAAAABQAAAAEAAABwAgAAAAAAABttZGF0AAAAD2WIhAV///8PRQABQt8n"
+    + "gA=="],
+  ['video/mp4; codecs="vp09.00.10.08"',
+    "AAAAHGZ0eXBpc281AAACAGlzbzVpc282bXA0MQAAArJtb292AAAAbG12aGQAAAAAAAAAAAAAAAAAAAPoAAAAAAABAAABAAAA"
+    + "AAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAC"
+    + "AAAB2XRyYWsAAABcdGtoZAAAAAMAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAD//wAA"
+    + "AAAAAAAAAAAAEAAAAAAAAEAAAAAAIAAAABAAAAAAAXVtZGlhAAAAIG1kaGQAAAAAAAAAAAAAAAAAAEAAAAAAAFXEAAAAAAAt"
+    + "aGRscgAAAAAAAAAAdmlkZQAAAAAAAAAAAAAAAFZpZGVvSGFuZGxlcgAAAAEgbWluZgAAABR2bWhkAAAAAQAAAAAAAAAAAAAA"
+    + "JGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAAA4HN0YmwAAACUc3RzZAAAAAAAAAABAAAAhHZwMDkAAAAAAAAA"
+    + "AQAAAAAAAAAAAAAAAAAAAAAAIAAQAEgAAABIAAAAAAAAAAEPTGF2YyBsaWJ2cHgtdnA5AAAAAAAAAAAAAAAAAAAAAAAY//8A"
+    + "AAAUdnBjQwEAAAAACoICAgIAAAAAAApmaWVsAQAAAAAQcGFzcAAAAAEAAAABAAAAEHN0dHMAAAAAAAAAAAAAABBzdHNjAAAA"
+    + "AAAAAAAAAAAUc3RzegAAAAAAAAAAAAAAAAAAABBzdGNvAAAAAAAAAAAAAAAobXZleAAAACB0cmV4AAAAAAAAAAEAAAABAAAA"
+    + "AAAAAAAAAAAAAAAAPXVkdGEAAAA1bWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAIaWxzdAAA"
+    + "AGhtb29mAAAAEG1maGQAAAAAAAAAAQAAAFB0cmFmAAAAHHRmaGQAAgA4AAAAAQAAQAAAAAAdAQEAAAAAABR0ZmR0AQAAAAAA"
+    + "AAAAAAAAAAAAGHRydW4AAAAFAAAAAQAAAHACAAAAAAAAJW1kYXSCSYNCAAHwAPYAOCQcGEoAADBgAAAiP//9SIyZAA=="],
+];
+
+const rotationCapabilities = new WeakMap();
+
+function rotationCapability(document, Source) {
+  const initial = { honoursMatrix: null, probe: null };
+  if (!document) return initial;
+  let bySource = rotationCapabilities.get(document);
+  if (!bySource) {
+    bySource = new WeakMap();
+    rotationCapabilities.set(document, bySource);
+  }
+  if (!bySource.has(Source)) bySource.set(Source, initial);
+  return bySource.get(Source);
+}
+
+async function probeRotation(document, api, Source) {
+  const clip = quarterTurnClips.find(([mime]) => Source.isTypeSupported(mime));
+  if (!clip || !document?.createElement) return null;
+  const source = new Source();
+  const video = document.createElement("video");
+  const url = api.URL.createObjectURL(source);
+  let timer;
+  try {
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = "auto";
+    video.disableRemotePlayback = true;
+    return await new Promise((resolve) => {
+      timer = api.setTimeout(() => resolve(null), 5000);
+      const measure = () => {
+        if (video.videoWidth === 16 && video.videoHeight === 32) resolve(true);
+        if (video.videoWidth === 32 && video.videoHeight === 16) resolve(false);
+      };
+      video.onloadedmetadata = measure;
+      video.onresize = measure;
+      video.onerror = () => resolve(null);
+      source.onsourceopen = () => {
+        try {
+          const buffer = source.addSourceBuffer(clip[0]);
+          buffer.onupdateend = () => {
+            if (source.readyState === "open") source.endOfStream();
+          };
+          buffer.onerror = () => resolve(null);
+          buffer.appendBuffer(Uint8Array.from(atob(clip[1]), (byte) => byte.charCodeAt(0)));
+        } catch {
+          resolve(null);
+        }
+      };
+      video.src = url;
+      video.load();
+    });
+  } finally {
+    api.clearTimeout(timer);
+    video.onloadedmetadata = null;
+    video.onresize = null;
+    video.onerror = null;
+    source.onsourceopen = null;
+    video.removeAttribute("src");
+    video.load();
+    api.URL.revokeObjectURL(url);
+  }
+}
+
+function sameRotation(left, right) {
+  return left.rotation === right.rotation && left.width === right.width && left.height === right.height;
+}
+
+function replaceRotationRange(ranges, geometry) {
+  const { start, end } = geometry;
+  if (!(end > start)) return ranges;
+  const replacement = geometry.rotation === undefined ? null : { ...geometry };
+  const next = [];
+  for (const range of ranges) {
+    if (range.end < start || range.start > end) {
+      next.push(range);
+    } else if (replacement && sameRotation(range, replacement)) {
+      replacement.start = Math.min(replacement.start, range.start);
+      replacement.end = Math.max(replacement.end, range.end);
+    } else {
+      if (range.start < start) next.push({ ...range, end: start });
+      if (range.end > end) next.push({ ...range, start: end });
+    }
+  }
+  if (replacement) next.push(replacement);
+  return next.sort((left, right) => left.start - right.start);
+}
+
+function nearestRotationRange(ranges, time) {
+  let nearest = null;
+  let distance = Infinity;
+  for (const range of ranges) {
+    const away = Math.max(range.start - time, time - range.end, 0);
+    if (away <= distance) {
+      nearest = range;
+      distance = away;
+    }
+  }
+  return nearest;
+}
+
 function rangesOf(buffer) {
   const ranges = [];
   let timeRanges;
@@ -116,6 +291,13 @@ function bufferedEnd(buffer) {
 export class MediaSourceController {
   #api;
   #element;
+  #rotations = [];
+  #rotation = 0;
+  #rotationCapability;
+  #initialGeometry = null;
+  #uniformGeometry = true;
+  #hasMetadata = false;
+  #probingRotation = false;
   #sink;
   #options;
   #now;
@@ -142,6 +324,7 @@ export class MediaSourceController {
   #timeline = null;
   #liveRangeSet = false;
   #resizeObserver = null;
+  #displayElement;
   #contentBox = null;
   #pipWindow = null;
   #ratioQuery = null;
@@ -193,6 +376,7 @@ export class MediaSourceController {
       this.#fail(ElementErrorKind.notSupported, "No Media Source implementation");
       return;
     }
+    this.#rotationCapability = rotationCapability(this.#element.ownerDocument, selected.constructor);
     this.#managed = selected.managed;
     const mediaSource = new selected.constructor();
     this.#mediaSource = mediaSource;
@@ -213,12 +397,12 @@ export class MediaSourceController {
     this.#attach(mediaSource);
   }
 
-  append(operation, trackId, bytes) {
-    this.#run(trackId, operation, (queue) => queue.append(bytes));
+  append(operation, trackId, bytes, geometry) {
+    this.#run(trackId, operation, (queue) => queue.append(bytes), geometry);
   }
 
   remove(operation, trackId, start, end) {
-    this.#run(trackId, operation, (queue) => queue.remove(start, end));
+    this.#run(trackId, operation, (queue) => queue.remove(start, end), { start, end });
   }
 
   changeType(trackId, mimeType) {
@@ -232,6 +416,7 @@ export class MediaSourceController {
     const reset = { epoch, position, types: new Map(this.#desiredTypes) };
     this.#abandonSeekAhead();
     this.#reset = reset;
+    this.#rotations = [];
     this.#pendingSeek = null;
     this.#endRequested = false;
     this.#pending = [];
@@ -299,6 +484,8 @@ export class MediaSourceController {
       return;
     }
     this.#closed = true;
+    this.#rotations = [];
+    this.#publishRotation(0);
     this.#abandonSeekAhead();
     this.#stopTimer();
     this.#resizeObserver?.disconnect();
@@ -341,6 +528,9 @@ export class MediaSourceController {
   #observeDisplay() {
     const element = this.#element;
     const document = this.#document();
+    const surface = element.parentElement;
+    this.#displayElement = element.getRootNode?.().host && element.part?.contains("video") &&
+        surface?.part?.contains("surface") ? surface : element;
     const initial = this.#elementBoxFromLayout();
     if (initial !== null) {
       this.#contentBox = initial;
@@ -348,9 +538,9 @@ export class MediaSourceController {
     if (typeof this.#api.ResizeObserver === "function") {
       this.#resizeObserver = new this.#api.ResizeObserver((entries) => this.#onResize(entries));
       try {
-        this.#resizeObserver.observe(element, { box: "device-pixel-content-box" });
+        this.#resizeObserver.observe(this.#displayElement, { box: "device-pixel-content-box" });
       } catch {
-        this.#resizeObserver.observe(element);
+        this.#resizeObserver.observe(this.#displayElement);
       }
     }
     this.#watchRatio(true);
@@ -363,7 +553,7 @@ export class MediaSourceController {
   }
 
   #elementBoxFromLayout() {
-    const { clientWidth, clientHeight } = this.#element;
+    const { clientWidth, clientHeight } = this.#displayElement;
     if (typeof clientWidth !== "number" || typeof clientHeight !== "number") {
       return null;
     }
@@ -380,7 +570,7 @@ export class MediaSourceController {
     }
     const device = entry.devicePixelContentBoxSize?.[0];
     if (device) {
-      const mode = this.#api.getComputedStyle?.(this.#element)?.writingMode ?? "";
+      const mode = this.#api.getComputedStyle?.(this.#displayElement)?.writingMode ?? "";
       const vertical = mode.startsWith("vertical-") || mode.startsWith("sideways-");
       this.#contentBox = {
         width: vertical ? device.blockSize : device.inlineSize,
@@ -520,6 +710,7 @@ export class MediaSourceController {
         if (this.#managed) {
           this.#listen(buffer, "bufferedchange", () => {
             if (this.#reset === null && track.trim === null) {
+              if (track.mimeType.startsWith("video/")) this.#pruneRotation(buffer);
               this.#sink.buffered(trackId, rangesOf(buffer));
             }
           });
@@ -556,9 +747,9 @@ export class MediaSourceController {
     });
   }
 
-  #run(trackId, operation, start) {
+  #run(trackId, operation, start, geometry) {
     this.#whenReady(trackId, (track) => {
-      this.#execute(trackId, track, operation, start);
+      this.#execute(trackId, track, operation, start, geometry);
     });
   }
 
@@ -595,11 +786,21 @@ export class MediaSourceController {
     }
   }
 
-  #execute(trackId, track, operation, start) {
+  #execute(trackId, track, operation, start, geometry) {
     const epoch = this.#epoch;
     const queue = track.queue;
     start(queue).then(
-      () => this.#complete(epoch, queue, trackId, operation, OperationOutcome.done),
+      () => {
+        if (geometry && this.#acceptsOperation(epoch) && track.mimeType.startsWith("video/")) {
+          if (geometry.rotation !== undefined) {
+            this.#initialGeometry ??= geometry;
+            this.#uniformGeometry &&= sameRotation(this.#initialGeometry, geometry);
+          }
+          this.#rotations = replaceRotationRange(this.#rotations, geometry);
+          this.#pruneRotation(queue.sourceBuffer);
+        }
+        this.#complete(epoch, queue, trackId, operation, OperationOutcome.done);
+      },
       (error) => {
         const outcome = error?.name === "QuotaExceededError"
           ? OperationOutcome.quotaExceeded
@@ -889,6 +1090,7 @@ export class MediaSourceController {
     if (this.#closed) {
       return;
     }
+    if (event.type === "loadedmetadata") this.#hasMetadata = true;
     if (event.type === "error") {
       const code = this.#element.error?.code;
       const message = this.#element.error?.message || "Media element error";
@@ -905,11 +1107,67 @@ export class MediaSourceController {
     this.#retrySeek();
   }
 
+  #pruneRotation(buffer) {
+    if (this.#rotations.length > 0) {
+      const buffered = rangesOf(buffer);
+      this.#rotations = this.#rotations.flatMap((geometry) => {
+        const kept = [];
+        for (const [from, to] of buffered) {
+          const start = Math.max(from, geometry.start);
+          const end = Math.min(to, geometry.end);
+          if (end > start) kept.push({ ...geometry, start, end });
+        }
+        return kept;
+      });
+    }
+    this.#updateRotation();
+  }
+
+  #publishRotation(rotation) {
+    if (this.#rotation === rotation) return;
+    this.#rotation = rotation;
+    if (rotation) this.#element.setAttribute("data-lux-mse-rotation", String(rotation));
+    else this.#element.removeAttribute("data-lux-mse-rotation");
+    this.#element.dispatchEvent(new Event("lux-mse-rotation"));
+  }
+
+  #updateRotation() {
+    const element = this.#element;
+    const geometry = nearestRotationRange(this.#rotations, element.currentTime);
+    if (!geometry) return;
+    const { width, height, rotation } = geometry;
+    if (!rotation) {
+      this.#publishRotation(0);
+      return;
+    }
+    const capability = this.#rotationCapability;
+    if (capability.honoursMatrix === null && this.#uniformGeometry && this.#hasMetadata &&
+        rotation !== 180 && width !== height) {
+      if (element.videoWidth === width && element.videoHeight === height) capability.honoursMatrix = false;
+      if (element.videoWidth === height && element.videoHeight === width) capability.honoursMatrix = true;
+    }
+    if (!this.#probingRotation && capability.honoursMatrix === null &&
+        (!this.#uniformGeometry || rotation === 180 || width === height ||
+          (this.#hasMetadata && element.videoWidth && element.videoHeight))) {
+      this.#probingRotation = true;
+      capability.probe ??= probeRotation(element.ownerDocument, this.#api, this.#mediaSource.constructor)
+        .catch(() => null).then((honours) => {
+          capability.honoursMatrix ??= honours;
+          capability.probe = null;
+        });
+      capability.probe.then(() => {
+        if (!this.#closed) this.#updateRotation();
+      });
+    }
+    this.#publishRotation(capability.honoursMatrix === false ? rotation : 0);
+  }
+
   #emitSnapshot() {
     if (this.#closed) {
       return;
     }
     const element = this.#element;
+    this.#updateRotation();
     const quality = typeof element.getVideoPlaybackQuality === "function"
       ? element.getVideoPlaybackQuality()
       : null;
@@ -933,7 +1191,9 @@ export class MediaSourceController {
       corruptedVideoFrames: quality?.corruptedVideoFrames ?? 0,
       displayWidth: this.#display.width,
       displayHeight: this.#display.height,
-      videoHeight: Math.max(0, element.videoHeight | 0),
+      videoHeight: Math.max(0, (this.#rotation === 90 || this.#rotation === 270
+        ? element.videoWidth
+        : element.videoHeight) | 0),
     });
   }
 

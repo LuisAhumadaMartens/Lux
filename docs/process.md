@@ -87,7 +87,7 @@ once at the point where it matters rather than on every pull request.
 | `fix/…`, `feature/…`, `task/…` | One change for one issue | Commits | None |
 | `staging` | Integration branch for feature, fix, task and documentation work | Locally verified pull requests | None until 1.0 |
 | `promote/…` | Frozen snapshot of `staging` | Created at the commit selected for promotion | None |
-| `main` | Release quality and the default branch | Only the promotion pull request from a snapshot | `ci-ok` (tier 2) |
+| `main` | Release quality and the default branch | Only the promotion pull request from a snapshot | None until 1.0; `ci-ok` reports tier 2 |
 | `v*` tags | Releases, cut from `main` | Tags | Tier 3 before tagging |
 
 1. **Tier 1, a pull request into `staging`.** Change classification, workflow lint, the CI helper tests,
@@ -106,7 +106,7 @@ once at the point where it matters rather than on every pull request.
    request. The orchestrator cuts a fresh snapshot containing that fix. The `full-ci` label runs tier 2 early
    on a pull request into `staging`.
 3. **Tier 3, nightly on `main` and before every release tag.** The Windows engine build (nightly and manual runs
-   only until the Windows work in M11; it still runs on any pull request that touches the Windows pressure reader), the sanitizer suites (ASan with UBSan on Linux and
+   only until the Windows work in M11; it still runs on any pull request that touches the Windows pressure or display gamut readers), the sanitizer suites (ASan with UBSan on Linux and
    macOS, TSan on Linux), continuous fuzzing, the long timing checks (the
    ambient-fill and theme animation cadence checks, the A/V capture smoke check and the CTest tests labelled
    `realtime`, which the build matrix leaves out on pull requests), the A/V full matrix, the
@@ -121,6 +121,10 @@ A pull request into `main` sets the classifier's
 `full_ci` output, so `ci-ok` requires the tier 2 job set; any other pull request without `full-ci` requires the tier
 1 set. A job that the changed paths do not select must report a skip, which `ci-ok` counts as a pass.
 
+Adding `full-ci` starts a new CI run for the pull request with tier 2 selected. Adding any other label starts no CI
+jobs. The skipped entries have distinct names containing `Ignored label /`, so they cannot replace `ci-ok` or
+the results of CI jobs that ran on the commit. Removing a label starts no CI run.
+
 **Promotion.** The orchestrator cuts a `promote/<name>` branch at the `staging` commit selected for promotion.
 Keep that branch frozen while the full matrix runs. To open the promotion pull request or update its description,
 the orchestrator runs the helper with a `gh` login that starts CI.
@@ -133,6 +137,9 @@ The helper includes only pull requests from `staging` whose merge commits are in
 pending on `main`. It repeats their closing references so that issues close when the changes reach the default
 branch. Omitting `--publish` prints the description. For a preview of current `staging`, omit `--head` as well.
 The orchestrator uses a merge commit to keep the verified snapshot in `main`'s ancestry.
+
+Until 1.0, the pre-release merge policy lets the orchestrator merge a promotion pull request without waiting for
+`ci-ok`. Tier 2 still runs; fix its failures forward on `staging`.
 
 **Releases.** Before tagging, run the release checks on `main`:
 
@@ -150,10 +157,27 @@ every pull request. The changed paths select C++ formatting, the three design to
 and the site build.
 
 While Lux is in early development, `ci-ok` can pass when a required pull request job fails at the same
-named steps as its counterpart in the most recent CI run on `main` that concluded with success or failure.
-The check logs which jobs share a failure. A new failed step, matrix job or reusable workflow job still blocks the pull request.
+named steps as its counterpart in the most recent push run of CI on `main` that concluded with success or failure.
+Scheduled and manually dispatched runs on `main` do not count as that run.
+The check logs which jobs share a failure. A new failed step, matrix job or reusable workflow job still fails `ci-ok`.
 Cancelled jobs and pushes to `main` stay strict. [#2336](https://github.com/LuisAhumadaMartens/Lux/issues/2336)
 tracks removal of this policy before 1.0.
+
+[`main_failures.py`](../tools/ci/main_failures.py) makes the comparison and waives nothing unless its evidence
+is complete:
+
+- It reads the jobs of the selected attempt of the run on `main` and of the pull request's own attempt.
+  A re-run that starts on `main` during the check cannot change the answer. A listed job from another
+  attempt, or an unfinished job in the attempt on `main`, waives nothing. A pull request re-run must list
+  the same jobs as its first attempt so a failed matrix job left over from an earlier attempt still blocks.
+- It reads every page of both job lists and waives nothing when a list is short or changes while it is read.
+- It assigns every job of the pull request run to exactly one job of the workflow file. A job skipped before
+  its matrix expanded keeps its unexpanded name and counts as accounted for. Any other job that no workflow
+  job claims, or that two could claim, waives nothing for the whole run, so a new or renamed matrix job
+  cannot hide behind a shared failure.
+- A failed request to GitHub, a truncated response or a response of an unexpected shape waives nothing.
+
+In each of these cases the step logs the reason and `ci-ok` then judges the run without a waiver.
 
 A pull request that changes a `.cc`, `.h`, `.inc`, `.mm` or `.m` file (tests and `.in` templates included), a
 `CMakeLists.txt`, `CMakePresets.json`, `vcpkg.json`, a file under `cmake/` or `penumbra/desktop/video/shaders/`, or
@@ -263,7 +287,7 @@ calibrated thresholds or real-device/output results remain explicit evidence gap
 | **Check C++ lint and feature policy** | Builds `debug` with pinned Linux Clang, runs clang-tidy over every owned translation unit with `WarningsAsErrors: '*'`, and enforces the ADR-0013 feature policy. |
 | **Build the C++ API reference** | Installs the pinned Doxygen 1.18.0 (checksum-verified download), proves with fixtures that undocumented and stale symbols fail, builds the reference from the installed headers and the `docs/api/cpp/` sidecars with every warning fatal, and uploads the HTML as the `cpp-api-reference` artefact. See [C++ API reference](../CONTRIBUTING.md#c-api-reference). |
 | **Check compiled shaders** | When a change touches the desktop HLSL sources or their generated outputs, `tools/shaders/` or the `sdl3-shadercross` port, configures `debug` on Linux, compares the generated shaders with their sources and uploads the `shaders-regenerated` artefact. It also checks the vertical effect coordinates on SDL GPU with lavapipe. It runs with or without `full-ci`. |
-| **Check AI attribution** | On pull requests, fails when a commit has an assistant author or committer identity, a `Co-Authored-By` trailer naming one, or an attribution footer, or when the pull request title or description carries a footer such as "Generated with Claude Code" or a robot emoji ([`tools/ci/check_ai_attribution.py`](../tools/ci/check_ai_attribution.py)). It reads the pull request text from the event, so after editing a description add a label or push a commit to re-run it. The same job rejects an added line that spells the repository `LuisAhumadaMartens/Lux` with a lower-case `l` ([`tools/ci/check_repository_casing.py`](../tools/ci/check_repository_casing.py)); lines already on the base branch are not read. Always contributes to `ci-ok`. |
+| **Check AI attribution** | On pull requests, fails when a commit has an assistant author or committer identity, a `Co-Authored-By` trailer naming one, or an attribution footer, or when the pull request title or description carries a footer such as "Generated with Claude Code" or a robot emoji ([`tools/ci/check_ai_attribution.py`](../tools/ci/check_ai_attribution.py)). It reads the pull request text from the event, so after editing a description push a commit to run it again. The same job rejects an added line that spells the repository `LuisAhumadaMartens/Lux` with a lower-case `l` ([`tools/ci/check_repository_casing.py`](../tools/ci/check_repository_casing.py)); lines already on the base branch are not read. Always contributes to `ci-ok`. |
 | **Validate settings** | Runs the stdlib-only TOML validator, base-revision compatibility checks, validator unit tests and deterministic parser fuzz smoke; always contributes to `ci-ok`. See [`settings/README.md`](../settings/README.md#validation). |
 | **Validate compatibility matrix** | Validates the matrix data, tier rules and evidence for supported cells, runs generator regression tests and checks the generated documentation and release-testing input for drift. See [`tools/compatibility/`](../tools/compatibility/). |
 | **Validate conformance manifest** | Validates the conformance manifest with the stdlib-only checker, rejects a stale attribution page, runs the parser and fetcher unit tests (local HTTP fixture, PyYAML parity required) and generates and verifies the synthetic clips offline; always contributes to `ci-ok`. See [`test/conformance/README.md`](../test/conformance/README.md#continuous-integration). |
@@ -314,10 +338,11 @@ NUL-delimited Git output preserves literal Unicode, tab and newline filenames.
 
 The classifier separately decides whether the **C++ API reference** job runs: for changes to `docs/api/**`, an `include/` directory under `umbra/` or `penumbra/`, `test/consumer/examples/**`, `tools/cpp-reference/**`, `errors/**`, `tools/errors/**` or the CI workflow, and, failing closed, for an empty diff or an event without a comparable base. On a labelled pull request, a change to the sidecars alone skips the C++ matrix but still builds the reference. `ci-ok` requires the job to succeed when it is needed and to be skipped otherwise.
 
-A pull request whose changes the fail-closed `wasm` classifier selects builds the WebAssembly release bundles and
-publishes size and startup reports. The promotion pull request and pull requests with `full-ci` always build them,
-compare the size and startup against the base branch and run the Wasm test suites when the classifier selects the
-changes. `ci-ok` requires the job to succeed when it is selected, including the bundle size gate. The ambient-fill
+Every pull request publishes WebAssembly size and startup reports for both release bundles against its base.
+An ordinary documentation pull request can share one build when the two trees have the same build inputs.
+The `wasm` classifier selects the changes that need the engine checks, and the full tier runs Wasm conformance
+when the classifier selects it. `ci-ok` requires the report job to succeed on each pull request, including its
+size and heap gates. The ambient-fill
 and theme animation browser tests time playback cadence only outside pull requests. Its inputs include
 CMake files and presets, the vcpkg manifest, Umbra code, the Penumbra interface and web port code, error
 catalogues, settings schemas, Wasm tools, the web loader and its smoke tests, and CI workflow changes. The
@@ -409,16 +434,16 @@ actionlint
 
 ### Protection for `main` and `staging`
 
-Before applying the **Protect main** ruleset to `main`, verify on a test branch that GitHub Actions
-reports `ci-ok` for pull requests, including docs-only changes. When active on `main`, the ruleset
-requires a pull request and a passing `ci-ok` check. It blocks direct pushes, force pushes and branch
+The **Protect main** ruleset requires a pull request into `main`. It blocks direct pushes, force pushes and branch
 deletion, requires zero approvals and has an empty bypass list. It allows only merge commits, so that each
-promoted snapshot remains an ancestor of `main`.
+promoted snapshot remains an ancestor of `main`. Until 1.0 it requires no status check. Before restoring the
+`ci-ok` requirement, verify on a test branch that GitHub Actions reports `ci-ok` for pull requests, including
+docs-only changes.
 
 The **Protect staging** ruleset requires a pull request into `staging` and blocks force pushes and branch deletion,
 with every merge method allowed. Until 1.0 it requires no status check, so a pull request merges after its local
-verification while its tier 1 checks still run and report. The **Protect main** ruleset enforces tier 2 `ci-ok`
-for promotions. The pull request's base branch selects the tier for the check.
+verification while its tier 1 checks still run and report. The pull request's base branch selects the tier for
+`ci-ok`.
 
 Before adding `apple-ok` to **Protect main**, verify the check on an ordinary staging pull request,
 a promotion pull request, and a `full-ci` pull request with a deliberately failing XCTest. After `apple-ok`

@@ -632,15 +632,41 @@ void NoteAssWarnings(const AssResult& parsed, TextTrackWarnings* warnings) {
   }
 }
 
+void NoteTtmlWarnings(const text::TtmlDocument& document,
+                      TextTrackWarnings* warnings) {
+  if (warnings != nullptr && document.undecodable_image) {
+    warnings->undecodable_image = true;
+  }
+}
+
+base::ErrorDetail TextWarningDetail(base::ErrorCode code,
+                                    const TextTrack& track,
+                                    std::string_view format) {
+  const base::ErrorCatalogueEntry* entry = base::FindError(code);
+  assert(entry != nullptr);
+  return base::ErrorDetail(
+      code, entry->category, entry->severity, entry->retryable,
+      {{"track", track.id()}, {"format", std::string(format)}}, nullptr);
+}
+
+}
+
+std::vector<base::ErrorDetail> TextTrackWarningDetails(
+    const TextTrack& track, const TextTrackWarnings& warnings) {
+  std::vector<base::ErrorDetail> details;
+  if (warnings.out_of_subset) {
+    details.push_back(TextFeatureUnsupportedDetail(track));
+  }
+  if (warnings.undecodable_image) {
+    details.push_back(
+        TextWarningDetail(base::ErrorCode::kTextInvalid, track, "ttml"));
+  }
+  return details;
 }
 
 base::ErrorDetail TextFeatureUnsupportedDetail(const TextTrack& track) {
-  const base::ErrorCode code = base::ErrorCode::kTextFeatureUnsupported;
-  const base::ErrorCatalogueEntry* entry = base::FindError(code);
-  assert(entry != nullptr);
-  return base::ErrorDetail(code, entry->category, entry->severity,
-                           entry->retryable,
-                           {{"track", track.id()}, {"format", "ass"}}, nullptr);
+  return TextWarningDetail(base::ErrorCode::kTextFeatureUnsupported, track,
+                           "ass");
 }
 
 namespace {
@@ -702,6 +728,7 @@ std::optional<ParsedTextPayload> ParseTextPayload(
     if (!parsed.ok()) {
       return std::nullopt;
     }
+    NoteTtmlWarnings(*parsed, warnings);
     payload.cues = std::move(parsed->text_cues);
     payload.bitmaps = std::move(parsed->bitmap_cues);
   }
@@ -896,14 +923,15 @@ bool AddStppCue(TextTrack& track, Cue cue,
 }
 
 bool LoadStppCues(TextTrack& track, std::string_view bytes,
-                  text::TtmlParserOptions options, double start = 0,
-                  double presentation_start = 0) {
+                  text::TtmlParserOptions options, TextTrackWarnings* warnings,
+                  double start = 0, double presentation_start = 0) {
   text::TtmlSample sample = text::SplitTtmlSample(bytes, options.max_cues);
   options.images = std::move(sample.images);
   auto parsed = text::ParseTtml(sample.document, options);
   if (!parsed.ok()) {
     return false;
   }
+  NoteTtmlWarnings(*parsed, warnings);
   std::vector<TextCue> text_cues;
   std::vector<BitmapCue> bitmap_cues;
   if (options.implicit_end.has_value()) {
@@ -929,7 +957,8 @@ bool LoadStppCues(TextTrack& track, std::string_view bytes,
 
 bool LoadDashStppSample(TextTrack& track, const penumbra::EncodedSample& sample,
                         penumbra::Timestamp composition_pts,
-                        DashTextTiming timing, const TextParseOptions& parse) {
+                        DashTextTiming timing, const TextParseOptions& parse,
+                        TextTrackWarnings* warnings) {
   const std::optional<DashSampleSpan> span = PlaceDashSample(sample, timing);
   if (!span.has_value() || !composition_pts.is_known()) {
     return false;
@@ -944,7 +973,7 @@ bool LoadDashStppSample(TextTrack& track, const penumbra::EncodedSample& sample,
   options.max_document_bytes = parse.ttml_max_document_bytes;
   const std::string_view bytes(
       reinterpret_cast<const char*>(sample.data.data()), sample.data.size());
-  return LoadStppCues(track, bytes, options, composition_start / 1e6,
+  return LoadStppCues(track, bytes, options, warnings, composition_start / 1e6,
                       span->start / 1e6);
 }
 
@@ -1032,7 +1061,7 @@ bool LoadTextTrackSample(TextTrack& track, const penumbra::StreamInfo& stream,
     text::TtmlParserOptions options;
     options.sample_time_offset = start;
     options.max_document_bytes = parse.ttml_max_document_bytes;
-    return LoadStppCues(track, bytes, options);
+    return LoadStppCues(track, bytes, options, warnings);
   }
   const double duration_micros = SampleMicros(sample.duration);
   if (!std::isfinite(duration_micros)) {

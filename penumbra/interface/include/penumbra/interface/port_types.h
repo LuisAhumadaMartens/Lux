@@ -76,6 +76,18 @@ struct CaptionColor {
   std::uint8_t blue = 0;
 };
 
+struct CaptionDefaults {
+  std::optional<CaptionFontFamily> font_family;
+  std::optional<double> font_size_scale;
+  std::optional<CaptionColor> text_color;
+  std::optional<double> text_opacity;
+  std::optional<CaptionColor> background_color;
+  std::optional<double> background_opacity;
+  std::optional<CaptionColor> window_color;
+  std::optional<double> window_opacity;
+  std::optional<CaptionEdgeStyle> edge_style;
+};
+
 struct CaptionPreferences {
   std::optional<bool> enabled;
   std::optional<CaptionFontFamily> font_family;
@@ -88,6 +100,7 @@ struct CaptionPreferences {
   std::optional<double> window_opacity;
   std::optional<CaptionEdgeStyle> edge_style;
   std::optional<std::int32_t> position_offset_percent;
+  CaptionDefaults defaults;
 };
 
 struct AudioPreferences {
@@ -289,6 +302,20 @@ struct AudioSessionSettings {
                                    const AudioSessionSettings&) = default;
 };
 
+enum class AudioLatencyHint : uint8_t {
+  kInteractive,
+  kBalanced,
+  kPlayback,
+};
+
+struct AudioOutputSettings {
+  AudioLatencyHint latency_hint = AudioLatencyHint::kPlayback;
+  int32_t queue_ms = 200;
+
+  friend constexpr bool operator==(const AudioOutputSettings&,
+                                   const AudioOutputSettings&) = default;
+};
+
 struct TimeRange {
   MediaTime start;
   MediaTime end;
@@ -315,6 +342,7 @@ struct PlayerConfig {
   SyncSettings sync;
   DisplaySettings display;
   AudioSessionSettings audio_session;
+  AudioOutputSettings audio_output;
   std::optional<TimeDelta> enqueue_ahead;
   bool allow_preroll = false;
   bool preserves_pitch = true;
@@ -390,6 +418,7 @@ struct PlaybackSnapshot {
   OutputConditions output;
   FrameSampling frame_sampling = FrameSampling::kNone;
   SyncStatus sync;
+  std::optional<uint64_t> audio_underruns;
 };
 
 }

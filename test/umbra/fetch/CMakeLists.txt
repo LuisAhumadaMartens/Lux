@@ -11,7 +11,8 @@ target_link_libraries(umbra_fetch_unittests PRIVATE
   umbra::observability
   GTest::gtest_main)
 target_include_directories(umbra_fetch_unittests PRIVATE
-  "${CMAKE_CURRENT_SOURCE_DIR}")
+  "${CMAKE_CURRENT_SOURCE_DIR}"
+  "${CMAKE_CURRENT_SOURCE_DIR}/../observability")
 lux_target_options(umbra_fetch_unittests)
 lux_disable_exceptions(umbra_fetch_unittests)
 gtest_discover_tests(umbra_fetch_unittests

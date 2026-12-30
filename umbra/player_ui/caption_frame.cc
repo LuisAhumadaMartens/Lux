@@ -18,9 +18,11 @@
 #include "umbra/player/port_access.h"
 #include "umbra/player/settings_access.h"
 #include "umbra/player/text_track.h"
+#include "umbra/player/text_track_budget.h"
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
 #include "umbra/text/caption_preferences.h"
+#include "umbra/text/caption_style.h"
 #include "umbra/ui/view_model_json.h"
 
 namespace umbra::player_ui {
@@ -275,6 +277,74 @@ void WriteColour(ui::JsonWriter& out, std::string_view key,
   }
 }
 
+std::string RgbaText(const text::CaptionRgba& colour) {
+  constexpr std::uint32_t kRedShift = 16;
+  constexpr std::uint32_t kGreenShift = 8;
+  const std::uint32_t rgb =
+      (static_cast<std::uint32_t>(colour.red) << kRedShift) |
+      (static_cast<std::uint32_t>(colour.green) << kGreenShift) |
+      static_cast<std::uint32_t>(colour.blue);
+  return "#" + Hex(rgb, 6) + Hex(colour.alpha, 2);
+}
+
+void WriteStyle(ui::JsonWriter& out, const text::CaptionAppearance& style) {
+  out.Begin('{');
+  out.Key("id");
+  if (style.style_id.empty()) {
+    out.Null();
+  } else {
+    out.String(style.style_id);
+  }
+  out.Key("text");
+  out.String(RgbaText(style.text));
+  out.Key("edge_style");
+  if (style.edge_style.has_value()) {
+    out.String(EdgeName(*style.edge_style));
+  } else {
+    out.Null();
+  }
+  out.Key("outline");
+  if (style.outline.has_value()) {
+    out.Begin('{');
+    out.Key("colour");
+    out.String(RgbaText(style.outline->colour));
+    out.Key("width");
+    out.Double(style.outline->width);
+    out.End('}');
+  } else {
+    out.Null();
+  }
+  out.Key("shadow");
+  if (style.shadow.has_value()) {
+    out.Begin('{');
+    out.Key("colour");
+    out.String(RgbaText(style.shadow->colour));
+    out.Key("x");
+    out.Double(style.shadow->x);
+    out.Key("y");
+    out.Double(style.shadow->y);
+    out.End('}');
+  } else {
+    out.Null();
+  }
+  out.Key("background");
+  out.Begin('{');
+  out.Key("colour");
+  out.String(RgbaText(style.background));
+  out.Key("padding");
+  out.Double(style.background_padding);
+  out.Key("radius");
+  out.Double(style.background_radius);
+  out.End('}');
+  out.Key("window");
+  out.String(RgbaText(style.window));
+  out.Key("font_family");
+  out.String(FontFamilyName(style.font_family));
+  out.Key("font_size_scale");
+  out.Double(style.font_size_scale);
+  out.End('}');
+}
+
 void WritePreferences(ui::JsonWriter& out,
                       const penumbra::CaptionPreferences& preferences) {
   out.Begin('{');
@@ -306,6 +376,66 @@ void WritePreferences(ui::JsonWriter& out,
   out.Key("position_offset_percent");
   if (preferences.position_offset_percent.has_value()) {
     out.Int(*preferences.position_offset_percent);
+  } else {
+    out.Null();
+  }
+  out.End('}');
+}
+
+const char* EmphasisStyleName(player::TextEmphasisStyle style) {
+  switch (style) {
+    case player::TextEmphasisStyle::kNone:
+      return "none";
+    case player::TextEmphasisStyle::kAuto:
+      return "auto";
+    case player::TextEmphasisStyle::kFilled:
+      return "filled";
+    case player::TextEmphasisStyle::kOpen:
+      return "open";
+  }
+  return "none";
+}
+
+const char* EmphasisSymbolName(player::TextEmphasisSymbol symbol) {
+  switch (symbol) {
+    case player::TextEmphasisSymbol::kCircle:
+      return "circle";
+    case player::TextEmphasisSymbol::kDot:
+      return "dot";
+    case player::TextEmphasisSymbol::kSesame:
+      return "sesame";
+  }
+  return "circle";
+}
+
+const char* EmphasisPositionName(player::TextEmphasisPosition position) {
+  switch (position) {
+    case player::TextEmphasisPosition::kOutside:
+      return "outside";
+    case player::TextEmphasisPosition::kBefore:
+      return "before";
+    case player::TextEmphasisPosition::kAfter:
+      return "after";
+  }
+  return "outside";
+}
+
+void WriteEmphasis(ui::JsonWriter& out, const player::TextEmphasis& emphasis) {
+  if (emphasis.style == player::TextEmphasisStyle::kNone) {
+    return;
+  }
+  out.Key("emphasis");
+  out.Begin('{');
+  out.Key("style");
+  out.String(EmphasisStyleName(emphasis.style));
+  out.Key("symbol");
+  out.String(EmphasisSymbolName(emphasis.symbol));
+  out.Key("position");
+  out.String(EmphasisPositionName(emphasis.position));
+  out.Key("colour");
+  if (emphasis.has_color) {
+    const std::uint32_t argb = emphasis.color_argb;
+    out.String("#" + Hex(argb & 0xFFFFFFU, 6) + Hex(argb >> 24U, 2));
   } else {
     out.Null();
   }
@@ -355,6 +485,7 @@ void WriteRun(ui::JsonWriter& out, const player::StyledTextRun& run) {
   } else {
     out.Null();
   }
+  WriteEmphasis(out, run.emphasis);
   out.End('}');
 }
 
@@ -442,6 +573,10 @@ void WriteCue(ui::JsonWriter& out, const CollectedCue& collected) {
     out.Null();
   } else {
     out.String(cue.ruby_annotation);
+  }
+  if (std::isfinite(cue.shear_percent) && cue.shear_percent != 0.0) {
+    out.Key("shear");
+    out.Double(cue.shear_percent);
   }
   out.End('}');
 }
@@ -552,7 +687,7 @@ void WriteRegionFlows(ui::JsonWriter& out,
 struct Collected {
   std::size_t showing = 0;
   std::vector<CollectedCue> cues;
-  std::vector<player::BitmapCue> bitmaps;
+  std::vector<CaptionBitmap> bitmaps;
 };
 
 bool CarriesCaptions(const player::TextTrack& track) {
@@ -582,15 +717,16 @@ Collected Collect(player::Player& player, bool ass_enabled) {
         collected.cues.push_back({.track = index, .cue = std::move(cue)});
       }
     }
-    std::vector<player::BitmapCue> bitmaps = track->bitmap_cues();
-    if (!bitmaps.empty() && !have_now) {
+    if (!player::internal::TextTrackBudget::HoldsBitmaps(*track)) {
+      continue;
+    }
+    if (!have_now) {
       now = player.current_time();
       have_now = true;
     }
-    for (player::BitmapCue& bitmap : bitmaps) {
-      if (bitmap.start_time <= now && now < bitmap.end_time &&
-          std::cmp_less(collected.bitmaps.size(), kMaxCues)) {
-        collected.bitmaps.push_back(std::move(bitmap));
+    for (player::SharedBitmapCue& bitmap : track->ActiveBitmapCues(now)) {
+      if (std::cmp_less(collected.bitmaps.size(), kMaxCues)) {
+        collected.bitmaps.push_back({.track = index, .cue = std::move(bitmap)});
       }
     }
   }
@@ -610,6 +746,7 @@ penumbra::CaptionPreferences PlatformPreferences(player::Player& player) {
 std::string WriteDocument(const Collected& collected,
                           const settings::Snapshot& settings,
                           const penumbra::CaptionPreferences& preferences,
+                          const text::CaptionAppearance& style,
                           std::uint64_t version) {
   ui::JsonWriter out(ui::JsonStyle::kCompact);
   out.Begin('{');
@@ -628,6 +765,8 @@ std::string WriteDocument(const Collected& collected,
   out.Bool(settings.Get(settings::kTextLayoutAvoidControls));
   out.Key("preferences");
   WritePreferences(out, preferences);
+  out.Key("style");
+  WriteStyle(out, style);
   out.Key("cues");
   out.Begin('[');
   for (const CollectedCue& cue : collected.cues) {
@@ -640,10 +779,13 @@ std::string WriteDocument(const Collected& collected,
   WriteRegionFlows(out, collected.cues);
   out.Key("bitmap_cues");
   out.Begin('[');
-  for (const player::BitmapCue& bitmap : collected.bitmaps) {
+  for (const CaptionBitmap& entry : collected.bitmaps) {
+    const player::BitmapCue& bitmap = *entry.cue;
     out.Begin('{');
     out.Key("id");
     out.String(std::to_string(bitmap.id));
+    out.Key("track");
+    out.Int(static_cast<std::int64_t>(entry.track));
     out.Key("start_us");
     out.Int(Micros(bitmap.start_time));
     out.Key("end_us");
@@ -652,6 +794,21 @@ std::string WriteDocument(const Collected& collected,
     out.Int(bitmap.width);
     out.Key("height");
     out.Int(bitmap.height);
+    out.Key("region");
+    if (bitmap.has_region) {
+      out.Begin('{');
+      out.Key("x");
+      out.Double(Clamped(bitmap.region_x_percent, 0.0));
+      out.Key("y");
+      out.Double(Clamped(bitmap.region_y_percent, 0.0));
+      out.Key("width");
+      out.Double(Clamped(bitmap.region_width_percent, kFullPercent));
+      out.Key("height");
+      out.Double(Clamped(bitmap.region_height_percent, kFullPercent));
+      out.End('}');
+    } else {
+      out.Null();
+    }
     out.End('}');
   }
   out.End(']');
@@ -662,28 +819,46 @@ std::string WriteDocument(const Collected& collected,
 }
 
 CaptionFrameProjector::CaptionFrameProjector(player::Player& player)
-    : player_(&player) {}
+    : player_(&player),
+      caption_styles_(std::make_unique<text::CaptionStyleStore>()) {}
+
+CaptionFrameProjector::~CaptionFrameProjector() = default;
 
 CaptionFrameInfo CaptionFrameProjector::Take() {
   const settings::Snapshot settings =
       player::internal::SettingsAccess::Snapshot(player_->settings());
   const Collected collected =
       Collect(*player_, settings.Get(settings::kTextAssEnabled));
+  const penumbra::CaptionPreferences platform = PlatformPreferences(*player_);
   const penumbra::CaptionPreferences preferences =
-      text::ResolveCaptionPreferences(settings, PlatformPreferences(*player_));
-  std::string fingerprint = WriteDocument(collected, settings, preferences, 0);
+      text::ResolveCaptionPreferences(settings, platform);
+  const text::CaptionAppearance style = text::ResolveCaptionAppearance(
+      settings, *caption_styles_, platform.defaults);
+  std::string fingerprint =
+      WriteDocument(collected, settings, preferences, style, 0);
   const bool changed = version_ == 0 || fingerprint != fingerprint_;
   if (changed) {
     ++version_;
     fingerprint_ = std::move(fingerprint);
-    json_ = WriteDocument(collected, settings, preferences, version_);
+    json_ = WriteDocument(collected, settings, preferences, style, version_);
     cue_count_ = collected.cues.size();
     showing_ = collected.showing;
   }
+  bitmaps_ = collected.bitmaps;
   return {.version = version_,
           .changed = changed,
           .showing = showing_,
           .cue_count = cue_count_};
+}
+
+player::SharedBitmapCue CaptionFrameProjector::Bitmap(std::size_t track,
+                                                      std::uint64_t id) const {
+  for (const CaptionBitmap& entry : bitmaps_) {
+    if (entry.track == track && entry.cue->id == id) {
+      return entry.cue;
+    }
+  }
+  return nullptr;
 }
 
 }

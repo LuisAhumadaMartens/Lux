@@ -118,7 +118,20 @@ void Warned(Harness& harness) {
   Playing(harness);
   harness.Send(PlaybackWarned{.code = base::ErrorCode::kMediaCorrupt,
                               .severity = base::ErrorSeverity::kDegraded,
-                              .retryable = false});
+                              .retryable = false,
+                              .sequence = 1});
+}
+
+void PortraitPicture(Harness& harness) {
+  Playing(harness);
+  harness.Send(
+      PictureChanged{.geometry = PictureGeometry{.display_width = 1080,
+                                                 .display_height = 1920,
+                                                 .sar_width = 1,
+                                                 .sar_height = 1,
+                                                 .rotation_degrees = 0,
+                                                 .period = 1},
+                     .new_period = true});
 }
 
 void MenuOpen(Harness& harness) {
@@ -382,6 +395,7 @@ const std::vector<Scenario>& Scenarios() {
       {"ended", {}, Ended},
       {"error", {}, Failed},
       {"warning", {}, Warned},
+      {"portrait_picture", {}, PortraitPicture},
       {"menu_open", {}, MenuOpen},
       {"submenu_open", {}, SubmenuOpen},
       {"menu_choice", {}, MenuChoiceMade},
@@ -451,7 +465,7 @@ INSTANTIATE_TEST_SUITE_P(Scenarios, GoldenTest,
                          });
 
 TEST(GoldenScenarios, CoverEveryRecordedScenario) {
-  EXPECT_EQ(Scenarios().size(), 42U);
+  EXPECT_EQ(Scenarios().size(), 43U);
 }
 
 }

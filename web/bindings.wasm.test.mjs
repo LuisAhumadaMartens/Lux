@@ -124,12 +124,14 @@ const boxedDoubleBytesPerCall = 16;
         text: "Hé\0llo 🎬", voice: "Ada", language: "fr", classes: ["loud", "", "a.b"], timestamp: 1.5,
         hasTimestamp: true, bold: true, italic: false, underline: true, fontFamily: "Lux Sans", fontSize: 1.25,
         foregroundArgb: 0x80ff0001, hasForegroundColor: true, backgroundArgb: 0x40102030,
-      hasBackgroundColor: true, color: "#ff0001"
+        hasBackgroundColor: true, color: "#ff0001", emphasisStyle: 2, emphasisSymbol: 1, emphasisPosition: 2,
+        emphasisArgb: 0x80123456, hasEmphasisColor: true
       },
       {
         text: " world", voice: "", language: "", classes: [], timestamp: 0, hasTimestamp: false, bold: false,
         italic: true, underline: false, fontFamily: "", fontSize: 0, foregroundArgb: 0xffffffff,
-        hasForegroundColor: false, backgroundArgb: 0, hasBackgroundColor: false, color: ""
+        hasForegroundColor: false, backgroundArgb: 0, hasBackgroundColor: false, color: "", emphasisStyle: 0,
+        emphasisSymbol: 0, emphasisPosition: 0, emphasisArgb: 0, hasEmphasisColor: false
       }
     ],
     region: "bottom",
@@ -150,7 +152,8 @@ const boxedDoubleBytesPerCall = 16;
     rubyAnnotation: "ふりがな",
     assPlacement: 2,
     assScriptHeight: 288,
-    constrainSizeToAnchor: true
+    constrainSizeToAnchor: true,
+    shearPercent: 64.333
   };
   assert.equal(track.addCue(rich), rich.id);
   assert.equal(track.addCue(rich), null);

@@ -6,9 +6,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <deque>
 #include <functional>
 #include <limits>
+#include <optional>
+#include <ranges>
 #include <span>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -22,6 +26,7 @@ namespace {
 constexpr int64_t kUnknownSegmentTime = std::numeric_limits<int64_t>::min();
 constexpr int32_t kFadeMilliseconds = 5;
 constexpr double kRateChangeTolerance = 1e-3;
+constexpr double kFrameTolerance = 1e-6;
 
 static_assert(std::atomic<int64_t>::is_always_lock_free);
 static_assert(std::atomic<uint64_t>::is_always_lock_free);
@@ -50,7 +55,7 @@ AudioRing::AudioRing(size_t channels, size_t capacity_frames,
 
 size_t AudioRing::Push(std::span<const float> samples, MediaTime start,
                        double media_microseconds_per_frame, uint64_t ticket,
-                       bool silence) noexcept {
+                       bool silence) {
   const size_t frames = samples.size() / channels_;
   const uint64_t head = head_.load(std::memory_order_relaxed);
   const uint64_t tail = tail_.load(std::memory_order_acquire);
@@ -63,19 +68,21 @@ size_t AudioRing::Push(std::span<const float> samples, MediaTime start,
   if (accepted == 0) {
     return 0;
   }
+  const Written written{
+      .start_frame = static_cast<int64_t>(head),
+      .media_us =
+          start.is_finite() ? start.InMicroseconds() : kUnknownSegmentTime,
+      .microseconds_per_frame = std::isfinite(media_microseconds_per_frame)
+                                    ? media_microseconds_per_frame
+                                    : 0.0,
+      .ticket = ticket,
+      .silence = silence};
+  while (written_.size() > 1 && std::cmp_less(written_[1].start_frame, tail)) {
+    written_.pop_front();
+  }
+  written_.push_back(written);
   const uint64_t index = segment_head_.load(std::memory_order_relaxed);
-  Segment& segment = segments_[index % kSegmentSlots];
-  segment.start_frame.store(static_cast<int64_t>(head),
-                            std::memory_order_relaxed);
-  segment.media_us.store(
-      start.is_finite() ? start.InMicroseconds() : kUnknownSegmentTime,
-      std::memory_order_relaxed);
-  segment.microseconds_per_frame.store(
-      std::isfinite(media_microseconds_per_frame) ? media_microseconds_per_frame
-                                                  : 0.0,
-      std::memory_order_relaxed);
-  segment.ticket.store(ticket, std::memory_order_relaxed);
-  segment.silence.store(silence, std::memory_order_relaxed);
+  Store(segments_[index % kSegmentSlots], written);
   segment_head_.store(index + 1, std::memory_order_release);
   for (size_t frame = 0; frame < accepted; ++frame) {
     const auto slot = static_cast<size_t>((head + frame) % capacity_frames_);
@@ -103,14 +110,24 @@ int64_t AudioRing::NowMicros() const noexcept {
 #endif
 }
 
+void AudioRing::Store(Segment& segment, const Written& written) noexcept {
+  segment.start_frame.store(written.start_frame, std::memory_order_relaxed);
+  segment.media_us.store(written.media_us, std::memory_order_relaxed);
+  segment.microseconds_per_frame.store(written.microseconds_per_frame,
+                                       std::memory_order_relaxed);
+  segment.ticket.store(written.ticket, std::memory_order_relaxed);
+  segment.silence.store(written.silence, std::memory_order_relaxed);
+}
+
 AudioRing::Located AudioRing::Locate(int64_t frame) noexcept {
   const uint64_t segment_head = segment_head_.load(std::memory_order_acquire);
   if (segment_head == 0) {
     return {};
   }
-  const uint64_t oldest =
-      segment_head > kSegmentSlots ? segment_head - kSegmentSlots + 1 : 0;
-  uint64_t index = std::max(segment_hint_, oldest);
+  const uint64_t oldest = std::max(
+      segment_head > kSegmentSlots ? segment_head - kSegmentSlots + 1 : 0,
+      segment_floor_);
+  uint64_t index = std::max(std::min(segment_hint_, segment_head - 1), oldest);
   while (index + 1 < segment_head &&
          segments_[(index + 1) % kSegmentSlots].start_frame.load(
              std::memory_order_relaxed) <= frame) {
@@ -133,7 +150,8 @@ AudioRing::Located AudioRing::SegmentAt(uint64_t index) const noexcept {
   located.ticket = segment.ticket.load(std::memory_order_relaxed);
   located.silence = segment.silence.load(std::memory_order_relaxed);
   const uint64_t after = segment_head_.load(std::memory_order_acquire);
-  located.valid = index < after && after - index < kSegmentSlots;
+  located.valid =
+      index < after && after - index < kSegmentSlots && index >= segment_floor_;
   return located;
 }
 
@@ -173,14 +191,26 @@ MediaTime AudioRing::TimeIn(const Located& located, int64_t frame) noexcept {
   if (!located.valid || located.media_us == kUnknownSegmentTime) {
     return MediaTime::Unknown();
   }
+  return TimeAfter(located.media_us, located.microseconds_per_frame,
+                   frame - located.start_frame);
+}
+
+MediaTime AudioRing::TimeAfter(int64_t media_us, double microseconds_per_frame,
+                               int64_t frames) noexcept {
   const double offset =
-      std::round(static_cast<double>(frame - located.start_frame) *
-                 located.microseconds_per_frame);
+      std::round(static_cast<double>(frames) * microseconds_per_frame);
   if (!std::isfinite(offset) || std::fabs(offset) > 1e15) {
     return MediaTime::Unknown();
   }
-  return MediaTime::FromMicroseconds(located.media_us +
-                                     static_cast<int64_t>(offset));
+  return MediaTime::FromMicroseconds(media_us + static_cast<int64_t>(offset));
+}
+
+double AudioRing::FramesBefore(double boundary_us, double start_us,
+                               double microseconds_per_frame) noexcept {
+  const double before = boundary_us - start_us;
+  return before > 0.0
+             ? std::ceil((before / microseconds_per_frame) - kFrameTolerance)
+             : 0.0;
 }
 
 MediaTime AudioRing::MediaTimeAt(int64_t frame) noexcept {
@@ -251,6 +281,13 @@ void AudioRing::Publish(const AudioReadRecord& record) noexcept {
 
 size_t AudioRing::Read(std::span<uint8_t> destination) noexcept {
   read_calls_.fetch_add(1, std::memory_order_relaxed);
+  reading_.store(true);
+  const size_t bytes = truncating_.load() ? 0 : ReadUnread(destination);
+  reading_.store(false);
+  return bytes;
+}
+
+size_t AudioRing::ReadUnread(std::span<uint8_t> destination) noexcept {
   const size_t frame_bytes = channels_ * sizeof(float);
   const size_t wanted = destination.size() / frame_bytes;
   const bool paused = paused_.load(std::memory_order_acquire);
@@ -333,6 +370,81 @@ size_t AudioRing::Read(std::span<uint8_t> destination) noexcept {
 void AudioRing::Clear() noexcept {
   tail_.exchange(head_.load(std::memory_order_acquire),
                  std::memory_order_acq_rel);
+  written_.clear();
+}
+
+std::optional<MediaTime> AudioRing::TruncateFrom(MediaTime from) noexcept {
+  if (!from.is_finite()) {
+    return std::nullopt;
+  }
+  truncating_.store(true);
+  while (reading_.load()) {
+    std::this_thread::yield();
+  }
+  const std::optional<MediaTime> kept_until = CutUnread(from);
+  truncating_.store(false);
+  return kept_until;
+}
+
+std::optional<MediaTime> AudioRing::CutUnread(MediaTime from) noexcept {
+  const uint64_t head = head_.load(std::memory_order_relaxed);
+  const uint64_t tail = tail_.load(std::memory_order_acquire);
+  if (head <= tail) {
+    return std::nullopt;
+  }
+  const auto read = static_cast<int64_t>(tail);
+  const auto written_end = static_cast<int64_t>(head);
+  const auto boundary = static_cast<double>(from.InMicroseconds());
+  int64_t cut = written_end;
+  int64_t end = written_end;
+  for (const Written& span : std::views::reverse(written_)) {
+    if (span.media_us == kUnknownSegmentTime ||
+        span.microseconds_per_frame <= 0.0) {
+      break;
+    }
+    const double kept =
+        FramesBefore(boundary, static_cast<double>(span.media_us),
+                     span.microseconds_per_frame);
+    if (kept >= static_cast<double>(end - span.start_frame)) {
+      break;
+    }
+    cut = span.start_frame + static_cast<int64_t>(kept);
+    if (kept > 0.0 || span.start_frame <= read) {
+      break;
+    }
+    end = span.start_frame;
+  }
+  cut = std::max(cut, read);
+  if (cut >= written_end) {
+    return std::nullopt;
+  }
+  head_.store(static_cast<uint64_t>(cut), std::memory_order_release);
+  uint64_t segment_head = segment_head_.load(std::memory_order_relaxed);
+  while (!written_.empty() && written_.back().start_frame >= cut) {
+    written_.pop_back();
+    --segment_head;
+  }
+  RestoreSegments(segment_head);
+  if (written_.empty() || written_.back().media_us == kUnknownSegmentTime) {
+    return from;
+  }
+  const Written& last = written_.back();
+  const MediaTime kept_until = TimeAfter(
+      last.media_us, last.microseconds_per_frame, cut - last.start_frame);
+  return kept_until.is_finite() ? kept_until : from;
+}
+
+void AudioRing::RestoreSegments(uint64_t segment_head) noexcept {
+  const uint64_t held =
+      std::min({static_cast<uint64_t>(written_.size()),
+                static_cast<uint64_t>(kSegmentSlots - 1), segment_head});
+  for (uint64_t back = 1; back <= held; ++back) {
+    Store(segments_[(segment_head - back) % kSegmentSlots],
+          written_[written_.size() - back]);
+  }
+  segment_floor_ = segment_head - held;
+  segment_hint_ = 0;
+  segment_head_.store(segment_head, std::memory_order_release);
 }
 
 void AudioRing::SetPaused(bool paused) noexcept {

@@ -131,8 +131,8 @@ not a number, longer than 24 hours (latency) or outside 0.25 to 4 (rate), and lo
 `suggestedPresentationDelay`, and passes its bounds on as the manifest minimum and maximum latency and the manifest rate band. The setting
 `dash.ll.use_service_description` (default on) turns this off. The configuration precedence stays as described earlier, so an
 app setting that differs from the schema default still wins, and the manifest may only narrow the catch-up rate band.
-`dash.ll.enabled` set to false removes the `ServiceDescription` before parsing, so the target then comes from
-`suggestedPresentationDelay`.
+`live.low_latency.enabled` or `dash.ll.enabled` set to false removes the `ServiceDescription` before parsing, so the
+target then comes from `suggestedPresentationDelay`.
 
 ### DASH `Resync`
 
@@ -164,6 +164,21 @@ stalling, or within the controller's 300 ms entry tolerance after a recovery see
 reports stalls during the blackout separately from waits at non-zero capacity. Its recovery seek
 restarts delivery at the target segment and must resume playback within three seconds of the link
 returning.
+
+The browser job of the live acceptance workflow plays the pinned livesim2 `ltgt_5000` profile in headless Chromium with
+the WebAssembly build and keeps every reading in the `live-acceptance-browser` artefact as `evidence.jsonl`.
+`tools/live_acceptance/dash_latency_report.py` judges the readings with the desktop `dash-low-latency` limits: after a
+ten-second warm-up the target stays at 5,000 ms, the latency stays within 3,750 to 10,000 ms, the playhead advances and
+playback does not pause. The 5,000 ms target comes from the manifest's `ServiceDescription`, so the case fails when
+`dash.ll.enabled` hides it. To run the case locally, build `lux_web_bindings` with the `wasm-release` preset, start a
+livesim2 origin and run:
+
+```sh
+cd tools/site
+LUX_TEST_LIVE_DASH=1 node --test scripts/live-latency.browser.test.mjs
+```
+
+`LUX_LIVE_DASH_URL` replaces the pinned address and `LUX_LIVE_LATENCY_REPORT_DIR` chooses where the readings go.
 
 The live acceptance workflow measures per-frame latency for desktop HLS, LL-HLS, LL-DASH, UDP, RTP, RTMP, SRT and
 RTSP over loopback. Run the HLS, LL-DASH, UDP and RTP measurements locally after building `lux-cli`.

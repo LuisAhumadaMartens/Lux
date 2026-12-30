@@ -1,6 +1,7 @@
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
+#include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_touch.h>
 #include <gtest/gtest.h>
 
@@ -114,9 +115,12 @@ std::vector<umbra::ui::Input> Release(InputTranslator& translator,
       translator.Translate(event, layout, chrome_visible, false, devices);
   if (event.button.which == SDL_TOUCH_MOUSEID) {
     EXPECT_TRUE(inputs.empty());
-    event.type = SDL_EVENT_FINGER_UP;
+    SDL_Event released{};
+    released.type = SDL_EVENT_FINGER_UP;
+    released.tfinger.x = event.button.x / layout.viewport.width;
+    released.tfinger.y = event.button.y / layout.viewport.height;
     inputs =
-        translator.Translate(event, layout, chrome_visible, false, devices);
+        translator.Translate(released, layout, chrome_visible, false, devices);
   }
   return inputs;
 }
@@ -919,11 +923,10 @@ TEST(InputTranslatorTest, TouchMotionDoesNotRevealControlsBeforeThePress) {
   EXPECT_TRUE(std::holds_alternative<umbra::ui::PointerActivity>(*intent));
 }
 
-TEST(InputTranslatorTest, SurfacePressKeepsHiddenControlsShown) {
+TEST(InputTranslatorTest, SurfaceTapTogglesControlsOnlyOnFingerUp) {
   Layout layout;
   layout.viewport = Size{640.0F, 360.0F};
-  const std::vector<std::string> devices{"touch"};
-  const auto tap = [&](bool chrome_visible) {
+  for (const bool chrome_visible : {false, true}) {
     InputTranslator translator;
     SDL_Event event{};
     event.button.button = SDL_BUTTON_LEFT;
@@ -932,14 +935,124 @@ TEST(InputTranslatorTest, SurfacePressKeepsHiddenControlsShown) {
     event.button.y = 30.0F;
     event.button.clicks = 1;
     event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
-    auto inputs =
-        translator.Translate(event, layout, chrome_visible, false, devices);
-    auto released = Release(translator, event, layout, chrome_visible, devices);
-    inputs.insert(inputs.end(), released.begin(), released.end());
-    return Contains<umbra::ui::ToggleControls>(inputs);
+    EXPECT_TRUE(translator.Translate(event, layout, chrome_visible).empty());
+    const auto released =
+        Release(translator, event, layout, chrome_visible, {});
+    ASSERT_EQ(released.size(), 1U);
+    EXPECT_TRUE(Contains<umbra::ui::ToggleControls>(released));
+    EXPECT_TRUE(translator.UsingTouch());
+  }
+}
+
+TEST(InputTranslatorTest, TouchScrubTracksTheFingerThroughRelease) {
+  Layout layout;
+  layout.viewport = Size{640.0F, 360.0F};
+  layout.provider_reserved = Rect{220.0F, 260.0F, 20.0F, 40.0F};
+  ControlLayout seek;
+  seek.id = umbra::ui::ControlId::kSeekBar;
+  seek.hit = Rect{100.0F, 300.0F, 200.0F, 40.0F};
+  seek.track = Rect{100.0F, 318.0F, 200.0F, 4.0F};
+  seek.slider = true;
+  layout.controls = {seek};
+
+  InputTranslator translator;
+  SDL_Event button{};
+  button.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+  button.button.button = SDL_BUTTON_LEFT;
+  button.button.which = SDL_TOUCH_MOUSEID;
+  button.button.x = 150.0F;
+  button.button.y = 320.0F;
+
+  const auto pressed = translator.Translate(button, layout, true);
+  ASSERT_EQ(pressed.size(), 1U);
+  EXPECT_EQ(std::get<umbra::ui::ScrubBegin>(
+                std::get<umbra::ui::Intent>(pressed.front()))
+                .fraction,
+            0.25);
+  EXPECT_TRUE(translator.Dragging());
+
+  SDL_Event motion{};
+  motion.type = SDL_EVENT_MOUSE_MOTION;
+  motion.motion.which = 1;
+  motion.motion.x = 100.0F;
+  motion.motion.y = 320.0F;
+  EXPECT_TRUE(translator.Translate(motion, layout, true).empty());
+  motion.motion.which = SDL_TOUCH_MOUSEID;
+  motion.motion.x = 200.0F;
+  motion.motion.y = 280.0F;
+  const auto moved = translator.Translate(motion, layout, true);
+  ASSERT_EQ(moved.size(), 1U);
+  EXPECT_EQ(
+      std::get<umbra::ui::ScrubMove>(std::get<umbra::ui::Intent>(moved.front()))
+          .fraction,
+      0.5);
+
+  motion.motion.x = 230.0F;
+  EXPECT_TRUE(translator.Translate(motion, layout, true).empty());
+  motion.motion.x = 250.0F;
+  const auto last_touch = translator.Translate(motion, layout, true);
+  ASSERT_EQ(last_touch.size(), 1U);
+  EXPECT_EQ(std::get<umbra::ui::ScrubMove>(
+                std::get<umbra::ui::Intent>(last_touch.front()))
+                .fraction,
+            0.75);
+  motion.motion.which = 1;
+  motion.motion.x = 200.0F;
+  EXPECT_TRUE(translator.Translate(motion, layout, true).empty());
+
+  button.type = SDL_EVENT_MOUSE_BUTTON_UP;
+  button.button.x = 200.0F;
+  EXPECT_TRUE(translator.Translate(button, layout, true).empty());
+  SDL_Event finger{};
+  finger.type = SDL_EVENT_FINGER_UP;
+  finger.tfinger.x = 250.0F / layout.viewport.width;
+  finger.tfinger.y = 280.0F / layout.viewport.height;
+  const auto released = translator.Translate(finger, layout, true);
+  ASSERT_EQ(released.size(), 2U);
+  EXPECT_EQ(std::get<umbra::ui::ScrubMove>(
+                std::get<umbra::ui::Intent>(released.front()))
+                .fraction,
+            0.75);
+  EXPECT_TRUE(Contains<umbra::ui::ScrubEnd>(released));
+  EXPECT_FALSE(translator.Dragging());
+  EXPECT_FALSE(translator.GetInteraction().hover.has_value());
+}
+
+TEST(InputTranslatorTest, MouseHoverAndTouchActivationCanAlternate) {
+  Layout layout;
+  layout.viewport = Size{640.0F, 360.0F};
+  ControlLayout play;
+  play.id = umbra::ui::ControlId::kPlayPause;
+  play.hit = Rect{0.0F, 300.0F, 40.0F, 40.0F};
+  layout.controls = {play};
+  InputTranslator translator;
+  SDL_Event button{};
+  button.button.button = SDL_BUTTON_LEFT;
+  button.button.which = SDL_TOUCH_MOUSEID;
+  button.button.x = 20.0F;
+  button.button.y = 320.0F;
+  const auto touch = [&] {
+    button.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    static_cast<void>(translator.Translate(button, layout, true));
+    EXPECT_FALSE(translator.GetInteraction().hover.has_value());
+    const auto inputs = Release(translator, button, layout, true, {});
+    ASSERT_EQ(inputs.size(), 1U);
+    EXPECT_TRUE(Contains<umbra::ui::Activate>(inputs));
+    EXPECT_TRUE(translator.UsingTouch());
+    EXPECT_FALSE(translator.GetInteraction().pressed.has_value());
   };
-  EXPECT_FALSE(tap(false));
-  EXPECT_TRUE(tap(true));
+  touch();
+
+  SDL_Event mouse{};
+  mouse.type = SDL_EVENT_MOUSE_MOTION;
+  mouse.motion.which = 1;
+  mouse.motion.x = 20.0F;
+  mouse.motion.y = 320.0F;
+  EXPECT_TRUE(Contains<umbra::ui::PointerActivity>(
+      translator.Translate(mouse, layout, true)));
+  EXPECT_FALSE(translator.UsingTouch());
+  EXPECT_EQ(translator.GetInteraction().hover, play.id);
+  touch();
 }
 
 TEST(InputTranslatorTest, CancelledTouchDoesNotCompleteADoubleTap) {
@@ -960,8 +1073,11 @@ TEST(InputTranslatorTest, CancelledTouchDoesNotCompleteADoubleTap) {
     event.type = SDL_EVENT_MOUSE_BUTTON_UP;
     EXPECT_TRUE(
         translator.Translate(event, layout, true, false, devices).empty());
-    event.type = end;
-    return translator.Translate(event, layout, true, false, devices);
+    SDL_Event released{};
+    released.type = end;
+    released.tfinger.x = event.button.x / layout.viewport.width;
+    released.tfinger.y = event.button.y / layout.viewport.height;
+    return translator.Translate(released, layout, true, false, devices);
   };
   EXPECT_TRUE(
       Contains<umbra::ui::ToggleControls>(touch(1, SDL_EVENT_FINGER_UP)));
@@ -1006,6 +1122,41 @@ TEST(InputTranslatorTest, CancelledTouchDoesNotActivateAControlOrSeek) {
   const auto scrubbed = cancel(200.0F);
   EXPECT_TRUE(Contains<umbra::ui::ScrubCancel>(scrubbed));
   EXPECT_FALSE(Contains<umbra::ui::ScrubEnd>(scrubbed));
+}
+
+TEST(InputTranslatorTest, RemovingTheMouseCancelsOnlyItsOwnScrub) {
+  Layout layout;
+  ControlLayout seek;
+  seek.id = umbra::ui::ControlId::kSeekBar;
+  seek.hit = Rect{100.0F, 300.0F, 200.0F, 40.0F};
+  seek.track = Rect{100.0F, 318.0F, 200.0F, 4.0F};
+  seek.slider = true;
+  layout.controls = {seek};
+
+  InputTranslator translator;
+  SDL_Event button{};
+  button.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+  button.button.button = SDL_BUTTON_LEFT;
+  button.button.which = 1;
+  button.button.x = 150.0F;
+  button.button.y = 320.0F;
+  EXPECT_TRUE(Contains<umbra::ui::ScrubBegin>(
+      translator.Translate(button, layout, true)));
+
+  SDL_Event removed{};
+  removed.type = SDL_EVENT_MOUSE_REMOVED;
+  removed.mdevice.which = 2;
+  EXPECT_TRUE(translator.Translate(removed, layout, true).empty());
+  EXPECT_TRUE(translator.Dragging());
+
+  removed.mdevice.which = 1;
+  EXPECT_TRUE(Contains<umbra::ui::ScrubCancel>(
+      translator.Translate(removed, layout, true)));
+  EXPECT_FALSE(translator.Dragging());
+
+  button.button.which = 3;
+  EXPECT_TRUE(Contains<umbra::ui::ScrubBegin>(
+      translator.Translate(button, layout, true)));
 }
 
 TEST(StringsTest, PseudoLocalesAccentAndExpandButKeepPlaceholders) {
@@ -1393,6 +1544,232 @@ TEST(InputTranslatorTest, EscapeLeavesFullscreenDuringAnAdBreak) {
   EXPECT_TRUE(harness.Snapshot()->modes.ad_active);
 }
 
+class ScrollScrubTest : public LayoutTest {
+ protected:
+  void SetUp() override {
+    layout_ = Compute(testing::Playing, Size{480, 270});
+    const ControlLayout* seek = layout_.Find(umbra::ui::ControlId::kSeekBar);
+    ASSERT_NE(seek, nullptr);
+    seek_ = *seek;
+  }
+
+  [[nodiscard]] SDL_Event Wheel(
+      float x, float y, double fraction, Uint64 time_ms,
+      SDL_MouseWheelDirection direction = SDL_MOUSEWHEEL_FLIPPED) const {
+    SDL_Event event{};
+    event.wheel.type = SDL_EVENT_MOUSE_WHEEL;
+    event.wheel.timestamp = time_ms * Uint64{1'000'000};
+    event.wheel.x = x;
+    event.wheel.y = y;
+    event.wheel.direction = direction;
+    event.wheel.mouse_x =
+        seek_.track.x + (seek_.track.width * static_cast<float>(fraction));
+    event.wheel.mouse_y = seek_.track.Centre().y;
+    return event;
+  }
+
+  std::vector<umbra::ui::Intent> Send(const SDL_Event& event,
+                                      bool chrome_visible = true,
+                                      bool seek_on_horizontal_scroll = true) {
+    return Intents(translator_.Translate(event, layout_, chrome_visible, false,
+                                         {}, seek_on_horizontal_scroll));
+  }
+
+  std::vector<umbra::ui::Intent> End() {
+    std::vector<umbra::ui::Input> inputs;
+    translator_.EndScroll(inputs);
+    return Intents(inputs);
+  }
+
+  static std::vector<umbra::ui::Intent> Intents(
+      const std::vector<umbra::ui::Input>& inputs) {
+    std::vector<umbra::ui::Intent> intents;
+    for (const umbra::ui::Input& input : inputs) {
+      if (const auto* intent = std::get_if<umbra::ui::Intent>(&input)) {
+        intents.push_back(*intent);
+      }
+    }
+    return intents;
+  }
+
+  template <typename T>
+  static double Fraction(const std::vector<umbra::ui::Intent>& intents,
+                         std::size_t index) {
+    const T* intent =
+        index < intents.size() ? std::get_if<T>(&intents[index]) : nullptr;
+    if (intent == nullptr) {
+      ADD_FAILURE() << "intent " << index << " is missing or of another kind";
+      return -1;
+    }
+    return intent->fraction;
+  }
+
+  template <typename T>
+  static bool Only(const std::vector<umbra::ui::Intent>& intents) {
+    return intents.size() == 1 && std::holds_alternative<T>(intents.front());
+  }
+
+  [[nodiscard]] double Units(double fraction) const {
+    return fraction * seek_.track.width / 10.0;
+  }
+
+  Layout layout_;
+  ControlLayout seek_;
+  InputTranslator translator_;
+};
+
+TEST_F(ScrollScrubTest, WheelSeekingIsOffByDefault) {
+  const auto across = static_cast<float>(-Units(0.1));
+  EXPECT_TRUE(translator_.Translate(Wheel(across, 0, 0.25, 100), layout_, true)
+                  .empty());
+  EXPECT_TRUE(Only<umbra::ui::VolumeSteps>(
+      Send(Wheel(across, 0.2F, 0.25, 116), true, false)));
+  EXPECT_FALSE(translator_.Scrolling());
+}
+
+TEST_F(ScrollScrubTest, DisablingWheelSeekingCommitsTheCurrentScrub) {
+  const auto across = static_cast<float>(-Units(0.1));
+  ASSERT_EQ(Send(Wheel(across, 0, 0.25, 100)).size(), 2U);
+  EXPECT_TRUE(Only<umbra::ui::ScrubEnd>(
+      Send(Wheel(across, 0, 0.25, 116), true, false)));
+  EXPECT_TRUE(Send(Wheel(across, 0, 0.25, 132), true, false).empty());
+  EXPECT_FALSE(translator_.Scrolling());
+}
+
+TEST_F(ScrollScrubTest, TheSettingDoesNotAffectAnSdlTouchDrag) {
+  const Point start = seek_.track.Centre();
+  const float end = start.x + (seek_.track.width / 4);
+  for (const bool enabled : {false, true}) {
+    SDL_Event press{};
+    press.button.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    press.button.button = SDL_BUTTON_LEFT;
+    press.button.which = SDL_TOUCH_MOUSEID;
+    press.button.x = start.x;
+    press.button.y = start.y;
+    EXPECT_TRUE(Only<umbra::ui::ScrubBegin>(Send(press, true, enabled)));
+
+    SDL_Event motion{};
+    motion.motion.type = SDL_EVENT_MOUSE_MOTION;
+    motion.motion.which = SDL_TOUCH_MOUSEID;
+    motion.motion.x = end;
+    motion.motion.y = start.y;
+    EXPECT_TRUE(Only<umbra::ui::ScrubMove>(Send(motion, true, enabled)));
+
+    press.button.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    EXPECT_TRUE(Send(press, true, enabled).empty());
+    SDL_Event release{};
+    release.tfinger.type = SDL_EVENT_FINGER_UP;
+    release.tfinger.x = end / layout_.viewport.width;
+    release.tfinger.y = start.y / layout_.viewport.height;
+    const auto released = Send(release, true, enabled);
+    ASSERT_EQ(released.size(), 2U);
+    EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(released, 0), 0.75, 1e-4);
+    EXPECT_TRUE(std::holds_alternative<umbra::ui::ScrubEnd>(released.back()));
+  }
+}
+
+TEST_F(ScrollScrubTest, AHorizontalScrollOnTheSeekBarScrubsFromThePointer) {
+  const auto step = static_cast<float>(-Units(0.1));
+  const auto begin = Send(Wheel(step, 0.1F, 0.25, 100));
+  ASSERT_EQ(begin.size(), 2U);
+  EXPECT_NEAR(Fraction<umbra::ui::ScrubBegin>(begin, 0), 0.25, 1e-4);
+  EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(begin, 1), 0.35, 1e-4);
+  const auto move = Send(Wheel(step, -0.2F, 0.25, 116));
+  ASSERT_EQ(move.size(), 1U);
+  EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(move, 0), 0.45, 1e-4);
+  EXPECT_TRUE(translator_.Scrolling());
+  EXPECT_TRUE(Only<umbra::ui::ScrubEnd>(End()));
+  EXPECT_FALSE(translator_.Scrolling());
+  EXPECT_TRUE(End().empty());
+}
+
+TEST_F(ScrollScrubTest, AnUninvertedScrollMovesTheOtherWayAndStopsAtTheEnds) {
+  const auto begin = Send(Wheel(static_cast<float>(Units(0.2)), 0, 0.5, 100,
+                                SDL_MOUSEWHEEL_NORMAL));
+  EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(begin, 1), 0.7, 1e-4);
+  const auto past = Send(
+      Wheel(static_cast<float>(Units(2)), 0, 0.5, 116, SDL_MOUSEWHEEL_NORMAL));
+  EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(past, 0), 1.0, 1e-4);
+  const auto back = Send(Wheel(static_cast<float>(-Units(0.1)), 0, 0.5, 132,
+                               SDL_MOUSEWHEEL_NORMAL));
+  EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(back, 0), 0.9, 1e-4);
+}
+
+TEST_F(ScrollScrubTest, AJitterTooSmallToBeADragDoesNotSeek) {
+  EXPECT_TRUE(Send(Wheel(-0.1F, 0, 0.25, 100)).empty());
+  EXPECT_FALSE(translator_.Scrolling());
+  EXPECT_TRUE(End().empty());
+}
+
+TEST_F(ScrollScrubTest, APauseStartsANewScrub) {
+  const auto step = static_cast<float>(-Units(0.1));
+  ASSERT_EQ(Send(Wheel(step, 0, 0.25, 100)).size(), 2U);
+  const auto later = Send(Wheel(step, 0, 0.6, 600));
+  ASSERT_EQ(later.size(), 3U);
+  EXPECT_TRUE(std::holds_alternative<umbra::ui::ScrubEnd>(later[0]));
+  EXPECT_NEAR(Fraction<umbra::ui::ScrubBegin>(later, 1), 0.6, 1e-4);
+}
+
+TEST_F(ScrollScrubTest, AnotherMouseStartsItsOwnScrub) {
+  const auto step = static_cast<float>(-Units(0.1));
+  SDL_Event first = Wheel(step, 0, 0.25, 100);
+  first.wheel.which = 1;
+  ASSERT_EQ(Send(first).size(), 2U);
+  SDL_Event second = Wheel(step, 0, 0.6, 116);
+  second.wheel.which = 2;
+  const auto inputs = Send(second);
+  ASSERT_EQ(inputs.size(), 3U);
+  EXPECT_TRUE(std::holds_alternative<umbra::ui::ScrubEnd>(inputs[0]));
+  EXPECT_NEAR(Fraction<umbra::ui::ScrubBegin>(inputs, 1), 0.6, 1e-4);
+}
+
+TEST_F(ScrollScrubTest, AVerticalScrollKeepsChangingTheVolumeAndNeverSeeks) {
+  EXPECT_TRUE(Only<umbra::ui::VolumeSteps>(Send(Wheel(0, 1, 0.25, 100))));
+  const auto across = static_cast<float>(-Units(0.1));
+  EXPECT_TRUE(Send(Wheel(across, 0, 0.25, 116)).empty());
+  EXPECT_FALSE(translator_.Scrolling());
+  EXPECT_EQ(Send(Wheel(across, 0, 0.25, 700)).size(), 2U);
+}
+
+TEST_F(ScrollScrubTest, ASlightVerticalStartOnTheBarLeavesTheVolumeAlone) {
+  EXPECT_TRUE(Send(Wheel(0, 0.2F, 0.25, 100)).empty());
+  EXPECT_EQ(Send(Wheel(static_cast<float>(-Units(0.1)), 0, 0.25, 116)).size(),
+            2U);
+}
+
+TEST_F(ScrollScrubTest, AScrollAwayFromAShownSeekBarDoesNotSeek) {
+  const auto across = static_cast<float>(-Units(0.1));
+  EXPECT_TRUE(Send(Wheel(across, 0, 0.25, 100), false).empty());
+  SDL_Event video = Wheel(across, 0, 0.25, 116);
+  video.wheel.mouse_y = 5;
+  EXPECT_TRUE(Send(video).empty());
+  EXPECT_FALSE(translator_.Scrolling());
+}
+
+TEST_F(ScrollScrubTest, APressOrAKeyEndsTheScrubAndLosingFocusCancelsIt) {
+  const auto step = static_cast<float>(-Units(0.1));
+  ASSERT_EQ(Send(Wheel(step, 0, 0.25, 100)).size(), 2U);
+  SDL_Event press{};
+  press.button.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+  press.button.button = SDL_BUTTON_RIGHT;
+  EXPECT_TRUE(Only<umbra::ui::ScrubEnd>(Send(press)));
+
+  ASSERT_EQ(Send(Wheel(step, 0, 0.25, 600)).size(), 2U);
+  SDL_Event key{};
+  key.key.type = SDL_EVENT_KEY_DOWN;
+  key.key.key = SDLK_F12;
+  EXPECT_TRUE(Only<umbra::ui::ScrubEnd>(Send(key)));
+
+  ASSERT_EQ(Send(Wheel(step, 0, 0.25, 1100)).size(), 2U);
+  SDL_Event lost{};
+  lost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+  const auto cancelled = Send(lost);
+  ASSERT_FALSE(cancelled.empty());
+  EXPECT_TRUE(
+      std::holds_alternative<umbra::ui::ScrubCancel>(cancelled.front()));
+  EXPECT_FALSE(translator_.Scrolling());
+}
+
 TEST_F(LayoutTest, ControlsDoNotOverlap) {
   const Layout layout = Compute(testing::Playing, Size{480, 270});
   for (std::size_t first = 0; first < layout.controls.size(); ++first) {
@@ -1690,7 +2067,8 @@ TEST_F(LayoutTest, HitTestAndSliderFractions) {
 class ComposeTest : public LayoutTest {
  protected:
   DrawList Run(void (*scenario)(umbra::ui::Harness&), float chrome_alpha,
-               std::int64_t now_us = 0, Locale locale = Locale::kEnglish) {
+               std::int64_t now_us = 0, Locale locale = Locale::kEnglish,
+               bool touch_input = false) {
     const Layout layout = Compute(scenario, Size{480, 270}, {}, locale);
     layout_ = layout;
     FrameInput input;
@@ -1701,6 +2079,7 @@ class ComposeTest : public LayoutTest {
     input.catalogue = &catalogue_;
     input.now_us = now_us;
     input.chrome_alpha = chrome_alpha;
+    input.touch_input = touch_input;
     input.animator = animator_;
     return Compose(input);
   }
@@ -2524,6 +2903,191 @@ TEST_F(ComposeTest, VerticalRunBackgroundsCoverTheRunAlongTheColumn) {
   EXPECT_GT(boxes.back().height, boxes.back().width);
 }
 
+std::vector<RoundedRectCommand> MarkCommands(const DrawList& list,
+                                             const Rect& text_box) {
+  std::vector<RoundedRectCommand> marks;
+  for (const DrawCommand& command : list.Commands()) {
+    if (const auto* box = std::get_if<RoundedRectCommand>(&command);
+        box != nullptr && box->rect.width < text_box.width &&
+        box->rect.height < text_box.height && box->radius > 0) {
+      marks.push_back(*box);
+    }
+  }
+  return marks;
+}
+
+umbra::player::TextCue MarkedCue(
+    umbra::player::TextCue cue, umbra::player::TextEmphasisPosition position,
+    umbra::player::TextEmphasisStyle style =
+        umbra::player::TextEmphasisStyle::kFilled,
+    umbra::player::TextEmphasisSymbol symbol =
+        umbra::player::TextEmphasisSymbol::kCircle) {
+  for (auto& run : cue.runs) {
+    run.emphasis.style = style;
+    run.emphasis.symbol = symbol;
+    run.emphasis.position = position;
+  }
+  return cue;
+}
+
+Point CentreOf(const Rect& rect) {
+  return Point{rect.x + (rect.width / 2), rect.y + (rect.height / 2)};
+}
+
+TEST_F(ComposeTest, EmphasisMarksSitAboveEachMarkableCharacter) {
+  using umbra::player::TextEmphasisPosition;
+  const auto plain = CaptionBoxes(Captions({CaptionCue("ab, c")}, 500000));
+  const DrawList list = Captions(
+      {MarkedCue(CaptionCue("ab, c"), TextEmphasisPosition::kBefore)}, 500000);
+  const auto boxes = CaptionBoxes(list);
+  ASSERT_FALSE(plain.empty());
+  ASSERT_FALSE(boxes.empty());
+  EXPECT_GT(boxes.front().height, plain.front().height);
+  const auto marks = MarkCommands(list, boxes.front());
+  ASSERT_EQ(marks.size(), 3U);
+  const auto glyphs = GlyphCommands(list);
+  ASSERT_EQ(glyphs.size(), 5U);
+  for (std::size_t index = 0; index < marks.size(); ++index) {
+    EXPECT_FLOAT_EQ(marks[index].rect.width, marks[index].rect.height);
+    EXPECT_FLOAT_EQ(marks[index].radius, marks[index].rect.width / 2);
+    EXPECT_EQ(marks[index].border_width, 0.0F);
+    EXPECT_LT(CentreOf(marks[index].rect).y, glyphs.front().origin.y);
+    if (index > 0) {
+      EXPECT_GT(marks[index].rect.x, marks[index - 1].rect.x);
+    }
+  }
+  EXPECT_GT(CentreOf(marks[0].rect).x, glyphs[0].origin.x);
+  EXPECT_LT(CentreOf(marks[0].rect).x, glyphs[1].origin.x);
+  EXPECT_GT(CentreOf(marks[2].rect).x, glyphs[4].origin.x);
+}
+
+TEST_F(ComposeTest, AfterEmphasisMarksSitBelowTheBaseline) {
+  using umbra::player::TextEmphasisPosition;
+  const DrawList list = Captions(
+      {MarkedCue(CaptionCue("ab"), TextEmphasisPosition::kAfter)}, 500000);
+  const auto marks = MarkCommands(list, CaptionBoxes(list).front());
+  const auto glyphs = GlyphCommands(list);
+  ASSERT_EQ(marks.size(), 2U);
+  ASSERT_EQ(glyphs.size(), 2U);
+  for (const auto& mark : marks) {
+    EXPECT_GT(mark.rect.y, glyphs.front().origin.y);
+  }
+}
+
+TEST_F(ComposeTest, OutsideEmphasisMarksMoveBelowAfterTheFirstLine) {
+  using umbra::player::TextEmphasisPosition;
+  const DrawList list = Captions(
+      {MarkedCue(CaptionCue("a\nb"), TextEmphasisPosition::kOutside)}, 500000);
+  const auto marks = MarkCommands(list, CaptionBoxes(list).front());
+  const auto glyphs = GlyphCommands(list);
+  ASSERT_EQ(marks.size(), 2U);
+  ASSERT_EQ(glyphs.size(), 2U);
+  EXPECT_LT(CentreOf(marks[0].rect).y, glyphs[0].origin.y);
+  EXPECT_GT(CentreOf(marks[1].rect).y, glyphs[1].origin.y);
+  EXPECT_LT(CentreOf(marks[0].rect).y, CentreOf(marks[1].rect).y);
+}
+
+TEST_F(ComposeTest, VerticalEmphasisMarksSitBesideTheColumnByWritingMode) {
+  using umbra::player::TextEmphasisPosition;
+  for (const bool growing_right : {false, true}) {
+    const DrawList list = Captions(
+        {MarkedCue(VerticalCue("\xE6\x97\xA5\xE6\x9C\xAC", growing_right),
+                   TextEmphasisPosition::kBefore)},
+        500000);
+    const auto marks = MarkCommands(list, CaptionBoxes(list).front());
+    const auto glyphs = GlyphCommands(list);
+    ASSERT_EQ(marks.size(), 2U) << growing_right;
+    ASSERT_EQ(glyphs.size(), 2U) << growing_right;
+    for (const auto& mark : marks) {
+      if (growing_right) {
+        EXPECT_LT(CentreOf(mark.rect).x, glyphs.front().origin.x);
+      } else {
+        EXPECT_GT(mark.rect.x, glyphs.front().origin.x);
+      }
+    }
+    EXPECT_GT(CentreOf(marks[1].rect).y, CentreOf(marks[0].rect).y);
+  }
+}
+
+TEST_F(ComposeTest, OpenMarksAreStrokedAndAutoMarksAreSesameInVerticalText) {
+  using umbra::player::TextEmphasisPosition;
+  using umbra::player::TextEmphasisStyle;
+  using umbra::player::TextEmphasisSymbol;
+  const DrawList open =
+      Captions({MarkedCue(CaptionCue("a"), TextEmphasisPosition::kBefore,
+                          TextEmphasisStyle::kOpen, TextEmphasisSymbol::kDot)},
+               500000);
+  const auto open_marks = MarkCommands(open, CaptionBoxes(open).front());
+  ASSERT_EQ(open_marks.size(), 1U);
+  EXPECT_GT(open_marks.front().border_width, 0.0F);
+  EXPECT_EQ(open_marks.front().fill.alpha, 0.0F);
+  const DrawList sesame = Captions(
+      {MarkedCue(VerticalCue("\xE6\x97\xA5", false),
+                 TextEmphasisPosition::kBefore, TextEmphasisStyle::kAuto)},
+      500000);
+  const auto sesame_marks = MarkCommands(sesame, CaptionBoxes(sesame).front());
+  ASSERT_EQ(sesame_marks.size(), 1U);
+  EXPECT_GT(sesame_marks.front().rect.height, sesame_marks.front().rect.width);
+  EXPECT_TRUE(std::ranges::any_of(sesame.Commands(), [](const auto& command) {
+    const auto* motion = std::get_if<PushMotionCommand>(&command);
+    return motion != nullptr && motion->transform.b != 0;
+  }));
+}
+
+TEST_F(ComposeTest, EmphasisMarksTakeTheAuthoredColourOrTheTextColour) {
+  using umbra::player::TextEmphasisPosition;
+  auto cue = MarkedCue(CaptionCue("a"), TextEmphasisPosition::kBefore);
+  cue.runs[0].has_foreground_color = true;
+  cue.runs[0].foreground_argb = 0xFF00FF00;
+  const DrawList text = Captions({cue}, 500000);
+  const auto text_marks = MarkCommands(text, CaptionBoxes(text).front());
+  ASSERT_EQ(text_marks.size(), 1U);
+  EXPECT_EQ(text_marks.front().fill, GlyphCommands(text).back().color);
+  cue.runs[0].emphasis.has_color = true;
+  cue.runs[0].emphasis.color_argb = 0x80FF0000;
+  const DrawList authored = Captions({cue}, 500000);
+  const auto authored_marks =
+      MarkCommands(authored, CaptionBoxes(authored).front());
+  ASSERT_EQ(authored_marks.size(), 1U);
+  EXPECT_FLOAT_EQ(authored_marks.front().fill.red, 1.0F);
+  EXPECT_FLOAT_EQ(authored_marks.front().fill.green, 0.0F);
+  EXPECT_NEAR(authored_marks.front().fill.alpha, 128.0F / 255.0F, 0.001F);
+}
+
+TEST_F(ComposeTest, ShearedCuesSlantAlongTheirInlineDirection) {
+  const auto skews = [](const DrawList& list) {
+    std::vector<Affine> found;
+    int depth = 0;
+    for (const DrawCommand& command : list.Commands()) {
+      if (const auto* motion = std::get_if<PushMotionCommand>(&command)) {
+        found.push_back(motion->transform);
+        ++depth;
+      } else if (std::holds_alternative<PopMotionCommand>(command)) {
+        --depth;
+      }
+    }
+    EXPECT_EQ(depth, 0);
+    return found;
+  };
+  EXPECT_TRUE(skews(Captions({CaptionCue("abc")}, 500000)).empty());
+  auto horizontal = CaptionCue("abc");
+  horizontal.shear_percent = 20;
+  const auto across = skews(Captions({horizontal}, 500000));
+  ASSERT_FALSE(across.empty());
+  for (const Affine& skew : across) {
+    EXPECT_NEAR(skew.c, std::tan(-18.0 * std::numbers::pi / 180.0), 0.0001);
+    EXPECT_EQ(skew.b, 0.0F);
+  }
+  auto vertical = VerticalCue("abc", false);
+  vertical.shear_percent = -50;
+  const auto down = skews(Captions({vertical}, 500000));
+  ASSERT_FALSE(down.empty());
+  for (const Affine& skew : down) {
+    EXPECT_NEAR(skew.b, std::tan(45.0 * std::numbers::pi / 180.0), 0.0001);
+    EXPECT_EQ(skew.c, 0.0F);
+  }
+}
+
 TEST_F(ComposeTest, ExplicitFamilyPreferenceOverridesTheAttachedAuthorFont) {
   const CaptionFonts fonts(InterAttachment());
   auto cue = CaptionCue("A");
@@ -2607,17 +3171,31 @@ std::vector<ImageCommand> ImagesOf(const DrawList& list) {
   return images;
 }
 
-TEST_F(ComposeTest, ScalesABitmapCueIntoItsRegionKeepingTheAspectRatio) {
+TEST_F(ComposeTest, StretchesABitmapCueToFillItsRegion) {
   const std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps = {
       TestBitmap(160, 48, true, 25, 62, 50, 20)};
   const DrawList list = RunBitmaps(bitmaps, 500000, Size{480, 270});
   const auto images = ImagesOf(list);
   ASSERT_EQ(images.size(), 1U);
+  EXPECT_NEAR(images[0].rect.x, 120.0F, 0.01F);
+  EXPECT_NEAR(images[0].rect.y, 167.4F, 0.01F);
+  EXPECT_NEAR(images[0].rect.width, 240.0F, 0.01F);
+  EXPECT_NEAR(images[0].rect.height, 54.0F, 0.01F);
+  EXPECT_EQ(images[0].image, bitmaps[0]);
+}
+
+TEST_F(ComposeTest, PlacesABitmapRegionInTheRootFittedToItsAspectRatio) {
+  auto cue = std::make_shared<umbra::player::BitmapCue>(
+      *TestBitmap(160, 48, true, 25, 62, 50, 20));
+  cue->root_aspect_ratio = 4.0 / 3.0;
+  const std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps = {
+      cue};
+  const auto images = ImagesOf(RunBitmaps(bitmaps, 500000, Size{480, 270}));
+  ASSERT_EQ(images.size(), 1U);
   EXPECT_NEAR(images[0].rect.x, 150.0F, 0.01F);
   EXPECT_NEAR(images[0].rect.y, 167.4F, 0.01F);
   EXPECT_NEAR(images[0].rect.width, 180.0F, 0.01F);
   EXPECT_NEAR(images[0].rect.height, 54.0F, 0.01F);
-  EXPECT_EQ(images[0].image, bitmaps[0]);
 }
 
 TEST_F(ComposeTest, PlacesARegionlessBitmapCueAtTheBottomCentre) {
@@ -5003,6 +5581,17 @@ TEST_F(ProgressTrackTest, AnAwakeTrackShowsEveryPart) {
       Parts(list),
       (TrackParts{
           .track = true, .buffered = true, .played = true, .knob = true}));
+}
+
+TEST_F(ProgressTrackTest, TouchShowsTheTrackWithoutHoverWhenChromeIsVisible) {
+  Configure(umbra::ui::ProgressRest::kHidden, umbra::ui::ProgressKnob::kAwake,
+            umbra::ui::ProgressWake::kHover, umbra::ui::IdleMode::kProgress);
+  EXPECT_FALSE(Parts(Run(testing::Playing, 1.0F)).track);
+  EXPECT_TRUE(
+      Parts(Run(testing::Playing, 1.0F, 0, Locale::kEnglish, true)).knob);
+  EXPECT_FALSE(
+      Parts(Run(PlayingWithHiddenControls, 0, 0, Locale::kEnglish, true))
+          .track);
 }
 
 TEST_F(ProgressTrackTest, TheKnobSettingDecidesTheKnob) {

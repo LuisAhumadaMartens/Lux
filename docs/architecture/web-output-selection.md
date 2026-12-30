@@ -1,8 +1,9 @@
 # Web output selection
 
 The web selection policy follows [ADR-0036](../adr/0036-web-output-selection-and-ffmpeg-wasm-addon.md). The
-portable policy and browser probes are in `web/output_selection.mjs`; browser APIs are injected through
-`CapabilitySession`, so the decision table can run in Node without a browser.
+portable policy is in `web/output_selection.mjs` and the browser probes are in `web/capability_probes.mjs`, which the
+shipped player also uses. Browser APIs are injected through `CapabilitySession`, so the decision table can run in Node
+without a browser.
 
 ## Probe inputs
 
@@ -16,7 +17,8 @@ only when the own-demuxer remux path is available.
 explicitly. It calls `MediaCapabilities.decodingInfo` for media-source and file configurations with the stream's
 actual frame rate, then checks the matching `VideoDecoder.isConfigSupported` or
 `AudioDecoder.isConfigSupported`. A session caches each distinct stream and probe mode, including pending probe
-promises. Missing APIs and rejected probes count as unsupported.
+promises. Missing APIs and rejected probes count as unsupported. The result also holds the two `decodingInfo` answers
+as the browser gave them, each null when the browser has no `decodingInfo` or the call failed.
 
 ## Selection and filtering
 
@@ -41,7 +43,7 @@ playback; this policy reports that software decoding is required.
 An unavailable explicit path preference falls back to the other browser path with a warning code. The result
 contains the selected path, reason code, device class, per-stream probe results, eligible renditions, warning codes
 and add-on requirements. The optional log callback receives the selected path, reason, probes, eligible renditions,
-and warnings. This result is the input for the future web stats surface and device compatibility record.
+and warnings. This result is the input for the device compatibility record.
 
 After the web port creates a playback backend, it writes an informational message to the browser console. For
 example, `web_output_selected path=mse reason=committed` means the engine had already chosen MSE when it asked
@@ -53,16 +55,83 @@ the path they serve for the media element, `LuxPlayer.committedOutput` returns i
 `outputcommitted` fires with `{ path }`. The record clears on `emptied`. The IMA provider uses it to apply
 decision 86, as [ADR-0075](../adr/0075-create-the-web-ima-provider-from-one-attach-call-after-the-output-commits.md) records.
 
+The port also reports the path and a reason code to the page, which `LuxPlayer.committedOutputReason` returns and the
+statistics overlay of `<lux-player>` shows. For a path the port chose itself, the code is the one in the console message.
+The engine commits adaptive streams before it creates the backend, so the console says `committed` for them. The page
+gets the rule that leads to the committed path instead: the port applies the selection rules to the streams of the load,
+and reports `committed` only when they would choose the other path. The record clears with the committed output.
+
+## Capability probes in the shipped player
+
+The shipped player asks `MediaCapabilities.decodingInfo` about the renditions of every presentation it loads and
+shows the answers for the selected ones in the statistics overlay of `<lux-player>`. The answers are for the reader.
+They do not change the output path or the renditions that adaptive bitrate selection may use, which still follow the
+synchronous answers of the port ([ADR-0057](../adr/0057-play-the-webcodecs-path-through-the-reference-player.md)).
+
+Umbra announces the renditions that the public track lists report, with
+`CapabilityProvider::ObserveRendition` ([port contract](port-contract.md), version 47). Each announcement carries the
+identifier that `LuxPlayer.videoTracks` and `LuxPlayer.audioTracks` report and a description of the rendition with the
+frame rate and bitrate that the source declares. An adaptive presentation announces every listed video and audio
+rendition when it publishes the list, so both languages of a presentation are described before the reader selects
+either. A DASH presentation lists one period at a time and announces again when the listed period changes. A progressive
+file announces each of its streams when it opens. Ad media is never announced, although its track identifiers can
+repeat those of the content. Questions that only filter or compare renditions, such as `canPlayType`, announce nothing.
+
+For each announcement, the web port hands a description of the stream to its media
+output: the track, the fMP4 MIME type it would append, the WebCodecs codec string, the coded size, the bitrate, the
+frame rate, and the channel count and sample rate of audio. The port does not wait for anything. Protected and text
+streams, which the port does not play, start no probe.
+
+The frame rate of a rendition comes from its source:
+
+- HLS and DASH presentations use `FRAME-RATE` and `@frameRate`.
+- An MP4 file without movie fragments uses its sample table. Every sample but the last must have the same duration.
+  A file with variable sample durations declares no frame rate, whatever its parameter sets say.
+- Matroska and WebM use the default duration of the track.
+- An MPEG-TS, FLV, or fragmented MP4 file uses the timing information of the H.264 or HEVC parameter sets, when those
+  carry it. So does an MP4 file whose video track holds a single sample.
+
+A rendition with no frame rate is described at a nominal 30 frames per second, because `decodingInfo` requires one.
+That covers HLS variants and DASH representations that leave the attribute out, MP4 files with variable sample
+durations, Matroska and WebM tracks without a default duration, and MPEG-TS, FLV, and fragmented MP4 files without
+timing information.
+
+In the page, `createMediaOutputs` keeps one `CapabilitySession` for the Wasm module, which is the session of
+ADR-0036. It probes each distinct stream once, however many tracks, loads or players describe it. Each media element
+has a record of the latest description of each track of its current load, so a period that reuses a track identifier
+replaces the earlier description. `LuxPlayer` clears the record when a load
+starts, in `load()` and when `src` is set, before the engine is called, so an answer for an earlier load can never
+appear in a later one.
+
+`LuxPlayer.decodingProbes` joins the record to the selected video track and the enabled audio track of the public
+track lists, and returns the answers for the committed output path:
+
+- On the MSE path, the `media-source` answer.
+- On the WebCodecs path, the `file` answer for the same MIME type, and only when the browser supports that type.
+  `decodingInfo` has no question that names WebCodecs. A stream that only WebCodecs can decode, such as VP8 from WebM,
+  therefore has no answer.
+- When the presentation has no audio track of its own, the audio that is muxed into the selected video track.
+- Nothing before the player commits, while a probe is pending, after a probe fails and in a browser without
+  `decodingInfo`.
+
+`decodingprobeschange` fires on the player when the browser answers a probe of the current load, and the overlay
+redraws on it. The overlay shows one row for each answer, labelled video decoding or audio decoding, such as
+`supported, smooth, not power efficient`, or `not supported`. When a track has several answers of one type, each row
+starts with its MIME type.
+
 ## Tests and integration
 
 Run the deterministic policy and probe tests with:
 
 ```sh
-node --test web/output_selection.test.mjs
+node --test web/output_selection.test.mjs web/capability_probes.test.mjs
 ```
 
 The tests cover the selection branches, explicit preference fallback, real frame-rate probing, per-session cache,
-mixed-codec rendition filtering and the add-on height limit.
+mixed-codec rendition filtering and the add-on height limit. For the shipped player they cover the frame rate passed
+to `decodingInfo`, one probe for each distinct stream of a session, the selected-track join, the load boundary, and a
+missing, failing or slow `decodingInfo`. `web_port_test.cc` covers the description the port hands over, and
+`player-element-engine.browser.test.mjs` reads the overlay rows from the real engine in headless Chromium.
 
 The [Web MSE conformance suite](web-port.md#tests) exercises supported playback fixtures in Chromium, Firefox,
 and WebKit. It checks the port's log for the expected path and reason and verifies that the stream plays through

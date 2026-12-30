@@ -118,6 +118,30 @@ export class LuxCaptions {
     }
   }
 
+  readBitmap(bitmap) {
+    this.ensureLive();
+    const module = this.module;
+    const read = module._lux_player_read_caption_bitmap;
+    const size = bitmap.width * bitmap.height * 4;
+    if (typeof read !== "function" || !Number.isSafeInteger(size) || size <= 0) {
+      return null;
+    }
+    const pointer = module._malloc(size);
+    if (pointer === 0) {
+      return null;
+    }
+    try {
+      module.HEAPU32[this.sizePointer >>> 2] = size;
+      const status = read(this.player.handle, bitmap.track, BigInt(bitmap.id), pointer, this.sizePointer);
+      if (status !== 0 || module.HEAPU32[this.sizePointer >>> 2] !== size) {
+        return null;
+      }
+      return new Uint8ClampedArray(module.HEAPU8.subarray(pointer, pointer + size));
+    } finally {
+      module._free(pointer);
+    }
+  }
+
   reserveText(size) {
     if (size <= this.textCapacity) {
       return;

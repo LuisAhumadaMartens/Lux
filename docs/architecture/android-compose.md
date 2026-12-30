@@ -56,6 +56,25 @@ captions relative to the size of the view, so that they stay in proportion in th
 - The spinner, the error message, and during an ad break the pod position, the countdown and the ad controls.
 - A live region that speaks the announcements of the state machine.
 
+The controls report reduced motion to the engine when the system animation duration scale is zero.
+While the controls are active, host reports preserve that system motion preference and update the other contexts.
+When the controls leave the composition, the engine uses the host's motion preference again.
+During loading and buffering, TalkBack receives the same indeterminate progress indicator and live region
+messages whether the spinner turns or stays still.
+
+## Picture shape
+
+`MediaCodec` stretches the picture over the whole surface, so the surface has to have the shape of the picture.
+`LuxUi.modes` carries the shape the player reports as `pictureAspectRatio`, with `videoFit` beside it
+([ADR-0090](../adr/0090-publish-the-shape-of-the-picture-for-renderers-that-do-not-draw-it.md)).
+`LuxPlayerView` centres its surface within the player box. `Contain` fits the entire picture inside the box.
+`Cover` fills the box and clips the picture at its edges. `Stretch` fills the box with the whole picture.
+The surface also fills the box while the picture shape is unknown.
+
+The same placement applies inline, in full screen, and in picture-in-picture. A shape change resizes the surface
+without animation. Controls, captions, and tap targets use the player box. Apps that place their own
+surface can use `LuxVideoSurface` and supply its layout modifier directly.
+
 ## Caption placement
 
 Pass a `captions` composable to `LuxPlayerView` to draw between the video and the controls. It receives the view’s
@@ -91,9 +110,10 @@ colours and sizes. Icons and strings are the generated Android resources.
 ## Input
 
 Hardware keys, a TV remote and media keys reach the state machine under the key names of its
-[keyboard map](ui.md), so Android has no shortcut table of its own. The machine owns the focus target; the renderer
-draws a ring around it once a key has been used, and always in the TV layout. A tap on the picture shows or hides the
-controls. While touch exploration, such as TalkBack, is on, the controls are shown again whenever they hide.
+[keyboard map](ui.md), so Android has no shortcut table of its own. Fast-forward and rewind are `l` and `j`, so each
+press moves two seek steps. The machine owns the focus target; the renderer draws a ring around it once a key has been
+used, and always in the TV layout. A tap on the picture shows or hides the controls. While touch exploration, such as
+TalkBack, is on, the controls are shown again whenever they hide.
 
 ### Double-tap seek
 
@@ -128,8 +148,9 @@ In the TV layout the renderer asks the machine to focus the controls each time t
 machine returns to the control that had focus before they hid. The first time, it takes the play button, which the
 renderer waits for while it cannot yet be pressed. A direction or select key focuses a control sooner.
 
-`LuxPlayerTelevisionTest` drives the native state machine with directional pad events. It has no media, so the seek
-bar, play, live and ad controls are covered by the traversal tests of the state machine.
+`LuxPlayerTelevisionTest` drives the native state machine with key events. It loads an AAC fixture over loopback
+HTTP to check playback and seeking with the directional pad, and play, pause, fast-forward and rewind keys when
+the overlay starts hidden. The state machine's traversal tests cover live and ad controls.
 
 ## Redraws
 

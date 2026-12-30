@@ -57,7 +57,7 @@ export const LuxUiAdEvent = Object.freeze({
   BREAK_END: 6
 });
 
-export const LuxUiAdFlag = Object.freeze({ SKIPPABLE: 1, PROVIDER_RENDERS_UI: 2, PROVIDER_OWNS_SKIP: 4 });
+export const LuxUiAdFlag = Object.freeze({ SKIPPABLE: 1, PROVIDER_RENDERS_UI: 2, PROVIDER_OWNS_SKIP: 4, CLICK_THROUGH: 8 });
 
 export const LuxUiEffect = Object.freeze({
   REQUEST_PRESENTATION: 0,
@@ -503,7 +503,8 @@ export class LuxUi extends EventTarget {
     }
     const flags = (event.skippable === true ? LuxUiAdFlag.SKIPPABLE : 0)
       | (event.providerRendersUi === true ? LuxUiAdFlag.PROVIDER_RENDERS_UI : 0)
-      | (event.providerOwnsSkip === true ? LuxUiAdFlag.PROVIDER_OWNS_SKIP : 0);
+      | (event.providerOwnsSkip === true ? LuxUiAdFlag.PROVIDER_OWNS_SKIP : 0)
+      | (event.clickThrough === true ? LuxUiAdFlag.CLICK_THROUGH : 0);
     const pointer = allocate(module, adEventSize);
     let status;
     try {

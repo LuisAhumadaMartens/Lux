@@ -25,6 +25,8 @@
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/stream_info.h"
+#include "umbra/base/error_catalogue.h"
+#include "umbra/base/error_detail.h"
 #include "umbra/base/json.h"
 #include "umbra/c_api/abi.h"
 #include "umbra/c_api/c_api.h"
@@ -240,6 +242,35 @@ class CApiUiTest : public ::testing::Test {
     }
     ASSERT_TRUE(port_player->EmitState(penumbra::PlayerState::kReady).ok());
     Take(ui);
+  }
+
+  void OpenSource() const {
+    source_->description.streams = {VideoStreamConfig()};
+    source_->description.duration = penumbra::MediaTime::FromSeconds(60);
+    SetSource();
+    ASSERT_NE(source_->sink, nullptr);
+    source_->CompleteOpen();
+  }
+
+  void RaiseSourceError(umbra::base::ErrorCode code,
+                        umbra::base::ErrorSeverity severity,
+                        bool retryable) const {
+    const umbra::base::ErrorCatalogueEntry* entry =
+        umbra::base::FindError(code);
+    ASSERT_NE(entry, nullptr);
+    ASSERT_NE(source_->sink, nullptr);
+    source_->sink->OnSourceError(umbra::base::ErrorDetail(
+        code, entry->category, severity, retryable, {}, nullptr));
+  }
+
+  void DeliverPlayerEvents() const {
+    lux_event event{};
+    event.struct_size = sizeof(event);
+    uint8_t available = 1;
+    while (available != 0) {
+      ASSERT_EQ(lux_player_poll_event(player_handle_, &event, &available),
+                LUX_STATUS_OK);
+    }
   }
 
   [[nodiscard]] double CurrentTime() const {
@@ -661,6 +692,93 @@ TEST_F(CApiUiTest, AUiCreatedOverALoadingPlayerStartsThere) {
   EXPECT_FALSE(player_->muted());
 }
 
+TEST_F(CApiUiTest, AUiCreatedAfterAWarningRestoresTheStandingNotice) {
+  ASSERT_NO_FATAL_FAILURE(OpenSource());
+  ASSERT_NO_FATAL_FAILURE(
+      RaiseSourceError(umbra::base::ErrorCode::kDecoderFallback,
+                       umbra::base::ErrorSeverity::kDegraded, false));
+  ASSERT_NO_FATAL_FAILURE(
+      RaiseSourceError(umbra::base::ErrorCode::kSourceReadFailed,
+                       umbra::base::ErrorSeverity::kDegraded, true));
+  ASSERT_NO_FATAL_FAILURE(DeliverPlayerEvents());
+  const std::string_view notice =
+      R"("warning":{"code":1009,"severity":"degraded",)"
+      R"("retryable":true,"sequence":2})";
+  const lux_ui_handle late = CreateUi();
+  Take(late);
+  const std::string attached = Read(late, LUX_UI_SECTION_MODES);
+  EXPECT_TRUE(Has(attached, notice)) << attached;
+  EXPECT_TRUE(Has(attached, R"("error":null)")) << attached;
+  ASSERT_EQ(lux_ui_destroy(late), LUX_STATUS_OK);
+  const lux_ui_handle again = CreateUi();
+  Take(again);
+  const std::string reattached = Read(again, LUX_UI_SECTION_MODES);
+  EXPECT_TRUE(Has(reattached, notice)) << reattached;
+}
+
+TEST_F(CApiUiTest, AUiRecreatedDuringALoadKeepsTheNoticeItShowed) {
+  const lux_ui_handle first = CreateUi();
+  Take(first);
+  ASSERT_NO_FATAL_FAILURE(OpenSource());
+  ASSERT_NO_FATAL_FAILURE(
+      RaiseSourceError(umbra::base::ErrorCode::kSourceReadFailed,
+                       umbra::base::ErrorSeverity::kDegraded, true));
+  Take(first);
+  const std::string_view notice =
+      R"("warning":{"code":1009,"severity":"degraded",)"
+      R"("retryable":true,"sequence":1})";
+  const std::string shown = Read(first, LUX_UI_SECTION_MODES);
+  EXPECT_TRUE(Has(shown, notice)) << shown;
+  ASSERT_EQ(lux_ui_destroy(first), LUX_STATUS_OK);
+  const lux_ui_handle second = CreateUi();
+  Take(second);
+  const std::string restored = Read(second, LUX_UI_SECTION_MODES);
+  EXPECT_TRUE(Has(restored, notice)) << restored;
+}
+
+TEST_F(CApiUiTest, ALoadAfterAWarningDoesNotInheritTheNotice) {
+  ASSERT_NO_FATAL_FAILURE(OpenSource());
+  ASSERT_NO_FATAL_FAILURE(
+      RaiseSourceError(umbra::base::ErrorCode::kSourceReadFailed,
+                       umbra::base::ErrorSeverity::kDegraded, true));
+  ASSERT_NO_FATAL_FAILURE(DeliverPlayerEvents());
+  ASSERT_NO_FATAL_FAILURE(OpenSource());
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  const std::string loading = Read(ui, LUX_UI_SECTION_MODES);
+  EXPECT_TRUE(Has(loading, R"("warning":null)")) << loading;
+  ASSERT_NO_FATAL_FAILURE(
+      RaiseSourceError(umbra::base::ErrorCode::kDecoderFallback,
+                       umbra::base::ErrorSeverity::kDegraded, false));
+  Take(ui);
+  const std::string warned = Read(ui, LUX_UI_SECTION_MODES);
+  EXPECT_TRUE(Has(warned, R"("retryable":false,"sequence":2})")) << warned;
+  ASSERT_EQ(lux_ui_destroy(ui), LUX_STATUS_OK);
+  ASSERT_NO_FATAL_FAILURE(OpenSource());
+  ASSERT_NO_FATAL_FAILURE(DeliverPlayerEvents());
+  const lux_ui_handle late = CreateUi();
+  Take(late);
+  const std::string reloaded = Read(late, LUX_UI_SECTION_MODES);
+  EXPECT_TRUE(Has(reloaded, R"("warning":null)")) << reloaded;
+}
+
+TEST_F(CApiUiTest, AUiCreatedAfterAFatalErrorShowsTheErrorAndNoNotice) {
+  ASSERT_NO_FATAL_FAILURE(OpenSource());
+  ASSERT_NO_FATAL_FAILURE(
+      RaiseSourceError(umbra::base::ErrorCode::kSourceReadFailed,
+                       umbra::base::ErrorSeverity::kDegraded, true));
+  ASSERT_NO_FATAL_FAILURE(DeliverPlayerEvents());
+  ASSERT_NO_FATAL_FAILURE(
+      RaiseSourceError(umbra::base::ErrorCode::kNetworkAccessDenied,
+                       umbra::base::ErrorSeverity::kFatal, false));
+  ASSERT_NO_FATAL_FAILURE(DeliverPlayerEvents());
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  const std::string failed = Read(ui, LUX_UI_SECTION_MODES);
+  EXPECT_TRUE(Has(failed, R"("phase":"error")")) << failed;
+  EXPECT_TRUE(Has(failed, R"("warning":null)")) << failed;
+}
+
 TEST_F(CApiUiTest, KeysUseTheSharedMap) {
   const lux_ui_handle ui = CreateUi();
   uint8_t handled = 7;
@@ -841,7 +959,8 @@ TEST_F(CApiUiTest, TheSizeVersionRisesOncePerLatchAndNotForARenditionSwitch) {
   driver->Dispatch(umbra::ui::EngineEvent{umbra::ui::PictureChanged{
       .geometry = Picture(1600, 900, 1), .new_period = true}});
   const lux_ui_frame latched = Take(ui);
-  EXPECT_EQ(latched.changed_sections, Bit(LUX_UI_SECTION_SIZE));
+  EXPECT_EQ(latched.changed_sections,
+            Bit(LUX_UI_SECTION_SIZE) | Bit(LUX_UI_SECTION_MODES));
   driver->Dispatch(umbra::ui::EngineEvent{umbra::ui::PictureChanged{
       .geometry = Picture(1604, 900, 1), .new_period = false}});
   const lux_ui_frame switched = Take(ui);
@@ -851,9 +970,32 @@ TEST_F(CApiUiTest, TheSizeVersionRisesOncePerLatchAndNotForARenditionSwitch) {
   driver->Dispatch(umbra::ui::EngineEvent{umbra::ui::PictureChanged{
       .geometry = Picture(1440, 1080, 2), .new_period = true}});
   const lux_ui_frame next = Take(ui);
-  EXPECT_EQ(next.changed_sections, Bit(LUX_UI_SECTION_SIZE));
+  EXPECT_EQ(next.changed_sections,
+            Bit(LUX_UI_SECTION_SIZE) | Bit(LUX_UI_SECTION_MODES));
   EXPECT_EQ(Version(next, LUX_UI_SECTION_SIZE),
             Version(latched, LUX_UI_SECTION_SIZE) + 1U);
+}
+
+TEST_F(CApiUiTest, TheModesSectionCarriesTheRatioOfThePictureShown) {
+  const lux_ui_handle ui = CreateUi();
+  umbra::ui::UiDriver* driver = umbra::c_api::testing::FindUiDriver(ui);
+  ASSERT_NE(driver, nullptr);
+  Take(ui);
+  EXPECT_TRUE(
+      Has(Read(ui, LUX_UI_SECTION_MODES), R"("picture_aspect_ratio":null)"));
+  driver->Dispatch(umbra::ui::EngineEvent{umbra::ui::PictureChanged{
+      .geometry = Picture(1080, 1920, 1), .new_period = true}});
+  const lux_ui_frame shown = Take(ui);
+  EXPECT_EQ(shown.changed_sections, Bit(LUX_UI_SECTION_MODES));
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MODES),
+                  R"("picture_aspect_ratio":{"width":9,"height":16})"));
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_SIZE),
+                  R"("aspect_ratio":{"width":16,"height":9})"));
+  driver->Dispatch(umbra::ui::EngineEvent{umbra::ui::PictureChanged{
+      .geometry = Picture(1440, 1080, 1), .new_period = false}});
+  EXPECT_EQ(Take(ui).changed_sections, Bit(LUX_UI_SECTION_MODES));
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MODES),
+                  R"("picture_aspect_ratio":{"width":4,"height":3})"));
 }
 
 TEST_F(CApiUiTest, TheSizeSectionIsInactiveInFullScreen) {
@@ -1267,6 +1409,41 @@ TEST_F(CApiUiTest, ABreakStartOffersNoSkipUntilTheCreativeStarts) {
   EXPECT_TRUE(Has(modes, R"("phase":"loading")")) << modes;
 }
 
+TEST_F(CApiUiTest, AnAdWithAClickThroughOffersLearnMoreAndAsksTheHostToOpenIt) {
+  const lux_ui_handle ui = CreateUi();
+  const auto start =
+      AdEvent(LUX_UI_AD_EVENT_AD_START, LUX_UI_AD_FLAG_CLICK_THROUGH);
+  ASSERT_EQ(lux_ui_report_ad_event(ui, &start), LUX_STATUS_OK);
+  Take(ui);
+  const std::string controls = Read(ui, LUX_UI_SECTION_CONTROLS);
+  EXPECT_TRUE(Has(controls, R"("name":"ad_learn_more")")) << controls;
+
+  while (Poll(ui).available != 0U) {
+  }
+  const auto learn_more = Intent(LUX_UI_INTENT_AD_CLICK_THROUGH);
+  ASSERT_EQ(lux_ui_dispatch(ui, &learn_more), LUX_STATUS_OK);
+  const Polled polled = Poll(ui);
+  ASSERT_TRUE(polled.available);
+  EXPECT_EQ(polled.effect.kind,
+            static_cast<uint32_t>(LUX_UI_EFFECT_AD_CLICK_THROUGH));
+}
+
+TEST_F(CApiUiTest, LearnMoreStaysHiddenWithoutAFlagOrBesideAProviderUi) {
+  const lux_ui_handle ui = CreateUi();
+  for (const uint32_t flags :
+       {uint32_t{0}, uint32_t{LUX_UI_AD_FLAG_CLICK_THROUGH |
+                              LUX_UI_AD_FLAG_PROVIDER_RENDERS_UI}}) {
+    const auto start = AdEvent(LUX_UI_AD_EVENT_AD_START, flags);
+    ASSERT_EQ(lux_ui_report_ad_event(ui, &start), LUX_STATUS_OK);
+    Take(ui);
+    while (Poll(ui).available != 0U) {
+    }
+    const auto learn_more = Intent(LUX_UI_INTENT_AD_CLICK_THROUGH);
+    ASSERT_EQ(lux_ui_dispatch(ui, &learn_more), LUX_STATUS_OK);
+    EXPECT_FALSE(Poll(ui).available) << flags;
+  }
+}
+
 TEST_F(CApiUiTest, AdEventsValidateTheirArguments) {
   const lux_ui_handle ui = CreateUi();
   Take(ui);
@@ -1276,7 +1453,7 @@ TEST_F(CApiUiTest, AdEventsValidateTheirArguments) {
   EXPECT_EQ(lux_ui_report_ad_event(ui, &event), LUX_STATUS_INVALID_ARGUMENT);
   event = AdEvent(LUX_UI_AD_EVENT_BREAK_END + 1);
   EXPECT_EQ(lux_ui_report_ad_event(ui, &event), LUX_STATUS_INVALID_ARGUMENT);
-  event = AdEvent(LUX_UI_AD_EVENT_BREAK_START, 8);
+  event = AdEvent(LUX_UI_AD_EVENT_BREAK_START, 16);
   EXPECT_EQ(lux_ui_report_ad_event(ui, &event), LUX_STATUS_INVALID_ARGUMENT);
   EXPECT_EQ(Take(ui).changed_sections, 0U);
   event = AdEvent(LUX_UI_AD_EVENT_BREAK_START);

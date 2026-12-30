@@ -1,4 +1,5 @@
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -166,6 +167,39 @@ TEST_F(CApiCaptionTest, TakeValidatesItsArguments) {
   EXPECT_EQ(lux_player_read_caption_frame(handle_, &byte, &size),
             LUX_STATUS_BUFFER_TOO_SMALL);
   EXPECT_GT(size, 0U);
+}
+
+TEST_F(CApiCaptionTest, BitmapPixelsAreReadForTheTakenDocument) {
+  const auto track = AddShowingTrack("Hello");
+  umbra::player::BitmapCue bitmap;
+  bitmap.id = 9;
+  bitmap.end_time = 10;
+  bitmap.width = 2;
+  bitmap.height = 1;
+  bitmap.rgba = {1, 2, 3, 4, 5, 6, 7, 8};
+  ASSERT_TRUE(track->AddBitmapCue(bitmap));
+  size_t size = 0;
+  EXPECT_EQ(lux_player_read_caption_bitmap(handle_, 0, 9, nullptr, &size),
+            LUX_STATUS_INVALID_ARGUMENT);
+  static_cast<void>(Take());
+  EXPECT_EQ(lux_player_read_caption_bitmap(handle_, 0, 9, nullptr, &size),
+            LUX_STATUS_BUFFER_TOO_SMALL);
+  ASSERT_EQ(size, 8U);
+  std::vector<uint8_t> rgba(size);
+  EXPECT_EQ(lux_player_read_caption_bitmap(handle_, 0, 9, rgba.data(), &size),
+            LUX_STATUS_OK);
+  EXPECT_EQ(rgba, bitmap.rgba);
+  EXPECT_EQ(lux_player_read_caption_bitmap(handle_, 0, 10, nullptr, &size),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_read_caption_bitmap(handle_, 1, 9, nullptr, &size),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_read_caption_bitmap(handle_, 0, 9, nullptr, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  size = 4;
+  EXPECT_EQ(lux_player_read_caption_bitmap(handle_, 0, 9, nullptr, &size),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_read_caption_bitmap(0, 0, 9, nullptr, &size),
+            LUX_STATUS_INVALID_HANDLE);
 }
 
 TEST_F(CApiCaptionTest, AFrameWithNothingShowingIsEmpty) {

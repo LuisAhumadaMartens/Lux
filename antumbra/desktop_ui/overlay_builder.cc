@@ -518,12 +518,14 @@ void UiOverlayBuilder::CollectImageUpdates() {
 void UiOverlayBuilder::SetInterfaceFaces(
     std::shared_ptr<const FontFace> primary,
     std::shared_ptr<const FontFace> system,
-    std::shared_ptr<const SystemFallback> fallback) {
+    std::shared_ptr<const SystemFallback> fallback,
+    std::vector<std::shared_ptr<const FontFace>> intermediate_faces) {
   if (primary == nullptr) {
     return;
   }
   font_ = std::move(primary);
   system_font_ = std::move(system);
+  intermediate_faces_ = std::move(intermediate_faces);
   system_fallback_ = std::move(fallback);
   atlas_.Reset();
 }
@@ -548,6 +550,9 @@ bool UiOverlayBuilder::AppendGlyph(const GlyphCommand& glyph, float density,
   const FontFace* face = nullptr;
   if (attached != nullptr) {
     face = attached->rasteriser.get();
+  } else if (!system &&
+             kSystemFaceId - glyph.face_id <= intermediate_faces_.size()) {
+    face = intermediate_faces_[kSystemFaceId - glyph.face_id - 1].get();
   } else if (fallback && system_fallback_ != nullptr) {
     face = system_fallback_->Find(glyph.face_id);
   }

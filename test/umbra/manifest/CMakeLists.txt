@@ -9,6 +9,7 @@ add_executable(umbra_manifest_unittests
   hls_delivery_test.cc
   hls_live_test.cc
   hls_low_latency_test.cc
+  hls_published_master_test.cc
   hls_refresh_test.cc
   hls_parser_test.cc
   presentation_test.cc

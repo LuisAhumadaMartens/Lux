@@ -7,13 +7,16 @@ const fontFamilies = Object.freeze({
   cursive: "\"Apple Chancery\", \"Snell Roundhand\", cursive",
 });
 
-const edgeShadows = Object.freeze({
-  none: "none",
-  raised: "1px 1px 0 var(--lux-player-captions-window), -1px -1px 0 var(--lux-player-captions-text)",
-  depressed: "-1px -1px 0 var(--lux-player-captions-window), 1px 1px 0 var(--lux-player-captions-text)",
-  uniform: "0 0 3px var(--lux-player-captions-window), 0 0 3px var(--lux-player-captions-window), 0 0 3px var(--lux-player-captions-window)",
-  drop_shadow: "2px 2px 3px var(--lux-player-captions-window)",
-});
+function edgeShadows(edge, dark, light) {
+  switch (edge) {
+    case "none": return "none";
+    case "raised": return `1px 1px 0 ${dark}, -1px -1px 0 ${light}`;
+    case "depressed": return `-1px -1px 0 ${dark}, 1px 1px 0 ${light}`;
+    case "uniform": return Array(3).fill(`0 0 3px ${dark}`).join(", ");
+    case "drop_shadow": return `2px 2px 3px ${dark}`;
+    default: return "";
+  }
+}
 
 const maxAvoidanceSteps = 64;
 const regionScrollSeconds = 0.433;
@@ -23,6 +26,33 @@ const cssWritingModes = new Map([["vertical_rl", "vertical-rl"], ["vertical_lr",
 
 function isVertical(cue) {
   return cssWritingModes.has(cue.writing_mode);
+}
+
+const emphasisSides = Object.freeze({
+  horizontal: { before: "over left", after: "under left" },
+  vertical_rl: { before: "over right", after: "under left" },
+  vertical_lr: { before: "under left", after: "over right" },
+});
+
+function emphasisPosition(position, writingMode, lineIndex) {
+  const sides = emphasisSides[writingMode] ?? emphasisSides.horizontal;
+  if (position === "outside") {
+    return lineIndex === 0 ? sides.before : sides.after;
+  }
+  return sides[position] ?? sides.before;
+}
+
+function emphasisStyle(emphasis) {
+  return emphasis.style === "auto" ? "filled" : `${emphasis.style} ${emphasis.symbol}`;
+}
+
+function shearTransform(shear, writingMode) {
+  const angle = shear * -0.9;
+  return cssWritingModes.has(writingMode) ? `skewY(${angle}deg)` : `skewX(${angle}deg)`;
+}
+
+function hasOutsideEmphasis(parts) {
+  return parts.some((run) => run.emphasis?.position === "outside");
 }
 
 function colourText(hex, opacity) {
@@ -38,9 +68,9 @@ function runColour(hex) {
   return colourText(hex.slice(0, 7), alpha);
 }
 
-function resolveRegionColour(preferenceColour, preferenceOpacity, authored) {
-  const rgb = preferenceColour ?? authored.slice(0, 7);
-  const alpha = preferenceOpacity ?? Number.parseInt(authored.slice(7, 9), 16) / 255;
+function resolveFrameColour(preferenceColour, preferenceOpacity, base) {
+  const rgb = preferenceColour ?? base.slice(0, 7);
+  const alpha = preferenceOpacity ?? Number.parseInt(base.slice(7, 9), 16) / 255;
   return colourText(rgb, alpha);
 }
 
@@ -53,6 +83,56 @@ function resolveColour(preferenceColour, preferenceOpacity, authorColour, token)
     return base;
   }
   return `color-mix(in srgb, ${base} ${preferenceOpacity * 100}%, transparent)`;
+}
+
+function paintEdge(css, preferences, appearance) {
+  const edge = preferences.edge_style ?? appearance?.edge_style;
+  const outline = edge == null ? appearance?.outline : null;
+  const shadow = edge == null ? appearance?.shadow : null;
+  if (outline != null) {
+    css.setProperty("-webkit-text-stroke", `${2 * outline.width}em ${runColour(outline.colour)}`);
+    css.setProperty("paint-order", "stroke fill");
+  } else {
+    css.removeProperty("-webkit-text-stroke");
+    css.removeProperty("paint-order");
+  }
+  let shadows = "";
+  if (edge != null) {
+    const dark = appearance != null
+      ? colourText(appearance.background.colour, 1) : "var(--lux-player-captions-window)";
+    const light = appearance != null
+      ? colourText(appearance.text, 1) : "var(--lux-player-captions-text)";
+    shadows = edgeShadows(edge, dark, light);
+  } else if (shadow != null) {
+    shadows = `${shadow.x}em ${shadow.y}em 0 ${runColour(shadow.colour)}`;
+  }
+  if (shadows === "") css.removeProperty("text-shadow");
+  else css.setProperty("text-shadow", shadows);
+}
+
+function paintCueBackground(css, preferences, appearance, flow, boxColour) {
+  if (appearance == null) {
+    css.removeProperty("background-image");
+    css.removeProperty("border-radius");
+    if (preferences.window_color != null || preferences.window_opacity != null) {
+      css.setProperty("background-color", resolveColour(
+        preferences.window_color, preferences.window_opacity, "transparent", "--lux-player-captions-window"));
+    } else {
+      css.removeProperty("background-color");
+    }
+    return;
+  }
+  if (flow === null) {
+    css.setProperty("padding", `${appearance.background.padding}em`);
+  }
+  css.setProperty("border-radius", `${appearance.background.radius}em`);
+  css.setProperty("background-color", resolveFrameColour(
+    preferences.window_color, preferences.window_opacity, appearance.window));
+  if (boxColour !== null) {
+    css.setProperty("background-image", `linear-gradient(${boxColour}, ${boxColour})`);
+  } else {
+    css.removeProperty("background-image");
+  }
 }
 
 function splitLines(runs) {
@@ -190,6 +270,50 @@ function updateMotion(group, target, area, obstacles, now, instant) {
 }
 
 const frameHeightVariable = "--lux-caption-frame-height";
+const fullPercent = 100;
+
+function bitmapKey(bitmap) {
+  return `${bitmap.track}:${bitmap.id}:${bitmap.start_us}:${bitmap.width}x${bitmap.height}`;
+}
+
+function defaultPaintPixels(canvas, pixels, width, height) {
+  const context = canvas.getContext("2d");
+  const Image = canvas.ownerDocument.defaultView?.ImageData ?? globalThis.ImageData;
+  if (context === null || Image === undefined) return false;
+  context.putImageData(new Image(pixels, width, height), 0, 0);
+  return true;
+}
+
+export function placeBitmap(bitmap, picture, safe, density) {
+  const aspect = bitmap.width / bitmap.height;
+  let rect;
+  if (bitmap.region !== null && bitmap.region !== undefined) {
+    const region = {
+      x: picture.x + picture.width * bitmap.region.x / fullPercent,
+      y: picture.y + picture.height * bitmap.region.y / fullPercent,
+      width: picture.width * bitmap.region.width / fullPercent,
+      height: picture.height * bitmap.region.height / fullPercent,
+    };
+    if (!(region.width > 0 && region.height > 0)) return null;
+    let width = region.width;
+    let height = width / aspect;
+    if (height > region.height) {
+      height = region.height;
+      width = height * aspect;
+    }
+    rect = { x: region.x + (region.width - width) / 2, y: region.y + (region.height - height) / 2, width, height };
+  } else {
+    const naturalWidth = bitmap.width / density;
+    const naturalHeight = bitmap.height / density;
+    const scale = Math.min(1, safe.width / naturalWidth, safe.height / naturalHeight);
+    const width = naturalWidth * scale;
+    const height = naturalHeight * scale;
+    rect = { x: safe.x + (safe.width - width) / 2, y: safe.y + safe.height - height, width, height };
+  }
+  rect.x = Math.min(Math.max(rect.x, safe.x), Math.max(safe.x, safe.x + safe.width - rect.width));
+  rect.y = Math.min(Math.max(rect.y, safe.y), Math.max(safe.y, safe.y + safe.height - rect.height));
+  return rect;
+}
 
 function defaultMeasure(node) {
   const style = node.ownerDocument.defaultView.getComputedStyle(node);
@@ -209,6 +333,10 @@ export class CaptionLayer {
       height: container.clientHeight,
     }));
     this.lineHeightOverride = options.lineHeight ?? null;
+    this.pictureRect = options.pictureRect ?? null;
+    this.pixelDensity = options.pixelDensity ??
+      (() => this.document.defaultView?.devicePixelRatio ?? 1);
+    this.paintPixels = options.paintPixels ?? defaultPaintPixels;
     this.requestFrame = options.requestFrame ??
       (typeof globalThis.requestAnimationFrame === "function"
         ? (callback) => globalThis.requestAnimationFrame(callback)
@@ -228,8 +356,17 @@ export class CaptionLayer {
     this.regionLayer.style.setProperty("position", "absolute");
     this.regionLayer.style.setProperty("pointer-events", "none");
     this.regionLayer.style.setProperty("box-sizing", "border-box");
+    this.bitmapLayer = this.document.createElement("div");
+    this.bitmapLayer.setAttribute("data-caption-bitmaps", "");
+    this.bitmapLayer.style.setProperty("position", "absolute");
+    this.bitmapLayer.style.setProperty("inset", "0");
+    this.bitmapLayer.style.setProperty("overflow", "hidden");
+    this.bitmapLayer.style.setProperty("pointer-events", "none");
     container.appendChild(this.regionLayer);
+    container.appendChild(this.bitmapLayer);
     container.appendChild(this.safe);
+    this.bitmaps = new Map();
+    this.paintedPicture = null;
     this.cues = new Map();
     this.regions = new Map();
     this.painted = null;
@@ -308,6 +445,10 @@ export class CaptionLayer {
         return;
       }
     }
+    if (this.bitmaps.size > 0 && this.paintedPicture !== JSON.stringify(this.picture())) {
+      this.relayout();
+      return;
+    }
     this.updateAvoidance();
   }
 
@@ -335,6 +476,11 @@ export class CaptionLayer {
       node.remove();
     }
     this.regions.clear();
+    for (const entry of this.bitmaps.values()) {
+      entry.node.remove();
+    }
+    this.bitmaps.clear();
+    this.paintedPicture = null;
     this.groups.clear();
     this.moving = false;
     this.obstacles = null;
@@ -347,6 +493,7 @@ export class CaptionLayer {
     }
     this.painted = document;
     const preferences = document.preferences ?? emptyPreferences;
+    const appearance = document.style;
     const cues = preferences.enabled === false ? [] : document.cues;
     const inset = document.safe_area.inset_percent;
     for (const edge of ["top", "right", "bottom", "left"]) {
@@ -372,14 +519,14 @@ export class CaptionLayer {
     const next = new Map();
     for (const cue of cues) {
       const flow = cue.region === null ? null : flows.get(`${cue.track}:${cue.region}`) ?? null;
-      const signature = JSON.stringify([cue, preferences, flow]);
+      const signature = JSON.stringify([cue, preferences, appearance, flow]);
       const key = cueKey(cue);
       const existing = this.cues.get(key);
       if (existing !== undefined && existing.signature === signature) {
         next.set(key, existing);
         continue;
       }
-      next.set(key, this.buildCue(cue, preferences, signature, existing, lineNodes, flow));
+      next.set(key, this.buildCue(cue, preferences, appearance, signature, existing, lineNodes, flow));
     }
     for (const [id, entry] of this.cues) {
       if (!next.has(id)) {
@@ -388,6 +535,7 @@ export class CaptionLayer {
     }
     this.cues = next;
     this.paintRegions(preferences.enabled === false ? [] : document.region_backgrounds ?? [], preferences);
+    this.paintBitmaps(preferences.enabled === false ? [] : document.bitmap_cues ?? []);
     let previous = null;
     for (const entry of next.values()) {
       if (previous === null) {
@@ -415,7 +563,7 @@ export class CaptionLayer {
       style.setProperty("top", `${background.y}%`);
       style.setProperty("width", `${background.width}%`);
       style.setProperty("height", `${background.height}%`);
-      style.setProperty("background-color", resolveRegionColour(
+      style.setProperty("background-color", resolveFrameColour(
         preferences.window_color, preferences.window_opacity, background.colour));
       next.set(key, node);
     }
@@ -435,7 +583,72 @@ export class CaptionLayer {
     this.regions = next;
   }
 
-  buildCue(cue, preferences, signature, existing, lineNodes, flow) {
+  paintBitmaps(bitmaps) {
+    const next = new Map();
+    for (const bitmap of bitmaps) {
+      const key = bitmapKey(bitmap);
+      const node = this.bitmaps.get(key)?.node ?? this.buildBitmap(bitmap);
+      if (node === null) continue;
+      next.set(key, { bitmap, node });
+    }
+    for (const [key, entry] of this.bitmaps) {
+      if (!next.has(key)) entry.node.remove();
+    }
+    this.bitmaps = next;
+  }
+
+  buildBitmap(bitmap) {
+    const pixels = this.source?.readBitmap?.(bitmap) ?? null;
+    if (pixels === null) return null;
+    const node = this.document.createElement("canvas");
+    node.width = bitmap.width;
+    node.height = bitmap.height;
+    node.setAttribute("data-caption-bitmap", bitmap.id);
+    node.style.setProperty("position", "absolute");
+    if (!this.paintPixels(node, pixels, bitmap.width, bitmap.height)) return null;
+    this.bitmapLayer.appendChild(node);
+    return node;
+  }
+
+  picture() {
+    const { width, height } = this.size();
+    return this.pictureRect?.() ?? { x: 0, y: 0, width, height };
+  }
+
+  layoutBitmaps(groupFor, base, inset) {
+    const picture = this.picture();
+    this.paintedPicture = JSON.stringify(picture);
+    if (this.bitmaps.size === 0) return;
+    const { width, height } = this.size();
+    const left = Math.max(picture.x, 0);
+    const top = Math.max(picture.y, 0);
+    const visible = {
+      width: Math.max(0, Math.min(picture.x + picture.width, width) - left),
+      height: Math.max(0, Math.min(picture.y + picture.height, height) - top),
+    };
+    const safe = {
+      x: left + visible.width * inset,
+      y: top + visible.height * inset,
+      width: visible.width * (1 - 2 * inset),
+      height: visible.height * (1 - 2 * inset),
+    };
+    for (const [key, { bitmap, node }] of this.bitmaps) {
+      const rect = safe.width > 0 && safe.height > 0
+        ? placeBitmap(bitmap, picture, safe, this.pixelDensity())
+        : null;
+      node.style.setProperty("visibility", rect === null ? "hidden" : "visible");
+      if (rect === null) continue;
+      node.style.setProperty("left", `${rect.x}px`);
+      node.style.setProperty("top", `${rect.y}px`);
+      node.style.setProperty("width", `${rect.width}px`);
+      node.style.setProperty("height", `${rect.height}px`);
+      const group = groupFor(`bitmap:${key}`);
+      addBounds(group, { x: rect.x - base.x, y: rect.y - base.y, width: rect.width, height: rect.height });
+      group.nodes.push(node);
+    }
+  }
+
+  buildCue(cue, preferences, appearance, signature, existing, lineNodes, flow) {
     const node = existing?.node ?? this.document.createElement("div");
     const style = node.style;
     node.setAttribute("data-caption-cue", cue.id);
@@ -454,6 +667,11 @@ export class CaptionLayer {
     style.setProperty("white-space", "pre-wrap");
     style.setProperty("overflow-wrap", "anywhere");
     style.setProperty("visibility", "hidden");
+    if (cue.shear !== undefined && cue.shear !== 0) {
+      style.setProperty("transform", shearTransform(cue.shear, cue.writing_mode));
+    } else {
+      style.removeProperty("transform");
+    }
     if (flow === null) {
       style.setProperty("width", "max-content");
       style.removeProperty("transition");
@@ -475,7 +693,7 @@ export class CaptionLayer {
         style.removeProperty("transition");
       }
     }
-    const scale = preferences.font_size_scale ?? 1;
+    const scale = preferences.font_size_scale ?? appearance?.font_size_scale ?? 1;
     style.setProperty(
       "font-size",
       scale === 1
@@ -483,33 +701,30 @@ export class CaptionLayer {
         : `calc(var(--lux-player-captions-font_size) * ${scale})`,
     );
     style.setProperty("line-height", "1.3");
-    if (preferences.font_family !== null && preferences.font_family !== undefined) {
-      if (preferences.font_family === "small_caps") {
-        style.setProperty("font-variant", "small-caps");
-        style.removeProperty("font-family");
-      } else if (preferences.font_family === "default") {
-        style.removeProperty("font-family");
-        style.removeProperty("font-variant");
-      } else {
-        style.setProperty("font-family", fontFamilies[preferences.font_family]);
-        style.removeProperty("font-variant");
-      }
+    const family = preferences.font_family ?? appearance?.font_family;
+    if (family === "small_caps") {
+      style.setProperty("font-variant", "small-caps");
+      style.removeProperty("font-family");
+    } else if (Object.hasOwn(fontFamilies, family)) {
+      style.setProperty("font-family", fontFamilies[family]);
+      style.removeProperty("font-variant");
     } else {
       style.removeProperty("font-family");
       style.removeProperty("font-variant");
     }
-    if (preferences.window_color !== null && preferences.window_color !== undefined ||
-        preferences.window_opacity !== null && preferences.window_opacity !== undefined) {
-      style.setProperty("background-color", resolveColour(
-        preferences.window_color, preferences.window_opacity, "transparent", "--lux-player-captions-window"));
+    if (appearance != null) {
+      style.setProperty("color", resolveFrameColour(
+        preferences.text_color, preferences.text_opacity, appearance.text));
     } else {
-      style.removeProperty("background-color");
+      style.removeProperty("color");
     }
-    if (preferences.edge_style !== null && preferences.edge_style !== undefined) {
-      style.setProperty("text-shadow", edgeShadows[preferences.edge_style]);
-    } else {
-      style.removeProperty("text-shadow");
-    }
+    const runBackgrounds = appearance != null &&
+      (preferences.background_color == null || preferences.background_opacity == null) &&
+      cue.runs.some((run) => run.background != null && run.text !== "");
+    const background = appearance == null ? null : resolveFrameColour(
+      preferences.background_color, preferences.background_opacity, appearance.background.colour);
+    paintCueBackground(style, preferences, appearance, flow, runBackgrounds ? null : background);
+    paintEdge(style, preferences, appearance);
     const lines = [];
     const oldLines = existing?.lines ?? [];
     for (const old of oldLines) {
@@ -521,13 +736,16 @@ export class CaptionLayer {
       pool.push(old.node);
       reusable.set(old.signature, pool);
     }
-    for (const parts of splitLines(cue.runs)) {
+    for (const [index, parts] of splitLines(cue.runs).entries()) {
       const basis = cue.font_size_basis_height > 0 ? cue.font_size_basis_height : 0;
       const pitch = basis > 0 && cue.line_height > 0 ? cue.line_height : 0;
-      const signature = lineSignature([parts, preferences, cue.ruby, basis, pitch]);
+      const mode = cue.writing_mode;
+      const place = hasOutsideEmphasis(parts) ? Math.min(index, 1) : 0;
+      const signature = lineSignature([parts, preferences, appearance, runBackgrounds, cue.ruby, basis, pitch, mode, place]);
       let lineNode = reusable.get(signature)?.shift() ?? lineNodes.get(signature)?.shift();
       if (lineNode === undefined) {
-        lineNode = this.buildLine(parts, preferences, cue.ruby, basis, pitch);
+        lineNode = this.buildLine(parts, preferences, appearance, runBackgrounds ? background : null,
+          cue.ruby, basis, pitch, mode, place);
       }
       node.appendChild(lineNode);
       lines.push({ signature, node: lineNode });
@@ -538,11 +756,11 @@ export class CaptionLayer {
     return { node, signature, lines, cue, flow };
   }
 
-  buildLine(parts, preferences, ruby, basis, pitch) {
+  buildLine(parts, preferences, appearance, runBackground, ruby, basis, pitch, writingMode, lineIndex) {
     const line = this.document.createElement("div");
     line.style.setProperty("display", "block");
+    const scale = preferences.font_size_scale ?? appearance?.font_size_scale ?? 1;
     if (pitch > 0) {
-      const scale = preferences.font_size_scale ?? 1;
       line.style.setProperty(
         "line-height",
         `calc(var(${frameHeightVariable}, 0px) * ${(pitch * scale) / basis})`,
@@ -551,7 +769,6 @@ export class CaptionLayer {
     if (parts.length === 0) {
       line.style.setProperty("min-height", pitch > 0 ? line.style.getPropertyValue("line-height") : "1.3em");
     }
-    const scale = preferences.font_size_scale ?? 1;
     for (const run of parts) {
       const span = this.document.createElement("span");
       span.textContent = run.text;
@@ -564,6 +781,16 @@ export class CaptionLayer {
       }
       if (run.underline) {
         style.setProperty("text-decoration", "underline");
+      }
+      if (run.emphasis !== undefined && run.emphasis !== null) {
+        const mark = emphasisStyle(run.emphasis);
+        const side = emphasisPosition(run.emphasis.position, writingMode, lineIndex);
+        const colour = run.emphasis.colour === null ? "currentcolor" : runColour(run.emphasis.colour);
+        for (const prefix of ["", "-webkit-"]) {
+          style.setProperty(`${prefix}text-emphasis-style`, mark);
+          style.setProperty(`${prefix}text-emphasis-position`, side);
+          style.setProperty(`${prefix}text-emphasis-color`, colour);
+        }
       }
       if (run.voice !== "") {
         span.setAttribute("data-voice", run.voice);
@@ -582,18 +809,27 @@ export class CaptionLayer {
             : `${run.font_size * scale}px`,
         );
       }
-      if (preferences.font_family === null || preferences.font_family === undefined) {
-        if (run.font_family !== null) {
-          style.setProperty("font-family", run.font_family);
+      if (preferences.font_family == null && run.font_family != null) {
+        style.setProperty("font-family", run.font_family);
+        style.setProperty("font-variant", "normal");
+      }
+      if (appearance == null) {
+        style.setProperty("color", resolveColour(
+          preferences.text_color, preferences.text_opacity,
+          run.colour == null ? null : runColour(run.colour), "--lux-player-captions-text"));
+        style.setProperty("background-color", resolveColour(
+          preferences.background_color, preferences.background_opacity,
+          run.background == null ? null : runColour(run.background), "--lux-player-captions-window"));
+      } else {
+        if (run.colour != null) {
+          style.setProperty("color", resolveFrameColour(
+            preferences.text_color, preferences.text_opacity, run.colour));
+        }
+        if (runBackground !== null) {
+          style.setProperty("background-color", run.background == null ? runBackground : resolveFrameColour(
+            preferences.background_color, preferences.background_opacity, run.background));
         }
       }
-      style.setProperty("color", resolveColour(
-        preferences.text_color, preferences.text_opacity,
-        run.colour === null ? null : runColour(run.colour), "--lux-player-captions-text"));
-      style.setProperty("background-color", resolveColour(
-        preferences.background_color, preferences.background_opacity,
-        run.background === null || run.background === undefined ? null : runColour(run.background),
-        "--lux-player-captions-window"));
       line.appendChild(span);
     }
     if (ruby !== null && ruby !== undefined) {
@@ -722,6 +958,7 @@ export class CaptionLayer {
         width: area.width * bg.width / 100, height: area.height * bg.height / 100 });
       group.nodes.push(node);
     }
+    this.layoutBitmaps(groupFor, this.avoidanceArea, inset);
     for (const [key, group] of groups) {
       const previous = this.groups.get(key);
       if (key.startsWith("flow:") && previous && !group.nodes.some((node) => previous.nodes.includes(node))) {
@@ -912,6 +1149,7 @@ export class CaptionLayer {
     this.disposed = true;
     this.resizeObserver?.disconnect();
     this.regionLayer.remove();
+    this.bitmapLayer.remove();
     this.safe.remove();
     this.source = null;
   }

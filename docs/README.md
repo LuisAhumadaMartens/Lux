@@ -24,6 +24,7 @@ See the [package publication policy](adr/0041-releases-and-package-publication.m
 | [Accessibility](guides/accessibility.md) | Captions, audio description, keyboard, screen readers and reduced motion, by platform |
 | [Troubleshooting](guides/troubleshooting.md) | Read an error, turn on logs, record evidence and narrow a failure down |
 | [IMA DAI on the web](guides/ima-dai-web.md) | Play an IMA DAI stitched stream with snapback through `@lux.cat/player/ima` |
+| [IMA ads on Android and Google TV](guides/ima-ads-android.md) | Add the optional `lux-ima` module, request ads and register the views that cover them |
 | [IMA client-side ads on the web](guides/ima-ads-web.md) | Load the IMA SDK, request ad tags and read break and ad events through `@lux.cat/player/ima-ads` |
 | [Network protocols](guides/network-protocols.md) | Play RTMP, RTSP, SRT, UDP and RTP sources, with their addresses, credentials and settings |
 | [DRM and encrypted streams](guides/drm.md) | Play encrypted HLS and ClearKey content, choose a key system and fetch licences |

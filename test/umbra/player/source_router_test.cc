@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
+#include <functional>
 #include <ios>
 #include <iterator>
 #include <map>
@@ -190,7 +191,8 @@ class SourceRouterTest : public ::testing::Test {
   ManifestLoad OpenManifest(
       const std::string& manifest, const std::string& url,
       const std::string& scheme, const pipeline::CmcdOptions& options,
-      const std::optional<settings::Snapshot>& snapshot = std::nullopt) {
+      const std::optional<settings::Snapshot>& snapshot = std::nullopt,
+      std::function<absl::Time()> wall_clock = {}) {
     provider_ = std::make_shared<source::test::FakeStreamProvider>(
         std::vector<uint8_t>(manifest.begin(), manifest.end()), true, true,
         4096);
@@ -201,7 +203,8 @@ class SourceRouterTest : public ::testing::Test {
     auto resolver =
         std::make_shared<source::SourceResolver>(registry, redactor_);
     auto create =
-        CreateSourceResolver(resolver, runner_, transport_, redactor_);
+        CreateSourceResolver(resolver, runner_, transport_, redactor_, {}, {},
+                             {}, {}, {}, std::move(wall_clock));
     ManifestLoad load;
     load.source = create(url, nullptr, DefaultTextOptions(), {}, false, options,
                          manifest::kDefaultDashMpdMaxBytes, snapshot);
@@ -1433,6 +1436,76 @@ TEST_F(SourceRouterTest, TheDashLiveStartDelaySettingPlacesTheJoin) {
   }
 }
 
+TEST_F(SourceRouterTest, TheLiveLowLatencySettingGovernsDashPlayback) {
+  std::string mpd = LiveMpd();
+  mpd.insert(mpd.find("<Period"),
+             R"(<ServiceDescription id="0"><Latency target="10000"/>)"
+             R"(</ServiceDescription>)");
+  for (const bool enabled : {true, false}) {
+    SCOPED_TRACE(enabled);
+    settings::Store store(settings::GetRegistry(), settings::Platform::kLinux);
+    ASSERT_TRUE(store
+                    .Set(settings::Layer::kIntegrator,
+                         settings::kLiveLowLatencyEnabled, enabled)
+                    .ok());
+    auto load = OpenManifest(mpd, "https://example.test/live.mpd", "https", {},
+                             store.TakeSnapshot());
+    const auto first_media = std::ranges::find_if(
+        transport_->Requests(),
+        [](const auto& entry) { return entry->request.url.ends_with(".m4s"); });
+    ASSERT_NE(first_media, transport_->Requests().end());
+    EXPECT_EQ((*first_media)->request.url, enabled
+                                               ? "https://example.test/1.m4s"
+                                               : "https://example.test/3.m4s");
+    CloseManifest(load);
+  }
+}
+
+TEST_F(SourceRouterTest, TheWallClockPlacesTheDashLiveJoin) {
+  auto load = OpenManifest(LiveMpd(), "https://example.test/live.mpd", "https",
+                           {}, std::nullopt,
+                           [] { return absl::UnixEpoch() + absl::Seconds(9); });
+  const auto& requests = transport_->Requests();
+  const auto first_media = std::ranges::find_if(
+      requests,
+      [](const auto& entry) { return entry->request.url.ends_with(".m4s"); });
+  ASSERT_NE(first_media, requests.end());
+  EXPECT_EQ((*first_media)->request.url, "https://example.test/2.m4s");
+  CloseManifest(load);
+}
+
+TEST_F(SourceRouterTest, DashUtcTimingCorrectsAWallClockThatIsWrong) {
+  for (const absl::Duration error :
+       {absl::Seconds(-30), absl::ZeroDuration(), absl::Seconds(30)}) {
+    SCOPED_TRACE(absl::FormatDuration(error));
+    settings::Store store(settings::GetRegistry(), settings::Platform::kLinux);
+    ASSERT_TRUE(store
+                    .Set(settings::Layer::kIntegrator,
+                         settings::kDashLiveDefaultUtcTimingUrl,
+                         std::string("https://time.example.test/now"))
+                    .ok());
+    auto load = OpenManifest(
+        LiveMpd(), "https://example.test/live.mpd", "https", {},
+        store.TakeSnapshot(),
+        [error] { return absl::UnixEpoch() + absl::Seconds(9) + error; });
+    ASSERT_FALSE(load.sink->error.has_value());
+    ASSERT_EQ(transport_->Requests().size(), 1U);
+    const std::string time = "1970-01-01T00:00:09Z";
+    transport_->Respond(0, 200, {});
+    transport_->Chunk(0, std::vector<uint8_t>(time.begin(), time.end()));
+    transport_->Complete(0, 200, time.size());
+    environment_.RunUntilIdle();
+
+    const auto& requests = transport_->Requests();
+    const auto first_media = std::ranges::find_if(
+        requests,
+        [](const auto& entry) { return entry->request.url.ends_with(".m4s"); });
+    ASSERT_NE(first_media, requests.end());
+    EXPECT_EQ((*first_media)->request.url, "https://example.test/2.m4s");
+    CloseManifest(load);
+  }
+}
+
 TEST_F(SourceRouterTest, ResolvesLiveResyncThroughTheRoutedSource) {
   std::string mpd = LiveMpd();
   mpd.insert(mpd.find("</Representation>"), R"(<Resync type="1" dT="1"/>)");
@@ -2386,6 +2459,29 @@ TEST_F(HlsSubtitleClockTest, PlacesMappedCuesOnTheRebasedMediaClock) {
   Advance(absl::Seconds(10));
   EXPECT_EQ(Loads("subs.m3u8"), 1U);
   EXPECT_FALSE(sink_->error.has_value());
+  Close();
+}
+
+TEST_F(HlsSubtitleClockTest, ReportsUndecodableTtmlImagesOncePerTrack) {
+  const std::string document =
+      "<tt xmlns='http://www.w3.org/ns/ttml' "
+      "xmlns:smpte='http://www.smpte-ra.org/schemas/2052-1/2010/smpte-tt'>"
+      "<body><div begin='1s' end='3s' smpte:backgroundImage='missing.png'/>"
+      "</body></tt>";
+  Publish(2, true);
+  texts_["fake://example.test/s0.vtt"] = document;
+  texts_["fake://example.test/s1.vtt"] = document;
+  Open();
+  ASSERT_NO_FATAL_FAILURE(Serve());
+  ASSERT_EQ(tracks_.length(), 1U);
+  tracks_.item(0)->set_mode(TextTrackMode::kShowing);
+  ASSERT_NO_FATAL_FAILURE(PlayFromStart());
+
+  EXPECT_EQ(Loads("s1.vtt"), 1U);
+  ASSERT_TRUE(sink_->error.has_value());
+  EXPECT_EQ(sink_->error->code, base::ErrorCode::kTextInvalid);
+  EXPECT_EQ(sink_->error->context.at("format"), "ttml");
+  EXPECT_EQ(sink_->error_count, 1);
   Close();
 }
 

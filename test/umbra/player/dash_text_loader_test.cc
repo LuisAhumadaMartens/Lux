@@ -85,13 +85,14 @@ struct Mp4Text {
   std::vector<std::string> segments;
 };
 
-Mp4Text BuildWvtt(const std::vector<std::string>& texts,
-                  const std::vector<std::int64_t>& decode_times) {
+Mp4Text BuildTextMp4(const std::string& entry_type,
+                     const std::vector<std::string>& samples,
+                     const std::vector<std::int64_t>& decode_times) {
   demux::test::TrackSpec track;
   track.codec = demux::test::TestCodec::kUnknown;
   demux::test::FragmentedSpec spec;
-  for (std::size_t index = 0; index < texts.size(); ++index) {
-    const std::string sample = Box("vttc", Box("payl", texts.at(index)));
+  for (std::size_t index = 0; index < samples.size(); ++index) {
+    const std::string& sample = samples.at(index);
     track.samples.push_back(demux::test::MakeSample(
         static_cast<std::uint32_t>(sample.size()), 2000, 0, true));
     track.data_override[index] =
@@ -99,25 +100,35 @@ Mp4Text BuildWvtt(const std::vector<std::string>& texts,
     spec.tfdt_override[index] = decode_times.at(index);
   }
   spec.tracks = {track};
-  spec.fragments = static_cast<int>(texts.size());
+  spec.fragments = static_cast<int>(samples.size());
   spec.samples_per_fragment = 1;
   const auto file = demux::test::BuildFragmented(spec);
   std::string bytes(file.bytes.begin(), file.bytes.end());
   const std::size_t entry = bytes.find("xxxx");
   EXPECT_LT(entry, file.init_size);
   if (entry < file.init_size) {
-    bytes.replace(entry, 4, "wvtt");
+    bytes.replace(entry, 4, entry_type);
   }
   Mp4Text result;
   result.init = bytes.substr(0, file.init_size);
-  for (std::size_t index = 0; index < texts.size(); ++index) {
+  for (std::size_t index = 0; index < samples.size(); ++index) {
     const std::size_t start = file.fragment_offsets.at(index);
-    const std::size_t end = index + 1 < texts.size()
+    const std::size_t end = index + 1 < samples.size()
                                 ? file.fragment_offsets.at(index + 1)
                                 : bytes.size();
     result.segments.push_back(bytes.substr(start, end - start));
   }
   return result;
+}
+
+Mp4Text BuildWvtt(const std::vector<std::string>& texts,
+                  const std::vector<std::int64_t>& decode_times) {
+  std::vector<std::string> samples;
+  samples.reserve(texts.size());
+  for (const std::string& text : texts) {
+    samples.push_back(Box("vttc", Box("payl", text)));
+  }
+  return BuildTextMp4("wvtt", samples, decode_times);
 }
 
 class DashTextLoaderTest : public ::testing::Test {
@@ -144,12 +155,18 @@ class DashTextLoaderTest : public ::testing::Test {
         .parse = {.webvtt_style_blocks = true,
                   .ttml_max_document_bytes = kDefaultTtmlDocumentBytes,
                   .live_limits = limits_},
-        .deliver = [this](const std::string& payload,
-                          TextSegmentTiming timing) {
-          delivered_.push_back(timing.start_seconds);
-          static_cast<void>(LoadTextSegmentPayload(
-              *track_, payload, "windows-1252", true, timing));
-        }});
+        .deliver =
+            [this](const std::string& payload, TextSegmentTiming timing) {
+              delivered_.push_back(timing.start_seconds);
+              static_cast<void>(LoadTextSegmentPayload(
+                  *track_, payload, "windows-1252", true, timing));
+            },
+        .warn =
+            [this](const TextTrackWarnings& warnings) {
+              if (warnings.undecodable_image) {
+                ++undecodable_images_;
+              }
+            }});
   }
 
   void Answer(const std::string& url, const TextPayloadCallback& done) {
@@ -197,6 +214,7 @@ class DashTextLoaderTest : public ::testing::Test {
   std::map<std::string, std::string> payloads_;
   std::vector<std::string> requests_;
   std::vector<double> delivered_;
+  int undecodable_images_ = 0;
   std::vector<std::pair<std::string, TextPayloadCallback>> waiting_;
   bool deferred_ = false;
 };
@@ -215,6 +233,19 @@ TEST_F(DashTextLoaderTest, RequestsEachPublishedSegmentOnce) {
                                                  Url("s-4.vtt")}));
   EXPECT_EQ(Cues(), (std::vector<std::pair<double, std::string>>{
                         {0.5, "one"}, {2.5, "two"}, {4.5, "three"}}));
+}
+
+TEST_F(DashTextLoaderTest, KeepsPublishedSegmentsPendingWhileLoadingIsHeld) {
+  Vtt(0, "one");
+  SetMode(TextTrackMode::kShowing);
+  ASSERT_TRUE(runner_->PostTask([this] { loader_->SetMediaLoading(false); }));
+  environment_.RunUntilIdle();
+  Publish(LiveMpd(0, 1));
+  EXPECT_TRUE(requests_.empty());
+
+  ASSERT_TRUE(runner_->PostTask([this] { loader_->SetMediaLoading(true); }));
+  environment_.RunUntilIdle();
+  EXPECT_EQ(requests_, (std::vector<std::string>{Url("s-0.vtt")}));
 }
 
 TEST_F(DashTextLoaderTest, ResolvesSegmentsAgainstTheFirstAbsoluteBaseUrl) {
@@ -422,6 +453,28 @@ TEST_F(DashTextLoaderTest, GivesEachMp4SampleItsOwnEffectiveDescription) {
   }
   EXPECT_EQ(regions, (std::map<std::string, bool>{{"described", true},
                                                   {"plain", false}}));
+}
+
+TEST_F(DashTextLoaderTest, WarnsAboutAnUndecodableImageInAnStppSegment) {
+  const std::string document =
+      "<tt xmlns='http://www.w3.org/ns/ttml' "
+      "xmlns:smpte='http://www.smpte-ra.org/schemas/2052-1/2010/smpte-tt'>"
+      "<body><div begin='10s' end='12s' "
+      "smpte:backgroundImage='missing.png'/></body></tt>";
+  const Mp4Text text = BuildTextMp4("stpp", {document}, {10000});
+  payloads_[Url("a-init.mp4")] = text.init;
+  payloads_[Url("a-10000.m4s")] = text.segments.at(0);
+  SetMode(TextTrackMode::kShowing);
+  std::string mpd = PeriodsMpd();
+  for (std::size_t at = mpd.find("wvtt"); at != std::string::npos;
+       at = mpd.find("wvtt", at)) {
+    mpd.replace(at, 4, "stpp");
+  }
+
+  Publish(mpd);
+
+  EXPECT_EQ(undecodable_images_, 1);
+  EXPECT_TRUE(track_->bitmap_cues().empty());
 }
 
 TEST_F(DashTextLoaderTest, BoundsMp4CuesByTheConfiguredCueLimit) {

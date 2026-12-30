@@ -11,10 +11,12 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 
 #include "absl/status/status.h"
 #include "penumbra/apple/core_media_convert.h"
 #include "penumbra/interface/media_time.h"
+#include "penumbra/interface/stream_info.h"
 
 namespace penumbra::apple {
 namespace {
@@ -83,6 +85,8 @@ SampleBufferVideoFeed::SampleBufferVideoFeed(
 
 uint64_t SampleBufferVideoFeed::Flush() {
   renderer_.Flush();
+  pending_rotations_.clear();
+  rotation_pts_ = MediaTime::Unknown();
   journal_.clear();
   journal_bytes_ = 0;
   journal_overflowed_ = false;
@@ -107,6 +111,8 @@ bool SampleBufferVideoFeed::Suspended() const {
 absl::Status SampleBufferVideoFeed::BeginRecovery() {
   ++stats_.recoveries;
   renderer_.Flush();
+  pending_rotations_.clear();
+  rotation_pts_ = MediaTime::Unknown();
   cursor_ = 0;
   if (journal_overflowed_) {
     ++stats_.unrecoverable;
@@ -126,7 +132,7 @@ absl::Status SampleBufferVideoFeed::BeginRecovery() {
 void SampleBufferVideoFeed::Refeed(Entry& entry, MediaTime now) {
   CMSampleBufferRef buffer = entry.buffer.get();
   MarkIfLate(buffer, now);
-  renderer_.Enqueue(buffer);
+  Submit(buffer, now, entry.rotation);
   if (entry.submitted) {
     ++stats_.refed;
   } else {
@@ -139,12 +145,14 @@ absl::Status SampleBufferVideoFeed::Advance(MediaTime now) {
   DropPassed(now);
   if (renderer_.RequiresFlushToResumeDecoding()) {
     if (!renderer_.CanResumeDecoding()) {
+      pending_rotations_.clear();
       return absl::OkStatus();
     }
     if (absl::Status lost = BeginRecovery(); !lost.ok()) {
       return lost;
     }
   }
+  ApplyRotation(now);
   while (cursor_ < journal_.size() && renderer_.ReadyForMoreMediaData()) {
     Refeed(journal_[cursor_], now);
     ++cursor_;
@@ -182,7 +190,8 @@ void SampleBufferVideoFeed::DropPassed(MediaTime now) {
   DropBefore(first_needed);
 }
 
-bool SampleBufferVideoFeed::Record(CMSampleBufferRef buffer, bool key_frame) {
+bool SampleBufferVideoFeed::Record(CMSampleBufferRef buffer, bool key_frame,
+                                   VideoRotation rotation) {
   if (key_frame) {
     journal_overflowed_ = false;
     needs_key_frame_ = false;
@@ -211,11 +220,48 @@ bool SampleBufferVideoFeed::Record(CMSampleBufferRef buffer, bool key_frame) {
   }
   CFRetain(buffer);
   journal_.push_back(Entry{.buffer = SampleBuffer(buffer),
+                           .rotation = rotation,
                            .bytes = bytes,
                            .key_frame = key_frame,
                            .submitted = false});
   journal_bytes_ += bytes;
   return true;
+}
+
+void SampleBufferVideoFeed::Submit(CMSampleBufferRef buffer, MediaTime now,
+                                   VideoRotation rotation) {
+  const MediaTime pts =
+      FromCoreMediaTime(CMSampleBufferGetOutputPresentationTimeStamp(buffer));
+  if (pts.is_finite() && (!rotation_pts_.is_finite() || pts >= rotation_pts_) &&
+      !HasFlag(buffer, kCMSampleAttachmentKey_DoNotDisplay)) {
+    pending_rotations_.insert_or_assign(pts, rotation);
+    ApplyRotation(now);
+  }
+  renderer_.Enqueue(buffer);
+}
+
+void SampleBufferVideoFeed::ApplyRotation(MediaTime now) {
+  if (!now.is_finite()) {
+    return;
+  }
+  const auto after = pending_rotations_.upper_bound(now);
+  if (after == pending_rotations_.begin()) {
+    return;
+  }
+  const auto [pts, rotation] = *std::prev(after);
+  pending_rotations_.erase(pending_rotations_.begin(), after);
+  rotation_pts_ = pts;
+  if (rotation != rotation_) {
+    renderer_.SetRotation(rotation);
+    rotation_ = rotation;
+  }
+}
+
+MediaTime SampleBufferVideoFeed::NextRotationTime() const {
+  const auto next = std::ranges::find_if(
+      pending_rotations_,
+      [this](const auto& frame) { return frame.second != rotation_; });
+  return next == pending_rotations_.end() ? MediaTime::Unknown() : next->first;
 }
 
 absl::Status SampleBufferVideoFeed::Pump(MediaTime now) {
@@ -227,7 +273,8 @@ absl::Status SampleBufferVideoFeed::Pump(MediaTime now) {
 
 absl::Status SampleBufferVideoFeed::Enqueue(uint64_t ticket,
                                             CMSampleBufferRef buffer,
-                                            MediaTime now) {
+                                            MediaTime now,
+                                            VideoRotation rotation) {
   if (ticket != ticket_) {
     ++stats_.stale;
     return absl::AbortedError("The sample belongs to a flushed ticket");
@@ -251,12 +298,12 @@ absl::Status SampleBufferVideoFeed::Enqueue(uint64_t ticket,
     return absl::ResourceExhaustedError(
         "The renderer is not ready for more media data");
   }
-  const bool recorded = Record(buffer, key_frame);
+  const bool recorded = Record(buffer, key_frame, rotation);
   if (!suspended) {
     if (MarkIfLate(buffer, now)) {
       ++stats_.late;
     }
-    renderer_.Enqueue(buffer);
+    Submit(buffer, now, rotation);
     ++stats_.enqueued;
     if (recorded) {
       journal_.back().submitted = true;

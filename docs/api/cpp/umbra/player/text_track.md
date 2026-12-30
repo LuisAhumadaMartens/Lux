@@ -72,6 +72,63 @@ region, cues stack from its bottom edge in start-time order and whatever overflo
 \var umbra::player::CueRegionMode::kScrollUp
 As `kStacked`, and the older cues of the region move up over 0.433 seconds when a newer cue starts.
 
+\enum umbra::player::TextEmphasisStyle
+Style of a text emphasis mark, as TTML `tts:textEmphasis` names it.
+
+\var umbra::player::TextEmphasisStyle::kNone
+The run carries no emphasis mark.
+
+\var umbra::player::TextEmphasisStyle::kAuto
+The renderer chooses the mark from the writing mode.
+
+\var umbra::player::TextEmphasisStyle::kFilled
+A filled mark.
+
+\var umbra::player::TextEmphasisStyle::kOpen
+An open mark.
+
+\enum umbra::player::TextEmphasisSymbol
+Shape of a filled or open emphasis mark.
+
+\var umbra::player::TextEmphasisSymbol::kCircle
+A circle.
+
+\var umbra::player::TextEmphasisSymbol::kDot
+A dot.
+
+\var umbra::player::TextEmphasisSymbol::kSesame
+A sesame.
+
+\enum umbra::player::TextEmphasisPosition
+Side of the text that carries the emphasis mark.
+
+\var umbra::player::TextEmphasisPosition::kOutside
+The outer side of the text block.
+
+\var umbra::player::TextEmphasisPosition::kBefore
+Before the line in block order.
+
+\var umbra::player::TextEmphasisPosition::kAfter
+After the line in block order.
+
+\struct umbra::player::TextEmphasis
+The emphasis mark of a run of text.
+
+\var umbra::player::TextEmphasis::style
+Style of the mark; `kNone` means that there is none, whatever the other members hold.
+
+\var umbra::player::TextEmphasis::symbol
+Shape of the mark.
+
+\var umbra::player::TextEmphasis::position
+Side of the text that carries the mark.
+
+\var umbra::player::TextEmphasis::color_argb
+Colour of the mark as ARGB, used when `has_color` is set.
+
+\var umbra::player::TextEmphasis::has_color
+Whether the mark has its own colour; otherwise it takes the text colour.
+
 \struct umbra::player::StyledTextRun
 A cue text segment with voice, language and author emphasis.
 
@@ -122,6 +179,10 @@ Whether the source supplied a background colour for the run; an authored transpa
 
 \var umbra::player::StyledTextRun::color
 Author colour from supported SubRip font tags, when present.
+
+\var umbra::player::StyledTextRun::emphasis
+Emphasis mark of the run. TTML cues take it from `tts:textEmphasis`. It is the last member, so existing positional
+initialisers keep their field order; the run grows, so rebuild every C++ component that exchanges cues with the library.
 
 \struct umbra::player::TextCue
 A positioned text cue with timed interval, styled runs, direction and ruby annotation.
@@ -206,6 +267,10 @@ members with the region rectangle in percent of the safe area: the width from `w
 line of `lines`, and the origin from the viewport and region anchors. Other cues keep `kPlaced`. The C ABI styled cue
 does not carry region geometry, so a cue added or read back through it is always `kPlaced`.
 
+\var umbra::player::TextCue::shear_percent
+Slant of the cue's block as a percentage from -100 to 100, or 0 for none. TTML cues take it from `tts:shear`. It is the
+last member, so existing positional initialisers keep their field order.
+
 \var umbra::player::TextCue::size_is_region_extent
 Whether `size` came from a region extent rather than a cue setting. A vertical cue with this flag has its size along
 the vertical inline axis, which a horizontal-only renderer cannot apply as a wrap width.
@@ -281,6 +346,10 @@ Region width as a percentage of the display width.
 
 \var umbra::player::BitmapCue::region_height_percent
 Region height as a percentage of the display height.
+
+\var umbra::player::BitmapCue::root_aspect_ratio
+Width divided by height of the root container that the region percentages refer to, or zero when the document gives
+none and the container is the whole video area.
 
 \typedef umbra::player::SharedBitmapCue
 Shared, immutable bitmap cue returned by `TextTrack::ActiveBitmapCues`.

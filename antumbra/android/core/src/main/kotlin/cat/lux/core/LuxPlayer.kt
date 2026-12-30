@@ -1,6 +1,7 @@
 package cat.lux.core
 
 import android.os.Looper
+import android.view.Surface
 import cat.lux.ErrorCode
 import cat.lux.LuxAudioTrackKind
 import cat.lux.LuxBitmapCueFlag
@@ -33,13 +34,27 @@ public class LuxPlayer internal constructor(
     private val scheduler: LuxScheduler,
     headless: Boolean,
     private val pumpIntervalMillis: Long,
+    httpTransport: LuxHttpTransport? = null,
+    logSink: LuxLogSink? = null,
+    traceSink: LuxTraceSink? = null,
 ) : AutoCloseable {
     @JvmOverloads
     public constructor(
         looper: Looper = Looper.getMainLooper(),
         headless: Boolean = false,
         pumpIntervalMillis: Long = DEFAULT_PUMP_INTERVAL_MILLIS,
-    ) : this(NativeBindings, LooperScheduler(looper), headless, pumpIntervalMillis)
+        httpTransport: LuxHttpTransport? = null,
+        logSink: LuxLogSink? = null,
+        traceSink: LuxTraceSink? = null,
+    ) : this(
+        NativeBindings,
+        LooperScheduler(looper),
+        headless,
+        pumpIntervalMillis,
+        httpTransport,
+        logSink,
+        traceSink,
+    )
 
     private val wakeScheduled = AtomicBoolean(false)
     private val entryLongs = LongArray(ENTRY_LONG_COUNT)
@@ -95,7 +110,13 @@ public class LuxPlayer internal constructor(
     init {
         require(pumpIntervalMillis > 0) { "pumpIntervalMillis must be positive" }
         check(scheduler.isCurrent()) { "A LuxPlayer must be created on its looper thread" }
-        handle = bindings.create({ wake() }, headless)
+        val diagnostics =
+            if (logSink == null && traceSink == null) {
+                null
+            } else {
+                LuxDiagnosticsAdapter(scheduler, logSink, traceSink)
+            }
+        handle = bindings.create({ wake() }, headless, httpTransport?.let { LuxHttpTransportAdapter(it) }, diagnostics)
         scheduler.postDelayed(pumpRunnable, pumpIntervalMillis)
     }
 
@@ -212,6 +233,8 @@ public class LuxPlayer internal constructor(
             bindings.getStatistics(live(), longs, doubles)
             return LuxStatistics(longs, doubles)
         }
+
+    public fun setVideoSurface(surface: Surface?): Unit = bindings.setVideoSurface(live(), surface)
 
     public fun load() {
         bindings.load(live())
@@ -478,6 +501,29 @@ public class LuxPlayer internal constructor(
         bindings.reportClientSideAdBreak(live(), id.utf8(), time).also { refresh() }
 
     public fun endClientSideAdBreak(): Unit = update { bindings.endClientSideAdBreak(live()) }
+
+    public fun prepareLinearAd(url: String): Boolean = bindings.prepareLinearAd(live(), url.utf8())
+
+    public fun discardPreparedLinearAd() {
+        bindings.prepareLinearAd(live(), ByteArray(0))
+    }
+
+    public val preparedLinearAd: LuxLinearAd?
+        get() = readLinearAd(prepared = true)
+
+    public fun startLinearAd(url: String, breakId: String = ""): Boolean =
+        bindings.startLinearAd(live(), url.utf8(), breakId.utf8()).also { refresh() }
+
+    public val linearAd: LuxLinearAd?
+        get() = readLinearAd(prepared = false)
+
+    public fun setLinearAdPaused(paused: Boolean): Unit = update { bindings.setLinearAdPaused(live(), paused) }
+
+    public fun setLinearAdBreakTime(seconds: Double) {
+        bindings.setLinearAdBreakTime(live(), seconds)
+    }
+
+    public fun endLinearAd(): Unit = update { bindings.endLinearAd(live()) }
 
     public val adBreaks: List<LuxAdBreak>
         get() {
@@ -759,6 +805,12 @@ public class LuxPlayer internal constructor(
         }
     }
 
+    private fun readLinearAd(prepared: Boolean): LuxLinearAd? {
+        val doubles = DoubleArray(LINEAR_AD_DOUBLE_COUNT)
+        val ints = IntArray(LINEAR_AD_INT_COUNT)
+        return if (bindings.linearAd(live(), prepared, doubles, ints)) linearAdFrom(doubles, ints) else null
+    }
+
     private fun live(): Long {
         check(handle != 0L) { "The LuxPlayer is closed" }
         return handle
@@ -795,7 +847,7 @@ public class LuxPlayer internal constructor(
         private const val DEFAULT_PUMP_INTERVAL_MILLIS = 16L
         private const val ENTRY_LONG_COUNT = 6
         private const val ENTRY_DOUBLE_COUNT = 2
-        private const val STATISTICS_LONG_COUNT = 11
+        private const val STATISTICS_LONG_COUNT = 12
         private const val STATISTICS_DOUBLE_COUNT = 7
         private const val TIME_RANGES_BUFFERED = 0
         private const val TIME_RANGES_SEEKABLE = 1

@@ -154,6 +154,58 @@ void WarnRefused(const TrackDef& def, uint32_t format,
                         "device cannot decode");
 }
 
+std::optional<penumbra::Rational> SampleTableFrameRate(const TrackDef& def) {
+  uint32_t delta = 0;
+  uint64_t samples = 0;
+  bool odd_sample_seen = false;
+  for (const SttsEntry& run : def.table.stts) {
+    if (run.count == 0) {
+      continue;
+    }
+    if (odd_sample_seen) {
+      return penumbra::Rational();
+    }
+    if (samples == 0) {
+      delta = run.delta;
+    } else if (run.delta != delta) {
+      if (run.count != 1) {
+        return penumbra::Rational();
+      }
+      odd_sample_seen = true;
+    }
+    samples += run.count;
+  }
+  if (samples < 2) {
+    return std::nullopt;
+  }
+  if (delta == 0) {
+    return penumbra::Rational();
+  }
+  return penumbra::Rational::Create(def.timescale, delta)
+      .value_or(penumbra::Rational());
+}
+
+void ApplySampleTableFrameRates(Movie& movie) {
+  if (movie.has_mvex) {
+    return;
+  }
+  for (TrackDef& def : movie.tracks) {
+    const std::optional<penumbra::Rational> rate = SampleTableFrameRate(def);
+    if (!rate.has_value()) {
+      continue;
+    }
+    for (SampleEntryInfo& entry : def.entries) {
+      if (!entry.stream.has_value()) {
+        continue;
+      }
+      if (auto* video =
+              std::get_if<penumbra::VideoInfo>(&entry.stream->format)) {
+        video->frame_rate = *rate;
+      }
+    }
+  }
+}
+
 bool RefusedByDevice(const TrackDef& def) {
   return std::ranges::any_of(def.entries, &SampleEntryInfo::refused_by_device);
 }
@@ -178,6 +230,31 @@ std::vector<uint32_t> PcmFrameBytes(const TrackDef& def) {
     return {};
   }
   return bytes;
+}
+
+bool IsChapterPictureTrack(const Movie& movie, const TrackDef& def) {
+  return def.handler == kHandlerVideo &&
+         std::ranges::find(movie.chapter_track_ids, def.track_id) !=
+             movie.chapter_track_ids.end();
+}
+
+void ExcludeChapterPictures(Movie& movie) {
+  for (TrackDef& def : movie.tracks) {
+    if (!IsChapterPictureTrack(movie, def)) {
+      continue;
+    }
+    for (SampleEntryInfo& entry : def.entries) {
+      entry.stream.reset();
+      entry.skip_reason = "the track contains chapter pictures";
+    }
+  }
+}
+
+bool IsSingleImageTrack(const TrackDef& def) {
+  return def.table.sample_count == 1 && def.entries.size() == 1 &&
+         (def.entries.front().format == FourCc('j', 'p', 'e', 'g') ||
+          def.entries.front().format == FourCc('m', 'j', 'p', 'a') ||
+          def.entries.front().format == FourCc('p', 'n', 'g', ' '));
 }
 
 bool IsLosslessOnly(const TrackDef& def) {
@@ -716,7 +793,20 @@ void Mp4Demuxer::RefuseUndecodable(Movie& movie) {
   }
 }
 
+bool Mp4Demuxer::LeftOutMovingPicture(const Movie& movie,
+                                      const std::vector<Track>& built) {
+  return std::ranges::any_of(movie.tracks, [&](const TrackDef& def) {
+    return def.handler == kHandlerVideo && !IsSingleImageTrack(def) &&
+           !IsChapterPictureTrack(movie, def) &&
+           std::ranges::none_of(built, [&](const Track& track) {
+             return &movie.tracks[track.def_index] == &def;
+           });
+  });
+}
+
 absl::Status Mp4Demuxer::BuildTracks(Movie movie) {
+  ExcludeChapterPictures(movie);
+  ApplySampleTableFrameRates(movie);
   RefuseUndecodable(movie);
   std::vector<Track> built;
   std::vector<std::optional<int64_t>> expected(movie.tracks.size());
@@ -782,6 +872,7 @@ absl::Status Mp4Demuxer::BuildTracks(Movie movie) {
   if (built.empty()) {
     return codec::Unsupported("the file has no supported track");
   }
+  left_out_video_ = LeftOutMovingPicture(movie, built);
   movie_ = std::move(movie);
   tracks_ = std::move(built);
   expected_dts_ = std::move(expected);

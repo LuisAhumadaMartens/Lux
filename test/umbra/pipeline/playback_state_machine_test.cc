@@ -47,6 +47,7 @@
 #include "umbra/pipeline/memory_profile.h"
 #include "umbra/pipeline/picture_info.h"
 #include "umbra/pipeline/playback_state.h"
+#include "umbra/pipeline/sample_ledger.h"
 #include "umbra/pipeline/sample_rendition.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/pipeline/sample_store.h"
@@ -942,6 +943,94 @@ TEST_F(MachineTest, ResumingDeferredOpenArmsStallTimer) {
   EXPECT_EQ(Pull(), (Names{"stalled"}));
 }
 
+TEST_F(MachineTest, TheSourceStopsLoadingWhileThePortHasEndedStreaming) {
+  Create();
+  Load();
+  Open();
+
+  Do([this] { ASSERT_TRUE(Fake()->EmitStreaming(false).ok()); });
+  EXPECT_EQ(source_->media_loading, (std::vector<bool>{false}));
+
+  Do([this] { ASSERT_TRUE(Fake()->EmitStreaming(true).ok()); });
+  EXPECT_EQ(source_->media_loading, (std::vector<bool>{false, true}));
+}
+
+TEST_F(MachineTest, ASeekLetsTheSourceLoadAfterStreamingEnded) {
+  ToBuffered();
+  Do([this] { ASSERT_TRUE(Fake()->EmitStreaming(false).ok()); });
+
+  Seek(2500);
+
+  EXPECT_EQ(source_->media_loading, (std::vector<bool>{false, true}));
+}
+
+TEST_F(MachineTest, ARebuiltPortLetsTheSourceLoadAfterStreamingEnded) {
+  Create();
+  Load();
+  Open();
+  Do([this] { ASSERT_TRUE(Fake()->EmitStreaming(false).ok()); });
+
+  Do([this] {
+    ASSERT_TRUE(
+        Fake()
+            ->ReportError({.status = absl::UnavailableError("lost"),
+                           .category = penumbra::PortErrorCategory::kPlatform,
+                           .recovery = penumbra::RecoveryHint::kRecreate})
+            .ok());
+  });
+
+  EXPECT_EQ(source_->media_loading, (std::vector<bool>{false, true}));
+}
+
+TEST_F(MachineTest, ASourceFailureWhenLoadingResumesCanCloseTheRebuiltPort) {
+  Create();
+  Load();
+  Open();
+  Do([this] { ASSERT_TRUE(Fake()->EmitStreaming(false).ok()); });
+  source_->media_resume_error =
+      base::ErrorDetail{base::ErrorCode::kNetworkUrlInvalid,
+                        base::ErrorCategory::kNetwork,
+                        base::ErrorSeverity::kFatal,
+                        false,
+                        {},
+                        nullptr};
+
+  Do([this] {
+    ASSERT_TRUE(
+        Fake()
+            ->ReportError({.status = absl::UnavailableError("lost"),
+                           .category = penumbra::PortErrorCategory::kPlatform,
+                           .recovery = penumbra::RecoveryHint::kRecreate})
+            .ok());
+  });
+
+  EXPECT_EQ(source_->media_loading, (std::vector<bool>{false, true}));
+  EXPECT_TRUE(source_->closed);
+  ASSERT_TRUE(machine_->GetError().has_value());
+  EXPECT_EQ(machine_->GetError()->detail.code,
+            base::ErrorCode::kNetworkUrlInvalid);
+}
+
+TEST_F(MachineTest, NoStallIsReportedWhileThePortHasEndedStreaming) {
+  Create();
+  Load();
+  source_->Hold();
+  Open();
+  static_cast<void>(Pull());
+  Do([this] { ASSERT_TRUE(Fake()->EmitStreaming(false).ok()); });
+
+  env_.FastForwardBy(
+      absl::Milliseconds(PlaybackStateMachine::kStalledAfterMs * 2));
+  Names events = Pull();
+  EXPECT_EQ(std::ranges::count(events, "stalled"), 0);
+
+  Do([this] { ASSERT_TRUE(Fake()->EmitStreaming(true).ok()); });
+  env_.FastForwardBy(
+      absl::Milliseconds(PlaybackStateMachine::kStalledAfterMs * 2));
+  events = Pull();
+  EXPECT_EQ(std::ranges::count(events, "stalled"), 1);
+}
+
 TEST_F(MachineTest, ProgressTimerOnlyArmsForNewData) {
   const auto gated = std::make_shared<GatedRunner>(control_);
   Do([this, gated] {
@@ -1189,6 +1278,29 @@ TEST_F(MachineTest, EncryptedSamplesAreDecryptedBeforeTheyReachThePort) {
   EXPECT_FALSE(machine_->GetError().has_value());
 }
 
+TEST_F(MachineTest, DecryptedCopiesStayInTheLedgerUntilThePortReleasesThem) {
+  Create();
+  Load();
+  source_->ledger = std::make_shared<SampleLedger>();
+  source_->Hold();
+  Open();
+  Do([this] {
+    machine_->SetSampleDecryptor([](penumbra::EncodedSample& sample) {
+      sample.data = penumbra::SharedBytes::Adopt({9, 9});
+      sample.encryption.reset();
+      return absl::OkStatus();
+    });
+    std::vector<penumbra::EncodedSample> samples;
+    samples.push_back(EncryptedVideoSample(0, 1));
+    source_->sink->OnSamples(source_->seek_ticket, kVideoTrack,
+                             std::move(samples));
+  });
+  Grant(kVideoTrack, 3);
+  EXPECT_EQ(source_->ledger->Bytes(penumbra::StreamType::kVideo), 2U);
+  Do([this] { static_cast<void>(Fake()->TakeSamples()); });
+  EXPECT_EQ(source_->ledger->Bytes(penumbra::StreamType::kVideo), 0U);
+}
+
 TEST_F(MachineTest, ALoadStaysProtectedFromItsFirstEncryptedSample) {
   Create();
   Load();
@@ -1302,12 +1414,12 @@ TEST_F(MachineTest, LicenceFailuresAreFatal) {
   Load();
   Open();
   Do([this] {
-    machine_->FailDecryption({base::ErrorCode::kDrmLicenseDenied,
-                              base::ErrorCategory::kDrm,
-                              base::ErrorSeverity::kFatal,
-                              false,
-                              {{"reason", "denied"}},
-                              nullptr});
+    machine_->FailPlayback({base::ErrorCode::kDrmLicenseDenied,
+                            base::ErrorCategory::kDrm,
+                            base::ErrorSeverity::kFatal,
+                            false,
+                            {{"reason", "denied"}},
+                            nullptr});
   });
   ASSERT_TRUE(machine_->GetError().has_value());
   EXPECT_EQ(machine_->GetError()->detail.code,
@@ -1626,6 +1738,28 @@ TEST_F(MachineTest, ThePlayerIsCreatedWithTheAudioSessionSettings) {
   EXPECT_FALSE(Fake()->Config().audio_session.resume_after_interruption);
   EXPECT_FALSE(Fake()->Config().audio_session.pause_on_route_loss);
   EXPECT_TRUE(Fake()->AudioSessionUpdates().empty());
+}
+
+TEST_F(MachineTest, ThePlayerIsCreatedWithTheDefaultAudioOutputSettings) {
+  ToReady();
+  EXPECT_EQ(Fake()->Config().audio_output, penumbra::AudioOutputSettings{});
+  EXPECT_EQ(Fake()->Config().audio_output.latency_hint,
+            penumbra::AudioLatencyHint::kPlayback);
+  EXPECT_EQ(Fake()->Config().audio_output.queue_ms, 200);
+}
+
+TEST_F(MachineTest, ThePlayerIsCreatedWithTheAudioOutputSettings) {
+  Create();
+  Do([this] {
+    machine_->SetAudioOutputSettings(
+        {.latency_hint = penumbra::AudioLatencyHint::kInteractive,
+         .queue_ms = 80});
+  });
+  Load();
+  Open();
+  EXPECT_EQ(Fake()->Config().audio_output.latency_hint,
+            penumbra::AudioLatencyHint::kInteractive);
+  EXPECT_EQ(Fake()->Config().audio_output.queue_ms, 80);
 }
 
 TEST_F(MachineTest, ThePlayerIsCreatedWithTheEnqueueAhead) {
@@ -2579,6 +2713,20 @@ TEST_F(MachineTest, LoopRestartsInsteadOfEnding) {
   EXPECT_EQ(Fake()->Seeks().back(), MediaTime::Zero());
 }
 
+TEST_F(MachineTest, AnExhaustedSourceLedgerEvictsTheBackBuffer) {
+  config_.buffer.video_max_bytes = 4096;
+  ToBuffered();
+  source_->ledger = std::make_shared<SampleLedger>();
+  const penumbra::SharedBytes held = source_->ledger->Charge(
+      penumbra::StreamType::kVideo,
+      penumbra::SharedBytes::Adopt(std::vector<uint8_t>(4096)));
+  SetMediaTime(700);
+  Tick();
+  Seek(200);
+  EXPECT_EQ(source_->seeks,
+            (std::vector<MediaTime>{MediaTime::FromMilliseconds(200)}));
+}
+
 TEST_F(MachineTest, SeekBackwardInsideTheBackBufferNeedsNoSourceSeek) {
   ToBuffered();
   SetMediaTime(700);
@@ -2799,6 +2947,51 @@ TEST_F(MachineTest, ABufferedSeekRestoresThePictureOfTheReadAheadSamples) {
   EXPECT_EQ(current,
             (pipeline::PictureInfo{
                 .display_width = 640, .display_height = 360, .period = 0}));
+}
+
+TEST_F(MachineTest, ARotatedPictureIsReportedUpright) {
+  Create();
+  Load();
+  source_->Hold();
+  Open();
+  penumbra::StreamInfo turned_info = VideoStream().info;
+  std::get<penumbra::VideoInfo>(turned_info.format).rotation =
+      penumbra::VideoRotation::k90;
+  Inject(kVideoTrack, 0, "KKK", nullptr);
+  Inject(kAudioTrack, 0, "KKK", nullptr);
+  Inject(kVideoTrack, 300, "KKK", nullptr,
+         std::make_shared<const penumbra::StreamInfo>(turned_info));
+  Inject(kAudioTrack, 300, "KKK", nullptr);
+  Feed(2);
+  PortState(PlayerState::kReady);
+  Pull();
+
+  const auto picture = [this] {
+    std::optional<pipeline::PictureInfo> current;
+    Do([this, &current] { current = machine_->Picture(); });
+    return current;
+  };
+  SetMediaTime(200);
+  EXPECT_EQ(picture(),
+            (pipeline::PictureInfo{
+                .display_width = 640, .display_height = 360, .period = 0}));
+  EXPECT_EQ(std::ranges::count(Pull(), "resize"), 0);
+  SetMediaTime(300);
+  EXPECT_EQ(picture(),
+            (pipeline::PictureInfo{
+                .display_width = 360, .display_height = 640, .period = 0}));
+  EXPECT_EQ(std::ranges::count(Pull(), "resize"), 1);
+
+  Seek(100);
+  EXPECT_TRUE(source_->seeks.empty());
+  EXPECT_EQ(picture(),
+            (pipeline::PictureInfo{
+                .display_width = 640, .display_height = 360, .period = 0}));
+  Seek(400);
+  EXPECT_TRUE(source_->seeks.empty());
+  EXPECT_EQ(picture(),
+            (pipeline::PictureInfo{
+                .display_width = 360, .display_height = 640, .period = 0}));
 }
 
 TEST_F(MachineTest, ASeekOutsideTheStoredRangeSeeksTheSourceWithOneTicket) {
@@ -4950,6 +5143,62 @@ TEST_F(MachineTest, DroppedFramesAreReportedBeforeALoadReplacesThePort) {
   };
   ToPlaying();
   Fake()->SetDroppedFrames(6);
+  Load();
+  EXPECT_EQ(reported, (std::vector<uint64_t>{6}));
+}
+
+TEST_F(MachineTest, AudioUnderrunsStayUnreportedWhenThePortDoesNotCountThem) {
+  std::vector<uint64_t> reported;
+  config_.on_audio_underruns = [&reported](uint64_t count) {
+    reported.push_back(count);
+  };
+  ToPlaying();
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  EXPECT_TRUE(reported.empty());
+}
+
+TEST_F(MachineTest, AudioUnderrunsAreReportedFromTheFirstCountOnwards) {
+  std::vector<uint64_t> reported;
+  config_.on_audio_underruns = [&reported](uint64_t count) {
+    reported.push_back(count);
+  };
+  ToPlaying();
+  Fake()->SetAudioUnderruns(0);
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  EXPECT_EQ(reported, (std::vector<uint64_t>{0}));
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  EXPECT_EQ(reported, (std::vector<uint64_t>{0}));
+  Fake()->SetAudioUnderruns(3);
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  Fake()->SetAudioUnderruns(5);
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  EXPECT_EQ(reported, (std::vector<uint64_t>{0, 3, 2}));
+}
+
+TEST_F(MachineTest, AudioUnderrunsAreNotRepeatedAcrossASeek) {
+  std::vector<uint64_t> reported;
+  config_.on_audio_underruns = [&reported](uint64_t count) {
+    reported.push_back(count);
+  };
+  ToPlaying();
+  Fake()->SetAudioUnderruns(4);
+  Seek(1000);
+  EXPECT_EQ(reported, (std::vector<uint64_t>{4}));
+  Preroll(1);
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  EXPECT_EQ(reported, (std::vector<uint64_t>{4}));
+  Fake()->SetAudioUnderruns(6);
+  env_.FastForwardBy(absl::Milliseconds(config_.timeupdate_interval_ms));
+  EXPECT_EQ(reported, (std::vector<uint64_t>{4, 2}));
+}
+
+TEST_F(MachineTest, AudioUnderrunsAreReportedBeforeALoadReplacesThePort) {
+  std::vector<uint64_t> reported;
+  config_.on_audio_underruns = [&reported](uint64_t count) {
+    reported.push_back(count);
+  };
+  ToPlaying();
+  Fake()->SetAudioUnderruns(6);
   Load();
   EXPECT_EQ(reported, (std::vector<uint64_t>{6}));
 }

@@ -35,25 +35,19 @@ class DamagedMediaUiTest : public player::test::PlayerFixture {
     Create();
     ASSERT_NE(player_, nullptr);
     Do([this] {
-      adapter_ = std::make_unique<PlayerUiAdapter>(*player_);
-      driver_ = std::make_unique<ui::UiDriver>(
-          env_.clock(), *adapter_,
-          ui::UiDriver::Options{
-              .config =
-                  UiConfigFromSettings(*player_, ui::Layout::kDesktop, false),
-              .post_delayed_task =
-                  [this](std::function<void()> task, ui::Micros delay_us) {
-                    EXPECT_TRUE(control_
-                                    ->PostTask(std::move(task),
-                                               absl::Microseconds(delay_us))
-                                    .ok());
-                  },
-              .request_frame = {},
-              .host_effect_capacity = ui::kDefaultHostEffectCapacity});
+      AttachUi();
       warning_subscription_ = player_->AddEventListener<player::WarningEvent>(
           [this](const player::WarningEvent&) { ++warnings_; });
       ended_subscription_ = player_->AddEventListener<player::EndedEvent>(
           [this](const player::EndedEvent&) { ++ended_events_; });
+    });
+  }
+
+  void ReattachUi() {
+    Do([this] {
+      driver_.reset();
+      adapter_.reset();
+      AttachUi();
     });
   }
 
@@ -72,12 +66,30 @@ class DamagedMediaUiTest : public player::test::PlayerFixture {
   std::unique_ptr<ui::UiDriver> driver_;
 
  private:
+  void AttachUi() {
+    adapter_ = std::make_unique<PlayerUiAdapter>(*player_);
+    driver_ = std::make_unique<ui::UiDriver>(
+        env_.clock(), *adapter_,
+        ui::UiDriver::Options{
+            .config =
+                UiConfigFromSettings(*player_, ui::Layout::kDesktop, false),
+            .post_delayed_task =
+                [this](std::function<void()> task, ui::Micros delay_us) {
+                  EXPECT_TRUE(control_
+                                  ->PostTask(std::move(task),
+                                             absl::Microseconds(delay_us))
+                                  .ok());
+                },
+            .request_frame = {},
+            .host_effect_capacity = ui::kDefaultHostEffectCapacity});
+  }
+
   std::unique_ptr<PlayerUiAdapter> adapter_;
   player::Subscription warning_subscription_;
   player::Subscription ended_subscription_;
 };
 
-TEST_F(DamagedMediaUiTest, DamagedWebmEndsWithOneStandingWarning) {
+TEST_F(DamagedMediaUiTest, DamagedWebmEndsWithOneWarningThatOutlivesTheUi) {
   demux::test::MkvTrackSpec video;
   video.default_duration_ns = 250'000'000;
   demux::test::MkvFileSpec spec;
@@ -158,6 +170,13 @@ TEST_F(DamagedMediaUiTest, DamagedWebmEndsWithOneStandingWarning) {
   EXPECT_FALSE(snapshot->modes.warning->retryable);
   EXPECT_EQ(snapshot->modes.warning->sequence, 1U);
   EXPECT_EQ(snapshot->seek_bar.duration_us, 1'000'000);
+  const auto standing = snapshot->modes.warning;
+  ReattachUi();
+  const auto reattached = driver_->TakeSnapshot();
+  ASSERT_NE(reattached, nullptr);
+  EXPECT_EQ(reattached->modes.phase, ui::PlaybackPhase::kEnded);
+  EXPECT_EQ(reattached->modes.warning, standing);
+  EXPECT_EQ(warnings_, 1);
   for (const auto& read : data->Log()) {
     ASSERT_LE(read.offset, size);
     EXPECT_LE(read.size, size - read.offset);

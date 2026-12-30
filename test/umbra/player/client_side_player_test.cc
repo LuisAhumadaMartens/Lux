@@ -23,6 +23,7 @@
 #include "umbra/player/ad_breaks.h"
 #include "umbra/player/events.h"
 #include "umbra/player/linear_ad_playback.h"
+#include "umbra/player/media_state.h"
 #include "umbra/player/play_result.h"
 #include "umbra/player/player.h"
 #include "umbra/player/port_access.h"
@@ -37,7 +38,7 @@ constexpr double kPostRoll = std::numeric_limits<double>::infinity();
 
 class ClientSidePlayerTest : public PlayerFixture {
  protected:
-  void Start(const std::string& policy = "none") {
+  void Start(const std::string& policy = "none", bool with_breaks = true) {
     Create();
     SetSrc("https://example.test/content.m3u8", 120000);
     source_->description.seekable_on_resume = true;
@@ -49,7 +50,9 @@ class ClientSidePlayerTest : public PlayerFixture {
       ASSERT_FALSE(player_->settings()
                        .Set("ads.seek.play_skipped_breaks", policy)
                        .has_value());
-      ASSERT_TRUE(player_->SetClientSideAdBreaks(Breaks()));
+      if (with_breaks) {
+        ASSERT_TRUE(player_->SetClientSideAdBreaks(Breaks()));
+      }
     });
   }
 
@@ -64,6 +67,19 @@ class ClientSidePlayerTest : public PlayerFixture {
     Do([&] {
       EXPECT_TRUE(internal::StartLinearAd(*player_, "ad.mp4", break_id));
     });
+    return creative;
+  }
+
+  std::shared_ptr<pipeline::test::SourceControl> Prepared(
+      const std::shared_ptr<int>& resolutions, std::string url = "ad.mp4") {
+    auto creative = std::make_shared<pipeline::test::SourceControl>();
+    creative->description = source_->description;
+    creative->description.duration = MediaTime::FromSeconds(10);
+    source_factory_ = [creative, resolutions](std::string_view) {
+      ++*resolutions;
+      return std::make_unique<pipeline::test::FakeSampleSource>(creative);
+    };
+    Do([&] { EXPECT_TRUE(internal::PrepareLinearAd(*player_, url)); });
     return creative;
   }
 
@@ -702,8 +718,8 @@ TEST_F(ClientSidePlayerTest, SettingBreaksEndsThePlayingBreak) {
   });
 }
 
-TEST_F(ClientSidePlayerTest, ClientSideBreaksReplaceTheOtherModels) {
-  Start();
+TEST_F(ClientSidePlayerTest, ClientSideBreaksAreRefusedOnALoadOfAnotherModel) {
+  Start("none", false);
   Do([&] {
     ASSERT_TRUE(player_->SetServerGuidedAdBreaks({{.id = "guided",
                                                    .content_start = 10.0,
@@ -711,15 +727,32 @@ TEST_F(ClientSidePlayerTest, ClientSideBreaksReplaceTheOtherModels) {
                                                    .resume_offset = 0.0}}));
     ASSERT_EQ(player_->ad_breaks().size(), 1U);
     EXPECT_DOUBLE_EQ(player_->duration(), 100.0);
-    ASSERT_TRUE(player_->SetClientSideAdBreaks(Breaks()));
-    EXPECT_EQ(player_->ad_breaks().size(), 3U);
-    EXPECT_DOUBLE_EQ(player_->duration(), 120.0);
-    ASSERT_TRUE(player_->ReportClientSideAdBreak("mid", 2.0));
-    ASSERT_TRUE(player_->SetStitchedAdBreaks(
+    EXPECT_FALSE(player_->SetClientSideAdBreaks(Breaks()));
+    EXPECT_FALSE(player_->ReportClientSideAdBreak("mid", 2.0));
+    EXPECT_FALSE(player_->SetStitchedAdBreaks(
         {{.id = "stitched", .start = 50.0, .duration = 5.0}}));
     ASSERT_EQ(player_->ad_breaks().size(), 1U);
-    EXPECT_EQ(player_->ad_breaks().front().id, "stitched");
-    EXPECT_FALSE(player_->current_ad_break().has_value());
+    EXPECT_EQ(player_->ad_breaks().front().id, "guided");
+    EXPECT_DOUBLE_EQ(player_->duration(), 100.0);
+  });
+}
+
+TEST_F(ClientSidePlayerTest, AClientSideLoadRefusesTheOtherModels) {
+  Start();
+  Do([&] {
+    ASSERT_TRUE(player_->SetClientSideAdBreaks(Breaks()));
+    EXPECT_EQ(player_->ad_breaks().size(), 3U);
+    EXPECT_FALSE(player_->SetStitchedAdBreaks(
+        {{.id = "stitched", .start = 50.0, .duration = 5.0}}));
+    EXPECT_FALSE(player_->SetServerGuidedAdBreaks({{.id = "guided",
+                                                    .content_start = 10.0,
+                                                    .duration = 20.0,
+                                                    .resume_offset = 0.0}}));
+    EXPECT_EQ(player_->ad_breaks().size(), 3U);
+    EXPECT_TRUE(player_->SetClientSideAdBreaks({}));
+    EXPECT_TRUE(player_->ad_breaks().empty());
+    EXPECT_TRUE(player_->SetClientSideAdBreaks(Breaks()));
+    EXPECT_EQ(player_->ad_breaks().size(), 3U);
   });
 }
 
@@ -778,6 +811,255 @@ TEST_F(ClientSidePlayerTest,
   Open();
   EXPECT_EQ(port_.PlayersCreated(), 3U);
   EXPECT_EQ(port_.ActivePlayers(), 1U);
+}
+
+TEST_F(ClientSidePlayerTest, PreparedAdOpensItsSourceAndLeavesTheOutput) {
+  Start();
+  PlayTo(12);
+  const auto resolutions = std::make_shared<int>(0);
+  penumbra::test::FakePlayer* content = nullptr;
+  Do([&] {
+    content = Fake();
+    EXPECT_FALSE(internal::PollPreparedLinearAd(*player_).has_value());
+  });
+  const auto ad = Prepared(resolutions);
+  Do([&] {
+    const auto waiting = internal::PollPreparedLinearAd(*player_);
+    ASSERT_TRUE(waiting.has_value());
+    EXPECT_EQ(waiting->ready_state, ReadyState::kHaveNothing);
+    EXPECT_TRUE(waiting->duration.is_unknown());
+    EXPECT_EQ(waiting->vast_error, 0);
+    ad->CompleteOpen();
+  });
+  Do([&] {
+    const auto ready = internal::PollPreparedLinearAd(*player_);
+    ASSERT_TRUE(ready.has_value());
+    EXPECT_EQ(ready->ready_state, ReadyState::kHaveMetadata);
+    EXPECT_EQ(ready->duration, MediaTime::FromSeconds(10));
+    EXPECT_EQ(ready->position, penumbra::TimeDelta::Zero());
+    EXPECT_TRUE(ready->paused);
+    EXPECT_FALSE(ready->complete);
+    EXPECT_FALSE(internal::PollLinearAd(*player_).has_value());
+    EXPECT_FALSE(player_->current_ad_break().has_value());
+    EXPECT_EQ(Fake(), content);
+    EXPECT_FALSE(player_->paused());
+    EXPECT_TRUE(ad->requests.empty());
+    EXPECT_TRUE(internal::PrepareLinearAd(*player_, "ad.mp4"));
+  });
+  EXPECT_EQ(port_.ActivePlayers(), 1U);
+  EXPECT_EQ(*resolutions, 1);
+  EXPECT_FALSE(source_->closed);
+}
+
+TEST_F(ClientSidePlayerTest, StartAdoptsThePreparedAd) {
+  Start();
+  PlayTo(12);
+  const auto resolutions = std::make_shared<int>(0);
+  const auto ad = Prepared(resolutions);
+  Do([&] {
+    ad->CompleteOpen();
+    EXPECT_TRUE(player_->set_volume(0.25));
+    EXPECT_TRUE(internal::StartLinearAd(*player_, "ad.mp4", "mid"));
+    EXPECT_FALSE(internal::PollPreparedLinearAd(*player_).has_value());
+  });
+  EXPECT_EQ(*resolutions, 1);
+  EXPECT_EQ(port_.ActivePlayers(), 1U);
+  Preroll();
+  PortState(PlayerState::kPresenting);
+  Do([&] {
+    Fake()->SetMediaTime(MediaTime::FromSeconds(3));
+    const auto state = internal::PollLinearAd(*player_);
+    ASSERT_TRUE(state.has_value());
+    EXPECT_EQ(state->position, penumbra::TimeDelta::FromSeconds(3));
+    EXPECT_EQ(state->duration, MediaTime::FromSeconds(10));
+    EXPECT_GE(state->ready_state, ReadyState::kHaveMetadata);
+    EXPECT_FALSE(state->paused);
+    EXPECT_EQ(state->vast_error, 0);
+    ASSERT_FALSE(Fake()->Volumes().empty());
+    EXPECT_DOUBLE_EQ(Fake()->Volumes().back(), 0.25);
+    EXPECT_DOUBLE_EQ(player_->current_time(), 12.0);
+    ASSERT_TRUE(player_->current_ad_break().has_value());
+    EXPECT_EQ(player_->current_ad_break()->id, "mid");
+    internal::EndLinearAd(*player_);
+    EXPECT_EQ(Fake()->Seeks().back(), MediaTime::FromSeconds(12));
+  });
+  Dispatch();
+  EXPECT_TRUE(ad->closed);
+  EXPECT_FALSE(source_->closed);
+  EXPECT_EQ(port_.ActivePlayers(), 1U);
+}
+
+TEST_F(ClientSidePlayerTest, StartBeforeThePreparedSourceOpensStillPlays) {
+  Start();
+  PlayTo(5);
+  const auto resolutions = std::make_shared<int>(0);
+  const auto ad = Prepared(resolutions);
+  Do([&] { EXPECT_TRUE(internal::StartLinearAd(*player_, "ad.mp4")); });
+  EXPECT_EQ(port_.ActivePlayers(), 0U);
+  Do([&] { ad->CompleteOpen(); });
+  EXPECT_EQ(port_.ActivePlayers(), 1U);
+  EXPECT_EQ(*resolutions, 1);
+  Preroll();
+  PortState(PlayerState::kPresenting);
+  Do([&] {
+    const auto state = internal::PollLinearAd(*player_);
+    ASSERT_TRUE(state.has_value());
+    EXPECT_EQ(state->vast_error, 0);
+    EXPECT_EQ(state->duration, MediaTime::FromSeconds(10));
+    internal::EndLinearAd(*player_);
+  });
+}
+
+TEST_F(ClientSidePlayerTest, AnotherUrlKeepsThePreparedAdForTheNextStart) {
+  Start();
+  PlayTo(5);
+  const auto resolutions = std::make_shared<int>(0);
+  const auto next = Prepared(resolutions, "second.mp4");
+  Do([&] { next->CompleteOpen(); });
+  const auto first = Creative("pod");
+  Do([&] { first->CompleteOpen(); });
+  Preroll();
+  PortState(PlayerState::kPresenting);
+  Do([&] {
+    ASSERT_TRUE(internal::PollPreparedLinearAd(*player_).has_value());
+    EXPECT_EQ(internal::PollPreparedLinearAd(*player_)->ready_state,
+              ReadyState::kHaveMetadata);
+    EXPECT_FALSE(next->closed);
+  });
+  PortState(PlayerState::kEndOfStream);
+  const auto unused = std::make_shared<int>(0);
+  source_factory_ = [unused](std::string_view) {
+    ++*unused;
+    return std::make_unique<pipeline::test::FakeSampleSource>(
+        std::make_shared<pipeline::test::SourceControl>());
+  };
+  Do([&] {
+    EXPECT_TRUE(internal::PollLinearAd(*player_)->complete);
+    EXPECT_TRUE(internal::StartLinearAd(*player_, "second.mp4", "pod"));
+    EXPECT_FALSE(internal::PollPreparedLinearAd(*player_).has_value());
+  });
+  Dispatch();
+  EXPECT_TRUE(first->closed);
+  EXPECT_FALSE(next->closed);
+  EXPECT_EQ(*unused, 0);
+  EXPECT_EQ(port_.ActivePlayers(), 1U);
+  Preroll();
+  PortState(PlayerState::kPresenting);
+  Do([&] {
+    const auto state = internal::PollLinearAd(*player_);
+    ASSERT_TRUE(state.has_value());
+    EXPECT_FALSE(state->complete);
+    EXPECT_EQ(state->vast_error, 0);
+    ASSERT_TRUE(player_->current_ad_break().has_value());
+    EXPECT_EQ(player_->current_ad_break()->id, "pod");
+    internal::EndLinearAd(*player_);
+  });
+}
+
+TEST_F(ClientSidePlayerTest, PreparedAdReportsItsLoadFailure) {
+  Start();
+  PlayTo(5);
+  auto creative = std::make_shared<pipeline::test::SourceControl>();
+  creative->rejection = base::ErrorDetail{base::ErrorCode::kSourceNotFound,
+                                          base::ErrorCategory::kNetwork,
+                                          base::ErrorSeverity::kFatal,
+                                          false,
+                                          {},
+                                          nullptr};
+  source_factory_ = [creative](std::string_view) {
+    return std::make_unique<pipeline::test::FakeSampleSource>(creative);
+  };
+  penumbra::test::FakePlayer* content = nullptr;
+  Do([&] {
+    content = Fake();
+    EXPECT_TRUE(internal::PrepareLinearAd(*player_, "missing.mp4"));
+  });
+  Dispatch();
+  Do([&] {
+    const auto failed = internal::PollPreparedLinearAd(*player_);
+    ASSERT_TRUE(failed.has_value());
+    EXPECT_EQ(failed->vast_error, 401);
+    EXPECT_EQ(failed->ready_state, ReadyState::kHaveNothing);
+    EXPECT_FALSE(player_->error().has_value());
+    EXPECT_EQ(Fake(), content);
+    EXPECT_FALSE(player_->paused());
+    EXPECT_TRUE(internal::StartLinearAd(*player_, "missing.mp4"));
+  });
+  Dispatch();
+  Do([&] {
+    const auto state = internal::PollLinearAd(*player_);
+    ASSERT_TRUE(state.has_value());
+    EXPECT_EQ(state->vast_error, 401);
+    EXPECT_FALSE(player_->error().has_value());
+    internal::EndLinearAd(*player_);
+    EXPECT_EQ(Fake()->Seeks().back(), MediaTime::FromSeconds(5));
+  });
+  EXPECT_EQ(port_.ActivePlayers(), 1U);
+}
+
+TEST_F(ClientSidePlayerTest, PreparedAdIsDiscardedOnRequestAndOnANewLoad) {
+  Start();
+  PlayTo(5);
+  const auto resolutions = std::make_shared<int>(0);
+  const auto first = Prepared(resolutions);
+  Do([&] {
+    first->CompleteOpen();
+    EXPECT_FALSE(internal::PrepareLinearAd(*player_, ""));
+    EXPECT_FALSE(internal::PollPreparedLinearAd(*player_).has_value());
+  });
+  Dispatch();
+  EXPECT_TRUE(first->closed);
+  const auto second = Prepared(resolutions, "other.mp4");
+  const auto third = Prepared(resolutions, "third.mp4");
+  Dispatch();
+  EXPECT_TRUE(second->closed);
+  EXPECT_FALSE(third->closed);
+  Do([&] {
+    internal::DiscardPreparedLinearAd(*player_);
+    EXPECT_FALSE(internal::PollPreparedLinearAd(*player_).has_value());
+  });
+  Dispatch();
+  EXPECT_TRUE(third->closed);
+  const auto fourth = Prepared(resolutions, "fourth.mp4");
+  Do([&] {
+    ASSERT_TRUE(internal::PollPreparedLinearAd(*player_).has_value());
+    player_->Load();
+    EXPECT_FALSE(internal::PollPreparedLinearAd(*player_).has_value());
+  });
+  Dispatch();
+  EXPECT_TRUE(fourth->closed);
+  EXPECT_FALSE(player_->error().has_value());
+}
+
+TEST_F(ClientSidePlayerTest, PrerollCanBePreparedBeforeTheContentOpens) {
+  Create();
+  SetSrc("content.mp4");
+  const std::shared_ptr<pipeline::test::SourceControl> content = source_;
+  const auto resolutions = std::make_shared<int>(0);
+  const auto ad = Prepared(resolutions);
+  Do([&] {
+    ad->CompleteOpen();
+    ASSERT_TRUE(internal::PollPreparedLinearAd(*player_).has_value());
+    EXPECT_EQ(internal::PollPreparedLinearAd(*player_)->ready_state,
+              ReadyState::kHaveMetadata);
+    EXPECT_TRUE(internal::StartLinearAd(*player_, "ad.mp4", "pre"));
+  });
+  EXPECT_EQ(*resolutions, 1);
+  EXPECT_EQ(port_.ActivePlayers(), 1U);
+  Preroll();
+  PortState(PlayerState::kPresenting);
+  Do([&] {
+    const auto state = internal::PollLinearAd(*player_);
+    ASSERT_TRUE(state.has_value());
+    EXPECT_EQ(state->vast_error, 0);
+    EXPECT_EQ(state->duration, MediaTime::FromSeconds(10));
+  });
+  Do([&] { content->CompleteOpen(); });
+  EXPECT_EQ(port_.ActivePlayers(), 1U);
+  Do([&] { internal::EndLinearAd(*player_); });
+  Dispatch();
+  EXPECT_TRUE(ad->closed);
+  EXPECT_FALSE(player_->error().has_value());
 }
 
 }

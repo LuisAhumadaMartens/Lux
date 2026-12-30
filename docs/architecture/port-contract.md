@@ -18,7 +18,7 @@ installed header. The layering allowlist now checks the installed and internal d
 internal directory permits only standard headers, Abseil and Penumbra interface headers. Abseil links and
 internal include paths are build-only, never exported to installed consumers.
 
-`penumbra::kApiVersion` is **44**. Version 1 was the player, component and platform-hook contract. Version 2
+`penumbra::kApiVersion` is **50**. Version 1 was the player, component and platform-hook contract. Version 2
 (#84, #73, ADR-0026 and ADR-0027) replaced `ComponentFactory::CreateVideoDecoder` and `CreateAudioDecoder` with
 `GetDecoderCandidates` and `CreateDecoder`, added `PlayerConfig.decoder`, and added the HTTP transport and
 stream-provider interfaces below, whose new pure virtual methods on `Port` are source-incompatible.
@@ -42,6 +42,7 @@ Version 37 (#1743, ADR-0070) adds `VideoFill`, `VideoColour` and `DisplaySetting
 Version 38 (#1744, ADR-0070) adds `VideoFilterKind`, `VideoFilterOperation`, `VideoFilterStack` and `VideoFill::filter`, the filter stack an ambient fill applies to its copy of the picture ([filter stacks](#filter-stacks)); the stack is empty by default, so a presenter without the ambient pass needs no code.
 
 Version 39 (#1747, ADR-0083) adds `VideoFilterEffect`, `VideoFilterEffectParameter` and `VideoFilterStack::effect`, the registered effect that a stack names beside its built-in fallback ([filter stacks](#filter-stacks)); the name is empty by default and the built-in members are unchanged, so a presenter that draws no effects needs no code beyond following the wider structure.
+
 Reject a mismatch with `kInvalidArgument`; never guess a compatible layout. A source-incompatible change (including a new pure virtual method, changed ownership/thread semantics or changed enum meaning) increments the integer. Additive optional value fields may keep the version only when their defaults preserve old behaviour. Enum values cannot be reused or silently reinterpreted. There is no
 stable binary ABI: core and ports rebuild together with one toolchain. An out-of-tree installed port contract
 requires a separately reviewed packaging/ABI decision.
@@ -83,6 +84,32 @@ content without a constant frame rate or no cadence within the limit returns it 
 `PlaybackSnapshot::sync` and the port log, and the next eligible timing restores display resample
 ([media clock](media-clock.md#display-resample)). The mode defaults to `kAudio` and the timing call reports no timing
 by default, so a port without measured display timing needs no code beyond following the wider structures.
+
+Version 45 (#2237) adds `VideoRotation` and `VideoInfo::rotation`, the quarter turn that a container asks for when it stores the picture on its side ([video rotation](#video-rotation)); the field defaults to no rotation, so a stream without one is drawn as before, and `DecodedVideoFrame::video_info` can carry the configuration of the packet that displays the picture.
+
+Version 46 (#2443) adds `StreamingChanged`, the `PlayerEvent::detail` alternative with which a port reports that its
+platform changes its media demand ([loading demand](#loading-demand)). Ports send the event when the platform
+provides a demand signal.
+
+Version 47 (#2436, ADR-0036) adds `CapabilityProvider::ObserveRendition`. Umbra calls it with the identifier that the
+public audio and video track lists report and a capability request that describes that track: once for each listed
+rendition of an adaptive presentation when the list is published, again when a DASH period change lists other
+renditions, and once for each stream of a progressive file when it opens. Ad media is never announced, so an announced
+identifier always names content, and the latest announcement of an identifier replaces earlier ones. The call asks
+for no answer and the default does nothing. The web port uses it for its
+[`decodingInfo` probes](web-output-selection.md#capability-probes-in-the-shipped-player).
+
+Version 48 (#2439, ADR-0091) adds `AudioLatencyHint`, `AudioOutputSettings` and `PlayerConfig::audio_output`, the
+latency category and queue length a port opens its audio output with ([audio output settings](#audio-output-settings));
+the structure has defaults and no setter, so a port whose output takes neither needs no code.
+
+Version 49 (#2457, ADR-0092) changes what `kStarved` may mean: a port whose platform player waits for every stream,
+as a Media Source output does, may report it when a stream that is not the clock master runs out of media
+([presentation states](#presentation-states)). No type or call changes, and a port that owns its clock needs no code.
+
+Version 50 (#186) adds `AudioSink::GetUnderrunCount` and `PlaybackSnapshot::audio_underruns`, the number of times the
+audio output ran out of samples. The call reports nothing by default, so a port whose output cannot count underruns
+needs no code, and the statistic is then absent instead of zero.
 
 ## Common call contract
 
@@ -134,6 +161,14 @@ empty when a transport cannot observe them.
 
 `CaptionPreferenceProvider::GetCaptionPreferences` returns the current platform accessibility preferences. Each field is optional; an unset field leaves author styling available to Umbra. `SetCaptionPreferencesObserver` replaces the observer, and a null observer unregisters it. Notifications carry a complete snapshot and may arrive on a platform thread. A callback must not call a port method; Umbra marshals the snapshot to the player's control sequence. Desktop and web ports may return an empty snapshot.
 
+The fields of `CaptionPreferences` itself are the values the platform requires in place of the author's styling.
+`CaptionPreferences::defaults` holds the values the viewer chose that the platform does not require, such as a Media
+Accessibility value with the behaviour "use content if available". Umbra applies them beneath the author's styling
+and beneath an attached caption style
+([ADR-0093](../adr/0093-attach-caption-styles-apart-from-themes-and-resolve-them-beneath-author-styling.md)). A value
+is in one set or the other, never both. The member is additive, defaults to empty and leaves `kApiVersion` unchanged;
+a port that fills nothing keeps the bundled caption look. No port fills it yet.
+
 ## Audio preferences
 
 `AudioPreferenceProvider::GetAudioPreferences` returns the platform's audio track preferences: the language tags of the user's locale settings in priority order, and whether the platform accessibility settings request audio description. Umbra reads it when a source loads, so there is no observer; a change takes effect on the next load, matching `apply = next_load` for the `tracks.audio.*` settings. The default implementation returns an empty `AudioPreferences`, which expresses no preference, and a port that cannot answer may return an error, which Umbra treats the same way.
@@ -162,6 +197,11 @@ The first due-frame poll after a seek gives priority to the frame that covers th
 clock has passed its interval. During sink silence, the reference player exempts that frame from late-frame expiry
 for two seconds after it enters the queue. A slow fetch or decode therefore leaves the sink the same time to take
 the frame.
+
+Until the sink has taken its first frame, a poll that finds every queued frame late receives the newest of them
+instead of dropping it, because nothing else would be on the screen. A decoder that falls behind the clock, or a short
+clip that plays out before the sink reads it, therefore still shows a picture. Once a frame has been taken, the
+ordinary late rule applies.
 
 `NeedsData{track_id,max_samples}` grants **one** write or EOS for that stream and ticket. The maximum is positive;
 there may be only one outstanding grant per stream. An accepted write of 1..max samples consumes the whole grant,
@@ -198,6 +238,17 @@ threads may only call `OnEvent` or read `GetDeliveryStatus`. Do not shut down th
 | `CallbackScope` construction/destruction | Callback thread; scoped thread-local marker, no ownership transfer; nestable and non-copyable. |
 | `PortCallScope` construction | Port-call thread; debug assertion on callback reentrancy; no release-build enforcement or ownership. |
 
+### Loading demand
+
+Ports that receive platform buffering signals, such as those from `ManagedMediaSource`, report changes with
+`StreamingChanged{streaming}` and the current ticket. Players start with demand at creation and after each `Seek`
+or `Flush`. Ports report only changes within a generation.
+
+While demand is paused, Umbra holds new media and initialisation segment requests, including subtitle segments.
+It also holds new progressive demux work. Requests already in flight may finish. Umbra continues to fetch playlists,
+manifests, segment indexes, and keys. The port resumes granting `NeedsData` when demand returns or a new generation
+starts.
+
 ## Presentation states
 
 [ADR-0049](../adr/0049-report-port-readiness-and-starvation-and-keep-the-forward-buffer-in-umbra.md) defines the
@@ -214,7 +265,11 @@ Every `StateChanged` event without a track describes the whole player and carrie
 - **`kStarved`.** While presenting, the clock master (audio while an audio stream is still playing, otherwise
   video) ran out of decoded output before its input ended. The port holds the clock, prerolls again and reports
   `kReady` when it has recovered, followed by `kPresenting` if the rate is still positive. A stream that is not
-  the master never causes `kStarved`: late video is dropped and counted.
+  the master never causes `kStarved`: late video is dropped and counted. A port whose platform player waits for
+  every stream is the exception ([ADR-0092](../adr/0092-let-a-port-that-waits-for-every-stream-starve-on-any-of-them.md)).
+  A Media Source output is one: the media element decides how far it advances past a stream without media. Such a
+  port may report `kStarved` when any stream whose input has not ended runs out, and recovers with `kReady` once that
+  stream has media again or its input ends.
 - **`kEndOfStream`.** For a track, its decoder drained and its last output reached its presentation time. Without
   a track, every stream has ended; nothing follows in that generation.
 
@@ -266,6 +321,44 @@ tree on the control sequence, so a host that belongs to a view needs a control s
 A sink that must hand a frame to the platform before the vsync that shows it calls
 `VideoFrameSource::TakeDueFrameAhead` with the time until that vsync. The reference player then selects for its clock
 at that time, without moving the clock. A source that does not override it returns the frame due now.
+
+### Video rotation
+
+A container can store the picture turned and ask the player to turn it back. A phone held upright records samples
+1920 wide and 1080 high and writes a rotation of 90 degrees in the track header. `VideoInfo::rotation` carries that
+request as a `VideoRotation`: none, or 90, 180 or 270 degrees clockwise.
+
+- **Frames stay as decoded.** `coded_width`, `coded_height`, `display_width`, `display_height` and
+  `sample_aspect_ratio` describe the picture as the decoder produces it, before the rotation. A decoder
+  configuration, a capability query and a remuxed track header therefore read the same values whether or not the
+  stream is rotated.
+- **The sink turns the picture.** It places the upright shape, which has the display width and height exchanged for
+  90 and 270 degrees, and draws the frame turned clockwise: the top edge of the frame lies on the right after 90
+  degrees, at the bottom after 180 and on the left after 270. Desktop decoders attach the packet configuration to each picture
+  in `DecodedVideoFrame::video_info`. This makes a rotation change effective on the sample that carries it,
+  including when the sink selects a frame ahead of the media clock. A sink that
+  repeats a retained frame keeps its rotation until it replaces that frame.
+- **Umbra reports the upright size.** `UprightWidth` and `UprightHeight` give it. The playback state machine uses
+  them for the picture size that the user interface lays out and that `resize` announces, and for the height of a
+  video track.
+- **Only quarter turns are carried.** `VideoRotationFromDisplayMatrix` reads the rotation from the first two rows
+  of an ISO BMFF or QuickTime display matrix, whatever its scale. A mirrored or sheared matrix, or one turned by
+  another angle, gives no rotation, and the picture is then drawn as stored.
+
+| Source | Where the rotation comes from |
+|--------|-------------------------------|
+| MP4 and QuickTime | The matrix of the track header (`tkhd`), in Umbra's demuxer and in the FFmpeg fallback demuxer. |
+| Matroska and WebM | `ProjectionPoseRoll` of a rectangular `Projection` with no yaw and no pitch. The roll turns the picture anticlockwise, so a roll of -90 is a rotation of 90 degrees. |
+| MPEG-TS, FLV and elementary streams | None: these carry no rotation. |
+
+| Output | What it does with the rotation |
+|--------|--------------------------------|
+| Desktop presenters (SDL_GPU and Metal) | Draw the picture turned, with every fit and with the ambient fill ([desktop video](desktop-video.md#rotation)). |
+| Web MSE | The fragment muxer writes the rotation into the track header matrix. Chromium and Firefox apply the matrix and report the upright size. WebKit presents the stored picture. The Lux player turns it inline and in pseudo-fullscreen. Native video fullscreen and Picture in Picture follow the browser. |
+| WebCodecs canvas | Turns the decoded frame in WebGL or Canvas 2D and fits the upright picture after correcting its sample aspect ratio. The backing store follows the display box at the device pixel ratio, and the ambient fill samples the turned frame ([web player element](web-player-element.md)). |
+| Apple sample-buffer output | Turns the display layer at the sample's presentation time. Quarter turns exchange the layer's bounds so aspect fitting uses the upright picture. |
+| Apple AVPlayer URL output | AVFoundation applies the track's preferred transform. |
+| Android | `MediaCodec` turns the picture when rendering into the surface ([Android video](android-video.md#rotation)). |
 
 ## Playback evidence
 
@@ -458,7 +551,8 @@ The reference player passes both the policy and the stream to the video sink, wh
 - `VideoSink::SetDisplaySettings` receives `PlayerConfig::display` before `Start`, and every later value at once.
 - `VideoSink::SetVideoInfo` receives the `VideoInfo` of the stream before `Start`. After a configuration change
   it receives the new `VideoInfo` when the media clock reaches the presentation time of the sample that carried
-  the change, so frames still queued in the old configuration keep its frame rate and sample aspect ratio. A seek
+  the change. Desktop display rate matching follows this notification. Per-picture geometry and HDR metadata
+  come from the selected frame, including during the refresh lead. A seek
   or a flush discards a change that playback never reached; the sink then receives the configuration in force
   with the first samples of the new generation.
 - The frame rate may be unknown (not positive). The desktop presenter then makes no rate-match request and says
@@ -496,6 +590,27 @@ first four are `next_load`, and a port ignores a change to them after creation. 
 settings: AVPlayer manages its own interruptions. Ports without an audio session ignore the whole structure, and the
 default of `SetAudioSessionSettings` returns OK.
 
+## Audio output settings
+
+`AudioOutputSettings` is what Umbra resolves from the `audio.output.latency_hint` and `audio.output.queue_ms`
+settings, with the values and defaults of [Settings: audio](../reference/settings/audio.md)
+([ADR-0091](../adr/0091-pass-audio-output-settings-in-the-player-config-under-platform-neutral-keys.md)).
+`PlayerConfig::audio_output` carries it at creation. Both keys are `next_load`, so there is no call that changes the
+structure on an open player: a new value reaches the port with the player of the next load, and a recreated player
+gets the values in force.
+
+- `latency_hint` is the latency category the port asks its audio device for: `kInteractive` for the lowest latency
+  the device offers, `kBalanced`, or `kPlayback`, the default, which prefers uninterrupted playback and low power
+  use. A port never uses the hint to estimate its delay. It reports the delay it measures through
+  `AudioSink::GetOutputLatency`, so audio and video stay in step with every value.
+- `queue_ms` is the length of the queue of decoded audio the port keeps ahead of the device, 200 by default. Umbra
+  passes a value within the range of the key, 50 to 2000. A port holds a value from another caller to the range its
+  output supports instead of refusing the player.
+
+The web port opens the `AudioContext` of its WebCodecs path with the hint and sizes the queue of its `AudioWorklet`
+from the length ([Web WebCodecs path](web-webcodecs-path.md#the-demand-protocol)). Its MediaSource path, and every
+port whose output takes neither value, ignores the structure.
+
 ## Player and capabilities
 
 `StreamConfig` carries #51's `StreamInfo`, an optional `cenc`/`cbcs` scheme and video output mode. Encryption
@@ -510,6 +625,11 @@ rendition commits one mode for the load from those answers
 ([ADR-0061](../adr/0061-commit-one-output-mode-per-load-and-filter-every-rendition-against-it.md)) and passes it in
 `PlayerConfig::output_mode`, and in `StreamConfig::output_mode` of the video stream. The port presents every audio and
 video stream of that player through the committed mode. When the mode is unset, the port chooses.
+
+An audio answer lists the output modes of a player in which the audio can play, not a way of its own to carry audio:
+a port that presents video only by punch-out answers punch-out for audio too, so that audio and video share a mode.
+No answer may state a mode, as with a playlist that declares no codecs. `PlayerConfig::output_mode` is then unset,
+`StreamConfig::output_mode` states no choice, and a port with one output mode presents the video through it.
 
 Sample writes share codec configuration, HDR metadata and compressed bytes through #51's ownership types.
 `config_change` is an in-band stream reconfiguration, retaining the same track ID. `CanChangeType` decides whether
@@ -527,6 +647,7 @@ grants. The port must pace grants to prevent duplicate multiplexed appends; Umbr
 | `PlayerFactory::GetLimits` | Control; returns a snapshot, at least one max player and current API version. `truncation_guard` is unset unless every player of the port accepts `TruncateTrack`; when set it is finite and not negative. `playback_rates` has a finite minimum from 0 to 1, a finite maximum of at least 1 and a finite step that is not negative, where 0 means continuous; `SetPlaybackRate` accepts both bounds. A platform failure is non-OK, not a zero limit. |
 | `PlayerFactory::CreatePlayer` | Control; consumes valid distinct stream configs and retains non-null callbacks; returns exclusive player. No callbacks before return. Negotiated modes/version/ticket must be valid; unsupported codec/path, or a committed `output_mode` that cannot present every stream, gives `kUnimplemented`, instance exhaustion gives `kResourceExhausted`. Failed creation retains no callbacks. |
 | `CapabilityProvider::QueryDecoding` | Control; borrows MIME (including codec parameters), stream profile/level via RFC 6381 codec string, geometry/frame rate, bitrate, HDR format, key system and encryption scheme. Returns supported/smooth/power-efficient, every output mode that can present the stream, the preferred per-stream output mode and fragment support. Unknown support is false; a probe failure is non-OK. No allocation of player resources. |
+| `CapabilityProvider::ObserveRendition` | Control; borrows the identifier that the public track lists report and a capability request that describes that listed rendition. Umbra never calls it for ad media. Returns nothing; it must not block, and the default does nothing. |
 | `CapabilityProvider::CanChangeType` | Control; borrows old/new stream descriptions, including encryption and output; returns whether an in-place config-change write is supported. Does not modify either or perform the change. Probe errors are non-OK. |
 | `Player::WriteSamples` | Control; borrows a nonempty same-track span and retains accepted sample descriptors, never copies compressed bytes. Current ticket and one grant required. Validate track/encryption/config-change before consuming grant; errors follow the common contract. Release retained input when consumed, flushed or stopped. |
 | `Player::WriteFragment` | Control; borrows descriptor, retains its SharedBytes after acceptance. Fragment mode and participating requested track required; one selected-track grant is consumed. Reject malformed/unknown/ended tracks with `kInvalidArgument`. |
@@ -540,7 +661,7 @@ grants. The port must pace grants to prevent duplicate multiplexed appends; Umbr
 | `Player::SetPlaybackRate` | Control; finite nonnegative multiplier (0 pauses), no borrowed data. Negative/nonfinite gives `kInvalidArgument`; unsupported positive rate gives `kUnimplemented`; platform failure is non-OK. |
 | `Player::SetVolume` | Control; finite normalised linear gain in [0,1], no borrowed data. Out of range gives `kInvalidArgument`; platform failure is non-OK. |
 | `Player::SetBounds` | Control; video track in punch-out mode, value bounds/z-order, nonnegative extent (zero hides). Updates may arrive every display frame, not capped at 60 Hz. Apply at next presentation and keep UI composition ordered on that sequence. Wrong track/mode/extent gives `kInvalidArgument`. |
-| `Player::GetSnapshot` | Control; returns media clock, decoded/dropped/corrupted counters, audio-output latency and the [output conditions](#output-conditions) by value. Unknown time/latency uses #51 sentinels, not guessed zero. The port answers from cached values and does not query layout. Platform failures are non-OK. |
+| `Player::GetSnapshot` | Control; returns media clock, decoded/dropped/corrupted counters, the audio underrun count where a sink reports one (a seek does not reset it), audio-output latency and the [output conditions](#output-conditions) by value. Unknown time/latency uses #51 sentinels, not guessed zero. The port answers from cached values and does not query layout. Platform failures are non-OK. |
 | `Player::GetCurrentFrame` | Control; texture video track only. Returns optional descriptor; empty means no presentable frame yet. Port-owned storage remains alive through copies, even after Stop. Punch-out/wrong track gives `kInvalidArgument`; no pixel copy. |
 | `Player::Stop` | Control; common terminal barrier. Releases retained inputs/callbacks, but previously returned output owners remain valid. Idempotent success; failed quiescence is non-OK and keeps lifetime responsibilities active. |
 | `Player` destruction | Owning control sequence, after successful Stop; releases exclusive instance/slot. No callback or failure return. |
@@ -657,7 +778,7 @@ presentation. Direct players are allowed to return `kUnimplemented` from all com
 | `VideoFrameSource::TakeDueFrameAhead` | Optional, presentation thread, `noexcept`. `TakeDueFrameAtCurrentTime` for a sink that hands the frame to the platform a lead before it is shown: the source selects for its clock at now plus the lead and does not move the published position. The default ignores the lead. |
 | `VideoFrameSource::HoldsProtectedFrames` | Optional, any thread, `noexcept`, defaulted to false. Whether the frames of this source come from a protected load. The reference queue answers from an atomic and never goes back to false. A sink that can read pictures back asks after it takes the due frame and before it presents it, never before the take, and once more when it stops. The mark is set before the first marked sample reaches a decoder, so the answer that follows a take covers the frame taken, on whatever thread the sink presents. |
 | `VideoFrameSource::OnFrameRefused` | Optional, platform vsync thread, `noexcept`. A sink calls it for a frame that it took with `TakeDueFrame` and then could not present. The reference player's source records the frame as dropped (`refused`) for [playback evidence](playback-evidence.md) and otherwise ignores it. The default does nothing, so a source and a sink that do not record need no change, and the contract version stays the same. |
-| `VideoSink::SetVideoInfo` | Optional, defaulted to nothing. Control; the `VideoInfo` of the stream by value, before `Start` and again when a configuration change reaches presentation ([display settings](#display-settings)). The sink uses the frame rate for display rate matching and the sample aspect ratio for its geometry. No return value: a sink that cannot use a value ignores it. Has no effect after `Stop`. |
+| `VideoSink::SetVideoInfo` | Optional, defaulted to nothing. Control; the `VideoInfo` of the stream by value, before `Start` and again when a configuration change reaches presentation ([display settings](#display-settings)). The sink uses the frame rate for display rate matching. A frame with its own configuration supplies its sample aspect ratio and [rotation](#video-rotation). No return value: a sink that cannot use a value ignores it. Has no effect after `Stop`. |
 | `VideoSink::SetDisplaySettings` | Optional, defaulted to nothing. Control; a `DisplaySettings` by value, before `Start` and at every later change. No return value: the sink reports what it could honour with its display state. Has no effect after `Stop`. |
 | `VideoSink::GetDisplayTiming` | Optional, defaulted to no timing. Control; returns a `DisplayTiming` by value: the measured refresh rate of the display the sink presents on, as a rational, and whether that measurement is stable. A zero rate means no timing. The reference player reads it on every update of a session asked for display resample ([media clock](media-clock.md#display-resample)). A sink reports only measured timing, never a nominal mode rate. |
 | `VideoSink::SetBounds` | Control; value bounds/z-order applied in presentation order, nonnegative extent. Same extent errors as Player; composition policy is D-19/D-23. |
@@ -668,6 +789,7 @@ presentation. Direct players are allowed to return `kUnimplemented` from all com
 | `AudioSource::Read` | Real-time audio thread; `noexcept`, nonblocking, allocation/lock/task-free. Borrowed writable span is a whole number of interleaved frames in Start's format; returns bytes actually read, at most span size and whole frames. Sink fills any shortfall with silence. No ownership escapes the call. Planar formats need an adapter before this sink. |
 | `AudioSink::GetOutputLatency` | Control; returns current local/remote output latency by value, unknown sentinel if unavailable, non-OK on query failure. Latency is distinct from queued media duration. |
 | `AudioSink::OutputLatencyIncludesQueue` | Control. True when the latest reported latency accounts for the output queue at the time of the corresponding read, including a queue that has drained. The reference player can then compare successive audible predictions at constant latency. The default is false for device-only or unmeasured latency. The web sink reports false for its silent drain. |
+| `AudioSink::GetUnderrunCount` | Optional, defaulted to nothing. Control; answered from a cached value and never blocks on the device. The times the output ran out of samples since `Start`, cumulative across device reopens and never decreasing. Silence that a sink writes because the source returned nothing, as it does while paused, is not an underrun. |
 | `AudioSink::Stop` | Control; common terminal source-invocation barrier; guarantees the real-time thread can no longer read the source before releasing it. |
 | Sink/source destruction | Sink on control after successful Stop. Source may be released on control only after the sink barrier; no allocations, locks or final-owner destruction on the audio callback. |
 
@@ -789,7 +911,8 @@ cannot observe is absent (`std::optional`) or, for `coarse_timing`, flagged, nev
 Transports keep **no retry or policy state**. The one allowed replay is a transparent resend of a request that
 failed on a reused keep-alive connection before any response byte, which is not an attempt. Request filters,
 CMCD, retries, failover and the idle-read timeout stay in Umbra; only the connect timeout, which only the stack
-can observe, travels in the request. Transports follow redirects themselves up to `max_redirects`, refuse an
+can observe, travels in the request. A stack that cannot observe connection setup, as URLSession cannot,
+ignores it, and the idle-read timeout covers it ([ADR-0026](../adr/0026-network-stack-and-http-transport.md)). Transports follow redirects themselves up to `max_redirects`, refuse an
 HTTPS to HTTP redirect unless `allow_https_downgrade` is set, and report the final URL. `RedirectPolicy` defaults
 to 20 redirects, the Fetch Standard's limit and the `network.http.max_redirects` default, and to no downgrade. Native transports store no cookie, credential or response. `include_credentials` is the web opt-in.
 
@@ -859,7 +982,7 @@ lowercase `Schemes()`.
 | `ByteStreamProvider::Open` | Network; consumes a request: the stripped URL (never user information), a start offset and optional length, an optional `Credential` that Umbra moved out of the URL, the request class and optional extra request headers (Umbra's CMCD header mode for an initial manifest; the field is additive, defaults to none and leaves `kApiVersion` unchanged, and a provider with no network request ignores it), and an optional connect timeout (`ByteStreamRequest::connect_timeout`; zero, the default, leaves the provider's own timeout; the field is additive and leaves `kApiVersion` unchanged, and a provider with no connection ignores it), and optional protocol options (`ByteStreamRequest::options`, key and value pairs named after the `network.*` settings, holding the settings set above the port defaults and the per-source options for the request's scheme; the field is additive, defaults to none and leaves `kApiVersion` unchanged, and a provider ignores keys it does not own). Retains the shared callbacks. An offset on a stream that is not seekable gives `kInvalidArgument`. |
 | `ByteStreamProvider::ListSiblingFileUrls` | Network; optionally enumerates sibling file URLs and reports the result from any platform thread. The default reports `kUnimplemented`; the caller posts results back to its sequence. |
 | `ByteStreamCallbacks::OnOpen` | Any platform thread; first callback. Reports `seekable`, the `size` if known, the content type and the final URL. Live transports are neither seekable nor sized. |
-| `ByteStreamCallbacks::OnData`, `OnEnd`, `OnError` | Any platform thread; each chunk is `SharedBytes` with its arrival time. `OnEnd` and `OnError` are terminal and exclusive. |
+| `ByteStreamCallbacks::OnData`, `OnEnd`, `OnError` | Any platform thread; each chunk is `SharedBytes` with its arrival time. `OnEnd` and `OnError` are terminal and exclusive. A byte stream that fails because the server answered with an HTTP error status keeps that status on the error as the `kHttpStatusPayload` payload, which `WithHttpStatus` sets and `HttpStatusOf` reads: `kNotFound` for `404` and `410`, `kUnavailable` for the others. Umbra copies it into the error context as `http_status`. The payload is additive and leaves `kApiVersion` unchanged, and the conformance kit checks it on the missing-fixture case when the fixture is served over HTTP. |
 | `ElementaryStreamProvider::Open` | Network; the same request rules without a byte offset. The credential carries an RTSP user name and password, and `ElementaryStreamRequest::options` carries the protocol settings as for a byte stream. |
 | `ElementaryStreamCallbacks::OnStreams` | Any platform thread; first callback, with each stream's configuration as `StreamInfo` (#51). |
 | `ElementaryStreamCallbacks::OnSample`, `OnEnd`, `OnError` | Any platform thread; each `EncodedSample` shares its bytes and has an arrival time. Samples join the pipeline where demuxed ones do. |

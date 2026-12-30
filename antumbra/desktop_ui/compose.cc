@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -16,6 +17,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <ranges>
 #include <ratio>
@@ -208,6 +210,117 @@ std::optional<Rgba> CaptionRunBackground(
               ArgbChannel(argb, kBlueShift), ArgbChannel(argb, kAlphaShift)};
 }
 
+Rgba RgbaOfArgb(std::uint32_t argb) {
+  constexpr int kChannelBits = std::numeric_limits<std::uint8_t>::digits;
+  constexpr int kBlueShift = 0;
+  constexpr int kGreenShift = kChannelBits;
+  constexpr int kRedShift = kGreenShift + kChannelBits;
+  constexpr int kAlphaShift = kRedShift + kChannelBits;
+  return Rgba{ArgbChannel(argb, kRedShift), ArgbChannel(argb, kGreenShift),
+              ArgbChannel(argb, kBlueShift), ArgbChannel(argb, kAlphaShift)};
+}
+
+struct CaptionMark {
+  umbra::player::TextEmphasisStyle style =
+      umbra::player::TextEmphasisStyle::kFilled;
+  umbra::player::TextEmphasisSymbol symbol =
+      umbra::player::TextEmphasisSymbol::kCircle;
+  umbra::player::TextEmphasisPosition position =
+      umbra::player::TextEmphasisPosition::kOutside;
+  std::optional<Rgba> colour;
+};
+
+std::optional<CaptionMark> CaptionMarkOf(
+    const umbra::player::StyledTextRun& run) {
+  using umbra::player::TextEmphasisStyle;
+  const umbra::player::TextEmphasis& emphasis = run.emphasis;
+  if (emphasis.style == TextEmphasisStyle::kNone) {
+    return std::nullopt;
+  }
+  CaptionMark mark{.style = emphasis.style,
+                   .symbol = emphasis.symbol,
+                   .position = emphasis.position,
+                   .colour = std::nullopt};
+  if (emphasis.has_color) {
+    mark.colour = RgbaOfArgb(emphasis.color_argb);
+  }
+  return mark;
+}
+
+struct MarkSlot {
+  float start = 0;
+  float width = 0;
+};
+
+bool IsMarkable(char32_t code) {
+  const auto within = [code](char32_t first, char32_t last) {
+    return code >= first && code <= last;
+  };
+  if (code < kAsciiEnd) {
+    const auto ascii = static_cast<unsigned char>(code);
+    return std::isgraph(ascii) != 0 && std::ispunct(ascii) == 0;
+  }
+  return code != kNoBreakSpace &&
+         !within(kGeneralPunctuationBegin, kGeneralPunctuationEnd) &&
+         !within(kCjkSymbolsBegin, kCjkPunctuationEnd) &&
+         !within(kCjkBracketsBegin, kCjkBracketsEnd) &&
+         !within(kFullwidthPunctuationBegin, kFullwidthPunctuationEnd) &&
+         !within(kFullwidthColonBegin, kFullwidthColonEnd) &&
+         !within(kFullwidthBracketBegin, kFullwidthBracketEnd) &&
+         !within(kFullwidthBraceBegin, kFullwidthBraceEnd);
+}
+
+char32_t CodepointAt(std::string_view text, std::size_t offset) {
+  if (offset >= text.size()) {
+    return U' ';
+  }
+  const auto lead = static_cast<unsigned char>(text[offset]);
+  std::size_t extra = 0;
+  unsigned value = lead;
+  if (lead >= kUtf8FourByteLead && lead < kUtf8FiveByteLead) {
+    extra = 3;
+    value = lead & kUtf8FourByteMask;
+  } else if (lead >= kUtf8ThreeByteLead) {
+    extra = 2;
+    value = lead & kUtf8ThreeByteMask;
+  } else if (lead >= kUtf8TwoByteLead) {
+    extra = 1;
+    value = lead & kUtf8TwoByteMask;
+  }
+  for (std::size_t index = 1; index <= extra; ++index) {
+    if (offset + index >= text.size()) {
+      return U' ';
+    }
+    value = (value << kUtf8ContinuationBits) |
+            (static_cast<unsigned char>(text[offset + index]) &
+             kUtf8ContinuationMask);
+  }
+  return value;
+}
+
+std::vector<MarkSlot> MarkSlotsOf(const ShapedText& shaped,
+                                  std::string_view text) {
+  std::vector<MarkSlot> slots;
+  std::optional<std::uint32_t> cluster;
+  bool markable = false;
+  float pen = 0;
+  for (const ShapedGlyph& glyph : shaped.glyphs) {
+    const float advance = glyph.x_advance + glyph.y_advance;
+    if (!cluster.has_value() || glyph.cluster != *cluster) {
+      cluster = glyph.cluster;
+      markable = IsMarkable(CodepointAt(text, glyph.cluster));
+      if (markable) {
+        slots.push_back({.start = pen, .width = 0});
+      }
+    }
+    if (markable) {
+      slots.back().width += advance;
+    }
+    pen += advance;
+  }
+  return slots;
+}
+
 struct CaptionPaintContext {
   const FrameInput* input;
   const Style* style;
@@ -222,6 +335,8 @@ struct CaptionRun {
   std::optional<Rgba> background;
   bool underline = false;
   GlyphStyle emphasis;
+  std::optional<CaptionMark> mark;
+  std::vector<MarkSlot> mark_slots;
 };
 
 struct CaptionLine {
@@ -229,6 +344,8 @@ struct CaptionLine {
   float width = 0;
   float height = 0;
   float extra_depth = 0;
+  float mark_lead = 0;
+  float mark_trail = 0;
 };
 
 struct CaptionPaint {
@@ -296,6 +413,7 @@ struct StyledSpan {
   std::optional<Rgba> background;
   bool underline;
   GlyphStyle emphasis;
+  std::optional<CaptionMark> mark;
   std::string_view language;
 
   [[nodiscard]] ShapedText Shape(std::string_view text,
@@ -311,8 +429,8 @@ struct CaptionText {
   bool vertical = false;
 };
 
-void AppendShaped(CaptionLine& line, ShapedText shaped,
-                  const StyledSpan& style) {
+void AppendShaped(CaptionLine& line, ShapedText shaped, const StyledSpan& style,
+                  std::vector<MarkSlot> mark_slots) {
   line.width += shaped.advance * style.size;
   line.height = std::max(line.height, style.size);
   if (style.underline && shaped.advance > 0) {
@@ -325,7 +443,9 @@ void AppendShaped(CaptionLine& line, ShapedText shaped,
                        .colour = style.colour,
                        .background = style.background,
                        .underline = style.underline,
-                       .emphasis = style.emphasis});
+                       .emphasis = style.emphasis,
+                       .mark = style.mark,
+                       .mark_slots = std::move(mark_slots)});
 }
 
 struct LineShaping {
@@ -338,8 +458,9 @@ struct LineShaping {
 void ShapePiece(const LineShaping& target, const StyledSpan& style,
                 std::size_t start, std::size_t length, TextDirection direction,
                 bool sideways) {
-  auto shaped = style.Shape(
-      std::string_view(target.caption->text).substr(start, length), direction);
+  const std::string_view piece =
+      std::string_view(target.caption->text).substr(start, length);
+  auto shaped = style.Shape(piece, direction);
   if (!target.advances.empty()) {
     for (const ShapedGlyph& glyph : shaped.glyphs) {
       target.advances[start - target.begin + glyph.cluster] +=
@@ -348,7 +469,11 @@ void ShapePiece(const LineShaping& target, const StyledSpan& style,
   }
   StyledSpan oriented = style;
   oriented.emphasis.sideways = sideways;
-  AppendShaped(*target.line, std::move(shaped), oriented);
+  std::vector<MarkSlot> slots;
+  if (style.mark.has_value()) {
+    slots = MarkSlotsOf(shaped, piece);
+  }
+  AppendShaped(*target.line, std::move(shaped), oriented, std::move(slots));
 }
 
 void ShapeStyledSpan(const LineShaping& target, const StyledSpan& style,
@@ -514,10 +639,63 @@ float AuthoredLinePitch(const umbra::player::TextCue& cue, double scale) {
   return std::isfinite(pitch) ? pitch : 0.0F;
 }
 
+bool MarkLeads(umbra::player::TextEmphasisPosition position,
+               std::size_t line_index, const CaptionPaint& paint) {
+  using umbra::player::TextEmphasisPosition;
+  const bool before =
+      position == TextEmphasisPosition::kBefore ||
+      (position == TextEmphasisPosition::kOutside && line_index == 0);
+  return paint.vertical && !paint.growing_right ? !before : before;
+}
+
+struct GlyphSpan {
+  float lead = 0;
+  float trail = 0;
+};
+
+GlyphSpan RunGlyphSpan(const CaptionRun& run, const CaptionLine& line,
+                       const CaptionPaint& paint, const FontMetrics& metrics) {
+  if (!paint.vertical) {
+    const float baseline = line.height * metrics.ascent;
+    return {.lead = baseline - (metrics.ascent * run.size),
+            .trail = std::max(baseline + (metrics.descent * run.size),
+                              line.height + line.extra_depth)};
+  }
+  if (!run.emphasis.sideways) {
+    return {.lead = 0, .trail = line.height};
+  }
+  const float baseline =
+      (line.height / 2) - ((metrics.ascent + metrics.descent) / 2 * run.size);
+  return {.lead = baseline - (metrics.descent * run.size),
+          .trail = baseline + (metrics.ascent * run.size)};
+}
+
+void MeasureMarks(CaptionLine& line, std::size_t line_index,
+                  const CaptionPaint& paint, const FontMetrics& metrics) {
+  for (const CaptionRun& run : line.runs) {
+    if (!run.mark.has_value() || run.mark_slots.empty()) {
+      continue;
+    }
+    const float size = run.size * kCaptionMarkScale;
+    const GlyphSpan span = RunGlyphSpan(run, line, paint, metrics);
+    if (MarkLeads(run.mark->position, line_index, paint)) {
+      line.mark_lead =
+          std::max(line.mark_lead, size - std::min(0.0F, span.lead));
+    } else {
+      const float edge =
+          paint.vertical ? line.height : line.height + line.extra_depth;
+      line.mark_trail =
+          std::max(line.mark_trail, size + std::max(0.0F, span.trail - edge));
+    }
+  }
+}
+
 void MeasureCaption(CaptionPaint& paint, const CaptionPaintContext& context,
                     float authored_pitch) {
   const float minimum_height = context.style->font_caption * context.scale;
-  for (CaptionLine& line : paint.lines) {
+  const FontMetrics metrics = context.input->shaper->Metrics();
+  for (std::size_t index = 0; index < paint.lines.size(); ++index) {
+    CaptionLine& line = paint.lines[index];
     line.height = authored_pitch > 0 ? authored_pitch
                                      : std::max(line.height, minimum_height);
     if (paint.vertical || authored_pitch > 0) {
@@ -528,12 +706,14 @@ void MeasureCaption(CaptionPaint& paint, const CaptionPaintContext& context,
       line.extra_depth =
           std::max(0.0F, baseline + line.extra_depth - line.height);
     }
+    MeasureMarks(line, index, paint, metrics);
+    const float marks = line.mark_lead + line.mark_trail;
     if (paint.vertical) {
-      paint.size.width += line.height;
+      paint.size.width += line.height + marks;
       paint.size.height = std::max(paint.size.height, line.width);
     } else {
       paint.size.width = std::max(paint.size.width, line.width);
-      paint.size.height += line.height + line.extra_depth;
+      paint.size.height += line.height + line.extra_depth + marks;
     }
   }
 }
@@ -580,6 +760,7 @@ CaptionPaint ShapeCaption(const umbra::player::TextCue& cue,
                               (face == nullptr || !face->rasteriser->Bold()),
                       .italic = run.italic && (face == nullptr ||
                                                !face->rasteriser->Italic())},
+         .mark = CaptionMarkOf(run),
          .language = {}});
   }
   const std::string_view language =
@@ -680,6 +861,10 @@ umbra::text::CaptionCueLayout CaptionLayoutOf(
   layout.box_spans_size = cue.constrain_size_to_anchor && !cue.vertical;
   layout.text_alignment = CaptionAlignmentOf(cue.alignment, cue.right_to_left);
   layout.position_percent = CuePositionPercent(cue, layout.alignment);
+  if (cue.size_is_region_extent && cue.position_alignment == "line-left" &&
+      !cue.vertical) {
+    layout.region_extent_percent = layout.size_percent;
+  }
   layout.line_height =
       (context.style->font_caption * context.scale) + (2 * padding);
   if (cue.snap_to_lines) {
@@ -816,13 +1001,14 @@ class CaptionColumns {
                                          : item.box.Right() - padding) {}
 
   float Next(const CaptionLine& line) {
+    const float width = line.height + line.mark_lead + line.mark_trail;
     if (growing_right_) {
       const float left = cursor_;
-      cursor_ += line.height;
-      return left;
+      cursor_ += width;
+      return left + line.mark_lead;
     }
-    cursor_ -= line.height;
-    return cursor_;
+    cursor_ -= width;
+    return cursor_ + line.mark_lead;
   }
 
  private:
@@ -857,6 +1043,7 @@ void PaintCaptionRunBackgrounds(DrawList* list, const CaptionItem& item,
   const float padding = context.style->small * context.scale;
   float line_y = item.box.y + padding;
   for (const CaptionLine& line : item.paint.lines) {
+    line_y += line.mark_lead;
     float run_x = CaptionLineStart(item, context, line);
     for (const CaptionRun& run : line.runs) {
       const float width = run.shaped.advance * run.size;
@@ -867,7 +1054,7 @@ void PaintCaptionRunBackgrounds(DrawList* list, const CaptionItem& item,
       }
       run_x += width;
     }
-    line_y += line.height + line.extra_depth;
+    line_y += line.height + line.extra_depth + line.mark_trail;
   }
 }
 
@@ -887,6 +1074,102 @@ Rgba CaptionEdgeColour(const CaptionRun& run, const EdgeLayer* layer,
   return colour;
 }
 
+struct MarkPlace {
+  float pen = 0;
+  float across = 0;
+  Point shift;
+  bool vertical = false;
+};
+
+Affine RotationAbout(Point centre, float radians) {
+  const float cosine = std::cos(radians);
+  const float sine = std::sin(radians);
+  return Affine{.a = cosine,
+                .b = sine,
+                .c = -sine,
+                .d = cosine,
+                .e = centre.x - (cosine * centre.x) + (sine * centre.y),
+                .f = centre.y - (sine * centre.x) - (cosine * centre.y)};
+}
+
+void PaintMark(DrawList* list, const CaptionMark& mark, Point centre,
+               float size, bool vertical, const Rgba& colour) {
+  using umbra::player::TextEmphasisStyle;
+  using umbra::player::TextEmphasisSymbol;
+  TextEmphasisSymbol symbol = mark.symbol;
+  if (mark.style == TextEmphasisStyle::kAuto) {
+    symbol =
+        vertical ? TextEmphasisSymbol::kSesame : TextEmphasisSymbol::kCircle;
+  }
+  const bool open = mark.style == TextEmphasisStyle::kOpen;
+  const float stroke = size * kCaptionMarkStroke;
+  const auto draw = [&](const Rect& rect, float radius) {
+    if (open) {
+      list->StrokeRoundedRect(rect, radius, stroke, colour);
+    } else {
+      list->FillRoundedRect(rect, radius, colour);
+    }
+  };
+  if (symbol == TextEmphasisSymbol::kSesame) {
+    const float width = size * kCaptionMarkSesameWidth;
+    const float length = size * kCaptionMarkSesameLength;
+    list->PushMotion(RotationAbout(centre, kCaptionMarkSesameTurn), 1.0F);
+    draw(Rect{centre.x - (width / 2), centre.y - (length / 2), width, length},
+         width / 2);
+    list->PopMotion();
+    return;
+  }
+  const float diameter =
+      size * (symbol == TextEmphasisSymbol::kDot ? kCaptionMarkDot
+                                                 : kCaptionMarkCircle);
+  draw(Rect{centre.x - (diameter / 2), centre.y - (diameter / 2), diameter,
+            diameter},
+       diameter / 2);
+}
+
+Rgba MarkColour(const CaptionRun& run, const CaptionMark& mark,
+                const EdgeLayer* layer, float opacity) {
+  if (layer == nullptr && mark.colour.has_value()) {
+    return Scaled(*mark.colour, opacity);
+  }
+  Point shift{0, 0};
+  return Scaled(CaptionEdgeColour(run, layer, &shift), opacity);
+}
+
+void PaintRunMarks(DrawList* list, const CaptionRun& run,
+                   const MarkPlace& place, const EdgeLayer* layer,
+                   float opacity) {
+  if (!run.mark.has_value()) {
+    return;
+  }
+  const CaptionMark& mark = *run.mark;
+  const float size = run.size * kCaptionMarkScale;
+  const Rgba colour = MarkColour(run, mark, layer, opacity);
+  for (const MarkSlot& slot : run.mark_slots) {
+    const float along =
+        place.pen + ((slot.start + (slot.width / 2)) * run.size);
+    const Point centre =
+        place.vertical
+            ? Point{place.across + place.shift.x, along + place.shift.y}
+            : Point{along + place.shift.x, place.across + place.shift.y};
+    PaintMark(list, mark, centre, size, place.vertical, colour);
+  }
+}
+
+float MarkAcross(const CaptionRun& run, const CaptionLine& line,
+                 std::size_t line_index, const CaptionPaint& paint,
+                 const FontMetrics& metrics, float line_start) {
+  const float half = run.size * kCaptionMarkScale / 2;
+  const GlyphSpan span = RunGlyphSpan(run, line, paint, metrics);
+  const auto position = run.mark.has_value()
+                            ? run.mark->position
+                            : umbra::player::TextEmphasisPosition::kOutside;
+  if (MarkLeads(position, line_index, paint)) {
+    return line_start + span.lead - half;
+  }
+  return line_start + span.trail + half;
+}
+
 void PaintVerticalCaptionGlyphs(DrawList* list, const CaptionItem& item,
                                 const CaptionPaintContext& context,
                                 const EdgeLayer* layer) {
@@ -894,7 +1177,8 @@ void PaintVerticalCaptionGlyphs(DrawList* list, const CaptionItem& item,
   const FontMetrics metrics = context.input->shaper->Metrics();
   const float sideways_shift = (metrics.ascent + metrics.descent) / 2;
   CaptionColumns columns(item, context.style->small * context.scale);
-  for (const CaptionLine& line : paint.lines) {
+  for (std::size_t index = 0; index < paint.lines.size(); ++index) {
+    const CaptionLine& line = paint.lines[index];
     const float left = columns.Next(line);
     const float centre = left + (line.height / 2);
     float pen = CaptionLineTop(item, context, line);
@@ -903,6 +1187,15 @@ void PaintVerticalCaptionGlyphs(DrawList* list, const CaptionItem& item,
       const Rgba faded =
           Scaled(CaptionEdgeColour(run, layer, &shift), paint.opacity);
       const float length = run.shaped.advance * run.size;
+      if (run.mark.has_value()) {
+        PaintRunMarks(list, run,
+                      MarkPlace{.pen = pen,
+                                .across = MarkAcross(run, line, index, paint,
+                                                     metrics, left),
+                                .shift = shift,
+                                .vertical = true},
+                      layer, paint.opacity);
+      }
       if (run.underline && length > 0) {
         const float thickness = run.size * kCaptionUnderlineThickness;
         list->FillRoundedRect(Rect{left + line.height - thickness + shift.x,
@@ -941,7 +1234,9 @@ void PaintCaptionGlyphs(DrawList* list, const CaptionItem& item,
   const CaptionPaint& paint = item.paint;
   const float padding = context.style->small * context.scale;
   float line_y = item.box.y + padding;
-  for (const CaptionLine& line : paint.lines) {
+  for (std::size_t index = 0; index < paint.lines.size(); ++index) {
+    const CaptionLine& line = paint.lines[index];
+    line_y += line.mark_lead;
     float glyph_x = CaptionLineStart(item, context, line);
     const float baseline =
         line_y + (line.height * context.input->shaper->Metrics().ascent);
@@ -949,6 +1244,16 @@ void PaintCaptionGlyphs(DrawList* list, const CaptionItem& item,
       Point shift{0, 0};
       const Rgba faded =
           Scaled(CaptionEdgeColour(run, layer, &shift), paint.opacity);
+      if (run.mark.has_value()) {
+        PaintRunMarks(list, run,
+                      MarkPlace{.pen = glyph_x,
+                                .across = MarkAcross(
+                                    run, line, index, paint,
+                                    context.input->shaper->Metrics(), line_y),
+                                .shift = shift,
+                                .vertical = false},
+                      layer, paint.opacity);
+      }
       if (run.underline && run.shaped.advance > 0) {
         list->FillRoundedRect(
             Rect{glyph_x + shift.x,
@@ -965,7 +1270,7 @@ void PaintCaptionGlyphs(DrawList* list, const CaptionItem& item,
         glyph_x += glyph.x_advance * run.size;
       }
     }
-    line_y += line.height + line.extra_depth;
+    line_y += line.height + line.extra_depth + line.mark_trail;
   }
 }
 
@@ -1113,6 +1418,45 @@ class ClipScope {
   ~ClipScope() {
     if (list_ != nullptr) {
       list_->PopClip();
+    }
+  }
+
+ private:
+  DrawList* list_ = nullptr;
+};
+
+class ShearScope {
+ public:
+  ShearScope(DrawList* list, const CaptionItem& item) {
+    const double percent = item.cue->shear_percent;
+    if (!std::isfinite(percent) || percent == 0) {
+      return;
+    }
+    const auto slope =
+        static_cast<float>(std::tan(percent * kCaptionShearDegreesPerPercent *
+                                    std::numbers::pi / kDegreesPerHalfTurn));
+    const Point centre{item.box.x + (item.box.width / 2),
+                       item.box.y + (item.box.height / 2)};
+    const Affine skew = item.paint.vertical ? Affine{.a = 1,
+                                                     .b = slope,
+                                                     .c = 0,
+                                                     .d = 1,
+                                                     .e = 0,
+                                                     .f = -slope * centre.x}
+                                            : Affine{.a = 1,
+                                                     .b = 0,
+                                                     .c = slope,
+                                                     .d = 1,
+                                                     .e = -slope * centre.y,
+                                                     .f = 0};
+    list_ = list;
+    list_->PushMotion(skew, 1.0F);
+  }
+  ShearScope(const ShearScope&) = delete;
+  ShearScope& operator=(const ShearScope&) = delete;
+  ~ShearScope() {
+    if (list_ != nullptr) {
+      list_->PopMotion();
     }
   }
 
@@ -1479,15 +1823,18 @@ void PaintCaptions(DrawList* list, const FrameInput& input, const Style& style,
   PaintRegionBackgrounds(list, input, to_paint);
   for (const CaptionItem* item : to_paint) {
     const ClipScope clip(list, *item);
+    const ShearScope shear(list, *item);
     PaintCaptionWindow(list, *item, context);
   }
   for (const CaptionItem* item : to_paint) {
     const ClipScope clip(list, *item);
+    const ShearScope shear(list, *item);
     PaintCaptionBackground(list, *item, context);
     PaintCaptionRunBackgrounds(list, *item, context);
   }
   for (const CaptionItem* item : to_paint) {
     const ClipScope clip(list, *item);
+    const ShearScope shear(list, *item);
     PaintCaptionText(list, *item, context);
   }
 }
@@ -1503,19 +1850,25 @@ Rect FitInside(const Rect& region, float aspect) {
               region.y + ((region.height - height) / 2), width, height};
 }
 
+Rect RootContainerOf(const umbra::player::BitmapCue& cue, const Rect& area) {
+  const double aspect = cue.root_aspect_ratio;
+  if (!std::isfinite(aspect) || aspect <= 0 || area.Empty()) {
+    return area;
+  }
+  return FitInside(area, static_cast<float>(aspect));
+}
+
 Rect BitmapRegionOf(const umbra::player::BitmapCue& cue, const Rect& area,
                     const Rect& safe, float density) {
-  const float aspect =
-      static_cast<float>(cue.width) / static_cast<float>(cue.height);
   if (cue.has_region) {
     const auto fraction = [](double percent) {
       return static_cast<float>(percent / static_cast<double>(std::centi::den));
     };
-    const Rect region{area.x + (area.width * fraction(cue.region_x_percent)),
-                      area.y + (area.height * fraction(cue.region_y_percent)),
-                      area.width * fraction(cue.region_width_percent),
-                      area.height * fraction(cue.region_height_percent)};
-    return region.Empty() ? region : FitInside(region, aspect);
+    const Rect root = RootContainerOf(cue, area);
+    return Rect{root.x + (root.width * fraction(cue.region_x_percent)),
+                root.y + (root.height * fraction(cue.region_y_percent)),
+                root.width * fraction(cue.region_width_percent),
+                root.height * fraction(cue.region_height_percent)};
   }
   const float natural_width = static_cast<float>(cue.width) / density;
   const float natural_height = static_cast<float>(cue.height) / density;
@@ -1863,7 +2216,9 @@ class Painter {
 
   void PaintSeek(const ControlLayout& control, const ControlView& view) {
     const umbra::ui::ProgressSection& progress = view_model_->progress;
-    const bool resting = progress.visible && !progress.awake;
+    const bool touch_chrome =
+        input_.touch_input && view_model_->modes.chrome_visible;
+    const bool resting = progress.visible && !progress.awake && !touch_chrome;
     if (resting && progress.rest == umbra::ui::ProgressRest::kHidden) {
       return;
     }

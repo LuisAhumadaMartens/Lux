@@ -68,7 +68,7 @@ export declare const LuxUiAdEvent: Readonly<{
   BREAK_END: 6;
 }>;
 
-export declare const LuxUiAdFlag: Readonly<{ SKIPPABLE: 1; PROVIDER_RENDERS_UI: 2; PROVIDER_OWNS_SKIP: 4 }>;
+export declare const LuxUiAdFlag: Readonly<{ SKIPPABLE: 1; PROVIDER_RENDERS_UI: 2; PROVIDER_OWNS_SKIP: 4; CLICK_THROUGH: 8 }>;
 
 export interface LuxUiAdReport {
   readonly type: "adbreakstart" | "adstart" | "adprogress" | "adskippablestatechange" | "adpause" | "adresume"
@@ -80,6 +80,7 @@ export interface LuxUiAdReport {
   readonly skippable?: boolean;
   readonly providerRendersUi?: boolean;
   readonly providerOwnsSkip?: boolean;
+  readonly clickThrough?: boolean;
 }
 
 export declare const LuxUiEffect: Readonly<{
@@ -322,6 +323,7 @@ export interface LuxUiModesSection {
   readonly video_fit?: LuxUiVideoFitName;
   readonly video_fill_mode?: LuxUiVideoFillModeName;
   readonly video_fill_color?: string;
+  readonly picture_aspect_ratio?: LuxUiAspectRatio | null;
 }
 
 export interface LuxUiLayoutItem {

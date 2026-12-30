@@ -98,6 +98,9 @@ std::string Describe(const PlayerEvent& event) {
     }
     return name;
   }
+  if (const auto* streaming = std::get_if<StreamingChanged>(&event.detail)) {
+    return streaming->streaming ? "streaming:on" : "streaming:off";
+  }
   const auto& error = std::get<PortError>(event.detail);
   return absl::StrCat("error:", absl::StatusCodeToString(error.status.code()),
                       ":", static_cast<int>(error.category), ":",
@@ -494,6 +497,41 @@ TEST_F(MsePlayerTest, ConfigurationChangeStartsANewInitialisationSegment) {
   source_.Settle();
   EXPECT_THAT(source_.Buffered(kVideo),
               ElementsAre(BufferedRange{.start = Ms(0), .end = Ms(4000)}));
+}
+
+TEST_F(MsePlayerTest, AssociatesRotationWithItsPresentationInterval) {
+  auto stream = VideoStream();
+  auto& video = std::get<VideoInfo>(stream.info.format);
+  video.coded_width = 160;
+  video.coded_height = 90;
+  video.rotation = VideoRotation::k90;
+  Create({stream});
+  static_cast<void>(Commands());
+
+  video.display_width = 192;
+  video.display_height = 108;
+  video.rotation = VideoRotation::k180;
+  auto samples = Samples(kVideo, 0, 3000, 3);
+  samples[1].config_change = std::make_shared<const StreamInfo>(stream.info);
+  ASSERT_TRUE(player_->WriteSamples(ticket_, kVideo, samples).ok());
+  const auto commands = source_.TakeCommands();
+  ASSERT_EQ(commands.size(), 4U);
+  EXPECT_FALSE(commands[0].geometry.has_value());
+  EXPECT_FALSE(commands[2].geometry.has_value());
+  ASSERT_TRUE(commands[1].geometry.has_value());
+  ASSERT_TRUE(commands[3].geometry.has_value());
+  const auto& first = *commands[1].geometry;
+  EXPECT_EQ(first.rotation, VideoRotation::k90);
+  EXPECT_EQ(first.width, 160);
+  EXPECT_EQ(first.height, 90);
+  EXPECT_EQ(first.start, Ms(0));
+  EXPECT_EQ(first.end, Ms(1000));
+  const auto& second = *commands[3].geometry;
+  EXPECT_EQ(second.rotation, VideoRotation::k180);
+  EXPECT_EQ(second.width, 192);
+  EXPECT_EQ(second.height, 108);
+  EXPECT_EQ(second.start, Ms(1000));
+  EXPECT_EQ(second.end, Ms(3000));
 }
 
 TEST_F(MsePlayerTest, ConfigurationChangeToAnotherTypeChangesTheBufferType) {
@@ -1407,8 +1445,25 @@ TEST_F(MsePlayerTest, EndOfStreamWithoutMediaDrainsAtOnce) {
   EXPECT_TRUE(player_->EndOfStream(ticket_, kAudio).ok());
   EXPECT_THAT(Events(), IsEmpty());
   runner_->RunPending();
-  EXPECT_THAT(Commands(), ElementsAre("end_of_stream"));
+  EXPECT_THAT(Commands(), IsEmpty());
   EXPECT_THAT(Events(), ElementsAre("eos:1", "eos:2", "eos"));
+}
+
+TEST_F(MsePlayerTest, EndOfStreamReachesTheSourceThatOnceHeldMedia) {
+  Create({VideoStream()});
+  Fill(kVideo, 0, 1000);
+  static_cast<void>(Events());
+  ++ticket_;
+  ASSERT_TRUE(player_->Seek(ticket_, Ms(5000)).ok());
+  runner_->RunPending();
+  source_.Settle();
+  static_cast<void>(Events());
+  static_cast<void>(Commands());
+
+  ASSERT_TRUE(player_->EndOfStream(ticket_, kVideo).ok());
+  runner_->RunPending();
+  EXPECT_THAT(Commands(), ElementsAre("end_of_stream"));
+  EXPECT_THAT(Events(), ElementsAre("eos:1", "eos"));
 }
 
 TEST_F(MsePlayerTest, SeekAfterTheEndReopensTheStream) {
@@ -1589,13 +1644,52 @@ TEST_F(MsePlayerTest, StreamingPauseHoldsGrants) {
   Create({VideoStream()});
   static_cast<void>(Events());
   source_.SetStreaming(false);
+  EXPECT_THAT(Events(), ElementsAre("streaming:off"));
   ASSERT_TRUE(Write(kVideo, 0, 1000).ok());
   source_.Settle();
   runner_->RunPending();
   EXPECT_THAT(Events(), IsEmpty());
 
   source_.SetStreaming(true);
-  EXPECT_THAT(Events(), ElementsAre("needs:1:30"));
+  EXPECT_THAT(Events(), ElementsAre("streaming:on", "needs:1:30"));
+}
+
+TEST_F(MsePlayerTest, AnUnchangedStreamingSignalIsNotReportedAgain) {
+  Create({VideoStream()});
+  static_cast<void>(Events());
+  source_.SetStreaming(true);
+  EXPECT_THAT(Events(), IsEmpty());
+
+  source_.SetStreaming(false);
+  source_.SetStreaming(false);
+  EXPECT_THAT(Events(), ElementsAre("streaming:off"));
+}
+
+TEST_F(MsePlayerTest, ASeekWhileStreamingHasEndedGrantsAgain) {
+  Create({VideoStream()});
+  Fill(kVideo, 0, 4000);
+  source_.SetStreaming(false);
+  static_cast<void>(Events());
+
+  ASSERT_TRUE(player_->Seek(++ticket_, Ms(20000)).ok());
+  source_.Settle();
+  runner_->RunPending();
+  EXPECT_THAT(Events(), Contains("needs:1:30"));
+
+  source_.SetStreaming(false);
+  EXPECT_THAT(Events(), ElementsAre("streaming:off"));
+}
+
+TEST_F(MsePlayerTest, AFlushWhileStreamingHasEndedGrantsAgain) {
+  Create({VideoStream()});
+  Fill(kVideo, 0, 4000);
+  source_.SetStreaming(false);
+  static_cast<void>(Events());
+
+  ASSERT_TRUE(player_->Flush(++ticket_).ok());
+  source_.Settle();
+  runner_->RunPending();
+  EXPECT_THAT(Events(), Contains("needs:1:30"));
 }
 
 TEST_F(MsePlayerTest, UserAgentEvictionAheadOfThePlayheadAsksForRecreation) {

@@ -161,6 +161,38 @@ Green channel.
 \var penumbra::CaptionColor::blue
 Blue channel.
 
+\struct penumbra::CaptionDefaults
+Caption appearance values the viewer chose on the device that the platform does not require in place of the
+author's styling. Umbra applies them beneath author styling and beneath an attached caption style. Opacity values are
+finite fractions from zero to one.
+
+\var penumbra::CaptionDefaults::font_family
+Default caption font family.
+
+\var penumbra::CaptionDefaults::font_size_scale
+Default caption font scale relative to the platform's normal size.
+
+\var penumbra::CaptionDefaults::text_color
+Default caption foreground colour.
+
+\var penumbra::CaptionDefaults::text_opacity
+Default caption foreground opacity.
+
+\var penumbra::CaptionDefaults::background_color
+Default caption background colour.
+
+\var penumbra::CaptionDefaults::background_opacity
+Default caption background opacity.
+
+\var penumbra::CaptionDefaults::window_color
+Default caption window colour.
+
+\var penumbra::CaptionDefaults::window_opacity
+Default caption window opacity.
+
+\var penumbra::CaptionDefaults::edge_style
+Default caption text edge effect.
+
 \struct penumbra::CaptionPreferences
 Current platform caption preferences. Opacity values are finite fractions from zero to one, and position offset is a
 percentage of the caption safe area.
@@ -197,6 +229,9 @@ Preferred caption text edge effect.
 
 \var penumbra::CaptionPreferences::position_offset_percent
 Preferred vertical position offset in percent.
+
+\var penumbra::CaptionPreferences::defaults
+Values the viewer chose that the platform does not require. A value is never both here and in the fields above.
 
 \struct penumbra::AudioPreferences
 Current platform audio track preferences, consulted when a source loads.
@@ -640,6 +675,32 @@ Whether playback pauses when the previous output device disappears; true by defa
 \fn constexpr bool penumbra::AudioSessionSettings::operator==(const AudioSessionSettings&, const AudioSessionSettings&)
 Compares every field.
 
+\enum penumbra::AudioLatencyHint
+Value of the setting `audio.output.latency_hint`: the latency category a port asks its audio device for.
+
+\var penumbra::AudioLatencyHint::kInteractive
+The lowest output latency the device offers, at the cost of more wake-ups.
+
+\var penumbra::AudioLatencyHint::kBalanced
+A balance of output latency against power use.
+
+\var penumbra::AudioLatencyHint::kPlayback
+Uninterrupted playback and low power use before output latency.
+
+\struct penumbra::AudioOutputSettings
+Resolved audio output settings that a player opens its audio output with. They are fixed for the life of the player;
+a port whose output takes neither value ignores them.
+
+\var AudioLatencyHint penumbra::AudioOutputSettings::latency_hint
+Latency category that the port asks the audio device for; AudioLatencyHint::kPlayback by default.
+
+\var int32_t penumbra::AudioOutputSettings::queue_ms
+Length in milliseconds of the queue of decoded audio that the port keeps ahead of the device, from
+`audio.output.queue_ms`; 200 by default. A port holds the value to the range its output supports.
+
+\fn constexpr bool penumbra::AudioOutputSettings::operator==(const AudioOutputSettings&, const AudioOutputSettings&)
+Compares every field.
+
 \struct penumbra::TimeRange
 A span of presentation time with a start and an end.
 
@@ -707,6 +768,9 @@ port accepts every value from 100 ms to 5 s, the range of the key, and refuses o
 \var AudioSessionSettings penumbra::PlayerConfig::audio_session
 Resolved audio session settings when the player is created. Later changes to the two live fields arrive through
 `PlaybackControl::SetAudioSessionSettings`.
+
+\var AudioOutputSettings penumbra::PlayerConfig::audio_output
+Resolved audio output settings when the player is created. They do not change on an open player.
 
 \var bool penumbra::PlayerConfig::allow_preroll
 Whether Umbra may request decoded samples before playback becomes active.
@@ -884,3 +948,6 @@ Whether the presented picture can be read back for the current load; FrameSampli
 
 \var SyncStatus penumbra::PlaybackSnapshot::sync
 Synchronisation mode in use and, after a fallback from display resample, its reason.
+
+\var std::optional<uint64_t> penumbra::PlaybackSnapshot::audio_underruns
+Times the audio outputs of this player ran out of samples since they started, summed over the sinks that count them. It does not reset on Seek or Flush and is absent when no sink counts underruns.

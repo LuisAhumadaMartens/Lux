@@ -64,7 +64,7 @@ Evidence links use the `main` branch of
 | `test` | Met | GoogleTest suites run through CTest, and [the testing guide](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/testing.md) documents how to run them. `repo/docs/testing.md`, `repo/CONTRIBUTING.md`. |
 | `test_invocation` | Met | `ctest --preset debug`. |
 | `test_most` | Met | CI measures C++ coverage on Linux and coverage of the web modules, and publishes both to Codecov. The [run of 22 December 2026](https://github.com/LuisAhumadaMartens/Lux/actions/runs/51088749357) covered 80.4% of C++ branches and 90.7% of C++ lines. The web suites that run on Node alone covered 90.5% of branches and 81.6% of lines. `repo/docs/testing.md`. |
-| `test_continuous_integration` | Met | Every pull request runs the test suites in `ci.yml`, and `ci-ok` must pass before a merge. `repo/.github/workflows/ci.yml`. |
+| `test_continuous_integration` | Met | Changes are integrated continuously on `staging`, every pull request runs `ci.yml`, and each promotion to `main` runs the full test matrix. Before 1.0 the branch rulesets allow merges while `ci-ok` is pending, with failures fixed forward. `repo/.github/workflows/ci.yml`, `repo/docs/process.md`. |
 | `test_policy` | Met | CONTRIBUTING.md requires unit tests for every change, conformance or golden tests for media behaviour and fuzz targets for parsers. `repo/CONTRIBUTING.md`, `repo/docs/testing.md`. |
 | `tests_are_added` | Met | Recent feature pull requests add tests with their code, for example [#1493](https://github.com/LuisAhumadaMartens/Lux/pull/1493) and [#1494](https://github.com/LuisAhumadaMartens/Lux/pull/1494). |
 | `tests_documented_added` | Met | The pull request template has a "Tests added" checklist item. `repo/.github/pull_request_template.md`. |
@@ -89,7 +89,7 @@ Evidence links use the `main` branch of
 | `crypto_random` | N/A | Lux generates no cryptographic keys or nonces; the TLS and DRM stacks do. |
 | `delivery_mitm` | Met | The repository, the website and every CI tool download use HTTPS. No release exists yet. |
 | `delivery_unsigned` | Met | No hash is fetched over HTTP. CI tools are downloaded at a pinned version and checked against SHA-256 values committed in the workflows. `repo/docs/process.md`. |
-| `vulnerabilities_fixed_60_days` | Met | No known medium or higher vulnerability remains unpatched: Dependabot, code scanning and secret scanning alerts are at zero, and the dependency scan runs on a schedule. `repo/docs/dependency-security.md`. |
+| `vulnerabilities_fixed_60_days` | Met | No known medium or higher vulnerability remains unpatched: Dependabot, CodeQL and secret scanning report no open alert, and the dependency scan runs on a schedule. The open code scanning alerts are OpenSSF Scorecard findings about project practice. `repo/docs/dependency-security.md`. |
 | `vulnerabilities_critical_fixed` | Met | Alerts are fixed as soon as they appear, ahead of feature work. `repo/docs/dependency-security.md`. |
 | `no_leaked_credentials` | Met | Secret scanning and push protection are enabled and report no alert. https://github.com/LuisAhumadaMartens/Lux/security/secret-scanning. |
 
@@ -99,12 +99,12 @@ Evidence links use the `main` branch of
 |-----------|--------|----------------------------|
 | `static_analysis` | Met | CodeQL analyses the C++, JavaScript, TypeScript and Python code and the workflows, and clang-tidy runs with every warning treated as an error. `repo/.github/workflows/codeql.yml`, `repo/docs/process.md`. |
 | `static_analysis_common_vulnerabilities` | Met | CodeQL runs the `security-extended` query suite. |
-| `static_analysis_fixed` | Met | Open code scanning alerts are at zero, and a new alert is fixed before feature work. https://github.com/LuisAhumadaMartens/Lux/security/code-scanning. |
+| `static_analysis_fixed` | Met | No CodeQL alert is open, and a new alert is fixed before feature work. The open code scanning alerts are [OpenSSF Scorecard findings](scorecard.md). https://github.com/LuisAhumadaMartens/Lux/security/code-scanning. |
 | `static_analysis_often` | Met | CodeQL runs on every pull request, every push to `main` and weekly, and clang-tidy runs on pull requests that change C++. |
 | `dynamic_analysis` | Met | libFuzzer targets for every parser of untrusted input and ASan, UBSan and TSan test runs. `repo/.github/workflows/fuzz-continuous.yml`, `repo/test/fuzz/README.md`. |
 | `dynamic_analysis_unsafe` | Met | The C++ code runs under ASan, UBSan, TSan and the libFuzzer targets in CI. `repo/.github/workflows/ci.yml`. |
 | `dynamic_analysis_enable_assertions` | Met | The sanitizer and fuzz presets inherit the Debug build type, which leaves `assert` enabled. `repo/CMakePresets.json`. |
-| `dynamic_analysis_fixed` | Met | A sanitizer or fuzzer finding fails CI, and the change does not merge until it is fixed. |
+| `dynamic_analysis_fixed` | Met | A sanitizer finding fails its nightly or `main` run, which opens or reopens the `ci-health` issue, and continuous fuzzing opens one issue for each finding. Each is fixed forward. `repo/docs/process.md`. |
 
 ## Entering the answers
 

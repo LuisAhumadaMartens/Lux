@@ -1,0 +1,17 @@
+at 0.000000
+paragraph "r1" h ltr
+align center
+region-background ff000000 20.000000 20.000000 60.000000 60.000000
+origin 20.000000 50.000000
+block center
+inline-size 60.000000
+text --- ff008000 "Text should be green"
+at 1.000000
+paragraph "r1" h ltr
+align center
+region-background ff000000 20.000000 20.000000 60.000000 60.000000
+origin 20.000000 50.000000
+block center
+inline-size 60.000000
+text --- ffffff00 "Text should be yellow"
+at 2.000000

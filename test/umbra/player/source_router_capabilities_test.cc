@@ -2,7 +2,10 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <fstream>
 #include <functional>
+#include <ios>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -18,6 +21,7 @@
 #include "fake_stream_provider.h"
 #include "gtest/gtest.h"
 #include "ladder_fixture.h"
+#include "output_mode_capabilities.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/player.h"
@@ -36,6 +40,7 @@
 #include "umbra/player/player.h"
 #include "umbra/player/player_access.h"
 #include "umbra/player/source_router.h"
+#include "umbra/player/text_track.h"
 #include "umbra/settings/platform.h"
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
@@ -129,8 +134,16 @@ class CountingProvider final : public penumbra::CapabilityProvider {
     return false;
   }
 
+  void ObserveRendition(
+      std::string_view source_track_id,
+      const penumbra::CapabilityRequest& request) const override {
+    static_cast<void>(request);
+    announced.emplace_back(source_track_id);
+  }
+
   mutable int queries = 0;
   mutable std::vector<std::string> codecs;
+  mutable std::vector<std::string> announced;
 
  private:
   bool refuse_hevc_;
@@ -148,7 +161,8 @@ class SourceRouterCapabilitiesTest : public ::testing::Test {
 
   void Play(
       std::shared_ptr<const penumbra::CapabilityProvider> capabilities,
-      const std::optional<settings::Snapshot>& load_settings = std::nullopt) {
+      const std::optional<settings::Snapshot>& load_settings = std::nullopt,
+      TextTrackList* text_tracks = nullptr) {
     transport_ = std::make_shared<pipeline::test::LadderTransport>(
         pipeline::test::ReadLadderSegmentFixture());
     sink_ = std::make_shared<PositionedSink>();
@@ -161,7 +175,7 @@ class SourceRouterCapabilitiesTest : public ::testing::Test {
         std::make_shared<source::SourceResolver>(registry, redactor_);
     auto create = CreateSourceResolver(resolver, runner_, transport_, redactor_,
                                        {}, std::move(capabilities));
-    routed_ = create("fake://example.test/manifest.mpd", nullptr,
+    routed_ = create("fake://example.test/manifest.mpd", text_tracks,
                      TextTrackRoutingOptions{}, {}, false, {},
                      manifest::kDefaultDashMpdMaxBytes, load_settings);
     ASSERT_NE(routed_, nullptr);
@@ -204,6 +218,48 @@ class SourceRouterCapabilitiesTest : public ::testing::Test {
   std::unique_ptr<pipeline::SampleSource> routed_;
 };
 
+TEST_F(SourceRouterCapabilitiesTest,
+       AProgressiveLoadTakesItsOutputModeFromThePort) {
+  std::ifstream file(
+      std::string(LUX_PROGRESSIVE_FIXTURE_DIR) + "/progressive_faststart.mp4",
+      std::ios::binary);
+  const std::vector<uint8_t> bytes{std::istreambuf_iterator<char>(file),
+                                   std::istreambuf_iterator<char>()};
+  ASSERT_FALSE(bytes.empty());
+  provider_ = std::make_shared<source::test::FakeStreamProvider>(bytes, true,
+                                                                 true, 4096);
+  auto registry = std::make_shared<source::SchemeRegistry>();
+  ASSERT_TRUE(registry->RegisterByteStream(provider_).ok());
+  auto create = CreateSourceResolver(
+      std::make_shared<source::SourceResolver>(registry, redactor_), runner_,
+      transport_, redactor_, {},
+      std::make_shared<pipeline::test::OutputModeCapabilities>(
+          pipeline::test::kPunchOutOnly));
+  routed_ =
+      create("fake://example.test/clip.mp4", nullptr, TextTrackRoutingOptions{},
+             {}, false, {}, manifest::kDefaultDashMpdMaxBytes, std::nullopt);
+  ASSERT_NE(routed_, nullptr);
+  ASSERT_TRUE(runner_->PostTask([this] { routed_->Open(sink_); }));
+  environment_.RunUntilIdle();
+  for (int attempt = 0; attempt < 200 && !sink_->description.has_value();
+       ++attempt) {
+    provider_->StepAll();
+    environment_.RunUntilIdle();
+  }
+  ASSERT_TRUE(sink_->description.has_value());
+  EXPECT_FALSE(sink_->description->output_mode.has_value());
+  size_t videos = 0;
+  for (const penumbra::StreamConfig& stream : sink_->description->streams) {
+    if (stream.info.type() == penumbra::StreamType::kVideo) {
+      ++videos;
+      EXPECT_EQ(stream.output_mode, penumbra::OutputMode::kPunchOut);
+    }
+  }
+  EXPECT_EQ(videos, 1U);
+  ASSERT_TRUE(runner_->PostTask([this] { routed_->Close(); }));
+  environment_.RunUntilIdle();
+}
+
 TEST_F(SourceRouterCapabilitiesTest, WithoutAProviderTheLoadStillPlays) {
   Play(nullptr);
   EXPECT_FALSE(sink_->error.has_value());
@@ -219,6 +275,22 @@ TEST_F(SourceRouterCapabilitiesTest, TheRouterGivesTheSourceThePortProvider) {
   EXPECT_EQ(capabilities->codecs,
             (std::vector<std::string>{"avc1.64001f", "hvc1.1.6.L93.B0",
                                       "hvc1.1.6.L93.B0"}));
+}
+
+TEST_F(SourceRouterCapabilitiesTest, AContentLoadAnnouncesItsRenditions) {
+  auto capabilities = std::make_shared<CountingProvider>(false);
+  TextTrackList text_tracks;
+  Play(capabilities, std::nullopt, &text_tracks);
+  EXPECT_FALSE(sink_->error.has_value());
+  EXPECT_EQ(capabilities->announced.size(), 3U);
+}
+
+TEST_F(SourceRouterCapabilitiesTest, AnAdLoadAsksWithoutAnnouncing) {
+  auto capabilities = std::make_shared<CountingProvider>(false);
+  Play(capabilities);
+  EXPECT_FALSE(sink_->error.has_value());
+  EXPECT_EQ(capabilities->queries, 3);
+  EXPECT_TRUE(capabilities->announced.empty());
 }
 
 TEST_F(SourceRouterCapabilitiesTest, ARefusedCodecKeepsTheLoadOnTheOthers) {

@@ -1,6 +1,7 @@
 #include "umbra/ads/ad_timeline.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <utility>
@@ -16,6 +17,26 @@ namespace {
 
 using penumbra::MediaTime;
 using penumbra::TimeDelta;
+
+struct BreakOrder {
+  MediaTime start;
+  std::size_t index;
+
+  friend auto operator<=>(const BreakOrder&, const BreakOrder&) = default;
+};
+
+template <typename Break>
+std::vector<BreakOrder> ChronologicalOrder(const std::vector<Break>& breaks,
+                                           MediaTime Break::* start) {
+  std::vector<BreakOrder> order;
+  order.reserve(breaks.size());
+  for (std::size_t i = 0; i < breaks.size(); ++i) {
+    order.push_back({.start = breaks[i].*start, .index = i});
+  }
+  std::ranges::make_heap(order);
+  std::ranges::sort_heap(order);
+  return order;
+}
 
 bool IsFiniteNonNegative(MediaTime time) {
   return time.is_finite() && time >= MediaTime::Zero();
@@ -46,57 +67,58 @@ absl::Status Validate(const std::string& id, MediaTime start,
 
 absl::StatusOr<AdTimeline> AdTimeline::FromContentBreaks(
     std::vector<ContentBreak> breaks) {
-  std::ranges::stable_sort(breaks, {}, &ContentBreak::content_start);
   std::vector<TimelineBreak> resolved;
   resolved.reserve(breaks.size());
   TimeDelta offset = TimeDelta::Zero();
   MediaTime previous_resume = MediaTime::Zero();
-  for (ContentBreak& ad_break : breaks) {
-    absl::Status status =
-        Validate(ad_break.id, ad_break.content_start, ad_break.ad_duration,
-                 ad_break.content_advance);
+  for (const auto& [start, index] :
+       ChronologicalOrder(breaks, &ContentBreak::content_start)) {
+    ContentBreak& ad_break = breaks[index];
+    absl::Status status = Validate(ad_break.id, start, ad_break.ad_duration,
+                                   ad_break.content_advance);
     if (!status.ok()) {
       return status;
     }
-    if (ad_break.content_start < previous_resume) {
+    if (start < previous_resume) {
       return absl::InvalidArgumentError(absl::StrCat(
           "ad break '", ad_break.id, "' starts inside the content that the ",
           "previous break replaces"));
     }
     TimelineBreak entry;
     entry.id = std::move(ad_break.id);
-    entry.content_start = ad_break.content_start;
-    entry.content_resume = ad_break.content_start + ad_break.content_advance;
-    entry.stream_start = ad_break.content_start + offset;
+    entry.content_start = start;
+    entry.content_resume = start + ad_break.content_advance;
+    entry.stream_start = start + offset;
     entry.stream_end = entry.stream_start + ad_break.ad_duration;
     offset = entry.stream_end - entry.content_resume;
     previous_resume = entry.content_resume;
     resolved.push_back(std::move(entry));
   }
-  return AdTimeline(std::move(resolved), false);
+  return AdTimeline(std::move(resolved));
 }
 
 absl::StatusOr<AdTimeline> AdTimeline::FromStreamBreaks(
     std::vector<StreamBreak> breaks) {
-  std::ranges::stable_sort(breaks, {}, &StreamBreak::stream_start);
   std::vector<TimelineBreak> resolved;
   resolved.reserve(breaks.size());
   TimeDelta offset = TimeDelta::Zero();
   MediaTime previous_end = MediaTime::Zero();
-  for (StreamBreak& ad_break : breaks) {
-    absl::Status status = Validate(ad_break.id, ad_break.stream_start,
-                                   ad_break.ad_duration, TimeDelta::Zero());
+  for (const auto& [start, index] :
+       ChronologicalOrder(breaks, &StreamBreak::stream_start)) {
+    StreamBreak& ad_break = breaks[index];
+    absl::Status status =
+        Validate(ad_break.id, start, ad_break.ad_duration, TimeDelta::Zero());
     if (!status.ok()) {
       return status;
     }
-    if (ad_break.stream_start < previous_end) {
+    if (start < previous_end) {
       return absl::InvalidArgumentError(
           absl::StrCat("ad break '", ad_break.id,
                        "' overlaps the previous break in stream time"));
     }
     TimelineBreak entry;
     entry.id = std::move(ad_break.id);
-    entry.stream_start = ad_break.stream_start;
+    entry.stream_start = start;
     entry.stream_end = entry.stream_start + ad_break.ad_duration;
     entry.content_start = entry.stream_start - offset;
     entry.content_resume = entry.content_start;
@@ -104,21 +126,24 @@ absl::StatusOr<AdTimeline> AdTimeline::FromStreamBreaks(
     previous_end = entry.stream_end;
     resolved.push_back(std::move(entry));
   }
-  return AdTimeline(std::move(resolved), false);
+  return AdTimeline(std::move(resolved));
 }
 
 absl::StatusOr<AdTimeline> AdTimeline::FromLiveStreamBreaks(
     std::vector<StreamBreak> breaks) {
   absl::StatusOr<AdTimeline> timeline = FromStreamBreaks(std::move(breaks));
-  if (!timeline.ok()) {
-    return timeline;
+  if (timeline.ok()) {
+    timeline->UseLiveStreamTime();
   }
-  std::vector<TimelineBreak> resolved = std::move(timeline->breaks_);
-  for (TimelineBreak& entry : resolved) {
+  return timeline;
+}
+
+void AdTimeline::UseLiveStreamTime() {
+  for (TimelineBreak& entry : breaks_) {
     entry.content_start = entry.stream_start;
     entry.content_resume = entry.stream_end;
   }
-  return AdTimeline(std::move(resolved), true);
+  content_equals_stream_ = true;
 }
 
 MediaTime AdTimeline::ContentTimeForStreamTime(MediaTime stream_time) const {

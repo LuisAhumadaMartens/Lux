@@ -14,10 +14,11 @@ export const groups = [
   ["Playback", [
     ["live-streaming", "HLS, DASH and live"], ["quality-tracks-and-buffering", "Quality and buffering"],
     ["text-and-captions", "Text and captions"], ["accessibility", "Accessibility"],
-    ["hdr", "HDR and colour"], ["network-protocols", "Network protocols"]
+    ["hdr", "HDR and colour"], ["network-protocols", "Network protocols"],
+    ["sample-films", "Sample films"]
   ]],
   ["Ads and protection", [
-    ["ads", "Ads"], ["ima-ads-web", "IMA ads on the web"], ["ima-dai-web", "IMA DAI on the web"], ["drm", "DRM"]
+    ["ads", "Ads"], ["ima-ads-android", "IMA ads on Android"], ["ima-ads-web", "IMA ads on the web"], ["ima-dai-web", "IMA DAI on the web"], ["drm", "DRM"]
   ]],
   ["Player themes", [
     ["designing-a-theme", "Design your own theme"], ["theme-icons", "Theme icons"], ["theme-fonts", "Theme fonts"], ["animating-a-theme", "Animating a theme"],

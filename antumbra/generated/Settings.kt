@@ -299,7 +299,11 @@ public object LuxSettings {
   @JvmField
   public val ADS_IMA_DEBUG_ENABLED: LuxSettingKey<Boolean> = booleanSetting("ads.ima.debug.enabled")
   @JvmField
+  public val ADS_IMA_LOAD_VIDEO_TIMEOUT_MS: LuxSettingKey<Long> = longSetting("ads.ima.load_video_timeout_ms")
+  @JvmField
   public val ADS_IMA_LOCALE: LuxSettingKey<String> = stringSetting("ads.ima.locale")
+  @JvmField
+  public val ADS_IMA_MAX_REDIRECTS: LuxSettingKey<Long> = longSetting("ads.ima.max_redirects")
   @JvmField
   public val ADS_IMA_PPID: LuxSettingKey<String> = stringSetting("ads.ima.ppid")
   @JvmField
@@ -581,6 +585,8 @@ public object LuxSettings {
   @JvmField
   public val TEXT_BACKGROUND_OPACITY_PERCENT: LuxSettingKey<Long> = longSetting("text.background_opacity_percent")
   @JvmField
+  public val TEXT_CAPTION_STYLE_ID: LuxSettingKey<String> = stringSetting("text.caption_style.id")
+  @JvmField
   public val TEXT_CEA608_DEFAULT_CHANNEL: LuxSettingKey<TextCea608DefaultChannel> = enumSetting("text.cea608.default_channel", TextCea608DefaultChannel.entries)
   @JvmField
   public val TEXT_CEA708_PREFER_OVER_608: LuxSettingKey<Boolean> = booleanSetting("text.cea708.prefer_over_608")
@@ -731,7 +737,9 @@ public object LuxSettings {
       ADS_DASH_ALTERNATIVE_MPD_ENABLED,
       ADS_ENABLED,
       ADS_IMA_DEBUG_ENABLED,
+      ADS_IMA_LOAD_VIDEO_TIMEOUT_MS,
       ADS_IMA_LOCALE,
+      ADS_IMA_MAX_REDIRECTS,
       ADS_IMA_PPID,
       ADS_INTERSTITIALS_ASSET_LIST_TIMEOUT_MS,
       ADS_INTERSTITIALS_ENABLED,
@@ -872,6 +880,7 @@ public object LuxSettings {
       TEXT_AUTO_SELECT,
       TEXT_BACKGROUND_COLOUR,
       TEXT_BACKGROUND_OPACITY_PERCENT,
+      TEXT_CAPTION_STYLE_ID,
       TEXT_CEA608_DEFAULT_CHANNEL,
       TEXT_CEA708_PREFER_OVER_608,
       TEXT_CHARSET_AUTO_DETECT,

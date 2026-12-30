@@ -96,6 +96,8 @@ std::string CapabilityName(Capability capability) {
       return "video-output-drive";
     case Capability::kUrlPlayerFixture:
       return "url-player-fixture";
+    case Capability::kWaitsForEveryStream:
+      return "waits-for-every-stream";
   }
   return "unknown";
 }
@@ -117,6 +119,8 @@ absl::Status PortHarness::RequestData([[maybe_unused]] Player& player,
                                       [[maybe_unused]] size_t max_samples) {
   return absl::UnimplementedError("port has no data request hook");
 }
+
+std::string PortHarness::DescribeOutput() { return {}; }
 
 absl::Status PortHarness::RequestDecoderData([[maybe_unused]] Decoder& decoder,
                                              [[maybe_unused]] size_t count) {
@@ -208,6 +212,10 @@ size_t PortHarness::StepElementaryStream([[maybe_unused]] size_t max_events) {
 
 absl::StatusOr<PresentationFixture> PortHarness::LoadPresentationFixture() {
   return absl::UnimplementedError("port has no presentation fixture");
+}
+
+absl::StatusOr<PresentationFixture> PortHarness::LoadTruncationFixture() {
+  return LoadPresentationFixture();
 }
 
 absl::StatusOr<UrlPlayerFixture> PortHarness::LoadUrlPlayerFixture() {

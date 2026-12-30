@@ -54,6 +54,27 @@ not HDR and the device does not require `ManagedMediaSource`. `output_modes` rep
 `preferred_output_mode` names the one that `engine.output_path` chooses for the stream on its own. A key system, an
 encryption scheme or a text stream is unsupported.
 
+A browser can accept an AV1 MIME type that it cannot decode. Safari 27.2 on a virtual Apple M1 does:
+`MediaSource.isTypeSupported` accepts `av01`, `decodingInfo` reports the same configuration unsupported, and playback
+stops at `HAVE_METADATA` without an error. The media output therefore asks `decodingInfo` once about a small AV1
+`media-source` configuration when the browser claims the type. Only a `supported: false` answer refuses AV1 for MSE, so
+that the output selection falls back to WebCodecs or treats the track as one no path decodes. A missing or failing
+`decodingInfo` leaves the claim in place. The answer is kept for the global object, not for
+`navigator.mediaCapabilities`: WebKit can collect that object and hand out another, which would lose the refusal. The
+answer does not filter WebCodecs: a browser can decode AV1 there in
+software. When the answer was `supported: false` and a WebCodecs AV1 decoder fails before it has decoded anything, the
+fault is reported as unsupported rather than as corrupt media, so playback ends with `LUX-4001`.
+
+The Safari conformance test follows the same answer for the stamped AV1 clip. Where `decodingInfo` reports it
+unsupported, the test requires `LUX-4001`, logs that it took this branch and records the clip as unsupported. That
+holds on a device that requires MSE too, such as an iPhone: a file with video fails when none of its video tracks can
+be decoded, although its audio could play. Where `decodingInfo` does not deny it, the clip must play to the end.
+
+`QueryDecoding` and player creation are synchronous, so the SDK asks as soon as it is imported, and `loadWasm` waits for
+the answer before it resolves. It waits one second at most: a browser that never answers does not hold back playback. A
+page that instantiates the module itself can start a load before the answer arrives, and that load uses the unchecked
+claim.
+
 Browsers disagree on the name of Opus in MP4. The media output asks about `opus` first. When the browser rejects it,
 as WebKit does, it asks about `Opus`, the name of the MP4 sample entry, and gives the source buffer whichever name was
 accepted.
@@ -78,10 +99,20 @@ candidate for another stream type the same way.
 | `always` | `ManagedMediaSource` present | `ManagedMediaSource` |
 | `always` | `ManagedMediaSource` missing | `MediaSource` |
 
-With `ManagedMediaSource` the controller reports `startstreaming` and `endstreaming` to the player, which stops and
-resumes granting samples, and it forwards `bufferedchange` as a buffered-range update. It sets
+With `ManagedMediaSource` the controller reports `startstreaming` and `endstreaming` to the player, which gates the
+loader as described [below](#the-loader-gate), and it forwards `bufferedchange` as a buffered-range update. It sets
 `disableRemotePlayback`, unless `engine.mse.airplay_alternate_source.enabled` is true and the source URL ends in
 `.m3u8`. In that case the element gets two `<source>` children: the object URL, and the HLS URL for AirPlay.
+
+## The loader gate
+
+`endstreaming` means the browser has buffered enough. The MSE player then stops granting samples and reports
+`StreamingChanged` to Umbra ([loading demand](port-contract.md#loading-demand)), which holds the segment fetcher (HLS
+and DASH), subtitle loading, and progressive demuxing. Requests in flight may finish, and live playlists and
+manifests keep refreshing. Media the element has already accepted keeps playing. `startstreaming` resumes loading.
+
+A seek or flush empties the source buffers and restores demand in both the player and Umbra. A later
+`endstreaming` pauses loading again.
 
 ## The controller
 
@@ -164,7 +195,9 @@ posts.
 ## Limits
 
 - The port declares a truncation guard (one second) and its player accepts `TruncateTrack`, so a manual track choice
-  replaces buffered media instead of waiting behind it ([MSE player](web-mse-player.md#truncating-a-track)).
+  replaces buffered media instead of waiting behind it ([MSE player](web-mse-player.md#truncating-a-track)). The
+  WebCodecs path truncates too, through the
+  [reference player](track-switching.md#truncation-in-the-reference-player).
 - One engine player for each `<video>` element, and one video and one audio track.
 - No encrypted media (it needs the media key path), no text tracks (the UI renders them) and no live seekable range
   yet.
@@ -221,6 +254,11 @@ posts.
   assertions in `mse-conformance.mjs` with the Playwright test. For desktop Safari, enable automation once with
   `sudo safaridriver --enable`, then run
   `LUX_TEST_WASM_BINDINGS=1 LUX_TEST_SAFARI=1 node --test scripts/mse-playback.safari.test.mjs` in `tools/site`.
+  The historical Linux jobs also use this runner with ChromeDriver and geckodriver. The Chrome job installs
+  Chrome for Testing at `/opt/google/chrome` on its dedicated runner so Ubuntu's existing Chrome profile
+  lets Chrome start with its sandbox enabled. ChromeDriver forwards startup diagnostics to the job log.
+  Stock Firefox loads the runner's FFmpeg codec library and plays audio through a virtual PulseAudio sink.
+  Each Firefox fixture opens a fresh WebDriver session to isolate decoder and audio state.
   Safari has no Playwright trace, so a failing case writes a screenshot to
   `LUX_MSE_TRACE_DIR` as `safari-<fixture>.png` and a summary of the player state as `safari-<fixture>.json`.
   The page source (cut to 64 KiB), the page errors and the player state go to the test log as printable ASCII,

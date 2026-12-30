@@ -144,6 +144,13 @@ class ClassifyChangesTest(unittest.TestCase):
                 ("test/desktop_pressure/CMakeLists.txt", "true", "true"),
                 ("test/desktop_pressure/ambient_conditions_test.cc", "true", "true"),
                 ("penumbra/desktop/video/ambient_conditions_mac.mm", "false", "true"),
+                ("penumbra/desktop/video/display_gamut.cc", "true", "true"),
+                ("penumbra/desktop/video/display_gamut_windows.cc", "true", "true"),
+                ("penumbra/desktop/internal_include/penumbra/desktop/video/display_gamut.h", "true",
+                 "true"),
+                ("penumbra/desktop/internal_include/penumbra/desktop/video/display_gamut_windows.h",
+                 "true", "true"),
+                ("test/desktop_gamut/display_gamut_test.cc", "true", "true"),
                 ("docs/architecture/desktop-ui.md", "false", "false")):
             with self.subTest(path=path), mock.patch.object(
                     classify_changes, "changed_files", return_value=[path]):

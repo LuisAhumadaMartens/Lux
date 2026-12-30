@@ -66,7 +66,7 @@ the HDR ones, so that a device without HDR still has something to play.
   needs Media Source Extensions, so it depends on the browser; see the
   [WebCodecs path](../architecture/web-webcodecs-path.md).
 - The Apple sample-buffer path does not map the HDR static metadata or the Dolby Vision configuration yet, and the
-  Android port does not exist yet.
+  Android port does not pass them to `MediaCodec` yet.
 - On an HDR10 target the interface is blended on PQ values, not in linear light. This is close for the opaque shapes
   that the interface draws, and a linear blend is a planned improvement.
 - Dolby Vision is detected and described, and the HDR10 or HLG fallback for a stream whose decoder lacks it is not wired

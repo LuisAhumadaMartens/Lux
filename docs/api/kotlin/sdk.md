@@ -157,6 +157,11 @@ The error that stopped playback, or `null`.
 
 A snapshot of the playback statistics.
 
+## `core.LuxPlayer.setVideoSurface`
+
+Gives the player the `Surface` that it draws into, and `null` takes it away. It may be called before or after a source
+is set.
+
 ## `core.LuxPlayer.load`
 
 Loads the source again from the start, as `load()`. It discards events that were not delivered yet and cancels a
@@ -305,7 +310,9 @@ Declares where a client-side advertising provider places its breaks. It returns 
 
 ## `core.LuxPlayer.setAdTimeMapping`
 
-Installs the conversion between stream time and content time of a provider, or removes it with `null`.
+Submits a provider's conversion between stream time and content time. A load uses the mapping only
+if it commits to stitched ads. This setter returns `Unit` even when the engine refuses the mapping.
+Pass `null` to clear it under any model.
 
 ## `core.LuxPlayer.reportClientSideAdBreak`
 
@@ -314,6 +321,44 @@ Reports that the client-side break `id` started at `time` seconds, and returns w
 ## `core.LuxPlayer.endClientSideAdBreak`
 
 Reports that the current client-side break ended.
+
+## `core.LuxPlayer.prepareLinearAd`
+
+Opens the media of a linear ad ahead of its start, while the content keeps the decoder. The player holds one
+prepared ad: the same URL again changes nothing and another URL replaces it. A new load discards it. It returns
+whether the player holds a prepared ad for `url`.
+
+## `core.LuxPlayer.discardPreparedLinearAd`
+
+Drops the prepared linear ad, if there is one.
+
+## `core.LuxPlayer.preparedLinearAd`
+
+The prepared linear ad, or `null`. Its `readyState` is 0 until its media has opened and 1 from then on.
+
+## `core.LuxPlayer.startLinearAd`
+
+Plays the media at `url` in place of the content, on the decoder and the surface that the content used, and returns
+whether the ad took them. The prepared ad is used when its URL is the same. The content keeps its position, tracks
+and paused state. A call while an ad plays replaces that ad, which starts the next ad of a pod. A non-empty
+`breakId` makes `currentAdBreak` report that break until the ad ends.
+
+## `core.LuxPlayer.linearAd`
+
+The linear ad that plays, or `null`. The player sends no events for the ad, so a provider reads this property.
+
+## `core.LuxPlayer.setLinearAdPaused`
+
+Pauses or resumes the linear ad and leaves the content's paused state alone.
+
+## `core.LuxPlayer.setLinearAdBreakTime`
+
+Sets the seconds since the start of the break that `currentAdBreakTime` reports while a linear ad with a break
+identifier plays.
+
+## `core.LuxPlayer.endLinearAd`
+
+Stops the linear ad and returns the decoder to the content, which continues from its position.
 
 ## `core.LuxPlayer.adBreaks`
 
@@ -360,6 +405,168 @@ Receives queue entries from a `LuxPlayer`.
 ## `core.LuxPlayerListener.onEntry`
 
 Called on the looper of the player for each queue entry.
+
+## `core.LuxLogSink`
+
+Receives the log records of a `LuxPlayer`. Pass it to the constructor. Records pass the
+`observability.log.level` and `observability.log.categories` settings.
+
+## `core.LuxLogSink.onLog`
+
+Called on the looper of the player, after the call that produced the record has returned.
+
+## `core.LuxLogRecord`
+
+One log record of the engine.
+
+## `core.LuxLogRecord.category`
+
+Area of the engine that the record is about.
+
+## `core.LuxLogRecord.level`
+
+Severity of the record.
+
+## `core.LuxLogRecord.message`
+
+Message of the record.
+
+## `core.LuxLogRecord.fields`
+
+Named values of the record.
+
+## `core.LuxTraceSink`
+
+Receives the trace records of a `LuxPlayer`. Pass it to the constructor. No record is produced until
+`observability.trace.categories` names a category.
+
+## `core.LuxTraceSink.onTrace`
+
+Called on the looper of the player, after the call that produced the record has returned.
+
+## `core.LuxTraceRecord`
+
+One trace record of the engine.
+
+## `core.LuxTraceRecord.category`
+
+Area of the engine that the record is about.
+
+## `core.LuxTraceRecord.phase`
+
+Kind of the record.
+
+## `core.LuxTraceRecord.name`
+
+Name of the traced event.
+
+## `core.LuxTraceRecord.value`
+
+Sample of a counter, or zero for other phases.
+
+## `core.LuxLogLevel`
+
+Severity of a log record.
+
+## `core.LuxLogLevel.VERBOSE`
+
+The most detailed records.
+
+## `core.LuxLogLevel.DEBUG`
+
+Records for debugging.
+
+## `core.LuxLogLevel.INFO`
+
+Normal progress.
+
+## `core.LuxLogLevel.WARNING`
+
+A problem that playback survived.
+
+## `core.LuxLogLevel.ERROR`
+
+A failure.
+
+## `core.LuxDiagnosticCategory`
+
+Area of the engine that a log or trace record is about.
+
+## `core.LuxDiagnosticCategory.NET`
+
+Network requests.
+
+## `core.LuxDiagnosticCategory.MANIFEST`
+
+Manifests and playlists.
+
+## `core.LuxDiagnosticCategory.ABR`
+
+Adaptive bit rate choices.
+
+## `core.LuxDiagnosticCategory.BUFFER`
+
+Buffering.
+
+## `core.LuxDiagnosticCategory.DEMUX`
+
+Demultiplexing.
+
+## `core.LuxDiagnosticCategory.DECODE`
+
+Decoding.
+
+## `core.LuxDiagnosticCategory.RENDER`
+
+Video rendering.
+
+## `core.LuxDiagnosticCategory.AUDIO`
+
+Audio output.
+
+## `core.LuxDiagnosticCategory.TEXT`
+
+Text tracks and captions.
+
+## `core.LuxDiagnosticCategory.ADS`
+
+Advertising.
+
+## `core.LuxDiagnosticCategory.DRM`
+
+Content protection.
+
+## `core.LuxDiagnosticCategory.SETTINGS`
+
+Settings.
+
+## `core.LuxDiagnosticCategory.PLAYER`
+
+The player.
+
+## `core.LuxDiagnosticCategory.PORT`
+
+The platform port.
+
+## `core.LuxTracePhase`
+
+Kind of a trace record.
+
+## `core.LuxTracePhase.BEGIN`
+
+The start of a span.
+
+## `core.LuxTracePhase.END`
+
+The end of a span.
+
+## `core.LuxTracePhase.INSTANT`
+
+A point event.
+
+## `core.LuxTracePhase.COUNTER`
+
+A counter sample.
 
 ## `core.LuxQueueEntry`
 
@@ -791,6 +998,10 @@ Number of the `LuxPlaybackPath` that the last load took. An unstable diagnostic 
 
 Number of the `LuxPlaybackPathReason` for `playbackPath`. An unstable diagnostic value.
 
+## `core.LuxStatistics.audioUnderruns`
+
+Number of times the audio output ran out of samples. An unstable diagnostic value.
+
 ## `core.LuxStatistics.isPresent`
 
 Whether the snapshot has a value for `statistic`.
@@ -967,6 +1178,22 @@ Background colour as ARGB, used when the background flag is set.
 
 Colour as the source wrote it, possibly empty.
 
+## `core.LuxTextRun.emphasisStyle`
+
+Emphasis mark style from TTML `tts:textEmphasis`; `None` for no mark.
+
+## `core.LuxTextRun.emphasisSymbol`
+
+Shape of the emphasis mark.
+
+## `core.LuxTextRun.emphasisPosition`
+
+Side of the text that carries the emphasis mark.
+
+## `core.LuxTextRun.emphasisArgb`
+
+Colour of the emphasis mark, meaningful only when `flags` has `HasEmphasisColor`.
+
 ## `core.LuxTextCue`
 
 A styled text cue.
@@ -1038,6 +1265,10 @@ How an ASS script placed the cue.
 ## `core.LuxTextCue.assScriptHeight`
 
 Vertical resolution of the ASS script, or 0.
+
+## `core.LuxTextCue.shearPercent`
+
+Slant of the block from TTML `tts:shear`, from -100 to 100; 0 for none.
 
 ## `core.LuxCueRegion`
 
@@ -1158,6 +1389,34 @@ Whether seeking forward and faster playback are refused inside the break.
 ## `core.LuxServerGuidedAdBreak.restrictJump`
 
 Whether the break plays even when a seek would jump over it.
+
+## `core.LuxLinearAd`
+
+A linear ad that the player plays on the content's decoder, or has prepared.
+
+## `core.LuxLinearAd.position`
+
+Position in the ad's media in seconds.
+
+## `core.LuxLinearAd.duration`
+
+Duration of the ad's media in seconds, or `null` while it is not known.
+
+## `core.LuxLinearAd.readyState`
+
+HTML ready state of the ad's media, from 0 to 4.
+
+## `core.LuxLinearAd.paused`
+
+Whether the ad is paused before its end.
+
+## `core.LuxLinearAd.complete`
+
+Whether the ad has played to its end.
+
+## `core.LuxLinearAd.vastError`
+
+Zero, or the VAST error code of the failure that stopped the ad: 401, 402, 403 or 405.
 
 ## `core.LuxClientSideAdBreak`
 
@@ -1396,9 +1655,20 @@ available.
 
 Reports the colour gamut of the display, for the theme.
 
+## `core.LuxUi.contexts`
+
+The effective context reported successfully to this UI. Initially it holds the default context for the layout.
+While Compose controls are active, the system animation duration scale supplies the motion value.
+
 ## `core.LuxUi.reportContexts`
 
 Reports the colour scheme, contrast, density, motion and dynamic range of the host, for the theme.
+
+## `core.LuxUi.reportRendererMotion`
+
+Supplies the motion preference of the platform on behalf of one mounted renderer, identified by `renderer`. While a
+renderer supplies a preference, it replaces the motion value of the host's context. Passing null withdraws the
+preference. A closed UI ignores the call. Only Lux renderers opt in to it.
 
 ## `core.LuxUi.reportAdEvent`
 
@@ -2241,3 +2511,274 @@ Colour of a solid fill, possibly empty.
 ## `core.LuxUiModes.warning`
 
 The warning to show, or `null` when none stands.
+
+## `core.LuxUiModes.pictureAspectRatio`
+
+Shape of the picture on screen, or `null` before the first picture of a source.
+
+## `core.LuxUiAspectRatio`
+
+An aspect ratio as two positive whole numbers in lowest terms.
+
+## `core.LuxUiAspectRatio.width`
+
+The horizontal term.
+
+## `core.LuxUiAspectRatio.height`
+
+The vertical term.
+
+## `core.renderer.LuxRendererContext`
+
+Marks the hooks that Lux renderers use to supply what they read from the platform. An application reports its own
+context through `core.LuxUi.reportContexts` and does not need to opt in.
+
+## `core.LuxHttpTransport`
+
+An HTTP stack that the application supplies to a `LuxPlayer`. It carries every request of that player for manifests,
+segments, licences and text tracks, in place of the stack of the Android port. The application then owns certificate
+checks, proxies, cookies and redirects. While `network.tls.post_quantum` is `require`, every request fails.
+
+## `core.LuxHttpTransport.start`
+
+Starts a request and returns at once. It runs on the looper of the player. Answer through `exchange`, from any thread,
+also before this method returns. An exception fails the request.
+
+## `core.LuxHttpTask`
+
+Control of one running request. The methods can run on any thread.
+
+## `core.LuxHttpTask.cancel`
+
+Stops the request. No answer is expected afterwards.
+
+## `core.LuxHttpTask.pause`
+
+Stops reading the body until `resume`, so that the player can hold back a download.
+
+## `core.LuxHttpTask.resume`
+
+Reads the body again after `pause`.
+
+## `core.LuxHttpExchange`
+
+Where the answer to one request goes. Call `respond`, then `receive` for each part of the body, then `finish`, or call
+`fail`. Each method returns `false` when the request has already ended, for example because the player cancelled it, and
+throws `LuxException` for an answer that the request cannot take.
+
+## `core.LuxHttpExchange.respond`
+
+Delivers the status and headers, once. A redirect that moves an HTTPS request to another scheme is refused unless the
+request allows it: the request ends and the call returns `false`.
+
+## `core.LuxHttpExchange.receive`
+
+Delivers a part of the body. The bytes are copied before the method returns.
+
+## `core.LuxHttpExchange.finish`
+
+Ends a request whose response and body are complete.
+
+## `core.LuxHttpExchange.fail`
+
+Ends a request that could not be completed.
+
+## `core.LuxHttpRequest`
+
+One request of the player.
+
+## `core.LuxHttpRequest.method`
+
+HTTP method.
+
+## `core.LuxHttpRequest.requestClass`
+
+What the request fetches.
+
+## `core.LuxHttpRequest.priority`
+
+How urgent the request is.
+
+## `core.LuxHttpRequest.url`
+
+Absolute address.
+
+## `core.LuxHttpRequest.headers`
+
+Headers to send. They can carry credentials.
+
+## `core.LuxHttpRequest.body`
+
+Bytes to send with a `POST`, otherwise empty.
+
+## `core.LuxHttpRequest.range`
+
+Part of the resource to fetch, or `null` for all of it.
+
+## `core.LuxHttpRequest.includesCredentials`
+
+Whether cookies and other stored credentials belong with the request.
+
+## `core.LuxHttpRequest.allowsHttpsDowngrade`
+
+Whether a redirect may move an HTTPS request to another scheme.
+
+## `core.LuxHttpRequest.maximumRedirects`
+
+Most redirects to follow.
+
+## `core.LuxHttpRequest.connectTimeoutMillis`
+
+Longest time to spend connecting, in milliseconds.
+
+## `core.LuxHttpResponse`
+
+Status and headers of an answer.
+
+## `core.LuxHttpResponse.status`
+
+Status code, 200 or higher.
+
+## `core.LuxHttpResponse.headers`
+
+Response headers.
+
+## `core.LuxHttpResponse.finalUrl`
+
+Address after redirects, or `null` when it is the address of the request.
+
+## `core.LuxHttpResponse.protocol`
+
+Protocol that carried the response.
+
+## `core.LuxHttpResponse.isBuffered`
+
+Whether the stack read the whole body before delivering it, so that delivery times say nothing about the network.
+
+## `core.LuxHttpHeader`
+
+One header of a request or response.
+
+## `core.LuxHttpHeader.name`
+
+Name of the header.
+
+## `core.LuxHttpHeader.value`
+
+Value of the header.
+
+## `core.LuxHttpByteRange`
+
+A part of a resource, in bytes.
+
+## `core.LuxHttpByteRange.offset`
+
+First byte.
+
+## `core.LuxHttpByteRange.length`
+
+Number of bytes, or `null` for everything after `offset`.
+
+## `core.LuxHttpMethod`
+
+HTTP method of a request.
+
+## `core.LuxHttpMethod.Get`
+
+`GET`.
+
+## `core.LuxHttpMethod.Head`
+
+`HEAD`.
+
+## `core.LuxHttpMethod.Post`
+
+`POST`.
+
+## `core.LuxHttpRequestClass`
+
+What a request fetches.
+
+## `core.LuxHttpRequestClass.Manifest`
+
+A manifest or playlist.
+
+## `core.LuxHttpRequestClass.Licence`
+
+A licence.
+
+## `core.LuxHttpRequestClass.Initialisation`
+
+An initialisation segment.
+
+## `core.LuxHttpRequestClass.Media`
+
+Media.
+
+## `core.LuxHttpRequestClass.Prefetch`
+
+Media fetched before it is needed.
+
+## `core.LuxHttpPriority`
+
+How urgent a request is.
+
+## `core.LuxHttpPriority.Low`
+
+Low.
+
+## `core.LuxHttpPriority.Normal`
+
+Normal.
+
+## `core.LuxHttpPriority.High`
+
+High.
+
+## `core.LuxHttpProtocol`
+
+Protocol of a response.
+
+## `core.LuxHttpProtocol.Unknown`
+
+Not known.
+
+## `core.LuxHttpProtocol.Http10`
+
+HTTP/1.0.
+
+## `core.LuxHttpProtocol.Http11`
+
+HTTP/1.1.
+
+## `core.LuxHttpProtocol.Http2`
+
+HTTP/2.
+
+## `core.LuxHttpProtocol.Http3`
+
+HTTP/3.
+
+## `core.LuxHttpFailure`
+
+Why a request could not be completed.
+
+## `core.LuxHttpFailure.Connection`
+
+The connection failed.
+
+## `core.LuxHttpFailure.Timeout`
+
+The request timed out.
+
+## `core.LuxHttpFailure.Tls`
+
+The TLS handshake failed.
+
+## `core.LuxHttpFailure.Redirect`
+
+A redirect was refused.
+
+## `core.LuxHttpFailure.InvalidRequest`
+
+The stack does not support the request.

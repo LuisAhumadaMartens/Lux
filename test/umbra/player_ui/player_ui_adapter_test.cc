@@ -411,7 +411,88 @@ TEST_F(PlayerUiAdapterSignalTest, AWarningPreservesTheEventDetails) {
   EXPECT_EQ(warning->code, base::ErrorCode::kSourceReadFailed);
   EXPECT_EQ(warning->severity, base::ErrorSeverity::kDegraded);
   EXPECT_TRUE(warning->retryable);
+  EXPECT_EQ(warning->sequence, 1U);
   EXPECT_FALSE(Sample().error.has_value());
+}
+
+TEST_F(PlayerUiAdapterSignalTest, AnAdapterCreatedAfterAWarningSamplesIt) {
+  Observe();
+  ToPlaying();
+  Settle();
+  Do([this] {
+    source_->sink->OnSourceError(
+        player::test::DetailFor(base::ErrorCode::kDecoderFallback));
+    base::ErrorDetail detail =
+        player::test::DetailFor(base::ErrorCode::kSourceReadFailed);
+    detail.severity = base::ErrorSeverity::kDegraded;
+    detail.retryable = true;
+    source_->sink->OnSourceError(detail);
+  });
+  Dispatch();
+  const auto before = Sample().warning;
+  ASSERT_TRUE(before.has_value());
+  EXPECT_EQ(before->sequence, 2U);
+  DestroyAdapter();
+  Do([this] { adapter_ = std::make_unique<PlayerUiAdapter>(*player_); });
+  const auto after = Sample().warning;
+  ASSERT_TRUE(after.has_value());
+  EXPECT_EQ(after->code, base::ErrorCode::kSourceReadFailed);
+  EXPECT_EQ(after->severity, base::ErrorSeverity::kDegraded);
+  EXPECT_TRUE(after->retryable);
+  EXPECT_EQ(after, before);
+}
+
+TEST_F(PlayerUiAdapterSignalTest, TwoAdaptersSampleTheSameWarning) {
+  Observe();
+  ToPlaying();
+  Settle();
+  Do([this] {
+    source_->sink->OnSourceError(
+        player::test::DetailFor(base::ErrorCode::kDecoderFallback));
+  });
+  Dispatch();
+  std::optional<ui::PlaybackWarned> other;
+  Do([&] { other = PlayerUiAdapter(*player_).Sample().warning; });
+  ASSERT_TRUE(other.has_value());
+  EXPECT_EQ(other, Sample().warning);
+}
+
+TEST_F(PlayerUiAdapterSignalTest, AnAdapterCreatedAfterANewLoadSamplesNone) {
+  Observe();
+  ToPlaying();
+  Settle();
+  Do([this] {
+    source_->sink->OnSourceError(
+        player::test::DetailFor(base::ErrorCode::kDecoderFallback));
+  });
+  Dispatch();
+  ASSERT_TRUE(Sample().warning.has_value());
+  Do([this] { player_->Load(); });
+  Dispatch();
+  DestroyAdapter();
+  Do([this] { adapter_ = std::make_unique<PlayerUiAdapter>(*player_); });
+  EXPECT_FALSE(Sample().warning.has_value());
+}
+
+TEST_F(PlayerUiAdapterSignalTest, AFatalErrorForgetsTheWarning) {
+  Observe();
+  ToPlaying();
+  Settle();
+  Do([this] {
+    source_->sink->OnSourceError(
+        player::test::DetailFor(base::ErrorCode::kDecoderFallback));
+  });
+  Dispatch();
+  ASSERT_TRUE(Sample().warning.has_value());
+  Do([this] {
+    base::ErrorDetail detail =
+        player::test::DetailFor(base::ErrorCode::kNetworkAccessDenied);
+    detail.severity = base::ErrorSeverity::kFatal;
+    source_->sink->OnSourceError(detail);
+  });
+  Dispatch();
+  EXPECT_TRUE(Sample().error.has_value());
+  EXPECT_FALSE(Sample().warning.has_value());
 }
 
 TEST_F(PlayerUiAdapterSignalTest, ANewLoadForgetsTheWarning) {
@@ -1686,6 +1767,32 @@ TEST_F(PlayerUiDriverTest, SettingASourceShowsLoading) {
   Dispatch();
   EXPECT_EQ(Phase(), ui::PlaybackPhase::kLoading);
   EXPECT_GT(frames_requested_, 0);
+}
+
+TEST_F(PlayerUiDriverTest, AWarningDeliveredDuringLoadStartStands) {
+  Create();
+  ASSERT_NE(player_, nullptr);
+  player::Subscription subscription;
+  Do([&] {
+    subscription = player_->AddEventListener<player::LoadStartEvent>(
+        [this](const player::LoadStartEvent&) {
+          ASSERT_NE(source_->sink, nullptr);
+          source_->sink->OnSourceError(
+              player::test::DetailFor(base::ErrorCode::kDecoderFallback));
+          player_->DispatchEvents();
+        });
+    adapter_ = std::make_unique<PlayerUiAdapter>(*player_);
+  });
+  CreateDriver();
+  Load();
+  Dispatch();
+  Do([&] { subscription = {}; });
+  const auto warning = Sample().warning;
+  ASSERT_TRUE(warning.has_value());
+  const auto snapshot = driver_->TakeSnapshot();
+  ASSERT_TRUE(snapshot->modes.warning.has_value());
+  EXPECT_EQ(snapshot->modes.warning->code, warning->code);
+  EXPECT_EQ(snapshot->modes.warning->sequence, warning->sequence);
 }
 
 TEST_F(PlayerUiDriverTest, APrerolledPlayerShowsPausedWithItsDuration) {

@@ -178,9 +178,9 @@ class FakeMediaSource::Driver final : public MediaSourceDriver {
   void SetTimeline(const Timeline& timeline) override {
     source_->SetTimeline(timeline);
   }
-  void Append(uint64_t operation, uint32_t track_id,
-              SharedBytes bytes) override {
-    source_->Append(operation, track_id, std::move(bytes));
+  void Append(uint64_t operation, uint32_t track_id, SharedBytes bytes,
+              std::optional<VideoFragmentGeometry> geometry) override {
+    source_->Append(operation, track_id, std::move(bytes), geometry);
   }
   void Remove(uint64_t operation, uint32_t track_id, MediaTime start,
               MediaTime end) override {
@@ -267,7 +267,8 @@ void FakeMediaSource::CheckOperation(uint64_t operation, uint32_t track_id) {
 }
 
 void FakeMediaSource::Append(uint64_t operation, uint32_t track_id,
-                             SharedBytes bytes) {
+                             SharedBytes bytes,
+                             std::optional<VideoFragmentGeometry> geometry) {
   CheckOperation(operation, track_id);
   const std::optional<FakeSegment> segment = DecodeFakeSegment(bytes);
   Record({.name = "append",
@@ -276,7 +277,8 @@ void FakeMediaSource::Append(uint64_t operation, uint32_t track_id,
           .start = segment.has_value() ? segment->start : MediaTime::Unknown(),
           .end = segment.has_value() ? segment->end : MediaTime::Unknown(),
           .text = {},
-          .media = segment.has_value() && segment->media});
+          .media = segment.has_value() && segment->media,
+          .geometry = geometry});
   end_requested_ = false;
   pending_.push_back({.operation = operation,
                       .track_id = track_id,

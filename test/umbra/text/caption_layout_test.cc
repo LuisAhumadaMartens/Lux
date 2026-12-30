@@ -566,6 +566,57 @@ TEST(CaptionLayoutTest, CentresTheTextInsideACueBoxThatSpansItsSize) {
   EXPECT_FLOAT_EQ(result[0].box.y, result[0].rect.y);
 }
 
+TEST(CaptionLayoutTest, AlignsTextWithinItsRegionExtent) {
+  struct Case {
+    float position;
+    float extent;
+    CaptionAlignment text;
+    float expected;
+  };
+  const std::array cases = {Case{.position = 50,
+                                 .extent = 50,
+                                 .text = CaptionAlignment::kStart,
+                                 .expected = 250},
+                            Case{.position = 50,
+                                 .extent = 50,
+                                 .text = CaptionAlignment::kCentre,
+                                 .expected = 325},
+                            Case{.position = 50,
+                                 .extent = 50,
+                                 .text = CaptionAlignment::kEnd,
+                                 .expected = 400},
+                            Case{.position = 40,
+                                 .extent = 100,
+                                 .text = CaptionAlignment::kEnd,
+                                 .expected = 400},
+                            Case{.position = 90,
+                                 .extent = 5,
+                                 .text = CaptionAlignment::kEnd,
+                                 .expected = 400}};
+  for (const Case& expectation : cases) {
+    CaptionCueLayout cue;
+    cue.width = 100;
+    cue.height = 20;
+    cue.position_percent = expectation.position;
+    cue.region_extent_percent = expectation.extent;
+    cue.alignment = CaptionAlignment::kStart;
+    cue.text_alignment = expectation.text;
+    cue.line_percent = 0;
+    const std::array cues = {cue};
+    CaptionLayoutInput input;
+    input.viewport_width = 500;
+    input.viewport_height = 200;
+    input.cues = cues;
+    const std::vector<PositionedCaption> result = LayoutCaptions(input);
+
+    ASSERT_EQ(result.size(), 1U);
+    EXPECT_FLOAT_EQ(result[0].rect.x, expectation.expected)
+        << expectation.position << ' ' << expectation.extent;
+    EXPECT_FLOAT_EQ(result[0].box.x, result[0].rect.x);
+    EXPECT_FLOAT_EQ(result[0].box.width, result[0].rect.width);
+  }
+}
+
 TEST(CaptionLayoutTest, AvoidsOverlapsBetweenCueBoxesRatherThanText) {
   CaptionCueLayout cue;
   cue.width = 40;

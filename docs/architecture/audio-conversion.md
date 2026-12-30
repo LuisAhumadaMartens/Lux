@@ -71,6 +71,14 @@ logic sees the gap or overlap between the two segments. When the rate returns to
 1.0 the stretcher plays out what it holds before the converter passes samples
 through.
 
+The continuity logic treats a difference of up to 10 ms between a block and the
+audio already queued as timestamp jitter. A trim already under way is exempt:
+once an overlap has consumed a whole block, later blocks are trimmed to the
+sample until they reach the end of the queued audio. A stretched block can be
+shorter than the overlap, for example when a new DASH period repeats the last
+AAC frame of the period before it, and the tolerance would otherwise accept the
+rest of the overlap and play it twice.
+
 Every `ConvertedAudio` block reports the span of media time it covers in
 `presentation_time` and `content_duration`, whatever the rate, the display
 resampling, or the pitch mode. At 1.0 the span is the block's own duration. A

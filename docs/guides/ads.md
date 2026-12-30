@@ -12,6 +12,7 @@ ad models, what an integrator can use today, the settings and the rules for cont
 | Integration | State |
 |---|---|
 | IMA DAI on the web | `@lux.cat/player/ima` loads the SDK, requests a stitched stream and maps its events. See [IMA DAI on the web](ima-dai-web.md). The provider adapter and the shared ad timeline are not wired to it yet |
+| IMA ads on Android and Google TV | `LuxImaAds` from the optional `lux-ima` module connects the IMA SDK to the player, and ads play on the content's decoder. See [IMA ads on Android](ima-ads-android.md) |
 | IMA client-side ads on the web | `attachImaAds` connects IMA HTML5 to the player on the Media Source Extensions (MSE) output, including ManagedMediaSource. On WebCodecs, the session reports that IMA is unavailable and plays content. See [IMA client-side ads on the web](ima-ads-web.md) |
 | Client-side ads (VAST and VMAP) | Umbra parses VAST 4.x and VMAP, resolves wrappers, selects a media file, schedules breaks and builds tracking requests. On the desktop, `DesktopWindow::PlayVast` plays an inline VAST response as a break, or runs the breaks of a VMAP playlist; see [Play a VAST response on the desktop](#play-a-vast-response-on-the-desktop). The player does not yet fetch ad tags or wrappers |
 | HLS Interstitials and the DASH equivalent | Umbra schedules breaks from `EXT-X-DATERANGE` tags and DASH Alternative MPD events and parses asset lists. Fetching and playing the assets is still to come |

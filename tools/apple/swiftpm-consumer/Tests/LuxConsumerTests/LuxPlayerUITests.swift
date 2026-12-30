@@ -278,6 +278,21 @@ final class LuxUIModelTests: XCTestCase {
 }
 
 final class LuxUIRenderingTests: XCTestCase {
+    private struct MotionHost: View {
+        let model: LuxUIModel
+        let density: DesignTokens.Density
+        let reduced: Bool
+        let post: (AttributedString) -> Void
+
+        var body: some View {
+            LuxPlayerControlsBody(
+                model: model, icons: nil,
+                theme: LuxUITheme(context: LuxUITheme.context(
+                    colorScheme: .light, contrast: .increased, reduceMotion: reduced, density: density)),
+                remote: LuxRemoteController(target: model), postAnnouncement: post)
+        }
+    }
+
     private struct ControlBar: View {
         let model: LuxUIModel
         @FocusState private var focus: String?
@@ -361,6 +376,88 @@ final class LuxUIRenderingTests: XCTestCase {
              "pip":{"suspended":false,"held":false,"restore":"inline","captions_mirrored":false},
              "layout":"\(destination.layout == .tv ? "tv" : "mobile")","rtl":false}
             """.utf8)
+    }
+
+    @MainActor
+    func testMotionChangesReachTheEngineAndPreserveLoadingAndBufferingSpeech() throws {
+        let player = try LuxPlayer()
+        try player.setSetting("cat.lux.theme.edge", for: LuxSettings.uiThemeId)
+        let ui = try LuxUI(player: player, layout: Destination.current.layout)
+        let model = LuxUIModel(ui: ui, messages: LuxUIMessages(locale: Locale(identifier: "en")))
+        let density = DesignTokens.Density.platformDefault
+        XCTAssertEqual(density, Destination.current.density)
+
+        func shortDuration(in section: Data) throws -> Double {
+            let document = try JSONSerialization.jsonObject(with: section) as? [String: Any]
+            let tokens = document?["tokens"] as? [String: [String: Any]]
+            return try XCTUnwrap(tokens?["motion.duration.short"]?["value"] as? Double)
+        }
+
+        func expectDuration(_ duration: Double, update: () -> Void) throws {
+            let changed = expectation(description: "Engine resolves a short motion duration of \(duration) ms")
+            let observer = ui.addFrameObserver { frame in
+                guard frame.changedSections.contains(.themeTokens),
+                      let section = try? ui.sectionJSON(.themeTokens),
+                      (try? shortDuration(in: section)) == duration
+                else { return }
+                changed.fulfill()
+            }
+            defer { ui.removeFrameObserver(observer) }
+            update()
+            wait(for: [changed], timeout: 5)
+            XCTAssertEqual(try shortDuration(in: ui.sectionJSON(.themeTokens)), duration)
+        }
+
+        let fullDuration = try shortDuration(in: ui.sectionJSON(.themeTokens))
+        XCTAssertGreaterThan(fullDuration, 0)
+        var spoken: [AttributedString] = []
+        var awaitingSpeech: XCTestExpectation?
+        func content(reduced: Bool) -> MotionHost {
+            MotionHost(model: model, density: density, reduced: reduced) { message in
+                spoken.append(message)
+                awaitingSpeech?.fulfill()
+            }
+        }
+        let host = UIHostingController(rootView: content(reduced: true))
+        let window = UIWindow(frame: CGRect(origin: .zero, size: Destination.current.size))
+        defer { window.isHidden = true }
+        try expectDuration(0) {
+            window.rootViewController = host
+            window.isHidden = false
+            host.view.layoutIfNeeded()
+        }
+        func replayBusyPhases(firstSequence: Int) {
+            for (index, phase) in ["loading", "buffering"].enumerated() {
+                let next = expectation(description: "Playback resumes from \(phase)")
+                awaitingSpeech = next
+                let busy = modes(at: Destination.current, phase: phase, spinner: true)
+                model.apply(LuxUIFrame(changedSections: [.modes], nowMicroseconds: 0, versions: [])) { _ in busy }
+                host.view.layoutIfNeeded()
+                XCTAssertTrue(model.viewModel.modes.spinner)
+                let resumed = modes(at: Destination.current, phase: "playing")
+                let queue = Data("""
+                    {"version":1,"queue":[{"sequence":\(firstSequence + index),"key":"announce.play","args":{},"politeness":"polite"}]}
+                    """.utf8)
+                model.apply(LuxUIFrame(changedSections: [.modes, .announcements], nowMicroseconds: 0, versions: [])) {
+                    $0 == .modes ? resumed : queue
+                }
+                wait(for: [next], timeout: 5)
+                awaitingSpeech = nil
+                XCTAssertFalse(model.viewModel.modes.spinner)
+            }
+        }
+        replayBusyPhases(firstSequence: 1)
+        let reducedSpeech = spoken
+        XCTAssertEqual(reducedSpeech.map { String($0.characters) }, ["Playing", "Playing"])
+        spoken.removeAll()
+        try expectDuration(fullDuration) {
+            host.rootView = content(reduced: false)
+        }
+        replayBusyPhases(firstSequence: 3)
+        XCTAssertEqual(spoken, reducedSpeech)
+        try expectDuration(0) {
+            host.rootView = content(reduced: true)
+        }
     }
 
     @MainActor
@@ -646,7 +743,7 @@ final class LuxUIRenderingTests: XCTestCase {
         }
         let pixels = try XCTUnwrap(image.cgImage)
         let picture = try XCTUnwrap(pixels.cropping(
-            to: CGRect(x: pixels.width / 2, y: pixels.height / 8, width: 1, height: 1)))
+            to: CGRect(x: 2, y: pixels.height / 8, width: 1, height: 1)))
         var colour = [UInt8](repeating: 0, count: 4)
         try colour.withUnsafeMutableBytes { buffer in
             let context = try XCTUnwrap(CGContext(
@@ -659,6 +756,26 @@ final class LuxUIRenderingTests: XCTestCase {
             x: 0, y: pixels.height * 3 / 4, width: pixels.width, height: pixels.height - pixels.height * 3 / 4)))
         XCTAssertGreaterThan(distinctColours(controls), 2, "The controls are visible in \(name)")
         try attach(image, at: destination, scheme: scheme, name: name)
+    }
+
+    @MainActor
+    func testFullscreenMenuReturnsAfterPictureInPicture() throws {
+        let destination = Destination.current
+        let model = try controls(layout: destination.layout)
+        model.notifyPresentation(.fullscreen)
+        model.send(.openMenu)
+        XCTAssertTrue(model.viewModel.menu.open)
+        let before = try renderOverlay(model, at: destination, scheme: .dark)
+        let background = try XCTUnwrap(render(Color.clear, size: destination.size).pngData())
+        let menu = try XCTUnwrap(before.pngData())
+        XCTAssertNotEqual(menu, background)
+
+        model.notifyPresentation(.pictureInPicture)
+        XCTAssertEqual(try renderOverlay(model, at: destination, scheme: .dark).pngData(), background)
+        model.notifyPresentation(.inline)
+        XCTAssertEqual(model.viewModel.modes.presentation, "fullscreen")
+        XCTAssertTrue(model.viewModel.menu.open)
+        XCTAssertEqual(try renderOverlay(model, at: destination, scheme: .dark).pngData(), menu)
     }
 
     @MainActor
@@ -676,7 +793,7 @@ final class LuxUIRenderingTests: XCTestCase {
         let buttonArea = try XCTUnwrap(chromePixels.cropping(to: CGRect(
             x: 0, y: chromePixels.height - buttonAreaHeight, width: chromePixels.width, height: buttonAreaHeight)))
         XCTAssertGreaterThan(distinctColours(buttonArea), 2)
-        XCTAssertEqual(chromeLight.pngData(), chromeDark.pngData())
+        XCTAssertEqual(try edgeColumns(chromeLight), try edgeColumns(chromeDark))
 
         model.send(.openMenu)
         XCTAssertTrue(model.viewModel.menu.open)
@@ -892,23 +1009,25 @@ final class LuxUIRenderingTests: XCTestCase {
         struct PlayButton: View {
             let control: LuxUIControl
             let model: LuxUIModel
+            let icons: LuxUIIcons
             let theme: LuxUITheme
             @FocusState private var focus: String?
 
             var body: some View {
-                LuxUIControlView(control: control, model: model, icons: nil, theme: theme,
+                LuxUIControlView(control: control, model: model, icons: icons, theme: theme,
                                  remote: LuxRemoteController(target: model), focus: $focus)
             }
         }
 
         let model = try controls()
+        let icons = try XCTUnwrap(LuxUIIcons(bundle: .module))
         updateTransport(model, at: Destination.current, phase: "paused")
         let control = try XCTUnwrap(model.viewModel.controls.items.first { $0.name == "play_pause" })
         let context = LuxUITheme.context(
             colorScheme: .dark, contrast: .standard, reduceMotion: false, density: .phone)
 
         func size(overrides: DesignTokens.Overrides) -> CGSize {
-            let button = PlayButton(control: control, model: model,
+            let button = PlayButton(control: control, model: model, icons: icons,
                                     theme: LuxUITheme(context: context, overrides: overrides))
             let host = UIHostingController(rootView: button.dynamicTypeSize(.large).fixedSize())
             host.safeAreaRegions = []

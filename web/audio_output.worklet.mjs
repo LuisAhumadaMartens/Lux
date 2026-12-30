@@ -3,8 +3,8 @@ import { SharedAudioRing } from "./audio_output.mjs";
 class LuxAudioOutputProcessor extends AudioWorkletProcessor {
   #channelCount;
   #epoch;
-  #lowWatermark = Math.ceil(sampleRate / 10);
-  #targetFrames = Math.ceil(sampleRate / 5);
+  #lowWatermark;
+  #targetFrames;
   #queue;
   #ring = null;
   #readOffset = 0;
@@ -13,17 +13,17 @@ class LuxAudioOutputProcessor extends AudioWorkletProcessor {
   #underrunFrames = 0;
   #paused = true;
 
-  constructor({ processorOptions: { channelCount, epoch = 0, sharedBuffer } }) {
+  constructor({ processorOptions: { channelCount, epoch = 0, queueFrames, deviceFrames, sharedBuffer } }) {
     super();
     this.#channelCount = channelCount;
     this.#epoch = epoch;
+    this.#targetFrames = queueFrames;
+    this.#lowWatermark = Math.min(queueFrames, Math.ceil(queueFrames / 2) + deviceFrames);
     if (sharedBuffer) {
       this.#ring = new SharedAudioRing(sharedBuffer, channelCount);
       this.#queue = this.#ring.samples;
-      this.#targetFrames = this.#queue.length / channelCount - 1;
-      this.#lowWatermark = Math.ceil(this.#targetFrames / 2);
     } else {
-      this.#queue = new Float32Array(this.#targetFrames * channelCount);
+      this.#queue = new Float32Array(queueFrames * channelCount);
     }
     this.port.onmessage = ({ data }) => this.#receive(data);
   }

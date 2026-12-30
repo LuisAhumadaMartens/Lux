@@ -1,5 +1,7 @@
 package cat.lux.core
 
+import android.graphics.ImageFormat
+import android.media.ImageReader
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import cat.lux.ErrorCode
@@ -66,7 +68,8 @@ class LuxPlayerBindingsTest {
     @Test
     fun propertiesRoundTrip() {
         onMain {
-            LuxPlayer().use { player ->
+            LuxPlayer().use { player: LuxPlayer ->
+                assertEquals(0, player.networkState)
                 player.autoplay = true
                 assertTrue(player.autoplay)
                 player.loop = true
@@ -89,11 +92,20 @@ class LuxPlayerBindingsTest {
                 assertTrue(player.paused)
                 assertFalse(player.ended)
                 assertTrue(player.buffered.isEmpty())
-                assertEquals(LuxMediaErrorCode.SourceNotSupported, player.error?.code)
-                assertEquals(ErrorCode.CodecUnsupported, player.error?.detail)
+                assertNull(player.error)
                 assertNull(player.startDateMillis)
                 assertNull(player.liveLatency)
                 assertNotNull(player.statistics)
+            }
+        }
+    }
+
+    @Test
+    fun canPlayTypeRecognisesAacInMp4AndRejectsUnknownTypes() {
+        onMain {
+            LuxPlayer().use { player: LuxPlayer ->
+                assertEquals(LuxCanPlayType.Probably, player.canPlayType("audio/mp4; codecs=\"mp4a.40.2\""))
+                assertEquals(LuxCanPlayType.None, player.canPlayType("video/x-lux-unknown"))
             }
         }
     }
@@ -113,7 +125,7 @@ class LuxPlayerBindingsTest {
     @Test
     fun settingsRoundTripAndRejectInvalidValues() {
         onMain {
-            LuxPlayer().use { player ->
+            LuxPlayer().use { player: LuxPlayer ->
                 val key = "player.events.timeupdate_interval_ms"
                 assertEquals("250", player.getSetting(key))
                 player.setSetting(key, "100")
@@ -127,14 +139,56 @@ class LuxPlayerBindingsTest {
     }
 
     @Test
+    fun linearAdCallsCrossTheBoundary() {
+        onMain {
+            LuxPlayer().use { player ->
+                assertNull(player.linearAd)
+                assertNull(player.preparedLinearAd)
+                assertFalse(player.prepareLinearAd(""))
+                assertFalse(player.startLinearAd(""))
+                assertTrue(player.prepareLinearAd("https://example.test/ü/中.mp4"))
+                val prepared = player.preparedLinearAd
+                assertNotNull(prepared)
+                assertEquals(0.0, prepared!!.position, 0.0)
+                assertTrue(prepared.paused)
+                assertFalse(prepared.complete)
+                player.discardPreparedLinearAd()
+                assertNull(player.preparedLinearAd)
+                player.setLinearAdPaused(true)
+                player.setLinearAdBreakTime(1.5)
+                expectStatus(LuxStatus.InvalidArgument) { player.setLinearAdBreakTime(-1.0) }
+                player.endLinearAd()
+                assertNull(player.linearAd)
+            }
+        }
+    }
+
+    @Test
     fun nativeStatusesBecomeExceptions() {
-        val handle = onMain { LuxNative.create({}, false) }
+        val handle = onMain { LuxNative.create({}, false, null, null) }
         expectStatus(LuxStatus.WrongThread) { LuxNative.getVolume(handle) }
         onMain {
             expectStatus(LuxStatus.InvalidArgument) { LuxNative.timeRange(handle, 0, 5) }
             LuxNative.destroy(handle)
             expectStatus(LuxStatus.InvalidHandle) { LuxNative.getVolume(handle) }
             expectStatus(LuxStatus.InvalidHandle) { LuxNative.destroy(handle) }
+        }
+    }
+
+    @Test
+    fun videoSurfaceBindingRejectsWrongThreadAndDestroyedHandle() {
+        ImageReader.newInstance(16, 16, ImageFormat.PRIVATE, 2).use { reader ->
+            val surface = reader.surface
+            val handle = onMain { LuxNative.create({}, false, null, null) }
+            try {
+                expectStatus(LuxStatus.WrongThread) { LuxNative.setVideoSurface(handle, surface) }
+            } finally {
+                onMain { LuxNative.destroy(handle) }
+            }
+            onMain {
+                expectStatus(LuxStatus.InvalidHandle) { LuxNative.setVideoSurface(handle, surface) }
+                assertTrue(surface.isValid)
+            }
         }
     }
 
@@ -173,7 +227,7 @@ class LuxPlayerBindingsTest {
         val received = Collections.synchronizedList(mutableListOf<LuxEventType>())
         val loadStarted = CountDownLatch(1)
         val onMainThread = BooleanArray(1) { true }
-        val player = onMain {
+        val player: LuxPlayer = onMain {
             LuxPlayer().also {
                 it.listener = LuxPlayerListener { entry ->
                     if (entry is LuxQueueEntry.Event) {

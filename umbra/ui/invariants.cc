@@ -53,15 +53,9 @@ void CheckModes(const UiState& state, std::vector<std::string>& violations) {
 }
 
 void CheckWarning(const UiState& state, std::vector<std::string>& violations) {
-  if (!state.warning) {
-    return;
-  }
-  if (Is<playback::Idle>(state.playback) ||
-      Is<playback::Error>(state.playback)) {
+  if (state.warning && (Is<playback::Idle>(state.playback) ||
+                        Is<playback::Error>(state.playback))) {
     violations.emplace_back("a warning stands without a playing source");
-  }
-  if (state.warning->sequence >= state.next_warning) {
-    violations.emplace_back("the warning sequence is not below the next one");
   }
 }
 

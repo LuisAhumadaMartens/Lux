@@ -65,6 +65,12 @@ internal interface LuxMediaBindings {
     fun adBreak(handle: Long, index: Int, doubles: DoubleArray, flags: IntArray): ByteArray
     fun currentAdBreak(handle: Long, doubles: DoubleArray, flags: IntArray): ByteArray?
     fun getCurrentAdBreakTime(handle: Long): Double
+    fun prepareLinearAd(handle: Long, url: ByteArray): Boolean
+    fun startLinearAd(handle: Long, url: ByteArray, breakId: ByteArray): Boolean
+    fun linearAd(handle: Long, prepared: Boolean, doubles: DoubleArray, ints: IntArray): Boolean
+    fun setLinearAdPaused(handle: Long, paused: Boolean)
+    fun setLinearAdBreakTime(handle: Long, seconds: Double)
+    fun endLinearAd(handle: Long)
     fun canSkipAdBreak(handle: Long): Boolean
     fun skipAdBreak(handle: Long): Boolean
     fun setAdRestrictionsEnabled(handle: Long, enabled: Boolean)
@@ -194,6 +200,21 @@ internal object NativeMediaBindings : LuxMediaBindings {
         LuxNative.currentAdBreak(handle, doubles, flags)
 
     override fun getCurrentAdBreakTime(handle: Long): Double = LuxNative.getCurrentAdBreakTime(handle)
+
+    override fun prepareLinearAd(handle: Long, url: ByteArray): Boolean = LuxNative.prepareLinearAd(handle, url)
+
+    override fun startLinearAd(handle: Long, url: ByteArray, breakId: ByteArray): Boolean =
+        LuxNative.startLinearAd(handle, url, breakId)
+
+    override fun linearAd(handle: Long, prepared: Boolean, doubles: DoubleArray, ints: IntArray): Boolean =
+        LuxNative.linearAd(handle, prepared, doubles, ints)
+
+    override fun setLinearAdPaused(handle: Long, paused: Boolean) = LuxNative.setLinearAdPaused(handle, paused)
+
+    override fun setLinearAdBreakTime(handle: Long, seconds: Double) =
+        LuxNative.setLinearAdBreakTime(handle, seconds)
+
+    override fun endLinearAd(handle: Long) = LuxNative.endLinearAd(handle)
 
     override fun canSkipAdBreak(handle: Long): Boolean = LuxNative.canSkipAdBreak(handle)
 

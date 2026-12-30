@@ -131,6 +131,18 @@ captions (5), subtitles (6), sign (7) and metadata (8).
 
 Advanced SubStation placement of a cue. The values are not an ASS cue (0), aligned (1) and positioned (2).
 
+## `LuxTextEmphasisStyle`
+
+Style of an emphasis mark. The values are none (0), auto (1), filled (2) and open (3).
+
+## `LuxTextEmphasisSymbol`
+
+Shape of an emphasis mark. The values are circle (0), dot (1) and sesame (2).
+
+## `LuxTextEmphasisPosition`
+
+Side of the text that carries an emphasis mark. The values are outside (0), before (1) and after (2).
+
 ## `LuxStyledRun`
 
 One run of cue text with the styling that applies to all of it.
@@ -198,6 +210,26 @@ Whether the run carries a background colour; a transparent one counts.
 ## `LuxStyledRun.color`
 
 Colour name carried by the source, or an empty string.
+
+## `LuxStyledRun.emphasisStyle`
+
+Emphasis mark style from TTML `tts:textEmphasis`; 0 or absent for no mark.
+
+## `LuxStyledRun.emphasisSymbol`
+
+Shape of the emphasis mark.
+
+## `LuxStyledRun.emphasisPosition`
+
+Side of the text that carries the emphasis mark.
+
+## `LuxStyledRun.emphasisArgb`
+
+Colour of the emphasis mark, meaningful only when `hasEmphasisColor` is true.
+
+## `LuxStyledRun.hasEmphasisColor`
+
+Whether the mark has its own colour; otherwise it takes the text colour.
 
 ## `LuxStyledCue`
 
@@ -297,6 +329,10 @@ Script height the Advanced SubStation coordinates refer to, or zero.
 ## `LuxStyledCue.constrainSizeToAnchor`
 
 Whether the cue box is limited to the space on its anchor's side.
+
+## `LuxStyledCue.shearPercent`
+
+Slant of the block from TTML `tts:shear`, from -100 to 100; 0 or absent for none.
 
 ## `LuxStyledRunInit`
 
@@ -725,6 +761,38 @@ Snapshot of the engine error details, when available.
 
 Output path the player committed to: `mse` for Media Source Extensions or `webcodecs` for the WebCodecs decoder.
 
+## `LuxOutputPathReason`
+
+Rule behind the output path of the loaded presentation: `encrypted`, `high_dynamic_range` or `device_requires_mse` when
+only Media Source Extensions may play it, `preferred` when the preferred path plays every stream,
+`only_path_that_plays` when the other path does not, and `committed` when the engine chose the path and none of those
+rules leads to it.
+
+## `LuxDecodingProbe`
+
+Answer of the browser's `MediaCapabilities.decodingInfo` for one stream of a selected track, on the output path the
+player committed to.
+
+## `LuxDecodingProbe.type`
+
+Whether the stream is `audio` or `video`.
+
+## `LuxDecodingProbe.contentType`
+
+MIME type with codec parameters that the browser was asked about.
+
+## `LuxDecodingProbe.supported`
+
+Whether the browser can play the stream on the committed output path.
+
+## `LuxDecodingProbe.smooth`
+
+Whether the browser expects to play the stream without dropping frames.
+
+## `LuxDecodingProbe.powerEfficient`
+
+Whether the browser expects to decode the stream power-efficiently.
+
 ## `LuxOutputCommittedDetail`
 
 Payload of the `outputcommitted` event.
@@ -736,6 +804,14 @@ Always `outputcommitted`.
 ## `LuxOutputCommittedDetail.path`
 
 Output path the player committed to for the loaded presentation.
+
+## `LuxDecodingProbesChangeDetail`
+
+Payload of the `decodingprobeschange` event.
+
+## `LuxDecodingProbesChangeDetail.type`
+
+Always `decodingprobeschange`.
 
 ## `LuxPlayerCreateOptions`
 
@@ -1016,6 +1092,11 @@ Event names accepted by the player and the payload type associated with each nam
 
 Raised once the player commits to an output path for the loaded presentation. The payload names the path.
 
+## `LuxPlayerEventMap.decodingprobeschange`
+
+Raised when the browser answers a decoding probe for a track of the loaded presentation, so `decodingProbes` may have
+changed.
+
 ## `LuxPlayer`
 
 Playback controller shaped like an HTML media element. Dispose the controller when the application finishes with it.
@@ -1027,6 +1108,16 @@ Creates a player from an initialised Wasm module, optionally attaching an HTML m
 ## `LuxPlayer.committedOutput`
 
 Output path the player committed to for the loaded presentation, or null before it commits.
+
+## `LuxPlayer.committedOutputReason`
+
+Rule behind `committedOutput`, or null before the player commits.
+
+## `LuxPlayer.decodingProbes`
+
+Answers of the browser's `MediaCapabilities.decodingInfo` for the selected video track and the enabled audio track of
+the loaded presentation, on the committed output path. The list is empty before the player commits, while a probe is
+pending, after a probe fails and in a browser without `decodingInfo`.
 
 ## `LuxPlayer.addEventListener`
 
@@ -1346,22 +1437,26 @@ Reads the ad break that contains the playhead, or `null` outside a break.
 ## `LuxPlayer.setStitchedAdBreaks`
 
 Replaces the server-stitched ad breaks of the current source. Returns false, and keeps the previous breaks, when the
-player rejects the list, for example for overlapping breaks or non-finite times. An empty list clears the breaks, and
-loading a new source clears them too.
+player rejects the list, for example for overlapping breaks, non-finite times or a load committed to another ad
+model. Before output selection, all three break setters return true for valid lists. Only lists for the first
+signalled model can take effect, and only if the output supports it. An empty list clears the stitched breaks,
+and loading a new source clears them too.
 
 ## `LuxPlayer.setServerGuidedAdBreaks`
 
 Replaces the server-guided ad breaks of the current source, given in content time. `currentTime`, `duration`,
 `seekable` and seeks then use content time. Returns false, and keeps the previous breaks, when the player rejects the
-list, for example for overlapping breaks or non-finite times. A non-empty list replaces stitched and client-side
-breaks, an empty list clears the breaks, and loading a new source clears them too.
+list, for example for overlapping breaks or non-finite times. Once the output is selected, the URL player and
+loads committed to another ad model refuse a non-empty list. An empty list clears the server-guided breaks.
+Loading a new source clears them too.
 
 ## `LuxPlayer.setClientSideAdBreaks`
 
 Replaces the client-side ad breaks of the current source, given in content time, so `getAdBreaks` lists them for seek
 bar markers. The content clock is unchanged. Returns false, and keeps the previous breaks, for a negative or NaN time
-or a repeated identifier. A non-empty list replaces stitched and server-guided breaks, an empty list clears the
-breaks, and loading a new source clears them too.
+or a repeated identifier. Once the output is selected, the URL player and loads committed to another ad model refuse
+a non-empty list.
+An empty list clears the client-side breaks. Loading a new source clears them too.
 
 ## `LuxPlayer.reportClientSideAdBreak`
 
@@ -1378,7 +1473,8 @@ Reports that the playing client-side break has finished, so `getCurrentAdBreak` 
 Sets the time mapping of an ad provider that maps the stream itself, or `null` to remove it. While it reports a
 mapping, its content times and previous break win over the stitched break table for `contentTime`,
 `getCurrentAdBreak` and `currentAdBreakTime`. Loading a new source removes it. An exception that a method throws is
-reported and counts as no answer.
+reported and counts as no answer. A load committed to another ad model ignores a new mapping. The JavaScript
+method currently returns `void`.
 
 ## `LuxPlayer.canSkipAdBreak`
 

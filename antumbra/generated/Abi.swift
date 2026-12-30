@@ -103,6 +103,7 @@ public enum LuxStyledRunFlag: UInt32 {
   case underline = 8
   case hasForegroundColor = 16
   case hasBackgroundColor = 32
+  case hasEmphasisColor = 64
 }
 
 public enum LuxBitmapCueFlag: UInt32 {
@@ -114,6 +115,25 @@ public enum LuxAssCuePlacement: UInt32 {
   case notAss = 0
   case aligned = 1
   case positioned = 2
+}
+
+public enum LuxTextEmphasisStyle: UInt32 {
+  case none = 0
+  case auto = 1
+  case filled = 2
+  case open = 3
+}
+
+public enum LuxTextEmphasisSymbol: UInt32 {
+  case circle = 0
+  case dot = 1
+  case sesame = 2
+}
+
+public enum LuxTextEmphasisPosition: UInt32 {
+  case outside = 0
+  case before = 1
+  case after = 2
 }
 
 public enum LuxPreload: UInt32 {
@@ -151,6 +171,7 @@ public enum LuxStatistic: UInt32 {
   case renditionCapReason = 14
   case playbackPath = 15
   case playbackPathReason = 16
+  case audioUnderruns = 17
 }
 
 public enum LuxRenditionCapReason: UInt32 {
@@ -270,6 +291,7 @@ public enum LuxUiAdFlag: UInt32 {
   case skippable = 1
   case providerRendersUi = 2
   case providerOwnsSkip = 4
+  case clickThrough = 8
 }
 
 public enum LuxThemeRegistrationFlag: UInt32 {

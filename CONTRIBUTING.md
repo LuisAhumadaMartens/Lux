@@ -70,10 +70,11 @@ CI runs in three tiers. The [CI tiers](docs/process.md#branches-and-tiers) descr
    full matrix, the dependency scans and the Android emulator suites run. Their failures open an issue instead of
    blocking a merge.
 
-The pull request's base branch determines the tier that `ci-ok` checks. Staging pull requests can merge after
-local verification while tier 1 runs. Promotions require tier 2 to pass. Editing the pull request description
-does not restart CI. Every workflow that runs on pushes or pull requests cancels superseded pull request runs,
-so a new push replaces the previous run.
+The pull request's base branch determines the tier that `ci-ok` checks. Until 1.0, neither branch requires it:
+staging pull requests can merge after local verification while tier 1 runs, and a promotion can merge before tier 2
+finishes, with failures fixed forward on `staging`. Editing the pull request description does not restart CI. Every
+workflow that runs on pushes or pull requests cancels superseded pull request runs, so a new push replaces the
+previous run.
 
 The [promotion procedure](docs/process.md#branches-and-tiers) describes how the orchestrator prepares a snapshot
 pull request and verifies a release.

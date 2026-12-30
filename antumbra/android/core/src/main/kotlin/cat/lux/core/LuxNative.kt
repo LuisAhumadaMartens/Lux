@@ -1,5 +1,7 @@
 package cat.lux.core
 
+import android.view.Surface
+
 internal object LuxNative {
     init {
         System.loadLibrary("lux")
@@ -11,8 +13,29 @@ internal object LuxNative {
     @JvmStatic external fun statusCodes(): IntArray
     @JvmStatic external fun errorCodes(): IntArray
 
-    @JvmStatic external fun create(listener: Runnable, headless: Boolean): Long
+    @JvmStatic external fun create(
+        listener: Runnable,
+        headless: Boolean,
+        transport: LuxHttpTransportAdapter?,
+        diagnostics: LuxDiagnosticsAdapter?,
+    ): Long
+
+    @JvmStatic external fun httpRespond(
+        request: Long,
+        status: Int,
+        protocol: Int,
+        buffered: Boolean,
+        finalUrl: ByteArray,
+        headers: Array<ByteArray>,
+    ): Int
+
+    @JvmStatic external fun httpReceive(request: Long, data: ByteArray, offset: Int, length: Int): Int
+
+    @JvmStatic external fun httpFinish(request: Long): Int
+
+    @JvmStatic external fun httpFail(request: Long, failure: Int): Int
     @JvmStatic external fun destroy(handle: Long)
+    @JvmStatic external fun setVideoSurface(handle: Long, surface: Surface?)
 
     @JvmStatic external fun getSource(handle: Long): ByteArray
     @JvmStatic external fun setSource(handle: Long, source: ByteArray)
@@ -164,6 +187,12 @@ internal object LuxNative {
     @JvmStatic external fun adBreak(handle: Long, index: Int, doubles: DoubleArray, flags: IntArray): ByteArray
     @JvmStatic external fun currentAdBreak(handle: Long, doubles: DoubleArray, flags: IntArray): ByteArray?
     @JvmStatic external fun getCurrentAdBreakTime(handle: Long): Double
+    @JvmStatic external fun prepareLinearAd(handle: Long, url: ByteArray): Boolean
+    @JvmStatic external fun startLinearAd(handle: Long, url: ByteArray, breakId: ByteArray): Boolean
+    @JvmStatic external fun linearAd(handle: Long, prepared: Boolean, doubles: DoubleArray, ints: IntArray): Boolean
+    @JvmStatic external fun setLinearAdPaused(handle: Long, paused: Boolean)
+    @JvmStatic external fun setLinearAdBreakTime(handle: Long, seconds: Double)
+    @JvmStatic external fun endLinearAd(handle: Long)
     @JvmStatic external fun canSkipAdBreak(handle: Long): Boolean
     @JvmStatic external fun skipAdBreak(handle: Long): Boolean
     @JvmStatic external fun setAdRestrictionsEnabled(handle: Long, enabled: Boolean)

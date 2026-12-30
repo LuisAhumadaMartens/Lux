@@ -59,6 +59,7 @@ enum class Capability {
   kEvidence,
   kVideoOutputDrive,
   kUrlPlayerFixture,
+  kWaitsForEveryStream,
 };
 
 enum class FrameFate { kPresent, kRefuse };
@@ -137,6 +138,7 @@ class PortHarness {
   virtual ~PortHarness() = default;
   virtual Port& UnderTest() = 0;
   virtual bool YieldToHost();
+  virtual std::string DescribeOutput();
   virtual void AdaptPlayerConfig(PlayerConfig& config);
   virtual absl::Status RequestData(Player& player, uint32_t track_id,
                                    size_t max_samples);
@@ -164,6 +166,7 @@ class PortHarness {
   virtual absl::StatusOr<std::string> LoadElementaryStreamErrorFixture();
   virtual size_t StepElementaryStream(size_t max_events);
   virtual absl::StatusOr<PresentationFixture> LoadPresentationFixture();
+  virtual absl::StatusOr<PresentationFixture> LoadTruncationFixture();
   virtual absl::StatusOr<UrlPlayerFixture> LoadUrlPlayerFixture();
   virtual absl::Status AdvanceUrlPlayback(UrlPlayer& player,
                                           absl::Duration elapsed);

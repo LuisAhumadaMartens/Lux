@@ -6,6 +6,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "absl/status/statusor.h"
 #include "lux/desktop_ui/geometry.h"
@@ -44,6 +45,7 @@ struct Style {
   float radius_large = 0;
   float radius_pill = 0;
   float button_radius = 0;
+  std::vector<std::string> font_families;
   float font_body = 0;
   float font_title = 0;
   float font_caption = 0;

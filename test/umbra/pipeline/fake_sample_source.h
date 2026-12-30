@@ -18,6 +18,7 @@
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/interface/stream_provider.h"
 #include "umbra/base/error_detail.h"
+#include "umbra/pipeline/sample_ledger.h"
 #include "umbra/pipeline/sample_source.h"
 
 namespace umbra::pipeline::test {
@@ -39,9 +40,12 @@ struct SourceControl {
   bool held = false;
   penumbra::SeekTicket seek_ticket = 1;
   std::shared_ptr<SampleSink> sink;
+  std::shared_ptr<SampleLedger> ledger;
   std::vector<Request> queued;
   std::vector<Request> requests;
   std::vector<penumbra::MediaTime> seeks;
+  std::vector<bool> media_loading;
+  std::optional<base::ErrorDetail> media_resume_error;
   struct Restart {
     penumbra::SeekTicket ticket = 0;
     uint32_t track_id = 0;
@@ -112,6 +116,9 @@ class FakeSampleSource final : public SampleSource {
                                   uint32_t track_id,
                                   const TrackRestart& window) override;
   [[nodiscard]] VideoReplacement VideoReplacementBelow(int32_t height) override;
+  [[nodiscard]] std::shared_ptr<SampleLedger> Ledger() const override {
+    return control_->ledger;
+  }
   void OnOutputConditionsChanged() override;
   [[nodiscard]] std::string SelectedAudioTrackId() const override;
   [[nodiscard]] std::string SelectedVideoTrackId() const override;
@@ -120,6 +127,7 @@ class FakeSampleSource final : public SampleSource {
   [[nodiscard]] std::optional<absl::Time> DateAt(
       penumbra::MediaTime position) const override;
   [[nodiscard]] std::optional<absl::Time> TimelineStartDate() const override;
+  void SetMediaLoading(bool enabled) override;
   void Close() override;
 
  private:

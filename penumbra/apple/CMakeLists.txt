@@ -78,7 +78,8 @@ target_include_directories(penumbra_apple_video PUBLIC
 target_link_libraries(penumbra_apple_video
   PUBLIC penumbra::interface penumbra::apple_core_media absl::status
   PRIVATE absl::strings "-framework Foundation" "-framework AVFoundation"
-  "-framework CoreFoundation" "-framework CoreMedia" "-framework QuartzCore")
+  "-framework CoreFoundation" "-framework CoreMedia" "-framework QuartzCore"
+  "-framework CoreGraphics")
 if(CMAKE_SYSTEM_NAME MATCHES "^(iOS|tvOS)$")
   target_link_libraries(penumbra_apple_video PRIVATE "-framework UIKit")
 endif()
@@ -131,14 +132,14 @@ target_compile_options(penumbra_apple_caption PRIVATE
 
 add_library(penumbra_apple_port STATIC
   apple_port.cc
-  default_port.cc
-  http_byte_stream_provider.cc)
+  default_port.cc)
 add_library(penumbra::apple_port ALIAS penumbra_apple_port)
 target_include_directories(penumbra_apple_port PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/internal_include")
 target_link_libraries(penumbra_apple_port
   PUBLIC penumbra::interface penumbra::apple_player penumbra::apple_capability
   penumbra::apple_caption penumbra::apple_http penumbra::apple_url_player
+  penumbra::http_stream
   absl::status absl::statusor absl::time
   PRIVATE absl::strings "-framework CoreFoundation")
 lux_target_options(penumbra_apple_port)
@@ -342,6 +343,12 @@ if(LUX_BUILD_TESTS)
       ${lux_apple_emulator_arguments}
       --output "${CMAKE_CURRENT_BINARY_DIR}/apple_port_conformance_report.json"
       --port AppleSampleBuffer
+      --port AppleSoftwareVideo
+      --ran AppleSoftwareVideo:LifecycleConformance
+      --ran AppleSoftwareVideo:SeekTicketConformance
+      --ran AppleSoftwareVideo:CapabilityConformance
+      --ran AppleSoftwareVideo:PresentationConformance
+      --ran AppleSoftwareVideo:ErrorReportingConformance
       --ran AppleSampleBuffer:LifecycleConformance
       --ran AppleSampleBuffer:SeekTicketConformance
       --ran AppleSampleBuffer:CapabilityConformance
@@ -364,6 +371,53 @@ if(LUX_BUILD_TESTS)
       --ran AppleSampleBuffer:StreamProviderConformance:ByteStreamHonoursRanges
       --ran AppleSampleBuffer:StreamProviderConformance:ByteStreamReportsMissingFixtureOnce)
   set_tests_properties(penumbra_apple_conformance_report PROPERTIES TIMEOUT 300)
+
+  add_executable(penumbra_apple_http_integration_test
+    http_fixture_server.mm
+    http_integration_test.cc
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux/mp4_builder.cc"
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux/test_support.cc")
+  target_include_directories(penumbra_apple_http_integration_test PRIVATE
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux"
+    "${PROJECT_SOURCE_DIR}/test/umbra/fetch")
+  target_link_libraries(penumbra_apple_http_integration_test PRIVATE
+    penumbra::apple_port umbra::source umbra::fetch umbra::manifest
+    umbra::demux umbra::base umbra::base_test_support lux_test::fake_port
+    GTest::gtest_main Threads::Threads absl::status absl::statusor
+    absl::strings absl::time "-framework Foundation" "-framework Network"
+    "-framework Security")
+  lux_target_options(penumbra_apple_http_integration_test)
+  target_compile_options(penumbra_apple_http_integration_test PRIVATE
+    "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+  set(lux_apple_tls_simulator)
+  list(LENGTH CMAKE_CROSSCOMPILING_EMULATOR lux_apple_emulator_length)
+  if(lux_apple_emulator_length EQUAL 4)
+    list(SUBLIST CMAKE_CROSSCOMPILING_EMULATOR 0 3 lux_apple_emulator_launcher)
+    if(lux_apple_emulator_launcher STREQUAL "xcrun;simctl;spawn")
+      list(GET CMAKE_CROSSCOMPILING_EMULATOR 3 lux_apple_tls_simulator)
+    endif()
+  endif()
+  if(lux_apple_tls_simulator)
+    set(lux_apple_tls_fixture_dir "${CMAKE_CURRENT_BINARY_DIR}/tls_fixture")
+    target_compile_definitions(penumbra_apple_http_integration_test PRIVATE
+      "LUX_APPLE_TLS_FIXTURE_DIR=\"${lux_apple_tls_fixture_dir}\"")
+    add_test(NAME penumbra_apple_tls_fixture
+      COMMAND "${Python3_EXECUTABLE}"
+        "${PROJECT_SOURCE_DIR}/tools/apple/tls_fixture.py"
+        --output "${lux_apple_tls_fixture_dir}"
+        --simulator "${lux_apple_tls_simulator}")
+    set_tests_properties(penumbra_apple_tls_fixture PROPERTIES
+      FIXTURES_SETUP lux_apple_tls_fixture TIMEOUT 120)
+    gtest_discover_tests(penumbra_apple_http_integration_test
+      TEST_PREFIX "penumbra_apple_http_integration_test."
+      DISCOVERY_TIMEOUT 60
+      PROPERTIES FIXTURES_REQUIRED lux_apple_tls_fixture TIMEOUT 300)
+  else()
+    gtest_discover_tests(penumbra_apple_http_integration_test
+      TEST_PREFIX "penumbra_apple_http_integration_test."
+      DISCOVERY_TIMEOUT 60
+      PROPERTIES TIMEOUT 300)
+  endif()
 
   add_custom_target(penumbra_apple_tests)
   get_property(lux_apple_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)

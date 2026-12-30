@@ -111,8 +111,8 @@ Look for the seeded test and its message in the result bundle and in `apple-cana
 
 ## Stream conformance on the simulators
 
-The newest-runtime iPhone and iPad legs without a sanitizer also play the Apple conformance set through the sample
-app. The set is every unprotected remote or downloadable stream of the
+The newest-runtime iPhone, iPad and Apple TV legs without a sanitizer also play the Apple conformance set through
+the sample app. The set is every unprotected remote or downloadable stream of the
 [conformance manifest](../../test/conformance/manifest.yaml) that the app lists.
 `antumbra/apps/apple-sample/UITests/ConformanceTests.swift` holds one XCUITest per stream, and
 `python3 tools/apple/conformance.py check` fails on every pull request when the tests and the set differ.
@@ -151,12 +151,15 @@ python3 tools/apple/conformance.py report --xcresult build/apple/results/Conform
   --toolchain "$(xcodebuild -version | head -n 1)" --artefact local
 ```
 
-The streams are hosted by third parties, so the run needs the network.
+Use `platform=tvOS Simulator` in the destination for Apple TV. The streams are hosted by third parties, so the run
+needs the network.
 
 The sample app's `SmokeTests` serve a fixture over loopback. On iPhone and iPad the test runner inserts a
 simulator-only row and opens it from the catalogue. The flow plays the fixture and seeks. It changes audio
 and caption tracks before returning to the catalogue. On iPad it also enters Picture in Picture before
 leaving the player. A separate test opens the fixture through the address field.
+CI waits for each fresh simulator to finish booting before it starts these tests, so that they do not compete with
+first-boot work such as data migration.
 
 ## Exported symbols
 

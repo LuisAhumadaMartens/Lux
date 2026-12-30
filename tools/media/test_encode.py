@@ -45,6 +45,25 @@ class ProbeTest(unittest.TestCase):
         self.assertTrue(master.dolby_vision and master.audio)
         self.assertEqual(master.fps, 120)
 
+    def test_reads_every_audio_track_with_its_name_and_language(self):
+        data = probe_data(color_primaries="bt709", color_transfer="bt709", color_space="bt709",
+                          color_range="tv")
+        data["streams"][1:] = [
+            {"codec_type": "audio", "disposition": {"default": 0},
+             "tags": {"handler_name": "Music", "language": "und"}},
+            {"codec_type": "audio", "disposition": {"default": 1},
+             "tags": {"title": "Natural sound", "language": "zxx"}},
+            {"codec_type": "audio", "tags": {"handler_name": "SoundHandler", "language": "x!"}}]
+        tracks = encode.parse_probe("m.mov", data).audio
+        self.assertEqual([(t.name, t.language, t.default) for t in tracks],
+                         [("Music", "und", False), ("Natural sound", "zxx", True),
+                          ("Audio 3", "und", False)])
+        data["streams"][1:] = [{"codec_type": "audio"}]
+        self.assertEqual(encode.parse_probe("m.mov", data).audio,
+                         (ladder.AudioTrack("Original", "und", True),))
+        data["streams"][1:] = []
+        self.assertEqual(encode.parse_probe("m.mov", data).audio, ())
+
     def test_rejects_unusable_masters(self):
         with self.assertRaisesRegex(encode.MediaError, "no video"):
             encode.parse_probe("m.mov", {"streams": []})
@@ -79,8 +98,11 @@ class ProbeTest(unittest.TestCase):
                         encode.parse_probe("m.mov", probe_data(**(tags | change)))
 
 
+TRACKS = (ladder.AudioTrack("Music", default=True), ladder.AudioTrack("Natural sound", "zxx"))
+
+
 class CommandTest(unittest.TestCase):
-    def command(self, item, audio=True, dolby_vision=False):
+    def command(self, item, audio=TRACKS, dolby_vision=False):
         master = ladder.Master("/in.mov", 3840, 2160, Fraction(120), 30, "hlg",
                                dolby_vision=dolby_vision, audio=audio)
         return encode.command("ffmpeg", item, master, "final", "out")
@@ -120,8 +142,32 @@ class CommandTest(unittest.TestCase):
 
     def test_files_carry_audio_and_video_renditions_do_not(self):
         self.assertIn("aac", self.command(rendition(kind="progressive")))
-        self.assertNotIn("aac", self.command(rendition(kind="progressive"), audio=False))
+        self.assertNotIn("aac", self.command(rendition(kind="progressive"), audio=()))
         self.assertNotIn("aac", self.command(rendition()))
+
+    def test_audio_tracks_keep_their_names_languages_and_default(self):
+        files = " ".join(self.command(rendition(kind="progressive")))
+        for text in ("-map 0:a:0", "-map 0:a:1", "-metadata:s:a:0 title=Music",
+                     "-metadata:s:a:1 language=zxx", "-disposition:a:0 default",
+                     "-disposition:a:1 0"):
+            self.assertIn(text, files)
+        second = ladder.Rendition("aac-natural-sound", "audio", "aac", "", 0, 0, Fraction(0),
+                                  192, 0, 60, track=1)
+        alone = " ".join(self.command(second))
+        self.assertIn("-map 0:a:1 -metadata:s:a:0 title=Natural sound", alone)
+        self.assertIn("-metadata:s:a:0 language=zxx", alone)
+        self.assertNotIn("0:a:0", alone)
+
+    def test_content_types(self):
+        for name, expected in (("samples/c/master.m3u8", "application/vnd.apple.mpegurl"),
+                               ("samples/c/manifest.mpd", "application/dash+xml"),
+                               ("samples/c/video/hevc-hlg-1080p30/seg_00000.m4s", "video/mp4"),
+                               ("samples/c/video/hevc-hlg-1080p30/init.mp4", "video/mp4"),
+                               ("samples/c/audio/aac-music/seg_00000.m4s", "audio/mp4"),
+                               ("samples/c/audio/aac-music/init.mp4", "audio/mp4"),
+                               ("samples/c/files/1080p30-h264-sdr.mp4", "video/mp4"),
+                               ("samples/audio/clip.json", "application/json")):
+            self.assertEqual(encode.content_type(name), expected)
 
 
 class CatalogueTest(unittest.TestCase):
@@ -151,30 +197,45 @@ class BuildTest(unittest.TestCase):
             subprocess.run(
                 ["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
                  "testsrc2=size=128x72:rate=60:duration=2.5", "-f", "lavfi", "-i",
-                 "sine=sample_rate=48000:duration=2.5", "-c:v", "ffv1", "-vf",
+                 "sine=sample_rate=48000:duration=2.5", "-f", "lavfi", "-i",
+                 "sine=frequency=880:sample_rate=48000:duration=2.5",
+                 "-map", "0", "-map", "1", "-map", "2", "-c:v", "ffv1", "-vf",
                  "setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc:range=tv",
                  "-color_primaries", "bt2020", "-color_trc", "arib-std-b67",
                  "-colorspace", "bt2020nc", "-color_range", "tv",
                  "-c:a", "pcm_s16le", "-metadata", "location=+37.8199-122.4783/",
+                 "-metadata:s:a:0", "title=Music", "-metadata:s:a:1", "title=Natural sound",
+                 "-metadata:s:a:1", "language=zxx", "-disposition:a:0", "default",
+                 "-disposition:a:1", "0",
                  str(master)], check=True)
             self.assertIn(b"+37.8199", master.read_bytes())
             arguments = ["build", "--clip", "golden-gate", "--master", str(master), "--out",
                          str(root / "out"), "--rungs", "72", "--speed", "draft"]
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(encode.main(arguments), 0)
-            clip = root / "out" / "v1" / "golden-gate"
+            clip = root / "out" / "samples" / "golden-gate"
             summary = json.loads((clip / "clip.json").read_text("utf-8"))
             self.assertIn("master.m3u8", summary["hls"])
             self.assertIn("manifest-av1-pq.mpd", summary["dash"])
             for name, size in summary["objects"]:
                 self.assertEqual((clip / name).stat().st_size, size)
             playlist = (clip / "master.m3u8").read_text("utf-8")
-            for value in ("VIDEO-RANGE=SDR", "VIDEO-RANGE=PQ", "VIDEO-RANGE=HLG", "av01."):
+            for value in ("VIDEO-RANGE=SDR", "VIDEO-RANGE=PQ", "VIDEO-RANGE=HLG", "av01.",
+                          'NAME="Music",DEFAULT=YES',
+                          'NAME="Natural sound",LANGUAGE="zxx",DEFAULT=NO'):
                 self.assertIn(value, playlist)
+            self.assertEqual([item["name"] for item in summary["audio"]],
+                             ["Music", "Natural sound"])
+            mpd = (clip / "manifest.mpd").read_text("utf-8")
+            self.assertIn('lang="zxx"', mpd)
+            self.assertEqual(mpd.count("<Label>"), 2)
             for name in summary["files"]:
                 self.assertNotIn(b"+37.8199", (clip / name).read_bytes())
             uploads = (root / "out" / "upload.tsv").read_text("utf-8").splitlines()
-            self.assertIn("v1/index.json", [line.split("\t")[0] for line in uploads])
+            self.assertIn("samples/index.json", [line.split("\t")[0] for line in uploads])
+            self.assertFalse(any("reference" in line for line in uploads))
+            types = {line.split("\t")[0]: line.split("\t")[1] for line in uploads}
+            self.assertEqual(types["samples/golden-gate/audio/aac-music/init.mp4"], "audio/mp4")
             before = (clip / "files" / summary["files"][0].split("/")[1]).stat().st_mtime_ns
             with contextlib.redirect_stdout(io.StringIO()) as again:
                 self.assertEqual(encode.main(arguments), 0)
@@ -194,8 +255,13 @@ class BuildTest(unittest.TestCase):
                     self.assertGreater(missing.stat().st_size, 0)
                     self.assertEqual((clip / summary["files"][0]).stat().st_mtime_ns, before)
 
-            reference = next(clip / name for name in summary["files"]
-                             if name.startswith("files/reference-"))
+            self.assertFalse(any(name.startswith("files/reference-") for name in summary["files"]))
+            reference = next((root / "out" / "reference" / "golden-gate").glob("reference-*.mp4"))
+            languages = subprocess.run(
+                ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries",
+                 "stream_tags=language", "-of", "csv=p=0", str(reference)],
+                check=True, capture_output=True, text=True).stdout.split()
+            self.assertEqual(languages, ["und", "zxx"])
             with self.assertRaisesRegex(encode.MediaError, "dropped the Dolby Vision metadata"):
                 encode.complete_output(reference, rendition(colour_range="hlg", kind="reference",
                                                             dolby_vision=True), "ffprobe")

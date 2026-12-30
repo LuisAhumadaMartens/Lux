@@ -374,6 +374,22 @@ absl::StatusOr<std::vector<RenditionCapability>> QueryAudioCapabilities(
   return results;
 }
 
+void AnnounceRendition(const manifest::Track& track,
+                       const penumbra::CapabilityProvider& capabilities) {
+  const bool is_video = track.type() == penumbra::StreamType::kVideo;
+  if (is_video) {
+    capabilities.ObserveRendition(track.id.Value(),
+                                  MakeCapabilityRequest(track));
+  }
+  for (const auto& codec : track.codecs) {
+    if (IsAudioCodec(codec::CodecIdOf(codec))) {
+      capabilities.ObserveRendition(track.id.Value(),
+                                    MakeAudioCapabilityRequest(track, codec));
+      return;
+    }
+  }
+}
+
 bool PlaysInOutputMode(const RenditionCapability& capability,
                        std::optional<penumbra::OutputMode> output_mode) {
   return !output_mode.has_value() || !capability.output_modes.has_value() ||

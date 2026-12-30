@@ -1,0 +1,13 @@
+at 0.000000
+paragraph "vertical" v ltr
+align start
+shear 16.670000
+origin 55.000000 5.000000
+inline-size 90.000000
+text --- size 10.000000 "山"
+text --- size 5.000000 "やま"
+text --- size 10.000000 "の"
+break
+text --- size 10.000000 "最多1998年"
+text --- size 5.000000 "ルビサンプル"
+at 1.000000

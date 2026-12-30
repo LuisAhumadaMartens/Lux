@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "browser": "chrome-previous",
+  "version": "158.0.8127.107",
+  "platform": "linux",
+  "commit": "24887036dee08737dbf3f9f4510be000af189689",
+  "runId": "52582641426",
+  "runAttempt": "1",
+  "fixtures": [
+    {
+      "source": "/progressive.mp4",
+      "format": "H.264/AAC progressive MP4",
+      "status": "passed",
+      "outputPath": null,
+      "unsupportedCodecs": []
+    },
+    {
+      "source": "/mse/hls-ts.m3u8",
+      "format": "H.264/AAC HLS TS",
+      "status": "passed",
+      "outputPath": null,
+      "unsupportedCodecs": []
+    },
+    {
+      "source": "/mse/hls-fmp4.m3u8",
+      "format": "H.264/AAC HLS fMP4",
+      "status": "passed",
+      "outputPath": null,
+      "unsupportedCodecs": []
+    },
+    {
+      "source": "/mse/dash.mpd",
+      "format": "H.264/AAC DASH",
+      "status": "passed",
+      "outputPath": null,
+      "unsupportedCodecs": []
+    },
+    {
+      "source": "/mse/matroska.mkv",
+      "format": "H.264/AAC Matroska remuxed to fMP4",
+      "status": "passed",
+      "outputPath": null,
+      "unsupportedCodecs": []
+    },
+    {
+      "source": "/stamped.mp4",
+      "format": "AV1 progressive MP4",
+      "status": "passed",
+      "outputPath": null,
+      "unsupportedCodecs": []
+    },
+    {
+      "source": "/progressive/stamped_vp9_opus.webm",
+      "format": "VP9 and Opus in WebM",
+      "status": "passed",
+      "outputPath": null,
+      "unsupportedCodecs": []
+    },
+    {
+      "source": "/progressive/stamped_av1_opus.webm",
+      "format": "AV1 and Opus in WebM",
+      "status": "passed",
+      "outputPath": null,
+      "unsupportedCodecs": []
+    },
+    {
+      "source": "/progressive/stamped_vp9_opus.mkv",
+      "format": "VP9 and Opus in Matroska",
+      "status": "passed",
+      "outputPath": null,
+      "unsupportedCodecs": []
+    },
+    {
+      "source": "/progressive/stamped_h264_aac.mkv",
+      "format": "H.264 and AAC in Matroska",
+      "status": "passed",
+      "outputPath": null,
+      "unsupportedCodecs": []
+    }
+  ]
+}
