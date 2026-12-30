@@ -409,8 +409,8 @@ timers and applies no effects.
 
 Sideways scrolls seek on the bar when [`ui.seek_on_horizontal_scroll`](../reference/settings/ui.md#ui.seek_on_horizontal_scroll)
 is enabled. The setting is off by default and takes effect on the next wheel event. The scroll starts at the pointer
-and moves ten points for each unit of the wheel event. It ends after 420 ms without scrolling, or at once on a press
-or a key. Losing focus cancels it. While it lasts, vertical movement is ignored. A vertical scroll changes the volume,
+and moves ten points for each unit of the wheel event. It follows `playback.seek.drag_mode` as a drag does. It ends
+after 420 ms without scrolling, or at once on a press or a key. Losing focus cancels it. While it lasts, vertical movement is ignored. A vertical scroll changes the volume,
 and a sideways wobble inside it does not seek. With scroll seeking enabled, vertical movement under half a unit over
 the seek bar is ignored so the start of a drag does not change the volume.
 
