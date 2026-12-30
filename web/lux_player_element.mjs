@@ -6,6 +6,7 @@ import { LuxCaptions } from "./lux_captions.mjs";
 import { LuxUi, LuxUiEffect, LuxUiSizeSection, LuxUiThemeSection, LuxUiViewSection, luxUiSectionNames } from "./lux_ui.mjs";
 import { resolveSourceUrl } from "./media_output.mjs";
 import { isPhone, PresentationController } from "./presentation.mjs";
+import { STATISTICS_STYLE, StatisticsEntry, statisticsIcon } from "./statistics_entry.mjs";
 import { SlideMotion, SwipeGesture } from "./swipe_gesture.mjs";
 import { playerWidthMetrics, playerWidthThresholds } from "./generated/player_widths.mjs";
 import { ThemeFonts } from "./theme_fonts.mjs";
@@ -66,6 +67,7 @@ const SETTING_DEFAULTS = Object.freeze({
   "ui.keyboard_shortcuts.enabled": true,
   "ui.double_tap_seek.devices": Object.freeze(["touch"]),
   "ui.seek_on_horizontal_scroll": false,
+  "ui.statistics.enabled": true,
   "ui.spatial_navigation": "auto",
   "ui.fullscreen.mode": "auto",
   "ui.fullscreen.lock_orientation": "content",
@@ -132,10 +134,6 @@ const LABEL_OVERRIDES = Object.freeze({
   "menu.captions": "captions",
   "menu.captions.off": "captionsOff",
   "menu.speed": "speed",
-});
-
-const CHROME_ICONS = Object.freeze({
-  stats: "icon.stats",
 });
 
 const PRESENTATION_NAMES = Object.freeze({
@@ -779,7 +777,7 @@ button.error-exit {
   align-items: center;
   gap: var(--lux-spacing-small);
 }
-.leading, .trailing, .custom, .progress {
+.leading, .trailing, .progress {
   display: flex;
   align-items: center;
   gap: var(--lux-spacing-small);
@@ -867,7 +865,7 @@ ${AD_DOTS_STYLE}
   flex: 1;
   min-width: 0;
 }
-.row .slot, .row > .custom {
+.row .slot {
   display: contents;
 }
 .region[data-region="edge"] .seekbar {
@@ -972,7 +970,7 @@ ${AD_DOTS_STYLE}
   inset: 0 0 var(--lux-ad-reserved) 0;
 }
 .root[data-ad] .captions,
-.root[data-ad] .controls :is(.progress, .time, .title, [data-chrome]) {
+.root[data-ad] .controls :is(.progress, .time, .title) {
   display: none;
 }
 .frame[data-sized]:not([data-fullscreen]):has(> .root:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"][data-ad="ui"]) {
@@ -1348,7 +1346,7 @@ input.volume {
 .root[data-layout="tv"] .bar:not(.row) {
   flex-wrap: wrap;
 }
-.root[data-layout="tv"] :is(.leading, .custom, .trailing) {
+.root[data-layout="tv"] :is(.leading, .trailing) {
   display: contents;
 }
 .root:is([data-layout="mobile"], [data-layout="tv"]) input.volume {
@@ -1454,9 +1452,6 @@ input.volume {
 .root[data-control-spacing]:not([data-ad]) .controls .row button[data-control="live"] {
   margin-inline: 0;
   gap: var(--lux-spacing-tight);
-}
-.root[data-control-spacing]:not([data-ad]) .controls .row > .custom > button {
-  margin-inline-end: calc(var(--control-button-gap) - var(--control-gap) - var(--control-overhang));
 }
 .root[data-control-spacing]:not([data-ad]) .controls .row .time {
   flex: none;
@@ -2029,7 +2024,7 @@ button[data-volume-bridge="sideways"]::after {
 .root[data-width-small]:has(.stats:not([hidden])) .seek-feedback {
   display: none;
 }
-.stats {
+${STATISTICS_STYLE}.stats {
   position: absolute;
   top: var(--lux-spacing-medium);
   left: var(--lux-spacing-medium);
@@ -2041,13 +2036,19 @@ button[data-volume-bridge="sideways"]::after {
   overscroll-behavior: contain;
   z-index: var(--lux-layer-controls);
   margin: 0;
-  padding: var(--lux-spacing-small) var(--lux-spacing-medium);
-  display: grid;
-  grid-template-columns: auto auto;
-  gap: var(--lux-spacing-tight) var(--lux-spacing-medium);
+  padding: var(--lux-spacing-small) var(--statistics-action-space) var(--lux-spacing-small) var(--lux-spacing-medium);
   border-radius: var(--lux-radius-medium);
   background: var(--lux-color-surface-scrim);
   font-size: var(--lux-typography-font_size-caption);
+}
+.stats[hidden] {
+  display: none;
+}
+.stats dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: var(--lux-spacing-tight) var(--lux-spacing-medium);
 }
 .stats dt {
   color: var(--lux-color-text-secondary);
@@ -2234,6 +2235,7 @@ export class LuxPlayerElement extends HTMLElement {
   #configuredLabels = new Set();
   #reportedPresentationAvailability = new Map();
   #statsOn = false;
+  #statisticsEntry = null;
   #announced = 0;
   #playheadFrame = null;
   #pointer = null;
@@ -3090,7 +3092,7 @@ export class LuxPlayerElement extends HTMLElement {
     } else if (this.#themeLayout.active) {
       this.#themeLayout.reset();
       parts.controls.removeAttribute("data-themed");
-      parts.bar.replaceChildren(parts.leading, parts.time, parts.spacer, parts.custom, parts.trailing);
+      parts.bar.replaceChildren(parts.leading, parts.time, parts.spacer, parts.trailing);
       parts.controls.replaceChildren(parts.progress, parts.bar);
     }
     this.#timeText = null;
@@ -3506,6 +3508,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #disposeUi() {
+    this.#statisticsEntry?.dispose();
     this.#resetSlide();
     this.#rejectedPointerRelease = null;
     this.#surfaceTap = null;
@@ -3648,14 +3651,17 @@ export class LuxPlayerElement extends HTMLElement {
     });
     const adBand = element("div", { part: "ad-band", class: "ad-band", hidden: "" });
     const adContainer = element("div", { part: "ad-container", class: "ad-container" });
-    const stats = element("dl", { part: "stats", class: "stats", hidden: "", tabindex: "0" });
+    const statsRows = element("dl");
+    const statsClose = element("button", { part: "button stats-close-button", type: "button", class: "stats-action close" });
+    const statsCopy = element("button", { part: "button stats-copy-button", type: "button", class: "stats-action copy" });
+    statsClose.append(statisticsIcon(this.ownerDocument, "close"));
+    statsCopy.append(statisticsIcon(this.ownerDocument, "copy"));
+    const stats = element("div", { part: "stats", class: "stats", hidden: "", tabindex: "0", role: "group" }, [
+      statsClose, statsCopy, statsRows,
+    ]);
 
     const time = element("span", { part: "time", class: "time", dir: "ltr" });
     const timeSecondary = element("span", { part: "time time-secondary", class: "time", dir: "ltr" });
-    const statsButton = element("button", {
-      part: "button stats-button", type: "button", "data-chrome": "stats", "aria-pressed": "false",
-    }, [iconNode()]);
-    const custom = element("div", { class: "custom" }, [statsButton]);
 
     const buffered = element("div", { class: "buffers" });
     const played = element("div", { part: "seekbar-played", class: "played" });
@@ -3675,7 +3681,7 @@ export class LuxPlayerElement extends HTMLElement {
     const leading = element("div", { class: "leading" });
     const trailing = element("div", { class: "trailing" });
     const spacer = element("span", { class: "spacer" });
-    const bar = element("div", { part: "bar", class: "bar" }, [leading, time, spacer, custom, trailing]);
+    const bar = element("div", { part: "bar", class: "bar" }, [leading, time, spacer, trailing]);
     const controls = element("div", { part: "controls", class: "controls", role: "group", dir: "ltr" }, [progress, bar]);
     const menuList = element("ul", { role: "menu" });
     const menuClose = element("button", { class: "menu-close", type: "button", text: "×" });
@@ -3714,15 +3720,15 @@ export class LuxPlayerElement extends HTMLElement {
     this.#parts = {
       dialog, surface, picture, video, canvas, poster, captions, overlaySlot, replayOverlay, spinner: spinnerIcon,
       error, errorBody, errorTitle, errorMessage, errorRetry, errorCode, errorCodeText, errorExit,
-      adBand, adContainer, stats, statsButton,
+      adBand, adContainer, stats, statsRows, statsClose, statsCopy,
       rotateHint, buffered, played, markers, seek, seekbar, track, scrubTime, controls, menu, menuClose, menuList, politeLive,
-      assertiveLive, bar, progress, leading, trailing, time, timeSecondary, custom, spacer, topRegions, centreRegions,
+      assertiveLive, bar, progress, leading, trailing, time, timeSecondary, spacer, topRegions, centreRegions,
       minimalChrome, minimalPlay, minimalFullscreen, minimalProgress,
     };
     this.#themeLayout = new ThemeLayout({
       element,
       hosts: { top: topRegions, centre: centreRegions, bottom: controls, edge: controls },
-      fixed: { time, timeSecondary, chrome: custom },
+      fixed: { time, timeSecondary },
     });
     this.#setIcon(spinnerIcon, "icon.spinner");
     this.#setIcon(errorSymbol, "icon.error");
@@ -3894,11 +3900,30 @@ export class LuxPlayerElement extends HTMLElement {
       setting: (key) => this.#setting(key),
       highContrast: () => this.#contexts().contrast === "high",
     });
-    statsButton.addEventListener("click", () => {
-      this.#statsOn = !this.#statsOn;
-      this.#renderStats();
-      this.#renderChrome();
+    statsClose.addEventListener("click", () => this.#showStatistics(false));
+    statsCopy.addEventListener("click", () => this.#copyStatistics());
+    this.#statisticsEntry = new StatisticsEntry({
+      root,
+      host: {
+        allowed: () => this.#statisticsAllowed(),
+        panelOpen: () => !this.#parts.stats.hidden,
+        showPanel: (visible) => this.#showStatistics(visible),
+        menuOpen: () => this.#sections.menu?.open === true,
+        closeMenu: () => {
+          if (this.#sections.menu?.open === true) {
+            this.#send("OPEN_MENU");
+          }
+        },
+        keepAwake: () => this.#send("POINTER_ACTIVITY"),
+        restoreFocus: (target) => this.#focusAfterStatistics(target),
+        labels: (entered, total) => ({
+          code: this.#text("statistics.code"),
+          swipe: this.#text("statistics.swipe"),
+          progress: this.#text("statistics.progress", { entered, total }),
+        }),
+      },
     });
+    root.append(this.#statisticsEntry.element);
     menu.addEventListener("click", (event) => this.#onMenuClick(event));
     menu.addEventListener("scroll", () => this.#syncMenuFade());
     this.#applyLanguage();
@@ -4287,7 +4312,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#fitFrame = globalThis.requestAnimationFrame(() => {
       this.#fitFrame = null;
       for (const node of [this, this.#root, this.#parts.controls, this.#parts.captions, this.#parts.time,
-        this.#parts.timeSecondary, this.#parts.statsButton]) {
+        this.#parts.timeSecondary]) {
         this.#layoutObserver.observe(node);
       }
     });
@@ -5276,7 +5301,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (active !== null && this.adContainer.contains(active)) {
       return;
     }
-    if (active !== focusable && !(this.#canNavigateCustomChrome() && this.#parts.custom.contains(active))) {
+    if (active !== focusable) {
       focusable.focus({ preventScroll: true });
     }
   }
@@ -6118,7 +6143,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (!node.matches(":focus-visible")) {
       return;
     }
-    if (this.#sections.focus.target === name && !this.#parts.custom.contains(event.relatedTarget)) {
+    if (this.#sections.focus.target === name) {
       return;
     }
     const id = Number(node.getAttribute("data-control-id"));
@@ -6133,41 +6158,6 @@ export class LuxPlayerElement extends HTMLElement {
 
   #chromeVisible() {
     return this.#root.getAttribute("data-controls") !== "hidden";
-  }
-
-  #canNavigateCustomChrome() {
-    return this.#layout === "tv" && this.controls && this.#chromeVisible()
-      && !this.#root.hasAttribute("data-width-minimal")
-      && !this.#sections.modes?.ad.active && !this.#sections.menu?.open;
-  }
-
-  #onTvChromeArrow(target, key) {
-    const { custom, seek } = this.#parts;
-    const onCustom = custom.contains(target);
-    const horizontal = key === "ArrowLeft" || key === "ArrowRight";
-    const row = [...(custom.closest(".bar")?.querySelectorAll("button, input") ?? [])]
-      .filter((control) => control !== seek && this.#visibleControl(control));
-    const hasSeek = this.#visibleControl(seek);
-    let next;
-    if (horizontal) {
-      const index = row.indexOf(target);
-      if (index >= 0) {
-        const forward = (key === "ArrowRight") !== (this.#parts.controls.dir === "rtl");
-        next = row[index + (forward ? 1 : -1)];
-      } else if (target === this.#root && !hasSeek && row.every((control) => custom.contains(control))) {
-        next = row[0];
-      }
-    } else if (key === "ArrowUp" && onCustom && hasSeek) {
-      next = seek;
-    } else if (key === "ArrowDown" && target === seek) {
-      next = row[0];
-    }
-    if (!onCustom && (next === undefined || !custom.contains(next))) {
-      return false;
-    }
-    next?.focus({ preventScroll: true });
-    this.#send("POINTER_ACTIVITY");
-    return true;
   }
 
   #skipHiddenFocus(target, key) {
@@ -6299,10 +6289,6 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     const shortcuts = this.#shortcutsEnabled();
-    if (direction !== undefined && this.#canNavigateCustomChrome() && this.#onTvChromeArrow(target, key)) {
-      event.preventDefault();
-      return;
-    }
     if (direction !== undefined && (shortcuts || tv) && this.#skipHiddenFocus(target, key)) {
       event.preventDefault();
       return;
@@ -6403,9 +6389,6 @@ export class LuxPlayerElement extends HTMLElement {
     presentation.refresh();
     this.#reportFullscreenAvailability();
     this.#reportPresentationAvailability("PICTURE_IN_PICTURE", player !== null && presentation.pictureInPictureAvailable);
-    parts.statsButton.setAttribute("aria-label", this.#labels.stats);
-    parts.statsButton.setAttribute("aria-pressed", String(this.#statsOn));
-    this.#setIcon(parts.statsButton.firstChild, CHROME_ICONS.stats);
     this.#syncCaptions();
   }
 
@@ -6414,13 +6397,64 @@ export class LuxPlayerElement extends HTMLElement {
     this.#parts.replayOverlay.hidden = !this.controls || button === undefined || button.hidden;
   }
 
-  #renderStats() {
+  #statisticsAllowed() {
+    const root = this.#root;
+    return this.#ui !== null && this.#setting("ui.statistics.enabled") !== false
+      && !root.hasAttribute("data-width-minimal") && !root.hasAttribute("data-ad") && this.#parts.error.hidden;
+  }
+
+  #showStatistics(visible) {
     const stats = this.#parts.stats;
-    stats.hidden = !this.#statsOn || this.#root.hasAttribute("data-width-minimal");
+    const focused = stats.contains(this.#root.getRootNode().activeElement);
+    this.statsVisible = visible;
+    if (visible && !stats.hidden) {
+      this.#parts.statsClose.focus({ preventScroll: true });
+    } else if (!visible && focused) {
+      this.#focusAfterStatistics(null);
+    }
+  }
+
+  #focusAfterStatistics(target) {
+    const destination = target !== null && this.#visibleControl(target)
+      ? target : this.#controlNodes.get("settings")?.node;
+    (destination !== undefined && this.#visibleControl(destination) ? destination : this.#root)
+      .focus({ preventScroll: true });
+  }
+
+  #copyStatistics() {
+    const { statsRows, statsCopy } = this.#parts;
+    const text = [...statsRows.querySelectorAll("dt")]
+      .map((term) => `${term.textContent}: ${term.nextElementSibling.textContent}`).join("\n");
+    globalThis.navigator?.clipboard?.writeText(text).then(() => {
+      statsCopy.setAttribute("data-copied", "");
+      statsCopy.setAttribute("aria-label", this.#text("statistics.copied"));
+      statsCopy.replaceChildren(statisticsIcon(this.ownerDocument, "check"));
+    }).catch(() => {});
+  }
+
+  #resetStatisticsCopy() {
+    const { statsCopy } = this.#parts;
+    if (statsCopy.hasAttribute("data-copied")) {
+      statsCopy.removeAttribute("data-copied");
+      statsCopy.replaceChildren(statisticsIcon(this.ownerDocument, "copy"));
+    }
+  }
+
+  #renderStats() {
+    this.#statisticsEntry.sync();
+    const { stats, statsRows, statsClose, statsCopy } = this.#parts;
+    stats.hidden = !this.#statsOn || !this.#statisticsAllowed();
     if (stats.hidden) {
-      stats.replaceChildren();
+      statsRows.replaceChildren();
+      this.#resetStatisticsCopy();
       return;
     }
+    stats.setAttribute("aria-label", this.#labels.stats);
+    statsClose.setAttribute("aria-label", this.#text("statistics.close"));
+    if (!statsCopy.hasAttribute("data-copied")) {
+      statsCopy.setAttribute("aria-label", this.#text("statistics.copy"));
+    }
+    statsCopy.hidden = this.#layout === "tv";
     const rows = [];
     const player = this.#player;
     let snapshot = null;
@@ -6474,7 +6508,7 @@ export class LuxPlayerElement extends HTMLElement {
     for (const [label, extra] of Object.entries(this.#statsExtras)) {
       rows.push([label, String(extra)]);
     }
-    stats.replaceChildren(...rows.flatMap(([label, text]) => [element("dt", { text: label }), element("dd", { text })]));
+    statsRows.replaceChildren(...rows.flatMap(([label, text]) => [element("dt", { text: label }), element("dd", { text })]));
   }
 
   #render() {

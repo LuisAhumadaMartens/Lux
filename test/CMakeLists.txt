@@ -109,6 +109,10 @@ if(LUX_NODE_EXECUTABLE)
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
       "${PROJECT_SOURCE_DIR}/web/glass_surface.test.mjs"
     LABELS unit)
+  lux_add_test(NAME web_statistics_entry_test
+    COMMAND "${LUX_NODE_EXECUTABLE}" --test
+      "${PROJECT_SOURCE_DIR}/web/statistics_entry.test.mjs"
+    LABELS unit)
   lux_add_test(NAME web_swipe_gesture_test
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
       "${PROJECT_SOURCE_DIR}/web/swipe_gesture.test.mjs"

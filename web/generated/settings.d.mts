@@ -234,6 +234,7 @@ export interface LuxSettingValues {
   "ui.spatial_navigation": "auto" | "on" | "off";
   "ui.spinner.delay_ms": number;
   "ui.spinner.size_px": number;
+  "ui.statistics.enabled": boolean;
   "ui.surface.bottom_shade.height": number;
   "ui.surface.bottom_shade.near_strength": number;
   "ui.surface.bottom_shade.rest_strength": number;

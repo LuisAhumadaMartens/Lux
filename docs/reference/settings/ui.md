@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-71 settings in the `ui` namespace. See the [settings reference index](README.md).
+72 settings in the `ui` namespace. See the [settings reference index](README.md).
 
 <a id="ui.controls.auto_hide_ms"></a>
 
@@ -1016,6 +1016,23 @@ Width of the buffering spinner in logical pixels. Zero uses the size of the rend
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+
+<a id="ui.statistics.enabled"></a>
+
+## `ui.statistics.enabled`
+
+Whether playback statistics can be opened. When off there is no hold on the settings button, no code and no panel, whatever `qoe.enabled` says.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `true` |
+| Platforms | Web |
+| Mutability | Live |
+| Audience | End user |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `no` |
 
 <a id="ui.surface.bottom_shade.height"></a>
 
