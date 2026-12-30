@@ -118,6 +118,11 @@
       "type": "boolean",
       "url": "reference/settings/ads/#ads.ima.debug.enabled"
     },
+    "ads.ima.load_video_timeout_ms": {
+      "default": 8000,
+      "type": "integer",
+      "url": "reference/settings/ads/#ads.ima.load_video_timeout_ms"
+    },
     "ads.ima.locale": {
       "default": "",
       "type": "string",

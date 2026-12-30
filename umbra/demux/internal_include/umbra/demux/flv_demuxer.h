@@ -28,6 +28,7 @@ class FlvDemuxer final : public Demuxer {
 
   void SetSourceInfo(std::optional<uint64_t> size, bool seekable) override;
   [[nodiscard]] uint64_t NextOffset() const override;
+  [[nodiscard]] bool LeftOutVideo() const override;
   [[nodiscard]] absl::Status Append(uint64_t offset,
                                     penumbra::SharedBytes bytes) override;
   void EndOfInput() override;

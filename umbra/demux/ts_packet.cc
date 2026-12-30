@@ -84,6 +84,8 @@ EsDescriptors ParseDescriptors(std::span<const uint8_t> data) {
       result.ac3 = result.ac3 || format == "AC-3";
       result.eac3 = result.eac3 || format == "EAC3";
       result.id3 = result.id3 || format == "ID3 ";
+      result.video = result.video || format == "AV01" || format == "HEVC" ||
+                     format == "VC-1" || format == "drac";
     } else if (tag == kDescriptorLanguage && body.size() >= 4 &&
                result.language.empty()) {
       result.language.assign(body.begin(), body.begin() + 3);

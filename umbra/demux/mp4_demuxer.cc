@@ -232,6 +232,31 @@ std::vector<uint32_t> PcmFrameBytes(const TrackDef& def) {
   return bytes;
 }
 
+bool IsChapterPictureTrack(const Movie& movie, const TrackDef& def) {
+  return def.handler == kHandlerVideo &&
+         std::ranges::find(movie.chapter_track_ids, def.track_id) !=
+             movie.chapter_track_ids.end();
+}
+
+void ExcludeChapterPictures(Movie& movie) {
+  for (TrackDef& def : movie.tracks) {
+    if (!IsChapterPictureTrack(movie, def)) {
+      continue;
+    }
+    for (SampleEntryInfo& entry : def.entries) {
+      entry.stream.reset();
+      entry.skip_reason = "the track contains chapter pictures";
+    }
+  }
+}
+
+bool IsSingleImageTrack(const TrackDef& def) {
+  return def.table.sample_count == 1 && def.entries.size() == 1 &&
+         (def.entries.front().format == FourCc('j', 'p', 'e', 'g') ||
+          def.entries.front().format == FourCc('m', 'j', 'p', 'a') ||
+          def.entries.front().format == FourCc('p', 'n', 'g', ' '));
+}
+
 bool IsLosslessOnly(const TrackDef& def) {
   return std::ranges::all_of(def.entries, [](const SampleEntryInfo& entry) {
     return !entry.stream.has_value() ||
@@ -768,7 +793,19 @@ void Mp4Demuxer::RefuseUndecodable(Movie& movie) {
   }
 }
 
+bool Mp4Demuxer::LeftOutMovingPicture(const Movie& movie,
+                                      const std::vector<Track>& built) {
+  return std::ranges::any_of(movie.tracks, [&](const TrackDef& def) {
+    return def.handler == kHandlerVideo && !IsSingleImageTrack(def) &&
+           !IsChapterPictureTrack(movie, def) &&
+           std::ranges::none_of(built, [&](const Track& track) {
+             return &movie.tracks[track.def_index] == &def;
+           });
+  });
+}
+
 absl::Status Mp4Demuxer::BuildTracks(Movie movie) {
+  ExcludeChapterPictures(movie);
   ApplySampleTableFrameRates(movie);
   RefuseUndecodable(movie);
   std::vector<Track> built;
@@ -835,6 +872,7 @@ absl::Status Mp4Demuxer::BuildTracks(Movie movie) {
   if (built.empty()) {
     return codec::Unsupported("the file has no supported track");
   }
+  left_out_video_ = LeftOutMovingPicture(movie, built);
   movie_ = std::move(movie);
   tracks_ = std::move(built);
   expected_dts_ = std::move(expected);
