@@ -439,6 +439,8 @@ std::vector<PortCase> BrokenFakePortCases() {
                            {.url_stale_ticket_after_seek = true}));
   cases.push_back(MakeCase("broken_url_selects_without_feature",
                            {.url_selects_without_feature = true}));
+  cases.push_back(MakeCase("broken_url_lists_break_only_at_start",
+                           {.url_lists_break_only_at_start = true}));
   return cases;
 }
 

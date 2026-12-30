@@ -90,6 +90,9 @@ absl::Status FakeUrlPlayer::EmitMediaChanged() {
     if (!described.ok()) {
       return described.status();
     }
+    if (faults_.lists_break_only_at_start && played_interstitials_.empty()) {
+      described->interstitials.clear();
+    }
     change.description =
         std::make_shared<const UrlMediaDescription>(*std::move(described));
   }

@@ -117,6 +117,12 @@ foreach(_expectation IN LISTS _broken_port_expectations)
   set_tests_properties("${_name}" PROPERTIES WILL_FAIL TRUE)
 endforeach()
 
+add_test(NAME penumbra_broken_port.broken_url_lists_break_only_at_start
+  COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/test/penumbra_conformance/check_failure.py"
+    --executable "$<TARGET_FILE:penumbra_broken_port_conformance_test>"
+    --case "Conformance/UrlPlayerConformance.ReportsRequestedInterstitialsInContentTime/broken_url_lists_break_only_at_start"
+    --diagnostic "the port activated the break before listing it")
+
 function(lux_check_broken_evidence port test diagnostic)
   add_test(NAME "penumbra_broken_port.${port}.EvidenceConformance.${test}"
     COMMAND "${Python3_EXECUTABLE}"

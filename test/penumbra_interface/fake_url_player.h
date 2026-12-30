@@ -27,6 +27,7 @@ struct FakeUrlFaults {
   bool presents_after_end = false;
   bool stale_ticket_after_seek = false;
   bool selects_without_feature = false;
+  bool lists_break_only_at_start = false;
 };
 
 struct FakeUrlMedia {

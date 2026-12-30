@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <limits>
@@ -577,8 +578,8 @@ TEST_P(UrlPlayerConformance, ReportsRequestedInterstitialsInContentTime) {
   EXPECT_FALSE(event.id.empty());
   EXPECT_TRUE(event.start.is_finite());
   EXPECT_FALSE(schedule->active_interstitial_id.has_value());
-  Run([&] { ASSERT_TRUE(CurrentUrlPlayer().SetPlaybackRate(1.0).ok()); });
   std::size_t seen = Receiver().Events().size();
+  Run([&] { ASSERT_TRUE(CurrentUrlPlayer().SetPlaybackRate(1.0).ok()); });
   ASSERT_TRUE(
       ElapseUrl(kLoadLimit, [&](const std::vector<PlayerEvent>& events) {
         for (; seen < events.size(); ++seen) {
@@ -599,6 +600,33 @@ TEST_P(UrlPlayerConformance, ReportsRequestedInterstitialsInContentTime) {
   EXPECT_GE(snapshot->media_time, event.start - fixture->position_tolerance);
   EXPECT_LE(snapshot->media_time, event.start + fixture->position_tolerance);
   ASSERT_TRUE(ElapseUrl(kLoadLimit, Reached(PlayerState::kEndOfStream, 2)));
+  const auto events = Receiver().Events();
+  const auto eos = FirstState(events, PlayerState::kEndOfStream, 2);
+  ASSERT_TRUE(eos.has_value());
+  bool listed = false;
+  bool active = false;
+  bool resumed = false;
+  for (size_t i = 0; i < *eos; ++i) {
+    const auto* changed = std::get_if<MediaChanged>(&events[i].detail);
+    if (!changed || events[i].ticket != config.initial_ticket) {
+      continue;
+    }
+    ASSERT_TRUE(changed->description);
+    const auto& report = *changed->description;
+    if (report.active_interstitial_id) {
+      ASSERT_TRUE(listed) << "the port activated the break before listing it";
+      EXPECT_EQ(report.active_interstitial_id, event.id);
+      active = true;
+    } else {
+      EXPECT_TRUE(report.interstitial_time.is_unknown());
+      resumed = resumed || active;
+      listed = listed || std::ranges::any_of(report.interstitials,
+                                             [&](const auto& marker) {
+                                               return marker.id == event.id;
+                                             });
+    }
+  }
+  EXPECT_TRUE(resumed);
   const auto ended = UrlDescription();
   ASSERT_TRUE(ended.has_value());
   EXPECT_FALSE(ended->active_interstitial_id.has_value());
