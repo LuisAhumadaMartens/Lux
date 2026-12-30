@@ -32,12 +32,15 @@ def check_aar(aar):
 
 def check_pom(pom):
     dependencies = {
-        artifact.text for artifact in ET.parse(pom).iterfind(".//{*}dependency/{*}artifactId")
+        (dependency.findtext("{*}groupId"), dependency.findtext("{*}artifactId"))
+        for dependency in ET.parse(pom).iterfind(".//{*}dependency")
     }
-    if any(dependency and "desugar_jdk_libs" in dependency for dependency in dependencies):
+    if any(artifact and "desugar_jdk_libs" in artifact for _, artifact in dependencies):
         raise ValueError("release POM declares a test-only desugaring dependency")
-    if "interactivemedia" not in dependencies:
+    if ("com.google.ads.interactivemedia.v3", "interactivemedia") not in dependencies:
         raise ValueError("IMA release POM is missing the IMA SDK dependency")
+    if ("cat.lux", "lux-core") not in dependencies:
+        raise ValueError("IMA release POM must depend on cat.lux:lux-core")
 
 
 def main():
