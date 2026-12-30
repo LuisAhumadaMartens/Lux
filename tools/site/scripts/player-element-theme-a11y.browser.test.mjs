@@ -252,7 +252,7 @@ function inspectTargets(tab, selector) {
 function buttonArea(theme, density, { stacked, below }) {
   const { icon, reach, scale, bottom = reach, buttonGap = theme.buttonGap, rows = 1 } = buttonAreas[density];
   assert.ok(below === reach || below === bottom, `${theme.name}: ${below} px under the icon`);
-  const above = stacked ? Math.min(reach, Math.round(theme.rowGap * rows) * scale / 2) : reach;
+  const above = stacked ? Math.min(reach, Math.floor(Math.round(theme.rowGap * rows) * scale / 2)) : reach;
   return { width: icon + Math.min(reach * 2, buttonGap * scale), height: above + icon + below };
 }
 

@@ -205,7 +205,8 @@ every theme layout:
 - With `spacing` in the `layout` section, `BarSpacingFor` turns the values of the theme into the distances for the
   window, with the limits of small windows, portrait, touch and television. The icons then sit at the margins and their
   targets reach beyond them, up to `target.minimum`. `ButtonTarget` and `SeekTarget` end a target in the middle of the
-  space to its neighbour, or at the lower edge of the window. An `edge` row lies on the lower edge, and its track
+  space to its neighbour, or at the lower edge of the window. At rest, `WholePixels` in `compose.cc` moves the edges of
+  the drawn track to whole pixels of the display, as a browser does. An `edge` row lies on the lower edge, and its track
   grows upwards. An ad break uses the standard distances.
 - `Layout::captions` holds the height of the captions for the size of the window when the theme sets `captions_px`. The
   painter counts a strip of that height along the lower edge as occupied, so the text of a

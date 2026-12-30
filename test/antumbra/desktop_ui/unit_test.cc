@@ -6579,17 +6579,18 @@ TEST(BarSpacingTest, NeighbouringTargetsMeetInTheMiddle) {
                                        .bottom_px = 14};
   const auto areas = [&dawn](const BarConditions& conditions) {
     const BarSpacing sizes = BarSpacingFor(dawn, conditions);
-    return std::array<float, 4>{sizes.reach, sizes.button_across,
-                                sizes.button_below, sizes.row_reach};
+    return std::array<float, 5>{sizes.reach, sizes.button_across,
+                                sizes.button_below, sizes.row_reach,
+                                sizes.seek_reach};
   };
   EXPECT_EQ(areas({.viewport = {960, 540}, .target = 44}),
-            (std::array<float, 4>{10, 10, 10, 6}));
+            (std::array<float, 5>{10, 10, 10, 6, 6}));
   EXPECT_EQ(areas({.viewport = {400, 225}, .target = 44}),
-            (std::array<float, 4>{10, 7, 10, 4.5F}));
+            (std::array<float, 5>{10, 7, 10, 4, 5}));
   EXPECT_EQ(areas({.viewport = {400, 225}, .target = 48, .touch = true}),
-            (std::array<float, 4>{12, 10, 10, 4.5F}));
+            (std::array<float, 5>{12, 10, 10, 4, 5}));
   EXPECT_EQ(areas({.viewport = {1920, 1080}, .target = 72, .tv = true}),
-            (std::array<float, 4>{18, 15, 18, 9}));
+            (std::array<float, 5>{18, 15, 18, 9, 9}));
 }
 
 TEST_F(LayoutTest, ThemedSpacingSharesTheSpaceBetweenTheTargets) {
@@ -7119,7 +7120,7 @@ TEST_F(ProgressTrackTest, ThemedTrackAndShadeAdvanceOnSeparateTimelines) {
     for (const DrawCommand& command : list.Commands()) {
       if (const auto* box = std::get_if<RoundedRectCommand>(&command);
           box != nullptr && box->fill == style_.played &&
-          box->rect.Centre().y == seek->track.Centre().y) {
+          std::abs(box->rect.Centre().y - seek->track.Centre().y) <= 0.5F) {
         return box->rect.height;
       }
     }
