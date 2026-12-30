@@ -2421,6 +2421,10 @@ test("drops the watch on an element that plays without saying so", async () => {
 test("returns to the position when playback interrupts a repaint", async () => {
   for (const play of [
     ({ environment }) => environment.controller.setPlaybackRate(1),
+    ({ element }) => {
+      element.paused = false;
+      element.dispatchEvent(new Event("play"));
+    },
     ({ element }) => element.dispatchEvent(new Event("playing")),
   ]) {
     const session = await pausedAfterSeek();
@@ -2433,6 +2437,17 @@ test("returns to the position when playback interrupts a repaint", async () => {
     assert.equal(elementEvents(session.environment).at(-1).currentTime, 7.3);
     assert.deepEqual(session.assignments, [7.3, 7.3 - 0.1, 7.3]);
   }
+});
+
+test("drops the old frame watch after a page seek", async () => {
+  const { element, assignments, callbacks, seeked, present, elapse } = await pausedAfterSeek();
+  present(7.28);
+  await elapse();
+  element.currentTime = 6.5;
+  await seeked();
+  await elapse(3);
+  assert.deepEqual(assignments, [7.3, 6.5]);
+  assert.equal(callbacks.size, 0);
 });
 
 test("keeps a seek of the page that interrupts a repaint", async () => {

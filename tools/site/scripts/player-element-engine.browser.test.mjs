@@ -3877,16 +3877,19 @@ test(`${browserName} shows the destination frame after a paused backward seek to
         await new Promise((resolve) => setTimeout(resolve, 800));
         const deadline = performance.now() + 10000;
         let held = null;
-        let stamp = null;
+        let stableStamp = null;
         while (performance.now() < deadline) {
           await new Promise((resolve) => setTimeout(resolve, 50));
           const picture = read(video);
-          stamp = picture === null ? null : picture & 0xffffff;
+          const stamp = picture === null ? null : picture & 0xffffff;
           if (video.seeking || stamp !== expected) held = null;
           else held ??= performance.now();
-          if (held !== null && performance.now() - held >= 1000) break;
+          if (held !== null && performance.now() - held >= 1000) {
+            stableStamp = stamp;
+            break;
+          }
         }
-        stamps.push(stamp);
+        stamps.push(stableStamp);
       }
       return { stamps, time: video.currentTime, paused: video.paused };
     }, seeks);

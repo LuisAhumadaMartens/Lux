@@ -27,6 +27,7 @@ const elementEvents = [
   "resize",
   "loadeddata",
   "canplay",
+  "play",
   "playing",
   "pause",
   "waiting",
@@ -932,6 +933,7 @@ export class MediaSourceController {
     }
     this.#epoch = reset.epoch;
     this.#reset = null;
+    if (reset.position != null) this.#watchPicture(reset.position);
     for (const [trackId, track] of this.#tracks) {
       const mimeType = reset.types.get(trackId);
       if (mimeType !== undefined && mimeType !== track.mimeType) {
@@ -942,11 +944,10 @@ export class MediaSourceController {
     this.#emitSnapshot();
     this.#runPending();
     this.#settle();
-    if (reset.position != null) this.#watchPicture();
   }
 
-  #watchPicture() {
-    this.#watchedPicture = { mediaTime: null, ticksAhead: 0 };
+  #watchPicture(position) {
+    this.#watchedPicture = { position, mediaTime: null, ticksAhead: 0 };
     this.#requestPresentedFrame();
   }
 
@@ -955,10 +956,11 @@ export class MediaSourceController {
         typeof this.#element.requestVideoFrameCallback !== "function") {
       return;
     }
+    const picture = this.#watchedPicture;
     this.#frameRequest = this.#element.requestVideoFrameCallback((_, { mediaTime }) => {
+      if (this.#watchedPicture !== picture) return;
       this.#frameRequest = null;
-      if (this.#watchedPicture === null) return;
-      this.#watchedPicture.mediaTime = mediaTime;
+      picture.mediaTime = mediaTime;
       this.#requestPresentedFrame();
     });
   }
@@ -979,8 +981,15 @@ export class MediaSourceController {
       this.#stopWatchingPicture();
       return;
     }
-    const ahead = this.#reset === null && this.#pendingSeek === null &&
-      !element.seeking && picture.mediaTime !== null &&
+    if (this.#reset !== null || this.#pendingSeek !== null || element.seeking) {
+      picture.ticksAhead = 0;
+      return;
+    }
+    if (Math.abs(element.currentTime - picture.position) > positionToleranceSeconds) {
+      this.#stopWatchingPicture();
+      return;
+    }
+    const ahead = picture.mediaTime !== null &&
       picture.mediaTime - element.currentTime > presentedAheadSeconds;
     picture.ticksAhead = ahead ? picture.ticksAhead + 1 : 0;
     if (picture.ticksAhead === repaintConfirmationTicks) {
@@ -1007,6 +1016,10 @@ export class MediaSourceController {
     const repaint = this.#repaint;
     if (repaint === null) return;
     const element = this.#element;
+    if (!element.paused) {
+      this.#abandonRepaint();
+      return;
+    }
     if (element.seeking && !(tick && ++repaint.ticks >= repaintPatienceTicks)) return;
     const expected = repaint.returning ? repaint.position : repaint.away;
     if (repaint.returning ||
@@ -1203,7 +1216,7 @@ export class MediaSourceController {
       this.#fail(kind, message);
       return;
     }
-    if (event.type === "playing") {
+    if (event.type === "play" || event.type === "playing") {
       this.#stopWatchingPicture();
       this.#abandonRepaint();
     }
