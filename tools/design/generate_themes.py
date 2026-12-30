@@ -27,7 +27,6 @@ SEPARATORS = {"/": "slash", "|": "bar", "·": "dot"}
 
 PENDING = {
     "ad_accent": 2900,
-    "play_button": 2900,
     "settings": 2875,
     "skip": 2875,
     "volume": 2875,
@@ -36,7 +35,6 @@ PENDING = {
 
 PARTLY_DRAWN = {
     "bar.chapters": 2900,
-    "glass": 2900,
 }
 
 
@@ -198,7 +196,9 @@ def bar_surface(glass):
         "surfaces": {"bar": {
             "kind": "glass", "filter": "bar_glass", "tint": "{color.ink}",
             "fallback": "{color.surface.elevated}"}},
-        "settings": {"ui.surface.glass.enabled": True},
+        "settings": {
+            "ui.surface.glass.enabled": True,
+            "ui.controls.glass": "awake" if glass == "awake" else "inset"},
     }
 
 
@@ -224,6 +224,7 @@ def manifest_of(template, recipe, layout):
         **shade_settings(recipe["shade"]),
         **spacing_settings(recipe["spacing"]),
         **time_settings(recipe["time"]),
+        "ui.controls.centre_play": recipe["play_button"],
         **template["settings"],
         **surface.get("settings", {}),
     }

@@ -333,11 +333,13 @@
       "elapsed_remaining"
     ],
     "ui.time.separator": "bar",
+    "ui.controls.centre_play": "glass",
     "ui.progress.preview": "thumbnail",
     "ui.controls.auto_hide_ms": 2500,
     "ui.controls.idle": "hidden",
     "ui.video.fill.mode": "solid",
     "ui.video.fill.color": "{player.video.backdrop}",
-    "ui.surface.glass.enabled": true
+    "ui.surface.glass.enabled": true,
+    "ui.controls.glass": "awake"
   }
 }

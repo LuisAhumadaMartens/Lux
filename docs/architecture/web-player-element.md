@@ -92,6 +92,9 @@ the edge have most of theirs above the icon and sit at least one target above th
 drawn. The free space between the bar and the buttons still belongs to the bar. An `edge` seek bar covers the lower edge
 of the player instead of sitting above it, and grows upwards. An ad break keeps the standard distances.
 
+`centre_play.mjs` draws the centre play button inside the picture surface, so a swipe that starts on it still reaches the
+gestures of the picture. It is hidden from assistive technology and takes no focus, because the bar has the same button.
+
 ## Preferred aspect ratio
 
 The element applies the `size` section of the UI, which carries the ratio that

@@ -456,7 +456,8 @@ class Packer {
                         .tv = modes.layout == umbra::ui::Layout::kTv,
                         .fullscreen = modes.presentation ==
                                       umbra::ui::PresentationMode::kFullscreen,
-                        .edge = edge_overlay_});
+                        .edge = edge_overlay_,
+                        .glass = view_model_->layout.glass});
     }
   }
 
@@ -507,6 +508,7 @@ class Packer {
     PlaceRegions(top, centre, bottom, edge);
     PlaceContentElements(layout_, *input_, *style_, layout_.band.height);
     layout_.menu = PlaceMenu(*input_, layout_);
+    layout_.centre_play = PlaceCentrePlay();
     if (!inline_volume_ && !PlaceVolume()) {
       return Packer(*input_, true).Run();
     }
@@ -580,6 +582,56 @@ class Packer {
       return umbra::ui::FindControl(view_model_->controls.controls, id);
     }
     return Visible(id);
+  }
+
+  [[nodiscard]] std::optional<CentrePlayLayout> PlaceCentrePlay() const {
+    const umbra::ui::ModesSection& modes = view_model_->modes;
+    const umbra::ui::CentrePlay kind = view_model_->layout.centre_play;
+    const ControlView* play = Visible(ControlId::kPlayPause);
+    if (kind == umbra::ui::CentrePlay::kNone || !view_model_->layout.active ||
+        play == nullptr || !play->enabled || modes.ad_active || modes.spinner ||
+        modes.suspended || layout_.error.has_value() ||
+        layout_.menu.has_value() ||
+        modes.phase == umbra::ui::PlaybackPhase::kEnded ||
+        modes.phase == umbra::ui::PlaybackPhase::kError ||
+        modes.phase == umbra::ui::PlaybackPhase::kLoading) {
+      return std::nullopt;
+    }
+    const bool tv = modes.layout == umbra::ui::Layout::kTv;
+    const float scale = tv ? kTvControlScale : 1.0F;
+    const auto [width, height] = input_->viewport;
+    const auto* const narrow = std::ranges::find_if(
+        kNarrowCentrePlay,
+        [across = width / scale](const CentrePlayTier& tier) {
+          return across < tier.below;
+        });
+    const bool wide = narrow == kNarrowCentrePlay.end();
+    const CentrePlayTier& tier = wide ? kWideCentrePlay : *narrow;
+    if (tier.box <= 0) {
+      return std::nullopt;
+    }
+    const bool bare = kind == umbra::ui::CentrePlay::kBare;
+    float icon = bare ? tier.bare_icon : tier.disc_icon;
+    if (bare && wide &&
+        std::ranges::any_of(
+            view_model_->layout.regions,
+            [](const auto& region) { return region.name == "edge"; })) {
+      icon = kEdgeCentrePlayIcon;
+    }
+    const Point centre{width / 2, height * tier.centre};
+    const auto square = [centre](float side) {
+      return Rect{centre.x - (side / 2), centre.y - (side / 2), side, side};
+    };
+    const IconId icon_id = IconFromToken(play->icon_token);
+    const bool touch = input_->volume_touch;
+    const bool scrubbing = view_model_->seek_bar.scrub.has_value();
+    const bool shown = touch ? !scrubbing : icon_id == IconId::kPlay;
+    return CentrePlayLayout{.box = square(tier.box * scale),
+                            .icon = square(icon * scale),
+                            .icon_id = icon_id,
+                            .kind = kind,
+                            .shown = shown,
+                            .pressable = shown && !tv && modes.chrome_visible};
   }
 
   [[nodiscard]] bool VolumeFitsBeside(const Rect& popup,
@@ -986,11 +1038,19 @@ class Packer {
                                      (region.styled ? Bar().bottom : pad);
   }
 
-  void AddSurface(const RegionPlan& region, const Rect& area,
-                  std::string_view name) {
+  void AddSurface(const RegionPlan& region, Rect area, std::string_view name) {
+    float radius = 0;
+    if (region.styled && name == "bottom" && !area.Empty()) {
+      area.x += spacing_->glass_side;
+      area.width -= 2 * spacing_->glass_side;
+      area.height -= spacing_->glass_bottom;
+      radius = spacing_->glass_radius;
+    }
     if (!region.surface.empty() && !area.Empty()) {
-      layout_.surfaces.push_back(
-          SurfaceArea{.area = area, .surface = region.surface, .region = name});
+      layout_.surfaces.push_back(SurfaceArea{.area = area,
+                                             .surface = region.surface,
+                                             .region = name,
+                                             .radius = radius});
     }
   }
 
@@ -1518,9 +1578,23 @@ BarSpacing BarSpacingFor(const umbra::ui::ControlSpacing& spacing,
     sizes.button_gap = std::max(sizes.button_gap, kTouchButtonGap);
     sizes.bottom += conditions.edge ? kTouchEdgeLift : 0;
   }
+  const bool panel = conditions.glass != umbra::ui::ControlGlass::kFull;
+  if (panel) {
+    const GlassPanel& glass = portrait ? kPortraitGlassPanel
+                              : small  ? kSmallGlassPanel
+                                       : kWideGlassPanel;
+    sizes.side = glass.side + glass.inline_side;
+    sizes.bottom = glass.bottom + glass.block;
+    sizes.glass_top = glass.block;
+    sizes.glass_side = glass.side;
+    sizes.glass_bottom = glass.bottom;
+    sizes.glass_radius = glass.radius;
+  }
   sizes.box = kControlBox * scale;
-  for (float* size : {&sizes.gap, &sizes.button_gap, &sizes.row_gap,
-                      &sizes.side, &sizes.bottom, &sizes.glass_top}) {
+  for (float* size :
+       {&sizes.gap, &sizes.button_gap, &sizes.row_gap, &sizes.side,
+        &sizes.bottom, &sizes.glass_top, &sizes.glass_side, &sizes.glass_bottom,
+        &sizes.glass_radius}) {
     *size *= scale;
   }
   if (sizes.text.has_value()) {

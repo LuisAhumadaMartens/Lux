@@ -4,6 +4,8 @@ enum SettingThemeability {
     static func forKey(_ key: String) -> Self {
         switch key {
         case "ui.controls.auto_hide_ms": .optional
+        case "ui.controls.centre_play": .optional
+        case "ui.controls.glass": .optional
         case "ui.controls.idle": .optional
         case "ui.controls.shadows": .optional
         case "ui.controls.spacing.bottom_px": .optional

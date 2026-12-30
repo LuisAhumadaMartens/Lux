@@ -65,12 +65,18 @@ struct Describer {
         command.blur_radius.has_value() ? "px" : "%",
         " operations=", static_cast<int>(command.filter.operation_count),
         " tint=", Format(command.tint), " fallback=", Format(command.fallback),
-        " opacity=", command.opacity);
+        " opacity=", command.opacity,
+        command.radius > 0 ? absl::StrCat(" radius=", command.radius) : "");
   }
   std::string operator()(const ShadeCommand& command) const {
     return absl::StrCat("shade ", Format(command.rect),
                         " middle=", command.middle_alpha,
                         " bottom=", command.bottom_alpha);
+  }
+  std::string operator()(const SoftShadowCommand& command) const {
+    return absl::StrCat("shadow ", Format(command.rect),
+                        " radius=", command.radius, " offset=", command.offset,
+                        " sigma=", command.sigma, " alpha=", command.alpha);
   }
   std::string operator()(const PushClipCommand& command) const {
     return absl::StrCat("clip ", Format(command.rect));
@@ -193,6 +199,10 @@ void DrawList::DrawGlass(const GlassCommand& glass) {
 
 void DrawList::DrawShade(const ShadeCommand& shade) {
   commands_.emplace_back(shade);
+}
+
+void DrawList::DrawSoftShadow(const SoftShadowCommand& shadow) {
+  commands_.emplace_back(shadow);
 }
 
 void DrawList::PushClip(const Rect& rect) {
