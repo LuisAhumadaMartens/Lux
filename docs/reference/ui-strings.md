@@ -1,9 +1,9 @@
 # UI string catalogue
 
 Built-in UI strings are authored in [`ui/strings.json`](../../ui/strings.json) as ICU MessageFormat patterns. Each
-key is dotted `lower_snake`; every message has a translator description and a declared argument contract. English and
-Russian are shipped. English has the CLDR `one` and `other` cardinal categories; Russian has `one`, `few`, `many` and
-`other`. The pseudo-locales `en-XA` (accented and expanded) and `ar-XB` (right-to-left layout) are generated from
+key is dotted `lower_snake`; every message has a translator description and a declared argument contract. English,
+Spanish, Catalan and Russian are shipped. English, Spanish and Catalan use the CLDR `one` and `other` cardinal
+categories; Russian has `one`, `few`, `many` and `other`. Spanish follows Latin American usage. The pseudo-locales `en-XA` (accented and expanded) and `ar-XB` (right-to-left layout) are generated from
 English for renderer tests.
 
 The stdlib-only generator is `tools/ui/generate_catalogue.py`. Run it to refresh generated resources, then run
@@ -17,7 +17,7 @@ Patterns may use named arguments (`{code}`), plural selectors, select selectors 
 Selectors require an `other` branch. Number/date/time formatting styles, plural offsets, and other MessageFormat
 constructs are rejected because the generated desktop formatter does not implement them. Argument names and types
 must match the declaration for every locale. Renderers format numeric values with their platform's locale facilities;
-the desktop formatter selects English and Russian plural categories without ICU4C.
+the desktop formatter selects the plural categories of the four shipped languages without ICU4C.
 
 The platform outputs contain the same ICU pattern source:
 

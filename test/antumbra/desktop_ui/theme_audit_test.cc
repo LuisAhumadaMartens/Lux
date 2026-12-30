@@ -50,9 +50,10 @@ using umbra::ui::ControlView;
 constexpr std::array kWindows = {
     Size{1920, 1080}, Size{1280, 720}, Size{960, 540}, Size{640, 360},
     Size{480, 270},   Size{426, 240},  Size{320, 180}, Size{360, 640}};
-constexpr std::array kLocales = {Locale::kEnglish, Locale::kRussian,
-                                 Locale::kPseudoAccented,
-                                 Locale::kPseudoMirrored};
+constexpr std::array kLocales = {
+    Locale::kEnglish,        Locale::kSpanish,       Locale::kCatalan,
+    Locale::kRussian,        Locale::kPseudoAccented,
+    Locale::kPseudoMirrored};
 constexpr Size kRingWindow{480, 270};
 constexpr double kGraphicContrast = 3.0;
 

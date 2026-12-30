@@ -158,7 +158,7 @@ public struct LuxUIMessages: Sendable {
             guard value == value.rounded() else { return "other" }
             let integer = Int64(abs(value))
             switch code {
-            case "en":
+            case "en", "es", "ca":
                 return integer == 1 ? "one" : "other"
             case "ru":
                 let lastDigit = integer % 10
