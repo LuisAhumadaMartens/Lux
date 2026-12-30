@@ -270,6 +270,30 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
                                  : ui::ProgressSegments::kNone;
   config.progress_preview =
       ToProgressPreview(snapshot.Get(settings::kUiProgressPreview));
+  const auto rest_height = snapshot.Get(settings::kUiProgressRestHeightPx);
+  if (rest_height > 0) {
+    const auto awake_height = snapshot.Get(settings::kUiProgressAwakeHeightPx);
+    config.progress_style = ui::ProgressStyle{
+        .rest_height_px = rest_height,
+        .awake_height_px = awake_height > 0 ? awake_height : rest_height,
+        .rest_opacity = snapshot.Get(settings::kUiProgressRestOpacity),
+        .near_opacity = snapshot.Get(settings::kUiProgressNearOpacity),
+        .show_buffered = snapshot.Get(settings::kUiProgressShowBuffered)};
+  }
+  const double shade_height =
+      snapshot.Get(settings::kUiSurfaceBottomShadeHeight);
+  if (shade_height > 0) {
+    const double smallest_height =
+        snapshot.Get(settings::kUiSurfaceBottomShadeSmallestHeight);
+    config.bottom_shade = ui::BottomShade{
+        .height = shade_height,
+        .rest_strength =
+            snapshot.Get(settings::kUiSurfaceBottomShadeRestStrength),
+        .near_strength =
+            snapshot.Get(settings::kUiSurfaceBottomShadeNearStrength),
+        .smallest_height =
+            smallest_height > 0 ? smallest_height : shade_height};
+  }
   config.time_mode = ToTimeMode(snapshot.Get(settings::kUiTimeMode));
   config.time_toggle = ToTimeToggle(snapshot.Get(settings::kUiTimeToggle));
   config.controls_idle = snapshot.Get(settings::kUiControlsIdle) ==
