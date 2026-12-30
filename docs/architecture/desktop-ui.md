@@ -227,7 +227,7 @@ every theme layout:
   digits in reading order.
 - The volume slider opens beside the mute button without taking up space in the control row. It opens towards
   inline start if there is room and otherwise opens upwards. A mute button in the top region can open the slider
-  below it if there is too little space above. During an ad break or when the mute button is hidden, the slider
+  below it when the button sits too close to the top edge. During an ad break or when the mute button is hidden, the slider
   stays in the control row. TV layouts omit it from the layout and focus order. The pointer target can extend
   beyond the painted slider to meet the theme's minimum size.
 - The clock reserves the width of its widest text. When a row does not fit, the layout first narrows an in-row
@@ -312,7 +312,7 @@ spacing, radii, type sizes, durations and easing from the style, and its icons f
 `DesktopUiOptions` takes a `ThemeFeed` and the contexts to show, and the renderer decodes the token and icon section
 bodies that the other renderers receive (`umbra/theme/section_decode.h`). A compiled theme and a runtime theme are
 therefore drawn by the same code, and changing a theme changes the screenshot with no renderer change. The tests prove this with an override of `player.seekbar.played`.
-The volume popup uses shared desktop defaults for its dimensions, surface and motion until the theme contract
+The volume popup uses shared desktop defaults for its dimensions, surface, and motion until the theme contract
 provides those values. The window opens the theme that `ui.theme.id` names and the desktop layout that
 `ui.layout.desktop` names.
 [Switching and registering themes](#switching-and-registering-themes) says what happens when a name is unknown.
@@ -409,10 +409,10 @@ After touch release, the renderer selects the theme's tablet density, including 
 target size. Mouse activity restores desktop density. Density changes wait until the gesture
 ends so the layout stays in place while a finger is on a control.
 
-Hover over the mute button or move keyboard focus to it to open the volume slider. The first touch opens it
+Hover over the mute button or move keyboard focus to it to open the volume slider. The first tap opens it
 for 2.6 seconds. Another tap during that interval toggles mute. The mouse can cross between the button and slider
 without closing either. Moving away closes the slider after 220 ms. Leaving the window or releasing a mouse drag
-outside the slider closes it after 300 ms. Releasing a touch drag keeps it open for 2.2 seconds. The wheel adjusts
+outside the slider closes it after 300 ms. Lifting a finger after dragging keeps it open for 2.2 seconds. The wheel adjusts
 volume over the button or popup. For the sideways slider, scrolling along its main axis also adjusts volume.
 
 `DesktopUi` sends each input to `UiDriver::Dispatch` and reads snapshots with `UiDriver::TakeSnapshot`. The desktop
