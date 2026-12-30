@@ -595,6 +595,62 @@ TEST_F(MetalWindowTest, ARateMatchRequestIsReportedOnceTheLinkRunsAtIt) {
   }
 }
 
+::testing::AssertionResult RateAgreesWithCallbacks(
+    double hertz, const std::vector<RefreshDeadline>& deadlines) {
+  if (deadlines.size() < 2) {
+    return ::testing::AssertionFailure() << "Fewer than two display callbacks";
+  }
+  std::vector<int64_t> intervals;
+  for (size_t index = 1; index < deadlines.size(); ++index) {
+    intervals.push_back(deadlines[index].target_present_ticks_ns -
+                        deadlines[index - 1].target_present_ticks_ns);
+  }
+  std::vector<int64_t> sorted = intervals;
+  const auto middle =
+      sorted.begin() + static_cast<std::ptrdiff_t>(sorted.size() / 2);
+  std::ranges::nth_element(sorted, middle);
+  const double observed = 1e9 / static_cast<double>(*middle);
+  if (std::abs(hertz - observed) <= observed * 0.05) {
+    return ::testing::AssertionSuccess();
+  }
+  ::testing::AssertionResult failure = ::testing::AssertionFailure();
+  failure << "The sink reports " << hertz
+          << " Hz, but the median callback interval gives " << observed
+          << " Hz. Intervals between callback targets in nanoseconds:";
+  for (const int64_t interval : intervals) {
+    failure << ' ' << interval;
+  }
+  return failure;
+}
+
+std::vector<RefreshDeadline> SixtyHertzCallbacksWithSkips() {
+  constexpr int64_t kPeriodNs = 16'666'667;
+  std::vector<RefreshDeadline> deadlines;
+  int64_t target_ns = 0;
+  for (int index = 0; index < 84; ++index) {
+    deadlines.push_back(
+        {.deadline_ticks_ns = target_ns, .target_present_ticks_ns = target_ns});
+    target_ns += index % 12 == 0 ? 2 * kPeriodNs : kPeriodNs;
+  }
+  return deadlines;
+}
+
+TEST(DisplayLinkRateCheckTest, SkippedCallbacksDoNotLowerTheComparedRate) {
+  EXPECT_TRUE(RateAgreesWithCallbacks(60.0, SixtyHertzCallbacksWithSkips()));
+}
+
+TEST(DisplayLinkRateCheckTest, AWrongRateFailsAndListsTheIntervals) {
+  const std::vector<RefreshDeadline> deadlines = SixtyHertzCallbacksWithSkips();
+  for (const double hertz : {30.0, 55.0, 120.0}) {
+    const ::testing::AssertionResult result =
+        RateAgreesWithCallbacks(hertz, deadlines);
+    EXPECT_FALSE(result) << hertz;
+    EXPECT_NE(std::string(result.failure_message()).find(" 33333334 16666667"),
+              std::string::npos)
+        << result.failure_message();
+  }
+}
+
 class BackgroundMetalWindowTest : public ::testing::Test {
  protected:
   void SetUp() override {
@@ -670,10 +726,6 @@ TEST_F(BackgroundMetalWindowTest, TheSinkReportsTheMeasuredDisplayLinkRate) {
                        static_cast<double>(timing.refresh_rate.denominator());
   RecordProperty("measured_refresh_rate", timing.refresh_rate.ToString());
   RecordProperty("measured_refresh_stable", timing.stable ? "true" : "false");
-  const int64_t span = observer_->deadlines.back().target_present_ticks_ns -
-                       observer_->deadlines.front().target_present_ticks_ns;
-  const double observed = static_cast<double>(observer_->deadlines.size() - 1) *
-                          1e9 / static_cast<double>(span);
   if (Throttled() && !timing.stable) {
     GTEST_SKIP() << "The window is hidden, so the system throttles its link";
   }
@@ -683,7 +735,7 @@ TEST_F(BackgroundMetalWindowTest, TheSinkReportsTheMeasuredDisplayLinkRate) {
     GTEST_SKIP() << "The display link is not steady here, so its rate "
                  << timing.refresh_rate.ToString() << " is not compared";
   }
-  EXPECT_NEAR(hertz, observed, observed * 0.05);
+  EXPECT_TRUE(RateAgreesWithCallbacks(hertz, observer_->deadlines));
 }
 
 }
