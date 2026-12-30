@@ -74,7 +74,8 @@ void PaintMenu(DrawList& list, const MenuLayout& menu, const Style& style,
     const float fade_height =
         std::min(menu.panel.height, static_cast<float>(kMenuFadeHeight));
     const float top = menu.panel.Bottom() - fade_height;
-    for (float offset = 0; offset < fade_height; offset += 2) {
+    for (int pixel = 0; static_cast<float>(pixel) < fade_height; pixel += 2) {
+      const auto offset = static_cast<float>(pixel);
       const float height = std::min(2.0F, fade_height - offset);
       const float fraction = (offset + (height / 2)) / fade_height;
       list.FillRoundedRect(

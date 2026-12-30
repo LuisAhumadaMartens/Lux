@@ -2302,21 +2302,8 @@ class Painter {
     Moved(minimal ? Pose{} : TrackPose(), track, [&] {
       Occupy(track, alpha);
       list_.FillRoundedRect(track, radius, Scaled(style_.track, alpha));
-      const bool buffered =
-          !resting || progress.rest == umbra::ui::ProgressRest::kBuffered;
-      for (const umbra::ui::TimeRange& range :
-           buffered ? std::span(seek_bar.buffered)
-                    : std::span<const umbra::ui::TimeRange>()) {
-        const double from = FractionOf(window, range.start_us);
-        const double to = FractionOf(window, range.end_us);
-        if (to > from) {
-          const float width = track.width * static_cast<float>(to - from);
-          list_.FillRoundedRect(
-              Rect{track.FromStart(track.width * static_cast<float>(from),
-                                   width, control.rtl),
-                   track.y, width, track.height},
-              radius, Scaled(style_.buffered, alpha));
-        }
+      if (!resting || progress.rest == umbra::ui::ProgressRest::kBuffered) {
+        PaintSeekBuffer(seek_bar.buffered, window, control, radius, alpha);
       }
       if (played_width > 0) {
         list_.FillRoundedRect(
@@ -2346,6 +2333,24 @@ class Painter {
     }
     if (Focused(control.id)) {
       PaintRing(track.Inflated(style_.small), style_.radius_pill);
+    }
+  }
+
+  void PaintSeekBuffer(std::span<const umbra::ui::TimeRange> buffered,
+                       const Window& window, const ControlLayout& control,
+                       float radius, float alpha) {
+    const Rect& track = control.track;
+    for (const umbra::ui::TimeRange& range : buffered) {
+      const double from = FractionOf(window, range.start_us);
+      const double to = FractionOf(window, range.end_us);
+      if (to > from) {
+        const float width = track.width * static_cast<float>(to - from);
+        list_.FillRoundedRect(
+            Rect{track.FromStart(track.width * static_cast<float>(from), width,
+                                 control.rtl),
+                 track.y, width, track.height},
+            radius, Scaled(style_.buffered, alpha));
+      }
     }
   }
 

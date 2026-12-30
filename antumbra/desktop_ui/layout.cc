@@ -292,6 +292,19 @@ void ReserveDigits(std::string& text) {
   }
 }
 
+std::string ElapsedOnlyText(bool primary, std::int64_t position_us,
+                            std::int64_t duration, bool with_hours,
+                            bool reserve) {
+  if (!primary) {
+    return {};
+  }
+  std::string text = FormatClock(reserve ? duration : position_us, with_hours);
+  if (reserve) {
+    ReserveDigits(text);
+  }
+  return text;
+}
+
 std::string LiveClockText(const umbra::ui::SeekBarSection& seek_bar,
                           std::int64_t position_us,
                           const StringCatalogue& catalogue, bool reserve) {
@@ -992,17 +1005,10 @@ std::string TimeText(const umbra::ui::SeekBarSection& seek_bar,
       seek_bar.duration_known && seek_bar.duration_us >= kMicrosecondsPerHour;
   const std::int64_t duration =
       seek_bar.duration_known ? seek_bar.duration_us : 0;
-  const std::string elapsed = FormatClock(position_us, with_hours);
   if (elapsed_only) {
-    if (!primary) {
-      return {};
-    }
-    std::string text = reserve ? FormatClock(duration, with_hours) : elapsed;
-    if (reserve) {
-      ReserveDigits(text);
-    }
-    return text;
+    return ElapsedOnlyText(primary, position_us, duration, with_hours, reserve);
   }
+  const std::string elapsed = FormatClock(position_us, with_hours);
   const std::string total = FormatClock(duration, with_hours);
   const std::string remaining = absl::StrCat(
       "-", FormatClock(std::max<std::int64_t>(duration - position_us, 0),

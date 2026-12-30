@@ -129,7 +129,7 @@ void InputTranslator::OnMotion(const SDL_MouseMotionEvent& motion,
   }
   if (touch) {
     if (menu_touch_y_ && layout.menu) {
-      ScrollMenuByTouch(point, *layout.menu, out);
+      ScrollMenuByTouch(point, *menu_touch_y_, *layout.menu, out);
     } else {
       MoveDrag(point, layout, out);
     }
@@ -474,12 +474,13 @@ bool InputTranslator::OnMenuButton(Point point, const Layout& layout,
   return dismiss;
 }
 
-void InputTranslator::ScrollMenuByTouch(Point point, const MenuLayout& menu,
+void InputTranslator::ScrollMenuByTouch(Point point, float anchor_y,
+                                        const MenuLayout& menu,
                                         std::vector<Input>& out) {
   if (menu.rows.empty()) {
     return;
   }
-  const float delta = point.y - *menu_touch_y_;
+  const float delta = point.y - anchor_y;
   if (std::abs(delta) < menu.rows.back().hit.height) {
     return;
   }

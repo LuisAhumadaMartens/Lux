@@ -87,7 +87,7 @@ class InputTranslator {
                         std::vector<umbra::ui::Input>& out);
 
   void CancelPress(std::vector<umbra::ui::Input>& out);
-  void ScrollMenuByTouch(Point point, const MenuLayout& menu,
+  void ScrollMenuByTouch(Point point, float anchor_y, const MenuLayout& menu,
                          std::vector<umbra::ui::Input>& out);
   void OnWheel(const SDL_MouseWheelEvent& wheel, const Layout& layout,
                bool chrome_visible, bool seek_on_horizontal_scroll,
