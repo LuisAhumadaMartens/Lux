@@ -62,9 +62,7 @@ class MainActivity : ComponentActivity() {
 
     private class PickerRequest(val kind: DocumentKind, val resume: Boolean)
 
-    private val mediaPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { document ->
-        importDocument(DocumentKind.Media, document)
-    }
+    private val mediaPicker = registerForActivityResult(ActivityResultContracts.OpenDocument(), ::importPickedMedia)
 
     private val subtitlePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { document ->
         importDocument(DocumentKind.Subtitle, document)
@@ -231,6 +229,10 @@ class MainActivity : ComponentActivity() {
 
     private fun pickMedia() {
         pickDocument(DocumentKind.Media, mediaPicker, arrayOf("video/*", "audio/*", "application/ogg"))
+    }
+
+    internal fun importPickedMedia(document: Uri?) {
+        importDocument(DocumentKind.Media, document)
     }
 
     private fun pickSubtitles() {

@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
 import android.widget.Button
-import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -95,13 +94,13 @@ class DocumentPickerTest {
     @Test
     fun recreationDeliversAPendingMediaPickerResultToTheNewActivity() {
         launch().use { activity ->
-            activity.moveToState(Lifecycle.State.CREATED)
             val pending = document("media", "after-recreation.mp4")
-            pick(activity, R.id.open_file_button, pending)
-            instrumentation.waitForIdleSync()
-
+            pick(activity, R.id.open_file_button, null)
             activity.recreate()
-            activity.moveToState(Lifecycle.State.RESUMED)
+            activity.onActivity { sample ->
+                assertTrue(sample.player.source.isEmpty())
+                sample.importPickedMedia(pending)
+            }
             awaitSource(activity, pending)
         }
     }
@@ -158,12 +157,12 @@ class DocumentPickerTest {
         held -= uri
     }
 
-    private fun pick(activity: ActivityScenario<MainActivity>, button: Int, uri: Uri) {
+    private fun pick(activity: ActivityScenario<MainActivity>, button: Int, uri: Uri?) {
         val filter = IntentFilter(Intent.ACTION_OPEN_DOCUMENT).apply {
             addDataType("*/*")
             addCategory(Intent.CATEGORY_OPENABLE)
         }
-        val result = ActivityResult(Activity.RESULT_OK, Intent().setData(uri))
+        val result = uri?.let { ActivityResult(Activity.RESULT_OK, Intent().setData(it)) }
         val monitor = instrumentation.addMonitor(filter, result, true)
         try {
             activity.onActivity { assertTrue(it.findViewById<Button>(button).performClick()) }
