@@ -1072,6 +1072,9 @@ button[data-control="live"]:not(:disabled) {
   padding: 0;
   background: transparent;
 }
+button[data-control="live"] {
+  flex-shrink: 0;
+}
 button[data-control="live"] .icon {
   display: none;
 }
@@ -1757,6 +1760,9 @@ button[data-volume-bridge="sideways"]::after {
   bottom: var(--menu-bottom);
   z-index: var(--lux-layer-controls);
   min-width: calc(var(--lux-target-minimum) * 3);
+  max-height: calc(100% - var(--menu-bottom) - var(--lux-spacing-small) * 3);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   margin: 0;
   padding: var(--lux-spacing-small);
   list-style: none;
@@ -1852,7 +1858,7 @@ button[data-volume-bridge="sideways"]::after {
   background: var(--lux-color-surface-overlay);
   scrollbar-width: thin;
 }
-.root[data-width-compact]:not([data-ad]) .menu[data-more] {
+.root:not([data-ad]) .menu[data-more] {
   mask-image: linear-gradient(currentcolor calc(100% - var(--lux-width-menu-fade-height)),
     var(--lux-width-menu-fade-minimum));
 }
@@ -1951,6 +1957,11 @@ button[data-volume-bridge="sideways"]::after {
 }
 .root[data-width-narrow]:not([data-ad]) :is(.time, [data-control="mute"], [data-control="volume"]) {
   display: none;
+}
+.root[data-width-narrow][data-tight]:not([data-ad], [data-control-spacing]) button[data-control="live"] .label {
+  gap: 0;
+  font-size: 0;
+  letter-spacing: 0;
 }
 .root[data-width-narrow] {
   min-height: min(calc(var(--lux-target-minimum) * 4), var(--narrow-player-height));
@@ -5347,7 +5358,7 @@ export class LuxPlayerElement extends HTMLElement {
       highlighted?.focus({ preventScroll: true });
     }
     const current = this.#root.getRootNode().activeElement;
-    if (list.contains(current) && (this.#layout === "mobile" || this.#layout === "tv" || style !== null || this.#root.hasAttribute("data-width-compact"))) {
+    if (list.contains(current)) {
       const panel = container.getBoundingClientRect();
       const item = current.getBoundingClientRect();
       container.scrollTop += Math.floor(Math.min(0, item.top - panel.top))

@@ -129,6 +129,7 @@ async function withPlayer(options, body) {
         element.setAttribute(name, value);
       }
       defineLuxPlayer();
+      let shownUi = null;
       const errors = [];
       element.addEventListener("uierror", (event) => errors.push(String(event.detail.error)));
       if (bundled !== null) {
@@ -165,6 +166,7 @@ async function withPlayer(options, body) {
         const sections = defaultSections({
           layout: shared.layout, duration: microseconds(shared.duration), position: microseconds(shared.position),
           fraction: shared.position / shared.duration, elapsed: shared.position, total: shared.duration,
+          ...(shared.live ? { live: true, atLiveEdge: false, liveOffset: 93_000_000 } : {}),
         });
         if (shared.liveButton) {
           Object.assign(sections.controls.items.find((item) => item.name === "live"),
@@ -207,10 +209,13 @@ async function withPlayer(options, body) {
         media.getSetting = (key) => player.getSetting(key);
         media.duration = shared.duration;
         media.currentTime = shared.position;
-        element.uiFactory = (source, uiOptions) => new SharedStateUi(source, uiOptions);
+        element.uiFactory = (source, uiOptions) => {
+          shownUi = new SharedStateUi(source, uiOptions);
+          return shownUi;
+        };
         element.player = media;
       }
-      globalThis.fixture = { element, player, errors };
+      globalThis.fixture = { element, player, errors, get ui() { return shownUi; } };
     }, { values: settings, hostAttributes: attributes, hostSize: size, shared: playback, bundled: font });
     await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".region") !== null);
     await body(tab);
@@ -832,11 +837,18 @@ test("folds the centre controls of a short player into the bottom row and restor
 
 test("keeps VOD progress beside Play while it fits and wraps when the controls crowd it", { skip }, async () => {
   const [desktop] = frames;
-  for (const [width, separate] of [[480, false], [340, true]]) {
-    const size = { width, height: 270 };
+  for (const [width, height, density, liveButton, separate] of [
+    [480, 270, "desktop", false, false],
+    [340, 270, "desktop", false, false],
+    [340, 270, "desktop", true, true],
+    [340, 450, "tv", false, true],
+  ]) {
+    const size = { width, height };
     const framed = inFrame(desktop, INLINE);
-    const playback = { ...framed.playback, liveButton: separate };
-    const narrow = { ...framed, playback, size, context: { viewport: size } };
+    const playback = { ...framed.playback, liveButton };
+    const narrow = {
+      ...framed, playback, size, context: { viewport: size }, attributes: { "data-lux-density": density },
+    };
     await withPlayer(narrow, async (tab) => {
       const measured = await geometry(tab);
       assert.deepEqual({ clipped: measured.clipped, overlaps: measured.overlaps }, { clipped: [], overlaps: [] });
@@ -847,7 +859,7 @@ test("keeps VOD progress beside Play while it fits and wraps when the controls c
         const play = shadow.querySelector('[data-control="play_pause"]').getBoundingClientRect();
         return progress.bottom <= play.top || progress.top >= play.bottom;
       });
-      assert.equal(differentRow, separate, `the progress row at ${width}px`);
+      assert.equal(differentRow, separate, `the progress row at ${width}px with ${density} targets`);
     });
   }
 });
@@ -1203,5 +1215,105 @@ test("is solid from the first protected event until the next load", { skip }, as
       return [protectedGlass, glass()];
     });
     assert.deepEqual(sequence, [0, 1]);
+  });
+});
+
+const SWEPT_WIDTHS = [200, 239, 240, 260, 339, 340, 479, 480, 619, 620, 700];
+
+function misfits(tab, width, language) {
+  return tab.evaluate(async (wanted) => {
+    const element = globalThis.fixture.element;
+    element.setAttribute("lang", wanted.language);
+    element.style.width = `${wanted.width}px`;
+    element.style.height = "";
+    for (let frame = 0; frame < 4; frame += 1) {
+      await new Promise((done) => requestAnimationFrame(done));
+    }
+    const shadow = element.shadowRoot;
+    const host = element.getBoundingClientRect();
+    const shown = [...shadow.querySelectorAll("button, input.volume:not([data-volume-popup]), .time, .seekbar")]
+      .filter((node) => node.getClientRects().length > 0 && node.getBoundingClientRect().width > 1
+        && node.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+      .map((node) => ({ node, name: node.dataset.control ?? node.className, box: node.getBoundingClientRect() }));
+    const found = shown.filter(({ box }) => box.left < host.left - 0.5 || box.right > host.right + 0.5
+      || box.top < host.top - 0.5 || box.bottom > host.bottom + 0.5).map(({ name }) => `clipped ${name}`);
+    for (const { node, name } of shown) {
+      if (node.textContent.trim() !== "" && node.clientWidth > 0 && node.scrollWidth > node.clientWidth + 1) {
+        found.push(`spilt ${name}`);
+      }
+    }
+    const drawn = ({ node, box }) => [...node.querySelectorAll(node.matches(".seekbar") ? ".track" : ".label:not(:empty), svg")]
+      .map((part) => part.getBoundingClientRect()).find((part) => part.width > 0 && part.height > 0) ?? box;
+    shown.forEach((first, index) => shown.slice(index + 1).forEach((second) => {
+      const one = drawn(first);
+      const two = drawn(second);
+      if (Math.min(one.right, two.right) - Math.max(one.left, two.left) > 0.5
+        && Math.min(one.bottom, two.bottom) - Math.max(one.top, two.top) > 0.5) {
+        found.push(`overlap ${first.name}+${second.name}`);
+      }
+    }));
+    for (const item of shown.filter(({ node }) => node.matches("button, .seekbar") && !node.disabled
+      && getComputedStyle(node).pointerEvents !== "none")) {
+      const box = drawn(item);
+      const hit = shadow.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);
+      if (hit === null || !item.node.contains(hit)) {
+        found.push(`unreachable ${item.name} under ${hit?.dataset.control ?? hit?.getAttribute("class")}`);
+      }
+    }
+    return found.map((problem) => `${wanted.language} ${wanted.width}: ${problem}`);
+  }, { width, language });
+}
+
+for (const theme of [CLASSIC, INLINE, EDGE, "cat.lux.theme.dawn"]) {
+  test(`cuts and overlaps nothing of ${theme} from 200 to 700px in English, Spanish and Catalan`, { skip }, async () => {
+    const [desktop, mobile] = frames;
+    for (const frame of [desktop, mobile]) {
+      for (const live of [false, true]) {
+        const options = inFrame(frame, theme);
+        options.playback.live = live;
+        const size = { width: 700, height: 394 };
+        const viewport = { width: 800, height: 600 };
+        await withPlayer({ ...options, size, context: { ...options.context, viewport } }, async (tab) => {
+          await tab.evaluate(() => {
+            const sheet = new CSSStyleSheet();
+            sheet.replaceSync("[data-chrome=\"stats\"] { display: none !important; }");
+            const shadow = globalThis.fixture.element.shadowRoot;
+            shadow.adoptedStyleSheets = [...shadow.adoptedStyleSheets, sheet];
+          });
+          const found = [];
+          for (const language of ["en", "es", "ca"]) {
+            for (const width of SWEPT_WIDTHS) {
+              found.push(...await misfits(tab, width, language));
+            }
+          }
+          assert.deepEqual(found, [], `${frame.name}, ${live ? "live" : "on demand"}`);
+        });
+      }
+    }
+  });
+}
+
+test("keeps the settings menu of a short wide player inside it", { skip }, async () => {
+  const [desktop] = frames;
+  const size = { width: 640, height: 274 };
+  await withPlayer({ ...inFrame(desktop, EDGE), size, context: { viewport: size } }, async (tab) => {
+    const measured = await tab.evaluate(async () => {
+      const leaf = (id, key, children = []) => ({
+        id, label_key: key, label_args: {}, kind: children.length > 0 ? "choice" : "submenu", selected: false, children,
+      });
+      globalThis.fixture.ui.update({ menu: { open: true, path: [], highlighted: 0, root: leaf("", "", [
+        leaf("audio", "menu.audio"), leaf("captions", "menu.captions"), leaf("quality", "menu.quality"), leaf("speed", "menu.speed"),
+      ]) } });
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const element = globalThis.fixture.element;
+      const menu = element.shadowRoot.querySelector("[part~=menu]");
+      const host = element.getBoundingClientRect();
+      const panel = menu.getBoundingClientRect();
+      const fades = menu.hasAttribute("data-more") && getComputedStyle(menu).maskImage !== "none";
+      return { above: panel.top - host.top, scrolls: menu.scrollHeight > menu.clientHeight, fades };
+    });
+    assert.ok(measured.above >= 0, `the menu starts ${-measured.above}px above the player`);
+    assert.equal(measured.scrolls, true);
+    assert.equal(measured.fades, true);
   });
 });
