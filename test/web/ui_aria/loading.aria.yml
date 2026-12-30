@@ -5,6 +5,5 @@
     - button "Mute"
     - slider "Volume": "1"
     - text: 0:00
-    - button "Statistics"
     - button "Full screen"
   - status
