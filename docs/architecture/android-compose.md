@@ -20,15 +20,15 @@ setContent {
 
 | Entry point | Draws |
 |-------------|-------|
-| `LuxPlayerView(ui, modifier, tokens, title, onSurface)` | The video surface, when `onSurface` is set, with the controls over it |
-| `LuxPlayerChrome(state, modifier, tokens, title)` | The controls alone, from a `LuxChromeState` |
+| `LuxPlayerView(ui, modifier, tokens, onSurface)` | The video surface, when `onSurface` is set, with the controls over it |
+| `LuxPlayerChrome(state, modifier, tokens)` | The controls alone, from a `LuxChromeState` |
 | `LuxVideoSurface(onSurface, modifier)` | A `SurfaceView`, reporting its `Surface` and then `null` when it goes away |
 
 The layout class of the `LuxUi` selects the token density, the input behaviour and the
-[layout of the theme](#theme-layouts). `title` is the text of the `title` item of a layout, and a layout draws no
-title without it. `LuxPlayerComposeView` has the same `title` property. The application calls `close()` on
-the `LuxUi` and the player, and handles host effects, such as a fullscreen request, through `ui.listener` or
-`ui.effects`.
+[layout of the theme](#theme-layouts). `LuxPlayerView(ui, title, ...)` and `LuxPlayerChrome(state, title, ...)`
+take the text of the `title` item of a layout, and a layout draws no title without it. `LuxPlayerComposeView` has a
+`title` property. The application calls `close()` on the `LuxUi` and the player, and handles host effects, such as a
+fullscreen request, through `ui.listener` or `ui.effects`.
 
 ## Picture-in-picture
 
@@ -71,6 +71,8 @@ instead of its own two-row bar:
 - A region draws its rows from top to bottom, and a row draws its items from start to end: the controls of a slot in
   the order given, the progress bar, the time readout, the title and spacers. An item that grows takes the spare
   width of its row. A row, or a region, with nothing to draw takes no room.
+- A row of the `centre` region is as wide as its items and stays in the middle. A row with a progress bar takes the
+  whole width of the player there, so the progress bar is never drawn without width.
 - In the TV layout a progress bar that shares a row is drawn on its own line above the rest of the row. The focus
   graph of the state machine has the seek bar on its own row there, so the up and down keys match what is drawn.
 - A row that does not fit the width is never squeezed. First a progress bar that shares the row moves to its own

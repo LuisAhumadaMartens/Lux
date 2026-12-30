@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -244,10 +245,15 @@ private fun LuxLayoutRegion(
                 .pointerInput(Unit) { detectTapGestures {} }
                 .then(inset),
         verticalArrangement = Arrangement.spacedBy(style.tight),
+        horizontalAlignment = if (fills) Alignment.Start else Alignment.CenterHorizontally,
     ) {
         CompositionLocalProvider(LocalLayoutDirection provides direction(mirrored)) {
             for (line in lines) {
-                LuxLayoutLine(spacing = style.tight, fills = fills) {
+                val seeks =
+                    line.any { item ->
+                        item.kind == LuxUiLayoutItemKind.Progress && item.controls.any { it in controls }
+                    }
+                LuxLayoutLine(spacing = style.tight, fills = fills || seeks) {
                     for (item in line) {
                         LuxLayoutItem(
                             state = state,

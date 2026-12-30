@@ -88,10 +88,22 @@ public fun LuxPlayerChrome(
     captionLayout: LuxCaptionLayoutState,
     modifier: Modifier = Modifier,
     tokens: Tokens? = null,
-    title: String? = null,
 ) {
     CompositionLocalProvider(LocalCaptionBounds provides captionLayout) {
-        LuxPlayerChrome(state, modifier, tokens, title)
+        ChromeContent(state, modifier, tokens, null)
+    }
+}
+
+@Composable
+public fun LuxPlayerChrome(
+    state: LuxChromeState,
+    captionLayout: LuxCaptionLayoutState,
+    title: String?,
+    modifier: Modifier = Modifier,
+    tokens: Tokens? = null,
+) {
+    CompositionLocalProvider(LocalCaptionBounds provides captionLayout) {
+        ChromeContent(state, modifier, tokens, title)
     }
 }
 
@@ -100,7 +112,26 @@ public fun LuxPlayerChrome(
     state: LuxChromeState,
     modifier: Modifier = Modifier,
     tokens: Tokens? = null,
-    title: String? = null,
+) {
+    ChromeContent(state, modifier, tokens, null)
+}
+
+@Composable
+public fun LuxPlayerChrome(
+    state: LuxChromeState,
+    title: String?,
+    modifier: Modifier = Modifier,
+    tokens: Tokens? = null,
+) {
+    ChromeContent(state, modifier, tokens, title)
+}
+
+@Composable
+private fun ChromeContent(
+    state: LuxChromeState,
+    modifier: Modifier,
+    tokens: Tokens?,
+    title: String?,
 ) {
     val modes = state.modes.value
     val layout = state.themeLayout.value

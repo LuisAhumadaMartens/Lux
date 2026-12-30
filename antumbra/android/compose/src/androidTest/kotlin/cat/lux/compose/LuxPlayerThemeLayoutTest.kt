@@ -7,6 +7,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -25,6 +27,8 @@ import cat.lux.LuxUiIntent
 import cat.lux.LuxUiLayout
 import cat.lux.core.LuxPlayer
 import cat.lux.core.LuxUi
+import cat.lux.core.LuxUiLayoutRegion
+import cat.lux.core.LuxUiThemeLayout
 import cat.lux.settings.LuxSettings
 import cat.lux.testing.LuxMediaServer
 import kotlin.math.roundToInt
@@ -62,6 +66,7 @@ class LuxPlayerThemeLayoutTest {
     private lateinit var server: LuxMediaServer
     private lateinit var player: LuxPlayer
     private var ui: LuxUi? = null
+    private var arrange: (LuxUiThemeLayout) -> LuxUiThemeLayout = { it }
 
     @Before
     fun loadTheMedia() {
@@ -116,6 +121,28 @@ class LuxPlayerThemeLayoutTest {
         assertEquals(2, lines.size)
         walk(lines)
         assertDrawnInGraphOrder(lines)
+    }
+
+    @Test
+    fun theDirectionalPadReachesASeekBarDrawnAloneInTheCentreRegion() {
+        arrange = ::seekBarInTheCentre
+        val lines = show(CLASSIC, "two_row_tv")
+
+        val player = bounds("player")
+        val seek = bounds(SEEK)
+        assertTrue(bounds("region_centre").contains(seek.center))
+        assertTrue(seek.width > player.width * 3 / 4)
+        assertTrue(seek.height > 0f)
+        assertEquals(player.center.x, seek.center.x, PIXEL)
+        assertEquals(player.center.y, seek.center.y, PIXEL)
+        assertTrue(seek.bottom <= bounds("region_bottom").top)
+        assertEquals(listOf(SEEK), lines.first())
+        walk(lines)
+        assertDrawnInGraphOrder(lines)
+        focus(SEEK)
+        assertEquals(SEEK, press(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertEquals("play_pause", press(KeyEvent.KEYCODE_DPAD_DOWN))
+        assertEquals(SEEK, press(KeyEvent.KEYCODE_DPAD_UP))
     }
 
     @Test
@@ -195,13 +222,43 @@ class LuxPlayerThemeLayoutTest {
             }
         ui = created
         compose.setContent {
+            val live = rememberLuxChromeState(created)
+            val state = remember(live) { live.arranged(arrange) }
             Box(modifier = Modifier.fillMaxSize().background(BACKDROP)) {
-                LuxPlayerChrome(rememberLuxChromeState(created), title = TITLE)
+                LuxPlayerChrome(state, title = TITLE)
             }
         }
         compose.waitUntil(TIMEOUT_MILLIS) { compose.activity.hasWindowFocus() }
         compose.waitForIdle()
         return created
+    }
+
+    private fun LuxChromeState.arranged(rearrange: (LuxUiThemeLayout) -> LuxUiThemeLayout): LuxChromeState {
+        val published = themeLayout
+        return LuxChromeState(
+            controls = controls,
+            menu = menu,
+            seekBar = seekBar,
+            focus = focus,
+            announcements = announcements,
+            modes = modes,
+            nowUs = nowUs,
+            send = send,
+            dispatchKey = dispatchKey,
+            themeLayout = derivedStateOf { rearrange(published.value) },
+        )
+    }
+
+    private fun seekBarInTheCentre(layout: LuxUiThemeLayout): LuxUiThemeLayout {
+        val bar = layout.regions.flatMap { it.rows }.flatten().firstOrNull { SEEK in it.controls }
+        if (bar == null) {
+            return layout
+        }
+        val others =
+            layout.regions.map { region ->
+                region.copy(rows = region.rows.map { row -> row - bar }.filter { it.isNotEmpty() })
+            }
+        return layout.copy(regions = others + LuxUiLayoutRegion("centre", null, listOf(listOf(bar))))
     }
 
     private fun show(

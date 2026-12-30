@@ -159,6 +159,37 @@ class LuxLayoutChromeTest {
     }
 
     @Test
+    fun aSeekBarAloneInTheCentreRegionSpansThePlayer() {
+        show(layout("centred", region("centre", null, listOf(progress))))
+
+        assertSeekBarSpansTheCentre()
+    }
+
+    @Test
+    fun aTelevisionSeekBarAloneInTheCentreRegionSpansThePlayer() {
+        show(layout("centred", region("centre", null, listOf(progress))), LuxUiLayout.Tv)
+
+        assertSeekBarSpansTheCentre()
+    }
+
+    @Test
+    fun theOtherRowsOfACentreRegionWithASeekBarStayCentred() {
+        show(
+            layout(
+                "centred",
+                region("centre", null, listOf(slot("centre", "play_pause")), listOf(progress)),
+            ),
+        )
+
+        val player = bounds("player")
+        val play = bounds("play_pause")
+        val seek = bounds("seek_bar")
+        assertEquals(player.center.x, play.center.x, PIXEL)
+        assertTrue(play.bottom <= seek.top)
+        assertTrue(seek.width > player.width * 3 / 4)
+    }
+
+    @Test
     fun aLoneSecondaryTimeItemShowsTheReadout() {
         show(hybrid)
 
@@ -304,6 +335,19 @@ class LuxLayoutChromeTest {
         compose.onNodeWithTag("region_bottom", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag("control_bar", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("time").assertTextEquals("0:01 / 10:00")
+    }
+
+    private fun assertSeekBarSpansTheCentre() {
+        val player = bounds("player")
+        val region = bounds("region_centre")
+        val seek = bounds("seek_bar")
+        assertEquals(player.left, region.left, PIXEL)
+        assertEquals(player.right, region.right, PIXEL)
+        assertTrue(seek.width > player.width * 3 / 4)
+        assertTrue(seek.height > 0f)
+        assertTrue(seek.left >= region.left && seek.right <= region.right)
+        assertEquals(player.center.x, seek.center.x, PIXEL)
+        assertEquals(player.center.y, seek.center.y, PIXEL)
     }
 
     private fun bounds(tag: String): Rect =
