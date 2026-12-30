@@ -54,6 +54,7 @@ export type UiStringKey =
   | "menu.quality.auto"
   | "menu.speed"
   | "menu.speed.normal"
+  | "menu.subtitles"
   | "statistics.close"
   | "statistics.code"
   | "statistics.copied"
@@ -506,6 +507,14 @@ export const uiStrings = {
     "en-XA": "[Ñórmál ~~~]",
     "es": "Normal",
     "ru": "Обычная"
+  },
+  "menu.subtitles": {
+    "ar-XB": "[Subtitles]",
+    "ca": "Subtítols",
+    "en": "Subtitles",
+    "en-XA": "[Súbtítlés ~~~]",
+    "es": "Subtítulos",
+    "ru": "Субтитры"
   },
   "statistics.close": {
     "ar-XB": "[Close statistics]",

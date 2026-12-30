@@ -439,6 +439,14 @@ export const uiStrings = {
     "es": "Normal",
     "ru": "Обычная"
   },
+  "menu.subtitles": {
+    "ar-XB": "[Subtitles]",
+    "ca": "Subtítols",
+    "en": "Subtitles",
+    "en-XA": "[Súbtítlés ~~~]",
+    "es": "Subtítulos",
+    "ru": "Субтитры"
+  },
   "statistics.close": {
     "ar-XB": "[Close statistics]",
     "ca": "Tanca les estadístiques",

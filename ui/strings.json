@@ -628,6 +628,17 @@
       }
     },
     {
+      "key": "menu.subtitles",
+      "description": "Settings menu entry that opens the list of subtitle and caption tracks in a menu drawn by the theme.",
+      "arguments": {},
+      "locales": {
+        "en": "Subtitles",
+        "es": "Subtítulos",
+        "ca": "Subtítols",
+        "ru": "Субтитры"
+      }
+    },
+    {
       "key": "statistics.close",
       "description": "Accessible label for the button that closes the statistics panel.",
       "arguments": {},

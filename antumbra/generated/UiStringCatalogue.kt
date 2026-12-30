@@ -58,6 +58,7 @@ internal object UiStringCatalogue {
     "menu.quality.auto" to mapOf("en" to "Auto", "es" to "Auto", "ca" to "Auto", "ru" to "Авто", "en-XA" to "[Áútó ~~~]", "ar-XB" to "[Auto]"),
     "menu.speed" to mapOf("en" to "Speed", "es" to "Velocidad", "ca" to "Velocitat", "ru" to "Скорость", "en-XA" to "[Spééd ~~~]", "ar-XB" to "[Speed]"),
     "menu.speed.normal" to mapOf("en" to "Normal", "es" to "Normal", "ca" to "Normal", "ru" to "Обычная", "en-XA" to "[Ñórmál ~~~]", "ar-XB" to "[Normal]"),
+    "menu.subtitles" to mapOf("en" to "Subtitles", "es" to "Subtítulos", "ca" to "Subtítols", "ru" to "Субтитры", "en-XA" to "[Súbtítlés ~~~]", "ar-XB" to "[Subtitles]"),
     "statistics.close" to mapOf("en" to "Close statistics", "es" to "Cerrar estadísticas", "ca" to "Tanca les estadístiques", "ru" to "Закрыть статистику", "en-XA" to "[Çlósé státístíçs ~~~]", "ar-XB" to "[Close statistics]"),
     "statistics.code" to mapOf("en" to "Statistics code", "es" to "Código de estadísticas", "ca" to "Codi d’estadístiques", "ru" to "Код статистики", "en-XA" to "[Státístíçs çódé ~~~]", "ar-XB" to "[Statistics code]"),
     "statistics.copied" to mapOf("en" to "Copied", "es" to "Copiado", "ca" to "Copiat", "ru" to "Скопировано", "en-XA" to "[Çópíéd ~~~]", "ar-XB" to "[Copied]"),

@@ -638,6 +638,11 @@ two-level menu. `list` uses a full-height menu with categories and choices in tw
 uses a glass sheet and `drawer` opens from the side. These are theme presentation choices shared by
 settings and other panels that use the menu.
 
+A theme with a menu style lists quality, audio, subtitles and speed in that order. Its rows and headers have fixed
+sizes that may be smaller than `target.minimum`, but no smaller than 24 pixels: in the panel a row is 29 pixels high
+and a header 32, both 42 with touch, and a television draws them 1.5 times as high. A theme on contract version 1 keeps
+the built-in menu, whose rows are at least `target.minimum` high.
+
 Four forward transition slots cover the lifecycle.
 
 | Slot | Moment | Targets |

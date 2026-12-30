@@ -2,7 +2,9 @@
 
 #include <SDL3/SDL_clipboard.h>
 #include <SDL3/SDL_events.h>
+#include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
+#include <SDL3/SDL_touch.h>
 
 #include <algorithm>
 #include <cmath>
@@ -68,6 +70,14 @@ umbra::theme::Palette PaletteFor(penumbra::desktop::OverlayGamut gamut) {
       break;
   }
   return umbra::theme::Palette::kSrgb;
+}
+
+bool ChangesVolume(const SDL_Event& event, const umbra::ui::UiState& state,
+                   std::span<const umbra::ui::Input> inputs) {
+  return !inputs.empty() && event.type == SDL_EVENT_KEY_DOWN &&
+         (event.key.key == SDLK_UP || event.key.key == SDLK_DOWN) &&
+         std::get_if<umbra::ui::focus::On>(&state.focus) == nullptr &&
+         !umbra::ui::MenuIsOpen(state);
 }
 
 std::uint16_t SlotBits(const umbra::theme::AnimationMap& animations) {
@@ -520,10 +530,22 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
     UpdateLayout(layout_.viewport);
   }
   const bool handled = !inputs.empty();
+  const bool volume_key = ChangesVolume(event, driver_.State(), inputs);
   for (umbra::ui::Input& input : inputs) {
     driver_.Dispatch(std::move(input));
   }
+  RevealVolume(volume_key, now_us);
   return handled;
+}
+
+void DesktopUi::RevealVolume(bool volume_key, std::int64_t now_us) {
+  if (!volume_key) {
+    return;
+  }
+  translator_.RevealVolume(now_us);
+  if (snapshot_ != nullptr && snapshot_->modes.chrome_visible) {
+    UpdateLayout(layout_.viewport);
+  }
 }
 
 void DesktopUi::HandleErrorInput(const SDL_Event& event,

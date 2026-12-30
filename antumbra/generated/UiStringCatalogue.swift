@@ -56,6 +56,7 @@ public enum UiStringCatalogue {
     "menu.quality.auto": ["en": "Auto", "es": "Auto", "ca": "Auto", "ru": "Авто", "en-XA": "[Áútó ~~~]", "ar-XB": "[Auto]"],
     "menu.speed": ["en": "Speed", "es": "Velocidad", "ca": "Velocitat", "ru": "Скорость", "en-XA": "[Spééd ~~~]", "ar-XB": "[Speed]"],
     "menu.speed.normal": ["en": "Normal", "es": "Normal", "ca": "Normal", "ru": "Обычная", "en-XA": "[Ñórmál ~~~]", "ar-XB": "[Normal]"],
+    "menu.subtitles": ["en": "Subtitles", "es": "Subtítulos", "ca": "Subtítols", "ru": "Субтитры", "en-XA": "[Súbtítlés ~~~]", "ar-XB": "[Subtitles]"],
     "statistics.close": ["en": "Close statistics", "es": "Cerrar estadísticas", "ca": "Tanca les estadístiques", "ru": "Закрыть статистику", "en-XA": "[Çlósé státístíçs ~~~]", "ar-XB": "[Close statistics]"],
     "statistics.code": ["en": "Statistics code", "es": "Código de estadísticas", "ca": "Codi d’estadístiques", "ru": "Код статистики", "en-XA": "[Státístíçs çódé ~~~]", "ar-XB": "[Statistics code]"],
     "statistics.copied": ["en": "Copied", "es": "Copiado", "ca": "Copiat", "ru": "Скопировано", "en-XA": "[Çópíéd ~~~]", "ar-XB": "[Copied]"],

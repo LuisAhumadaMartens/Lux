@@ -168,7 +168,8 @@ so there is no focus order to maintain.
 On the web, the volume slider opens beside the mute button when there is room on its inline-start side.
 It otherwise opens vertically, with the space over the button as the first choice. The popover takes up
 no space in the control row. Hover, keyboard focus or a wheel gesture over either volume control opens it.
-On a touchscreen, tap once to open the slider. Tap again to toggle mute. Television layouts keep the mute
+On a touchscreen, tap once to open the slider. Tap again to toggle mute. When the up or down arrow changes
+the volume with no control focused, the slider shows for 1.2 seconds. Television layouts keep the mute
 button and omit the slider. The slider stays in the control row if the layout omits mute or an ad is playing.
 
 This adds a desktop layout with everything in one row. Phones and televisions keep the classic layouts.

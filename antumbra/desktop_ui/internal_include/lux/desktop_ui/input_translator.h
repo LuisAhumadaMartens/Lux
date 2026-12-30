@@ -50,6 +50,7 @@ class InputTranslator {
     return volume_close_us_.has_value();
   }
   bool ExpireVolume(std::int64_t now_us);
+  void RevealVolume(std::int64_t now_us);
   void CloseVolume() {
     volume_close_us_.reset();
     volume_hovered_ = false;

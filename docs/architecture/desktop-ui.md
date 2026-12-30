@@ -484,6 +484,7 @@ for 2.6 seconds. Another tap during that interval toggles mute. The mouse can cr
 without closing either. Moving away closes the slider after 220 ms. Leaving the window or releasing a mouse drag
 outside the slider closes it after 300 ms. Lifting a finger after dragging keeps it open for 2.2 seconds. The wheel adjusts
 volume over the button or popup. For the sideways slider, scrolling along its main axis also adjusts volume.
+When the up or down arrow changes the volume with no control focused, the slider shows for 1.2 seconds.
 Desktop uses one configured volume step per SDL wheel event so the popup honours
 [`ui.controls.volume_step`](../reference/settings/ui.md#ui.controls.volume_step) like the other desktop wheel targets.
 Touching the volume controls uses the touch popup dimensions and keeps the existing control row density.
