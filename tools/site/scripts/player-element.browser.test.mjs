@@ -200,6 +200,9 @@ test("ended video exposes centre and bar replay for mouse, touch and keyboard", 
     assert.equal(button.y + button.height / 2, bounds.y + bounds.height / 2);
     assert.equal(await overlay.evaluate((node) => getComputedStyle(node).backgroundColor), "rgba(4, 6, 16, 0.56)");
     assert.equal(await centre.evaluate((node) => getComputedStyle(node).color), "rgb(255, 255, 255)");
+    assert.equal(await page.locator("lux-player .captions").isVisible(), false);
+    assert.equal(await page.locator("lux-player .controls").evaluate((node) => getComputedStyle(node).backgroundColor),
+      "rgba(0, 0, 0, 0)");
 
     for (const [target, id] of [[centre, 11], [bar, 1]]) {
       await clearCalls(page);
@@ -215,7 +218,8 @@ test("ended video exposes centre and bar replay for mouse, touch and keyboard", 
       await page.locator("lux-player").evaluate((element, value) => { element.style.width = `${value}px`; }, width);
       const narrow = await root.boundingBox();
       const replay = await centre.boundingBox();
-      assert.equal(replay.width, target);
+      const minimum = await centre.evaluate((node) => parseFloat(getComputedStyle(node).minWidth));
+      assert.equal(replay.width, Math.max(target, minimum));
       assert.equal((await centre.locator(".icon").boundingBox()).width, glyph);
       assert.ok(Math.abs(replay.y + replay.height / 2 - narrow.y - narrow.height * position) < 1);
     }

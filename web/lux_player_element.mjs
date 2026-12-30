@@ -325,6 +325,9 @@ const STYLE = `
 .replay-overlay:not([hidden]) {
   background: var(--lux-replay-shade);
 }
+.replay-overlay:not([hidden]) ~ .controls:not([data-themed]) {
+  background: transparent;
+}
 .replay-overlay > button[data-control="replay_centre"] {
   position: absolute;
   left: 50%;
@@ -334,6 +337,7 @@ const STYLE = `
   height: var(--replay-target, var(--lux-replay-target));
   box-sizing: border-box;
   padding: 0;
+  gap: 0;
   border-radius: 50%;
   color: var(--lux-replay-foreground);
   background: transparent;
@@ -487,7 +491,8 @@ video[data-lux-mse-rotation="270"] {
 .root[data-layout="mobile"][data-presentation="inline"] .controls {
   margin-block-start: var(--lux-target-minimum);
 }
-.root[data-pip-suspended] .captions {
+.root[data-pip-suspended] .captions,
+.root:has(.replay-overlay:not([hidden])) .captions {
   display: none;
 }
 .root[data-controls="hidden"] .controls {
