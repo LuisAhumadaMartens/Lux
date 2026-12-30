@@ -1269,6 +1269,8 @@ test("a finger wheel scrub wakes a themed track immediately and clears parked mo
     assert.equal(await seekbar.getAttribute("data-hover"), null);
     assert.equal((await track.boundingBox()).height, 11);
     assert.equal(await text(page, ".scrub-time"), "0:25");
+    await restCursorOnSeekBar(page, 0.6);
+    assert.equal(await seekbar.getAttribute("data-hover"), null);
     assert.deepEqual(await scrollSeekBar(page, [{ momentum: true }]), [true]);
     assert.equal((await track.boundingBox()).height, 4);
     assert.equal(await page.locator("lux-player .scrub-time").isVisible(), false);
