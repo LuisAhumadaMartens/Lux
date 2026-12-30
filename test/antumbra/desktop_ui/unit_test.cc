@@ -6500,7 +6500,7 @@ TEST_F(ProgressTrackTest, TheThemedTrackIsLargerOnATelevision) {
   model.modes.layout = umbra::ui::Layout::kTv;
   model.progress.style = umbra::ui::ProgressStyle{
       .rest_height_px = 4, .awake_height_px = 8, .near_opacity = 0.2};
-  FrameInput input = InputFor(model);
+  const FrameInput input = InputFor(model);
   const auto* seek = layout_.Find(umbra::ui::ControlId::kSeekBar);
   ASSERT_NE(seek, nullptr);
   std::vector<float> heights;
