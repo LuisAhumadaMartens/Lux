@@ -33,7 +33,7 @@ constexpr std::array<std::string_view, 28> kKnownMembers = {
     "aspectRatio",   "tokens",      "options",  "icons",
     "routeControls", "decorations", "fonts",    "settingsMenu",
     "animations",    "filters",     "surfaces", "layoutDefaults",
-    "layouts",       "settings",    "clock", "preview"};
+    "layouts",       "settings",    "clock",    "preview"};
 
 constexpr std::array<std::string_view, 10> kRequiredMembers = {
     "format",  "id",     "name",    "version",        "requires",

@@ -108,6 +108,9 @@ class InputTranslator {
                   std::span<const std::string> seek_devices,
                   std::vector<umbra::ui::Input>& out);
 
+  void ReleaseControl(const SDL_MouseButtonEvent& button,
+                      umbra::ui::ControlId control, const Layout& layout,
+                      std::vector<umbra::ui::Input>& out);
   void OnSurfaceRelease(const SDL_MouseButtonEvent& button, Point point,
                         const Layout& layout,
                         const std::optional<SurfaceClick>& previous,

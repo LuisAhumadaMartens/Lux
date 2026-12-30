@@ -432,6 +432,23 @@ void InputTranslator::OnSurfaceRelease(
   }
 }
 
+void InputTranslator::ReleaseControl(const SDL_MouseButtonEvent& button,
+                                     ControlId control, const Layout& layout,
+                                     std::vector<Input>& out) {
+  const bool tapped_volume = button.which == SDL_TOUCH_MOUSEID &&
+                             control == ControlId::kMute &&
+                             layout.volume_available;
+  if (tapped_volume) {
+    CloseVolumeAfter(kVolumeTapUs);
+  }
+  if (tapped_volume && !volume_tapped_) {
+    volume_tapped_ = true;
+    out.emplace_back(umbra::ui::Intent{umbra::ui::PointerActivity{}});
+    return;
+  }
+  out.emplace_back(umbra::ui::Intent{umbra::ui::Activate{.id = control}});
+}
+
 void InputTranslator::OnButtonUp(const SDL_MouseButtonEvent& button,
                                  Point point, const Layout& layout,
                                  bool chrome_visible,
@@ -465,19 +482,8 @@ void InputTranslator::OnButtonUp(const SDL_MouseButtonEvent& button,
       volume_hovered_ = true;
       UpdateVolumeHover(OverVolume(point, layout), kVolumeMouseLeaveUs);
     }
-  } else if (interaction_.pressed.has_value() && hit == interaction_.pressed) {
-    if (button.which == SDL_TOUCH_MOUSEID && hit == ControlId::kMute &&
-        layout.volume_available) {
-      CloseVolumeAfter(kVolumeTapUs);
-    }
-    if (button.which == SDL_TOUCH_MOUSEID && hit == ControlId::kMute &&
-        !volume_tapped_ && layout.volume_available) {
-      volume_tapped_ = true;
-      out.emplace_back(umbra::ui::Intent{umbra::ui::PointerActivity{}});
-    } else {
-      out.emplace_back(
-          umbra::ui::Intent{umbra::ui::Activate{.id = *interaction_.pressed}});
-    }
+  } else if (hit.has_value() && hit == interaction_.pressed) {
+    ReleaseControl(button, *hit, layout, out);
   } else if (pressed_clock && chrome_visible && !hit.has_value() &&
              layout.HitClock(point) == pressed_clock) {
     out.emplace_back(umbra::ui::Intent{umbra::ui::CycleTimeMode{}});
