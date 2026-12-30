@@ -63,6 +63,7 @@ struct FrameInput {
   float chrome_alpha = 0;
   bool touch_input = false;
   bool glass_surfaces = false;
+  bool high_contrast = false;
   Size viewport;
   Rect video_rect;
   float pixel_density = 1;

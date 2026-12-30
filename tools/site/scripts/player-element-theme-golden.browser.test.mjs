@@ -323,6 +323,7 @@ async function renderFrame({ theme, frame, scheme, progressState }, changedTheme
         played: style(".played").width,
         knob: new DOMMatrixReadOnly(style(".seek-knob").transform).a,
         hover: style(".seek-hover").opacity,
+        hoverWidth: style(".seek-hover").width,
         buffered: style(".buffers").visibility,
         marker: style(".ad-marker").visibility,
         shade: style(".bottom-shade").opacity,
@@ -337,6 +338,7 @@ async function renderFrame({ theme, frame, scheme, progressState }, changedTheme
     assert.equal(current.played, `${track.width / 2}px`);
     assert.equal(current.knob, awake ? 1 : 0);
     assert.equal(current.hover, awake ? "1" : "0");
+    if (awake) assert.ok(Math.abs(parseFloat(current.hoverWidth) - track.width * .6) < 1);
     assert.equal(current.buffered, "hidden");
     assert.equal(current.marker, progressState === "rest" ? "hidden" : "visible");
     assert.equal(current.shade, progressState === "rest" ? "0.85" : "1");
@@ -369,7 +371,7 @@ async function renderFrame({ theme, frame, scheme, progressState }, changedTheme
       assert.equal((await visual()).height, "4px");
       const seekbar = tab.locator("lux-player .seekbar");
       const touch = {
-        pointerType: "touch", pointerId: 42, button: 0,
+        pointerType: "touch", pointerId: 42, button: 0, isPrimary: true,
         clientX: track.x + track.width * .6, clientY: track.y + track.height / 2,
       };
       await seekbar.dispatchEvent("pointerdown", touch);

@@ -1089,6 +1089,61 @@ test("a click and the shared keys play, pause and seek through the machine, and 
   }
 });
 
+test("a finger scroll wakes hidden controls and keeps the released playhead", { skip: skipChromium }, async () => {
+  const { page, failures, close } = await openEngine({}, "/hls/master.m3u8");
+  try {
+    await ready(page);
+    await page.locator("lux-player .root[data-controls=visible] [data-control=seek_bar]:enabled").waitFor();
+    await page.mouse.move(1, 1);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const trackBox = await page.locator("lux-player [part=seekbar-track]").boundingBox();
+    await fixture(page, ({ element }) => element.ui.dispatch("HIDE_CONTROLS"));
+    await page.waitForFunction(() => {
+      const shadow = globalThis.fixture.element.shadowRoot;
+      return shadow.querySelector("[part=root]").getAttribute("data-controls") === "hidden"
+        && getComputedStyle(shadow.querySelector("[part=controls]")).visibility === "hidden";
+    });
+    const positions = await fixture(page, async ({ element }, { x, y, width, height }) => {
+      const shadow = element.shadowRoot;
+      const root = shadow.querySelector("[part=root]");
+      const bar = shadow.querySelector("[part=seekbar]");
+      const played = shadow.querySelector("[part=seekbar-played]");
+      const wheel = (deltaX, momentum) => {
+        const event = new WheelEvent("wheel", {
+          bubbles: true, cancelable: true, composed: true, deltaX,
+          clientX: x + width * 0.25, clientY: y + height / 2,
+        });
+        Object.defineProperty(event, "momentum", { value: momentum });
+        shadow.elementFromPoint(event.clientX, event.clientY)?.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      const contact = wheel(0, false);
+      const first = parseFloat(played.style.width);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      const woke = root.getAttribute("data-controls") === "visible";
+      const moved = wheel(-width * 0.4, false);
+      const before = parseFloat(played.style.width);
+      const lift = wheel(-width * 0.2, true);
+      return { contact, first, woke, moved, lift, before, after: parseFloat(played.style.width), active: bar.hasAttribute("data-finger-scrub") };
+    }, trackBox);
+    assert.deepEqual([positions.contact, positions.moved, positions.lift], [true, true, true]);
+    assert.equal(positions.woke, true);
+    assert.ok(Math.abs(positions.first - 25) < 0.1);
+    assert.ok(Math.abs(positions.before - 65) < 0.1);
+    assert.equal(positions.after, positions.before);
+    assert.equal(positions.active, false);
+    await page.waitForFunction(() => {
+      const { player } = globalThis.fixture;
+      return Math.abs(player.currentTime - player.duration * 0.65) < 0.1;
+    });
+    const settled = await page.locator("lux-player [part=seekbar-played]").evaluate((node) => parseFloat(node.style.width));
+    assert.ok(Math.abs(settled - positions.before) < 2, `Released at ${positions.before}%, settled at ${settled}%`);
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
 test(`${browserName} offers Play after the source changes during playback`, { skip: skipDesktop }, async (context) => {
   const clip = h264Clips.find(({ source }) => source === hlsFmp4Source);
   const { page, failures, close } = await openEngine({}, clip.source);
