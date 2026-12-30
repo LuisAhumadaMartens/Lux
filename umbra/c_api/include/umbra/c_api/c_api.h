@@ -169,6 +169,17 @@ typedef struct lux_ad_restriction {
   double requested;
 } lux_ad_restriction;
 
+typedef struct lux_linear_ad {
+  uint32_t struct_size;
+  uint32_t ready_state;
+  uint32_t vast_error;
+  uint32_t reserved;
+  double position;
+  double duration;
+  uint8_t paused;
+  uint8_t complete;
+} lux_linear_ad;
+
 typedef struct lux_styled_run {
   uint32_t flags;
   uint32_t foreground_argb;
@@ -476,6 +487,20 @@ lux_status lux_player_poll_ad_restriction(lux_handle player,
                                           lux_ad_restriction* restriction,
                                           char* break_id, size_t* break_id_size,
                                           uint8_t* available);
+lux_status lux_player_prepare_linear_ad(lux_handle player, const char* url,
+                                        size_t url_size, uint8_t* prepared);
+lux_status lux_player_get_prepared_linear_ad(lux_handle player,
+                                             lux_linear_ad* ad,
+                                             uint8_t* available);
+lux_status lux_player_start_linear_ad(lux_handle player, const char* url,
+                                      size_t url_size, const char* break_id,
+                                      size_t break_id_size, uint8_t* started);
+lux_status lux_player_get_linear_ad(lux_handle player, lux_linear_ad* ad,
+                                    uint8_t* available);
+lux_status lux_player_set_linear_ad_paused(lux_handle player, uint8_t paused);
+lux_status lux_player_set_linear_ad_break_time(lux_handle player,
+                                               double seconds);
+lux_status lux_player_end_linear_ad(lux_handle player);
 lux_status lux_player_get_current_time(lux_handle player, double* seconds);
 lux_status lux_player_set_current_time(lux_handle player, double seconds);
 lux_status lux_player_get_seeking(lux_handle player, uint8_t* seeking);

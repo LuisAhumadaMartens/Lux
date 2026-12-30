@@ -136,6 +136,7 @@ class PlaybackStateMachine {
   [[nodiscard]] bool PrepareOutputHandoff();
   [[nodiscard]] std::weak_ptr<void> ReleaseOutput();
   void AcquireOutput(const std::weak_ptr<void>& previous);
+  [[nodiscard]] std::optional<penumbra::MediaTime> ParkedDuration() const;
   absl::Status SetBounds(penumbra::OutputBounds bounds);
   [[nodiscard]] bool SelectTextTrack(std::string_view id);
   [[nodiscard]] std::vector<penumbra::UrlTrack> UrlTextTracks() const;

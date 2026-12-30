@@ -13,6 +13,9 @@ const writeIndex = 1;
 const suppliedIndex = 2;
 const discardedIndex = 3;
 const headerSize = 4;
+const x11Gecko = /\(X11;[^)]*\brv:(\d+)\.\d+\) Gecko\//;
+const firstGeckoWithSafeLatencyQuery = 164;
+const assumedOutputLatency = 0.025;
 
 export class SharedAudioRing {
   static allocate(Buffer, targetFrames, channels) {
@@ -65,7 +68,19 @@ function latency(value) {
   return Number.isFinite(value) && value >= 0 ? value : 0;
 }
 
-function outputDelay(context, demandTime, performance) {
+function latencyQueryCanDeadlock(userAgent) {
+  const version = x11Gecko.exec(userAgent ?? "")?.[1];
+  return version !== undefined && Number(version) < firstGeckoWithSafeLatencyQuery;
+}
+
+function elapsedSince(context, demandTime) {
+  return Math.max(context.currentTime - demandTime, 0);
+}
+
+function outputDelay(context, demandTime, performance, userAgent) {
+  if (latencyQueryCanDeadlock(userAgent)) {
+    return latency(context.baseLatency) + assumedOutputLatency - elapsedSince(context, demandTime);
+  }
   const timestamp = context.getOutputTimestamp?.();
   if (Number.isFinite(timestamp?.performanceTime) && timestamp.performanceTime > 0
       && Number.isFinite(timestamp.contextTime)) {
@@ -73,8 +88,7 @@ function outputDelay(context, demandTime, performance) {
       + (timestamp.performanceTime - performance?.now?.()) / 1000;
     if (Number.isFinite(delay)) return delay;
   }
-  return latency(context.baseLatency) + latency(context.outputLatency)
-    - Math.max(context.currentTime - demandTime, 0);
+  return latency(context.baseLatency) + latency(context.outputLatency) - elapsedSince(context, demandTime);
 }
 
 export class AudioOutput {
@@ -234,7 +248,8 @@ export class AudioOutput {
       if (!session.paused && session.state === AudioOutputState.running) {
         this.#onDemand({
           ...demand,
-          outputDelay: outputDelay(session.context, demand.contextTime, this.#api.performance),
+          outputDelay: outputDelay(session.context, demand.contextTime, this.#api.performance,
+            this.#api.navigator?.userAgent),
         });
       }
     } finally {

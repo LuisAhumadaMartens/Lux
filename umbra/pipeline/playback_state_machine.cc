@@ -2986,6 +2986,14 @@ void PlaybackStateMachine::AcquireOutput(const std::weak_ptr<void>& previous) {
   UpdateTimers();
 }
 
+std::optional<penumbra::MediaTime> PlaybackStateMachine::ParkedDuration()
+    const {
+  if (!pending_description_.has_value()) {
+    return std::nullopt;
+  }
+  return pending_description_->duration;
+}
+
 void PlaybackStateMachine::StopPort() {
   if (Control() == nullptr) {
     return;
