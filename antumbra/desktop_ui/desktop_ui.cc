@@ -720,8 +720,8 @@ bool DesktopUi::Frame(std::int64_t now_us) {
 }
 
 void DesktopUi::FrameNotice(FrameInput& input) {
-  constexpr CubicBezier kEnterEase{0.2F, 0.9F, 0.25F, 1.0F};
-  constexpr CubicBezier kLeaveEase{0.4F, 0.0F, 0.9F, 0.6F};
+  constexpr CubicBezier kEnterEase{.x1 = 0.2, .y1 = 0.9, .x2 = 0.25, .y2 = 1};
+  constexpr CubicBezier kLeaveEase{.x1 = 0.4, .y1 = 0, .x2 = 0.9, .y2 = 0.6};
   constexpr float kUsPerMs = 1000.0F;
   const bool noticing = layout_.notice.has_value();
   if (noticing) {

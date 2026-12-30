@@ -433,10 +433,8 @@ void InputTranslator::OnButtonUp(const SDL_MouseButtonEvent& button,
     CancelPress(out);
     return;
   }
-  if (drag_ == Drag::kNone && OnNoticeButton(point, layout, false, out)) {
-    return;
-  }
-  if (drag_ == Drag::kNone && OnMenuButton(point, layout, false, out)) {
+  if (drag_ == Drag::kNone && (OnNoticeButton(point, layout, false, out) ||
+                               OnMenuButton(point, layout, false, out))) {
     return;
   }
   const std::optional<ControlId> hit =

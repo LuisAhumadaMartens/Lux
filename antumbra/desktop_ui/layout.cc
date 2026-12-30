@@ -436,6 +436,41 @@ std::string NoticeMessage(const LayoutInput& input,
   }
 }
 
+struct NoticeBox {
+  float font = 0;
+  float padding_x = 0;
+  float padding_y = 0;
+  float radius = 0;
+  float inset = 0;
+};
+
+NoticeBox NoticeBoxFor(float width, bool portrait) {
+  NoticeBox box{.font = kNoticeFontSize,
+                .padding_x = kNoticePaddingInline,
+                .padding_y = kNoticePaddingBlock,
+                .radius = kNoticeRadius,
+                .inset = kNoticeInset};
+  if (width < kNoticeCompactWidth) {
+    box = {.font = kNoticeCompactFontSize,
+           .padding_x = kNoticeCompactPaddingInline,
+           .padding_y = kNoticeCompactPaddingBlock,
+           .radius = kNoticeCompactRadius,
+           .inset = kNoticeCompactInset};
+  }
+  if (width < kNoticeShortWidth) {
+    box.font = kNoticeShortFontSize;
+  }
+  if (width < kNoticeTinyWidth) {
+    box.font = kNoticeTinyFontSize;
+    box.padding_x = kNoticeTinyPaddingInline;
+    box.padding_y = kNoticeTinyPaddingBlock;
+  }
+  if (portrait) {
+    box.inset = kNoticePortraitInset;
+  }
+  return box;
+}
+
 std::optional<NoticeLayout> PlaceNotice(const LayoutInput& input) {
   const umbra::ui::ModesSection& modes = input.view_model->modes;
   if (!modes.notice.has_value()) {
@@ -454,23 +489,12 @@ std::optional<NoticeLayout> PlaceNotice(const LayoutInput& input) {
   const bool tiny = width < kNoticeTinyWidth;
   const bool portrait = modes.layout == umbra::ui::Layout::kMobile &&
                         input.viewport.height > width;
-  float font = compact ? kNoticeCompactFontSize : kNoticeFontSize;
-  float padding_x =
-      compact ? kNoticeCompactPaddingInline : kNoticePaddingInline;
-  float padding_y = compact ? kNoticeCompactPaddingBlock : kNoticePaddingBlock;
-  notice.radius = compact ? kNoticeCompactRadius : kNoticeRadius;
-  if (narrow) {
-    font = kNoticeShortFontSize;
-  }
-  if (tiny) {
-    font = kNoticeTinyFontSize;
-    padding_x = kNoticeTinyPaddingInline;
-    padding_y = kNoticeTinyPaddingBlock;
-  }
-  float inset = compact ? kNoticeCompactInset : kNoticeInset;
-  if (portrait) {
-    inset = kNoticePortraitInset;
-  }
+  const NoticeBox box = NoticeBoxFor(width, portrait);
+  const float font = box.font;
+  const float padding_x = box.padding_x;
+  const float padding_y = box.padding_y;
+  const float inset = box.inset;
+  notice.radius = box.radius;
   const float icon = tiny ? 0.0F : kNoticeIconSize;
   const bool closable = !narrow && modes.layout != umbra::ui::Layout::kTv;
   const float close = closable ? kNoticeCloseSize : 0.0F;

@@ -12,6 +12,7 @@
 #include <variant>
 #include <vector>
 
+#include "umbra/base/error_catalogue.h"
 #include "umbra/ui/animation.h"
 #include "umbra/ui/effect.h"
 #include "umbra/ui/input.h"
@@ -1579,6 +1580,15 @@ void DropNotice(UiState& next) {
   next.notice_timer = 0;
 }
 
+bool EndsNotice(const UiState& state, const Input& input) {
+  if (As<DismissNotice>(input) != nullptr) {
+    return true;
+  }
+  const auto* timer = As<TimerFired>(input);
+  return timer != nullptr && timer->kind == TimerKind::kNotice &&
+         timer->generation == state.notice_timer;
+}
+
 void ReduceWarning(UiState& next, const Input& input, Fx& fx) {
   if (As<LoadStarted>(input) != nullptr ||
       As<SourceCleared>(input) != nullptr ||
@@ -1595,11 +1605,7 @@ void ReduceWarning(UiState& next, const Input& input, Fx& fx) {
       next.notice = *warned;
       next.notice_timer = fx.Arm(TimerKind::kNotice, kNoticeHoldUs);
     }
-  } else if (As<DismissNotice>(input) != nullptr) {
-    DropNotice(next);
-  } else if (const auto* timer = As<TimerFired>(input);
-             timer != nullptr && timer->kind == TimerKind::kNotice &&
-             timer->generation == next.notice_timer) {
+  } else if (EndsNotice(next, input)) {
     DropNotice(next);
   }
 }
