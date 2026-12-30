@@ -26,7 +26,7 @@ TARGETS = {"side": (44, 1), "side_touch": (48, 1), "side_tv": (72, TV_SCALE)}
 SEPARATORS = {"/": "slash", "|": "bar", "·": "dot"}
 
 PENDING = {
-    "ad_accent": 2900,
+    "ad_accent": 2941,
     "settings": 2875,
     "skip": 2875,
     "volume": 2875,
@@ -34,7 +34,7 @@ PENDING = {
 }
 
 PARTLY_DRAWN = {
-    "bar.chapters": 2900,
+    "bar.chapters": 2941,
 }
 
 

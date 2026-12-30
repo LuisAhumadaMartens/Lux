@@ -214,6 +214,21 @@ std::optional<std::string> ControlAppearanceSettingProblem(
     if (!IsOneOf(value, {"none", "bare", "disc", "glass"})) {
       return std::string("the centre play button is none, bare, disc or glass");
     }
+  } else if (key == "ui.controls.auto_hide_touch_ms" ||
+             key == "ui.controls.auto_hide_tv_ms") {
+    const auto delay = AsInteger(value);
+    if (!delay.has_value() || *delay < 0) {
+      return std::string("a hide delay is an integer of at least 0");
+    }
+  } else if (key == "ui.spinner.size_px") {
+    const auto size = AsInteger(value);
+    if (!size.has_value() || *size < 0 || *size > 256) {
+      return std::string("the spinner size is an integer from 0 to 256");
+    }
+  } else if (key == "ui.progress.ad_marks") {
+    if (!IsOneOf(value, {"block", "dot"})) {
+      return std::string("the ad marks are block or dot");
+    }
   } else if (key == "ui.controls.glass") {
     if (!IsOneOf(value, {"full", "inset", "awake"})) {
       return std::string("the control glass is full, inset or awake");

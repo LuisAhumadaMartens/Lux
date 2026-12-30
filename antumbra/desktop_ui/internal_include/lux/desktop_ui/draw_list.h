@@ -122,6 +122,15 @@ struct SoftShadowCommand {
                          const SoftShadowCommand&) = default;
 };
 
+struct CutBarCommand {
+  Rect rect;
+  float radius = 0;
+  Rgba fill;
+  std::vector<Point> cuts;
+  float cut_radius = 0;
+  friend bool operator==(const CutBarCommand&, const CutBarCommand&) = default;
+};
+
 struct PushClipCommand {
   Rect rect;
   friend bool operator==(const PushClipCommand&,
@@ -149,7 +158,7 @@ using DrawCommand =
     std::variant<RoundedRectCommand, IconCommand, GlyphCommand, ImageCommand,
                  PushClipCommand, PopClipCommand, GlassCommand,
                  PushMotionCommand, PopMotionCommand, ShadeCommand,
-                 SoftShadowCommand>;
+                 SoftShadowCommand, CutBarCommand>;
 
 class DrawList {
  public:
@@ -181,6 +190,7 @@ class DrawList {
   void DrawGlass(const GlassCommand& glass);
   void DrawShade(const ShadeCommand& shade);
   void DrawSoftShadow(const SoftShadowCommand& shadow);
+  void DrawCutBar(CutBarCommand bar);
   void PushClip(const Rect& rect);
   void PopClip();
   void MoveToBack(std::size_t first, std::size_t background = 0);

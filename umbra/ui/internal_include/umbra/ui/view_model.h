@@ -135,6 +135,7 @@ struct LayoutSection {
   bool shadows = false;
   ControlGlass glass = ControlGlass::kFull;
   CentrePlay centre_play = CentrePlay::kNone;
+  std::int64_t spinner_size_px = 0;
   friend bool operator==(const LayoutSection&, const LayoutSection&) = default;
 };
 
@@ -147,6 +148,7 @@ struct ProgressSection {
   std::int64_t proximity_px = 24;
   ProgressKnob knob = ProgressKnob::kAlways;
   ProgressSegments segments = ProgressSegments::kNone;
+  AdMarks ad_marks = AdMarks::kBlock;
   ProgressPreview preview = ProgressPreview::kTime;
   IdleMode idle = IdleMode::kHidden;
   TimeMode time_mode = TimeMode::kElapsedTotal;

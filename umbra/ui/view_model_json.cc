@@ -731,6 +731,10 @@ void WriteLayoutSection(JsonWriter& out, const ViewModel& view_model) {
     out.Key("centre_play");
     out.String(Name(kCentrePlays, layout.centre_play));
   }
+  if (layout.spinner_size_px > 0) {
+    out.Key("spinner_size_px");
+    out.Int(layout.spinner_size_px);
+  }
   out.End('}');
 }
 
@@ -780,6 +784,10 @@ void WriteProgressSection(JsonWriter& out, const ViewModel& view_model) {
   out.String(Name(kProgressKnobs, progress.knob));
   out.Key("segments");
   out.String(Name(kProgressSegments, progress.segments));
+  if (progress.ad_marks == AdMarks::kDot) {
+    out.Key("ad_marks");
+    out.String("dot");
+  }
   out.Key("preview");
   out.String(Name(kProgressPreviews, progress.preview));
   out.Key("idle");

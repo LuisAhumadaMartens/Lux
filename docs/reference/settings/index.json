@@ -1189,6 +1189,18 @@
       "type": "duration",
       "url": "reference/settings/ui/#ui.controls.auto_hide_ms"
     },
+    "ui.controls.auto_hide_touch_ms": {
+      "default": 0,
+      "themeable": "optional",
+      "type": "duration",
+      "url": "reference/settings/ui/#ui.controls.auto_hide_touch_ms"
+    },
+    "ui.controls.auto_hide_tv_ms": {
+      "default": 0,
+      "themeable": "optional",
+      "type": "duration",
+      "url": "reference/settings/ui/#ui.controls.auto_hide_tv_ms"
+    },
     "ui.controls.centre_play": {
       "default": "none",
       "themeable": "optional",
@@ -1343,6 +1355,12 @@
       "type": "boolean",
       "url": "reference/settings/ui/#ui.pip.mirror_captions"
     },
+    "ui.progress.ad_marks": {
+      "default": "block",
+      "themeable": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.progress.ad_marks"
+    },
     "ui.progress.awake_height_px": {
       "default": 0,
       "themeable": "optional",
@@ -1453,6 +1471,12 @@
       "default": 500,
       "type": "duration",
       "url": "reference/settings/ui/#ui.spinner.delay_ms"
+    },
+    "ui.spinner.size_px": {
+      "default": 0,
+      "themeable": "optional",
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.spinner.size_px"
     },
     "ui.surface.bottom_shade.height": {
       "default": 0.0,

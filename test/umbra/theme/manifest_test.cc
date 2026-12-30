@@ -356,6 +356,10 @@ TEST(ManifestTest, ControlSpacingSettingsRejectInvalidValues) {
            std::pair{"/settings/ui.controls.spacing.side_px", "257"},
            std::pair{"/settings/ui.controls.shadows", "1"},
            std::pair{"/settings/ui.controls.glass", "\"round\""},
+           std::pair{"/settings/ui.controls.auto_hide_touch_ms", "-1"},
+           std::pair{"/settings/ui.controls.auto_hide_tv_ms", "\"4 s\""},
+           std::pair{"/settings/ui.progress.ad_marks", "\"line\""},
+           std::pair{"/settings/ui.spinner.size_px", "257"},
            std::pair{"/settings/ui.controls.centre_play", "\"square\""},
            std::pair{"/settings/ui.time.separator", "\"comma\""},
        }) {
