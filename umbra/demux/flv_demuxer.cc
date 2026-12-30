@@ -725,6 +725,11 @@ void FlvDemuxer::RecordPoint(int64_t time_ms, uint64_t tag_offset,
                 .byte_offset = tag_offset});
 }
 
+bool FlvDemuxer::LeftOutVideo() const {
+  const Track& video = tracks_.at(kVideoIndex);
+  return video.unsupported && !video.configured;
+}
+
 absl::Status FlvDemuxer::TryAnnounce(bool force) {
   if (announced_ || state_ != State::kTags) {
     return absl::OkStatus();

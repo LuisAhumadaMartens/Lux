@@ -505,7 +505,7 @@ for (const clip of stampedClips) {
       try {
         await page.goto(`${origin}/`);
         const support = await page.evaluate(probeStampedPlayback, clip);
-        const mustRefuse = support.decodingDenied && !support.deviceRequiresMse;
+        const mustRefuse = support.decodingDenied;
         if (mustRefuse) {
           context.diagnostic(`${browser} ${browserVersion} ${clip.format}: decodingInfo denies ${clip.video}, ` +
             "requiring LUX-4001 instead of playback");
