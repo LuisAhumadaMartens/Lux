@@ -403,7 +403,8 @@ past either end. Other controls, menu interactions, and the provider's reserved 
 own targets. Within the provider's reserved area, movement leaves the playhead where it was and release
 cancels the scrub. The bar and its time otherwise follow the finger's horizontal position on contact and
 throughout the drag, including when the finger leaves the bar. The bar stays awake during the drag and returns
-to the theme's resting behaviour on release. Finger contact clears mouse hover. When content is
+to the theme's resting behaviour on release. The track height follows the theme throughout.
+Finger contact clears mouse hover. When content is
 playing, release starts the controls' normal auto-hide delay, which defaults to three seconds. The
 renderer selects `tablet` density when the finger lifts. Mouse activity restores desktop density.
 Density changes wait until the gesture ends so the layout stays in place.

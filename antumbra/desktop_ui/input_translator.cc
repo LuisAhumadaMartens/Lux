@@ -241,9 +241,11 @@ void InputTranslator::OnButtonDown(Point point, bool touch,
       chrome_visible ? layout.HitTest(point) : std::optional<ControlId>();
   if (!touch) {
     interaction_.hover = hit;
-  } else if (!hit.has_value() && chrome_visible &&
-             WithinTouchSeekArea(point, layout)) {
-    hit = ControlId::kSeekBar;
+  } else if (chrome_visible &&
+             (!hit.has_value() || hit == ControlId::kSeekBar)) {
+    hit = WithinTouchSeekArea(point, layout)
+              ? std::optional{ControlId::kSeekBar}
+              : std::nullopt;
   }
   if (!hit.has_value()) {
     press_started_on_video_ = !(chrome_visible && layout.InBand(point));

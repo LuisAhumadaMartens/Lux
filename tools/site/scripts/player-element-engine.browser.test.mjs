@@ -1093,6 +1093,7 @@ test("a finger scroll keeps the released playhead through the shared seek reduce
   const { page, failures, close } = await openEngine({}, "/hls/master.m3u8");
   try {
     await ready(page);
+    await page.locator("lux-player .root[data-controls=visible] [data-control=seek_bar]:enabled").waitFor();
     await page.mouse.move(1, 1);
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     const positions = await fixture(page, ({ element }) => {
@@ -1116,7 +1117,7 @@ test("a finger scroll keeps the released playhead through the shared seek reduce
       const lift = wheel(-width * 0.2, true);
       return { contact, moved, lift, before, after: parseFloat(played.style.width), active: bar.hasAttribute("data-finger-scrub") };
     });
-    assert.ok(positions.contact && positions.moved && positions.lift);
+    assert.deepEqual([positions.contact, positions.moved, positions.lift], [true, true, true]);
     assert.ok(Math.abs(positions.before - 65) < 0.1);
     assert.equal(positions.after, positions.before);
     assert.equal(positions.active, false);

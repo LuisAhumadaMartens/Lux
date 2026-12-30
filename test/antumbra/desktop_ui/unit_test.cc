@@ -1036,13 +1036,13 @@ TEST(InputTranslatorTest, TouchSeekMarginsLeaveOtherControlsInCharge) {
   layout.viewport = Size{640.0F, 360.0F};
   ControlLayout seek;
   seek.id = umbra::ui::ControlId::kSeekBar;
-  seek.hit = Rect{100.0F, 300.0F, 200.0F, 40.0F};
+  seek.hit = Rect{100.0F, 278.0F, 200.0F, 72.0F};
   seek.track = Rect{100.0F, 318.0F, 200.0F, 4.0F};
   seek.slider = true;
   ControlLayout play;
   play.id = umbra::ui::ControlId::kPlayPause;
   play.hit = Rect{150.0F, 280.0F, 40.0F, 20.0F};
-  layout.controls = {seek, play};
+  layout.controls = {play, seek};
 
   struct Case {
     Point point;
@@ -1076,8 +1076,8 @@ TEST(InputTranslatorTest, TouchSeekMarginsLeaveOtherControlsInCharge) {
   SDL_Event mouse{};
   mouse.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
   mouse.button.button = SDL_BUTTON_LEFT;
-  mouse.button.x = 210.0F;
-  mouse.button.y = 289.0F;
+  mouse.button.x = 89.0F;
+  mouse.button.y = 320.0F;
   InputTranslator translator;
   EXPECT_FALSE(Contains<umbra::ui::ScrubBegin>(
       translator.Translate(mouse, layout, true)));
