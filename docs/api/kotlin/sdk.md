@@ -2164,6 +2164,14 @@ Index of the highlighted item.
 
 Root of the tree, or `null` when there is no menu.
 
+## `core.LuxUiMenu.plugin`
+
+Whether the section shows a plug-in panel. Settings menus and older projections report `false`.
+
+## `core.LuxUiMenu.copy`
+
+Copies the menu while preserving whether it shows a plug-in panel.
+
 ## `core.LuxUiPlayhead`
 
 A position that advances with a rate from an anchor time.
