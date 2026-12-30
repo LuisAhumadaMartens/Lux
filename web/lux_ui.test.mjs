@@ -489,12 +489,12 @@ test("an ad event crosses as one fixed struct", () => {
   const { module, ui } = context;
   ui.reportAdEvent({
     type: "adstart", podPosition: 1, podSize: 3, skipOffset: 5, skippable: true, providerRendersUi: true,
-    providerOwnsSkip: true
+    providerOwnsSkip: true, clickThrough: true
   });
   ui.reportAdEvent({ type: "adprogress", currentTime: 2.5, podPosition: -1, podSize: 1.5 });
   ui.reportAdEvent({ type: "alladscompleted", currentTime: Number.NaN });
   assert.deepEqual(module.log[0], {
-    ad: [40, LuxUiAdEvent.AD_START, 7, 1, 3, 0], position: Number.NaN, skipOffset: 5
+    ad: [40, LuxUiAdEvent.AD_START, 15, 1, 3, 0], position: Number.NaN, skipOffset: 5
   });
   assert.deepEqual(module.log[1], {
     ad: [40, LuxUiAdEvent.PROGRESS, 0, 0, 0, 0], position: 2.5, skipOffset: Number.NaN

@@ -322,6 +322,44 @@ Reports that the client-side break `id` started at `time` seconds, and returns w
 
 Reports that the current client-side break ended.
 
+## `core.LuxPlayer.prepareLinearAd`
+
+Opens the media of a linear ad ahead of its start, while the content keeps the decoder. The player holds one
+prepared ad: the same URL again changes nothing and another URL replaces it. A new load discards it. It returns
+whether the player holds a prepared ad for `url`.
+
+## `core.LuxPlayer.discardPreparedLinearAd`
+
+Drops the prepared linear ad, if there is one.
+
+## `core.LuxPlayer.preparedLinearAd`
+
+The prepared linear ad, or `null`. Its `readyState` is 0 until its media has opened and 1 from then on.
+
+## `core.LuxPlayer.startLinearAd`
+
+Plays the media at `url` in place of the content, on the decoder and the surface that the content used, and returns
+whether the ad took them. The prepared ad is used when its URL is the same. The content keeps its position, tracks
+and paused state. A call while an ad plays replaces that ad, which starts the next ad of a pod. A non-empty
+`breakId` makes `currentAdBreak` report that break until the ad ends.
+
+## `core.LuxPlayer.linearAd`
+
+The linear ad that plays, or `null`. The player sends no events for the ad, so a provider reads this property.
+
+## `core.LuxPlayer.setLinearAdPaused`
+
+Pauses or resumes the linear ad and leaves the content's paused state alone.
+
+## `core.LuxPlayer.setLinearAdBreakTime`
+
+Sets the seconds since the start of the break that `currentAdBreakTime` reports while a linear ad with a break
+identifier plays.
+
+## `core.LuxPlayer.endLinearAd`
+
+Stops the linear ad and returns the decoder to the content, which continues from its position.
+
 ## `core.LuxPlayer.adBreaks`
 
 The known advertising breaks.
@@ -367,6 +405,168 @@ Receives queue entries from a `LuxPlayer`.
 ## `core.LuxPlayerListener.onEntry`
 
 Called on the looper of the player for each queue entry.
+
+## `core.LuxLogSink`
+
+Receives the log records of a `LuxPlayer`. Pass it to the constructor. Records pass the
+`observability.log.level` and `observability.log.categories` settings.
+
+## `core.LuxLogSink.onLog`
+
+Called on the looper of the player, after the call that produced the record has returned.
+
+## `core.LuxLogRecord`
+
+One log record of the engine.
+
+## `core.LuxLogRecord.category`
+
+Area of the engine that the record is about.
+
+## `core.LuxLogRecord.level`
+
+Severity of the record.
+
+## `core.LuxLogRecord.message`
+
+Message of the record.
+
+## `core.LuxLogRecord.fields`
+
+Named values of the record.
+
+## `core.LuxTraceSink`
+
+Receives the trace records of a `LuxPlayer`. Pass it to the constructor. No record is produced until
+`observability.trace.categories` names a category.
+
+## `core.LuxTraceSink.onTrace`
+
+Called on the looper of the player, after the call that produced the record has returned.
+
+## `core.LuxTraceRecord`
+
+One trace record of the engine.
+
+## `core.LuxTraceRecord.category`
+
+Area of the engine that the record is about.
+
+## `core.LuxTraceRecord.phase`
+
+Kind of the record.
+
+## `core.LuxTraceRecord.name`
+
+Name of the traced event.
+
+## `core.LuxTraceRecord.value`
+
+Sample of a counter, or zero for other phases.
+
+## `core.LuxLogLevel`
+
+Severity of a log record.
+
+## `core.LuxLogLevel.VERBOSE`
+
+The most detailed records.
+
+## `core.LuxLogLevel.DEBUG`
+
+Records for debugging.
+
+## `core.LuxLogLevel.INFO`
+
+Normal progress.
+
+## `core.LuxLogLevel.WARNING`
+
+A problem that playback survived.
+
+## `core.LuxLogLevel.ERROR`
+
+A failure.
+
+## `core.LuxDiagnosticCategory`
+
+Area of the engine that a log or trace record is about.
+
+## `core.LuxDiagnosticCategory.NET`
+
+Network requests.
+
+## `core.LuxDiagnosticCategory.MANIFEST`
+
+Manifests and playlists.
+
+## `core.LuxDiagnosticCategory.ABR`
+
+Adaptive bit rate choices.
+
+## `core.LuxDiagnosticCategory.BUFFER`
+
+Buffering.
+
+## `core.LuxDiagnosticCategory.DEMUX`
+
+Demultiplexing.
+
+## `core.LuxDiagnosticCategory.DECODE`
+
+Decoding.
+
+## `core.LuxDiagnosticCategory.RENDER`
+
+Video rendering.
+
+## `core.LuxDiagnosticCategory.AUDIO`
+
+Audio output.
+
+## `core.LuxDiagnosticCategory.TEXT`
+
+Text tracks and captions.
+
+## `core.LuxDiagnosticCategory.ADS`
+
+Advertising.
+
+## `core.LuxDiagnosticCategory.DRM`
+
+Content protection.
+
+## `core.LuxDiagnosticCategory.SETTINGS`
+
+Settings.
+
+## `core.LuxDiagnosticCategory.PLAYER`
+
+The player.
+
+## `core.LuxDiagnosticCategory.PORT`
+
+The platform port.
+
+## `core.LuxTracePhase`
+
+Kind of a trace record.
+
+## `core.LuxTracePhase.BEGIN`
+
+The start of a span.
+
+## `core.LuxTracePhase.END`
+
+The end of a span.
+
+## `core.LuxTracePhase.INSTANT`
+
+A point event.
+
+## `core.LuxTracePhase.COUNTER`
+
+A counter sample.
 
 ## `core.LuxQueueEntry`
 
@@ -1185,6 +1385,34 @@ Whether seeking forward and faster playback are refused inside the break.
 ## `core.LuxServerGuidedAdBreak.restrictJump`
 
 Whether the break plays even when a seek would jump over it.
+
+## `core.LuxLinearAd`
+
+A linear ad that the player plays on the content's decoder, or has prepared.
+
+## `core.LuxLinearAd.position`
+
+Position in the ad's media in seconds.
+
+## `core.LuxLinearAd.duration`
+
+Duration of the ad's media in seconds, or `null` while it is not known.
+
+## `core.LuxLinearAd.readyState`
+
+HTML ready state of the ad's media, from 0 to 4.
+
+## `core.LuxLinearAd.paused`
+
+Whether the ad is paused before its end.
+
+## `core.LuxLinearAd.complete`
+
+Whether the ad has played to its end.
+
+## `core.LuxLinearAd.vastError`
+
+Zero, or the VAST error code of the failure that stopped the ad: 401, 402, 403 or 405.
 
 ## `core.LuxClientSideAdBreak`
 

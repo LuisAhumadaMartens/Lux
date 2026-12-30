@@ -192,6 +192,52 @@ TEST(AudioContinuityTest, AResetStartIsExactOnlyForTheFirstBuffer) {
   EXPECT_EQ(early.skip_frames, 0U);
 }
 
+AudioContinuityPlan PlanMicros(AudioContinuity& continuity, int64_t start_us,
+                               int64_t duration_us) {
+  return continuity.Plan(MediaTime::FromMicroseconds(start_us), duration_us,
+                         static_cast<size_t>(duration_us * 48 / 1'000),
+                         kUsPerFrame, kMaxSilence);
+}
+
+TEST(AudioContinuityTest, AnOverlapIsTrimmedToTheEndAcrossShortBuffers) {
+  AudioContinuity continuity;
+  ASSERT_EQ(PlanMicros(continuity, 0, 100'000).skip_frames, 0U);
+  EXPECT_EQ(PlanMicros(continuity, 78'000, 10'000).skip_frames, 480U);
+  EXPECT_EQ(PlanMicros(continuity, 88'000, 10'000).skip_frames, 480U);
+  const AudioContinuityPlan tail = PlanMicros(continuity, 98'000, 10'000);
+  EXPECT_EQ(tail.skip_frames, 96U);
+  EXPECT_EQ(tail.silence_frames, 0U);
+  EXPECT_EQ(continuity.ExpectedStart(), MediaTime::FromMicroseconds(108'000));
+  EXPECT_EQ(PlanMicros(continuity, 107'000, 10'000).skip_frames, 0U);
+}
+
+TEST(AudioContinuityTest, ALateBufferAfterATrimmedOneIsNotPadded) {
+  AudioContinuity continuity;
+  ASSERT_EQ(PlanMicros(continuity, 0, 100'000).skip_frames, 0U);
+  ASSERT_EQ(PlanMicros(continuity, 80'000, 20'000).skip_frames, 960U);
+  const AudioContinuityPlan late = PlanMicros(continuity, 102'000, 10'000);
+  EXPECT_EQ(late.silence_frames, 0U);
+  EXPECT_EQ(late.skip_frames, 0U);
+}
+
+TEST(AudioContinuityTest, AResetEndsATrimInProgress) {
+  AudioContinuity continuity;
+  ASSERT_EQ(PlanMicros(continuity, 0, 100'000).skip_frames, 0U);
+  ASSERT_EQ(PlanMicros(continuity, 70'000, 10'000).skip_frames, 480U);
+  continuity.Reset(MediaTime::Unknown());
+  ASSERT_EQ(PlanMicros(continuity, 0, 100'000).skip_frames, 0U);
+  EXPECT_EQ(PlanMicros(continuity, 98'000, 10'000).skip_frames, 0U);
+}
+
+TEST(AudioContinuityTest, AJumpBackWhileTrimmingIsStillADiscontinuity) {
+  AudioContinuity continuity;
+  ASSERT_EQ(PlanMicros(continuity, 5'000'000, 100'000).skip_frames, 0U);
+  ASSERT_EQ(PlanMicros(continuity, 5'070'000, 10'000).skip_frames, 480U);
+  EXPECT_EQ(PlanMicros(continuity, 0, 10'000).skip_frames, 0U);
+  EXPECT_EQ(continuity.Discontinuities(), 1U);
+  EXPECT_EQ(continuity.ExpectedStart(), MediaTime::FromMicroseconds(10'000));
+}
+
 TEST(AudioContinuityTest, ALargeJumpIsADiscontinuityNotASilenceGap) {
   AudioContinuity continuity;
   ASSERT_EQ(PlanAt(continuity, 0).silence_frames, 0U);

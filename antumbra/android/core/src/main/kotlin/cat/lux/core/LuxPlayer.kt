@@ -35,6 +35,8 @@ public class LuxPlayer internal constructor(
     headless: Boolean,
     private val pumpIntervalMillis: Long,
     httpTransport: LuxHttpTransport? = null,
+    logSink: LuxLogSink? = null,
+    traceSink: LuxTraceSink? = null,
 ) : AutoCloseable {
     @JvmOverloads
     public constructor(
@@ -42,7 +44,17 @@ public class LuxPlayer internal constructor(
         headless: Boolean = false,
         pumpIntervalMillis: Long = DEFAULT_PUMP_INTERVAL_MILLIS,
         httpTransport: LuxHttpTransport? = null,
-    ) : this(NativeBindings, LooperScheduler(looper), headless, pumpIntervalMillis, httpTransport)
+        logSink: LuxLogSink? = null,
+        traceSink: LuxTraceSink? = null,
+    ) : this(
+        NativeBindings,
+        LooperScheduler(looper),
+        headless,
+        pumpIntervalMillis,
+        httpTransport,
+        logSink,
+        traceSink,
+    )
 
     private val wakeScheduled = AtomicBoolean(false)
     private val entryLongs = LongArray(ENTRY_LONG_COUNT)
@@ -98,7 +110,13 @@ public class LuxPlayer internal constructor(
     init {
         require(pumpIntervalMillis > 0) { "pumpIntervalMillis must be positive" }
         check(scheduler.isCurrent()) { "A LuxPlayer must be created on its looper thread" }
-        handle = bindings.create({ wake() }, headless, httpTransport?.let { LuxHttpTransportAdapter(it) })
+        val diagnostics =
+            if (logSink == null && traceSink == null) {
+                null
+            } else {
+                LuxDiagnosticsAdapter(scheduler, logSink, traceSink)
+            }
+        handle = bindings.create({ wake() }, headless, httpTransport?.let { LuxHttpTransportAdapter(it) }, diagnostics)
         scheduler.postDelayed(pumpRunnable, pumpIntervalMillis)
     }
 
@@ -484,6 +502,29 @@ public class LuxPlayer internal constructor(
 
     public fun endClientSideAdBreak(): Unit = update { bindings.endClientSideAdBreak(live()) }
 
+    public fun prepareLinearAd(url: String): Boolean = bindings.prepareLinearAd(live(), url.utf8())
+
+    public fun discardPreparedLinearAd() {
+        bindings.prepareLinearAd(live(), ByteArray(0))
+    }
+
+    public val preparedLinearAd: LuxLinearAd?
+        get() = readLinearAd(prepared = true)
+
+    public fun startLinearAd(url: String, breakId: String = ""): Boolean =
+        bindings.startLinearAd(live(), url.utf8(), breakId.utf8()).also { refresh() }
+
+    public val linearAd: LuxLinearAd?
+        get() = readLinearAd(prepared = false)
+
+    public fun setLinearAdPaused(paused: Boolean): Unit = update { bindings.setLinearAdPaused(live(), paused) }
+
+    public fun setLinearAdBreakTime(seconds: Double) {
+        bindings.setLinearAdBreakTime(live(), seconds)
+    }
+
+    public fun endLinearAd(): Unit = update { bindings.endLinearAd(live()) }
+
     public val adBreaks: List<LuxAdBreak>
         get() {
             val player = live()
@@ -762,6 +803,12 @@ public class LuxPlayer internal constructor(
         if (wakeScheduled.compareAndSet(false, true)) {
             scheduler.post(drainRunnable)
         }
+    }
+
+    private fun readLinearAd(prepared: Boolean): LuxLinearAd? {
+        val doubles = DoubleArray(LINEAR_AD_DOUBLE_COUNT)
+        val ints = IntArray(LINEAR_AD_INT_COUNT)
+        return if (bindings.linearAd(live(), prepared, doubles, ints)) linearAdFrom(doubles, ints) else null
     }
 
     private fun live(): Long {

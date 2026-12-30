@@ -347,6 +347,10 @@ Region width as a percentage of the display width.
 \var umbra::player::BitmapCue::region_height_percent
 Region height as a percentage of the display height.
 
+\var umbra::player::BitmapCue::root_aspect_ratio
+Width divided by height of the root container that the region percentages refer to, or zero when the document gives
+none and the container is the whole video area.
+
 \typedef umbra::player::SharedBitmapCue
 Shared, immutable bitmap cue returned by `TextTrack::ActiveBitmapCues`.
 
