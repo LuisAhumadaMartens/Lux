@@ -1,7 +1,10 @@
+#include <SDL3/SDL_events.h>
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -18,6 +21,7 @@
 #include "golden_expect.h"
 #include "golden_image.h"
 #include "lux/desktop_ui/desktop_theme.h"
+#include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "offscreen_presenter.h"
 #include "penumbra/desktop/video/presenter.h"
@@ -51,6 +55,7 @@ constexpr double kThemePixelLimit = 48;
 struct OfficialTheme {
   std::string id;
   std::string path;
+  std::vector<std::string> schemes;
 };
 
 struct FrameClass {
@@ -132,8 +137,15 @@ std::vector<OfficialTheme> OfficialThemes() {
       ReadJson(std::string(LUX_UI_THEME_DIR) + "/index.json");
   std::vector<OfficialTheme> themes;
   for (const JsonValue& entry : Items(Member(index, "themes"))) {
-    themes.push_back(OfficialTheme{.id = Text(Member(entry, "id")),
-                                   .path = Text(Member(entry, "path"))});
+    OfficialTheme theme{.id = Text(Member(entry, "id")),
+                        .path = Text(Member(entry, "path")),
+                        .schemes = {}};
+    const JsonValue manifest = ReadJson(std::string(LUX_UI_THEME_DIR) + "/" +
+                                        theme.path + "/theme.json");
+    for (const JsonValue& scheme : Items(Member(manifest, "schemes"))) {
+      theme.schemes.push_back(Text(scheme));
+    }
+    themes.push_back(std::move(theme));
   }
   return themes;
 }
@@ -251,7 +263,7 @@ class ThemeMatrixTest : public UiGpuTest {
             ? ""
             : "_" + penumbra::desktop::testing::BackendName(GetParam());
     for (const OfficialTheme& theme : OfficialThemes()) {
-      for (const std::string& scheme : state.schemes) {
+      for (const std::string& scheme : theme.schemes) {
         SCOPED_TRACE(GoldenName(theme, frame, scheme));
         const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(
             ThemeRequest{.id = theme.id, .options = {}, .layout = {}});
@@ -277,6 +289,103 @@ TEST_P(ThemeMatrixTest, FramesForMobile) { ExpectFrames(kMobile); }
 
 TEST_P(ThemeMatrixTest, FramesForTv) { ExpectFrames(kTv); }
 
+TEST_P(ThemeMatrixTest, ProgressStatesAndBottomShade) {
+  RigOptions options;
+  options.width = 960;
+  options.height = 540;
+  options.config.progress_rest = umbra::ui::ProgressRest::kLine;
+  options.config.progress_wake = umbra::ui::ProgressWake::kHover;
+  options.config.progress_style =
+      umbra::ui::ProgressStyle{.rest_height_px = 4,
+                               .awake_height_px = 8,
+                               .rest_opacity = 0,
+                               .near_opacity = 0.2,
+                               .show_buffered = false};
+  options.config.bottom_shade = umbra::ui::BottomShade{.height = 0.42,
+                                                       .rest_strength = 0.85,
+                                                       .near_strength = 1,
+                                                       .smallest_height = 0.6};
+  const std::unique_ptr<Rig> rig = MakeRig(options);
+  if (rig == nullptr) {
+    return;
+  }
+  SharedState state;
+  state.duration_us = 54'800'000;
+  state.position_us = state.duration_us / 2;
+  state.buffered_us = 3 * state.duration_us / 4;
+  state.volume = 0.8;
+  Present(rig->harness, state);
+  const std::string suffix =
+      GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
+          ? ""
+          : "_" + penumbra::desktop::testing::BackendName(GetParam());
+  const auto expect = [&](const std::string& name) {
+    const RgbaImage image = rig->Render();
+    testing::ExpectGolden(name, image, suffix, ToleranceFor(image));
+  };
+  const auto move = [&](Point position) {
+    SDL_MouseMotionEvent motion{};
+    motion.type = SDL_EVENT_MOUSE_MOTION;
+    motion.x = position.x;
+    motion.y = position.y;
+    SDL_Event event{};
+    std::memcpy(&event, &motion, sizeof(motion));
+    static_cast<void>(rig->ui->HandleEvent(event));
+    static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
+    rig->harness.AdvanceMillis(250);
+  };
+  expect("progress_shade_rest");
+  move(Point{480, 410});
+  expect("progress_shade_near");
+  const ControlLayout* seek =
+      rig->ui->GetLayout().Find(umbra::ui::ControlId::kSeekBar);
+  ASSERT_NE(seek, nullptr);
+  move(Point{seek->track.x + (seek->track.width * 0.6F),
+             seek->track.Centre().y});
+  expect("progress_shade_awake");
+}
+
+TEST_P(ThemeMatrixTest, AdDotsLeaveRoundGapsInTheTrack) {
+  RigOptions options;
+  options.width = 960;
+  options.height = 540;
+  options.config.progress_wake = umbra::ui::ProgressWake::kHover;
+  options.config.progress_knob = umbra::ui::ProgressKnob::kAwake;
+  options.config.progress_style =
+      umbra::ui::ProgressStyle{.rest_height_px = 4,
+                               .awake_height_px = 8,
+                               .rest_opacity = 0.22,
+                               .near_opacity = 0.22,
+                               .show_buffered = false};
+  options.config.ad_marks = umbra::ui::AdMarks::kDot;
+  const std::unique_ptr<Rig> rig = MakeRig(options);
+  if (rig == nullptr) {
+    return;
+  }
+  SharedState state;
+  state.duration_us = 54'800'000;
+  state.position_us = state.duration_us / 2;
+  state.volume = 0.8;
+  Present(rig->harness, state);
+  const auto at = [&](double fraction, bool played) {
+    return umbra::ui::AdTimelineMarker{
+        .start_us = static_cast<std::int64_t>(
+            static_cast<double>(state.duration_us) * fraction),
+        .style = umbra::ui::AdMarkerStyle::kHighlight,
+        .played = played};
+  };
+  rig->harness.Send(umbra::ui::AdMarkersChanged{
+      {at(0.2, true), at(0.52, false), at(0.8, false)}});
+  static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
+  rig->harness.AdvanceMillis(250);
+  const std::string suffix =
+      GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
+          ? ""
+          : "_" + penumbra::desktop::testing::BackendName(GetParam());
+  const RgbaImage image = rig->Render();
+  testing::ExpectGolden("progress_ad_dots", image, suffix, ToleranceFor(image));
+}
+
 TEST_P(ThemeMatrixTest, OneChangedColourTokenFailsEveryFrameOfItsTheme) {
   const SharedState state = ReadSharedState();
   const std::vector<OfficialTheme> themes = OfficialThemes();
@@ -286,7 +395,7 @@ TEST_P(ThemeMatrixTest, OneChangedColourTokenFailsEveryFrameOfItsTheme) {
       std::string(LUX_UI_THEME_DIR) + "/" + theme.path + ".lux");
   ASSERT_TRUE(bundle.has_value());
   for (const FrameClass& frame : kFrameClasses) {
-    for (const std::string& scheme : state.schemes) {
+    for (const std::string& scheme : theme.schemes) {
       const std::string name = GoldenName(theme, frame, scheme);
       SCOPED_TRACE(name);
       for (const bool changed : {false, true}) {
@@ -342,7 +451,9 @@ TEST(ThemeMatrixCoverageTest, GoldensMatchTheOfficialThemesExactly) {
   for (const OfficialTheme& theme : OfficialThemes()) {
     official.insert(theme.id);
     for (const FrameClass& frame : kFrameClasses) {
-      for (const std::string& scheme : state.schemes) {
+      for (const std::string& scheme : theme.schemes) {
+        EXPECT_NE(std::ranges::find(state.schemes, scheme), state.schemes.end())
+            << theme.id;
         expected.insert(GoldenName(theme, frame, scheme) + ".png");
       }
     }

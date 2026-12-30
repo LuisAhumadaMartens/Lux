@@ -16,7 +16,7 @@ def file_name(name):
 def render(catalogue):
     outputs = {}
     for icon in catalogue["icons"]:
-        if "path" not in icon:
+        if "path" not in icon or icon.get("fixed", False):
             continue
         outputs[f"icons/{file_name(icon['name'])}"] = (
             f"<svg viewBox=\"0 0 24 24\"><path d=\"{icon['path']}\"/></svg>\n"

@@ -89,6 +89,22 @@ absl::Duration SeekStepFor(const settings::Snapshot& snapshot,
                                  : settings::kUiControlsSeekStepMs);
 }
 
+absl::Duration AutoHideFor(const settings::Snapshot& snapshot,
+                           ui::Layout layout) {
+  const auto standard = snapshot.Get(settings::kUiControlsAutoHideMs);
+  if (layout == ui::Layout::kDesktop) {
+    return standard;
+  }
+  const auto& key = layout == ui::Layout::kTv
+                        ? settings::kUiControlsAutoHideTvMs
+                        : settings::kUiControlsAutoHideTouchMs;
+  const auto own = snapshot.Get(key);
+  const bool replaced =
+      !snapshot.IsOverridden(key.Index()) &&
+      snapshot.IsOverridden(settings::kUiControlsAutoHideMs.Index());
+  return own > absl::ZeroDuration() && !replaced ? own : standard;
+}
+
 ui::VideoFit ToVideoFit(settings::UiVideoFit value) {
   switch (value) {
     case settings::UiVideoFit::kContain:
@@ -121,6 +137,44 @@ ui::TimeMode ToTimeMode(settings::UiTimeMode value) {
       return ui::TimeMode::kRemaining;
   }
   return ui::TimeMode::kElapsedTotal;
+}
+
+ui::TimeSeparator ToTimeSeparator(settings::UiTimeSeparator value) {
+  switch (value) {
+    case settings::UiTimeSeparator::kSlash:
+      return ui::TimeSeparator::kSlash;
+    case settings::UiTimeSeparator::kBar:
+      return ui::TimeSeparator::kBar;
+    case settings::UiTimeSeparator::kDot:
+      return ui::TimeSeparator::kDot;
+  }
+  return ui::TimeSeparator::kSlash;
+}
+
+ui::ControlGlass ToControlGlass(settings::UiControlsGlass value) {
+  switch (value) {
+    case settings::UiControlsGlass::kFull:
+      return ui::ControlGlass::kFull;
+    case settings::UiControlsGlass::kInset:
+      return ui::ControlGlass::kInset;
+    case settings::UiControlsGlass::kAwake:
+      return ui::ControlGlass::kAwake;
+  }
+  return ui::ControlGlass::kFull;
+}
+
+ui::CentrePlay ToCentrePlay(settings::UiControlsCentrePlay value) {
+  switch (value) {
+    case settings::UiControlsCentrePlay::kNone:
+      return ui::CentrePlay::kNone;
+    case settings::UiControlsCentrePlay::kBare:
+      return ui::CentrePlay::kBare;
+    case settings::UiControlsCentrePlay::kDisc:
+      return ui::CentrePlay::kDisc;
+    case settings::UiControlsCentrePlay::kGlass:
+      return ui::CentrePlay::kGlass;
+  }
+  return ui::CentrePlay::kNone;
 }
 
 std::optional<ui::TimeMode> ParseTimeMode(std::string_view name) {
@@ -236,7 +290,7 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
       player::internal::SettingsAccess::Snapshot(player.settings());
   ui::UiConfig config;
   config.auto_hide_ms =
-      absl::ToInt64Milliseconds(snapshot.Get(settings::kUiControlsAutoHideMs));
+      absl::ToInt64Milliseconds(AutoHideFor(snapshot, layout));
   config.seek_step_ms =
       absl::ToInt64Milliseconds(SeekStepFor(snapshot, layout));
   config.volume_step = snapshot.Get(settings::kUiControlsVolumeStep);
@@ -270,7 +324,54 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
                                  : ui::ProgressSegments::kNone;
   config.progress_preview =
       ToProgressPreview(snapshot.Get(settings::kUiProgressPreview));
+  const auto rest_height = snapshot.Get(settings::kUiProgressRestHeightPx);
+  if (rest_height > 0) {
+    const auto awake_height = snapshot.Get(settings::kUiProgressAwakeHeightPx);
+    config.progress_style = ui::ProgressStyle{
+        .rest_height_px = rest_height,
+        .awake_height_px = awake_height > 0 ? awake_height : rest_height,
+        .rest_opacity = snapshot.Get(settings::kUiProgressRestOpacity),
+        .near_opacity = snapshot.Get(settings::kUiProgressNearOpacity),
+        .show_buffered = snapshot.Get(settings::kUiProgressShowBuffered)};
+  }
+  const double shade_height =
+      snapshot.Get(settings::kUiSurfaceBottomShadeHeight);
+  if (shade_height > 0) {
+    const double smallest_height =
+        snapshot.Get(settings::kUiSurfaceBottomShadeSmallestHeight);
+    config.bottom_shade = ui::BottomShade{
+        .height = shade_height,
+        .rest_strength =
+            snapshot.Get(settings::kUiSurfaceBottomShadeRestStrength),
+        .near_strength =
+            snapshot.Get(settings::kUiSurfaceBottomShadeNearStrength),
+        .smallest_height =
+            smallest_height > 0 ? smallest_height : shade_height};
+  }
   config.time_mode = ToTimeMode(snapshot.Get(settings::kUiTimeMode));
+  config.time_separator =
+      ToTimeSeparator(snapshot.Get(settings::kUiTimeSeparator));
+  config.control_shadows = snapshot.Get(settings::kUiControlsShadows);
+  config.control_glass =
+      ToControlGlass(snapshot.Get(settings::kUiControlsGlass));
+  config.centre_play =
+      ToCentrePlay(snapshot.Get(settings::kUiControlsCentrePlay));
+  config.ad_marks = snapshot.Get(settings::kUiProgressAdMarks) ==
+                            settings::UiProgressAdMarks::kDot
+                        ? ui::AdMarks::kDot
+                        : ui::AdMarks::kBlock;
+  config.spinner_size_px = snapshot.Get(settings::kUiSpinnerSizePx);
+  const auto gap = snapshot.Get(settings::kUiControlsSpacingGapPx);
+  if (gap > 0) {
+    const auto button_gap =
+        snapshot.Get(settings::kUiControlsSpacingButtonGapPx);
+    config.control_spacing = ui::ControlSpacing{
+        .gap_px = gap,
+        .button_gap_px = button_gap > 0 ? button_gap : gap,
+        .row_gap_px = snapshot.Get(settings::kUiControlsSpacingRowGapPx),
+        .side_px = snapshot.Get(settings::kUiControlsSpacingSidePx),
+        .bottom_px = snapshot.Get(settings::kUiControlsSpacingBottomPx)};
+  }
   config.time_toggle = ToTimeToggle(snapshot.Get(settings::kUiTimeToggle));
   config.controls_idle = snapshot.Get(settings::kUiControlsIdle) ==
                                  settings::UiControlsIdle::kProgress
@@ -285,6 +386,10 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
   config.ads_keyboard_shortcuts =
       ToAdShortcuts(snapshot.Get(settings::kAdsUiKeyboardShortcutsDuringAds));
   config.size = SizingFromSettings(snapshot);
+  config.drag_seek_mode = snapshot.Get(settings::kPlaybackSeekDragMode) ==
+                                  settings::PlaybackSeekDragMode::kFast
+                              ? ui::DragSeekMode::kFast
+                              : ui::DragSeekMode::kAccurate;
   config.default_seek_mode = snapshot.Get(settings::kPlaybackSeekDefaultMode) ==
                                      settings::PlaybackSeekDefaultMode::kFast
                                  ? ui::DefaultSeekMode::kFast
@@ -321,7 +426,8 @@ std::optional<bool> UiReducedMotionOverride(const player::Player& player) {
 
 bool IsUiConfigSetting(std::string_view key) {
   return key.starts_with("ui.") || key.starts_with("ads.ui.") ||
-         key == "playback.seek.default_mode";
+         key == "playback.seek.default_mode" ||
+         key == "playback.seek.drag_mode";
 }
 
 player::Subscription WatchUiConfig(player::Player& player, ui::Layout layout,
@@ -389,6 +495,7 @@ PlayerUiAdapter::PlayerUiAdapter(player::Player& player) : player_(player) {
 }
 
 PlayerUiAdapter::~PlayerUiAdapter() {
+  HoldForScrub(false);
   alive_.reset();
   subscriptions_.clear();
 }
@@ -429,6 +536,14 @@ void PlayerUiAdapter::Seek(ui::Micros position_us, bool precise) {
   } else {
     static_cast<void>(player_.FastSeek(seconds));
   }
+}
+
+void PlayerUiAdapter::HoldForScrub(bool held) {
+  if (held_for_scrub_ == held) {
+    return;
+  }
+  held_for_scrub_ = held;
+  player::internal::PlayerAccess::HoldForScrub(player_, held);
 }
 
 void PlayerUiAdapter::SetVolume(double volume) {

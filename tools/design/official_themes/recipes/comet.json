@@ -1,0 +1,25 @@
+{
+  "name": "Comet",
+  "version": "0.1.0",
+  "description": "One row with a thick bar that opens near the pointer, large type and settings as a quiet list.",
+  "layout": "inline",
+  "bar": {
+    "rest_px": 10,
+    "awake_px": 10,
+    "near_opacity": 0.16,
+    "knob": "never"
+  },
+  "time": {
+    "separator": "|",
+    "text_px": 15.5
+  },
+  "spacing": {
+    "side_px": 36,
+    "bottom_px": 24,
+    "gap_px": 22,
+    "buttons_px": 26
+  },
+  "settings": "list",
+  "skip": "number",
+  "volume": "upwards"
+}

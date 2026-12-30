@@ -120,6 +120,8 @@ struct Scrubbing {
   double last_sent = -1;
   bool outstanding = false;
   bool dragged = false;
+  bool exact = true;
+  std::uint64_t frame_timer = 0;
 };
 }
 
@@ -228,6 +230,7 @@ struct UiState {
   bool captions = false;
   bool fullscreen_available = true;
   bool pip_available = false;
+  bool replay_centre_placed = true;
   AnimationEnvironment environment;
   bool system_reduced_motion = false;
   std::uint64_t late_frame_timer = 0;

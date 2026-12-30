@@ -345,6 +345,17 @@ export interface LuxUiLayoutSection {
   readonly name: string;
   readonly regions: readonly LuxUiLayoutRegion[];
   readonly ad_band: readonly string[];
+  readonly spacing?: {
+    readonly gap_px: number;
+    readonly button_gap_px: number;
+    readonly row_gap_px: number;
+    readonly side_px: number;
+    readonly bottom_px: number;
+  };
+  readonly shadows?: boolean;
+  readonly glass?: "inset" | "awake";
+  readonly centre_play?: "bare" | "disc" | "glass";
+  readonly spinner_size_px?: number;
 }
 
 export interface LuxUiProgressSection {
@@ -356,10 +367,23 @@ export interface LuxUiProgressSection {
   readonly proximity_px: number;
   readonly knob: "always" | "awake" | "never";
   readonly segments: "none" | "chapters";
+  readonly ad_marks?: "dot";
   readonly preview: "none" | "time" | "thumbnail";
   readonly idle: "hidden" | "progress";
   readonly time_mode: "elapsed_total" | "elapsed_remaining" | "split_total" | "split_remaining" | "remaining";
   readonly time_toggle: boolean;
+  readonly time_separator?: "bar" | "dot";
+  readonly rest_height_px?: number;
+  readonly awake_height_px?: number;
+  readonly rest_opacity?: number;
+  readonly near_opacity?: number;
+  readonly show_buffered?: boolean;
+  readonly bottom_shade?: {
+    readonly height: number;
+    readonly rest_strength: number;
+    readonly near_strength: number;
+    readonly smallest_height: number;
+  };
 }
 
 export type LuxUiAnimationSlot =

@@ -16,6 +16,7 @@
     {.icon = IconId::kCaptions, .name = "captions", .has_legacy_fallback = false},
     {.icon = IconId::kSpinner, .name = "spinner", .has_legacy_fallback = false},
     {.icon = IconId::kOpenExternal, .name = "open_external", .has_legacy_fallback = false},
+    {.icon = IconId::kReplay, .name = "replay", .has_legacy_fallback = true},
     {.icon = IconId::kCaptionsOn, .name = "captions_on", .has_legacy_fallback = true},
     {.icon = IconId::kStats, .name = "stats", .has_legacy_fallback = true},
     {.icon = IconId::kCopy, .name = "copy", .has_legacy_fallback = true},

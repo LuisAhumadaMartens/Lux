@@ -100,7 +100,11 @@ class ThemeToolTest : public testing::Test {
     manifest_ = Parse(
         ReadText(absl::StrCat(LUX_THEME_FIXTURES, "/harbour.theme.json")));
     Edit(manifest_, "remove", "/$schema", base::JsonValue{});
-    for (std::string name : theme::EmbeddedContract().replaceable_icons) {
+    const theme::Contract& contract = theme::EmbeddedContract();
+    for (std::string name : contract.replaceable_icons) {
+      if (contract.icon_introduction.contains(name)) {
+        continue;
+      }
       const std::string member = "/icons/" + name;
       std::ranges::replace(name, '_', '-');
       Edit(manifest_, "set", member,

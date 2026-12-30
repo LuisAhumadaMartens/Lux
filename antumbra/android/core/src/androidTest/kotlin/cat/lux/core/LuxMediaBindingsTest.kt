@@ -215,7 +215,7 @@ class LuxMediaBindingsTest {
             val references = LuxNative.diagnostics()[1]
             val mapping = ShiftedMapping(100.0)
 
-            player.setAdTimeMapping(mapping)
+            assertTrue(player.setAdTimeMapping(mapping))
 
             assertEquals(references + 1, LuxNative.diagnostics()[1])
             assertEquals(100.0, player.contentTime, 0.0)
@@ -224,11 +224,11 @@ class LuxMediaBindingsTest {
             assertEquals(1.0, player.currentTime, 0.0)
             assertEquals(101.0, player.contentTime, 0.0)
 
-            player.setAdTimeMapping(ShiftedMapping(5.0))
+            assertTrue(player.setAdTimeMapping(ShiftedMapping(5.0)))
             assertEquals(references + 1, LuxNative.diagnostics()[1])
             assertEquals(6.0, player.contentTime, 0.0)
 
-            player.setAdTimeMapping(null)
+            assertTrue(player.setAdTimeMapping(null))
             assertEquals(references, LuxNative.diagnostics()[1])
             assertEquals(player.currentTime, player.contentTime, 0.0)
         }
@@ -238,7 +238,7 @@ class LuxMediaBindingsTest {
     fun aThrowingAdTimeMappingDoesNotUnwindIntoThePlayer() {
         withPlayer { player ->
             val mapping = ShiftedMapping(100.0)
-            player.setAdTimeMapping(mapping)
+            assertTrue(player.setAdTimeMapping(mapping))
             mapping.failing = true
 
             assertTrue(player.contentTime.isNaN())

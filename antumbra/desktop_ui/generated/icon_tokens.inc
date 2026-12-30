@@ -19,6 +19,7 @@
     {.token = "icon.captions", .icon = IconId::kCaptions},
     {.token = "icon.spinner", .icon = IconId::kSpinner},
     {.token = "icon.open_external", .icon = IconId::kOpenExternal},
+    {.token = "icon.replay", .icon = IconId::kReplay},
     {.token = "icon.captions_on", .icon = IconId::kCaptionsOn},
     {.token = "icon.stats", .icon = IconId::kStats},
     {.token = "icon.copy", .icon = IconId::kCopy},

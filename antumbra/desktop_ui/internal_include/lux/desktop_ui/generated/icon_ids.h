@@ -25,6 +25,7 @@ enum class IconId : std::uint8_t {
   kCaptions,
   kSpinner,
   kOpenExternal,
+  kReplay,
   kCaptionsOn,
   kStats,
   kCopy,
@@ -38,7 +39,7 @@ enum class IconId : std::uint8_t {
   kClose
 };
 
-inline constexpr std::size_t kIconCount = 29;
+inline constexpr std::size_t kIconCount = 30;
 
 }
 

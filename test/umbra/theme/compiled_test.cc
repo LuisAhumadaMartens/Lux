@@ -60,6 +60,9 @@ std::span<const std::uint8_t> Bytes(const std::string& data) {
   return {reinterpret_cast<const std::uint8_t*>(data.data()), data.size()};
 }
 
+constexpr size_t kFragmentsAt = 16;
+constexpr size_t kStructureAt = 20;
+
 struct Blob {
   std::string data;
 
@@ -67,6 +70,13 @@ struct Blob {
     for (unsigned shift = 0; shift < 32; shift += 8) {
       data.push_back(static_cast<char>((value >> shift) & 0xFFU));
     }
+    return *this;
+  }
+
+  Blob& Place(size_t at) {
+    Blob place;
+    place.Number(static_cast<std::uint32_t>(data.size()));
+    data.replace(at, place.data.size(), place.data);
     return *this;
   }
 
@@ -82,6 +92,8 @@ Blob Header() {
   blob.Number(kCompiledFormat)
       .Number(kProjectionSchema)
       .Number(kResolvedSectionCount)
+      .Number(0)
+      .Number(0)
       .Text("cat.example.blob");
   return blob;
 }
@@ -97,7 +109,7 @@ Blob& Option(Blob& blob, std::string_view name,
 }
 
 Blob& Body(Blob& blob) {
-  blob.Number(1).Text("{}");
+  blob.Text("").Place(kFragmentsAt).Number(1).Text("{}").Place(kStructureAt);
   blob.Number(1).Number(1).Number(0);
   return blob.Number(1).Number(1).Number(0);
 }
@@ -173,6 +185,45 @@ class CompiledThemeTest : public testing::Test {
   base::JsonValue manifest_;
   std::vector<Diagnostic> diagnostics_;
 };
+
+TEST_F(CompiledThemeTest, PreservesControlAppearanceSettings) {
+  const std::map<std::string_view, std::string_view> settings = {
+      {"ui.progress.rest_height_px", "4"},
+      {"ui.progress.awake_height_px", "8"},
+      {"ui.progress.rest_opacity", "0"},
+      {"ui.progress.near_opacity", "0.2"},
+      {"ui.progress.show_buffered", "false"},
+      {"ui.surface.bottom_shade.height", "0.42"},
+      {"ui.surface.bottom_shade.smallest_height", "0.6"},
+      {"ui.surface.bottom_shade.rest_strength", "0.85"},
+      {"ui.surface.bottom_shade.near_strength", "1"},
+      {"ui.controls.spacing.gap_px", "22"},
+      {"ui.controls.spacing.button_gap_px", "26"},
+      {"ui.controls.spacing.row_gap_px", "9"},
+      {"ui.controls.spacing.side_px", "36"},
+      {"ui.controls.spacing.bottom_px", "24"},
+      {"ui.controls.shadows", "true"},
+      {"ui.controls.glass", "\"awake\""},
+      {"ui.controls.auto_hide_touch_ms", "3000"},
+      {"ui.controls.auto_hide_tv_ms", "4000"},
+      {"ui.progress.ad_marks", "\"dot\""},
+      {"ui.spinner.size_px", "56"},
+      {"ui.controls.centre_play", "\"disc\""},
+      {"ui.time.separator", "\"dot\""},
+  };
+  for (const auto& [key, value] : settings) {
+    Edit(manifest_, "set", absl::StrCat("/settings/", key), Parse(value));
+  }
+  const std::string data = Compiled();
+  const std::unique_ptr<ThemeFeed> feed = Open(data, {});
+  ASSERT_NE(feed, nullptr);
+  const auto projected = Parse(feed->Settings());
+  for (const auto& [key, value] : settings) {
+    const auto* member = projected.Find(key);
+    ASSERT_NE(member, nullptr) << key;
+    EXPECT_EQ(Serialise(*member), Serialise(Parse(value))) << key;
+  }
+}
 
 TEST_F(CompiledThemeTest, EveryOptionAndPaletteMatchesTheResolver) {
   const std::string data = Compiled();
@@ -484,14 +535,13 @@ TEST_F(CompiledThemeTest, AThemeWithoutFontsPublishesAnEmptyFontSection) {
             kNoFonts);
 }
 
-TEST_F(CompiledThemeTest, ACompiledThemeCarriesItsFontsAfterTheVariants) {
+TEST_F(CompiledThemeTest, ACompiledThemeCarriesItsFontsBeforeTheFragments) {
   const std::unique_ptr<ThemeResolver> resolver = Resolver();
   ASSERT_NE(resolver, nullptr);
   const std::optional<std::string> data =
       CompileTheme(*resolver, diagnostics_, OneFamily());
   ASSERT_TRUE(data.has_value()) << Describe(diagnostics_);
-  const std::string plain = Compiled();
-  EXPECT_EQ(data->substr(0, plain.size()), plain);
+  EXPECT_EQ(data->size(), Compiled().size() + ProjectFonts(OneFamily()).size());
   const std::unique_ptr<ThemeFeed> feed = Open(*data, {});
   ASSERT_NE(feed, nullptr) << Describe(diagnostics_);
   const auto fonts = static_cast<size_t>(ThemeSection::kFonts);
@@ -500,14 +550,6 @@ TEST_F(CompiledThemeTest, ACompiledThemeCarriesItsFontsAfterTheVariants) {
   light.high_contrast = true;
   ASSERT_TRUE(feed->Select(Palette::kRec2020, light, diagnostics_));
   EXPECT_EQ(feed->Bodies().at(fonts), ProjectFonts(OneFamily()));
-
-  for (size_t length = plain.size() + 1; length < data->size(); ++length) {
-    EXPECT_FALSE(ReadCompiledTheme(Bytes(data->substr(0, length))).has_value())
-        << length;
-  }
-  EXPECT_FALSE(ReadCompiledTheme(Bytes(*data + '\0')).has_value());
-  EXPECT_FALSE(
-      ReadCompiledTheme(Bytes(plain + std::string(4, '\0'))).has_value());
 }
 
 TEST_F(CompiledThemeTest, FontsOverTheSectionLimitAreRefused) {
@@ -543,13 +585,14 @@ TEST(CompiledThemeFormatTest, AWellFormedThemeIsRead) {
       std::nullopt);
 }
 
-TEST(CompiledThemeFormatTest, AnotherMagicFormatSchemaOrSectionCountIsRefused) {
+TEST(CompiledThemeFormatTest,
+     AnotherMagicFormatSchemaSectionCountOrOffsetIsRefused) {
   Blob good = Header();
   good.Number(0);
   Tables(good);
   Variants(good, 24, 0);
   ASSERT_TRUE(ReadCompiledTheme(Bytes(good.data)).has_value());
-  for (const size_t at : {0U, 4U, 8U, 12U}) {
+  for (const size_t at : {0U, 4U, 8U, 12U, 16U, 20U}) {
     std::string changed = good.data;
     changed.at(at) = static_cast<char>(changed.at(at) + 1);
     EXPECT_FALSE(ReadCompiledTheme(Bytes(changed)).has_value()) << at;
@@ -562,7 +605,8 @@ TEST(CompiledThemeFormatTest, ABodyMayNotNameAnAbsentPartOrGrowUnbounded) {
                        std::initializer_list<std::uint32_t> chunk,
                        std::initializer_list<std::uint32_t> body) {
     Blob blob = Header();
-    Axes(blob.Number(0)).Number(0).Number(0).Number(1).Text(fragment);
+    Axes(blob.Number(0)).Number(0).Number(0).Text("").Place(kFragmentsAt);
+    blob.Number(1).Text(fragment).Place(kStructureAt);
     for (const auto& list : {chunk, body}) {
       blob.Number(1).Number(static_cast<std::uint32_t>(list.size()));
       for (const std::uint32_t entry : list) {
@@ -579,6 +623,60 @@ TEST(CompiledThemeFormatTest, ABodyMayNotNameAnAbsentPartOrGrowUnbounded) {
   EXPECT_FALSE(read("{}", {0}, {1}));
   EXPECT_TRUE(read("", {0, 0, 0, 0, 0, 0, 0, 0}, {0}));
   EXPECT_FALSE(read("", {0, 0, 0, 0, 0, 0, 0, 0, 0}, {0}));
+}
+
+struct SharedBlob {
+  std::string compiled;
+  std::string fragments = "{}[]";
+  std::vector<std::uint32_t> ends = {2, 4};
+  std::string structure;
+
+  [[nodiscard]] std::optional<CompiledTheme> Read() const {
+    return ReadCompiledTheme(Bytes(compiled), {.fragments = Bytes(fragments),
+                                               .fragment_ends = ends,
+                                               .structure = Bytes(structure)});
+  }
+};
+
+SharedBlob WithSharedFragment(std::uint32_t place) {
+  Blob blob = Header();
+  Axes(blob.Number(0)).Number(0).Number(0).Text("").Place(kFragmentsAt);
+  blob.Number(2).Number(kSharedFragment | place).Text("own");
+  Blob structure;
+  structure.Number(1).Number(2).Number(0).Number(1);
+  structure.Number(1).Number(1).Number(0);
+  Variants(structure, 24, 0);
+  return {.compiled = blob.data, .structure = structure.data};
+}
+
+TEST(CompiledThemeFormatTest, AThemeCanTakeFragmentsAndStructureFromAnother) {
+  const SharedBlob blob = WithSharedFragment(1);
+  const std::optional<CompiledTheme> theme = blob.Read();
+  ASSERT_TRUE(theme.has_value());
+  EXPECT_EQ(theme->fragments, (std::vector<std::string_view>{"[]", "own"}));
+  EXPECT_EQ(theme->variants.size(), 24U);
+  EXPECT_FALSE(ReadCompiledTheme(Bytes(blob.compiled)).has_value());
+}
+
+TEST(CompiledThemeFormatTest, SharedDataThatDoesNotFitIsRefused) {
+  EXPECT_TRUE(WithSharedFragment(0).Read().has_value());
+  EXPECT_FALSE(WithSharedFragment(2).Read().has_value());
+
+  SharedBlob past_the_end = WithSharedFragment(1);
+  past_the_end.ends = {2, 5};
+  EXPECT_FALSE(past_the_end.Read().has_value());
+
+  SharedBlob backwards = WithSharedFragment(1);
+  backwards.ends = {3, 2};
+  EXPECT_FALSE(backwards.Read().has_value());
+
+  SharedBlob trailing = WithSharedFragment(1);
+  trailing.structure.push_back('\0');
+  EXPECT_FALSE(trailing.Read().has_value());
+
+  SharedBlob twice = WithSharedFragment(1);
+  twice.compiled += twice.structure;
+  EXPECT_FALSE(twice.Read().has_value());
 }
 
 TEST(CompiledThemeFormatTest, SettingsNeedOneEntryForEachCombination) {

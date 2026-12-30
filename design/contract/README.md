@@ -43,6 +43,8 @@ to every public dimension without an explicit range. An omitted upper or lower b
 Each entry in `contrastPairs` names its foreground, background, optional backdrop and one role. Text requires
 4.5 to 1, graphics require 3 to 1 and disabled controls are exempt. A `large_text` pair names the `fontSize`
 and `fontWeight` tokens that determine whether it qualifies for 3 to 1 under ADR-0069.
+The button pairs name `color.surface.scrim` as their backdrop, so a theme can draw controls without a surface of
+their own. They are then measured on that shade over the least favourable video frame, black or white.
 
 ## Checks
 

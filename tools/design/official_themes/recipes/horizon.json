@@ -1,0 +1,16 @@
+{
+  "name": "Horizon",
+  "version": "0.1.0",
+  "description": "The times above a thin bar and the controls below it, with a compact settings panel.",
+  "layout": "split",
+  "shade": {
+    "height": 0.54
+  },
+  "time": {
+    "mode": "split",
+    "text_px": 12.5
+  },
+  "spacing": {
+    "rows_px": 9
+  }
+}

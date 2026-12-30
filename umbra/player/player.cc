@@ -76,6 +76,7 @@
 #include "umbra/pipeline/url_player_emulation.h"
 #include "umbra/pipeline/url_player_emulation_table.h"
 #include "umbra/player/ad_breaks.h"
+#include "umbra/player/ad_seek_policy.h"
 #include "umbra/player/can_play_type.h"
 #include "umbra/player/caption_fonts.h"
 #include "umbra/player/events.h"
@@ -97,6 +98,7 @@
 #include "umbra/player/time_ranges.h"
 #include "umbra/player/timed_metadata.h"
 #include "umbra/player/tracks.h"
+#include "umbra/player/url_interstitials.h"
 #include "umbra/player/url_text_tracks.h"
 #include "umbra/player/video_fill.h"
 #include "umbra/settings/platform.h"
@@ -1058,6 +1060,21 @@ class Player::Impl {
               config.on_audio_underruns = [this](std::uint64_t count) {
                 ReportMetric(observability::AudioUnderruns{count});
               };
+              config.on_url_interstitials =
+                  [this](const penumbra::UrlMediaDescription* report) {
+                    if (report) {
+                      url_interstitials_.Update(*report);
+                    } else {
+                      url_interstitials_.Interrupt();
+                    }
+                  };
+              config.on_url_seek = [this] {
+                url_interstitials_.CancelActive();
+              };
+              config.redirect_initial_url_seek =
+                  [this](penumbra::MediaTime from, penumbra::MediaTime target) {
+                    return CrossedUrlBreaks(from, target);
+                  };
               config.on_output_selection =
                   [this](bool selected, penumbra::MediaTime duration) {
                     OnAdOutputSelection(selected, duration);
@@ -1131,27 +1148,27 @@ class Player::Impl {
 
   const std::string& src() const { return src_; }
 
-  void SetSrc(std::string src) {
+  void SetSrc(std::string src, bool present_interstitials = false) {
     src_ = std::move(src);
     src_set_ = true;
-    Load();
+    Load(present_interstitials);
   }
 
-  void Load() {
+  void Load(bool present_interstitials = false) {
     DiscardPreparedLinearAd();
     if (!ad_machine_) {
-      LoadContent();
+      LoadContent(present_interstitials);
       return;
     }
     const std::weak_ptr<int> alive = alive_;
     const auto previous = ReleaseLinearAd();
-    LoadContent();
+    LoadContent(present_interstitials);
     if (!alive.expired() && !ad_machine_) {
       machine_.AcquireOutput(previous);
     }
   }
 
-  void LoadContent() {
+  void LoadContent(bool present_interstitials) {
     const auto generation = ++load_generation_;
     const std::weak_ptr<int> alive = alive_;
     const auto current = [this, alive, generation] {
@@ -1165,6 +1182,7 @@ class Player::Impl {
     pending_metadata_.clear();
     dispatched_emsg_.clear();
     break_table_ = {};
+    url_interstitials_ = {};
     client_side_breaks_.clear();
     playing_client_side_break_.reset();
     const auto previous_mapping =
@@ -1229,7 +1247,7 @@ class Player::Impl {
       if (ReportPlaybackPath(std::nullopt)) {
         machine_.Load(nullptr);
       }
-    } else if (!LoadThroughUrlPlayer(settings)) {
+    } else if (!LoadThroughUrlPlayer(settings, present_interstitials)) {
       const auto max_mpd_bytes =
           static_cast<std::size_t>(settings.Get(settings::kDashMpdMaxBytes));
       load_path_ = pipeline::PlaybackPathChoice::kPipeline;
@@ -1483,7 +1501,8 @@ class Player::Impl {
         absl::ZeroDuration()));
   }
 
-  bool LoadThroughUrlPlayer(const settings::Snapshot& snapshot) {
+  bool LoadThroughUrlPlayer(const settings::Snapshot& snapshot,
+                            bool present_interstitials) {
     if (src_.empty()) {
       return !ReportPlaybackPath(std::nullopt);
     }
@@ -1503,7 +1522,8 @@ class Player::Impl {
             .preference = snapshot.Get(settings::kPlaybackPath),
             .source_type = type.value_or(source::SourceType::kMp4),
             .capabilities = capabilities,
-            .needs = pipeline::PlaybackPathNeeds{}});
+            .needs = {.external_playback = false,
+                      .interstitials = present_interstitials}});
     if (const auto* failure = std::get_if<base::ErrorDetail>(&result)) {
       const auto generation = load_generation_;
       const std::weak_ptr<int> alive = alive_;
@@ -1531,6 +1551,7 @@ class Player::Impl {
     source.capabilities = capabilities;
     source.allow_external_playback = false;
     source.load_gaps = UrlLoadGaps(snapshot);
+    source.present_interstitials = present_interstitials;
     machine_.LoadUrl(std::move(source));
     return true;
   }
@@ -1821,14 +1842,19 @@ class Player::Impl {
     if (ad_machine_) {
       return false;
     }
-    if (const std::optional<ads::TimelineBreak> restricted =
-            SkipRestrictedBreak();
+    if (const auto restricted = SkipRestrictedBreak();
         restricted.has_value() && target > machine_.CurrentTime()) {
       Restrict(AdRestrictionKind::kSeek, *restricted, seconds);
       return false;
     }
     snapback_.reset();
     RecordFinishedObservedBreak();
+    if (machine_.IsUrlPlayback()) {
+      const auto first = CrossedUrlBreaks(machine_.CurrentTime(), target);
+      if (first) {
+        return SeekTo(ToSeconds(*first));
+      }
+    }
     std::vector<ads::TimelineBreak> crossed =
         CrossedBreaks(machine_.CurrentTime(), target);
     if (crossed.empty()) {
@@ -1840,6 +1866,13 @@ class Player::Impl {
     snapback_ = Snapback{.breaks = std::move(crossed), .resume = resume};
     Trace(TraceCategory::kPlayer, "player.ad_snapback");
     return SeekTo(first);
+  }
+
+  std::optional<penumbra::MediaTime> CrossedUrlBreaks(
+      penumbra::MediaTime from, penumbra::MediaTime target) {
+    const auto policy =
+        settings_.impl_->Store().Get(settings::kAdsSeekPlaySkippedBreaks);
+    return url_interstitials_.CrossedBySeek(from, target, policy);
   }
 
   std::vector<ads::TimelineBreak> CrossedBreaks(penumbra::MediaTime from,
@@ -1871,24 +1904,16 @@ class Player::Impl {
       }
       candidate = std::move(earlier);
     }
-    if (clock.BreakAtStreamTime(from).has_value()) {
-      std::erase_if(crossed, [this](const ads::TimelineBreak& ad_break) {
-        return !RestrictionsFor(ad_break).jump;
-      });
-      return crossed;
-    }
-    const settings::AdsSeekPlaySkippedBreaks policy =
+    const bool inside_break = clock.BreakAtStreamTime(from).has_value();
+    const auto policy =
         settings_.impl_->Store().Get(settings::kAdsSeekPlaySkippedBreaks);
-    if (policy == settings::AdsSeekPlaySkippedBreaks::kAll) {
-      return crossed;
-    }
-    const bool keep_last = policy == settings::AdsSeekPlaySkippedBreaks::kLast;
     std::vector<ads::TimelineBreak> kept;
     for (std::size_t index = 0; index < crossed.size(); ++index) {
-      if ((keep_last && index + 1 == crossed.size()) ||
-          RestrictionsFor(crossed[index]).jump) {
+      if (internal::PlayCrossedBreak(policy, inside_break,
+                                     index + 1 == crossed.size(),
+                                     RestrictionsFor(crossed[index]).jump)) {
         kept.push_back(std::move(crossed[index]));
-      } else {
+      } else if (!inside_break) {
         played_breaks_.insert(crossed[index].stream_start.InMicroseconds());
       }
     }
@@ -1904,7 +1929,11 @@ class Player::Impl {
                                                     : found->second;
   }
 
-  std::optional<ads::TimelineBreak> SkipRestrictedBreak() {
+  std::optional<std::string> SkipRestrictedBreak() {
+    if (auto active = url_interstitials_.ActiveBreak();
+        active && active->restrict_skip) {
+      return std::move(active->id);
+    }
     const penumbra::MediaTime now = machine_.CurrentTime();
     if (!now.is_finite()) {
       return std::nullopt;
@@ -1914,19 +1943,18 @@ class Player::Impl {
     if (!position.has_value() || !RestrictionsFor(position->ad_break).skip) {
       return std::nullopt;
     }
-    return position->ad_break;
+    return position->ad_break.id;
   }
 
-  void Restrict(AdRestrictionKind kind, const ads::TimelineBreak& ad_break,
+  void Restrict(AdRestrictionKind kind, const std::string& id,
                 double requested) {
     Trace(TraceCategory::kPlayer, "player.ad_restriction");
-    pending_restrictions_.push_back(AdRestriction{
-        .kind = kind, .break_id = ad_break.id, .requested = requested});
+    pending_restrictions_.push_back(
+        AdRestriction{.kind = kind, .break_id = id, .requested = requested});
   }
 
   bool SetPlaybackRate(double rate) {
-    if (const std::optional<ads::TimelineBreak> restricted =
-            SkipRestrictedBreak();
+    if (const auto restricted = SkipRestrictedBreak();
         restricted.has_value() && rate > 1.0) {
       Restrict(AdRestrictionKind::kPlaybackRate, *restricted, rate);
       return false;
@@ -2005,6 +2033,9 @@ class Player::Impl {
     if (!now.is_finite()) {
       return;
     }
+    if (const auto next = url_interstitials_.ContinueSeek(now)) {
+      static_cast<void>(SeekTo(ToSeconds(*next)));
+    }
     const ads::AdClock clock = AdClockNow();
     const std::optional<ads::BreakPosition> position =
         clock.BreakAtStreamTime(now);
@@ -2055,6 +2086,14 @@ class Player::Impl {
   }
 
   bool SeekToLive() {
+    const auto& report = machine_.GetUrlMediaDescription();
+    if (url_interstitials_.HasBreaks() && report && report->live &&
+        report->timeline.seekable &&
+        report->timeline.seekable->end.is_finite() &&
+        report->timeline.seekable->start.is_finite()) {
+      const auto edge = report->timeline.seekable->end;
+      return UserSeekToStreamTime(edge, ToSeconds(edge), false);
+    }
     if (ad_machine_ || !machine_.SeekToLive().ok()) {
       return false;
     }
@@ -2374,6 +2413,9 @@ class Player::Impl {
   }
 
   std::vector<AdBreakInfo> AdBreaks() const {
+    if (url_interstitials_.HasBreaks()) {
+      return url_interstitials_.Breaks();
+    }
     std::vector<AdBreakInfo> result;
     const ads::AdTimeline timeline = AdTimelineNow();
     for (const ads::TimelineBreak& ad_break : timeline.Breaks()) {
@@ -2394,6 +2436,9 @@ class Player::Impl {
   }
 
   std::optional<AdBreakInfo> CurrentAdBreak() {
+    if (url_interstitials_.HasBreaks()) {
+      return url_interstitials_.ActiveBreak();
+    }
     if (linear_break_) {
       return PublicBreak(linear_break_->marker);
     }
@@ -2442,6 +2487,9 @@ class Player::Impl {
   }
 
   double CurrentAdBreakTime() {
+    if (url_interstitials_.HasBreaks()) {
+      return ToSeconds(url_interstitials_.Elapsed());
+    }
     if (linear_break_) {
       return static_cast<double>(linear_break_->elapsed.InMicroseconds()) /
              kMicrosecondsPerSecond;
@@ -3586,6 +3634,7 @@ class Player::Impl {
   std::unique_ptr<EvidenceStream> evidence_;
   TextTrackList tracks_;
   std::uint64_t late_video_reports_ = 0;
+  internal::UrlInterstitials url_interstitials_;
   pipeline::PlaybackStateMachine machine_;
   internal::UrlTextTracks url_text_tracks_{
       tracks_,
@@ -3669,6 +3718,10 @@ void PlayerAccess::ReportMetric(Player& player,
   player.impl_->ReportMetric(event);
 }
 
+void PlayerAccess::SetSrcWithUrlInterstitials(Player& player, std::string url) {
+  player.impl_->SetSrc(std::move(url), true);
+}
+
 CaptionFontSnapshot PlayerAccess::GetCaptionFonts(Player& player) {
   return player.impl_->CaptionFonts();
 }
@@ -3687,6 +3740,10 @@ std::optional<pipeline::PictureInfo> PlayerAccess::Picture(Player& player) {
 
 std::optional<StandingWarning> PlayerAccess::Warning(Player& player) {
   return player.impl_->Warning();
+}
+
+void PlayerAccess::HoldForScrub(Player& player, bool held) {
+  player.impl_->Machine().HoldForScrub(held);
 }
 
 penumbra::MediaTime PlayerAccess::PresentationTime(Player& player) {

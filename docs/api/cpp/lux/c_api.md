@@ -1575,14 +1575,15 @@ Asks to seek to the fraction of the seek bar in `value`, from 0 to 1. The UI cla
 
 \def LUX_UI_INTENT_SCRUB_BEGIN
 Asks to start a scrub at the fraction of the seek bar in `value`, from 0 to 1. The UI clamps a finite value outside
-that range.
+that range. The scrub previews the fraction immediately. Seeking begins on the first move to a different fraction.
 
 \def LUX_UI_INTENT_SCRUB_MOVE
 Asks to move the scrub to the fraction of the seek bar in `value`, from 0 to 1. The UI clamps a finite value outside
 that range.
 
 \def LUX_UI_INTENT_SCRUB_END
-Asks to end the scrub with a precise seek to its position. It uses no operand.
+Asks to end the scrub with a seek to its position. A drag ends with a precise seek. A release without movement
+uses `playback.seek.default_mode`. It uses no operand.
 
 \def LUX_UI_INTENT_SCRUB_CANCEL
 Asks to end the scrub without that final seek. It uses no operand.
@@ -1912,7 +1913,7 @@ Reports that the client-side break has finished, so lux_player_get_current_ad_br
 Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner
 thread.
 
-\fn lux_status lux_player_set_ad_time_mapping(lux_handle player, const lux_ad_time_mapping* mapping)
+\fn lux_status lux_player_set_ad_time_mapping(lux_handle player, const lux_ad_time_mapping* mapping, uint8_t* accepted)
 Sets the time mapping of an ad provider that maps the stream itself, such as the IMA DAI stream manager, or removes
 it when `mapping` is null.
 
@@ -1924,11 +1925,11 @@ ends its use, and the player then calls `release`, when it is set, once.
 
 Passing a mapping signals the stitched ad model. When the load has committed to another model, the player keeps
 that model's timeline and calls only the mapping's optional `release` callback, once, before the setter returns.
-The call returns `LUX_STATUS_OK` for both an accepted and a refused mapping. Passing null clears the mapping
-under every model.
+On `LUX_STATUS_OK`, the call writes 1 to `accepted` when the player accepts the mapping and 0 when it refuses it.
+Passing null clears the mapping under every model and writes 1.
 
-Returns `LUX_STATUS_INVALID_ARGUMENT` for an undersized record or a missing function other than `release`, without
-calling `release`. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and
+Returns `LUX_STATUS_INVALID_ARGUMENT` for a null `accepted` pointer, an undersized record or a missing function other
+than `release`, without calling `release`. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and
 `LUX_STATUS_WRONG_THREAD` off the owner thread.
 
 \fn lux_status lux_player_set_timed_metadata_enabled(lux_handle player, uint8_t enabled)
@@ -2222,7 +2223,7 @@ Attaches a UI to a player and writes its handle.
 
 `player` is the player to attach to, in any state: the UI starts from what the player is doing at the time. `config`
 gives the layout and the direction of the renderer's surface. The other UI settings are read once, during the call,
-from the player's `ui.*` and `ads.ui.*` settings and from `playback.seek.default_mode`. The UI starts with the theme that
+from the player's `ui.*` and `ads.ui.*` settings, `playback.seek.default_mode` and `playback.seek.drag_mode`. The UI starts with the theme that
 `ui.theme.id` names among the themes embedded in the build, or with the build's first theme when the setting is empty,
 resolved with the entries of `ui.theme.options`. `ui` receives the handle, and is set to zero when the call fails.
 

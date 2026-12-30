@@ -19,6 +19,7 @@
 #include "umbra/base/json.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contexts.h"
+#include "umbra/theme/embedded_themes.h"
 #include "umbra/theme/feed.h"
 #include "umbra/theme/layout.h"
 #include "umbra/theme/options.h"
@@ -33,10 +34,12 @@ namespace {
 class Reader {
  public:
   explicit Reader(std::span<const std::uint8_t> bytes)
-      : rest_(reinterpret_cast<const char*>(bytes.data()), bytes.size()) {}
+      : rest_(reinterpret_cast<const char*>(bytes.data()), bytes.size()),
+        size_(bytes.size()) {}
 
   [[nodiscard]] bool Ok() const { return ok_; }
   [[nodiscard]] bool Done() const { return rest_.empty(); }
+  [[nodiscard]] size_t Position() const { return size_ - rest_.size(); }
 
   std::string_view Bytes(size_t count) {
     if (count > rest_.size()) {
@@ -71,6 +74,7 @@ class Reader {
 
  private:
   std::string_view rest_;
+  size_t size_;
   bool ok_ = true;
 };
 
@@ -96,6 +100,33 @@ bool ReadLists(Reader& reader, std::vector<std::vector<std::uint32_t>>& lists,
     totals.push_back(bytes);
   }
   return true;
+}
+
+bool ReadFragments(Reader& reader, const SharedThemeData& shared,
+                   std::vector<std::string_view>& fragments) {
+  const std::string_view text(
+      reinterpret_cast<const char*>(shared.fragments.data()),
+      shared.fragments.size());
+  const std::uint32_t count = reader.Count(4);
+  fragments.reserve(count);
+  for (std::uint32_t index = 0; index < count; ++index) {
+    const std::uint32_t entry = reader.Number();
+    if ((entry & kSharedFragment) == 0) {
+      fragments.push_back(reader.Bytes(entry));
+      continue;
+    }
+    const size_t place = entry & ~kSharedFragment;
+    if (place >= shared.fragment_ends.size()) {
+      return false;
+    }
+    const size_t begin = place == 0 ? 0 : shared.fragment_ends[place - 1];
+    const size_t end = shared.fragment_ends[place];
+    if (begin > end || end > text.size()) {
+      return false;
+    }
+    fragments.push_back(text.substr(begin, end - begin));
+  }
+  return reader.Ok();
 }
 
 bool ReadBodies(Reader& reader, CompiledTheme& theme) {
@@ -427,7 +458,7 @@ class CompiledFeed final : public ThemeFeed {
 }
 
 std::optional<CompiledTheme> ReadCompiledTheme(
-    std::span<const std::uint8_t> bytes) {
+    std::span<const std::uint8_t> bytes, const SharedThemeData& shared) {
   Reader reader(bytes);
   if (reader.Bytes(kCompiledMagic.size()) != kCompiledMagic ||
       reader.Number() != kCompiledFormat ||
@@ -435,6 +466,8 @@ std::optional<CompiledTheme> ReadCompiledTheme(
       reader.Number() != kResolvedSectionCount) {
     return std::nullopt;
   }
+  const size_t fragments_at = reader.Number();
+  const size_t structure_at = reader.Number();
   CompiledTheme theme;
   theme.id = reader.Text();
   size_t combinations = 1;
@@ -449,10 +482,24 @@ std::optional<CompiledTheme> ReadCompiledTheme(
       !ReadLayoutSet(reader, theme.layouts)) {
     return std::nullopt;
   }
-  const std::uint32_t fragments = reader.Count(4);
-  theme.fragments.reserve(fragments);
-  for (std::uint32_t index = 0; index < fragments; ++index) {
-    theme.fragments.push_back(reader.Text());
+  const std::string_view fonts = reader.Text();
+  if (fonts.size() > kMaxCompiledBodyBytes) {
+    return std::nullopt;
+  }
+  if (!fonts.empty()) {
+    theme.fonts = fonts;
+  }
+  if (reader.Position() != fragments_at ||
+      !ReadFragments(reader, shared, theme.fragments)) {
+    return std::nullopt;
+  }
+  if (!shared.structure.empty()) {
+    if (!reader.Done()) {
+      return std::nullopt;
+    }
+    reader = Reader(shared.structure);
+  } else if (reader.Position() != structure_at) {
+    return std::nullopt;
   }
   if (!ReadBodies(reader, theme)) {
     return std::nullopt;
@@ -469,12 +516,6 @@ std::optional<CompiledTheme> ReadCompiledTheme(
       if (body >= theme.bodies.size()) {
         return std::nullopt;
       }
-    }
-  }
-  if (!reader.Done()) {
-    theme.fonts = reader.Text();
-    if (theme.fonts.empty() || theme.fonts.size() > kMaxCompiledBodyBytes) {
-      return std::nullopt;
     }
   }
   if (!reader.Ok() || !reader.Done()) {

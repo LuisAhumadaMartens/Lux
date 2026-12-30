@@ -28,15 +28,32 @@ class InputTranslator {
   [[nodiscard]] std::vector<umbra::ui::Input> Translate(
       const SDL_Event& event, const Layout& layout, bool chrome_visible,
       bool fullscreen = false, std::span<const std::string> seek_devices = {},
-      bool seek_on_horizontal_scroll = false);
+      bool seek_on_horizontal_scroll = false, bool volume_focused = false,
+      std::int64_t now_us = 0);
   bool SelectMouseForMotion(const SDL_Event& event);
   void EndScroll(std::vector<umbra::ui::Input>& out);
+  void CancelInteraction(std::vector<umbra::ui::Input>& out);
 
   [[nodiscard]] const Interaction& GetInteraction() const {
     return interaction_;
   }
   [[nodiscard]] bool UsingTouch() const { return using_touch_; }
+  [[nodiscard]] bool TouchKeepsTrackAwake() const {
+    return using_touch_ && !touch_seek_ended_;
+  }
   [[nodiscard]] bool Dragging() const { return drag_ != Drag::kNone; }
+  [[nodiscard]] bool VolumeOpen() const {
+    return volume_hovered_ || volume_tapped_ || drag_ == Drag::kVolume;
+  }
+  [[nodiscard]] bool VolumeClosePending() const {
+    return volume_close_us_.has_value();
+  }
+  bool ExpireVolume(std::int64_t now_us);
+  void CloseVolume() {
+    volume_close_us_.reset();
+    volume_hovered_ = false;
+    volume_tapped_ = false;
+  }
   [[nodiscard]] bool Scrolling() const {
     return scroll_.has_value() && scroll_->scrubbing;
   }
@@ -69,12 +86,16 @@ class InputTranslator {
                 std::vector<umbra::ui::Input>& out) const;
   void OnMotion(const SDL_MouseMotionEvent& motion, const Layout& layout,
                 bool chrome_visible, std::vector<umbra::ui::Input>& out);
+  void OnTouchMotion(Point point, const Layout& layout,
+                     std::vector<umbra::ui::Input>& out);
   void OnMouseButton(const SDL_MouseButtonEvent& button, const Layout& layout,
                      bool chrome_visible,
                      std::span<const std::string> seek_devices,
                      std::vector<umbra::ui::Input>& out);
   void OnButtonDown(Point point, bool touch, const Layout& layout,
                     bool chrome_visible, std::vector<umbra::ui::Input>& out);
+  void PressControl(const ControlLayout& control, Point point, bool touch,
+                    std::vector<umbra::ui::Input>& out);
   void OnButtonUp(const SDL_MouseButtonEvent& button, Point point,
                   const Layout& layout, bool chrome_visible,
                   std::span<const std::string> seek_devices,
@@ -87,20 +108,35 @@ class InputTranslator {
                         std::vector<umbra::ui::Input>& out);
 
   void CancelPress(std::vector<umbra::ui::Input>& out);
+  void ScrollMenuByTouch(Point point, float anchor_y, const MenuLayout& menu,
+                         std::vector<umbra::ui::Input>& out);
   void OnWheel(const SDL_MouseWheelEvent& wheel, const Layout& layout,
                bool chrome_visible, bool seek_on_horizontal_scroll,
                std::vector<umbra::ui::Input>& out);
+  void OnKeyDown(const SDL_KeyboardEvent& key, const Layout& layout,
+                 bool fullscreen, bool volume_focused,
+                 std::vector<umbra::ui::Input>& out);
   bool OnMenuButton(Point point, const Layout& layout, bool pressed,
                     std::vector<umbra::ui::Input>& out);
 
+  void UpdateVolumeHover(bool hovered, std::int64_t delay_us);
+  void CloseVolumeAfter(std::int64_t delay_us);
+
   Interaction interaction_;
-  std::optional<std::size_t> menu_press_;
+  std::optional<std::int32_t> menu_press_;
+  std::optional<float> menu_touch_y_;
+  bool menu_close_press_ = false;
   std::optional<SurfaceClick> surface_click_;
   std::optional<SDL_MouseButtonEvent> held_touch_release_;
   std::optional<SDL_MouseID> press_device_;
   std::optional<Scroll> scroll_;
   std::optional<Uint64> volume_scroll_ns_;
   bool using_touch_ = false;
+  std::optional<std::int64_t> volume_close_us_;
+  std::int64_t now_us_ = 0;
+  bool volume_hovered_ = false;
+  bool volume_tapped_ = false;
+  bool touch_seek_ended_ = false;
   bool menu_dismiss_ = false;
   Drag drag_ = Drag::kNone;
   bool pointer_in_band_ = false;

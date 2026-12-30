@@ -257,8 +257,11 @@ TEST(OfficialThemesTest, AFocusRingLostAgainstASurfaceFailsInEveryContext) {
 TEST(OfficialThemesTest, EveryThemeServesEveryClassAndSchemeWithEveryIcon) {
   const Contract& contract = EmbeddedContract();
   for (const OfficialTheme& theme : LoadOfficialThemes()) {
-    EXPECT_EQ(std::set<std::string>(theme.schemes.begin(), theme.schemes.end()),
-              contract.schemes)
+    EXPECT_FALSE(theme.schemes.empty()) << theme.folder;
+    EXPECT_TRUE(std::ranges::all_of(theme.schemes,
+                                    [&](const std::string& scheme) {
+                                      return contract.schemes.contains(scheme);
+                                    }))
         << theme.folder;
     const std::unique_ptr<ThemeResolver> resolver = CreateResolver(theme);
     ASSERT_NE(resolver, nullptr);
@@ -302,6 +305,9 @@ TEST(OfficialThemesTest, LayoutsKeepThePrototypeRowsAndItems) {
     ++checked;
     const std::unique_ptr<ThemeResolver> resolver = CreateResolver(theme);
     ASSERT_NE(resolver, nullptr);
+    EXPECT_EQ(std::set<std::string>(theme.schemes.begin(), theme.schemes.end()),
+              EmbeddedContract().schemes)
+        << theme.folder;
     const LayoutSet expected = PrototypeLayouts(example->second);
     ASSERT_FALSE(expected.layouts.empty()) << example->second;
     EXPECT_EQ(resolver->Layouts().layouts, expected.layouts) << theme.folder;

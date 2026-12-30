@@ -1,0 +1,12 @@
+{
+  "name": "Twilight",
+  "version": "0.1.0",
+  "description": "Two rows with a time on each side, a thin bar and a compact settings panel.",
+  "time": {
+    "mode": "split"
+  },
+  "shade": {
+    "rest_opacity": 0.85
+  },
+  "volume": "upwards"
+}
