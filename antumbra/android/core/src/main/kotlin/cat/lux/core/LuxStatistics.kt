@@ -57,6 +57,9 @@ public class LuxStatistics internal constructor(
     public val playbackPathReason: Long?
         get() = long(LuxStatistic.PlaybackPathReason, 10)
 
+    public val audioUnderruns: Long?
+        get() = long(LuxStatistic.AudioUnderruns, 11)
+
     public fun isPresent(statistic: LuxStatistic): Boolean =
         (longs[0] ushr statistic.value.toInt()) and 1L != 0L
 

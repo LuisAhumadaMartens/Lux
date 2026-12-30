@@ -200,7 +200,8 @@ std::unique_ptr<Player> PlayerAccess::CreateWithPort(
           port->GetCryptoProvider(),
           pipeline::CreateFallbackSlot(
               port,
-              std::static_pointer_cast<base::SequencedTaskRunner>(control)),
+              std::static_pointer_cast<base::SequencedTaskRunner>(control),
+              dependencies.capabilities),
           std::move(wall_clock)));
   dependencies.load_text_track = std::move(text_track_loader);
   return PlayerAccess::Create(std::move(options), std::move(control),

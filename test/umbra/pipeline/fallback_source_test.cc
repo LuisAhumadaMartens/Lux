@@ -20,6 +20,7 @@
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/fallback_demuxer.h"
 #include "penumbra/interface/media_time.h"
+#include "penumbra/interface/player.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/stream_info.h"
@@ -172,6 +173,29 @@ penumbra::EncodedSample Sample(uint32_t track_id, int64_t milliseconds) {
   return sample;
 }
 
+class RefusingCodec final : public penumbra::CapabilityProvider {
+ public:
+  explicit RefusingCodec(penumbra::CodecId codec) : codec_(codec) {}
+
+  absl::StatusOr<penumbra::DecodingCapability> QueryDecoding(
+      const penumbra::CapabilityRequest& request) const override {
+    penumbra::DecodingCapability capability;
+    capability.supported = request.stream.codec != codec_;
+    return capability;
+  }
+
+  absl::StatusOr<bool> CanChangeType(
+      const penumbra::StreamConfig& from,
+      const penumbra::StreamConfig& to) const override {
+    static_cast<void>(from);
+    static_cast<void>(to);
+    return false;
+  }
+
+ private:
+  penumbra::CodecId codec_;
+};
+
 class FallbackSourceTest : public ::testing::Test {
  protected:
   FallbackSourceTest()
@@ -194,9 +218,11 @@ class FallbackSourceTest : public ::testing::Test {
     environment_.RunUntilIdle();
   }
 
-  void Open(OpenRejectionHandler on_rejected = {}) {
-    const std::shared_ptr<FallbackSlot> slot =
-        CreateFallbackSlot(std::make_shared<FakeProvider>(state_), runner_);
+  void Open(OpenRejectionHandler on_rejected = {},
+            const std::shared_ptr<const penumbra::CapabilityProvider>&
+                capabilities = nullptr) {
+    const std::shared_ptr<FallbackSlot> slot = CreateFallbackSlot(
+        std::make_shared<FakeProvider>(state_), runner_, capabilities);
     ASSERT_NE(slot, nullptr);
     source_ = slot->CreateSource(data_, nullptr, "source.ogg",
                                  std::move(on_rejected));
@@ -355,6 +381,54 @@ TEST_F(FallbackSourceTest, AnnouncesTheDurationAtTheEndWhenTheFileHasNone) {
   Run([this] { source_->RequestSamples(1, 0, 1); });
   EXPECT_EQ(sink_->events.back(), "end 0");
   EXPECT_EQ(state_->grants.size(), 2U);
+}
+
+TEST_F(FallbackSourceTest, RefusesAFileWhoseOnlyVideoHasNoKnownCodec) {
+  Open();
+  Announce({Video(0, penumbra::CodecId::kUnknown),
+            Audio(1, penumbra::CodecId::kOpus)},
+           penumbra::TimeDelta::Unknown());
+  EXPECT_FALSE(sink_->description.has_value());
+  ASSERT_TRUE(sink_->open_failure.has_value());
+  EXPECT_EQ(sink_->open_failure->code, base::ErrorCode::kCodecUnsupported);
+}
+
+TEST_F(FallbackSourceTest, PlaysAFileWithOnlyAudio) {
+  Open();
+  Announce({Audio(1, penumbra::CodecId::kOpus)},
+           penumbra::TimeDelta::Unknown());
+  ASSERT_TRUE(sink_->description.has_value());
+  EXPECT_EQ(sink_->description->streams.size(), 1U);
+}
+
+TEST_F(FallbackSourceTest, RefusesAFileWhoseVideoThePortCannotDecode) {
+  Open({}, std::make_shared<RefusingCodec>(penumbra::CodecId::kTheora));
+  Announce({Video(0, penumbra::CodecId::kTheora),
+            Audio(1, penumbra::CodecId::kOpus)},
+           penumbra::TimeDelta::Unknown());
+  EXPECT_FALSE(sink_->description.has_value());
+  ASSERT_TRUE(sink_->open_failure.has_value());
+  EXPECT_EQ(sink_->open_failure->code, base::ErrorCode::kCodecUnsupported);
+}
+
+TEST_F(FallbackSourceTest, PlaysVideoWhenThePortCannotDecodeTheAudio) {
+  Open({}, std::make_shared<RefusingCodec>(penumbra::CodecId::kOpus));
+  Announce({Video(0, penumbra::CodecId::kTheora),
+            Audio(1, penumbra::CodecId::kOpus)},
+           penumbra::TimeDelta::Unknown());
+  ASSERT_TRUE(sink_->description.has_value());
+  EXPECT_EQ(sink_->description->streams.size(), 1U);
+  EXPECT_EQ(source_->SelectedVideoTrackId(), "0");
+}
+
+TEST_F(FallbackSourceTest, PlaysTheFirstVideoThePortDecodes) {
+  Open({}, std::make_shared<RefusingCodec>(penumbra::CodecId::kTheora));
+  Announce(
+      {Video(0, penumbra::CodecId::kTheora), Video(2, penumbra::CodecId::kVp8)},
+      penumbra::TimeDelta::Unknown());
+  ASSERT_TRUE(sink_->description.has_value());
+  EXPECT_EQ(source_->SelectedVideoTrackId(), "2");
+  EXPECT_EQ(sink_->description->video_tracks.size(), 1U);
 }
 
 TEST_F(FallbackSourceTest, RefusesAFileWithNoKnownCodec) {

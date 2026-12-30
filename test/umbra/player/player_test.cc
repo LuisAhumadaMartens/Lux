@@ -593,6 +593,31 @@ TEST_F(PlayerTest, FramesTheRendererDroppedReachTheStatistics) {
   EXPECT_EQ(*snapshot.dropped_frames.value, 9U);
 }
 
+TEST_F(PlayerTest, AudioUnderrunsThePortCountsReachTheDebugStatistics) {
+  Create();
+  SetSrc("https://example.test/a.mp4");
+  Open();
+  Preroll();
+  StartPlayback();
+  PortState(PlayerState::kPresenting);
+  const auto underruns = [this] {
+    StatisticsSnapshot snapshot;
+    Do([&] { snapshot = player_->Statistics(true); });
+    return snapshot.unstable_debug.value().audio_underruns;
+  };
+  env_.FastForwardBy(absl::Milliseconds(250));
+  EXPECT_FALSE(underruns().value.has_value());
+  Do([this] { Fake()->SetAudioUnderruns(0); });
+  env_.FastForwardBy(absl::Milliseconds(250));
+  EXPECT_EQ(underruns().value, std::optional<std::uint64_t>(0));
+  EXPECT_EQ(underruns().stability, MetricStability::kUnstable);
+  Do([this] { Fake()->SetAudioUnderruns(7); });
+  env_.FastForwardBy(absl::Milliseconds(250));
+  Do([this] { Fake()->SetAudioUnderruns(9); });
+  env_.FastForwardBy(absl::Milliseconds(250));
+  EXPECT_EQ(underruns().value, std::optional<std::uint64_t>(9));
+}
+
 TEST_F(PlayerTest, EveryNewlyDroppedFrameIsReportedAsLateVideo) {
   Create();
   SetSrc("https://example.test/a.mp4");

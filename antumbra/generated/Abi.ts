@@ -171,6 +171,7 @@ export enum LuxStatistic {
   RenditionCapReason = 14,
   PlaybackPath = 15,
   PlaybackPathReason = 16,
+  AudioUnderruns = 17,
 }
 
 export enum LuxRenditionCapReason {

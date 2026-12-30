@@ -58,6 +58,13 @@ track or a description the port refuses, damage in that data cannot end the play
 descriptions the port does decode keep playing through a change from or to a refused one. For the other
 containers the source leaves the refused streams out of the announcement and drops their samples.
 
+A file with video needs a video stream the port decodes. When there is none, the load fails with `LUX-4001`, even if
+its audio could play. This includes video the demuxer itself leaves out because of its codec or protection, which
+`Demuxer::LeftOutVideo` reports: an MPEG-TS stream of an MPEG-1, MPEG-2 or other video type the demuxer does not
+read, or an FLV video codec such as Sorenson H.263, for example. A still picture stored as a track does not count;
+[ADR-0085](../adr/0085-carry-pcm-across-the-port-boundary-in-one-layout.md) says how each container tells one apart,
+and why a Motion JPEG or PNG track in Matroska is never counted.
+
 ### Step results
 
 | Result | Meaning | What the caller does |
