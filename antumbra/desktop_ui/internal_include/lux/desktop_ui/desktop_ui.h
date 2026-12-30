@@ -109,6 +109,7 @@ class DesktopUi {
   void FollowTarget(const penumbra::desktop::OverlayTargetInfo& target);
   bool FollowGamut(penumbra::desktop::OverlayGamut gamut);
   bool ApplyInputDensity();
+  void ReportInputKind(const SDL_Event& event);
   void HandleErrorInput(const SDL_Event& event, const ErrorLayout& error);
   void RunErrorAction(ErrorAction action);
   void StepErrorFocus(std::span<const ErrorButton> buttons, bool reverse);

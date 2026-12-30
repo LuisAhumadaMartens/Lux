@@ -27,7 +27,7 @@ audience = "integrator"
 stability = "experimental"
 apply = "live"
 since = "0.1.0"
-description = "Inactivity before the controls hide in the mobile layout. Zero uses `ui.controls.auto_hide_ms`, as does a value from a theme when the integrator or the viewer sets that key."
+description = "Inactivity before the controls hide after touch, and in the mobile layout until the first input. Zero uses `ui.controls.auto_hide_ms`, as does a value from a theme when the integrator or the viewer sets that key."
 
 [[settings]]
 key = "ui.controls.auto_hide_tv_ms"
@@ -41,7 +41,7 @@ audience = "integrator"
 stability = "experimental"
 apply = "live"
 since = "0.1.0"
-description = "Inactivity before the controls hide in the television layout. Zero uses `ui.controls.auto_hide_ms`, as does a value from a theme when the integrator or the viewer sets that key."
+description = "Inactivity before the controls hide after a remote control, and in the television layout until the first input. Zero uses `ui.controls.auto_hide_ms`, as does a value from a theme when the integrator or the viewer sets that key."
 
 [[settings]]
 key = "ui.controls.seek_step_ms"

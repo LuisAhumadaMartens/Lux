@@ -230,6 +230,7 @@ struct UiState {
   std::shared_ptr<const MenuNode> menu_root;
   std::vector<Announcement> announcements;
   std::optional<PlaybackWarned> warning;
+  std::optional<InputKind> input;
   bool captions = false;
   bool fullscreen_available = true;
   bool pip_available = false;

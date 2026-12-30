@@ -292,6 +292,7 @@ typedef int32_t lux_status;
 #define LUX_UI_INTENT_AD_CLICK_THROUGH 43
 #define LUX_UI_INTENT_POINTER_TRACK_DISTANCE 44
 #define LUX_UI_INTENT_CYCLE_TIME_MODE 45
+#define LUX_UI_INTENT_USE_INPUT 46
 
 typedef struct lux_event {
   uint32_t struct_size;
