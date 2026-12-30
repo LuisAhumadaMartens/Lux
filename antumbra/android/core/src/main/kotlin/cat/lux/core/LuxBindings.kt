@@ -3,7 +3,12 @@ package cat.lux.core
 import android.view.Surface
 
 internal interface LuxBindings : LuxMediaBindings, LuxThemeBindings {
-    fun create(listener: Runnable, headless: Boolean, transport: LuxHttpTransportAdapter?): Long
+    fun create(
+        listener: Runnable,
+        headless: Boolean,
+        transport: LuxHttpTransportAdapter?,
+        diagnostics: LuxDiagnosticsAdapter?,
+    ): Long
     fun destroy(handle: Long)
     fun getSource(handle: Long): ByteArray
     fun setSource(handle: Long, source: ByteArray)
@@ -61,8 +66,12 @@ internal object NativeBindings :
     LuxBindings,
     LuxMediaBindings by NativeMediaBindings,
     LuxThemeBindings by NativeThemeBindings {
-    override fun create(listener: Runnable, headless: Boolean, transport: LuxHttpTransportAdapter?): Long =
-        LuxNative.create(listener, headless, transport)
+    override fun create(
+        listener: Runnable,
+        headless: Boolean,
+        transport: LuxHttpTransportAdapter?,
+        diagnostics: LuxDiagnosticsAdapter?,
+    ): Long = LuxNative.create(listener, headless, transport, diagnostics)
 
     override fun destroy(handle: Long) = LuxNative.destroy(handle)
 
