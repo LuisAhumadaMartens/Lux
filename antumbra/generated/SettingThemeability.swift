@@ -8,17 +8,26 @@ enum SettingThemeability {
         case "ui.layout.desktop": .optional
         case "ui.layout.mobile": .optional
         case "ui.layout.tv": .optional
+        case "ui.progress.awake_height_px": .optional
         case "ui.progress.knob": .required
+        case "ui.progress.near_opacity": .optional
         case "ui.progress.preview": .required
         case "ui.progress.proximity_px": .optional
         case "ui.progress.rest": .required
+        case "ui.progress.rest_height_px": .optional
+        case "ui.progress.rest_opacity": .optional
         case "ui.progress.segments": .required
+        case "ui.progress.show_buffered": .optional
         case "ui.progress.wake": .required
         case "ui.size.aspect_ratio": .optional
         case "ui.size.dynamic.follow_ads": .optional
         case "ui.size.dynamic.max_aspect_ratio": .optional
         case "ui.size.dynamic.min_aspect_ratio": .optional
         case "ui.size.mode": .optional
+        case "ui.surface.bottom_shade.height": .optional
+        case "ui.surface.bottom_shade.near_strength": .optional
+        case "ui.surface.bottom_shade.rest_strength": .optional
+        case "ui.surface.bottom_shade.smallest_height": .optional
         case "ui.surface.glass.enabled": .optional
         case "ui.time.mode": .required
         case "ui.time.toggle": .optional

@@ -5873,6 +5873,211 @@ class ProgressTrackTest : public ComposeTest {
   }
 };
 
+TEST_F(ProgressTrackTest, ThemedTrackAndShadeAdvanceOnSeparateTimelines) {
+  Configure(umbra::ui::ProgressRest::kLine, umbra::ui::ProgressKnob::kAwake,
+            umbra::ui::ProgressWake::kHover, umbra::ui::IdleMode::kProgress);
+  layout_ = Compute(testing::Playing, Size{480, 270});
+  const auto* seek = layout_.Find(umbra::ui::ControlId::kSeekBar);
+  ASSERT_NE(seek, nullptr);
+  umbra::ui::ViewModel model = *snapshot_;
+  model.progress.style = umbra::ui::ProgressStyle{.rest_height_px = 4,
+                                                  .awake_height_px = 8,
+                                                  .rest_opacity = 0,
+                                                  .near_opacity = 0.2,
+                                                  .show_buffered = false};
+  model.progress.bottom_shade = umbra::ui::BottomShade{.height = 0.42,
+                                                       .rest_strength = 0.85,
+                                                       .near_strength = 1,
+                                                       .smallest_height = 0.6};
+  FrameInput input;
+  input.view_model = &model;
+  input.layout = &layout_;
+  input.style = &style_;
+  input.shaper = &Shaper();
+  input.catalogue = &catalogue_;
+  input.chrome_alpha = 1;
+  input.viewport = layout_.viewport;
+  ThemedChromeMotion motion;
+  input.chrome_motion = &motion;
+  const auto compose_at = [&](std::int64_t now_us) {
+    input.now_us = now_us;
+    return Compose(input);
+  };
+  const auto played_height = [&](const DrawList& list) {
+    for (const DrawCommand& command : list.Commands()) {
+      if (const auto* box = std::get_if<RoundedRectCommand>(&command);
+          box != nullptr && box->fill == style_.played &&
+          box->rect.Centre().y == seek->track.Centre().y) {
+        return box->rect.height;
+      }
+    }
+    return 0.0F;
+  };
+  const auto shade_strength = [](const DrawList& list) {
+    if (list.Empty()) {
+      return 0.0F;
+    }
+    const auto* shade = std::get_if<ShadeCommand>(&list.Commands().front());
+    return shade == nullptr ? 0.0F : shade->bottom_alpha;
+  };
+  const DrawList rest = compose_at(0);
+  EXPECT_FLOAT_EQ(played_height(rest), 4);
+  EXPECT_FLOAT_EQ(shade_strength(rest), 0.68F * 0.85F);
+  Rgba rail{1, 1, 1, 0.2F};
+  EXPECT_EQ(Fills(rest, rail), 0U);
+
+  const Point track_centre = seek->track.Centre();
+  input.interaction.pointer = Point{track_centre.x, track_centre.y + 17};
+  static_cast<void>(compose_at(1'000));
+  const DrawList near = compose_at(201'000);
+  EXPECT_FLOAT_EQ(played_height(near), 4);
+  EXPECT_EQ(Fills(near, rail), 1U);
+  EXPECT_LT(shade_strength(near), 0.68F);
+  EXPECT_TRUE(motion.Active());
+  EXPECT_FLOAT_EQ(shade_strength(compose_at(251'000)), 0.68F);
+
+  input.interaction.pointer = seek->track.Centre();
+  static_cast<void>(compose_at(252'000));
+  const float halfway = played_height(compose_at(332'000));
+  EXPECT_GT(halfway, 4);
+  EXPECT_LT(halfway, 8);
+  const DrawList awake = compose_at(412'000);
+  EXPECT_FLOAT_EQ(played_height(awake), 8);
+  EXPECT_TRUE(
+      std::ranges::any_of(awake.Commands(), [&](const DrawCommand& command) {
+        const auto* box = std::get_if<RoundedRectCommand>(&command);
+        return box != nullptr && box->fill == style_.played &&
+               box->rect.height == 14 && box->rect.width == 14 &&
+               box->rect.Centre().y == seek->track.Centre().y;
+      }));
+  EXPECT_TRUE(motion.Active());
+  rail.alpha = 0.3F;
+  EXPECT_EQ(Fills(compose_at(452'000), rail), 1U);
+  EXPECT_FALSE(motion.Active());
+
+  model.seek_bar.scrub =
+      umbra::ui::ScrubPreview{.fraction = 0.8, .position_us = 480'000'000};
+  input.interaction.pointer.reset();
+  input.touch_input = true;
+  input.reduced_motion = true;
+  EXPECT_FLOAT_EQ(played_height(compose_at(453'000)), 11);
+  EXPECT_FALSE(motion.Active());
+  model.progress.knob = umbra::ui::ProgressKnob::kNever;
+  const DrawList touch_drag = compose_at(454'000);
+  EXPECT_TRUE(std::ranges::any_of(
+      touch_drag.Commands(), [&](const DrawCommand& command) {
+        const auto* box = std::get_if<RoundedRectCommand>(&command);
+        return box != nullptr && box->fill == style_.played &&
+               box->rect.height > 11 && box->rect.width == box->rect.height &&
+               box->rect.Centre().y == seek->track.Centre().y;
+      }));
+
+  model.seek_bar.scrub.reset();
+  input.touch_input = false;
+  model.modes.layout = umbra::ui::Layout::kTv;
+  model.focus.target = umbra::ui::ControlId::kSeekBar;
+  const DrawList tv_focus = compose_at(454'001);
+  EXPECT_TRUE(
+      std::ranges::any_of(tv_focus.Commands(), [&](const DrawCommand& command) {
+        const auto* box = std::get_if<RoundedRectCommand>(&command);
+        return box != nullptr && box->fill == style_.played &&
+               box->rect.height == 21 && box->rect.width == 21 &&
+               box->rect.Centre().y == seek->track.Centre().y;
+      }));
+  const auto themed_seek = std::ranges::find(
+      layout_.controls, umbra::ui::ControlId::kSeekBar, &ControlLayout::id);
+  ASSERT_NE(themed_seek, layout_.controls.end());
+  themed_seek->region = "edge";
+  const DrawList edge_focus = compose_at(454'002);
+  EXPECT_TRUE(std::ranges::any_of(
+      edge_focus.Commands(), [&](const DrawCommand& command) {
+        const auto* cap = std::get_if<PushClipCommand>(&command);
+        return cap != nullptr && cap->rect.width == 26.0F * 1.15F &&
+               cap->rect.height == 14.0F * 1.15F &&
+               std::abs(cap->rect.Bottom() - themed_seek->track.Bottom()) <
+                   0.01F;
+      }));
+  themed_seek->region = {};
+  model.focus.target.reset();
+  model.modes.layout = umbra::ui::Layout::kDesktop;
+  model.progress.rest = umbra::ui::ProgressRest::kHidden;
+  model.progress.wake = umbra::ui::ProgressWake::kProximity;
+  model.progress.proximity_px = 24;
+  input.interaction.pointer = Point{track_centre.x, track_centre.y + 20};
+  EXPECT_FLOAT_EQ(played_height(compose_at(455'000)), 8);
+  model.progress.proximity_px = 10;
+  EXPECT_FLOAT_EQ(played_height(compose_at(456'000)), 0);
+
+  themed_seek->region = "edge";
+  themed_seek->track.height = 16;
+  input.chrome_motion = nullptr;
+  model.progress.proximity_px = 1;
+  input.interaction.pointer =
+      Point{track_centre.x, themed_seek->track.Bottom() - 1};
+  const DrawList edge_hover = compose_at(457'000);
+  EXPECT_TRUE(std::ranges::any_of(
+      edge_hover.Commands(), [&](const DrawCommand& command) {
+        const auto* box = std::get_if<RoundedRectCommand>(&command);
+        return box != nullptr && box->fill == style_.played &&
+               box->rect.height == 8 &&
+               box->rect.Bottom() == themed_seek->track.Bottom();
+      }));
+}
+
+TEST_F(ComposeTest, TheShadeUsesPlayerWidthAndGivesWayToGlassAndAds) {
+  layout_ = Compute(testing::Playing, Size{480, 270});
+  umbra::ui::ViewModel model = *snapshot_;
+  model.progress.bottom_shade = umbra::ui::BottomShade{.height = 0.42,
+                                                       .rest_strength = 1,
+                                                       .near_strength = 1,
+                                                       .smallest_height = 0.6};
+  FrameInput input;
+  input.view_model = &model;
+  input.layout = &layout_;
+  input.style = &style_;
+  input.shaper = &Shaper();
+  input.catalogue = &catalogue_;
+  input.chrome_alpha = 1;
+  input.viewport = layout_.viewport;
+  const auto shade_height = [&] {
+    const DrawList list = Compose(input);
+    for (const DrawCommand& command : list.Commands()) {
+      if (const auto* shade = std::get_if<ShadeCommand>(&command)) {
+        EXPECT_FLOAT_EQ(shade->rect.Bottom(), input.viewport.height);
+        EXPECT_FLOAT_EQ(shade->rect.width, input.viewport.width);
+        return shade->rect.height;
+      }
+    }
+    return 0.0F;
+  };
+  EXPECT_FLOAT_EQ(shade_height(), 270 * 0.42F);
+  input.high_contrast = true;
+  EXPECT_FLOAT_EQ(shade_height(), 0);
+  input.high_contrast = false;
+  input.viewport = Size{239, 160};
+  EXPECT_FLOAT_EQ(shade_height(), 160 * 0.6F);
+  input.viewport = Size{240, 160};
+  EXPECT_FLOAT_EQ(shade_height(), 160 * 0.42F);
+  input.viewport = Size{160, 240};
+  EXPECT_FLOAT_EQ(shade_height(), 240 * 0.42F);
+  const auto surface = std::ranges::find_if(
+      layout_.surfaces,
+      [](const SurfaceArea& area) { return area.region == "bottom"; });
+  ASSERT_NE(surface, layout_.surfaces.end());
+  style_.surfaces[surface->surface] = Glass();
+  EXPECT_FLOAT_EQ(shade_height(), 0);
+  style_.surfaces.erase(surface->surface);
+  layout_.surfaces.push_back(SurfaceArea{
+      .area = surface->area, .surface = "edge-glass", .region = "edge"});
+  style_.surfaces["edge-glass"] = Glass();
+  EXPECT_FLOAT_EQ(shade_height(), 0);
+  EXPECT_GT(Fills(Compose(input), style_.scrim), 0U);
+  layout_.surfaces.pop_back();
+  EXPECT_GT(shade_height(), 0);
+  model.modes.ad_active = true;
+  EXPECT_FLOAT_EQ(shade_height(), 0);
+}
+
 TEST_F(ProgressTrackTest, ARestingTrackFollowsTheRestLook) {
   struct Case {
     umbra::ui::ProgressRest rest = umbra::ui::ProgressRest::kHidden;
@@ -6359,6 +6564,27 @@ class OverlayBuilderTest : public ::testing::Test {
     return nullptr;
   }
 };
+
+TEST_F(OverlayBuilderTest, BuildsContinuousShadeWithTwoQuads) {
+  auto builder = MakeBuilder();
+  DrawList list;
+  list.DrawShade(ShadeCommand{.rect = Rect{0, 60, 200, 40},
+                              .middle_alpha = 0.26F,
+                              .bottom_alpha = 0.68F});
+  builder->SetDrawList(std::move(list));
+  const auto result = builder->BuildOverlay(Target());
+  ASSERT_TRUE(result.ok()) << result.status();
+  const auto vertices = result->vertices;
+  ASSERT_EQ(vertices.size(), 12U);
+  EXPECT_FLOAT_EQ(vertices[0].y, 60);
+  EXPECT_FLOAT_EQ(vertices[0].alpha, 0);
+  EXPECT_FLOAT_EQ(vertices[2].y, 78);
+  EXPECT_FLOAT_EQ(vertices[2].alpha, 0.26F);
+  EXPECT_FLOAT_EQ(vertices[6].y, vertices[2].y);
+  EXPECT_FLOAT_EQ(vertices[6].alpha, vertices[2].alpha);
+  EXPECT_FLOAT_EQ(vertices[8].y, 100);
+  EXPECT_FLOAT_EQ(vertices[8].alpha, 0.68F);
+}
 
 TEST_F(OverlayBuilderTest,
        KeepsFaceLocalGlyphIdsSeparateUntilTheSourceChanges) {

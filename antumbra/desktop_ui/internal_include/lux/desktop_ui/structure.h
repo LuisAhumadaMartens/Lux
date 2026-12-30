@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <numbers>
 
+#include "lux/desktop_ui/geometry.h"
+
 namespace lux::desktop_ui {
 
 inline constexpr int kIconCellsPerRow = 8;
@@ -65,6 +67,33 @@ inline constexpr std::size_t kSpinnerDots = 8;
 inline constexpr std::int64_t kMicrosecondsPerHour = 3'600'000'000;
 
 inline constexpr float kBezierEpsilon = 0.0001F;
+
+inline constexpr CubicBezier kChromeEase{
+    .x1 = 0.25, .y1 = 0.1, .x2 = 0.25, .y2 = 1};
+inline constexpr float kChromeProximityStart = 0.66F;
+inline constexpr float kTrackHoverSide = 4.0F;
+inline constexpr float kTrackHoverVertical = 14.0F;
+inline constexpr float kAwakeRailOpacity = 0.3F;
+inline constexpr float kTvRailMinimumOpacity = 0.2F;
+inline constexpr float kTvFocusRailOpacity = 0.36F;
+inline constexpr float kSeekBufferOpacity = 0.26F;
+inline constexpr float kSeekPreviewOpacity = 0.25F;
+inline constexpr float kSeekKnobDiameter = 14.0F;
+inline constexpr float kTvFocusKnobHalo = 5.0F;
+inline constexpr float kTvFocusKnobHaloOpacity = 0.3F;
+inline constexpr float kTouchDragKnobScale = 1.6F;
+inline constexpr float kTvFocusKnobScale = 1.5F;
+inline constexpr float kSmallestChromeWidth = 240.0F;
+inline constexpr float kShadeMiddleOpacity = 0.26F;
+inline constexpr float kShadeBottomOpacity = 0.68F;
+inline constexpr std::int64_t kTrackHeightDurationUs = 160'000;
+inline constexpr std::int64_t kRailOpacityDurationUs = 200'000;
+inline constexpr std::int64_t kKnobScaleDurationUs = 150'000;
+inline constexpr std::int64_t kShadeDurationUs = 250'000;
+inline constexpr std::int64_t kShadeHideDurationUs = 110'000;
+inline constexpr std::int64_t kTvShadeDurationUs = 360'000;
+inline constexpr std::int64_t kTvShadeHideDurationUs = 240'000;
+inline constexpr Rgba kProgressRailColour{1, 1, 1, 1};
 
 inline constexpr float kPi = std::numbers::pi_v<float>;
 
