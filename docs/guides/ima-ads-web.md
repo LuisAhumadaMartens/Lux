@@ -76,10 +76,10 @@ whose arrow keys cannot leave a frame gets focus back when the ad is skipped or 
 The session focuses IMA's frame itself before it calls `AdsManager.focus()`, and asks again 50 ms and 250 ms later while
 the frame still has focus. Without this Safari leaves focus where it was.
 
-For a desktop linear pre-roll, the IMA click-through has no keyboard shortcut. In the Chromium and WebKit matrix runs,
-IMA rendered the click-through as an overlay outside the tab order. Tab navigation from Skip never reached it. In
-the macOS WebKit run, Option+Tab moved focus among the other controls. Clicking the creative opens the
-landing page. Google documents the desktop click-through and the focus behaviour of the SDK.
+For the linear pre-roll tested on desktop Chromium and WebKit, IMA rendered the click-through as an overlay
+outside the tab order. Tab navigation from Skip never reached it. In the macOS WebKit run, Option+Tab moved
+focus among the other controls. Clicking the creative opens the landing page. Google documents the desktop
+click-through and the focus behaviour of the SDK.
 
 - [Set up the IMA SDK](https://developers.google.com/interactive-media-ads/docs/sdks/html5/client-side/get-started)
 - [AdsManager focus](https://developers.google.com/interactive-media-ads/docs/sdks/html5/client-side/reference/interface/google.ima.AdsManager#focus)

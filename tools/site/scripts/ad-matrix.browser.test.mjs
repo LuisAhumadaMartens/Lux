@@ -359,10 +359,16 @@ const waitForSkipFocus = (page) => waitForFocus(page, "Skip", () => skipButton(p
 const waitForControlFocus = (page, name) => waitForFocus(page, name, () => page.evaluate((wanted) => globalThis.matrix
   .element.shadowRoot.activeElement?.getAttribute("data-control") === wanted, name));
 
-async function tabTo(page, target) {
+const keyboardAction = "button, a[href], [tabindex]:not([tabindex^='-']), [role=button], [role=link]";
+
+async function tabTo(page, target, { includeParent = false } = {}) {
   const focusKey = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
-  const hasFocus = () => target.evaluateAll((nodes) => nodes.some((node) =>
-    node.contains(node.getRootNode().activeElement) && node.ownerDocument.hasFocus()));
+  const hasFocus = () => target.evaluateAll((nodes, { action, parent }) => nodes.some((node) => {
+    const focused = node.getRootNode().activeElement;
+    return node.ownerDocument.hasFocus() &&
+      (node.contains(focused) || (parent && focused?.matches(action) &&
+        focused.tabIndex >= 0 && focused.contains(node)));
+  }), { action: keyboardAction, parent: includeParent });
   for (let tabs = 0; tabs < 12; tabs += 1) {
     if (await hasFocus()) {
       return true;
@@ -525,18 +531,19 @@ async function checkKeyboardClickThrough(run, testContext) {
   await assertAdIsClear(page);
   const clickThrough = adFrame(page).locator(".videoAdUiLearnMore:visible, .videoAdUiClickElement:visible");
   assert.ok(await clickThrough.count(), "IMA does not render a click-through target");
-  if (await tabTo(page, clickThrough)) {
+  if (await tabTo(page, clickThrough, { includeParent: true })) {
     await openAdLandingPage(run, () => page.keyboard.press("Enter"));
     testContext.diagnostic("Keyboard focused the IMA click-through and Enter activated it");
   } else {
-    const targets = await clickThrough.evaluateAll((nodes) => nodes.map((node) => ({
+    const targets = await clickThrough.evaluateAll((nodes, action) => nodes.map((node) => ({
       tag: node.localName, className: node.className, tabIndex: node.tabIndex,
       role: node.getAttribute("role"),
-      interactiveChild: node.querySelector("button, a[href], [tabindex], [role=button]") !== null,
-    })));
-    assert.ok(targets.length && targets.every(({ tag, tabIndex, role, interactiveChild }) =>
-      tag === "div" && tabIndex < 0 && role === null && !interactiveChild), JSON.stringify(targets));
-    testContext.diagnostic(`IMA click-through has no keyboard target: ${JSON.stringify(targets)}`);
+      interactiveChild: node.querySelector(action) !== null,
+      interactiveParent: Boolean(node.parentElement?.closest(action)),
+    })), keyboardAction);
+    assert.ok(targets.length && targets.every(({ tag, tabIndex, role, interactiveChild, interactiveParent }) =>
+      tag === "div" && tabIndex < 0 && role === null && !interactiveChild && !interactiveParent), JSON.stringify(targets));
+    testContext.diagnostic(`The tested IMA click-through overlay has no tab target: ${JSON.stringify(targets)}`);
     await assertContentHeld(page);
   }
   assert.ok(await tabTo(page, skipButton(page)), "Keyboard focus does not return to Skip");
