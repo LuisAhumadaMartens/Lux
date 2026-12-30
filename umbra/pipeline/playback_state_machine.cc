@@ -653,18 +653,17 @@ std::optional<penumbra::TimeDelta> PlaybackStateMachine::BufferAhead() const {
     return std::nullopt;
   }
   const auto position = PresentationTime();
-  if (url_source_.has_value()) {
-    if (!url_description_.has_value()) {
-      return std::nullopt;
-    }
-    const auto range = GetUrlBufferedRange(position);
-    return range.has_value() ? range->end - position
-                             : penumbra::TimeDelta::Zero();
-  }
-  if (tracks_.empty()) {
+  const bool url = url_source_.has_value();
+  if (!position.is_finite() ||
+      (url ? !url_description_.has_value() : tracks_.empty())) {
     return std::nullopt;
   }
-  return store_.Ahead(position);
+  const auto range = url ? GetUrlBufferedRange(position) : GetBufferedRange();
+  if (!range.has_value() || position < range->start || position >= range->end) {
+    return penumbra::TimeDelta::Zero();
+  }
+  const auto ahead = range->end - position;
+  return ahead.is_finite() ? std::optional(ahead) : std::nullopt;
 }
 
 void PlaybackStateMachine::Fire(MediaEventType type,

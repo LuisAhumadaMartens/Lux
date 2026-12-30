@@ -3599,7 +3599,8 @@ class Player::Impl {
   }
 
   void SamplePlaybackHistory() {
-    if (ad_machine_ || machine_.GetReadyState() == ReadyState::kHaveNothing) {
+    if (ad_machine_ || machine_.GetError().has_value() ||
+        machine_.GetReadyState() == ReadyState::kHaveNothing) {
       return;
     }
     observability::PlaybackHistorySample sample;

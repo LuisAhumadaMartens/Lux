@@ -1,5 +1,10 @@
+#include "fake_port.h"
+#include "fake_sample_source.h"
+#include "fixture_source.h"
 #include "gtest/gtest.h"
+#include "penumbra/interface/media_time.h"
 #include "player_fixture.h"
+#include "umbra/base/error_catalogue.h"
 #include "umbra/observability/metrics.h"
 #include "umbra/observability/playback_history.h"
 #include "umbra/player/player_access.h"
@@ -10,6 +15,52 @@ namespace umbra::player::test {
 namespace {
 
 class PlaybackHistoryPlayerTest : public PlayerFixture {};
+
+TEST_F(PlaybackHistoryPlayerTest, BufferedEndOfStreamHasFiniteSamples) {
+  Create();
+  SetSrc("https://example.test/short.mp4", 300);
+  Open();
+  Preroll();
+
+  Do([&] {
+    Fake()->SetMediaTime(penumbra::MediaTime::FromMilliseconds(100));
+    internal::PlayerAccess::EnablePlaybackHistory(*player_, true);
+    const auto history = internal::PlayerAccess::ReadPlaybackHistory(*player_);
+    ASSERT_EQ(history.size(), 1U);
+    EXPECT_EQ(history.back().sample.buffer_ahead_ms, 200);
+    Fake()->SetMediaTime(penumbra::MediaTime::FromMilliseconds(300));
+  });
+
+  env_.FastForwardBy(observability::kPlaybackHistoryPeriod);
+  Do([&] {
+    const auto history = internal::PlayerAccess::ReadPlaybackHistory(*player_);
+    ASSERT_EQ(history.size(), 2U);
+    EXPECT_EQ(history.back().sample.buffer_ahead_ms, 0);
+  });
+}
+
+TEST_F(PlaybackHistoryPlayerTest, FatalErrorLeavesThePriorHistoryToAge) {
+  Create();
+  SetSrc("https://example.test/failure.mp4");
+  Open();
+  Preroll();
+
+  Do([&] {
+    bandwidth_estimate_ = {.bits_per_second = 2'000'000, .measured = true};
+    internal::PlayerAccess::EnablePlaybackHistory(*player_, true);
+    ASSERT_EQ(internal::PlayerAccess::ReadPlaybackHistory(*player_).size(), 1U);
+    source_->sink->OnSourceError(
+        test::DetailFor(base::ErrorCode::kMediaCorrupt));
+  });
+
+  env_.FastForwardBy(observability::kPlaybackHistoryPeriod);
+  Do([&] {
+    const auto history = internal::PlayerAccess::ReadPlaybackHistory(*player_);
+    ASSERT_EQ(history.size(), 1U);
+    EXPECT_EQ(history.front().age, observability::kPlaybackHistoryPeriod);
+    EXPECT_EQ(history.front().sample.bandwidth_bps, 2'000'000U);
+  });
+}
 
 TEST_F(PlaybackHistoryPlayerTest,
        CollectionIsIndependentOfQoeAndClearsOnReload) {

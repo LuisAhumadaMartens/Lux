@@ -243,7 +243,8 @@ estimate across source changes.
 A read returns points in time order with their ages against the same monotonic
 clock. The player leaves unavailable values empty. This lets a renderer
 show unavailable values and gaps on a common time axis. Client-side linear ad
-playback on a separate pipeline leaves a gap in the content history.
+playback on a separate pipeline leaves a gap in the content history. A fatal
+playback error stops new samples while the existing points age out.
 
 ## Playback evidence
 
