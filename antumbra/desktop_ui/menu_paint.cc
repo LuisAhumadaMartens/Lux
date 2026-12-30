@@ -14,6 +14,18 @@
 namespace lux::desktop_ui {
 namespace {
 
+constexpr float kPanelRowCorner = 9;
+constexpr float kPanelRing = 2;
+constexpr float kPanelRingOffset = 3;
+constexpr float kPanelLineOpacity = 0.13F;
+constexpr float kPanelValueOpacity = 0.72F;
+constexpr float kPanelFocusValueOpacity = 0.8F;
+constexpr float kPanelShadowOffset = 14;
+constexpr float kPanelShadowSigma = 20;
+constexpr float kPanelShadowOpacity = 0.5F;
+constexpr Rgba kPanelFocusFill{1, 1, 1, 1};
+constexpr Rgba kPanelFocusInk{12.0F / 255, 16.0F / 255, 32.0F / 255, 1};
+
 void PaintBlock(DrawList& list, const TextBlock& block, const Rgba& colour) {
   float x = block.origin.x;
   for (const ShapedGlyph& glyph : block.shaped.glyphs) {
@@ -25,10 +37,103 @@ void PaintBlock(DrawList& list, const TextBlock& block, const Rgba& colour) {
   }
 }
 
+void PaintFade(DrawList& list, const Rect& panel, const Rgba& colour,
+               float alpha) {
+  const float fade_height =
+      std::min(panel.height, static_cast<float>(kMenuFadeHeight));
+  const float top = panel.Bottom() - fade_height;
+  for (int pixel = 0; static_cast<float>(pixel) < fade_height; pixel += 2) {
+    const auto offset = static_cast<float>(pixel);
+    const float height = std::min(2.0F, fade_height - offset);
+    const float fraction = (offset + (height / 2)) / fade_height;
+    list.FillRoundedRect(
+        Rect{panel.x, top + offset, panel.width, height}, 0,
+        Scaled(colour, alpha * fraction * (1 - kMenuFadeMinimum)));
+  }
+}
+
+void PaintPanelRow(DrawList& list, const MenuRowLayout& row,
+                   const MenuPanelLook& look, const Style& style, bool hovered,
+                   bool current, float alpha) {
+  const float corner = kPanelRowCorner * look.scale;
+  Rgba ink = style.text_primary;
+  float value_alpha = kPanelValueOpacity;
+  if (current && look.television) {
+    list.FillRoundedRect(row.hit, corner, Scaled(kPanelFocusFill, alpha));
+    ink = kPanelFocusInk;
+    value_alpha = kPanelFocusValueOpacity;
+  } else if (hovered || current) {
+    list.FillRoundedRect(row.hit, corner, Scaled(style.menu_hover, alpha));
+  }
+  if (current && !look.television) {
+    list.StrokeRoundedRect(row.hit.Inflated(kPanelRingOffset + kPanelRing),
+                           corner + kPanelRingOffset + kPanelRing, kPanelRing,
+                           Scaled(style.focus_ring, alpha));
+  }
+  if (row.divider.has_value()) {
+    list.FillRoundedRect(*row.divider, 0,
+                         Scaled(style.text_primary, alpha * kPanelLineOpacity));
+  }
+  if (row.leading.has_value()) {
+    list.DrawIcon(row.leading->box, row.leading->icon, Scaled(ink, alpha));
+  }
+  PaintBlock(list, row.label, Scaled(ink, alpha));
+  if (row.value.has_value()) {
+    PaintBlock(list, *row.value, Scaled(ink, alpha * value_alpha));
+  }
+  if (row.trailing.has_value()) {
+    list.DrawIcon(row.trailing->box, row.trailing->icon,
+                  Scaled(ink, alpha * value_alpha));
+  }
+}
+
+void PaintPanel(DrawList& list, const MenuLayout& menu,
+                const MenuPanelLook& look, const Style& style,
+                const Interaction& interaction, float alpha) {
+  if (!menu.full_player) {
+    list.DrawSoftShadow(
+        SoftShadowCommand{.rect = menu.panel,
+                          .radius = look.corner,
+                          .offset = kPanelShadowOffset * look.scale,
+                          .sigma = kPanelShadowSigma * look.scale,
+                          .alpha = kPanelShadowOpacity * alpha});
+  }
+  list.FillRoundedRect(menu.panel, look.corner, Scaled(style.overlay, alpha));
+  if (look.opacity > 0) {
+    list.FillRoundedRect(menu.panel, look.corner,
+                         Scaled(style.overlay, alpha * look.opacity));
+  }
+  list.PushClip(menu.panel);
+  if (menu.title) {
+    PaintBlock(list, *menu.title, Scaled(style.text_primary, alpha));
+  }
+  const bool hovering = interaction.menu_row.has_value();
+  for (std::size_t index = 0; index < menu.rows.size(); ++index) {
+    const MenuRowLayout& row = menu.rows[index];
+    PaintPanelRow(list, row, look, style,
+                  hovering && *interaction.menu_row == index,
+                  !hovering && row.highlighted &&
+                      (look.television || interaction.keyboard),
+                  alpha);
+  }
+  if (menu.more_below) {
+    PaintFade(list, menu.panel, style.overlay, alpha);
+  }
+  if (menu.close && menu.close->icon) {
+    list.DrawIcon(*menu.close->icon, IconId::kClose,
+                  Scaled(style.text_primary, alpha));
+  }
+  list.PopClip();
+}
+
 }
 
 void PaintMenu(DrawList& list, const MenuLayout& menu, const Style& style,
                const Interaction& interaction, float alpha) {
+  if (menu.look.has_value()) {
+    PaintPanel(list, menu, *menu.look, style, interaction, alpha);
+    return;
+  }
   if (menu.full_player) {
     list.FillRoundedRect(menu.panel, 0, Scaled(style.elevated, alpha));
   } else {
@@ -71,17 +176,7 @@ void PaintMenu(DrawList& list, const MenuLayout& menu, const Style& style,
     }
   }
   if (menu.more_below) {
-    const float fade_height =
-        std::min(menu.panel.height, static_cast<float>(kMenuFadeHeight));
-    const float top = menu.panel.Bottom() - fade_height;
-    for (int pixel = 0; static_cast<float>(pixel) < fade_height; pixel += 2) {
-      const auto offset = static_cast<float>(pixel);
-      const float height = std::min(2.0F, fade_height - offset);
-      const float fraction = (offset + (height / 2)) / fade_height;
-      list.FillRoundedRect(
-          Rect{menu.panel.x, top + offset, menu.panel.width, height}, 0,
-          Scaled(style.elevated, alpha * fraction * (1 - kMenuFadeMinimum)));
-    }
+    PaintFade(list, menu.panel, style.elevated, alpha);
   }
   if (menu.close) {
     PaintBlock(list, menu.close->glyph, Scaled(style.text_primary, alpha));

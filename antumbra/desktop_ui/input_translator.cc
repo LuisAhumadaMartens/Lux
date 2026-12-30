@@ -769,6 +769,10 @@ std::vector<Input> InputTranslator::Translate(
     bool seek_on_horizontal_scroll, bool volume_focused, std::int64_t now_us) {
   now_us_ = now_us;
   std::vector<Input> out;
+  if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+      event.type == SDL_EVENT_KEY_DOWN) {
+    interaction_.keyboard = event.type == SDL_EVENT_KEY_DOWN;
+  }
   switch (event.type) {
     case SDL_EVENT_MOUSE_MOTION:
       SelectMouseForMotion(event);

@@ -205,7 +205,8 @@ every theme layout:
 - With `spacing` in the `layout` section, `BarSpacingFor` turns the values of the theme into the distances for the
   window, with the limits of small windows, portrait, touch and television. The icons then sit at the margins and their
   targets reach beyond them, up to `target.minimum`. `ButtonTarget` and `SeekTarget` end a target in the middle of the
-  space to its neighbour, or at the lower edge of the window. An `edge` row lies on the lower edge, and its track
+  space to its neighbour, or at the lower edge of the window. At rest, `WholePixels` in `compose.cc` moves the edges of
+  the drawn track to whole pixels of the display, as a browser does. An `edge` row lies on the lower edge, and its track
   grows upwards. An ad break uses the standard distances.
 - `Layout::captions` holds the height of the captions for the size of the window when the theme sets `captions_px`. The
   painter counts a strip of that height along the lower edge as occupied, so the text of a
@@ -317,7 +318,21 @@ A `MenuChoice` effect ends in the driver, which calls `PlayerUiAdapter`, which c
 type) or `Player::ClearVideoTrackSelection` (which resumes it). The ids are `audio:<id>`, `quality:track:<id>` and
 `quality:auto`, parsed by `ParsePlayerMenuChoice` in `umbra/ui/player_menu.h`.
 
-`PlaceMenu` (`menu_layout.cc`) places the panel in logical pixels from the style alone:
+A theme whose `settingsMenu` is `panel` gets the panel of the design from the `SettingsPanel` class of `menu_layout.cc`:
+
+- It has the sizes of the [web player](web-player-element.md): rows of 29 pixels and headers of 32, both 42 with touch and
+  1.5 times as high on a television, 286 pixels wide and 16 pixels from the side of the window. Below 480 pixels it fills
+  the window. In an upright window it spans the width and leaves the controls visible around it.
+- A submenu row shows its value and a chevron icon, a page has a back icon, and a check marks the choice. The icons are
+  those of the theme.
+- The driver lists Quality, Audio, Subtitles and Speed in that order (`UiConfig::themed_menu`). In an upright window it
+  leaves out Picture-in-picture and Mute (`UiConfig::menu_controls`).
+- When the rows do not fit, the panel takes all the room that it may, and the row after the last whole one shows as far
+  as it fits.
+- After a click or a tap no row has a focus ring until a key is pressed. On a television the current row is always white.
+
+The other styles, themes without a style and the panels of plug-ins get the built-in menu. For that `PlaceMenu`
+(`menu_layout.cc`) places the panel in logical pixels from the style alone:
 
 - The panel's trailing edge lines up with the settings button and its bottom edge sits `spacing.small` above the band.
   Rows are `target.minimum` high. The width fits the widest row and is capped at the window width minus the margins.

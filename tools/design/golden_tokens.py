@@ -10,6 +10,7 @@ import sys
 import error_defaults
 import notice_defaults
 import replay_defaults
+import up_next_defaults
 from token_languages import override_chain
 from token_model import CSS_FAMILIES
 from color_gamut import gamut_map, narrowest_gamut, oklch_endpoint, rounded_oklch, to_xyz
@@ -512,6 +513,7 @@ def main(argv=None):
             label = "css"
             css = root / CSS_PATH if args.css is True else args.css
             fixed = replay_defaults.css_properties(replay_defaults.load(root))
+            fixed.update(up_next_defaults.css_properties(up_next_defaults.load(root)))
             problems = check_css(catalogue, css.read_text(encoding="utf-8"), fixed)
         else:
             if args.run:

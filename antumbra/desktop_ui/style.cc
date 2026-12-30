@@ -194,6 +194,8 @@ Style StyleOf(const umbra::theme::TokenMap& tokens,
   style.disabled_opacity = read.Number(TokenId::kOpacityDisabled);
   style.scrim = read.Colour(TokenId::kColorSurfaceScrim);
   style.elevated = read.Colour(TokenId::kColorSurfaceElevated);
+  style.overlay = read.Colour(TokenId::kColorSurfaceOverlay);
+  style.menu_hover = read.Colour(TokenId::kColorControlHover);
   style.border = read.Colour(TokenId::kColorBorderSubtle);
   style.text_primary = read.Colour(TokenId::kColorTextPrimary);
   style.text_secondary = read.Colour(TokenId::kColorTextSecondary);
@@ -237,8 +239,15 @@ absl::StatusOr<Style> StyleOf(const umbra::theme::ThemeFeed& feed,
   if (!surfaces.ok()) {
     return surfaces.status();
   }
+  const absl::StatusOr<std::string> settings_menu =
+      umbra::theme::DecodeSettingsMenu(feed.Bodies().at(
+          static_cast<std::size_t>(umbra::theme::ThemeSection::kAnimations)));
+  if (!settings_menu.ok()) {
+    return settings_menu.status();
+  }
   Style style = StyleOf(*tokens, palette);
   style.surfaces = SurfaceStylesOf(*surfaces, style, palette);
+  style.settings_menu = *settings_menu;
   return style;
 }
 

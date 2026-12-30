@@ -89,7 +89,9 @@ When the `layout` section carries `spacing`, `control_spacing.mjs` computes the 
 input and its layout, and the element writes them as CSS lengths. The icons then sit at the margins of the theme, while
 the target of a button reaches beyond its icon to `target.minimum` where there is room. No target moves what is drawn.
 Neighbours that are closer than their targets meet in the middle of the space between them, both two buttons in a row
-and a button and the seek bar above it. A target also ends at the lower edge of the player. A bar above the buttons has
+and a button and the seek bar above it. When the space between a button and the bar is an odd number of pixels, the bar
+gets the larger half. The track gets its place from the layout and not from a transform, so the browser draws it on
+whole pixels. A target also ends at the lower edge of the player. A bar above the buttons has
 the rest of its target above the track. An `edge` seek bar covers the lower edge of the player instead of sitting above
 it, and grows upwards. An ad break keeps the standard distances.
 

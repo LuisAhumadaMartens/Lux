@@ -904,6 +904,20 @@ TEST_F(UiDriverTest, CompactSettingsCanRequestPictureInPicture) {
   EXPECT_FALSE(driver_->TakeSnapshot()->menu.open);
 }
 
+TEST_F(UiDriverTest, TheMenuCanLeaveOutTheControlsThatTheBarHasNoRoomFor) {
+  Create();
+  Load();
+  driver_->NotifyPresentationAvailable(PresentationMode::kPictureInPicture,
+                                       true);
+  UiConfig narrow = driver_->Config();
+  narrow.viewport_controls = ViewportControls::kNarrow;
+  driver_->SetConfig(narrow);
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), 3U);
+  narrow.menu_controls = false;
+  driver_->SetConfig(std::move(narrow));
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), 1U);
+}
+
 TEST_F(UiDriverTest, NarrowSettingsCanMuteAndKeepFocusWhenWidened) {
   Create();
   Load();

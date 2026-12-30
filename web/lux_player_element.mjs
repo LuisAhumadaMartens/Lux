@@ -1348,7 +1348,7 @@ button[data-control="live"][data-live-edge="true"] .label::before {
 .root[data-progress-states] .track {
   height: calc(var(--seek-height) * var(--seek-tv-scale, 1));
   background: var(--seek-rail-colour);
-  transition: height 160ms, translate 160ms, background-color 200ms;
+  transition: height 160ms, margin-top 160ms, background-color 200ms;
 }
 .root[data-progress-states] .region[data-region="edge"] .seek-knob {
   top: auto;
@@ -1634,7 +1634,7 @@ input.volume {
   --seek-shift: calc(var(--control-overhang) - var(--control-button-below));
 }
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .seekbar:is(.row:has(+ .row) > .progress:only-child > *, .row[data-wrapped] > .progress > *) {
-  --seek-shift: calc(var(--seek-spare) - var(--control-row-reach));
+  --seek-shift: calc(var(--seek-spare) - var(--control-seek-reach));
 }
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .seekbar::after {
   content: "";
@@ -1642,13 +1642,18 @@ input.volume {
   inset: 100% 0 auto;
   height: var(--seek-shift);
 }
-.root[data-control-spacing][data-progress-states]:not([data-ad]) .controls :is(.track, .ad-dots, .seek-knob) {
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .controls :is(.ad-dots, .seek-knob) {
   translate: 0 var(--seek-shift);
+}
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .track {
+  margin-top: calc(var(--seek-shift) * 2);
 }
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .scrub-time {
   margin-bottom: calc(var(--seek-shift) * -1);
 }
 .root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] .seekbar {
+  --seek-shift: calc(var(--lux-target-minimum) * 0);
+
   margin-block: 0;
 }
 .root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] .track {
@@ -1658,8 +1663,11 @@ input.volume {
 .root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] .seek-knob {
   bottom: 0;
 }
-.root[data-control-spacing][data-progress-states]:not([data-ad]) .region[data-region="bottom"] .row:not([data-wrapped]) > .progress:only-child :is(.track, .ad-dots, .seek-knob) {
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .region[data-region="bottom"] .row:not([data-wrapped]) > .progress:only-child :is(.ad-dots, .seek-knob) {
   translate: 0 calc((var(--seek-rest-height) - var(--seek-height)) * var(--seek-tv-scale, 1) / 2 + var(--seek-shift));
+}
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .region[data-region="bottom"] .row:not([data-wrapped]) > .progress:only-child .track {
+  margin-top: calc((var(--seek-rest-height) - var(--seek-height)) * var(--seek-tv-scale, 1) + var(--seek-shift) * 2);
 }
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .region[data-region="bottom"] .row {
   transition: translate 160ms;
@@ -4485,6 +4493,7 @@ export class LuxPlayerElement extends HTMLElement {
     for (const [name, value] of [["box", sizes.box], ["gap", sizes.gap], ["button-gap", sizes.buttonGap],
       ["row-gap", sizes.rowGap], ["side", sizes.side], ["bottom", sizes.bottom], ["glass-top", sizes.glassTop],
       ["button-across", sizes.buttonAcross], ["button-below", sizes.buttonBelow], ["row-reach", sizes.rowReach],
+      ["seek-reach", sizes.seekReach],
       ["edge-inset", sizes.edgeInset], ["separator-margin", sizes.separatorMargin]]) {
       root.style.setProperty(`--control-${name}`, `${value}px`);
     }

@@ -142,7 +142,7 @@ after(async () => {
   }
 });
 
-async function renderFrame({ theme, frame, scheme, progressState, menu, box }, changedTheme = null) {
+async function renderFrame({ theme, frame, scheme, progressState, menu, box, edges }, changedTheme = null) {
   const context = await browser.newContext({
     viewport: { width: frame.width, height: frame.height },
     deviceScaleFactor: 1,
@@ -358,10 +358,13 @@ async function renderFrame({ theme, frame, scheme, progressState, menu, box }, c
         };
       }), box);
     }
-    if (progressState === undefined) {
+    if (progressState === undefined && edges === undefined) {
       return await tab.screenshot({ animations: "disabled", caret: "hide" });
     }
     const track = await tab.locator("lux-player .track").boundingBox();
+    if (edges !== undefined) {
+      return { image: await tab.screenshot({ animations: "disabled", caret: "hide" }), track };
+    }
     if (progressState === "near") {
       await tab.mouse.move(frame.width / 2, frame.height * .75);
     } else if (progressState === "awake") {
@@ -558,6 +561,42 @@ async function compare(expected, actual) {
   }
 }
 
+async function trackColumn(image, track) {
+  const context = await browser.newContext();
+  try {
+    const tab = await context.newPage();
+    return await tab.evaluate(async ({ source, column, top, rows }) => {
+      const picture = new Image();
+      picture.src = source;
+      await picture.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = 1;
+      canvas.height = rows;
+      const surface = canvas.getContext("2d");
+      surface.drawImage(picture, -column, -top);
+      const { data } = surface.getImageData(0, 0, 1, rows);
+      return Array.from({ length: rows }, (_, row) => [...data.slice(row * 4, row * 4 + 3)]);
+    }, {
+      source: `data:image/png;base64,${image.toString("base64")}`,
+      column: Math.round(track.x + track.width / 4),
+      top: Math.round(track.y) - 4,
+      rows: Math.round(track.height) + 8,
+    });
+  } finally {
+    await context.close();
+  }
+}
+
+function blurredRows(column, height) {
+  const ink = column[4 + Math.floor(height / 2)];
+  const distance = (colour, other) => Math.max(...colour.map((part, index) => Math.abs(part - other[index])));
+  const picture = column[0];
+  return column.filter((colour) => {
+    const share = distance(colour, picture) / distance(ink, picture);
+    return share > .25 && share < .9;
+  });
+}
+
 function within({ pixels, mean }) {
   return pixels <= pixelLimit && mean <= meanLimit;
 }
@@ -591,6 +630,22 @@ for (const entry of [...matrix, ...progressFrames, ...menuFrames]) {
     }
     assert.ok(within(outcome),
       `${outcome.pixels} pixels differ, mean difference ${outcome.mean.toFixed(3)}; see ${outputDirectory}`);
+  });
+}
+
+for (const [layout, width, height] of [
+  ["desktop", 960, 540], ["desktop", 640, 360], ["desktop", 400, 225],
+  ["mobile", 640, 360], ["mobile", 384, 216], ["mobile", 360, 640],
+]) {
+  test(`the resting progress bar has sharp edges at ${width} by ${height} on ${layout}`, { skip }, async () => {
+    const frame = { ...frames.find(({ name }) => name === layout), width, height };
+    const blurred = [];
+    for (const theme of themes) {
+      const { image, track } = await renderFrame({ theme, frame, scheme: "dark", edges: true });
+      const rows = blurredRows(await trackColumn(image, track), track.height);
+      if (rows.length > 0) blurred.push(`${theme.path} at ${track.y}: ${JSON.stringify(rows)}`);
+    }
+    assert.deepEqual(blurred, []);
   });
 }
 
