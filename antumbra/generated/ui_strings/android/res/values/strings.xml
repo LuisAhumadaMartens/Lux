@@ -55,6 +55,11 @@
   <string name="menu_quality_auto" formatted="false">Auto</string>
   <string name="menu_speed" formatted="false">Speed</string>
   <string name="menu_speed_normal" formatted="false">Normal</string>
+  <string name="notice_behind_live" formatted="false">That part is no longer available. Playing the oldest one.</string>
+  <string name="notice_dismiss" formatted="false">Dismiss</string>
+  <string name="notice_hdr_lost" formatted="false">HDR isn’t available on this screen now. Playing in SDR.</string>
+  <string name="notice_incomplete" formatted="false">This video is incomplete. It ends at {time}.</string>
+  <string name="notice_subtitles" formatted="false">Subtitles can’t be shown.</string>
   <string name="statistics_close" formatted="false">Close statistics</string>
   <string name="statistics_code" formatted="false">Statistics code</string>
   <string name="statistics_copied" formatted="false">Copied</string>

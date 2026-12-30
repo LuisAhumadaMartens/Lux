@@ -329,6 +329,36 @@ export const uiStrings = {
     "en-XA": "[Ñórmál ~~~]",
     "ru": "Обычная"
   },
+  "notice.behind_live": {
+    "ar-XB": "[That part is no longer available. Playing the oldest one.]",
+    "en": "That part is no longer available. Playing the oldest one.",
+    "en-XA": "[Thát párt ís ñó lóñgér áváíláblé. Pláýíñg thé óldést óñé. ~~~]",
+    "ru": "Этот фрагмент больше недоступен. Воспроизводится самый ранний."
+  },
+  "notice.dismiss": {
+    "ar-XB": "[Dismiss]",
+    "en": "Dismiss",
+    "en-XA": "[Dísmíss ~~~]",
+    "ru": "Закрыть"
+  },
+  "notice.hdr_lost": {
+    "ar-XB": "[HDR isn’t available on this screen now. Playing in SDR.]",
+    "en": "HDR isn’t available on this screen now. Playing in SDR.",
+    "en-XA": "[HDR ísñ’t áváíláblé óñ thís sçrééñ ñów. Pláýíñg íñ SDR. ~~~]",
+    "ru": "HDR сейчас недоступен на этом экране. Воспроизводится в SDR."
+  },
+  "notice.incomplete": {
+    "ar-XB": "[This video is incomplete. It ends at {time}.]",
+    "en": "This video is incomplete. It ends at {time}.",
+    "en-XA": "[Thís vídéó ís íñçómplété. Ít éñds át {time}. ~~~]",
+    "ru": "Это видео неполное. Оно заканчивается на {time}."
+  },
+  "notice.subtitles": {
+    "ar-XB": "[Subtitles can’t be shown.]",
+    "en": "Subtitles can’t be shown.",
+    "en-XA": "[Súbtítlés çáñ’t bé shówñ. ~~~]",
+    "ru": "Не удаётся показать субтитры."
+  },
   "statistics.close": {
     "ar-XB": "[Close statistics]",
     "en": "Close statistics",

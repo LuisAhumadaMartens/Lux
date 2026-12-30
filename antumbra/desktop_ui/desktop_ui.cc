@@ -32,6 +32,7 @@
 #include "lux/desktop_ui/input_translator.h"
 #include "lux/desktop_ui/interface_fonts.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/notice_style.h"
 #include "lux/desktop_ui/overlay_builder.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/system_fallback.h"
@@ -717,6 +718,30 @@ bool DesktopUi::Frame(std::int64_t now_us) {
   return animating_;
 }
 
+void DesktopUi::FrameNotice(FrameInput& input) {
+  constexpr CubicBezier kEnterEase{0.2F, 0.9F, 0.25F, 1.0F};
+  constexpr CubicBezier kLeaveEase{0.4F, 0.0F, 0.9F, 0.6F};
+  constexpr float kUsPerMs = 1000.0F;
+  const bool noticing = layout_.notice.has_value();
+  if (noticing) {
+    shown_notice_ = layout_.notice;
+  }
+  if (input.reduced_motion || snapshot_->modes.error.has_value() ||
+      snapshot_->modes.ad_active) {
+    notice_fade_.Snap(noticing);
+  }
+  const float ms = noticing ? kNoticeEnterMs : kNoticeLeaveMs;
+  const float alpha = notice_fade_.Advance(
+      noticing, frame_time_us_, static_cast<std::int64_t>(ms * kUsPerMs),
+      noticing ? kEnterEase : kLeaveEase);
+  input.notice_alpha = alpha;
+  input.notice_shift =
+      (alpha - 1) * (noticing ? kNoticeEnterOffset : kNoticeLeaveOffset);
+  if (!noticing && alpha > 0 && shown_notice_.has_value()) {
+    input.leaving_notice = &*shown_notice_;
+  }
+}
+
 float DesktopUi::ChromeAlpha() {
   const bool visible = snapshot_->modes.chrome_visible;
   if (animator_.Animates(visible ? umbra::ui::AnimationSlot::kControlsShow
@@ -817,6 +842,7 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.system_fallback = system_fallback_.get();
   input.caption_motions = caption_motions_.get();
   input.reduced_motion = options_.contexts.reduced_motion;
+  FrameNotice(input);
   const bool volume_open = layout_.volume_hover.has_value();
   if (input.reduced_motion || !layout_.volume_available ||
       !snapshot_->modes.chrome_visible) {

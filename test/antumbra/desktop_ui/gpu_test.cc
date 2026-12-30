@@ -529,6 +529,8 @@ TEST_P(DesktopUiGoldenTest, Buffering) {
 
 TEST_P(DesktopUiGoldenTest, Error) { RunGolden("error", testing::Failed); }
 
+TEST_P(DesktopUiGoldenTest, Notice) { RunGolden("notice", testing::Noticed); }
+
 TEST_P(DesktopUiGoldenTest, ControlsHidden) {
   RunGolden("hidden", testing::ControlsHidden);
 }

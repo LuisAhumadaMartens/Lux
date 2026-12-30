@@ -5065,3 +5065,42 @@ test("the code squares stay inside a narrow and a portrait player", async () => 
     });
   }
 });
+
+test("a notice names the problem, can be dismissed and leaves the fullscreen controls alone", async () => {
+  await withPlayer({ reducedMotion: "reduce" }, {
+    settings: defaults, state: playing, sections: { phase: "playing", duration: 600_000_000 },
+  }, async (page) => {
+    const notice = page.locator("lux-player .notice");
+    const announced = page.locator("lux-player .notice-host[role=status]");
+    assert.equal(await notice.isVisible(), false);
+    await update(page, { modes: { phase: "playing", notice: { code: 3001, sequence: 1 } } });
+    assert.equal(await announced.innerText(), "This video is incomplete. It ends at 10:00.");
+    const dismiss = notice.getByRole("button", { name: "Dismiss" });
+    const [box, root] = [await notice.boundingBox(), await page.locator("lux-player .root").boundingBox()];
+    assert.deepEqual([Math.round(box.x - root.x), Math.round(box.y - root.y)], [16, 16]);
+    await dismiss.click();
+    assert.deepEqual(await intents(page), [["DISMISS_NOTICE", {}]]);
+    await update(page, { modes: { phase: "playing", notice: { code: 6001, sequence: 2 } } });
+    assert.equal(await announced.innerText(), "Subtitles can’t be shown.");
+    await update(page, { modes: { phase: "playing", notice: null } });
+    assert.equal(await notice.isVisible(), false);
+  });
+});
+
+test("a notice fits small players and offers no button to a remote", async () => {
+  await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, state: playing }, async (page) => {
+    const notice = page.locator("lux-player .notice");
+    await update(page, { modes: { phase: "playing", notice: { code: 8004, sequence: 1 } } });
+    for (const [width, button, icon, left] of [[640, true, true, 16], [400, true, true, 8], [320, false, true, 8], [220, false, false, 8]]) {
+      await page.locator("lux-player").evaluate((node, value) => { node.style.width = `${value}px`; }, width);
+      const [box, root] = [await notice.boundingBox(), await page.locator("lux-player .root").boundingBox()];
+      assert.equal(Math.round(box.x - root.x), left, `inset at ${width}`);
+      assert.ok(box.x + box.width <= root.x + root.width, `inside at ${width}`);
+      assert.equal(await notice.locator("button").isVisible(), button, `button at ${width}`);
+      assert.equal(await notice.locator(":scope > .icon, :scope > svg").first().isVisible(), icon, `icon at ${width}`);
+    }
+    await page.locator("lux-player").evaluate((node) => { node.style.width = "640px"; });
+    await update(page, { modes: { phase: "playing", layout: "tv", notice: { code: 8004, sequence: 1 } } });
+    assert.equal(await notice.locator("button").isVisible(), false);
+  });
+});

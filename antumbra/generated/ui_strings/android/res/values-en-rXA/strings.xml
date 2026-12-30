@@ -55,6 +55,11 @@
   <string name="menu_quality_auto" formatted="false">[Áútó ~~~]</string>
   <string name="menu_speed" formatted="false">[Spééd ~~~]</string>
   <string name="menu_speed_normal" formatted="false">[Ñórmál ~~~]</string>
+  <string name="notice_behind_live" formatted="false">[Thát párt ís ñó lóñgér áváíláblé. Pláýíñg thé óldést óñé. ~~~]</string>
+  <string name="notice_dismiss" formatted="false">[Dísmíss ~~~]</string>
+  <string name="notice_hdr_lost" formatted="false">[HDR ísñ’t áváíláblé óñ thís sçrééñ ñów. Pláýíñg íñ SDR. ~~~]</string>
+  <string name="notice_incomplete" formatted="false">[Thís vídéó ís íñçómplété. Ít éñds át {time}. ~~~]</string>
+  <string name="notice_subtitles" formatted="false">[Súbtítlés çáñ’t bé shówñ. ~~~]</string>
   <string name="statistics_close" formatted="false">[Çlósé státístíçs ~~~]</string>
   <string name="statistics_code" formatted="false">[Státístíçs çódé ~~~]</string>
   <string name="statistics_copied" formatted="false">[Çópíéd ~~~]</string>

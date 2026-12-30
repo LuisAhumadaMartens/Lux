@@ -122,6 +122,8 @@ class InputTranslator {
   void OnKeyDown(const SDL_KeyboardEvent& key, const Layout& layout,
                  bool fullscreen, bool volume_focused,
                  std::vector<umbra::ui::Input>& out);
+  bool OnNoticeButton(Point point, const Layout& layout, bool pressed,
+                      std::vector<umbra::ui::Input>& out);
   bool OnMenuButton(Point point, const Layout& layout, bool pressed,
                     std::vector<umbra::ui::Input>& out);
   void ReleaseInMenu(const MenuLayout& menu, std::optional<std::size_t> row,
@@ -135,6 +137,7 @@ class InputTranslator {
   std::shared_ptr<const umbra::ui::MenuNode> menu_dismiss_;
   std::optional<float> menu_touch_y_;
   bool menu_close_press_ = false;
+  std::optional<bool> notice_press_;
   std::optional<SurfaceClick> surface_click_;
   std::optional<SDL_MouseButtonEvent> held_touch_release_;
   std::optional<SDL_MouseID> press_device_;
