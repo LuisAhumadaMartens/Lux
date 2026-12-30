@@ -322,7 +322,27 @@ void UiOverlayBuilder::AppendIcon(const IconCommand& icon, float density) {
   quad.v0 = cell.v0;
   quad.u1 = cell.u1;
   quad.v1 = cell.v1;
+  if (icon.shadow.has_value()) {
+    AppendIconShadow(*icon.shadow, quad, density);
+  }
   AppendQuad(quad, prototype);
+}
+
+void UiOverlayBuilder::AppendIconShadow(const IconShadow& shadow,
+                                        const Quad& icon, float density) {
+  for (const ShadowTap& tap : kShadowTaps) {
+    OverlayVertex prototype;
+    prototype.alpha = ShadowTapAlpha(shadow.alpha, tap);
+    prototype.kind = kKindIcon;
+    const float x = tap.x * shadow.sigma * density;
+    const float y = (shadow.offset + (tap.y * shadow.sigma)) * density;
+    Quad quad = icon;
+    quad.left += x;
+    quad.right += x;
+    quad.top += y;
+    quad.bottom += y;
+    AppendQuad(quad, prototype);
+  }
 }
 
 void UiOverlayBuilder::PushMotion(const PushMotionCommand& command,

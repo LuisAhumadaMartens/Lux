@@ -99,6 +99,8 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
   void AppendBox(const RoundedRectCommand& box, float density);
   void AppendShade(const ShadeCommand& shade, float density);
   void AppendIcon(const IconCommand& icon, float density);
+  void AppendIconShadow(const IconShadow& shadow, const Quad& icon,
+                        float density);
   void PushMotion(const PushMotionCommand& command, float density);
   [[nodiscard]] Rect Moved(const Rect& rect, float density) const;
   bool AppendGlyph(const GlyphCommand& glyph, float density,

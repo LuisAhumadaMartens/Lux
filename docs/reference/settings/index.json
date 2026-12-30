@@ -1215,6 +1215,42 @@
       "type": "duration",
       "url": "reference/settings/ui/#ui.controls.seek_step_ms"
     },
+    "ui.controls.shadows": {
+      "default": false,
+      "themeable": "optional",
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.controls.shadows"
+    },
+    "ui.controls.spacing.bottom_px": {
+      "default": 0,
+      "themeable": "optional",
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.controls.spacing.bottom_px"
+    },
+    "ui.controls.spacing.button_gap_px": {
+      "default": 0,
+      "themeable": "optional",
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.controls.spacing.button_gap_px"
+    },
+    "ui.controls.spacing.gap_px": {
+      "default": 0,
+      "themeable": "optional",
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.controls.spacing.gap_px"
+    },
+    "ui.controls.spacing.row_gap_px": {
+      "default": 12,
+      "themeable": "optional",
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.controls.spacing.row_gap_px"
+    },
+    "ui.controls.spacing.side_px": {
+      "default": 0,
+      "themeable": "optional",
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.controls.spacing.side_px"
+    },
     "ui.controls.volume_step": {
       "default": 0.05,
       "type": "double",
@@ -1471,6 +1507,12 @@
       "themeable": "required",
       "type": "enum",
       "url": "reference/settings/ui/#ui.time.mode"
+    },
+    "ui.time.separator": {
+      "default": "slash",
+      "themeable": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.time.separator"
     },
     "ui.time.toggle": {
       "default": [],
