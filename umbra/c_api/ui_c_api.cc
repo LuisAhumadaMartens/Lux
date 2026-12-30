@@ -56,7 +56,7 @@
 namespace {
 
 static_assert(std::variant_size_v<umbra::ui::Intent> ==
-              LUX_UI_INTENT_USE_INPUT + 1);
+              LUX_UI_INTENT_DISMISS_NOTICE + 1);
 static_assert(umbra::ui::kSections.size() == LUX_UI_VIEW_MODEL_SECTION_COUNT);
 
 struct TailSection {
@@ -407,6 +407,8 @@ std::optional<umbra::ui::Intent> ToIntent(const lux_ui_intent& intent) {
       return ui::PointerTrackDistance{.distance_px = intent.value};
     case LUX_UI_INTENT_CYCLE_TIME_MODE:
       return ui::CycleTimeMode{};
+    case LUX_UI_INTENT_DISMISS_NOTICE:
+      return ui::DismissNotice{};
     case LUX_UI_INTENT_USE_INPUT:
       if (intent.argument < 0 ||
           intent.argument > static_cast<std::int32_t>(ui::InputKind::kRemote)) {

@@ -160,6 +160,11 @@ Each frame the UI reports which sections changed. The element reads only those a
 
 It also reads the theme sections that the next part describes, and the `layout` and `progress` sections.
 
+### Playback notices
+
+`modes.notice` draws the [default notice](theme-bundle.md#notices) in a polite live region. The card is the `notice`
+part and its button the `notice-close` part. The button sends `DISMISS_NOTICE`.
+
 ### Playback errors
 
 The error panel uses the [centred default](theme-bundle.md#playback-error-presentation). Its title and advice

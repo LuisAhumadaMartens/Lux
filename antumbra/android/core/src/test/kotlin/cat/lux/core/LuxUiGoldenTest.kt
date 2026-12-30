@@ -201,6 +201,10 @@ class LuxUiGoldenTest {
                         "sequence" to it.sequence.toDouble(),
                     )
                 },
+            "notice" to
+                section.notice?.let {
+                    mapOf("code" to it.code.toDouble(), "sequence" to it.sequence.toDouble())
+                },
             "chrome_visible" to section.chromeVisible,
             "ad" to wire(section.ad),
             "presentation" to wireName(section.presentation.name),

@@ -361,6 +361,7 @@ public enum class LuxUiIntent(public val value: UInt) {
   PointerTrackDistance(44u),
   CycleTimeMode(45u),
   UseInput(46u),
+  DismissNotice(47u),
 }
 
 public sealed interface LuxEvent {

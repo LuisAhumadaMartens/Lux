@@ -32,12 +32,13 @@ The web demo is a static page that runs the Lux engine in the browser. It is pub
   appear when the selected theme declares them. The stream keeps playing as you make changes. Options from
   other themes stay in the permalink and take effect again when applicable. If two themes declare the same
   option and the new theme excludes the selected value, the new theme uses its own default.
-- **Preview settings.** Set the skip step in seconds, allow a swipe on the video to enter or leave fullscreen,
-  or choose the orientation for fullscreen on a phone. The permalink carries these settings along with the theme
-  selections. **Reset preview settings** restores the default theme and resets the options and preview settings.
+- **Preview settings.** Set the skip step in seconds, choose whether playback statistics can be opened, allow a
+  swipe on the video to enter or leave fullscreen, or choose the orientation for fullscreen on a phone. The
+  permalink carries these settings along with the theme selections. **Reset preview settings** restores the default theme and resets the options and preview settings.
   A build without the engine can still record these choices.
-- **Statistics overlay.** The statistics button of the player shows the engine counters, the output path the engine
-  chose for the loaded stream and its reason code, the engine build, and whether the page is cross-origin isolated.
+- **Statistics overlay.** Holding the settings button and entering the code shown opens the engine counters, the
+  output path the engine chose for the loaded stream and its reason code, the engine build, and whether the page is
+  cross-origin isolated. Clear **Allow statistics** to remove that way in.
 - **Settings.** Every key in the schema appears in the panel. Keys that apply on the next load or on restart are
   held until the engine is restarted.
 

@@ -359,6 +359,7 @@ export enum LuxUiIntent {
   PointerTrackDistance = 44,
   CycleTimeMode = 45,
   UseInput = 46,
+  DismissNotice = 47,
 }
 
 export interface LuxLoadStartEvent {

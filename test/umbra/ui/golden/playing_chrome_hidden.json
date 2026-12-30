@@ -240,6 +240,7 @@
       "spinner": false,
       "error": null,
       "warning": null,
+      "notice": null,
       "chrome_visible": false,
       "ad": {
         "active": false,
