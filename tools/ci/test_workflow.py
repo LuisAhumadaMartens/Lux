@@ -1347,13 +1347,25 @@ class AndroidWorkflowTest(unittest.TestCase):
         jobs = self.workflow["jobs"]
         phone = next(step for step in jobs["android-smoke"]["steps"]
                      if step.get("name") == "Launch the R8 sample app and check its controls")
+        self.assertIn("android-sample-mobile-release.apk", phone["run"])
+        self.assertIn("android.intent.category.LAUNCHER", phone["run"])
         self.assertIn('cat.lux.sample:id/play_stream_button', phone["run"])
         self.assertIn('cat.lux.sample:id/presets_button', phone["run"])
         tv = next(step for step in jobs["android-emulator"]["steps"]
                   if step.get("name") == "Open the sample presets with the Google TV remote")
         self.assertIn("matrix.name == 'google-tv-api36'", tv["if"])
+        self.assertIn("android-sample-tv-debug.apk", tv["run"])
         self.assertIn("android.intent.category.LEANBACK_LAUNCHER", tv["run"])
+        self.assertIn("cat.lux.sample.tv/cat.lux.sample.MainActivity", tv["run"])
         self.assertIn("adb shell input keyevent KEYCODE_DPAD_CENTER", tv["run"])
+        focus_check = next(shlex.split(line) for line in tv["run"].splitlines()
+                           if line.startswith("grep ") and "reports/sample-ui.xml" in line)
+        node = ('<node resource-id="cat.lux.sample.tv:id/presets_button" '
+                'class="android.widget.Button" package="cat.lux.sample.tv" '
+                'focusable="true" focused="true" />')
+        self.assertRegex(node, focus_check[2])
+        self.assertNotRegex(node.replace(' focused="true"', ' focused="false"') +
+                            '<node focused="true" />', focus_check[2])
 
     def test_release_aar_is_held_to_its_size_budget(self):
         steps = {step.get("name"): step for step in self.workflow["jobs"]["android-aar"]["steps"]}
