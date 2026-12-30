@@ -108,6 +108,9 @@ class InputTranslator {
                   std::span<const std::string> seek_devices,
                   std::vector<umbra::ui::Input>& out);
 
+  void ReleaseControl(const SDL_MouseButtonEvent& button,
+                      umbra::ui::ControlId control, const Layout& layout,
+                      std::vector<umbra::ui::Input>& out);
   void OnSurfaceRelease(const SDL_MouseButtonEvent& button, Point point,
                         const Layout& layout,
                         const std::optional<SurfaceClick>& previous,
@@ -154,6 +157,7 @@ class InputTranslator {
   bool pointer_in_band_ = false;
   bool track_reported_ = false;
   bool press_started_on_video_ = false;
+  std::optional<TimeSide> pressed_clock_;
   bool chrome_visible_at_press_ = false;
 };
 
