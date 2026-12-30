@@ -75,8 +75,10 @@ class MainFailuresTest(unittest.TestCase):
         shared = [self.job("WebAssembly builds and loader smoke"),
                   self.job("Linux x64 GCC 15"),
                   self.job("Documentation site / Test site")]
-        pr = shared + [self.job(prefix + "Check C++ lint and feature policy (${{ matrix.shard }})",
-                                "skipped")]
+        skipped = ("${{ (((github.event.action == 'labeled') && (github.event.label.name != 'full-ci') "
+                   "&& 'Ignored label / ') || '') }}")
+        pr = shared + [self.job(skipped + "Check C++ lint and feature policy (${{ matrix.shard }})",
+                                "skipped"), self.job(skipped + "${{ matrix.name }}", "skipped")]
         self.assertEqual(shared_failures(workflow, shared, pr), ["build", "site", "wasm"])
 
     def test_skipped_matrices_can_share_an_unexpanded_name(self):

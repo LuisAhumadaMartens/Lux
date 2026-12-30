@@ -18,6 +18,10 @@ IGNORED_LABEL_NAME_PREFIX = (
     "${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' "
     "&& 'Ignored label / ' || '' }}"
 )
+SKIPPED_LABEL_NAME_PREFIX = (
+    "${{ (((github.event.action == 'labeled') && (github.event.label.name != 'full-ci') "
+    "&& 'Ignored label / ') || '') }}"
+)
 
 
 class EvidenceError(ValueError):
@@ -88,7 +92,7 @@ def job_members(text, jobs):
     for job in jobs:
         name = job["name"]
         if job["conclusion"] == "skipped":
-            name = name.removeprefix(IGNORED_LABEL_NAME_PREFIX)
+            name = name.removeprefix(SKIPPED_LABEL_NAME_PREFIX).removeprefix(IGNORED_LABEL_NAME_PREFIX)
         owners = [job_id for job_id, names in patterns.items()
                   if any(pattern.fullmatch(name) for pattern in names)]
         if len(owners) == 1:

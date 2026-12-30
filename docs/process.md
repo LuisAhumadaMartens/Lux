@@ -122,8 +122,8 @@ A pull request into `main` sets the classifier's
 1 set. A job that the changed paths do not select must report a skip, which `ci-ok` counts as a pass.
 
 Adding `full-ci` starts a new CI run for the pull request with tier 2 selected. Adding any other label starts no CI
-jobs. GitHub records skips under names beginning with `Ignored label /`, so those skips cannot replace `ci-ok` or
-the individual CI results already on the commit. Removing a label starts no CI run.
+jobs. The skipped entries have distinct names containing `Ignored label /`, so they cannot replace `ci-ok` or
+the results of CI jobs that ran on the commit. Removing a label starts no CI run.
 
 **Promotion.** The orchestrator cuts a `promote/<name>` branch at the `staging` commit selected for promotion.
 Keep that branch frozen while the full matrix runs. To open the promotion pull request or update its description,
