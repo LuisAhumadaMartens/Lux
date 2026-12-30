@@ -1957,6 +1957,43 @@ std::vector<std::string_view> StyleReferences(const Node& node) {
   return references;
 }
 
+std::optional<double> ParseAspectRatio(std::string_view value) {
+  std::array<std::uint32_t, 2> parts{};
+  std::size_t position = 0;
+  for (std::uint32_t& part : parts) {
+    const std::size_t start = position;
+    while (position < value.size() && IsXmlSpace(value[position])) {
+      ++position;
+    }
+    if (&part != parts.data() && position == start) {
+      return std::nullopt;
+    }
+    const char* first = value.data() + position;
+    const char* last = value.data() + value.size();
+    const auto [end, error] = std::from_chars(first, last, part);
+    if (error != std::errc() || end == first || part == 0) {
+      return std::nullopt;
+    }
+    position += static_cast<std::size_t>(end - first);
+  }
+  while (position < value.size() && IsXmlSpace(value[position])) {
+    ++position;
+  }
+  if (position != value.size()) {
+    return std::nullopt;
+  }
+  return static_cast<double>(parts[0]) / static_cast<double>(parts[1]);
+}
+
+std::optional<double> RootAspectRatio(const Node& root) {
+  if (const auto display =
+          ParseAspectRatio(Attribute(root, "displayAspectRatio"));
+      display.has_value()) {
+    return display;
+  }
+  return ParseAspectRatio(Attribute(root, "aspectRatio"));
+}
+
 std::array<double, 2> ParseCellResolution(std::string_view value) {
   constexpr std::array kDefault{kDefaultCellColumns, kDefaultCellRows};
   std::array<std::uint64_t, 2> parts{};
@@ -3425,6 +3462,11 @@ absl::StatusOr<TtmlDocument> ParseTtml(std::string_view document,
                 {}, regions, true);
   if (!status.ok()) {
     return status;
+  }
+  if (const auto aspect = RootAspectRatio(*root); aspect.has_value()) {
+    for (player::BitmapCue& cue : result.bitmap_cues) {
+      cue.root_aspect_ratio = *aspect;
+    }
   }
   return result;
 }

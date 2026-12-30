@@ -12,6 +12,7 @@ decides.
 | `PlayerFactory` | The [reference player](port-contract.md), one at a time |
 | `ComponentFactory` | [`AndroidVideoDecoder` and `AndroidVideoSink`](android-video.md), [`AndroidAudioDecoder` and `AndroidAudioSink`](android-audio.md) |
 | `CapabilityProvider` | [`AndroidCapabilityProvider`](android-capabilities.md), with punch-out as the only video output mode |
+| `CaptionPreferenceProvider` | [`AndroidCaptionPreferenceProvider`](cea-caption-decoding.md#default-caption-selection), backed by `CaptioningManager` |
 | `HttpTransportProvider` | [`AndroidHttpTransport`](android-networking.md), or the transport the embedder passes in |
 | `StreamProviderCatalogue` | `HttpByteStreamProvider` from `penumbra/http_stream`, which the Apple port also uses |
 | `SetVideoOutput` | `AndroidVideoOutput`, which keeps the window for every player the port makes |
@@ -56,7 +57,6 @@ source, progressive files included, and asks the port to punch the video out int
 
 - `file:` and `content:` sources. The port registers `http` and `https` only.
 - Encrypted streams, including HLS AES-128: the port has no `CryptoProvider`.
-- The system caption preference, which the port reports as unset.
 - A software fallback beyond the platform's own decoders.
 - A silent audio output for headless players: they play through `AudioTrack` like any other.
 - Device measurements of A/V sync, frame release and power.
@@ -66,7 +66,8 @@ source, progressive files included, and asks the port to punch the video out int
 `penumbra_android_port_test` covers the port over fakes on the host. The instrumented tests in
 `antumbra/android/core/src/androidTest` play an MP4 and an M4A file over HTTP on each emulator of the
 [Android packages workflow](android-packaging.md), count the frames that reach an application surface and check that a
-missing file is reported.
+missing file is reported. They also check initial subtitle selection with the Android caption preference and
+`text.follow_system_preference` switched on and off.
 
 The emulator suite also uses the [conformance catalogue](../../test/conformance/README.md)
 to generate the frame-numbered H.264 clip. The Kotlin player seeks during playback, delivers

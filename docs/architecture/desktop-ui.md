@@ -689,8 +689,10 @@ Bitmap cues (the IMSC image profile and any later bitmap subtitle source) take a
 pixels instead of copying them, keeps at most eight and passes them to `DesktopUi::SetCaptionBitmaps`. The compositor
 draws them before the text cues:
 
-- a cue with a region fills that region, given as percentages of the video area (the viewport when the video area is
-  empty), and the image keeps its aspect ratio and sits in the middle of it;
+- a cue with a region is stretched to fill that region, given as percentages of the root container, as imscJS 1.1.5
+  draws it. When the document gives a root aspect ratio (`ttp:displayAspectRatio`, or `ittp:aspectRatio` without
+  it), the root container is the largest rectangle of that ratio centred in the video area (the viewport when the
+  video area is empty); otherwise it is the whole video area;
 - a cue without a region is drawn at its natural size in device pixels, scaled down uniformly to fit the safe area, and
   centred at the bottom of it;
 - the image moves, without scaling, to stay inside the safe rectangle that `text.layout.safe_area_percent` defines, and

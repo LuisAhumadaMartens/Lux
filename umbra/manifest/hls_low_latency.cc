@@ -72,7 +72,7 @@ HlsLowLatencyDecision Regular(std::string reason) {
 }
 
 HlsLowLatencyDecision DecideHlsLowLatency(const Presentation& presentation,
-                                          bool enabled) {
+                                          HlsLowLatencySwitches switches) {
   if (presentation.protocol != Protocol::kHls ||
       presentation.type != PresentationType::kDynamic) {
     return Regular("");
@@ -83,7 +83,10 @@ HlsLowLatencyDecision DecideHlsLowLatency(const Presentation& presentation,
       !hls->part_target_duration.has_value()) {
     return Regular("");
   }
-  if (!enabled) {
+  if (!switches.live_enabled) {
+    return Regular("live.low_latency.enabled is false");
+  }
+  if (!switches.hls_enabled) {
     return Regular("hls.ll.enabled is false");
   }
   const std::int64_t hold_back_us = PositiveMicroseconds(live->part_hold_back);
