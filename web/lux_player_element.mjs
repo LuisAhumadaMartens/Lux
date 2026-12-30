@@ -1058,7 +1058,7 @@ button:disabled {
   opacity: var(--lux-opacity-disabled);
   cursor: default;
 }
-button:focus-visible, input:focus-visible {
+button:focus-visible, input:focus-visible, .time[role="button"]:focus-visible {
   outline: var(--lux-spacing-tight) solid var(--lux-player-focus-ring);
   outline-offset: var(--lux-spacing-tight);
 }
@@ -1131,6 +1131,9 @@ button[data-control="live"][data-live-edge="true"] .label::before {
   content: "/" / "";
   color: var(--lux-player-live-clock-separator);
   margin: 0 var(--lux-player-live-clock-separator_margin);
+}
+.time[role="button"] {
+  cursor: pointer;
 }
 .time .digit {
   display: inline-block;
@@ -3882,6 +3885,17 @@ export class LuxPlayerElement extends HTMLElement {
       this.#releasedPointerType = "";
       this.#volumeMousePressFromTouch = false;
     });
+    for (const label of [time, timeSecondary]) {
+      label.addEventListener("click", () => {
+        if (label.hasAttribute("role")) this.#send("CYCLE_TIME_MODE");
+      });
+      label.addEventListener("keydown", (event) => {
+        if (!label.hasAttribute("role") || (event.key !== "Enter" && event.key !== " ")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) this.#send("CYCLE_TIME_MODE");
+      });
+    }
     surface.addEventListener("click", (event) => this.#onSurfaceClick(event));
     surface.addEventListener("pointerdown", (event) => this.#onSurfacePointerDown(event));
     surface.addEventListener("pointermove", (event) => this.#onSlideMove(event));
@@ -5001,6 +5015,20 @@ export class LuxPlayerElement extends HTMLElement {
     const [primaryNode, secondaryNode] = this.#themeLayout.timeInSecondary
       ? [timeSecondary, time]
       : [time, timeSecondary];
+    const seek = this.#sections.seek_bar;
+    const canCycle = this.#themeLayout.active && this.#sections.progress?.time_toggle === true
+      && seek?.duration_known && !seek.live && !this.#root.hasAttribute("data-width-small");
+    for (const [label, value] of [[primaryNode, text], [secondaryNode, secondary]]) {
+      const enabled = Boolean(canCycle && value);
+      if (label.hasAttribute("role") === enabled) continue;
+      if (enabled) {
+        label.setAttribute("role", "button");
+        label.tabIndex = 0;
+      } else {
+        label.removeAttribute("role");
+        label.removeAttribute("tabindex");
+      }
+    }
     if (text !== this.#timeText) {
       this.#timeText = text;
       this.#writeTimecode(primaryNode, text);

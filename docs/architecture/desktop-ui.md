@@ -223,9 +223,10 @@ every theme layout:
   nothing is drawn inside the panel, so the shadow never darkens the glass.
 - With `shadows`, each icon and clock is drawn 13 times at small offsets under the control. The opacities add up to
   that of one soft shadow, so the shadow needs no blur pass or extra texture.
-- A layout with both `time_primary` and `time_secondary` splits the clock as `ui.time.mode` asks. A layout with only
-  one of them shows the whole time text in that item. The `title` item draws nothing yet, because the ViewModel
-  carries no title.
+- A layout with both `time_primary` and `time_secondary` splits the clock according to the active theme's clock mode.
+  A layout with only one of them shows the whole time text in that item. Click or tap either label to advance through
+  the cycle on an on-demand clock with a known duration. The elapsed-only label in a small player is read-only.
+  The `title` item draws nothing yet, because the ViewModel carries no title.
 - A region that names a surface is painted as the theme's surface says: `solid` and `scrim` in the surface's colour,
   `none` not at all and `glass` as [glass](desktop-video.md#glass-surfaces). Glass is off, and the surface takes its
   solid fallback colour, unless `ui.surface.glass.enabled` is `true`. It also takes it under the low-memory profile or

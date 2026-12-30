@@ -11,11 +11,14 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
+#include "absl/status/statusor.h"
 #include "absl/time/time.h"
 #include "penumbra/interface/crypto_provider.h"
 #include "penumbra/interface/port.h"
+#include "umbra/base/json.h"
 #include "umbra/pipeline/picture_info.h"
 #include "umbra/player/events.h"
 #include "umbra/player/media_error.h"
@@ -190,6 +193,12 @@ std::optional<ui::TimeMode> ParseTimeMode(std::string_view name) {
     }
   }
   return std::nullopt;
+}
+
+std::optional<ui::TimeMode> ParseTimeMode(const base::JsonValue* value) {
+  const auto* name =
+      value == nullptr ? nullptr : std::get_if<std::string>(&value->value);
+  return name == nullptr ? std::nullopt : ParseTimeMode(*name);
 }
 
 std::vector<ui::TimeMode> ToTimeToggle(const std::vector<std::string>& names) {
@@ -402,6 +411,35 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
                                  ? ui::DefaultSeekMode::kFast
                                  : ui::DefaultSeekMode::kAccurate;
   return config;
+}
+
+void ApplyThemeClock(ui::UiConfig& config, std::string_view theme_settings,
+                     std::uint64_t theme_generation) {
+  config.clock_theme_generation = theme_generation;
+  config.time_mode = ui::TimeMode::kElapsedTotal;
+  config.time_toggle.clear();
+  const absl::StatusOr<base::JsonValue> settings =
+      base::ParseJson(theme_settings, base::JsonLimits{});
+  if (!settings.ok()) {
+    return;
+  }
+  const auto mode = ParseTimeMode(settings->Find("ui.time.mode"));
+  if (!mode.has_value()) {
+    return;
+  }
+  config.time_mode = *mode;
+  const base::JsonValue* cycle = settings->Find("ui.time.toggle");
+  const auto* modes = cycle == nullptr
+                          ? nullptr
+                          : std::get_if<base::JsonValue::Array>(&cycle->value);
+  if (modes == nullptr) {
+    return;
+  }
+  for (const base::JsonValue& entry : *modes) {
+    if (const auto parsed = ParseTimeMode(&entry)) {
+      config.time_toggle.push_back(*parsed);
+    }
+  }
 }
 
 std::string UiLayoutOverride(const player::Player& player, ui::Layout layout) {

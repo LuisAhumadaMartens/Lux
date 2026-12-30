@@ -1712,7 +1712,7 @@ Reports the distance in logical pixels from the pointer to the progress track, f
 intent clears it. The value must be finite.
 
 \def LUX_UI_INTENT_CYCLE_TIME_MODE
-Asks to advance the time display to the next mode in `ui.time.toggle`, wrapping at the end. It does nothing when that
+Asks to advance the time display to the next mode in the active theme’s clock cycle, wrapping at the end. It does nothing when that
 setting is empty. It uses no operand.
 
 \def LUX_UI_INTENT_USE_INPUT

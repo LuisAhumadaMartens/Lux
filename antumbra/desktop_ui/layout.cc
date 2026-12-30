@@ -786,6 +786,9 @@ class Packer {
     layout_.resting_seek_visible =
         progress.visible && progress.idle == umbra::ui::IdleMode::kProgress &&
         (progress.awake || progress.rest != umbra::ui::ProgressRest::kHidden);
+    layout_.clock_cycle =
+        !layout_.elapsed_time_only && view_model_->progress.time_toggle &&
+        view_model_->seek_bar.duration_known && !view_model_->seek_bar.live;
     const std::vector<umbra::ui::LayoutRegionView> regions =
         view_model_->layout.active ? view_model_->layout.regions
                                    : TwoRows(view_model_->controls.controls);
@@ -1923,6 +1926,19 @@ std::optional<ControlId> Layout::HitTest(Point point) const {
 
 bool Layout::MenuCoversChrome() const {
   return menu.has_value() && viewport_controls != ViewportControls::kWide;
+}
+
+std::optional<TimeSide> Layout::HitClock(Point point) const {
+  if (!clock_cycle) {
+    return std::nullopt;
+  }
+  if (time_box && time_box->Contains(point)) {
+    return TimeSide::kPrimary;
+  }
+  if (secondary_time_box && secondary_time_box->Contains(point)) {
+    return TimeSide::kSecondary;
+  }
+  return std::nullopt;
 }
 
 bool Layout::IntersectsProviderReserved(const Rect& view) const {

@@ -240,7 +240,9 @@ def setting_errors(contract, schema):
             found.append(f"settings: {key} has the unknown level {level}")
     found += sets_differ("themeable settings", themeable, enum_of(defs(schema)["themeableSetting"]))
     required = [key for key, level in themeable.items() if level == "required"]
-    found += sets_differ("required settings", required, schema["properties"]["settings"]["required"])
+    required_settings = schema["properties"]["settings"]["required"]
+    legacy_required = defs(schema)["legacyClockSettings"]["properties"]["settings"]["required"]
+    found += sets_differ("required settings", required, required_settings + legacy_required)
     found += sets_differ("named member settings", members.values(), enum_of(defs(schema)["memberSetting"]))
     member_references = {
         "fit": "#/properties/fit",

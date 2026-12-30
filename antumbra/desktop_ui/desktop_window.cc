@@ -307,7 +307,7 @@ class DesktopWindow::Impl final
     OpenTheme();
     options.config = umbra::player_ui::UiConfigFromSettings(
         player, umbra::ui::Layout::kDesktop, rtl);
-    options.config.theme_layout = theme_.layout;
+    ApplyClockAndLayout(options.config);
     options.post_delayed_task = [this](std::function<void()> task,
                                        umbra::ui::Micros delay_us) {
       static_cast<void>(umbra::player::internal::PostControlTask(
@@ -318,7 +318,7 @@ class DesktopWindow::Impl final
     config_watch_ = umbra::player_ui::WatchUiConfig(
         player, umbra::ui::Layout::kDesktop, rtl,
         [this](umbra::ui::UiConfig updated) {
-          updated.theme_layout = theme_.layout;
+          ApplyClockAndLayout(updated);
           updated.viewport_controls = driver_->Config().viewport_controls;
           updated.animated_slots = driver_->Config().animated_slots;
           updated.reduced_animation_slots =
@@ -873,6 +873,7 @@ class DesktopWindow::Impl final
       }
     }
     theme_ = std::move(next);
+    ++clock_theme_generation_;
     ApplyThemeSettings();
     ReloadConfig();
     ShareTheme();
@@ -930,9 +931,17 @@ class DesktopWindow::Impl final
   void ReloadConfig() {
     umbra::ui::UiConfig config = umbra::player_ui::UiConfigFromSettings(
         player_, umbra::ui::Layout::kDesktop, driver_->Config().rtl);
-    config.theme_layout = theme_.layout;
+    ApplyClockAndLayout(config);
     config.viewport_controls = driver_->Config().viewport_controls;
     driver_->SetConfig(std::move(config));
+  }
+
+  void ApplyClockAndLayout(umbra::ui::UiConfig& config) const {
+    config.theme_layout = theme_.layout;
+    if (theme_.feed != nullptr) {
+      umbra::player_ui::ApplyThemeClock(config, theme_.feed->Settings(),
+                                        clock_theme_generation_);
+    }
   }
 
   void RefreshAppearance() {
@@ -1252,6 +1261,7 @@ class DesktopWindow::Impl final
   std::unique_ptr<umbra::theme::ThemeStore> themes_;
   ThemeRequest theme_request_;
   DesktopTheme theme_;
+  std::uint64_t clock_theme_generation_ = 1;
   ThemeReport theme_report_;
   bool draws_unverified_theme_ = false;
   umbra::theme::Palette palette_ = umbra::theme::Palette::kSrgb;

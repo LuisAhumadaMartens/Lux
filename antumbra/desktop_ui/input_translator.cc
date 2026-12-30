@@ -343,6 +343,7 @@ void InputTranslator::OnButtonDown(Point point, bool touch,
   }
   interaction_.pressed = std::nullopt;
   press_started_on_video_ = false;
+  pressed_clock_.reset();
   chrome_visible_at_press_ = chrome_visible;
   if (OnNoticeButton(point, layout, true, out)) {
     return;
@@ -356,16 +357,21 @@ void InputTranslator::OnButtonDown(Point point, bool touch,
   }
   std::optional<ControlId> hit =
       chrome_visible ? layout.HitTest(point) : std::optional<ControlId>();
+  if (chrome_visible && !hit.has_value()) {
+    pressed_clock_ = layout.HitClock(point);
+  }
   if (!touch) {
     interaction_.hover = hit;
   } else if ((chrome_visible || layout.resting_seek_visible) &&
+             !pressed_clock_ &&
              (!hit.has_value() || hit == ControlId::kSeekBar)) {
     hit = WithinTouchSeekArea(point, layout)
               ? std::optional{ControlId::kSeekBar}
               : std::nullopt;
   }
   if (!hit.has_value()) {
-    press_started_on_video_ = !(chrome_visible && layout.InBand(point));
+    press_started_on_video_ =
+        !pressed_clock_ && !(chrome_visible && layout.InBand(point));
     return;
   }
   const ControlLayout* control = layout.Find(*hit);
@@ -433,6 +439,7 @@ void InputTranslator::OnButtonUp(const SDL_MouseButtonEvent& button,
                                  std::vector<Input>& out) {
   const auto previous = std::exchange(surface_click_, std::nullopt);
   menu_touch_y_.reset();
+  const auto pressed_clock = std::exchange(pressed_clock_, std::nullopt);
   if (!layout.provider_reserved.Empty() &&
       layout.provider_reserved.Contains(point)) {
     CancelPress(out);
@@ -471,6 +478,9 @@ void InputTranslator::OnButtonUp(const SDL_MouseButtonEvent& button,
       out.emplace_back(
           umbra::ui::Intent{umbra::ui::Activate{.id = *interaction_.pressed}});
     }
+  } else if (pressed_clock && chrome_visible && !hit.has_value() &&
+             layout.HitClock(point) == pressed_clock) {
+    out.emplace_back(umbra::ui::Intent{umbra::ui::CycleTimeMode{}});
   } else if (press_started_on_video_ && !hit.has_value() &&
              !(chrome_visible && layout.InBand(point))) {
     OnSurfaceRelease(button, point, layout, previous, seek_devices, out);
@@ -491,6 +501,7 @@ void InputTranslator::CancelPress(std::vector<Input>& out) {
   drag_ = Drag::kNone;
   interaction_.pressed = std::nullopt;
   press_started_on_video_ = false;
+  pressed_clock_.reset();
   surface_click_.reset();
   menu_press_.reset();
   menu_touch_y_.reset();

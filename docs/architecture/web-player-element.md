@@ -193,7 +193,7 @@ written as text, so a page can use `style-src 'self'`. A page that runs the Wasm
 | `theme_icons` | SVG elements built from the drawing. Only listed element and attribute names are copied, and token paints become `var(--lux-…)` references. An icon the theme does not draw keeps the shared image. |
 | `theme_surfaces` | The background of each region that names a surface. A glass surface is drawn as [Glass surfaces](#glass-surfaces) describes. A decoration that the surface names is stretched along the top of the region, at the height of its view box. |
 | `layout` | A `.region` per region and a flex row per row, with one growing item. Controls go into the slots the layout lists them in. |
-| `progress` | The time mode. A layout with both time items splits the two clocks. |
+| `progress` | The time mode and whether the clock can cycle. A layout with both time items splits the clock labels. |
 
 Custom properties that a page sets on the `lux-player` element outrank the theme, because an outer rule wins over
 `:host`. A value the player only inherits, such as one set on `:root`, does not. The `page-tokens` attribute removes
@@ -212,7 +212,9 @@ The `title` item of a layout is a `title` slot for the application's own content
 picture-in-picture buttons sit before the last `trailing` slot, or at the end of the last row when the layout has
 none. A control that the layout does not place is kept out of sight.
 
-The time display has no click that changes the time mode.
+When the active theme declares a clock cycle, click or tap either time label to switch modes. A focused label also
+responds to Enter and Space. A live clock, a clock without a known duration and the elapsed-only label in a small
+player are read-only.
 
 Captions are not a section. The element creates a [caption layer](web-caption-layer.md) over the `captions` part when
 it creates the UI, with a `LuxCaptions` source from `captionsFactory` (a seam like `uiFactory`; a player without the
