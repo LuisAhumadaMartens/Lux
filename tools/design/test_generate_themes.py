@@ -28,6 +28,7 @@ ALTERNATIVES = {
     "spacing.bottom_px": 24,
     "spacing.gap_px": 22,
     "spacing.buttons_px": 26,
+    "spacing.rows_px": 9,
     "glass": "always",
     "accent": "#0096ff",
     "ad_accent": "#ffc24b",

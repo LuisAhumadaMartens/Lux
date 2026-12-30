@@ -23,11 +23,9 @@ BUTTON_BOX = 24
 ICON_SIDE = 22
 TARGETS = {"side": (44, 1), "side_touch": (48, 1), "side_tv": (72, TV_SCALE)}
 
+SEPARATORS = {"/": "slash", "|": "bar", "·": "dot"}
+
 PENDING = {
-    "time.separator": 2900,
-    "spacing.bottom_px": 2900,
-    "spacing.gap_px": 2900,
-    "spacing.buttons_px": 2900,
     "ad_accent": 2900,
     "play_button": 2900,
     "settings": 2875,
@@ -171,10 +169,24 @@ def shade_settings(shade):
     }
 
 
-def time_settings(mode):
-    if mode == "split":
-        return {"ui.time.mode": "split_remaining", "ui.time.toggle": ["split_remaining", "split_total"]}
-    return {"ui.time.mode": "elapsed_total", "ui.time.toggle": ["elapsed_total", "elapsed_remaining"]}
+def spacing_settings(spacing):
+    return {
+        "ui.controls.spacing.gap_px": spacing["gap_px"],
+        "ui.controls.spacing.button_gap_px": spacing["buttons_px"],
+        "ui.controls.spacing.row_gap_px": spacing["rows_px"],
+        "ui.controls.spacing.side_px": spacing["side_px"],
+        "ui.controls.spacing.bottom_px": spacing["bottom_px"],
+        "ui.controls.shadows": True,
+    }
+
+
+def time_settings(time):
+    modes = ["split_remaining", "split_total"] if time["mode"] == "split" else ["elapsed_total", "elapsed_remaining"]
+    return {
+        "ui.time.mode": modes[0],
+        "ui.time.toggle": modes,
+        "ui.time.separator": SEPARATORS[time["separator"]],
+    }
 
 
 def bar_surface(glass):
@@ -210,7 +222,8 @@ def manifest_of(template, recipe, layout):
     document["settings"] = {
         **progress_settings(recipe["bar"]),
         **shade_settings(recipe["shade"]),
-        **time_settings(recipe["time"]["mode"]),
+        **spacing_settings(recipe["spacing"]),
+        **time_settings(recipe["time"]),
         **template["settings"],
         **surface.get("settings", {}),
     }

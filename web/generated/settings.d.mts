@@ -190,6 +190,12 @@ export interface LuxSettingValues {
   "ui.controls.order": readonly string[];
   "ui.controls.rtl_layout": "mirror" | "menus-only";
   "ui.controls.seek_step_ms": number;
+  "ui.controls.shadows": boolean;
+  "ui.controls.spacing.bottom_px": number;
+  "ui.controls.spacing.button_gap_px": number;
+  "ui.controls.spacing.gap_px": number;
+  "ui.controls.spacing.row_gap_px": number;
+  "ui.controls.spacing.side_px": number;
   "ui.controls.volume_step": number;
   "ui.double_tap_seek.devices": readonly string[];
   "ui.fullscreen.lock_orientation": "none" | "landscape" | "content";
@@ -234,6 +240,7 @@ export interface LuxSettingValues {
   "ui.theme.trust.max_age_days": number;
   "ui.theme.trust.update_url": string;
   "ui.time.mode": "elapsed_total" | "elapsed_remaining" | "split_total" | "split_remaining" | "remaining";
+  "ui.time.separator": "slash" | "bar" | "dot";
   "ui.time.toggle": readonly string[];
   "ui.video.fill.color": string;
   "ui.video.fill.filter": string;

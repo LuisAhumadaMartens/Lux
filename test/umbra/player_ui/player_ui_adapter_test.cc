@@ -1623,6 +1623,31 @@ TEST_F(PlayerUiAdapterTest, ConfigFollowsTheSpinnerDelaySetting) {
   EXPECT_EQ(Config().spinner_delay_ms, 750);
 }
 
+TEST_F(PlayerUiAdapterTest, ControlSpacingNeedsAGap) {
+  Attach();
+  EXPECT_FALSE(Config().control_spacing);
+  EXPECT_FALSE(Config().control_shadows);
+  EXPECT_EQ(Config().time_separator, ui::TimeSeparator::kSlash);
+
+  SetUser("ui.controls.spacing.side_px", "36");
+  EXPECT_FALSE(Config().control_spacing);
+
+  SetUser("ui.controls.spacing.gap_px", "22");
+  SetUser("ui.controls.spacing.bottom_px", "24");
+  EXPECT_EQ(Config().control_spacing, (ui::ControlSpacing{.gap_px = 22,
+                                                          .button_gap_px = 22,
+                                                          .row_gap_px = 12,
+                                                          .side_px = 36,
+                                                          .bottom_px = 24}));
+
+  SetUser("ui.controls.spacing.button_gap_px", "26");
+  SetUser("ui.controls.shadows", "true");
+  SetUser("ui.time.separator", "bar");
+  EXPECT_EQ(Config().control_spacing->button_gap_px, 26);
+  EXPECT_TRUE(Config().control_shadows);
+  EXPECT_EQ(Config().time_separator, ui::TimeSeparator::kBar);
+}
+
 TEST_F(PlayerUiAdapterTest, ProgressAndShadeStylingOptInIndependently) {
   Attach();
   EXPECT_FALSE(Config().progress_style);

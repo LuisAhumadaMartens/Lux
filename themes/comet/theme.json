@@ -307,11 +307,18 @@
     "ui.surface.bottom_shade.smallest_height": 0.6,
     "ui.surface.bottom_shade.rest_strength": 1,
     "ui.surface.bottom_shade.near_strength": 1,
+    "ui.controls.spacing.gap_px": 22,
+    "ui.controls.spacing.button_gap_px": 26,
+    "ui.controls.spacing.row_gap_px": 12,
+    "ui.controls.spacing.side_px": 36,
+    "ui.controls.spacing.bottom_px": 24,
+    "ui.controls.shadows": true,
     "ui.time.mode": "elapsed_total",
     "ui.time.toggle": [
       "elapsed_total",
       "elapsed_remaining"
     ],
+    "ui.time.separator": "bar",
     "ui.progress.preview": "thumbnail",
     "ui.controls.auto_hide_ms": 2500,
     "ui.controls.idle": "hidden",

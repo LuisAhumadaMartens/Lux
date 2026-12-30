@@ -315,93 +315,98 @@ constexpr std::string_view kAllowed240 =
     "mirror\n"
     "menus-only\n";
 
-constexpr std::string_view kAllowed243 =
+constexpr std::string_view kAllowed249 =
     "touch\n"
     "phone\n"
     "tablet\n"
     "desktop\n"
     "tv\n";
 
-constexpr std::string_view kDefault243 = "touch\n";
+constexpr std::string_view kDefault249 = "touch\n";
 
-constexpr std::string_view kAllowed245 =
+constexpr std::string_view kAllowed251 =
     "none\n"
     "landscape\n"
     "content\n";
 
-constexpr std::string_view kAllowed246 =
+constexpr std::string_view kAllowed252 =
     "auto\n"
     "element\n"
     "pseudo\n"
     "native_video\n";
 
-constexpr std::string_view kAllowed252 =
+constexpr std::string_view kAllowed258 =
     "platform\n"
     "always\n"
     "never\n";
 
-constexpr std::string_view kAllowed258 =
+constexpr std::string_view kAllowed264 =
     "always\n"
     "awake\n"
     "never\n";
 
-constexpr std::string_view kAllowed260 =
+constexpr std::string_view kAllowed266 =
     "none\n"
     "time\n"
     "thumbnail\n";
 
-constexpr std::string_view kAllowed262 =
+constexpr std::string_view kAllowed268 =
     "hidden\n"
     "line\n"
     "buffered\n";
 
-constexpr std::string_view kAllowed265 =
+constexpr std::string_view kAllowed271 =
     "none\n"
     "chapters\n";
 
-constexpr std::string_view kAllowed267 =
+constexpr std::string_view kAllowed273 =
     "always\n"
     "hover\n"
     "proximity\n";
 
-constexpr std::string_view kAllowed273 =
+constexpr std::string_view kAllowed279 =
     "fixed\n"
     "dynamic\n";
 
-constexpr std::string_view kAllowed274 =
+constexpr std::string_view kAllowed280 =
     "auto\n"
     "on\n"
     "off\n";
 
-constexpr std::string_view kAllowed284 =
+constexpr std::string_view kAllowed290 =
     "optional\n"
     "required\n";
 
-constexpr std::string_view kAllowed287 =
+constexpr std::string_view kAllowed293 =
     "elapsed_total\n"
     "elapsed_remaining\n"
     "split_total\n"
     "split_remaining\n"
     "remaining\n";
 
-constexpr std::string_view kAllowed292 =
+constexpr std::string_view kAllowed294 =
+    "slash\n"
+    "bar\n"
+    "dot\n";
+
+constexpr std::string_view kAllowed299 =
     "solid\n"
     "ambient\n";
 
-constexpr std::string_view kAllowed293 =
+constexpr std::string_view kAllowed300 =
     "contain\n"
     "cover\n"
     "stretch\n";
 
-constexpr std::string_view kAllowed294 =
+constexpr std::string_view kAllowed301 =
     "auto\n"
     "sdr\n";
 
-constexpr std::string_view kAllowed295 =
+constexpr std::string_view kAllowed302 =
     "bt2390\n"
     "clip\n";
 
-constexpr std::array<SettingInfo, 296> kSettings{
+constexpr std::array<SettingInfo, 303> kSettings{
     {
         SettingInfo{
             .name = "abr.bandwidth.min_sample_bytes",
@@ -8713,6 +8718,192 @@ constexpr std::array<SettingInfo, 296> kSettings{
             .default_list = "",
         },
         SettingInfo{
+            .name = "ui.controls.shadows",
+            .type = ValueType::kBoolean,
+            .apply = ApplyMode::kLive,
+            .audience = Audience::kIntegrator,
+            .stability = Stability::kExperimental,
+            .themeable = Themeable::kOptional,
+            .platforms =
+                PlatformSet{
+                    Platform::kLinux,
+                    Platform::kMacos,
+                    Platform::kWindows,
+                    Platform::kWeb,
+                },
+            .deprecated = false,
+            .explicitly_set = false,
+            .default_is_unset = false,
+            .replacement = "",
+            .auto_policy = "",
+            .min_integer = 0,
+            .max_integer = 0,
+            .min_double = 0.0,
+            .max_double = 0.0,
+            .allowed = "",
+            .string_format = "",
+            .default_boolean = false,
+            .default_integer = 0,
+            .default_double = 0.0,
+            .default_string = "",
+            .default_list = "",
+        },
+        SettingInfo{
+            .name = "ui.controls.spacing.bottom_px",
+            .type = ValueType::kInteger,
+            .apply = ApplyMode::kLive,
+            .audience = Audience::kIntegrator,
+            .stability = Stability::kExperimental,
+            .themeable = Themeable::kOptional,
+            .platforms =
+                PlatformSet{
+                    Platform::kLinux,
+                    Platform::kMacos,
+                    Platform::kWindows,
+                    Platform::kWeb,
+                },
+            .deprecated = false,
+            .explicitly_set = false,
+            .default_is_unset = false,
+            .replacement = "",
+            .auto_policy = "",
+            .min_integer = 0,
+            .max_integer = 256,
+            .min_double = 0.0,
+            .max_double = 0.0,
+            .allowed = "",
+            .string_format = "",
+            .default_boolean = false,
+            .default_integer = 0,
+            .default_double = 0.0,
+            .default_string = "",
+            .default_list = "",
+        },
+        SettingInfo{
+            .name = "ui.controls.spacing.button_gap_px",
+            .type = ValueType::kInteger,
+            .apply = ApplyMode::kLive,
+            .audience = Audience::kIntegrator,
+            .stability = Stability::kExperimental,
+            .themeable = Themeable::kOptional,
+            .platforms =
+                PlatformSet{
+                    Platform::kLinux,
+                    Platform::kMacos,
+                    Platform::kWindows,
+                    Platform::kWeb,
+                },
+            .deprecated = false,
+            .explicitly_set = false,
+            .default_is_unset = false,
+            .replacement = "",
+            .auto_policy = "",
+            .min_integer = 0,
+            .max_integer = 256,
+            .min_double = 0.0,
+            .max_double = 0.0,
+            .allowed = "",
+            .string_format = "",
+            .default_boolean = false,
+            .default_integer = 0,
+            .default_double = 0.0,
+            .default_string = "",
+            .default_list = "",
+        },
+        SettingInfo{
+            .name = "ui.controls.spacing.gap_px",
+            .type = ValueType::kInteger,
+            .apply = ApplyMode::kLive,
+            .audience = Audience::kIntegrator,
+            .stability = Stability::kExperimental,
+            .themeable = Themeable::kOptional,
+            .platforms =
+                PlatformSet{
+                    Platform::kLinux,
+                    Platform::kMacos,
+                    Platform::kWindows,
+                    Platform::kWeb,
+                },
+            .deprecated = false,
+            .explicitly_set = false,
+            .default_is_unset = false,
+            .replacement = "",
+            .auto_policy = "",
+            .min_integer = 0,
+            .max_integer = 256,
+            .min_double = 0.0,
+            .max_double = 0.0,
+            .allowed = "",
+            .string_format = "",
+            .default_boolean = false,
+            .default_integer = 0,
+            .default_double = 0.0,
+            .default_string = "",
+            .default_list = "",
+        },
+        SettingInfo{
+            .name = "ui.controls.spacing.row_gap_px",
+            .type = ValueType::kInteger,
+            .apply = ApplyMode::kLive,
+            .audience = Audience::kIntegrator,
+            .stability = Stability::kExperimental,
+            .themeable = Themeable::kOptional,
+            .platforms =
+                PlatformSet{
+                    Platform::kLinux,
+                    Platform::kMacos,
+                    Platform::kWindows,
+                    Platform::kWeb,
+                },
+            .deprecated = false,
+            .explicitly_set = false,
+            .default_is_unset = false,
+            .replacement = "",
+            .auto_policy = "",
+            .min_integer = 0,
+            .max_integer = 256,
+            .min_double = 0.0,
+            .max_double = 0.0,
+            .allowed = "",
+            .string_format = "",
+            .default_boolean = false,
+            .default_integer = 12,
+            .default_double = 0.0,
+            .default_string = "",
+            .default_list = "",
+        },
+        SettingInfo{
+            .name = "ui.controls.spacing.side_px",
+            .type = ValueType::kInteger,
+            .apply = ApplyMode::kLive,
+            .audience = Audience::kIntegrator,
+            .stability = Stability::kExperimental,
+            .themeable = Themeable::kOptional,
+            .platforms =
+                PlatformSet{
+                    Platform::kLinux,
+                    Platform::kMacos,
+                    Platform::kWindows,
+                    Platform::kWeb,
+                },
+            .deprecated = false,
+            .explicitly_set = false,
+            .default_is_unset = false,
+            .replacement = "",
+            .auto_policy = "",
+            .min_integer = 0,
+            .max_integer = 256,
+            .min_double = 0.0,
+            .max_double = 0.0,
+            .allowed = "",
+            .string_format = "",
+            .default_boolean = false,
+            .default_integer = 0,
+            .default_double = 0.0,
+            .default_string = "",
+            .default_list = "",
+        },
+        SettingInfo{
             .name = "ui.controls.volume_step",
             .type = ValueType::kDouble,
             .apply = ApplyMode::kLive,
@@ -8776,13 +8967,13 @@ constexpr std::array<SettingInfo, 296> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed243,
+            .allowed = kAllowed249,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
             .default_double = 0.0,
             .default_string = "",
-            .default_list = kDefault243,
+            .default_list = kDefault249,
         },
         SettingInfo{
             .name = "ui.double_tap_seek.enabled",
@@ -8834,7 +9025,7 @@ constexpr std::array<SettingInfo, 296> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed245,
+            .allowed = kAllowed251,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -8862,7 +9053,7 @@ constexpr std::array<SettingInfo, 296> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed246,
+            .allowed = kAllowed252,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -9056,7 +9247,7 @@ constexpr std::array<SettingInfo, 296> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed252,
+            .allowed = kAllowed258,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -9251,7 +9442,7 @@ constexpr std::array<SettingInfo, 296> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed258,
+            .allowed = kAllowed264,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -9318,7 +9509,7 @@ constexpr std::array<SettingInfo, 296> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed260,
+            .allowed = kAllowed266,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -9390,7 +9581,7 @@ constexpr std::array<SettingInfo, 296> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed262,
+            .allowed = kAllowed268,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -9488,7 +9679,7 @@ constexpr std::array<SettingInfo, 296> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed265,
+            .allowed = kAllowed271,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -9555,7 +9746,7 @@ constexpr std::array<SettingInfo, 296> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed267,
+            .allowed = kAllowed273,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -9766,7 +9957,7 @@ constexpr std::array<SettingInfo, 296> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed273,
+            .allowed = kAllowed279,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -9794,7 +9985,7 @@ constexpr std::array<SettingInfo, 296> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed274,
+            .allowed = kAllowed280,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -10134,7 +10325,7 @@ constexpr std::array<SettingInfo, 296> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed284,
+            .allowed = kAllowed290,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -10242,12 +10433,43 @@ constexpr std::array<SettingInfo, 296> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed287,
+            .allowed = kAllowed293,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
             .default_double = 0.0,
             .default_string = "elapsed_total",
+            .default_list = "",
+        },
+        SettingInfo{
+            .name = "ui.time.separator",
+            .type = ValueType::kEnum,
+            .apply = ApplyMode::kLive,
+            .audience = Audience::kIntegrator,
+            .stability = Stability::kExperimental,
+            .themeable = Themeable::kOptional,
+            .platforms =
+                PlatformSet{
+                    Platform::kLinux,
+                    Platform::kMacos,
+                    Platform::kWindows,
+                    Platform::kWeb,
+                },
+            .deprecated = false,
+            .explicitly_set = false,
+            .default_is_unset = false,
+            .replacement = "",
+            .auto_policy = "",
+            .min_integer = 0,
+            .max_integer = 0,
+            .min_double = 0.0,
+            .max_double = 0.0,
+            .allowed = kAllowed294,
+            .string_format = "",
+            .default_boolean = false,
+            .default_integer = 0,
+            .default_double = 0.0,
+            .default_string = "slash",
             .default_list = "",
         },
         SettingInfo{
@@ -10403,7 +10625,7 @@ constexpr std::array<SettingInfo, 296> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed292,
+            .allowed = kAllowed299,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -10437,7 +10659,7 @@ constexpr std::array<SettingInfo, 296> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed293,
+            .allowed = kAllowed300,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -10467,7 +10689,7 @@ constexpr std::array<SettingInfo, 296> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed294,
+            .allowed = kAllowed301,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,
@@ -10497,7 +10719,7 @@ constexpr std::array<SettingInfo, 296> kSettings{
             .max_integer = 0,
             .min_double = 0.0,
             .max_double = 0.0,
-            .allowed = kAllowed295,
+            .allowed = kAllowed302,
             .string_format = "",
             .default_boolean = false,
             .default_integer = 0,

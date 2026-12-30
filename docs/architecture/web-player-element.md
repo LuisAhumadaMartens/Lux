@@ -84,6 +84,14 @@ for a line of captions between it and the other regions, its controls move to th
 regions are too tall for the player, their padding and gaps shrink. The `edge` seek bar sits just above the bottom of
 the player, so that its thumb is centred on the track and stays inside the player.
 
+When the `layout` section carries `spacing`, `control_spacing.mjs` computes the distances for the size of the player, its
+input and its layout, and the element writes them as CSS lengths. The icons then sit at the margins of the theme, while
+each button keeps a target of the minimum size around its icon. The targets of the seek bar and of the buttons never
+share a pixel: a bar above the buttons has most of its target above the track, and with touch the buttons above a bar at
+the edge have most of theirs above the icon and sit at least one target above the lower edge. Neither moves what is
+drawn. The free space between the bar and the buttons still belongs to the bar. An `edge` seek bar covers the lower edge
+of the player instead of sitting above it, and grows upwards. An ad break keeps the standard distances.
+
 ## Preferred aspect ratio
 
 The element applies the `size` section of the UI, which carries the ratio that
