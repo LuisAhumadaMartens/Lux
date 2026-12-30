@@ -418,6 +418,7 @@ With `lux-cli`, pass a comma-separated list such as `--set ui.double_tap_seek.de
   [the Compose renderer](android-compose.md#double-tap-seek) describes, and honour
   `ui.double_tap_seek.enabled`.
 
+Renderers send `UseInput` when the viewer changes between a mouse, touch and a remote control. The hide delay follows it.
 Pointer activity is `PointerActivity`, and `PointerEntered` and `PointerLeft` pin the chrome while the pointer
 is over the controls.
 
@@ -497,7 +498,27 @@ the result to the renderer.
   awake height and 0.3 unplayed opacity, with a 0.25 fill up to the pointer during preview. With
   `ui.progress.rest = line`, the played line stays visible at zero unplayed opacity. `ui.progress.show_buffered`
   can suppress the buffered range in every state. The height changes over 160 ms, the unplayed opacity over
-  200 ms and the knob over 150 ms. Reduced motion makes these changes immediate.
+  200 ms and the knob over 150 ms. Reduced motion makes these changes immediate. On a television the heights and the
+  knob are one and a half times as large. In high contrast the track and the control surface take their colours from the
+  theme's high contrast tokens, as they do without this styling.
+- `ui.time.separator` is the sign between the two times of a combined clock: `slash`, `bar` or `dot`.
+- A positive `ui.controls.spacing.gap_px` replaces the renderers' own distances in the control bar with those of the
+  theme. They measure from a 24-pixel icon. A renderer keeps every target at `target.minimum` and widens a gap between
+  two buttons where the targets would overlap. It derives the values for small, portrait, touch and television
+  players itself ([ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md)).
+- `ui.controls.spacing.captions_px` is the height of the captions above the lower edge while the controls show. When the
+  controls hide, captions rest 24 pixels above the edge, or 12 in a small player without touch. Renderers derive the heights for small,
+  portrait, live, touch and television players, and limit the text to 15, 13 and 12 pixels as the player gets smaller.
+- `ui.controls.shadows` puts a shadow behind the icons, the time, the played line and the knob. An ad break and high
+  contrast draw the bar without it.
+- `ui.controls.centre_play` shows a play button in the middle of a paused video. The renderer sends the same intent as
+  for a press on the play button of the bar. The button hides in an ad break, with an open menu, while the spinner
+  shows, after the end and after an error.
+- `ui.controls.glass` says whether a glass surface behind the bottom controls fills the width, is an inset panel, or is
+  a panel that appears only while the pointer is near.
+- `ui.progress.ad_marks` marks an ad break on the track with a block or with a round dot in a gap. A dot goes away when
+  its break has passed. `ui.spinner.size_px` sets the size of the spinner. Renderers make it smaller in a small player
+  and 1.5 times as large on a television.
 - `ui.controls.idle` decides what is left when the controls hide. `hidden` hides the track with them. `progress` keeps
   the track visible, in its resting look unless something wakes it. The track is never visible in an ad break or in
   picture-in-picture, because the seek bar is not.
@@ -644,6 +665,12 @@ Keyboard and D-pad input move through the menu with `MenuNavigate`, `MenuActivat
 a submenu opens, a choice emits `MenuChoice{item_id}` and closes the menu, and a toggle emits `MenuChoice{item_id}`
 and stays open. An index past the end of the level, or a pick while the menu is closed, changes nothing.
 
+A host opens a separate page with `OpenPluginPanel{root}`. The root's identifier names the panel. While it is
+open, the menu section carries `plugin: true` and the displayed root. Its path, highlight and input use the
+settings menu rules. An activation emits `PluginChoice{panel_id, item_id}` to the host. A track refresh can
+replace the settings catalogue while the viewer stays on the same plug-in page. An ad break or entry into
+picture-in-picture closes that page. [Plug-in panel decision](../adr/0098-render-plug-in-panels-with-the-settings-menu.md).
+
 ## Custom controls and settings
 
 `RegisterControl{name, label_key, icon_token, slot}` adds a control of kind `custom` after the built-in controls of
@@ -663,7 +690,8 @@ created through the driver ([UI projection](ui-projection.md)); a change to a ke
 
 | Field | Key | Default |
 |-------|-------------|---------|
-| `auto_hide_ms` | `ui.controls.auto_hide_ms` | 3000 |
+| `auto_hide_ms` | `ui.controls.auto_hide_ms`, or the theme's `ui.controls.auto_hide_touch_ms` or `ui.controls.auto_hide_tv_ms` in those layouts | 3000 |
+| `hide_delays` | The same three keys, for a pointer, touch and a remote control | none |
 | `seek_step_ms` | `ui.controls.seek_step_ms`, or `ui.tv.seek_step_ms` in the TV layout | 5000, or 10000 on TV |
 | `volume_step` | `ui.controls.volume_step` | 0.05 |
 | `spinner_delay_ms` | `ui.spinner.delay_ms` | 500 |

@@ -18,6 +18,16 @@ with a teal accent, a one-row control bar and a rounder play icon.
 You need `lux-theme`, the `lux-theme` target of a desktop build of Lux (see [CONTRIBUTING](../../CONTRIBUTING.md)).
 The commands below assume it is on your `PATH` and that you run them from the root of the repository.
 
+## Settings-menu style
+
+Set `settingsMenu` in `theme.json` to `panel` for the compact two-level menu, `list` for a full-height
+menu with categories and choices in separate columns, `sheet` for the glass sheet, or `drawer` for
+the side drawer. Omit it to use `panel`. Declare `requires.contract` as `2` when using this member.
+The style applies to settings and to other panels that use the same menu roles.
+
+[Menu animation slots](animating-a-theme.md#slots) describe how the theme can animate those roles.
+The menu styles and transitions are available in the theme format while renderer support is being added.
+
 ## Start from a copy
 
 ```sh
@@ -201,8 +211,10 @@ A `surface` is what a region is drawn on. `band` is the scrim that the classic t
 
 Icons are SVG files on a 24 by 24 grid. You can replace these:
 
-`play`, `pause`, `volume_low`, `volume_off`, `volume_on`, `settings`, `captions`, `pip`, `fullscreen_enter`,
-`fullscreen_exit`, `seek`, `seek_back`, `seek_forward`, `skip_ad`, `spinner`, `error`, `dot`, `open_external`.
+`play`, `pause`, `volume_low`, `volume_off`, `volume_on`, `settings`, `captions`, `captions_on`, `pip`,
+`fullscreen_enter`, `fullscreen_exit`, `seek`, `seek_back`, `seek_forward`, `skip_ad`, `spinner`, `error`,
+`dot`, `open_external`, `stats`, `copy`, `arrow_up`, `arrow_down`, `arrow_left`, `arrow_right`, `check`,
+`chevron`, `back`, `close`.
 
 The AirPlay and Cast buttons are drawn by the platform. An icon you leave out comes from the Lux set, with a warning.
 

@@ -45,8 +45,9 @@ depends on both `umbra::ui` and `umbra::player`. Both are built when `LUX_BUILD_
   `SelectQuality`, `SelectAutomaticQuality`, `SelectText`, `HideText`, `SetRate` and `SeekToLive`. A precise seek is `currentTime`;
   the other is `fastSeek`.
 - **State:** `Sample()` returns a `PlayerSample`: whether a source is set, whether playback can start, paused,
-  ended, seeking, the position, the duration and whether it is known or live, whether a live presentation is at its live edge, the seekable window, the buffered
-  ranges, volume, muted, rate, resample ratio, the catalogue code of the current error, the latest warning of the
+  ended, seeking, the position, the duration and whether it is known or live, whether a live presentation is at
+  its live edge, the seekable window, whether it grows, whether DVR is enabled for this load, the buffered ranges, volume, muted, rate, resample
+  ratio, the catalogue code of the current error, the latest warning of the
   current load (its catalogue code with the severity and retry flag the event reported, and the sequence number the
   player gave it) and, when the player reports it, the picture's display size,
   sample aspect ratio, rotation and period number. `Tracks()` returns the
@@ -128,7 +129,8 @@ The driver turns a signal into engine events for the machine.
 | `kSeeking` | `Seeking` |
 | `kSeeked` | `Seeked{position}` |
 | `kTimeUpdate` | Changed ranges, then `TimeUpdate{position, anchor}` with the machine's clock as the anchor |
-| `kDurationChange`, `kVolumeChange`, `kResize` | Changed media events |
+| `kDurationChange` | Changed media events, then `SetMenu` if the playback speed entry changes |
+| `kVolumeChange`, `kResize` | Changed media events |
 | `kLiveEdgeChange` | Changed media events, which include `LiveEdgeChanged{at_live_edge}` for a live presentation |
 | `kRateChange` | Changed media events, then `SetMenu` when the speed selection moved |
 | `kProgress` | Changed ranges |
@@ -338,6 +340,7 @@ value that is not finite or an unknown kind returns `LUX_STATUS_INVALID_ARGUMENT
 | `SKIP_AD` | — | — |
 | `POINTER_TRACK_DISTANCE` | — | Distance from the pointer to the progress track in logical pixels; zero or less means over the track |
 | `CYCLE_TIME_MODE` | — | — |
+| `USE_INPUT` | The last input: 0 mouse, pen or trackpad, 1 touch, 2 remote control | — |
 | `ENTER_PIP`, `EXIT_PIP`, `TOGGLE_PIP`, `CANCEL_PIP`, `APP_BACKGROUNDED`, `APP_FOREGROUNDED`, `TOGGLE_CAPTIONS`, `SEEK_TO_LIVE`, `AD_CLICK_THROUGH` | — | — |
 
 The kinds are numbered in the order of the `Intent` variant, and a static assertion ties the last one to the
@@ -348,6 +351,16 @@ Key names are those of the [shared keyboard map](ui.md#input): `Space`, `k`, `j`
 `ArrowRight`, `ArrowUp`, `ArrowDown`, `Enter`, `Escape`, `Tab`, `Shift+Tab`, `MediaPlayPause`, `MediaPlay` and
 `MediaPause`. A web renderer passes `KeyboardEvent.key`, with `" "` written as `Space` and Shift with Tab written
 as `Shift+Tab`. A renderer calls `preventDefault()` when `handled` is 1.
+
+### Replay controls
+
+For an ended on-demand video, the `play_pause` button changes its label and icon to Replay. The
+`replay_centre` button joins the controls section while the video is ended and there is no ad break.
+It has its own focus entry and is placed over the video outside the theme's bar slots. Both buttons
+dispatch the regular play action through the shared UI. Activating the centre button returns focus to
+the bar when playback resumes. Desktop reports whether the centre target fits
+after laying out the transport. When space runs out, the shared focus graph
+keeps the bar action and moves focus there if the centre had focus.
 
 ### Custom controls
 
@@ -363,7 +376,7 @@ with the visibility it was last given when the break ends.
 
 Both calls return `LUX_STATUS_INVALID_ARGUMENT` and change nothing for an empty name, a name already registered, the
 name of a built-in control (`seek_bar`, `play_pause`, `mute`, `volume`, `live`, `settings`, `pip`,
-`fullscreen`, `skip_ad` or `ad_learn_more`), an
+`fullscreen`, `skip_ad`, `ad_learn_more` or `replay_centre`), an
 unknown slot, a registration after 64 controls, an update of a name that was never registered, or a field outside
 its range. The machine itself ignores such changes silently, so the projection checks them and reports them. A
 refused registration leaves `control_id` as it was.
@@ -482,6 +495,10 @@ the argument `text`.
 `playhead` (`{position_us, rate, anchor_us}`), `duration_us`, `duration_known`, `live`, `at_live_edge`, `window_us` (`[start, end]`),
 `buffered_us` (a list of `[start, end]`) and `scrub` (`null` or `{fraction, position_us}`).
 
+For live media with DVR enabled and at least 30 seconds to rewind, `live_offset_us`
+gives the signed offset from the window end when behind. At the edge it gives the
+elapsed duration of a growing event. Other live states omit the field.
+
 ### `focus`
 
 `target` (a control name or `null`), `restore` (a control name) and `edges`: for each focusable control
@@ -540,6 +557,13 @@ Section 11. `active` (false unless a theme is attached and `lux_ui_config::draws
 has none) and `ad_band` (control names). Each row is a list of items `{item, grow}`. A `slot` item adds `slot` and
 `controls`, and a `progress` item adds `controls`. [UI](ui.md#theme-layouts) says how controls are placed.
 
+When a theme sets a positive `ui.controls.spacing.gap_px`, the section also carries `spacing` with `gap_px`,
+`button_gap_px`, `row_gap_px`, `side_px` and `bottom_px` in logical pixels, and `captions_px` when the theme sets the
+height of the captions. `shadows` is `true` when the theme puts
+shadows behind its controls. `glass` is `inset` or `awake` when the glass of the bottom controls is a panel, and
+`centre_play` is `bare`, `disc` or `glass` when the theme has a play button in the middle. `spinner_size_px` is the size
+of the spinner when the theme sets one. Each is absent otherwise.
+
 A theme layout reorders the `controls` section and the focus graph, so it applies only to a renderer that places its
 controls from this section. Such a renderer sets `draws_theme_layout`. A renderer that places controls by their `slot`
 leaves it at 0: the colours, tokens, icons, animations and surfaces of the theme still reach it, and the controls,
@@ -562,7 +586,9 @@ Section 12. It is published with or without a theme: `visible`, `awake`, `rest` 
 When a theme sets a positive progress track height, the section also carries `rest_height_px`,
 `awake_height_px`, `rest_opacity`, `near_opacity` and `show_buffered`. A positive shade height adds
 `bottom_shade` with `height`, `smallest_height`, `rest_strength` and `near_strength`. Heights and strengths
-inside `bottom_shade` are fractions. Older themes omit these fields.
+inside `bottom_shade` are fractions. Older themes omit these fields. `ad_marks` is present as `dot` when the theme
+marks ad breaks with dots. `time_separator` is present as `bar` or `dot` when
+the theme does not use a slash.
 
 ### `animation`
 
@@ -743,6 +769,7 @@ decoration, and a `path` or `clip` keyframe can.
 
 ### `theme_animations`
 
+`settings_menu` carries the theme's menu style for both motion contexts. Use `panel` when the member is absent.
 `palette` repeats the palette of the snapshot, and `animations` maps the name of each animation slot that the theme fills
 to `{loop, alternate, duration_ms, delay_ms, tracks}`. The animations are those of the active motion context: with reduced
 motion, a slot that the theme gives no reduced form is absent. `slots` lists every slot that the theme fills and

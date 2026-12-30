@@ -56,6 +56,7 @@ struct ResolvedTheme {
   std::map<std::string, std::string> options;
   std::map<std::string, ResolvedToken> tokens;
   std::map<std::string, base::JsonValue> settings;
+  std::string settings_menu;
   std::map<std::string, ResolvedAnimation> animations;
   std::vector<std::string> animated_slots;
   std::vector<std::string> reduced_animation_slots;

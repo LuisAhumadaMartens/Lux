@@ -35,11 +35,19 @@ class ThemeIdentifierTest(unittest.TestCase):
             list(self.contract["tokens"]["semantic"]) + list(self.contract["tokens"]["component"])
             + self.contract["icons"]["replaceable"] + self.contract["icons"]["route"]
             + self.contract["controls"]["placeable"] + self.contract["controls"]["unplaceable"])
-        self.assertEqual(len(names), 75 + 20 + 10)
+        self.assertEqual(len(names), 75 + 31 + 10)
         for path in (ids.TS_PATH, ids.SWIFT_PATH, ids.KOTLIN_PATH, ids.CPP_PATH):
             for name in names:
                 with self.subTest(path=path, name=name):
                     self.assertIn(f'"{name}"', outputs[path])
+
+    def test_existing_icon_ordinals_are_preserved(self):
+        self.assertEqual(ids.load(ids.ROOT)["icon"]["names"][:20], [
+            "airplay", "captions", "cast", "dot", "error", "fullscreen_enter",
+            "fullscreen_exit", "open_external", "pause", "pip", "play", "seek",
+            "seek_back", "seek_forward", "settings", "skip_ad", "spinner",
+            "volume_low", "volume_off", "volume_on",
+        ])
 
     def test_outputs_carry_names_and_types_and_no_values(self):
         outputs = ids.render(ids.ROOT)

@@ -2,6 +2,7 @@
 #define LUX_DESKTOP_UI_ACCESSIBILITY_TREE_H_
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -41,6 +42,7 @@ inline constexpr std::uint32_t kAccessibleRootId = 1;
 inline constexpr std::uint32_t kAccessibleErrorId = 2;
 inline constexpr std::uint32_t kAccessibleMenuId = 3;
 inline constexpr std::uint32_t kAccessibleAdStatusId = 4;
+inline constexpr std::uint32_t kAccessibleErrorActionBase = 8;
 inline constexpr std::uint32_t kAccessibleMenuCloseId = 5;
 inline constexpr std::uint32_t kAccessibleControlBase = 0x100;
 inline constexpr std::uint32_t kAccessibleMenuHeaderId = 0x10000;
@@ -68,6 +70,7 @@ struct AccessibleNode {
   std::optional<std::uint32_t> set_size;
   std::uint8_t actions = 0;
   std::vector<std::uint32_t> children;
+  std::shared_ptr<const umbra::ui::MenuNode> menu_target;
 
   [[nodiscard]] bool Supports(AccessibleAction action) const {
     return (actions & static_cast<std::uint8_t>(action)) != 0;

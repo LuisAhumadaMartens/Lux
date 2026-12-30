@@ -1715,6 +1715,10 @@ intent clears it. The value must be finite.
 Asks to advance the time display to the next mode in `ui.time.toggle`, wrapping at the end. It does nothing when that
 setting is empty. It uses no operand.
 
+\def LUX_UI_INTENT_USE_INPUT
+Reports the kind of input the viewer uses now, which sets the delay before the controls hide. It uses the `argument`
+operand: 0 is a mouse, a pen or a trackpad, 1 is touch and 2 is a remote control. It does not show the controls.
+
 \fn uint32_t lux_c_api_version(void)
 Returns the ABI version implemented by the library.
 

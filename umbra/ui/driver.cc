@@ -31,6 +31,7 @@ bool IsHostEffect(const Effect& effect) {
          std::holds_alternative<BackToApp>(effect) ||
          std::holds_alternative<CustomAction>(effect) ||
          std::holds_alternative<MenuChoice>(effect) ||
+         std::holds_alternative<PluginChoice>(effect) ||
          std::holds_alternative<SkipAdRequested>(effect) ||
          std::holds_alternative<AdClickThroughRequested>(effect) ||
          std::holds_alternative<AdPauseRequested>(effect) ||
@@ -171,6 +172,9 @@ void UiDriver::OnPlayerSignal(PlayerSignal signal) {
       break;
     }
     case PlayerSignal::kDurationChange:
+      SyncMedia(player_.Sample());
+      RefreshMenu();
+      break;
     case PlayerSignal::kResize:
     case PlayerSignal::kLiveEdgeChange:
     case PlayerSignal::kVolumeChange:
@@ -413,10 +417,18 @@ void UiDriver::SyncRanges(const PlayerSample& sample) {
     SyncMedia(sample);
     return;
   }
-  if (sample.seekable && sent_.seekable != sample.seekable) {
+  if (sample.seekable &&
+      (sent_.seekable != sample.seekable ||
+       sent_.growing_live_window != sample.growing_live_window ||
+       sent_.dvr_enabled != sample.dvr_enabled)) {
+    sent_.dvr_enabled = sample.dvr_enabled;
     sent_.seekable = sample.seekable;
-    Dispatch(EngineEvent{SeekableChanged{.start_us = sample.seekable->start_us,
-                                         .end_us = sample.seekable->end_us}});
+    sent_.growing_live_window = sample.growing_live_window;
+    Dispatch(EngineEvent{
+        SeekableChanged{.start_us = sample.seekable->start_us,
+                        .end_us = sample.seekable->end_us,
+                        .growing_live_window = sample.growing_live_window,
+                        .dvr_enabled = sample.dvr_enabled}});
     if (sample.paused) {
       Dispatch(EngineEvent{TimeUpdate{.position_us = sample.position_us,
                                       .anchor_us = machine_.NowMicros()}});
@@ -474,8 +486,8 @@ void UiDriver::RefreshMenu(bool animate_captions) {
       .mute = !AllowsViewportControl(viewport, ControlId::kMute) &&
               std::ranges::find(hidden, "mute") == hidden.end(),
       .muted = sent_.muted};
-  std::shared_ptr<const MenuNode> menu =
-      BuildPlayerMenu(tracks, manual_quality_id_, compact);
+  std::shared_ptr<const MenuNode> menu = BuildPlayerMenu(
+      tracks, manual_quality_id_, compact, sent_.live && has_sent_);
   if (menu_ != nullptr && *menu_ == *menu) {
     return;
   }

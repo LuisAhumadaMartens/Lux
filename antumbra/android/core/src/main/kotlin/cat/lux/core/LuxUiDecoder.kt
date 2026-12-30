@@ -21,6 +21,7 @@ internal object LuxUiDecoder {
             path = section.list("path").map { (it as Double).toInt() },
             highlighted = section.int("highlighted"),
             root = section["root"]?.let { menuNode(it.members()) },
+            plugin = if ("plugin" in section) section.flag("plugin") else false,
         )
     }
 
@@ -42,7 +43,9 @@ internal object LuxUiDecoder {
                 section["scrub"]?.members()?.let {
                     LuxUiScrub(it.number("fraction"), it.long("position_us"))
                 },
-        )
+        ).also { bar ->
+            bar.liveOffsetUs = section["live_offset_us"]?.let { section.long("live_offset_us") }
+        }
     }
 
     fun focus(json: Any?): LuxUiFocus {

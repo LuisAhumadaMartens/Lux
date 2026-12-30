@@ -113,6 +113,8 @@ constexpr std::array<std::string_view, 3> kProgressPreviews{"none", "time",
 constexpr std::array<std::string_view, 5> kTimeModes{
     "elapsed_total", "elapsed_remaining", "split_total", "split_remaining",
     "remaining"};
+constexpr std::array<std::string_view, 4> kCentrePlays{"none", "bare", "disc",
+                                                       "glass"};
 constexpr std::array<std::string_view, 2> kIdleModes{"hidden", "progress"};
 constexpr std::array<std::string_view, 2> kPoliteness{"polite", "assertive"};
 constexpr std::array<std::string_view, 2> kOwners{"ui", "provider"};
@@ -261,6 +263,10 @@ void WriteMenuSection(JsonWriter& out, const ViewModel& vm) {
   out.Int(static_cast<std::int64_t>(vm.menu.version));
   out.Key("open");
   out.Bool(vm.menu.open);
+  if (vm.menu.plugin) {
+    out.Key("plugin");
+    out.Bool(true);
+  }
   out.Key("path");
   out.Begin('[');
   for (const std::uint32_t index : vm.menu.path) {
@@ -300,6 +306,10 @@ void WriteSeekBarSection(JsonWriter& out, const ViewModel& vm) {
   out.Bool(seek.live);
   out.Key("at_live_edge");
   out.Bool(seek.at_live_edge);
+  if (seek.live_offset_us) {
+    out.Key("live_offset_us");
+    out.Int(*seek.live_offset_us);
+  }
   out.Key("window_us");
   WriteRange(out, TimeRange{.start_us = seek.window_start_us,
                             .end_us = seek.window_end_us});
@@ -702,6 +712,41 @@ void WriteLayoutSection(JsonWriter& out, const ViewModel& view_model) {
   out.End(']');
   out.Key("ad_band");
   WriteControlIds(out, controls, layout.ad_band);
+  if (layout.spacing) {
+    out.Key("spacing");
+    out.Begin('{');
+    out.Key("gap_px");
+    out.Int(layout.spacing->gap_px);
+    out.Key("button_gap_px");
+    out.Int(layout.spacing->button_gap_px);
+    out.Key("row_gap_px");
+    out.Int(layout.spacing->row_gap_px);
+    out.Key("side_px");
+    out.Int(layout.spacing->side_px);
+    out.Key("bottom_px");
+    out.Int(layout.spacing->bottom_px);
+    if (layout.spacing->captions_px > 0) {
+      out.Key("captions_px");
+      out.Int(layout.spacing->captions_px);
+    }
+    out.End('}');
+  }
+  if (layout.shadows) {
+    out.Key("shadows");
+    out.Bool(true);
+  }
+  if (layout.glass != ControlGlass::kFull) {
+    out.Key("glass");
+    out.String(layout.glass == ControlGlass::kInset ? "inset" : "awake");
+  }
+  if (layout.centre_play != CentrePlay::kNone) {
+    out.Key("centre_play");
+    out.String(Name(kCentrePlays, layout.centre_play));
+  }
+  if (layout.spinner_size_px > 0) {
+    out.Key("spinner_size_px");
+    out.Int(layout.spinner_size_px);
+  }
   out.End('}');
 }
 
@@ -751,6 +796,10 @@ void WriteProgressSection(JsonWriter& out, const ViewModel& view_model) {
   out.String(Name(kProgressKnobs, progress.knob));
   out.Key("segments");
   out.String(Name(kProgressSegments, progress.segments));
+  if (progress.ad_marks == AdMarks::kDot) {
+    out.Key("ad_marks");
+    out.String("dot");
+  }
   out.Key("preview");
   out.String(Name(kProgressPreviews, progress.preview));
   out.Key("idle");
@@ -759,6 +808,10 @@ void WriteProgressSection(JsonWriter& out, const ViewModel& view_model) {
   out.String(Name(kTimeModes, progress.time_mode));
   out.Key("time_toggle");
   out.Bool(progress.time_toggle);
+  if (progress.time_separator != TimeSeparator::kSlash) {
+    out.Key("time_separator");
+    out.String(progress.time_separator == TimeSeparator::kBar ? "bar" : "dot");
+  }
   if (progress.style) {
     out.Key("rest_height_px");
     out.Int(progress.style->rest_height_px);

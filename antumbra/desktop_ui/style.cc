@@ -163,6 +163,15 @@ std::map<std::string, SurfaceStyle, std::less<>> SurfaceStylesOf(
 
 }
 
+std::optional<Rgba> Style::ReplayDiscColour() const {
+  const auto disc = surfaces.find("replay-disc");
+  if (disc == surfaces.end() ||
+      disc->second.kind != umbra::theme::SurfaceKind::kSolid) {
+    return std::nullopt;
+  }
+  return disc->second.colour;
+}
+
 Style StyleOf(const umbra::theme::TokenMap& tokens,
               umbra::theme::Palette palette) {
   const Reader read(tokens, palette);

@@ -416,7 +416,7 @@ async function renderFrame({ theme, frame, scheme, progressState }, changedTheme
       current = await visual();
       assert.equal(current.shadeHeight, "108px");
       await tab.emulateMedia({ reducedMotion: "no-preference" });
-      assert.deepEqual((await visual()).durations, ["0.16s, 0.2s", "0.15s", "0.25s"]);
+      assert.deepEqual((await visual()).durations, ["0.16s, 0.16s, 0.2s", "0.15s, 0.16s", "0.25s"]);
       await tab.evaluate(() => globalThis.fixture.changeAd(true));
       const player = tab.locator("lux-player");
       const shade = player.locator(".bottom-shade");
@@ -439,6 +439,16 @@ async function renderFrame({ theme, frame, scheme, progressState }, changedTheme
       }, { width: frame.width, height: frame.height });
       await player.locator(".track").hover();
       assert.equal(await seekbar.getAttribute("data-hover"), "");
+      const rootHas = (name) => tab.evaluate((attribute) =>
+        globalThis.fixture.element.shadowRoot.querySelector(".root").hasAttribute(attribute), name);
+      await player.evaluate((element) => element.setAttribute("data-lux-contrast", "high"));
+      await tab.waitForFunction(() => !globalThis.fixture.element.shadowRoot
+        .querySelector(".root").hasAttribute("data-progress-states"));
+      assert.equal(await rootHas("data-bottom-shade"), false);
+      assert.notEqual(await bandColour(), "rgba(0, 0, 0, 0)");
+      await player.evaluate((element) => element.removeAttribute("data-lux-contrast"));
+      await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot
+        .querySelector(".root").hasAttribute("data-bottom-shade"));
       await tab.evaluate(() => globalThis.fixture.engine.setSetting("ui.progress.rest_height_px", 0));
       await tab.waitForFunction(() => {
         const shadow = globalThis.fixture.element.shadowRoot;

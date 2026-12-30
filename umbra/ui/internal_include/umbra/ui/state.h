@@ -28,6 +28,8 @@ struct Media {
   bool duration_known = false;
   bool live = false;
   bool at_live_edge = false;
+  bool growing_live_window = false;
+  bool dvr_enabled = true;
   Micros window_start_us = 0;
   Micros window_end_us = 0;
   std::vector<TimeRange> buffered;
@@ -76,6 +78,7 @@ struct Hidden {};
 namespace menu {
 struct Closed {};
 struct Open {
+  std::shared_ptr<const MenuNode> plugin_root;
   std::vector<std::uint32_t> path;
   std::uint32_t highlighted = 0;
 };
@@ -227,9 +230,11 @@ struct UiState {
   std::shared_ptr<const MenuNode> menu_root;
   std::vector<Announcement> announcements;
   std::optional<PlaybackWarned> warning;
+  std::optional<InputKind> input;
   bool captions = false;
   bool fullscreen_available = true;
   bool pip_available = false;
+  bool replay_centre_placed = true;
   AnimationEnvironment environment;
   bool system_reduced_motion = false;
   std::uint64_t late_frame_timer = 0;
@@ -250,6 +255,7 @@ template <class Alternative, class... Ts>
 [[nodiscard]] bool ChromeVisible(const UiState& state);
 [[nodiscard]] bool MenuIsOpen(const UiState& state);
 [[nodiscard]] bool InPip(const UiState& state);
+[[nodiscard]] bool HasLiveDvr(const Media& media);
 [[nodiscard]] bool CanSeek(const UiState& state);
 [[nodiscard]] bool PlaybackAvailable(const UiState& state);
 [[nodiscard]] bool ProviderOwnsInput(const UiState& state);
@@ -262,8 +268,8 @@ template <class Alternative, class... Ts>
 [[nodiscard]] double NominalPlayheadRate(const Media& media);
 [[nodiscard]] Micros ClampToWindow(const Media& media, Micros position_us);
 [[nodiscard]] double EffectiveRate(const UiState& state);
-[[nodiscard]] const std::vector<MenuNode>* MenuItems(
-    const UiState& state, const std::vector<std::uint32_t>& path);
+[[nodiscard]] const std::vector<MenuNode>* MenuItems(const UiState& state,
+                                                     const menu::Open& open);
 
 }
 

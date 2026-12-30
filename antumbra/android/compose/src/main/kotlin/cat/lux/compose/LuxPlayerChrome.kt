@@ -75,6 +75,7 @@ import cat.lux.designtokens.Tokens
 private const val SEEK_BAR = "seek_bar"
 private const val VOLUME = "volume"
 private const val PRIMARY_CONTROL = "play_pause"
+private const val CENTRE_REPLAY = "replay_centre"
 private val AD_CONTROLS = setOf("skip_ad", "ad_learn_more")
 private const val VOLUME_TARGETS = 2
 private const val FULL_TURN_DEGREES = 360f
@@ -167,6 +168,10 @@ public fun LuxPlayerChrome(
                         .luxSurfaceTaps(state, modes.layout) { keyboardNavigation = false },
             )
             if (!suspended) {
+                state.controls.value.items.firstOrNull { it.name == CENTRE_REPLAY && it.visible }?.let { replay ->
+                    val focused = keyboardNavigation && !menuOpen && state.focus.value.target == CENTRE_REPLAY
+                    LuxControlButton(state, style, strings, replay, focused, Modifier.align(Alignment.Center).captionObstacle())
+                }
                 if (modes.spinner) {
                     LuxSpinner(style, strings, Modifier.align(Alignment.Center).captionObstacle())
                 }
@@ -225,7 +230,7 @@ private fun LuxControlBar(
     modes: LuxUiModes,
     keyboardNavigation: Boolean,
 ) {
-    val controls = state.controls.value.items.filter { it.visible && it.name !in AD_CONTROLS }
+    val controls = state.controls.value.items.filter { it.visible && it.name !in AD_CONTROLS && it.name != CENTRE_REPLAY }
     val target = if (keyboardNavigation && !state.menu.value.open) state.focus.value.target else null
     val clock = rememberPlayheadClock(state)
     val mirrored = modes.controlBarRightToLeft

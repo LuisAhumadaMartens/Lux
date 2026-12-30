@@ -16,9 +16,12 @@
     "side_px": 36,
     "bottom_px": 24,
     "gap_px": 22,
-    "buttons_px": 26
+    "buttons_px": 26,
+    "captions_px": 72
   },
-  "shade_rest_opacity": 0.85,
+  "shade": {
+    "rest_opacity": 0.85
+  },
   "settings": "list",
   "skip": "number",
   "volume": "upwards"

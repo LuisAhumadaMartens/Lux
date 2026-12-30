@@ -223,7 +223,12 @@ class PlaybackStateMachine {
   [[nodiscard]] bool IsMuted() const { return muted_; }
   [[nodiscard]] penumbra::MediaTime GetDuration() const { return duration_; }
   [[nodiscard]] std::optional<SeekableRange> GetSeekableRange() const;
+  [[nodiscard]] bool LiveDvrEnabled() const { return live_policy_.dvr_enabled; }
+  [[nodiscard]] bool HasGrowingLiveWindow() const {
+    return live_ && live_->growing_window;
+  }
   [[nodiscard]] bool IsAtLiveEdge() const { return at_live_edge_; }
+  [[nodiscard]] std::optional<penumbra::TimeDelta> BufferAhead() const;
   [[nodiscard]] std::optional<penumbra::TimeDelta> LiveLatency();
   [[nodiscard]] std::optional<penumbra::TimeDelta> TargetLatency() const;
   [[nodiscard]] std::optional<penumbra::TimeDelta> ProducerLatency(

@@ -12,23 +12,12 @@
 #include <ratio>
 #include <span>
 #include <string>
-#include <thread>
 #include <utility>
 #include <vector>
 
 #include "penumbra/interface/media_time.h"
 
 namespace penumbra::desktop {
-
-void SleepUntilPrecisely(std::chrono::steady_clock::time_point deadline) {
-  constexpr auto kWakeUpMargin = std::chrono::milliseconds(20);
-  if (deadline - std::chrono::steady_clock::now() > kWakeUpMargin) {
-    std::this_thread::sleep_until(deadline - kWakeUpMargin);
-  }
-  while (std::chrono::steady_clock::now() < deadline) {
-    std::this_thread::yield();
-  }
-}
 
 AvSyncCapture::AvSyncCapture(double playback_rate, bool measure_audio_probe)
     : start_(std::chrono::steady_clock::now()),

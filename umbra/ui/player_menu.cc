@@ -131,7 +131,7 @@ std::string QualityLabel(const QualityOption& option) {
 
 std::shared_ptr<const MenuNode> BuildPlayerMenu(
     const TrackCatalogue& tracks, std::string_view manual_quality_id,
-    CompactMenuControls compact) {
+    CompactMenuControls compact, bool live) {
   MenuNode root;
   if (tracks.audio.size() > 1) {
     MenuNode submenu = Submenu("audio", "menu.audio");
@@ -172,19 +172,22 @@ std::shared_ptr<const MenuNode> BuildPlayerMenu(
     }
     root.children.push_back(std::move(submenu));
   }
-  MenuNode speed = Submenu("speed", "menu.speed");
-  for (const SpeedChoice& choice : kSpeeds) {
-    const bool selected = std::abs(tracks.rate - choice.rate) < kRateTolerance;
-    if (choice.label.empty()) {
-      speed.children.push_back(
-          Choice(std::string(choice.id), "menu.speed.normal", selected, {}));
-    } else {
-      speed.children.push_back(Choice(std::string(choice.id), "menu.literal",
-                                      selected,
-                                      Literal(std::string(choice.label))));
+  if (!live) {
+    MenuNode speed = Submenu("speed", "menu.speed");
+    for (const SpeedChoice& choice : kSpeeds) {
+      const bool selected =
+          std::abs(tracks.rate - choice.rate) < kRateTolerance;
+      if (choice.label.empty()) {
+        speed.children.push_back(
+            Choice(std::string(choice.id), "menu.speed.normal", selected, {}));
+      } else {
+        speed.children.push_back(Choice(std::string(choice.id), "menu.literal",
+                                        selected,
+                                        Literal(std::string(choice.label))));
+      }
     }
+    root.children.push_back(std::move(speed));
   }
-  root.children.push_back(std::move(speed));
   if (compact.picture_in_picture) {
     root.children.push_back(
         Choice(std::string(kPictureInPictureItem), "control.pip", false, {}));

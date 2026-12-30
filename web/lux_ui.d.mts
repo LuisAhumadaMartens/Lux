@@ -142,6 +142,7 @@ export declare const LuxUiIntent: Readonly<{
   AD_CLICK_THROUGH: 43;
   POINTER_TRACK_DISTANCE: 44;
   CYCLE_TIME_MODE: 45;
+  USE_INPUT: 46;
 }>;
 
 export type LuxUiIntentName = keyof typeof LuxUiIntent;
@@ -221,6 +222,7 @@ export interface LuxUiMenuNode {
 }
 
 export interface LuxUiMenuSection {
+  readonly plugin?: boolean;
   readonly version: number;
   readonly open: boolean;
   readonly path: readonly number[];
@@ -239,6 +241,7 @@ export interface LuxUiSeekBarSection {
   readonly duration_known: boolean;
   readonly live: boolean;
   readonly at_live_edge: boolean;
+  readonly live_offset_us?: number;
   readonly window_us: readonly [number, number];
   readonly buffered_us: readonly (readonly [number, number])[];
   readonly ad_markers: readonly LuxUiAdMarker[];
@@ -345,6 +348,18 @@ export interface LuxUiLayoutSection {
   readonly name: string;
   readonly regions: readonly LuxUiLayoutRegion[];
   readonly ad_band: readonly string[];
+  readonly spacing?: {
+    readonly gap_px: number;
+    readonly button_gap_px: number;
+    readonly row_gap_px: number;
+    readonly side_px: number;
+    readonly bottom_px: number;
+    readonly captions_px?: number;
+  };
+  readonly shadows?: boolean;
+  readonly glass?: "inset" | "awake";
+  readonly centre_play?: "bare" | "disc" | "glass";
+  readonly spinner_size_px?: number;
 }
 
 export interface LuxUiProgressSection {
@@ -356,10 +371,12 @@ export interface LuxUiProgressSection {
   readonly proximity_px: number;
   readonly knob: "always" | "awake" | "never";
   readonly segments: "none" | "chapters";
+  readonly ad_marks?: "dot";
   readonly preview: "none" | "time" | "thumbnail";
   readonly idle: "hidden" | "progress";
   readonly time_mode: "elapsed_total" | "elapsed_remaining" | "split_total" | "split_remaining" | "remaining";
   readonly time_toggle: boolean;
+  readonly time_separator?: "bar" | "dot";
   readonly rest_height_px?: number;
   readonly awake_height_px?: number;
   readonly rest_opacity?: number;
@@ -444,6 +461,7 @@ export interface LuxUiThemeIconsSection extends LuxUiThemeDocument {
 }
 
 export interface LuxUiThemeAnimationsSection extends LuxUiThemeDocument {
+  readonly settings_menu?: "panel" | "list" | "sheet" | "drawer";
   readonly palette: LuxUiThemeColour["space"];
   readonly animations: Readonly<Record<string, unknown>>;
 }

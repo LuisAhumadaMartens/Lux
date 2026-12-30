@@ -38,10 +38,16 @@ struct ThemedChromeMotion {
   ChromeTransition rail_opacity;
   ChromeTransition knob_scale;
   ChromeTransition shade_strength;
+  ChromeTransition centre_play;
+  ChromeTransition glass_presence;
+  ChromeTransition glass_fullness;
+  ChromeTransition ad_dots;
 
   [[nodiscard]] bool Active() const {
     return track_height.Active() || rail_opacity.Active() ||
-           knob_scale.Active() || shade_strength.Active();
+           knob_scale.Active() || shade_strength.Active() ||
+           centre_play.Active() || glass_presence.Active() ||
+           glass_fullness.Active() || ad_dots.Active();
   }
 };
 
@@ -79,6 +85,8 @@ struct FrameInput {
   CaptionMotions* caption_motions = nullptr;
   std::span<const std::string> caption_tracks;
   bool reduced_motion = false;
+  std::optional<float> volume_alpha;
+  float volume_slide = 0;
   const ThemeAnimator* animator = nullptr;
   ThemedChromeMotion* chrome_motion = nullptr;
 };

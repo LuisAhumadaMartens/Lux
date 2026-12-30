@@ -527,6 +527,71 @@ TEST(Playback, EndedPlaybackRestartsFromTheBeginning) {
   EXPECT_EQ(snapshot->seek_bar.playhead.position_us, 0);
 }
 
+TEST(Playback, BothReplayControlsRestartTheVideo) {
+  for (const ControlId id : {ControlId::kPlayPause, ControlId::kReplayCentre}) {
+    Harness harness;
+    harness.Prepare(true);
+    harness.AdvanceMillis(5000);
+    harness.Send(PlaybackEnded{});
+    const auto ended = harness.Snapshot();
+    const auto* control = Find(*ended, id);
+    ASSERT_NE(control, nullptr);
+    EXPECT_TRUE(control->focusable);
+    EXPECT_EQ(control->label_key, "control.replay");
+    EXPECT_EQ(control->icon_token, "icon.replay");
+    harness.Send(FocusControl{.id = id});
+    harness.ClearEffects();
+    harness.Send(ActivateFocused{});
+    EXPECT_EQ(Count<PlayerPlay>(harness), 1U);
+    const auto replaying = harness.Snapshot();
+    EXPECT_EQ(replaying->modes.phase, PlaybackPhase::kPlaying);
+    EXPECT_EQ(replaying->seek_bar.playhead.position_us, 0);
+    EXPECT_EQ(replaying->focus.target, ControlId::kPlayPause);
+    EXPECT_EQ(Find(*replaying, ControlId::kReplayCentre), nullptr);
+  }
+}
+
+TEST(Playback, UnplacedCentreReplayLeavesOnlyTheBarActionAvailable) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(PlaybackEnded{});
+  harness.Send(FocusControl{.id = ControlId::kReplayCentre});
+  ASSERT_EQ(harness.Snapshot()->focus.target, ControlId::kReplayCentre);
+
+  harness.Send(ReplayCentrePlacementChanged{.placed = false});
+  const auto ended = harness.Snapshot();
+  const auto* centre = Find(*ended, ControlId::kReplayCentre);
+  ASSERT_NE(centre, nullptr);
+  EXPECT_FALSE(centre->visible);
+  EXPECT_FALSE(centre->focusable);
+  EXPECT_EQ(ended->focus.target, ControlId::kPlayPause);
+
+  harness.ClearEffects();
+  harness.Send(FocusControl{.id = ControlId::kReplayCentre});
+  EXPECT_EQ(harness.Snapshot()->focus.target, ControlId::kPlayPause);
+  harness.Send(Activate{.id = ControlId::kReplayCentre});
+  EXPECT_EQ(Count<PlayerPlay>(harness), 0U);
+  harness.Send(ActivateFocused{});
+  EXPECT_EQ(Count<PlayerPlay>(harness), 1U);
+}
+
+TEST(Playback, APostRollTakesReplayOutOfTheControls) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(PlaybackEnded{});
+  harness.Send(AdBreakStarted{.owner = AdInputOwner::kUi});
+  const auto ad = harness.Snapshot();
+  EXPECT_EQ(Find(*ad, ControlId::kReplayCentre), nullptr);
+  EXPECT_NE(Find(*ad, ControlId::kPlayPause)->label_key, "control.replay");
+  harness.ClearEffects();
+  harness.Send(Activate{.id = ControlId::kReplayCentre});
+  EXPECT_EQ(Count<PlayerPlay>(harness), 0U);
+  harness.Send(AdBreakEnded{});
+  const auto ended = harness.Snapshot();
+  ASSERT_NE(Find(*ended, ControlId::kReplayCentre), nullptr);
+  EXPECT_TRUE(Find(*ended, ControlId::kReplayCentre)->visible);
+}
+
 TEST(Playback, ControlsAreUnavailableWithoutASource) {
   Harness harness;
   const auto snapshot = harness.Snapshot();
@@ -913,19 +978,67 @@ TEST(LiveSeekBar, OffersNoPositionBehindAnEmptyDvrWindow) {
   }
 }
 
+TEST(LiveSeekBar, ShortWindowsHideTheBarAndClockAtAndBehindTheEdge) {
+  Harness harness;
+  PrepareLive(harness, true);
+  harness.Send(SeekableChanged{
+      .start_us = 0, .end_us = 29'999'999, .growing_live_window = true});
+  auto snapshot = harness.Snapshot();
+  EXPECT_FALSE(snapshot->progress.visible);
+  EXPECT_FALSE(Find(*snapshot, ControlId::kSeekBar)->visible);
+  EXPECT_FALSE(snapshot->seek_bar.live_offset_us);
+  harness.Send(LiveEdgeChanged{.at_live_edge = false});
+  snapshot = harness.Snapshot();
+  EXPECT_FALSE(snapshot->seek_bar.live_offset_us);
+  EXPECT_TRUE(Find(*snapshot, ControlId::kLive)->enabled);
+  harness.ClearEffects();
+  harness.Send(SeekToFraction{.fraction = 0});
+  EXPECT_EQ(Count<PlayerSeek>(harness), 0U);
+  harness.Send(SeekableChanged{
+      .start_us = 0, .end_us = 30'000'000, .growing_live_window = true});
+  EXPECT_TRUE(harness.Snapshot()->progress.visible);
+}
+
+TEST(LiveSeekBar, ASlidingWindowShowsTheOffsetOnlyBehindTheEdge) {
+  Harness harness;
+  PrepareLive(harness, true);
+  EXPECT_FALSE(harness.Snapshot()->seek_bar.live_offset_us);
+  harness.Send(LiveEdgeChanged{.at_live_edge = false});
+  harness.Send(Seeked{.position_us = 151'000'000});
+  EXPECT_EQ(harness.Snapshot()->seek_bar.live_offset_us, -9'000'000);
+}
+
+TEST(LiveSeekBar, AGrowingWindowShowsElapsedAtTheEdgeAndDelayBehindIt) {
+  Harness harness;
+  PrepareLive(harness, true);
+  harness.Send(SeekableChanged{
+      .start_us = 0, .end_us = 60'000'000, .growing_live_window = true});
+  EXPECT_EQ(harness.Snapshot()->seek_bar.live_offset_us, 60'000'000);
+  harness.Send(LiveEdgeChanged{.at_live_edge = false});
+  harness.Send(Seeked{.position_us = 50'000'000});
+  EXPECT_EQ(harness.Snapshot()->seek_bar.live_offset_us, -10'000'000);
+  harness.Send(SeekableChanged{
+      .start_us = 0, .end_us = 64'000'000, .growing_live_window = true});
+  const auto snapshot = harness.Snapshot();
+  EXPECT_EQ(snapshot->seek_bar.live_offset_us, -14'000'000);
+  const ControlView* seek = Find(*snapshot, ControlId::kSeekBar);
+  ASSERT_NE(seek, nullptr);
+  EXPECT_DOUBLE_EQ(seek->value_now, 50.0 / 64.0);
+}
+
 TEST(LiveSeekBar, ScrubbingStaysInsideTheSeekableWindow) {
   Harness harness;
   PrepareLive(harness, true);
-  harness.Send(SeekableChanged{.start_us = 150'000'000, .end_us = 160'000'000});
+  harness.Send(SeekableChanged{.start_us = 130'000'000, .end_us = 160'000'000});
   harness.ClearEffects();
   harness.Send(SeekToFraction{.fraction = 0});
   const auto* seek = LastOf<PlayerSeek>(harness);
   ASSERT_NE(seek, nullptr);
-  EXPECT_EQ(seek->position_us, 150'000'000);
+  EXPECT_EQ(seek->position_us, 130'000'000);
   harness.Send(SeekSteps{.steps = -100});
   seek = LastOf<PlayerSeek>(harness);
   ASSERT_NE(seek, nullptr);
-  EXPECT_GE(seek->position_us, 150'000'000);
+  EXPECT_GE(seek->position_us, 130'000'000);
 }
 
 TEST(Publication, OneFrameRequestPerFrameAndNothingWhenNothingChanges) {
@@ -1111,6 +1224,105 @@ TEST(Menu, ChoicesNotifyTheAppAndCloseTheMenu) {
   harness.Send(ActivateFocused{});
   ASSERT_EQ(Count<MenuChoice>(harness), 1U);
   EXPECT_EQ(LastOf<MenuChoice>(harness)->item_id, "quality.1080");
+  EXPECT_FALSE(harness.Snapshot()->menu.open);
+}
+
+TEST(PluginPanel, SettingsRefreshKeepsThePageAndChoicesGoToItsOwner) {
+  Harness harness;
+  harness.Prepare(true);
+  MenuNode page = *SampleMenu();
+  page.id = "chapters";
+  page.label_key = "menu.literal";
+  page.children[0].children[1].id = "speed:2";
+  const auto root = std::make_shared<const MenuNode>(std::move(page));
+  harness.Send(OpenPluginPanel{.root = root});
+  harness.Send(MenuPick{.index = 0});
+  const auto settings = SampleMenu();
+  harness.Send(SetMenu{.root = settings});
+  const auto snapshot = harness.Snapshot();
+  ASSERT_TRUE(snapshot->menu.plugin);
+  EXPECT_EQ(snapshot->menu.root, root);
+  EXPECT_EQ(snapshot->menu.path, std::vector<std::uint32_t>{0});
+  EXPECT_EQ(Find(*snapshot, ControlId::kSettings)->expanded, false);
+  harness.Send(MenuPick{.index = 1});
+  ASSERT_EQ(Count<PluginChoice>(harness), 1U);
+  EXPECT_EQ(LastOf<PluginChoice>(harness)->panel_id, "chapters");
+  EXPECT_EQ(LastOf<PluginChoice>(harness)->item_id, "speed:2");
+  EXPECT_EQ(Count<MenuChoice>(harness), 0U);
+  EXPECT_FALSE(harness.Snapshot()->menu.open);
+  harness.Send(OpenMenu{});
+  EXPECT_EQ(harness.Snapshot()->menu.root, settings);
+  EXPECT_FALSE(harness.Snapshot()->menu.plugin);
+}
+
+TEST(PluginPanel, AnAdClosesThePanelAndBlocksOpeningAndPicking) {
+  Harness harness;
+  harness.Prepare(true);
+  MenuNode page = *SampleMenu();
+  page.id = "chapters";
+  page.label_key = "menu.literal";
+  const OpenPluginPanel show{
+      .root = std::make_shared<const MenuNode>(std::move(page))};
+  harness.Send(show);
+  ASSERT_TRUE(harness.Snapshot()->menu.open);
+  harness.Send(
+      AdBreakStarted{.owner = AdInputOwner::kProvider, .skippable = false});
+  harness.Send(show);
+  EXPECT_FALSE(harness.Snapshot()->menu.open);
+  harness.Send(MenuPick{.index = 1});
+  EXPECT_EQ(Count<PluginChoice>(harness), 0U);
+  harness.Send(AdBreakEnded{});
+  EXPECT_FALSE(harness.Snapshot()->menu.open);
+  harness.Send(show);
+  harness.Send(MenuPick{.index = 1});
+  EXPECT_TRUE(harness.Snapshot()->menu.open);
+  ASSERT_EQ(Count<PluginChoice>(harness), 1U);
+  harness.Send(Back{});
+  EXPECT_FALSE(harness.Snapshot()->menu.open);
+}
+
+TEST(PluginPanel, UpdatingAToggleKeepsItsPageAndHighlightedItem) {
+  Harness harness;
+  harness.Prepare(true);
+  MenuNode page = *SampleMenu();
+  page.id = "chapters";
+  page.label_key = "menu.literal";
+  page.children[0].children[1].kind = MenuItemKind::kToggle;
+  harness.Send(OpenPluginPanel{.root = std::make_shared<const MenuNode>(page)});
+  harness.Send(MenuPick{.index = 0});
+  harness.Send(MenuPick{.index = 1});
+  ASSERT_EQ(Count<PluginChoice>(harness), 1U);
+  page.children[0].children[1].selected = true;
+  std::swap(page.children[0].children[0], page.children[0].children[1]);
+  std::swap(page.children[0], page.children[1]);
+  const auto updated = std::make_shared<const MenuNode>(std::move(page));
+  harness.Send(OpenPluginPanel{.root = updated});
+  const auto snapshot = harness.Snapshot();
+  ASSERT_TRUE(snapshot->menu.open);
+  EXPECT_EQ(snapshot->menu.root, updated);
+  EXPECT_EQ(snapshot->menu.path, std::vector<std::uint32_t>{1});
+  EXPECT_EQ(snapshot->menu.highlighted, 0U);
+  EXPECT_TRUE(snapshot->menu.root->children[1].children[0].selected);
+}
+
+TEST(PluginPanel, LeavingPictureInPictureDoesNotRestoreAPanel) {
+  Harness harness;
+  harness.Prepare(true);
+  MenuNode page = *SampleMenu();
+  page.id = "chapters";
+  page.label_key = "menu.literal";
+  const OpenPluginPanel show{
+      .root = std::make_shared<const MenuNode>(std::move(page))};
+  harness.Send(show);
+  harness.Send(OpenMenu{});
+  ASSERT_FALSE(harness.Snapshot()->menu.open);
+  harness.Send(show);
+  ASSERT_TRUE(harness.Snapshot()->menu.plugin);
+  harness.Send(
+      PresentationChanged{.mode = PresentationMode::kPictureInPicture});
+  harness.Send(show);
+  EXPECT_FALSE(harness.Snapshot()->menu.open);
+  harness.Send(PresentationChanged{.mode = PresentationMode::kInline});
   EXPECT_FALSE(harness.Snapshot()->menu.open);
 }
 

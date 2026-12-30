@@ -127,7 +127,24 @@ public data class LuxUiMenu(
     val path: List<Int>,
     val highlighted: Int,
     val root: LuxUiMenuNode?,
-)
+    val plugin: Boolean,
+) {
+    public constructor(
+        version: Long,
+        open: Boolean,
+        path: List<Int>,
+        highlighted: Int,
+        root: LuxUiMenuNode?,
+    ) : this(version, open, path, highlighted, root, plugin = false)
+
+    public fun copy(
+        version: Long = this.version,
+        open: Boolean = this.open,
+        path: List<Int> = this.path,
+        highlighted: Int = this.highlighted,
+        root: LuxUiMenuNode? = this.root,
+    ): LuxUiMenu = LuxUiMenu(version, open, path, highlighted, root, plugin)
+}
 
 public data class LuxUiPlayhead(val positionUs: Long, val rate: Double, val anchorUs: Long)
 
@@ -155,6 +172,8 @@ public data class LuxUiSeekBar(
     val adMarkers: List<LuxUiAdMarker>,
     val scrub: LuxUiScrub?,
 ) {
+    internal var liveOffsetUs: Long? = null
+
     public fun positionUsAt(nowUs: Long): Long {
         val elapsed = (nowUs - playhead.anchorUs) * playhead.rate
         val position = playhead.positionUs + elapsed.toLong()

@@ -279,6 +279,55 @@ TEST_F(UiDriverTest, LiveDurationIsReportedAsLive) {
   EXPECT_EQ(snapshot->seek_bar.window_end_us, 70'000'000);
 }
 
+TEST_F(UiDriverTest, LiveMetadataHidesSpeedUntilTheStreamBecomesOnDemand) {
+  Create();
+  Load();
+  ASSERT_NE(driver_->TakeSnapshot()->menu.root, nullptr);
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), 1U);
+
+  player_.sample.live = true;
+  player_.sample.growing_live_window = true;
+  player_.sample.at_live_edge = true;
+  player_.sample.seekable = TimeRange{.start_us = 0, .end_us = 60'000'000};
+  player_.Emit(PlayerSignal::kDurationChange);
+  auto snapshot = driver_->TakeSnapshot();
+  EXPECT_TRUE(snapshot->menu.root->children.empty());
+  EXPECT_EQ(snapshot->seek_bar.live_offset_us, 60'000'000);
+
+  player_.sample.live = false;
+  player_.sample.growing_live_window = false;
+  player_.sample.at_live_edge = false;
+  player_.Emit(PlayerSignal::kDurationChange);
+  snapshot = driver_->TakeSnapshot();
+  EXPECT_EQ(snapshot->menu.root->children.size(), 1U);
+  EXPECT_FALSE(snapshot->seek_bar.live_offset_us);
+}
+
+TEST_F(UiDriverTest, DvrPolicyChangesReprojectAnUnchangedSeekableRange) {
+  Create();
+  Load();
+  player_.sample.live = true;
+  player_.sample.growing_live_window = true;
+  player_.sample.seekable =
+      TimeRange{.start_us = 10'000'000, .end_us = 130'000'000};
+  player_.sample.position_us = 100'000'000;
+  player_.Emit(PlayerSignal::kDurationChange);
+  ASSERT_EQ(driver_->TakeSnapshot()->seek_bar.live_offset_us, -30'000'000);
+  player_.sample.dvr_enabled = false;
+  player_.Emit(PlayerSignal::kProgress);
+  auto snapshot = driver_->TakeSnapshot();
+  EXPECT_FALSE(snapshot->progress.visible);
+  EXPECT_FALSE(snapshot->seek_bar.live_offset_us.has_value());
+  player_.sample.dvr_enabled = true;
+  player_.Emit(PlayerSignal::kProgress);
+  snapshot = driver_->TakeSnapshot();
+  EXPECT_TRUE(snapshot->progress.visible);
+  EXPECT_EQ(snapshot->seek_bar.live_offset_us, -30'000'000);
+  player_.sample.at_live_edge = true;
+  player_.Emit(PlayerSignal::kLiveEdgeChange);
+  EXPECT_EQ(driver_->TakeSnapshot()->seek_bar.live_offset_us, 120'000'000);
+}
+
 TEST_F(UiDriverTest, APausedLoadPlacesTheSeekBarAtThePlayersPosition) {
   Create();
   player_.sample.has_source = true;
@@ -623,6 +672,32 @@ TEST_F(UiDriverTest,
   EXPECT_TRUE(driver_->TakeSnapshot()->modes.chrome_visible);
   AdvanceMillis(1);
   EXPECT_FALSE(driver_->TakeSnapshot()->modes.chrome_visible);
+}
+
+TEST_F(UiDriverTest, TheHideDelayFollowsTheLastInput) {
+  Create();
+  StartPlaying();
+  UiConfig config = driver_->Config();
+  config.auto_hide_ms = 1000;
+  config.hide_delays =
+      HideDelays{.pointer_ms = 2500, .touch_ms = 3000, .remote_ms = 4000};
+  driver_->SetConfig(config);
+  driver_->Dispatch(Intent{HideControls{}});
+  const auto hides_after = [this](std::int64_t delay_ms) {
+    driver_->Dispatch(Intent{ShowControls{}});
+    AdvanceMillis(delay_ms - 1);
+    EXPECT_TRUE(driver_->TakeSnapshot()->modes.chrome_visible) << delay_ms;
+    AdvanceMillis(1);
+    EXPECT_FALSE(driver_->TakeSnapshot()->modes.chrome_visible) << delay_ms;
+  };
+  hides_after(1000);
+  driver_->Dispatch(Intent{UseInput{.kind = InputKind::kPointer}});
+  EXPECT_FALSE(driver_->TakeSnapshot()->modes.chrome_visible);
+  hides_after(2500);
+  driver_->Dispatch(Intent{UseInput{.kind = InputKind::kTouch}});
+  hides_after(3000);
+  driver_->Dispatch(Intent{UseInput{.kind = InputKind::kRemote}});
+  hides_after(4000);
 }
 
 TEST_F(UiDriverTest, HidingAControlRemovesItAndMovesFocusByTheExistingRule) {

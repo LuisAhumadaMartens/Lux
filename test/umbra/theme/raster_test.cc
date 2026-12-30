@@ -78,6 +78,17 @@ TEST(RasteriseIcon, CoversFractionalEdgesProportionally) {
   EXPECT_NEAR(Area(bitmap), 6.0, 0.02);
 }
 
+TEST(RasteriseIcon, PreservesCoverageWhenVerticalEdgesChangeWithinARow) {
+  const auto bitmap = Render(
+      Svg("0 0 8 8", "<path d='M1 0.75H5V4.25H1Z M2 1.5V3.5H4V1.5Z'/>"), 8, 8);
+  EXPECT_EQ(At(bitmap, 1, 0), 64);
+  EXPECT_EQ(At(bitmap, 2, 1), 128);
+  EXPECT_EQ(At(bitmap, 2, 2), 0);
+  EXPECT_EQ(At(bitmap, 2, 3), 128);
+  EXPECT_EQ(At(bitmap, 4, 4), 64);
+  EXPECT_EQ(At(bitmap, 5, 2), 0);
+}
+
 TEST(RasteriseIcon, DefaultsToCurrentColourFill) {
   const auto bitmap = Render(Svg("0 0 4 4", "<path d='M0 0H4V4H0Z'/>"), 4, 4);
   EXPECT_EQ(Area(bitmap), 16.0);

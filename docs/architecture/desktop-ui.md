@@ -202,6 +202,28 @@ every theme layout:
   shared its region with other rows then moves down to where the remaining rows are. The renderer reports
   `PointerTrackDistance` in logical pixels on every pointer movement, zero anywhere in the seek bar's hit target.
   Chapter segments and thumbnail previews are not drawn yet.
+- With `spacing` in the `layout` section, `BarSpacingFor` turns the values of the theme into the distances for the
+  window: it applies the limits of small windows, portrait, touch and television, and never puts two buttons closer
+  than their targets allow. With touch, buttons above an `edge` row sit at least one target above the lower edge. The
+  icons then sit at the margins and their targets reach beyond them. Where a button's target overlaps the seek bar's,
+  the button takes the pointer. An `edge` row lies on the lower edge, and its track
+  grows upwards. An ad break uses the standard distances.
+- `Layout::captions` holds the height of the captions for the size of the window when the theme sets `captions_px`. The
+  painter counts a strip of that height along the lower edge as occupied, so the text of a
+  caption rests on top of it and its background box reaches a little below
+  ([ADR-0087](../adr/0087-move-captions-around-visible-ui.md)). The targets of the bottom controls no longer count then,
+  only what they draw.
+- `Layout::centre_play` holds the centre play button for the size of the window. It is not among the controls, so hit
+  testing for hover, keyboard traversal and the accessibility tree never return it. `InputTranslator` toggles playback
+  when a press on the picture ends inside it.
+- With round ad marks, `CutTrackForAds` finds the gaps, and `CutBarCommand` draws each bar of the track with concave ends
+  at them. The dots then sit in the gaps, and `ThemedChromeMotion` fades them with the track.
+- A glass panel has rounded corners. The overlay builder draws its backdrop as a fan of triangles that follows the
+  corners and its tint and fallback as rounded boxes.
+- The shadow of a glass panel is a mesh of rings around the panel. The opacity of each vertex is that of a blurred box, and
+  nothing is drawn inside the panel, so the shadow never darkens the glass.
+- With `shadows`, each icon and clock is drawn 13 times at small offsets under the control. The opacities add up to
+  that of one soft shadow, so the shadow needs no blur pass or extra texture.
 - A layout with both `time_primary` and `time_secondary` splits the clock as `ui.time.mode` asks. A layout with only
   one of them shows the whole time text in that item. The `title` item draws nothing yet, because the ViewModel
   carries no title.
@@ -225,11 +247,16 @@ every theme layout:
   The integrator can set `ui.controls.rtl_layout` to `menus-only` to keep the bar left to right.
 - The play, pause, seek, skip-ad and speaker icons retain their orientation in both modes. Each clock keeps its
   digits in reading order.
+- The volume slider opens beside the mute button without taking up space in the control row. It opens towards
+  inline start if there is room and otherwise opens upwards. A mute button in the top region can open the slider
+  below it when the button sits too close to the top edge. The slider stays in the control row during an ad break,
+  when the mute button is hidden or when there is too little room to open without covering another button.
+  TV layouts omit it from the layout and focus order. The pointer target can extend beyond the painted slider to
+  meet the theme's minimum size.
 - The [narrow-player thresholds](theme-bundle.md#narrow-players) apply before packing the remaining controls and
-  building their focus order. The volume slider is three targets wide. The clock reserves the width of its widest
-  text. When a row does not fit, the layout first narrows the volume slider, down to one target. A row that holds the
-  progress item and buttons then gives the progress item its own row above them. Next the clock is dropped, and
-  the controls that still do not fit
+  building their focus order. The clock reserves the width of its widest text. When a row does not fit, the layout
+  first narrows an in-row volume slider from three targets to one. A row that holds the progress item and buttons then
+  gives the progress item its own row above them. Next the clock is dropped, and the controls that still do not fit
   wrap onto further rows in their focus order. The space above and below the band shrinks before a row leaves the
   window.
 - The `centre` region stays in the middle only while it clears the `top` rows above it and the band below it. In a
@@ -241,20 +268,28 @@ every theme layout:
   its accessible name and shows the focus ring. A one-line English caption covers no control while the controls show.
   Every settings entry can be reached, and the dark-scheme ring stands out at least 3:1 from the bar over a black
   picture. Smaller windows are not covered.
-- The error panel is centred in the area above the band. Its icon and text are aligned to the start edge, which is the
-  right edge in the mirrored pseudo-locale. The title and message wrap at spaces so that every line, and therefore
-  the trailing error code, stays inside the panel at narrow viewports. A single word wider than the panel breaks at a
-  character boundary, and the panel grows taller to hold the wrapped lines.
-- The spinner is eight dots on a circle at the centre of the window.
+- The error panel is centred over the picture. Its heading, advice and copyable error code stay within the
+  viewport and use a compact layout in short windows. The retry button appears when the projection marks
+  the error as retryable. The fullscreen exit
+  remains reachable by pointer, keyboard and the accessibility tree.
+- The spinner is eight dots on a circle at the centre of the window. A theme can set its size.
 
 ## States
 
 | State | What is drawn |
 |-------|---------------|
-| Playing, paused, ended | The band, with buffered ranges, the played part and a thumb on hover, focus or scrub; play or pause, mute and fullscreen buttons, the volume slider and the clock |
+| Playing, paused | The band, with buffered ranges, the played part and a thumb on hover, focus or scrub; play or pause, mute and fullscreen buttons, the volume popup and the clock |
+| On-demand video ended | A full-window shade, in place of the bottom shade, and Replay in the centre and in the bar. In short windows the centre button needs space clear of the controls |
 | Buffering, loading | The spinner after `ui.spinner.delay_ms`, plus the controls |
-| Error | The error panel with its icon, title and message from the catalogue, plus the controls |
+| Error | The centred error panel with its icon, localised heading and advice, and the available actions |
 | Controls hidden | Nothing, so the video is untouched |
+
+Click or tap either Replay button, or activate it from the keyboard.
+Both use the same circular icon and the shared playback action.
+Replay uses built-in theme defaults for the shade, centre placement, and entrance motion.
+A theme with a disc or glass centre play button puts Replay on the same disc, with the smaller glyph. A solid theme
+surface named `replay-disc` overrides the disc colour.
+While a post-roll ad is active, the ad overlay takes over from Replay.
 
 The chrome fades with `motion.duration.medium` and `motion.easing.standard`, and the spinner turns once every
 three `motion.duration.long`. In reduced motion mode those durations are zero, so the chrome appears and disappears
@@ -301,6 +336,37 @@ keyboard-highlighted row while the pointer is over the panel.
 does not toggle playback, and a press on a control activates that control. The wheel over the panel moves the
 highlight instead of changing the volume. Keyboard and D-pad input use the UI machine's menu navigation.
 
+### App panels
+
+Call `DesktopWindow::ShowPanel` on the player's control sequence. For example, a chapter picker can use the
+current theme's settings surface, option rows and Back button.
+
+```cpp
+using lux::desktop_ui::PanelItem;
+using lux::desktop_ui::PanelItemKind;
+PanelItem chapters;
+chapters.id = "chapters";
+chapters.label = "Chapters";
+chapters.kind = PanelItemKind::kPage;
+PanelItem opening;
+opening.id = "opening";
+opening.label = "Opening";
+opening.selected = true;
+chapters.children.push_back(opening);
+PanelItem credits;
+credits.id = "credits";
+credits.label = "Credits";
+chapters.children.push_back(credits);
+const bool shown = window.ShowPanel(chapters);
+```
+
+Register a handler with `DesktopWindow::SetPanelChoiceHandler`. Choosing Credits calls the handler with
+`"chapters"` and `"credits"`. The app can then seek to the corresponding chapter. The callback receives each
+selection on the player's control sequence. A toggle stays open so the app can show its updated state.
+If the app replaces the panel while a viewer is pressing a row, the viewer must press the row again.
+A screen-reader action from the previous panel is also discarded, even if a new choice occupies the same row.
+The app supplies labels in the viewer's language. An ad break dismisses the panel.
+
 ## Styling and the literal lint
 
 `StyleOf` turns a theme's tokens into the renderer's style, reading each token by its generated identifier
@@ -310,7 +376,9 @@ spacing, radii, type sizes, durations and easing from the style, and its icons f
 `DesktopUiOptions` takes a `ThemeFeed` and the contexts to show, and the renderer decodes the token and icon section
 bodies that the other renderers receive (`umbra/theme/section_decode.h`). A compiled theme and a runtime theme are
 therefore drawn by the same code, and changing a theme changes the screenshot with no renderer change. The tests prove this with an override of `player.seekbar.played`.
-The window opens the theme that `ui.theme.id` names and the desktop layout that `ui.layout.desktop` names.
+The volume popup uses shared desktop defaults for its dimensions, surface, and motion until the theme contract
+provides those values. The window opens the theme that `ui.theme.id` names and the desktop layout that
+`ui.layout.desktop` names.
 [Switching and registering themes](#switching-and-registering-themes) says what happens when a name is unknown.
 
 ### Palette and gamut
@@ -411,8 +479,19 @@ normal auto-hide delay, which defaults to three seconds. The
 renderer selects `tablet` density when the finger lifts. Mouse activity restores desktop density.
 Density changes wait until the gesture ends so the layout stays in place.
 
-`DesktopUi` sends each input to `UiDriver::Dispatch` and reads snapshots with `UiDriver::TakeSnapshot`. It keeps no
-timers and applies no effects.
+Hover over the mute button or move keyboard focus to it to open the volume slider. The first tap opens it
+for 2.6 seconds. Another tap during that interval toggles mute. The mouse can cross between the button and slider
+without closing either. Moving away closes the slider after 220 ms. Leaving the window or releasing a mouse drag
+outside the slider closes it after 300 ms. Lifting a finger after dragging keeps it open for 2.2 seconds. The wheel adjusts
+volume over the button or popup. For the sideways slider, scrolling along its main axis also adjusts volume.
+Desktop uses one configured volume step per SDL wheel event so the popup honours
+[`ui.controls.volume_step`](../reference/settings/ui.md#ui.controls.volume_step) like the other desktop wheel targets.
+Touching the volume controls uses the touch popup dimensions and keeps the existing control row density.
+Desktop draws the rounded popup and thumb directly with the overlay's shape primitives. Their soft drop
+shadows depend on a future overlay shadow primitive.
+
+`DesktopUi` sends each input to `UiDriver::Dispatch` and reads snapshots with `UiDriver::TakeSnapshot`. The desktop
+renderer tracks scroll and volume popup deadlines against the same clock as the driver.
 
 Sideways scrolls seek on the bar when [`ui.seek_on_horizontal_scroll`](../reference/settings/ui.md#ui.seek_on_horizontal_scroll)
 is enabled. The setting is off by default and takes effect on the next wheel event. The scroll starts at the pointer

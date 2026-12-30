@@ -238,6 +238,37 @@ Everything a theme chooses, as opposed to defines, is a setting. ADR-0017's prec
   of zero inherits it. The optional `ui.surface.bottom_shade.rest_strength` and
   `ui.surface.bottom_shade.near_strength` multiply the opacity of the gradient and default to 1.
   The shade changes strength over 250 ms. An always-visible glass control surface takes its place.
+- `ui.controls.spacing.gap_px` opts into explicit spacing for the control bar. It is the gap between the parts of a
+  row. `ui.controls.spacing.button_gap_px` is the gap between buttons, `row_gap_px` the one between rows, `side_px`
+  the margin at each side and `bottom_px` the one below the controls. They measure from the visible 24-pixel icon, not
+  from its target. The target keeps the size of `target.minimum` and reaches beyond the icon. Two buttons never share a
+  target, so a button gap is never smaller than the target less the icon. The web player moves the targets of the seek
+  bar and the buttons apart without moving what is drawn. The desktop player lets the button win where they overlap.
+  With touch, buttons above a bar at the edge sit at least one target above it. With this spacing the time stays white,
+  and a bar in the `edge` region lies on the edge of the player with square lower corners.
+- `ui.controls.spacing.captions_px` is the height at which captions rest while the controls show. ADR-0087 says how
+  captions reach it. Zero leaves them directly above the controls.
+- One set of values serves every size. The renderers derive the rest: smaller limits below 620 and 480 pixels, fixed
+  values for a portrait player, more room for touch and 1.5 times each value on a television. A theme that had to state
+  them itself would repeat the same numbers.
+- `ui.controls.shadows` puts a soft shadow behind the icons, the time, the played line and the knob.
+  `ui.time.separator` (`slash`, `bar` or `dot`) picks the sign between the two times.
+- `ui.controls.centre_play` (`none`, `bare`, `disc` or `glass`) adds a large play button to the middle of a paused
+  video. It repeats the play button of the bar, so it is not a control of its own: focus, assistive technology and
+  the layouts never see it. With touch it also pauses while the controls show. A television shows it as a sign only.
+- `ui.progress.ad_marks` (`block` or `dot`) picks the mark of an ad break on the track. A `dot` sits in a gap of the
+  track and leaves with the gap once the break has passed. `ui.spinner.size_px` sizes the spinner.
+- `ui.controls.auto_hide_touch_ms` and `ui.controls.auto_hide_tv_ms` give touch and a remote control their own delay
+  before the controls hide. The last input decides, so a finger on the screen of a computer gets the touch delay. The
+  layout decides only until the first input. They only refine a theme's defaults: when the integrator or the viewer sets
+  `ui.controls.auto_hide_ms`, that value counts in every layout.
+- `ui.controls.glass` shapes a `glass` surface behind the bottom controls. `full` fills the width of the player.
+  `inset` is a rounded panel with a margin around it. `awake` is the same panel, clear at rest, lighter when the
+  pointer comes near and complete while the track is awake. The bottom shade stays under an `awake` panel, because the
+  controls have no other ground at rest.
+- Settings do not vary with the token contexts, so the renderers cover two of them for the track, the shade, the
+  shadows and the spacing. High contrast ignores the track, shade and shadow settings and draws the theme's high
+  contrast tokens. A television multiplies the track heights, the knob and the spacing by 1.5.
 - The shared progress projection carries these optional settings. The compiled theme stores them with its
   other settings. A zero resting track or shade height keeps the existing rendering for that part.
 - Three choices of [ADR-0070](0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md)
@@ -389,12 +420,21 @@ resolver and playground must agree on this vector.
   today's icon generator rejects, and strokes, gradients and clip paths.
 - **SwiftUI and Compose** draw icon paths with their native path types and read tokens from the resolved theme.
 
+### Playback statistics
+
+The player supplies one local playback history to renderers. A renderer enables
+it on its player's control sequence when local statistics are available.
+This is independent of `qoe.enabled`, which controls the metrics model.
+Themes choose presentation through the statistics style slot when it becomes
+available. The history belongs to the player, so changing themes does not reset
+it.
+
 ### Volume popover
 
 The theme can choose whether the volume slider opens sideways or upwards. Both directions use a single
 volume control and leave the control row in place. Until the theme contract exposes the direction,
-the web renderer opens towards inline start if there is room and otherwise opens vertically. An ad
-break keeps the slider in the control row to avoid covering the ad. TV layouts omit the slider.
+the web and desktop renderers open towards inline start if there is room and otherwise open vertically.
+An ad break keeps the slider in the control row to avoid covering the ad. TV layouts omit the slider.
 
 ### Icons and decorations
 
@@ -590,6 +630,33 @@ A character the first font lacks falls to the next, so a title in another script
   into `lux-theme` always and into the player behind `LUX_THEME_FONTS`. The HarfBuzz subsetter is linked into
   `lux-theme` only. A font sanitiser is not something to write internally under ADR-0059: this one guards every
   web font in two browsers and had its latest release in August 2026.
+
+### Settings menus
+
+Contract version 2 adds the optional `settingsMenu` member. `panel` is the default and uses a compact
+two-level menu. `list` uses a full-height menu with categories and choices in two columns. `sheet`
+uses a glass sheet and `drawer` opens from the side. These are theme presentation choices shared by
+settings and other panels that use the menu.
+
+Four forward transition slots cover the lifecycle.
+
+| Slot | Moment | Targets |
+|------|--------|---------|
+| `menu.open` | The menu appears | `menu`, `menu.header`, `menu.categories`, `menu.page`, `menu.rows` |
+| `menu.page` | The menu changes page | `menu`, `menu.header`, `menu.categories`, `menu.page`, `menu.rows` |
+| `menu.choice` | The selected choice changes | `menu.selection` |
+| `menu.close` | The menu disappears | `menu`, `menu.header`, `menu.categories`, `menu.page`, `menu.rows` |
+
+Targets name roles shared by menu pages. A menu track can use opacity, translation, scale or rotation.
+Open, page and choice tracks end at rest. Close tracks start at rest. Missing slots and all four slots
+under reduced motion resolve to no animation. A menu slot cannot declare a reduced variant.
+
+The resolved `theme_animations` section carries the style and active tracks in both runtime and compiled
+themes. Version 2 also adds `captions_on`, `stats`, `copy`, `arrow_up`, `arrow_down`, `arrow_left`,
+`arrow_right`, `check`, `chevron`, `back` and `close`. The existing `captions` icon represents captions
+off. Older themes keep the panel, and missing icons introduced after a theme's declared contract version
+use their embedded artwork without a diagnostic. A theme that supplies a menu style, a menu transition
+or any of the new icon overrides declares a minimum contract version of 2.
 
 ### Identity, versions and compatibility
 

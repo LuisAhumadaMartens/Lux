@@ -1583,6 +1583,28 @@ TEST_F(UiConfigWatchTest, TwoWatchesBothHearAChange) {
   Do([&second] { second.Cancel(); });
 }
 
+TEST_F(PlayerUiAdapterTest, TouchAndTelevisionHaveTheirOwnHideDelay) {
+  Attach();
+  const auto delay = [&](ui::Layout layout) {
+    return UiConfigFromSettings(*player_, layout, false).auto_hide_ms;
+  };
+  EXPECT_EQ(delay(ui::Layout::kMobile), 3000);
+  SetUser("ui.controls.auto_hide_ms", "1500");
+  EXPECT_EQ(delay(ui::Layout::kMobile), 1500);
+  EXPECT_EQ(delay(ui::Layout::kTv), 1500);
+  SetUser("ui.controls.auto_hide_touch_ms", "2000");
+  SetUser("ui.controls.auto_hide_tv_ms", "4000");
+  EXPECT_EQ(delay(ui::Layout::kDesktop), 1500);
+  EXPECT_EQ(delay(ui::Layout::kMobile), 2000);
+  EXPECT_EQ(delay(ui::Layout::kTv), 4000);
+  for (const ui::Layout layout :
+       {ui::Layout::kDesktop, ui::Layout::kMobile, ui::Layout::kTv}) {
+    EXPECT_EQ(UiConfigFromSettings(*player_, layout, false).hide_delays,
+              (ui::HideDelays{
+                  .pointer_ms = 1500, .touch_ms = 2000, .remote_ms = 4000}));
+  }
+}
+
 TEST_F(PlayerUiAdapterTest, ConfigFollowsTheAutoHideSetting) {
   Attach();
   SetUser("ui.controls.auto_hide_ms", "1234");
@@ -1621,6 +1643,45 @@ TEST_F(PlayerUiAdapterTest, ConfigFollowsTheSpinnerDelaySetting) {
   EXPECT_EQ(Config().spinner_delay_ms, 0);
   SetUser("ui.spinner.delay_ms", "750");
   EXPECT_EQ(Config().spinner_delay_ms, 750);
+}
+
+TEST_F(PlayerUiAdapterTest, ControlSpacingNeedsAGap) {
+  Attach();
+  EXPECT_FALSE(Config().control_spacing);
+  EXPECT_FALSE(Config().control_shadows);
+  EXPECT_EQ(Config().centre_play, ui::CentrePlay::kNone);
+  EXPECT_EQ(Config().control_glass, ui::ControlGlass::kFull);
+  EXPECT_EQ(Config().time_separator, ui::TimeSeparator::kSlash);
+
+  SetUser("ui.controls.spacing.side_px", "36");
+  EXPECT_FALSE(Config().control_spacing);
+
+  SetUser("ui.controls.spacing.gap_px", "22");
+  SetUser("ui.controls.spacing.bottom_px", "24");
+  EXPECT_EQ(Config().control_spacing, (ui::ControlSpacing{.gap_px = 22,
+                                                          .button_gap_px = 22,
+                                                          .row_gap_px = 12,
+                                                          .side_px = 36,
+                                                          .bottom_px = 24}));
+
+  SetUser("ui.controls.spacing.captions_px", "72");
+  ASSERT_TRUE(Config().control_spacing);
+  EXPECT_EQ(Config().control_spacing->captions_px, 72);
+
+  SetUser("ui.controls.spacing.button_gap_px", "26");
+  SetUser("ui.controls.shadows", "true");
+  SetUser("ui.time.separator", "bar");
+  SetUser("ui.controls.centre_play", "glass");
+  SetUser("ui.controls.glass", "awake");
+  SetUser("ui.progress.ad_marks", "dot");
+  SetUser("ui.spinner.size_px", "56");
+  EXPECT_EQ(Config().control_spacing->button_gap_px, 26);
+  EXPECT_TRUE(Config().control_shadows);
+  EXPECT_EQ(Config().time_separator, ui::TimeSeparator::kBar);
+  EXPECT_EQ(Config().centre_play, ui::CentrePlay::kGlass);
+  EXPECT_EQ(Config().control_glass, ui::ControlGlass::kAwake);
+  EXPECT_EQ(Config().ad_marks, ui::AdMarks::kDot);
+  EXPECT_EQ(Config().spinner_size_px, 56);
 }
 
 TEST_F(PlayerUiAdapterTest, ProgressAndShadeStylingOptInIndependently) {
@@ -1794,6 +1855,35 @@ class PlayerUiDriverTest : public PlayerUiAdapterTest {
   int frames_requested_ = 0;
   std::unique_ptr<ui::UiDriver> driver_;
 };
+
+TEST_F(PlayerUiDriverTest,
+       DisabledDvrHidesTheRailAndClockAcrossALongEdgeRange) {
+  Drive();
+  Do([this] {
+    ASSERT_FALSE(
+        player_->settings().Set("live.dvr.enabled", false).has_value());
+  });
+  SetSrc("https://example.test/event.m3u8");
+  DescribeLiveSource(*source_);
+  auto& live = *source_->description.live;
+  live.edge = penumbra::MediaTime::FromSeconds(120);
+  live.target_latency = penumbra::TimeDelta::FromSeconds(30);
+  live.edge_step = penumbra::TimeDelta::FromSeconds(10);
+  live.segment_duration = live.edge_step;
+  live.growing_window = true;
+  source_->description.start_position = penumbra::MediaTime::FromSeconds(90);
+  source_->first_sample_ms = 90000;
+  Open();
+  Dispatch();
+  const auto snapshot = driver_->TakeSnapshot();
+  ASSERT_TRUE(snapshot->seek_bar.live);
+  ASSERT_TRUE(snapshot->seek_bar.at_live_edge);
+  EXPECT_GT(
+      snapshot->seek_bar.window_end_us - snapshot->seek_bar.window_start_us,
+      30'000'000);
+  EXPECT_FALSE(snapshot->progress.visible);
+  EXPECT_FALSE(snapshot->seek_bar.live_offset_us.has_value());
+}
 
 TEST_F(PlayerUiDriverTest, AnIdlePlayerShowsTheIdlePhase) {
   Drive();

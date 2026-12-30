@@ -102,7 +102,7 @@ TEST(ContractTest, EmbeddedContractParses) {
   const absl::StatusOr<Contract> contract =
       ParseContract(EmbeddedContractJson());
   ASSERT_TRUE(contract.ok()) << contract.status();
-  EXPECT_EQ(contract->version, 1);
+  EXPECT_EQ(contract->version, 2);
   EXPECT_EQ(contract->format, 1);
   EXPECT_EQ(contract->semantic_tokens.size(),
             EmbeddedContract().semantic_tokens.size());
@@ -349,6 +349,25 @@ TEST(ManifestTest, SettingValuesAreTyped) {
   }
 }
 
+TEST(ManifestTest, ControlSpacingSettingsRejectInvalidValues) {
+  for (const auto& [pointer, value] : {
+           std::pair{"/settings/ui.controls.spacing.gap_px", "-1"},
+           std::pair{"/settings/ui.controls.spacing.button_gap_px", "4.5"},
+           std::pair{"/settings/ui.controls.spacing.side_px", "257"},
+           std::pair{"/settings/ui.controls.shadows", "1"},
+           std::pair{"/settings/ui.controls.glass", "\"round\""},
+           std::pair{"/settings/ui.controls.auto_hide_touch_ms", "-1"},
+           std::pair{"/settings/ui.controls.auto_hide_tv_ms", "\"4 s\""},
+           std::pair{"/settings/ui.progress.ad_marks", "\"line\""},
+           std::pair{"/settings/ui.spinner.size_px", "257"},
+           std::pair{"/settings/ui.controls.centre_play", "\"square\""},
+           std::pair{"/settings/ui.time.separator", "\"comma\""},
+       }) {
+    const auto diagnostics = ValidateEdited("slate", {{"set", pointer, value}});
+    ExpectRule(diagnostics, "theme.settings.value", pointer);
+  }
+}
+
 TEST(ManifestTest, ProgressAndBottomShadeSettingsRejectInvalidValues) {
   for (const auto& [pointer, value] : {
            std::pair{"/settings/ui.progress.rest_height_px", "-1"},
@@ -368,15 +387,15 @@ TEST(ManifestTest, ProgressAndBottomShadeSettingsRejectInvalidValues) {
 TEST(ManifestTest, NewerContractFailsAndOlderPasses) {
   const Contract& embedded = EmbeddedContract();
   const std::string manifest =
-      Edited("slate", {{"set", "/requires/contract", "2"}});
+      Edited("slate", {{"set", "/requires/contract", "3"}});
   ExpectRule(Validate(FilesFor(manifest, embedded), embedded),
-             "theme.contract.newer", "contract 2");
+             "theme.contract.newer", "contract 3");
 
   absl::StatusOr<Contract> newer = ParseContract(
       absl::StrReplaceAll(std::string(EmbeddedContractJson()),
-                          {{"\"contract\": 1", "\"contract\": 2"}}));
+                          {{"\"contract\": 2", "\"contract\": 3"}}));
   ASSERT_TRUE(newer.ok());
-  ASSERT_EQ(newer->version, 2);
+  ASSERT_EQ(newer->version, 3);
   const std::vector<Diagnostic> accepted =
       Validate(FilesFor(manifest, *newer), *newer);
   EXPECT_FALSE(HasErrors(accepted)) << Describe(accepted);
@@ -472,6 +491,15 @@ TEST(ManifestTest, IconsMustBeKnownAndPresent) {
   ThemeFiles files = FilesFor(FixtureText("slate"), contract);
   files.erase("icons/play.svg");
   ExpectRule(Validate(files, contract), "theme.file.missing", "/icons/play");
+}
+
+TEST(ManifestTest, NewIconOverridesNeedContractTwo) {
+  ExpectRule(
+      ValidateEdited("slate", {{"set", "/icons/check", R"("icons/play.svg")"}}),
+      "theme.contract.requires", "/icons/check");
+  EXPECT_FALSE(HasErrors(ValidateEdited(
+      "slate", {{"set", "/requires/contract", "2"},
+                {"set", "/icons/check", R"("icons/play.svg")"}})));
 }
 
 TEST(ManifestTest, SurfacesAreChecked) {

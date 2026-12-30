@@ -21,11 +21,22 @@ const types = new Map([
   [".m3u8", "application/vnd.apple.mpegurl"], [".mp4", "video/mp4"], [".m4s", "video/iso.segment"], [".vtt", "text/vtt"],
 ]);
 const mediaDirectory = resolve(repositoryRoot, "test/fixtures/web/hls_controls");
+const rewindRepeats = 20;
+
+function livePlaylist(text, repeats) {
+  const live = text.replace(/^#EXT-X-(?:PLAYLIST-TYPE:VOD|ENDLIST)(?:\r?\n|$)/gmu, "");
+  const first = live.indexOf("#EXTINF:");
+  if (first < 0) return live;
+  const segments = `${live.slice(first).trimEnd()}\n`;
+  return live.slice(0, first) + new Array(repeats).fill(segments).join("#EXT-X-DISCONTINUITY\n");
+}
+
 const routes = [
   ["/web/", resolve(repositoryRoot, "web")],
   ["/engine/", bindingsDirectory],
   ["/media/", mediaDirectory],
   ["/live/", mediaDirectory],
+  ["/rewind/", mediaDirectory],
 ];
 
 const themeIndex = JSON.parse(readFileSync(resolve(repositoryRoot, "themes/index.json"), "utf8"));
@@ -90,8 +101,8 @@ before(async () => {
         try {
           const extension = extname(file);
           const body = await readFile(file);
-          const payload = prefix === "/live/" && extension === ".m3u8"
-            ? body.toString("utf8").replace(/^#EXT-X-(?:PLAYLIST-TYPE:VOD|ENDLIST)(?:\r?\n|$)/gmu, "")
+          const payload = (prefix === "/live/" || prefix === "/rewind/") && extension === ".m3u8"
+            ? livePlaylist(body.toString("utf8"), prefix === "/rewind/" ? rewindRepeats : 1)
             : body;
           response.writeHead(200, { "content-type": types.get(extension) ?? "application/octet-stream" }).end(payload);
           return;
@@ -319,20 +330,31 @@ async function auditLive(tab, variant, where) {
   });
   const badge = tab.locator('lux-player [data-control="live"]');
   await badge.waitFor({ state: "visible", ...stateTimeout });
-  if (variant.name === "mobile" && variant.layout === "inline") {
-    const ownRow = await tab.evaluate(() => {
-      const shadow = globalThis.fixture.element.shadowRoot;
-      const progress = shadow.querySelector(".seekbar").getBoundingClientRect();
-      const barControls = ".controls button:not([hidden]), .controls input.volume:not([hidden], [data-volume-popup])";
-      const controls = [...shadow.querySelectorAll(barControls)]
-        .map((control) => control.getBoundingClientRect()).filter(({ width, height }) => width > 0 && height > 0);
-      return progress.width > 0 && progress.height > 0 && controls.length > 0
-        && controls.every((control) => control.top >= progress.bottom);
-    });
-    assert.ok(ownRow, `${where}: live progress takes its own row`);
-  }
   assertTargets(await inspectTargets(tab, '[data-control="live"]'), variant.density, `${where} live`);
   await assertNoViolations(tab, `${where} live`);
+  if (variant.name === "mobile" && variant.layout === "inline") await auditLiveRewind(tab, variant, where);
+}
+
+async function auditLiveRewind(tab, variant, where) {
+  const progress = tab.locator("lux-player .seekbar");
+  assert.equal(await progress.isVisible(), false, `${where}: a live stream under 30 s has no progress bar`);
+  await tab.evaluate(() => {
+    globalThis.fixture.player.src = `${location.origin}/rewind/master_subtitles.m3u8`;
+  });
+  await progress.waitFor({ state: "visible", ...stateTimeout });
+  await tab.locator('lux-player [data-control="live"]').waitFor({ state: "visible", ...stateTimeout });
+  const ownRow = await tab.evaluate(() => {
+    const shadow = globalThis.fixture.element.shadowRoot;
+    const bar = shadow.querySelector(".seekbar").getBoundingClientRect();
+    const barControls = ".controls button:not([hidden]), .controls input.volume:not([hidden], [data-volume-popup])";
+    const controls = [...shadow.querySelectorAll(barControls)]
+      .map((control) => control.getBoundingClientRect()).filter(({ width, height }) => width > 0 && height > 0);
+    return bar.width > 0 && bar.height > 0 && controls.length > 0
+      && controls.every((control) => control.top >= bar.bottom);
+  });
+  assert.ok(ownRow, `${where}: live progress takes its own row`);
+  assertTargets(await inspectTargets(tab, '[data-control="live"]'), variant.density, `${where} live rewind`);
+  await assertNoViolations(tab, `${where} live rewind`);
 }
 
 async function axeViolations(tab) {

@@ -89,6 +89,22 @@ absl::Duration SeekStepFor(const settings::Snapshot& snapshot,
                                  : settings::kUiControlsSeekStepMs);
 }
 
+absl::Duration AutoHideFor(const settings::Snapshot& snapshot,
+                           ui::Layout layout) {
+  const auto standard = snapshot.Get(settings::kUiControlsAutoHideMs);
+  if (layout == ui::Layout::kDesktop) {
+    return standard;
+  }
+  const auto& key = layout == ui::Layout::kTv
+                        ? settings::kUiControlsAutoHideTvMs
+                        : settings::kUiControlsAutoHideTouchMs;
+  const auto own = snapshot.Get(key);
+  const bool replaced =
+      !snapshot.IsOverridden(key.Index()) &&
+      snapshot.IsOverridden(settings::kUiControlsAutoHideMs.Index());
+  return own > absl::ZeroDuration() && !replaced ? own : standard;
+}
+
 ui::VideoFit ToVideoFit(settings::UiVideoFit value) {
   switch (value) {
     case settings::UiVideoFit::kContain:
@@ -121,6 +137,44 @@ ui::TimeMode ToTimeMode(settings::UiTimeMode value) {
       return ui::TimeMode::kRemaining;
   }
   return ui::TimeMode::kElapsedTotal;
+}
+
+ui::TimeSeparator ToTimeSeparator(settings::UiTimeSeparator value) {
+  switch (value) {
+    case settings::UiTimeSeparator::kSlash:
+      return ui::TimeSeparator::kSlash;
+    case settings::UiTimeSeparator::kBar:
+      return ui::TimeSeparator::kBar;
+    case settings::UiTimeSeparator::kDot:
+      return ui::TimeSeparator::kDot;
+  }
+  return ui::TimeSeparator::kSlash;
+}
+
+ui::ControlGlass ToControlGlass(settings::UiControlsGlass value) {
+  switch (value) {
+    case settings::UiControlsGlass::kFull:
+      return ui::ControlGlass::kFull;
+    case settings::UiControlsGlass::kInset:
+      return ui::ControlGlass::kInset;
+    case settings::UiControlsGlass::kAwake:
+      return ui::ControlGlass::kAwake;
+  }
+  return ui::ControlGlass::kFull;
+}
+
+ui::CentrePlay ToCentrePlay(settings::UiControlsCentrePlay value) {
+  switch (value) {
+    case settings::UiControlsCentrePlay::kNone:
+      return ui::CentrePlay::kNone;
+    case settings::UiControlsCentrePlay::kBare:
+      return ui::CentrePlay::kBare;
+    case settings::UiControlsCentrePlay::kDisc:
+      return ui::CentrePlay::kDisc;
+    case settings::UiControlsCentrePlay::kGlass:
+      return ui::CentrePlay::kGlass;
+  }
+  return ui::CentrePlay::kNone;
 }
 
 std::optional<ui::TimeMode> ParseTimeMode(std::string_view name) {
@@ -236,7 +290,13 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
       player::internal::SettingsAccess::Snapshot(player.settings());
   ui::UiConfig config;
   config.auto_hide_ms =
-      absl::ToInt64Milliseconds(snapshot.Get(settings::kUiControlsAutoHideMs));
+      absl::ToInt64Milliseconds(AutoHideFor(snapshot, layout));
+  const auto delay = [&snapshot](ui::Layout input) {
+    return absl::ToInt64Milliseconds(AutoHideFor(snapshot, input));
+  };
+  config.hide_delays = ui::HideDelays{.pointer_ms = delay(ui::Layout::kDesktop),
+                                      .touch_ms = delay(ui::Layout::kMobile),
+                                      .remote_ms = delay(ui::Layout::kTv)};
   config.seek_step_ms =
       absl::ToInt64Milliseconds(SeekStepFor(snapshot, layout));
   config.volume_step = snapshot.Get(settings::kUiControlsVolumeStep);
@@ -295,6 +355,30 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
             smallest_height > 0 ? smallest_height : shade_height};
   }
   config.time_mode = ToTimeMode(snapshot.Get(settings::kUiTimeMode));
+  config.time_separator =
+      ToTimeSeparator(snapshot.Get(settings::kUiTimeSeparator));
+  config.control_shadows = snapshot.Get(settings::kUiControlsShadows);
+  config.control_glass =
+      ToControlGlass(snapshot.Get(settings::kUiControlsGlass));
+  config.centre_play =
+      ToCentrePlay(snapshot.Get(settings::kUiControlsCentrePlay));
+  config.ad_marks = snapshot.Get(settings::kUiProgressAdMarks) ==
+                            settings::UiProgressAdMarks::kDot
+                        ? ui::AdMarks::kDot
+                        : ui::AdMarks::kBlock;
+  config.spinner_size_px = snapshot.Get(settings::kUiSpinnerSizePx);
+  const auto gap = snapshot.Get(settings::kUiControlsSpacingGapPx);
+  if (gap > 0) {
+    const auto button_gap =
+        snapshot.Get(settings::kUiControlsSpacingButtonGapPx);
+    config.control_spacing = ui::ControlSpacing{
+        .gap_px = gap,
+        .button_gap_px = button_gap > 0 ? button_gap : gap,
+        .row_gap_px = snapshot.Get(settings::kUiControlsSpacingRowGapPx),
+        .side_px = snapshot.Get(settings::kUiControlsSpacingSidePx),
+        .bottom_px = snapshot.Get(settings::kUiControlsSpacingBottomPx),
+        .captions_px = snapshot.Get(settings::kUiControlsSpacingCaptionsPx)};
+  }
   config.time_toggle = ToTimeToggle(snapshot.Get(settings::kUiTimeToggle));
   config.controls_idle = snapshot.Get(settings::kUiControlsIdle) ==
                                  settings::UiControlsIdle::kProgress
@@ -535,6 +619,10 @@ ui::PlayerSample PlayerUiAdapter::Sample() const {
   sample.duration_known = !std::isnan(duration);
   sample.live = std::isinf(duration);
   sample.at_live_edge = sample.live && player_.is_at_live_edge();
+  sample.dvr_enabled = player::internal::PlayerAccess::LiveDvrEnabled(player_);
+  sample.growing_live_window =
+      sample.live &&
+      player::internal::PlayerAccess::HasGrowingLiveWindow(player_);
   sample.duration_us = SecondsToMicros(duration);
   const player::TimeRanges seekable = player_.seekable();
   if (seekable.length() > 0U) {

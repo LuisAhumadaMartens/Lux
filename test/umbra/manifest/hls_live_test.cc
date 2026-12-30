@@ -297,12 +297,16 @@ TEST(HlsMediaPlaylistRefresherTest, ParsesRedirectedPlaylistAndSchedulesNext) {
   ASSERT_EQ(transport->requests.size(), 1U);
   EXPECT_EQ(transport->requests[0].url, "https://cdn.example/live.m3u8");
 
-  transport->Complete(0, LivePlaylist(1), "https://edge.example/live.m3u8");
+  std::string event = LivePlaylist(1);
+  event.insert(event.find('\n') + 1, "#EXT-X-PLAYLIST-TYPE:EVENT\n");
+  transport->Complete(0, event, "https://edge.example/live.m3u8");
   environment.RunUntilIdle();
 
   ASSERT_EQ(updates.size(), 1U);
   ASSERT_TRUE(updates[0].status.ok()) << updates[0].status;
   EXPECT_TRUE(updates[0].initial);
+  ASSERT_TRUE(updates[0].presentation->live.has_value());
+  EXPECT_TRUE(updates[0].presentation->live->growing_window);
   const auto* const track =
       updates[0].presentation->periods[0]->FindTrack(TrackId("v1"));
   ASSERT_NE(track, nullptr);

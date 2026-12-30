@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <limits>
 #include <optional>
 #include <set>
 #include <string>
@@ -25,32 +26,14 @@
 namespace umbra::theme {
 namespace {
 
-constexpr std::array<std::string_view, 26> kKnownMembers = {"$schema",
-                                                            "format",
-                                                            "id",
-                                                            "name",
-                                                            "version",
-                                                            "description",
-                                                            "authors",
-                                                            "licence",
-                                                            "requires",
-                                                            "schemes",
-                                                            "fit",
-                                                            "sizing",
-                                                            "aspectRatio",
-                                                            "tokens",
-                                                            "options",
-                                                            "icons",
-                                                            "routeControls",
-                                                            "decorations",
-                                                            "fonts",
-                                                            "animations",
-                                                            "filters",
-                                                            "surfaces",
-                                                            "layoutDefaults",
-                                                            "layouts",
-                                                            "settings",
-                                                            "preview"};
+constexpr std::array<std::string_view, 27> kKnownMembers = {
+    "$schema",       "format",      "id",       "name",
+    "version",       "description", "authors",  "licence",
+    "requires",      "schemes",     "fit",      "sizing",
+    "aspectRatio",   "tokens",      "options",  "icons",
+    "routeControls", "decorations", "fonts",    "settingsMenu",
+    "animations",    "filters",     "surfaces", "layoutDefaults",
+    "layouts",       "settings",    "preview"};
 
 constexpr std::array<std::string_view, 10> kRequiredMembers = {
     "format",  "id",     "name",    "version",        "requires",
@@ -191,30 +174,112 @@ bool IsOneOf(const base::JsonValue* value,
          std::ranges::find(allowed, std::string_view(*text)) != allowed.end();
 }
 
+struct IntegerSetting {
+  std::string_view key;
+  std::int64_t largest;
+  std::string_view problem;
+};
+
+constexpr std::array<IntegerSetting, 5> kIntegerSettings{{
+    {.key = "ui.progress.rest_height_px",
+     .largest = 64,
+     .problem = "a progress height is an integer from 0 to 64"},
+    {.key = "ui.progress.awake_height_px",
+     .largest = 64,
+     .problem = "a progress height is an integer from 0 to 64"},
+    {.key = "ui.controls.auto_hide_touch_ms",
+     .largest = std::numeric_limits<std::int64_t>::max(),
+     .problem = "a hide delay is an integer of at least 0"},
+    {.key = "ui.controls.auto_hide_tv_ms",
+     .largest = std::numeric_limits<std::int64_t>::max(),
+     .problem = "a hide delay is an integer of at least 0"},
+    {.key = "ui.spinner.size_px",
+     .largest = 256,
+     .problem = "the spinner size is an integer from 0 to 256"},
+}};
+
+constexpr IntegerSetting kSpacingSetting{
+    .key = "ui.controls.spacing.",
+    .largest = 256,
+    .problem = "a control spacing is an integer from 0 to 256"};
+
+struct NamedSetting {
+  std::string_view key;
+  std::array<std::string_view, 4> names;
+  std::string_view problem;
+};
+
+constexpr std::array<NamedSetting, 4> kNamedSettings{{
+    {.key = "ui.controls.centre_play",
+     .names = {"none", "bare", "disc", "glass"},
+     .problem = "the centre play button is none, bare, disc or glass"},
+    {.key = "ui.progress.ad_marks",
+     .names = {"block", "dot"},
+     .problem = "the ad marks are block or dot"},
+    {.key = "ui.controls.glass",
+     .names = {"full", "inset", "awake"},
+     .problem = "the control glass is full, inset or awake"},
+    {.key = "ui.time.separator",
+     .names = {"slash", "bar", "dot"},
+     .problem = "the time separator is slash, bar or dot"},
+}};
+
+constexpr std::array<std::string_view, 6> kFractionSettings{
+    "ui.progress.rest_opacity",
+    "ui.progress.near_opacity",
+    "ui.surface.bottom_shade.height",
+    "ui.surface.bottom_shade.smallest_height",
+    "ui.surface.bottom_shade.rest_strength",
+    "ui.surface.bottom_shade.near_strength"};
+
+std::optional<std::string> IntegerProblem(const IntegerSetting& setting,
+                                          const base::JsonValue* value) {
+  const auto number = AsInteger(value);
+  if (number.has_value() && *number >= 0 && *number <= setting.largest) {
+    return std::nullopt;
+  }
+  return std::string(setting.problem);
+}
+
+std::optional<std::string> NameProblem(const NamedSetting& setting,
+                                       const base::JsonValue* value) {
+  const std::string* text = AsString(value);
+  if (text != nullptr && !text->empty() &&
+      std::ranges::find(setting.names, std::string_view(*text)) !=
+          setting.names.end()) {
+    return std::nullopt;
+  }
+  return std::string(setting.problem);
+}
+
 std::optional<std::string> ControlAppearanceSettingProblem(
     std::string_view key, const base::JsonValue* value) {
-  if (key == "ui.progress.rest_height_px" ||
-      key == "ui.progress.awake_height_px") {
-    const auto height = AsInteger(value);
-    if (!height.has_value() || *height < 0 || *height > 64) {
-      return std::string("a progress height is an integer from 0 to 64");
+  if (key.starts_with(kSpacingSetting.key)) {
+    return IntegerProblem(kSpacingSetting, value);
+  }
+  for (const IntegerSetting& integer : kIntegerSettings) {
+    if (integer.key == key) {
+      return IntegerProblem(integer, value);
     }
-  } else if (key == "ui.progress.show_buffered") {
-    if (!AsBool(value).has_value()) {
-      return std::string("showing the buffered range is a boolean");
+  }
+  for (const NamedSetting& named : kNamedSettings) {
+    if (named.key == key) {
+      return NameProblem(named, value);
     }
-  } else if (key == "ui.progress.rest_opacity" ||
-             key == "ui.progress.near_opacity" ||
-             key == "ui.surface.bottom_shade.height" ||
-             key == "ui.surface.bottom_shade.smallest_height" ||
-             key == "ui.surface.bottom_shade.rest_strength" ||
-             key == "ui.surface.bottom_shade.near_strength") {
-    const auto fraction = AsNumber(value);
-    if (!fraction.has_value() || *fraction < 0 || *fraction > 1) {
-      return std::string(
-          "an opacity, shade height or shade strength is a "
-          "number from 0 to 1");
-    }
+  }
+  if ((key == "ui.progress.show_buffered" || key == "ui.controls.shadows") &&
+      !AsBool(value).has_value()) {
+    return std::string(
+        "showing the buffered range or the control shadows is a boolean");
+  }
+  if (std::ranges::find(kFractionSettings, key) == kFractionSettings.end()) {
+    return std::nullopt;
+  }
+  const auto fraction = AsNumber(value);
+  if (!fraction.has_value() || *fraction < 0 || *fraction > 1) {
+    return std::string(
+        "an opacity, shade height or shade strength is a "
+        "number from 0 to 1");
   }
   return std::nullopt;
 }
@@ -349,15 +414,19 @@ void CheckMembers(ManifestContext& context,
   }
 }
 
+std::optional<int64_t> RequiredContract(
+    const base::JsonValue::Object& manifest) {
+  const auto* object = AsObject(Member(manifest, "requires"));
+  return object == nullptr ? std::nullopt
+                           : AsInteger(Member(*object, "contract"));
+}
+
 void CheckRequires(ManifestContext& context,
                    const base::JsonValue::Object& manifest) {
-  const base::JsonValue* requires_member = Member(manifest, "requires");
-  if (requires_member == nullptr) {
+  if (Member(manifest, "requires") == nullptr) {
     return;
   }
-  const base::JsonValue::Object* object = AsObject(requires_member);
-  const std::optional<int64_t> required =
-      object == nullptr ? std::nullopt : AsInteger(Member(*object, "contract"));
+  const std::optional<int64_t> required = RequiredContract(manifest);
   if (!required.has_value() || *required < 1) {
     context.Error("theme.contract.requires", "/requires/contract",
                   "requires.contract is an integer of at least 1");
@@ -458,6 +527,7 @@ void CheckIcons(ManifestContext& context,
   const Contract& contract = *context.contract;
   const base::JsonValue* value = Member(manifest, "icons");
   const base::JsonValue::Object* icons = AsObject(value);
+  const int64_t required_contract = RequiredContract(manifest).value_or(1);
   if (value != nullptr && icons == nullptr) {
     context.Error("theme.manifest.type", "/icons", "icons must be an object");
   }
@@ -475,18 +545,62 @@ void CheckIcons(ManifestContext& context,
                       absl::StrCat("the contract has no icon ", icon.key));
         continue;
       }
+      const auto introduction = contract.icon_introduction.find(icon.key);
+      if (introduction != contract.icon_introduction.end() &&
+          introduction->second > required_contract) {
+        context.Error(
+            "theme.contract.requires", member,
+            absl::StrCat("this icon needs contract ", introduction->second));
+        continue;
+      }
       present.insert(icon.key);
       CheckFileReference(context, member, &icon.value, ".svg");
     }
   }
   for (const std::string& name : contract.replaceable_icons) {
-    if (!present.contains(name) && context.official) {
+    const auto introduction = contract.icon_introduction.find(name);
+    if (present.contains(name) ||
+        (introduction != contract.icon_introduction.end() &&
+         introduction->second > required_contract)) {
+      continue;
+    }
+    if (context.official) {
       context.Error("theme.icon.required", Child("/icons", name),
                     absl::StrCat("an official theme provides ", name));
-    } else if (!present.contains(name)) {
+    } else {
       context.Warning("theme.icon.omitted", Child("/icons", name),
                       absl::StrCat("the theme omits ", name,
                                    "; the embedded artwork draws it"));
+    }
+  }
+}
+
+void CheckMenu(ManifestContext& context,
+               const base::JsonValue::Object& manifest) {
+  const int64_t required_contract = RequiredContract(manifest).value_or(1);
+  if (const base::JsonValue* menu = Member(manifest, "settingsMenu")) {
+    const std::string* style = AsString(menu);
+    if (style == nullptr ||
+        !context.contract->settings_menu_styles.contains(*style)) {
+      context.Error("theme.menu.style", "/settingsMenu",
+                    "the settings menu style is panel, list, sheet or drawer");
+    } else if (required_contract < 2) {
+      context.Error("theme.contract.requires", "/settingsMenu",
+                    "a settings menu style needs contract 2");
+    }
+  }
+  if (required_contract >= 2) {
+    return;
+  }
+  const auto* animations = AsObject(Member(manifest, "animations"));
+  if (animations == nullptr) {
+    return;
+  }
+  for (const auto& animation : *animations) {
+    if (animation.key.starts_with("menu.")) {
+      context.Error("theme.contract.requires",
+                    Child("/animations", animation.key),
+                    "menu animations need contract 2");
     }
   }
 }
@@ -844,6 +958,7 @@ bool ValidateTheme(const ThemeFiles& files, const Contract& contract,
   CheckSurfaces(context, *manifest);
   CheckFilters(context, *manifest);
   CheckLayouts(context, *manifest);
+  CheckMenu(context, *manifest);
   CheckAnimationAssets(context, *manifest, ReadAnimations(context, *manifest));
   return context.errors == 0;
 }

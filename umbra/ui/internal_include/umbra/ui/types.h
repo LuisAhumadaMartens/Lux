@@ -45,6 +45,7 @@ enum class ControlId : std::uint16_t {
   kLive = 8,
   kAdLearnMore = 9,
   kPictureInPicture = 10,
+  kReplayCentre = 11,
   kFirstCustom = 64,
 };
 
@@ -81,6 +82,7 @@ enum class ProgressRest { kHidden, kLine, kBuffered };
 enum class ProgressWake { kAlways, kHover, kProximity };
 enum class ProgressKnob { kAlways, kAwake, kNever };
 enum class ProgressSegments { kNone, kChapters };
+enum class AdMarks { kBlock, kDot };
 enum class ProgressPreview { kNone, kTime, kThumbnail };
 enum class TimeMode {
   kElapsedTotal,
@@ -89,6 +91,9 @@ enum class TimeMode {
   kSplitRemaining,
   kRemaining
 };
+enum class TimeSeparator { kSlash, kBar, kDot };
+enum class ControlGlass { kFull, kInset, kAwake };
+enum class CentrePlay { kNone, kBare, kDisc, kGlass };
 enum class IdleMode { kHidden, kProgress };
 enum class TimerKind {
   kAutoHide,
@@ -202,6 +207,26 @@ struct BottomShade {
   friend bool operator==(const BottomShade&, const BottomShade&) = default;
 };
 
+enum class InputKind { kPointer, kTouch, kRemote };
+
+struct HideDelays {
+  std::int64_t pointer_ms = 0;
+  std::int64_t touch_ms = 0;
+  std::int64_t remote_ms = 0;
+  friend bool operator==(const HideDelays&, const HideDelays&) = default;
+};
+
+struct ControlSpacing {
+  std::int64_t gap_px = 0;
+  std::int64_t button_gap_px = 0;
+  std::int64_t row_gap_px = 0;
+  std::int64_t side_px = 0;
+  std::int64_t bottom_px = 0;
+  std::int64_t captions_px = 0;
+  friend bool operator==(const ControlSpacing&,
+                         const ControlSpacing&) = default;
+};
+
 enum class ViewportControls { kWide, kCompact, kNarrow, kMinimal };
 
 [[nodiscard]] constexpr bool AllowsViewportControl(ViewportControls mode,
@@ -218,6 +243,7 @@ enum class ViewportControls { kWide, kCompact, kNarrow, kMinimal };
 
 struct UiConfig {
   std::int64_t auto_hide_ms = 3000;
+  std::optional<HideDelays> hide_delays = std::nullopt;
   std::int64_t seek_step_ms = 5000;
   DefaultSeekMode default_seek_mode = DefaultSeekMode::kAccurate;
   DragSeekMode drag_seek_mode = DragSeekMode::kAccurate;
@@ -240,6 +266,7 @@ struct UiConfig {
   ProgressSegments progress_segments = ProgressSegments::kNone;
   ProgressPreview progress_preview = ProgressPreview::kTime;
   TimeMode time_mode = TimeMode::kElapsedTotal;
+  TimeSeparator time_separator = TimeSeparator::kSlash;
   std::vector<TimeMode> time_toggle;
   IdleMode controls_idle = IdleMode::kHidden;
   std::uint16_t animated_slots = 0;
@@ -255,6 +282,12 @@ struct UiConfig {
   SizingConfig size;
   std::optional<ProgressStyle> progress_style = std::nullopt;
   std::optional<BottomShade> bottom_shade = std::nullopt;
+  std::optional<ControlSpacing> control_spacing = std::nullopt;
+  bool control_shadows = false;
+  ControlGlass control_glass = ControlGlass::kFull;
+  CentrePlay centre_play = CentrePlay::kNone;
+  AdMarks ad_marks = AdMarks::kBlock;
+  std::int64_t spinner_size_px = 0;
   [[nodiscard]] bool ControlBarRtl() const { return rtl && mirror_control_bar; }
   friend bool operator==(const UiConfig&, const UiConfig&) = default;
 };

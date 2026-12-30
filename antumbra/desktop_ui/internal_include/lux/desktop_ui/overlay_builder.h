@@ -98,7 +98,13 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
              bool allow_failure);
   void AppendBox(const RoundedRectCommand& box, float density);
   void AppendShade(const ShadeCommand& shade, float density);
+  void AppendCutBar(const CutBarCommand& bar, float density);
+  void AppendSoftShadow(const SoftShadowCommand& shadow, float density);
   void AppendIcon(const IconCommand& icon, float density);
+  void AppendRounded(const Quad& quad, float radius,
+                     const penumbra::desktop::OverlayVertex& prototype);
+  void AppendIconShadow(const IconShadow& shadow, const Quad& icon,
+                        float density);
   void PushMotion(const PushMotionCommand& command, float density);
   [[nodiscard]] Rect Moved(const Rect& rect, float density) const;
   bool AppendGlyph(const GlyphCommand& glyph, float density,
@@ -113,9 +119,10 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
       const std::shared_ptr<const umbra::player::BitmapCue>& image);
   void AppendImage(const ImageCommand& image, float density);
   [[nodiscard]] penumbra::desktop::OverlayVertexRange AppendGlassBackdrop(
-      const Rect& rect, float density, const penumbra::desktop::PixelRect& box);
+      const Rect& rect, float radius, float density,
+      const penumbra::desktop::PixelRect& box);
   [[nodiscard]] penumbra::desktop::OverlayVertexRange AppendGlassSolid(
-      const Rect& rect, const Rgba& colour, float density);
+      const Rect& rect, float radius, const Rgba& colour, float density);
   void AppendGlass(const GlassCommand& glass,
                    const penumbra::desktop::OverlayTargetInfo& target,
                    const penumbra::desktop::PixelRect& scissor);

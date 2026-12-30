@@ -15,8 +15,8 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "rest_px": { "description": "Height at rest.", "type": "number", "minimum": 1, "maximum": 24 },
-        "awake_px": { "description": "Height under the pointer.", "type": "number", "minimum": 1, "maximum": 24 },
+        "rest_px": { "description": "Height at rest.", "type": "integer", "minimum": 1, "maximum": 24 },
+        "awake_px": { "description": "Height under the pointer.", "type": "integer", "minimum": 1, "maximum": 24 },
         "rest_opacity": { "description": "Strength of the unplayed part at rest. With 0 only the played part shows until the pointer is near.", "type": "number", "minimum": 0, "maximum": 1 },
         "near_opacity": { "description": "Strength of the unplayed part with the pointer near.", "type": "number", "minimum": 0, "maximum": 1 },
         "knob": { "description": "When the knob shows.", "enum": ["never", "awake", "always"] },
@@ -39,17 +39,28 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "side_px": { "description": "From the controls to the left and right edges.", "type": "number", "minimum": 0, "maximum": 64 },
-        "bottom_px": { "description": "From the controls to the lower edge.", "type": "number", "minimum": 0, "maximum": 64 },
-        "gap_px": { "description": "Between the parts of a row.", "type": "number", "minimum": 0, "maximum": 64 },
-        "buttons_px": { "description": "Between the buttons on the right.", "type": "number", "minimum": 0, "maximum": 64 }
+        "side_px": { "description": "From the controls to the left and right edges.", "type": "integer", "minimum": 0, "maximum": 64 },
+        "bottom_px": { "description": "From the controls to the lower edge.", "type": "integer", "minimum": 0, "maximum": 64 },
+        "gap_px": { "description": "Between the parts of a row.", "type": "integer", "minimum": 1, "maximum": 64 },
+        "buttons_px": { "description": "Between the buttons on the right.", "type": "integer", "minimum": 0, "maximum": 64 },
+        "rows_px": { "description": "Between two rows of controls.", "type": "integer", "minimum": 0, "maximum": 64 },
+        "captions_px": { "description": "From the captions to the lower edge while the controls show.", "type": "integer", "minimum": 1, "maximum": 256 }
       }
     },
     "glass": { "description": "Whether the controls sit on glass.", "enum": ["never", "awake", "always"] },
     "accent": { "description": "Colour of the played part.", "$ref": "#/$defs/colour" },
     "ad_accent": { "description": "Colour of the played part of an ad.", "$ref": "#/$defs/colour" },
     "play_button": { "description": "What the big play button sits on.", "enum": ["bare", "disc", "glass"] },
-    "shade_rest_opacity": { "description": "Strength of the bottom shade until the pointer is near.", "type": "number", "minimum": 0, "maximum": 1 },
+    "shade": {
+      "description": "The shade that fades upwards behind the controls.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "height": { "description": "Height as a part of the player's height.", "type": "number", "minimum": 0, "maximum": 1 },
+        "smallest_height": { "description": "The same in a player narrower than 240 pixels.", "type": "number", "minimum": 0, "maximum": 1 },
+        "rest_opacity": { "description": "Strength until the pointer is near.", "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
     "settings": { "description": "Style of the settings menu.", "enum": ["panel", "list", "sheet", "drawer"] },
     "skip": { "description": "Look of the skip feedback.", "enum": ["arrow", "number"] },
     "volume": { "description": "Direction in which the volume slider opens.", "enum": ["sideways", "upwards"] },

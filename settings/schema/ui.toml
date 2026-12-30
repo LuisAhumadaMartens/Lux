@@ -16,6 +16,34 @@ since = "0.1.0"
 description = "Inactivity before the controls hide. The default of 3000 ms follows #97."
 
 [[settings]]
+key = "ui.controls.auto_hide_touch_ms"
+themeable = "optional"
+type = "duration"
+default = 0
+range = { min = 0, max = 9223372036854775807 }
+unit = "ms"
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "Inactivity before the controls hide after touch, and in the mobile layout until the first input. Zero uses `ui.controls.auto_hide_ms`, as does a value from a theme when the integrator or the viewer sets that key."
+
+[[settings]]
+key = "ui.controls.auto_hide_tv_ms"
+themeable = "optional"
+type = "duration"
+default = 0
+range = { min = 0, max = 9223372036854775807 }
+unit = "ms"
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "Inactivity before the controls hide after a remote control, and in the television layout until the first input. Zero uses `ui.controls.auto_hide_ms`, as does a value from a theme when the integrator or the viewer sets that key."
+
+[[settings]]
 key = "ui.controls.seek_step_ms"
 type = "duration"
 default = 5000
@@ -78,6 +106,20 @@ stability = "experimental"
 apply = "live"
 since = "0.1.0"
 description = "Delay before the buffering spinner appears. The default of 500 ms follows #97."
+
+[[settings]]
+key = "ui.spinner.size_px"
+type = "integer"
+default = 0
+range = { min = 0, max = 256 }
+unit = "px"
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "Width of the buffering spinner in logical pixels. Zero uses the size of the renderer. Small players draw a smaller one."
 
 [[settings]]
 key = "ui.controls.hidden"
@@ -355,6 +397,157 @@ since = "0.1.0"
 description = "Selects a named layout that serves the television class. An empty value selects the active theme's television default."
 
 [[settings]]
+key = "ui.controls.spacing.gap_px"
+type = "integer"
+default = 0
+range = { min = 0, max = 256 }
+unit = "px"
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "Gap in logical pixels between the items of a control row at the bottom of the player. Zero keeps the spacing of the design tokens and ignores the other `ui.controls.spacing` settings."
+
+[[settings]]
+key = "ui.controls.spacing.button_gap_px"
+type = "integer"
+default = 0
+range = { min = 0, max = 256 }
+unit = "px"
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "Gap in logical pixels between neighbouring buttons. Zero uses `ui.controls.spacing.gap_px`. The gap never becomes so small that the pointer targets of two buttons overlap."
+
+[[settings]]
+key = "ui.controls.spacing.row_gap_px"
+type = "integer"
+default = 12
+range = { min = 0, max = 256 }
+unit = "px"
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "Gap in logical pixels between two control rows."
+
+[[settings]]
+key = "ui.controls.spacing.side_px"
+type = "integer"
+default = 0
+range = { min = 0, max = 256 }
+unit = "px"
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "Distance in logical pixels from the sides of the player to the controls."
+
+[[settings]]
+key = "ui.controls.spacing.bottom_px"
+type = "integer"
+default = 0
+range = { min = 0, max = 256 }
+unit = "px"
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "Distance in logical pixels from the bottom of the player to the controls."
+
+[[settings]]
+key = "ui.controls.spacing.captions_px"
+type = "integer"
+default = 0
+range = { min = 0, max = 256 }
+unit = "px"
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "Distance in logical pixels from the bottom of the player to the captions while the controls show. Zero keeps captions directly above the controls."
+
+[[settings]]
+key = "ui.controls.centre_play"
+type = "enum"
+default = "none"
+values = [
+  { value = "none", description = "No button." },
+  { value = "bare", description = "The icon alone." },
+  { value = "disc", description = "The icon on a translucent disc." },
+  { value = "glass", description = "The icon on a disc of glass." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "The large play button in the middle of a paused video. With touch it also pauses while the controls show."
+
+[[settings]]
+key = "ui.progress.ad_marks"
+type = "enum"
+default = "block"
+values = [
+  { value = "block", description = "Each break is a block on the track, as wide as the break." },
+  { value = "dot", description = "Each break to come is a dot in a gap in the track. The dot and its gap go away once the break has passed." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "How the progress track marks its ad breaks. `dot` needs `ui.progress.rest_height_px`."
+
+[[settings]]
+key = "ui.controls.glass"
+type = "enum"
+default = "full"
+values = [
+  { value = "full", description = "The glass fills the width of the player." },
+  { value = "inset", description = "The glass is a rounded panel with a margin around it." },
+  { value = "awake", description = "As `inset`, and the glass appears only while the pointer is near the controls." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "Shape of the glass behind the bottom controls, for a theme that puts them on glass. `inset` and `awake` need `ui.controls.spacing.gap_px`."
+
+[[settings]]
+key = "ui.controls.shadows"
+type = "boolean"
+default = false
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "Whether icons, the time, the played line and the knob have a soft shadow that keeps them readable on a bright picture."
+
+[[settings]]
 key = "ui.progress.rest_height_px"
 type = "integer"
 default = 0
@@ -551,6 +744,25 @@ themeable = "required"
 apply = "live"
 since = "0.1.0"
 description = "How the time display reads before the viewer cycles it."
+
+
+[[settings]]
+key = "ui.time.separator"
+type = "enum"
+default = "slash"
+values = [
+  { value = "slash", description = "A slash." },
+  { value = "bar", description = "A vertical bar." },
+  { value = "dot", description = "A dot at half height." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "The mark between the two times when the time display shows both."
 
 
 [[settings]]

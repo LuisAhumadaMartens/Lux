@@ -36,6 +36,11 @@ text and decorations. A caption therefore never rests in a gap between the contr
 different widths take the same place above it. A transparent container that only positions unrelated items, such as
 the ad band or an app's overlay, contributes each visible item separately.
 
+A theme can set the height at which captions rest above its bottom controls. The view then adds a strip of that height
+along the lower edge to the obstacles, and a lower strip while the controls are hidden. The bottom controls count with
+what they draw instead of with their targets, because the theme's height already leaves the distance it wants. A caption
+still moves above anything taller than the strip. An ad break has no strip.
+
 First lay out the caption as usual, including authored placement and user preferences. Take its painted rectangle
 as its home. Keep lines in a region and rows of a caption window together. If the home intersects an obstacle,
 find the smallest translation inside the safe area that clears all obstacles. Touching edges are clear. Candidate

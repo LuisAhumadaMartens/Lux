@@ -975,6 +975,7 @@ public final class cat/lux/LuxUiIntent : java/lang/Enum {
 	public static final field ToggleMute Lcat/lux/LuxUiIntent;
 	public static final field TogglePip Lcat/lux/LuxUiIntent;
 	public static final field TogglePlay Lcat/lux/LuxUiIntent;
+	public static final field UseInput Lcat/lux/LuxUiIntent;
 	public static final field VolumeSteps Lcat/lux/LuxUiIntent;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public final fun getValue-pVg5ArA ()I
@@ -2443,17 +2444,22 @@ public final class cat/lux/core/LuxUiMarkerStyle : java/lang/Enum {
 
 public final class cat/lux/core/LuxUiMenu {
 	public fun <init> (JZLjava/util/List;ILcat/lux/core/LuxUiMenuNode;)V
+	public fun <init> (JZLjava/util/List;ILcat/lux/core/LuxUiMenuNode;Z)V
 	public final fun component1 ()J
 	public final fun component2 ()Z
 	public final fun component3 ()Ljava/util/List;
 	public final fun component4 ()I
 	public final fun component5 ()Lcat/lux/core/LuxUiMenuNode;
+	public final fun component6 ()Z
 	public final fun copy (JZLjava/util/List;ILcat/lux/core/LuxUiMenuNode;)Lcat/lux/core/LuxUiMenu;
+	public final fun copy (JZLjava/util/List;ILcat/lux/core/LuxUiMenuNode;Z)Lcat/lux/core/LuxUiMenu;
 	public static synthetic fun copy$default (Lcat/lux/core/LuxUiMenu;JZLjava/util/List;ILcat/lux/core/LuxUiMenuNode;ILjava/lang/Object;)Lcat/lux/core/LuxUiMenu;
+	public static synthetic fun copy$default (Lcat/lux/core/LuxUiMenu;JZLjava/util/List;ILcat/lux/core/LuxUiMenuNode;ZILjava/lang/Object;)Lcat/lux/core/LuxUiMenu;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getHighlighted ()I
 	public final fun getOpen ()Z
 	public final fun getPath ()Ljava/util/List;
+	public final fun getPlugin ()Z
 	public final fun getRoot ()Lcat/lux/core/LuxUiMenuNode;
 	public final fun getVersion ()J
 	public fun hashCode ()I

@@ -48,6 +48,9 @@ struct PointerTrackDistance {
   double distance_px = 0;
 };
 struct CycleTimeMode {};
+struct UseInput {
+  InputKind kind = InputKind::kPointer;
+};
 struct Navigate {
   Direction direction = Direction::kLeft;
 };
@@ -66,14 +69,19 @@ struct FocusChrome {};
 struct MoveFocus {
   Direction direction = Direction::kLeft;
 };
-struct OpenMenu {};
+struct OpenMenu {
+  std::shared_ptr<const MenuNode> presented_page = nullptr;
+};
 struct MenuNavigate {
   Direction direction = Direction::kDown;
 };
-struct MenuBack {};
+struct MenuBack {
+  std::shared_ptr<const MenuNode> presented_page = nullptr;
+};
 struct MenuActivate {};
 struct MenuPick {
   std::uint32_t index = 0;
+  std::shared_ptr<const MenuNode> presented_item = nullptr;
 };
 struct SkipAd {};
 struct OpenAdClickThrough {};
@@ -98,10 +106,15 @@ using Intent = std::variant<
     FocusTraverse, FocusChrome, MoveFocus, OpenMenu, MenuNavigate, MenuBack,
     MenuActivate, MenuPick, SkipAd, ActivateCustom, PassBack, EnterPip, ExitPip,
     TogglePip, CancelPip, AppBackgrounded, AppForegrounded, ToggleCaptions,
-    SeekToLive, OpenAdClickThrough, PointerTrackDistance, CycleTimeMode>;
+    SeekToLive, OpenAdClickThrough, PointerTrackDistance, CycleTimeMode,
+    UseInput>;
 
 struct KeyboardInput {
   Intent intent;
+};
+
+struct ReplayCentrePlacementChanged {
+  bool placed = true;
 };
 
 struct LoadStarted {
@@ -129,6 +142,8 @@ struct DurationChanged {
 struct SeekableChanged {
   Micros start_us = 0;
   Micros end_us = 0;
+  bool growing_live_window = false;
+  bool dvr_enabled = true;
 };
 struct BufferedChanged {
   std::vector<TimeRange> ranges;
@@ -225,15 +240,20 @@ struct SetMenu {
   std::shared_ptr<const MenuNode> root;
 };
 
-using CatalogChange = std::variant<RegisterControl, UpdateControl, SetMenu>;
+struct OpenPluginPanel {
+  std::shared_ptr<const MenuNode> root;
+};
+
+using CatalogChange =
+    std::variant<RegisterControl, UpdateControl, SetMenu, OpenPluginPanel>;
 
 struct TimerFired {
   TimerKind kind = TimerKind::kAutoHide;
   std::uint64_t generation = 0;
 };
 
-using Input =
-    std::variant<Intent, KeyboardInput, EngineEvent, CatalogChange, TimerFired>;
+using Input = std::variant<Intent, KeyboardInput, EngineEvent, CatalogChange,
+                           TimerFired, ReplayCentrePlacementChanged>;
 
 }
 

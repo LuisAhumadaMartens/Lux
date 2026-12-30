@@ -97,13 +97,16 @@ class LuxUiGoldenTest {
     }
 
     private fun wire(section: LuxUiMenu): Map<String, Any?> =
-        mapOf(
-            "version" to section.version.toDouble(),
-            "open" to section.open,
-            "path" to section.path.map { it.toDouble() },
-            "highlighted" to section.highlighted.toDouble(),
-            "root" to section.root?.let { wire(it) },
-        )
+        buildMap {
+            put("version", section.version.toDouble())
+            put("open", section.open)
+            put("path", section.path.map { it.toDouble() })
+            put("highlighted", section.highlighted.toDouble())
+            put("root", section.root?.let { wire(it) })
+            if (section.plugin) {
+                put("plugin", true)
+            }
+        }
 
     private fun wire(node: LuxUiMenuNode): Map<String, Any?> {
         val wire =
@@ -121,7 +124,7 @@ class LuxUiGoldenTest {
     }
 
     private fun wire(section: LuxUiSeekBar): Map<String, Any?> =
-        mapOf(
+        mutableMapOf(
             "version" to section.version.toDouble(),
             "playhead" to
                 mapOf(
@@ -149,7 +152,9 @@ class LuxUiGoldenTest {
                 section.scrub?.let {
                     mapOf("fraction" to it.fraction, "position_us" to it.positionUs.toDouble())
                 },
-        )
+        ).apply {
+            section.liveOffsetUs?.let { put("live_offset_us", it.toDouble()) }
+        }
 
     private fun wire(span: LuxUiSpan): List<Double> = listOf(span.startUs.toDouble(), span.endUs.toDouble())
 

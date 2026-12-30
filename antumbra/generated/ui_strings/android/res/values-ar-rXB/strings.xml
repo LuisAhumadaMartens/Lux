@@ -19,11 +19,32 @@
   <string name="control_pause" formatted="false">[Pause]</string>
   <string name="control_pip" formatted="false">[Picture in picture]</string>
   <string name="control_play" formatted="false">[Play]</string>
+  <string name="control_replay" formatted="false">[Replay]</string>
   <string name="control_seek" formatted="false">[Seek]</string>
   <string name="control_settings" formatted="false">[Settings]</string>
   <string name="control_skip_ad" formatted="false">[Skip ad]</string>
   <string name="control_volume" formatted="false">[Volume]</string>
+  <string name="error_code_1001_advice" formatted="false">[Check your connection, then try again.]</string>
+  <string name="error_code_1001_title" formatted="false">[Can’t connect]</string>
+  <string name="error_code_1002_advice" formatted="false">[Your account or region may not include it.]</string>
+  <string name="error_code_1002_title" formatted="false">[You can’t watch this video]</string>
+  <string name="error_code_1006_advice" formatted="false">[It may have been moved or removed.]</string>
+  <string name="error_code_1006_title" formatted="false">[This video isn’t available]</string>
+  <string name="error_code_1010_advice" formatted="false">[Try again in a moment.]</string>
+  <string name="error_code_1010_title" formatted="false">[The service is busy]</string>
+  <string name="error_code_3001_advice" formatted="false">[The file can’t be read.]</string>
+  <string name="error_code_3001_title" formatted="false">[This video is damaged]</string>
+  <string name="error_code_4001_advice" formatted="false">[Try another browser or device.]</string>
+  <string name="error_code_4001_title" formatted="false">[This device can’t play this video]</string>
+  <string name="error_code_5001_advice" formatted="false">[It can’t be unlocked on this device or account.]</string>
+  <string name="error_code_5001_title" formatted="false">[This video is protected]</string>
+  <string name="error_copied" formatted="false">[Copied]</string>
+  <string name="error_copy_code" formatted="false">[{code}, copy]</string>
+  <string name="error_generic_advice" formatted="false">[Close the video and open it again.]</string>
+  <string name="error_generic_title" formatted="false">[Something went wrong]</string>
+  <string name="error_leave_fullscreen" formatted="false">[Leave full screen]</string>
   <string name="error_message" formatted="false">[{category, select, network {Network error {code}.} decode {Decoder error {code}.} other {Playback stopped. Error {code}.}}]</string>
+  <string name="error_retry" formatted="false">[Try again]</string>
   <string name="error_title" formatted="false">[Playback error]</string>
   <string name="menu_audio" formatted="false">[Audio]</string>
   <string name="menu_captions" formatted="false">[Captions]</string>
