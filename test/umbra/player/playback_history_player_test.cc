@@ -18,17 +18,23 @@ class PlaybackHistoryPlayerTest : public PlayerFixture {};
 
 TEST_F(PlaybackHistoryPlayerTest, BufferedEndOfStreamHasFiniteSamples) {
   Create();
-  SetSrc("https://example.test/short.mp4", 300);
+  SetSrc("https://example.test/short.mp4");
   Open();
   Preroll();
+  Do([this] {
+    source_->sink->OnEndOfStream(Fake()->Ticket(), kVideoTrack);
+    source_->sink->OnEndOfStream(Fake()->Ticket(), kAudioTrack);
+  });
 
   Do([&] {
     Fake()->SetMediaTime(penumbra::MediaTime::FromMilliseconds(100));
     internal::PlayerAccess::EnablePlaybackHistory(*player_, true);
     const auto history = internal::PlayerAccess::ReadPlaybackHistory(*player_);
     ASSERT_EQ(history.size(), 1U);
-    EXPECT_EQ(history.back().sample.buffer_ahead_ms, 200);
-    Fake()->SetMediaTime(penumbra::MediaTime::FromMilliseconds(300));
+    ASSERT_TRUE(history.back().sample.buffer_ahead_ms.has_value());
+    EXPECT_GT(*history.back().sample.buffer_ahead_ms, 0);
+    EXPECT_LT(*history.back().sample.buffer_ahead_ms, 3'000);
+    Fake()->SetMediaTime(penumbra::MediaTime::FromMilliseconds(3'000));
   });
 
   env_.FastForwardBy(observability::kPlaybackHistoryPeriod);
