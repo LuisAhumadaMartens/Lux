@@ -581,13 +581,7 @@ struct LuxUISliderRemote: ViewModifier {
                     remote.handle(.select)
                 }
             }
-            .onExitCommand {
-                if adjustingVolume, focused, focusable {
-                    adjustingVolume = false
-                } else {
-                    remote.handle(.exit)
-                }
-            }
+            .onExitCommand(perform: exitAdjustmentCommand)
             .onChange(of: focused && focusable) { _, canAdjust in
                 if !canAdjust {
                     adjustingVolume = false
@@ -605,6 +599,11 @@ struct LuxUISliderRemote: ViewModifier {
     }
 
     #if os(tvOS)
+    private var exitAdjustmentCommand: (() -> Void)? {
+        guard adjustingVolume, focused, focusable else { return nil }
+        return { adjustingVolume = false }
+    }
+
     private var moveCommand: ((MoveCommandDirection) -> Void)? {
         if adjustingVolume, focused, focusable, let volumeStep {
             return { direction in

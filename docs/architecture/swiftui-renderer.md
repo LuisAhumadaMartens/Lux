@@ -272,7 +272,7 @@ tvOS version, remote generation, and stream ID.
    the third returns to the host.
 5. Focus the volume slider and press Select. Change the app volume with left and right, then press Select again.
    Move to Mute and press Select twice to mute and restore the adjusted volume. Move right through the volume
-   slider to Fullscreen and press Select to enter, then Back to leave.
+   slider to Fullscreen and press Select to enter. Select Fullscreen again to leave.
 
 ## Captions
 

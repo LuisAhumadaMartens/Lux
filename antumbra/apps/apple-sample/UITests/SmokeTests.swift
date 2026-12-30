@@ -389,7 +389,12 @@ final class SmokeTests: XCTestCase {
         XCTAssertFalse(fullscreen.exists)
         remote.press(.select)
         XCTAssertTrue(fullscreen.waitForExistence(timeout: 10))
-        remote.press(.menu)
+        focusSettings(app, remote: remote)
+        for _ in 0..<3 {
+            remote.press(.right)
+        }
+        XCTAssertTrue(fullscreenButton.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+        remote.press(.select)
         XCTAssertTrue(fullscreen.waitForNonExistence(timeout: 10))
     }
 
