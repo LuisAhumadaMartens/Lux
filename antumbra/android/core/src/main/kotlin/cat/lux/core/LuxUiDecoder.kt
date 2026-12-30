@@ -21,6 +21,7 @@ internal object LuxUiDecoder {
             path = section.list("path").map { (it as Double).toInt() },
             highlighted = section.int("highlighted"),
             root = section["root"]?.let { menuNode(it.members()) },
+            plugin = if ("plugin" in section) section.flag("plugin") else false,
         )
     }
 

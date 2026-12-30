@@ -140,6 +140,29 @@ void MenuOpen(Harness& harness) {
   harness.Send(Activate{.id = ControlId::kSettings});
 }
 
+void ChaptersPanel(Harness& harness) {
+  Playing(harness);
+  MenuNode page;
+  page.id = "chapters";
+  page.kind = MenuItemKind::kSubmenu;
+  page.label_key = "menu.literal";
+  page.label_args.push_back({.name = "text", .value = "Chapters"});
+  page.children = {{.id = "opening",
+                    .label_key = "menu.literal",
+                    .kind = MenuItemKind::kChoice,
+                    .selected = true,
+                    .children = {},
+                    .label_args = {{.name = "text", .value = "Opening"}}},
+                   {.id = "credits",
+                    .label_key = "menu.literal",
+                    .kind = MenuItemKind::kChoice,
+                    .selected = false,
+                    .children = {},
+                    .label_args = {{.name = "text", .value = "Credits"}}}};
+  harness.Send(OpenPluginPanel{
+      .root = std::make_shared<const MenuNode>(std::move(page))});
+}
+
 void SubmenuOpen(Harness& harness) {
   MenuOpen(harness);
   harness.Send(Navigate{.direction = Direction::kRight});
@@ -397,6 +420,7 @@ const std::vector<Scenario>& Scenarios() {
       {"warning", {}, Warned},
       {"portrait_picture", {}, PortraitPicture},
       {"menu_open", {}, MenuOpen},
+      {"chapters_panel", {}, ChaptersPanel},
       {"submenu_open", {}, SubmenuOpen},
       {"menu_choice", {}, MenuChoiceMade},
       {"captions_menu_open", {}, CaptionsMenuOpen},
@@ -465,7 +489,7 @@ INSTANTIATE_TEST_SUITE_P(Scenarios, GoldenTest,
                          });
 
 TEST(GoldenScenarios, CoverEveryRecordedScenario) {
-  EXPECT_EQ(Scenarios().size(), 43U);
+  EXPECT_EQ(Scenarios().size(), 44U);
 }
 
 }

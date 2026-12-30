@@ -113,9 +113,10 @@ double EffectiveRate(const UiState& state) {
 }
 
 const std::vector<MenuNode>* MenuItems(const UiState& state,
-                                       const std::vector<std::uint32_t>& path) {
-  const MenuNode* node = state.menu_root.get();
-  for (const std::uint32_t index : path) {
+                                       const menu::Open& open) {
+  const MenuNode* node =
+      (open.plugin_root ? open.plugin_root : state.menu_root).get();
+  for (const std::uint32_t index : open.path) {
     if (node == nullptr || index >= node->children.size() ||
         node->children[index].kind != MenuItemKind::kSubmenu) {
       return nullptr;

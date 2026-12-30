@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -60,6 +61,11 @@ class InputTranslator {
 
  private:
   enum class Drag { kNone, kSeek, kVolume };
+
+  struct MenuPress {
+    std::shared_ptr<const umbra::ui::MenuNode> target;
+    bool header;
+  };
 
   struct SurfaceClick {
     SDL_MouseID device;
@@ -123,7 +129,8 @@ class InputTranslator {
   void CloseVolumeAfter(std::int64_t delay_us);
 
   Interaction interaction_;
-  std::optional<std::int32_t> menu_press_;
+  std::optional<MenuPress> menu_press_;
+  std::shared_ptr<const umbra::ui::MenuNode> menu_dismiss_;
   std::optional<float> menu_touch_y_;
   bool menu_close_press_ = false;
   std::optional<SurfaceClick> surface_click_;
@@ -137,7 +144,6 @@ class InputTranslator {
   bool volume_hovered_ = false;
   bool volume_tapped_ = false;
   bool touch_seek_ended_ = false;
-  bool menu_dismiss_ = false;
   Drag drag_ = Drag::kNone;
   bool pointer_in_band_ = false;
   bool track_reported_ = false;
