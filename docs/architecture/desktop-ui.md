@@ -728,6 +728,10 @@ the build tree, and the CI build job uploads both with its reports.
 `conformance.desktop_vast_playback` runs the scenarios of the [web ad matrix](../guides/ima-ads-web.md#regression-matrix)
 against the built-in provider, one process per case.
 
+The row that holds Play also shows the ad's progress: the time left and a bar that cannot be sought. With
+`ui.progress.segments` set to `chapters`, the seek bar is cut at each boundary of the
+[chapters track](../adr/0109-take-chapters-from-a-text-track-and-ad-progress-from-provider-events.md).
+
 The ad band uses the player width in logical pixels. Below 620 px it shortens the pod position to “Ad 1/2”
 and uses the Learn more icon with its full accessible name. Below 480 px it tightens the insets and reserves
 a line of text for status. Below 340 px it drops the pod position and volume slider while keeping mute.

@@ -640,6 +640,15 @@ details fit.
 
 The player hides captions during the break and clears the inset when the break ends.
 
+The control row shows the ad's progress beside Play: the time left and a bar that cannot be sought. It is a
+`progressbar` with the parts `ad-progress` and `ad-progress-fill`. The fill is white unless the page sets
+`--lux-color-seekbar-ad`. While the length is unknown the bar shows its rail only and has no value. A theme with a
+glass bar keeps an opaque bar during the break.
+
+With `ui.progress.segments` set to `chapters`, the seek bar is cut at each boundary of the
+[chapters track](../adr/0109-take-chapters-from-a-text-track-and-ad-progress-from-provider-events.md), with the part
+`seekbar-chapter`.
+
 The seek bar, the content time, settings, the statistics panel and the picture-in-picture button are hidden during a
 break, as [ADR-0042](../adr/0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md) requires. On inline mobile
 and TV layouts, a break owned by an ad provider reserves a 16:9 ad surface with the band and controls below it. When

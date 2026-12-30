@@ -109,5 +109,6 @@ Settled decisions. Open questions live in
 | [0106](0106-keep-player-policy-in-settings-and-presentation-in-the-theme.md) | Keep player policy in settings and presentation in the theme | Accepted on merge |
 | [0107](0107-slide-the-picture-to-change-fullscreen.md) | Slide the picture to enter and leave fullscreen | Accepted on merge |
 | [0108](0108-select-ordered-content-sources-within-one-load.md) | Select ordered content sources within one load | Accepted on merge |
+| [0109](0109-take-chapters-from-a-text-track-and-ad-progress-from-provider-events.md) | Take chapters from a text track and ad progress from provider events | Accepted on merge |
 
 New ADRs start from [0000-template.md](0000-template.md).

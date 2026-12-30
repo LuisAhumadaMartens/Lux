@@ -64,6 +64,11 @@ export const DEFAULT_LABELS = Object.freeze({
   rotateHint: "Rotate your device to landscape for the full picture",
 });
 
+const AD_CLOCK_SIZE = "13px";
+const CHAPTER_CUT = Object.freeze({
+  top: "-1px", bottom: "-1px", width: "4px", marginInlineStart: "-2px", background: "rgb(10 12 22 / .92)",
+});
+
 const SETTING_DEFAULTS = Object.freeze({
   "ui.keyboard_shortcuts.enabled": true,
   "ui.double_tap_seek.devices": Object.freeze(["touch"]),
@@ -1315,24 +1320,15 @@ button[data-control="live"][data-live-edge="true"] .label::before {
     transition: none !important;
   }
 }
-.chapter-cut {
-  position: absolute;
-  top: -1px;
-  bottom: -1px;
-  width: 4px;
-  margin-inline-start: -2px;
-  background: rgb(10 12 22 / .92);
-}
 .ad-progress {
   display: flex;
   flex: 1 1 0;
   align-items: center;
-  gap: var(--control-gap, var(--lux-spacing-medium));
-  min-width: 20px;
+  gap: var(--lux-spacing-medium);
+  min-width: var(--lux-spacing-large);
   color: var(--lux-color-text-primary);
 }
 .ad-remaining {
-  font-size: 13px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -1344,12 +1340,10 @@ button[data-control="live"][data-live-edge="true"] .label::before {
   height: var(--seek-rest-height, var(--lux-spacing-tight));
   overflow: hidden;
   border-radius: var(--lux-radius-pill);
-  background: rgb(255 255 255 / .22);
 }
 .ad-fill {
   width: 0;
   height: 100%;
-  background: var(--lux-color-seekbar-ad, #fff);
 }
 .ad-fill:dir(rtl) {
   margin-inline-start: auto;
@@ -1358,14 +1352,17 @@ button[data-control="live"][data-live-edge="true"] .label::before {
   display: none;
 }
 .root[data-control-glass][data-ad] .region[data-region="bottom"] {
-  border: 1px solid rgb(255 255 255 / .12);
+  border: var(--control-glass-border-width) solid var(--ad-glass-line);
   border-radius: var(--control-glass-radius);
-  background: #1a1f35;
+  background: var(--ad-glass-surface);
   backdrop-filter: none;
   box-shadow: none;
 }
 .root[data-control-glass][data-ad] .region[data-region="bottom"] > .glass {
   display: none;
+}
+.chapter-cut {
+  position: absolute;
 }
 .marker {
   width: var(--lux-spacing-tight);
@@ -3758,9 +3755,13 @@ export class LuxPlayerElement extends HTMLElement {
     track.after(this.#adDots.node);
 
     const adRemaining = element("span", { class: "ad-remaining", dir: "ltr", "aria-hidden": "true" });
+    adRemaining.style.fontSize = AD_CLOCK_SIZE;
     const adFill = element("div", { part: "ad-progress-fill", class: "ad-fill" });
+    adFill.style.background = "var(--lux-color-seekbar-ad, #fff)";
+    const adRail = element("div", { class: "ad-rail" }, [adFill]);
+    adRail.style.background = "rgb(255 255 255 / .22)";
     const adProgress = element("div", { part: "ad-progress", class: "ad-progress", role: "progressbar", "aria-valuemin": "0" }, [
-      adRemaining, element("div", { class: "ad-rail" }, [adFill]),
+      adRemaining, adRail,
     ]);
 
     const progress = element("div", { class: "progress" });
@@ -5129,6 +5130,8 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #renderAdProgress() {
+    this.#root.style.setProperty("--ad-glass-surface", "#1a1f35");
+    this.#root.style.setProperty("--ad-glass-line", "rgb(255 255 255 / .12)");
     const { adProgress, adRemaining, adFill } = this.#parts;
     const ad = this.#sections.seek_bar?.ad;
     const slot = this.#controlNodes.get("play_pause")?.node.parentElement;
@@ -5169,6 +5172,7 @@ export class LuxPlayerElement extends HTMLElement {
       .filter((time) => time > range.start && time < range.end)
       .map((time) => {
         const node = element("div", { part: "seekbar-chapter", class: "chapter-cut" });
+        Object.assign(node.style, CHAPTER_CUT);
         node.style.insetInlineStart = `${percent(time - range.start, range.length)}%`;
         return node;
       });
