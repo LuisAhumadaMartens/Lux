@@ -1331,6 +1331,11 @@
       "type": "enum",
       "url": "reference/settings/ui/#ui.progress.wake"
     },
+    "ui.seek_on_horizontal_scroll": {
+      "default": false,
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.seek_on_horizontal_scroll"
+    },
     "ui.size.aspect_ratio": {
       "default": "16:9",
       "themeable": "optional",

@@ -1284,6 +1284,15 @@ class AppleWorkflowTest(unittest.TestCase):
         self.assertLess(create, boot)
         self.assertLess(boot, test)
 
+    def test_conformance_runs_on_every_latest_unsanitised_simulator(self):
+        steps = self.workflow["jobs"]["simulator"]["steps"]
+        conformance = next(step for step in steps if step.get("name") == "Run the Apple conformance set")
+        self.assertEqual(
+            conformance["if"],
+            "!cancelled() && steps.select.outcome == 'success' && matrix.sanitizer == 'none' && "
+            "matrix.runtime == 'latest'",
+        )
+
     def test_labelling_a_pull_request_starts_the_workflow(self):
         self.assertCountEqual(self.workflow["on"]["pull_request"]["types"],
                               ["opened", "synchronize", "reopened", "labeled"])

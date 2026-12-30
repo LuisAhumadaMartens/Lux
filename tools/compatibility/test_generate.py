@@ -62,6 +62,48 @@ class CompatibilityMatrixTest(unittest.TestCase):
             generate.validate(changed)
 
 
+class AndroidEvidenceTest(unittest.TestCase):
+    def setUp(self):
+        self.directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        raw = {"schema": 1, "outcome": "passed", "cases": [
+            {"name": name, "outcome": "passed"} for name in results.ANDROID_STREAM_CASES
+        ]}
+        self.report = [results.from_android_report(
+            raw, commit="a" * 40, created="2026-12-30T05:11:10Z", run=results.run_record("123", "1"),
+            job_id="456", emulator="phone-api28")]
+
+    def load_evidence(self):
+        (self.directory / "report.json").write_text(json.dumps(self.report), encoding="utf-8")
+        return generate.load_android_evidence(self.directory)
+
+    def test_emulator_evidence_is_attached_only_to_matching_android_cells(self):
+        links = self.load_evidence()
+        self.assertEqual(set(links), {"Progressive MP4 / fMP4", "HLS (TS, fMP4/CMAF)"})
+        document = generate.render_document(generate.load(), android_evidence=links)
+        for feature, (link,) in links.items():
+            row = next(line for line in document.splitlines() if line.startswith(f"| {feature} |"))
+            self.assertIn(link, row.split("|")[4])
+            self.assertEqual(document.count(link), 1)
+        self.assertIn("reference-device checks for hardware decoding, tunnelling", document)
+
+    def test_skipped_case_provides_no_evidence_for_its_feature(self):
+        case = self.report[0]["cases"][0]
+        case["status"] = "skipped"
+        self.assertNotIn(case["feature"], self.load_evidence())
+
+    def test_incorrect_api_level_job_or_feature_is_rejected(self):
+        cases = self.report[0]["cases"]
+        environment = self.report[0]["environment"]
+        for target, key, value, message in (
+            (environment, "os", "API 36", "expected an Android emulator stream report"),
+            (cases[0], "evidence", f"{generate.WEB_RUNS}/100/job/200", "expected one emulator test job"),
+            (cases[0], "feature", "DASH", "invalid Android playback case"),
+        ):
+            with self.subTest(key=key), patch.dict(target, {key: value}):
+                with self.assertRaisesRegex(generate.MatrixError, message):
+                    self.load_evidence()
+
+
 class WebEvidenceTest(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -93,6 +135,8 @@ class WebEvidenceTest(unittest.TestCase):
             generate, "AD_RESULTS", self.directory / "ads"
         ), patch.object(
             generate, "APPLE_RESULTS", self.directory / "apple"
+        ), patch.object(
+            generate, "ANDROID_RESULTS", self.directory / "android"
         ):
             outputs = generate.render()
         original = generate.render_document(generate.load())
@@ -276,9 +320,14 @@ class AppleEvidenceTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             (directory / "ipad.json").write_text(json.dumps(report), encoding="utf-8")
+            report["environment"]["device"] = "Apple TV 4K (3rd generation)"
+            (directory / "apple-tv.json").write_text(json.dumps(report), encoding="utf-8")
             apple_evidence = generate.load_apple_evidence(directory)
         self.assertEqual(apple_evidence, {
-            "Progressive MP4 / fMP4": [f"[iPad mini (A17 Pro) simulator 26.5, 1 passed]({run['url']})"],
+            "Progressive MP4 / fMP4": [
+                f"[Apple TV 4K (3rd generation) simulator 26.5, 1 passed]({run['url']})",
+                f"[iPad mini (A17 Pro) simulator 26.5, 1 passed]({run['url']})",
+            ],
         })
         data = generate.load()
         original = generate.render_document(data).splitlines()
@@ -287,7 +336,8 @@ class AppleEvidenceTest(unittest.TestCase):
         self.assertEqual(len(changes), 1)
         before, after = changes[0]
         self.assertEqual(before.split("|")[:-2], after.split("|")[:-2])
-        self.assertIn(run["url"], after.split("|")[-2])
+        for link in apple_evidence["Progressive MP4 / fMP4"]:
+            self.assertIn(link, after.split("|")[-2])
 
     def test_apple_codec_links_require_passing_fixture_tests_from_one_simulator(self):
         run = results.run_record("12345", "2")

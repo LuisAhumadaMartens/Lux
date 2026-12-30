@@ -209,6 +209,7 @@ export interface LuxSettingValues {
   "ui.progress.rest": "hidden" | "line" | "buffered";
   "ui.progress.segments": "none" | "chapters";
   "ui.progress.wake": "always" | "hover" | "proximity";
+  "ui.seek_on_horizontal_scroll": boolean;
   "ui.size.aspect_ratio": string;
   "ui.size.dynamic.follow_ads": boolean;
   "ui.size.dynamic.max_aspect_ratio": string;

@@ -209,6 +209,7 @@ export const settingKinds = Object.freeze({
   "ui.progress.rest": "enum",
   "ui.progress.segments": "enum",
   "ui.progress.wake": "enum",
+  "ui.seek_on_horizontal_scroll": "boolean",
   "ui.size.aspect_ratio": "string",
   "ui.size.dynamic.follow_ads": "boolean",
   "ui.size.dynamic.max_aspect_ratio": "string",
