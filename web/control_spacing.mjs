@@ -73,6 +73,7 @@ export function controlSpacing(spacing, { width, height, touch, tv, target, edge
   const buttonGap = sizes.button_gap_px * scale;
   const rowGap = sizes.row_gap_px * scale;
   const bottom = sizes.bottom_px * scale;
+  const halfRow = Math.floor(rowGap / 2);
   return {
     box,
     gap: sizes.gap_px * scale,
@@ -82,7 +83,8 @@ export function controlSpacing(spacing, { width, height, touch, tv, target, edge
     bottom,
     buttonAcross: Math.min(buttonGap / 2, reach),
     buttonBelow: Math.min(bottom + (inset?.bottom ?? 0), reach),
-    rowReach: Math.min(rowGap / 2, reach),
+    rowReach: Math.min(halfRow, reach),
+    seekReach: Math.min(rowGap - halfRow, reach),
     glassTop: inset === null ? GLASS_TOP * scale : inset.block,
     glass: inset,
     edgeInset: (portrait ? PORTRAIT_EDGE_INSET : EDGE_INSET) * scale,

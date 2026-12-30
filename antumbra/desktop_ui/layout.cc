@@ -1699,7 +1699,7 @@ class Packer {
   [[nodiscard]] Rect SeekTarget(const Rect& place, bool flush) const {
     const float height = std::max(style_->target, place.height);
     const float centred = place.Centre().y - (height / 2);
-    const float below = above_row_ ? Bar().row_reach : Bar().button_below;
+    const float below = above_row_ ? Bar().seek_reach : Bar().button_below;
     return Rect{place.x,
                 flush ? place.Bottom() - height
                       : std::min(centred, place.Bottom() + below - height),
@@ -2101,7 +2101,9 @@ BarSpacing BarSpacingFor(const umbra::ui::ControlSpacing& spacing,
   sizes.reach = (conditions.target - sizes.box) / 2;
   sizes.button_across = std::min(sizes.button_gap / 2, sizes.reach);
   sizes.button_below = std::min(sizes.bottom, sizes.reach);
-  sizes.row_reach = std::min(sizes.row_gap / 2, sizes.reach);
+  const float half_row = std::floor(sizes.row_gap / 2);
+  sizes.row_reach = std::min(half_row, sizes.reach);
+  sizes.seek_reach = std::min(sizes.row_gap - half_row, sizes.reach);
   sizes.scale = scale;
   return sizes;
 }
