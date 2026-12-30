@@ -3,7 +3,6 @@
     - slider "Seek": "0.0083"
     - button "Pause"
     - button "Mute"
-    - slider "Volume": "1"
     - text: 0:05 / 10:00
     - button "Statistics"
     - button "Full screen"
