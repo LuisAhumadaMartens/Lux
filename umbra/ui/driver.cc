@@ -92,6 +92,7 @@ void UiDriver::SetDefaultSeekMode(DefaultSeekMode mode) {
 
 void UiDriver::SetConfig(UiConfig config) {
   const bool menu_changed =
+      config.themed_menu != Config().themed_menu ||
       config.viewport_controls != Config().viewport_controls ||
       (config.viewport_controls != ViewportControls::kWide &&
        (config.pip_enabled != Config().pip_enabled ||
@@ -486,8 +487,9 @@ void UiDriver::RefreshMenu(bool animate_captions) {
       .mute = !AllowsViewportControl(viewport, ControlId::kMute) &&
               std::ranges::find(hidden, "mute") == hidden.end(),
       .muted = sent_.muted};
-  std::shared_ptr<const MenuNode> menu = BuildPlayerMenu(
-      tracks, manual_quality_id_, compact, sent_.live && has_sent_);
+  std::shared_ptr<const MenuNode> menu =
+      BuildPlayerMenu(tracks, manual_quality_id_, compact,
+                      sent_.live && has_sent_, Config().themed_menu);
   if (menu_ != nullptr && *menu_ == *menu) {
     return;
   }

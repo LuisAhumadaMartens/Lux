@@ -7,7 +7,7 @@
   "description": "Two rows with a thin bar that opens when the pointer comes near, and settings as a quiet list.",
   "licence": "Apache-2.0",
   "requires": {
-    "contract": 1
+    "contract": 2
   },
   "schemes": [
     "dark"
@@ -77,7 +77,18 @@
     "pip": "icons/pip.svg",
     "captions": "icons/captions.svg",
     "spinner": "icons/spinner.svg",
-    "open_external": "icons/open-external.svg"
+    "open_external": "icons/open-external.svg",
+    "arrow_up": "icons/arrow-up.svg",
+    "arrow_right": "icons/arrow-right.svg",
+    "arrow_down": "icons/arrow-down.svg",
+    "arrow_left": "icons/arrow-left.svg",
+    "back": "icons/back.svg",
+    "check": "icons/check.svg",
+    "chevron": "icons/chevron.svg",
+    "close": "icons/close.svg",
+    "copy": "icons/copy.svg",
+    "captions_on": "icons/captions-on.svg",
+    "stats": "icons/stats.svg"
   },
   "animations": {
     "controls.show": {
@@ -237,6 +248,7 @@
       "color": "{color.surface.scrim}"
     }
   },
+  "settingsMenu": "list",
   "layoutDefaults": {
     "desktop": "two_rows",
     "mobile": "two_rows",
