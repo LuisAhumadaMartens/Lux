@@ -188,6 +188,17 @@ public enum ThemeIconId: String, CaseIterable, Sendable {
   case volume_low = "volume_low"
   case volume_off = "volume_off"
   case volume_on = "volume_on"
+  case arrow_down = "arrow_down"
+  case arrow_left = "arrow_left"
+  case arrow_right = "arrow_right"
+  case arrow_up = "arrow_up"
+  case back = "back"
+  case captions_on = "captions_on"
+  case check = "check"
+  case chevron = "chevron"
+  case close = "close"
+  case copy = "copy"
+  case stats = "stats"
 }
 
 public enum ThemeControlId: String, CaseIterable, Sendable {

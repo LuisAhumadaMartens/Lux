@@ -43,7 +43,8 @@
         "bottom_px": { "description": "From the controls to the lower edge.", "type": "integer", "minimum": 0, "maximum": 64 },
         "gap_px": { "description": "Between the parts of a row.", "type": "integer", "minimum": 1, "maximum": 64 },
         "buttons_px": { "description": "Between the buttons on the right.", "type": "integer", "minimum": 0, "maximum": 64 },
-        "rows_px": { "description": "Between two rows of controls.", "type": "integer", "minimum": 0, "maximum": 64 }
+        "rows_px": { "description": "Between two rows of controls.", "type": "integer", "minimum": 0, "maximum": 64 },
+        "captions_px": { "description": "From the captions to the lower edge while the controls show.", "type": "integer", "minimum": 1, "maximum": 256 }
       }
     },
     "glass": { "description": "Whether the controls sit on glass.", "enum": ["never", "awake", "always"] },

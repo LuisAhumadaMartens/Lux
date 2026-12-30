@@ -6,6 +6,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -419,9 +420,10 @@ class Rasteriser {
         return status;
       }
       Layer cover;
-      ScanRings(FillRings(*lines), style.fill_rule, width_, height_, cover);
-      if (auto status = Composite(cover, style.fill, style.fill_opacity, user,
-                                  destination);
+      const PixelBounds bounds =
+          ScanRings(FillRings(*lines), style.fill_rule, width_, height_, cover);
+      if (auto status = Composite(cover, bounds, style.fill, style.fill_opacity,
+                                  user, destination);
           !status.ok()) {
         return status;
       }
@@ -441,15 +443,17 @@ class Rasteriser {
         return status;
       }
       Layer cover;
-      ScanRings(*outline, FillRule::kNonZero, width_, height_, cover);
-      return Composite(cover, style.stroke, style.stroke_opacity, user,
+      const PixelBounds bounds =
+          ScanRings(*outline, FillRule::kNonZero, width_, height_, cover);
+      return Composite(cover, bounds, style.stroke, style.stroke_opacity, user,
                        destination);
     }
     return absl::OkStatus();
   }
 
-  absl::Status Composite(const Layer& cover, const Paint& paint, double opacity,
-                         const Box& user, Layer& destination) {
+  absl::Status Composite(const Layer& cover, const PixelBounds& bounds,
+                         const Paint& paint, double opacity, const Box& user,
+                         Layer& destination) {
     std::optional<Gradient> gradient;
     if (paint.kind == PaintKind::kGradient) {
       std::vector<size_t> stops;
@@ -470,16 +474,21 @@ class Rasteriser {
       }
     }
     if (!gradient) {
-      std::ranges::transform(cover, destination, destination.begin(),
-                             [opacity](float covered, float below) {
-                               const auto source =
-                                   static_cast<float>(covered * opacity);
-                               return source + (below * (1 - source));
-                             });
+      for (int y = bounds.top; y < bounds.bottom; ++y) {
+        const size_t start = (static_cast<size_t>(y) * width_) + bounds.left;
+        const size_t length = bounds.right - bounds.left;
+        const auto under = std::span(destination).subspan(start, length);
+        std::ranges::transform(
+            std::span(cover).subspan(start, length), under, under.begin(),
+            [opacity](float covered, float below) {
+              const auto source = static_cast<float>(covered * opacity);
+              return source + (below * (1 - source));
+            });
+      }
       return absl::OkStatus();
     }
-    for (int y = 0; y < height_; ++y) {
-      for (int x = 0; x < width_; ++x) {
+    for (int y = bounds.top; y < bounds.bottom; ++y) {
+      for (int x = bounds.left; x < bounds.right; ++x) {
         const size_t at = (static_cast<size_t>(y) * width_) + x;
         if (cover[at] <= 0) {
           continue;

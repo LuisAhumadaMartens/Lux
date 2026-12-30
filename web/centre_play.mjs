@@ -125,6 +125,10 @@ export class CentrePlay {
     return this.#node;
   }
 
+  get icon() {
+    return this.#icon;
+  }
+
   get glass() {
     return {
       node: this.#node,

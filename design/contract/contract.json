@@ -1,5 +1,5 @@
 {
-  "contract": 1,
+  "contract": 2,
   "format": 1,
   "schemes": [
     "dark",
@@ -557,12 +557,36 @@
       "spinner",
       "volume_low",
       "volume_off",
-      "volume_on"
+      "volume_on",
+      "arrow_down",
+      "arrow_left",
+      "arrow_right",
+      "arrow_up",
+      "back",
+      "captions_on",
+      "check",
+      "chevron",
+      "close",
+      "copy",
+      "stats"
     ],
     "route": [
       "airplay",
       "cast"
-    ]
+    ],
+    "introduced": {
+      "arrow_down": 2,
+      "arrow_left": 2,
+      "arrow_right": 2,
+      "arrow_up": 2,
+      "back": 2,
+      "captions_on": 2,
+      "check": 2,
+      "chevron": 2,
+      "close": 2,
+      "copy": 2,
+      "stats": 2
+    }
   },
   "controls": {
     "placeable": [
@@ -629,6 +653,10 @@
       "controlsPerSlot": 32
     }
   },
+  "settingsMenu": {
+    "styles": ["panel", "list", "sheet", "drawer"],
+    "default": "panel"
+  },
   "animations": {
     "limits": {
       "transitionMs": 2000,
@@ -669,7 +697,13 @@
       "items",
       "knob",
       "track",
-      "preview"
+      "preview",
+      "menu",
+      "menu.header",
+      "menu.categories",
+      "menu.page",
+      "menu.rows",
+      "menu.selection"
     ],
     "slots": {
       "controls.show": {
@@ -784,6 +818,34 @@
           "track",
           "preview"
         ]
+      },
+      "menu.open": {
+        "kind": "transition",
+        "direction": "forwards",
+        "reduced": false,
+        "icons": [],
+        "targets": ["menu", "menu.header", "menu.categories", "menu.page", "menu.rows"]
+      },
+      "menu.page": {
+        "kind": "transition",
+        "direction": "forwards",
+        "reduced": false,
+        "icons": [],
+        "targets": ["menu", "menu.header", "menu.categories", "menu.page", "menu.rows"]
+      },
+      "menu.choice": {
+        "kind": "transition",
+        "direction": "forwards",
+        "reduced": false,
+        "icons": [],
+        "targets": ["menu.selection"]
+      },
+      "menu.close": {
+        "kind": "transition",
+        "direction": "forwards",
+        "reduced": false,
+        "icons": [],
+        "targets": ["menu", "menu.header", "menu.categories", "menu.page", "menu.rows"]
       },
       "error": {
         "kind": "transition",
@@ -900,6 +962,7 @@
       "ui.controls.idle": "optional",
       "ui.controls.shadows": "optional",
       "ui.controls.spacing.bottom_px": "optional",
+      "ui.controls.spacing.captions_px": "optional",
       "ui.controls.spacing.button_gap_px": "optional",
       "ui.controls.spacing.gap_px": "optional",
       "ui.controls.spacing.row_gap_px": "optional",

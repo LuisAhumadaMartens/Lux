@@ -197,6 +197,7 @@ export const settingKinds = Object.freeze({
   "ui.controls.shadows": "boolean",
   "ui.controls.spacing.bottom_px": "integer",
   "ui.controls.spacing.button_gap_px": "integer",
+  "ui.controls.spacing.captions_px": "integer",
   "ui.controls.spacing.gap_px": "integer",
   "ui.controls.spacing.row_gap_px": "integer",
   "ui.controls.spacing.side_px": "integer",

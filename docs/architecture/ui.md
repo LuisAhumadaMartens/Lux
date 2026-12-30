@@ -505,6 +505,9 @@ the result to the renderer.
   theme. They measure from a 24-pixel icon. A renderer keeps every target at `target.minimum` and widens a gap between
   two buttons where the targets would overlap. It derives the values for small, portrait, touch and television
   players itself ([ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md)).
+- `ui.controls.spacing.captions_px` is the height of the captions above the lower edge while the controls show. When the
+  controls hide, captions rest 24 pixels above the edge, or 12 in a small player without touch. Renderers derive the heights for small,
+  portrait, live, touch and television players, and limit the text to 15, 13 and 12 pixels as the player gets smaller.
 - `ui.controls.shadows` puts a shadow behind the icons, the time, the played line and the knob. An ad break and high
   contrast draw the bar without it.
 - `ui.controls.centre_play` shows a play button in the middle of a paused video. The renderer sends the same intent as
