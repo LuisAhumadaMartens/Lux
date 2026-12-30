@@ -94,6 +94,7 @@ void UiDriver::SetDefaultSeekMode(DefaultSeekMode mode) {
 void UiDriver::SetConfig(UiConfig config) {
   const bool menu_changed =
       config.themed_menu != Config().themed_menu ||
+      config.menu_controls != Config().menu_controls ||
       config.viewport_controls != Config().viewport_controls ||
       (config.viewport_controls != ViewportControls::kWide &&
        (config.pip_enabled != Config().pip_enabled ||
@@ -513,10 +514,12 @@ void UiDriver::RefreshMenu(bool animate_captions) {
   const auto& hidden = Config().hidden_controls;
   const CompactMenuControls compact{
       .picture_in_picture =
-          Config().pip_enabled && State().pip_available &&
+          Config().menu_controls && Config().pip_enabled &&
+          State().pip_available &&
           !AllowsViewportControl(viewport, ControlId::kPictureInPicture) &&
           std::ranges::find(hidden, "pip") == hidden.end(),
-      .mute = !AllowsViewportControl(viewport, ControlId::kMute) &&
+      .mute = Config().menu_controls &&
+              !AllowsViewportControl(viewport, ControlId::kMute) &&
               std::ranges::find(hidden, "mute") == hidden.end(),
       .muted = sent_.muted};
   std::shared_ptr<const MenuNode> menu = BuildPlayerMenu(

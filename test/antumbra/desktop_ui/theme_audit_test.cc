@@ -47,6 +47,8 @@ namespace {
 using umbra::ui::ControlId;
 using umbra::ui::ControlView;
 
+constexpr float kPanelRow = 29;
+constexpr float kPanelHeader = 32;
 constexpr std::array kWindows = {
     Size{1920, 1080}, Size{1280, 720}, Size{960, 540}, Size{640, 360},
     Size{480, 270},   Size{426, 240},  Size{320, 180}, Size{360, 640}};
@@ -380,7 +382,14 @@ class ThemeAuditTest : public ::testing::Test {
     const Rect screen{0, 0, window.width, window.height};
     for (const MenuRowLayout& row : layout.menu->rows) {
       EXPECT_GE(row.hit.width, style_.target);
-      EXPECT_GE(row.hit.height, style_.target);
+      if (!layout.menu->look.has_value()) {
+        EXPECT_GE(row.hit.height, style_.target);
+      } else if (row.hit.Bottom() < layout.menu->panel.Bottom()) {
+        EXPECT_FLOAT_EQ(row.hit.height, row.header ? kPanelHeader : kPanelRow);
+      } else {
+        EXPECT_TRUE(layout.menu->more_below);
+        EXPECT_FALSE(row.highlighted);
+      }
       EXPECT_EQ(row.hit.Intersected(screen), row.hit);
       EXPECT_FALSE(row.label.text.empty());
       if (row.highlighted) {

@@ -320,6 +320,8 @@ class DesktopWindow::Impl final
         [this](umbra::ui::UiConfig updated) {
           updated.theme_layout = theme_.layout;
           updated.viewport_controls = driver_->Config().viewport_controls;
+          updated.themed_menu = driver_->Config().themed_menu;
+          updated.menu_controls = driver_->Config().menu_controls;
           updated.animated_slots = driver_->Config().animated_slots;
           updated.reduced_animation_slots =
               driver_->Config().reduced_animation_slots;
@@ -932,6 +934,8 @@ class DesktopWindow::Impl final
         player_, umbra::ui::Layout::kDesktop, driver_->Config().rtl);
     config.theme_layout = theme_.layout;
     config.viewport_controls = driver_->Config().viewport_controls;
+    config.themed_menu = driver_->Config().themed_menu;
+    config.menu_controls = driver_->Config().menu_controls;
     driver_->SetConfig(std::move(config));
   }
 
