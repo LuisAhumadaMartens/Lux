@@ -192,6 +192,10 @@ serve all three classes. An empty effective `ui.layout.<class>` selects that cla
 value must name a layout serving the active class. An unsupported class or invalid override fails selection.
 For example, Harbour serves mobile with both `edge` and `hybrid` and defaults to `hybrid` in either key order.
 
+The desktop and web renderers apply shared [narrow-player defaults](../architecture/theme-bundle.md#narrow-players)
+after selecting a layout. The defaults use the player's own width and preserve settings focus when that width changes.
+Controls moved into settings retain the integrator's visibility choices.
+
 ### Themes are a settings layer
 
 Everything a theme chooses, as opposed to defines, is a setting. ADR-0017's precedence gains one layer:

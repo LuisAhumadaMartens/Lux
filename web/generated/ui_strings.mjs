@@ -155,6 +155,12 @@ export const uiStrings = {
     "en-XA": "[Óff ~~~]",
     "ru": "Выкл."
   },
+  "menu.close": {
+    "ar-XB": "[Close]",
+    "en": "Close",
+    "en-XA": "[Çlósé ~~~]",
+    "ru": "Закрыть"
+  },
   "menu.literal": {
     "ar-XB": "[{text}]",
     "en": "{text}",

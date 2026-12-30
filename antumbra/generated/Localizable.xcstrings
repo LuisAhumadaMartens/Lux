@@ -781,6 +781,36 @@
         }
       }
     },
+    "menu.close": {
+      "comment": "Accessible label for the button that closes the settings menu.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрыть"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Çlósé ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Close]"
+          }
+        }
+      }
+    },
     "menu.literal": {
       "comment": "Menu entry whose text comes from the media, such as an audio track name or a quality level. The text is shown as given.",
       "extractionState": "manual",

@@ -141,6 +141,7 @@ export const settingKinds = Object.freeze({
   "playback.rate.max": "double",
   "playback.rate.min": "double",
   "playback.seek.default_mode": "enum",
+  "playback.seek.drag_mode": "enum",
   "playback.seek.fast_mode_snap": "enum",
   "playback.sync.audio_offset_ms": "integer",
   "playback.sync.frame_drop_lateness_percent": "integer",
