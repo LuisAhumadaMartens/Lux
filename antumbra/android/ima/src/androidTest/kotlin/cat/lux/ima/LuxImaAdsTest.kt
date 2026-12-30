@@ -126,6 +126,7 @@ class LuxImaAdsTest {
     private fun play(
         response: (LuxMediaServer, MutableMap<String, ByteArray>) -> String,
         until: LuxImaAdEventType = LuxImaAdEventType.AllAdsCompleted,
+        midrollCueSeconds: Double? = null,
         remote: (Playback) -> Unit = {},
         check: (Playback) -> Unit,
     ) {
@@ -154,10 +155,20 @@ class LuxImaAdsTest {
                         ads.addFriendlyObstruction(controls, LuxImaObstructionPurpose.VideoControls, "Player controls")
                         player.source = server.url(CONTENT)
                         ads.requestAdsFromResponse(xml)
-                        player.play()
+                        if (midrollCueSeconds == null) player.play()
                         Playback(player, ads, recorder)
                     }
                 try {
+                    if (midrollCueSeconds != null) {
+                        await({ "IMA did not register the $midrollCueSeconds s cue: ${playback.recorder}" }) {
+                            playback.recorder.errors.isNotEmpty() ||
+                                playback.player.adBreaks.any { it.contentStart == midrollCueSeconds }
+                        }
+                        onMain {
+                            assertEquals(playback.recorder.toString(), emptyList<String>(), playback.recorder.errors)
+                            playback.player.play()
+                        }
+                    }
                     await({ "Expected $until: ${playback.recorder}" }, between = { remote(playback) }) {
                         playback.player.linearAd?.let {
                             if (it.position > 0.0 && playback.contentPositionDuringAd == null) {
@@ -222,6 +233,7 @@ class LuxImaAdsTest {
                 val ad = inline(server.url(LONG_AD), 8, "skipoffset=\"00:00:02\"")
                 vmap(ad, "00:00:03.000" to "mid")
             },
+            midrollCueSeconds = MIDROLL_SECONDS,
             remote = { if (television) pressCentreOnceSkippable(it) },
         ) { playback ->
             val recorder = playback.recorder
