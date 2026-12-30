@@ -87,6 +87,8 @@ struct SurfaceArea {
   friend bool operator==(const SurfaceArea&, const SurfaceArea&) = default;
 };
 
+enum class TimeSide { kPrimary, kSecondary };
+
 struct Layout {
   Size viewport;
   umbra::ui::ViewportControls viewport_controls =
@@ -117,7 +119,7 @@ struct Layout {
   [[nodiscard]] const ControlLayout* Find(umbra::ui::ControlId id) const;
   [[nodiscard]] std::optional<umbra::ui::ControlId> HitTest(Point point) const;
   [[nodiscard]] bool MenuCoversChrome() const;
-  [[nodiscard]] bool HitsClock(Point point) const;
+  [[nodiscard]] std::optional<TimeSide> HitClock(Point point) const;
   [[nodiscard]] bool InBand(Point point) const;
   [[nodiscard]] bool IntersectsProviderReserved(const Rect& view) const;
 };
@@ -135,8 +137,6 @@ struct LayoutInput {
 
 [[nodiscard]] std::optional<MenuLayout> PlaceMenu(const LayoutInput& input,
                                                   const Layout& layout);
-
-enum class TimeSide { kPrimary, kSecondary };
 
 [[nodiscard]] std::string TimeText(const umbra::ui::SeekBarSection& seek_bar,
                                    umbra::ui::TimeMode mode, TimeSide side,

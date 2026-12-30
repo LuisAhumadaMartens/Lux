@@ -959,10 +959,17 @@ bool Layout::MenuCoversChrome() const {
   return menu.has_value() && viewport_controls != ViewportControls::kWide;
 }
 
-bool Layout::HitsClock(Point point) const {
-  return clock_cycle &&
-         ((time_box && time_box->Contains(point)) ||
-          (secondary_time_box && secondary_time_box->Contains(point)));
+std::optional<TimeSide> Layout::HitClock(Point point) const {
+  if (!clock_cycle) {
+    return std::nullopt;
+  }
+  if (time_box && time_box->Contains(point)) {
+    return TimeSide::kPrimary;
+  }
+  if (secondary_time_box && secondary_time_box->Contains(point)) {
+    return TimeSide::kSecondary;
+  }
+  return std::nullopt;
 }
 
 bool Layout::IntersectsProviderReserved(const Rect& view) const {

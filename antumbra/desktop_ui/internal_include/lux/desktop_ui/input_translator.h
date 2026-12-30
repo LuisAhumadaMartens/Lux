@@ -114,7 +114,7 @@ class InputTranslator {
   bool pointer_in_band_ = false;
   bool track_reported_ = false;
   bool press_started_on_video_ = false;
-  bool press_started_on_clock_ = false;
+  std::optional<TimeSide> pressed_clock_;
   bool chrome_visible_at_press_ = false;
 };
 

@@ -1107,6 +1107,7 @@ TEST(InputTranslatorTest, EitherClockLabelCanCycleOnRelease) {
   EXPECT_TRUE(Contains<umbra::ui::CycleTimeMode>(click(35.0F, 35.0F)));
   EXPECT_TRUE(Contains<umbra::ui::CycleTimeMode>(click(560.0F, 560.0F)));
   EXPECT_FALSE(Contains<umbra::ui::CycleTimeMode>(click(560.0F, 500.0F)));
+  EXPECT_FALSE(Contains<umbra::ui::CycleTimeMode>(click(35.0F, 560.0F)));
   EXPECT_FALSE(Contains<umbra::ui::CycleTimeMode>(click(500.0F, 560.0F)));
   layout.clock_cycle = false;
   EXPECT_FALSE(Contains<umbra::ui::CycleTimeMode>(click(35.0F, 35.0F)));
