@@ -62,7 +62,6 @@ internal class LuxMediaServer @JvmOverloads constructor(
             return
         }
         var range: MatchResult? = null
-        var origin: String? = null
         while (true) {
             val line = request.readLine()
             if (line.isNullOrEmpty()) {
@@ -71,25 +70,10 @@ internal class LuxMediaServer @JvmOverloads constructor(
             if (line.startsWith("Range:", ignoreCase = true)) {
                 range = RANGE.find(line)
             }
-            if (line.startsWith("Origin:", ignoreCase = true)) {
-                origin = line.substringAfter(':').trim()
-            }
-        }
-        val access = origin?.let {
-            listOf(
-                "Access-Control-Allow-Origin: $it",
-                "Access-Control-Allow-Credentials: true",
-                "Access-Control-Allow-Private-Network: true",
-                "Access-Control-Allow-Headers: *",
-            )
-        }.orEmpty()
-        if (start[0] == "OPTIONS") {
-            response.head("204 No Content", 0, access)
-            return
         }
         val body = files[start[1]]
         if (body == null) {
-            response.head("404 Not Found", 0, access)
+            response.head("404 Not Found", 0, emptyList())
             return
         }
         var first = 0
@@ -99,11 +83,9 @@ internal class LuxMediaServer @JvmOverloads constructor(
             start[1].endsWith(".m3u8") -> "application/vnd.apple.mpegurl"
             start[1].endsWith(".mpd") -> "application/dash+xml"
             start[1].endsWith(".vtt") -> "text/vtt"
-            start[1].endsWith(".xml") -> "text/xml"
             else -> "video/mp4"
         }
         val headers = mutableListOf("Accept-Ranges: bytes", "Content-Type: $type")
-        headers.addAll(access)
         if (range != null) {
             first = range.groupValues[1].toInt()
             range.groupValues[2].toIntOrNull()?.let { last = minOf(it, last) }
