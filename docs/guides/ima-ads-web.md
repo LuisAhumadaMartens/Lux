@@ -82,7 +82,7 @@ focus among the other controls. Clicking the creative opens the landing page. Go
 click-through and the focus behaviour of the SDK.
 
 - [Set up the IMA SDK](https://developers.google.com/interactive-media-ads/docs/sdks/html5/client-side/get-started)
-- [AdsManager focus](https://developers.google.com/interactive-media-ads/docs/sdks/html5/client-side/reference/interface/google.ima.AdsManager#focus)
+- [AdsManager focus](https://developers.google.com/interactive-media-ads/docs/sdks/html5/client-side/reference/interface/google.ima.AdsManager#google.ima.AdsManager.focus)
 
 ### The first tap
 
