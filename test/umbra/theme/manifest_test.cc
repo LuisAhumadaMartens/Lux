@@ -349,6 +349,22 @@ TEST(ManifestTest, SettingValuesAreTyped) {
   }
 }
 
+TEST(ManifestTest, ProgressAndBottomShadeSettingsRejectInvalidValues) {
+  for (const auto& [pointer, value] : {
+           std::pair{"/settings/ui.progress.rest_height_px", "-1"},
+           std::pair{"/settings/ui.progress.awake_height_px", "4.5"},
+           std::pair{"/settings/ui.progress.near_opacity", "1.01"},
+           std::pair{"/settings/ui.progress.show_buffered", "0"},
+           std::pair{"/settings/ui.surface.bottom_shade.height", "1.5"},
+           std::pair{"/settings/ui.surface.bottom_shade.smallest_height",
+                     "-0.5"},
+           std::pair{"/settings/ui.surface.bottom_shade.rest_strength", "2"},
+       }) {
+    const auto diagnostics = ValidateEdited("slate", {{"set", pointer, value}});
+    ExpectRule(diagnostics, "theme.settings.value", pointer);
+  }
+}
+
 TEST(ManifestTest, NewerContractFailsAndOlderPasses) {
   const Contract& embedded = EmbeddedContract();
   const std::string manifest =

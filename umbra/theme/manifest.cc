@@ -192,6 +192,34 @@ bool IsOneOf(const base::JsonValue* value,
          std::ranges::find(allowed, std::string_view(*text)) != allowed.end();
 }
 
+std::optional<std::string> ControlAppearanceSettingProblem(
+    std::string_view key, const base::JsonValue* value) {
+  if (key == "ui.progress.rest_height_px" ||
+      key == "ui.progress.awake_height_px") {
+    const auto height = AsInteger(value);
+    if (!height.has_value() || *height < 0 || *height > 64) {
+      return std::string("a progress height is an integer from 0 to 64");
+    }
+  } else if (key == "ui.progress.show_buffered") {
+    if (!AsBool(value).has_value()) {
+      return std::string("showing the buffered range is a boolean");
+    }
+  } else if (key == "ui.progress.rest_opacity" ||
+             key == "ui.progress.near_opacity" ||
+             key == "ui.surface.bottom_shade.height" ||
+             key == "ui.surface.bottom_shade.smallest_height" ||
+             key == "ui.surface.bottom_shade.rest_strength" ||
+             key == "ui.surface.bottom_shade.near_strength") {
+    const auto fraction = AsNumber(value);
+    if (!fraction.has_value() || *fraction < 0 || *fraction > 1) {
+      return std::string(
+          "an opacity, shade height or shade strength is a "
+          "number from 0 to 1");
+    }
+  }
+  return std::nullopt;
+}
+
 std::optional<std::string> SettingValueProblem(std::string_view key,
                                                const base::JsonValue* value) {
   if (!IsSetting(value)) {
@@ -228,7 +256,7 @@ std::optional<std::string> SettingValueProblem(std::string_view key,
       return std::string("following ads is a boolean");
     }
   }
-  return std::nullopt;
+  return ControlAppearanceSettingProblem(key, value);
 }
 
 bool ReadAnyObject(ManifestContext& context, const base::JsonValue* value,

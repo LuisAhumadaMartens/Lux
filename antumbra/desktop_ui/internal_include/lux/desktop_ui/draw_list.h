@@ -71,6 +71,13 @@ struct GlassCommand {
   friend bool operator==(const GlassCommand&, const GlassCommand&) = default;
 };
 
+struct ShadeCommand {
+  Rect rect;
+  float middle_alpha = 0;
+  float bottom_alpha = 0;
+  friend bool operator==(const ShadeCommand&, const ShadeCommand&) = default;
+};
+
 struct PushClipCommand {
   Rect rect;
   friend bool operator==(const PushClipCommand&,
@@ -97,7 +104,7 @@ struct PopMotionCommand {
 using DrawCommand =
     std::variant<RoundedRectCommand, IconCommand, GlyphCommand, ImageCommand,
                  PushClipCommand, PopClipCommand, GlassCommand,
-                 PushMotionCommand, PopMotionCommand>;
+                 PushMotionCommand, PopMotionCommand, ShadeCommand>;
 
 class DrawList {
  public:
@@ -123,9 +130,10 @@ class DrawList {
                  std::shared_ptr<const umbra::player::BitmapCue> image,
                  float opacity = 1.0F);
   void DrawGlass(const GlassCommand& glass);
+  void DrawShade(const ShadeCommand& shade);
   void PushClip(const Rect& rect);
   void PopClip();
-  void MoveToBack(std::size_t first);
+  void MoveToBack(std::size_t first, std::size_t background = 0);
 
   [[nodiscard]] const std::vector<DrawCommand>& Commands() const {
     return commands_;
