@@ -750,6 +750,7 @@ umbra::ui::UiConfig ThemedConfig(const UiContext& context,
     config.animated_slots = SlotBits(animations->Find("slots"));
     config.reduced_animation_slots =
         SlotBits(animations->Find("reduced_slots"));
+    config.themed_menu = animations->Find("settings_menu") != nullptr;
   }
   return config;
 }

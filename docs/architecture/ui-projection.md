@@ -772,7 +772,8 @@ decoration, and a `path` or `clip` keyframe can.
 
 ### `theme_animations`
 
-`settings_menu` carries the theme's menu style for both motion contexts. Use `panel` when the member is absent.
+`settings_menu` carries the theme's menu style for both motion contexts: `panel` for a theme on contract 2 that names
+no style. The member is absent for a theme on contract 1, which keeps the player's built-in menu.
 `palette` repeats the palette of the snapshot, and `animations` maps the name of each animation slot that the theme fills
 to `{loop, alternate, duration_ms, delay_ms, tracks}`. The animations are those of the active motion context: with reduced
 motion, a slot that the theme gives no reduced form is absent. `slots` lists every slot that the theme fills and

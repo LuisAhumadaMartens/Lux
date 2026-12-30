@@ -577,6 +577,16 @@
         "ru": "Обычная"
       }
     },
+    "menu.subtitles": {
+      "arguments": {},
+      "description": "Settings menu entry that opens the list of subtitle and caption tracks in a menu drawn by the theme.",
+      "locales": {
+        "ar-XB": "[Subtitles]",
+        "en": "Subtitles",
+        "en-XA": "[Súbtítlés ~~~]",
+        "ru": "Субтитры"
+      }
+    },
     "notice.behind_live": {
       "arguments": {},
       "description": "Notice that playback fell behind the live window and continues from the oldest part.",

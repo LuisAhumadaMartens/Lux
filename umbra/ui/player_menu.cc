@@ -114,25 +114,7 @@ MenuNode Choice(std::string id, std::string label_key, bool selected,
                   .label_args = std::move(label_args)};
 }
 
-}
-
-std::string QualityLabel(const QualityOption& option) {
-  if (option.height > 0) {
-    return absl::StrCat(option.height, "p");
-  }
-  if (option.bitrate_bps > 0) {
-    return BitrateText(option.bitrate_bps);
-  }
-  if (!option.label.empty()) {
-    return option.label;
-  }
-  return option.id;
-}
-
-std::shared_ptr<const MenuNode> BuildPlayerMenu(
-    const TrackCatalogue& tracks, std::string_view manual_quality_id,
-    CompactMenuControls compact, bool live) {
-  MenuNode root;
+void AddAudio(const TrackCatalogue& tracks, MenuNode& root) {
   if (tracks.audio.size() > 1) {
     MenuNode submenu = Submenu("audio", "menu.audio");
     for (const AudioOption& option : tracks.audio) {
@@ -142,6 +124,10 @@ std::shared_ptr<const MenuNode> BuildPlayerMenu(
     }
     root.children.push_back(std::move(submenu));
   }
+}
+
+void AddQuality(const TrackCatalogue& tracks,
+                std::string_view manual_quality_id, MenuNode& root) {
   if (tracks.quality.size() > 1) {
     const bool manual = std::ranges::any_of(
         tracks.quality, [manual_quality_id](const QualityOption& option) {
@@ -159,10 +145,39 @@ std::shared_ptr<const MenuNode> BuildPlayerMenu(
     }
     root.children.push_back(std::move(submenu));
   }
+}
+
+}
+
+std::string QualityLabel(const QualityOption& option) {
+  if (option.height > 0) {
+    return absl::StrCat(option.height, "p");
+  }
+  if (option.bitrate_bps > 0) {
+    return BitrateText(option.bitrate_bps);
+  }
+  if (!option.label.empty()) {
+    return option.label;
+  }
+  return option.id;
+}
+
+std::shared_ptr<const MenuNode> BuildPlayerMenu(
+    const TrackCatalogue& tracks, std::string_view manual_quality_id,
+    CompactMenuControls compact, bool live, bool themed) {
+  MenuNode root;
+  if (themed) {
+    AddQuality(tracks, manual_quality_id, root);
+    AddAudio(tracks, root);
+  } else {
+    AddAudio(tracks, root);
+    AddQuality(tracks, manual_quality_id, root);
+  }
   if (!tracks.text.empty()) {
     const bool showing = std::ranges::any_of(
         tracks.text, [](const TextOption& option) { return option.showing; });
-    MenuNode submenu = Submenu("captions", "menu.captions");
+    MenuNode submenu =
+        Submenu("captions", themed ? "menu.subtitles" : "menu.captions");
     submenu.children.push_back(
         Choice(std::string(kTextOffItem), "menu.captions.off", !showing, {}));
     for (const TextOption& option : tracks.text) {

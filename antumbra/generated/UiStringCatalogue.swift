@@ -56,6 +56,7 @@ public enum UiStringCatalogue {
     "menu.quality.auto": ["en": "Auto", "ru": "Авто", "en-XA": "[Áútó ~~~]", "ar-XB": "[Auto]"],
     "menu.speed": ["en": "Speed", "ru": "Скорость", "en-XA": "[Spééd ~~~]", "ar-XB": "[Speed]"],
     "menu.speed.normal": ["en": "Normal", "ru": "Обычная", "en-XA": "[Ñórmál ~~~]", "ar-XB": "[Normal]"],
+    "menu.subtitles": ["en": "Subtitles", "ru": "Субтитры", "en-XA": "[Súbtítlés ~~~]", "ar-XB": "[Subtitles]"],
     "notice.behind_live": ["en": "That part is no longer available. Playing the oldest one.", "ru": "Этот фрагмент больше недоступен. Воспроизводится самый ранний.", "en-XA": "[Thát párt ís ñó lóñgér áváíláblé. Pláýíñg thé óldést óñé. ~~~]", "ar-XB": "[That part is no longer available. Playing the oldest one.]"],
     "notice.dismiss": ["en": "Dismiss", "ru": "Закрыть", "en-XA": "[Dísmíss ~~~]", "ar-XB": "[Dismiss]"],
     "notice.hdr_lost": ["en": "HDR isn’t available on this screen now. Playing in SDR.", "ru": "HDR сейчас недоступен на этом экране. Воспроизводится в SDR.", "en-XA": "[HDR ísñ’t áváíláblé óñ thís sçrééñ ñów. Pláýíñg íñ SDR. ~~~]", "ar-XB": "[HDR isn’t available on this screen now. Playing in SDR.]"],

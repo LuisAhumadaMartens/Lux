@@ -518,6 +518,15 @@
       }
     },
     {
+      "key": "menu.subtitles",
+      "description": "Settings menu entry that opens the list of subtitle and caption tracks in a menu drawn by the theme.",
+      "arguments": {},
+      "locales": {
+        "en": "Subtitles",
+        "ru": "Субтитры"
+      }
+    },
+    {
       "key": "notice.behind_live",
       "description": "Notice that playback fell behind the live window and continues from the oldest part.",
       "arguments": {},

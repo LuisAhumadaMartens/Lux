@@ -54,6 +54,7 @@ export type UiStringKey =
   | "menu.quality.auto"
   | "menu.speed"
   | "menu.speed.normal"
+  | "menu.subtitles"
   | "notice.behind_live"
   | "notice.dismiss"
   | "notice.hdr_lost"
@@ -401,6 +402,12 @@ export const uiStrings = {
     "en": "Normal",
     "en-XA": "[Ñórmál ~~~]",
     "ru": "Обычная"
+  },
+  "menu.subtitles": {
+    "ar-XB": "[Subtitles]",
+    "en": "Subtitles",
+    "en-XA": "[Súbtítlés ~~~]",
+    "ru": "Субтитры"
   },
   "notice.behind_live": {
     "ar-XB": "[That part is no longer available. Playing the oldest one.]",

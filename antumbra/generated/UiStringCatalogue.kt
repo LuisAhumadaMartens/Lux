@@ -58,6 +58,7 @@ internal object UiStringCatalogue {
     "menu.quality.auto" to mapOf("en" to "Auto", "ru" to "Авто", "en-XA" to "[Áútó ~~~]", "ar-XB" to "[Auto]"),
     "menu.speed" to mapOf("en" to "Speed", "ru" to "Скорость", "en-XA" to "[Spééd ~~~]", "ar-XB" to "[Speed]"),
     "menu.speed.normal" to mapOf("en" to "Normal", "ru" to "Обычная", "en-XA" to "[Ñórmál ~~~]", "ar-XB" to "[Normal]"),
+    "menu.subtitles" to mapOf("en" to "Subtitles", "ru" to "Субтитры", "en-XA" to "[Súbtítlés ~~~]", "ar-XB" to "[Subtitles]"),
     "notice.behind_live" to mapOf("en" to "That part is no longer available. Playing the oldest one.", "ru" to "Этот фрагмент больше недоступен. Воспроизводится самый ранний.", "en-XA" to "[Thát párt ís ñó lóñgér áváíláblé. Pláýíñg thé óldést óñé. ~~~]", "ar-XB" to "[That part is no longer available. Playing the oldest one.]"),
     "notice.dismiss" to mapOf("en" to "Dismiss", "ru" to "Закрыть", "en-XA" to "[Dísmíss ~~~]", "ar-XB" to "[Dismiss]"),
     "notice.hdr_lost" to mapOf("en" to "HDR isn’t available on this screen now. Playing in SDR.", "ru" to "HDR сейчас недоступен на этом экране. Воспроизводится в SDR.", "en-XA" to "[HDR ísñ’t áváíláblé óñ thís sçrééñ ñów. Pláýíñg íñ SDR. ~~~]", "ar-XB" to "[HDR isn’t available on this screen now. Playing in SDR.]"),

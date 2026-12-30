@@ -637,12 +637,12 @@ test("fullscreen diagnostics can be reached on a narrow player", async () => {
   const options = { ...contextOptions("iphone"), viewport: { width: 320, height: 640 } };
   await withDemo("", { options }, async ({ page }) => {
     await page.evaluate(() => { document.getElementById("player").statsVisible = true; });
-    const panel = page.locator("#player dl");
+    const panel = page.locator("#player .stats");
     const label = panel.locator("dt", { hasText: "video.webkitEnterFullscreen" });
     assert.match(await panel.evaluate((element) => getComputedStyle(element).overflowY), /^(auto|scroll)$/);
     await label.scrollIntoViewIfNeeded();
     const reachable = await label.evaluate((row) => {
-      const panel = row.parentElement;
+      const panel = row.closest(".stats");
       const bounds = row.getBoundingClientRect();
       const hit = row.getRootNode().elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
       return panel.scrollTop > 0 && hit === row;

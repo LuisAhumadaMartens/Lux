@@ -329,6 +329,12 @@ export const uiStrings = {
     "en-XA": "[Ñórmál ~~~]",
     "ru": "Обычная"
   },
+  "menu.subtitles": {
+    "ar-XB": "[Subtitles]",
+    "en": "Subtitles",
+    "en-XA": "[Súbtítlés ~~~]",
+    "ru": "Субтитры"
+  },
   "notice.behind_live": {
     "ar-XB": "[That part is no longer available. Playing the oldest one.]",
     "en": "That part is no longer available. Playing the oldest one.",
