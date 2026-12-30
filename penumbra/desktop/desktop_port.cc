@@ -6,6 +6,7 @@
 #include <SDL3/SDL_video.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -194,6 +195,24 @@ class DesktopTaskRunner final : public ControlTaskRunner {
   std::thread worker_;
 };
 
+absl::Status PrimeCapturePresenter(GpuPresenter& presenter) {
+  constexpr std::array<uint8_t, 4> kBlackLuma{16, 16, 16, 16};
+  constexpr uint8_t kNeutralChroma = 128;
+  DecodedVideoFrame frame;
+  frame.format = PixelFormat::kI420;
+  frame.width = 2;
+  frame.height = 2;
+  frame.planes = {VideoPlane{.data = kBlackLuma.data(), .stride = 2},
+                  VideoPlane{.data = &kNeutralChroma, .stride = 1},
+                  VideoPlane{.data = &kNeutralChroma, .stride = 1}};
+  PresentRequest request;
+  request.frame = &frame;
+  if (const auto status = presenter.Present(request); !status.ok()) {
+    return status;
+  }
+  return presenter.ReadbackTarget().status();
+}
+
 class CapturingVideoSink final : public VideoSink {
  public:
   CapturingVideoSink(std::shared_ptr<AvSyncCapture> capture,
@@ -229,11 +248,10 @@ class CapturingVideoSink final : public VideoSink {
     presenter_ = std::move(*presenter);
     if (overlay_ != nullptr) {
       presenter_->SetOverlaySource(overlay_);
-      if (const absl::Status primed = presenter_->Present(PresentRequest{});
-          !primed.ok()) {
-        capture_->SetFailure(primed.ToString());
-        return primed;
-      }
+    }
+    if (const auto status = PrimeCapturePresenter(*presenter_); !status.ok()) {
+      capture_->SetFailure(status.ToString());
+      return status;
     }
     frames_ = std::move(frames);
     started_ = true;

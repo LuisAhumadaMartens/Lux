@@ -107,10 +107,15 @@ void CopyPlane(const VideoPlane& source, const PlaneSpec& spec,
   const auto rows = static_cast<size_t>(spec.height);
   const std::span<const uint8_t> input(source.data,
                                        ((rows - 1) * stride) + row_bytes);
+  if (stride == row_bytes) {
+    std::memcpy(destination.data(), input.data(), input.size());
+    return;
+  }
   for (size_t row = 0; row < rows; ++row) {
     const std::span<const uint8_t> line =
         input.subspan(row * stride, row_bytes);
-    std::ranges::copy(line, destination.subspan(row * row_bytes).begin());
+    std::memcpy(destination.subspan(row * row_bytes).data(), line.data(),
+                line.size());
   }
 }
 
