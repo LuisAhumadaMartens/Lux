@@ -1068,6 +1068,9 @@ class Player::Impl {
                       url_interstitials_.Interrupt();
                     }
                   };
+              config.on_url_seek = [this] {
+                url_interstitials_.CancelActive();
+              };
               config.on_output_selection =
                   [this](bool selected, penumbra::MediaTime duration) {
                     OnAdOutputSelection(selected, duration);
@@ -1141,27 +1144,27 @@ class Player::Impl {
 
   const std::string& src() const { return src_; }
 
-  void SetSrc(std::string src) {
+  void SetSrc(std::string src, bool present_interstitials = false) {
     src_ = std::move(src);
     src_set_ = true;
-    Load();
+    Load(present_interstitials);
   }
 
-  void Load() {
+  void Load(bool present_interstitials = false) {
     DiscardPreparedLinearAd();
     if (!ad_machine_) {
-      LoadContent();
+      LoadContent(present_interstitials);
       return;
     }
     const std::weak_ptr<int> alive = alive_;
     const auto previous = ReleaseLinearAd();
-    LoadContent();
+    LoadContent(present_interstitials);
     if (!alive.expired() && !ad_machine_) {
       machine_.AcquireOutput(previous);
     }
   }
 
-  void LoadContent() {
+  void LoadContent(bool present_interstitials) {
     const auto generation = ++load_generation_;
     const std::weak_ptr<int> alive = alive_;
     const auto current = [this, alive, generation] {
@@ -1240,7 +1243,7 @@ class Player::Impl {
       if (ReportPlaybackPath(std::nullopt)) {
         machine_.Load(nullptr);
       }
-    } else if (!LoadThroughUrlPlayer(settings)) {
+    } else if (!LoadThroughUrlPlayer(settings, present_interstitials)) {
       const auto max_mpd_bytes =
           static_cast<std::size_t>(settings.Get(settings::kDashMpdMaxBytes));
       load_path_ = pipeline::PlaybackPathChoice::kPipeline;
@@ -1494,7 +1497,8 @@ class Player::Impl {
         absl::ZeroDuration()));
   }
 
-  bool LoadThroughUrlPlayer(const settings::Snapshot& snapshot) {
+  bool LoadThroughUrlPlayer(const settings::Snapshot& snapshot,
+                            bool present_interstitials) {
     if (src_.empty()) {
       return !ReportPlaybackPath(std::nullopt);
     }
@@ -1514,7 +1518,8 @@ class Player::Impl {
             .preference = snapshot.Get(settings::kPlaybackPath),
             .source_type = type.value_or(source::SourceType::kMp4),
             .capabilities = capabilities,
-            .needs = pipeline::PlaybackPathNeeds{}});
+            .needs = {.external_playback = false,
+                      .interstitials = present_interstitials}});
     if (const auto* failure = std::get_if<base::ErrorDetail>(&result)) {
       const auto generation = load_generation_;
       const std::weak_ptr<int> alive = alive_;
@@ -1542,6 +1547,7 @@ class Player::Impl {
     source.capabilities = capabilities;
     source.allow_external_playback = false;
     source.load_gaps = UrlLoadGaps(snapshot);
+    source.present_interstitials = present_interstitials;
     machine_.LoadUrl(std::move(source));
     return true;
   }
@@ -3702,6 +3708,10 @@ std::unique_ptr<Player> PlayerAccess::Create(
 void PlayerAccess::ReportMetric(Player& player,
                                 const observability::MetricsEvent& event) {
   player.impl_->ReportMetric(event);
+}
+
+void PlayerAccess::SetSrcWithUrlInterstitials(Player& player, std::string url) {
+  player.impl_->SetSrc(std::move(url), true);
 }
 
 CaptionFontSnapshot PlayerAccess::GetCaptionFonts(Player& player) {

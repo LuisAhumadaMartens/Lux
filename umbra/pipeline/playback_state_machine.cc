@@ -2395,6 +2395,9 @@ absl::Status PlaybackStateMachine::IssueUrlSeek(penumbra::MediaTime position,
     return status;
   }
   ticket_ = next;
+  if (UrlInterstitialsRequested() && config_.on_url_seek) {
+    config_.on_url_seek();
+  }
   position_ = position;
   port_state_ = PortState::kNone;
   rebuffering_ = false;
@@ -2929,6 +2932,7 @@ std::unique_ptr<PlaybackStateMachine> PlaybackStateMachine::CreateAdPipeline()
   config.on_transition = {};
   config.on_output_selection = {};
   config.on_url_interstitials = {};
+  config.on_url_seek = {};
   config.on_frames_dropped = {};
   config.on_audio_underruns = {};
   config.on_metric = {};

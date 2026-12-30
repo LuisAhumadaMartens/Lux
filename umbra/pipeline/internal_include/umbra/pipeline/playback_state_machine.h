@@ -94,6 +94,7 @@ class PlaybackStateMachine {
     std::function<void()> on_late_video;
     std::function<void(const penumbra::UrlMediaDescription*)>
         on_url_interstitials;
+    std::function<void()> on_url_seek;
     std::function<void(bool selected, penumbra::MediaTime duration)>
         on_output_selection;
     std::function<void(const observability::MetricsEvent&)> on_metric;

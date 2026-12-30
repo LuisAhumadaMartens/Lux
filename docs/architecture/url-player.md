@@ -198,6 +198,9 @@ and [event controller](https://developer.apple.com/documentation/avfoundation/av
 For native presentation, AVFoundation suspends and resumes the primary player. AVKit or an AirPlay receiver applies
 the stream's navigation restrictions in its interface. A seek made through Lux passes through Umbra's
 `ads.seek.play_skipped_breaks` policy and the reported skip and jump restrictions on the content timeline.
+After a seek redirects to a break, Umbra waits for the port to report the break active and then inactive before
+continuing to the requested position. The schedule can also remove a pending break. Seeking away during an active
+break leaves it eligible for a later seek across its marker.
 The active break has a separate elapsed clock. See Apple's
 [HLS Interstitials specification](https://developer.apple.com/streaming/GettingStartedWithHLSInterstitials.pdf).
 

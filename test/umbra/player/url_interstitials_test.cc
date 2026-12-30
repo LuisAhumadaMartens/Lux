@@ -138,7 +138,36 @@ TEST(UrlInterstitialsTest,
   breaks.Update(report);
   EXPECT_EQ(breaks.ContinueSeek(MediaTime::FromSeconds(23)),
             MediaTime::FromSeconds(24));
-  EXPECT_EQ(breaks.ContinueSeek(MediaTime::FromSeconds(25)),
+  EXPECT_FALSE(breaks.ContinueSeek(MediaTime::FromSeconds(25)));
+  report.active_interstitial_id = "second";
+  breaks.Update(report);
+  EXPECT_FALSE(breaks.ContinueSeek(MediaTime::FromSeconds(24)));
+  report.active_interstitial_id.reset();
+  breaks.Update(report);
+  EXPECT_EQ(breaks.ContinueSeek(MediaTime::FromSeconds(24)),
+            MediaTime::FromSeconds(30));
+}
+
+TEST(UrlInterstitialsTest, AnOvershotMandatoryBreakAppliesToAReplacementSeek) {
+  UrlInterstitials breaks;
+  penumbra::UrlMediaDescription report;
+  report.interstitials = {Marker("mandatory", 10, true)};
+  breaks.Update(report);
+  EXPECT_EQ(breaks.CrossedBySeek(MediaTime::Zero(), MediaTime::FromSeconds(20),
+                                 Policy::kNone),
+            MediaTime::FromSeconds(10));
+  EXPECT_FALSE(breaks.ContinueSeek(MediaTime::FromSeconds(15)));
+  EXPECT_EQ(breaks.CrossedBySeek(MediaTime::FromSeconds(15),
+                                 MediaTime::FromSeconds(12), Policy::kNone),
+            MediaTime::FromSeconds(10));
+  EXPECT_EQ(breaks.CrossedBySeek(MediaTime::FromSeconds(11),
+                                 MediaTime::FromSeconds(30), Policy::kNone),
+            MediaTime::FromSeconds(10));
+  report.active_interstitial_id = "mandatory";
+  breaks.Update(report);
+  report.active_interstitial_id.reset();
+  breaks.Update(report);
+  EXPECT_EQ(breaks.ContinueSeek(MediaTime::FromSeconds(11)),
             MediaTime::FromSeconds(30));
 }
 

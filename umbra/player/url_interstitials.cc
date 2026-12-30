@@ -48,6 +48,10 @@ const penumbra::UrlInterstitial* UrlInterstitials::Find(
 void UrlInterstitials::Interrupt() {
   have_report_ = false;
   schedule_.clear();
+  CancelActive();
+}
+
+void UrlInterstitials::CancelActive() {
   active_.reset();
   elapsed_ = penumbra::MediaTime::Unknown();
 }
@@ -91,18 +95,23 @@ std::optional<AdBreakInfo> UrlInterstitials::ActiveBreak() const {
 std::optional<penumbra::MediaTime> UrlInterstitials::CrossedBySeek(
     penumbra::MediaTime from, penumbra::MediaTime target,
     settings::AdsSeekPlaySkippedBreaks policy) {
-  pending_.clear();
   resume_.reset();
-  if (!from.is_finite() || !target.is_finite() || target <= from) {
+  if (!from.is_finite() || !target.is_finite()) {
+    pending_.clear();
     return std::nullopt;
   }
   std::vector<const penumbra::UrlInterstitial*> crossed;
   for (const auto& marker : schedule_) {
-    if (marker.start > from && marker.start <= target &&
-        !played_.contains(marker.id) && marker.id != active_) {
+    const bool awaiting_mandatory_break =
+        marker.restrict_jump &&
+        std::ranges::find(pending_, marker.id) != pending_.end();
+    if ((marker.start > from || awaiting_mandatory_break) &&
+        marker.start <= target && !played_.contains(marker.id) &&
+        marker.id != active_) {
       crossed.push_back(&marker);
     }
   }
+  pending_.clear();
   std::ranges::stable_sort(crossed, {}, &penumbra::UrlInterstitial::start);
   for (const auto* marker : crossed) {
     if (PlayCrossedBreak(policy, active_.has_value(), marker == crossed.back(),
@@ -129,13 +138,6 @@ std::optional<penumbra::MediaTime> UrlInterstitials::ContinueSeek(
     return played_.contains(id) || Find(id) == nullptr;
   };
   const auto old_size = pending_.size();
-  if (!pending_.empty()) {
-    const auto* first = Find(pending_.front());
-    if (first != nullptr && first->start == redirected_to_ &&
-        current > first->start) {
-      played_.insert(first->id);
-    }
-  }
   const auto remaining = std::ranges::find_if_not(pending_, completed);
   pending_.erase(pending_.begin(), remaining);
   if (pending_.empty()) {

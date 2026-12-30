@@ -90,7 +90,8 @@ absl::Status FakeUrlPlayer::EmitMediaChanged() {
     if (!described.ok()) {
       return described.status();
     }
-    if (faults_.lists_break_only_at_start && played_interstitials_.empty()) {
+    if (faults_.lists_break_only_at_start && active_interstitial_ == nullptr &&
+        played_interstitials_.empty()) {
       described->interstitials.clear();
     }
     change.description =
@@ -196,6 +197,7 @@ absl::Status FakeUrlPlayer::AdvancePresentation(int64_t step) {
             EndMicros());
         Buffer();
       }
+      played_interstitials_.insert(active_interstitial_->id);
       active_interstitial_ = nullptr;
       interstitial_time_ = MediaTime::Unknown();
       const auto status = EmitMediaChanged();
@@ -223,7 +225,6 @@ absl::Status FakeUrlPlayer::AdvancePresentation(int64_t step) {
     step -= next->start.InMicroseconds() - position_micros_;
     position_micros_ = next->start.InMicroseconds();
     active_interstitial_ = &*next;
-    played_interstitials_.insert(next->id);
     interstitial_time_ = MediaTime::Zero();
     const auto status = EmitMediaChanged();
     if (!status.ok()) {

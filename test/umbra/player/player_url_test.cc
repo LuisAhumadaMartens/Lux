@@ -24,6 +24,7 @@
 #include "umbra/player/media_state.h"
 #include "umbra/player/observability.h"
 #include "umbra/player/player.h"
+#include "umbra/player/player_access.h"
 #include "umbra/player/settings.h"
 #include "umbra/player/statistics.h"
 #include "umbra/player/text_track.h"
@@ -169,6 +170,60 @@ TEST_F(PlayerUrlTest, RequestingAvplayerPlaysTheUrlThroughTheUrlPlayer) {
     EXPECT_FALSE(player_->current_ad_break().has_value());
     EXPECT_TRUE(std::isnan(player_->current_ad_break_time()));
   });
+}
+
+TEST_F(PlayerUrlTest, BackwardSeekLeavesAnInterruptedMandatoryBreakUnplayed) {
+  using penumbra::MediaTime;
+  using penumbra::TimeDelta;
+  penumbra::test::FakeUrlMedia media;
+  media.interstitials = {{.id = "midroll",
+                          .start = MediaTime::FromSeconds(2),
+                          .duration = TimeDelta::FromSeconds(3),
+                          .resume_offset = TimeDelta::Zero(),
+                          .restrict_skip = true,
+                          .restrict_jump = true}};
+  port_.UrlPlayers().Serve(std::string(kHlsUrl), std::move(media));
+  Create();
+  Set("ads.seek.play_skipped_breaks", std::string("none"));
+  Do([this] {
+    internal::PlayerAccess::SetSrcWithUrlInterstitials(*player_,
+                                                       std::string(kHlsUrl));
+  });
+  auto* fake = port_.UrlPlayers().Latest();
+  ASSERT_NE(fake, nullptr);
+  ASSERT_TRUE(fake->Config().present_interstitials);
+  Do([fake] { ASSERT_TRUE(fake->Advance(absl::ZeroDuration()).ok()); });
+  Dispatch();
+  StartPlayback();
+  Do([fake] { ASSERT_TRUE(fake->Advance(absl::Seconds(3)).ok()); });
+  Dispatch();
+  Do([this] {
+    ASSERT_TRUE(player_->current_ad_break());
+    EXPECT_EQ(player_->current_ad_break()->id, "midroll");
+    EXPECT_DOUBLE_EQ(player_->current_ad_break_time(), 1.0);
+    ASSERT_TRUE(player_->set_current_time(1.0));
+  });
+  Do([fake] { ASSERT_TRUE(fake->Advance(absl::ZeroDuration()).ok()); });
+  Dispatch();
+  Do([this] {
+    EXPECT_FALSE(player_->current_ad_break());
+    ASSERT_TRUE(player_->set_current_time(7.0));
+  });
+  EXPECT_EQ(fake->Seeks(), (std::vector{MediaTime::FromSeconds(1),
+                                        MediaTime::FromSeconds(2)}));
+  Do([fake] { ASSERT_TRUE(fake->Advance(absl::ZeroDuration()).ok()); });
+  Do([fake] { ASSERT_TRUE(fake->Advance(absl::Seconds(1)).ok()); });
+  Dispatch();
+  Do([this] {
+    ASSERT_TRUE(player_->current_ad_break());
+    EXPECT_EQ(player_->current_ad_break()->id, "midroll");
+    EXPECT_DOUBLE_EQ(player_->current_ad_break_time(), 1.0);
+  });
+  Do([fake] { ASSERT_TRUE(fake->Advance(absl::Seconds(2)).ok()); });
+  Dispatch();
+  EXPECT_EQ(fake->Seeks(),
+            (std::vector{MediaTime::FromSeconds(1), MediaTime::FromSeconds(2),
+                         MediaTime::FromSeconds(7)}));
 }
 
 TEST_F(PlayerUrlTest, ASourceTypeHintMakesAnExtensionlessUrlHls) {

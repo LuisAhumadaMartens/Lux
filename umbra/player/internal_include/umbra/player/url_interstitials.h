@@ -16,6 +16,7 @@ namespace umbra::player::internal {
 class UrlInterstitials {
  public:
   void Interrupt();
+  void CancelActive();
   void Update(const penumbra::UrlMediaDescription& report);
   [[nodiscard]] std::vector<AdBreakInfo> Breaks() const;
   [[nodiscard]] std::optional<AdBreakInfo> ActiveBreak() const;
