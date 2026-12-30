@@ -936,7 +936,9 @@ button[data-control="live"][data-live-edge="true"] .icon {
 }
 .root[data-progress-states] .seekbar:not(:has(input:disabled))[data-knob="always"] .seek-knob,
 .root[data-progress-states] .seekbar:not(:has(input:disabled))[data-knob="awake"]:is([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)) .seek-knob,
-.root[data-progress-states][data-touch-input] .seekbar:not(:has(input:disabled))[data-knob="awake"] .seek-knob {
+.root[data-progress-states][data-touch-input] .seekbar:not(:has(input:disabled)):is([data-knob="awake"], [data-scrub]) .seek-knob,
+.root[data-progress-states] .seekbar[data-touch-contact]:not(:has(input:disabled)) .seek-knob,
+.root[data-progress-states][data-layout="tv"] .seekbar:not(:has(input:disabled)):has(input:focus-visible) .seek-knob {
   transform: translate(var(--seek-knob-offset), -50%) scale(var(--seek-knob-scale, 1));
 }
 .root[data-progress-states] .seekbar[data-touch-contact],

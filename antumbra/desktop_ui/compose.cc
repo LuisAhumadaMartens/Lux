@@ -2183,16 +2183,19 @@ class Painter {
 
   [[nodiscard]] float ThemedKnobScale(bool touch_chrome,
                                       bool touch_dragging) const {
+    if (touch_dragging) {
+      return kTouchDragKnobScale;
+    }
+    if (track_look_.tv_focus) {
+      return kTvFocusKnobScale;
+    }
     const auto knob = view_model_->progress.knob;
     if (knob == umbra::ui::ProgressKnob::kNever ||
         (knob == umbra::ui::ProgressKnob::kAwake && !track_look_.awake &&
          !touch_chrome)) {
       return 0;
     }
-    if (touch_dragging) {
-      return kTouchDragKnobScale;
-    }
-    return track_look_.tv_focus ? kTvFocusKnobScale : 1.0F;
+    return 1.0F;
   }
 
   void UpdateThemedTrack() {

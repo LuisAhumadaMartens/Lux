@@ -5703,9 +5703,9 @@ TEST_F(ProgressTrackTest, ThemedTrackAndShadeAdvanceOnSeparateTimelines) {
   EXPECT_FLOAT_EQ(played_height(compose_at(453'000)), 11);
   EXPECT_FALSE(motion.Active());
   model.progress.knob = umbra::ui::ProgressKnob::kNever;
-  const DrawList knobless_drag = compose_at(454'000);
-  EXPECT_FALSE(std::ranges::any_of(
-      knobless_drag.Commands(), [&](const DrawCommand& command) {
+  const DrawList touch_drag = compose_at(454'000);
+  EXPECT_TRUE(std::ranges::any_of(
+      touch_drag.Commands(), [&](const DrawCommand& command) {
         const auto* box = std::get_if<RoundedRectCommand>(&command);
         return box != nullptr && box->fill == style_.played &&
                box->rect.height > 11 && box->rect.width == box->rect.height &&
@@ -5714,6 +5714,18 @@ TEST_F(ProgressTrackTest, ThemedTrackAndShadeAdvanceOnSeparateTimelines) {
 
   model.seek_bar.scrub.reset();
   input.touch_input = false;
+  model.modes.layout = umbra::ui::Layout::kTv;
+  model.focus.target = umbra::ui::ControlId::kSeekBar;
+  const DrawList tv_focus = compose_at(454'001);
+  EXPECT_TRUE(
+      std::ranges::any_of(tv_focus.Commands(), [&](const DrawCommand& command) {
+        const auto* box = std::get_if<RoundedRectCommand>(&command);
+        return box != nullptr && box->fill == style_.played &&
+               box->rect.height == 21 && box->rect.width == 21 &&
+               box->rect.Centre().y == seek->track.Centre().y;
+      }));
+  model.focus.target.reset();
+  model.modes.layout = umbra::ui::Layout::kDesktop;
   model.progress.rest = umbra::ui::ProgressRest::kHidden;
   model.progress.wake = umbra::ui::ProgressWake::kProximity;
   model.progress.proximity_px = 24;
