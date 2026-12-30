@@ -1,6 +1,6 @@
 - group "Media player":
   - group "Media player":
-    - slider "Seek": "0.00333333333333333"
+    - slider "Seek": "0.0033"
     - button "Play"
     - button "Mute"
     - slider "Volume": "1"

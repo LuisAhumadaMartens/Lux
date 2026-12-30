@@ -3262,7 +3262,7 @@ export class LuxPlayerElement extends HTMLElement {
     const fraction = range.length > 0 ? (position - range.start) / range.length : 0;
     const parts = this.#parts;
     parts.played.style.width = `${fraction * 100}%`;
-    parts.seek.value = String(fraction);
+    parts.seek.value = String(Math.round(fraction * 10_000) / 10_000);
     const seconds = (position - range.start) / 1e6;
     parts.seekbar.toggleAttribute("data-finger-scrub", fingerFraction != null);
     parts.scrubTime.hidden = fingerFraction == null;
