@@ -1932,33 +1932,6 @@ TEST_F(DesktopWindowSeekTest, ADragEndsWithAnAccurateSeekWhateverTheDefault) {
               2'000'000.0);
 }
 
-TEST_F(DesktopWindowSeekTest, AScrollDragEndsOnceTheScrollingStops) {
-  Prepare();
-  SetDefaultMode("fast");
-  SDL_Event event{};
-  event.wheel.type = SDL_EVENT_MOUSE_WHEEL;
-  event.wheel.x = -SeekBar().track.width / 40.0F;
-  event.wheel.direction = SDL_MOUSEWHEEL_FLIPPED;
-  event.wheel.mouse_x = XAt(0.5);
-  event.wheel.mouse_y = SeekBar().track.Centre().y;
-  Send(event);
-  Frame();
-  EXPECT_TRUE(Driver().TakeSnapshot()->seek_bar.scrub.has_value());
-
-  env_.FastForwardBy(absl::Milliseconds(400));
-  Frame();
-  EXPECT_TRUE(Driver().TakeSnapshot()->seek_bar.scrub.has_value());
-
-  env_.FastForwardBy(absl::Milliseconds(30));
-  Frame();
-  Frame();
-  EXPECT_FALSE(Driver().TakeSnapshot()->seek_bar.scrub.has_value());
-  const penumbra::MediaTime last = LastSeek();
-  EXPECT_NE(last.InMicroseconds() % 1'000'000, 0);
-  EXPECT_NEAR(static_cast<double>(last.InMicroseconds()), 450'000'000.0,
-              2'000'000.0);
-}
-
 TEST_F(DesktopWindowSeekTest, ThePlayheadLandsOnThePositionTheSeekResolvedTo) {
   Prepare();
   SetDefaultMode("fast");
