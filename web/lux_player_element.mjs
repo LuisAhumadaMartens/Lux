@@ -61,9 +61,10 @@ export const DEFAULT_LABELS = Object.freeze({
 const SETTING_DEFAULTS = Object.freeze({
   "ui.keyboard_shortcuts.enabled": true,
   "ui.double_tap_seek.devices": Object.freeze(["touch"]),
+  "ui.seek_on_horizontal_scroll": false,
   "ui.spatial_navigation": "auto",
   "ui.fullscreen.mode": "auto",
-  "ui.fullscreen.lock_orientation": "landscape",
+  "ui.fullscreen.lock_orientation": "content",
   "ui.fullscreen.swipe_gesture": false,
   "ui.pip.enabled": true,
   "ui.pip.auto_enter": false,
@@ -170,6 +171,16 @@ function paintsSurface(style) {
 
 const ARROW_DIRECTIONS = new Map([["ArrowUp", 0], ["ArrowDown", 1], ["ArrowLeft", 2], ["ArrowRight", 3]]);
 const SCRUB_THRESHOLD_PX = 3;
+const WHEEL_IDLE_MS = 420;
+const WHEEL_RESUME_MS = 1500;
+const WHEEL_LINE_PX = 16;
+const WHEEL_VERTICAL_SLOP_PX = 4;
+const CURSOR_SETTLE_MS = 8;
+const CURSOR_SLOP_PX = 4;
+const CURSOR_HISTORY = 4;
+const GLIDE_GAP_MS = 100;
+const GLIDE_EVENTS = 8;
+const GLIDE_DECAY = 0.85;
 const ACTIVITY_INTERVAL_MS = 100;
 const SEEK_PAGE_STEPS = 6;
 
@@ -1078,6 +1089,10 @@ export class LuxPlayerElement extends HTMLElement {
   #announced = 0;
   #playheadFrame = null;
   #pointer = null;
+  #wheel = null;
+  #wheelFrame = null;
+  #cursorMoves = [];
+  #cursorWatch = null;
   #rejectedPointerRelease = null;
   #surfaceTap = null;
   #releasedPointerType = "";
@@ -1140,6 +1155,7 @@ export class LuxPlayerElement extends HTMLElement {
 
   connectedCallback() {
     this.#connected = true;
+    this.#watchCursor();
     if (this.#ui !== null) {
       this.#watchEnvironment();
       this.#reportEnvironment();
@@ -1186,6 +1202,8 @@ export class LuxPlayerElement extends HTMLElement {
     this.#unwatchEnvironment();
     this.#themeAnimator?.stop();
     this.#cancelSeek();
+    this.#cancelWheel();
+    this.#unwatchCursor();
     this.#rejectedPointerRelease = null;
     this.#pinPointer(false);
     this.#presentationController.release();
@@ -2301,6 +2319,7 @@ export class LuxPlayerElement extends HTMLElement {
       this.#playheadFrame = null;
     }
     this.#pointer = null;
+    this.#wheel = null;
     try {
       ui.dispose();
     } catch {
@@ -2460,6 +2479,7 @@ export class LuxPlayerElement extends HTMLElement {
     root.addEventListener("keyup", (event) => this.#onKeyUp(event));
     root.addEventListener("focusin", (event) => this.#onFocusIn(event));
     root.addEventListener("pointerdown", (event) => {
+      this.#finishWheel();
       if (this.#rejectedPointerRelease?.pointerId === event.pointerId) {
         this.#rejectedPointerRelease = null;
       }
@@ -2527,6 +2547,7 @@ export class LuxPlayerElement extends HTMLElement {
     seekbar.addEventListener("pointerup", (event) => this.#onSeekPointerUp(event));
     seekbar.addEventListener("pointercancel", (event) => this.#onSeekPointerCancel(event));
     seekbar.addEventListener("lostpointercapture", (event) => this.#onSeekPointerCancel(event));
+    seekbar.addEventListener("wheel", (event) => this.#onSeekWheel(event), { passive: false });
     seek.addEventListener("input", () => this.#send("SEEK_TO_FRACTION", { value: clamp(Number(seek.value), 0, 1) }));
     for (const event of ["loadedmetadata", "resize"]) {
       video.addEventListener(event, () => this.#reportFullscreenAvailability());
@@ -3580,6 +3601,196 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
+  #watchCursor() {
+    this.#unwatchCursor();
+    this.#cursorWatch = new AbortController();
+    const options = { capture: true, passive: true, signal: this.#cursorWatch.signal };
+    this.ownerDocument.defaultView?.addEventListener("pointermove", (event) => this.#rememberCursor(event), options);
+    this.ownerDocument.addEventListener("visibilitychange", () => { this.#cursorMoves = []; }, options);
+  }
+
+  #unwatchCursor() {
+    this.#cursorWatch?.abort();
+    this.#cursorWatch = null;
+    this.#cursorMoves = [];
+  }
+
+  #rememberCursor(event) {
+    if (event.pointerType !== "mouse") {
+      return;
+    }
+    this.#cursorMoves.push({ x: event.clientX, y: event.clientY, time: event.timeStamp });
+    if (this.#cursorMoves.length > CURSOR_HISTORY) {
+      this.#cursorMoves.shift();
+    }
+  }
+
+  #cursorIsElsewhere(event) {
+    const settled = this.#cursorMoves.findLast((move) => event.timeStamp - move.time > CURSOR_SETTLE_MS);
+    return settled !== undefined
+      && Math.hypot(settled.x - event.clientX, settled.y - event.clientY) > CURSOR_SLOP_PX;
+  }
+
+  #onSeekWheel(event) {
+    if (event.ctrlKey || this.#ui === null) {
+      return;
+    }
+    let wheel = this.#wheel;
+    if (wheel?.finger === false && event.timeStamp - wheel.time <= WHEEL_IDLE_MS
+      && this.#setting("ui.seek_on_horizontal_scroll") !== true) {
+      this.#finishWheel();
+      this.#wheel = null;
+      wheel = null;
+    }
+    if (event.momentum === true) {
+      if (wheel !== null && wheel.state !== "page" && event.timeStamp - wheel.time <= WHEEL_IDLE_MS) {
+        event.preventDefault();
+        wheel.time = event.timeStamp;
+        wheel.byMomentum = true;
+        this.#finishWheel();
+      }
+      return;
+    }
+    const rect = this.#parts.seekbar.getBoundingClientRect();
+    const unit = [1, WHEEL_LINE_PX, rect.width][event.deltaMode] ?? 1;
+    const delta = { x: event.deltaX * unit, y: event.deltaY * unit };
+    if (wheel?.state === "drag") {
+      if (event.timeStamp - wheel.time <= WHEEL_IDLE_MS) {
+        this.#moveWheel(event, delta, rect);
+        return;
+      }
+      this.#finishWheel();
+    }
+    if (wheel?.state === "page" && event.timeStamp - wheel.time <= WHEEL_IDLE_MS) {
+      wheel.time = event.timeStamp;
+      return;
+    }
+    this.#startWheel(event, delta, rect);
+  }
+
+  #startWheel(event, delta, rect) {
+    if (!event.cancelable || this.#pointer !== null || this.#parts.seek.disabled || rect.width <= 0) {
+      return;
+    }
+    const last = this.#wheel;
+    const finger = this.#cursorIsElsewhere(event);
+    const enabled = this.#setting("ui.seek_on_horizontal_scroll") === true;
+    if (delta.x === 0 && delta.y === 0) {
+      if (finger || enabled) {
+        event.preventDefault();
+      }
+      return;
+    }
+    const resumed = finger && last?.state === "done" && last.finger && !last.byMomentum
+      && event.timeStamp - last.time <= WHEEL_RESUME_MS && Math.abs(event.clientX - last.clientX) < 2;
+    if (Math.abs(delta.x) <= Math.abs(delta.y)) {
+      this.#wheel = { state: "page", time: event.timeStamp };
+      return;
+    }
+    if (!finger && !enabled) {
+      return;
+    }
+    let x;
+    if (resumed) {
+      x = last.x;
+    } else if (finger) {
+      x = clamp(event.clientX, rect.left, rect.right);
+    } else {
+      const offset = clamp(Number(this.#parts.seek.value), 0, 1) * rect.width;
+      x = this.#parts.controls.dir === "rtl" ? rect.right - offset : rect.left + offset;
+    }
+    this.#wheel = {
+      state: "drag", finger, clientX: event.clientX, origin: x, x, raw: x,
+      travelX: 0, travelY: 0, sent: false, byMomentum: false, run: null, time: event.timeStamp,
+    };
+    this.#moveWheel(event, delta, rect);
+    this.#watchWheel();
+  }
+
+  #moveWheel(event, delta, rect) {
+    const wheel = this.#wheel;
+    wheel.time = event.timeStamp;
+    wheel.travelX += delta.x;
+    wheel.travelY += delta.y;
+    if (!wheel.sent && Math.abs(wheel.travelY) >= WHEEL_VERTICAL_SLOP_PX
+      && Math.abs(wheel.travelY) > Math.abs(wheel.travelX)) {
+      wheel.state = "page";
+      return;
+    }
+    event.preventDefault();
+    const natural = event.webkitDirectionInvertedFromDevice ?? /^Mac/.test(navigator.platform);
+    const followsContent = wheel.finger && Math.abs(event.clientX - wheel.clientX) > 1;
+    if (followsContent) {
+      wheel.clientX = event.clientX;
+      wheel.raw = clamp(event.clientX, rect.left, rect.right);
+    } else {
+      wheel.raw = clamp(wheel.raw + (wheel.finger || natural ? -delta.x : delta.x), rect.left, rect.right);
+    }
+    if (followsContent || typeof event.momentum === "boolean") {
+      wheel.x = wheel.raw;
+    } else if (delta.x !== 0) {
+      wheel.x = this.#withoutGlide(wheel, delta.x, event.timeStamp);
+    }
+    if (!wheel.sent) {
+      if (Math.abs(wheel.travelX) < SCRUB_THRESHOLD_PX || Math.abs(wheel.travelX) <= Math.abs(wheel.travelY)) {
+        return;
+      }
+      wheel.sent = true;
+      this.#send("SCRUB_BEGIN", { value: this.#fractionAt({ clientX: wheel.origin }) });
+    }
+    this.#send("SCRUB_MOVE", { value: this.#fractionAt({ clientX: wheel.x }) });
+  }
+
+  #withoutGlide(wheel, delta, time) {
+    const speed = Math.abs(delta);
+    const sign = Math.sign(delta);
+    let run = wheel.run;
+    if (run !== null && run.sign === sign && speed <= run.speed && time - run.time <= GLIDE_GAP_MS) {
+      run.count += 1;
+      run.speed = speed;
+      run.time = time;
+    } else {
+      run = { sign, speed, peak: speed, count: 1, x: wheel.raw, time };
+      wheel.run = run;
+    }
+    return run.count >= GLIDE_EVENTS && run.speed <= run.peak * GLIDE_DECAY ? run.x : wheel.raw;
+  }
+
+  #watchWheel() {
+    if (this.#wheelFrame === null) {
+      this.#wheelFrame = globalThis.requestAnimationFrame((now) => {
+        this.#wheelFrame = null;
+        if (this.#wheel?.state !== "drag") {
+          return;
+        }
+        if (now - this.#wheel.time >= WHEEL_IDLE_MS) {
+          this.#finishWheel();
+        } else {
+          this.#watchWheel();
+        }
+      });
+    }
+  }
+
+  #finishWheel() {
+    const wheel = this.#wheel;
+    if (wheel?.state !== "drag") {
+      return;
+    }
+    wheel.state = "done";
+    if (wheel.sent) {
+      this.#send("SCRUB_END");
+    }
+  }
+
+  #cancelWheel() {
+    const wheel = this.#wheel;
+    this.#wheel = null;
+    if (wheel?.state === "drag" && wheel.sent) {
+      this.#send("SCRUB_CANCEL");
+    }
+  }
+
   #onFocusIn(event) {
     const node = event.composedPath()[0];
     const name = node?.getAttribute?.("data-control");
@@ -3648,6 +3859,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #onKeyDown(event) {
+    this.#finishWheel();
     this.#swallowSpaceKeyUp = false;
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || this.#ui === null) {
       return;

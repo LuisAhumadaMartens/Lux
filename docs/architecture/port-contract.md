@@ -111,6 +111,10 @@ Version 50 (#186) adds `AudioSink::GetUnderrunCount` and `PlaybackSnapshot::audi
 audio output ran out of samples. The call reports nothing by default, so a port whose output cannot count underruns
 needs no code, and the statistic is then absent instead of zero.
 
+Version 51 (#2827) adds `GenericFontFamily` and `SystemFontProvider::FindGenericFonts`, an optional lookup of the
+platform's faces for a [generic font family](#generic-font-families). The default returns no face, so a provider without
+one needs no code.
+
 ## Common call contract
 
 Unless a table overrides it:
@@ -861,6 +865,24 @@ a fixed choice per language and the cascade list, and returns only faces with Tr
 default Chinese face stores its outlines in a format that FreeType cannot draw. On Linux and Windows it looks for
 well-known files, among them Noto Sans CJK, the Droid fallback and the Windows interface fonts, under the system and
 user font directories. It does not read the Fontconfig configuration, so a font that is not in that list is not used.
+
+### Generic font families
+
+`SystemFontProvider::FindGenericFonts` takes `monospace`, `serif` or `sans-serif` as a `GenericFontFamily` and returns
+upright regular faces in order of preference, under the same rules as the fallback lookup. A renderer uses the first one
+it can open and draws synthetic bold and italic.
+
+On macOS the desktop provider asks Core Text for Courier New, Courier and Menlo for `monospace`, Times New Roman and
+Times for `serif`, and Helvetica and Arial for `sans-serif`. On Linux and Windows it looks for the Courier New,
+Liberation Mono, DejaVu Sans Mono and Noto Sans Mono files, the Times New Roman and the Liberation, DejaVu and Noto
+serif files, and the Arial and the Liberation, DejaVu and Noto sans-serif files, in that order.
+
+The desktop caption renderer asks for the generic family that a run names, or for the one that matches the viewer's
+`text.font_family` preference, which replaces the run's family. Both monospace preferences select `monospace`. The
+`default`, `casual`, `cursive` and `small_caps` preferences select no generic family. Without a face, the renderer draws
+the text in its bundled Inter face and logs one warning per family. It also uses Inter, and then the fallback faces, for
+a character that the generic face lacks. An ASS run that names an attached font keeps that font unless the viewer set a
+preference.
 
 ## Application services
 

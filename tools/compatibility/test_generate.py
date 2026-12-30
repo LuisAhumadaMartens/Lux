@@ -320,9 +320,14 @@ class AppleEvidenceTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             (directory / "ipad.json").write_text(json.dumps(report), encoding="utf-8")
+            report["environment"]["device"] = "Apple TV 4K (3rd generation)"
+            (directory / "apple-tv.json").write_text(json.dumps(report), encoding="utf-8")
             apple_evidence = generate.load_apple_evidence(directory)
         self.assertEqual(apple_evidence, {
-            "Progressive MP4 / fMP4": [f"[iPad mini (A17 Pro) simulator 26.5, 1 passed]({run['url']})"],
+            "Progressive MP4 / fMP4": [
+                f"[Apple TV 4K (3rd generation) simulator 26.5, 1 passed]({run['url']})",
+                f"[iPad mini (A17 Pro) simulator 26.5, 1 passed]({run['url']})",
+            ],
         })
         data = generate.load()
         original = generate.render_document(data).splitlines()
@@ -331,7 +336,8 @@ class AppleEvidenceTest(unittest.TestCase):
         self.assertEqual(len(changes), 1)
         before, after = changes[0]
         self.assertEqual(before.split("|")[:-2], after.split("|")[:-2])
-        self.assertIn(run["url"], after.split("|")[-2])
+        for link in apple_evidence["Progressive MP4 / fMP4"]:
+            self.assertIn(link, after.split("|")[-2])
 
     def test_apple_codec_links_require_passing_fixture_tests_from_one_simulator(self):
         run = results.run_record("12345", "2")

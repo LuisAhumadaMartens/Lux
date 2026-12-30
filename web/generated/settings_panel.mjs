@@ -4439,7 +4439,7 @@ export const settingsPanelDescriptors = [
     "group": "ui",
     "kind": "enum",
     "control": "select",
-    "default": "landscape",
+    "default": "content",
     "minimum": null,
     "maximum": null,
     "rangeMessage": "",
@@ -4448,7 +4448,7 @@ export const settingsPanelDescriptors = [
     "values": [
       {
         "value": "none",
-        "description": "Leave orientation unchanged."
+        "description": "Turn off the player orientation lock and leave rotation to the device and its rotation lock."
       },
       {
         "value": "landscape",
@@ -4459,7 +4459,7 @@ export const settingsPanelDescriptors = [
         "description": "Lock landscape for a landscape or square video and portrait for a portrait video, on phones."
       }
     ],
-    "description": "Orientation lock requested in fullscreen on phones, following the maintainer decision recorded for #1811. A phone is a device whose primary pointer is coarse and whose shorter screen side is under 600 CSS pixels. Tablets, desktops and televisions are never locked. Where the platform has no lock or refuses it, the orientation is left alone.",
+    "description": "Orientation lock requested in fullscreen on phones. The default follows the video shape. Set to none to leave orientation to the device and its rotation lock. A phone is a device whose primary pointer is coarse and whose shorter screen side is under 600 CSS pixels. Tablets, desktops and televisions are never locked. Where the platform has no lock or refuses it, the orientation is left alone.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",
@@ -4886,6 +4886,26 @@ export const settingsPanelDescriptors = [
     "deprecated": false,
     "replacement": "",
     "themeable": "required"
+  },
+  {
+    "key": "ui.seek_on_horizontal_scroll",
+    "group": "ui",
+    "kind": "boolean",
+    "control": "switch",
+    "default": false,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Lets sideways scrolling from a trackpad or tilt wheel seek when the gesture starts on the seek bar. Off by default.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
   },
   {
     "key": "ui.size.aspect_ratio",

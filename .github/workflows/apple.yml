@@ -398,7 +398,7 @@ jobs:
       - name: Run the Apple conformance set
         if: >-
           !cancelled() && steps.select.outcome == 'success' && matrix.sanitizer == 'none' &&
-          matrix.runtime == 'latest' && matrix.device != 'Apple TV'
+          matrix.runtime == 'latest'
         env:
           RUNTIME_ID: ${{ steps.select.outputs.runtime_id }}
           DEVICE_TYPE: ${{ steps.select.outputs.device_type }}

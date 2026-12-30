@@ -7,13 +7,16 @@ const fontFamilies = Object.freeze({
   cursive: "\"Apple Chancery\", \"Snell Roundhand\", cursive",
 });
 
-const edgeShadows = Object.freeze({
-  none: "none",
-  raised: "1px 1px 0 var(--lux-player-captions-window), -1px -1px 0 var(--lux-player-captions-text)",
-  depressed: "-1px -1px 0 var(--lux-player-captions-window), 1px 1px 0 var(--lux-player-captions-text)",
-  uniform: "0 0 3px var(--lux-player-captions-window), 0 0 3px var(--lux-player-captions-window), 0 0 3px var(--lux-player-captions-window)",
-  drop_shadow: "2px 2px 3px var(--lux-player-captions-window)",
-});
+function edgeShadows(edge, dark, light) {
+  switch (edge) {
+    case "none": return "none";
+    case "raised": return `1px 1px 0 ${dark}, -1px -1px 0 ${light}`;
+    case "depressed": return `-1px -1px 0 ${dark}, 1px 1px 0 ${light}`;
+    case "uniform": return Array(3).fill(`0 0 3px ${dark}`).join(", ");
+    case "drop_shadow": return `2px 2px 3px ${dark}`;
+    default: return "";
+  }
+}
 
 const maxAvoidanceSteps = 64;
 const regionScrollSeconds = 0.433;
@@ -65,9 +68,9 @@ function runColour(hex) {
   return colourText(hex.slice(0, 7), alpha);
 }
 
-function resolveRegionColour(preferenceColour, preferenceOpacity, authored) {
-  const rgb = preferenceColour ?? authored.slice(0, 7);
-  const alpha = preferenceOpacity ?? Number.parseInt(authored.slice(7, 9), 16) / 255;
+function resolveFrameColour(preferenceColour, preferenceOpacity, base) {
+  const rgb = preferenceColour ?? base.slice(0, 7);
+  const alpha = preferenceOpacity ?? Number.parseInt(base.slice(7, 9), 16) / 255;
   return colourText(rgb, alpha);
 }
 
@@ -80,6 +83,56 @@ function resolveColour(preferenceColour, preferenceOpacity, authorColour, token)
     return base;
   }
   return `color-mix(in srgb, ${base} ${preferenceOpacity * 100}%, transparent)`;
+}
+
+function paintEdge(css, preferences, appearance) {
+  const edge = preferences.edge_style ?? appearance?.edge_style;
+  const outline = edge == null ? appearance?.outline : null;
+  const shadow = edge == null ? appearance?.shadow : null;
+  if (outline != null) {
+    css.setProperty("-webkit-text-stroke", `${2 * outline.width}em ${runColour(outline.colour)}`);
+    css.setProperty("paint-order", "stroke fill");
+  } else {
+    css.removeProperty("-webkit-text-stroke");
+    css.removeProperty("paint-order");
+  }
+  let shadows = "";
+  if (edge != null) {
+    const dark = appearance != null
+      ? colourText(appearance.background.colour, 1) : "var(--lux-player-captions-window)";
+    const light = appearance != null
+      ? colourText(appearance.text, 1) : "var(--lux-player-captions-text)";
+    shadows = edgeShadows(edge, dark, light);
+  } else if (shadow != null) {
+    shadows = `${shadow.x}em ${shadow.y}em 0 ${runColour(shadow.colour)}`;
+  }
+  if (shadows === "") css.removeProperty("text-shadow");
+  else css.setProperty("text-shadow", shadows);
+}
+
+function paintCueBackground(css, preferences, appearance, flow, boxColour) {
+  if (appearance == null) {
+    css.removeProperty("background-image");
+    css.removeProperty("border-radius");
+    if (preferences.window_color != null || preferences.window_opacity != null) {
+      css.setProperty("background-color", resolveColour(
+        preferences.window_color, preferences.window_opacity, "transparent", "--lux-player-captions-window"));
+    } else {
+      css.removeProperty("background-color");
+    }
+    return;
+  }
+  if (flow === null) {
+    css.setProperty("padding", `${appearance.background.padding}em`);
+  }
+  css.setProperty("border-radius", `${appearance.background.radius}em`);
+  css.setProperty("background-color", resolveFrameColour(
+    preferences.window_color, preferences.window_opacity, appearance.window));
+  if (boxColour !== null) {
+    css.setProperty("background-image", `linear-gradient(${boxColour}, ${boxColour})`);
+  } else {
+    css.removeProperty("background-image");
+  }
 }
 
 function splitLines(runs) {
@@ -440,6 +493,7 @@ export class CaptionLayer {
     }
     this.painted = document;
     const preferences = document.preferences ?? emptyPreferences;
+    const appearance = document.style;
     const cues = preferences.enabled === false ? [] : document.cues;
     const inset = document.safe_area.inset_percent;
     for (const edge of ["top", "right", "bottom", "left"]) {
@@ -465,14 +519,14 @@ export class CaptionLayer {
     const next = new Map();
     for (const cue of cues) {
       const flow = cue.region === null ? null : flows.get(`${cue.track}:${cue.region}`) ?? null;
-      const signature = JSON.stringify([cue, preferences, flow]);
+      const signature = JSON.stringify([cue, preferences, appearance, flow]);
       const key = cueKey(cue);
       const existing = this.cues.get(key);
       if (existing !== undefined && existing.signature === signature) {
         next.set(key, existing);
         continue;
       }
-      next.set(key, this.buildCue(cue, preferences, signature, existing, lineNodes, flow));
+      next.set(key, this.buildCue(cue, preferences, appearance, signature, existing, lineNodes, flow));
     }
     for (const [id, entry] of this.cues) {
       if (!next.has(id)) {
@@ -509,7 +563,7 @@ export class CaptionLayer {
       style.setProperty("top", `${background.y}%`);
       style.setProperty("width", `${background.width}%`);
       style.setProperty("height", `${background.height}%`);
-      style.setProperty("background-color", resolveRegionColour(
+      style.setProperty("background-color", resolveFrameColour(
         preferences.window_color, preferences.window_opacity, background.colour));
       next.set(key, node);
     }
@@ -594,7 +648,7 @@ export class CaptionLayer {
     }
   }
 
-  buildCue(cue, preferences, signature, existing, lineNodes, flow) {
+  buildCue(cue, preferences, appearance, signature, existing, lineNodes, flow) {
     const node = existing?.node ?? this.document.createElement("div");
     const style = node.style;
     node.setAttribute("data-caption-cue", cue.id);
@@ -639,7 +693,7 @@ export class CaptionLayer {
         style.removeProperty("transition");
       }
     }
-    const scale = preferences.font_size_scale ?? 1;
+    const scale = preferences.font_size_scale ?? appearance?.font_size_scale ?? 1;
     style.setProperty(
       "font-size",
       scale === 1
@@ -647,33 +701,30 @@ export class CaptionLayer {
         : `calc(var(--lux-player-captions-font_size) * ${scale})`,
     );
     style.setProperty("line-height", "1.3");
-    if (preferences.font_family !== null && preferences.font_family !== undefined) {
-      if (preferences.font_family === "small_caps") {
-        style.setProperty("font-variant", "small-caps");
-        style.removeProperty("font-family");
-      } else if (preferences.font_family === "default") {
-        style.removeProperty("font-family");
-        style.removeProperty("font-variant");
-      } else {
-        style.setProperty("font-family", fontFamilies[preferences.font_family]);
-        style.removeProperty("font-variant");
-      }
+    const family = preferences.font_family ?? appearance?.font_family;
+    if (family === "small_caps") {
+      style.setProperty("font-variant", "small-caps");
+      style.removeProperty("font-family");
+    } else if (Object.hasOwn(fontFamilies, family)) {
+      style.setProperty("font-family", fontFamilies[family]);
+      style.removeProperty("font-variant");
     } else {
       style.removeProperty("font-family");
       style.removeProperty("font-variant");
     }
-    if (preferences.window_color !== null && preferences.window_color !== undefined ||
-        preferences.window_opacity !== null && preferences.window_opacity !== undefined) {
-      style.setProperty("background-color", resolveColour(
-        preferences.window_color, preferences.window_opacity, "transparent", "--lux-player-captions-window"));
+    if (appearance != null) {
+      style.setProperty("color", resolveFrameColour(
+        preferences.text_color, preferences.text_opacity, appearance.text));
     } else {
-      style.removeProperty("background-color");
+      style.removeProperty("color");
     }
-    if (preferences.edge_style !== null && preferences.edge_style !== undefined) {
-      style.setProperty("text-shadow", edgeShadows[preferences.edge_style]);
-    } else {
-      style.removeProperty("text-shadow");
-    }
+    const runBackgrounds = appearance != null &&
+      (preferences.background_color == null || preferences.background_opacity == null) &&
+      cue.runs.some((run) => run.background != null && run.text !== "");
+    const background = appearance == null ? null : resolveFrameColour(
+      preferences.background_color, preferences.background_opacity, appearance.background.colour);
+    paintCueBackground(style, preferences, appearance, flow, runBackgrounds ? null : background);
+    paintEdge(style, preferences, appearance);
     const lines = [];
     const oldLines = existing?.lines ?? [];
     for (const old of oldLines) {
@@ -690,10 +741,11 @@ export class CaptionLayer {
       const pitch = basis > 0 && cue.line_height > 0 ? cue.line_height : 0;
       const mode = cue.writing_mode;
       const place = hasOutsideEmphasis(parts) ? Math.min(index, 1) : 0;
-      const signature = lineSignature([parts, preferences, cue.ruby, basis, pitch, mode, place]);
+      const signature = lineSignature([parts, preferences, appearance, runBackgrounds, cue.ruby, basis, pitch, mode, place]);
       let lineNode = reusable.get(signature)?.shift() ?? lineNodes.get(signature)?.shift();
       if (lineNode === undefined) {
-        lineNode = this.buildLine(parts, preferences, cue.ruby, basis, pitch, mode, place);
+        lineNode = this.buildLine(parts, preferences, appearance, runBackgrounds ? background : null,
+          cue.ruby, basis, pitch, mode, place);
       }
       node.appendChild(lineNode);
       lines.push({ signature, node: lineNode });
@@ -704,11 +756,11 @@ export class CaptionLayer {
     return { node, signature, lines, cue, flow };
   }
 
-  buildLine(parts, preferences, ruby, basis, pitch, writingMode = "horizontal", lineIndex = 0) {
+  buildLine(parts, preferences, appearance, runBackground, ruby, basis, pitch, writingMode, lineIndex) {
     const line = this.document.createElement("div");
     line.style.setProperty("display", "block");
+    const scale = preferences.font_size_scale ?? appearance?.font_size_scale ?? 1;
     if (pitch > 0) {
-      const scale = preferences.font_size_scale ?? 1;
       line.style.setProperty(
         "line-height",
         `calc(var(${frameHeightVariable}, 0px) * ${(pitch * scale) / basis})`,
@@ -717,7 +769,6 @@ export class CaptionLayer {
     if (parts.length === 0) {
       line.style.setProperty("min-height", pitch > 0 ? line.style.getPropertyValue("line-height") : "1.3em");
     }
-    const scale = preferences.font_size_scale ?? 1;
     for (const run of parts) {
       const span = this.document.createElement("span");
       span.textContent = run.text;
@@ -758,18 +809,27 @@ export class CaptionLayer {
             : `${run.font_size * scale}px`,
         );
       }
-      if (preferences.font_family === null || preferences.font_family === undefined) {
-        if (run.font_family !== null) {
-          style.setProperty("font-family", run.font_family);
+      if (preferences.font_family == null && run.font_family != null) {
+        style.setProperty("font-family", run.font_family);
+        style.setProperty("font-variant", "normal");
+      }
+      if (appearance == null) {
+        style.setProperty("color", resolveColour(
+          preferences.text_color, preferences.text_opacity,
+          run.colour == null ? null : runColour(run.colour), "--lux-player-captions-text"));
+        style.setProperty("background-color", resolveColour(
+          preferences.background_color, preferences.background_opacity,
+          run.background == null ? null : runColour(run.background), "--lux-player-captions-window"));
+      } else {
+        if (run.colour != null) {
+          style.setProperty("color", resolveFrameColour(
+            preferences.text_color, preferences.text_opacity, run.colour));
+        }
+        if (runBackground !== null) {
+          style.setProperty("background-color", run.background == null ? runBackground : resolveFrameColour(
+            preferences.background_color, preferences.background_opacity, run.background));
         }
       }
-      style.setProperty("color", resolveColour(
-        preferences.text_color, preferences.text_opacity,
-        run.colour === null ? null : runColour(run.colour), "--lux-player-captions-text"));
-      style.setProperty("background-color", resolveColour(
-        preferences.background_color, preferences.background_opacity,
-        run.background === null || run.background === undefined ? null : runColour(run.background),
-        "--lux-player-captions-window"));
       line.appendChild(span);
     }
     if (ruby !== null && ruby !== undefined) {
