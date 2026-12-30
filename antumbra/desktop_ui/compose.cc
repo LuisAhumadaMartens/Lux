@@ -2759,11 +2759,10 @@ class Painter {
           !marker.played && marker.start_us > position &&
           marker.start_us <= window.end) {
         const auto at = static_cast<float>(FractionOf(window, marker.start_us));
-        track_cuts_.push_back(
-            Point{track.FromStart(track.width * at, 0, control.rtl),
-                  control.growth == TrackGrowth::kFromEdge || !edge
-                      ? track.Centre().y
-                      : track.Bottom()});
+        track_cuts_.emplace_back(
+            track.FromStart(track.width * at, 0, control.rtl),
+            control.growth == TrackGrowth::kFromEdge || !edge ? track.Centre().y
+                                                              : track.Bottom());
       }
     }
     std::ranges::sort(track_cuts_, {}, &Point::x);
