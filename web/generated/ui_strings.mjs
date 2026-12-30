@@ -101,6 +101,12 @@ export const uiStrings = {
     "en-XA": "[Pláý ~~~]",
     "ru": "Воспроизвести"
   },
+  "control.replay": {
+    "ar-XB": "[Replay]",
+    "en": "Replay",
+    "en-XA": "[Répláý ~~~]",
+    "ru": "Воспроизвести снова"
+  },
   "control.seek": {
     "ar-XB": "[Seek]",
     "en": "Seek",

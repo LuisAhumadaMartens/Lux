@@ -49,6 +49,7 @@
 #include "umbra/text/caption_layout.h"
 #include "umbra/text/layout.h"
 #include "umbra/text/vertical_orientation.h"
+#include "umbra/theme/replay_defaults.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
@@ -60,6 +61,11 @@ namespace {
 using umbra::ui::ControlId;
 using umbra::ui::ControlView;
 using umbra::ui::Micros;
+
+constexpr Rgba kReplayShade{
+    umbra::theme::kReplayShade[0], umbra::theme::kReplayShade[1],
+    umbra::theme::kReplayShade[2], umbra::theme::kReplayShade[3]};
+constexpr Rgba kReplayForeground{1, 1, 1, 1};
 
 struct Window {
   Micros start = 0;
@@ -2007,13 +2013,21 @@ class Painter {
                   : input.caption_fonts->Attachments()) {}
 
   DrawList Run() {
+    const ControlView* replay = umbra::ui::FindControl(
+        view_model_->controls.controls, ControlId::kReplayCentre);
+    const bool ended = replay != nullptr && replay->visible;
     const bool captions =
-        input_.caption_preferences.enabled.value_or(true) &&
+        !ended && input_.caption_preferences.enabled.value_or(true) &&
         ((input_.captions != nullptr && !input_.captions->empty()) ||
          (input_.caption_bitmaps != nullptr &&
           !input_.caption_bitmaps->empty()));
     collect_occupied_ = captions && input_.caption_layout.avoid_controls;
     clip_ = {0, 0, input_.viewport.width, input_.viewport.height};
+    if (ended) {
+      list_.FillRoundedRect(
+          {0, 0, layout_->viewport.width, layout_->viewport.height}, 0,
+          kReplayShade);
+    }
     if (layout_->error.has_value()) {
       PaintError(*layout_->error);
     }
@@ -2029,7 +2043,7 @@ class Painter {
         list_.PushClip(layout_->band);
         clip_ = clip_.Intersected(layout_->band);
       }
-      PaintChrome();
+      PaintChrome(ended);
       if (hold_to_band) {
         list_.PopClip();
         clip_ = {0, 0, input_.viewport.width, input_.viewport.height};
@@ -2218,9 +2232,16 @@ class Painter {
     const float alpha = input_.chrome_alpha;
     const bool disabled = !view.enabled;
     const ButtonColours& colours = ColoursFor(control.id, disabled);
-    Occupy(control.hit, colours.background.alpha * alpha);
-    list_.FillRoundedRect(control.hit, style_.button_radius,
-                          Scaled(colours.background, alpha));
+    const bool centre_replay = control.id == ControlId::kReplayCentre;
+    const bool bare_replay =
+        centre_replay && !Hovered(control.id) && !Focused(control.id);
+    const float radius =
+        centre_replay ? control.hit.height / 2 : style_.button_radius;
+    if (!bare_replay) {
+      Occupy(control.hit, colours.background.alpha * alpha);
+      list_.FillRoundedRect(control.hit, radius,
+                            Scaled(colours.background, alpha));
+    }
     const float icon_alpha = disabled ? alpha * style_.disabled_opacity : alpha;
     const std::optional<IconMotion> motion = ControlMotion(control);
     if (control.label.has_value()) {
@@ -2232,11 +2253,13 @@ class Painter {
                 control.label->font_size,
                 Scaled(colours.foreground, icon_alpha));
     } else {
-      PaintIcon(control.icon, control.icon_id,
-                Scaled(colours.foreground, icon_alpha), icon_alpha, motion);
+      const Rgba& foreground =
+          bare_replay ? kReplayForeground : colours.foreground;
+      PaintIcon(control.icon, control.icon_id, Scaled(foreground, icon_alpha),
+                icon_alpha, motion);
     }
     if (Focused(control.id)) {
-      PaintRing(control.hit, style_.button_radius);
+      PaintRing(control.hit, radius);
     }
   }
 
@@ -2524,8 +2547,11 @@ class Painter {
     list_.FillRoundedRect(area, 0, Scaled(colour, input_.chrome_alpha));
   }
 
-  void PaintChrome() {
+  void PaintChrome(bool ended) {
     for (const SurfaceArea& surface : layout_->surfaces) {
+      if (ended && !style_.surfaces.contains(surface.surface)) {
+        continue;
+      }
       InRegion(surface.region, [&] { PaintSurface(surface); });
     }
     std::size_t item = 0;
@@ -2533,6 +2559,13 @@ class Painter {
       const ControlView* view =
           umbra::ui::FindControl(view_model_->controls.controls, control.id);
       if (view == nullptr) {
+        continue;
+      }
+      if (control.id == ControlId::kReplayCentre) {
+        const Pose pose = input_.animator == nullptr
+                              ? Pose{}
+                              : input_.animator->Replay(input_.now_us);
+        Moved(pose, control.hit, [&] { PaintButton(control, *view); });
         continue;
       }
       AsItem(control.region, item, control.hit, [&] {

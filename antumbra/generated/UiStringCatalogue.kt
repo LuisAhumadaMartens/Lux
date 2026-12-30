@@ -20,6 +20,7 @@ internal object UiStringCatalogue {
     "control.pause" to mapOf("en" to "Pause", "ru" to "Пауза", "en-XA" to "[Páúsé ~~~]", "ar-XB" to "[Pause]"),
     "control.pip" to mapOf("en" to "Picture in picture", "ru" to "Картинка в картинке", "en-XA" to "[Píçtúré íñ píçtúré ~~~]", "ar-XB" to "[Picture in picture]"),
     "control.play" to mapOf("en" to "Play", "ru" to "Воспроизвести", "en-XA" to "[Pláý ~~~]", "ar-XB" to "[Play]"),
+    "control.replay" to mapOf("en" to "Replay", "ru" to "Воспроизвести снова", "en-XA" to "[Répláý ~~~]", "ar-XB" to "[Replay]"),
     "control.seek" to mapOf("en" to "Seek", "ru" to "Перемотка", "en-XA" to "[Séék ~~~]", "ar-XB" to "[Seek]"),
     "control.settings" to mapOf("en" to "Settings", "ru" to "Настройки", "en-XA" to "[Séttíñgs ~~~]", "ar-XB" to "[Settings]"),
     "control.skip_ad" to mapOf("en" to "Skip ad", "ru" to "Пропустить рекламу", "en-XA" to "[Skíp ád ~~~]", "ar-XB" to "[Skip ad]"),

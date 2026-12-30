@@ -115,6 +115,7 @@ const ICON_FILES = Object.freeze({
   "icon.seek": "seek.svg",
   "icon.volume": "volume_on.svg",
   "icon.seek_back": "seek_back.svg",
+  "icon.replay": "replay.svg",
   "icon.seek_forward": "seek_forward.svg",
   "icon.pip": "pip.svg",
   "icon.captions": "captions.svg",
@@ -313,6 +314,74 @@ const STYLE = `
   position: absolute;
   inset: 0;
   z-index: var(--lux-layer-video_surface);
+}
+.replay-overlay {
+  container-type: inline-size;
+  position: absolute;
+  inset: 0;
+  z-index: var(--lux-layer-controls);
+  pointer-events: none;
+}
+.replay-overlay:not([hidden]) {
+  background: var(--lux-replay-shade);
+}
+.replay-overlay > button[data-control="replay_centre"] {
+  position: absolute;
+  left: 50%;
+  top: var(--replay-centre, var(--lux-replay-centre));
+  transform: translate(-50%, -50%);
+  width: var(--replay-target, var(--lux-replay-target));
+  height: var(--replay-target, var(--lux-replay-target));
+  box-sizing: border-box;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--lux-replay-foreground);
+  background: transparent;
+  pointer-events: auto;
+}
+.replay-overlay .icon {
+  width: var(--replay-icon, var(--lux-replay-icon));
+  height: var(--replay-icon, var(--lux-replay-icon));
+  color: inherit;
+  filter: drop-shadow(var(--lux-replay-shadow));
+}
+@container (width < 620px) {
+  .replay-overlay > button[data-control="replay_centre"] {
+    --replay-target: var(--lux-replay-target-620);
+    --replay-icon: var(--lux-replay-icon-620);
+  }
+}
+@container (width < 480px) {
+  .replay-overlay > button[data-control="replay_centre"] {
+    --replay-target: var(--lux-replay-target-480);
+    --replay-icon: var(--lux-replay-icon-480);
+    --replay-centre: var(--lux-replay-centre-480);
+  }
+}
+@container (width < 340px) {
+  .replay-overlay > button[data-control="replay_centre"] {
+    --replay-target: var(--lux-replay-target-340);
+    --replay-icon: var(--lux-replay-icon-340);
+    --replay-centre: var(--lux-replay-centre-340);
+  }
+}
+@container (width < 240px) {
+  .replay-overlay > button[data-control="replay_centre"] {
+    --replay-target: var(--lux-replay-target-240);
+    --replay-icon: var(--lux-replay-icon-240);
+    --replay-centre: var(--lux-replay-centre-240);
+  }
+}
+.root[data-motion="full"] .replay-overlay > button {
+  animation: lux-replay-appear var(--lux-replay-entrance-duration) var(--lux-replay-entrance-easing);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .root:not([data-motion]) .replay-overlay > button {
+    animation: lux-replay-appear var(--lux-replay-entrance-duration) var(--lux-replay-entrance-easing);
+  }
+}
+@keyframes lux-replay-appear {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(var(--lux-replay-entrance-scale)); }
 }
 .root[data-swipe] .surface {
   touch-action: pan-x pinch-zoom;
@@ -2331,6 +2400,7 @@ export class LuxPlayerElement extends HTMLElement {
       entry.node.remove();
     }
     this.#controlNodes.clear();
+    this.#parts.replayOverlay.hidden = true;
     this.#applyThemeLayout();
     this.#loadThemeFonts();
     this.#applySurfaces();
@@ -2396,6 +2466,7 @@ export class LuxPlayerElement extends HTMLElement {
     const captions = element("div", { part: "captions", class: "captions" }, [element("slot", { name: "captions" })]);
     const overlaySlot = element("slot", { name: "overlay" });
     const overlay = element("div", { part: "overlay", class: "overlay" }, [overlaySlot]);
+    const replayOverlay = element("div", { class: "replay-overlay", hidden: "" });
     const spinnerIcon = element("div", { part: "spinner", class: "spinner", role: "status", hidden: "" });
     const errorTitle = element("div", { class: "error-title" });
     const errorMessage = element("div", { class: "error-message" });
@@ -2435,7 +2506,7 @@ export class LuxPlayerElement extends HTMLElement {
     const topRegions = element("div", { class: "region-host", dir: "ltr" });
     const centreRegions = element("div", { class: "region-host", dir: "ltr" });
     const root = element("div", { id: "root", part: "root", class: "root", tabindex: "0", role: "group", "data-controls": "visible" }, [
-      surface, captions, overlay, spinnerIcon, error, adBand, stats, rotateHint, topRegions, centreRegions, controls, menu,
+      surface, captions, overlay, replayOverlay, spinnerIcon, error, adBand, stats, rotateHint, topRegions, centreRegions, controls, menu,
       adContainer, politeLive, assertiveLive,
     ]);
     const frame = element("div", { part: "frame", class: "frame" }, [root]);
@@ -2455,7 +2526,7 @@ export class LuxPlayerElement extends HTMLElement {
     });
     root.append(this.#timeProbe, this.#inheritedFontProbe);
     this.#parts = {
-      dialog, video, canvas, poster, captions, overlaySlot, spinner: spinnerIcon, error, errorTitle, errorMessage, adBand, adContainer, stats, statsButton,
+      dialog, video, canvas, poster, captions, overlaySlot, replayOverlay, spinner: spinnerIcon, error, errorTitle, errorMessage, adBand, adContainer, stats, statsButton,
       rotateHint, buffered, played, markers, seek, seekbar, track, controls, menu, menuList, politeLive,
       assertiveLive, bar, progress, leading, trailing, time, timeSecondary, custom, spacer, topRegions, centreRegions,
     };
@@ -3011,6 +3082,12 @@ export class LuxPlayerElement extends HTMLElement {
         this.#controlNodes.set(item.name, entry);
       }
       this.#updateControl(entry, item);
+      if (item.name === "replay_centre") {
+        if (entry.node.parentNode !== parts.replayOverlay) {
+          parts.replayOverlay.append(entry.node);
+        }
+        continue;
+      }
       placed[item.slot]?.push(entry.node);
     }
     for (const [name, entry] of this.#controlNodes) {
@@ -3019,9 +3096,12 @@ export class LuxPlayerElement extends HTMLElement {
         this.#controlNodes.delete(name);
       }
     }
+    this.#renderReplay();
     if (this.#themeLayout.active) {
       this.#themeLayout.place(this.#sections.layout,
-        new Map([...this.#controlNodes].map(([name, entry]) => [name, entry.node])));
+        new Map([...this.#controlNodes]
+          .filter(([name]) => name !== "replay_centre")
+          .map(([name, entry]) => [name, entry.node])));
       return;
     }
     for (const [slot, nodes] of Object.entries(placed)) {
@@ -3990,6 +4070,7 @@ export class LuxPlayerElement extends HTMLElement {
     for (const chrome of [parts.controls, parts.topRegions, parts.centreRegions]) {
       chrome.hidden = !this.controls;
     }
+    this.#renderReplay();
     parts.controls.setAttribute("aria-label", this.#labels.player);
     this.#root.setAttribute("aria-label", this.#labels.player);
     parts.dialog.setAttribute("aria-label", this.#labels.player);
@@ -4001,6 +4082,11 @@ export class LuxPlayerElement extends HTMLElement {
     parts.statsButton.setAttribute("aria-pressed", String(this.#statsOn));
     this.#setIcon(parts.statsButton.firstChild, CHROME_ICONS.stats);
     this.#syncCaptions();
+  }
+
+  #renderReplay() {
+    const button = this.#controlNodes.get("replay_centre")?.node;
+    this.#parts.replayOverlay.hidden = !this.controls || button === undefined || button.hidden;
   }
 
   #renderStats() {

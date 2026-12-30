@@ -16,6 +16,7 @@ export type UiStringKey =
   | "control.pause"
   | "control.pip"
   | "control.play"
+  | "control.replay"
   | "control.seek"
   | "control.settings"
   | "control.skip_ad"
@@ -138,6 +139,12 @@ export const uiStrings = {
     "en": "Play",
     "en-XA": "[Pláý ~~~]",
     "ru": "Воспроизвести"
+  },
+  "control.replay": {
+    "ar-XB": "[Replay]",
+    "en": "Replay",
+    "en-XA": "[Répláý ~~~]",
+    "ru": "Воспроизвести снова"
   },
   "control.seek": {
     "ar-XB": "[Seek]",

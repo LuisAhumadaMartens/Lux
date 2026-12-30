@@ -2767,7 +2767,7 @@ async function judgeEvidence(lines, expectation) {
   }
 }
 
-test(`${browserName} plays the homepage hero WebM to the end on the WebCodecs path`, {
+test(`${browserName} plays the homepage hero WebM to the end and replays on the WebCodecs path`, {
   skip: skipDesktop,
 }, async (t) => {
   const { context, page, failures } = await openWebCodecs("/hero/hero.webm");
@@ -2784,6 +2784,11 @@ test(`${browserName} plays the homepage hero WebM to the end on the WebCodecs pa
     await assertOutputLog(page, t, "webcodecs", "preferred");
     assert.deepEqual([state.error, state.errors], [null, []]);
     assert.deepEqual(failures, []);
+    await page.locator('button[data-control="replay_centre"][aria-label="Replay"]').press("Enter");
+    await page.waitForFunction(() => {
+      const { player } = globalThis.fixture;
+      return !player.ended && !player.paused && player.currentTime > 0 && player.currentTime < player.duration / 2;
+    });
   } finally {
     await context.close();
   }

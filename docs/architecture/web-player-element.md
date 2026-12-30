@@ -135,6 +135,11 @@ It also reads the theme sections that the next part describes, and the `layout` 
 The playback error panel uses the selected scheme's primary text and opaque overlay surface.
 In inline playback, the panel hides the control rows, menus, and statistics while it displays an error.
 
+When an on-demand video ends, the transport button in the bar is labelled Replay. The built-in
+`replay_centre` button sits over a full-player shade and invokes the same playback action as the bar.
+The centre button and its shade follow control visibility, including during picture-in-picture and ad breaks.
+Both buttons use the shared circular Replay glyph.
+
 ## Themes
 
 The machine resolves the theme, as [UI projection](ui-projection.md) describes, and the element draws the result. It

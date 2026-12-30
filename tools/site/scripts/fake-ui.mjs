@@ -11,6 +11,8 @@ const CONTROL_DEFAULTS = {
 export function controlsSection(overrides = {}) {
   const item = (fields) => ({ ...CONTROL_DEFAULTS, ...fields });
   const playing = overrides.playing === true;
+  const replay = overrides.phase === "ended" && !overrides.live && !overrides.adActive;
+  const replayFace = { label_key: "control.replay", icon_token: "icon.replay" };
   return {
     version: 1,
     items: [
@@ -21,8 +23,13 @@ export function controlsSection(overrides = {}) {
       }),
       item({
         control_id: 1, name: "play_pause", kind: "button", role: "button", slot: "leading",
-        label_key: playing ? "control.pause" : "control.play", icon_token: playing ? "icon.pause" : "icon.play",
+        ...(replay ? replayFace : {
+          label_key: playing ? "control.pause" : "control.play", icon_token: playing ? "icon.pause" : "icon.play",
+        }),
       }),
+      ...(replay ? [item({
+        control_id: 11, name: "replay_centre", kind: "button", role: "button", slot: "leading", ...replayFace,
+      })] : []),
       item({
         control_id: 3, name: "mute", kind: "toggle_button", role: "button", slot: "leading", pressed: overrides.muted === true,
         label_key: "control.mute", icon_token: overrides.muted === true ? "icon.volume_off" : "icon.volume_on",

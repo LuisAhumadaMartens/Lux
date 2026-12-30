@@ -164,6 +164,15 @@
       }
     },
     {
+      "key": "control.replay",
+      "description": "Accessible label for restarting a finished video.",
+      "arguments": {},
+      "locales": {
+        "en": "Replay",
+        "ru": "Воспроизвести снова"
+      }
+    },
+    {
       "key": "control.seek",
       "description": "Accessible label for the seek control.",
       "arguments": {},

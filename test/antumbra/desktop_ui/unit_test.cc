@@ -2064,6 +2064,107 @@ TEST_F(LayoutTest, HitTestAndSliderFractions) {
               0.5, 1e-6);
 }
 
+void EndedVideo(umbra::ui::Harness& harness) {
+  testing::Start(harness);
+  harness.Send(umbra::ui::PlaybackEnded{});
+}
+
+void EndedVideoWithPostroll(umbra::ui::Harness& harness) {
+  EndedVideo(harness);
+  harness.Send(umbra::ui::AdBreakStarted{});
+}
+
+TEST_F(LayoutTest, EndedVideoPlacesReplayInTheCentreAndInTheBar) {
+  using umbra::ui::ControlId;
+  const Layout layout = Compute(EndedVideo, Size{640, 360});
+  const ControlLayout* centre = layout.Find(ControlId::kReplayCentre);
+  const ControlLayout* bar = layout.Find(ControlId::kPlayPause);
+  ASSERT_NE(centre, nullptr);
+  ASSERT_NE(bar, nullptr);
+  EXPECT_EQ(centre->hit, (Rect{284, 144, 72, 72}));
+  EXPECT_EQ(centre->icon, (Rect{292, 152, 56, 56}));
+  EXPECT_EQ(centre->icon_id, IconId::kReplay);
+  EXPECT_EQ(bar->icon_id, IconId::kReplay);
+  EXPECT_EQ(layout.HitTest(centre->hit.Centre()), ControlId::kReplayCentre);
+  EXPECT_EQ(layout.HitTest(bar->hit.Centre()), ControlId::kPlayPause);
+  EXPECT_EQ(
+      Compute(testing::Playing, Size{640, 360}).Find(ControlId::kReplayCentre),
+      nullptr);
+  EXPECT_EQ(Compute(EndedVideoWithPostroll, Size{640, 360})
+                .Find(ControlId::kReplayCentre),
+            nullptr);
+}
+
+TEST_F(LayoutTest, ReplayResizesWithTheWindowWidth) {
+  using umbra::ui::ControlId;
+  struct Case {
+    float width;
+    float centre_fraction;
+    float icon_width;
+  };
+  constexpr std::array<Case, 4> cases{{
+      {580, 0.5F, 54},
+      {400, 0.41F, 40},
+      {300, 0.41F, 40},
+      {230, 0.41F, 40},
+  }};
+  for (const auto& [width, centre_fraction, icon_width] : cases) {
+    const Size viewport{width, 360};
+    const Layout layout = Compute(EndedVideo, viewport);
+    const ControlLayout* centre = layout.Find(ControlId::kReplayCentre);
+    ASSERT_NE(centre, nullptr) << width;
+    EXPECT_FLOAT_EQ(centre->hit.Centre().x, width / 2);
+    EXPECT_FLOAT_EQ(centre->hit.Centre().y, viewport.height * centre_fraction);
+    EXPECT_FLOAT_EQ(centre->icon.width, icon_width);
+  }
+}
+
+TEST_F(LayoutTest, BothReplayButtonsActivateThroughDesktopInput) {
+  using umbra::ui::ControlId;
+  const auto dispatch = [this](const std::vector<umbra::ui::Input>& inputs) {
+    for (const auto& input : inputs) {
+      harness_->Send(input);
+    }
+  };
+  const auto plays = [this] {
+    return std::ranges::any_of(
+        harness_->Effects(), [](const umbra::ui::SequencedEffect& effect) {
+          return std::holds_alternative<umbra::ui::PlayerPlay>(effect.effect);
+        });
+  };
+  for (const ControlId id : {ControlId::kReplayCentre, ControlId::kPlayPause}) {
+    for (const SDL_MouseID device : {SDL_MouseID{1}, SDL_TOUCH_MOUSEID}) {
+      const Layout layout = Compute(EndedVideo, Size{640, 360});
+      harness_->ClearEffects();
+      const ControlLayout* control = layout.Find(id);
+      ASSERT_NE(control, nullptr);
+      const Point point = control->hit.Centre();
+      SDL_Event button{};
+      button.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+      button.button.button = SDL_BUTTON_LEFT;
+      button.button.which = device;
+      button.button.x = point.x;
+      button.button.y = point.y;
+      InputTranslator translator;
+      dispatch(translator.Translate(button, layout, true));
+      dispatch(Release(translator, button, layout, true, {}));
+      EXPECT_TRUE(plays());
+    }
+    const Layout layout = Compute(EndedVideo, Size{640, 360});
+    harness_->ClearEffects();
+    harness_->Send(umbra::ui::FocusControl{.id = id});
+    const auto snapshot = harness_->Snapshot();
+    ASSERT_NE(snapshot, nullptr);
+    ASSERT_EQ(snapshot->focus.target, id);
+    SDL_Event enter{};
+    enter.type = SDL_EVENT_KEY_DOWN;
+    enter.key.key = SDLK_RETURN;
+    InputTranslator translator;
+    dispatch(translator.Translate(enter, layout, true));
+    EXPECT_TRUE(plays());
+  }
+}
+
 class ComposeTest : public LayoutTest {
  protected:
   DrawList Run(void (*scenario)(umbra::ui::Harness&), float chrome_alpha,
@@ -2203,6 +2304,28 @@ class ComposeTest : public LayoutTest {
   bool glass_surfaces_ = false;
   Layout layout_;
 };
+
+TEST_F(ComposeTest, ShadesTheWholeVideoAtEndUntilAnAdTakesOver) {
+  const Rgba shade{4.0F / 255, 6.0F / 255, 16.0F / 255, 0.56F};
+  const DrawList ended = Run(EndedVideo, 1);
+  ASSERT_FALSE(ended.Commands().empty());
+  const auto* background =
+      std::get_if<RoundedRectCommand>(&ended.Commands().front());
+  ASSERT_NE(background, nullptr);
+  EXPECT_EQ(background->rect, (Rect{0, 0, 480, 270}));
+  EXPECT_EQ(background->fill, shade);
+  EXPECT_EQ(Fills(ended, shade), 1U);
+  const auto* centre = layout_.Find(umbra::ui::ControlId::kReplayCentre);
+  ASSERT_NE(centre, nullptr);
+  const Rgba white{1, 1, 1, 1};
+  EXPECT_TRUE(std::ranges::any_of(
+      ended.Commands(), [centre, &white](const DrawCommand& command) {
+        const auto* icon = std::get_if<IconCommand>(&command);
+        return icon != nullptr && icon->icon == IconId::kReplay &&
+               icon->rect == centre->icon && icon->color == white;
+      }));
+  EXPECT_EQ(Fills(Run(EndedVideoWithPostroll, 1), shade), 0U);
+}
 
 TEST_F(ComposeTest, DrawsAGlassSurfaceAsGlassWhereGlassIsOn) {
   glass_surfaces_ = true;

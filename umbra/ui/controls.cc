@@ -25,7 +25,11 @@ struct Spec {
   Slot slot;
 };
 
-constexpr std::array<Spec, 10> kBuiltIn{{
+constexpr std::array<Spec, 11> kBuiltIn{{
+    {.id = ControlId::kReplayCentre,
+     .name = "replay_centre",
+     .kind = ControlKind::kButton,
+     .slot = Slot::kLeading},
     {.id = ControlId::kSeekBar,
      .name = "seek_bar",
      .kind = ControlKind::kSlider,
@@ -150,8 +154,18 @@ void FillBuiltIn(const UiState& state, const UiConfig& config,
       view.enabled = in_ad || PlaybackAvailable(state);
       view.label_key = paused ? "control.play" : "control.pause";
       view.icon_token = paused ? "icon.play" : "icon.pause";
+      if (!in_ad && !media.live && Is<playback::Ended>(state.playback)) {
+        view.label_key = "control.replay";
+        view.icon_token = "icon.replay";
+      }
       break;
     }
+    case ControlId::kReplayCentre:
+      view.visible = true;
+      view.enabled = true;
+      view.label_key = "control.replay";
+      view.icon_token = "icon.replay";
+      break;
     case ControlId::kSeekBar:
       FillSeekBar(state, view);
       break;
@@ -295,6 +309,11 @@ std::vector<ControlView> DeriveControls(const UiState& state,
                                         const UiConfig& config) {
   std::vector<ControlView> views;
   for (const Spec& spec : kBuiltIn) {
+    if (spec.id == ControlId::kReplayCentre &&
+        (InAdBreak(state) || state.media.live ||
+         !Is<playback::Ended>(state.playback))) {
+      continue;
+    }
     if (!Contains(config.hidden_controls, spec.name)) {
       views.push_back(BuiltInView(state, config, spec));
     }
@@ -326,6 +345,7 @@ std::vector<ControlView> DeriveControls(const UiState& state,
 std::vector<FocusEdges> BuildFocusEdges(
     const std::vector<ControlView>& controls, bool control_bar_rtl) {
   std::vector<ControlId> row;
+  std::optional<ControlId> centre;
   std::optional<ControlId> seek;
   for (const ControlView& view : controls) {
     if (!view.focusable) {
@@ -333,14 +353,26 @@ std::vector<FocusEdges> BuildFocusEdges(
     }
     if (view.id == ControlId::kSeekBar) {
       seek = view.id;
+    } else if (view.id == ControlId::kReplayCentre) {
+      centre = view.id;
     } else {
       row.push_back(view.id);
     }
   }
   std::vector<FocusEdges> edges;
+  if (centre) {
+    FocusEdges edge;
+    edge.id = *centre;
+    edge.down = seek;
+    if (!seek && !row.empty()) {
+      edge.down = row.front();
+    }
+    edges.push_back(edge);
+  }
   if (seek) {
     FocusEdges edge;
     edge.id = *seek;
+    edge.up = centre;
     if (!row.empty()) {
       edge.down = row.front();
     }
@@ -359,7 +391,7 @@ std::vector<FocusEdges> BuildFocusEdges(
       std::swap(edge.left, edge.right);
     }
     if (row[i] != ControlId::kVolume) {
-      edge.up = seek;
+      edge.up = seek ? seek : centre;
     }
     edges.push_back(edge);
   }

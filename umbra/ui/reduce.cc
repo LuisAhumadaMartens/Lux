@@ -104,6 +104,7 @@ bool Forward(bool rtl, Direction direction) {
 std::optional<Input> ActivateControl(const ControlView& control) {
   switch (control.id) {
     case ControlId::kPlayPause:
+    case ControlId::kReplayCentre:
       return Input{Intent{TogglePlay{}}};
     case ControlId::kMute:
       return Input{Intent{ToggleMute{}}};
@@ -1313,7 +1314,9 @@ FocusRegion ReduceFocus(const FocusRegion& region, const View& view,
     target = FocusTargetFor(view, *input, target, restore);
   }
   if (target && !Focusable(controls, *target)) {
-    target = NearestFocusable(controls, *target);
+    target = *target == ControlId::kReplayCentre
+                 ? Primary(controls)
+                 : NearestFocusable(controls, *target);
   }
   if (!target) {
     return focus::None{.restore = restore};

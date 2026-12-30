@@ -18,6 +18,7 @@ public enum UiStringCatalogue {
     "control.pause": ["en": "Pause", "ru": "Пауза", "en-XA": "[Páúsé ~~~]", "ar-XB": "[Pause]"],
     "control.pip": ["en": "Picture in picture", "ru": "Картинка в картинке", "en-XA": "[Píçtúré íñ píçtúré ~~~]", "ar-XB": "[Picture in picture]"],
     "control.play": ["en": "Play", "ru": "Воспроизвести", "en-XA": "[Pláý ~~~]", "ar-XB": "[Play]"],
+    "control.replay": ["en": "Replay", "ru": "Воспроизвести снова", "en-XA": "[Répláý ~~~]", "ar-XB": "[Replay]"],
     "control.seek": ["en": "Seek", "ru": "Перемотка", "en-XA": "[Séék ~~~]", "ar-XB": "[Seek]"],
     "control.settings": ["en": "Settings", "ru": "Настройки", "en-XA": "[Séttíñgs ~~~]", "ar-XB": "[Settings]"],
     "control.skip_ad": ["en": "Skip ad", "ru": "Пропустить рекламу", "en-XA": "[Skíp ád ~~~]", "ar-XB": "[Skip ad]"],

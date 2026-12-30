@@ -374,6 +374,47 @@ TEST(Playback, EndedPlaybackRestartsFromTheBeginning) {
   EXPECT_EQ(snapshot->seek_bar.playhead.position_us, 0);
 }
 
+TEST(Playback, BothReplayControlsRestartTheVideo) {
+  for (const ControlId id : {ControlId::kPlayPause, ControlId::kReplayCentre}) {
+    Harness harness;
+    harness.Prepare(true);
+    harness.AdvanceMillis(5000);
+    harness.Send(PlaybackEnded{});
+    const auto ended = harness.Snapshot();
+    const auto* control = Find(*ended, id);
+    ASSERT_NE(control, nullptr);
+    EXPECT_TRUE(control->focusable);
+    EXPECT_EQ(control->label_key, "control.replay");
+    EXPECT_EQ(control->icon_token, "icon.replay");
+    harness.Send(FocusControl{.id = id});
+    harness.ClearEffects();
+    harness.Send(ActivateFocused{});
+    EXPECT_EQ(Count<PlayerPlay>(harness), 1U);
+    const auto replaying = harness.Snapshot();
+    EXPECT_EQ(replaying->modes.phase, PlaybackPhase::kPlaying);
+    EXPECT_EQ(replaying->seek_bar.playhead.position_us, 0);
+    EXPECT_EQ(replaying->focus.target, ControlId::kPlayPause);
+    EXPECT_EQ(Find(*replaying, ControlId::kReplayCentre), nullptr);
+  }
+}
+
+TEST(Playback, APostRollTakesReplayOutOfTheControls) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(PlaybackEnded{});
+  harness.Send(AdBreakStarted{.owner = AdInputOwner::kUi});
+  const auto ad = harness.Snapshot();
+  EXPECT_EQ(Find(*ad, ControlId::kReplayCentre), nullptr);
+  EXPECT_NE(Find(*ad, ControlId::kPlayPause)->label_key, "control.replay");
+  harness.ClearEffects();
+  harness.Send(Activate{.id = ControlId::kReplayCentre});
+  EXPECT_EQ(Count<PlayerPlay>(harness), 0U);
+  harness.Send(AdBreakEnded{});
+  const auto ended = harness.Snapshot();
+  ASSERT_NE(Find(*ended, ControlId::kReplayCentre), nullptr);
+  EXPECT_TRUE(Find(*ended, ControlId::kReplayCentre)->visible);
+}
+
 TEST(Playback, ControlsAreUnavailableWithoutASource) {
   Harness harness;
   const auto snapshot = harness.Snapshot();

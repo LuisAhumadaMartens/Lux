@@ -185,6 +185,16 @@
         "ru": "Воспроизвести"
       }
     },
+    "control.replay": {
+      "arguments": {},
+      "description": "Accessible label for restarting a finished video.",
+      "locales": {
+        "ar-XB": "[Replay]",
+        "en": "Replay",
+        "en-XA": "[Répláý ~~~]",
+        "ru": "Воспроизвести снова"
+      }
+    },
     "control.seek": {
       "arguments": {},
       "description": "Accessible label for the seek control.",

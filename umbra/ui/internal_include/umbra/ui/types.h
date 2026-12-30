@@ -43,6 +43,7 @@ enum class ControlId : std::uint16_t {
   kLive = 8,
   kAdLearnMore = 9,
   kPictureInPicture = 10,
+  kReplayCentre = 11,
   kFirstCustom = 64,
 };
 

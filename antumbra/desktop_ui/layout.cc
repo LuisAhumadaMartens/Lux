@@ -19,6 +19,7 @@
 #include "lux/desktop_ui/text_wrap.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/theme/layout.h"
+#include "umbra/theme/replay_defaults.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
 
@@ -421,6 +422,7 @@ class Packer {
       FoldIntoBottom(centre, bottom);
     }
     PlaceRegions(top, centre, bottom, edge);
+    PlaceReplay();
     PlaceContentElements(layout_, *input_, *style_, layout_.band.height);
     layout_.menu = PlaceMenu(*input_, layout_);
     return std::move(layout_);
@@ -444,10 +446,44 @@ class Packer {
   }
 
   [[nodiscard]] const ControlView* Placed(ControlId id) const {
+    if (id == ControlId::kReplayCentre) {
+      return nullptr;
+    }
     if (id == ControlId::kSeekBar && view_model_->progress.visible) {
       return umbra::ui::FindControl(view_model_->controls.controls, id);
     }
     return Visible(id);
+  }
+
+  void PlaceReplay() {
+    const ControlView* replay = Visible(ControlId::kReplayCentre);
+    if (replay == nullptr) {
+      return;
+    }
+    const auto [width, height] = input_->viewport;
+    const auto& sizes = umbra::theme::kNarrowReplaySizes;
+    const auto narrow = std::ranges::find_if(
+        sizes, [width](const umbra::theme::ReplaySize& size) {
+          return width < size.below_width;
+        });
+    const umbra::theme::ReplaySize& size =
+        narrow == sizes.end() ? umbra::theme::kDefaultReplaySize : *narrow;
+    const float target = std::max(size.target, style_->target);
+    const float centre_y = height * size.centre_fraction;
+    const float icon = size.icon;
+    const Rect hit{(width - target) / 2, centre_y - (target / 2), target,
+                   target};
+    const bool overlaps_control = std::ranges::any_of(
+        layout_.controls, [&hit](const ControlLayout& control) {
+          return !hit.Intersected(control.hit).Empty();
+        });
+    if (width < target || hit.y < 0 || hit.Bottom() > height ||
+        overlaps_control || !hit.Intersected(layout_.band).Empty()) {
+      return;
+    }
+    ControlLayout control = PlaceControl(*replay, hit, *style_, rtl_);
+    control.icon = Rect{(width - icon) / 2, centre_y - (icon / 2), icon, icon};
+    layout_.controls.push_back(std::move(control));
   }
 
   [[nodiscard]] float ClockWidth(TimeSide side) const {

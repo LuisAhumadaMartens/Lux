@@ -2,6 +2,7 @@ import argparse
 import pathlib
 import sys
 
+import replay_defaults
 from token_cpp import render_cpp
 from token_reference import render_reference
 from token_languages import render_kotlin, render_swift, render_ts
@@ -138,6 +139,9 @@ def main(argv=None):
     root = args.root.resolve()
     try:
         outputs = render(load(root / "themes/classic/tokens"))
+        replay = replay_defaults.load(root)
+        outputs[CSS_PATH] += "\n" + replay_defaults.render_css(replay)
+        outputs[replay_defaults.HEADER_PATH] = replay_defaults.render_header(replay)
         stale = []
         for relative, content in outputs.items():
             path = root / relative
