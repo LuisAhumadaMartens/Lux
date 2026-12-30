@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -353,7 +354,7 @@ std::optional<MenuLayout> PlaceMenu(const LayoutInput& input,
                               static_cast<std::int32_t>(index)));
   }
   std::optional<Draft> header;
-  if (level->parent != nullptr) {
+  if (level->parent != nullptr || view_model.menu.plugin) {
     header = DraftHeader(metrics, *level->node);
   }
 
@@ -376,6 +377,8 @@ std::optional<MenuLayout> PlaceMenu(const LayoutInput& input,
                        plan.header_height + (2 * style.small);
 
   MenuLayout menu;
+  menu.page =
+      std::shared_ptr<const MenuNode>(view_model.menu.root, level->node);
   menu.full_player = plan.full_player;
   menu.more_below = last < items.size();
   menu.panel = plan.full_player
@@ -384,6 +387,12 @@ std::optional<MenuLayout> PlaceMenu(const LayoutInput& input,
                           plan.width, height};
   float top = menu.panel.y + style.small;
   const auto place = [&](Draft& draft, float row_width, float row_height) {
+    const MenuNode* target =
+        draft.row.header
+            ? level->node
+            : &level->node->children[static_cast<std::size_t>(draft.row.item)];
+    draft.row.target =
+        std::shared_ptr<const MenuNode>(view_model.menu.root, target);
     draft.row.hit = Rect{
         metrics.mirrored ? plan.width - row_width + menu.panel.x : menu.panel.x,
         top, row_width, row_height};

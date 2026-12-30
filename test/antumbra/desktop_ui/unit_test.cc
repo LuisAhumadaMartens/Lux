@@ -4205,6 +4205,31 @@ TEST_F(ComposeTest, LiftsABitmapCueAboveTheControlsWhileTheyAreVisible) {
   EXPECT_NEAR(unavoided[0].rect.Bottom(), hidden[0].rect.Bottom(), 0.01F);
 }
 
+TEST_F(ComposeTest, PutsCaptionsAtTheHeightOfTheTheme) {
+  const auto layout_for = [](std::int64_t captions_px) {
+    return [captions_px](umbra::ui::UiConfig& config) {
+      config.control_spacing =
+          umbra::ui::ControlSpacing{.gap_px = 16,
+                                    .button_gap_px = 20,
+                                    .row_gap_px = 12,
+                                    .side_px = 20,
+                                    .bottom_px = 14,
+                                    .captions_px = captions_px};
+    };
+  };
+  theme_layout_ = testing::ExampleLayout("thread", "inline");
+  configure_ = layout_for(72);
+  const std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps = {
+      TestBitmap(160, 48)};
+  const Size size{960, 540};
+  const auto shown = ImagesOf(RunBitmaps(bitmaps, 500000, size, Rect{}, 1.0F));
+  const auto hidden = ImagesOf(RunBitmaps(bitmaps, 500000, size));
+  ASSERT_EQ(shown.size(), 1U);
+  ASSERT_EQ(hidden.size(), 1U);
+  EXPECT_NEAR(shown[0].rect.Bottom(), 540 - 72, 0.01F);
+  EXPECT_NEAR(hidden[0].rect.Bottom(), 540 - 24, 0.01F);
+}
+
 TEST_F(ComposeTest, UsesTheVideoRectangleAsTheRegionContainer) {
   const std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps = {
       TestBitmap(100, 50, true, 0, 0, 50, 50)};
@@ -6427,6 +6452,101 @@ TEST(BarSpacingTest, AGlassPanelStandsOffTheEdges) {
   EXPECT_EQ(wide.bottom, 28);
   EXPECT_EQ(place({360, 640}).glass_side, 12);
   EXPECT_EQ(place({400, 225}).glass_radius, 14);
+}
+
+TEST(CaptionPlacementTest, FollowsTheThemeAndTheSizeOfThePlayer) {
+  struct Case {
+    std::int64_t captions_px = 0;
+    CaptionConditions conditions;
+    CaptionPlacement placement;
+  };
+  const auto cases = std::to_array<Case>({
+      {80,
+       {.viewport = {960, 540}, .rows = 2},
+       {.shown = 80, .hidden = 24, .text = {}}},
+      {80,
+       {.viewport = {619, 348}, .rows = 2},
+       {.shown = 80, .hidden = 24, .text = 15}},
+      {80,
+       {.viewport = {479, 270}, .rows = 2},
+       {.shown = 58, .hidden = 12, .text = 13}},
+      {80,
+       {.viewport = {339, 191}, .rows = 2},
+       {.shown = 58, .hidden = 12, .text = 12}},
+      {80,
+       {.viewport = {360, 640}, .rows = 2, .touch = true},
+       {.shown = 80, .hidden = 24, .text = 15}},
+      {72,
+       {.viewport = {400, 225}, .rows = 1},
+       {.shown = 48, .hidden = 12, .text = 13}},
+      {88,
+       {.viewport = {400, 225}, .rows = 1, .glass = true},
+       {.shown = 58, .hidden = 12, .text = 13}},
+      {104,
+       {.viewport = {400, 225}, .rows = 2, .glass = true},
+       {.shown = 74, .hidden = 12, .text = 13}},
+      {98,
+       {.viewport = {400, 225}, .rows = 3},
+       {.shown = 72, .hidden = 12, .text = 13}},
+      {98,
+       {.viewport = {330, 186}, .rows = 3, .live = LiveKind::kFixed},
+       {.shown = 84, .hidden = 12, .text = 12}},
+      {66,
+       {.viewport = {400, 225}, .rows = 1, .touch = true, .edge = true},
+       {.shown = 78, .hidden = 24, .text = 13}},
+      {104,
+       {.viewport = {600, 338}, .rows = 2, .glass = true},
+       {.shown = 92, .hidden = 24, .text = 15}},
+      {80,
+       {.viewport = {960, 540}, .rows = 2, .live = LiveKind::kFixed},
+       {.shown = 62, .hidden = 24, .text = {}}},
+      {104,
+       {.viewport = {960, 540},
+        .rows = 2,
+        .glass = true,
+        .live = LiveKind::kFixed},
+       {.shown = 84, .hidden = 24, .text = {}}},
+      {72,
+       {.viewport = {960, 540}, .rows = 1, .live = LiveKind::kFixed},
+       {.shown = 72, .hidden = 24, .text = {}}},
+      {72,
+       {.viewport = {360, 640},
+        .rows = 1,
+        .touch = true,
+        .live = LiveKind::kRewind},
+       {.shown = 124, .hidden = 24, .text = 15}},
+      {88,
+       {.viewport = {360, 640},
+        .rows = 1,
+        .glass = true,
+        .live = LiveKind::kRewind},
+       {.shown = 112, .hidden = 24, .text = 15}},
+      {72,
+       {.viewport = {600, 338}, .rows = 1, .live = LiveKind::kRewind},
+       {.shown = 82, .hidden = 24, .text = 15}},
+      {88,
+       {.viewport = {600, 338},
+        .rows = 1,
+        .glass = true,
+        .live = LiveKind::kRewind},
+       {.shown = 96, .hidden = 24, .text = 15}},
+      {72,
+       {.viewport = {400, 225}, .rows = 1, .live = LiveKind::kRewind},
+       {.shown = 58, .hidden = 12, .text = 13}},
+      {66,
+       {.viewport = {960, 540}, .rows = 1, .touch = true, .edge = true},
+       {.shown = 96, .hidden = 24, .text = {}}},
+      {80,
+       {.viewport = {1920, 1080}, .rows = 2, .tv = true},
+       {.shown = 120, .hidden = 36, .text = {}}},
+  });
+  for (const Case& item : cases) {
+    SCOPED_TRACE(::testing::Message() << item.conditions.viewport.width << "x"
+                                      << item.conditions.viewport.height << " "
+                                      << item.conditions.rows << " rows");
+    EXPECT_EQ(CaptionPlacementFor(item.captions_px, item.conditions),
+              item.placement);
+  }
 }
 
 TEST_F(LayoutTest, ThemedSpacingPlacesIconsAtTheMarginsWithWholeTargets) {

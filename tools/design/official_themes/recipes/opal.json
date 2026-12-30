@@ -12,6 +12,9 @@
   "shade": {
     "rest_opacity": 0
   },
+  "spacing": {
+    "captions_px": 104
+  },
   "settings": "sheet",
   "volume": "upwards",
   "details": true

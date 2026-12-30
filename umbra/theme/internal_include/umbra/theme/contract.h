@@ -34,6 +34,7 @@ struct ContrastPair {
 
 struct AnimationSlot {
   bool is_loop = false;
+  bool allows_reduced = true;
   std::string direction;
   std::vector<std::string> icons;
   std::set<std::string> targets;
@@ -43,12 +44,15 @@ struct Contract {
   int64_t version = 0;
   int64_t format = 0;
   std::set<std::string> schemes;
+  std::set<std::string> settings_menu_styles;
+  std::string default_settings_menu;
   std::map<std::string, std::string> semantic_tokens;
   std::map<std::string, std::string> component_tokens;
   std::map<std::string, std::string> component_defaults;
   std::vector<ContrastPair> contrast_pairs;
   std::map<std::string, std::set<std::string>> token_contexts;
   std::set<std::string> replaceable_icons;
+  std::map<std::string, int64_t> icon_introduction;
   std::set<std::string> route_icons;
   std::set<std::string> route_properties;
   std::set<std::string> placeable_controls;

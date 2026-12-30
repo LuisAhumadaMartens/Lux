@@ -11,11 +11,10 @@
 #include <sstream>
 #include <string>
 #include <string_view>
-#include <variant>
 
 #include "absl/strings/str_cat.h"
 #include "gtest/gtest.h"
-#include "umbra/base/json.h"
+#include "umbra/theme/default_icons.h"
 
 namespace umbra::theme {
 namespace {
@@ -55,27 +54,14 @@ void WriteCommand(const SvgCommand& command, std::ostream& out) {
 }
 
 TEST(SvgIconTest, EveryDesignIconMatchesTheNormalisedGolden) {
-  const auto catalogue = base::ParseJson(ReadFile(LUX_ICON_CATALOGUE), {});
-  ASSERT_TRUE(catalogue.ok()) << catalogue.status();
-  const auto* icons = catalogue->Find("icons");
-  ASSERT_NE(icons, nullptr);
-  const auto* entries = std::get_if<base::JsonValue::Array>(&icons->value);
-  ASSERT_NE(entries, nullptr);
-  ASSERT_FALSE(entries->empty());
+  const auto& entries = EmbeddedIcons();
+  ASSERT_FALSE(entries.empty());
   std::ostringstream actual;
-  for (const auto& entry : *entries) {
-    const auto* name_member = entry.Find("name");
-    const auto* path_member = entry.Find("path");
-    ASSERT_NE(name_member, nullptr);
-    ASSERT_NE(path_member, nullptr);
-    const auto* name = std::get_if<std::string>(&name_member->value);
-    const auto* data = std::get_if<std::string>(&path_member->value);
-    ASSERT_NE(name, nullptr);
-    ASSERT_NE(data, nullptr);
-    const auto icon = ReadSvgIcon(Icon(Path(*data)));
-    ASSERT_TRUE(icon.ok()) << *name << ": " << icon.status();
+  for (const DefaultIcon& entry : entries) {
+    const auto icon = ReadSvgIcon(entry.svg);
+    ASSERT_TRUE(icon.ok()) << entry.name << ": " << icon.status();
     ASSERT_EQ(icon->nodes.size(), 2U);
-    actual << *name;
+    actual << entry.name;
     for (const auto& command : icon->nodes.back().commands) {
       WriteCommand(command, actual);
     }

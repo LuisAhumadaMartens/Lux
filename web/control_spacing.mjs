@@ -15,7 +15,24 @@ const SMALL_SPINNER = 40;
 const SMALLEST_SPINNER = 28;
 const COMPACT_WIDTH = 620;
 const SMALL_WIDTH = 480;
+const NARROW_WIDTH = 340;
 const SMALLEST_WIDTH = 240;
+const REWIND_SECONDS = 30;
+const CAPTIONS = Object.freeze({
+  rest: 24,
+  smallRest: 12,
+  touchEdge: 30,
+  touchPortraitLive: 24,
+  narrowLive: 12,
+  smallThreeRows: 72,
+  smallTwoRows: Object.freeze({ plain: 58, glass: 74 }),
+  smallOneRow: Object.freeze({ plain: 48, glass: 58 }),
+  fixedLive: Object.freeze({ plain: 62, glass: 84 }),
+  portraitRewind: Object.freeze({ plain: 100, glass: 112 }),
+  compactRewind: Object.freeze({ plain: 82, glass: 96 }),
+  compactGlassRows: 92,
+});
+const CAPTION_TEXT = Object.freeze({ compact: 15, small: 13, narrow: 12 });
 const PORTRAIT = Object.freeze({ side_px: 16, bottom_px: 18, gap_px: 12, button_gap_px: 16 });
 const COMPACT = Object.freeze({ side_px: 18, bottom_px: 14, gap_px: 14, button_gap_px: 16, text_px: 13 });
 const SMALL = Object.freeze({ side_px: 12, bottom_px: 10, gap_px: 11, button_gap_px: 14, text_px: 12 });
@@ -79,4 +96,42 @@ export function spinnerSize(size, { width, height, tv }) {
   const limit = height > width || across >= SMALL_WIDTH ? size
     : across < SMALLEST_WIDTH ? SMALLEST_SPINNER : SMALL_SPINNER;
   return Math.min(size, limit) * scale;
+}
+
+export function liveKind({ live, start, end }) {
+  if (!live) return "none";
+  return end - start >= REWIND_SECONDS * 1e6 ? "rewind" : "fixed";
+}
+
+export function captionPlacement(captions, { width, height, touch, tv, edge, rows, glass = "full", live = "none", shown }) {
+  const scale = tv ? TV_SCALE : 1;
+  const across = width / scale;
+  const portrait = height > width;
+  const small = !portrait && across < SMALL_WIDTH;
+  const narrow = !portrait && across < NARROW_WIDTH;
+  const compact = !portrait && across < COMPACT_WIDTH;
+  const kind = glass === "full" ? "plain" : "glass";
+  const inline = rows === 1 && !edge;
+  const wraps = inline && live === "rewind";
+  let bottom = captions;
+  if (!shown) {
+    bottom = small && !touch ? CAPTIONS.smallRest : CAPTIONS.rest;
+  } else if (small) {
+    bottom = rows > 2 ? CAPTIONS.smallThreeRows
+      : (rows === 2 || wraps ? CAPTIONS.smallTwoRows : CAPTIONS.smallOneRow)[kind];
+  } else if (live === "fixed" && !inline) {
+    bottom = CAPTIONS.fixedLive[kind];
+  } else if (wraps && (portrait || compact)) {
+    bottom = (portrait ? CAPTIONS.portraitRewind : CAPTIONS.compactRewind)[kind];
+  } else if (compact && rows === 2 && kind === "glass") {
+    bottom = CAPTIONS.compactGlassRows;
+  }
+  if (shown) {
+    bottom += touch && edge ? CAPTIONS.touchEdge : 0;
+    bottom += touch && portrait && live !== "none" && !edge ? CAPTIONS.touchPortraitLive : 0;
+    bottom += narrow && live !== "none" && rows > 2 ? CAPTIONS.narrowLive : 0;
+  }
+  const text = narrow ? CAPTION_TEXT.narrow : small ? CAPTION_TEXT.small
+    : compact || portrait ? CAPTION_TEXT.compact : null;
+  return { bottom: bottom * scale, text: text === null ? null : text * scale };
 }

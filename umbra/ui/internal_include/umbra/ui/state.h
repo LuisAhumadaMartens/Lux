@@ -78,6 +78,7 @@ struct Hidden {};
 namespace menu {
 struct Closed {};
 struct Open {
+  std::shared_ptr<const MenuNode> plugin_root;
   std::vector<std::uint32_t> path;
   std::uint32_t highlighted = 0;
 };
@@ -266,8 +267,8 @@ template <class Alternative, class... Ts>
 [[nodiscard]] double NominalPlayheadRate(const Media& media);
 [[nodiscard]] Micros ClampToWindow(const Media& media, Micros position_us);
 [[nodiscard]] double EffectiveRate(const UiState& state);
-[[nodiscard]] const std::vector<MenuNode>* MenuItems(
-    const UiState& state, const std::vector<std::uint32_t>& path);
+[[nodiscard]] const std::vector<MenuNode>* MenuItems(const UiState& state,
+                                                     const menu::Open& open);
 
 }
 

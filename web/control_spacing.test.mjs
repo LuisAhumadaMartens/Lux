@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { controlSpacing, spinnerSize } from "./control_spacing.mjs";
+import { captionPlacement, controlSpacing, liveKind, spinnerSize } from "./control_spacing.mjs";
 
 const COMET = { gap_px: 22, button_gap_px: 26, row_gap_px: 12, side_px: 36, bottom_px: 24 };
 const DAWN = { gap_px: 16, button_gap_px: 20, row_gap_px: 12, side_px: 20, bottom_px: 14 };
@@ -99,4 +99,42 @@ test("the target of a bar above the buttons ends where theirs begin", () => {
     const { box, rowGap, seekBelow } = controlSpacing(DAWN, { ...WIDE, touch, target: 48 });
     assert.ok(seekBelow < rowGap - (48 - box) / 2);
   }
+});
+
+test("captions rest where the theme and the size of the player put them", () => {
+  const cases = [
+    [80, { width: 960, height: 540, rows: 2 }, 80, 24, null],
+    [80, { width: 619, height: 348, rows: 2 }, 80, 24, 15],
+    [80, { width: 479, height: 270, rows: 2 }, 58, 12, 13],
+    [80, { width: 339, height: 191, rows: 2 }, 58, 12, 12],
+    [80, { width: 360, height: 640, rows: 2, touch: true }, 80, 24, 15],
+    [72, { width: 400, height: 225, rows: 1 }, 48, 12, 13],
+    [88, { width: 400, height: 225, rows: 1, glass: "inset" }, 58, 12, 13],
+    [104, { width: 400, height: 225, rows: 2, glass: "inset" }, 74, 12, 13],
+    [98, { width: 400, height: 225, rows: 3 }, 72, 12, 13],
+    [98, { width: 330, height: 186, rows: 3, live: "fixed" }, 84, 12, 12],
+    [66, { width: 400, height: 225, rows: 1, touch: true, edge: true }, 78, 24, 13],
+    [104, { width: 600, height: 338, rows: 2, glass: "inset" }, 92, 24, 15],
+    [80, { width: 960, height: 540, rows: 2, live: "fixed" }, 62, 24, null],
+    [104, { width: 960, height: 540, rows: 2, glass: "inset", live: "fixed" }, 84, 24, null],
+    [72, { width: 960, height: 540, rows: 1, live: "fixed" }, 72, 24, null],
+    [72, { width: 360, height: 640, rows: 1, touch: true, live: "rewind" }, 124, 24, 15],
+    [88, { width: 360, height: 640, rows: 1, glass: "inset", live: "rewind" }, 112, 24, 15],
+    [72, { width: 600, height: 338, rows: 1, live: "rewind" }, 82, 24, 15],
+    [88, { width: 600, height: 338, rows: 1, glass: "inset", live: "rewind" }, 96, 24, 15],
+    [72, { width: 400, height: 225, rows: 1, live: "rewind" }, 58, 12, 13],
+    [66, { width: 960, height: 540, rows: 1, touch: true, edge: true }, 96, 24, null],
+    [80, { width: 1920, height: 1080, rows: 2, tv: true }, 120, 36, null],
+  ];
+  for (const [captions, player, shown, hidden, text] of cases) {
+    const conditions = { ...WIDE, ...player };
+    assert.deepEqual(captionPlacement(captions, { ...conditions, shown: true }), { bottom: shown, text }, JSON.stringify(player));
+    assert.deepEqual(captionPlacement(captions, { ...conditions, shown: false }), { bottom: hidden, text }, JSON.stringify(player));
+  }
+});
+
+test("a live stream can rewind when its window lasts at least thirty seconds", () => {
+  assert.equal(liveKind({ live: false, start: 0, end: 60e6 }), "none");
+  assert.equal(liveKind({ live: true, start: 0, end: 29e6 }), "fixed");
+  assert.equal(liveKind({ live: true, start: 5e6, end: 35e6 }), "rewind");
 });

@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -75,6 +76,7 @@ struct SpinnerLayout {
 };
 
 struct MenuRowLayout {
+  std::shared_ptr<const umbra::ui::MenuNode> target;
   Rect hit;
   TextBlock label;
   std::optional<TextBlock> value;
@@ -92,6 +94,7 @@ struct MenuCloseLayout {
 };
 
 struct MenuLayout {
+  std::shared_ptr<const umbra::ui::MenuNode> page;
   Rect panel;
   std::vector<MenuRowLayout> rows;
   bool full_player = false;
@@ -154,6 +157,30 @@ struct BarConditions {
 [[nodiscard]] BarSpacing BarSpacingFor(const umbra::ui::ControlSpacing& spacing,
                                        const BarConditions& conditions);
 
+enum class LiveKind { kNone, kFixed, kRewind };
+
+struct CaptionConditions {
+  Size viewport;
+  std::size_t rows = 0;
+  bool touch = false;
+  bool tv = false;
+  bool edge = false;
+  bool glass = false;
+  LiveKind live = LiveKind::kNone;
+};
+
+struct CaptionPlacement {
+  float shown = 0;
+  float hidden = 0;
+  std::optional<float> text;
+
+  friend bool operator==(const CaptionPlacement&,
+                         const CaptionPlacement&) = default;
+};
+
+[[nodiscard]] CaptionPlacement CaptionPlacementFor(
+    std::int64_t captions_px, const CaptionConditions& conditions);
+
 struct Layout {
   Size viewport;
   umbra::ui::ViewportControls viewport_controls =
@@ -184,6 +211,7 @@ struct Layout {
   std::optional<SpinnerLayout> spinner;
   std::optional<MenuLayout> menu;
   std::optional<CentrePlayLayout> centre_play;
+  std::optional<CaptionPlacement> captions;
   std::optional<Rect> volume_hover;
   std::optional<Rect> volume_body;
   std::optional<ControlLayout> closed_volume;

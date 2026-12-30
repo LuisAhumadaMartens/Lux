@@ -93,19 +93,13 @@ absl::StatusOr<std::shared_ptr<const ThemeSources>> SourcesOf(
   if (slots == 0) {
     return std::shared_ptr<const ThemeSources>();
   }
-  absl::StatusOr<umbra::theme::IconMap> drawings =
-      umbra::theme::DecodeIconsSection(icons);
+  auto drawings = umbra::theme::DecodeDrawingsSection(icons);
   if (!drawings.ok()) {
     return drawings.status();
   }
-  absl::StatusOr<umbra::theme::IconMap> decorations =
-      umbra::theme::DecodeDecorationsSection(icons);
-  if (!decorations.ok()) {
-    return decorations.status();
-  }
   auto sources = std::make_shared<ThemeSources>();
-  sources->icons = *std::move(drawings);
-  sources->decorations = *std::move(decorations);
+  sources->icons = std::move(drawings->icons);
+  sources->decorations = std::move(drawings->decorations);
   for (std::size_t index = 0; index < umbra::ui::kAnimationSlotCount; ++index) {
     const auto slot = static_cast<umbra::ui::AnimationSlot>(index);
     if ((slots & umbra::ui::AnimationSlotBit(slot)) != 0) {
@@ -116,6 +110,18 @@ absl::StatusOr<std::shared_ptr<const ThemeSources>> SourcesOf(
   sources->reduced_motion = reduced_motion;
   sources->palette = palette;
   return std::shared_ptr<const ThemeSources>(std::move(sources));
+}
+
+absl::Status InstallThemeIcons(UiOverlayBuilder& overlay, std::string_view body,
+                               const ThemeSources* sources) {
+  if (sources != nullptr) {
+    return overlay.SetIcons(sources->icons);
+  }
+  const auto drawings = umbra::theme::DecodeIconsSection(body);
+  if (!drawings.ok()) {
+    return drawings.status();
+  }
+  return overlay.SetIcons(*drawings);
 }
 
 }
@@ -223,12 +229,9 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
     return sources.status();
   }
   if (icons != icons_body_) {
-    const absl::StatusOr<umbra::theme::IconMap> decoded =
-        umbra::theme::DecodeIconsSection(icons);
-    if (!decoded.ok()) {
-      return decoded.status();
-    }
-    if (absl::Status drawn = overlay_->SetIcons(*decoded); !drawn.ok()) {
+    if (absl::Status drawn =
+            InstallThemeIcons(*overlay_, icons, sources->get());
+        !drawn.ok()) {
       return drawn;
     }
     icons_body_ = icons;

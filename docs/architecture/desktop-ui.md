@@ -208,6 +208,11 @@ every theme layout:
   icons then sit at the margins and their targets reach beyond them. Where a button's target overlaps the seek bar's,
   the button takes the pointer. An `edge` row lies on the lower edge, and its track
   grows upwards. An ad break uses the standard distances.
+- `Layout::captions` holds the height of the captions for the size of the window when the theme sets `captions_px`. The
+  painter counts a strip of that height along the lower edge as occupied, so the text of a
+  caption rests on top of it and its background box reaches a little below
+  ([ADR-0087](../adr/0087-move-captions-around-visible-ui.md)). The targets of the bottom controls no longer count then,
+  only what they draw.
 - `Layout::centre_play` holds the centre play button for the size of the window. It is not among the controls, so hit
   testing for hover, keyboard traversal and the accessibility tree never return it. `InputTranslator` toggles playback
   when a press on the picture ends inside it.
@@ -330,6 +335,37 @@ keyboard-highlighted row while the pointer is over the panel.
 `MenuPick` (or `MenuBack` for the back row). A press on the video outside the panel closes the menu with `OpenMenu` and
 does not toggle playback, and a press on a control activates that control. The wheel over the panel moves the
 highlight instead of changing the volume. Keyboard and D-pad input use the UI machine's menu navigation.
+
+### App panels
+
+Call `DesktopWindow::ShowPanel` on the player's control sequence. For example, a chapter picker can use the
+current theme's settings surface, option rows and Back button.
+
+```cpp
+using lux::desktop_ui::PanelItem;
+using lux::desktop_ui::PanelItemKind;
+PanelItem chapters;
+chapters.id = "chapters";
+chapters.label = "Chapters";
+chapters.kind = PanelItemKind::kPage;
+PanelItem opening;
+opening.id = "opening";
+opening.label = "Opening";
+opening.selected = true;
+chapters.children.push_back(opening);
+PanelItem credits;
+credits.id = "credits";
+credits.label = "Credits";
+chapters.children.push_back(credits);
+const bool shown = window.ShowPanel(chapters);
+```
+
+Register a handler with `DesktopWindow::SetPanelChoiceHandler`. Choosing Credits calls the handler with
+`"chapters"` and `"credits"`. The app can then seek to the corresponding chapter. The callback receives each
+selection on the player's control sequence. A toggle stays open so the app can show its updated state.
+If the app replaces the panel while a viewer is pressing a row, the viewer must press the row again.
+A screen-reader action from the previous panel is also discarded, even if a new choice occupies the same row.
+The app supplies labels in the viewer's language. An ad break dismisses the panel.
 
 ## Styling and the literal lint
 

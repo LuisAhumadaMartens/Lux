@@ -13,7 +13,7 @@ import { ThemeAnimator } from "./theme_animator.mjs";
 import { themeIcon } from "./theme_icons.mjs";
 import { AD_DOTS_STYLE, AdDots } from "./ad_dots.mjs";
 import { CENTRE_GLASS, CENTRE_PLAY_STYLE, CentrePlay, MINIMAL_DISC } from "./centre_play.mjs";
-import { controlSpacing, spinnerSize } from "./control_spacing.mjs";
+import { captionPlacement, controlSpacing, liveKind, spinnerSize } from "./control_spacing.mjs";
 import { ThemeLayout } from "./theme_layout.mjs";
 import { ThemeStage } from "./theme_stage.mjs";
 import {
@@ -123,6 +123,16 @@ const ICON_FILES = Object.freeze({
   "icon.seek_forward": "seek_forward.svg",
   "icon.pip": "pip.svg",
   "icon.captions": "captions.svg",
+  "icon.captions_on": "captions_on.svg",
+  "icon.arrow_down": "arrow_down.svg",
+  "icon.arrow_left": "arrow_left.svg",
+  "icon.arrow_right": "arrow_right.svg",
+  "icon.arrow_up": "arrow_up.svg",
+  "icon.back": "back.svg",
+  "icon.check": "check.svg",
+  "icon.chevron": "chevron.svg",
+  "icon.close": "close.svg",
+  "icon.copy": "copy.svg",
   "icon.spinner": "spinner.svg",
   "icon.stats": "stats.svg",
 });
@@ -1760,6 +1770,9 @@ button[data-volume-bridge="sideways"]::after {
   border-radius: var(--lux-radius-medium);
   background: var(--lux-color-surface-overlay);
   box-shadow: var(--lux-elevation-panel);
+}
+.menu[data-plugin] {
+  z-index: calc(var(--lux-layer-controls) + 1);
 }
 .controls[dir="rtl"] + .menu {
   left: var(--lux-spacing-medium);
@@ -3463,6 +3476,11 @@ export class LuxPlayerElement extends HTMLElement {
     for (const node of [parts.adBand, parts.spinner, parts.stats, parts.error, parts.menu, parts.rotateHint]) {
       publish(node);
     }
+    const placement = this.#captionPlacement();
+    if (placement !== null) {
+      rectangles.push({ x: 0, y: parts.captions.clientHeight - placement.bottom,
+        width: parts.captions.clientWidth, height: placement.bottom });
+    }
     const publishGroup = (group, selector) => {
       const bounds = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
       const include = (node) => {
@@ -3474,9 +3492,11 @@ export class LuxPlayerElement extends HTMLElement {
         bounds.right = Math.max(bounds.right, box.right);
         bounds.bottom = Math.max(bounds.bottom, box.bottom);
       };
-      const shaded = this.#root.hasAttribute("data-bottom-shade")
-        && ["bottom", "edge"].includes(group.dataset.region);
-      if (shaded || paintsSurface(view.getComputedStyle(group))) include(group);
+      const low = ["bottom", "edge"].includes(group.dataset.region);
+      const shaded = this.#root.hasAttribute("data-bottom-shade") && low;
+      if (placement !== null && low) {
+        selector = ".glass, .decoration svg, button .icon, .track, .volume:not([data-volume-popup]) .icon, .time";
+      } else if (shaded || paintsSurface(view.getComputedStyle(group))) include(group);
       for (const node of group.querySelectorAll(selector)) include(node);
       const backdrop = group.querySelector(".region-backdrop");
       if (backdrop && paintsSurface(view.getComputedStyle(backdrop))) include(backdrop);
@@ -3489,6 +3509,7 @@ export class LuxPlayerElement extends HTMLElement {
       for (const region of this.#root.querySelectorAll(".region")) {
         publishGroup(region, ".glass, .decoration svg, button, .seekbar, .volume:not([data-volume-popup]), .time, .title");
       }
+      publish(this.#centrePlay.icon);
     }
     const volume = this.#controlNodes.get("volume");
     if (volume?.input.hasAttribute("data-volume-open")) publish(volume.node);
@@ -4029,7 +4050,7 @@ export class LuxPlayerElement extends HTMLElement {
       || dirty.has("progress")) {
       this.#renderSeek();
     }
-    if (dirty.has("menu") || dirty.has("controls")) {
+    if (dirty.has("menu") || dirty.has("controls") || dirty.has("modes")) {
       this.#renderMenu();
     }
     if (dirty.has("layout") || dirty.has("controls") || dirty.has("modes") || dirty.has("theme_tokens")) {
@@ -4163,6 +4184,37 @@ export class LuxPlayerElement extends HTMLElement {
     spinner.style.setProperty("--spinner-size", `${spinnerSize(size, { width, height, tv })}px`);
   }
 
+  #captionPlacement() {
+    const layout = this.#themeLayout;
+    const { spacing, glass, regions } = this.#sections.layout ?? {};
+    if (!layout.active || !(spacing?.captions_px > 0) || this.#sections.modes?.ad.active) return null;
+    const root = this.#root;
+    const range = this.#seekWindow();
+    return captionPlacement(spacing.captions_px, {
+      width: root.clientWidth, height: this.#visibleHeight(),
+      touch: root.dataset.layout === "mobile", tv: root.dataset.layout === "tv",
+      edge: layout.region("bottom") !== null && layout.region("edge") !== null,
+      rows: regions.find(({ region }) => region === "bottom")?.rows.length ?? 0,
+      glass, live: range === null ? "none" : liveKind({ live: range.bar.live, start: range.start, end: range.end }),
+      shown: this.controls && this.#chromeVisible(),
+    });
+  }
+
+  #applyCaptionSize() {
+    const { captions } = this.#parts;
+    const token = "--lux-player-captions-font_size";
+    const limit = this.#captionPlacement()?.text ?? null;
+    const size = limit === null ? "" : getComputedStyle(this.#root).getPropertyValue(token).trim();
+    const wanted = size === "" ? "" : `min(${size}, ${limit}px)`;
+    if (captions.style.getPropertyValue(token) === wanted) return;
+    if (wanted === "") {
+      captions.style.removeProperty(token);
+    } else {
+      captions.style.setProperty(token, wanted);
+    }
+    this.#captionsResized = true;
+  }
+
   #applyControlSpacing() {
     const root = this.#root;
     const { spacing, shadows, glass } = this.#sections.layout ?? {};
@@ -4214,6 +4266,7 @@ export class LuxPlayerElement extends HTMLElement {
   #fitThemeLayout() {
     this.#applySpinnerSize();
     this.#applyControlSpacing();
+    this.#applyCaptionSize();
     if (this.#themeLayout.active) {
       const focused = this.#root.getRootNode().activeElement;
       this.#themeLayout.fit(this.#root, this.#parts.controls, () => this.#visibleHeight());
@@ -5136,7 +5189,7 @@ export class LuxPlayerElement extends HTMLElement {
 
   #menuLevel() {
     const menu = this.#sections.menu;
-    if (menu === undefined || !menu.open || menu.root === null) {
+    if (this.#sections.modes?.ad.active || menu === undefined || !menu.open || menu.root === null) {
       return null;
     }
     let node = menu.root;
@@ -5177,7 +5230,7 @@ export class LuxPlayerElement extends HTMLElement {
     const entries = level.node.children.map((child) => ({
       kind: child.kind, label: this.#nodeLabel(child), selected: child.selected,
     }));
-    if (level.trail.length === 0 && this.#root.hasAttribute("data-width-compact")) {
+    if (level.trail.length === 0 && this.#sections.menu.plugin !== true && this.#root.hasAttribute("data-width-compact")) {
       const controls = this.#sections.controls?.items ?? [];
       for (const name of ["pip", "mute"]) {
         if (name === "mute" && !this.#root.hasAttribute("data-width-narrow")) {
@@ -5189,8 +5242,11 @@ export class LuxPlayerElement extends HTMLElement {
         }
       }
     }
-    const title = level.trail.length > 0 ? this.#nodeLabel(level.trail.at(-1)) : this.#text("control.settings");
-    const key = JSON.stringify([this.#sections.menu.path, title, entries]);
+    const menu = this.#sections.menu;
+    const showBack = level.trail.length > 0 || menu.plugin === true;
+    const title = showBack ? this.#nodeLabel(level.node) : this.#text("control.settings");
+    const key = JSON.stringify([menu.path, showBack, title, entries]);
+    container.toggleAttribute("data-plugin", menu.plugin === true);
     const active = this.#root.getRootNode().activeElement;
     const activeControl = active?.getAttribute("data-menu-control");
     if (!this.#menuWasOpen) {
@@ -5205,7 +5261,7 @@ export class LuxPlayerElement extends HTMLElement {
       this.#menuKey = key;
       container.scrollTop = 0;
       container.querySelector(".menu-back")?.remove();
-      if (level.trail.length > 0) {
+      if (showBack) {
         const back = element("button", { part: "button menu-back", class: "menu-back", type: "button", "aria-label": title, text: `‹ ${title}` });
         container.insertBefore(back, list);
       }
@@ -5226,8 +5282,10 @@ export class LuxPlayerElement extends HTMLElement {
       }));
     }
     const items = [...list.children];
-    const highlighted = items.find((item) => activeControl != null && item.getAttribute("data-menu-control") === activeControl)
-      ?? items[level.highlighted];
+    const kept = this.#menuHighlight === level.highlighted
+      ? items.find((item) => activeControl != null && item.getAttribute("data-menu-control") === activeControl)
+      : undefined;
+    const highlighted = kept ?? items[level.highlighted];
     items.forEach((item) => {
       item.toggleAttribute("data-highlighted", item === highlighted);
       item.setAttribute("tabindex", item === highlighted ? "0" : "-1");

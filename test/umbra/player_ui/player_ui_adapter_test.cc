@@ -1658,6 +1658,10 @@ TEST_F(PlayerUiAdapterTest, ControlSpacingNeedsAGap) {
                                                           .side_px = 36,
                                                           .bottom_px = 24}));
 
+  SetUser("ui.controls.spacing.captions_px", "72");
+  ASSERT_TRUE(Config().control_spacing);
+  EXPECT_EQ(Config().control_spacing->captions_px, 72);
+
   SetUser("ui.controls.spacing.button_gap_px", "26");
   SetUser("ui.controls.shadows", "true");
   SetUser("ui.time.separator", "bar");
