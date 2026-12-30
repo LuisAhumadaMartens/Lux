@@ -399,6 +399,10 @@ class Packer {
 
   Layout Run() {
     layout_.viewport = input_->viewport;
+    const auto& progress = view_model_->progress;
+    layout_.resting_seek_visible =
+        progress.visible && progress.idle == umbra::ui::IdleMode::kProgress &&
+        (progress.awake || progress.rest != umbra::ui::ProgressRest::kHidden);
     const std::vector<umbra::ui::LayoutRegionView> regions =
         view_model_->layout.active ? view_model_->layout.regions
                                    : TwoRows(view_model_->controls.controls);
@@ -576,12 +580,9 @@ class Packer {
         !(modes.ad_show_countdown || modes.ad_show_pod_position)) {
       return;
     }
-    if (!region.rows.empty()) {
-      const RowPlan& first = region.rows.front();
-      if (first.start.empty() && first.end.empty() && !first.flex.has_value()) {
-        return;
-      }
-    }
+    std::erase_if(region.rows, [](const RowPlan& row) {
+      return row.start.empty() && row.end.empty() && !row.flex.has_value();
+    });
     region.rows.insert(region.rows.begin(), RowPlan{});
   }
 

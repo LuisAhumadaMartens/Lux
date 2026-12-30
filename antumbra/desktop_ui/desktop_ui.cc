@@ -515,7 +515,7 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.catalogue = &catalogue_;
   input.now_us = frame_time_us_;
   input.interaction = translator_.GetInteraction();
-  input.touch_input = translator_.UsingTouch();
+  input.touch_input = translator_.TouchKeepsTrackAwake();
   input.animator = &animator_;
   input.chrome_alpha = ChromeAlpha();
   input.glass_surfaces = glass_surfaces_ && !Contexts().high_contrast;
@@ -526,6 +526,7 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
                           static_cast<float>(video.height) / density};
   input.pixel_density = density;
   input.caption_fonts = caption_fonts_.get();
+  input.system_fallback = system_fallback_.get();
   input.caption_motions = caption_motions_.get();
   input.reduced_motion = options_.contexts.reduced_motion;
   input.caption_tracks = caption_tracks_;

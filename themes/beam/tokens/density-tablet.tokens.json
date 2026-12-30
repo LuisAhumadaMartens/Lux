@@ -1,0 +1,22 @@
+{
+  "$schema": "https://www.designtokens.org/schemas/2025.10/format.json",
+  "space": {
+    "4": {
+      "$type": "dimension",
+      "$value": "{space.theme.side_touch}",
+      "$description": "From a control's target to the edge of the player, with the larger target of touch."
+    }
+  },
+  "target": {
+    "size": {
+      "minimum": {
+        "$type": "dimension",
+        "$value": {
+          "value": 48,
+          "unit": "px"
+        },
+        "$description": "Smallest side of a control on a tablet."
+      }
+    }
+  }
+}

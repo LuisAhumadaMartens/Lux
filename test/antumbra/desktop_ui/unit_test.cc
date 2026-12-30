@@ -941,6 +941,7 @@ TEST(InputTranslatorTest, SurfaceTapTogglesControlsOnlyOnFingerUp) {
     ASSERT_EQ(released.size(), 1U);
     EXPECT_TRUE(Contains<umbra::ui::ToggleControls>(released));
     EXPECT_TRUE(translator.UsingTouch());
+    EXPECT_TRUE(translator.TouchKeepsTrackAwake());
   }
 }
 
@@ -948,6 +949,7 @@ TEST(InputTranslatorTest, TouchScrubTracksTheFingerThroughRelease) {
   Layout layout;
   layout.viewport = Size{640.0F, 360.0F};
   layout.provider_reserved = Rect{220.0F, 260.0F, 20.0F, 40.0F};
+  layout.resting_seek_visible = true;
   ControlLayout seek;
   seek.id = umbra::ui::ControlId::kSeekBar;
   seek.hit = Rect{100.0F, 300.0F, 200.0F, 40.0F};
@@ -961,9 +963,9 @@ TEST(InputTranslatorTest, TouchScrubTracksTheFingerThroughRelease) {
   button.button.button = SDL_BUTTON_LEFT;
   button.button.which = SDL_TOUCH_MOUSEID;
   button.button.x = 150.0F;
-  button.button.y = 320.0F;
+  button.button.y = 290.0F;
 
-  const auto pressed = translator.Translate(button, layout, true);
+  const auto pressed = translator.Translate(button, layout, false);
   ASSERT_EQ(pressed.size(), 1U);
   EXPECT_EQ(std::get<umbra::ui::ScrubBegin>(
                 std::get<umbra::ui::Intent>(pressed.front()))
@@ -978,6 +980,16 @@ TEST(InputTranslatorTest, TouchScrubTracksTheFingerThroughRelease) {
   motion.motion.y = 320.0F;
   EXPECT_TRUE(translator.Translate(motion, layout, true).empty());
   motion.motion.which = SDL_TOUCH_MOUSEID;
+  motion.motion.x = 150.0F;
+  motion.motion.y = 250.0F;
+  const auto vertical = translator.Translate(motion, layout, true);
+  ASSERT_EQ(vertical.size(), 1U);
+  EXPECT_EQ(std::get<umbra::ui::ScrubMove>(
+                std::get<umbra::ui::Intent>(vertical.front()))
+                .fraction,
+            0.25);
+
+  motion.motion.timestamp = 2'000'000'000;
   motion.motion.x = 200.0F;
   motion.motion.y = 280.0F;
   const auto moved = translator.Translate(motion, layout, true);
@@ -1015,7 +1027,61 @@ TEST(InputTranslatorTest, TouchScrubTracksTheFingerThroughRelease) {
             0.75);
   EXPECT_TRUE(Contains<umbra::ui::ScrubEnd>(released));
   EXPECT_FALSE(translator.Dragging());
+  EXPECT_TRUE(translator.UsingTouch());
+  EXPECT_FALSE(translator.TouchKeepsTrackAwake());
   EXPECT_FALSE(translator.GetInteraction().hover.has_value());
+}
+
+TEST(InputTranslatorTest, TouchSeekMarginsLeaveOtherControlsInCharge) {
+  Layout layout;
+  layout.viewport = Size{640.0F, 360.0F};
+  ControlLayout seek;
+  seek.id = umbra::ui::ControlId::kSeekBar;
+  seek.hit = Rect{100.0F, 278.0F, 200.0F, 72.0F};
+  seek.track = Rect{100.0F, 318.0F, 200.0F, 4.0F};
+  seek.slider = true;
+  ControlLayout play;
+  play.id = umbra::ui::ControlId::kPlayPause;
+  play.hit = Rect{150.0F, 280.0F, 40.0F, 20.0F};
+  layout.controls = {play, seek};
+
+  struct Case {
+    Point point;
+    bool seeks = false;
+  };
+  const std::array cases{
+      Case{.point = {89.0F, 320.0F}, .seeks = true},
+      Case{.point = {88.0F, 320.0F}, .seeks = false},
+      Case{.point = {311.0F, 320.0F}, .seeks = true},
+      Case{.point = {312.0F, 320.0F}, .seeks = false},
+      Case{.point = {210.0F, 289.0F}, .seeks = true},
+      Case{.point = {210.0F, 288.0F}, .seeks = false},
+      Case{.point = {210.0F, 339.0F}, .seeks = true},
+      Case{.point = {210.0F, 340.0F}, .seeks = false},
+      Case{.point = {170.0F, 290.0F}, .seeks = false},
+  };
+  for (const Case& entry : cases) {
+    SDL_Event press{};
+    press.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    press.button.button = SDL_BUTTON_LEFT;
+    press.button.which = SDL_TOUCH_MOUSEID;
+    press.button.x = entry.point.x;
+    press.button.y = entry.point.y;
+    InputTranslator touch;
+    EXPECT_EQ(
+        Contains<umbra::ui::ScrubBegin>(touch.Translate(press, layout, true)),
+        entry.seeks)
+        << entry.point.x << ", " << entry.point.y;
+  }
+
+  SDL_Event mouse{};
+  mouse.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+  mouse.button.button = SDL_BUTTON_LEFT;
+  mouse.button.x = 89.0F;
+  mouse.button.y = 320.0F;
+  InputTranslator translator;
+  EXPECT_FALSE(Contains<umbra::ui::ScrubBegin>(
+      translator.Translate(mouse, layout, true)));
 }
 
 TEST(InputTranslatorTest, MouseHoverAndTouchActivationCanAlternate) {
@@ -2167,6 +2233,7 @@ class ComposeTest : public LayoutTest {
     input.viewport = viewport;
     input.video_rect = video_rect;
     input.caption_fonts = fonts;
+    input.system_fallback = system_fallback_;
     input.captions = &cues;
     input.media_time_us = media_time_us;
     input.caption_preferences = preferences;
@@ -2198,6 +2265,7 @@ class ComposeTest : public LayoutTest {
   }
 
   const ThemeAnimator* animator_ = nullptr;
+  const SystemFallback* system_fallback_ = nullptr;
   bool glass_surfaces_ = false;
   Layout layout_;
 };
@@ -3123,6 +3191,51 @@ TEST_F(ComposeTest,
   ASSERT_NE(std::get<GlyphCommand>(original.Commands().back()).face_id, 0U);
   EXPECT_NE(original, next);
   EXPECT_EQ(next, frame(replacement));
+}
+
+TEST_F(ComposeTest, DrawsAuthoredGenericFamiliesUnlessTheViewerChooses) {
+  using penumbra::CaptionFontFamily;
+  using penumbra::GenericFontFamily;
+  const auto fixture = testing::FixtureSystemFont(
+      std::string(LUX_UI_CAPTION_FIXTURE_DIR) + "/noto_sans_mono_subset.ttf",
+      "NotoSansMono-Regular");
+  const auto provider = std::make_shared<testing::FakeSystemFonts>(
+      std::vector<penumbra::SystemFont>{},
+      testing::FakeSystemFonts::GenericFonts{
+          {GenericFontFamily::kMonospace, {fixture}},
+          {GenericFontFamily::kSerif, {fixture}},
+          {GenericFontFamily::kSansSerif, {fixture}}});
+  const SystemFallback fallback(provider);
+  system_fallback_ = &fallback;
+  auto cue = CaptionCue("ab");
+  cue.runs.front().font_family = "\"Courier New\", monospace";
+  const auto face_of = [this, &cue](std::optional<CaptionFontFamily> family) {
+    penumbra::CaptionPreferences preferences;
+    preferences.font_family = family;
+    const auto glyphs =
+        GlyphCommands(RunCaptions({cue}, 500000, Size{480, 270}, preferences));
+    return glyphs.empty() ? std::size_t{1} : glyphs.back().face_id;
+  };
+
+  const std::size_t monospace = face_of(std::nullopt);
+  EXPECT_GE(monospace, kFirstFallbackFaceId);
+  EXPECT_EQ(face_of(CaptionFontFamily::kMonospaceSans), monospace);
+  EXPECT_EQ(face_of(CaptionFontFamily::kDefault), 0U);
+  EXPECT_EQ(face_of(CaptionFontFamily::kCasual), 0U);
+  EXPECT_GE(face_of(CaptionFontFamily::kProportionalSans),
+            kFirstFallbackFaceId);
+
+  cue.runs.front().font_family = "serif";
+  EXPECT_EQ(face_of(CaptionFontFamily::kMonospaceSerif), monospace);
+  EXPECT_EQ(provider->GenericRequests().size(), 2U);
+  EXPECT_GE(face_of(std::nullopt), kFirstFallbackFaceId);
+  const std::vector expected_requests{GenericFontFamily::kMonospace,
+                                      GenericFontFamily::kSansSerif,
+                                      GenericFontFamily::kSerif};
+  EXPECT_EQ(provider->GenericRequests(), expected_requests);
+  cue.ass_placement = umbra::player::AssCuePlacement::kAligned;
+  EXPECT_EQ(face_of(std::nullopt), 0U);
+  system_fallback_ = nullptr;
 }
 
 TEST_F(ComposeTest, ChecksAttachedRunLengthBeforeSplittingCaptionLines) {

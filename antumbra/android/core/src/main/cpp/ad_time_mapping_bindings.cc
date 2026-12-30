@@ -3,7 +3,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <iterator>
 #include <limits>
 #include <memory>
 #include <utility>
@@ -33,7 +32,7 @@ uint8_t HasMapping(void* user_data) {
     return 0;
   }
   const jboolean result =
-      env->CallBooleanMethod(mapping->adapter, mapping->has_mapping);
+      env->CallBooleanMethodA(mapping->adapter, mapping->has_mapping, nullptr);
   if (ClearPendingException(env)) {
     return 0;
   }
@@ -45,7 +44,9 @@ double Convert(const Mapping& mapping, jmethodID method, double time) {
   if (env == nullptr) {
     return std::numeric_limits<double>::quiet_NaN();
   }
-  const jdouble result = env->CallDoubleMethod(mapping.adapter, method, time);
+  jvalue argument{.d = time};
+  const jdouble result =
+      env->CallDoubleMethodA(mapping.adapter, method, &argument);
   if (ClearPendingException(env)) {
     return std::numeric_limits<double>::quiet_NaN();
   }
@@ -75,8 +76,9 @@ uint8_t PreviousBreakForStreamTime(void* user_data, double stream_time,
     ClearPendingException(env);
     return 0;
   }
-  auto* name = static_cast<jbyteArray>(env->CallObjectMethod(
-      mapping->adapter, mapping->previous_break, stream_time, times));
+  auto arguments = std::to_array<jvalue>({{.d = stream_time}, {.l = times}});
+  auto* name = reinterpret_cast<jbyteArray>(env->CallObjectMethodA(
+      mapping->adapter, mapping->previous_break, arguments.data()));
   uint8_t found = 0;
   if (!ClearPendingException(env) && name != nullptr) {
     const jsize length = env->GetArrayLength(name);
@@ -124,35 +126,39 @@ bool FindMethods(JNIEnv* env, jobject adapter, Mapping* mapping) {
   return mapping->previous_break != nullptr;
 }
 
-void SetAdTimeMapping(JNIEnv* env, jclass, jlong handle, jobject adapter) {
+jboolean SetAdTimeMapping(JNIEnv* env, [[maybe_unused]] jclass type,
+                          jlong handle, jobject adapter) {
   const auto player = static_cast<lux_handle>(handle);
+  uint8_t accepted = 0;
   if (adapter == nullptr) {
-    Check(env, lux_player_set_ad_time_mapping(player, nullptr));
-    return;
+    const auto status =
+        lux_player_set_ad_time_mapping(player, nullptr, &accepted);
+    return Check(env, status) && accepted != 0 ? JNI_TRUE : JNI_FALSE;
   }
   auto mapping = std::make_unique<Mapping>();
   if (!FindMethods(env, adapter, mapping.get())) {
-    return;
+    return JNI_FALSE;
   }
   mapping->adapter = NewTrackedGlobalRef(env, adapter);
   if (mapping->adapter == nullptr) {
-    return;
+    return JNI_FALSE;
   }
   lux_ad_time_mapping table{};
   table.struct_size = sizeof(table);
-  table.user_data = mapping.get();
+  table.user_data = mapping.release();
   table.has_mapping = &HasMapping;
   table.content_time_for_stream_time = &ContentTimeForStreamTime;
   table.stream_time_for_content_time = &StreamTimeForContentTime;
   table.previous_break_for_stream_time = &PreviousBreakForStreamTime;
   table.release = &Release;
-  const lux_status status = lux_player_set_ad_time_mapping(player, &table);
+  const lux_status status =
+      lux_player_set_ad_time_mapping(player, &table, &accepted);
   if (status != LUX_STATUS_OK) {
-    DeleteTrackedGlobalRef(env, mapping->adapter);
+    Release(table.user_data);
     ThrowStatus(env, status);
-    return;
+    return JNI_FALSE;
   }
-  [[maybe_unused]] Mapping* const owned_by_player = mapping.release();
+  return accepted != 0 ? JNI_TRUE : JNI_FALSE;
 }
 
 }
@@ -162,12 +168,11 @@ bool RegisterAdTimeMappingBindings(JNIEnv* env) {
   if (bindings == nullptr) {
     return false;
   }
-  const JNINativeMethod methods[] = {
-      {"setAdTimeMapping", "(JLcat/lux/core/LuxAdTimeMappingAdapter;)V",
-       reinterpret_cast<void*>(&SetAdTimeMapping)},
-  };
-  const jint result = env->RegisterNatives(
-      bindings, methods, static_cast<jint>(std::size(methods)));
+  const JNINativeMethod method{
+      .name = "setAdTimeMapping",
+      .signature = "(JLcat/lux/core/LuxAdTimeMappingAdapter;)Z",
+      .fnPtr = reinterpret_cast<void*>(&SetAdTimeMapping)};
+  const jint result = env->RegisterNatives(bindings, &method, 1);
   env->DeleteLocalRef(bindings);
   return result == JNI_OK;
 }

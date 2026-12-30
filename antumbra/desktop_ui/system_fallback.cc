@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -13,6 +14,8 @@
 #include <vector>
 
 #include "absl/status/statusor.h"
+#include "absl/strings/ascii.h"
+#include "absl/strings/match.h"
 #include "lux/desktop_ui/font_face.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "penumbra/interface/shared_bytes.h"
@@ -91,6 +94,38 @@ std::string_view ScriptLanguageOf(std::string_view utf8) {
   return {};
 }
 
+std::optional<penumbra::GenericFontFamily> CssGenericFamily(
+    std::string_view list) {
+  std::size_t begin = 0;
+  char quote = 0;
+  for (std::size_t index = 0; index <= list.size(); ++index) {
+    const char character = index < list.size() ? list[index] : ',';
+    if (quote != 0) {
+      if (character == '\\') {
+        ++index;
+      } else if (character == quote) {
+        quote = 0;
+      }
+    } else if (character == '"' || character == '\'') {
+      quote = character;
+    } else if (character == ',') {
+      const std::string_view name =
+          absl::StripAsciiWhitespace(list.substr(begin, index - begin));
+      begin = index + 1;
+      if (absl::EqualsIgnoreCase(name, "monospace")) {
+        return penumbra::GenericFontFamily::kMonospace;
+      }
+      if (absl::EqualsIgnoreCase(name, "serif")) {
+        return penumbra::GenericFontFamily::kSerif;
+      }
+      if (absl::EqualsIgnoreCase(name, "sans-serif")) {
+        return penumbra::GenericFontFamily::kSansSerif;
+      }
+    }
+  }
+  return std::nullopt;
+}
+
 struct SystemFallback::Face {
   std::size_t id = 0;
   penumbra::SharedBytes data;
@@ -157,6 +192,55 @@ const SystemFallback::Face* SystemFallback::Open(
   }
   opened_.emplace(std::move(key), opened);
   return opened;
+}
+
+const SystemFallback::Face* SystemFallback::GenericFace(
+    penumbra::GenericFontFamily family) const {
+  if (const auto found = generics_.find(family); found != generics_.end()) {
+    return found->second;
+  }
+  const Face* match = nullptr;
+  for (const penumbra::SystemFont& font : provider_->FindGenericFonts(family)) {
+    match = Open(font);
+    if (match != nullptr) {
+      break;
+    }
+  }
+  if (match == nullptr) {
+    LUX_LOG(kText, kWarning) << "No system face for a generic caption font "
+                                "family; using the configured font stack";
+  }
+  generics_.emplace(family, match);
+  return match;
+}
+
+std::optional<ShapedText> SystemFallback::ShapeGeneric(
+    penumbra::GenericFontFamily family, std::string_view utf8,
+    TextDirection direction, std::string_view language,
+    const TextShaper& missing) const {
+  const Face* face = GenericFace(family);
+  if (face == nullptr) {
+    return std::nullopt;
+  }
+  ShapedText shaped =
+      face->shaper->ShapeWithoutFallback(utf8, direction, language);
+  if (shaped.glyphs.empty()) {
+    return std::nullopt;
+  }
+  bool incomplete = false;
+  for (ShapedGlyph& glyph : shaped.glyphs) {
+    glyph.face_id = face->id;
+    incomplete = incomplete || glyph.glyph == 0;
+  }
+  if (!incomplete) {
+    return shaped;
+  }
+  return ReplaceMissingGlyphs(
+      shaped, utf8,
+      [&missing, language](std::string_view piece, TextDirection flow) {
+        return missing.Shape(piece, flow, language);
+      },
+      0);
 }
 
 const SystemFallback::Face* SystemFallback::FaceFor(

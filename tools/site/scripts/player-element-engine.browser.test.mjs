@@ -1089,6 +1089,61 @@ test("a click and the shared keys play, pause and seek through the machine, and 
   }
 });
 
+test("a finger scroll wakes hidden controls and keeps the released playhead", { skip: skipChromium }, async () => {
+  const { page, failures, close } = await openEngine({}, "/hls/master.m3u8");
+  try {
+    await ready(page);
+    await page.locator("lux-player .root[data-controls=visible] [data-control=seek_bar]:enabled").waitFor();
+    await page.mouse.move(1, 1);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const trackBox = await page.locator("lux-player [part=seekbar-track]").boundingBox();
+    await fixture(page, ({ element }) => element.ui.dispatch("HIDE_CONTROLS"));
+    await page.waitForFunction(() => {
+      const shadow = globalThis.fixture.element.shadowRoot;
+      return shadow.querySelector("[part=root]").getAttribute("data-controls") === "hidden"
+        && getComputedStyle(shadow.querySelector("[part=controls]")).visibility === "hidden";
+    });
+    const positions = await fixture(page, async ({ element }, { x, y, width, height }) => {
+      const shadow = element.shadowRoot;
+      const root = shadow.querySelector("[part=root]");
+      const bar = shadow.querySelector("[part=seekbar]");
+      const played = shadow.querySelector("[part=seekbar-played]");
+      const wheel = (deltaX, momentum) => {
+        const event = new WheelEvent("wheel", {
+          bubbles: true, cancelable: true, composed: true, deltaX,
+          clientX: x + width * 0.25, clientY: y + height / 2,
+        });
+        Object.defineProperty(event, "momentum", { value: momentum });
+        shadow.elementFromPoint(event.clientX, event.clientY)?.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      const contact = wheel(0, false);
+      const first = parseFloat(played.style.width);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      const woke = root.getAttribute("data-controls") === "visible";
+      const moved = wheel(-width * 0.4, false);
+      const before = parseFloat(played.style.width);
+      const lift = wheel(-width * 0.2, true);
+      return { contact, first, woke, moved, lift, before, after: parseFloat(played.style.width), active: bar.hasAttribute("data-finger-scrub") };
+    }, trackBox);
+    assert.deepEqual([positions.contact, positions.moved, positions.lift], [true, true, true]);
+    assert.equal(positions.woke, true);
+    assert.ok(Math.abs(positions.first - 25) < 0.1);
+    assert.ok(Math.abs(positions.before - 65) < 0.1);
+    assert.equal(positions.after, positions.before);
+    assert.equal(positions.active, false);
+    await page.waitForFunction(() => {
+      const { player } = globalThis.fixture;
+      return Math.abs(player.currentTime - player.duration * 0.65) < 0.1;
+    });
+    const settled = await page.locator("lux-player [part=seekbar-played]").evaluate((node) => parseFloat(node.style.width));
+    assert.ok(Math.abs(settled - positions.before) < 2, `Released at ${positions.before}%, settled at ${settled}%`);
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
 test(`${browserName} offers Play after the source changes during playback`, { skip: skipDesktop }, async (context) => {
   const clip = h264Clips.find(({ source }) => source === hlsFmp4Source);
   const { page, failures, close } = await openEngine({}, clip.source);
@@ -1397,9 +1452,10 @@ test("on the tv layout the shared playback controls are reachable with arrows an
       await walk("ArrowDown");
       await walk("ArrowLeft");
     }
-    for (const name of ["play_pause", "mute", "volume", "settings", "fullscreen", "seek_bar"]) {
+    for (const name of ["play_pause", "mute", "settings", "fullscreen", "seek_bar"]) {
       assert.ok(reached.has(name), `${name} was not reached: ${[...reached].join(", ")}`);
     }
+    assert.equal(reached.has("volume"), false);
     for (let step = 0; step < 8 && (await active()) !== "play_pause"; step += 1) {
       await page.keyboard.press("ArrowLeft");
     }
@@ -1428,7 +1484,6 @@ test(`${browserName} operates the TV toolbar by remote with picture-in-picture d
     const mute = page.locator("lux-player [data-control=mute]");
     const stats = page.getByRole("button", { name: "Statistics" });
     const focus = page.locator(":focus");
-    const volume = page.locator("lux-player [data-control=volume]");
     const settings = page.getByRole("button", { name: "Settings" });
     const fullscreen = page.locator("lux-player [data-control=fullscreen]");
     const seek = page.locator("lux-player [data-control=seek_bar]");
@@ -1465,14 +1520,7 @@ test(`${browserName} operates the TV toolbar by remote with picture-in-picture d
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => !globalThis.fixture.player.muted);
 
-    await arrow("ArrowRight", volume);
-    const initialVolume = await fixture(page, ({ player }) => player.volume);
-    await arrow("ArrowDown", volume);
-    await page.waitForFunction((initial) => globalThis.fixture.player.volume < initial, initialVolume);
-    await arrow("ArrowUp", volume);
-    await page.waitForFunction((initial) => globalThis.fixture.player.volume === initial, initialVolume);
-
-    await arrow("ArrowLeft", mute);
+    assert.equal(await page.getByRole("slider", { name: "Volume" }).count(), 0);
     await arrow("ArrowLeft", settings);
     await arrow("ArrowLeft", stats);
     await page.keyboard.press("Enter");
@@ -1494,7 +1542,7 @@ test(`${browserName} operates the TV toolbar by remote with picture-in-picture d
       `The remote seek must advance within the clip: ${start} to ${end} of ${duration} s`);
     assert.equal(await fixture(page, ({ element }) => element.videoElement.paused), true);
     await arrow("ArrowDown", play);
-    for (const control of [stats, settings, mute, volume, fullscreen]) {
+    for (const control of [stats, settings, mute, fullscreen]) {
       await arrow("ArrowRight", control);
     }
     await page.keyboard.press("Enter");
@@ -1547,16 +1595,14 @@ for (const shortcuts of [true, false]) {
       await page.locator("lux-player [data-control=fullscreen]").waitFor({ state: "hidden" });
       await root.focus();
       const mute = page.getByRole("button", { name: "Mute", exact: true });
-      const volume = page.locator("lux-player [data-control=volume]");
       await arrow("ArrowRight", play);
       await arrow("ArrowRight", stats);
       await arrow("ArrowRight", settings);
       await arrow("ArrowRight", mute);
-      await arrow("ArrowRight", volume);
-      await arrow("ArrowRight", volume);
+      await arrow("ArrowRight", mute);
       await page.evaluate(() => new Promise((frame) => requestAnimationFrame(frame)));
-      assert.equal(await fixture(page, ({ element }) => element.ui.section("focus").target), "volume");
-      await arrow("ArrowLeft", mute);
+      assert.equal(await fixture(page, ({ element }) => element.ui.section("focus").target), "mute");
+      await arrow("ArrowLeft", settings);
       assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
       assert.deepEqual(failures, []);
     } finally {
@@ -1908,7 +1954,7 @@ test("phone touch targets stay inside the player and operate the playback contro
     const play = page.getByRole("button", { name: "Play", exact: true });
     const volume = page.getByRole("slider", { name: "Volume" });
     const seek = page.locator("lux-player [part=seekbar]");
-    for (const control of [play, seek, mute, volume, settings, stats, fullscreen]) {
+    for (const control of [play, seek, mute, settings, stats, fullscreen]) {
       const box = await control.boundingBox();
       assert.ok(box && box.width >= 48 && box.height >= 48, `Undersized touch target: ${JSON.stringify(box)}`);
       assert.ok(box.x >= rootBox.x && box.x + box.width <= rootBox.x + rootBox.width &&
@@ -1936,10 +1982,16 @@ test("phone touch targets stay inside the player and operate the playback contro
       return Math.abs(element.videoElement.currentTime / player.duration - 0.75) < 0.04;
     });
     await mute.tap();
+    assert.equal(await fixture(page, ({ player }) => player.muted), false);
+    assert.equal(await mute.getAttribute("aria-expanded"), "true");
+    const volumeBox = await volume.boundingBox();
+    assert.ok(volumeBox && volumeBox.width >= 48 && volumeBox.height >= 48);
+    assert.ok(volumeBox.x >= rootBox.x && volumeBox.x + volumeBox.width <= rootBox.x + rootBox.width
+      && volumeBox.y >= rootBox.y && volumeBox.y + volumeBox.height <= rootBox.y + rootBox.height);
+    await mute.tap();
     assert.equal(await fixture(page, ({ player }) => player.muted), true);
     await mute.tap();
     assert.equal(await fixture(page, ({ player }) => player.muted), false);
-    const volumeBox = await volume.boundingBox();
     await volume.tap({ position: { x: Math.floor(volumeBox.width / 2), y: volumeBox.height / 2 } });
     await page.waitForFunction(() => Math.abs(globalThis.fixture.player.volume - 0.5) < 0.1);
     await stats.tap();
@@ -2067,7 +2119,7 @@ test(`${browserName} keeps compact inline phone controls reachable by touch`, {
     const controls = root.locator("[part=controls]");
     const controlsBox = await controls.boundingBox();
     const touchSize = 48;
-    const targets = await controls.locator("button:visible, input:visible, [part=seekbar]:visible").all();
+    const targets = await controls.locator("button:visible, input:not([data-volume-popup]):visible, [part=seekbar]:visible").all();
     for (const target of targets) {
       const box = await target.boundingBox();
       const label = await target.getAttribute("aria-label") ?? await target.getAttribute("part");
@@ -2116,10 +2168,17 @@ test(`${browserName} keeps compact inline phone controls reachable by touch`, {
 
     const mute = page.getByRole("button", { name: "Mute" });
     await mute.tap();
+    assert.equal(await mute.getAttribute("aria-expanded"), "true");
+    assert.equal(await fixture(page, ({ player }) => player.muted), false);
+    await mute.tap();
     await page.waitForFunction(() => globalThis.fixture.player.muted);
     await mute.tap();
     await page.waitForFunction(() => !globalThis.fixture.player.muted);
     const volume = page.getByRole("slider", { name: "Volume" });
+    const volumeBox = await volume.boundingBox();
+    assert.ok(volumeBox && volumeBox.width >= touchSize && volumeBox.height >= touchSize);
+    assert.ok(volumeBox.x >= rootBox.x && volumeBox.x + volumeBox.width <= rootBox.x + rootBox.width
+      && volumeBox.y >= rootBox.y && volumeBox.y + volumeBox.height <= rootBox.y + rootBox.height);
     await volume.tap();
     await page.waitForFunction(() => Math.abs(globalThis.fixture.player.volume - 0.5) < 0.1);
     const statistics = page.getByRole("button", { name: "Statistics" });

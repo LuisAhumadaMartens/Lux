@@ -9,6 +9,7 @@ struct RemoteHost: App {
     private let model: LuxUIModel
     private let icons: LuxUIIcons
     private let density: DesignTokens.Density
+    private let videoFit = ProcessInfo.processInfo.environment["LUX_REMOTE_VIDEO_FIT"]
     @State private var exited = false
 
     init() {
@@ -19,6 +20,10 @@ struct RemoteHost: App {
         do {
             let player = try LuxPlayer()
             try player.setSetting("60000", for: "ui.controls.auto_hide_ms")
+            if let videoFit {
+                try player.setSetting(videoFit, for: "ui.video.fit")
+                try player.setSetting("#ffffff", for: "ui.video.fill.color")
+            }
             self.player = player
             let presentation: (layout: LuxUILayout, density: DesignTokens.Density) = switch UIDevice.current.userInterfaceIdiom {
             case .tv: (.tv, .tv)
@@ -39,6 +44,9 @@ struct RemoteHost: App {
         guard let address = ProcessInfo.processInfo.environment["LUX_REMOTE_CLIP"] else { return }
         do {
             try await player.load(address)
+            if videoFit != nil {
+                try await player.play()
+            }
         } catch {
             guard !Task.isCancelled else { return }
             fatalError("Cannot load the clip: \(error)")
@@ -47,7 +55,14 @@ struct RemoteHost: App {
 
     var body: some Scene {
         WindowGroup {
-            if exited {
+            if videoFit != nil {
+                LuxVideoView(player: player, presentation: model.videoPresentation)
+                    .frame(width: 240, height: 240)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Video preview")
+                    .accessibilityIdentifier("host.video")
+                    .task { await loadClip() }
+            } else if exited {
                 Text("Player closed")
                     .accessibilityIdentifier("host.closed")
             } else {

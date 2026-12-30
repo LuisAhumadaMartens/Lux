@@ -19,7 +19,8 @@ concurrency:
 
 jobs:
   changes:
-    name: Classify changes
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Classify changes
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     outputs:
@@ -69,7 +70,7 @@ jobs:
           python3 tools/ui/test_generate_catalogue.py
 
   format:
-    name: Check C++ formatting
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Check C++ formatting
     needs: changes
     if: needs.changes.outputs.cxx == 'true'
     runs-on: ubuntu-26.04
@@ -89,7 +90,7 @@ jobs:
         run: scripts/format --check
 
   tidy:
-    name: Check C++ lint and feature policy (${{ matrix.shard }})
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Check C++ lint and feature policy (${{ matrix.shard }})
     needs: changes
     if: needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.cxx == 'true'
     runs-on: ubuntu-26.04
@@ -148,7 +149,8 @@ jobs:
         run: scripts/tidy -j 2 --shard ${{ matrix.shard }} --shard-count 4
 
   actionlint:
-    name: Lint workflows
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Lint workflows
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
@@ -182,7 +184,7 @@ jobs:
         run: '"$RUNNER_TEMP/ci-venv/bin/python" tools/ci/check_guide_samples.py'
 
   cpp-reference:
-    name: Build the C++ API reference
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Build the C++ API reference
     needs: changes
     if: needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.cpp_reference == 'true'
     runs-on: ubuntu-26.04
@@ -208,7 +210,7 @@ jobs:
           if-no-files-found: error
 
   wasm:
-    name: WebAssembly builds and loader smoke
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}WebAssembly builds and loader smoke
     needs: changes
     if: needs.changes.outputs.wasm == 'true' || github.event_name == 'pull_request'
     runs-on: ubuntu-26.04
@@ -724,7 +726,8 @@ jobs:
           if-no-files-found: ignore
 
   settings:
-    name: Validate settings
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Validate settings
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
@@ -757,7 +760,8 @@ jobs:
           fi
 
   compatibility:
-    name: Validate compatibility matrix
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Validate compatibility matrix
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
@@ -770,7 +774,8 @@ jobs:
       - name: Test matrix validation and generated tables
         run: python3 -m unittest discover -s tools/compatibility -p 'test_*.py'
   attribution:
-    name: Check AI attribution
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Check AI attribution
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
@@ -784,7 +789,8 @@ jobs:
       - name: Reject the old repository casing in added lines
         run: python3 tools/ci/check_repository_casing.py
   conformance:
-    name: Validate conformance manifest
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Validate conformance manifest
+    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
@@ -822,7 +828,7 @@ jobs:
           fi
 
   av_sync:
-    name: A/V synchronisation smoke check
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}A/V synchronisation smoke check
     needs: changes
     if: github.event_name != 'pull_request' && needs.changes.outputs.av_sync == 'true'
     runs-on: ubuntu-26.04
@@ -890,7 +896,7 @@ jobs:
           if-no-files-found: error
 
   conformance-remote:
-    name: Probe remote conformance vectors
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Probe remote conformance vectors
     needs: changes
     if: needs.changes.outputs.full_ci == 'true'
     runs-on: ubuntu-26.04
@@ -912,7 +918,7 @@ jobs:
         run: python3 tools/conformance/assets.py --cache "$RUNNER_TEMP/assets" fetch --kind download --max-size 16777216 --probe
 
   licence:
-    name: Licence inventory (${{ matrix.name }})
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Licence inventory (${{ matrix.name }})
     needs: changes
     if: needs.changes.outputs.full_ci == 'true'
     runs-on: ${{ matrix.runner }}
@@ -1020,7 +1026,7 @@ jobs:
           if-no-files-found: warn
 
   tokens:
-    name: Check design-token outputs
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Check design-token outputs
     needs: changes
     if: needs.changes.outputs.tokens == 'true'
     runs-on: ubuntu-26.04
@@ -1090,7 +1096,7 @@ jobs:
           python3 tools/design/golden_tokens.py --run java -jar "$RUNNER_TEMP/design-tokens.jar"
 
   tokens_validate:
-    name: Validate design tokens and check drift
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Validate design tokens and check drift
     needs: changes
     if: needs.changes.outputs.tokens == 'true'
     runs-on: ubuntu-26.04
@@ -1110,13 +1116,15 @@ jobs:
         run: python3 tools/design/generate_theme_reference.py --check
       - name: Check the theme identifier outputs for drift
         run: python3 tools/design/generate_theme_ids.py --check
+      - name: Check the generated themes against the shared base and the recipes
+        run: python3 tools/design/generate_themes.py --check
       - name: Check the official theme icons against the catalogue
         run: python3 tools/design/generate_theme_icons.py --check
       - name: Check the official theme index
         run: python3 tools/design/check_themes.py
 
   themes_official:
-    name: Check official themes strictly
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Check official themes strictly
     needs: changes
     if: needs.changes.outputs.tokens == 'true'
     runs-on: ubuntu-26.04
@@ -1167,7 +1175,7 @@ jobs:
           python3 tools/design/check_themes.py --tool "$tool"
 
   tokens_swift:
-    name: Check Swift design-token output
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Check Swift design-token output
     needs: changes
     if: needs.changes.outputs.tokens == 'true'
     runs-on: macos-26
@@ -1191,7 +1199,7 @@ jobs:
           python3 tools/design/golden_tokens.py --run "$RUNNER_TEMP/design-tokens"
 
   prose:
-    name: Check documentation prose
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Check documentation prose
     needs: changes
     if: needs.changes.outputs.site == 'true'
     runs-on: ubuntu-26.04
@@ -1245,7 +1253,7 @@ jobs:
           fi
 
   site:
-    name: Documentation site
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Documentation site
     needs: changes
     if: needs.changes.outputs.site == 'true'
     permissions:
@@ -1258,7 +1266,7 @@ jobs:
       include-dashboard: ${{ github.event_name != 'pull_request' }}
 
   deploy:
-    name: Deploy to GitHub Pages
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Deploy to GitHub Pages
     needs: site
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-26.04
@@ -1278,7 +1286,7 @@ jobs:
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
 
   demo-smoke:
-    name: Smoke test the deployed demo
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Smoke test the deployed demo
     needs: deploy
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     permissions:
@@ -1286,7 +1294,7 @@ jobs:
     uses: ./.github/workflows/demo-smoke.yml
 
   shaders:
-    name: Check compiled shaders
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Check compiled shaders
     needs: changes
     if: needs.changes.outputs.shaders == 'true'
     runs-on: ubuntu-26.04
@@ -1356,7 +1364,7 @@ jobs:
           python3 tools/ci/check_required_ctest_results.py "$report" "$probe"
 
   parser-instructions:
-    name: Gate parser instruction counts
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Gate parser instruction counts
     needs: changes
     if: needs.changes.outputs.parser_perf == 'true'
     runs-on: ubuntu-26.04
@@ -1427,7 +1435,7 @@ jobs:
           if-no-files-found: ignore
 
   gcc-pull-request:
-    name: Linux x64 GCC 15 (pull request)
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Linux x64 GCC 15 (pull request)
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.full_ci == 'false' && needs.changes.outputs.gcc == 'true'
     runs-on: ubuntu-26.04
@@ -1514,7 +1522,7 @@ jobs:
           if-no-files-found: ignore
 
   macos-pull-request:
-    name: macOS arm64 Xcode 26.6 (pull request)
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}macOS arm64 Xcode 26.6 (pull request)
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.full_ci == 'false' && needs.changes.outputs.gcc == 'true'
     runs-on: macos-26
@@ -1559,7 +1567,7 @@ jobs:
         run: cmake --build --preset debug -- -k 0
 
   build:
-    name: ${{ matrix.name }}
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}${{ matrix.name }}
     needs: changes
     if: needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.cxx == 'true'
     runs-on: ${{ matrix.runner }}
@@ -1850,7 +1858,7 @@ jobs:
           if-no-files-found: error
 
   scheduled-playback:
-    name: Scheduled playback (${{ matrix.name }})
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Scheduled playback (${{ matrix.name }})
     needs: changes
     if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.cxx == 'true'
     runs-on: ${{ matrix.runner }}
@@ -1989,7 +1997,7 @@ jobs:
           if-no-files-found: warn
 
   sanitizers:
-    name: ${{ matrix.name }}
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}${{ matrix.name }}
     needs: changes
     if: github.event_name != 'pull_request' && needs.changes.outputs.cxx == 'true'
     runs-on: ${{ matrix.runner }}
@@ -2157,7 +2165,7 @@ jobs:
           if-no-files-found: warn
 
   fuzz:
-    name: Linux x64 Clang ${{ needs.changes.outputs.llvm_major }} libFuzzer smoke
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Linux x64 Clang ${{ needs.changes.outputs.llvm_major }} libFuzzer smoke
     needs: changes
     if: needs.changes.outputs.full_ci == 'true' && needs.changes.outputs.cxx == 'true'
     runs-on: ubuntu-26.04
@@ -2280,7 +2288,7 @@ jobs:
           if-no-files-found: warn
 
   windows:
-    name: Windows x64 clang-cl 22 MSVC STL
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Windows x64 clang-cl 22 MSVC STL
     needs: changes
     if: |
       ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.cxx == 'true') ||
@@ -2418,9 +2426,9 @@ jobs:
           if-no-files-found: warn
 
   conformance-dashboard:
-    name: Build the conformance dashboard
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Build the conformance dashboard
     needs: build
-    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build.result != 'skipped'
+    if: always() && (github.event.action != 'labeled' || github.event.label.name == 'full-ci') && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build.result != 'skipped'
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
@@ -2507,9 +2515,9 @@ jobs:
           if-no-files-found: error
 
   coverage:
-    name: Publish coverage
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}Publish coverage
     needs: build
-    if: always() && needs.build.result != 'skipped' && needs.build.result != 'cancelled' && github.event.pull_request.head.repo.fork != true
+    if: always() && (github.event.action != 'labeled' || github.event.label.name == 'full-ci') && needs.build.result != 'skipped' && needs.build.result != 'cancelled' && github.event.pull_request.head.repo.fork != true
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
@@ -2546,8 +2554,8 @@ jobs:
           fail_ci_if_error: false
 
   ci-ok:
-    name: ci-ok
-    if: always()
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'Ignored label / ' || '' }}ci-ok
+    if: always() && (github.event.action != 'labeled' || github.event.label.name == 'full-ci')
     needs:
       - changes
       - actionlint

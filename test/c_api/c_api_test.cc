@@ -130,7 +130,7 @@ class CApiAudioSink final : public penumbra::AudioSink {
     return penumbra::TimeDelta::Zero();
   }
 
-  std::optional<std::uint64_t> GetUnderrunCount() const override {
+  [[nodiscard]] std::optional<std::uint64_t> GetUnderrunCount() const override {
     return consumption_->underruns;
   }
 
@@ -1738,8 +1738,11 @@ TEST_F(CApiTextCueTest, AProviderTimeMappingAnswersContentTimeAndSnapsBack) {
   DrainEventTypes(handle_);
 
   ProviderMapping state;
+  uint8_t accepted = 0;
   const lux_ad_time_mapping mapping = ProviderMappingRecord(state);
-  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping), LUX_STATUS_OK);
+  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping, &accepted),
+            LUX_STATUS_OK);
+  EXPECT_EQ(accepted, 1);
   ASSERT_EQ(lux_player_set_current_time(handle_, 25.0), LUX_STATUS_OK);
   EXPECT_DOUBLE_EQ(ContentTime(handle_), 20.0);
   EXPECT_EQ(CurrentBreakId(handle_), "dai");
@@ -1763,14 +1766,18 @@ TEST_F(CApiTextCueTest, AProviderTimeMappingAnswersContentTimeAndSnapsBack) {
   EXPECT_EQ(CurrentBreakId(handle_), std::nullopt);
   EXPECT_EQ(state.releases, 0);
 
-  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, nullptr), LUX_STATUS_OK);
+  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, nullptr, &accepted),
+            LUX_STATUS_OK);
   EXPECT_EQ(state.releases, 1);
   EXPECT_DOUBLE_EQ(ContentTime(handle_), 25.0);
 
   ProviderMapping replaced;
   const lux_ad_time_mapping second = ProviderMappingRecord(replaced);
-  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, &second), LUX_STATUS_OK);
-  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping), LUX_STATUS_OK);
+  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, &second, &accepted),
+            LUX_STATUS_OK);
+  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping, &accepted),
+            LUX_STATUS_OK);
+  EXPECT_EQ(accepted, 1);
   EXPECT_EQ(replaced.releases, 1);
   ASSERT_EQ(lux_player_destroy(handle_), LUX_STATUS_OK);
   handle_ = 0;
@@ -1798,11 +1805,15 @@ TEST_F(CApiTextCueTest, ARefusedMappingIsReleasedBeforeTheCallReturns) {
     ADD_FAILURE() << "The player consulted a refused mapping";
     return 1;
   };
-  EXPECT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping), LUX_STATUS_OK);
+  EXPECT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping, &accepted),
+            LUX_STATUS_OK);
+  EXPECT_EQ(accepted, 0);
   EXPECT_EQ(state.releases, 1);
   EXPECT_DOUBLE_EQ(ContentTime(handle_), 0.0);
   EXPECT_EQ(CurrentBreakId(handle_), "pre");
-  EXPECT_EQ(lux_player_set_ad_time_mapping(handle_, nullptr), LUX_STATUS_OK);
+  EXPECT_EQ(lux_player_set_ad_time_mapping(handle_, nullptr, &accepted),
+            LUX_STATUS_OK);
+  EXPECT_EQ(accepted, 1);
   EXPECT_EQ(CurrentBreakId(handle_), "pre");
   EXPECT_EQ(lux_player_destroy(handle_), LUX_STATUS_OK);
   handle_ = 0;
@@ -1812,29 +1823,36 @@ TEST_F(CApiTextCueTest, ARefusedMappingIsReleasedBeforeTheCallReturns) {
 TEST_F(CApiTextCueTest, AdTimeMappingRejectsInvalidRecordsAndThreads) {
   ProviderMapping state;
   lux_ad_time_mapping mapping = ProviderMappingRecord(state);
-  EXPECT_EQ(lux_player_set_ad_time_mapping(0, &mapping),
+  uint8_t accepted = 7;
+  EXPECT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_set_ad_time_mapping(0, &mapping, &accepted),
             LUX_STATUS_INVALID_HANDLE);
   mapping.struct_size = sizeof(lux_ad_time_mapping) - 1;
-  EXPECT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping),
+  EXPECT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping, &accepted),
             LUX_STATUS_INVALID_ARGUMENT);
   mapping = ProviderMappingRecord(state);
   mapping.previous_break_for_stream_time = nullptr;
-  EXPECT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping),
+  EXPECT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping, &accepted),
             LUX_STATUS_INVALID_ARGUMENT);
   mapping = ProviderMappingRecord(state);
   mapping.has_mapping = nullptr;
-  EXPECT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping),
+  EXPECT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping, &accepted),
             LUX_STATUS_INVALID_ARGUMENT);
   mapping = ProviderMappingRecord(state);
   lux_status status = LUX_STATUS_OK;
   std::thread([&] {
-    status = lux_player_set_ad_time_mapping(handle_, &mapping);
+    status = lux_player_set_ad_time_mapping(handle_, &mapping, &accepted);
   }).join();
   EXPECT_EQ(status, LUX_STATUS_WRONG_THREAD);
   EXPECT_EQ(state.releases, 0);
+  EXPECT_EQ(accepted, 7);
   mapping.release = nullptr;
-  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping), LUX_STATUS_OK);
-  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, nullptr), LUX_STATUS_OK);
+  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, &mapping, &accepted),
+            LUX_STATUS_OK);
+  EXPECT_EQ(accepted, 1);
+  ASSERT_EQ(lux_player_set_ad_time_mapping(handle_, nullptr, &accepted),
+            LUX_STATUS_OK);
   EXPECT_EQ(state.releases, 0);
 }
 
