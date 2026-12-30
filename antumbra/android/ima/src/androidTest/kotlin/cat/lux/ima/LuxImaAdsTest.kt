@@ -233,7 +233,9 @@ class LuxImaAdsTest {
                 val ui = onMain { LuxUi(player, if (television) LuxUiLayout.Tv else LuxUiLayout.Mobile) }
                 val recorder = Recorder()
                 val ads = onMain {
-                    activity.bind(ui)
+                    activity.bind(ui) { surface ->
+                        if (!player.isClosed) player.setVideoSurface(surface)
+                    }
                     player.setSetting(LuxSettings.ADS_IMA_LOCALE, "en")
                     LuxImaAds(activity, player, activity.adContainer, ui).also { it.listener = recorder }
                 }
@@ -242,7 +244,6 @@ class LuxImaAdsTest {
                         activity.surface != null && activity.layoutMatches(false)
                     }
                     onMain {
-                        player.setVideoSurface(activity.surface)
                         player.source = server.url(CONTENT)
                         ads.requestAdsFromResponse(inline(server.url(LONG_AD), 8, "skipoffset=\"00:00:02\""))
                         player.play()
@@ -259,7 +260,8 @@ class LuxImaAdsTest {
                         await({ "The ad container did not follow $presentation: $recorder" }) {
                             assertTrue("The ad ended during $presentation: $recorder", ads.isInAdBreak)
                             assertSame("The SDK view left its container", activity.adContainer, adView.parent)
-                            activity.layoutMatches(fullscreen) && ui.modes.value.presentation == presentation
+                            activity.layoutMatches(fullscreen) && ui.modes.value.presentation == presentation &&
+                                adView.isShown && adView.getGlobalVisibleRect(Rect())
                         }
                     }
                     assertFullscreenSkip(activity, ads, recorder, television)

@@ -27,7 +27,7 @@ class ImaFullscreenTestActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         root = FrameLayout(this)
         viewport = FrameLayout(this)
-        chrome = LuxPlayerComposeView(this).apply { onSurface = { surface = it } }
+        chrome = LuxPlayerComposeView(this)
         adContainer = FrameLayout(this)
         viewport.addView(chrome, fillViewport())
         viewport.addView(adContainer, fillViewport())
@@ -35,7 +35,11 @@ class ImaFullscreenTestActivity : ComponentActivity() {
         setContentView(root)
     }
 
-    fun bind(ui: LuxUi) {
+    fun bind(ui: LuxUi, onSurface: (Surface?) -> Unit) {
+        chrome.onSurface = {
+            surface = it
+            onSurface(it)
+        }
         chrome.ui = ui
         ui.reportPresentationAvailable(LuxUiPresentation.Fullscreen, true)
         setFullscreen(false)
