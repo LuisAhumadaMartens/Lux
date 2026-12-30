@@ -429,9 +429,9 @@ The element translates input into intents and keys and does not decide what they
   mouse or pen click sends `TOGGLE_PLAY`. While a menu is open a tap or click sends `BACK` instead.
 - A mouse click on the seek bar sends `SEEK_TO_FRACTION`. A mouse or pen drag of at least three pixels sends
   `SCRUB_BEGIN` from the press position, then `SCRUB_MOVE` for each move. A touch pointer sends `SCRUB_BEGIN`
-  on contact, even if it stays still or moves vertically. It keeps scrubbing if it leaves the bar. The first
-  pointer keeps control until release, cancellation, loss of capture or player disconnection. Release sends
-  `SCRUB_END` at the final position, using the last contact position for touch. An interruption sends
+  on contact within the seek control, even if it stays still or moves vertically. It keeps scrubbing if it
+  leaves the bar. The first pointer keeps control until release, cancellation, loss of capture or player
+  disconnection. Release sends `SCRUB_END` at the final position, using the last contact position for touch. An interruption sends
   `SCRUB_CANCEL`. A fraction of zero is at the right edge of a mirrored bar and at the left edge otherwise.
 - A Mac with a touch screen can send a finger drag as scrolling on the seek bar. See
   [Scrolling on the seek bar](#scrolling-on-the-seek-bar).
@@ -477,18 +477,18 @@ moves outside the grab area. The track grows and the time above it follows the f
 The bar returns to its resting height immediately at the end of the gesture. The controls then stay visible for
 the configured [inactivity period](../reference/settings/ui.md#ui.controls.auto_hide_ms), 3 seconds by default.
 
-The element compares the scroll location with the last settled mouse position it observed anywhere in its
-window. A scroll more than 4 px away counts as a finger drag. A scroll at the same point, or before the element
-has observed the mouse, counts as a trackpad or tilt-wheel scroll. The standard `WheelEvent` has no device type,
-and `sourceCapabilities.firesTouchEvents` describes whether the device fires touch events. Neither distinguishes
+The element compares the scroll location with the latest mouse position it observed more than 8 ms earlier
+anywhere in its window. A scroll more than 4 px away counts as a finger drag. A scroll at the same point or
+before the element has observed the mouse counts as a trackpad or tilt-wheel scroll. The standard `WheelEvent`
+has no device type, and `sourceCapabilities.firesTouchEvents` describes whether the device fires touch events. Neither distinguishes
 a touch screen that reports the contact as scrolling from a trackpad. Cursor history is cleared on a visibility
 change or when the player disconnects. A scroll can be misclassified if the page missed a mouse movement
 or if the window moved under a still cursor.
 
 The first event whose `WheelEvent.momentum` is `true` ends the drag at the last contact position. With no momentum
-event, 420 ms of inactivity ends a finger drag. Further finger movement at the same horizontal location
-(within 2 px) and within 1.5 seconds of the last event resumes from the saved position. A press or key ends
-the drag. Disconnecting cancels it.
+event, the first frame at or after 420 ms of inactivity ends a finger drag. Further finger movement within
+2 px of the last horizontal location and within 1.5 seconds of the last event resumes from the saved position.
+A press or key ends the drag. Disconnecting cancels it.
 
 Safari and other engines without `momentum` use the shape of the scroll deltas. Seven successive ratios between
 0.72 and 0.995, each within 0.07 of their average, indicate a glide. The bar returns to where this decay started.

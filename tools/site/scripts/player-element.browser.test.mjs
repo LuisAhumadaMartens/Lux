@@ -868,12 +868,23 @@ test("without momentum renewed finger movement takes control after a steady deca
 });
 
 test("a finger that rests for a while carries on from where it was", async () => {
-  await withTouchedSeekBar(async (page) => {
+  await withSeekBar(async (page) => {
+    await page.clock.install();
+    await restCursorAwayFromSeekBar(page);
+    await page.clock.pauseAt(Date.now() + 10_000);
     await scrollSeekBar(page, [{ x: -0.2 }]);
-    await scrubEnded(page);
+    await page.clock.runFor(419);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_MOVE 0.45"]);
+    await page.clock.runFor(17);
+    assert.equal((await scrubbed(page)).at(-1), "SCRUB_END");
+    await page.clock.runFor(1000);
+    await clearCalls(page);
+    await scrollSeekBar(page, [{ x: -0.1 }]);
+    await page.clock.runFor(1500);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.45", "SCRUB_MOVE 0.55", "SCRUB_END"]);
     await clearCalls(page);
     await scrollSeekBar(page, [{ x: -0.1 }, { x: 0, momentum: true }]);
-    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.45", "SCRUB_MOVE 0.55", "SCRUB_END"]);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_MOVE 0.35", "SCRUB_END"]);
   });
 });
 
@@ -902,10 +913,13 @@ test("a vertical page scroll across the seek bar neither seeks nor stops the pag
   });
 });
 
-for (const start of [{}, { y: 10 }, { x: -0.01, y: 20 }]) {
+for (const start of [{}, { y: 10 }, { x: -0.016, y: 20 }]) {
   const description = start.x ? "a diagonal start" : start.y ? "a vertical start" : "stationary contact";
   test(`a finger owns the seek drag from ${description} through a turn outside the grab area`, async () => {
-    await withTouchedSeekBar(async (page) => {
+    await withSeekBar(async (page) => {
+      await page.clock.install();
+      await restCursorAwayFromSeekBar(page);
+      await page.clock.pauseAt(Date.now() + 10_000);
       const seekbar = page.locator("lux-player [part=seekbar]");
       const track = page.locator("lux-player [part=seekbar-track]");
       const played = page.locator("lux-player [part=seekbar-played]");
@@ -916,7 +930,7 @@ for (const start of [{}, { y: 10 }, { x: -0.01, y: 20 }]) {
       const expected = 0.25 - (start.x ?? 0);
       assert.ok(Math.abs(await scrubPosition(page) - expected) < 0.001);
       assert.ok(Math.abs(await played.evaluate((node) => parseFloat(node.style.width)) - 100 * expected) < 0.1);
-      assert.equal(await tooltip.textContent(), start.x ? "0:26" : "0:25");
+      assert.equal(await tooltip.textContent(), start.x ? "0:27" : "0:25");
       assert.equal(await tooltip.isVisible(), true);
       assert.ok(await seekbar.getAttribute("data-finger-scrub") !== null);
       assert.ok((await track.boundingBox()).height > restingHeight);
@@ -925,7 +939,7 @@ for (const start of [{}, { y: 10 }, { x: -0.01, y: 20 }]) {
         { x: -0.3, momentum: true, offsetY: -60 }, { y: 30, momentum: true, offsetY: -60 },
       ]), [true, true, true, true, true]);
       const calls = await scrubbed(page);
-      assert.equal(calls.at(-2), start.x ? "SCRUB_MOVE 0.56" : "SCRUB_MOVE 0.55");
+      assert.equal(calls.at(-2), start.x ? "SCRUB_MOVE 0.57" : "SCRUB_MOVE 0.55");
       assert.equal(calls.at(-1), "SCRUB_END");
       assert.equal(calls.filter((call) => call.startsWith("SCRUB_BEGIN")).length, 1);
       assert.equal(await seekbar.getAttribute("data-finger-scrub"), null);

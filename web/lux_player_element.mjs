@@ -780,7 +780,7 @@ button[data-control="live"][data-live-edge="true"] .icon {
   transform: translateX(-50%);
   padding: var(--lux-spacing-tight) var(--lux-spacing-small);
   border-radius: var(--lux-radius-small);
-  color: var(--lux-color-text-primary);
+  color: var(--lux-color-neutral-0);
   background: var(--lux-color-surface-scrim);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -3258,8 +3258,8 @@ export class LuxPlayerElement extends HTMLElement {
       const visualFraction = parts.controls.dir === "rtl" ? 1 - fraction : fraction;
       parts.scrubTime.style.left = `clamp(2em, ${visualFraction * 100}%, 100% - 2em)`;
       parts.scrubTime.textContent = bar.live
-        ? this.#text("time.behind_live", { clock: formatClock((range.end - position) / 1e6) })
-        : formatClock(seconds);
+        ? this.#text("time.behind_live", { clock: formatClock(Math.round((range.end - position) / 1e6)) })
+        : formatClock(Math.round(seconds));
     }
     let text;
     let secondary = "";

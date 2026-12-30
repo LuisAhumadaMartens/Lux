@@ -400,8 +400,9 @@ The first pointer to press owns the gesture until it ends. SDL supplies logical 
 synthetic mouse events, then sends a finger event to distinguish release from cancellation. The
 finger grab area extends 30 logical pixels from the top of the track, 18 from its bottom, and 12
 past either end. Other controls, menu interactions, and the provider's reserved area keep their
-own targets. The bar and its time follow the finger's horizontal position on contact and throughout
-the drag, including when the finger leaves the bar. The bar stays awake during the drag and returns
+own targets. Within the provider's reserved area, movement leaves the playhead where it was and release
+cancels the scrub. The bar and its time otherwise follow the finger's horizontal position on contact and
+throughout the drag, including when the finger leaves the bar. The bar stays awake during the drag and returns
 to the theme's resting behaviour on release. Finger contact clears mouse hover. When content is
 playing, release starts the controls' normal auto-hide delay, which defaults to three seconds. The
 renderer selects `tablet` density when the finger lifts. Mouse activity restores desktop density.

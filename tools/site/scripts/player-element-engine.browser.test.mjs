@@ -1089,6 +1089,49 @@ test("a click and the shared keys play, pause and seek through the machine, and 
   }
 });
 
+test("a finger scroll keeps the released playhead through the shared seek reducer", { skip: skipChromium }, async () => {
+  const { page, failures, close } = await openEngine({}, "/hls/master.m3u8");
+  try {
+    await ready(page);
+    await page.mouse.move(1, 1);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const positions = await fixture(page, ({ element }) => {
+      const shadow = element.shadowRoot;
+      const track = shadow.querySelector("[part=seekbar-track]");
+      const bar = shadow.querySelector("[part=seekbar]");
+      const played = shadow.querySelector("[part=seekbar-played]");
+      const { left, top, width, height } = track.getBoundingClientRect();
+      const wheel = (deltaX, momentum) => {
+        const event = new WheelEvent("wheel", {
+          bubbles: true, cancelable: true, composed: true, deltaX,
+          clientX: left + width * 0.25, clientY: top + height / 2,
+        });
+        Object.defineProperty(event, "momentum", { value: momentum });
+        track.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      const contact = wheel(0, false);
+      const moved = wheel(-width * 0.4, false);
+      const before = parseFloat(played.style.width);
+      const lift = wheel(-width * 0.2, true);
+      return { contact, moved, lift, before, after: parseFloat(played.style.width), active: bar.hasAttribute("data-finger-scrub") };
+    });
+    assert.ok(positions.contact && positions.moved && positions.lift);
+    assert.ok(Math.abs(positions.before - 65) < 0.1);
+    assert.equal(positions.after, positions.before);
+    assert.equal(positions.active, false);
+    await page.waitForFunction(() => {
+      const { player } = globalThis.fixture;
+      return Math.abs(player.currentTime - player.duration * 0.65) < 0.1;
+    });
+    const settled = await page.locator("lux-player [part=seekbar-played]").evaluate((node) => parseFloat(node.style.width));
+    assert.ok(Math.abs(settled - positions.before) < 2, `Released at ${positions.before}%, settled at ${settled}%`);
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
 test(`${browserName} offers Play after the source changes during playback`, { skip: skipDesktop }, async (context) => {
   const clip = h264Clips.find(({ source }) => source === hlsFmp4Source);
   const { page, failures, close } = await openEngine({}, clip.source);
