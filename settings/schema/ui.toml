@@ -16,6 +16,34 @@ since = "0.1.0"
 description = "Inactivity before the controls hide. The default of 3000 ms follows #97."
 
 [[settings]]
+key = "ui.controls.auto_hide_touch_ms"
+themeable = "optional"
+type = "duration"
+default = 0
+range = { min = 0, max = 9223372036854775807 }
+unit = "ms"
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "Inactivity before the controls hide in the mobile layout. Zero uses `ui.controls.auto_hide_ms`, as does a value from a theme when the integrator or the viewer sets that key."
+
+[[settings]]
+key = "ui.controls.auto_hide_tv_ms"
+themeable = "optional"
+type = "duration"
+default = 0
+range = { min = 0, max = 9223372036854775807 }
+unit = "ms"
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "Inactivity before the controls hide in the television layout. Zero uses `ui.controls.auto_hide_ms`, as does a value from a theme when the integrator or the viewer sets that key."
+
+[[settings]]
 key = "ui.controls.seek_step_ms"
 type = "duration"
 default = 5000
@@ -78,6 +106,20 @@ stability = "experimental"
 apply = "live"
 since = "0.1.0"
 description = "Delay before the buffering spinner appears. The default of 500 ms follows #97."
+
+[[settings]]
+key = "ui.spinner.size_px"
+type = "integer"
+default = 0
+range = { min = 0, max = 256 }
+unit = "px"
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "Width of the buffering spinner in logical pixels. Zero uses the size of the renderer. Small players draw a smaller one."
 
 [[settings]]
 key = "ui.controls.hidden"
@@ -442,6 +484,23 @@ themeable = "optional"
 apply = "live"
 since = "0.1.0"
 description = "The large play button in the middle of a paused video. With touch it also pauses while the controls show."
+
+[[settings]]
+key = "ui.progress.ad_marks"
+type = "enum"
+default = "block"
+values = [
+  { value = "block", description = "Each break is a block on the track, as wide as the break." },
+  { value = "dot", description = "Each break to come is a dot in a gap in the track. The dot and its gap go away once the break has passed." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "How the progress track marks its ad breaks. `dot` needs `ui.progress.rest_height_px`."
 
 [[settings]]
 key = "ui.controls.glass"

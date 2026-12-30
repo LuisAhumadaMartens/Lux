@@ -122,7 +122,7 @@ at the location where they appear.
 
 | Location | Description | Constraints |
 | --- | --- | --- |
-| `#` |  | `enum` `["ui.controls.auto_hide_ms", "ui.controls.centre_play", "ui.controls.glass", "ui.controls.idle", "ui.controls.shadows", "ui.controls.spacing.bottom_px", "ui.controls.spacing.button_gap_px", "ui.controls.spacing.gap_px", "ui.controls.spacing.row_gap_px", "ui.controls.spacing.side_px", "ui.layout.desktop", "ui.layout.mobile", "ui.layout.tv", "ui.progress.awake_height_px", "ui.progress.knob", "ui.progress.near_opacity", "ui.progress.preview", "ui.progress.proximity_px", "ui.progress.rest", "ui.progress.rest_height_px", "ui.progress.rest_opacity", "ui.progress.segments", "ui.progress.show_buffered", "ui.progress.wake", "ui.size.dynamic.follow_ads", "ui.size.dynamic.max_aspect_ratio", "ui.size.dynamic.min_aspect_ratio", "ui.surface.bottom_shade.height", "ui.surface.bottom_shade.near_strength", "ui.surface.bottom_shade.rest_strength", "ui.surface.bottom_shade.smallest_height", "ui.surface.glass.enabled", "ui.time.mode", "ui.time.separator", "ui.time.toggle", "ui.video.fill.color", "ui.video.fill.filter", "ui.video.fill.mode"]` |
+| `#` |  | `enum` `["ui.controls.auto_hide_ms", "ui.controls.auto_hide_touch_ms", "ui.controls.auto_hide_tv_ms", "ui.controls.centre_play", "ui.controls.glass", "ui.controls.idle", "ui.controls.shadows", "ui.controls.spacing.bottom_px", "ui.controls.spacing.button_gap_px", "ui.controls.spacing.gap_px", "ui.controls.spacing.row_gap_px", "ui.controls.spacing.side_px", "ui.layout.desktop", "ui.layout.mobile", "ui.layout.tv", "ui.progress.ad_marks", "ui.progress.awake_height_px", "ui.progress.knob", "ui.progress.near_opacity", "ui.progress.preview", "ui.progress.proximity_px", "ui.progress.rest", "ui.progress.rest_height_px", "ui.progress.rest_opacity", "ui.progress.segments", "ui.progress.show_buffered", "ui.progress.wake", "ui.size.dynamic.follow_ads", "ui.size.dynamic.max_aspect_ratio", "ui.size.dynamic.min_aspect_ratio", "ui.spinner.size_px", "ui.surface.bottom_shade.height", "ui.surface.bottom_shade.near_strength", "ui.surface.bottom_shade.rest_strength", "ui.surface.bottom_shade.smallest_height", "ui.surface.glass.enabled", "ui.time.mode", "ui.time.separator", "ui.time.toggle", "ui.video.fill.color", "ui.video.fill.filter", "ui.video.fill.mode"]` |
 
 ### Definition `themeAssetName`
 
@@ -424,6 +424,10 @@ at the location where they appear.
 | `#/properties/ui.surface.bottom_shade.near_strength` |  | `type` `"number"`<br>`minimum` `0`<br>`maximum` `1` |
 | `#/properties/ui.surface.bottom_shade.rest_strength` |  | `type` `"number"`<br>`minimum` `0`<br>`maximum` `1` |
 | `#/properties/ui.surface.bottom_shade.smallest_height` |  | `type` `"number"`<br>`minimum` `0`<br>`maximum` `1` |
+| `#/properties/ui.controls.auto_hide_touch_ms` |  | `type` `"integer"`<br>`minimum` `0` |
+| `#/properties/ui.controls.auto_hide_tv_ms` |  | `type` `"integer"`<br>`minimum` `0` |
+| `#/properties/ui.progress.ad_marks` |  | `enum` `["block", "dot"]` |
+| `#/properties/ui.spinner.size_px` |  | `type` `"integer"`<br>`minimum` `0`<br>`maximum` `256` |
 | `#/properties/ui.time.separator` |  | `enum` `["slash", "bar", "dot"]` |
 | `#/properties/ui.size.mode` |  | `$ref` `"#/properties/sizing"` |
 | `#/properties/ui.size.aspect_ratio` |  | [`aspectRatio`](#definition-aspectratio) |
@@ -1065,6 +1069,8 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | Entry | Value |
 | --- | --- |
 | `/settings/themeable/ui.controls.auto_hide_ms` | `"optional"` |
+| `/settings/themeable/ui.controls.auto_hide_touch_ms` | `"optional"` |
+| `/settings/themeable/ui.controls.auto_hide_tv_ms` | `"optional"` |
 | `/settings/themeable/ui.controls.centre_play` | `"optional"` |
 | `/settings/themeable/ui.controls.glass` | `"optional"` |
 | `/settings/themeable/ui.controls.idle` | `"optional"` |
@@ -1077,6 +1083,7 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | `/settings/themeable/ui.layout.desktop` | `"optional"` |
 | `/settings/themeable/ui.layout.mobile` | `"optional"` |
 | `/settings/themeable/ui.layout.tv` | `"optional"` |
+| `/settings/themeable/ui.progress.ad_marks` | `"optional"` |
 | `/settings/themeable/ui.progress.awake_height_px` | `"optional"` |
 | `/settings/themeable/ui.progress.knob` | `"required"` |
 | `/settings/themeable/ui.progress.near_opacity` | `"optional"` |
@@ -1091,6 +1098,7 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | `/settings/themeable/ui.size.dynamic.follow_ads` | `"optional"` |
 | `/settings/themeable/ui.size.dynamic.max_aspect_ratio` | `"optional"` |
 | `/settings/themeable/ui.size.dynamic.min_aspect_ratio` | `"optional"` |
+| `/settings/themeable/ui.spinner.size_px` | `"optional"` |
 | `/settings/themeable/ui.surface.bottom_shade.height` | `"optional"` |
 | `/settings/themeable/ui.surface.bottom_shade.near_strength` | `"optional"` |
 | `/settings/themeable/ui.surface.bottom_shade.rest_strength` | `"optional"` |

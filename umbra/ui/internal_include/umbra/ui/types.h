@@ -82,6 +82,7 @@ enum class ProgressRest { kHidden, kLine, kBuffered };
 enum class ProgressWake { kAlways, kHover, kProximity };
 enum class ProgressKnob { kAlways, kAwake, kNever };
 enum class ProgressSegments { kNone, kChapters };
+enum class AdMarks { kBlock, kDot };
 enum class ProgressPreview { kNone, kTime, kThumbnail };
 enum class TimeMode {
   kElapsedTotal,
@@ -274,6 +275,8 @@ struct UiConfig {
   bool control_shadows = false;
   ControlGlass control_glass = ControlGlass::kFull;
   CentrePlay centre_play = CentrePlay::kNone;
+  AdMarks ad_marks = AdMarks::kBlock;
+  std::int64_t spinner_size_px = 0;
   [[nodiscard]] bool ControlBarRtl() const { return rtl && mirror_control_bar; }
   friend bool operator==(const UiConfig&, const UiConfig&) = default;
 };

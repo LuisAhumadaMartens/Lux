@@ -2655,6 +2655,19 @@ TEST_F(LayoutTest, SpinnerOnlyAppearsWhileBuffering) {
   EXPECT_NEAR(layout.spinner->centre.x, 240.0F, 0.01F);
 }
 
+TEST_F(LayoutTest, AThemeSizesTheSpinner) {
+  configure_ = [](umbra::ui::UiConfig& config) { config.spinner_size_px = 56; };
+  theme_layout_ = testing::ExampleLayout("thread", "inline");
+  const auto side = [&](Size viewport) {
+    const Layout layout = Compute(testing::Buffering, viewport);
+    return layout.spinner.has_value() ? layout.spinner->side : 0.0F;
+  };
+  EXPECT_FLOAT_EQ(side(Size{960, 540}), 56);
+  EXPECT_FLOAT_EQ(side(Size{479, 270}), 40);
+  EXPECT_FLOAT_EQ(side(Size{239, 135}), 28);
+  EXPECT_FLOAT_EQ(side(Size{360, 640}), 56);
+}
+
 TEST_F(LayoutTest, HitTestAndSliderFractions) {
   const Layout layout = Compute(testing::Playing, Size{480, 270});
   const ControlLayout* seek = layout.Find(umbra::ui::ControlId::kSeekBar);
@@ -6382,18 +6395,38 @@ TEST_F(LayoutTest, TheCentrePlayButtonFollowsTheWidthAndTheInput) {
   EXPECT_FALSE(place(CentrePlay::kNone, {960, 540}));
   EXPECT_FALSE(place(CentrePlay::kBare, {339, 191}));
   struct Case {
-    CentrePlay kind;
+    CentrePlay kind = CentrePlay::kNone;
     Size viewport;
-    float box;
-    float icon;
-    float centre;
+    float box = 0;
+    float icon = 0;
+    float centre = 0;
   };
   for (const Case& item : {
-           Case{CentrePlay::kBare, {960, 540}, 72, 72, 270},
-           Case{CentrePlay::kDisc, {960, 540}, 72, 36, 270},
-           Case{CentrePlay::kBare, {600, 400}, 56, 54, 200},
-           Case{CentrePlay::kGlass, {600, 400}, 56, 30, 200},
-           Case{CentrePlay::kBare, {400, 300}, 56, 52, 123},
+           Case{.kind = CentrePlay::kBare,
+                .viewport = {960, 540},
+                .box = 72,
+                .icon = 72,
+                .centre = 270},
+           Case{.kind = CentrePlay::kDisc,
+                .viewport = {960, 540},
+                .box = 72,
+                .icon = 36,
+                .centre = 270},
+           Case{.kind = CentrePlay::kBare,
+                .viewport = {600, 400},
+                .box = 56,
+                .icon = 54,
+                .centre = 200},
+           Case{.kind = CentrePlay::kGlass,
+                .viewport = {600, 400},
+                .box = 56,
+                .icon = 30,
+                .centre = 200},
+           Case{.kind = CentrePlay::kBare,
+                .viewport = {400, 300},
+                .box = 56,
+                .icon = 52,
+                .centre = 123},
        }) {
     SCOPED_TRACE(item.viewport.width);
     const auto button = place(item.kind, item.viewport);
@@ -6688,6 +6721,68 @@ class ProgressTrackTest : public ComposeTest {
     return parts;
   }
 };
+
+TEST_F(ProgressTrackTest, AdDotsSitInGapsUntilTheirBreakHasPassed) {
+  Configure(umbra::ui::ProgressRest::kLine, umbra::ui::ProgressKnob::kAwake,
+            umbra::ui::ProgressWake::kHover, umbra::ui::IdleMode::kProgress);
+  layout_ = Compute(testing::Playing, Size{960, 540});
+  const auto* seek = layout_.Find(umbra::ui::ControlId::kSeekBar);
+  ASSERT_NE(seek, nullptr);
+  umbra::ui::ViewModel model = *snapshot_;
+  model.progress.style = umbra::ui::ProgressStyle{.rest_height_px = 4,
+                                                  .awake_height_px = 8,
+                                                  .rest_opacity = 0.22,
+                                                  .near_opacity = 0.22,
+                                                  .show_buffered = false};
+  model.progress.ad_marks = umbra::ui::AdMarks::kDot;
+  const auto end = model.seek_bar.duration_us;
+  ASSERT_GT(end, 0);
+  const auto ad = [end](double at, bool played) {
+    umbra::ui::AdTimelineMarker marker;
+    marker.start_us = static_cast<std::int64_t>(static_cast<double>(end) * at);
+    marker.style = umbra::ui::AdMarkerStyle::kHighlight;
+    marker.played = played;
+    return marker;
+  };
+  model.seek_bar.ad_markers = {ad(0.75, false), ad(0.9, true), ad(0, false)};
+  model.seek_bar.scrub =
+      umbra::ui::ScrubPreview{.fraction = 0.5, .position_us = end / 2};
+  FrameInput input;
+  input.view_model = &model;
+  input.layout = &layout_;
+  input.style = &style_;
+  input.shaper = &Shaper();
+  input.catalogue = &catalogue_;
+  input.chrome_alpha = 1;
+  input.viewport = layout_.viewport;
+  const auto dots = [&] {
+    std::vector<Rect> found;
+    for (const DrawCommand& command : Compose(input).Commands()) {
+      if (const auto* box = std::get_if<RoundedRectCommand>(&command);
+          box != nullptr && box->fill == kAdDotColour) {
+        found.push_back(box->rect);
+      }
+    }
+    return found;
+  };
+  const auto cut_bars = [&] {
+    const DrawList list = Compose(input);
+    return std::ranges::count_if(
+        list.Commands(), [](const DrawCommand& command) {
+          return std::holds_alternative<CutBarCommand>(command);
+        });
+  };
+  const auto shown = dots();
+  ASSERT_EQ(shown.size(), 1U);
+  EXPECT_FLOAT_EQ(shown.front().width, 9);
+  EXPECT_NEAR(shown.front().Centre().x,
+              seek->track.x + (seek->track.width * 0.75F), 0.01F);
+  EXPECT_EQ(cut_bars(), 1);
+  model.seek_bar.scrub =
+      umbra::ui::ScrubPreview{.fraction = 0.8, .position_us = end * 8 / 10};
+  EXPECT_TRUE(dots().empty());
+  EXPECT_EQ(cut_bars(), 0);
+}
 
 TEST_F(ProgressTrackTest, ThemedTrackAndShadeAdvanceOnSeparateTimelines) {
   Configure(umbra::ui::ProgressRest::kLine, umbra::ui::ProgressKnob::kAwake,
@@ -7487,6 +7582,32 @@ TEST_F(OverlayBuilderTest, BuildsContinuousShadeWithTwoQuads) {
   EXPECT_FLOAT_EQ(vertices[6].alpha, vertices[2].alpha);
   EXPECT_FLOAT_EQ(vertices[8].y, 100);
   EXPECT_FLOAT_EQ(vertices[8].alpha, 0.68F);
+}
+
+TEST_F(OverlayBuilderTest, ACutBarLeavesARoundGap) {
+  auto builder = MakeBuilder();
+  DrawList list;
+  list.DrawCutBar(CutBarCommand{.rect = Rect{20, 40, 160, 8},
+                                .radius = 4,
+                                .fill = Rgba{1, 1, 1, 0.5F},
+                                .cuts = {Point{100, 44}},
+                                .cut_radius = 7});
+  builder->SetDrawList(std::move(list));
+  const auto result = builder->BuildOverlay(Target());
+  ASSERT_TRUE(result.ok()) << result.status();
+  ASSERT_FALSE(result->vertices.empty());
+  float nearest = 1000;
+  float furthest = 0;
+  for (const auto& vertex : result->vertices) {
+    const float distance = std::hypot(vertex.x - 100, vertex.y - 44);
+    nearest = std::min(nearest, distance);
+    furthest = std::max(furthest, std::abs(vertex.x - 100));
+    if (distance < 7) {
+      EXPECT_FLOAT_EQ(vertex.alpha, 0);
+    }
+  }
+  EXPECT_NEAR(nearest, 6.5F, 0.2F);
+  EXPECT_FLOAT_EQ(furthest, 81);
 }
 
 TEST_F(OverlayBuilderTest, ASoftShadowFadesOutsideItsBoxAndLeavesItClear) {

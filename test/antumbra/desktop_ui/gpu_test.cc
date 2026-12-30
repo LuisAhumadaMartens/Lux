@@ -52,6 +52,7 @@
 #include "test_frames.h"
 #include "theme_fixture.h"
 #include "ui_rig.h"
+#include "umbra/base/error_catalogue.h"
 #include "umbra/player/ass_parser.h"
 #include "umbra/player/player.h"
 #include "umbra/player/player_access.h"

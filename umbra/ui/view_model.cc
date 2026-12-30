@@ -175,6 +175,7 @@ ProgressSection ProgressOf(const UiState& state, const UiConfig& config) {
   section.proximity_px = config.progress_proximity_px;
   section.knob = config.progress_knob;
   section.segments = config.progress_segments;
+  section.ad_marks = config.ad_marks;
   section.preview = config.progress_preview;
   section.style = config.progress_style;
   section.bottom_shade = config.bottom_shade;
@@ -221,6 +222,7 @@ ViewModel BuildViewModel(const UiState& state, const UiConfig& config,
     next.layout.shadows = config.control_shadows;
     next.layout.glass = config.control_glass;
     next.layout.centre_play = config.centre_play;
+    next.layout.spinner_size_px = config.spinner_size_px;
   }
   next.focus = FocusOf(state, next.controls.controls, config);
   next.announcements.queue = state.announcements;

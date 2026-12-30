@@ -4,6 +4,8 @@ enum SettingThemeability {
     static func forKey(_ key: String) -> Self {
         switch key {
         case "ui.controls.auto_hide_ms": .optional
+        case "ui.controls.auto_hide_touch_ms": .optional
+        case "ui.controls.auto_hide_tv_ms": .optional
         case "ui.controls.centre_play": .optional
         case "ui.controls.glass": .optional
         case "ui.controls.idle": .optional
@@ -16,6 +18,7 @@ enum SettingThemeability {
         case "ui.layout.desktop": .optional
         case "ui.layout.mobile": .optional
         case "ui.layout.tv": .optional
+        case "ui.progress.ad_marks": .optional
         case "ui.progress.awake_height_px": .optional
         case "ui.progress.knob": .required
         case "ui.progress.near_opacity": .optional
@@ -32,6 +35,7 @@ enum SettingThemeability {
         case "ui.size.dynamic.max_aspect_ratio": .optional
         case "ui.size.dynamic.min_aspect_ratio": .optional
         case "ui.size.mode": .optional
+        case "ui.spinner.size_px": .optional
         case "ui.surface.bottom_shade.height": .optional
         case "ui.surface.bottom_shade.near_strength": .optional
         case "ui.surface.bottom_shade.rest_strength": .optional

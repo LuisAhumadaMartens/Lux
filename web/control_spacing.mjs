@@ -11,8 +11,11 @@ const PORTRAIT_EDGE_INSET = 23;
 const INSET_GLASS = Object.freeze({ side: 20, bottom: 16, block: 12, inline: 18, radius: 18 });
 const PORTRAIT_GLASS = Object.freeze({ side: 12, bottom: 12, block: 12, inline: 14, radius: 18 });
 const SMALL_GLASS = Object.freeze({ side: 8, bottom: 8, block: 9, inline: 12, radius: 14 });
+const SMALL_SPINNER = 40;
+const SMALLEST_SPINNER = 28;
 const COMPACT_WIDTH = 620;
 const SMALL_WIDTH = 480;
+const SMALLEST_WIDTH = 240;
 const PORTRAIT = Object.freeze({ side_px: 16, bottom_px: 18, gap_px: 12, button_gap_px: 16 });
 const COMPACT = Object.freeze({ side_px: 18, bottom_px: 14, gap_px: 14, button_gap_px: 16, text_px: 13 });
 const SMALL = Object.freeze({ side_px: 12, bottom_px: 10, gap_px: 11, button_gap_px: 14, text_px: 12 });
@@ -68,4 +71,12 @@ export function controlSpacing(spacing, { width, height, touch, tv, target, edge
     separatorMargin: SEPARATOR_MARGIN * scale,
     text: sizes.text_px === null ? null : sizes.text_px * scale,
   };
+}
+
+export function spinnerSize(size, { width, height, tv }) {
+  const scale = tv ? TV_SCALE : 1;
+  const across = width / scale;
+  const limit = height > width || across >= SMALL_WIDTH ? size
+    : across < SMALLEST_WIDTH ? SMALLEST_SPINNER : SMALL_SPINNER;
+  return Math.min(size, limit) * scale;
 }

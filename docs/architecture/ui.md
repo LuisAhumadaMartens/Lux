@@ -512,6 +512,9 @@ the result to the renderer.
   shows, after the end and after an error.
 - `ui.controls.glass` says whether a glass surface behind the bottom controls fills the width, is an inset panel, or is
   a panel that appears only while the pointer is near.
+- `ui.progress.ad_marks` marks an ad break on the track with a block or with a round dot in a gap. A dot goes away when
+  its break has passed. `ui.spinner.size_px` sets the size of the spinner. Renderers make it smaller in a small player
+  and 1.5 times as large on a television.
 - `ui.controls.idle` decides what is left when the controls hide. `hidden` hides the track with them. `progress` keeps
   the track visible, in its resting look unless something wakes it. The track is never visible in an ad break or in
   picture-in-picture, because the seek bar is not.
@@ -677,7 +680,7 @@ created through the driver ([UI projection](ui-projection.md)); a change to a ke
 
 | Field | Key | Default |
 |-------|-------------|---------|
-| `auto_hide_ms` | `ui.controls.auto_hide_ms` | 3000 |
+| `auto_hide_ms` | `ui.controls.auto_hide_ms`, or the theme's `ui.controls.auto_hide_touch_ms` or `ui.controls.auto_hide_tv_ms` in those layouts | 3000 |
 | `seek_step_ms` | `ui.controls.seek_step_ms`, or `ui.tv.seek_step_ms` in the TV layout | 5000, or 10000 on TV |
 | `volume_step` | `ui.controls.volume_step` | 0.05 |
 | `spinner_delay_ms` | `ui.spinner.delay_ms` | 500 |
