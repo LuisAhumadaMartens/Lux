@@ -263,7 +263,8 @@ the remote to navigate the TV layout.
 what is playing. Each activity copies its documents into a private cache subdirectory and passes the `file` URLs to the
 SDK, so a large video takes time and storage to copy. A newer selection of the same kind or a new source supersedes an
 outstanding copy. Returning from the picker resumes its original source if it had been playing and the request is still
-current. The activity discards superseded copies and copies whose subtitle attachment fails. It keeps media copies until
+current. If Android recreates the activity while a media choice is pending, the new activity can open the selected file.
+The activity discards superseded copies and copies whose subtitle attachment fails. It keeps media copies until
 the player closes and removes its own cache subdirectory once any outstanding copies finish. A device without a document
 picker, as many Google TV devices are, reports that it has none. Sideloaded tracks load and report their active cues.
 #192 tracks drawing those cues in the Compose player.

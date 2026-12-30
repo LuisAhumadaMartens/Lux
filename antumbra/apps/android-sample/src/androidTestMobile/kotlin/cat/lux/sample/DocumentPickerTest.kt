@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
 import android.widget.Button
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -88,6 +89,20 @@ class DocumentPickerTest {
             }
 
             assertTrue(retainedCopy.exists())
+        }
+    }
+
+    @Test
+    fun recreationDeliversAPendingMediaPickerResultToTheNewActivity() {
+        launch().use { activity ->
+            activity.moveToState(Lifecycle.State.CREATED)
+            val pending = document("media", "after-recreation.mp4")
+            pick(activity, R.id.open_file_button, pending)
+            instrumentation.waitForIdleSync()
+
+            activity.recreate()
+            activity.moveToState(Lifecycle.State.RESUMED)
+            awaitSource(activity, pending)
         }
     }
 

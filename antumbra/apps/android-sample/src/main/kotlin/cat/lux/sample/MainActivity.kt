@@ -40,6 +40,8 @@ import cat.lux.settings.LuxSettings
 import java.io.File
 import kotlin.concurrent.thread
 
+private const val PENDING_MEDIA_PICK = "pending_media_pick"
+
 class MainActivity : ComponentActivity() {
     internal lateinit var player: LuxPlayer
         private set
@@ -82,6 +84,11 @@ class MainActivity : ComponentActivity() {
         ui = LuxUi(player, if (television) LuxUiLayout.Tv else LuxUiLayout.Mobile)
         presets = readPresets(assets)
         documents = DocumentStore(this)
+        if (savedInstanceState?.getBoolean(PENDING_MEDIA_PICK) == true) {
+            val request = PickerRequest(DocumentKind.Media, resume = false)
+            activePicker = request
+            imports[DocumentKind.Media] = request
+        }
         player.listener = LuxPlayerListener { entry ->
             if (entry !is LuxQueueEntry.Event || entry.event.type != LuxEventType.TextTrackRemove) return@LuxPlayerListener
             val remaining = player.tracks.value.text.map { it.id }.toSet()
@@ -148,6 +155,14 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         player.pause()
         super.onStop()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        val request = activePicker
+        if (request != null && request === imports[DocumentKind.Media]) {
+            outState.putBoolean(PENDING_MEDIA_PICK, true)
+        }
     }
 
     override fun onDestroy() {
