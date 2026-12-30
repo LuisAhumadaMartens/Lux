@@ -680,7 +680,8 @@ ${GLASS_STYLE}
   pointer-events: auto;
 }
 .root[data-ad] {
-  --lux-ad-reserved: calc(var(--lux-ad-controls-inset) + var(--lux-target-minimum));
+  --ad-status-height: var(--lux-target-minimum);
+  --lux-ad-reserved: calc(var(--lux-ad-controls-inset) + var(--ad-status-height));
 }
 .root[data-ad] .ad-container {
   inset: 0 0 var(--lux-ad-reserved) 0;
@@ -699,7 +700,7 @@ ${GLASS_STYLE}
 }
 .root:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"][data-ad] .controls {
   grid-area: 2 / 1;
-  margin-block-start: var(--lux-target-minimum);
+  margin-block-start: var(--ad-status-height);
 }
 .root:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"][data-ad] .surface {
   height: calc(100% - var(--lux-ad-reserved));
@@ -723,7 +724,7 @@ ${GLASS_STYLE}
   left: 0;
   bottom: var(--lux-ad-controls-inset);
   box-sizing: border-box;
-  height: var(--lux-target-minimum);
+  height: var(--ad-status-height);
   align-items: center;
   justify-content: flex-end;
   padding-block: 0;
@@ -1232,11 +1233,60 @@ button[data-volume-bridge="sideways"]::after {
 .root[data-width-compact]:not([data-ad]):has([data-control="live"]:not([hidden])) .region .row:has(.progress) {
   flex-wrap: wrap;
 }
-.root[data-width-minimal][data-ad] .controls {
+.root[data-width-compact][data-ad] .ad-pod-position {
+  margin-inline-end: auto;
+  padding: var(--lux-width-compact-ad-badge-block-padding) var(--lux-width-compact-ad-badge-inline-padding);
+  border-radius: var(--lux-width-compact-ad-badge-radius);
+  background: var(--lux-player-ad_chrome-badge-background);
+  font-size: var(--lux-width-compact-ad-badge-font-size);
+  font-weight: var(--lux-typography-font_weight-bold);
+}
+.root[data-width-compact][data-ad] [data-control="ad_learn_more"] {
+  padding: var(--lux-width-compact-ad-action-block-padding) var(--lux-width-compact-ad-action-inline-padding);
+}
+.root[data-width-compact][data-ad] [data-control="ad_learn_more"] .label:empty {
+  display: none;
+}
+.root[data-width-small][data-ad] {
+  --ad-status-height: var(--lux-width-small-ad-status-height);
+}
+.root[data-width-small][data-ad] .bar {
+  gap: var(--lux-width-small-ad-gap);
+  flex-wrap: wrap;
+}
+.root[data-width-small][data-ad] :is(.ad-band, .leading, .trailing) {
+  gap: var(--lux-width-small-ad-trailing-gap);
+}
+.root[data-width-small][data-ad] :is(.ad-band, [data-control="ad_learn_more"], [data-control="skip_ad"]) {
+  font-size: var(--lux-width-small-ad-font-size);
+}
+.root[data-width-small][data-ad] :is([data-control="ad_learn_more"], [data-control="skip_ad"]) {
+  padding: var(--lux-width-small-ad-padding) var(--lux-width-small-ad-inset);
+}
+.root[data-width-small][data-ad] :is(.controls:not([data-themed]), .region[data-region="bottom"]) {
+  padding: var(--lux-width-small-ad-padding) var(--lux-width-small-ad-inset);
+}
+.root[data-width-small][data-ad] input.volume {
+  width: var(--lux-target-minimum);
+  min-width: var(--lux-target-minimum);
+}
+.root[data-width-small][data-ad]:is([data-touch-input], [data-layout="mobile"]) .volume-frame {
+  display: none;
+}
+.root[data-width-narrow][data-ad] :is(.bar, .leading, .trailing) {
+  gap: 0;
+}
+.root[data-width-narrow]:not([data-width-minimal])[data-ad] [data-control="skip_ad"] .label {
+  display: none;
+}
+.root[data-width-narrow][data-ad] :is(.controls:not([data-themed]), .region[data-region="bottom"]) {
   padding-inline: var(--lux-spacing-tight);
 }
-.root[data-width-minimal][data-ad] :is(.bar, .leading, .trailing) {
-  gap: 0;
+.root[data-width-minimal][data-ad]:has(.ad-band:empty) {
+  --ad-status-height: var(--lux-width-minimal-ad-empty-status-height);
+}
+.root[data-width-minimal][data-ad] .ad-band {
+  padding-inline: var(--lux-spacing-tight);
 }
 .root[data-width-minimal][data-ad] :is(.time, [data-control="skip_ad"] .icon) {
   display: none;
@@ -3232,6 +3282,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (dirty.has("layout") || dirty.has("theme_surfaces") || dirty.has("theme_icons")) {
       this.#applySurfaces();
     }
+    const adChanged = this.#root.hasAttribute("data-ad") !== (this.#sections.modes?.ad.active === true);
     if (dirty.has("modes")) {
       this.#applyMotion();
       this.#renderModes();
@@ -3239,7 +3290,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (dirty.has("progress")) {
       this.#root.toggleAttribute("data-volume-knobless", this.#sections.progress?.knob === "never");
     }
-    if (dirty.has("controls") || dirty.has("layout") || (dirty.has("modes") && this.#root.hasAttribute("data-width-minimal"))) {
+    if (dirty.has("controls") || dirty.has("layout") || adChanged) {
       this.#renderControls();
     }
     if (dirty.has("layout") && focused !== null && focused !== undefined && focused.isConnected
@@ -3409,6 +3460,10 @@ export class LuxPlayerElement extends HTMLElement {
       this.#cancelWheel();
     }
     this.#renderControls();
+    if (this.#sections.modes?.ad.active) {
+      this.#renderAdBand(this.#sections.modes.ad);
+      this.#syncAdInset();
+    }
     this.#renderMenu();
     this.#renderStats();
     this.#paintSeek();
@@ -3505,13 +3560,22 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     const entries = [];
-    if (ad.show_pod_position && ad.pod_size > 0) {
-      entries.push(this.#text("ad.pod_position", { index: ad.pod_index, count: ad.pod_size }));
+    if (ad.show_pod_position && ad.pod_size > 0 && !this.#root.hasAttribute("data-width-narrow")) {
+      const position = { index: ad.pod_index, count: ad.pod_size };
+      entries.push(element("span", {
+        class: "ad-pod-position",
+        text: this.#root.hasAttribute("data-width-compact")
+          ? this.#text("ad.pod_position_compact", position) : this.#text("ad.pod_position", position),
+      }));
     }
     if (ad.show_countdown && ad.skip === "waiting") {
-      entries.push(this.#text("ad.countdown", { seconds: ad.countdown_seconds }));
+      const countdown = { seconds: ad.countdown_seconds };
+      entries.push(element("span", {
+        text: this.#root.hasAttribute("data-width-minimal")
+          ? this.#text("ad.countdown_compact", countdown) : this.#text("ad.countdown", countdown),
+      }));
     }
-    band.replaceChildren(...entries.map((text) => element("span", { text })));
+    band.replaceChildren(...entries);
   }
 
   #isVolumeControl(node) {
@@ -3809,18 +3873,21 @@ export class LuxPlayerElement extends HTMLElement {
   #updateControl(entry, item) {
     const node = entry.node;
     const label = this.#label(item.label_key);
-    const compactAdAction = this.#root.hasAttribute("data-width-minimal") &&
-      (item.name === "ad_learn_more" ||
-        (this.#root.hasAttribute("data-ad") && (item.name === "volume" || item.name === "pip")));
-    node.hidden = !item.visible || compactAdAction;
+    const ad = this.#root.hasAttribute("data-ad");
+    const pipDuringAd = ad && item.name === "pip";
+    const narrowAdVolume = ad && item.name === "volume" && this.#root.hasAttribute("data-width-narrow");
+    const minimalAdAction = item.name === "ad_learn_more" && this.#root.hasAttribute("data-width-minimal");
+    const available = item.enabled && !pipDuringAd && !narrowAdVolume && !minimalAdAction;
+    node.hidden = !item.visible || pipDuringAd || narrowAdVolume || minimalAdAction;
     node.setAttribute("data-control-id", String(item.control_id));
     const labelled = entry.input ?? node;
     labelled.setAttribute("data-control-id", String(item.control_id));
     labelled.setAttribute("aria-label", label);
     if (entry.kind === "button") {
-      node.disabled = !item.enabled || compactAdAction;
+      node.disabled = !available;
       const known = this.#setIcon(entry.icon, item.icon_token);
-      const showsText = item.kind === "custom" || item.name === "skip_ad" || item.name === "live" || item.name === "ad_learn_more";
+      const showsText = item.kind === "custom" || item.name === "skip_ad" || item.name === "live"
+        || (item.name === "ad_learn_more" && !this.#root.hasAttribute("data-width-compact"));
       entry.label.textContent = known && !showsText ? "" : label;
       if (item.name === "live") {
         node.setAttribute("data-live-edge", String(item.label_key === "control.live"));
@@ -3839,7 +3906,7 @@ export class LuxPlayerElement extends HTMLElement {
       }
       return;
     }
-    entry.input.disabled = !item.enabled || compactAdAction;
+    entry.input.disabled = !available;
     if (entry.kind === "slider") {
       entry.input.min = String(item.value_min ?? 0);
       entry.input.max = String(item.value_max ?? 1);

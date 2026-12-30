@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="ad_countdown" formatted="false">[{seconds, plural, one {Skíp íñ # séçóñd} other {Skíp íñ # séçóñds}} ~~~]</string>
+  <string name="ad_countdown_compact" formatted="false">[Skíp íñ {seconds} ~~~]</string>
   <string name="ad_pod_position" formatted="false">[Ád {index} óf {count} ~~~]</string>
+  <string name="ad_pod_position_compact" formatted="false">[Ád {index}/{count} ~~~]</string>
   <string name="announce_ad_started" formatted="false">[Ádvértíséméñt ~~~]</string>
   <string name="announce_behind_live_edge" formatted="false">[Béhíñd lívé ~~~]</string>
   <string name="announce_error" formatted="false">[Pláýbáçk érrór {code} ~~~]</string>

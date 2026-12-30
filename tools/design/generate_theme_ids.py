@@ -38,6 +38,20 @@ PLAYER_WIDTH_METRICS = {
     "smallSeekFeedbackCentreRatio": 0.41,
     "seekFeedbackSideCentreRatio": 0.2,
     "minimalSeekFeedbackSideCentreRatio": 0.17,
+    "compactAdBadgeBlockPadding": 3,
+    "compactAdBadgeInlinePadding": 7,
+    "compactAdBadgeRadius": 7,
+    "compactAdBadgeFontSize": 10.5,
+    "compactAdActionBlockPadding": 6,
+    "compactAdActionInlinePadding": 8,
+    "smallAdGap": 9,
+    "smallAdTrailingGap": 10,
+    "smallAdInset": 10,
+    "smallAdPadding": 5,
+    "smallAdFontSize": 12,
+    "smallAdStatusHeight": 24,
+    "minimalAdPadding": 2,
+    "minimalAdEmptyStatusHeight": 4,
 }
 COMMAND = "python3 tools/design/generate_theme_ids.py"
 TOKEN_TYPES = (

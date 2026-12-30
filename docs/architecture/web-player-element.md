@@ -581,12 +581,18 @@ session subscribes to it to call `adsManager.resize` with the matching view mode
 
 While `modes.ad.active` is true the root carries the input owner in `data-ad`. The element measures how far the control bar reaches up from
 the bottom of the root and publishes it as `--lux-ad-controls-inset`, updated by a `ResizeObserver` on the root and the
-control bar. The ad container then ends above that inset plus one touch target, and the ad band fills that touch-target
-strip between the container and the control bar, as ADR-0042 requires. Below 240 CSS pixels, the bar keeps play,
-mute, fullscreen and the available Skip ad action on one row. Picture-in-picture, the volume slider and Learn more
-return at 240 CSS pixels. The band uses the theme's primary text and
-base surface so that its countdown stays readable in each scheme. Captions are hidden while `data-ad` is set. The
-inset is removed when the break ends.
+control bar. The ad band occupies the strip between the container and the control bar. The band uses the theme's
+primary text and base surface so that its countdown stays readable in each scheme. The player width controls which
+details fit.
+
+| Player width | Change to the ad band |
+| --- | --- |
+| Below 620 CSS px | The pod position reads “Ad 1/2”. Lux's Learn more action uses an icon and keeps its accessible name. |
+| Below 480 CSS px | The status strip shrinks to 24 px. The gaps and button padding tighten. With finger input, mute takes the place of the inline volume slider. |
+| Below 340 CSS px | The pod position and inline volume slider leave the band. Skip ad uses its icon and keeps its accessible name. |
+| Below 240 CSS px | Learn more leaves the band. Play, mute, fullscreen and the available Skip ad action share the row. The status strip uses “Skip in 3” while waiting and shrinks to 4 px when empty. |
+
+The player hides captions during the break and clears the inset when the break ends.
 
 The seek bar, the content time, settings, the statistics button and the picture-in-picture button are hidden during a
 break, as [ADR-0042](../adr/0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md) requires. On inline mobile

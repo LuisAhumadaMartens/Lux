@@ -290,7 +290,9 @@ async function auditAdBreak(tab, variant, where) {
   await reportAdEvent(tab, { type: "adbreakstart" });
   await reportAdEvent(tab, { type: "adstart", podPosition: 1, podSize: 2, skipOffset: 5 });
   await reportAdEvent(tab, { type: "adprogress", currentTime: 1.25 });
-  await band.getByText("Ad 2 of 2", { exact: true }).waitFor({ state: "visible", ...stateTimeout });
+  const compact = await tab.locator("lux-player [part=root]").getAttribute("data-width-compact");
+  await band.getByText(compact === null ? "Ad 2 of 2" : "Ad 2/2", { exact: true })
+    .waitFor({ state: "visible", ...stateTimeout });
   await countdown.waitFor({ state: "visible", ...stateTimeout });
   assert.ok(await countdown.evaluate((label) => {
     const player = globalThis.fixture.element.getBoundingClientRect();

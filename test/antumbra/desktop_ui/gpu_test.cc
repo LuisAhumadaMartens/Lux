@@ -548,6 +548,46 @@ TEST_P(DesktopUiGoldenTest, AdBandWithLearnMoreFocused) {
   RunGolden("ad_learn_more_focused", testing::AdLearnMoreFocused);
 }
 
+TEST_P(DesktopUiGoldenTest, CompactAdBandWhileWaiting) {
+  RigOptions options = Options();
+  options.width = 479;
+  options.height = 270;
+  RunGolden(
+      "ad_waiting_width_479",
+      [](testing::DriverHarness& harness) {
+        harness.Prepare(true);
+        harness.Send(
+            umbra::ui::AdBreakStarted{.owner = umbra::ui::AdInputOwner::kUi,
+                                      .skippable = true,
+                                      .countdown_seconds = 2,
+                                      .pod_index = 1,
+                                      .pod_size = 2,
+                                      .click_through = true});
+        harness.Send(umbra::ui::AdPlaybackStarted{});
+      },
+      options);
+}
+
+TEST_P(DesktopUiGoldenTest, MinimalAdBandWithSkipAvailable) {
+  RigOptions options = Options();
+  options.width = 239;
+  options.height = 135;
+  RunGolden(
+      "ad_skippable_width_239",
+      [](testing::DriverHarness& harness) {
+        harness.Prepare(true);
+        harness.Send(
+            umbra::ui::AdBreakStarted{.owner = umbra::ui::AdInputOwner::kUi,
+                                      .skippable = true,
+                                      .pod_index = 1,
+                                      .pod_size = 2,
+                                      .click_through = true});
+        harness.Send(umbra::ui::AdPlaybackStarted{});
+        harness.Send(umbra::ui::AdSkipAvailable{});
+      },
+      options);
+}
+
 TEST_P(DesktopUiGoldenTest, SettingsMenu) {
   RunGolden("menu", testing::MenuOpened);
 }
