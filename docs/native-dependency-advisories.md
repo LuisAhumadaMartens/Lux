@@ -30,6 +30,20 @@ No observation here alone creates a waiver. Do not waive an unverified finding;
 recheck observations after changing versions, build features, advisory data,
 or triplets.
 
+## OpenSSL maintenance update for CVE-2026-72896
+
+The [OpenSSL advisory](https://openssl-library.org/news/vulnerabilities-3.5/#CVE-2026-72896)
+identifies [the fix on the 3.5 branch](https://github.com/openssl/openssl/commit/9174ab1d126ac2b10b38c9ca825fa7330f4250f1).
+The [pinned revision](https://github.com/openssl/openssl/compare/9174ab1d126ac2b10b38c9ca825fa7330f4250f1...202b9ba448aa67eb528fc0cdfbf6695cdb0f6d1e)
+includes that fix. Upstream identifies the source as `3.5.11-dev`. On 30 December 2026
+the release tag was unavailable. An OSV query against the 3.5.10 tag commit returned
+CVE-2026-72896. The same query against the pinned revision returned no advisory.
+
+The native scan of the 25 installed macOS arm64 ports verified 45 distinct source
+commits. OSV-Scanner 2.7.1 reported no finding against the installed OpenSSL
+revision. The complete scan passed with the existing external-test exceptions
+scoped to the verified archive.
+
 ## Test and example submodules
 
 The [10 December scan](https://github.com/LuisAhumadaMartens/Lux/actions/runs/48635806673)
@@ -42,9 +56,11 @@ both recipes. The OpenSSL archive contains no files under `cloudflare-quiche`,
 `third-party/mruby`. The same pins and core-only feature sets appear in the
 [Intel macOS patent-free scan](https://github.com/LuisAhumadaMartens/Lux/actions/runs/48681637187/job/149701881594).
 
-- The [OpenSSL 3.5.10 recipe](../cmake/ports/openssl/portfile.cmake) uses the
-  release archive and builds with `no-tests` for all targets. The affected
-  submodules belong to OpenSSL's interoperability tests.
+- The [OpenSSL recipe](../cmake/ports/openssl/portfile.cmake) builds with `no-tests`
+  for all targets. The affected submodules belong to OpenSSL's interoperability tests.
+  The `3.5.11-dev` archive contains no files under any of the three paths. Its
+  [upstream tree](https://github.com/openssl/openssl/tree/202b9ba448aa67eb528fc0cdfbf6695cdb0f6d1e)
+  records the same three submodule commits as 3.5.10.
 - The [nghttp2 1.70.0 recipe](https://github.com/microsoft/vcpkg/blob/9a5dfef5d1a0438a7d24856a85bd60f309d355e9/ports/nghttp2/portfile.cmake)
   uses the release archive and builds with `ENABLE_LIB_ONLY=ON` and
   `BUILD_TESTING=OFF`. The affected mruby submodule belongs to the optional
